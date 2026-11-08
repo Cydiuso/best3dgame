@@ -1,0 +1,50 @@
+#pragma once
+
+#include <cstdint>
+#include <deque>
+
+#include "game/PlayerMovement.h"
+#include "renderer/Camera.h"
+
+class Input;
+class World;
+
+// Die eigene Spielfigur auf dem Client.
+// Simuliert mit festem Takt (kTickRate) und interpoliert fürs Bild dazwischen. Online werden die Befehle
+// aufbewahrt, bis der Server sie bestätigt: kommt ein Snapshot, wird vom Serverzustand aus mit den noch
+// offenen Befehlen neu gerechnet (Client-Side Prediction). Kleine Abweichungen werden weich ausgeglichen.
+class Player {
+public:
+    // Setzt Zustand und Blickrichtung (Spawn, Verbindungsaufbau)
+    void reset(const PlayerState& state, bool online);
+
+    // Maus auswerten (jedes Frame, sofort spürbar) und fällige Simulationsschritte ausführen.
+    // Liefert die Anzahl neuer Befehle.
+    int update(const Input& input, const World& world, float frameTime);
+
+    // Abgleich mit dem Serverzustand nach Befehl ackSequence
+    void reconcile(const PlayerState& serverState, uint32_t ackSequence, const World& world);
+
+    // Noch nicht vom Server bestätigte Befehle (älteste zuerst)
+    const std::deque<PlayerCommand>& pendingCommands() const { return pending_; }
+
+    const PlayerState& state() const { return current_; }
+    Camera             camera() const;
+    // Größte Abweichung zwischen Vorhersage und Server (m) – sollte praktisch 0 sein
+    float              maxCorrection() const { return maxCorrection_; }
+
+    // Entwickleroption: läuft selbstständig im Kreis und springt ab und zu (Netzwerktests)
+    void setBot(bool bot) { bot_ = bot; }
+
+private:
+    PlayerState               previous_, current_; // letzte zwei Simulationsschritte
+    float                     accumulator_ = 0;    // noch nicht simulierte Zeit
+    float                     yaw_ = 0, pitch_ = 0;
+    uint32_t                  nextSequence_ = 1;
+    uint32_t                  lastAck_ = 0;
+    bool                      online_ = false;
+    std::deque<PlayerCommand> pending_;
+    Vec3                      correction_;         // weich abklingender Versatz nach einer Korrektur
+    float                     maxCorrection_ = 0;
+    bool                      bot_ = false;
+};

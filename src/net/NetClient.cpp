@@ -1,0 +1,117 @@
+#include "net/NetClient.h"
+
+#include <format>
+#include <random>
+
+namespace {
+constexpr double kConnectRetry = 0.5;   // s zwischen Connect-Versuchen
+constexpr double kConnectTimeout = 6.0; // s bis zur Aufgabe
+constexpr double kServerTimeout = 6.0;  // s ohne Paket -> Verbindung verloren
+
+uint32_t timeMs(double now) { return (uint32_t)(uint64_t)(now * 1000.0); }
+} // namespace
+
+bool NetClient::connect(std::string_view address, std::string_view playerName, double now) {
+    disconnect();
+    error_.clear();
+    addressText_ = std::string(address);
+
+    std::string error;
+    if (!resolveAddress(address, kDefaultPort, server_, error)) {
+        fail(error);
+        return false;
+    }
+    if (!socket_.open(0, error)) {
+        fail(error);
+        return false;
+    }
+
+    std::random_device rd;
+    connectMsg_.nonce = rd();
+    connectMsg_.name = sanitizeName(playerName);
+    status_ = Status::Connecting;
+    connectStarted_ = now;
+    lastConnectSent_ = now;
+    lastReceived_ = now;
+    hasPing_ = false;
+    send(connectMsg_);
+    return true;
+}
+
+void NetClient::requestSpawn(float x, float z, float yaw) {
+    connectMsg_.wantsSpawn = true;
+    connectMsg_.spawnX = x;
+    connectMsg_.spawnZ = z;
+    connectMsg_.spawnYaw = yaw;
+}
+
+void NetClient::disconnect() {
+    if (status_ == Status::Connecting || status_ == Status::Connected) {
+        for (int i = 0; i < 2; ++i) send(ClientDisconnectMsg{}); // unzuverlässig, daher doppelt
+    }
+    socket_.close();
+    if (status_ != Status::Failed) status_ = Status::Idle;
+}
+
+void NetClient::fail(std::string reason) {
+    socket_.close();
+    status_ = Status::Failed;
+    error_ = std::move(reason);
+}
+
+void NetClient::send(const ClientMessage& message) const { socket_.send(server_, encode(message)); }
+
+void NetClient::update(double now, std::vector<ServerMessage>& messages) {
+    if (status_ != Status::Connecting && status_ != Status::Connected) return;
+
+    uint8_t buffer[2048];
+    NetAddress from;
+    for (int n; (n = socket_.receive(from, buffer)) >= 0;) {
+        if (!(from == server_)) continue; // fremde Absender ignorieren
+        auto message = decodeServerMessage(std::span(buffer, (size_t)n));
+        if (!message) continue;
+        lastReceived_ = now;
+
+        if (auto* welcome = std::get_if<WelcomeMsg>(&*message)) {
+            if (status_ != Status::Connecting) continue; // Wiederholung
+            status_ = Status::Connected;
+            playerId_ = welcome->playerId;
+        } else if (auto* reject = std::get_if<RejectMsg>(&*message)) {
+            fail("Abgelehnt: " + reject->reason);
+            return;
+        } else if (auto* bye = std::get_if<ServerDisconnectMsg>(&*message)) {
+            fail(bye->reason);
+            return;
+        } else if (auto* snapshot = std::get_if<SnapshotMsg>(&*message)) {
+            if (status_ != Status::Connected) continue;
+            float rtt = (float)(timeMs(now) - snapshot->echoClientTimeMs);
+            if (snapshot->echoClientTimeMs != 0 && rtt < 5000) {
+                pingMs_ = hasPing_ ? pingMs_ + (rtt - pingMs_) * 0.1f : rtt;
+                hasPing_ = true;
+            }
+        } else if (status_ != Status::Connected) {
+            continue; // Spielerliste o. ä. vor dem Welcome
+        }
+        messages.push_back(std::move(*message));
+    }
+
+    if (status_ == Status::Connecting) {
+        if (now - connectStarted_ > kConnectTimeout) {
+            fail(std::format("Keine Antwort von {}. Läuft best3dgame_server.exe dort und ist der UDP-Port freigegeben?",
+                             server_.toString()));
+        } else if (now - lastConnectSent_ > kConnectRetry) {
+            lastConnectSent_ = now;
+            send(connectMsg_);
+        }
+    } else if (now - lastReceived_ > kServerTimeout) {
+        fail("Verbindung zum Server verloren.");
+    }
+}
+
+void NetClient::sendInput(const std::deque<PlayerCommand>& pending, double now) {
+    if (status_ != Status::Connected || pending.empty()) return;
+    InputMsg msg{.clientTimeMs = timeMs(now)};
+    size_t first = pending.size() > (size_t)kMaxCommandsPerPacket ? pending.size() - kMaxCommandsPerPacket : 0;
+    msg.commands.assign(pending.begin() + (ptrdiff_t)first, pending.end());
+    send(msg);
+}

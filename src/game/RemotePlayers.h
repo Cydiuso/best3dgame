@@ -1,0 +1,61 @@
+#pragma once
+
+#include <cstdint>
+#include <deque>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "net/Protocol.h"
+#include "renderer/MeshData.h"
+
+// Die anderen Spieler auf dem Server, wie dieser Client sie sieht.
+// Snapshots kommen mit ~30 Hz und unregelmäßig an. Gezeichnet wird daher leicht in der Vergangenheit
+// (kInterpolationDelay) und zwischen zwei bekannten Zuständen interpoliert – das sieht flüssig aus,
+// auch wenn einzelne Pakete fehlen.
+class RemotePlayers {
+public:
+    struct Shown {
+        uint8_t     id;
+        std::string name;
+        uint32_t    color; // sRGB 0xRRGGBB
+        Vec3        feet;  // interpolierte Position
+    };
+
+    void clear();
+    void setLocalId(uint8_t id) { localId_ = id; }
+
+    void onSnapshot(const SnapshotMsg& snapshot);
+    // Liefert Beitritte/Abgänge als Meldungstexte
+    void onPlayerList(const PlayerListMsg& list, std::vector<std::string>& events);
+
+    // Zeit voranschreiben, Zustände interpolieren, Animation
+    void update(float frameTime);
+
+    void appendMeshes(MeshData& mesh) const;
+
+    const std::vector<Shown>&      shown() const { return shown_; }
+    const std::vector<PlayerInfo>& roster() const { return roster_; } // alle inkl. eigenem Spieler
+
+private:
+    struct Sample {
+        uint32_t    tick;
+        PlayerState state;
+    };
+    struct Remote {
+        std::deque<Sample> samples;
+        PlayerState        current;
+        float              walkPhase = 0;
+        float              walkAmount = 0;
+        bool               valid = false;
+    };
+
+    uint8_t                   localId_ = 255;
+    std::map<uint8_t, Remote> remotes_;
+    std::vector<PlayerInfo>   roster_;
+    bool                      hasRoster_ = false;
+    double                    serverTime_ = 0; // geschätzter aktueller Server-Tick
+    bool                      timeSynced_ = false;
+    uint32_t                  latestTick_ = 0;
+    std::vector<Shown>        shown_;
+};

@@ -1,0 +1,86 @@
+#pragma once
+
+#include <array>
+#include <string>
+
+// Tastatur- und Mauszustand. Wird vom Fenster befüllt, vom Spiel gelesen.
+// Spiel-Eingaben (isKeyDown, Mausbewegung) zählen nur, solange die Maus gefangen ist (Spiel aktiv).
+// Menü-Eingaben (wasKeyPressed, Klicks, Text) gelten immer.
+class Input {
+public:
+    // Windows Virtual-Key-Code, z. B. 'W', VK_SPACE, VK_SHIFT
+    bool isKeyDown(int virtualKey) const { return captured_ && keys_[virtualKey & 0xFF]; }
+    bool isMouseCaptured() const { return captured_; }
+
+    // Mausbewegung im aktuellen Frame (Raw Input, unbeschleunigt)
+    float mouseDeltaX() const { return frameDx_; }
+    float mouseDeltaY() const { return frameDy_; }
+
+    // --- Menüs ---
+    // Taste wurde in diesem Frame gedrückt (inkl. Tastenwiederholung)
+    bool wasKeyPressed(int virtualKey) const { return framePressed_[virtualKey & 0xFF]; }
+    bool isKeyHeld(int virtualKey) const { return keys_[virtualKey & 0xFF]; } // auch ohne gefangene Maus
+    bool wasMouseClicked() const { return frameClicked_; }
+    float mouseX() const { return mouseX_; } // Pixel im Fenster
+    float mouseY() const { return mouseY_; }
+    // In diesem Frame getippter Text (UTF-8, ohne Steuerzeichen)
+    const std::string& typedText() const { return frameText_; }
+
+    // --- vom Fenster aufgerufen ---
+    void beginFrame() {
+        frameDx_ = pendingDx_;
+        frameDy_ = pendingDy_;
+        pendingDx_ = pendingDy_ = 0;
+        framePressed_ = pendingPressed_;
+        pendingPressed_.fill(false);
+        frameClicked_ = pendingClicked_;
+        pendingClicked_ = false;
+        frameText_.swap(pendingText_);
+        pendingText_.clear();
+    }
+    void onKey(int virtualKey, bool down) {
+        keys_[virtualKey & 0xFF] = down;
+        if (down) pendingPressed_[virtualKey & 0xFF] = true;
+    }
+    void onMouseMove(float dx, float dy) {
+        if (!captured_) return;
+        pendingDx_ += dx;
+        pendingDy_ += dy;
+    }
+    void onCursor(float x, float y) {
+        mouseX_ = x;
+        mouseY_ = y;
+    }
+    void onClick(float x, float y) {
+        onCursor(x, y);
+        pendingClicked_ = true;
+    }
+    void onChar(char32_t c) {
+        if (c < 0x20 || c == 0x7F) return;
+        if (c < 0x80) {
+            pendingText_ += (char)c;
+        } else if (c < 0x800) {
+            pendingText_ += (char)(0xC0 | (c >> 6));
+            pendingText_ += (char)(0x80 | (c & 0x3F));
+        } else if (c < 0x10000) {
+            pendingText_ += (char)(0xE0 | (c >> 12));
+            pendingText_ += (char)(0x80 | ((c >> 6) & 0x3F));
+            pendingText_ += (char)(0x80 | (c & 0x3F));
+        }
+    }
+    void setCaptured(bool captured) {
+        captured_ = captured;
+        pendingDx_ = pendingDy_ = frameDx_ = frameDy_ = 0;
+    }
+    void releaseAllKeys() { keys_.fill(false); }
+
+private:
+    std::array<bool, 256> keys_{};
+    std::array<bool, 256> pendingPressed_{}, framePressed_{};
+    bool        captured_ = false;
+    float       pendingDx_ = 0, pendingDy_ = 0;
+    float       frameDx_ = 0, frameDy_ = 0;
+    float       mouseX_ = -1, mouseY_ = -1;
+    bool        pendingClicked_ = false, frameClicked_ = false;
+    std::string pendingText_, frameText_;
+};

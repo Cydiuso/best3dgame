@@ -1,0 +1,14 @@
+#pragma once
+
+#include "math/Math.h"
+
+// Push-Constants für alle Welt-Shader (Himmel, Gelände, Bäume, Wasser).
+// Muss zum push_constant-Block in shaders/common.glsl passen. 128 Byte = garantiertes Minimum.
+struct SceneConstants {
+    Mat4  viewProj;
+    float cameraPosTime[4]; // xyz = Kamera, w = Zeit in Sekunden
+    float fogColor[4];      // Horizont-/Nebelfarbe (linear)
+    float sunDir[4];        // xyz = normierte Richtung zur Sonne
+    float zenithColor[4];   // Himmelsfarbe oben (linear)
+};
+static_assert(sizeof(SceneConstants) == 128, "Layout muss zu common.glsl passen");

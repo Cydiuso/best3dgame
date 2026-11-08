@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>best3dgame</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
+    #overlay {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.55); color: #fff; cursor: pointer; text-align: center;
+    }
+    #overlay.hidden { display: none; }
+    #overlay h1 { margin: 0 0 12px; font-size: 32px; }
+    #overlay p { margin: 4px 0; opacity: 0.85; }
+    #crosshair {
+      position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px;
+      background: #fff; border-radius: 50%; pointer-events: none;
+    }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                   "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <div id="crosshair"></div>
+  <div id="overlay">
+    <div>
+      <h1>Klicken zum Starten</h1>
+      <p>WASD – laufen &nbsp;·&nbsp; Maus – umsehen &nbsp;·&nbsp; Shift – sprinten</p>
+      <p>Esc – Pause</p>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+    // --- Szene, Kamera, Renderer ---
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+    scene.fog = new THREE.Fog(0x87ceeb, 50, 200);
+
+    const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 1000);
+    const EYE_HEIGHT = 1.7;
+    camera.position.set(0, EYE_HEIGHT, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // --- Licht ---
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x556644, 1.0));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+    sun.position.set(30, 50, 20);
+    scene.add(sun);
+
+    // --- Boden (Schachbrett-Textur, damit man Bewegung sieht) ---
+    const tex = (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = '#5a8f3c'; g.fillRect(0, 0, 128, 128);
+      g.fillStyle = '#4e7f34'; g.fillRect(0, 0, 64, 64); g.fillRect(64, 64, 64, 64);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(250, 250);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      return t;
+    })();
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(1000, 1000),
+      new THREE.MeshStandardMaterial({ map: tex })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    // --- Steuerung ---
+    const controls = new PointerLockControls(camera, document.body);
+    const overlay = document.getElementById('overlay');
+    overlay.addEventListener('click', () => controls.lock());
+    controls.addEventListener('lock', () => overlay.classList.add('hidden'));
+    controls.addEventListener('unlock', () => overlay.classList.remove('hidden'));
+
+    const keys = {};
+    addEventListener('keydown', e => keys[e.code] = true);
+    addEventListener('keyup',   e => keys[e.code] = false);
+
+    const WALK_SPEED = 5;    // m/s
+    const SPRINT_SPEED = 9;  // m/s
+    const velocity = new THREE.Vector3();
+    const LIMIT = 495;       // am Rand der Ebene stoppen
+
+    // --- Loop ---
+    const clock = new THREE.Clock();
+    function tick() {
+      const dt = Math.min(clock.getDelta(), 0.1);
+
+      if (controls.isLocked) {
+        const forward = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+        const right   = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+        const speed = (keys.ShiftLeft || keys.ShiftRight) ? SPRINT_SPEED : WALK_SPEED;
+
+        // Zielgeschwindigkeit, normalisiert damit diagonal nicht schneller ist
+        const target = new THREE.Vector2(right, forward);
+        if (target.lengthSq() > 0) target.normalize().multiplyScalar(speed);
+
+        // sanftes Beschleunigen/Abbremsen
+        const k = 1 - Math.exp(-12 * dt);
+        velocity.x += (target.x - velocity.x) * k;
+        velocity.z += (target.y - velocity.z) * k;
+
+        controls.moveRight(velocity.x * dt);
+        controls.moveForward(velocity.z * dt);
+
+        camera.position.x = THREE.MathUtils.clamp(camera.position.x, -LIMIT, LIMIT);
+        camera.position.z = THREE.MathUtils.clamp(camera.position.z, -LIMIT, LIMIT);
+        camera.position.y = EYE_HEIGHT;
+      } else {
+        velocity.set(0, 0, 0);
+      }
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(tick);
+    }
+    tick();
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>

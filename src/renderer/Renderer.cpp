@@ -1,0 +1,389 @@
+#include "renderer/Renderer.h"
+
+#include <cstring>
+#include <fstream>
+#include <vector>
+
+#include "platform/Window.h"
+#include "renderer/Pipeline.h"
+#include "renderer/SceneConstants.h"
+#include "renderer/VkCheck.h"
+
+namespace {
+
+struct ImageTransition {
+    VkImageLayout         from;
+    VkImageLayout         to;
+    VkPipelineStageFlags2 srcStage;
+    VkAccessFlags2        srcAccess;
+    VkPipelineStageFlags2 dstStage;
+    VkAccessFlags2        dstAccess;
+    VkImageAspectFlags    aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+};
+
+void imageBarrier(VkCommandBuffer cmd, VkImage image, const ImageTransition& t) {
+    const VkImageMemoryBarrier2 barrier{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+        .srcStageMask = t.srcStage,
+        .srcAccessMask = t.srcAccess,
+        .dstStageMask = t.dstStage,
+        .dstAccessMask = t.dstAccess,
+        .oldLayout = t.from,
+        .newLayout = t.to,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .image = image,
+        .subresourceRange = {.aspectMask = t.aspect, .levelCount = 1, .layerCount = 1},
+    };
+    const VkDependencyInfo dep{
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .imageMemoryBarrierCount = 1,
+        .pImageMemoryBarriers = &barrier,
+    };
+    vkCmdPipelineBarrier2(cmd, &dep);
+}
+
+void toArray(const Vec3& v, float w, float out[4]) {
+    out[0] = v.x;
+    out[1] = v.y;
+    out[2] = v.z;
+    out[3] = w;
+}
+
+} // namespace
+
+void Renderer::init(const Window& window) {
+    ctx_.init(window);
+    VkDevice device = ctx_.device();
+
+    depthFormat_ = DepthBuffer::chooseFormat(ctx_.physicalDevice());
+    swapchainDirty_ = !swapchain_.init(ctx_, window.handle());
+    if (!swapchainDirty_) depth_.create(ctx_, depthFormat_, swapchain_.extent());
+
+    const VkFormat colorFormat = swapchain_.format();
+    sceneLayout_ = createPipelineLayout(device, sizeof(SceneConstants));
+    sky_.init(device, sceneLayout_, colorFormat, depthFormat_);
+    world_.init(device, sceneLayout_, colorFormat, depthFormat_);
+    grass_.init(device, sceneLayout_, colorFormat, depthFormat_);
+    hud_.init(device, colorFormat, depthFormat_);
+    createFrameResources();
+}
+
+void Renderer::destroy() {
+    VkDevice device = ctx_.device();
+    if (device) {
+        vkDeviceWaitIdle(device);
+        destroyFrameResources();
+        hud_.destroy(device);
+        grass_.destroy(device);
+        world_.destroy(device);
+        sky_.destroy(device);
+        vkDestroyPipelineLayout(device, sceneLayout_, nullptr);
+        sceneLayout_ = VK_NULL_HANDLE;
+        depth_.destroy(device);
+        swapchain_.destroy();
+    }
+    ctx_.destroy();
+}
+
+void Renderer::uploadWorld(const MeshData& terrain, const MeshData& objects, const MeshData& water) {
+    world_.upload(ctx_, terrain, objects, water);
+}
+
+void Renderer::uploadGrass(const GrassData& grass) { grass_.upload(ctx_, grass); }
+
+bool Renderer::recreateSwapchain() {
+    if (!swapchain_.recreate()) return false; // Fenster hat keine Fläche
+    depth_.destroy(ctx_.device());
+    depth_.create(ctx_, depthFormat_, swapchain_.extent());
+    return true;
+}
+
+void Renderer::createFrameResources() {
+    VkDevice device = ctx_.device();
+
+    const VkCommandPoolCreateInfo poolInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
+        .queueFamilyIndex = ctx_.queueFamily(),
+    };
+    VK_CHECK(vkCreateCommandPool(device, &poolInfo, nullptr, &commandPool_));
+
+    for (FrameResources& f : frames_) {
+        const VkCommandBufferAllocateInfo allocInfo{
+            .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+            .commandPool = commandPool_,
+            .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+            .commandBufferCount = 1,
+        };
+        VK_CHECK(vkAllocateCommandBuffers(device, &allocInfo, &f.cmd));
+
+        const VkSemaphoreCreateInfo semaphoreInfo{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+        VK_CHECK(vkCreateSemaphore(device, &semaphoreInfo, nullptr, &f.imageAcquired));
+
+        const VkFenceCreateInfo fenceInfo{
+            .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
+            .flags = VK_FENCE_CREATE_SIGNALED_BIT,
+        };
+        VK_CHECK(vkCreateFence(device, &fenceInfo, nullptr, &f.inFlight));
+    }
+}
+
+void Renderer::destroyFrameResources() {
+    VkDevice device = ctx_.device();
+    for (FrameResources& f : frames_) {
+        vkDestroyFence(device, f.inFlight, nullptr);
+        vkDestroySemaphore(device, f.imageAcquired, nullptr);
+        f = FrameResources{};
+    }
+    vkDestroyCommandPool(device, commandPool_, nullptr); // gibt auch die Command Buffer frei
+    commandPool_ = VK_NULL_HANDLE;
+}
+
+void Renderer::drawFrame(const FrameData& frame) {
+    if (swapchainDirty_) {
+        if (!recreateSwapchain()) return;
+        swapchainDirty_ = false;
+    }
+
+    VkDevice device = ctx_.device();
+    FrameResources& f = frames_[frameIndex_];
+    VK_CHECK(vkWaitForFences(device, 1, &f.inFlight, VK_TRUE, UINT64_MAX));
+
+    uint32_t imageIndex = 0;
+    VkResult r = vkAcquireNextImageKHR(device, swapchain_.handle(), UINT64_MAX, f.imageAcquired, VK_NULL_HANDLE,
+                                       &imageIndex);
+    if (r == VK_ERROR_OUT_OF_DATE_KHR) {
+        swapchainDirty_ = true;
+        return;
+    }
+    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) VK_CHECK(r);
+    VK_CHECK(vkResetFences(device, 1, &f.inFlight)); // erst nach erfolgreichem Acquire
+
+    VK_CHECK(vkResetCommandBuffer(f.cmd, 0));
+    recordCommands(f.cmd, imageIndex, frame);
+
+    VkSemaphore renderDone = swapchain_.renderDone(imageIndex);
+
+    const VkSemaphoreSubmitInfo wait{
+        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+        .semaphore = f.imageAcquired,
+        .stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+    };
+    const VkSemaphoreSubmitInfo signal{
+        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+        .semaphore = renderDone,
+        .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+    };
+    const VkCommandBufferSubmitInfo cmdInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
+        .commandBuffer = f.cmd,
+    };
+    const VkSubmitInfo2 submit{
+        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
+        .waitSemaphoreInfoCount = 1,
+        .pWaitSemaphoreInfos = &wait,
+        .commandBufferInfoCount = 1,
+        .pCommandBufferInfos = &cmdInfo,
+        .signalSemaphoreInfoCount = 1,
+        .pSignalSemaphoreInfos = &signal,
+    };
+    VK_CHECK(vkQueueSubmit2(ctx_.queue(), 1, &submit, f.inFlight));
+
+    VkSwapchainKHR swapchain = swapchain_.handle();
+    const VkPresentInfoKHR present{
+        .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
+        .waitSemaphoreCount = 1,
+        .pWaitSemaphores = &renderDone,
+        .swapchainCount = 1,
+        .pSwapchains = &swapchain,
+        .pImageIndices = &imageIndex,
+    };
+    r = vkQueuePresentKHR(ctx_.queue(), &present);
+    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) swapchainDirty_ = true;
+    else if (r != VK_SUCCESS) VK_CHECK(r);
+
+    if (screenshotBuffer_.buffer) saveScreenshot();
+
+    frameIndex_ = (frameIndex_ + 1) % kFramesInFlight;
+}
+
+void Renderer::recordScreenshotCopy(VkCommandBuffer cmd, VkImage image) {
+    const VkExtent2D extent = swapchain_.extent();
+    screenshotBuffer_ = createBuffer(ctx_, (VkDeviceSize)extent.width * extent.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    imageBarrier(cmd, image, {
+        .from = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .to = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+        .srcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .srcAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+        .dstStage = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .dstAccess = VK_ACCESS_2_TRANSFER_READ_BIT,
+    });
+    const VkBufferImageCopy region{
+        .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
+        .imageExtent = {extent.width, extent.height, 1},
+    };
+    vkCmdCopyImageToBuffer(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, screenshotBuffer_.buffer, 1, &region);
+    imageBarrier(cmd, image, {
+        .from = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+        .to = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+        .srcStage = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .srcAccess = 0,
+        .dstStage = VK_PIPELINE_STAGE_2_NONE,
+        .dstAccess = 0,
+    });
+}
+
+void Renderer::saveScreenshot() {
+    VkDevice device = ctx_.device();
+    VK_CHECK(vkQueueWaitIdle(ctx_.queue()));
+
+    const VkExtent2D extent = swapchain_.extent();
+    const uint32_t w = extent.width, h = extent.height;
+    const VkFormat format = swapchain_.format();
+    const bool bgra = format == VK_FORMAT_B8G8R8A8_SRGB || format == VK_FORMAT_B8G8R8A8_UNORM;
+
+    const uint8_t* src = nullptr;
+    VK_CHECK(vkMapMemory(device, screenshotBuffer_.memory, 0, VK_WHOLE_SIZE, 0, (void**)&src));
+
+    // 24-Bit-BMP, Zeilen von unten nach oben, auf 4 Byte aufgefüllt
+    const uint32_t rowSize = (w * 3 + 3) & ~3u;
+    const uint32_t dataSize = rowSize * h;
+    std::vector<uint8_t> file(54 + dataSize, 0);
+    auto put32 = [&](size_t at, uint32_t v) { memcpy(&file[at], &v, 4); };
+    file[0] = 'B';
+    file[1] = 'M';
+    put32(2, (uint32_t)file.size());
+    put32(10, 54);
+    put32(14, 40);
+    put32(18, w);
+    put32(22, h);
+    file[26] = 1;  // Ebenen
+    file[28] = 24; // Bit pro Pixel
+    put32(34, dataSize);
+    for (uint32_t y = 0; y < h; ++y) {
+        const uint8_t* row = src + (size_t)(h - 1 - y) * w * 4;
+        uint8_t* dst = &file[54 + (size_t)y * rowSize];
+        for (uint32_t x = 0; x < w; ++x) {
+            const uint8_t* p = row + x * 4;
+            dst[x * 3 + 0] = bgra ? p[0] : p[2];
+            dst[x * 3 + 1] = p[1];
+            dst[x * 3 + 2] = bgra ? p[2] : p[0];
+        }
+    }
+    vkUnmapMemory(device, screenshotBuffer_.memory);
+    destroyBuffer(device, screenshotBuffer_);
+
+    if (std::ofstream out(screenshotPath_, std::ios::binary); out.write((const char*)file.data(), (std::streamsize)file.size())) {
+        logInfo("Screenshot gespeichert: {}", screenshotPath_);
+    } else {
+        logInfo("Screenshot konnte nicht gespeichert werden: {}", screenshotPath_);
+    }
+    screenshotPath_.clear();
+}
+
+void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const FrameData& frame) {
+    const VkCommandBufferBeginInfo beginInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+    };
+    VK_CHECK(vkBeginCommandBuffer(cmd, &beginInfo));
+
+    VkImage image = swapchain_.image(imageIndex);
+    VkExtent2D extent = swapchain_.extent();
+    const Environment& env = frame.environment;
+
+    imageBarrier(cmd, image, {
+        .from = VK_IMAGE_LAYOUT_UNDEFINED,
+        .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .srcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .srcAccess = 0,
+        .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+    });
+    // Der Tiefenpuffer wird von beiden Frames in Flight benutzt: auf die Schreibzugriffe des Vorgängers warten
+    const VkPipelineStageFlags2 depthStages =
+        VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+    imageBarrier(cmd, depth_.image(), {
+        .from = VK_IMAGE_LAYOUT_UNDEFINED,
+        .to = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .srcStage = depthStages,
+        .srcAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        .dstStage = depthStages,
+        .dstAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+    });
+
+    const VkRenderingAttachmentInfo color{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = swapchain_.view(imageIndex),
+        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .clearValue = {.color = {{env.horizonColor.x, env.horizonColor.y, env.horizonColor.z, 1.0f}}},
+    };
+    const VkRenderingAttachmentInfo depth{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = depth_.view(),
+        .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        .clearValue = {.depthStencil = {.depth = 1.0f}},
+    };
+    const VkRenderingInfo renderingInfo{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+        .renderArea = {.offset = {0, 0}, .extent = extent},
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &color,
+        .pDepthAttachment = &depth,
+    };
+    vkCmdBeginRendering(cmd, &renderingInfo);
+
+    const VkViewport viewport{
+        .x = 0,
+        .y = 0,
+        .width = (float)extent.width,
+        .height = (float)extent.height,
+        .minDepth = 0.0f,
+        .maxDepth = 1.0f,
+    };
+    const VkRect2D scissor{.offset = {0, 0}, .extent = extent};
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
+
+    // Gemeinsame Konstanten für Himmel und Welt (gleiches Layout -> einmal setzen)
+    SceneConstants scene{
+        .viewProj = frame.camera.projection(swapchain_.aspectRatio()) * frame.camera.view(),
+    };
+    toArray(frame.camera.position, frame.time, scene.cameraPosTime);
+    toArray(env.horizonColor, 1.0f, scene.fogColor);
+    toArray(normalize(env.sunDirection), 0.0f, scene.sunDir);
+    toArray(env.zenithColor, 1.0f, scene.zenithColor);
+    vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof scene,
+                       &scene);
+
+    sky_.record(cmd);
+    world_.recordOpaque(cmd);
+    if (frame.dynamicObjects) world_.recordDynamicObjects(ctx_, cmd, frameIndex_, *frame.dynamicObjects);
+    grass_.record(cmd, frame.camera);
+    world_.recordWater(cmd); // durchsichtig, daher nach allem Undurchsichtigen
+    if (frame.overlay) hud_.record(ctx_, cmd, frameIndex_, extent, *frame.overlay);
+
+    vkCmdEndRendering(cmd);
+
+    if (!screenshotPath_.empty()) {
+        recordScreenshotCopy(cmd, image); // endet ebenfalls in PRESENT_SRC
+    } else {
+        imageBarrier(cmd, image, {
+            .from = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .to = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+            .srcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .srcAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+            .dstStage = VK_PIPELINE_STAGE_2_NONE,
+            .dstAccess = 0,
+        });
+    }
+    VK_CHECK(vkEndCommandBuffer(cmd));
+}

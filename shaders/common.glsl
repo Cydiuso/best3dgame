@@ -1,0 +1,90 @@
+// Gemeinsamer Code der Welt-Shader (per #include eingebunden).
+
+// muss zu SceneConstants in src/renderer/SceneConstants.h passen
+layout(push_constant) uniform Scene {
+    mat4 viewProj;
+    vec4 cameraPosTime; // xyz = Kamera, w = Zeit in s
+    vec4 fogColor;      // Horizont-/Nebelfarbe (linear)
+    vec4 sunDir;        // xyz = Richtung zur Sonne (normiert)
+    vec4 zenithColor;   // Himmelsfarbe oben (linear)
+} scene;
+
+// ---------------------------------------------------------------------------
+// Rauschen
+// ---------------------------------------------------------------------------
+uint hashU(uvec2 p) {
+    uint h = p.x * 1597334673u ^ p.y * 3812015801u;
+    h ^= h >> 15;
+    h *= 0x2c1b3c6du;
+    h ^= h >> 12;
+    h *= 0x297a2d39u;
+    h ^= h >> 15;
+    return h;
+}
+
+// Zufallswert 0..1 pro ganzzahliger Zelle
+float hash12(vec2 p) {
+    return float(hashU(uvec2(ivec2(floor(p))))) * (1.0 / 4294967295.0);
+}
+
+// Weiches Wertrauschen 0..1
+float valueNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash12(i);
+    float b = hash12(i + vec2(1, 0));
+    float c = hash12(i + vec2(0, 1));
+    float d = hash12(i + vec2(1, 1));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm(vec2 p) {
+    float sum = 0.0, amp = 0.5;
+    for (int i = 0; i < 4; ++i) {
+        sum += amp * valueNoise(p);
+        p = p * 2.03 + 17.1;
+        amp *= 0.5;
+    }
+    return sum / 0.9375;
+}
+
+// ---------------------------------------------------------------------------
+// Himmel, Nebel, Licht
+// ---------------------------------------------------------------------------
+const vec3 kSunColor = vec3(1.0, 0.94, 0.82);
+
+// Himmelsfarbe in Blickrichtung (ohne Sonnenscheibe)
+vec3 skyColor(vec3 dir) {
+    dir = normalize(dir);
+    vec3 col = mix(scene.fogColor.rgb, scene.zenithColor.rgb, pow(clamp(dir.y, 0.0, 1.0), 0.45));
+    // unter dem Horizont etwas dunkler (sieht man nur jenseits des Geländes, dort ist eh Nebel)
+    col = mix(col, scene.fogColor.rgb * 0.85, clamp(-dir.y * 4.0, 0.0, 1.0));
+    // Lichthof um die Sonne
+    float s = max(dot(dir, scene.sunDir.xyz), 0.0);
+    col += vec3(1.0, 0.85, 0.6) * (pow(s, 8.0) * 0.20 + pow(s, 64.0) * 0.35);
+    return col;
+}
+
+vec3 applyFog(vec3 col, vec3 worldPos) {
+    float d = length(worldPos - scene.cameraPosTime.xyz);
+    float f = 1.0 - exp(-pow(d / 150.0, 2.0));
+    return mix(col, scene.fogColor.rgb, f);
+}
+
+// Grundfarbe der Wiese: große Flecken aus saftigem, trockenem und dunklem Gras.
+// Boden und Gras-Sprites nutzen dieselbe Funktion, damit sie zusammenpassen.
+vec3 grassAlbedo(vec2 p) {
+    const vec3 lush = vec3(0.090, 0.250, 0.035);
+    const vec3 dry  = vec3(0.280, 0.300, 0.080);
+    const vec3 dark = vec3(0.050, 0.150, 0.030);
+    vec3 albedo = mix(lush, dry, smoothstep(0.50, 0.72, fbm(p * 0.015)));
+    return mix(albedo, dark, smoothstep(0.45, 0.75, fbm(p * 0.09 + 31.0)) * 0.55);
+}
+
+// Sonne + Himmelslicht von oben / Bodenlicht von unten; ao = Verdeckung (1 = frei)
+vec3 lighting(vec3 albedo, vec3 n, float ao) {
+    float sun = max(dot(n, scene.sunDir.xyz), 0.0);
+    vec3 ambient = mix(vec3(0.16, 0.17, 0.12), vec3(0.42, 0.52, 0.68), n.y * 0.5 + 0.5);
+    return albedo * (ambient * ao + kSunColor * 1.15 * sun * mix(0.5, 1.0, ao));
+}

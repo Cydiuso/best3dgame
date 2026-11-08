@@ -1,0 +1,127 @@
+#include "renderer/Swapchain.h"
+
+#include <algorithm>
+
+#include "renderer/VkCheck.h"
+#include "renderer/VulkanContext.h"
+
+bool Swapchain::init(const VulkanContext& ctx, HWND window) {
+    ctx_ = &ctx;
+    window_ = window;
+    chooseFormat();
+    return create();
+}
+
+void Swapchain::destroy() {
+    if (!ctx_) return;
+    destroyImageResources();
+    if (swapchain_) vkDestroySwapchainKHR(ctx_->device(), swapchain_, nullptr);
+    swapchain_ = VK_NULL_HANDLE;
+}
+
+bool Swapchain::recreate() {
+    vkDeviceWaitIdle(ctx_->device());
+    return create();
+}
+
+void Swapchain::chooseFormat() {
+    uint32_t n = 0;
+    vkGetPhysicalDeviceSurfaceFormatsKHR(ctx_->physicalDevice(), ctx_->surface(), &n, nullptr);
+    if (n == 0) fatal("Surface hat keine Formate.");
+    std::vector<VkSurfaceFormatKHR> formats(n);
+    vkGetPhysicalDeviceSurfaceFormatsKHR(ctx_->physicalDevice(), ctx_->surface(), &n, formats.data());
+
+    auto srgb = std::ranges::find_if(formats, [](const VkSurfaceFormatKHR& f) {
+        return (f.format == VK_FORMAT_B8G8R8A8_SRGB || f.format == VK_FORMAT_R8G8B8A8_SRGB) &&
+               f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+    });
+    format_ = srgb != formats.end() ? *srgb : formats[0];
+}
+
+void Swapchain::destroyImageResources() {
+    VkDevice device = ctx_->device();
+    for (VkImageView v : views_) vkDestroyImageView(device, v, nullptr);
+    for (VkSemaphore s : renderDone_) vkDestroySemaphore(device, s, nullptr);
+    views_.clear();
+    renderDone_.clear();
+    images_.clear();
+}
+
+bool Swapchain::create() {
+    VkDevice device = ctx_->device();
+
+    VkSurfaceCapabilitiesKHR caps;
+    VK_CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx_->physicalDevice(), ctx_->surface(), &caps));
+
+    VkExtent2D ext = caps.currentExtent;
+    if (ext.width == UINT32_MAX) {
+        RECT rc;
+        GetClientRect(window_, &rc);
+        ext.width  = std::clamp((uint32_t)(rc.right - rc.left), caps.minImageExtent.width, caps.maxImageExtent.width);
+        ext.height = std::clamp((uint32_t)(rc.bottom - rc.top), caps.minImageExtent.height, caps.maxImageExtent.height);
+    }
+    if (ext.width == 0 || ext.height == 0) return false;
+
+    uint32_t imageCount = caps.minImageCount + 1;
+    if (caps.maxImageCount > 0) imageCount = std::min(imageCount, caps.maxImageCount);
+
+    VkCompositeAlphaFlagBitsKHR alpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    if (!(caps.supportedCompositeAlpha & alpha)) {
+        for (VkCompositeAlphaFlagBitsKHR a : {VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
+                                              VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR,
+                                              VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR})
+            if (caps.supportedCompositeAlpha & a) {
+                alpha = a;
+                break;
+            }
+    }
+
+    VkSwapchainKHR old = swapchain_;
+    const VkSwapchainCreateInfoKHR ci{
+        .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
+        .surface = ctx_->surface(),
+        .minImageCount = imageCount,
+        .imageFormat = format_.format,
+        .imageColorSpace = format_.colorSpace,
+        .imageExtent = ext,
+        .imageArrayLayers = 1,
+        // TRANSFER_SRC für Screenshots
+        .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                      (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT),
+        .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .preTransform = caps.currentTransform,
+        .compositeAlpha = alpha,
+        .presentMode = VK_PRESENT_MODE_FIFO_KHR, // VSync, immer verfügbar
+        .clipped = VK_TRUE,
+        .oldSwapchain = old,
+    };
+    VK_CHECK(vkCreateSwapchainKHR(device, &ci, nullptr, &swapchain_));
+
+    if (old) {
+        destroyImageResources();
+        vkDestroySwapchainKHR(device, old, nullptr);
+    }
+    extent_ = ext;
+
+    uint32_t n = 0;
+    vkGetSwapchainImagesKHR(device, swapchain_, &n, nullptr);
+    images_.resize(n);
+    vkGetSwapchainImagesKHR(device, swapchain_, &n, images_.data());
+
+    views_.resize(n);
+    renderDone_.resize(n);
+    for (uint32_t i = 0; i < n; ++i) {
+        const VkImageViewCreateInfo vi{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+            .image = images_[i],
+            .viewType = VK_IMAGE_VIEW_TYPE_2D,
+            .format = format_.format,
+            .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
+        };
+        VK_CHECK(vkCreateImageView(device, &vi, nullptr, &views_[i]));
+
+        const VkSemaphoreCreateInfo si{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+        VK_CHECK(vkCreateSemaphore(device, &si, nullptr, &renderDone_[i]));
+    }
+    return true;
+}

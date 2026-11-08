@@ -1,0 +1,54 @@
+#pragma once
+
+#include <cstdint>
+#include <deque>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "net/Protocol.h"
+#include "net/Socket.h"
+
+// Verbindung des Spiels zu einem dedizierten Server.
+// Kümmert sich um Verbindungsaufbau (mit Wiederholungen), Zeitüberschreitungen und Ping;
+// alle Nachrichten vom Server werden an das Spiel weitergereicht.
+class NetClient {
+public:
+    enum class Status { Idle, Connecting, Connected, Failed };
+
+    // Startet den Verbindungsaufbau. false, wenn schon die Adresse nicht stimmt (Fehlertext in error()).
+    bool connect(std::string_view address, std::string_view playerName, double now);
+    // Entwickleroption: gewünschter Startpunkt (wird im Connect mitgeschickt)
+    void requestSpawn(float x, float z, float yaw);
+    // Meldet sich beim Server ab
+    void disconnect();
+
+    // Pakete empfangen, Verbindungsaufbau wiederholen, Zeitüberschreitung prüfen
+    void update(double now, std::vector<ServerMessage>& messages);
+
+    // Schickt alle noch nicht bestätigten Befehle (ältere als Wiederholung, falls Pakete verloren gingen)
+    void sendInput(const std::deque<PlayerCommand>& pending, double now);
+
+    Status             status() const { return status_; }
+    const std::string& error() const { return error_; }
+    const std::string& addressText() const { return addressText_; }
+    uint8_t            playerId() const { return playerId_; }
+    int                pingMs() const { return (int)(pingMs_ + 0.5f); }
+
+private:
+    void fail(std::string reason);
+    void send(const ClientMessage& message) const;
+
+    UdpSocket   socket_;
+    NetAddress  server_;
+    Status      status_ = Status::Idle;
+    std::string error_;
+    std::string addressText_;
+    ConnectMsg  connectMsg_;
+    double      connectStarted_ = 0;
+    double      lastConnectSent_ = 0;
+    double      lastReceived_ = 0;
+    uint8_t     playerId_ = 0;
+    float       pingMs_ = 0;
+    bool        hasPing_ = false;
+};

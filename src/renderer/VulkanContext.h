@@ -1,0 +1,53 @@
+#pragma once
+
+#include <vulkan/vulkan.h>
+
+#include <cstdint>
+#include <functional>
+
+class Window;
+
+// Instanz (+ Validation im Debug-Build), Surface, GPU-Auswahl und logisches Device mit einer Queue.
+// Voraussetzung: Vulkan 1.3 mit Dynamic Rendering und Synchronization2.
+class VulkanContext {
+public:
+    VulkanContext() = default;
+    VulkanContext(const VulkanContext&) = delete;
+    VulkanContext& operator=(const VulkanContext&) = delete;
+
+    void init(const Window& window);
+    void destroy();
+
+    VkInstance       instance() const { return instance_; }
+    VkSurfaceKHR     surface() const { return surface_; }
+    VkPhysicalDevice physicalDevice() const { return gpu_; }
+    VkDevice         device() const { return device_; }
+    VkQueue          queue() const { return queue_; }
+    uint32_t         queueFamily() const { return queueFamily_; }
+    int              validationErrorCount() const { return validationErrors_; }
+
+    // Speichertyp mit den gewünschten Eigenschaften (z. B. DEVICE_LOCAL) suchen
+    uint32_t findMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties) const;
+
+    // Befehle aufzeichnen, abschicken und auf das Ende warten (für Uploads beim Laden)
+    void immediateSubmit(const std::function<void(VkCommandBuffer)>& record) const;
+
+private:
+    void createInstance();
+    void createSurface(const Window& window);
+    void pickPhysicalDevice();
+    void createDevice();
+
+    static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
+                                                        VkDebugUtilsMessageTypeFlagsEXT type,
+                                                        const VkDebugUtilsMessengerCallbackDataEXT* data, void* user);
+
+    VkInstance               instance_ = VK_NULL_HANDLE;
+    VkDebugUtilsMessengerEXT messenger_ = VK_NULL_HANDLE;
+    VkSurfaceKHR             surface_ = VK_NULL_HANDLE;
+    VkPhysicalDevice         gpu_ = VK_NULL_HANDLE;
+    VkDevice                 device_ = VK_NULL_HANDLE;
+    VkQueue                  queue_ = VK_NULL_HANDLE;
+    uint32_t                 queueFamily_ = 0;
+    int                      validationErrors_ = 0;
+};

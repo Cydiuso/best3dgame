@@ -1,0 +1,324 @@
+#include "net/Protocol.h"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <type_traits>
+
+static_assert(std::endian::native == std::endian::little, "Protokoll schreibt Little Endian direkt");
+
+namespace {
+
+class Writer {
+public:
+    explicit Writer(MessageType type) {
+        u32(kProtocolMagic);
+        u8((uint8_t)type);
+    }
+
+    void u8(uint8_t v) { data_.push_back(v); }
+    void u16(uint16_t v) { raw(v); }
+    void u32(uint32_t v) { raw(v); }
+    void f32(float v) { raw(v); }
+    void str(std::string_view s, size_t maxBytes) {
+        s = s.substr(0, std::min<size_t>(maxBytes, 255));
+        u8((uint8_t)s.size());
+        data_.insert(data_.end(), s.begin(), s.end());
+    }
+    void state(const PlayerState& s) {
+        f32(s.feet.x);
+        f32(s.feet.y);
+        f32(s.feet.z);
+        f32(s.yaw);
+        f32(s.pitch);
+        f32(s.velForward);
+        f32(s.velRight);
+        f32(s.velY);
+        u8(s.onGround ? 1 : 0);
+    }
+
+    std::vector<uint8_t> take() { return std::move(data_); }
+
+private:
+    template <class T>
+    void raw(T v) {
+        uint8_t bytes[sizeof(T)];
+        memcpy(bytes, &v, sizeof(T));
+        data_.insert(data_.end(), bytes, bytes + sizeof(T));
+    }
+
+    std::vector<uint8_t> data_;
+};
+
+class Reader {
+public:
+    explicit Reader(std::span<const uint8_t> data) : data_(data) {}
+
+    bool ok() const { return ok_; }
+    bool atEnd() const { return pos_ == data_.size(); }
+
+    uint8_t  u8() { return raw<uint8_t>(); }
+    uint16_t u16() { return raw<uint16_t>(); }
+    uint32_t u32() { return raw<uint32_t>(); }
+    float    f32() {
+        float v = raw<float>();
+        if (!std::isfinite(v)) ok_ = false; // NaN/Inf hätten in der Simulation nichts verloren
+        return ok_ ? v : 0.0f;
+    }
+    std::string str() {
+        size_t n = u8();
+        if (!ok_ || pos_ + n > data_.size()) {
+            ok_ = false;
+            return {};
+        }
+        std::string s(reinterpret_cast<const char*>(data_.data() + pos_), n);
+        pos_ += n;
+        return s;
+    }
+    PlayerState state() {
+        PlayerState s;
+        s.feet.x = f32();
+        s.feet.y = f32();
+        s.feet.z = f32();
+        s.yaw = f32();
+        s.pitch = f32();
+        s.velForward = f32();
+        s.velRight = f32();
+        s.velY = f32();
+        s.onGround = u8() != 0;
+        return s;
+    }
+
+private:
+    template <class T>
+    T raw() {
+        if (!ok_ || pos_ + sizeof(T) > data_.size()) {
+            ok_ = false;
+            return T{};
+        }
+        T v;
+        memcpy(&v, data_.data() + pos_, sizeof(T));
+        pos_ += sizeof(T);
+        return v;
+    }
+
+    std::span<const uint8_t> data_;
+    size_t                   pos_ = 0;
+    bool                     ok_ = true;
+};
+
+// Prüft Kennung und liefert den Nachrichtentyp
+std::optional<MessageType> readHeader(Reader& r) {
+    if (r.u32() != kProtocolMagic) return std::nullopt;
+    uint8_t type = r.u8();
+    if (!r.ok()) return std::nullopt;
+    return (MessageType)type;
+}
+
+template <class T>
+std::optional<T> finish(Reader& r, T&& message) {
+    if (!r.ok() || !r.atEnd()) return std::nullopt;
+    return std::move(message);
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// Client -> Server
+// ---------------------------------------------------------------------------
+std::vector<uint8_t> encode(const ClientMessage& message) {
+    return std::visit(
+        [](const auto& m) -> std::vector<uint8_t> {
+            using T = std::decay_t<decltype(m)>;
+            if constexpr (std::is_same_v<T, ConnectMsg>) {
+                Writer w(MessageType::Connect);
+                w.u16(m.version);
+                w.u32(m.nonce);
+                w.str(m.name, kMaxNameBytes);
+                w.u8(m.wantsSpawn ? 1 : 0);
+                w.f32(m.spawnX);
+                w.f32(m.spawnZ);
+                w.f32(m.spawnYaw);
+                return w.take();
+            } else if constexpr (std::is_same_v<T, InputMsg>) {
+                Writer w(MessageType::Input);
+                w.u32(m.clientTimeMs);
+                size_t count = std::min<size_t>(m.commands.size(), kMaxCommandsPerPacket);
+                w.u8((uint8_t)count);
+                for (size_t i = m.commands.size() - count; i < m.commands.size(); ++i) { // die neuesten
+                    const PlayerCommand& c = m.commands[i];
+                    w.u32(c.sequence);
+                    w.f32(c.yaw);
+                    w.f32(c.pitch);
+                    w.u8(c.buttons);
+                }
+                return w.take();
+            } else {
+                Writer w(MessageType::ClientDisconnect);
+                return w.take();
+            }
+        },
+        message);
+}
+
+std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet) {
+    Reader r(packet);
+    auto type = readHeader(r);
+    if (!type) return std::nullopt;
+
+    switch (*type) {
+    case MessageType::Connect: {
+        ConnectMsg m;
+        m.version = r.u16();
+        if (r.ok() && m.version != kProtocolVersion) return m; // Rest nicht lesen, Server lehnt ab
+        m.nonce = r.u32();
+        m.name = r.str();
+        m.wantsSpawn = r.u8() != 0;
+        m.spawnX = r.f32();
+        m.spawnZ = r.f32();
+        m.spawnYaw = r.f32();
+        return finish<ClientMessage>(r, std::move(m));
+    }
+    case MessageType::Input: {
+        InputMsg m;
+        m.clientTimeMs = r.u32();
+        int count = r.u8();
+        if (count > kMaxCommandsPerPacket) return std::nullopt;
+        m.commands.resize(count);
+        for (PlayerCommand& c : m.commands) {
+            c.sequence = r.u32();
+            c.yaw = r.f32();
+            c.pitch = r.f32();
+            c.buttons = r.u8();
+        }
+        return finish<ClientMessage>(r, std::move(m));
+    }
+    case MessageType::ClientDisconnect:
+        return finish<ClientMessage>(r, ClientDisconnectMsg{});
+    default:
+        return std::nullopt;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Server -> Client
+// ---------------------------------------------------------------------------
+std::vector<uint8_t> encode(const ServerMessage& message) {
+    return std::visit(
+        [](const auto& m) -> std::vector<uint8_t> {
+            using T = std::decay_t<decltype(m)>;
+            if constexpr (std::is_same_v<T, WelcomeMsg>) {
+                Writer w(MessageType::Welcome);
+                w.u8(m.playerId);
+                w.u32(m.worldSeed);
+                w.u32(m.serverTick);
+                w.u8(m.maxPlayers);
+                w.str(m.serverName, 64);
+                w.state(m.spawn);
+                return w.take();
+            } else if constexpr (std::is_same_v<T, RejectMsg>) {
+                Writer w(MessageType::Reject);
+                w.str(m.reason, 200);
+                return w.take();
+            } else if constexpr (std::is_same_v<T, SnapshotMsg>) {
+                Writer w(MessageType::Snapshot);
+                w.u32(m.serverTick);
+                w.u32(m.ackSequence);
+                w.u32(m.echoClientTimeMs);
+                size_t count = std::min<size_t>(m.players.size(), kMaxPlayers);
+                w.u8((uint8_t)count);
+                for (size_t i = 0; i < count; ++i) {
+                    w.u8(m.players[i].id);
+                    w.state(m.players[i].state);
+                }
+                return w.take();
+            } else if constexpr (std::is_same_v<T, PlayerListMsg>) {
+                Writer w(MessageType::PlayerList);
+                size_t count = std::min<size_t>(m.players.size(), kMaxPlayers);
+                w.u8((uint8_t)count);
+                for (size_t i = 0; i < count; ++i) {
+                    w.u8(m.players[i].id);
+                    w.u8(m.players[i].color);
+                    w.str(m.players[i].name, kMaxNameBytes);
+                }
+                return w.take();
+            } else {
+                Writer w(MessageType::ServerDisconnect);
+                w.str(m.reason, 200);
+                return w.take();
+            }
+        },
+        message);
+}
+
+std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet) {
+    Reader r(packet);
+    auto type = readHeader(r);
+    if (!type) return std::nullopt;
+
+    switch (*type) {
+    case MessageType::Welcome: {
+        WelcomeMsg m;
+        m.playerId = r.u8();
+        m.worldSeed = r.u32();
+        m.serverTick = r.u32();
+        m.maxPlayers = r.u8();
+        m.serverName = r.str();
+        m.spawn = r.state();
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Reject:
+        return finish<ServerMessage>(r, RejectMsg{r.str()});
+    case MessageType::Snapshot: {
+        SnapshotMsg m;
+        m.serverTick = r.u32();
+        m.ackSequence = r.u32();
+        m.echoClientTimeMs = r.u32();
+        int count = r.u8();
+        if (count > kMaxPlayers) return std::nullopt;
+        m.players.resize(count);
+        for (SnapshotPlayer& p : m.players) {
+            p.id = r.u8();
+            p.state = r.state();
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::PlayerList: {
+        PlayerListMsg m;
+        int count = r.u8();
+        if (count > kMaxPlayers) return std::nullopt;
+        m.players.resize(count);
+        for (PlayerInfo& p : m.players) {
+            p.id = r.u8();
+            p.color = r.u8();
+            p.name = r.str();
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::ServerDisconnect:
+        return finish<ServerMessage>(r, ServerDisconnectMsg{r.str()});
+    default:
+        return std::nullopt;
+    }
+}
+
+std::string sanitizeName(std::string_view name, size_t maxBytes) {
+    std::string out;
+    size_t i = 0;
+    while (i < name.size()) {
+        auto c = (unsigned char)name[i];
+        size_t len = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3 : (c >> 3) == 0x1E ? 4 : 0;
+        if (len == 0 || i + len > name.size()) break; // kaputtes UTF-8: Rest verwerfen
+        bool valid = true;
+        for (size_t k = 1; k < len; ++k)
+            if (((unsigned char)name[i + k] >> 6) != 0x2) valid = false;
+        if (!valid) break;
+        if (out.size() + len > maxBytes) break;
+        if (len > 1 || c >= 0x20 && c != 0x7F) out.append(name.substr(i, len));
+        i += len;
+    }
+    // Leerzeichen am Rand entfernen
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    size_t first = out.find_first_not_of(' ');
+    return first == std::string::npos ? std::string{} : out.substr(first);
+}
