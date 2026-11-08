@@ -1,0 +1,53 @@
+# Build-Ausgaben (build.bat legt build/Release und build/Debug an, inkl. generierter Shader-*.inc)
+/build/
+/out/
+/cmake-build-*/
+CMakeUserPresets.json
+
+# Falls CMake doch einmal im Quellverzeichnis läuft
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+build.ninja
+.ninja_deps
+.ninja_log
+
+# Visual Studio / MSVC
+.vs/
+*.sln
+*.slnx
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.suo
+*.user
+*.obj
+*.pdb
+*.ilk
+*.idb
+*.ipch
+*.exp
+*.lib
+*.exe
+*.dll
+*.log
+*.tlog
+
+# Editoren / Tools
+.vscode/*
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/extensions.json
+.idea/
+.cache/
+.claude/settings.local.json
+
+# Testausgaben (--screenshot)
+*.bmp
+
+# Betriebssystem
+Thumbs.db
+Desktop.ini
+.DS_Store
