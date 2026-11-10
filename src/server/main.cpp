@@ -1,10 +1,10 @@
 // best3dgame_server – dedizierter Server für best3dgame.
 //
-// Aufruf: best3dgame_server[.exe] [--world NAME] [--port 27015] [--seed 1337] [--max-players 16] [--name "Mein Server"]
+// Aufruf: best3dgame_server[.exe] [--world NAME] [--port 8172] [--seed 1337] [--max-players 16] [--name "Mein Server"]
 //
 // Eine Welt ist ein Ordner mit Seed und Spielständen (Ausrüstung, Tasche, Position). Ohne Pfadangabe liegt
 // sie unter worlds/NAME neben dem Programm; gibt es sie noch nicht, wird sie mit --seed angelegt.
-// Im Spiel unter "Mit Server verbinden" die Adresse dieses Rechners eintragen (z. B. 192.168.0.10:27015).
+// Im Spiel unter "Mit Server verbinden" die Adresse dieses Rechners eintragen (z. B. 192.168.0.10:8172).
 // Konsolenbefehle: status, save, kick <id|name>, quit
 
 #ifdef _WIN32

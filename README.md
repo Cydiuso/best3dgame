@@ -50,10 +50,17 @@ Im Hauptmenü **Lokal spielen**, **Spiel hosten** oder Serveradresse und Namen e
 ## Mit Freunden spielen
 
 **Spiel hosten** startet einen Server direkt im Spiel, du spielst selbst mit. Das Pausemenü (Esc) zeigt die
-Adresse, die deine Freunde unter „Server“ eintragen, z. B. `192.168.0.10:27015`.
+Adressen, die deine Freunde unter „Server“ eintragen:
 
-- Im selben Netz (LAN) klappt das sofort. Über das Internet muss der Host **Port 27015/UDP** im Router an
-  seinen Rechner weiterleiten und den Freunden seine öffentliche IP geben (oder ein VPN wie Tailscale nutzen).
+- **Internet (IPv6)**, z. B. `[2001:db8::1]:8172` – der einfachste Weg über das Internet, ohne NAT und
+  Port-Weiterleitung. Dafür brauchen beide Seiten IPv6 (prüfen auf test-ipv6.com), und der Host muss eingehende
+  Verbindungen erlauben: im Router (FritzBox: „Freigaben → IPv6“ für diesen Rechner, UDP 8172) und in der
+  Firewall des Rechners (z. B. `sudo ufw allow 8172/udp`, Windows fragt beim ersten Hosten selbst).
+- **Heimnetz (IPv4)**, z. B. `192.168.0.10:8172` – im selben Netz klappt das sofort. Über das Internet nur mit
+  Port-Weiterleitung von **UDP 8172** im Router und der öffentlichen IPv4 (geht nicht bei DS-Lite/CGNAT).
+- Ohne beides: ein VPN wie Tailscale, dann die Tailscale-Adresse des Hosts eintragen.
+- Die Adresseingabe versteht `host`, `host:port`, `1.2.3.4:8172`, `2001:db8::1` und `[2001:db8::1]:8172`.
+  Ohne Port gilt 8172.
 - Die gehostete Welt bleibt erhalten (gefällte Bäume, Spielstände der Freunde):
   `~/.local/share/best3dgame/worlds/gehostet` bzw. `%LOCALAPPDATA%\best3dgame\worlds\gehostet`.
 - Beendet der Host, wird gespeichert und alle anderen landen mit einer Meldung im Hauptmenü.
@@ -76,13 +83,13 @@ Spielerschlüssel liegen unter `~/.config/best3dgame/settings.txt` bzw. `%LOCALA
 ## Eigener Server
 
 ```sh
-./build/linux-Release/best3dgame_server [--world NAME] [--port 27015] [--seed 1337] [--max-players 16] [--name "Mein Server"]
+./build/linux-Release/best3dgame_server [--world NAME] [--port 8172] [--seed 1337] [--max-players 16] [--name "Mein Server"]
 ```
 
 - Welten liegen unter `worlds/NAME` neben dem Server-Programm (oder ein Pfad bei `--world`).
   Eine Welt enthält Seed, gefällte Bäume und die Spielstände (Position, Ausrüstung, Tasche) als Textdateien.
 - Konsolenbefehle: `status`, `save`, `kick <id|name>`, `quit`. Strg+C speichert und beendet ebenfalls.
-- Port **27015/UDP** in der Firewall freigeben. Im Spiel z. B. `192.168.0.10:27015` eintragen.
+- Port **8172/UDP** in der Firewall freigeben. Im Spiel z. B. `192.168.0.10:8172` eintragen.
 - `--list-worlds` zeigt die vorhandenen Welten.
 
 ## Entwickler-Optionen

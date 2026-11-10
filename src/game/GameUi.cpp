@@ -143,18 +143,31 @@ void Game::drawPauseMenu() {
 
     o.rect(0, 0, W, H, 0x00000068);
     const bool online = mode_ == Mode::Online;
-    const float pw = std::min(W - 32 * s, 420 * s), ph = (online ? 334 : 314) * s;
+    const bool hosting = online && host_.isRunning();
+    // Beim Hosten zwei Zeilen mehr: Adressen für die Freunde (IPv6 ist lang, daher breiter)
+    const float addressLines = hosting ? 2 * (Overlay::lineHeight(s) + 4 * s) : 0;
+    const float pw = std::min(W - 32 * s, (hosting ? 480 : 420) * s), ph = (online ? 334 : 314) * s + addressLines;
     const float px = (W - pw) * 0.5f, py = (H - ph) * 0.5f;
     panel(o, px, py, pw, ph, s);
 
     float cy = py + 18 * s;
     o.textCentered(W * 0.5f, cy, "Pause", UiColor::kText, 2 * s);
     cy += Overlay::lineHeight(2 * s) + 4 * s;
-    std::string info = !online             ? std::string("Lokales Spiel")
-                       : host_.isRunning() ? std::format("Du hostest · Freunde: {}:{}",
-                                                         hostAddress_.empty() ? "deine IP" : hostAddress_, host_.port())
-                                           : std::format("{} · {} · {} ms", serverName_, net_.addressText(), net_.pingMs());
+    std::string info = !online   ? std::string("Lokales Spiel")
+                       : hosting ? std::format("Du hostest · Port {} UDP", host_.port())
+                                 : std::format("{} · {} · {} ms", serverName_, net_.addressText(), net_.pingMs());
     o.textCentered(W * 0.5f, cy, info, UiColor::kTextDim, s);
+    if (hosting) {
+        const LocalAddresses& a = hostAddresses_;
+        cy += Overlay::lineHeight(s) + 4 * s;
+        o.textCentered(W * 0.5f, cy,
+                       a.ipv6.empty() ? std::string("Internet: kein IPv6 – Port-Weiterleitung nötig")
+                                      : std::format("Internet: [{}]:{}", a.ipv6, host_.port()),
+                       a.ipv6.empty() ? UiColor::kTextDim : UiColor::kAccent, s);
+        cy += Overlay::lineHeight(s) + 4 * s;
+        o.textCentered(W * 0.5f, cy,
+                       std::format("Heimnetz: {}:{}", a.ipv4.empty() ? "?" : a.ipv4, host_.port()), UiColor::kTextDim, s);
+    }
     cy += Overlay::lineHeight(s) + (online ? 12 : 12) * s;
     if (online) {
         o.textCentered(W * 0.5f, cy - 6 * s, std::format("{} Spieler online", remotes_.roster().size()),

@@ -263,8 +263,10 @@ void Game::startHosting() {
         menuMessageIsError_ = true;
         return;
     }
-    hostAddress_ = localNetworkAddress();
-    logInfo("Spiel gehostet auf Port {}, LAN-Adresse {}", host_.port(), hostAddress_.empty() ? "unbekannt" : hostAddress_);
+    hostAddresses_ = localAddresses();
+    logInfo("Spiel gehostet auf Port {} | Heimnetz {} | IPv6 {}", host_.port(),
+            hostAddresses_.ipv4.empty() ? "-" : hostAddresses_.ipv4,
+            hostAddresses_.ipv6.empty() ? "-" : hostAddresses_.ipv6);
     startOnline(std::format("127.0.0.1:{}", host_.port()));
 }
 
@@ -318,9 +320,11 @@ void Game::updateNetwork(double now) {
             if (host_.isRunning()) {
                 window_.setTitle("best3dgame  —  Host");
                 notify("Du hostest dieses Spiel.", UiColor::kOk);
-                if (!hostAddress_.empty())
-                    notify(std::format("Freunde verbinden sich mit {}:{} (Esc zeigt die Adresse)", hostAddress_,
-                                       host_.port()));
+                if (!hostAddresses_.ipv6.empty())
+                    notify(std::format("Freunde verbinden sich mit [{}]:{}", hostAddresses_.ipv6, host_.port()));
+                else if (!hostAddresses_.ipv4.empty())
+                    notify(std::format("Freunde verbinden sich mit {}:{}", hostAddresses_.ipv4, host_.port()));
+                notify("Esc zeigt die Adressen.");
             } else {
                 window_.setTitle("best3dgame  —  Online");
                 notify(std::format("Verbunden mit {}", serverName_), UiColor::kOk);

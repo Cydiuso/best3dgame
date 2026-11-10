@@ -10,7 +10,7 @@
 //
 // Optionen:
 //   --connect HOST[:PORT] direkt mit einem Server verbinden
-//   --host                direkt ein Spiel hosten (Freunde verbinden sich mit dieser Adresse, Port 27015)
+//   --host                direkt ein Spiel hosten (Freunde verbinden sich mit dieser Adresse, Port 8172)
 //   --name NAME           Spielername
 //   --key HEX32           Spielerschlüssel (Spielstand auf dem Server) statt des gespeicherten
 //

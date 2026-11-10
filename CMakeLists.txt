@@ -117,7 +117,7 @@ endfunction()
 add_library(b3d_common STATIC ${COMMON_SOURCES})
 apply_project_options(b3d_common)
 if(WIN32)
-  target_link_libraries(b3d_common PUBLIC ws2_32 shell32)
+  target_link_libraries(b3d_common PUBLIC ws2_32 iphlpapi shell32)
 endif()
 
 # --- Server-Logik: im dedizierten Server und im Spiel ("Spiel hosten") ---

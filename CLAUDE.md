@@ -77,7 +77,8 @@ Gehostet läuft der Server in einem zweiten Thread: Server-Code darf keinen glob
 
 ### Netzwerkmodell (Details: Kopfkommentar in src/net/Protocol.h)
 
-- UDP, eigene Nachrichten, `kProtocolVersion` bei jeder Formatänderung erhöhen.
+- UDP, eigene Nachrichten, `kProtocolVersion` bei jeder Formatänderung erhöhen. Standard-Port 8172 (der Nutzer
+  hat nur 8172–8191 zur Verfügung). Dual-Stack-Socket: IPv6 und IPv4, IPv4 intern als `::ffff:a.b.c.d`.
 - Client schickt Befehle (`PlayerCommand`, 60/s) inkl. aller unbestätigten; Server simuliert mit
   **demselben** `simulatePlayer()` und schickt Snapshots. Client gleicht ab und simuliert offene Befehle neu.
 - Aktionen (Gegenstand verschieben, Axthieb) laufen als `InventoryAction` mit Sequenznummer, werden bis zur

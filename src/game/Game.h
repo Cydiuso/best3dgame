@@ -102,7 +102,7 @@ private:
 
     NetSystem              netSystem_; // Winsock, vor allen Sockets
     HostedServer           host_;      // läuft nur, solange dieser Spieler hostet
-    std::string            hostAddress_; // LAN-Adresse, mit der sich Freunde verbinden
+    LocalAddresses         hostAddresses_; // Adressen, mit denen sich Freunde verbinden (beim Hosten)
     Window                 window_;
     Renderer               renderer_;
     std::unique_ptr<World> world_;

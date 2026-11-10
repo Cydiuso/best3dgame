@@ -4,6 +4,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <mstcpip.h>
+#include <iphlpapi.h>
 
 #ifndef SIO_UDP_CONNRESET
 #define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
@@ -18,6 +19,9 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <fstream>
+#include <sstream>
+
 // Winsock-Namen auf BSD-Sockets abbilden
 using SOCKET = int;
 constexpr SOCKET INVALID_SOCKET = -1;
@@ -26,8 +30,11 @@ static int  closesocket(SOCKET s) { return ::close(s); }
 static int  WSAGetLastError() { return errno; }
 #endif
 
+#include <algorithm>
 #include <charconv>
+#include <cstring>
 #include <format>
+#include <vector>
 
 #include "core/Log.h"
 
@@ -43,12 +50,172 @@ NetSystem::NetSystem() = default;
 NetSystem::~NetSystem() = default;
 #endif
 
+namespace {
+
+#ifdef _WIN32
+using AddressLength = int;
+#else
+using AddressLength = socklen_t;
+#endif
+
+constexpr uint8_t kMappedPrefix[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF}; // ::ffff:0:0/96
+
+NetAddress fromSockaddr(const sockaddr_storage& storage) {
+    NetAddress a;
+    if (storage.ss_family == AF_INET6) {
+        const auto& in6 = reinterpret_cast<const sockaddr_in6&>(storage);
+        std::memcpy(a.ip.data(), &in6.sin6_addr, 16);
+        a.port = ntohs(in6.sin6_port);
+    } else if (storage.ss_family == AF_INET) {
+        const auto& in4 = reinterpret_cast<const sockaddr_in&>(storage);
+        a = NetAddress::fromIPv4(reinterpret_cast<const uint8_t*>(&in4.sin_addr), ntohs(in4.sin_port));
+    }
+    return a;
+}
+
+// Ziel für einen Socket der Familie ipv6 ? AF_INET6 : AF_INET. Liefert 0, wenn die Adresse nicht passt
+// (IPv6-Ziel, aber der Socket kann nur IPv4).
+AddressLength toSockaddr(const NetAddress& a, bool ipv6, sockaddr_storage& storage) {
+    storage = {};
+    if (ipv6) {
+        auto& in6 = reinterpret_cast<sockaddr_in6&>(storage);
+        in6.sin6_family = AF_INET6;
+        std::memcpy(&in6.sin6_addr, a.ip.data(), 16);
+        in6.sin6_port = htons(a.port);
+        return sizeof(sockaddr_in6);
+    }
+    if (!a.isIPv4()) return 0;
+    auto& in4 = reinterpret_cast<sockaddr_in&>(storage);
+    in4.sin_family = AF_INET;
+    std::memcpy(&in4.sin_addr, a.ip.data() + 12, 4);
+    in4.sin_port = htons(a.port);
+    return sizeof(sockaddr_in);
+}
+
+bool parsePort(std::string_view text, uint16_t& port) {
+    unsigned value = 0;
+    auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (ec != std::errc{} || end != text.data() + text.size() || value == 0 || value > 65535) return false;
+    port = (uint16_t)value;
+    return true;
+}
+
+std::string ipText(int family, const void* addr) {
+    char text[INET6_ADDRSTRLEN] = {};
+    inet_ntop(family, addr, text, sizeof text);
+    return text;
+}
+
+// Öffentliche IPv6-Unicast-Adresse (2000::/3), keine privaten (fc00::/7) oder Link-lokalen
+bool isGlobalIPv6(const uint8_t* bytes) { return (bytes[0] & 0xE0) == 0x20; }
+
+// Quelladresse, die das System für Pakete ins Internet nehmen würde (UDP-connect verschickt nichts)
+bool outgoingAddress(int family, sockaddr_storage& local) {
+    SOCKET s = ::socket(family, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == INVALID_SOCKET) return false;
+    sockaddr_storage target{};
+    AddressLength targetLen = 0;
+    if (family == AF_INET6) {
+        auto& in6 = reinterpret_cast<sockaddr_in6&>(target);
+        in6.sin6_family = AF_INET6;
+        in6.sin6_port = htons(53);
+        inet_pton(AF_INET6, "2001:4860:4860::8888", &in6.sin6_addr);
+        targetLen = sizeof in6;
+    } else {
+        auto& in4 = reinterpret_cast<sockaddr_in&>(target);
+        in4.sin_family = AF_INET;
+        in4.sin_port = htons(53);
+        inet_pton(AF_INET, "8.8.8.8", &in4.sin_addr);
+        targetLen = sizeof in4;
+    }
+    bool ok = false;
+    if (connect(s, reinterpret_cast<const sockaddr*>(&target), targetLen) == 0) {
+        AddressLength len = sizeof local;
+        ok = getsockname(s, reinterpret_cast<sockaddr*>(&local), &len) == 0;
+    }
+    closesocket(s);
+    return ok;
+}
+
+// Stabile öffentliche IPv6-Adresse der Schnittstelle, über die das Internet erreicht wird.
+// Für ausgehende Verbindungen nimmt das System meist eine "Privacy"-Adresse, die alle paar Stunden wechselt –
+// Freunde und Router-Freigaben brauchen aber die feste.
+std::string publicIPv6() {
+    sockaddr_storage local{};
+    if (!outgoingAddress(AF_INET6, local)) return {};
+    const auto* source = reinterpret_cast<const uint8_t*>(&reinterpret_cast<const sockaddr_in6&>(local).sin6_addr);
+    if (!isGlobalIPv6(source)) return {};
+
+#ifdef _WIN32
+    // Windows sagt nicht direkt, welche Adresse temporär ist. Es nimmt aber die temporäre als Quelladresse;
+    // gibt es auf derselben Schnittstelle noch eine andere öffentliche Adresse, ist das die feste.
+    ULONG size = 16 * 1024;
+    std::vector<uint8_t> buffer;
+    ULONG result = ERROR_BUFFER_OVERFLOW;
+    for (int attempt = 0; attempt < 3 && result == ERROR_BUFFER_OVERFLOW; ++attempt) {
+        buffer.resize(size);
+        result = GetAdaptersAddresses(AF_INET6,
+                                      GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
+                                      nullptr, reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data()), &size);
+    }
+    if (result != NO_ERROR) return ipText(AF_INET6, source);
+    for (auto* adapter = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data()); adapter; adapter = adapter->Next) {
+        bool hasSource = false;
+        const uint8_t* other = nullptr;
+        for (auto* u = adapter->FirstUnicastAddress; u; u = u->Next) {
+            if (u->Address.lpSockaddr->sa_family != AF_INET6) continue;
+            const auto* bytes =
+                reinterpret_cast<const uint8_t*>(&reinterpret_cast<const sockaddr_in6*>(u->Address.lpSockaddr)->sin6_addr);
+            if (std::memcmp(bytes, source, 16) == 0) hasSource = true;
+            else if (isGlobalIPv6(bytes) && u->DadState == IpDadStatePreferred && !other) other = bytes;
+        }
+        if (hasSource) return ipText(AF_INET6, other ? other : source);
+    }
+    return ipText(AF_INET6, source);
+#else
+    // /proc/net/if_inet6: Adresse (32 Hex-Ziffern), Index, Präfixlänge, Bereich, Flags, Schnittstelle
+    constexpr unsigned kTemporary = 0x01, kDadFailed = 0x08, kDeprecated = 0x20, kTentative = 0x40;
+    struct Entry {
+        std::array<uint8_t, 16> bytes;
+        unsigned                flags;
+        std::string             device;
+    };
+    std::vector<Entry> entries;
+    std::ifstream in("/proc/net/if_inet6");
+    for (std::string line; std::getline(in, line);) {
+        std::istringstream fields(line);
+        std::string hex, index, prefix, scope, flags, device;
+        if (!(fields >> hex >> index >> prefix >> scope >> flags >> device) || hex.size() != 32) continue;
+        Entry e{.flags = (unsigned)std::stoul(flags, nullptr, 16), .device = device};
+        for (int i = 0; i < 16; ++i) e.bytes[(size_t)i] = (uint8_t)std::stoul(hex.substr((size_t)i * 2, 2), nullptr, 16);
+        entries.push_back(std::move(e));
+    }
+    auto sourceEntry = std::ranges::find_if(entries, [&](const Entry& e) { return std::memcmp(e.bytes.data(), source, 16) == 0; });
+    if (sourceEntry != entries.end()) {
+        for (const Entry& e : entries)
+            if (e.device == sourceEntry->device && isGlobalIPv6(e.bytes.data()) &&
+                !(e.flags & (kTemporary | kDadFailed | kDeprecated | kTentative)))
+                return ipText(AF_INET6, e.bytes.data());
+    }
+    return ipText(AF_INET6, source);
+#endif
+}
+
+} // namespace
+
+bool NetAddress::isIPv4() const { return std::memcmp(ip.data(), kMappedPrefix, 12) == 0; }
+
+NetAddress NetAddress::fromIPv4(const uint8_t bytes[4], uint16_t port) {
+    NetAddress a;
+    std::memcpy(a.ip.data(), kMappedPrefix, 12);
+    std::memcpy(a.ip.data() + 12, bytes, 4);
+    a.port = port;
+    return a;
+}
+
 std::string NetAddress::toString() const {
-    in_addr a{};
-    a.s_addr = ip;
-    char text[INET_ADDRSTRLEN] = {};
-    inet_ntop(AF_INET, &a, text, sizeof text);
-    return std::format("{}:{}", text, port);
+    if (isIPv4()) return std::format("{}:{}", ipText(AF_INET, ip.data() + 12), port);
+    return std::format("[{}]:{}", ipText(AF_INET6, ip.data()), port);
 }
 
 bool resolveAddress(std::string_view text, uint16_t defaultPort, NetAddress& out, std::string& error) {
@@ -60,74 +227,98 @@ bool resolveAddress(std::string_view text, uint16_t defaultPort, NetAddress& out
         return false;
     }
 
-    std::string host(text);
-    uint16_t port = defaultPort;
-    if (size_t colon = host.rfind(':'); colon != std::string::npos) {
-        const char* first = host.data() + colon + 1;
-        const char* last = host.data() + host.size();
-        unsigned value = 0;
-        auto [end, ec] = std::from_chars(first, last, value);
-        if (ec != std::errc{} || end != last || value == 0 || value > 65535) {
-            error = std::format("Ungültiger Port in \"{}\".", text);
+    // Host und Port trennen: "[v6]:port", "v6" (mehrere Doppelpunkte, ohne Port), "host:port", "host"
+    std::string_view host = text, portText;
+    if (text.front() == '[') {
+        size_t close = text.find(']');
+        if (close == std::string_view::npos || (close + 1 < text.size() && text[close + 1] != ':')) {
+            error = std::format("Ungültige Adresse \"{}\" (IPv6 mit Port so: [2001:db8::1]:{}).", text, defaultPort);
             return false;
         }
-        port = (uint16_t)value;
-        host.resize(colon);
+        host = text.substr(1, close - 1);
+        if (close + 1 < text.size()) portText = text.substr(close + 2);
+    } else if (std::ranges::count(text, ':') == 1) {
+        size_t colon = text.find(':');
+        host = text.substr(0, colon);
+        portText = text.substr(colon + 1);
     }
-
-    addrinfo hints{};
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_DGRAM;
-    addrinfo* result = nullptr;
-    if (getaddrinfo(host.c_str(), nullptr, &hints, &result) != 0 || !result) {
-        error = std::format("Server \"{}\" nicht gefunden.", host);
+    uint16_t port = defaultPort;
+    if (!portText.empty() && !parsePort(portText, port)) {
+        error = std::format("Ungültiger Port in \"{}\".", text);
         return false;
     }
-    out.ip = reinterpret_cast<const sockaddr_in*>(result->ai_addr)->sin_addr.s_addr;
-    out.port = port;
+
+    const std::string hostName(host);
+    addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_DGRAM;
+    // Erst als Zahlenadresse, sonst per DNS – dann nur Adressfamilien, die dieser Rechner auch nach außen hat
+    addrinfo* result = nullptr;
+    hints.ai_flags = AI_NUMERICHOST;
+    if (getaddrinfo(hostName.c_str(), nullptr, &hints, &result) != 0 || !result) {
+        result = nullptr;
+        hints.ai_flags = AI_ADDRCONFIG;
+        if (getaddrinfo(hostName.c_str(), nullptr, &hints, &result) != 0 || !result) {
+            error = std::format("Server \"{}\" nicht gefunden.", hostName);
+            return false;
+        }
+    }
+    sockaddr_storage storage{};
+    std::memcpy(&storage, result->ai_addr, std::min(sizeof storage, (size_t)result->ai_addrlen));
     freeaddrinfo(result);
+    out = fromSockaddr(storage);
+    out.port = port;
     return true;
 }
 
-std::string localNetworkAddress() {
-    SOCKET s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (s == INVALID_SOCKET) return {};
-    // connect() bei UDP legt nur das Ziel fest; danach steht in getsockname die Adresse der passenden Schnittstelle
-    sockaddr_in target{};
-    target.sin_family = AF_INET;
-    target.sin_port = htons(53);
-    inet_pton(AF_INET, "8.8.8.8", &target.sin_addr);
-    std::string result;
-    if (connect(s, reinterpret_cast<const sockaddr*>(&target), sizeof target) == 0) {
-        sockaddr_in local{};
-#ifdef _WIN32
-        int len = sizeof local;
-#else
-        socklen_t len = sizeof local;
-#endif
-        if (getsockname(s, reinterpret_cast<sockaddr*>(&local), &len) == 0 && local.sin_addr.s_addr != 0) {
-            char text[INET_ADDRSTRLEN] = {};
-            inet_ntop(AF_INET, &local.sin_addr, text, sizeof text);
-            result = text;
-        }
+LocalAddresses localAddresses() {
+    LocalAddresses result;
+    sockaddr_storage local{};
+    if (outgoingAddress(AF_INET, local)) {
+        const auto& in4 = reinterpret_cast<const sockaddr_in&>(local);
+        if (in4.sin_addr.s_addr != 0) result.ipv4 = ipText(AF_INET, &in4.sin_addr);
     }
-    closesocket(s);
+    result.ipv6 = publicIPv6();
     return result;
 }
 
 bool UdpSocket::open(uint16_t port, std::string& error) {
     close();
-    SOCKET s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    // Bevorzugt ein IPv6-Socket, der IPv4 mit erledigt; ohne IPv6 auf dem Rechner reines IPv4
+    bool ipv6 = true;
+    SOCKET s = ::socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
+    if (s != INVALID_SOCKET) {
+        int v6only = 0;
+        if (setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<const char*>(&v6only), sizeof v6only) != 0) {
+            closesocket(s);
+            s = INVALID_SOCKET;
+        }
+    }
+    if (s == INVALID_SOCKET) {
+        ipv6 = false;
+        s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    }
     if (s == INVALID_SOCKET) {
         error = std::format("Socket konnte nicht erzeugt werden (Fehler {}).", WSAGetLastError());
         return false;
     }
 
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_ANY);
-    addr.sin_port = htons(port);
-    if (bind(s, reinterpret_cast<const sockaddr*>(&addr), sizeof addr) == SOCKET_ERROR) {
+    sockaddr_storage addr{};
+    AddressLength addrLen = 0;
+    if (ipv6) {
+        auto& in6 = reinterpret_cast<sockaddr_in6&>(addr);
+        in6.sin6_family = AF_INET6;
+        in6.sin6_addr = in6addr_any;
+        in6.sin6_port = htons(port);
+        addrLen = sizeof in6;
+    } else {
+        auto& in4 = reinterpret_cast<sockaddr_in&>(addr);
+        in4.sin_family = AF_INET;
+        in4.sin_addr.s_addr = htonl(INADDR_ANY);
+        in4.sin_port = htons(port);
+        addrLen = sizeof in4;
+    }
+    if (bind(s, reinterpret_cast<const sockaddr*>(&addr), addrLen) == SOCKET_ERROR) {
         int code = WSAGetLastError();
         closesocket(s);
 #ifdef _WIN32
@@ -157,6 +348,7 @@ bool UdpSocket::open(uint16_t port, std::string& error) {
     setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&bufferSize), sizeof bufferSize);
 
     socket_ = (uintptr_t)s;
+    ipv6_ = ipv6;
     return true;
 }
 
@@ -167,23 +359,22 @@ void UdpSocket::close() {
 
 void UdpSocket::send(const NetAddress& to, std::span<const uint8_t> data) const {
     if (socket_ == kInvalid) return;
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = to.ip;
-    addr.sin_port = htons(to.port);
+    sockaddr_storage addr{};
+    const AddressLength addrLen = toSockaddr(to, ipv6_, addr);
+    if (addrLen == 0) return; // IPv6-Ziel, aber dieser Rechner hat kein IPv6
 #ifdef _WIN32
     constexpr int kFlags = 0;
 #else
     constexpr int kFlags = MSG_NOSIGNAL;
 #endif
     sendto((SOCKET)socket_, reinterpret_cast<const char*>(data.data()), (int)data.size(), kFlags,
-           reinterpret_cast<const sockaddr*>(&addr), sizeof addr);
+           reinterpret_cast<const sockaddr*>(&addr), addrLen);
 }
 
 int UdpSocket::receive(NetAddress& from, std::span<uint8_t> buffer) const {
     if (socket_ == kInvalid) return -1;
     for (;;) {
-        sockaddr_in addr{};
+        sockaddr_storage addr{};
 #ifdef _WIN32
         int addrLen = sizeof addr;
         int n = recvfrom((SOCKET)socket_, reinterpret_cast<char*>(buffer.data()), (int)buffer.size(), 0,
@@ -204,8 +395,7 @@ int UdpSocket::receive(NetAddress& from, std::span<uint8_t> buffer) const {
         }
         if ((size_t)n > buffer.size()) continue; // zu großes Paket überspringen
 #endif
-        from.ip = addr.sin_addr.s_addr;
-        from.port = ntohs(addr.sin_port);
+        from = fromSockaddr(addr);
         return (int)n;
     }
 }
