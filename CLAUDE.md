@@ -1,0 +1,102 @@
+# CLAUDE.md – Leitfaden für best3dgame
+
+Eigene Engine in C++20 + Vulkan 1.3, Spiel und dedizierter Server, Windows und Linux.
+Code, Kommentare, Logs und Oberfläche sind **auf Deutsch**. Für Nutzer siehe [README.md](README.md).
+
+## Projektregeln (immer einhalten)
+
+1. **Multiplayer in jedem Feature.** Alles, was den Spielzustand ändert, muss online funktionieren:
+   der Server ist autoritativ, der Client sagt voraus und gleicht ab. Ein Feature ist erst fertig, wenn es
+   lokal *und* mit `best3dgame_server` läuft (Protokoll, Server-Logik, Speichern im `WorldStore`).
+   Reine Optik (Partikel, Animation) darf clientseitig bleiben, muss aber bei allen Spielern gleich aussehen.
+2. **Windows und Linux müssen beide funktionieren.** Bevorzugt Standard-C++ und Funktionen, die es auf
+   beiden Plattformen gibt (`std::filesystem`, `std::chrono`, `std::thread`, Vulkan ohne Plattform-Extensions).
+   Plattformcode nur, wo es nicht anders geht – dann gekapselt (`core/System`, `platform/Window*`,
+   `net/Socket`) und mit `#ifdef _WIN32` beide Zweige vollständig. Keine neuen Abhängigkeiten ohne Rückfrage;
+   unter Linux gibt es bisher nur SDL3, FreeType, fontconfig.
+3. **Verständlich für Menschen.** Klare Namen, kurze Funktionen, Kommentare erklären das *Warum* und Einheiten
+   (m, s, Bogenmaß). Kein Trick-Code ohne Erklärung. Stil der vorhandenen Dateien übernehmen.
+4. **Performance muss immer gut sein.** Ziel: deutlich unter 16 ms pro Frame auch auf Mittelklasse-GPUs,
+   Server-Tick (60 Hz) ohne Spitzen, Pakete ≤ `kMaxPacketSize` (1400 B).
+   **Warnen**, bevor etwas eingebaut wird, das spürbar Leistung kosten kann (z. B. pro Frame neu erzeugte
+   Geometrie, viele Draw Calls, große Allokationen im Frame, Overdraw, O(n²) über Spieler/Bäume,
+   mehr Netzwerkverkehr), und Alternativen nennen. Nach Änderungen am Renderer mit `--frames` messen.
+5. **Stimmiges optisches Design.** Neue Inhalte müssen zum Rest passen: Farben, Licht, Nebel, Proportionen,
+   UI-Farben aus `UiColor` (src/game/Ui.h).
+6. **Art Design:** stilisiert, comichaft, ein bisschen wie Diablo 3 – aber etwas ernster. Kräftige, aber nicht
+   grelle Farben, klare Silhouetten, handgemalt wirkende Flächen statt Fotorealismus, leicht übertriebene
+   Proportionen bei Ausrüstung, satte Schatten. Kein Kitsch, kein Neon.
+
+## Bauen und testen
+
+```sh
+./build.sh                 # Linux Release -> build/linux-Release/  (build.bat unter Windows)
+./build.sh Debug           # mit Vulkan-Validation, falls installiert
+```
+
+Automatische Tests gibt es nicht; geprüft wird mit dem Testmodus (läuft headless ohne Eingabe):
+
+```sh
+B=build/linux-Release
+$B/best3dgame --frames 200 --screenshot /tmp/shot.bmp      # lokal; Exit 2 = Validation-Fehler
+$B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
+$B/best3dgame_server --world /tmp/testwelt --port 27999 &  # Netzwerktest
+$B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-Korrekturen und Ping
+```
+
+- Die Ausgabe nennt ms pro Frame (zweite Hälfte) – vor/nach einer Änderung vergleichen.
+- Screenshots (BMP) ansehen, um Optik zu prüfen (z. B. mit Python/PIL nach PNG wandeln).
+- Server mit SIGINT/SIGTERM beenden, nicht mit `pkill -f` (trifft sonst die eigene Shell).
+- Tastatur und Maus lassen sich im Testmodus nicht prüfen – nach Änderungen an Eingabe/UI den Nutzer bitten.
+
+## Architektur
+
+```text
+src/core/      Log (logInfo/fatal mit std::format), CommandLine (UTF-8-Argumente), System (Zeit, Pfade, Benutzer)
+src/math/      Math.h (Vec3, Mat4, ...), Noise.h, Random.h – deterministisch, auf Client und Server gleich
+src/platform/  Window.h: eine Schnittstelle; Window.cpp = Win32 + Raw Input, WindowSdl.cpp = SDL3 (Linux)
+               Input.h: Tastenzustand mit Windows-VK-Codes; Keys.h liefert VK_* auch unter Linux
+src/net/       Socket (UDP, nicht blockierend), Protocol (Nachrichten + Serialisierung), NetClient
+src/game/      Game (Hauptschleife, Bildschirme), GameUi (Menüs, HUD), Ui (Immediate-Mode-Widgets)
+               World/Terrain/Trees/Grass (aus Seed erzeugt), Forest (Bäumefällen), Equipment (Gegenstände)
+               Player + PlayerMovement (deterministische Bewegung), PlayerInventory (Vorhersage)
+               PlayerModel/TreeModels (prozedurale Meshes), RemotePlayers (Interpolation), CharacterScreen
+src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), VulkanContext, Swapchain, *Renderer je Objektart,
+               ShadowScene (BLAS/TLAS für Raytracing-Schatten), Overlay + HudRenderer (2D-Text/Rechtecke)
+src/server/    Server (60-Hz-Tick, Snapshots 30 Hz), WorldStore (Textdateien, atomares Speichern, Sperre)
+shaders/       GLSL; common.glsl (Push-Constants = SceneConstants.h), shadow.glsl (-DRAY_SHADOWS-Variante)
+```
+
+`b3d_common` (CMake) enthält alles, was Spiel **und** Server brauchen – dort kein Vulkan, kein Fenster.
+
+### Netzwerkmodell (Details: Kopfkommentar in src/net/Protocol.h)
+
+- UDP, eigene Nachrichten, `kProtocolVersion` bei jeder Formatänderung erhöhen.
+- Client schickt Befehle (`PlayerCommand`, 60/s) inkl. aller unbestätigten; Server simuliert mit
+  **demselben** `simulatePlayer()` und schickt Snapshots. Client gleicht ab und simuliert offene Befehle neu.
+- Aktionen (Gegenstand verschieben, Axthieb) laufen als `InventoryAction` mit Sequenznummer, werden bis zur
+  Bestätigung wiederholt; der Server schickt den vollständigen Zustand zurück. Keine Zuverlässigkeitsschicht.
+- Neue Spielmechanik daher so bauen: Regeln in gemeinsamem Code (`src/game`, Teil von `b3d_common`), Server
+  führt aus und verteilt, Client sagt voraus (falls nötig) und zeigt an; lokales Spiel nutzt dieselben Regeln.
+- Welt kommt komplett aus dem Seed (`World`), übertragen wird nur der veränderliche Zustand (z. B. `ForestMsg`).
+
+### Renderer
+
+- Vulkan 1.3 ohne Renderpässe (Dynamic Rendering), Synchronization2. MSAA 1/2/4. sRGB-Swapchain, Farben linear.
+- Shader werden per CMake zu `<name>.inc` (SPIR-V als Zahlenliste) übersetzt und per `#include` eingebettet.
+  Neue Shader in `SHADERS` (und ggf. `RAY_SHADOW_SHADERS`) in CMakeLists.txt eintragen.
+- Raytracing-Schatten optional (Ray Query); ohne passende GPU muss alles ohne sie gut aussehen.
+- Push-Constant-Layouts in C++ und GLSL müssen exakt übereinstimmen (Kommentare weisen darauf hin).
+
+## Konventionen
+
+- C++20, `#pragma once`, 4 Leerzeichen, ~120 Zeichen pro Zeile, Klassen `PascalCase`, Methoden `camelCase`,
+  Member mit `_`-Suffix, Konstanten `kName`. Designated Initializers für Vulkan-Structs.
+- Fehler: `fatal("...")` für Unrecoverables (zeigt Dialog, beendet), sonst `logInfo`.
+- Texte sind UTF-8 (Quellen werden mit `/utf-8` bzw. `-finput-charset=UTF-8` übersetzt).
+  Die HUD-Schrift kann nur Latin-1 (0x20–0xFF) – keine anderen Zeichen in der Oberfläche verwenden.
+- Neue Quelldateien in CMakeLists.txt eintragen (`COMMON_SOURCES` oder `SOURCES`).
+- Plattformcode: `#ifdef _WIN32 ... #else ... #endif`, beide Zweige vollständig halten.
+- Linux-Eigenheit: SDL-Texteingabe nur bei fokussiertem Textfeld (`Window::requestTextInput`), sonst
+  schlucken Eingabemethoden wie IBus die Tasten.
+- `index.html` ist ein alter three.js-Prototyp und nicht Teil des Builds.
