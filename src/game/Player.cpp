@@ -1,6 +1,6 @@
 #include "game/Player.h"
 
-#include <windows.h> // VK_SHIFT, VK_SPACE
+#include "platform/Keys.h" // VK_SHIFT, VK_SPACE
 
 #include <algorithm>
 #include <cmath>

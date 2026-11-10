@@ -1,24 +1,20 @@
 #pragma once
 
-#include <windows.h>
+#include <chrono>
 
-// Hochauflösende Zeitmessung (QueryPerformanceCounter)
+// Hochauflösende Zeitmessung (steady_clock: QueryPerformanceCounter bzw. CLOCK_MONOTONIC)
 class Clock {
 public:
-    Clock() {
-        QueryPerformanceFrequency(&freq_);
-        QueryPerformanceCounter(&last_);
-    }
+    Clock() : last_(std::chrono::steady_clock::now()) {}
 
     // Sekunden seit dem letzten Aufruf
     float tick() {
-        LARGE_INTEGER now;
-        QueryPerformanceCounter(&now);
-        double dt = (double)(now.QuadPart - last_.QuadPart) / (double)freq_.QuadPart;
+        const auto now = std::chrono::steady_clock::now();
+        const double dt = std::chrono::duration<double>(now - last_).count();
         last_ = now;
         return (float)dt;
     }
 
 private:
-    LARGE_INTEGER freq_{}, last_{};
+    std::chrono::steady_clock::time_point last_;
 };

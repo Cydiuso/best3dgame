@@ -1,0 +1,209 @@
+// Linux-Fenster über SDL3 (X11 oder Wayland). Windows: Window.cpp
+#include "platform/Window.h"
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
+
+#include <cmath>
+
+#include "core/Log.h"
+#include "platform/Keys.h"
+
+namespace {
+
+void showFatalDialog(const char* message) {
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "best3dgame - Fehler", message, nullptr);
+}
+
+// SDL-Taste -> Windows-Virtual-Key-Code (das erwartet Input), 0 = ignorieren
+int toVirtualKey(SDL_Keycode key) {
+    if (key >= SDLK_A && key <= SDLK_Z) return 'A' + (int)(key - SDLK_A);
+    if (key >= SDLK_0 && key <= SDLK_9) return '0' + (int)(key - SDLK_0);
+    if (key >= SDLK_F1 && key <= SDLK_F12) return VK_F1 + (int)(key - SDLK_F1);
+    switch (key) {
+    case SDLK_BACKSPACE: return VK_BACK;
+    case SDLK_TAB: return VK_TAB;
+    case SDLK_RETURN:
+    case SDLK_KP_ENTER: return VK_RETURN;
+    case SDLK_LSHIFT:
+    case SDLK_RSHIFT: return VK_SHIFT;
+    case SDLK_LCTRL:
+    case SDLK_RCTRL: return VK_CONTROL;
+    case SDLK_LALT:
+    case SDLK_RALT: return VK_MENU;
+    case SDLK_ESCAPE: return VK_ESCAPE;
+    case SDLK_SPACE: return VK_SPACE;
+    case SDLK_PAGEUP: return VK_PRIOR;
+    case SDLK_PAGEDOWN: return VK_NEXT;
+    case SDLK_END: return VK_END;
+    case SDLK_HOME: return VK_HOME;
+    case SDLK_LEFT: return VK_LEFT;
+    case SDLK_UP: return VK_UP;
+    case SDLK_RIGHT: return VK_RIGHT;
+    case SDLK_DOWN: return VK_DOWN;
+    case SDLK_INSERT: return VK_INSERT;
+    case SDLK_DELETE: return VK_DELETE;
+    default: return 0;
+    }
+}
+
+// Nächstes Zeichen aus UTF-8 lesen (ungültige Bytes werden übersprungen)
+char32_t nextCodepoint(const char*& p) {
+    const auto c = (unsigned char)*p++;
+    if (c < 0x80) return c;
+    int extra = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : -1;
+    if (extra < 0) return 0;
+    char32_t cp = c & (0x3F >> extra);
+    for (int i = 0; i < extra; ++i) {
+        const auto d = (unsigned char)*p;
+        if ((d & 0xC0) != 0x80) return 0;
+        cp = (cp << 6) | (d & 0x3F);
+        ++p;
+    }
+    return cp;
+}
+
+} // namespace
+
+void Window::create(const char* title, int clientWidth, int clientHeight) {
+    // Unbeschleunigte relative Mausbewegung (wie Raw Input unter Windows)
+    SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "0");
+    SDL_SetHint(SDL_HINT_APP_ID, "best3dgame");
+    if (!SDL_Init(SDL_INIT_VIDEO)) fatal("SDL_Init fehlgeschlagen: {}", SDL_GetError());
+    setFatalDialog(&showFatalDialog);
+
+    window_ = SDL_CreateWindow(title, clientWidth, clientHeight,
+                               SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    if (!window_) fatal("Fenster konnte nicht erzeugt werden: {}", SDL_GetError());
+    // Texteingabe nur bei Bedarf (requestTextInput), sonst schluckt eine Eingabemethode die Tasten
+    SDL_StopTextInput(window_);
+}
+
+void Window::destroy() {
+    setMouseCaptured(false);
+    setFatalDialog(nullptr);
+    if (window_) {
+        if (textInputActive_) SDL_StopTextInput(window_);
+        textInputActive_ = false;
+        SDL_DestroyWindow(window_);
+    }
+    window_ = nullptr;
+    SDL_Quit();
+}
+
+bool Window::processMessages() {
+    // Hat im letzten Frame ein Textfeld Texteingabe angefordert?
+    const bool wantText = textInputRequested_;
+    textInputRequested_ = false;
+    if (wantText != textInputActive_) {
+        if (wantText) SDL_StartTextInput(window_);
+        else SDL_StopTextInput(window_);
+        textInputActive_ = wantText;
+    }
+
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) handleEvent(&event);
+    input_.beginFrame();
+    return !closeRequested_;
+}
+
+void Window::waitForMessages() const { SDL_WaitEvent(nullptr); }
+
+void Window::setTitle(const char* title) { SDL_SetWindowTitle(window_, title); }
+
+int Window::clientWidth() const {
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(window_, &w, &h);
+    return w;
+}
+
+int Window::clientHeight() const {
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(window_, &w, &h);
+    return h;
+}
+
+bool Window::hasFocus() const { return window_ && (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0; }
+
+void Window::setMouseCaptured(bool captured) {
+    if (!window_) return;
+    if (captured && !hasFocus()) return;
+    if (captured == input_.isMouseCaptured()) return;
+    input_.setCaptured(captured);
+    SDL_SetWindowRelativeMouseMode(window_, captured); // versteckt den Zeiger und hält ihn im Fenster
+}
+
+std::string Window::clipboardText() const {
+    std::string text;
+    if (char* data = SDL_GetClipboardText()) {
+        text = data;
+        SDL_free(data);
+    }
+    return text;
+}
+
+std::vector<const char*> Window::vulkanInstanceExtensions() const {
+    Uint32 count = 0;
+    const char* const* names = SDL_Vulkan_GetInstanceExtensions(&count);
+    if (!names) fatal("Vulkan wird von SDL nicht unterstützt: {}", SDL_GetError());
+    return std::vector<const char*>(names, names + count);
+}
+
+VkSurfaceKHR Window::createVulkanSurface(VkInstance instance) const {
+    VkSurfaceKHR surface = VK_NULL_HANDLE;
+    if (!SDL_Vulkan_CreateSurface(window_, instance, nullptr, &surface))
+        fatal("Vulkan-Surface konnte nicht erzeugt werden: {}", SDL_GetError());
+    return surface;
+}
+
+void Window::handleEvent(const void* e) {
+    const SDL_Event& event = *static_cast<const SDL_Event*>(e);
+    // Mauskoordinaten kommen in Fensterpunkten, das Spiel rechnet in Pixeln
+    const float scale = SDL_GetWindowPixelDensity(window_);
+    switch (event.type) {
+    case SDL_EVENT_QUIT:
+    case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+        closeRequested_ = true; // Fenster erst nach dem Renderer-Cleanup zerstören
+        break;
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+        if (int vk = toVirtualKey(event.key.key)) input_.onKey(vk, event.type == SDL_EVENT_KEY_DOWN);
+        break;
+    case SDL_EVENT_TEXT_INPUT:
+        for (const char* p = event.text.text; p && *p;)
+            if (char32_t c = nextCodepoint(p); c && c < 0x10000) input_.onChar(c);
+        break;
+    case SDL_EVENT_MOUSE_MOTION:
+        if (input_.isMouseCaptured()) input_.onMouseMove(event.motion.xrel, event.motion.yrel);
+        else input_.onCursor(event.motion.x * scale, event.motion.y * scale);
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (event.button.button == SDL_BUTTON_LEFT) input_.onClick(event.button.x * scale, event.button.y * scale);
+        else if (event.button.button == SDL_BUTTON_RIGHT)
+            input_.onRightClick(event.button.x * scale, event.button.y * scale);
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (event.button.button == SDL_BUTTON_LEFT) input_.onRelease(event.button.x * scale, event.button.y * scale);
+        break;
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+        setMouseCaptured(false);
+        input_.releaseAllKeys(); // KEY_UP kommt nicht, wenn woanders losgelassen wird
+        break;
+    case SDL_EVENT_WINDOW_RESIZED:
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+        resized_ = true;
+        break;
+    case SDL_EVENT_WINDOW_MINIMIZED:
+        minimized_ = true;
+        resized_ = true;
+        break;
+    case SDL_EVENT_WINDOW_RESTORED:
+    case SDL_EVENT_WINDOW_MAXIMIZED:
+    case SDL_EVENT_WINDOW_SHOWN:
+        if (minimized_) resized_ = true;
+        minimized_ = false;
+        break;
+    default:
+        break;
+    }
+}

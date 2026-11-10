@@ -1,8 +1,8 @@
 // best3dgame – First Person durch eine Graslandschaft mit Bäumen und Teich, allein oder im Mehrspieler.
-// Win32 + Vulkan 1.3 (Dynamic Rendering, Synchronization2), keine weiteren Abhängigkeiten.
+// Win32 bzw. Linux (SDL3) + Vulkan 1.3 (Dynamic Rendering, Synchronization2).
 //
 // Hauptmenü: "Lokal spielen" oder Serveradresse + Name eingeben und "Verbinden".
-// Der dedizierte Server ist ein eigenes Programm: best3dgame_server.exe (siehe src/server/main.cpp).
+// Der dedizierte Server ist ein eigenes Programm: best3dgame_server (siehe src/server/main.cpp).
 //
 // Steuerung: WASD = laufen, Maus = umsehen, Shift = sprinten, Leertaste = springen,
 //            C = Charakter (Ausrüstung und Tasche), Tab = Spielerliste (online), Esc = Pausemenü.

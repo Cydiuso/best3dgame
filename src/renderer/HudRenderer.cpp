@@ -1,9 +1,16 @@
 #include "renderer/HudRenderer.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <fontconfig/fontconfig.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#endif
 
 #include <cstddef>
 #include <span>
+#include <string>
 
 #include "core/Log.h"
 #include "renderer/Overlay.h"
@@ -34,6 +41,7 @@ const VkVertexInputAttributeDescription kAttributes[] = {
     {.location = 2, .binding = 0, .format = VK_FORMAT_R32G32B32A32_UINT, .offset = (uint32_t)offsetof(HudRenderer::Instance, bits)},
 };
 
+#ifdef _WIN32
 // Rastert die Zeichen 0x20..0xFF einer nicht geglätteten Systemschrift in 8x16-Bitmasken
 std::array<std::array<uint32_t, 4>, 256> rasterizeFont() {
     constexpr int W = Overlay::kGlyphWidth, H = Overlay::kGlyphHeight;
@@ -96,6 +104,83 @@ std::array<std::array<uint32_t, 4>, 256> rasterizeFont() {
     DeleteDC(dc);
     return glyphs;
 }
+
+#else
+// Rastert die Zeichen 0x20..0xFF einer nicht geglätteten Festbreitenschrift (fontconfig: "monospace:bold")
+// mit FreeType in 8x16-Bitmasken
+std::string findMonospaceFont() {
+    std::string file;
+    if (!FcInit()) return file;
+    FcPattern* pattern = FcNameParse(reinterpret_cast<const FcChar8*>("monospace:bold"));
+    FcConfigSubstitute(nullptr, pattern, FcMatchPattern);
+    FcDefaultSubstitute(pattern);
+    FcResult result = FcResultNoMatch;
+    if (FcPattern* match = FcFontMatch(nullptr, pattern, &result)) {
+        FcChar8* path = nullptr;
+        if (FcPatternGetString(match, FC_FILE, 0, &path) == FcResultMatch && path)
+            file = reinterpret_cast<const char*>(path);
+        FcPatternDestroy(match);
+    }
+    FcPatternDestroy(pattern);
+    return file;
+}
+
+std::array<std::array<uint32_t, 4>, 256> rasterizeFont() {
+    constexpr int W = Overlay::kGlyphWidth, H = Overlay::kGlyphHeight;
+    std::array<std::array<uint32_t, 4>, 256> glyphs{};
+
+    const std::string fontFile = findMonospaceFont();
+    if (fontFile.empty()) fatal("Keine Festbreitenschrift gefunden (fontconfig: monospace).");
+    FT_Library library = nullptr;
+    FT_Face face = nullptr;
+    if (FT_Init_FreeType(&library) != 0) fatal("FreeType konnte nicht initialisiert werden.");
+    if (FT_New_Face(library, fontFile.c_str(), 0, &face) != 0) fatal("Schrift {} konnte nicht geladen werden.", fontFile);
+
+    constexpr FT_Int32 kLoadFlags = FT_LOAD_TARGET_MONO | FT_LOAD_MONOCHROME;
+    // größte Schriftgröße, deren Zeichen in die Zelle passen
+    int ascender = 0, height = 0, advance = 0;
+    bool found = false;
+    for (int size = H; size >= 8 && !found; --size) {
+        if (FT_Set_Pixel_Sizes(face, 0, (FT_UInt)size) != 0) continue;
+        ascender = (int)(face->size->metrics.ascender >> 6);
+        height = ascender - (int)(face->size->metrics.descender >> 6);
+        if (FT_Load_Char(face, 'W', kLoadFlags) != 0) continue;
+        advance = (int)(face->glyph->advance.x >> 6);
+        found = height <= H && advance <= W;
+    }
+    if (!found) fatal("Keine passende Schriftgröße in {} gefunden.", fontFile);
+
+    const int offsetX = (W - advance) / 2;
+    const int baseline = (H - height) / 2 + ascender;
+
+    for (int c = 0x20; c < 0x100; ++c) {
+        if (c >= 0x7F && c < 0xA0) continue; // Steuerzeichen
+        // Latin-1 = erste 256 Unicode-Zeichen
+        if (FT_Load_Char(face, (FT_ULong)c, FT_LOAD_RENDER | kLoadFlags) != 0) continue;
+        const FT_GlyphSlot slot = face->glyph;
+        const FT_Bitmap& bm = slot->bitmap;
+        for (int row = 0; row < (int)bm.rows; ++row) {
+            const int y = baseline - slot->bitmap_top + row;
+            if (y < 0 || y >= H) continue;
+            const unsigned char* line = bm.buffer + row * bm.pitch;
+            for (int col = 0; col < (int)bm.width; ++col) {
+                const int x = offsetX + slot->bitmap_left + col;
+                if (x < 0 || x >= W) continue;
+                const bool on = bm.pixel_mode == FT_PIXEL_MODE_MONO ? (line[col >> 3] & (0x80 >> (col & 7))) != 0
+                                                                    : line[col] > 127;
+                if (on) {
+                    int bit = y * W + x;
+                    glyphs[c][bit >> 5] |= 1u << (bit & 31);
+                }
+            }
+        }
+    }
+
+    FT_Done_Face(face);
+    FT_Done_FreeType(library);
+    return glyphs;
+}
+#endif
 
 } // namespace
 

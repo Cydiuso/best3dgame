@@ -65,7 +65,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     samples_ = supportedSamples(settings.msaaSamples);
 
     depthFormat_ = AttachmentImage::chooseDepthFormat(ctx_.physicalDevice());
-    swapchainDirty_ = !swapchain_.init(ctx_, window.handle(), settings.vsync);
+    swapchainDirty_ = !swapchain_.init(ctx_, window, settings.vsync);
     if (!swapchainDirty_) createTargets();
 
     if (ctx_.rayQuerySupported()) shadow_.init(ctx_);

@@ -1,6 +1,6 @@
 #include "game/Ui.h"
 
-#include <windows.h>
+#include "platform/Keys.h"
 
 #include <algorithm>
 #include <cmath>
@@ -69,6 +69,7 @@ bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, 
     const bool focused = focus_ == index;
 
     if (focused) {
+        window_->requestTextInput();
         const Input& in = *input_;
         bool ctrl = in.isKeyHeld(VK_CONTROL);
         if (in.wasKeyPressed(VK_BACK)) {

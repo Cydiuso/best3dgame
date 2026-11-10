@@ -1,13 +1,17 @@
 // best3dgame_server – dedizierter Server für best3dgame.
 //
-// Aufruf: best3dgame_server.exe [--world NAME] [--port 27015] [--seed 1337] [--max-players 16] [--name "Mein Server"]
+// Aufruf: best3dgame_server[.exe] [--world NAME] [--port 27015] [--seed 1337] [--max-players 16] [--name "Mein Server"]
 //
 // Eine Welt ist ein Ordner mit Seed und Spielständen (Ausrüstung, Tasche, Position). Ohne Pfadangabe liegt
-// sie unter worlds\NAME neben dieser .exe; gibt es sie noch nicht, wird sie mit --seed angelegt.
+// sie unter worlds/NAME neben dem Programm; gibt es sie noch nicht, wird sie mit --seed angelegt.
 // Im Spiel unter "Mit Server verbinden" die Adresse dieses Rechners eintragen (z. B. 192.168.0.10:27015).
 // Konsolenbefehle: status, save, kick <id|name>, quit
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <csignal>
+#endif
 
 #include <cstdlib>
 #include <cstring>
@@ -20,6 +24,7 @@
 
 #include "core/CommandLine.h"
 #include "core/Log.h"
+#include "core/System.h"
 #include "net/Socket.h"
 #include "server/Server.h"
 #include "server/WorldStore.h"
@@ -33,6 +38,7 @@ constexpr const char* kDefaultWorld = "standard";
 
 Server* g_server = nullptr;
 
+#ifdef _WIN32
 BOOL WINAPI onConsoleCtrl(DWORD type) {
     if (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT || type == CTRL_CLOSE_EVENT) {
         if (g_server) g_server->requestStop();
@@ -41,24 +47,16 @@ BOOL WINAPI onConsoleCtrl(DWORD type) {
     }
     return FALSE;
 }
-
-// Ordner, in dem die .exe liegt
-fs::path exeDir() {
-    std::wstring buffer(MAX_PATH, L'\0');
-    for (;;) {
-        DWORD n = GetModuleFileNameW(nullptr, buffer.data(), (DWORD)buffer.size());
-        if (n < buffer.size()) {
-            buffer.resize(n);
-            break;
-        }
-        buffer.resize(buffer.size() * 2);
-    }
-    return fs::path(buffer).parent_path();
+#else
+// Strg+C, kill, Terminal geschlossen: sauber speichern und beenden (requestStop setzt nur ein Flag)
+void onSignal(int) {
+    if (g_server) g_server->requestStop();
 }
+#endif
 
-fs::path worldsDir() { return exeDir() / "worlds"; }
+fs::path worldsDir() { return executableDir() / "worlds"; }
 
-// Name -> worlds\Name neben der .exe; Pfade (mit \ oder /) gelten so, wie sie dastehen
+// Name -> worlds/Name neben dem Programm; Pfade (mit \ oder /) gelten so, wie sie dastehen
 fs::path worldPath(const std::string& world) {
     if (world.find_first_of("\\/:") != std::string::npos) return pathFromUtf8(world);
     return worldsDir() / pathFromUtf8(world);
@@ -90,8 +88,10 @@ void listWorlds() {
 } // namespace
 
 int main() {
+#ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
+#endif
     setHeadless(true); // Fehler nur in der Konsole, keine MessageBox
 
     ServerConfig config;
@@ -155,7 +155,15 @@ int main() {
     logInfo("Erzeuge Gelände ...");
     Server server(config, store);
     g_server = &server;
+#ifdef _WIN32
     SetConsoleCtrlHandler(onConsoleCtrl, TRUE);
+#else
+    struct sigaction sa{};
+    sa.sa_handler = &onSignal;
+    sigemptyset(&sa.sa_mask);
+    for (int sig : {SIGINT, SIGTERM, SIGHUP}) sigaction(sig, &sa, nullptr);
+    signal(SIGPIPE, SIG_IGN);
+#endif
 
     // Konsoleneingaben in einem eigenen Thread lesen, die Hauptschleife darf nicht blockieren
     std::thread([&server] {
@@ -166,7 +174,7 @@ int main() {
     int result = server.run();
     g_server = nullptr;
     // Direkt beenden: der Eingabe-Thread hängt noch in getline und hält eine Referenz auf den Server.
-    // Gespeichert ist bereits alles; server.lock verschwindet, wenn Windows das Handle beim Beenden schließt.
-    fflush(stderr);
-    ExitProcess((UINT)result);
+    // Gespeichert ist bereits alles; server.lock freigeben, dann hart beenden.
+    store.close();
+    exitImmediately(result);
 }

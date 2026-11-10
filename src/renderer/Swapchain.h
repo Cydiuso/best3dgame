@@ -6,6 +6,7 @@
 #include <vector>
 
 class VulkanContext;
+class Window;
 
 // Swapchain mit Image-Views und einem "Rendern fertig"-Semaphor pro Bild.
 // Das Farbformat wird einmal gewählt und bleibt bei Neuerzeugung gleich (Pipelines hängen davon ab).
@@ -17,7 +18,7 @@ public:
 
     // Liefert false, wenn das Fenster gerade keine Fläche hat; dann später recreate() aufrufen.
     // vsync = false: Bilder sofort zeigen (zum Messen der Bildrate), falls möglich
-    bool init(const VulkanContext& ctx, HWND window, bool vsync = true);
+    bool init(const VulkanContext& ctx, const Window& window, bool vsync = true);
     void destroy();
 
     // Wartet auf die GPU und erzeugt die Swapchain neu (z. B. nach Größenänderung).
@@ -38,7 +39,7 @@ private:
     void destroyImageResources();
 
     const VulkanContext*     ctx_ = nullptr;
-    HWND                     window_ = nullptr;
+    const Window*            window_ = nullptr;
     VkPresentModeKHR         presentMode_ = VK_PRESENT_MODE_FIFO_KHR;
     VkSurfaceFormatKHR       format_{};
     VkSwapchainKHR           swapchain_ = VK_NULL_HANDLE;

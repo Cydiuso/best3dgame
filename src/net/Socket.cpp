@@ -1,5 +1,6 @@
 #include "net/Socket.h"
 
+#ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <mstcpip.h>
@@ -7,18 +8,40 @@
 #ifndef SIO_UDP_CONNRESET
 #define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
 #endif
+#else
+#include <arpa/inet.h>
+#include <cerrno>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+// Winsock-Namen auf BSD-Sockets abbilden
+using SOCKET = int;
+constexpr SOCKET INVALID_SOCKET = -1;
+constexpr int    SOCKET_ERROR = -1;
+static int  closesocket(SOCKET s) { return ::close(s); }
+static int  WSAGetLastError() { return errno; }
+#endif
 
 #include <charconv>
 #include <format>
 
 #include "core/Log.h"
 
+#ifdef _WIN32
 NetSystem::NetSystem() {
     WSADATA data;
     if (WSAStartup(MAKEWORD(2, 2), &data) != 0) fatal("WSAStartup fehlgeschlagen.");
 }
 
 NetSystem::~NetSystem() { WSACleanup(); }
+#else
+NetSystem::NetSystem() = default;
+NetSystem::~NetSystem() = default;
+#endif
 
 std::string NetAddress::toString() const {
     in_addr a{};
@@ -81,11 +104,17 @@ bool UdpSocket::open(uint16_t port, std::string& error) {
     if (bind(s, reinterpret_cast<const sockaddr*>(&addr), sizeof addr) == SOCKET_ERROR) {
         int code = WSAGetLastError();
         closesocket(s);
-        error = code == WSAEADDRINUSE ? std::format("Port {} ist schon belegt (läuft der Server bereits?).", port)
+#ifdef _WIN32
+        const bool inUse = code == WSAEADDRINUSE;
+#else
+        const bool inUse = code == EADDRINUSE;
+#endif
+        error = inUse ? std::format("Port {} ist schon belegt (läuft der Server bereits?).", port)
                                       : std::format("Port {} konnte nicht geöffnet werden (Fehler {}).", port, code);
         return false;
     }
 
+#ifdef _WIN32
     u_long nonBlocking = 1;
     ioctlsocket(s, FIONBIO, &nonBlocking);
 
@@ -93,6 +122,10 @@ bool UdpSocket::open(uint16_t port, std::string& error) {
     BOOL reportReset = FALSE;
     DWORD bytes = 0;
     WSAIoctl(s, SIO_UDP_CONNRESET, &reportReset, sizeof reportReset, nullptr, 0, &bytes, nullptr, nullptr);
+#else
+    fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
+    fcntl(s, F_SETFD, FD_CLOEXEC);
+#endif
 
     int bufferSize = 1 << 20;
     setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&bufferSize), sizeof bufferSize);
@@ -112,7 +145,12 @@ void UdpSocket::send(const NetAddress& to, std::span<const uint8_t> data) const 
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = to.ip;
     addr.sin_port = htons(to.port);
-    sendto((SOCKET)socket_, reinterpret_cast<const char*>(data.data()), (int)data.size(), 0,
+#ifdef _WIN32
+    constexpr int kFlags = 0;
+#else
+    constexpr int kFlags = MSG_NOSIGNAL;
+#endif
+    sendto((SOCKET)socket_, reinterpret_cast<const char*>(data.data()), (int)data.size(), kFlags,
            reinterpret_cast<const sockaddr*>(&addr), sizeof addr);
 }
 
@@ -120,6 +158,7 @@ int UdpSocket::receive(NetAddress& from, std::span<uint8_t> buffer) const {
     if (socket_ == kInvalid) return -1;
     for (;;) {
         sockaddr_in addr{};
+#ifdef _WIN32
         int addrLen = sizeof addr;
         int n = recvfrom((SOCKET)socket_, reinterpret_cast<char*>(buffer.data()), (int)buffer.size(), 0,
                          reinterpret_cast<sockaddr*>(&addr), &addrLen);
@@ -128,9 +167,20 @@ int UdpSocket::receive(NetAddress& from, std::span<uint8_t> buffer) const {
             if (code == WSAEMSGSIZE || code == WSAECONNRESET) continue; // zu großes/abgewiesenes Paket überspringen
             return -1;                                                   // WSAEWOULDBLOCK: nichts da
         }
+#else
+        socklen_t addrLen = sizeof addr;
+        // MSG_TRUNC: liefert die echte Länge, so lassen sich zu große Pakete erkennen und überspringen
+        ssize_t n = recvfrom((SOCKET)socket_, buffer.data(), buffer.size(), MSG_TRUNC,
+                             reinterpret_cast<sockaddr*>(&addr), &addrLen);
+        if (n < 0) {
+            if (errno == EINTR || errno == ECONNREFUSED) continue; // abgewiesenes Paket überspringen
+            return -1;                                              // EAGAIN: nichts da
+        }
+        if ((size_t)n > buffer.size()) continue; // zu großes Paket überspringen
+#endif
         from.ip = addr.sin_addr.s_addr;
         from.port = ntohs(addr.sin_port);
-        return n;
+        return (int)n;
     }
 }
 
@@ -140,5 +190,5 @@ void UdpSocket::waitReadable(int timeoutMs) const {
     FD_ZERO(&set);
     FD_SET((SOCKET)socket_, &set);
     timeval tv{.tv_sec = timeoutMs / 1000, .tv_usec = (timeoutMs % 1000) * 1000};
-    select(0, &set, nullptr, nullptr, &tv);
+    select((int)socket_ + 1, &set, nullptr, nullptr, &tv); // erster Parameter wird unter Windows ignoriert
 }

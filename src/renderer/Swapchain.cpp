@@ -3,10 +3,11 @@
 #include <algorithm>
 #include <vector>
 
+#include "platform/Window.h"
 #include "renderer/VkCheck.h"
 #include "renderer/VulkanContext.h"
 
-bool Swapchain::init(const VulkanContext& ctx, HWND window, bool vsync) {
+bool Swapchain::init(const VulkanContext& ctx, const Window& window, bool vsync) {
     if (!vsync) {
         uint32_t n = 0;
         vkGetPhysicalDeviceSurfacePresentModesKHR(ctx.physicalDevice(), ctx.surface(), &n, nullptr);
@@ -17,7 +18,7 @@ bool Swapchain::init(const VulkanContext& ctx, HWND window, bool vsync) {
                 presentMode_ = m;
     }
     ctx_ = &ctx;
-    window_ = window;
+    window_ = &window;
     chooseFormat();
     return create();
 }
@@ -65,10 +66,9 @@ bool Swapchain::create() {
 
     VkExtent2D ext = caps.currentExtent;
     if (ext.width == UINT32_MAX) {
-        RECT rc;
-        GetClientRect(window_, &rc);
-        ext.width  = std::clamp((uint32_t)(rc.right - rc.left), caps.minImageExtent.width, caps.maxImageExtent.width);
-        ext.height = std::clamp((uint32_t)(rc.bottom - rc.top), caps.minImageExtent.height, caps.maxImageExtent.height);
+        // z. B. Wayland: die Größe bestimmt die Swapchain, also die Fenstergröße nehmen
+        ext.width  = std::clamp((uint32_t)std::max(0, window_->clientWidth()), caps.minImageExtent.width, caps.maxImageExtent.width);
+        ext.height = std::clamp((uint32_t)std::max(0, window_->clientHeight()), caps.minImageExtent.height, caps.maxImageExtent.height);
     }
     if (ext.width == 0 || ext.height == 0) return false;
 

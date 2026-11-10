@@ -8,7 +8,7 @@
 #include "renderer/VkCheck.h"
 
 void VulkanContext::init(const Window& window) {
-    createInstance();
+    createInstance(window);
     createSurface(window);
     pickPhysicalDevice();
     createDevice();
@@ -84,12 +84,14 @@ VKAPI_ATTR VkBool32 VKAPI_CALL VulkanContext::debugCallback(VkDebugUtilsMessageS
                                                             void* user) {
     if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) ++static_cast<VulkanContext*>(user)->validationErrors_;
     logInfo("[vulkan] {}", data->pMessage);
+#ifdef _WIN32
     OutputDebugStringA(data->pMessage);
     OutputDebugStringA("\n");
+#endif
     return VK_FALSE;
 }
 
-void VulkanContext::createInstance() {
+void VulkanContext::createInstance(const Window& window) {
     const VkApplicationInfo app{
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
         .pApplicationName = "best3dgame",
@@ -97,7 +99,7 @@ void VulkanContext::createInstance() {
         .apiVersion = VK_API_VERSION_1_3,
     };
 
-    std::vector<const char*> exts = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};
+    std::vector<const char*> exts = window.vulkanInstanceExtensions();
     std::vector<const char*> layers;
     bool validation = false;
 #ifndef NDEBUG
@@ -145,12 +147,7 @@ void VulkanContext::createInstance() {
 }
 
 void VulkanContext::createSurface(const Window& window) {
-    const VkWin32SurfaceCreateInfoKHR ci{
-        .sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR,
-        .hinstance = window.instance(),
-        .hwnd = window.handle(),
-    };
-    VK_CHECK(vkCreateWin32SurfaceKHR(instance_, &ci, nullptr, &surface_));
+    surface_ = window.createVulkanSurface(instance_);
 }
 
 void VulkanContext::pickPhysicalDevice() {

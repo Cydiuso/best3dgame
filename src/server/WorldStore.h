@@ -1,7 +1,5 @@
 #pragma once
 
-#include <windows.h>
-
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -44,11 +42,13 @@ public:
     WorldStore() = default;
     WorldStore(const WorldStore&) = delete;
     WorldStore& operator=(const WorldStore&) = delete;
-    ~WorldStore();
+    ~WorldStore() { close(); }
 
     // Öffnet die Welt im Ordner dir oder legt sie mit newSeed an. Gibt die Welt für andere Server frei,
     // sobald dieses Objekt zerstört wird. false + Fehlertext, wenn das nicht geht.
     bool open(const std::filesystem::path& dir, uint32_t newSeed, std::string& error);
+    // Gibt die Welt frei (löscht server.lock)
+    void close();
 
     bool                         isNew() const { return isNew_; }
     uint32_t                     seed() const { return info_.seed; }
@@ -72,7 +72,7 @@ private:
 
     WorldInfo info_;
     bool      isNew_ = false;
-    HANDLE    lock_ = INVALID_HANDLE_VALUE;
+    intptr_t  lock_ = -1; // HANDLE bzw. Dateideskriptor von server.lock
 };
 
 // Spielerschlüssel: 32 Hex-Ziffern (klein), vom Spiel einmal zufällig erzeugt

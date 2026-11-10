@@ -1,10 +1,23 @@
+// Win32-Fenster (Linux: WindowSdl.cpp)
 #include "platform/Window.h"
 
+#include <vulkan/vulkan_win32.h>
+
 #include "core/Log.h"
+#include "renderer/VkCheck.h"
 
 static const wchar_t* kClassName = L"best3dgame";
 
-void Window::create(const wchar_t* title, int clientWidth, int clientHeight) {
+static std::wstring widen(const char* utf8) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, nullptr, 0);
+    std::wstring w(n > 0 ? (size_t)n : 1, L'\0');
+    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, utf8, -1, w.data(), n);
+    w.resize(wcslen(w.c_str()));
+    return w;
+}
+
+void Window::create(const char* titleUtf8, int clientWidth, int clientHeight) {
+    const std::wstring title = widen(titleUtf8);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     hinstance_ = GetModuleHandleW(nullptr);
 
@@ -20,7 +33,7 @@ void Window::create(const wchar_t* title, int clientWidth, int clientHeight) {
 
     RECT r{0, 0, clientWidth, clientHeight};
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-    CreateWindowExW(0, kClassName, title, WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left,
+    CreateWindowExW(0, kClassName, title.c_str(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left,
                     r.bottom - r.top, nullptr, nullptr, hinstance_, this);
     if (!hwnd_) fatal("CreateWindow fehlgeschlagen.");
 
@@ -39,6 +52,27 @@ void Window::destroy() {
     if (hwnd_) DestroyWindow(hwnd_);
     hwnd_ = nullptr;
     UnregisterClassW(kClassName, hinstance_);
+}
+
+void Window::setTitle(const char* title) { SetWindowTextW(hwnd_, widen(title).c_str()); }
+
+void Window::waitForMessages() const { WaitMessage(); }
+
+bool Window::hasFocus() const { return GetForegroundWindow() == hwnd_; }
+
+std::vector<const char*> Window::vulkanInstanceExtensions() const {
+    return {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};
+}
+
+VkSurfaceKHR Window::createVulkanSurface(VkInstance instance) const {
+    const VkWin32SurfaceCreateInfoKHR ci{
+        .sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR,
+        .hinstance = hinstance_,
+        .hwnd = hwnd_,
+    };
+    VkSurfaceKHR surface = VK_NULL_HANDLE;
+    VK_CHECK(vkCreateWin32SurfaceKHR(instance, &ci, nullptr, &surface));
+    return surface;
 }
 
 bool Window::processMessages() {

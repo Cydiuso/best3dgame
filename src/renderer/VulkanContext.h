@@ -35,7 +35,7 @@ public:
     void immediateSubmit(const std::function<void(VkCommandBuffer)>& record) const;
 
 private:
-    void createInstance();
+    void createInstance(const Window& window);
     void createSurface(const Window& window);
     void pickPhysicalDevice();
     void createDevice();

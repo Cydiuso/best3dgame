@@ -3,10 +3,23 @@ project(best3dgame LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Debug oder Release" FORCE)
+endif()
+
+# Windows: Vulkan SDK + MSVC (build.bat). Linux: build.sh, Pakete siehe dort.
 find_package(Vulkan REQUIRED)
 if(NOT Vulkan_GLSLC_EXECUTABLE)
-  message(FATAL_ERROR "glslc nicht gefunden - ist das Vulkan SDK installiert?")
+  message(FATAL_ERROR "glslc nicht gefunden - ist das Vulkan SDK (Windows) bzw. shaderc (Linux) installiert?")
+endif()
+
+if(NOT WIN32)
+  # Fenster und Eingabe über SDL3 (X11/Wayland), Schrift über FreeType + fontconfig
+  find_package(SDL3 REQUIRED CONFIG)
+  find_package(Freetype REQUIRED)
+  find_package(Fontconfig REQUIRED)
 endif()
 
 # --- Shader -> SPIR-V als Zahlenliste (<name>.inc), wird direkt in die exe einkompiliert ---
@@ -56,6 +69,8 @@ set(COMMON_SOURCES
   src/core/CommandLine.h
   src/core/Log.cpp
   src/core/Log.h
+  src/core/System.cpp
+  src/core/System.h
 
   src/math/Math.h
   src/math/Noise.h
@@ -89,13 +104,21 @@ set(COMMON_SOURCES
 
 function(apply_project_options target)
   target_include_directories(${target} PRIVATE src)
-  target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _WINSOCK_DEPRECATED_NO_WARNINGS)
-  target_compile_options(${target} PRIVATE /utf-8 /W4)
+  if(WIN32)
+    target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _WINSOCK_DEPRECATED_NO_WARNINGS)
+  endif()
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /utf-8 /W4)
+  else()
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wno-missing-field-initializers -finput-charset=UTF-8 -fexec-charset=UTF-8)
+  endif()
 endfunction()
 
 add_library(b3d_common STATIC ${COMMON_SOURCES})
 apply_project_options(b3d_common)
-target_link_libraries(b3d_common PUBLIC ws2_32 shell32)
+if(WIN32)
+  target_link_libraries(b3d_common PUBLIC ws2_32 shell32)
+endif()
 
 # --- Dedizierter Server (Konsolenprogramm, keine GPU nötig) ---
 set(SERVER_SOURCES
@@ -115,7 +138,7 @@ set(SOURCES
 
   src/platform/Clock.h
   src/platform/Input.h
-  src/platform/Window.cpp
+  src/platform/Keys.h
   src/platform/Window.h
 
   src/renderer/AttachmentImage.cpp
@@ -180,13 +203,26 @@ set(SOURCES
   src/net/NetClient.h
 )
 
+if(WIN32)
+  list(APPEND SOURCES src/platform/Window.cpp)
+else()
+  list(APPEND SOURCES src/platform/WindowSdl.cpp)
+endif()
+
 add_executable(best3dgame ${SOURCES} ${SHADER_INCS})
 apply_project_options(best3dgame)
 target_include_directories(best3dgame PRIVATE ${SHADER_OUT})
 target_link_libraries(best3dgame PRIVATE b3d_common Vulkan::Vulkan)
-target_compile_definitions(best3dgame PRIVATE VK_USE_PLATFORM_WIN32_KHR)
 
-# Debug: Konsolenfenster (für Validation-Ausgaben). Release: reines Fenster.
-target_link_options(best3dgame PRIVATE
-  "$<$<CONFIG:Release>:/SUBSYSTEM:WINDOWS>"
-  "$<$<CONFIG:Release>:/ENTRY:mainCRTStartup>")
+if(WIN32)
+  target_compile_definitions(best3dgame PRIVATE VK_USE_PLATFORM_WIN32_KHR)
+else()
+  target_link_libraries(best3dgame PRIVATE SDL3::SDL3 Freetype::Freetype Fontconfig::Fontconfig)
+endif()
+
+if(MSVC)
+  # Debug: Konsolenfenster (für Validation-Ausgaben). Release: reines Fenster.
+  target_link_options(best3dgame PRIVATE
+    "$<$<CONFIG:Release>:/SUBSYSTEM:WINDOWS>"
+    "$<$<CONFIG:Release>:/ENTRY:mainCRTStartup>")
+endif()

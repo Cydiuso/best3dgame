@@ -1,5 +1,7 @@
 #include "core/CommandLine.h"
 
+#ifdef _WIN32
+
 #include <windows.h>
 #include <shellapi.h>
 
@@ -17,3 +19,25 @@ std::vector<std::string> utf8Arguments() {
     LocalFree(wide);
     return args;
 }
+
+#else
+
+#include <fstream>
+#include <iterator>
+
+// Linux: Argumente sind bereits UTF-8; /proc/self/cmdline enthält sie durch Nullbytes getrennt
+std::vector<std::string> utf8Arguments() {
+    std::vector<std::string> args;
+    std::ifstream in("/proc/self/cmdline", std::ios::binary);
+    const std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    size_t start = 0;
+    while (start < all.size()) {
+        size_t end = all.find('\0', start);
+        if (end == std::string::npos) end = all.size();
+        args.emplace_back(all, start, end - start);
+        start = end + 1;
+    }
+    return args;
+}
+
+#endif

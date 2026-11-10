@@ -7,6 +7,8 @@
 // Fehler nur auf stderr statt MessageBox (für automatische Testläufe)
 void setHeadless(bool headless);
 bool isHeadless();
+// Linux: Dialog für fatale Fehler (das Spiel setzt ihn, der Server nicht). Windows nimmt immer eine MessageBox.
+void setFatalDialog(void (*show)(const char* message));
 
 void logMessage(std::string_view message);
 [[noreturn]] void fatalMessage(std::string_view message);

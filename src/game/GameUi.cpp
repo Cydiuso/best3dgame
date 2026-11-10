@@ -1,6 +1,6 @@
 // Oberfläche des Spiels: Hauptmenü, Verbindungsaufbau, Pausemenü, Charakteransicht und HUD.
 
-#include <windows.h>
+#include "platform/Keys.h"
 
 #include <algorithm>
 #include <cmath>
@@ -100,7 +100,7 @@ void Game::drawMainMenu() {
     if (!menuMessage_.empty())
         o.textCentered(W * 0.5f, my, menuMessage_, menuMessageIsError_ ? UiColor::kError : UiColor::kText, s);
     o.textCentered(W * 0.5f, H - 28 * s,
-                   std::format("Eigener Server: best3dgame_server.exe  (Port {} UDP)  ·  Adresse z. B. 192.168.0.10:{}",
+                   std::format("Eigener Server: best3dgame_server  (Port {} UDP)  ·  Adresse z. B. 192.168.0.10:{}",
                                kDefaultPort, kDefaultPort),
                    UiColor::kTextDim, s);
 }

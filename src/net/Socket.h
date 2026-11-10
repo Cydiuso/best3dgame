@@ -5,11 +5,11 @@
 #include <string>
 #include <string_view>
 
-// Dünne Hülle um Winsock: IPv4-Adressen und ein nicht blockierender UDP-Socket.
+// Dünne Hülle um Winsock bzw. BSD-Sockets: IPv4-Adressen und ein nicht blockierender UDP-Socket.
 
 constexpr uint16_t kDefaultPort = 27015;
 
-// Hält Winsock initialisiert, solange ein Objekt lebt
+// Hält Winsock initialisiert, solange ein Objekt lebt (Linux: nichts zu tun)
 class NetSystem {
 public:
     NetSystem();
@@ -51,5 +51,5 @@ public:
 
 private:
     static constexpr uintptr_t kInvalid = ~(uintptr_t)0;
-    uintptr_t socket_ = kInvalid; // SOCKET
+    uintptr_t socket_ = kInvalid; // SOCKET bzw. Dateideskriptor
 };

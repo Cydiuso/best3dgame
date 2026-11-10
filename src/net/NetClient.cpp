@@ -100,7 +100,7 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
 
     if (status_ == Status::Connecting) {
         if (now - connectStarted_ > kConnectTimeout) {
-            fail(std::format("Keine Antwort von {}. Läuft best3dgame_server.exe dort und ist der UDP-Port freigegeben?",
+            fail(std::format("Keine Antwort von {}. Läuft best3dgame_server dort und ist der UDP-Port freigegeben?",
                              server_.toString()));
         } else if (now - lastConnectSent_ > kConnectRetry) {
             lastConnectSent_ = now;

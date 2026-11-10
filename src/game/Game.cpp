@@ -1,7 +1,5 @@
 #include "game/Game.h"
 
-#include <windows.h>
-
 #include <algorithm>
 #include <filesystem>
 #include <format>
@@ -10,6 +8,8 @@
 #include <string>
 
 #include "core/Log.h"
+#include "core/System.h"
+#include "platform/Keys.h"
 #include "game/TreeModels.h" // auch treeSpeciesName
 #include "platform/Clock.h"
 
@@ -27,10 +27,7 @@ Environment summerDay() {
 }
 
 std::filesystem::path settingsPath() {
-    wchar_t buffer[MAX_PATH] = {};
-    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", buffer, MAX_PATH);
-    std::filesystem::path dir = (n > 0 && n < MAX_PATH) ? std::filesystem::path(buffer) : std::filesystem::path(".");
-    return dir / "best3dgame" / "settings.txt";
+    return userConfigDir() / "best3dgame" / "settings.txt";
 }
 
 // 128 Zufallsbits als 32 Hex-Ziffern
@@ -45,13 +42,8 @@ bool isPlayerKey(const std::string& key) {
     return key.size() == 32 && key.find_first_not_of("0123456789abcdef") == std::string::npos;
 }
 
-std::string windowsUserName() {
-    wchar_t name[256] = {};
-    DWORD size = 256;
-    if (!GetUserNameW(name, &size)) return "Spieler";
-    char utf8[512] = {};
-    WideCharToMultiByte(CP_UTF8, 0, name, -1, utf8, sizeof utf8, nullptr, nullptr);
-    std::string result = sanitizeName(utf8);
+std::string systemPlayerName() {
+    std::string result = sanitizeName(systemUserName());
     return result.empty() ? "Spieler" : result;
 }
 } // namespace
@@ -66,7 +58,7 @@ int Game::run(const GameOptions& options) {
     if (!options.connectAddress.empty()) addressInput_ = options.connectAddress;
 
     player_.setBot(options.bot);
-    window_.create(L"best3dgame", 1280, 720);
+    window_.create("best3dgame", 1280, 720);
     if (options.msaa > 0) msaa_ = options.msaa;
     if (options.shadows >= 0) shadows_ = options.shadows != 0;
     renderer_.init(window_, {.msaaSamples = msaa_, .rayShadows = shadows_, .vsync = options.vsync});
@@ -90,7 +82,7 @@ int Game::run(const GameOptions& options) {
             clock.tick();
             continue;
         }
-        if (minimized) Sleep(5); // online weiterlaufen, damit die Verbindung bestehen bleibt, aber nicht zeichnen
+        if (minimized) sleepMilliseconds(5); // online weiterlaufen, damit die Verbindung bestehen bleibt, aber nicht zeichnen
         if (window_.consumeResized()) renderer_.onWindowResized();
 
         float frameTime = clock.tick();
@@ -232,12 +224,12 @@ void Game::startLocal() {
     playingSince_ = time_;
     if (!options_.showMenu) window_.setMouseCaptured(true); // --menu: Testläufe zeigen das Pausemenü
     if (options_.character) openCharacter();
-    window_.setTitle(L"best3dgame  —  Lokales Spiel");
+    window_.setTitle("best3dgame  —  Lokales Spiel");
 }
 
 void Game::startOnline() {
     menuMessage_.clear();
-    if (nameInput_.empty()) nameInput_ = windowsUserName();
+    if (nameInput_.empty()) nameInput_ = systemPlayerName();
     saveSettings();
 
     if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees));
@@ -257,7 +249,7 @@ void Game::leaveSession(std::string message, bool isError) {
     mode_ = Mode::Local;
     screen_ = Screen::MainMenu;
     window_.setMouseCaptured(false);
-    window_.setTitle(L"best3dgame");
+    window_.setTitle("best3dgame");
     menuMessage_ = std::move(message);
     menuMessageIsError_ = isError;
 }
@@ -295,7 +287,7 @@ void Game::updateNetwork(double now) {
             playingSince_ = time_;
             if (!options_.showMenu) window_.setMouseCaptured(true);
             if (options_.character) openCharacter();
-            window_.setTitle(L"best3dgame  —  Online");
+            window_.setTitle("best3dgame  —  Online");
             notify(std::format("Verbunden mit {}", serverName_), UiColor::kOk);
             notify(welcome->returning ? "Willkommen zurück! Dein Spielstand wurde geladen."
                                       : "Neu in dieser Welt – der Server speichert deinen Spielstand.");
@@ -490,7 +482,7 @@ void Game::loadSettings() {
         else if (line.starts_with("aa=")) msaa_ = std::clamp(atoi(line.c_str() + 3), 1, 4);
         else if (line.starts_with("shadows=")) shadows_ = line.substr(8) != "0";
     }
-    if (nameInput_.empty()) nameInput_ = windowsUserName();
+    if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Einmal erzeugt, bleibt der Schlüssel: Server erkennen den Spieler daran wieder, auch nach Namensänderung
     if (!isPlayerKey(playerKey_)) {
         playerKey_ = newPlayerKey();

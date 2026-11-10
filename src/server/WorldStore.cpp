@@ -10,6 +10,15 @@
 #include <system_error>
 
 #include "core/Log.h"
+#include "core/System.h"
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -48,10 +57,24 @@ bool writeFileAtomic(const fs::path& path, const std::string& content, std::stri
             return false;
         }
     }
+#ifdef _WIN32
     if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         error = std::format("Kann {} nicht ersetzen (Fehler {})", pathToUtf8(path), GetLastError());
         return false;
     }
+#else
+    // Erst auf die Platte bringen, dann per rename() in einem Schritt ersetzen
+    if (int fd = ::open(tmp.c_str(), O_RDONLY | O_CLOEXEC); fd >= 0) {
+        fsync(fd);
+        ::close(fd);
+    }
+    std::error_code ec;
+    fs::rename(tmp, path, ec);
+    if (ec) {
+        error = std::format("Kann {} nicht ersetzen ({})", pathToUtf8(path), ec.message());
+        return false;
+    }
+#endif
     return true;
 }
 
@@ -102,9 +125,8 @@ bool isValidPlayerKey(const std::string& key) {
 }
 
 std::string localTimestamp() {
-    SYSTEMTIME t;
-    GetLocalTime(&t);
-    return std::format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    const LocalTime t = localTime();
+    return std::format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute, t.second);
 }
 
 fs::path pathFromUtf8(const std::string& utf8) {
@@ -119,8 +141,17 @@ std::string pathToUtf8(const fs::path& path) {
 // ---------------------------------------------------------------------------
 // Welt
 // ---------------------------------------------------------------------------
-WorldStore::~WorldStore() {
-    if (lock_ != INVALID_HANDLE_VALUE) CloseHandle(lock_); // löscht server.lock (FILE_FLAG_DELETE_ON_CLOSE)
+void WorldStore::close() {
+#ifdef _WIN32
+    if (lock_ != -1) CloseHandle((HANDLE)lock_); // löscht server.lock (FILE_FLAG_DELETE_ON_CLOSE)
+#else
+    if (lock_ != -1) {
+        std::error_code ec;
+        fs::remove(info_.dir / "server.lock", ec); // vor dem Freigeben, solange die Sperre noch gilt
+        ::close((int)lock_);
+    }
+#endif
+    lock_ = -1;
 }
 
 bool WorldStore::open(const fs::path& dir, uint32_t newSeed, std::string& error) {
@@ -135,14 +166,30 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, std::string& error)
 
     // Nur ein Server pro Welt, sonst überschreiben sie sich gegenseitig die Spielstände
     const fs::path lockPath = info_.dir / "server.lock";
-    lock_ = CreateFileW(lockPath.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-                        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-    if (lock_ == INVALID_HANDLE_VALUE) {
+#ifdef _WIN32
+    HANDLE lock = CreateFileW(lockPath.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                              FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (lock == INVALID_HANDLE_VALUE) {
         error = GetLastError() == ERROR_SHARING_VIOLATION
                     ? std::format("Die Welt {} wird bereits von einem anderen Server benutzt.", pathToUtf8(info_.dir))
                     : std::format("Kann {} nicht anlegen (Fehler {}).", pathToUtf8(lockPath), GetLastError());
         return false;
     }
+    lock_ = (intptr_t)lock;
+#else
+    // flock: die Sperre verschwindet mit dem Prozess, auch nach einem Absturz
+    int lock = ::open(lockPath.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    if (lock < 0) {
+        error = std::format("Kann {} nicht anlegen ({}).", pathToUtf8(lockPath), std::generic_category().message(errno));
+        return false;
+    }
+    if (flock(lock, LOCK_EX | LOCK_NB) != 0) {
+        ::close(lock);
+        error = std::format("Die Welt {} wird bereits von einem anderen Server benutzt.", pathToUtf8(info_.dir));
+        return false;
+    }
+    lock_ = lock;
+#endif
 
     const fs::path worldFile = info_.dir / "world.txt";
     KeyValues values;
@@ -226,7 +273,8 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
         // Nicht überschreiben, sondern beiseitelegen: vielleicht lässt sich von Hand noch etwas retten
         fs::path broken = path;
         broken += ".defekt";
-        MoveFileExW(path.c_str(), broken.c_str(), MOVEFILE_REPLACE_EXISTING);
+        std::error_code ec;
+        fs::rename(path, broken, ec);
         logInfo("WARNUNG: Spielstand {} ist beschädigt und wurde nach {} verschoben. Der Spieler beginnt neu.",
                 pathToUtf8(path), pathToUtf8(broken.filename()));
         return std::nullopt;

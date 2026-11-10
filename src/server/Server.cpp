@@ -1,7 +1,5 @@
 #include "server/Server.h"
 
-#include <windows.h>
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -9,6 +7,7 @@
 #include <sstream>
 
 #include "core/Log.h"
+#include "core/System.h"
 
 namespace {
 
@@ -26,9 +25,8 @@ double nowSeconds() {
 // Ausgabe mit Uhrzeit
 template <class... Args>
 void serverLog(std::format_string<Args...> fmt, Args&&... args) {
-    SYSTEMTIME t;
-    GetLocalTime(&t);
-    logInfo("[{:02}:{:02}:{:02}] {}", t.wHour, t.wMinute, t.wSecond, std::format(fmt, std::forward<Args>(args)...));
+    const LocalTime t = localTime();
+    logInfo("[{:02}:{:02}:{:02}] {}", t.hour, t.minute, t.second, std::format(fmt, std::forward<Args>(args)...));
 }
 
 } // namespace
