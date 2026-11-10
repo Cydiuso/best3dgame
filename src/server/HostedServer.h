@@ -1,0 +1,36 @@
+#pragma once
+
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <thread>
+
+#include "server/Server.h"
+#include "server/WorldStore.h"
+
+// Server, der im Spiel selbst läuft ("Spiel hosten"): derselbe Server wie best3dgame_server, nur in einem
+// eigenen Thread. Der Host verbindet sich wie jeder andere Spieler über 127.0.0.1 – es gibt also keinen
+// Sonderweg, und alles, was mit dem dedizierten Server geht, geht auch hier.
+class HostedServer {
+public:
+    HostedServer() = default;
+    HostedServer(const HostedServer&) = delete;
+    HostedServer& operator=(const HostedServer&) = delete;
+    ~HostedServer() { stop(); }
+
+    // Öffnet die Welt (legt sie mit seed an, falls neu), erzeugt das Gelände und öffnet den Port – blockiert
+    // dafür kurz. Erst dann läuft der Server im Hintergrund. false + Fehlertext, z. B. wenn der Port belegt ist.
+    bool start(const std::filesystem::path& worldDir, uint32_t seed, const ServerConfig& config, std::string& error);
+
+    // Speichert, meldet alle Spieler ab und wartet auf das Ende des Threads
+    void stop();
+
+    bool     isRunning() const { return thread_.joinable(); }
+    uint16_t port() const { return port_; }
+
+private:
+    WorldStore              store_;
+    std::unique_ptr<Server> server_;
+    std::thread             thread_;
+    uint16_t                port_ = 0;
+};

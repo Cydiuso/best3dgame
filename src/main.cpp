@@ -1,7 +1,7 @@
 // best3dgame – First Person durch eine Graslandschaft mit Bäumen und Teich, allein oder im Mehrspieler.
 // Win32 bzw. Linux (SDL3) + Vulkan 1.3 (Dynamic Rendering, Synchronization2).
 //
-// Hauptmenü: "Lokal spielen" oder Serveradresse + Name eingeben und "Verbinden".
+// Hauptmenü: "Lokal spielen", "Spiel hosten" oder Serveradresse + Name eingeben und "Verbinden".
 // Der dedizierte Server ist ein eigenes Programm: best3dgame_server (siehe src/server/main.cpp).
 //
 // Steuerung: WASD = laufen, Maus = umsehen, Shift = sprinten, Leertaste = springen,
@@ -10,6 +10,7 @@
 //
 // Optionen:
 //   --connect HOST[:PORT] direkt mit einem Server verbinden
+//   --host                direkt ein Spiel hosten (Freunde verbinden sich mit dieser Adresse, Port 27015)
 //   --name NAME           Spielername
 //   --key HEX32           Spielerschlüssel (Spielstand auf dem Server) statt des gespeicherten
 //
@@ -69,6 +70,8 @@ int main() {
         } else if (strcmp(a, "--view") == 0) {
             options.yawDegrees = (float)atof(arg(++i));
             options.pitchDegrees = (float)atof(arg(++i));
+        } else if (strcmp(a, "--host") == 0) {
+            options.host = true;
         } else if (strcmp(a, "--connect") == 0) {
             options.connectAddress = arg(++i);
         } else if (strcmp(a, "--name") == 0) {

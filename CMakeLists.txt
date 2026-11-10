@@ -120,17 +120,24 @@ if(WIN32)
   target_link_libraries(b3d_common PUBLIC ws2_32 shell32)
 endif()
 
-# --- Dedizierter Server (Konsolenprogramm, keine GPU nötig) ---
+# --- Server-Logik: im dedizierten Server und im Spiel ("Spiel hosten") ---
 set(SERVER_SOURCES
-  src/server/main.cpp
+  src/server/HostedServer.cpp
+  src/server/HostedServer.h
   src/server/Server.cpp
   src/server/Server.h
   src/server/WorldStore.cpp
   src/server/WorldStore.h
 )
-add_executable(best3dgame_server ${SERVER_SOURCES})
+find_package(Threads REQUIRED)
+add_library(b3d_server STATIC ${SERVER_SOURCES})
+apply_project_options(b3d_server)
+target_link_libraries(b3d_server PUBLIC b3d_common Threads::Threads)
+
+# --- Dedizierter Server (Konsolenprogramm, keine GPU nötig) ---
+add_executable(best3dgame_server src/server/main.cpp)
 apply_project_options(best3dgame_server)
-target_link_libraries(best3dgame_server PRIVATE b3d_common)
+target_link_libraries(best3dgame_server PRIVATE b3d_server)
 
 # --- Spiel ---
 set(SOURCES
@@ -212,7 +219,7 @@ endif()
 add_executable(best3dgame ${SOURCES} ${SHADER_INCS})
 apply_project_options(best3dgame)
 target_include_directories(best3dgame PRIVATE ${SHADER_OUT})
-target_link_libraries(best3dgame PRIVATE b3d_common Vulkan::Vulkan)
+target_link_libraries(best3dgame PRIVATE b3d_server Vulkan::Vulkan)
 
 if(WIN32)
   target_compile_definitions(best3dgame PRIVATE VK_USE_PLATFORM_WIN32_KHR)

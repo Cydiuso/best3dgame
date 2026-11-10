@@ -89,6 +89,32 @@ bool resolveAddress(std::string_view text, uint16_t defaultPort, NetAddress& out
     return true;
 }
 
+std::string localNetworkAddress() {
+    SOCKET s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == INVALID_SOCKET) return {};
+    // connect() bei UDP legt nur das Ziel fest; danach steht in getsockname die Adresse der passenden Schnittstelle
+    sockaddr_in target{};
+    target.sin_family = AF_INET;
+    target.sin_port = htons(53);
+    inet_pton(AF_INET, "8.8.8.8", &target.sin_addr);
+    std::string result;
+    if (connect(s, reinterpret_cast<const sockaddr*>(&target), sizeof target) == 0) {
+        sockaddr_in local{};
+#ifdef _WIN32
+        int len = sizeof local;
+#else
+        socklen_t len = sizeof local;
+#endif
+        if (getsockname(s, reinterpret_cast<sockaddr*>(&local), &len) == 0 && local.sin_addr.s_addr != 0) {
+            char text[INET_ADDRSTRLEN] = {};
+            inet_ntop(AF_INET, &local.sin_addr, text, sizeof text);
+            result = text;
+        }
+    }
+    closesocket(s);
+    return result;
+}
+
 bool UdpSocket::open(uint16_t port, std::string& error) {
     close();
     SOCKET s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);

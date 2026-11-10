@@ -72,7 +72,8 @@ int Game::run(const GameOptions& options) {
     int measuredFrames = 0;
 
     // Startbildschirm: Testläufe ohne --menu spielen direkt lokal (wie früher)
-    if (!options.connectAddress.empty()) startOnline();
+    if (options.host) startHosting();
+    else if (!options.connectAddress.empty()) startOnline(addressInput_);
     else if (options.maxFrames > 0 && !options.showMenu) startLocal();
 
     while (window_.processMessages()) {
@@ -165,6 +166,7 @@ int Game::run(const GameOptions& options) {
                     net_.pingMs());
         net_.disconnect();
     }
+    host_.stop();
     saveSettings();
 
     int validationErrors = renderer_.validationErrorCount();
@@ -227,13 +229,14 @@ void Game::startLocal() {
     window_.setTitle("best3dgame  —  Lokales Spiel");
 }
 
-void Game::startOnline() {
+void Game::startOnline(const std::string& address) {
     menuMessage_.clear();
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     saveSettings();
 
     if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees));
-    if (!net_.connect(addressInput_, nameInput_, playerKey_, now_)) {
+    if (!net_.connect(address, nameInput_, playerKey_, now_)) {
+        host_.stop();
         menuMessage_ = net_.error();
         menuMessageIsError_ = true;
         return;
@@ -241,8 +244,33 @@ void Game::startOnline() {
     screen_ = Screen::Connecting;
 }
 
+void Game::startHosting() {
+    menuMessage_.clear();
+    if (nameInput_.empty()) nameInput_ = systemPlayerName();
+
+    const ServerConfig config{
+        .port = kDefaultPort,
+        .maxPlayers = 8,
+        .name = std::format("Spiel von {}", nameInput_),
+        .shutdownMessage = "Der Host hat das Spiel beendet.",
+        .consoleHelp = false,
+    };
+    // Eigene Welt mit demselben Seed wie das lokale Spiel; gefällte Bäume und Spielstände der Freunde bleiben
+    const auto worldDir = userDataDir() / "best3dgame" / "worlds" / "gehostet";
+    std::string error;
+    if (!host_.start(worldDir, kLocalSeed, config, error)) {
+        menuMessage_ = std::format("Hosten nicht möglich: {}", error);
+        menuMessageIsError_ = true;
+        return;
+    }
+    hostAddress_ = localNetworkAddress();
+    logInfo("Spiel gehostet auf Port {}, LAN-Adresse {}", host_.port(), hostAddress_.empty() ? "unbekannt" : hostAddress_);
+    startOnline(std::format("127.0.0.1:{}", host_.port()));
+}
+
 void Game::leaveSession(std::string message, bool isError) {
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
+    host_.stop(); // nach dem Abmelden: speichert und schickt die übrigen Spieler mit einer Meldung weg
     remotes_.clear();
     notices_.clear();
     character_.reset();
@@ -287,8 +315,16 @@ void Game::updateNetwork(double now) {
             playingSince_ = time_;
             if (!options_.showMenu) window_.setMouseCaptured(true);
             if (options_.character) openCharacter();
-            window_.setTitle("best3dgame  —  Online");
-            notify(std::format("Verbunden mit {}", serverName_), UiColor::kOk);
+            if (host_.isRunning()) {
+                window_.setTitle("best3dgame  —  Host");
+                notify("Du hostest dieses Spiel.", UiColor::kOk);
+                if (!hostAddress_.empty())
+                    notify(std::format("Freunde verbinden sich mit {}:{} (Esc zeigt die Adresse)", hostAddress_,
+                                       host_.port()));
+            } else {
+                window_.setTitle("best3dgame  —  Online");
+                notify(std::format("Verbunden mit {}", serverName_), UiColor::kOk);
+            }
             notify(welcome->returning ? "Willkommen zurück! Dein Spielstand wurde geladen."
                                       : "Neu in dieser Welt – der Server speichert deinen Spielstand.");
             logInfo("Verbunden mit \"{}\" ({}), Spieler-ID {}, {} bei ({:.2f}, {:.2f})", serverName_,

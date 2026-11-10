@@ -42,6 +42,9 @@ $B/best3dgame --frames 200 --screenshot /tmp/shot.bmp      # lokal; Exit 2 = Val
 $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
 $B/best3dgame_server --world /tmp/testwelt --port 27999 &  # Netzwerktest
 $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-Korrekturen und Ping
+# Gehostetes Spiel (Server im Spiel), Welt in einen Testordner statt ins Benutzerverzeichnis:
+XDG_DATA_HOME=/tmp/b3d $B/best3dgame --host --frames 1500 &
+$B/best3dgame --connect 127.0.0.1 --bot --frames 500
 ```
 
 - Die Ausgabe nennt ms pro Frame (zweite Hälfte) – vor/nach einer Änderung vergleichen.
@@ -63,11 +66,14 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi (Menüs, HUD), Ui (Imme
                PlayerModel/TreeModels (prozedurale Meshes), RemotePlayers (Interpolation), CharacterScreen
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), VulkanContext, Swapchain, *Renderer je Objektart,
                ShadowScene (BLAS/TLAS für Raytracing-Schatten), Overlay + HudRenderer (2D-Text/Rechtecke)
-src/server/    Server (60-Hz-Tick, Snapshots 30 Hz), WorldStore (Textdateien, atomares Speichern, Sperre)
+src/server/    Server (60-Hz-Tick, Snapshots 30 Hz), WorldStore (Textdateien, atomares Speichern, Sperre),
+               HostedServer ("Spiel hosten": Server in eigenem Thread im Spiel, Host verbindet über 127.0.0.1)
 shaders/       GLSL; common.glsl (Push-Constants = SceneConstants.h), shadow.glsl (-DRAY_SHADOWS-Variante)
 ```
 
 `b3d_common` (CMake) enthält alles, was Spiel **und** Server brauchen – dort kein Vulkan, kein Fenster.
+`b3d_server` (Server, WorldStore, HostedServer) wird von `best3dgame_server` und vom Spiel gelinkt.
+Gehostet läuft der Server in einem zweiten Thread: Server-Code darf keinen globalen Zustand mit dem Spiel teilen.
 
 ### Netzwerkmodell (Details: Kopfkommentar in src/net/Protocol.h)
 

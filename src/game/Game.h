@@ -18,6 +18,7 @@
 #include "platform/Window.h"
 #include "renderer/Overlay.h"
 #include "renderer/Renderer.h"
+#include "server/HostedServer.h"
 
 struct GameOptions {
     int         maxFrames = 0;    // > 0: nach so vielen Frames beenden (Testmodus)
@@ -26,6 +27,7 @@ struct GameOptions {
     float       spawnX = 0, spawnZ = 0;
     float       yawDegrees = 0, pitchDegrees = 0; // Blickrichtung beim Start
     std::string connectAddress;   // --connect: direkt mit diesem Server verbinden
+    bool        host = false;     // --host: direkt ein Spiel hosten
     std::string playerName;       // --name
     std::string playerKey;        // --key: Spielerschlüssel statt des gespeicherten (Tests mit mehreren Clients)
     bool        showMenu = false; // --menu: im Testmodus im Hauptmenü bleiben
@@ -39,7 +41,7 @@ struct GameOptions {
 };
 
 // Hauptschleife: Eingabe -> Netzwerk -> Update -> Rendern.
-// Bildschirme: Hauptmenü (lokal spielen / mit Server verbinden), Verbindungsaufbau, Spiel (mit Pausemenü
+// Bildschirme: Hauptmenü (lokal spielen / Spiel hosten / mit Server verbinden), Verbindungsaufbau, Spiel (mit Pausemenü
 // und Charakteransicht).
 class Game {
 public:
@@ -59,7 +61,8 @@ private:
     // Sitzungen
     void loadWorld(uint32_t seed);
     void startLocal();
-    void startOnline();
+    void startOnline(const std::string& address);
+    void startHosting(); // Server im Spiel starten und selbst beitreten
     void leaveSession(std::string message, bool isError);
     void updateNetwork(double now);
     void updatePlaying(float dt, double now);
@@ -98,6 +101,8 @@ private:
     void saveSettings() const;
 
     NetSystem              netSystem_; // Winsock, vor allen Sockets
+    HostedServer           host_;      // läuft nur, solange dieser Spieler hostet
+    std::string            hostAddress_; // LAN-Adresse, mit der sich Freunde verbinden
     Window                 window_;
     Renderer               renderer_;
     std::unique_ptr<World> world_;

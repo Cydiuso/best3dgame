@@ -68,7 +68,7 @@ void Game::drawMainMenu() {
 
     const float m = 20 * s, bh = 30 * s, gap = 10 * s;
     const float pw = std::min(W - 32 * s, 460 * s);
-    const float ph = 2 * m + 7 * bh + 3 * gap + 3 * 1.6f * gap + Overlay::lineHeight(s) + 0.6f * gap;
+    const float ph = 2 * m + 8 * bh + 4 * gap + 3 * 1.6f * gap + Overlay::lineHeight(s) + 0.6f * gap;
     const float px = (W - pw) * 0.5f;
     panel(o, px, y, pw, ph, s);
 
@@ -84,7 +84,9 @@ void Game::drawMainMenu() {
     cy += bh + gap;
     submit |= ui_.textField("Name  ", nameInput_, kMaxNameBytes, x, cy, w, bh);
     cy += bh + gap;
-    if (ui_.button("Verbinden", x, cy, w, bh) || submit) startOnline();
+    if (ui_.button("Verbinden", x, cy, w, bh) || submit) startOnline(addressInput_);
+    cy += bh + gap;
+    if (ui_.button("Spiel hosten", x, cy, w, bh)) startHosting();
     cy += bh + gap * 1.6f;
 
     if (ui_.button(msaaLabel(), x, cy, w, bh)) cycleMsaa();
@@ -100,7 +102,8 @@ void Game::drawMainMenu() {
     if (!menuMessage_.empty())
         o.textCentered(W * 0.5f, my, menuMessage_, menuMessageIsError_ ? UiColor::kError : UiColor::kText, s);
     o.textCentered(W * 0.5f, H - 28 * s,
-                   std::format("Eigener Server: best3dgame_server  (Port {} UDP)  ·  Adresse z. B. 192.168.0.10:{}",
+                   std::format("Spiel hosten oder best3dgame_server starten  ·  Port {} UDP  ·  Adresse z. B. "
+                               "192.168.0.10:{}",
                                kDefaultPort, kDefaultPort),
                    UiColor::kTextDim, s);
 }
@@ -147,8 +150,10 @@ void Game::drawPauseMenu() {
     float cy = py + 18 * s;
     o.textCentered(W * 0.5f, cy, "Pause", UiColor::kText, 2 * s);
     cy += Overlay::lineHeight(2 * s) + 4 * s;
-    std::string info = online ? std::format("{} · {} · {} ms", serverName_, net_.addressText(), net_.pingMs())
-                              : std::string("Lokales Spiel");
+    std::string info = !online             ? std::string("Lokales Spiel")
+                       : host_.isRunning() ? std::format("Du hostest · Freunde: {}:{}",
+                                                         hostAddress_.empty() ? "deine IP" : hostAddress_, host_.port())
+                                           : std::format("{} · {} · {} ms", serverName_, net_.addressText(), net_.pingMs());
     o.textCentered(W * 0.5f, cy, info, UiColor::kTextDim, s);
     cy += Overlay::lineHeight(s) + (online ? 12 : 12) * s;
     if (online) {
@@ -166,7 +171,8 @@ void Game::drawPauseMenu() {
     cy += bh + gap;
     bool shadows = ui_.button(shadowsLabel(), x, cy, w, bh);
     cy += bh + gap;
-    bool leave = ui_.button(online ? "Verbindung trennen" : "Zum Hauptmenü", x, cy, w, bh);
+    bool leave = ui_.button(host_.isRunning() ? "Hosten beenden" : online ? "Verbindung trennen" : "Zum Hauptmenü",
+                            x, cy, w, bh);
     cy += bh + gap;
     bool quit = ui_.button("Spiel beenden", x, cy, w, bh);
     ui_.end();
@@ -176,7 +182,10 @@ void Game::drawPauseMenu() {
     if (character) openCharacter();
     if (msaa) cycleMsaa();
     if (shadows) toggleShadows();
-    if (leave) leaveSession(online ? "Verbindung getrennt." : "", false);
+    if (leave) leaveSession(host_.isRunning() ? "Hosten beendet, die Welt ist gespeichert."
+                            : online          ? "Verbindung getrennt."
+                                              : "",
+                            false);
     if (quit) window_.requestClose();
 }
 

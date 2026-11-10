@@ -19,6 +19,9 @@ struct ServerConfig {
     uint16_t    port = kDefaultPort;
     int         maxPlayers = 16;
     std::string name = "best3dgame Server";
+    // Grund, den die Spieler sehen, wenn der Server beendet wird
+    std::string shutdownMessage = "Der Server wurde beendet.";
+    bool        consoleHelp = true; // Konsolenbefehle beim Start anzeigen (nicht im Spiel gehostet)
 };
 
 // Dedizierter Server: nimmt Verbindungen an, simuliert alle Spieler autoritativ mit 60 Hz
@@ -28,7 +31,11 @@ class Server {
 public:
     Server(const ServerConfig& config, WorldStore& store);
 
+    // Öffnet den UDP-Port. Optional vor run(), um Fehler (Port belegt) sofort zu erfahren.
+    bool open(std::string& error);
+
     // Läuft, bis requestStop() aufgerufen oder "quit" eingegeben wird. Liefert den Exit-Code.
+    // Öffnet den Port selbst, falls open() noch nicht aufgerufen wurde.
     int run();
 
     // Thread-sicher (z. B. aus dem Strg+C-Handler)

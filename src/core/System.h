@@ -19,6 +19,10 @@ std::string systemUserName();
 // Ordner für Einstellungen dieses Benutzers: %LOCALAPPDATA% bzw. $XDG_CONFIG_HOME oder ~/.config
 std::filesystem::path userConfigDir();
 
+// Ordner für Daten dieses Benutzers (z. B. gehostete Welten): %LOCALAPPDATA% bzw. $XDG_DATA_HOME oder
+// ~/.local/share
+std::filesystem::path userDataDir();
+
 // Ordner, in dem das laufende Programm liegt
 std::filesystem::path executableDir();
 

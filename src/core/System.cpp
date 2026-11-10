@@ -47,6 +47,8 @@ fs::path userConfigDir() {
     return (n > 0 && n < MAX_PATH) ? fs::path(buffer) : fs::path(".");
 }
 
+fs::path userDataDir() { return userConfigDir(); }
+
 fs::path executableDir() {
     std::wstring buffer(MAX_PATH, L'\0');
     for (;;) {
@@ -91,6 +93,13 @@ fs::path userConfigDir() {
     if (const char* xdg = getenv("XDG_CONFIG_HOME"); xdg && *xdg == '/') return fs::path(xdg);
     if (const char* home = getenv("HOME"); home && *home) return fs::path(home) / ".config";
     if (const passwd* pw = getpwuid(getuid()); pw && pw->pw_dir) return fs::path(pw->pw_dir) / ".config";
+    return fs::path(".");
+}
+
+fs::path userDataDir() {
+    if (const char* xdg = getenv("XDG_DATA_HOME"); xdg && *xdg == '/') return fs::path(xdg);
+    if (const char* home = getenv("HOME"); home && *home) return fs::path(home) / ".local" / "share";
+    if (const passwd* pw = getpwuid(getuid()); pw && pw->pw_dir) return fs::path(pw->pw_dir) / ".local" / "share";
     return fs::path(".");
 }
 

@@ -46,9 +46,11 @@ void Server::queueConsoleLine(std::string line) {
     consoleLines_.push_back(std::move(line));
 }
 
+bool Server::open(std::string& error) { return socket_.isOpen() || socket_.open(config_.port, error); }
+
 int Server::run() {
     std::string error;
-    if (!socket_.open(config_.port, error)) {
+    if (!open(error)) {
         logInfo("FEHLER: {}", error);
         return 1;
     }
@@ -56,7 +58,7 @@ int Server::run() {
               config_.maxPlayers);
     serverLog("Welt: {} ({} Spieler gespeichert)", pathToUtf8(store_.dir()), store_.playerCount());
     loadForest(nowSeconds());
-    serverLog("Befehle: status, save, kick <id|name>, quit   (Strg+C beendet ebenfalls)");
+    if (config_.consoleHelp) serverLog("Befehle: status, save, kick <id|name>, quit   (Strg+C beendet ebenfalls)");
 
     double nextTick = nowSeconds();
     while (!stop_) {
@@ -80,7 +82,7 @@ int Server::run() {
     int saved = 0;
     for (Client& c : clients_) {
         if (!c.active) continue;
-        dropClient(c, "Der Server wurde beendet.", true); // speichert
+        dropClient(c, config_.shutdownMessage, true); // speichert
         ++saved;
     }
     serverLog("{} Spielstände gespeichert in {}", saved, pathToUtf8(store_.dir()));

@@ -29,6 +29,10 @@ struct NetAddress {
 // "host", "host:port", "1.2.3.4:5000". Löst Namen per DNS auf (blockiert kurz).
 bool resolveAddress(std::string_view text, uint16_t defaultPort, NetAddress& out, std::string& error);
 
+// IPv4-Adresse dieses Rechners im lokalen Netz (die Schnittstelle, über die ins Internet geroutet wird),
+// leer wenn unbekannt. Verschickt nichts.
+std::string localNetworkAddress();
+
 class UdpSocket {
 public:
     UdpSocket() = default;

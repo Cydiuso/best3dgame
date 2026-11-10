@@ -45,7 +45,19 @@ Dateien, die neben der ausführbaren Datei liegen müssen.
 ./build/linux-Release/best3dgame          # Windows: build\Release\best3dgame.exe
 ```
 
-Im Hauptmenü **Lokal spielen** oder Serveradresse und Namen eingeben und **Verbinden**.
+Im Hauptmenü **Lokal spielen**, **Spiel hosten** oder Serveradresse und Namen eingeben und **Verbinden**.
+
+## Mit Freunden spielen
+
+**Spiel hosten** startet einen Server direkt im Spiel, du spielst selbst mit. Das Pausemenü (Esc) zeigt die
+Adresse, die deine Freunde unter „Server“ eintragen, z. B. `192.168.0.10:27015`.
+
+- Im selben Netz (LAN) klappt das sofort. Über das Internet muss der Host **Port 27015/UDP** im Router an
+  seinen Rechner weiterleiten und den Freunden seine öffentliche IP geben (oder ein VPN wie Tailscale nutzen).
+- Die gehostete Welt bleibt erhalten (gefällte Bäume, Spielstände der Freunde):
+  `~/.local/share/best3dgame/worlds/gehostet` bzw. `%LOCALAPPDATA%\best3dgame\worlds\gehostet`.
+- Beendet der Host, wird gespeichert und alle anderen landen mit einer Meldung im Hauptmenü.
+- Für Spiele ohne Host-Rechner, der dauerhaft läuft, gibt es den eigenen Server (unten).
 
 | Taste            | Aktion                                       |
 |------------------|----------------------------------------------|
@@ -77,6 +89,7 @@ Spielerschlüssel liegen unter `~/.config/best3dgame/settings.txt` bzw. `%LOCALA
 
 ```text
 --connect HOST[:PORT]   direkt verbinden          --name NAME          Spielername
+--host                  direkt ein Spiel hosten
 --frames N              N Frames rendern, beenden (Testmodus, Fehler auf stderr, Exit-Code 2 bei Validation-Fehlern)
 --screenshot DATEI      letzten Frame als BMP     --menu               im Testmodus Menüs zeigen
 --bot                   Figur läuft selbst        --chop               ständig Axthiebe
