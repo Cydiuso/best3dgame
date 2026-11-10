@@ -1,5 +1,6 @@
 #include "net/NetClient.h"
 
+#include <algorithm>
 #include <format>
 #include <random>
 
@@ -11,7 +12,8 @@ constexpr double kServerTimeout = 6.0;  // s ohne Paket -> Verbindung verloren
 uint32_t timeMs(double now) { return (uint32_t)(uint64_t)(now * 1000.0); }
 } // namespace
 
-bool NetClient::connect(std::string_view address, std::string_view playerName, double now) {
+bool NetClient::connect(std::string_view address, std::string_view playerName, std::string_view playerKey,
+                        double now) {
     disconnect();
     error_.clear();
     addressText_ = std::string(address);
@@ -29,6 +31,7 @@ bool NetClient::connect(std::string_view address, std::string_view playerName, d
     std::random_device rd;
     connectMsg_.nonce = rd();
     connectMsg_.name = sanitizeName(playerName);
+    connectMsg_.playerKey = std::string(playerKey);
     status_ = Status::Connecting;
     connectStarted_ = now;
     lastConnectSent_ = now;
@@ -108,10 +111,12 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
     }
 }
 
-void NetClient::sendInput(const std::deque<PlayerCommand>& pending, double now) {
+void NetClient::sendInput(const std::deque<PlayerCommand>& pending, const std::deque<InventoryAction>& actions,
+                          double now) {
     if (status_ != Status::Connected || pending.empty()) return;
     InputMsg msg{.clientTimeMs = timeMs(now)};
     size_t first = pending.size() > (size_t)kMaxCommandsPerPacket ? pending.size() - kMaxCommandsPerPacket : 0;
     msg.commands.assign(pending.begin() + (ptrdiff_t)first, pending.end());
+    msg.actions.assign(actions.begin(), actions.begin() + (ptrdiff_t)std::min<size_t>(actions.size(), kMaxInventoryActions));
     send(msg);
 }

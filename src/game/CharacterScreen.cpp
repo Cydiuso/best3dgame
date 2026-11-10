@@ -1,0 +1,386 @@
+#include "game/CharacterScreen.h"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+#include "game/ItemIcons.h"
+#include "game/PlayerInventory.h"
+#include "game/Ui.h" // Farben
+#include "game/World.h"
+#include "platform/Input.h"
+#include "renderer/Overlay.h"
+
+namespace {
+constexpr float kBlendSpeed = 4.0f;   // 1/s, Übergang dauert ~0,25 s
+constexpr float kCameraFov = 50.0f;   // Grad, enger als im Spiel: weniger verzerrt
+constexpr float kCameraDistance = 3.0f;
+constexpr float kCameraLift = 0.65f;  // m über dem Blickpunkt, schaut leicht von oben über das Gras
+constexpr float kLookHeight = 0.92f;  // Blickpunkt über den Füßen (Mitte der Figur)
+
+constexpr uint32_t kSlotBg = 0x0A0E15E6;
+constexpr uint32_t kSlotBgHot = 0x1C2638F0;
+constexpr uint32_t kSlotBorder = 0x3A4458FF;
+constexpr uint32_t kAccept = 0x78B0FFFF;
+constexpr uint32_t kRefuse = 0xFF7A70FF;
+constexpr uint32_t kGhost = 0xFFFFFF1C;
+constexpr uint32_t kGain = 0x8FE08AFF;
+constexpr uint32_t kLoss = 0xFF8A80FF;
+
+// Ausrüstungsplätze links und rechts der Figur, von oben nach unten
+constexpr int kLeftColumn[] = {kSlotHead, kSlotNecklace, kSlotChest, kSlotHands, kSlotTool};
+constexpr int kRightColumn[] = {kSlotLegs, kSlotFeet, kSlotRing1, kSlotRing2};
+constexpr int kColumnRows = (int)std::size(kLeftColumn);
+
+uint32_t rgba(uint32_t rgb, uint32_t alpha = 0xFF) { return (rgb << 8) | alpha; }
+
+void panel(Overlay& o, float x, float y, float w, float h, float s) {
+    o.rect(x, y, w, h, UiColor::kPanel);
+    o.outline(x, y, w, h, std::max(1.0f, s), UiColor::kPanelBorder);
+}
+
+float lerp(float a, float b, float t) { return a + (b - a) * t; }
+
+// Werte in fester Reihenfolge für die Anzeige
+struct StatLine {
+    const char* name;
+    int ItemStats::*member;
+};
+constexpr StatLine kStatLines[] = {
+    {"Rüstung", &ItemStats::armor},
+    {"Stärke", &ItemStats::strength},
+    {"Geschick", &ItemStats::agility},
+    {"Ausdauer", &ItemStats::stamina},
+};
+} // namespace
+
+void CharacterScreen::open() {
+    if (open_) return;
+    open_ = true;
+    orbit_ = 0;
+    held_ = -1;
+    dragging_ = rotating_ = false;
+    messageText_.clear();
+}
+
+void CharacterScreen::close() {
+    open_ = false;
+    held_ = -1;
+    dragging_ = rotating_ = false;
+}
+
+void CharacterScreen::cancelHold() {
+    held_ = -1;
+    dragging_ = false;
+}
+
+void CharacterScreen::update(float frameTime) {
+    float target = open_ ? 1.0f : 0.0f;
+    if (blend_ < target) blend_ = std::min(target, blend_ + frameTime * kBlendSpeed);
+    else blend_ = std::max(target, blend_ - frameTime * kBlendSpeed);
+}
+
+Camera CharacterScreen::camera(const Camera& firstPerson, const Vec3& feet, float bodyYaw, const World& world,
+                               float aspect) const {
+    const float e = smoothstep(0.0f, 1.0f, blend_);
+    if (e <= 0.0f) return firstPerson;
+
+    // Vor der Figur stehen und zurückschauen
+    const float yaw = bodyYaw + orbit_;
+    const Vec3 front{std::sin(yaw), 0, -std::cos(yaw)};
+    const Vec3 target = feet + Vec3{0, kLookHeight, 0};
+    Vec3 pos = target + front * kCameraDistance + Vec3{0, kCameraLift, 0};
+    const float camYaw = yaw + kPi;
+    const float camPitch = -std::atan2(kCameraLift, kCameraDistance);
+
+    // Seitlich verschieben, damit die Figur bei screenX_ steht (rechts ist Platz für die Tasche)
+    const float f = 1.0f / std::tan(radians(kCameraFov) * 0.5f);
+    const float lateral = (screenX_ * 2.0f - 1.0f) * kCameraDistance * aspect / f;
+    pos = pos - Vec3{std::cos(camYaw), 0, std::sin(camYaw)} * lateral;
+    pos.y = std::max(pos.y, world.terrain().heightAt(pos.x, pos.z) + 0.4f); // nicht im Boden
+
+    Camera cam = firstPerson;
+    cam.position = firstPerson.position + (pos - firstPerson.position) * e;
+    cam.yaw = firstPerson.yaw + std::remainder(camYaw - firstPerson.yaw, 2.0f * kPi) * e;
+    cam.pitch = lerp(firstPerson.pitch, camPitch, e);
+    cam.fovYDegrees = lerp(firstPerson.fovYDegrees, kCameraFov, e);
+    return cam;
+}
+
+int CharacterScreen::slotAt(float x, float y) const {
+    for (const SlotRect& r : slots_)
+        if (x >= r.x && x < r.x + r.size && y >= r.y && y < r.y + r.size) return r.slot;
+    return -1;
+}
+
+void CharacterScreen::message(std::string text, bool error, float time) {
+    messageText_ = std::move(text);
+    messageError_ = error;
+    messageUntil_ = time + 3.0f;
+}
+
+void CharacterScreen::tryMove(PlayerInventory& inventory, int from, int to, float time) {
+    const Inventory& inv = inventory.view();
+    const ItemDef* moving = findItem(inv.slots[(size_t)from]);
+    const ItemDef* other = findItem(inv.slots[(size_t)to]);
+    if (!moving) return;
+    if (!slotAccepts(to, moving->id)) {
+        message(std::format("{} passt nicht auf den Platz \"{}\".", moving->name, slotName(to)), true, time);
+    } else if (other && !slotAccepts(from, other->id)) {
+        message(std::format("{} passt nicht auf den Platz \"{}\".", other->name, slotName(from)), true, time);
+    } else if (!inventory.move(from, to)) {
+        message("Einen Moment, der Server antwortet noch ...", true, time);
+    }
+}
+
+bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inventory, const Info& info,
+                           float s, float W, float H, float time) {
+    const Inventory& inv = inventory.view();
+    const float lh = Overlay::lineHeight(s);
+    const float S = (float)(kItemIconPixels * 4 + 6) * s; // Platzgröße: Symbol + Rand
+    const float gap = 6 * s, pad = 14 * s;
+
+    // --- Aufteilung: rechts Tasche + Werte, links die Figur mit ihren Plätzen ---
+    const float gridW = kBagColumns * S + (kBagColumns - 1) * gap;
+    const float bagH = pad + lh + 10 * s + kBagRows * S + (kBagRows - 1) * gap + pad;
+    const float statsH = pad + lh + 8 * s + (float)std::size(kStatLines) * (lh + 6 * s) + 8 * s + 30 * s + pad;
+    panelW_ = gridW + 2 * pad;
+    panelH_ = bagH + 10 * s + statsH;
+    panelX_ = W - panelW_ - 20 * s;
+    panelY_ = std::max(16 * s, (H - panelH_) * 0.5f);
+
+    const float cx = std::max(panelX_ * 0.5f, S + 40 * s);
+    screenX_ = std::clamp(cx / W, 0.15f, 0.5f);
+    const float colOffset = std::clamp(cx - S - 24 * s, 60 * s, 150 * s);
+    const float rowStep = S + lh + 12 * s;
+    const float colTop = H * 0.5f - (kColumnRows * S + (kColumnRows - 1) * (lh + 12 * s)) * 0.5f + 10 * s;
+
+    slots_.clear();
+    for (int i = 0; i < (int)std::size(kLeftColumn); ++i)
+        slots_.push_back({kLeftColumn[i], cx - colOffset - S, colTop + (float)i * rowStep, S});
+    for (int i = 0; i < (int)std::size(kRightColumn); ++i)
+        slots_.push_back({kRightColumn[i], cx + colOffset, colTop + (float)i * rowStep, S});
+    const float gridX = panelX_ + pad, gridY = panelY_ + pad + lh + 10 * s;
+    for (int i = 0; i < kBagSlotCount; ++i) {
+        int col = i % kBagColumns, row = i / kBagColumns;
+        slots_.push_back({kFirstBagSlot + i, gridX + (float)col * (S + gap), gridY + (float)row * (S + gap), S});
+    }
+
+    // --- Maus ---
+    const float mx = input.mouseX(), my = input.mouseY();
+    const int hover = slotAt(mx, my);
+    const bool overPanel = mx >= panelX_ && mx < panelX_ + panelW_ && my >= panelY_ && my < panelY_ + panelH_;
+    if (held_ >= 0 && inv.slots[(size_t)held_] == 0) cancelHold(); // z. B. vom Server korrigiert
+
+    const float statsY = panelY_ + bagH + 10 * s;
+    const float closeX = panelX_ + pad, closeY = statsY + statsH - pad - 30 * s, closeW = panelW_ - 2 * pad, closeH = 30 * s;
+    const bool closeHot = mx >= closeX && mx < closeX + closeW && my >= closeY && my < closeY + closeH;
+    const bool closeClicked = closeHot && held_ < 0 && input.wasMouseClicked();
+
+    if (input.wasRightClicked() && held_ < 0 && hover >= 0 && inv.slots[(size_t)hover] != 0) {
+        const ItemDef* def = findItem(inv.slots[(size_t)hover]);
+        int target = quickMoveTarget(inv, hover);
+        if (def && !isEquipable(def->kind)) message(std::format("{} kann man nicht anlegen.", def->name), true, time);
+        else if (target < 0) message("Die Tasche ist voll.", true, time);
+        else tryMove(inventory, hover, target, time);
+    }
+    if (input.wasMouseClicked()) {
+        if (held_ >= 0) { // angeklickter Gegenstand: zweiter Klick legt ab
+            if (hover >= 0 && hover != held_) tryMove(inventory, held_, hover, time);
+            cancelHold();
+        } else if (hover >= 0 && inv.slots[(size_t)hover] != 0) {
+            held_ = hover;
+            dragging_ = true;
+            pressX_ = mx;
+            pressY_ = my;
+        } else if (!overPanel) {
+            rotating_ = true;
+        }
+    }
+    if (input.wasMouseReleased()) {
+        if (dragging_ && held_ >= 0) {
+            dragging_ = false;
+            const bool moved = std::abs(mx - pressX_) + std::abs(my - pressY_) > 6 * s;
+            if (hover >= 0 && hover != held_) {
+                tryMove(inventory, held_, hover, time);
+                cancelHold();
+            } else if (hover < 0 && moved) {
+                cancelHold(); // ins Leere gezogen: bleibt, wo er war
+            } // sonst nur angeklickt: bleibt in der Hand bis zum nächsten Klick
+        }
+        rotating_ = false;
+    }
+    if (rotating_ && input.isMouseDown()) orbit_ = std::remainder(orbit_ + (mx - lastMouseX_) * 0.01f, 2.0f * kPi);
+    lastMouseX_ = mx;
+
+    // --- Zeichnen ---
+    const Inventory& shown = inventory.view(); // nach den Aktionen dieses Frames
+
+    // Überschrift über der Figur
+    o.textCentered(cx, 18 * s, "Charakter", UiColor::kText, 2 * s);
+    o.textCentered(cx, 18 * s + Overlay::lineHeight(2 * s) + 2 * s, info.name, rgba(info.color), s);
+    if (!info.subtitle.empty())
+        o.textCentered(cx, 18 * s + Overlay::lineHeight(2 * s) + lh + 4 * s, info.subtitle, UiColor::kTextDim, s);
+
+    // Ausrüstungsplätze mit Beschriftung
+    for (const SlotRect& r : slots_) {
+        if (!isEquipSlot(r.slot)) continue;
+        o.rect(r.x - 3 * s, r.y - 3 * s, r.size + 6 * s, r.size + lh + 10 * s, 0x00000050);
+        drawSlot(o, r, shown, hover, s);
+        o.textCentered(r.x + r.size * 0.5f, r.y + r.size + 3 * s, slotName(r.slot), UiColor::kTextDim, s);
+    }
+
+    // Tasche
+    panel(o, panelX_, panelY_, panelW_, bagH, s);
+    o.text(panelX_ + pad, panelY_ + pad, "Tasche", UiColor::kAccent, s);
+    int used = 0;
+    for (int i = kFirstBagSlot; i < kInventorySlotCount; ++i) used += shown.slots[(size_t)i] != 0;
+    std::string count = std::format("{}/{}", used, kBagSlotCount);
+    o.text(panelX_ + panelW_ - pad - Overlay::textWidth(count, s), panelY_ + pad, count, UiColor::kTextDim, s);
+    for (const SlotRect& r : slots_)
+        if (isBagSlot(r.slot)) drawSlot(o, r, shown, hover, s);
+
+    // Werte mit Vorschau der Änderung
+    panel(o, panelX_, statsY, panelW_, statsH, s);
+    drawStats(o, shown, hover, panelX_ + pad, statsY + pad, panelW_ - 2 * pad, s);
+    o.rect(closeX, closeY, closeW, closeH, closeHot ? 0x3A6DB5F8 : 0x262E3DF0);
+    o.textCentered(closeX + closeW * 0.5f, closeY + (closeH - lh) * 0.5f, "Schließen", UiColor::kText, s);
+
+    // Meldung und Hinweis unten
+    if (!messageText_.empty() && time < messageUntil_) {
+        float a = std::clamp(messageUntil_ - time, 0.0f, 1.0f);
+        uint32_t c = messageError_ ? UiColor::kError : UiColor::kText;
+        o.textCentered(cx, H - 56 * s, messageText_, (c & 0xFFFFFF00u) | (uint32_t)(a * 255), s);
+    }
+    o.textCentered(cx, H - 32 * s,
+                   "Ziehen oder anklicken: verschieben · Rechtsklick: anlegen/ablegen · Ziehen neben der Figur: drehen",
+                   UiColor::kTextDim, s);
+    o.textCentered(cx, H - 32 * s + lh + 2 * s, "C oder Esc: zurück zum Spiel", UiColor::kTextDim, s);
+
+    // Gehaltener Gegenstand am Mauszeiger, sonst Tooltip
+    if (held_ >= 0) {
+        if (const ItemDef* def = findItem(shown.slots[(size_t)held_])) {
+            const float px = 4 * s, size = kItemIconPixels * px;
+            drawItemIcon(o, *def, mx - size * 0.5f, my - size * 0.5f, px, 0.9f);
+        }
+    } else if (hover >= 0 && shown.slots[(size_t)hover] != 0) {
+        drawTooltip(o, shown, hover, mx, my, s, W, H);
+    }
+
+    return closeClicked;
+}
+
+void CharacterScreen::drawSlot(Overlay& o, const SlotRect& r, const Inventory& inv, int hover, float s) const {
+    const ItemDef* def = findItem(inv.slots[(size_t)r.slot]);
+    const bool isHeld = r.slot == held_;
+    const bool hot = r.slot == hover;
+    const float px = 4 * s, inset = (r.size - kItemIconPixels * px) * 0.5f;
+
+    o.rect(r.x, r.y, r.size, r.size, hot ? kSlotBgHot : kSlotBg);
+    uint32_t border = kSlotBorder;
+    if (def) {
+        o.rect(r.x, r.y, r.size, r.size, rgba(rarityColor(def->rarity), 0x1C));
+        border = rgba(rarityColor(def->rarity), isHeld ? 0x60 : 0xB0);
+        drawItemIcon(o, *def, r.x + inset, r.y + inset, px, isHeld ? 0.3f : 1.0f);
+        if (const int count = inv.count(r.slot); count > 1) { // Stapel: Menge unten rechts
+            const std::string text = std::to_string(count);
+            const float tw = Overlay::textWidth(text, s), lh = Overlay::lineHeight(s);
+            const float tx = r.x + r.size - tw - 4 * s, ty = r.y + r.size - lh - 2 * s;
+            o.rect(tx - 2 * s, ty, tw + 4 * s, lh, 0x000000A0);
+            o.text(tx, ty, text, isHeld ? 0xFFFFFF60 : UiColor::kText, s);
+        }
+    } else if (isEquipSlot(r.slot)) {
+        drawItemSilhouette(o, slotKind(r.slot), r.x + inset, r.y + inset, px, kGhost);
+    }
+
+    // Beim Halten: passende Plätze hervorheben, unpassende unter der Maus rot
+    if (held_ >= 0 && !isHeld) {
+        if (canMoveItem(inv, held_, r.slot)) border = isEquipSlot(r.slot) || hot ? kAccept : border;
+        else if (hot) border = kRefuse;
+    }
+    o.outline(r.x, r.y, r.size, r.size, std::max(1.0f, hot ? 2 * s : s), border);
+}
+
+void CharacterScreen::drawStats(Overlay& o, const Inventory& inv, int hover, float x, float y, float w, float s) const {
+    const float lh = Overlay::lineHeight(s);
+    o.text(x, y, "Werte", UiColor::kAccent, s);
+    y += lh + 8 * s;
+
+    // Vorschau: was würde sich durch den Gegenstand unter der Maus (oder in der Hand) ändern?
+    ItemStats now = totalStats(inv), preview = now;
+    bool hasPreview = false;
+    if (hover >= 0) {
+        Inventory test = inv;
+        int from = held_ >= 0 ? held_ : hover;
+        int to = held_ >= 0 ? hover : quickMoveTarget(inv, hover);
+        if (to >= 0 && from != to && moveItem(test, from, to)) {
+            preview = totalStats(test);
+            hasPreview = true;
+        }
+    }
+
+    for (const StatLine& line : kStatLines) {
+        const int value = now.*line.member, next = preview.*line.member;
+        o.text(x, y, line.name, UiColor::kTextDim, s);
+        std::string v = std::to_string(value);
+        float vx = x + w * 0.55f;
+        float vw = o.text(vx, y, v, UiColor::kText, s);
+        if (hasPreview && next != value)
+            o.text(vx + vw + 8 * s, y, std::format("{:+}", next - value), next > value ? kGain : kLoss, s);
+        y += lh + 6 * s;
+    }
+}
+
+void CharacterScreen::drawTooltip(Overlay& o, const Inventory& inv, int slot, float mx, float my, float s, float W,
+                                  float H) const {
+    const ItemDef* def = findItem(inv.slots[(size_t)slot]);
+    if (!def) return;
+
+    struct Line {
+        std::string text;
+        uint32_t    color;
+    };
+    std::vector<Line> lines;
+    lines.push_back({std::string(def->name), rgba(rarityColor(def->rarity))});
+    lines.push_back({std::format("{} · {}", kindName(def->kind), rarityName(def->rarity)), UiColor::kTextDim});
+    lines.push_back({"", 0});
+    for (const StatLine& stat : kStatLines)
+        if (int v = def->stats.*stat.member; v != 0) lines.push_back({std::format("{:+} {}", v, stat.name), UiColor::kText});
+    lines.push_back({std::string(def->description), UiColor::kTextDim});
+    if (def->maxStack > 1)
+        lines.push_back({std::format("Menge: {} (bis {} auf einem Platz)", inv.count(slot), def->maxStack), UiColor::kText});
+    lines.push_back({"", 0});
+    if (!isEquipable(def->kind)) {
+        lines.push_back({"Auf gleiche Gegenstände ziehen: stapeln", UiColor::kAccent});
+    } else if (isBagSlot(slot)) {
+        int target = quickMoveTarget(inv, slot);
+        if (const ItemDef* worn = target >= 0 ? findItem(inv.slots[(size_t)target]) : nullptr)
+            lines.push_back({std::format("Angelegt: {}", worn->name), UiColor::kTextDim});
+        lines.push_back({"Rechtsklick: anlegen", UiColor::kAccent});
+    } else {
+        lines.push_back({"Rechtsklick: in die Tasche", UiColor::kAccent});
+    }
+
+    const float lh = Overlay::lineHeight(s), pad = 8 * s;
+    float w = 0, h = 2 * pad;
+    for (const Line& l : lines) {
+        w = std::max(w, Overlay::textWidth(l.text, s));
+        h += l.text.empty() ? lh * 0.4f : lh + 2 * s;
+    }
+    w += 2 * pad;
+    float x = mx + 16 * s, y = my + 12 * s;
+    if (x + w > W - 4 * s) x = mx - w - 12 * s;
+    if (y + h > H - 4 * s) y = std::max(4 * s, H - h - 4 * s);
+
+    o.rect(x, y, w, h, 0x06080CF2);
+    o.outline(x, y, w, h, std::max(1.0f, s), rgba(rarityColor(def->rarity), 0xC0));
+    float ty = y + pad;
+    for (const Line& l : lines) {
+        if (l.text.empty()) {
+            ty += lh * 0.4f;
+            continue;
+        }
+        o.text(x + pad, ty, l.text, l.color, s);
+        ty += lh + 2 * s;
+    }
+}

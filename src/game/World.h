@@ -23,7 +23,6 @@ public:
     void resolveCollision(Vec3& position, float radius) const;
 
     MeshData  buildTerrainMesh() const;
-    MeshData  buildTreeMesh() const;
     MeshData  buildWaterMesh() const;
     GrassData buildGrass() const;
 

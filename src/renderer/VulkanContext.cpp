@@ -205,7 +205,26 @@ void VulkanContext::pickPhysicalDevice() {
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(gpu_, &props);
-    logInfo("GPU: {}", props.deviceName);
+
+    // Raytracing (Ray Queries) ist optional
+    uint32_t extCount = 0;
+    vkEnumerateDeviceExtensionProperties(gpu_, nullptr, &extCount, nullptr);
+    std::vector<VkExtensionProperties> exts(extCount);
+    vkEnumerateDeviceExtensionProperties(gpu_, nullptr, &extCount, exts.data());
+    auto has = [&](const char* name) {
+        return std::ranges::any_of(exts, [&](const VkExtensionProperties& e) { return strcmp(e.extensionName, name) == 0; });
+    };
+    if (has(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) && has(VK_KHR_RAY_QUERY_EXTENSION_NAME) &&
+        has(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME)) {
+        VkPhysicalDeviceRayQueryFeaturesKHR rq{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
+        VkPhysicalDeviceAccelerationStructureFeaturesKHR as{
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR, .pNext = &rq};
+        VkPhysicalDeviceVulkan12Features f12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, .pNext = &as};
+        VkPhysicalDeviceFeatures2 f2{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f12};
+        vkGetPhysicalDeviceFeatures2(gpu_, &f2);
+        rayQuery_ = rq.rayQuery && as.accelerationStructure && f12.bufferDeviceAddress;
+    }
+    logInfo("GPU: {}{}", props.deviceName, rayQuery_ ? " (Raytracing verfuegbar)" : "");
 }
 
 void VulkanContext::createDevice() {
@@ -217,20 +236,40 @@ void VulkanContext::createDevice() {
         .pQueuePriorities = &priority,
     };
 
+    // Raytracing-Features nur anhängen, wenn vorhanden
+    VkPhysicalDeviceRayQueryFeaturesKHR rq{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR,
+        .rayQuery = VK_TRUE,
+    };
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR as{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR,
+        .pNext = &rq,
+        .accelerationStructure = VK_TRUE,
+    };
+    VkPhysicalDeviceVulkan12Features f12{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+        .pNext = rayQuery_ ? &as : nullptr,
+        .bufferDeviceAddress = rayQuery_ ? VK_TRUE : VK_FALSE,
+    };
     VkPhysicalDeviceVulkan13Features f13{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+        .pNext = &f12,
+        .shaderDemoteToHelperInvocation = VK_TRUE, // discard in Shadern für Vulkan 1.3 (Raytracing-Varianten)
         .synchronization2 = VK_TRUE,
         .dynamicRendering = VK_TRUE,
     };
 
-    const char* exts[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    std::vector<const char*> exts = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    if (rayQuery_)
+        exts.insert(exts.end(), {VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, VK_KHR_RAY_QUERY_EXTENSION_NAME,
+                                 VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME});
     const VkDeviceCreateInfo ci{
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
         .pNext = &f13,
         .queueCreateInfoCount = 1,
         .pQueueCreateInfos = &qci,
-        .enabledExtensionCount = 1,
-        .ppEnabledExtensionNames = exts,
+        .enabledExtensionCount = (uint32_t)exts.size(),
+        .ppEnabledExtensionNames = exts.data(),
     };
     VK_CHECK(vkCreateDevice(gpu_, &ci, nullptr, &device_));
     vkGetDeviceQueue(device_, queueFamily_, 0, &queue_);

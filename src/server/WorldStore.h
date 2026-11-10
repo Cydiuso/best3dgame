@@ -1,0 +1,84 @@
+#pragma once
+
+#include <windows.h>
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "game/Equipment.h"
+#include "game/Forest.h"
+#include "math/Math.h"
+
+// Gespeicherter Stand eines Spielers in einer Welt
+struct PlayerRecord {
+    std::string name;            // zuletzt benutzter Name (nur zur Information)
+    bool        hasPosition = false;
+    Vec3        feet;
+    float       yaw = 0;
+    Inventory   inventory;
+    double      playSeconds = 0; // gesamte Spielzeit in dieser Welt
+    std::string firstSeen, lastSeen; // Ortszeit "JJJJ-MM-TT hh:mm:ss"
+};
+
+struct WorldInfo {
+    std::filesystem::path dir;
+    uint32_t              seed = 0;
+    std::string           created;
+    int                   players = 0;
+};
+
+// Eine gespeicherte Welt auf der Festplatte:
+//
+//   <Weltordner>/world.txt               Seed und Erstellungsdatum
+//   <Weltordner>/forest.txt              gefällte Bäume und wann sie nachwachsen
+//   <Weltordner>/players/<Schlüssel>.txt ein Spieler (Name, Position, Ausrüstung, Tasche, Spielzeit)
+//   <Weltordner>/server.lock             existiert, solange ein Server die Welt benutzt
+//
+// Alle Dateien sind einfacher Text (UTF-8, "schlüssel=wert"). Geschrieben wird erst in eine temporäre Datei,
+// die dann die alte ersetzt – ein Absturz mitten im Speichern hinterlässt also nie eine halbe Datei.
+class WorldStore {
+public:
+    WorldStore() = default;
+    WorldStore(const WorldStore&) = delete;
+    WorldStore& operator=(const WorldStore&) = delete;
+    ~WorldStore();
+
+    // Öffnet die Welt im Ordner dir oder legt sie mit newSeed an. Gibt die Welt für andere Server frei,
+    // sobald dieses Objekt zerstört wird. false + Fehlertext, wenn das nicht geht.
+    bool open(const std::filesystem::path& dir, uint32_t newSeed, std::string& error);
+
+    bool                         isNew() const { return isNew_; }
+    uint32_t                     seed() const { return info_.seed; }
+    const WorldInfo&             info() const { return info_; }
+    const std::filesystem::path& dir() const { return info_.dir; }
+
+    // nullopt, wenn der Spieler hier noch nie war. Kaputte Dateien werden beiseitegelegt (*.defekt).
+    std::optional<PlayerRecord> loadPlayer(const std::string& key);
+    bool                        savePlayer(const std::string& key, const PlayerRecord& record, std::string& error);
+    int                         playerCount() const;
+
+    // Gefällte Bäume. treeCount sichert ab, dass die Datei zur Welt passt (sonst wird sie ignoriert).
+    std::vector<Forest::FelledTree> loadForest(size_t treeCount) const;
+    bool saveForest(const std::vector<Forest::FelledTree>& felled, size_t treeCount, std::string& error) const;
+
+    // Alle Welten in einem Ordner (für --list-worlds)
+    static std::vector<WorldInfo> list(const std::filesystem::path& worldsDir);
+
+private:
+    std::filesystem::path playerPath(const std::string& key) const;
+
+    WorldInfo info_;
+    bool      isNew_ = false;
+    HANDLE    lock_ = INVALID_HANDLE_VALUE;
+};
+
+// Spielerschlüssel: 32 Hex-Ziffern (klein), vom Spiel einmal zufällig erzeugt
+bool        isValidPlayerKey(const std::string& key);
+std::string localTimestamp();
+
+// UTF-8 <-> Pfad
+std::filesystem::path pathFromUtf8(const std::string& utf8);
+std::string           pathToUtf8(const std::filesystem::path& path);

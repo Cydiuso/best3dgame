@@ -20,7 +20,10 @@ public:
     // Taste wurde in diesem Frame gedrückt (inkl. Tastenwiederholung)
     bool wasKeyPressed(int virtualKey) const { return framePressed_[virtualKey & 0xFF]; }
     bool isKeyHeld(int virtualKey) const { return keys_[virtualKey & 0xFF]; } // auch ohne gefangene Maus
-    bool wasMouseClicked() const { return frameClicked_; }
+    bool wasMouseClicked() const { return frameClicked_; }   // linke Taste gedrückt
+    bool wasMouseReleased() const { return frameReleased_; } // linke Taste losgelassen
+    bool isMouseDown() const { return mouseDown_; }          // linke Taste gehalten
+    bool wasRightClicked() const { return frameRightClicked_; }
     float mouseX() const { return mouseX_; } // Pixel im Fenster
     float mouseY() const { return mouseY_; }
     // In diesem Frame getippter Text (UTF-8, ohne Steuerzeichen)
@@ -34,7 +37,9 @@ public:
         framePressed_ = pendingPressed_;
         pendingPressed_.fill(false);
         frameClicked_ = pendingClicked_;
-        pendingClicked_ = false;
+        frameReleased_ = pendingReleased_;
+        frameRightClicked_ = pendingRightClicked_;
+        pendingClicked_ = pendingReleased_ = pendingRightClicked_ = false;
         frameText_.swap(pendingText_);
         pendingText_.clear();
     }
@@ -54,6 +59,16 @@ public:
     void onClick(float x, float y) {
         onCursor(x, y);
         pendingClicked_ = true;
+        mouseDown_ = true;
+    }
+    void onRelease(float x, float y) {
+        onCursor(x, y);
+        if (mouseDown_) pendingReleased_ = true;
+        mouseDown_ = false;
+    }
+    void onRightClick(float x, float y) {
+        onCursor(x, y);
+        pendingRightClicked_ = true;
     }
     void onChar(char32_t c) {
         if (c < 0x20 || c == 0x7F) return;
@@ -72,7 +87,11 @@ public:
         captured_ = captured;
         pendingDx_ = pendingDy_ = frameDx_ = frameDy_ = 0;
     }
-    void releaseAllKeys() { keys_.fill(false); }
+    void releaseAllKeys() {
+        keys_.fill(false);
+        if (mouseDown_) pendingReleased_ = true;
+        mouseDown_ = false;
+    }
 
 private:
     std::array<bool, 256> keys_{};
@@ -82,5 +101,8 @@ private:
     float       frameDx_ = 0, frameDy_ = 0;
     float       mouseX_ = -1, mouseY_ = -1;
     bool        pendingClicked_ = false, frameClicked_ = false;
+    bool        pendingReleased_ = false, frameReleased_ = false;
+    bool        pendingRightClicked_ = false, frameRightClicked_ = false;
+    bool        mouseDown_ = false;
     std::string pendingText_, frameText_;
 };

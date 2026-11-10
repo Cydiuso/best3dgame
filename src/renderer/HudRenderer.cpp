@@ -99,16 +99,18 @@ std::array<std::array<uint32_t, 4>, 256> rasterizeFont() {
 
 } // namespace
 
-void HudRenderer::init(VkDevice device, VkFormat colorFormat, VkFormat depthFormat) {
+void HudRenderer::init(VkDevice device) {
     glyphs_ = rasterizeFont();
-    srgbTarget_ = colorFormat == VK_FORMAT_B8G8R8A8_SRGB || colorFormat == VK_FORMAT_R8G8B8A8_SRGB;
     layout_ = createPipelineLayout(device, sizeof(PushConstants));
+}
+
+void HudRenderer::createPipelines(VkDevice device, const TargetFormat& target) {
+    srgbTarget_ = target.color == VK_FORMAT_B8G8R8A8_SRGB || target.color == VK_FORMAT_R8G8B8A8_SRGB;
     pipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kVertSpv,
         .fragmentSpirv = kFragSpv,
         .layout = layout_,
-        .colorFormat = colorFormat,
-        .depthFormat = depthFormat,
+        .target = target,
         .vertexInput = {kBindings, kAttributes},
         .alphaBlend = true,
     });
@@ -116,10 +118,14 @@ void HudRenderer::init(VkDevice device, VkFormat colorFormat, VkFormat depthForm
 
 void HudRenderer::destroy(VkDevice device) {
     buffer_.destroy(device);
-    vkDestroyPipeline(device, pipeline_, nullptr);
+    destroyPipelines(device);
     vkDestroyPipelineLayout(device, layout_, nullptr);
-    pipeline_ = VK_NULL_HANDLE;
     layout_ = VK_NULL_HANDLE;
+}
+
+void HudRenderer::destroyPipelines(VkDevice device) {
+    vkDestroyPipeline(device, pipeline_, nullptr);
+    pipeline_ = VK_NULL_HANDLE;
 }
 
 void HudRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, VkExtent2D screen,

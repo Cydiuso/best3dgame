@@ -1,6 +1,7 @@
 #include "renderer/Renderer.h"
 
 #include <cstring>
+#include <format>
 #include <fstream>
 #include <vector>
 
@@ -52,21 +53,95 @@ void toArray(const Vec3& v, float w, float out[4]) {
 
 } // namespace
 
-void Renderer::init(const Window& window) {
+void Renderer::init(const Window& window, const RendererSettings& settings) {
     ctx_.init(window);
     VkDevice device = ctx_.device();
 
-    depthFormat_ = DepthBuffer::chooseFormat(ctx_.physicalDevice());
-    swapchainDirty_ = !swapchain_.init(ctx_, window.handle());
-    if (!swapchainDirty_) depth_.create(ctx_, depthFormat_, swapchain_.extent());
+    VkPhysicalDeviceProperties props;
+    vkGetPhysicalDeviceProperties(ctx_.physicalDevice(), &props);
+    const VkSampleCountFlags counts =
+        props.limits.framebufferColorSampleCounts & props.limits.framebufferDepthSampleCounts;
+    maxSamples_ = (counts & VK_SAMPLE_COUNT_4_BIT) ? 4 : (counts & VK_SAMPLE_COUNT_2_BIT) ? 2 : 1;
+    samples_ = supportedSamples(settings.msaaSamples);
 
-    const VkFormat colorFormat = swapchain_.format();
-    sceneLayout_ = createPipelineLayout(device, sizeof(SceneConstants));
-    sky_.init(device, sceneLayout_, colorFormat, depthFormat_);
-    world_.init(device, sceneLayout_, colorFormat, depthFormat_);
-    grass_.init(device, sceneLayout_, colorFormat, depthFormat_);
-    hud_.init(device, colorFormat, depthFormat_);
+    depthFormat_ = AttachmentImage::chooseDepthFormat(ctx_.physicalDevice());
+    swapchainDirty_ = !swapchain_.init(ctx_, window.handle(), settings.vsync);
+    if (!swapchainDirty_) createTargets();
+
+    if (ctx_.rayQuerySupported()) shadow_.init(ctx_);
+    rayShadows_ = settings.rayShadows && ctx_.rayQuerySupported();
+    sceneLayout_ = createPipelineLayout(device, sizeof(SceneConstants), shadow_.setLayout());
+    hud_.init(device);
+    createPipelines();
     createFrameResources();
+    logInfo("Kantenglaettung: {}", samples_ == VK_SAMPLE_COUNT_1_BIT ? std::string("aus") : std::format("{}x MSAA", (int)samples_));
+    logInfo("Schatten: {}", rayShadows_ ? "Raytracing" : ctx_.rayQuerySupported() ? "aus" : "aus (GPU ohne Raytracing)");
+}
+
+bool Renderer::setRayShadows(bool enabled) {
+    enabled = enabled && ctx_.rayQuerySupported();
+    if (enabled == rayShadows_) return rayShadows_;
+    vkDeviceWaitIdle(ctx_.device());
+    rayShadows_ = enabled;
+    destroyPipelines();
+    createPipelines();
+    logInfo("Schatten: {}", rayShadows_ ? "Raytracing" : "aus");
+    return rayShadows_;
+}
+
+VkSampleCountFlagBits Renderer::supportedSamples(int wanted) const {
+    if (wanted >= 4 && maxSamples_ >= 4) return VK_SAMPLE_COUNT_4_BIT;
+    if (wanted >= 2 && maxSamples_ >= 2) return VK_SAMPLE_COUNT_2_BIT;
+    return VK_SAMPLE_COUNT_1_BIT;
+}
+
+int Renderer::setMsaaSamples(int samples) {
+    const VkSampleCountFlagBits wanted = supportedSamples(samples);
+    if (wanted == samples_) return (int)samples_;
+    vkDeviceWaitIdle(ctx_.device());
+    samples_ = wanted;
+    destroyPipelines();
+    createPipelines();
+    if (!swapchainDirty_) {
+        destroyTargets();
+        createTargets();
+    }
+    logInfo("Kantenglaettung: {}", samples_ == VK_SAMPLE_COUNT_1_BIT ? std::string("aus") : std::format("{}x MSAA", (int)samples_));
+    return (int)samples_;
+}
+
+void Renderer::createTargets() {
+    const VkExtent2D extent = swapchain_.extent();
+    depth_.create(ctx_, depthFormat_, extent, samples_, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                  VK_IMAGE_ASPECT_DEPTH_BIT);
+    if (samples_ != VK_SAMPLE_COUNT_1_BIT)
+        msaaColor_.create(ctx_, swapchain_.format(), extent, samples_,
+                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT,
+                          VK_IMAGE_ASPECT_COLOR_BIT);
+}
+
+void Renderer::destroyTargets() {
+    depth_.destroy(ctx_.device());
+    msaaColor_.destroy(ctx_.device());
+}
+
+void Renderer::createPipelines() {
+    VkDevice device = ctx_.device();
+    const TargetFormat target{swapchain_.format(), depthFormat_, samples_, rayShadows_};
+    sky_.createPipelines(device, sceneLayout_, target);
+    world_.createPipelines(device, sceneLayout_, target);
+    trees_.createPipelines(device, sceneLayout_, target);
+    grass_.createPipelines(device, sceneLayout_, target);
+    hud_.createPipelines(device, target);
+}
+
+void Renderer::destroyPipelines() {
+    VkDevice device = ctx_.device();
+    sky_.destroyPipelines(device);
+    world_.destroyPipelines(device);
+    trees_.destroyPipelines(device);
+    grass_.destroyPipelines(device);
+    hud_.destroyPipelines(device);
 }
 
 void Renderer::destroy() {
@@ -76,26 +151,34 @@ void Renderer::destroy() {
         destroyFrameResources();
         hud_.destroy(device);
         grass_.destroy(device);
+        trees_.destroy(device);
         world_.destroy(device);
-        sky_.destroy(device);
+        sky_.destroyPipelines(device);
+        shadow_.destroy(device);
         vkDestroyPipelineLayout(device, sceneLayout_, nullptr);
         sceneLayout_ = VK_NULL_HANDLE;
-        depth_.destroy(device);
+        destroyTargets();
         swapchain_.destroy();
     }
     ctx_.destroy();
 }
 
-void Renderer::uploadWorld(const MeshData& terrain, const MeshData& objects, const MeshData& water) {
-    world_.upload(ctx_, terrain, objects, water);
+void Renderer::uploadWorld(const MeshData& terrain, const MeshData& water) {
+    world_.upload(ctx_, terrain, water);
+    if (ctx_.rayQuerySupported()) shadow_.setTerrain(ctx_, terrain);
+}
+
+void Renderer::uploadTrees(const TreeData& trees) {
+    trees_.upload(ctx_, trees);
+    if (ctx_.rayQuerySupported()) shadow_.setTrees(ctx_, trees);
 }
 
 void Renderer::uploadGrass(const GrassData& grass) { grass_.upload(ctx_, grass); }
 
 bool Renderer::recreateSwapchain() {
     if (!swapchain_.recreate()) return false; // Fenster hat keine Fläche
-    depth_.destroy(ctx_.device());
-    depth_.create(ctx_, depthFormat_, swapchain_.extent());
+    destroyTargets();
+    createTargets();
     return true;
 }
 
@@ -294,6 +377,11 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     VkExtent2D extent = swapchain_.extent();
     const Environment& env = frame.environment;
 
+    // Schattenszene dieses Frames (Figuren bewegen sich) – vor dem Rendern
+    treeMotions_.set(trees_.treeCount(), frame.treeMotions);
+    if (rayShadows_)
+        shadow_.build(ctx_, cmd, frameIndex_, frame.dynamicObjects, frame.dynamicShadowIndices, treeMotions_);
+
     imageBarrier(cmd, image, {
         .from = VK_IMAGE_LAYOUT_UNDEFINED,
         .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -302,7 +390,19 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
     });
-    // Der Tiefenpuffer wird von beiden Frames in Flight benutzt: auf die Schreibzugriffe des Vorgängers warten
+    // Tiefenpuffer und MSAA-Farbziel werden von beiden Frames in Flight benutzt: auf die Schreibzugriffe des
+    // Vorgängers warten (Inhalt wird verworfen, daher UNDEFINED)
+    const bool msaa = samples_ != VK_SAMPLE_COUNT_1_BIT;
+    if (msaa) {
+        imageBarrier(cmd, msaaColor_.image(), {
+            .from = VK_IMAGE_LAYOUT_UNDEFINED,
+            .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .srcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .srcAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+            .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+        });
+    }
     const VkPipelineStageFlags2 depthStages =
         VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
     imageBarrier(cmd, depth_.image(), {
@@ -315,14 +415,29 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
     });
 
-    const VkRenderingAttachmentInfo color{
-        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .imageView = swapchain_.view(imageIndex),
-        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-        .clearValue = {.color = {{env.horizonColor.x, env.horizonColor.y, env.horizonColor.z, 1.0f}}},
-    };
+    // Mit MSAA: in das Multisample-Ziel zeichnen und am Ende in das Swapchain-Bild auflösen (mitteln);
+    // die einzelnen Abtastwerte werden danach nicht mehr gebraucht
+    const VkClearValue clearColor{.color = {{env.horizonColor.x, env.horizonColor.y, env.horizonColor.z, 1.0f}}};
+    const VkRenderingAttachmentInfo color =
+        msaa ? VkRenderingAttachmentInfo{
+                   .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+                   .imageView = msaaColor_.view(),
+                   .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                   .resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT,
+                   .resolveImageView = swapchain_.view(imageIndex),
+                   .resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                   .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+                   .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+                   .clearValue = clearColor,
+               }
+             : VkRenderingAttachmentInfo{
+                   .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+                   .imageView = swapchain_.view(imageIndex),
+                   .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                   .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+                   .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+                   .clearValue = clearColor,
+               };
     const VkRenderingAttachmentInfo depth{
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
         .imageView = depth_.view(),
@@ -363,11 +478,18 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     toArray(env.zenithColor, 1.0f, scene.zenithColor);
     vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof scene,
                        &scene);
+    if (rayShadows_) {
+        VkDescriptorSet set = shadow_.descriptorSet(frameIndex_);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 0, 1, &set, 0, nullptr);
+    }
 
+    // Reihenfolge: was viel verdeckt, zuerst (Bäume, Gras) – dann fallen verdeckte Pixel von Gelände und Rinde
+    // schon vor dem Fragment-Shader weg; das spart dort vor allem die Schattenstrahlen
     sky_.record(cmd);
-    world_.recordOpaque(cmd);
+    trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, frame.camera.position, treeMotions_);
     if (frame.dynamicObjects) world_.recordDynamicObjects(ctx_, cmd, frameIndex_, *frame.dynamicObjects);
     grass_.record(cmd, frame.camera);
+    world_.recordOpaque(cmd);
     world_.recordWater(cmd); // durchsichtig, daher nach allem Undurchsichtigen
     if (frame.overlay) hud_.record(ctx_, cmd, frameIndex_, extent, *frame.overlay);
 

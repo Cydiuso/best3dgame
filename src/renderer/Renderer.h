@@ -1,16 +1,21 @@
 #pragma once
 
+#include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 
 #include "renderer/Camera.h"
-#include "renderer/DepthBuffer.h"
+#include "renderer/AttachmentImage.h"
 #include "renderer/GrassRenderer.h"
 #include "renderer/HudRenderer.h"
 #include "renderer/Mesh.h"
 #include "renderer/Overlay.h"
+#include "renderer/Pipeline.h"
+#include "renderer/ShadowScene.h"
 #include "renderer/SkyRenderer.h"
 #include "renderer/Swapchain.h"
+#include "renderer/TreeRenderer.h"
 #include "renderer/VulkanContext.h"
 #include "renderer/WorldRenderer.h"
 
@@ -23,27 +28,40 @@ struct Environment {
     Vec3 sunDirection; // normiert, zeigt zur Sonne
 };
 
+// Einstellungen beim Start
+struct RendererSettings {
+    int  msaaSamples = 1;    // 1 (aus), 2 oder 4; wird auf das begrenzt, was die GPU kann
+    bool rayShadows = false; // Sonnenschatten per Raytracing, falls die GPU es kann
+    bool vsync = true;       // false: Bildrate nicht an den Monitor binden (Messen)
+};
+
 // Alles, was das Spiel pro Frame an den Renderer übergibt
 struct FrameData {
     Camera           camera;
     Environment      environment;
     float            time = 0;                   // Sekunden seit Start (Animationen)
     const MeshData*  dynamicObjects = nullptr;   // z. B. andere Spieler, in Weltkoordinaten
+    size_t           dynamicShadowIndices = SIZE_MAX; // nur so viele Indizes davon werfen Schatten (dahinter z. B.
+                                                      // die Axt vor der eigenen Kamera)
+    std::span<const TreeMotion> treeMotions;     // Bäume, die gerade gefällt werden, gefällt sind oder nachwachsen
     const Overlay*   overlay = nullptr;          // 2D-Oberfläche (Menüs, HUD)
 };
 
 // Besitzt den Vulkan-Kontext, Swapchain, Tiefenpuffer und alle Zeichen-Passes; kümmert sich um Frames in Flight.
+// Kantenglättung per MSAA: Mit 2 oder 4 Abtastpunkten pro Pixel wird in ein eigenes Multisample-Farbziel
+// gezeichnet und am Ende des Passes in das Swapchain-Bild aufgelöst (gemittelt).
 class Renderer {
 public:
     Renderer() = default;
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
 
-    void init(const Window& window);
+    void init(const Window& window, const RendererSettings& settings);
     void destroy();
 
     // Statische Welt-Meshes hochladen (beim Laden)
-    void uploadWorld(const MeshData& terrain, const MeshData& objects, const MeshData& water);
+    void uploadWorld(const MeshData& terrain, const MeshData& water);
+    void uploadTrees(const TreeData& trees);
     void uploadGrass(const GrassData& grass);
 
     void onWindowResized() { swapchainDirty_ = true; }
@@ -51,6 +69,18 @@ public:
 
     // Speichert das nächste gezeichnete Bild als BMP (Entwicklerwerkzeug)
     void requestScreenshot(std::string path) { screenshotPath_ = std::move(path); }
+
+    // Wechselt die MSAA-Stufe (wartet auf die GPU, erzeugt Ziele und Pipelines neu). Liefert die tatsächlich
+    // gesetzte Stufe.
+    int setMsaaSamples(int samples);
+    int msaaSamples() const { return (int)samples_; }
+    int maxMsaaSamples() const { return maxSamples_; }
+
+    // Raytracing-Schatten (Ray Queries gegen ShadowScene). Wechsel wartet auf die GPU und erzeugt die Pipelines
+    // neu; liefert den tatsächlichen Zustand.
+    bool rayShadowsAvailable() const { return ctx_.rayQuerySupported(); }
+    bool rayShadows() const { return rayShadows_; }
+    bool setRayShadows(bool enabled);
 
     int validationErrorCount() const { return ctx_.validationErrorCount(); }
 
@@ -64,6 +94,11 @@ private:
     };
 
     bool recreateSwapchain();
+    void createTargets();  // Tiefenpuffer und MSAA-Farbziel in Swapchain-Größe
+    void destroyTargets();
+    void createPipelines();
+    void destroyPipelines();
+    VkSampleCountFlagBits supportedSamples(int wanted) const;
     void createFrameResources();
     void destroyFrameResources();
     void recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const FrameData& frame);
@@ -72,12 +107,19 @@ private:
 
     VulkanContext    ctx_;
     Swapchain        swapchain_;
-    DepthBuffer      depth_;
+    AttachmentImage  depth_;
+    AttachmentImage  msaaColor_; // nur mit MSAA
     VkFormat         depthFormat_ = VK_FORMAT_UNDEFINED;
-    VkPipelineLayout sceneLayout_ = VK_NULL_HANDLE; // gemeinsam für Himmel und Welt
+    VkSampleCountFlagBits samples_ = VK_SAMPLE_COUNT_1_BIT;
+    int              maxSamples_ = 1; // höchste unterstützte Stufe bis 4
+    VkPipelineLayout sceneLayout_ = VK_NULL_HANDLE; // gemeinsam für Himmel und Welt (Set 0: Schattenszene)
+    ShadowScene      shadow_;                       // nur mit Raytracing-fähiger GPU
+    bool             rayShadows_ = false;
 
     SkyRenderer      sky_;
     WorldRenderer    world_;
+    TreeRenderer     trees_;
+    TreeMotionTable  treeMotions_;
     GrassRenderer    grass_;
     HudRenderer      hud_;
 

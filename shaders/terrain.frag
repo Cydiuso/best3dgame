@@ -1,6 +1,10 @@
-#version 450
+#version 460
 #extension GL_GOOGLE_include_directive : require
+#ifdef RAY_SHADOWS
+#extension GL_EXT_ray_query : require // Schattenstrahlen (shadow.glsl)
+#endif
 #include "common.glsl"
+#include "shadow.glsl"
 
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
@@ -34,6 +38,8 @@ void main() {
     // Steile Hänge: Erde statt Gras
     albedo = mix(albedo, vec3(0.20, 0.16, 0.10), smoothstep(0.30, 0.55, 1.0 - n.y));
 
-    vec3 col = lighting(albedo, n, vColor.r);
+    // Ohne Raytracing dunkelt die vorberechnete Verdeckung unter den Kronen auch die Sonne ab, mit Raytracing
+    // übernimmt das der echte Schatten
+    vec3 col = lighting(albedo, n, vColor.r, sunVisibility(vWorld, n, 0.05));
     outColor = vec4(applyFog(col, vWorld), 1.0);
 }

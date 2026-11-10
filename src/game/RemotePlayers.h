@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "game/PlayerModel.h"
 #include "net/Protocol.h"
 #include "renderer/MeshData.h"
 
@@ -45,9 +46,9 @@ private:
     struct Remote {
         std::deque<Sample> samples;
         PlayerState        current;
-        float              walkPhase = 0;
-        float              walkAmount = 0;
+        PlayerAnimation    animation;
         bool               valid = false;
+        uint8_t            chops = 0; // zuletzt gesehener Hiebzähler (neuer Wert -> Hieb abspielen)
     };
 
     uint8_t                   localId_ = 255;

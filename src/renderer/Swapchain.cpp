@@ -1,11 +1,21 @@
 #include "renderer/Swapchain.h"
 
 #include <algorithm>
+#include <vector>
 
 #include "renderer/VkCheck.h"
 #include "renderer/VulkanContext.h"
 
-bool Swapchain::init(const VulkanContext& ctx, HWND window) {
+bool Swapchain::init(const VulkanContext& ctx, HWND window, bool vsync) {
+    if (!vsync) {
+        uint32_t n = 0;
+        vkGetPhysicalDeviceSurfacePresentModesKHR(ctx.physicalDevice(), ctx.surface(), &n, nullptr);
+        std::vector<VkPresentModeKHR> modes(n);
+        vkGetPhysicalDeviceSurfacePresentModesKHR(ctx.physicalDevice(), ctx.surface(), &n, modes.data());
+        for (VkPresentModeKHR m : modes)
+            if (m == VK_PRESENT_MODE_IMMEDIATE_KHR || (m == VK_PRESENT_MODE_MAILBOX_KHR && presentMode_ == VK_PRESENT_MODE_FIFO_KHR))
+                presentMode_ = m;
+    }
     ctx_ = &ctx;
     window_ = window;
     chooseFormat();
@@ -91,7 +101,7 @@ bool Swapchain::create() {
         .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .preTransform = caps.currentTransform,
         .compositeAlpha = alpha,
-        .presentMode = VK_PRESENT_MODE_FIFO_KHR, // VSync, immer verfügbar
+        .presentMode = presentMode_, // Standard FIFO: VSync, immer verfügbar
         .clipped = VK_TRUE,
         .oldSwapchain = old,
     };

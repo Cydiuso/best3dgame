@@ -7,24 +7,26 @@
 #include <string>
 #include <vector>
 
+#include "game/Equipment.h"
 #include "game/PlayerMovement.h"
 #include "game/World.h"
 #include "math/Random.h"
 #include "net/Protocol.h"
 #include "net/Socket.h"
+#include "server/WorldStore.h"
 
 struct ServerConfig {
     uint16_t    port = kDefaultPort;
-    uint32_t    seed = 1337;
     int         maxPlayers = 16;
     std::string name = "best3dgame Server";
 };
 
 // Dedizierter Server: nimmt Verbindungen an, simuliert alle Spieler autoritativ mit 60 Hz
-// und verteilt Snapshots an alle Clients.
+// und verteilt Snapshots an alle Clients. Die Welt (Seed) und die Spielstände kommen aus dem WorldStore;
+// gespeichert wird beim Verlassen eines Spielers, jede Minute und beim Beenden.
 class Server {
 public:
-    explicit Server(const ServerConfig& config);
+    Server(const ServerConfig& config, WorldStore& store);
 
     // Läuft, bis requestStop() aufgerufen oder "quit" eingegeben wird. Liefert den Exit-Code.
     int run();
@@ -49,15 +51,35 @@ private:
         double      lastClientTimeAt = 0;
         double      lastHeard = 0;      // Zeitpunkt des letzten Pakets
         double      joinedAt = 0;
+        Inventory   inventory;
+        uint32_t    lastAction = 0;     // zuletzt verarbeitete Aktion
+        uint32_t    inventoryRevision = 0;
+        uint32_t    inventoryGrants = 0; // Änderungen durch den Server (Holz)
+        bool        inventoryDirty = false; // Inventory-Nachricht im nächsten Tick schicken
+        float       chopCredit = 2;     // Axthiebe auf Vorrat (gegen zu schnelles Hacken)
+        uint8_t     chops = 0;          // zählt die Hiebe, geht mit dem Snapshot raus (Animation)
+        // Spielstand
+        std::string key;                // Spielerschlüssel (Dateiname des Spielstands)
+        bool        returning = false;  // Spielstand wurde geladen
+        double      earlierPlaySeconds = 0;
+        std::string firstSeen;
     };
 
     void receivePackets(double now);
     void handleConnect(const NetAddress& from, const ConnectMsg& msg, double now);
     void handleInput(Client& client, const InputMsg& msg, double now);
+    void handleInventoryActions(Client& client, const std::vector<InventoryAction>& actions, double now);
+    void handleChop(Client& client, int tree, double now);
+    void sendForest(double now);
+    void loadForest(double now);
+    bool saveForest(double now);
     void tick(double now);
     void sendSnapshots(double now);
     void sendPlayerList();
+    void sendInventory(Client& client);
     void dropClient(Client& client, const std::string& reason, bool notify);
+    bool savePlayer(const Client& client, double now);
+    int  saveAll(double now); // liefert die Anzahl gespeicherter Spieler
     void executeConsoleCommands();
 
     Client*     findClient(const NetAddress& address);
@@ -70,11 +92,14 @@ private:
     void sendToAll(const ServerMessage& message) const;
 
     ServerConfig        config_;
+    WorldStore&         store_;
     World               world_;
     UdpSocket           socket_;
     std::vector<Client> clients_; // Index = Spieler-ID
     uint32_t            tick_ = 0;
     bool                playerListDirty_ = false;
+    Forest              forest_;
+    bool                forestDirty_ = true;
     Random              rng_;
 
     std::atomic<bool>        stop_{false};

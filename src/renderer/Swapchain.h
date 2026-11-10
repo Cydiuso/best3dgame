@@ -16,7 +16,8 @@ public:
     Swapchain& operator=(const Swapchain&) = delete;
 
     // Liefert false, wenn das Fenster gerade keine Fläche hat; dann später recreate() aufrufen.
-    bool init(const VulkanContext& ctx, HWND window);
+    // vsync = false: Bilder sofort zeigen (zum Messen der Bildrate), falls möglich
+    bool init(const VulkanContext& ctx, HWND window, bool vsync = true);
     void destroy();
 
     // Wartet auf die GPU und erzeugt die Swapchain neu (z. B. nach Größenänderung).
@@ -38,6 +39,7 @@ private:
 
     const VulkanContext*     ctx_ = nullptr;
     HWND                     window_ = nullptr;
+    VkPresentModeKHR         presentMode_ = VK_PRESENT_MODE_FIFO_KHR;
     VkSurfaceFormatKHR       format_{};
     VkSwapchainKHR           swapchain_ = VK_NULL_HANDLE;
     VkExtent2D               extent_{};

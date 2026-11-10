@@ -1,0 +1,45 @@
+#pragma once
+
+#include <cstdint>
+#include <deque>
+
+#include "game/Equipment.h"
+#include "net/Protocol.h"
+
+// Ausrüstung und Tasche der eigenen Figur auf dem Client.
+// Lokal wird direkt verschoben. Online gehört das Inventar dem Server: jede Aktion wird sofort
+// vorhergesagt (view() zeigt sie also ohne Verzögerung) und bis zur Bestätigung mitgeschickt.
+// Kommt der Serverstand, werden die noch offenen Aktionen darauf erneut angewendet – wie bei der Bewegung.
+class PlayerInventory {
+public:
+    void reset(const Inventory& inventory, bool online);
+
+    // Inhalt inklusive noch unbestätigter Aktionen
+    const Inventory& view() const { return predicted_; }
+
+    // Verschiebt bzw. tauscht; false, wenn das nicht erlaubt ist (oder zu viele Aktionen offen sind)
+    bool move(int from, int to);
+    // Online: Axthieb gegen einen Baum an den Server schicken (das Ergebnis kommt mit Inventory/Forest zurück).
+    // Wie viele davon für einen Baum noch unbestätigt sind, liefert pendingChops.
+    bool chop(int tree);
+    int  pendingChops(int tree) const;
+    // Lokales Spiel: Gegenstände bekommen (z. B. Holz vom Fällen); liefert, wie viele in die Tasche passten
+    int grant(ItemId item, int count);
+
+    void onServerInventory(const InventoryMsg& msg);
+
+    // Noch nicht bestätigte Aktionen, älteste zuerst
+    const std::deque<InventoryAction>& pendingActions() const { return pending_; }
+    // Wie oft die Vorhersage vom Server abwich (sollte 0 sein)
+    int  mispredictions() const { return mispredictions_; }
+    bool hasServerState() const { return !online_ || hasServerState_; }
+
+private:
+    Inventory                   confirmed_, predicted_;
+    std::deque<InventoryAction> pending_;
+    uint32_t                    nextSequence_ = 1;
+    uint32_t                    ack_ = 0, revision_ = 0, grants_ = 0;
+    bool                        online_ = false;
+    bool                        hasServerState_ = false;
+    int                         mispredictions_ = 0;
+};

@@ -1,0 +1,61 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#ifdef RAY_SHADOWS
+#extension GL_EXT_ray_query : require // Schattenstrahlen (shadow.glsl)
+#endif
+#include "common.glsl"
+#include "tree.glsl"
+#include "leafpattern.glsl"
+
+// Laub der Bäume: Karten, auf die hier einzelne Blätter, Nadelzweige oder Nadelbüschel gezeichnet werden.
+// Farbe: r, g = Position auf der Karte (-1..1), b = 2 * (8 + Laubart) + Verdeckung (siehe src/renderer/TreeData.h)
+layout(location = 0) in vec3 vWorld;
+layout(location = 1) in vec3 vNormal;
+layout(location = 2) in vec3 vColor;
+layout(location = 3) flat in vec3 vInstance;
+layout(location = 4) in float vSun; // mit Raytracing: Sonne (je Ecke der Karte berechnet, siehe tree.vert)
+
+layout(location = 0) out vec4 outColor;
+
+// Mit MSAA steuert Alpha die abgedeckten Abtastpunkte (weiche Blattkanten), sonst harte Schwelle
+layout(constant_id = 0) const bool kAlphaToCoverage = false;
+
+void main() {
+    // Ableitungen vor jeder Verzweigung
+    vec2 uv = vColor.rg;
+    float pixelUv = max(max(length(dFdx(uv)), length(dFdy(uv))), 1e-5);
+
+    if (!lodKeep(vInstance)) discard;
+
+    int kind = int(floor(vColor.b * 0.5)) - 8;
+    float exposure = clamp(vColor.b - 2.0 * float(kind + 8), 0.0, 1.0);
+
+    Leaf leaf = leafPattern(kind, uv, pixelUv);
+    vec3 albedo = kind == kSpruce ? vec3(0.028, 0.075, 0.042)
+                : kind == kPine   ? vec3(0.055, 0.115, 0.035)
+                : kind == kBirch  ? vec3(0.095, 0.20, 0.035)
+                                  : vec3(0.055, 0.15, 0.026);
+    if (leaf.coverage < (kAlphaToCoverage ? 0.02 : 0.5)) discard;
+
+    // Bäume unterscheiden sich etwas: manche gelblicher, manche dunkler
+    float tint = vInstance.x;
+    albedo *= mix(vec3(0.8, 0.85, 0.9), vec3(1.25, 1.12, 0.7), tint);
+
+    vec3 n = normalize(vNormal + vec3(leaf.tilt.x, 0.0, leaf.tilt.y) * 0.8);
+    vec3 l = scene.sunDir.xyz;
+    vec3 v = normalize(scene.cameraPosTime.xyz - vWorld);
+    float diffuse = clamp(dot(n, l) * 0.6 + 0.4, 0.0, 1.0);
+    vec3 ambient = mix(vec3(0.16, 0.17, 0.12), vec3(0.42, 0.52, 0.68), n.y * 0.5 + 0.5);
+    // Sonnenlicht: mit Raytracing echter Schatten (größerer Mindestabstand, weil der Wind das Blatt gegenüber
+    // der Schattengeometrie verschiebt), sonst Abschätzung über die Lage in der Krone
+    float sun = kRayShadows ? vSun * mix(0.6, 1.0, exposure) : exposure * exposure * vSun; // vSun ohne RT immer 1
+    vec3 col = albedo * (ambient * mix(0.35, 1.0, exposure) + kSunColor * 1.15 * diffuse * sun);
+    // Gegenlicht scheint durch die Blätter
+    float back = pow(max(dot(-v, l), 0.0), 4.0);
+    col += albedo * vec3(1.1, 1.25, 0.5) * kSunColor * back * 0.8 * exposure * mix(0.35, 1.0, sun);
+    // leichter Glanz
+    col += kSunColor * pow(max(dot(n, normalize(l + v)), 0.0), 24.0) * 0.05 * sun;
+    col *= leaf.shade;
+
+    outColor = vec4(applyFog(col, vWorld), kAlphaToCoverage ? leaf.coverage : 1.0);
+}

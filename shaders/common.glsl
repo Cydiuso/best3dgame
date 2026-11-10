@@ -1,4 +1,11 @@
 // Gemeinsamer Code der Welt-Shader (per #include eingebunden).
+// Mit -DRAY_SHADOWS übersetzt entsteht die Variante mit Raytracing-Schatten (siehe shadow.glsl).
+// (Die Erweiterung GL_EXT_ray_query muss dafür in der Hauptdatei vor dem #include stehen.)
+#ifdef RAY_SHADOWS
+const bool kRayShadows = true;
+#else
+const bool kRayShadows = false;
+#endif
 
 // muss zu SceneConstants in src/renderer/SceneConstants.h passen
 layout(push_constant) uniform Scene {
@@ -82,9 +89,11 @@ vec3 grassAlbedo(vec2 p) {
     return mix(albedo, dark, smoothstep(0.45, 0.75, fbm(p * 0.09 + 31.0)) * 0.55);
 }
 
-// Sonne + Himmelslicht von oben / Bodenlicht von unten; ao = Verdeckung (1 = frei)
-vec3 lighting(vec3 albedo, vec3 n, float ao) {
-    float sun = max(dot(n, scene.sunDir.xyz), 0.0);
+// Sonne + Himmelslicht von oben / Bodenlicht von unten; ao = Verdeckung (1 = frei),
+// sunVisible = Anteil des Sonnenlichts, der ankommt (Schatten, 1 = volle Sonne)
+vec3 lighting(vec3 albedo, vec3 n, float ao, float sunVisible) {
+    float sun = max(dot(n, scene.sunDir.xyz), 0.0) * sunVisible;
     vec3 ambient = mix(vec3(0.16, 0.17, 0.12), vec3(0.42, 0.52, 0.68), n.y * 0.5 + 0.5);
-    return albedo * (ambient * ao + kSunColor * 1.15 * sun * mix(0.5, 1.0, ao));
+    // ohne Raytracing ersetzt ao auch den fehlenden Schatten (unter Baumkronen), mit nur die feinen Ritzen
+    return albedo * (ambient * ao + kSunColor * 1.15 * sun * mix(kRayShadows ? 0.85 : 0.5, 1.0, ao));
 }

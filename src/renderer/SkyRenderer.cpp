@@ -11,17 +11,16 @@ const uint32_t kFragSpv[] = {
 };
 } // namespace
 
-void SkyRenderer::init(VkDevice device, VkPipelineLayout sceneLayout, VkFormat colorFormat, VkFormat depthFormat) {
+void SkyRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout, const TargetFormat& target) {
     pipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kVertSpv,
         .fragmentSpirv = kFragSpv,
         .layout = sceneLayout,
-        .colorFormat = colorFormat,
-        .depthFormat = depthFormat,
+        .target = target,
     });
 }
 
-void SkyRenderer::destroy(VkDevice device) {
+void SkyRenderer::destroyPipelines(VkDevice device) {
     vkDestroyPipeline(device, pipeline_, nullptr);
     pipeline_ = VK_NULL_HANDLE;
 }

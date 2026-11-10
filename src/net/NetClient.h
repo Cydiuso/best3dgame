@@ -17,7 +17,8 @@ public:
     enum class Status { Idle, Connecting, Connected, Failed };
 
     // Startet den Verbindungsaufbau. false, wenn schon die Adresse nicht stimmt (Fehlertext in error()).
-    bool connect(std::string_view address, std::string_view playerName, double now);
+    // playerKey: 32 Hex-Ziffern, unter denen der Server den Spielstand ablegt
+    bool connect(std::string_view address, std::string_view playerName, std::string_view playerKey, double now);
     // Entwickleroption: gewünschter Startpunkt (wird im Connect mitgeschickt)
     void requestSpawn(float x, float z, float yaw);
     // Meldet sich beim Server ab
@@ -26,8 +27,9 @@ public:
     // Pakete empfangen, Verbindungsaufbau wiederholen, Zeitüberschreitung prüfen
     void update(double now, std::vector<ServerMessage>& messages);
 
-    // Schickt alle noch nicht bestätigten Befehle (ältere als Wiederholung, falls Pakete verloren gingen)
-    void sendInput(const std::deque<PlayerCommand>& pending, double now);
+    // Schickt alle noch nicht bestätigten Befehle und Inventar-Aktionen
+    // (ältere als Wiederholung, falls Pakete verloren gingen)
+    void sendInput(const std::deque<PlayerCommand>& pending, const std::deque<InventoryAction>& actions, double now);
 
     Status             status() const { return status_; }
     const std::string& error() const { return error_; }

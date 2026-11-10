@@ -14,8 +14,14 @@ namespace {
 const uint32_t kVertSpv[] = {
 #include "grass.vert.inc"
 };
+const uint32_t kVertRtSpv[] = {
+#include "grass.vert.rt.inc"
+};
 const uint32_t kFragSpv[] = {
 #include "grass.frag.inc"
+};
+const uint32_t kFragRtSpv[] = {
+#include "grass.frag.rt.inc"
 };
 
 constexpr uint32_t kVerticesPerTuft = 18; // 3 Sprites à 2 Dreiecke
@@ -30,21 +36,25 @@ const VkVertexInputAttributeDescription kAttributes[] = {
 
 } // namespace
 
-void GrassRenderer::init(VkDevice device, VkPipelineLayout sceneLayout, VkFormat colorFormat, VkFormat depthFormat) {
+void GrassRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout, const TargetFormat& target) {
     pipeline_ = createGraphicsPipeline(device, {
-        .vertexSpirv = kVertSpv,
-        .fragmentSpirv = kFragSpv,
+        .vertexSpirv = target.rayShadows ? std::span<const uint32_t>(kVertRtSpv) : kVertSpv,
+        .fragmentSpirv = target.rayShadows ? std::span<const uint32_t>(kFragRtSpv) : kFragSpv,
         .layout = sceneLayout,
-        .colorFormat = colorFormat,
-        .depthFormat = depthFormat,
+        .target = target,
         .vertexInput = {kBindings, kAttributes},
         .depthTest = true,
         .depthWrite = true,
+        .alphaToCoverage = true,
     });
 }
 
 void GrassRenderer::destroy(VkDevice device) {
     destroyBuffer(device, instances_);
+    destroyPipelines(device);
+}
+
+void GrassRenderer::destroyPipelines(VkDevice device) {
     vkDestroyPipeline(device, pipeline_, nullptr);
     pipeline_ = VK_NULL_HANDLE;
 }

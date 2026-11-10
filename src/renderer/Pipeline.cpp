@@ -13,7 +13,7 @@ static VkShaderModule createShaderModule(VkDevice device, std::span<const uint32
     return module;
 }
 
-VkPipelineLayout createPipelineLayout(VkDevice device, uint32_t pushConstantBytes) {
+VkPipelineLayout createPipelineLayout(VkDevice device, uint32_t pushConstantBytes, VkDescriptorSetLayout setLayout) {
     const VkPushConstantRange range{
         .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
         .offset = 0,
@@ -21,6 +21,8 @@ VkPipelineLayout createPipelineLayout(VkDevice device, uint32_t pushConstantByte
     };
     const VkPipelineLayoutCreateInfo ci{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount = setLayout ? 1u : 0u,
+        .pSetLayouts = &setLayout,
         .pushConstantRangeCount = 1,
         .pPushConstantRanges = &range,
     };
@@ -33,6 +35,16 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
     VkShaderModule vert = createShaderModule(device, desc.vertexSpirv);
     VkShaderModule frag = createShaderModule(device, desc.fragmentSpirv);
 
+    // Spezialisierungskonstante 0 im Fragment-Shader: Alpha-to-Coverage aktiv (Shader ohne sie ignorieren das)
+    const VkBool32 alphaToCoverage = desc.alphaToCoverage && desc.target.samples != VK_SAMPLE_COUNT_1_BIT;
+    const VkSpecializationMapEntry specEntry{.constantID = 0, .offset = 0, .size = sizeof(VkBool32)};
+    const VkSpecializationInfo fragmentSpec{
+        .mapEntryCount = 1,
+        .pMapEntries = &specEntry,
+        .dataSize = sizeof alphaToCoverage,
+        .pData = &alphaToCoverage,
+    };
+
     const VkPipelineShaderStageCreateInfo stages[] = {
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
          .stage = VK_SHADER_STAGE_VERTEX_BIT,
@@ -41,7 +53,8 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
          .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
          .module = frag,
-         .pName = "main"},
+         .pName = "main",
+         .pSpecializationInfo = &fragmentSpec},
     };
 
     const VkPipelineVertexInputStateCreateInfo vertexInput{
@@ -69,7 +82,8 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
     };
     const VkPipelineMultisampleStateCreateInfo multisample{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-        .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
+        .rasterizationSamples = desc.target.samples,
+        .alphaToCoverageEnable = alphaToCoverage,
     };
 
     const VkPipelineDepthStencilStateCreateInfo depthStencil{
@@ -109,8 +123,8 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
     const VkPipelineRenderingCreateInfo rendering{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
         .colorAttachmentCount = 1,
-        .pColorAttachmentFormats = &desc.colorFormat,
-        .depthAttachmentFormat = desc.depthFormat,
+        .pColorAttachmentFormats = &desc.target.color,
+        .depthAttachmentFormat = desc.target.depth,
     };
 
     const VkGraphicsPipelineCreateInfo ci{

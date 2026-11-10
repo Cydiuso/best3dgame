@@ -1,0 +1,68 @@
+#include "game/PlayerInventory.h"
+
+namespace {
+// a liegt nach b (mit Überlauf)
+bool after(uint32_t a, uint32_t b) { return a != b && a - b < 0x80000000u; }
+} // namespace
+
+void PlayerInventory::reset(const Inventory& inventory, bool online) {
+    confirmed_ = predicted_ = inventory;
+    pending_.clear();
+    nextSequence_ = 1;
+    ack_ = revision_ = grants_ = 0;
+    online_ = online;
+    hasServerState_ = false;
+    mispredictions_ = 0;
+}
+
+bool PlayerInventory::move(int from, int to) {
+    if (online_ && (!hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions)) return false;
+    if (!moveItem(predicted_, from, to)) return false;
+    if (online_) pending_.push_back({.sequence = nextSequence_++, .from = (uint8_t)from, .to = (uint8_t)to});
+    else confirmed_ = predicted_;
+    return true;
+}
+
+bool PlayerInventory::chop(int tree) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::Chop, .tree = (uint16_t)tree});
+    return true;
+}
+
+int PlayerInventory::grant(ItemId item, int count) {
+    if (online_) return 0; // online verteilt der Server
+    const int added = addItem(predicted_, item, count);
+    confirmed_ = predicted_;
+    return added;
+}
+
+int PlayerInventory::pendingChops(int tree) const {
+    int n = 0;
+    for (const InventoryAction& a : pending_) n += a.kind == InventoryAction::Kind::Chop && a.tree == tree;
+    return n;
+}
+
+void PlayerInventory::onServerInventory(const InventoryMsg& msg) {
+    if (!online_) return;
+    const bool first = !hasServerState_;
+    if (!first) {
+        // vertauschte oder doppelte Pakete
+        if (after(ack_, msg.ackAction)) return;
+        if (ack_ == msg.ackAction && !after(msg.revision, revision_) && msg.revision != revision_) return;
+    }
+    const bool granted = msg.grants != grants_; // z. B. Holz bekommen: das sagt der Client nicht voraus
+    ack_ = msg.ackAction;
+    revision_ = msg.revision;
+    grants_ = msg.grants;
+    hasServerState_ = true;
+
+    while (!pending_.empty() && !after(pending_.front().sequence, ack_)) pending_.pop_front();
+
+    // Vom Serverstand aus die offenen Aktionen erneut anwenden
+    Inventory state = msg.inventory;
+    for (const InventoryAction& a : pending_)
+        if (a.kind == InventoryAction::Kind::Move) moveItem(state, a.from, a.to);
+    if (!first && !granted && state != predicted_) ++mispredictions_;
+    confirmed_ = msg.inventory;
+    predicted_ = state;
+}

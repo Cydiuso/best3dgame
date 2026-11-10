@@ -7,6 +7,7 @@
 
 #include "renderer/Buffer.h"
 #include "renderer/GrassData.h"
+#include "renderer/Pipeline.h"
 
 class VulkanContext;
 struct Camera;
@@ -16,8 +17,11 @@ class GrassRenderer {
 public:
     static constexpr float kDrawDistance = kGrassDrawDistance;
 
-    void init(VkDevice device, VkPipelineLayout sceneLayout, VkFormat colorFormat, VkFormat depthFormat);
-    void destroy(VkDevice device);
+    // Pipelines hängen vom Ziel ab (z. B. MSAA-Stufe) und werden bei dessen Wechsel neu erzeugt.
+    // Mit MSAA bekommen die Halme per Alpha-to-Coverage weiche Kanten.
+    void createPipelines(VkDevice device, VkPipelineLayout sceneLayout, const TargetFormat& target);
+    void destroyPipelines(VkDevice device);
+    void destroy(VkDevice device); // alles, auch die Instanzen
 
     void upload(const VulkanContext& ctx, const GrassData& data);
 

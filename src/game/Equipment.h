@@ -1,0 +1,125 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <string_view>
+
+// Ausrüstung und Tasche einer Spielfigur – gemeinsam für Spiel und Server.
+//
+// Ein Inventar ist eine feste Reihe von Plätzen: zuerst die 9 Ausrüstungsplätze, dann die Tasche.
+// Jeder Platz enthält eine Gegenstands-ID (0 = leer) und eine Menge (stapelbare Gegenstände wie Holz, sonst 1).
+// Der Spieler kann genau eines: einen Gegenstand von einem Platz auf einen anderen ziehen (liegt dort schon
+// etwas, wird getauscht; gleiche stapelbare Gegenstände werden zusammengelegt). Ob das erlaubt ist, prüft
+// moveItem() – der Server wendet damit die Wünsche der Clients an, der Client sagt damit voraus.
+// Neue Gegenstände (z. B. Holz vom Bäumefällen) legt nur der Server mit addItem() in die Tasche.
+
+using ItemId = uint16_t; // 0 = leer
+
+enum class ItemKind : uint8_t { Head, Necklace, Chest, Hands, Legs, Feet, Ring, Tool, Material };
+
+enum class Rarity : uint8_t { Common, Uncommon, Rare, Epic };
+
+// Oberfläche fürs Aussehen an der Figur (Glanz, Spiegelung)
+enum class ItemMaterial : uint8_t { Cloth, Leather, Metal };
+
+// Ausrüstungsplätze, Index = Platznummer im Inventar
+enum EquipSlot : uint8_t {
+    kSlotHead,
+    kSlotNecklace,
+    kSlotChest,
+    kSlotHands,
+    kSlotLegs,
+    kSlotFeet,
+    kSlotRing1,
+    kSlotRing2,
+    kSlotTool, // Werkzeug in der rechten Hand (Axt)
+    kEquipSlotCount,
+};
+
+constexpr int kBagColumns = 6;
+constexpr int kBagRows = 4;
+constexpr int kBagSlotCount = kBagColumns * kBagRows;
+constexpr int kInventorySlotCount = kEquipSlotCount + kBagSlotCount;
+constexpr int kFirstBagSlot = kEquipSlotCount;
+
+struct ItemStats {
+    int armor = 0, strength = 0, agility = 0, stamina = 0;
+
+    ItemStats& operator+=(const ItemStats& o) {
+        armor += o.armor;
+        strength += o.strength;
+        agility += o.agility;
+        stamina += o.stamina;
+        return *this;
+    }
+};
+
+struct ItemDef {
+    ItemId           id;
+    std::string_view name;
+    ItemKind         kind;
+    Rarity           rarity;
+    uint32_t         color;  // sRGB 0xRRGGBB, Hauptfarbe (Modell und Symbol)
+    uint32_t         accent; // sRGB, Zweitfarbe (Edelstein, Beschläge, Hutband)
+    uint8_t          style;  // Formvariante, siehe ItemStyle
+    ItemStats        stats;
+    std::string_view description;
+    ItemMaterial     material = ItemMaterial::Cloth;
+    uint16_t         maxStack = 1; // > 1: stapelbar, so viele auf einem Platz
+};
+
+// Gegenstände, auf die sich das Spiel bezieht
+constexpr ItemId kItemAxe = 25;
+constexpr ItemId kItemWood = 26;
+
+// Formvarianten je Art (für Figur und Symbol)
+namespace ItemStyle {
+constexpr uint8_t kCap = 0, kHelmet = 1, kHat = 2; // Kopf
+constexpr uint8_t kTunic = 0, kArmor = 1;          // Brust
+constexpr uint8_t kCloth = 0, kPlated = 1;         // Hose
+constexpr uint8_t kShoes = 0, kBoots = 1;          // Schuhe
+} // namespace ItemStyle
+
+using EquipmentIds = std::array<ItemId, kEquipSlotCount>; // nur die angelegten Teile (fürs Aussehen)
+
+struct Inventory {
+    std::array<ItemId, kInventorySlotCount>   slots{};
+    std::array<uint16_t, kInventorySlotCount> counts{}; // Menge je Platz: 0 wenn leer, sonst 1..maxStack
+
+    void         set(int slot, ItemId item, int count = 1);
+    int          count(int slot) const { return counts[(size_t)slot]; }
+    EquipmentIds equipment() const;
+    bool         operator==(const Inventory&) const = default;
+};
+
+// nullptr für 0 und unbekannte IDs
+const ItemDef* findItem(ItemId id);
+
+bool     isEquipSlot(int slot);
+bool     isEquipable(ItemKind kind); // gehört auf einen Ausrüstungsplatz (Holz z. B. nicht)
+bool     isBagSlot(int slot);
+ItemKind slotKind(int equipSlot); // welche Art auf einen Ausrüstungsplatz gehört
+// Darf item auf diesem Platz liegen? (leer ist überall erlaubt, die Tasche nimmt alles)
+bool slotAccepts(int slot, ItemId item);
+// Verschieben bzw. Tauschen, nur wenn beide Gegenstände danach auf erlaubten Plätzen liegen.
+// Gleiche stapelbare Gegenstände werden zusammengelegt, soweit der Stapel Platz hat.
+bool canMoveItem(const Inventory& inv, int from, int to);
+bool moveItem(Inventory& inv, int from, int to);
+// Ziel für "schnell anlegen/ablegen" (Rechtsklick): Tasche -> passender Ausrüstungsplatz,
+// Ausrüstung -> erster freier Taschenplatz. -1, wenn es keins gibt.
+int  quickMoveTarget(const Inventory& inv, int from);
+
+// Legt count Stück in die Tasche (erst auf passende Stapel, dann auf freie Plätze). Liefert, wie viele Platz hatten.
+int addItem(Inventory& inv, ItemId item, int count);
+int countItem(const Inventory& inv, ItemId item);
+// Mengen zu den IDs passend machen (leer = 0, sonst 1..maxStack); liefert die Anzahl korrigierter Plätze
+int fixCounts(Inventory& inv);
+
+ItemStats totalStats(const Inventory& inv);
+// Startausstattung neuer Spielfiguren
+Inventory starterInventory();
+
+std::string_view slotName(int equipSlot);
+std::string_view kindName(ItemKind kind);
+std::string_view rarityName(Rarity rarity);
+uint32_t         rarityColor(Rarity rarity); // sRGB 0xRRGGBB

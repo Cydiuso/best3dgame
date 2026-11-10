@@ -1,0 +1,312 @@
+#include "server/WorldStore.h"
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <format>
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <system_error>
+
+#include "core/Log.h"
+
+namespace fs = std::filesystem;
+
+namespace {
+
+constexpr int kWorldFileVersion = 1;
+// 2: Werkzeugplatz (Axt) als 9. Ausrüstungsplatz, Mengen als "id*menge"
+constexpr int kPlayerFileVersion = 2;
+
+using KeyValues = std::map<std::string, std::string>;
+
+// "schlüssel=wert" je Zeile, # leitet Kommentare ein
+bool readKeyValues(const fs::path& path, KeyValues& out) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() || line[0] == '#') continue;
+        size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        out[line.substr(0, eq)] = line.substr(eq + 1);
+    }
+    return true;
+}
+
+// Erst vollständig in eine temporäre Datei schreiben, dann die alte in einem Schritt ersetzen
+bool writeFileAtomic(const fs::path& path, const std::string& content, std::string& error) {
+    fs::path tmp = path;
+    tmp += ".tmp";
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        out << content;
+        out.flush();
+        if (!out) {
+            error = std::format("Kann {} nicht schreiben", pathToUtf8(tmp));
+            return false;
+        }
+    }
+    if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        error = std::format("Kann {} nicht ersetzen (Fehler {})", pathToUtf8(path), GetLastError());
+        return false;
+    }
+    return true;
+}
+
+template <class T>
+bool parseNumber(std::string_view text, T& value) {
+    while (!text.empty() && text.front() == ' ') text.remove_prefix(1);
+    auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
+    return ec == std::errc{} && end == text.data() + text.size();
+}
+
+// Unbekannte Gegenstände entfernen, Ausrüstung auf falschen Plätzen in die Tasche räumen, Mengen prüfen
+int repairInventory(Inventory& inv) {
+    int repaired = 0;
+    for (int slot = 0; slot < kInventorySlotCount; ++slot) {
+        if (inv.slots[(size_t)slot] != 0 && !findItem(inv.slots[(size_t)slot])) {
+            inv.set(slot, 0);
+            ++repaired;
+        }
+    }
+    repaired += fixCounts(inv);
+    for (int slot = 0; slot < kEquipSlotCount; ++slot) {
+        const ItemId item = inv.slots[(size_t)slot];
+        const int count = inv.count(slot);
+        if (item == 0 || slotAccepts(slot, item)) continue;
+        inv.set(slot, 0);
+        auto free = std::find(inv.slots.begin() + kFirstBagSlot, inv.slots.end(), (ItemId)0);
+        if (free != inv.slots.end()) inv.set((int)(free - inv.slots.begin()), item, count);
+        ++repaired;
+    }
+    return repaired;
+}
+
+// Jeder Spieler hat eine Axt: wer vor den Äxten hier war, bekommt eine (in die Hand, sonst in die Tasche)
+bool grantAxe(Inventory& inv) {
+    if (countItem(inv, kItemAxe) > 0) return false;
+    if (inv.slots[kSlotTool] == 0) inv.set(kSlotTool, kItemAxe);
+    else addItem(inv, kItemAxe, 1);
+    return true;
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// Hilfen
+// ---------------------------------------------------------------------------
+bool isValidPlayerKey(const std::string& key) {
+    return key.size() == 32 && std::ranges::all_of(key, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+}
+
+std::string localTimestamp() {
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    return std::format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+}
+
+fs::path pathFromUtf8(const std::string& utf8) {
+    return fs::path(std::u8string(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size()));
+}
+
+std::string pathToUtf8(const fs::path& path) {
+    std::u8string s = path.u8string();
+    return std::string(reinterpret_cast<const char*>(s.data()), s.size());
+}
+
+// ---------------------------------------------------------------------------
+// Welt
+// ---------------------------------------------------------------------------
+WorldStore::~WorldStore() {
+    if (lock_ != INVALID_HANDLE_VALUE) CloseHandle(lock_); // löscht server.lock (FILE_FLAG_DELETE_ON_CLOSE)
+}
+
+bool WorldStore::open(const fs::path& dir, uint32_t newSeed, std::string& error) {
+    std::error_code ec;
+    info_ = {};
+    info_.dir = fs::absolute(dir, ec).lexically_normal();
+    fs::create_directories(info_.dir / "players", ec);
+    if (ec) {
+        error = std::format("Kann den Weltordner {} nicht anlegen: {}", pathToUtf8(info_.dir), ec.message());
+        return false;
+    }
+
+    // Nur ein Server pro Welt, sonst überschreiben sie sich gegenseitig die Spielstände
+    const fs::path lockPath = info_.dir / "server.lock";
+    lock_ = CreateFileW(lockPath.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (lock_ == INVALID_HANDLE_VALUE) {
+        error = GetLastError() == ERROR_SHARING_VIOLATION
+                    ? std::format("Die Welt {} wird bereits von einem anderen Server benutzt.", pathToUtf8(info_.dir))
+                    : std::format("Kann {} nicht anlegen (Fehler {}).", pathToUtf8(lockPath), GetLastError());
+        return false;
+    }
+
+    const fs::path worldFile = info_.dir / "world.txt";
+    KeyValues values;
+    if (readKeyValues(worldFile, values)) {
+        if (!parseNumber(values["seed"], info_.seed)) {
+            error = std::format("{} ist beschädigt: kein gültiger Seed.", pathToUtf8(worldFile));
+            return false;
+        }
+        info_.created = values["created"];
+        isNew_ = false;
+    } else {
+        info_.seed = newSeed;
+        info_.created = localTimestamp();
+        isNew_ = true;
+        std::string content = std::format("# best3dgame Welt\nversion={}\nseed={}\ncreated={}\n", kWorldFileVersion,
+                                          info_.seed, info_.created);
+        if (!writeFileAtomic(worldFile, content, error)) return false;
+    }
+    info_.players = playerCount();
+    return true;
+}
+
+fs::path WorldStore::playerPath(const std::string& key) const { return info_.dir / "players" / (key + ".txt"); }
+
+int WorldStore::playerCount() const {
+    std::error_code ec;
+    int n = 0;
+    for (const auto& entry : fs::directory_iterator(info_.dir / "players", ec))
+        if (entry.path().extension() == ".txt") ++n;
+    return n;
+}
+
+std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
+    if (!isValidPlayerKey(key)) return std::nullopt;
+    const fs::path path = playerPath(key);
+    KeyValues v;
+    if (!readKeyValues(path, v)) return std::nullopt;
+
+    PlayerRecord r;
+    bool ok = true;
+    const bool hasInventory = v.contains("inventory");
+    int version = 1;
+    if (v.contains("version")) ok &= parseNumber(v["version"], version);
+    r.name = v["name"];
+    r.firstSeen = v["firstSeen"];
+    r.lastSeen = v["lastSeen"];
+    if (v.contains("playSeconds")) ok &= parseNumber(v["playSeconds"], r.playSeconds);
+
+    if (v.contains("position")) {
+        std::istringstream in(v["position"]);
+        std::string x, y, z;
+        in >> x >> y >> z;
+        ok &= parseNumber(x, r.feet.x) && parseNumber(y, r.feet.y) && parseNumber(z, r.feet.z) &&
+              parseNumber(v["yaw"], r.yaw);
+        r.hasPosition = ok && std::isfinite(r.feet.x) && std::isfinite(r.feet.z) && std::isfinite(r.yaw);
+    }
+
+    // Je Platz "id" oder "id*menge"; Version 1 hatte noch keinen Werkzeugplatz (8 Ausrüstungsplätze)
+    std::istringstream items(v["inventory"]);
+    std::vector<std::pair<ItemId, int>> overflow;
+    int slot = 0;
+    for (std::string token; items >> token; ++slot) {
+        if (version < 2 && slot == kSlotTool) ++slot;
+        ItemId id = 0;
+        int count = 1;
+        const size_t star = token.find('*');
+        if (!parseNumber(std::string_view(token).substr(0, star), id) ||
+            (star != std::string::npos && !parseNumber(std::string_view(token).substr(star + 1), count))) {
+            ok = false;
+            break;
+        }
+        if (slot < kInventorySlotCount) r.inventory.set(slot, id, count);
+        else if (id != 0) overflow.push_back({id, count}); // Tasche war früher größer
+    }
+    for (auto [id, count] : overflow) {
+        auto free = std::find(r.inventory.slots.begin() + kFirstBagSlot, r.inventory.slots.end(), (ItemId)0);
+        if (free != r.inventory.slots.end()) r.inventory.set((int)(free - r.inventory.slots.begin()), id, count);
+    }
+
+    if (!ok || !hasInventory) {
+        // Nicht überschreiben, sondern beiseitelegen: vielleicht lässt sich von Hand noch etwas retten
+        fs::path broken = path;
+        broken += ".defekt";
+        MoveFileExW(path.c_str(), broken.c_str(), MOVEFILE_REPLACE_EXISTING);
+        logInfo("WARNUNG: Spielstand {} ist beschädigt und wurde nach {} verschoben. Der Spieler beginnt neu.",
+                pathToUtf8(path), pathToUtf8(broken.filename()));
+        return std::nullopt;
+    }
+    if (int repaired = repairInventory(r.inventory); repaired > 0)
+        logInfo("WARNUNG: {} unbekannte oder falsch abgelegte Gegenstände im Spielstand von {} korrigiert.", repaired,
+                r.name);
+    if (grantAxe(r.inventory)) logInfo("{} bekommt eine Holzfälleraxt.", r.name);
+    return r;
+}
+
+bool WorldStore::savePlayer(const std::string& key, const PlayerRecord& r, std::string& error) {
+    if (!isValidPlayerKey(key)) {
+        error = "Ungültiger Spielerschlüssel";
+        return false;
+    }
+    std::string items;
+    for (int slot = 0; slot < kInventorySlotCount; ++slot) {
+        const ItemId id = r.inventory.slots[(size_t)slot];
+        items += std::format("{}{}", slot ? " " : "", id);
+        if (r.inventory.count(slot) > 1) items += std::format("*{}", r.inventory.count(slot));
+    }
+
+    // Zahlen im kürzesten exakten Format ({}), damit beim Laden genau derselbe Wert herauskommt
+    std::string content = std::format("# best3dgame Spielstand\nversion={}\nname={}\n", kPlayerFileVersion, r.name);
+    if (r.hasPosition)
+        content += std::format("position={} {} {}\nyaw={}\n", r.feet.x, r.feet.y, r.feet.z, r.yaw);
+    content += std::format("inventory={}\nplaySeconds={:.0f}\nfirstSeen={}\nlastSeen={}\n", items, r.playSeconds,
+                           r.firstSeen, r.lastSeen);
+    return writeFileAtomic(playerPath(key), content, error);
+}
+
+std::vector<Forest::FelledTree> WorldStore::loadForest(size_t treeCount) const {
+    std::vector<Forest::FelledTree> felled;
+    KeyValues v;
+    const fs::path path = info_.dir / "forest.txt";
+    if (!readKeyValues(path, v)) return felled;
+    size_t count = 0;
+    if (!parseNumber(v["trees"], count) || count != treeCount) {
+        logInfo("WARNUNG: {} passt nicht zu dieser Welt ({} statt {} Bäume) und wird ignoriert.", pathToUtf8(path),
+                count, treeCount);
+        return felled;
+    }
+    std::istringstream in(v["felled"]); // "baum:sekunden" bis zum Nachwachsen
+    for (std::string token; in >> token;) {
+        const size_t colon = token.find(':');
+        int tree = 0;
+        double seconds = 0;
+        if (colon == std::string::npos || !parseNumber(std::string_view(token).substr(0, colon), tree) ||
+            !parseNumber(std::string_view(token).substr(colon + 1), seconds) || tree < 0 || (size_t)tree >= treeCount)
+            continue;
+        felled.push_back({tree, seconds});
+    }
+    return felled;
+}
+
+bool WorldStore::saveForest(const std::vector<Forest::FelledTree>& felled, size_t treeCount, std::string& error) const {
+    std::string list;
+    for (const Forest::FelledTree& f : felled) list += std::format("{}{}:{:.0f}", list.empty() ? "" : " ", f.tree, f.regrowIn);
+    return writeFileAtomic(info_.dir / "forest.txt",
+                           std::format("# best3dgame Wald: gefällte Bäume (Baum:Sekunden bis zum Nachwachsen)\n"
+                                       "trees={}\nfelled={}\n",
+                                       treeCount, list),
+                           error);
+}
+
+std::vector<WorldInfo> WorldStore::list(const fs::path& worldsDir) {
+    std::vector<WorldInfo> worlds;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(worldsDir, ec)) {
+        KeyValues v;
+        if (!entry.is_directory() || !readKeyValues(entry.path() / "world.txt", v)) continue;
+        WorldInfo info;
+        info.dir = entry.path();
+        parseNumber(v["seed"], info.seed);
+        info.created = v["created"];
+        for (const auto& p : fs::directory_iterator(entry.path() / "players", ec))
+            if (p.path().extension() == ".txt") ++info.players;
+        worlds.push_back(std::move(info));
+    }
+    std::ranges::sort(worlds, {}, [](const WorldInfo& w) { return w.dir.filename(); });
+    return worlds;
+}

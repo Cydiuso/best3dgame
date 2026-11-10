@@ -8,7 +8,8 @@
 class Window;
 
 // Instanz (+ Validation im Debug-Build), Surface, GPU-Auswahl und logisches Device mit einer Queue.
-// Voraussetzung: Vulkan 1.3 mit Dynamic Rendering und Synchronization2.
+// Voraussetzung: Vulkan 1.3 mit Dynamic Rendering und Synchronization2. Kann die GPU Ray Queries
+// (VK_KHR_ray_query + VK_KHR_acceleration_structure), werden sie mit aktiviert (für Raytracing-Schatten).
 class VulkanContext {
 public:
     VulkanContext() = default;
@@ -25,6 +26,7 @@ public:
     VkQueue          queue() const { return queue_; }
     uint32_t         queueFamily() const { return queueFamily_; }
     int              validationErrorCount() const { return validationErrors_; }
+    bool             rayQuerySupported() const { return rayQuery_; }
 
     // Speichertyp mit den gewünschten Eigenschaften (z. B. DEVICE_LOCAL) suchen
     uint32_t findMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties) const;
@@ -50,4 +52,5 @@ private:
     VkQueue                  queue_ = VK_NULL_HANDLE;
     uint32_t                 queueFamily_ = 0;
     int                      validationErrors_ = 0;
+    bool                     rayQuery_ = false;
 };

@@ -12,12 +12,19 @@ endif()
 # --- Shader -> SPIR-V als Zahlenliste (<name>.inc), wird direkt in die exe einkompiliert ---
 set(SHADERS
   sky.vert     sky.frag
-  world.vert   terrain.frag   object.frag   water.frag
+  world.vert   terrain.frag   water.frag   character.frag
+  tree.vert    bark.frag      leaves.frag
   grass.vert   grass.frag
   hud.vert     hud.frag
 )
+# Diese gibt es zusätzlich mit Raytracing-Schatten (-DRAY_SHADOWS, <name>.rt.inc)
+set(RAY_SHADOW_SHADERS terrain.frag water.frag character.frag bark.frag leaves.frag grass.vert grass.frag tree.vert)
 # per #include eingebundene Dateien (Änderung -> alle Shader neu bauen)
-set(SHADER_INCLUDES ${CMAKE_SOURCE_DIR}/shaders/common.glsl)
+set(SHADER_INCLUDES
+  ${CMAKE_SOURCE_DIR}/shaders/common.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/tree.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/leafpattern.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/shadow.glsl)
 
 set(SHADER_OUT ${CMAKE_BINARY_DIR}/shaders)
 file(MAKE_DIRECTORY ${SHADER_OUT})
@@ -30,6 +37,16 @@ foreach(shader ${SHADERS})
     COMMAND ${Vulkan_GLSLC_EXECUTABLE} -O -mfmt=num ${src} -o ${out}
     DEPENDS ${src} ${SHADER_INCLUDES}
     COMMENT "glslc ${shader}")
+  list(APPEND SHADER_INCS ${out})
+endforeach()
+foreach(shader ${RAY_SHADOW_SHADERS})
+  set(src ${CMAKE_SOURCE_DIR}/shaders/${shader})
+  set(out ${SHADER_OUT}/${shader}.rt.inc)
+  add_custom_command(
+    OUTPUT ${out}
+    COMMAND ${Vulkan_GLSLC_EXECUTABLE} -O -mfmt=num --target-env=vulkan1.3 -DRAY_SHADOWS ${src} -o ${out}
+    DEPENDS ${src} ${SHADER_INCLUDES}
+    COMMENT "glslc ${shader} (Raytracing-Schatten)")
   list(APPEND SHADER_INCS ${out})
 endforeach()
 
@@ -47,6 +64,10 @@ set(COMMON_SOURCES
   src/renderer/GrassData.h
   src/renderer/MeshData.h
 
+  src/game/Equipment.cpp
+  src/game/Equipment.h
+  src/game/Forest.cpp
+  src/game/Forest.h
   src/game/Grass.cpp
   src/game/Grass.h
   src/game/OcclusionMap.cpp
@@ -81,6 +102,8 @@ set(SERVER_SOURCES
   src/server/main.cpp
   src/server/Server.cpp
   src/server/Server.h
+  src/server/WorldStore.cpp
+  src/server/WorldStore.h
 )
 add_executable(best3dgame_server ${SERVER_SOURCES})
 apply_project_options(best3dgame_server)
@@ -95,11 +118,11 @@ set(SOURCES
   src/platform/Window.cpp
   src/platform/Window.h
 
+  src/renderer/AttachmentImage.cpp
+  src/renderer/AttachmentImage.h
   src/renderer/Buffer.cpp
   src/renderer/Buffer.h
   src/renderer/Camera.h
-  src/renderer/DepthBuffer.cpp
-  src/renderer/DepthBuffer.h
   src/renderer/DynamicBuffer.cpp
   src/renderer/DynamicBuffer.h
   src/renderer/GrassRenderer.cpp
@@ -114,6 +137,8 @@ set(SOURCES
   src/renderer/Pipeline.h
   src/renderer/Renderer.cpp
   src/renderer/Renderer.h
+  src/renderer/ShadowScene.cpp
+  src/renderer/ShadowScene.h
   src/renderer/SceneConstants.h
   src/renderer/SkyRenderer.cpp
   src/renderer/SkyRenderer.h
@@ -122,19 +147,32 @@ set(SOURCES
   src/renderer/VkCheck.h
   src/renderer/VulkanContext.cpp
   src/renderer/VulkanContext.h
+  src/renderer/TreeData.h
+  src/renderer/TreeRenderer.cpp
+  src/renderer/TreeRenderer.h
   src/renderer/WorldRenderer.cpp
   src/renderer/WorldRenderer.h
 
+  src/game/CharacterScreen.cpp
+  src/game/CharacterScreen.h
   src/game/FpsCounter.h
   src/game/Game.cpp
   src/game/Game.h
   src/game/GameUi.cpp
+  src/game/ItemIcons.cpp
+  src/game/ItemIcons.h
   src/game/Player.cpp
   src/game/Player.h
+  src/game/PlayerInventory.cpp
+  src/game/PlayerInventory.h
   src/game/PlayerModel.cpp
   src/game/PlayerModel.h
   src/game/RemotePlayers.cpp
   src/game/RemotePlayers.h
+  src/game/TreeEffects.cpp
+  src/game/TreeEffects.h
+  src/game/TreeModels.cpp
+  src/game/TreeModels.h
   src/game/Ui.cpp
   src/game/Ui.h
 

@@ -34,8 +34,6 @@ void World::resolveCollision(Vec3& position, float radius) const {
 
 MeshData World::buildTerrainMesh() const { return terrain_.buildMesh(occlusion_); }
 
-MeshData World::buildTreeMesh() const { return ::buildTreeMesh(trees_, seed_); }
-
 MeshData World::buildWaterMesh() const { return terrain_.buildWaterMesh(); }
 
 GrassData World::buildGrass() const {

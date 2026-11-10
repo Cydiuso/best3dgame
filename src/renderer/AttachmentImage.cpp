@@ -1,9 +1,9 @@
-#include "renderer/DepthBuffer.h"
+#include "renderer/AttachmentImage.h"
 
 #include "renderer/VkCheck.h"
 #include "renderer/VulkanContext.h"
 
-VkFormat DepthBuffer::chooseFormat(VkPhysicalDevice gpu) {
+VkFormat AttachmentImage::chooseDepthFormat(VkPhysicalDevice gpu) {
     for (VkFormat format : {VK_FORMAT_D32_SFLOAT, VK_FORMAT_X8_D24_UNORM_PACK32, VK_FORMAT_D16_UNORM}) {
         VkFormatProperties props;
         vkGetPhysicalDeviceFormatProperties(gpu, format, &props);
@@ -12,7 +12,8 @@ VkFormat DepthBuffer::chooseFormat(VkPhysicalDevice gpu) {
     fatal("Kein Tiefenpuffer-Format verfuegbar.");
 }
 
-void DepthBuffer::create(const VulkanContext& ctx, VkFormat format, VkExtent2D extent) {
+void AttachmentImage::create(const VulkanContext& ctx, VkFormat format, VkExtent2D extent,
+                             VkSampleCountFlagBits samples, VkImageUsageFlags usage, VkImageAspectFlags aspect) {
     VkDevice device = ctx.device();
     format_ = format;
 
@@ -23,9 +24,9 @@ void DepthBuffer::create(const VulkanContext& ctx, VkFormat format, VkExtent2D e
         .extent = {extent.width, extent.height, 1},
         .mipLevels = 1,
         .arrayLayers = 1,
-        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .samples = samples,
         .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+        .usage = usage,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
     };
@@ -46,12 +47,12 @@ void DepthBuffer::create(const VulkanContext& ctx, VkFormat format, VkExtent2D e
         .image = image_,
         .viewType = VK_IMAGE_VIEW_TYPE_2D,
         .format = format,
-        .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT, .levelCount = 1, .layerCount = 1},
+        .subresourceRange = {.aspectMask = aspect, .levelCount = 1, .layerCount = 1},
     };
     VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &view_));
 }
 
-void DepthBuffer::destroy(VkDevice device) {
+void AttachmentImage::destroy(VkDevice device) {
     if (view_) vkDestroyImageView(device, view_, nullptr);
     if (image_) vkDestroyImage(device, image_, nullptr);
     if (memory_) vkFreeMemory(device, memory_, nullptr);

@@ -124,6 +124,14 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_LBUTTONDOWN:
         input_.onClick((float)(short)LOWORD(lp), (float)(short)HIWORD(lp));
+        if (!input_.isMouseCaptured()) SetCapture(hwnd); // Loslassen auch außerhalb des Fensters mitbekommen
+        return 0;
+    case WM_LBUTTONUP:
+        input_.onRelease((float)(short)LOWORD(lp), (float)(short)HIWORD(lp));
+        if (GetCapture() == hwnd) ReleaseCapture();
+        return 0;
+    case WM_RBUTTONDOWN:
+        input_.onRightClick((float)(short)LOWORD(lp), (float)(short)HIWORD(lp));
         return 0;
     case WM_MOUSEMOVE:
         input_.onCursor((float)(short)LOWORD(lp), (float)(short)HIWORD(lp));

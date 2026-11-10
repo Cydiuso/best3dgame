@@ -6,9 +6,11 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <random>
 #include <string>
 
 #include "core/Log.h"
+#include "game/TreeModels.h" // auch treeSpeciesName
 #include "platform/Clock.h"
 
 namespace {
@@ -31,6 +33,18 @@ std::filesystem::path settingsPath() {
     return dir / "best3dgame" / "settings.txt";
 }
 
+// 128 Zufallsbits als 32 Hex-Ziffern
+std::string newPlayerKey() {
+    std::random_device rd;
+    std::string key;
+    for (int i = 0; i < 4; ++i) key += std::format("{:08x}", rd());
+    return key;
+}
+
+bool isPlayerKey(const std::string& key) {
+    return key.size() == 32 && key.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
 std::string windowsUserName() {
     wchar_t name[256] = {};
     DWORD size = 256;
@@ -46,16 +60,24 @@ int Game::run(const GameOptions& options) {
     options_ = options;
     loadSettings();
     if (!options.playerName.empty()) nameInput_ = sanitizeName(options.playerName);
+    // Testläufe speichern nichts; ohne --key bekäme jeder Client sonst denselben Schlüssel aus den Einstellungen
+    if (!options.playerKey.empty()) playerKey_ = options.playerKey;
+    else if (options.maxFrames > 0) playerKey_ = newPlayerKey();
     if (!options.connectAddress.empty()) addressInput_ = options.connectAddress;
 
     player_.setBot(options.bot);
     window_.create(L"best3dgame", 1280, 720);
-    renderer_.init(window_);
+    if (options.msaa > 0) msaa_ = options.msaa;
+    if (options.shadows >= 0) shadows_ = options.shadows != 0;
+    renderer_.init(window_, {.msaaSamples = msaa_, .rayShadows = shadows_, .vsync = options.vsync});
+    msaa_ = renderer_.msaaSamples();
     loadWorld(kLocalSeed); // Hintergrund fürs Menü und lokales Spiel
 
     const Environment environment = summerDay();
     Clock clock;
     int frames = 0;
+    double measuredTime = 0; // Testmodus: Zeit der zweiten Hälfte der Frames (nach dem Einschwingen)
+    int measuredFrames = 0;
 
     // Startbildschirm: Testläufe ohne --menu spielen direkt lokal (wie früher)
     if (!options.connectAddress.empty()) startOnline();
@@ -76,6 +98,10 @@ int Game::run(const GameOptions& options) {
         const float dt = std::min(frameTime, kMaxFrameTime);
         time_ += dt;
         fps_.addFrame(frameTime);
+        if (options.maxFrames > 0 && frames >= options.maxFrames / 2) {
+            measuredTime += frameTime;
+            ++measuredFrames;
+        }
 
         overlay_.clear();
         dynamicObjects_.clear();
@@ -94,31 +120,57 @@ int Game::run(const GameOptions& options) {
         case Screen::Connecting:
             drawConnecting();
             break;
-        case Screen::Playing:
+        case Screen::Playing: {
             updatePlaying(dt, now_);
-            camera = player_.camera();
+            const Camera firstPerson = player_.camera();
+            camera = character_.camera(firstPerson, firstPerson.position - Vec3{0, kPlayerEyeHeight, 0},
+                                       firstPerson.yaw, *world_,
+                                       (float)window_.clientWidth() / (float)std::max(1, window_.clientHeight()));
             remotes_.appendMeshes(dynamicObjects_);
+            treeFx_.appendChips(dynamicObjects_);
+            appendOwnModel(firstPerson, dt); // zuletzt: die Axt vor der Kamera wirft keinen Schatten
             drawHud(camera);
-            if (!window_.input().isMouseCaptured()) drawPauseMenu(); // kann die Sitzung beenden
+            if (character_.isOpen()) drawCharacterScreen();
+            else if (!window_.input().isMouseCaptured()) drawPauseMenu(); // kann die Sitzung beenden
             break;
+        }
         }
 
         if (minimized) continue;
         if (!options.screenshotPath.empty() && frames + 1 == options.maxFrames)
             renderer_.requestScreenshot(options.screenshotPath);
+        const bool playing = screen_ == Screen::Playing;
         renderer_.drawFrame({
             .camera = camera,
             .environment = environment,
             .time = time_,
             .dynamicObjects = &dynamicObjects_,
+            .dynamicShadowIndices = playing ? shadowIndices_ : SIZE_MAX,
+            .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
             .overlay = &overlay_,
         });
 
         if (options.maxFrames > 0 && ++frames >= options.maxFrames) break;
     }
 
+    if (isHeadless() && screen_ == Screen::Playing) {
+        auto describe = [](const EquipmentIds& equipment) {
+            std::string worn;
+            for (ItemId id : equipment)
+                if (const ItemDef* def = findItem(id)) worn += std::format("{}{}", worn.empty() ? "" : ", ", def->name);
+            return worn.empty() ? std::string("nichts") : worn;
+        };
+        logInfo("Ausruestung: {}", describe(inventory_.view().equipment()));
+        logInfo("Baeume gefaellt: {}, Holz in der Tasche: {}, gerade fallend: {}", treesFelled_,
+                countItem(inventory_.view(), kItemWood), treeFx_.fallingCount());
+        for (const PlayerInfo& p : remotes_.roster())
+            if (p.id != net_.playerId()) logInfo("  {} traegt: {}", p.name, describe(p.equipment));
+    }
     if (mode_ == Mode::Online) {
-        if (isHeadless()) logInfo("Groesste Korrektur der Vorhersage: {:.4f} m, Ping {} ms", player_.maxCorrection(), net_.pingMs());
+        if (isHeadless())
+            logInfo("Groesste Korrektur der Vorhersage: {:.4f} m, Inventar-Fehlvorhersagen {}, offen {}, Ping {} ms",
+                    player_.maxCorrection(), inventory_.mispredictions(), inventory_.pendingActions().size(),
+                    net_.pingMs());
         net_.disconnect();
     }
     saveSettings();
@@ -127,7 +179,9 @@ int Game::run(const GameOptions& options) {
     renderer_.destroy();
     window_.destroy();
 
-    if (isHeadless()) logInfo("{} Frames, {} Validation-Fehler", frames, validationErrors);
+    if (isHeadless())
+        logInfo("{} Frames, {} Validation-Fehler, {:.2f} ms pro Frame (zweite Hälfte)", frames, validationErrors,
+                measuredFrames ? measuredTime * 1000.0 / measuredFrames : 0.0);
     return validationErrors > 0 ? 2 : 0;
 }
 
@@ -140,14 +194,18 @@ void Game::loadWorld(uint32_t seed) {
     world_ = std::make_unique<World>(seed);
     worldSeed_ = seed;
     MeshData terrain = world_->buildTerrainMesh();
-    MeshData trees = world_->buildTreeMesh();
+    TreeData trees = buildTreeData(world_->trees(), seed);
+    std::vector<float> heights;
+    for (const TreePlacement& t : trees.trees) heights.push_back(trees.models[t.model].height * t.scale);
+    treeFx_.reset(*world_, std::move(heights));
     MeshData water = world_->buildWaterMesh();
     GrassData grass = world_->buildGrass();
-    renderer_.uploadWorld(terrain, trees, water);
+    renderer_.uploadWorld(terrain, water);
+    renderer_.uploadTrees(trees);
     renderer_.uploadGrass(grass);
-    logInfo("Welt (Seed {}): {} Baeume, {} Grasbueschel, {} Dreiecke Gelaende, {} Dreiecke Baeume, geladen in {:.0f} ms",
-            seed, world_->trees().size(), grass.instances.size(), terrain.triangleCount(), trees.triangleCount(),
-            loadClock.tick() * 1000.0f);
+    logInfo("Welt (Seed {}): {} Baeume ({} Modelle, {} Dreiecke), {} Grasbueschel, {} Dreiecke Gelaende, geladen in {:.0f} ms",
+            seed, world_->trees().size(), trees.models.size(), trees.mesh.triangleCount(), grass.instances.size(),
+            terrain.triangleCount(), loadClock.tick() * 1000.0f);
 }
 
 void Game::startLocal() {
@@ -155,12 +213,25 @@ void Game::startLocal() {
     player_.reset(spawnPlayerState(*world_, options_.spawnX, options_.spawnZ, radians(options_.yawDegrees),
                                    radians(options_.pitchDegrees)),
                   false);
+    inventory_.reset(starterInventory(), false);
+    for (int id : options_.equip) { // Entwickleroption --equip
+        const auto& slots = inventory_.view().slots;
+        auto it = std::find(slots.begin(), slots.end(), (ItemId)id);
+        int slot = (int)(it - slots.begin());
+        if (it != slots.end() && isBagSlot(slot)) inventory_.move(slot, quickMoveTarget(inventory_.view(), slot));
+    }
+    character_.reset();
     remotes_.clear();
     notices_.clear();
+    forest_.reset(world_->trees().size());
+    treeFx_.clear();
+    forestShown_ = forest_.revision();
+    swing_ = -1;
     mode_ = Mode::Local;
     screen_ = Screen::Playing;
     playingSince_ = time_;
     if (!options_.showMenu) window_.setMouseCaptured(true); // --menu: Testläufe zeigen das Pausemenü
+    if (options_.character) openCharacter();
     window_.setTitle(L"best3dgame  —  Lokales Spiel");
 }
 
@@ -170,7 +241,7 @@ void Game::startOnline() {
     saveSettings();
 
     if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees));
-    if (!net_.connect(addressInput_, nameInput_, now_)) {
+    if (!net_.connect(addressInput_, nameInput_, playerKey_, now_)) {
         menuMessage_ = net_.error();
         menuMessageIsError_ = true;
         return;
@@ -182,6 +253,7 @@ void Game::leaveSession(std::string message, bool isError) {
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
     remotes_.clear();
     notices_.clear();
+    character_.reset();
     mode_ = Mode::Local;
     screen_ = Screen::MainMenu;
     window_.setMouseCaptured(false);
@@ -208,6 +280,12 @@ void Game::updateNetwork(double now) {
             PlayerState spawn = welcome->spawn;
             if (options_.hasSpawn) spawn.pitch = radians(options_.pitchDegrees);
             player_.reset(spawn, true);
+            inventory_.reset({}, true); // Inhalt kommt gleich vom Server
+            forest_.reset(world_->trees().size()); // Zustand kommt gleich vom Server
+            treeFx_.clear();
+            forestShown_ = forest_.revision();
+            swing_ = -1;
+            character_.reset();
             remotes_.clear();
             remotes_.setLocalId(welcome->playerId);
             notices_.clear();
@@ -216,9 +294,14 @@ void Game::updateNetwork(double now) {
             screen_ = Screen::Playing;
             playingSince_ = time_;
             if (!options_.showMenu) window_.setMouseCaptured(true);
+            if (options_.character) openCharacter();
             window_.setTitle(L"best3dgame  —  Online");
             notify(std::format("Verbunden mit {}", serverName_), UiColor::kOk);
-            logInfo("Verbunden mit \"{}\" ({}), Spieler-ID {}", serverName_, net_.addressText(), welcome->playerId);
+            notify(welcome->returning ? "Willkommen zurück! Dein Spielstand wurde geladen."
+                                      : "Neu in dieser Welt – der Server speichert deinen Spielstand.");
+            logInfo("Verbunden mit \"{}\" ({}), Spieler-ID {}, {} bei ({:.2f}, {:.2f})", serverName_,
+                    net_.addressText(), welcome->playerId, welcome->returning ? "Spielstand geladen" : "neu",
+                    welcome->spawn.feet.x, welcome->spawn.feet.z);
         } else if (auto* snapshot = std::get_if<SnapshotMsg>(&message)) {
             if (screen_ != Screen::Playing) continue;
             remotes_.onSnapshot(*snapshot);
@@ -228,6 +311,16 @@ void Game::updateNetwork(double now) {
             std::vector<std::string> events;
             remotes_.onPlayerList(*list, events);
             for (std::string& e : events) notify(std::move(e));
+        } else if (auto* inventory = std::get_if<InventoryMsg>(&message)) {
+            if (screen_ != Screen::Playing) continue;
+            const bool known = inventory_.hasServerState();
+            const int before = countItem(inventory_.view(), kItemWood);
+            inventory_.onServerInventory(*inventory);
+            const int after = countItem(inventory_.view(), kItemWood);
+            if (known && after > before)
+                notify(std::format("+{} Holz (jetzt {} in der Tasche)", after - before, after), UiColor::kOk);
+        } else if (auto* forest = std::get_if<ForestMsg>(&message)) {
+            if (screen_ == Screen::Playing) onForest(*forest);
         }
     }
 
@@ -241,30 +334,168 @@ void Game::updatePlaying(float dt, double now) {
     const Input& input = window_.input();
     const bool captured = input.isMouseCaptured();
 
-    // Esc wechselt zwischen Spiel und Pausemenü; Fokusverlust gibt die Maus ebenfalls frei
-    if (input.wasKeyPressed(VK_ESCAPE)) window_.setMouseCaptured(!captured);
+    // C öffnet/schließt die Charakteransicht. Esc schließt sie (bzw. legt einen gehaltenen Gegenstand
+    // zurück), sonst wechselt Esc zwischen Spiel und Pausemenü. Fokusverlust gibt die Maus ebenfalls frei.
+    if (character_.isOpen()) {
+        if (input.wasKeyPressed(VK_ESCAPE)) {
+            if (character_.isHolding()) character_.cancelHold();
+            else closeCharacter();
+        } else if (input.wasKeyPressed('C')) {
+            closeCharacter();
+        }
+    } else if (input.wasKeyPressed('C')) {
+        openCharacter();
+    } else if (input.wasKeyPressed(VK_ESCAPE)) {
+        window_.setMouseCaptured(!captured);
+    }
+    character_.update(dt);
+    if (options_.bot) updateBotInventory();
+    updateChopping(dt);
+    if (mode_ == Mode::Local) forest_.update(now); // Nachwachsen
+    if (forest_.revision() != forestShown_) {
+        treeFx_.sync(forest_);
+        forestShown_ = forest_.revision();
+    }
+    treeFx_.update(dt);
 
     // Auch pausiert weitersimulieren (ohne Eingaben): online läuft die Welt ja weiter
     int steps = player_.update(input, *world_, dt);
-    if (mode_ == Mode::Online && steps > 0) net_.sendInput(player_.pendingCommands(), now);
+    if (mode_ == Mode::Online && steps > 0) net_.sendInput(player_.pendingCommands(), inventory_.pendingActions(), now);
     remotes_.update(dt);
 
     // Pausemenü beginnt jedes Mal mit "Weiterspielen"
-    const bool paused = !window_.input().isMouseCaptured();
+    const bool paused = !window_.input().isMouseCaptured() && !character_.isOpen();
     if (paused && !pauseShown_) ui_.focus(0);
     pauseShown_ = paused;
 }
 
 // ---------------------------------------------------------------------------
-// Einstellungen (letzter Server und Name)
+// Bäumefällen
+// ---------------------------------------------------------------------------
+void Game::updateChopping(float dt) {
+    const Input& input = window_.input();
+    const bool inGame = input.isMouseCaptured() && !character_.isOpen();
+    if (input.wasMouseClicked() && inGame) chopHeld_ = true; // Klick, der die Maus erst einfängt, zählt nicht
+    if (!input.isMouseDown() || !inGame) chopHeld_ = false;
+
+    if (swing_ >= 0) {
+        const float before = swing_;
+        swing_ += dt;
+        if (before < kChopImpact && swing_ >= kChopImpact) onChopImpact();
+        if (swing_ >= kChopInterval) swing_ = -1;
+    }
+    const bool hasAxe = inventory_.view().slots[kSlotTool] == kItemAxe;
+    if (swing_ < 0 && hasAxe && (chopHeld_ || options_.autoChop)) startSwing();
+}
+
+void Game::startSwing() {
+    swing_ = 0;
+    const PlayerState& s = player_.state();
+    swingTarget_ = forest_.findTarget(*world_, s.feet, player_.camera().yaw);
+    if (swingTarget_ < 0 || mode_ != Mode::Online) return;
+    // Online geht der Hieb gleich beim Ausholen raus: dann fällt der Baum (Antwort des Servers) etwa dann,
+    // wenn die Axt trifft, und die anderen sehen den Hieb fast gleichzeitig
+    if (!inventory_.chop(swingTarget_)) {
+        swingTarget_ = -1;
+        return;
+    }
+    lastChopTree_ = swingTarget_;
+    lastChopAt_ = now_;
+}
+
+void Game::onChopImpact() {
+    if (swingTarget_ < 0) return; // ins Leere
+    const int tree = swingTarget_;
+    const Tree& t = world_->trees()[(size_t)tree];
+    const Vec3 feet = player_.state().feet;
+    const float yaw = std::atan2(t.x - feet.x, -(t.z - feet.z)); // vom Spieler zum Baum
+    treeFx_.hit(tree, yaw);
+    if (mode_ == Mode::Online || !forest_.chop(tree, t, now_, yaw)) return; // online entscheidet der Server
+
+    treeFx_.fell(tree, yaw);
+    ++treesFelled_;
+    const int wood = woodFromTree(t);
+    woodNotice(t, inventory_.grant(kItemWood, wood), wood);
+}
+
+void Game::woodNotice(const Tree& tree, int added, int wood) {
+    if (added < wood)
+        notify(added > 0 ? std::format("{} gefällt – die Tasche ist voll, {} Holz bleiben liegen.", treeSpeciesName(tree), wood - added)
+                         : std::format("{} gefällt – die Tasche ist voll, das Holz bleibt liegen.", treeSpeciesName(tree)),
+               UiColor::kError);
+    else
+        notify(std::format("{} gefällt: +{} Holz (jetzt {} in der Tasche)", treeSpeciesName(tree), added,
+                           countItem(inventory_.view(), kItemWood)),
+               UiColor::kOk);
+}
+
+void Game::onForest(const ForestMsg& msg) {
+    if (msg.treeCount != forest_.size()) return; // andere Welt (sollte nicht vorkommen)
+    // Neu gefällte Bäume, die noch stehen: umfallen lassen. Den eigenen erst, wenn die Axt trifft.
+    for (const Forest::Fall& f : msg.falls) {
+        if (!forest_.standing(f.tree)) continue; // schon bekannt
+        float delay = 0;
+        if (f.tree == swingTarget_ && swing_ >= 0 && swing_ < kChopImpact) delay = kChopImpact - swing_;
+        treeFx_.fell(f.tree, Forest::fallYawFromByte(f.direction), delay);
+        if (f.tree == lastChopTree_ && now_ - lastChopAt_ < 3.0) { // den haben wir gefällt
+            ++treesFelled_;
+            const Tree& t = world_->trees()[f.tree];
+            Inventory test = inventory_.view();
+            const int wood = woodFromTree(t), fits = addItem(test, kItemWood, wood);
+            if (fits < wood) woodNotice(t, fits, wood); // sonst meldet das Inventar "+N Holz"
+        }
+    }
+    forest_.applyRemote(msg.felled, msg.damaged);
+}
+
+void Game::openCharacter() {
+    character_.open();
+    window_.setMouseCaptured(false);
+}
+
+void Game::closeCharacter() {
+    character_.close();
+    window_.setMouseCaptured(true);
+}
+
+// --bot: regelmäßig etwas an- oder ablegen (testet Vorhersage und Aussehen bei den anderen)
+void Game::updateBotInventory() {
+    if (time_ < nextBotMove_) return;
+    nextBotMove_ = time_ + 0.7f;
+    const Inventory& inv = inventory_.view();
+    std::vector<int> candidates;
+    for (int slot = 0; slot < kInventorySlotCount; ++slot)
+        if (quickMoveTarget(inv, slot) >= 0) candidates.push_back(slot);
+    if (candidates.empty()) return;
+    int slot = candidates[(size_t)(time_ * 7.3f) % candidates.size()];
+    inventory_.move(slot, quickMoveTarget(inv, slot));
+}
+
+uint8_t Game::ownColorIndex() const {
+    if (mode_ == Mode::Online)
+        for (const PlayerInfo& p : remotes_.roster())
+            if (p.id == net_.playerId()) return (uint8_t)(p.color % kPlayerColorCount);
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Einstellungen (letzter Server, Name, Spielerschlüssel, Kantenglättung)
 // ---------------------------------------------------------------------------
 void Game::loadSettings() {
     std::ifstream in(settingsPath());
     for (std::string line; std::getline(in, line);) {
         if (line.starts_with("server=")) addressInput_ = line.substr(7);
         else if (line.starts_with("name=")) nameInput_ = sanitizeName(line.substr(5));
+        else if (line.starts_with("id=")) playerKey_ = line.substr(3);
+        else if (line.starts_with("aa=")) msaa_ = std::clamp(atoi(line.c_str() + 3), 1, 4);
+        else if (line.starts_with("shadows=")) shadows_ = line.substr(8) != "0";
     }
     if (nameInput_.empty()) nameInput_ = windowsUserName();
+    // Einmal erzeugt, bleibt der Schlüssel: Server erkennen den Spieler daran wieder, auch nach Namensänderung
+    if (!isPlayerKey(playerKey_)) {
+        playerKey_ = newPlayerKey();
+        saveSettings();
+    }
 }
 
 void Game::saveSettings() const {
@@ -273,5 +504,29 @@ void Game::saveSettings() const {
     const auto path = settingsPath();
     std::filesystem::create_directories(path.parent_path(), ec);
     std::ofstream out(path);
-    out << "server=" << addressInput_ << "\nname=" << nameInput_ << "\n";
+    out << "server=" << addressInput_ << "\nname=" << nameInput_ << "\nid=" << playerKey_ << "\naa=" << msaa_
+        << "\nshadows=" << (shadows_ ? 1 : 0) << "\n";
+}
+
+void Game::cycleMsaa() {
+    int next = msaa_ >= 4 ? 1 : msaa_ * 2;
+    if (next > renderer_.maxMsaaSamples()) next = 1;
+    msaa_ = renderer_.setMsaaSamples(next);
+    saveSettings();
+}
+
+void Game::toggleShadows() {
+    if (!renderer_.rayShadowsAvailable()) return;
+    shadows_ = renderer_.setRayShadows(!renderer_.rayShadows());
+    saveSettings();
+}
+
+std::string Game::shadowsLabel() const {
+    if (!renderer_.rayShadowsAvailable()) return "Schatten: GPU ohne Raytracing";
+    return renderer_.rayShadows() ? "Schatten: Raytracing" : "Schatten: aus";
+}
+
+std::string Game::msaaLabel() const {
+    const int n = renderer_.msaaSamples();
+    return n > 1 ? std::format("Kantenglättung: {}x", n) : std::string("Kantenglättung: aus");
 }

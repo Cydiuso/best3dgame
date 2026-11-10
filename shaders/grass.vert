@@ -1,6 +1,11 @@
-#version 450
+#version 460
 #extension GL_GOOGLE_include_directive : require
+#ifdef RAY_SHADOWS
+#extension GL_EXT_ray_query : require // Schattenstrahlen (shadow.glsl)
+#endif
+#define VERTEX_STAGE // keine Fragment-Funktionen aus tree.glsl
 #include "common.glsl"
+#include "shadow.glsl"
 
 // Pro Instanz (GrassInstance in src/renderer/GrassRenderer.h)
 layout(location = 0) in vec3 inPosition; // Fußpunkt
@@ -11,6 +16,8 @@ layout(location = 1) out vec2 vUV;          // x quer über das Sprite, y = Höh
 layout(location = 2) flat out vec3 vAlbedo;
 layout(location = 3) flat out float vSeed;
 layout(location = 4) flat out float vOcclusion;
+// Mit Raytracing: Sonne an dieser Ecke (1 = frei). Je Ecke statt je Pixel: Gras überdeckt sich vielfach.
+layout(location = 5) out float vSun;
 
 // Büschel schrumpfen zum Rand des Zeichenbereichs hin, statt plötzlich zu verschwinden.
 // kFadeEnd muss kleiner sein als GrassRenderer::kDrawDistance.
@@ -45,5 +52,6 @@ void main() {
     vAlbedo = grassAlbedo(inPosition.xz) * mix(0.8, 1.2, inParams.w); // gleiche Farbe wie der Boden darunter
     vSeed = fract(sin(dot(inPosition.xz, vec2(12.9898, 78.233))) * 43758.5453) * 100.0 + float(sprite) * 7.0;
     vOcclusion = inParams.z;
+    vSun = kRayShadows && scale > 0.0 ? sunVisibility(p, vec3(0.0, 1.0, 0.0), 0.05) : 1.0;
     gl_Position = scene.viewProj * vec4(p, 1.0);
 }

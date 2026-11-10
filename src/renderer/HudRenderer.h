@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "renderer/DynamicBuffer.h"
+#include "renderer/Pipeline.h"
 
 class Overlay;
 class VulkanContext;
@@ -16,8 +17,12 @@ class VulkanContext;
 // ist eine Instanz, die ihre Bitmaske direkt als Vertex-Attribut mitbringt – keine Textur nötig.
 class HudRenderer {
 public:
-    void init(VkDevice device, VkFormat colorFormat, VkFormat depthFormat);
+    void init(VkDevice device); // Schrift und Pipeline-Layout; danach createPipelines
     void destroy(VkDevice device);
+
+    // Pipeline hängt vom Ziel ab (z. B. MSAA-Stufe) und wird bei dessen Wechsel neu erzeugt
+    void createPipelines(VkDevice device, const TargetFormat& target);
+    void destroyPipelines(VkDevice device);
 
     void record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, VkExtent2D screen,
                 const Overlay& overlay);

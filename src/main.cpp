@@ -5,16 +5,24 @@
 // Der dedizierte Server ist ein eigenes Programm: best3dgame_server.exe (siehe src/server/main.cpp).
 //
 // Steuerung: WASD = laufen, Maus = umsehen, Shift = sprinten, Leertaste = springen,
-//            Tab = Spielerliste (online), Esc = Pausemenü. Oben links: FPS und Verbindung.
+//            C = Charakter (Ausrüstung und Tasche), Tab = Spielerliste (online), Esc = Pausemenü.
+//            Oben links: FPS und Verbindung.
 //
 // Optionen:
 //   --connect HOST[:PORT] direkt mit einem Server verbinden
 //   --name NAME           Spielername
+//   --key HEX32           Spielerschlüssel (Spielstand auf dem Server) statt des gespeicherten
 //
 // Entwickler-Optionen:
 //   --frames N            N Frames rendern und beenden, Fehler auf stderr (startet ohne --menu lokal)
 //   --menu                im Testmodus Menüs zeigen (Hauptmenü bzw. Pausemenü)
-//   --bot                 Figur läuft selbstständig im Kreis (Netzwerktests)
+//   --bot                 Figur läuft selbstständig im Kreis und tauscht Ausrüstung (Netzwerktests)
+//   --character           mit offener Charakteransicht starten
+//   --chop                ständig mit der Axt zuschlagen (Tests des Bäumefällens)
+//   --equip ID,ID,...     lokal diese Gegenstände anlegen (IDs aus src/game/Equipment.cpp)
+//   --aa 1|2|4            Kantenglättung (MSAA) für diesen Start, 1 = aus
+//   --shadows 0|1         Raytracing-Schatten für diesen Start aus/an
+//   --novsync             Bildrate nicht an den Monitor binden (Leistung messen)
 //   --screenshot DATEI    letzten Frame als BMP speichern (zusammen mit --frames)
 //   --pos X Z             Startposition in Metern (online: Wunsch an den Server)
 //   --view YAW PITCH      Blickrichtung beim Start in Grad
@@ -42,6 +50,16 @@ int main() {
             options.screenshotPath = arg(++i);
         } else if (strcmp(a, "--bot") == 0) {
             options.bot = true;
+        } else if (strcmp(a, "--character") == 0) {
+            options.character = true;
+        } else if (strcmp(a, "--chop") == 0) {
+            options.autoChop = true;
+        } else if (strcmp(a, "--equip") == 0) {
+            for (const char* p = arg(++i); *p;) {
+                options.equip.push_back(atoi(p));
+                while (*p && *p != ',') ++p;
+                if (*p == ',') ++p;
+            }
         } else if (strcmp(a, "--menu") == 0) {
             options.showMenu = true;
         } else if (strcmp(a, "--pos") == 0) {
@@ -55,6 +73,14 @@ int main() {
             options.connectAddress = arg(++i);
         } else if (strcmp(a, "--name") == 0) {
             options.playerName = arg(++i);
+        } else if (strcmp(a, "--novsync") == 0) {
+            options.vsync = false;
+        } else if (strcmp(a, "--shadows") == 0) {
+            options.shadows = atoi(arg(++i));
+        } else if (strcmp(a, "--aa") == 0) {
+            options.msaa = atoi(arg(++i));
+        } else if (strcmp(a, "--key") == 0) {
+            options.playerKey = arg(++i);
         }
     }
 

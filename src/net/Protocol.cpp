@@ -6,6 +6,9 @@
 #include <type_traits>
 
 static_assert(std::endian::native == std::endian::little, "Protokoll schreibt Little Endian direkt");
+// Größte Nachrichten: volle Spielerliste mit Ausrüstung, Wald
+static_assert(5 + 1 + kMaxPlayers * (3 + kMaxNameBytes + 2 * kEquipSlotCount) <= kMaxPacketSize);
+static_assert(5 + 4 + 2 + kMaxForestTrees / 8 + 1 + 64 * 3 + 1 + 32 * 3 <= kMaxPacketSize);
 
 namespace {
 
@@ -135,6 +138,7 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                 w.u16(m.version);
                 w.u32(m.nonce);
                 w.str(m.name, kMaxNameBytes);
+                w.str(m.playerKey, 64);
                 w.u8(m.wantsSpawn ? 1 : 0);
                 w.f32(m.spawnX);
                 w.f32(m.spawnZ);
@@ -151,6 +155,19 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                     w.f32(c.yaw);
                     w.f32(c.pitch);
                     w.u8(c.buttons);
+                }
+                size_t actions = std::min<size_t>(m.actions.size(), kMaxInventoryActions);
+                w.u8((uint8_t)actions);
+                for (size_t i = 0; i < actions; ++i) {
+                    const InventoryAction& a = m.actions[i];
+                    w.u32(a.sequence);
+                    w.u8((uint8_t)a.kind);
+                    if (a.kind == InventoryAction::Kind::Chop) {
+                        w.u16(a.tree);
+                    } else {
+                        w.u8(a.from);
+                        w.u8(a.to);
+                    }
                 }
                 return w.take();
             } else {
@@ -173,6 +190,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
         if (r.ok() && m.version != kProtocolVersion) return m; // Rest nicht lesen, Server lehnt ab
         m.nonce = r.u32();
         m.name = r.str();
+        m.playerKey = r.str();
         m.wantsSpawn = r.u8() != 0;
         m.spawnX = r.f32();
         m.spawnZ = r.f32();
@@ -190,6 +208,21 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
             c.yaw = r.f32();
             c.pitch = r.f32();
             c.buttons = r.u8();
+        }
+        int actions = r.u8();
+        if (actions > kMaxInventoryActions) return std::nullopt;
+        m.actions.resize(actions);
+        for (InventoryAction& a : m.actions) {
+            a.sequence = r.u32();
+            uint8_t kind = r.u8();
+            if (kind > (uint8_t)InventoryAction::Kind::Chop) return std::nullopt;
+            a.kind = (InventoryAction::Kind)kind;
+            if (a.kind == InventoryAction::Kind::Chop) {
+                a.tree = r.u16();
+            } else {
+                a.from = r.u8();
+                a.to = r.u8();
+            }
         }
         return finish<ClientMessage>(r, std::move(m));
     }
@@ -215,6 +248,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u8(m.maxPlayers);
                 w.str(m.serverName, 64);
                 w.state(m.spawn);
+                w.u8(m.returning ? 1 : 0);
                 return w.take();
             } else if constexpr (std::is_same_v<T, RejectMsg>) {
                 Writer w(MessageType::Reject);
@@ -230,6 +264,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 for (size_t i = 0; i < count; ++i) {
                     w.u8(m.players[i].id);
                     w.state(m.players[i].state);
+                    w.u8(m.players[i].chops);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, PlayerListMsg>) {
@@ -240,6 +275,34 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8(m.players[i].id);
                     w.u8(m.players[i].color);
                     w.str(m.players[i].name, kMaxNameBytes);
+                    for (ItemId item : m.players[i].equipment) w.u16(item);
+                }
+                return w.take();
+            } else if constexpr (std::is_same_v<T, InventoryMsg>) {
+                Writer w(MessageType::Inventory);
+                w.u32(m.ackAction);
+                w.u32(m.revision);
+                w.u32(m.grants);
+                for (ItemId item : m.inventory.slots) w.u16(item);
+                for (uint16_t count : m.inventory.counts) w.u16(count);
+                return w.take();
+            } else if constexpr (std::is_same_v<T, ForestMsg>) {
+                Writer w(MessageType::Forest);
+                w.u32(m.revision);
+                const uint16_t trees = std::min<uint16_t>(m.treeCount, kMaxForestTrees);
+                w.u16(trees);
+                for (size_t i = 0; i < (size_t)(trees + 7) / 8; ++i) w.u8(i < m.felled.size() ? m.felled[i] : 0);
+                const size_t damaged = std::min<size_t>(m.damaged.size(), 64);
+                w.u8((uint8_t)damaged);
+                for (size_t i = 0; i < damaged; ++i) {
+                    w.u16(m.damaged[i].tree);
+                    w.u8(m.damaged[i].hits);
+                }
+                const size_t falls = std::min<size_t>(m.falls.size(), 32);
+                w.u8((uint8_t)falls);
+                for (size_t i = 0; i < falls; ++i) {
+                    w.u16(m.falls[i].tree);
+                    w.u8(m.falls[i].direction);
                 }
                 return w.take();
             } else {
@@ -265,6 +328,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.maxPlayers = r.u8();
         m.serverName = r.str();
         m.spawn = r.state();
+        m.returning = r.u8() != 0;
         return finish<ServerMessage>(r, std::move(m));
     }
     case MessageType::Reject:
@@ -280,6 +344,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         for (SnapshotPlayer& p : m.players) {
             p.id = r.u8();
             p.state = r.state();
+            p.chops = r.u8();
         }
         return finish<ServerMessage>(r, std::move(m));
     }
@@ -292,6 +357,35 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             p.id = r.u8();
             p.color = r.u8();
             p.name = r.str();
+            for (ItemId& item : p.equipment) item = r.u16();
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Inventory: {
+        InventoryMsg m;
+        m.ackAction = r.u32();
+        m.revision = r.u32();
+        m.grants = r.u32();
+        for (ItemId& item : m.inventory.slots) item = r.u16();
+        for (uint16_t& count : m.inventory.counts) count = r.u16();
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Forest: {
+        ForestMsg m;
+        m.revision = r.u32();
+        m.treeCount = r.u16();
+        if (m.treeCount > kMaxForestTrees) return std::nullopt;
+        m.felled.resize((size_t)(m.treeCount + 7) / 8);
+        for (uint8_t& b : m.felled) b = r.u8();
+        m.damaged.resize(r.u8());
+        for (Forest::Damage& d : m.damaged) {
+            d.tree = r.u16();
+            d.hits = r.u8();
+        }
+        m.falls.resize(r.u8());
+        for (Forest::Fall& f : m.falls) {
+            f.tree = r.u16();
+            f.direction = r.u8();
         }
         return finish<ServerMessage>(r, std::move(m));
     }

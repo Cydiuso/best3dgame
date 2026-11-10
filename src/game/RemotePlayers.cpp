@@ -59,7 +59,10 @@ void RemotePlayers::onSnapshot(const SnapshotMsg& snapshot) {
         if (!r.valid) {
             r.current = p.state;
             r.valid = true;
+        } else if (p.chops != r.chops) {
+            r.animation.startChop();
         }
+        r.chops = p.chops;
     }
     // Wer im Snapshot fehlt, ist nicht mehr da
     std::erase_if(remotes_, [&](const auto& entry) { return !present.contains(entry.first); });
@@ -104,11 +107,7 @@ void RemotePlayers::update(float frameTime) {
         if (b->tick != a->tick) t = (float)std::clamp((renderTick - a->tick) / (double)(b->tick - a->tick), 0.0, 1.0);
         r.current = interpolate(a->state, b->state, t);
 
-        // Schritte passend zur Geschwindigkeit
-        float speed = r.current.horizontalSpeed();
-        r.walkPhase = std::remainder(r.walkPhase + speed * frameTime * 2.4f, 2.0f * kPi);
-        float target = r.current.onGround ? std::clamp(speed / 5.0f, 0.0f, 1.0f) : 0.0f;
-        r.walkAmount += (target - r.walkAmount) * (1.0f - std::exp(-10.0f * frameTime));
+        r.animation.update(r.current, frameTime);
 
         const PlayerInfo* info = findInfo(roster_, id);
         shown_.push_back({
@@ -123,14 +122,15 @@ void RemotePlayers::update(float frameTime) {
 void RemotePlayers::appendMeshes(MeshData& mesh) const {
     for (const Shown& s : shown_) {
         const Remote& r = remotes_.at(s.id);
+        const PlayerInfo* info = findInfo(roster_, s.id);
         appendPlayerModel(mesh, {
             .feet = r.current.feet,
             .yaw = r.current.yaw,
             .pitch = r.current.pitch,
-            .walkPhase = r.walkPhase,
-            .walkAmount = r.walkAmount,
-            .inAir = !r.current.onGround,
-            .shirtColor = linearColorFromHex(s.color),
+            .animation = r.animation,
+            .shirtColor = s.color,
+            .look = info ? info->color : s.id,
+            .equipment = info ? info->equipment : EquipmentIds{},
         });
     }
 }

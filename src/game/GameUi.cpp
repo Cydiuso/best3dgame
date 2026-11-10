@@ -1,4 +1,4 @@
-// Oberfläche des Spiels: Hauptmenü, Verbindungsaufbau, Pausemenü und HUD.
+// Oberfläche des Spiels: Hauptmenü, Verbindungsaufbau, Pausemenü, Charakteransicht und HUD.
 
 #include <windows.h>
 
@@ -7,7 +7,9 @@
 #include <format>
 
 #include "game/Game.h"
+#include "game/ItemIcons.h"
 #include "game/PlayerModel.h"
+#include "game/TreeModels.h"
 
 namespace {
 constexpr float kNameTagRange = 70.0f; // m, weiter weg verschwindet das Schild im Nebel
@@ -66,7 +68,7 @@ void Game::drawMainMenu() {
 
     const float m = 20 * s, bh = 30 * s, gap = 10 * s;
     const float pw = std::min(W - 32 * s, 460 * s);
-    const float ph = 2 * m + 5 * bh + 2 * gap + 2 * 1.6f * gap + Overlay::lineHeight(s) + 0.6f * gap;
+    const float ph = 2 * m + 7 * bh + 3 * gap + 3 * 1.6f * gap + Overlay::lineHeight(s) + 0.6f * gap;
     const float px = (W - pw) * 0.5f;
     panel(o, px, y, pw, ph, s);
 
@@ -83,6 +85,11 @@ void Game::drawMainMenu() {
     submit |= ui_.textField("Name  ", nameInput_, kMaxNameBytes, x, cy, w, bh);
     cy += bh + gap;
     if (ui_.button("Verbinden", x, cy, w, bh) || submit) startOnline();
+    cy += bh + gap * 1.6f;
+
+    if (ui_.button(msaaLabel(), x, cy, w, bh)) cycleMsaa();
+    cy += bh + gap;
+    if (ui_.button(shadowsLabel(), x, cy, w, bh)) toggleShadows();
     cy += bh + gap * 1.6f;
 
     if (ui_.button("Beenden", x, cy, w, bh)) window_.requestClose();
@@ -133,7 +140,7 @@ void Game::drawPauseMenu() {
 
     o.rect(0, 0, W, H, 0x00000068);
     const bool online = mode_ == Mode::Online;
-    const float pw = std::min(W - 32 * s, 420 * s), ph = (online ? 214 : 194) * s;
+    const float pw = std::min(W - 32 * s, 420 * s), ph = (online ? 334 : 314) * s;
     const float px = (W - pw) * 0.5f, py = (H - ph) * 0.5f;
     panel(o, px, py, pw, ph, s);
 
@@ -153,6 +160,12 @@ void Game::drawPauseMenu() {
     const float x = px + 20 * s, w = pw - 40 * s, bh = 30 * s, gap = 10 * s;
     bool resume = ui_.button("Weiterspielen", x, cy, w, bh);
     cy += bh + gap;
+    bool character = ui_.button("Charakter (C)", x, cy, w, bh);
+    cy += bh + gap;
+    bool msaa = ui_.button(msaaLabel(), x, cy, w, bh);
+    cy += bh + gap;
+    bool shadows = ui_.button(shadowsLabel(), x, cy, w, bh);
+    cy += bh + gap;
     bool leave = ui_.button(online ? "Verbindung trennen" : "Zum Hauptmenü", x, cy, w, bh);
     cy += bh + gap;
     bool quit = ui_.button("Spiel beenden", x, cy, w, bh);
@@ -160,8 +173,54 @@ void Game::drawPauseMenu() {
     o.textCentered(W * 0.5f, py + ph + 10 * s, "Esc: weiterspielen", UiColor::kTextDim, s);
 
     if (resume) window_.setMouseCaptured(true);
+    if (character) openCharacter();
+    if (msaa) cycleMsaa();
+    if (shadows) toggleShadows();
     if (leave) leaveSession(online ? "Verbindung getrennt." : "", false);
     if (quit) window_.requestClose();
+}
+
+// ---------------------------------------------------------------------------
+// Charakteransicht
+// ---------------------------------------------------------------------------
+void Game::drawCharacterScreen() {
+    const float s = uiScale();
+    CharacterScreen::Info info{
+        .name = nameInput_,
+        .color = kPlayerColors[ownColorIndex()],
+        .subtitle = mode_ == Mode::Online ? std::format("auf {}", serverName_) : std::string("Lokales Spiel"),
+    };
+    if (mode_ == Mode::Online)
+        for (const PlayerInfo& p : remotes_.roster())
+            if (p.id == net_.playerId()) info.name = p.name; // so, wie der Server ihn vergeben hat
+    if (character_.draw(overlay_, window_.input(), inventory_, info, s, (float)window_.clientWidth(),
+                        (float)window_.clientHeight(), time_))
+        closeCharacter();
+}
+
+// Die eigene Figur sieht man nur in der Charakteransicht (sonst steckt die Kamera im Kopf)
+void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
+    ownAnimation_.update(player_.state(), frameTime);
+    ownAnimation_.chop = swing_; // der Hieb kommt aus der Spiellogik (updateChopping)
+    shadowIndices_ = SIZE_MAX;
+
+    const uint8_t color = ownColorIndex();
+    const PlayerPose pose{
+        .feet = firstPerson.position - Vec3{0, kPlayerEyeHeight, 0},
+        .yaw = firstPerson.yaw,
+        .pitch = 0,
+        .animation = ownAnimation_,
+        .shirtColor = kPlayerColors[color],
+        .look = color,
+        .equipment = inventory_.view().equipment(),
+    };
+    if (character_.blend() < 0.3f) {
+        // Ich-Perspektive: nur die Axt in der Hand, ohne Schatten (die eigene Figur sieht man ja auch nicht)
+        shadowIndices_ = dynamicObjects_.indices.size();
+        appendFirstPersonTool(dynamicObjects_, firstPerson, pose);
+        return;
+    }
+    appendPlayerModel(dynamicObjects_, pose);
 }
 
 // ---------------------------------------------------------------------------
@@ -188,13 +247,50 @@ void Game::drawHud(const Camera& camera) {
     float hintAge = time_ - playingSince_;
     if (hintAge < 10.0f && window_.input().isMouseCaptured()) {
         float a = std::clamp(10.0f - hintAge, 0.0f, 1.0f);
-        std::string hint = mode_ == Mode::Online ? "WASD laufen · Shift sprinten · Leertaste springen · Tab Spieler · Esc Menü"
-                                                 : "WASD laufen · Shift sprinten · Leertaste springen · Esc Menü";
+        std::string hint = mode_ == Mode::Online
+                               ? "WASD laufen · Shift sprinten · Leertaste springen · Linksklick Axt · C Charakter · Tab Spieler · Esc Menü"
+                               : "WASD laufen · Shift sprinten · Leertaste springen · Linksklick Axt · C Charakter · Esc Menü";
         o.textCentered((float)window_.clientWidth() * 0.5f, H - 40 * s, hint, withAlpha(UiColor::kText, a), s);
+    }
+    if (window_.input().isMouseCaptured() && !character_.isOpen()) drawChopTarget(s);
+
+    // unten rechts: Holz in der Tasche
+    if (const int wood = countItem(inventory_.view(), kItemWood); wood > 0 && character_.blend() < 0.5f) {
+        const float W = (float)window_.clientWidth();
+        const std::string text = std::format("{}", wood);
+        const float px = 2 * s, icon = kItemIconPixels * px;
+        const float w = icon + 8 * s + Overlay::textWidth(text, s) + 14 * s;
+        const float x = W - w - 10 * s, y = H - icon - 22 * s;
+        o.rect(x, y, w, icon + 12 * s, 0x00000070);
+        drawItemIcon(o, *findItem(kItemWood), x + 6 * s, y + 6 * s, px);
+        o.text(x + icon + 14 * s, y + 6 * s + (icon - lh) * 0.5f, text, UiColor::kText, s);
     }
 
     drawNotices();
     if (mode_ == Mode::Online && window_.input().isKeyDown(VK_TAB)) drawPlayerList();
+}
+
+// Fadenkreuz mit der Axt; zielt es auf einen Baum in Reichweite: Art und wie viele Hiebe noch fehlen
+void Game::drawChopTarget(float s) {
+    if (inventory_.view().slots[kSlotTool] != kItemAxe) return;
+    Overlay& o = overlay_;
+    const float cx = (float)window_.clientWidth() * 0.5f, cy = (float)window_.clientHeight() * 0.5f;
+    const int target = forest_.findTarget(*world_, player_.state().feet, player_.camera().yaw);
+    const uint32_t color = target >= 0 ? 0xFFFFFFE0 : 0xFFFFFF70;
+    o.rect(cx - 1 * s, cy - 5 * s, 2 * s, 10 * s, color);
+    o.rect(cx - 5 * s, cy - 1 * s, 10 * s, 2 * s, color);
+    if (target < 0) return;
+
+    const Tree& t = world_->trees()[(size_t)target];
+    const int need = hitsToFell(t);
+    const int done = std::min(need, forest_.hits(target) + (mode_ == Mode::Online ? inventory_.pendingChops(target) : 0));
+    const float lh = Overlay::lineHeight(s);
+    const float y = cy + 22 * s, w = 110 * s, h = 6 * s;
+    o.textCentered(cx, y, treeSpeciesName(t), UiColor::kText, s);
+    o.rect(cx - w * 0.5f - 1 * s, y + lh + 4 * s - 1 * s, w + 2 * s, h + 2 * s, 0x000000A0);
+    o.rect(cx - w * 0.5f, y + lh + 4 * s, w * (float)done / (float)need, h, 0xD9B47EFF);
+    o.textCentered(cx, y + lh + h + 8 * s, done > 0 ? std::format("{} von {} Hieben", done, need) : std::string("Linksklick: fällen"),
+                   UiColor::kTextDim, s);
 }
 
 void Game::drawNameTags(const Camera& camera) {

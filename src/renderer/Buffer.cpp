@@ -20,8 +20,14 @@ GpuBuffer createBuffer(const VulkanContext& ctx, VkDeviceSize size, VkBufferUsag
 
     VkMemoryRequirements req;
     vkGetBufferMemoryRequirements(device, b.buffer, &req);
+    // Buffer, deren GPU-Adresse gebraucht wird (Raytracing), brauchen dafür eigens markierten Speicher
+    const VkMemoryAllocateFlagsInfo flagsInfo{
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO,
+        .flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT,
+    };
     const VkMemoryAllocateInfo allocInfo{
         .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .pNext = (usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) ? &flagsInfo : nullptr,
         .allocationSize = req.size,
         .memoryTypeIndex = ctx.findMemoryType(req.memoryTypeBits, memoryProperties),
     };

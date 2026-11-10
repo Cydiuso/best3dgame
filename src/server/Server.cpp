@@ -15,6 +15,8 @@ namespace {
 constexpr double kClientTimeout = 10.0; // s ohne Paket -> Verbindung gilt als verloren
 constexpr float  kMaxCredit = 12.0f;    // höchstens so viele Befehle auf Vorrat (200 ms)
 constexpr int    kPlayerListInterval = kTickRate; // jede Sekunde
+constexpr int    kAutosaveInterval = 60 * kTickRate; // jede Minute
+constexpr float  kChopTolerance = 0.75f; // m mehr Reichweite als beim Client (Verzögerung, Interpolation)
 
 double nowSeconds() {
     using namespace std::chrono;
@@ -31,12 +33,14 @@ void serverLog(std::format_string<Args...> fmt, Args&&... args) {
 
 } // namespace
 
-Server::Server(const ServerConfig& config)
+Server::Server(const ServerConfig& config, WorldStore& store)
     : config_(config),
-      world_(config.seed),
+      store_(store),
+      world_(store.seed()),
       clients_((size_t)std::clamp(config.maxPlayers, 1, kMaxPlayers)),
       rng_((uint64_t)std::chrono::steady_clock::now().time_since_epoch().count()) {
     config_.maxPlayers = (int)clients_.size();
+    forest_.reset(world_.trees().size());
 }
 
 void Server::queueConsoleLine(std::string line) {
@@ -50,9 +54,11 @@ int Server::run() {
         logInfo("FEHLER: {}", error);
         return 1;
     }
-    serverLog("\"{}\" läuft auf UDP-Port {} | Seed {} | max. {} Spieler", config_.name, config_.port, config_.seed,
+    serverLog("\"{}\" läuft auf UDP-Port {} | Seed {} | max. {} Spieler", config_.name, config_.port, store_.seed(),
               config_.maxPlayers);
-    serverLog("Befehle: status, kick <id|name>, quit   (Strg+C beendet ebenfalls)");
+    serverLog("Welt: {} ({} Spieler gespeichert)", pathToUtf8(store_.dir()), store_.playerCount());
+    loadForest(nowSeconds());
+    serverLog("Befehle: status, save, kick <id|name>, quit   (Strg+C beendet ebenfalls)");
 
     double nextTick = nowSeconds();
     while (!stop_) {
@@ -72,8 +78,14 @@ int Server::run() {
     }
 
     serverLog("Server wird beendet.");
-    for (Client& c : clients_)
-        if (c.active) dropClient(c, "Der Server wurde beendet.", true);
+    saveForest(nowSeconds());
+    int saved = 0;
+    for (Client& c : clients_) {
+        if (!c.active) continue;
+        dropClient(c, "Der Server wurde beendet.", true); // speichert
+        ++saved;
+    }
+    serverLog("{} Spielstände gespeichert in {}", saved, pathToUtf8(store_.dir()));
     return 0;
 }
 
@@ -113,6 +125,11 @@ void Server::handleConnect(const NetAddress& from, const ConnectMsg& msg, double
         return;
     }
 
+    if (!isValidPlayerKey(msg.playerKey)) {
+        send(from, RejectMsg{"Ungültiger Spielerschlüssel."});
+        return;
+    }
+
     if (Client* existing = findClient(from)) {
         if (existing->nonce == msg.nonce) { // Welcome ging verloren -> erneut schicken
             existing->lastHeard = now;
@@ -121,6 +138,10 @@ void Server::handleConnect(const NetAddress& from, const ConnectMsg& msg, double
         }
         dropClient(*existing, "hat sich neu verbunden", false); // neuer Versuch von derselben Adresse
     }
+    // Derselbe Spieler ist schon da (anderer Rechner oder alte Verbindung nach Absturz): die alte ersetzen
+    for (Client& other : clients_)
+        if (other.active && other.key == msg.playerKey)
+            dropClient(other, "Mit diesem Spieler hat sich jemand an anderer Stelle angemeldet.", true);
 
     auto slot = std::ranges::find_if(clients_, [](const Client& c) { return !c.active; });
     if (slot == clients_.end()) {
@@ -133,12 +154,19 @@ void Server::handleConnect(const NetAddress& from, const ConnectMsg& msg, double
     std::string name = sanitizeName(msg.name);
     if (name.empty()) name = std::format("Spieler {}", id + 1);
 
-    // Startpunkt: Lichtung um den Ursprung, nicht in einem Baum
+    // Spielstand laden (falls der Spieler schon einmal hier war)
+    const std::optional<PlayerRecord> record = store_.loadPlayer(msg.playerKey);
+
+    // Startpunkt: gespeicherte Position, sonst Lichtung um den Ursprung, nicht in einem Baum
     float x, z, yaw;
     if (msg.wantsSpawn) {
         x = msg.spawnX;
         z = msg.spawnZ;
         yaw = msg.spawnYaw;
+    } else if (record && record->hasPosition) {
+        x = record->feet.x;
+        z = record->feet.z;
+        yaw = record->yaw;
     } else {
         float angle = rng_.range(0.0f, 2.0f * kPi);
         float radius = rng_.range(1.5f, 6.0f);
@@ -158,22 +186,33 @@ void Server::handleConnect(const NetAddress& from, const ConnectMsg& msg, double
     c.nonce = msg.nonce;
     c.state = spawnPlayerState(world_, p.x, p.z, yaw);
     c.credit = 4;
+    c.inventory = record ? record->inventory : starterInventory();
+    c.inventoryDirty = true;
+    c.key = msg.playerKey;
+    c.returning = record.has_value();
+    c.earlierPlaySeconds = record ? record->playSeconds : 0.0;
+    c.firstSeen = record && !record->firstSeen.empty() ? record->firstSeen : localTimestamp();
     c.lastHeard = c.joinedAt = now;
+    if (!record) savePlayer(c, now); // neuer Spieler: gleich anlegen
     playerListDirty_ = true;
+    forestDirty_ = true; // damit der Neue den Wald gleich richtig sieht
 
     send(from, welcomeFor(c, id));
-    serverLog("{} ({}) ist beigetreten [ID {}] - {}/{} Spieler", c.name, from.toString(), id, activeCount(),
-              config_.maxPlayers);
+    serverLog("{} ({}) ist beigetreten [ID {}] - {}/{} Spieler - {}", c.name, from.toString(), id, activeCount(),
+              config_.maxPlayers,
+              record ? std::format("Spielstand geladen, Position ({:.0f}, {:.0f})", c.state.feet.x, c.state.feet.z)
+                     : std::string("neu in dieser Welt"));
 }
 
 WelcomeMsg Server::welcomeFor(const Client& client, uint8_t id) const {
     return WelcomeMsg{
         .playerId = id,
-        .worldSeed = config_.seed,
+        .worldSeed = store_.seed(),
         .serverTick = tick_,
         .maxPlayers = (uint8_t)config_.maxPlayers,
         .serverName = config_.name,
         .spawn = client.state,
+        .returning = client.returning,
     };
 }
 
@@ -192,6 +231,70 @@ void Server::handleInput(Client& client, const InputMsg& msg, double now) {
         client.lastSequence = cmd.sequence;
         client.credit -= 1.0f;
     }
+
+    handleInventoryActions(client, msg.actions, now);
+}
+
+void Server::handleInventoryActions(Client& client, const std::vector<InventoryAction>& actions, double now) {
+    // Streng der Reihe nach; Wiederholungen bereits verarbeiteter Aktionen überspringen
+    for (const InventoryAction& a : actions) {
+        if (a.sequence != client.lastAction + 1) continue;
+        client.lastAction = a.sequence;
+        client.inventoryDirty = true; // bestätigen, auch wenn die Aktion ungültig war
+
+        if (a.kind == InventoryAction::Kind::Chop) {
+            handleChop(client, a.tree, now);
+            continue;
+        }
+        const EquipmentIds before = client.inventory.equipment();
+        if (!moveItem(client.inventory, a.from, a.to)) continue;
+        ++client.inventoryRevision;
+        if (client.inventory.equipment() != before) playerListDirty_ = true; // Aussehen hat sich geändert
+    }
+}
+
+void Server::handleChop(Client& client, int tree, double now) {
+    // Nur mit Axt in der Hand, nah genug an einem stehenden Baum und nicht schneller als die Animation
+    if (client.inventory.slots[kSlotTool] != kItemAxe || !forest_.standing(tree)) return;
+    const Tree& t = world_.trees()[(size_t)tree];
+    if (chopDistance(t, client.state.feet) > kChopReach + kChopTolerance) return;
+    if (client.chopCredit < 1.0f) return;
+    client.chopCredit -= 1.0f;
+    ++client.chops;
+    forestDirty_ = true;
+
+    // Fallrichtung: vom Spieler weg
+    const float fallYaw = std::atan2(t.x - client.state.feet.x, -(t.z - client.state.feet.z));
+    if (!forest_.chop(tree, t, now, fallYaw)) return;
+
+    const int wood = woodFromTree(t);
+    const int added = addItem(client.inventory, kItemWood, wood);
+    if (added > 0) {
+        ++client.inventoryRevision;
+        ++client.inventoryGrants;
+    }
+    serverLog("{} hat einen Baum gefällt (#{}) und {} Holz bekommen{}", client.name, tree, added,
+              added < wood ? " - Tasche voll" : "");
+}
+
+void Server::loadForest(double now) {
+    const auto felled = store_.loadForest(world_.trees().size());
+    for (const Forest::FelledTree& f : felled) forest_.restoreFelled(f.tree, f.regrowIn, now);
+    if (!felled.empty()) serverLog("Wald: {} gefällte Bäume geladen", felled.size());
+}
+
+bool Server::saveForest(double now) {
+    std::string error;
+    if (store_.saveForest(forest_.felledTrees(now), world_.trees().size(), error)) return true;
+    serverLog("FEHLER beim Speichern des Waldes: {}", error);
+    return false;
+}
+
+void Server::sendForest(double now) {
+    forestDirty_ = false;
+    ForestMsg msg{.revision = forest_.revision(), .treeCount = (uint16_t)forest_.size()};
+    forest_.exportState(now, msg.felled, msg.damaged, msg.falls);
+    sendToAll(msg);
 }
 
 void Server::tick(double now) {
@@ -200,17 +303,28 @@ void Server::tick(double now) {
     for (Client& c : clients_) {
         if (!c.active) continue;
         c.credit = std::min(c.credit + 1.0f, kMaxCredit);
+        c.chopCredit = std::min(c.chopCredit + kTickDt / (kChopInterval * 0.85f), 2.0f);
         if (now - c.lastHeard > kClientTimeout) dropClient(c, "Zeitüberschreitung", true);
     }
+    if (tick_ % kTickRate == 0 && forest_.update(now)) forestDirty_ = true; // Nachwachsen
+
+    // Inventar: sofort nach Änderungen, sonst jede Sekunde zur Sicherheit (Pakete können verloren gehen)
+    for (Client& c : clients_)
+        if (c.active && (c.inventoryDirty || tick_ % kPlayerListInterval == kPlayerListInterval / 2)) sendInventory(c);
 
     if (tick_ % kSnapshotInterval == 0) sendSnapshots(now);
+    if (tick_ % kAutosaveInterval == 0) {
+        saveAll(now);
+        saveForest(now);
+    }
     if (playerListDirty_ || tick_ % kPlayerListInterval == 0) sendPlayerList();
+    if (forestDirty_ || tick_ % kPlayerListInterval == kPlayerListInterval / 4) sendForest(now);
 }
 
 void Server::sendSnapshots(double now) {
     SnapshotMsg snapshot{.serverTick = tick_};
     for (size_t i = 0; i < clients_.size(); ++i)
-        if (clients_[i].active) snapshot.players.push_back({(uint8_t)i, clients_[i].state});
+        if (clients_[i].active) snapshot.players.push_back({(uint8_t)i, clients_[i].state, clients_[i].chops});
     if (snapshot.players.empty()) return;
 
     for (const Client& c : clients_) {
@@ -227,12 +341,24 @@ void Server::sendPlayerList() {
     playerListDirty_ = false;
     PlayerListMsg list;
     for (size_t i = 0; i < clients_.size(); ++i)
-        if (clients_[i].active) list.players.push_back({(uint8_t)i, clients_[i].color, clients_[i].name});
+        if (clients_[i].active)
+            list.players.push_back({(uint8_t)i, clients_[i].color, clients_[i].name, clients_[i].inventory.equipment()});
     sendToAll(list);
+}
+
+void Server::sendInventory(Client& client) {
+    client.inventoryDirty = false;
+    send(client.address, InventoryMsg{
+                             .ackAction = client.lastAction,
+                             .revision = client.inventoryRevision,
+                             .grants = client.inventoryGrants,
+                             .inventory = client.inventory,
+                         });
 }
 
 void Server::dropClient(Client& client, const std::string& reason, bool notify) {
     if (!client.active) return;
+    savePlayer(client, nowSeconds());
     if (notify) {
         // Nachricht ist unzuverlässig, daher mehrfach
         for (int i = 0; i < 3; ++i) send(client.address, ServerDisconnectMsg{reason});
@@ -241,6 +367,30 @@ void Server::dropClient(Client& client, const std::string& reason, bool notify) 
     playerListDirty_ = true;
     serverLog("{} hat den Server verlassen ({}) - {}/{} Spieler", client.name, reason, activeCount(),
               config_.maxPlayers);
+}
+
+bool Server::savePlayer(const Client& client, double now) {
+    PlayerRecord record{
+        .name = client.name,
+        .hasPosition = true,
+        .feet = client.state.feet,
+        .yaw = client.state.yaw,
+        .inventory = client.inventory,
+        .playSeconds = client.earlierPlaySeconds + (now - client.joinedAt),
+        .firstSeen = client.firstSeen,
+        .lastSeen = localTimestamp(),
+    };
+    std::string error;
+    if (store_.savePlayer(client.key, record, error)) return true;
+    serverLog("FEHLER beim Speichern von {}: {}", client.name, error);
+    return false;
+}
+
+int Server::saveAll(double now) {
+    int saved = 0;
+    for (const Client& c : clients_)
+        if (c.active && savePlayer(c, now)) ++saved;
+    return saved;
 }
 
 void Server::executeConsoleCommands() {
@@ -258,9 +408,16 @@ void Server::executeConsoleCommands() {
 
         if (command == "quit" || command == "exit" || command == "stop") {
             stop_ = true;
+        } else if (command == "save") {
+            saveForest(nowSeconds());
+            int saved = saveAll(nowSeconds());
+            serverLog("{} Spielstände gespeichert in {}", saved, pathToUtf8(store_.dir()));
         } else if (command == "status" || command == "list") {
-            serverLog("{} | Port {} | Seed {} | {}/{} Spieler", config_.name, config_.port, config_.seed,
+            serverLog("{} | Port {} | Seed {} | {}/{} Spieler", config_.name, config_.port, store_.seed(),
                       activeCount(), config_.maxPlayers);
+            serverLog("Welt: {} | angelegt {} | {} Spieler gespeichert | {} von {} Bäumen gefällt",
+                      pathToUtf8(store_.dir()), store_.info().created, store_.playerCount(),
+                      forest_.felledTrees(nowSeconds()).size(), forest_.size());
             double now = nowSeconds();
             for (size_t i = 0; i < clients_.size(); ++i) {
                 const Client& c = clients_[i];
@@ -279,7 +436,7 @@ void Server::executeConsoleCommands() {
             if (target) dropClient(*target, "Vom Server entfernt", true);
             else serverLog("Kein Spieler \"{}\" gefunden.", who);
         } else if (command == "help" || command == "?") {
-            serverLog("Befehle: status, kick <id|name>, quit");
+            serverLog("Befehle: status, save, kick <id|name>, quit");
         } else {
             serverLog("Unbekannter Befehl \"{}\" - help zeigt alle Befehle.", command);
         }

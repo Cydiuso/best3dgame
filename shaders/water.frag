@@ -1,6 +1,10 @@
-#version 450
+#version 460
 #extension GL_GOOGLE_include_directive : require
+#ifdef RAY_SHADOWS
+#extension GL_EXT_ray_query : require // Schattenstrahlen (shadow.glsl)
+#endif
 #include "common.glsl"
+#include "shadow.glsl"
 
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
@@ -40,7 +44,7 @@ void main() {
     vec3 col = mix(body, skyColor(r), fresnel);
 
     // Sonnenglitzern
-    col += kSunColor * pow(max(dot(r, scene.sunDir.xyz), 0.0), 400.0) * 4.0;
+    col += kSunColor * pow(max(dot(r, scene.sunDir.xyz), 0.0), 400.0) * 4.0 * sunVisibility(vWorld, vec3(0.0, 1.0, 0.0), 0.05);
 
     float alpha = clamp(mix(0.45, 0.92, depth) + fresnel, 0.0, 1.0);
     outColor = vec4(applyFog(col, vWorld), alpha);
