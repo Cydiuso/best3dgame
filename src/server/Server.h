@@ -48,6 +48,7 @@ private:
     struct Client {
         bool        active = false;
         NetAddress  address;
+        NetAddress  localAddress;       // eigene Adresse, an die der Client schreibt (Absender der Antworten)
         uint32_t    nonce = 0;
         std::string name;
         uint8_t     color = 0;
@@ -73,7 +74,7 @@ private:
     };
 
     void receivePackets(double now);
-    void handleConnect(const NetAddress& from, const ConnectMsg& msg, double now);
+    void handleConnect(const NetAddress& from, const NetAddress& local, const ConnectMsg& msg, double now);
     void handleInput(Client& client, const InputMsg& msg, double now);
     void handleInventoryActions(Client& client, const std::vector<InventoryAction>& actions, double now);
     void handleChop(Client& client, int tree, double now);
@@ -95,7 +96,8 @@ private:
     uint8_t     freeColor() const;
     WelcomeMsg  welcomeFor(const Client& client, uint8_t id) const;
 
-    void send(const NetAddress& to, const ServerMessage& message) const;
+    void send(const NetAddress& to, const NetAddress& local, const ServerMessage& message) const;
+    void send(const Client& client, const ServerMessage& message) const;
     void sendToAll(const ServerMessage& message) const;
 
     ServerConfig        config_;

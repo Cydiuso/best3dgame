@@ -91,13 +91,13 @@ int Server::run() {
 
 void Server::receivePackets(double now) {
     uint8_t buffer[2048];
-    NetAddress from;
-    for (int n; (n = socket_.receive(from, buffer)) >= 0;) {
+    NetAddress from, local;
+    for (int n; (n = socket_.receive(from, buffer, &local)) >= 0;) {
         auto message = decodeClientMessage(std::span(buffer, (size_t)n));
         if (!message) continue;
 
         if (auto* connect = std::get_if<ConnectMsg>(&*message)) {
-            handleConnect(from, *connect, now);
+            handleConnect(from, local, *connect, now);
             continue;
         }
 
@@ -105,10 +105,11 @@ void Server::receivePackets(double now) {
         if (!client) {
             // z. B. nach einem Neustart des Servers: Client sofort informieren statt ihn warten zu lassen
             if (std::holds_alternative<InputMsg>(*message))
-                send(from, ServerDisconnectMsg{"Nicht (mehr) mit dem Server verbunden."});
+                send(from, local, ServerDisconnectMsg{"Nicht (mehr) mit dem Server verbunden."});
             continue;
         }
         client->lastHeard = now;
+        client->localAddress = local;
 
         if (auto* input = std::get_if<InputMsg>(&*message)) {
             handleInput(*client, *input, now);
@@ -118,22 +119,23 @@ void Server::receivePackets(double now) {
     }
 }
 
-void Server::handleConnect(const NetAddress& from, const ConnectMsg& msg, double now) {
+void Server::handleConnect(const NetAddress& from, const NetAddress& local, const ConnectMsg& msg, double now) {
     if (msg.version != kProtocolVersion) {
-        send(from, RejectMsg{std::format("Falsche Version: Server hat Protokoll {}, Client {}.", kProtocolVersion,
+        send(from, local, RejectMsg{std::format("Falsche Version: Server hat Protokoll {}, Client {}.", kProtocolVersion,
                                          msg.version)});
         return;
     }
 
     if (!isValidPlayerKey(msg.playerKey)) {
-        send(from, RejectMsg{"Ungültiger Spielerschlüssel."});
+        send(from, local, RejectMsg{"Ungültiger Spielerschlüssel."});
         return;
     }
 
     if (Client* existing = findClient(from)) {
         if (existing->nonce == msg.nonce) { // Welcome ging verloren -> erneut schicken
             existing->lastHeard = now;
-            send(from, welcomeFor(*existing, (uint8_t)(existing - clients_.data())));
+            existing->localAddress = local;
+            send(*existing, welcomeFor(*existing, (uint8_t)(existing - clients_.data())));
             return;
         }
         dropClient(*existing, "hat sich neu verbunden", false); // neuer Versuch von derselben Adresse
@@ -145,7 +147,7 @@ void Server::handleConnect(const NetAddress& from, const ConnectMsg& msg, double
 
     auto slot = std::ranges::find_if(clients_, [](const Client& c) { return !c.active; });
     if (slot == clients_.end()) {
-        send(from, RejectMsg{std::format("Der Server ist voll ({}/{} Spieler).", config_.maxPlayers, config_.maxPlayers)});
+        send(from, local, RejectMsg{std::format("Der Server ist voll ({}/{} Spieler).", config_.maxPlayers, config_.maxPlayers)});
         serverLog("Verbindung von {} abgelehnt: Server voll", from.toString());
         return;
     }
@@ -183,6 +185,7 @@ void Server::handleConnect(const NetAddress& from, const ConnectMsg& msg, double
     c.name = uniqueName(name);
     c.active = true;
     c.address = from;
+    c.localAddress = local;
     c.nonce = msg.nonce;
     c.state = spawnPlayerState(world_, p.x, p.z, yaw);
     c.credit = 4;
@@ -197,7 +200,7 @@ void Server::handleConnect(const NetAddress& from, const ConnectMsg& msg, double
     playerListDirty_ = true;
     forestDirty_ = true; // damit der Neue den Wald gleich richtig sieht
 
-    send(from, welcomeFor(c, id));
+    send(c, welcomeFor(c, id));
     serverLog("{} ({}) ist beigetreten [ID {}] - {}/{} Spieler - {}", c.name, from.toString(), id, activeCount(),
               config_.maxPlayers,
               record ? std::format("Spielstand geladen, Position ({:.0f}, {:.0f})", c.state.feet.x, c.state.feet.z)
@@ -333,7 +336,7 @@ void Server::sendSnapshots(double now) {
         // Haltezeit auf dem Server herausrechnen, damit der Client die reine Laufzeit misst
         snapshot.echoClientTimeMs =
             c.lastClientTimeAt > 0 ? c.lastClientTimeMs + (uint32_t)((now - c.lastClientTimeAt) * 1000.0) : 0;
-        send(c.address, snapshot);
+        send(c, snapshot);
     }
 }
 
@@ -348,7 +351,7 @@ void Server::sendPlayerList() {
 
 void Server::sendInventory(Client& client) {
     client.inventoryDirty = false;
-    send(client.address, InventoryMsg{
+    send(client, InventoryMsg{
                              .ackAction = client.lastAction,
                              .revision = client.inventoryRevision,
                              .grants = client.inventoryGrants,
@@ -361,7 +364,7 @@ void Server::dropClient(Client& client, const std::string& reason, bool notify) 
     savePlayer(client, nowSeconds());
     if (notify) {
         // Nachricht ist unzuverlässig, daher mehrfach
-        for (int i = 0; i < 3; ++i) send(client.address, ServerDisconnectMsg{reason});
+        for (int i = 0; i < 3; ++i) send(client, ServerDisconnectMsg{reason});
     }
     client.active = false;
     playerListDirty_ = true;
@@ -472,10 +475,16 @@ uint8_t Server::freeColor() const {
     return (uint8_t)(activeCount() % kPlayerColorCount);
 }
 
-void Server::send(const NetAddress& to, const ServerMessage& message) const { socket_.send(to, encode(message)); }
+void Server::send(const NetAddress& to, const NetAddress& local, const ServerMessage& message) const {
+    socket_.send(to, encode(message), &local);
+}
+
+void Server::send(const Client& client, const ServerMessage& message) const {
+    send(client.address, client.localAddress, message);
+}
 
 void Server::sendToAll(const ServerMessage& message) const {
     const std::vector<uint8_t> packet = encode(message);
     for (const Client& c : clients_)
-        if (c.active) socket_.send(c.address, packet);
+        if (c.active) socket_.send(c.address, packet, &c.localAddress);
 }

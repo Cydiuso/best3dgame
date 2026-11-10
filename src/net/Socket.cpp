@@ -4,6 +4,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <mstcpip.h>
+#include <mswsock.h>
 #include <iphlpapi.h>
 
 #ifndef SIO_UDP_CONNRESET
@@ -347,6 +348,27 @@ bool UdpSocket::open(uint16_t port, std::string& error) {
     int bufferSize = 1 << 20;
     setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&bufferSize), sizeof bufferSize);
 
+    // Zieladresse empfangener IPv6-Pakete mitliefern lassen, damit Antworten von genau dieser Adresse kommen
+    pktInfo_ = false;
+    recvMsg_ = nullptr;
+    if (ipv6) {
+        int on = 1;
+#ifdef _WIN32
+        GUID guid = WSAID_WSARECVMSG;
+        LPFN_WSARECVMSG recvMsg = nullptr;
+        DWORD fnBytes = 0;
+        if (WSAIoctl(s, SIO_GET_EXTENSION_FUNCTION_POINTER, &guid, sizeof guid, &recvMsg, sizeof recvMsg, &fnBytes,
+                     nullptr, nullptr) == 0 &&
+            recvMsg &&
+            setsockopt(s, IPPROTO_IPV6, IPV6_PKTINFO, reinterpret_cast<const char*>(&on), sizeof on) == 0) {
+            recvMsg_ = reinterpret_cast<void*>(recvMsg);
+            pktInfo_ = true;
+        }
+#else
+        pktInfo_ = setsockopt(s, IPPROTO_IPV6, IPV6_RECVPKTINFO, &on, sizeof on) == 0;
+#endif
+    }
+
     socket_ = (uintptr_t)s;
     ipv6_ = ipv6;
     return true;
@@ -357,11 +379,55 @@ void UdpSocket::close() {
     socket_ = kInvalid;
 }
 
-void UdpSocket::send(const NetAddress& to, std::span<const uint8_t> data) const {
+void UdpSocket::send(const NetAddress& to, std::span<const uint8_t> data, const NetAddress* local) const {
     if (socket_ == kInvalid) return;
     sockaddr_storage addr{};
     const AddressLength addrLen = toSockaddr(to, ipv6_, addr);
     if (addrLen == 0) return; // IPv6-Ziel, aber dieser Rechner hat kein IPv6
+
+    // Mit fester Absenderadresse (nur IPv6; IPv4-Rechner haben praktisch nie mehrere Adressen)
+    static constexpr std::array<uint8_t, 16> kUnknown{};
+    if (local && pktInfo_ && !to.isIPv4() && !local->isIPv4() && local->ip != kUnknown) {
+#ifdef _WIN32
+        WSABUF buf{(ULONG)data.size(), reinterpret_cast<CHAR*>(const_cast<uint8_t*>(data.data()))};
+        alignas(WSACMSGHDR) char control[WSA_CMSG_SPACE(sizeof(IN6_PKTINFO))] = {};
+        WSAMSG msg{};
+        msg.name = reinterpret_cast<sockaddr*>(&addr);
+        msg.namelen = addrLen;
+        msg.lpBuffers = &buf;
+        msg.dwBufferCount = 1;
+        msg.Control = {sizeof control, control};
+        WSACMSGHDR* cmsg = WSA_CMSG_FIRSTHDR(&msg);
+        cmsg->cmsg_level = IPPROTO_IPV6;
+        cmsg->cmsg_type = IPV6_PKTINFO;
+        cmsg->cmsg_len = WSA_CMSG_LEN(sizeof(IN6_PKTINFO));
+        IN6_PKTINFO info{};
+        std::memcpy(&info.ipi6_addr, local->ip.data(), 16);
+        std::memcpy(WSA_CMSG_DATA(cmsg), &info, sizeof info);
+        DWORD sent = 0;
+        if (WSASendMsg((SOCKET)socket_, &msg, 0, &sent, nullptr, nullptr) == 0) return;
+#else
+        iovec iov{const_cast<uint8_t*>(data.data()), data.size()};
+        alignas(cmsghdr) char control[CMSG_SPACE(sizeof(in6_pktinfo))] = {};
+        msghdr msg{};
+        msg.msg_name = &addr;
+        msg.msg_namelen = addrLen;
+        msg.msg_iov = &iov;
+        msg.msg_iovlen = 1;
+        msg.msg_control = control;
+        msg.msg_controllen = sizeof control;
+        cmsghdr* cmsg = CMSG_FIRSTHDR(&msg);
+        cmsg->cmsg_level = IPPROTO_IPV6;
+        cmsg->cmsg_type = IPV6_PKTINFO;
+        cmsg->cmsg_len = CMSG_LEN(sizeof(in6_pktinfo));
+        in6_pktinfo info{};
+        std::memcpy(&info.ipi6_addr, local->ip.data(), 16);
+        std::memcpy(CMSG_DATA(cmsg), &info, sizeof info);
+        if (sendmsg((SOCKET)socket_, &msg, MSG_NOSIGNAL) >= 0) return;
+#endif
+        // Adresse inzwischen weg o. Ä.: dann eben mit der vom System gewählten
+    }
+
 #ifdef _WIN32
     constexpr int kFlags = 0;
 #else
@@ -371,29 +437,69 @@ void UdpSocket::send(const NetAddress& to, std::span<const uint8_t> data) const 
            reinterpret_cast<const sockaddr*>(&addr), addrLen);
 }
 
-int UdpSocket::receive(NetAddress& from, std::span<uint8_t> buffer) const {
+int UdpSocket::receive(NetAddress& from, std::span<uint8_t> buffer, NetAddress* local) const {
     if (socket_ == kInvalid) return -1;
+    if (local) *local = NetAddress{};
     for (;;) {
         sockaddr_storage addr{};
 #ifdef _WIN32
-        int addrLen = sizeof addr;
-        int n = recvfrom((SOCKET)socket_, reinterpret_cast<char*>(buffer.data()), (int)buffer.size(), 0,
+        int n = 0;
+        if (pktInfo_) {
+            WSABUF buf{(ULONG)buffer.size(), reinterpret_cast<CHAR*>(buffer.data())};
+            alignas(WSACMSGHDR) char control[WSA_CMSG_SPACE(sizeof(IN6_PKTINFO)) + 64];
+            WSAMSG msg{};
+            msg.name = reinterpret_cast<sockaddr*>(&addr);
+            msg.namelen = sizeof addr;
+            msg.lpBuffers = &buf;
+            msg.dwBufferCount = 1;
+            msg.Control = {sizeof control, control};
+            DWORD received = 0;
+            if (reinterpret_cast<LPFN_WSARECVMSG>(recvMsg_)((SOCKET)socket_, &msg, &received, nullptr, nullptr) ==
+                SOCKET_ERROR) {
+                n = SOCKET_ERROR;
+            } else {
+                if (msg.dwFlags & MSG_TRUNC) continue; // zu großes Paket überspringen
+                n = (int)received;
+                for (WSACMSGHDR* c = WSA_CMSG_FIRSTHDR(&msg); c && local; c = WSA_CMSG_NXTHDR(&msg, c)) {
+                    if (c->cmsg_level != IPPROTO_IPV6 || c->cmsg_type != IPV6_PKTINFO) continue;
+                    IN6_PKTINFO info;
+                    std::memcpy(&info, WSA_CMSG_DATA(c), sizeof info);
+                    std::memcpy(local->ip.data(), &info.ipi6_addr, 16);
+                }
+            }
+        } else {
+            int addrLen = sizeof addr;
+            n = recvfrom((SOCKET)socket_, reinterpret_cast<char*>(buffer.data()), (int)buffer.size(), 0,
                          reinterpret_cast<sockaddr*>(&addr), &addrLen);
+        }
         if (n == SOCKET_ERROR) {
             int code = WSAGetLastError();
             if (code == WSAEMSGSIZE || code == WSAECONNRESET) continue; // zu großes/abgewiesenes Paket überspringen
             return -1;                                                   // WSAEWOULDBLOCK: nichts da
         }
 #else
-        socklen_t addrLen = sizeof addr;
+        iovec iov{buffer.data(), buffer.size()};
+        alignas(cmsghdr) char control[CMSG_SPACE(sizeof(in6_pktinfo)) + 64];
+        msghdr msg{};
+        msg.msg_name = &addr;
+        msg.msg_namelen = sizeof addr;
+        msg.msg_iov = &iov;
+        msg.msg_iovlen = 1;
+        msg.msg_control = control;
+        msg.msg_controllen = sizeof control;
         // MSG_TRUNC: liefert die echte Länge, so lassen sich zu große Pakete erkennen und überspringen
-        ssize_t n = recvfrom((SOCKET)socket_, buffer.data(), buffer.size(), MSG_TRUNC,
-                             reinterpret_cast<sockaddr*>(&addr), &addrLen);
+        ssize_t n = recvmsg((SOCKET)socket_, &msg, MSG_TRUNC);
         if (n < 0) {
             if (errno == EINTR || errno == ECONNREFUSED) continue; // abgewiesenes Paket überspringen
             return -1;                                              // EAGAIN: nichts da
         }
         if ((size_t)n > buffer.size()) continue; // zu großes Paket überspringen
+        for (cmsghdr* c = CMSG_FIRSTHDR(&msg); c && local; c = CMSG_NXTHDR(&msg, c)) {
+            if (c->cmsg_level != IPPROTO_IPV6 || c->cmsg_type != IPV6_PKTINFO) continue;
+            in6_pktinfo info;
+            std::memcpy(&info, CMSG_DATA(c), sizeof info);
+            std::memcpy(local->ip.data(), &info.ipi6_addr, 16);
+        }
 #endif
         from = fromSockaddr(addr);
         return (int)n;

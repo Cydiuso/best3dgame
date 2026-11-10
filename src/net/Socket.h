@@ -59,10 +59,14 @@ public:
     void close();
     bool isOpen() const { return socket_ != kInvalid; }
 
-    void send(const NetAddress& to, std::span<const uint8_t> data) const;
+    // local: eigene Absenderadresse (aus receive). Ohne sie wählt das System eine – bei IPv6 oft eine
+    // temporäre Privacy-Adresse, nicht die, an die die Gegenstelle geschrieben hat. Deren Antworten
+    // verwirft der Client bzw. seine Router-Firewall.
+    void send(const NetAddress& to, std::span<const uint8_t> data, const NetAddress* local = nullptr) const;
 
-    // Liefert die Länge des empfangenen Pakets oder -1, wenn gerade nichts anliegt
-    int receive(NetAddress& from, std::span<uint8_t> buffer) const;
+    // Liefert die Länge des empfangenen Pakets oder -1, wenn gerade nichts anliegt.
+    // local (optional): eigene Adresse, an die das Paket ging (Port 0); alles 0, wenn unbekannt (z. B. IPv4).
+    int receive(NetAddress& from, std::span<uint8_t> buffer, NetAddress* local = nullptr) const;
 
     // Wartet höchstens timeoutMs, bis ein Paket anliegt
     void waitReadable(int timeoutMs) const;
@@ -71,4 +75,6 @@ private:
     static constexpr uintptr_t kInvalid = ~(uintptr_t)0;
     uintptr_t socket_ = kInvalid; // SOCKET bzw. Dateideskriptor
     bool      ipv6_ = false;      // Dual-Stack-Socket; false = nur IPv4 (kein IPv6 auf diesem Rechner)
+    bool      pktInfo_ = false;   // System meldet die Zieladresse empfangener IPv6-Pakete
+    void*     recvMsg_ = nullptr; // Windows: WSARecvMsg (nur über WSAIoctl erreichbar)
 };
