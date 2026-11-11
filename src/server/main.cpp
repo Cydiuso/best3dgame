@@ -81,8 +81,8 @@ void listWorlds() {
     }
     logInfo("Welten in {}:", pathToUtf8(worldsDir()));
     for (const WorldInfo& w : worlds)
-        logInfo("  {:<20} Seed {:<11} {} Spieler   angelegt {}", pathToUtf8(w.dir.filename()), w.seed, w.players,
-                w.created);
+        logInfo("  {:<20} Seed {:<11} {} Spieler   angelegt {}   zuletzt gespielt {}", pathToUtf8(w.dir.filename()),
+                w.seed, w.players, w.created, w.lastPlayed.empty() ? "nie" : w.lastPlayed);
 }
 
 } // namespace

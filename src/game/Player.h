@@ -36,6 +36,10 @@ public:
     // Entwickleroption: läuft selbstständig im Kreis und springt ab und zu (Netzwerktests)
     void setBot(bool bot) { bot_ = bot; }
 
+    // Rasse der Figur (Tempo, Sprungkraft) – online die, die der Server im Willkommen nennt
+    void setRace(Race race) { race_ = race; }
+    Race race() const { return race_; }
+
 private:
     PlayerState               previous_, current_; // letzte zwei Simulationsschritte
     float                     accumulator_ = 0;    // noch nicht simulierte Zeit
@@ -47,4 +51,5 @@ private:
     Vec3                      correction_;         // weich abklingender Versatz nach einer Korrektur
     float                     maxCorrection_ = 0;
     bool                      bot_ = false;
+    Race                      race_ = Race::Human;
 };

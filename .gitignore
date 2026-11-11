@@ -44,6 +44,11 @@ build.ninja
 .cache/
 .claude/settings.local.json
 
+# Server-Oberfläche (tools/server-ui): Pakete, gebaute Seite, zuletzt benutzte Einstellungen
+/tools/server-ui/node_modules/
+/tools/server-ui/dist/
+/tools/server-ui/settings.json
+
 # Testausgaben (--screenshot)
 *.bmp
 

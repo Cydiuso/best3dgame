@@ -68,7 +68,7 @@ int Player::update(const Input& input, const World& world, float frameTime) {
                           (nextSequence_ % 150 < 3 ? kButtonJump : 0);
         }
         previous_ = current_;
-        simulatePlayer(current_, cmd, world);
+        simulatePlayer(current_, cmd, world, race_);
         if (online_) {
             pending_.push_back(cmd);
             if (pending_.size() > kMaxPending) pending_.pop_front();
@@ -89,7 +89,7 @@ void Player::reconcile(const PlayerState& serverState, uint32_t ackSequence, con
     PlayerState state = serverState, before = serverState;
     for (const PlayerCommand& cmd : pending_) {
         before = state;
-        simulatePlayer(state, cmd, world);
+        simulatePlayer(state, cmd, world, race_);
     }
 
     Vec3 jump = current_.feet - state.feet;

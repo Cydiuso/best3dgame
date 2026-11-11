@@ -1,0 +1,482 @@
+/* Farben wie im Spiel (UiColor in src/game/Ui.h): dunkle Panels, warmes Akzentgelb, gedämpftes Blau für Fokus.
+   Die Oberfläche ist bewusst dunkel – passend zu den Menüs im Spiel. */
+:root {
+    --bg: #0a0d13;
+    --bg-glow: #14202a;
+    --panel: #0e121a;
+    --panel-border: #3a4458;
+    --text: #f2f5fa;
+    --text-dim: #a9b4c6;
+    --accent: #ffd27a;
+    --error: #ff7a70;
+    --ok: #8fe08a;
+    --button: #262e3d;
+    --button-hot: #3a6db5;
+    --field: #080b11;
+    --field-border: #46536a;
+    --focus: #78b0ff;
+    --radius: 4px;
+    --mono: ui-monospace, 'Cascadia Mono', 'DejaVu Sans Mono', Consolas, monospace;
+    color-scheme: dark;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    min-height: 100%;
+}
+
+body {
+    background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, var(--bg-glow), transparent 70%),
+        var(--bg);
+    color: var(--text);
+    font: 15px/1.45 system-ui, 'Segoe UI', Ubuntu, Cantarell, sans-serif;
+}
+
+code {
+    font-family: var(--mono);
+}
+
+.loading {
+    padding: 48px;
+    text-align: center;
+    color: var(--text-dim);
+}
+
+.page {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+/* ---- Kopfzeile ---- */
+.header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    padding: 4px 0 12px;
+    border-bottom: 1px solid var(--panel-border);
+}
+
+.title {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.title h1 {
+    margin: 0;
+    font-size: 26px;
+    letter-spacing: 0.02em;
+}
+
+.subtitle {
+    color: var(--accent);
+}
+
+.header-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 20px;
+}
+
+.fact-label {
+    color: var(--text-dim);
+}
+
+.pill {
+    padding: 3px 12px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.pill.stopped {
+    color: var(--text-dim);
+}
+
+.pill.starting,
+.pill.stopping {
+    color: var(--accent);
+}
+
+.pill.running {
+    color: var(--ok);
+}
+
+.warn {
+    color: var(--accent);
+}
+
+.banner {
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--panel-border);
+    background: var(--panel);
+}
+
+.banner.error {
+    border-color: var(--error);
+    color: var(--error);
+}
+
+.banner code {
+    margin: 0 4px;
+    color: var(--text);
+}
+
+/* ---- Raster ---- */
+.layout {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.column {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+@media (max-width: 960px) {
+    .layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+.panel h2 {
+    margin: 0 0 12px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.panel-head h2,
+.panel-head .hint {
+    margin: 0;
+}
+
+.hint {
+    margin: 4px 0 10px;
+    color: var(--text-dim);
+    font-size: 14px;
+}
+
+.hint.warn {
+    color: var(--accent);
+}
+
+.error-text {
+    margin: 10px 0 0;
+    color: var(--error);
+}
+
+/* ---- Formular ---- */
+fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 12px;
+    min-width: 0;
+}
+
+.field > span {
+    color: var(--text-dim);
+    font-size: 13px;
+}
+
+.row {
+    display: flex;
+    gap: 12px;
+}
+
+.row > .field {
+    flex: 1;
+}
+
+.row > .field.grow {
+    flex: 2;
+}
+
+input,
+select {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    border: 1px solid var(--field-border);
+    background: var(--field);
+    color: var(--text);
+    font: inherit;
+}
+
+input:focus,
+select:focus,
+button:focus-visible {
+    outline: none;
+    border-color: var(--focus);
+    box-shadow: 0 0 0 1px var(--focus);
+}
+
+input:disabled,
+select:disabled {
+    color: var(--text-dim);
+    opacity: 0.75;
+}
+
+.command {
+    display: block;
+    margin: 4px 0 0;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    background: var(--field);
+    border: 1px dashed var(--panel-border);
+    color: var(--text-dim);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+/* ---- Knöpfe ---- */
+button {
+    padding: 8px 16px;
+    border-radius: var(--radius);
+    border: 1px solid var(--panel-border);
+    background: var(--button);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+    background: var(--button-hot);
+}
+
+button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+button.primary {
+    background: var(--button-hot);
+    border-color: var(--focus);
+    font-weight: 600;
+    min-width: 180px;
+}
+
+button.primary:hover:not(:disabled) {
+    filter: brightness(1.12);
+}
+
+button.danger:hover:not(:disabled),
+button.primary.danger {
+    background: #6b2a28;
+    border-color: var(--error);
+}
+
+button.small {
+    padding: 3px 10px;
+    font-size: 13px;
+}
+
+.buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+/* ---- Welten ---- */
+.table-wrap {
+    overflow-x: auto;
+}
+
+.table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.table th {
+    text-align: left;
+    font-weight: 500;
+    color: var(--text-dim);
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--panel-border);
+}
+
+.table td {
+    padding: 7px 8px;
+    border-bottom: 1px solid rgb(58 68 88 / 0.45);
+    white-space: nowrap;
+}
+
+.table .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.table tr.clickable {
+    cursor: pointer;
+}
+
+.table tr.clickable:hover td {
+    background: rgb(58 109 181 / 0.18);
+}
+
+.table tr.chosen td {
+    background: rgb(58 109 181 / 0.32);
+}
+
+.tag {
+    margin-left: 8px;
+    padding: 0 7px;
+    border-radius: 999px;
+    border: 1px solid var(--ok);
+    color: var(--ok);
+    font-size: 12px;
+}
+
+/* ---- Spieler ---- */
+.players {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.players li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid rgb(58 68 88 / 0.45);
+}
+
+.players li:last-child {
+    border-bottom: 0;
+}
+
+.player-id {
+    color: var(--text-dim);
+    font-family: var(--mono);
+    min-width: 32px;
+}
+
+.player-name {
+    font-weight: 600;
+}
+
+.race {
+    padding: 0 7px;
+    border-radius: 999px;
+    border: 1px solid var(--panel-border);
+    color: var(--accent);
+    font-size: 12px;
+}
+
+.player-meta {
+    flex: 1;
+    color: var(--text-dim);
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---- Konsole ---- */
+.quick {
+    display: flex;
+    gap: 6px;
+}
+
+.console {
+    height: 420px;
+    overflow-y: auto;
+    padding: 10px 12px;
+    background: var(--field);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    font: 13px/1.5 var(--mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.console .ui {
+    color: var(--accent);
+}
+
+.console .error {
+    color: var(--error);
+}
+
+.console .ok {
+    color: var(--ok);
+}
+
+.console .dim {
+    color: var(--text-dim);
+}
+
+.console-input {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.console-input .prompt {
+    color: var(--accent);
+    font-family: var(--mono);
+}
+
+.console-input input {
+    font-family: var(--mono);
+    font-size: 13px;
+}
+
+/* ---- Fußzeile ---- */
+.footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 24px;
+    color: var(--text-dim);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}

@@ -131,6 +131,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh) const {
             .shirtColor = s.color,
             .look = info ? info->color : s.id,
             .equipment = info ? info->equipment : EquipmentIds{},
+            .race = info ? info->race : Race::Human,
         });
     }
 }

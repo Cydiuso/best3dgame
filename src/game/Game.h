@@ -1,6 +1,8 @@
 #pragma once
 
+#include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,6 +30,9 @@ struct GameOptions {
     float       yawDegrees = 0, pitchDegrees = 0; // Blickrichtung beim Start
     std::string connectAddress;   // --connect: direkt mit diesem Server verbinden
     bool        host = false;     // --host: direkt ein Spiel hosten
+    std::string hostWorld;        // --world: diese Welt hosten (Name oder Pfad), leer = "gehostet"
+    std::optional<uint32_t> seed; // --seed: Seed, falls die Welt neu angelegt wird
+    bool        hostMenu = false; // --host-menu: im Testmodus die Weltauswahl zeigen
     std::string playerName;       // --name
     std::string playerKey;        // --key: Spielerschlüssel statt des gespeicherten (Tests mit mehreren Clients)
     bool        showMenu = false; // --menu: im Testmodus im Hauptmenü bleiben
@@ -38,18 +43,19 @@ struct GameOptions {
     int         shadows = -1;      // --shadows 0|1: Raytracing-Schatten statt der gespeicherten Einstellung
     bool        vsync = true;      // --novsync: Bildrate nicht begrenzen (Leistung messen)
     bool        autoChop = false;  // --chop: ständig mit der Axt zuschlagen (Tests)
+    std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
 };
 
 // Hauptschleife: Eingabe -> Netzwerk -> Update -> Rendern.
-// Bildschirme: Hauptmenü (lokal spielen / Spiel hosten / mit Server verbinden), Verbindungsaufbau, Spiel (mit Pausemenü
-// und Charakteransicht).
+// Bildschirme: Hauptmenü (lokal spielen / Spiel hosten / mit Server verbinden), Weltauswahl fürs Hosten,
+// Verbindungsaufbau, Spiel (mit Pausemenü und Charakteransicht).
 class Game {
 public:
     // Liefert den Exit-Code des Programms
     int run(const GameOptions& options);
 
 private:
-    enum class Screen { MainMenu, Connecting, Playing };
+    enum class Screen { MainMenu, HostWorlds, Connecting, Playing };
     enum class Mode { Local, Online };
 
     struct Notice {
@@ -62,7 +68,10 @@ private:
     void loadWorld(uint32_t seed);
     void startLocal();
     void startOnline(const std::string& address);
-    void startHosting(); // Server im Spiel starten und selbst beitreten
+    void openHostMenu(); // Weltauswahl zeigen (liest die gespeicherten Welten)
+    void hostNewWorld(); // Welt aus den Eingabefeldern der Weltauswahl anlegen und hosten
+    // Server im Spiel mit dieser Welt starten (legt sie mit seedIfNew an, falls neu) und selbst beitreten
+    void startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNew);
     void leaveSession(std::string message, bool isError);
     void updateNetwork(double now);
     void updatePlaying(float dt, double now);
@@ -82,6 +91,7 @@ private:
     float  uiScale() const;
     Camera menuCamera() const;
     void   drawMainMenu();
+    void   drawHostMenu();
     void   drawConnecting();
     void   drawPauseMenu();
     void   drawCharacterScreen();
@@ -96,6 +106,8 @@ private:
     std::string msaaLabel() const;
     void toggleShadows();
     std::string shadowsLabel() const;
+    void cycleRace(); // Mensch -> Elf -> Orc -> Mensch (für neue Charaktere)
+    std::string raceLabel() const;
 
     void loadSettings();
     void saveSettings() const;
@@ -143,6 +155,14 @@ private:
     std::string         playerKey_; // erkennt diesen Spieler auf Servern wieder (Spielstand)
     int                 msaa_ = 4;  // gewünschte Kantenglättung (Abtastpunkte pro Pixel: 1, 2, 4)
     bool                shadows_ = true; // Raytracing-Schatten gewünscht (wirkt nur mit passender GPU)
+    // Rasse für neue Charaktere: lokal immer diese, online nur in Welten, in denen der Spieler neu ist
+    // (sonst die aus dem Spielstand, siehe player_.race())
+    Race                race_ = Race::Human;
+    // Weltauswahl beim Hosten
+    std::vector<WorldInfo> hostWorlds_; // zuletzt gespielte zuerst
+    int                 hostWorldsPage_ = 0;
+    std::string         newWorldName_;
+    std::string         newWorldSeed_; // leer = zufällig
     std::string         menuMessage_;
     bool                menuMessageIsError_ = false;
     std::string         serverName_;

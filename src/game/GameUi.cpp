@@ -26,6 +26,13 @@ uint32_t withAlpha(uint32_t rgba, float alpha) {
 
 uint32_t rgbToRgba(uint32_t rgb, uint32_t alpha = 0xFF) { return (rgb << 8) | alpha; }
 
+// Text auf maxWidth Pixel kürzen und dann mit "..." enden lassen
+std::string fitText(std::string text, float maxWidth, float scale) {
+    if (Overlay::textWidth(text, scale) <= maxWidth) return text;
+    while (!text.empty() && Overlay::textWidth(text + "...", scale) > maxWidth) popLastCodepoint(text);
+    return text + "...";
+}
+
 // Weltpunkt -> Bildschirmpixel; false, wenn hinter der Kamera
 bool project(const Mat4& viewProj, const Vec3& p, float width, float height, float& sx, float& sy) {
     const float* m = viewProj.m;
@@ -68,7 +75,7 @@ void Game::drawMainMenu() {
 
     const float m = 20 * s, bh = 30 * s, gap = 10 * s;
     const float pw = std::min(W - 32 * s, 460 * s);
-    const float ph = 2 * m + 8 * bh + 4 * gap + 3 * 1.6f * gap + Overlay::lineHeight(s) + 0.6f * gap;
+    const float ph = 2 * m + 9 * bh + 4 * gap + 4 * 1.6f * gap + 2 * (Overlay::lineHeight(s) + 0.6f * gap);
     const float px = (W - pw) * 0.5f;
     panel(o, px, y, pw, ph, s);
 
@@ -78,15 +85,21 @@ void Game::drawMainMenu() {
     if (ui_.button("Lokal spielen", x, cy, w, bh)) startLocal();
     cy += bh + gap * 1.6f;
 
+    // Charakter: gilt lokal immer, online in Welten, in denen man neu ist (dort wird die Rasse gespeichert)
+    o.text(x, cy, "Charakter", UiColor::kAccent, s);
+    cy += Overlay::lineHeight(s) + gap * 0.6f;
+    bool submit = ui_.textField("Name  ", nameInput_, kMaxNameBytes, x, cy, w, bh);
+    cy += bh + gap;
+    if (ui_.button(raceLabel(), x, cy, w, bh)) cycleRace();
+    cy += bh + gap * 1.6f;
+
     o.text(x, cy, "Mehrspieler", UiColor::kAccent, s);
     cy += Overlay::lineHeight(s) + gap * 0.6f;
-    bool submit = ui_.textField("Server", addressInput_, 128, x, cy, w, bh);
-    cy += bh + gap;
-    submit |= ui_.textField("Name  ", nameInput_, kMaxNameBytes, x, cy, w, bh);
+    submit |= ui_.textField("Server", addressInput_, 128, x, cy, w, bh);
     cy += bh + gap;
     if (ui_.button("Verbinden", x, cy, w, bh) || submit) startOnline(addressInput_);
     cy += bh + gap;
-    if (ui_.button("Spiel hosten", x, cy, w, bh)) startHosting();
+    if (ui_.button("Spiel hosten ...", x, cy, w, bh)) openHostMenu();
     cy += bh + gap * 1.6f;
 
     if (ui_.button(msaaLabel(), x, cy, w, bh)) cycleMsaa();
@@ -106,6 +119,105 @@ void Game::drawMainMenu() {
                                "192.168.0.10:{}",
                                kDefaultPort, kDefaultPort),
                    UiColor::kTextDim, s);
+}
+
+// ---------------------------------------------------------------------------
+// Weltauswahl beim Hosten: gespeicherte Welt wählen oder eine neue anlegen
+// ---------------------------------------------------------------------------
+void Game::drawHostMenu() {
+    constexpr int kRowsPerPage = 6;
+    const float s = uiScale();
+    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    Overlay& o = overlay_;
+    ui_.begin(o, window_.input(), window_, s, time_);
+
+    o.rect(0, 0, W, H, 0x00000030);
+    float y = std::max(16 * s, H * 0.08f);
+    o.textCentered(W * 0.5f, y, "Spiel hosten", UiColor::kText, 3 * s);
+    y += Overlay::lineHeight(3 * s) + 4 * s;
+    o.textCentered(W * 0.5f, y, "Welt wählen oder neu anlegen", UiColor::kAccent, s);
+    y += Overlay::lineHeight(s) + 16 * s;
+
+    const int worldCount = (int)hostWorlds_.size();
+    const int pages = std::max(1, (worldCount + kRowsPerPage - 1) / kRowsPerPage);
+    hostWorldsPage_ = std::clamp(hostWorldsPage_, 0, pages - 1);
+    const int first = hostWorldsPage_ * kRowsPerPage;
+    const int rows = std::min(kRowsPerPage, worldCount - first);
+
+    // Höhe vorab ausrechnen, damit das Panel hinter den Knöpfen liegt
+    const float m = 20 * s, bh = 30 * s, gap = 10 * s, rowGap = 6 * s, lh = Overlay::lineHeight(s);
+    const float listH = worldCount == 0 ? lh + gap : (float)rows * (bh + rowGap) - rowGap + (pages > 1 ? gap + bh : 0);
+    const float ph = 2 * m + (lh + 0.6f * gap) + listH + 1.6f * gap + (lh + 0.6f * gap) + 2 * (bh + gap) + lh + gap +
+                     bh + 1.6f * gap + bh;
+    const float pw = std::min(W - 32 * s, 520 * s);
+    const float px = (W - pw) * 0.5f;
+    panel(o, px, y, pw, ph, s);
+
+    const float x = px + m, w = pw - 2 * m;
+    float cy = y + m;
+
+    // --- gespeicherte Welten (eine Zeile = ein Knopf) ---
+    o.text(x, cy, "Gespeicherte Welten", UiColor::kAccent, s);
+    cy += lh + 0.6f * gap;
+    int chosen = -1;
+    if (worldCount == 0) {
+        o.text(x, cy, "Noch keine - unten eine neue Welt anlegen.", UiColor::kTextDim, s);
+        cy += lh + gap;
+    }
+    for (int i = first; i < first + rows; ++i) {
+        const WorldInfo& world = hostWorlds_[(size_t)i];
+        if (ui_.button("", x, cy, w, bh)) chosen = i;
+        const std::string info =
+            std::format("{} Spieler · {}", world.players,
+                        world.lastPlayed.empty() ? std::string("noch nie gespielt")
+                                                 : "zuletzt " + world.lastPlayed.substr(0, 10)); // nur das Datum
+        const float infoW = Overlay::textWidth(info, s);
+        const float textY = cy + (bh - lh) * 0.5f;
+        const std::string name = fitText(pathToUtf8(world.dir.filename()), w - infoW - 40 * s, s);
+        o.text(x + 10 * s, textY, name, UiColor::kText, s);
+        o.text(x + w - 10 * s - infoW, textY, info, UiColor::kTextDim, s);
+        cy += bh + rowGap;
+    }
+    if (worldCount > 0) cy -= rowGap;
+    if (pages > 1) {
+        cy += gap;
+        const float bw = w * 0.3f;
+        if (ui_.button("<", x, cy, bw, bh)) --hostWorldsPage_;
+        o.textCentered(x + w * 0.5f, cy + (bh - lh) * 0.5f, std::format("Seite {} von {}", hostWorldsPage_ + 1, pages),
+                       UiColor::kTextDim, s);
+        if (ui_.button(">", x + w - bw, cy, bw, bh)) ++hostWorldsPage_;
+        cy += bh;
+    }
+    cy += 1.6f * gap;
+
+    // --- neue Welt ---
+    o.text(x, cy, "Neue Welt", UiColor::kAccent, s);
+    cy += lh + 0.6f * gap;
+    bool create = ui_.textField("Name", newWorldName_, kMaxWorldNameBytes, x, cy, w, bh);
+    cy += bh + gap;
+    create |= ui_.textField("Seed", newWorldSeed_, 10, x, cy, w, bh);
+    cy += bh + gap;
+    o.text(x, cy, "Seed leer = zufällige Landschaft", UiColor::kTextDim, s);
+    cy += lh + gap;
+    create |= ui_.button("Neue Welt anlegen und hosten", x, cy, w, bh);
+    cy += bh + 1.6f * gap;
+
+    const bool back = ui_.button("Zurück", x, cy, w, bh) || window_.input().wasKeyPressed(VK_ESCAPE);
+    ui_.end();
+
+    if (!menuMessage_.empty())
+        o.textCentered(W * 0.5f, y + ph + 12 * s, menuMessage_, menuMessageIsError_ ? UiColor::kError : UiColor::kText, s);
+
+    // Erst nach ui_.end() handeln: startHosting wechselt den Bildschirm
+    if (back) {
+        screen_ = Screen::MainMenu;
+        menuMessage_.clear();
+    } else if (chosen >= 0) {
+        const WorldInfo& world = hostWorlds_[(size_t)chosen];
+        startHosting(world.dir, world.seed);
+    } else if (create) {
+        hostNewWorld();
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -154,7 +266,7 @@ void Game::drawPauseMenu() {
     o.textCentered(W * 0.5f, cy, "Pause", UiColor::kText, 2 * s);
     cy += Overlay::lineHeight(2 * s) + 4 * s;
     std::string info = !online   ? std::string("Lokales Spiel")
-                       : hosting ? std::format("Du hostest · Port {} UDP", host_.port())
+                       : hosting ? std::format("Du hostest \"{}\" · Port {} UDP", host_.worldName(), host_.port())
                                  : std::format("{} · {} · {} ms", serverName_, net_.addressText(), net_.pingMs());
     o.textCentered(W * 0.5f, cy, info, UiColor::kTextDim, s);
     if (hosting) {
@@ -210,7 +322,8 @@ void Game::drawCharacterScreen() {
     CharacterScreen::Info info{
         .name = nameInput_,
         .color = kPlayerColors[ownColorIndex()],
-        .subtitle = mode_ == Mode::Online ? std::format("auf {}", serverName_) : std::string("Lokales Spiel"),
+        .subtitle = mode_ == Mode::Online ? std::format("{} · auf {}", raceDef(player_.race()).name, serverName_)
+                                          : std::format("{} · Lokales Spiel", raceDef(player_.race()).name),
     };
     if (mode_ == Mode::Online)
         for (const PlayerInfo& p : remotes_.roster())
@@ -235,6 +348,7 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
         .shirtColor = kPlayerColors[color],
         .look = color,
         .equipment = inventory_.view().equipment(),
+        .race = player_.race(),
     };
     if (character_.blend() < 0.3f) {
         // Ich-Perspektive: nur die Axt in der Hand, ohne Schatten (die eigene Figur sieht man ja auch nicht)
@@ -303,16 +417,22 @@ void Game::drawChopTarget(float s) {
     o.rect(cx - 5 * s, cy - 1 * s, 10 * s, 2 * s, color);
     if (target < 0) return;
 
+    // In Hiebpunkten rechnen (Orcs hauen kräftiger), dem Spieler aber seine eigenen Hiebe zeigen
     const Tree& t = world_->trees()[(size_t)target];
-    const int need = hitsToFell(t);
-    const int done = std::min(need, forest_.hits(target) + (mode_ == Mode::Online ? inventory_.pendingChops(target) : 0));
+    const Race race = player_.race();
+    const int toughness = treeToughness(t);
+    const int pending = mode_ == Mode::Online ? inventory_.pendingChops(target) * raceDef(race).chopPower : 0;
+    const int damage = std::min(toughness, forest_.damage(target) + pending);
+    const int left = hitsLeft(t, damage, race);
     const float lh = Overlay::lineHeight(s);
     const float y = cy + 22 * s, w = 110 * s, h = 6 * s;
     o.textCentered(cx, y, treeSpeciesName(t), UiColor::kText, s);
     o.rect(cx - w * 0.5f - 1 * s, y + lh + 4 * s - 1 * s, w + 2 * s, h + 2 * s, 0x000000A0);
-    o.rect(cx - w * 0.5f, y + lh + 4 * s, w * (float)done / (float)need, h, 0xD9B47EFF);
-    o.textCentered(cx, y + lh + h + 8 * s, done > 0 ? std::format("{} von {} Hieben", done, need) : std::string("Linksklick: fällen"),
-                   UiColor::kTextDim, s);
+    o.rect(cx - w * 0.5f, y + lh + 4 * s, w * (float)damage / (float)toughness, h, 0xD9B47EFF);
+    const std::string hint = damage == 0 ? std::format("Linksklick: fällen ({} Hiebe)", left)
+                             : left == 1 ? std::string("noch 1 Hieb")
+                                         : std::format("noch {} Hiebe", left);
+    o.textCentered(cx, y + lh + h + 8 * s, hint, UiColor::kTextDim, s);
 }
 
 void Game::drawNameTags(const Camera& camera) {
@@ -357,6 +477,8 @@ void Game::drawPlayerList() {
         if (me) overlay_.rect(px + 6 * s, y - 2 * s, pw - 12 * s, rowH - 2 * s, 0xFFFFFF14);
         overlay_.rect(px + 14 * s, y + 2 * s, lh - 4 * s, lh - 4 * s, rgbToRgba(kPlayerColors[p.color % kPlayerColorCount]));
         overlay_.text(px + 14 * s + lh + 4 * s, y, me ? p.name + "  (du)" : p.name, UiColor::kText, s);
+        const char* race = raceDef(p.race).name;
+        overlay_.text(px + pw - 14 * s - Overlay::textWidth(race, s), y, race, UiColor::kTextDim, s);
         y += rowH;
     }
 }

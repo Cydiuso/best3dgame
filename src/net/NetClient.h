@@ -18,7 +18,9 @@ public:
 
     // Startet den Verbindungsaufbau. false, wenn schon die Adresse nicht stimmt (Fehlertext in error()).
     // playerKey: 32 Hex-Ziffern, unter denen der Server den Spielstand ablegt
-    bool connect(std::string_view address, std::string_view playerName, std::string_view playerKey, double now);
+    // race: gewünschte Rasse, falls der Spieler in dieser Welt neu ist (sonst gilt die gespeicherte)
+    bool connect(std::string_view address, std::string_view playerName, std::string_view playerKey, Race race,
+                 double now);
     // Entwickleroption: gewünschter Startpunkt (wird im Connect mitgeschickt)
     void requestSpawn(float x, float z, float yaw);
     // Meldet sich beim Server ab

@@ -27,6 +27,8 @@ public:
 
     bool     isRunning() const { return thread_.joinable(); }
     uint16_t port() const { return port_; }
+    // Ordnername der gehosteten Welt (UTF-8), leer, wenn nichts läuft
+    std::string worldName() const { return isRunning() ? pathToUtf8(store_.dir().filename()) : std::string(); }
 
 private:
     WorldStore              store_;

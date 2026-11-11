@@ -1,0 +1,163 @@
+// Optionen von best3dgame_server (siehe src/server/main.cpp) und Start/Stopp.
+
+import { useState } from 'react';
+
+import { postJson, sendCommand } from '../api.js';
+
+const kNewWorld = '__neu__';
+
+// So würde der Server aufgerufen – zur Orientierung, gestartet wird mit den geprüften Werten des Backends
+function previewCommand(form) {
+    const args = ['best3dgame_server', '--world', form.world || 'NAME', '--port', form.port, '--max-players', form.maxPlayers];
+    if (form.newWorld) args.push('--seed', form.seed.trim() || '<zufällig>');
+    if (form.name.trim()) args.push('--name', form.name.trim());
+    return args.map((a) => (/[\s"]/.test(String(a)) ? `"${a}"` : a)).join(' ');
+}
+
+export default function ServerForm({ form, setForm, worlds, state }) {
+    const [error, setError] = useState('');
+    const [busy, setBusy] = useState(false);
+    const running = state.status !== 'stopped';
+    const selected = worlds.find((w) => w.name === form.world);
+    const { limits } = state;
+
+    const update = (patch) => {
+        setForm((f) => ({ ...f, ...patch }));
+        setError('');
+    };
+
+    const start = async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError('');
+        try {
+            const result = await postJson('/api/start', form);
+            // Die neue Welt existiert jetzt: beim nächsten Start ganz normal auswählen
+            setForm((f) => ({ ...f, world: result.config.world, newWorld: false, seed: '' }));
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const stop = () => postJson('/api/stop').catch((err) => setError(err.message));
+    const save = () => sendCommand('save').catch((err) => setError(err.message));
+    const portOutsideRange = Number(form.port) < 8172 || Number(form.port) > 8191;
+
+    return (
+        <section className="panel">
+            <h2>Server starten</h2>
+            <form onSubmit={start}>
+                <fieldset disabled={running || busy}>
+                    <label className="field">
+                        <span>Welt</span>
+                        <select
+                            value={form.newWorld ? kNewWorld : form.world}
+                            onChange={(e) =>
+                                e.target.value === kNewWorld
+                                    ? update({ newWorld: true, world: '' })
+                                    : update({ newWorld: false, world: e.target.value })
+                            }
+                        >
+                            {worlds.map((w) => (
+                                <option key={w.name} value={w.name}>
+                                    {w.name} (Seed {w.seed})
+                                </option>
+                            ))}
+                            {!form.newWorld && form.world && !selected && <option value={form.world}>{form.world}</option>}
+                            <option value={kNewWorld}>+ Neue Welt anlegen ...</option>
+                        </select>
+                    </label>
+
+                    {form.newWorld ? (
+                        <div className="row">
+                            <label className="field grow">
+                                <span>Name der neuen Welt</span>
+                                <input
+                                    value={form.world}
+                                    maxLength={limits.maxWorldNameBytes}
+                                    placeholder="z. B. Waldwelt"
+                                    autoFocus
+                                    onChange={(e) => update({ world: e.target.value })}
+                                />
+                            </label>
+                            <label className="field">
+                                <span>Seed</span>
+                                <input
+                                    value={form.seed}
+                                    inputMode="numeric"
+                                    maxLength={10}
+                                    placeholder="leer = zufällig"
+                                    onChange={(e) => update({ seed: e.target.value })}
+                                />
+                            </label>
+                        </div>
+                    ) : (
+                        selected && (
+                            <p className="hint">
+                                Seed {selected.seed} · {selected.players} Spielstände · angelegt {selected.created || '?'}
+                            </p>
+                        )
+                    )}
+
+                    <div className="row">
+                        <label className="field">
+                            <span>Port (UDP)</span>
+                            <input
+                                type="number"
+                                min={1}
+                                max={65535}
+                                value={form.port}
+                                onChange={(e) => update({ port: e.target.value === '' ? '' : Number(e.target.value) })}
+                            />
+                        </label>
+                        <label className="field">
+                            <span>Max. Spieler</span>
+                            <input
+                                type="number"
+                                min={1}
+                                max={limits.maxPlayers}
+                                value={form.maxPlayers}
+                                onChange={(e) => update({ maxPlayers: e.target.value === '' ? '' : Number(e.target.value) })}
+                            />
+                        </label>
+                    </div>
+                    {portOutsideRange && <p className="hint warn">Hinweis: außerhalb von 8172–8191 – Firewall bzw. Port-Weiterleitung prüfen.</p>}
+
+                    <label className="field">
+                        <span>Servername</span>
+                        <input
+                            value={form.name}
+                            maxLength={limits.maxServerNameBytes}
+                            placeholder="best3dgame Server"
+                            onChange={(e) => update({ name: e.target.value })}
+                        />
+                    </label>
+                </fieldset>
+
+                <code className="command">{running ? state.commandLine : previewCommand(form)}</code>
+
+                {error && <p className="error-text">{error}</p>}
+
+                <div className="buttons">
+                    {running ? (
+                        <>
+                            <button type="button" className="primary danger" onClick={stop} disabled={state.status === 'stopping'}>
+                                Server stoppen
+                            </button>
+                            <button type="button" onClick={save} disabled={state.status !== 'running'}>
+                                Jetzt speichern
+                            </button>
+                        </>
+                    ) : (
+                        <button type="submit" className="primary" disabled={busy || !state.binary}>
+                            {form.newWorld ? 'Welt anlegen und starten' : 'Server starten'}
+                        </button>
+                    )}
+                </div>
+                {running && <p className="hint">Änderungen an den Optionen gelten erst beim nächsten Start.</p>}
+            </form>
+        </section>
+    );
+}

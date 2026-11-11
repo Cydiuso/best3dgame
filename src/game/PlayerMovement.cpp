@@ -32,8 +32,9 @@ PlayerState spawnPlayerState(const World& world, float x, float z, float yaw, fl
     return s;
 }
 
-void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world, float dt) {
+void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race, float dt) {
     const Terrain& terrain = world.terrain();
+    const RaceDef& traits = raceDef(race);
 
     // Blickrichtung kommt fertig vom Client (Maus wird dort pro Bild ausgewertet)
     s.yaw = std::isfinite(cmd.yaw) ? std::remainder(cmd.yaw, 2.0f * kPi) : s.yaw;
@@ -42,7 +43,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     // Zielgeschwindigkeit aus WASD, diagonal nicht schneller
     float fwd = axis(cmd.buttons, kButtonForward, kButtonBack);
     float right = axis(cmd.buttons, kButtonRight, kButtonLeft);
-    float speed = (cmd.buttons & kButtonSprint) ? kSprintSpeed : kWalkSpeed;
+    float speed = ((cmd.buttons & kButtonSprint) ? kSprintSpeed : kWalkSpeed) * traits.moveSpeed;
     if (s.onGround && terrain.isUnderWater(s.feet.x, s.feet.z)) speed *= kWaterSlow;
     float len = std::sqrt(fwd * fwd + right * right);
     if (len > 0) {
@@ -65,7 +66,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
 
     // Springen und Schwerkraft
     if (s.onGround && (cmd.buttons & kButtonJump)) {
-        s.velY = kJumpSpeed;
+        s.velY = kJumpSpeed * traits.jumpSpeed;
         s.onGround = false;
     }
     s.velY -= kGravity * dt;

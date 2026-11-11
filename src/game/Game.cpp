@@ -1,6 +1,7 @@
 #include "game/Game.h"
 
 #include <algorithm>
+#include <charconv>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -46,6 +47,40 @@ std::string systemPlayerName() {
     std::string result = sanitizeName(systemUserName());
     return result.empty() ? "Spieler" : result;
 }
+
+// ---- Welten zum Hosten ----
+constexpr const char* kDefaultHostWorld = "gehostet"; // für --host ohne --world (so hieß früher die einzige Welt)
+
+std::filesystem::path hostedWorldsDir() { return userDataDir() / "best3dgame" / "worlds"; }
+
+// Name -> Ordner unter hostedWorldsDir(); Pfade (mit \ / :) gelten so, wie sie dastehen (wie beim Server)
+std::filesystem::path hostWorldPath(const std::string& world) {
+    if (world.find_first_of("\\/:") != std::string::npos) return pathFromUtf8(world);
+    return hostedWorldsDir() / pathFromUtf8(world);
+}
+
+std::string worldDisplayName(std::filesystem::path dir) {
+    dir = dir.lexically_normal();
+    if (dir.filename().empty()) dir = dir.parent_path(); // abschließendes "/"
+    return pathToUtf8(dir.filename());
+}
+
+std::string_view trimmed(std::string_view text) {
+    while (!text.empty() && text.front() == ' ') text.remove_prefix(1);
+    while (!text.empty() && text.back() == ' ') text.remove_suffix(1);
+    return text;
+}
+
+// Seed für eine neue Welt: leer = zufällig, sonst eine Zahl 0..2^32-1
+bool parseSeed(std::string_view text, uint32_t& seed) {
+    text = trimmed(text);
+    if (text.empty()) {
+        seed = std::random_device{}();
+        return true;
+    }
+    auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), seed);
+    return ec == std::errc{} && end == text.data() + text.size();
+}
 } // namespace
 
 int Game::run(const GameOptions& options) {
@@ -56,6 +91,7 @@ int Game::run(const GameOptions& options) {
     if (!options.playerKey.empty()) playerKey_ = options.playerKey;
     else if (options.maxFrames > 0) playerKey_ = newPlayerKey();
     if (!options.connectAddress.empty()) addressInput_ = options.connectAddress;
+    if (options.race) race_ = *options.race;
 
     player_.setBot(options.bot);
     window_.create("best3dgame", 1280, 720);
@@ -72,7 +108,10 @@ int Game::run(const GameOptions& options) {
     int measuredFrames = 0;
 
     // Startbildschirm: Testläufe ohne --menu spielen direkt lokal (wie früher)
-    if (options.host) startHosting();
+    if (options.hostMenu) openHostMenu();
+    else if (options.host)
+        startHosting(hostWorldPath(options.hostWorld.empty() ? kDefaultHostWorld : options.hostWorld),
+                     options.seed.value_or(kLocalSeed));
     else if (!options.connectAddress.empty()) startOnline(addressInput_);
     else if (options.maxFrames > 0 && !options.showMenu) startLocal();
 
@@ -109,6 +148,9 @@ int Game::run(const GameOptions& options) {
         switch (screen_) {
         case Screen::MainMenu:
             drawMainMenu();
+            break;
+        case Screen::HostWorlds:
+            drawHostMenu();
             break;
         case Screen::Connecting:
             drawConnecting();
@@ -157,7 +199,8 @@ int Game::run(const GameOptions& options) {
         logInfo("Baeume gefaellt: {}, Holz in der Tasche: {}, gerade fallend: {}", treesFelled_,
                 countItem(inventory_.view(), kItemWood), treeFx_.fallingCount());
         for (const PlayerInfo& p : remotes_.roster())
-            if (p.id != net_.playerId()) logInfo("  {} traegt: {}", p.name, describe(p.equipment));
+            if (p.id != net_.playerId())
+                logInfo("  {} ({}) traegt: {}", p.name, raceDef(p.race).name, describe(p.equipment));
     }
     if (mode_ == Mode::Online) {
         if (isHeadless())
@@ -207,12 +250,13 @@ void Game::startLocal() {
     player_.reset(spawnPlayerState(*world_, options_.spawnX, options_.spawnZ, radians(options_.yawDegrees),
                                    radians(options_.pitchDegrees)),
                   false);
+    player_.setRace(race_); // lokal gibt es keinen Spielstand: immer die im Menü gewählte Rasse
     inventory_.reset(starterInventory(), false);
-    for (int id : options_.equip) { // Entwickleroption --equip
+    for (int id : options_.equip) { // Entwickleroption --equip: wie Rechtsklick, also anlegen bzw. ablegen
         const auto& slots = inventory_.view().slots;
         auto it = std::find(slots.begin(), slots.end(), (ItemId)id);
         int slot = (int)(it - slots.begin());
-        if (it != slots.end() && isBagSlot(slot)) inventory_.move(slot, quickMoveTarget(inventory_.view(), slot));
+        if (it != slots.end()) inventory_.move(slot, quickMoveTarget(inventory_.view(), slot));
     }
     character_.reset();
     remotes_.clear();
@@ -235,7 +279,7 @@ void Game::startOnline(const std::string& address) {
     saveSettings();
 
     if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees));
-    if (!net_.connect(address, nameInput_, playerKey_, now_)) {
+    if (!net_.connect(address, nameInput_, playerKey_, race_, now_)) {
         host_.stop();
         menuMessage_ = net_.error();
         menuMessageIsError_ = true;
@@ -244,27 +288,56 @@ void Game::startOnline(const std::string& address) {
     screen_ = Screen::Connecting;
 }
 
-void Game::startHosting() {
+void Game::openHostMenu() {
+    menuMessage_.clear();
+    hostWorlds_ = WorldStore::list(hostedWorldsDir());
+    // Zuletzt gespielte zuerst (Zeitstempel sind als Text sortierbar), nie gespielte danach nach Namen
+    std::ranges::stable_sort(hostWorlds_, std::ranges::greater{}, &WorldInfo::lastPlayed);
+    hostWorldsPage_ = 0;
+    newWorldName_.clear();
+    newWorldSeed_.clear();
+    screen_ = Screen::HostWorlds; // Fokus springt auf die erste Zeile: die zuletzt gespielte Welt
+}
+
+void Game::hostNewWorld() {
+    const std::string name(trimmed(newWorldName_));
+    std::string error;
+    uint32_t seed = 0;
+    const std::filesystem::path dir = hostedWorldsDir() / pathFromUtf8(name);
+    if (!checkWorldName(name, error)) {
+        menuMessage_ = error;
+    } else if (std::error_code ec; std::filesystem::exists(dir, ec)) {
+        menuMessage_ = std::format("Die Welt \"{}\" gibt es schon - oben auswählen oder anderen Namen nehmen.", name);
+    } else if (!parseSeed(newWorldSeed_, seed)) {
+        menuMessage_ = "Der Seed muss eine Zahl von 0 bis 4294967295 sein (leer = zufällig).";
+    } else {
+        startHosting(dir, seed);
+        return;
+    }
+    menuMessageIsError_ = true;
+}
+
+void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNew) {
     menuMessage_.clear();
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
 
+    // Name (≤ 20 B) und Welt (≤ 24 B) passen zusammen in die 64 B für den Servernamen
     const ServerConfig config{
         .port = kDefaultPort,
         .maxPlayers = 8,
-        .name = std::format("Spiel von {}", nameInput_),
+        .name = std::format("Spiel von {} · {}", nameInput_, worldDisplayName(worldDir)),
         .shutdownMessage = "Der Host hat das Spiel beendet.",
         .consoleHelp = false,
     };
-    // Eigene Welt mit demselben Seed wie das lokale Spiel; gefällte Bäume und Spielstände der Freunde bleiben
-    const auto worldDir = userDataDir() / "best3dgame" / "worlds" / "gehostet";
+    // Gefällte Bäume und die Spielstände der Freunde bleiben in der Welt gespeichert
     std::string error;
-    if (!host_.start(worldDir, kLocalSeed, config, error)) {
+    if (!host_.start(worldDir, seedIfNew, config, error)) {
         menuMessage_ = std::format("Hosten nicht möglich: {}", error);
         menuMessageIsError_ = true;
         return;
     }
     hostAddresses_ = localAddresses();
-    logInfo("Spiel gehostet auf Port {} | Heimnetz {} | IPv6 {}", host_.port(),
+    logInfo("Welt \"{}\" gehostet auf Port {} | Heimnetz {} | IPv6 {}", host_.worldName(), host_.port(),
             hostAddresses_.ipv4.empty() ? "-" : hostAddresses_.ipv4,
             hostAddresses_.ipv6.empty() ? "-" : hostAddresses_.ipv6);
     startOnline(std::format("127.0.0.1:{}", host_.port()));
@@ -302,6 +375,7 @@ void Game::updateNetwork(double now) {
             PlayerState spawn = welcome->spawn;
             if (options_.hasSpawn) spawn.pitch = radians(options_.pitchDegrees);
             player_.reset(spawn, true);
+            player_.setRace(welcome->race); // bei bekannten Spielern die aus dem Spielstand
             inventory_.reset({}, true); // Inhalt kommt gleich vom Server
             forest_.reset(world_->trees().size()); // Zustand kommt gleich vom Server
             treeFx_.clear();
@@ -329,8 +403,16 @@ void Game::updateNetwork(double now) {
                 window_.setTitle("best3dgame  —  Online");
                 notify(std::format("Verbunden mit {}", serverName_), UiColor::kOk);
             }
-            notify(welcome->returning ? "Willkommen zurück! Dein Spielstand wurde geladen."
-                                      : "Neu in dieser Welt – der Server speichert deinen Spielstand.");
+            const RaceDef& race = raceDef(welcome->race);
+            if (!welcome->returning)
+                notify(std::format("Neu in dieser Welt als {} ({}) – der Server speichert deinen Spielstand.", race.name,
+                                   race.advantage));
+            else if (welcome->race != race_)
+                notify(std::format("Willkommen zurück! In dieser Welt bist du ein {} – die Rasse gehört zum Spielstand.",
+                                   race.name),
+                       UiColor::kAccent);
+            else
+                notify("Willkommen zurück! Dein Spielstand wurde geladen.");
             logInfo("Verbunden mit \"{}\" ({}), Spieler-ID {}, {} bei ({:.2f}, {:.2f})", serverName_,
                     net_.addressText(), welcome->playerId, welcome->returning ? "Spielstand geladen" : "neu",
                     welcome->spawn.feet.x, welcome->spawn.feet.z);
@@ -442,11 +524,11 @@ void Game::onChopImpact() {
     const Vec3 feet = player_.state().feet;
     const float yaw = std::atan2(t.x - feet.x, -(t.z - feet.z)); // vom Spieler zum Baum
     treeFx_.hit(tree, yaw);
-    if (mode_ == Mode::Online || !forest_.chop(tree, t, now_, yaw)) return; // online entscheidet der Server
+    if (mode_ == Mode::Online || !forest_.chop(tree, t, now_, yaw, player_.race())) return; // online: der Server
 
     treeFx_.fell(tree, yaw);
     ++treesFelled_;
-    const int wood = woodFromTree(t);
+    const int wood = woodFromTree(t, player_.race());
     woodNotice(t, inventory_.grant(kItemWood, wood), wood);
 }
 
@@ -473,7 +555,7 @@ void Game::onForest(const ForestMsg& msg) {
             ++treesFelled_;
             const Tree& t = world_->trees()[f.tree];
             Inventory test = inventory_.view();
-            const int wood = woodFromTree(t), fits = addItem(test, kItemWood, wood);
+            const int wood = woodFromTree(t, player_.race()), fits = addItem(test, kItemWood, wood);
             if (fits < wood) woodNotice(t, fits, wood); // sonst meldet das Inventar "+N Holz"
         }
     }
@@ -521,6 +603,7 @@ void Game::loadSettings() {
         else if (line.starts_with("id=")) playerKey_ = line.substr(3);
         else if (line.starts_with("aa=")) msaa_ = std::clamp(atoi(line.c_str() + 3), 1, 4);
         else if (line.starts_with("shadows=")) shadows_ = line.substr(8) != "0";
+        else if (line.starts_with("race=")) race_ = raceFromKey(line.substr(5)).value_or(Race::Human);
     }
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Einmal erzeugt, bleibt der Schlüssel: Server erkennen den Spieler daran wieder, auch nach Namensänderung
@@ -537,7 +620,7 @@ void Game::saveSettings() const {
     std::filesystem::create_directories(path.parent_path(), ec);
     std::ofstream out(path);
     out << "server=" << addressInput_ << "\nname=" << nameInput_ << "\nid=" << playerKey_ << "\naa=" << msaa_
-        << "\nshadows=" << (shadows_ ? 1 : 0) << "\n";
+        << "\nshadows=" << (shadows_ ? 1 : 0) << "\nrace=" << raceDef(race_).key << "\n";
 }
 
 void Game::cycleMsaa() {
@@ -545,6 +628,16 @@ void Game::cycleMsaa() {
     if (next > renderer_.maxMsaaSamples()) next = 1;
     msaa_ = renderer_.setMsaaSamples(next);
     saveSettings();
+}
+
+void Game::cycleRace() {
+    race_ = raceFromIndex(((int)race_ + 1) % kRaceCount);
+    saveSettings();
+}
+
+std::string Game::raceLabel() const {
+    const RaceDef& race = raceDef(race_);
+    return std::format("Rasse: {} - {}", race.name, race.advantage);
 }
 
 void Game::toggleShadows() {

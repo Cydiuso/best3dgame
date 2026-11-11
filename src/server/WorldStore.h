@@ -4,15 +4,18 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "game/Equipment.h"
 #include "game/Forest.h"
+#include "game/Race.h"
 #include "math/Math.h"
 
 // Gespeicherter Stand eines Spielers in einer Welt
 struct PlayerRecord {
     std::string name;            // zuletzt benutzter Name (nur zur Information)
+    Race        race = Race::Human; // beim ersten Betreten gewählt, danach fest
     bool        hasPosition = false;
     Vec3        feet;
     float       yaw = 0;
@@ -26,13 +29,17 @@ struct WorldInfo {
     uint32_t              seed = 0;
     std::string           created;
     int                   players = 0;
+    std::string           lastPlayed; // jüngstes lastSeen aller Spieler (nur von list()), leer = nie gespielt
 };
+
+// Weltnamen sind Ordnernamen: so kurz, dass "Spiel von <Name> · <Welt>" in den Servernamen (64 B) passt
+constexpr size_t kMaxWorldNameBytes = 24;
 
 // Eine gespeicherte Welt auf der Festplatte:
 //
 //   <Weltordner>/world.txt               Seed und Erstellungsdatum
 //   <Weltordner>/forest.txt              gefällte Bäume und wann sie nachwachsen
-//   <Weltordner>/players/<Schlüssel>.txt ein Spieler (Name, Position, Ausrüstung, Tasche, Spielzeit)
+//   <Weltordner>/players/<Schlüssel>.txt ein Spieler (Name, Rasse, Position, Ausrüstung, Tasche, Spielzeit)
 //   <Weltordner>/server.lock             existiert, solange ein Server die Welt benutzt
 //
 // Alle Dateien sind einfacher Text (UTF-8, "schlüssel=wert"). Geschrieben wird erst in eine temporäre Datei,
@@ -64,7 +71,8 @@ public:
     std::vector<Forest::FelledTree> loadForest(size_t treeCount) const;
     bool saveForest(const std::vector<Forest::FelledTree>& felled, size_t treeCount, std::string& error) const;
 
-    // Alle Welten in einem Ordner (für --list-worlds)
+    // Alle Welten in einem Ordner, nach Namen sortiert (für --list-worlds und die Weltauswahl beim Hosten).
+    // Liest dafür jede Spielerdatei (lastPlayed) – nur beim Öffnen eines Menüs aufrufen, nicht pro Frame.
     static std::vector<WorldInfo> list(const std::filesystem::path& worldsDir);
 
 private:
@@ -78,6 +86,10 @@ private:
 // Spielerschlüssel: 32 Hex-Ziffern (klein), vom Spiel einmal zufällig erzeugt
 bool        isValidPlayerKey(const std::string& key);
 std::string localTimestamp();
+
+// Prüft einen neuen Weltnamen (wird zum Ordnernamen). Erlaubt ist, was unter Windows und Linux
+// gleichermaßen als Ordner geht. false + Fehlertext für die Oberfläche.
+bool checkWorldName(std::string_view name, std::string& error);
 
 // UTF-8 <-> Pfad
 std::filesystem::path pathFromUtf8(const std::string& utf8);

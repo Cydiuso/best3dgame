@@ -40,10 +40,42 @@ Material materialOf(const ItemDef& item) {
     }
 }
 
-// Haut-, Haar- und Augenfarben (sRGB), über PlayerPose::look gewählt
-constexpr uint32_t kSkinTones[] = {0xF2CBA8, 0xE3B08A, 0xC98F66, 0x9E6B47, 0x6F4A32};
-constexpr uint32_t kHairColors[] = {0x2B1E16, 0x5A3A22, 0x8A5A2B, 0xC9A060, 0x161616, 0x7A3A1E};
-constexpr uint32_t kIrisColors[] = {0x4A3020, 0x3A6EA5, 0x4F7A4A};
+// Haut-, Haar- und Augenfarben (sRGB) je Rasse, über PlayerPose::look gewählt
+constexpr uint32_t kHumanSkin[] = {0xF2CBA8, 0xE3B08A, 0xC98F66, 0x9E6B47, 0x6F4A32};
+constexpr uint32_t kHumanHair[] = {0x2B1E16, 0x5A3A22, 0x8A5A2B, 0xC9A060, 0x161616, 0x7A3A1E};
+constexpr uint32_t kHumanIris[] = {0x4A3020, 0x3A6EA5, 0x4F7A4A};
+// Elfen: helle, leicht kühle Haut; Platin, Gold, Silber, Kupfer, Schwarzblau; grüne, violette, blaue Augen
+constexpr uint32_t kElfSkin[] = {0xF4DEC8, 0xEBCFB2, 0xDDBB98, 0xC9A27F};
+constexpr uint32_t kElfHair[] = {0xE6DCC0, 0xD4AE58, 0xBCC0C6, 0x8A4426, 0x262838};
+constexpr uint32_t kElfIris[] = {0x3E8A5C, 0x6A5A9E, 0x5A8EC4};
+// Orcs: gedämpftes Oliv- bis Moosgrün (kein Giftgrün), dunkles Haar, Bernstein- bis rotbraune Augen
+constexpr uint32_t kOrcSkin[] = {0x6F8A48, 0x5E7A3F, 0x7E8E52, 0x4F6838, 0x8A9858};
+constexpr uint32_t kOrcHair[] = {0x161616, 0x2A1E16, 0x4A4640};
+constexpr uint32_t kOrcIris[] = {0xC08A28, 0x9A3A22, 0xB2A040};
+constexpr uint32_t kTusk = 0xE6DCC2;
+constexpr uint32_t kOrcLips = 0x4E5232; // dunkler als die Haut, Rosa wirkt auf Grün fremd
+
+// Aussehen einer Rasse: Farbpaletten und Körperbau
+struct RaceLook {
+    std::span<const uint32_t> skin, hair, iris;
+    Vec3  bodyScale; // ganze Figur: x = Breite, y = Höhe, z = Tiefe (Augenhöhe der Kamera bleibt gleich)
+    Vec3  headScale; // nur der Kopf (Orcs: breiter Kiefer)
+    float hunch;     // Oberkörper zusätzlich nach vorne geneigt (Bogenmaß), der Kopf schaut trotzdem geradeaus
+};
+
+const RaceLook& lookOf(Race race) {
+    static const RaceLook kHuman{kHumanSkin, kHumanHair, kHumanIris, {1, 1, 1}, {1, 1, 1}, 0.0f};
+    static const RaceLook kElf{kElfSkin, kElfHair, kElfIris, {0.92f, 1.04f, 0.92f}, {0.96f, 1.02f, 0.98f}, -0.02f};
+    static const RaceLook kOrc{kOrcSkin, kOrcHair, kOrcIris, {1.14f, 1.02f, 1.12f}, {1.1f, 0.98f, 1.04f}, 0.09f};
+    switch (race) {
+    case Race::Elf: return kElf;
+    case Race::Orc: return kOrc;
+    default: return kHuman;
+    }
+}
+
+uint32_t pick(std::span<const uint32_t> palette, uint32_t index) { return palette[index % palette.size()]; }
+uint32_t skinToneOf(const PlayerPose& pose) { return pick(lookOf(pose.race).skin, pose.look); }
 constexpr uint32_t kUnderwear = 0x3A4152;
 constexpr uint32_t kLips = 0xA85A55;
 constexpr uint32_t kEyeWhite = 0xEEEAE4;
@@ -74,6 +106,9 @@ Mat3 rotZ(float a) {
     float c = std::cos(a), s = std::sin(a);
     return {{c, s, 0}, {-s, c, 0}, {0, 0, 1}};
 }
+// Streckung je Achse (Körperbau der Rassen). Nur mild verwenden: Normalen werden einfach mitgestreckt und
+// neu normiert, das ist bei Faktoren nahe 1 nicht vom exakten Ergebnis zu unterscheiden.
+Mat3 scaled(const Vec3& s) { return {{s.x, 0, 0}, {0, s.y, 0}, {0, 0, s.z}}; }
 
 struct Xform {
     Mat3 r;
@@ -222,7 +257,7 @@ void addBox(MeshData& mesh, const Xform& t, const Vec3& lo, const Vec3& hi, cons
     };
     for (const Face& f : kFaces) {
         uint32_t base = (uint32_t)mesh.vertices.size();
-        Vec3 n = t.dir(f.normal);
+        Vec3 n = normalize(t.dir(f.normal)); // gestreckte Rahmen (Rassen) verändern die Länge
         for (int c : f.corners) {
             Vec3 p{(c & 1) ? hi.x : lo.x, (c & 2) ? hi.y : lo.y, (c & 4) ? hi.z : lo.z};
             mesh.vertices.push_back({t.point(p), n, color});
@@ -241,7 +276,8 @@ void addHexa(MeshData& mesh, const Xform& t, const Vec3 (&c)[8], const Vec3& col
         Vec3 n = normalize(cross(d - a, e - b));
         if (dot(n, (a + b + d + e) * 0.25f - mid) < 0) n = -n;
         const uint32_t base = (uint32_t)mesh.vertices.size();
-        for (int k : f) mesh.vertices.push_back({t.point(c[k]), t.dir(n), color});
+        const Vec3 worldNormal = normalize(t.dir(n));
+        for (int k : f) mesh.vertices.push_back({t.point(c[k]), worldNormal, color});
         mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
     }
 }
@@ -312,6 +348,11 @@ constexpr Ring kNose[] = {
     {0.150f, 0.010f, 0.010f, 0, -0.098f}, {0.120f, 0.013f, 0.014f, 0, -0.106f}, {0.098f, 0.018f, 0.016f, 0, -0.112f},
     {0.088f, 0.016f, 0.012f, 0, -0.108f}, {0.084f, 0.0f, 0.0f, 0, -0.104f},
 };
+// Orcs: breitere, flachere Nase
+constexpr Ring kOrcNose[] = {
+    {0.150f, 0.012f, 0.010f, 0, -0.097f}, {0.122f, 0.018f, 0.013f, 0, -0.103f}, {0.100f, 0.027f, 0.016f, 0, -0.108f},
+    {0.088f, 0.024f, 0.012f, 0, -0.104f}, {0.083f, 0.0f, 0.0f, 0, -0.100f},
+};
 constexpr Ring kUpperArm[] = {
     {0.035f, 0.0f, 0.0f},      {0.03f, 0.04f, 0.044f},   {0.0f, 0.056f, 0.058f},  {-0.05f, 0.055f, 0.057f},
     {-0.14f, 0.047f, 0.05f},   {-0.24f, 0.041f, 0.043f}, {-0.29f, 0.04f, 0.042f}, {-0.30f, 0.0f, 0.0f},
@@ -358,6 +399,74 @@ Vec3 torsoSurfaceFront(float y, float x, float lift) {
     Ring r = ringAt(kTorso, y);
     float u = std::clamp(x / std::max(r.rx, 1e-3f), -0.98f, 0.98f);
     return {x, y, r.cz - (r.rz + lift) * std::sqrt(1.0f - u * u)};
+}
+
+// ---------------------------------------------------------------------------
+// Gesicht und Haare je Rasse (im Kopfsystem: Ursprung unter dem Kinn, Augen auf 0,135 m)
+// ---------------------------------------------------------------------------
+// Augenbraue und Ohr einer Gesichtshälfte (sign: -1 links, +1 rechts)
+void addFaceSides(MeshData& mesh, const Xform& head, Race race, float sign, const Vec3& skin, const Vec3& hair) {
+    const float x = 0.036f * sign;
+    switch (race) {
+    case Race::Elf: {
+        // Feine Brauen, nach außen ansteigend
+        const Xform brow = head.child({x, 0.16f, -0.099f}, rotZ(0.2f * sign));
+        addBox(mesh, brow, {-0.021f, -0.0025f, -0.004f}, {0.021f, 0.0025f, 0.004f}, hair);
+        // Lange, flache Spitzohren: schräg nach außen, oben und hinten
+        const Xform ear = head.child({0.088f * sign, 0.118f, 0.014f}, rotZ(-0.6f * sign) * rotX(0.5f));
+        constexpr Ring kElfEar[] = {{-0.022f, 0.0f, 0.0f},    {-0.012f, 0.008f, 0.02f}, {0.02f, 0.009f, 0.024f},
+                                    {0.06f, 0.006f, 0.014f},  {0.088f, 0.003f, 0.005f}, {0.096f, 0.0f, 0.0f}};
+        addLoft(mesh, ear, kElfEar, skin, 8);
+        break;
+    }
+    case Race::Orc: {
+        // Schwerer Brauenwulst, innen tiefer (grimmiger Blick), darauf kurze, dichte Brauen
+        const Xform brow = head.child({x, 0.155f, -0.097f}, rotZ(0.3f * sign));
+        addEllipsoid(mesh, brow, {0, 0, 0}, {0.03f, 0.011f, 0.014f}, skin, 10, 5);
+        addBox(mesh, brow, {-0.024f, 0.006f, -0.012f}, {0.024f, 0.012f, -0.002f}, hair);
+        // Kleine Spitzohren, weit abstehend
+        const Xform ear = head.child({0.09f * sign, 0.12f, 0.01f}, rotZ(-1.0f * sign) * rotX(0.35f));
+        constexpr Ring kOrcEar[] = {{-0.018f, 0.0f, 0.0f}, {-0.008f, 0.01f, 0.022f}, {0.02f, 0.009f, 0.02f},
+                                    {0.045f, 0.004f, 0.007f}, {0.052f, 0.0f, 0.0f}};
+        addLoft(mesh, ear, kOrcEar, skin, 8);
+        break;
+    }
+    default: // Mensch
+        addBox(mesh, head, {x - 0.022f, 0.156f, -0.104f}, {x + 0.022f, 0.164f, -0.094f}, hair);
+        addEllipsoid(mesh, head, {0.091f * sign, 0.125f, 0.008f}, {0.012f, 0.028f, 0.02f}, skin, 8, 4);
+    }
+}
+
+// Haare je Rasse; unter Kopfbedeckungen nur, was darunter hervorschauen würde
+void addHair(MeshData& mesh, const Xform& head, Race race, const ItemDef* headItem, const Vec3& hair) {
+    if (race == Race::Orc) {
+        if (headItem) return; // Kamm und Zopf würden durch Mütze, Hut und Helm stechen
+        // Irokesenkamm von der Stirn bis in den Nacken, Seiten kahl
+        const Xform crest = head.child({0, 0.15f, 0.012f}, rotX(0.15f));
+        addEllipsoid(mesh, crest, {0, 0.112f, 0}, {0.02f, 0.05f, 0.118f}, hair, 10, 6);
+        // kurzer Zopf am Hinterkopf
+        constexpr Ring kTail[] = {{0.17f, 0.0f, 0.0f, 0, 0.1f},          {0.16f, 0.022f, 0.022f, 0, 0.108f},
+                                  {0.1f, 0.018f, 0.016f, 0, 0.12f},       {0.03f, 0.012f, 0.01f, 0, 0.124f},
+                                  {0.0f, 0.0f, 0.0f, 0, 0.122f}};
+        addLoft(mesh, head, kTail, hair, 8);
+        return;
+    }
+    if (!headItem || headItem->style != ItemStyle::kHelmet) {
+        // Kappe über dem Hinterkopf, vorne bis zum Haaransatz (gekippt); Elfen mit tieferem Ansatz
+        // (nach vorne gekippt muss die Kappe etwas größer sein, sonst schaut an der Stirn Haut durch)
+        const bool elf = race == Race::Elf;
+        const Xform cap = head.child({0, 0.15f, 0.01f}, rotX(elf ? 0.22f : 0.45f));
+        const Vec3 radii = elf ? Vec3{0.104f, 0.146f, 0.122f} : Vec3{0.099f, 0.142f, 0.118f};
+        addEllipsoid(mesh, cap, {0, 0, 0}, radii, hair, 18, 8, -0.08f);
+    }
+    if (race == Race::Elf) {
+        // Langes Haar über den Rücken, schaut auch unter Helm und Hut hervor
+        constexpr Ring kLongHair[] = {{0.21f, 0.0f, 0.0f, 0, 0.06f},       {0.2f, 0.07f, 0.04f, 0, 0.065f},
+                                      {0.1f, 0.096f, 0.058f, 0, 0.072f},   {0.0f, 0.09f, 0.052f, 0, 0.082f},
+                                      {-0.1f, 0.078f, 0.038f, 0, 0.092f},  {-0.17f, 0.058f, 0.022f, 0, 0.096f},
+                                      {-0.19f, 0.0f, 0.0f, 0, 0.096f}};
+        addLoft(mesh, head, kLongHair, hair, 14);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -483,7 +592,10 @@ void PlayerAnimation::update(const PlayerState& state, float frameTime) {
 // Figur
 // ---------------------------------------------------------------------------
 void appendPlayerModel(MeshData& mesh, const PlayerPose& pose) {
-    const BodyPose b = solvePose(pose);
+    const RaceLook& look = lookOf(pose.race);
+    BodyPose b = solvePose(pose);
+    b.lean -= look.hunch;               // Oberkörper vor (negativ = nach vorne) ...
+    b.neckPitch += look.hunch * 0.8f;   // ... der Kopf hebt sich wieder, der Blick bleibt geradeaus
     const ItemDef* head = worn(pose, kSlotHead);
     const ItemDef* necklace = worn(pose, kSlotNecklace);
     const ItemDef* chest = worn(pose, kSlotChest);
@@ -491,19 +603,19 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose) {
     const ItemDef* legs = worn(pose, kSlotLegs);
     const ItemDef* feet = worn(pose, kSlotFeet);
 
-    const uint32_t skinTone = kSkinTones[pose.look % std::size(kSkinTones)];
-    const uint32_t hairTone = kHairColors[(pose.look * 3u + 1u) % std::size(kHairColors)];
+    const uint32_t skinTone = skinToneOf(pose);
+    const uint32_t hairTone = pick(look.hair, pose.look * 3u + 1u);
     const Vec3 skin = paint(skinTone, kSkin);
     const Vec3 hair = paint(hairTone, kHair);
     auto itemColor = [](const ItemDef* item, float shade = 1.0f) { return paint(item->color, materialOf(*item), shade); };
     auto itemAccent = [](const ItemDef* item, Material m) { return paint(item->accent, m); };
 
     // --- Skelett ---
-    const Xform body{rotY(pose.yaw), pose.feet};
+    const Xform body{rotY(pose.yaw) * scaled(look.bodyScale), pose.feet};
     const Xform pelvis = body.child({0, kHipHeight + b.bob, 0}, rotY(b.pelvisTwist) * rotZ(b.pelvisRoll));
     const Xform chestFrame = pelvis.child({0, 0.12f, 0}, rotX(b.lean) * rotY(b.chestTwist - b.pelvisTwist * 0.5f));
     const Xform neckFrame = chestFrame.child({0, 0.42f, 0.008f}, rotX(b.neckPitch));
-    const Xform headFrame = neckFrame.child({0, 0.095f, 0.004f}, rotX(b.headPitch));
+    const Xform headFrame = neckFrame.child({0, 0.095f, 0.004f}, rotX(b.headPitch) * scaled(look.headScale));
 
     // --- Rumpf ---
     // Hemd in Spielerfarbe, ohne Brustteil; sonst das Brustteil
@@ -546,23 +658,28 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose) {
     // --- Hals und Kopf ---
     addLoft(mesh, chestFrame, kNeck, skin, 12);
     addLoft(mesh, headFrame, kHead, skin, 18);
-    addLoft(mesh, headFrame, kNose, skin, 8);
+    addLoft(mesh, headFrame, pose.race == Race::Orc ? std::span<const Ring>(kOrcNose) : std::span<const Ring>(kNose), skin, 8);
+    const Vec3 iris = paint(pick(look.iris, pose.look / 2u), kGlossy, 0.8f);
     for (int side = -1; side <= 1; side += 2) {
-        const float x = 0.036f * (float)side;
+        const float sign = (float)side;
+        const float x = 0.036f * sign;
         addEllipsoid(mesh, headFrame, {x, 0.135f, -0.088f}, {0.017f, 0.0115f, 0.012f}, paint(kEyeWhite, kGlossy), 10, 5);
-        addEllipsoid(mesh, headFrame, {x, 0.135f, -0.0985f}, {0.0085f, 0.0085f, 0.0035f},
-                     paint(kIrisColors[(pose.look / 2u) % std::size(kIrisColors)], kGlossy, 0.8f), 8, 4);
-        addBox(mesh, headFrame, {x - 0.022f, 0.156f, -0.104f}, {x + 0.022f, 0.164f, -0.094f}, hair); // Augenbraue
-        addEllipsoid(mesh, headFrame, {0.091f * (float)side, 0.125f, 0.008f}, {0.012f, 0.028f, 0.02f}, skin, 8, 4); // Ohr
+        addEllipsoid(mesh, headFrame, {x, 0.135f, -0.0985f}, {0.0085f, 0.0085f, 0.0035f}, iris, 8, 4);
+        addFaceSides(mesh, headFrame, pose.race, sign, skin, hair);
     }
-    addEllipsoid(mesh, headFrame, {0, 0.062f, -0.094f}, {0.022f, 0.005f, 0.006f}, paint(kLips, kSkin), 10, 3);
+    addEllipsoid(mesh, headFrame, {0, 0.062f, -0.094f}, {0.022f, 0.005f, 0.006f},
+                 paint(pose.race == Race::Orc ? kOrcLips : kLips, kSkin), 10, 3);
+    if (pose.race == Race::Orc) {
+        // Hauer: aus dem Unterkiefer neben den Lippen nach oben, Spitzen leicht nach vorne und außen
+        for (int side = -1; side <= 1; side += 2) {
+            const Xform tusk = headFrame.child({0.031f * (float)side, 0.046f, -0.09f}, rotZ(-0.22f * (float)side) * rotX(-0.25f));
+            constexpr Ring kTuskShape[] = {{-0.005f, 0.0f, 0.0f}, {0.0f, 0.0085f, 0.0085f}, {0.022f, 0.0065f, 0.0065f},
+                                           {0.038f, 0.003f, 0.003f}, {0.044f, 0.0f, 0.0f}};
+            addLoft(mesh, tusk, kTuskShape, paint(kTusk, kGlossy, 0.92f), 8);
+        }
+    }
 
-    // Haare: Kappe über dem Hinterkopf, vorne bis zum Haaransatz (gekippt)
-    const bool helmet = head && head->style == ItemStyle::kHelmet;
-    if (!helmet) {
-        const Xform hairFrame = headFrame.child({0, 0.15f, 0.01f}, rotX(0.45f));
-        addEllipsoid(mesh, hairFrame, {0, 0, 0}, {0.099f, 0.142f, 0.118f}, hair, 18, 8, -0.08f);
-    }
+    addHair(mesh, headFrame, pose.race, head, hair);
 
     // Kopfbedeckung
     if (head) {
@@ -711,7 +828,7 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
     // Hand um den Griff, Unterarm nach rechts unten aus dem Bild
     const ItemDef* hands = worn(pose, kSlotHands);
     const ItemDef* chest = worn(pose, kSlotChest);
-    const Vec3 skin = paint(kSkinTones[pose.look % std::size(kSkinTones)], kSkin);
+    const Vec3 skin = paint(skinToneOf(pose), kSkin);
     const Vec3 handColor = hands ? paint(hands->color, materialOf(*hands)) : skin;
     addEllipsoid(mesh, axe, {0.004f, -0.015f, 0.01f}, {0.034f, 0.05f, 0.038f}, handColor, 12, 6);
     const Vec3 elbow = v.grip + Vec3{0.2f, -0.42f, 0.3f};

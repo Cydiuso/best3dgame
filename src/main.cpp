@@ -1,7 +1,8 @@
 // best3dgame – First Person durch eine Graslandschaft mit Bäumen und Teich, allein oder im Mehrspieler.
 // Win32 bzw. Linux (SDL3) + Vulkan 1.3 (Dynamic Rendering, Synchronization2).
 //
-// Hauptmenü: "Lokal spielen", "Spiel hosten" oder Serveradresse + Name eingeben und "Verbinden".
+// Hauptmenü: "Lokal spielen", "Spiel hosten ..." (Welt wählen oder anlegen) oder Serveradresse + Name eingeben
+// und "Verbinden".
 // Der dedizierte Server ist ein eigenes Programm: best3dgame_server (siehe src/server/main.cpp).
 //
 // Steuerung: WASD = laufen, Maus = umsehen, Shift = sprinten, Leertaste = springen,
@@ -11,16 +12,20 @@
 // Optionen:
 //   --connect HOST[:PORT] direkt mit einem Server verbinden
 //   --host                direkt ein Spiel hosten (Freunde verbinden sich mit dieser Adresse, Port 8172)
+//   --world NAME|PFAD     mit --host: diese Welt hosten (Standard "gehostet"); im Menü: "Spiel hosten ..."
+//   --seed N              mit --host: Seed, falls die Welt neu angelegt wird (Standard 1337)
 //   --name NAME           Spielername
+//   --race mensch|elf|orc Rasse für neue Charaktere (sonst die im Hauptmenü gewählte)
 //   --key HEX32           Spielerschlüssel (Spielstand auf dem Server) statt des gespeicherten
 //
 // Entwickler-Optionen:
 //   --frames N            N Frames rendern und beenden, Fehler auf stderr (startet ohne --menu lokal)
 //   --menu                im Testmodus Menüs zeigen (Hauptmenü bzw. Pausemenü)
+//   --host-menu           mit der Weltauswahl fürs Hosten starten
 //   --bot                 Figur läuft selbstständig im Kreis und tauscht Ausrüstung (Netzwerktests)
 //   --character           mit offener Charakteransicht starten
 //   --chop                ständig mit der Axt zuschlagen (Tests des Bäumefällens)
-//   --equip ID,ID,...     lokal diese Gegenstände anlegen (IDs aus src/game/Equipment.cpp)
+//   --equip ID,ID,...     lokal diese Gegenstände anlegen bzw. ablegen (IDs aus src/game/Equipment.cpp)
 //   --aa 1|2|4            Kantenglättung (MSAA) für diesen Start, 1 = aus
 //   --shadows 0|1         Raytracing-Schatten für diesen Start aus/an
 //   --novsync             Bildrate nicht an den Monitor binden (Leistung messen)
@@ -72,6 +77,15 @@ int main() {
             options.pitchDegrees = (float)atof(arg(++i));
         } else if (strcmp(a, "--host") == 0) {
             options.host = true;
+        } else if (strcmp(a, "--world") == 0) {
+            options.hostWorld = arg(++i);
+        } else if (strcmp(a, "--seed") == 0) {
+            options.seed = (uint32_t)strtoul(arg(++i), nullptr, 10);
+        } else if (strcmp(a, "--host-menu") == 0) {
+            options.hostMenu = true;
+        } else if (strcmp(a, "--race") == 0) {
+            options.race = raceFromKey(arg(++i));
+            if (!options.race) logInfo("Unbekannte Rasse \"{}\" - erlaubt: mensch, elf, orc", arg(i));
         } else if (strcmp(a, "--connect") == 0) {
             options.connectAddress = arg(++i);
         } else if (strcmp(a, "--name") == 0) {

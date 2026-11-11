@@ -4,6 +4,7 @@
 
 #include "game/Equipment.h"
 #include "game/PlayerMovement.h"
+#include "game/Race.h"
 #include "renderer/Camera.h"
 #include "math/Math.h"
 #include "renderer/MeshData.h"
@@ -28,8 +29,9 @@ struct PlayerPose {
     float           yaw = 0, pitch = 0; // Körper dreht mit yaw, Kopf folgt dem Blick (pitch)
     PlayerAnimation animation;
     uint32_t        shirtColor = 0;     // sRGB 0xRRGGBB, Spielerfarbe (Hemd ohne Brustteil, sonst Gürtel)
-    uint8_t         look = 0;           // wählt Haut-, Haar- und Augenfarbe
+    uint8_t         look = 0;           // wählt Haut-, Haar- und Augenfarbe (aus der Palette der Rasse)
     EquipmentIds    equipment{};        // angelegte Teile (Ringe sind zu klein, um sie zu sehen)
+    Race            race = Race::Human; // Körperbau, Gesicht, Haare, Farben
 };
 
 // Hängt eine Figur in Weltkoordinaten an mesh an: Skelett mit runden, weich schattierten Körperteilen,

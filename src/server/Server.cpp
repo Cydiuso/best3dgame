@@ -54,6 +54,7 @@ int Server::run() {
         logInfo("FEHLER: {}", error);
         return 1;
     }
+    // Format wird von tools/server-ui/server.mjs gelesen ("Server bereit") – bei Änderungen dort anpassen
     serverLog("\"{}\" läuft auf UDP-Port {} | Seed {} | max. {} Spieler", config_.name, config_.port, store_.seed(),
               config_.maxPlayers);
     serverLog("Welt: {} ({} Spieler gespeichert)", pathToUtf8(store_.dir()), store_.playerCount());
@@ -192,6 +193,8 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     c.inventory = record ? record->inventory : starterInventory();
     c.inventoryDirty = true;
     c.key = msg.playerKey;
+    // Die Rasse gehört zum Spielstand: wer schon einmal hier war, bleibt, was er war
+    c.race = record ? record->race : msg.race;
     c.returning = record.has_value();
     c.earlierPlaySeconds = record ? record->playSeconds : 0.0;
     c.firstSeen = record && !record->firstSeen.empty() ? record->firstSeen : localTimestamp();
@@ -201,8 +204,9 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     forestDirty_ = true; // damit der Neue den Wald gleich richtig sieht
 
     send(c, welcomeFor(c, id));
-    serverLog("{} ({}) ist beigetreten [ID {}] - {}/{} Spieler - {}", c.name, from.toString(), id, activeCount(),
-              config_.maxPlayers,
+    // Format wird von tools/server-ui/server.mjs gelesen (Spielerliste, Rasse) – bei Änderungen dort anpassen
+    serverLog("{} ({}) ist beigetreten [ID {}] - {}/{} Spieler - {}, {}", c.name, from.toString(), id, activeCount(),
+              config_.maxPlayers, raceDef(c.race).name,
               record ? std::format("Spielstand geladen, Position ({:.0f}, {:.0f})", c.state.feet.x, c.state.feet.z)
                      : std::string("neu in dieser Welt"));
 }
@@ -216,6 +220,7 @@ WelcomeMsg Server::welcomeFor(const Client& client, uint8_t id) const {
         .serverName = config_.name,
         .spawn = client.state,
         .returning = client.returning,
+        .race = client.race,
     };
 }
 
@@ -230,7 +235,7 @@ void Server::handleInput(Client& client, const InputMsg& msg, double now) {
     for (const PlayerCommand& cmd : msg.commands) {
         if (cmd.sequence == 0 || cmd.sequence - client.lastSequence - 1 >= 0x80000000u) continue; // alt
         if (client.credit < 1.0f) break;
-        simulatePlayer(client.state, cmd, world_);
+        simulatePlayer(client.state, cmd, world_, client.race);
         client.lastSequence = cmd.sequence;
         client.credit -= 1.0f;
     }
@@ -268,9 +273,9 @@ void Server::handleChop(Client& client, int tree, double now) {
 
     // Fallrichtung: vom Spieler weg
     const float fallYaw = std::atan2(t.x - client.state.feet.x, -(t.z - client.state.feet.z));
-    if (!forest_.chop(tree, t, now, fallYaw)) return;
+    if (!forest_.chop(tree, t, now, fallYaw, client.race)) return;
 
-    const int wood = woodFromTree(t);
+    const int wood = woodFromTree(t, client.race);
     const int added = addItem(client.inventory, kItemWood, wood);
     if (added > 0) {
         ++client.inventoryRevision;
@@ -343,9 +348,12 @@ void Server::sendSnapshots(double now) {
 void Server::sendPlayerList() {
     playerListDirty_ = false;
     PlayerListMsg list;
-    for (size_t i = 0; i < clients_.size(); ++i)
-        if (clients_[i].active)
-            list.players.push_back({(uint8_t)i, clients_[i].color, clients_[i].name, clients_[i].inventory.equipment()});
+    for (size_t i = 0; i < clients_.size(); ++i) {
+        const Client& c = clients_[i];
+        if (c.active)
+            list.players.push_back({.id = (uint8_t)i, .color = c.color, .race = c.race, .name = c.name,
+                                    .equipment = c.inventory.equipment()});
+    }
     sendToAll(list);
 }
 
@@ -368,6 +376,7 @@ void Server::dropClient(Client& client, const std::string& reason, bool notify) 
     }
     client.active = false;
     playerListDirty_ = true;
+    // Format wird von tools/server-ui/server.mjs gelesen (Spielerliste) – bei Änderungen dort anpassen
     serverLog("{} hat den Server verlassen ({}) - {}/{} Spieler", client.name, reason, activeCount(),
               config_.maxPlayers);
 }
@@ -375,6 +384,7 @@ void Server::dropClient(Client& client, const std::string& reason, bool notify) 
 bool Server::savePlayer(const Client& client, double now) {
     PlayerRecord record{
         .name = client.name,
+        .race = client.race,
         .hasPosition = true,
         .feet = client.state.feet,
         .yaw = client.state.yaw,
@@ -425,8 +435,8 @@ void Server::executeConsoleCommands() {
             for (size_t i = 0; i < clients_.size(); ++i) {
                 const Client& c = clients_[i];
                 if (!c.active) continue;
-                logInfo("  [{}] {:<20} {:<21} Position ({:.0f}, {:.0f})  seit {:.0f} s", i, c.name,
-                        c.address.toString(), c.state.feet.x, c.state.feet.z, now - c.joinedAt);
+                logInfo("  [{}] {:<20} {:<7} {:<21} Position ({:.0f}, {:.0f})  seit {:.0f} s", i, c.name,
+                        raceDef(c.race).name, c.address.toString(), c.state.feet.x, c.state.feet.z, now - c.joinedAt);
             }
         } else if (command == "kick") {
             std::string who;

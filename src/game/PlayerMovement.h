@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "game/Race.h"
 #include "math/Math.h"
 
 class World;
@@ -45,5 +46,7 @@ struct PlayerState {
 // Steht auf dem Gelände bei (x, z)
 PlayerState spawnPlayerState(const World& world, float x, float z, float yaw, float pitch = 0);
 
-// Ein Schritt: Mausblick übernehmen, laufen/sprinten, springen, Schwerkraft, Kollision mit Bäumen
-void simulatePlayer(PlayerState& state, const PlayerCommand& command, const World& world, float dt = kTickDt);
+// Ein Schritt: Mausblick übernehmen, laufen/sprinten, springen, Schwerkraft, Kollision mit Bäumen.
+// race bestimmt Tempo und Sprungkraft (RaceDef) – Server und Vorhersage müssen dieselbe Rasse übergeben.
+void simulatePlayer(PlayerState& state, const PlayerCommand& command, const World& world, Race race,
+                    float dt = kTickDt);

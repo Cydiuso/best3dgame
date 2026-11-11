@@ -61,7 +61,8 @@ src/platform/  Window.h: eine Schnittstelle; Window.cpp = Win32 + Raw Input, Win
                Input.h: Tastenzustand mit Windows-VK-Codes; Keys.h liefert VK_* auch unter Linux
 src/net/       Socket (UDP, nicht blockierend), Protocol (Nachrichten + Serialisierung), NetClient
 src/game/      Game (Hauptschleife, Bildschirme), GameUi (Menüs, HUD), Ui (Immediate-Mode-Widgets)
-               World/Terrain/Trees/Grass (aus Seed erzeugt), Forest (Bäumefällen), Equipment (Gegenstände)
+               World/Terrain/Trees/Grass (aus Seed erzeugt), Forest (Bäumefällen, in Hiebpunkten), Equipment (Gegenstände),
+               Race (Mensch/Elf/Orc: Werte in RaceDef, Aussehen in PlayerModel.cpp, im Spielstand gespeichert)
                Player + PlayerMovement (deterministische Bewegung), PlayerInventory (Vorhersage)
                PlayerModel/TreeModels (prozedurale Meshes), RemotePlayers (Interpolation), CharacterScreen
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), VulkanContext, Swapchain, *Renderer je Objektart,
@@ -69,6 +70,8 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), VulkanContext, Swapc
 src/server/    Server (60-Hz-Tick, Snapshots 30 Hz), WorldStore (Textdateien, atomares Speichern, Sperre),
                HostedServer ("Spiel hosten": Server in eigenem Thread im Spiel, Host verbindet über 127.0.0.1)
 shaders/       GLSL; common.glsl (Push-Constants = SceneConstants.h), shadow.glsl (-DRAY_SHADOWS-Variante)
+tools/server-ui/  Web-Oberfläche für best3dgame_server: server.mjs (Node, ohne Pakete; startet den Server, steuert ihn
+               über seine Konsole, liest Spieler aus seinen Logzeilen), src/ (React, Vite). Nicht Teil des CMake-Builds.
 ```
 
 `b3d_common` (CMake) enthält alles, was Spiel **und** Server brauchen – dort kein Vulkan, kein Fenster.
@@ -107,3 +110,6 @@ Gehostet läuft der Server in einem zweiten Thread: Server-Code darf keinen glob
 - Linux-Eigenheit: SDL-Texteingabe nur bei fokussiertem Textfeld (`Window::requestTextInput`), sonst
   schlucken Eingabemethoden wie IBus die Tasten.
 - `index.html` ist ein alter three.js-Prototyp und nicht Teil des Builds.
+- `tools/server-ui`: Neue Server-Optionen oder Konsolenbefehle auch dort anbieten (`buildLaunch` in server.mjs,
+  `ServerForm.jsx`). Die Logzeilen "ist beigetreten", "hat den Server verlassen" und "läuft auf UDP-Port" in
+  Server.cpp werden dort gelesen – Format nur zusammen ändern. Prüfen: `npm run build && npm start`.

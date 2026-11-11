@@ -16,9 +16,16 @@ int hitsToFell(const Tree& tree) {
     return std::clamp((int)std::lround(size * 6.0f - 1.0f), 4, 9);
 }
 
-int woodFromTree(const Tree& tree) {
+int treeToughness(const Tree& tree) { return hitsToFell(tree) * kChopPowerNormal; }
+
+int hitsLeft(const Tree& tree, int damage, Race race) {
+    const int power = raceDef(race).chopPower;
+    return std::max(0, (treeToughness(tree) - damage + power - 1) / power); // aufgerundet
+}
+
+int woodFromTree(const Tree& tree, Race race) {
     const float size = tree.scale * (tree.type == TreeType::Broadleaf ? 1.15f : 1.0f);
-    return std::clamp((int)std::lround(size * 6.0f - 2.0f), 3, 8);
+    return std::clamp((int)std::lround(size * 6.0f - 2.0f), 3, 8) + raceDef(race).bonusWood;
 }
 
 float chopDistance(const Tree& tree, const Vec3& feet) {
@@ -54,15 +61,15 @@ int Forest::findTarget(const World& world, const Vec3& feet, float yaw) const {
     return best;
 }
 
-bool Forest::chop(int tree, const Tree& t, double now, float fallYaw) {
+bool Forest::chop(int tree, const Tree& t, double now, float fallYaw, Race race) {
     if (!standing(tree)) return false;
     Life& life = trees_[(size_t)tree];
-    ++life.hits;
+    life.damage += raceDef(race).chopPower;
     life.since = now;
     ++revision_;
-    if (life.hits < hitsToFell(t)) return false;
+    if (life.damage < treeToughness(t)) return false;
     life.felled = true;
-    life.hits = 0;
+    life.damage = 0;
     life.fallYaw = fallYaw;
     return true;
 }
@@ -70,7 +77,7 @@ bool Forest::chop(int tree, const Tree& t, double now, float fallYaw) {
 bool Forest::update(double now) {
     bool changed = false;
     for (Life& life : trees_) {
-        if (life.felled ? now - life.since >= kRegrowSeconds : life.hits > 0 && now - life.since >= kHitMemorySeconds) {
+        if (life.felled ? now - life.since >= kRegrowSeconds : life.damage > 0 && now - life.since >= kHitMemorySeconds) {
             life = {};
             changed = true;
         }
@@ -113,8 +120,8 @@ void Forest::exportState(double now, std::vector<uint8_t>& felled, std::vector<D
             felled[i / 8] |= (uint8_t)(1u << (i % 8));
             if (now - life.since < kRecentFallSeconds && falls.size() < kMaxFalls)
                 falls.push_back({(uint16_t)i, fallYawToByte(life.fallYaw)});
-        } else if (life.hits > 0 && damaged.size() < kMaxDamaged) {
-            damaged.push_back({(uint16_t)i, (uint8_t)std::min(life.hits, 255)});
+        } else if (life.damage > 0 && damaged.size() < kMaxDamaged) {
+            damaged.push_back({(uint16_t)i, (uint8_t)std::min(life.damage, 255)});
         }
     }
 }
@@ -123,9 +130,9 @@ void Forest::applyRemote(std::span<const uint8_t> felled, std::span<const Damage
     for (size_t i = 0; i < trees_.size(); ++i) {
         const bool isFelled = i / 8 < felled.size() && (felled[i / 8] >> (i % 8)) & 1u;
         trees_[i].felled = isFelled;
-        trees_[i].hits = 0;
+        trees_[i].damage = 0;
     }
     for (const Damage& d : damaged)
-        if (valid(d.tree) && !trees_[d.tree].felled) trees_[d.tree].hits = d.hits;
+        if (valid(d.tree) && !trees_[d.tree].felled) trees_[d.tree].damage = d.damage;
     ++revision_;
 }

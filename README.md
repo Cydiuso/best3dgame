@@ -47,9 +47,25 @@ Dateien, die neben der ausführbaren Datei liegen müssen.
 
 Im Hauptmenü **Lokal spielen**, **Spiel hosten** oder Serveradresse und Namen eingeben und **Verbinden**.
 
+### Rassen
+
+Unter **Charakter** im Hauptmenü wählst du die Rasse (Knopf durchschalten):
+
+| Rasse  | Aussehen                                                     | Vorteil                                         |
+|--------|--------------------------------------------------------------|-------------------------------------------------|
+| Mensch | die bekannte Figur                                           | +1 Holz je gefälltem Baum                       |
+| Elf    | schlank, etwas größer, lange Spitzohren, langes Haar         | 10 % schneller, springt höher                   |
+| Orc    | breit, leicht gebeugt, grüne Haut, Hauer, Irokesenkamm       | kräftigere Hiebe: Bäume fallen nach ⅔ der Hiebe |
+
+Lokal gilt immer die gewählte Rasse. Auf einem Server wird sie beim **ersten Betreten einer Welt** im Spielstand
+gespeichert und bleibt dort fest – wer in einer Welt schon einmal war, behält seine Rasse, auch wenn im Menü inzwischen
+eine andere eingestellt ist. Spielstände von vor den Rassen sind Menschen.
+
 ## Mit Freunden spielen
 
-**Spiel hosten** startet einen Server direkt im Spiel, du spielst selbst mit. Das Pausemenü (Esc) zeigt die
+**Spiel hosten** startet einen Server direkt im Spiel, du spielst selbst mit. Vorher wählst du eine gespeicherte
+Welt (die zuletzt gespielte steht oben) oder legst eine neue an – mit Namen und optional einem Seed
+(leer = zufällige Landschaft, gleicher Seed = gleiche Landschaft). Das Pausemenü (Esc) zeigt die
 Adressen, die deine Freunde unter „Server“ eintragen:
 
 - **Internet (IPv6)**, z. B. `[2001:db8::1]:8172` – der einfachste Weg über das Internet, ohne NAT und
@@ -61,8 +77,9 @@ Adressen, die deine Freunde unter „Server“ eintragen:
 - Ohne beides: ein VPN wie Tailscale, dann die Tailscale-Adresse des Hosts eintragen.
 - Die Adresseingabe versteht `host`, `host:port`, `1.2.3.4:8172`, `2001:db8::1` und `[2001:db8::1]:8172`.
   Ohne Port gilt 8172.
-- Die gehostete Welt bleibt erhalten (gefällte Bäume, Spielstände der Freunde):
-  `~/.local/share/best3dgame/worlds/gehostet` bzw. `%LOCALAPPDATA%\best3dgame\worlds\gehostet`.
+- Jede gehostete Welt bleibt erhalten (gefällte Bäume, Spielstände der Freunde), ein Ordner pro Welt:
+  `~/.local/share/best3dgame/worlds/NAME` bzw. `%LOCALAPPDATA%\best3dgame\worlds\NAME`.
+  Löschen oder Umbenennen geht dort direkt im Dateimanager (nicht, während die Welt gehostet wird).
 - Beendet der Host, wird gespeichert und alle anderen landen mit einer Meldung im Hauptmenü.
 - Für Spiele ohne Host-Rechner, der dauerhaft läuft, gibt es den eigenen Server (unten).
 
@@ -92,15 +109,38 @@ Spielerschlüssel liegen unter `~/.config/best3dgame/settings.txt` bzw. `%LOCALA
 - Port **8172/UDP** in der Firewall freigeben. Im Spiel z. B. `192.168.0.10:8172` eintragen.
 - `--list-worlds` zeigt die vorhandenen Welten.
 
+### Server im Browser steuern
+
+`tools/server-ui` ist eine Web-Oberfläche (Node.js ≥ 20.19 + React) für den eigenen Server: Welt wählen oder neu
+anlegen, Port, Spielerzahl und Name einstellen, starten und stoppen, Spieler online sehen und entfernen, Konsole
+live mitlesen und Befehle eingeben.
+
+```sh
+cd tools/server-ui
+npm install          # einmalig
+npm run build        # Oberfläche bauen (nach Änderungen an src/)
+npm start            # -> http://127.0.0.1:8190/
+```
+
+- Benutzt den zuletzt gebauten `best3dgame_server` unter `build/`; anderer Pfad mit `npm start -- --server PFAD`.
+- Stoppen schickt dem Server `quit`, er speichert also wie gewohnt. Strg+C in der Oberfläche beendet auch ihn sauber.
+- Standardmäßig nur auf diesem Rechner erreichbar. Von anderen Rechnern aus:
+  `npm start -- --listen 0.0.0.0 --password GEHEIM` (Browser fragt nach dem Passwort, Benutzername beliebig).
+  Das Passwort geht ohne HTTPS unverschlüsselt durchs Netz – nur im Heimnetz oder über ein VPN nutzen.
+- `--autostart` startet den Server gleich mit den zuletzt benutzten Einstellungen (z. B. als Dienst).
+- Entwickeln mit Hot Reload: `npm start` und zusätzlich `npm run dev` (-> http://localhost:8191/).
+
 ## Entwickler-Optionen
 
 ```text
 --connect HOST[:PORT]   direkt verbinden          --name NAME          Spielername
---host                  direkt ein Spiel hosten
+--host                  direkt ein Spiel hosten   --world NAME|PFAD    zu hostende Welt (Standard "gehostet")
+--seed N                Seed für neue Welt        --host-menu          mit der Weltauswahl starten
+--race mensch|elf|orc   Rasse für neue Charaktere
 --frames N              N Frames rendern, beenden (Testmodus, Fehler auf stderr, Exit-Code 2 bei Validation-Fehlern)
 --screenshot DATEI      letzten Frame als BMP     --menu               im Testmodus Menüs zeigen
 --bot                   Figur läuft selbst        --chop               ständig Axthiebe
---character             Charakteransicht offen    --equip ID,ID,...    Gegenstände anlegen
+--character             Charakteransicht offen    --equip ID,ID,...    Gegenstände an-/ablegen
 --aa 1|2|4              MSAA                      --shadows 0|1        Raytracing-Schatten
 --novsync               Bildrate nicht begrenzen  --key HEX32          Spielerschlüssel
 --pos X Z               Startposition             --view YAW PITCH     Blickrichtung

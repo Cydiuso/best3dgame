@@ -13,6 +13,7 @@
 #include "game/Equipment.h"
 #include "game/Forest.h"
 #include "game/PlayerMovement.h"
+#include "game/Race.h"
 
 // Netzwerkprotokoll zwischen best3dgame (Client) und best3dgame_server über UDP.
 //
@@ -31,7 +32,7 @@
 // Inhalt des Inventars.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 4;
+constexpr uint16_t kProtocolVersion = 5; // 5: Rassen, Bäume in Hiebpunkten
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -65,6 +66,7 @@ struct ConnectMsg {
     std::string playerKey;          // 32 Hex-Ziffern, erkennt den Spieler wieder (Spielstand auf dem Server)
     bool        wantsSpawn = false; // Entwickleroption --pos/--view
     float       spawnX = 0, spawnZ = 0, spawnYaw = 0;
+    Race        race = Race::Human;     // gewünschte Rasse, falls der Spieler in dieser Welt neu ist
 };
 
 // Aktion des Spielers, die der Server zuverlässig und der Reihe nach ausführt:
@@ -94,6 +96,7 @@ struct WelcomeMsg {
     std::string serverName;
     PlayerState spawn;
     bool        returning = false; // Spielstand dieses Spielers wurde geladen
+    Race        race = Race::Human; // Rasse in dieser Welt (bei returning die gespeicherte, nicht die gewünschte)
 };
 
 struct RejectMsg {
@@ -116,6 +119,7 @@ struct SnapshotMsg {
 struct PlayerInfo {
     uint8_t      id = 0;
     uint8_t      color = 0; // Index in kPlayerColors
+    Race         race = Race::Human;
     std::string  name;
     EquipmentIds equipment{}; // angelegte Teile, fürs Aussehen der Figur
 };

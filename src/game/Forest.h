@@ -4,6 +4,7 @@
 #include <span>
 #include <vector>
 
+#include "game/Race.h"
 #include "game/Trees.h"
 #include "math/Math.h"
 
@@ -12,7 +13,9 @@ class World;
 // Bäumefällen: Regeln und Zustand der Bäume – gemeinsam für Server und Spiel.
 //
 // Jeder Baum steht oder ist gefällt (dann bleibt ein Stumpf, und nach kRegrowSeconds wächst er nach).
-// Ein Baum fällt nach hitsToFell() Axthieben; wer den letzten Hieb führt, bekommt woodFromTree() Holz.
+// Jeder Axthieb zieht dem Baum Hiebpunkte ab (je nach Rasse, siehe RaceDef::chopPower); er fällt, sobald
+// treeToughness() erreicht ist – für Menschen und Elfen nach hitsToFell() Hieben. Wer den letzten Hieb führt,
+// bekommt woodFromTree() Holz.
 // Online führt nur der Server die Hiebe aus (chop) und verteilt den Zustand (ForestMsg); die Clients halten
 // eine Kopie (applyRemote). Im lokalen Spiel ist das Spiel selbst die Autorität.
 // Stümpfe behalten die Kollision des Stamms, die Bewegung (simulatePlayer) hängt also nicht vom Wald ab.
@@ -25,8 +28,11 @@ constexpr double kRegrowSeconds = 15 * 60; // s, bis an einem Stumpf wieder ein 
 constexpr double kHitMemorySeconds = 60;  // s ohne Hieb, dann ist der Baum wieder "heil"
 constexpr float  kStumpHeight = 0.45f;    // m bei Baumgröße 1, Höhe der Schnittfläche über dem Fußpunkt
 
-int hitsToFell(const Tree& tree);   // 4..9, nach Größe und Art
-int woodFromTree(const Tree& tree); // 3..8
+int hitsToFell(const Tree& tree);    // 4..9 normale Hiebe, nach Größe und Art
+int treeToughness(const Tree& tree); // Hiebpunkte bis zum Fallen (hitsToFell * kChopPowerNormal)
+// Hiebe, die ein Spieler dieser Rasse noch braucht, wenn der Baum schon damage Hiebpunkte abbekommen hat
+int hitsLeft(const Tree& tree, int damage, Race race);
+int woodFromTree(const Tree& tree, Race race); // 3..8, Menschen eins mehr
 
 // Abstand von der Körpermitte bis zur Stammoberfläche (waagrecht)
 float chopDistance(const Tree& tree, const Vec3& feet);
@@ -37,7 +43,7 @@ public:
     size_t size() const { return trees_.size(); }
 
     bool  standing(int tree) const { return valid(tree) && !trees_[(size_t)tree].felled; }
-    int   hits(int tree) const { return valid(tree) ? trees_[(size_t)tree].hits : 0; }
+    int   damage(int tree) const { return valid(tree) ? trees_[(size_t)tree].damage : 0; } // Hiebpunkte
     // Zähler, der sich bei jeder Änderung erhöht
     uint32_t revision() const { return revision_; }
 
@@ -45,9 +51,9 @@ public:
     int findTarget(const World& world, const Vec3& feet, float yaw) const;
 
     // --- Autorität (Server bzw. lokales Spiel) ---
-    // Ein Axthieb auf einen stehenden Baum. Liefert true, wenn er damit fällt; fallYaw = Fallrichtung
-    // (wie die Blickrichtung des Spielers, also vom Spieler weg).
-    bool chop(int tree, const Tree& t, double now, float fallYaw);
+    // Ein Axthieb eines Spielers dieser Rasse auf einen stehenden Baum. Liefert true, wenn er damit fällt;
+    // fallYaw = Fallrichtung (wie die Blickrichtung des Spielers, also vom Spieler weg).
+    bool chop(int tree, const Tree& t, double now, float fallYaw, Race race);
     // Nachwachsen, alte Hiebe vergessen; liefert true, wenn sich etwas geändert hat
     bool update(double now);
     // Gefällte Bäume mit verbleibender Zeit bis zum Nachwachsen (zum Speichern)
@@ -61,7 +67,7 @@ public:
     // --- Abgleich übers Netz ---
     struct Damage {
         uint16_t tree;
-        uint8_t  hits;
+        uint8_t  damage; // Hiebpunkte
     };
     struct Fall {
         uint16_t tree;
@@ -78,7 +84,7 @@ public:
 private:
     struct Life {
         bool   felled = false;
-        int    hits = 0;
+        int    damage = 0;  // Hiebpunkte seit dem letzten Fällen
         double since = 0;   // Zeit des letzten Hiebs bzw. des Fällens
         float  fallYaw = 0;
     };

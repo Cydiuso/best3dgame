@@ -1,6 +1,7 @@
 #include "server/WorldStore.h"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -129,6 +130,41 @@ std::string localTimestamp() {
     return std::format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute, t.second);
 }
 
+bool checkWorldName(std::string_view name, std::string& error) {
+    if (name.empty()) {
+        error = "Bitte einen Namen für die Welt eingeben.";
+        return false;
+    }
+    if (name.size() > kMaxWorldNameBytes) {
+        error = std::format("Der Weltname ist zu lang (höchstens {} Zeichen).", kMaxWorldNameBytes);
+        return false;
+    }
+    // In Windows-Dateinamen verboten (unter Linux nur / – aber Welten sollen sich zwischen beiden kopieren lassen)
+    constexpr std::string_view kForbidden = "\\/:*?\"<>|";
+    for (char c : name) {
+        if ((unsigned char)c < 0x20 || c == 0x7F || kForbidden.find(c) != std::string_view::npos) {
+            error = "Im Weltnamen sind \\ / : * ? \" < > | nicht erlaubt.";
+            return false;
+        }
+    }
+    // Windows schneidet Punkt und Leerzeichen am Ende ab; ".name" ist unter Linux ein versteckter Ordner
+    if (name.front() == ' ' || name.front() == '.' || name.back() == ' ' || name.back() == '.') {
+        error = "Der Weltname darf nicht mit Punkt oder Leerzeichen beginnen oder enden.";
+        return false;
+    }
+    // Gerätenamen, die Windows nicht als Ordner zulässt (auch mit Endung, z. B. "con.welt")
+    std::string base(name.substr(0, name.find('.')));
+    for (char& c : base) c = (char)std::toupper((unsigned char)c);
+    static constexpr std::string_view kReserved[] = {"CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4",
+                                                     "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3",
+                                                     "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"};
+    if (std::ranges::find(kReserved, base) != std::end(kReserved)) {
+        error = std::format("\"{}\" ist unter Windows ein reservierter Name.", name);
+        return false;
+    }
+    return true;
+}
+
 fs::path pathFromUtf8(const std::string& utf8) {
     return fs::path(std::u8string(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size()));
 }
@@ -158,6 +194,7 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, std::string& error)
     std::error_code ec;
     info_ = {};
     info_.dir = fs::absolute(dir, ec).lexically_normal();
+    if (info_.dir.filename().empty()) info_.dir = info_.dir.parent_path(); // "welten/meine/" -> "welten/meine"
     fs::create_directories(info_.dir / "players", ec);
     if (ec) {
         error = std::format("Kann den Weltordner {} nicht anlegen: {}", pathToUtf8(info_.dir), ec.message());
@@ -234,6 +271,12 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
     int version = 1;
     if (v.contains("version")) ok &= parseNumber(v["version"], version);
     r.name = v["name"];
+    // Spielstände von vor den Rassen haben keinen Eintrag: das waren Menschen
+    if (v.contains("race")) {
+        const std::optional<Race> race = raceFromKey(v["race"]);
+        ok &= race.has_value();
+        r.race = race.value_or(Race::Human);
+    }
     r.firstSeen = v["firstSeen"];
     r.lastSeen = v["lastSeen"];
     if (v.contains("playSeconds")) ok &= parseNumber(v["playSeconds"], r.playSeconds);
@@ -299,7 +342,8 @@ bool WorldStore::savePlayer(const std::string& key, const PlayerRecord& r, std::
     }
 
     // Zahlen im kürzesten exakten Format ({}), damit beim Laden genau derselbe Wert herauskommt
-    std::string content = std::format("# best3dgame Spielstand\nversion={}\nname={}\n", kPlayerFileVersion, r.name);
+    std::string content = std::format("# best3dgame Spielstand\nversion={}\nname={}\nrace={}\n", kPlayerFileVersion,
+                                      r.name, raceDef(r.race).key);
     if (r.hasPosition)
         content += std::format("position={} {} {}\nyaw={}\n", r.feet.x, r.feet.y, r.feet.z, r.yaw);
     content += std::format("inventory={}\nplaySeconds={:.0f}\nfirstSeen={}\nlastSeen={}\n", items, r.playSeconds,
@@ -351,8 +395,14 @@ std::vector<WorldInfo> WorldStore::list(const fs::path& worldsDir) {
         info.dir = entry.path();
         parseNumber(v["seed"], info.seed);
         info.created = v["created"];
-        for (const auto& p : fs::directory_iterator(entry.path() / "players", ec))
-            if (p.path().extension() == ".txt") ++info.players;
+        for (const auto& p : fs::directory_iterator(entry.path() / "players", ec)) {
+            if (p.path().extension() != ".txt") continue;
+            ++info.players;
+            // "JJJJ-MM-TT hh:mm:ss" lässt sich als Text vergleichen
+            KeyValues player;
+            if (readKeyValues(p.path(), player) && player["lastSeen"] > info.lastPlayed)
+                info.lastPlayed = player["lastSeen"];
+        }
         worlds.push_back(std::move(info));
     }
     std::ranges::sort(worlds, {}, [](const WorldInfo& w) { return w.dir.filename(); });

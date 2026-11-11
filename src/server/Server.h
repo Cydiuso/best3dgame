@@ -52,6 +52,7 @@ private:
         uint32_t    nonce = 0;
         std::string name;
         uint8_t     color = 0;
+        Race        race = Race::Human; // aus dem Spielstand, sonst wie gewünscht (ConnectMsg)
         PlayerState state;
         uint32_t    lastSequence = 0;   // zuletzt simulierter Befehl
         float       credit = 0;         // wie viele Befehle gerade simuliert werden dürfen (gegen Speedhacks)

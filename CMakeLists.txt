@@ -89,6 +89,8 @@ set(COMMON_SOURCES
   src/game/OcclusionMap.h
   src/game/PlayerMovement.cpp
   src/game/PlayerMovement.h
+  src/game/Race.cpp
+  src/game/Race.h
   src/game/Terrain.cpp
   src/game/Terrain.h
   src/game/Trees.cpp
