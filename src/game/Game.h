@@ -51,6 +51,7 @@ struct GameOptions {
     bool        autoChop = false;  // --chop: ständig mit der Axt zuschlagen (Tests)
     bool        autoAttack = false; // --attack: Gegner in Reichweite ständig angreifen (Tests)
     bool        stopNpcs = false;   // --stop-npcs: Debug-Schalter "NPC anhalten" gleich zu Beginn auslösen
+    bool        walk = false;       // --walk: stur geradeaus laufen (Kollisionstests)
     std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
     std::optional<Faction> faction; // --faction: Fraktion statt der gespeicherten
 };

@@ -37,7 +37,7 @@
 // getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 7; // 7: NPC-Gegner
+constexpr uint16_t kProtocolVersion = 8; // 8: Kollision, liegende Stämme (Alter der Fälle)
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -162,7 +162,7 @@ struct ForestMsg {
     uint16_t                   treeCount = 0;
     std::vector<uint8_t>       felled;  // Bitfeld, (treeCount + 7) / 8 Bytes
     std::vector<Forest::Damage> damaged; // angeschlagene Bäume mit Anzahl Hiebe
-    std::vector<Forest::Fall>   falls;   // gerade gefällte Bäume mit Fallrichtung (für die Animation)
+    std::vector<Forest::Fall>   falls;   // liegende Bäume mit Fallrichtung und Alter (Animation und Kollision)
 };
 
 using ClientMessage = std::variant<ConnectMsg, InputMsg, ClientDisconnectMsg>;

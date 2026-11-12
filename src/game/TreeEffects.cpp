@@ -11,8 +11,7 @@ constexpr float kGravity = 9.81f;
 constexpr float kShakeStiffness = 140.0f; // 1/s² – Wackeln nach einem Treffer
 constexpr float kShakeDamping = 7.0f;     // 1/s
 constexpr float kShakeKick = 0.14f;       // rad/s pro Treffer
-constexpr float kLieSeconds = 2.5f;       // liegt so lange, bevor er ausgeblendet wird
-constexpr float kFadeSeconds = 1.5f;
+constexpr float kFadeSeconds = 1.5f;      // Ausblenden, nachdem er kLogSeconds gelegen hat
 constexpr float kGrowSeconds = 6.0f;
 constexpr float kChipLife = 1.6f;
 
@@ -68,42 +67,16 @@ void TreeEffects::hit(int tree, float fromYaw) {
     if (chips_.size() > 300) chips_.erase(chips_.begin(), chips_.begin() + (ptrdiff_t)(chips_.size() - 300));
 }
 
-void TreeEffects::fell(int tree, float fallYaw, float delay) {
+void TreeEffects::fell(int tree, float fallYaw, float landing, float elapsed) {
     if (!world_ || tree < 0 || tree >= (int)anims_.size()) return;
     Anim& a = anims_[(size_t)tree];
     if (a.phase == Phase::Waiting || a.phase == Phase::Falling || a.phase == Phase::Lying || a.phase == Phase::Felled)
         return;
     if (a.phase == Phase::Standing) active_.push_back(tree);
     a.yaw = fallYaw; // vom Spieler weg, also auch die Richtung, in die er beim Treffer wackelt
-    a.target = landingTilt(tree, fallYaw);
-    a.bounces = 0;
-    if (delay > 0) {
-        a.phase = Phase::Waiting; // wackelt weiter, bis die Axt trifft
-        a.timer = -delay;
-    } else {
-        a.phase = Phase::Falling;
-        a.tilt = std::max(a.tilt, 0.02f);
-        a.speed = std::max(a.speed, 0.08f);
-    }
-}
-
-float TreeEffects::landingTilt(int tree, float yaw) const {
-    const Tree& t = world_->trees()[(size_t)tree];
-    const float H = heights_[(size_t)tree];
-    const Vec3 dir{std::sin(yaw), 0, -std::cos(yaw)};
-    const Vec3 pivot{t.x, t.y + kStumpHeight * t.scale, t.z};
-    // Erster Winkel, bei dem Stamm oder Krone den Boden berühren (die Krone stützt ihn etwas ab)
-    struct Probe {
-        float along, clearance;
-    };
-    const Probe probes[] = {{0.3f, t.trunkRadius + 0.05f}, {0.55f, t.trunkRadius}, {0.75f, t.crownRadius * 0.35f}};
-    for (float tilt = 0.4f; tilt < 1.68f; tilt += 0.01f) {
-        for (const Probe& p : probes) {
-            const Vec3 at = pivot + (dir * std::sin(tilt) + Vec3{0, std::cos(tilt), 0}) * (p.along * H);
-            if (at.y <= world_->terrain().heightAt(at.x, at.z) + p.clearance) return tilt;
-        }
-    }
-    return 1.68f;
+    a.target = landing;
+    a.timer = elapsed; // Zeit seit dem Fällen
+    a.phase = elapsed < 0 ? Phase::Waiting : Phase::Falling; // wartend wackelt er weiter, bis die Axt trifft
 }
 
 void TreeEffects::sync(const Forest& forest) {
@@ -132,43 +105,29 @@ void TreeEffects::update(float dt) {
         switch (a.phase) {
         case Phase::Waiting:
             a.timer += dt;
-            if (a.timer >= 0) {
-                a.phase = Phase::Falling;
-                a.tilt = std::max(a.tilt, 0.02f);
-                a.speed = std::max(a.speed, 0.08f);
-            }
+            if (a.timer >= 0) a.phase = Phase::Falling;
             [[fallthrough]];
         case Phase::Shaking:
             if (a.phase != Phase::Falling) {
                 a.speed += (-kShakeStiffness * a.tilt - kShakeDamping * a.speed) * dt;
                 a.tilt += a.speed * dt;
-                a.timer += a.phase == Phase::Shaking ? dt : 0.0f;
+                if (a.phase == Phase::Shaking) a.timer += dt;
                 if (a.phase == Phase::Shaking && a.timer > 1.5f && std::abs(a.tilt) < 1e-4f) a.phase = Phase::Standing;
+                break;
             }
-            break;
+            [[fallthrough]];
         case Phase::Falling: {
-            // Starrer Stab, der um seinen Fuß kippt: θ'' = 3g / (2L) · sin θ
-            const float L = std::max(heights_[(size_t)tree], 2.0f);
-            for (int step = 0; step < 4; ++step) {
-                const float h = dt * 0.25f;
-                a.speed += 1.5f * kGravity / L * std::sin(std::max(a.tilt, 0.01f)) * h;
-                a.tilt += a.speed * h;
-                if (a.tilt >= a.target) { // aufschlagen und etwas zurückfedern
-                    a.tilt = a.target;
-                    a.speed = -a.speed * 0.22f;
-                    if (++a.bounces >= 2 || std::abs(a.speed) < 0.1f) {
-                        a.phase = Phase::Lying;
-                        a.timer = 0;
-                        a.speed = 0;
-                        break;
-                    }
-                }
-            }
+            // Dieselbe Kurve wie für die Kollision (Forest.h): der Stamm liegt dort, wo man an ihm hängen bleibt
+            a.timer = std::max(a.timer, 0.0f) + dt;
+            bool landed = false;
+            a.tilt = fallTilt(world_->trees()[(size_t)tree], a.target, a.timer, &landed);
+            if (landed) a.phase = Phase::Lying;
             break;
         }
         case Phase::Lying:
             a.timer += dt;
-            if (a.timer >= kLieSeconds + kFadeSeconds) a.phase = Phase::Felled;
+            a.tilt = a.target;
+            if (a.timer >= (float)kLogSeconds + kFadeSeconds) a.phase = Phase::Felled;
             break;
         case Phase::Growing:
             a.timer += dt;
@@ -210,7 +169,9 @@ void TreeEffects::rebuildMotions() {
         const Anim& a = anims_[(size_t)tree];
         TreeMotion m{.tree = (uint32_t)tree, .crown = true, .stump = true, .tilt = a.tilt, .tiltYaw = a.yaw};
         switch (a.phase) {
-        case Phase::Lying: m.fade = 1.0f - smoothstep(kLieSeconds, kLieSeconds + kFadeSeconds, a.timer); break;
+        case Phase::Lying:
+            m.fade = 1.0f - smoothstep((float)kLogSeconds, (float)kLogSeconds + kFadeSeconds, a.timer);
+            break;
         case Phase::Felled:
             m.crown = false;
             m.tilt = 0;

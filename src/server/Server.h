@@ -93,6 +93,8 @@ private:
     void updateLife(Client& client, double now); // Heilung und Wiederbelebung
     void updateNpc(double now);                   // NPC anlegen/entfernen und einen Tick lang steuern
     Client* spawnNpc(Faction faction, double now);
+    // Hindernisse für die Bewegung von self: die anderen lebenden Figuren und die liegenden Stämme
+    MoveObstacles obstaclesFor(const Client& self);
     // Startpunkt im Lager der Fraktion (zufällig verteilt, damit nicht alle aufeinander stehen)
     PlayerState campSpawn(Faction faction);
     void sendForest(double now);
@@ -128,6 +130,8 @@ private:
     bool                forestDirty_ = true;
     Random              rng_;
     bool                npcsPaused_ = false; // Debug-Schalter der Spieler: NPC steht still
+    std::vector<LogCollider> logs_;          // liegende Stämme, einmal pro Tick aus forest_
+    std::vector<Vec3>   otherPlayers_;       // Zwischenspeicher für obstaclesFor
 
     std::atomic<bool>        stop_{false};
     std::mutex               consoleMutex_;

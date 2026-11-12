@@ -14,6 +14,64 @@ constexpr float kAccel       = 12.0f;  // wie schnell die Zielgeschwindigkeit er
 constexpr float kGravity     = 20.0f;  // m/s² (etwas mehr als real, fühlt sich knackiger an)
 constexpr float kJumpSpeed   = 7.0f;   // m/s -> Sprunghöhe v²/2g ≈ 1,2 m
 constexpr float kGroundSnap  = 0.4f;   // bergab am Boden bleiben, solange der Abstand kleiner ist
+constexpr float kBodyHeight  = 1.8f;   // m, für Überschneidung mit anderen Figuren und Stämmen
+constexpr float kStepUp      = 0.4f;   // m: so hohe Stämme werden einfach überstiegen (dickere: springen)
+
+// Nächster Punkt der Stamm-Mittellinie zu (x, z), waagrecht gemessen; liefert den Punkt und den Abstand
+Vec3 closestOnLog(const LogCollider& log, float x, float z, float& distance) {
+    const float dx = log.b.x - log.a.x, dz = log.b.z - log.a.z;
+    const float lenSq = dx * dx + dz * dz;
+    const float t = lenSq > 1e-6f ? std::clamp(((x - log.a.x) * dx + (z - log.a.z) * dz) / lenSq, 0.0f, 1.0f) : 0.0f;
+    const Vec3 p = log.a + (log.b - log.a) * t;
+    distance = std::sqrt((x - p.x) * (x - p.x) + (z - p.z) * (z - p.z));
+    return p;
+}
+
+// Aus anderen Figuren und Stämmen herausschieben (nur waagrecht). Stämme, deren Oberkante höchstens kStepUp
+// über den Füßen liegt, blockieren nicht: auf sie steigt man (siehe groundHeight).
+void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles) {
+    for (const Vec3& other : obstacles.players) {
+        if (std::abs(other.y - feet.y) > kBodyHeight) continue; // über- bzw. untereinander
+        const float dx = feet.x - other.x, dz = feet.z - other.z, minDist = 2.0f * kRadius;
+        const float distSq = dx * dx + dz * dz;
+        if (distSq >= minDist * minDist) continue;
+        const float dist = std::sqrt(distSq);
+        if (dist < 1e-4f) { // genau übereinander (z. B. gleichzeitig wiederbelebt): fest zur Seite
+            feet.x += minDist;
+            continue;
+        }
+        feet.x += dx / dist * (minDist - dist);
+        feet.z += dz / dist * (minDist - dist);
+    }
+    for (const LogCollider& log : obstacles.logs) {
+        float dist = 0;
+        const Vec3 p = closestOnLog(log, feet.x, feet.z, dist);
+        const float minDist = log.radius + kRadius;
+        if (dist >= minDist) continue;
+        const float top = p.y + log.radius, bottom = p.y - log.radius;
+        if ((log.walkable && feet.y >= top - kStepUp) || feet.y + kBodyHeight <= bottom) continue; // darauf/darunter
+        Vec3 away{feet.x - p.x, 0, feet.z - p.z};
+        if (dist < 1e-4f) away = Vec3{-(log.b.z - log.a.z), 0, log.b.x - log.a.x}; // quer zum Stamm
+        away = normalize(away);
+        feet.x = p.x + away.x * minDist;
+        feet.z = p.z + away.z * minDist;
+    }
+}
+
+// Höhe, auf der die Füße stehen können: Gelände oder ein Stamm darunter (wenn man nicht zu tief darunter ist)
+float groundHeight(const Terrain& terrain, const Vec3& feet, const MoveObstacles& obstacles) {
+    float ground = terrain.heightAt(feet.x, feet.z);
+    for (const LogCollider& log : obstacles.logs) {
+        if (!log.walkable) continue;
+        float dist = 0;
+        const Vec3 p = closestOnLog(log, feet.x, feet.z, dist);
+        if (dist >= log.radius) continue;
+        // Oberfläche des runden Stamms an dieser Stelle
+        const float top = p.y + std::sqrt(std::max(0.0f, log.radius * log.radius - dist * dist));
+        if (feet.y >= top - kStepUp) ground = std::max(ground, top);
+    }
+    return ground;
+}
 
 float axis(uint8_t buttons, uint8_t positive, uint8_t negative) {
     return ((buttons & positive) ? 1.0f : 0.0f) - ((buttons & negative) ? 1.0f : 0.0f);
@@ -32,7 +90,8 @@ PlayerState spawnPlayerState(const World& world, float x, float z, float yaw, fl
     return s;
 }
 
-void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race, float dt) {
+void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race,
+                    const MoveObstacles& obstacles, float dt) {
     const Terrain& terrain = world.terrain();
     const RaceDef& traits = raceDef(race);
 
@@ -69,6 +128,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     s.feet.x += (sy * s.velForward + cy * s.velRight) * dt;
     s.feet.z += (-cy * s.velForward + sy * s.velRight) * dt;
     world.resolveCollision(s.feet, kRadius);
+    resolveObstacles(s.feet, obstacles);
     s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);
     s.feet.z = std::clamp(s.feet.z, -World::kPlayerLimit, World::kPlayerLimit);
 
@@ -81,7 +141,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     s.velY -= kGravity * dt;
     s.feet.y += s.velY * dt;
 
-    float ground = terrain.heightAt(s.feet.x, s.feet.z);
+    float ground = groundHeight(terrain, s.feet, obstacles);
     if (s.feet.y <= ground) {                                    // gelandet oder bergauf
         s.feet.y = ground;
         s.velY = 0;

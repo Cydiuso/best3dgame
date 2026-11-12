@@ -46,6 +46,9 @@ $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-K
 # Kampf: zwei Fraktionen nebeneinander, einer greift an (Server meldet "... hat ... besiegt")
 $B/best3dgame --connect 127.0.0.1:27999 --faction hainbund --pos 0 0 --frames 1500 &
 $B/best3dgame --connect 127.0.0.1:27999 --faction eisenwacht --pos 1.2 0 --view -90 0 --attack --frames 1300
+# Kollision: Baum 501 fällen, zweiter Spieler läuft auf den Stamm zu (bleibt bei z ≈ -6,3 an der Krone hängen)
+$B/best3dgame --connect 127.0.0.1:27999 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --frames 1500 &
+sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk --frames 700
 # NPC: kommt nach ~20 s aus dem gegnerischen Lager; Ausgabe am Ende nennt sein Leben (lokal genauso ohne --connect)
 $B/best3dgame --frames 3000 --attack          # gegen den NPC kämpfen;  --stop-npcs hält ihn an
 # Gehostetes Spiel (Server im Spiel), Welt in einen Testordner statt ins Benutzerverzeichnis:
@@ -71,6 +74,7 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi (Menüs, HUD), Ui (Imme
                Race (Mensch/Elf/Orc: Werte in RaceDef, Aussehen in PlayerModel.cpp, im Spielstand gespeichert)
                Player + PlayerMovement (deterministische Bewegung inkl. Ausdauer), PlayerInventory (Vorhersage)
                Faction (Fraktionen, Lager), Combat (Leben, Schaden, Angriffstempo – entscheidet der Server),
+               Forest auch Fallphysik (fallTilt) und liegende Stämme (logs -> MoveObstacles für simulatePlayer),
                NpcAi (Gegner-KI; Server: NPC belegt einen Spielerplatz, lokal: Game::tickLocalWorld)
                PlayerModel/TreeModels (prozedurale Meshes), RemotePlayers (Interpolation), CharacterScreen
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), VulkanContext, Swapchain, *Renderer je Objektart,

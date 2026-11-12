@@ -17,5 +17,9 @@ struct Tree {
     float    variant = 0;         // 0..1, wählt das Baummodell (Art und Wuchs, siehe TreeModels.cpp)
 };
 
+// Ungefähre Höhe in m (Art und Größe). Gemeinsam für Server und Spiel: die Fallphysik und die Kollision
+// gefällter Stämme rechnen damit (das genaue Modell kennt nur das Spiel, siehe TreeModels.cpp).
+float treeHeight(const Tree& tree);
+
 // Verteilt Bäume in Gruppen; Startpunkt und Teich bleiben frei.
 std::vector<Tree> placeTrees(const Terrain& terrain, uint32_t seed);

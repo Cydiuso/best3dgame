@@ -244,11 +244,12 @@ void Server::handleInput(Client& client, const InputMsg& msg, double now) {
 
     // Jeder Befehl ist genau ein Tick. Bereits bekannte überspringen, neue der Reihe nach simulieren.
     // Was über das Guthaben hinausgeht, wartet: der Client schickt unbestätigte Befehle ohnehin erneut.
+    const MoveObstacles obstacles = obstaclesFor(client); // die anderen stehen während dieser Befehle still
     for (PlayerCommand cmd : msg.commands) {
         if (cmd.sequence == 0 || cmd.sequence - client.lastSequence - 1 >= 0x80000000u) continue; // alt
         if (client.credit < 1.0f) break;
         if (client.life.health <= 0) cmd.buttons = 0; // Tote bewegen sich nicht (der Client sagt das genauso voraus)
-        simulatePlayer(client.state, cmd, world_, client.race);
+        simulatePlayer(client.state, cmd, world_, client.race, obstacles);
         client.lastSequence = cmd.sequence;
         client.credit -= 1.0f;
     }
@@ -301,7 +302,7 @@ void Server::handleChop(Client& client, int tree, double now) {
 
     // Fallrichtung: vom Spieler weg
     const float fallYaw = std::atan2(t.x - client.state.feet.x, -(t.z - client.state.feet.z));
-    if (!forest_.chop(tree, t, now, fallYaw, client.race)) return;
+    if (!forest_.chop(world_, tree, now, fallYaw, client.race)) return;
 
     const int wood = woodFromTree(t, client.race);
     const int added = addItem(client.inventory, kItemWood, wood);
@@ -367,8 +368,15 @@ void Server::updateNpc(double now) {
         thinkNpc(npc->brain, npc->state, factionCamp(world_, npc->faction), enemies,
                  swingSeconds(npc->inventory.equipment()), npcsPaused_ || dead);
     if (dead) action.command.buttons = 0;
-    simulatePlayer(npc->state, action.command, world_, npc->race);
+    simulatePlayer(npc->state, action.command, world_, npc->race, obstaclesFor(*npc));
     if (action.attackTarget >= 0) handleAttack(*npc, action.attackTarget, now); // dieselben Regeln wie für Spieler
+}
+
+MoveObstacles Server::obstaclesFor(const Client& self) {
+    otherPlayers_.clear();
+    for (const Client& c : clients_)
+        if (c.active && &c != &self && c.life.alive()) otherPlayers_.push_back(c.state.feet); // Tote liegen nicht im Weg
+    return {.players = otherPlayers_, .logs = logs_};
 }
 
 Server::Client* Server::spawnNpc(Faction faction, double now) {
@@ -415,6 +423,7 @@ void Server::sendForest(double now) {
 
 void Server::tick(double now) {
     ++tick_;
+    forest_.logs(world_, now, logs_);
 
     updateNpc(now);
     for (Client& c : clients_) {

@@ -11,7 +11,7 @@ static_assert(std::endian::native == std::endian::little, "Protokoll schreibt Li
 static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount) <= kMaxPacketSize);
 // Snapshot: Kopf + je Spieler id, Zustand (8 Floats, Boden, Ausdauer), Hiebe, Leben, Wiederbelebungen, Angreifer
 static_assert(5 + 12 + 1 + kMaxPlayers * (1 + 8 * 4 + 1 + 2 + 1 + 2 + 1 + 1) <= kMaxPacketSize);
-static_assert(5 + 4 + 2 + kMaxForestTrees / 8 + 1 + 64 * 3 + 1 + 32 * 3 <= kMaxPacketSize);
+static_assert(5 + 4 + 2 + kMaxForestTrees / 8 + 1 + 64 * 3 + 1 + 48 * 4 <= kMaxPacketSize);
 
 namespace {
 
@@ -324,11 +324,12 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u16(m.damaged[i].tree);
                     w.u8(m.damaged[i].damage);
                 }
-                const size_t falls = std::min<size_t>(m.falls.size(), 32);
+                const size_t falls = std::min<size_t>(m.falls.size(), 48);
                 w.u8((uint8_t)falls);
                 for (size_t i = 0; i < falls; ++i) {
                     w.u16(m.falls[i].tree);
                     w.u8(m.falls[i].direction);
+                    w.u8(m.falls[i].age);
                 }
                 return w.take();
             } else {
@@ -422,6 +423,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         for (Forest::Fall& f : m.falls) {
             f.tree = r.u16();
             f.direction = r.u8();
+            f.age = r.u8();
         }
         return finish<ServerMessage>(r, std::move(m));
     }

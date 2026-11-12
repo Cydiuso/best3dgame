@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 #include "game/Race.h"
 #include "math/Math.h"
@@ -34,6 +35,20 @@ enum PlayerButton : uint8_t {
     kButtonJump    = 1 << 5,
 };
 
+// Bewegliche Hindernisse eines Simulationsschritts (zusätzlich zu Gelände und Baumstämmen der Welt).
+// Server und Vorhersage müssen dieselben übergeben, sonst weicht die Vorhersage ab: der Server nimmt die aktuellen
+// Positionen, der Client die gezeigten – an anderen Figuren kann es daher kleine Korrekturen geben.
+struct LogCollider {        // liegender (oder schräg liegender) Baumstamm bzw. seine Krone als Kapsel
+    Vec3  a, b;             // Mittellinie (m)
+    float radius;           // m
+    bool  walkable = true;  // Stamm: niedrige übersteigen, oben laufen. Krone (false): Astwerk, man kommt nicht durch
+};
+struct MoveObstacles {
+    std::span<const Vec3>        players; // Füße anderer Figuren (Figuren schieben sich nicht durcheinander)
+    std::span<const LogCollider> logs;    // gefällte Stämme: blockieren, niedrige lassen sich übersteigen,
+                                          // auf allen kann man stehen
+};
+
 // Eingabe für genau einen Simulationsschritt (kTickDt)
 struct PlayerCommand {
     uint32_t sequence = 0; // fortlaufend pro Verbindung, 0 = ungültig
@@ -58,4 +73,4 @@ PlayerState spawnPlayerState(const World& world, float x, float z, float yaw, fl
 // Ein Schritt: Mausblick übernehmen, laufen/sprinten, springen, Schwerkraft, Kollision mit Bäumen.
 // race bestimmt Tempo und Sprungkraft (RaceDef) – Server und Vorhersage müssen dieselbe Rasse übergeben.
 void simulatePlayer(PlayerState& state, const PlayerCommand& command, const World& world, Race race,
-                    float dt = kTickDt);
+                    const MoveObstacles& obstacles = {}, float dt = kTickDt);

@@ -85,6 +85,14 @@ Treffer sieht man: Blut spritzt in Schlagrichtung und bleibt eine Weile am Boden
 zurück, über eigenen Treffern steigen Schadenszahlen auf (golden beim tödlichen), und wer getroffen wird, dem wackelt
 kurz das Bild (unter **Optionen** abschaltbar).
 
+### Kollision und gefällte Bäume
+
+Figuren (Spieler und NPC) können nicht durcheinander hindurchlaufen. Ein gefällter Baum kippt um seinen Stumpf,
+schlägt auf dem Gelände auf, federt kurz zurück und bleibt dann **60 s liegen** – als echtes Hindernis: über den
+Stamm vor der Krone steigt man (dünne) oder springt man (dicke), oben auf ihm kann man laufen; durch das Astwerk
+der Krone kommt man nicht hindurch, man muss außen herum. Wer im Weg steht, wenn der Baum aufschlägt, wird
+beiseitegeschoben. Danach verschwindet der Stamm, der Stumpf bleibt, bis der Baum nachwächst.
+
 ### NPC-Gegner
 
 Sobald jemand spielt, erscheint im Lager einer **gegnerischen Fraktion** ein computergesteuerter Krieger
@@ -174,7 +182,7 @@ npm start            # -> http://127.0.0.1:8190/
 --seed N                Seed für neue Welt        --host-menu          mit der Weltauswahl starten
 --race mensch|elf|orc   Rasse für neue Charaktere --page SEITE          Hauptmenü-Seite (mehrspieler, charakter, optionen)
 --faction NAME          hainbund|eisenwacht|glutklan  --attack      zum Gegner drehen, ständig angreifen
---stop-npcs             Debug-Schalter "NPC anhalten" zu Beginn auslösen
+--stop-npcs             Debug-Schalter "NPC anhalten" zu Beginn auslösen   --walk   stur geradeaus laufen
 --frames N              N Frames rendern, beenden (Testmodus, Fehler auf stderr, Exit-Code 2 bei Validation-Fehlern)
 --screenshot DATEI      letzten Frame als BMP     --menu               im Testmodus Menüs zeigen
 --bot                   Figur läuft selbst        --chop               ständig Axthiebe

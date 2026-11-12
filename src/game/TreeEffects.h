@@ -12,8 +12,9 @@ class Forest;
 class World;
 
 // Wie das Fällen aussieht (nur auf dem Client): ein Treffer lässt den Baum kurz wackeln und Späne fliegen,
-// ein gefällter Baum kippt um die Schnittfläche, schlägt auf, bleibt kurz liegen und verschwindet dann – zurück
-// bleibt der Stumpf. Wächst ein Baum nach, wächst er sichtbar aus dem Boden.
+// ein gefällter Baum kippt um die Schnittfläche (Fallkurve aus Forest.h, also genau dort, wo auch seine Kollision
+// ist), bleibt kLogSeconds liegen und verschwindet dann – zurück bleibt der Stumpf. Wächst ein Baum nach, wächst er
+// sichtbar aus dem Boden.
 // Was gefällt ist, bestimmt Forest; sync() gleicht die Darstellung daran an.
 class TreeEffects {
 public:
@@ -24,8 +25,9 @@ public:
 
     // Axthieb trifft (fromYaw = Blickrichtung des Spielers)
     void hit(int tree, float fromYaw);
-    // Baum fällt in Richtung fallYaw, nach delay Sekunden (damit er erst fällt, wenn die eigene Axt trifft)
-    void fell(int tree, float fallYaw, float delay = 0);
+    // Baum fällt in Richtung fallYaw und schlägt bei landing auf (Forest::fallOf). elapsed = Sekunden seit dem
+    // Fällen; negativ: erst so viel später (damit er erst fällt, wenn die eigene Axt trifft)
+    void fell(int tree, float fallYaw, float landing, float elapsed);
     // Darstellung an den Zustand anpassen: gefällte ohne Animation (z. B. nach dem Beitritt) sofort als Stumpf,
     // nachgewachsene wachsen
     void sync(const Forest& forest);
@@ -56,7 +58,6 @@ private:
         bool  resting;
     };
 
-    float landingTilt(int tree, float yaw) const;
     void  rebuildMotions();
 
     const World*       world_ = nullptr;

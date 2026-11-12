@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <vector>
 
 #include "game/PlayerMovement.h"
 #include "renderer/Camera.h"
@@ -36,8 +37,15 @@ public:
 
     // Entwickleroption: läuft selbstständig im Kreis und springt ab und zu (Netzwerktests)
     void setBot(bool bot) { bot_ = bot; }
+    // Entwickleroption --walk: läuft stur geradeaus (Kollisionstests)
+    void setWalk(bool walk) { walk_ = walk; }
     // Tot: keine Bewegung mehr (der Server ignoriert die Tasten dann ebenso)
     void setFrozen(bool frozen) { frozen_ = frozen; }
+    // Hindernisse für die nächsten Simulationsschritte (andere Figuren, liegende Stämme); gelten auch beim Abgleich
+    void setObstacles(std::vector<Vec3> players, std::vector<LogCollider> logs) {
+        obstaclePlayers_ = std::move(players);
+        obstacleLogs_ = std::move(logs);
+    }
     // Entwickleroption --attack: Blick auf ein Ziel drehen (statt per Maus)
     void setYaw(float yaw) { yaw_ = yaw; }
 
@@ -57,5 +65,9 @@ private:
     float                     maxCorrection_ = 0;
     bool                      bot_ = false;
     bool                      frozen_ = false;
+    bool                      walk_ = false;
+    std::vector<Vec3>         obstaclePlayers_;
+    std::vector<LogCollider>  obstacleLogs_;
+    MoveObstacles             obstacles() const { return {.players = obstaclePlayers_, .logs = obstacleLogs_}; }
     Race                      race_ = Race::Human;
 };

@@ -4,6 +4,7 @@
 #include <span>
 #include <vector>
 
+#include "game/PlayerMovement.h" // LogCollider
 #include "game/Race.h"
 #include "game/Trees.h"
 #include "math/Math.h"
@@ -18,7 +19,13 @@ class World;
 // bekommt woodFromTree() Holz.
 // Online führt nur der Server die Hiebe aus (chop) und verteilt den Zustand (ForestMsg); die Clients halten
 // eine Kopie (applyRemote). Im lokalen Spiel ist das Spiel selbst die Autorität.
-// Stümpfe behalten die Kollision des Stamms, die Bewegung (simulatePlayer) hängt also nicht vom Wald ab.
+// Stümpfe behalten die Kollision des Stamms (World::resolveCollision).
+//
+// Physik eines gefällten Baums: er kippt als starrer Stab um die Schnittfläche, schlägt auf Gelände auf (der
+// Landewinkel hängt vom Hang ab), federt zurück und bleibt dann kLogSeconds liegen. Die Fallkurve ist eine
+// Funktion der Zeit seit dem Fällen (fallTilt) – Server, Vorhersage und Darstellung rechnen also gleich. Der liegende
+// Stamm ist ein Hindernis für die Bewegung (logs() -> MoveObstacles); der Server schickt dafür mit, wie lange ein
+// Fall her ist (ForestMsg::falls).
 
 constexpr float  kChopReach = 1.5f;       // m von der Körpermitte bis zur Stammoberfläche
 constexpr float  kChopAim = 0.6f;         // Bogenmaß: so weit darf der Stamm neben der Blickrichtung liegen
@@ -27,6 +34,12 @@ constexpr float  kChopImpact = 0.34f;     // s nach Beginn des Hiebs trifft die 
 constexpr double kRegrowSeconds = 15 * 60; // s, bis an einem Stumpf wieder ein Baum steht
 constexpr double kHitMemorySeconds = 60;  // s ohne Hieb, dann ist der Baum wieder "heil"
 constexpr float  kStumpHeight = 0.45f;    // m bei Baumgröße 1, Höhe der Schnittfläche über dem Fußpunkt
+constexpr double kLogSeconds = 60;        // s, so lange liegt ein gefällter Stamm (Hindernis), dann verschwindet er
+
+// Winkel (Bogenmaß, 0 = steht), bei dem ein Baum in Richtung fallYaw auf dem Gelände aufschlägt
+float landingTilt(const World& world, const Tree& tree, float fallYaw);
+// Neigung seconds nach dem Fällen; landed = liegt schon (nach Aufschlag und Zurückfedern)
+float fallTilt(const Tree& tree, float landing, float seconds, bool* landed = nullptr);
 
 int hitsToFell(const Tree& tree);    // 4..9 normale Hiebe, nach Größe und Art
 int treeToughness(const Tree& tree); // Hiebpunkte bis zum Fallen (hitsToFell * kChopPowerNormal)
@@ -53,7 +66,7 @@ public:
     // --- Autorität (Server bzw. lokales Spiel) ---
     // Ein Axthieb eines Spielers dieser Rasse auf einen stehenden Baum. Liefert true, wenn er damit fällt;
     // fallYaw = Fallrichtung (wie die Blickrichtung des Spielers, also vom Spieler weg).
-    bool chop(int tree, const Tree& t, double now, float fallYaw, Race race);
+    bool chop(const World& world, int tree, double now, float fallYaw, Race race);
     // Nachwachsen, alte Hiebe vergessen; liefert true, wenn sich etwas geändert hat
     bool update(double now);
     // Gefällte Bäume mit verbleibender Zeit bis zum Nachwachsen (zum Speichern)
@@ -72,11 +85,20 @@ public:
     struct Fall {
         uint16_t tree;
         uint8_t  direction; // 0..255 = 0..2π
+        uint8_t  age;       // Viertelsekunden seit dem Fällen (höchstens kLogSeconds)
     };
     // Bitfeld der gefällten Bäume, angeschlagene Bäume, in den letzten Sekunden gefällte (mit Richtung)
     void exportState(double now, std::vector<uint8_t>& felled, std::vector<Damage>& damaged, std::vector<Fall>& falls) const;
-    // Übernimmt den Serverstand (Client)
-    void applyRemote(std::span<const uint8_t> felled, std::span<const Damage> damaged);
+    // Übernimmt den Serverstand (Client); falls = Fallrichtung und Alter der liegenden Stämme
+    void applyRemote(const World& world, double now, std::span<const uint8_t> felled, std::span<const Damage> damaged,
+                     std::span<const Fall> falls);
+
+    // --- Physik gefällter Bäume ---
+    // Fallrichtung (gerundet wie im Netz) und Zeit seit dem Fällen; false, wenn der Fall unbekannt ist (z. B. vor
+    // langer Zeit gefällt)
+    bool fallOf(int tree, double now, float& yaw, float& landing, double& seconds) const;
+    // Liegende Stämme als Hindernisse für die Bewegung (ab dem Aufschlag bis kLogSeconds)
+    void logs(const World& world, double now, std::vector<LogCollider>& out) const;
     // Fallrichtung eines gerade gefällten Baums (aus exportState/ForestMsg)
     static float fallYawFromByte(uint8_t direction) { return (float)direction * (2.0f * kPi / 256.0f); }
     static uint8_t fallYawToByte(float yaw);
@@ -87,7 +109,11 @@ private:
         int    damage = 0;  // Hiebpunkte seit dem letzten Fällen
         double since = 0;   // Zeit des letzten Hiebs bzw. des Fällens
         float  fallYaw = 0;
+        float  landing = 0; // Landewinkel (Bogenmaß)
+        float  fallSeconds = 0; // Dauer des Falls bis zum Liegen
+        bool   hasFall = false; // Fallrichtung und -zeit bekannt (sonst kein liegender Stamm)
     };
+    void startFall(const World& world, int tree, float fallYaw, double since);
     bool valid(int tree) const { return tree >= 0 && tree < (int)trees_.size(); }
 
     std::vector<Life> trees_;

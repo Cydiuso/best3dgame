@@ -95,6 +95,7 @@ int Game::run(const GameOptions& options) {
     if (options.faction) faction_ = *options.faction;
 
     player_.setBot(options.bot);
+    player_.setWalk(options.walk);
     stopNpcsPending_ = options.stopNpcs;
     window_.create("best3dgame", 1280, 720);
     if (options.msaa > 0) msaa_ = options.msaa;
@@ -211,6 +212,15 @@ int Game::run(const GameOptions& options) {
         logInfo("Ausruestung: {}", describe(inventory_.view().equipment()));
         logInfo("Leben {} von {}, Ausdauer {:.1f}, Wiederbelebungen {}, Fraktion {}", ownHealth_, ownMaxHealth(),
                 player_.state().stamina / 10.0f, ownLives_, factionDef(ownFaction()).name);
+        std::vector<LogCollider> logs;
+        forest_.logs(*world_, now_, logs);
+        float nearest = 1e9f;
+        for (const RemotePlayers::Shown& p : remotes_.shown())
+            if (p.health > 0) nearest = std::min(nearest, length(Vec3{p.feet.x - player_.state().feet.x, 0,
+                                                                       p.feet.z - player_.state().feet.z}));
+        logInfo("Liegende Stämme (Stamm + Krone): {}, Position ({:.2f}, {:.2f}, {:.2f}), nächste Figur {}", logs.size(),
+                player_.state().feet.x, player_.state().feet.y, player_.state().feet.z,
+                nearest < 1e8f ? std::format("{:.2f} m", nearest) : std::string("-"));
         for (const PlayerInfo& p : remotes_.roster())
             if (p.npc)
                 for (const RemotePlayers::Shown& shown : remotes_.shown())
@@ -538,6 +548,16 @@ void Game::updatePlaying(float dt, double now) {
         }
     }
 
+    // Hindernisse: lebende andere Figuren (so, wie man sie sieht) und liegende Stämme
+    {
+        std::vector<Vec3> others;
+        for (const RemotePlayers::Shown& p : remotes_.shown())
+            if (p.health > 0) others.push_back(p.feet);
+        std::vector<LogCollider> logs;
+        forest_.logs(*world_, now_, logs);
+        player_.setObstacles(std::move(others), std::move(logs));
+    }
+
     // Auch pausiert weitersimulieren (ohne Eingaben): online läuft die Welt ja weiter
     int steps = player_.update(input, *world_, dt);
     if (mode_ == Mode::Online && steps > 0) net_.sendInput(player_.pendingCommands(), inventory_.pendingActions(), now);
@@ -727,7 +747,12 @@ void Game::tickLocalWorld() {
         thinkNpc(npc.brain, npc.state, factionCamp(*world_, npc.faction), enemies, swingSeconds(npc.equipment),
                  npcsPaused_ || !npc.life.alive());
     if (!npc.life.alive()) action.command.buttons = 0;
-    simulatePlayer(npc.state, action.command, *world_, npc.race);
+    std::vector<LogCollider> logs;
+    forest_.logs(*world_, now_, logs);
+    const Vec3 meFeet = player_.state().feet;
+    const MoveObstacles obstacles{.players = me.life.alive() ? std::span<const Vec3>(&meFeet, 1) : std::span<const Vec3>(),
+                                  .logs = logs};
+    simulatePlayer(npc.state, action.command, *world_, npc.race, obstacles);
     if (action.attackTarget == kLocalSelfId) localHit(npc, kLocalNpcId, me, kLocalSelfId);
 
     // Wie online mit 30 Hz: Snapshot an Anzeige und Kampfmeldungen
@@ -819,9 +844,11 @@ void Game::onChopImpact() {
     const Vec3 feet = player_.state().feet;
     const float yaw = std::atan2(t.x - feet.x, -(t.z - feet.z)); // vom Spieler zum Baum
     treeFx_.hit(tree, yaw);
-    if (mode_ == Mode::Online || !forest_.chop(tree, t, now_, yaw, player_.race())) return; // online: der Server
+    if (mode_ == Mode::Online || !forest_.chop(*world_, tree, now_, yaw, player_.race())) return; // online: der Server
 
-    treeFx_.fell(tree, yaw);
+    float fallYaw = 0, landing = 0;
+    double since = 0;
+    if (forest_.fallOf(tree, now_, fallYaw, landing, since)) treeFx_.fell(tree, fallYaw, landing, (float)since);
     ++treesFelled_;
     const int wood = woodFromTree(t, player_.race());
     woodNotice(t, inventory_.grant(kItemWood, wood), wood);
@@ -840,21 +867,30 @@ void Game::woodNotice(const Tree& tree, int added, int wood) {
 
 void Game::onForest(const ForestMsg& msg) {
     if (msg.treeCount != forest_.size()) return; // andere Welt (sollte nicht vorkommen)
-    // Neu gefällte Bäume, die noch stehen: umfallen lassen. Den eigenen erst, wenn die Axt trifft.
-    for (const Forest::Fall& f : msg.falls) {
-        if (!forest_.standing(f.tree)) continue; // schon bekannt
-        float delay = 0;
-        if (f.tree == swingTarget_ && swing_ >= 0 && swing_ < kChopImpact) delay = kChopImpact - swing_;
-        treeFx_.fell(f.tree, Forest::fallYawFromByte(f.direction), delay);
-        if (f.tree == lastChopTree_ && now_ - lastChopAt_ < 3.0) { // den haben wir gefällt
+    // Neu gefällte Bäume (die hier noch stehen) merken, dann den Serverstand übernehmen – erst danach sind
+    // Fallrichtung, Landewinkel und Alter bekannt (auch für Stämme, die schon vor dem Beitritt fielen)
+    std::vector<uint16_t> newFalls;
+    for (const Forest::Fall& f : msg.falls)
+        if (forest_.standing(f.tree)) newFalls.push_back(f.tree);
+    forest_.applyRemote(*world_, now_, msg.felled, msg.damaged, msg.falls);
+
+    for (uint16_t tree : newFalls) {
+        float fallYaw = 0, landing = 0;
+        double since = 0;
+        if (!forest_.fallOf(tree, now_, fallYaw, landing, since)) continue;
+        // Den eigenen Baum erst fallen lassen, wenn die Axt trifft
+        float elapsed = (float)since;
+        const float impact = kChopImpact * swingDuration_ / kChopInterval;
+        if (tree == swingTarget_ && swing_ >= 0 && swing_ < impact) elapsed = std::min(elapsed, swing_ - impact);
+        treeFx_.fell(tree, fallYaw, landing, elapsed);
+        if (tree == lastChopTree_ && now_ - lastChopAt_ < 3.0) { // den haben wir gefällt
             ++treesFelled_;
-            const Tree& t = world_->trees()[f.tree];
+            const Tree& t = world_->trees()[tree];
             Inventory test = inventory_.view();
             const int wood = woodFromTree(t, player_.race()), fits = addItem(test, kItemWood, wood);
             if (fits < wood) woodNotice(t, fits, wood); // sonst meldet das Inventar "+N Holz"
         }
     }
-    forest_.applyRemote(msg.felled, msg.damaged);
 }
 
 void Game::openCharacter() {
