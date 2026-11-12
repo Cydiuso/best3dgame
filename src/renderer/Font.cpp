@@ -177,6 +177,19 @@ FontAtlas::FontAtlas() : rasterizer_(std::make_unique<Rasterizer>()), pixels_((s
     dirtyY1_ = 4;
 }
 
+void FontAtlas::resetIfFull() {
+    if (!full_) return;
+    logInfo("Schrift-Atlas war voll - wird neu aufgebaut.");
+    sizes_.clear();
+    std::fill(pixels_.begin() + (ptrdiff_t)kSize * 4, pixels_.end(), (uint8_t)0); // weißer Block bleibt
+    for (int y = 0; y < 4; ++y) std::memset(&pixels_[(size_t)y * kSize + 4], 0, kSize - 4);
+    shelfX_ = 4 + kPadding;
+    shelfY_ = shelfH_ = 0;
+    full_ = false;
+    dirtyY0_ = 0; // alles neu hochladen (nur einmal, danach wieder nur neue Zeilen)
+    dirtyY1_ = kSize;
+}
+
 FontAtlas::~FontAtlas() = default;
 
 const FontSize& FontAtlas::get(FontStyle style, int lineHeight) {
@@ -240,8 +253,7 @@ void FontAtlas::rasterize(FontStyle style, FontSize& size) {
         if (glyph.w == 0 || glyph.h == 0) continue;
         int x = 0, y = 0;
         if (!place(glyph.w, glyph.h, x, y)) {
-            if (!full_) logInfo("Schrift-Atlas ist voll - einige Zeichen fehlen.");
-            full_ = true;
+            full_ = true; // dieses Frame fehlen Zeichen, ab dem nächsten wird der Atlas neu aufgebaut
             continue;
         }
         for (int row = 0; row < glyph.h; ++row)

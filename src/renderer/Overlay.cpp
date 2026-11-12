@@ -41,7 +41,12 @@ void popLastCodepoint(std::string& text) {
 
 namespace {
 // Pixelgenaue Zeilenhöhe der gerasterten Schrift zu einem Maßstab
-int pixelLineHeight(float scale) { return (int)std::lround(Overlay::kLineHeight * scale); }
+// Pixelgenaue Zeilenhöhe der gerasterten Schrift zu einem Maßstab. Große Schrift auf gerade Pixel gerundet:
+// der Unterschied ist nicht zu sehen, spart aber Größen im Atlas
+int pixelLineHeight(float scale) {
+    const int px = (int)std::lround(Overlay::kLineHeight * scale);
+    return px > 24 ? px & ~1 : px;
+}
 
 // Latin-1-Zeichen, das für einen Codepoint gezeichnet wird
 uint32_t latin1Glyph(char32_t cp) {

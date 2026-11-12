@@ -21,7 +21,11 @@ class Overlay {
 public:
     static constexpr float kLineHeight = 16; // Zeilenhöhe in Pixeln bei Maßstab 1
 
-    void clear() { quads_.clear(); }
+    // Zu Beginn jedes Frames: leert die Liste (und den Schrift-Atlas, falls er voll gelaufen ist)
+    void clear() {
+        quads_.clear();
+        uiFont().resetIfFull();
+    }
 
     void rect(float x, float y, float w, float h, uint32_t rgba);
     void outline(float x, float y, float w, float h, float thickness, uint32_t rgba);

@@ -44,12 +44,15 @@ public:
     FontAtlas(const FontAtlas&) = delete;
     FontAtlas& operator=(const FontAtlas&) = delete;
 
-    // Rastert die Größe beim ersten Aufruf; die Referenz bleibt gültig, solange der Atlas lebt
+    // Rastert die Größe beim ersten Aufruf; die Referenz bleibt bis zum nächsten resetIfFull gültig
     const FontSize& get(FontStyle style, int lineHeight);
 
     const std::vector<uint8_t>& pixels() const { return pixels_; }
     // Liefert die seit dem letzten Aufruf geänderten Zeilen [y0, y1) des Atlas; false, wenn nichts geändert wurde
     bool takeDirtyRows(int& y0, int& y1);
+    // Ist der Atlas voll gelaufen (viele Fenstergrößen über lange Zeit), alles verwerfen: die gebrauchten Größen
+    // werden danach neu gerastert. Nur zwischen zwei Frames aufrufen (Referenzen aus get() werden ungültig).
+    void resetIfFull();
 
 private:
     class Rasterizer; // je Plattform: GDI oder FreeType (Font.cpp)
@@ -62,7 +65,7 @@ private:
     std::vector<uint8_t>                                      pixels_;
     int  shelfX_ = 0, shelfY_ = 0, shelfH_ = 0; // aktuelles Regal beim Packen
     int  dirtyY0_ = 0, dirtyY1_ = 0;            // geänderte Zeilen seit dem letzten Hochladen
-    bool full_ = false;                         // schon einmal übergelaufen (nur einmal melden)
+    bool full_ = false;                         // übergelaufen: beim nächsten resetIfFull neu anfangen
 };
 
 // Der eine Atlas des Spiels: Overlay (Textbreiten, Zeichen setzen) und HudRenderer (Textur) teilen ihn.

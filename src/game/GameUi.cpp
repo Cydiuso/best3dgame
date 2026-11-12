@@ -757,7 +757,9 @@ void Game::drawDamageNumbers(const Camera& camera) {
         const float t = n.age / CombatEffects::kNumberSeconds;
         float sx, sy;
         if (!project(viewProj, n.pos + Vec3{0, 0.8f * t, 0}, W, H, sx, sy)) continue;
-        const float pop = 1.0f + 0.6f * std::max(0.0f, 1.0f - n.age / 0.12f); // erste 0,12 s größer
+        // Die ersten 0,12 s größer – in zwei festen Stufen, nicht stufenlos: jede neue Schriftgröße wird einmal
+        // gerastert und hochgeladen (siehe Font.h), stufenloses Skalieren würde den Schrift-Atlas füllen
+        const float pop = n.age < 0.12f ? 1.5f : 1.0f;
         const float scale = (n.killing ? 2.0f : 1.5f) * s * pop;
         const float alpha = 1.0f - smoothstep(0.6f, 1.0f, t);
         const uint32_t color = n.killing ? UiColor::kAccent : 0xFFF2E6FFu;
