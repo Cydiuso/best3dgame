@@ -794,7 +794,9 @@ struct ViewAxe {
 ViewAxe mix(const ViewAxe& a, const ViewAxe& b, float t) {
     return {a.grip + (b.grip - a.grip) * t, a.handle + (b.handle - a.handle) * t, a.blade + (b.blade - a.blade) * t};
 }
-constexpr ViewAxe kViewRest{{0.33f, -0.4f, -0.46f}, {-0.1f, 0.6f, -0.8f}, {-0.9f, -0.2f, 0.1f}};
+// In Ruhe zeigt die Schneide nach vorne (vom Spieler weg, zum Ziel hin): da der Stiel nach vorne geneigt ist,
+// heißt das schräg nach unten vorne. Auf dem Bildschirm sieht man die Klinge so von der Kante statt flach.
+constexpr ViewAxe kViewRest{{0.33f, -0.4f, -0.46f}, {-0.1f, 0.6f, -0.8f}, {-0.15f, -0.8f, -0.6f}};
 constexpr ViewAxe kViewRaised{{0.36f, -0.1f, -0.36f}, {0.15f, 0.95f, 0.25f}, {-0.85f, 0.2f, -0.4f}};
 constexpr ViewAxe kViewStruck{{0.02f, -0.36f, -0.5f}, {-0.62f, -0.12f, -0.78f}, {-0.55f, -0.75f, 0.3f}};
 } // namespace

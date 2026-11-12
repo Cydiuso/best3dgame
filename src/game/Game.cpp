@@ -172,7 +172,9 @@ int Game::run(const GameOptions& options) {
             appendOwnModel(firstPerson, dt); // zuletzt: die Axt vor der Kamera wirft keinen Schatten
             drawHud(camera);
             if (character_.isOpen()) drawCharacterScreen();
-            else if (!window_.input().isMouseCaptured()) drawPauseMenu(); // kann die Sitzung beenden
+            // Testläufe ohne --menu zeigen das Spiel (headless lässt sich die Maus nicht fangen)
+            else if (!window_.input().isMouseCaptured() && (options_.maxFrames == 0 || options_.showMenu))
+                drawPauseMenu(); // kann die Sitzung beenden
             break;
         }
         }
