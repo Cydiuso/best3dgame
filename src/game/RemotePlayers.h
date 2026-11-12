@@ -29,6 +29,10 @@ public:
     void setLocalId(uint8_t id) { localId_ = id; }
 
     void onSnapshot(const SnapshotMsg& snapshot);
+    // Getroffen: Figur zuckt kurz zurück (reine Optik)
+    void startHurt(uint8_t id);
+    // Angezeigte (interpolierte) Position eines Spielers; nullptr, wenn er gerade nicht zu sehen ist
+    const Shown* find(uint8_t id) const;
     // Liefert Beitritte/Abgänge als Meldungstexte
     void onPlayerList(const PlayerListMsg& list, std::vector<std::string>& events);
 

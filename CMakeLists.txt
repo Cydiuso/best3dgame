@@ -193,6 +193,8 @@ set(SOURCES
   src/renderer/WorldRenderer.h
 
   src/game/CharacterScreen.cpp
+  src/game/CombatEffects.cpp
+  src/game/CombatEffects.h
   src/game/CharacterScreen.h
   src/game/FpsCounter.h
   src/game/Game.cpp

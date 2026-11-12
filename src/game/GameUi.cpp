@@ -300,6 +300,8 @@ void Game::drawOptionsPage(const MenuArea& a) {
     const bool msaa = ui_.choice("Kantenglättung", msaaValue(), x, cy, w, bh);
     cy += bh + 4 * s;
     const bool shadows = ui_.choice("Schatten", shadowsValue(), x, cy, w, bh);
+    cy += bh + 4 * s;
+    const bool shake = ui_.choice("Bildschirmwackeln bei Treffern", screenShake_ ? "an" : "aus", x, cy, w, bh);
     cy += bh + 16 * s;
     wrappedText(o, x, cy, w,
                 "Die Schatten nutzen Raytracing und brauchen eine passende GPU. Ohne sie bleibt die Welt "
@@ -329,6 +331,7 @@ void Game::drawOptionsPage(const MenuArea& a) {
 
     if (msaa) cycleMsaa();
     if (shadows) toggleShadows();
+    if (shake) toggleScreenShake();
 }
 
 // ---------------------------------------------------------------------------
@@ -573,7 +576,10 @@ void Game::drawHud(const Camera& camera) {
     const float s = uiScale();
     const float H = (float)window_.clientHeight();
     Overlay& o = overlay_;
-    if (inGameView()) drawNameTags(camera); // im Pausemenü nicht über dem Panel
+    if (inGameView()) {
+        drawNameTags(camera); // im Pausemenü nicht über dem Panel
+        drawDamageNumbers(camera);
+    }
 
     // oben links: FPS, darunter Verbindung
     std::string line1 = std::format("{} FPS", fps_.fps());
@@ -740,6 +746,24 @@ void Game::drawHurtFlash() {
     const float w = W * 0.16f;
     overlay_.gradientH(0, 0, w, H, edge, edge & 0xFFFFFF00u, 16);
     overlay_.gradientH(W - w, 0, w, H, edge & 0xFFFFFF00u, edge, 16);
+}
+
+// Schadenszahlen über Getroffenen: springen kurz groß auf, steigen und verblassen (nur eigene Treffer)
+void Game::drawDamageNumbers(const Camera& camera) {
+    const float s = uiScale();
+    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
+    for (const CombatEffects::Number& n : combatFx_.numbers()) {
+        const float t = n.age / CombatEffects::kNumberSeconds;
+        float sx, sy;
+        if (!project(viewProj, n.pos + Vec3{0, 0.8f * t, 0}, W, H, sx, sy)) continue;
+        const float pop = 1.0f + 0.6f * std::max(0.0f, 1.0f - n.age / 0.12f); // erste 0,12 s größer
+        const float scale = (n.killing ? 2.0f : 1.5f) * s * pop;
+        const float alpha = 1.0f - smoothstep(0.6f, 1.0f, t);
+        const uint32_t color = n.killing ? UiColor::kAccent : 0xFFF2E6FFu;
+        overlay_.textCentered(sx, sy - Overlay::lineHeight(scale) * 0.5f, std::format("{}", n.amount),
+                              withAlpha(color, alpha), scale, true, FontStyle::Bold);
+    }
 }
 
 void Game::drawNameTags(const Camera& camera) {

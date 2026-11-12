@@ -9,6 +9,7 @@
 
 #include "game/CharacterScreen.h"
 #include "game/Combat.h"
+#include "game/CombatEffects.h"
 #include "game/Faction.h"
 #include "game/Forest.h"
 #include "game/FpsCounter.h"
@@ -166,6 +167,9 @@ private:
     float  drawVitalsAndHotbar(float s);
     void   drawDeathScreen(float s);
     void   drawHurtFlash();
+    void   drawDamageNumbers(const Camera& camera);
+    // Bildschirmwackeln: verschiebt die Ich-Kamera um ein paar Millimeter bzw. Zehntelgrad (Stärke shake_)
+    void   applyShake(Camera& camera) const;
     void   drawNameTags(const Camera& camera);
     void   drawPlayerList();
     void   drawNotices(float bottom); // Meldungen links, die unterste endet über bottom
@@ -176,6 +180,7 @@ private:
     std::string shadowsValue() const;
     void chooseRace(Race race); // Rasse für neue Charaktere
     void chooseFaction(Faction faction);
+    void toggleScreenShake();
 
     void loadSettings();
     void saveSettings() const;
@@ -242,6 +247,9 @@ private:
     int                 swingVictim_ = -1;       // Spieler-ID, die der laufende Hieb treffen soll
     MeshData            camps_;                  // Lagerbanner, werden jedes Frame zu dynamicObjects_ kopiert
     bool                npcsPaused_ = false;     // Debug-Schalter (online: Stand vom Server)
+    CombatEffects       combatFx_;               // Blut und Schadenszahlen
+    float               shake_ = 0;              // Wackeln 0..1, klingt ab
+    bool                screenShake_ = true;     // Einstellung (manche vertragen es nicht)
     bool                stopNpcsPending_ = false; // --stop-npcs: Schalter auslösen, sobald es geht
     LocalFighter        localSelf_, localNpc_;   // nur im lokalen Spiel
     float               localAccumulator_ = 0;   // noch nicht simulierte Zeit (s)

@@ -75,6 +75,16 @@ void RemotePlayers::onSnapshot(const SnapshotMsg& snapshot) {
     std::erase_if(remotes_, [&](const auto& entry) { return !present.contains(entry.first); });
 }
 
+void RemotePlayers::startHurt(uint8_t id) {
+    if (auto it = remotes_.find(id); it != remotes_.end()) it->second.animation.startHurt();
+}
+
+const RemotePlayers::Shown* RemotePlayers::find(uint8_t id) const {
+    for (const Shown& s : shown_)
+        if (s.id == id) return &s;
+    return nullptr;
+}
+
 void RemotePlayers::onPlayerList(const PlayerListMsg& list, std::vector<std::string>& events) {
     if (hasRoster_) {
         for (const PlayerInfo& p : list.players) {

@@ -165,13 +165,15 @@ int Game::run(const GameOptions& options) {
             break;
         case Screen::Playing: {
             updatePlaying(dt, now_);
-            const Camera firstPerson = player_.camera();
+            Camera firstPerson = player_.camera();
+            if (!character_.isOpen()) applyShake(firstPerson); // auch die Axt vor der Kamera wackelt mit
             camera = character_.camera(firstPerson, firstPerson.position - Vec3{0, kPlayerEyeHeight, 0},
                                        firstPerson.yaw, *world_,
                                        (float)window_.clientWidth() / (float)std::max(1, window_.clientHeight()));
             appendMesh(dynamicObjects_, camps_);
             remotes_.appendMeshes(dynamicObjects_);
             treeFx_.appendChips(dynamicObjects_);
+            combatFx_.appendBlood(dynamicObjects_);
             appendOwnModel(firstPerson, dt); // zuletzt: die Axt vor der Kamera wirft keinen Schatten
             drawHud(camera);
             if (character_.isOpen()) drawCharacterScreen();
@@ -254,6 +256,7 @@ void Game::loadWorld(uint32_t seed) {
     std::vector<float> heights;
     for (const TreePlacement& t : trees.trees) heights.push_back(trees.models[t.model].height * t.scale);
     treeFx_.reset(*world_, std::move(heights));
+    combatFx_.reset(*world_);
     MeshData water = world_->buildWaterMesh();
     GrassData grass = world_->buildGrass();
     renderer_.uploadWorld(terrain, water);
@@ -288,6 +291,8 @@ void Game::startLocal() {
     forestShown_ = forest_.revision();
     swing_ = -1;
     mode_ = Mode::Local;
+    combatFx_.clear();
+    shake_ = 0;
     ownHealth_ = ownMaxHealth(); // genauer Stand kommt mit dem ersten (lokalen) Snapshot
     hasCombatState_ = false;
     hurtAt_ = hitAt_ = -100;
@@ -405,6 +410,8 @@ void Game::updateNetwork(double now) {
             player_.setRace(welcome->race); // bei bekannten Spielern die aus dem Spielstand
             onlineFaction_ = welcome->faction;
             ownHealth_ = kBaseHealth; // genauer Wert kommt mit dem ersten Snapshot
+            combatFx_.clear();
+            shake_ = 0;
             hasCombatState_ = false;
             hurtAt_ = hitAt_ = -100;
             lastHealth_.clear();
@@ -517,6 +524,8 @@ void Game::updatePlaying(float dt, double now) {
         forestShown_ = forest_.revision();
     }
     treeFx_.update(dt);
+    combatFx_.update(dt);
+    shake_ = std::max(0.0f, shake_ - dt * 1.8f); // nach gut einer halben Sekunde ist es vorbei
 
     // --attack: zum nächsten Gegner drehen, damit Kampftests ohne Maus treffen
     if (options_.autoAttack) {
@@ -609,8 +618,27 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
     for (const SnapshotPlayer& p : snapshot.players) {
         const auto previous = lastHealth_.find(p.id);
         const bool died = previous != lastHealth_.end() && previous->second > 0 && p.health == 0;
+        const int damage = previous != lastHealth_.end() ? previous->second - p.health : 0;
         lastHealth_[p.id] = p.health;
         const bool me = p.id == ownId();
+
+        // Treffer-Feedback (reine Optik, bei allen Clients gleich, weil alle dasselbe Leben sehen)
+        if (damage > 0) {
+            const bool mine = p.attacker == ownId();
+            if (me) {
+                ownAnimation_.startHurt();
+                if (screenShake_) // je mehr Schaden im Verhältnis zum Leben, desto stärker
+                    shake_ = std::min(1.0f, shake_ + 0.35f + 1.2f * (float)damage / (float)std::max(1, ownMaxHealth()));
+            } else {
+                const RemotePlayers::Shown* victim = remotes_.find(p.id);
+                const Vec3 at = victim ? victim->feet : p.state.feet; // dort, wo man ihn gerade sieht
+                const RemotePlayers::Shown* attacker = remotes_.find(p.attacker);
+                const Vec3 from = mine ? player_.state().feet : attacker ? attacker->feet : at;
+                combatFx_.hit(at, Vec3{at.x - from.x, 0, at.z - from.z}, damage, p.health == 0, mine);
+                remotes_.startHurt(p.id);
+                if (mine && screenShake_) shake_ = std::min(1.0f, shake_ + (p.health == 0 ? 0.3f : 0.12f));
+            }
+        }
 
         if (died) {
             const std::string killer = p.attacker == kNoAttacker ? std::string("?") : playerName(p.attacker);
@@ -872,6 +900,7 @@ void Game::loadSettings() {
         else if (line.starts_with("shadows=")) shadows_ = line.substr(8) != "0";
         else if (line.starts_with("race=")) race_ = raceFromKey(line.substr(5)).value_or(Race::Human);
         else if (line.starts_with("faction=")) faction_ = factionFromKey(line.substr(8)).value_or(Faction::Grove);
+        else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
     }
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Einmal erzeugt, bleibt der Schlüssel: Server erkennen den Spieler daran wieder, auch nach Namensänderung
@@ -889,7 +918,7 @@ void Game::saveSettings() const {
     std::ofstream out(path);
     out << "server=" << addressInput_ << "\nname=" << nameInput_ << "\nid=" << playerKey_ << "\naa=" << msaa_
         << "\nshadows=" << (shadows_ ? 1 : 0) << "\nrace=" << raceDef(race_).key
-        << "\nfaction=" << factionDef(faction_).key << "\n";
+        << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0) << "\n";
 }
 
 void Game::cycleMsaa() {
@@ -902,6 +931,22 @@ void Game::cycleMsaa() {
 void Game::chooseRace(Race race) {
     race_ = race;
     saveSettings();
+}
+
+void Game::toggleScreenShake() {
+    screenShake_ = !screenShake_;
+    if (!screenShake_) shake_ = 0;
+    saveSettings();
+}
+
+void Game::applyShake(Camera& camera) const {
+    if (shake_ <= 0) return;
+    // Stärke wächst mit dem Quadrat: kleine Werte kaum spürbar, große deutlich. Mehrere unrunde Frequenzen
+    // statt Zufall, damit es ruhig zittert statt zu springen.
+    const float a = shake_ * shake_, t = time_;
+    camera.yaw += a * 0.022f * (std::sin(t * 31.0f) + 0.5f * std::sin(t * 53.7f + 1.3f)); // Bogenmaß
+    camera.pitch += a * 0.018f * (std::sin(t * 37.3f + 2.1f) + 0.5f * std::sin(t * 61.1f));
+    camera.position = camera.position + Vec3{std::sin(t * 43.0f + 0.7f), std::sin(t * 47.0f), 0} * (a * 0.03f); // m
 }
 
 void Game::chooseFaction(Faction faction) {

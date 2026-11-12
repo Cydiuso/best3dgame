@@ -12,6 +12,9 @@ constexpr float kStuckSeconds = 0.35f;   // so lange ohne Fortschritt gilt er al
 constexpr float kDetourSeconds = 0.9f;   // so lange weicht er dann aus
 constexpr float kDetourAngle = 1.3f;     // Bogenmaß neben der direkten Richtung
 constexpr float kHomeRadius = 4.0f;      // m: so nah am Banner gilt er als daheim
+constexpr float kFightDistance = 1.6f;   // m: Abstand, den er im Kampf hält (innerhalb der Reichweite)
+constexpr float kTooClose = 1.1f;        // m: noch näher -> ein Stück zurückweichen
+constexpr float kBrakeTime = 0.12f;      // s: so viel Schwung rechnet er beim Anhalten ein (Bremsweg)
 } // namespace
 
 Faction npcFactionAgainst(Faction player) { return factionFromIndex(((int)player + 1) % kFactionCount); }
@@ -53,7 +56,9 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
     const float targetYaw = std::atan2(to.x, -to.z); // Blickrichtung (sin yaw, -cos yaw) zeigt auf das Ziel
 
     // Festgefahren (z. B. an einem Stamm)? Dann eine Weile seitlich vorbei, beim nächsten Mal andersherum
-    const bool wantsToMove = distance > (target ? kAttackReach * 0.8f : kHomeRadius);
+    // Mit Bremsweg rechnen, sonst rennt er beim Anhalten in sein Ziel hinein
+    const float brake = self.horizontalSpeed() * kBrakeTime;
+    const bool wantsToMove = distance > (target ? kFightDistance + brake : kHomeRadius);
     const float progress = length(Vec3{moved.x, 0, moved.z});
     if (wantsToMove && brain.detourSeconds <= 0 && progress < 1.0f * kTickDt) brain.stuckSeconds += kTickDt;
     else brain.stuckSeconds = 0;
@@ -74,6 +79,7 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
     const float step = kTurnSpeed * kTickDt;
     action.command.yaw = std::remainder(self.yaw + std::clamp(turn, -step, step), 2.0f * kPi);
 
+    if (target && distance < kTooClose) action.command.buttons |= kButtonBack;
     if (wantsToMove) {
         action.command.buttons |= kButtonForward;
         if (target && distance > kSprintDistance) action.command.buttons |= kButtonSprint; // heimwärts ohne Eile

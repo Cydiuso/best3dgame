@@ -9,6 +9,8 @@
 #include "math/Math.h"
 #include "renderer/MeshData.h"
 
+constexpr float kHurtSeconds = 0.3f; // Dauer des Zurückzuckens nach einem Treffer
+
 // Animationszustand einer Figur, wird pro Figur über die Frames mitgeführt und aus der Bewegung abgeleitet
 struct PlayerAnimation {
     float phase = 0;     // Schrittzyklus (Bogenmaß), ein Zyklus = zwei Schritte
@@ -18,6 +20,7 @@ struct PlayerAnimation {
     float time = 0;      // Sekunden, für Atmen und Leerlauf
     float chop = -1;     // Sekunden seit Beginn des Axthiebs (im Grundtempo kChopInterval), < 0: kein Hieb
     float chopSpeed = 1; // Tempo des laufenden Hiebs (Geschick macht schneller, siehe swingSeconds)
+    float hurt = -1;     // Sekunden seit einem erlittenen Treffer (kurzes Zurückzucken), < 0: keiner
 
     void update(const PlayerState& state, float frameTime);
     void startChop(float speed = 1) {
@@ -25,6 +28,7 @@ struct PlayerAnimation {
         chopSpeed = speed;
     }
     bool chopping() const { return chop >= 0; }
+    void startHurt() { hurt = 0; }
 };
 
 // Alles, was für das Aussehen einer Figur in einem Frame nötig ist

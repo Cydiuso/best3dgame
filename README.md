@@ -81,6 +81,10 @@ wirst du nach dem Tod wiederbelebt (nach 5 s). Die Fraktion gilt bei jedem Betre
 Leben und Treffer entscheidet allein der Server (im lokalen Spiel das Spiel selbst, mit denselben Regeln).
 Nach der Wiederbelebung bist du 5 s unverwundbar.
 
+Treffer sieht man: Blut spritzt in Schlagrichtung und bleibt eine Weile am Boden liegen, der Getroffene zuckt
+zurück, über eigenen Treffern steigen Schadenszahlen auf (golden beim tödlichen), und wer getroffen wird, dem wackelt
+kurz das Bild (unter **Optionen** abschaltbar).
+
 ### NPC-Gegner
 
 Sobald jemand spielt, erscheint im Lager einer **gegnerischen Fraktion** ein computergesteuerter Krieger

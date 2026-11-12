@@ -568,6 +568,15 @@ BodyPose solvePose(const PlayerPose& pose) {
         b.axeTurn = mix(0.0f, mix(1.25f, 1.0f, s), w);
         b.axeTilt = mix(0.75f, mix(0.6f, 0.15f, s), w);
     }
+
+    // Getroffen: Oberkörper und Kopf zucken kurz zurück und drehen leicht weg (Kurve 0 -> 1 -> 0)
+    if (a.hurt >= 0) {
+        const float k = std::sin(kPi * std::clamp(a.hurt / kHurtSeconds, 0.0f, 1.0f));
+        b.lean += 0.2f * k;
+        b.neckPitch -= 0.25f * k;
+        b.chestTwist += 0.15f * k;
+        b.arms[0].roll -= 0.25f * k;
+    }
     return b;
 }
 
@@ -588,6 +597,7 @@ void PlayerAnimation::update(const PlayerState& state, float frameTime) {
     air += ((state.onGround ? 0.0f : 1.0f) - air) * (1.0f - std::exp(-12.0f * dt));
     time = std::fmod(time + dt, 1000.0f);
     if (chop >= 0 && (chop += dt * chopSpeed) >= kChopInterval) chop = -1;
+    if (hurt >= 0 && (hurt += dt) >= kHurtSeconds) hurt = -1;
 
     // Schrittlänge wächst mit dem Tempo; rückwärts laufen spielt den Zyklus rückwärts
     if (state.onGround) {
