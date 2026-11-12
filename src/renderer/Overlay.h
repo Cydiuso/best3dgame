@@ -5,32 +5,38 @@
 #include <string_view>
 #include <vector>
 
+#include "renderer/Font.h"
+
 // 2D-Oberfläche über der 3D-Szene: Rechtecke und Text in Bildschirmpixeln (oben links = 0, 0).
 // Das Spiel füllt sie pro Frame, der HudRenderer zeichnet sie in Reihenfolge.
-// Farben sind sRGB als 0xRRGGBBAA.
+// Farben sind sRGB als 0xRRGGBBAA. Jedes Rechteck liest aus dem Schrift-Atlas (siehe Font.h):
+// Zeichen ihre Abdeckung, einfarbige Rechtecke einen weißen Block.
 struct OverlayQuad {
     float    x, y, w, h;
+    float    u0, v0, u1, v1; // Ausschnitt im Schrift-Atlas (0..1)
     uint32_t color;
-    uint32_t glyph; // Latin-1-Zeichencode oder kSolid
 };
 
 class Overlay {
 public:
-    static constexpr int      kGlyphWidth = 8;   // Zeichenzelle in Font-Pixeln
-    static constexpr int      kGlyphHeight = 16;
-    static constexpr uint32_t kSolid = 0xFFFFFFFF;
+    static constexpr float kLineHeight = 16; // Zeilenhöhe in Pixeln bei Maßstab 1
 
     void clear() { quads_.clear(); }
 
     void rect(float x, float y, float w, float h, uint32_t rgba);
     void outline(float x, float y, float w, float h, float thickness, uint32_t rgba);
+    // Waagerechter Verlauf von leftRgba nach rightRgba (aus schmalen Streifen, steps Stück)
+    void gradientH(float x, float y, float w, float h, uint32_t leftRgba, uint32_t rightRgba, int steps = 32);
 
-    // Text in UTF-8 (Zeichen außerhalb von Latin-1 werden zu '?'). Liefert die Breite in Pixeln.
-    float text(float x, float y, std::string_view utf8, uint32_t rgba, float scale = 1, bool shadow = true);
-    float textCentered(float centerX, float y, std::string_view utf8, uint32_t rgba, float scale = 1, bool shadow = true);
+    // Text in UTF-8 (Zeichen außerhalb von Latin-1 werden zu '?'), y = Oberkante der Zeile.
+    // Liefert die Breite in Pixeln.
+    float text(float x, float y, std::string_view utf8, uint32_t rgba, float scale = 1, bool shadow = true,
+               FontStyle style = FontStyle::Regular);
+    float textCentered(float centerX, float y, std::string_view utf8, uint32_t rgba, float scale = 1,
+                       bool shadow = true, FontStyle style = FontStyle::Regular);
 
-    static float textWidth(std::string_view utf8, float scale = 1);
-    static float lineHeight(float scale = 1) { return kGlyphHeight * scale; }
+    static float textWidth(std::string_view utf8, float scale = 1, FontStyle style = FontStyle::Regular);
+    static float lineHeight(float scale = 1) { return kLineHeight * scale; }
 
     const std::vector<OverlayQuad>& quads() const { return quads_; }
 

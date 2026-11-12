@@ -36,6 +36,7 @@ struct GameOptions {
     std::string playerName;       // --name
     std::string playerKey;        // --key: Spielerschlüssel statt des gespeicherten (Tests mit mehreren Clients)
     bool        showMenu = false; // --menu: im Testmodus im Hauptmenü bleiben
+    std::string menuPage;         // --page: diese Hauptmenü-Seite öffnen (mehrspieler, charakter, optionen)
     bool        bot = false;      // --bot: Figur läuft selbstständig und tauscht Ausrüstung (Netzwerktests)
     bool        character = false; // --character: mit offener Charakteransicht starten
     std::vector<int> equip;        // --equip: diese Gegenstände (IDs) lokal gleich anlegen
@@ -57,6 +58,13 @@ public:
 private:
     enum class Screen { MainMenu, HostWorlds, Connecting, Playing };
     enum class Mode { Local, Online };
+    // Seite rechts neben der Leiste im Hauptmenü
+    enum class MenuPage { None, Multiplayer, Character, Options };
+    // Was in der Leiste des Hauptmenüs ausgelöst wurde
+    enum class MenuCommand { None, Singleplayer, Multiplayer, Character, Options, Quit };
+    struct MenuArea {
+        float x, y, w, h; // Bereich für die Seite (Pixel)
+    };
 
     struct Notice {
         std::string text;
@@ -90,8 +98,15 @@ private:
     // Oberfläche (GameUi.cpp)
     float  uiScale() const;
     Camera menuCamera() const;
-    void   drawMainMenu();
-    void   drawHostMenu();
+    // Hauptmenü wie üblich in Spielen: Leiste links (Titel, Hauptpunkte), rechts die gewählte Seite
+    MenuArea drawMenuFrame(MenuCommand& command);
+    void     handleMenuCommand(MenuCommand command);
+    void     drawMainMenu();
+    void     drawMultiplayerPage(const MenuArea& area);
+    void     drawCharacterPage(const MenuArea& area);
+    void     drawOptionsPage(const MenuArea& area);
+    void     drawHostMenu(); // Weltauswahl beim Hosten (Unterseite von "Mehrspieler")
+    void     drawMenuMessage(const MenuArea& area);
     void   drawConnecting();
     void   drawPauseMenu();
     void   drawCharacterScreen();
@@ -103,11 +118,10 @@ private:
     void   drawNotices();
 
     void cycleMsaa(); // Kantenglättung: aus -> 2x -> 4x -> aus (soweit die GPU es kann)
-    std::string msaaLabel() const;
+    std::string msaaValue() const;
     void toggleShadows();
-    std::string shadowsLabel() const;
-    void cycleRace(); // Mensch -> Elf -> Orc -> Mensch (für neue Charaktere)
-    std::string raceLabel() const;
+    std::string shadowsValue() const;
+    void chooseRace(Race race); // Rasse für neue Charaktere
 
     void loadSettings();
     void saveSettings() const;
@@ -133,6 +147,7 @@ private:
     Screen              screen_ = Screen::MainMenu;
     Screen              uiScreen_ = Screen::Playing; // für welchen Bildschirm der UI-Fokus gilt
     Mode                mode_ = Mode::Local;
+    MenuPage            menuPage_ = MenuPage::None;
     double              now_ = 0;  // Sekunden seit Start, ungekürzt (Zeitbasis fürs Netzwerk)
     float               time_ = 0; // Spielzeit (Animationen, Oberfläche)
     float               playingSince_ = 0;

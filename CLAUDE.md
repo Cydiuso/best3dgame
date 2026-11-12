@@ -40,6 +40,7 @@ Automatische Tests gibt es nicht; geprüft wird mit dem Testmodus (läuft headle
 B=build/linux-Release
 $B/best3dgame --frames 200 --screenshot /tmp/shot.bmp      # lokal; Exit 2 = Validation-Fehler
 $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
+$B/best3dgame --frames 60 --menu --page charakter --screenshot /tmp/seite.bmp  # auch mehrspieler, optionen
 $B/best3dgame_server --world /tmp/testwelt --port 27999 &  # Netzwerktest
 $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-Korrekturen und Ping
 # Gehostetes Spiel (Server im Spiel), Welt in einen Testordner statt ins Benutzerverzeichnis:
@@ -66,7 +67,8 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi (Menüs, HUD), Ui (Imme
                Player + PlayerMovement (deterministische Bewegung), PlayerInventory (Vorhersage)
                PlayerModel/TreeModels (prozedurale Meshes), RemotePlayers (Interpolation), CharacterScreen
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), VulkanContext, Swapchain, *Renderer je Objektart,
-               ShadowScene (BLAS/TLAS für Raytracing-Schatten), Overlay + HudRenderer (2D-Text/Rechtecke)
+               ShadowScene (BLAS/TLAS für Raytracing-Schatten), Overlay + HudRenderer (2D-Text/Rechtecke),
+               Font (geglättete Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)
 src/server/    Server (60-Hz-Tick, Snapshots 30 Hz), WorldStore (Textdateien, atomares Speichern, Sperre),
                HostedServer ("Spiel hosten": Server in eigenem Thread im Spiel, Host verbindet über 127.0.0.1)
 shaders/       GLSL; common.glsl (Push-Constants = SceneConstants.h), shadow.glsl (-DRAY_SHADOWS-Variante)
@@ -105,6 +107,7 @@ Gehostet läuft der Server in einem zweiten Thread: Server-Code darf keinen glob
 - Fehler: `fatal("...")` für Unrecoverables (zeigt Dialog, beendet), sonst `logInfo`.
 - Texte sind UTF-8 (Quellen werden mit `/utf-8` bzw. `-finput-charset=UTF-8` übersetzt).
   Die HUD-Schrift kann nur Latin-1 (0x20–0xFF) – keine anderen Zeichen in der Oberfläche verwenden.
+  Schriftstile: `FontStyle::Regular` (Text), `Bold` (Knöpfe, Abschnitte), `Title` (Serifen, große Titel).
 - Neue Quelldateien in CMakeLists.txt eintragen (`COMMON_SOURCES` oder `SOURCES`).
 - Plattformcode: `#ifdef _WIN32 ... #else ... #endif`, beide Zweige vollständig halten.
 - Linux-Eigenheit: SDL-Texteingabe nur bei fokussiertem Textfeld (`Window::requestTextInput`), sonst

@@ -107,6 +107,12 @@ int Game::run(const GameOptions& options) {
     double measuredTime = 0; // Testmodus: Zeit der zweiten Hälfte der Frames (nach dem Einschwingen)
     int measuredFrames = 0;
 
+    if (options.menuPage == "mehrspieler") menuPage_ = MenuPage::Multiplayer;
+    else if (options.menuPage == "charakter") menuPage_ = MenuPage::Character;
+    else if (options.menuPage == "optionen") menuPage_ = MenuPage::Options;
+    else if (!options.menuPage.empty())
+        logInfo("Unbekannte Seite \"{}\" - erlaubt: mehrspieler, charakter, optionen", options.menuPage);
+
     // Startbildschirm: Testläufe ohne --menu spielen direkt lokal (wie früher)
     if (options.hostMenu) openHostMenu();
     else if (options.host)
@@ -630,14 +636,9 @@ void Game::cycleMsaa() {
     saveSettings();
 }
 
-void Game::cycleRace() {
-    race_ = raceFromIndex(((int)race_ + 1) % kRaceCount);
+void Game::chooseRace(Race race) {
+    race_ = race;
     saveSettings();
-}
-
-std::string Game::raceLabel() const {
-    const RaceDef& race = raceDef(race_);
-    return std::format("Rasse: {} - {}", race.name, race.advantage);
 }
 
 void Game::toggleShadows() {
@@ -646,12 +647,12 @@ void Game::toggleShadows() {
     saveSettings();
 }
 
-std::string Game::shadowsLabel() const {
-    if (!renderer_.rayShadowsAvailable()) return "Schatten: GPU ohne Raytracing";
-    return renderer_.rayShadows() ? "Schatten: Raytracing" : "Schatten: aus";
+std::string Game::shadowsValue() const {
+    if (!renderer_.rayShadowsAvailable()) return "GPU ohne Raytracing";
+    return renderer_.rayShadows() ? "Raytracing" : "aus";
 }
 
-std::string Game::msaaLabel() const {
+std::string Game::msaaValue() const {
     const int n = renderer_.msaaSamples();
-    return n > 1 ? std::format("Kantenglättung: {}x", n) : std::string("Kantenglättung: aus");
+    return n > 1 ? std::format("{}x MSAA", n) : std::string("aus");
 }

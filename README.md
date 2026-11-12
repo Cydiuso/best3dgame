@@ -45,11 +45,12 @@ Dateien, die neben der ausführbaren Datei liegen müssen.
 ./build/linux-Release/best3dgame          # Windows: build\Release\best3dgame.exe
 ```
 
-Im Hauptmenü **Lokal spielen**, **Spiel hosten** oder Serveradresse und Namen eingeben und **Verbinden**.
+Das Hauptmenü hat links die Punkte **Einzelspieler**, **Mehrspieler** (Serveradresse eingeben und **Verbinden** oder
+**Spiel hosten ...**), **Charakter** (Name und Rasse), **Optionen** (Kantenglättung, Schatten) und **Beenden**.
 
 ### Rassen
 
-Unter **Charakter** im Hauptmenü wählst du die Rasse (Knopf durchschalten):
+Unter **Charakter** im Hauptmenü wählst du die Rasse per Klick auf ihre Karte:
 
 | Rasse  | Aussehen                                                     | Vorteil                                         |
 |--------|--------------------------------------------------------------|-------------------------------------------------|
@@ -136,7 +137,7 @@ npm start            # -> http://127.0.0.1:8190/
 --connect HOST[:PORT]   direkt verbinden          --name NAME          Spielername
 --host                  direkt ein Spiel hosten   --world NAME|PFAD    zu hostende Welt (Standard "gehostet")
 --seed N                Seed für neue Welt        --host-menu          mit der Weltauswahl starten
---race mensch|elf|orc   Rasse für neue Charaktere
+--race mensch|elf|orc   Rasse für neue Charaktere --page SEITE          Hauptmenü-Seite (mehrspieler, charakter, optionen)
 --frames N              N Frames rendern, beenden (Testmodus, Fehler auf stderr, Exit-Code 2 bei Validation-Fehlern)
 --screenshot DATEI      letzten Frame als BMP     --menu               im Testmodus Menüs zeigen
 --bot                   Figur läuft selbst        --chop               ständig Axthiebe

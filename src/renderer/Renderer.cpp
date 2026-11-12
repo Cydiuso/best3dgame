@@ -71,7 +71,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     if (ctx_.rayQuerySupported()) shadow_.init(ctx_);
     rayShadows_ = settings.rayShadows && ctx_.rayQuerySupported();
     sceneLayout_ = createPipelineLayout(device, sizeof(SceneConstants), shadow_.setLayout());
-    hud_.init(device);
+    hud_.init(ctx_);
     createPipelines();
     createFrameResources();
     logInfo("Kantenglaettung: {}", samples_ == VK_SAMPLE_COUNT_1_BIT ? std::string("aus") : std::format("{}x MSAA", (int)samples_));
@@ -228,6 +228,8 @@ void Renderer::drawFrame(const FrameData& frame) {
         if (!recreateSwapchain()) return;
         swapchainDirty_ = false;
     }
+
+    hud_.uploadFont(ctx_); // nur, wenn neue Schriftgrößen gerastert wurden (selten)
 
     VkDevice device = ctx_.device();
     FrameResources& f = frames_[frameIndex_];

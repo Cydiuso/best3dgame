@@ -217,7 +217,7 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     const Inventory& shown = inventory.view(); // nach den Aktionen dieses Frames
 
     // Überschrift über der Figur
-    o.textCentered(cx, 18 * s, "Charakter", UiColor::kText, 2 * s);
+    o.textCentered(cx, 18 * s, "Charakter", UiColor::kText, 2 * s, true, FontStyle::Title);
     o.textCentered(cx, 18 * s + Overlay::lineHeight(2 * s) + 2 * s, info.name, rgba(info.color), s);
     if (!info.subtitle.empty())
         o.textCentered(cx, 18 * s + Overlay::lineHeight(2 * s) + lh + 4 * s, info.subtitle, UiColor::kTextDim, s);
@@ -250,12 +250,13 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     if (!messageText_.empty() && time < messageUntil_) {
         float a = std::clamp(messageUntil_ - time, 0.0f, 1.0f);
         uint32_t c = messageError_ ? UiColor::kError : UiColor::kText;
-        o.textCentered(cx, H - 56 * s, messageText_, (c & 0xFFFFFF00u) | (uint32_t)(a * 255), s);
+        o.textCentered(cx, H - 68 * s, messageText_, (c & 0xFFFFFF00u) | (uint32_t)(a * 255), s);
     }
-    o.textCentered(cx, H - 32 * s,
+    // zwei Zeilen mit Abstand zum unteren Rand
+    o.textCentered(cx, H - 46 * s,
                    "Ziehen oder anklicken: verschieben · Rechtsklick: anlegen/ablegen · Ziehen neben der Figur: drehen",
                    UiColor::kTextDim, s);
-    o.textCentered(cx, H - 32 * s + lh + 2 * s, "C oder Esc: zurück zum Spiel", UiColor::kTextDim, s);
+    o.textCentered(cx, H - 46 * s + lh + 4 * s, "C oder Esc: zurück zum Spiel", UiColor::kTextDim, s);
 
     // Gehaltener Gegenstand am Mauszeiger, sonst Tooltip
     if (held_ >= 0) {

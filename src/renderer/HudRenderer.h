@@ -2,27 +2,31 @@
 
 #include <vulkan/vulkan.h>
 
-#include <array>
 #include <cstdint>
 #include <vector>
 
+#include "renderer/Buffer.h"
 #include "renderer/DynamicBuffer.h"
 #include "renderer/Pipeline.h"
 
 class Overlay;
 class VulkanContext;
 
-// Zeichnet die 2D-Oberfläche (Overlay): Rechtecke und Text.
-// Die Schrift wird beim Start per GDI aus einer Systemschrift in 8x16-Bitmasken gerastert. Jedes Zeichen
-// ist eine Instanz, die ihre Bitmaske direkt als Vertex-Attribut mitbringt – keine Textur nötig.
+// Zeichnet die 2D-Oberfläche (Overlay): Rechtecke und Text, ein Rechteck pro Instanz.
+// Alle Rechtecke lesen aus dem Schrift-Atlas (Graustufen-Textur, siehe Font.h): Zeichen ihre Abdeckung,
+// einfarbige Rechtecke einen weißen Block – so reicht eine Pipeline und ein Draw Call.
 class HudRenderer {
 public:
-    void init(VkDevice device); // Schrift und Pipeline-Layout; danach createPipelines
+    void init(const VulkanContext& ctx); // Atlas-Textur, Sampler, Descriptor-Set; danach createPipelines
     void destroy(VkDevice device);
 
     // Pipeline hängt vom Ziel ab (z. B. MSAA-Stufe) und wird bei dessen Wechsel neu erzeugt
     void createPipelines(VkDevice device, const TargetFormat& target);
     void destroyPipelines(VkDevice device);
+
+    // Neu gerasterte Zeichen hochladen. Vor dem Aufzeichnen des Frames aufrufen; wartet dann auf die GPU,
+    // weil laufende Frames den Atlas noch lesen (kommt nur vor, wenn eine neue Schriftgröße gebraucht wird).
+    void uploadFont(const VulkanContext& ctx);
 
     void record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, VkExtent2D screen,
                 const Overlay& overlay);
@@ -30,18 +34,23 @@ public:
     // muss zu den Eingängen von hud.vert passen
     struct Instance {
         float    rect[4]; // x, y, w, h in Pixeln
+        float    uv[4];   // u0, v0, u1, v1 im Atlas
         uint32_t color;   // RGBA8 (sRGB)
-        uint32_t bits[4]; // 8x16 Pixel, Bit (zeile * 8 + spalte)
     };
     static_assert(sizeof(Instance) == 36, "Instance muss dicht gepackt sein");
 
 private:
-    using Glyph = std::array<uint32_t, 4>;
-
+    VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
+    VkDescriptorPool      pool_ = VK_NULL_HANDLE;
+    VkDescriptorSet       set_ = VK_NULL_HANDLE;
     VkPipelineLayout      layout_ = VK_NULL_HANDLE;
     VkPipeline            pipeline_ = VK_NULL_HANDLE;
+    VkImage               atlas_ = VK_NULL_HANDLE;
+    VkDeviceMemory        atlasMemory_ = VK_NULL_HANDLE;
+    VkImageView           atlasView_ = VK_NULL_HANDLE;
+    VkSampler             sampler_ = VK_NULL_HANDLE;
+    bool                  atlasInitialized_ = false; // Layout schon einmal von UNDEFINED überführt
     bool                  srgbTarget_ = false;
-    std::array<Glyph, 256> glyphs_{};
     std::vector<Instance> instances_; // wiederverwendet
     DynamicBuffer         buffer_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
 };

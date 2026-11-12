@@ -28,14 +28,25 @@ public:
     void end();
 
     bool button(std::string_view label, float x, float y, float w, float h);
-    // Liefert true, wenn im Feld Enter gedrückt wurde
-    bool textField(std::string_view label, std::string& value, size_t maxBytes, float x, float y, float w, float h);
+    // Eintrag im Hauptmenü: großer, linksbündiger Text ohne Kasten; selected = diese Seite ist offen
+    bool menuItem(std::string_view label, float x, float y, float w, float h, bool selected);
+    // Einstellung als Zeile "Bezeichnung ....... < Wert >"; Klick oder Enter schaltet weiter
+    bool choice(std::string_view label, std::string_view value, float x, float y, float w, float h);
+    // Auswählbare Karte (Inhalt zeichnet der Aufrufer danach hinein); selected = gerade gewählt
+    bool card(float x, float y, float w, float h, bool selected);
+    // Liefert true, wenn im Feld Enter gedrückt wurde. labelWidth > 0: feste Breite der Beschriftung (Pixel),
+    // damit untereinander stehende Felder bündig beginnen
+    bool textField(std::string_view label, std::string& value, size_t maxBytes, float x, float y, float w, float h,
+                   float labelWidth = 0);
 
     void focus(int index) { focus_ = index; }
     float scale() const { return scale_; }
 
 private:
     bool hovered(float x, float y, float w, float h) const;
+    // Fokus sichtbar machen bzw. per Enter auslösen nur, wenn gerade mit der Tastatur bedient wird –
+    // sonst sähe der erste Knopf immer wie unter der Maus aus
+    bool keyboardFocus(int index) const { return keyboardMode_ && focus_ == index; }
     bool takeFocusAndClick(int index, float x, float y, float w, float h);
 
     Overlay*      overlay_ = nullptr;
@@ -46,4 +57,6 @@ private:
     int           count_ = 0;
     int           move_ = 0;
     bool          enter_ = false;
+    bool          keyboardMode_ = false; // zuletzt Tab/Pfeile benutzt (statt der Maus)
+    float         lastMouseX_ = -1, lastMouseY_ = -1;
 };

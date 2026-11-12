@@ -7,13 +7,12 @@ layout(push_constant) uniform PC {
     float pad;
 } pc;
 
-layout(location = 0) in vec4  inRect;  // x, y, w, h in Pixeln
-layout(location = 1) in vec4  inColor; // sRGB + Alpha
-layout(location = 2) in uvec4 inBits;  // 8x16-Bitmaske des Zeichens (Rechteck: alle Bits gesetzt)
+layout(location = 0) in vec4 inRect;  // x, y, w, h in Pixeln
+layout(location = 1) in vec4 inUv;    // u0, v0, u1, v1 im Schrift-Atlas (Rechtecke: weißer Block)
+layout(location = 2) in vec4 inColor; // sRGB + Alpha
 
-layout(location = 0) out vec2 vCell;   // Position in der Zeichenzelle, 0..8 x 0..16
-layout(location = 1) flat out uvec4 vBits;
-layout(location = 2) flat out vec4 vColor;
+layout(location = 0) out vec2 vUv;
+layout(location = 1) flat out vec4 vColor;
 
 const vec2 kCorners[6] = vec2[6](
     vec2(0, 0), vec2(1, 0), vec2(1, 1),
@@ -22,8 +21,7 @@ const vec2 kCorners[6] = vec2[6](
 void main() {
     vec2 corner = kCorners[gl_VertexIndex];
     vec2 px = inRect.xy + corner * inRect.zw;
-    vCell = corner * vec2(8.0, 16.0);
-    vBits = inBits;
+    vUv = mix(inUv.xy, inUv.zw, corner);
     vColor = inColor;
     gl_Position = vec4(px / pc.screen * 2.0 - 1.0, 0.0, 1.0);
 }

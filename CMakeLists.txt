@@ -159,6 +159,7 @@ set(SOURCES
   src/renderer/DynamicBuffer.h
   src/renderer/GrassRenderer.cpp
   src/renderer/GrassRenderer.h
+  src/renderer/Font.cpp
   src/renderer/HudRenderer.cpp
   src/renderer/HudRenderer.h
   src/renderer/Mesh.cpp

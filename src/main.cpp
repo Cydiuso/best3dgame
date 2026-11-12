@@ -21,6 +21,7 @@
 // Entwickler-Optionen:
 //   --frames N            N Frames rendern und beenden, Fehler auf stderr (startet ohne --menu lokal)
 //   --menu                im Testmodus Menüs zeigen (Hauptmenü bzw. Pausemenü)
+//   --page SEITE          im Hauptmenü diese Seite öffnen: mehrspieler, charakter, optionen
 //   --host-menu           mit der Weltauswahl fürs Hosten starten
 //   --bot                 Figur läuft selbstständig im Kreis und tauscht Ausrüstung (Netzwerktests)
 //   --character           mit offener Charakteransicht starten
@@ -68,6 +69,8 @@ int main() {
             }
         } else if (strcmp(a, "--menu") == 0) {
             options.showMenu = true;
+        } else if (strcmp(a, "--page") == 0) {
+            options.menuPage = arg(++i);
         } else if (strcmp(a, "--pos") == 0) {
             options.hasSpawn = true;
             options.spawnX = (float)atof(arg(++i));
