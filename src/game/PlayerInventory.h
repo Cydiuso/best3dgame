@@ -25,6 +25,8 @@ public:
     int  pendingChops(int tree) const;
     // Online: Hieb gegen den Spieler mit dieser ID (Schaden entscheidet der Server)
     bool attack(uint8_t playerId);
+    // Online: Debug-Schalter "NPC anhalten" an den Server schicken
+    bool debugNpcs(bool paused);
     // Lokales Spiel: Gegenstände bekommen (z. B. Holz vom Fällen); liefert, wie viele in die Tasche passten
     int grant(ItemId item, int count);
 

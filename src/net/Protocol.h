@@ -10,6 +10,7 @@
 #include <variant>
 #include <vector>
 
+#include "game/Combat.h"
 #include "game/Equipment.h"
 #include "game/Faction.h"
 #include "game/Forest.h"
@@ -36,7 +37,7 @@
 // getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 6; // 6: Fraktionen, Leben, Ausdauer, Angriffe
+constexpr uint16_t kProtocolVersion = 7; // 7: NPC-Gegner
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -78,8 +79,9 @@ struct ConnectMsg {
 //   Move: Gegenstand von Platz from nach Platz to ziehen (siehe moveItem)
 //   Chop: Axthieb gegen Baum tree (Index in World::trees)
 //   Attack: Hieb gegen den Spieler mit der ID target
+//   DebugNpcs: Debug-Schalter, to = 1 hält alle NPCs an, 0 lässt sie weiterlaufen (gilt für alle Spieler)
 struct InventoryAction {
-    enum class Kind : uint8_t { Move = 0, Chop = 1, Attack = 2 };
+    enum class Kind : uint8_t { Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3 };
     uint32_t sequence = 0; // fortlaufend pro Verbindung, ab 1
     Kind     kind = Kind::Move;
     uint8_t  from = 0, to = 0;
@@ -111,8 +113,6 @@ struct RejectMsg {
     std::string reason;
 };
 
-constexpr uint8_t kNoAttacker = 255;
-
 struct SnapshotPlayer {
     uint8_t     id = 0;
     PlayerState state;
@@ -134,12 +134,14 @@ struct PlayerInfo {
     uint8_t      color = 0; // Index in kPlayerColors
     Race         race = Race::Human;
     Faction      faction = Faction::Grove;
+    bool         npc = false; // computergesteuerter Gegner (siehe NpcAi.h)
     std::string  name;
     EquipmentIds equipment{}; // angelegte Teile, fürs Aussehen der Figur (und maximales Leben)
 };
 
 struct PlayerListMsg {
     std::vector<PlayerInfo> players;
+    bool                    npcsPaused = false; // Debug-Schalter "NPC anhalten" ist an
 };
 
 struct ServerDisconnectMsg {

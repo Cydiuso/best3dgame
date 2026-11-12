@@ -46,6 +46,8 @@ $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-K
 # Kampf: zwei Fraktionen nebeneinander, einer greift an (Server meldet "... hat ... besiegt")
 $B/best3dgame --connect 127.0.0.1:27999 --faction hainbund --pos 0 0 --frames 1500 &
 $B/best3dgame --connect 127.0.0.1:27999 --faction eisenwacht --pos 1.2 0 --view -90 0 --attack --frames 1300
+# NPC: kommt nach ~20 s aus dem gegnerischen Lager; Ausgabe am Ende nennt sein Leben (lokal genauso ohne --connect)
+$B/best3dgame --frames 3000 --attack          # gegen den NPC kämpfen;  --stop-npcs hält ihn an
 # Gehostetes Spiel (Server im Spiel), Welt in einen Testordner statt ins Benutzerverzeichnis:
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --host --frames 1500 &
 $B/best3dgame --connect 127.0.0.1 --bot --frames 500
@@ -68,7 +70,8 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi (Menüs, HUD), Ui (Imme
                World/Terrain/Trees/Grass (aus Seed erzeugt), Forest (Bäumefällen, in Hiebpunkten), Equipment (Gegenstände),
                Race (Mensch/Elf/Orc: Werte in RaceDef, Aussehen in PlayerModel.cpp, im Spielstand gespeichert)
                Player + PlayerMovement (deterministische Bewegung inkl. Ausdauer), PlayerInventory (Vorhersage)
-               Faction (Fraktionen, Lager), Combat (Leben, Schaden, Angriffstempo – entscheidet der Server)
+               Faction (Fraktionen, Lager), Combat (Leben, Schaden, Angriffstempo – entscheidet der Server),
+               NpcAi (Gegner-KI; Server: NPC belegt einen Spielerplatz, lokal: Game::tickLocalWorld)
                PlayerModel/TreeModels (prozedurale Meshes), RemotePlayers (Interpolation), CharacterScreen
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), VulkanContext, Swapchain, *Renderer je Objektart,
                ShadowScene (BLAS/TLAS für Raytracing-Schatten), Overlay + HudRenderer (2D-Text/Rechtecke),

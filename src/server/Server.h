@@ -10,6 +10,7 @@
 #include "game/Combat.h"
 #include "game/Equipment.h"
 #include "game/Faction.h"
+#include "game/NpcAi.h"
 #include "game/PlayerMovement.h"
 #include "game/World.h"
 #include "math/Random.h"
@@ -29,6 +30,8 @@ struct ServerConfig {
 // Dedizierter Server: nimmt Verbindungen an, simuliert alle Spieler autoritativ mit 60 Hz
 // und verteilt Snapshots an alle Clients. Die Welt (Seed) und die Spielstände kommen aus dem WorldStore;
 // gespeichert wird beim Verlassen eines Spielers, jede Minute und beim Beenden.
+// Solange Spieler da sind, läuft ein NPC-Gegner mit: er belegt einen freien Spielerplatz (Client::npc) und ist
+// für die Clients ein Spieler wie jeder andere, nur ohne Verbindung und Spielstand.
 class Server {
 public:
     Server(const ServerConfig& config, WorldStore& store);
@@ -49,6 +52,8 @@ public:
 private:
     struct Client {
         bool        active = false;
+        bool        npc = false;        // computergesteuert: keine Verbindung, kein Spielstand
+        NpcBrain    brain;              // nur NPC
         NetAddress  address;
         NetAddress  localAddress;       // eigene Adresse, an die der Client schreibt (Absender der Antworten)
         uint32_t    nonce = 0;
@@ -71,12 +76,7 @@ private:
         float       swingCredit = 2;    // Hiebe (Baum oder Gegner) auf Vorrat, gegen zu schnelles Zuschlagen
         uint8_t     chops = 0;          // zählt die Hiebe, geht mit dem Snapshot raus (Animation)
         // Kampf (siehe Combat.h)
-        int         health = kBaseHealth;
-        float       regen = 0;          // angesammelte Heilung unter einem ganzen Punkt
-        double      lastHurtAt = -100;  // Zeitpunkt des letzten Treffers (Heilung setzt danach aus)
-        double      respawnAt = 0;      // tot: Zeitpunkt der Wiederbelebung
-        uint8_t     lives = 0;          // zählt die Wiederbelebungen (Snapshot)
-        uint8_t     lastAttacker = kNoAttacker;
+        Vitality    life;
         // Spielstand
         std::string key;                // Spielerschlüssel (Dateiname des Spielstands)
         bool        returning = false;  // Spielstand wurde geladen
@@ -91,6 +91,8 @@ private:
     void handleChop(Client& client, int tree, double now);
     void handleAttack(Client& attacker, int target, double now);
     void updateLife(Client& client, double now); // Heilung und Wiederbelebung
+    void updateNpc(double now);                   // NPC anlegen/entfernen und einen Tick lang steuern
+    Client* spawnNpc(Faction faction, double now);
     // Startpunkt im Lager der Fraktion (zufällig verteilt, damit nicht alle aufeinander stehen)
     PlayerState campSpawn(Faction faction);
     void sendForest(double now);
@@ -125,6 +127,7 @@ private:
     Forest              forest_;
     bool                forestDirty_ = true;
     Random              rng_;
+    bool                npcsPaused_ = false; // Debug-Schalter der Spieler: NPC steht still
 
     std::atomic<bool>        stop_{false};
     std::mutex               consoleMutex_;

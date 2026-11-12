@@ -12,6 +12,7 @@
 #include "game/Faction.h"
 #include "game/Forest.h"
 #include "game/FpsCounter.h"
+#include "game/NpcAi.h"
 #include "game/Player.h"
 #include "game/PlayerInventory.h"
 #include "game/RemotePlayers.h"
@@ -48,6 +49,7 @@ struct GameOptions {
     bool        vsync = true;      // --novsync: Bildrate nicht begrenzen (Leistung messen)
     bool        autoChop = false;  // --chop: ständig mit der Axt zuschlagen (Tests)
     bool        autoAttack = false; // --attack: Gegner in Reichweite ständig angreifen (Tests)
+    bool        stopNpcs = false;   // --stop-npcs: Debug-Schalter "NPC anhalten" gleich zu Beginn auslösen
     std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
     std::optional<Faction> faction; // --faction: Fraktion statt der gespeicherten
 };
@@ -70,6 +72,20 @@ private:
     struct MenuArea {
         float x, y, w, h; // Bereich für die Seite (Pixel)
     };
+
+    // Lokales Spiel: das Spiel selbst ist die Autorität für Kampf und NPC – wie online der Server. Es erzeugt
+    // dieselben Snapshots, sodass Anzeige, Tod und Wiederbelebung denselben Weg nehmen wie online.
+    struct LocalFighter {
+        PlayerState state; // nur NPC (die eigene Figur simuliert player_)
+        Faction     faction = Faction::Grove;
+        Race        race = Race::Human;
+        EquipmentIds equipment{};
+        Vitality    life;
+        uint8_t     chops = 0;       // zählt die Hiebe (Animation)
+        float       swingCredit = 2; // Hiebe auf Vorrat, wie auf dem Server
+        NpcBrain    brain;
+    };
+    static constexpr uint8_t kLocalSelfId = 0, kLocalNpcId = 1;
 
     struct Notice {
         std::string text;
@@ -102,6 +118,17 @@ private:
     void useHotbar(int index);
     // Leben, Tod und Wiederbelebung aus dem Snapshot (eigene Figur und Meldungen über besiegte Spieler)
     void onCombatSnapshot(const SnapshotMsg& snapshot);
+    uint8_t ownId() const { return mode_ == Mode::Online ? net_.playerId() : kLocalSelfId; }
+    // Lokales Spiel: NPC und Kampf mit festem Takt (kTickRate) simulieren
+    void startLocalNpc();
+    void updateLocalWorld(float dt);
+    void tickLocalWorld();
+    void localHit(LocalFighter& attacker, uint8_t attackerId, LocalFighter& target, uint8_t targetId);
+    void updateLocalLife(LocalFighter& fighter, bool self);
+    PlayerState campStart(Faction faction) const; // Startpunkt im Lager, Blick zur Weltmitte
+    void sendLocalPlayerList(); // Spielerliste (ich + NPC) an RemotePlayers, wie sie online der Server schickt
+    // Debug-Schalter: NPC anhalten bzw. weiterlaufen lassen (online für alle, über den Server)
+    void toggleNpcs();
     bool    ownDead() const { return ownHealth_ <= 0; }
     // Spielansicht ohne Menü davor (headless lässt sich die Maus nicht fangen: Testläufe ohne --menu zählen dazu)
     bool    inGameView() const {
@@ -111,6 +138,7 @@ private:
     int     ownMaxHealth() const;
     Faction ownFaction() const { return mode_ == Mode::Online ? onlineFaction_ : faction_; }
     std::string playerName(uint8_t id) const;
+    int         humanCount() const; // Spieler ohne NPCs
     void buildCamps(); // Lagerbanner der Fraktionen (einmal pro Welt)
     void onForest(const ForestMsg& msg);
     void woodNotice(const Tree& tree, int added, int wood);
@@ -213,6 +241,11 @@ private:
     float               swingDuration_ = kChopInterval; // s, Dauer des laufenden Hiebs
     int                 swingVictim_ = -1;       // Spieler-ID, die der laufende Hieb treffen soll
     MeshData            camps_;                  // Lagerbanner, werden jedes Frame zu dynamicObjects_ kopiert
+    bool                npcsPaused_ = false;     // Debug-Schalter (online: Stand vom Server)
+    bool                stopNpcsPending_ = false; // --stop-npcs: Schalter auslösen, sobald es geht
+    LocalFighter        localSelf_, localNpc_;   // nur im lokalen Spiel
+    float               localAccumulator_ = 0;   // noch nicht simulierte Zeit (s)
+    uint32_t            localTick_ = 0;
     // Weltauswahl beim Hosten
     std::vector<WorldInfo> hostWorlds_; // zuletzt gespielte zuerst
     int                 hostWorldsPage_ = 0;

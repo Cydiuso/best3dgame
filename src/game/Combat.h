@@ -26,6 +26,31 @@ constexpr float kSpeedPerAgility = 0.03f; // +3 % Angriffstempo je Punkt Geschic
 constexpr float kRespawnSeconds = 5.0f;
 constexpr float kRegenDelay = 8.0f;      // s ohne Treffer, bis das Leben heilt
 constexpr float kRegenPerSecond = 3.0f;  // Lebenspunkte pro Sekunde
+constexpr float kSpawnProtection = 5.0f; // s unverwundbar nach der Wiederbelebung (gegen Angriffe im Lager)
+constexpr uint8_t kNoAttacker = 255;     // "von niemandem getroffen" (statt einer Spieler-ID)
+
+// Lebenszustand einer Figur bei der Autorität (Server bzw. lokales Spiel); die Clients sehen davon nur Leben,
+// Wiederbelebungen und den letzten Angreifer (Snapshot)
+struct Vitality {
+    int     health = kBaseHealth;
+    float   regen = 0;            // angesammelte Heilung unter einem ganzen Punkt
+    double  lastHurtAt = -100;    // s, Zeitpunkt des letzten Treffers (Heilung setzt danach aus)
+    double  respawnAt = 0;        // s, tot: Zeitpunkt der Wiederbelebung
+    uint8_t lives = 0;            // zählt die Wiederbelebungen
+    uint8_t lastAttacker = kNoAttacker;
+    double  protectedUntil = 0;   // s, bis dahin prallen Treffer ab (frisch wiederbelebt)
+
+    bool alive() const { return health > 0; }
+    // Darf gerade angegriffen werden (lebt und ist nicht mehr geschützt)? Auch NPCs wählen nur solche Ziele.
+    bool vulnerable(double now) const { return alive() && now >= protectedUntil; }
+};
+
+// Treffer anwenden (Schaden nach Rüstung); liefert true, wenn das Ziel damit stirbt
+bool applyHit(Vitality& target, int damage, uint8_t attackerId, double now);
+// Ein Tick (dt s): Heilung bis maxHealth. Liefert true, wenn ein Toter jetzt wiederbelebt werden soll –
+// dann die Figur ins Lager setzen und respawn() aufrufen.
+bool updateVitality(Vitality& v, int maxHealth, double now, float dt);
+void respawn(Vitality& v, int maxHealth, double now);
 
 // Stärke, Geschick usw. der angelegten Teile (auch für andere Spieler, deren Ausrüstung man kennt)
 ItemStats equipmentStats(const EquipmentIds& equipment);
@@ -37,6 +62,10 @@ float swingSeconds(const EquipmentIds& equipment);
 int   attackDamage(const EquipmentIds& attacker);
 // Schaden nach Abzug der Rüstung (mindestens 1)
 int   damageAfterArmor(int damage, int armor);
+
+// Steht das Ziel nah genug für einen Treffer? tolerance = zusätzliche Reichweite (m) für die Autorität,
+// weil der Angreifer sein Ziel etwas in der Vergangenheit sieht (Interpolation, Ping)
+bool inAttackRange(const Vec3& attackerFeet, const Vec3& targetFeet, float tolerance);
 
 // Ziel für einen Hieb: der Gegner, der am genauesten in Blickrichtung (yaw) in Reichweite steht.
 // candidates: Positionen (Füße) möglicher Ziele; liefert den Index oder -1.

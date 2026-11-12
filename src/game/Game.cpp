@@ -95,6 +95,7 @@ int Game::run(const GameOptions& options) {
     if (options.faction) faction_ = *options.faction;
 
     player_.setBot(options.bot);
+    stopNpcsPending_ = options.stopNpcs;
     window_.create("best3dgame", 1280, 720);
     if (options.msaa > 0) msaa_ = options.msaa;
     if (options.shadows >= 0) shadows_ = options.shadows != 0;
@@ -208,6 +209,12 @@ int Game::run(const GameOptions& options) {
         logInfo("Ausruestung: {}", describe(inventory_.view().equipment()));
         logInfo("Leben {} von {}, Ausdauer {:.1f}, Wiederbelebungen {}, Fraktion {}", ownHealth_, ownMaxHealth(),
                 player_.state().stamina / 10.0f, ownLives_, factionDef(ownFaction()).name);
+        for (const PlayerInfo& p : remotes_.roster())
+            if (p.npc)
+                for (const RemotePlayers::Shown& shown : remotes_.shown())
+                    if (shown.id == p.id)
+                        logInfo("NPC {}: Leben {} von {}, {:.0f} m entfernt{}", p.name, shown.health, shown.maxHealth,
+                                length(shown.feet - player_.state().feet), npcsPaused_ ? " (angehalten)" : "");
         logInfo("Baeume gefaellt: {}, Holz in der Tasche: {}, gerade fallend: {}", treesFelled_,
                 countItem(inventory_.view(), kItemWood), treeFx_.fallingCount());
         for (const PlayerInfo& p : remotes_.roster())
@@ -260,14 +267,10 @@ void Game::loadWorld(uint32_t seed) {
 
 void Game::startLocal() {
     loadWorld(kLocalSeed);
-    // Start im Lager der eigenen Fraktion (mit --pos dort, wo angegeben), Blick zur Weltmitte
-    const Vec3 camp = factionCamp(*world_, faction_);
-    const float campYaw = std::atan2(-camp.x, camp.z);
-    const Vec3 start = options_.hasSpawn ? Vec3{options_.spawnX, 0, options_.spawnZ}
-                                         : camp + Vec3{std::sin(campYaw), 0, -std::cos(campYaw)} * 3.0f;
-    player_.reset(spawnPlayerState(*world_, start.x, start.z,
-                                   options_.hasSpawn ? radians(options_.yawDegrees) : campYaw,
-                                   radians(options_.pitchDegrees)),
+    // Start im Lager der eigenen Fraktion (mit --pos dort, wo angegeben)
+    player_.reset(options_.hasSpawn ? spawnPlayerState(*world_, options_.spawnX, options_.spawnZ,
+                                                       radians(options_.yawDegrees), radians(options_.pitchDegrees))
+                                    : campStart(faction_),
                   false);
     player_.setRace(race_); // lokal gibt es keinen Spielstand: immer die im Menü gewählte Rasse
     inventory_.reset(starterInventory(), false);
@@ -285,10 +288,11 @@ void Game::startLocal() {
     forestShown_ = forest_.revision();
     swing_ = -1;
     mode_ = Mode::Local;
-    ownHealth_ = ownMaxHealth(); // lokal gibt es niemanden, der Schaden macht
-    hasCombatState_ = true;
+    ownHealth_ = ownMaxHealth(); // genauer Stand kommt mit dem ersten (lokalen) Snapshot
+    hasCombatState_ = false;
     hurtAt_ = hitAt_ = -100;
     lastHealth_.clear();
+    startLocalNpc();
     screen_ = Screen::Playing;
     playingSince_ = time_;
     if (!options_.showMenu) window_.setMouseCaptured(true); // --menu: Testläufe zeigen das Pausemenü
@@ -454,6 +458,7 @@ void Game::updateNetwork(double now) {
             onCombatSnapshot(*snapshot); // erst danach: vergleicht mit ownLives_
         } else if (auto* list = std::get_if<PlayerListMsg>(&message)) {
             std::vector<std::string> events;
+            npcsPaused_ = list->npcsPaused;
             remotes_.onPlayerList(*list, events);
             for (std::string& e : events) notify(std::move(e));
         } else if (auto* inventory = std::get_if<InventoryMsg>(&message)) {
@@ -497,7 +502,11 @@ void Game::updatePlaying(float dt, double now) {
     if (captured || character_.isOpen())
         for (int i = 0; i < kHotbarSlots; ++i)
             if (input.wasKeyPressed('1' + i)) useHotbar(i);
-    if (mode_ == Mode::Local) ownHealth_ = ownMaxHealth(); // Ausrüstung kann das Maximum ändern
+    if (input.wasKeyPressed(VK_F1 + 8)) toggleNpcs(); // F9: Debug, wie der Knopf im Pausemenü
+    if (stopNpcsPending_ && inventory_.hasServerState() && hasCombatState_) { // --stop-npcs
+        stopNpcsPending_ = false;
+        if (!npcsPaused_) toggleNpcs();
+    }
     player_.setFrozen(ownDead());
     character_.update(dt);
     if (options_.bot) updateBotInventory();
@@ -509,9 +518,21 @@ void Game::updatePlaying(float dt, double now) {
     }
     treeFx_.update(dt);
 
+    // --attack: zum nächsten Gegner drehen, damit Kampftests ohne Maus treffen
+    if (options_.autoAttack) {
+        float best = 1e9f;
+        for (const RemotePlayers::Shown& p : remotes_.shown()) {
+            const Vec3 d = p.feet - player_.state().feet;
+            if (p.health <= 0 || !canDamage(ownFaction(), p.faction) || length(d) >= best) continue;
+            best = length(d);
+            player_.setYaw(std::atan2(d.x, -d.z));
+        }
+    }
+
     // Auch pausiert weitersimulieren (ohne Eingaben): online läuft die Welt ja weiter
     int steps = player_.update(input, *world_, dt);
     if (mode_ == Mode::Online && steps > 0) net_.sendInput(player_.pendingCommands(), inventory_.pendingActions(), now);
+    if (mode_ == Mode::Local) updateLocalWorld(dt); // NPC und Kampf (online macht das der Server)
     remotes_.update(dt);
 
     // Pausemenü beginnt jedes Mal mit "Weiterspielen"
@@ -546,7 +567,6 @@ void Game::updateChopping(float dt) {
 }
 
 int Game::findEnemy() const {
-    if (mode_ != Mode::Online) return -1;
     std::vector<Vec3> positions;
     std::vector<uint8_t> ids;
     for (const RemotePlayers::Shown& p : remotes_.shown()) {
@@ -573,6 +593,10 @@ void Game::useHotbar(int index) {
     if (item->kind == ItemKind::Tool) notify(std::format("{} in der Hand", item->name));
 }
 
+int Game::humanCount() const {
+    return (int)std::ranges::count_if(remotes_.roster(), [](const PlayerInfo& p) { return !p.npc; });
+}
+
 int Game::ownMaxHealth() const { return maxHealth(inventory_.view().equipment()); }
 
 std::string Game::playerName(uint8_t id) const {
@@ -586,14 +610,14 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
         const auto previous = lastHealth_.find(p.id);
         const bool died = previous != lastHealth_.end() && previous->second > 0 && p.health == 0;
         lastHealth_[p.id] = p.health;
-        const bool me = p.id == net_.playerId();
+        const bool me = p.id == ownId();
 
         if (died) {
             const std::string killer = p.attacker == kNoAttacker ? std::string("?") : playerName(p.attacker);
             logInfo("Kampf: {} hat {} besiegt", killer, playerName(p.id));
             if (me)
                 notify(std::format("Du wurdest von {} besiegt.", killer), UiColor::kError);
-            else if (p.attacker == net_.playerId())
+            else if (p.attacker == ownId())
                 notify(std::format("Du hast {} besiegt!", playerName(p.id)), UiColor::kAccent);
             else
                 notify(std::format("{} hat {} besiegt.", killer, playerName(p.id)), UiColor::kTextDim);
@@ -615,6 +639,116 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Lokales Spiel: NPC und Kampf (dieselben Regeln wie auf dem Server, siehe Server::updateNpc/handleAttack)
+// ---------------------------------------------------------------------------
+PlayerState Game::campStart(Faction faction) const {
+    const Vec3 camp = factionCamp(*world_, faction);
+    const float yaw = std::atan2(-camp.x, camp.z); // zur Weltmitte
+    const Vec3 p = camp + Vec3{std::sin(yaw), 0, -std::cos(yaw)} * 3.0f; // 3 m vor dem Banner
+    return spawnPlayerState(*world_, p.x, p.z, yaw);
+}
+
+void Game::startLocalNpc() {
+    localSelf_ = LocalFighter{.faction = faction_, .race = race_, .equipment = inventory_.view().equipment()};
+    localSelf_.life.health = maxHealth(localSelf_.equipment);
+    const Faction enemy = npcFactionAgainst(faction_);
+    localNpc_ = LocalFighter{.state = campStart(enemy), .faction = enemy, .race = npcRace(enemy),
+                             .equipment = starterInventory().equipment()};
+    localNpc_.life.health = maxHealth(localNpc_.equipment);
+    localNpc_.brain.lastFeet = localNpc_.state.feet;
+    localAccumulator_ = 0;
+    localTick_ = 0;
+    remotes_.setLocalId(kLocalSelfId);
+    sendLocalPlayerList();
+}
+
+void Game::sendLocalPlayerList() {
+    PlayerListMsg list{.npcsPaused = npcsPaused_};
+    list.players.push_back({.id = kLocalSelfId, .color = 0, .race = race_, .faction = faction_, .name = nameInput_,
+                            .equipment = inventory_.view().equipment()});
+    list.players.push_back({.id = kLocalNpcId, .color = 1, .race = localNpc_.race, .faction = localNpc_.faction,
+                            .npc = true, .name = npcName(localNpc_.faction), .equipment = localNpc_.equipment});
+    std::vector<std::string> events;
+    remotes_.onPlayerList(list, events);
+}
+
+void Game::updateLocalWorld(float dt) {
+    localAccumulator_ = std::min(localAccumulator_ + dt, 8 * kTickDt); // nach Hängern nicht ewig nachholen
+    while (localAccumulator_ >= kTickDt) {
+        localAccumulator_ -= kTickDt;
+        tickLocalWorld();
+    }
+}
+
+void Game::tickLocalWorld() {
+    ++localTick_;
+    LocalFighter& me = localSelf_;
+    LocalFighter& npc = localNpc_;
+    me.equipment = inventory_.view().equipment();
+    for (LocalFighter* f : {&me, &npc})
+        f->swingCredit = std::min(f->swingCredit + kTickDt / (swingSeconds(f->equipment) * 0.85f), 2.0f);
+    updateLocalLife(me, true);
+    updateLocalLife(npc, false);
+
+    // NPC: denken, laufen, zuschlagen
+    std::vector<NpcTarget> enemies;
+    if (me.life.vulnerable(now_) && canDamage(npc.faction, me.faction))
+        enemies.push_back({kLocalSelfId, player_.state().feet});
+    NpcAction action =
+        thinkNpc(npc.brain, npc.state, factionCamp(*world_, npc.faction), enemies, swingSeconds(npc.equipment),
+                 npcsPaused_ || !npc.life.alive());
+    if (!npc.life.alive()) action.command.buttons = 0;
+    simulatePlayer(npc.state, action.command, *world_, npc.race);
+    if (action.attackTarget == kLocalSelfId) localHit(npc, kLocalNpcId, me, kLocalSelfId);
+
+    // Wie online mit 30 Hz: Snapshot an Anzeige und Kampfmeldungen
+    if (localTick_ % kSnapshotInterval != 0) return;
+    SnapshotMsg snapshot{.serverTick = localTick_};
+    snapshot.players.push_back({.id = kLocalSelfId, .state = player_.state(), .chops = me.chops,
+                                .health = (uint16_t)me.life.health, .lives = me.life.lives,
+                                .attacker = me.life.lastAttacker});
+    snapshot.players.push_back({.id = kLocalNpcId, .state = npc.state, .chops = npc.chops,
+                                .health = (uint16_t)npc.life.health, .lives = npc.life.lives,
+                                .attacker = npc.life.lastAttacker});
+    remotes_.onSnapshot(snapshot);
+    onCombatSnapshot(snapshot);
+}
+
+void Game::localHit(LocalFighter& attacker, uint8_t attackerId, LocalFighter& target, uint8_t targetId) {
+    if (!attacker.life.alive() || !target.life.alive() || !canDamage(attacker.faction, target.faction)) return;
+    const Vec3 from = attackerId == kLocalSelfId ? player_.state().feet : attacker.state.feet;
+    const Vec3 to = targetId == kLocalSelfId ? player_.state().feet : target.state.feet;
+    // Der Spieler zielt auf die etwas verzögert gezeigte Figur (Interpolation): etwas Spielraum wie online
+    if (!inAttackRange(from, to, attackerId == kLocalSelfId ? 0.75f : 0.0f) || attacker.swingCredit < 1.0f) return;
+    attacker.swingCredit -= 1.0f;
+    ++attacker.chops;
+    const int damage = damageAfterArmor(attackDamage(attacker.equipment), equipmentStats(target.equipment).armor);
+    applyHit(target.life, damage, attackerId, now_);
+}
+
+void Game::updateLocalLife(LocalFighter& f, bool self) {
+    const int maximum = maxHealth(f.equipment);
+    if (!updateVitality(f.life, maximum, now_, kTickDt)) return;
+    if (self) player_.reset(campStart(f.faction), false);
+    else {
+        f.state = campStart(f.faction);
+        f.brain.lastFeet = f.state.feet;
+    }
+    respawn(f.life, maximum, now_);
+}
+
+void Game::toggleNpcs() {
+    const bool pause = !npcsPaused_;
+    if (mode_ == Mode::Local) {
+        npcsPaused_ = pause;
+        sendLocalPlayerList();
+    } else if (!inventory_.debugNpcs(pause)) { // online gilt der Schalter, sobald der Server ihn bestätigt
+        return;
+    }
+    notify(pause ? "Debug: NPC angehalten" : "Debug: NPC läuft weiter", UiColor::kAccent);
+}
+
 void Game::buildCamps() {
     camps_.clear();
     for (int i = 0; i < kFactionCount; ++i) {
@@ -630,7 +764,9 @@ void Game::startSwing() {
     swingTarget_ = swingVictim_ = -1;
     // Gegner gehen vor Bäumen. Wie beim Baum geht der Hieb gleich beim Ausholen an den Server.
     if (const int enemy = findEnemy(); enemy >= 0) {
-        if (inventory_.attack((uint8_t)enemy)) swingVictim_ = enemy;
+        // Wie online (der Server wertet die Aktion beim Eintreffen aus) zählt der Treffer schon beim Ausholen
+        if (mode_ == Mode::Local) localHit(localSelf_, kLocalSelfId, localNpc_, (uint8_t)enemy);
+        if (mode_ == Mode::Local || inventory_.attack((uint8_t)enemy)) swingVictim_ = enemy;
         return;
     }
     if (!canChop(inventory_.view().slots[kSlotTool])) return; // Streitaxt oder Faust: nur in die Luft
@@ -648,7 +784,7 @@ void Game::startSwing() {
 }
 
 void Game::onChopImpact() {
-    if (swingVictim_ >= 0) hitAt_ = time_; // Trefferzeichen am Fadenkreuz (den Schaden meldet der Server)
+    if (swingVictim_ >= 0) hitAt_ = time_; // Trefferzeichen am Fadenkreuz (den Schaden gibt es schon beim Ausholen)
     if (swingTarget_ < 0) return; // ins Leere
     const int tree = swingTarget_;
     const Tree& t = world_->trees()[(size_t)tree];

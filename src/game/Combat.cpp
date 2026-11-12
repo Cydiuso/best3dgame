@@ -34,6 +34,41 @@ int damageAfterArmor(int damage, int armor) {
     return std::max(1, (int)std::lround((float)damage * factor));
 }
 
+bool applyHit(Vitality& target, int damage, uint8_t attackerId, double now) {
+    if (!target.vulnerable(now)) return false;
+    target.health = std::max(0, target.health - damage);
+    target.lastHurtAt = now;
+    target.regen = 0;
+    target.lastAttacker = attackerId;
+    if (target.alive()) return false;
+    target.respawnAt = now + kRespawnSeconds;
+    return true;
+}
+
+bool updateVitality(Vitality& v, int maxHealth, double now, float dt) {
+    if (!v.alive()) return now >= v.respawnAt;
+    v.health = std::min(v.health, maxHealth); // Ausrüstung mit Ausdauer abgelegt
+    if (v.health >= maxHealth || now - v.lastHurtAt < kRegenDelay) return false;
+    v.regen += kRegenPerSecond * dt;
+    const int whole = (int)v.regen;
+    v.health = std::min(maxHealth, v.health + whole);
+    v.regen -= (float)whole;
+    return false;
+}
+
+void respawn(Vitality& v, int maxHealth, double now) {
+    v.health = maxHealth;
+    v.protectedUntil = now + kSpawnProtection;
+    v.regen = 0;
+    v.lastAttacker = kNoAttacker;
+    ++v.lives;
+}
+
+bool inAttackRange(const Vec3& attackerFeet, const Vec3& targetFeet, float tolerance) {
+    const Vec3 d = targetFeet - attackerFeet;
+    return std::abs(d.y) <= 2.5f && length(Vec3{d.x, 0, d.z}) <= kAttackReach + tolerance;
+}
+
 int findAttackTarget(const Vec3& feet, float yaw, std::span<const Vec3> candidates) {
     const Vec3 forward{std::sin(yaw), 0, -std::cos(yaw)};
     int best = -1;

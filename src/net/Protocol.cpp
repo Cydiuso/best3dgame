@@ -7,8 +7,8 @@
 
 static_assert(std::endian::native == std::endian::little, "Protokoll schreibt Little Endian direkt");
 // Größte Nachrichten: volle Spielerliste mit Ausrüstung, Wald
-// je Spieler: id, Farbe, Rasse, Fraktion, Namenslänge + Name, Ausrüstung
-static_assert(5 + 1 + kMaxPlayers * (5 + kMaxNameBytes + 2 * kEquipSlotCount) <= kMaxPacketSize);
+// je Spieler: id, Farbe, Merkmale (Rasse, Fraktion, NPC in einem Byte), Namenslänge + Name, Ausrüstung
+static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount) <= kMaxPacketSize);
 // Snapshot: Kopf + je Spieler id, Zustand (8 Floats, Boden, Ausdauer), Hiebe, Leben, Wiederbelebungen, Angreifer
 static_assert(5 + 12 + 1 + kMaxPlayers * (1 + 8 * 4 + 1 + 2 + 1 + 2 + 1 + 1) <= kMaxPacketSize);
 static_assert(5 + 4 + 2 + kMaxForestTrees / 8 + 1 + 64 * 3 + 1 + 32 * 3 <= kMaxPacketSize);
@@ -173,6 +173,8 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                         w.u16(a.tree);
                     } else if (a.kind == InventoryAction::Kind::Attack) {
                         w.u8(a.target);
+                    } else if (a.kind == InventoryAction::Kind::DebugNpcs) {
+                        w.u8(a.to);
                     } else {
                         w.u8(a.from);
                         w.u8(a.to);
@@ -226,12 +228,14 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
         for (InventoryAction& a : m.actions) {
             a.sequence = r.u32();
             uint8_t kind = r.u8();
-            if (kind > (uint8_t)InventoryAction::Kind::Attack) return std::nullopt;
+            if (kind > (uint8_t)InventoryAction::Kind::DebugNpcs) return std::nullopt;
             a.kind = (InventoryAction::Kind)kind;
             if (a.kind == InventoryAction::Kind::Chop) {
                 a.tree = r.u16();
             } else if (a.kind == InventoryAction::Kind::Attack) {
                 a.target = r.u8();
+            } else if (a.kind == InventoryAction::Kind::DebugNpcs) {
+                a.to = r.u8();
             } else {
                 a.from = r.u8();
                 a.to = r.u8();
@@ -287,13 +291,15 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 return w.take();
             } else if constexpr (std::is_same_v<T, PlayerListMsg>) {
                 Writer w(MessageType::PlayerList);
+                w.u8(m.npcsPaused ? 1 : 0);
                 size_t count = std::min<size_t>(m.players.size(), kMaxPlayers);
                 w.u8((uint8_t)count);
                 for (size_t i = 0; i < count; ++i) {
                     w.u8(m.players[i].id);
                     w.u8(m.players[i].color);
-                    w.u8((uint8_t)m.players[i].race);
-                    w.u8((uint8_t)m.players[i].faction);
+                    // Merkmale: Bits 0-1 Rasse, 2-3 Fraktion, 4 NPC (spart zwei Bytes je Spieler)
+                    w.u8((uint8_t)((uint8_t)m.players[i].race | (uint8_t)m.players[i].faction << 2 |
+                                   (m.players[i].npc ? 1 << 4 : 0)));
                     w.str(m.players[i].name, kMaxNameBytes);
                     for (ItemId item : m.players[i].equipment) w.u16(item);
                 }
@@ -375,14 +381,17 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
     }
     case MessageType::PlayerList: {
         PlayerListMsg m;
+        m.npcsPaused = r.u8() != 0;
         int count = r.u8();
         if (count > kMaxPlayers) return std::nullopt;
         m.players.resize(count);
         for (PlayerInfo& p : m.players) {
             p.id = r.u8();
             p.color = r.u8();
-            p.race = raceFromIndex(r.u8());
-            p.faction = factionFromIndex(r.u8());
+            const uint8_t traits = r.u8();
+            p.race = raceFromIndex(traits & 3);
+            p.faction = factionFromIndex((traits >> 2) & 3);
+            p.npc = (traits & (1 << 4)) != 0;
             p.name = r.str();
             for (ItemId& item : p.equipment) item = r.u16();
         }

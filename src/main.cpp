@@ -27,7 +27,8 @@
 //   --bot                 Figur läuft selbstständig im Kreis und tauscht Ausrüstung (Netzwerktests)
 //   --character           mit offener Charakteransicht starten
 //   --chop                ständig mit der Axt zuschlagen (Tests des Bäumefällens)
-//   --attack              Gegner in Reichweite ständig angreifen (Tests des Kampfs)
+//   --attack              zum nächsten Gegner drehen und ihn ständig angreifen (Tests des Kampfs)
+//   --stop-npcs           Debug-Schalter "NPC anhalten" gleich zu Beginn auslösen (wie F9)
 //   --equip ID,ID,...     lokal diese Gegenstände anlegen bzw. ablegen (IDs aus src/game/Equipment.cpp)
 //   --aa 1|2|4            Kantenglättung (MSAA) für diesen Start, 1 = aus
 //   --shadows 0|1         Raytracing-Schatten für diesen Start aus/an
@@ -90,6 +91,8 @@ int main() {
             options.hostMenu = true;
         } else if (strcmp(a, "--attack") == 0) {
             options.autoAttack = true;
+        } else if (strcmp(a, "--stop-npcs") == 0) {
+            options.stopNpcs = true;
         } else if (strcmp(a, "--faction") == 0) {
             options.faction = factionFromKey(arg(++i));
             if (!options.faction) logInfo("Unbekannte Fraktion \"{}\" - erlaubt: hainbund, eisenwacht, glutklan", arg(i));

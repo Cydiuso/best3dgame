@@ -84,8 +84,8 @@ int Server::run() {
     int saved = 0;
     for (Client& c : clients_) {
         if (!c.active) continue;
+        saved += c.npc ? 0 : 1;
         dropClient(c, config_.shutdownMessage, true); // speichert
-        ++saved;
     }
     serverLog("{} Spielstände gespeichert in {}", saved, pathToUtf8(store_.dir()));
     return 0;
@@ -148,6 +148,10 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
             dropClient(other, "Mit diesem Spieler hat sich jemand an anderer Stelle angemeldet.", true);
 
     auto slot = std::ranges::find_if(clients_, [](const Client& c) { return !c.active; });
+    if (slot == clients_.end()) { // ein Mensch geht vor: der NPC macht Platz
+        slot = std::ranges::find_if(clients_, [](const Client& c) { return c.npc; });
+        if (slot != clients_.end()) dropClient(*slot, "Platz für einen Spieler", false);
+    }
     if (slot == clients_.end()) {
         send(from, local, RejectMsg{std::format("Der Server ist voll ({}/{} Spieler).", config_.maxPlayers, config_.maxPlayers)});
         serverLog("Verbindung von {} abgelehnt: Server voll", from.toString());
@@ -190,7 +194,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     // Die Rasse gehört zum Spielstand: wer schon einmal hier war, bleibt, was er war
     c.race = record ? record->race : msg.race;
     c.faction = msg.faction;
-    c.health = maxHealth(c.inventory.equipment());
+    c.life.health = maxHealth(c.inventory.equipment());
     c.returning = record.has_value();
     c.earlierPlaySeconds = record ? record->playSeconds : 0.0;
     c.firstSeen = record && !record->firstSeen.empty() ? record->firstSeen : localTimestamp();
@@ -243,7 +247,7 @@ void Server::handleInput(Client& client, const InputMsg& msg, double now) {
     for (PlayerCommand cmd : msg.commands) {
         if (cmd.sequence == 0 || cmd.sequence - client.lastSequence - 1 >= 0x80000000u) continue; // alt
         if (client.credit < 1.0f) break;
-        if (client.health <= 0) cmd.buttons = 0; // Tote bewegen sich nicht (der Client sagt das genauso voraus)
+        if (client.life.health <= 0) cmd.buttons = 0; // Tote bewegen sich nicht (der Client sagt das genauso voraus)
         simulatePlayer(client.state, cmd, world_, client.race);
         client.lastSequence = cmd.sequence;
         client.credit -= 1.0f;
@@ -267,19 +271,27 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             handleAttack(client, a.target, now);
             continue;
         }
+        if (a.kind == InventoryAction::Kind::DebugNpcs) {
+            if (npcsPaused_ != (a.to != 0)) {
+                npcsPaused_ = a.to != 0;
+                playerListDirty_ = true; // alle Clients zeigen den Schalter an
+                serverLog("{} hat die NPCs {}", client.name, npcsPaused_ ? "angehalten" : "weiterlaufen lassen");
+            }
+            continue;
+        }
         const EquipmentIds before = client.inventory.equipment();
         if (!moveItem(client.inventory, a.from, a.to)) continue;
         ++client.inventoryRevision;
         if (client.inventory.equipment() != before) {
             playerListDirty_ = true; // Aussehen hat sich geändert
-            client.health = std::min(client.health, maxHealth(client.inventory.equipment())); // Ausdauer abgelegt
+            client.life.health = std::min(client.life.health, maxHealth(client.inventory.equipment())); // Ausdauer abgelegt
         }
     }
 }
 
 void Server::handleChop(Client& client, int tree, double now) {
     // Nur mit Axt in der Hand, nah genug an einem stehenden Baum und nicht schneller als die Animation
-    if (client.health <= 0 || !canChop(client.inventory.slots[kSlotTool]) || !forest_.standing(tree)) return;
+    if (client.life.health <= 0 || !canChop(client.inventory.slots[kSlotTool]) || !forest_.standing(tree)) return;
     const Tree& t = world_.trees()[(size_t)tree];
     if (chopDistance(t, client.state.feet) > kChopReach + kChopTolerance) return;
     if (client.swingCredit < 1.0f) return;
@@ -303,49 +315,82 @@ void Server::handleChop(Client& client, int tree, double now) {
 
 void Server::handleAttack(Client& attacker, int targetId, double now) {
     // Lebendig, nicht schneller als die Animation, gegen einen lebenden Gegner einer anderen Fraktion in Reichweite
-    if (attacker.health <= 0 || targetId < 0 || targetId >= (int)clients_.size()) return;
+    if (attacker.life.health <= 0 || targetId < 0 || targetId >= (int)clients_.size()) return;
     Client& target = clients_[(size_t)targetId];
-    if (!target.active || &target == &attacker || target.health <= 0) return;
+    if (!target.active || &target == &attacker || target.life.health <= 0) return;
     if (!canDamage(attacker.faction, target.faction)) return;
-    Vec3 d = target.state.feet - attacker.state.feet;
-    if (std::abs(d.y) > 2.5f) return;
-    d.y = 0;
     // Der Angreifer sieht das Ziel etwas in der Vergangenheit (Interpolation, Ping): daher etwas Spielraum
-    if (length(d) > kAttackReach + kAttackTolerance) return;
+    if (!inAttackRange(attacker.state.feet, target.state.feet, kAttackTolerance)) return;
     if (attacker.swingCredit < 1.0f) return;
     attacker.swingCredit -= 1.0f;
     ++attacker.chops; // Animation bei den anderen
 
     const int armor = equipmentStats(target.inventory.equipment()).armor;
     const int damage = damageAfterArmor(attackDamage(attacker.inventory.equipment()), armor);
-    target.health = std::max(0, target.health - damage);
-    target.lastHurtAt = now;
-    target.regen = 0;
-    target.lastAttacker = (uint8_t)(&attacker - clients_.data());
-    if (target.health > 0) return;
-
-    target.respawnAt = now + kRespawnSeconds;
+    if (!applyHit(target.life, damage, (uint8_t)(&attacker - clients_.data()), now)) return;
     serverLog("{} ({}) hat {} ({}) besiegt", attacker.name, factionDef(attacker.faction).name, target.name,
               factionDef(target.faction).name);
 }
 
 void Server::updateLife(Client& c, double now) {
-    if (c.health <= 0) {
-        if (now < c.respawnAt) return;
-        // Wiederbelebung im Lager mit vollem Leben und voller Ausdauer
-        c.state = campSpawn(c.faction);
-        c.health = maxHealth(c.inventory.equipment());
-        c.regen = 0;
-        c.lastAttacker = kNoAttacker;
-        ++c.lives;
+    const int maximum = maxHealth(c.inventory.equipment());
+    if (!updateVitality(c.life, maximum, now, kTickDt)) return;
+    // Wiederbelebung im Lager mit vollem Leben und voller Ausdauer
+    c.state = campSpawn(c.faction);
+    respawn(c.life, maximum, now);
+}
+
+void Server::updateNpc(double now) {
+    Client* npc = nullptr;
+    const Client* firstHuman = nullptr;
+    for (Client& c : clients_) {
+        if (!c.active) continue;
+        if (c.npc) npc = &c;
+        else if (!firstHuman) firstHuman = &c;
+    }
+    if (!firstHuman) { // niemand da, gegen den er kämpfen könnte
+        if (npc) dropClient(*npc, "keine Spieler mehr da", false);
         return;
     }
-    const int maximum = maxHealth(c.inventory.equipment());
-    if (c.health >= maximum || now - c.lastHurtAt < kRegenDelay) return;
-    c.regen += kRegenPerSecond * kTickDt;
-    const int whole = (int)c.regen;
-    c.health = std::min(maximum, c.health + whole);
-    c.regen -= (float)whole;
+    // Er gehört zur Fraktion nach der des ersten Spielers – also zu einer gegnerischen
+    if (!npc) npc = spawnNpc(npcFactionAgainst(firstHuman->faction), now);
+    if (!npc) return; // Server voll
+
+    std::vector<NpcTarget> enemies;
+    for (size_t i = 0; i < clients_.size(); ++i) {
+        const Client& c = clients_[i];
+        if (c.active && !c.npc && c.life.vulnerable(now) && canDamage(npc->faction, c.faction))
+            enemies.push_back({(uint8_t)i, c.state.feet});
+    }
+    const bool dead = npc->life.health <= 0;
+    NpcAction action =
+        thinkNpc(npc->brain, npc->state, factionCamp(world_, npc->faction), enemies,
+                 swingSeconds(npc->inventory.equipment()), npcsPaused_ || dead);
+    if (dead) action.command.buttons = 0;
+    simulatePlayer(npc->state, action.command, world_, npc->race);
+    if (action.attackTarget >= 0) handleAttack(*npc, action.attackTarget, now); // dieselben Regeln wie für Spieler
+}
+
+Server::Client* Server::spawnNpc(Faction faction, double now) {
+    auto slot = std::ranges::find_if(clients_, [](const Client& c) { return !c.active; });
+    if (slot == clients_.end()) return nullptr;
+    Client& c = *slot; // vor freeColor/uniqueName noch inaktiv
+    c = Client{};
+    c.color = freeColor();
+    c.name = uniqueName(npcName(faction));
+    c.active = true;
+    c.npc = true;
+    // Rasse passend zur Fraktion, damit man die Gegner auch am Aussehen auseinanderhält
+    c.race = npcRace(faction);
+    c.faction = faction;
+    c.inventory = starterInventory();
+    c.state = campSpawn(faction);
+    c.life.health = maxHealth(c.inventory.equipment());
+    c.brain.lastFeet = c.state.feet;
+    c.lastHeard = c.joinedAt = now;
+    playerListDirty_ = true;
+    serverLog("NPC {} ({}) erscheint im Lager seiner Fraktion", c.name, factionDef(faction).name);
+    return &c;
 }
 
 void Server::loadForest(double now) {
@@ -371,8 +416,14 @@ void Server::sendForest(double now) {
 void Server::tick(double now) {
     ++tick_;
 
+    updateNpc(now);
     for (Client& c : clients_) {
         if (!c.active) continue;
+        if (c.npc) { // keine Verbindung: nur Hiebe und Leben
+            c.swingCredit = std::min(c.swingCredit + kTickDt / (swingSeconds(c.inventory.equipment()) * 0.85f), 2.0f);
+            updateLife(c, now);
+            continue;
+        }
         c.credit = std::min(c.credit + 1.0f, kMaxCredit);
         // Guthaben für Hiebe wächst mit dem Tempo der Ausrüstung (etwas Spielraum für schwankende Pakete)
         c.swingCredit = std::min(c.swingCredit + kTickDt / (swingSeconds(c.inventory.equipment()) * 0.85f), 2.0f);
@@ -383,7 +434,8 @@ void Server::tick(double now) {
 
     // Inventar: sofort nach Änderungen, sonst jede Sekunde zur Sicherheit (Pakete können verloren gehen)
     for (Client& c : clients_)
-        if (c.active && (c.inventoryDirty || tick_ % kPlayerListInterval == kPlayerListInterval / 2)) sendInventory(c);
+        if (c.active && !c.npc && (c.inventoryDirty || tick_ % kPlayerListInterval == kPlayerListInterval / 2))
+            sendInventory(c);
 
     if (tick_ % kSnapshotInterval == 0) sendSnapshots(now);
     if (tick_ % kAutosaveInterval == 0) {
@@ -401,13 +453,13 @@ void Server::sendSnapshots(double now) {
             snapshot.players.push_back({.id = (uint8_t)i,
                                         .state = c.state,
                                         .chops = c.chops,
-                                        .health = (uint16_t)c.health,
-                                        .lives = c.lives,
-                                        .attacker = c.lastAttacker});
+                                        .health = (uint16_t)c.life.health,
+                                        .lives = c.life.lives,
+                                        .attacker = c.life.lastAttacker});
     if (snapshot.players.empty()) return;
 
     for (const Client& c : clients_) {
-        if (!c.active) continue;
+        if (!c.active || c.npc) continue;
         snapshot.ackSequence = c.lastSequence;
         // Haltezeit auf dem Server herausrechnen, damit der Client die reine Laufzeit misst
         snapshot.echoClientTimeMs =
@@ -418,12 +470,12 @@ void Server::sendSnapshots(double now) {
 
 void Server::sendPlayerList() {
     playerListDirty_ = false;
-    PlayerListMsg list;
+    PlayerListMsg list{.npcsPaused = npcsPaused_};
     for (size_t i = 0; i < clients_.size(); ++i) {
         const Client& c = clients_[i];
         if (c.active)
             list.players.push_back({.id = (uint8_t)i, .color = c.color, .race = c.race, .faction = c.faction,
-                                    .name = c.name, .equipment = c.inventory.equipment()});
+                                    .npc = c.npc, .name = c.name, .equipment = c.inventory.equipment()});
     }
     sendToAll(list);
 }
@@ -440,6 +492,12 @@ void Server::sendInventory(Client& client) {
 
 void Server::dropClient(Client& client, const std::string& reason, bool notify) {
     if (!client.active) return;
+    if (client.npc) { // nichts zu speichern, niemand zu benachrichtigen
+        client.active = false;
+        playerListDirty_ = true;
+        serverLog("NPC {} verschwindet ({})", client.name, reason);
+        return;
+    }
     savePlayer(client, nowSeconds());
     if (notify) {
         // Nachricht ist unzuverlässig, daher mehrfach
@@ -474,7 +532,7 @@ bool Server::savePlayer(const Client& client, double now) {
 int Server::saveAll(double now) {
     int saved = 0;
     for (const Client& c : clients_)
-        if (c.active && savePlayer(c, now)) ++saved;
+        if (c.active && !c.npc && savePlayer(c, now)) ++saved;
     return saved;
 }
 
@@ -509,7 +567,7 @@ void Server::executeConsoleCommands() {
                 if (!c.active) continue;
                 logInfo("  [{}] {:<20} {:<7} {:<10} {:<21} Position ({:.0f}, {:.0f})  Leben {}  seit {:.0f} s", i,
                         c.name, raceDef(c.race).name, factionDef(c.faction).name, c.address.toString(),
-                        c.state.feet.x, c.state.feet.z, c.health, now - c.joinedAt);
+                        c.state.feet.x, c.state.feet.z, c.life.health, now - c.joinedAt);
             }
         } else if (command == "kick") {
             std::string who;
@@ -531,12 +589,12 @@ void Server::executeConsoleCommands() {
 
 Server::Client* Server::findClient(const NetAddress& address) {
     for (Client& c : clients_)
-        if (c.active && c.address == address) return &c;
+        if (c.active && !c.npc && c.address == address) return &c;
     return nullptr;
 }
 
 int Server::activeCount() const {
-    return (int)std::ranges::count_if(clients_, [](const Client& c) { return c.active; });
+    return (int)std::ranges::count_if(clients_, [](const Client& c) { return c.active && !c.npc; }); // nur Menschen
 }
 
 std::string Server::uniqueName(std::string wanted) const {
@@ -569,5 +627,5 @@ void Server::send(const Client& client, const ServerMessage& message) const {
 void Server::sendToAll(const ServerMessage& message) const {
     const std::vector<uint8_t> packet = encode(message);
     for (const Client& c : clients_)
-        if (c.active) socket_.send(c.address, packet, &c.localAddress);
+        if (c.active && !c.npc) socket_.send(c.address, packet, &c.localAddress);
 }

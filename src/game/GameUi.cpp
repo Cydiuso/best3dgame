@@ -459,7 +459,7 @@ void Game::drawPauseMenu() {
     const bool hosting = online && host_.isRunning();
     // Beim Hosten zwei Zeilen mehr: Adressen für die Freunde (IPv6 ist lang, daher breiter)
     const float addressLines = hosting ? 2 * (Overlay::lineHeight(s) + 4 * s) : 0;
-    const float pw = std::min(W - 32 * s, (hosting ? 480 : 420) * s), ph = (online ? 346 : 332) * s + addressLines;
+    const float pw = std::min(W - 32 * s, (hosting ? 480 : 420) * s), ph = (online ? 386 : 372) * s + addressLines;
     const float px = (W - pw) * 0.5f, py = (H - ph) * 0.5f;
     panel(o, px, py, pw, ph, s);
 
@@ -483,8 +483,7 @@ void Game::drawPauseMenu() {
     }
     cy += Overlay::lineHeight(s) + (online ? 12 : 12) * s;
     if (online) {
-        o.textCentered(W * 0.5f, cy - 6 * s, std::format("{} Spieler online", remotes_.roster().size()),
-                       UiColor::kTextDim, s);
+        o.textCentered(W * 0.5f, cy - 6 * s, std::format("{} Spieler online", humanCount()), UiColor::kTextDim, s);
         cy += 14 * s;
     }
 
@@ -497,6 +496,9 @@ void Game::drawPauseMenu() {
     cy += bh + gap;
     bool shadows = ui_.choice("Schatten", shadowsValue(), x, cy, w, bh);
     cy += bh + gap;
+    // Debug: den NPC-Gegner anhalten (online für alle Spieler, der Server merkt sich den Schalter)
+    bool npcs = ui_.button(npcsPaused_ ? "Debug: NPC weiterlaufen lassen (F9)" : "Debug: NPC anhalten (F9)", x, cy, w, bh);
+    cy += bh + gap;
     bool leave = ui_.button(host_.isRunning() ? "Hosten beenden" : online ? "Verbindung trennen" : "Zum Hauptmenü",
                             x, cy, w, bh);
     cy += bh + gap;
@@ -508,6 +510,7 @@ void Game::drawPauseMenu() {
     if (character) openCharacter();
     if (msaa) cycleMsaa();
     if (shadows) toggleShadows();
+    if (npcs) toggleNpcs();
     if (leave) leaveSession(host_.isRunning() ? "Hosten beendet, die Welt ist gespeichert."
                             : online          ? "Verbindung getrennt."
                                               : "",
@@ -575,13 +578,16 @@ void Game::drawHud(const Camera& camera) {
     // oben links: FPS, darunter Verbindung
     std::string line1 = std::format("{} FPS", fps_.fps());
     std::string line2 = mode_ == Mode::Online
-                            ? std::format("Online · {} Spieler · {} ms", remotes_.roster().size(), net_.pingMs())
+                            ? std::format("Online · {} Spieler · {} ms", humanCount(), net_.pingMs())
                             : std::string("Lokal");
+    const std::string line3 = npcsPaused_ ? "Debug: NPC angehalten" : "";
     const float lh = Overlay::lineHeight(s);
-    const float bw = std::max(Overlay::textWidth(line1, s), Overlay::textWidth(line2, s)) + 12 * s;
-    o.rect(4 * s, 4 * s, bw, 2 * lh + 8 * s, 0x00000070);
+    const float bw = std::max({Overlay::textWidth(line1, s), Overlay::textWidth(line2, s), Overlay::textWidth(line3, s)}) +
+                     12 * s;
+    o.rect(4 * s, 4 * s, bw, (line3.empty() ? 2 : 3) * lh + 8 * s, 0x00000070);
     o.text(10 * s, 8 * s, line1, UiColor::kText, s);
     o.text(10 * s, 8 * s + lh, line2, mode_ == Mode::Online ? UiColor::kOk : UiColor::kTextDim, s);
+    if (!line3.empty()) o.text(10 * s, 8 * s + 2 * lh, line3, UiColor::kAccent, s);
 
     // Die Steuerung steht unter Optionen im Hauptmenü, das Spiel bleibt frei von Hinweisen
     if (inGameView() && !ownDead()) drawChopTarget(s);
@@ -778,7 +784,7 @@ void Game::drawPlayerList() {
     panel(overlay_, px, py, pw, ph, s);
 
     overlay_.text(px + 14 * s, py + 12 * s, serverName_, UiColor::kAccent, s);
-    std::string count = std::format("{} Spieler", roster.size());
+    std::string count = std::format("{} Spieler", humanCount());
     overlay_.text(px + pw - 14 * s - Overlay::textWidth(count, s), py + 12 * s, count, UiColor::kTextDim, s);
 
     float y = py + 40 * s;
@@ -786,7 +792,8 @@ void Game::drawPlayerList() {
         bool me = p.id == net_.playerId();
         if (me) overlay_.rect(px + 6 * s, y - 2 * s, pw - 12 * s, rowH - 2 * s, 0xFFFFFF14);
         overlay_.rect(px + 14 * s, y + 2 * s, lh - 4 * s, lh - 4 * s, rgbToRgba(kPlayerColors[p.color % kPlayerColorCount]));
-        overlay_.text(px + 14 * s + lh + 4 * s, y, me ? p.name + "  (du)" : p.name, UiColor::kText, s);
+        overlay_.text(px + 14 * s + lh + 4 * s, y, me ? p.name + "  (du)" : p.npc ? p.name + "  (NPC)" : p.name,
+                      p.npc ? UiColor::kTextDim : UiColor::kText, s);
         const std::string race = std::format("{} · {}", factionDef(p.faction).name, raceDef(p.race).name);
         overlay_.text(px + pw - 14 * s - Overlay::textWidth(race, s), y, race, UiColor::kTextDim, s);
         y += rowH;

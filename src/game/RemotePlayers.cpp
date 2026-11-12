@@ -79,11 +79,13 @@ void RemotePlayers::onPlayerList(const PlayerListMsg& list, std::vector<std::str
     if (hasRoster_) {
         for (const PlayerInfo& p : list.players) {
             const PlayerInfo* old = findInfo(roster_, p.id);
-            if ((!old || old->name != p.name) && p.id != localId_) events.push_back(std::format("{} ist beigetreten", p.name));
+            if ((!old || old->name != p.name) && p.id != localId_ && !p.npc)
+                events.push_back(std::format("{} ist beigetreten", p.name));
         }
         for (const PlayerInfo& p : roster_) {
             const PlayerInfo* now = findInfo(list.players, p.id);
-            if ((!now || now->name != p.name) && p.id != localId_) events.push_back(std::format("{} hat das Spiel verlassen", p.name));
+            if ((!now || now->name != p.name) && p.id != localId_ && !p.npc)
+                events.push_back(std::format("{} hat das Spiel verlassen", p.name));
         }
     }
     roster_ = list.players;

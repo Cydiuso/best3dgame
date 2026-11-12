@@ -78,7 +78,18 @@ wirst du nach dem Tod wiederbelebt (nach 5 s). Die Fraktion gilt bei jedem Betre
 - **Schnellleiste**: die oberste Reihe der Tasche, Tasten **1–6** legen den Gegenstand an (die Streitaxt liegt
   am Anfang auf 1). Bäume fällt nur die Holzfälleraxt.
 
-Leben und Treffer entscheidet allein der Server; lokal gibt es niemanden, der Schaden macht.
+Leben und Treffer entscheidet allein der Server (im lokalen Spiel das Spiel selbst, mit denselben Regeln).
+Nach der Wiederbelebung bist du 5 s unverwundbar.
+
+### NPC-Gegner
+
+Sobald jemand spielt, erscheint im Lager einer **gegnerischen Fraktion** ein computergesteuerter Krieger
+(z. B. „Eisenwacht-Krieger“). Er läuft zum nächsten Gegner, schlägt in Reichweite zu und kehrt ohne Ziel in sein
+Lager zurück. Er hat dieselbe Startausrüstung und dieselben Regeln wie ein Spieler, stirbt also auch und wird
+in seinem Lager wiederbelebt. Lokal und online gibt es je einen; online verschwindet er, wenn niemand mehr da ist.
+
+**Debug:** Im Pausemenü (oder mit **F9**) lässt sich der NPC anhalten und wieder weiterlaufen lassen. Online gilt
+der Schalter für alle Spieler; oben links steht dann „Debug: NPC angehalten“.
 
 ## Mit Freunden spielen
 
@@ -110,6 +121,7 @@ Adressen, die deine Freunde unter „Server“ eintragen:
 | Leertaste        | springen (kostet Ausdauer)                   |
 | Linksklick       | angreifen bzw. Baum fällen (gehalten: immer wieder) |
 | 1 – 6            | Schnellleiste: Gegenstand anlegen            |
+| F9               | Debug: NPC anhalten / weiterlaufen lassen    |
 | C                | Charakter: Ausrüstung und Tasche             |
 | Tab              | Spielerliste (online)                        |
 | Esc              | Pausemenü                                    |
@@ -157,7 +169,8 @@ npm start            # -> http://127.0.0.1:8190/
 --host                  direkt ein Spiel hosten   --world NAME|PFAD    zu hostende Welt (Standard "gehostet")
 --seed N                Seed für neue Welt        --host-menu          mit der Weltauswahl starten
 --race mensch|elf|orc   Rasse für neue Charaktere --page SEITE          Hauptmenü-Seite (mehrspieler, charakter, optionen)
---faction NAME          hainbund|eisenwacht|glutklan  --attack      Gegner in Reichweite ständig angreifen
+--faction NAME          hainbund|eisenwacht|glutklan  --attack      zum Gegner drehen, ständig angreifen
+--stop-npcs             Debug-Schalter "NPC anhalten" zu Beginn auslösen
 --frames N              N Frames rendern, beenden (Testmodus, Fehler auf stderr, Exit-Code 2 bei Validation-Fehlern)
 --screenshot DATEI      letzten Frame als BMP     --menu               im Testmodus Menüs zeigen
 --bot                   Figur läuft selbst        --chop               ständig Axthiebe

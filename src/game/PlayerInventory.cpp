@@ -35,6 +35,12 @@ bool PlayerInventory::attack(uint8_t playerId) {
     return true;
 }
 
+bool PlayerInventory::debugNpcs(bool paused) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::DebugNpcs, .to = (uint8_t)paused});
+    return true;
+}
+
 int PlayerInventory::grant(ItemId item, int count) {
     if (online_) return 0; // online verteilt der Server
     const int added = addItem(predicted_, item, count);

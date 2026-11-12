@@ -85,6 +85,8 @@ set(COMMON_SOURCES
   src/game/Equipment.h
   src/game/Faction.cpp
   src/game/Faction.h
+  src/game/NpcAi.cpp
+  src/game/NpcAi.h
   src/game/Forest.cpp
   src/game/Forest.h
   src/game/Grass.cpp

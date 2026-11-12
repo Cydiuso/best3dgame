@@ -38,6 +38,8 @@ public:
     void setBot(bool bot) { bot_ = bot; }
     // Tot: keine Bewegung mehr (der Server ignoriert die Tasten dann ebenso)
     void setFrozen(bool frozen) { frozen_ = frozen; }
+    // Entwickleroption --attack: Blick auf ein Ziel drehen (statt per Maus)
+    void setYaw(float yaw) { yaw_ = yaw; }
 
     // Rasse der Figur (Tempo, Sprungkraft) – online die, die der Server im Willkommen nennt
     void setRace(Race race) { race_ = race; }
