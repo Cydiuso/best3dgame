@@ -67,6 +67,7 @@ int Player::update(const Input& input, const World& world, float frameTime) {
             cmd.buttons = kButtonForward | ((nextSequence_ / 90) % 3 == 0 ? kButtonSprint : 0) |
                           (nextSequence_ % 150 < 3 ? kButtonJump : 0);
         }
+        if (frozen_) cmd.buttons = 0;
         previous_ = current_;
         simulatePlayer(current_, cmd, world, race_);
         if (online_) {
@@ -78,7 +79,7 @@ int Player::update(const Input& input, const World& world, float frameTime) {
     return steps;
 }
 
-void Player::reconcile(const PlayerState& serverState, uint32_t ackSequence, const World& world) {
+void Player::reconcile(const PlayerState& serverState, uint32_t ackSequence, const World& world, bool teleported) {
     if (!online_) return;
     if (lastAck_ != 0 && !sequenceAfter(ackSequence, lastAck_) && ackSequence != lastAck_) return; // veraltet
     lastAck_ = ackSequence;
@@ -93,8 +94,8 @@ void Player::reconcile(const PlayerState& serverState, uint32_t ackSequence, con
     }
 
     Vec3 jump = current_.feet - state.feet;
-    maxCorrection_ = std::max(maxCorrection_, length(jump));
-    if (length(jump + correction_) > kSnapDistance) correction_ = {};
+    if (!teleported) maxCorrection_ = std::max(maxCorrection_, length(jump));
+    if (teleported || length(jump + correction_) > kSnapDistance) correction_ = {};
     else correction_ = correction_ + jump;
 
     previous_ = before;

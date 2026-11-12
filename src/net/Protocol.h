@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "game/Equipment.h"
+#include "game/Faction.h"
 #include "game/Forest.h"
 #include "game/PlayerMovement.h"
 #include "game/Race.h"
@@ -27,12 +28,15 @@
 // eigene Bewegung mit demselben Code voraus und gleicht sie mit jedem Snapshot ab.
 // Unzuverlässige Nachrichten werden einfach regelmäßig wiederholt (Input enthält alle noch nicht
 // bestätigten Befehle, PlayerList kommt jede Sekunde), daher braucht es keine eigene Zuverlässigkeitsschicht.
-// Aktionen genauso: der Client hängt alle unbestätigten Aktionen (Gegenstand verschieben, Axthieb) an jeden
-// Input, der Server bestätigt sie in der Inventory-Nachricht (ackAction) und schickt dabei den vollständigen
-// Inhalt des Inventars.
+// Aktionen genauso: der Client hängt alle unbestätigten Aktionen (Gegenstand verschieben, Axthieb, Angriff)
+// an jeden Input, der Server bestätigt sie in der Inventory-Nachricht (ackAction) und schickt dabei den
+// vollständigen Inhalt des Inventars.
+// Kampf: Leben, Tod und Wiederbelebung entscheidet nur der Server. Der Snapshot trägt je Spieler das Leben,
+// einen Zähler der Wiederbelebungen (springt die Figur dann ins Lager, wird nicht interpoliert) und wer zuletzt
+// getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 5; // 5: Rassen, Bäume in Hiebpunkten
+constexpr uint16_t kProtocolVersion = 6; // 6: Fraktionen, Leben, Ausdauer, Angriffe
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -67,17 +71,20 @@ struct ConnectMsg {
     bool        wantsSpawn = false; // Entwickleroption --pos/--view
     float       spawnX = 0, spawnZ = 0, spawnYaw = 0;
     Race        race = Race::Human;     // gewünschte Rasse, falls der Spieler in dieser Welt neu ist
+    Faction     faction = Faction::Grove; // gewählte Fraktion (gilt bei jedem Betreten)
 };
 
 // Aktion des Spielers, die der Server zuverlässig und der Reihe nach ausführt:
 //   Move: Gegenstand von Platz from nach Platz to ziehen (siehe moveItem)
 //   Chop: Axthieb gegen Baum tree (Index in World::trees)
+//   Attack: Hieb gegen den Spieler mit der ID target
 struct InventoryAction {
-    enum class Kind : uint8_t { Move = 0, Chop = 1 };
+    enum class Kind : uint8_t { Move = 0, Chop = 1, Attack = 2 };
     uint32_t sequence = 0; // fortlaufend pro Verbindung, ab 1
     Kind     kind = Kind::Move;
     uint8_t  from = 0, to = 0;
     uint16_t tree = 0;
+    uint8_t  target = 0;
 };
 
 struct InputMsg {
@@ -97,16 +104,22 @@ struct WelcomeMsg {
     PlayerState spawn;
     bool        returning = false; // Spielstand dieses Spielers wurde geladen
     Race        race = Race::Human; // Rasse in dieser Welt (bei returning die gespeicherte, nicht die gewünschte)
+    Faction     faction = Faction::Grove;
 };
 
 struct RejectMsg {
     std::string reason;
 };
 
+constexpr uint8_t kNoAttacker = 255;
+
 struct SnapshotPlayer {
     uint8_t     id = 0;
     PlayerState state;
-    uint8_t     chops = 0; // zählt die Axthiebe (Animation bei den anderen)
+    uint8_t     chops = 0;    // zählt die Hiebe (Animation bei den anderen)
+    uint16_t    health = 0;   // Lebenspunkte, 0 = tot
+    uint8_t     lives = 0;    // zählt die Wiederbelebungen (Sprung ins Lager)
+    uint8_t     attacker = kNoAttacker; // ID des Spielers, der zuletzt getroffen hat
 };
 
 struct SnapshotMsg {
@@ -120,8 +133,9 @@ struct PlayerInfo {
     uint8_t      id = 0;
     uint8_t      color = 0; // Index in kPlayerColors
     Race         race = Race::Human;
+    Faction      faction = Faction::Grove;
     std::string  name;
-    EquipmentIds equipment{}; // angelegte Teile, fürs Aussehen der Figur
+    EquipmentIds equipment{}; // angelegte Teile, fürs Aussehen der Figur (und maximales Leben)
 };
 
 struct PlayerListMsg {

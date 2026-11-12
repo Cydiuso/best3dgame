@@ -26,3 +26,11 @@ struct MeshData {
         indices.clear();
     }
 };
+
+// Hängt src an dst an (die Indizes von src werden dabei verschoben)
+inline void appendMesh(MeshData& dst, const MeshData& src) {
+    const uint32_t base = (uint32_t)dst.vertices.size();
+    dst.vertices.insert(dst.vertices.end(), src.vertices.begin(), src.vertices.end());
+    dst.indices.reserve(dst.indices.size() + src.indices.size());
+    for (uint32_t i : src.indices) dst.indices.push_back(base + i);
+}

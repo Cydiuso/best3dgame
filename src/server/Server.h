@@ -7,7 +7,9 @@
 #include <string>
 #include <vector>
 
+#include "game/Combat.h"
 #include "game/Equipment.h"
+#include "game/Faction.h"
 #include "game/PlayerMovement.h"
 #include "game/World.h"
 #include "math/Random.h"
@@ -53,6 +55,7 @@ private:
         std::string name;
         uint8_t     color = 0;
         Race        race = Race::Human; // aus dem Spielstand, sonst wie gewünscht (ConnectMsg)
+        Faction     faction = Faction::Grove; // wie im Menü gewählt (ConnectMsg)
         PlayerState state;
         uint32_t    lastSequence = 0;   // zuletzt simulierter Befehl
         float       credit = 0;         // wie viele Befehle gerade simuliert werden dürfen (gegen Speedhacks)
@@ -65,8 +68,15 @@ private:
         uint32_t    inventoryRevision = 0;
         uint32_t    inventoryGrants = 0; // Änderungen durch den Server (Holz)
         bool        inventoryDirty = false; // Inventory-Nachricht im nächsten Tick schicken
-        float       chopCredit = 2;     // Axthiebe auf Vorrat (gegen zu schnelles Hacken)
+        float       swingCredit = 2;    // Hiebe (Baum oder Gegner) auf Vorrat, gegen zu schnelles Zuschlagen
         uint8_t     chops = 0;          // zählt die Hiebe, geht mit dem Snapshot raus (Animation)
+        // Kampf (siehe Combat.h)
+        int         health = kBaseHealth;
+        float       regen = 0;          // angesammelte Heilung unter einem ganzen Punkt
+        double      lastHurtAt = -100;  // Zeitpunkt des letzten Treffers (Heilung setzt danach aus)
+        double      respawnAt = 0;      // tot: Zeitpunkt der Wiederbelebung
+        uint8_t     lives = 0;          // zählt die Wiederbelebungen (Snapshot)
+        uint8_t     lastAttacker = kNoAttacker;
         // Spielstand
         std::string key;                // Spielerschlüssel (Dateiname des Spielstands)
         bool        returning = false;  // Spielstand wurde geladen
@@ -79,6 +89,10 @@ private:
     void handleInput(Client& client, const InputMsg& msg, double now);
     void handleInventoryActions(Client& client, const std::vector<InventoryAction>& actions, double now);
     void handleChop(Client& client, int tree, double now);
+    void handleAttack(Client& attacker, int target, double now);
+    void updateLife(Client& client, double now); // Heilung und Wiederbelebung
+    // Startpunkt im Lager der Fraktion (zufällig verteilt, damit nicht alle aufeinander stehen)
+    PlayerState campSpawn(Faction faction);
     void sendForest(double now);
     void loadForest(double now);
     bool saveForest(double now);

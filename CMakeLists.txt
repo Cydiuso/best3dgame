@@ -79,8 +79,12 @@ set(COMMON_SOURCES
   src/renderer/GrassData.h
   src/renderer/MeshData.h
 
+  src/game/Combat.cpp
+  src/game/Combat.h
   src/game/Equipment.cpp
   src/game/Equipment.h
+  src/game/Faction.cpp
+  src/game/Faction.h
   src/game/Forest.cpp
   src/game/Forest.h
   src/game/Grass.cpp

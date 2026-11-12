@@ -22,8 +22,9 @@ public:
     // Liefert die Anzahl neuer Befehle.
     int update(const Input& input, const World& world, float frameTime);
 
-    // Abgleich mit dem Serverzustand nach Befehl ackSequence
-    void reconcile(const PlayerState& serverState, uint32_t ackSequence, const World& world);
+    // Abgleich mit dem Serverzustand nach Befehl ackSequence. teleported: der Server hat die Figur versetzt
+    // (Wiederbelebung im Lager) – dann springen statt gleiten, und es zählt nicht als Vorhersagefehler.
+    void reconcile(const PlayerState& serverState, uint32_t ackSequence, const World& world, bool teleported = false);
 
     // Noch nicht vom Server bestätigte Befehle (älteste zuerst)
     const std::deque<PlayerCommand>& pendingCommands() const { return pending_; }
@@ -35,6 +36,8 @@ public:
 
     // Entwickleroption: läuft selbstständig im Kreis und springt ab und zu (Netzwerktests)
     void setBot(bool bot) { bot_ = bot; }
+    // Tot: keine Bewegung mehr (der Server ignoriert die Tasten dann ebenso)
+    void setFrozen(bool frozen) { frozen_ = frozen; }
 
     // Rasse der Figur (Tempo, Sprungkraft) – online die, die der Server im Willkommen nennt
     void setRace(Race race) { race_ = race; }
@@ -51,5 +54,6 @@ private:
     Vec3                      correction_;         // weich abklingender Versatz nach einer Korrektur
     float                     maxCorrection_ = 0;
     bool                      bot_ = false;
+    bool                      frozen_ = false;
     Race                      race_ = Race::Human;
 };

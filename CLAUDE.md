@@ -43,6 +43,9 @@ $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
 $B/best3dgame --frames 60 --menu --page charakter --screenshot /tmp/seite.bmp  # auch mehrspieler, optionen
 $B/best3dgame_server --world /tmp/testwelt --port 27999 &  # Netzwerktest
 $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-Korrekturen und Ping
+# Kampf: zwei Fraktionen nebeneinander, einer greift an (Server meldet "... hat ... besiegt")
+$B/best3dgame --connect 127.0.0.1:27999 --faction hainbund --pos 0 0 --frames 1500 &
+$B/best3dgame --connect 127.0.0.1:27999 --faction eisenwacht --pos 1.2 0 --view -90 0 --attack --frames 1300
 # Gehostetes Spiel (Server im Spiel), Welt in einen Testordner statt ins Benutzerverzeichnis:
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --host --frames 1500 &
 $B/best3dgame --connect 127.0.0.1 --bot --frames 500
@@ -64,7 +67,8 @@ src/net/       Socket (UDP, nicht blockierend), Protocol (Nachrichten + Serialis
 src/game/      Game (Hauptschleife, Bildschirme), GameUi (Menüs, HUD), Ui (Immediate-Mode-Widgets)
                World/Terrain/Trees/Grass (aus Seed erzeugt), Forest (Bäumefällen, in Hiebpunkten), Equipment (Gegenstände),
                Race (Mensch/Elf/Orc: Werte in RaceDef, Aussehen in PlayerModel.cpp, im Spielstand gespeichert)
-               Player + PlayerMovement (deterministische Bewegung), PlayerInventory (Vorhersage)
+               Player + PlayerMovement (deterministische Bewegung inkl. Ausdauer), PlayerInventory (Vorhersage)
+               Faction (Fraktionen, Lager), Combat (Leben, Schaden, Angriffstempo – entscheidet der Server)
                PlayerModel/TreeModels (prozedurale Meshes), RemotePlayers (Interpolation), CharacterScreen
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), VulkanContext, Swapchain, *Renderer je Objektart,
                ShadowScene (BLAS/TLAS für Raytracing-Schatten), Overlay + HudRenderer (2D-Text/Rechtecke),

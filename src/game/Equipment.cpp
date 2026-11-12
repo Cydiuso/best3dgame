@@ -44,10 +44,12 @@ constexpr ItemDef kItems[] = {
     {23, "Bernsteinkette", K::Necklace, R::Uncommon, 0x8A6A40, 0xF0A030, 0, {0, 0, 0, 2}, "Ein Insekt schläft im Stein.", ItemMaterial::Leather},
     {24, "Mondsteinamulett", K::Necklace, R::Rare, 0xC8CED6, 0xBFD8FF, 0, {0, 0, 2, 2}, "Schimmert auch im Schatten.", ItemMaterial::Metal},
     // Werkzeug und Material (Farbe = Stiel bzw. Rinde, Zweitfarbe = Axtkopf bzw. Schnittfläche)
-    {kItemAxe, "Holzfälleraxt", K::Tool, R::Common, 0x9A6A3C, 0x9AA3AD, 0, {0, 1, 0, 0}, "Scharf genug für jeden Stamm.", ItemMaterial::Metal},
+    {kItemAxe, "Holzfälleraxt", K::Tool, R::Common, 0x9A6A3C, 0x9AA3AD, kWoodAxe, {0, 1, 0, 0}, "Scharf genug für jeden Stamm.", ItemMaterial::Metal, 1, 12},
     {kItemWood, "Holz", K::Material, R::Common, 0x6E4A2C, 0xD9B47E, 0, {}, "Frisch geschlagen, riecht nach Harz.", ItemMaterial::Cloth, 50},
+    {kItemBattleAxe, "Streitaxt", K::Tool, R::Rare, 0x4A3424, 0x6E767F, kDoubleAxe, {0, 3, 0, 0}, "Für Bäume viel zu schade.", ItemMaterial::Metal, 1, 18},
 };
-static_assert(kItems[kItemAxe - 1].id == kItemAxe && kItems[kItemWood - 1].id == kItemWood);
+static_assert(kItems[kItemAxe - 1].id == kItemAxe && kItems[kItemWood - 1].id == kItemWood &&
+              kItems[kItemBattleAxe - 1].id == kItemBattleAxe);
 
 } // namespace
 
@@ -68,6 +70,8 @@ namespace {
 bool validSlot(int slot) { return slot >= 0 && slot < kInventorySlotCount; }
 
 } // namespace
+
+bool canChop(ItemId tool) { return tool == kItemAxe; }
 
 void Inventory::set(int slot, ItemId item, int count) {
     slots[(size_t)slot] = item;
@@ -195,8 +199,10 @@ Inventory starterInventory() {
     inv.set(kSlotLegs, 10); // Leinenhose
     inv.set(kSlotFeet, 13); // Lederstiefel
     inv.set(kSlotTool, kItemAxe);
-    // Alle anderen Ausrüstungsteile liegen in der Tasche (vier Plätze bleiben frei, z. B. für Holz)
-    int bag = kFirstBagSlot;
+    // Streitaxt vorne in der Tasche = Taste 1 der Schnellleiste. Alle anderen Ausrüstungsteile liegen dahinter
+    // (drei Plätze bleiben frei, z. B. für Holz)
+    inv.set(kFirstBagSlot, kItemBattleAxe);
+    int bag = kFirstBagSlot + 1;
     for (const ItemDef& def : kItems)
         if (isEquipable(def.kind) && std::ranges::find(inv.slots, def.id) == inv.slots.end() && bag < kInventorySlotCount)
             inv.set(bag++, def.id);

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "game/Equipment.h"
+#include "game/Faction.h"
 #include "game/Forest.h"
 #include "game/Race.h"
 #include "math/Math.h"
@@ -16,6 +17,7 @@
 struct PlayerRecord {
     std::string name;            // zuletzt benutzter Name (nur zur Information)
     Race        race = Race::Human; // beim ersten Betreten gewählt, danach fest
+    std::optional<Faction> faction;  // zuletzt gespielte Fraktion (ältere Spielstände: keine)
     bool        hasPosition = false;
     Vec3        feet;
     float       yaw = 0;
@@ -39,7 +41,8 @@ constexpr size_t kMaxWorldNameBytes = 24;
 //
 //   <Weltordner>/world.txt               Seed und Erstellungsdatum
 //   <Weltordner>/forest.txt              gefällte Bäume und wann sie nachwachsen
-//   <Weltordner>/players/<Schlüssel>.txt ein Spieler (Name, Rasse, Position, Ausrüstung, Tasche, Spielzeit)
+//   <Weltordner>/players/<Schlüssel>.txt ein Spieler (Name, Rasse, Fraktion, Position, Ausrüstung, Tasche,
+//                                        Spielzeit)
 //   <Weltordner>/server.lock             existiert, solange ein Server die Welt benutzt
 //
 // Alle Dateien sind einfacher Text (UTF-8, "schlüssel=wert"). Geschrieben wird erst in eine temporäre Datei,

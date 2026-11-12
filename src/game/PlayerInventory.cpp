@@ -29,6 +29,12 @@ bool PlayerInventory::chop(int tree) {
     return true;
 }
 
+bool PlayerInventory::attack(uint8_t playerId) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::Attack, .target = playerId});
+    return true;
+}
+
 int PlayerInventory::grant(ItemId item, int count) {
     if (online_) return 0; // online verteilt der Server
     const int added = addItem(predicted_, item, count);

@@ -1,12 +1,15 @@
 #pragma once
 
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "game/CharacterScreen.h"
+#include "game/Combat.h"
+#include "game/Faction.h"
 #include "game/Forest.h"
 #include "game/FpsCounter.h"
 #include "game/Player.h"
@@ -44,7 +47,9 @@ struct GameOptions {
     int         shadows = -1;      // --shadows 0|1: Raytracing-Schatten statt der gespeicherten Einstellung
     bool        vsync = true;      // --novsync: Bildrate nicht begrenzen (Leistung messen)
     bool        autoChop = false;  // --chop: ständig mit der Axt zuschlagen (Tests)
+    bool        autoAttack = false; // --attack: Gegner in Reichweite ständig angreifen (Tests)
     std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
+    std::optional<Faction> faction; // --faction: Fraktion statt der gespeicherten
 };
 
 // Hauptschleife: Eingabe -> Netzwerk -> Update -> Rendern.
@@ -87,10 +92,26 @@ private:
     void openCharacter();
     void closeCharacter();
     void updateBotInventory();
-    // Bäumefällen: Linksklick (gehalten: immer wieder) schwingt die Axt
+    // Linksklick (gehalten: immer wieder) schwingt die Waffe: gegen einen Gegner in Reichweite, sonst gegen
+    // einen Baum (nur mit der Holzfälleraxt)
     void updateChopping(float dt);
     void startSwing();
     void onChopImpact();
+    int  findEnemy() const; // Spieler-ID des Gegners vor einem in Reichweite, -1 wenn keiner
+    // Schnellleiste: Taste 1..6 legt den Gegenstand aus der obersten Taschenreihe an (bzw. tauscht ihn)
+    void useHotbar(int index);
+    // Leben, Tod und Wiederbelebung aus dem Snapshot (eigene Figur und Meldungen über besiegte Spieler)
+    void onCombatSnapshot(const SnapshotMsg& snapshot);
+    bool    ownDead() const { return ownHealth_ <= 0; }
+    // Spielansicht ohne Menü davor (headless lässt sich die Maus nicht fangen: Testläufe ohne --menu zählen dazu)
+    bool    inGameView() const {
+        return !character_.isOpen() &&
+               (window_.input().isMouseCaptured() || (options_.maxFrames > 0 && !options_.showMenu));
+    }
+    int     ownMaxHealth() const;
+    Faction ownFaction() const { return mode_ == Mode::Online ? onlineFaction_ : faction_; }
+    std::string playerName(uint8_t id) const;
+    void buildCamps(); // Lagerbanner der Fraktionen (einmal pro Welt)
     void onForest(const ForestMsg& msg);
     void woodNotice(const Tree& tree, int added, int wood);
     uint8_t  ownColorIndex() const; // Index in kPlayerColors
@@ -113,15 +134,20 @@ private:
     void   appendOwnModel(const Camera& firstPerson, float frameTime);
     void   drawHud(const Camera& camera);
     void   drawChopTarget(float s);
+    // Leben, Ausdauer und Schnellleiste unten in der Mitte; liefert die Oberkante (für Meldungen darüber)
+    float  drawVitalsAndHotbar(float s);
+    void   drawDeathScreen(float s);
+    void   drawHurtFlash();
     void   drawNameTags(const Camera& camera);
     void   drawPlayerList();
-    void   drawNotices();
+    void   drawNotices(float bottom); // Meldungen links, die unterste endet über bottom
 
     void cycleMsaa(); // Kantenglättung: aus -> 2x -> 4x -> aus (soweit die GPU es kann)
     std::string msaaValue() const;
     void toggleShadows();
     std::string shadowsValue() const;
     void chooseRace(Race race); // Rasse für neue Charaktere
+    void chooseFaction(Faction faction);
 
     void loadSettings();
     void saveSettings() const;
@@ -173,6 +199,20 @@ private:
     // Rasse für neue Charaktere: lokal immer diese, online nur in Welten, in denen der Spieler neu ist
     // (sonst die aus dem Spielstand, siehe player_.race())
     Race                race_ = Race::Human;
+    Faction             faction_ = Faction::Grove; // im Menü gewählt; online bestätigt sie der Server
+    Faction             onlineFaction_ = Faction::Grove;
+    // Kampf
+    int                 ownHealth_ = kBaseHealth;
+    uint8_t             ownLives_ = 0;
+    bool                hasCombatState_ = false; // schon ein Snapshot mit der eigenen Figur gekommen
+    float               deadSince_ = 0;          // time_ beim Tod
+    std::string         killedBy_;
+    float               hurtAt_ = -100;          // time_ des letzten Treffers (roter Rand)
+    float               hitAt_ = -100;           // time_ des letzten eigenen Treffers (Trefferzeichen)
+    std::map<uint8_t, int> lastHealth_;          // Leben aller Spieler im letzten Snapshot (für "besiegt")
+    float               swingDuration_ = kChopInterval; // s, Dauer des laufenden Hiebs
+    int                 swingVictim_ = -1;       // Spieler-ID, die der laufende Hieb treffen soll
+    MeshData            camps_;                  // Lagerbanner, werden jedes Frame zu dynamicObjects_ kopiert
     // Weltauswahl beim Hosten
     std::vector<WorldInfo> hostWorlds_; // zuletzt gespielte zuerst
     int                 hostWorldsPage_ = 0;

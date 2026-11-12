@@ -16,6 +16,14 @@ constexpr float kTickDt = 1.0f / (float)kTickRate; // s
 constexpr float kPlayerEyeHeight = 1.7f;           // m
 constexpr float kPlayerMaxPitch = 1.55f;           // knapp unter 90°
 
+// Ausdauer in Zehntelpunkten (1000 = 100,0): ganze Zahlen, damit Server und Vorhersage bit-genau gleich rechnen.
+// Sprinten und Springen kosten Ausdauer, sonst kommt sie von selbst wieder.
+constexpr int kMaxStamina = 1000;
+constexpr int kSprintStaminaPerTick = 2;  // 12 Punkte/s -> gut 8 s Sprint aus vollem Vorrat
+constexpr int kStaminaRegenPerTick = 2;   // 12 Punkte/s
+constexpr int kJumpStamina = 120;         // 12 Punkte pro Sprung
+constexpr int kSprintStartStamina = 150;  // erst ab 15 Punkten wieder lossprinten (sonst flackert es bei 0)
+
 // Tasten eines Simulationsschritts
 enum PlayerButton : uint8_t {
     kButtonForward = 1 << 0,
@@ -38,6 +46,7 @@ struct PlayerState {
     float yaw = 0, pitch = 0;  // Blickrichtung (Bogenmaß)
     float velForward = 0, velRight = 0, velY = 0;
     bool  onGround = true;
+    uint16_t stamina = kMaxStamina; // Zehntelpunkte
 
     Vec3  eye() const { return {feet.x, feet.y + kPlayerEyeHeight, feet.z}; }
     float horizontalSpeed() const;

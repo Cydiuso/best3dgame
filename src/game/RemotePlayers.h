@@ -21,6 +21,8 @@ public:
         std::string name;
         uint32_t    color; // sRGB 0xRRGGBB
         Vec3        feet;  // interpolierte Position
+        Faction     faction;
+        int         health, maxHealth; // Lebenspunkte (vom Server), 0 = tot
     };
 
     void clear();
@@ -33,6 +35,7 @@ public:
     // Zeit voranschreiben, Zustände interpolieren, Animation
     void update(float frameTime);
 
+    // Figuren der lebenden Spieler (Tote verschwinden bis zur Wiederbelebung)
     void appendMeshes(MeshData& mesh) const;
 
     const std::vector<Shown>&      shown() const { return shown_; }
@@ -49,6 +52,8 @@ private:
         PlayerAnimation    animation;
         bool               valid = false;
         uint8_t            chops = 0; // zuletzt gesehener Hiebzähler (neuer Wert -> Hieb abspielen)
+        uint8_t            lives = 0; // Wiederbelebungen: neuer Wert -> ins Lager springen statt gleiten
+        int                health = 0;
     };
 
     uint8_t                   localId_ = 255;

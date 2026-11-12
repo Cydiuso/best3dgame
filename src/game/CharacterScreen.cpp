@@ -237,8 +237,13 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     for (int i = kFirstBagSlot; i < kInventorySlotCount; ++i) used += shown.slots[(size_t)i] != 0;
     std::string count = std::format("{}/{}", used, kBagSlotCount);
     o.text(panelX_ + panelW_ - pad - Overlay::textWidth(count, s), panelY_ + pad, count, UiColor::kTextDim, s);
-    for (const SlotRect& r : slots_)
-        if (isBagSlot(r.slot)) drawSlot(o, r, shown, hover, s);
+    for (const SlotRect& r : slots_) {
+        if (!isBagSlot(r.slot)) continue;
+        drawSlot(o, r, shown, hover, s);
+        // Oberste Reihe = Schnellleiste: Taste 1..6 legt den Gegenstand im Spiel an
+        if (const int key = r.slot - kFirstBagSlot; key < kHotbarSlots)
+            o.text(r.x + 3 * s, r.y + 1 * s, std::format("{}", key + 1), UiColor::kAccent, 0.8f * s);
+    }
 
     // Werte mit Vorschau der Änderung
     panel(o, panelX_, statsY, panelW_, statsH, s);

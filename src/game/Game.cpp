@@ -92,6 +92,7 @@ int Game::run(const GameOptions& options) {
     else if (options.maxFrames > 0) playerKey_ = newPlayerKey();
     if (!options.connectAddress.empty()) addressInput_ = options.connectAddress;
     if (options.race) race_ = *options.race;
+    if (options.faction) faction_ = *options.faction;
 
     player_.setBot(options.bot);
     window_.create("best3dgame", 1280, 720);
@@ -167,6 +168,7 @@ int Game::run(const GameOptions& options) {
             camera = character_.camera(firstPerson, firstPerson.position - Vec3{0, kPlayerEyeHeight, 0},
                                        firstPerson.yaw, *world_,
                                        (float)window_.clientWidth() / (float)std::max(1, window_.clientHeight()));
+            appendMesh(dynamicObjects_, camps_);
             remotes_.appendMeshes(dynamicObjects_);
             treeFx_.appendChips(dynamicObjects_);
             appendOwnModel(firstPerson, dt); // zuletzt: die Axt vor der Kamera wirft keinen Schatten
@@ -204,6 +206,8 @@ int Game::run(const GameOptions& options) {
             return worn.empty() ? std::string("nichts") : worn;
         };
         logInfo("Ausruestung: {}", describe(inventory_.view().equipment()));
+        logInfo("Leben {} von {}, Ausdauer {:.1f}, Wiederbelebungen {}, Fraktion {}", ownHealth_, ownMaxHealth(),
+                player_.state().stamina / 10.0f, ownLives_, factionDef(ownFaction()).name);
         logInfo("Baeume gefaellt: {}, Holz in der Tasche: {}, gerade fallend: {}", treesFelled_,
                 countItem(inventory_.view(), kItemWood), treeFx_.fallingCount());
         for (const PlayerInfo& p : remotes_.roster())
@@ -248,6 +252,7 @@ void Game::loadWorld(uint32_t seed) {
     renderer_.uploadWorld(terrain, water);
     renderer_.uploadTrees(trees);
     renderer_.uploadGrass(grass);
+    buildCamps();
     logInfo("Welt (Seed {}): {} Baeume ({} Modelle, {} Dreiecke), {} Grasbueschel, {} Dreiecke Gelaende, geladen in {:.0f} ms",
             seed, world_->trees().size(), trees.models.size(), trees.mesh.triangleCount(), grass.instances.size(),
             terrain.triangleCount(), loadClock.tick() * 1000.0f);
@@ -255,7 +260,13 @@ void Game::loadWorld(uint32_t seed) {
 
 void Game::startLocal() {
     loadWorld(kLocalSeed);
-    player_.reset(spawnPlayerState(*world_, options_.spawnX, options_.spawnZ, radians(options_.yawDegrees),
+    // Start im Lager der eigenen Fraktion (mit --pos dort, wo angegeben), Blick zur Weltmitte
+    const Vec3 camp = factionCamp(*world_, faction_);
+    const float campYaw = std::atan2(-camp.x, camp.z);
+    const Vec3 start = options_.hasSpawn ? Vec3{options_.spawnX, 0, options_.spawnZ}
+                                         : camp + Vec3{std::sin(campYaw), 0, -std::cos(campYaw)} * 3.0f;
+    player_.reset(spawnPlayerState(*world_, start.x, start.z,
+                                   options_.hasSpawn ? radians(options_.yawDegrees) : campYaw,
                                    radians(options_.pitchDegrees)),
                   false);
     player_.setRace(race_); // lokal gibt es keinen Spielstand: immer die im Menü gewählte Rasse
@@ -274,6 +285,10 @@ void Game::startLocal() {
     forestShown_ = forest_.revision();
     swing_ = -1;
     mode_ = Mode::Local;
+    ownHealth_ = ownMaxHealth(); // lokal gibt es niemanden, der Schaden macht
+    hasCombatState_ = true;
+    hurtAt_ = hitAt_ = -100;
+    lastHealth_.clear();
     screen_ = Screen::Playing;
     playingSince_ = time_;
     if (!options_.showMenu) window_.setMouseCaptured(true); // --menu: Testläufe zeigen das Pausemenü
@@ -287,7 +302,7 @@ void Game::startOnline(const std::string& address) {
     saveSettings();
 
     if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees));
-    if (!net_.connect(address, nameInput_, playerKey_, race_, now_)) {
+    if (!net_.connect(address, nameInput_, playerKey_, race_, faction_, now_)) {
         host_.stop();
         menuMessage_ = net_.error();
         menuMessageIsError_ = true;
@@ -384,6 +399,11 @@ void Game::updateNetwork(double now) {
             if (options_.hasSpawn) spawn.pitch = radians(options_.pitchDegrees);
             player_.reset(spawn, true);
             player_.setRace(welcome->race); // bei bekannten Spielern die aus dem Spielstand
+            onlineFaction_ = welcome->faction;
+            ownHealth_ = kBaseHealth; // genauer Wert kommt mit dem ersten Snapshot
+            hasCombatState_ = false;
+            hurtAt_ = hitAt_ = -100;
+            lastHealth_.clear();
             inventory_.reset({}, true); // Inhalt kommt gleich vom Server
             forest_.reset(world_->trees().size()); // Zustand kommt gleich vom Server
             treeFx_.clear();
@@ -421,6 +441,7 @@ void Game::updateNetwork(double now) {
                        UiColor::kAccent);
             else
                 notify("Willkommen zurück! Dein Spielstand wurde geladen.");
+            notify(std::format("Du kämpfst für {}.", factionDef(welcome->faction).name));
             logInfo("Verbunden mit \"{}\" ({}), Spieler-ID {}, {} bei ({:.2f}, {:.2f})", serverName_,
                     net_.addressText(), welcome->playerId, welcome->returning ? "Spielstand geladen" : "neu",
                     welcome->spawn.feet.x, welcome->spawn.feet.z);
@@ -428,7 +449,9 @@ void Game::updateNetwork(double now) {
             if (screen_ != Screen::Playing) continue;
             remotes_.onSnapshot(*snapshot);
             for (const SnapshotPlayer& p : snapshot->players)
-                if (p.id == net_.playerId()) player_.reconcile(p.state, snapshot->ackSequence, *world_);
+                if (p.id == net_.playerId())
+                    player_.reconcile(p.state, snapshot->ackSequence, *world_, hasCombatState_ && p.lives != ownLives_);
+            onCombatSnapshot(*snapshot); // erst danach: vergleicht mit ownLives_
         } else if (auto* list = std::get_if<PlayerListMsg>(&message)) {
             std::vector<std::string> events;
             remotes_.onPlayerList(*list, events);
@@ -470,6 +493,12 @@ void Game::updatePlaying(float dt, double now) {
     } else if (input.wasKeyPressed(VK_ESCAPE)) {
         window_.setMouseCaptured(!captured);
     }
+    // Schnellleiste: Tasten 1..6 (auch bei offener Charakteransicht, nicht im Pausemenü)
+    if (captured || character_.isOpen())
+        for (int i = 0; i < kHotbarSlots; ++i)
+            if (input.wasKeyPressed('1' + i)) useHotbar(i);
+    if (mode_ == Mode::Local) ownHealth_ = ownMaxHealth(); // Ausrüstung kann das Maximum ändern
+    player_.setFrozen(ownDead());
     character_.update(dt);
     if (options_.bot) updateBotInventory();
     updateChopping(dt);
@@ -501,17 +530,110 @@ void Game::updateChopping(float dt) {
     if (!input.isMouseDown() || !inGame) chopHeld_ = false;
 
     if (swing_ >= 0) {
-        const float before = swing_;
+        // Der Hieb läuft im Tempo der Ausrüstung: Treffer und Ende verschieben sich mit
+        const float before = swing_, impact = kChopImpact * swingDuration_ / kChopInterval;
         swing_ += dt;
-        if (before < kChopImpact && swing_ >= kChopImpact) onChopImpact();
-        if (swing_ >= kChopInterval) swing_ = -1;
+        if (before < impact && swing_ >= impact) onChopImpact();
+        if (swing_ >= swingDuration_) swing_ = -1;
     }
-    const bool hasAxe = inventory_.view().slots[kSlotTool] == kItemAxe;
-    if (swing_ < 0 && hasAxe && (chopHeld_ || options_.autoChop)) startSwing();
+    if (ownDead()) {
+        swing_ = -1;
+        return;
+    }
+    const bool hasAxe = canChop(inventory_.view().slots[kSlotTool]);
+    const bool wantsSwing = chopHeld_ || (options_.autoChop && hasAxe) || (options_.autoAttack && findEnemy() >= 0);
+    if (swing_ < 0 && wantsSwing) startSwing();
+}
+
+int Game::findEnemy() const {
+    if (mode_ != Mode::Online) return -1;
+    std::vector<Vec3> positions;
+    std::vector<uint8_t> ids;
+    for (const RemotePlayers::Shown& p : remotes_.shown()) {
+        if (p.health <= 0 || !canDamage(ownFaction(), p.faction)) continue;
+        positions.push_back(p.feet);
+        ids.push_back(p.id);
+    }
+    const int i = findAttackTarget(player_.state().feet, player_.camera().yaw, positions);
+    return i < 0 ? -1 : ids[(size_t)i];
+}
+
+void Game::useHotbar(int index) {
+    if (ownDead()) return;
+    const Inventory& inv = inventory_.view();
+    const int slot = kFirstBagSlot + index;
+    const ItemDef* item = findItem(inv.slots[(size_t)slot]);
+    if (!item) return;
+    const int target = quickMoveTarget(inv, slot); // passender Ausrüstungsplatz, liegt dort etwas: tauschen
+    if (target < 0) {
+        notify(std::format("{} lässt sich nicht anlegen.", item->name), UiColor::kTextDim);
+        return;
+    }
+    if (!inventory_.move(slot, target)) return;
+    if (item->kind == ItemKind::Tool) notify(std::format("{} in der Hand", item->name));
+}
+
+int Game::ownMaxHealth() const { return maxHealth(inventory_.view().equipment()); }
+
+std::string Game::playerName(uint8_t id) const {
+    for (const PlayerInfo& p : remotes_.roster())
+        if (p.id == id) return p.name;
+    return std::format("Spieler {}", id + 1);
+}
+
+void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
+    for (const SnapshotPlayer& p : snapshot.players) {
+        const auto previous = lastHealth_.find(p.id);
+        const bool died = previous != lastHealth_.end() && previous->second > 0 && p.health == 0;
+        lastHealth_[p.id] = p.health;
+        const bool me = p.id == net_.playerId();
+
+        if (died) {
+            const std::string killer = p.attacker == kNoAttacker ? std::string("?") : playerName(p.attacker);
+            logInfo("Kampf: {} hat {} besiegt", killer, playerName(p.id));
+            if (me)
+                notify(std::format("Du wurdest von {} besiegt.", killer), UiColor::kError);
+            else if (p.attacker == net_.playerId())
+                notify(std::format("Du hast {} besiegt!", playerName(p.id)), UiColor::kAccent);
+            else
+                notify(std::format("{} hat {} besiegt.", killer, playerName(p.id)), UiColor::kTextDim);
+        }
+        if (!me) continue;
+
+        if (hasCombatState_ && p.health < ownHealth_ && p.health > 0) hurtAt_ = time_;
+        if (hasCombatState_ && p.health == 0 && ownHealth_ > 0) {
+            deadSince_ = time_;
+            killedBy_ = p.attacker == kNoAttacker ? std::string() : playerName(p.attacker);
+            hurtAt_ = time_;
+            swing_ = -1;
+        }
+        if (hasCombatState_ && p.lives != ownLives_)
+            notify(std::format("Du bist im Lager von {} wieder zu dir gekommen.", factionDef(ownFaction()).name));
+        ownHealth_ = p.health;
+        ownLives_ = p.lives;
+        hasCombatState_ = true;
+    }
+}
+
+void Game::buildCamps() {
+    camps_.clear();
+    for (int i = 0; i < kFactionCount; ++i) {
+        const Faction faction = factionFromIndex(i);
+        const Vec3 camp = factionCamp(*world_, faction);
+        appendCampBanner(camps_, camp, std::atan2(-camp.x, camp.z), factionDef(faction).color);
+    }
 }
 
 void Game::startSwing() {
     swing_ = 0;
+    swingDuration_ = swingSeconds(inventory_.view().equipment());
+    swingTarget_ = swingVictim_ = -1;
+    // Gegner gehen vor Bäumen. Wie beim Baum geht der Hieb gleich beim Ausholen an den Server.
+    if (const int enemy = findEnemy(); enemy >= 0) {
+        if (inventory_.attack((uint8_t)enemy)) swingVictim_ = enemy;
+        return;
+    }
+    if (!canChop(inventory_.view().slots[kSlotTool])) return; // Streitaxt oder Faust: nur in die Luft
     const PlayerState& s = player_.state();
     swingTarget_ = forest_.findTarget(*world_, s.feet, player_.camera().yaw);
     if (swingTarget_ < 0 || mode_ != Mode::Online) return;
@@ -526,6 +648,7 @@ void Game::startSwing() {
 }
 
 void Game::onChopImpact() {
+    if (swingVictim_ >= 0) hitAt_ = time_; // Trefferzeichen am Fadenkreuz (den Schaden meldet der Server)
     if (swingTarget_ < 0) return; // ins Leere
     const int tree = swingTarget_;
     const Tree& t = world_->trees()[(size_t)tree];
@@ -612,6 +735,7 @@ void Game::loadSettings() {
         else if (line.starts_with("aa=")) msaa_ = std::clamp(atoi(line.c_str() + 3), 1, 4);
         else if (line.starts_with("shadows=")) shadows_ = line.substr(8) != "0";
         else if (line.starts_with("race=")) race_ = raceFromKey(line.substr(5)).value_or(Race::Human);
+        else if (line.starts_with("faction=")) faction_ = factionFromKey(line.substr(8)).value_or(Faction::Grove);
     }
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Einmal erzeugt, bleibt der Schlüssel: Server erkennen den Spieler daran wieder, auch nach Namensänderung
@@ -628,7 +752,8 @@ void Game::saveSettings() const {
     std::filesystem::create_directories(path.parent_path(), ec);
     std::ofstream out(path);
     out << "server=" << addressInput_ << "\nname=" << nameInput_ << "\nid=" << playerKey_ << "\naa=" << msaa_
-        << "\nshadows=" << (shadows_ ? 1 : 0) << "\nrace=" << raceDef(race_).key << "\n";
+        << "\nshadows=" << (shadows_ ? 1 : 0) << "\nrace=" << raceDef(race_).key
+        << "\nfaction=" << factionDef(faction_).key << "\n";
 }
 
 void Game::cycleMsaa() {
@@ -640,6 +765,11 @@ void Game::cycleMsaa() {
 
 void Game::chooseRace(Race race) {
     race_ = race;
+    saveSettings();
+}
+
+void Game::chooseFaction(Faction faction) {
+    faction_ = faction;
     saveSettings();
 }
 

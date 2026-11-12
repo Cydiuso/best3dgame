@@ -62,6 +62,24 @@ Lokal gilt immer die gewählte Rasse. Auf einem Server wird sie beim **ersten Be
 gespeichert und bleibt dort fest – wer in einer Welt schon einmal war, behält seine Rasse, auch wenn im Menü inzwischen
 eine andere eingestellt ist. Spielstände von vor den Rassen sind Menschen.
 
+### Fraktionen und Kampf
+
+Unter **Charakter** wählst du neben der Rasse eine **Fraktion**: Hainbund (Lager im Norden), Eisenwacht
+(Südosten) oder Glutklan (Südwesten). Jedes Lager hat ein Banner in der Fraktionsfarbe. Dort beginnst du und dort
+wirst du nach dem Tod wiederbelebt (nach 5 s). Die Fraktion gilt bei jedem Betreten einer Welt neu.
+
+- Spieler **anderer** Fraktionen kannst du angreifen (Linksklick, wenn das Fadenkreuz rot wird), Spieler der
+  eigenen Fraktion nicht. Gegner haben rötliche Namen; unter jedem Namen steht das Leben.
+- **Leben**: 100 + 10 je Punkt *Ausdauer* der Ausrüstung. Nach 8 s ohne Treffer heilt es langsam.
+- **Schaden**: Waffe in der Hand (Faust 4, Holzfälleraxt 12, Streitaxt 18) × (1 + 6 % je Punkt *Stärke*),
+  geteilt durch die Rüstung des Ziels (40 Rüstung halbiert den Schaden).
+- **Angriffstempo**: +3 % je Punkt *Geschick*.
+- **Ausdauer** (goldener Balken): Sprinten und Springen kosten sie, sonst lädt sie sich auf.
+- **Schnellleiste**: die oberste Reihe der Tasche, Tasten **1–6** legen den Gegenstand an (die Streitaxt liegt
+  am Anfang auf 1). Bäume fällt nur die Holzfälleraxt.
+
+Leben und Treffer entscheidet allein der Server; lokal gibt es niemanden, der Schaden macht.
+
 ## Mit Freunden spielen
 
 **Spiel hosten** startet einen Server direkt im Spiel, du spielst selbst mit. Vorher wählst du eine gespeicherte
@@ -88,9 +106,10 @@ Adressen, die deine Freunde unter „Server“ eintragen:
 |------------------|----------------------------------------------|
 | W A S D          | laufen                                       |
 | Maus             | umsehen                                      |
-| Shift            | sprinten                                     |
-| Leertaste        | springen                                     |
-| Linksklick       | Axthieb (gehalten: immer wieder)             |
+| Shift            | sprinten (kostet Ausdauer)                   |
+| Leertaste        | springen (kostet Ausdauer)                   |
+| Linksklick       | angreifen bzw. Baum fällen (gehalten: immer wieder) |
+| 1 – 6            | Schnellleiste: Gegenstand anlegen            |
 | C                | Charakter: Ausrüstung und Tasche             |
 | Tab              | Spielerliste (online)                        |
 | Esc              | Pausemenü                                    |
@@ -138,6 +157,7 @@ npm start            # -> http://127.0.0.1:8190/
 --host                  direkt ein Spiel hosten   --world NAME|PFAD    zu hostende Welt (Standard "gehostet")
 --seed N                Seed für neue Welt        --host-menu          mit der Weltauswahl starten
 --race mensch|elf|orc   Rasse für neue Charaktere --page SEITE          Hauptmenü-Seite (mehrspieler, charakter, optionen)
+--faction NAME          hainbund|eisenwacht|glutklan  --attack      Gegner in Reichweite ständig angreifen
 --frames N              N Frames rendern, beenden (Testmodus, Fehler auf stderr, Exit-Code 2 bei Validation-Fehlern)
 --screenshot DATEI      letzten Frame als BMP     --menu               im Testmodus Menüs zeigen
 --bot                   Figur läuft selbst        --chop               ständig Axthiebe

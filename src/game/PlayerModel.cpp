@@ -305,15 +305,24 @@ void addAxe(MeshData& mesh, const Xform& t, const ItemDef& axe) {
     const Vec3 iron = paint(axe.accent, kMetal, 0.75f);
     const Vec3 edge = paint(0xE4E8EC, kMetal);
     addBox(mesh, t, {-0.021f, 0.53f, -0.032f}, {0.021f, 0.645f, 0.032f}, iron); // Öhr um den Stiel
-    addBox(mesh, t, {-0.017f, 0.545f, 0.032f}, {0.017f, 0.63f, 0.058f}, iron);  // Nacken
-    // Klinge: wird zur Schneide hin dünner und breiter
-    const float z0 = -0.032f, z1 = -0.135f, z2 = -0.15f;
-    const Vec3 blade[8] = {{-0.016f, 0.535f, z0}, {0.016f, 0.535f, z0}, {-0.016f, 0.64f, z0}, {0.016f, 0.64f, z0},
-                           {-0.004f, 0.48f, z1},  {0.004f, 0.48f, z1},  {-0.004f, 0.69f, z1}, {0.004f, 0.69f, z1}};
-    addHexa(mesh, t, blade, iron);
-    const Vec3 bevel[8] = {{-0.004f, 0.48f, z1}, {0.004f, 0.48f, z1}, {-0.004f, 0.69f, z1}, {0.004f, 0.69f, z1},
-                           {-0.0008f, 0.472f, z2}, {0.0008f, 0.472f, z2}, {-0.0008f, 0.698f, z2}, {0.0008f, 0.698f, z2}};
-    addHexa(mesh, t, bevel, edge);
+    // Klinge: wird zur Schneide hin dünner und breiter. side = -1: Schneide nach -z, +1: nach +z
+    // (die Streitaxt hat zwei, etwas größere Klingen statt Klinge und Nacken)
+    const bool doubleAxe = axe.style == ItemStyle::kDoubleAxe;
+    const float flare = doubleAxe ? 0.035f : 0.0f; // m, so viel höher reicht die Schneide
+    auto addBlade = [&](float side) {
+        const float z0 = 0.032f * side, z1 = 0.135f * side, z2 = 0.15f * side;
+        const float lo = 0.48f - flare, hi = 0.69f + flare;
+        const Vec3 blade[8] = {{-0.016f, 0.535f, z0}, {0.016f, 0.535f, z0}, {-0.016f, 0.64f, z0}, {0.016f, 0.64f, z0},
+                               {-0.004f, lo, z1},     {0.004f, lo, z1},     {-0.004f, hi, z1},    {0.004f, hi, z1}};
+        addHexa(mesh, t, blade, iron);
+        const Vec3 bevel[8] = {{-0.004f, lo, z1},          {0.004f, lo, z1},          {-0.004f, hi, z1},
+                               {0.004f, hi, z1},           {-0.0008f, lo - 0.008f, z2}, {0.0008f, lo - 0.008f, z2},
+                               {-0.0008f, hi + 0.008f, z2}, {0.0008f, hi + 0.008f, z2}};
+        addHexa(mesh, t, bevel, edge);
+    };
+    addBlade(-1.0f);
+    if (doubleAxe) addBlade(1.0f);
+    else addBox(mesh, t, {-0.017f, 0.545f, 0.032f}, {0.017f, 0.63f, 0.058f}, iron); // Nacken
 }
 
 // ---------------------------------------------------------------------------
@@ -578,7 +587,7 @@ void PlayerAnimation::update(const PlayerState& state, float frameTime) {
     run += (std::clamp((speed - 5.5f) / 3.0f, 0.0f, 1.0f) - run) * k;
     air += ((state.onGround ? 0.0f : 1.0f) - air) * (1.0f - std::exp(-12.0f * dt));
     time = std::fmod(time + dt, 1000.0f);
-    if (chop >= 0 && (chop += dt) >= kChopInterval) chop = -1;
+    if (chop >= 0 && (chop += dt * chopSpeed) >= kChopInterval) chop = -1;
 
     // Schrittlänge wächst mit dem Tempo; rückwärts laufen spielt den Zyklus rückwärts
     if (state.onGround) {
@@ -845,5 +854,54 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
         addLoft(mesh, arm, cuff, hands ? paint(hands->accent, materialOf(*hands)) : skin, 12);
     } else {
         addLoft(mesh, arm, forearm, skin, 12);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lagerbanner
+// ---------------------------------------------------------------------------
+void appendCampBanner(MeshData& mesh, const Vec3& base, float faceYaw, uint32_t color) {
+    const Xform t{rotY(faceYaw), base};
+    const Vec3 wood = paint(0x5E4128, kCloth);
+    const Vec3 cloth = paint(color, kCloth);
+    const Vec3 dark = paint(color, kCloth, 0.55f); // Saum und Rückseite des Musters
+    const Vec3 gold = paint(0xC9A13A, kMetal);
+    const Vec3 stone = paint(0x7C7A70, kCloth);
+
+    // Steinkreis um den Fuß der Stange
+    for (int i = 0; i < 7; ++i) {
+        const float a = (float)i / 7.0f * 2.0f * kPi + 0.3f;
+        const float r = 0.16f + 0.03f * (float)(i % 3);
+        addEllipsoid(mesh, t, {std::cos(a) * 0.55f, 0.03f, std::sin(a) * 0.55f}, {r, r * 0.6f, r * 0.85f}, stone, 8, 4);
+    }
+    // Stange mit Querholz und goldener Spitze (3,4 m: über den Köpfen von weitem zu sehen)
+    constexpr Ring kPole[] = {{-0.05f, 0.0f, 0.0f}, {0.0f, 0.065f, 0.065f}, {3.3f, 0.045f, 0.045f}, {3.4f, 0.0f, 0.0f}};
+    addLoft(mesh, t, kPole, wood, 8);
+    addBox(mesh, t, {-0.6f, 3.0f, -0.035f}, {0.6f, 3.08f, 0.035f}, wood);
+    addEllipsoid(mesh, t, {0, 3.45f, 0}, {0.07f, 0.1f, 0.07f}, gold, 8, 5);
+
+    // Tuch mit Schwalbenschwanz unten, goldenem Saum und einer Raute als Zeichen
+    addBox(mesh, t, {-0.5f, 1.75f, 0.045f}, {0.5f, 3.0f, 0.065f}, cloth);
+    const Vec3 tail[8] = {{-0.5f, 1.3f, 0.045f}, {0.5f, 1.3f, 0.045f}, {-0.5f, 1.75f, 0.045f}, {0.5f, 1.75f, 0.045f},
+                          {-0.5f, 1.3f, 0.065f}, {0.5f, 1.3f, 0.065f}, {-0.5f, 1.75f, 0.065f}, {0.5f, 1.75f, 0.065f}};
+    Vec3 left[8], right[8];
+    for (int k = 0; k < 8; ++k) {
+        left[k] = right[k] = tail[k];
+        left[k].x = (k & 1) ? 0.0f : -0.5f;  // linke Hälfte: 0..-0,5 m
+        right[k].x = (k & 1) ? 0.5f : 0.0f;  // rechte Hälfte
+        if (!(k & 2)) {                      // untere Ecken: Spitzen außen, Einschnitt in der Mitte
+            left[k].y = (k & 1) ? 1.55f : 1.3f;
+            right[k].y = (k & 1) ? 1.3f : 1.55f;
+        }
+    }
+    addHexa(mesh, t, left, cloth);
+    addHexa(mesh, t, right, cloth);
+    addBox(mesh, t, {-0.52f, 2.9f, 0.04f}, {0.52f, 2.96f, 0.07f}, gold);
+    addBox(mesh, t, {-0.42f, 1.85f, 0.068f}, {0.42f, 1.89f, 0.072f}, dark);
+    for (float side : {-1.0f, 1.0f}) { // Raute auf beiden Seiten
+        const float z0 = side < 0 ? 0.04f : 0.066f, z1 = side < 0 ? 0.044f : 0.071f;
+        const Vec3 diamond[8] = {{0, 2.12f, z0}, {0.17f, 2.4f, z0}, {-0.17f, 2.4f, z0}, {0, 2.68f, z0},
+                                 {0, 2.12f, z1}, {0.17f, 2.4f, z1}, {-0.17f, 2.4f, z1}, {0, 2.68f, z1}};
+        addHexa(mesh, t, diamond, gold);
     }
 }

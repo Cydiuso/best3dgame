@@ -16,6 +16,7 @@
 //   --seed N              mit --host: Seed, falls die Welt neu angelegt wird (Standard 1337)
 //   --name NAME           Spielername
 //   --race mensch|elf|orc Rasse für neue Charaktere (sonst die im Hauptmenü gewählte)
+//   --faction NAME        Fraktion: hainbund, eisenwacht, glutklan (sonst die im Hauptmenü gewählte)
 //   --key HEX32           Spielerschlüssel (Spielstand auf dem Server) statt des gespeicherten
 //
 // Entwickler-Optionen:
@@ -26,6 +27,7 @@
 //   --bot                 Figur läuft selbstständig im Kreis und tauscht Ausrüstung (Netzwerktests)
 //   --character           mit offener Charakteransicht starten
 //   --chop                ständig mit der Axt zuschlagen (Tests des Bäumefällens)
+//   --attack              Gegner in Reichweite ständig angreifen (Tests des Kampfs)
 //   --equip ID,ID,...     lokal diese Gegenstände anlegen bzw. ablegen (IDs aus src/game/Equipment.cpp)
 //   --aa 1|2|4            Kantenglättung (MSAA) für diesen Start, 1 = aus
 //   --shadows 0|1         Raytracing-Schatten für diesen Start aus/an
@@ -86,6 +88,11 @@ int main() {
             options.seed = (uint32_t)strtoul(arg(++i), nullptr, 10);
         } else if (strcmp(a, "--host-menu") == 0) {
             options.hostMenu = true;
+        } else if (strcmp(a, "--attack") == 0) {
+            options.autoAttack = true;
+        } else if (strcmp(a, "--faction") == 0) {
+            options.faction = factionFromKey(arg(++i));
+            if (!options.faction) logInfo("Unbekannte Fraktion \"{}\" - erlaubt: hainbund, eisenwacht, glutklan", arg(i));
         } else if (strcmp(a, "--race") == 0) {
             options.race = raceFromKey(arg(++i));
             if (!options.race) logInfo("Unbekannte Rasse \"{}\" - erlaubt: mensch, elf, orc", arg(i));

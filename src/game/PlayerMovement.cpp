@@ -43,7 +43,15 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     // Zielgeschwindigkeit aus WASD, diagonal nicht schneller
     float fwd = axis(cmd.buttons, kButtonForward, kButtonBack);
     float right = axis(cmd.buttons, kButtonRight, kButtonLeft);
-    float speed = ((cmd.buttons & kButtonSprint) ? kSprintSpeed : kWalkSpeed) * traits.moveSpeed;
+
+    // Sprinten kostet Ausdauer; wer schon sprintet, darf bis 0 weiterlaufen, neu loslegen erst mit etwas Vorrat
+    const bool wantsSprint = (cmd.buttons & kButtonSprint) && (fwd != 0 || right != 0);
+    const bool alreadyFast = s.horizontalSpeed() > kWalkSpeed * traits.moveSpeed * 1.05f;
+    const bool sprinting = wantsSprint && s.stamina > 0 && (alreadyFast || s.stamina >= kSprintStartStamina);
+    if (sprinting) s.stamina = (uint16_t)std::max(0, (int)s.stamina - kSprintStaminaPerTick);
+    else s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + kStaminaRegenPerTick);
+
+    float speed = (sprinting ? kSprintSpeed : kWalkSpeed) * traits.moveSpeed;
     if (s.onGround && terrain.isUnderWater(s.feet.x, s.feet.z)) speed *= kWaterSlow;
     float len = std::sqrt(fwd * fwd + right * right);
     if (len > 0) {
@@ -65,9 +73,10 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     s.feet.z = std::clamp(s.feet.z, -World::kPlayerLimit, World::kPlayerLimit);
 
     // Springen und Schwerkraft
-    if (s.onGround && (cmd.buttons & kButtonJump)) {
+    if (s.onGround && (cmd.buttons & kButtonJump) && s.stamina >= kJumpStamina) {
         s.velY = kJumpSpeed * traits.jumpSpeed;
         s.onGround = false;
+        s.stamina = (uint16_t)(s.stamina - kJumpStamina);
     }
     s.velY -= kGravity * dt;
     s.feet.y += s.velY * dt;

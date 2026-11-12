@@ -23,6 +23,8 @@ public:
     // Wie viele davon für einen Baum noch unbestätigt sind, liefert pendingChops.
     bool chop(int tree);
     int  pendingChops(int tree) const;
+    // Online: Hieb gegen den Spieler mit dieser ID (Schaden entscheidet der Server)
+    bool attack(uint8_t playerId);
     // Lokales Spiel: Gegenstände bekommen (z. B. Holz vom Fällen); liefert, wie viele in die Tasche passten
     int grant(ItemId item, int count);
 

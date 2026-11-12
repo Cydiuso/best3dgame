@@ -16,10 +16,14 @@ struct PlayerAnimation {
     float run = 0;       // 0 = laufen, 1 = sprinten
     float air = 0;       // 0 = am Boden, 1 = in der Luft
     float time = 0;      // Sekunden, für Atmen und Leerlauf
-    float chop = -1;     // Sekunden seit Beginn des Axthiebs, < 0: kein Hieb
+    float chop = -1;     // Sekunden seit Beginn des Axthiebs (im Grundtempo kChopInterval), < 0: kein Hieb
+    float chopSpeed = 1; // Tempo des laufenden Hiebs (Geschick macht schneller, siehe swingSeconds)
 
     void update(const PlayerState& state, float frameTime);
-    void startChop() { chop = 0; }
+    void startChop(float speed = 1) {
+        chop = 0;
+        chopSpeed = speed;
+    }
     bool chopping() const { return chop >= 0; }
 };
 
@@ -41,6 +45,10 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose);
 // Ich-Perspektive: rechter Unterarm mit der Axt vor der Kamera (Hieb nach pose.animation.chop, Wippen beim
 // Laufen). Ärmel, Handschuh und Haut wie an der Figur. Nur wenn die Axt in der Hand liegt.
 void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPose& pose);
+
+// Lager einer Fraktion: Bannerstange mit Tuch in der Fraktionsfarbe, Steinkreis am Fuß.
+// base = Fußpunkt auf dem Gelände, faceYaw = Richtung, in die das Tuch zeigt
+void appendCampBanner(MeshData& mesh, const Vec3& base, float faceYaw, uint32_t color);
 
 // Höhe über den Füßen, auf der das Namensschild schwebt
 constexpr float kNameTagHeight = 2.15f;

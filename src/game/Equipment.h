@@ -41,6 +41,7 @@ constexpr int kBagRows = 4;
 constexpr int kBagSlotCount = kBagColumns * kBagRows;
 constexpr int kInventorySlotCount = kEquipSlotCount + kBagSlotCount;
 constexpr int kFirstBagSlot = kEquipSlotCount;
+constexpr int kHotbarSlots = kBagColumns; // Schnellleiste = oberste Reihe der Tasche, Tasten 1..6
 
 struct ItemStats {
     int armor = 0, strength = 0, agility = 0, stamina = 0;
@@ -66,11 +67,13 @@ struct ItemDef {
     std::string_view description;
     ItemMaterial     material = ItemMaterial::Cloth;
     uint16_t         maxStack = 1; // > 1: stapelbar, so viele auf einem Platz
+    uint8_t          damage = 0;   // Waffen (Werkzeugplatz): Schaden je Treffer vor Stärke und Rüstung (Combat.h)
 };
 
 // Gegenstände, auf die sich das Spiel bezieht
-constexpr ItemId kItemAxe = 25;
+constexpr ItemId kItemAxe = 25;       // fällt Bäume, taugt auch als Waffe
 constexpr ItemId kItemWood = 26;
+constexpr ItemId kItemBattleAxe = 27; // reine Waffe: mehr Schaden, fällt aber keine Bäume
 
 // Formvarianten je Art (für Figur und Symbol)
 namespace ItemStyle {
@@ -78,6 +81,7 @@ constexpr uint8_t kCap = 0, kHelmet = 1, kHat = 2; // Kopf
 constexpr uint8_t kTunic = 0, kArmor = 1;          // Brust
 constexpr uint8_t kCloth = 0, kPlated = 1;         // Hose
 constexpr uint8_t kShoes = 0, kBoots = 1;          // Schuhe
+constexpr uint8_t kWoodAxe = 0, kDoubleAxe = 1;    // Werkzeug: Holzfälleraxt, doppelschneidige Streitaxt
 } // namespace ItemStyle
 
 using EquipmentIds = std::array<ItemId, kEquipSlotCount>; // nur die angelegten Teile (fürs Aussehen)
@@ -98,6 +102,7 @@ const ItemDef* findItem(ItemId id);
 bool     isEquipSlot(int slot);
 bool     isEquipable(ItemKind kind); // gehört auf einen Ausrüstungsplatz (Holz z. B. nicht)
 bool     isBagSlot(int slot);
+bool     canChop(ItemId tool); // Bäume fällen geht nur mit der Holzfälleraxt
 ItemKind slotKind(int equipSlot); // welche Art auf einen Ausrüstungsplatz gehört
 // Darf item auf diesem Platz liegen? (leer ist überall erlaubt, die Tasche nimmt alles)
 bool slotAccepts(int slot, ItemId item);

@@ -5,6 +5,8 @@
 #include <format>
 #include <set>
 
+#include "game/Combat.h"
+#include "game/Forest.h" // kChopInterval
 #include "game/PlayerModel.h"
 
 namespace {
@@ -54,15 +56,20 @@ void RemotePlayers::onSnapshot(const SnapshotMsg& snapshot) {
         if (p.id == localId_) continue;
         present.insert(p.id);
         Remote& r = remotes_[p.id];
+        if (r.valid && p.lives != r.lives) r.samples.clear(); // wiederbelebt: nicht quer über die Karte gleiten
         r.samples.push_back({snapshot.serverTick, p.state});
         if (r.samples.size() > kMaxSamples) r.samples.pop_front();
         if (!r.valid) {
             r.current = p.state;
             r.valid = true;
         } else if (p.chops != r.chops) {
-            r.animation.startChop();
+            // Hieb im Tempo der Ausrüstung abspielen, so wie der Spieler selbst ihn sieht
+            const PlayerInfo* info = findInfo(roster_, p.id);
+            r.animation.startChop(info ? kChopInterval / swingSeconds(info->equipment) : 1.0f);
         }
         r.chops = p.chops;
+        r.lives = p.lives;
+        r.health = p.health;
     }
     // Wer im Snapshot fehlt, ist nicht mehr da
     std::erase_if(remotes_, [&](const auto& entry) { return !present.contains(entry.first); });
@@ -115,12 +122,16 @@ void RemotePlayers::update(float frameTime) {
             .name = info ? info->name : std::format("Spieler {}", id + 1),
             .color = kPlayerColors[(info ? info->color : id) % kPlayerColorCount],
             .feet = r.current.feet,
+            .faction = info ? info->faction : Faction::Grove,
+            .health = r.health,
+            .maxHealth = maxHealth(info ? info->equipment : EquipmentIds{}),
         });
     }
 }
 
 void RemotePlayers::appendMeshes(MeshData& mesh) const {
     for (const Shown& s : shown_) {
+        if (s.health <= 0) continue;
         const Remote& r = remotes_.at(s.id);
         const PlayerInfo* info = findInfo(roster_, s.id);
         appendPlayerModel(mesh, {

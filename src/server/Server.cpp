@@ -16,6 +16,7 @@ constexpr float  kMaxCredit = 12.0f;    // höchstens so viele Befehle auf Vorra
 constexpr int    kPlayerListInterval = kTickRate; // jede Sekunde
 constexpr int    kAutosaveInterval = 60 * kTickRate; // jede Minute
 constexpr float  kChopTolerance = 0.75f; // m mehr Reichweite als beim Client (Verzögerung, Interpolation)
+constexpr float  kAttackTolerance = 1.5f; // m, ebenso für Angriffe (das Ziel bewegt sich ja auch)
 
 double nowSeconds() {
     using namespace std::chrono;
@@ -160,25 +161,18 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     // Spielstand laden (falls der Spieler schon einmal hier war)
     const std::optional<PlayerRecord> record = store_.loadPlayer(msg.playerKey);
 
-    // Startpunkt: gespeicherte Position, sonst Lichtung um den Ursprung, nicht in einem Baum
-    float x, z, yaw;
-    if (msg.wantsSpawn) {
-        x = msg.spawnX;
-        z = msg.spawnZ;
-        yaw = msg.spawnYaw;
-    } else if (record && record->hasPosition) {
-        x = record->feet.x;
-        z = record->feet.z;
-        yaw = record->yaw;
+    // Startpunkt: gespeicherte Position (nur bei gleicher Fraktion), sonst das Lager der Fraktion
+    PlayerState spawn;
+    const bool sameFaction = record && record->faction == msg.faction;
+    if (msg.wantsSpawn || (record && record->hasPosition && sameFaction)) {
+        const float x = msg.wantsSpawn ? msg.spawnX : record->feet.x;
+        const float z = msg.wantsSpawn ? msg.spawnZ : record->feet.z;
+        Vec3 p{x, 0, z};
+        world_.resolveCollision(p, 0.5f);
+        spawn = spawnPlayerState(world_, p.x, p.z, msg.wantsSpawn ? msg.spawnYaw : record->yaw);
     } else {
-        float angle = rng_.range(0.0f, 2.0f * kPi);
-        float radius = rng_.range(1.5f, 6.0f);
-        x = std::cos(angle) * radius;
-        z = std::sin(angle) * radius;
-        yaw = rng_.range(-kPi, kPi);
+        spawn = campSpawn(msg.faction);
     }
-    Vec3 p{x, 0, z};
-    world_.resolveCollision(p, 0.5f);
 
     Client& c = *slot;
     c = Client{}; // vor freeColor/uniqueName noch inaktiv, zählt also nicht mit
@@ -188,13 +182,15 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     c.address = from;
     c.localAddress = local;
     c.nonce = msg.nonce;
-    c.state = spawnPlayerState(world_, p.x, p.z, yaw);
+    c.state = spawn;
     c.credit = 4;
     c.inventory = record ? record->inventory : starterInventory();
     c.inventoryDirty = true;
     c.key = msg.playerKey;
     // Die Rasse gehört zum Spielstand: wer schon einmal hier war, bleibt, was er war
     c.race = record ? record->race : msg.race;
+    c.faction = msg.faction;
+    c.health = maxHealth(c.inventory.equipment());
     c.returning = record.has_value();
     c.earlierPlaySeconds = record ? record->playSeconds : 0.0;
     c.firstSeen = record && !record->firstSeen.empty() ? record->firstSeen : localTimestamp();
@@ -209,6 +205,17 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
               config_.maxPlayers, raceDef(c.race).name,
               record ? std::format("Spielstand geladen, Position ({:.0f}, {:.0f})", c.state.feet.x, c.state.feet.z)
                      : std::string("neu in dieser Welt"));
+    serverLog("{} kämpft für {}", c.name, factionDef(c.faction).name);
+}
+
+PlayerState Server::campSpawn(Faction faction) {
+    const Vec3 camp = factionCamp(world_, faction);
+    const float angle = rng_.range(0.0f, 2.0f * kPi), radius = rng_.range(2.0f, 6.0f);
+    Vec3 p{camp.x + std::cos(angle) * radius, 0, camp.z + std::sin(angle) * radius};
+    world_.resolveCollision(p, 0.5f);
+    // Blick vom Lager zur Weltmitte (dort ist am meisten los)
+    const float yaw = std::atan2(-camp.x, camp.z);
+    return spawnPlayerState(world_, p.x, p.z, yaw);
 }
 
 WelcomeMsg Server::welcomeFor(const Client& client, uint8_t id) const {
@@ -221,6 +228,7 @@ WelcomeMsg Server::welcomeFor(const Client& client, uint8_t id) const {
         .spawn = client.state,
         .returning = client.returning,
         .race = client.race,
+        .faction = client.faction,
     };
 }
 
@@ -232,9 +240,10 @@ void Server::handleInput(Client& client, const InputMsg& msg, double now) {
 
     // Jeder Befehl ist genau ein Tick. Bereits bekannte überspringen, neue der Reihe nach simulieren.
     // Was über das Guthaben hinausgeht, wartet: der Client schickt unbestätigte Befehle ohnehin erneut.
-    for (const PlayerCommand& cmd : msg.commands) {
+    for (PlayerCommand cmd : msg.commands) {
         if (cmd.sequence == 0 || cmd.sequence - client.lastSequence - 1 >= 0x80000000u) continue; // alt
         if (client.credit < 1.0f) break;
+        if (client.health <= 0) cmd.buttons = 0; // Tote bewegen sich nicht (der Client sagt das genauso voraus)
         simulatePlayer(client.state, cmd, world_, client.race);
         client.lastSequence = cmd.sequence;
         client.credit -= 1.0f;
@@ -254,20 +263,27 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             handleChop(client, a.tree, now);
             continue;
         }
+        if (a.kind == InventoryAction::Kind::Attack) {
+            handleAttack(client, a.target, now);
+            continue;
+        }
         const EquipmentIds before = client.inventory.equipment();
         if (!moveItem(client.inventory, a.from, a.to)) continue;
         ++client.inventoryRevision;
-        if (client.inventory.equipment() != before) playerListDirty_ = true; // Aussehen hat sich geändert
+        if (client.inventory.equipment() != before) {
+            playerListDirty_ = true; // Aussehen hat sich geändert
+            client.health = std::min(client.health, maxHealth(client.inventory.equipment())); // Ausdauer abgelegt
+        }
     }
 }
 
 void Server::handleChop(Client& client, int tree, double now) {
     // Nur mit Axt in der Hand, nah genug an einem stehenden Baum und nicht schneller als die Animation
-    if (client.inventory.slots[kSlotTool] != kItemAxe || !forest_.standing(tree)) return;
+    if (client.health <= 0 || !canChop(client.inventory.slots[kSlotTool]) || !forest_.standing(tree)) return;
     const Tree& t = world_.trees()[(size_t)tree];
     if (chopDistance(t, client.state.feet) > kChopReach + kChopTolerance) return;
-    if (client.chopCredit < 1.0f) return;
-    client.chopCredit -= 1.0f;
+    if (client.swingCredit < 1.0f) return;
+    client.swingCredit -= 1.0f;
     ++client.chops;
     forestDirty_ = true;
 
@@ -283,6 +299,53 @@ void Server::handleChop(Client& client, int tree, double now) {
     }
     serverLog("{} hat einen Baum gefällt (#{}) und {} Holz bekommen{}", client.name, tree, added,
               added < wood ? " - Tasche voll" : "");
+}
+
+void Server::handleAttack(Client& attacker, int targetId, double now) {
+    // Lebendig, nicht schneller als die Animation, gegen einen lebenden Gegner einer anderen Fraktion in Reichweite
+    if (attacker.health <= 0 || targetId < 0 || targetId >= (int)clients_.size()) return;
+    Client& target = clients_[(size_t)targetId];
+    if (!target.active || &target == &attacker || target.health <= 0) return;
+    if (!canDamage(attacker.faction, target.faction)) return;
+    Vec3 d = target.state.feet - attacker.state.feet;
+    if (std::abs(d.y) > 2.5f) return;
+    d.y = 0;
+    // Der Angreifer sieht das Ziel etwas in der Vergangenheit (Interpolation, Ping): daher etwas Spielraum
+    if (length(d) > kAttackReach + kAttackTolerance) return;
+    if (attacker.swingCredit < 1.0f) return;
+    attacker.swingCredit -= 1.0f;
+    ++attacker.chops; // Animation bei den anderen
+
+    const int armor = equipmentStats(target.inventory.equipment()).armor;
+    const int damage = damageAfterArmor(attackDamage(attacker.inventory.equipment()), armor);
+    target.health = std::max(0, target.health - damage);
+    target.lastHurtAt = now;
+    target.regen = 0;
+    target.lastAttacker = (uint8_t)(&attacker - clients_.data());
+    if (target.health > 0) return;
+
+    target.respawnAt = now + kRespawnSeconds;
+    serverLog("{} ({}) hat {} ({}) besiegt", attacker.name, factionDef(attacker.faction).name, target.name,
+              factionDef(target.faction).name);
+}
+
+void Server::updateLife(Client& c, double now) {
+    if (c.health <= 0) {
+        if (now < c.respawnAt) return;
+        // Wiederbelebung im Lager mit vollem Leben und voller Ausdauer
+        c.state = campSpawn(c.faction);
+        c.health = maxHealth(c.inventory.equipment());
+        c.regen = 0;
+        c.lastAttacker = kNoAttacker;
+        ++c.lives;
+        return;
+    }
+    const int maximum = maxHealth(c.inventory.equipment());
+    if (c.health >= maximum || now - c.lastHurtAt < kRegenDelay) return;
+    c.regen += kRegenPerSecond * kTickDt;
+    const int whole = (int)c.regen;
+    c.health = std::min(maximum, c.health + whole);
+    c.regen -= (float)whole;
 }
 
 void Server::loadForest(double now) {
@@ -311,7 +374,9 @@ void Server::tick(double now) {
     for (Client& c : clients_) {
         if (!c.active) continue;
         c.credit = std::min(c.credit + 1.0f, kMaxCredit);
-        c.chopCredit = std::min(c.chopCredit + kTickDt / (kChopInterval * 0.85f), 2.0f);
+        // Guthaben für Hiebe wächst mit dem Tempo der Ausrüstung (etwas Spielraum für schwankende Pakete)
+        c.swingCredit = std::min(c.swingCredit + kTickDt / (swingSeconds(c.inventory.equipment()) * 0.85f), 2.0f);
+        updateLife(c, now);
         if (now - c.lastHeard > kClientTimeout) dropClient(c, "Zeitüberschreitung", true);
     }
     if (tick_ % kTickRate == 0 && forest_.update(now)) forestDirty_ = true; // Nachwachsen
@@ -332,7 +397,13 @@ void Server::tick(double now) {
 void Server::sendSnapshots(double now) {
     SnapshotMsg snapshot{.serverTick = tick_};
     for (size_t i = 0; i < clients_.size(); ++i)
-        if (clients_[i].active) snapshot.players.push_back({(uint8_t)i, clients_[i].state, clients_[i].chops});
+        if (const Client& c = clients_[i]; c.active)
+            snapshot.players.push_back({.id = (uint8_t)i,
+                                        .state = c.state,
+                                        .chops = c.chops,
+                                        .health = (uint16_t)c.health,
+                                        .lives = c.lives,
+                                        .attacker = c.lastAttacker});
     if (snapshot.players.empty()) return;
 
     for (const Client& c : clients_) {
@@ -351,8 +422,8 @@ void Server::sendPlayerList() {
     for (size_t i = 0; i < clients_.size(); ++i) {
         const Client& c = clients_[i];
         if (c.active)
-            list.players.push_back({.id = (uint8_t)i, .color = c.color, .race = c.race, .name = c.name,
-                                    .equipment = c.inventory.equipment()});
+            list.players.push_back({.id = (uint8_t)i, .color = c.color, .race = c.race, .faction = c.faction,
+                                    .name = c.name, .equipment = c.inventory.equipment()});
     }
     sendToAll(list);
 }
@@ -385,6 +456,7 @@ bool Server::savePlayer(const Client& client, double now) {
     PlayerRecord record{
         .name = client.name,
         .race = client.race,
+        .faction = client.faction,
         .hasPosition = true,
         .feet = client.state.feet,
         .yaw = client.state.yaw,
@@ -435,8 +507,9 @@ void Server::executeConsoleCommands() {
             for (size_t i = 0; i < clients_.size(); ++i) {
                 const Client& c = clients_[i];
                 if (!c.active) continue;
-                logInfo("  [{}] {:<20} {:<7} {:<21} Position ({:.0f}, {:.0f})  seit {:.0f} s", i, c.name,
-                        raceDef(c.race).name, c.address.toString(), c.state.feet.x, c.state.feet.z, now - c.joinedAt);
+                logInfo("  [{}] {:<20} {:<7} {:<10} {:<21} Position ({:.0f}, {:.0f})  Leben {}  seit {:.0f} s", i,
+                        c.name, raceDef(c.race).name, factionDef(c.faction).name, c.address.toString(),
+                        c.state.feet.x, c.state.feet.z, c.health, now - c.joinedAt);
             }
         } else if (command == "kick") {
             std::string who;

@@ -277,6 +277,10 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
         ok &= race.has_value();
         r.race = race.value_or(Race::Human);
     }
+    if (v.contains("faction")) {
+        r.faction = factionFromKey(v["faction"]);
+        ok &= r.faction.has_value();
+    }
     r.firstSeen = v["firstSeen"];
     r.lastSeen = v["lastSeen"];
     if (v.contains("playSeconds")) ok &= parseNumber(v["playSeconds"], r.playSeconds);
@@ -344,6 +348,7 @@ bool WorldStore::savePlayer(const std::string& key, const PlayerRecord& r, std::
     // Zahlen im kürzesten exakten Format ({}), damit beim Laden genau derselbe Wert herauskommt
     std::string content = std::format("# best3dgame Spielstand\nversion={}\nname={}\nrace={}\n", kPlayerFileVersion,
                                       r.name, raceDef(r.race).key);
+    if (r.faction) content += std::format("faction={}\n", factionDef(*r.faction).key);
     if (r.hasPosition)
         content += std::format("position={} {} {}\nyaw={}\n", r.feet.x, r.feet.y, r.feet.z, r.yaw);
     content += std::format("inventory={}\nplaySeconds={:.0f}\nfirstSeen={}\nlastSeen={}\n", items, r.playSeconds,

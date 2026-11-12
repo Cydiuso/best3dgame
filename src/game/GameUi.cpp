@@ -157,7 +157,7 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
     const float footY = H - pad - 2 * lh - 4 * s;
     if (footY > y + 16 * s) {
         o.text(x, footY, fitText(nameInput_, w, s), UiColor::kText, s, true, FontStyle::Bold);
-        o.text(x, footY + lh + 4 * s, fitText(std::format("{} · {}", race.name, race.advantage), w, s),
+        o.text(x, footY + lh + 4 * s, fitText(std::format("{} · {}", race.name, factionDef(faction_).name), w, s),
                UiColor::kTextDim, s);
     }
 
@@ -248,31 +248,45 @@ void Game::drawCharacterPage(const MenuArea& a) {
     float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Charakter", s);
 
     ui_.textField("Name", nameInput_, kMaxNameBytes, x, cy, w, bh);
-    cy += bh + 28 * s;
+    cy += bh + 24 * s;
 
-    // Rasse als Karten: Name und Vorteil auf einen Blick, die gewählte ist golden umrandet
-    cy = sectionTitle(o, x, cy, "Rasse", s);
-    const float nameScale = 1.25f * s;
-    const float cardH = Overlay::lineHeight(nameScale) + Overlay::lineHeight(s) + 30 * s;
-    for (int i = 0; i < kRaceCount; ++i) {
-        const Race race = raceFromIndex(i);
-        const RaceDef& def = raceDef(race);
-        const bool selected = race == race_;
-        if (ui_.card(x, cy, w, cardH, selected)) chooseRace(race);
-        const float tx = x + 18 * s, ty = cy + 12 * s;
-        o.text(tx, ty, def.name, selected ? UiColor::kAccent : UiColor::kText, nameScale, true, FontStyle::Bold);
-        o.text(tx, ty + Overlay::lineHeight(nameScale) + 6 * s, def.advantage, UiColor::kTextDim, s);
-        if (selected) {
-            const float tagW = Overlay::textWidth("gewählt", s);
-            o.text(x + w - 18 * s - tagW, ty + (Overlay::lineHeight(nameScale) - Overlay::lineHeight(s)) * 0.5f,
-                   "gewählt", UiColor::kAccent, s);
+    // Rasse und Fraktion nebeneinander als Karten: Name und Kurzbeschreibung, die gewählte golden umrandet
+    const float colGap = 16 * s, colW = (w - colGap) * 0.5f;
+    const float nameScale = 1.15f * s, lh = Overlay::lineHeight(s);
+    const float cardH = Overlay::lineHeight(nameScale) + lh + 26 * s;
+    auto drawCard = [&](float cx, float top, bool selected, const char* name, const char* text, uint32_t swatch) {
+        const bool clicked = ui_.card(cx, top, colW, cardH, selected);
+        float tx = cx + 14 * s;
+        if (swatch) { // Farbfeld der Fraktion
+            o.rect(cx + 1 * s, top + 1 * s, std::max(3.0f, 5 * s), cardH - 2 * s, rgbToRgba(swatch));
+            tx += 4 * s;
         }
-        cy += cardH + 8 * s;
+        o.text(tx, top + 10 * s, name, selected ? UiColor::kAccent : UiColor::kText, nameScale, true, FontStyle::Bold);
+        o.text(tx, top + 10 * s + Overlay::lineHeight(nameScale) + 5 * s, fitText(text, colW - (tx - cx) - 10 * s, s),
+               UiColor::kTextDim, s);
+        return clicked;
+    };
+    const float raceX = x, factionX = x + colW + colGap;
+    sectionTitle(o, raceX, cy, "Rasse", s);
+    sectionTitle(o, factionX, cy, "Fraktion", s);
+    cy += lh + 8 * s;
+    for (int i = 0; i < 3; ++i) {
+        const float top = cy + (float)i * (cardH + 6 * s);
+        if (i < kRaceCount) {
+            const Race race = raceFromIndex(i);
+            if (drawCard(raceX, top, race == race_, raceDef(race).name, raceDef(race).advantage, 0)) chooseRace(race);
+        }
+        if (i < kFactionCount) {
+            const Faction faction = factionFromIndex(i);
+            const FactionDef& def = factionDef(faction);
+            if (drawCard(factionX, top, faction == faction_, def.name, def.description, def.color)) chooseFaction(faction);
+        }
     }
-    cy += 8 * s;
+    cy += 3 * (cardH + 6 * s) + 10 * s;
     wrappedText(o, x, cy, w,
-                "Lokal spielst du immer mit dieser Rasse. Online gilt sie nur in Welten, in denen du neu bist - "
-                "danach gehört sie zu deinem Spielstand auf dem Server.",
+                "Die Rasse gehört online zum Spielstand einer Welt. Die Fraktion gilt bei jedem Betreten neu: "
+                "Wer zur selben Fraktion gehört, kann dir nicht schaden, alle anderen schon. Gestorben wird im "
+                "Lager der Fraktion wieder angefangen.",
                 UiColor::kTextDim, s);
 }
 
@@ -291,6 +305,27 @@ void Game::drawOptionsPage(const MenuArea& a) {
                 "Die Schatten nutzen Raytracing und brauchen eine passende GPU. Ohne sie bleibt die Welt "
                 "vollständig spielbar.",
                 UiColor::kTextDim, s);
+    cy += 2 * Overlay::lineHeight(s) * 1.3f + 24 * s;
+
+    // Steuerung: im Spiel gibt es keine Hinweise mehr, hier steht alles
+    cy = sectionTitle(o, x, cy, "Steuerung", s);
+    static constexpr std::pair<const char*, const char*> kControls[] = {
+        {"W A S D", "Laufen"},
+        {"Shift", "Sprinten (kostet Ausdauer)"},
+        {"Leertaste", "Springen (kostet Ausdauer)"},
+        {"Linksklick", "Angreifen bzw. Baum fällen"},
+        {"1 - 6", "Schnellleiste: Gegenstand anlegen"},
+        {"C", "Charakter und Tasche"},
+        {"Tab", "Spielerliste (online)"},
+        {"Esc", "Menü"},
+    };
+    const float lh = Overlay::lineHeight(s), keyW = 120 * s;
+    for (const auto& [key, action] : kControls) {
+        if (cy + lh > a.y + a.h - m) break; // kleines Fenster: lieber abschneiden als überlaufen
+        o.text(x, cy, key, UiColor::kText, s, true, FontStyle::Bold);
+        o.text(x + keyW, cy, action, UiColor::kTextDim, s);
+        cy += lh + 6 * s;
+    }
 
     if (msaa) cycleMsaa();
     if (shadows) toggleShadows();
@@ -488,8 +523,11 @@ void Game::drawCharacterScreen() {
     CharacterScreen::Info info{
         .name = nameInput_,
         .color = kPlayerColors[ownColorIndex()],
-        .subtitle = mode_ == Mode::Online ? std::format("{} · auf {}", raceDef(player_.race()).name, serverName_)
-                                          : std::format("{} · Lokales Spiel", raceDef(player_.race()).name),
+        .subtitle = mode_ == Mode::Online
+                        ? std::format("{} · {} · auf {}", raceDef(player_.race()).name, factionDef(ownFaction()).name,
+                                      serverName_)
+                        : std::format("{} · {} · Lokales Spiel", raceDef(player_.race()).name,
+                                      factionDef(ownFaction()).name),
     };
     if (mode_ == Mode::Online)
         for (const PlayerInfo& p : remotes_.roster())
@@ -519,7 +557,7 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
     if (character_.blend() < 0.3f) {
         // Ich-Perspektive: nur die Axt in der Hand, ohne Schatten (die eigene Figur sieht man ja auch nicht)
         shadowIndices_ = dynamicObjects_.indices.size();
-        appendFirstPersonTool(dynamicObjects_, firstPerson, pose);
+        if (!ownDead()) appendFirstPersonTool(dynamicObjects_, firstPerson, pose);
         return;
     }
     appendPlayerModel(dynamicObjects_, pose);
@@ -532,7 +570,7 @@ void Game::drawHud(const Camera& camera) {
     const float s = uiScale();
     const float H = (float)window_.clientHeight();
     Overlay& o = overlay_;
-    if (window_.input().isMouseCaptured()) drawNameTags(camera); // im Pausemenü nicht über dem Panel
+    if (inGameView()) drawNameTags(camera); // im Pausemenü nicht über dem Panel
 
     // oben links: FPS, darunter Verbindung
     std::string line1 = std::format("{} FPS", fps_.fps());
@@ -545,18 +583,12 @@ void Game::drawHud(const Camera& camera) {
     o.text(10 * s, 8 * s, line1, UiColor::kText, s);
     o.text(10 * s, 8 * s + lh, line2, mode_ == Mode::Online ? UiColor::kOk : UiColor::kTextDim, s);
 
-    // Steuerungshinweis in den ersten Sekunden
-    float hintAge = time_ - playingSince_;
-    if (hintAge < 10.0f && window_.input().isMouseCaptured()) {
-        float a = std::clamp(10.0f - hintAge, 0.0f, 1.0f);
-        std::string hint = mode_ == Mode::Online
-                               ? "WASD laufen · Shift sprinten · Leertaste springen · Linksklick Axt · C Charakter · Tab Spieler · Esc Menü"
-                               : "WASD laufen · Shift sprinten · Leertaste springen · Linksklick Axt · C Charakter · Esc Menü";
-        o.textCentered((float)window_.clientWidth() * 0.5f, H - 40 * s, hint, withAlpha(UiColor::kText, a), s);
-    }
-    if (window_.input().isMouseCaptured() && !character_.isOpen()) drawChopTarget(s);
+    // Die Steuerung steht unter Optionen im Hauptmenü, das Spiel bleibt frei von Hinweisen
+    if (inGameView() && !ownDead()) drawChopTarget(s);
+    drawHurtFlash();
 
     // unten rechts: Holz in der Tasche
+    float noticesBottom = H - 70 * s;
     if (const int wood = countItem(inventory_.view(), kItemWood); wood > 0 && character_.blend() < 0.5f) {
         const float W = (float)window_.clientWidth();
         const std::string text = std::format("{}", wood);
@@ -567,20 +599,43 @@ void Game::drawHud(const Camera& camera) {
         drawItemIcon(o, *findItem(kItemWood), x + 6 * s, y + 6 * s, px);
         o.text(x + icon + 14 * s, y + 6 * s + (icon - lh) * 0.5f, text, UiColor::kText, s);
     }
+    if (character_.blend() < 0.5f) noticesBottom = drawVitalsAndHotbar(s);
+    if (ownDead()) drawDeathScreen(s);
 
-    drawNotices();
+    drawNotices(noticesBottom);
     if (mode_ == Mode::Online && window_.input().isKeyDown(VK_TAB)) drawPlayerList();
 }
 
-// Fadenkreuz mit der Axt; zielt es auf einen Baum in Reichweite: Art und wie viele Hiebe noch fehlen
+// Fadenkreuz; zielt es auf einen Gegner in Reichweite: rot mit Namen, auf einen Baum (mit der Holzfälleraxt):
+// Art und wie viele Hiebe noch fehlen. Nach einem eigenen Treffer blitzt kurz ein Trefferzeichen auf.
 void Game::drawChopTarget(float s) {
-    if (inventory_.view().slots[kSlotTool] != kItemAxe) return;
     Overlay& o = overlay_;
     const float cx = (float)window_.clientWidth() * 0.5f, cy = (float)window_.clientHeight() * 0.5f;
-    const int target = forest_.findTarget(*world_, player_.state().feet, player_.camera().yaw);
-    const uint32_t color = target >= 0 ? 0xFFFFFFE0 : 0xFFFFFF70;
+    const float lh = Overlay::lineHeight(s);
+    const int enemy = findEnemy();
+    const bool axe = canChop(inventory_.view().slots[kSlotTool]);
+    const int target = enemy < 0 && axe ? forest_.findTarget(*world_, player_.state().feet, player_.camera().yaw) : -1;
+    const uint32_t color = enemy >= 0 ? 0xFF6A58F0 : target >= 0 ? 0xFFFFFFE0 : 0xFFFFFF70;
     o.rect(cx - 1 * s, cy - 5 * s, 2 * s, 10 * s, color);
     o.rect(cx - 5 * s, cy - 1 * s, 10 * s, 2 * s, color);
+    if (time_ - hitAt_ < 0.25f) { // vier kleine Ecken um das Kreuz
+        const float d = 9 * s, k = 4 * s, t = 2 * s;
+        for (float sx : {-1.0f, 1.0f})
+            for (float sy : {-1.0f, 1.0f}) {
+                o.rect(cx + sx * d - (sx < 0 ? 0 : k), cy + sy * d - t * 0.5f, k, t, 0xFFFFFFF0);
+                o.rect(cx + sx * d - t * 0.5f, cy + sy * d - (sy < 0 ? 0 : k), t, k, 0xFFFFFFF0);
+            }
+    }
+
+    if (enemy >= 0) {
+        for (const RemotePlayers::Shown& p : remotes_.shown()) {
+            if (p.id != enemy) continue;
+            o.textCentered(cx, cy + 22 * s, p.name, 0xFFB4A8FF, s, true, FontStyle::Bold);
+            o.textCentered(cx, cy + 22 * s + lh + 2 * s,
+                           std::format("{} · Linksklick: angreifen", factionDef(p.faction).name), UiColor::kTextDim, s);
+        }
+        return;
+    }
     if (target < 0) return;
 
     // In Hiebpunkten rechnen (Orcs hauen kräftiger), dem Spieler aber seine eigenen Hiebe zeigen
@@ -590,7 +645,6 @@ void Game::drawChopTarget(float s) {
     const int pending = mode_ == Mode::Online ? inventory_.pendingChops(target) * raceDef(race).chopPower : 0;
     const int damage = std::min(toughness, forest_.damage(target) + pending);
     const int left = hitsLeft(t, damage, race);
-    const float lh = Overlay::lineHeight(s);
     const float y = cy + 22 * s, w = 110 * s, h = 6 * s;
     o.textCentered(cx, y, treeSpeciesName(t), UiColor::kText, s);
     o.rect(cx - w * 0.5f - 1 * s, y + lh + 4 * s - 1 * s, w + 2 * s, h + 2 * s, 0x000000A0);
@@ -601,12 +655,94 @@ void Game::drawChopTarget(float s) {
     o.textCentered(cx, y + lh + h + 8 * s, hint, UiColor::kTextDim, s);
 }
 
+float Game::drawVitalsAndHotbar(float s) {
+    Overlay& o = overlay_;
+    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const Inventory& inv = inventory_.view();
+    const float px = 3 * s;                            // Pixel der Gegenstandssymbole
+    const float slot = kItemIconPixels * px + 10 * s;  // Kantenlänge eines Platzes
+    const float gap = 4 * s, handGap = 14 * s;
+    const float totalW = slot + handGap + kHotbarSlots * slot + (kHotbarSlots - 1) * gap;
+    const float x0 = std::round((W - totalW) * 0.5f), y = std::round(H - slot - 14 * s);
+    const float t = std::max(1.0f, s);
+
+    auto drawSlot = [&](float x, int invSlot, uint32_t border) {
+        o.rect(x, y, slot, slot, 0x0E121AD0);
+        o.outline(x, y, slot, slot, t, border);
+        const ItemDef* item = findItem(inv.slots[(size_t)invSlot]);
+        if (!item) return;
+        drawItemIcon(o, *item, x + 5 * s, y + 5 * s, px);
+        if (const int count = inv.count(invSlot); count > 1) {
+            const std::string text = std::format("{}", count);
+            o.text(x + slot - 4 * s - Overlay::textWidth(text, 0.8f * s), y + slot - Overlay::lineHeight(0.8f * s) - 2 * s,
+                   text, UiColor::kText, 0.8f * s);
+        }
+    };
+    // Links das Werkzeug in der Hand (golden umrandet), daneben die Plätze 1..6 der obersten Taschenreihe
+    drawSlot(x0, kSlotTool, UiColor::kAccent);
+    for (int i = 0; i < kHotbarSlots; ++i) {
+        const float x = x0 + slot + handGap + (float)i * (slot + gap);
+        drawSlot(x, kFirstBagSlot + i, UiColor::kPanelBorder);
+        o.text(x + 4 * s, y + 2 * s, std::format("{}", i + 1), UiColor::kTextDim, 0.8f * s);
+    }
+
+    // Darüber Leben (rot, mit Zahlen) und Ausdauer (golden) über die ganze Breite
+    const float healthH = 16 * s, staminaH = 6 * s;
+    const float staminaY = y - 8 * s - staminaH, healthY = staminaY - 3 * s - healthH;
+    const int maximum = std::max(1, ownMaxHealth());
+    const float health = std::clamp((float)ownHealth_ / (float)maximum, 0.0f, 1.0f);
+    const float stamina = (float)player_.state().stamina / (float)kMaxStamina;
+    o.rect(x0 - t, healthY - t, totalW + 2 * t, healthH + staminaH + 3 * s + 2 * t, 0x000000A8);
+    o.rect(x0, healthY, totalW * health, healthH, health < 0.3f ? 0xD0382EFF : 0xA8302AFF);
+    o.rect(x0, healthY, totalW * health, std::max(1.0f, 2 * s), 0xE0605080); // Glanzkante oben
+    o.rect(x0, staminaY, totalW * stamina, staminaH, stamina < 0.15f ? 0x9A7A3AFF : 0xD9A441FF);
+    o.textCentered(x0 + totalW * 0.5f, healthY + (healthH - Overlay::lineHeight(0.85f * s)) * 0.5f,
+                   std::format("{} / {}", std::max(0, ownHealth_), maximum), UiColor::kText, 0.85f * s, true,
+                   FontStyle::Bold);
+    return healthY - 10 * s;
+}
+
+void Game::drawDeathScreen(float s) {
+    Overlay& o = overlay_;
+    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    o.rect(0, 0, W, H, 0x24060490);
+    const float left = std::max(0.0f, kRespawnSeconds - (time_ - deadSince_));
+    float y = H * 0.36f;
+    o.textCentered(W * 0.5f, y, "Du bist gefallen", 0xF0D8D0FF, 3 * s, true, FontStyle::Title);
+    y += Overlay::lineHeight(3 * s) + 10 * s;
+    if (!killedBy_.empty()) {
+        o.textCentered(W * 0.5f, y, std::format("Besiegt von {}", killedBy_), UiColor::kText, s);
+        y += Overlay::lineHeight(s) + 6 * s;
+    }
+    o.textCentered(W * 0.5f, y,
+                   left > 0.05f ? std::format("Wiederbelebung im Lager von {} in {} s", factionDef(ownFaction()).name,
+                                              (int)std::ceil(left))
+                                : std::string("Wiederbelebung ..."),
+                   UiColor::kTextDim, s);
+}
+
+// Roter Rand nach einem Treffer, blasser Dauerrand bei wenig Leben
+void Game::drawHurtFlash() {
+    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float flash = std::clamp(1.0f - (time_ - hurtAt_) / 0.5f, 0.0f, 1.0f);
+    const float low = ownDead() ? 0.0f
+                                : std::clamp(1.0f - (float)ownHealth_ / (0.3f * (float)std::max(1, ownMaxHealth())),
+                                             0.0f, 1.0f) * (0.35f + 0.15f * std::sin(time_ * 4.0f));
+    const float a = std::max(flash, low);
+    if (a <= 0.01f) return;
+    const uint32_t edge = 0x9A100000u | (uint32_t)(a * 150.0f);
+    const float w = W * 0.16f;
+    overlay_.gradientH(0, 0, w, H, edge, edge & 0xFFFFFF00u, 16);
+    overlay_.gradientH(W - w, 0, w, H, edge & 0xFFFFFF00u, edge, 16);
+}
+
 void Game::drawNameTags(const Camera& camera) {
     const float s = uiScale();
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
 
     for (const RemotePlayers::Shown& p : remotes_.shown()) {
+        if (p.health <= 0) continue; // Tote sind bis zur Wiederbelebung verschwunden
         Vec3 tag = p.feet + Vec3{0, kNameTagHeight, 0};
         float dist = length(tag - camera.position);
         if (dist > kNameTagRange) continue;
@@ -616,10 +752,18 @@ void Game::drawNameTags(const Camera& camera) {
         float alpha = std::clamp((kNameTagRange - dist) / 15.0f, 0.0f, 1.0f);
         float tw = Overlay::textWidth(p.name, s);
         float lh = Overlay::lineHeight(s);
-        float bx = sx - tw * 0.5f - 5 * s, by = sy - lh - 3 * s;
-        overlay_.rect(bx, by, tw + 10 * s, lh + 4 * s, withAlpha(0x00000080, alpha));
-        overlay_.rect(bx, by + lh + 4 * s, tw + 10 * s, std::max(1.0f, 2 * s), rgbToRgba(p.color, (uint32_t)(alpha * 255)));
-        overlay_.text(sx - tw * 0.5f, by + 2 * s, p.name, withAlpha(UiColor::kText, alpha), s);
+        // Kante in der Fraktionsfarbe, Gegner mit rötlichem Namen; darunter das Leben
+        const bool enemy = canDamage(ownFaction(), p.faction);
+        const float bw = std::max(tw, 50 * s) + 10 * s;
+        float bx = sx - bw * 0.5f, by = sy - lh - 3 * s;
+        overlay_.rect(bx, by, bw, lh + 4 * s, withAlpha(0x00000080, alpha));
+        overlay_.rect(bx, by + lh + 4 * s, bw, std::max(1.0f, 2 * s),
+                      rgbToRgba(factionDef(p.faction).color, (uint32_t)(alpha * 255)));
+        overlay_.text(sx - tw * 0.5f, by + 2 * s, p.name, withAlpha(enemy ? 0xFFC4B8FF : UiColor::kText, alpha), s);
+        const float hy = by + lh + 4 * s + std::max(1.0f, 2 * s) + 2 * s, hh = std::max(2.0f, 3 * s);
+        const float frac = std::clamp((float)p.health / (float)std::max(1, p.maxHealth), 0.0f, 1.0f);
+        overlay_.rect(bx, hy, bw, hh, withAlpha(0x000000A0, alpha));
+        overlay_.rect(bx, hy, bw * frac, hh, withAlpha(enemy ? 0xC8402EFF : 0x5FA85AFF, alpha));
     }
 }
 
@@ -628,7 +772,7 @@ void Game::drawPlayerList() {
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     const auto& roster = remotes_.roster();
     const float lh = Overlay::lineHeight(s), rowH = lh + 8 * s;
-    const float pw = std::min(W - 32 * s, 360 * s);
+    const float pw = std::min(W - 32 * s, 420 * s);
     const float ph = 54 * s + rowH * (float)roster.size();
     const float px = (W - pw) * 0.5f, py = std::max(16 * s, (H - ph) * 0.35f);
     panel(overlay_, px, py, pw, ph, s);
@@ -643,18 +787,17 @@ void Game::drawPlayerList() {
         if (me) overlay_.rect(px + 6 * s, y - 2 * s, pw - 12 * s, rowH - 2 * s, 0xFFFFFF14);
         overlay_.rect(px + 14 * s, y + 2 * s, lh - 4 * s, lh - 4 * s, rgbToRgba(kPlayerColors[p.color % kPlayerColorCount]));
         overlay_.text(px + 14 * s + lh + 4 * s, y, me ? p.name + "  (du)" : p.name, UiColor::kText, s);
-        const char* race = raceDef(p.race).name;
+        const std::string race = std::format("{} · {}", factionDef(p.faction).name, raceDef(p.race).name);
         overlay_.text(px + pw - 14 * s - Overlay::textWidth(race, s), y, race, UiColor::kTextDim, s);
         y += rowH;
     }
 }
 
-void Game::drawNotices() {
+void Game::drawNotices(float bottom) {
     std::erase_if(notices_, [&](const Notice& n) { return n.until < time_; });
     const float s = uiScale();
-    const float H = (float)window_.clientHeight();
     const float lh = Overlay::lineHeight(s);
-    float y = H - 70 * s - lh * (float)notices_.size();
+    float y = bottom - (lh + 6 * s) * (float)notices_.size();
     for (const Notice& n : notices_) {
         float a = std::clamp(n.until - time_, 0.0f, 1.0f);
         float tw = Overlay::textWidth(n.text, s);

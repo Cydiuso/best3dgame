@@ -13,7 +13,7 @@ uint32_t timeMs(double now) { return (uint32_t)(uint64_t)(now * 1000.0); }
 } // namespace
 
 bool NetClient::connect(std::string_view address, std::string_view playerName, std::string_view playerKey, Race race,
-                        double now) {
+                        Faction faction, double now) {
     disconnect();
     error_.clear();
     addressText_ = std::string(address);
@@ -33,6 +33,7 @@ bool NetClient::connect(std::string_view address, std::string_view playerName, s
     connectMsg_.name = sanitizeName(playerName);
     connectMsg_.playerKey = std::string(playerKey);
     connectMsg_.race = race;
+    connectMsg_.faction = faction;
     status_ = Status::Connecting;
     connectStarted_ = now;
     lastConnectSent_ = now;
