@@ -207,6 +207,8 @@ set(SOURCES
   src/renderer/passes/GrassRenderer.cpp
   src/renderer/passes/TerrainRenderer.cpp
   src/renderer/passes/TerrainTextures.cpp
+  src/renderer/image/ImageFile.cpp
+  src/renderer/image/ImageFile.h
   src/renderer/passes/CloudRenderer.cpp
   src/renderer/passes/ParticleRenderer.cpp
   src/renderer/passes/GrassRenderer.h
@@ -287,7 +289,13 @@ endif()
 add_executable(best3dgame ${SOURCES} ${SHADER_INCS})
 apply_project_options(best3dgame)
 target_include_directories(best3dgame PRIVATE ${SHADER_OUT})
+# stb_image (Bilddateien lesen, gemeinfrei, eine Header-Datei): als SYSTEM, damit seine Warnungen nicht stören
+target_include_directories(best3dgame SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
 target_link_libraries(best3dgame PRIVATE b3d_server Vulkan::Vulkan)
+# Bodentexturen (assets/terrain, ambientCG) neben das Programm: textures/terrain
+add_custom_command(TARGET best3dgame POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/terrain
+          $<TARGET_FILE_DIR:best3dgame>/textures/terrain)
 
 if(WIN32)
   target_compile_definitions(best3dgame PRIVATE VK_USE_PLATFORM_WIN32_KHR)

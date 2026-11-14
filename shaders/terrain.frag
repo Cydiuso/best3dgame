@@ -52,7 +52,7 @@ struct Ground {
 };
 
 // Eine Projektion: uv in m, Ableitungen fürs Filtern vorab (die Zugriffe stehen in Verzweigungen).
-// Gegen sichtbare Wiederholung gibt es zwei Lesarten der Kachel: normal und 0,41-fach skaliert und verschoben (die
+// Gegen sichtbare Wiederholung gibt es zwei Lesarten der Kachel: normal und 0,73-fach skaliert und verschoben (die
 // beiden Raster liegen nie übereinander; gedreht wäre noch besser, kostet mit anisotroper Filterung aber ~0,5 ms). Großflächiges
 // Rauschen (pick, 0..1) teilt die Fläche in Flecken mit der einen oder anderen; nur im schmalen Übergang werden beide
 // gelesen und nach der Höhe in der Kachel gemischt (die Grenze folgt Kieseln und Halmen statt zu verwischen).
@@ -69,7 +69,7 @@ void addProjection(inout Ground g, int layer, vec2 uv, vec2 dx, vec2 dy, float w
         t = textureGrad(uGroundNormal, coord, dx * s, dy * s).rg * 2.0 - 1.0;
     }
     if (sel > 0.001) {
-        float s2 = s * 0.41;
+        float s2 = s * 0.73;
         vec3 coord2 = vec3(uv * s2 + vec2(0.37, 0.71), float(layer));
         vec4 a2 = textureGrad(uGroundAlbedo, coord2, dx * s2, dy * s2);
         vec2 t2 = textureGrad(uGroundNormal, coord2, dx * s2, dy * s2).rg * 2.0 - 1.0;

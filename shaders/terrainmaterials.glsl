@@ -12,9 +12,10 @@ const int kMatSnow = 5;    // Schnee
 const int kMatMud = 6;     // Uferschlamm
 const int kMatCount = 7;
 
-// Kantenlänge einer Kachel in m (512 Pixel)
-const float kMatTile[kMatCount] = float[kMatCount](3.0, 3.0, 4.0, 12.0, 4.0, 6.0, 3.0);
-// Höhe 0..1 in der Textur entspricht so vielen m (für die Normalen beim Backen)
+// Kantenlänge einer Kachel in m (1024 Pixel): so groß wie die Vorlagen von ambientCG (assets/terrain/QUELLEN.txt),
+// wo angegeben; Fels etwas größer, damit die Schichtung zu den Bergen passt
+const float kMatTile[kMatCount] = float[kMatCount](1.6, 2.5, 2.0, 5.0, 1.6, 3.0, 1.6);
+// Höhe 0..1 in der Textur entspricht so vielen m (nur für die Normalen beim Backen; Dateien bringen eigene Normalen)
 const float kMatDepth[kMatCount] = float[kMatCount](0.03, 0.035, 0.025, 0.35, 0.1, 0.06, 0.015);
 
 #endif

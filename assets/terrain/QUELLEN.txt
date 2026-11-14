@@ -1,0 +1,13 @@
+Bodentexturen von ambientCG (https://ambientcg.com), Lizenz CC0 1.0 (gemeinfrei, keine Namensnennung nötig).
+Je Material Farbe (Color), Normale (NormalGL) und Höhe (Displacement), 1K, als JPG (Qualität 90) neu gespeichert.
+
+meadow  Wiese       Grass004   https://ambientcg.com/view?id=Grass004
+dirt    Erde        Ground106  https://ambientcg.com/view?id=Ground106
+forest  Waldboden   Ground023  https://ambientcg.com/view?id=Ground023
+rock    Fels        Rock051    https://ambientcg.com/view?id=Rock051
+scree   Geröll      Gravel023  https://ambientcg.com/view?id=Gravel023
+snow    Schnee      Snow010A   https://ambientcg.com/view?id=Snow010A
+mud     Schlamm     Ground048  https://ambientcg.com/view?id=Ground048
+
+Fehlt eine Datei, backt das Spiel das Material selbst (shaders/terrainbake.frag).
+Eigene Texturen: gleiche Namen, quadratisch (wird auf 1024² gebracht), Normale im OpenGL-Format (+Y oben).

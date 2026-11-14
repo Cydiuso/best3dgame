@@ -13,7 +13,8 @@ Code, Kommentare, Logs und Oberfläche sind **auf Deutsch**. Für Nutzer siehe [
    beiden Plattformen gibt (`std::filesystem`, `std::chrono`, `std::thread`, Vulkan ohne Plattform-Extensions).
    Plattformcode nur, wo es nicht anders geht – dann gekapselt (`core/System`, `platform/Window*`,
    `net/Socket`) und mit `#ifdef _WIN32` beide Zweige vollständig. Keine neuen Abhängigkeiten ohne Rückfrage;
-   unter Linux gibt es bisher nur SDL3, FreeType, fontconfig.
+   unter Linux gibt es bisher nur SDL3, FreeType, fontconfig; dazu stb_image (third_party/stb, eine Header-Datei,
+   gemeinfrei) zum Lesen von Bilddateien.
 3. **Verständlich für Menschen.** Klare Namen, kurze Funktionen, Kommentare erklären das *Warum* und Einheiten
    (m, s, Bogenmaß). Kein Trick-Code ohne Erklärung. Stil der vorhandenen Dateien übernehmen.
 4. **Performance muss immer gut sein.** Ziel: deutlich unter 16 ms pro Frame auch auf Mittelklasse-GPUs,
@@ -130,9 +131,11 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
                ein instanzierter Draw, vormultipliziertes Alpha, Nebel liest die Tiefe aus SceneCopy (Soft Particles)
                TerrainRenderer: CDLOD-Quadtree bis zum Horizont, Höhen liest terrain.vert aus zwei Storage-Buffern
                (Set 2, shaders/terrain.glsl), Morphen gegen Risse; Normale je Pixel aus Normalen-Gittern.
-               TerrainTextures: Bodenmaterialien (Wiese, Erde, Waldboden, Fels, Geröll, Schnee, Schlamm) beim Start
-               auf der GPU gebacken (terrainbake.frag, terrainmaterials.glsl), Textur-Arrays mit Mipmaps; terrain.frag
-               legt fest, wo welches liegt (großräumige Farbe), die Kacheln liefern nur das Detail, Übergänge nach Höhe. TreeRenderer: Suche im 64-m-Raster, ab 300 m Bäume nur als Bild
+               TerrainTextures: Bodenmaterialien (Wiese, Erde, Waldboden, Fels, Geröll, Schnee, Schlamm) aus
+               textures/terrain/*.jpg neben dem Programm (Quelle assets/terrain, ambientCG CC0, siehe QUELLEN.txt; CMake
+               kopiert sie), fehlende werden gebacken (terrainbake.frag); Textur-Arrays 1024² mit Mipmaps; terrain.frag
+               legt fest, wo welches liegt (großräumige Farbe), die Kacheln liefern nur das Detail, Übergänge nach Höhe.
+               TreeRenderer: Suche im 64-m-Raster, ab 300 m Bäume nur als Bild
                (treefar.*, alle Bäume fest im GPU-Speicher). CloudRenderer: volumetrische Wolken in 1/4 Auflösung
                (clouds.frag, zwischen den Durchgängen), tiefenrichtig ins Bild gemischt (cloudcomposite.frag);
                Wolkenschatten über sunVisibility() (common.glsl cloudShade)

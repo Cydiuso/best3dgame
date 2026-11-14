@@ -57,6 +57,10 @@ einen Ordner `sounds/` neben dem Programm; eine Datei ersetzt die gleichnamige A
 bis `axt_holz_4.wav`, `schritt_1.wav` … `schritt_6.wav` oder `wind.wav`. Die Namen stehen in `src/audio/SoundBank.cpp`.
 Windows gibt den Ton über WASAPI aus, Linux über SDL3 (PipeWire/PulseAudio).
 
+Die Bodentexturen liegen in `textures/terrain/` neben dem Programm (Fotoscans von [ambientCG](https://ambientcg.com),
+CC0, Liste in `assets/terrain/QUELLEN.txt`). Eigene Bilder mit gleichem Namen (1024², Normalen im OpenGL-Format)
+ersetzen sie; fehlt eine Datei, erzeugt das Spiel das Material selbst.
+
 ### Rassen
 
 Unter **Charakter** im Hauptmenü wählst du die Rasse per Klick auf ihre Karte:

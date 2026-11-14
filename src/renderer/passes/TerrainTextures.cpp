@@ -5,7 +5,14 @@
 #include <chrono>
 #include <vector>
 
+#include <cstring>
+#include <format>
+#include <thread>
+
 #include "core/Log.h"
+#include "core/System.h"
+#include "renderer/image/ImageFile.h"
+#include "renderer/vulkan/Buffer.h"
 #include "renderer/vulkan/Pipeline.h"
 #include "renderer/vulkan/VkCheck.h"
 #include "renderer/vulkan/VulkanContext.h"
@@ -18,6 +25,9 @@ const uint32_t kBakeVertSpv[] = {
 const uint32_t kBakeFragSpv[] = {
 #include "terrainbake.frag.inc"
 };
+
+// Dateinamen je Material (Reihenfolge = terrainmaterials.glsl)
+const char* const kNames[TerrainTextures::kLayers] = {"meadow", "dirt", "forest", "rock", "scree", "snow", "mud"};
 
 constexpr uint32_t kMipLevels = std::bit_width(TerrainTextures::kSize); // 512 -> 10 Stufen bis 1x1
 
@@ -89,7 +99,10 @@ void TerrainTextures::create(const VulkanContext& ctx) {
     const auto start = std::chrono::steady_clock::now();
     createTexture(ctx, albedo_, VK_FORMAT_R8G8B8A8_SRGB);
     createTexture(ctx, normal_, VK_FORMAT_R8G8_UNORM);
-    bake(ctx);
+    const std::vector<LayerImages> files = loadFiles();
+    fill(ctx, files);
+    int loaded = 0;
+    for (const LayerImages& l : files) loaded += l.albedo.empty() ? 0 : 1;
 
     const float anisotropy = ctx.maxAnisotropy();
     const VkSamplerCreateInfo samplerInfo{
@@ -106,16 +119,51 @@ void TerrainTextures::create(const VulkanContext& ctx) {
     };
     VK_CHECK(vkCreateSampler(ctx.device(), &samplerInfo, nullptr, &sampler_));
     const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-    logInfo("Bodentexturen gebacken in {:.0f} ms ({} Materialien, {}², anisotrop {:.0f}x)", ms, kLayers, kSize,
-            anisotropy);
+    logInfo("Bodentexturen in {:.0f} ms: {} aus Dateien, {} gebacken ({}², anisotrop {:.0f}x)", ms, loaded,
+            (int)kLayers - loaded, kSize, anisotropy);
 }
 
-void TerrainTextures::bake(const VulkanContext& ctx) {
+std::vector<TerrainTextures::LayerImages> TerrainTextures::loadFiles() {
+    // Je Material ein Thread (JPGs dekodieren dauert je Datei einige 10 ms)
+    std::vector<LayerImages> layers(kLayers);
+    const std::filesystem::path dir = executableDir() / "textures" / "terrain";
+    std::vector<std::thread> pool;
+    for (uint32_t i = 0; i < kLayers; ++i)
+        pool.emplace_back([&, i] {
+            const ImageFile color = loadImageFile(dir / std::format("{}_color.jpg", kNames[i]), 3);
+            const ImageFile normal = loadImageFile(dir / std::format("{}_normal.jpg", kNames[i]), 3);
+            const ImageFile height = loadImageFile(dir / std::format("{}_height.jpg", kNames[i]), 1);
+            auto fits = [](const ImageFile& f) { return f.valid() && f.width == (int)kSize && f.height == (int)kSize; };
+            if (!fits(color) || !fits(normal) || !fits(height)) return; // dann backen
+            LayerImages& l = layers[i];
+            const size_t pixels = (size_t)kSize * kSize;
+            l.albedo.resize(pixels * 4);
+            l.normal.resize(pixels * 2);
+            for (size_t p = 0; p < pixels; ++p) {
+                l.albedo[p * 4 + 0] = color.pixels[p * 3 + 0];
+                l.albedo[p * 4 + 1] = color.pixels[p * 3 + 1];
+                l.albedo[p * 4 + 2] = color.pixels[p * 3 + 2];
+                l.albedo[p * 4 + 3] = height.pixels[p];
+                // Normale im OpenGL-Format (+Y = im Bild nach oben); hier zeigt y wie die Bildzeilen nach unten
+                l.normal[p * 2 + 0] = normal.pixels[p * 3 + 0];
+                l.normal[p * 2 + 1] = (uint8_t)(255 - normal.pixels[p * 3 + 1]);
+            }
+        });
+    for (std::thread& t : pool) t.join();
+    for (uint32_t i = 0; i < kLayers; ++i)
+        if (layers[i].albedo.empty())
+            logInfo("Bodentextur {} fehlt oder ist nicht {}² ({}) - wird gebacken", kNames[i], kSize, dir.string());
+    return layers;
+}
+
+void TerrainTextures::fill(const VulkanContext& ctx, const std::vector<LayerImages>& files) {
     VkDevice device = ctx.device();
     const VkPipelineLayout layout = createPipelineLayout(device, sizeof(BakeConstants));
-    VkPipeline pipelines[2];
+    VkPipeline pipelines[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
     Texture* targets[2] = {&albedo_, &normal_};
-    for (int mode = 0; mode < 2; ++mode)
+    // Backen nur, wenn eine Datei fehlt (der Treiber übersetzt den großen Back-Shader beim ersten Mal ~2 s lang)
+    const bool anyBake = std::ranges::any_of(files, [](const LayerImages& l) { return l.albedo.empty(); });
+    for (int mode = 0; mode < 2 && anyBake; ++mode)
         pipelines[mode] = createGraphicsPipeline(device, {
             .vertexSpirv = kBakeVertSpv,
             .fragmentSpirv = kBakeFragSpv,
@@ -136,16 +184,53 @@ void TerrainTextures::bake(const VulkanContext& ctx) {
             VK_CHECK(vkCreateImageView(device, &view, nullptr, &layerViews.emplace_back()));
         }
 
+    // Dateien in einen Zwischenpuffer: je Ebene erst Farbe, dann Normale
+    VkDeviceSize stagingSize = 0;
+    for (const LayerImages& l : files) stagingSize += l.albedo.size() + l.normal.size();
+    GpuBuffer staging;
+    std::vector<VkDeviceSize> albedoOffset(kLayers), normalOffset(kLayers);
+    if (stagingSize > 0) {
+        staging = createBuffer(ctx, stagingSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                               VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        void* mapped = nullptr;
+        VK_CHECK(vkMapMemory(device, staging.memory, 0, stagingSize, 0, &mapped));
+        VkDeviceSize offset = 0;
+        for (uint32_t i = 0; i < kLayers; ++i) {
+            if (files[i].albedo.empty()) continue;
+            albedoOffset[i] = offset;
+            memcpy((uint8_t*)mapped + offset, files[i].albedo.data(), files[i].albedo.size());
+            offset += files[i].albedo.size();
+            normalOffset[i] = offset;
+            memcpy((uint8_t*)mapped + offset, files[i].normal.data(), files[i].normal.size());
+            offset += files[i].normal.size();
+        }
+        vkUnmapMemory(device, staging.memory);
+    }
+
     ctx.immediateSubmit([&](VkCommandBuffer cmd) {
         const VkExtent2D extent{kSize, kSize};
         const VkViewport viewport{.width = (float)kSize, .height = (float)kSize, .maxDepth = 1.0f};
         const VkRect2D scissor{.extent = extent};
         for (int mode = 0; mode < 2; ++mode) {
             const Texture& t = *targets[mode];
-            barrier(cmd, t.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, 1,
-                    VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+            // Ebenen aus Dateien kopieren
+            barrier(cmd, t.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, 1,
+                    VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
             for (uint32_t layer = 0; layer < kLayers; ++layer) {
+                if (files[layer].albedo.empty()) continue;
+                const VkBufferImageCopy copy{
+                    .bufferOffset = mode == 0 ? albedoOffset[layer] : normalOffset[layer],
+                    .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, layer, 1},
+                    .imageExtent = {kSize, kSize, 1},
+                };
+                vkCmdCopyBufferToImage(cmd, staging.buffer, t.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+            }
+            // Die übrigen backen
+            barrier(cmd, t.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, 1,
+                    VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+            for (uint32_t layer = 0; layer < kLayers; ++layer) {
+                if (!files[layer].albedo.empty()) continue;
                 const VkRenderingAttachmentInfo color{
                     .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
                     .imageView = layerViews[(size_t)mode * kLayers + layer],
@@ -197,6 +282,7 @@ void TerrainTextures::bake(const VulkanContext& ctx) {
         }
     });
 
+    destroyBuffer(device, staging);
     for (VkImageView v : layerViews) vkDestroyImageView(device, v, nullptr);
     for (VkPipeline p : pipelines) vkDestroyPipeline(device, p, nullptr);
     vkDestroyPipelineLayout(device, layout, nullptr);
