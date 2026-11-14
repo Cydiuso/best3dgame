@@ -24,7 +24,8 @@ enum class TerrainPass : uint8_t { Main, Probe, Count };
 //   nur unterschiedlich groß. Nahe der Kamera kleine Knoten (64 m, alle 2 m ein Punkt), weit weg große (bis 16 km).
 //   Die CPU wählt pro Frame die Knoten (einige hundert, mit Sichtkegel-Test über die Höhe min/max je Knoten).
 // - Die Höhe liest der Vertex-Shader selbst aus zwei Gittern im GPU-Speicher (terrain.vert): fein im Tal, grob
-//   für die Berge. Normalen ebenfalls dort.
+//   für die Berge. Die Normale liest der Fragment-Shader je Pixel aus zwei Normalen-Gittern (terrain.frag): so zeigt
+//   die Beleuchtung Rippen und Rinnen auch dort, wo die Eckpunkte in der Ferne weit auseinanderliegen.
 // - Gegen Risse und Springen: Gegen Ende seines Bereichs zieht jeder Knoten seine Zwischenpunkte stufenlos auf das
 //   Raster der nächsten, groberen Stufe ("Morphen"). An der Grenze passen beide Stufen dann genau aufeinander.
 //
@@ -34,7 +35,7 @@ public:
     static constexpr int   kPatch = 32;        // Quadrate je Kante eines Knotens
     static constexpr float kLeafSize = 64.0f;  // m, kleinster Knoten (alle 2 m ein Punkt)
     static constexpr int   kLevels = 9;        // 64 m .. 16384 m
-    static constexpr float kLodRange = 256.0f; // m, so weit reicht Stufe 0; jede Stufe doppelt so weit
+    static constexpr float kLodRange = 384.0f; // m, so weit reicht Stufe 0; jede Stufe doppelt so weit
 
     void init(VkDevice device); // Descriptor-Set-Layout (Set 2: Höhengitter)
     void destroy(VkDevice device);
@@ -73,7 +74,8 @@ private:
     VkDescriptorSet       set_ = VK_NULL_HANDLE;
     VkPipeline            pipeline_ = VK_NULL_HANDLE;
 
-    GpuBuffer detailHeights_, detailInfo_, coarseHeights_;
+    static constexpr uint32_t kBuffers = 6; // Set 2: Höhen, Infos, Normalen (TerrainData, shaders/terrain.glsl)
+    GpuBuffer data_[kBuffers];
     GpuBuffer patchVertices_, patchIndices_;
     uint32_t  patchIndexCount_ = 0;
     std::array<DynamicBuffer, (size_t)TerrainPass::Count> instances_{

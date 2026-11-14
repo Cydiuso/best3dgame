@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <thread>
 
 #include "core/Log.h"
 #include "math/Noise.h"
@@ -60,6 +61,62 @@ Vec3 Terrain::normalAt(float x, float z, float eps) const {
     return normalize(Vec3{hl - hr, 2.0f * eps, hd - hu});
 }
 
+namespace {
+
+// Zeilen 0..rows-1 auf alle Kerne verteilt (Ergebnis unabhängig davon, wer welche Zeile rechnet)
+template <typename RowFn>
+void forRowsParallel(int rows, const RowFn& row) {
+    const int threads = (int)std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
+    std::vector<std::thread> pool;
+    for (int t = 0; t < threads; ++t)
+        pool.emplace_back([&row, rows, t, threads] {
+            for (int iz = t; iz < rows; iz += threads) row(iz);
+        });
+    for (std::thread& t : pool) t.join();
+}
+
+// Normale je Gitterpunkt aus den Nachbarhöhen (Ableitung über zwei Abstände), gepackt wie in TerrainData
+std::vector<uint32_t> gridNormals(const std::vector<float>& heights, int side, float spacing) {
+    std::vector<uint32_t> normals(heights.size());
+    auto at = [&](int x, int z) {
+        return heights[(size_t)std::clamp(z, 0, side - 1) * side + std::clamp(x, 0, side - 1)];
+    };
+    auto snorm = [](float v) { return (uint32_t)(uint16_t)(int16_t)std::lround(std::clamp(v, -1.0f, 1.0f) * 32767.0f); };
+    forRowsParallel(side, [&](int iz) {
+        for (int ix = 0; ix < side; ++ix) {
+            const Vec3 n = normalize(Vec3{at(ix - 1, iz) - at(ix + 1, iz), 2.0f * spacing, at(ix, iz - 1) - at(ix, iz + 1)});
+            normals[(size_t)iz * side + ix] = snorm(n.x) | (snorm(n.z) << 16);
+        }
+    });
+    return normals;
+}
+
+// Mulde oder Grat je Gitterpunkt: wie weit die Umgebung (Ringe in 2 und 6 Punkten Abstand) im Mittel höher liegt.
+// Mulden sammeln im Shader Geröll, Gras und Schnee und liegen dunkler, Grate sind felsig und hell – das gliedert
+// die Hänge auch dort, wo feine Muster längst zu klein sind. Gepackt wie TerrainData::coarseCavity.
+std::vector<uint32_t> gridCavity(const std::vector<float>& heights, int side) {
+    std::vector<uint32_t> packed((heights.size() + 3) / 4, 0);
+    auto at = [&](int x, int z) {
+        return heights[(size_t)std::clamp(z, 0, side - 1) * side + std::clamp(x, 0, side - 1)];
+    };
+    auto ring = [&](int x, int z, int r) {
+        return (at(x - r, z) + at(x + r, z) + at(x, z - r) + at(x, z + r) + at(x - r, z - r) + at(x + r, z + r) +
+                at(x - r, z + r) + at(x + r, z - r)) * 0.125f;
+    };
+    std::vector<uint8_t> bytes(heights.size());
+    forRowsParallel(side, [&](int iz) {
+        for (int ix = 0; ix < side; ++ix) {
+            const float h = at(ix, iz);
+            const float cavity = (ring(ix, iz, 2) - h) * 1.0f + (ring(ix, iz, 6) - h) * 0.4f; // m
+            bytes[(size_t)iz * side + ix] = (uint8_t)std::clamp(128.0f + cavity * 4.0f, 0.0f, 255.0f);
+        }
+    });
+    for (size_t i = 0; i < bytes.size(); ++i) packed[i / 4] |= (uint32_t)bytes[i] << (8 * (i % 4));
+    return packed;
+}
+
+} // namespace
+
 TerrainData Terrain::buildRenderData(const OcclusionMap& occlusion) const {
     TerrainData data;
     data.detailStride = (int)(2.0f * kDetailHalfSize / kDetailSpacing) + 1;
@@ -67,7 +124,7 @@ TerrainData Terrain::buildRenderData(const OcclusionMap& occlusion) const {
     const int stride = data.detailStride;
     data.detailHeights.resize((size_t)stride * stride);
     data.detailInfo.resize((size_t)stride * stride);
-    for (int iz = 0; iz < stride; ++iz)
+    forRowsParallel(stride, [&](int iz) {
         for (int ix = 0; ix < stride; ++ix) {
             const float x = -kDetailHalfSize + (float)ix * kDetailSpacing, z = -kDetailHalfSize + (float)iz * kDetailSpacing;
             const float h = heightAt(x, z);
@@ -80,15 +137,21 @@ TerrainData Terrain::buildRenderData(const OcclusionMap& occlusion) const {
             data.detailHeights[i] = h;
             data.detailInfo[i] = (uint32_t)(occlusion.at(ix, iz) * 255.0f + 0.5f) | ((uint32_t)(shore * 255.0f + 0.5f) << 8);
         }
+    });
+    data.detailNormals = gridNormals(data.detailHeights, stride, kDetailSpacing);
 
     // Grobes Gitter: die volle Höhe an den Punkten der Heightmap (auch die kleinen Hügel, damit beide Gitter am
     // Rand des feinen zusammenpassen)
-    data.coarseCells = Heightmap::kCells;
-    data.coarseHeights.resize((size_t)data.coarseCells * data.coarseCells);
-    for (int iz = 0; iz < data.coarseCells; ++iz)
-        for (int ix = 0; ix < data.coarseCells; ++ix)
-            data.coarseHeights[(size_t)iz * data.coarseCells + ix] =
+    const int cells = Heightmap::kCells;
+    data.coarseCells = cells;
+    data.coarseHeights.resize((size_t)cells * cells);
+    forRowsParallel(cells, [&](int iz) {
+        for (int ix = 0; ix < cells; ++ix)
+            data.coarseHeights[(size_t)iz * cells + ix] =
                 heightAt(-kHalfSize + (float)ix * Heightmap::kSpacing, -kHalfSize + (float)iz * Heightmap::kSpacing);
+    });
+    data.coarseNormals = gridNormals(data.coarseHeights, cells, Heightmap::kSpacing);
+    data.coarseCavity = gridCavity(data.coarseHeights, cells);
     return data;
 }
 

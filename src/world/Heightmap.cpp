@@ -120,7 +120,17 @@ float Heightmap::formula(float x, float z) const {
     const float peaks = std::pow(shape, 2.2f) * 2600.0f * ranges;
     // Der Fuß steigt mit der Entfernung an: hinten liegen die Täler höher, die Ketten wirken gestaffelt
     const float base = 80.0f + 220.0f * smoothstep(1000.0f, 6000.0f, r);
-    return foothills + mountains * (base + peaks);
+
+    // Feinere Formen auf den Bergen, je höher desto kräftiger (am Fuß und im Tal ruhig):
+    // - Felsrippen und Grate: Grat-Rauschen (~500 m bis ~60 m), scharfe Kämme
+    // - Runsen: umgedrehtes Grat-Rauschen (~320 m bis ~40 m) schneidet V-förmige Rinnen ein
+    // - Buckel: erodiertes Rauschen bis ~30 m (an steilen Stellen glatter)
+    const float rugged = smoothstep(40.0f, 600.0f, peaks);
+    const float crags = (ridgedNoise(x / 500.0f, z / 500.0f, seed_ + 506, 4) - 0.4f) * 200.0f;
+    const float gullies = (ridgedNoise(z / 320.0f, -x / 320.0f, seed_ + 508, 4) - 0.4f) * -120.0f;
+    const float bumps = erodedNoise(x / 260.0f, z / 260.0f, seed_ + 507, 4) * 40.0f;
+    const float detail = rugged * (crags + gullies + bumps) + smoothstep(0.0f, 150.0f, peaks) * bumps * 0.5f;
+    return foothills + mountains * (base + peaks + detail);
 }
 
 float Heightmap::at(int ix, int iz) const {

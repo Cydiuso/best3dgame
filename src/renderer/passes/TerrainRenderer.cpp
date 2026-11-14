@@ -42,20 +42,21 @@ float distanceToBox(const Vec3& p, const Vec3& lo, const Vec3& hi) {
 } // namespace
 
 void TerrainRenderer::init(VkDevice device) {
-    // Set 2: feine Höhen, feine Bodeninfos, grobe Höhen (nur gelesen, im Vertex-Shader)
-    VkDescriptorSetLayoutBinding bindings[3];
-    for (uint32_t i = 0; i < 3; ++i)
+    // Set 2 (shaders/terrain.glsl, nur gelesen): feine Höhen, feine Bodeninfos, grobe Höhen, feine und grobe Normalen,
+    // Mulden/Grate
+    VkDescriptorSetLayoutBinding bindings[kBuffers];
+    for (uint32_t i = 0; i < kBuffers; ++i)
         bindings[i] = {.binding = i,
                        .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                        .descriptorCount = 1,
-                       .stageFlags = VK_SHADER_STAGE_VERTEX_BIT};
+                       .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT};
     const VkDescriptorSetLayoutCreateInfo layoutInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .bindingCount = 3,
+        .bindingCount = kBuffers,
         .pBindings = bindings,
     };
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
-    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3};
+    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kBuffers};
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .maxSets = 1,
@@ -75,8 +76,8 @@ void TerrainRenderer::init(VkDevice device) {
 void TerrainRenderer::destroy(VkDevice device) {
     destroyPipelines(device);
     for (DynamicBuffer& b : instances_) b.destroy(device);
-    for (GpuBuffer* b : {&detailHeights_, &detailInfo_, &coarseHeights_, &patchVertices_, &patchIndices_})
-        destroyBuffer(device, *b);
+    for (GpuBuffer& b : data_) destroyBuffer(device, b);
+    for (GpuBuffer* b : {&patchVertices_, &patchIndices_}) destroyBuffer(device, *b);
     vkDestroyDescriptorPool(device, pool_, nullptr);
     vkDestroyDescriptorSetLayout(device, setLayout_, nullptr);
     pool_ = VK_NULL_HANDLE;
@@ -112,21 +113,23 @@ void TerrainRenderer::destroyPipelines(VkDevice device) {
 void TerrainRenderer::upload(const VulkanContext& ctx, const TerrainData& data) {
     VkDevice device = ctx.device();
     vkDeviceWaitIdle(device);
-    for (GpuBuffer* b : {&detailHeights_, &detailInfo_, &coarseHeights_, &patchVertices_, &patchIndices_})
-        destroyBuffer(device, *b);
+    for (GpuBuffer& b : data_) destroyBuffer(device, b);
+    for (GpuBuffer* b : {&patchVertices_, &patchIndices_}) destroyBuffer(device, *b);
 
-    const VkBufferUsageFlags storage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-    detailHeights_ = createDeviceLocalBuffer(ctx, storage, std::as_bytes(std::span(data.detailHeights)));
-    detailInfo_ = createDeviceLocalBuffer(ctx, storage, std::as_bytes(std::span(data.detailInfo)));
-    coarseHeights_ = createDeviceLocalBuffer(ctx, storage, std::as_bytes(std::span(data.coarseHeights)));
-    const VkDescriptorBufferInfo infos[3] = {{detailHeights_.buffer, 0, VK_WHOLE_SIZE},
-                                             {detailInfo_.buffer, 0, VK_WHOLE_SIZE},
-                                             {coarseHeights_.buffer, 0, VK_WHOLE_SIZE}};
-    VkWriteDescriptorSet writes[3];
-    for (uint32_t i = 0; i < 3; ++i)
+    // Reihenfolge = Bindings in terrain.glsl
+    const std::span<const std::byte> contents[kBuffers] = {
+        std::as_bytes(std::span(data.detailHeights)), std::as_bytes(std::span(data.detailInfo)),
+        std::as_bytes(std::span(data.coarseHeights)), std::as_bytes(std::span(data.detailNormals)),
+        std::as_bytes(std::span(data.coarseNormals)), std::as_bytes(std::span(data.coarseCavity))};
+    VkDescriptorBufferInfo infos[kBuffers];
+    VkWriteDescriptorSet writes[kBuffers];
+    for (uint32_t i = 0; i < kBuffers; ++i) {
+        data_[i] = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, contents[i]);
+        infos[i] = {data_[i].buffer, 0, VK_WHOLE_SIZE};
         writes[i] = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set_, .dstBinding = i,
                      .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &infos[i]};
-    vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
+    }
+    vkUpdateDescriptorSets(device, kBuffers, writes, 0, nullptr);
 
     // Gitterstück: (kPatch+1)² Punkte mit ganzzahligen Koordinaten 0..kPatch
     std::vector<float> grid;

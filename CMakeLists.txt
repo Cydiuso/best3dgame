@@ -45,7 +45,8 @@ set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/tree.glsl
   ${CMAKE_SOURCE_DIR}/shaders/leafpattern.glsl
   ${CMAKE_SOURCE_DIR}/shaders/shadow.glsl
-  ${CMAKE_SOURCE_DIR}/shaders/particle.glsl)
+  ${CMAKE_SOURCE_DIR}/shaders/particle.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/terrain.glsl)
 
 set(SHADER_OUT ${CMAKE_BINARY_DIR}/shaders)
 file(MAKE_DIRECTORY ${SHADER_OUT})

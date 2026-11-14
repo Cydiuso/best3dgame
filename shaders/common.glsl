@@ -111,13 +111,13 @@ vec3 skyColor(vec3 dir) {
 float fogAmount(vec3 worldPos) {
     vec3 cam = scene.cameraPosTime.xyz;
     float d = length(worldPos - cam);
-    const float kDensity = 1.0 / 4000.0; // je m in Talhöhe: nach 4 km ~63 % Dunst
+    const float kDensity = 1.0 / 6000.0; // je m in Talhöhe: nach 4 km ~49 % Dunst, nach 8 km ~74 %
     const float kFalloff = 1.0 / 800.0;  // alle 800 m höher nur noch gut ein Drittel so dicht
     float camDensity = kDensity * exp(-max(cam.y, 0.0) * kFalloff);
     float k = (worldPos.y - cam.y) * kFalloff;
     float alongRay = abs(k) > 1e-3 ? (1.0 - exp(-k)) / k : 1.0; // mittlere Dichte entlang der Strecke
     float haze = 1.0 - exp(-d * camDensity * alongRay);
-    float nearHaze = (1.0 - exp(-pow(d / 500.0, 2.0))) * 0.22;
+    float nearHaze = (1.0 - exp(-pow(d / 500.0, 2.0))) * 0.16;
     return clamp(max(haze, nearHaze), 0.0, 1.0);
 }
 

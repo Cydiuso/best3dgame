@@ -9,6 +9,7 @@
 //   r < 250 m      nichts – dort gilt allein das feine Gelände aus Terrain (Hügel, Teich), wie es immer war
 //   250 .. 900 m   sanfte Vorhügel (einige zehn Meter)
 //   ab ~800 m      Berge, deren Fuß unregelmäßig um das Tal läuft; bis 1,5 km hoch, steil, mit Graten und Rinnen
+//                  und darauf feineren Felsrippen und Runsen (bis ~30 m klein)
 //
 // Die Berge entstehen aus "erodiertem Rauschen": mehrere Lagen Rauschen, bei denen feine Lagen dort schwächer
 // werden, wo das Gelände schon steil ist. So bilden sich glatte Täler, scharfe Grate und Rinnen wie bei
@@ -21,8 +22,8 @@
 // Spiel und Server rechnen dasselbe Gitter aus dem Seed.
 class Heightmap {
 public:
-    static constexpr int   kCells = 1024;         // Punkte je Kante
-    static constexpr float kSpacing = 16.0f;      // m zwischen zwei Punkten
+    static constexpr int   kCells = 2048;         // Punkte je Kante
+    static constexpr float kSpacing = 8.0f;       // m zwischen zwei Punkten (feinste Formen der Formel: ~30 m)
     static constexpr float kHalfExtent = 0.5f * kCells * kSpacing; // reicht von -8192 bis +8192 m
     static constexpr float kCoreRadius = 250.0f;  // bis hierhin trägt die Karte nichts bei
 

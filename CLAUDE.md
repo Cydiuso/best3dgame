@@ -104,7 +104,7 @@ src/net/       Socket (UDP, nicht blockierend), Protocol (Nachrichten + Serialis
 src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Forest (Bäumefällen in Hiebpunkten,
                Fallphysik fallTilt, liegende Stämme -> MoveObstacles für simulatePlayer),
                Heightmap (Tal ±1 km mit Bergen bis 8 km: Formel aus Grat- und erodiertem Rauschen, beim Laden in ein
-               16-m-Gitter gerechnet; der Kern bis 250 m ist unverändert das alte Gelände mit Teich),
+               8-m-Gitter gerechnet; der Kern bis 250 m ist unverändert das alte Gelände mit Teich),
                DayCycle (WorldClock: Tageszeit, Mondphase, feste Bewölkung; führt der Server; Wetter aus der Serverzeit)
                Spieler bleiben in ±1200 m (World::kPlayerLimit); Hänge über ~42° sind nicht begehbar (PlayerMovement)
 src/rules/     PlayerMovement (deterministische Bewegung inkl. Ausdauer), Combat (Leben, Schaden, Angriffstempo –
@@ -127,7 +127,8 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
   passes/      *Renderer je Objektart (Himmel, Welt/Wasser/Figuren, Bäume, Gras, Teilchen, HUD); ParticleRenderer:
                ein instanzierter Draw, vormultipliziertes Alpha, Nebel liest die Tiefe aus SceneCopy (Soft Particles)
                TerrainRenderer: CDLOD-Quadtree bis zum Horizont, Höhen liest terrain.vert aus zwei Storage-Buffern
-               (Set 2), Morphen gegen Risse. TreeRenderer: Suche im 64-m-Raster, ab 300 m Bäume nur als Bild
+               (Set 2, shaders/terrain.glsl), Morphen gegen Risse; Normale je Pixel aus Normalen-Gittern, Fels/Schnee-
+               Struktur in terrain.frag (Muster blenden nach Pixelgröße aus: visibleAt). TreeRenderer: Suche im 64-m-Raster, ab 300 m Bäume nur als Bild
                (treefar.*, alle Bäume fest im GPU-Speicher). CloudRenderer: volumetrische Wolken in 1/4 Auflösung
                (clouds.frag, zwischen den Durchgängen), tiefenrichtig ins Bild gemischt (cloudcomposite.frag);
                Wolkenschatten über sunVisibility() (common.glsl cloudShade)
