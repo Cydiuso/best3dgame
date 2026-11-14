@@ -26,7 +26,8 @@ public:
     void upload(const VulkanContext& ctx, const GrassData& data);
 
     // Erwartet gesetzte SceneConstants
-    void record(VkCommandBuffer cmd, const Camera& camera) const;
+    // maxDistance: kleiner für die Reflection Probe (dort zählt nur das Gras am Ufer)
+    void record(VkCommandBuffer cmd, const Camera& camera, float maxDistance = kDrawDistance) const;
 
 private:
     VkPipeline              pipeline_ = VK_NULL_HANDLE;

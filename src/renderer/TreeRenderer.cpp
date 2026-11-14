@@ -76,6 +76,7 @@ void TreeRenderer::destroyPipelines(VkDevice device) {
 void TreeRenderer::destroy(VkDevice device) {
     destroyMesh(device, mesh_);
     instanceBuffer_.destroy(device);
+    probeInstanceBuffer_.destroy(device);
     destroyPipelines(device);
 }
 
@@ -89,7 +90,8 @@ void TreeRenderer::upload(const VulkanContext& ctx, const TreeData& data) {
 }
 
 void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Mat4& viewProj,
-                          const Vec3& cameraPosition, const TreeMotionTable& motions) {
+                          const Vec3& cameraPosition, const TreeMotionTable& motions, bool forProbe,
+                          float maxDistance) {
     drawn_[0] = drawn_[1] = 0;
     if (mesh_.indexCount == 0 || trees_.empty()) return;
 
@@ -107,7 +109,7 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
         const Vec3 center = tilted ? foot : foot + Vec3{0, m.height * 0.5f * scale, 0};
         const float radius = tilted ? (m.height * 0.5f + m.boundRadius) * scale : m.boundRadius * scale;
         const float dist = length(foot - cameraPosition);
-        if (dist - radius > kMaxDistance) continue;
+        if (dist - radius > maxDistance) continue;
         if (!frustum.sphereVisible(center, radius)) continue;
 
         const float share = 1.0f - std::clamp((dist - (kLodDistance - kLodBand * 0.5f)) / kLodBand, 0.0f, 1.0f);
@@ -132,7 +134,8 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
     instances_.clear();
     for (const auto& b : buckets_) instances_.insert(instances_.end(), b.begin(), b.end());
     if (instances_.empty()) return;
-    VkBuffer instanceBuffer = instanceBuffer_.upload(ctx, frameSlot, std::as_bytes(std::span(instances_)));
+    DynamicBuffer& target = forProbe ? probeInstanceBuffer_ : instanceBuffer_;
+    VkBuffer instanceBuffer = target.upload(ctx, frameSlot, std::as_bytes(std::span(instances_)));
 
     const VkBuffer vertexBuffers[] = {mesh_.vertexBuffer.buffer, instanceBuffer};
     const VkDeviceSize offsets[] = {0, 0};

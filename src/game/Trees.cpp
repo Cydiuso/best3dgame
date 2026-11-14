@@ -73,6 +73,9 @@ std::vector<Tree> placeTestTrees(const Terrain& terrain) {
         {B, 6.5f, -12.5f, 1.3f, 0.6f, 3.5f}, // Vordergrund: Eiche zwischen Kamerapunkt (4, -9) und Teich, Krone in
                                              // Augenhöhe; endet kurz vor dem Ufer, darf sich also nicht spiegeln
         {B, -9.5f, -30.0f, 1.2f, 0.7f, 2.5f}, // Westufer: Eiche, Krone tief über dem Wasser – muss sich spiegeln
+        {B, -1.5f, -16.0f, 0.3f, 0.6f}, // Südufer: Bäumchen auf der Sichtlinie vom Blattpunkt
+                                        // (--pos -2 -13 --view 9 -4) zur Fichte – verdeckt sie teils im Bild,
+                                        // dort findet SSR nichts (Spiegelung kommt dann aus der Reflection Probe)
         {C, 4.0f, -51.0f, 1.2f, 0.8f},  // Nordufer, gegenüber dem Kamerapunkt: Fichte
         {B, -6.0f, -49.0f, 1.1f, 0.1f}, // Nordufer: Birke (hell, gut in der Spiegelung zu erkennen)
         {B, 14.0f, -50.0f, 1.2f, 0.6f}, // Nordufer: Eiche

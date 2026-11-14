@@ -33,8 +33,13 @@ public:
     size_t treeCount() const { return trees_.size(); }
 
     // Erwartet gesetzte SceneConstants. motions: Bäume, die gerade gefällt werden, gefällt sind oder nachwachsen.
+    // forProbe: für die Reflection Probe (eigener Instanz-Buffer, damit das Hauptbild desselben Frames ihn nicht
+    // überschreibt; höchstens ein Probe-Aufruf pro Frame)
     void record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Mat4& viewProj,
-                const Vec3& cameraPosition, const TreeMotionTable& motions);
+                const Vec3& cameraPosition, const TreeMotionTable& motions, bool forProbe = false,
+                float maxDistance = kMaxDistance);
+    // Fußpunkt eines Baums (m), z. B. um zu prüfen, ob ein bewegter Baum am Teich steht
+    Vec3 treePosition(size_t tree) const { return {trees_[tree].x, trees_[tree].y, trees_[tree].z}; }
 
     // Zuletzt gezeichnete Bäume je Stufe (für Statistiken)
     int lastDrawn(int lod) const { return drawn_[lod]; }
@@ -49,5 +54,6 @@ private:
     std::vector<std::vector<TreeInstance>> buckets_;   // je Modell, Stufe und Teil, wiederverwendet
     std::vector<TreeInstance>              instances_; // alle Eimer hintereinander
     DynamicBuffer                          instanceBuffer_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
+    DynamicBuffer                          probeInstanceBuffer_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
     int                                    drawn_[kTreeLodCount] = {};
 };

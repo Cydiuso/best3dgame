@@ -28,6 +28,9 @@ public:
 
     // Liegt das Wasser im Sichtkegel? Sonst kann der Renderer sich die Szenenkopie für die Spiegelung sparen.
     bool waterVisible(const Frustum& frustum) const;
+    // Umschließende Kugel des Wassers (Radius 0 = kein Wasser), z. B. für die Reflection Probe
+    Vec3  waterCenter() const { return waterCenter_; }
+    float waterRadius() const { return waterRadius_; }
 
     // Jedes Frame neu erzeugte Spielerfiguren in Weltkoordinaten (Material im Rotkanal, siehe character.frag)
     void recordDynamicObjects(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const MeshData& mesh);

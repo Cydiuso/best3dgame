@@ -1,5 +1,7 @@
 #include "renderer/SceneCopy.h"
 
+#include <iterator>
+
 #include "renderer/VkCheck.h"
 #include "renderer/VulkanContext.h"
 
@@ -71,20 +73,27 @@ void SceneCopy::init(VkDevice device) {
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
         {.binding = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
+        {.binding = 2, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+         .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
+        {.binding = 3, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = 1,
+         .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
     };
     const VkDescriptorSetLayoutCreateInfo layoutInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .bindingCount = 2,
+        .bindingCount = (uint32_t)std::size(bindings),
         .pBindings = bindings,
     };
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
 
-    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2};
+    const VkDescriptorPoolSize poolSizes[] = {
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3},
+        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1},
+    };
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .maxSets = 1,
-        .poolSizeCount = 1,
-        .pPoolSizes = &poolSize,
+        .poolSizeCount = (uint32_t)std::size(poolSizes),
+        .pPoolSizes = poolSizes,
     };
     VK_CHECK(vkCreateDescriptorPool(device, &poolInfo, nullptr, &pool_));
     const VkDescriptorSetAllocateInfo alloc{
@@ -139,6 +148,22 @@ void SceneCopy::createImages(const VulkanContext& ctx, VkFormat colorFormat, VkF
          .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &depthInfo},
     };
     vkUpdateDescriptorSets(ctx.device(), 2, writes, 0, nullptr);
+}
+
+void SceneCopy::setProbe(VkDevice device, VkImageView cubeView, VkBuffer data) {
+    const VkDescriptorImageInfo cubeInfo{
+        .sampler = linearSampler_,
+        .imageView = cubeView,
+        .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+    };
+    const VkDescriptorBufferInfo dataInfo{.buffer = data, .range = VK_WHOLE_SIZE};
+    const VkWriteDescriptorSet writes[] = {
+        {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set_, .dstBinding = 2, .descriptorCount = 1,
+         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &cubeInfo},
+        {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set_, .dstBinding = 3, .descriptorCount = 1,
+         .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .pBufferInfo = &dataInfo},
+    };
+    vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
 }
 
 void SceneCopy::destroyImages(VkDevice device) {

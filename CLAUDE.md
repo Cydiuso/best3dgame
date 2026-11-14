@@ -96,6 +96,7 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi (Menüs, HUD), Ui (Imme
                GameAudio (Ereignisse -> Klänge, Schritte, Atmosphäre; nur aus Daten, die jeder Client kennt)
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), VulkanContext, Swapchain, *Renderer je Objektart,
                ShadowScene (BLAS/TLAS für Raytracing-Schatten), Overlay + HudRenderer (2D-Text/Rechtecke),
+               Wasser: SSR aus SceneCopy (zweiter Durchgang), Rückfall ReflectionProbe (Würfeltextur am Teich),
                Font (geglättete Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)
 src/server/    Server (60-Hz-Tick, Snapshots 30 Hz), WorldStore (Textdateien, atomares Speichern, Sperre),
                HostedServer ("Spiel hosten": Server in eigenem Thread im Spiel, Host verbindet über 127.0.0.1)

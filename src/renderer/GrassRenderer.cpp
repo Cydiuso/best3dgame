@@ -67,7 +67,7 @@ void GrassRenderer::upload(const VulkanContext& ctx, const GrassData& data) {
         instances_ = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, std::as_bytes(std::span(data.instances)));
 }
 
-void GrassRenderer::record(VkCommandBuffer cmd, const Camera& camera) const {
+void GrassRenderer::record(VkCommandBuffer cmd, const Camera& camera, float maxDistance) const {
     if (!instances_.buffer) return;
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
@@ -76,7 +76,7 @@ void GrassRenderer::record(VkCommandBuffer cmd, const Camera& camera) const {
 
     const float camX = camera.position.x, camZ = camera.position.z;
     const Vec3 forward = forwardFromYawPitch(camera.yaw, 0.0f);
-    const float maxDistSq = kDrawDistance * kDrawDistance;
+    const float maxDistSq = maxDistance * maxDistance;
 
     // Benachbarte sichtbare Chunks liegen im Buffer hintereinander -> zu einem Draw zusammenfassen
     uint32_t runFirst = 0, runCount = 0;

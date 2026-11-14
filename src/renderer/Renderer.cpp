@@ -21,6 +21,7 @@ struct ImageTransition {
     VkPipelineStageFlags2 dstStage;
     VkAccessFlags2        dstAccess;
     VkImageAspectFlags    aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+    uint32_t              layer = 0; // Ebene (Würfelseite der Reflection Probe)
 };
 
 void imageBarrier(VkCommandBuffer cmd, VkImage image, const ImageTransition& t) {
@@ -35,7 +36,7 @@ void imageBarrier(VkCommandBuffer cmd, VkImage image, const ImageTransition& t) 
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .image = image,
-        .subresourceRange = {.aspectMask = t.aspect, .levelCount = 1, .layerCount = 1},
+        .subresourceRange = {.aspectMask = t.aspect, .levelCount = 1, .baseArrayLayer = t.layer, .layerCount = 1},
     };
     const VkDependencyInfo dep{
         .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
@@ -70,6 +71,8 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     swapchainDirty_ = !swapchain_.init(ctx_, window, settings.vsync);
     if (!swapchainDirty_) createTargets();
 
+    probe_.init(ctx_, swapchain_.format(), depthFormat_, samples_);
+    sceneCopy_.setProbe(device, probe_.cubeView(), probe_.dataBuffer());
     if (ctx_.rayQuerySupported()) shadow_.init(ctx_);
     rayShadows_ = settings.rayShadows && ctx_.rayQuerySupported();
     sceneLayout_ = createPipelineLayout(device, sizeof(SceneConstants), shadow_.setLayout());
@@ -97,6 +100,7 @@ bool Renderer::setRayShadows(bool enabled) {
     rayShadows_ = enabled;
     destroyPipelines();
     createPipelines();
+    probe_.invalidate(); // Schatten gehören auch ins Spiegelbild
     logInfo("Schatten: {}", rayShadows_ ? "Raytracing" : "aus");
     return rayShadows_;
 }
@@ -118,6 +122,7 @@ int Renderer::setMsaaSamples(int samples) {
         destroyTargets();
         createTargets();
     }
+    probe_.setSamples(ctx_, samples_);
     logInfo("Kantenglaettung: {}", samples_ == VK_SAMPLE_COUNT_1_BIT ? std::string("aus") : std::format("{}x MSAA", (int)samples_));
     return (int)samples_;
 }
@@ -177,6 +182,7 @@ void Renderer::destroy() {
         sceneLayout_ = waterLayout_ = VK_NULL_HANDLE;
         emptySetLayout_ = VK_NULL_HANDLE;
         destroyTargets();
+        probe_.destroy(device);
         sceneCopy_.destroy(device);
         swapchain_.destroy();
     }
@@ -184,7 +190,11 @@ void Renderer::destroy() {
 }
 
 void Renderer::uploadWorld(const MeshData& terrain, const MeshData& water) {
-    world_.upload(ctx_, terrain, water);
+    world_.upload(ctx_, terrain, water); // wartet auf die GPU – danach darf die Probe ihre Daten ändern
+    // Aufnahmepunkt 2 m über der Wassermitte (etwa Augenhöhe am Ufer); die Kugel für die Parallaxe reicht bis
+    // knapp hinter die Uferbäume
+    if (world_.waterRadius() > 0)
+        probe_.place(world_.waterCenter() + Vec3{0, 2.0f, 0}, world_.waterRadius() + 10.0f);
     if (ctx_.rayQuerySupported()) shadow_.setTerrain(ctx_, terrain);
 }
 
@@ -567,6 +577,131 @@ void Renderer::prepareSceneCopy(VkCommandBuffer cmd, uint32_t imageIndex) {
     }
 }
 
+bool Renderer::checkProbeMotions(std::span<const TreeMotion> motions) {
+    // Signatur aller Bewegungen in der Nähe; ändert sie sich, ist das Spiegelbild veraltet (ein liegender
+    // Stamm, der sich nicht mehr rührt, kostet so nichts)
+    float signature = 0;
+    for (const TreeMotion& m : motions) {
+        if (m.tree >= trees_.treeCount()) continue;
+        if (length(trees_.treePosition(m.tree) - probe_.center()) > probe_.radius() + 15.0f) continue;
+        signature += (float)(m.tree + 1) * 0.001f + m.tilt + m.fade + m.grow + (m.crown ? 1.0f : 0.0f);
+    }
+    const bool changed = signature != probeMotionSignature_;
+    if (changed) probe_.invalidate();
+    probeMotionSignature_ = signature;
+    return changed;
+}
+
+void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame, const Environment& env) {
+    const int face = probe_.takeDirtyFace();
+    const bool msaa = samples_ != VK_SAMPLE_COUNT_1_BIT;
+    const VkPipelineStageFlags2 depthStages =
+        VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+
+    // Seite war lesbar (Wasser der letzten Frames) -> Zeichenziel; alter Inhalt wird verworfen
+    imageBarrier(cmd, probe_.cubeImage(), {
+        .from = VK_IMAGE_LAYOUT_UNDEFINED,
+        .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .srcStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .srcAccess = 0,
+        .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+        .layer = (uint32_t)face,
+    });
+    if (msaa) {
+        imageBarrier(cmd, probe_.msaaColor().image(), {
+            .from = VK_IMAGE_LAYOUT_UNDEFINED,
+            .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .srcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .srcAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+            .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+        });
+    }
+    imageBarrier(cmd, probe_.depth().image(), {
+        .from = VK_IMAGE_LAYOUT_UNDEFINED,
+        .to = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .srcStage = depthStages,
+        .srcAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        .dstStage = depthStages,
+        .dstAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+    });
+
+    const VkClearValue clearColor{.color = {{env.horizonColor.x, env.horizonColor.y, env.horizonColor.z, 1.0f}}};
+    VkRenderingAttachmentInfo color{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = probe_.faceView(face),
+        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .clearValue = clearColor,
+    };
+    if (msaa) { // ins kleine Multisample-Ziel zeichnen, am Ende in die Würfelseite auflösen
+        color.imageView = probe_.msaaColor().view();
+        color.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
+        color.resolveImageView = probe_.faceView(face);
+        color.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        color.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    }
+    const VkRenderingAttachmentInfo depth{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = probe_.depth().view(),
+        .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        .clearValue = {.depthStencil = {.depth = 1.0f}},
+    };
+    const VkExtent2D extent{ReflectionProbe::kSize, ReflectionProbe::kSize};
+    const VkRenderingInfo renderingInfo{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+        .renderArea = {.offset = {0, 0}, .extent = extent},
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &color,
+        .pDepthAttachment = &depth,
+    };
+    vkCmdBeginRendering(cmd, &renderingInfo);
+    const VkViewport viewport{.width = (float)extent.width, .height = (float)extent.height, .maxDepth = 1.0f};
+    const VkRect2D scissor{.extent = extent};
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
+
+    // Gleiche Konstanten wie das Hauptbild, nur aus Sicht der Probe
+    SceneConstants scene = frame;
+    scene.viewProj = probe_.faceViewProj(face);
+    toArray(probe_.center(), frame.cameraPosTime[3], scene.cameraPosTime);
+    vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof scene,
+                       &scene);
+    if (rayShadows_) {
+        VkDescriptorSet set = shadow_.descriptorSet(frameIndex_);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 0, 1, &set, 0, nullptr);
+    }
+
+    // Ohne Figuren (bewegen sich ständig) und ohne Wasser (spiegelt sich nicht selbst)
+    sky_.record(cmd);
+    // Bäume nur bis 200 m: dahinter liegt über 80 % Nebel, im kleinen Spiegelbild nicht zu unterscheiden
+    trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, probe_.center(), treeMotions_, true, 200.0f);
+    Camera grassCamera; // Gras nur nah am Ufer; die Blickrichtung zählt beim Gras nur waagrecht
+    grassCamera.position = probe_.center();
+    const Vec3 forward = probe_.faceForward(face);
+    grassCamera.yaw = std::atan2(forward.x, -forward.z);
+    grassCamera.pitch = 0;
+    grass_.record(cmd, grassCamera, probe_.radius() + 10.0f);
+    world_.recordOpaque(cmd);
+    vkCmdEndRendering(cmd);
+
+    imageBarrier(cmd, probe_.cubeImage(), {
+        .from = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .to = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        .srcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .srcAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+        .dstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .dstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+        .layer = (uint32_t)face,
+    });
+}
+
 void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const FrameData& frame) {
     const VkCommandBufferBeginInfo beginInfo{
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
@@ -596,6 +731,13 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     treeMotions_.set(trees_.treeCount(), frame.treeMotions);
     if (rayShadows_)
         shadow_.build(ctx_, cmd, frameIndex_, frame.dynamicObjects, frame.dynamicShadowIndices, treeMotions_);
+
+    // Reflection Probe: höchstens eine veraltete Seite pro Frame nachzeichnen
+    // Füllen nach dem Laden in jedem Frame; während sich ein Baum am Teich bewegt nur jedes dritte (spart
+    // zwei Drittel der Kosten, die Spiegelung hinkt höchstens ~0,15 s hinterher)
+    const bool moving = checkProbeMotions(frame.treeMotions);
+    ++probeFrame_;
+    if (probe_.hasDirtyFace() && (!moving || probeFrame_ % 3 == 0)) recordProbeFace(cmd, scene, env);
 
     imageBarrier(cmd, image, {
         .from = VK_IMAGE_LAYOUT_UNDEFINED,

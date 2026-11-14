@@ -186,6 +186,8 @@ set(SOURCES
   src/renderer/Pipeline.h
   src/renderer/Renderer.cpp
   src/renderer/Renderer.h
+  src/renderer/ReflectionProbe.cpp
+  src/renderer/ReflectionProbe.h
   src/renderer/SceneCopy.cpp
   src/renderer/SceneCopy.h
   src/renderer/ShadowScene.cpp

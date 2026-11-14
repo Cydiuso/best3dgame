@@ -11,7 +11,9 @@
 #include "renderer/HudRenderer.h"
 #include "renderer/Mesh.h"
 #include "renderer/Overlay.h"
+#include "renderer/SceneConstants.h"
 #include "renderer/Pipeline.h"
+#include "renderer/ReflectionProbe.h"
 #include "renderer/SceneCopy.h"
 #include "renderer/ShadowScene.h"
 #include "renderer/SkyRenderer.h"
@@ -110,6 +112,10 @@ private:
     void beginPass(VkCommandBuffer cmd, uint32_t imageIndex, const Environment& env, bool first, bool reflections);
     // Zwischen den Durchgängen: Szenenkopie lesbar machen bzw. (ohne MSAA) erst kopieren
     void prepareSceneCopy(VkCommandBuffer cmd, uint32_t imageIndex);
+    // Eine veraltete Seite der Reflection Probe zeichnen (vor dem Hauptbild). frame: Konstanten des Hauptbilds
+    void recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame, const Environment& env);
+    // Hat sich ein Baum am Teich seit dem letzten Frame bewegt? Dann ist die Probe veraltet (liefert true).
+    bool checkProbeMotions(std::span<const TreeMotion> motions);
     void recordScreenshotCopy(VkCommandBuffer cmd, VkImage image);
     void saveScreenshot();
 
@@ -124,6 +130,9 @@ private:
     VkPipelineLayout waterLayout_ = VK_NULL_HANDLE; // wie sceneLayout_, dazu Set 1: SceneCopy
     VkDescriptorSetLayout emptySetLayout_ = VK_NULL_HANDLE; // Platzhalter für Set 0 ohne Raytracing-GPU
     SceneCopy        sceneCopy_;
+    ReflectionProbe  probe_;
+    float            probeMotionSignature_ = 0; // Summe der Bewegungen am Teich im letzten Frame
+    uint32_t         probeFrame_ = 0;           // zählt Frames: bei Dauer-Aktualisierung nur jedes dritte
     ShadowScene      shadow_;                       // nur mit Raytracing-fähiger GPU
     bool             rayShadows_ = false;
 

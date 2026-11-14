@@ -16,6 +16,27 @@ layout(location = 0) out vec4 outColor;
 // Tiefe ist der Wert aus dem Tiefenpuffer (0 = Nahebene, 1 = Fernebene/Himmel)
 layout(set = 1, binding = 0) uniform sampler2D uSceneColor;
 layout(set = 1, binding = 1) uniform sampler2D uSceneDepth;
+// Reflection Probe (src/renderer/ReflectionProbe.h): Rundumbild aus einem Punkt über der Teichmitte – überall dort
+// gespiegelt, wo die Spiegelung im Bildraum nichts findet (verdeckt, außerhalb des Bildes)
+layout(set = 1, binding = 2) uniform samplerCube uProbe;
+layout(set = 1, binding = 3) uniform ProbeData {
+    vec4 centerRadius; // xyz = Aufnahmepunkt, w = Radius der Kugel für die Parallaxe (m)
+} uProbeData;
+
+// Farbe aus der Probe für einen Strahl, der bei origin startet. Die Probe sieht alles vom Aufnahmepunkt aus –
+// würde man einfach in Richtung dir nachschlagen, säßen Uferbäume an der falschen Stelle. Daher: so tun, als
+// läge die Umgebung auf einer Kugel um den Aufnahmepunkt, den Strahl mit ihr schneiden und vom Aufnahmepunkt
+// aus zu diesem Schnittpunkt schauen ("Parallaxenkorrektur").
+vec3 probeColor(vec3 origin, vec3 dir) {
+    vec3 center = uProbeData.centerRadius.xyz;
+    float radius = uProbeData.centerRadius.w;
+    vec3 fromCenter = origin - center;
+    // |fromCenter + dir * t| = radius; origin liegt innerhalb, also gilt die positive Lösung
+    float b = dot(fromCenter, dir);
+    float c = dot(fromCenter, fromCenter) - radius * radius;
+    float t = -b + sqrt(max(b * b - c, 0.0));
+    return textureLod(uProbe, fromCenter + dir * t, 0.0).rgb;
+}
 
 // Wert aus dem Tiefenpuffer -> Abstand entlang der Blickachse (m); passt zu perspectiveVk in src/math/Math.h
 float viewDepth(float d) {
@@ -26,7 +47,7 @@ float viewDepth(float d) {
 // Spiegelung im Bildraum: folgt dem gespiegelten Strahl durch die Welt, projiziert jeden Punkt ins Bild und
 // prüft, ob er hinter dem dort Gezeichneten liegt. ripple verschiebt die Stelle, an der das Bild gelesen wird
 // (Wellen, in Bildanteilen). Liefert die gespiegelte Farbe, in .a die Sicherheit 0..1 (0 = nichts getroffen oder
-// Strahl verlässt das Bild -> Himmel nehmen).
+// Strahl verlässt das Bild -> Probe nehmen).
 vec4 traceReflection(vec3 origin, vec3 dir, vec2 ripple) {
     const int   kSteps = 28;
     const float kFirstStep = 0.25; // m
@@ -69,7 +90,7 @@ vec4 traceReflection(vec3 origin, vec3 dir, vec2 ripple) {
         // Wellen verschieben die Leseposition – aber nicht auf etwas im Vordergrund (sonst Säume aus Laub)
         vec2 rippled = clamp(uv + ripple, 0.0, 1.0);
         if (viewDepth(textureLod(uSceneDepth, rippled, 0.0).r) > originDepth) uv = rippled;
-        // Zum Bildrand hin und bei den letzten (weitesten) Schritten weich in den Himmel übergehen, damit keine
+        // Zum Bildrand hin und bei den letzten (weitesten) Schritten weich in die Probe übergehen, damit keine
         // Kante sichtbar wird
         vec2 edge = min(uv, 1.0 - uv);
         float confidence = smoothstep(0.0, 0.06, min(edge.x, edge.y))
@@ -114,9 +135,12 @@ void main() {
     vec2 ripple = vec2(n.x, n.z) * 0.6 / max(length(toCamera), 1.0);
     vec4 hit = traceReflection(vWorld, traceDir, ripple);
 
-    // Der Himmel wird hier noch durch Nebel und Abstimmung geschickt, die Szenenkopie hat beides schon hinter sich
-    vec3 sky = finalColor(skyColor(r), vWorld);
-    vec3 reflection = mix(sky, hit.rgb, hit.a);
+    // Probe und Szenenkopie sind schon fertige Farben (Nebel, Abstimmung) – wo SSR nichts findet, die Probe
+    // Für die Probe dieselbe ruhige Spiegelung wie bei SSR (nur ein Viertel der Welle) – sonst zerfasert sie und
+    // passt am Übergang nicht zum SSR-Bild
+    vec3 probeDir = reflect(-v, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.25)));
+    probeDir.y = abs(probeDir.y);
+    vec3 reflection = mix(probeColor(vWorld, probeDir), hit.rgb, hit.a);
     vec3 col = mix(finalColor(body, vWorld), reflection, fresnel);
 
     // Sonnenglitzern (nur wo der Himmel gespiegelt wird – nicht in Bäumen am Ufer)
