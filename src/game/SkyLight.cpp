@@ -1,0 +1,75 @@
+#include "game/SkyLight.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+Vec3 mix(const Vec3& a, const Vec3& b, float t) { return a + (b - a) * t; }
+
+// Himmelsfarben (Horizont = auch Nebel, Zenit) zu drei Zeiten
+struct SkyColors {
+    Vec3 horizon, zenith;
+};
+const SkyColors kDaySky{linearColorFromHex(0xCBCDBE), linearColorFromHex(0x4C74AE)};
+const SkyColors kDuskSky{linearColorFromHex(0xD8935E), linearColorFromHex(0x3E4F7C)};
+const SkyColors kNightSky{linearColorFromHex(0x18233A), linearColorFromHex(0x070B18)};
+
+// Umlicht (von oben / vom Boden) bei Tag und Nacht; nachts kühl und schwach, aber nicht schwarz – die Welt soll
+// lesbar bleiben (Art Design: stimmungsvoll, kein Ratespiel)
+const Vec3 kDayAmbientSky{0.32f, 0.37f, 0.46f}, kDayAmbientGround{0.13f, 0.12f, 0.08f};
+const Vec3 kNightAmbientSky{0.06f, 0.08f, 0.15f}, kNightAmbientGround{0.018f, 0.022f, 0.032f};
+const Vec3 kDuskAmbientTint{1.15f, 0.9f, 0.8f}; // Umlicht am Abend leicht wärmer
+
+const Vec3 kNoonSun{1.0f, 0.87f, 0.68f};
+const Vec3 kLowSun{1.0f, 0.5f, 0.24f};
+const Vec3 kMoonLight{0.24f, 0.29f, 0.45f}; // Vollmond, ohne Phase
+
+// Bahn: Winkel 0 = Aufgang im Osten, π/2 = Mittag
+Vec3 orbit(float angle) {
+    const Vec3 east{1.0f, 0.0f, 0.0f};
+    const Vec3 noon = normalize(Vec3{0.0f, 0.82f, -0.57f});
+    return normalize(east * std::cos(angle) + noon * std::sin(angle));
+}
+
+} // namespace
+
+Environment environmentAt(const WorldClock& clock) {
+    Environment env;
+    const Vec3 sun = orbit(clock.sunAngle());
+    const Vec3 moon = sun * -1.0f;
+    const float sunHeight = sun.y, moonHeight = moon.y; // Sinus der Höhe über dem Horizont
+
+    // Wie viel Tag ist es (Dämmerung reicht etwas unter den Horizont), wie viel Abendrot
+    const float day = smoothstep(-0.15f, 0.2f, sunHeight);
+    const float dusk = smoothstep(-0.16f, 0.0f, sunHeight) * (1.0f - smoothstep(0.04f, 0.32f, sunHeight));
+
+    const SkyColors base{mix(kNightSky.horizon, kDaySky.horizon, day), mix(kNightSky.zenith, kDaySky.zenith, day)};
+    env.horizonColor = mix(base.horizon, kDuskSky.horizon, dusk * 0.85f);
+    env.zenithColor = mix(base.zenith, kDuskSky.zenith, dusk * 0.6f);
+
+    const float moonLit = moonIllumination(clock.moonPhase);
+    // Mondlicht hellt auch die Nacht ein wenig auf
+    const float nightGlow = 0.6f + 0.4f * moonLit * smoothstep(-0.05f, 0.2f, moonHeight);
+    Vec3 ambientSky = mix(kNightAmbientSky * nightGlow, kDayAmbientSky, day);
+    Vec3 ambientGround = mix(kNightAmbientGround * nightGlow, kDayAmbientGround, day);
+    const Vec3 tint = mix(Vec3{1, 1, 1}, kDuskAmbientTint, dusk);
+    env.ambientSky = {ambientSky.x * tint.x, ambientSky.y * tint.y, ambientSky.z * tint.z};
+    env.ambientGround = {ambientGround.x * tint.x, ambientGround.y * tint.y, ambientGround.z * tint.z};
+
+    if (sunHeight > -0.02f) { // Sonne ist Hauptlicht: geht im Horizont aus, flach rötlich
+        env.sunDirection = sun;
+        env.lightColor = mix(kLowSun, kNoonSun, smoothstep(0.0f, 0.45f, sunHeight)) * smoothstep(-0.02f, 0.12f, sunHeight);
+    } else { // Mond: kühl, schwach, je nach Phase
+        env.sunDirection = moon;
+        env.lightColor = kMoonLight * (moonLit * smoothstep(-0.02f, 0.15f, moonHeight));
+    }
+
+    env.sunDisc = sun;
+    env.sunVisible = smoothstep(-0.03f, 0.02f, sunHeight);
+    env.moonDirection = moon;
+    env.moonPhase = clock.moonPhase;
+    env.moonVisible = smoothstep(-0.03f, 0.02f, moonHeight);
+    env.night = 1.0f - smoothstep(-0.2f, 0.02f, sunHeight);
+    return env;
+}

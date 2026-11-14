@@ -4,7 +4,7 @@
 #include "tree.glsl"
 #include "leafpattern.glsl"
 
-// Bäume ins Tiefenbild der Sonne (Shadow Maps, src/renderer/ShadowMaps.h): schreibt nur Tiefe. Laub wirft nur dort
+// Bäume ins Tiefenbild der Sonne (Shadow Maps, src/renderer/lighting/ShadowMaps.h): schreibt nur Tiefe. Laub wirft nur dort
 // Schatten, wo das Blattmuster ein Blatt hat – dieselbe Regel wie beim Raytracing (shadow.glsl).
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;

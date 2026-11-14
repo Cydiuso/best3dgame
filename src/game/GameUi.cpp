@@ -9,9 +9,9 @@
 #include <vector>
 
 #include "game/Game.h"
-#include "game/ItemIcons.h"
-#include "game/PlayerModel.h"
-#include "game/TreeModels.h"
+#include "ui/ItemIcons.h"
+#include "models/PlayerModel.h"
+#include "models/TreeModels.h"
 
 namespace {
 constexpr float kNameTagRange = 70.0f; // m, weiter weg verschwindet das Schild im Nebel
@@ -517,8 +517,7 @@ void Game::drawPauseMenu() {
     cy += bh + gap;
     bool options = ui_.button("Optionen", x, cy, w, bh);
     cy += bh + gap;
-    // Debug: den NPC-Gegner anhalten (online für alle Spieler, der Server merkt sich den Schalter)
-    bool npcs = ui_.button(npcsPaused_ ? "Debug: NPC weiterlaufen lassen (F9)" : "Debug: NPC anhalten (F9)", x, cy, w, bh);
+    bool debug = ui_.button("Debug-Leiste (F2)", x, cy, w, bh);
     cy += bh + gap;
     bool leave = ui_.button(host_.isRunning() ? "Hosten beenden" : online ? "Verbindung trennen" : "Zum Hauptmenü",
                             x, cy, w, bh);
@@ -533,12 +532,62 @@ void Game::drawPauseMenu() {
         pauseOptions_ = true;
         ui_.focus(0);
     }
-    if (npcs) toggleNpcs();
+    if (debug) debugPanel_ = true; // Maus bleibt frei, statt des Pausemenüs die Leiste rechts
     if (leave) leaveSession(host_.isRunning() ? "Hosten beendet, die Welt ist gespeichert."
                             : online          ? "Verbindung getrennt."
                                               : "",
                             false);
     if (quit) window_.requestClose();
+}
+
+// ---------------------------------------------------------------------------
+// Debug-Leiste rechts (F2): klein, damit das Spiel sichtbar bleibt und man die Wirkung sofort sieht.
+// Online gilt alles für alle Spieler (der Server führt Uhr, Mond und NPC-Schalter).
+// ---------------------------------------------------------------------------
+void Game::drawDebugPanel() {
+    const float s = uiScale() * 0.9f;
+    const float W = (float)window_.clientWidth();
+    Overlay& o = overlay_;
+    ui_.begin(o, window_.input(), window_, s, time_);
+
+    const float pw = 270 * s, m = 10 * s, rowH = 24 * s, sliderH = 40 * s, gap = 5 * s;
+    const float px = W - pw - 12 * s, py = 56 * s, x = px + m, w = pw - 2 * m;
+    const float ph = m + Overlay::lineHeight(s) + 8 * s + 2 * (sliderH + gap) + 4 * (rowH + gap) + Overlay::lineHeight(s) + m;
+    panel(o, px, py, pw, ph, s);
+    float cy = py + m;
+    o.text(x, cy, "Debug", UiColor::kAccent, s, true, FontStyle::Bold);
+    const std::string_view hint = "F2 / Esc: zurück ins Spiel";
+    o.text(x + w - Overlay::textWidth(hint, s * 0.85f), cy + 2 * s, hint, UiColor::kTextDim, s * 0.85f);
+    cy += Overlay::lineHeight(s) + 8 * s;
+
+    float time = clock_.time;
+    const bool timeChanged = ui_.slider("Uhrzeit", time, 0.0f, kCycleSeconds,
+                                        clockText(clock_) + (clock_.isNight() ? " Nacht" : ""), x, cy, w, sliderH);
+    cy += sliderH + gap;
+    const bool stop = ui_.choice("Zeit", clock_.stopped ? "angehalten" : "läuft", x, cy, w, rowH);
+    cy += rowH + gap;
+    float moon = clock_.moonPhase;
+    const bool moonChanged = ui_.slider("Mond", moon, 0.0f, 0.999f,
+                                        std::format("{} {:.0f} %", moonPhaseName(moon), moon * 100.0f), x, cy, w,
+                                        sliderH);
+    cy += sliderH + gap;
+    const bool npcs = ui_.choice("NPC (F9)", npcsPaused_ ? "steht" : "läuft", x, cy, w, rowH);
+    cy += rowH + gap;
+    const bool camera = ui_.choice("Koordinaten (F3)", showCamera_ ? "an" : "aus", x, cy, w, rowH);
+    cy += rowH + gap;
+    const bool fly = ui_.choice("Schweben (F4)", flying_ ? "an" : "aus", x, cy, w, rowH);
+    cy += rowH + gap;
+    o.text(x, cy, std::format("Tag {:.0f} min, Nacht {:.0f} min, Mond +{:.0f} %/Nacht", kDaySeconds / 60.0f,
+                              kNightSeconds / 60.0f, kMoonStepPerNight * 100.0f),
+           UiColor::kTextDim, s * 0.85f);
+    ui_.end();
+
+    if (stop) toggleClockStopped();
+    if (timeChanged) setClockTime(time);
+    if (moonChanged) setMoonPhase(moon);
+    if (npcs) toggleNpcs();
+    if (camera) toggleCameraInfo();
+    if (fly) toggleFlying();
 }
 
 // ---------------------------------------------------------------------------

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -10,8 +11,9 @@
 
 #include "core/Log.h"
 #include "core/System.h"
+#include "game/SkyLight.h"
 #include "platform/Keys.h"
-#include "game/TreeModels.h" // auch treeSpeciesName
+#include "models/TreeModels.h" // auch treeSpeciesName
 #include "platform/Clock.h"
 
 namespace {
@@ -23,15 +25,6 @@ ShadowMode shadowModeFromSetting(int value) {
 int shadowModeSetting(ShadowMode mode) { return mode == ShadowMode::Off ? 0 : mode == ShadowMode::Map ? 2 : 1; }
 constexpr float    kMaxFrameTime = 0.1f; // größere Sprünge (Debugger, Fenster ziehen) abschneiden
 constexpr uint32_t kLocalSeed = 1337;    // Welt im lokalen Spiel (und Standard des Servers)
-
-// Später Sommernachmittag: gedämpftes Blau oben, warmer Dunst am Horizont (färbt auch den Nebel)
-Environment summerDay() {
-    return {
-        .horizonColor = linearColorFromHex(0xCBCDBE),
-        .zenithColor = linearColorFromHex(0x4C74AE),
-        .sunDirection = normalize(Vec3{0.35f, 0.45f, -0.82f}),
-    };
-}
 
 std::filesystem::path settingsPath() {
     return userConfigDir() / "best3dgame" / "settings.txt";
@@ -114,7 +107,6 @@ int Game::run(const GameOptions& options) {
     // Testläufe sind stumm (laufen nebenher), außer mit --sound; --audio-out nimmt stattdessen auf
     audio_.init(options.maxFrames == 0 || options.sound, options.audioOut, (float)volume_ / 100.0f);
 
-    const Environment environment = summerDay();
     Clock clock;
     int frames = 0;
     double measuredTime = 0; // Testmodus: Zeit der zweiten Hälfte der Frames (nach dem Einschwingen)
@@ -124,10 +116,18 @@ int Game::run(const GameOptions& options) {
     else if (options.menuPage == "charakter") menuPage_ = MenuPage::Character;
     else if (options.menuPage == "optionen") menuPage_ = MenuPage::Options;
     else if (options.menuPage == "pause-optionen") openPauseOptions_ = true;
+    else if (options.menuPage == "debug") openDebugPanel_ = true;
     else if (options.menuPage != "pause" && !options.menuPage.empty())
-        logInfo("Unbekannte Seite \"{}\" - erlaubt: mehrspieler, charakter, optionen, pause, pause-optionen",
-                options.menuPage);
-    const bool pausePage = options.menuPage.starts_with("pause"); // lokal spielen, Pausemenü offen (mit --menu)
+        logInfo("Unbekannte Seite \"{}\" - erlaubt: mehrspieler, charakter, optionen, pause, pause-optionen, "
+                "debug", options.menuPage);
+    // Tageszeit: --time/--moon für Testläufe, sonst Vormittag bei Vollmond
+    if (options.timeHours >= 0 || options.moonPhase >= 0)
+        clock_ = clockAtHours(options.timeHours >= 0 ? options.timeHours : clock_.hours(),
+                              options.moonPhase >= 0 ? options.moonPhase : clock_.moonPhase);
+    localClock_ = clock_;
+    clockPending_ = options.timeHours >= 0 || options.moonPhase >= 0;
+    // lokal spielen, Pausemenü bzw. Debug-Leiste offen (mit --menu)
+    const bool pausePage = options.menuPage.starts_with("pause") || options.menuPage == "debug";
 
     // Startbildschirm: Testläufe ohne --menu spielen direkt lokal (wie früher)
     if (options.hostMenu) openHostMenu();
@@ -165,6 +165,8 @@ int Game::run(const GameOptions& options) {
         }
 
         updateNetwork(now_);
+        clock_.advance(dt); // zwischen zwei Snapshots weiterlaufen lassen (online stellt sie der Server)
+        sendClockDebug();
 
         Camera camera = menuCamera();
         switch (screen_) {
@@ -193,6 +195,7 @@ int Game::run(const GameOptions& options) {
             drawHud(camera);
             if (character_.isOpen()) drawCharacterScreen();
             // Testläufe ohne --menu zeigen das Spiel (headless lässt sich die Maus nicht fangen)
+            else if (debugPanel_) drawDebugPanel();
             else if (!window_.input().isMouseCaptured() && (options_.maxFrames == 0 || options_.showMenu))
                 drawPauseMenu(); // kann die Sitzung beenden
             break;
@@ -210,7 +213,7 @@ int Game::run(const GameOptions& options) {
 
         renderer_.drawFrame({
             .camera = camera,
-            .environment = environment,
+            .environment = environmentAt(clock_),
             .time = time_,
             .dynamicObjects = &dynamicObjects_,
             .dynamicShadowIndices = playing ? shadowIndices_ : SIZE_MAX,
@@ -493,6 +496,7 @@ void Game::updateNetwork(double now) {
                     welcome->spawn.feet.x, welcome->spawn.feet.z);
         } else if (auto* snapshot = std::get_if<SnapshotMsg>(&message)) {
             if (screen_ != Screen::Playing) continue;
+            if (now_ >= clockHoldUntil_) clock_ = snapshot->clock; // die Uhr führt der Server
             remotes_.onSnapshot(*snapshot);
             for (const SnapshotPlayer& p : snapshot->players)
                 if (p.id == net_.playerId())
@@ -538,7 +542,8 @@ void Game::updatePlaying(float dt, double now) {
     } else if (input.wasKeyPressed('C')) {
         openCharacter();
     } else if (input.wasKeyPressed(VK_ESCAPE)) {
-        if (!captured && pauseOptions_) pauseOptions_ = false; // Optionen -> zurück ins Pausemenü
+        if (!captured && debugPanel_) toggleDebugPanel(); // Debug-Leiste zu, weiterspielen
+        else if (!captured && pauseOptions_) pauseOptions_ = false; // zurück ins Pausemenü
         else window_.setMouseCaptured(!captured);
     }
     // Schnellleiste: Tasten 1..6 (auch bei offener Charakteransicht, nicht im Pausemenü)
@@ -546,17 +551,18 @@ void Game::updatePlaying(float dt, double now) {
         for (int i = 0; i < kHotbarSlots; ++i)
             if (input.wasKeyPressed('1' + i)) useHotbar(i);
     if (input.wasKeyPressed(VK_F1 + 8)) toggleNpcs(); // F9: Debug, wie der Knopf im Pausemenü
-    if (input.wasKeyPressed(VK_F1 + 2)) { // F3: Koordinaten zeigen, kopieren und in die Ausgabe schreiben
-        showCamera_ = !showCamera_;
-        const std::string command = cameraCommand() + (worldIsTest_ ? " --testwelt" : "");
-        if (showCamera_) {
-            window_.setClipboardText(command);
-            notify("Kamera kopiert: " + command, UiColor::kAccent);
-        }
-        logInfo("Kamera: {}", command);
-    }
+    if (input.wasKeyPressed(VK_F1 + 1) && !character_.isOpen()) toggleDebugPanel(); // F2
+    if (input.wasKeyPressed(VK_F1 + 2)) toggleCameraInfo(); // F3
     if (input.wasKeyPressed(VK_F1 + 3)) toggleFlying(); // F4
     if (flying_) updateFlying(input, dt);
+    // --time/--moon online: wie die Schieberegler im Debug-Menü beim Server einstellen (einmal, sobald verbunden)
+    if (clockPending_ && mode_ == Mode::Online && inventory_.hasServerState()) {
+        clockPending_ = false;
+        const WorldClock wanted = clockAtHours(options_.timeHours >= 0 ? options_.timeHours : clock_.hours(),
+                                               options_.moonPhase >= 0 ? options_.moonPhase : clock_.moonPhase);
+        if (options_.timeHours >= 0) setClockTime(wanted.time);
+        if (options_.moonPhase >= 0) setMoonPhase(wanted.moonPhase);
+    }
     if (npcsPending_ >= 0 && inventory_.hasServerState() && hasCombatState_) { // --stop-npcs, --run-npcs
         if (npcsPaused_ != (npcsPending_ == 1)) toggleNpcs();
         npcsPending_ = -1;
@@ -615,7 +621,11 @@ void Game::updatePlaying(float dt, double now) {
             audio_.swing(p->feet + Vec3{0, 1.3f, 0}, false, swing.seconds);
 
     // Pausemenü beginnt jedes Mal mit "Weiterspielen"
-    const bool paused = !window_.input().isMouseCaptured() && !character_.isOpen();
+    if (openDebugPanel_ && !window_.input().isMouseCaptured()) { // --page debug
+        openDebugPanel_ = false;
+        debugPanel_ = true;
+    }
+    const bool paused = !window_.input().isMouseCaptured() && !character_.isOpen() && !debugPanel_;
     if (paused && !pauseShown_) {
         ui_.focus(0);
         pauseOptions_ = std::exchange(openPauseOptions_, false); // --page pause-optionen
@@ -754,6 +764,66 @@ PlayerState Game::campStart(Faction faction) const {
     return spawnPlayerState(*world_, p.x, p.z, yaw);
 }
 
+void Game::toggleDebugPanel() {
+    debugPanel_ = !debugPanel_;
+    window_.setMouseCaptured(!debugPanel_); // offen: Maus für die Schieberegler frei, das Spiel läuft weiter
+    ui_.focus(-1);
+}
+
+void Game::toggleCameraInfo() {
+    showCamera_ = !showCamera_;
+    const std::string command = cameraCommand() + (worldIsTest_ ? " --testwelt" : "");
+    if (showCamera_) {
+        window_.setClipboardText(command);
+        notify("Kamera kopiert: " + command, UiColor::kAccent);
+    }
+    logInfo("Kamera: {}", command);
+}
+
+void Game::setClockTime(float time) {
+    clock_.time = std::clamp(time, 0.0f, kCycleSeconds - 0.01f);
+    if (mode_ == Mode::Local) {
+        localClock_.time = clock_.time;
+        return;
+    }
+    pendingTime_ = clock_.time;
+    clockHoldUntil_ = now_ + 1.0; // bis der Server den neuen Wert schickt, nicht zurückspringen
+}
+
+void Game::setMoonPhase(float phase) {
+    clock_.moonPhase = std::clamp(phase, 0.0f, 0.999f);
+    if (mode_ == Mode::Local) {
+        localClock_.moonPhase = clock_.moonPhase;
+        return;
+    }
+    pendingMoon_ = clock_.moonPhase;
+    clockHoldUntil_ = now_ + 1.0;
+}
+
+void Game::toggleClockStopped() {
+    clock_.stopped = !clock_.stopped;
+    if (mode_ == Mode::Local) {
+        localClock_.stopped = clock_.stopped;
+    } else {
+        pendingStop_ = clock_.stopped ? 1 : 0;
+        clockHoldUntil_ = now_ + 1.0;
+    }
+    notify(clock_.stopped ? "Debug: Zeit angehalten" : "Debug: Zeit läuft weiter", UiColor::kAccent);
+}
+
+void Game::sendClockDebug() {
+    if (mode_ != Mode::Online || now_ - lastClockSend_ < 0.1) return; // beim Ziehen nicht jedes Frame
+    if (pendingTime_ >= 0 && inventory_.debugTime((uint16_t)std::lround(pendingTime_ / kCycleSeconds * 65535.0f))) {
+        pendingTime_ = -1;
+        lastClockSend_ = now_;
+    }
+    if (pendingStop_ >= 0 && inventory_.debugClockStop(pendingStop_ == 1)) pendingStop_ = -1;
+    if (pendingMoon_ >= 0 && inventory_.debugMoon((uint8_t)std::lround(pendingMoon_ * 255.0f))) {
+        pendingMoon_ = -1;
+        lastClockSend_ = now_;
+    }
+}
+
 void Game::startLocalNpc() {
     localSelf_ = LocalFighter{.faction = faction_, .race = race_, .equipment = inventory_.view().equipment()};
     localSelf_.life.health = maxHealth(localSelf_.equipment);
@@ -788,6 +858,8 @@ void Game::updateLocalWorld(float dt) {
 
 void Game::tickLocalWorld() {
     ++localTick_;
+    localClock_.advance(kTickDt);
+    clock_ = localClock_;
     LocalFighter& me = localSelf_;
     LocalFighter& npc = localNpc_;
     me.equipment = inventory_.view().equipment();
@@ -814,7 +886,7 @@ void Game::tickLocalWorld() {
 
     // Wie online mit 30 Hz: Snapshot an Anzeige und Kampfmeldungen
     if (localTick_ % kSnapshotInterval != 0) return;
-    SnapshotMsg snapshot{.serverTick = localTick_};
+    SnapshotMsg snapshot{.serverTick = localTick_, .clock = localClock_};
     snapshot.players.push_back({.id = kLocalSelfId, .state = player_.state(), .chops = me.chops,
                                 .health = (uint16_t)me.life.health, .lives = me.life.lives,
                                 .attacker = me.life.lastAttacker});

@@ -12,19 +12,19 @@ layout(location = 2) in vec3 vColor; // r = Wassertiefe 0 (Ufer) .. 1 (tief)
 
 layout(location = 0) out vec4 outColor;
 
-// Kopie des undurchsichtigen Bildes (src/renderer/SceneCopy.h): Farbe ist schon fertig (Nebel, Abstimmung),
+// Kopie des undurchsichtigen Bildes (src/renderer/lighting/SceneCopy.h): Farbe ist schon fertig (Nebel, Abstimmung),
 // Tiefe ist der Wert aus dem Tiefenpuffer (0 = Nahebene, 1 = Fernebene/Himmel)
-layout(set = 1, binding = 0) uniform sampler2D uSceneColor;
-layout(set = 1, binding = 1) uniform sampler2D uSceneDepth;
-// Reflection Probe (src/renderer/ReflectionProbe.h): Rundumbild aus einem Punkt über der Teichmitte – überall dort
+layout(set = 2, binding = 0) uniform sampler2D uSceneColor;
+layout(set = 2, binding = 1) uniform sampler2D uSceneDepth;
+// Reflection Probe (src/renderer/lighting/ReflectionProbe.h): Rundumbild aus einem Punkt über der Teichmitte – überall dort
 // gespiegelt, wo die Spiegelung im Bildraum nichts findet (verdeckt, außerhalb des Bildes). Zu jeder Richtung
 // kennt sie Farbe und Tiefe des dort Gezeichneten.
-layout(set = 1, binding = 2) uniform samplerCube uProbe;
-layout(set = 1, binding = 3) uniform ProbeData {
+layout(set = 2, binding = 2) uniform samplerCube uProbe;
+layout(set = 2, binding = 3) uniform ProbeData {
     vec4 centerRadius; // xyz = Aufnahmepunkt (m), w = Radius des Bereichs um den Teich (m)
     vec4 nearFar;      // x/y = Nah-/Fernebene der Würfelseiten (m), z = Stufe: 0 aus, 1 nur Probe, 2 SSR + Probe
 } uProbeData;
-layout(set = 1, binding = 4) uniform samplerCube uProbeDepth;
+layout(set = 2, binding = 4) uniform samplerCube uProbeDepth;
 
 // Abstand (m) vom Aufnahmepunkt bis zur Fläche, die die Probe in Richtung d sieht (Himmel: sehr weit)
 float probeDistance(vec3 d) {
@@ -164,6 +164,9 @@ void main() {
     // Flach am Rand grünlich-trüb, in der Mitte dunkel
     float depth = vColor.r;
     vec3 body = mix(vec3(0.07, 0.14, 0.08), vec3(0.015, 0.05, 0.05), depth);
+    // Die Eigenfarbe ist Licht aus dem Wasser: so hell wie das Licht ringsum (Mittag = 1, nachts deutlich dunkler)
+    float lightLevel = dot(light.ambientSky.rgb, vec3(1.0 / 3.0)) / 0.383 * 0.7 + dot(kSunColor, vec3(1.0 / 3.0)) / 0.85 * 0.3;
+    body *= lightLevel;
 
     // Spiegelung, stärker bei flachem Blickwinkel (Fresnel)
     float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);

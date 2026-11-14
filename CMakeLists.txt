@@ -100,30 +100,32 @@ set(COMMON_SOURCES
   src/renderer/GrassData.h
   src/renderer/MeshData.h
 
-  src/game/Combat.cpp
-  src/game/Combat.h
-  src/game/Equipment.cpp
-  src/game/Equipment.h
-  src/game/Faction.cpp
-  src/game/Faction.h
-  src/game/NpcAi.cpp
-  src/game/NpcAi.h
-  src/game/Forest.cpp
-  src/game/Forest.h
-  src/game/Grass.cpp
-  src/game/Grass.h
-  src/game/OcclusionMap.cpp
-  src/game/OcclusionMap.h
-  src/game/PlayerMovement.cpp
-  src/game/PlayerMovement.h
-  src/game/Race.cpp
-  src/game/Race.h
-  src/game/Terrain.cpp
-  src/game/Terrain.h
-  src/game/Trees.cpp
-  src/game/Trees.h
-  src/game/World.cpp
-  src/game/World.h
+  src/rules/Combat.cpp
+  src/rules/Combat.h
+  src/world/DayCycle.cpp
+  src/world/DayCycle.h
+  src/rules/Equipment.cpp
+  src/rules/Equipment.h
+  src/rules/Faction.cpp
+  src/rules/Faction.h
+  src/rules/NpcAi.cpp
+  src/rules/NpcAi.h
+  src/world/Forest.cpp
+  src/world/Forest.h
+  src/world/Grass.cpp
+  src/world/Grass.h
+  src/world/OcclusionMap.cpp
+  src/world/OcclusionMap.h
+  src/rules/PlayerMovement.cpp
+  src/rules/PlayerMovement.h
+  src/rules/Race.cpp
+  src/rules/Race.h
+  src/world/Terrain.cpp
+  src/world/Terrain.h
+  src/world/Trees.cpp
+  src/world/Trees.h
+  src/world/World.cpp
+  src/world/World.h
 
   src/net/Protocol.cpp
   src/net/Protocol.h
@@ -186,75 +188,77 @@ set(SOURCES
   src/audio/WavFile.cpp
   src/audio/WavFile.h
 
-  src/renderer/AttachmentImage.cpp
-  src/renderer/AttachmentImage.h
-  src/renderer/Buffer.cpp
-  src/renderer/Buffer.h
+  src/renderer/vulkan/AttachmentImage.cpp
+  src/renderer/vulkan/AttachmentImage.h
+  src/renderer/vulkan/Buffer.cpp
+  src/renderer/vulkan/Buffer.h
   src/renderer/Camera.h
-  src/renderer/DynamicBuffer.cpp
-  src/renderer/DynamicBuffer.h
+  src/renderer/vulkan/DynamicBuffer.cpp
+  src/renderer/vulkan/DynamicBuffer.h
   src/renderer/Frustum.h
-  src/renderer/GrassRenderer.cpp
-  src/renderer/GrassRenderer.h
-  src/renderer/Font.cpp
-  src/renderer/HudRenderer.cpp
-  src/renderer/HudRenderer.h
-  src/renderer/Mesh.cpp
-  src/renderer/Mesh.h
-  src/renderer/Overlay.cpp
-  src/renderer/Overlay.h
-  src/renderer/Pipeline.cpp
-  src/renderer/Pipeline.h
+  src/renderer/passes/GrassRenderer.cpp
+  src/renderer/passes/GrassRenderer.h
+  src/renderer/overlay/Font.cpp
+  src/renderer/passes/HudRenderer.cpp
+  src/renderer/passes/HudRenderer.h
+  src/renderer/vulkan/Mesh.cpp
+  src/renderer/vulkan/Mesh.h
+  src/renderer/overlay/Overlay.cpp
+  src/renderer/overlay/Overlay.h
+  src/renderer/vulkan/Pipeline.cpp
+  src/renderer/vulkan/Pipeline.h
   src/renderer/Renderer.cpp
   src/renderer/Renderer.h
-  src/renderer/ReflectionProbe.cpp
-  src/renderer/ReflectionProbe.h
-  src/renderer/ShadowMaps.cpp
-  src/renderer/ShadowMaps.h
-  src/renderer/SceneCopy.cpp
-  src/renderer/SceneCopy.h
-  src/renderer/ShadowScene.cpp
-  src/renderer/ShadowScene.h
+  src/renderer/lighting/ReflectionProbe.cpp
+  src/renderer/lighting/ReflectionProbe.h
+  src/renderer/lighting/ShadowMaps.cpp
+  src/renderer/lighting/ShadowMaps.h
+  src/renderer/lighting/SceneCopy.cpp
+  src/renderer/lighting/SceneCopy.h
+  src/renderer/lighting/ShadowScene.cpp
+  src/renderer/lighting/ShadowScene.h
   src/renderer/SceneConstants.h
-  src/renderer/SkyRenderer.cpp
-  src/renderer/SkyRenderer.h
-  src/renderer/Swapchain.cpp
-  src/renderer/Swapchain.h
-  src/renderer/VkCheck.h
-  src/renderer/VulkanContext.cpp
-  src/renderer/VulkanContext.h
+  src/renderer/passes/SkyRenderer.cpp
+  src/renderer/passes/SkyRenderer.h
+  src/renderer/vulkan/Swapchain.cpp
+  src/renderer/vulkan/Swapchain.h
+  src/renderer/vulkan/VkCheck.h
+  src/renderer/vulkan/VulkanContext.cpp
+  src/renderer/vulkan/VulkanContext.h
   src/renderer/TreeData.h
-  src/renderer/TreeRenderer.cpp
-  src/renderer/TreeRenderer.h
-  src/renderer/WorldRenderer.cpp
-  src/renderer/WorldRenderer.h
+  src/renderer/passes/TreeRenderer.cpp
+  src/renderer/passes/TreeRenderer.h
+  src/renderer/passes/WorldRenderer.cpp
+  src/renderer/passes/WorldRenderer.h
 
-  src/game/CharacterScreen.cpp
-  src/game/CombatEffects.cpp
-  src/game/CombatEffects.h
-  src/game/CharacterScreen.h
+  src/ui/CharacterScreen.cpp
+  src/effects/CombatEffects.cpp
+  src/effects/CombatEffects.h
+  src/ui/CharacterScreen.h
   src/game/FpsCounter.h
   src/game/Game.cpp
   src/game/Game.h
   src/game/GameAudio.cpp
   src/game/GameAudio.h
   src/game/GameUi.cpp
-  src/game/ItemIcons.cpp
-  src/game/ItemIcons.h
+  src/game/SkyLight.cpp
+  src/game/SkyLight.h
+  src/ui/ItemIcons.cpp
+  src/ui/ItemIcons.h
   src/game/Player.cpp
   src/game/Player.h
   src/game/PlayerInventory.cpp
   src/game/PlayerInventory.h
-  src/game/PlayerModel.cpp
-  src/game/PlayerModel.h
+  src/models/PlayerModel.cpp
+  src/models/PlayerModel.h
   src/game/RemotePlayers.cpp
   src/game/RemotePlayers.h
-  src/game/TreeEffects.cpp
-  src/game/TreeEffects.h
-  src/game/TreeModels.cpp
-  src/game/TreeModels.h
-  src/game/Ui.cpp
-  src/game/Ui.h
+  src/effects/TreeEffects.cpp
+  src/effects/TreeEffects.h
+  src/models/TreeModels.cpp
+  src/models/TreeModels.h
+  src/ui/Ui.cpp
+  src/ui/Ui.h
 
   src/net/NetClient.cpp
   src/net/NetClient.h

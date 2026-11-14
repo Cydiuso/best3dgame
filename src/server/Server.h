@@ -7,12 +7,12 @@
 #include <string>
 #include <vector>
 
-#include "game/Combat.h"
-#include "game/Equipment.h"
-#include "game/Faction.h"
-#include "game/NpcAi.h"
-#include "game/PlayerMovement.h"
-#include "game/World.h"
+#include "rules/Combat.h"
+#include "rules/Equipment.h"
+#include "rules/Faction.h"
+#include "rules/NpcAi.h"
+#include "rules/PlayerMovement.h"
+#include "world/World.h"
 #include "math/Random.h"
 #include "net/Protocol.h"
 #include "net/Socket.h"
@@ -100,6 +100,7 @@ private:
     void sendForest(double now);
     void loadForest(double now);
     bool saveForest(double now);
+    bool saveClock();
     void tick(double now);
     void sendSnapshots(double now);
     void sendPlayerList();
@@ -130,6 +131,7 @@ private:
     bool                forestDirty_ = true;
     Random              rng_;
     bool                npcsPaused_ = true; // Debug-Schalter der Spieler: NPC steht still (anfangs an, F9)
+    WorldClock          clock_;             // Tageszeit und Mondphase (gespeichert in sky.txt)
     std::vector<LogCollider> logs_;          // liegende Stämme, einmal pro Tick aus forest_
     std::vector<Vec3>   otherPlayers_;       // Zwischenspeicher für obstaclesFor
 

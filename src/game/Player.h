@@ -4,7 +4,7 @@
 #include <deque>
 #include <vector>
 
-#include "game/PlayerMovement.h"
+#include "rules/PlayerMovement.h"
 #include "renderer/Camera.h"
 
 class Input;

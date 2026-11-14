@@ -1,0 +1,13 @@
+#pragma once
+
+#include "renderer/Renderer.h"
+#include "world/DayCycle.h"
+
+// Himmel und Licht zur Uhrzeit: Lage von Sonne und Mond, Farbe des Lichts, Himmels- und Nebelfarben.
+//
+// Die Sonne läuft auf einem schrägen Bogen von Osten (+x) über den Mittag (~55° hoch, Richtung -z) nach Westen; der
+// Mond steht ihr genau gegenüber. Hauptlichtquelle (Licht und Schatten) ist die Sonne, solange sie über dem Horizont
+// steht, sonst der Mond – an der Grenze sind beide fast dunkel, der Wechsel springt also nicht.
+// Farben: Mittag wie früher der feste Sommernachmittag; Morgen/Abend warm, Nacht dunkelblau. Mondlicht kühl und
+// schwach, je nach Phase (Neumond: nur noch Sternenlicht).
+Environment environmentAt(const WorldClock& clock);

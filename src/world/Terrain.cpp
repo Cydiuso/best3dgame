@@ -1,0 +1,137 @@
+#include "world/Terrain.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "core/Log.h"
+#include "math/Noise.h"
+
+namespace {
+constexpr float kPondDepth = 1.1f;      // Tiefe der Mulde unter dem Umland
+constexpr float kWaterBelowGround = 0.35f; // Wasserspiegel liegt so weit unter dem Umland
+} // namespace
+
+// ---------------------------------------------------------------------------
+// Pond
+// ---------------------------------------------------------------------------
+float Pond::radiusAt(float angle) const {
+    return radius * (1.0f + 0.15f * std::sin(3.0f * angle + 1.0f) + 0.07f * std::sin(5.0f * angle + 2.5f));
+}
+
+float Pond::distanceTo(float x, float z) const { return std::hypot(x - centerX, z - centerZ); }
+
+// ---------------------------------------------------------------------------
+// Terrain
+// ---------------------------------------------------------------------------
+Terrain::Terrain(uint32_t seed) : seed_(seed) {
+    // Teich etwas vor dem Startpunkt (Spieler schaut anfangs nach -Z)
+    pond_.centerX = 4.0f;
+    pond_.centerZ = -32.0f;
+    pond_.radius = 13.0f;
+    pondGround_ = baseHeight(pond_.centerX, pond_.centerZ);
+    pond_.waterLevel = pondGround_ - kWaterBelowGround;
+}
+
+float Terrain::baseHeight(float x, float z) const {
+    // Sanfte Hügel (~125 m Wellenlänge) plus kleinere Wellen
+    float hills = fbm(x * 0.008f, z * 0.008f, 3, seed_);
+    float bumps = valueNoise(x * 0.03f, z * 0.03f, seed_ + 10);
+    return (hills - 0.5f) * 14.0f + (bumps - 0.5f) * 2.0f;
+}
+
+float Terrain::heightAt(float x, float z) const {
+    float h = baseHeight(x, z);
+
+    float dx = x - pond_.centerX, dz = z - pond_.centerZ;
+    float d = std::sqrt(dx * dx + dz * dz);
+    if (d > pond_.maxRadius() + 16.0f) return h;
+
+    // Umgebung des Teichs einebnen, dann die Mulde ausheben
+    float r = pond_.radiusAt(std::atan2(dz, dx));
+    h = std::lerp(h, pondGround_, smoothstep(r + 14.0f, r + 3.0f, d));
+    h -= kPondDepth * (1.0f - smoothstep(r * 0.25f, r + 1.5f, d));
+    return h;
+}
+
+Vec3 Terrain::normalAt(float x, float z, float eps) const {
+    float hl = heightAt(x - eps, z), hr = heightAt(x + eps, z);
+    float hd = heightAt(x, z - eps), hu = heightAt(x, z + eps);
+    return normalize(Vec3{hl - hr, 2.0f * eps, hd - hu});
+}
+
+MeshData Terrain::buildMesh(const OcclusionMap& occlusion) const {
+    const int cells = (int)(2.0f * kHalfSize / kSpacing);
+    const int stride = cells + 1;
+    if (occlusion.stride() != stride) fatal("OcclusionMap passt nicht zum Gelaende-Gitter.");
+    MeshData mesh;
+    mesh.vertices.resize((size_t)stride * stride);
+
+    for (int iz = 0; iz < stride; ++iz) {
+        for (int ix = 0; ix < stride; ++ix) {
+            float x = -kHalfSize + ix * kSpacing;
+            float z = -kHalfSize + iz * kSpacing;
+            float h = heightAt(x, z);
+
+            // Uferschlamm: schmaler Streifen knapp über und unter dem Wasserspiegel
+            // (das eingeebnete Umland liegt kWaterBelowGround höher und bleibt Gras)
+            float shore = 0.0f;
+            if (pond_.distanceTo(x, z) < pond_.maxRadius() + 8.0f)
+                shore = smoothstep(pond_.waterLevel + 0.28f, pond_.waterLevel + 0.02f, h);
+
+            mesh.vertices[(size_t)iz * stride + ix] = {
+                .position = {x, h, z},
+                .normal = normalAt(x, z, kSpacing),
+                .color = {occlusion.at(ix, iz), shore, 0.0f}, // r = Verdeckung unter Bäumen, g = Schlamm
+            };
+        }
+    }
+
+    mesh.indices.reserve((size_t)cells * cells * 6);
+    for (int iz = 0; iz < cells; ++iz)
+        for (int ix = 0; ix < cells; ++ix) {
+            uint32_t i00 = (uint32_t)(iz * stride + ix);
+            uint32_t i10 = i00 + 1;
+            uint32_t i01 = i00 + (uint32_t)stride;
+            uint32_t i11 = i01 + 1;
+            mesh.indices.insert(mesh.indices.end(), {i00, i01, i10, i10, i01, i11});
+        }
+    return mesh;
+}
+
+MeshData Terrain::buildWaterMesh() const {
+    // Scheibe aus Ringen um die Teichmitte; ragt etwas unter das Ufer, das Gelände verdeckt den Rest
+    constexpr int kSegments = 64;
+    constexpr int kRings = 8;
+    const float level = pond_.waterLevel;
+    const Vec3 up{0, 1, 0};
+
+    auto depthFactor = [&](float x, float z) {
+        return std::clamp((level - heightAt(x, z)) / 0.6f, 0.0f, 1.0f);
+    };
+
+    MeshData mesh;
+    mesh.vertices.push_back({
+        .position = {pond_.centerX, level, pond_.centerZ},
+        .normal = up,
+        .color = {depthFactor(pond_.centerX, pond_.centerZ), 0, 0},
+    });
+    for (int ring = 1; ring <= kRings; ++ring) {
+        for (int s = 0; s < kSegments; ++s) {
+            float angle = 2.0f * kPi * (float)s / kSegments;
+            float r = (pond_.radiusAt(angle) + 2.0f) * (float)ring / kRings;
+            float x = pond_.centerX + std::cos(angle) * r;
+            float z = pond_.centerZ + std::sin(angle) * r;
+            mesh.vertices.push_back({.position = {x, level, z}, .normal = up, .color = {depthFactor(x, z), 0, 0}});
+        }
+    }
+
+    auto ringVertex = [](int ring, int s) { return (uint32_t)(1 + (ring - 1) * kSegments + (s % kSegments)); };
+    for (int s = 0; s < kSegments; ++s) mesh.indices.insert(mesh.indices.end(), {0u, ringVertex(1, s), ringVertex(1, s + 1)});
+    for (int ring = 1; ring < kRings; ++ring)
+        for (int s = 0; s < kSegments; ++s) {
+            uint32_t a = ringVertex(ring, s), b = ringVertex(ring, s + 1);
+            uint32_t c = ringVertex(ring + 1, s), d = ringVertex(ring + 1, s + 1);
+            mesh.indices.insert(mesh.indices.end(), {a, c, b, b, c, d});
+        }
+    return mesh;
+}

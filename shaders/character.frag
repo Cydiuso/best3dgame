@@ -7,7 +7,7 @@
 #include "shadow.glsl"
 
 // Spielerfiguren. Das Material steckt im Rotkanal der Vertexfarbe: rot = Grundfarbe + 2 * Material
-// (siehe src/game/PlayerModel.cpp). Innerhalb eines Körperteils ist das Material überall gleich,
+// (siehe src/models/PlayerModel.cpp). Innerhalb eines Körperteils ist das Material überall gleich,
 // die Interpolation bleibt also im richtigen Bereich.
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;

@@ -7,7 +7,7 @@
 #include "common.glsl"
 #include "shadow.glsl"
 
-// Pro Instanz (GrassInstance in src/renderer/GrassRenderer.h)
+// Pro Instanz (GrassInstance in src/renderer/passes/GrassRenderer.h)
 layout(location = 0) in vec3 inPosition; // Fußpunkt
 layout(location = 1) in vec4 inParams;   // Drehung, Größe, Verdeckung, Farbvariation (je 0..1)
 

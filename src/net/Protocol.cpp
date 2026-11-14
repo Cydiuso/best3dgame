@@ -9,8 +9,9 @@ static_assert(std::endian::native == std::endian::little, "Protokoll schreibt Li
 // Größte Nachrichten: volle Spielerliste mit Ausrüstung, Wald
 // je Spieler: id, Farbe, Merkmale (Rasse, Fraktion, NPC in einem Byte), Namenslänge + Name, Ausrüstung
 static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount) <= kMaxPacketSize);
-// Snapshot: Kopf + je Spieler id, Zustand (8 Floats, Boden, Ausdauer), Hiebe, Leben, Wiederbelebungen, Angreifer
-static_assert(5 + 12 + 1 + kMaxPlayers * (1 + 8 * 4 + 1 + 2 + 1 + 2 + 1 + 1) <= kMaxPacketSize);
+// Snapshot: Kopf, Uhr (Zeit, Mondphase) + je Spieler id, Zustand (8 Floats, Boden, Ausdauer), Hiebe, Leben,
+// Wiederbelebungen, Angreifer
+static_assert(5 + 12 + 6 + 1 + kMaxPlayers * (1 + 8 * 4 + 1 + 2 + 1 + 2 + 1 + 1) <= kMaxPacketSize);
 static_assert(5 + 4 + 2 + kMaxForestTrees / 8 + 1 + 64 * 3 + 1 + 48 * 4 <= kMaxPacketSize);
 
 namespace {
@@ -173,8 +174,11 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                         w.u16(a.tree);
                     } else if (a.kind == InventoryAction::Kind::Attack) {
                         w.u8(a.target);
-                    } else if (a.kind == InventoryAction::Kind::DebugNpcs) {
+                    } else if (a.kind == InventoryAction::Kind::DebugNpcs || a.kind == InventoryAction::Kind::DebugMoon ||
+                               a.kind == InventoryAction::Kind::DebugClockStop) {
                         w.u8(a.to);
+                    } else if (a.kind == InventoryAction::Kind::DebugTime) {
+                        w.u16(a.tree);
                     } else {
                         w.u8(a.from);
                         w.u8(a.to);
@@ -228,14 +232,17 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
         for (InventoryAction& a : m.actions) {
             a.sequence = r.u32();
             uint8_t kind = r.u8();
-            if (kind > (uint8_t)InventoryAction::Kind::DebugNpcs) return std::nullopt;
+            if (kind > (uint8_t)InventoryAction::Kind::DebugClockStop) return std::nullopt;
             a.kind = (InventoryAction::Kind)kind;
             if (a.kind == InventoryAction::Kind::Chop) {
                 a.tree = r.u16();
             } else if (a.kind == InventoryAction::Kind::Attack) {
                 a.target = r.u8();
-            } else if (a.kind == InventoryAction::Kind::DebugNpcs) {
+            } else if (a.kind == InventoryAction::Kind::DebugNpcs || a.kind == InventoryAction::Kind::DebugMoon ||
+                       a.kind == InventoryAction::Kind::DebugClockStop) {
                 a.to = r.u8();
+            } else if (a.kind == InventoryAction::Kind::DebugTime) {
+                a.tree = r.u16();
             } else {
                 a.from = r.u8();
                 a.to = r.u8();
@@ -278,6 +285,9 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u32(m.serverTick);
                 w.u32(m.ackSequence);
                 w.u32(m.echoClientTimeMs);
+                w.f32(m.clock.time);
+                w.u8((uint8_t)std::lround(m.clock.moonPhase * 255.0f));
+                w.u8(m.clock.stopped ? 1 : 0);
                 size_t count = std::min<size_t>(m.players.size(), kMaxPlayers);
                 w.u8((uint8_t)count);
                 for (size_t i = 0; i < count; ++i) {
@@ -367,6 +377,9 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.serverTick = r.u32();
         m.ackSequence = r.u32();
         m.echoClientTimeMs = r.u32();
+        m.clock.time = std::clamp(r.f32(), 0.0f, kCycleSeconds); // auch NaN fällt so auf einen gültigen Wert
+        m.clock.moonPhase = (float)r.u8() / 255.0f;
+        m.clock.stopped = r.u8() != 0;
         int count = r.u8();
         if (count > kMaxPlayers) return std::nullopt;
         m.players.resize(count);

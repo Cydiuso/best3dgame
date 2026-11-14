@@ -15,6 +15,17 @@ layout(push_constant) uniform Scene {
     vec4 sunDir;        // xyz = Richtung zur Sonne (normiert)
     vec4 zenithColor;   // rgb = Himmelsfarbe oben (linear), a = Fernebene der Kamera (m)
 } scene;
+// scene.sunDir ist die Hauptlichtquelle: tagsüber die Sonne, nachts der Mond (auch für die Schatten)
+
+// Licht dieses Frames (Tageszeit), muss zu FrameLightData in src/renderer/Renderer.cpp passen
+layout(set = 0, binding = 0) uniform FrameLight {
+    vec4 keyColor;      // rgb = Farbe und Stärke der Hauptlichtquelle (Mittagssonne ~ 1, 0.87, 0.68)
+    vec4 ambientSky;    // rgb = Himmelslicht von oben, a = Nacht 0..1 (Sterne)
+    vec4 ambientGround; // rgb = vom Boden zurückgeworfenes Licht
+    vec4 sunDisc;       // xyz = Richtung zur Sonne, w = Sichtbarkeit der Scheibe
+    vec4 moon;          // xyz = Richtung zum Mond, w = Phase (0 Neumond, 0.5 Vollmond)
+    vec4 moonVisible;   // x = Sichtbarkeit der Mondscheibe
+} light;
 
 // ---------------------------------------------------------------------------
 // Rauschen
@@ -59,20 +70,23 @@ float fbm(vec2 p) {
 // ---------------------------------------------------------------------------
 // Himmel, Nebel, Licht
 // ---------------------------------------------------------------------------
-// Warme Nachmittagssonne; Umlicht bewusst schwach und nur leicht bläulich, damit Schatten satt bleiben
-// (Art Design: kräftig, aber nicht grell – eher Gemälde als Sommerprospekt)
-const vec3 kSunColor = vec3(1.0, 0.87, 0.68);
+// Farbe der Hauptlichtquelle: warme Sonne, abends rötlich, nachts kühles Mondlicht (src/game/SkyLight.cpp).
+// Umlicht bewusst schwach, damit Schatten satt bleiben (Art Design: eher Gemälde als Sommerprospekt).
+#define kSunColor (light.keyColor.rgb)
 
 // Umlicht aus der Richtung der Normale: oben Himmel (kühl), unten von der Wiese zurückgeworfen (warm, dunkel)
 vec3 ambientLight(vec3 n) {
-    return mix(vec3(0.13, 0.12, 0.08), vec3(0.32, 0.37, 0.46), n.y * 0.5 + 0.5);
+    return mix(light.ambientGround.rgb, light.ambientSky.rgb, n.y * 0.5 + 0.5);
 }
 
 // Gemeinsame Farbabstimmung für alles, was die Welt zeichnet (Himmel, Gelände, Bäume, Figuren):
 // nimmt etwas Sättigung heraus, damit kräftige Farben nicht ins Grelle kippen. Farben linear.
+// Nachts zusätzlich blasser und leicht bläulich – so sieht das Auge im Dunkeln (Farben verschwinden zuerst).
 vec3 grade(vec3 col) {
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    return max(mix(vec3(luma), col, 0.86), 0.0);
+    float night = light.ambientSky.a;
+    vec3 grey = luma * mix(vec3(1.0), vec3(0.78, 0.88, 1.15), night);
+    return max(mix(grey, col, mix(0.86, 0.45, night)), 0.0);
 }
 
 // Himmelsfarbe in Blickrichtung (ohne Sonnenscheibe)
@@ -81,9 +95,12 @@ vec3 skyColor(vec3 dir) {
     vec3 col = mix(scene.fogColor.rgb, scene.zenithColor.rgb, pow(clamp(dir.y, 0.0, 1.0), 0.45));
     // unter dem Horizont etwas dunkler (sieht man nur jenseits des Geländes, dort ist eh Nebel)
     col = mix(col, scene.fogColor.rgb * 0.85, clamp(-dir.y * 4.0, 0.0, 1.0));
-    // Lichthof um die Sonne
-    float s = max(dot(dir, scene.sunDir.xyz), 0.0);
-    col += vec3(1.0, 0.85, 0.6) * (pow(s, 8.0) * 0.20 + pow(s, 64.0) * 0.35);
+    // Lichthof um die Sonne (abends größer und wärmer) und ein kleiner, kühler um den Mond
+    float s = max(dot(dir, light.sunDisc.xyz), 0.0);
+    col += vec3(1.0, 0.85, 0.6) * (pow(s, 8.0) * 0.20 + pow(s, 64.0) * 0.35) * light.sunDisc.w;
+    float m = max(dot(dir, light.moon.xyz), 0.0);
+    float lit = 0.5 - 0.5 * cos(6.2831853 * light.moon.w);
+    col += vec3(0.55, 0.62, 0.8) * pow(m, 48.0) * 0.12 * lit * light.moonVisible.x;
     return col;
 }
 

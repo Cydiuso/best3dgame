@@ -41,6 +41,24 @@ bool PlayerInventory::debugNpcs(bool paused) {
     return true;
 }
 
+bool PlayerInventory::debugTime(uint16_t fraction) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::DebugTime, .tree = fraction});
+    return true;
+}
+
+bool PlayerInventory::debugMoon(uint8_t phase) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::DebugMoon, .to = phase});
+    return true;
+}
+
+bool PlayerInventory::debugClockStop(bool stopped) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::DebugClockStop, .to = (uint8_t)stopped});
+    return true;
+}
+
 int PlayerInventory::grant(ItemId item, int count) {
     if (online_) return 0; // online verteilt der Server
     const int added = addItem(predicted_, item, count);

@@ -109,9 +109,21 @@ Sobald jemand spielt, erscheint im Lager einer **gegnerischen Fraktion** ein com
 Lager zurück. Er hat dieselbe Startausrüstung und dieselben Regeln wie ein Spieler, stirbt also auch und wird
 in seinem Lager wiederbelebt. Lokal und online gibt es je einen; online verschwindet er, wenn niemand mehr da ist.
 
-**Debug:** Vorerst steht der NPC anfangs still (lokal und auf jedem Server). Im Pausemenü (oder mit **F9**) lässt
-er sich weiterlaufen lassen und wieder anhalten. Online gilt der Schalter für alle Spieler; oben links steht
+**Debug:** Vorerst steht der NPC anfangs still (lokal und auf jedem Server). In der Debug-Leiste (oder mit **F9**)
+lässt er sich weiterlaufen lassen und wieder anhalten. Online gilt der Schalter für alle Spieler; oben links steht
 „Debug: NPC angehalten“, solange er still steht.
+
+### Tag und Nacht
+
+Die Sonne wandert: ein Durchlauf dauert 20 Minuten (15 min Tag von 6 bis 20 Uhr, 5 min Nacht). Morgens und
+abends färben sich Himmel und Licht warm, nachts leuchten Sterne und der Mond – sein Licht wirft schwache, kühle
+Schatten und hängt von der Phase ab, die mit jeder Nacht um ein Zehntel weiterrückt. Die Uhr führt der Server und
+speichert sie mit der Welt (`sky.txt`); alle Spieler sehen denselben Himmel.
+
+**Debug-Leiste (F2):** schmal am rechten Rand, das Spiel läuft sichtbar weiter. Darin Uhrzeit und Mondphase als
+Schieberegler, Zeit anhalten (alles online für alle Spieler), NPC anhalten (F9), Kamera-Koordinaten (F3) und
+Schweben (F4).
+F2 oder Esc schließt sie wieder.
 
 ## Mit Freunden spielen
 
@@ -143,7 +155,8 @@ Adressen, die deine Freunde unter „Server“ eintragen:
 | Leertaste        | springen (kostet Ausdauer)                   |
 | Linksklick       | angreifen bzw. Baum fällen (gehalten: immer wieder) |
 | 1 – 6            | Schnellleiste: Gegenstand anlegen            |
-| F9               | Debug: NPC anhalten / weiterlaufen lassen    |
+| F2               | Debug-Leiste (Uhrzeit, Mond, NPC, Kamera)    |
+| F3 / F4 / F9     | Debug: Koordinaten / Schweben / NPC anhalten |
 | C                | Charakter: Ausrüstung und Tasche             |
 | Tab              | Spielerliste (online)                        |
 | Esc              | Pausemenü                                    |
@@ -194,7 +207,8 @@ npm start            # -> http://127.0.0.1:8190/
 --host                  direkt ein Spiel hosten   --world NAME|PFAD    zu hostende Welt (Standard "gehostet")
 --seed N                Seed für neue Welt        --host-menu          mit der Weltauswahl starten
 --race mensch|elf|orc   Rasse für neue Charaktere --page SEITE          Hauptmenü-Seite (mehrspieler, charakter, optionen)
-                                                  bzw. lokal mit Pausemenü (pause, pause-optionen)
+                                                  bzw. lokal mit Pausemenü (pause, pause-optionen) oder
+                                                  Debug-Leiste (debug)
 --faction NAME          hainbund|eisenwacht|glutklan  --attack      zum Gegner drehen, ständig angreifen
 --run-npcs              NPC laufen lassen (steht sonst still)   --stop-npcs   NPC anhalten (falls online an)
 --walk                  stur geradeaus laufen
@@ -204,6 +218,8 @@ npm start            # -> http://127.0.0.1:8190/
 --character             Charakteransicht offen    --equip ID,ID,...    Gegenstände an-/ablegen
 --aa 1|2|4              MSAA                      --shadows 0|1|2      Schatten aus/Raytracing/Shadow Maps
 --reflections 0|1|2     Wasserspiegelung aus/einfach/hoch
+--time STUNDEN          Uhrzeit (z. B. 22.5)      --moon PHASE         Mondphase 0..1 (0.5 Vollmond)
+                        (online: beim Server einstellen, wie mit der Debug-Leiste)
 --novsync               Bildrate nicht begrenzen  --key HEX32          Spielerschlüssel
 --pos X Z               Startposition             --view YAW PITCH     Blickrichtung
 --sound                 Ton auch im Testmodus     --audio-out DATEI    Ton als WAV aufnehmen statt ausgeben
@@ -225,8 +241,14 @@ src/math/       Vektoren/Matrizen, Rauschen, Zufall
 src/platform/   Fenster, Eingabe und Tonausgabe: Window.cpp/AudioDevice.cpp (Win32/WASAPI), *Sdl.cpp (Linux/SDL3)
 src/audio/      Mischpult (räumlicher Klang), prozedurale Klänge, WAV-Dateien
 src/net/        UDP-Sockets, Protokoll, Client-Verbindung
-src/game/       Spiellogik, Welt, Spieler, Bäume, Inventar, Oberfläche
-src/renderer/   Vulkan-Renderer (Gelände, Bäume, Gras, Himmel, Figuren, HUD, Schatten per Raytracing oder Shadow Maps)
+src/world/      Welt aus dem Seed (Gelände, Bäume, Gras), Bäumefällen, Tageszeit        } gemeinsam mit
+src/rules/      Spielregeln: Bewegung, Kampf, Ausrüstung, Fraktionen, Rassen, NPC-KI    } dem Server
+src/game/       Spiel: Hauptschleife, Menüs, Spieler, Vorhersage, Ton-Ereignisse
+src/ui/         Oberflächen-Bausteine, Charakteransicht, Gegenstandssymbole
+src/models/     prozedurale Modelle (Figuren, Bäume)
+src/effects/    rein optische Effekte (Kampf, fallende Bäume)
+src/renderer/   Vulkan-Renderer: vulkan/ (Grundlagen), passes/ (Gelände, Bäume, Gras, Himmel, Figuren, HUD),
+                lighting/ (Schatten per Raytracing oder Shadow Maps, Wasserspiegelung), overlay/ (2D-Text)
 src/server/     dedizierter Server und Speichern der Welten
 shaders/        GLSL-Shader (werden in das Programm einkompiliert)
 ```

@@ -390,6 +390,26 @@ bool WorldStore::saveForest(const std::vector<Forest::FelledTree>& felled, size_
                            error);
 }
 
+WorldClock WorldStore::loadClock() const {
+    WorldClock clock;
+    KeyValues v;
+    if (!readKeyValues(info_.dir / "sky.txt", v)) return clock;
+    float time = clock.time, moon = clock.moonPhase;
+    if (parseNumber(v["time"], time) && time >= 0 && time < kCycleSeconds) clock.time = time;
+    if (parseNumber(v["moon"], moon) && moon >= 0 && moon < 1) clock.moonPhase = moon;
+    clock.stopped = v["stopped"] == "1";
+    return clock;
+}
+
+bool WorldStore::saveClock(const WorldClock& clock, std::string& error) const {
+    return writeFileAtomic(info_.dir / "sky.txt",
+                           std::format("# best3dgame Himmel: Sekunden seit Sonnenaufgang (Durchlauf {:.0f} s), "
+                                       "Mondphase (0 Neumond, 0.5 Vollmond), angehalten (Debug)\ntime={:.1f}\nmoon={:.3f}\n"
+                                       "stopped={}\n",
+                                       kCycleSeconds, clock.time, clock.moonPhase, clock.stopped ? 1 : 0),
+                           error);
+}
+
 std::vector<WorldInfo> WorldStore::list(const fs::path& worldsDir) {
     std::vector<WorldInfo> worlds;
     std::error_code ec;

@@ -6,30 +6,44 @@
 #include <string_view>
 
 #include "renderer/Camera.h"
-#include "renderer/AttachmentImage.h"
-#include "renderer/GrassRenderer.h"
-#include "renderer/HudRenderer.h"
-#include "renderer/Mesh.h"
-#include "renderer/Overlay.h"
+#include "renderer/vulkan/AttachmentImage.h"
+#include "renderer/passes/GrassRenderer.h"
+#include "renderer/passes/HudRenderer.h"
+#include "renderer/vulkan/Mesh.h"
+#include "renderer/overlay/Overlay.h"
 #include "renderer/SceneConstants.h"
-#include "renderer/Pipeline.h"
-#include "renderer/ReflectionProbe.h"
-#include "renderer/ShadowMaps.h"
-#include "renderer/SceneCopy.h"
-#include "renderer/ShadowScene.h"
-#include "renderer/SkyRenderer.h"
-#include "renderer/Swapchain.h"
-#include "renderer/TreeRenderer.h"
-#include "renderer/VulkanContext.h"
-#include "renderer/WorldRenderer.h"
+#include "renderer/vulkan/Pipeline.h"
+#include "renderer/lighting/ReflectionProbe.h"
+#include "renderer/vulkan/Buffer.h"
+#include "renderer/lighting/ShadowMaps.h"
+#include "renderer/lighting/SceneCopy.h"
+#include "renderer/lighting/ShadowScene.h"
+#include "renderer/passes/SkyRenderer.h"
+#include "renderer/vulkan/Swapchain.h"
+#include "renderer/passes/TreeRenderer.h"
+#include "renderer/vulkan/VulkanContext.h"
+#include "renderer/passes/WorldRenderer.h"
 
 class Window;
 
 // Licht und Himmel (alle Farben linear)
+// Himmel und Licht eines Frames (bei Tag-Nacht-Wechsel jedes Frame anders, siehe game/SkyLight.h)
 struct Environment {
-    Vec3 horizonColor; // auch Nebelfarbe
-    Vec3 zenithColor;
-    Vec3 sunDirection; // normiert, zeigt zur Sonne
+    Vec3  horizonColor; // auch Nebelfarbe
+    Vec3  zenithColor;
+    // Hauptlichtquelle: tagsüber die Sonne, nachts der Mond. Richtung (normiert, zeigt zum Licht) gilt auch für die
+    // Schatten; Farbe linear und mit Stärke (Mittagssonne ~ (1, 0,87, 0,68)).
+    Vec3  sunDirection;
+    Vec3  lightColor{1.0f, 0.87f, 0.68f};
+    Vec3  ambientSky{0.32f, 0.37f, 0.46f};    // Himmelslicht von oben
+    Vec3  ambientGround{0.13f, 0.12f, 0.08f}; // Bodenlicht von unten
+    // Scheiben am Himmel (unabhängig davon, wer gerade leuchtet)
+    Vec3  sunDisc{0, 1, 0};
+    float sunVisible = 1;    // 0..1, unter dem Horizont 0
+    Vec3  moonDirection{0, -1, 0};
+    float moonPhase = 0.5f;  // 0 Neumond, 0,5 Vollmond
+    float moonVisible = 0;
+    float night = 0;         // 0..1, für Sterne
 };
 
 // Wasserspiegelung, nach Kosten gestaffelt
@@ -128,8 +142,11 @@ private:
     // Pipeline-Layouts der Welt: Set 0 hängt vom Schattenmodus ab (Schattenszene, Shadow Maps oder leer)
     void createLayouts();
     void destroyLayouts();
-    // Set 0 (Schatten) für sceneLayout_ binden, falls der Modus eines hat
-    void bindShadowSet(VkCommandBuffer cmd) const;
+    // Set 0 (Licht dieses Frames) und Set 1 (Schatten, falls der Modus welche hat) für sceneLayout_ binden
+    void bindFrameSets(VkCommandBuffer cmd) const;
+    void createLightResources();
+    void destroyLightResources();
+    void writeLight(const Environment& env); // Uniform dieses Frames füllen
     // Tiefenbilder der Sonne zeichnen (Shadow Maps; vor Probe und Hauptbild). scene: Konstanten des Hauptbilds
     void recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene);
     // Eine veraltete Seite der Reflection Probe zeichnen (vor dem Hauptbild). frame: Konstanten des Hauptbilds
@@ -149,7 +166,18 @@ private:
     VkPipelineLayout sceneLayout_ = VK_NULL_HANDLE; // gemeinsam für Himmel und Welt (Set 0: Schattenszene)
     VkPipelineLayout waterLayout_ = VK_NULL_HANDLE; // wie sceneLayout_, dazu Set 1: SceneCopy
     VkPipelineLayout casterLayout_ = VK_NULL_HANDLE; // Schattenwerfer (nur Push-Constants)
-    VkDescriptorSetLayout emptySetLayout_ = VK_NULL_HANDLE; // Platzhalter für Set 0 des Wassers ohne Schatten
+    VkDescriptorSetLayout emptySetLayout_ = VK_NULL_HANDLE; // Platzhalter für Set 1 ohne Schatten
+    // Set 0 aller Welt-Shader: Licht des Frames (FrameLight in shaders/common.glsl), je Frame in Flight
+    VkDescriptorSetLayout lightLayout_ = VK_NULL_HANDLE;
+    VkDescriptorPool      lightPool_ = VK_NULL_HANDLE;
+    struct LightSlot {
+        GpuBuffer       buffer;
+        void*           mapped = nullptr;
+        VkDescriptorSet set = VK_NULL_HANDLE;
+    };
+    LightSlot             lightSlots_[kFramesInFlight];
+    Environment           lastLight_;      // Licht des letzten Frames (wandert es, veraltet die Probe)
+    uint32_t              lightFrame_ = 0; // bei wanderndem Licht: Probe-Seiten nach und nach nachzeichnen
     SceneCopy        sceneCopy_;
     Reflections      reflections_ = Reflections::High;
     ReflectionProbe  probe_;

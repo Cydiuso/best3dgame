@@ -10,12 +10,13 @@
 #include <variant>
 #include <vector>
 
-#include "game/Combat.h"
-#include "game/Equipment.h"
-#include "game/Faction.h"
-#include "game/Forest.h"
-#include "game/PlayerMovement.h"
-#include "game/Race.h"
+#include "rules/Combat.h"
+#include "world/DayCycle.h"
+#include "rules/Equipment.h"
+#include "rules/Faction.h"
+#include "world/Forest.h"
+#include "rules/PlayerMovement.h"
+#include "rules/Race.h"
 
 // Netzwerkprotokoll zwischen best3dgame (Client) und best3dgame_server über UDP.
 //
@@ -37,7 +38,7 @@
 // getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 8; // 8: Kollision, liegende Stämme (Alter der Fälle)
+constexpr uint16_t kProtocolVersion = 9; // 9: Tageszeit und Mondphase im Snapshot
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -80,8 +81,13 @@ struct ConnectMsg {
 //   Chop: Axthieb gegen Baum tree (Index in World::trees)
 //   Attack: Hieb gegen den Spieler mit der ID target
 //   DebugNpcs: Debug-Schalter, to = 1 hält alle NPCs an, 0 lässt sie weiterlaufen (gilt für alle Spieler)
+//   DebugTime: Uhrzeit setzen, tree = Anteil am Tag-Nacht-Durchlauf in 1/65535 (gilt für alle Spieler)
+//   DebugMoon: Mondphase setzen, to = Phase in 1/255
+//   DebugClockStop: to = 1 hält die Zeit an, 0 lässt sie weiterlaufen
 struct InventoryAction {
-    enum class Kind : uint8_t { Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3 };
+    enum class Kind : uint8_t {
+        Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3, DebugTime = 4, DebugMoon = 5, DebugClockStop = 6
+    };
     uint32_t sequence = 0; // fortlaufend pro Verbindung, ab 1
     Kind     kind = Kind::Move;
     uint8_t  from = 0, to = 0;
@@ -126,6 +132,7 @@ struct SnapshotMsg {
     uint32_t                    serverTick = 0;
     uint32_t                    ackSequence = 0;     // letzter verarbeiteter Befehl dieses Clients
     uint32_t                    echoClientTimeMs = 0;
+    WorldClock                  clock;   // Tageszeit, Mondphase, angehalten (die Uhr führt der Server)
     std::vector<SnapshotPlayer> players;
 };
 

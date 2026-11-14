@@ -22,7 +22,7 @@ Code, Kommentare, Logs und Oberfläche sind **auf Deutsch**. Für Nutzer siehe [
    Geometrie, viele Draw Calls, große Allokationen im Frame, Overdraw, O(n²) über Spieler/Bäume,
    mehr Netzwerkverkehr), und Alternativen nennen. Nach Änderungen am Renderer mit `--frames` messen.
 5. **Stimmiges optisches Design.** Neue Inhalte müssen zum Rest passen: Farben, Licht, Nebel, Proportionen,
-   UI-Farben aus `UiColor` (src/game/Ui.h).
+   UI-Farben aus `UiColor` (src/ui/Ui.h).
 6. **Art Design:** stilisiert, comichaft, ein bisschen wie Diablo 3 – aber etwas ernster. Kräftige, aber nicht
    grelle Farben, klare Silhouetten, handgemalt wirkende Flächen statt Fotorealismus, leicht übertriebene
    Proportionen bei Ausrüstung, satte Schatten. Kein Kitsch, kein Neon.
@@ -41,7 +41,9 @@ B=build/linux-Release
 $B/best3dgame --frames 200 --screenshot /tmp/shot.bmp      # lokal; Exit 2 = Validation-Fehler
 $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
 $B/best3dgame --frames 60 --menu --page charakter --screenshot /tmp/seite.bmp  # auch mehrspieler, optionen
-$B/best3dgame --frames 60 --menu --page pause-optionen --screenshot /tmp/p.bmp # lokal, Pausemenü (auch: pause)
+$B/best3dgame --frames 60 --menu --page pause-optionen --screenshot /tmp/p.bmp # lokal, Pausemenü (auch: pause,
+                                                                                # debug = Debug-Leiste rechts)
+# Tageszeit: --time STUNDEN (z. B. 22.5), --moon PHASE (0..1); mit --connect stellt es der Server für alle ein
 # Grafikstufen für einen Lauf: --aa 1|2|4, --shadows 0|1|2 (aus/Raytracing/Shadow Maps),
 # --reflections 0|1|2 (Wasserspiegelung aus/einfach/hoch)
 $B/best3dgame_server --world /tmp/testwelt --port 27999 &  # Netzwerktest
@@ -70,9 +72,10 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 - Die Ausgabe nennt ms pro Frame (zweite Hälfte) – vor/nach einer Änderung vergleichen.
 - **Gezielt testen nur reproduzierbar:** Soll etwas Bestimmtes geprüft werden (z. B. ein Grafikfehler an einer
   Stelle), keine zufälligen oder geratenen Positionen im Zufallswald durchprobieren. Die nötige Szene in der Testwelt
-  aufbauen (`--testwelt`, Tabelle `placeTestTrees` in src/game/Trees.cpp, bei Bedarf erweitern) und mit
+  aufbauen (`--testwelt`, Tabelle `placeTestTrees` in src/world/Trees.cpp, bei Bedarf erweitern) und mit
   `--cam X Y Z YAW PITCH` gezielt hinschauen. Vorher/Nachher mit denselben Befehlen vergleichen.
-  Im Spiel: **F4** schweben (WASD, Leertaste/Q hoch/runter, Shift schnell), **F3** zeigt die Kamera als
+  Im Spiel: **F2** Debug-Leiste rechts (Uhrzeit, Mond, NPC, Kamera, Schweben – neue Debug-Werkzeuge dort
+  einordnen), **F4** schweben (WASD, Leertaste/Q hoch/runter, Shift schnell), **F3** zeigt die Kamera als
   `--cam`-Befehl, kopiert ihn und schreibt ihn in die Ausgabe – so kann ein Nutzer eine Stelle exakt weitergeben.
 - Screenshots (BMP) ansehen, um Optik zu prüfen (z. B. mit Python/PIL nach PNG wandeln).
 - Server mit SIGINT/SIGTERM beenden, nicht mit `pkill -f` (trifft sonst die eigene Shell).
@@ -89,24 +92,32 @@ src/platform/  Window.h: eine Schnittstelle; Window.cpp = Win32 + Raw Input, Win
 src/audio/     Mixer (Stimmen, räumlich: Entfernung/Richtung/Dumpfheit; Audio-Thread), SoundBank + SoundSynth
                (alle Klänge prozedural, sounds/*.wav neben dem Programm ersetzt sie), WavFile
 src/net/       Socket (UDP, nicht blockierend), Protocol (Nachrichten + Serialisierung), NetClient
-src/game/      Game (Hauptschleife, Bildschirme), GameUi (Menüs, HUD), Ui (Immediate-Mode-Widgets)
-               World/Terrain/Trees/Grass (aus Seed erzeugt), Forest (Bäumefällen, in Hiebpunkten), Equipment (Gegenstände),
-               Race (Mensch/Elf/Orc: Werte in RaceDef, Aussehen in PlayerModel.cpp, im Spielstand gespeichert)
-               Player + PlayerMovement (deterministische Bewegung inkl. Ausdauer), PlayerInventory (Vorhersage)
-               Faction (Fraktionen, Lager), Combat (Leben, Schaden, Angriffstempo – entscheidet der Server),
-               Forest auch Fallphysik (fallTilt) und liegende Stämme (logs -> MoveObstacles für simulatePlayer),
+--- gemeinsam (b3d_common, auch im Server) ---
+src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Forest (Bäumefällen in Hiebpunkten,
+               Fallphysik fallTilt, liegende Stämme -> MoveObstacles für simulatePlayer),
+               DayCycle (WorldClock: Tageszeit und Mondphase, führt der Server)
+src/rules/     PlayerMovement (deterministische Bewegung inkl. Ausdauer), Combat (Leben, Schaden, Angriffstempo –
+               entscheidet der Server), Equipment (Gegenstände), Faction (Fraktionen, Lager),
+               Race (Mensch/Elf/Orc: Werte in RaceDef, Aussehen in PlayerModel.cpp, im Spielstand gespeichert),
                NpcAi (Gegner-KI; Server: NPC belegt einen Spielerplatz, lokal: Game::tickLocalWorld)
-               PlayerModel/TreeModels (prozedurale Meshes), RemotePlayers (Interpolation), CharacterScreen
-               GameAudio (Ereignisse -> Klänge, Schritte, Atmosphäre; nur aus Daten, die jeder Client kennt)
-src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), VulkanContext, Swapchain, *Renderer je Objektart,
-               ShadowScene (BLAS/TLAS für Raytracing-Schatten), ShadowMaps (3 Kaskaden, ohne Raytracing),
-               Overlay + HudRenderer (2D-Text/Rechtecke),
+--- nur Spiel ---
+src/game/      Game (Hauptschleife, Bildschirme), GameUi.cpp (Menüs, HUD, Debug-Leiste), Player, PlayerInventory (Vorhersage),
+               SkyLight (Uhr -> Environment: Sonne/Mond, Licht- und Himmelsfarben),
+               RemotePlayers (Interpolation), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt)
+src/ui/        Ui (Immediate-Mode-Widgets, UiColor), CharacterScreen, ItemIcons
+src/models/    PlayerModel/TreeModels (prozedurale Meshes)
+src/effects/   CombatEffects, TreeEffects (rein optisch, clientseitig)
+src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, SceneConstants, *Data (Meshdaten)
+  vulkan/      VulkanContext, Swapchain, Pipeline (shaderFor: Schatten-Variante), Buffer, DynamicBuffer, Mesh, ...
+  passes/      *Renderer je Objektart (Himmel, Welt/Wasser/Figuren, Bäume, Gras, HUD)
+  lighting/    ShadowScene (BLAS/TLAS, Raytracing-Schatten), ShadowMaps (3 Kaskaden, ohne Raytracing),
                Wasser: SSR aus SceneCopy (zweiter Durchgang), Rückfall ReflectionProbe (Würfeltextur mit Tiefe am
-               Teich, Strahl wird durch sie verfolgt); Stufen Reflections::High/Simple/Off (Optionen),
-               Font (geglättete Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)
+               Teich, Strahl wird durch sie verfolgt); Stufen Reflections::High/Simple/Off (Optionen)
+  overlay/     Overlay (2D-Text/Rechtecke), Font (Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)
 src/server/    Server (60-Hz-Tick, Snapshots 30 Hz), WorldStore (Textdateien, atomares Speichern, Sperre),
                HostedServer ("Spiel hosten": Server in eigenem Thread im Spiel, Host verbindet über 127.0.0.1)
-shaders/       GLSL; common.glsl (Push-Constants = SceneConstants.h), shadow.glsl (-DRAY_SHADOWS-Variante)
+shaders/       GLSL; common.glsl (Push-Constants = SceneConstants.h, Set 0 = FrameLight: Licht des Frames),
+               shadow.glsl (Set 1: -DRAY_SHADOWS bzw. -DMAP_SHADOWS), water.frag Set 2 = SceneCopy
 tools/server-ui/  Web-Oberfläche für best3dgame_server: server.mjs (Node, ohne Pakete; startet den Server, steuert ihn
                über seine Konsole, liest Spieler aus seinen Logzeilen), src/ (React, Vite). Nicht Teil des CMake-Builds.
 ```
@@ -123,7 +134,7 @@ Gehostet läuft der Server in einem zweiten Thread: Server-Code darf keinen glob
   **demselben** `simulatePlayer()` und schickt Snapshots. Client gleicht ab und simuliert offene Befehle neu.
 - Aktionen (Gegenstand verschieben, Axthieb) laufen als `InventoryAction` mit Sequenznummer, werden bis zur
   Bestätigung wiederholt; der Server schickt den vollständigen Zustand zurück. Keine Zuverlässigkeitsschicht.
-- Neue Spielmechanik daher so bauen: Regeln in gemeinsamem Code (`src/game`, Teil von `b3d_common`), Server
+- Neue Spielmechanik daher so bauen: Regeln in gemeinsamem Code (`src/rules`, `src/world`, Teil von `b3d_common`), Server
   führt aus und verteilt, Client sagt voraus (falls nötig) und zeigt an; lokales Spiel nutzt dieselben Regeln.
 - Welt kommt komplett aus dem Seed (`World`), übertragen wird nur der veränderliche Zustand (z. B. `ForestMsg`).
 

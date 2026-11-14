@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-#include "game/PlayerModel.h"
+#include "models/PlayerModel.h"
 #include "net/Protocol.h"
 #include "renderer/MeshData.h"
 

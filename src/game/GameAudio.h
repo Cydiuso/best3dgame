@@ -7,7 +7,7 @@
 
 #include "audio/Mixer.h"
 #include "audio/SoundBank.h"
-#include "game/PlayerMovement.h"
+#include "rules/PlayerMovement.h"
 #include "game/RemotePlayers.h"
 #include "platform/AudioDevice.h"
 #include "renderer/Camera.h"

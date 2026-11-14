@@ -5,9 +5,9 @@
 #include <format>
 #include <set>
 
-#include "game/Combat.h"
-#include "game/Forest.h" // kChopInterval
-#include "game/PlayerModel.h"
+#include "rules/Combat.h"
+#include "world/Forest.h" // kChopInterval
+#include "models/PlayerModel.h"
 
 namespace {
 constexpr double kInterpolationDelay = 0.1 * kTickRate; // 100 ms in Ticks

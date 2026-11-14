@@ -60,6 +60,7 @@ int Server::run() {
               config_.maxPlayers);
     serverLog("Welt: {} ({} Spieler gespeichert)", pathToUtf8(store_.dir()), store_.playerCount());
     loadForest(nowSeconds());
+    clock_ = store_.loadClock();
     if (config_.consoleHelp) serverLog("Befehle: status, save, kick <id|name>, quit   (Strg+C beendet ebenfalls)");
 
     double nextTick = nowSeconds();
@@ -81,6 +82,7 @@ int Server::run() {
 
     serverLog("Server wird beendet.");
     saveForest(nowSeconds());
+    saveClock();
     int saved = 0;
     for (Client& c : clients_) {
         if (!c.active) continue;
@@ -272,6 +274,24 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             handleAttack(client, a.target, now);
             continue;
         }
+        if (a.kind == InventoryAction::Kind::DebugTime) { // Debug-Menü: Uhrzeit, gilt für alle
+            clock_.time = (float)a.tree / 65535.0f * kCycleSeconds;
+            if (clock_.time >= kCycleSeconds) clock_.time = 0;
+            serverLog("{} stellt die Uhr auf {}", client.name, clockText(clock_));
+            continue;
+        }
+        if (a.kind == InventoryAction::Kind::DebugClockStop) {
+            if (clock_.stopped != (a.to != 0)) {
+                clock_.stopped = a.to != 0;
+                serverLog("{} hat die Zeit {}", client.name, clock_.stopped ? "angehalten" : "weiterlaufen lassen");
+            }
+            continue;
+        }
+        if (a.kind == InventoryAction::Kind::DebugMoon) {
+            clock_.moonPhase = std::min((float)a.to / 255.0f, 0.999f);
+            serverLog("{} stellt den Mond auf {}", client.name, moonPhaseName(clock_.moonPhase));
+            continue;
+        }
         if (a.kind == InventoryAction::Kind::DebugNpcs) {
             if (npcsPaused_ != (a.to != 0)) {
                 npcsPaused_ = a.to != 0;
@@ -414,6 +434,13 @@ bool Server::saveForest(double now) {
     return false;
 }
 
+bool Server::saveClock() {
+    std::string error;
+    if (store_.saveClock(clock_, error)) return true;
+    serverLog("FEHLER beim Speichern der Tageszeit: {}", error);
+    return false;
+}
+
 void Server::sendForest(double now) {
     forestDirty_ = false;
     ForestMsg msg{.revision = forest_.revision(), .treeCount = (uint16_t)forest_.size()};
@@ -423,6 +450,7 @@ void Server::sendForest(double now) {
 
 void Server::tick(double now) {
     ++tick_;
+    clock_.advance(kTickDt);
     forest_.logs(world_, now, logs_);
 
     updateNpc(now);
@@ -450,13 +478,14 @@ void Server::tick(double now) {
     if (tick_ % kAutosaveInterval == 0) {
         saveAll(now);
         saveForest(now);
+        saveClock();
     }
     if (playerListDirty_ || tick_ % kPlayerListInterval == 0) sendPlayerList();
     if (forestDirty_ || tick_ % kPlayerListInterval == kPlayerListInterval / 4) sendForest(now);
 }
 
 void Server::sendSnapshots(double now) {
-    SnapshotMsg snapshot{.serverTick = tick_};
+    SnapshotMsg snapshot{.serverTick = tick_, .clock = clock_};
     for (size_t i = 0; i < clients_.size(); ++i)
         if (const Client& c = clients_[i]; c.active)
             snapshot.players.push_back({.id = (uint8_t)i,

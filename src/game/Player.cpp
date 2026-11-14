@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "game/World.h"
+#include "world/World.h"
 #include "platform/Input.h"
 
 namespace {

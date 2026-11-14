@@ -1,5 +1,5 @@
 // Sonnenschatten: mit RAY_SHADOWS ein Strahl je Pixel zur Sonne, abgefragt per Ray Query gegen die Szene aus
-// src/renderer/ShadowScene.h (Gelände, Bäume, Spielerfiguren); mit MAP_SHADOWS aus Shadow Maps. Sonst volle Sonne.
+// src/renderer/lighting/ShadowScene.h (Gelände, Bäume, Spielerfiguren); mit MAP_SHADOWS aus Shadow Maps. Sonst volle Sonne.
 // Nach common.glsl einzubinden.
 #ifndef SHADOW_GLSL
 #define SHADOW_GLSL
@@ -8,11 +8,11 @@
 #include "tree.glsl"
 #include "leafpattern.glsl"
 
-layout(set = 0, binding = 0) uniform accelerationStructureEXT uShadowScene;
+layout(set = 1, binding = 0) uniform accelerationStructureEXT uShadowScene;
 // Vertices (Vertex aus src/renderer/MeshData.h, 9 floats) und Indizes der Baummodelle: trifft der Strahl eine
 // Laubkarte, entscheidet das Blattmuster an der Trefferstelle, ob dort ein Blatt ist oder eine Lücke
-layout(set = 0, binding = 1, std430) readonly buffer TreeVertices { float treeVertices[]; };
-layout(set = 0, binding = 2, std430) readonly buffer TreeIndices { uint treeIndices[]; };
+layout(set = 1, binding = 1, std430) readonly buffer TreeVertices { float treeVertices[]; };
+layout(set = 1, binding = 2, std430) readonly buffer TreeIndices { uint treeIndices[]; };
 
 vec3 treeVertexColor(uint index) {
     uint i = index * 9u + 6u;
@@ -41,10 +41,10 @@ float sunVisibility(vec3 p, vec3 n, float tMin) {
     return rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
 }
 #elif defined(MAP_SHADOWS)
-// Sonnenschatten per Shadow Maps (src/renderer/ShadowMaps.h): drei Tiefenbilder aus Sicht der Sonne ("Kaskaden"),
+// Sonnenschatten per Shadow Maps (src/renderer/lighting/ShadowMaps.h): drei Tiefenbilder aus Sicht der Sonne ("Kaskaden"),
 // nah fein, fern grob. Muss zu ShadowMaps::Uniforms passen.
-layout(set = 0, binding = 0) uniform sampler2DArrayShadow uShadowMap;
-layout(set = 0, binding = 1) uniform ShadowCascades {
+layout(set = 1, binding = 0) uniform sampler2DArrayShadow uShadowMap;
+layout(set = 1, binding = 1) uniform ShadowCascades {
     mat4 cascade[3]; // Welt -> Tiefenbild (xy: -1..1, z: 0 = zur Sonne hin .. 1)
     vec4 texel;      // xyz = Kantenlänge eines Pixels der Kaskade in m, w = 1 / Größe der Ebene in Pixeln
     vec4 uvScale;    // xyz = genutzter Anteil der Ebene (die Kaskade liegt in der Ecke bei 0,0)

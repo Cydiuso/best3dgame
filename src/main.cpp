@@ -32,10 +32,12 @@
 //   --stop-npcs           Debug-Schalter "NPC anhalten" zu Beginn einschalten (Standard, z. B. falls online aus)
 //   --run-npcs            NPC zu Beginn laufen lassen (sonst steht er still; wie F9)
 //   --walk                stur geradeaus laufen (Tests der Kollision)
-//   --equip ID,ID,...     lokal diese Gegenstände anlegen bzw. ablegen (IDs aus src/game/Equipment.cpp)
+//   --equip ID,ID,...     lokal diese Gegenstände anlegen bzw. ablegen (IDs aus src/rules/Equipment.cpp)
 //   --aa 1|2|4            Kantenglättung (MSAA) für diesen Start, 1 = aus
 //   --shadows 0|1|2       Schatten für diesen Start: aus, Raytracing, Shadow Maps
 //   --reflections 0|1|2   Wasserspiegelung für diesen Start: aus, einfach (nur Probe), hoch (SSR + Probe)
+//   --time STUNDEN        mit dieser Uhrzeit beginnen (z. B. 22.5 = 22:30; Tag 6-20 Uhr = 15 min, Nacht 5 min)
+//   --moon PHASE          Mondphase 0..1 (0 Neumond, 0.25 zunehmender Halbmond, 0.5 Vollmond)
 //   --novsync             Bildrate nicht an den Monitor binden (Leistung messen)
 //   --sound               auch im Testmodus Ton ausgeben (Testläufe sind sonst stumm)
 //   --testwelt            lokal: Bäume an festen Stellen um den Teich (placeTestTrees in Trees.cpp)
@@ -131,6 +133,10 @@ int main() {
             options.vsync = false;
         } else if (strcmp(a, "--shadows") == 0) {
             options.shadows = atoi(arg(++i));
+        } else if (strcmp(a, "--time") == 0) {
+            options.timeHours = (float)atof(arg(++i));
+        } else if (strcmp(a, "--moon") == 0) {
+            options.moonPhase = (float)atof(arg(++i));
         } else if (strcmp(a, "--reflections") == 0) {
             options.reflections = atoi(arg(++i));
         } else if (strcmp(a, "--aa") == 0) {

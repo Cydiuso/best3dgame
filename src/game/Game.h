@@ -7,24 +7,25 @@
 #include <string>
 #include <vector>
 
-#include "game/CharacterScreen.h"
-#include "game/Combat.h"
-#include "game/CombatEffects.h"
-#include "game/Faction.h"
-#include "game/Forest.h"
+#include "world/DayCycle.h"
+#include "ui/CharacterScreen.h"
+#include "rules/Combat.h"
+#include "effects/CombatEffects.h"
+#include "rules/Faction.h"
+#include "world/Forest.h"
 #include "game/FpsCounter.h"
 #include "game/GameAudio.h"
-#include "game/NpcAi.h"
+#include "rules/NpcAi.h"
 #include "game/Player.h"
 #include "game/PlayerInventory.h"
 #include "game/RemotePlayers.h"
-#include "game/TreeEffects.h"
-#include "game/Ui.h"
-#include "game/World.h"
+#include "effects/TreeEffects.h"
+#include "ui/Ui.h"
+#include "world/World.h"
 #include "net/NetClient.h"
 #include "net/Socket.h"
 #include "platform/Window.h"
-#include "renderer/Overlay.h"
+#include "renderer/overlay/Overlay.h"
 #include "renderer/Renderer.h"
 #include "server/HostedServer.h"
 
@@ -62,6 +63,8 @@ struct GameOptions {
     std::string audioOut;           // --audio-out: Ton nicht ausgeben, sondern als WAV-Datei aufnehmen (Tests)
     bool        testWorld = false;  // --testwelt: lokal Bäume an festen Stellen (placeTestTrees) statt Zufallswald
     std::optional<Camera> freeCamera; // --cam: im Spiel von hier aus zeichnen statt aus Sicht der Figur (Tests)
+    float       timeHours = -1;    // --time: lokal mit dieser Uhrzeit beginnen (Stunden, z. B. 22.5)
+    float       moonPhase = -1;    // --moon: Mondphase 0..1 (0 Neumond, 0.5 Vollmond)
 };
 
 // Hauptschleife: Eingabe -> Netzwerk -> Update -> Rendern.
@@ -139,6 +142,12 @@ private:
     void sendLocalPlayerList(); // Spielerliste (ich + NPC) an RemotePlayers, wie sie online der Server schickt
     // Debug-Schalter: NPC anhalten bzw. weiterlaufen lassen (online für alle, über den Server)
     void toggleNpcs();
+    void toggleCameraInfo(); // F3: Kamera als --cam-Befehl zeigen, kopieren, ausgeben
+    // Debug: Uhrzeit (s im Durchlauf) bzw. Mondphase setzen – lokal sofort, online beim Server (gilt für alle)
+    void setClockTime(float time);
+    void setMoonPhase(float phase);
+    void toggleClockStopped();
+    void sendClockDebug(); // gesammelte Änderungen der Schieberegler an den Server (höchstens 10/s)
     // F3: Kamera als Testbefehl (--cam X Y Z YAW PITCH), damit sich eine Stelle exakt nachstellen lässt
     std::string cameraCommand() const;
     // F4: frei schweben (Debug). Reine Ansicht: die Figur bleibt stehen, am Spielzustand ändert sich nichts.
@@ -174,6 +183,8 @@ private:
     void     drawMenuMessage(const MenuArea& area);
     void   drawConnecting();
     void   drawPauseMenu();
+    void   drawDebugPanel(); // schmale Debug-Leiste am rechten Rand (F2), das Spiel bleibt sichtbar
+    void   toggleDebugPanel();
     void   drawCharacterScreen();
     void   appendOwnModel(const Camera& firstPerson, float frameTime);
     void   drawHud(const Camera& camera);
@@ -232,7 +243,18 @@ private:
     float               playingSince_ = 0;
     bool                pauseShown_ = false;
     bool                pauseOptions_ = false; // im Pausemenü ist die Seite "Optionen" offen
+    bool                debugPanel_ = false;   // Debug-Leiste offen (Maus frei, kein Pausemenü)
+    // Tag und Nacht: clock_ ist die angezeigte Uhr (läuft jedes Frame weiter, online vom Snapshot gestellt),
+    // localClock_ führt im lokalen Spiel die Zeit (wie online der Server)
+    WorldClock          clock_;
+    WorldClock          localClock_;
+    double              clockHoldUntil_ = 0; // bis dahin Snapshots die Uhr nicht stellen lassen (Schieberegler)
+    float               pendingTime_ = -1, pendingMoon_ = -1; // noch nicht gesendete Debug-Werte
+    int                 pendingStop_ = -1;                     // ... Zeit anhalten (1) / laufen lassen (0)
+    double              lastClockSend_ = 0;
+    bool                clockPending_ = false; // --time/--moon online noch an den Server schicken
     bool                openPauseOptions_ = false; // --page pause-optionen: beim ersten Pausemenü gleich öffnen
+    bool                openDebugPanel_ = false;   // --page debug
     PlayerAnimation     ownAnimation_; // eigene Figur (nur in der Charakteransicht zu sehen)
     size_t              shadowIndices_ = SIZE_MAX; // so viele Indizes von dynamicObjects_ werfen Schatten
     // Bäumefällen

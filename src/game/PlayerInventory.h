@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <deque>
 
-#include "game/Equipment.h"
+#include "rules/Equipment.h"
 #include "net/Protocol.h"
 
 // Ausrüstung und Tasche der eigenen Figur auf dem Client.
@@ -27,6 +27,9 @@ public:
     bool attack(uint8_t playerId);
     // Online: Debug-Schalter "NPC anhalten" an den Server schicken
     bool debugNpcs(bool paused);
+    bool debugTime(uint16_t fraction); // Uhrzeit setzen: Anteil am Tag-Nacht-Durchlauf in 1/65535
+    bool debugMoon(uint8_t phase);     // Mondphase in 1/255
+    bool debugClockStop(bool stopped);
     // Lokales Spiel: Gegenstände bekommen (z. B. Holz vom Fällen); liefert, wie viele in die Tasche passten
     int grant(ItemId item, int count);
 

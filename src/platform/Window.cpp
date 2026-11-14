@@ -6,7 +6,7 @@
 #include <cstring>
 
 #include "core/Log.h"
-#include "renderer/VkCheck.h"
+#include "renderer/vulkan/VkCheck.h"
 
 static const wchar_t* kClassName = L"best3dgame";
 

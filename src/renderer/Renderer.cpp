@@ -7,9 +7,9 @@
 
 #include "platform/Window.h"
 #include "renderer/Frustum.h"
-#include "renderer/Pipeline.h"
+#include "renderer/vulkan/Pipeline.h"
 #include "renderer/SceneConstants.h"
-#include "renderer/VkCheck.h"
+#include "renderer/vulkan/VkCheck.h"
 
 namespace {
 
@@ -85,6 +85,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     const VkDescriptorSetLayoutCreateInfo emptyInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     VK_CHECK(vkCreateDescriptorSetLayout(device, &emptyInfo, nullptr, &emptySetLayout_));
     casterLayout_ = createPipelineLayout(device, sizeof(SceneConstants));
+    createLightResources();
     createLayouts();
     hud_.init(ctx_);
     createPipelines();
@@ -95,14 +96,104 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
 
 void Renderer::createLayouts() {
     VkDevice device = ctx_.device();
-    // Set 0 = Schatten des Modus. Wasser: Set 0 muss gleich aussehen wie in sceneLayout_, damit das gebundene Set
-    // gültig bleibt; ohne Schatten füllt ein leeres Set die Lücke vor Set 1 (SceneCopy).
-    VkDescriptorSetLayout set0 = shadowMode_ == ShadowMode::Ray   ? shadow_.setLayout()
-                                 : shadowMode_ == ShadowMode::Map ? shadowMaps_.setLayout()
-                                                                  : VK_NULL_HANDLE;
-    sceneLayout_ = createPipelineLayout(device, sizeof(SceneConstants), set0);
-    const VkDescriptorSetLayout waterSets[] = {set0 ? set0 : emptySetLayout_, sceneCopy_.setLayout()};
+    // Set 0 = Licht des Frames, Set 1 = Schatten des Modus (ohne Schatten ein leeres Set als Platzhalter), beim
+    // Wasser Set 2 = SceneCopy. Die ersten beiden Sets sehen überall gleich aus, so bleiben sie gebunden gültig.
+    VkDescriptorSetLayout shadowSet = shadowMode_ == ShadowMode::Ray   ? shadow_.setLayout()
+                                      : shadowMode_ == ShadowMode::Map ? shadowMaps_.setLayout()
+                                                                       : emptySetLayout_;
+    const VkDescriptorSetLayout sceneSets[] = {lightLayout_, shadowSet};
+    sceneLayout_ = createPipelineLayout(device, sizeof(SceneConstants), sceneSets);
+    const VkDescriptorSetLayout waterSets[] = {lightLayout_, shadowSet, sceneCopy_.setLayout()};
     waterLayout_ = createPipelineLayout(device, sizeof(SceneConstants), waterSets);
+}
+
+// Muss zu FrameLight in shaders/common.glsl passen (std140: nur vec4)
+struct FrameLightData {
+    float keyColor[4];      // rgb = Hauptlicht (Sonne oder Mond)
+    float ambientSky[4];    // rgb, a = Nacht 0..1
+    float ambientGround[4];
+    float sunDisc[4];       // xyz Richtung, w Sichtbarkeit
+    float moon[4];          // xyz Richtung, w Phase
+    float moonVisible[4];   // x Sichtbarkeit
+};
+
+void Renderer::createLightResources() {
+    VkDevice device = ctx_.device();
+    const VkDescriptorSetLayoutBinding binding{
+        .binding = 0,
+        .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+        .descriptorCount = 1,
+        .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+    };
+    const VkDescriptorSetLayoutCreateInfo layoutInfo{
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .bindingCount = 1,
+        .pBindings = &binding,
+    };
+    VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &lightLayout_));
+    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kFramesInFlight};
+    const VkDescriptorPoolCreateInfo poolInfo{
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+        .maxSets = kFramesInFlight,
+        .poolSizeCount = 1,
+        .pPoolSizes = &poolSize,
+    };
+    VK_CHECK(vkCreateDescriptorPool(device, &poolInfo, nullptr, &lightPool_));
+    for (LightSlot& slot : lightSlots_) {
+        slot.buffer = createBuffer(ctx_, sizeof(FrameLightData), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                                   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        VK_CHECK(vkMapMemory(device, slot.buffer.memory, 0, VK_WHOLE_SIZE, 0, &slot.mapped));
+        const VkDescriptorSetAllocateInfo alloc{
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+            .descriptorPool = lightPool_,
+            .descriptorSetCount = 1,
+            .pSetLayouts = &lightLayout_,
+        };
+        VK_CHECK(vkAllocateDescriptorSets(device, &alloc, &slot.set));
+        const VkDescriptorBufferInfo bufferInfo{.buffer = slot.buffer.buffer, .range = VK_WHOLE_SIZE};
+        const VkWriteDescriptorSet write{
+            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+            .dstSet = slot.set,
+            .dstBinding = 0,
+            .descriptorCount = 1,
+            .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+            .pBufferInfo = &bufferInfo,
+        };
+        vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    }
+}
+
+void Renderer::destroyLightResources() {
+    VkDevice device = ctx_.device();
+    for (LightSlot& slot : lightSlots_) {
+        if (slot.mapped) vkUnmapMemory(device, slot.buffer.memory);
+        slot.mapped = nullptr;
+        destroyBuffer(device, slot.buffer);
+        slot.set = VK_NULL_HANDLE;
+    }
+    vkDestroyDescriptorPool(device, lightPool_, nullptr);
+    vkDestroyDescriptorSetLayout(device, lightLayout_, nullptr);
+    lightPool_ = VK_NULL_HANDLE;
+    lightLayout_ = VK_NULL_HANDLE;
+}
+
+void Renderer::writeLight(const Environment& env) {
+    FrameLightData d{};
+    toArray(env.lightColor, 0.0f, d.keyColor);
+    toArray(env.ambientSky, env.night, d.ambientSky);
+    toArray(env.ambientGround, 0.0f, d.ambientGround);
+    toArray(env.sunDisc, env.sunVisible, d.sunDisc);
+    toArray(env.moonDirection, env.moonPhase, d.moon);
+    d.moonVisible[0] = env.moonVisible;
+    memcpy(lightSlots_[frameIndex_].mapped, &d, sizeof d);
+
+    // Wandert das Licht (Tageszeit), veraltet das Spiegelbild der Probe: dann laufend eine Seite nach der anderen
+    // nachzeichnen – jede achte Frame eine, also alle ~0,8 s (bei 60 Bildern/s) eine komplett neue Probe
+    const bool moved = length(env.sunDirection - lastLight_.sunDirection) > 1e-5f ||
+                       length(env.lightColor - lastLight_.lightColor) > 1e-5f ||
+                       length(env.ambientSky - lastLight_.ambientSky) > 1e-5f;
+    if (moved && lightFrame_++ % 8 == 0) probe_.invalidateNext();
+    lastLight_ = env;
 }
 
 void Renderer::destroyLayouts() {
@@ -111,11 +202,13 @@ void Renderer::destroyLayouts() {
     sceneLayout_ = waterLayout_ = VK_NULL_HANDLE;
 }
 
-void Renderer::bindShadowSet(VkCommandBuffer cmd) const {
-    VkDescriptorSet set = shadowMode_ == ShadowMode::Ray   ? shadow_.descriptorSet(frameIndex_)
-                          : shadowMode_ == ShadowMode::Map ? shadowMaps_.descriptorSet(frameIndex_)
-                                                           : VK_NULL_HANDLE;
-    if (set) vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 0, 1, &set, 0, nullptr);
+void Renderer::bindFrameSets(VkCommandBuffer cmd) const {
+    VkDescriptorSet light = lightSlots_[frameIndex_].set;
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 0, 1, &light, 0, nullptr);
+    VkDescriptorSet shadow = shadowMode_ == ShadowMode::Ray   ? shadow_.descriptorSet(frameIndex_)
+                             : shadowMode_ == ShadowMode::Map ? shadowMaps_.descriptorSet(frameIndex_)
+                                                              : VK_NULL_HANDLE;
+    if (shadow) vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 1, 1, &shadow, 0, nullptr);
 }
 
 void Renderer::setReflections(Reflections level) {
@@ -217,6 +310,7 @@ void Renderer::destroy() {
         shadow_.destroy(device);
         if (shadowMaps_.image()) shadowMaps_.destroy(device);
         destroyLayouts();
+        destroyLightResources();
         vkDestroyPipelineLayout(device, casterLayout_, nullptr);
         vkDestroyDescriptorSetLayout(device, emptySetLayout_, nullptr);
         casterLayout_ = VK_NULL_HANDLE;
@@ -801,7 +895,7 @@ void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame,
     toArray(probe_.center(), frame.cameraPosTime[3], scene.cameraPosTime);
     vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof scene,
                        &scene);
-    bindShadowSet(cmd);
+    bindFrameSets(cmd);
 
     // Ohne Figuren (bewegen sich ständig) und ohne Wasser (spiegelt sich nicht selbst)
     sky_.record(cmd);
@@ -865,6 +959,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
 
     // Schattenszene dieses Frames (Figuren bewegen sich) – vor dem Rendern
     treeMotions_.set(trees_.treeCount(), frame.treeMotions);
+    writeLight(env);
     if (frame.dynamicObjects) world_.uploadDynamicObjects(ctx_, frameIndex_, *frame.dynamicObjects);
     if (shadowMode_ == ShadowMode::Ray)
         shadow_.build(ctx_, cmd, frameIndex_, frame.dynamicObjects, frame.dynamicShadowIndices, treeMotions_);
@@ -946,7 +1041,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
 
     vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof scene,
                        &scene);
-    bindShadowSet(cmd);
+    bindFrameSets(cmd);
 
     // Reihenfolge: was viel verdeckt, zuerst (Bäume, Gras) – dann fallen verdeckte Pixel von Gelände und Rinde
     // schon vor dem Fragment-Shader weg; das spart dort vor allem die Schattenstrahlen
@@ -964,7 +1059,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         beginPass(cmd, imageIndex, env, false, true);
     }
     VkDescriptorSet copySet = sceneCopy_.descriptorSet();
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 1, 1, &copySet, 0, nullptr);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
     world_.recordWater(cmd);
     if (frame.overlay) hud_.record(ctx_, cmd, frameIndex_, extent, *frame.overlay);
 

@@ -1,0 +1,33 @@
+#pragma once
+
+#include <string>
+
+// Tag und Nacht. Die Uhr führt der Server (lokal das Spiel) und schickt sie mit jedem Snapshot; alle sehen also
+// denselben Himmel. Ein Durchlauf: 15 min Tag (Sonne geht auf, steht mittags am höchsten, geht unter), 5 min Nacht.
+// Mit jeder Nacht schreitet die Mondphase um ein Zehntel voran. Zum Ausprobieren lässt sich die Zeit anhalten.
+constexpr float kDaySeconds = 15.0f * 60.0f;  // Sonnenaufgang bis Sonnenuntergang
+constexpr float kNightSeconds = 5.0f * 60.0f; // Sonnenuntergang bis Sonnenaufgang
+constexpr float kCycleSeconds = kDaySeconds + kNightSeconds;
+constexpr float kMoonStepPerNight = 0.1f;
+
+struct WorldClock {
+    float time = 60.0f;      // s seit Sonnenaufgang, 0..kCycleSeconds (Start: Vormittag)
+    float moonPhase = 0.5f;  // 0 = Neumond, 0,25 = zunehmender Halbmond, 0,5 = Vollmond, 0,75 = abnehmend
+    bool  stopped = false;   // Debug: Zeit angehalten (Sonne und Mond stehen still)
+
+    // Läuft dt Sekunden weiter (außer angehalten); bricht dabei die Nacht an, rückt die Mondphase vor
+    void advance(float dt);
+
+    bool  isNight() const { return time >= kDaySeconds; }
+    // Winkel der Sonne auf ihrer Bahn (Bogenmaß): 0 = Aufgang im Osten, π/2 = Mittag, π = Untergang; die Nacht
+    // (π..2π) läuft schneller als der Tag, weil sie kürzer ist
+    float sunAngle() const;
+    // Uhrzeit für Menschen: der Tag reicht von 6 bis 20 Uhr, die Nacht von 20 bis 6 Uhr
+    float hours() const;
+};
+
+// Uhr zu einer Uhrzeit in Stunden (0..24, z. B. 22,5 = 22:30), z. B. für --time
+WorldClock  clockAtHours(float hours, float moonPhase);
+std::string clockText(const WorldClock& clock);  // "14:30"
+std::string moonPhaseName(float phase);           // "Vollmond", "zunehmend", ...
+float       moonIllumination(float phase);         // beleuchteter Anteil der Scheibe, 0 (Neumond) .. 1 (Vollmond)

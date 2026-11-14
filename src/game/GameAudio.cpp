@@ -6,7 +6,7 @@
 #include "audio/WavFile.h"
 #include "core/Log.h"
 #include "core/System.h"
-#include "game/World.h"
+#include "world/World.h"
 
 namespace {
 

@@ -7,10 +7,11 @@
 #include <string_view>
 #include <vector>
 
-#include "game/Equipment.h"
-#include "game/Faction.h"
-#include "game/Forest.h"
-#include "game/Race.h"
+#include "rules/Equipment.h"
+#include "rules/Faction.h"
+#include "world/DayCycle.h"
+#include "world/Forest.h"
+#include "rules/Race.h"
 #include "math/Math.h"
 
 // Gespeicherter Stand eines Spielers in einer Welt
@@ -41,6 +42,7 @@ constexpr size_t kMaxWorldNameBytes = 24;
 //
 //   <Weltordner>/world.txt               Seed und Erstellungsdatum
 //   <Weltordner>/forest.txt              gefällte Bäume und wann sie nachwachsen
+//   <Weltordner>/sky.txt                 Tageszeit und Mondphase
 //   <Weltordner>/players/<Schlüssel>.txt ein Spieler (Name, Rasse, Fraktion, Position, Ausrüstung, Tasche,
 //                                        Spielzeit)
 //   <Weltordner>/server.lock             existiert, solange ein Server die Welt benutzt
@@ -73,6 +75,10 @@ public:
     // Gefällte Bäume. treeCount sichert ab, dass die Datei zur Welt passt (sonst wird sie ignoriert).
     std::vector<Forest::FelledTree> loadForest(size_t treeCount) const;
     bool saveForest(const std::vector<Forest::FelledTree>& felled, size_t treeCount, std::string& error) const;
+
+    // Tageszeit und Mondphase (neue Welt: Vormittag, Vollmond)
+    WorldClock loadClock() const;
+    bool       saveClock(const WorldClock& clock, std::string& error) const;
 
     // Alle Welten in einem Ordner, nach Namen sortiert (für --list-worlds und die Weltauswahl beim Hosten).
     // Liest dafür jede Spielerdatei (lastPlayed) – nur beim Öffnen eines Menüs aufrufen, nicht pro Frame.
