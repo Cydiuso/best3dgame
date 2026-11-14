@@ -77,6 +77,8 @@ void SceneCopy::init(VkDevice device) {
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
         {.binding = 3, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
+        {.binding = 4, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+         .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
     };
     const VkDescriptorSetLayoutCreateInfo layoutInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
@@ -86,7 +88,7 @@ void SceneCopy::init(VkDevice device) {
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
 
     const VkDescriptorPoolSize poolSizes[] = {
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4},
         {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1},
     };
     const VkDescriptorPoolCreateInfo poolInfo{
@@ -150,10 +152,15 @@ void SceneCopy::createImages(const VulkanContext& ctx, VkFormat colorFormat, VkF
     vkUpdateDescriptorSets(ctx.device(), 2, writes, 0, nullptr);
 }
 
-void SceneCopy::setProbe(VkDevice device, VkImageView cubeView, VkBuffer data) {
+void SceneCopy::setProbe(VkDevice device, VkImageView cubeView, VkImageView depthCubeView, VkBuffer data) {
     const VkDescriptorImageInfo cubeInfo{
         .sampler = linearSampler_,
         .imageView = cubeView,
+        .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+    };
+    const VkDescriptorImageInfo depthInfo{ // Tiefe nicht filtern (Mittel aus Baum und Himmel wäre ein Ort im Nichts)
+        .sampler = nearestSampler_,
+        .imageView = depthCubeView,
         .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
     };
     const VkDescriptorBufferInfo dataInfo{.buffer = data, .range = VK_WHOLE_SIZE};
@@ -162,8 +169,10 @@ void SceneCopy::setProbe(VkDevice device, VkImageView cubeView, VkBuffer data) {
          .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &cubeInfo},
         {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set_, .dstBinding = 3, .descriptorCount = 1,
          .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .pBufferInfo = &dataInfo},
+        {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set_, .dstBinding = 4, .descriptorCount = 1,
+         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &depthInfo},
     };
-    vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+    vkUpdateDescriptorSets(device, (uint32_t)std::size(writes), writes, 0, nullptr);
 }
 
 void SceneCopy::destroyImages(VkDevice device) {

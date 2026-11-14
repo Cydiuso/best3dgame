@@ -72,7 +72,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     if (!swapchainDirty_) createTargets();
 
     probe_.init(ctx_, swapchain_.format(), depthFormat_, samples_);
-    sceneCopy_.setProbe(device, probe_.cubeView(), probe_.dataBuffer());
+    sceneCopy_.setProbe(device, probe_.cubeView(), probe_.depthCubeView(), probe_.dataBuffer());
     if (ctx_.rayQuerySupported()) shadow_.init(ctx_);
     rayShadows_ = settings.rayShadows && ctx_.rayQuerySupported();
     sceneLayout_ = createPipelineLayout(device, sizeof(SceneConstants), shadow_.setLayout());
@@ -618,15 +618,28 @@ void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame,
             .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
         });
     }
-    imageBarrier(cmd, probe_.depth().image(), {
+    // Tiefe der Seite: wie die Farbe vom Lesen (Wasser) zum Zeichnen; mit MSAA zusätzlich das Multisample-Ziel
+    imageBarrier(cmd, probe_.depthCubeImage(), {
         .from = VK_IMAGE_LAYOUT_UNDEFINED,
         .to = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-        .srcStage = depthStages,
-        .srcAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-        .dstStage = depthStages,
+        .srcStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .srcAccess = 0,
+        .dstStage = depthStages | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         .dstAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
         .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+        .layer = (uint32_t)face,
     });
+    if (msaa) {
+        imageBarrier(cmd, probe_.msaaDepth().image(), {
+            .from = VK_IMAGE_LAYOUT_UNDEFINED,
+            .to = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            .srcStage = depthStages,
+            .srcAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+            .dstStage = depthStages,
+            .dstAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+            .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+        });
+    }
 
     const VkClearValue clearColor{.color = {{env.horizonColor.x, env.horizonColor.y, env.horizonColor.z, 1.0f}}};
     VkRenderingAttachmentInfo color{
@@ -644,14 +657,22 @@ void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame,
         color.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         color.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
     }
-    const VkRenderingAttachmentInfo depth{
+    // Die Tiefe bleibt erhalten: das Wasser liest daraus, wie weit jedes Pixel vom Aufnahmepunkt entfernt ist
+    VkRenderingAttachmentInfo depth{
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .imageView = probe_.depth().view(),
+        .imageView = probe_.depthFaceView(face),
         .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
         .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-        .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
         .clearValue = {.depthStencil = {.depth = 1.0f}},
     };
+    if (msaa) { // erster Abtastpunkt genügt (Tiefe lässt sich nicht mitteln)
+        depth.imageView = probe_.msaaDepth().view();
+        depth.resolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
+        depth.resolveImageView = probe_.depthFaceView(face);
+        depth.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        depth.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    }
     const VkExtent2D extent{ReflectionProbe::kSize, ReflectionProbe::kSize};
     const VkRenderingInfo renderingInfo{
         .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
@@ -698,6 +719,15 @@ void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame,
         .srcAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
         .dstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
         .dstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+        .layer = (uint32_t)face,
+    });    imageBarrier(cmd, probe_.depthCubeImage(), { // Auflösung schreibt je nach Treiber in einer dieser Stufen
+        .from = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .to = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        .srcStage = depthStages | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .srcAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+        .dstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .dstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+        .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
         .layer = (uint32_t)face,
     });
 }

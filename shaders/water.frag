@@ -17,25 +17,66 @@ layout(location = 0) out vec4 outColor;
 layout(set = 1, binding = 0) uniform sampler2D uSceneColor;
 layout(set = 1, binding = 1) uniform sampler2D uSceneDepth;
 // Reflection Probe (src/renderer/ReflectionProbe.h): Rundumbild aus einem Punkt über der Teichmitte – überall dort
-// gespiegelt, wo die Spiegelung im Bildraum nichts findet (verdeckt, außerhalb des Bildes)
+// gespiegelt, wo die Spiegelung im Bildraum nichts findet (verdeckt, außerhalb des Bildes). Zu jeder Richtung
+// kennt sie Farbe und Tiefe des dort Gezeichneten.
 layout(set = 1, binding = 2) uniform samplerCube uProbe;
 layout(set = 1, binding = 3) uniform ProbeData {
-    vec4 centerRadius; // xyz = Aufnahmepunkt, w = Radius der Kugel für die Parallaxe (m)
+    vec4 centerRadius; // xyz = Aufnahmepunkt (m), w = Radius des Bereichs um den Teich (m)
+    vec4 nearFar;      // x/y = Nah-/Fernebene der Würfelseiten (m)
 } uProbeData;
+layout(set = 1, binding = 4) uniform samplerCube uProbeDepth;
 
-// Farbe aus der Probe für einen Strahl, der bei origin startet. Die Probe sieht alles vom Aufnahmepunkt aus –
-// würde man einfach in Richtung dir nachschlagen, säßen Uferbäume an der falschen Stelle. Daher: so tun, als
-// läge die Umgebung auf einer Kugel um den Aufnahmepunkt, den Strahl mit ihr schneiden und vom Aufnahmepunkt
-// aus zu diesem Schnittpunkt schauen ("Parallaxenkorrektur").
-vec3 probeColor(vec3 origin, vec3 dir) {
-    vec3 center = uProbeData.centerRadius.xyz;
-    float radius = uProbeData.centerRadius.w;
-    vec3 fromCenter = origin - center;
-    // |fromCenter + dir * t| = radius; origin liegt innerhalb, also gilt die positive Lösung
-    float b = dot(fromCenter, dir);
-    float c = dot(fromCenter, fromCenter) - radius * radius;
-    float t = -b + sqrt(max(b * b - c, 0.0));
-    return textureLod(uProbe, fromCenter + dir * t, 0.0).rgb;
+// Abstand (m) vom Aufnahmepunkt bis zur Fläche, die die Probe in Richtung d sieht (Himmel: sehr weit)
+float probeDistance(vec3 d) {
+    float z = textureLod(uProbeDepth, d, 0.0).r;
+    if (z >= 1.0) return 1e6;
+    float n = uProbeData.nearFar.x, f = uProbeData.nearFar.y;
+    float alongAxis = n * f / (f - z * (f - n)); // Tiefe entlang der Blickachse der Würfelseite
+    // Die Seite wird über die größte Komponente gewählt; Abstand entlang d ist entsprechend länger
+    return alongAxis * length(d) / max(abs(d.x), max(abs(d.y), abs(d.z)));
+}
+
+// Spiegelung aus der Probe für einen Strahl, der bei origin startet. Die Probe sieht alles vom Aufnahmepunkt aus,
+// der Strahl startet aber woanders – einfach in Richtung dir nachzuschlagen, setzte Bäume an die falsche Stelle.
+// Daher wie bei SSR dem Strahl folgen: jeden Punkt vom Aufnahmepunkt aus betrachten und prüfen, ob er hinter dem
+// liegt, was die Probe in dieser Richtung gesehen hat. Dann ist dort die gespiegelte Fläche.
+vec3 probeReflection(vec3 origin, vec3 dir) {
+    const int   kSteps = 32;
+    const float kFirstStep = 0.3; // m
+    const float kGrowth = 1.15;   // nah fein, fern grob (bis ~175 m)
+    vec3 fromCenter = origin - uProbeData.centerRadius.xyz;
+    float t = 0.0, stepLen = kFirstStep, prevT = 0.0;
+    bool wasBehind = false;
+    for (int i = 0; i < kSteps; ++i) {
+        prevT = t;
+        t += stepLen;
+        stepLen *= kGrowth;
+        vec3 p = fromCenter + dir * t;
+        bool behind = length(p) > probeDistance(p);
+        // Nur der Wechsel von "davor" zu "dahinter" ist ein Kandidat (solange der Strahl hinter etwas bleibt,
+        // ist es dieselbe Stelle)
+        bool candidate = behind && !wasBehind;
+        wasBehind = behind;
+        if (!candidate) continue;
+        float lo = prevT, hi = t; // genauer eingrenzen (Halbierung)
+        for (int k = 0; k < 6; ++k) {
+            float mid = 0.5 * (lo + hi);
+            vec3 q = fromCenter + dir * mid;
+            if (length(q) > probeDistance(q)) hi = mid; else lo = mid;
+        }
+        // Echter Treffer nur, wenn der Strahl dort wirklich auf der Fläche liegt. Hinter einem Stamm (vom
+        // Aufnahmepunkt aus gesehen) liegt ein Bereich, den die Probe nicht kennt – läuft der Strahl seitlich am
+        // Stamm vorbei durch diesen "Schatten", springt die Tiefe dort, und das darf kein zweiter Stamm werden.
+        vec3 q = fromCenter + dir * hi;
+        float gap = length(q) - probeDistance(q);
+        if (gap > 0.25 + 0.01 * length(q)) continue;
+        return textureLod(uProbe, q, 0.0).rgb;
+    }
+    // Nichts getroffen: der Strahl fliegt in den Himmel oder zu sehr Fernem. Die Probe sieht in Richtung dir aber
+    // evtl. etwas Nahes (einen Stamm, an dem der Strahl vorbeigelaufen ist) – das wäre ein verschobenes Doppelbild.
+    // Nur verwenden, was weiter weg ist, als der Strahl gelaufen ist; sonst Himmel.
+    if (probeDistance(dir) > t) return textureLod(uProbe, dir, 0.0).rgb;
+    return grade(skyColor(dir));
 }
 
 // Wert aus dem Tiefenpuffer -> Abstand entlang der Blickachse (m); passt zu perspectiveVk in src/math/Math.h
@@ -45,10 +86,10 @@ float viewDepth(float d) {
 }
 
 // Spiegelung im Bildraum: folgt dem gespiegelten Strahl durch die Welt, projiziert jeden Punkt ins Bild und
-// prüft, ob er hinter dem dort Gezeichneten liegt. ripple verschiebt die Stelle, an der das Bild gelesen wird
-// (Wellen, in Bildanteilen). Liefert die gespiegelte Farbe, in .a die Sicherheit 0..1 (0 = nichts getroffen oder
-// Strahl verlässt das Bild -> Probe nehmen).
-vec4 traceReflection(vec3 origin, vec3 dir, vec2 ripple) {
+// prüft, ob er hinter dem dort Gezeichneten liegt. dir ist schon von den Wellen gekippt – derselbe Strahl wie für die
+// Probe, damit beide Spiegelungen sich gleich bewegen. Liefert die gespiegelte Farbe, in .a die Sicherheit 0..1
+// (0 = nichts getroffen oder Strahl verlässt das Bild -> Probe nehmen).
+vec4 traceReflection(vec3 origin, vec3 dir) {
     const int   kSteps = 28;
     const float kFirstStep = 0.25; // m
     const float kGrowth = 1.16;    // Schritte werden länger: nah fein, fern grob (bis ~60 m)
@@ -87,9 +128,6 @@ vec4 traceReflection(vec3 origin, vec3 dir, vec2 ripple) {
         clip = scene.viewProj * vec4(origin + dir * hi, 1.0);
         uv = clip.xy / clip.w * 0.5 + 0.5;
         if (viewDepth(textureLod(uSceneDepth, uv, 0.0).r) < originDepth - 0.5) continue; // doch Vordergrund
-        // Wellen verschieben die Leseposition – aber nicht auf etwas im Vordergrund (sonst Säume aus Laub)
-        vec2 rippled = clamp(uv + ripple, 0.0, 1.0);
-        if (viewDepth(textureLod(uSceneDepth, rippled, 0.0).r) > originDepth) uv = rippled;
         // Zum Bildrand hin und bei den letzten (weitesten) Schritten weich in die Probe übergehen, damit keine
         // Kante sichtbar wird
         vec2 edge = min(uv, 1.0 - uv);
@@ -127,20 +165,16 @@ void main() {
     float depth = vColor.r;
     vec3 body = mix(vec3(0.07, 0.14, 0.08), vec3(0.015, 0.05, 0.05), depth);
 
-    // Spiegelung, stärker bei flachem Blickwinkel (Fresnel). Der Strahl wird an der glatten Fläche gespiegelt –
-    // mit der Wellennormale würden benachbarte Pixel ganz verschiedene Stellen treffen und das Ufer zerfasern.
-    // Die Wellen verschieben danach nur leicht, wo im Bild gelesen wird (fern weniger als nah).
+    // Spiegelung, stärker bei flachem Blickwinkel (Fresnel)
     float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
-    vec3 traceDir = reflect(-v, vec3(0.0, 1.0, 0.0));
-    vec2 ripple = vec2(n.x, n.z) * 0.6 / max(length(toCamera), 1.0);
-    vec4 hit = traceReflection(vWorld, traceDir, ripple);
+    // Für SSR und Probe derselbe Strahl, gespiegelt an einer beruhigten Welle (ein Viertel) – mit der vollen
+    // Welle träfen benachbarte Pixel ganz verschiedene Stellen und das Ufer zerfaserte
+    vec3 waveDir = reflect(-v, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.25)));
+    waveDir.y = abs(waveDir.y);
+    vec4 hit = traceReflection(vWorld, waveDir);
 
     // Probe und Szenenkopie sind schon fertige Farben (Nebel, Abstimmung) – wo SSR nichts findet, die Probe
-    // Für die Probe dieselbe ruhige Spiegelung wie bei SSR (nur ein Viertel der Welle) – sonst zerfasert sie und
-    // passt am Übergang nicht zum SSR-Bild
-    vec3 probeDir = reflect(-v, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.25)));
-    probeDir.y = abs(probeDir.y);
-    vec3 reflection = mix(probeColor(vWorld, probeDir), hit.rgb, hit.a);
+    vec3 reflection = hit.a >= 1.0 ? hit.rgb : mix(probeReflection(vWorld, waveDir), hit.rgb, hit.a);
     vec3 col = mix(finalColor(body, vWorld), reflection, fresnel);
 
     // Sonnenglitzern (nur wo der Himmel gespiegelt wird – nicht in Bäumen am Ufer)

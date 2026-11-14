@@ -15,11 +15,15 @@ class VulkanContext;
 // dort, wo die Spiegelung im Bildraum (SSR) nichts findet – etwa weil ein Blatt im Vordergrund die Uferbäume
 // verdeckt. So entstehen keine Löcher mit nacktem Himmel.
 //
+// Zu jedem Pixel wird auch die Tiefe aufbewahrt (zweite Würfeltextur). So weiß das Wasser, wie weit jedes Ding vom
+// Aufnahmepunkt entfernt ist, und kann den gespiegelten Strahl durch die Probe verfolgen – Bäume landen im
+// Spiegelbild an ihrer wirklichen Stelle, egal ob nah am Ufer oder weit dahinter.
+//
 // Gezeichnet wird mit denselben Pipelines wie das Hauptbild (gleiches Format, gleiche MSAA-Stufe; mit MSAA in ein
 // kleines Multisample-Ziel und dann in die Würfelseite aufgelöst). Höchstens eine Seite pro Frame, und nur, wenn
 // etwas veraltet ist (neue Welt, andere Einstellungen, ein Baum am Teich bewegt sich).
 //
-// Leistung: 6 × 256² Pixel (1,5 MB); eine Seite kostet etwa so viel wie ein kleines Bild ohne Figuren.
+// Leistung: 6 × 256² Pixel (Farbe 1,5 MB + Tiefe 1,5 MB); eine Seite kostet etwa so viel wie ein kleines Bild ohne Figuren.
 class ReflectionProbe {
 public:
     static constexpr uint32_t kSize = 256; // Pixel pro Würfelseite
@@ -42,23 +46,34 @@ public:
     Vec3  center() const { return center_; }
     float radius() const { return radius_; }
 
-    VkImage     cubeImage() const { return cube_; }
-    VkImageView faceView(int face) const { return faceViews_[face]; }
-    VkImageView cubeView() const { return cubeView_; }
-    VkBuffer    dataBuffer() const { return data_.buffer; } // Uniform: vec4(Mitte xyz, Radius), siehe water.frag
+    VkImage     cubeImage() const { return color_.image; }
+    VkImageView faceView(int face) const { return color_.faceViews[face]; }
+    VkImageView cubeView() const { return color_.cubeView; }
+    VkImage     depthCubeImage() const { return depthCube_.image; }
+    VkImageView depthFaceView(int face) const { return depthCube_.faceViews[face]; }
+    VkImageView depthCubeView() const { return depthCube_.cubeView; }
+    // Uniform: vec4(Mitte xyz, Radius), vec4(Nah-, Fernebene der Seiten in m, 0, 0) – siehe water.frag
+    VkBuffer    dataBuffer() const { return data_.buffer; }
     const AttachmentImage& msaaColor() const { return msaaColor_; } // nur mit MSAA
-    const AttachmentImage& depth() const { return depth_; }
+    const AttachmentImage& msaaDepth() const { return msaaDepth_; } // nur mit MSAA
 
 private:
-    void createTargets(const VulkanContext& ctx, VkSampleCountFlagBits samples);
+    struct Cube { // Bild mit 6 Ebenen: als Würfel lesbar, je Seite als 2D-Ziel beschreibbar
+        VkImage        image = VK_NULL_HANDLE;
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+        VkImageView    cubeView = VK_NULL_HANDLE;
+        VkImageView    faceViews[kFaces]{};
+    };
+    static Cube createCube(const VulkanContext& ctx, VkFormat format, VkImageUsageFlags usage,
+                           VkImageAspectFlags aspect);
+    static void destroyCube(VkDevice device, Cube& cube);
+    void        createTargets(const VulkanContext& ctx, VkSampleCountFlagBits samples);
 
-    VkImage         cube_ = VK_NULL_HANDLE;
-    VkDeviceMemory  cubeMemory_ = VK_NULL_HANDLE;
-    VkImageView     cubeView_ = VK_NULL_HANDLE;
-    VkImageView     faceViews_[kFaces]{};
+    Cube            color_;
+    Cube            depthCube_;
     VkFormat        colorFormat_ = VK_FORMAT_UNDEFINED, depthFormat_ = VK_FORMAT_UNDEFINED;
     AttachmentImage msaaColor_;
-    AttachmentImage depth_;
+    AttachmentImage msaaDepth_;
     GpuBuffer       data_;
     void*           dataMapped_ = nullptr;
     Vec3            center_;

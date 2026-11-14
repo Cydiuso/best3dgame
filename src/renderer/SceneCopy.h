@@ -27,10 +27,10 @@ public:
     const AttachmentImage& color() const { return color_; }
     const AttachmentImage& depth() const { return depth_; }
 
-    // Reflection Probe ins Set eintragen (Binding 2 = Würfeltextur, 3 = Mitte/Radius); einmal nach init
-    void setProbe(VkDevice device, VkImageView cubeView, VkBuffer data);
+    // Reflection Probe ins Set eintragen (Binding 2 = Würfeltextur, 3 = Probe-Daten, 4 = Tiefe); einmal nach init
+    void setProbe(VkDevice device, VkImageView cubeView, VkImageView depthCubeView, VkBuffer data);
 
-    // Set 1 des Wasser-Shaders: Binding 0 = Farbe, 1 = Tiefe, 2 = Probe, 3 = Probe-Daten (siehe water.frag)
+    // Set 1 des Wasser-Shaders: Binding 0 = Farbe, 1 = Tiefe, 2 = Probe, 3 = Probe-Daten, 4 = Probe-Tiefe (siehe water.frag)
     VkDescriptorSetLayout setLayout() const { return setLayout_; }
     VkDescriptorSet       descriptorSet() const { return set_; }
 
