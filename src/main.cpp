@@ -22,17 +22,20 @@
 // Entwickler-Optionen:
 //   --frames N            N Frames rendern und beenden, Fehler auf stderr (startet ohne --menu lokal)
 //   --menu                im Testmodus Menüs zeigen (Hauptmenü bzw. Pausemenü)
-//   --page SEITE          im Hauptmenü diese Seite öffnen: mehrspieler, charakter, optionen
+//   --page SEITE          im Hauptmenü diese Seite öffnen: mehrspieler, charakter, optionen; pause bzw.
+//                         pause-optionen spielt lokal mit offenem Pausemenü (bzw. dessen Optionen)
 //   --host-menu           mit der Weltauswahl fürs Hosten starten
 //   --bot                 Figur läuft selbstständig im Kreis und tauscht Ausrüstung (Netzwerktests)
 //   --character           mit offener Charakteransicht starten
 //   --chop                ständig mit der Axt zuschlagen (Tests des Bäumefällens)
 //   --attack              zum nächsten Gegner drehen und ihn ständig angreifen (Tests des Kampfs)
-//   --stop-npcs           Debug-Schalter "NPC anhalten" gleich zu Beginn auslösen (wie F9)
+//   --stop-npcs           Debug-Schalter "NPC anhalten" zu Beginn einschalten (Standard, z. B. falls online aus)
+//   --run-npcs            NPC zu Beginn laufen lassen (sonst steht er still; wie F9)
 //   --walk                stur geradeaus laufen (Tests der Kollision)
 //   --equip ID,ID,...     lokal diese Gegenstände anlegen bzw. ablegen (IDs aus src/game/Equipment.cpp)
 //   --aa 1|2|4            Kantenglättung (MSAA) für diesen Start, 1 = aus
 //   --shadows 0|1         Raytracing-Schatten für diesen Start aus/an
+//   --reflections 0|1|2   Wasserspiegelung für diesen Start: aus, einfach (nur Probe), hoch (SSR + Probe)
 //   --novsync             Bildrate nicht an den Monitor binden (Leistung messen)
 //   --sound               auch im Testmodus Ton ausgeben (Testläufe sind sonst stumm)
 //   --testwelt            lokal: Bäume an festen Stellen um den Teich (placeTestTrees in Trees.cpp)
@@ -103,7 +106,9 @@ int main() {
         } else if (strcmp(a, "--attack") == 0) {
             options.autoAttack = true;
         } else if (strcmp(a, "--stop-npcs") == 0) {
-            options.stopNpcs = true;
+            options.npcs = 1;
+        } else if (strcmp(a, "--run-npcs") == 0) {
+            options.npcs = 0;
         } else if (strcmp(a, "--walk") == 0) {
             options.walk = true;
         } else if (strcmp(a, "--faction") == 0) {
@@ -126,6 +131,8 @@ int main() {
             options.vsync = false;
         } else if (strcmp(a, "--shadows") == 0) {
             options.shadows = atoi(arg(++i));
+        } else if (strcmp(a, "--reflections") == 0) {
+            options.reflections = atoi(arg(++i));
         } else if (strcmp(a, "--aa") == 0) {
             options.msaa = atoi(arg(++i));
         } else if (strcmp(a, "--key") == 0) {

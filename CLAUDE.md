@@ -41,6 +41,8 @@ B=build/linux-Release
 $B/best3dgame --frames 200 --screenshot /tmp/shot.bmp      # lokal; Exit 2 = Validation-Fehler
 $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
 $B/best3dgame --frames 60 --menu --page charakter --screenshot /tmp/seite.bmp  # auch mehrspieler, optionen
+$B/best3dgame --frames 60 --menu --page pause-optionen --screenshot /tmp/p.bmp # lokal, Pausemenü (auch: pause)
+# Grafikstufen für einen Lauf: --aa 1|2|4, --shadows 0|1, --reflections 0|1|2 (Wasserspiegelung aus/einfach/hoch)
 $B/best3dgame_server --world /tmp/testwelt --port 27999 &  # Netzwerktest
 $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-Korrekturen und Ping
 # Kampf: zwei Fraktionen nebeneinander, einer greift an (Server meldet "... hat ... besiegt")
@@ -49,8 +51,9 @@ $B/best3dgame --connect 127.0.0.1:27999 --faction eisenwacht --pos 1.2 0 --view 
 # Kollision: Baum 501 fällen, zweiter Spieler läuft auf den Stamm zu (bleibt bei z ≈ -6,3 an der Krone hängen)
 $B/best3dgame --connect 127.0.0.1:27999 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --frames 1500 &
 sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk --frames 700
-# NPC: kommt nach ~20 s aus dem gegnerischen Lager; Ausgabe am Ende nennt sein Leben (lokal genauso ohne --connect)
-$B/best3dgame --frames 3000 --attack          # gegen den NPC kämpfen;  --stop-npcs hält ihn an
+# NPC: steht vorerst anfangs still (Debug-Schalter, F9); --run-npcs lässt ihn laufen, dann kommt er nach ~20 s aus dem
+# gegnerischen Lager. Ausgabe am Ende nennt sein Leben (lokal genauso ohne --connect)
+$B/best3dgame --frames 3000 --attack --run-npcs   # gegen den NPC kämpfen
 # Testwelt mit bekannten Positionen (nur lokal): Bäume fest um den Teich (Tabelle placeTestTrees in Trees.cpp),
 # Teich Mitte (4, -32), Radius ~13 m. --cam X Y Z YAW PITCH zeigt das Bild von einer freien Kamera (m, Grad;
 # Boden dort bei y ~ -1,5) – z. B. Wasserspiegelung mit Eichenkrone im Vordergrund:
@@ -96,7 +99,8 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi (Menüs, HUD), Ui (Imme
                GameAudio (Ereignisse -> Klänge, Schritte, Atmosphäre; nur aus Daten, die jeder Client kennt)
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), VulkanContext, Swapchain, *Renderer je Objektart,
                ShadowScene (BLAS/TLAS für Raytracing-Schatten), Overlay + HudRenderer (2D-Text/Rechtecke),
-               Wasser: SSR aus SceneCopy (zweiter Durchgang), Rückfall ReflectionProbe (Würfeltextur am Teich),
+               Wasser: SSR aus SceneCopy (zweiter Durchgang), Rückfall ReflectionProbe (Würfeltextur mit Tiefe am
+               Teich, Strahl wird durch sie verfolgt); Stufen Reflections::High/Simple/Off (Optionen),
                Font (geglättete Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)
 src/server/    Server (60-Hz-Tick, Snapshots 30 Hz), WorldStore (Textdateien, atomares Speichern, Sperre),
                HostedServer ("Spiel hosten": Server in eigenem Thread im Spiel, Host verbindet über 127.0.0.1)

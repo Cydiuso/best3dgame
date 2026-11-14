@@ -72,6 +72,8 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     if (!swapchainDirty_) createTargets();
 
     probe_.init(ctx_, swapchain_.format(), depthFormat_, samples_);
+    reflections_ = settings.reflections;
+    probe_.setMode((int)reflections_);
     sceneCopy_.setProbe(device, probe_.cubeView(), probe_.depthCubeView(), probe_.dataBuffer());
     if (ctx_.rayQuerySupported()) shadow_.init(ctx_);
     rayShadows_ = settings.rayShadows && ctx_.rayQuerySupported();
@@ -91,6 +93,14 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     createFrameResources();
     logInfo("Kantenglaettung: {}", samples_ == VK_SAMPLE_COUNT_1_BIT ? std::string("aus") : std::format("{}x MSAA", (int)samples_));
     logInfo("Schatten: {}", rayShadows_ ? "Raytracing" : ctx_.rayQuerySupported() ? "aus" : "aus (GPU ohne Raytracing)");
+}
+
+void Renderer::setReflections(Reflections level) {
+    if (level == reflections_) return;
+    vkDeviceWaitIdle(ctx_.device()); // der Wasser-Shader liest die Stufe aus einem Puffer, den die GPU gerade nutzt
+    reflections_ = level;
+    probe_.setMode((int)level);
+    if (level != Reflections::Off) probe_.invalidate(); // war bei "aus" nicht aktuell gehalten
 }
 
 bool Renderer::setRayShadows(bool enabled) {
@@ -755,7 +765,9 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // Spiegelungen kosten eine Kopie des Bildes; nur machen, wenn der Teich im Sichtkegel liegt. Ohne MSAA wird
     // aus dem Swapchain-Bild kopiert – kann es das nicht, spiegelt das Wasser nur den Himmel.
     const bool msaa = samples_ != VK_SAMPLE_COUNT_1_BIT;
-    const bool reflections = world_.waterVisible(Frustum(scene.viewProj)) && (msaa || swapchain_.canCopyFrom());
+    // Bei "einfach" und "aus" reicht ein Durchgang (der Wasser-Shader liest die Kopie dann nicht).
+    const bool reflections = reflections_ == Reflections::High && world_.waterVisible(Frustum(scene.viewProj)) &&
+                             (msaa || swapchain_.canCopyFrom());
 
     // Schattenszene dieses Frames (Figuren bewegen sich) – vor dem Rendern
     treeMotions_.set(trees_.treeCount(), frame.treeMotions);
@@ -767,7 +779,8 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // zwei Drittel der Kosten, die Spiegelung hinkt höchstens ~0,15 s hinterher)
     const bool moving = checkProbeMotions(frame.treeMotions);
     ++probeFrame_;
-    if (probe_.hasDirtyFace() && (!moving || probeFrame_ % 3 == 0)) recordProbeFace(cmd, scene, env);
+    if (reflections_ != Reflections::Off && probe_.hasDirtyFace() && (!moving || probeFrame_ % 3 == 0))
+        recordProbeFace(cmd, scene, env);
 
     imageBarrier(cmd, image, {
         .from = VK_IMAGE_LAYOUT_UNDEFINED,

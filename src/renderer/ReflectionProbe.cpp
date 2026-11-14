@@ -134,7 +134,7 @@ void ReflectionProbe::init(const VulkanContext& ctx, VkFormat colorFormat, VkFor
     data_ = createBuffer(ctx, 8 * sizeof(float), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     VK_CHECK(vkMapMemory(device, data_.memory, 0, VK_WHOLE_SIZE, 0, &dataMapped_));
-    const float none[8] = {0, 0, 0, 1, kNear, kFar, 0, 0};
+    const float none[8] = {0, 0, 0, 1, kNear, kFar, (float)mode_, 0};
     memcpy(dataMapped_, none, sizeof none);
 
     createTargets(ctx, samples);
@@ -170,10 +170,15 @@ void ReflectionProbe::destroy(VkDevice device) {
 void ReflectionProbe::place(const Vec3& center, float radius) {
     center_ = center;
     radius_ = radius;
-    const float data[8] = {center.x, center.y, center.z, radius, kNear, kFar, 0, 0};
+    const float data[8] = {center.x, center.y, center.z, radius, kNear, kFar, (float)mode_, 0};
     memcpy(dataMapped_, data, sizeof data);
     placed_ = true;
     invalidate();
+}
+
+void ReflectionProbe::setMode(int mode) {
+    mode_ = mode;
+    if (dataMapped_) static_cast<float*>(dataMapped_)[6] = (float)mode;
 }
 
 int ReflectionProbe::takeDirtyFace() {

@@ -96,11 +96,13 @@ int Game::run(const GameOptions& options) {
 
     player_.setBot(options.bot);
     player_.setWalk(options.walk);
-    stopNpcsPending_ = options.stopNpcs;
+    npcsPending_ = options.npcs;
     window_.create("best3dgame", 1280, 720);
     if (options.msaa > 0) msaa_ = options.msaa;
     if (options.shadows >= 0) shadows_ = options.shadows != 0;
-    renderer_.init(window_, {.msaaSamples = msaa_, .rayShadows = shadows_, .vsync = options.vsync});
+    if (options.reflections >= 0) reflections_ = (Reflections)std::clamp(options.reflections, 0, 2);
+    renderer_.init(window_, {.msaaSamples = msaa_, .rayShadows = shadows_, .reflections = reflections_,
+                             .vsync = options.vsync});
     msaa_ = renderer_.msaaSamples();
     loadWorld(kLocalSeed, options.testWorld); // Hintergrund fürs Menü und lokales Spiel
     // Testläufe sind stumm (laufen nebenher), außer mit --sound; --audio-out nimmt stattdessen auf
@@ -115,8 +117,11 @@ int Game::run(const GameOptions& options) {
     if (options.menuPage == "mehrspieler") menuPage_ = MenuPage::Multiplayer;
     else if (options.menuPage == "charakter") menuPage_ = MenuPage::Character;
     else if (options.menuPage == "optionen") menuPage_ = MenuPage::Options;
-    else if (!options.menuPage.empty())
-        logInfo("Unbekannte Seite \"{}\" - erlaubt: mehrspieler, charakter, optionen", options.menuPage);
+    else if (options.menuPage == "pause-optionen") openPauseOptions_ = true;
+    else if (options.menuPage != "pause" && !options.menuPage.empty())
+        logInfo("Unbekannte Seite \"{}\" - erlaubt: mehrspieler, charakter, optionen, pause, pause-optionen",
+                options.menuPage);
+    const bool pausePage = options.menuPage.starts_with("pause"); // lokal spielen, Pausemenü offen (mit --menu)
 
     // Startbildschirm: Testläufe ohne --menu spielen direkt lokal (wie früher)
     if (options.hostMenu) openHostMenu();
@@ -124,7 +129,7 @@ int Game::run(const GameOptions& options) {
         startHosting(hostWorldPath(options.hostWorld.empty() ? kDefaultHostWorld : options.hostWorld),
                      options.seed.value_or(kLocalSeed));
     else if (!options.connectAddress.empty()) startOnline(addressInput_);
-    else if (options.maxFrames > 0 && !options.showMenu) startLocal();
+    else if (options.maxFrames > 0 && (!options.showMenu || pausePage)) startLocal();
 
     while (window_.processMessages()) {
         const bool minimized = window_.isMinimized();
@@ -527,7 +532,8 @@ void Game::updatePlaying(float dt, double now) {
     } else if (input.wasKeyPressed('C')) {
         openCharacter();
     } else if (input.wasKeyPressed(VK_ESCAPE)) {
-        window_.setMouseCaptured(!captured);
+        if (!captured && pauseOptions_) pauseOptions_ = false; // Optionen -> zurück ins Pausemenü
+        else window_.setMouseCaptured(!captured);
     }
     // Schnellleiste: Tasten 1..6 (auch bei offener Charakteransicht, nicht im Pausemenü)
     if (captured || character_.isOpen())
@@ -545,9 +551,9 @@ void Game::updatePlaying(float dt, double now) {
     }
     if (input.wasKeyPressed(VK_F1 + 3)) toggleFlying(); // F4
     if (flying_) updateFlying(input, dt);
-    if (stopNpcsPending_ && inventory_.hasServerState() && hasCombatState_) { // --stop-npcs
-        stopNpcsPending_ = false;
-        if (!npcsPaused_) toggleNpcs();
+    if (npcsPending_ >= 0 && inventory_.hasServerState() && hasCombatState_) { // --stop-npcs, --run-npcs
+        if (npcsPaused_ != (npcsPending_ == 1)) toggleNpcs();
+        npcsPending_ = -1;
     }
     player_.setFrozen(ownDead());
     character_.update(dt);
@@ -604,7 +610,10 @@ void Game::updatePlaying(float dt, double now) {
 
     // Pausemenü beginnt jedes Mal mit "Weiterspielen"
     const bool paused = !window_.input().isMouseCaptured() && !character_.isOpen();
-    if (paused && !pauseShown_) ui_.focus(0);
+    if (paused && !pauseShown_) {
+        ui_.focus(0);
+        pauseOptions_ = std::exchange(openPauseOptions_, false); // --page pause-optionen
+    }
     pauseShown_ = paused;
 }
 
@@ -989,6 +998,8 @@ void Game::loadSettings() {
         else if (line.starts_with("id=")) playerKey_ = line.substr(3);
         else if (line.starts_with("aa=")) msaa_ = std::clamp(atoi(line.c_str() + 3), 1, 4);
         else if (line.starts_with("shadows=")) shadows_ = line.substr(8) != "0";
+        else if (line.starts_with("reflections="))
+            reflections_ = (Reflections)std::clamp(atoi(line.c_str() + 12), 0, 2);
         else if (line.starts_with("race=")) race_ = raceFromKey(line.substr(5)).value_or(Race::Human);
         else if (line.starts_with("faction=")) faction_ = factionFromKey(line.substr(8)).value_or(Faction::Grove);
         else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
@@ -1009,7 +1020,8 @@ void Game::saveSettings() const {
     std::filesystem::create_directories(path.parent_path(), ec);
     std::ofstream out(path);
     out << "server=" << addressInput_ << "\nname=" << nameInput_ << "\nid=" << playerKey_ << "\naa=" << msaa_
-        << "\nshadows=" << (shadows_ ? 1 : 0) << "\nrace=" << raceDef(race_).key
+        << "\nshadows=" << (shadows_ ? 1 : 0) << "\nreflections=" << (int)reflections_
+        << "\nrace=" << raceDef(race_).key
         << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\n";
 }
@@ -1089,6 +1101,22 @@ void Game::toggleShadows() {
     if (!renderer_.rayShadowsAvailable()) return;
     shadows_ = renderer_.setRayShadows(!renderer_.rayShadows());
     saveSettings();
+}
+
+void Game::cycleReflections() {
+    reflections_ = reflections_ == Reflections::High     ? Reflections::Simple
+                   : reflections_ == Reflections::Simple ? Reflections::Off
+                                                         : Reflections::High;
+    renderer_.setReflections(reflections_);
+    saveSettings();
+}
+
+std::string Game::reflectionsValue() const {
+    switch (reflections_) {
+    case Reflections::Off: return "aus";
+    case Reflections::Simple: return "einfach";
+    default: return "hoch";
+    }
 }
 
 std::string Game::shadowsValue() const {

@@ -38,6 +38,9 @@ public:
     // aufrufen, wenn die GPU nichts mehr liest (z. B. nach dem Hochladen einer Welt).
     void place(const Vec3& center, float radius);
     void invalidate() { dirtyFaces_ = (1u << kFaces) - 1; } // alle Seiten neu zeichnen
+    // Stufe der Wasserspiegelung für den Shader (Reflections in Renderer.h als Zahl). Nur aufrufen, wenn die GPU
+    // nichts mehr liest.
+    void setMode(int mode);
     bool hasDirtyFace() const { return dirtyFaces_ != 0 && placed_; }
     int  takeDirtyFace(); // nächste veraltete Seite, gilt danach als aktuell
 
@@ -52,7 +55,7 @@ public:
     VkImage     depthCubeImage() const { return depthCube_.image; }
     VkImageView depthFaceView(int face) const { return depthCube_.faceViews[face]; }
     VkImageView depthCubeView() const { return depthCube_.cubeView; }
-    // Uniform: vec4(Mitte xyz, Radius), vec4(Nah-, Fernebene der Seiten in m, 0, 0) – siehe water.frag
+    // Uniform: vec4(Mitte xyz, Radius), vec4(Nah-, Fernebene der Seiten in m, Spiegelungsstufe, 0) – water.frag
     VkBuffer    dataBuffer() const { return data_.buffer; }
     const AttachmentImage& msaaColor() const { return msaaColor_; } // nur mit MSAA
     const AttachmentImage& msaaDepth() const { return msaaDepth_; } // nur mit MSAA
@@ -78,6 +81,7 @@ private:
     void*           dataMapped_ = nullptr;
     Vec3            center_;
     float           radius_ = 1;
+    int             mode_ = 2;
     uint32_t        dirtyFaces_ = 0;
     int             nextFace_ = 0; // reihum, damit bei Dauer-Aktualisierung jede Seite drankommt
     bool            placed_ = false;

@@ -303,6 +303,8 @@ void Game::drawOptionsPage(const MenuArea& a) {
     cy += bh + 4 * s;
     const bool shadows = ui_.choice("Schatten", shadowsValue(), x, cy, w, bh);
     cy += bh + 4 * s;
+    const bool reflections = ui_.choice("Wasserspiegelung", reflectionsValue(), x, cy, w, bh);
+    cy += bh + 4 * s;
     const bool shake = ui_.choice("Bildschirmwackeln bei Treffern", screenShake_ ? "an" : "aus", x, cy, w, bh);
     cy += bh + 4 * s;
     const bool volume = ui_.choice("Lautstärke", volume_ > 0 ? std::format("{} %", volume_) : std::string("aus"),
@@ -310,9 +312,10 @@ void Game::drawOptionsPage(const MenuArea& a) {
     cy += bh + 16 * s;
     wrappedText(o, x, cy, w,
                 "Die Schatten nutzen Raytracing und brauchen eine passende GPU. Ohne sie bleibt die Welt "
-                "vollständig spielbar.",
+                "vollständig spielbar. Wasserspiegelung \"einfach\" zeigt nur die Umgebung (ohne Figuren) und "
+                "spart etwas Leistung, \"aus\" spiegelt nur den Himmel.",
                 UiColor::kTextDim, s);
-    cy += 2 * Overlay::lineHeight(s) * 1.3f + 12 * s;
+    cy += 3 * Overlay::lineHeight(s) * 1.3f + 12 * s;
 
     // Steuerung: im Spiel gibt es keine Hinweise mehr, hier steht alles
     cy = sectionTitle(o, x, cy, "Steuerung", s);
@@ -336,6 +339,7 @@ void Game::drawOptionsPage(const MenuArea& a) {
 
     if (msaa) cycleMsaa();
     if (shadows) toggleShadows();
+    if (reflections) cycleReflections();
     if (shake) toggleScreenShake();
     if (volume) cycleVolume();
 }
@@ -464,11 +468,21 @@ void Game::drawPauseMenu() {
     ui_.begin(o, window_.input(), window_, s, time_);
 
     o.rect(0, 0, W, H, 0x00000068);
+    if (pauseOptions_) { // dieselbe Seite wie im Hauptmenü, darunter "Zurück"
+        const float bh = 30 * s, gap = 10 * s;
+        const float pw = std::min(W - 32 * s, 640 * s), ph = std::min(H - 32 * s, 640 * s);
+        const float px = (W - pw) * 0.5f, py = (H - ph) * 0.5f;
+        drawOptionsPage({px, py, pw, ph - bh - gap});
+        const bool back = ui_.button("Zurück", px, py + ph - bh, pw, bh);
+        ui_.end();
+        if (back) pauseOptions_ = false;
+        return;
+    }
     const bool online = mode_ == Mode::Online;
     const bool hosting = online && host_.isRunning();
     // Beim Hosten zwei Zeilen mehr: Adressen für die Freunde (IPv6 ist lang, daher breiter)
     const float addressLines = hosting ? 2 * (Overlay::lineHeight(s) + 4 * s) : 0;
-    const float pw = std::min(W - 32 * s, (hosting ? 480 : 420) * s), ph = (online ? 386 : 372) * s + addressLines;
+    const float pw = std::min(W - 32 * s, (hosting ? 480 : 420) * s), ph = (online ? 346 : 332) * s + addressLines;
     const float px = (W - pw) * 0.5f, py = (H - ph) * 0.5f;
     panel(o, px, py, pw, ph, s);
 
@@ -501,9 +515,7 @@ void Game::drawPauseMenu() {
     cy += bh + gap;
     bool character = ui_.button("Charakter (C)", x, cy, w, bh);
     cy += bh + gap;
-    bool msaa = ui_.choice("Kantenglättung", msaaValue(), x, cy, w, bh);
-    cy += bh + gap;
-    bool shadows = ui_.choice("Schatten", shadowsValue(), x, cy, w, bh);
+    bool options = ui_.button("Optionen", x, cy, w, bh);
     cy += bh + gap;
     // Debug: den NPC-Gegner anhalten (online für alle Spieler, der Server merkt sich den Schalter)
     bool npcs = ui_.button(npcsPaused_ ? "Debug: NPC weiterlaufen lassen (F9)" : "Debug: NPC anhalten (F9)", x, cy, w, bh);
@@ -517,8 +529,10 @@ void Game::drawPauseMenu() {
 
     if (resume) window_.setMouseCaptured(true);
     if (character) openCharacter();
-    if (msaa) cycleMsaa();
-    if (shadows) toggleShadows();
+    if (options) {
+        pauseOptions_ = true;
+        ui_.focus(0);
+    }
     if (npcs) toggleNpcs();
     if (leave) leaveSession(host_.isRunning() ? "Hosten beendet, die Welt ist gespeichert."
                             : online          ? "Verbindung getrennt."

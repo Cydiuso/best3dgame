@@ -42,16 +42,19 @@ struct GameOptions {
     std::string playerName;       // --name
     std::string playerKey;        // --key: Spielerschlüssel statt des gespeicherten (Tests mit mehreren Clients)
     bool        showMenu = false; // --menu: im Testmodus im Hauptmenü bleiben
-    std::string menuPage;         // --page: diese Hauptmenü-Seite öffnen (mehrspieler, charakter, optionen)
+    std::string menuPage;         // --page: diese Hauptmenü-Seite öffnen (mehrspieler, charakter, optionen) bzw.
+                                  // lokal spielen mit offenem Pausemenü (pause, pause-optionen)
     bool        bot = false;      // --bot: Figur läuft selbstständig und tauscht Ausrüstung (Netzwerktests)
     bool        character = false; // --character: mit offener Charakteransicht starten
     std::vector<int> equip;        // --equip: diese Gegenstände (IDs) lokal gleich anlegen
     int         msaa = 0;          // --aa 1|2|4: Kantenglättung statt der gespeicherten (0 = gespeicherte)
     int         shadows = -1;      // --shadows 0|1: Raytracing-Schatten statt der gespeicherten Einstellung
+    int         reflections = -1;  // --reflections 0|1|2: Wasserspiegelung aus/einfach/hoch statt der gespeicherten
     bool        vsync = true;      // --novsync: Bildrate nicht begrenzen (Leistung messen)
     bool        autoChop = false;  // --chop: ständig mit der Axt zuschlagen (Tests)
     bool        autoAttack = false; // --attack: Gegner in Reichweite ständig angreifen (Tests)
-    bool        stopNpcs = false;   // --stop-npcs: Debug-Schalter "NPC anhalten" gleich zu Beginn auslösen
+    int         npcs = -1;          // --stop-npcs (1) / --run-npcs (0): Debug-Schalter "NPC anhalten" zu Beginn so
+                                    // setzen; -1 = wie er ist (Standard: angehalten)
     bool        walk = false;       // --walk: stur geradeaus laufen (Kollisionstests)
     std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
     std::optional<Faction> faction; // --faction: Fraktion statt der gespeicherten
@@ -190,6 +193,8 @@ private:
     std::string msaaValue() const;
     void toggleShadows();
     std::string shadowsValue() const;
+    void cycleReflections(); // Wasserspiegelung: hoch -> einfach -> aus -> hoch
+    std::string reflectionsValue() const;
     void chooseRace(Race race); // Rasse für neue Charaktere
     void chooseFaction(Faction faction);
     void toggleScreenShake();
@@ -226,6 +231,8 @@ private:
     float               time_ = 0; // Spielzeit (Animationen, Oberfläche)
     float               playingSince_ = 0;
     bool                pauseShown_ = false;
+    bool                pauseOptions_ = false; // im Pausemenü ist die Seite "Optionen" offen
+    bool                openPauseOptions_ = false; // --page pause-optionen: beim ersten Pausemenü gleich öffnen
     PlayerAnimation     ownAnimation_; // eigene Figur (nur in der Charakteransicht zu sehen)
     size_t              shadowIndices_ = SIZE_MAX; // so viele Indizes von dynamicObjects_ werfen Schatten
     // Bäumefällen
@@ -244,6 +251,7 @@ private:
     std::string         playerKey_; // erkennt diesen Spieler auf Servern wieder (Spielstand)
     int                 msaa_ = 4;  // gewünschte Kantenglättung (Abtastpunkte pro Pixel: 1, 2, 4)
     bool                shadows_ = true; // Raytracing-Schatten gewünscht (wirkt nur mit passender GPU)
+    Reflections         reflections_ = Reflections::High; // gewünschte Stufe der Wasserspiegelung
     // Rasse für neue Charaktere: lokal immer diese, online nur in Welten, in denen der Spieler neu ist
     // (sonst die aus dem Spielstand, siehe player_.race())
     Race                race_ = Race::Human;
@@ -261,7 +269,7 @@ private:
     float               swingDuration_ = kChopInterval; // s, Dauer des laufenden Hiebs
     int                 swingVictim_ = -1;       // Spieler-ID, die der laufende Hieb treffen soll
     MeshData            camps_;                  // Lagerbanner, werden jedes Frame zu dynamicObjects_ kopiert
-    bool                npcsPaused_ = false;     // Debug-Schalter (online: Stand vom Server)
+    bool                npcsPaused_ = true;      // Debug-Schalter, anfangs an (online: Stand vom Server)
     bool                showCamera_ = false;     // F3: Kamera-Koordinaten oben links zeigen
     bool                flying_ = false;         // F4: Schwebemodus
     Camera              flyCamera_;
@@ -269,7 +277,7 @@ private:
     float               shake_ = 0;              // Wackeln 0..1, klingt ab
     bool                screenShake_ = true;     // Einstellung (manche vertragen es nicht)
     int                 volume_ = 70;            // Gesamtlautstärke in Prozent
-    bool                stopNpcsPending_ = false; // --stop-npcs: Schalter auslösen, sobald es geht
+    int                 npcsPending_ = -1; // --stop-npcs/--run-npcs: Schalter so setzen, sobald es geht
     LocalFighter        localSelf_, localNpc_;   // nur im lokalen Spiel
     float               localAccumulator_ = 0;   // noch nicht simulierte Zeit (s)
     uint32_t            localTick_ = 0;

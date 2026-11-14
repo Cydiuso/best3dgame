@@ -46,7 +46,7 @@ Dateien, die neben der ausführbaren Datei liegen müssen.
 ```
 
 Das Hauptmenü hat links die Punkte **Einzelspieler**, **Mehrspieler** (Serveradresse eingeben und **Verbinden** oder
-**Spiel hosten ...**), **Charakter** (Name und Rasse), **Optionen** (Kantenglättung, Schatten, Lautstärke) und
+**Spiel hosten ...**), **Charakter** (Name und Rasse), **Optionen** (Kantenglättung, Schatten, Wasserspiegelung, Lautstärke) und
 **Beenden**.
 
 ### Ton
@@ -109,8 +109,9 @@ Sobald jemand spielt, erscheint im Lager einer **gegnerischen Fraktion** ein com
 Lager zurück. Er hat dieselbe Startausrüstung und dieselben Regeln wie ein Spieler, stirbt also auch und wird
 in seinem Lager wiederbelebt. Lokal und online gibt es je einen; online verschwindet er, wenn niemand mehr da ist.
 
-**Debug:** Im Pausemenü (oder mit **F9**) lässt sich der NPC anhalten und wieder weiterlaufen lassen. Online gilt
-der Schalter für alle Spieler; oben links steht dann „Debug: NPC angehalten“.
+**Debug:** Vorerst steht der NPC anfangs still (lokal und auf jedem Server). Im Pausemenü (oder mit **F9**) lässt
+er sich weiterlaufen lassen und wieder anhalten. Online gilt der Schalter für alle Spieler; oben links steht
+„Debug: NPC angehalten“, solange er still steht.
 
 ## Mit Freunden spielen
 
@@ -147,7 +148,9 @@ Adressen, die deine Freunde unter „Server“ eintragen:
 | Tab              | Spielerliste (online)                        |
 | Esc              | Pausemenü                                    |
 
-Im Pausemenü lassen sich Kantenglättung (MSAA), Raytracing-Schatten und die Lautstärke umschalten. Einstellungen, Name und
+Das Pausemenü öffnet unter **Optionen** dieselbe Seite wie das Hauptmenü: Kantenglättung (MSAA), Raytracing-Schatten,
+Wasserspiegelung (hoch: mit Figuren; einfach: nur Umgebung, etwas schneller; aus: nur Himmel), Bildschirmwackeln
+und Lautstärke. Einstellungen, Name und
 Spielerschlüssel liegen unter `~/.config/best3dgame/settings.txt` bzw. `%LOCALAPPDATA%\best3dgame\settings.txt`.
 
 ## Eigener Server
@@ -190,13 +193,16 @@ npm start            # -> http://127.0.0.1:8190/
 --host                  direkt ein Spiel hosten   --world NAME|PFAD    zu hostende Welt (Standard "gehostet")
 --seed N                Seed für neue Welt        --host-menu          mit der Weltauswahl starten
 --race mensch|elf|orc   Rasse für neue Charaktere --page SEITE          Hauptmenü-Seite (mehrspieler, charakter, optionen)
+                                                  bzw. lokal mit Pausemenü (pause, pause-optionen)
 --faction NAME          hainbund|eisenwacht|glutklan  --attack      zum Gegner drehen, ständig angreifen
---stop-npcs             Debug-Schalter "NPC anhalten" zu Beginn auslösen   --walk   stur geradeaus laufen
+--run-npcs              NPC laufen lassen (steht sonst still)   --stop-npcs   NPC anhalten (falls online an)
+--walk                  stur geradeaus laufen
 --frames N              N Frames rendern, beenden (Testmodus, Fehler auf stderr, Exit-Code 2 bei Validation-Fehlern)
 --screenshot DATEI      letzten Frame als BMP     --menu               im Testmodus Menüs zeigen
 --bot                   Figur läuft selbst        --chop               ständig Axthiebe
 --character             Charakteransicht offen    --equip ID,ID,...    Gegenstände an-/ablegen
 --aa 1|2|4              MSAA                      --shadows 0|1        Raytracing-Schatten
+--reflections 0|1|2     Wasserspiegelung aus/einfach/hoch
 --novsync               Bildrate nicht begrenzen  --key HEX32          Spielerschlüssel
 --pos X Z               Startposition             --view YAW PITCH     Blickrichtung
 --sound                 Ton auch im Testmodus     --audio-out DATEI    Ton als WAV aufnehmen statt ausgeben

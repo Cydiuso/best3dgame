@@ -22,7 +22,7 @@ layout(set = 1, binding = 1) uniform sampler2D uSceneDepth;
 layout(set = 1, binding = 2) uniform samplerCube uProbe;
 layout(set = 1, binding = 3) uniform ProbeData {
     vec4 centerRadius; // xyz = Aufnahmepunkt (m), w = Radius des Bereichs um den Teich (m)
-    vec4 nearFar;      // x/y = Nah-/Fernebene der Würfelseiten (m)
+    vec4 nearFar;      // x/y = Nah-/Fernebene der Würfelseiten (m), z = Stufe: 0 aus, 1 nur Probe, 2 SSR + Probe
 } uProbeData;
 layout(set = 1, binding = 4) uniform samplerCube uProbeDepth;
 
@@ -171,10 +171,13 @@ void main() {
     // Welle träfen benachbarte Pixel ganz verschiedene Stellen und das Ufer zerfaserte
     vec3 waveDir = reflect(-v, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.25)));
     waveDir.y = abs(waveDir.y);
-    vec4 hit = traceReflection(vWorld, waveDir);
+    // Stufe "hoch": SSR, sonst nur Probe bzw. (aus) nur Himmel – dann ist die Szenenkopie nicht aktuell
+    float level = uProbeData.nearFar.z;
+    vec4 hit = level > 1.5 ? traceReflection(vWorld, waveDir) : vec4(0.0);
 
     // Probe und Szenenkopie sind schon fertige Farben (Nebel, Abstimmung) – wo SSR nichts findet, die Probe
-    vec3 reflection = hit.a >= 1.0 ? hit.rgb : mix(probeReflection(vWorld, waveDir), hit.rgb, hit.a);
+    vec3 surroundings = level > 0.5 ? probeReflection(vWorld, waveDir) : grade(skyColor(waveDir));
+    vec3 reflection = hit.a >= 1.0 ? hit.rgb : mix(surroundings, hit.rgb, hit.a);
     vec3 col = mix(finalColor(body, vWorld), reflection, fresnel);
 
     // Sonnenglitzern (nur wo der Himmel gespiegelt wird – nicht in Bäumen am Ufer)

@@ -129,7 +129,7 @@ private:
     Forest              forest_;
     bool                forestDirty_ = true;
     Random              rng_;
-    bool                npcsPaused_ = false; // Debug-Schalter der Spieler: NPC steht still
+    bool                npcsPaused_ = true; // Debug-Schalter der Spieler: NPC steht still (anfangs an, F9)
     std::vector<LogCollider> logs_;          // liegende Stämme, einmal pro Tick aus forest_
     std::vector<Vec3>   otherPlayers_;       // Zwischenspeicher für obstaclesFor
 

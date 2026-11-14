@@ -31,10 +31,18 @@ struct Environment {
     Vec3 sunDirection; // normiert, zeigt zur Sonne
 };
 
+// Wasserspiegelung, nach Kosten gestaffelt
+enum class Reflections : uint8_t {
+    Off,    // nur Himmelsfarbe – kostet praktisch nichts
+    Simple, // nur die Reflection Probe (Umgebung ohne Figuren), ein Zeichendurchgang
+    High,   // zusätzlich Spiegelung im Bildraum (SSR): Figuren, genauer – zweiter Durchgang, wenn Wasser im Bild
+};
+
 // Einstellungen beim Start
 struct RendererSettings {
     int  msaaSamples = 1;    // 1 (aus), 2 oder 4; wird auf das begrenzt, was die GPU kann
     bool rayShadows = false; // Sonnenschatten per Raytracing, falls die GPU es kann
+    Reflections reflections = Reflections::High;
     bool vsync = true;       // false: Bildrate nicht an den Monitor binden (Messen)
 };
 
@@ -87,6 +95,10 @@ public:
     bool rayShadows() const { return rayShadows_; }
     bool setRayShadows(bool enabled);
 
+    // Stufe der Wasserspiegelung (wartet auf die GPU)
+    Reflections reflections() const { return reflections_; }
+    void        setReflections(Reflections level);
+
     int validationErrorCount() const { return ctx_.validationErrorCount(); }
 
 private:
@@ -130,6 +142,7 @@ private:
     VkPipelineLayout waterLayout_ = VK_NULL_HANDLE; // wie sceneLayout_, dazu Set 1: SceneCopy
     VkDescriptorSetLayout emptySetLayout_ = VK_NULL_HANDLE; // Platzhalter für Set 0 ohne Raytracing-GPU
     SceneCopy        sceneCopy_;
+    Reflections      reflections_ = Reflections::High;
     ReflectionProbe  probe_;
     float            probeMotionSignature_ = 0; // Summe der Bewegungen am Teich im letzten Frame
     uint32_t         probeFrame_ = 0;           // zählt Frames: bei Dauer-Aktualisierung nur jedes dritte
