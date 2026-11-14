@@ -102,8 +102,9 @@ int Game::run(const GameOptions& options) {
     if (options.shadows >= 0) shadows_ = shadowModeFromSetting(options.shadows);
     if (options.reflections >= 0) reflections_ = (Reflections)std::clamp(options.reflections, 0, 2);
     if (options.cloudQuality >= 0) cloudQuality_ = (CloudQuality)std::clamp(options.cloudQuality, 0, 2);
+    if (options.shafts >= 0) shafts_ = (LightShafts)std::clamp(options.shafts, 0, 2);
     renderer_.init(window_, {.msaaSamples = msaa_, .shadows = shadows_, .reflections = reflections_,
-                             .clouds = cloudQuality_, .vsync = options.vsync});
+                             .clouds = cloudQuality_, .shafts = shafts_, .vsync = options.vsync});
     msaa_ = renderer_.msaaSamples();
     loadWorld(kLocalSeed, options.testWorld); // Hintergrund fürs Menü und lokales Spiel
     // Testläufe sind stumm (laufen nebenher), außer mit --sound; --audio-out nimmt stattdessen auf
@@ -1139,6 +1140,8 @@ void Game::loadSettings() {
         else if (line.starts_with("shadows=")) shadows_ = shadowModeFromSetting(atoi(line.c_str() + 8));
         else if (line.starts_with("reflections="))
             reflections_ = (Reflections)std::clamp(atoi(line.c_str() + 12), 0, 2);
+        else if (line.starts_with("shafts="))
+            shafts_ = (LightShafts)std::clamp(atoi(line.c_str() + 7), 0, 2);
         else if (line.starts_with("cloudquality="))
             cloudQuality_ = (CloudQuality)std::clamp(atoi(line.c_str() + 13), 0, 2);
         else if (line.starts_with("race=")) race_ = raceFromKey(line.substr(5)).value_or(Race::Human);
@@ -1162,7 +1165,7 @@ void Game::saveSettings() const {
     std::ofstream out(path);
     out << "server=" << addressInput_ << "\nname=" << nameInput_ << "\nid=" << playerKey_ << "\naa=" << msaa_
         << "\nshadows=" << shadowModeSetting(shadows_) << "\nreflections=" << (int)reflections_
-        << "\ncloudquality=" << (int)cloudQuality_
+        << "\ncloudquality=" << (int)cloudQuality_ << "\nshafts=" << (int)shafts_
         << "\nrace=" << raceDef(race_).key
         << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\n";
@@ -1253,6 +1256,22 @@ void Game::cycleCloudQuality() {
                                                           : CloudQuality::Medium;
     renderer_.setCloudQuality(cloudQuality_);
     saveSettings();
+}
+
+void Game::cycleLightShafts() {
+    shafts_ = shafts_ == LightShafts::Simple ? LightShafts::High
+              : shafts_ == LightShafts::High ? LightShafts::Off
+                                             : LightShafts::Simple;
+    renderer_.setLightShafts(shafts_);
+    saveSettings();
+}
+
+std::string Game::lightShaftsValue() const {
+    switch (shafts_) {
+    case LightShafts::Off: return "aus";
+    case LightShafts::High: return "hoch";
+    default: return "einfach";
+    }
 }
 
 std::string Game::cloudQualityValue() const {

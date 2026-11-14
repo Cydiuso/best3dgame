@@ -33,11 +33,12 @@ set(SHADERS
   treeshadow.frag  treefarshadow.vert  treefarshadow.frag
   particle.vert  particle.frag
   clouds.vert    clouds.frag    cloudresolve.frag    cloudcomposite.frag
+  lightshafts.frag    lightshaftblur.frag lightshaftcomposite.frag
 )
 # Diese gibt es zusätzlich mit Raytracing-Schatten (-DRAY_SHADOWS, <name>.rt.inc) und mit Shadow Maps
 # (-DMAP_SHADOWS, <name>.sm.inc)
 set(RAY_SHADOW_SHADERS terrain.frag water.frag character.frag bark.frag leaves.frag grass.vert grass.frag tree.vert
-  particle.vert)
+  particle.vert lightshafts.frag)
 # Baum-Vertex-Shader für die Shadow Maps (ohne Wind, -DSHADOW_CASTER, tree.vert.caster.inc)
 set(CASTER_SHADERS tree.vert)
 # per #include eingebundene Dateien (Änderung -> alle Shader neu bauen)
@@ -211,6 +212,7 @@ set(SOURCES
   src/renderer/image/ImageFile.cpp
   src/renderer/image/ImageFile.h
   src/renderer/passes/CloudRenderer.cpp
+  src/renderer/passes/LightShaftRenderer.cpp
   src/renderer/passes/ParticleRenderer.cpp
   src/renderer/passes/GrassRenderer.h
   src/renderer/overlay/Font.cpp

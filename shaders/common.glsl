@@ -29,6 +29,7 @@ layout(set = 0, binding = 0) uniform FrameLight {
     mat4 cloudPrevViewProj; // Kamera des letzten Frames (clouds.frag: zeitliche Glättung)
     vec4 cloudHistory;  // x = Frame-Zähler 0..63, y = 1: Wolkenbild des letzten Frames gültig, zw = Wind seither (m)
     vec4 cloudQuality;  // Detailstufe der Wolken: x = volle Proben je Strahl, y = Schritte des Lichtwegs, z = Faktor feine Schrittweite
+    vec4 shafts;        // Lichtstrahlen: x = 0 aus / 1 Bildraum / 2 + volumetrisch, y = 1: Wolkenbild gültig, z = Stärke
 } light;
 
 // ---------------------------------------------------------------------------

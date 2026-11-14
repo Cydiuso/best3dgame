@@ -65,6 +65,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     VkDevice device = ctx_.device();
     terrain_.init(ctx_);     // vor createLayouts (Set-Layout fürs Gelände)
     clouds_.init(ctx_);      // ebenso (Set-Layout der Wolken)
+    lightShafts_.init(ctx_); // ebenso (Set-Layout der Lichtstrahlen)
     sceneCopy_.init(device); // vor createTargets (dort werden die Bilder ins Descriptor-Set geschrieben)
 
     VkPhysicalDeviceProperties props;
@@ -76,6 +77,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
 
     depthFormat_ = AttachmentImage::chooseDepthFormat(ctx_.physicalDevice());
     cloudQuality_ = settings.clouds;
+    shafts_ = settings.shafts;
     clouds_.setQuality((int)cloudQuality_);
     swapchainDirty_ = !swapchain_.init(ctx_, window, settings.vsync);
     if (!swapchainDirty_) createTargets();
@@ -114,6 +116,8 @@ void Renderer::createLayouts() {
     terrainLayout_ = createPipelineLayout(device, sizeof(SceneConstants), terrainSets);
     const VkDescriptorSetLayout cloudSets[] = {lightLayout_, shadowSet, clouds_.setLayout()};
     cloudLayout_ = createPipelineLayout(device, sizeof(SceneConstants), cloudSets);
+    const VkDescriptorSetLayout shaftSets[] = {lightLayout_, shadowSet, lightShafts_.setLayout()};
+    shaftLayout_ = createPipelineLayout(device, sizeof(SceneConstants), shaftSets);
 }
 
 // Muss zu FrameLight in shaders/common.glsl passen (std140: nur vec4)
@@ -128,6 +132,7 @@ struct FrameLightData {
     Mat4  cloudPrevViewProj; // Kamera des letzten Frames (Wolken: zeitliche Glättung)
     float cloudHistory[4];  // x Frame-Zähler 0..63, y 1 = Wolkenbild des letzten Frames gültig, zw Wind seither (m)
     float cloudQuality[4];  // x volle Proben je Strahl, y Schritte des Lichtwegs, z Faktor feine Schrittweite
+    float shafts[4];        // x Lichtstrahlen 0 aus / 1 Bildraum / 2 + volumetrisch, y Wolkenbild gültig, z Stärke
 };
 
 void Renderer::createLightResources() {
@@ -190,7 +195,7 @@ void Renderer::destroyLightResources() {
     lightLayout_ = VK_NULL_HANDLE;
 }
 
-void Renderer::writeLight(const Environment& env, const Mat4& viewProj, bool clouds) {
+void Renderer::writeLight(const Environment& env, const Mat4& viewProj, bool clouds, bool shafts) {
     FrameLightData d{};
     toArray(env.lightColor, 0.0f, d.keyColor);
     toArray(env.ambientSky, env.night, d.ambientSky);
@@ -215,6 +220,10 @@ void Renderer::writeLight(const Environment& env, const Mat4& viewProj, bool clo
     // Detailstufe der Wolken: niedrig / mittel / hoch
     static constexpr float kCloudQuality[3][3] = {{24, 3, 1.6f}, {40, 5, 1.0f}, {64, 6, 0.75f}};
     for (int i = 0; i < 3; ++i) d.cloudQuality[i] = kCloudQuality[(int)cloudQuality_][i];
+    // Lichtstrahlen: nur bei sichtbarer Sonne; tief stehend (morgens, abends) kräftiger – längerer Weg durch dunstige Luft
+    d.shafts[0] = shafts ? (float)shafts_ : 0.0f;
+    d.shafts[1] = clouds ? 1.0f : 0.0f;
+    d.shafts[2] = env.sunVisible * (1.0f + 1.2f * (1.0f - smoothstep(0.1f, 0.6f, env.sunDirection.y)));
     memcpy(lightSlots_[frameIndex_].mapped, &d, sizeof d);
 
     // Wandert das Licht (Tageszeit), veraltet das Spiegelbild der Probe: dann laufend eine Seite nach der anderen
@@ -231,7 +240,8 @@ void Renderer::destroyLayouts() {
     vkDestroyPipelineLayout(ctx_.device(), waterLayout_, nullptr);
     vkDestroyPipelineLayout(ctx_.device(), terrainLayout_, nullptr);
     vkDestroyPipelineLayout(ctx_.device(), cloudLayout_, nullptr);
-    sceneLayout_ = waterLayout_ = terrainLayout_ = cloudLayout_ = VK_NULL_HANDLE;
+    vkDestroyPipelineLayout(ctx_.device(), shaftLayout_, nullptr);
+    sceneLayout_ = waterLayout_ = terrainLayout_ = cloudLayout_ = shaftLayout_ = VK_NULL_HANDLE;
 }
 
 void Renderer::bindFrameSets(VkCommandBuffer cmd) const {
@@ -258,7 +268,8 @@ void Renderer::setCloudQuality(CloudQuality level) {
     clouds_.setQuality((int)level);
     if (!swapchainDirty_) {
         clouds_.destroyTarget(ctx_.device());
-        clouds_.createTarget(ctx_, swapchain_.extent(), sceneCopy_.depth().view());
+        lightShafts_.destroyTarget(ctx_.device());
+        createCloudTargets();
     }
 }
 
@@ -311,7 +322,13 @@ void Renderer::createTargets() {
         msaaColor_.create(ctx_, swapchain_.format(), extent, samples_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
                           VK_IMAGE_ASPECT_COLOR_BIT);
     sceneCopy_.createImages(ctx_, swapchain_.format(), depthFormat_, extent);
-    clouds_.createTarget(ctx_, extent, sceneCopy_.depth().view());
+    createCloudTargets();
+}
+
+void Renderer::createCloudTargets() {
+    clouds_.createTarget(ctx_, swapchain_.extent(), sceneCopy_.depth().view());
+    const VkImageView cloudViews[2] = {clouds_.imageView(0), clouds_.imageView(1)};
+    lightShafts_.createTarget(ctx_, swapchain_.extent(), sceneCopy_.depth().view(), cloudViews);
 }
 
 void Renderer::destroyTargets() {
@@ -319,6 +336,7 @@ void Renderer::destroyTargets() {
     msaaColor_.destroy(ctx_.device());
     sceneCopy_.destroyImages(ctx_.device());
     clouds_.destroyTarget(ctx_.device());
+    lightShafts_.destroyTarget(ctx_.device());
 }
 
 void Renderer::createPipelines() {
@@ -331,6 +349,7 @@ void Renderer::createPipelines() {
     particles_.createPipelines(device, waterLayout_, target);
     terrain_.createPipelines(device, terrainLayout_, target);
     clouds_.createPipelines(device, cloudLayout_, target);
+    lightShafts_.createPipelines(device, shaftLayout_, target);
     hud_.createPipelines(device, target);
     trees_.createShadowPipelines(device, casterLayout_, depthFormat_);
     world_.createShadowPipelines(device, casterLayout_, depthFormat_);
@@ -345,6 +364,7 @@ void Renderer::destroyPipelines() {
     particles_.destroyPipelines(device);
     terrain_.destroyPipelines(device);
     clouds_.destroyPipelines(device);
+    lightShafts_.destroyPipelines(device);
     hud_.destroyPipelines(device);
 }
 
@@ -358,6 +378,7 @@ void Renderer::destroy() {
         particles_.destroy(device);
         terrain_.destroy(device);
         clouds_.destroy(device);
+        lightShafts_.destroy(device);
         trees_.destroy(device);
         world_.destroy(device);
         sky_.destroyPipelines(device);
@@ -1023,14 +1044,16 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     const bool canCopy = msaa || swapchain_.canCopyFrom();
     // Wolken brauchen die Tiefe ebenfalls (der Strahl endet am Gelände)
     const bool clouds = canCopy && (env.cloudCover > 0.01f || env.cirrus > 0.01f);
-    const bool reflections =
-        canCopy && ((reflections_ == Reflections::High && world_.waterVisible(Frustum(scene.viewProj))) || fog || clouds);
+    // Lichtstrahlen lesen die Tiefe (und das Wolkenbild); nur bei sichtbarer Sonne
+    const bool shafts = canCopy && shafts_ != LightShafts::Off && env.sunVisible > 0.01f;
+    const bool reflections = canCopy && ((reflections_ == Reflections::High && world_.waterVisible(Frustum(scene.viewProj))) ||
+                                         fog || clouds || shafts);
     scene.sunDir[3] = reflections ? 1.0f : 0.0f; // Kopie in diesem Frame gültig (particle.frag)
 
     // Schattenszene dieses Frames (Figuren bewegen sich) – vor dem Rendern
     treeMotions_.set(trees_.treeCount(), frame.treeMotions);
     trees_.prepareFar(ctx_, frameIndex_, treeMotions_);
-    writeLight(env, scene.viewProj, clouds);
+    writeLight(env, scene.viewProj, clouds, shafts);
     if (frame.dynamicObjects) world_.uploadDynamicObjects(ctx_, frameIndex_, *frame.dynamicObjects);
     if (shadowMode_ == ShadowMode::Ray)
         shadow_.build(ctx_, cmd, frameIndex_, frame.dynamicObjects, frame.dynamicShadowIndices, treeMotions_,
@@ -1133,6 +1156,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         prepareSceneCopy(cmd, imageIndex);
         // Wolken zwischen den Durchgängen in ihr kleines Bild rechnen (lesen die Tiefe der Kopie)
         if (clouds) clouds_.recordMarch(cmd, cloudLayout_);
+        if (shafts) lightShafts_.recordMarch(cmd, shaftLayout_, clouds_.current()); // liest das Wolkenbild
         beginPass(cmd, imageIndex, env, false, true);
         vkCmdSetViewport(cmd, 0, 1, &viewport); // das Wolkenbild hatte einen eigenen
         vkCmdSetScissor(cmd, 0, 1, &scissor);
@@ -1143,6 +1167,11 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // Wolken über die Szene legen (vor den Teilchen: Vögel und Nebel liegen davor), danach die Kopie wieder an Set 2
     if (clouds) {
         clouds_.recordComposite(cmd, cloudLayout_);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
+    }
+    // Lichtstrahlen über Szene und Wolken (vor den Teilchen), danach die Kopie wieder an Set 2
+    if (shafts) {
+        lightShafts_.recordComposite(cmd, shaftLayout_);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
     }
     // Atmosphäre: durchscheinend über allem, auch über dem Wasser (Nebel auf dem Teich)

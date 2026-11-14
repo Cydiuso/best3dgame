@@ -54,6 +54,7 @@ struct GameOptions {
     int         shadows = -1;      // --shadows 0|1|2: Schatten aus/Raytracing/Shadow Maps statt der gespeicherten
     int         reflections = -1;  // --reflections 0|1|2: Wasserspiegelung aus/einfach/hoch statt der gespeicherten
     int         cloudQuality = -1; // --cloud-quality 0|1|2: Wolken niedrig/mittel/hoch statt der gespeicherten
+    int         shafts = -1;       // --shafts 0|1|2: Lichtstrahlen aus/einfach/hoch statt der gespeicherten
     bool        vsync = true;      // --novsync: Bildrate nicht begrenzen (Leistung messen)
     bool        autoChop = false;  // --chop: ständig mit der Axt zuschlagen (Tests)
     bool        autoAttack = false; // --attack: Gegner in Reichweite ständig angreifen (Tests)
@@ -218,6 +219,8 @@ private:
     std::string reflectionsValue() const;
     void cycleCloudQuality(); // Wolken: mittel -> hoch -> niedrig -> mittel
     std::string cloudQualityValue() const;
+    void cycleLightShafts(); // Lichtstrahlen: einfach -> hoch -> aus -> einfach
+    std::string lightShaftsValue() const;
     void chooseRace(Race race); // Rasse für neue Charaktere
     void chooseFaction(Faction faction);
     void toggleScreenShake();
@@ -293,6 +296,7 @@ private:
     ShadowMode          shadows_ = ShadowMode::Ray; // gewünscht; ohne Raytracing-GPU werden es Shadow Maps
     Reflections         reflections_ = Reflections::High; // gewünschte Stufe der Wasserspiegelung
     CloudQuality        cloudQuality_ = CloudQuality::Medium; // Detailstufe der Wolken
+    LightShafts         shafts_ = LightShafts::Simple;        // Lichtstrahlen durch Bäume und Wolken
     // Rasse für neue Charaktere: lokal immer diese, online nur in Welten, in denen der Spieler neu ist
     // (sonst die aus dem Spielstand, siehe player_.race())
     Race                race_ = Race::Human;

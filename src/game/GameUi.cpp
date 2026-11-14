@@ -307,6 +307,8 @@ void Game::drawOptionsPage(const MenuArea& a) {
     cy += bh + 4 * s;
     const bool clouds = ui_.choice("Wolken", cloudQualityValue(), x, cy, w, bh);
     cy += bh + 4 * s;
+    const bool shafts = ui_.choice("Lichtstrahlen", lightShaftsValue(), x, cy, w, bh);
+    cy += bh + 4 * s;
     const bool shake = ui_.choice("Bildschirmwackeln bei Treffern", screenShake_ ? "an" : "aus", x, cy, w, bh);
     cy += bh + 4 * s;
     const bool volume = ui_.choice("Lautstärke", volume_ > 0 ? std::format("{} %", volume_) : std::string("aus"),
@@ -316,7 +318,8 @@ void Game::drawOptionsPage(const MenuArea& a) {
                 "Schatten per Raytracing brauchen eine passende GPU und sind am genauesten; Shadow Maps "
                 "laufen überall. Wasserspiegelung \"einfach\" zeigt nur die Umgebung (ohne Figuren) und "
                 "spart etwas Leistung, \"aus\" spiegelt nur den Himmel. Wolken \"hoch\" sind schärfer und "
-                "detailreicher, \"niedrig\" spart bei großen Fenstern spürbar Leistung.",
+                "detailreicher, \"niedrig\" spart bei großen Fenstern spürbar Leistung. Lichtstrahlen \"hoch\" zeigt "
+                "Lichtschächte auch im Wald und mit der Sonne im Rücken, kostet aber deutlich mehr.",
                 UiColor::kTextDim, s);
     cy += 12 * s;
 
@@ -344,6 +347,7 @@ void Game::drawOptionsPage(const MenuArea& a) {
     if (shadows) cycleShadows();
     if (reflections) cycleReflections();
     if (clouds) cycleCloudQuality();
+    if (shafts) cycleLightShafts();
     if (shake) toggleScreenShake();
     if (volume) cycleVolume();
 }

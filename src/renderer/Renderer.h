@@ -11,6 +11,7 @@
 #include "renderer/passes/ParticleRenderer.h"
 #include "renderer/passes/TerrainRenderer.h"
 #include "renderer/passes/CloudRenderer.h"
+#include "renderer/passes/LightShaftRenderer.h"
 #include "renderer/passes/HudRenderer.h"
 #include "renderer/vulkan/Mesh.h"
 #include "renderer/overlay/Overlay.h"
@@ -67,12 +68,20 @@ enum class CloudQuality : uint8_t {
     High,   // mehr Strahlen (schärfer), feinere Schritte
 };
 
+// Lichtstrahlen durch Bäume und Wolken (LightShaftRenderer)
+enum class LightShafts : uint8_t {
+    Off,
+    Simple, // nur im Bildraum (Strahlen, wenn die Sonne im Bild steht) – billig
+    High,   // zusätzlich volumetrisch (Schächte aus jeder Richtung, Schattenabfrage je Schritt) – teurer
+};
+
 // Einstellungen beim Start
 struct RendererSettings {
     int  msaaSamples = 1;    // 1 (aus), 2 oder 4; wird auf das begrenzt, was die GPU kann
     ShadowMode shadows = ShadowMode::Map; // Raytracing nur, falls die GPU es kann (sonst Shadow Maps)
     Reflections reflections = Reflections::High;
     CloudQuality clouds = CloudQuality::Medium;
+    LightShafts  shafts = LightShafts::Simple;
     bool vsync = true;       // false: Bildrate nicht an den Monitor binden (Messen)
 };
 
@@ -135,6 +144,9 @@ public:
     CloudQuality cloudQuality() const { return cloudQuality_; }
     void         setCloudQuality(CloudQuality level);
 
+    LightShafts lightShafts() const { return shafts_; }
+    void        setLightShafts(LightShafts level) { shafts_ = level; } // wirkt ab dem nächsten Frame
+
     int validationErrorCount() const { return ctx_.validationErrorCount(); }
 
 private:
@@ -167,8 +179,10 @@ private:
     void bindFrameSets(VkCommandBuffer cmd) const;
     void createLightResources();
     void destroyLightResources();
-    // Uniform dieses Frames füllen; viewProj und clouds (Wolken werden gerechnet) für die zeitliche Glättung der Wolken
-    void writeLight(const Environment& env, const Mat4& viewProj, bool clouds);
+    // Uniform dieses Frames füllen; viewProj und clouds (Wolken werden gerechnet) für die zeitliche Glättung der Wolken,
+    // shafts: Lichtstrahlen werden gerechnet
+    void writeLight(const Environment& env, const Mat4& viewProj, bool clouds, bool shafts);
+    void createCloudTargets(); // Wolken- und Strahlenbilder passend zum Fenster (Strahlen lesen die Wolkenbilder)
     // Tiefenbilder der Sonne zeichnen (Shadow Maps; vor Probe und Hauptbild). scene: Konstanten des Hauptbilds
     void recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene);
     // Eine veraltete Seite der Reflection Probe zeichnen (vor dem Hauptbild). frame: Konstanten des Hauptbilds
@@ -189,6 +203,7 @@ private:
     VkPipelineLayout waterLayout_ = VK_NULL_HANDLE; // wie sceneLayout_, dazu Set 2: SceneCopy
     VkPipelineLayout terrainLayout_ = VK_NULL_HANDLE; // wie sceneLayout_, dazu Set 2: Höhengitter des Geländes
     VkPipelineLayout cloudLayout_ = VK_NULL_HANDLE;   // wie sceneLayout_, dazu Set 2: Wolken (CloudRenderer)
+    VkPipelineLayout shaftLayout_ = VK_NULL_HANDLE;   // wie sceneLayout_, dazu Set 2: Lichtstrahlen (LightShaftRenderer)
     VkPipelineLayout casterLayout_ = VK_NULL_HANDLE; // Schattenwerfer (nur Push-Constants)
     VkDescriptorSetLayout emptySetLayout_ = VK_NULL_HANDLE; // Platzhalter für Set 1 ohne Schatten
     // Set 0 aller Welt-Shader: Licht des Frames (FrameLight in shaders/common.glsl), je Frame in Flight
@@ -209,6 +224,7 @@ private:
     SceneCopy        sceneCopy_;
     Reflections      reflections_ = Reflections::High;
     CloudQuality     cloudQuality_ = CloudQuality::Medium;
+    LightShafts      shafts_ = LightShafts::Simple;
     ReflectionProbe  probe_;
     float            probeMotionSignature_ = 0; // Summe der Bewegungen am Teich im letzten Frame
     uint32_t         probeFrame_ = 0;           // zählt Frames: bei Dauer-Aktualisierung nur jedes dritte
@@ -226,6 +242,7 @@ private:
     ParticleRenderer particles_;
     TerrainRenderer  terrain_;
     CloudRenderer    clouds_;
+    LightShaftRenderer lightShafts_;
     HudRenderer      hud_;
 
     VkCommandPool    commandPool_ = VK_NULL_HANDLE;

@@ -290,6 +290,14 @@ void CloudRenderer::createTarget(const VulkanContext& ctx, VkExtent2D fullExtent
     }
     march_.create(ctx, VK_FORMAT_R16G16B16A16_SFLOAT, marchExtent_, VK_SAMPLE_COUNT_1_BIT, usage, VK_IMAGE_ASPECT_COLOR_BIT);
     marchFresh_ = true;
+    // Gleich lesbar machen: andere Durchgänge (Lichtstrahlen) binden die Bilder auch in Frames ohne Wolken. Inhalt
+    // bleibt ungültig (fresh_), die Übergänge in recordMarch verwerfen ihn.
+    ctx.immediateSubmit([&](VkCommandBuffer cmd) {
+        for (AttachmentImage* image : {&targets_[0], &targets_[1], &march_})
+            transition(cmd, image->image(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                       VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                       VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    });
     for (int k = 0; k < 2; ++k) {
         const VkDescriptorImageInfo depthInfo{nearestSampler_, sceneDepth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorImageInfo cloudInfo{clampSampler_, targets_[k].view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};

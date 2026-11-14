@@ -46,7 +46,7 @@ Dateien, die neben der ausführbaren Datei liegen müssen.
 ```
 
 Das Hauptmenü hat links die Punkte **Einzelspieler**, **Mehrspieler** (Serveradresse eingeben und **Verbinden** oder
-**Spiel hosten ...**), **Charakter** (Name und Rasse), **Optionen** (Kantenglättung, Schatten, Wasserspiegelung, Wolken, Lautstärke) und
+**Spiel hosten ...**), **Charakter** (Name und Rasse), **Optionen** (Kantenglättung, Schatten, Wasserspiegelung, Wolken, Lichtstrahlen, Lautstärke) und
 **Beenden**.
 
 ### Ton
@@ -183,7 +183,9 @@ Adressen, die deine Freunde unter „Server“ eintragen:
 Das Pausemenü öffnet unter **Optionen** dieselbe Seite wie das Hauptmenü: Kantenglättung (MSAA), Schatten
 (Raytracing mit passender GPU, sonst Shadow Maps, oder aus),
 Wasserspiegelung (hoch: mit Figuren; einfach: nur Umgebung, etwas schneller; aus: nur Himmel), Wolken (hoch:
-schärfer und detailreicher; niedrig: schneller, vor allem bei großen Fenstern), Bildschirmwackeln und Lautstärke. Einstellungen, Name und
+schärfer und detailreicher; niedrig: schneller, vor allem bei großen Fenstern), Lichtstrahlen (einfach: Strahlen durch
+Wolkenlücken und an Bäumen vorbei, wenn die Sonne im Bild steht; hoch: zusätzlich Lichtschächte im Wald aus jeder
+Richtung, teurer – vor allem mit Raytracing-Schatten), Bildschirmwackeln und Lautstärke. Einstellungen, Name und
 Spielerschlüssel liegen unter `~/.config/best3dgame/settings.txt` bzw. `%LOCALAPPDATA%\best3dgame\settings.txt`.
 
 ## Eigener Server
@@ -240,6 +242,7 @@ npm start            # -> http://127.0.0.1:8190/
 --time STUNDEN          Uhrzeit (z. B. 22.5)      --moon PHASE         Mondphase 0..1 (0.5 Vollmond)
 --clouds B              Bewölkung 0..1 fest, -1 = Wetter wechselt
 --cloud-quality 0|1|2   Wolken niedrig/mittel/hoch
+--shafts 0|1|2          Lichtstrahlen aus/einfach/hoch
 --cirrus M              Schleierwolken 0..1 fest, -1 = wechseln von selbst
                         (online: beim Server einstellen, wie mit der Debug-Leiste)
 --novsync               Bildrate nicht begrenzen  --key HEX32          Spielerschlüssel

@@ -51,7 +51,8 @@ $B/best3dgame --frames 60 --menu --page pause-optionen --screenshot /tmp/p.bmp #
 $B/best3dgame --frames 120 --novsync --stop-npcs --time 13 --clouds 0.5 --cam 0 60 200 0 8 --screenshot /tmp/tal.bmp
 $B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 2 --screenshot /tmp/fuss.bmp
 # Grafikstufen für einen Lauf: --aa 1|2|4, --shadows 0|1|2 (aus/Raytracing/Shadow Maps),
-# --reflections 0|1|2 (Wasserspiegelung aus/einfach/hoch), --cloud-quality 0|1|2 (Wolken niedrig/mittel/hoch)
+# --reflections 0|1|2 (Wasserspiegelung aus/einfach/hoch), --cloud-quality 0|1|2 (Wolken niedrig/mittel/hoch),
+# --shafts 0|1|2 (Lichtstrahlen aus/einfach/hoch; morgens --time 8 gegen die Sonne schauen)
 $B/best3dgame_server --world /tmp/testwelt --port 27999 &  # Netzwerktest
 $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-Korrekturen und Ping
 # Kampf: zwei Fraktionen nebeneinander, einer greift an (Server meldet "... hat ... besiegt")
@@ -145,7 +146,10 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
                (cloudresolve.frag, Reprojektion mit FrameLight.cloudPrevViewProj, Catmull-Rom, Varianz-Begrenzung);
                Detailstufe CloudQuality (Optionen "Wolken", --cloud-quality); tiefenrichtig ins Bild gemischt
                (cloudcomposite.frag), dort auch die Schleierwolken in 9 km in voller Auflösung (cloudshared.glsl);
-               Wolkenschatten über sunVisibility() (common.glsl cloudShade)
+               Wolkenschatten über sunVisibility() (common.glsl cloudShade). LightShaftRenderer: Lichtstrahlen (Optionen
+               "Lichtstrahlen", --shafts 0|1|2): Bildraum Richtung Sonne aus Himmel x Wolken-Durchlässigkeit, auf "hoch"
+               zusätzlich volumetrisch (sunVisibility je Schritt, lightshafts.frag in allen drei Schattenvarianten; aus, wenn
+               eine Wolke vor der Sonne steht); festes 4x4-Muster der Schritte, im kleinen Bild geglättet (lightshaftblur.frag)
   lighting/    ShadowScene (BLAS/TLAS, Raytracing-Schatten), ShadowMaps (3 Kaskaden bis ~130 m + Weitsicht bis
                ~500 m mit Bäumen als Kegel/Ellipsoid, treefarshadow.*; ohne Raytracing),
                Wasser: SSR aus SceneCopy (zweiter Durchgang), Rückfall ReflectionProbe (Würfeltextur mit Tiefe am

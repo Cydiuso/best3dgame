@@ -45,6 +45,10 @@ public:
     void destroyPipelines(VkDevice device);
 
     // Gibt es ein Wolkenbild vom letzten Frame, an das dieses anknüpfen kann? (nicht nach Größenänderung)
+    // Die beiden feinen Wolkenbilder (Lichtstrahlen lesen die Durchlässigkeit) und welches zuletzt geschrieben wurde
+    VkImageView imageView(int k) const { return targets_[k].view(); }
+    int         current() const { return current_; }
+
     bool historyReady() const { return !fresh_[current_]; } // das zuletzt geschriebene liest das nächste Frame
 
     // Wolken rechnen und hochrechnen: außerhalb eines Renderdurchgangs, die Szenenkopie muss lesbar sein. Setzt den
