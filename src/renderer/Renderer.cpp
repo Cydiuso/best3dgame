@@ -123,6 +123,8 @@ struct FrameLightData {
     float moon[4];          // xyz Richtung, w Phase
     float moonVisible[4];   // x Sichtbarkeit
     float clouds[4];        // x Bedeckung, yz Verschiebung durch den Wind (m)
+    Mat4  cloudPrevViewProj; // Kamera des letzten Frames (Wolken: zeitliche Glättung)
+    float cloudHistory[4];  // x Frame-Zähler 0..63, y 1 = Wolkenbild des letzten Frames gültig, zw Wind seither (m)
 };
 
 void Renderer::createLightResources() {
@@ -185,7 +187,7 @@ void Renderer::destroyLightResources() {
     lightLayout_ = VK_NULL_HANDLE;
 }
 
-void Renderer::writeLight(const Environment& env) {
+void Renderer::writeLight(const Environment& env, const Mat4& viewProj, bool clouds) {
     FrameLightData d{};
     toArray(env.lightColor, 0.0f, d.keyColor);
     toArray(env.ambientSky, env.night, d.ambientSky);
@@ -196,6 +198,16 @@ void Renderer::writeLight(const Environment& env) {
     d.clouds[0] = env.cloudCover;
     d.clouds[1] = env.cloudOffsetX;
     d.clouds[2] = env.cloudOffsetZ;
+    // Wolken knüpfen an das Bild des letzten Frames an, wenn es damals gerechnet wurde (sonst ist es veraltet)
+    d.cloudPrevViewProj = cloudPrevViewProj_;
+    d.cloudHistory[0] = (float)(cloudFrame_++ % 64);
+    d.cloudHistory[1] = clouds && cloudsLastFrame_ && clouds_.historyReady() ? 1.0f : 0.0f;
+    d.cloudHistory[2] = env.cloudOffsetX - cloudPrevOffset_[0];
+    d.cloudHistory[3] = env.cloudOffsetZ - cloudPrevOffset_[1];
+    cloudPrevViewProj_ = viewProj;
+    cloudPrevOffset_[0] = env.cloudOffsetX;
+    cloudPrevOffset_[1] = env.cloudOffsetZ;
+    cloudsLastFrame_ = clouds;
     memcpy(lightSlots_[frameIndex_].mapped, &d, sizeof d);
 
     // Wandert das Licht (Tageszeit), veraltet das Spiegelbild der Probe: dann laufend eine Seite nach der anderen
@@ -1000,7 +1012,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // Schattenszene dieses Frames (Figuren bewegen sich) – vor dem Rendern
     treeMotions_.set(trees_.treeCount(), frame.treeMotions);
     trees_.prepareFar(ctx_, frameIndex_, treeMotions_);
-    writeLight(env);
+    writeLight(env, scene.viewProj, clouds);
     if (frame.dynamicObjects) world_.uploadDynamicObjects(ctx_, frameIndex_, *frame.dynamicObjects);
     if (shadowMode_ == ShadowMode::Ray)
         shadow_.build(ctx_, cmd, frameIndex_, frame.dynamicObjects, frame.dynamicShadowIndices, treeMotions_,

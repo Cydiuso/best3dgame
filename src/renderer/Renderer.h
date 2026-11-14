@@ -154,7 +154,8 @@ private:
     void bindFrameSets(VkCommandBuffer cmd) const;
     void createLightResources();
     void destroyLightResources();
-    void writeLight(const Environment& env); // Uniform dieses Frames füllen
+    // Uniform dieses Frames füllen; viewProj und clouds (Wolken werden gerechnet) für die zeitliche Glättung der Wolken
+    void writeLight(const Environment& env, const Mat4& viewProj, bool clouds);
     // Tiefenbilder der Sonne zeichnen (Shadow Maps; vor Probe und Hauptbild). scene: Konstanten des Hauptbilds
     void recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene);
     // Eine veraltete Seite der Reflection Probe zeichnen (vor dem Hauptbild). frame: Konstanten des Hauptbilds
@@ -188,6 +189,10 @@ private:
     LightSlot             lightSlots_[kFramesInFlight];
     Environment           lastLight_;      // Licht des letzten Frames (wandert es, veraltet die Probe)
     uint32_t              lightFrame_ = 0; // bei wanderndem Licht: Probe-Seiten nach und nach nachzeichnen
+    Mat4                  cloudPrevViewProj_;       // Kamera des letzten Frames (Wolken-Reprojektion)
+    float                 cloudPrevOffset_[2] = {}; // Windverschiebung der Wolken im letzten Frame (m)
+    uint32_t              cloudFrame_ = 0;          // zählt Frames: Versatz der Wolkenschritte wechselt
+    bool                  cloudsLastFrame_ = false; // wurden im letzten Frame Wolken gerechnet?
     SceneCopy        sceneCopy_;
     Reflections      reflections_ = Reflections::High;
     ReflectionProbe  probe_;

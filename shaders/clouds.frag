@@ -4,6 +4,7 @@
 
 // Volumetrische Wolken (src/renderer/passes/CloudRenderer.h): je Pixel des kleinen Wolkenbilds ein Strahl durch die
 // Wolkenschicht. Ausgabe: rgb = Licht der Wolken (schon mit ihrer Deckkraft multipliziert), a = Durchlässigkeit.
+// Das Ergebnis wird mit dem des letzten Frames gemischt (zeitliche Glättung, siehe unten).
 layout(location = 0) in vec2 vUV;
 layout(location = 1) in vec3 vFarPoint;
 layout(location = 2) flat in vec3 vForward;
@@ -12,30 +13,53 @@ layout(location = 0) out vec4 outColor;
 
 layout(set = 2, binding = 0) uniform sampler2D uSceneDepth;
 layout(set = 2, binding = 1) uniform sampler3D uNoise;
+layout(set = 2, binding = 3) uniform sampler2D uHistory; // Wolkenbild des letzten Frames
 
-const float kSigma = 0.012;      // Auslöschung je Meter bei voller Dichte (wie "dick" die Wolken wirken)
+const float kSigma = 0.02;  // Auslöschung je Meter bei voller Dichte (wie "dick" die Wolken wirken)
 const int   kMaxSteps = 48;
+const float kNewWeight = 0.12; // Anteil des neuen Bilds je Frame: mittelt ~8 Frames
 
 float viewDepth(float d) { // Reversed-Z, wie water.frag
     float n = scene.fogColor.a, f = scene.zenithColor.a;
     return n * f / (d * (f - n) + n);
 }
 
-// Dichte 0..1 an p; weather = Bedeckung dort (cloudWeather)
-float cloudDensity(vec3 p, float weather) {
+// Dichte 0..1 an p; weather = Bedeckung dort (cloudWeather). detail = feine Ränder (für den Lichtweg nicht nötig)
+float cloudDensity(vec3 p, float weather, bool detail) {
     float h = (p.y - kCloudBottom) / (kCloudTop - kCloudBottom);
-    // Höhenprofil: flache Unterseite, nach oben rund (Haufenwolken); dichte Bedeckung reicht höher
-    float profile = smoothstep(0.0, 0.1, h) * (1.0 - smoothstep(0.35 + 0.55 * weather, 1.0, h));
+    // Haufenwolken: flache Unterseite, nach oben wird die nötige Bedeckung größer – die Ballen laufen zu runden Kuppen
+    // zusammen. Dichte Bedeckung türmt sich höher.
+    float profile = smoothstep(0.0, 0.06, h) * (1.0 - smoothstep(0.3 + 0.6 * weather, 1.0, h));
     vec3 q = vec3(p.x + light.clouds.y, p.y, p.z + light.clouds.z);
-    // Breiter als hoch: Wolken liegen flach in der Schicht statt als Kugeln
-    float shape = textureLod(uNoise, q * vec3(1.0 / 3400.0, 1.0 / 1700.0, 1.0 / 3400.0), 0.0).r;
+    // Etwas breiter als hoch, aber nicht flach: so wirken sie wie Türme mit Volumen
+    float shape = textureLod(uNoise, q * vec3(1.0 / 2600.0, 1.0 / 1500.0, 1.0 / 2600.0), 0.0).r;
     float cover = weather * profile;
     // Rauschen nur dort, wo die Bedeckung hoch genug ist: ergibt einzelne Ballen, die mit der Bedeckung verschmelzen
     float d = clamp((shape - (1.0 - cover)) / max(cover, 0.08), 0.0, 1.0);
-    if (d <= 0.0) return 0.0;
-    // Feine Ränder: kleinere Ballen fressen sich in die Außenseite
-    float detail = textureLod(uNoise, q / 650.0 + vec3(0.37, 0.11, 0.73), 0.0).r;
-    return clamp(d - (1.0 - detail) * 0.35 * (1.0 - d), 0.0, 1.0);
+    if (d <= 0.0 || !detail) return d;
+    // Blumenkohl-Ränder: kleinere Ballen fressen sich in die Außenseite; unten zerfaserter als oben
+    float fine = textureLod(uNoise, q / 520.0 + vec3(0.37, 0.11, 0.73), 0.0).r;
+    float erode = mix(0.45, 0.3, clamp(h * 2.0, 0.0, 1.0));
+    return clamp(d - (1.0 - fine) * erode * (1.0 - d), 0.0, 1.0);
+}
+
+// Henyey-Greenstein: wie viel Licht in Blickrichtung gestreut wird (1 = gleichmäßig in alle Richtungen)
+float henyeyGreenstein(float mu, float g) {
+    return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5);
+}
+
+// Wolkenbild des letzten Frames an der Stelle, wo der Punkt p damals zu sehen war; false = außerhalb/ungültig
+bool readHistory(vec3 p, out vec4 history) {
+    history = vec4(0.0);
+    if (light.cloudHistory.y < 0.5) return false;
+    // Die Wolken sind seither mit dem Wind gezogen: derselbe Wolkenteil lag damals um die Verschiebung versetzt
+    vec3 then = p + vec3(light.cloudHistory.z, 0.0, light.cloudHistory.w);
+    vec4 clip = light.cloudPrevViewProj * vec4(then, 1.0);
+    if (clip.w <= 0.0) return false;
+    vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return false;
+    history = textureLod(uHistory, uv, 0.0);
+    return true;
 }
 
 void main() {
@@ -59,45 +83,56 @@ void main() {
     }
     t1 = min(t1, min(maxT, 40000.0));
     if (light.clouds.x <= 0.01 || t1 <= t0) {
-        outColor = vec4(0.0, 0.0, 0.0, 1.0);
+        outColor = vec4(0.0, 0.0, 0.0, 1.0); // keine Wolken möglich (z. B. Gelände davor): ohne Rückblick
         return;
     }
 
     float len = t1 - t0;
-    int steps = clamp(int(len / 90.0), 12, kMaxSteps);
+    int steps = clamp(int(len / 70.0), 16, kMaxSteps);
     float stepLen = len / float(steps);
-    float jitter = hash12(gl_FragCoord.xy * 1.37 + 0.5); // gegen Streifen (wird beim Vergrößern weich)
+    // Versatz der Schritte: räumlich gestreut (Interleaved Gradient Noise) und jedes Frame anders (Goldener Schnitt) –
+    // über die zeitliche Glättung mitteln sich so viele Lagen der Schritte
+    vec2 px = gl_FragCoord.xy;
+    float jitter = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))) + light.cloudHistory.x * 0.618034);
     vec3 l = scene.sunDir.xyz;
-    // Vorwärtsstreuung: Blick zur Sonne lässt die Ränder aufleuchten
+    // Streuung: kräftig nach vorn (Ränder leuchten gegen die Sonne) plus ein Teil rückwärts (Seite zur Sonne hell)
     float mu = dot(dir, l);
-    float phase = 0.55 + 0.9 * pow(max(mu, 0.0), 6.0);
+    float phase = mix(henyeyGreenstein(mu, -0.2), henyeyGreenstein(mu, 0.75), 0.18);
 
     float transmit = 1.0;
     vec3 light3 = vec3(0.0);
+    float depthSum = 0.0, depthWeight = 0.0; // mittlere Entfernung der sichtbaren Wolke (für den Rückblick)
     for (int i = 0; i < steps; ++i) {
         float t = t0 + (float(i) + jitter) * stepLen;
         vec3 p = cam + dir * t;
         float weather = cloudWeather(p.xz);
         if (weather < 0.02) continue; // klarer Himmel hier: kein Rauschen lesen
-        float d = cloudDensity(p, weather);
+        float d = cloudDensity(p, weather, true);
         if (d <= 0.001) continue;
 
-        // Licht: drei kurze Schritte Richtung Sonne – wie viel Wolke liegt dazwischen?
+        // Licht: fünf Schritte Richtung Sonne, immer länger (bis ~800 m) – wie viel Wolke liegt dazwischen?
         float toward = 0.0;
-        for (int j = 1; j <= 3; ++j) {
-            vec3 q = p + l * (float(j * j) * 70.0);
-            toward += cloudDensity(q, cloudWeather(q.xz));
+        for (int j = 0; j < 5; ++j) {
+            float s = float(j) + 0.5;
+            vec3 q = p + l * (40.0 * s * s);
+            toward += cloudDensity(q, cloudWeather(q.xz), false) * (80.0 * s);
         }
-        float sunlit = exp(-toward * 70.0 * kSigma * 2.5);
-        // "Pulver": dünne Ränder dunkler als die Wolke beim Durchblick – gibt den Wolken Form
-        float powder = 1.0 - exp(-d * 4.0);
+        float od = toward * kSigma;
+        // Mehrfachstreuung genähert: Licht, das schon gestreut wurde, kommt weiter ins Innere (schwächer, weicher).
+        // Gibt den hellen Kern der Sonnenseite und dunkle, aber nicht schwarze Schattenseiten.
+        float sun = exp(-od) * phase + 0.45 * exp(-od * 0.3) * mix(phase, 1.0, 0.6) + 0.2 * exp(-od * 0.08);
+        // "Pulver": an dünnen Rändern ist weniger gestreutes Licht unterwegs – betont die Ballen innerhalb der Wolke
+        float powder = 1.0 - 0.75 * exp(-d * 6.0);
         float h = clamp((p.y - kCloudBottom) / (kCloudTop - kCloudBottom), 0.0, 1.0);
-        // Unterseite dunkler (dorthin kommt kaum Himmelslicht), oben hell
-        float base = mix(0.55, 1.0, smoothstep(0.0, 0.45, h));
-        vec3 lit = (kSunColor * (sunlit * powder * phase * 1.6) + light.ambientSky.rgb * mix(0.45, 1.15, h)) * base;
+        // Himmelslicht kommt von oben: Unterseiten bekommen wenig davon und werden grau
+        float sky = mix(0.25, 1.0, smoothstep(0.0, 0.7, h));
+        vec3 lit = kSunColor * (sun * powder * 1.5) + light.ambientSky.rgb * sky * 1.1;
 
         float a = 1.0 - exp(-d * stepLen * kSigma);
-        light3 += transmit * a * lit;
+        float w = transmit * a;
+        light3 += w * lit;
+        depthSum += w * t;
+        depthWeight += w;
         transmit *= 1.0 - a;
         if (transmit < 0.02) break;
     }
@@ -105,5 +140,16 @@ void main() {
     // Luftperspektive: ferne Wolken verschwimmen im Dunst zur Horizontfarbe
     float haze = fogAmount(cam + dir * min(mix(t0, t1, 0.3), 30000.0));
     light3 = mix(light3, scene.fogColor.rgb * (1.0 - transmit), haze);
-    outColor = vec4(grade(light3), transmit); // grade ist linear: darf auf die vormultiplizierte Farbe
+    vec4 fresh = vec4(grade(light3), transmit); // grade ist linear: darf auf die vormultiplizierte Farbe
+
+    // Zeitliche Glättung: der Punkt, an dem die Wolke hier liegt (ohne Wolke: Eintritt in die Schicht), im letzten Bild
+    float tCloud = depthWeight > 1e-4 ? depthSum / depthWeight : t0;
+    vec4 history;
+    if (readHistory(cam + dir * tCloud, history)) {
+        // Weicht das alte Bild stark ab (Wolke neu ins Bild gekommen, Berg davor verschoben), schneller umschwenken
+        float change = abs(history.a - fresh.a);
+        outColor = mix(history, fresh, mix(kNewWeight, 0.6, smoothstep(0.25, 0.7, change)));
+    } else {
+        outColor = fresh;
+    }
 }

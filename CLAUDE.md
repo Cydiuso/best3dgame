@@ -137,7 +137,8 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
                legt fest, wo welches liegt (großräumige Farbe), die Kacheln liefern nur das Detail, Übergänge nach Höhe.
                TreeRenderer: Suche im 64-m-Raster, ab 300 m Bäume nur als Bild
                (treefar.*, alle Bäume fest im GPU-Speicher). CloudRenderer: volumetrische Wolken in 1/4 Auflösung
-               (clouds.frag, zwischen den Durchgängen), tiefenrichtig ins Bild gemischt (cloudcomposite.frag);
+               (clouds.frag, zwischen den Durchgängen; zeitlich geglättet: zwei Bilder im Wechsel, Reprojektion mit
+               FrameLight.cloudPrevViewProj), tiefenrichtig ins Bild gemischt (cloudcomposite.frag);
                Wolkenschatten über sunVisibility() (common.glsl cloudShade)
   lighting/    ShadowScene (BLAS/TLAS, Raytracing-Schatten), ShadowMaps (3 Kaskaden bis ~130 m + Weitsicht bis
                ~500 m mit Bäumen als Kegel/Ellipsoid, treefarshadow.*; ohne Raytracing),

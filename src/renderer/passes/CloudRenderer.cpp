@@ -92,40 +92,44 @@ void CloudRenderer::init(const VulkanContext& ctx) {
     nearestSampler_ = makeSampler(device, VK_FILTER_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
     createNoise(ctx);
 
-    // Set 2: 0 = Tiefe der Szene, 1 = 3D-Rauschen, 2 = Wolkenbild (nur beim Mischen gelesen)
-    VkDescriptorSetLayoutBinding bindings[3];
-    for (uint32_t i = 0; i < 3; ++i)
+    // Set 2: 0 = Tiefe der Szene, 1 = 3D-Rauschen, 2 = Wolkenbild (beim Mischen gelesen), 3 = Wolkenbild des letzten
+    // Frames (beim Rechnen gelesen)
+    VkDescriptorSetLayoutBinding bindings[4];
+    for (uint32_t i = 0; i < 4; ++i)
         bindings[i] = {.binding = i,
                        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                        .descriptorCount = 1,
                        .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT};
     const VkDescriptorSetLayoutCreateInfo layoutInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .bindingCount = 3,
+        .bindingCount = 4,
         .pBindings = bindings,
     };
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
-    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3};
+    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8};
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-        .maxSets = 1,
+        .maxSets = 2,
         .poolSizeCount = 1,
         .pPoolSizes = &poolSize,
     };
     VK_CHECK(vkCreateDescriptorPool(device, &poolInfo, nullptr, &pool_));
+    const VkDescriptorSetLayout layouts[2] = {setLayout_, setLayout_};
     const VkDescriptorSetAllocateInfo alloc{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
         .descriptorPool = pool_,
-        .descriptorSetCount = 1,
-        .pSetLayouts = &setLayout_,
+        .descriptorSetCount = 2,
+        .pSetLayouts = layouts,
     };
-    VK_CHECK(vkAllocateDescriptorSets(device, &alloc, &set_));
+    VK_CHECK(vkAllocateDescriptorSets(device, &alloc, sets_));
     const VkDescriptorImageInfo noiseInfo{repeatSampler_, noiseView_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    const VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set_, .dstBinding = 1,
-                                     .descriptorCount = 1,
-                                     .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                     .pImageInfo = &noiseInfo};
-    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    for (VkDescriptorSet set : sets_) {
+        const VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 1,
+                                         .descriptorCount = 1,
+                                         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                                         .pImageInfo = &noiseInfo};
+        vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    }
 }
 
 void CloudRenderer::createNoise(const VulkanContext& ctx) {
@@ -213,7 +217,7 @@ void CloudRenderer::destroy(VkDevice device) {
     for (VkSampler s : {repeatSampler_, clampSampler_, nearestSampler_}) vkDestroySampler(device, s, nullptr);
     pool_ = VK_NULL_HANDLE;
     setLayout_ = VK_NULL_HANDLE;
-    set_ = VK_NULL_HANDLE;
+    sets_[0] = sets_[1] = VK_NULL_HANDLE;
     noiseView_ = VK_NULL_HANDLE;
     noiseImage_ = VK_NULL_HANDLE;
     noiseMemory_ = VK_NULL_HANDLE;
@@ -223,21 +227,31 @@ void CloudRenderer::destroy(VkDevice device) {
 void CloudRenderer::createTarget(const VulkanContext& ctx, VkExtent2D fullExtent, VkImageView sceneDepth) {
     extent_ = {std::max(1u, (fullExtent.width + kDownscale - 1) / kDownscale),
                std::max(1u, (fullExtent.height + kDownscale - 1) / kDownscale)};
-    target_.create(ctx, VK_FORMAT_R16G16B16A16_SFLOAT, extent_, VK_SAMPLE_COUNT_1_BIT,
-                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-    targetFresh_ = true;
-    const VkDescriptorImageInfo depthInfo{nearestSampler_, sceneDepth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    const VkDescriptorImageInfo cloudInfo{clampSampler_, target_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    const VkWriteDescriptorSet writes[] = {
-        {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set_, .dstBinding = 0, .descriptorCount = 1,
-         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &depthInfo},
-        {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set_, .dstBinding = 2, .descriptorCount = 1,
-         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &cloudInfo},
-    };
-    vkUpdateDescriptorSets(ctx.device(), 2, writes, 0, nullptr);
+    for (int k = 0; k < 2; ++k) {
+        targets_[k].create(ctx, VK_FORMAT_R16G16B16A16_SFLOAT, extent_, VK_SAMPLE_COUNT_1_BIT,
+                           VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+        fresh_[k] = true;
+    }
+    for (int k = 0; k < 2; ++k) {
+        const VkDescriptorImageInfo depthInfo{nearestSampler_, sceneDepth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const VkDescriptorImageInfo cloudInfo{clampSampler_, targets_[k].view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const VkDescriptorImageInfo historyInfo{clampSampler_, targets_[1 - k].view(),
+                                                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const VkWriteDescriptorSet writes[] = {
+            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sets_[k], .dstBinding = 0, .descriptorCount = 1,
+             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &depthInfo},
+            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sets_[k], .dstBinding = 2, .descriptorCount = 1,
+             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &cloudInfo},
+            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sets_[k], .dstBinding = 3, .descriptorCount = 1,
+             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &historyInfo},
+        };
+        vkUpdateDescriptorSets(ctx.device(), 3, writes, 0, nullptr);
+    }
 }
 
-void CloudRenderer::destroyTarget(VkDevice device) { target_.destroy(device); }
+void CloudRenderer::destroyTarget(VkDevice device) {
+    for (AttachmentImage& t : targets_) t.destroy(device);
+}
 
 void CloudRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, const TargetFormat& target) {
     marchPipeline_ = createGraphicsPipeline(device, {
@@ -263,14 +277,24 @@ void CloudRenderer::destroyPipelines(VkDevice device) {
 }
 
 void CloudRenderer::recordMarch(VkCommandBuffer cmd, VkPipelineLayout layout) {
-    // Das Mischen des letzten Frames muss das Bild fertig gelesen haben, bevor es neu beschrieben wird
-    transition(cmd, target_.image(), targetFresh_ ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+    current_ = 1 - current_;
+    AttachmentImage& target = targets_[current_];
+    AttachmentImage& history = targets_[1 - current_];
+    // Nach dem Anlegen hat das Bild des letzten Frames keinen Inhalt: lesbar machen (der Shader nutzt es dann nicht,
+    // FrameLight.cloudHistory.y = 0, siehe historyReady)
+    if (fresh_[1 - current_]) {
+        transition(cmd, history.image(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                   VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    }
+    // Das Mischen und Rechnen des letzten Frames muss das Bild fertig gelesen haben, bevor es neu beschrieben wird
+    transition(cmd, target.image(), fresh_[current_] ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-    targetFresh_ = false;
+    fresh_[current_] = false;
     const VkRenderingAttachmentInfo color{
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .imageView = target_.view(),
+        .imageView = target.view(),
         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, // jedes Pixel wird geschrieben
         .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
@@ -288,16 +312,16 @@ void CloudRenderer::recordMarch(VkCommandBuffer cmd, VkPipelineLayout layout) {
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, marchPipeline_);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &set_, 0, nullptr);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &sets_[current_], 0, nullptr);
     vkCmdDraw(cmd, 3, 1, 0, 0);
     vkCmdEndRendering(cmd);
-    transition(cmd, target_.image(), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+    transition(cmd, target.image(), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
 }
 
 void CloudRenderer::recordComposite(VkCommandBuffer cmd, VkPipelineLayout layout) {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, compositePipeline_);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &set_, 0, nullptr);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &sets_[current_], 0, nullptr);
     vkCmdDraw(cmd, 3, 1, 0, 0);
 }

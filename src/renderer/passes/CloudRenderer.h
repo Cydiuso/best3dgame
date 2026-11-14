@@ -13,6 +13,10 @@ class VulkanContext;
 //    Schicht (Raymarching), Dichte aus einer 3D-Rauschtextur und der großräumigen Bedeckung (cloudWeather), Licht mit
 //    wenigen Schritten Richtung Sonne. Der Strahl endet am Gelände (Tiefe aus SceneCopy) – Berge stehen so vor oder in
 //    den Wolken. Ergebnis: Farbe (schon mit Deckkraft multipliziert) und Durchlässigkeit.
+//    Zeitliche Glättung: jedes Frame liegen die Schritte des Strahls etwas anders (versetzt), das Ergebnis wird mit
+//    dem Wolkenbild des letzten Frames gemischt – an die Stelle, an der die Wolke damals im Bild war (Reprojektion mit
+//    der Kamera des letzten Frames, FrameLight.cloudPrevViewProj). So mitteln sich ~10 Frames, das Rauschen der
+//    wenigen Schritte verschwindet. Dafür zwei Wolkenbilder im Wechsel: eins wird geschrieben, das andere gelesen.
 // 2. cloudcomposite.frag legt das Bild im zweiten Durchgang über die Szene. Beim Vergrößern zählen von den vier
 //    nächsten Wolken-Pixeln die mit passender Tiefe mehr – sonst gäbe es an Bergkanten einen Saum.
 //
@@ -34,6 +38,9 @@ public:
     void createPipelines(VkDevice device, VkPipelineLayout layout, const TargetFormat& target);
     void destroyPipelines(VkDevice device);
 
+    // Gibt es ein Wolkenbild vom letzten Frame, an das dieses anknüpfen kann? (nicht nach Größenänderung)
+    bool historyReady() const { return !fresh_[current_]; } // das zuletzt geschriebene liest das nächste Frame
+
     // Wolken in ihr Bild rechnen: außerhalb eines Renderdurchgangs, die Szenenkopie muss lesbar sein. Setzt den
     // Viewport auf das kleine Bild – danach den des Hauptbilds wieder setzen.
     void recordMarch(VkCommandBuffer cmd, VkPipelineLayout layout);
@@ -51,10 +58,12 @@ private:
     VkSampler             nearestSampler_ = VK_NULL_HANDLE; // Tiefe: nicht filtern
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;
-    VkDescriptorSet       set_ = VK_NULL_HANDLE;
-    AttachmentImage       target_;
+    // Zwei Wolkenbilder im Wechsel; Set k: Bild k wird geschrieben und gemischt, Bild 1-k ist das vom letzten Frame
+    VkDescriptorSet       sets_[2] = {};
+    AttachmentImage       targets_[2];
+    int                   current_ = 0;
     VkExtent2D            extent_{};
-    bool                  targetFresh_ = true; // noch nie beschrieben (Layout UNDEFINED)
+    bool                  fresh_[2] = {true, true}; // noch nie beschrieben (Layout UNDEFINED)
     VkPipeline            marchPipeline_ = VK_NULL_HANDLE;
     VkPipeline            compositePipeline_ = VK_NULL_HANDLE;
 };

@@ -26,6 +26,8 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 moon;          // xyz = Richtung zum Mond, w = Phase (0 Neumond, 0.5 Vollmond)
     vec4 moonVisible;   // x = Sichtbarkeit der Mondscheibe
     vec4 clouds;        // x = Bedeckung 0..1, yz = Verschiebung durch den Wind (m)
+    mat4 cloudPrevViewProj; // Kamera des letzten Frames (clouds.frag: zeitliche Glättung)
+    vec4 cloudHistory;  // x = Frame-Zähler 0..63, y = 1: Wolkenbild des letzten Frames gültig, zw = Wind seither (m)
 } light;
 
 // ---------------------------------------------------------------------------
