@@ -43,7 +43,11 @@ $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
 $B/best3dgame --frames 60 --menu --page charakter --screenshot /tmp/seite.bmp  # auch mehrspieler, optionen
 $B/best3dgame --frames 60 --menu --page pause-optionen --screenshot /tmp/p.bmp # lokal, Pausemenü (auch: pause,
                                                                                 # debug = Debug-Leiste rechts)
-# Tageszeit: --time STUNDEN (z. B. 22.5), --moon PHASE (0..1); mit --connect stellt es der Server für alle ein
+# Tageszeit: --time STUNDEN (z. B. 22.5), --moon PHASE (0..1), --clouds B (0..1 fest, -1 = Wetter wechselt); mit
+# --connect stellt es der Server für alle ein
+# Berge und Weitsicht: freie Kamera über dem Tal, z. B. Blick über Wald zu den Bergen bzw. am Bergfuß
+$B/best3dgame --frames 120 --novsync --stop-npcs --time 13 --clouds 0.5 --cam 0 60 200 0 8 --screenshot /tmp/tal.bmp
+$B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 2 --screenshot /tmp/fuss.bmp
 # Grafikstufen für einen Lauf: --aa 1|2|4, --shadows 0|1|2 (aus/Raytracing/Shadow Maps),
 # --reflections 0|1|2 (Wasserspiegelung aus/einfach/hoch)
 $B/best3dgame_server --world /tmp/testwelt --port 27999 &  # Netzwerktest
@@ -76,7 +80,7 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   Stelle), keine zufälligen oder geratenen Positionen im Zufallswald durchprobieren. Die nötige Szene in der Testwelt
   aufbauen (`--testwelt`, Tabelle `placeTestTrees` in src/world/Trees.cpp, bei Bedarf erweitern) und mit
   `--cam X Y Z YAW PITCH` gezielt hinschauen. Vorher/Nachher mit denselben Befehlen vergleichen.
-  Im Spiel: **F2** Debug-Leiste rechts (Uhrzeit, Mond, NPC, Kamera, Schweben – neue Debug-Werkzeuge dort
+  Im Spiel: **F2** Debug-Leiste rechts (Uhrzeit, Mond, Wolken, NPC, Kamera, Schweben – neue Debug-Werkzeuge dort
   einordnen), **F4** schweben (WASD, Leertaste/Q hoch/runter, Shift schnell), **F3** zeigt die Kamera als
   `--cam`-Befehl, kopiert ihn und schreibt ihn in die Ausgabe – so kann ein Nutzer eine Stelle exakt weitergeben.
 - Screenshots (BMP) ansehen, um Optik zu prüfen (z. B. mit Python/PIL nach PNG wandeln). Läufe mit `--screenshot`
@@ -99,23 +103,34 @@ src/net/       Socket (UDP, nicht blockierend), Protocol (Nachrichten + Serialis
 --- gemeinsam (b3d_common, auch im Server) ---
 src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Forest (Bäumefällen in Hiebpunkten,
                Fallphysik fallTilt, liegende Stämme -> MoveObstacles für simulatePlayer),
-               DayCycle (WorldClock: Tageszeit und Mondphase, führt der Server)
+               Heightmap (Tal ±1 km mit Bergen bis 8 km: Formel aus Grat- und erodiertem Rauschen, beim Laden in ein
+               16-m-Gitter gerechnet; der Kern bis 250 m ist unverändert das alte Gelände mit Teich),
+               DayCycle (WorldClock: Tageszeit, Mondphase, feste Bewölkung; führt der Server; Wetter aus der Serverzeit)
+               Spieler bleiben in ±1200 m (World::kPlayerLimit); Hänge über ~42° sind nicht begehbar (PlayerMovement)
 src/rules/     PlayerMovement (deterministische Bewegung inkl. Ausdauer), Combat (Leben, Schaden, Angriffstempo –
                entscheidet der Server), Equipment (Gegenstände), Faction (Fraktionen, Lager),
                Race (Mensch/Elf/Orc: Werte in RaceDef, Aussehen in PlayerModel.cpp, im Spielstand gespeichert),
                NpcAi (Gegner-KI; Server: NPC belegt einen Spielerplatz, lokal: Game::tickLocalWorld)
 --- nur Spiel ---
 src/game/      Game (Hauptschleife, Bildschirme), GameUi.cpp (Menüs, HUD, Debug-Leiste), Player, PlayerInventory (Vorhersage),
-               SkyLight (Uhr -> Environment: Sonne/Mond, Licht- und Himmelsfarben),
+               SkyLight (Uhr -> Environment: Sonne/Mond, Licht- und Himmelsfarben, Wolken),
+               GrassField (Gras in 8-m-Stücken um die Kamera nachladen – das Tal ist zu groß für alles auf einmal),
                RemotePlayers (Interpolation), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt)
 src/ui/        Ui (Immediate-Mode-Widgets, UiColor), CharacterScreen, ItemIcons
 src/models/    PlayerModel/TreeModels (prozedurale Meshes)
 src/effects/   CombatEffects, TreeEffects, Ambience (Nebel, Laub, Vögel, Insekten, Leuchtkäfer: Teilchen aus
                Weltzellen + Serverzeit, daher bei allen gleich ohne Netzwerk) – rein optisch, clientseitig
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, SceneConstants, *Data (Meshdaten)
+               Tiefe ist umgekehrt (Reversed-Z: 1 = nah, 0 = fern, Tiefentest "größer"; perspectiveVk, viewDepth() in
+               den Shadern), Sichtweite 20 km; Shadow Maps behalten die normale Tiefe
   vulkan/      VulkanContext, Swapchain, Pipeline (shaderFor: Schatten-Variante), Buffer, DynamicBuffer, Mesh, ...
   passes/      *Renderer je Objektart (Himmel, Welt/Wasser/Figuren, Bäume, Gras, Teilchen, HUD); ParticleRenderer:
                ein instanzierter Draw, vormultipliziertes Alpha, Nebel liest die Tiefe aus SceneCopy (Soft Particles)
+               TerrainRenderer: CDLOD-Quadtree bis zum Horizont, Höhen liest terrain.vert aus zwei Storage-Buffern
+               (Set 2), Morphen gegen Risse. TreeRenderer: Suche im 64-m-Raster, ab 300 m Bäume nur als Bild
+               (treefar.*, alle Bäume fest im GPU-Speicher). CloudRenderer: volumetrische Wolken in 1/4 Auflösung
+               (clouds.frag, zwischen den Durchgängen), tiefenrichtig ins Bild gemischt (cloudcomposite.frag);
+               Wolkenschatten über sunVisibility() (common.glsl cloudShade)
   lighting/    ShadowScene (BLAS/TLAS, Raytracing-Schatten), ShadowMaps (3 Kaskaden, ohne Raytracing),
                Wasser: SSR aus SceneCopy (zweiter Durchgang), Rückfall ReflectionProbe (Würfeltextur mit Tiefe am
                Teich, Strahl wird durch sie verfolgt); Stufen Reflections::High/Simple/Off (Optionen)

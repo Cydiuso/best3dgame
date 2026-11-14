@@ -10,15 +10,6 @@ namespace {
 const uint32_t kWorldVertSpv[] = {
 #include "world.vert.inc"
 };
-const uint32_t kTerrainFragSpv[] = {
-#include "terrain.frag.inc"
-};
-const uint32_t kTerrainFragRtSpv[] = {
-#include "terrain.frag.rt.inc"
-};
-const uint32_t kTerrainFragSmSpv[] = {
-#include "terrain.frag.sm.inc"
-};
 const uint32_t kCharacterFragSpv[] = {
 #include "character.frag.inc"
 };
@@ -41,23 +32,19 @@ const uint32_t kWaterFragSmSpv[] = {
 
 void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout, VkPipelineLayout waterLayout,
                                     const TargetFormat& target) {
-    GraphicsPipelineDesc opaque{
+    GraphicsPipelineDesc character{
         .vertexSpirv = kWorldVertSpv,
-        .fragmentSpirv = shaderFor(target.shadows, kTerrainFragSpv, kTerrainFragSmSpv, kTerrainFragRtSpv),
+        .fragmentSpirv = shaderFor(target.shadows, kCharacterFragSpv, kCharacterFragSmSpv, kCharacterFragRtSpv),
         .layout = sceneLayout,
         .target = target,
         .vertexInput = meshVertexInput(),
         .depthTest = true,
         .depthWrite = true,
     };
-    terrainPipeline_ = createGraphicsPipeline(device, opaque);
-
-    GraphicsPipelineDesc character = opaque;
-    character.fragmentSpirv = shaderFor(target.shadows, kCharacterFragSpv, kCharacterFragSmSpv, kCharacterFragRtSpv);
     characterPipeline_ = createGraphicsPipeline(device, character);
 
     // Wasser: durchsichtig, schreibt keine Tiefe, liest die Szenenkopie (Set 1)
-    GraphicsPipelineDesc water = opaque;
+    GraphicsPipelineDesc water = character;
     water.layout = waterLayout;
     water.fragmentSpirv = shaderFor(target.shadows, kWaterFragSpv, kWaterFragSmSpv, kWaterFragRtSpv);
     water.depthWrite = false;
@@ -89,20 +76,17 @@ void WorldRenderer::destroy(VkDevice device) {
 void WorldRenderer::destroyPipelines(VkDevice device) {
     vkDestroyPipeline(device, characterPipeline_, nullptr);
     vkDestroyPipeline(device, waterPipeline_, nullptr);
-    vkDestroyPipeline(device, terrainPipeline_, nullptr);
     vkDestroyPipeline(device, characterShadowPipeline_, nullptr);
-    characterPipeline_ = waterPipeline_ = terrainPipeline_ = characterShadowPipeline_ = VK_NULL_HANDLE;
+    characterPipeline_ = waterPipeline_ = characterShadowPipeline_ = VK_NULL_HANDLE;
 }
 
 void WorldRenderer::destroyMeshes(VkDevice device) {
-    destroyMesh(device, terrain_);
     destroyMesh(device, water_);
 }
 
-void WorldRenderer::upload(const VulkanContext& ctx, const MeshData& terrain, const MeshData& water) {
+void WorldRenderer::upload(const VulkanContext& ctx, const MeshData& water) {
     vkDeviceWaitIdle(ctx.device());
     destroyMeshes(ctx.device());
-    terrain_ = uploadMesh(ctx, terrain);
     water_ = uploadMesh(ctx, water);
 
     // Umschließende Kugel: Mitte der Box um alle Punkte, Radius bis zum fernsten Punkt
@@ -120,11 +104,6 @@ void WorldRenderer::upload(const VulkanContext& ctx, const MeshData& terrain, co
 
 bool WorldRenderer::waterVisible(const Frustum& frustum) const {
     return waterRadius_ > 0 && frustum.sphereVisible(waterCenter_, waterRadius_);
-}
-
-void WorldRenderer::recordOpaque(VkCommandBuffer cmd) const {
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, terrainPipeline_);
-    drawMesh(cmd, terrain_);
 }
 
 void WorldRenderer::recordWater(VkCommandBuffer cmd) const {

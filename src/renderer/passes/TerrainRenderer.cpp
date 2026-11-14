@@ -1,0 +1,229 @@
+#include "renderer/passes/TerrainRenderer.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <span>
+
+#include "renderer/Frustum.h"
+#include "renderer/vulkan/VkCheck.h"
+#include "renderer/vulkan/VulkanContext.h"
+#include "world/Heightmap.h"
+#include "world/Terrain.h"
+
+namespace {
+
+const uint32_t kVertSpv[] = {
+#include "terrain.vert.inc"
+};
+const uint32_t kFragSpv[] = {
+#include "terrain.frag.inc"
+};
+const uint32_t kFragRtSpv[] = {
+#include "terrain.frag.rt.inc"
+};
+const uint32_t kFragSmSpv[] = {
+#include "terrain.frag.sm.inc"
+};
+
+constexpr float kWorldHalf = 0.5f * TerrainRenderer::kLeafSize * (float)(1 << (TerrainRenderer::kLevels - 1)); // 8192 m
+static_assert(kWorldHalf == Heightmap::kHalfExtent, "Quadtree muss die Heightmap genau abdecken");
+
+int nodesPerSide(int level) { return (int)(kWorldHalf * 2.0f / TerrainRenderer::kLeafSize) >> level; }
+
+// Abstand von p zum Quader lo..hi (0, wenn innen)
+float distanceToBox(const Vec3& p, const Vec3& lo, const Vec3& hi) {
+    const float dx = std::max({lo.x - p.x, 0.0f, p.x - hi.x});
+    const float dy = std::max({lo.y - p.y, 0.0f, p.y - hi.y});
+    const float dz = std::max({lo.z - p.z, 0.0f, p.z - hi.z});
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+} // namespace
+
+void TerrainRenderer::init(VkDevice device) {
+    // Set 2: feine Höhen, feine Bodeninfos, grobe Höhen (nur gelesen, im Vertex-Shader)
+    VkDescriptorSetLayoutBinding bindings[3];
+    for (uint32_t i = 0; i < 3; ++i)
+        bindings[i] = {.binding = i,
+                       .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                       .descriptorCount = 1,
+                       .stageFlags = VK_SHADER_STAGE_VERTEX_BIT};
+    const VkDescriptorSetLayoutCreateInfo layoutInfo{
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .bindingCount = 3,
+        .pBindings = bindings,
+    };
+    VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
+    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3};
+    const VkDescriptorPoolCreateInfo poolInfo{
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+        .maxSets = 1,
+        .poolSizeCount = 1,
+        .pPoolSizes = &poolSize,
+    };
+    VK_CHECK(vkCreateDescriptorPool(device, &poolInfo, nullptr, &pool_));
+    const VkDescriptorSetAllocateInfo alloc{
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .descriptorPool = pool_,
+        .descriptorSetCount = 1,
+        .pSetLayouts = &setLayout_,
+    };
+    VK_CHECK(vkAllocateDescriptorSets(device, &alloc, &set_));
+}
+
+void TerrainRenderer::destroy(VkDevice device) {
+    destroyPipelines(device);
+    for (DynamicBuffer& b : instances_) b.destroy(device);
+    for (GpuBuffer* b : {&detailHeights_, &detailInfo_, &coarseHeights_, &patchVertices_, &patchIndices_})
+        destroyBuffer(device, *b);
+    vkDestroyDescriptorPool(device, pool_, nullptr);
+    vkDestroyDescriptorSetLayout(device, setLayout_, nullptr);
+    pool_ = VK_NULL_HANDLE;
+    setLayout_ = VK_NULL_HANDLE;
+    set_ = VK_NULL_HANDLE;
+}
+
+void TerrainRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, const TargetFormat& target) {
+    const VkVertexInputBindingDescription bindings[] = {
+        {.binding = 0, .stride = sizeof(float) * 2, .inputRate = VK_VERTEX_INPUT_RATE_VERTEX},
+        {.binding = 1, .stride = sizeof(Node), .inputRate = VK_VERTEX_INPUT_RATE_INSTANCE},
+    };
+    const VkVertexInputAttributeDescription attributes[] = {
+        {.location = 0, .binding = 0, .format = VK_FORMAT_R32G32_SFLOAT, .offset = 0},
+        {.location = 1, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = 0},
+    };
+    pipeline_ = createGraphicsPipeline(device, {
+        .vertexSpirv = kVertSpv, // Schatten erst im Fragment-Shader
+        .fragmentSpirv = shaderFor(target.shadows, kFragSpv, kFragSmSpv, kFragRtSpv),
+        .layout = layout,
+        .target = target,
+        .vertexInput = {bindings, attributes},
+        .depthTest = true,
+        .depthWrite = true,
+    });
+}
+
+void TerrainRenderer::destroyPipelines(VkDevice device) {
+    vkDestroyPipeline(device, pipeline_, nullptr);
+    pipeline_ = VK_NULL_HANDLE;
+}
+
+void TerrainRenderer::upload(const VulkanContext& ctx, const TerrainData& data) {
+    VkDevice device = ctx.device();
+    vkDeviceWaitIdle(device);
+    for (GpuBuffer* b : {&detailHeights_, &detailInfo_, &coarseHeights_, &patchVertices_, &patchIndices_})
+        destroyBuffer(device, *b);
+
+    const VkBufferUsageFlags storage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    detailHeights_ = createDeviceLocalBuffer(ctx, storage, std::as_bytes(std::span(data.detailHeights)));
+    detailInfo_ = createDeviceLocalBuffer(ctx, storage, std::as_bytes(std::span(data.detailInfo)));
+    coarseHeights_ = createDeviceLocalBuffer(ctx, storage, std::as_bytes(std::span(data.coarseHeights)));
+    const VkDescriptorBufferInfo infos[3] = {{detailHeights_.buffer, 0, VK_WHOLE_SIZE},
+                                             {detailInfo_.buffer, 0, VK_WHOLE_SIZE},
+                                             {coarseHeights_.buffer, 0, VK_WHOLE_SIZE}};
+    VkWriteDescriptorSet writes[3];
+    for (uint32_t i = 0; i < 3; ++i)
+        writes[i] = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set_, .dstBinding = i,
+                     .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &infos[i]};
+    vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
+
+    // Gitterstück: (kPatch+1)² Punkte mit ganzzahligen Koordinaten 0..kPatch
+    std::vector<float> grid;
+    grid.reserve((size_t)(kPatch + 1) * (kPatch + 1) * 2);
+    for (int z = 0; z <= kPatch; ++z)
+        for (int x = 0; x <= kPatch; ++x) grid.insert(grid.end(), {(float)x, (float)z});
+    std::vector<uint32_t> indices;
+    for (int z = 0; z < kPatch; ++z)
+        for (int x = 0; x < kPatch; ++x) {
+            const uint32_t i00 = (uint32_t)(z * (kPatch + 1) + x), i10 = i00 + 1;
+            const uint32_t i01 = i00 + (uint32_t)(kPatch + 1), i11 = i01 + 1;
+            indices.insert(indices.end(), {i00, i01, i10, i10, i01, i11});
+        }
+    patchVertices_ = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, std::as_bytes(std::span(grid)));
+    patchIndices_ = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, std::as_bytes(std::span(indices)));
+    patchIndexCount_ = (uint32_t)indices.size();
+
+    // Höhe min/max je kleinstem Knoten aus beiden Gittern (bilinear liegt nie außerhalb der Gitterpunkte), dann
+    // nach oben zusammenfassen. 1 m Rand für die feinen Abweichungen.
+    const int leaves = nodesPerSide(0);
+    minMax_[0].assign((size_t)leaves * leaves, {1e9f, -1e9f});
+    auto widen = [](Range& r, float h) {
+        r.lo = std::min(r.lo, h);
+        r.hi = std::max(r.hi, h);
+    };
+    const int coarse = data.coarseCells;
+    const int perLeaf = (int)(kLeafSize / Heightmap::kSpacing);
+    const int stride = data.detailStride;
+    for (int iz = 0; iz < leaves; ++iz)
+        for (int ix = 0; ix < leaves; ++ix) {
+            Range& r = minMax_[0][(size_t)iz * leaves + ix];
+            for (int z = iz * perLeaf; z <= (iz + 1) * perLeaf; ++z)
+                for (int x = ix * perLeaf; x <= (ix + 1) * perLeaf; ++x)
+                    widen(r, data.coarseHeights[(size_t)std::min(z, coarse - 1) * coarse + std::min(x, coarse - 1)]);
+            // Liegt der Knoten im feinen Gitter, auch dessen Punkte
+            const float x0 = -kWorldHalf + (float)ix * kLeafSize, z0 = -kWorldHalf + (float)iz * kLeafSize;
+            const int dx0 = (int)std::floor((x0 + Terrain::kDetailHalfSize) / Terrain::kDetailSpacing);
+            const int dz0 = (int)std::floor((z0 + Terrain::kDetailHalfSize) / Terrain::kDetailSpacing);
+            const int span = (int)std::ceil(kLeafSize / Terrain::kDetailSpacing) + 1;
+            for (int z = std::max(dz0, 0); z <= std::min(dz0 + span, stride - 1); ++z)
+                for (int x = std::max(dx0, 0); x <= std::min(dx0 + span, stride - 1); ++x)
+                    widen(r, data.detailHeights[(size_t)z * stride + x]);
+            r.lo -= 1.0f;
+            r.hi += 1.0f;
+        }
+    for (int level = 1; level < kLevels; ++level) {
+        const int n = nodesPerSide(level), below = nodesPerSide(level - 1);
+        minMax_[level].assign((size_t)n * n, {1e9f, -1e9f});
+        for (int iz = 0; iz < n; ++iz)
+            for (int ix = 0; ix < n; ++ix)
+                for (int c = 0; c < 4; ++c) {
+                    const Range& child = minMax_[level - 1][(size_t)(iz * 2 + c / 2) * below + ix * 2 + c % 2];
+                    Range& r = minMax_[level][(size_t)iz * n + ix];
+                    r.lo = std::min(r.lo, child.lo);
+                    r.hi = std::max(r.hi, child.hi);
+                }
+    }
+}
+
+TerrainRenderer::Range TerrainRenderer::minMax(int level, int ix, int iz) const {
+    return minMax_[level][(size_t)iz * nodesPerSide(level) + ix];
+}
+
+// CDLOD-Auswahl. Liefert false, wenn der Knoten zu weit für seine Stufe ist (dann zeichnet ihn die Stufe darüber).
+void TerrainRenderer::select(int level, int ix, int iz, const Vec3& camera, const Frustum* frustum, float maxDistance) {
+    const float size = kLeafSize * (float)(1 << level);
+    const Range r = minMax(level, ix, iz);
+    const Vec3 lo{-kWorldHalf + (float)ix * size, r.lo, -kWorldHalf + (float)iz * size};
+    const Vec3 hi{lo.x + size, r.hi, lo.z + size};
+    const float dist = distanceToBox(camera, lo, hi);
+    if (dist > maxDistance) return;
+    if (frustum && !frustum->boxVisible(lo, hi)) return;
+
+    // Liegt der Knoten ganz außerhalb des Bereichs der feineren Stufe, wird er in dieser gezeichnet. Sonst seine
+    // vier Kinder – jedes in der feineren Stufe, auch wenn es selbst schon außerhalb liegt: es ist dann ganz auf
+    // das Raster dieser Stufe "gemorpht" und passt zum Nachbarn.
+    if (level == 0 || dist > rangeOf(level - 1)) {
+        nodes_.push_back({lo.x, lo.z, size, (float)level});
+        return;
+    }
+    for (int c = 0; c < 4; ++c) select(level - 1, ix * 2 + c % 2, iz * 2 + c / 2, camera, frustum, maxDistance);
+}
+
+void TerrainRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, VkPipelineLayout layout, int frameSlot,
+                             TerrainPass pass, const Vec3& camera, const Frustum* frustum, float maxDistance) {
+    if (!patchIndexCount_) return;
+    nodes_.clear();
+    select(kLevels - 1, 0, 0, camera, frustum, maxDistance);
+    if (pass == TerrainPass::Main) lastNodes_ = (int)nodes_.size();
+    if (nodes_.empty()) return;
+
+    VkBuffer instanceBuffer = instances_[(size_t)pass].upload(ctx, frameSlot, std::as_bytes(std::span(nodes_)));
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &set_, 0, nullptr);
+    const VkBuffer buffers[] = {patchVertices_.buffer, instanceBuffer};
+    const VkDeviceSize offsets[] = {0, 0};
+    vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
+    vkCmdBindIndexBuffer(cmd, patchIndices_.buffer, 0, VK_INDEX_TYPE_UINT32);
+    vkCmdDrawIndexed(cmd, patchIndexCount_, (uint32_t)nodes_.size(), 0, 0, 0);
+}

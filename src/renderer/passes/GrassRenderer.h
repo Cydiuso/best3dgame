@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "renderer/vulkan/Buffer.h"
+#include "renderer/vulkan/DynamicBuffer.h"
 #include "renderer/GrassData.h"
 #include "renderer/vulkan/Pipeline.h"
 
@@ -23,14 +24,20 @@ public:
     void destroyPipelines(VkDevice device);
     void destroy(VkDevice device); // alles, auch die Instanzen
 
-    void upload(const VulkanContext& ctx, const GrassData& data);
+    // Neue Büschel (game/GrassField lädt sie um die Kamera nach). Kein Warten auf die GPU: jeder Frame-Slot lädt
+    // die Daten beim nächsten Zeichnen in seinen eigenen Puffer.
+    void setData(const GrassData& data);
 
     // Erwartet gesetzte SceneConstants
     // maxDistance: kleiner für die Reflection Probe (dort zählt nur das Gras am Ufer)
-    void record(VkCommandBuffer cmd, const Camera& camera, float maxDistance = kDrawDistance) const;
+    void record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Camera& camera,
+                float maxDistance = kDrawDistance);
 
 private:
     VkPipeline              pipeline_ = VK_NULL_HANDLE;
-    GpuBuffer               instances_;
-    std::vector<GrassChunk> chunks_;
+    GrassData     data_;
+    uint64_t      version_ = 0;                        // zählt setData hoch
+    DynamicBuffer instances_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
+    VkBuffer      slotBuffer_[DynamicBuffer::kMaxSlots] = {};
+    uint64_t      slotVersion_[DynamicBuffer::kMaxSlots] = {}; // welcher Stand im Puffer des Slots liegt
 };

@@ -552,7 +552,7 @@ void Game::drawDebugPanel() {
 
     const float pw = 270 * s, m = 10 * s, rowH = 24 * s, sliderH = 40 * s, gap = 5 * s;
     const float px = W - pw - 12 * s, py = 56 * s, x = px + m, w = pw - 2 * m;
-    const float ph = m + Overlay::lineHeight(s) + 8 * s + 2 * (sliderH + gap) + 5 * (rowH + gap) + Overlay::lineHeight(s) + m;
+    const float ph = m + Overlay::lineHeight(s) + 8 * s + 3 * (sliderH + gap) + 6 * (rowH + gap) + Overlay::lineHeight(s) + m;
     panel(o, px, py, pw, ph, s);
     float cy = py + m;
     o.text(x, cy, "Debug", UiColor::kAccent, s, true, FontStyle::Bold);
@@ -571,6 +571,15 @@ void Game::drawDebugPanel() {
                                         std::format("{} {:.0f} %", moonPhaseName(moon), moon * 100.0f), x, cy, w,
                                         sliderH);
     cy += sliderH + gap;
+    // Wolken: fest einstellen (Schieber) oder das Wetter wechseln lassen
+    const double serverTime = remotes_.serverSeconds().value_or(time_);
+    float clouds = cloudCover(clock_, serverTime, worldSeed_);
+    const bool cloudsChanged = ui_.slider("Wolken", clouds, 0.0f, 1.0f,
+                                          std::format("{:.0f} %{}", clouds * 100.0f, clock_.clouds < 0 ? " (Wetter)" : ""),
+                                          x, cy, w, sliderH);
+    cy += sliderH + gap;
+    const bool weather = ui_.choice("Wetter", clock_.clouds < 0 ? "wechselt" : "fest", x, cy, w, rowH);
+    cy += rowH + gap;
     const bool npcs = ui_.choice("NPC (F9)", npcsPaused_ ? "steht" : "läuft", x, cy, w, rowH);
     cy += rowH + gap;
     const bool camera = ui_.choice("Koordinaten (F3)", showCamera_ ? "an" : "aus", x, cy, w, rowH);
@@ -589,6 +598,8 @@ void Game::drawDebugPanel() {
     if (stop) toggleClockStopped();
     if (timeChanged) setClockTime(time);
     if (moonChanged) setMoonPhase(moon);
+    if (cloudsChanged) setClouds(clouds);
+    if (weather) setClouds(clock_.clouds < 0 ? cloudCover(clock_, serverTime, worldSeed_) : -1.0f);
     if (npcs) toggleNpcs();
     if (camera) toggleCameraInfo();
     if (fly) toggleFlying();

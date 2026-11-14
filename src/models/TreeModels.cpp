@@ -601,6 +601,10 @@ void measure(const MeshData& mesh, size_t firstVertex, TreeModelRanges& ranges) 
         radius = std::max(radius, length(mesh.vertices[i].position - center));
     ranges.height = height;
     ranges.boundRadius = radius;
+    float crown = 0;
+    for (size_t i = firstVertex; i < mesh.vertices.size(); ++i)
+        crown = std::max(crown, std::hypot(mesh.vertices[i].position.x, mesh.vertices[i].position.z));
+    ranges.crownRadius = crown;
 }
 
 enum class Species { Oak, Birch, Spruce, Pine };
@@ -650,6 +654,7 @@ TreeData buildTreeData(std::span<const Tree> trees, uint32_t seed) {
         const size_t firstVertex = data.mesh.vertices.size();
         TreeModelRanges ranges = emitModel(data.mesh, sk);
         measure(data.mesh, firstVertex, ranges);
+        ranges.species = (int)kModels[i]; // Reihenfolge von Species = Arten in leafpattern.glsl
         data.models.push_back(ranges);
     }
 

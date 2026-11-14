@@ -18,16 +18,25 @@ enum class TreePass : uint8_t { Main, Probe, Shadow0, Shadow1, Shadow2, Count };
 // Zeichnet die Bäume instanziert: pro Frame werden die sichtbaren Bäume bestimmt (Sichtkegel, Entfernung),
 // einer Detailstufe zugeordnet (im Übergangsbereich beiden, mit Überblendung) und je Modell, Stufe und Teil
 // (ganzer Baum, gekippter Baum über dem Stumpf, Stumpf allein) mit einem Aufruf gezeichnet – erst das Laub,
-// dann die Rinde.
+// dann die Rinde. Gesucht wird nur in den Rasterzellen (kCell) um die Kamera: das Tal hat zehntausende Bäume.
+//
+// Ferne Bäume (ab kFarStart, bis über das Tal hinaus) sind nur noch ein Bild: ein aufrechtes Viereck mit Umriss
+// (treefar.vert/.frag). Alle Bäume liegen dafür fest im GPU-Speicher, ein Draw für alle; der Shader verwirft nahe,
+// und je Frame kommt nur ein Byte je Baum dazu (gefällt/fällt/wächst: nicht als Bild zeichnen). Zwischen
+// kFarStart und kMaxDistance blenden echter Baum und Bild mit einem Rastermuster ineinander über.
 class TreeRenderer {
 public:
     static constexpr float kLodDistance = 45.0f;  // m, Mitte des Übergangs nah -> fern
     static constexpr float kLodBand = 8.0f;       // m, Breite des Übergangs
-    static constexpr float kMaxDistance = 340.0f; // m, dahinter liegt alles im Nebel
+    static constexpr float kMaxDistance = 340.0f; // m, so weit echte Bäume (davor ab kFarStart ausgeblendet)
+    static constexpr float kFarStart = 300.0f;    // m, ab hier ferne Bäume als Bild (treefar.vert)
+    static constexpr float kCell = 64.0f;         // m, Rasterzelle für die Suche
 
     // Pipelines hängen vom Ziel ab (z. B. MSAA-Stufe) und werden bei dessen Wechsel neu erzeugt.
     // Mit MSAA bekommt das Laub per Alpha-to-Coverage weiche Kanten.
     void createPipelines(VkDevice device, VkPipelineLayout sceneLayout, const TargetFormat& target);
+    // Ferne Bäume als Bild (ein Draw für alle). Erwartet gesetzte SceneConstants und Sets 0/1.
+    void recordFar(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const TreeMotionTable& motions);
     // Nur Tiefe für die Shadow Maps (ohne Farbziel, ohne MSAA, mit Tiefenversatz); layout ohne Descriptor-Sets
     void createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat);
     void destroyPipelines(VkDevice device);
@@ -51,6 +60,24 @@ public:
     int lastDrawn(int lod) const { return drawn_[lod]; }
 
 private:
+    struct FarTree { // muss zu den Eingängen von treefar.vert passen
+        float x, y, z, height;
+        float halfWidth, species, tint, unused;
+    };
+    struct Cell {
+        uint32_t first = 0, count = 0; // Bäume cellTrees_[first .. first+count)
+        float    lo = 0, hi = 0;       // Höhe min/max (Fuß bis Wipfel), für den Sichtkegel-Test
+    };
+
+    VkPipeline farPipeline_ = VK_NULL_HANDLE;
+    GpuBuffer  farTrees_;
+    DynamicBuffer farHidden_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
+    std::vector<uint8_t> hiddenScratch_;
+    int                   gridSide_ = 0;
+    float                 gridHalf_ = 0;
+    std::vector<Cell>     cells_;
+    std::vector<uint32_t> cellTrees_;
+
     VkPipeline barkPipeline_ = VK_NULL_HANDLE;
     VkPipeline leafPipeline_ = VK_NULL_HANDLE;
     VkPipeline barkShadowPipeline_ = VK_NULL_HANDLE;

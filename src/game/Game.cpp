@@ -112,6 +112,7 @@ int Game::run(const GameOptions& options) {
     int frames = 0;
     double measuredTime = 0; // Testmodus: Zeit der zweiten Hälfte der Frames (nach dem Einschwingen)
     int measuredFrames = 0;
+    double longestFrame = 0; // längster Frame darin (Ruckler, z. B. beim Nachladen)
 
     if (options.menuPage == "mehrspieler") menuPage_ = MenuPage::Multiplayer;
     else if (options.menuPage == "charakter") menuPage_ = MenuPage::Character;
@@ -125,8 +126,9 @@ int Game::run(const GameOptions& options) {
     if (options.timeHours >= 0 || options.moonPhase >= 0)
         clock_ = clockAtHours(options.timeHours >= 0 ? options.timeHours : clock_.hours(),
                               options.moonPhase >= 0 ? options.moonPhase : clock_.moonPhase);
+    if (options.clouds >= -1) clock_.clouds = options.clouds < 0 ? -1.0f : std::min(options.clouds, 1.0f);
     localClock_ = clock_;
-    clockPending_ = options.timeHours >= 0 || options.moonPhase >= 0;
+    clockPending_ = options.timeHours >= 0 || options.moonPhase >= 0 || options.clouds >= -1;
     // lokal spielen, Pausemenü bzw. Debug-Leiste offen (mit --menu)
     const bool pausePage = options.menuPage.starts_with("pause") || options.menuPage == "debug";
 
@@ -159,6 +161,7 @@ int Game::run(const GameOptions& options) {
         if (options.maxFrames > 0 && frames >= options.maxFrames / 2) {
             measuredTime += frameTime;
             ++measuredFrames;
+            longestFrame = std::max(longestFrame, (double)frameTime);
         }
 
         overlay_.clear();
@@ -220,9 +223,13 @@ int Game::run(const GameOptions& options) {
         if (ui_.takeHovers() > 0) audio_.uiHover();
         audio_.update(dt, camera, world_.get());
 
+        if (world_ && grassField_.update(camera.position)) renderer_.uploadGrass(grassField_.data());
+        Environment environment = environmentAt(clock_);
+        const double serverTime = remotes_.serverSeconds().value_or(time_); // gemeinsame Zeit (Wolken ziehen gleich)
+        applyClouds(environment, cloudCover(clock_, serverTime, worldSeed_), serverTime);
         renderer_.drawFrame({
             .camera = camera,
-            .environment = environmentAt(clock_),
+            .environment = environment,
             .time = time_,
             .dynamicObjects = &dynamicObjects_,
             .dynamicShadowIndices = playing ? shadowIndices_ : SIZE_MAX,
@@ -286,8 +293,8 @@ int Game::run(const GameOptions& options) {
     window_.destroy();
 
     if (isHeadless())
-        logInfo("{} Frames, {} Validation-Fehler, {:.2f} ms pro Frame (zweite Hälfte)", frames, validationErrors,
-                measuredFrames ? measuredTime * 1000.0 / measuredFrames : 0.0);
+        logInfo("{} Frames, {} Validation-Fehler, {:.2f} ms pro Frame (zweite Hälfte, längster {:.1f} ms)", frames,
+                validationErrors, measuredFrames ? measuredTime * 1000.0 / measuredFrames : 0.0, longestFrame * 1000.0);
     return validationErrors > 0 ? 2 : 0;
 }
 
@@ -300,7 +307,8 @@ void Game::loadWorld(uint32_t seed, bool testLayout) {
     world_ = std::make_unique<World>(seed, testLayout);
     worldSeed_ = seed;
     worldIsTest_ = testLayout;
-    MeshData terrain = world_->buildTerrainMesh();
+    TerrainData terrain = world_->buildTerrainData();
+    MeshData terrainShadow = world_->buildTerrainShadowMesh();
     TreeData trees = buildTreeData(world_->trees(), seed);
     std::vector<float> heights;
     for (const TreePlacement& t : trees.trees) heights.push_back(trees.models[t.model].height * t.scale);
@@ -308,14 +316,13 @@ void Game::loadWorld(uint32_t seed, bool testLayout) {
     treeFx_.reset(*world_, std::move(heights));
     combatFx_.reset(*world_);
     MeshData water = world_->buildWaterMesh();
-    GrassData grass = world_->buildGrass();
-    renderer_.uploadWorld(terrain, water);
+    renderer_.uploadWorld(terrain, terrainShadow, water);
     renderer_.uploadTrees(trees);
-    renderer_.uploadGrass(grass);
+    grassField_.reset(*world_, seed);
     buildCamps();
-    logInfo("{} (Seed {}): {} Baeume ({} Modelle, {} Dreiecke), {} Grasbueschel, {} Dreiecke Gelaende, geladen in {:.0f} ms",
-            testLayout ? "Testwelt" : "Welt", seed, world_->trees().size(), trees.models.size(), trees.mesh.triangleCount(), grass.instances.size(),
-            terrain.triangleCount(), loadClock.tick() * 1000.0f);
+    logInfo("{} (Seed {}): {} Baeume ({} Modelle, {} Dreiecke), Gelaende bis {:.0f} km, geladen in {:.0f} ms",
+            testLayout ? "Testwelt" : "Welt", seed, world_->trees().size(), trees.models.size(), trees.mesh.triangleCount(),
+            Terrain::kHalfSize / 1000.0f, loadClock.tick() * 1000.0f);
 }
 
 void Game::startLocal() {
@@ -578,6 +585,7 @@ void Game::updatePlaying(float dt, double now) {
                                                options_.moonPhase >= 0 ? options_.moonPhase : clock_.moonPhase);
         if (options_.timeHours >= 0) setClockTime(wanted.time);
         if (options_.moonPhase >= 0) setMoonPhase(wanted.moonPhase);
+        if (options_.clouds >= -1) setClouds(options_.clouds);
     }
     if (npcsPending_ >= 0 && inventory_.hasServerState() && hasCombatState_) { // --stop-npcs, --run-npcs
         if (npcsPaused_ != (npcsPending_ == 1)) toggleNpcs();
@@ -816,6 +824,16 @@ void Game::setMoonPhase(float phase) {
     clockHoldUntil_ = now_ + 1.0;
 }
 
+void Game::setClouds(float clouds) {
+    clock_.clouds = clouds < 0 ? -1.0f : std::clamp(clouds, 0.0f, 1.0f);
+    if (mode_ == Mode::Local) {
+        localClock_.clouds = clock_.clouds;
+        return;
+    }
+    pendingClouds_ = clock_.clouds;
+    clockHoldUntil_ = now_ + 1.0;
+}
+
 void Game::toggleClockStopped() {
     clock_.stopped = !clock_.stopped;
     if (mode_ == Mode::Local) {
@@ -836,6 +854,11 @@ void Game::sendClockDebug() {
     if (pendingStop_ >= 0 && inventory_.debugClockStop(pendingStop_ == 1)) pendingStop_ = -1;
     if (pendingMoon_ >= 0 && inventory_.debugMoon((uint8_t)std::lround(pendingMoon_ * 255.0f))) {
         pendingMoon_ = -1;
+        lastClockSend_ = now_;
+    }
+    if (pendingClouds_ >= -1 &&
+        inventory_.debugClouds(pendingClouds_ < 0 ? 255 : (uint8_t)std::lround(pendingClouds_ * 254.0f))) {
+        pendingClouds_ = -2;
         lastClockSend_ = now_;
     }
 }
@@ -1030,7 +1053,7 @@ void Game::onForest(const ForestMsg& msg) {
         if (d.damage > forest_.damage(d.tree) && !ownChop(d.tree)) chopSound(d.tree);
     for (uint16_t tree : newFalls)
         if (!ownChop(tree)) chopSound(tree);
-    forest_.applyRemote(*world_, now_, msg.felled, msg.damaged, msg.falls);
+    forest_.applyRemote(*world_, now_, msg.first, msg.end, msg.felled, msg.damaged, msg.falls);
 
     for (uint16_t tree : newFalls) {
         float fallYaw = 0, landing = 0;

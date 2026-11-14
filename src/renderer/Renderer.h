@@ -9,6 +9,8 @@
 #include "renderer/vulkan/AttachmentImage.h"
 #include "renderer/passes/GrassRenderer.h"
 #include "renderer/passes/ParticleRenderer.h"
+#include "renderer/passes/TerrainRenderer.h"
+#include "renderer/passes/CloudRenderer.h"
 #include "renderer/passes/HudRenderer.h"
 #include "renderer/vulkan/Mesh.h"
 #include "renderer/overlay/Overlay.h"
@@ -45,6 +47,9 @@ struct Environment {
     float moonPhase = 0.5f;  // 0 Neumond, 0,5 Vollmond
     float moonVisible = 0;
     float night = 0;         // 0..1, für Sterne
+    // Wolken: Bedeckung 0 (klar) .. 1 (bedeckt) und wie weit der Wind sie schon getragen hat (m, waagrecht)
+    float cloudCover = 0;
+    float cloudOffsetX = 0, cloudOffsetZ = 0;
 };
 
 // Wasserspiegelung, nach Kosten gestaffelt
@@ -90,9 +95,10 @@ public:
     void destroy();
 
     // Statische Welt-Meshes hochladen (beim Laden)
-    void uploadWorld(const MeshData& terrain, const MeshData& water);
+    // terrainShadowMesh: grobes Mesh fürs Raytracing (Hügel werfen Schatten), gezeichnet wird aus terrain
+    void uploadWorld(const TerrainData& terrain, const MeshData& terrainShadowMesh, const MeshData& water);
     void uploadTrees(const TreeData& trees);
-    void uploadGrass(const GrassData& grass);
+    void uploadGrass(const GrassData& grass); // ohne Warten (Gras wird laufend um die Kamera nachgeladen)
 
     void onWindowResized() { swapchainDirty_ = true; }
     void drawFrame(const FrameData& frame);
@@ -166,7 +172,9 @@ private:
     VkSampleCountFlagBits samples_ = VK_SAMPLE_COUNT_1_BIT;
     int              maxSamples_ = 1; // höchste unterstützte Stufe bis 4
     VkPipelineLayout sceneLayout_ = VK_NULL_HANDLE; // gemeinsam für Himmel und Welt (Set 0: Schattenszene)
-    VkPipelineLayout waterLayout_ = VK_NULL_HANDLE; // wie sceneLayout_, dazu Set 1: SceneCopy
+    VkPipelineLayout waterLayout_ = VK_NULL_HANDLE; // wie sceneLayout_, dazu Set 2: SceneCopy
+    VkPipelineLayout terrainLayout_ = VK_NULL_HANDLE; // wie sceneLayout_, dazu Set 2: Höhengitter des Geländes
+    VkPipelineLayout cloudLayout_ = VK_NULL_HANDLE;   // wie sceneLayout_, dazu Set 2: Wolken (CloudRenderer)
     VkPipelineLayout casterLayout_ = VK_NULL_HANDLE; // Schattenwerfer (nur Push-Constants)
     VkDescriptorSetLayout emptySetLayout_ = VK_NULL_HANDLE; // Platzhalter für Set 1 ohne Schatten
     // Set 0 aller Welt-Shader: Licht des Frames (FrameLight in shaders/common.glsl), je Frame in Flight
@@ -197,6 +205,8 @@ private:
     TreeMotionTable  treeMotions_;
     GrassRenderer    grass_;
     ParticleRenderer particles_;
+    TerrainRenderer  terrain_;
+    CloudRenderer    clouds_;
     HudRenderer      hud_;
 
     VkCommandPool    commandPool_ = VK_NULL_HANDLE;

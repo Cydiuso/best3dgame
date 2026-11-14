@@ -29,9 +29,9 @@ layout(set = 2, binding = 4) uniform samplerCube uProbeDepth;
 // Abstand (m) vom Aufnahmepunkt bis zur Fläche, die die Probe in Richtung d sieht (Himmel: sehr weit)
 float probeDistance(vec3 d) {
     float z = textureLod(uProbeDepth, d, 0.0).r;
-    if (z >= 1.0) return 1e6;
+    if (z <= 0.0) return 1e6; // Reversed-Z: 0 = nichts getroffen (Himmel)
     float n = uProbeData.nearFar.x, f = uProbeData.nearFar.y;
-    float alongAxis = n * f / (f - z * (f - n)); // Tiefe entlang der Blickachse der Würfelseite
+    float alongAxis = n * f / (z * (f - n) + n); // Tiefe entlang der Blickachse der Würfelseite
     // Die Seite wird über die größte Komponente gewählt; Abstand entlang d ist entsprechend länger
     return alongAxis * length(d) / max(abs(d.x), max(abs(d.y), abs(d.z)));
 }
@@ -80,9 +80,10 @@ vec3 probeReflection(vec3 origin, vec3 dir) {
 }
 
 // Wert aus dem Tiefenpuffer -> Abstand entlang der Blickachse (m); passt zu perspectiveVk in src/math/Math.h
+// (Reversed-Z: 1 = Nahebene, 0 = Fernebene)
 float viewDepth(float d) {
     float n = scene.fogColor.a, f = scene.zenithColor.a;
-    return n * f / (f - d * (f - n));
+    return n * f / (d * (f - n) + n);
 }
 
 // Spiegelung im Bildraum: folgt dem gespiegelten Strahl durch die Welt, projiziert jeden Punkt ins Bild und

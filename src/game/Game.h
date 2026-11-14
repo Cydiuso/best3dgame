@@ -21,6 +21,7 @@
 #include "game/RemotePlayers.h"
 #include "effects/TreeEffects.h"
 #include "effects/Ambience.h"
+#include "game/GrassField.h"
 #include "ui/Ui.h"
 #include "world/World.h"
 #include "net/NetClient.h"
@@ -67,6 +68,7 @@ struct GameOptions {
     std::optional<Camera> freeCamera; // --cam: im Spiel von hier aus zeichnen statt aus Sicht der Figur (Tests)
     float       timeHours = -1;    // --time: lokal mit dieser Uhrzeit beginnen (Stunden, z. B. 22.5)
     float       moonPhase = -1;    // --moon: Mondphase 0..1 (0 Neumond, 0.5 Vollmond)
+    float       clouds = -2;       // --clouds: Bewölkung 0..1 fest, -1 = Wetter wechselt; -2 = nicht angegeben
 };
 
 // Hauptschleife: Eingabe -> Netzwerk -> Update -> Rendern.
@@ -148,6 +150,7 @@ private:
     // Debug: Uhrzeit (s im Durchlauf) bzw. Mondphase setzen – lokal sofort, online beim Server (gilt für alle)
     void setClockTime(float time);
     void setMoonPhase(float phase);
+    void setClouds(float clouds); // 0..1 fest, < 0 = Wetter wechselt (online: beim Server)
     void toggleClockStopped();
     void sendClockDebug(); // gesammelte Änderungen der Schieberegler an den Server (höchstens 10/s)
     // F3: Kamera als Testbefehl (--cam X Y Z YAW PITCH), damit sich eine Stelle exakt nachstellen lässt
@@ -252,6 +255,7 @@ private:
     WorldClock          localClock_;
     double              clockHoldUntil_ = 0; // bis dahin Snapshots die Uhr nicht stellen lassen (Schieberegler)
     float               pendingTime_ = -1, pendingMoon_ = -1; // noch nicht gesendete Debug-Werte
+    float               pendingClouds_ = -2;                  // < -1: nichts zu senden
     int                 pendingStop_ = -1;                     // ... Zeit anhalten (1) / laufen lassen (0)
     double              lastClockSend_ = 0;
     bool                clockPending_ = false; // --time/--moon online noch an den Server schicken
@@ -262,6 +266,7 @@ private:
     // Bäumefällen
     Forest              forest_;      // lokal die Autorität, online eine Kopie vom Server
     TreeEffects         treeFx_;
+    GrassField          grassField_;             // Gras um die Kamera (wird nachgeladen)
     Ambience            ambience_;               // Nebel, Laub, Vögel, Insekten (reine Optik, Ambience.h)
     std::vector<ParticleInstance> particles_;    // Teilchen dieses Frames
     bool                showAmbience_ = true;     // Debug-Leiste: Atmosphäre zeigen

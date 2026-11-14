@@ -5,6 +5,7 @@
 
 #include "core/Log.h"
 #include "math/Noise.h"
+#include "renderer/TerrainData.h"
 
 namespace {
 constexpr float kPondDepth = 1.1f;      // Tiefe der Mulde unter dem Umland
@@ -23,7 +24,7 @@ float Pond::distanceTo(float x, float z) const { return std::hypot(x - centerX, 
 // ---------------------------------------------------------------------------
 // Terrain
 // ---------------------------------------------------------------------------
-Terrain::Terrain(uint32_t seed) : seed_(seed) {
+Terrain::Terrain(uint32_t seed) : seed_(seed), heightmap_(seed) {
     // Teich etwas vor dem Startpunkt (Spieler schaut anfangs nach -Z)
     pond_.centerX = 4.0f;
     pond_.centerZ = -32.0f;
@@ -40,7 +41,7 @@ float Terrain::baseHeight(float x, float z) const {
 }
 
 float Terrain::heightAt(float x, float z) const {
-    float h = baseHeight(x, z);
+    float h = baseHeight(x, z) + heightmap_.heightAt(x, z); // im Kern trägt die Heightmap 0 bei
 
     float dx = x - pond_.centerX, dz = z - pond_.centerZ;
     float d = std::sqrt(dx * dx + dz * dz);
@@ -59,33 +60,50 @@ Vec3 Terrain::normalAt(float x, float z, float eps) const {
     return normalize(Vec3{hl - hr, 2.0f * eps, hd - hu});
 }
 
-MeshData Terrain::buildMesh(const OcclusionMap& occlusion) const {
-    const int cells = (int)(2.0f * kHalfSize / kSpacing);
-    const int stride = cells + 1;
-    if (occlusion.stride() != stride) fatal("OcclusionMap passt nicht zum Gelaende-Gitter.");
-    MeshData mesh;
-    mesh.vertices.resize((size_t)stride * stride);
-
-    for (int iz = 0; iz < stride; ++iz) {
+TerrainData Terrain::buildRenderData(const OcclusionMap& occlusion) const {
+    TerrainData data;
+    data.detailStride = (int)(2.0f * kDetailHalfSize / kDetailSpacing) + 1;
+    if (occlusion.stride() != data.detailStride) fatal("OcclusionMap passt nicht zum feinen Gelaende-Gitter.");
+    const int stride = data.detailStride;
+    data.detailHeights.resize((size_t)stride * stride);
+    data.detailInfo.resize((size_t)stride * stride);
+    for (int iz = 0; iz < stride; ++iz)
         for (int ix = 0; ix < stride; ++ix) {
-            float x = -kHalfSize + ix * kSpacing;
-            float z = -kHalfSize + iz * kSpacing;
-            float h = heightAt(x, z);
-
+            const float x = -kDetailHalfSize + (float)ix * kDetailSpacing, z = -kDetailHalfSize + (float)iz * kDetailSpacing;
+            const float h = heightAt(x, z);
             // Uferschlamm: schmaler Streifen knapp über und unter dem Wasserspiegel
             // (das eingeebnete Umland liegt kWaterBelowGround höher und bleibt Gras)
             float shore = 0.0f;
             if (pond_.distanceTo(x, z) < pond_.maxRadius() + 8.0f)
                 shore = smoothstep(pond_.waterLevel + 0.28f, pond_.waterLevel + 0.02f, h);
-
-            mesh.vertices[(size_t)iz * stride + ix] = {
-                .position = {x, h, z},
-                .normal = normalAt(x, z, kSpacing),
-                .color = {occlusion.at(ix, iz), shore, 0.0f}, // r = Verdeckung unter Bäumen, g = Schlamm
-            };
+            const size_t i = (size_t)iz * stride + ix;
+            data.detailHeights[i] = h;
+            data.detailInfo[i] = (uint32_t)(occlusion.at(ix, iz) * 255.0f + 0.5f) | ((uint32_t)(shore * 255.0f + 0.5f) << 8);
         }
-    }
 
+    // Grobes Gitter: die volle Höhe an den Punkten der Heightmap (auch die kleinen Hügel, damit beide Gitter am
+    // Rand des feinen zusammenpassen)
+    data.coarseCells = Heightmap::kCells;
+    data.coarseHeights.resize((size_t)data.coarseCells * data.coarseCells);
+    for (int iz = 0; iz < data.coarseCells; ++iz)
+        for (int ix = 0; ix < data.coarseCells; ++ix)
+            data.coarseHeights[(size_t)iz * data.coarseCells + ix] =
+                heightAt(-kHalfSize + (float)ix * Heightmap::kSpacing, -kHalfSize + (float)iz * Heightmap::kSpacing);
+    return data;
+}
+
+MeshData Terrain::buildShadowMesh() const {
+    // 5 m Raster über das feine Gebiet: genug für Schatten von Hügeln (Bäume und Figuren haben eigene Geometrie)
+    constexpr float kStep = 5.0f;
+    const int cells = (int)(2.0f * kDetailHalfSize / kStep);
+    const int stride = cells + 1;
+    MeshData mesh;
+    mesh.vertices.resize((size_t)stride * stride);
+    for (int iz = 0; iz < stride; ++iz)
+        for (int ix = 0; ix < stride; ++ix) {
+            const float x = -kDetailHalfSize + (float)ix * kStep, z = -kDetailHalfSize + (float)iz * kStep;
+            mesh.vertices[(size_t)iz * stride + ix] = {.position = {x, heightAt(x, z), z}, .normal = {0, 1, 0}};
+        }
     mesh.indices.reserve((size_t)cells * cells * 6);
     for (int iz = 0; iz < cells; ++iz)
         for (int ix = 0; ix < cells; ++ix) {

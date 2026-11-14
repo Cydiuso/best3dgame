@@ -43,6 +43,12 @@ const uint32_t kLeavesFragRtSpv[] = {
 const uint32_t kLeavesFragSmSpv[] = {
 #include "leaves.frag.sm.inc"
 };
+const uint32_t kFarVertSpv[] = {
+#include "treefar.vert.inc"
+};
+const uint32_t kFarFragSpv[] = {
+#include "treefar.frag.inc"
+};
 
 const VkVertexInputBindingDescription kBindings[] = {
     {.binding = 0, .stride = (uint32_t)sizeof(Vertex), .inputRate = VK_VERTEX_INPUT_RATE_VERTEX},
@@ -80,6 +86,26 @@ void TreeRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout
     desc.fragmentSpirv = shaderFor(target.shadows, kLeavesFragSpv, kLeavesFragSmSpv, kLeavesFragRtSpv);
     desc.alphaToCoverage = true;
     leafPipeline_ = createGraphicsPipeline(device, desc);
+
+    // Ferne Bäume: Instanzen fest (alle Bäume), dazu je Frame ein Byte je Baum (ausblenden)
+    const VkVertexInputBindingDescription farBindings[] = {
+        {.binding = 0, .stride = (uint32_t)sizeof(FarTree), .inputRate = VK_VERTEX_INPUT_RATE_INSTANCE},
+        {.binding = 1, .stride = 1, .inputRate = VK_VERTEX_INPUT_RATE_INSTANCE},
+    };
+    const VkVertexInputAttributeDescription farAttributes[] = {
+        {.location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = 0},
+        {.location = 1, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = 16},
+        {.location = 2, .binding = 1, .format = VK_FORMAT_R8_UINT, .offset = 0},
+    };
+    farPipeline_ = createGraphicsPipeline(device, {
+        .vertexSpirv = kFarVertSpv,
+        .fragmentSpirv = kFarFragSpv,
+        .layout = sceneLayout,
+        .target = target,
+        .vertexInput = {farBindings, farAttributes},
+        .depthTest = true,
+        .depthWrite = true,
+    });
 }
 
 void TreeRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat) {
@@ -104,11 +130,14 @@ void TreeRenderer::destroyPipelines(VkDevice device) {
     vkDestroyPipeline(device, leafPipeline_, nullptr);
     vkDestroyPipeline(device, barkShadowPipeline_, nullptr);
     vkDestroyPipeline(device, leafShadowPipeline_, nullptr);
-    barkPipeline_ = leafPipeline_ = barkShadowPipeline_ = leafShadowPipeline_ = VK_NULL_HANDLE;
+    vkDestroyPipeline(device, farPipeline_, nullptr);
+    barkPipeline_ = leafPipeline_ = barkShadowPipeline_ = leafShadowPipeline_ = farPipeline_ = VK_NULL_HANDLE;
 }
 
 void TreeRenderer::destroy(VkDevice device) {
     destroyMesh(device, mesh_);
+    destroyBuffer(device, farTrees_);
+    farHidden_.destroy(device);
     for (DynamicBuffer& b : instanceBuffers_) b.destroy(device);
     destroyPipelines(device);
 }
@@ -116,10 +145,66 @@ void TreeRenderer::destroy(VkDevice device) {
 void TreeRenderer::upload(const VulkanContext& ctx, const TreeData& data) {
     vkDeviceWaitIdle(ctx.device());
     destroyMesh(ctx.device(), mesh_);
+    destroyBuffer(ctx.device(), farTrees_);
     mesh_ = uploadMesh(ctx, data.mesh);
     models_ = data.models;
     trees_ = data.trees;
     buckets_.assign(models_.size() * kTreeLodCount * kPartCount, {});
+
+    // Raster: Zellen um alle Bäume, je Zelle die Bäume darin und ihre Höhe (Fuß bis Wipfel)
+    float extent = 0;
+    for (const TreePlacement& t : trees_) extent = std::max({extent, std::abs(t.x), std::abs(t.z)});
+    gridSide_ = std::max(1, (int)std::ceil((extent + 1.0f) * 2.0f / kCell));
+    gridHalf_ = (float)gridSide_ * kCell * 0.5f;
+    cells_.assign((size_t)gridSide_ * gridSide_, {});
+    auto cellOf = [&](const TreePlacement& t) {
+        const int cx = std::clamp((int)std::floor((t.x + gridHalf_) / kCell), 0, gridSide_ - 1);
+        const int cz = std::clamp((int)std::floor((t.z + gridHalf_) / kCell), 0, gridSide_ - 1);
+        return (size_t)cz * gridSide_ + cx;
+    };
+    for (const TreePlacement& t : trees_) ++cells_[cellOf(t)].count;
+    uint32_t first = 0;
+    for (Cell& c : cells_) {
+        c.first = first;
+        first += c.count;
+        c.count = 0;
+        c.lo = 1e9f;
+        c.hi = -1e9f;
+    }
+    cellTrees_.resize(trees_.size());
+    for (size_t i = 0; i < trees_.size(); ++i) {
+        const TreePlacement& t = trees_[i];
+        Cell& c = cells_[cellOf(t)];
+        cellTrees_[c.first + c.count++] = (uint32_t)i;
+        const TreeModelRanges& m = models_[t.model];
+        c.lo = std::min(c.lo, t.y - 1.0f);
+        c.hi = std::max(c.hi, t.y + (m.height + m.boundRadius) * t.scale); // auch gekippt/fallend noch darin
+    }
+
+    // Ferne Bäume: alle fest im GPU-Speicher
+    std::vector<FarTree> far;
+    far.reserve(trees_.size());
+    for (const TreePlacement& t : trees_) {
+        const TreeModelRanges& m = models_[t.model];
+        far.push_back({t.x, t.y, t.z, m.height * t.scale, m.crownRadius * t.scale, (float)m.species, t.tint, 0});
+    }
+    if (!far.empty())
+        farTrees_ = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, std::as_bytes(std::span(far)));
+}
+
+void TreeRenderer::recordFar(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot,
+                             const TreeMotionTable& motions) {
+    if (!farTrees_.buffer) return;
+    // Bewegte Bäume (gefällt, fallend, nachwachsend) nicht als Bild: das zeigte sie aufrecht und ganz
+    hiddenScratch_.assign(trees_.size(), 0);
+    for (size_t i = 0; i < trees_.size(); ++i)
+        if (motions.find(i)) hiddenScratch_[i] = 1;
+    VkBuffer hidden = farHidden_.upload(ctx, frameSlot, std::as_bytes(std::span(hiddenScratch_)));
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, farPipeline_);
+    const VkBuffer buffers[] = {farTrees_.buffer, hidden};
+    const VkDeviceSize offsets[] = {0, 0};
+    vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
+    vkCmdDraw(cmd, 6, (uint32_t)trees_.size(), 0, 0);
 }
 
 void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Mat4& viewProj,
@@ -129,10 +214,23 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
     if (pass == TreePass::Main) drawn_[0] = drawn_[1] = 0;
     if (mesh_.indexCount == 0 || trees_.empty()) return;
 
-    // Sichtbare Bäume einsammeln und nach Modell, Stufe und Teil sortieren
+    // Sichtbare Bäume einsammeln und nach Modell, Stufe und Teil sortieren; nur in den Rasterzellen um die Kamera
     const Frustum frustum(viewProj);
     for (auto& b : buckets_) b.clear();
-    for (size_t i = 0; i < trees_.size(); ++i) {
+    const int cx0 = std::max(0, (int)std::floor((cameraPosition.x - maxDistance + gridHalf_) / kCell));
+    const int cx1 = std::min(gridSide_ - 1, (int)std::floor((cameraPosition.x + maxDistance + gridHalf_) / kCell));
+    const int cz0 = std::max(0, (int)std::floor((cameraPosition.z - maxDistance + gridHalf_) / kCell));
+    const int cz1 = std::min(gridSide_ - 1, (int)std::floor((cameraPosition.z + maxDistance + gridHalf_) / kCell));
+    for (int cz = cz0; cz <= cz1; ++cz)
+    for (int cx = cx0; cx <= cx1; ++cx) {
+    const Cell& cell = cells_[(size_t)cz * gridSide_ + cx];
+    if (cell.count == 0) continue;
+    // Zelle um die Kronenbreite vergrößert (Bäume ragen über ihre Zelle hinaus)
+    const Vec3 lo{-gridHalf_ + (float)cx * kCell - 12.0f, cell.lo, -gridHalf_ + (float)cz * kCell - 12.0f};
+    const Vec3 hi{lo.x + kCell + 24.0f, cell.hi, lo.z + kCell + 24.0f};
+    if (!frustum.boxVisible(lo, hi)) continue;
+    for (uint32_t k = cell.first; k < cell.first + cell.count; ++k) {
+        const size_t i = cellTrees_[k];
         const TreePlacement& t = trees_[i];
         const TreeMotion* motion = motions.find(i);
         const TreeModelRanges& m = models_[t.model];
@@ -145,6 +243,9 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
         const float dist = length(foot - cameraPosition);
         if (dist - radius > maxDistance) continue;
         if (!frustum.sphereVisible(center, radius)) continue;
+        // Im Hauptbild ab kFarStart ausblenden: dort übernimmt das ferne Bild (Rastermuster, kein Springen)
+        const float farFade = pass == TreePass::Main && !motion ? 1.0f - smoothstep(kFarStart, kMaxDistance, dist) : 1.0f;
+        if (farFade <= 0.0f) continue;
 
         const float share = 1.0f - std::clamp((dist - (kLodDistance - kLodBand * 0.5f)) / kLodBand, 0.0f, 1.0f);
         auto add = [&](Part part, float tilt, float fade) {
@@ -158,11 +259,12 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
             }
         };
         if (!motion) {
-            add(kWhole, 0.0f, 1.0f);
+            add(kWhole, 0.0f, farFade);
             continue;
         }
         if (motion->crown) add(motion->stump ? kUpper : kWhole, motion->tilt, motion->fade);
         if (motion->stump) add(kStumpOnly, 0.0f, 1.0f);
+    }
     }
 
     instances_.clear();

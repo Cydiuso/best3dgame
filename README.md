@@ -113,6 +113,14 @@ in seinem Lager wiederbelebt. Lokal und online gibt es je einen; online verschwi
 lässt er sich weiterlaufen lassen und wieder anhalten. Online gilt der Schalter für alle Spieler; oben links steht
 „Debug: NPC angehalten“, solange er still steht.
 
+### Die Welt
+
+Ein bewaldetes Tal von gut 2 × 2 km mit dem Teich in der Mitte, ringsum Berge bis knapp 2 km hoch – Grate,
+Schneefelder, Wälder an den unteren Hängen –, sichtbar bis zum Horizont (etwa 8 km). Alles entsteht aus dem Seed;
+Spiel und Server rechnen dasselbe. Steile Hänge (über ~42°) kommt man nicht hinauf, an flacheren Stellen schon.
+Über dem Tal ziehen Wolken; die Bewölkung wechselt etwa alle Viertelstunde zwischen klar und bedeckt (für alle
+Spieler gleich), Wolken werfen Schatten.
+
 ### Tag und Nacht
 
 Die Sonne wandert: ein Durchlauf dauert 20 Minuten (15 min Tag von 6 bis 20 Uhr, 5 min Nacht). Morgens und
@@ -125,8 +133,9 @@ Blätter, tagsüber fliegen Vogelschwärme vorbei, über der Wiese gaukeln Schme
 nachts leuchten Glühwürmchen. Alles ergibt sich aus Ort und Serverzeit – andere Spieler sehen dasselbe, ohne dass
 dafür etwas übertragen wird.
 
-**Debug-Leiste (F2):** schmal am rechten Rand, das Spiel läuft sichtbar weiter. Darin Uhrzeit und Mondphase als
-Schieberegler, Zeit anhalten (alles online für alle Spieler), NPC anhalten (F9), Kamera-Koordinaten (F3) und
+**Debug-Leiste (F2):** schmal am rechten Rand, das Spiel läuft sichtbar weiter. Darin Uhrzeit, Mondphase und
+Bewölkung als Schieberegler, Wetter fest oder wechselnd, Zeit anhalten (alles online für alle Spieler), NPC anhalten
+(F9), Kamera-Koordinaten (F3) und
 Schweben (F4) und Ambiente an/aus (mit der Zahl der Teilchen im Bild).
 F2 oder Esc schließt sie wieder.
 
@@ -160,7 +169,7 @@ Adressen, die deine Freunde unter „Server“ eintragen:
 | Leertaste        | springen (kostet Ausdauer)                   |
 | Linksklick       | angreifen bzw. Baum fällen (gehalten: immer wieder) |
 | 1 – 6            | Schnellleiste: Gegenstand anlegen            |
-| F2               | Debug-Leiste (Uhrzeit, Mond, NPC, Kamera)    |
+| F2               | Debug-Leiste (Uhrzeit, Mond, Wolken, NPC)    |
 | F3 / F4 / F9     | Debug: Koordinaten / Schweben / NPC anhalten |
 | C                | Charakter: Ausrüstung und Tasche             |
 | Tab              | Spielerliste (online)                        |
@@ -224,6 +233,7 @@ npm start            # -> http://127.0.0.1:8190/
 --aa 1|2|4              MSAA                      --shadows 0|1|2      Schatten aus/Raytracing/Shadow Maps
 --reflections 0|1|2     Wasserspiegelung aus/einfach/hoch    --no-ambience   ohne Nebel, Laub, Vögel, Insekten
 --time STUNDEN          Uhrzeit (z. B. 22.5)      --moon PHASE         Mondphase 0..1 (0.5 Vollmond)
+--clouds B              Bewölkung 0..1 fest, -1 = Wetter wechselt
                         (online: beim Server einstellen, wie mit der Debug-Leiste)
 --novsync               Bildrate nicht begrenzen  --key HEX32          Spielerschlüssel
 --pos X Z               Startposition             --view YAW PITCH     Blickrichtung
@@ -246,13 +256,13 @@ src/math/       Vektoren/Matrizen, Rauschen, Zufall
 src/platform/   Fenster, Eingabe und Tonausgabe: Window.cpp/AudioDevice.cpp (Win32/WASAPI), *Sdl.cpp (Linux/SDL3)
 src/audio/      Mischpult (räumlicher Klang), prozedurale Klänge, WAV-Dateien
 src/net/        UDP-Sockets, Protokoll, Client-Verbindung
-src/world/      Welt aus dem Seed (Gelände, Bäume, Gras), Bäumefällen, Tageszeit        } gemeinsam mit
+src/world/      Welt aus dem Seed (Gelände, Berge, Bäume, Gras), Bäumefällen, Tageszeit } gemeinsam mit
 src/rules/      Spielregeln: Bewegung, Kampf, Ausrüstung, Fraktionen, Rassen, NPC-KI    } dem Server
 src/game/       Spiel: Hauptschleife, Menüs, Spieler, Vorhersage, Ton-Ereignisse
 src/ui/         Oberflächen-Bausteine, Charakteransicht, Gegenstandssymbole
 src/models/     prozedurale Modelle (Figuren, Bäume)
 src/effects/    rein optische Effekte (Kampf, fallende Bäume)
-src/renderer/   Vulkan-Renderer: vulkan/ (Grundlagen), passes/ (Gelände, Bäume, Gras, Himmel, Figuren, HUD),
+src/renderer/   Vulkan-Renderer: vulkan/ (Grundlagen), passes/ (Gelände, Bäume, Gras, Himmel, Wolken, Figuren, HUD),
                 lighting/ (Schatten per Raytracing oder Shadow Maps, Wasserspiegelung), overlay/ (2D-Text)
 src/server/     dedizierter Server und Speichern der Welten
 shaders/        GLSL-Shader (werden in das Programm einkompiliert)

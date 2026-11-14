@@ -52,15 +52,18 @@ inline Mat4 operator*(const Mat4& a, const Mat4& b) {
     return c;
 }
 
-// Perspektive für den Vulkan-Clipspace (Y nach unten, Tiefe 0..1)
+// Perspektive für den Vulkan-Clipspace (Y nach unten) mit umgekehrter Tiefe ("Reversed-Z"): 1 = Nahebene,
+// 0 = Fernebene. Mit Gleitkomma-Tiefenpuffer bleibt die Genauigkeit so bis in viele km gleichmäßig gut (bei 0..1 lägen
+// fast alle Werte dicht bei 1, ferne Berge würden flimmern). Tiefentest daher "größer gewinnt" (Pipeline.cpp),
+// Tiefenpuffer werden mit 0 gelöscht. Zurück in Meter: viewDepth() in den Shadern.
 inline Mat4 perspectiveVk(float fovYRad, float aspect, float zNear, float zFar) {
     float f = 1.0f / std::tan(fovYRad * 0.5f);
     Mat4 p;
     p.m[0]  = f / aspect;
     p.m[5]  = -f;
-    p.m[10] = zFar / (zNear - zFar);
+    p.m[10] = zNear / (zFar - zNear);
     p.m[11] = -1.0f;
-    p.m[14] = zNear * zFar / (zNear - zFar);
+    p.m[14] = zNear * zFar / (zFar - zNear);
     return p;
 }
 

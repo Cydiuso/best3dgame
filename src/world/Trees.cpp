@@ -8,9 +8,12 @@
 
 namespace {
 
-constexpr float kForestHalfSize = 190.0f; // Bäume von -190 bis +190 m
+constexpr float kForestHalfSize = 190.0f; // Kern: Bäume von -190 bis +190 m wie seit jeher (Tests kennen sie)
+constexpr float kValleyHalfSize = 1240.0f; // im ganzen Tal (feines Gelände-Gitter) bis ±1240 m
 constexpr float kCellSize = 7.0f;         // pro Zelle höchstens ein Baum
 constexpr float kSpawnClearRadius = 12.0f;
+constexpr float kTreeLine = 380.0f;       // m: darüber wachsen keine (gezeichneten) Bäume mehr
+constexpr float kMaxSlopeNormalY = 0.82f; // steilere Hänge (über ~35°) bleiben frei
 
 } // namespace
 
@@ -55,6 +58,32 @@ std::vector<Tree> placeTrees(const Terrain& terrain, uint32_t seed) {
             // eigener Hash statt rng: die Verteilung oben bleibt so unverändert
             const float variant = hashToUnit((int32_t)std::floor(x * 16.0f), (int32_t)std::floor(z * 16.0f), seed + 300);
             trees.push_back(makeTree(terrain, type, x, z, scale, rotation, variant));
+        }
+    }
+
+    // Übriges Tal: dieselben Regeln, aber jede Zelle mit eigenem Zufall (aus ihren Koordinaten) – der Kern oben
+    // bleibt so unverändert. Dazu Baumgrenze und keine Bäume an Steilhängen.
+    const int valleyCells = (int)(2.0f * kValleyHalfSize / kCellSize);
+    for (int cz = 0; cz < valleyCells; ++cz) {
+        for (int cx = 0; cx < valleyCells; ++cx) {
+            const float cellX = -kValleyHalfSize + (float)cx * kCellSize, cellZ = -kValleyHalfSize + (float)cz * kCellSize;
+            if (cellX >= -kForestHalfSize - kCellSize && cellX < kForestHalfSize && cellZ >= -kForestHalfSize - kCellSize &&
+                cellZ < kForestHalfSize)
+                continue; // Kern (oben)
+            Random cell(((uint64_t)(uint32_t)cx << 32 | (uint32_t)cz) ^ ((uint64_t)seed << 20) ^ 0x7EE5u);
+            const float x = cellX + cell.uniform() * kCellSize, z = cellZ + cell.uniform() * kCellSize;
+            if (std::abs(x) < kForestHalfSize && std::abs(z) < kForestHalfSize) continue; // gehört zum Kern
+            const float density = fbm(x * 0.01f, z * 0.01f, 3, seed + 100);
+            const float chance = smoothstep(0.42f, 0.62f, density) * 0.75f + 0.04f;
+            if (cell.uniform() > chance) continue;
+            if (terrain.heightAt(x, z) > kTreeLine || terrain.normalAt(x, z, 2.0f).y < kMaxSlopeNormalY) continue;
+            const TreeType type =
+                valueNoise(x * 0.02f, z * 0.02f, seed + 200) > 0.5f ? TreeType::Conifer : TreeType::Broadleaf;
+            const float scale = cell.range(0.8f, 1.35f);
+            const float rotation = cell.range(0.0f, 2.0f * kPi);
+            const float variant = hashToUnit((int32_t)std::floor(x * 16.0f), (int32_t)std::floor(z * 16.0f), seed + 300);
+            trees.push_back(makeTree(terrain, type, x, z, scale, rotation, variant));
+            if (trees.size() >= 65000) return trees; // Baum-Nummern sind im Netz uint16
         }
     }
     return trees;

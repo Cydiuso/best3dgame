@@ -37,9 +37,11 @@ public:
     // Baut Figuren-BLAS und TLAS für diesen Frame; vor vkCmdBeginRendering aufzeichnen. Der Slot muss frei sein
     // (Fence des Frames abgewartet).
     // Von dynamicObjects werfen nur die ersten shadowIndexCount Indizes Schatten (dahinter z. B. die Axt vor der
-    // eigenen Kamera).
+    // eigenen Kamera). Bäume nur bis kTreeRange um camera: weiter weg wirft ein Baum nur noch Pixel-Schatten, und
+    // zehntausende Instanzen kosteten beim Bauen jedes Frames viele Millisekunden.
+    static constexpr float kTreeRange = 300.0f;
     void build(const VulkanContext& ctx, VkCommandBuffer cmd, int slot, const MeshData* dynamicObjects,
-               size_t shadowIndexCount, const TreeMotionTable& motions);
+               size_t shadowIndexCount, const TreeMotionTable& motions, const Vec3& camera);
     VkDescriptorSet descriptorSet(int slot) const { return slots_[slot].set; }
 
 private:
@@ -73,7 +75,7 @@ private:
                                 const std::vector<uint32_t>& primitiveCounts);
     void        buildDynamicBlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const MeshData& mesh,
                                  size_t indexCount);
-    void        buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, bool withDynamic,
+    void        buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const Vec3& camera, bool withDynamic,
                           const TreeMotionTable& motions);
     void        updateDescriptors(VkDevice device, Slot& s);
     VkDeviceSize alignScratch(VkDeviceSize size) const { return size + scratchAlignment_; }

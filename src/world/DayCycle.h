@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include <string>
 
 // Tag und Nacht. Die Uhr führt der Server (lokal das Spiel) und schickt sie mit jedem Snapshot; alle sehen also
@@ -14,6 +16,7 @@ struct WorldClock {
     float time = 60.0f;      // s seit Sonnenaufgang, 0..kCycleSeconds (Start: Vormittag)
     float moonPhase = 0.5f;  // 0 = Neumond, 0,25 = zunehmender Halbmond, 0,5 = Vollmond, 0,75 = abnehmend
     bool  stopped = false;   // Debug: Zeit angehalten (Sonne und Mond stehen still)
+    float clouds = -1.0f;    // Debug: feste Bewölkung 0..1; < 0 = das Wetter wechselt von selbst (weatherClouds)
 
     // Läuft dt Sekunden weiter (außer angehalten); bricht dabei die Nacht an, rückt die Mondphase vor
     void advance(float dt);
@@ -31,3 +34,11 @@ WorldClock  clockAtHours(float hours, float moonPhase);
 std::string clockText(const WorldClock& clock);  // "14:30"
 std::string moonPhaseName(float phase);           // "Vollmond", "zunehmend", ...
 float       moonIllumination(float phase);         // beleuchteter Anteil der Scheibe, 0 (Neumond) .. 1 (Vollmond)
+
+// Wetter: Bewölkung 0 (klar) .. 1 (bedeckt) zur Serverzeit in s (für alle Spieler gleich, ohne Netzwerk). Wechselt
+// in Phasen von etwa einer Viertelstunde zwischen klar, locker und dicht bewölkt.
+float       weatherClouds(double serverSeconds, uint32_t seed);
+// Bewölkung, die gerade gilt: die feste aus der Debug-Leiste oder das Wetter
+inline float cloudCover(const WorldClock& clock, double serverSeconds, uint32_t seed) {
+    return clock.clouds >= 0.0f ? clock.clouds : weatherClouds(serverSeconds, seed);
+}

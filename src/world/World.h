@@ -9,10 +9,12 @@
 #include "world/Trees.h"
 #include "renderer/GrassData.h"
 
+struct TerrainData;
+
 // Die Spielwelt: Gelände, Teich, Bäume und Gras. Wird aus einem Seed deterministisch erzeugt.
 class World {
 public:
-    static constexpr float kPlayerLimit = 160.0f; // Spieler bleibt in -160..160 m
+    static constexpr float kPlayerLimit = 1200.0f; // Spieler bleibt in -1200..1200 m (im feinen Gelände-Gitter)
 
     // testLayout: Bäume an festen Stellen statt aus dem Seed (Testwelt, nur im lokalen Spiel – ein Server
     // kennt sie nicht)
@@ -24,13 +26,22 @@ public:
     // Schiebt einen Kreis (Spieler) aus Hindernissen heraus
     void resolveCollision(Vec3& position, float radius) const;
 
-    MeshData  buildTerrainMesh() const;
+    TerrainData buildTerrainData() const;      // Höhen für den Gelände-Renderer
+    MeshData  buildTerrainShadowMesh() const;  // grobes Mesh des Tals (Raytracing-Schatten)
     MeshData  buildWaterMesh() const;
-    GrassData buildGrass() const;
+    const OcclusionMap& occlusion() const { return occlusion_; } // Abdunklung unter Kronen (Gras, Gelände)
 
 private:
-    uint32_t          seed_;
-    Terrain           terrain_;
-    std::vector<Tree> trees_;
-    OcclusionMap      occlusion_; // Abdunklung unter den Baumkronen
+    // Raster für die Kollision: je kGridCell-m-Zelle die Bäume darin (zehntausende Bäume – nicht alle prüfen)
+    static constexpr float kGridCell = 16.0f;
+    void        buildTreeGrid();
+    static void pushOutOfTree(const Tree& t, Vec3& position, float radius);
+
+    uint32_t              seed_;
+    Terrain               terrain_;
+    std::vector<Tree>     trees_;
+    OcclusionMap          occlusion_; // Abdunklung unter den Baumkronen
+    int                   gridSide_ = 0;
+    std::vector<uint32_t> gridStart_; // Zelle i: Bäume gridTrees_[gridStart_[i] .. gridStart_[i+1])
+    std::vector<uint32_t> gridTrees_;
 };

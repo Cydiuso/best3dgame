@@ -73,3 +73,24 @@ Environment environmentAt(const WorldClock& clock) {
     env.night = 1.0f - smoothstep(-0.2f, 0.02f, sunHeight);
     return env;
 }
+
+void applyClouds(Environment& env, float cover, double serverSeconds) {
+    env.cloudCover = cover;
+    // Wind in Wolkenhöhe: 10 m/s in Windrichtung (wie Bäume und Gras, src/effects/Ambience.cpp). Nach 200 km beginnt
+    // die Verschiebung von vorn, sonst würde sie für Gleitkommazahlen zu groß (einmal in gut 5 Stunden ein Sprung).
+    const double travel = std::fmod(serverSeconds * 10.0, 200000.0);
+    const Vec3 wind = normalize(Vec3{0.8f, 0.0f, 0.5f});
+    env.cloudOffsetX = -(float)travel * wind.x; // das Wolkenmuster wandert so in Windrichtung
+    env.cloudOffsetZ = -(float)travel * wind.z;
+
+    // Bedeckt: Sonne gedämpft, Himmel und Umlicht grauer und flacher
+    const float overcast = smoothstep(0.45f, 1.0f, cover);
+    auto grey = [&](const Vec3& c, float amount) {
+        const float luma = 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z;
+        return mix(c, Vec3{luma, luma, luma} * 1.05f, amount);
+    };
+    env.lightColor = env.lightColor * (1.0f - 0.55f * overcast);
+    env.horizonColor = grey(env.horizonColor, 0.55f * overcast);
+    env.zenithColor = grey(env.zenithColor, 0.6f * overcast) * (1.0f - 0.2f * overcast);
+    env.ambientSky = grey(env.ambientSky, 0.4f * overcast) * (1.0f + 0.15f * overcast);
+}

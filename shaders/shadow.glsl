@@ -20,7 +20,7 @@ vec3 treeVertexColor(uint index) {
 }
 
 // 1 = Sonne sichtbar, 0 = im Schatten. tMin überspringt die eigene Oberfläche (Ungenauigkeiten, Wind).
-float sunVisibility(vec3 p, vec3 n, float tMin) {
+float sunVisibilityRaw(vec3 p, vec3 n, float tMin) {
     vec3 l = scene.sunDir.xyz;
     vec3 origin = p + n * (dot(n, l) >= 0.0 ? 0.03 : -0.03);
 
@@ -64,7 +64,7 @@ vec4 cascadeCoords(int c, vec3 q, float marginTexel) {
 // 1 = Sonne sichtbar, 0 = im Schatten (weiche Kante aus mehreren Vergleichen). Wie beim Raytracing beginnt der
 // Test erst tMin vom Punkt entfernt Richtung Sonne; dazu ein kleiner Versatz entlang der Normalen gegen
 // Streifen auf schrägen Flächen ("Shadow Acne").
-float sunVisibility(vec3 p, vec3 n, float tMin) {
+float sunVisibilityRaw(vec3 p, vec3 n, float tMin) {
     vec3 l = scene.sunDir.xyz;
     for (int c = 0; c < 3; ++c) {
         float texel = uCascades.texel[c];
@@ -94,7 +94,7 @@ float sunVisibility(vec3 p, vec3 n, float tMin) {
 // das Laub flackert. Gemittelt ändert sich der Wert nur langsam; die Krone wirkt innen trotzdem dunkler.
 // Bevorzugt die mittlere Kaskade (~6-10 cm pro Pixel): die Scheibe ist dort nur wenige Pixel groß, 9 Abfragen reichen.
 const float kLeafShadowRadius = 0.4; // m
-float sunVisibilitySoft(vec3 p, vec3 n, float tMin) {
+float sunVisibilitySoftRaw(vec3 p, vec3 n, float tMin) {
     vec3 l = scene.sunDir.xyz;
     const int order[3] = int[3](1, 0, 2);
     for (int i = 0; i < 3; ++i) {
@@ -118,12 +118,16 @@ float sunVisibilitySoft(vec3 p, vec3 n, float tMin) {
     return 1.0;
 }
 #else
-float sunVisibility(vec3 p, vec3 n, float tMin) { return 1.0; }
+float sunVisibilityRaw(vec3 p, vec3 n, float tMin) { return 1.0; }
 #endif
 
 #ifndef MAP_SHADOWS
 // Ohne Shadow Maps gibt es kein Pixelraster, das flackern könnte: gleiche Abfrage wie sonst
-float sunVisibilitySoft(vec3 p, vec3 n, float tMin) { return sunVisibility(p, n, tMin); }
+float sunVisibilitySoftRaw(vec3 p, vec3 n, float tMin) { return sunVisibilityRaw(p, n, tMin); }
 #endif
+
+// Gemeinsame Schnittstelle: Sonne (bzw. Mond) bei p sichtbar? Schatten von Bäumen/Figuren/Gelände und von Wolken
+float sunVisibility(vec3 p, vec3 n, float tMin) { return sunVisibilityRaw(p, n, tMin) * cloudShade(p); }
+float sunVisibilitySoft(vec3 p, vec3 n, float tMin) { return sunVisibilitySoftRaw(p, n, tMin) * cloudShade(p); }
 
 #endif

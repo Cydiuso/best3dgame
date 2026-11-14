@@ -100,7 +100,10 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
         .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
         .depthTestEnable = desc.depthTest ? VK_TRUE : VK_FALSE,
         .depthWriteEnable = desc.depthWrite ? VK_TRUE : VK_FALSE,
-        .depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL,
+        // Kamera-Bilder: umgekehrte Tiefe (perspectiveVk, 1 = nah), also gewinnt der größere Wert. Reine
+        // Tiefen-Ziele sind die Shadow Maps mit normaler Orthoprojektion (0 = zur Sonne hin): dort der kleinere.
+        .depthCompareOp = desc.target.color == VK_FORMAT_UNDEFINED ? VK_COMPARE_OP_LESS_OR_EQUAL
+                                                                   : VK_COMPARE_OP_GREATER_OR_EQUAL,
     };
 
     const VkColorComponentFlags rgba =
@@ -108,9 +111,10 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
     const VkPipelineColorBlendAttachmentState blend =
         desc.alphaBlend ? VkPipelineColorBlendAttachmentState{
                               .blendEnable = VK_TRUE,
-                              .srcColorBlendFactor = desc.premultipliedAlpha ? VK_BLEND_FACTOR_ONE
-                                                                            : VK_BLEND_FACTOR_SRC_ALPHA,
-                              .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+                              .srcColorBlendFactor = desc.premultipliedAlpha || desc.transmittanceBlend ? VK_BLEND_FACTOR_ONE
+                                                                                                : VK_BLEND_FACTOR_SRC_ALPHA,
+                              .dstColorBlendFactor = desc.transmittanceBlend ? VK_BLEND_FACTOR_SRC_ALPHA
+                                                                             : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
                               .colorBlendOp = VK_BLEND_OP_ADD,
                               .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
                               .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,

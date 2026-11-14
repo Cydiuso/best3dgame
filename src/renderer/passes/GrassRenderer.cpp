@@ -56,7 +56,7 @@ void GrassRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
 }
 
 void GrassRenderer::destroy(VkDevice device) {
-    destroyBuffer(device, instances_);
+    instances_.destroy(device);
     destroyPipelines(device);
 }
 
@@ -65,20 +65,22 @@ void GrassRenderer::destroyPipelines(VkDevice device) {
     pipeline_ = VK_NULL_HANDLE;
 }
 
-void GrassRenderer::upload(const VulkanContext& ctx, const GrassData& data) {
-    vkDeviceWaitIdle(ctx.device());
-    destroyBuffer(ctx.device(), instances_);
-    chunks_ = data.chunks;
-    if (!data.instances.empty())
-        instances_ = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, std::as_bytes(std::span(data.instances)));
+void GrassRenderer::setData(const GrassData& data) {
+    data_ = data;
+    ++version_;
 }
 
-void GrassRenderer::record(VkCommandBuffer cmd, const Camera& camera, float maxDistance) const {
-    if (!instances_.buffer) return;
+void GrassRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Camera& camera,
+                           float maxDistance) {
+    if (data_.instances.empty()) return;
+    if (slotVersion_[frameSlot] != version_) { // neuer Stand: in den Puffer dieses Slots laden
+        slotBuffer_[frameSlot] = instances_.upload(ctx, frameSlot, std::as_bytes(std::span(data_.instances)));
+        slotVersion_[frameSlot] = version_;
+    }
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     const VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(cmd, 0, 1, &instances_.buffer, &offset);
+    vkCmdBindVertexBuffers(cmd, 0, 1, &slotBuffer_[frameSlot], &offset);
 
     const float camX = camera.position.x, camZ = camera.position.z;
     const Vec3 forward = forwardFromYawPitch(camera.yaw, 0.0f);
@@ -91,7 +93,7 @@ void GrassRenderer::record(VkCommandBuffer cmd, const Camera& camera, float maxD
         runCount = 0;
     };
 
-    for (const GrassChunk& c : chunks_) {
+    for (const GrassChunk& c : data_.chunks) {
         // Abstand der Kamera zum Rechteck
         float dx = std::max({c.minX - camX, 0.0f, camX - c.maxX});
         float dz = std::max({c.minZ - camZ, 0.0f, camZ - c.maxZ});

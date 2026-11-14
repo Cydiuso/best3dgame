@@ -36,4 +36,13 @@ struct Frustum {
             if (p[0] * c.x + p[1] * c.y + p[2] * c.z + p[3] < -radius) return false;
         return true;
     }
+
+    // Achsenparalleler Quader lo..hi: unsichtbar, wenn seine am weitesten "innen" liegende Ecke hinter einer Ebene ist
+    bool boxVisible(const Vec3& lo, const Vec3& hi) const {
+        for (const auto& p : planes) {
+            const float x = p[0] >= 0 ? hi.x : lo.x, y = p[1] >= 0 ? hi.y : lo.y, z = p[2] >= 0 ? hi.z : lo.z;
+            if (p[0] * x + p[1] * y + p[2] * z + p[3] < 0) return false;
+        }
+        return true;
+    }
 };

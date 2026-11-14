@@ -25,12 +25,13 @@ endif()
 # --- Shader -> SPIR-V als Zahlenliste (<name>.inc), wird direkt in die exe einkompiliert ---
 set(SHADERS
   sky.vert     sky.frag
-  world.vert   terrain.frag   water.frag   character.frag
-  tree.vert    bark.frag      leaves.frag
+  world.vert   terrain.vert   terrain.frag   water.frag   character.frag
+  tree.vert    bark.frag      leaves.frag   treefar.vert   treefar.frag
   grass.vert   grass.frag
   hud.vert     hud.frag
   treeshadow.frag
   particle.vert  particle.frag
+  clouds.vert    clouds.frag    cloudcomposite.frag
 )
 # Diese gibt es zusätzlich mit Raytracing-Schatten (-DRAY_SHADOWS, <name>.rt.inc) und mit Shadow Maps
 # (-DMAP_SHADOWS, <name>.sm.inc)
@@ -123,6 +124,7 @@ set(COMMON_SOURCES
   src/rules/PlayerMovement.h
   src/rules/Race.cpp
   src/rules/Race.h
+  src/world/Heightmap.cpp
   src/world/Terrain.cpp
   src/world/Terrain.h
   src/world/Trees.cpp
@@ -200,6 +202,8 @@ set(SOURCES
   src/renderer/vulkan/DynamicBuffer.h
   src/renderer/Frustum.h
   src/renderer/passes/GrassRenderer.cpp
+  src/renderer/passes/TerrainRenderer.cpp
+  src/renderer/passes/CloudRenderer.cpp
   src/renderer/passes/ParticleRenderer.cpp
   src/renderer/passes/GrassRenderer.h
   src/renderer/overlay/Font.cpp
@@ -259,6 +263,7 @@ set(SOURCES
   src/game/RemotePlayers.h
   src/effects/TreeEffects.cpp
   src/effects/Ambience.cpp
+  src/game/GrassField.cpp
   src/effects/TreeEffects.h
   src/models/TreeModels.cpp
   src/models/TreeModels.h

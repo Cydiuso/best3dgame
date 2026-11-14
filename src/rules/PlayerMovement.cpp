@@ -16,6 +16,27 @@ constexpr float kJumpSpeed   = 7.0f;   // m/s -> Sprunghöhe v²/2g ≈ 1,2 m
 constexpr float kGroundSnap  = 0.4f;   // bergab am Boden bleiben, solange der Abstand kleiner ist
 constexpr float kBodyHeight  = 1.8f;   // m, für Überschneidung mit anderen Figuren und Stämmen
 constexpr float kStepUp      = 0.4f;   // m: so hohe Stämme werden einfach überstiegen (dickere: springen)
+constexpr float kSteepNormalY = 0.74f; // Normale flacher als das (Hang steiler als ~42°): nicht begehbar
+constexpr float kSlideSpeed  = 4.0f;   // m/s, so schnell rutscht man auf sehr steilem Hang hinab
+
+// Steile Hänge kommt man nicht hinauf: vom Schritt (mx, mz in m) fällt der Anteil bergauf weg – entlang des Hangs
+// und bergab geht es weiter. Wer auf so einem Hang steht, rutscht langsam hinab (je steiler, desto schneller).
+// Die Berge um das Tal sind so nur an flacheren Stellen zu ersteigen.
+void limitSlope(const Terrain& terrain, const Vec3& feet, float& mx, float& mz, float dt) {
+    const Vec3 n = terrain.normalAt(feet.x + mx, feet.z + mz, 0.5f);
+    if (n.y >= kSteepNormalY) return;
+    const float horizontal = std::sqrt(n.x * n.x + n.z * n.z);
+    if (horizontal < 1e-5f) return;
+    const float downX = n.x / horizontal, downZ = n.z / horizontal; // waagrechter Anteil der Normalen zeigt bergab
+    const float uphill = -(mx * downX + mz * downZ);
+    if (uphill > 0.0f) {
+        mx += downX * uphill;
+        mz += downZ * uphill;
+    }
+    const float slide = kSlideSpeed * dt * smoothstep(kSteepNormalY, kSteepNormalY - 0.15f, n.y);
+    mx += downX * slide;
+    mz += downZ * slide;
+}
 
 // Nächster Punkt der Stamm-Mittellinie zu (x, z), waagrecht gemessen; liefert den Punkt und den Abstand
 Vec3 closestOnLog(const LogCollider& log, float x, float z, float& distance) {
@@ -125,8 +146,11 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
 
     // Waagerecht bewegen, dann aus Baumstämmen herausschieben
     float sy = std::sin(s.yaw), cy = std::cos(s.yaw);
-    s.feet.x += (sy * s.velForward + cy * s.velRight) * dt;
-    s.feet.z += (-cy * s.velForward + sy * s.velRight) * dt;
+    float mx = (sy * s.velForward + cy * s.velRight) * dt;
+    float mz = (-cy * s.velForward + sy * s.velRight) * dt;
+    if (s.onGround) limitSlope(terrain, s.feet, mx, mz, dt);
+    s.feet.x += mx;
+    s.feet.z += mz;
     world.resolveCollision(s.feet, kRadius);
     resolveObstacles(s.feet, obstacles);
     s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);

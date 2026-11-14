@@ -25,6 +25,7 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 sunDisc;       // xyz = Richtung zur Sonne, w = Sichtbarkeit der Scheibe
     vec4 moon;          // xyz = Richtung zum Mond, w = Phase (0 Neumond, 0.5 Vollmond)
     vec4 moonVisible;   // x = Sichtbarkeit der Mondscheibe
+    vec4 clouds;        // x = Bedeckung 0..1, yz = Verschiebung durch den Wind (m)
 } light;
 
 // ---------------------------------------------------------------------------
@@ -104,10 +105,48 @@ vec3 skyColor(vec3 dir) {
     return col;
 }
 
+// Luftperspektive: Anteil Dunst zwischen Kamera und worldPos (0..1). Auf km-Entfernung deutlich, in Talhöhe dichter
+// als oben (Gipfel bleiben klarer, Täler verschwimmen) – exakt über die Strecke integriert, nicht nur am Endpunkt.
+// Dazu ein schwacher Nahdunst für Tiefe in der Nähe.
+float fogAmount(vec3 worldPos) {
+    vec3 cam = scene.cameraPosTime.xyz;
+    float d = length(worldPos - cam);
+    const float kDensity = 1.0 / 4000.0; // je m in Talhöhe: nach 4 km ~63 % Dunst
+    const float kFalloff = 1.0 / 800.0;  // alle 800 m höher nur noch gut ein Drittel so dicht
+    float camDensity = kDensity * exp(-max(cam.y, 0.0) * kFalloff);
+    float k = (worldPos.y - cam.y) * kFalloff;
+    float alongRay = abs(k) > 1e-3 ? (1.0 - exp(-k)) / k : 1.0; // mittlere Dichte entlang der Strecke
+    float haze = 1.0 - exp(-d * camDensity * alongRay);
+    float nearHaze = (1.0 - exp(-pow(d / 500.0, 2.0))) * 0.22;
+    return clamp(max(haze, nearHaze), 0.0, 1.0);
+}
+
 vec3 applyFog(vec3 col, vec3 worldPos) {
-    float d = length(worldPos - scene.cameraPosTime.xyz);
-    float f = 1.0 - exp(-pow(d / 150.0, 2.0));
-    return mix(col, scene.fogColor.rgb, f);
+    return mix(col, scene.fogColor.rgb, fogAmount(worldPos));
+}
+
+// ---------------------------------------------------------------------------
+// Wolken (Schicht kCloudBottom..kCloudTop m; gezeichnet in clouds.frag)
+// ---------------------------------------------------------------------------
+const float kCloudBottom = 1500.0, kCloudTop = 2800.0;
+
+// Wo Wolken sind (0..1), großräumig: wandert mit dem Wind, Menge nach der Bedeckung (light.clouds.x). Gemeinsam für
+// die Wolken selbst und ihre Schatten am Boden, damit beide zusammenpassen.
+float cloudWeather(vec2 xz) {
+    vec2 p = (xz + light.clouds.yz) / 7000.0;
+    float n = valueNoise(p) * 0.55 + valueNoise(p * 2.3 + 7.0) * 0.3 + valueNoise(p * 5.1 + 3.0) * 0.15;
+    float cover = light.clouds.x;
+    return smoothstep(1.0 - cover * 0.95, 1.25 - cover * 0.75, n + cover * 0.2);
+}
+
+// Wolkenschatten am Punkt p: 1 = frei, kleiner = eine Wolke steht zwischen p und Sonne (bzw. Mond). Weich und
+// großflächig – nur aus der Bedeckungskarte, nicht aus jeder Wolkenfaser.
+float cloudShade(vec3 p) {
+    if (light.clouds.x <= 0.01) return 1.0;
+    vec3 l = scene.sunDir.xyz;
+    float t = (0.5 * (kCloudBottom + kCloudTop) - p.y) / max(l.y, 0.08);
+    float w = cloudWeather(p.xz + l.xz * t);
+    return 1.0 - 0.7 * smoothstep(0.15, 0.7, w);
 }
 
 // Letzter Schritt jedes Welt-Shaders: Nebel, dann Farbabstimmung

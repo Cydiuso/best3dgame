@@ -63,6 +63,8 @@ void toArray(const Vec3& v, float w, float out[4]) {
 void Renderer::init(const Window& window, const RendererSettings& settings) {
     ctx_.init(window);
     VkDevice device = ctx_.device();
+    terrain_.init(device);   // vor createLayouts (Set-Layout fürs Gelände)
+    clouds_.init(ctx_);      // ebenso (Set-Layout der Wolken)
     sceneCopy_.init(device); // vor createTargets (dort werden die Bilder ins Descriptor-Set geschrieben)
 
     VkPhysicalDeviceProperties props;
@@ -106,6 +108,10 @@ void Renderer::createLayouts() {
     sceneLayout_ = createPipelineLayout(device, sizeof(SceneConstants), sceneSets);
     const VkDescriptorSetLayout waterSets[] = {lightLayout_, shadowSet, sceneCopy_.setLayout()};
     waterLayout_ = createPipelineLayout(device, sizeof(SceneConstants), waterSets);
+    const VkDescriptorSetLayout terrainSets[] = {lightLayout_, shadowSet, terrain_.setLayout()};
+    terrainLayout_ = createPipelineLayout(device, sizeof(SceneConstants), terrainSets);
+    const VkDescriptorSetLayout cloudSets[] = {lightLayout_, shadowSet, clouds_.setLayout()};
+    cloudLayout_ = createPipelineLayout(device, sizeof(SceneConstants), cloudSets);
 }
 
 // Muss zu FrameLight in shaders/common.glsl passen (std140: nur vec4)
@@ -116,6 +122,7 @@ struct FrameLightData {
     float sunDisc[4];       // xyz Richtung, w Sichtbarkeit
     float moon[4];          // xyz Richtung, w Phase
     float moonVisible[4];   // x Sichtbarkeit
+    float clouds[4];        // x Bedeckung, yz Verschiebung durch den Wind (m)
 };
 
 void Renderer::createLightResources() {
@@ -186,6 +193,9 @@ void Renderer::writeLight(const Environment& env) {
     toArray(env.sunDisc, env.sunVisible, d.sunDisc);
     toArray(env.moonDirection, env.moonPhase, d.moon);
     d.moonVisible[0] = env.moonVisible;
+    d.clouds[0] = env.cloudCover;
+    d.clouds[1] = env.cloudOffsetX;
+    d.clouds[2] = env.cloudOffsetZ;
     memcpy(lightSlots_[frameIndex_].mapped, &d, sizeof d);
 
     // Wandert das Licht (Tageszeit), veraltet das Spiegelbild der Probe: dann laufend eine Seite nach der anderen
@@ -200,7 +210,9 @@ void Renderer::writeLight(const Environment& env) {
 void Renderer::destroyLayouts() {
     vkDestroyPipelineLayout(ctx_.device(), sceneLayout_, nullptr);
     vkDestroyPipelineLayout(ctx_.device(), waterLayout_, nullptr);
-    sceneLayout_ = waterLayout_ = VK_NULL_HANDLE;
+    vkDestroyPipelineLayout(ctx_.device(), terrainLayout_, nullptr);
+    vkDestroyPipelineLayout(ctx_.device(), cloudLayout_, nullptr);
+    sceneLayout_ = waterLayout_ = terrainLayout_ = cloudLayout_ = VK_NULL_HANDLE;
 }
 
 void Renderer::bindFrameSets(VkCommandBuffer cmd) const {
@@ -269,12 +281,14 @@ void Renderer::createTargets() {
         msaaColor_.create(ctx_, swapchain_.format(), extent, samples_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
                           VK_IMAGE_ASPECT_COLOR_BIT);
     sceneCopy_.createImages(ctx_, swapchain_.format(), depthFormat_, extent);
+    clouds_.createTarget(ctx_, extent, sceneCopy_.depth().view());
 }
 
 void Renderer::destroyTargets() {
     depth_.destroy(ctx_.device());
     msaaColor_.destroy(ctx_.device());
     sceneCopy_.destroyImages(ctx_.device());
+    clouds_.destroyTarget(ctx_.device());
 }
 
 void Renderer::createPipelines() {
@@ -285,6 +299,8 @@ void Renderer::createPipelines() {
     trees_.createPipelines(device, sceneLayout_, target);
     grass_.createPipelines(device, sceneLayout_, target);
     particles_.createPipelines(device, waterLayout_, target);
+    terrain_.createPipelines(device, terrainLayout_, target);
+    clouds_.createPipelines(device, cloudLayout_, target);
     hud_.createPipelines(device, target);
     trees_.createShadowPipelines(device, casterLayout_, depthFormat_);
     world_.createShadowPipelines(device, casterLayout_, depthFormat_);
@@ -297,6 +313,8 @@ void Renderer::destroyPipelines() {
     trees_.destroyPipelines(device);
     grass_.destroyPipelines(device);
     particles_.destroyPipelines(device);
+    terrain_.destroyPipelines(device);
+    clouds_.destroyPipelines(device);
     hud_.destroyPipelines(device);
 }
 
@@ -308,6 +326,8 @@ void Renderer::destroy() {
         hud_.destroy(device);
         grass_.destroy(device);
         particles_.destroy(device);
+        terrain_.destroy(device);
+        clouds_.destroy(device);
         trees_.destroy(device);
         world_.destroy(device);
         sky_.destroyPipelines(device);
@@ -327,13 +347,14 @@ void Renderer::destroy() {
     ctx_.destroy();
 }
 
-void Renderer::uploadWorld(const MeshData& terrain, const MeshData& water) {
-    world_.upload(ctx_, terrain, water); // wartet auf die GPU – danach darf die Probe ihre Daten ändern
+void Renderer::uploadWorld(const TerrainData& terrain, const MeshData& terrainShadowMesh, const MeshData& water) {
+    world_.upload(ctx_, water); // wartet auf die GPU – danach darf die Probe ihre Daten ändern
+    terrain_.upload(ctx_, terrain);
     // Aufnahmepunkt 2 m über der Wassermitte (etwa Augenhöhe am Ufer); die Kugel für die Parallaxe reicht bis
     // knapp hinter die Uferbäume
     if (world_.waterRadius() > 0)
         probe_.place(world_.waterCenter() + Vec3{0, 2.0f, 0}, world_.waterRadius() + 10.0f);
-    if (ctx_.rayQuerySupported()) shadow_.setTerrain(ctx_, terrain);
+    if (ctx_.rayQuerySupported()) shadow_.setTerrain(ctx_, terrainShadowMesh);
 }
 
 void Renderer::uploadTrees(const TreeData& trees) {
@@ -341,7 +362,7 @@ void Renderer::uploadTrees(const TreeData& trees) {
     if (ctx_.rayQuerySupported()) shadow_.setTrees(ctx_, trees);
 }
 
-void Renderer::uploadGrass(const GrassData& grass) { grass_.upload(ctx_, grass); }
+void Renderer::uploadGrass(const GrassData& grass) { grass_.setData(grass); }
 
 bool Renderer::recreateSwapchain() {
     if (!swapchain_.recreate()) return false; // Fenster hat keine Fläche
@@ -567,7 +588,7 @@ void Renderer::beginPass(VkCommandBuffer cmd, uint32_t imageIndex, const Environ
         .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
         .loadOp = load,
         .storeOp = keep ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE,
-        .clearValue = {.depthStencil = {.depth = 1.0f}},
+        .clearValue = {.depthStencil = {.depth = 0.0f}}, // Reversed-Z: 0 = unendlich fern
     };
     if (msaa && keep) {
         // Tiefe lässt sich nicht sinnvoll mitteln: der erste Abtastpunkt genügt (von jeder GPU unterstützt)
@@ -869,7 +890,7 @@ void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame,
         .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
         .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
         .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-        .clearValue = {.depthStencil = {.depth = 1.0f}},
+        .clearValue = {.depthStencil = {.depth = 0.0f}}, // Reversed-Z (wie das Hauptbild)
     };
     if (msaa) { // erster Abtastpunkt genügt (Tiefe lässt sich nicht mitteln)
         depth.imageView = probe_.msaaDepth().view();
@@ -910,8 +931,10 @@ void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame,
     const Vec3 forward = probe_.faceForward(face);
     grassCamera.yaw = std::atan2(forward.x, -forward.z);
     grassCamera.pitch = 0;
-    grass_.record(cmd, grassCamera, probe_.radius() + 10.0f);
-    world_.recordOpaque(cmd);
+    grass_.record(ctx_, cmd, frameIndex_, grassCamera, probe_.radius() + 10.0f);
+    // Gelände bis 3 km: auch die Berge spiegeln sich im Teich
+    const Frustum faceFrustum(scene.viewProj);
+    terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Probe, probe_.center(), &faceFrustum, 3000.0f);
     vkCmdEndRendering(cmd);
 
     imageBarrier(cmd, probe_.cubeImage(), {
@@ -963,8 +986,10 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     const bool fog = std::ranges::any_of(frame.particles,
                                          [](const ParticleInstance& p) { return p.kind == (float)ParticleKind::Fog; });
     const bool canCopy = msaa || swapchain_.canCopyFrom();
+    // Wolken brauchen die Tiefe ebenfalls (der Strahl endet am Gelände)
+    const bool clouds = canCopy && env.cloudCover > 0.01f;
     const bool reflections =
-        canCopy && ((reflections_ == Reflections::High && world_.waterVisible(Frustum(scene.viewProj))) || fog);
+        canCopy && ((reflections_ == Reflections::High && world_.waterVisible(Frustum(scene.viewProj))) || fog || clouds);
     scene.sunDir[3] = reflections ? 1.0f : 0.0f; // Kopie in diesem Frame gültig (particle.frag)
 
     // Schattenszene dieses Frames (Figuren bewegen sich) – vor dem Rendern
@@ -972,7 +997,8 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     writeLight(env);
     if (frame.dynamicObjects) world_.uploadDynamicObjects(ctx_, frameIndex_, *frame.dynamicObjects);
     if (shadowMode_ == ShadowMode::Ray)
-        shadow_.build(ctx_, cmd, frameIndex_, frame.dynamicObjects, frame.dynamicShadowIndices, treeMotions_);
+        shadow_.build(ctx_, cmd, frameIndex_, frame.dynamicObjects, frame.dynamicShadowIndices, treeMotions_,
+                      frame.camera.position);
     if (shadowMode_ == ShadowMode::Map) recordShadowMaps(cmd, frame, scene);
 
     // Reflection Probe: höchstens eine veraltete Seite pro Frame nachzeichnen
@@ -1057,20 +1083,32 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // schon vor dem Fragment-Shader weg; das spart dort vor allem die Schattenstrahlen
     sky_.record(cmd);
     trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, frame.camera.position, treeMotions_);
+    trees_.recordFar(ctx_, cmd, frameIndex_, treeMotions_);
     if (frame.dynamicObjects) world_.recordDynamicObjects(cmd);
-    grass_.record(cmd, frame.camera);
-    world_.recordOpaque(cmd);
+    grass_.record(ctx_, cmd, frameIndex_, frame.camera);
+    const Frustum frustum(scene.viewProj);
+    terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Main, frame.camera.position, &frustum,
+                    frame.camera.zFar);
 
     // Wasser ist durchsichtig und spiegelt das bisher Gezeichnete: daher nach allem Undurchsichtigen, bei
     // Spiegelungen in einem zweiten Durchgang (Viewport, Push-Constants und Sets bleiben über ihn hinweg gültig)
     if (reflections) {
         vkCmdEndRendering(cmd);
         prepareSceneCopy(cmd, imageIndex);
+        // Wolken zwischen den Durchgängen in ihr kleines Bild rechnen (lesen die Tiefe der Kopie)
+        if (clouds) clouds_.recordMarch(cmd, cloudLayout_);
         beginPass(cmd, imageIndex, env, false, true);
+        vkCmdSetViewport(cmd, 0, 1, &viewport); // das Wolkenbild hatte einen eigenen
+        vkCmdSetScissor(cmd, 0, 1, &scissor);
     }
     VkDescriptorSet copySet = sceneCopy_.descriptorSet();
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
     world_.recordWater(cmd);
+    // Wolken über die Szene legen (vor den Teilchen: Vögel und Nebel liegen davor), danach die Kopie wieder an Set 2
+    if (clouds) {
+        clouds_.recordComposite(cmd, cloudLayout_);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
+    }
     // Atmosphäre: durchscheinend über allem, auch über dem Wasser (Nebel auf dem Teich)
     particles_.record(ctx_, cmd, frameIndex_, frame.particles);
     if (frame.overlay) hud_.record(ctx_, cmd, frameIndex_, extent, *frame.overlay);

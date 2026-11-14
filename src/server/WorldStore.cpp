@@ -398,15 +398,18 @@ WorldClock WorldStore::loadClock() const {
     if (parseNumber(v["time"], time) && time >= 0 && time < kCycleSeconds) clock.time = time;
     if (parseNumber(v["moon"], moon) && moon >= 0 && moon < 1) clock.moonPhase = moon;
     clock.stopped = v["stopped"] == "1";
+    float clouds = -1;
+    if (parseNumber(v["clouds"], clouds) && clouds >= 0 && clouds <= 1) clock.clouds = clouds;
     return clock;
 }
 
 bool WorldStore::saveClock(const WorldClock& clock, std::string& error) const {
     return writeFileAtomic(info_.dir / "sky.txt",
                            std::format("# best3dgame Himmel: Sekunden seit Sonnenaufgang (Durchlauf {:.0f} s), "
-                                       "Mondphase (0 Neumond, 0.5 Vollmond), angehalten (Debug)\ntime={:.1f}\nmoon={:.3f}\n"
-                                       "stopped={}\n",
-                                       kCycleSeconds, clock.time, clock.moonPhase, clock.stopped ? 1 : 0),
+                                       "Mondphase (0 Neumond, 0.5 Vollmond), angehalten (Debug), feste Bewoelkung 0..1 "
+                                       "(Debug, -1 = Wetter wechselt)\ntime={:.1f}\nmoon={:.3f}\nstopped={}\nclouds={:.2f}\n",
+                                       kCycleSeconds, clock.time, clock.moonPhase, clock.stopped ? 1 : 0,
+                                       clock.clouds < 0 ? -1.0f : clock.clouds),
                            error);
 }
 

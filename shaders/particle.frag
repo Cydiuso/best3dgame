@@ -21,7 +21,7 @@ layout(set = 2, binding = 1) uniform sampler2D uSceneDepth;
 // Wert aus dem Tiefenpuffer -> Abstand entlang der Blickachse (m); wie in water.frag
 float viewDepth(float d) {
     float n = scene.fogColor.a, f = scene.zenithColor.a;
-    return n * f / (f - d * (f - n));
+    return n * f / (d * (f - n) + n); // Reversed-Z
 }
 
 // "Soft Particles": 0 dort, wo hinter dem Nebel direkt etwas steht (Boden, Stamm, Wasser), bis 1 ab 2,5 m Abstand.

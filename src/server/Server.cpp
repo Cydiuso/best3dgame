@@ -287,6 +287,12 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             }
             continue;
         }
+        if (a.kind == InventoryAction::Kind::DebugClouds) {
+            clock_.clouds = a.to == 255 ? -1.0f : (float)a.to / 254.0f;
+            if (clock_.clouds < 0) serverLog("{} lässt das Wetter wieder wechseln", client.name);
+            else serverLog("{} stellt die Bewölkung auf {:.0f} %", client.name, clock_.clouds * 100.0f);
+            continue;
+        }
         if (a.kind == InventoryAction::Kind::DebugMoon) {
             clock_.moonPhase = std::min((float)a.to / 255.0f, 0.999f);
             serverLog("{} stellt den Mond auf {}", client.name, moonPhaseName(clock_.moonPhase));
@@ -443,9 +449,39 @@ bool Server::saveClock() {
 
 void Server::sendForest(double now) {
     forestDirty_ = false;
-    ForestMsg msg{.revision = forest_.revision(), .treeCount = (uint16_t)forest_.size()};
-    forest_.exportState(now, msg.felled, msg.damaged, msg.falls);
-    sendToAll(msg);
+    std::vector<uint16_t> felled;
+    std::vector<Forest::Damage> damaged;
+    std::vector<Forest::Fall> falls;
+    forest_.exportState(now, felled, damaged, falls);
+
+    // In Bereiche aufteilen, die je in ein Paket passen (meist genügt einer für alle Bäume): einen Bereich so weit
+    // ausdehnen, bis eine der Listen voll wäre, dann beim nächsten Baum den neuen beginnen
+    const uint16_t count = (uint16_t)forest_.size();
+    size_t f = 0, d = 0, l = 0;
+    uint16_t first = 0;
+    while (true) {
+        ForestMsg msg{.revision = forest_.revision(), .treeCount = count, .first = first, .end = count};
+        auto take = [&](auto& from, size_t& at, auto& to, size_t limit, auto treeOf) {
+            while (at < from.size() && to.size() < limit && treeOf(from[at]) < msg.end) to.push_back(from[at++]);
+            if (at < from.size() && to.size() == limit) msg.end = std::min<uint16_t>(msg.end, treeOf(from[at]));
+        };
+        take(felled, f, msg.felled, kForestFelledPerMsg, [](uint16_t t) { return t; });
+        take(damaged, d, msg.damaged, kForestDamagedPerMsg, [](const Forest::Damage& x) { return x.tree; });
+        take(falls, l, msg.falls, kForestFallsPerMsg, [](const Forest::Fall& x) { return x.tree; });
+        // Was hinter dem (evtl. verkürzten) Ende liegt, gehört in die nächste Nachricht
+        auto trim = [&](auto& list, size_t& at, auto treeOf) {
+            while (!list.empty() && treeOf(list.back()) >= msg.end) {
+                list.pop_back();
+                --at;
+            }
+        };
+        trim(msg.felled, f, [](uint16_t t) { return t; });
+        trim(msg.damaged, d, [](const Forest::Damage& x) { return x.tree; });
+        trim(msg.falls, l, [](const Forest::Fall& x) { return x.tree; });
+        sendToAll(msg);
+        if (msg.end >= count) break;
+        first = msg.end;
+    }
 }
 
 void Server::tick(double now) {

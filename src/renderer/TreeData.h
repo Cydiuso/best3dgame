@@ -39,6 +39,8 @@ struct TreeModelRanges {
     float         height = 10;      // m bei Größe 1
     float         boundRadius = 6;  // Kugel um (0, height/2, 0), für das Culling
     float         cutHeight = 0.45f; // m bei Größe 1
+    float         crownRadius = 3;   // m bei Größe 1: größter waagrechter Abstand des Laubs (ferne Bäume als Bild)
+    int           species = 0;       // 0 Eiche, 1 Birke, 2 Fichte, 3 Kiefer (wie leafpattern.glsl)
 };
 
 // Ein Baum der Welt

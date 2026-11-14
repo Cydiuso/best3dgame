@@ -204,15 +204,15 @@ uint8_t Forest::fallYawToByte(float yaw) {
     return (uint8_t)((int)std::lround(t * 256.0f / (2.0f * kPi)) & 0xFF);
 }
 
-void Forest::exportState(double now, std::vector<uint8_t>& felled, std::vector<Damage>& damaged,
+void Forest::exportState(double now, std::vector<uint16_t>& felled, std::vector<Damage>& damaged,
                          std::vector<Fall>& falls) const {
-    felled.assign((trees_.size() + 7) / 8, 0);
+    felled.clear();
     damaged.clear();
     falls.clear();
     for (size_t i = 0; i < trees_.size(); ++i) {
         const Life& life = trees_[i];
         if (life.felled) {
-            felled[i / 8] |= (uint8_t)(1u << (i % 8));
+            felled.push_back((uint16_t)i);
             const double age = now - life.since;
             if (life.hasFall && age < kRecentFallSeconds && falls.size() < kMaxFalls)
                 falls.push_back({(uint16_t)i, fallYawToByte(life.fallYaw), (uint8_t)std::min(255.0, age * 4.0)});
@@ -222,10 +222,13 @@ void Forest::exportState(double now, std::vector<uint8_t>& felled, std::vector<D
     }
 }
 
-void Forest::applyRemote(const World& world, double now, std::span<const uint8_t> felled,
+void Forest::applyRemote(const World& world, double now, size_t first, size_t end, std::span<const uint16_t> felled,
                          std::span<const Damage> damaged, std::span<const Fall> falls) {
-    for (size_t i = 0; i < trees_.size(); ++i) {
-        const bool isFelled = i / 8 < felled.size() && (felled[i / 8] >> (i % 8)) & 1u;
+    end = std::min(end, trees_.size());
+    size_t next = 0; // felled ist aufsteigend: gemeinsam mit i durchlaufen
+    for (size_t i = first; i < end; ++i) {
+        while (next < felled.size() && felled[next] < i) ++next;
+        const bool isFelled = next < felled.size() && felled[next] == i;
         if (!isFelled) trees_[i] = {}; // steht (wieder): Fall vergessen
         trees_[i].felled = isFelled;
         trees_[i].damage = 0;

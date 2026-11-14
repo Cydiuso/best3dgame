@@ -1,9 +1,11 @@
 #include "world/DayCycle.h"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 
 #include "math/Math.h"
+#include "math/Noise.h"
 
 void WorldClock::advance(float dt) {
     if (stopped) return;
@@ -48,3 +50,15 @@ std::string moonPhaseName(float phase) {
 }
 
 float moonIllumination(float phase) { return 0.5f - 0.5f * std::cos(2.0f * kPi * phase); }
+
+float weatherClouds(double serverSeconds, uint32_t seed) {
+    // Glattes Rauschen über die Zeit: alle 15 min ein neuer Zufallswert, dazwischen weich übergeblendet
+    constexpr double kPeriod = 15.0 * 60.0;
+    const double t = serverSeconds / kPeriod;
+    const double cell = std::floor(t);
+    const float f = (float)(t - cell), u = f * f * (3.0f - 2.0f * f);
+    const float a = hashToUnit((int32_t)cell, 0, seed + 777), b = hashToUnit((int32_t)cell + 1, 0, seed + 777);
+    const float w = a + (b - a) * u;
+    // Verteilung: oft locker, manchmal klar, manchmal dicht
+    return std::clamp(w * 1.15f - 0.1f, 0.0f, 1.0f);
+}

@@ -11,3 +11,7 @@
 // Farben: Mittag wie früher der feste Sommernachmittag; Morgen/Abend warm, Nacht dunkelblau. Mondlicht kühl und
 // schwach, je nach Phase (Neumond: nur noch Sternenlicht).
 Environment environmentAt(const WorldClock& clock);
+
+// Wolken eintragen: Bedeckung (cloudCover in DayCycle.h) und wie weit der Wind sie getragen hat (aus der Serverzeit,
+// also bei allen gleich). Bedeckter Himmel dämpft die Sonne und macht Himmel und Licht grauer.
+void applyClouds(Environment& env, float cover, double serverSeconds);

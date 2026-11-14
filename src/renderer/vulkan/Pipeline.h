@@ -47,6 +47,9 @@ struct GraphicsPipelineDesc {
     // Mit alphaBlend: Farbe ist schon mit Alpha multipliziert (Ziel = Farbe + Ziel * (1 - Alpha)). Erlaubt in einem
     // Draw abdeckende und leuchtende Teile: Alpha 0 addiert die Farbe nur noch (Glühen)
     bool                      premultipliedAlpha = false;
+    // Mit alphaBlend: Alpha ist die Durchlässigkeit (Ziel = Farbe + Ziel * Alpha) – für vorab gerechnete Schichten
+    // wie die Wolken, die das Dahinterliegende abschwächen und eigenes Licht hinzufügen
+    bool                      transmittanceBlend = false;
     // Bei MSAA: Alpha bestimmt, wie viele Abtastpunkte ein Fragment abdeckt (weiche Kanten bei ausgeschnittener
     // Geometrie wie Grashalmen). Der Fragment-Shader erfährt über die Spezialisierungskonstante 0, ob das aktiv ist.
     bool                      alphaToCoverage = false;

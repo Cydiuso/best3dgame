@@ -46,7 +46,7 @@ void clearToShaderRead(VkCommandBuffer cmd, VkImage image, VkImageAspectFlags as
     vkCmdPipelineBarrier2(cmd, &dep);
 
     if (aspect == VK_IMAGE_ASPECT_DEPTH_BIT) {
-        const VkClearDepthStencilValue far{.depth = 1.0f}; // überall Himmel: der Shader findet keinen Treffer
+        const VkClearDepthStencilValue far{.depth = 0.0f}; // Reversed-Z, überall Himmel: der Shader findet keinen Treffer
         vkCmdClearDepthStencilImage(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &range);
     } else {
         const VkClearColorValue black{};

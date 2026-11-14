@@ -7,7 +7,7 @@
 
 namespace {
 
-constexpr float kNear = 0.1f, kFar = 700.0f; // m, wie die Spielkamera (der Wasser-Shader erwartet nichts anderes)
+constexpr float kNear = 0.1f, kFar = 6000.0f; // m: auch die Berge spiegeln sich im Teich
 
 // Blickrichtung, rechts und oben je Würfelseite – so, wie die GPU eine Richtung einer Seite und einem Pixel
 // zuordnet (Vulkan-Spezifikation, "Cube Map Face Selection"). Dadurch landet jedes Bild genau dort, wo der Shader
@@ -125,7 +125,7 @@ void ReflectionProbe::init(const VulkanContext& ctx, VkFormat colorFormat, VkFor
         clearToShaderRead(cmd, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, [&](const VkImageSubresourceRange& all) {
             vkCmdClearColorImage(cmd, color_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &haze, 1, &all);
         });
-        const VkClearDepthStencilValue far{.depth = 1.0f};
+        const VkClearDepthStencilValue far{.depth = 0.0f}; // Reversed-Z: 0 = fern
         clearToShaderRead(cmd, depthCube_.image, VK_IMAGE_ASPECT_DEPTH_BIT, [&](const VkImageSubresourceRange& all) {
             vkCmdClearDepthStencilImage(cmd, depthCube_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &all);
         });

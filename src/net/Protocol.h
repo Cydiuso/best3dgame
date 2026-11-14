@@ -38,14 +38,16 @@
 // getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 9; // 9: Tageszeit und Mondphase im Snapshot
+constexpr uint16_t kProtocolVersion = 10; // 10: Berge (andere Höhen), Wald als Liste in Bereichen, Wolken
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
 constexpr int      kMaxCommandsPerPacket = 32;
 constexpr int      kSnapshotInterval = 2;       // Server-Ticks zwischen Snapshots (60/2 = 30 Hz)
 constexpr int      kMaxInventoryActions = 8;    // unbestätigte Aktionen pro Client
-constexpr int      kMaxForestTrees = 8000;      // Bitfeld der gefällten Bäume passt so in ein Paket
+constexpr int      kMaxForestTrees = 65535;     // Baum-Nummern sind uint16
+constexpr int      kForestFelledPerMsg = 420;   // gefällte Bäume je ForestMsg (mehr: auf mehrere Nachrichten verteilt)
+constexpr int      kForestDamagedPerMsg = 40, kForestFallsPerMsg = 40;
 
 enum class MessageType : uint8_t {
     // Client -> Server
@@ -84,9 +86,11 @@ struct ConnectMsg {
 //   DebugTime: Uhrzeit setzen, tree = Anteil am Tag-Nacht-Durchlauf in 1/65535 (gilt für alle Spieler)
 //   DebugMoon: Mondphase setzen, to = Phase in 1/255
 //   DebugClockStop: to = 1 hält die Zeit an, 0 lässt sie weiterlaufen
+//   DebugClouds: Bewölkung festlegen, to = 0..254 (0 klar .. 254 bedeckt), 255 = Wetter wechselt von selbst
 struct InventoryAction {
     enum class Kind : uint8_t {
-        Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3, DebugTime = 4, DebugMoon = 5, DebugClockStop = 6
+        Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3, DebugTime = 4, DebugMoon = 5, DebugClockStop = 6,
+        DebugClouds = 7
     };
     uint32_t sequence = 0; // fortlaufend pro Verbindung, ab 1
     Kind     kind = Kind::Move;
@@ -164,10 +168,13 @@ struct InventoryMsg {
 };
 
 // Zustand des Waldes (für alle gleich)
+// Zustand des Waldes für die Bäume first..end-1 (vollständig: was dort nicht als gefällt genannt ist, steht). Sind
+// viele Bäume gefällt, verteilt der Server den Wald auf mehrere Nachrichten mit aneinandergrenzenden Bereichen.
 struct ForestMsg {
-    uint32_t                   revision = 0;
-    uint16_t                   treeCount = 0;
-    std::vector<uint8_t>       felled;  // Bitfeld, (treeCount + 7) / 8 Bytes
+    uint32_t                    revision = 0;
+    uint16_t                    treeCount = 0;   // Bäume der Welt (zur Kontrolle)
+    uint16_t                    first = 0, end = 0;
+    std::vector<uint16_t>       felled;  // gefällte Bäume im Bereich, aufsteigend
     std::vector<Forest::Damage> damaged; // angeschlagene Bäume mit Anzahl Hiebe
     std::vector<Forest::Fall>   falls;   // liegende Bäume mit Fallrichtung und Alter (Animation und Kollision)
 };

@@ -329,7 +329,7 @@ void ShadowScene::buildDynamicBlas(const VulkanContext& ctx, VkCommandBuffer cmd
     accelBarrier(cmd, VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR);
 }
 
-void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, bool withDynamic,
+void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const Vec3& camera, bool withDynamic,
                             const TreeMotionTable& motions) {
     VkDevice device = ctx.device();
 
@@ -353,6 +353,8 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
     if (terrainBlas_.handle) add(identity, 0, terrainBlas_.address);
     for (size_t i = 0; i < trees_.size(); ++i) {
         const TreePlacement& t = trees_[i];
+        const float dx = t.x - camera.x, dz = t.z - camera.z;
+        if (dx * dx + dz * dz > kTreeRange * kTreeRange) continue;
         const TreeMotion* motion = motions.find(i);
         // wie tree.vert: erst skalieren, dann um die Hochachse drehen, dann verschieben
         auto placement = [&](float scale) {
@@ -451,10 +453,10 @@ void ShadowScene::updateDescriptors(VkDevice device, Slot& s) {
 }
 
 void ShadowScene::build(const VulkanContext& ctx, VkCommandBuffer cmd, int slot, const MeshData* dynamicObjects,
-                        size_t shadowIndexCount, const TreeMotionTable& motions) {
+                        size_t shadowIndexCount, const TreeMotionTable& motions, const Vec3& camera) {
     Slot& s = slots_[slot];
     const bool withDynamic = dynamicObjects && std::min(shadowIndexCount, dynamicObjects->indices.size()) >= 3;
     if (withDynamic) buildDynamicBlas(ctx, cmd, s, *dynamicObjects, shadowIndexCount);
-    buildTlas(ctx, cmd, s, withDynamic, motions);
+    buildTlas(ctx, cmd, s, camera, withDynamic, motions);
     if (s.descriptorsDirty) updateDescriptors(ctx.device(), s);
 }

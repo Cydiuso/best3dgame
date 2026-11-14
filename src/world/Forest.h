@@ -87,11 +87,12 @@ public:
         uint8_t  direction; // 0..255 = 0..2π
         uint8_t  age;       // Viertelsekunden seit dem Fällen (höchstens kLogSeconds)
     };
-    // Bitfeld der gefällten Bäume, angeschlagene Bäume, in den letzten Sekunden gefällte (mit Richtung)
-    void exportState(double now, std::vector<uint8_t>& felled, std::vector<Damage>& damaged, std::vector<Fall>& falls) const;
-    // Übernimmt den Serverstand (Client); falls = Fallrichtung und Alter der liegenden Stämme
-    void applyRemote(const World& world, double now, std::span<const uint8_t> felled, std::span<const Damage> damaged,
-                     std::span<const Fall> falls);
+    // Gefällte Bäume (aufsteigend), angeschlagene Bäume, in den letzten Sekunden gefällte (mit Richtung)
+    void exportState(double now, std::vector<uint16_t>& felled, std::vector<Damage>& damaged, std::vector<Fall>& falls) const;
+    // Übernimmt den Serverstand für die Bäume first..end-1 (Client); falls = Fallrichtung und Alter der liegenden
+    // Stämme
+    void applyRemote(const World& world, double now, size_t first, size_t end, std::span<const uint16_t> felled,
+                     std::span<const Damage> damaged, std::span<const Fall> falls);
 
     // --- Physik gefällter Bäume ---
     // Fallrichtung (gerundet wie im Netz) und Zeit seit dem Fällen; false, wenn der Fall unbekannt ist (z. B. vor

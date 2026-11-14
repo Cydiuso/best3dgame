@@ -110,6 +110,6 @@ void main() {
     vKind = kind;
     vPhase = phase;
     vSeed = inParams.w;
-    vFog = 1.0 - exp(-pow(dist / 150.0, 2.0)); // wie applyFog in common.glsl
+    vFog = fogAmount(center); // wie applyFog in common.glsl
     gl_Position = scene.viewProj * vec4(world, 1.0);
 }

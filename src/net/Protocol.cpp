@@ -12,7 +12,8 @@ static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount
 // Snapshot: Kopf, Uhr (Zeit, Mondphase) + je Spieler id, Zustand (8 Floats, Boden, Ausdauer), Hiebe, Leben,
 // Wiederbelebungen, Angreifer
 static_assert(5 + 12 + 6 + 1 + kMaxPlayers * (1 + 8 * 4 + 1 + 2 + 1 + 2 + 1 + 1) <= kMaxPacketSize);
-static_assert(5 + 4 + 2 + kMaxForestTrees / 8 + 1 + 64 * 3 + 1 + 48 * 4 <= kMaxPacketSize);
+static_assert(5 + 4 + 2 * 3 + 2 + kForestFelledPerMsg * 2 + 1 + kForestDamagedPerMsg * 3 + 1 + kForestFallsPerMsg * 4 <=
+              kMaxPacketSize);
 
 namespace {
 
@@ -175,7 +176,8 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                     } else if (a.kind == InventoryAction::Kind::Attack) {
                         w.u8(a.target);
                     } else if (a.kind == InventoryAction::Kind::DebugNpcs || a.kind == InventoryAction::Kind::DebugMoon ||
-                               a.kind == InventoryAction::Kind::DebugClockStop) {
+                               a.kind == InventoryAction::Kind::DebugClockStop ||
+                               a.kind == InventoryAction::Kind::DebugClouds) {
                         w.u8(a.to);
                     } else if (a.kind == InventoryAction::Kind::DebugTime) {
                         w.u16(a.tree);
@@ -232,14 +234,14 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
         for (InventoryAction& a : m.actions) {
             a.sequence = r.u32();
             uint8_t kind = r.u8();
-            if (kind > (uint8_t)InventoryAction::Kind::DebugClockStop) return std::nullopt;
+            if (kind > (uint8_t)InventoryAction::Kind::DebugClouds) return std::nullopt;
             a.kind = (InventoryAction::Kind)kind;
             if (a.kind == InventoryAction::Kind::Chop) {
                 a.tree = r.u16();
             } else if (a.kind == InventoryAction::Kind::Attack) {
                 a.target = r.u8();
             } else if (a.kind == InventoryAction::Kind::DebugNpcs || a.kind == InventoryAction::Kind::DebugMoon ||
-                       a.kind == InventoryAction::Kind::DebugClockStop) {
+                       a.kind == InventoryAction::Kind::DebugClockStop || a.kind == InventoryAction::Kind::DebugClouds) {
                 a.to = r.u8();
             } else if (a.kind == InventoryAction::Kind::DebugTime) {
                 a.tree = r.u16();
@@ -288,6 +290,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.f32(m.clock.time);
                 w.u8((uint8_t)std::lround(m.clock.moonPhase * 255.0f));
                 w.u8(m.clock.stopped ? 1 : 0);
+                w.u8(m.clock.clouds < 0 ? 255 : (uint8_t)std::lround(std::min(m.clock.clouds, 1.0f) * 254.0f));
                 size_t count = std::min<size_t>(m.players.size(), kMaxPlayers);
                 w.u8((uint8_t)count);
                 for (size_t i = 0; i < count; ++i) {
@@ -325,16 +328,19 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
             } else if constexpr (std::is_same_v<T, ForestMsg>) {
                 Writer w(MessageType::Forest);
                 w.u32(m.revision);
-                const uint16_t trees = std::min<uint16_t>(m.treeCount, kMaxForestTrees);
-                w.u16(trees);
-                for (size_t i = 0; i < (size_t)(trees + 7) / 8; ++i) w.u8(i < m.felled.size() ? m.felled[i] : 0);
-                const size_t damaged = std::min<size_t>(m.damaged.size(), 64);
+                w.u16(m.treeCount);
+                w.u16(m.first);
+                w.u16(m.end);
+                const size_t felled = std::min<size_t>(m.felled.size(), kForestFelledPerMsg);
+                w.u16((uint16_t)felled);
+                for (size_t i = 0; i < felled; ++i) w.u16(m.felled[i]);
+                const size_t damaged = std::min<size_t>(m.damaged.size(), kForestDamagedPerMsg);
                 w.u8((uint8_t)damaged);
                 for (size_t i = 0; i < damaged; ++i) {
                     w.u16(m.damaged[i].tree);
                     w.u8(m.damaged[i].damage);
                 }
-                const size_t falls = std::min<size_t>(m.falls.size(), 48);
+                const size_t falls = std::min<size_t>(m.falls.size(), kForestFallsPerMsg);
                 w.u8((uint8_t)falls);
                 for (size_t i = 0; i < falls; ++i) {
                     w.u16(m.falls[i].tree);
@@ -380,6 +386,8 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.clock.time = std::clamp(r.f32(), 0.0f, kCycleSeconds); // auch NaN fällt so auf einen gültigen Wert
         m.clock.moonPhase = (float)r.u8() / 255.0f;
         m.clock.stopped = r.u8() != 0;
+        const uint8_t clouds = r.u8();
+        m.clock.clouds = clouds == 255 ? -1.0f : (float)clouds / 254.0f;
         int count = r.u8();
         if (count > kMaxPlayers) return std::nullopt;
         m.players.resize(count);
@@ -424,9 +432,12 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         ForestMsg m;
         m.revision = r.u32();
         m.treeCount = r.u16();
-        if (m.treeCount > kMaxForestTrees) return std::nullopt;
-        m.felled.resize((size_t)(m.treeCount + 7) / 8);
-        for (uint8_t& b : m.felled) b = r.u8();
+        m.first = r.u16();
+        m.end = r.u16();
+        const uint16_t felled = r.u16();
+        if (m.first > m.end || m.end > m.treeCount || felled > kForestFelledPerMsg) return std::nullopt;
+        m.felled.resize(felled);
+        for (uint16_t& tree : m.felled) tree = r.u16();
         m.damaged.resize(r.u8());
         for (Forest::Damage& d : m.damaged) {
             d.tree = r.u16();
