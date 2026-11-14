@@ -149,7 +149,10 @@ int Game::run(const GameOptions& options) {
 
         float frameTime = clock.tick();
         now_ += frameTime;
-        const float dt = std::min(frameTime, kMaxFrameTime);
+        // Testbild (--screenshot): feste 1/60 s je Frame, damit Wind, Gras und Uhr bei gleichem Befehl immer gleich
+        // stehen und sich Vorher/Nachher Pixel für Pixel vergleichen lassen. Gemessen wird weiter die echte Zeit.
+        const bool fixedStep = options.maxFrames > 0 && !options.screenshotPath.empty();
+        const float dt = fixedStep ? 1.0f / 60.0f : std::min(frameTime, kMaxFrameTime);
         time_ += dt;
         fps_.addFrame(frameTime);
         if (options.maxFrames > 0 && frames >= options.maxFrames / 2) {

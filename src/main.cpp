@@ -43,7 +43,8 @@
 //   --testwelt            lokal: Bäume an festen Stellen um den Teich (placeTestTrees in Trees.cpp)
 //   --cam X Y Z YAW PITCH Bild von dieser Kamera statt von der Figur (Weltkoordinaten in m, Winkel in Grad)
 //   --audio-out DATEI     Ton als WAV aufnehmen statt ausgeben (Testmodus, prüft die Mischung ohne Lautsprecher)
-//   --screenshot DATEI    letzten Frame als BMP speichern (zusammen mit --frames)
+//   --screenshot DATEI    letzten Frame als BMP speichern (zusammen mit --frames); rechnet dann mit festen 1/60 s
+//                         je Frame, damit gleiche Befehle gleiche Bilder liefern
 //   --pos X Z             Startposition in Metern (online: Wunsch an den Server)
 //   --view YAW PITCH      Blickrichtung beim Start in Grad
 

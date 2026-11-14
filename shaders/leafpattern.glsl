@@ -21,7 +21,13 @@ float edgeCoverage(float dist, float pixel) { return clamp(dist / pixel + 0.5, 0
 // density ganz oder gar nicht abgedeckt. Ein mittleres Alpha ginge nicht – Alpha-to-Coverage gibt gleichem
 // Alpha immer dieselben Abtastpunkte, hintereinander liegende Karten würden sich dann nie aufaddieren.
 // Das Raster haftet an der Karte und springt nur in Zweierpotenzen, damit es beim Bewegen ruhig bleibt.
+// Im Schattenbild (LEAF_SOLID_FAR) statt Zufall die Dichte selbst: mit der Schwelle 0,5 wird das ferne Laub eine
+// geschlossene Fläche. Ein Zufallsraster würde dort flackern, sobald die Sonne wandert und die Karte über die Pixel
+// der Schattenkarte gleitet.
 float scatter(float density, vec2 uv, float pixelUv) {
+#ifdef LEAF_SOLID_FAR
+    return density;
+#endif
     float cell = exp2(ceil(log2(pixelUv * 1.5)));
     return step(hash12(uv / cell + 512.0), density);
 }

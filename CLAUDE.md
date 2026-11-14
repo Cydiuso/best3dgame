@@ -77,7 +77,9 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   Im Spiel: **F2** Debug-Leiste rechts (Uhrzeit, Mond, NPC, Kamera, Schweben – neue Debug-Werkzeuge dort
   einordnen), **F4** schweben (WASD, Leertaste/Q hoch/runter, Shift schnell), **F3** zeigt die Kamera als
   `--cam`-Befehl, kopiert ihn und schreibt ihn in die Ausgabe – so kann ein Nutzer eine Stelle exakt weitergeben.
-- Screenshots (BMP) ansehen, um Optik zu prüfen (z. B. mit Python/PIL nach PNG wandeln).
+- Screenshots (BMP) ansehen, um Optik zu prüfen (z. B. mit Python/PIL nach PNG wandeln). Läufe mit `--screenshot`
+  rechnen mit festen 1/60 s je Frame: gleicher Befehl = pixelgleiches Bild (Wind, Gras, Uhr). Unruhe/Flackern messen:
+  drei Bilder mit leicht versetzter `--time` (z. B. 17.000/17.002/17.004), Maß |c - 2b + a| je Pixel.
 - Server mit SIGINT/SIGTERM beenden, nicht mit `pkill -f` (trifft sonst die eigene Shell).
 - Tastatur und Maus lassen sich im Testmodus nicht prüfen – nach Änderungen an Eingabe/UI den Nutzer bitten.
 

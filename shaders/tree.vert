@@ -68,7 +68,8 @@ void main() {
     vNormal = n;
     vColor = inColor;
     vInstance = inParams.yzw;
-    // Mindestabstand 0,5 m: die Nachbarkarten desselben Büschels sollen das Blatt nicht verschatten
-    vSun = leaf && kSunShadows ? sunVisibility(inPlacement.xyz + rest, n, 0.5) : 1.0;
+    // Mindestabstand 0,5 m: die Nachbarkarten desselben Büschels sollen das Blatt nicht verschatten.
+    // Weich gemittelt, sonst flackert das Laub, wenn die Sonne wandert (shadow.glsl)
+    vSun = leaf && kSunShadows ? sunVisibilitySoft(inPlacement.xyz + rest, n, 0.5) : 1.0;
     gl_Position = scene.viewProj * vec4(vWorld, 1.0);
 }
