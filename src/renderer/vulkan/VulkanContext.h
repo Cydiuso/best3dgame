@@ -27,6 +27,7 @@ public:
     uint32_t         queueFamily() const { return queueFamily_; }
     int              validationErrorCount() const { return validationErrors_; }
     bool             rayQuerySupported() const { return rayQuery_; }
+    float            maxAnisotropy() const { return maxAnisotropy_; } // 1 = anisotrope Filterung nicht verfügbar
 
     // Speichertyp mit den gewünschten Eigenschaften (z. B. DEVICE_LOCAL) suchen
     uint32_t findMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties) const;
@@ -53,4 +54,5 @@ private:
     uint32_t                 queueFamily_ = 0;
     int                      validationErrors_ = 0;
     bool                     rayQuery_ = false;
+    float                    maxAnisotropy_ = 1.0f;
 };

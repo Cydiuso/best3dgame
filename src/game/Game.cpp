@@ -223,7 +223,7 @@ int Game::run(const GameOptions& options) {
         if (ui_.takeHovers() > 0) audio_.uiHover();
         audio_.update(dt, camera, world_.get());
 
-        if (world_ && grassField_.update(camera.position)) renderer_.uploadGrass(grassField_.data());
+        if (world_ && options_.grass && grassField_.update(camera.position)) renderer_.uploadGrass(grassField_.data());
         Environment environment = environmentAt(clock_);
         const double serverTime = remotes_.serverSeconds().value_or(time_); // gemeinsame Zeit (Wolken ziehen gleich)
         applyClouds(environment, cloudCover(clock_, serverTime, worldSeed_), serverTime);

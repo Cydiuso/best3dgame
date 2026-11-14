@@ -65,6 +65,8 @@ $B/best3dgame --frames 3000 --attack --run-npcs   # gegen den NPC kämpfen
 # Teich Mitte (4, -32), Radius ~13 m. --cam X Y Z YAW PITCH zeigt das Bild von einer freien Kamera (m, Grad;
 # Boden dort bei y ~ -1,5) – z. B. Wasserspiegelung mit Eichenkrone im Vordergrund:
 $B/best3dgame --testwelt --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/teich.bmp
+# Boden ohne Gras ansehen (Bodentexturen): --no-grass, z. B. Waldboden und Wiese am Lager
+$B/best3dgame --frames 60 --novsync --stop-npcs --time 15 --pos -16 37 --view 0 -25 --no-grass --screenshot /tmp/boden.bmp
 # Atmosphäre: die Ausgabe am Ende zählt die Teilchen je Art ("Ambiente: Nebel ..., Laub ..."); --no-ambience schaltet
 # sie ab (Leistung vergleichen). Nebel morgens/nachts (--time 6), Leuchtkäfer nachts (--time 23)
 # Ton: Testläufe sind stumm; --audio-out nimmt die Mischung als WAV auf (prüfen ohne Lautsprecher),
@@ -127,8 +129,10 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
   passes/      *Renderer je Objektart (Himmel, Welt/Wasser/Figuren, Bäume, Gras, Teilchen, HUD); ParticleRenderer:
                ein instanzierter Draw, vormultipliziertes Alpha, Nebel liest die Tiefe aus SceneCopy (Soft Particles)
                TerrainRenderer: CDLOD-Quadtree bis zum Horizont, Höhen liest terrain.vert aus zwei Storage-Buffern
-               (Set 2, shaders/terrain.glsl), Morphen gegen Risse; Normale je Pixel aus Normalen-Gittern, Fels/Schnee-
-               Struktur in terrain.frag (Muster blenden nach Pixelgröße aus: visibleAt). TreeRenderer: Suche im 64-m-Raster, ab 300 m Bäume nur als Bild
+               (Set 2, shaders/terrain.glsl), Morphen gegen Risse; Normale je Pixel aus Normalen-Gittern.
+               TerrainTextures: Bodenmaterialien (Wiese, Erde, Waldboden, Fels, Geröll, Schnee, Schlamm) beim Start
+               auf der GPU gebacken (terrainbake.frag, terrainmaterials.glsl), Textur-Arrays mit Mipmaps; terrain.frag
+               legt fest, wo welches liegt (großräumige Farbe), die Kacheln liefern nur das Detail, Übergänge nach Höhe. TreeRenderer: Suche im 64-m-Raster, ab 300 m Bäume nur als Bild
                (treefar.*, alle Bäume fest im GPU-Speicher). CloudRenderer: volumetrische Wolken in 1/4 Auflösung
                (clouds.frag, zwischen den Durchgängen), tiefenrichtig ins Bild gemischt (cloudcomposite.frag);
                Wolkenschatten über sunVisibility() (common.glsl cloudShade)

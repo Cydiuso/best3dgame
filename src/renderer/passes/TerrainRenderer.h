@@ -8,6 +8,7 @@
 
 #include "math/Math.h"
 #include "renderer/TerrainData.h"
+#include "renderer/passes/TerrainTextures.h"
 #include "renderer/vulkan/Buffer.h"
 #include "renderer/vulkan/DynamicBuffer.h"
 #include "renderer/vulkan/Pipeline.h"
@@ -37,7 +38,7 @@ public:
     static constexpr int   kLevels = 9;        // 64 m .. 16384 m
     static constexpr float kLodRange = 384.0f; // m, so weit reicht Stufe 0; jede Stufe doppelt so weit
 
-    void init(VkDevice device); // Descriptor-Set-Layout (Set 2: Höhengitter)
+    void init(const VulkanContext& ctx); // Bodentexturen backen, Descriptor-Set-Layout (Set 2: Gitter, Texturen)
     void destroy(VkDevice device);
     VkDescriptorSetLayout setLayout() const { return setLayout_; }
 
@@ -76,6 +77,7 @@ private:
 
     static constexpr uint32_t kBuffers = 6; // Set 2: Höhen, Infos, Normalen (TerrainData, shaders/terrain.glsl)
     GpuBuffer data_[kBuffers];
+    TerrainTextures textures_; // Bindings kBuffers, kBuffers + 1
     GpuBuffer patchVertices_, patchIndices_;
     uint32_t  patchIndexCount_ = 0;
     std::array<DynamicBuffer, (size_t)TerrainPass::Count> instances_{

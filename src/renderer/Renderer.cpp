@@ -63,7 +63,7 @@ void toArray(const Vec3& v, float w, float out[4]) {
 void Renderer::init(const Window& window, const RendererSettings& settings) {
     ctx_.init(window);
     VkDevice device = ctx_.device();
-    terrain_.init(device);   // vor createLayouts (Set-Layout fürs Gelände)
+    terrain_.init(ctx_);     // vor createLayouts (Set-Layout fürs Gelände)
     clouds_.init(ctx_);      // ebenso (Set-Layout der Wolken)
     sceneCopy_.init(device); // vor createTargets (dort werden die Bilder ins Descriptor-Set geschrieben)
 

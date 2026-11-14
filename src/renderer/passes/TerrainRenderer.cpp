@@ -41,27 +41,32 @@ float distanceToBox(const Vec3& p, const Vec3& lo, const Vec3& hi) {
 
 } // namespace
 
-void TerrainRenderer::init(VkDevice device) {
+void TerrainRenderer::init(const VulkanContext& ctx) {
+    VkDevice device = ctx.device();
+    textures_.create(ctx);
     // Set 2 (shaders/terrain.glsl, nur gelesen): feine Höhen, feine Bodeninfos, grobe Höhen, feine und grobe Normalen,
-    // Mulden/Grate
-    VkDescriptorSetLayoutBinding bindings[kBuffers];
-    for (uint32_t i = 0; i < kBuffers; ++i)
+    // Mulden/Grate; dazu die Bodentexturen (Farbe + Höhe, Normale)
+    VkDescriptorSetLayoutBinding bindings[kBuffers + 2];
+    for (uint32_t i = 0; i < kBuffers + 2; ++i)
         bindings[i] = {.binding = i,
-                       .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                       .descriptorType = i < kBuffers ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER
+                                                      : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                        .descriptorCount = 1,
-                       .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT};
+                       .stageFlags = i < kBuffers ? VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
+                                                  : VK_SHADER_STAGE_FRAGMENT_BIT};
     const VkDescriptorSetLayoutCreateInfo layoutInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .bindingCount = kBuffers,
+        .bindingCount = kBuffers + 2,
         .pBindings = bindings,
     };
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
-    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kBuffers};
+    const VkDescriptorPoolSize poolSizes[] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kBuffers},
+                                              {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2}};
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .maxSets = 1,
-        .poolSizeCount = 1,
-        .pPoolSizes = &poolSize,
+        .poolSizeCount = 2,
+        .pPoolSizes = poolSizes,
     };
     VK_CHECK(vkCreateDescriptorPool(device, &poolInfo, nullptr, &pool_));
     const VkDescriptorSetAllocateInfo alloc{
@@ -71,10 +76,20 @@ void TerrainRenderer::init(VkDevice device) {
         .pSetLayouts = &setLayout_,
     };
     VK_CHECK(vkAllocateDescriptorSets(device, &alloc, &set_));
+    const VkDescriptorImageInfo images[2] = {
+        {textures_.sampler(), textures_.albedoView(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        {textures_.sampler(), textures_.normalView(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+    VkWriteDescriptorSet writes[2];
+    for (uint32_t i = 0; i < 2; ++i)
+        writes[i] = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set_, .dstBinding = kBuffers + i,
+                     .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                     .pImageInfo = &images[i]};
+    vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
 }
 
 void TerrainRenderer::destroy(VkDevice device) {
     destroyPipelines(device);
+    textures_.destroy(device);
     for (DynamicBuffer& b : instances_) b.destroy(device);
     for (GpuBuffer& b : data_) destroyBuffer(device, b);
     for (GpuBuffer* b : {&patchVertices_, &patchIndices_}) destroyBuffer(device, *b);

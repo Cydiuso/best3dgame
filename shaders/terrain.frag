@@ -6,23 +6,34 @@
 #include "common.glsl"
 #include "shadow.glsl"
 #include "terrain.glsl"
+#include "terrainmaterials.glsl"
 
-// Gelände (terrain.vert): Talgrund mit Gras, Blumen und Teichufer; Berge mit Wald, Matten, Fels und Schnee.
-// Die Normale kommt je Pixel aus den Normalen-Gittern (terrain.glsl), dazu feines Relief aus Rauschen ("Bump").
-// Jedes Muster blendet aus, bevor es kleiner als ein paar Pixel wird (visibleAt) – sonst flimmert es in der Ferne.
+// Gelände (terrain.vert): Talgrund mit Wiese, Waldboden, Erde und Teichufer; Berge mit Wald, Matten, Geröll, Fels und
+// Schnee.
+//
+// Zwei Ebenen:
+// - Großräumig (hier gerechnet): welches Material wo liegt und seine Grundfarbe – Wiesenflecken, Baumgrenze,
+//   Gesteinstöne, Abrinnspuren, Mulden und Grate. Das trägt das Bild aus der Ferne.
+// - Nah (gebackene Texturen, src/renderer/passes/TerrainTextures.h): Kiesel, Halme, Laub, Felsplatten. Sie liefern
+//   nur die Abweichung von ihrem Mittelwert, die Grundfarbe bleibt die großräumige. In der Ferne mitteln die
+//   Mipmaps das Detail weg – kein Flimmern.
+// Übergänge zwischen Materialien nach der Höhe in der Kachel: Gras wächst zwischen den Steinen, statt weich
+// überzublenden. Die Normale kommt je Pixel aus den Normalen-Gittern (terrain.glsl) plus die der Texturen.
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vColor; // r = Verdeckung unter Bäumen (1 = frei), g = Uferschlamm (0..1)
 
 layout(location = 0) out vec4 outColor;
+
+layout(set = 2, binding = 6) uniform sampler2DArray uGroundAlbedo; // rgb = Farbe, a = Höhe
+layout(set = 2, binding = 7) uniform sampler2DArray uGroundNormal; // rg = Normale (Kachel-x, -y) * 0,5 + 0,5
 
 // Wie deutlich ein Muster mit Wellenlänge lambda (m) bei px m pro Pixel noch sein darf: 1 = gut aufgelöst,
 // 0 = nur noch wenige Pixel groß (würde flimmern)
 float visibleAt(float lambda, float px) { return 1.0 - smoothstep(lambda * 0.1, lambda * 0.3, px); }
 
 // Wertrauschen von drei Seiten projiziert und nach der Normale gemischt ("triplanar"): an Steilwänden wäre ein
-// Muster von oben senkrecht zu Streifen gezogen. w = Gewichte der Seiten (Summe 1)
-// Seiten mit kaum Gewicht werden übersprungen: auf flachem Boden bleibt nur die Ansicht von oben (spart dort zwei
-// Drittel der Rechnung; die Gewichte gehen mit der vierten Potenz der Normale, sind also meist fast 0 oder fast 1)
+// Muster von oben senkrecht zu Streifen gezogen. w = Gewichte der Seiten (Summe 1). Seiten mit kaum Gewicht werden
+// übersprungen (auf flachem Boden bleibt nur die Ansicht von oben)
 float triNoise(vec3 pos, vec3 w, float scale, float offset) {
     float sum = 0.0;
     if (w.x > 0.01) sum += w.x * valueNoise(pos.zy * scale + offset);
@@ -31,78 +42,132 @@ float triNoise(vec3 pos, vec3 w, float scale, float offset) {
     return sum / max(w.x * step(0.01, w.x) + w.y * step(0.01, w.y) + w.z * step(0.01, w.z), 1e-4);
 }
 
-// Normale um feines Relief h (m) verbogen, über die Bildschirm-Ableitungen von Lage und Höhe (Mikkelsen, "Bump
-// Mapping Unparametrized Surfaces on the GPU"): braucht keine Tangenten und kein zweites Rauschen für die Steigung
-vec3 bumpNormal(vec3 n, vec3 pos, float h) {
-    vec3 dpdx = dFdx(pos), dpdy = dFdy(pos);
-    float dhdx = dFdx(h), dhdy = dFdy(h);
-    vec3 r1 = cross(dpdy, n), r2 = cross(n, dpdx);
-    float det = dot(dpdx, r1);
-    if (abs(det) < 1e-8) return n;
-    vec3 grad = sign(det) * (dhdx * r1 + dhdy * r2);
-    return normalize(abs(det) * n - grad);
+// ---------------------------------------------------------------------------------------------------------------
+// Bodentexturen
+// ---------------------------------------------------------------------------------------------------------------
+struct Ground {
+    vec3  detail; // Farbe der Textur / ihr Mittelwert (1 = durchschnittlich)
+    float height; // 0..1 in der Kachel
+    vec3  tilt;   // Neigung der Normale in Weltkoordinaten
+};
+
+// Eine Projektion: uv in m, Ableitungen fürs Filtern vorab (die Zugriffe stehen in Verzweigungen).
+// Gegen sichtbare Wiederholung gibt es zwei Lesarten der Kachel: normal und 0,41-fach skaliert und verschoben (die
+// beiden Raster liegen nie übereinander; gedreht wäre noch besser, kostet mit anisotroper Filterung aber ~0,5 ms). Großflächiges
+// Rauschen (pick, 0..1) teilt die Fläche in Flecken mit der einen oder anderen; nur im schmalen Übergang werden beide
+// gelesen und nach der Höhe in der Kachel gemischt (die Grenze folgt Kieseln und Halmen statt zu verwischen).
+// So kostet es fast nichts extra.
+void addProjection(inout Ground g, int layer, vec2 uv, vec2 dx, vec2 dy, float weight, int axis, float pick) {
+    float s = 1.0 / kMatTile[layer];
+    // nur von oben: an Steilwänden kostete es ~0,5 ms (dort bricht die Färbung der Felsen das Raster ohnehin)
+    float sel = axis == 1 ? smoothstep(0.42, 0.58, pick) : 0.0;
+    vec4 a = vec4(0.0);
+    vec2 t = vec2(0.0);
+    if (sel < 0.999) {
+        vec3 coord = vec3(uv * s, float(layer));
+        a = textureGrad(uGroundAlbedo, coord, dx * s, dy * s);
+        t = textureGrad(uGroundNormal, coord, dx * s, dy * s).rg * 2.0 - 1.0;
+    }
+    if (sel > 0.001) {
+        float s2 = s * 0.41;
+        vec3 coord2 = vec3(uv * s2 + vec2(0.37, 0.71), float(layer));
+        vec4 a2 = textureGrad(uGroundAlbedo, coord2, dx * s2, dy * s2);
+        vec2 t2 = textureGrad(uGroundNormal, coord2, dx * s2, dy * s2).rg * 2.0 - 1.0;
+        float second = sel >= 0.999 ? 1.0 : smoothstep(-0.1, 0.1, a2.a - a.a + 2.0 * sel - 1.0);
+        a = mix(a, a2, second);
+        t = mix(t, t2, second);
+    }
+    g.detail += weight * a.rgb;
+    g.height += weight * a.a;
+    g.tilt += weight * (axis == 1 ? vec3(t.x, 0.0, t.y) : axis == 0 ? vec3(0.0, t.y, t.x) : vec3(t.x, t.y, 0.0));
+}
+
+// Material von oben (flacher Boden) oder von drei Seiten (Fels, Geröll, Schnee, Erde an Steilwänden)
+Ground sampleGround(int layer, bool sides, vec3 pos, vec3 dpx, vec3 dpy, vec3 tw, float pick) {
+    Ground g = Ground(vec3(0.0), 0.0, vec3(0.0));
+    if (!sides) {
+        addProjection(g, layer, pos.xz, dpx.xz, dpy.xz, 1.0, 1, pick);
+    } else {
+        float sum = 0.0;
+        if (tw.y > 0.01) { addProjection(g, layer, pos.xz, dpx.xz, dpy.xz, tw.y, 1, pick); sum += tw.y; }
+        if (tw.x > 0.01) { addProjection(g, layer, pos.zy, dpx.zy, dpy.zy, tw.x, 0, pick); sum += tw.x; }
+        if (tw.z > 0.01) { addProjection(g, layer, pos.xy, dpx.xy, dpy.xy, tw.z, 2, pick); sum += tw.z; }
+        g.detail /= sum;
+        g.height /= sum;
+        g.tilt /= sum;
+    }
+    // Mittelwert der Kachel = kleinste Mipmap
+    vec3 mean = textureLod(uGroundAlbedo, vec3(0.5, 0.5, float(layer)), 20.0).rgb;
+    g.detail /= max(mean, vec3(0.003));
+    return g;
+}
+
+// Anteile und Grundfarben der Materialien; over() legt ein Material mit Anteil amount über alles bisherige
+float weights[kMatCount];
+vec3 baseColor[kMatCount];
+void over(int layer, float amount, vec3 color) {
+    amount = clamp(amount, 0.0, 1.0);
+    if (amount <= 0.0) return;
+    for (int i = 0; i < kMatCount; ++i) weights[i] *= 1.0 - amount;
+    // Liegt das Material schon darunter, mischt sich seine Grundfarbe mit der neuen
+    float before = weights[layer];
+    baseColor[layer] = (baseColor[layer] * before + color * amount) / (before + amount);
+    weights[layer] = before + amount;
 }
 
 void main() {
     vec2 p = vWorld.xz;
     float height = vWorld.y; // m über dem Tal
     float dist = length(vWorld - scene.cameraPosTime.xyz);
-    float px = max(length(dFdx(vWorld)), length(dFdy(vWorld))); // m pro Pixel (auf schrägen Flächen mehr)
-    float near = 1.0 - smoothstep(8.0, 35.0, dist); // Talgrund-Details nur in der Nähe (gegen Flimmern)
+    vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld);
+    float px = max(length(dpx), length(dpy)); // m pro Pixel (auf schrägen Flächen mehr)
+    float near = 1.0 - smoothstep(8.0, 35.0, dist);
     vec3 n = normalize(terrainNormal(p));
     float slope = 1.0 - n.y;
+    vec3 tw = pow(abs(n), vec3(4.0));
+    tw /= tw.x + tw.y + tw.z;
+
+    for (int i = 0; i < kMatCount; ++i) {
+        weights[i] = 0.0;
+        baseColor[i] = vec3(0.0);
+    }
 
     // --- Talgrund ---------------------------------------------------------------------------------------------
-    vec3 albedo = grassAlbedo(p);
-    // Feine Halmstruktur
-    float detail = valueNoise(p * 4.0) * 0.6 + valueNoise(p * 11.0) * 0.4;
-    albedo *= mix(1.0, 0.7 + 0.6 * detail, near);
-    // Vereinzelte Blumen (gelb und weiß)
-    vec2 cell = floor(p * 1.5);
-    vec2 inCell = fract(p * 1.5);
-    vec2 flowerPos = vec2(hash12(cell + 3.0), hash12(cell + 5.0)) * 0.6 + 0.2;
-    float flower = step(0.965, hash12(cell)) * (1.0 - smoothstep(0.05, 0.09, length(inCell - flowerPos))) * near;
-    vec3 flowerColor = hash12(cell + 11.0) > 0.5 ? vec3(0.85, 0.65, 0.05) : vec3(0.80, 0.80, 0.75);
-    albedo = mix(albedo, flowerColor, flower);
+    weights[kMatMeadow] = 1.0;
+    baseColor[kMatMeadow] = grassAlbedo(p);
+    // Unter den Kronen Waldboden (Laub, Nadeln), wo die Verdeckung hoch ist
+    over(kMatForest, smoothstep(0.93, 0.6, vColor.r), vec3(0.085, 0.065, 0.04) * (0.85 + 0.3 * valueNoise(p * 0.07)));
+    // Steile Hänge: Erde mit Kieseln
+    over(kMatDirt, smoothstep(0.30, 0.55, slope), vec3(0.20, 0.16, 0.10) * (0.85 + 0.3 * valueNoise(p * 0.05 + 3.0)));
     // Schlammiges Ufer am Teich
-    albedo = mix(albedo, vec3(0.13, 0.10, 0.06), vColor.g);
-    // Steile Hänge: Erde statt Gras
-    albedo = mix(albedo, vec3(0.20, 0.16, 0.10), smoothstep(0.30, 0.55, slope));
+    over(kMatMud, vColor.g, vec3(0.12, 0.09, 0.055));
 
     // --- Berge: Wald an den unteren Hängen, darüber Matten, Geröll, Fels, oben Schnee ---------------------------
-    // Erst ab 30 m über dem Tal (darunter wirkt nichts davon): spart auf dem Talgrund fast alles Rauschen. Die
-    // Ableitungen für das Relief (bumpNormal) werden danach für alle Pixel gemeinsam gebildet.
-    float relief = 0.0;
+    // Erst ab 30 m über dem Tal (darunter wirkt nichts davon): spart auf dem Talgrund fast alles Rauschen
     if (height > 30.0) {
-        vec3 tw = pow(abs(n), vec3(4.0));
-        tw /= tw.x + tw.y + tw.z;
-        float large = triNoise(vWorld, tw, 0.02, 0.0);  // ~50 m: Farbflecken
-        float mid = triNoise(vWorld, tw, 0.12, 13.0);   // ~8 m: Blöcke, Buckel
-        float fine = triNoise(vWorld, tw, 0.6, 29.0);   // ~1,7 m: Körnung
-        float visMid = visibleAt(8.0, px), visFine = visibleAt(1.7, px);
+        float large = triNoise(vWorld, tw, 0.02, 0.0); // ~50 m: Farbflecken
         float ground = fbm(p * 0.004) - 0.5;
         // Mulden und Grate aus der Form (vorberechnet, terrain.glsl): gliedern den Hang in jeder Entfernung
         float cavity = terrainCavity(p);
         float hollow = smoothstep(0.03, 0.45, cavity), crest = smoothstep(0.03, 0.35, -cavity);
+        float shadeHollow = (1.0 - 0.3 * hollow) * (1.0 + 0.1 * crest); // Mulden dunkler, Grate fangen Licht
 
-        // Wald (dunkel, bläulich grün) in großen Flecken bis zur Baumgrenze, nur wo es nicht zu steil ist, lieber in
-        // Mulden; von Nahem getupft wie einzelne Kronen
+        // Wald (dunkel, bläulich grün) in großen Flecken bis zur Baumgrenze, lieber in Mulden: aus der Ferne eine
+        // Fläche dunkler Kronen
         float treeLine = 650.0 + 180.0 * ground + 80.0 * hollow;
         float forest = smoothstep(0.48, 0.58, fbm(p * 0.0025 + 40.0) + 0.12 * hollow - 0.1 * crest)
                      * smoothstep(60.0, 140.0, height)
                      * (1.0 - smoothstep(treeLine - 60.0, treeLine, height)) * (1.0 - smoothstep(0.35, 0.5, slope));
-        float crowns = valueNoise(p * 0.3);
-        vec3 forestColor = vec3(0.030, 0.065, 0.035) * (0.85 + 0.3 * valueNoise(p * 0.03))
-                         * mix(1.0, 0.6 + 0.8 * crowns, visibleAt(3.5, px));
-        albedo = mix(albedo, forestColor, forest);
+        float crowns = mix(1.0, 0.6 + 0.8 * valueNoise(p * 0.3), visibleAt(3.5, px)); // einzelne Kronen getupft
+        over(kMatForest, forest, vec3(0.030, 0.065, 0.035) * (0.85 + 0.3 * valueNoise(p * 0.03)) * crowns);
 
         // Bergmatten über der Baumgrenze: Flecken von saftig bis trocken, in Mulden grüner
-        vec3 meadow = albedo * vec3(1.1, 1.0, 0.8);
+        vec3 meadow = grassAlbedo(p) * vec3(1.1, 1.0, 0.8);
         meadow = mix(meadow, vec3(0.20, 0.19, 0.09), smoothstep(0.45, 0.75, large) * 0.6 * (1.0 - hollow));
-        meadow *= 0.85 + 0.3 * mid * visMid;
+        over(kMatMeadow, smoothstep(treeLine - 40.0, treeLine + 100.0, height), meadow * shadeHollow);
 
-        // Fels. Mehrere Gesteinstöne in großen Flecken (grau-bläulich, ocker, dunkel), darauf senkrechte
-        // Abrinnspuren an Steilwänden, Schichtbänder in zwei Größen, Blöcke, Körnung, Risse und Flechten
+        // Fels: mehrere Gesteinstöne in großen Flecken (grau-bläulich, ocker, dunkel), darauf senkrechte
+        // Abrinnspuren an Steilwänden und Schichtbänder
         float kind = valueNoise(p * 0.004 + 7.0) * 0.6 + large * 0.4;
         vec3 rockBase = mix(vec3(0.22, 0.23, 0.245), vec3(0.37, 0.31, 0.23), smoothstep(0.35, 0.7, kind));
         rockBase = mix(rockBase, vec3(0.13, 0.125, 0.12), smoothstep(0.55, 0.8, valueNoise(p * 0.009 + 21.0)) * 0.7);
@@ -116,42 +181,67 @@ void main() {
         float warp = 30.0 * large + dot(p, vec2(0.03, -0.02));
         float bandsCoarse = valueNoise(vec2((height + warp) * 0.055, 7.0)) * visibleAt(18.0, px);
         float strata = valueNoise(vec2((height + warp) * 0.17, 3.0)) * visibleAt(6.0, px);
-        float crack = 1.0 - abs(triNoise(vWorld, tw, 0.22, 41.0) * 2.0 - 1.0);
-        crack = smoothstep(0.86, 0.97, crack) * visibleAt(4.5, px);
-        float tone = 0.75 + 0.5 * (streaks - 0.5) * sideW + 0.35 * (bandsCoarse - 0.25) + 0.25 * (strata - 0.5)
-                   + 0.3 * (mid - 0.5) * visMid + 0.2 * (fine - 0.5) * visFine;
-        vec3 rock = rockBase * clamp(tone, 0.35, 1.4);
-        rock *= 1.0 - 0.5 * crack;
+        float tone = 0.75 + 0.5 * (streaks - 0.5) * sideW + 0.35 * (bandsCoarse - 0.25) + 0.25 * (strata - 0.5);
+        vec3 rock = rockBase * clamp(tone, 0.35, 1.4) * shadeHollow;
         rock = mix(rock, rock * vec3(0.85, 1.0, 0.7), smoothstep(0.6, 0.85, large) * 0.5 * (1.0 - crest)); // Flechten
 
         // Fels auf Steilem und Graten, in Mulden halten sich Matten und Geröll
-        float rocky = max(smoothstep(0.30, 0.50, slope + 0.12 * (mid - 0.5) + 0.15 * crest - 0.12 * hollow)
-                          * smoothstep(30.0, 150.0, height),
+        float rocky = max(smoothstep(0.30, 0.50, slope + 0.15 * crest - 0.12 * hollow) * smoothstep(30.0, 150.0, height),
                           smoothstep(treeLine + 150.0, treeLine + 400.0, height + 80.0 * (large - 0.5) - 120.0 * hollow));
-        // Geröll am Fuß der Felsen und in Rinnen: grau-braun gesprenkelt
+        // Geröll am Fuß der Felsen und in Rinnen
         float scree = max(smoothstep(0.18, 0.30, slope), hollow * smoothstep(0.12, 0.25, slope)) * (1.0 - rocky)
                     * smoothstep(treeLine - 150.0, treeLine + 50.0, height);
-        vec3 screeColor = mix(vec3(0.17, 0.155, 0.13), vec3(0.32, 0.30, 0.26), mix(0.5, fine, visFine) * 0.6 + mid * 0.4);
-
-        albedo = mix(albedo, mix(meadow, rock, 0.5 * (1.0 - hollow)), smoothstep(treeLine, treeLine + 150.0, height));
-        albedo = mix(albedo, screeColor, scree * 0.8);
-        albedo = mix(albedo, rock, rocky);
+        over(kMatScree, scree * 0.85, vec3(0.24, 0.225, 0.195) * (0.85 + 0.3 * large) * shadeHollow);
+        over(kMatRock, rocky, rock);
 
         // Schnee auf flacheren Stellen weit oben, in Mulden und Rinnen tiefer hinab, auf Graten weggeweht
         float snowLine = 1150.0 + 220.0 * ground + 60.0 * (large - 0.5) - 180.0 * hollow + 60.0 * crest;
         float snow = smoothstep(snowLine, snowLine + 80.0, height)
-                   * (1.0 - smoothstep(0.40 + 0.15 * hollow, 0.65 + 0.15 * hollow, slope + 0.25 * (mid - 0.5) * visMid));
-        vec3 snowColor = vec3(0.80, 0.82, 0.86) * (0.93 + 0.1 * large);
-        albedo = mix(albedo, snowColor, snow);
-
-        // Mulden liegen im Schatten der Ränder (dunkler), Grate fangen Licht
-        albedo *= (1.0 - 0.3 * hollow * (1.0 - 0.6 * snow)) * (1.0 + 0.1 * crest);
-
-        // Feines Relief: Fels kantig (Bänder, Blöcke, Risse), Schnee weich gewellt
-        relief = (0.7 * strata + 1.4 * mid * visMid + 0.25 * fine * visFine - 0.5 * crack) * rocky * (1.0 - snow)
-               + 0.4 * mid * visMid * scree + 0.5 * large * snow;
+                   * (1.0 - smoothstep(0.40 + 0.15 * hollow, 0.65 + 0.15 * hollow, slope));
+        over(kMatSnow, snow, vec3(0.80, 0.82, 0.86) * (0.93 + 0.1 * large) * (1.0 - 0.15 * hollow));
     }
-    vec3 shadeNormal = bumpNormal(n, vWorld, relief);
+
+    // --- Texturen lesen und nach Höhe mischen ----------------------------------------------------------------
+    // Jedes Material mit nennenswertem Anteil wird gelesen; im Übergang gewinnt, was in seiner Kachel höher liegt
+    // (Kiesel ragen aus dem Gras, Gras wächst in die Fugen)
+    // Welche Lesart der Kacheln (addProjection): Flecken von ~20 m, Rand etwas unruhig. Größer als eine Pixelgruppe
+    // der GPU auch in der Ferne – sonst rechnen benachbarte Pixel beide Zweige
+    float pick = valueNoise(p * 0.05) * 0.85 + valueNoise(p * 0.4 + 9.0) * 0.15;
+    Ground ground[kMatCount];
+    float score[kMatCount];
+    float best = -1.0;
+    for (int i = 0; i < kMatCount; ++i) {
+        score[i] = -1.0;
+        if (weights[i] < 0.004) continue;
+        bool sides = i == kMatRock || i == kMatScree || i == kMatSnow || i == kMatDirt;
+        ground[i] = sampleGround(i, sides, vWorld, dpx, dpy, tw, pick);
+        score[i] = weights[i] + 0.5 * ground[i].height;
+        best = max(best, score[i]);
+    }
+    // In der Ferne sind die Kacheln zu ihrem Mittelwert verschwommen, die Höhe sagt dort nichts mehr: dann weich
+    // nach den Anteilen mischen (sonst harte Ränder wie ausgeschnitten)
+    float far = smoothstep(0.015, 0.06, px);
+    float sharpTotal = 0.0;
+    for (int i = 0; i < kMatCount; ++i)
+        if (score[i] >= 0.0) sharpTotal += max(score[i] - (best - 0.2), 0.0);
+    vec3 albedo = vec3(0.0), tilt = vec3(0.0);
+    for (int i = 0; i < kMatCount; ++i) {
+        if (score[i] < 0.0) continue;
+        float b = mix(max(score[i] - (best - 0.2), 0.0) / max(sharpTotal, 1e-4), weights[i], far);
+        albedo += b * baseColor[i] * ground[i].detail;
+        tilt += b * ground[i].tilt;
+    }
+
+    // Vereinzelte Blumen (gelb und weiß) auf der Wiese im Tal
+    vec2 cell = floor(p * 1.5);
+    vec2 inCell = fract(p * 1.5);
+    vec2 flowerPos = vec2(hash12(cell + 3.0), hash12(cell + 5.0)) * 0.6 + 0.2;
+    float flower = step(0.965, hash12(cell)) * (1.0 - smoothstep(0.05, 0.09, length(inCell - flowerPos))) * near
+                 * weights[kMatMeadow] * step(height, 30.0);
+    vec3 flowerColor = hash12(cell + 11.0) > 0.5 ? vec3(0.85, 0.65, 0.05) : vec3(0.80, 0.80, 0.75);
+    albedo = mix(albedo, flowerColor, flower);
+
+    vec3 shadeNormal = normalize(n + tilt);
 
     // Ohne Raytracing dunkelt die vorberechnete Verdeckung unter den Kronen auch die Sonne ab, mit Raytracing
     // übernimmt das der echte Schatten. Der Schattentest nimmt die glatte Normale (sonst Streifen durch das Relief).

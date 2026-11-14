@@ -59,6 +59,7 @@ struct GameOptions {
     int         npcs = -1;          // --stop-npcs (1) / --run-npcs (0): Debug-Schalter "NPC anhalten" zu Beginn so
                                     // setzen; -1 = wie er ist (Standard: angehalten)
     bool        ambience = true;    // --no-ambience: Atmosphäre aus (Debug-Leiste "Ambiente")
+    bool        grass = true;       // --no-grass: kein Gras (Bodentexturen prüfen)
     bool        walk = false;       // --walk: stur geradeaus laufen (Kollisionstests)
     std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
     std::optional<Faction> faction; // --faction: Fraktion statt der gespeicherten

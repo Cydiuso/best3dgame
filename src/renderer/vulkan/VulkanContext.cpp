@@ -202,6 +202,10 @@ void VulkanContext::pickPhysicalDevice() {
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(gpu_, &props);
+    // Anisotrope Filterung (Bodentexturen schräg gesehen scharf statt verwaschen) – fast überall vorhanden, optional
+    VkPhysicalDeviceFeatures baseFeatures;
+    vkGetPhysicalDeviceFeatures(gpu_, &baseFeatures);
+    if (baseFeatures.samplerAnisotropy) maxAnisotropy_ = std::min(props.limits.maxSamplerAnisotropy, 8.0f);
 
     // Raytracing (Ray Queries) ist optional
     uint32_t extCount = 0;
@@ -260,9 +264,14 @@ void VulkanContext::createDevice() {
     if (rayQuery_)
         exts.insert(exts.end(), {VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, VK_KHR_RAY_QUERY_EXTENSION_NAME,
                                  VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME});
+    VkPhysicalDeviceFeatures2 features{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+        .pNext = &f13,
+        .features = {.samplerAnisotropy = maxAnisotropy_ > 1.0f ? VK_TRUE : VK_FALSE},
+    };
     const VkDeviceCreateInfo ci{
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-        .pNext = &f13,
+        .pNext = &features,
         .queueCreateInfoCount = 1,
         .pQueueCreateInfos = &qci,
         .enabledExtensionCount = (uint32_t)exts.size(),

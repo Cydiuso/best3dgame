@@ -25,6 +25,7 @@ endif()
 # --- Shader -> SPIR-V als Zahlenliste (<name>.inc), wird direkt in die exe einkompiliert ---
 set(SHADERS
   sky.vert     sky.frag
+  terrainbake.vert  terrainbake.frag
   world.vert   terrain.vert   terrain.frag   water.frag   character.frag
   tree.vert    bark.frag      leaves.frag   treefar.vert   treefar.frag
   grass.vert   grass.frag
@@ -46,7 +47,8 @@ set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/leafpattern.glsl
   ${CMAKE_SOURCE_DIR}/shaders/shadow.glsl
   ${CMAKE_SOURCE_DIR}/shaders/particle.glsl
-  ${CMAKE_SOURCE_DIR}/shaders/terrain.glsl)
+  ${CMAKE_SOURCE_DIR}/shaders/terrain.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/terrainmaterials.glsl)
 
 set(SHADER_OUT ${CMAKE_BINARY_DIR}/shaders)
 file(MAKE_DIRECTORY ${SHADER_OUT})
@@ -204,6 +206,7 @@ set(SOURCES
   src/renderer/Frustum.h
   src/renderer/passes/GrassRenderer.cpp
   src/renderer/passes/TerrainRenderer.cpp
+  src/renderer/passes/TerrainTextures.cpp
   src/renderer/passes/CloudRenderer.cpp
   src/renderer/passes/ParticleRenderer.cpp
   src/renderer/passes/GrassRenderer.h

@@ -30,6 +30,7 @@
 //   --chop                ständig mit der Axt zuschlagen (Tests des Bäumefällens)
 //   --attack              zum nächsten Gegner drehen und ihn ständig angreifen (Tests des Kampfs)
 //   --no-ambience         ohne Atmosphäre (Nebel, Laub, Vögel, Insekten) – zum Vergleichen der Leistung
+//   --no-grass            ohne Gras (Bodentexturen prüfen)
 //   --stop-npcs           Debug-Schalter "NPC anhalten" zu Beginn einschalten (Standard, z. B. falls online aus)
 //   --run-npcs            NPC zu Beginn laufen lassen (sonst steht er still; wie F9)
 //   --walk                stur geradeaus laufen (Tests der Kollision)
@@ -116,6 +117,8 @@ int main() {
             options.npcs = 0;
         } else if (strcmp(a, "--no-ambience") == 0) {
             options.ambience = false;
+        } else if (strcmp(a, "--no-grass") == 0) {
+            options.grass = false;
         } else if (strcmp(a, "--walk") == 0) {
             options.walk = true;
         } else if (strcmp(a, "--faction") == 0) {
