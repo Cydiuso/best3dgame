@@ -29,9 +29,13 @@ set(SHADERS
   tree.vert    bark.frag      leaves.frag
   grass.vert   grass.frag
   hud.vert     hud.frag
+  treeshadow.frag
 )
-# Diese gibt es zusätzlich mit Raytracing-Schatten (-DRAY_SHADOWS, <name>.rt.inc)
+# Diese gibt es zusätzlich mit Raytracing-Schatten (-DRAY_SHADOWS, <name>.rt.inc) und mit Shadow Maps
+# (-DMAP_SHADOWS, <name>.sm.inc)
 set(RAY_SHADOW_SHADERS terrain.frag water.frag character.frag bark.frag leaves.frag grass.vert grass.frag tree.vert)
+# Baum-Vertex-Shader für die Shadow Maps (ohne Wind, -DSHADOW_CASTER, tree.vert.caster.inc)
+set(CASTER_SHADERS tree.vert)
 # per #include eingebundene Dateien (Änderung -> alle Shader neu bauen)
 set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/common.glsl
@@ -60,6 +64,23 @@ foreach(shader ${RAY_SHADOW_SHADERS})
     COMMAND ${Vulkan_GLSLC_EXECUTABLE} -O -mfmt=num --target-env=vulkan1.3 -DRAY_SHADOWS ${src} -o ${out}
     DEPENDS ${src} ${SHADER_INCLUDES}
     COMMENT "glslc ${shader} (Raytracing-Schatten)")
+  list(APPEND SHADER_INCS ${out})
+  set(out ${SHADER_OUT}/${shader}.sm.inc)
+  add_custom_command(
+    OUTPUT ${out}
+    COMMAND ${Vulkan_GLSLC_EXECUTABLE} -O -mfmt=num -DMAP_SHADOWS ${src} -o ${out}
+    DEPENDS ${src} ${SHADER_INCLUDES}
+    COMMENT "glslc ${shader} (Shadow Maps)")
+  list(APPEND SHADER_INCS ${out})
+endforeach()
+foreach(shader ${CASTER_SHADERS})
+  set(src ${CMAKE_SOURCE_DIR}/shaders/${shader})
+  set(out ${SHADER_OUT}/${shader}.caster.inc)
+  add_custom_command(
+    OUTPUT ${out}
+    COMMAND ${Vulkan_GLSLC_EXECUTABLE} -O -mfmt=num -DSHADOW_CASTER ${src} -o ${out}
+    DEPENDS ${src} ${SHADER_INCLUDES}
+    COMMENT "glslc ${shader} (Schattenwerfer)")
   list(APPEND SHADER_INCS ${out})
 endforeach()
 
@@ -188,6 +209,8 @@ set(SOURCES
   src/renderer/Renderer.h
   src/renderer/ReflectionProbe.cpp
   src/renderer/ReflectionProbe.h
+  src/renderer/ShadowMaps.cpp
+  src/renderer/ShadowMaps.h
   src/renderer/SceneCopy.cpp
   src/renderer/SceneCopy.h
   src/renderer/ShadowScene.cpp

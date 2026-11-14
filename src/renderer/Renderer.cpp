@@ -46,6 +46,10 @@ void imageBarrier(VkCommandBuffer cmd, VkImage image, const ImageTransition& t) 
     vkCmdPipelineBarrier2(cmd, &dep);
 }
 
+const char* shadowModeName(ShadowMode mode) {
+    return mode == ShadowMode::Ray ? "Raytracing" : mode == ShadowMode::Map ? "Shadow Maps" : "aus";
+}
+
 void toArray(const Vec3& v, float w, float out[4]) {
     out[0] = v.x;
     out[1] = v.y;
@@ -76,23 +80,42 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     probe_.setMode((int)reflections_);
     sceneCopy_.setProbe(device, probe_.cubeView(), probe_.depthCubeView(), probe_.dataBuffer());
     if (ctx_.rayQuerySupported()) shadow_.init(ctx_);
-    rayShadows_ = settings.rayShadows && ctx_.rayQuerySupported();
-    sceneLayout_ = createPipelineLayout(device, sizeof(SceneConstants), shadow_.setLayout());
-    // Wasser: Set 0 muss gleich aussehen wie in sceneLayout_, damit die gebundene Schattenszene gültig bleibt;
-    // ohne Raytracing-GPU füllt ein leeres Set die Lücke vor Set 1
-    VkDescriptorSetLayout set0 = shadow_.setLayout();
-    if (!set0) {
-        const VkDescriptorSetLayoutCreateInfo emptyInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-        VK_CHECK(vkCreateDescriptorSetLayout(device, &emptyInfo, nullptr, &emptySetLayout_));
-        set0 = emptySetLayout_;
-    }
-    const VkDescriptorSetLayout waterSets[] = {set0, sceneCopy_.setLayout()};
-    waterLayout_ = createPipelineLayout(device, sizeof(SceneConstants), waterSets);
+    shadowMode_ = settings.shadows == ShadowMode::Ray && !ctx_.rayQuerySupported() ? ShadowMode::Map : settings.shadows;
+    if (shadowMode_ == ShadowMode::Map) shadowMaps_.init(ctx_, depthFormat_);
+    const VkDescriptorSetLayoutCreateInfo emptyInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    VK_CHECK(vkCreateDescriptorSetLayout(device, &emptyInfo, nullptr, &emptySetLayout_));
+    casterLayout_ = createPipelineLayout(device, sizeof(SceneConstants));
+    createLayouts();
     hud_.init(ctx_);
     createPipelines();
     createFrameResources();
     logInfo("Kantenglaettung: {}", samples_ == VK_SAMPLE_COUNT_1_BIT ? std::string("aus") : std::format("{}x MSAA", (int)samples_));
-    logInfo("Schatten: {}", rayShadows_ ? "Raytracing" : ctx_.rayQuerySupported() ? "aus" : "aus (GPU ohne Raytracing)");
+    logInfo("Schatten: {}{}", shadowModeName(shadowMode_), ctx_.rayQuerySupported() ? "" : " (GPU ohne Raytracing)");
+}
+
+void Renderer::createLayouts() {
+    VkDevice device = ctx_.device();
+    // Set 0 = Schatten des Modus. Wasser: Set 0 muss gleich aussehen wie in sceneLayout_, damit das gebundene Set
+    // gültig bleibt; ohne Schatten füllt ein leeres Set die Lücke vor Set 1 (SceneCopy).
+    VkDescriptorSetLayout set0 = shadowMode_ == ShadowMode::Ray   ? shadow_.setLayout()
+                                 : shadowMode_ == ShadowMode::Map ? shadowMaps_.setLayout()
+                                                                  : VK_NULL_HANDLE;
+    sceneLayout_ = createPipelineLayout(device, sizeof(SceneConstants), set0);
+    const VkDescriptorSetLayout waterSets[] = {set0 ? set0 : emptySetLayout_, sceneCopy_.setLayout()};
+    waterLayout_ = createPipelineLayout(device, sizeof(SceneConstants), waterSets);
+}
+
+void Renderer::destroyLayouts() {
+    vkDestroyPipelineLayout(ctx_.device(), sceneLayout_, nullptr);
+    vkDestroyPipelineLayout(ctx_.device(), waterLayout_, nullptr);
+    sceneLayout_ = waterLayout_ = VK_NULL_HANDLE;
+}
+
+void Renderer::bindShadowSet(VkCommandBuffer cmd) const {
+    VkDescriptorSet set = shadowMode_ == ShadowMode::Ray   ? shadow_.descriptorSet(frameIndex_)
+                          : shadowMode_ == ShadowMode::Map ? shadowMaps_.descriptorSet(frameIndex_)
+                                                           : VK_NULL_HANDLE;
+    if (set) vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 0, 1, &set, 0, nullptr);
 }
 
 void Renderer::setReflections(Reflections level) {
@@ -103,16 +126,20 @@ void Renderer::setReflections(Reflections level) {
     if (level != Reflections::Off) probe_.invalidate(); // war bei "aus" nicht aktuell gehalten
 }
 
-bool Renderer::setRayShadows(bool enabled) {
-    enabled = enabled && ctx_.rayQuerySupported();
-    if (enabled == rayShadows_) return rayShadows_;
+ShadowMode Renderer::setShadowMode(ShadowMode mode) {
+    if (mode == ShadowMode::Ray && !ctx_.rayQuerySupported()) mode = ShadowMode::Map;
+    if (mode == shadowMode_) return shadowMode_;
     vkDeviceWaitIdle(ctx_.device());
-    rayShadows_ = enabled;
     destroyPipelines();
+    destroyLayouts();
+    shadowMode_ = mode;
+    if (mode == ShadowMode::Map && !shadowMaps_.image()) shadowMaps_.init(ctx_, depthFormat_);
+    shadowMapsFresh_ = true;
+    createLayouts();
     createPipelines();
     probe_.invalidate(); // Schatten gehören auch ins Spiegelbild
-    logInfo("Schatten: {}", rayShadows_ ? "Raytracing" : "aus");
-    return rayShadows_;
+    logInfo("Schatten: {}", shadowModeName(shadowMode_));
+    return shadowMode_;
 }
 
 VkSampleCountFlagBits Renderer::supportedSamples(int wanted) const {
@@ -158,12 +185,14 @@ void Renderer::destroyTargets() {
 
 void Renderer::createPipelines() {
     VkDevice device = ctx_.device();
-    const TargetFormat target{swapchain_.format(), depthFormat_, samples_, rayShadows_};
+    const TargetFormat target{swapchain_.format(), depthFormat_, samples_, shadowMode_};
     sky_.createPipelines(device, sceneLayout_, target);
     world_.createPipelines(device, sceneLayout_, waterLayout_, target);
     trees_.createPipelines(device, sceneLayout_, target);
     grass_.createPipelines(device, sceneLayout_, target);
     hud_.createPipelines(device, target);
+    trees_.createShadowPipelines(device, casterLayout_, depthFormat_);
+    world_.createShadowPipelines(device, casterLayout_, depthFormat_);
 }
 
 void Renderer::destroyPipelines() {
@@ -186,10 +215,11 @@ void Renderer::destroy() {
         world_.destroy(device);
         sky_.destroyPipelines(device);
         shadow_.destroy(device);
-        vkDestroyPipelineLayout(device, sceneLayout_, nullptr);
-        vkDestroyPipelineLayout(device, waterLayout_, nullptr);
+        if (shadowMaps_.image()) shadowMaps_.destroy(device);
+        destroyLayouts();
+        vkDestroyPipelineLayout(device, casterLayout_, nullptr);
         vkDestroyDescriptorSetLayout(device, emptySetLayout_, nullptr);
-        sceneLayout_ = waterLayout_ = VK_NULL_HANDLE;
+        casterLayout_ = VK_NULL_HANDLE;
         emptySetLayout_ = VK_NULL_HANDLE;
         destroyTargets();
         probe_.destroy(device);
@@ -602,6 +632,73 @@ bool Renderer::checkProbeMotions(std::span<const TreeMotion> motions) {
     return changed;
 }
 
+void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene) {
+    static_assert(ShadowMaps::kSlots == kFramesInFlight);
+    // Die nahe Kaskade jedes Frame, mittlere und ferne abwechselnd: dort fällt ein Frame Verzögerung nicht auf, und
+    // es spart etwa ein Drittel der Kosten
+    const uint32_t redraw = shadowMapsFresh_ ? 0b111u : (shadowFrame_++ % 2 == 0 ? 0b011u : 0b101u);
+    shadowMapsFresh_ = false;
+    shadowMaps_.update(frameIndex_, frame.camera, swapchain_.aspectRatio(), frame.environment.sunDirection, redraw);
+
+    const VkPipelineStageFlags2 depthStages =
+        VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+    const VkPipelineStageFlags2 readers = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    for (int c = 0; c < ShadowMaps::kCascades; ++c) {
+        if (!(redraw & (1u << c))) continue;
+        // Jede Kaskade liegt in der Ecke ihrer Ebene, so groß wie ihre Auflösung (Rest der Ebene ungenutzt)
+        const VkExtent2D extent{ShadowMaps::kResolution[c], ShadowMaps::kResolution[c]};
+        const VkViewport viewport{.width = (float)extent.width, .height = (float)extent.height, .maxDepth = 1.0f};
+        const VkRect2D scissor{.extent = extent};
+        // Die Shader des letzten Frames lesen evtl. noch – darauf warten; alter Inhalt wird verworfen
+        imageBarrier(cmd, shadowMaps_.image(), {
+            .from = VK_IMAGE_LAYOUT_UNDEFINED,
+            .to = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            .srcStage = readers,
+            .srcAccess = 0,
+            .dstStage = depthStages,
+            .dstAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+            .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+            .layer = (uint32_t)c,
+        });
+        const VkRenderingAttachmentInfo depth{
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+            .imageView = shadowMaps_.layerView(c),
+            .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+            .clearValue = {.depthStencil = {.depth = 1.0f}},
+        };
+        const VkRenderingInfo renderingInfo{
+            .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+            .renderArea = {.offset = {0, 0}, .extent = extent},
+            .layerCount = 1,
+            .pDepthAttachment = &depth,
+        };
+        vkCmdBeginRendering(cmd, &renderingInfo);
+        vkCmdSetViewport(cmd, 0, 1, &viewport);
+        vkCmdSetScissor(cmd, 0, 1, &scissor);
+        SceneConstants caster = scene; // Zeit (Wind) wie im Bild, nur aus Sicht der Sonne
+        caster.viewProj = shadowMaps_.cascade(c);
+        vkCmdPushConstants(cmd, casterLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                           sizeof caster, &caster);
+        // Detailstufe nach der Spielkamera, damit der Schatten zum sichtbaren Baum passt
+        trees_.record(ctx_, cmd, frameIndex_, caster.viewProj, frame.camera.position, treeMotions_,
+                      (TreePass)((int)TreePass::Shadow0 + c));
+        if (frame.dynamicObjects) world_.recordDynamicObjects(cmd, true, frame.dynamicShadowIndices);
+        vkCmdEndRendering(cmd);
+        imageBarrier(cmd, shadowMaps_.image(), {
+            .from = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            .to = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            .srcStage = depthStages,
+            .srcAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+            .dstStage = readers,
+            .dstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+            .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+            .layer = (uint32_t)c,
+        });
+    }
+}
+
 void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame, const Environment& env) {
     const int face = probe_.takeDirtyFace();
     const bool msaa = samples_ != VK_SAMPLE_COUNT_1_BIT;
@@ -704,15 +801,12 @@ void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame,
     toArray(probe_.center(), frame.cameraPosTime[3], scene.cameraPosTime);
     vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof scene,
                        &scene);
-    if (rayShadows_) {
-        VkDescriptorSet set = shadow_.descriptorSet(frameIndex_);
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 0, 1, &set, 0, nullptr);
-    }
+    bindShadowSet(cmd);
 
     // Ohne Figuren (bewegen sich ständig) und ohne Wasser (spiegelt sich nicht selbst)
     sky_.record(cmd);
     // Bäume nur bis 200 m: dahinter liegt über 80 % Nebel, im kleinen Spiegelbild nicht zu unterscheiden
-    trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, probe_.center(), treeMotions_, true, 200.0f);
+    trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, probe_.center(), treeMotions_, TreePass::Probe, 200.0f);
     Camera grassCamera; // Gras nur nah am Ufer; die Blickrichtung zählt beim Gras nur waagrecht
     grassCamera.position = probe_.center();
     const Vec3 forward = probe_.faceForward(face);
@@ -771,8 +865,10 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
 
     // Schattenszene dieses Frames (Figuren bewegen sich) – vor dem Rendern
     treeMotions_.set(trees_.treeCount(), frame.treeMotions);
-    if (rayShadows_)
+    if (frame.dynamicObjects) world_.uploadDynamicObjects(ctx_, frameIndex_, *frame.dynamicObjects);
+    if (shadowMode_ == ShadowMode::Ray)
         shadow_.build(ctx_, cmd, frameIndex_, frame.dynamicObjects, frame.dynamicShadowIndices, treeMotions_);
+    if (shadowMode_ == ShadowMode::Map) recordShadowMaps(cmd, frame, scene);
 
     // Reflection Probe: höchstens eine veraltete Seite pro Frame nachzeichnen
     // Füllen nach dem Laden in jedem Frame; während sich ein Baum am Teich bewegt nur jedes dritte (spart
@@ -850,16 +946,13 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
 
     vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof scene,
                        &scene);
-    if (rayShadows_) {
-        VkDescriptorSet set = shadow_.descriptorSet(frameIndex_);
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 0, 1, &set, 0, nullptr);
-    }
+    bindShadowSet(cmd);
 
     // Reihenfolge: was viel verdeckt, zuerst (Bäume, Gras) – dann fallen verdeckte Pixel von Gelände und Rinde
     // schon vor dem Fragment-Shader weg; das spart dort vor allem die Schattenstrahlen
     sky_.record(cmd);
     trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, frame.camera.position, treeMotions_);
-    if (frame.dynamicObjects) world_.recordDynamicObjects(ctx_, cmd, frameIndex_, *frame.dynamicObjects);
+    if (frame.dynamicObjects) world_.recordDynamicObjects(cmd);
     grass_.record(cmd, frame.camera);
     world_.recordOpaque(cmd);
 

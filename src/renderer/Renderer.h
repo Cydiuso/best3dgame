@@ -14,6 +14,7 @@
 #include "renderer/SceneConstants.h"
 #include "renderer/Pipeline.h"
 #include "renderer/ReflectionProbe.h"
+#include "renderer/ShadowMaps.h"
 #include "renderer/SceneCopy.h"
 #include "renderer/ShadowScene.h"
 #include "renderer/SkyRenderer.h"
@@ -41,7 +42,7 @@ enum class Reflections : uint8_t {
 // Einstellungen beim Start
 struct RendererSettings {
     int  msaaSamples = 1;    // 1 (aus), 2 oder 4; wird auf das begrenzt, was die GPU kann
-    bool rayShadows = false; // Sonnenschatten per Raytracing, falls die GPU es kann
+    ShadowMode shadows = ShadowMode::Map; // Raytracing nur, falls die GPU es kann (sonst Shadow Maps)
     Reflections reflections = Reflections::High;
     bool vsync = true;       // false: Bildrate nicht an den Monitor binden (Messen)
 };
@@ -89,11 +90,11 @@ public:
     int msaaSamples() const { return (int)samples_; }
     int maxMsaaSamples() const { return maxSamples_; }
 
-    // Raytracing-Schatten (Ray Queries gegen ShadowScene). Wechsel wartet auf die GPU und erzeugt die Pipelines
-    // neu; liefert den tatsächlichen Zustand.
-    bool rayShadowsAvailable() const { return ctx_.rayQuerySupported(); }
-    bool rayShadows() const { return rayShadows_; }
-    bool setRayShadows(bool enabled);
+    // Sonnenschatten: Raytracing (Ray Queries gegen ShadowScene), Shadow Maps oder aus. Wechsel wartet auf die GPU
+    // und erzeugt Layouts und Pipelines neu; liefert den tatsächlichen Modus (Raytracing ohne GPU -> Shadow Maps).
+    bool       rayShadowsAvailable() const { return ctx_.rayQuerySupported(); }
+    ShadowMode shadowMode() const { return shadowMode_; }
+    ShadowMode setShadowMode(ShadowMode mode);
 
     // Stufe der Wasserspiegelung (wartet auf die GPU)
     Reflections reflections() const { return reflections_; }
@@ -124,6 +125,13 @@ private:
     void beginPass(VkCommandBuffer cmd, uint32_t imageIndex, const Environment& env, bool first, bool reflections);
     // Zwischen den Durchgängen: Szenenkopie lesbar machen bzw. (ohne MSAA) erst kopieren
     void prepareSceneCopy(VkCommandBuffer cmd, uint32_t imageIndex);
+    // Pipeline-Layouts der Welt: Set 0 hängt vom Schattenmodus ab (Schattenszene, Shadow Maps oder leer)
+    void createLayouts();
+    void destroyLayouts();
+    // Set 0 (Schatten) für sceneLayout_ binden, falls der Modus eines hat
+    void bindShadowSet(VkCommandBuffer cmd) const;
+    // Tiefenbilder der Sonne zeichnen (Shadow Maps; vor Probe und Hauptbild). scene: Konstanten des Hauptbilds
+    void recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene);
     // Eine veraltete Seite der Reflection Probe zeichnen (vor dem Hauptbild). frame: Konstanten des Hauptbilds
     void recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame, const Environment& env);
     // Hat sich ein Baum am Teich seit dem letzten Frame bewegt? Dann ist die Probe veraltet (liefert true).
@@ -140,14 +148,18 @@ private:
     int              maxSamples_ = 1; // höchste unterstützte Stufe bis 4
     VkPipelineLayout sceneLayout_ = VK_NULL_HANDLE; // gemeinsam für Himmel und Welt (Set 0: Schattenszene)
     VkPipelineLayout waterLayout_ = VK_NULL_HANDLE; // wie sceneLayout_, dazu Set 1: SceneCopy
-    VkDescriptorSetLayout emptySetLayout_ = VK_NULL_HANDLE; // Platzhalter für Set 0 ohne Raytracing-GPU
+    VkPipelineLayout casterLayout_ = VK_NULL_HANDLE; // Schattenwerfer (nur Push-Constants)
+    VkDescriptorSetLayout emptySetLayout_ = VK_NULL_HANDLE; // Platzhalter für Set 0 des Wassers ohne Schatten
     SceneCopy        sceneCopy_;
     Reflections      reflections_ = Reflections::High;
     ReflectionProbe  probe_;
     float            probeMotionSignature_ = 0; // Summe der Bewegungen am Teich im letzten Frame
     uint32_t         probeFrame_ = 0;           // zählt Frames: bei Dauer-Aktualisierung nur jedes dritte
     ShadowScene      shadow_;                       // nur mit Raytracing-fähiger GPU
-    bool             rayShadows_ = false;
+    ShadowMaps       shadowMaps_;                   // erst angelegt, wenn der Modus gebraucht wird
+    ShadowMode       shadowMode_ = ShadowMode::Off;
+    uint32_t         shadowFrame_ = 0;              // ferne Kaskade nur jedes zweite Frame
+    bool             shadowMapsFresh_ = true;       // alle Kaskaden neu zeichnen (neuer Modus, neue Welt)
 
     SkyRenderer      sky_;
     WorldRenderer    world_;

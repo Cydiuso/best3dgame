@@ -39,7 +39,8 @@ VkPipelineLayout createPipelineLayout(VkDevice device, uint32_t pushConstantByte
 
 VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& desc) {
     VkShaderModule vert = createShaderModule(device, desc.vertexSpirv);
-    VkShaderModule frag = createShaderModule(device, desc.fragmentSpirv);
+    const bool hasFragment = !desc.fragmentSpirv.empty();
+    VkShaderModule frag = hasFragment ? createShaderModule(device, desc.fragmentSpirv) : VK_NULL_HANDLE;
 
     // Spezialisierungskonstante 0 im Fragment-Shader: Alpha-to-Coverage aktiv (Shader ohne sie ignorieren das)
     const VkBool32 alphaToCoverage = desc.alphaToCoverage && desc.target.samples != VK_SAMPLE_COUNT_1_BIT;
@@ -84,6 +85,9 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
         .polygonMode = VK_POLYGON_MODE_FILL,
         .cullMode = VK_CULL_MODE_NONE,
         .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE,
+        .depthBiasEnable = desc.depthBiasConstant != 0.0f || desc.depthBiasSlope != 0.0f,
+        .depthBiasConstantFactor = desc.depthBiasConstant,
+        .depthBiasSlopeFactor = desc.depthBiasSlope,
         .lineWidth = 1.0f,
     };
     const VkPipelineMultisampleStateCreateInfo multisample{
@@ -115,7 +119,7 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
                         : VkPipelineColorBlendAttachmentState{.colorWriteMask = rgba};
     const VkPipelineColorBlendStateCreateInfo colorBlend{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
-        .attachmentCount = 1,
+        .attachmentCount = desc.target.color != VK_FORMAT_UNDEFINED ? 1u : 0u,
         .pAttachments = &blend,
     };
 
@@ -128,7 +132,7 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
 
     const VkPipelineRenderingCreateInfo rendering{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
-        .colorAttachmentCount = 1,
+        .colorAttachmentCount = desc.target.color != VK_FORMAT_UNDEFINED ? 1u : 0u,
         .pColorAttachmentFormats = &desc.target.color,
         .depthAttachmentFormat = desc.target.depth,
     };
@@ -136,7 +140,7 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
     const VkGraphicsPipelineCreateInfo ci{
         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
         .pNext = &rendering,
-        .stageCount = (uint32_t)std::size(stages),
+        .stageCount = hasFragment ? 2u : 1u,
         .pStages = stages,
         .pVertexInputState = &vertexInput,
         .pInputAssemblyState = &inputAssembly,
@@ -152,6 +156,6 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
     VK_CHECK(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &ci, nullptr, &pipeline));
 
     vkDestroyShaderModule(device, vert, nullptr);
-    vkDestroyShaderModule(device, frag, nullptr);
+    if (frag) vkDestroyShaderModule(device, frag, nullptr);
     return pipeline;
 }

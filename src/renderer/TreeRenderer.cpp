@@ -16,17 +16,32 @@ const uint32_t kVertSpv[] = {
 const uint32_t kVertRtSpv[] = {
 #include "tree.vert.rt.inc"
 };
+const uint32_t kVertSmSpv[] = {
+#include "tree.vert.sm.inc"
+};
+const uint32_t kVertCasterSpv[] = {
+#include "tree.vert.caster.inc"
+};
+const uint32_t kShadowFragSpv[] = {
+#include "treeshadow.frag.inc"
+};
 const uint32_t kBarkFragSpv[] = {
 #include "bark.frag.inc"
 };
 const uint32_t kBarkFragRtSpv[] = {
 #include "bark.frag.rt.inc"
 };
+const uint32_t kBarkFragSmSpv[] = {
+#include "bark.frag.sm.inc"
+};
 const uint32_t kLeavesFragSpv[] = {
 #include "leaves.frag.inc"
 };
 const uint32_t kLeavesFragRtSpv[] = {
 #include "leaves.frag.rt.inc"
+};
+const uint32_t kLeavesFragSmSpv[] = {
+#include "leaves.frag.sm.inc"
 };
 
 const VkVertexInputBindingDescription kBindings[] = {
@@ -52,8 +67,8 @@ size_t bucketOf(uint32_t model, int lod, Part part) {
 
 void TreeRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout, const TargetFormat& target) {
     GraphicsPipelineDesc desc{
-        .vertexSpirv = target.rayShadows ? std::span<const uint32_t>(kVertRtSpv) : kVertSpv,
-        .fragmentSpirv = target.rayShadows ? std::span<const uint32_t>(kBarkFragRtSpv) : kBarkFragSpv,
+        .vertexSpirv = shaderFor(target.shadows, kVertSpv, kVertSmSpv, kVertRtSpv),
+        .fragmentSpirv = shaderFor(target.shadows, kBarkFragSpv, kBarkFragSmSpv, kBarkFragRtSpv),
         .layout = sceneLayout,
         .target = target,
         .vertexInput = {kBindings, kAttributes},
@@ -62,21 +77,39 @@ void TreeRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout
     };
     barkPipeline_ = createGraphicsPipeline(device, desc);
 
-    desc.fragmentSpirv = target.rayShadows ? std::span<const uint32_t>(kLeavesFragRtSpv) : kLeavesFragSpv;
+    desc.fragmentSpirv = shaderFor(target.shadows, kLeavesFragSpv, kLeavesFragSmSpv, kLeavesFragRtSpv);
     desc.alphaToCoverage = true;
     leafPipeline_ = createGraphicsPipeline(device, desc);
+}
+
+void TreeRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat) {
+    // Rinde ohne Fragment-Shader wäre billiger, aber die Überblendung der Detailstufen (lodKeep) braucht ihn
+    GraphicsPipelineDesc desc{
+        .vertexSpirv = kVertCasterSpv, // ohne Wind
+        .fragmentSpirv = kShadowFragSpv,
+        .layout = layout,
+        .target = {.depth = depthFormat},
+        .vertexInput = {kBindings, kAttributes},
+        .depthTest = true,
+        .depthWrite = true,
+        .depthBiasConstant = 1.5f,
+        .depthBiasSlope = 2.0f,
+    };
+    barkShadowPipeline_ = createGraphicsPipeline(device, desc);
+    leafShadowPipeline_ = createGraphicsPipeline(device, desc);
 }
 
 void TreeRenderer::destroyPipelines(VkDevice device) {
     vkDestroyPipeline(device, barkPipeline_, nullptr);
     vkDestroyPipeline(device, leafPipeline_, nullptr);
-    barkPipeline_ = leafPipeline_ = VK_NULL_HANDLE;
+    vkDestroyPipeline(device, barkShadowPipeline_, nullptr);
+    vkDestroyPipeline(device, leafShadowPipeline_, nullptr);
+    barkPipeline_ = leafPipeline_ = barkShadowPipeline_ = leafShadowPipeline_ = VK_NULL_HANDLE;
 }
 
 void TreeRenderer::destroy(VkDevice device) {
     destroyMesh(device, mesh_);
-    instanceBuffer_.destroy(device);
-    probeInstanceBuffer_.destroy(device);
+    for (DynamicBuffer& b : instanceBuffers_) b.destroy(device);
     destroyPipelines(device);
 }
 
@@ -90,9 +123,10 @@ void TreeRenderer::upload(const VulkanContext& ctx, const TreeData& data) {
 }
 
 void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Mat4& viewProj,
-                          const Vec3& cameraPosition, const TreeMotionTable& motions, bool forProbe,
+                          const Vec3& cameraPosition, const TreeMotionTable& motions, TreePass pass,
                           float maxDistance) {
-    drawn_[0] = drawn_[1] = 0;
+    const bool shadow = pass >= TreePass::Shadow0;
+    if (pass == TreePass::Main) drawn_[0] = drawn_[1] = 0;
     if (mesh_.indexCount == 0 || trees_.empty()) return;
 
     // Sichtbare Bäume einsammeln und nach Modell, Stufe und Teil sortieren
@@ -134,8 +168,8 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
     instances_.clear();
     for (const auto& b : buckets_) instances_.insert(instances_.end(), b.begin(), b.end());
     if (instances_.empty()) return;
-    DynamicBuffer& target = forProbe ? probeInstanceBuffer_ : instanceBuffer_;
-    VkBuffer instanceBuffer = target.upload(ctx, frameSlot, std::as_bytes(std::span(instances_)));
+    VkBuffer instanceBuffer =
+        instanceBuffers_[(size_t)pass].upload(ctx, frameSlot, std::as_bytes(std::span(instances_)));
 
     const VkBuffer vertexBuffers[] = {mesh_.vertexBuffer.buffer, instanceBuffer};
     const VkDeviceSize offsets[] = {0, 0};
@@ -144,9 +178,11 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
 
     // Erst Laub, dann Rinde: Äste hinter Blättern fallen so schon beim Tiefentest weg (vor dem teuren
     // Fragment-Shader mit Schattenstrahl)
-    for (int pass = 1; pass >= 0; --pass) {
-        const bool bark = pass == 0;
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, bark ? barkPipeline_ : leafPipeline_);
+    for (int step = 1; step >= 0; --step) { // 1 = Laub, 0 = Rinde
+        const bool bark = step == 0;
+        VkPipeline pipeline = shadow ? (bark ? barkShadowPipeline_ : leafShadowPipeline_)
+                                     : (bark ? barkPipeline_ : leafPipeline_);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         uint32_t first = 0;
         for (size_t i = 0; i < buckets_.size(); ++i) {
             const uint32_t count = (uint32_t)buckets_[i].size();
@@ -158,7 +194,7 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
             else if (part != kStumpOnly) range = &m.leaves[lod];
             if (count && range && range->indexCount)
                 vkCmdDrawIndexed(cmd, range->indexCount, count, range->firstIndex, range->vertexOffset, first);
-            if (bark && part != kStumpOnly) drawn_[lod] += (int)count;
+            if (bark && part != kStumpOnly && pass == TreePass::Main) drawn_[lod] += (int)count;
             first += count;
         }
     }

@@ -48,7 +48,7 @@ void main() {
     vec3 ambient = ambientLight(n);
     // Sonnenlicht: mit Raytracing echter Schatten (größerer Mindestabstand, weil der Wind das Blatt gegenüber
     // der Schattengeometrie verschiebt), sonst Abschätzung über die Lage in der Krone
-    float sun = kRayShadows ? vSun * mix(0.6, 1.0, exposure) : exposure * exposure * vSun; // vSun ohne RT immer 1
+    float sun = kSunShadows ? vSun * mix(0.6, 1.0, exposure) : exposure * exposure * vSun; // vSun ohne RT immer 1
     vec3 col = albedo * (ambient * mix(0.35, 1.0, exposure) + kSunColor * 1.3 * diffuse * sun);
     // Gegenlicht scheint durch die Blätter
     float back = pow(max(dot(-v, l), 0.0), 4.0);

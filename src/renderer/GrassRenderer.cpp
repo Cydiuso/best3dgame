@@ -17,11 +17,17 @@ const uint32_t kVertSpv[] = {
 const uint32_t kVertRtSpv[] = {
 #include "grass.vert.rt.inc"
 };
+const uint32_t kVertSmSpv[] = {
+#include "grass.vert.sm.inc"
+};
 const uint32_t kFragSpv[] = {
 #include "grass.frag.inc"
 };
 const uint32_t kFragRtSpv[] = {
 #include "grass.frag.rt.inc"
+};
+const uint32_t kFragSmSpv[] = {
+#include "grass.frag.sm.inc"
 };
 
 constexpr uint32_t kVerticesPerTuft = 18; // 3 Sprites à 2 Dreiecke
@@ -38,8 +44,8 @@ const VkVertexInputAttributeDescription kAttributes[] = {
 
 void GrassRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout, const TargetFormat& target) {
     pipeline_ = createGraphicsPipeline(device, {
-        .vertexSpirv = target.rayShadows ? std::span<const uint32_t>(kVertRtSpv) : kVertSpv,
-        .fragmentSpirv = target.rayShadows ? std::span<const uint32_t>(kFragRtSpv) : kFragSpv,
+        .vertexSpirv = shaderFor(target.shadows, kVertSpv, kVertSmSpv, kVertRtSpv),
+        .fragmentSpirv = shaderFor(target.shadows, kFragSpv, kFragSmSpv, kFragRtSpv),
         .layout = sceneLayout,
         .target = target,
         .vertexInput = {kBindings, kAttributes},

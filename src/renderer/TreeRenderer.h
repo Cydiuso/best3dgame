@@ -11,6 +11,10 @@
 
 class VulkanContext;
 
+// Wofür die Bäume gezeichnet werden. Jeder Durchgang hat einen eigenen Instanz-Buffer, damit spätere Durchgänge
+// desselben Frames ihn nicht überschreiben (je Durchgang höchstens ein Aufruf pro Frame).
+enum class TreePass : uint8_t { Main, Probe, Shadow0, Shadow1, Shadow2, Count };
+
 // Zeichnet die Bäume instanziert: pro Frame werden die sichtbaren Bäume bestimmt (Sichtkegel, Entfernung),
 // einer Detailstufe zugeordnet (im Übergangsbereich beiden, mit Überblendung) und je Modell, Stufe und Teil
 // (ganzer Baum, gekippter Baum über dem Stumpf, Stumpf allein) mit einem Aufruf gezeichnet – erst das Laub,
@@ -24,6 +28,8 @@ public:
     // Pipelines hängen vom Ziel ab (z. B. MSAA-Stufe) und werden bei dessen Wechsel neu erzeugt.
     // Mit MSAA bekommt das Laub per Alpha-to-Coverage weiche Kanten.
     void createPipelines(VkDevice device, VkPipelineLayout sceneLayout, const TargetFormat& target);
+    // Nur Tiefe für die Shadow Maps (ohne Farbziel, ohne MSAA, mit Tiefenversatz); layout ohne Descriptor-Sets
+    void createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat);
     void destroyPipelines(VkDevice device);
     void destroy(VkDevice device); // alles, auch die Modelle
 
@@ -33,10 +39,10 @@ public:
     size_t treeCount() const { return trees_.size(); }
 
     // Erwartet gesetzte SceneConstants. motions: Bäume, die gerade gefällt werden, gefällt sind oder nachwachsen.
-    // forProbe: für die Reflection Probe (eigener Instanz-Buffer, damit das Hauptbild desselben Frames ihn nicht
-    // überschreibt; höchstens ein Probe-Aufruf pro Frame)
+    // cameraPosition wählt die Detailstufe (für Schatten die der Spielkamera, damit sie zum Bild passen).
+    // Shadow-Durchgänge zeichnen mit den Tiefen-Pipelines.
     void record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Mat4& viewProj,
-                const Vec3& cameraPosition, const TreeMotionTable& motions, bool forProbe = false,
+                const Vec3& cameraPosition, const TreeMotionTable& motions, TreePass pass = TreePass::Main,
                 float maxDistance = kMaxDistance);
     // Fußpunkt eines Baums (m), z. B. um zu prüfen, ob ein bewegter Baum am Teich steht
     Vec3 treePosition(size_t tree) const { return {trees_[tree].x, trees_[tree].y, trees_[tree].z}; }
@@ -47,13 +53,17 @@ public:
 private:
     VkPipeline barkPipeline_ = VK_NULL_HANDLE;
     VkPipeline leafPipeline_ = VK_NULL_HANDLE;
+    VkPipeline barkShadowPipeline_ = VK_NULL_HANDLE;
+    VkPipeline leafShadowPipeline_ = VK_NULL_HANDLE;
     GpuMesh    mesh_;
 
     std::vector<TreeModelRanges>           models_;
     std::vector<TreePlacement>             trees_;
     std::vector<std::vector<TreeInstance>> buckets_;   // je Modell, Stufe und Teil, wiederverwendet
     std::vector<TreeInstance>              instances_; // alle Eimer hintereinander
-    DynamicBuffer                          instanceBuffer_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
-    DynamicBuffer                          probeInstanceBuffer_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
+    DynamicBuffer instanceBuffers_[(size_t)TreePass::Count] = {
+        DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
+        DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
+        DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}};
     int                                    drawn_[kTreeLodCount] = {};
 };

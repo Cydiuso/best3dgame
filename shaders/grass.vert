@@ -52,6 +52,6 @@ void main() {
     vAlbedo = grassAlbedo(inPosition.xz) * mix(0.8, 1.2, inParams.w); // gleiche Farbe wie der Boden darunter
     vSeed = fract(sin(dot(inPosition.xz, vec2(12.9898, 78.233))) * 43758.5453) * 100.0 + float(sprite) * 7.0;
     vOcclusion = inParams.z;
-    vSun = kRayShadows && scale > 0.0 ? sunVisibility(p, vec3(0.0, 1.0, 0.0), 0.05) : 1.0;
+    vSun = kSunShadows && scale > 0.0 ? sunVisibility(p, vec3(0.0, 1.0, 0.0), 0.05) : 1.0;
     gl_Position = scene.viewProj * vec4(p, 1.0);
 }

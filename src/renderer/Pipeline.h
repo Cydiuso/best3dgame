@@ -18,17 +18,26 @@ struct VertexInputDesc {
     std::span<const VkVertexInputAttributeDescription> attributes;
 };
 
+// Wie die Sonne Schatten wirft: Shader-Variante (*.inc ohne, *.sm.inc Shadow Maps, *.rt.inc Raytracing)
+enum class ShadowMode : uint8_t { Off, Map, Ray };
+
+// Wählt die Shader-Variante passend zum Schattenmodus
+inline std::span<const uint32_t> shaderFor(ShadowMode mode, std::span<const uint32_t> off,
+                                           std::span<const uint32_t> map, std::span<const uint32_t> ray) {
+    return mode == ShadowMode::Ray ? ray : mode == ShadowMode::Map ? map : off;
+}
+
 // Formate und Abtastrate des Ziels, in das gezeichnet wird (müssen zum Dynamic Rendering passen)
 struct TargetFormat {
-    VkFormat              color = VK_FORMAT_UNDEFINED;
+    VkFormat              color = VK_FORMAT_UNDEFINED; // UNDEFINED = kein Farbziel (nur Tiefe, z. B. Shadow Maps)
     VkFormat              depth = VK_FORMAT_UNDEFINED; // auch ohne Tiefentest anzugeben
     VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
-    bool                  rayShadows = false; // Fragment-Shader-Variante mit Raytracing-Schatten (*.rt.inc) wählen
+    ShadowMode            shadows = ShadowMode::Off;
 };
 
 struct GraphicsPipelineDesc {
     std::span<const uint32_t> vertexSpirv;   // per glslc -mfmt=num einkompiliert
-    std::span<const uint32_t> fragmentSpirv;
+    std::span<const uint32_t> fragmentSpirv; // leer = ohne Fragment-Shader (nur Tiefe)
     VkPipelineLayout          layout = VK_NULL_HANDLE;
     TargetFormat              target;
     VertexInputDesc           vertexInput;
@@ -38,6 +47,9 @@ struct GraphicsPipelineDesc {
     // Bei MSAA: Alpha bestimmt, wie viele Abtastpunkte ein Fragment abdeckt (weiche Kanten bei ausgeschnittener
     // Geometrie wie Grashalmen). Der Fragment-Shader erfährt über die Spezialisierungskonstante 0, ob das aktiv ist.
     bool                      alphaToCoverage = false;
+    // Tiefenversatz beim Zeichnen (Shadow Maps: Schattenwerfer etwas von der Sonne weg, gegen Streifen)
+    float                     depthBiasConstant = 0.0f;
+    float                     depthBiasSlope = 0.0f;
 };
 
 // Dreiecksliste ohne Culling, Viewport/Scissor dynamisch, Dynamic Rendering

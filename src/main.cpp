@@ -34,7 +34,7 @@
 //   --walk                stur geradeaus laufen (Tests der Kollision)
 //   --equip ID,ID,...     lokal diese Gegenstände anlegen bzw. ablegen (IDs aus src/game/Equipment.cpp)
 //   --aa 1|2|4            Kantenglättung (MSAA) für diesen Start, 1 = aus
-//   --shadows 0|1         Raytracing-Schatten für diesen Start aus/an
+//   --shadows 0|1|2       Schatten für diesen Start: aus, Raytracing, Shadow Maps
 //   --reflections 0|1|2   Wasserspiegelung für diesen Start: aus, einfach (nur Probe), hoch (SSR + Probe)
 //   --novsync             Bildrate nicht an den Monitor binden (Leistung messen)
 //   --sound               auch im Testmodus Ton ausgeben (Testläufe sind sonst stumm)

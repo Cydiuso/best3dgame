@@ -4,8 +4,8 @@ First-Person-Spiel durch eine Graslandschaft mit Wald und Teich – allein oder 
 dedizierten Server. Bäume lassen sich mit der Axt fällen, das Holz landet in der Tasche, Ausrüstung wird in
 der Charakteransicht angelegt.
 
-Eigene Engine in C++20 mit **Vulkan 1.3** (Dynamic Rendering, Synchronization2), optional mit
-**Raytracing-Schatten** (Ray Queries). Läuft unter **Windows** und **Linux** (X11 und Wayland).
+Eigene Engine in C++20 mit **Vulkan 1.3** (Dynamic Rendering, Synchronization2); Sonnenschatten per
+**Raytracing** (Ray Queries, falls die GPU es kann) oder **Shadow Maps**. Läuft unter **Windows** und **Linux** (X11 und Wayland).
 
 ## Bauen
 
@@ -148,7 +148,8 @@ Adressen, die deine Freunde unter „Server“ eintragen:
 | Tab              | Spielerliste (online)                        |
 | Esc              | Pausemenü                                    |
 
-Das Pausemenü öffnet unter **Optionen** dieselbe Seite wie das Hauptmenü: Kantenglättung (MSAA), Raytracing-Schatten,
+Das Pausemenü öffnet unter **Optionen** dieselbe Seite wie das Hauptmenü: Kantenglättung (MSAA), Schatten
+(Raytracing mit passender GPU, sonst Shadow Maps, oder aus),
 Wasserspiegelung (hoch: mit Figuren; einfach: nur Umgebung, etwas schneller; aus: nur Himmel), Bildschirmwackeln
 und Lautstärke. Einstellungen, Name und
 Spielerschlüssel liegen unter `~/.config/best3dgame/settings.txt` bzw. `%LOCALAPPDATA%\best3dgame\settings.txt`.
@@ -201,7 +202,7 @@ npm start            # -> http://127.0.0.1:8190/
 --screenshot DATEI      letzten Frame als BMP     --menu               im Testmodus Menüs zeigen
 --bot                   Figur läuft selbst        --chop               ständig Axthiebe
 --character             Charakteransicht offen    --equip ID,ID,...    Gegenstände an-/ablegen
---aa 1|2|4              MSAA                      --shadows 0|1        Raytracing-Schatten
+--aa 1|2|4              MSAA                      --shadows 0|1|2      Schatten aus/Raytracing/Shadow Maps
 --reflections 0|1|2     Wasserspiegelung aus/einfach/hoch
 --novsync               Bildrate nicht begrenzen  --key HEX32          Spielerschlüssel
 --pos X Z               Startposition             --view YAW PITCH     Blickrichtung
@@ -225,7 +226,7 @@ src/platform/   Fenster, Eingabe und Tonausgabe: Window.cpp/AudioDevice.cpp (Win
 src/audio/      Mischpult (räumlicher Klang), prozedurale Klänge, WAV-Dateien
 src/net/        UDP-Sockets, Protokoll, Client-Verbindung
 src/game/       Spiellogik, Welt, Spieler, Bäume, Inventar, Oberfläche
-src/renderer/   Vulkan-Renderer (Gelände, Bäume, Gras, Himmel, Figuren, HUD, Raytracing-Schatten)
+src/renderer/   Vulkan-Renderer (Gelände, Bäume, Gras, Himmel, Figuren, HUD, Schatten per Raytracing oder Shadow Maps)
 src/server/     dedizierter Server und Speichern der Welten
 shaders/        GLSL-Shader (werden in das Programm einkompiliert)
 ```

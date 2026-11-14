@@ -16,11 +16,17 @@ const uint32_t kTerrainFragSpv[] = {
 const uint32_t kTerrainFragRtSpv[] = {
 #include "terrain.frag.rt.inc"
 };
+const uint32_t kTerrainFragSmSpv[] = {
+#include "terrain.frag.sm.inc"
+};
 const uint32_t kCharacterFragSpv[] = {
 #include "character.frag.inc"
 };
 const uint32_t kCharacterFragRtSpv[] = {
 #include "character.frag.rt.inc"
+};
+const uint32_t kCharacterFragSmSpv[] = {
+#include "character.frag.sm.inc"
 };
 const uint32_t kWaterFragSpv[] = {
 #include "water.frag.inc"
@@ -28,13 +34,16 @@ const uint32_t kWaterFragSpv[] = {
 const uint32_t kWaterFragRtSpv[] = {
 #include "water.frag.rt.inc"
 };
+const uint32_t kWaterFragSmSpv[] = {
+#include "water.frag.sm.inc"
+};
 } // namespace
 
 void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout, VkPipelineLayout waterLayout,
                                     const TargetFormat& target) {
     GraphicsPipelineDesc opaque{
         .vertexSpirv = kWorldVertSpv,
-        .fragmentSpirv = target.rayShadows ? std::span<const uint32_t>(kTerrainFragRtSpv) : kTerrainFragSpv,
+        .fragmentSpirv = shaderFor(target.shadows, kTerrainFragSpv, kTerrainFragSmSpv, kTerrainFragRtSpv),
         .layout = sceneLayout,
         .target = target,
         .vertexInput = meshVertexInput(),
@@ -44,16 +53,30 @@ void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
     terrainPipeline_ = createGraphicsPipeline(device, opaque);
 
     GraphicsPipelineDesc character = opaque;
-    character.fragmentSpirv = target.rayShadows ? std::span<const uint32_t>(kCharacterFragRtSpv) : kCharacterFragSpv;
+    character.fragmentSpirv = shaderFor(target.shadows, kCharacterFragSpv, kCharacterFragSmSpv, kCharacterFragRtSpv);
     characterPipeline_ = createGraphicsPipeline(device, character);
 
     // Wasser: durchsichtig, schreibt keine Tiefe, liest die Szenenkopie (Set 1)
     GraphicsPipelineDesc water = opaque;
     water.layout = waterLayout;
-    water.fragmentSpirv = target.rayShadows ? std::span<const uint32_t>(kWaterFragRtSpv) : kWaterFragSpv;
+    water.fragmentSpirv = shaderFor(target.shadows, kWaterFragSpv, kWaterFragSmSpv, kWaterFragRtSpv);
     water.depthWrite = false;
     water.alphaBlend = true;
     waterPipeline_ = createGraphicsPipeline(device, water);
+}
+
+void WorldRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat) {
+    const GraphicsPipelineDesc desc{
+        .vertexSpirv = kWorldVertSpv, // nur Tiefe: kein Fragment-Shader
+        .layout = layout,
+        .target = {.depth = depthFormat},
+        .vertexInput = meshVertexInput(),
+        .depthTest = true,
+        .depthWrite = true,
+        .depthBiasConstant = 1.5f,
+        .depthBiasSlope = 2.0f,
+    };
+    characterShadowPipeline_ = createGraphicsPipeline(device, desc);
 }
 
 void WorldRenderer::destroy(VkDevice device) {
@@ -67,7 +90,8 @@ void WorldRenderer::destroyPipelines(VkDevice device) {
     vkDestroyPipeline(device, characterPipeline_, nullptr);
     vkDestroyPipeline(device, waterPipeline_, nullptr);
     vkDestroyPipeline(device, terrainPipeline_, nullptr);
-    characterPipeline_ = waterPipeline_ = terrainPipeline_ = VK_NULL_HANDLE;
+    vkDestroyPipeline(device, characterShadowPipeline_, nullptr);
+    characterPipeline_ = waterPipeline_ = terrainPipeline_ = characterShadowPipeline_ = VK_NULL_HANDLE;
 }
 
 void WorldRenderer::destroyMeshes(VkDevice device) {
@@ -108,15 +132,19 @@ void WorldRenderer::recordWater(VkCommandBuffer cmd) const {
     drawMesh(cmd, water_);
 }
 
-void WorldRenderer::recordDynamicObjects(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot,
-                                         const MeshData& mesh) {
+void WorldRenderer::uploadDynamicObjects(const VulkanContext& ctx, int frameSlot, const MeshData& mesh) {
+    dynamicIndexCount_ = (uint32_t)mesh.indices.size();
     if (mesh.indices.empty()) return;
-    VkBuffer vb = dynamicVertices_.upload(ctx, frameSlot, std::as_bytes(std::span(mesh.vertices)));
-    VkBuffer ib = dynamicIndices_.upload(ctx, frameSlot, std::as_bytes(std::span(mesh.indices)));
+    dynamicVertexBuffer_ = dynamicVertices_.upload(ctx, frameSlot, std::as_bytes(std::span(mesh.vertices)));
+    dynamicIndexBuffer_ = dynamicIndices_.upload(ctx, frameSlot, std::as_bytes(std::span(mesh.indices)));
+}
 
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, characterPipeline_);
+void WorldRenderer::recordDynamicObjects(VkCommandBuffer cmd, bool shadow, size_t indexCount) const {
+    const uint32_t count = (uint32_t)std::min<size_t>(indexCount, dynamicIndexCount_);
+    if (count == 0) return;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow ? characterShadowPipeline_ : characterPipeline_);
     const VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(cmd, 0, 1, &vb, &offset);
-    vkCmdBindIndexBuffer(cmd, ib, 0, VK_INDEX_TYPE_UINT32);
-    vkCmdDrawIndexed(cmd, (uint32_t)mesh.indices.size(), 1, 0, 0, 0);
+    vkCmdBindVertexBuffers(cmd, 0, 1, &dynamicVertexBuffer_, &offset);
+    vkCmdBindIndexBuffer(cmd, dynamicIndexBuffer_, 0, VK_INDEX_TYPE_UINT32);
+    vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
 }

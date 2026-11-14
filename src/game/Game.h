@@ -48,7 +48,7 @@ struct GameOptions {
     bool        character = false; // --character: mit offener Charakteransicht starten
     std::vector<int> equip;        // --equip: diese Gegenstände (IDs) lokal gleich anlegen
     int         msaa = 0;          // --aa 1|2|4: Kantenglättung statt der gespeicherten (0 = gespeicherte)
-    int         shadows = -1;      // --shadows 0|1: Raytracing-Schatten statt der gespeicherten Einstellung
+    int         shadows = -1;      // --shadows 0|1|2: Schatten aus/Raytracing/Shadow Maps statt der gespeicherten
     int         reflections = -1;  // --reflections 0|1|2: Wasserspiegelung aus/einfach/hoch statt der gespeicherten
     bool        vsync = true;      // --novsync: Bildrate nicht begrenzen (Leistung messen)
     bool        autoChop = false;  // --chop: ständig mit der Axt zuschlagen (Tests)
@@ -191,7 +191,7 @@ private:
 
     void cycleMsaa(); // Kantenglättung: aus -> 2x -> 4x -> aus (soweit die GPU es kann)
     std::string msaaValue() const;
-    void toggleShadows();
+    void cycleShadows(); // Schatten: Raytracing (falls die GPU es kann) -> Shadow Maps -> aus
     std::string shadowsValue() const;
     void cycleReflections(); // Wasserspiegelung: hoch -> einfach -> aus -> hoch
     std::string reflectionsValue() const;
@@ -250,7 +250,7 @@ private:
     std::string         nameInput_;
     std::string         playerKey_; // erkennt diesen Spieler auf Servern wieder (Spielstand)
     int                 msaa_ = 4;  // gewünschte Kantenglättung (Abtastpunkte pro Pixel: 1, 2, 4)
-    bool                shadows_ = true; // Raytracing-Schatten gewünscht (wirkt nur mit passender GPU)
+    ShadowMode          shadows_ = ShadowMode::Ray; // gewünscht; ohne Raytracing-GPU werden es Shadow Maps
     Reflections         reflections_ = Reflections::High; // gewünschte Stufe der Wasserspiegelung
     // Rasse für neue Charaktere: lokal immer diese, online nur in Welten, in denen der Spieler neu ist
     // (sonst die aus dem Spielstand, siehe player_.race())

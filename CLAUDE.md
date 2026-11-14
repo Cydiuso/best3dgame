@@ -42,7 +42,8 @@ $B/best3dgame --frames 200 --screenshot /tmp/shot.bmp      # lokal; Exit 2 = Val
 $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
 $B/best3dgame --frames 60 --menu --page charakter --screenshot /tmp/seite.bmp  # auch mehrspieler, optionen
 $B/best3dgame --frames 60 --menu --page pause-optionen --screenshot /tmp/p.bmp # lokal, Pausemenü (auch: pause)
-# Grafikstufen für einen Lauf: --aa 1|2|4, --shadows 0|1, --reflections 0|1|2 (Wasserspiegelung aus/einfach/hoch)
+# Grafikstufen für einen Lauf: --aa 1|2|4, --shadows 0|1|2 (aus/Raytracing/Shadow Maps),
+# --reflections 0|1|2 (Wasserspiegelung aus/einfach/hoch)
 $B/best3dgame_server --world /tmp/testwelt --port 27999 &  # Netzwerktest
 $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-Korrekturen und Ping
 # Kampf: zwei Fraktionen nebeneinander, einer greift an (Server meldet "... hat ... besiegt")
@@ -98,7 +99,8 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi (Menüs, HUD), Ui (Imme
                PlayerModel/TreeModels (prozedurale Meshes), RemotePlayers (Interpolation), CharacterScreen
                GameAudio (Ereignisse -> Klänge, Schritte, Atmosphäre; nur aus Daten, die jeder Client kennt)
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), VulkanContext, Swapchain, *Renderer je Objektart,
-               ShadowScene (BLAS/TLAS für Raytracing-Schatten), Overlay + HudRenderer (2D-Text/Rechtecke),
+               ShadowScene (BLAS/TLAS für Raytracing-Schatten), ShadowMaps (3 Kaskaden, ohne Raytracing),
+               Overlay + HudRenderer (2D-Text/Rechtecke),
                Wasser: SSR aus SceneCopy (zweiter Durchgang), Rückfall ReflectionProbe (Würfeltextur mit Tiefe am
                Teich, Strahl wird durch sie verfolgt); Stufen Reflections::High/Simple/Off (Optionen),
                Font (geglättete Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)
@@ -130,7 +132,9 @@ Gehostet läuft der Server in einem zweiten Thread: Server-Code darf keinen glob
 - Vulkan 1.3 ohne Renderpässe (Dynamic Rendering), Synchronization2. MSAA 1/2/4. sRGB-Swapchain, Farben linear.
 - Shader werden per CMake zu `<name>.inc` (SPIR-V als Zahlenliste) übersetzt und per `#include` eingebettet.
   Neue Shader in `SHADERS` (und ggf. `RAY_SHADOW_SHADERS`) in CMakeLists.txt eintragen.
-- Raytracing-Schatten optional (Ray Query); ohne passende GPU muss alles ohne sie gut aussehen.
+- Schatten: ShadowMode Ray (Ray Query, optional), Map (Shadow Maps, überall) oder Off. Shader mit Schatten gibt es
+  in drei Varianten (`*.inc`, `*.sm.inc` mit -DMAP_SHADOWS, `*.rt.inc` mit -DRAY_SHADOWS; Auswahl per `shaderFor`),
+  `sunVisibility()` in shadow.glsl ist die gemeinsame Schnittstelle. Es muss in allen drei Modi gut aussehen.
 - Push-Constant-Layouts in C++ und GLSL müssen exakt übereinstimmen (Kommentare weisen darauf hin).
 
 ## Konventionen

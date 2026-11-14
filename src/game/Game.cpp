@@ -15,6 +15,12 @@
 #include "platform/Clock.h"
 
 namespace {
+
+// Schattenmodus in settings.txt bzw. --shadows: 0 = aus, 1 = Raytracing (so schon vor den Shadow Maps), 2 = Shadow Maps
+ShadowMode shadowModeFromSetting(int value) {
+    return value == 0 ? ShadowMode::Off : value == 2 ? ShadowMode::Map : ShadowMode::Ray;
+}
+int shadowModeSetting(ShadowMode mode) { return mode == ShadowMode::Off ? 0 : mode == ShadowMode::Map ? 2 : 1; }
 constexpr float    kMaxFrameTime = 0.1f; // größere Sprünge (Debugger, Fenster ziehen) abschneiden
 constexpr uint32_t kLocalSeed = 1337;    // Welt im lokalen Spiel (und Standard des Servers)
 
@@ -99,9 +105,9 @@ int Game::run(const GameOptions& options) {
     npcsPending_ = options.npcs;
     window_.create("best3dgame", 1280, 720);
     if (options.msaa > 0) msaa_ = options.msaa;
-    if (options.shadows >= 0) shadows_ = options.shadows != 0;
+    if (options.shadows >= 0) shadows_ = shadowModeFromSetting(options.shadows);
     if (options.reflections >= 0) reflections_ = (Reflections)std::clamp(options.reflections, 0, 2);
-    renderer_.init(window_, {.msaaSamples = msaa_, .rayShadows = shadows_, .reflections = reflections_,
+    renderer_.init(window_, {.msaaSamples = msaa_, .shadows = shadows_, .reflections = reflections_,
                              .vsync = options.vsync});
     msaa_ = renderer_.msaaSamples();
     loadWorld(kLocalSeed, options.testWorld); // Hintergrund fürs Menü und lokales Spiel
@@ -997,7 +1003,7 @@ void Game::loadSettings() {
         else if (line.starts_with("name=")) nameInput_ = sanitizeName(line.substr(5));
         else if (line.starts_with("id=")) playerKey_ = line.substr(3);
         else if (line.starts_with("aa=")) msaa_ = std::clamp(atoi(line.c_str() + 3), 1, 4);
-        else if (line.starts_with("shadows=")) shadows_ = line.substr(8) != "0";
+        else if (line.starts_with("shadows=")) shadows_ = shadowModeFromSetting(atoi(line.c_str() + 8));
         else if (line.starts_with("reflections="))
             reflections_ = (Reflections)std::clamp(atoi(line.c_str() + 12), 0, 2);
         else if (line.starts_with("race=")) race_ = raceFromKey(line.substr(5)).value_or(Race::Human);
@@ -1020,7 +1026,7 @@ void Game::saveSettings() const {
     std::filesystem::create_directories(path.parent_path(), ec);
     std::ofstream out(path);
     out << "server=" << addressInput_ << "\nname=" << nameInput_ << "\nid=" << playerKey_ << "\naa=" << msaa_
-        << "\nshadows=" << (shadows_ ? 1 : 0) << "\nreflections=" << (int)reflections_
+        << "\nshadows=" << shadowModeSetting(shadows_) << "\nreflections=" << (int)reflections_
         << "\nrace=" << raceDef(race_).key
         << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\n";
@@ -1097,12 +1103,6 @@ void Game::chooseFaction(Faction faction) {
     saveSettings();
 }
 
-void Game::toggleShadows() {
-    if (!renderer_.rayShadowsAvailable()) return;
-    shadows_ = renderer_.setRayShadows(!renderer_.rayShadows());
-    saveSettings();
-}
-
 void Game::cycleReflections() {
     reflections_ = reflections_ == Reflections::High     ? Reflections::Simple
                    : reflections_ == Reflections::Simple ? Reflections::Off
@@ -1119,9 +1119,21 @@ std::string Game::reflectionsValue() const {
     }
 }
 
+void Game::cycleShadows() {
+    ShadowMode next = shadows_ == ShadowMode::Ray ? ShadowMode::Map
+                      : shadows_ == ShadowMode::Map ? ShadowMode::Off
+                                                    : ShadowMode::Ray;
+    if (next == ShadowMode::Ray && !renderer_.rayShadowsAvailable()) next = ShadowMode::Map;
+    shadows_ = renderer_.setShadowMode(next);
+    saveSettings();
+}
+
 std::string Game::shadowsValue() const {
-    if (!renderer_.rayShadowsAvailable()) return "GPU ohne Raytracing";
-    return renderer_.rayShadows() ? "Raytracing" : "aus";
+    switch (renderer_.shadowMode()) {
+    case ShadowMode::Ray: return "Raytracing";
+    case ShadowMode::Map: return "Shadow Maps";
+    default: return "aus";
+    }
 }
 
 std::string Game::msaaValue() const {

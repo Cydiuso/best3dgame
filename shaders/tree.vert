@@ -36,18 +36,23 @@ void main() {
     vec3 p = inPosition * inParams.x;
     p = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
     vec3 n = vec3(c * inNormal.x - s * inNormal.z, inNormal.y, s * inNormal.x + c * inNormal.z);
+    vec3 rest = p; // ohne Wind: dort fragt das Laub nach Schatten (sonst flackert er mit jeder Bewegung)
+    bool leaf = inColor.b >= kLeafCode;
 
+#ifndef SHADOW_CASTER
     // Wind: der ganze Baum schwankt langsam, oben stärker; Laub flattert zusätzlich. Ein fallender Baum schwankt nicht.
     float t = scene.cameraPosTime.w;
     float phase = dot(inPlacement.xz, vec2(0.13, 0.17));
     float h = max(p.y, 0.0) * 0.1;
     float sway = sin(t * 0.8 + phase) * 0.7 + sin(t * 1.9 + phase * 1.7) * 0.3;
     p.xz += vec2(0.8, 0.5) * sway * h * h * 0.12 * (1.0 - smoothstep(0.0, 0.25, abs(inFall.x)));
-    bool leaf = inColor.b >= kLeafCode;
     if (leaf) {
         float flutter = sin(t * 4.5 + dot(p, vec3(1.7, 2.3, 1.3)) + phase) + 0.5 * sin(t * 7.3 + dot(p, vec3(-2.9, 1.1, 3.7)));
         p += n * flutter * 0.03 * min(h * 3.0, 1.0);
     }
+#endif
+    // (Ins Tiefenbild der Sonne – -DSHADOW_CASTER – ohne Wind: wie die Raytracing-Szene bleibt der Schattenwerfer
+    // still. Bewegte er sich, wanderten die Schattenkanten ständig um einzelne Pixel und flimmerten.)
 
     // Fällen: um die Schnittfläche kippen (Achse waagrecht, quer zur Fallrichtung)
     if (inFall.x != 0.0) {
@@ -55,6 +60,7 @@ void main() {
         vec3 axis = vec3(dir.z, 0.0, -dir.x); // = cross(oben, dir)
         vec3 pivot = vec3(0.0, inFall.z * inParams.x, 0.0);
         p = pivot + rotateAround(p - pivot, axis, inFall.x);
+        rest = pivot + rotateAround(rest - pivot, axis, inFall.x);
         n = rotateAround(n, axis, inFall.x);
     }
 
@@ -63,6 +69,6 @@ void main() {
     vColor = inColor;
     vInstance = inParams.yzw;
     // Mindestabstand 0,5 m: die Nachbarkarten desselben Büschels sollen das Blatt nicht verschatten
-    vSun = leaf && kRayShadows ? sunVisibility(vWorld, n, 0.5) : 1.0;
+    vSun = leaf && kSunShadows ? sunVisibility(inPlacement.xyz + rest, n, 0.5) : 1.0;
     gl_Position = scene.viewProj * vec4(vWorld, 1.0);
 }

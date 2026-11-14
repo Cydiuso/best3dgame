@@ -311,8 +311,8 @@ void Game::drawOptionsPage(const MenuArea& a) {
                                    x, cy, w, bh);
     cy += bh + 16 * s;
     wrappedText(o, x, cy, w,
-                "Die Schatten nutzen Raytracing und brauchen eine passende GPU. Ohne sie bleibt die Welt "
-                "vollständig spielbar. Wasserspiegelung \"einfach\" zeigt nur die Umgebung (ohne Figuren) und "
+                "Schatten per Raytracing brauchen eine passende GPU und sind am genauesten; Shadow Maps "
+                "laufen überall. Wasserspiegelung \"einfach\" zeigt nur die Umgebung (ohne Figuren) und "
                 "spart etwas Leistung, \"aus\" spiegelt nur den Himmel.",
                 UiColor::kTextDim, s);
     cy += 3 * Overlay::lineHeight(s) * 1.3f + 12 * s;
@@ -338,7 +338,7 @@ void Game::drawOptionsPage(const MenuArea& a) {
     }
 
     if (msaa) cycleMsaa();
-    if (shadows) toggleShadows();
+    if (shadows) cycleShadows();
     if (reflections) cycleReflections();
     if (shake) toggleScreenShake();
     if (volume) cycleVolume();

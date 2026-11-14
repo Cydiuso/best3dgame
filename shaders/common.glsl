@@ -1,10 +1,10 @@
 // Gemeinsamer Code der Welt-Shader (per #include eingebunden).
-// Mit -DRAY_SHADOWS übersetzt entsteht die Variante mit Raytracing-Schatten (siehe shadow.glsl).
-// (Die Erweiterung GL_EXT_ray_query muss dafür in der Hauptdatei vor dem #include stehen.)
-#ifdef RAY_SHADOWS
-const bool kRayShadows = true;
+// Mit -DRAY_SHADOWS übersetzt entsteht die Variante mit Raytracing-Schatten, mit -DMAP_SHADOWS die mit Shadow Maps
+// (siehe shadow.glsl). (Für Raytracing muss GL_EXT_ray_query in der Hauptdatei vor dem #include stehen.)
+#if defined(RAY_SHADOWS) || defined(MAP_SHADOWS)
+const bool kSunShadows = true; // sunVisibility() liefert echte Schatten
 #else
-const bool kRayShadows = false;
+const bool kSunShadows = false;
 #endif
 
 // muss zu SceneConstants in src/renderer/SceneConstants.h passen
@@ -113,6 +113,6 @@ vec3 grassAlbedo(vec2 p) {
 vec3 lighting(vec3 albedo, vec3 n, float ao, float sunVisible) {
     float sun = max(dot(n, scene.sunDir.xyz), 0.0) * sunVisible;
     vec3 ambient = ambientLight(n);
-    // ohne Raytracing ersetzt ao auch den fehlenden Schatten (unter Baumkronen), mit nur die feinen Ritzen
-    return albedo * (ambient * ao + kSunColor * 1.3 * sun * mix(kRayShadows ? 0.85 : 0.5, 1.0, ao));
+    // ohne Schatten ersetzt ao auch den fehlenden Schatten (unter Baumkronen), mit nur die feinen Ritzen
+    return albedo * (ambient * ao + kSunColor * 1.3 * sun * mix(kSunShadows ? 0.85 : 0.5, 1.0, ao));
 }

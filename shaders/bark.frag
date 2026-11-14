@@ -55,7 +55,7 @@ void main() {
     vec3 n = normalize(vNormal);
     if (kind == kBarkCut) {
         vec3 wood = cutWood(clamp(vColor.r, 0.0, 1.0), vColor.g, vWorld);
-        float sunCut = kRayShadows ? sunVisibility(vWorld, n, 0.05) : 1.0;
+        float sunCut = kSunShadows ? sunVisibility(vWorld, n, 0.05) : 1.0;
         outColor = vec4(finalColor(lighting(wood, n, 1.0, sunCut), vWorld), 1.0);
         return;
     }
@@ -96,7 +96,7 @@ void main() {
     // Schattenstrahl nur in der Nähe; weiter weg sind Äste und Stämme nur wenige Pixel groß, dort reicht die
     // Abschätzung über die Lage in der Krone
     float sun = vSun;
-    if (kRayShadows)
+    if (kSunShadows)
         sun = distance(vWorld, scene.cameraPosTime.xyz) < 40.0 ? sunVisibility(vWorld, n, 0.1) : exposure * exposure * vSun;
     vec3 col = lighting(albedo, n, ao, sun);
     outColor = vec4(finalColor(col, vWorld), 1.0);

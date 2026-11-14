@@ -16,6 +16,8 @@ public:
     // waterLayout: wie sceneLayout, dazu Set 1 = SceneCopy (Spiegelungen im Bildraum)
     void createPipelines(VkDevice device, VkPipelineLayout sceneLayout, VkPipelineLayout waterLayout,
                          const TargetFormat& target);
+    // Figuren ins Tiefenbild der Sonne (nur Tiefe, ohne MSAA); layout ohne Descriptor-Sets
+    void createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat);
     void destroyPipelines(VkDevice device);
     void destroy(VkDevice device); // alles, auch die Meshes
 
@@ -32,8 +34,11 @@ public:
     Vec3  waterCenter() const { return waterCenter_; }
     float waterRadius() const { return waterRadius_; }
 
-    // Jedes Frame neu erzeugte Spielerfiguren in Weltkoordinaten (Material im Rotkanal, siehe character.frag)
-    void recordDynamicObjects(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const MeshData& mesh);
+    // Jedes Frame neu erzeugte Spielerfiguren in Weltkoordinaten (Material im Rotkanal, siehe character.frag):
+    // einmal pro Frame hochladen, dann beliebig oft zeichnen – fürs Bild bzw. (shadow) ins Tiefenbild der Sonne,
+    // dort nur die ersten indexCount Indizes (dahinter z. B. die Axt vor der eigenen Kamera)
+    void uploadDynamicObjects(const VulkanContext& ctx, int frameSlot, const MeshData& mesh);
+    void recordDynamicObjects(VkCommandBuffer cmd, bool shadow = false, size_t indexCount = SIZE_MAX) const;
 
 private:
     void destroyMeshes(VkDevice device);
@@ -41,6 +46,7 @@ private:
     VkPipeline terrainPipeline_ = VK_NULL_HANDLE;
     VkPipeline waterPipeline_ = VK_NULL_HANDLE;
     VkPipeline characterPipeline_ = VK_NULL_HANDLE;
+    VkPipeline characterShadowPipeline_ = VK_NULL_HANDLE;
 
     GpuMesh terrain_;
     GpuMesh water_;
@@ -49,4 +55,7 @@ private:
 
     DynamicBuffer dynamicVertices_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
     DynamicBuffer dynamicIndices_{VK_BUFFER_USAGE_INDEX_BUFFER_BIT};
+    VkBuffer      dynamicVertexBuffer_ = VK_NULL_HANDLE; // dieses Frames (uploadDynamicObjects)
+    VkBuffer      dynamicIndexBuffer_ = VK_NULL_HANDLE;
+    uint32_t      dynamicIndexCount_ = 0;
 };
