@@ -30,10 +30,12 @@ set(SHADERS
   grass.vert   grass.frag
   hud.vert     hud.frag
   treeshadow.frag
+  particle.vert  particle.frag
 )
 # Diese gibt es zusätzlich mit Raytracing-Schatten (-DRAY_SHADOWS, <name>.rt.inc) und mit Shadow Maps
 # (-DMAP_SHADOWS, <name>.sm.inc)
-set(RAY_SHADOW_SHADERS terrain.frag water.frag character.frag bark.frag leaves.frag grass.vert grass.frag tree.vert)
+set(RAY_SHADOW_SHADERS terrain.frag water.frag character.frag bark.frag leaves.frag grass.vert grass.frag tree.vert
+  particle.vert)
 # Baum-Vertex-Shader für die Shadow Maps (ohne Wind, -DSHADOW_CASTER, tree.vert.caster.inc)
 set(CASTER_SHADERS tree.vert)
 # per #include eingebundene Dateien (Änderung -> alle Shader neu bauen)
@@ -41,7 +43,8 @@ set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/common.glsl
   ${CMAKE_SOURCE_DIR}/shaders/tree.glsl
   ${CMAKE_SOURCE_DIR}/shaders/leafpattern.glsl
-  ${CMAKE_SOURCE_DIR}/shaders/shadow.glsl)
+  ${CMAKE_SOURCE_DIR}/shaders/shadow.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/particle.glsl)
 
 set(SHADER_OUT ${CMAKE_BINARY_DIR}/shaders)
 file(MAKE_DIRECTORY ${SHADER_OUT})
@@ -197,6 +200,7 @@ set(SOURCES
   src/renderer/vulkan/DynamicBuffer.h
   src/renderer/Frustum.h
   src/renderer/passes/GrassRenderer.cpp
+  src/renderer/passes/ParticleRenderer.cpp
   src/renderer/passes/GrassRenderer.h
   src/renderer/overlay/Font.cpp
   src/renderer/passes/HudRenderer.cpp
@@ -254,6 +258,7 @@ set(SOURCES
   src/game/RemotePlayers.cpp
   src/game/RemotePlayers.h
   src/effects/TreeEffects.cpp
+  src/effects/Ambience.cpp
   src/effects/TreeEffects.h
   src/models/TreeModels.cpp
   src/models/TreeModels.h

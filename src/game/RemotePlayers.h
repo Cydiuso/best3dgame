@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -36,6 +37,10 @@ public:
     void setLocalId(uint8_t id) { localId_ = id; }
 
     void onSnapshot(const SnapshotMsg& snapshot);
+    // Geschätzte Serverzeit in s (aus dem Server-Tick); gleich bei allen Clients. nullopt vor dem ersten Snapshot
+    std::optional<double> serverSeconds() const {
+        return timeSynced_ ? std::optional<double>(serverTime_ / kTickRate) : std::nullopt;
+    }
     // Getroffen: Figur zuckt kurz zurück (reine Optik)
     void startHurt(uint8_t id);
     // Angezeigte (interpolierte) Position eines Spielers; nullptr, wenn er gerade nicht zu sehen ist

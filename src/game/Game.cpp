@@ -96,6 +96,7 @@ int Game::run(const GameOptions& options) {
     player_.setBot(options.bot);
     player_.setWalk(options.walk);
     npcsPending_ = options.npcs;
+    showAmbience_ = options.ambience;
     window_.create("best3dgame", 1280, 720);
     if (options.msaa > 0) msaa_ = options.msaa;
     if (options.shadows >= 0) shadows_ = shadowModeFromSetting(options.shadows);
@@ -194,6 +195,11 @@ int Game::run(const GameOptions& options) {
             remotes_.appendMeshes(dynamicObjects_);
             treeFx_.appendChips(dynamicObjects_);
             combatFx_.appendBlood(dynamicObjects_);
+            // Atmosphäre aus der Serverzeit (alle sehen dasselbe); lokal vor dem ersten Snapshot die eigene Zeit
+            if (showAmbience_)
+                ambience_.build(camera.position, clock_, remotes_.serverSeconds().value_or(time_), treeFx_.motions(),
+                                particles_);
+            else particles_.clear();
             appendOwnModel(firstPerson, dt); // zuletzt: die Axt vor der Kamera wirft keinen Schatten
             drawHud(camera);
             if (character_.isOpen()) drawCharacterScreen();
@@ -221,6 +227,7 @@ int Game::run(const GameOptions& options) {
             .dynamicObjects = &dynamicObjects_,
             .dynamicShadowIndices = playing ? shadowIndices_ : SIZE_MAX,
             .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
+            .particles = playing ? std::span<const ParticleInstance>(particles_) : std::span<const ParticleInstance>(),
             .overlay = &overlay_,
         });
 
@@ -235,6 +242,11 @@ int Game::run(const GameOptions& options) {
             return worn.empty() ? std::string("nichts") : worn;
         };
         logInfo("Ausruestung: {}", describe(inventory_.view().equipment()));
+        // Atmosphäre im letzten Frame, je Art (in der Reihenfolge von ParticleKind) – zum Prüfen ohne Bild
+        int kinds[8] = {};
+        for (const ParticleInstance& p : particles_) ++kinds[std::clamp((int)p.kind, 0, 7)];
+        logInfo("Ambiente: Nebel {}, Laub {} (+{} am Boden), Voegel {}, Leuchtkaefer {}, Muecken {}, Schmetterlinge {}, "
+                "Kaefer {}", kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], kinds[6], kinds[7]);
         logInfo("Leben {} von {}, Ausdauer {:.1f}, Wiederbelebungen {}, Fraktion {}", ownHealth_, ownMaxHealth(),
                 player_.state().stamina / 10.0f, ownLives_, factionDef(ownFaction()).name);
         std::vector<LogCollider> logs;
@@ -292,6 +304,7 @@ void Game::loadWorld(uint32_t seed, bool testLayout) {
     TreeData trees = buildTreeData(world_->trees(), seed);
     std::vector<float> heights;
     for (const TreePlacement& t : trees.trees) heights.push_back(trees.models[t.model].height * t.scale);
+    ambience_.reset(*world_, heights);
     treeFx_.reset(*world_, std::move(heights));
     combatFx_.reset(*world_);
     MeshData water = world_->buildWaterMesh();

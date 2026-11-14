@@ -8,6 +8,7 @@
 #include "renderer/Camera.h"
 #include "renderer/vulkan/AttachmentImage.h"
 #include "renderer/passes/GrassRenderer.h"
+#include "renderer/passes/ParticleRenderer.h"
 #include "renderer/passes/HudRenderer.h"
 #include "renderer/vulkan/Mesh.h"
 #include "renderer/overlay/Overlay.h"
@@ -70,6 +71,7 @@ struct FrameData {
     size_t           dynamicShadowIndices = SIZE_MAX; // nur so viele Indizes davon werfen Schatten (dahinter z. B.
                                                       // die Axt vor der eigenen Kamera)
     std::span<const TreeMotion> treeMotions;     // Bäume, die gerade gefällt werden, gefällt sind oder nachwachsen
+    std::span<const ParticleInstance> particles; // Atmosphäre (Nebel, Laub, Vögel, ...), hinten zuerst
     const Overlay*   overlay = nullptr;          // 2D-Oberfläche (Menüs, HUD)
 };
 
@@ -194,6 +196,7 @@ private:
     TreeRenderer     trees_;
     TreeMotionTable  treeMotions_;
     GrassRenderer    grass_;
+    ParticleRenderer particles_;
     HudRenderer      hud_;
 
     VkCommandPool    commandPool_ = VK_NULL_HANDLE;

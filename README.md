@@ -120,9 +120,14 @@ abends färben sich Himmel und Licht warm, nachts leuchten Sterne und der Mond �
 Schatten und hängt von der Phase ab, die mit jeder Nacht um ein Zehntel weiterrückt. Die Uhr führt der Server und
 speichert sie mit der Welt (`sky.txt`); alle Spieler sehen denselben Himmel.
 
+**Atmosphäre:** Morgens und nachts ziehen Nebelschwaden durch Senken und über den Teich, von Laubbäumen fallen
+Blätter, tagsüber fliegen Vogelschwärme vorbei, über der Wiese gaukeln Schmetterlinge, am Teich tanzen Mücken,
+nachts leuchten Glühwürmchen. Alles ergibt sich aus Ort und Serverzeit – andere Spieler sehen dasselbe, ohne dass
+dafür etwas übertragen wird.
+
 **Debug-Leiste (F2):** schmal am rechten Rand, das Spiel läuft sichtbar weiter. Darin Uhrzeit und Mondphase als
 Schieberegler, Zeit anhalten (alles online für alle Spieler), NPC anhalten (F9), Kamera-Koordinaten (F3) und
-Schweben (F4).
+Schweben (F4) und Ambiente an/aus (mit der Zahl der Teilchen im Bild).
 F2 oder Esc schließt sie wieder.
 
 ## Mit Freunden spielen
@@ -217,7 +222,7 @@ npm start            # -> http://127.0.0.1:8190/
 --bot                   Figur läuft selbst        --chop               ständig Axthiebe
 --character             Charakteransicht offen    --equip ID,ID,...    Gegenstände an-/ablegen
 --aa 1|2|4              MSAA                      --shadows 0|1|2      Schatten aus/Raytracing/Shadow Maps
---reflections 0|1|2     Wasserspiegelung aus/einfach/hoch
+--reflections 0|1|2     Wasserspiegelung aus/einfach/hoch    --no-ambience   ohne Nebel, Laub, Vögel, Insekten
 --time STUNDEN          Uhrzeit (z. B. 22.5)      --moon PHASE         Mondphase 0..1 (0.5 Vollmond)
                         (online: beim Server einstellen, wie mit der Debug-Leiste)
 --novsync               Bildrate nicht begrenzen  --key HEX32          Spielerschlüssel

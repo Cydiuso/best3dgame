@@ -61,6 +61,8 @@ $B/best3dgame --frames 3000 --attack --run-npcs   # gegen den NPC kämpfen
 # Teich Mitte (4, -32), Radius ~13 m. --cam X Y Z YAW PITCH zeigt das Bild von einer freien Kamera (m, Grad;
 # Boden dort bei y ~ -1,5) – z. B. Wasserspiegelung mit Eichenkrone im Vordergrund:
 $B/best3dgame --testwelt --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/teich.bmp
+# Atmosphäre: die Ausgabe am Ende zählt die Teilchen je Art ("Ambiente: Nebel ..., Laub ..."); --no-ambience schaltet
+# sie ab (Leistung vergleichen). Nebel morgens/nachts (--time 6), Leuchtkäfer nachts (--time 23)
 # Ton: Testläufe sind stumm; --audio-out nimmt die Mischung als WAV auf (prüfen ohne Lautsprecher),
 # --sound gibt sie wirklich aus. Ausgabe nennt Länge und Spitzenpegel (< 1 = nichts übersteuert)
 $B/best3dgame --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --audio-out /tmp/ton.wav
@@ -108,10 +110,12 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi.cpp (Menüs, HUD, Debug
                RemotePlayers (Interpolation), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt)
 src/ui/        Ui (Immediate-Mode-Widgets, UiColor), CharacterScreen, ItemIcons
 src/models/    PlayerModel/TreeModels (prozedurale Meshes)
-src/effects/   CombatEffects, TreeEffects (rein optisch, clientseitig)
+src/effects/   CombatEffects, TreeEffects, Ambience (Nebel, Laub, Vögel, Insekten, Leuchtkäfer: Teilchen aus
+               Weltzellen + Serverzeit, daher bei allen gleich ohne Netzwerk) – rein optisch, clientseitig
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, SceneConstants, *Data (Meshdaten)
   vulkan/      VulkanContext, Swapchain, Pipeline (shaderFor: Schatten-Variante), Buffer, DynamicBuffer, Mesh, ...
-  passes/      *Renderer je Objektart (Himmel, Welt/Wasser/Figuren, Bäume, Gras, HUD)
+  passes/      *Renderer je Objektart (Himmel, Welt/Wasser/Figuren, Bäume, Gras, Teilchen, HUD); ParticleRenderer:
+               ein instanzierter Draw, vormultipliziertes Alpha, Nebel liest die Tiefe aus SceneCopy (Soft Particles)
   lighting/    ShadowScene (BLAS/TLAS, Raytracing-Schatten), ShadowMaps (3 Kaskaden, ohne Raytracing),
                Wasser: SSR aus SceneCopy (zweiter Durchgang), Rückfall ReflectionProbe (Würfeltextur mit Tiefe am
                Teich, Strahl wird durch sie verfolgt); Stufen Reflections::High/Simple/Off (Optionen)

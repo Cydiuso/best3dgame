@@ -1,5 +1,6 @@
 #include "renderer/Renderer.h"
 
+#include <algorithm>
 #include <cstring>
 #include <format>
 #include <fstream>
@@ -283,6 +284,7 @@ void Renderer::createPipelines() {
     world_.createPipelines(device, sceneLayout_, waterLayout_, target);
     trees_.createPipelines(device, sceneLayout_, target);
     grass_.createPipelines(device, sceneLayout_, target);
+    particles_.createPipelines(device, waterLayout_, target);
     hud_.createPipelines(device, target);
     trees_.createShadowPipelines(device, casterLayout_, depthFormat_);
     world_.createShadowPipelines(device, casterLayout_, depthFormat_);
@@ -294,6 +296,7 @@ void Renderer::destroyPipelines() {
     world_.destroyPipelines(device);
     trees_.destroyPipelines(device);
     grass_.destroyPipelines(device);
+    particles_.destroyPipelines(device);
     hud_.destroyPipelines(device);
 }
 
@@ -304,6 +307,7 @@ void Renderer::destroy() {
         destroyFrameResources();
         hud_.destroy(device);
         grass_.destroy(device);
+        particles_.destroy(device);
         trees_.destroy(device);
         world_.destroy(device);
         sky_.destroyPipelines(device);
@@ -947,15 +951,21 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     };
     toArray(frame.camera.position, frame.time, scene.cameraPosTime);
     toArray(env.horizonColor, frame.camera.zNear, scene.fogColor);
-    toArray(normalize(env.sunDirection), 0.0f, scene.sunDir);
+    toArray(normalize(env.sunDirection), 0.0f, scene.sunDir); // w: siehe unten (Szenenkopie gültig)
     toArray(env.zenithColor, frame.camera.zFar, scene.zenithColor);
 
     // Spiegelungen kosten eine Kopie des Bildes; nur machen, wenn der Teich im Sichtkegel liegt. Ohne MSAA wird
     // aus dem Swapchain-Bild kopiert – kann es das nicht, spiegelt das Wasser nur den Himmel.
     const bool msaa = samples_ != VK_SAMPLE_COUNT_1_BIT;
     // Bei "einfach" und "aus" reicht ein Durchgang (der Wasser-Shader liest die Kopie dann nicht).
-    const bool reflections = reflections_ == Reflections::High && world_.waterVisible(Frustum(scene.viewProj)) &&
-                             (msaa || swapchain_.canCopyFrom());
+    // Nebelschwaden blenden dort aus, wo sie Boden, Bäume oder Wasser berühren ("Soft Particles"): dafür brauchen sie
+    // die Tiefe des Bildes, also dieselbe Kopie wie die Spiegelung – nur wenn Nebel da ist (morgens, nachts)
+    const bool fog = std::ranges::any_of(frame.particles,
+                                         [](const ParticleInstance& p) { return p.kind == (float)ParticleKind::Fog; });
+    const bool canCopy = msaa || swapchain_.canCopyFrom();
+    const bool reflections =
+        canCopy && ((reflections_ == Reflections::High && world_.waterVisible(Frustum(scene.viewProj))) || fog);
+    scene.sunDir[3] = reflections ? 1.0f : 0.0f; // Kopie in diesem Frame gültig (particle.frag)
 
     // Schattenszene dieses Frames (Figuren bewegen sich) – vor dem Rendern
     treeMotions_.set(trees_.treeCount(), frame.treeMotions);
@@ -1061,6 +1071,8 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     VkDescriptorSet copySet = sceneCopy_.descriptorSet();
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
     world_.recordWater(cmd);
+    // Atmosphäre: durchscheinend über allem, auch über dem Wasser (Nebel auf dem Teich)
+    particles_.record(ctx_, cmd, frameIndex_, frame.particles);
     if (frame.overlay) hud_.record(ctx_, cmd, frameIndex_, extent, *frame.overlay);
 
     vkCmdEndRendering(cmd);

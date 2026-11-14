@@ -20,6 +20,7 @@
 #include "game/PlayerInventory.h"
 #include "game/RemotePlayers.h"
 #include "effects/TreeEffects.h"
+#include "effects/Ambience.h"
 #include "ui/Ui.h"
 #include "world/World.h"
 #include "net/NetClient.h"
@@ -56,6 +57,7 @@ struct GameOptions {
     bool        autoAttack = false; // --attack: Gegner in Reichweite ständig angreifen (Tests)
     int         npcs = -1;          // --stop-npcs (1) / --run-npcs (0): Debug-Schalter "NPC anhalten" zu Beginn so
                                     // setzen; -1 = wie er ist (Standard: angehalten)
+    bool        ambience = true;    // --no-ambience: Atmosphäre aus (Debug-Leiste "Ambiente")
     bool        walk = false;       // --walk: stur geradeaus laufen (Kollisionstests)
     std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
     std::optional<Faction> faction; // --faction: Fraktion statt der gespeicherten
@@ -260,6 +262,9 @@ private:
     // Bäumefällen
     Forest              forest_;      // lokal die Autorität, online eine Kopie vom Server
     TreeEffects         treeFx_;
+    Ambience            ambience_;               // Nebel, Laub, Vögel, Insekten (reine Optik, Ambience.h)
+    std::vector<ParticleInstance> particles_;    // Teilchen dieses Frames
+    bool                showAmbience_ = true;     // Debug-Leiste: Atmosphäre zeigen
     uint32_t            forestShown_ = 0; // forest_.revision(), mit dem treeFx_ zuletzt abgeglichen wurde
     float               swing_ = -1;  // s seit Beginn des eigenen Axthiebs, < 0: keiner
     int                 swingTarget_ = -1;
