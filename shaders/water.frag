@@ -47,5 +47,5 @@ void main() {
     col += kSunColor * pow(max(dot(r, scene.sunDir.xyz), 0.0), 400.0) * 4.0 * sunVisibility(vWorld, vec3(0.0, 1.0, 0.0), 0.05);
 
     float alpha = clamp(mix(0.45, 0.92, depth) + fresnel, 0.0, 1.0);
-    outColor = vec4(applyFog(col, vWorld), alpha);
+    outColor = vec4(finalColor(col, vWorld), alpha);
 }

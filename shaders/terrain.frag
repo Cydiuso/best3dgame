@@ -41,5 +41,5 @@ void main() {
     // Ohne Raytracing dunkelt die vorberechnete Verdeckung unter den Kronen auch die Sonne ab, mit Raytracing
     // übernimmt das der echte Schatten
     vec3 col = lighting(albedo, n, vColor.r, sunVisibility(vWorld, n, 0.05));
-    outColor = vec4(applyFog(col, vWorld), 1.0);
+    outColor = vec4(finalColor(col, vWorld), 1.0);
 }

@@ -59,7 +59,21 @@ float fbm(vec2 p) {
 // ---------------------------------------------------------------------------
 // Himmel, Nebel, Licht
 // ---------------------------------------------------------------------------
-const vec3 kSunColor = vec3(1.0, 0.94, 0.82);
+// Warme Nachmittagssonne; Umlicht bewusst schwach und nur leicht bläulich, damit Schatten satt bleiben
+// (Art Design: kräftig, aber nicht grell – eher Gemälde als Sommerprospekt)
+const vec3 kSunColor = vec3(1.0, 0.87, 0.68);
+
+// Umlicht aus der Richtung der Normale: oben Himmel (kühl), unten von der Wiese zurückgeworfen (warm, dunkel)
+vec3 ambientLight(vec3 n) {
+    return mix(vec3(0.13, 0.12, 0.08), vec3(0.32, 0.37, 0.46), n.y * 0.5 + 0.5);
+}
+
+// Gemeinsame Farbabstimmung für alles, was die Welt zeichnet (Himmel, Gelände, Bäume, Figuren):
+// nimmt etwas Sättigung heraus, damit kräftige Farben nicht ins Grelle kippen. Farben linear.
+vec3 grade(vec3 col) {
+    float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    return max(mix(vec3(luma), col, 0.86), 0.0);
+}
 
 // Himmelsfarbe in Blickrichtung (ohne Sonnenscheibe)
 vec3 skyColor(vec3 dir) {
@@ -79,12 +93,17 @@ vec3 applyFog(vec3 col, vec3 worldPos) {
     return mix(col, scene.fogColor.rgb, f);
 }
 
+// Letzter Schritt jedes Welt-Shaders: Nebel, dann Farbabstimmung
+vec3 finalColor(vec3 col, vec3 worldPos) {
+    return grade(applyFog(col, worldPos));
+}
+
 // Grundfarbe der Wiese: große Flecken aus saftigem, trockenem und dunklem Gras.
 // Boden und Gras-Sprites nutzen dieselbe Funktion, damit sie zusammenpassen.
 vec3 grassAlbedo(vec2 p) {
-    const vec3 lush = vec3(0.090, 0.250, 0.035);
-    const vec3 dry  = vec3(0.280, 0.300, 0.080);
-    const vec3 dark = vec3(0.050, 0.150, 0.030);
+    const vec3 lush = vec3(0.080, 0.205, 0.035);
+    const vec3 dry  = vec3(0.270, 0.250, 0.085);
+    const vec3 dark = vec3(0.042, 0.115, 0.032);
     vec3 albedo = mix(lush, dry, smoothstep(0.50, 0.72, fbm(p * 0.015)));
     return mix(albedo, dark, smoothstep(0.45, 0.75, fbm(p * 0.09 + 31.0)) * 0.55);
 }
@@ -93,7 +112,7 @@ vec3 grassAlbedo(vec2 p) {
 // sunVisible = Anteil des Sonnenlichts, der ankommt (Schatten, 1 = volle Sonne)
 vec3 lighting(vec3 albedo, vec3 n, float ao, float sunVisible) {
     float sun = max(dot(n, scene.sunDir.xyz), 0.0) * sunVisible;
-    vec3 ambient = mix(vec3(0.16, 0.17, 0.12), vec3(0.42, 0.52, 0.68), n.y * 0.5 + 0.5);
+    vec3 ambient = ambientLight(n);
     // ohne Raytracing ersetzt ao auch den fehlenden Schatten (unter Baumkronen), mit nur die feinen Ritzen
-    return albedo * (ambient * ao + kSunColor * 1.15 * sun * mix(kRayShadows ? 0.85 : 0.5, 1.0, ao));
+    return albedo * (ambient * ao + kSunColor * 1.3 * sun * mix(kRayShadows ? 0.85 : 0.5, 1.0, ao));
 }

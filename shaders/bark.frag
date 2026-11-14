@@ -56,7 +56,7 @@ void main() {
     if (kind == kBarkCut) {
         vec3 wood = cutWood(clamp(vColor.r, 0.0, 1.0), vColor.g, vWorld);
         float sunCut = kRayShadows ? sunVisibility(vWorld, n, 0.05) : 1.0;
-        outColor = vec4(applyFog(lighting(wood, n, 1.0, sunCut), vWorld), 1.0);
+        outColor = vec4(finalColor(lighting(wood, n, 1.0, sunCut), vWorld), 1.0);
         return;
     }
     float K = floor(vColor.r);
@@ -99,5 +99,5 @@ void main() {
     if (kRayShadows)
         sun = distance(vWorld, scene.cameraPosTime.xyz) < 40.0 ? sunVisibility(vWorld, n, 0.1) : exposure * exposure * vSun;
     vec3 col = lighting(albedo, n, ao, sun);
-    outColor = vec4(applyFog(col, vWorld), 1.0);
+    outColor = vec4(finalColor(col, vWorld), 1.0);
 }

@@ -19,7 +19,7 @@ constexpr ItemDef kItems[] = {
     {4, "Hut des Waldläufers", K::Head, R::Rare, 0x3E6B3A, 0xC9A13A, kHat, {3, 0, 4, 0}, "Riecht nach Tannennadeln."},
     {5, "Goldhelm der Könige", K::Head, R::Epic, 0xE2B43C, 0xC0302A, kHelmet, {9, 3, 0, 3}, "Einst von Herrschern getragen.", ItemMaterial::Metal},
     // Brust
-    {6, "Leinenhemd", K::Chest, R::Common, 0xD8CDB4, 0xA89A7C, kTunic, {2, 0, 0, 0}, "Einfach und bequem."},
+    {6, "Leinenhemd", K::Chest, R::Common, 0xC2B494, 0x958766, kTunic, {2, 0, 0, 0}, "Einfach und bequem."},
     {7, "Lederwams", K::Chest, R::Uncommon, 0x8A5A32, 0x5A3A20, kTunic, {5, 0, 1, 0}, "Gegerbtes Leder, gut vernäht.", ItemMaterial::Leather},
     {8, "Kettenhemd", K::Chest, R::Rare, 0x8C949C, 0x5E656D, kArmor, {10, 0, 0, 0}, "Tausende kleiner Eisenringe.", ItemMaterial::Metal},
     {9, "Drachenschuppenpanzer", K::Chest, R::Epic, 0x2F7D5B, 0xD4AF37, kArmor, {16, 4, 0, 4}, "Hart wie Stein, leicht wie Leder.", ItemMaterial::Metal},
@@ -36,9 +36,9 @@ constexpr ItemDef kItems[] = {
     {17, "Panzerhandschuhe", K::Hands, R::Rare, 0x9AA3AD, 0x4A3020, 0, {4, 2, 0, 0}, "Eisenplatten auf festem Leder.", ItemMaterial::Metal},
     // Ringe
     {18, "Kupferring", K::Ring, R::Common, 0xC07A45, 0xE09A65, 0, {0, 0, 0, 1}, "Ein schlichter Reif.", ItemMaterial::Metal},
-    {19, "Silberring mit Aquamarin", K::Ring, R::Uncommon, 0xC8CED6, 0x6FC3FF, 0, {0, 0, 2, 0}, "Funkelt wie der Teich.", ItemMaterial::Metal},
+    {19, "Silberring mit Aquamarin", K::Ring, R::Uncommon, 0xC8CED6, 0x5FA8D8, 0, {0, 0, 2, 0}, "Funkelt wie der Teich.", ItemMaterial::Metal},
     {20, "Rubinring", K::Ring, R::Rare, 0xE2B43C, 0xD02040, 0, {0, 4, 0, 0}, "Warm wie Glut.", ItemMaterial::Metal},
-    {21, "Smaragdring des Hains", K::Ring, R::Epic, 0x2A2A30, 0x50E0A0, 0, {0, 0, 2, 5}, "Leise summt der Wald darin.", ItemMaterial::Metal},
+    {21, "Smaragdring des Hains", K::Ring, R::Epic, 0x2A2A30, 0x3FAF7A, 0, {0, 0, 2, 5}, "Leise summt der Wald darin.", ItemMaterial::Metal},
     // Halsketten
     {22, "Wolfszahnkette", K::Necklace, R::Common, 0x6A4A30, 0xEDE6D6, 0, {0, 1, 0, 0}, "Ein Andenken an eine laute Nacht.", ItemMaterial::Leather},
     {23, "Bernsteinkette", K::Necklace, R::Uncommon, 0x8A6A40, 0xF0A030, 0, {0, 0, 0, 2}, "Ein Insekt schläft im Stein.", ItemMaterial::Leather},
@@ -252,9 +252,9 @@ std::string_view rarityName(Rarity rarity) {
 uint32_t rarityColor(Rarity rarity) {
     switch (rarity) {
     case R::Common: return 0xC8CCD4;
-    case R::Uncommon: return 0x62D660;
-    case R::Rare: return 0x4F9BFF;
-    case R::Epic: return 0xB772FF;
+    case R::Uncommon: return 0x6CC064;
+    case R::Rare: return 0x5E92E0;
+    case R::Epic: return 0xA874E0;
     }
     return 0xFFFFFF;
 }

@@ -44,13 +44,13 @@ void main() {
 
     float sunVisible = sunVisibility(vWorld, n, 0.08);
     float diffuse = max((ndl + wrap) / (1.0 + wrap), 0.0) * sunVisible;
-    vec3 ambient = mix(vec3(0.16, 0.17, 0.12), vec3(0.42, 0.52, 0.68), n.y * 0.5 + 0.5);
+    vec3 ambient = ambientLight(n);
     // Leichte Verdeckung nach unten hin (Achseln, Innenseiten, unter dem Kinn)
     float ao = mix(0.75, 1.0, smoothstep(-0.8, 0.4, n.y));
 
     vec3 base = albedo;
     if (material == kMetal) base *= 0.45; // Metall lebt von Reflexionen, nicht vom diffusen Licht
-    vec3 color = base * (ambient * ao + kSunColor * 1.1 * diffuse);
+    vec3 color = base * (ambient * ao + kSunColor * 1.25 * diffuse);
 
     // Haut: Licht scheint rötlich durch, auch kurz hinter der Schattengrenze
     if (material == kSkin) color += albedo * vec3(0.28, 0.07, 0.04) * smoothstep(-0.4, 0.3, ndl);
@@ -71,5 +71,5 @@ void main() {
     // Randlicht vom Himmel: hebt die Figur vom Hintergrund ab
     color += scene.zenithColor.rgb * rim * pow(1.0 - ndv, 3.0) * (0.5 + 0.5 * n.y);
 
-    outColor = vec4(applyFog(color, vWorld), 1.0);
+    outColor = vec4(finalColor(color, vWorld), 1.0);
 }

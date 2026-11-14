@@ -54,5 +54,5 @@ void main() {
     float backLight = pow(max(dot(-toCamera, scene.sunDir.xyz), 0.0), 4.0);
     col += albedo * kSunColor * backLight * 0.6 * vUV.y * vOcclusion * sun;
 
-    outColor = vec4(applyFog(col, vWorld), kAlphaToCoverage ? coverage : 1.0);
+    outColor = vec4(finalColor(col, vWorld), kAlphaToCoverage ? coverage : 1.0);
 }

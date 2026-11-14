@@ -45,11 +45,11 @@ void main() {
     vec3 l = scene.sunDir.xyz;
     vec3 v = normalize(scene.cameraPosTime.xyz - vWorld);
     float diffuse = clamp(dot(n, l) * 0.6 + 0.4, 0.0, 1.0);
-    vec3 ambient = mix(vec3(0.16, 0.17, 0.12), vec3(0.42, 0.52, 0.68), n.y * 0.5 + 0.5);
+    vec3 ambient = ambientLight(n);
     // Sonnenlicht: mit Raytracing echter Schatten (größerer Mindestabstand, weil der Wind das Blatt gegenüber
     // der Schattengeometrie verschiebt), sonst Abschätzung über die Lage in der Krone
     float sun = kRayShadows ? vSun * mix(0.6, 1.0, exposure) : exposure * exposure * vSun; // vSun ohne RT immer 1
-    vec3 col = albedo * (ambient * mix(0.35, 1.0, exposure) + kSunColor * 1.15 * diffuse * sun);
+    vec3 col = albedo * (ambient * mix(0.35, 1.0, exposure) + kSunColor * 1.3 * diffuse * sun);
     // Gegenlicht scheint durch die Blätter
     float back = pow(max(dot(-v, l), 0.0), 4.0);
     col += albedo * vec3(1.1, 1.25, 0.5) * kSunColor * back * 0.8 * exposure * mix(0.35, 1.0, sun);
@@ -57,5 +57,5 @@ void main() {
     col += kSunColor * pow(max(dot(n, normalize(l + v)), 0.0), 24.0) * 0.05 * sun;
     col *= leaf.shade;
 
-    outColor = vec4(applyFog(col, vWorld), kAlphaToCoverage ? leaf.coverage : 1.0);
+    outColor = vec4(finalColor(col, vWorld), kAlphaToCoverage ? leaf.coverage : 1.0);
 }

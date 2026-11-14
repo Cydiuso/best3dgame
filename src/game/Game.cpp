@@ -18,11 +18,11 @@ namespace {
 constexpr float    kMaxFrameTime = 0.1f; // größere Sprünge (Debugger, Fenster ziehen) abschneiden
 constexpr uint32_t kLocalSeed = 1337;    // Welt im lokalen Spiel (und Standard des Servers)
 
-// Sommertag
+// Später Sommernachmittag: gedämpftes Blau oben, warmer Dunst am Horizont (färbt auch den Nebel)
 Environment summerDay() {
     return {
-        .horizonColor = linearColorFromHex(0xBCD7EE),
-        .zenithColor = linearColorFromHex(0x3F7FD6),
+        .horizonColor = linearColorFromHex(0xCBCDBE),
+        .zenithColor = linearColorFromHex(0x4C74AE),
         .sunDirection = normalize(Vec3{0.35f, 0.45f, -0.82f}),
     };
 }

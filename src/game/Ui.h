@@ -8,15 +8,18 @@ class Input;
 class Overlay;
 class Window;
 
-// Farben der Oberfläche (sRGB, 0xRRGGBBAA)
+// Farben der Oberfläche (sRGB, 0xRRGGBBAA). Stil: dunkles, warmes Braun-Schwarz wie altes Holz/Leder,
+// Ränder in Bronze, Akzent Gold, Text pergamentweiß – kein kaltes Blau, kein Neon.
 namespace UiColor {
-constexpr uint32_t kPanel = 0x0E121ADC;
-constexpr uint32_t kPanelBorder = 0x3A4458FF;
-constexpr uint32_t kText = 0xF2F5FAFF;
-constexpr uint32_t kTextDim = 0xA9B4C6FF;
-constexpr uint32_t kAccent = 0xFFD27AFF;
-constexpr uint32_t kError = 0xFF7A70FF;
-constexpr uint32_t kOk = 0x8FE08AFF;
+constexpr uint32_t kPanel = 0x14100CDC;
+constexpr uint32_t kPanelBorder = 0x5A4632FF;
+constexpr uint32_t kText = 0xF2EBDDFF;
+constexpr uint32_t kTextDim = 0xB5AA96FF;
+constexpr uint32_t kAccent = 0xE8BE6AFF;
+constexpr uint32_t kError = 0xE0705EFF;
+constexpr uint32_t kOk = 0x9CCB78FF;
+constexpr uint32_t kButton = 0x2C241CF0;
+constexpr uint32_t kButtonHot = 0x6E4424F8; // gebranntes Bronze-Rot unter der Maus
 } // namespace UiColor
 
 // Sehr einfache Sofort-Oberfläche (immediate mode): Widgets werden jedes Frame neu aufgerufen und liefern

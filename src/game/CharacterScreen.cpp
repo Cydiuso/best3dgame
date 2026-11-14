@@ -18,11 +18,11 @@ constexpr float kCameraDistance = 3.0f;
 constexpr float kCameraLift = 0.65f;  // m über dem Blickpunkt, schaut leicht von oben über das Gras
 constexpr float kLookHeight = 0.92f;  // Blickpunkt über den Füßen (Mitte der Figur)
 
-constexpr uint32_t kSlotBg = 0x0A0E15E6;
-constexpr uint32_t kSlotBgHot = 0x1C2638F0;
-constexpr uint32_t kSlotBorder = 0x3A4458FF;
-constexpr uint32_t kAccept = 0x78B0FFFF;
-constexpr uint32_t kRefuse = 0xFF7A70FF;
+constexpr uint32_t kSlotBg = 0x0E0B08E6;
+constexpr uint32_t kSlotBgHot = 0x2A2018F0;
+constexpr uint32_t kSlotBorder = UiColor::kPanelBorder;
+constexpr uint32_t kAccept = UiColor::kOk;    // Gegenstand darf hier abgelegt werden
+constexpr uint32_t kRefuse = UiColor::kError;
 constexpr uint32_t kGhost = 0xFFFFFF1C;
 constexpr uint32_t kGain = 0x8FE08AFF;
 constexpr uint32_t kLoss = 0xFF8A80FF;
@@ -248,7 +248,7 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     // Werte mit Vorschau der Änderung
     panel(o, panelX_, statsY, panelW_, statsH, s);
     drawStats(o, shown, hover, panelX_ + pad, statsY + pad, panelW_ - 2 * pad, s);
-    o.rect(closeX, closeY, closeW, closeH, closeHot ? 0x3A6DB5F8 : 0x262E3DF0);
+    o.rect(closeX, closeY, closeW, closeH, closeHot ? UiColor::kButtonHot : UiColor::kButton);
     o.textCentered(closeX + closeW * 0.5f, closeY + (closeH - lh) * 0.5f, "Schließen", UiColor::kText, s);
 
     // Meldung und Hinweis unten
@@ -378,7 +378,7 @@ void CharacterScreen::drawTooltip(Overlay& o, const Inventory& inv, int slot, fl
     if (x + w > W - 4 * s) x = mx - w - 12 * s;
     if (y + h > H - 4 * s) y = std::max(4 * s, H - h - 4 * s);
 
-    o.rect(x, y, w, h, 0x06080CF2);
+    o.rect(x, y, w, h, 0x0A0806F2);
     o.outline(x, y, w, h, std::max(1.0f, s), rgba(rarityColor(def->rarity), 0xC0));
     float ty = y + pad;
     for (const Line& l : lines) {

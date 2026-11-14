@@ -10,14 +10,14 @@
 #include "renderer/Overlay.h"
 
 namespace {
-constexpr uint32_t kButton = 0x262E3DF0;
-constexpr uint32_t kButtonHot = 0x3A6DB5F8;
-constexpr uint32_t kField = 0x080B11F0;
-constexpr uint32_t kFieldBorder = 0x46536AFF;
-constexpr uint32_t kFieldBorderFocus = 0x78B0FFFF;
-constexpr uint32_t kRowHot = 0xFFFFFF14;      // Hervorhebung von Menüeinträgen und Zeilen
-constexpr uint32_t kCard = 0x161C28E0;
-constexpr uint32_t kCardSelected = 0x2A2418F0; // warm getönt, passend zur Akzentfarbe
+using UiColor::kButton;
+using UiColor::kButtonHot;
+constexpr uint32_t kField = 0x0B0907F0;
+constexpr uint32_t kFieldBorder = 0x5A4A38FF;
+constexpr uint32_t kFieldBorderFocus = 0xD9A85AFF;
+constexpr uint32_t kRowHot = 0xFFE6B414;      // Hervorhebung von Menüeinträgen und Zeilen (warmes Licht)
+constexpr uint32_t kCard = 0x1C1712E0;
+constexpr uint32_t kCardSelected = 0x3A2A18F0; // warm getönt, passend zur Akzentfarbe
 } // namespace
 
 void Ui::begin(Overlay& overlay, const Input& input, const Window& window, float scale, float time) {

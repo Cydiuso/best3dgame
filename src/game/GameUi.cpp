@@ -34,7 +34,7 @@ std::string fitText(std::string text, float maxWidth, float scale) {
 }
 
 // Hauptmenü
-constexpr uint32_t kSidebar = 0x0A0D14E6; // Leiste links, die Szene schimmert leicht durch
+constexpr uint32_t kSidebar = 0x0E0B08E6; // Leiste links, die Szene schimmert leicht durch
 constexpr float    kPagePadding = 28;     // Innenabstand der Seiten (Pixel bei Maßstab 1)
 constexpr float    kRowHeight = 36;       // Höhe von Knöpfen, Feldern und Einstellungszeilen
 constexpr float    kMessageHeight = 44;   // Meldungsleiste unter der Seite
@@ -679,7 +679,7 @@ float Game::drawVitalsAndHotbar(float s) {
     const float t = std::max(1.0f, s);
 
     auto drawSlot = [&](float x, int invSlot, uint32_t border) {
-        o.rect(x, y, slot, slot, 0x0E121AD0);
+        o.rect(x, y, slot, slot, 0x14100CD0);
         o.outline(x, y, slot, slot, t, border);
         const ItemDef* item = findItem(inv.slots[(size_t)invSlot]);
         if (!item) return;
