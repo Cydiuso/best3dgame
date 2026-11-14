@@ -681,8 +681,12 @@ void Game::drawHud(const Camera& camera) {
         drawDamageNumbers(camera);
     }
 
-    // oben links: FPS, darunter Verbindung
-    std::string line1 = std::format("{} FPS", fps_.fps());
+    // oben links: FPS und Spielzeit samt Wetter (damit Bildschirmfotos zeigen, unter welchen Bedingungen etwas auftrat),
+    // darunter Verbindung
+    const double skyTime = remotes_.serverSeconds().value_or(time_);
+    std::string line1 = std::format("{} FPS · {} · Wolken {:.0f} % · Schleier {:.0f} %", fps_.fps(), clockText(clock_),
+                                    cloudCover(clock_, skyTime, worldSeed_) * 100.0f,
+                                    cirrusAmount(clock_, skyTime, worldSeed_) * 100.0f);
     std::string line2 = mode_ == Mode::Online
                             ? std::format("Online · {} Spieler · {} ms", humanCount(), net_.pingMs())
                             : std::string("Lokal");
