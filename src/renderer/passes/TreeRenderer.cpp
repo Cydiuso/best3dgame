@@ -208,14 +208,14 @@ void TreeRenderer::upload(const VulkanContext& ctx, const TreeData& data) {
 
     // Ferne Bäume: alle fest im GPU-Speicher
     static_assert(sizeof(FarTree) == kFarTreeStride);
-    std::vector<FarTree> far;
-    far.reserve(trees_.size());
+    std::vector<FarTree> farList; // nicht "far": unter Windows ein (leeres) Makro aus windef.h
+    farList.reserve(trees_.size());
     for (const TreePlacement& t : trees_) {
         const TreeModelRanges& m = models_[t.model];
-        far.push_back({t.x, t.y, t.z, m.height * t.scale, m.crownRadius * t.scale, (float)m.species, t.tint, 0});
+        farList.push_back({t.x, t.y, t.z, m.height * t.scale, m.crownRadius * t.scale, (float)m.species, t.tint, 0});
     }
-    if (!far.empty())
-        farTrees_ = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, std::as_bytes(std::span(far)));
+    if (!farList.empty())
+        farTrees_ = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, std::as_bytes(std::span(farList)));
 }
 
 void TreeRenderer::prepareFar(const VulkanContext& ctx, int frameSlot, const TreeMotionTable& motions) {

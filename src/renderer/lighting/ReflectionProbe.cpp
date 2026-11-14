@@ -125,9 +125,10 @@ void ReflectionProbe::init(const VulkanContext& ctx, VkFormat colorFormat, VkFor
         clearToShaderRead(cmd, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, [&](const VkImageSubresourceRange& all) {
             vkCmdClearColorImage(cmd, color_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &haze, 1, &all);
         });
-        const VkClearDepthStencilValue far{.depth = 0.0f}; // Reversed-Z: 0 = fern
+        // Reversed-Z: 0 = fern. Nicht "far" nennen: unter Windows ein (leeres) Makro aus windef.h
+        const VkClearDepthStencilValue farthest{.depth = 0.0f};
         clearToShaderRead(cmd, depthCube_.image, VK_IMAGE_ASPECT_DEPTH_BIT, [&](const VkImageSubresourceRange& all) {
-            vkCmdClearDepthStencilImage(cmd, depthCube_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &all);
+            vkCmdClearDepthStencilImage(cmd, depthCube_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &farthest, 1, &all);
         });
     });
 

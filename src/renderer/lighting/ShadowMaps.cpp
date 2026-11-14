@@ -105,8 +105,9 @@ void ShadowMaps::init(const VulkanContext& ctx, VkFormat depthFormat) {
         VkDependencyInfo dep{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
                              .pImageMemoryBarriers = &barrier};
         vkCmdPipelineBarrier2(cmd, &dep);
-        const VkClearDepthStencilValue far{.depth = 1.0f};
-        vkCmdClearDepthStencilImage(cmd, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &all);
+        // Nicht "far" nennen: unter Windows ist far ein (leeres) Makro aus windef.h
+        const VkClearDepthStencilValue farthest{.depth = 1.0f};
+        vkCmdClearDepthStencilImage(cmd, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &farthest, 1, &all);
         barrier.srcStageMask = VK_PIPELINE_STAGE_2_CLEAR_BIT;
         barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
         barrier.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;

@@ -782,7 +782,10 @@ void Renderer::prepareSceneCopy(VkCommandBuffer cmd, uint32_t imageIndex) {
             .srcAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT,
             .dstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
             .dstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-            .aspect = copy == sceneCopy_.depth().image() ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT,
+            // Der Ternär-Ausdruck hat den Enum-Typ (int unter MSVC) – ausdrücklich in den Flag-Typ wandeln,
+            // sonst meldet MSVC eine einschränkende Konvertierung in der Klammer-Initialisierung
+            .aspect = VkImageAspectFlags(copy == sceneCopy_.depth().image() ? VK_IMAGE_ASPECT_DEPTH_BIT
+                                                                              : VK_IMAGE_ASPECT_COLOR_BIT),
         });
     }
 }
