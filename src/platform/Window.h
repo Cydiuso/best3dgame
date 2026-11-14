@@ -46,6 +46,7 @@ public:
 
     // Text aus der Zwischenablage (UTF-8), leer wenn keiner da ist
     std::string clipboardText() const;
+    void        setClipboardText(const std::string& utf8) const;
 
     bool isMinimized() const { return minimized_; }
 

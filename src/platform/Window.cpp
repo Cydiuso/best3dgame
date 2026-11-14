@@ -3,6 +3,8 @@
 
 #include <vulkan/vulkan_win32.h>
 
+#include <cstring>
+
 #include "core/Log.h"
 #include "renderer/VkCheck.h"
 
@@ -133,6 +135,23 @@ std::string Window::clipboardText() const {
     }
     CloseClipboard();
     return text;
+}
+
+void Window::setClipboardText(const std::string& utf8) const {
+    const std::wstring wide = widen(utf8.c_str());
+    if (!OpenClipboard(hwnd_)) return;
+    EmptyClipboard();
+    // Die Zwischenablage übernimmt den Speicher (GlobalAlloc), wir geben ihn danach nicht frei
+    if (HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, (wide.size() + 1) * sizeof(wchar_t))) {
+        if (auto* dst = static_cast<wchar_t*>(GlobalLock(mem))) {
+            memcpy(dst, wide.c_str(), (wide.size() + 1) * sizeof(wchar_t));
+            GlobalUnlock(mem);
+            if (!SetClipboardData(CF_UNICODETEXT, mem)) GlobalFree(mem);
+        } else {
+            GlobalFree(mem);
+        }
+    }
+    CloseClipboard();
 }
 
 LRESULT CALLBACK Window::staticWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {

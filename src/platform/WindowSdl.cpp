@@ -142,6 +142,8 @@ std::string Window::clipboardText() const {
     return text;
 }
 
+void Window::setClipboardText(const std::string& utf8) const { SDL_SetClipboardText(utf8.c_str()); }
+
 std::vector<const char*> Window::vulkanInstanceExtensions() const {
     Uint32 count = 0;
     const char* const* names = SDL_Vulkan_GetInstanceExtensions(&count);

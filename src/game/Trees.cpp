@@ -66,12 +66,13 @@ std::vector<Tree> placeTestTrees(const Terrain& terrain) {
     struct Spot {
         TreeType type;
         float    x, z, scale, variant;
+        float    sink = 0; // m tiefer in den Boden: Krone hängt in Augenhöhe (Spiegelungstests)
     };
     constexpr TreeType B = TreeType::Broadleaf, C = TreeType::Conifer;
     static constexpr Spot kSpots[] = {
-        {B, 6.5f, -12.5f, 1.3f, 0.6f},  // Vordergrund: Eiche zwischen Kamerapunkt (4, -9) und Teich; Krone (r ~5 m)
-                                        // endet kurz vor dem Ufer, darf sich also nicht spiegeln
-        {B, -9.5f, -30.0f, 1.2f, 0.7f}, // Westufer: Eiche, deren Krone über das Wasser ragt
+        {B, 6.5f, -12.5f, 1.3f, 0.6f, 3.5f}, // Vordergrund: Eiche zwischen Kamerapunkt (4, -9) und Teich, Krone in
+                                             // Augenhöhe; endet kurz vor dem Ufer, darf sich also nicht spiegeln
+        {B, -9.5f, -30.0f, 1.2f, 0.7f, 2.5f}, // Westufer: Eiche, Krone tief über dem Wasser – muss sich spiegeln
         {C, 4.0f, -51.0f, 1.2f, 0.8f},  // Nordufer, gegenüber dem Kamerapunkt: Fichte
         {B, -6.0f, -49.0f, 1.1f, 0.1f}, // Nordufer: Birke (hell, gut in der Spiegelung zu erkennen)
         {B, 14.0f, -50.0f, 1.2f, 0.6f}, // Nordufer: Eiche
@@ -79,7 +80,10 @@ std::vector<Tree> placeTestTrees(const Terrain& terrain) {
         {C, 22.0f, -42.0f, 1.1f, 0.8f}, // Nordosten: Fichte
     };
     std::vector<Tree> trees;
-    for (const Spot& s : kSpots) trees.push_back(makeTree(terrain, s.type, s.x, s.z, s.scale, 0.0f, s.variant));
+    for (const Spot& s : kSpots) {
+        trees.push_back(makeTree(terrain, s.type, s.x, s.z, s.scale, 0.0f, s.variant));
+        trees.back().y -= s.sink;
+    }
     return trees;
 }
 

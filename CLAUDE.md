@@ -68,6 +68,8 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   Stelle), keine zufälligen oder geratenen Positionen im Zufallswald durchprobieren. Die nötige Szene in der Testwelt
   aufbauen (`--testwelt`, Tabelle `placeTestTrees` in src/game/Trees.cpp, bei Bedarf erweitern) und mit
   `--cam X Y Z YAW PITCH` gezielt hinschauen. Vorher/Nachher mit denselben Befehlen vergleichen.
+  Im Spiel: **F4** schweben (WASD, Leertaste/Q hoch/runter, Shift schnell), **F3** zeigt die Kamera als
+  `--cam`-Befehl, kopiert ihn und schreibt ihn in die Ausgabe – so kann ein Nutzer eine Stelle exakt weitergeben.
 - Screenshots (BMP) ansehen, um Optik zu prüfen (z. B. mit Python/PIL nach PNG wandeln).
 - Server mit SIGINT/SIGTERM beenden, nicht mit `pkill -f` (trifft sonst die eigene Shell).
 - Tastatur und Maus lassen sich im Testmodus nicht prüfen – nach Änderungen an Eingabe/UI den Nutzer bitten.

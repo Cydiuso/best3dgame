@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <string>
+#include <vector>
 
 #include "game/Game.h"
 #include "game/ItemIcons.h"
@@ -590,14 +592,17 @@ void Game::drawHud(const Camera& camera) {
     std::string line2 = mode_ == Mode::Online
                             ? std::format("Online · {} Spieler · {} ms", humanCount(), net_.pingMs())
                             : std::string("Lokal");
-    const std::string line3 = npcsPaused_ ? "Debug: NPC angehalten" : "";
+    // Debug-Zeilen darunter: angehaltene NPCs, mit F3 die Kamera als Testbefehl
+    std::vector<std::string> debug;
+    if (npcsPaused_) debug.push_back("Debug: NPC angehalten");
+    if (showCamera_) debug.push_back(cameraCommand() + (worldIsTest_ ? "  (Testwelt)" : ""));
     const float lh = Overlay::lineHeight(s);
-    const float bw = std::max({Overlay::textWidth(line1, s), Overlay::textWidth(line2, s), Overlay::textWidth(line3, s)}) +
-                     12 * s;
-    o.rect(4 * s, 4 * s, bw, (line3.empty() ? 2 : 3) * lh + 8 * s, 0x00000070);
+    float bw = std::max(Overlay::textWidth(line1, s), Overlay::textWidth(line2, s));
+    for (const std::string& d : debug) bw = std::max(bw, Overlay::textWidth(d, s));
+    o.rect(4 * s, 4 * s, bw + 12 * s, (float)(2 + debug.size()) * lh + 8 * s, 0x00000070);
     o.text(10 * s, 8 * s, line1, UiColor::kText, s);
     o.text(10 * s, 8 * s + lh, line2, mode_ == Mode::Online ? UiColor::kOk : UiColor::kTextDim, s);
-    if (!line3.empty()) o.text(10 * s, 8 * s + 2 * lh, line3, UiColor::kAccent, s);
+    for (size_t i = 0; i < debug.size(); ++i) o.text(10 * s, 8 * s + (float)(2 + i) * lh, debug[i], UiColor::kAccent, s);
 
     // Die Steuerung steht unter Optionen im Hauptmenü, das Spiel bleibt frei von Hinweisen
     if (inGameView() && !ownDead()) drawChopTarget(s);

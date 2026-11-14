@@ -136,6 +136,12 @@ private:
     void sendLocalPlayerList(); // Spielerliste (ich + NPC) an RemotePlayers, wie sie online der Server schickt
     // Debug-Schalter: NPC anhalten bzw. weiterlaufen lassen (online für alle, über den Server)
     void toggleNpcs();
+    // F3: Kamera als Testbefehl (--cam X Y Z YAW PITCH), damit sich eine Stelle exakt nachstellen lässt
+    std::string cameraCommand() const;
+    // F4: frei schweben (Debug). Reine Ansicht: die Figur bleibt stehen, am Spielzustand ändert sich nichts.
+    void   toggleFlying();
+    void   updateFlying(const Input& input, float dt);
+    Camera viewCamera() const { return flying_ ? flyCamera_ : player_.camera(); } // Ich- bzw. Schwebekamera
     bool    ownDead() const { return ownHealth_ <= 0; }
     // Spielansicht ohne Menü davor (headless lässt sich die Maus nicht fangen: Testläufe ohne --menu zählen dazu)
     bool    inGameView() const {
@@ -256,6 +262,9 @@ private:
     int                 swingVictim_ = -1;       // Spieler-ID, die der laufende Hieb treffen soll
     MeshData            camps_;                  // Lagerbanner, werden jedes Frame zu dynamicObjects_ kopiert
     bool                npcsPaused_ = false;     // Debug-Schalter (online: Stand vom Server)
+    bool                showCamera_ = false;     // F3: Kamera-Koordinaten oben links zeigen
+    bool                flying_ = false;         // F4: Schwebemodus
+    Camera              flyCamera_;
     CombatEffects       combatFx_;               // Blut und Schadenszahlen
     float               shake_ = 0;              // Wackeln 0..1, klingt ab
     bool                screenShake_ = true;     // Einstellung (manche vertragen es nicht)
