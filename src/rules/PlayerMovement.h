@@ -14,14 +14,14 @@ class World;
 
 constexpr int   kTickRate = 60;                    // Simulationsschritte pro Sekunde
 constexpr float kTickDt = 1.0f / (float)kTickRate; // s
-constexpr float kPlayerEyeHeight = 1.7f;           // m
+constexpr float kPlayerEyeHeight = 1.7f;           // m, Mensch; je Rasse RaceDef::eyeHeight
 constexpr float kPlayerMaxPitch = 1.55f;           // knapp unter 90°
 
 // Ausdauer in Zehntelpunkten (1000 = 100,0): ganze Zahlen, damit Server und Vorhersage bit-genau gleich rechnen.
 // Sprinten und Springen kosten Ausdauer, sonst kommt sie von selbst wieder.
 constexpr int kMaxStamina = 1000;
 constexpr int kSprintStaminaPerTick = 2;  // 12 Punkte/s -> gut 8 s Sprint aus vollem Vorrat
-constexpr int kStaminaRegenPerTick = 2;   // 12 Punkte/s
+constexpr int kStaminaRegenPerTick = 2;   // 12 Punkte/s (je Rasse RaceDef::staminaRegen)
 constexpr int kJumpStamina = 120;         // 12 Punkte pro Sprung
 constexpr int kSprintStartStamina = 150;  // erst ab 15 Punkten wieder lossprinten (sonst flackert es bei 0)
 
@@ -63,7 +63,6 @@ struct PlayerState {
     bool  onGround = true;
     uint16_t stamina = kMaxStamina; // Zehntelpunkte
 
-    Vec3  eye() const { return {feet.x, feet.y + kPlayerEyeHeight, feet.z}; }
     float horizontalSpeed() const;
 };
 

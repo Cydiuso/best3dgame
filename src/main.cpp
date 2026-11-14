@@ -15,7 +15,7 @@
 //   --world NAME|PFAD     mit --host: diese Welt hosten (Standard "gehostet"); im Menü: "Spiel hosten ..."
 //   --seed N              mit --host: Seed, falls die Welt neu angelegt wird (Standard 1337)
 //   --name NAME           Spielername
-//   --race mensch|elf|orc Rasse für neue Charaktere (sonst die im Hauptmenü gewählte)
+//   --race RASSE          mensch, elf, orc, moosling: Rasse für neue Charaktere (sonst die im Hauptmenü gewählte)
 //   --faction NAME        Fraktion: hainbund, eisenwacht, glutklan (sonst die im Hauptmenü gewählte)
 //   --key HEX32           Spielerschlüssel (Spielstand auf dem Server) statt des gespeicherten
 //
@@ -27,6 +27,8 @@
 //   --host-menu           mit der Weltauswahl fürs Hosten starten
 //   --bot                 Figur läuft selbstständig im Kreis und tauscht Ausrüstung (Netzwerktests)
 //   --character           mit offener Charakteransicht starten
+//   --viewer [MODELL]     Modellbetrachter: mensch, elf, orc, moosling, eiche, birke, fichte, kiefer, banner
+//   --anim NAME           Animation im Modellbetrachter: stehen, gehen, rennen, springen, hieb, treffer
 //   --chop                ständig mit der Axt zuschlagen (Tests des Bäumefällens)
 //   --attack              zum nächsten Gegner drehen und ihn ständig angreifen (Tests des Kampfs)
 //   --no-ambience         ohne Atmosphäre (Nebel, Laub, Vögel, Insekten) – zum Vergleichen der Leistung
@@ -78,6 +80,11 @@ int main() {
             options.screenshotPath = arg(++i);
         } else if (strcmp(a, "--bot") == 0) {
             options.bot = true;
+        } else if (strcmp(a, "--viewer") == 0) {
+            // optionales Modell dahinter (kein weiterer Schalter)
+            options.viewer = i + 1 < argc && arg(i + 1)[0] != '-' ? std::string(arg(++i)) : std::string();
+        } else if (strcmp(a, "--anim") == 0) {
+            options.animation = arg(++i);
         } else if (strcmp(a, "--character") == 0) {
             options.character = true;
         } else if (strcmp(a, "--chop") == 0) {
@@ -132,7 +139,7 @@ int main() {
             if (!options.faction) logInfo("Unbekannte Fraktion \"{}\" - erlaubt: hainbund, eisenwacht, glutklan", arg(i));
         } else if (strcmp(a, "--race") == 0) {
             options.race = raceFromKey(arg(++i));
-            if (!options.race) logInfo("Unbekannte Rasse \"{}\" - erlaubt: mensch, elf, orc", arg(i));
+            if (!options.race) logInfo("Unbekannte Rasse \"{}\" - erlaubt: mensch, elf, orc, moosling", arg(i));
         } else if (strcmp(a, "--connect") == 0) {
             options.connectAddress = arg(++i);
         } else if (strcmp(a, "--name") == 0) {

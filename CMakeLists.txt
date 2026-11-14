@@ -258,6 +258,8 @@ set(SOURCES
   src/game/GameAudio.cpp
   src/game/GameAudio.h
   src/game/GameUi.cpp
+  src/game/ModelViewer.cpp
+  src/game/ModelViewer.h
   src/game/SkyLight.cpp
   src/game/SkyLight.h
   src/ui/ItemIcons.cpp

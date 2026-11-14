@@ -22,6 +22,7 @@
 #include "effects/TreeEffects.h"
 #include "effects/Ambience.h"
 #include "game/GrassField.h"
+#include "game/ModelViewer.h"
 #include "ui/Ui.h"
 #include "world/World.h"
 #include "net/NetClient.h"
@@ -74,6 +75,8 @@ struct GameOptions {
     float       moonPhase = -1;    // --moon: Mondphase 0..1 (0 Neumond, 0.5 Vollmond)
     float       clouds = -2;       // --clouds: Bewölkung 0..1 fest, -1 = Wetter wechselt; -2 = nicht angegeben
     float       cirrus = -2;       // --cirrus: Schleierwolken 0..1 fest, -1 = wechseln von selbst; -2 = nicht angegeben
+    std::optional<std::string> viewer; // --viewer [MODELL]: mit dem Modellbetrachter starten (leer = wie zuletzt)
+    std::string animation;          // --anim: Animation im Modellbetrachter (stehen, gehen, rennen, ...)
 };
 
 // Hauptschleife: Eingabe -> Netzwerk -> Update -> Rendern.
@@ -85,12 +88,12 @@ public:
     int run(const GameOptions& options);
 
 private:
-    enum class Screen { MainMenu, HostWorlds, Connecting, Playing };
+    enum class Screen { MainMenu, HostWorlds, Connecting, Playing, Viewer };
     enum class Mode { Local, Online };
     // Seite rechts neben der Leiste im Hauptmenü
     enum class MenuPage { None, Multiplayer, Character, Options };
     // Was in der Leiste des Hauptmenüs ausgelöst wurde
-    enum class MenuCommand { None, Singleplayer, Multiplayer, Character, Options, Quit };
+    enum class MenuCommand { None, Singleplayer, Multiplayer, Character, Options, Models, Quit };
     struct MenuArea {
         float x, y, w, h; // Bereich für die Seite (Pixel)
     };
@@ -190,6 +193,11 @@ private:
     void     drawMultiplayerPage(const MenuArea& area);
     void     drawCharacterPage(const MenuArea& area);
     void     drawOptionsPage(const MenuArea& area);
+    void     openViewer();
+    void     drawViewer(); // Bedienleiste des Modellbetrachters (rechts)
+    MenuArea viewerPanel() const;     // rechts: Modell und seine Einstellungen
+    MenuArea viewerViewPanel() const; // unten links: Uhrzeit, Kamera, Gras, Zurück
+    void     setViewerGrass(bool on);
     void     drawHostMenu(); // Weltauswahl beim Hosten (Unterseite von "Mehrspieler")
     void     drawMenuMessage(const MenuArea& area);
     void   drawConnecting();
@@ -240,6 +248,8 @@ private:
     Player                 player_;
     PlayerInventory        inventory_;
     CharacterScreen        character_;
+    ModelViewer            viewer_;
+    bool                   viewerGrass_ = true; // Gras im Modellbetrachter (aus: Füße und Schuhe frei sichtbar)
     RemotePlayers          remotes_;
     NetClient              net_;
     FpsCounter             fps_;

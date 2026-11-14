@@ -41,7 +41,9 @@ public:
     void  update(float frameTime);
     float blend() const { return blend_; }
     // Kamera für den aktuellen Übergang; feet/bodyYaw = eigene Figur
-    Camera camera(const Camera& firstPerson, const Vec3& feet, float bodyYaw, const World& world, float aspect) const;
+    // figureScale: Größe der Figur gegenüber einem Menschen (kleine Rassen: Kamera näher und tiefer)
+    Camera camera(const Camera& firstPerson, const Vec3& feet, float bodyYaw, float figureScale, const World& world,
+                  float aspect) const;
 
     // Oberfläche zeichnen und Maus auswerten. Liefert true, wenn geschlossen werden soll.
     bool draw(Overlay& overlay, const Input& input, PlayerInventory& inventory, const Info& info, float scale,

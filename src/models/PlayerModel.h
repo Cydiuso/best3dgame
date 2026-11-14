@@ -54,5 +54,5 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
 // base = Fußpunkt auf dem Gelände, faceYaw = Richtung, in die das Tuch zeigt
 void appendCampBanner(MeshData& mesh, const Vec3& base, float faceYaw, uint32_t color);
 
-// Höhe über den Füßen, auf der das Namensschild schwebt
-constexpr float kNameTagHeight = 2.15f;
+// Höhe über den Füßen, auf der das Namensschild schwebt (knapp über dem Kopf, je nach Rasse)
+inline float nameTagHeight(Race race) { return raceDef(race).eyeHeight + 0.45f; }

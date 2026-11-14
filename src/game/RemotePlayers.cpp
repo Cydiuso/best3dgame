@@ -138,6 +138,7 @@ void RemotePlayers::update(float frameTime) {
             .color = kPlayerColors[(info ? info->color : id) % kPlayerColorCount],
             .feet = r.current.feet,
             .faction = info ? info->faction : Faction::Grove,
+            .race = info ? info->race : Race::Human,
             .health = r.health,
             .maxHealth = maxHealth(info ? info->equipment : EquipmentIds{}),
         });

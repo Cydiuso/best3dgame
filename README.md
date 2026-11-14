@@ -46,7 +46,8 @@ Dateien, die neben der ausführbaren Datei liegen müssen.
 ```
 
 Das Hauptmenü hat links die Punkte **Einzelspieler**, **Mehrspieler** (Serveradresse eingeben und **Verbinden** oder
-**Spiel hosten ...**), **Charakter** (Name und Rasse), **Optionen** (Kantenglättung, Schatten, Wasserspiegelung, Wolken, Lichtstrahlen, Lautstärke) und
+**Spiel hosten ...**), **Charakter** (Name und Rasse), **Optionen** (Kantenglättung, Schatten, Wasserspiegelung, Wolken, Lichtstrahlen, Lautstärke), **Modelle**
+(Modellbetrachter: Figuren jeder Rasse mit Animationen und Ausrüstung, Baumarten, Lagerbanner; Maus ziehen dreht) und
 **Beenden**.
 
 ### Ton
@@ -70,6 +71,7 @@ Unter **Charakter** im Hauptmenü wählst du die Rasse per Klick auf ihre Karte:
 | Mensch | die bekannte Figur                                           | +1 Holz je gefälltem Baum                       |
 | Elf    | schlank, etwas größer, lange Spitzohren, langes Haar         | 10 % schneller, springt höher                   |
 | Orc    | breit, leicht gebeugt, grüne Haut, Hauer, Irokesenkamm       | kräftigere Hiebe: Bäume fallen nach ⅔ der Hiebe |
+| Moosling | klein (~1,15 m), großer Kopf, Rindenhaut, Kapuze aus Moos mit Zweigen | Ausdauer kommt 1,5-mal so schnell zurück |
 
 Lokal gilt immer die gewählte Rasse. Auf einem Server wird sie beim **ersten Betreten einer Welt** im Spielstand
 gespeichert und bleibt dort fest – wer in einer Welt schon einmal war, behält seine Rasse, auch wenn im Menü inzwischen
@@ -227,12 +229,14 @@ npm start            # -> http://127.0.0.1:8190/
 --connect HOST[:PORT]   direkt verbinden          --name NAME          Spielername
 --host                  direkt ein Spiel hosten   --world NAME|PFAD    zu hostende Welt (Standard "gehostet")
 --seed N                Seed für neue Welt        --host-menu          mit der Weltauswahl starten
---race mensch|elf|orc   Rasse für neue Charaktere --page SEITE          Hauptmenü-Seite (mehrspieler, charakter, optionen)
+--race RASSE            mensch/elf/orc/moosling   --page SEITE          Hauptmenü-Seite (mehrspieler, charakter, optionen)
                                                   bzw. lokal mit Pausemenü (pause, pause-optionen) oder
                                                   Debug-Leiste (debug)
 --faction NAME          hainbund|eisenwacht|glutklan  --attack      zum Gegner drehen, ständig angreifen
 --run-npcs              NPC laufen lassen (steht sonst still)   --stop-npcs   NPC anhalten (falls online an)
 --walk                  stur geradeaus laufen
+--viewer [MODELL]       Modellbetrachter (mensch, elf, orc, moosling, eiche, birke, fichte, kiefer, banner)
+--anim NAME             Animation dort: stehen, gehen, rennen, springen, hieb, treffer
 --frames N              N Frames rendern, beenden (Testmodus, Fehler auf stderr, Exit-Code 2 bei Validation-Fehlern)
 --screenshot DATEI      letzten Frame als BMP     --menu               im Testmodus Menüs zeigen
 --bot                   Figur läuft selbst        --chop               ständig Axthiebe

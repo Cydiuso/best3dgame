@@ -24,6 +24,7 @@ public:
         uint32_t    color; // sRGB 0xRRGGBB
         Vec3        feet;  // interpolierte Position
         Faction     faction;
+        Race        race;
         int         health, maxHealth; // Lebenspunkte (vom Server), 0 = tot
     };
 

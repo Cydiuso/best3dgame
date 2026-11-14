@@ -80,22 +80,24 @@ void CharacterScreen::update(float frameTime) {
     else blend_ = std::max(target, blend_ - frameTime * kBlendSpeed);
 }
 
-Camera CharacterScreen::camera(const Camera& firstPerson, const Vec3& feet, float bodyYaw, const World& world,
-                               float aspect) const {
+Camera CharacterScreen::camera(const Camera& firstPerson, const Vec3& feet, float bodyYaw, float figureScale,
+                               const World& world, float aspect) const {
     const float e = smoothstep(0.0f, 1.0f, blend_);
     if (e <= 0.0f) return firstPerson;
 
     // Vor der Figur stehen und zurückschauen
     const float yaw = bodyYaw + orbit_;
     const Vec3 front{std::sin(yaw), 0, -std::cos(yaw)};
-    const Vec3 target = feet + Vec3{0, kLookHeight, 0};
-    Vec3 pos = target + front * kCameraDistance + Vec3{0, kCameraLift, 0};
+    // Alles mit der Größe der Figur skaliert: eine kleine Figur füllt das Bild genauso
+    const float distance = kCameraDistance * figureScale, lift = kCameraLift * figureScale;
+    const Vec3 target = feet + Vec3{0, kLookHeight * figureScale, 0};
+    Vec3 pos = target + front * distance + Vec3{0, lift, 0};
     const float camYaw = yaw + kPi;
-    const float camPitch = -std::atan2(kCameraLift, kCameraDistance);
+    const float camPitch = -std::atan2(lift, distance);
 
     // Seitlich verschieben, damit die Figur bei screenX_ steht (rechts ist Platz für die Tasche)
     const float f = 1.0f / std::tan(radians(kCameraFov) * 0.5f);
-    const float lateral = (screenX_ * 2.0f - 1.0f) * kCameraDistance * aspect / f;
+    const float lateral = (screenX_ * 2.0f - 1.0f) * distance * aspect / f;
     pos = pos - Vec3{std::cos(camYaw), 0, std::sin(camYaw)} * lateral;
     pos.y = std::max(pos.y, world.terrain().heightAt(pos.x, pos.z) + 0.4f); // nicht im Boden
 

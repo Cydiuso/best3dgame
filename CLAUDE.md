@@ -68,6 +68,9 @@ $B/best3dgame --frames 3000 --attack --run-npcs   # gegen den NPC kämpfen
 # Teich Mitte (4, -32), Radius ~13 m. --cam X Y Z YAW PITCH zeigt das Bild von einer freien Kamera (m, Grad;
 # Boden dort bei y ~ -1,5) – z. B. Wasserspiegelung mit Eichenkrone im Vordergrund:
 $B/best3dgame --testwelt --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/teich.bmp
+# Modelle einzeln ansehen (Modellbetrachter, auch im Hauptmenü unter "Modelle"): Figur je Rasse mit Animation,
+# Baumart (frei stehender echter Baum der Welt) oder Lagerbanner – neue Modelle dort prüfen
+$B/best3dgame --frames 40 --novsync --time 14 --viewer moosling --anim hieb --screenshot /tmp/modell.bmp
 # Boden ohne Gras ansehen (Bodentexturen): --no-grass, z. B. Waldboden und Wiese am Lager
 $B/best3dgame --frames 60 --novsync --stop-npcs --time 15 --pos -16 37 --view 0 -25 --no-grass --screenshot /tmp/boden.bmp
 # Atmosphäre: die Ausgabe am Ende zählt die Teilchen je Art ("Ambiente: Nebel ..., Laub ..."); --no-ambience schaltet
@@ -116,13 +119,15 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                Spieler bleiben in ±1200 m (World::kPlayerLimit); Hänge über ~42° sind nicht begehbar (PlayerMovement)
 src/rules/     PlayerMovement (deterministische Bewegung inkl. Ausdauer), Combat (Leben, Schaden, Angriffstempo –
                entscheidet der Server), Equipment (Gegenstände), Faction (Fraktionen, Lager),
-               Race (Mensch/Elf/Orc: Werte in RaceDef, Aussehen in PlayerModel.cpp, im Spielstand gespeichert),
+               Race (Mensch/Elf/Orc/Moosling: Werte und Augenhöhe in RaceDef, Aussehen in PlayerModel.cpp,
+               im Spielstand gespeichert; höchstens 4, im Netz 2 Bits),
                NpcAi (Gegner-KI; Server: NPC belegt einen Spielerplatz, lokal: Game::tickLocalWorld)
 --- nur Spiel ---
 src/game/      Game (Hauptschleife, Bildschirme), GameUi.cpp (Menüs, HUD, Debug-Leiste), Player, PlayerInventory (Vorhersage),
                SkyLight (Uhr -> Environment: Sonne/Mond, Licht- und Himmelsfarben, Wolken),
                GrassField (Gras in 8-m-Stücken um die Kamera nachladen – das Tal ist zu groß für alles auf einmal),
-               RemotePlayers (Interpolation), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt)
+               RemotePlayers (Interpolation), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt),
+               ModelViewer (Hauptmenü "Modelle", --viewer: Figuren/Bäume/Banner einzeln mit dem echten Renderer)
 src/ui/        Ui (Immediate-Mode-Widgets, UiColor), CharacterScreen, ItemIcons
 src/models/    PlayerModel/TreeModels (prozedurale Meshes)
 src/effects/   CombatEffects, TreeEffects, Ambience (Nebel, Laub, Vögel, Insekten, Leuchtkäfer: Teilchen aus

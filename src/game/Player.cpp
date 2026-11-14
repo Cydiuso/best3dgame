@@ -106,7 +106,7 @@ void Player::reconcile(const PlayerState& serverState, uint32_t ackSequence, con
 Camera Player::camera() const {
     float t = accumulator_ / kTickDt;
     Camera cam;
-    cam.position = lerp(previous_.feet, current_.feet, t) + correction_ + Vec3{0, kPlayerEyeHeight, 0};
+    cam.position = lerp(previous_.feet, current_.feet, t) + correction_ + Vec3{0, raceDef(race_).eyeHeight, 0};
     cam.yaw = yaw_;
     cam.pitch = pitch_;
     return cam;

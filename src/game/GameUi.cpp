@@ -144,6 +144,7 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
         {"Mehrspieler", MenuCommand::Multiplayer, hostPage || menuPage_ == MenuPage::Multiplayer, 0},
         {"Charakter", MenuCommand::Character, !hostPage && menuPage_ == MenuPage::Character, 0},
         {"Optionen", MenuCommand::Options, !hostPage && menuPage_ == MenuPage::Options, 0},
+        {"Modelle", MenuCommand::Models, false, 0},
         {"Beenden", MenuCommand::Quit, false, 20 * s},
     };
     const float itemH = 46 * s, itemX = x - 12 * s;
@@ -193,6 +194,7 @@ void Game::handleMenuCommand(MenuCommand command) {
     case MenuCommand::Multiplayer: openPage(MenuPage::Multiplayer); break;
     case MenuCommand::Character: openPage(MenuPage::Character); break;
     case MenuCommand::Options: openPage(MenuPage::Options); break;
+    case MenuCommand::Models: openViewer(); break;
     case MenuCommand::Quit: window_.requestClose(); break;
     }
 }
@@ -213,6 +215,120 @@ void Game::drawMainMenu() {
     // Erst nach ui_.end() handeln: Starten wechselt den Bildschirm
     if (command != MenuCommand::None) handleMenuCommand(command);
     else if (window_.input().wasKeyPressed(VK_ESCAPE)) menuPage_ = MenuPage::None;
+}
+
+// ---------------------------------------------------------------------------
+// Modellbetrachter: Szene wie im Spiel, rechts eine Bedienleiste (src/game/ModelViewer.h)
+// ---------------------------------------------------------------------------
+void Game::openViewer() {
+    screen_ = Screen::Viewer;
+    menuMessage_.clear();
+    viewer_.open(*world_);
+    setViewerGrass(false); // Füße und Schuhe frei sichtbar; in der Leiste wieder einschaltbar
+}
+
+void Game::setViewerGrass(bool on) {
+    viewerGrass_ = on;
+    if (on) grassField_.reset(*world_, worldSeed_); // lädt beim nächsten Frame alles um die Kamera neu
+    else renderer_.uploadGrass(GrassData{});
+}
+
+Game::MenuArea Game::viewerPanel() const {
+    const float s = uiScale(), W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float pad = 20 * s, w = std::min(380 * s, W * 0.42f);
+    return {W - w - pad, pad, w, H - 2 * pad};
+}
+
+Game::MenuArea Game::viewerViewPanel() const {
+    const float s = uiScale(), W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float pad = 20 * s, w = std::min(340 * s, W * 0.4f);
+    const float h = kPagePadding * s * 2 + kRowHeight * s * 5 + 4 * 4 * s + Overlay::lineHeight(s) + 4 * s;
+    return {pad, H - pad - h, w, h};
+}
+
+void Game::drawViewer() {
+    ui_.begin(overlay_, window_.input(), window_, uiScale(), time_);
+    const float s = uiScale(), m = kPagePadding * s, bh = kRowHeight * s, lh = Overlay::lineHeight(s);
+    const float row = bh + 4 * s;
+    Overlay& o = overlay_;
+    ModelViewer& v = viewer_;
+
+    // Rechts: was gezeigt wird
+    const MenuArea a = viewerPanel();
+    const float x = a.x + m, w = a.w - 2 * m;
+    float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Modelle", s);
+    static constexpr const char* kSubjects[] = {"Figur", "Baum", "Lagerbanner"};
+    if (ui_.choice("Modell", kSubjects[(int)v.subject], x, cy, w, bh))
+        v.subject = (ModelViewer::Subject)(((int)v.subject + 1) % 3);
+    cy += row + 8 * s;
+
+    switch (v.subject) {
+    case ModelViewer::Subject::Figure: {
+        if (ui_.choice("Rasse", raceDef(v.race).name, x, cy, w, bh)) v.race = raceFromIndex(((int)v.race + 1) % kRaceCount);
+        cy += row;
+        if (ui_.choice("Animation", ModelViewer::animationName(v.animation), x, cy, w, bh))
+            v.animation = (ModelViewer::Animation)(((int)v.animation + 1) % ModelViewer::kAnimationCount);
+        cy += row;
+        if (ui_.choice("Farbvariante", std::format("{} von {}", v.look % kPlayerColorCount + 1, kPlayerColorCount), x, cy,
+                       w, bh))
+            v.look = (uint8_t)((v.look + 1) % kPlayerColorCount);
+        cy += row + 8 * s;
+        cy = sectionTitle(o, x, cy, "Ausrüstung", s);
+        // Ringe sieht man an der Figur nicht
+        static constexpr int kShownSlots[] = {kSlotHead, kSlotNecklace, kSlotChest, kSlotHands, kSlotLegs, kSlotFeet,
+                                              kSlotTool};
+        for (int slot : kShownSlots) {
+            if (cy + bh > a.y + a.h - m) break; // sehr kleines Fenster: lieber abschneiden als überlaufen
+            const ItemDef* item = findItem(v.equipment[(size_t)slot]);
+            if (ui_.choice(slotName(slot), item ? item->name : "nichts", x, cy, w, bh)) v.nextItem(slot);
+            cy += row;
+        }
+        break;
+    }
+    case ModelViewer::Subject::Tree: {
+        const auto& species = v.treeSpecies();
+        if (ui_.choice("Art", species.empty() ? "keine" : species[(size_t)v.speciesIndex()], x, cy, w, bh))
+            v.nextSpecies();
+        cy += row;
+        if (ui_.button("Nächster Baum dieser Art", x, cy, w, bh)) v.nextTree();
+        cy += row;
+        o.text(x, cy, fitText(v.treeDescription(), w, s), UiColor::kTextDim, s);
+        cy += lh + 8 * s;
+        cy += wrappedText(o, x, cy, w, "Gezeigt werden echte Bäume der Welt, frei stehende zuerst.", UiColor::kTextDim, s);
+        break;
+    }
+    case ModelViewer::Subject::Banner: {
+        const FactionDef& def = factionDef(factionFromIndex(v.look % kFactionCount));
+        if (ui_.choice("Fraktion", def.name, x, cy, w, bh)) v.look = (uint8_t)((v.look % kFactionCount + 1) % kFactionCount);
+        cy += row + 8 * s;
+        break;
+    }
+    }
+
+    // Unten links: Ansicht und Zurück
+    const MenuArea b = viewerViewPanel();
+    const float vx = b.x + m, vw = b.w - 2 * m;
+    panel(o, b.x, b.y, b.w, b.h, s);
+    float vy = b.y + m;
+    float hours = clock_.hours();
+    const int minutes = (int)std::lround(hours * 60.0f) % (24 * 60);
+    if (ui_.slider("Uhrzeit", hours, 0.0f, 23.99f, std::format("{:02}:{:02}", minutes / 60, minutes % 60), vx, vy, vw,
+                   bh * 2))
+        clock_ = clockAtHours(hours, clock_.moonPhase);
+    vy += bh * 2 + 4 * s;
+    if (ui_.choice("Kamera dreht sich", v.autoTurn ? "an" : "aus", vx, vy, vw, bh)) v.autoTurn = !v.autoTurn;
+    vy += row;
+    if (ui_.choice("Gras", viewerGrass_ ? "an" : "aus", vx, vy, vw, bh)) setViewerGrass(!viewerGrass_);
+    vy += row;
+    o.text(vx, vy, fitText("Ziehen, A/D: drehen · W/S: Abstand", vw, s), UiColor::kTextDim, s);
+    vy += lh + 4 * s;
+    const bool back = ui_.button("Zurück (Esc)", vx, vy, vw, bh);
+    ui_.end();
+
+    if (back || window_.input().wasKeyPressed(VK_ESCAPE)) {
+        if (!viewerGrass_) setViewerGrass(true); // das Menü zeigt die Wiese wieder mit Gras
+        screen_ = Screen::MainMenu;
+    }
 }
 
 void Game::drawMultiplayerPage(const MenuArea& a) {
@@ -272,7 +388,8 @@ void Game::drawCharacterPage(const MenuArea& a) {
     sectionTitle(o, raceX, cy, "Rasse", s);
     sectionTitle(o, factionX, cy, "Fraktion", s);
     cy += lh + 8 * s;
-    for (int i = 0; i < 3; ++i) {
+    const int rows = std::max(kRaceCount, kFactionCount);
+    for (int i = 0; i < rows; ++i) {
         const float top = cy + (float)i * (cardH + 6 * s);
         if (i < kRaceCount) {
             const Race race = raceFromIndex(i);
@@ -284,7 +401,7 @@ void Game::drawCharacterPage(const MenuArea& a) {
             if (drawCard(factionX, top, faction == faction_, def.name, def.description, def.color)) chooseFaction(faction);
         }
     }
-    cy += 3 * (cardH + 6 * s) + 10 * s;
+    cy += (float)rows * (cardH + 6 * s) + 10 * s;
     wrappedText(o, x, cy, w,
                 "Die Rasse gehört online zum Spielstand einer Welt. Die Fraktion gilt bei jedem Betreten neu: "
                 "Wer zur selben Fraktion gehört, kann dir nicht schaden, alle anderen schon. Gestorben wird im "
@@ -655,7 +772,7 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
 
     const uint8_t color = ownColorIndex();
     const PlayerPose pose{
-        .feet = firstPerson.position - Vec3{0, kPlayerEyeHeight, 0},
+        .feet = firstPerson.position - Vec3{0, raceDef(player_.race()).eyeHeight, 0},
         .yaw = firstPerson.yaw,
         .pitch = 0,
         .animation = ownAnimation_,
@@ -886,7 +1003,7 @@ void Game::drawNameTags(const Camera& camera) {
 
     for (const RemotePlayers::Shown& p : remotes_.shown()) {
         if (p.health <= 0) continue; // Tote sind bis zur Wiederbelebung verschwunden
-        Vec3 tag = p.feet + Vec3{0, kNameTagHeight, 0};
+        Vec3 tag = p.feet + Vec3{0, nameTagHeight(p.race), 0};
         float dist = length(tag - camera.position);
         if (dist > kNameTagRange) continue;
         float sx, sy;

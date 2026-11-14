@@ -129,7 +129,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     const bool alreadyFast = s.horizontalSpeed() > kWalkSpeed * traits.moveSpeed * 1.05f;
     const bool sprinting = wantsSprint && s.stamina > 0 && (alreadyFast || s.stamina >= kSprintStartStamina);
     if (sprinting) s.stamina = (uint16_t)std::max(0, (int)s.stamina - kSprintStaminaPerTick);
-    else s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + kStaminaRegenPerTick);
+    else s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + traits.staminaRegen);
 
     float speed = (sprinting ? kSprintSpeed : kWalkSpeed) * traits.moveSpeed;
     if (s.onGround && terrain.isUnderWater(s.feet.x, s.feet.z)) speed *= kWaterSlow;

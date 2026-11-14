@@ -17,7 +17,7 @@
 // dabei wie echte Ärmel- oder Schaftöffnungen aus.
 //
 // Koordinaten im Körpersystem: x = rechts, y = oben, z = hinten (die Figur schaut nach -z), Meter.
-// Die Augen liegen auf ~1,70 m, passend zur Kamerahöhe kPlayerEyeHeight.
+// Die Augen liegen auf ~1,70 m (Mensch), passend zur Kamerahöhe RaceDef::eyeHeight.
 
 namespace {
 
@@ -54,22 +54,38 @@ constexpr uint32_t kOrcHair[] = {0x161616, 0x2A1E16, 0x4A4640};
 constexpr uint32_t kOrcIris[] = {0xC08A28, 0x9A3A22, 0xB2A040};
 constexpr uint32_t kTusk = 0xE6DCC2;
 constexpr uint32_t kOrcLips = 0x4E5232; // dunkler als die Haut, Rosa wirkt auf Grün fremd
+// Mooslinge: Haut wie Rinde (warme, gedeckte Braun- und Graubrauntöne), "Haar" ist die Kapuze aus Moos (tiefes
+// Wald- bis Olivgrün, kein helles Blattgrün), Augen bernstein bis goldgrün
+constexpr uint32_t kMooslingSkin[] = {0xA27C54, 0x96704A, 0xAC8860, 0x8C6A4A, 0xB08A5E};
+constexpr uint32_t kMooslingMoss[] = {0x4A6230, 0x3E5A2C, 0x58682F, 0x40552E};
+constexpr uint32_t kMooslingIris[] = {0xC88A2A, 0xB8A23A, 0x9A6A24};
+constexpr uint32_t kMooslingTwig = 0x4A3826; // Zweige auf der Kapuze: dunkler als die Haut
+constexpr uint32_t kMooslingLips = 0x4A3426;
 
 // Aussehen einer Rasse: Farbpaletten und Körperbau
 struct RaceLook {
     std::span<const uint32_t> skin, hair, iris;
-    Vec3  bodyScale; // ganze Figur: x = Breite, y = Höhe, z = Tiefe (Augenhöhe der Kamera bleibt gleich)
+    Vec3  bodyScale; // ganze Figur: x = Breite, y = Höhe, z = Tiefe (Augenhöhe der Kamera: RaceDef::eyeHeight)
     Vec3  headScale; // nur der Kopf (Orcs: breiter Kiefer)
     float hunch;     // Oberkörper zusätzlich nach vorne geneigt (Bogenmaß), der Kopf schaut trotzdem geradeaus
+    float legLength = 1; // Faktor auf die Länge von Ober- und Unterschenkel (kurze, stämmige Beine), Füße bleiben
+    float armLength = 1; // dasselbe für Ober- und Unterarm, Hände bleiben
+    float eyeSize = 1;   // Augen größer (kleine Völker: freundlicher, lesbarer Blick auch aus der Ferne)
 };
 
 const RaceLook& lookOf(Race race) {
     static const RaceLook kHuman{kHumanSkin, kHumanHair, kHumanIris, {1, 1, 1}, {1, 1, 1}, 0.0f};
     static const RaceLook kElf{kElfSkin, kElfHair, kElfIris, {0.92f, 1.04f, 0.92f}, {0.96f, 1.02f, 0.98f}, -0.02f};
     static const RaceLook kOrc{kOrcSkin, kOrcHair, kOrcIris, {1.14f, 1.02f, 1.12f}, {1.1f, 0.98f, 1.04f}, 0.09f};
+    // Mooslinge: klein und gedrungen, kurze Beine und Arme, großer runder Kopf mit großen Augen.
+    // Augen auf ~1,04 m (RaceDef::eyeHeight): Becken (0,11 + 0,82 * 0,62) + 0,635 bis zum Hals, mal 0,7,
+    // dazu Augen 0,135 * 0,7 * 1,5
+    static const RaceLook kMoosling{kMooslingSkin, kMooslingMoss, kMooslingIris, {0.8f, 0.7f, 0.8f},
+                                    {1.55f, 1.5f, 1.45f}, 0.04f, 0.62f, 0.78f, 1.35f};
     switch (race) {
     case Race::Elf: return kElf;
     case Race::Orc: return kOrc;
+    case Race::Moosling: return kMoosling;
     default: return kHuman;
     }
 }
@@ -440,6 +456,15 @@ void addFaceSides(MeshData& mesh, const Xform& head, Race race, float sign, cons
         addLoft(mesh, ear, kOrcEar, skin, 8);
         break;
     }
+    case Race::Moosling: {
+        // Kurzer, kräftiger Brauenwulst aus Rinde, außen etwas höher (wacher, offener Blick; keine Haare)
+        const Xform brow = head.child({x, 0.158f, -0.095f}, rotZ(0.1f * sign));
+        addEllipsoid(mesh, brow, {0, 0, 0}, {0.022f, 0.007f, 0.011f}, paint(kMooslingTwig, kSkin), 8, 4);
+        // Runde Ohren, seitlich aus der Kapuze heraus, wie kleine Baumpilze
+        const Xform ear = head.child({0.094f * sign, 0.12f, 0.012f}, rotZ(-1.25f * sign));
+        addEllipsoid(mesh, ear, {0, 0.012f, 0}, {0.026f, 0.016f, 0.02f}, skin, 10, 5);
+        break;
+    }
     default: // Mensch
         addBox(mesh, head, {x - 0.022f, 0.156f, -0.104f}, {x + 0.022f, 0.164f, -0.094f}, hair);
         addEllipsoid(mesh, head, {0.091f * sign, 0.125f, 0.008f}, {0.012f, 0.028f, 0.02f}, skin, 8, 4);
@@ -448,6 +473,32 @@ void addFaceSides(MeshData& mesh, const Xform& head, Race race, float sign, cons
 
 // Haare je Rasse; unter Kopfbedeckungen nur, was darunter hervorschauen würde
 void addHair(MeshData& mesh, const Xform& head, Race race, const ItemDef* headItem, const Vec3& hair) {
+    if (race == Race::Moosling) {
+        if (headItem) return; // Mütze, Hut und Helm sitzen direkt auf dem Kopf
+        // Kapuze aus Moos: umschließt Stirn, Scheitel, Seiten bis unter die Ohren und den Hinterkopf, das Gesicht bleibt
+        // frei (stark nach hinten gekippt: vorne endet sie über den Brauen, hinten reicht sie in den Nacken); hinten
+        // fällt sie als weicher Zipfel herab
+        const Xform hood = head.child({0, 0.16f, 0.03f}, rotX(0.75f));
+        addEllipsoid(mesh, hood, {0, 0, 0}, {0.118f, 0.168f, 0.148f}, hair, 20, 9, -0.55f);
+        constexpr Ring kHoodTail[] = {{0.17f, 0.0f, 0.0f, 0, 0.085f},     {0.15f, 0.06f, 0.035f, 0, 0.098f},
+                                      {0.07f, 0.055f, 0.03f, 0, 0.112f},   {-0.01f, 0.038f, 0.022f, 0, 0.122f},
+                                      {-0.05f, 0.0f, 0.0f, 0, 0.126f}};
+        addLoft(mesh, head, kHoodTail, hair, 12);
+        // Zwei verzweigte Zweige, schräg nach hinten außen (Geweih aus Holz statt Blättern)
+        const Vec3 twig = paint(kMooslingTwig, kLeather);
+        constexpr Ring kBranch[] = {{-0.01f, 0.0f, 0.0f}, {0.0f, 0.011f, 0.011f}, {0.06f, 0.008f, 0.008f},
+                                    {0.11f, 0.005f, 0.005f}, {0.125f, 0.0f, 0.0f}};
+        constexpr Ring kSprig[] = {{-0.005f, 0.0f, 0.0f}, {0.0f, 0.005f, 0.005f}, {0.045f, 0.0035f, 0.0035f},
+                                   {0.055f, 0.0f, 0.0f}};
+        for (int side = -1; side <= 1; side += 2) {
+            const float sign = (float)side;
+            const Xform branch = head.child({0.05f * sign, 0.255f, 0.02f}, rotZ(-0.45f * sign) * rotX(0.35f));
+            addLoft(mesh, branch, kBranch, twig, 6);
+            addLoft(mesh, branch.child({0, 0.055f, 0}, rotZ(0.7f * sign) * rotX(-0.3f)), kSprig, twig, 6);
+            addLoft(mesh, branch.child({0, 0.085f, 0}, rotZ(-0.6f * sign) * rotX(0.4f)), kSprig, twig, 6);
+        }
+        return;
+    }
     if (race == Race::Orc) {
         if (headItem) return; // Kamm und Zopf würden durch Mütze, Hut und Helm stechen
         // Irokesenkamm von der Stirn bis in den Nacken, Seiten kahl
@@ -631,7 +682,9 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose) {
 
     // --- Skelett ---
     const Xform body{rotY(pose.yaw) * scaled(look.bodyScale), pose.feet};
-    const Xform pelvis = body.child({0, kHipHeight + b.bob, 0}, rotY(b.pelvisTwist) * rotZ(b.pelvisRoll));
+    // Kürzere Beine (Rasse): das Becken sinkt um das, was Ober- und Unterschenkel kürzer sind
+    const float hipHeight = kHipHeight - (kThighLength + kShinLength) * (1.0f - look.legLength);
+    const Xform pelvis = body.child({0, hipHeight + b.bob, 0}, rotY(b.pelvisTwist) * rotZ(b.pelvisRoll));
     const Xform chestFrame = pelvis.child({0, 0.12f, 0}, rotX(b.lean) * rotY(b.chestTwist - b.pelvisTwist * 0.5f));
     const Xform neckFrame = chestFrame.child({0, 0.42f, 0.008f}, rotX(b.neckPitch));
     const Xform headFrame = neckFrame.child({0, 0.095f, 0.004f}, rotX(b.headPitch) * scaled(look.headScale));
@@ -677,17 +730,31 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose) {
     // --- Hals und Kopf ---
     addLoft(mesh, chestFrame, kNeck, skin, 12);
     addLoft(mesh, headFrame, kHead, skin, 18);
-    addLoft(mesh, headFrame, pose.race == Race::Orc ? std::span<const Ring>(kOrcNose) : std::span<const Ring>(kNose), skin, 8);
+    if (pose.race == Race::Moosling) // kleine runde Knubbelnase wie ein Astknoten
+        addEllipsoid(mesh, headFrame, {0, 0.1f, -0.104f}, {0.017f, 0.014f, 0.014f}, paint(skinTone, kSkin, 0.82f), 10, 5);
+    else
+        addLoft(mesh, headFrame, pose.race == Race::Orc ? std::span<const Ring>(kOrcNose) : std::span<const Ring>(kNose),
+                skin, 8);
     const Vec3 iris = paint(pick(look.iris, pose.look / 2u), kGlossy, 0.8f);
     for (int side = -1; side <= 1; side += 2) {
         const float sign = (float)side;
         const float x = 0.036f * sign;
-        addEllipsoid(mesh, headFrame, {x, 0.135f, -0.088f}, {0.017f, 0.0115f, 0.012f}, paint(kEyeWhite, kGlossy), 10, 5);
-        addEllipsoid(mesh, headFrame, {x, 0.135f, -0.0985f}, {0.0085f, 0.0085f, 0.0035f}, iris, 8, 4);
+        const float e = look.eyeSize;
+        addEllipsoid(mesh, headFrame, {x * e, 0.135f, -0.088f}, Vec3{0.017f, 0.0115f, 0.012f} * e,
+                     paint(kEyeWhite, kGlossy), 10, 5);
+        addEllipsoid(mesh, headFrame, {x * e, 0.135f, -0.088f - 0.0105f * e}, Vec3{0.0085f, 0.0085f, 0.0035f} * e, iris, 8, 4);
         addFaceSides(mesh, headFrame, pose.race, sign, skin, hair);
     }
-    addEllipsoid(mesh, headFrame, {0, 0.062f, -0.094f}, {0.022f, 0.005f, 0.006f},
-                 paint(pose.race == Race::Orc ? kOrcLips : kLips, kSkin), 10, 3);
+    if (pose.race == Race::Moosling) {
+        // Breiter, leicht lächelnder Mund: zwei Hälften, die Mundwinkel nach oben
+        for (int side = -1; side <= 1; side += 2) {
+            const Xform half = headFrame.child({0.014f * (float)side, 0.064f, -0.095f}, rotZ(-0.3f * (float)side));
+            addEllipsoid(mesh, half, {0, 0, 0}, {0.016f, 0.0045f, 0.006f}, paint(kMooslingLips, kSkin), 10, 3);
+        }
+    } else {
+        addEllipsoid(mesh, headFrame, {0, 0.062f, -0.094f}, {0.022f, 0.005f, 0.006f},
+                     paint(pose.race == Race::Orc ? kOrcLips : kLips, kSkin), 10, 3);
+    }
     if (pose.race == Race::Orc) {
         // Hauer: aus dem Unterkiefer neben den Lippen nach oben, Spitzen leicht nach vorne und außen
         for (int side = -1; side <= 1; side += 2) {
@@ -733,21 +800,25 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose) {
     for (int side = 0; side < 2; ++side) {
         const float sign = side == 0 ? -1.0f : 1.0f;
         const ArmPose& a = b.arms[side];
+        // Gelenke im Abstand der (je Rasse gekürzten) Knochen; gezeichnet wird in einem entlang des Knochens
+        // gestauchten Rahmen (upperArm, lowerArm), die Hand selbst bleibt unverändert
+        const Mat3 armSquash = scaled({1, look.armLength, 1});
         const Xform shoulder = chestFrame.child({0.185f * sign, 0.405f, 0}, rotZ(a.roll) * rotX(a.swing));
-        const Xform forearm = shoulder.child({0, -kUpperArmLength, 0}, rotX(a.elbow));
-        const Xform hand = forearm.child({0, -kForearmLength, 0}, rotX(0.08f) * rotZ(-0.04f * sign));
+        const Xform forearm = shoulder.child({0, -kUpperArmLength * look.armLength, 0}, rotX(a.elbow));
+        const Xform hand = forearm.child({0, -kForearmLength * look.armLength, 0}, rotX(0.08f) * rotZ(-0.04f * sign));
+        const Xform upperArm = shoulder.child({}, armSquash), lowerArm = forearm.child({}, armSquash);
 
         // Kurzer Ärmel (Hemd in Spielerfarbe) oder langer Ärmel bis kurz vor das Handgelenk (Brustteil)
         if (chest) {
             const Vec3 sleeve = itemColor(chest, 0.9f);
-            addLoft(mesh, shoulder, grown(kUpperArm, 0.006f), sleeve, 12);
-            addSplitLoft(mesh, forearm, kForearm, -0.2f, itemColor(chest, 0.86f), skin, 0.007f);
+            addLoft(mesh, upperArm, grown(kUpperArm, 0.006f), sleeve, 12);
+            addSplitLoft(mesh, lowerArm, kForearm, -0.2f, itemColor(chest, 0.86f), skin, 0.007f);
             if (chest->style == ItemStyle::kArmor) // Schulterplatte
-                addEllipsoid(mesh, shoulder, {0.012f * sign, 0.01f, 0}, {0.085f, 0.075f, 0.088f},
+                addEllipsoid(mesh, upperArm, {0.012f * sign, 0.01f, 0}, {0.085f, 0.075f, 0.088f},
                              itemAccent(chest, kMetal), 14, 6, -0.25f);
         } else {
-            addSplitLoft(mesh, shoulder, kUpperArm, -0.12f, torsoColor, skin, 0.006f);
-            addLoft(mesh, forearm, kForearm, skin, 12);
+            addSplitLoft(mesh, upperArm, kUpperArm, -0.12f, torsoColor, skin, 0.006f);
+            addLoft(mesh, lowerArm, kForearm, skin, 12);
         }
 
         // Hand mit Daumen, ggf. Handschuh mit Stulpe
@@ -755,7 +826,7 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose) {
         addLoft(mesh, hand, hands ? grown(kHand, 0.004f) : std::vector<Ring>(std::begin(kHand), std::end(kHand)), handColor, 10);
         const Xform thumb = hand.child({0.006f * sign, -0.035f, -0.04f}, rotX(0.5f));
         addEllipsoid(mesh, thumb, {0, -0.025f, 0}, {0.012f, 0.032f, 0.012f}, handColor, 8, 4);
-        if (hands) addShell(mesh, forearm, kForearm, -0.255f, -0.19f, 0.012f, itemAccent(hands, materialOf(*hands)), 12, 2);
+        if (hands) addShell(mesh, lowerArm, kForearm, -0.255f, -0.19f, 0.012f, itemAccent(hands, materialOf(*hands)), 12, 2);
 
         // Axt in der rechten Hand: Stiel setzt den Arm fort (Kopf nach unten), Schneide zuerst nach vorne
         if (const ItemDef* tool = worn(pose, kSlotTool); tool && side == 1) {
@@ -768,10 +839,13 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose) {
     for (int side = 0; side < 2; ++side) {
         const float sign = side == 0 ? -1.0f : 1.0f;
         const LegPose& l = b.legs[side];
-        const Xform thigh = pelvis.child({0.09f * sign, -0.06f, 0}, rotZ(l.spread * sign) * rotX(l.thigh));
-        const Xform shin = thigh.child({0, -kThighLength, 0}, rotX(-l.knee));
-        const Xform ankle = shin.child({0, -kShinLength, 0}, rotZ(-l.spread * sign) * rotX(l.foot));
+        // wie die Arme: Gelenke im gekürzten Abstand, gezeichnet gestaucht (upperLeg, lowerLeg), Füße unverändert
+        const Mat3 legSquash = scaled({1, look.legLength, 1});
+        const Xform thighJoint = pelvis.child({0.09f * sign, -0.06f, 0}, rotZ(l.spread * sign) * rotX(l.thigh));
+        const Xform shinJoint = thighJoint.child({0, -kThighLength * look.legLength, 0}, rotX(-l.knee));
+        const Xform ankle = shinJoint.child({0, -kShinLength * look.legLength, 0}, rotZ(-l.spread * sign) * rotX(l.foot));
         const Xform foot = ankle.child({}, rotX(-kPi * 0.5f)); // Fuß-Loft: y nach vorne, z nach oben
+        const Xform thigh = thighJoint.child({}, legSquash), shin = shinJoint.child({}, legSquash);
 
         if (legs) {
             addLoft(mesh, thigh, kThigh, pantsColor, 12);

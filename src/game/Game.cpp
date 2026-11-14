@@ -141,7 +141,15 @@ int Game::run(const GameOptions& options) {
         startHosting(hostWorldPath(options.hostWorld.empty() ? kDefaultHostWorld : options.hostWorld),
                      options.seed.value_or(kLocalSeed));
     else if (!options.connectAddress.empty()) startOnline(addressInput_);
-    else if (options.maxFrames > 0 && (!options.showMenu || pausePage)) startLocal();
+    else if (options.viewer) {
+        openViewer();
+        if (!options.viewer->empty() && !viewer_.select(*options.viewer))
+            logInfo("Unbekanntes Modell \"{}\" - erlaubt: mensch, elf, orc, moosling, eiche, birke, fichte, kiefer, "
+                    "banner", *options.viewer);
+        if (!options.animation.empty() && !viewer_.setAnimation(options.animation))
+            logInfo("Unbekannte Animation \"{}\" - erlaubt: stehen, gehen, rennen, springen, hieb, treffer",
+                    options.animation);
+    } else if (options.maxFrames > 0 && (!options.showMenu || pausePage)) startLocal();
 
     while (window_.processMessages()) {
         const bool minimized = window_.isMinimized();
@@ -189,12 +197,30 @@ int Game::run(const GameOptions& options) {
         case Screen::Connecting:
             drawConnecting();
             break;
+        case Screen::Viewer: {
+            drawViewer();
+            // Ziehen, das in einer Bedienleiste beginnt, dreht nicht die Kamera
+            const Input& input = window_.input();
+            auto over = [&](const MenuArea& r) {
+                return input.mouseX() >= r.x && input.mouseX() < r.x + r.w && input.mouseY() >= r.y &&
+                       input.mouseY() < r.y + r.h;
+            };
+            viewer_.update(dt, input, over(viewerPanel()) || over(viewerViewPanel()));
+            // Modell mittig zwischen den beiden Bedienleisten
+            const float W = (float)std::max(1, window_.clientWidth());
+            const MenuArea left = viewerViewPanel();
+            const float gapCenter = (left.x + left.w + viewerPanel().x) * 0.5f;
+            camera = viewer_.camera(W / (float)std::max(1, window_.clientHeight()), gapCenter / W);
+            viewer_.appendMeshes(dynamicObjects_);
+            break;
+        }
         case Screen::Playing: {
             updatePlaying(dt, now_);
             Camera firstPerson = viewCamera();
             if (!character_.isOpen()) applyShake(firstPerson); // auch die Axt vor der Kamera wackelt mit
-            camera = character_.camera(firstPerson, firstPerson.position - Vec3{0, kPlayerEyeHeight, 0},
-                                       firstPerson.yaw, *world_,
+            const float eyeHeight = raceDef(player_.race()).eyeHeight;
+            camera = character_.camera(firstPerson, firstPerson.position - Vec3{0, eyeHeight, 0},
+                                       firstPerson.yaw, eyeHeight / kPlayerEyeHeight, *world_,
                                        (float)window_.clientWidth() / (float)std::max(1, window_.clientHeight()));
             if (options_.freeCamera) { // Testansicht von beliebiger Stelle, auf Wunsch sich drehend
                 options_.freeCamera->yaw += options_.cameraTurn * dt;
@@ -229,7 +255,8 @@ int Game::run(const GameOptions& options) {
         if (ui_.takeHovers() > 0) audio_.uiHover();
         audio_.update(dt, camera, world_.get());
 
-        if (world_ && options_.grass && grassField_.update(camera.position)) renderer_.uploadGrass(grassField_.data());
+        const bool grass = options_.grass && (screen_ != Screen::Viewer || viewerGrass_);
+        if (world_ && grass && grassField_.update(camera.position)) renderer_.uploadGrass(grassField_.data());
         Environment environment = environmentAt(clock_);
         const double serverTime = remotes_.serverSeconds().value_or(time_); // gemeinsame Zeit (Wolken ziehen gleich)
         applyClouds(environment, cloudCover(clock_, serverTime, worldSeed_), serverTime);
