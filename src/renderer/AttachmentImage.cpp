@@ -7,7 +7,10 @@ VkFormat AttachmentImage::chooseDepthFormat(VkPhysicalDevice gpu) {
     for (VkFormat format : {VK_FORMAT_D32_SFLOAT, VK_FORMAT_X8_D24_UNORM_PACK32, VK_FORMAT_D16_UNORM}) {
         VkFormatProperties props;
         vkGetPhysicalDeviceFormatProperties(gpu, format, &props);
-        if (props.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) return format;
+        // auch im Shader lesbar (Wasserspiegelung liest eine Kopie der Tiefe); D16 kann beides garantiert
+        const VkFormatFeatureFlags needed =
+            VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+        if ((props.optimalTilingFeatures & needed) == needed) return format;
     }
     fatal("Kein Tiefenpuffer-Format verfuegbar.");
 }

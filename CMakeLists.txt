@@ -163,6 +163,7 @@ set(SOURCES
   src/renderer/Camera.h
   src/renderer/DynamicBuffer.cpp
   src/renderer/DynamicBuffer.h
+  src/renderer/Frustum.h
   src/renderer/GrassRenderer.cpp
   src/renderer/GrassRenderer.h
   src/renderer/Font.cpp
@@ -176,6 +177,8 @@ set(SOURCES
   src/renderer/Pipeline.h
   src/renderer/Renderer.cpp
   src/renderer/Renderer.h
+  src/renderer/SceneCopy.cpp
+  src/renderer/SceneCopy.h
   src/renderer/ShadowScene.cpp
   src/renderer/ShadowScene.h
   src/renderer/SceneConstants.h

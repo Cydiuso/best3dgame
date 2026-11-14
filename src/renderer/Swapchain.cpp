@@ -95,7 +95,7 @@ bool Swapchain::create() {
         .imageColorSpace = format_.colorSpace,
         .imageExtent = ext,
         .imageArrayLayers = 1,
-        // TRANSFER_SRC für Screenshots
+        // TRANSFER_SRC für Screenshots und die Szenenkopie (Wasserspiegelung ohne MSAA)
         .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
                       (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT),
         .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
@@ -106,6 +106,7 @@ bool Swapchain::create() {
         .oldSwapchain = old,
     };
     VK_CHECK(vkCreateSwapchainKHR(device, &ci, nullptr, &swapchain_));
+    canCopyFrom_ = (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
 
     if (old) {
         destroyImageResources();

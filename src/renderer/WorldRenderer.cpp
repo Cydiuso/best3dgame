@@ -1,5 +1,6 @@
 #include "renderer/WorldRenderer.h"
 
+#include <algorithm>
 #include <span>
 
 #include "renderer/Pipeline.h"
@@ -29,7 +30,8 @@ const uint32_t kWaterFragRtSpv[] = {
 };
 } // namespace
 
-void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout, const TargetFormat& target) {
+void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout, VkPipelineLayout waterLayout,
+                                    const TargetFormat& target) {
     GraphicsPipelineDesc opaque{
         .vertexSpirv = kWorldVertSpv,
         .fragmentSpirv = target.rayShadows ? std::span<const uint32_t>(kTerrainFragRtSpv) : kTerrainFragSpv,
@@ -45,8 +47,9 @@ void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
     character.fragmentSpirv = target.rayShadows ? std::span<const uint32_t>(kCharacterFragRtSpv) : kCharacterFragSpv;
     characterPipeline_ = createGraphicsPipeline(device, character);
 
-    // Wasser: durchsichtig, schreibt keine Tiefe
+    // Wasser: durchsichtig, schreibt keine Tiefe, liest die Szenenkopie (Set 1)
     GraphicsPipelineDesc water = opaque;
+    water.layout = waterLayout;
     water.fragmentSpirv = target.rayShadows ? std::span<const uint32_t>(kWaterFragRtSpv) : kWaterFragSpv;
     water.depthWrite = false;
     water.alphaBlend = true;
@@ -77,6 +80,22 @@ void WorldRenderer::upload(const VulkanContext& ctx, const MeshData& terrain, co
     destroyMeshes(ctx.device());
     terrain_ = uploadMesh(ctx, terrain);
     water_ = uploadMesh(ctx, water);
+
+    // Umschließende Kugel: Mitte der Box um alle Punkte, Radius bis zum fernsten Punkt
+    waterRadius_ = 0;
+    if (water.vertices.empty()) return;
+    Vec3 lo = water.vertices[0].position, hi = lo;
+    for (const Vertex& v : water.vertices) {
+        lo = {std::min(lo.x, v.position.x), std::min(lo.y, v.position.y), std::min(lo.z, v.position.z)};
+        hi = {std::max(hi.x, v.position.x), std::max(hi.y, v.position.y), std::max(hi.z, v.position.z)};
+    }
+    waterCenter_ = (lo + hi) * 0.5f;
+    for (const Vertex& v : water.vertices) waterRadius_ = std::max(waterRadius_, length(v.position - waterCenter_));
+    waterRadius_ += 0.5f; // Wellen ragen etwas über die Fläche
+}
+
+bool WorldRenderer::waterVisible(const Frustum& frustum) const {
+    return waterRadius_ > 0 && frustum.sphereVisible(waterCenter_, waterRadius_);
 }
 
 void WorldRenderer::recordOpaque(VkCommandBuffer cmd) const {

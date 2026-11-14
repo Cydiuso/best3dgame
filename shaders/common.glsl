@@ -11,9 +11,9 @@ const bool kRayShadows = false;
 layout(push_constant) uniform Scene {
     mat4 viewProj;
     vec4 cameraPosTime; // xyz = Kamera, w = Zeit in s
-    vec4 fogColor;      // Horizont-/Nebelfarbe (linear)
+    vec4 fogColor;      // rgb = Horizont-/Nebelfarbe (linear), a = Nahebene der Kamera (m)
     vec4 sunDir;        // xyz = Richtung zur Sonne (normiert)
-    vec4 zenithColor;   // Himmelsfarbe oben (linear)
+    vec4 zenithColor;   // rgb = Himmelsfarbe oben (linear), a = Fernebene der Kamera (m)
 } scene;
 
 // ---------------------------------------------------------------------------

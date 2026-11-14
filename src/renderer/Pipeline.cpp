@@ -14,6 +14,12 @@ static VkShaderModule createShaderModule(VkDevice device, std::span<const uint32
 }
 
 VkPipelineLayout createPipelineLayout(VkDevice device, uint32_t pushConstantBytes, VkDescriptorSetLayout setLayout) {
+    return createPipelineLayout(device, pushConstantBytes,
+                                setLayout ? std::span(&setLayout, 1) : std::span<const VkDescriptorSetLayout>());
+}
+
+VkPipelineLayout createPipelineLayout(VkDevice device, uint32_t pushConstantBytes,
+                                      std::span<const VkDescriptorSetLayout> setLayouts) {
     const VkPushConstantRange range{
         .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
         .offset = 0,
@@ -21,8 +27,8 @@ VkPipelineLayout createPipelineLayout(VkDevice device, uint32_t pushConstantByte
     };
     const VkPipelineLayoutCreateInfo ci{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = setLayout ? 1u : 0u,
-        .pSetLayouts = &setLayout,
+        .setLayoutCount = (uint32_t)setLayouts.size(),
+        .pSetLayouts = setLayouts.data(),
         .pushConstantRangeCount = 1,
         .pPushConstantRanges = &range,
     };

@@ -27,6 +27,8 @@ public:
     VkSwapchainKHR handle() const { return swapchain_; }
     VkFormat       format() const { return format_.format; }
     VkExtent2D     extent() const { return extent_; }
+    // Bilder lassen sich kopieren (TRANSFER_SRC): Screenshots, Spiegelungen im Wasser ohne MSAA
+    bool           canCopyFrom() const { return canCopyFrom_; }
     float          aspectRatio() const { return (float)extent_.width / (float)extent_.height; }
 
     VkImage     image(uint32_t i) const { return images_[i]; }
@@ -44,6 +46,7 @@ private:
     VkSurfaceFormatKHR       format_{};
     VkSwapchainKHR           swapchain_ = VK_NULL_HANDLE;
     VkExtent2D               extent_{};
+    bool                     canCopyFrom_ = false;
     std::vector<VkImage>     images_;
     std::vector<VkImageView> views_;
     std::vector<VkSemaphore> renderDone_;

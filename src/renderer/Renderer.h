@@ -12,6 +12,7 @@
 #include "renderer/Mesh.h"
 #include "renderer/Overlay.h"
 #include "renderer/Pipeline.h"
+#include "renderer/SceneCopy.h"
 #include "renderer/ShadowScene.h"
 #include "renderer/SkyRenderer.h"
 #include "renderer/Swapchain.h"
@@ -49,7 +50,9 @@ struct FrameData {
 
 // Besitzt den Vulkan-Kontext, Swapchain, Tiefenpuffer und alle Zeichen-Passes; kümmert sich um Frames in Flight.
 // Kantenglättung per MSAA: Mit 2 oder 4 Abtastpunkten pro Pixel wird in ein eigenes Multisample-Farbziel
-// gezeichnet und am Ende des Passes in das Swapchain-Bild aufgelöst (gemittelt).
+// gezeichnet und am Ende in das Swapchain-Bild aufgelöst (gemittelt).
+// Ist Wasser im Bild, wird in zwei Durchgängen gezeichnet: erst alles Undurchsichtige, dann (nach einer Kopie in
+// SceneCopy, aus der das Wasser seine Spiegelung liest) Wasser und HUD. Sonst reicht ein Durchgang.
 class Renderer {
 public:
     Renderer() = default;
@@ -102,6 +105,11 @@ private:
     void createFrameResources();
     void destroyFrameResources();
     void recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const FrameData& frame);
+    // Beginnt einen Zeichendurchgang. first: Ziele leeren (sonst Inhalt laden); reflections: es folgt ein zweiter
+    // Durchgang, Inhalte also behalten und (mit MSAA) in SceneCopy statt ins Swapchain-Bild auflösen
+    void beginPass(VkCommandBuffer cmd, uint32_t imageIndex, const Environment& env, bool first, bool reflections);
+    // Zwischen den Durchgängen: Szenenkopie lesbar machen bzw. (ohne MSAA) erst kopieren
+    void prepareSceneCopy(VkCommandBuffer cmd, uint32_t imageIndex);
     void recordScreenshotCopy(VkCommandBuffer cmd, VkImage image);
     void saveScreenshot();
 
@@ -113,6 +121,9 @@ private:
     VkSampleCountFlagBits samples_ = VK_SAMPLE_COUNT_1_BIT;
     int              maxSamples_ = 1; // höchste unterstützte Stufe bis 4
     VkPipelineLayout sceneLayout_ = VK_NULL_HANDLE; // gemeinsam für Himmel und Welt (Set 0: Schattenszene)
+    VkPipelineLayout waterLayout_ = VK_NULL_HANDLE; // wie sceneLayout_, dazu Set 1: SceneCopy
+    VkDescriptorSetLayout emptySetLayout_ = VK_NULL_HANDLE; // Platzhalter für Set 0 ohne Raytracing-GPU
+    SceneCopy        sceneCopy_;
     ShadowScene      shadow_;                       // nur mit Raytracing-fähiger GPU
     bool             rayShadows_ = false;
 

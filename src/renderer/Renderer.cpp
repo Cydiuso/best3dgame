@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "platform/Window.h"
+#include "renderer/Frustum.h"
 #include "renderer/Pipeline.h"
 #include "renderer/SceneConstants.h"
 #include "renderer/VkCheck.h"
@@ -56,6 +57,7 @@ void toArray(const Vec3& v, float w, float out[4]) {
 void Renderer::init(const Window& window, const RendererSettings& settings) {
     ctx_.init(window);
     VkDevice device = ctx_.device();
+    sceneCopy_.init(device); // vor createTargets (dort werden die Bilder ins Descriptor-Set geschrieben)
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(ctx_.physicalDevice(), &props);
@@ -71,6 +73,16 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     if (ctx_.rayQuerySupported()) shadow_.init(ctx_);
     rayShadows_ = settings.rayShadows && ctx_.rayQuerySupported();
     sceneLayout_ = createPipelineLayout(device, sizeof(SceneConstants), shadow_.setLayout());
+    // Wasser: Set 0 muss gleich aussehen wie in sceneLayout_, damit die gebundene Schattenszene gültig bleibt;
+    // ohne Raytracing-GPU füllt ein leeres Set die Lücke vor Set 1
+    VkDescriptorSetLayout set0 = shadow_.setLayout();
+    if (!set0) {
+        const VkDescriptorSetLayoutCreateInfo emptyInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        VK_CHECK(vkCreateDescriptorSetLayout(device, &emptyInfo, nullptr, &emptySetLayout_));
+        set0 = emptySetLayout_;
+    }
+    const VkDescriptorSetLayout waterSets[] = {set0, sceneCopy_.setLayout()};
+    waterLayout_ = createPipelineLayout(device, sizeof(SceneConstants), waterSets);
     hud_.init(ctx_);
     createPipelines();
     createFrameResources();
@@ -112,24 +124,28 @@ int Renderer::setMsaaSamples(int samples) {
 
 void Renderer::createTargets() {
     const VkExtent2D extent = swapchain_.extent();
-    depth_.create(ctx_, depthFormat_, extent, samples_, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+    // TRANSFER_SRC: ohne MSAA wird die Tiefe für die Wasserspiegelung kopiert. Das MSAA-Farbziel ist nicht
+    // TRANSIENT, weil es über zwei Durchgänge hinweg erhalten bleiben muss.
+    depth_.create(ctx_, depthFormat_, extent, samples_,
+                  VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                   VK_IMAGE_ASPECT_DEPTH_BIT);
     if (samples_ != VK_SAMPLE_COUNT_1_BIT)
-        msaaColor_.create(ctx_, swapchain_.format(), extent, samples_,
-                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT,
+        msaaColor_.create(ctx_, swapchain_.format(), extent, samples_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
                           VK_IMAGE_ASPECT_COLOR_BIT);
+    sceneCopy_.createImages(ctx_, swapchain_.format(), depthFormat_, extent);
 }
 
 void Renderer::destroyTargets() {
     depth_.destroy(ctx_.device());
     msaaColor_.destroy(ctx_.device());
+    sceneCopy_.destroyImages(ctx_.device());
 }
 
 void Renderer::createPipelines() {
     VkDevice device = ctx_.device();
     const TargetFormat target{swapchain_.format(), depthFormat_, samples_, rayShadows_};
     sky_.createPipelines(device, sceneLayout_, target);
-    world_.createPipelines(device, sceneLayout_, target);
+    world_.createPipelines(device, sceneLayout_, waterLayout_, target);
     trees_.createPipelines(device, sceneLayout_, target);
     grass_.createPipelines(device, sceneLayout_, target);
     hud_.createPipelines(device, target);
@@ -156,8 +172,12 @@ void Renderer::destroy() {
         sky_.destroyPipelines(device);
         shadow_.destroy(device);
         vkDestroyPipelineLayout(device, sceneLayout_, nullptr);
-        sceneLayout_ = VK_NULL_HANDLE;
+        vkDestroyPipelineLayout(device, waterLayout_, nullptr);
+        vkDestroyDescriptorSetLayout(device, emptySetLayout_, nullptr);
+        sceneLayout_ = waterLayout_ = VK_NULL_HANDLE;
+        emptySetLayout_ = VK_NULL_HANDLE;
         destroyTargets();
+        sceneCopy_.destroy(device);
         swapchain_.destroy();
     }
     ctx_.destroy();
@@ -368,6 +388,185 @@ void Renderer::saveScreenshot() {
     screenshotPath_.clear();
 }
 
+void Renderer::beginPass(VkCommandBuffer cmd, uint32_t imageIndex, const Environment& env, bool first,
+                         bool reflections) {
+    const bool msaa = samples_ != VK_SAMPLE_COUNT_1_BIT;
+    // Nach dem ersten von zwei Durchgängen muss alles erhalten bleiben, was der zweite weiterbenutzt
+    const bool keep = first && reflections;
+    const VkAttachmentLoadOp load = first ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+
+    // Mit MSAA: in das Multisample-Ziel zeichnen und am Ende auflösen (mitteln) – ins Swapchain-Bild, oder nach dem
+    // ersten von zwei Durchgängen in die Szenenkopie (das Swapchain-Bild bekommt dann der zweite)
+    const VkClearValue clearColor{.color = {{env.horizonColor.x, env.horizonColor.y, env.horizonColor.z, 1.0f}}};
+    VkRenderingAttachmentInfo color{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = swapchain_.view(imageIndex),
+        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .loadOp = load,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .clearValue = clearColor,
+    };
+    if (msaa) {
+        color.imageView = msaaColor_.view();
+        color.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
+        color.resolveImageView = keep ? sceneCopy_.color().view() : swapchain_.view(imageIndex);
+        color.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        color.storeOp = keep ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    }
+    VkRenderingAttachmentInfo depth{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = depth_.view(),
+        .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .loadOp = load,
+        .storeOp = keep ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        .clearValue = {.depthStencil = {.depth = 1.0f}},
+    };
+    if (msaa && keep) {
+        // Tiefe lässt sich nicht sinnvoll mitteln: der erste Abtastpunkt genügt (von jeder GPU unterstützt)
+        depth.resolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
+        depth.resolveImageView = sceneCopy_.depth().view();
+        depth.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    }
+    const VkRenderingInfo renderingInfo{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+        .renderArea = {.offset = {0, 0}, .extent = swapchain_.extent()},
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &color,
+        .pDepthAttachment = &depth,
+    };
+    vkCmdBeginRendering(cmd, &renderingInfo);
+}
+
+void Renderer::prepareSceneCopy(VkCommandBuffer cmd, uint32_t imageIndex) {
+    const VkPipelineStageFlags2 depthStages =
+        VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+    // Auflösungen schreiben je nach Treiber in einer dieser Stufen
+    const VkPipelineStageFlags2 resolveStages = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | depthStages;
+    const VkAccessFlags2 resolveWrites =
+        VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+    if (samples_ != VK_SAMPLE_COUNT_1_BIT) {
+        // Die Auflösung am Ende des ersten Durchgangs hat die Kopie schon geschrieben
+        imageBarrier(cmd, sceneCopy_.color().image(), {
+            .from = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .to = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            .srcStage = resolveStages,
+            .srcAccess = resolveWrites,
+            .dstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+            .dstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+        });
+        imageBarrier(cmd, sceneCopy_.depth().image(), {
+            .from = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            .to = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            .srcStage = resolveStages,
+            .srcAccess = resolveWrites,
+            .dstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+            .dstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+            .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+        });
+        // Der zweite Durchgang lädt MSAA-Farbe und Tiefe wieder
+        imageBarrier(cmd, msaaColor_.image(), {
+            .from = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .srcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .srcAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+            .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+        });
+        imageBarrier(cmd, depth_.image(), {
+            .from = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            .to = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            .srcStage = depthStages,
+            .srcAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+            .dstStage = depthStages,
+            .dstAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT,
+            .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+        });
+        return;
+    }
+
+    // Ohne MSAA: Swapchain-Bild und Tiefenpuffer in die Kopie übertragen und danach weiter als Ziel benutzen
+    VkImage image = swapchain_.image(imageIndex);
+    imageBarrier(cmd, image, {
+        .from = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .to = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+        .srcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .srcAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+        .dstStage = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .dstAccess = VK_ACCESS_2_TRANSFER_READ_BIT,
+    });
+    imageBarrier(cmd, depth_.image(), {
+        .from = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .to = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+        .srcStage = depthStages,
+        .srcAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        .dstStage = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .dstAccess = VK_ACCESS_2_TRANSFER_READ_BIT,
+        .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+    });
+    // Die Kopie liegt seit dem letzten Frame lesbar da; dessen Wasser-Shader muss fertig sein (Inhalt verworfen)
+    imageBarrier(cmd, sceneCopy_.color().image(), {
+        .from = VK_IMAGE_LAYOUT_UNDEFINED,
+        .to = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        .srcStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .srcAccess = 0,
+        .dstStage = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .dstAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+    });
+    imageBarrier(cmd, sceneCopy_.depth().image(), {
+        .from = VK_IMAGE_LAYOUT_UNDEFINED,
+        .to = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        .srcStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .srcAccess = 0,
+        .dstStage = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .dstAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+    });
+
+    const VkExtent2D extent = swapchain_.extent();
+    const VkImageCopy colorRegion{
+        .srcSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
+        .dstSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
+        .extent = {extent.width, extent.height, 1},
+    };
+    VkImageCopy depthRegion = colorRegion;
+    depthRegion.srcSubresource.aspectMask = depthRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+    vkCmdCopyImage(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sceneCopy_.color().image(),
+                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &colorRegion);
+    vkCmdCopyImage(cmd, depth_.image(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sceneCopy_.depth().image(),
+                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &depthRegion);
+
+    imageBarrier(cmd, image, {
+        .from = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+        .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .srcStage = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .srcAccess = 0,
+        .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+    });
+    imageBarrier(cmd, depth_.image(), {
+        .from = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+        .to = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .srcStage = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .srcAccess = 0,
+        .dstStage = depthStages,
+        .dstAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT,
+        .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+    });
+    for (VkImage copy : {sceneCopy_.color().image(), sceneCopy_.depth().image()}) {
+        imageBarrier(cmd, copy, {
+            .from = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            .to = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            .srcStage = VK_PIPELINE_STAGE_2_COPY_BIT,
+            .srcAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            .dstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+            .dstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+            .aspect = copy == sceneCopy_.depth().image() ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT,
+        });
+    }
+}
+
 void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const FrameData& frame) {
     const VkCommandBufferBeginInfo beginInfo{
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
@@ -378,6 +577,20 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     VkImage image = swapchain_.image(imageIndex);
     VkExtent2D extent = swapchain_.extent();
     const Environment& env = frame.environment;
+
+    // Gemeinsame Konstanten für Himmel und Welt (gleiches Layout -> einmal setzen)
+    SceneConstants scene{
+        .viewProj = frame.camera.projection(swapchain_.aspectRatio()) * frame.camera.view(),
+    };
+    toArray(frame.camera.position, frame.time, scene.cameraPosTime);
+    toArray(env.horizonColor, frame.camera.zNear, scene.fogColor);
+    toArray(normalize(env.sunDirection), 0.0f, scene.sunDir);
+    toArray(env.zenithColor, frame.camera.zFar, scene.zenithColor);
+
+    // Spiegelungen kosten eine Kopie des Bildes; nur machen, wenn der Teich im Sichtkegel liegt. Ohne MSAA wird
+    // aus dem Swapchain-Bild kopiert – kann es das nicht, spiegelt das Wasser nur den Himmel.
+    const bool msaa = samples_ != VK_SAMPLE_COUNT_1_BIT;
+    const bool reflections = world_.waterVisible(Frustum(scene.viewProj)) && (msaa || swapchain_.canCopyFrom());
 
     // Schattenszene dieses Frames (Figuren bewegen sich) – vor dem Rendern
     treeMotions_.set(trees_.treeCount(), frame.treeMotions);
@@ -394,7 +607,6 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     });
     // Tiefenpuffer und MSAA-Farbziel werden von beiden Frames in Flight benutzt: auf die Schreibzugriffe des
     // Vorgängers warten (Inhalt wird verworfen, daher UNDEFINED)
-    const bool msaa = samples_ != VK_SAMPLE_COUNT_1_BIT;
     if (msaa) {
         imageBarrier(cmd, msaaColor_.image(), {
             .from = VK_IMAGE_LAYOUT_UNDEFINED,
@@ -410,53 +622,34 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     imageBarrier(cmd, depth_.image(), {
         .from = VK_IMAGE_LAYOUT_UNDEFINED,
         .to = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-        .srcStage = depthStages,
+        .srcStage = depthStages | VK_PIPELINE_STAGE_2_COPY_BIT,
         .srcAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
         .dstStage = depthStages,
         .dstAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
         .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
     });
+    if (reflections && msaa) {
+        // Ziele der Auflösung; der Wasser-Shader des letzten Frames muss sie fertig gelesen haben
+        imageBarrier(cmd, sceneCopy_.color().image(), {
+            .from = VK_IMAGE_LAYOUT_UNDEFINED,
+            .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .srcStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+            .srcAccess = 0,
+            .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+        });
+        imageBarrier(cmd, sceneCopy_.depth().image(), {
+            .from = VK_IMAGE_LAYOUT_UNDEFINED,
+            .to = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            .srcStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+            .srcAccess = 0,
+            .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | depthStages,
+            .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+            .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+        });
+    }
 
-    // Mit MSAA: in das Multisample-Ziel zeichnen und am Ende in das Swapchain-Bild auflösen (mitteln);
-    // die einzelnen Abtastwerte werden danach nicht mehr gebraucht
-    const VkClearValue clearColor{.color = {{env.horizonColor.x, env.horizonColor.y, env.horizonColor.z, 1.0f}}};
-    const VkRenderingAttachmentInfo color =
-        msaa ? VkRenderingAttachmentInfo{
-                   .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-                   .imageView = msaaColor_.view(),
-                   .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                   .resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT,
-                   .resolveImageView = swapchain_.view(imageIndex),
-                   .resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                   .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-                   .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
-                   .clearValue = clearColor,
-               }
-             : VkRenderingAttachmentInfo{
-                   .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-                   .imageView = swapchain_.view(imageIndex),
-                   .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                   .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-                   .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-                   .clearValue = clearColor,
-               };
-    const VkRenderingAttachmentInfo depth{
-        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .imageView = depth_.view(),
-        .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-        .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
-        .clearValue = {.depthStencil = {.depth = 1.0f}},
-    };
-    const VkRenderingInfo renderingInfo{
-        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-        .renderArea = {.offset = {0, 0}, .extent = extent},
-        .layerCount = 1,
-        .colorAttachmentCount = 1,
-        .pColorAttachments = &color,
-        .pDepthAttachment = &depth,
-    };
-    vkCmdBeginRendering(cmd, &renderingInfo);
+    beginPass(cmd, imageIndex, env, true, reflections);
 
     const VkViewport viewport{
         .x = 0,
@@ -470,14 +663,6 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
 
-    // Gemeinsame Konstanten für Himmel und Welt (gleiches Layout -> einmal setzen)
-    SceneConstants scene{
-        .viewProj = frame.camera.projection(swapchain_.aspectRatio()) * frame.camera.view(),
-    };
-    toArray(frame.camera.position, frame.time, scene.cameraPosTime);
-    toArray(env.horizonColor, 1.0f, scene.fogColor);
-    toArray(normalize(env.sunDirection), 0.0f, scene.sunDir);
-    toArray(env.zenithColor, 1.0f, scene.zenithColor);
     vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof scene,
                        &scene);
     if (rayShadows_) {
@@ -492,7 +677,17 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     if (frame.dynamicObjects) world_.recordDynamicObjects(ctx_, cmd, frameIndex_, *frame.dynamicObjects);
     grass_.record(cmd, frame.camera);
     world_.recordOpaque(cmd);
-    world_.recordWater(cmd); // durchsichtig, daher nach allem Undurchsichtigen
+
+    // Wasser ist durchsichtig und spiegelt das bisher Gezeichnete: daher nach allem Undurchsichtigen, bei
+    // Spiegelungen in einem zweiten Durchgang (Viewport, Push-Constants und Sets bleiben über ihn hinweg gültig)
+    if (reflections) {
+        vkCmdEndRendering(cmd);
+        prepareSceneCopy(cmd, imageIndex);
+        beginPass(cmd, imageIndex, env, false, true);
+    }
+    VkDescriptorSet copySet = sceneCopy_.descriptorSet();
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 1, 1, &copySet, 0, nullptr);
+    world_.recordWater(cmd);
     if (frame.overlay) hud_.record(ctx_, cmd, frameIndex_, extent, *frame.overlay);
 
     vkCmdEndRendering(cmd);
