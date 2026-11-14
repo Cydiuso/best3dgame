@@ -64,6 +64,10 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 ```
 
 - Die Ausgabe nennt ms pro Frame (zweite Hälfte) – vor/nach einer Änderung vergleichen.
+- **Gezielt testen nur reproduzierbar:** Soll etwas Bestimmtes geprüft werden (z. B. ein Grafikfehler an einer
+  Stelle), keine zufälligen oder geratenen Positionen im Zufallswald durchprobieren. Die nötige Szene in der Testwelt
+  aufbauen (`--testwelt`, Tabelle `placeTestTrees` in src/game/Trees.cpp, bei Bedarf erweitern) und mit
+  `--cam X Y Z YAW PITCH` gezielt hinschauen. Vorher/Nachher mit denselben Befehlen vergleichen.
 - Screenshots (BMP) ansehen, um Optik zu prüfen (z. B. mit Python/PIL nach PNG wandeln).
 - Server mit SIGINT/SIGTERM beenden, nicht mit `pkill -f` (trifft sonst die eigene Shell).
 - Tastatur und Maus lassen sich im Testmodus nicht prüfen – nach Änderungen an Eingabe/UI den Nutzer bitten.
