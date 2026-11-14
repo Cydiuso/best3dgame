@@ -11,17 +11,17 @@ Vec3 mix(const Vec3& a, const Vec3& b, float t) { return a + (b - a) * t; }
 struct SkyColors {
     Vec3 horizon, zenith;
 };
-const SkyColors kDaySky{linearColorFromHex(0xCBCDBE), linearColorFromHex(0x4C74AE)};
+const SkyColors kDaySky{linearColorFromHex(0xB4BAAE), linearColorFromHex(0x4C74AE)};
 const SkyColors kDuskSky{linearColorFromHex(0xD8935E), linearColorFromHex(0x3E4F7C)};
 const SkyColors kNightSky{linearColorFromHex(0x18233A), linearColorFromHex(0x070B18)};
 
 // Umlicht (von oben / vom Boden) bei Tag und Nacht; nachts kühl und schwach, aber nicht schwarz – die Welt soll
 // lesbar bleiben (Art Design: stimmungsvoll, kein Ratespiel)
-const Vec3 kDayAmbientSky{0.32f, 0.37f, 0.46f}, kDayAmbientGround{0.13f, 0.12f, 0.08f};
+const Vec3 kDayAmbientSky{0.24f, 0.28f, 0.36f}, kDayAmbientGround{0.10f, 0.09f, 0.06f};
 const Vec3 kNightAmbientSky{0.06f, 0.08f, 0.15f}, kNightAmbientGround{0.018f, 0.022f, 0.032f};
 const Vec3 kDuskAmbientTint{1.15f, 0.9f, 0.8f}; // Umlicht am Abend leicht wärmer
 
-const Vec3 kNoonSun{1.0f, 0.87f, 0.68f};
+const Vec3 kNoonSun{0.94f, 0.82f, 0.64f};
 const Vec3 kLowSun{1.0f, 0.5f, 0.24f};
 const Vec3 kMoonLight{0.24f, 0.29f, 0.45f}; // Vollmond, ohne Phase
 

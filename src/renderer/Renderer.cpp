@@ -223,7 +223,7 @@ void Renderer::writeLight(const Environment& env, const Mat4& viewProj, bool clo
     // Lichtstrahlen: nur bei sichtbarer Sonne; tief stehend (morgens, abends) kräftiger – längerer Weg durch dunstige Luft
     d.shafts[0] = shafts ? (float)shafts_ : 0.0f;
     d.shafts[1] = clouds ? 1.0f : 0.0f;
-    d.shafts[2] = env.sunVisible * (1.0f + 1.2f * (1.0f - smoothstep(0.1f, 0.6f, env.sunDirection.y)));
+    d.shafts[2] = env.sunVisible * 1.5f * (1.0f + 1.2f * (1.0f - smoothstep(0.1f, 0.6f, env.sunDirection.y)));
     memcpy(lightSlots_[frameIndex_].mapped, &d, sizeof d);
 
     // Wandert das Licht (Tageszeit), veraltet das Spiegelbild der Probe: dann laufend eine Seite nach der anderen

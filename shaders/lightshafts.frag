@@ -136,10 +136,11 @@ void main() {
         result.r = screenShafts(sunUV, size.x / size.y, jitter) * facing * 0.9;
     }
     if (light.shafts.x > 1.5) {
-        // Vorwärtsstreuung: zur Sonne hin deutlich, quer dazu nur ein Hauch, von ihr weg fast nichts
-        // (begrenzt: direkt zur Sonne würde die Luft sonst überstrahlen)
-        float g = 0.45;
-        float phase = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5), 2.0) * 0.06 + 0.02;
+        // Vorwärtsstreuung, schmal: zur Sonne hin kräftig, quer dazu kaum, von ihr weg nichts (begrenzt: direkt zur
+        // Sonne würde die Luft sonst überstrahlen). Kein Grundanteil: die Luft leuchtet sonst in jeder Richtung und legt
+        // einen milchigen Schleier über das ganze Bild – es wirkt überbelichtet und flach
+        float g = 0.6;
+        float phase = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5), 3.0) * 0.035;
         result.gba = volumeShafts(cam, dir, jitter) * phase;
     }
     outColor = result * sun;
