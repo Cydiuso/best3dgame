@@ -59,6 +59,12 @@ bool PlayerInventory::debugClouds(uint8_t clouds) {
     return true;
 }
 
+bool PlayerInventory::debugCirrus(uint8_t cirrus) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::DebugCirrus, .to = cirrus});
+    return true;
+}
+
 bool PlayerInventory::debugClockStop(bool stopped) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
     pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::DebugClockStop, .to = (uint8_t)stopped});

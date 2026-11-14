@@ -293,6 +293,12 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             else serverLog("{} stellt die Bewölkung auf {:.0f} %", client.name, clock_.clouds * 100.0f);
             continue;
         }
+        if (a.kind == InventoryAction::Kind::DebugCirrus) {
+            clock_.cirrus = a.to == 255 ? -1.0f : (float)a.to / 254.0f;
+            if (clock_.cirrus < 0) serverLog("{} lässt die Schleierwolken wieder wechseln", client.name);
+            else serverLog("{} stellt die Schleierwolken auf {:.0f} %", client.name, clock_.cirrus * 100.0f);
+            continue;
+        }
         if (a.kind == InventoryAction::Kind::DebugMoon) {
             clock_.moonPhase = std::min((float)a.to / 255.0f, 0.999f);
             serverLog("{} stellt den Mond auf {}", client.name, moonPhaseName(clock_.moonPhase));

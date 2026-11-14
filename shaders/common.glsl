@@ -25,9 +25,10 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 sunDisc;       // xyz = Richtung zur Sonne, w = Sichtbarkeit der Scheibe
     vec4 moon;          // xyz = Richtung zum Mond, w = Phase (0 Neumond, 0.5 Vollmond)
     vec4 moonVisible;   // x = Sichtbarkeit der Mondscheibe
-    vec4 clouds;        // x = Bedeckung 0..1, yz = Verschiebung durch den Wind (m)
+    vec4 clouds;        // x = Bedeckung 0..1, yz = Verschiebung durch den Wind (m), w = Schleierwolken 0..1
     mat4 cloudPrevViewProj; // Kamera des letzten Frames (clouds.frag: zeitliche Glättung)
     vec4 cloudHistory;  // x = Frame-Zähler 0..63, y = 1: Wolkenbild des letzten Frames gültig, zw = Wind seither (m)
+    vec4 cloudQuality;  // Detailstufe der Wolken: x = volle Proben je Strahl, y = Schritte des Lichtwegs, z = Faktor feine Schrittweite
 } light;
 
 // ---------------------------------------------------------------------------
@@ -130,15 +131,33 @@ vec3 applyFog(vec3 col, vec3 worldPos) {
 // ---------------------------------------------------------------------------
 // Wolken (Schicht kCloudBottom..kCloudTop m; gezeichnet in clouds.frag)
 // ---------------------------------------------------------------------------
-const float kCloudBottom = 1500.0, kCloudTop = 2800.0;
+// Unterseite tief genug, dass Berge in die Wolken ragen; oben Platz für aufgetürmte Haufenwolken
+const float kCloudBottom = 900.0, kCloudTop = 3800.0;
+
+// Welches der vier Pixel eines 2x2-Blocks im feinen Wolkenbild in diesem Frame neu gerechnet wird (0/1 je Achse);
+// Reihenfolge diagonal, damit sich Lücken schnell füllen (clouds.frag, cloudresolve.frag)
+vec2 cloudSubPixel() {
+    int k = int(light.cloudHistory.x) & 3;
+    return vec2(k == 1 || k == 2 ? 1.0 : 0.0, k == 1 || k == 3 ? 1.0 : 0.0);
+}
 
 // Wo Wolken sind (0..1), großräumig: wandert mit dem Wind, Menge nach der Bedeckung (light.clouds.x). Gemeinsam für
 // die Wolken selbst und ihre Schatten am Boden, damit beide zusammenpassen.
+// Über den Bergen (ab ~1,5 km vom Talkern, Heightmap) bilden sich etwas mehr Wolken: dort steigt die Luft an den Hängen auf.
+// Die Berge ziehen nicht mit dem Wind – daher ohne Windverschiebung.
 float cloudWeather(vec2 xz) {
-    vec2 p = (xz + light.clouds.yz) / 7000.0;
-    float n = valueNoise(p) * 0.55 + valueNoise(p * 2.3 + 7.0) * 0.3 + valueNoise(p * 5.1 + 3.0) * 0.15;
+    // Feste Verschiebung: legt das Tal zu Beginn in eine Gegend mit durchschnittlicher Bedeckung (ohne sie läge es in
+    // einem tiefen Loch des Rauschens und bliebe die ersten Minuten frei, bis der Wind es weiterschiebt)
+    vec2 p = (xz + light.clouds.yz + vec2(18000.0, 12000.0)) / 7000.0;
+    // Großräumig (~7 km) dichtere und lockere Gegenden, darin einzelne Wolken (~1,5 km), die über alles ziehen – auch
+    // über das Tal, nicht nur an den Bergen
+    float n = valueNoise(p) * 0.4 + valueNoise(p * 2.3 + 7.0) * 0.25 + valueNoise(p * 4.7 + 3.0) * 0.35;
     float cover = light.clouds.x;
-    return smoothstep(1.0 - cover * 0.95, 1.25 - cover * 0.75, n + cover * 0.2);
+    float mountains = smoothstep(1200.0, 3500.0, length(xz)) * 0.05 * smoothstep(0.05, 0.4, cover);
+    // Schwelle nach der Verteilung von n (Median ~0,49, 10 %/90 % bei ~0,32/0,66): so bekommt bei Bedeckung c etwa der
+    // Anteil c des Himmels Wolken; bei 1 geschlossen
+    float lo = 0.68 - 0.4 * cover - 0.2 * smoothstep(0.7, 1.0, cover);
+    return smoothstep(lo, lo + 0.12 + 0.2 * cover, n + mountains) * smoothstep(0.0, 0.08, cover);
 }
 
 // Wolkenschatten am Punkt p: 1 = frei, kleiner = eine Wolke steht zwischen p und Sonne (bzw. Mond). Weich und

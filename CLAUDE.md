@@ -44,13 +44,14 @@ $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
 $B/best3dgame --frames 60 --menu --page charakter --screenshot /tmp/seite.bmp  # auch mehrspieler, optionen
 $B/best3dgame --frames 60 --menu --page pause-optionen --screenshot /tmp/p.bmp # lokal, Pausemenü (auch: pause,
                                                                                 # debug = Debug-Leiste rechts)
-# Tageszeit: --time STUNDEN (z. B. 22.5), --moon PHASE (0..1), --clouds B (0..1 fest, -1 = Wetter wechselt); mit
+# Tageszeit: --time STUNDEN (z. B. 22.5), --moon PHASE (0..1), --clouds B (0..1 fest, -1 = Wetter wechselt),
+# --cirrus M (Schleierwolken 0..1 fest, -1 = wechseln); mit
 # --connect stellt es der Server für alle ein
 # Berge und Weitsicht: freie Kamera über dem Tal, z. B. Blick über Wald zu den Bergen bzw. am Bergfuß
 $B/best3dgame --frames 120 --novsync --stop-npcs --time 13 --clouds 0.5 --cam 0 60 200 0 8 --screenshot /tmp/tal.bmp
 $B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 2 --screenshot /tmp/fuss.bmp
 # Grafikstufen für einen Lauf: --aa 1|2|4, --shadows 0|1|2 (aus/Raytracing/Shadow Maps),
-# --reflections 0|1|2 (Wasserspiegelung aus/einfach/hoch)
+# --reflections 0|1|2 (Wasserspiegelung aus/einfach/hoch), --cloud-quality 0|1|2 (Wolken niedrig/mittel/hoch)
 $B/best3dgame_server --world /tmp/testwelt --port 27999 &  # Netzwerktest
 $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-Korrekturen und Ping
 # Kampf: zwei Fraktionen nebeneinander, einer greift an (Server meldet "... hat ... besiegt")
@@ -86,6 +87,8 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   Im Spiel: **F2** Debug-Leiste rechts (Uhrzeit, Mond, Wolken, NPC, Kamera, Schweben – neue Debug-Werkzeuge dort
   einordnen), **F4** schweben (WASD, Leertaste/Q hoch/runter, Shift schnell), **F3** zeigt die Kamera als
   `--cam`-Befehl, kopiert ihn und schreibt ihn in die Ausgabe – so kann ein Nutzer eine Stelle exakt weitergeben.
+- Nachbilder und Unruhe bei Bewegung (zeitliche Effekte wie die Wolken): `--cam ... --cam-turn GRAD` dreht die freie
+  Kamera gleichmäßig (Grad pro Sekunde); das Bild am Ende mit dem Standbild beim Endwinkel vergleichen.
 - Screenshots (BMP) ansehen, um Optik zu prüfen (z. B. mit Python/PIL nach PNG wandeln). Läufe mit `--screenshot`
   rechnen mit festen 1/60 s je Frame: gleicher Befehl = pixelgleiches Bild (Wind, Gras, Uhr). Unruhe/Flackern messen:
   drei Bilder mit leicht versetzter `--time` (z. B. 17.000/17.002/17.004), Maß |c - 2b + a| je Pixel.
@@ -136,9 +139,12 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
                kopiert sie), fehlende werden gebacken (terrainbake.frag); Textur-Arrays 1024² mit Mipmaps; terrain.frag
                legt fest, wo welches liegt (großräumige Farbe), die Kacheln liefern nur das Detail, Übergänge nach Höhe.
                TreeRenderer: Suche im 64-m-Raster, ab 300 m Bäume nur als Bild
-               (treefar.*, alle Bäume fest im GPU-Speicher). CloudRenderer: volumetrische Wolken in 1/4 Auflösung
-               (clouds.frag, zwischen den Durchgängen; zeitlich geglättet: zwei Bilder im Wechsel, Reprojektion mit
-               FrameLight.cloudPrevViewProj), tiefenrichtig ins Bild gemischt (cloudcomposite.frag);
+               (treefar.*, alle Bäume fest im GPU-Speicher). CloudRenderer: volumetrische Wolken nach Nubis (Guerrilla):
+               Haufenwolken 900–3800 m (Berge ragen hinein, über den Bergen mehr), Perlin-Worley-Grundform mit Erosion,
+               adaptive Schritte; Strahlen in 1/4 Auflösung (höchstens 480 breit), zeitlich auf 1/2 hochgerechnet
+               (cloudresolve.frag, Reprojektion mit FrameLight.cloudPrevViewProj, Catmull-Rom, Varianz-Begrenzung);
+               Detailstufe CloudQuality (Optionen "Wolken", --cloud-quality); tiefenrichtig ins Bild gemischt
+               (cloudcomposite.frag), dort auch die Schleierwolken in 9 km in voller Auflösung (cloudshared.glsl);
                Wolkenschatten über sunVisibility() (common.glsl cloudShade)
   lighting/    ShadowScene (BLAS/TLAS, Raytracing-Schatten), ShadowMaps (3 Kaskaden bis ~130 m + Weitsicht bis
                ~500 m mit Bäumen als Kegel/Ellipsoid, treefarshadow.*; ohne Raytracing),

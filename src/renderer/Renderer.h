@@ -50,6 +50,7 @@ struct Environment {
     // Wolken: Bedeckung 0 (klar) .. 1 (bedeckt) und wie weit der Wind sie schon getragen hat (m, waagrecht)
     float cloudCover = 0;
     float cloudOffsetX = 0, cloudOffsetZ = 0;
+    float cirrus = 0;        // Schleierwolken 0 (keine) .. 1 (viele)
 };
 
 // Wasserspiegelung, nach Kosten gestaffelt
@@ -59,11 +60,19 @@ enum class Reflections : uint8_t {
     High,   // zusätzlich Spiegelung im Bildraum (SSR): Figuren, genauer – zweiter Durchgang, wenn Wasser im Bild
 };
 
+// Wie detailreich die Wolken gerechnet werden (Auflösung der Strahlen, Proben je Strahl, Länge des Lichtwegs)
+enum class CloudQuality : uint8_t {
+    Low,    // weniger und gröbere Strahlen, kurzer Lichtweg
+    Medium,
+    High,   // mehr Strahlen (schärfer), feinere Schritte
+};
+
 // Einstellungen beim Start
 struct RendererSettings {
     int  msaaSamples = 1;    // 1 (aus), 2 oder 4; wird auf das begrenzt, was die GPU kann
     ShadowMode shadows = ShadowMode::Map; // Raytracing nur, falls die GPU es kann (sonst Shadow Maps)
     Reflections reflections = Reflections::High;
+    CloudQuality clouds = CloudQuality::Medium;
     bool vsync = true;       // false: Bildrate nicht an den Monitor binden (Messen)
 };
 
@@ -121,6 +130,10 @@ public:
     // Stufe der Wasserspiegelung (wartet auf die GPU)
     Reflections reflections() const { return reflections_; }
     void        setReflections(Reflections level);
+
+    // Detailstufe der Wolken (wartet auf die GPU, legt das Wolkenbild neu an)
+    CloudQuality cloudQuality() const { return cloudQuality_; }
+    void         setCloudQuality(CloudQuality level);
 
     int validationErrorCount() const { return ctx_.validationErrorCount(); }
 
@@ -195,6 +208,7 @@ private:
     bool                  cloudsLastFrame_ = false; // wurden im letzten Frame Wolken gerechnet?
     SceneCopy        sceneCopy_;
     Reflections      reflections_ = Reflections::High;
+    CloudQuality     cloudQuality_ = CloudQuality::Medium;
     ReflectionProbe  probe_;
     float            probeMotionSignature_ = 0; // Summe der Bewegungen am Teich im letzten Frame
     uint32_t         probeFrame_ = 0;           // zählt Frames: bei Dauer-Aktualisierung nur jedes dritte

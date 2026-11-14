@@ -75,6 +75,8 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     samples_ = supportedSamples(settings.msaaSamples);
 
     depthFormat_ = AttachmentImage::chooseDepthFormat(ctx_.physicalDevice());
+    cloudQuality_ = settings.clouds;
+    clouds_.setQuality((int)cloudQuality_);
     swapchainDirty_ = !swapchain_.init(ctx_, window, settings.vsync);
     if (!swapchainDirty_) createTargets();
 
@@ -122,9 +124,10 @@ struct FrameLightData {
     float sunDisc[4];       // xyz Richtung, w Sichtbarkeit
     float moon[4];          // xyz Richtung, w Phase
     float moonVisible[4];   // x Sichtbarkeit
-    float clouds[4];        // x Bedeckung, yz Verschiebung durch den Wind (m)
+    float clouds[4];        // x Bedeckung, yz Verschiebung durch den Wind (m), w Schleierwolken 0..1
     Mat4  cloudPrevViewProj; // Kamera des letzten Frames (Wolken: zeitliche Glättung)
     float cloudHistory[4];  // x Frame-Zähler 0..63, y 1 = Wolkenbild des letzten Frames gültig, zw Wind seither (m)
+    float cloudQuality[4];  // x volle Proben je Strahl, y Schritte des Lichtwegs, z Faktor feine Schrittweite
 };
 
 void Renderer::createLightResources() {
@@ -198,6 +201,7 @@ void Renderer::writeLight(const Environment& env, const Mat4& viewProj, bool clo
     d.clouds[0] = env.cloudCover;
     d.clouds[1] = env.cloudOffsetX;
     d.clouds[2] = env.cloudOffsetZ;
+    d.clouds[3] = env.cirrus;
     // Wolken knüpfen an das Bild des letzten Frames an, wenn es damals gerechnet wurde (sonst ist es veraltet)
     d.cloudPrevViewProj = cloudPrevViewProj_;
     d.cloudHistory[0] = (float)(cloudFrame_++ % 64);
@@ -208,6 +212,9 @@ void Renderer::writeLight(const Environment& env, const Mat4& viewProj, bool clo
     cloudPrevOffset_[0] = env.cloudOffsetX;
     cloudPrevOffset_[1] = env.cloudOffsetZ;
     cloudsLastFrame_ = clouds;
+    // Detailstufe der Wolken: niedrig / mittel / hoch
+    static constexpr float kCloudQuality[3][3] = {{24, 3, 1.6f}, {40, 5, 1.0f}, {64, 6, 0.75f}};
+    for (int i = 0; i < 3; ++i) d.cloudQuality[i] = kCloudQuality[(int)cloudQuality_][i];
     memcpy(lightSlots_[frameIndex_].mapped, &d, sizeof d);
 
     // Wandert das Licht (Tageszeit), veraltet das Spiegelbild der Probe: dann laufend eine Seite nach der anderen
@@ -242,6 +249,17 @@ void Renderer::setReflections(Reflections level) {
     reflections_ = level;
     probe_.setMode((int)level);
     if (level != Reflections::Off) probe_.invalidate(); // war bei "aus" nicht aktuell gehalten
+}
+
+void Renderer::setCloudQuality(CloudQuality level) {
+    if (level == cloudQuality_) return;
+    vkDeviceWaitIdle(ctx_.device()); // das Wolkenbild wird gerade noch gelesen
+    cloudQuality_ = level;
+    clouds_.setQuality((int)level);
+    if (!swapchainDirty_) {
+        clouds_.destroyTarget(ctx_.device());
+        clouds_.createTarget(ctx_, swapchain_.extent(), sceneCopy_.depth().view());
+    }
 }
 
 ShadowMode Renderer::setShadowMode(ShadowMode mode) {
@@ -1004,7 +1022,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
                                          [](const ParticleInstance& p) { return p.kind == (float)ParticleKind::Fog; });
     const bool canCopy = msaa || swapchain_.canCopyFrom();
     // Wolken brauchen die Tiefe ebenfalls (der Strahl endet am Gelände)
-    const bool clouds = canCopy && env.cloudCover > 0.01f;
+    const bool clouds = canCopy && (env.cloudCover > 0.01f || env.cirrus > 0.01f);
     const bool reflections =
         canCopy && ((reflections_ == Reflections::High && world_.waterVisible(Frustum(scene.viewProj))) || fog || clouds);
     scene.sunDir[3] = reflections ? 1.0f : 0.0f; // Kopie in diesem Frame gültig (particle.frag)

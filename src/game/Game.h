@@ -53,6 +53,7 @@ struct GameOptions {
     int         msaa = 0;          // --aa 1|2|4: Kantenglättung statt der gespeicherten (0 = gespeicherte)
     int         shadows = -1;      // --shadows 0|1|2: Schatten aus/Raytracing/Shadow Maps statt der gespeicherten
     int         reflections = -1;  // --reflections 0|1|2: Wasserspiegelung aus/einfach/hoch statt der gespeicherten
+    int         cloudQuality = -1; // --cloud-quality 0|1|2: Wolken niedrig/mittel/hoch statt der gespeicherten
     bool        vsync = true;      // --novsync: Bildrate nicht begrenzen (Leistung messen)
     bool        autoChop = false;  // --chop: ständig mit der Axt zuschlagen (Tests)
     bool        autoAttack = false; // --attack: Gegner in Reichweite ständig angreifen (Tests)
@@ -67,9 +68,11 @@ struct GameOptions {
     std::string audioOut;           // --audio-out: Ton nicht ausgeben, sondern als WAV-Datei aufnehmen (Tests)
     bool        testWorld = false;  // --testwelt: lokal Bäume an festen Stellen (placeTestTrees) statt Zufallswald
     std::optional<Camera> freeCamera; // --cam: im Spiel von hier aus zeichnen statt aus Sicht der Figur (Tests)
+    float       cameraTurn = 0;    // --cam-turn: die freie Kamera dreht sich so schnell (Bogenmaß pro s)
     float       timeHours = -1;    // --time: lokal mit dieser Uhrzeit beginnen (Stunden, z. B. 22.5)
     float       moonPhase = -1;    // --moon: Mondphase 0..1 (0 Neumond, 0.5 Vollmond)
     float       clouds = -2;       // --clouds: Bewölkung 0..1 fest, -1 = Wetter wechselt; -2 = nicht angegeben
+    float       cirrus = -2;       // --cirrus: Schleierwolken 0..1 fest, -1 = wechseln von selbst; -2 = nicht angegeben
 };
 
 // Hauptschleife: Eingabe -> Netzwerk -> Update -> Rendern.
@@ -152,6 +155,7 @@ private:
     void setClockTime(float time);
     void setMoonPhase(float phase);
     void setClouds(float clouds); // 0..1 fest, < 0 = Wetter wechselt (online: beim Server)
+    void setCirrus(float cirrus); // Schleierwolken 0..1 fest, < 0 = wechseln von selbst (online: beim Server)
     void toggleClockStopped();
     void sendClockDebug(); // gesammelte Änderungen der Schieberegler an den Server (höchstens 10/s)
     // F3: Kamera als Testbefehl (--cam X Y Z YAW PITCH), damit sich eine Stelle exakt nachstellen lässt
@@ -212,6 +216,8 @@ private:
     std::string shadowsValue() const;
     void cycleReflections(); // Wasserspiegelung: hoch -> einfach -> aus -> hoch
     std::string reflectionsValue() const;
+    void cycleCloudQuality(); // Wolken: mittel -> hoch -> niedrig -> mittel
+    std::string cloudQualityValue() const;
     void chooseRace(Race race); // Rasse für neue Charaktere
     void chooseFaction(Faction faction);
     void toggleScreenShake();
@@ -257,6 +263,7 @@ private:
     double              clockHoldUntil_ = 0; // bis dahin Snapshots die Uhr nicht stellen lassen (Schieberegler)
     float               pendingTime_ = -1, pendingMoon_ = -1; // noch nicht gesendete Debug-Werte
     float               pendingClouds_ = -2;                  // < -1: nichts zu senden
+    float               pendingCirrus_ = -2;                  // ebenso
     int                 pendingStop_ = -1;                     // ... Zeit anhalten (1) / laufen lassen (0)
     double              lastClockSend_ = 0;
     bool                clockPending_ = false; // --time/--moon online noch an den Server schicken
@@ -285,6 +292,7 @@ private:
     int                 msaa_ = 4;  // gewünschte Kantenglättung (Abtastpunkte pro Pixel: 1, 2, 4)
     ShadowMode          shadows_ = ShadowMode::Ray; // gewünscht; ohne Raytracing-GPU werden es Shadow Maps
     Reflections         reflections_ = Reflections::High; // gewünschte Stufe der Wasserspiegelung
+    CloudQuality        cloudQuality_ = CloudQuality::Medium; // Detailstufe der Wolken
     // Rasse für neue Charaktere: lokal immer diese, online nur in Welten, in denen der Spieler neu ist
     // (sonst die aus dem Spielstand, siehe player_.race())
     Race                race_ = Race::Human;

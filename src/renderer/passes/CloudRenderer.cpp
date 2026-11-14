@@ -1,11 +1,13 @@
 #include "renderer/passes/CloudRenderer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <thread>
 #include <vector>
 
+#include "core/Log.h"
 #include "math/Noise.h"
 #include "renderer/vulkan/Buffer.h"
 #include "renderer/vulkan/VkCheck.h"
@@ -18,6 +20,9 @@ const uint32_t kFullscreenVertSpv[] = {
 };
 const uint32_t kMarchFragSpv[] = {
 #include "clouds.frag.inc"
+};
+const uint32_t kResolveFragSpv[] = {
+#include "cloudresolve.frag.inc"
 };
 const uint32_t kCompositeFragSpv[] = {
 #include "cloudcomposite.frag.inc"
@@ -42,6 +47,28 @@ float worley(float x, float y, float z, int cells, uint32_t seed) {
                 best = std::min(best, (px - fx) * (px - fx) + (py - fy) * (py - fy) + (pz - fz) * (pz - fz));
             }
     return std::sqrt(best);
+}
+
+// Kachelbares Gradientenrauschen (Perlin) -1..1, Gitter mit cells Zellen je Kante, wiederholt sich wie worley()
+float perlin(float x, float y, float z, int cells, uint32_t seed) {
+    const float fx = x * (float)cells, fy = y * (float)cells, fz = z * (float)cells;
+    const int ix = (int)std::floor(fx), iy = (int)std::floor(fy), iz = (int)std::floor(fz);
+    const float rx = fx - (float)ix, ry = fy - (float)iy, rz = fz - (float)iz;
+    // Gradient an einer Gitterecke: eine der 12 Kantenrichtungen eines Würfels
+    auto corner = [&](int dx, int dy, int dz) {
+        const int wx = ((ix + dx) % cells + cells) % cells, wy = ((iy + dy) % cells + cells) % cells;
+        const int wz = ((iz + dz) % cells + cells) % cells;
+        const int g = (int)(hashToUnit(wx, wy, seed + (uint32_t)wz * 7919u) * 12.0f) % 12;
+        static constexpr float kGrad[12][3] = {{1, 1, 0}, {-1, 1, 0}, {1, -1, 0}, {-1, -1, 0}, {1, 0, 1}, {-1, 0, 1},
+                                               {1, 0, -1}, {-1, 0, -1}, {0, 1, 1}, {0, -1, 1}, {0, 1, -1}, {0, -1, -1}};
+        return kGrad[g][0] * (rx - (float)dx) + kGrad[g][1] * (ry - (float)dy) + kGrad[g][2] * (rz - (float)dz);
+    };
+    auto fade = [](float t) { return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f); };
+    auto lerp = [](float a, float b, float t) { return a + (b - a) * t; };
+    const float u = fade(rx), v = fade(ry), w = fade(rz);
+    const float x00 = lerp(corner(0, 0, 0), corner(1, 0, 0), u), x10 = lerp(corner(0, 1, 0), corner(1, 1, 0), u);
+    const float x01 = lerp(corner(0, 0, 1), corner(1, 0, 1), u), x11 = lerp(corner(0, 1, 1), corner(1, 1, 1), u);
+    return lerp(lerp(x00, x10, v), lerp(x01, x11, v), w);
 }
 
 void transition(VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 srcStage,
@@ -92,21 +119,22 @@ void CloudRenderer::init(const VulkanContext& ctx) {
     nearestSampler_ = makeSampler(device, VK_FILTER_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
     createNoise(ctx);
 
-    // Set 2: 0 = Tiefe der Szene, 1 = 3D-Rauschen, 2 = Wolkenbild (beim Mischen gelesen), 3 = Wolkenbild des letzten
-    // Frames (beim Rechnen gelesen)
-    VkDescriptorSetLayoutBinding bindings[4];
-    for (uint32_t i = 0; i < 4; ++i)
+    // Set 2: 0 = Tiefe der Szene, 1 = 3D-Rauschen, 2 = feines Wolkenbild (beim Mischen gelesen), 3 = feines Bild des
+    // letzten Frames und 4 = Ergebnis der Strahlen (beide beim Hochrechnen gelesen)
+    constexpr uint32_t kBindings = 5;
+    VkDescriptorSetLayoutBinding bindings[kBindings];
+    for (uint32_t i = 0; i < kBindings; ++i)
         bindings[i] = {.binding = i,
                        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                        .descriptorCount = 1,
                        .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT};
     const VkDescriptorSetLayoutCreateInfo layoutInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .bindingCount = 4,
+        .bindingCount = kBindings,
         .pBindings = bindings,
     };
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
-    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8};
+    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * kBindings};
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .maxSets = 2,
@@ -134,8 +162,14 @@ void CloudRenderer::init(const VulkanContext& ctx) {
 
 void CloudRenderer::createNoise(const VulkanContext& ctx) {
     VkDevice device = ctx.device();
-    // Bauschiges Rauschen: umgekehrtes Worley in drei Größen übereinander (große Ballen, darin kleinere)
-    std::vector<uint8_t> texels((size_t)kNoiseSize * kNoiseSize * kNoiseSize);
+    // Zwei Kanäle (Nubis, Schneider/Guerrilla):
+    // R = bauschiges Rauschen: umgekehrtes Worley in drei Größen übereinander (große Ballen, darin kleinere) – frisst
+    //     Details in die Ränder (umgekehrt genommen: fasrige Ränder)
+    // G = Grundform "Perlin-Worley": Perlin-Rauschen, in das Worley-Ballen gedrückt werden – zusammenhängende
+    //     Wolkenkörper mit runden Ausbuchtungen statt einzelner Kugeln
+    const auto start = std::chrono::steady_clock::now();
+    std::vector<uint8_t> texels((size_t)kNoiseSize * kNoiseSize * kNoiseSize * 2);
+    std::vector<float> shape((size_t)kNoiseSize * kNoiseSize * kNoiseSize);
     const int threads = (int)std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
     std::vector<std::thread> pool;
     for (int t = 0; t < threads; ++t)
@@ -145,18 +179,36 @@ void CloudRenderer::createNoise(const VulkanContext& ctx) {
                     for (int x = 0; x < kNoiseSize; ++x) {
                         const float u = ((float)x + 0.5f) / kNoiseSize, v = ((float)y + 0.5f) / kNoiseSize;
                         const float w = ((float)z + 0.5f) / kNoiseSize;
-                        const float n = 0.625f * (1.0f - worley(u, v, w, 4, 11)) + 0.25f * (1.0f - worley(u, v, w, 8, 23)) +
-                                        0.125f * (1.0f - worley(u, v, w, 16, 37));
-                        const float value = std::clamp((n - 0.25f) / 0.65f, 0.0f, 1.0f);
-                        texels[((size_t)z * kNoiseSize + y) * kNoiseSize + x] = (uint8_t)(value * 255.0f + 0.5f);
+                        const float billow = 0.625f * (1.0f - worley(u, v, w, 4, 11)) +
+                                             0.25f * (1.0f - worley(u, v, w, 8, 23)) +
+                                             0.125f * (1.0f - worley(u, v, w, 16, 37));
+                        const size_t i = ((size_t)z * kNoiseSize + y) * kNoiseSize + x;
+                        texels[i * 2] = (uint8_t)(std::clamp((billow - 0.25f) / 0.65f, 0.0f, 1.0f) * 255.0f + 0.5f);
+                        const float p = 0.5f + 0.5f * (perlin(u, v, w, 4, 51) + 0.5f * perlin(u, v, w, 8, 52) +
+                                                       0.25f * perlin(u, v, w, 16, 53));
+                        const float cells = 0.625f * (1.0f - worley(u, v, w, 4, 61)) +
+                                            0.25f * (1.0f - worley(u, v, w, 8, 62)) +
+                                            0.125f * (1.0f - worley(u, v, w, 16, 63));
+                        // Remap(perlin, 0, 1, worley, 1): wo Worley-Ballen sind, wird das Perlin-Rauschen angehoben
+                        shape[i] = cells + std::clamp(p, 0.0f, 1.0f) * (1.0f - cells);
                     }
         });
     for (std::thread& t : pool) t.join();
+    // Grundform auf 0..1 strecken, damit die Bedeckung im Shader gleichmäßig wirkt. Unten darf 1 % abgeschnitten
+    // werden (dort ist ohnehin keine Wolke), oben nicht: Flächen mit genau 1 wären innen glatt, ohne Erosion
+    std::vector<float> sorted = shape;
+    std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 100, sorted.end());
+    const float lo = sorted[sorted.size() / 100];
+    const float hi = *std::max_element(shape.begin(), shape.end());
+    for (size_t i = 0; i < shape.size(); ++i)
+        texels[i * 2 + 1] = (uint8_t)(std::clamp((shape[i] - lo) / (hi - lo), 0.0f, 1.0f) * 255.0f + 0.5f);
+    logInfo("Wolkenrauschen in {:.0f} ms ({}³)", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
+            kNoiseSize);
 
     const VkImageCreateInfo imageInfo{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .imageType = VK_IMAGE_TYPE_3D,
-        .format = VK_FORMAT_R8_UNORM,
+        .format = VK_FORMAT_R8G8_UNORM,
         .extent = {kNoiseSize, kNoiseSize, kNoiseSize},
         .mipLevels = 1,
         .arrayLayers = 1,
@@ -180,7 +232,7 @@ void CloudRenderer::createNoise(const VulkanContext& ctx) {
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
         .image = noiseImage_,
         .viewType = VK_IMAGE_VIEW_TYPE_3D,
-        .format = VK_FORMAT_R8_UNORM,
+        .format = VK_FORMAT_R8G8_UNORM,
         .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
     };
     VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &noiseView_));
@@ -225,38 +277,51 @@ void CloudRenderer::destroy(VkDevice device) {
 }
 
 void CloudRenderer::createTarget(const VulkanContext& ctx, VkExtent2D fullExtent, VkImageView sceneDepth) {
-    extent_ = {std::max(1u, (fullExtent.width + kDownscale - 1) / kDownscale),
-               std::max(1u, (fullExtent.height + kDownscale - 1) / kDownscale)};
+    // Strahlen in einem Viertel der Kantenlänge, aber höchstens maxMarchWidth_ breit (große Fenster: sonst wüchse die
+    // Rechenzeit mit der Pixelzahl, bei 4K etwa ~3 ms). Das feine Bild ist genau doppelt so groß (2x2 je Strahl).
+    const uint32_t div = std::max(kMarchDownscale, (fullExtent.width + maxMarchWidth_ - 1) / maxMarchWidth_);
+    marchExtent_ = {std::max(1u, (fullExtent.width + div - 1) / div), std::max(1u, (fullExtent.height + div - 1) / div)};
+    extent_ = {marchExtent_.width * 2, marchExtent_.height * 2};
+    const VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     for (int k = 0; k < 2; ++k) {
-        targets_[k].create(ctx, VK_FORMAT_R16G16B16A16_SFLOAT, extent_, VK_SAMPLE_COUNT_1_BIT,
-                           VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+        targets_[k].create(ctx, VK_FORMAT_R16G16B16A16_SFLOAT, extent_, VK_SAMPLE_COUNT_1_BIT, usage,
+                           VK_IMAGE_ASPECT_COLOR_BIT);
         fresh_[k] = true;
     }
+    march_.create(ctx, VK_FORMAT_R16G16B16A16_SFLOAT, marchExtent_, VK_SAMPLE_COUNT_1_BIT, usage, VK_IMAGE_ASPECT_COLOR_BIT);
+    marchFresh_ = true;
     for (int k = 0; k < 2; ++k) {
         const VkDescriptorImageInfo depthInfo{nearestSampler_, sceneDepth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorImageInfo cloudInfo{clampSampler_, targets_[k].view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorImageInfo historyInfo{clampSampler_, targets_[1 - k].view(),
                                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        const VkWriteDescriptorSet writes[] = {
-            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sets_[k], .dstBinding = 0, .descriptorCount = 1,
-             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &depthInfo},
-            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sets_[k], .dstBinding = 2, .descriptorCount = 1,
-             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &cloudInfo},
-            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sets_[k], .dstBinding = 3, .descriptorCount = 1,
-             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &historyInfo},
+        const VkDescriptorImageInfo marchInfo{clampSampler_, march_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        auto write = [&](uint32_t binding, const VkDescriptorImageInfo* info) {
+            return VkWriteDescriptorSet{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sets_[k],
+                                        .dstBinding = binding, .descriptorCount = 1,
+                                        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = info};
         };
-        vkUpdateDescriptorSets(ctx.device(), 3, writes, 0, nullptr);
+        const VkWriteDescriptorSet writes[] = {write(0, &depthInfo), write(2, &cloudInfo), write(3, &historyInfo),
+                                               write(4, &marchInfo)};
+        vkUpdateDescriptorSets(ctx.device(), 4, writes, 0, nullptr);
     }
 }
 
 void CloudRenderer::destroyTarget(VkDevice device) {
     for (AttachmentImage& t : targets_) t.destroy(device);
+    march_.destroy(device);
 }
 
 void CloudRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, const TargetFormat& target) {
     marchPipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kFullscreenVertSpv,
         .fragmentSpirv = kMarchFragSpv,
+        .layout = layout,
+        .target = {.color = VK_FORMAT_R16G16B16A16_SFLOAT},
+    });
+    resolvePipeline_ = createGraphicsPipeline(device, {
+        .vertexSpirv = kFullscreenVertSpv,
+        .fragmentSpirv = kResolveFragSpv,
         .layout = layout,
         .target = {.color = VK_FORMAT_R16G16B16A16_SFLOAT},
     });
@@ -272,52 +337,60 @@ void CloudRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, co
 
 void CloudRenderer::destroyPipelines(VkDevice device) {
     vkDestroyPipeline(device, marchPipeline_, nullptr);
+    vkDestroyPipeline(device, resolvePipeline_, nullptr);
     vkDestroyPipeline(device, compositePipeline_, nullptr);
-    marchPipeline_ = compositePipeline_ = VK_NULL_HANDLE;
+    marchPipeline_ = resolvePipeline_ = compositePipeline_ = VK_NULL_HANDLE;
 }
 
-void CloudRenderer::recordMarch(VkCommandBuffer cmd, VkPipelineLayout layout) {
-    current_ = 1 - current_;
-    AttachmentImage& target = targets_[current_];
-    AttachmentImage& history = targets_[1 - current_];
-    // Nach dem Anlegen hat das Bild des letzten Frames keinen Inhalt: lesbar machen (der Shader nutzt es dann nicht,
-    // FrameLight.cloudHistory.y = 0, siehe historyReady)
-    if (fresh_[1 - current_]) {
-        transition(cmd, history.image(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                   VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-    }
-    // Das Mischen und Rechnen des letzten Frames muss das Bild fertig gelesen haben, bevor es neu beschrieben wird
-    transition(cmd, target.image(), fresh_[current_] ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+// Ein Vollbild-Dreieck mit pipeline in image zeichnen (außerhalb eines Renderdurchgangs); danach ist es lesbar
+static void drawFullscreen(VkCommandBuffer cmd, VkPipelineLayout layout, VkPipeline pipeline, VkDescriptorSet set,
+                           const AttachmentImage& image, VkExtent2D extent, bool fresh) {
+    // Wer es im letzten Frame gelesen hat, muss fertig sein, bevor es neu beschrieben wird
+    transition(cmd, image.image(), fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-    fresh_[current_] = false;
     const VkRenderingAttachmentInfo color{
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .imageView = target.view(),
+        .imageView = image.view(),
         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, // jedes Pixel wird geschrieben
         .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
     };
     const VkRenderingInfo info{
         .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-        .renderArea = {.extent = extent_},
+        .renderArea = {.extent = extent},
         .layerCount = 1,
         .colorAttachmentCount = 1,
         .pColorAttachments = &color,
     };
     vkCmdBeginRendering(cmd, &info);
-    const VkViewport viewport{.width = (float)extent_.width, .height = (float)extent_.height, .maxDepth = 1.0f};
-    const VkRect2D scissor{.extent = extent_};
+    const VkViewport viewport{.width = (float)extent.width, .height = (float)extent.height, .maxDepth = 1.0f};
+    const VkRect2D scissor{.extent = extent};
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, marchPipeline_);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &sets_[current_], 0, nullptr);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &set, 0, nullptr);
     vkCmdDraw(cmd, 3, 1, 0, 0);
     vkCmdEndRendering(cmd);
-    transition(cmd, target.image(), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+    transition(cmd, image.image(), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+}
+
+void CloudRenderer::recordMarch(VkCommandBuffer cmd, VkPipelineLayout layout) {
+    current_ = 1 - current_;
+    // Nach dem Anlegen hat das Bild des letzten Frames keinen Inhalt: lesbar machen (das Hochrechnen nutzt es dann
+    // nicht, FrameLight.cloudHistory.y = 0, siehe historyReady)
+    if (fresh_[1 - current_]) {
+        transition(cmd, targets_[1 - current_].image(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                   VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        fresh_[1 - current_] = false;
+    }
+    drawFullscreen(cmd, layout, marchPipeline_, sets_[current_], march_, marchExtent_, marchFresh_);
+    marchFresh_ = false;
+    drawFullscreen(cmd, layout, resolvePipeline_, sets_[current_], targets_[current_], extent_, fresh_[current_]);
+    fresh_[current_] = false;
 }
 
 void CloudRenderer::recordComposite(VkCommandBuffer cmd, VkPipelineLayout layout) {

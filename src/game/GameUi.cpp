@@ -305,17 +305,20 @@ void Game::drawOptionsPage(const MenuArea& a) {
     cy += bh + 4 * s;
     const bool reflections = ui_.choice("Wasserspiegelung", reflectionsValue(), x, cy, w, bh);
     cy += bh + 4 * s;
+    const bool clouds = ui_.choice("Wolken", cloudQualityValue(), x, cy, w, bh);
+    cy += bh + 4 * s;
     const bool shake = ui_.choice("Bildschirmwackeln bei Treffern", screenShake_ ? "an" : "aus", x, cy, w, bh);
     cy += bh + 4 * s;
     const bool volume = ui_.choice("Lautstärke", volume_ > 0 ? std::format("{} %", volume_) : std::string("aus"),
                                    x, cy, w, bh);
     cy += bh + 16 * s;
-    wrappedText(o, x, cy, w,
+    cy += wrappedText(o, x, cy, w,
                 "Schatten per Raytracing brauchen eine passende GPU und sind am genauesten; Shadow Maps "
                 "laufen überall. Wasserspiegelung \"einfach\" zeigt nur die Umgebung (ohne Figuren) und "
-                "spart etwas Leistung, \"aus\" spiegelt nur den Himmel.",
+                "spart etwas Leistung, \"aus\" spiegelt nur den Himmel. Wolken \"hoch\" sind schärfer und "
+                "detailreicher, \"niedrig\" spart bei großen Fenstern spürbar Leistung.",
                 UiColor::kTextDim, s);
-    cy += 3 * Overlay::lineHeight(s) * 1.3f + 12 * s;
+    cy += 12 * s;
 
     // Steuerung: im Spiel gibt es keine Hinweise mehr, hier steht alles
     cy = sectionTitle(o, x, cy, "Steuerung", s);
@@ -340,6 +343,7 @@ void Game::drawOptionsPage(const MenuArea& a) {
     if (msaa) cycleMsaa();
     if (shadows) cycleShadows();
     if (reflections) cycleReflections();
+    if (clouds) cycleCloudQuality();
     if (shake) toggleScreenShake();
     if (volume) cycleVolume();
 }
@@ -578,7 +582,14 @@ void Game::drawDebugPanel() {
                                           std::format("{:.0f} %{}", clouds * 100.0f, clock_.clouds < 0 ? " (Wetter)" : ""),
                                           x, cy, w, sliderH);
     cy += sliderH + gap;
-    const bool weather = ui_.choice("Wetter", clock_.clouds < 0 ? "wechselt" : "fest", x, cy, w, rowH);
+    float cirrus = cirrusAmount(clock_, serverTime, worldSeed_);
+    const bool cirrusChanged = ui_.slider("Schleier", cirrus, 0.0f, 1.0f,
+                                          std::format("{:.0f} %{}", cirrus * 100.0f, clock_.cirrus < 0 ? " (Wetter)" : ""),
+                                          x, cy, w, sliderH);
+    cy += sliderH + gap;
+    // Wetter: beide Wolkenarten wechseln von selbst bzw. bleiben fest, wie sie gerade sind
+    const bool weatherRuns = clock_.clouds < 0 && clock_.cirrus < 0;
+    const bool weather = ui_.choice("Wetter", weatherRuns ? "wechselt" : "fest", x, cy, w, rowH);
     cy += rowH + gap;
     const bool npcs = ui_.choice("NPC (F9)", npcsPaused_ ? "steht" : "läuft", x, cy, w, rowH);
     cy += rowH + gap;
@@ -599,7 +610,11 @@ void Game::drawDebugPanel() {
     if (timeChanged) setClockTime(time);
     if (moonChanged) setMoonPhase(moon);
     if (cloudsChanged) setClouds(clouds);
-    if (weather) setClouds(clock_.clouds < 0 ? cloudCover(clock_, serverTime, worldSeed_) : -1.0f);
+    if (cirrusChanged) setCirrus(cirrus);
+    if (weather) {
+        setClouds(weatherRuns ? cloudCover(clock_, serverTime, worldSeed_) : -1.0f);
+        setCirrus(weatherRuns ? cirrusAmount(clock_, serverTime, worldSeed_) : -1.0f);
+    }
     if (npcs) toggleNpcs();
     if (camera) toggleCameraInfo();
     if (fly) toggleFlying();

@@ -17,6 +17,7 @@ struct WorldClock {
     float moonPhase = 0.5f;  // 0 = Neumond, 0,25 = zunehmender Halbmond, 0,5 = Vollmond, 0,75 = abnehmend
     bool  stopped = false;   // Debug: Zeit angehalten (Sonne und Mond stehen still)
     float clouds = -1.0f;    // Debug: feste Bewölkung 0..1; < 0 = das Wetter wechselt von selbst (weatherClouds)
+    float cirrus = -1.0f;    // Debug: feste Menge Schleierwolken 0..1; < 0 = wechselt von selbst (weatherCirrus)
 
     // Läuft dt Sekunden weiter (außer angehalten); bricht dabei die Nacht an, rückt die Mondphase vor
     void advance(float dt);
@@ -41,4 +42,10 @@ float       weatherClouds(double serverSeconds, uint32_t seed);
 // Bewölkung, die gerade gilt: die feste aus der Debug-Leiste oder das Wetter
 inline float cloudCover(const WorldClock& clock, double serverSeconds, uint32_t seed) {
     return clock.clouds >= 0.0f ? clock.clouds : weatherClouds(serverSeconds, seed);
+}
+// Schleierwolken (hoch, dünn) 0 (keine) .. 1 (viele), unabhängig von der Bewölkung: wechseln in Phasen von etwa
+// 20 min, etwa ein Drittel der Zeit ist der Himmel dort oben frei
+float       weatherCirrus(double serverSeconds, uint32_t seed);
+inline float cirrusAmount(const WorldClock& clock, double serverSeconds, uint32_t seed) {
+    return clock.cirrus >= 0.0f ? clock.cirrus : weatherCirrus(serverSeconds, seed);
 }

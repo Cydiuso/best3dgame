@@ -32,7 +32,7 @@ set(SHADERS
   hud.vert     hud.frag
   treeshadow.frag  treefarshadow.vert  treefarshadow.frag
   particle.vert  particle.frag
-  clouds.vert    clouds.frag    cloudcomposite.frag
+  clouds.vert    clouds.frag    cloudresolve.frag    cloudcomposite.frag
 )
 # Diese gibt es zusätzlich mit Raytracing-Schatten (-DRAY_SHADOWS, <name>.rt.inc) und mit Shadow Maps
 # (-DMAP_SHADOWS, <name>.sm.inc)
@@ -48,6 +48,7 @@ set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/shadow.glsl
   ${CMAKE_SOURCE_DIR}/shaders/particle.glsl
   ${CMAKE_SOURCE_DIR}/shaders/terrain.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/cloudshared.glsl
   ${CMAKE_SOURCE_DIR}/shaders/terrainmaterials.glsl)
 
 set(SHADER_OUT ${CMAKE_BINARY_DIR}/shaders)

@@ -101,8 +101,9 @@ int Game::run(const GameOptions& options) {
     if (options.msaa > 0) msaa_ = options.msaa;
     if (options.shadows >= 0) shadows_ = shadowModeFromSetting(options.shadows);
     if (options.reflections >= 0) reflections_ = (Reflections)std::clamp(options.reflections, 0, 2);
+    if (options.cloudQuality >= 0) cloudQuality_ = (CloudQuality)std::clamp(options.cloudQuality, 0, 2);
     renderer_.init(window_, {.msaaSamples = msaa_, .shadows = shadows_, .reflections = reflections_,
-                             .vsync = options.vsync});
+                             .clouds = cloudQuality_, .vsync = options.vsync});
     msaa_ = renderer_.msaaSamples();
     loadWorld(kLocalSeed, options.testWorld); // Hintergrund fürs Menü und lokales Spiel
     // Testläufe sind stumm (laufen nebenher), außer mit --sound; --audio-out nimmt stattdessen auf
@@ -127,8 +128,9 @@ int Game::run(const GameOptions& options) {
         clock_ = clockAtHours(options.timeHours >= 0 ? options.timeHours : clock_.hours(),
                               options.moonPhase >= 0 ? options.moonPhase : clock_.moonPhase);
     if (options.clouds >= -1) clock_.clouds = options.clouds < 0 ? -1.0f : std::min(options.clouds, 1.0f);
+    if (options.cirrus >= -1) clock_.cirrus = options.cirrus < 0 ? -1.0f : std::min(options.cirrus, 1.0f);
     localClock_ = clock_;
-    clockPending_ = options.timeHours >= 0 || options.moonPhase >= 0 || options.clouds >= -1;
+    clockPending_ = options.timeHours >= 0 || options.moonPhase >= 0 || options.clouds >= -1 || options.cirrus >= -1;
     // lokal spielen, Pausemenü bzw. Debug-Leiste offen (mit --menu)
     const bool pausePage = options.menuPage.starts_with("pause") || options.menuPage == "debug";
 
@@ -193,7 +195,10 @@ int Game::run(const GameOptions& options) {
             camera = character_.camera(firstPerson, firstPerson.position - Vec3{0, kPlayerEyeHeight, 0},
                                        firstPerson.yaw, *world_,
                                        (float)window_.clientWidth() / (float)std::max(1, window_.clientHeight()));
-            if (options_.freeCamera) camera = *options_.freeCamera; // Testansicht von beliebiger Stelle
+            if (options_.freeCamera) { // Testansicht von beliebiger Stelle, auf Wunsch sich drehend
+                options_.freeCamera->yaw += options_.cameraTurn * dt;
+                camera = *options_.freeCamera;
+            }
             appendMesh(dynamicObjects_, camps_);
             remotes_.appendMeshes(dynamicObjects_);
             treeFx_.appendChips(dynamicObjects_);
@@ -227,6 +232,7 @@ int Game::run(const GameOptions& options) {
         Environment environment = environmentAt(clock_);
         const double serverTime = remotes_.serverSeconds().value_or(time_); // gemeinsame Zeit (Wolken ziehen gleich)
         applyClouds(environment, cloudCover(clock_, serverTime, worldSeed_), serverTime);
+        environment.cirrus = cirrusAmount(clock_, serverTime, worldSeed_);
         renderer_.drawFrame({
             .camera = camera,
             .environment = environment,
@@ -586,6 +592,7 @@ void Game::updatePlaying(float dt, double now) {
         if (options_.timeHours >= 0) setClockTime(wanted.time);
         if (options_.moonPhase >= 0) setMoonPhase(wanted.moonPhase);
         if (options_.clouds >= -1) setClouds(options_.clouds);
+        if (options_.cirrus >= -1) setCirrus(options_.cirrus);
     }
     if (npcsPending_ >= 0 && inventory_.hasServerState() && hasCombatState_) { // --stop-npcs, --run-npcs
         if (npcsPaused_ != (npcsPending_ == 1)) toggleNpcs();
@@ -834,6 +841,16 @@ void Game::setClouds(float clouds) {
     clockHoldUntil_ = now_ + 1.0;
 }
 
+void Game::setCirrus(float cirrus) {
+    clock_.cirrus = cirrus < 0 ? -1.0f : std::clamp(cirrus, 0.0f, 1.0f);
+    if (mode_ == Mode::Local) {
+        localClock_.cirrus = clock_.cirrus;
+        return;
+    }
+    pendingCirrus_ = clock_.cirrus;
+    clockHoldUntil_ = now_ + 1.0;
+}
+
 void Game::toggleClockStopped() {
     clock_.stopped = !clock_.stopped;
     if (mode_ == Mode::Local) {
@@ -859,6 +876,11 @@ void Game::sendClockDebug() {
     if (pendingClouds_ >= -1 &&
         inventory_.debugClouds(pendingClouds_ < 0 ? 255 : (uint8_t)std::lround(pendingClouds_ * 254.0f))) {
         pendingClouds_ = -2;
+        lastClockSend_ = now_;
+    }
+    if (pendingCirrus_ >= -1 &&
+        inventory_.debugCirrus(pendingCirrus_ < 0 ? 255 : (uint8_t)std::lround(pendingCirrus_ * 254.0f))) {
+        pendingCirrus_ = -2;
         lastClockSend_ = now_;
     }
 }
@@ -1117,6 +1139,8 @@ void Game::loadSettings() {
         else if (line.starts_with("shadows=")) shadows_ = shadowModeFromSetting(atoi(line.c_str() + 8));
         else if (line.starts_with("reflections="))
             reflections_ = (Reflections)std::clamp(atoi(line.c_str() + 12), 0, 2);
+        else if (line.starts_with("cloudquality="))
+            cloudQuality_ = (CloudQuality)std::clamp(atoi(line.c_str() + 13), 0, 2);
         else if (line.starts_with("race=")) race_ = raceFromKey(line.substr(5)).value_or(Race::Human);
         else if (line.starts_with("faction=")) faction_ = factionFromKey(line.substr(8)).value_or(Faction::Grove);
         else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
@@ -1138,6 +1162,7 @@ void Game::saveSettings() const {
     std::ofstream out(path);
     out << "server=" << addressInput_ << "\nname=" << nameInput_ << "\nid=" << playerKey_ << "\naa=" << msaa_
         << "\nshadows=" << shadowModeSetting(shadows_) << "\nreflections=" << (int)reflections_
+        << "\ncloudquality=" << (int)cloudQuality_
         << "\nrace=" << raceDef(race_).key
         << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\n";
@@ -1220,6 +1245,22 @@ void Game::cycleReflections() {
                                                          : Reflections::High;
     renderer_.setReflections(reflections_);
     saveSettings();
+}
+
+void Game::cycleCloudQuality() {
+    cloudQuality_ = cloudQuality_ == CloudQuality::Medium ? CloudQuality::High
+                    : cloudQuality_ == CloudQuality::High ? CloudQuality::Low
+                                                          : CloudQuality::Medium;
+    renderer_.setCloudQuality(cloudQuality_);
+    saveSettings();
+}
+
+std::string Game::cloudQualityValue() const {
+    switch (cloudQuality_) {
+    case CloudQuality::Low: return "niedrig";
+    case CloudQuality::High: return "hoch";
+    default: return "mittel";
+    }
 }
 
 std::string Game::reflectionsValue() const {

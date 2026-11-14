@@ -51,6 +51,19 @@ std::string moonPhaseName(float phase) {
 
 float moonIllumination(float phase) { return 0.5f - 0.5f * std::cos(2.0f * kPi * phase); }
 
+float weatherCirrus(double serverSeconds, uint32_t seed) {
+    // Wie weatherClouds, aber eigener Takt (20 min) und eigene Zufallswerte: Schleier und Haufenwolken wechseln
+    // unabhängig voneinander
+    constexpr double kPeriod = 20.0 * 60.0;
+    const double t = serverSeconds / kPeriod;
+    const double cell = std::floor(t);
+    const float f = (float)(t - cell), u = f * f * (3.0f - 2.0f * f);
+    const float a = hashToUnit((int32_t)cell, 0, seed + 991), b = hashToUnit((int32_t)cell + 1, 0, seed + 991);
+    const float w = a + (b - a) * u;
+    // Unter 0,35 keine Schleier (etwa ein Drittel der Zeit), darüber zunehmend mehr
+    return std::clamp((w - 0.35f) / 0.6f, 0.0f, 1.0f);
+}
+
 float weatherClouds(double serverSeconds, uint32_t seed) {
     // Glattes Rauschen über die Zeit: alle 15 min ein neuer Zufallswert, dazwischen weich übergeblendet
     constexpr double kPeriod = 15.0 * 60.0;

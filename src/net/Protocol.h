@@ -38,7 +38,7 @@
 // getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 11; // 11: feinere Berge (andere Höhen, andere Bäume am Talrand)
+constexpr uint16_t kProtocolVersion = 12; // 12: Schleierwolken (Uhr im Snapshot, DebugCirrus)
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -87,10 +87,11 @@ struct ConnectMsg {
 //   DebugMoon: Mondphase setzen, to = Phase in 1/255
 //   DebugClockStop: to = 1 hält die Zeit an, 0 lässt sie weiterlaufen
 //   DebugClouds: Bewölkung festlegen, to = 0..254 (0 klar .. 254 bedeckt), 255 = Wetter wechselt von selbst
+//   DebugCirrus: Menge der Schleierwolken festlegen, to wie bei DebugClouds
 struct InventoryAction {
     enum class Kind : uint8_t {
         Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3, DebugTime = 4, DebugMoon = 5, DebugClockStop = 6,
-        DebugClouds = 7
+        DebugClouds = 7, DebugCirrus = 8
     };
     uint32_t sequence = 0; // fortlaufend pro Verbindung, ab 1
     Kind     kind = Kind::Move;
