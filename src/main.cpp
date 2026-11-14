@@ -35,6 +35,8 @@
 //   --shadows 0|1         Raytracing-Schatten für diesen Start aus/an
 //   --novsync             Bildrate nicht an den Monitor binden (Leistung messen)
 //   --sound               auch im Testmodus Ton ausgeben (Testläufe sind sonst stumm)
+//   --testwelt            lokal: Bäume an festen Stellen um den Teich (placeTestTrees in Trees.cpp)
+//   --cam X Y Z YAW PITCH Bild von dieser Kamera statt von der Figur (Weltkoordinaten in m, Winkel in Grad)
 //   --audio-out DATEI     Ton als WAV aufnehmen statt ausgeben (Testmodus, prüft die Mischung ohne Lautsprecher)
 //   --screenshot DATEI    letzten Frame als BMP speichern (zusammen mit --frames)
 //   --pos X Z             Startposition in Metern (online: Wunsch an den Server)
@@ -84,6 +86,12 @@ int main() {
         } else if (strcmp(a, "--view") == 0) {
             options.yawDegrees = (float)atof(arg(++i));
             options.pitchDegrees = (float)atof(arg(++i));
+        } else if (strcmp(a, "--cam") == 0) {
+            Camera cam;
+            cam.position = {(float)atof(arg(++i)), (float)atof(arg(++i)), (float)atof(arg(++i))};
+            cam.yaw = radians((float)atof(arg(++i)));
+            cam.pitch = radians((float)atof(arg(++i)));
+            options.freeCamera = cam;
         } else if (strcmp(a, "--host") == 0) {
             options.host = true;
         } else if (strcmp(a, "--world") == 0) {
@@ -108,6 +116,8 @@ int main() {
             options.connectAddress = arg(++i);
         } else if (strcmp(a, "--name") == 0) {
             options.playerName = arg(++i);
+        } else if (strcmp(a, "--testwelt") == 0) {
+            options.testWorld = true;
         } else if (strcmp(a, "--sound") == 0) {
             options.sound = true;
         } else if (strcmp(a, "--audio-out") == 0) {

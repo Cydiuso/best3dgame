@@ -31,8 +31,11 @@ vec4 traceReflection(vec3 origin, vec3 dir, vec2 ripple) {
     const int   kSteps = 28;
     const float kFirstStep = 0.25; // m
     const float kGrowth = 1.16;    // Schritte werden länger: nah fein, fern grob (bis ~60 m)
+    // Der gespiegelte Strahl läuft vom Betrachter weg: alles, was näher an der Kamera liegt als der Wasserpunkt
+    // selbst (Laub, Stämme im Vordergrund), kann er nie treffen – solche Pixel zählen nicht als Treffer
+    const float originDepth = (scene.viewProj * vec4(origin, 1.0)).w;
     float t = 0.0, stepLen = kFirstStep;
-    float prevT = 0.0;
+    float prevT = 0.0, prevDepth = originDepth;
     for (int i = 0; i < kSteps; ++i) {
         prevT = t;
         t += stepLen;
@@ -41,22 +44,31 @@ vec4 traceReflection(vec3 origin, vec3 dir, vec2 ripple) {
         if (clip.w <= scene.fogColor.a) break;
         vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
         if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
-        float behind = clip.w - viewDepth(textureLod(uSceneDepth, uv, 0.0).r);
-        if (behind <= 0.0) continue; // Strahl noch vor allem, was dort zu sehen ist
-        // Nur ein Treffer, wenn der Strahl knapp hinter der Oberfläche liegt – sonst läuft er hinter einem
-        // Gegenstand im Vordergrund vorbei (dessen Rückseite kennt das Bild nicht)
-        if (behind > max(0.4, stepLen * 1.5)) continue;
+        float surface = viewDepth(textureLod(uSceneDepth, uv, 0.0).r);
+        float behind = clip.w - surface;
+        // Nur ein Treffer, wenn der Strahl in diesem Schritt hinter die Oberfläche gewandert ist (höchstens um
+        // seinen eigenen Tiefenzuwachs) – sonst läuft er hinter einem Gegenstand vorbei, dessen Rückseite das
+        // Bild nicht kennt
+        float thickness = max(clip.w - prevDepth, 0.0) * 1.5 + 0.3;
+        prevDepth = clip.w;
+        if (behind <= 0.0 || behind > thickness || surface < originDepth - 0.5) continue;
 
-        // Genauer eingrenzen: Halbierung zwischen letztem Punkt davor und diesem dahinter
+        // Genauer eingrenzen: Halbierung zwischen letztem Punkt davor und diesem dahinter. Vordergrund zählt auch
+        // hier nicht als Fläche, sonst landet die Suche an Blatträndern vor dem Wasser.
         float lo = prevT, hi = t;
         for (int k = 0; k < 5; ++k) {
             float mid = 0.5 * (lo + hi);
             vec4 c = scene.viewProj * vec4(origin + dir * mid, 1.0);
             vec2 u = c.xy / c.w * 0.5 + 0.5;
-            if (c.w > viewDepth(textureLod(uSceneDepth, u, 0.0).r)) hi = mid; else lo = mid;
+            float d = viewDepth(textureLod(uSceneDepth, u, 0.0).r);
+            if (c.w > d && d >= originDepth - 0.5) hi = mid; else lo = mid;
         }
         clip = scene.viewProj * vec4(origin + dir * hi, 1.0);
-        uv = clamp(clip.xy / clip.w * 0.5 + 0.5 + ripple, 0.0, 1.0);
+        uv = clip.xy / clip.w * 0.5 + 0.5;
+        if (viewDepth(textureLod(uSceneDepth, uv, 0.0).r) < originDepth - 0.5) continue; // doch Vordergrund
+        // Wellen verschieben die Leseposition – aber nicht auf etwas im Vordergrund (sonst Säume aus Laub)
+        vec2 rippled = clamp(uv + ripple, 0.0, 1.0);
+        if (viewDepth(textureLod(uSceneDepth, rippled, 0.0).r) > originDepth) uv = rippled;
         // Zum Bildrand hin und bei den letzten (weitesten) Schritten weich in den Himmel übergehen, damit keine
         // Kante sichtbar wird
         vec2 edge = min(uv, 1.0 - uv);

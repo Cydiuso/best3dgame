@@ -51,6 +51,10 @@ $B/best3dgame --connect 127.0.0.1:27999 --pos -11.76 -8.4 --view -90 5 --chop --
 sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk --frames 700
 # NPC: kommt nach ~20 s aus dem gegnerischen Lager; Ausgabe am Ende nennt sein Leben (lokal genauso ohne --connect)
 $B/best3dgame --frames 3000 --attack          # gegen den NPC kämpfen;  --stop-npcs hält ihn an
+# Testwelt mit bekannten Positionen (nur lokal): Bäume fest um den Teich (Tabelle placeTestTrees in Trees.cpp),
+# Teich Mitte (4, -32), Radius ~13 m. --cam X Y Z YAW PITCH zeigt das Bild von einer freien Kamera (m, Grad;
+# Boden dort bei y ~ -1,5) – z. B. Wasserspiegelung mit Eichenkrone im Vordergrund:
+$B/best3dgame --testwelt --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/teich.bmp
 # Ton: Testläufe sind stumm; --audio-out nimmt die Mischung als WAV auf (prüfen ohne Lautsprecher),
 # --sound gibt sie wirklich aus. Ausgabe nennt Länge und Spitzenpegel (< 1 = nichts übersteuert)
 $B/best3dgame --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --audio-out /tmp/ton.wav

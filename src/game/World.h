@@ -14,7 +14,9 @@ class World {
 public:
     static constexpr float kPlayerLimit = 160.0f; // Spieler bleibt in -160..160 m
 
-    explicit World(uint32_t seed);
+    // testLayout: Bäume an festen Stellen statt aus dem Seed (Testwelt, nur im lokalen Spiel – ein Server
+    // kennt sie nicht)
+    explicit World(uint32_t seed, bool testLayout = false);
 
     const Terrain&        terrain() const { return terrain_; }
     std::span<const Tree> trees() const { return trees_; }

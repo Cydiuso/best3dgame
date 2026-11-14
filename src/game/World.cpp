@@ -13,10 +13,10 @@ std::vector<Occluder> crownsOf(std::span<const Tree> trees) {
 }
 } // namespace
 
-World::World(uint32_t seed)
+World::World(uint32_t seed, bool testLayout)
     : seed_(seed),
       terrain_(seed),
-      trees_(placeTrees(terrain_, seed)),
+      trees_(testLayout ? placeTestTrees(terrain_) : placeTrees(terrain_, seed)),
       occlusion_(Terrain::kHalfSize, Terrain::kSpacing, crownsOf(trees_)) {}
 
 void World::resolveCollision(Vec3& position, float radius) const {

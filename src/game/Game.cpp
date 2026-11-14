@@ -102,7 +102,7 @@ int Game::run(const GameOptions& options) {
     if (options.shadows >= 0) shadows_ = options.shadows != 0;
     renderer_.init(window_, {.msaaSamples = msaa_, .rayShadows = shadows_, .vsync = options.vsync});
     msaa_ = renderer_.msaaSamples();
-    loadWorld(kLocalSeed); // Hintergrund fürs Menü und lokales Spiel
+    loadWorld(kLocalSeed, options.testWorld); // Hintergrund fürs Menü und lokales Spiel
     // Testläufe sind stumm (laufen nebenher), außer mit --sound; --audio-out nimmt stattdessen auf
     audio_.init(options.maxFrames == 0 || options.sound, options.audioOut, (float)volume_ / 100.0f);
 
@@ -173,6 +173,7 @@ int Game::run(const GameOptions& options) {
             camera = character_.camera(firstPerson, firstPerson.position - Vec3{0, kPlayerEyeHeight, 0},
                                        firstPerson.yaw, *world_,
                                        (float)window_.clientWidth() / (float)std::max(1, window_.clientHeight()));
+            if (options_.freeCamera) camera = *options_.freeCamera; // Testansicht von beliebiger Stelle
             appendMesh(dynamicObjects_, camps_);
             remotes_.appendMeshes(dynamicObjects_);
             treeFx_.appendChips(dynamicObjects_);
@@ -264,11 +265,12 @@ int Game::run(const GameOptions& options) {
 // ---------------------------------------------------------------------------
 // Sitzungen
 // ---------------------------------------------------------------------------
-void Game::loadWorld(uint32_t seed) {
-    if (world_ && worldSeed_ == seed) return;
+void Game::loadWorld(uint32_t seed, bool testLayout) {
+    if (world_ && worldSeed_ == seed && worldIsTest_ == testLayout) return;
     Clock loadClock;
-    world_ = std::make_unique<World>(seed);
+    world_ = std::make_unique<World>(seed, testLayout);
     worldSeed_ = seed;
+    worldIsTest_ = testLayout;
     MeshData terrain = world_->buildTerrainMesh();
     TreeData trees = buildTreeData(world_->trees(), seed);
     std::vector<float> heights;
@@ -281,13 +283,13 @@ void Game::loadWorld(uint32_t seed) {
     renderer_.uploadTrees(trees);
     renderer_.uploadGrass(grass);
     buildCamps();
-    logInfo("Welt (Seed {}): {} Baeume ({} Modelle, {} Dreiecke), {} Grasbueschel, {} Dreiecke Gelaende, geladen in {:.0f} ms",
-            seed, world_->trees().size(), trees.models.size(), trees.mesh.triangleCount(), grass.instances.size(),
+    logInfo("{} (Seed {}): {} Baeume ({} Modelle, {} Dreiecke), {} Grasbueschel, {} Dreiecke Gelaende, geladen in {:.0f} ms",
+            testLayout ? "Testwelt" : "Welt", seed, world_->trees().size(), trees.models.size(), trees.mesh.triangleCount(), grass.instances.size(),
             terrain.triangleCount(), loadClock.tick() * 1000.0f);
 }
 
 void Game::startLocal() {
-    loadWorld(kLocalSeed);
+    loadWorld(kLocalSeed, options_.testWorld);
     // Start im Lager der eigenen Fraktion (mit --pos dort, wo angegeben)
     player_.reset(options_.hasSpawn ? spawnPlayerState(*world_, options_.spawnX, options_.spawnZ,
                                                        radians(options_.yawDegrees), radians(options_.pitchDegrees))

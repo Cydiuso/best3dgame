@@ -200,6 +200,7 @@ npm start            # -> http://127.0.0.1:8190/
 --novsync               Bildrate nicht begrenzen  --key HEX32          Spielerschlüssel
 --pos X Z               Startposition             --view YAW PITCH     Blickrichtung
 --sound                 Ton auch im Testmodus     --audio-out DATEI    Ton als WAV aufnehmen statt ausgeben
+--testwelt              lokal: Bäume an festen Stellen (Tests)   --cam X Y Z YAW PITCH   freie Kamera (Tests)
 ```
 
 Beispiel für einen schnellen Netzwerktest:

@@ -57,6 +57,8 @@ struct GameOptions {
     std::optional<Faction> faction; // --faction: Fraktion statt der gespeicherten
     bool        sound = false;      // --sound: auch im Testmodus Ton ausgeben (sonst stumm)
     std::string audioOut;           // --audio-out: Ton nicht ausgeben, sondern als WAV-Datei aufnehmen (Tests)
+    bool        testWorld = false;  // --testwelt: lokal Bäume an festen Stellen (placeTestTrees) statt Zufallswald
+    std::optional<Camera> freeCamera; // --cam: im Spiel von hier aus zeichnen statt aus Sicht der Figur (Tests)
 };
 
 // Hauptschleife: Eingabe -> Netzwerk -> Update -> Rendern.
@@ -99,7 +101,7 @@ private:
     };
 
     // Sitzungen
-    void loadWorld(uint32_t seed);
+    void loadWorld(uint32_t seed, bool testLayout = false); // testLayout: Testwelt (nur lokal, --testwelt)
     void startLocal();
     void startOnline(const std::string& address);
     void openHostMenu(); // Weltauswahl zeigen (liest die gespeicherten Welten)
@@ -197,6 +199,7 @@ private:
     Renderer               renderer_;
     std::unique_ptr<World> world_;
     uint32_t               worldSeed_ = 0;
+    bool                   worldIsTest_ = false;
     Player                 player_;
     PlayerInventory        inventory_;
     CharacterScreen        character_;

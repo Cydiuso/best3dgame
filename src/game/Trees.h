@@ -23,3 +23,5 @@ float treeHeight(const Tree& tree);
 
 // Verteilt Bäume in Gruppen; Startpunkt und Teich bleiben frei.
 std::vector<Tree> placeTrees(const Terrain& terrain, uint32_t seed);
+// Testwelt (--testwelt): wenige Bäume an festen, bekannten Stellen rund um den Teich (Tabelle in Trees.cpp)
+std::vector<Tree> placeTestTrees(const Terrain& terrain);
