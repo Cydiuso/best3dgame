@@ -77,6 +77,20 @@ void TreeEffects::fell(int tree, float fallYaw, float landing, float elapsed) {
     a.target = landing;
     a.timer = elapsed; // Zeit seit dem Fällen
     a.phase = elapsed < 0 ? Phase::Waiting : Phase::Falling; // wartend wackelt er weiter, bis die Axt trifft
+    // Wer erst dazukommt, wenn der Baum schon (fast) liegt, hört weder Knarzen noch Aufprall
+    a.audible = elapsed < 1.0f;
+    if (a.phase == Phase::Falling && a.audible) emitSound(SoundEvent::Kind::Creak, tree);
+}
+
+void TreeEffects::emitSound(SoundEvent::Kind kind, int tree) {
+    const Tree& t = world_->trees()[(size_t)tree];
+    const Anim& a = anims_[(size_t)tree];
+    const float height = (size_t)tree < heights_.size() ? heights_[(size_t)tree] : 10.0f;
+    Vec3 position{t.x, t.y + 1.0f, t.z};
+    // Die Krone schlägt etwa auf halber bis zwei Drittel Höhe in Fallrichtung auf (yaw 0 = Richtung -Z)
+    if (kind == SoundEvent::Kind::Crash)
+        position = Vec3{t.x + std::sin(a.yaw) * height * 0.6f, t.y + 0.5f, t.z - std::cos(a.yaw) * height * 0.6f};
+    soundEvents_.push_back({.kind = kind, .position = position, .height = height});
 }
 
 void TreeEffects::sync(const Forest& forest) {
@@ -105,7 +119,10 @@ void TreeEffects::update(float dt) {
         switch (a.phase) {
         case Phase::Waiting:
             a.timer += dt;
-            if (a.timer >= 0) a.phase = Phase::Falling;
+            if (a.timer >= 0) {
+                a.phase = Phase::Falling;
+                if (a.audible) emitSound(SoundEvent::Kind::Creak, tree);
+            }
             [[fallthrough]];
         case Phase::Shaking:
             if (a.phase != Phase::Falling) {
@@ -121,7 +138,10 @@ void TreeEffects::update(float dt) {
             a.timer = std::max(a.timer, 0.0f) + dt;
             bool landed = false;
             a.tilt = fallTilt(world_->trees()[(size_t)tree], a.target, a.timer, &landed);
-            if (landed) a.phase = Phase::Lying;
+            if (landed) {
+                a.phase = Phase::Lying;
+                if (a.audible) emitSound(SoundEvent::Kind::Crash, tree);
+            }
             break;
         }
         case Phase::Lying:

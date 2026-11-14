@@ -36,6 +36,7 @@ void RemotePlayers::clear() {
     remotes_.clear();
     roster_.clear();
     shown_.clear();
+    swings_.clear();
     hasRoster_ = false;
     timeSynced_ = false;
     latestTick_ = 0;
@@ -65,7 +66,9 @@ void RemotePlayers::onSnapshot(const SnapshotMsg& snapshot) {
         } else if (p.chops != r.chops) {
             // Hieb im Tempo der Ausrüstung abspielen, so wie der Spieler selbst ihn sieht
             const PlayerInfo* info = findInfo(roster_, p.id);
-            r.animation.startChop(info ? kChopInterval / swingSeconds(info->equipment) : 1.0f);
+            const float seconds = info ? swingSeconds(info->equipment) : kChopInterval;
+            r.animation.startChop(kChopInterval / seconds);
+            swings_.push_back({p.id, seconds});
         }
         r.chops = p.chops;
         r.lives = p.lives;

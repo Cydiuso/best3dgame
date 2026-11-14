@@ -13,6 +13,7 @@
 #include "game/Faction.h"
 #include "game/Forest.h"
 #include "game/FpsCounter.h"
+#include "game/GameAudio.h"
 #include "game/NpcAi.h"
 #include "game/Player.h"
 #include "game/PlayerInventory.h"
@@ -54,6 +55,8 @@ struct GameOptions {
     bool        walk = false;       // --walk: stur geradeaus laufen (Kollisionstests)
     std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
     std::optional<Faction> faction; // --faction: Fraktion statt der gespeicherten
+    bool        sound = false;      // --sound: auch im Testmodus Ton ausgeben (sonst stumm)
+    std::string audioOut;           // --audio-out: Ton nicht ausgeben, sondern als WAV-Datei aufnehmen (Tests)
 };
 
 // Hauptschleife: Eingabe -> Netzwerk -> Update -> Rendern.
@@ -182,6 +185,7 @@ private:
     void chooseRace(Race race); // Rasse für neue Charaktere
     void chooseFaction(Faction faction);
     void toggleScreenShake();
+    void cycleVolume(); // Lautstärke in Zehnerschritten, nach 100 % wieder 0
 
     void loadSettings();
     void saveSettings() const;
@@ -201,6 +205,7 @@ private:
     FpsCounter             fps_;
     Overlay                overlay_;
     Ui                     ui_;
+    GameAudio              audio_;
     MeshData               dynamicObjects_;
     GameOptions            options_;
 
@@ -251,6 +256,7 @@ private:
     CombatEffects       combatFx_;               // Blut und Schadenszahlen
     float               shake_ = 0;              // Wackeln 0..1, klingt ab
     bool                screenShake_ = true;     // Einstellung (manche vertragen es nicht)
+    int                 volume_ = 70;            // Gesamtlautstärke in Prozent
     bool                stopNpcsPending_ = false; // --stop-npcs: Schalter auslösen, sobald es geht
     LocalFighter        localSelf_, localNpc_;   // nur im lokalen Spiel
     float               localAccumulator_ = 0;   // noch nicht simulierte Zeit (s)

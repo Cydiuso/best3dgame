@@ -27,6 +27,10 @@ void Ui::begin(Overlay& overlay, const Input& input, const Window& window, float
     scale_ = scale;
     time_ = time;
     count_ = 0;
+    // Hervorhebung ist auf ein anderes Element gewandert (Maus oder Tastatur): einmal leise ticken
+    if (hot_ >= 0 && hot_ != lastHot_) ++hovers_;
+    lastHot_ = hot_;
+    hot_ = -1;
 
     bool shift = input.isKeyHeld(VK_SHIFT);
     move_ = 0;
@@ -44,6 +48,12 @@ void Ui::begin(Overlay& overlay, const Input& input, const Window& window, float
 void Ui::end() {
     if (count_ == 0) return;
     focus_ = ((focus_ + move_) % count_ + count_) % count_;
+}
+
+bool Ui::report(int index, bool hot, bool triggered) {
+    if (hot) hot_ = index;
+    if (triggered) ++clicks_;
+    return triggered;
 }
 
 bool Ui::hovered(float x, float y, float w, float h) const {
@@ -70,7 +80,7 @@ bool Ui::button(std::string_view label, float x, float y, float w, float h) {
     if (focused) overlay_->outline(x, y, w, h, std::max(1.0f, scale_), kFieldBorderFocus);
     overlay_->textCentered(x + w * 0.5f, y + (h - Overlay::lineHeight(scale_)) * 0.5f, label, UiColor::kText, scale_,
                            true, FontStyle::Bold);
-    return clicked || (focus_ == index && enter_); // Enter wie bisher auch ohne sichtbaren Fokus
+    return report(index, hot, clicked || (focus_ == index && enter_)); // Enter auch ohne sichtbaren Fokus
 }
 
 bool Ui::menuItem(std::string_view label, float x, float y, float w, float h, bool selected) {
@@ -88,7 +98,7 @@ bool Ui::menuItem(std::string_view label, float x, float y, float w, float h, bo
     const uint32_t color = selected ? UiColor::kAccent : hot ? UiColor::kText : UiColor::kTextDim;
     overlay_->text(x + indent, y + (h - Overlay::lineHeight(textScale)) * 0.5f, label, color, textScale, true,
                    FontStyle::Bold);
-    return clicked || (focus_ == index && enter_); // Enter wie bisher auch ohne sichtbaren Fokus
+    return report(index, hot, clicked || (focus_ == index && enter_)); // Enter auch ohne sichtbaren Fokus
 }
 
 bool Ui::choice(std::string_view label, std::string_view value, float x, float y, float w, float h) {
@@ -110,7 +120,7 @@ bool Ui::choice(std::string_view label, std::string_view value, float x, float y
     const uint32_t arrow = hot ? UiColor::kAccent : UiColor::kTextDim;
     overlay_->text(valueRight - valueW - 10 * s - arrowW, textY, "<", arrow, s, true, FontStyle::Bold);
     overlay_->text(x + w - 10 * s - arrowW, textY, ">", arrow, s, true, FontStyle::Bold);
-    return clicked || (focus_ == index && enter_); // Enter wie bisher auch ohne sichtbaren Fokus
+    return report(index, hot, clicked || (focus_ == index && enter_)); // Enter auch ohne sichtbaren Fokus
 }
 
 bool Ui::card(float x, float y, float w, float h, bool selected) {
@@ -124,7 +134,7 @@ bool Ui::card(float x, float y, float w, float h, bool selected) {
     if (hot && !selected) overlay_->rect(x, y, w, h, kRowHot);
     const uint32_t border = selected ? UiColor::kAccent : focused ? kFieldBorderFocus : kFieldBorder;
     overlay_->outline(x, y, w, h, selected ? 2 * t : t, border);
-    return clicked || (focus_ == index && enter_); // Enter wie bisher auch ohne sichtbaren Fokus
+    return report(index, hot, clicked || (focus_ == index && enter_)); // Enter auch ohne sichtbaren Fokus
 }
 
 bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, float x, float y, float w, float h,

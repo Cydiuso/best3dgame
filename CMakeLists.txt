@@ -151,10 +151,19 @@ target_link_libraries(best3dgame_server PRIVATE b3d_server)
 set(SOURCES
   src/main.cpp
 
+  src/platform/AudioDevice.h
   src/platform/Clock.h
   src/platform/Input.h
   src/platform/Keys.h
   src/platform/Window.h
+
+  src/audio/Mixer.cpp
+  src/audio/Mixer.h
+  src/audio/SoundBank.cpp
+  src/audio/SoundBank.h
+  src/audio/SoundSynth.cpp
+  src/audio/WavFile.cpp
+  src/audio/WavFile.h
 
   src/renderer/AttachmentImage.cpp
   src/renderer/AttachmentImage.h
@@ -202,6 +211,8 @@ set(SOURCES
   src/game/FpsCounter.h
   src/game/Game.cpp
   src/game/Game.h
+  src/game/GameAudio.cpp
+  src/game/GameAudio.h
   src/game/GameUi.cpp
   src/game/ItemIcons.cpp
   src/game/ItemIcons.h
@@ -225,9 +236,9 @@ set(SOURCES
 )
 
 if(WIN32)
-  list(APPEND SOURCES src/platform/Window.cpp)
+  list(APPEND SOURCES src/platform/Window.cpp src/platform/AudioDevice.cpp)
 else()
-  list(APPEND SOURCES src/platform/WindowSdl.cpp)
+  list(APPEND SOURCES src/platform/WindowSdl.cpp src/platform/AudioDeviceSdl.cpp)
 endif()
 
 add_executable(best3dgame ${SOURCES} ${SHADER_INCS})
@@ -237,6 +248,7 @@ target_link_libraries(best3dgame PRIVATE b3d_server Vulkan::Vulkan)
 
 if(WIN32)
   target_compile_definitions(best3dgame PRIVATE VK_USE_PLATFORM_WIN32_KHR)
+  target_link_libraries(best3dgame PRIVATE ole32) # COM für WASAPI (Ton)
 else()
   target_link_libraries(best3dgame PRIVATE SDL3::SDL3 Freetype::Freetype Fontconfig::Fontconfig)
 endif()

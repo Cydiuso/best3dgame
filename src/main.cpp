@@ -34,6 +34,8 @@
 //   --aa 1|2|4            Kantenglättung (MSAA) für diesen Start, 1 = aus
 //   --shadows 0|1         Raytracing-Schatten für diesen Start aus/an
 //   --novsync             Bildrate nicht an den Monitor binden (Leistung messen)
+//   --sound               auch im Testmodus Ton ausgeben (Testläufe sind sonst stumm)
+//   --audio-out DATEI     Ton als WAV aufnehmen statt ausgeben (Testmodus, prüft die Mischung ohne Lautsprecher)
 //   --screenshot DATEI    letzten Frame als BMP speichern (zusammen mit --frames)
 //   --pos X Z             Startposition in Metern (online: Wunsch an den Server)
 //   --view YAW PITCH      Blickrichtung beim Start in Grad
@@ -106,6 +108,10 @@ int main() {
             options.connectAddress = arg(++i);
         } else if (strcmp(a, "--name") == 0) {
             options.playerName = arg(++i);
+        } else if (strcmp(a, "--sound") == 0) {
+            options.sound = true;
+        } else if (strcmp(a, "--audio-out") == 0) {
+            options.audioOut = arg(++i);
         } else if (strcmp(a, "--novsync") == 0) {
             options.vsync = false;
         } else if (strcmp(a, "--shadows") == 0) {

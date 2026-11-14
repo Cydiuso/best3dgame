@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <random>
+#include <utility>
 #include <vector>
 
 #include "math/Math.h"
@@ -18,6 +19,13 @@ class World;
 // Was gefällt ist, bestimmt Forest; sync() gleicht die Darstellung daran an.
 class TreeEffects {
 public:
+    // Für den Ton: Baum beginnt zu fallen (knarzt) bzw. schlägt auf
+    struct SoundEvent {
+        enum class Kind : uint8_t { Creak, Crash } kind;
+        Vec3  position; // Stammfuß bzw. Stelle, an der die Krone aufschlägt (m)
+        float height;   // Baumhöhe (m)
+    };
+
     // Nach dem Laden einer Welt; heights = Höhe jedes Baums in m (gleiche Reihenfolge wie World::trees)
     void reset(const World& world, std::vector<float> heights);
     // Neue Sitzung: alle Bäume stehen, keine Animationen
@@ -40,6 +48,8 @@ public:
     void appendChips(MeshData& mesh) const;
     // Gerade fallende Bäume (für Tests)
     int fallingCount() const;
+    // Seit dem letzten Aufruf entstandene Ton-Ereignisse (leert die Liste)
+    std::vector<SoundEvent> takeSoundEvents() { return std::exchange(soundEvents_, {}); }
 
 private:
     enum class Phase : uint8_t { Standing, Shaking, Waiting, Falling, Lying, Felled, Growing };
@@ -50,6 +60,7 @@ private:
         float target = 0;          // Neigung, bei der er den Boden berührt
         float timer = 0;
         int   bounces = 0;
+        bool  audible = false; // Fall wurde von Anfang an miterlebt (nicht erst beim Beitritt) -> Aufprall hören
     };
     struct Chip {
         Vec3  pos, vel, axis;
@@ -59,6 +70,7 @@ private:
     };
 
     void  rebuildMotions();
+    void  emitSound(SoundEvent::Kind kind, int tree);
 
     const World*       world_ = nullptr;
     std::vector<float> heights_;
@@ -66,5 +78,6 @@ private:
     std::vector<int>   active_; // Bäume mit Phase != Standing
     std::vector<TreeMotion> motions_;
     std::vector<Chip>  chips_;
+    std::vector<SoundEvent> soundEvents_;
     std::mt19937       rng_{12345};
 };

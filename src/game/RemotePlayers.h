@@ -4,6 +4,7 @@
 #include <deque>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "game/PlayerModel.h"
@@ -25,6 +26,12 @@ public:
         int         health, maxHealth; // Lebenspunkte (vom Server), 0 = tot
     };
 
+    // Ein anderer Spieler hat zum Hieb ausgeholt (für den Ton)
+    struct Swing {
+        uint8_t id;
+        float   seconds; // Dauer des Hiebs (Tempo der Ausrüstung)
+    };
+
     void clear();
     void setLocalId(uint8_t id) { localId_ = id; }
 
@@ -43,6 +50,8 @@ public:
     void appendMeshes(MeshData& mesh) const;
 
     const std::vector<Shown>&      shown() const { return shown_; }
+    // Seit dem letzten Aufruf begonnene Hiebe (leert die Liste)
+    std::vector<Swing>             takeSwings() { return std::exchange(swings_, {}); }
     const std::vector<PlayerInfo>& roster() const { return roster_; } // alle inkl. eigenem Spieler
 
 private:
@@ -68,4 +77,5 @@ private:
     bool                      timeSynced_ = false;
     uint32_t                  latestTick_ = 0;
     std::vector<Shown>        shown_;
+    std::vector<Swing>        swings_;
 };

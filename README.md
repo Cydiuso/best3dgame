@@ -46,7 +46,16 @@ Dateien, die neben der ausführbaren Datei liegen müssen.
 ```
 
 Das Hauptmenü hat links die Punkte **Einzelspieler**, **Mehrspieler** (Serveradresse eingeben und **Verbinden** oder
-**Spiel hosten ...**), **Charakter** (Name und Rasse), **Optionen** (Kantenglättung, Schatten) und **Beenden**.
+**Spiel hosten ...**), **Charakter** (Name und Rasse), **Optionen** (Kantenglättung, Schatten, Lautstärke) und
+**Beenden**.
+
+### Ton
+
+Alle Klänge (Axt, fallende Bäume, Kampf, Schritte, Wind, Vögel, Teich, Menü) werden beim Start prozedural erzeugt –
+es gibt keine Sounddateien. Wer eigene Aufnahmen möchte, legt WAV-Dateien (PCM oder Float, Mono oder Stereo) in
+einen Ordner `sounds/` neben dem Programm; eine Datei ersetzt die gleichnamige Abwandlung, z. B. `axt_holz_1.wav`
+bis `axt_holz_4.wav`, `schritt_1.wav` … `schritt_6.wav` oder `wind.wav`. Die Namen stehen in `src/audio/SoundBank.cpp`.
+Windows gibt den Ton über WASAPI aus, Linux über SDL3 (PipeWire/PulseAudio).
 
 ### Rassen
 
@@ -138,7 +147,7 @@ Adressen, die deine Freunde unter „Server“ eintragen:
 | Tab              | Spielerliste (online)                        |
 | Esc              | Pausemenü                                    |
 
-Im Pausemenü lassen sich Kantenglättung (MSAA) und Raytracing-Schatten umschalten. Einstellungen, Name und
+Im Pausemenü lassen sich Kantenglättung (MSAA), Raytracing-Schatten und die Lautstärke umschalten. Einstellungen, Name und
 Spielerschlüssel liegen unter `~/.config/best3dgame/settings.txt` bzw. `%LOCALAPPDATA%\best3dgame\settings.txt`.
 
 ## Eigener Server
@@ -190,6 +199,7 @@ npm start            # -> http://127.0.0.1:8190/
 --aa 1|2|4              MSAA                      --shadows 0|1        Raytracing-Schatten
 --novsync               Bildrate nicht begrenzen  --key HEX32          Spielerschlüssel
 --pos X Z               Startposition             --view YAW PITCH     Blickrichtung
+--sound                 Ton auch im Testmodus     --audio-out DATEI    Ton als WAV aufnehmen statt ausgeben
 ```
 
 Beispiel für einen schnellen Netzwerktest:
@@ -204,7 +214,8 @@ Beispiel für einen schnellen Netzwerktest:
 ```text
 src/core/       Logging, Kommandozeile, Betriebssystem-Hilfen (System.h)
 src/math/       Vektoren/Matrizen, Rauschen, Zufall
-src/platform/   Fenster und Eingabe: Window.cpp (Win32), WindowSdl.cpp (Linux/SDL3), Keys.h
+src/platform/   Fenster, Eingabe und Tonausgabe: Window.cpp/AudioDevice.cpp (Win32/WASAPI), *Sdl.cpp (Linux/SDL3)
+src/audio/      Mischpult (räumlicher Klang), prozedurale Klänge, WAV-Dateien
 src/net/        UDP-Sockets, Protokoll, Client-Verbindung
 src/game/       Spiellogik, Welt, Spieler, Bäume, Inventar, Oberfläche
 src/renderer/   Vulkan-Renderer (Gelände, Bäume, Gras, Himmel, Figuren, HUD, Raytracing-Schatten)

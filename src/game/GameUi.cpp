@@ -296,18 +296,21 @@ void Game::drawOptionsPage(const MenuArea& a) {
     Overlay& o = overlay_;
     float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Optionen", s);
 
-    cy = sectionTitle(o, x, cy, "Grafik", s);
+    cy = sectionTitle(o, x, cy, "Grafik und Ton", s);
     const bool msaa = ui_.choice("Kantenglättung", msaaValue(), x, cy, w, bh);
     cy += bh + 4 * s;
     const bool shadows = ui_.choice("Schatten", shadowsValue(), x, cy, w, bh);
     cy += bh + 4 * s;
     const bool shake = ui_.choice("Bildschirmwackeln bei Treffern", screenShake_ ? "an" : "aus", x, cy, w, bh);
+    cy += bh + 4 * s;
+    const bool volume = ui_.choice("Lautstärke", volume_ > 0 ? std::format("{} %", volume_) : std::string("aus"),
+                                   x, cy, w, bh);
     cy += bh + 16 * s;
     wrappedText(o, x, cy, w,
                 "Die Schatten nutzen Raytracing und brauchen eine passende GPU. Ohne sie bleibt die Welt "
                 "vollständig spielbar.",
                 UiColor::kTextDim, s);
-    cy += 2 * Overlay::lineHeight(s) * 1.3f + 24 * s;
+    cy += 2 * Overlay::lineHeight(s) * 1.3f + 12 * s;
 
     // Steuerung: im Spiel gibt es keine Hinweise mehr, hier steht alles
     cy = sectionTitle(o, x, cy, "Steuerung", s);
@@ -326,12 +329,13 @@ void Game::drawOptionsPage(const MenuArea& a) {
         if (cy + lh > a.y + a.h - m) break; // kleines Fenster: lieber abschneiden als überlaufen
         o.text(x, cy, key, UiColor::kText, s, true, FontStyle::Bold);
         o.text(x + keyW, cy, action, UiColor::kTextDim, s);
-        cy += lh + 6 * s;
+        cy += lh + 4 * s;
     }
 
     if (msaa) cycleMsaa();
     if (shadows) toggleShadows();
     if (shake) toggleScreenShake();
+    if (volume) cycleVolume();
 }
 
 // ---------------------------------------------------------------------------

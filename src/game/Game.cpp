@@ -103,6 +103,8 @@ int Game::run(const GameOptions& options) {
     renderer_.init(window_, {.msaaSamples = msaa_, .rayShadows = shadows_, .vsync = options.vsync});
     msaa_ = renderer_.msaaSamples();
     loadWorld(kLocalSeed); // Hintergrund fürs Menü und lokales Spiel
+    // Testläufe sind stumm (laufen nebenher), außer mit --sound; --audio-out nimmt stattdessen auf
+    audio_.init(options.maxFrames == 0 || options.sound, options.audioOut, (float)volume_ / 100.0f);
 
     const Environment environment = summerDay();
     Clock clock;
@@ -189,6 +191,11 @@ int Game::run(const GameOptions& options) {
         if (!options.screenshotPath.empty() && frames + 1 == options.maxFrames)
             renderer_.requestScreenshot(options.screenshotPath);
         const bool playing = screen_ == Screen::Playing;
+        // Ton: Klicks der Oberfläche, dann Hörer und Atmosphäre (Hörer = Kamera, auch im Menü)
+        for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();
+        if (ui_.takeHovers() > 0) audio_.uiHover();
+        audio_.update(dt, camera, world_.get());
+
         renderer_.drawFrame({
             .camera = camera,
             .environment = environment,
@@ -242,6 +249,7 @@ int Game::run(const GameOptions& options) {
     }
     host_.stop();
     saveSettings();
+    audio_.shutdown();
 
     int validationErrors = renderer_.validationErrorCount();
     renderer_.destroy();
@@ -302,6 +310,7 @@ void Game::startLocal() {
     swing_ = -1;
     mode_ = Mode::Local;
     combatFx_.clear();
+    audio_.resetTracking();
     shake_ = 0;
     ownHealth_ = ownMaxHealth(); // genauer Stand kommt mit dem ersten (lokalen) Snapshot
     hasCombatState_ = false;
@@ -417,6 +426,7 @@ void Game::updateNetwork(double now) {
             PlayerState spawn = welcome->spawn;
             if (options_.hasSpawn) spawn.pitch = radians(options_.pitchDegrees);
             player_.reset(spawn, true);
+            audio_.resetTracking();
             player_.setRace(welcome->race); // bei bekannten Spielern die aus dem Spielstand
             onlineFaction_ = welcome->faction;
             ownHealth_ = kBaseHealth; // genauer Wert kommt mit dem ersten Snapshot
@@ -534,6 +544,10 @@ void Game::updatePlaying(float dt, double now) {
         forestShown_ = forest_.revision();
     }
     treeFx_.update(dt);
+    for (const TreeEffects::SoundEvent& e : treeFx_.takeSoundEvents()) {
+        if (e.kind == TreeEffects::SoundEvent::Kind::Creak) audio_.treeCreak(e.position);
+        else audio_.treeCrash(e.position, e.height);
+    }
     combatFx_.update(dt);
     shake_ = std::max(0.0f, shake_ - dt * 1.8f); // nach gut einer halben Sekunde ist es vorbei
 
@@ -563,6 +577,13 @@ void Game::updatePlaying(float dt, double now) {
     if (mode_ == Mode::Online && steps > 0) net_.sendInput(player_.pendingCommands(), inventory_.pendingActions(), now);
     if (mode_ == Mode::Local) updateLocalWorld(dt); // NPC und Kampf (online macht das der Server)
     remotes_.update(dt);
+
+    // Ton: Schritte (eigene und andere), Hiebe der anderen
+    audio_.trackOwn(player_.state(), !ownDead(), dt);
+    audio_.trackOthers(remotes_.shown(), *world_, dt);
+    for (const RemotePlayers::Swing& swing : remotes_.takeSwings())
+        if (const RemotePlayers::Shown* p = remotes_.find(swing.id))
+            audio_.swing(p->feet + Vec3{0, 1.3f, 0}, false, swing.seconds);
 
     // Pausemenü beginnt jedes Mal mit "Weiterspielen"
     const bool paused = !window_.input().isMouseCaptured() && !character_.isOpen();
@@ -645,6 +666,10 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
         // Treffer-Feedback (reine Optik, bei allen Clients gleich, weil alle dasselbe Leben sehen)
         if (damage > 0) {
             const bool mine = p.attacker == ownId();
+            const RemotePlayers::Shown* shownVictim = me ? nullptr : remotes_.find(p.id);
+            const Vec3 victimAt = me ? player_.state().feet : shownVictim ? shownVictim->feet : p.state.feet;
+            audio_.hit(victimAt + Vec3{0, 1.2f, 0}, me);
+            if (died) audio_.death(victimAt, me);
             if (me) {
                 ownAnimation_.startHurt();
                 if (screenShake_) // je mehr Schaden im Verhältnis zum Leben, desto stärker
@@ -815,6 +840,7 @@ void Game::startSwing() {
     swing_ = 0;
     swingDuration_ = swingSeconds(inventory_.view().equipment());
     swingTarget_ = swingVictim_ = -1;
+    audio_.swing(player_.state().feet, true, swingDuration_);
     // Gegner gehen vor Bäumen. Wie beim Baum geht der Hieb gleich beim Ausholen an den Server.
     if (const int enemy = findEnemy(); enemy >= 0) {
         // Wie online (der Server wertet die Aktion beim Eintreffen aus) zählt der Treffer schon beim Ausholen
@@ -844,6 +870,7 @@ void Game::onChopImpact() {
     const Vec3 feet = player_.state().feet;
     const float yaw = std::atan2(t.x - feet.x, -(t.z - feet.z)); // vom Spieler zum Baum
     treeFx_.hit(tree, yaw);
+    audio_.chopWood(Vec3{t.x, t.y + 1.2f, t.z});
     if (mode_ == Mode::Online || !forest_.chop(*world_, tree, now_, yaw, player_.race())) return; // online: der Server
 
     float fallYaw = 0, landing = 0;
@@ -872,6 +899,17 @@ void Game::onForest(const ForestMsg& msg) {
     std::vector<uint16_t> newFalls;
     for (const Forest::Fall& f : msg.falls)
         if (forest_.standing(f.tree)) newFalls.push_back(f.tree);
+    // Ton: Hiebe der anderen (mehr Hiebpunkte oder neu gefällt). Die Nachricht kommt etwa beim Ausholen –
+    // der Klang folgt, wenn die Axt in ihrer Animation trifft. Eigene Hiebe klingen schon in onChopImpact.
+    auto ownChop = [&](int tree) { return tree == lastChopTree_ && now_ - lastChopAt_ < 1.5; };
+    auto chopSound = [&](int tree) {
+        const Tree& t = world_->trees()[(size_t)tree];
+        audio_.chopWood(Vec3{t.x, t.y + 1.2f, t.z}, kChopImpact);
+    };
+    for (const Forest::Damage& d : msg.damaged)
+        if (d.damage > forest_.damage(d.tree) && !ownChop(d.tree)) chopSound(d.tree);
+    for (uint16_t tree : newFalls)
+        if (!ownChop(tree)) chopSound(tree);
     forest_.applyRemote(*world_, now_, msg.felled, msg.damaged, msg.falls);
 
     for (uint16_t tree : newFalls) {
@@ -937,6 +975,7 @@ void Game::loadSettings() {
         else if (line.starts_with("race=")) race_ = raceFromKey(line.substr(5)).value_or(Race::Human);
         else if (line.starts_with("faction=")) faction_ = factionFromKey(line.substr(8)).value_or(Faction::Grove);
         else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
+        else if (line.starts_with("volume=")) volume_ = std::clamp(atoi(line.c_str() + 7), 0, 100);
     }
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Einmal erzeugt, bleibt der Schlüssel: Server erkennen den Spieler daran wieder, auch nach Namensänderung
@@ -954,7 +993,8 @@ void Game::saveSettings() const {
     std::ofstream out(path);
     out << "server=" << addressInput_ << "\nname=" << nameInput_ << "\nid=" << playerKey_ << "\naa=" << msaa_
         << "\nshadows=" << (shadows_ ? 1 : 0) << "\nrace=" << raceDef(race_).key
-        << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0) << "\n";
+        << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0)
+        << "\nvolume=" << volume_ << "\n";
 }
 
 void Game::cycleMsaa() {
@@ -972,6 +1012,12 @@ void Game::chooseRace(Race race) {
 void Game::toggleScreenShake() {
     screenShake_ = !screenShake_;
     if (!screenShake_) shake_ = 0;
+    saveSettings();
+}
+
+void Game::cycleVolume() {
+    volume_ = volume_ >= 100 ? 0 : (volume_ / 10 + 1) * 10;
+    audio_.setVolume((float)volume_ / 100.0f);
     saveSettings();
 }
 

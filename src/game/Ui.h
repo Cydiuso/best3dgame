@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 
 class Input;
 class Overlay;
@@ -43,10 +44,15 @@ public:
                    float labelWidth = 0);
 
     void focus(int index) { focus_ = index; }
+
+    // Für den Ton: ausgelöste Elemente bzw. Wechsel der Hervorhebung seit dem letzten Aufruf (setzt zurück)
+    int takeClicks() { return std::exchange(clicks_, 0); }
+    int takeHovers() { return std::exchange(hovers_, 0); }
     float scale() const { return scale_; }
 
 private:
     bool hovered(float x, float y, float w, float h) const;
+    bool report(int index, bool hot, bool triggered); // merkt Hervorhebung und Auslösung, liefert triggered
     // Fokus sichtbar machen bzw. per Enter auslösen nur, wenn gerade mit der Tastatur bedient wird –
     // sonst sähe der erste Knopf immer wie unter der Maus aus
     bool keyboardFocus(int index) const { return keyboardMode_ && focus_ == index; }
@@ -61,5 +67,7 @@ private:
     int           move_ = 0;
     bool          enter_ = false;
     bool          keyboardMode_ = false; // zuletzt Tab/Pfeile benutzt (statt der Maus)
+    int           hot_ = -1, lastHot_ = -1; // hervorgehobenes Element in diesem bzw. im letzten Frame
+    int           clicks_ = 0, hovers_ = 0;
     float         lastMouseX_ = -1, lastMouseY_ = -1;
 };

@@ -51,6 +51,9 @@ $B/best3dgame --connect 127.0.0.1:27999 --pos -11.76 -8.4 --view -90 5 --chop --
 sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk --frames 700
 # NPC: kommt nach ~20 s aus dem gegnerischen Lager; Ausgabe am Ende nennt sein Leben (lokal genauso ohne --connect)
 $B/best3dgame --frames 3000 --attack          # gegen den NPC kämpfen;  --stop-npcs hält ihn an
+# Ton: Testläufe sind stumm; --audio-out nimmt die Mischung als WAV auf (prüfen ohne Lautsprecher),
+# --sound gibt sie wirklich aus. Ausgabe nennt Länge und Spitzenpegel (< 1 = nichts übersteuert)
+$B/best3dgame --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --audio-out /tmp/ton.wav
 # Gehostetes Spiel (Server im Spiel), Welt in einen Testordner statt ins Benutzerverzeichnis:
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --host --frames 1500 &
 $B/best3dgame --connect 127.0.0.1 --bot --frames 500
@@ -68,6 +71,9 @@ src/core/      Log (logInfo/fatal mit std::format), CommandLine (UTF-8-Argumente
 src/math/      Math.h (Vec3, Mat4, ...), Noise.h, Random.h – deterministisch, auf Client und Server gleich
 src/platform/  Window.h: eine Schnittstelle; Window.cpp = Win32 + Raw Input, WindowSdl.cpp = SDL3 (Linux)
                Input.h: Tastenzustand mit Windows-VK-Codes; Keys.h liefert VK_* auch unter Linux
+               AudioDevice.h: Tonausgabe 48 kHz Stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
+src/audio/     Mixer (Stimmen, räumlich: Entfernung/Richtung/Dumpfheit; Audio-Thread), SoundBank + SoundSynth
+               (alle Klänge prozedural, sounds/*.wav neben dem Programm ersetzt sie), WavFile
 src/net/       Socket (UDP, nicht blockierend), Protocol (Nachrichten + Serialisierung), NetClient
 src/game/      Game (Hauptschleife, Bildschirme), GameUi (Menüs, HUD), Ui (Immediate-Mode-Widgets)
                World/Terrain/Trees/Grass (aus Seed erzeugt), Forest (Bäumefällen, in Hiebpunkten), Equipment (Gegenstände),
@@ -77,6 +83,7 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi (Menüs, HUD), Ui (Imme
                Forest auch Fallphysik (fallTilt) und liegende Stämme (logs -> MoveObstacles für simulatePlayer),
                NpcAi (Gegner-KI; Server: NPC belegt einen Spielerplatz, lokal: Game::tickLocalWorld)
                PlayerModel/TreeModels (prozedurale Meshes), RemotePlayers (Interpolation), CharacterScreen
+               GameAudio (Ereignisse -> Klänge, Schritte, Atmosphäre; nur aus Daten, die jeder Client kennt)
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), VulkanContext, Swapchain, *Renderer je Objektart,
                ShadowScene (BLAS/TLAS für Raytracing-Schatten), Overlay + HudRenderer (2D-Text/Rechtecke),
                Font (geglättete Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)
