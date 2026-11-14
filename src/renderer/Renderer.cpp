@@ -328,7 +328,8 @@ void Renderer::createTargets() {
 void Renderer::createCloudTargets() {
     clouds_.createTarget(ctx_, swapchain_.extent(), sceneCopy_.depth().view());
     const VkImageView cloudViews[2] = {clouds_.imageView(0), clouds_.imageView(1)};
-    lightShafts_.createTarget(ctx_, swapchain_.extent(), sceneCopy_.depth().view(), cloudViews);
+    lightShafts_.createTarget(ctx_, swapchain_.extent(), sceneCopy_.depth().view(), cloudViews, clouds_.noiseView(),
+                              clouds_.noiseSampler());
 }
 
 void Renderer::destroyTargets() {

@@ -33,7 +33,7 @@ set(SHADERS
   treeshadow.frag  treefarshadow.vert  treefarshadow.frag
   particle.vert  particle.frag
   clouds.vert    clouds.frag    cloudresolve.frag    cloudcomposite.frag
-  lightshafts.frag    lightshaftblur.frag lightshaftcomposite.frag
+  lightshafts.frag    lightshaftmask.frag lightshaftblur.frag lightshaftcomposite.frag
 )
 # Diese gibt es zusätzlich mit Raytracing-Schatten (-DRAY_SHADOWS, <name>.rt.inc) und mit Shadow Maps
 # (-DMAP_SHADOWS, <name>.sm.inc)

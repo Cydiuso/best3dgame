@@ -10,6 +10,9 @@ namespace {
 const uint32_t kFullscreenVertSpv[] = {
 #include "clouds.vert.inc"
 };
+const uint32_t kMaskFragSpv[] = {
+#include "lightshaftmask.frag.inc"
+};
 const uint32_t kMarchFragSpv[] = {
 #include "lightshafts.frag.inc"
 };
@@ -73,8 +76,8 @@ void LightShaftRenderer::init(const VulkanContext& ctx) {
     nearestSampler_ = makeSampler(device, VK_FILTER_NEAREST);
 
     // Set 2: 0 = Tiefe der Szene, 1 = Wolkenbild (Durchlässigkeit), 2 = Licht der Strahlen (roh, liest das Glätten),
-    // 3 = geglättetes Licht (liest das Mischen)
-    constexpr uint32_t kBindings = 4;
+    // 3 = geglättetes Licht (liest das Mischen), 4 = Rauschen der Wolkenform (Sonne hinter Wolke?), 5 = Himmelsmaske
+    constexpr uint32_t kBindings = 6;
     VkDescriptorSetLayoutBinding bindings[kBindings];
     for (uint32_t i = 0; i < kBindings; ++i)
         bindings[i] = {.binding = i,
@@ -118,15 +121,18 @@ void LightShaftRenderer::destroy(VkDevice device) {
 }
 
 void LightShaftRenderer::createTarget(const VulkanContext& ctx, VkExtent2D fullExtent, VkImageView sceneDepth,
-                                      const VkImageView cloudViews[2]) {
+                                      const VkImageView cloudViews[2], VkImageView noiseView,
+                                      VkSampler noiseSampler) {
     const uint32_t div = std::max(kDownscale, (fullExtent.width + kMaxWidth - 1) / kMaxWidth);
     extent_ = {std::max(1u, (fullExtent.width + div - 1) / div), std::max(1u, (fullExtent.height + div - 1) / div)};
     for (AttachmentImage* image : {&raw_, &smooth_})
         image->create(ctx, VK_FORMAT_R16G16B16A16_SFLOAT, extent_, VK_SAMPLE_COUNT_1_BIT,
                       VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+    mask_.create(ctx, VK_FORMAT_R16_SFLOAT, extent_, VK_SAMPLE_COUNT_1_BIT,
+                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     // Gleich lesbar machen: auch in Frames ohne Strahlen ist das Set gültig gebunden
     ctx.immediateSubmit([&](VkCommandBuffer cmd) {
-        for (AttachmentImage* image : {&raw_, &smooth_})
+        for (AttachmentImage* image : {&mask_, &raw_, &smooth_})
             transition(cmd, image->image(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                        VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -136,23 +142,32 @@ void LightShaftRenderer::createTarget(const VulkanContext& ctx, VkExtent2D fullE
         const VkDescriptorImageInfo cloudInfo{linearSampler_, cloudViews[k], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorImageInfo rawInfo{nearestSampler_, raw_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorImageInfo smoothInfo{linearSampler_, smooth_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const VkDescriptorImageInfo noiseInfo{noiseSampler, noiseView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const VkDescriptorImageInfo maskInfo{linearSampler_, mask_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         auto write = [&](uint32_t binding, const VkDescriptorImageInfo* info) {
             return VkWriteDescriptorSet{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sets_[k],
                                         .dstBinding = binding, .descriptorCount = 1,
                                         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = info};
         };
         const VkWriteDescriptorSet writes[] = {write(0, &depthInfo), write(1, &cloudInfo), write(2, &rawInfo),
-                                               write(3, &smoothInfo)};
-        vkUpdateDescriptorSets(ctx.device(), 4, writes, 0, nullptr);
+                                               write(3, &smoothInfo), write(4, &noiseInfo), write(5, &maskInfo)};
+        vkUpdateDescriptorSets(ctx.device(), 6, writes, 0, nullptr);
     }
 }
 
 void LightShaftRenderer::destroyTarget(VkDevice device) {
+    mask_.destroy(device);
     raw_.destroy(device);
     smooth_.destroy(device);
 }
 
 void LightShaftRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, const TargetFormat& target) {
+    maskPipeline_ = createGraphicsPipeline(device, {
+        .vertexSpirv = kFullscreenVertSpv,
+        .fragmentSpirv = kMaskFragSpv,
+        .layout = layout,
+        .target = {.color = VK_FORMAT_R16_SFLOAT},
+    });
     marchPipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kFullscreenVertSpv,
         .fragmentSpirv = shaderFor(target.shadows, kMarchFragSpv, kMarchFragSmSpv, kMarchFragRtSpv),
@@ -177,10 +192,11 @@ void LightShaftRenderer::createPipelines(VkDevice device, VkPipelineLayout layou
 }
 
 void LightShaftRenderer::destroyPipelines(VkDevice device) {
+    vkDestroyPipeline(device, maskPipeline_, nullptr);
     vkDestroyPipeline(device, marchPipeline_, nullptr);
     vkDestroyPipeline(device, blurPipeline_, nullptr);
     vkDestroyPipeline(device, compositePipeline_, nullptr);
-    marchPipeline_ = blurPipeline_ = compositePipeline_ = VK_NULL_HANDLE;
+    maskPipeline_ = marchPipeline_ = blurPipeline_ = compositePipeline_ = VK_NULL_HANDLE;
 }
 
 void LightShaftRenderer::drawSmall(VkCommandBuffer cmd, VkPipelineLayout layout, const AttachmentImage& image,
@@ -219,6 +235,7 @@ void LightShaftRenderer::drawSmall(VkCommandBuffer cmd, VkPipelineLayout layout,
 
 void LightShaftRenderer::recordMarch(VkCommandBuffer cmd, VkPipelineLayout layout, int cloudImage) {
     current_ = cloudImage & 1;
+    drawSmall(cmd, layout, mask_, maskPipeline_);
     drawSmall(cmd, layout, raw_, marchPipeline_);
     drawSmall(cmd, layout, smooth_, blurPipeline_);
 }

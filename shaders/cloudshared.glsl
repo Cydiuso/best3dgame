@@ -1,4 +1,5 @@
-// Gemeinsam für die Wolken-Shader (clouds.frag, cloudcomposite.frag); vorher muss uNoise (3D-Rauschen) deklariert sein.
+// Gemeinsam für die Wolken-Shader (clouds.frag, cloudcomposite.frag) und lightshafts.frag
+// (Sonne hinter Wolke?); vorher muss uNoise (3D-Rauschen) deklariert sein.
 
 // Feines Rauschen, das kleiner als ein Pixel wäre, flimmert (die Rauschtextur hat keine Mipmaps): dann durch seinen
 // Mittelwert ersetzen. footprint = Breite eines Pixels dort (m), size = kleinste Form im Rauschen (m)
@@ -20,6 +21,39 @@ bool cloudsHidden(float depth, float viewDistance, vec3 cam, vec3 dir, vec3 forw
     float plane = cam.y < kCloudBottom ? kCloudBottom : kCloudTop;
     float entry = (plane - cam.y) / dir.y;
     return entry <= 0.0 || t < entry;
+}
+
+float remap(float x, float a, float b, float c, float d) { return c + (x - a) / (b - a) * (d - c); }
+
+// Wolke an p, Aufbau nach Nubis (Schneider, Guerrilla): weather = Bedeckung dort (cloudWeather).
+// x = "Profil": grobe Form, 0 am Rand .. 1 tief innen (danach richtet sich auch das Licht)
+// y = Dichte: das Profil, an den Rändern von feinem Rauschen angefressen (footprint < 0: nur das Profil, für Lichtwege)
+vec2 cloudDensity(vec3 p, float weather, float footprint) {
+    float h = (p.y - kCloudBottom) / (kCloudTop - kCloudBottom);
+    // Haufenwolken: flache Unterseite; wie hoch sie sich türmen, hängt an der Bedeckung (dichte Stellen = Türme)
+    float top = mix(0.35, 1.0, weather * weather); // auch kleine Haufenwolken ~1 km hoch
+    float profileH = smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(top * 0.45, top, h));
+    vec3 q = vec3(p.x + light.clouds.y, p.y, p.z + light.clouds.z);
+    // Grundform (Perlin-Worley): zusammenhängende Körper mit runden Ausbuchtungen
+    float shape = textureLod(uNoise, q * vec3(1.0 / 3200.0, 1.0 / 2600.0, 1.0 / 3200.0), 0.0).g;
+    float cover = sqrt(weather) * profileH; // auch bei mittlerer Bedeckung dort schon richtige Wolken, nicht nur Fetzen
+    // Zum Boden und zur Kuppe hin läuft das Profil weich aus – sonst wären dort glatte Schnittflächen, in die die Erosion
+    // nichts fressen kann
+    float fade = smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(top * 0.55, top, h));
+    // Steigt schnell auf 1: auch kleine Wolken haben einen festen Kern, den die Erosion nicht ganz wegfrisst
+    float profile = clamp(remap(shape, 1.0 - cover, 1.0 - cover * 0.6, 0.0, 1.0), 0.0, 1.0) * fade;
+    if (profile <= 0.0 || footprint < 0.0) return vec2(profile);
+    // Erosion: feines Rauschen frisst sich in die Ränder – Remap(Profil, Rauschen, 1, 0, 1). Oben bauschig: gefressen
+    // wird zwischen den Ballen (Wolke wächst); unten fasrig: umgekehrt, gefressen wird in den Ballen (verdunstet)
+    // Zwei Größen: Bausche von ~100 m, darin kleinere von ~35 m (Blumenkohl); in der Ferne weich ausgeblendet
+    float coarseBillow = textureLod(uNoise, q / 420.0 + vec3(0.37, 0.11, 0.73), 0.0).r;
+    float fineBillow = textureLod(uNoise, q / 150.0 + vec3(0.71, 0.29, 0.53), 0.0).r;
+    float billow = mix(0.5, coarseBillow, detailWeight(footprint, 40.0)) * 0.65
+                 + mix(0.5, fineBillow, detailWeight(footprint, 15.0)) * 0.35;
+    float noise = mix(billow, 1.0 - billow, smoothstep(0.03, 0.25, h)) * 0.8;
+    float density = clamp(remap(profile, noise, 1.0, 0.0, 1.0), 0.0, 1.0);
+    // Unterseiten weicher
+    return vec2(profile, density * mix(0.6, 1.0, smoothstep(0.0, 0.15, h)));
 }
 
 // Henyey-Greenstein: wie viel Licht in Blickrichtung gestreut wird (1 = gleichmäßig in alle Richtungen)

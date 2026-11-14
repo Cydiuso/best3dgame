@@ -9,6 +9,8 @@ class VulkanContext;
 
 // Lichtstrahlen ("God Rays"): Sonnenlicht, das an Bäumen, Bergen und Wolkenrändern vorbei durch die Luft fällt.
 //
+// 0. lightshaftmask.frag: Himmelsmaske im kleinen Bild – Anteil Sonnenhimmel je 4x4 Pixel (Himmel mal Durchlässigkeit
+//    der Wolken). Gemittelt ändert sie sich stetig, wenn sich Laub bewegt; der Bildraum-Teil liest sie bilinear.
 // 1. lightshafts.frag rechnet sie in ein kleines Bild (wie die Wolken: ein Viertel der Kantenlänge, höchstens
 //    kMaxWidth breit). Zwei Teile, je nach Stufe (FrameLight.shafts.x):
 //    - Bildraum (Stufe einfach und hoch): vom Pixel aus Richtung Sonne im Bild; gesammelt wird, wie viel freier Himmel
@@ -17,11 +19,13 @@ class VulkanContext;
 //    - volumetrisch (Stufe hoch): ein Strahl durch die Luft bis zur Oberfläche (höchstens kVolumeRange m), je Schritt
 //      die Schattenabfrage sunVisibility (Shadow Map, Raytracing oder nur Wolkenschatten). Echte Lichtschächte im Wald,
 //      auch seitlich und mit der Sonne im Rücken.
+//    Beide nur, wenn die Sonne nicht in einer Wolke steckt (Strahl von der Kamera zur Sonne durch die Wolkenform).
+//    Was von der Tiefe abhängt (Luft vor der Fläche, Länge des Lichtwegs), fehlt hier noch – siehe 3.
 //    Die Schritte beider Teile sind je Pixel nach einem festen 4x4-Muster versetzt (gegen Streifen);
-// 2. lightshaftblur.frag mittelt im kleinen Bild über 5x5 Pixel (nur ähnliche Tiefe) – das Muster hebt sich dabei genau
+// 2. lightshaftblur.frag mittelt im kleinen Bild über 5x5 Pixel – das Muster hebt sich dabei genau
 //    auf, übrig bleibt ruhiges, weiches Licht statt Körnung.
-// 3. lightshaftcomposite.frag legt das Licht im zweiten Durchgang über die Szene (addiert), beim Vergrößern zählen
-//    Pixel mit passender Tiefe mehr (keine Säume an Ästen).
+// 3. lightshaftcomposite.frag legt das Licht im zweiten Durchgang über die Szene (addiert) und rechnet dabei mit der
+//    Tiefe jedes einzelnen Bildpixels die Luftmenge davor aus: ruhige, scharfe Ränder an Ästen, keine Säume.
 //
 // Braucht die Tiefe der Szenenkopie und das Wolkenbild (CloudRenderer); Set 2 gibt es daher zweimal, eins je
 // Wolkenbild (die Wolken schreiben ihre beiden Bilder im Wechsel).
@@ -36,9 +40,10 @@ public:
     void destroy(VkDevice device);
     VkDescriptorSetLayout setLayout() const { return setLayout_; }
 
-    // Bild passend zur Fenstergröße; cloudViews = die beiden Wolkenbilder (CloudRenderer::imageView)
+    // Bild passend zur Fenstergröße; cloudViews = die beiden Wolkenbilder (CloudRenderer::imageView), noise = das
+    // Rauschen der Wolkenform (CloudRenderer::noiseView/noiseSampler)
     void createTarget(const VulkanContext& ctx, VkExtent2D fullExtent, VkImageView sceneDepth,
-                      const VkImageView cloudViews[2]);
+                      const VkImageView cloudViews[2], VkImageView noiseView, VkSampler noiseSampler);
     void destroyTarget(VkDevice device);
 
     // layout: Sets 0/1 wie die Szene (Schatten!), Set 2 = setLayout(); target = Hauptbild (Schattenmodus wählt den Shader)
@@ -60,9 +65,11 @@ private:
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;
     VkDescriptorSet       sets_[2] = {};
     int                   current_ = 0;
+    AttachmentImage       mask_;   // Himmelsmaske (lightshaftmask.frag)
     AttachmentImage       raw_;    // Licht, wie gerechnet (körnig)
     AttachmentImage       smooth_; // geglättet, das wird gemischt
     VkExtent2D            extent_{};
+    VkPipeline            maskPipeline_ = VK_NULL_HANDLE;
     VkPipeline            marchPipeline_ = VK_NULL_HANDLE;
     VkPipeline            blurPipeline_ = VK_NULL_HANDLE;
     VkPipeline            compositePipeline_ = VK_NULL_HANDLE;

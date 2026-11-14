@@ -48,6 +48,10 @@ public:
     // Die beiden feinen Wolkenbilder (Lichtstrahlen lesen die Durchlässigkeit) und welches zuletzt geschrieben wurde
     VkImageView imageView(int k) const { return targets_[k].view(); }
     int         current() const { return current_; }
+    // 3D-Rauschen der Wolkenform mit seinem Sampler (wiederholend) – die Lichtstrahlen fragen damit ab, ob die Sonne in
+    // einer Wolke steckt
+    VkImageView noiseView() const { return noiseView_; }
+    VkSampler   noiseSampler() const { return repeatSampler_; }
 
     bool historyReady() const { return !fresh_[current_]; } // das zuletzt geschriebene liest das nächste Frame
 
