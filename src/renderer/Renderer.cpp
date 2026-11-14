@@ -753,9 +753,10 @@ bool Renderer::checkProbeMotions(std::span<const TreeMotion> motions) {
 
 void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene) {
     static_assert(ShadowMaps::kSlots == kFramesInFlight);
-    // Die nahe Kaskade jedes Frame, mittlere und ferne abwechselnd: dort fällt ein Frame Verzögerung nicht auf, und
-    // es spart etwa ein Drittel der Kosten
-    const uint32_t redraw = shadowMapsFresh_ ? 0b111u : (shadowFrame_++ % 2 == 0 ? 0b011u : 0b101u);
+    // Die nahe Kaskade jedes Frame, die anderen abwechselnd: dort fällt ein Frame Verzögerung nicht auf, und es spart
+    // etwa ein Drittel der Kosten
+    static_assert(ShadowMaps::kCascades == 4);
+    const uint32_t redraw = shadowMapsFresh_ ? 0b1111u : (shadowFrame_++ % 2 == 0 ? 0b0011u : 0b1101u);
     shadowMapsFresh_ = false;
     shadowMaps_.update(frameIndex_, frame.camera, swapchain_.aspectRatio(), frame.environment.sunDirection, redraw);
 
@@ -800,10 +801,14 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
         caster.viewProj = shadowMaps_.cascade(c);
         vkCmdPushConstants(cmd, casterLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof caster, &caster);
-        // Detailstufe nach der Spielkamera, damit der Schatten zum sichtbaren Baum passt
-        trees_.record(ctx_, cmd, frameIndex_, caster.viewProj, frame.camera.position, treeMotions_,
-                      (TreePass)((int)TreePass::Shadow0 + c));
-        if (frame.dynamicObjects) world_.recordDynamicObjects(cmd, true, frame.dynamicShadowIndices);
+        if (c == ShadowMaps::kCascades - 1) {
+            trees_.recordFarShadow(cmd); // Weitsicht: Bäume nur als einfache Formen
+        } else {
+            // Detailstufe nach der Spielkamera, damit der Schatten zum sichtbaren Baum passt
+            trees_.record(ctx_, cmd, frameIndex_, caster.viewProj, frame.camera.position, treeMotions_,
+                          (TreePass)((int)TreePass::Shadow0 + c));
+            if (frame.dynamicObjects) world_.recordDynamicObjects(cmd, true, frame.dynamicShadowIndices);
+        }
         vkCmdEndRendering(cmd);
         imageBarrier(cmd, shadowMaps_.image(), {
             .from = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
@@ -994,6 +999,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
 
     // Schattenszene dieses Frames (Figuren bewegen sich) – vor dem Rendern
     treeMotions_.set(trees_.treeCount(), frame.treeMotions);
+    trees_.prepareFar(ctx_, frameIndex_, treeMotions_);
     writeLight(env);
     if (frame.dynamicObjects) world_.uploadDynamicObjects(ctx_, frameIndex_, *frame.dynamicObjects);
     if (shadowMode_ == ShadowMode::Ray)
@@ -1083,7 +1089,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // schon vor dem Fragment-Shader weg; das spart dort vor allem die Schattenstrahlen
     sky_.record(cmd);
     trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, frame.camera.position, treeMotions_);
-    trees_.recordFar(ctx_, cmd, frameIndex_, treeMotions_);
+    trees_.recordFar(cmd);
     if (frame.dynamicObjects) world_.recordDynamicObjects(cmd);
     grass_.record(ctx_, cmd, frameIndex_, frame.camera);
     const Frustum frustum(scene.viewProj);

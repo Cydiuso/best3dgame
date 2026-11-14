@@ -13,6 +13,7 @@ class VulkanContext;
 
 // Wofür die Bäume gezeichnet werden. Jeder Durchgang hat einen eigenen Instanz-Buffer, damit spätere Durchgänge
 // desselben Frames ihn nicht überschreiben (je Durchgang höchstens ein Aufruf pro Frame).
+// Die Weitsicht-Kaskade der Shadow Maps zeichnet keine echten Bäume (recordFarShadow), daher nur drei Shadow-Durchgänge.
 enum class TreePass : uint8_t { Main, Probe, Shadow0, Shadow1, Shadow2, Count };
 
 // Zeichnet die Bäume instanziert: pro Frame werden die sichtbaren Bäume bestimmt (Sichtkegel, Entfernung),
@@ -35,8 +36,12 @@ public:
     // Pipelines hängen vom Ziel ab (z. B. MSAA-Stufe) und werden bei dessen Wechsel neu erzeugt.
     // Mit MSAA bekommt das Laub per Alpha-to-Coverage weiche Kanten.
     void createPipelines(VkDevice device, VkPipelineLayout sceneLayout, const TargetFormat& target);
+    // Einmal je Frame vor recordFar/recordFarShadow: welche Bäume gerade bewegt werden (die nicht als Bild/Form)
+    void prepareFar(const VulkanContext& ctx, int frameSlot, const TreeMotionTable& motions);
     // Ferne Bäume als Bild (ein Draw für alle). Erwartet gesetzte SceneConstants und Sets 0/1.
-    void recordFar(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const TreeMotionTable& motions);
+    void recordFar(VkCommandBuffer cmd) const;
+    // Alle Bäume als einfache Formen ins Tiefenbild der Weitsicht-Kaskade (treefarshadow.*, ein Draw)
+    void recordFarShadow(VkCommandBuffer cmd) const;
     // Nur Tiefe für die Shadow Maps (ohne Farbziel, ohne MSAA, mit Tiefenversatz); layout ohne Descriptor-Sets
     void createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat);
     void destroyPipelines(VkDevice device);
@@ -70,8 +75,10 @@ private:
     };
 
     VkPipeline farPipeline_ = VK_NULL_HANDLE;
+    VkPipeline farShadowPipeline_ = VK_NULL_HANDLE;
     GpuBuffer  farTrees_;
     DynamicBuffer farHidden_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
+    VkBuffer   farHiddenFrame_ = VK_NULL_HANDLE; // von prepareFar für diesen Frame
     std::vector<uint8_t> hiddenScratch_;
     int                   gridSide_ = 0;
     float                 gridHalf_ = 0;

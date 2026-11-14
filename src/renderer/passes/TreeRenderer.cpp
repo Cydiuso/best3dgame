@@ -43,6 +43,12 @@ const uint32_t kLeavesFragRtSpv[] = {
 const uint32_t kLeavesFragSmSpv[] = {
 #include "leaves.frag.sm.inc"
 };
+const uint32_t kFarShadowVertSpv[] = {
+#include "treefarshadow.vert.inc"
+};
+const uint32_t kFarShadowFragSpv[] = {
+#include "treefarshadow.frag.inc"
+};
 const uint32_t kFarVertSpv[] = {
 #include "treefar.vert.inc"
 };
@@ -69,6 +75,19 @@ size_t bucketOf(uint32_t model, int lod, Part part) {
     return ((size_t)model * kTreeLodCount + (size_t)lod) * kPartCount + part;
 }
 
+// Ferne Bäume (Bild bzw. Schattenform): Instanzen fest (alle Bäume, TreeRenderer::FarTree), dazu je Frame ein Byte
+// je Baum (ausblenden)
+constexpr uint32_t kFarTreeStride = 32;
+const VkVertexInputBindingDescription kFarBindings[] = {
+    {.binding = 0, .stride = kFarTreeStride, .inputRate = VK_VERTEX_INPUT_RATE_INSTANCE},
+    {.binding = 1, .stride = 1, .inputRate = VK_VERTEX_INPUT_RATE_INSTANCE},
+};
+const VkVertexInputAttributeDescription kFarAttributes[] = {
+    {.location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = 0},
+    {.location = 1, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = 16},
+    {.location = 2, .binding = 1, .format = VK_FORMAT_R8_UINT, .offset = 0},
+};
+
 } // namespace
 
 void TreeRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout, const TargetFormat& target) {
@@ -88,21 +107,12 @@ void TreeRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout
     leafPipeline_ = createGraphicsPipeline(device, desc);
 
     // Ferne Bäume: Instanzen fest (alle Bäume), dazu je Frame ein Byte je Baum (ausblenden)
-    const VkVertexInputBindingDescription farBindings[] = {
-        {.binding = 0, .stride = (uint32_t)sizeof(FarTree), .inputRate = VK_VERTEX_INPUT_RATE_INSTANCE},
-        {.binding = 1, .stride = 1, .inputRate = VK_VERTEX_INPUT_RATE_INSTANCE},
-    };
-    const VkVertexInputAttributeDescription farAttributes[] = {
-        {.location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = 0},
-        {.location = 1, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = 16},
-        {.location = 2, .binding = 1, .format = VK_FORMAT_R8_UINT, .offset = 0},
-    };
     farPipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kFarVertSpv,
         .fragmentSpirv = kFarFragSpv,
         .layout = sceneLayout,
         .target = target,
-        .vertexInput = {farBindings, farAttributes},
+        .vertexInput = {kFarBindings, kFarAttributes},
         .depthTest = true,
         .depthWrite = true,
     });
@@ -123,6 +133,19 @@ void TreeRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layou
     };
     barkShadowPipeline_ = createGraphicsPipeline(device, desc);
     leafShadowPipeline_ = createGraphicsPipeline(device, desc);
+
+    // Weitsicht: alle Bäume als einfache Formen (Daten wie die fernen Bäume)
+    farShadowPipeline_ = createGraphicsPipeline(device, {
+        .vertexSpirv = kFarShadowVertSpv,
+        .fragmentSpirv = kFarShadowFragSpv,
+        .layout = layout,
+        .target = {.depth = depthFormat},
+        .vertexInput = {kFarBindings, kFarAttributes},
+        .depthTest = true,
+        .depthWrite = true,
+        .depthBiasConstant = 1.5f,
+        .depthBiasSlope = 2.0f,
+    });
 }
 
 void TreeRenderer::destroyPipelines(VkDevice device) {
@@ -131,7 +154,9 @@ void TreeRenderer::destroyPipelines(VkDevice device) {
     vkDestroyPipeline(device, barkShadowPipeline_, nullptr);
     vkDestroyPipeline(device, leafShadowPipeline_, nullptr);
     vkDestroyPipeline(device, farPipeline_, nullptr);
+    vkDestroyPipeline(device, farShadowPipeline_, nullptr);
     barkPipeline_ = leafPipeline_ = barkShadowPipeline_ = leafShadowPipeline_ = farPipeline_ = VK_NULL_HANDLE;
+    farShadowPipeline_ = VK_NULL_HANDLE;
 }
 
 void TreeRenderer::destroy(VkDevice device) {
@@ -182,6 +207,7 @@ void TreeRenderer::upload(const VulkanContext& ctx, const TreeData& data) {
     }
 
     // Ferne Bäume: alle fest im GPU-Speicher
+    static_assert(sizeof(FarTree) == kFarTreeStride);
     std::vector<FarTree> far;
     far.reserve(trees_.size());
     for (const TreePlacement& t : trees_) {
@@ -192,16 +218,29 @@ void TreeRenderer::upload(const VulkanContext& ctx, const TreeData& data) {
         farTrees_ = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, std::as_bytes(std::span(far)));
 }
 
-void TreeRenderer::recordFar(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot,
-                             const TreeMotionTable& motions) {
+void TreeRenderer::prepareFar(const VulkanContext& ctx, int frameSlot, const TreeMotionTable& motions) {
+    farHiddenFrame_ = VK_NULL_HANDLE;
     if (!farTrees_.buffer) return;
     // Bewegte Bäume (gefällt, fallend, nachwachsend) nicht als Bild: das zeigte sie aufrecht und ganz
     hiddenScratch_.assign(trees_.size(), 0);
     for (size_t i = 0; i < trees_.size(); ++i)
         if (motions.find(i)) hiddenScratch_[i] = 1;
-    VkBuffer hidden = farHidden_.upload(ctx, frameSlot, std::as_bytes(std::span(hiddenScratch_)));
+    farHiddenFrame_ = farHidden_.upload(ctx, frameSlot, std::as_bytes(std::span(hiddenScratch_)));
+}
+
+void TreeRenderer::recordFar(VkCommandBuffer cmd) const {
+    if (!farHiddenFrame_) return;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, farPipeline_);
-    const VkBuffer buffers[] = {farTrees_.buffer, hidden};
+    const VkBuffer buffers[] = {farTrees_.buffer, farHiddenFrame_};
+    const VkDeviceSize offsets[] = {0, 0};
+    vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
+    vkCmdDraw(cmd, 6, (uint32_t)trees_.size(), 0, 0);
+}
+
+void TreeRenderer::recordFarShadow(VkCommandBuffer cmd) const {
+    if (!farHiddenFrame_) return;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, farShadowPipeline_);
+    const VkBuffer buffers[] = {farTrees_.buffer, farHiddenFrame_};
     const VkDeviceSize offsets[] = {0, 0};
     vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
     vkCmdDraw(cmd, 6, (uint32_t)trees_.size(), 0, 0);

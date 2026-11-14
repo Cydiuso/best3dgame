@@ -131,7 +131,8 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
                (treefar.*, alle Bäume fest im GPU-Speicher). CloudRenderer: volumetrische Wolken in 1/4 Auflösung
                (clouds.frag, zwischen den Durchgängen), tiefenrichtig ins Bild gemischt (cloudcomposite.frag);
                Wolkenschatten über sunVisibility() (common.glsl cloudShade)
-  lighting/    ShadowScene (BLAS/TLAS, Raytracing-Schatten), ShadowMaps (3 Kaskaden, ohne Raytracing),
+  lighting/    ShadowScene (BLAS/TLAS, Raytracing-Schatten), ShadowMaps (3 Kaskaden bis ~130 m + Weitsicht bis
+               ~500 m mit Bäumen als Kegel/Ellipsoid, treefarshadow.*; ohne Raytracing),
                Wasser: SSR aus SceneCopy (zweiter Durchgang), Rückfall ReflectionProbe (Würfeltextur mit Tiefe am
                Teich, Strahl wird durch sie verfolgt); Stufen Reflections::High/Simple/Off (Optionen)
   overlay/     Overlay (2D-Text/Rechtecke), Font (Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)

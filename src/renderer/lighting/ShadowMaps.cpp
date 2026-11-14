@@ -13,8 +13,9 @@ namespace {
 // Muss zu ShadowCascades in shaders/shadow.glsl passen
 struct Uniforms {
     float cascade[ShadowMaps::kCascades][16];
-    float texel[4];   // xyz = Pixelgröße der Kaskaden in m, w = 1 / Größe der Ebene
-    float uvScale[4]; // xyz = genutzter Anteil der Ebene je Kaskade (Ecke bei 0,0)
+    float texel[ShadowMaps::kCascades];   // Pixelgröße der Kaskaden in m
+    float uvScale[ShadowMaps::kCascades]; // genutzter Anteil der Ebene je Kaskade (Ecke bei 0,0)
+    float info[4];                        // x = 1 / Größe der Ebene in Pixeln
 };
 
 // So weit über die Kugel einer Kaskade hinaus (Richtung Sonne) werden Schattenwerfer erfasst: hohe Bäume außerhalb
@@ -251,6 +252,6 @@ void ShadowMaps::update(int slot, const Camera& camera, float aspect, const Vec3
         u.texel[c] = texel_[c];
         u.uvScale[c] = (float)kResolution[c] / (float)kSize;
     }
-    u.texel[3] = 1.0f / (float)kSize;
+    u.info[0] = 1.0f / (float)kSize;
     memcpy(slots_[slot].mapped, &u, sizeof u);
 }

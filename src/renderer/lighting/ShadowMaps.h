@@ -14,25 +14,28 @@ struct Camera;
 // Sonnenschatten ohne Raytracing: die Szene wird aus Sicht der Sonne als Tiefenbild gezeichnet; ein Punkt liegt im
 // Schatten, wenn dort etwas näher an der Sonne ist (shaders/shadow.glsl, MAP_SHADOWS).
 //
-// Drei "Kaskaden" (Ebenen eines Bild-Arrays): jede deckt einen Abschnitt des Sichtkegels ab – nah ein kleiner
-// Bereich (scharf), fern ein großer (grob). Jede Kaskade ist eine Kugel um ihren Abschnitt, auf das Pixelraster
+// Vier "Kaskaden" (Ebenen eines Bild-Arrays): jede deckt einen Abschnitt des Sichtkegels ab – nah ein kleiner
+// Bereich (scharf), fern ein großer (grob). Die letzte (bis kSplits[3]) ist die Weitsicht: darin steht jeder Baum nur
+// als einfache Form (Kegel bzw. Ellipsoid, treefarshadow.*) – so werfen auch ferne Bäume Schatten, und die Grenze
+// der fein gezeichneten Schatten bei 130 m fällt nicht als Kante auf. Jede Kaskade ist eine Kugel um ihren Abschnitt, auf das Pixelraster
 // eingerastet, damit die Schattenkanten beim Bewegen nicht flimmern. Die nahe Kaskade wird jedes Frame neu
-// gezeichnet, mittlere und ferne abwechselnd (Renderer).
+// gezeichnet, die anderen abwechselnd (Renderer).
 //
 // Die Bäume stehen darin still (ohne Wind, tree.vert mit -DSHADOW_CASTER) – sonst wanderten die Schattenkanten mit
 // jedem Windstoß um einzelne Pixel und flimmerten.
 //
-// Leistung: Ebenen zu 2048² (48 MB bei 32 Bit). Die nahe Kaskade nutzt die ganze Ebene (~1,5 cm pro Pixel), mittlere
-// und ferne nur eine Ecke von 1024² (~10 bzw. ~40 cm) – teuer ist das Zeichnen der vielen übereinanderliegenden
+// Leistung: Ebenen zu 2048² (64 MB bei 32 Bit). Die nahe Kaskade nutzt die ganze Ebene (~1,5 cm pro Pixel), mittlere
+// und ferne nur eine Ecke von 1024² (~10 bzw. ~40 cm), die Weitsicht wieder die ganze (~70 cm; billig, nur ein Draw
+// mit einem Viereck je Baum) – teuer ist das Zeichnen der vielen übereinanderliegenden
 // Laubkarten, und das wächst mit der Pixelzahl. Gezeichnet
 // werden nur Bäume und Figuren (Gelände wirft keine Schatten – Hügel sind über ihre Neigung schon dunkler; das spart
 // den größten Teil der Geometrie).
 class ShadowMaps {
 public:
-    static constexpr int      kCascades = 3;
+    static constexpr int      kCascades = 4;
     static constexpr uint32_t kSize = 2048;                                // Pixel je Kante einer Ebene
-    static constexpr uint32_t kResolution[kCascades] = {2048, 1024, 1024}; // genutzte Ecke je Kaskade (Pixel)
-    static constexpr float    kSplits[kCascades] = {10.0f, 35.0f, 130.0f}; // Ende der Kaskaden (m vor der Kamera)
+    static constexpr uint32_t kResolution[kCascades] = {2048, 1024, 1024, 2048}; // genutzte Ecke je Kaskade (Pixel)
+    static constexpr float    kSplits[kCascades] = {10.0f, 35.0f, 130.0f, 500.0f}; // Ende der Kaskaden (m vor der Kamera)
     static constexpr int      kSlots = 2;                                  // Frames in Flight (Uniform je Frame)
 
     void init(const VulkanContext& ctx, VkFormat depthFormat);

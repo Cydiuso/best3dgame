@@ -41,13 +41,17 @@ float sunVisibilityRaw(vec3 p, vec3 n, float tMin) {
     return rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
 }
 #elif defined(MAP_SHADOWS)
-// Sonnenschatten per Shadow Maps (src/renderer/lighting/ShadowMaps.h): drei Tiefenbilder aus Sicht der Sonne ("Kaskaden"),
-// nah fein, fern grob. Muss zu ShadowMaps::Uniforms passen.
+// Sonnenschatten per Shadow Maps (src/renderer/lighting/ShadowMaps.h): vier Tiefenbilder aus Sicht der Sonne
+// ("Kaskaden"), nah fein, fern grob; die letzte (Weitsicht) enthält Bäume nur als einfache Formen.
+// Muss zu ShadowMaps::Uniforms passen.
+const int kCascadeCount = 4;
+const int kFineCascades = 3; // Kaskaden mit echten Bäumen; danach nur die Weitsicht
 layout(set = 1, binding = 0) uniform sampler2DArrayShadow uShadowMap;
 layout(set = 1, binding = 1) uniform ShadowCascades {
-    mat4 cascade[3]; // Welt -> Tiefenbild (xy: -1..1, z: 0 = zur Sonne hin .. 1)
-    vec4 texel;      // xyz = Kantenlänge eines Pixels der Kaskade in m, w = 1 / Größe der Ebene in Pixeln
-    vec4 uvScale;    // xyz = genutzter Anteil der Ebene (die Kaskade liegt in der Ecke bei 0,0)
+    mat4 cascade[kCascadeCount]; // Welt -> Tiefenbild (xy: -1..1, z: 0 = zur Sonne hin .. 1)
+    vec4 texel;   // Kantenlänge eines Pixels je Kaskade in m
+    vec4 uvScale; // genutzter Anteil der Ebene je Kaskade (die Kaskade liegt in der Ecke bei 0,0)
+    vec4 info;    // x = 1 / Größe der Ebene in Pixeln
 } uCascades;
 
 // Lage von q in Kaskade c: xy = Bildkoordinate in der Ebene, z = Tiefe, w = Abstand zum Rand der Kaskade (0..0,5).
@@ -57,33 +61,48 @@ vec4 cascadeCoords(int c, vec3 q, float marginTexel) {
     vec2 uv = s.xy * 0.5 + 0.5; // 0..1 innerhalb der Kaskade
     float scale = uCascades.uvScale[c];
     float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-    bool inside = edge >= marginTexel * uCascades.texel.w / scale && s.z >= 0.0 && s.z <= 1.0;
+    bool inside = edge >= marginTexel * uCascades.info.x / scale && s.z >= 0.0 && s.z <= 1.0;
     return vec4(uv * scale, s.z, inside ? edge : -1.0); // uv in die Ecke der Ebene
 }
 
-// 1 = Sonne sichtbar, 0 = im Schatten (weiche Kante aus mehreren Vergleichen). Wie beim Raytracing beginnt der
-// Test erst tMin vom Punkt entfernt Richtung Sonne; dazu ein kleiner Versatz entlang der Normalen gegen
-// Streifen auf schrägen Flächen ("Shadow Acne").
-float sunVisibilityRaw(vec3 p, vec3 n, float tMin) {
+// Sonne bei p laut Kaskade c (x: 1 = sichtbar), y = Abstand zum Rand der Kaskade (< 0: p liegt nicht darin).
+// 3x3 Vergleiche im Pixelabstand, jeder davon bilinear gefiltert (2x2): Kante gleichmäßig weich über ~4 Pixel.
+// Breiter als nötig für die Schärfe, aber so ändert sich der Wert kaum, wenn die Sonne wandert und das Pixelraster
+// sich mitdreht (sonst unruhige Kanten). Wie beim Raytracing beginnt der Test erst tMin vom Punkt entfernt Richtung
+// Sonne; dazu ein kleiner Versatz entlang der Normalen gegen Streifen auf schrägen Flächen ("Shadow Acne").
+vec2 cascadeLit(int c, vec3 p, vec3 n, float tMin) {
     vec3 l = scene.sunDir.xyz;
-    for (int c = 0; c < 3; ++c) {
-        float texel = uCascades.texel[c];
-        vec3 q = p + l * tMin + n * (dot(n, l) >= 0.0 ? 1.5 : -1.5) * texel;
-        // Liegt der Punkt in dieser Kaskade? Sonst die nächste, gröbere.
-        vec4 s = cascadeCoords(c, q, 2.0);
-        if (s.w < 0.0) continue;
-        // 3x3 Vergleiche im Pixelabstand, jeder davon bilinear gefiltert (2x2): Kante gleichmäßig weich über ~4 Pixel.
-        // Breiter als nötig für die Schärfe, aber so ändert sich der Wert kaum, wenn die Sonne wandert und das
-        // Pixelraster sich mitdreht (sonst unruhige Kanten)
-        float d = uCascades.texel.w;
-        float lit = 0.0;
-        for (int y = -1; y <= 1; ++y)
-            for (int x = -1; x <= 1; ++x)
-                lit += texture(uShadowMap, vec4(s.xy + vec2(x, y) * d, float(c), s.z));
-        lit *= 1.0 / 9.0;
-        // Am Rand der letzten Kaskade weich in volle Sonne übergehen statt hart abzubrechen
-        if (c == 2) lit = mix(lit, 1.0, smoothstep(0.08, 0.0, s.w));
-        return lit;
+    float texel = uCascades.texel[c];
+    vec3 q = p + l * tMin + n * (dot(n, l) >= 0.0 ? 1.5 : -1.5) * texel;
+    vec4 s = cascadeCoords(c, q, 2.0);
+    if (s.w < 0.0) return vec2(1.0, -1.0);
+    float d = uCascades.info.x;
+    float lit = 0.0;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x)
+            lit += texture(uShadowMap, vec4(s.xy + vec2(x, y) * d, float(c), s.z));
+    return vec2(lit * (1.0 / 9.0), s.w);
+}
+
+// Weitsicht-Kaskade am Rand weich in volle Sonne übergehen lassen statt hart abzubrechen
+float fadeLastCascade(vec2 lit) { return mix(lit.x, 1.0, smoothstep(0.08, 0.0, lit.y)); }
+
+// Am Rand der letzten feinen Kaskade (echte Bäume) in die Weitsicht (einfache Formen) überblenden: die Schatten
+// ändern dort ihre Form – sanft über ein Stück statt an einer Linie
+const float kFineBlend = 0.06; // Anteil der Kaskade (Abstand zum Rand)
+
+// 1 = Sonne sichtbar, 0 = im Schatten (weiche Kante aus mehreren Vergleichen)
+float sunVisibilityRaw(vec3 p, vec3 n, float tMin) {
+    for (int c = 0; c < kCascadeCount; ++c) {
+        vec2 lit = cascadeLit(c, p, n, tMin);
+        if (lit.y < 0.0) continue; // nicht in dieser Kaskade: die nächste, gröbere
+        if (c == kCascadeCount - 1) return fadeLastCascade(lit);
+        if (c == kFineCascades - 1 && lit.y < kFineBlend) {
+            vec2 far = cascadeLit(kCascadeCount - 1, p, n, tMin);
+            float farLit = far.y < 0.0 ? 1.0 : fadeLastCascade(far);
+            return mix(farLit, lit.x, smoothstep(0.0, kFineBlend, lit.y));
+        }
+        return lit.x;
     }
     return 1.0;
 }
@@ -96,8 +115,8 @@ float sunVisibilityRaw(vec3 p, vec3 n, float tMin) {
 const float kLeafShadowRadius = 0.4; // m
 float sunVisibilitySoftRaw(vec3 p, vec3 n, float tMin) {
     vec3 l = scene.sunDir.xyz;
-    const int order[3] = int[3](1, 0, 2);
-    for (int i = 0; i < 3; ++i) {
+    const int order[kCascadeCount] = int[kCascadeCount](1, 0, 2, 3);
+    for (int i = 0; i < kCascadeCount; ++i) {
         int c = order[i];
         float texel = uCascades.texel[c];
         float radiusTexel = max(kLeafShadowRadius / texel, 1.0);
@@ -105,14 +124,14 @@ float sunVisibilitySoftRaw(vec3 p, vec3 n, float tMin) {
         vec4 s = cascadeCoords(c, q, radiusTexel + 1.0);
         if (s.w < 0.0) continue;
         // Mitte und 8 Punkte auf einem Ring; jede Abfrage ist selbst bilinear gefiltert
-        float r = radiusTexel * uCascades.texel.w;
+        float r = radiusTexel * uCascades.info.x;
         float lit = texture(uShadowMap, vec4(s.xy, float(c), s.z));
         for (int k = 0; k < 8; ++k) {
             float a = float(k) * 0.7853982 + 0.39; // 45°-Schritte, etwas gedreht gegen Ausrichtung am Raster
             lit += texture(uShadowMap, vec4(s.xy + vec2(cos(a), sin(a)) * r, float(c), s.z));
         }
         lit /= 9.0;
-        if (c == 2) lit = mix(lit, 1.0, smoothstep(0.08, 0.0, s.w));
+        if (c == kCascadeCount - 1) lit = mix(lit, 1.0, smoothstep(0.08, 0.0, s.w));
         return lit;
     }
     return 1.0;

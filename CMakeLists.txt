@@ -29,7 +29,7 @@ set(SHADERS
   tree.vert    bark.frag      leaves.frag   treefar.vert   treefar.frag
   grass.vert   grass.frag
   hud.vert     hud.frag
-  treeshadow.frag
+  treeshadow.frag  treefarshadow.vert  treefarshadow.frag
   particle.vert  particle.frag
   clouds.vert    clouds.frag    cloudcomposite.frag
 )
