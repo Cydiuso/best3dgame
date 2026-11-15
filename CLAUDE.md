@@ -149,7 +149,9 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                Teich; Flüsse mit fallendem Spiegel, Bett und Böschung; erzeugt vom größten zum kleinsten, ein Lauf, der einen
                vorhandenen Fluss erreicht, mündet dort spitz (Winkel nach Größenverhältnis) – Flüsse kreuzen sich nie, der
                Hauptfluss wird danach breiter (w² = w1² + w2²), das Mündungsziel zeichnet das Wasser (outranks); jedes Flussbett
-               in Reichweite senkt das Gelände (Minimum), den Damm setzt nur der nächste; Wassernetz aller Gewässer + WaterSurface je
+               in Reichweite senkt das Gelände (Minimum), den Damm setzt nur der nächste;
+               Flussbett mindestens kMinBedHalf breit (2,6 m > Gelände-Raster 2,5 m, sonst verschwinden Bäche fleckweise
+               unter dem gezeichneten Gelände); Zuflüsse legen sich auf den letzten 25 m auf den Spiegel des Hauptflusses; Wassernetz aller Gewässer + WaterSurface je
                Gewässer in Terrain::buildWaterMesh, Strömung in der Vertex-Normale -> water.frag Flow-Map; an Mündungen in Seen
                (wie UE-Water-Übergangsmaterialien) senkt sich der Spiegel schon in den Flussdaten auf 25 m auf Seehöhe
                (kMouthCalm), die Strömung läuft aus, gleiche Wellenphasen (River::originX/Z), planare Spiegelung weich

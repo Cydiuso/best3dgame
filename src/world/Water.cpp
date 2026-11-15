@@ -39,7 +39,7 @@ float Lake::shoreBand() const { return std::clamp(radius * 0.25f, 6.0f, 35.0f); 
 float River::bankReach() const {
     float widest = 0;
     for (const RiverNode& n : nodes) widest = std::max(widest, n.width);
-    return widest * 0.5f + 3.0f + std::min(20.0f, widest * 0.8f + 6.0f);
+    return bedHalfWidth(widest) + 3.0f + std::min(20.0f, widest * 0.8f + 6.0f);
 }
 
 // Ein See im Gelände h: Umland zum Ufer hin einebnen, Mulde graben. nearLake: (x, z) liegt im See oder im
@@ -282,6 +282,18 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                 }
         }
         for (RiverNode& n : river.nodes) n.level = std::max(n.level, floor);
+        // Mündung in einen Fluss: auf den letzten kMouthCalm m legt sich der Spiegel auf den des Hauptflusses (sonst
+        // stünde das Wasser des Zuflusses über dessen Böschung, die das Gelände tiefer legt)
+        if (targetRiver && arrived) {
+            float fromEnd = 0;
+            for (size_t i = river.nodes.size(); i-- > 0;) {
+                if (i + 1 < river.nodes.size())
+                    fromEnd += std::hypot(river.nodes[i + 1].x - river.nodes[i].x, river.nodes[i + 1].z - river.nodes[i].z);
+                if (fromEnd >= kMouthCalm) break;
+                RiverNode& n = river.nodes[i];
+                n.level = floor + (n.level - floor) * smoothstep(0.0f, kMouthCalm, fromEnd);
+            }
+        }
         // Mündung in einen See: auf den letzten kMouthCalm m legt sich der Spiegel auf den des Sees (in den Daten, nicht
         // nur im Wassernetz – sonst läge das Bett im Gelände höher als das Wasser). Fällt weiter nie an: Spiegel und
         // Abstand nehmen beide zum See hin ab
@@ -420,9 +432,9 @@ float WaterSystem::carve(float x, float z, float h) const {
     float lowest = h;
     for (int k = 0; k < count; ++k) {
         const RiverHit& hit = hits[k];
-        const float half = hit.width * 0.5f, L = hit.level, reach = hit.river->bankReach();
+        const float half = bedHalfWidth(hit.width), L = hit.level, reach = hit.river->bankReach();
         if (hit.distance >= reach) continue;
-        if (!nearest || hit.distance - half < nearest->distance - nearest->width * 0.5f) nearest = &hit;
+        if (!nearest || hit.distance - half < nearest->distance - bedHalfWidth(nearest->width)) nearest = &hit;
         if (hit.distance < half) {
             // Bett: in der Mitte am tiefsten (Parabel), am Rand auf Höhe des Spiegels
             const float u = hit.distance / half;
@@ -437,7 +449,7 @@ float WaterSystem::carve(float x, float z, float h) const {
     // Damm, wo das Gelände tiefer liegt als der Spiegel (sonst liefe das Wasser aus) – nicht am See und nicht im oder
     // am Wasser eines anderen Flusses (Mündung): dort stünde er als Wall im Wasser
     if (nearest) {
-        const float half = nearest->width * 0.5f;
+        const float half = bedHalfWidth(nearest->width);
         if (nearest->distance >= half && nearest->distance < half + 2.5f && !nearLake &&
             !nearOtherRiver(x, z, nearest->river, 3.0f))
             h = std::max(h, nearest->level + 0.2f);
@@ -456,7 +468,7 @@ float WaterSystem::levelAt(float x, float z) const {
     }
     if (!cell->segments.empty()) {
         const RiverHit hit = nearestRiver(x, z);
-        if (hit.river && hit.distance < hit.width * 0.5f + 2.0f) level = std::max(level, hit.level);
+        if (hit.river && hit.distance < bedHalfWidth(hit.width) + 2.0f) level = std::max(level, hit.level);
     }
     return level;
 }
@@ -488,7 +500,7 @@ float WaterSystem::shoreDistance(float x, float z) const {
     }
     if (!cell->segments.empty()) {
         const RiverHit hit = nearestRiver(x, z);
-        if (hit.river) best = std::min(best, hit.distance - hit.width * 0.5f);
+        if (hit.river) best = std::min(best, hit.distance - bedHalfWidth(hit.width));
     }
     return best;
 }
@@ -504,7 +516,7 @@ bool WaterSystem::nearOtherRiver(float x, float z, const River* self, float marg
         const RiverNode &a = river.nodes[s.node], &b = river.nodes[s.node + 1];
         const float ex = b.x - a.x, ez = b.z - a.z, len2 = ex * ex + ez * ez;
         const float t = len2 > 0 ? std::clamp(((x - a.x) * ex + (z - a.z) * ez) / len2, 0.0f, 1.0f) : 0.0f;
-        if (std::hypot(x - a.x - ex * t, z - a.z - ez * t) < (a.width + (b.width - a.width) * t) * 0.5f + margin)
+        if (std::hypot(x - a.x - ex * t, z - a.z - ez * t) < bedHalfWidth(a.width + (b.width - a.width) * t) + margin)
             return true;
     }
     return false;
@@ -515,7 +527,7 @@ bool WaterSystem::nearOtherRiver(float x, float z, const River* self, float marg
 // Ende zu gehen ginge schief: ein Fluss ist an der Mündung oft breiter als das Stück des Hauptflusses dort)
 bool WaterSystem::outranks(const River& a, const River& b) const { return &a < &b; }
 
-bool WaterSystem::insideOtherWater(float x, float z, const River* self, bool lakes) const {
+bool WaterSystem::insideOtherWater(float x, float z, const River* self, bool lakes, float margin) const {
     const Cell* cell = cellAt(x, z);
     if (!cell) return false;
     if (lakes)
@@ -530,7 +542,7 @@ bool WaterSystem::insideOtherWater(float x, float z, const River* self, bool lak
         const RiverNode &a = river.nodes[s.node], &b = river.nodes[s.node + 1];
         const float ex = b.x - a.x, ez = b.z - a.z, len2 = ex * ex + ez * ez;
         const float t = len2 > 0 ? std::clamp(((x - a.x) * ex + (z - a.z) * ez) / len2, 0.0f, 1.0f) : 0.0f;
-        if (std::hypot(x - a.x - ex * t, z - a.z - ez * t) < (a.width + (b.width - a.width) * t) * 0.5f - 0.5f)
+        if (std::hypot(x - a.x - ex * t, z - a.z - ez * t) < bedHalfWidth(a.width + (b.width - a.width) * t) + margin)
             return true;
     }
     return false;
@@ -539,7 +551,7 @@ bool WaterSystem::insideOtherWater(float x, float z, const River* self, bool lak
 void WaterSystem::flowAt(float x, float z, float& dirX, float& dirZ, float& speed) const {
     dirX = dirZ = speed = 0;
     const RiverHit hit = nearestRiver(x, z);
-    if (!hit.river || hit.distance > hit.width * 0.5f + 1.0f) return;
+    if (!hit.river || hit.distance > bedHalfWidth(hit.width) + 1.0f) return;
     dirX = hit.dirX;
     dirZ = hit.dirZ;
     // Schneller, wo der Spiegel stärker fällt; Bäche plätschern, große Flüsse ziehen gemächlich

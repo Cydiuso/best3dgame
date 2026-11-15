@@ -203,6 +203,8 @@ MeshData Terrain::buildShadowMesh() const {
     return mesh;
 }
 
+static_assert(kMinBedHalf > Terrain::kDetailSpacing, "Bachbett muss breiter sein als das Gelände-Raster");
+
 MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
     // Je Gewässer ein Gitter auf Höhe des Spiegels; water.vert hebt und senkt es mit den Windwellen. Es ragt etwas
     // unter das Ufer, das Gelände verdeckt den Rest (auch dort, wo ein Wellenberg kurz übers Ufer schwappt).
@@ -319,7 +321,7 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
                 const float cx = a.x + (b.x - a.x) * t, cz = a.z + (b.z - a.z) * t;
                 const float level = a.level + (b.level - a.level) * t, width = a.width + (b.width - a.width) * t;
                 Vec3 dir = normalize(da * (1.0f - t) + db * t);
-                const float half = width * 0.5f + 1.5f;
+                const float half = bedHalfWidth(width) + 1.5f; // über das Bett hinaus (reicht unter die Böschung)
                 // Tief im See: hier kein eigenes Wasser. Am Seeufer und in einem anderen Fluss bleibt die Reihe und wird je
                 // Punkt verworfen (sonst fehlte bei schräg mündendem Fluss ein Keil Wasser zwischen den Flächen)
                 float centerLake = 0;
@@ -337,7 +339,7 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
                     const float u = -half + 2.0f * half * (float)c / (float)columns;
                     const float x = cx - dir.z * u, z = cz + dir.x * u;
                     // Mitte schnell, zum Ufer langsamer (künstlerisch, keine Simulation)
-                    const float centre = std::clamp(1.0f - std::abs(u) / std::max(0.5f, width * 0.5f), 0.0f, 1.0f);
+                    const float centre = std::clamp(1.0f - std::abs(u) / bedHalfWidth(width), 0.0f, 1.0f);
                     float y = level, flow = speed * (0.2f + 0.8f * smoothstep(0.0f, 1.0f, centre));
                     // Mündung in einen See (wie die Übergangsmaterialien im Water-Plugin der Unreal Engine): der Spiegel
                     // liegt dort schon in den Flussdaten auf Seehöhe (WaterSystem::build), hier kommt die Strömung zur
@@ -355,9 +357,9 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
                         if (shore < 5.0f) y = lakeLevel;
                         if (shore < -1.5f) keep = 0.0f; // Seefläche reicht bis +4 m: dazwischen überlappen beide gleich
                     }
-                    // Im Wasser eines größeren Flusses (Mündung): dort zeichnet der (insideOtherWater zählt ab 0,5 m
-                    // innerhalb seines Ufers, sein Band reicht 1,5 m darüber hinaus: dazwischen überlappen beide)
-                    if (water_.insideOtherWater(x, z, &river, false)) keep = 0.0f;
+                    // Im Wasser des Flusses, in den er mündet: dort zeichnet der. Bis an dessen Bettrand (sein Band reicht
+                    // 1,5 m darüber, die Grenze zwischen den Punkten liegt sicher davor) – sonst läge ein Keil darüber
+                    if (water_.insideOtherWater(x, z, &river, false, 0.0f)) keep = 0.0f;
                     const float depth = std::clamp(y - heightAt(x, z), -1.0f, 8.0f);
                     mesh.vertices.push_back({.position = {x, y, z},
                                              .normal = {dir.x * flow, keep, dir.z * flow},

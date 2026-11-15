@@ -29,6 +29,12 @@ struct Lake {
     float shoreBand() const;           // Breite des eingeebneten Ufers außerhalb der Uferlinie (m)
 };
 
+// Halbe Breite des Flussbetts mindestens so groß, dass das Gelände-Raster (Terrain::kDetailSpacing, 2,5 m) die Rinne
+// abbildet – sonst spannt sich das gezeichnete Gelände über einen schmalen Bach, und sein Wasser schaut nur fleckweise
+// heraus. Schmale Bäche bekommen so ein flaches, breiteres Bett (das Wasser darin ist entsprechend breit)
+constexpr float kMinBedHalf = 2.6f; // m
+inline float bedHalfWidth(float width) { return width * 0.5f > kMinBedHalf ? width * 0.5f : kMinBedHalf; }
+
 struct RiverNode {
     float x = 0, z = 0;
     float width = 0; // m, Wasserfläche
@@ -67,7 +73,8 @@ public:
     float shoreDistance(float x, float z) const;
     // Liegt (x, z) in einem See oder in einem Fluss, der Vorrang vor self hat (das Mündungsziel, siehe outranks)? Mündungen und
     // Kreuzungen: dort zeichnet nur das größere Gewässer Wasser
-    bool insideOtherWater(float x, float z, const River* self, bool lakes = true) const; // lakes: Seen mitzählen
+    // lakes: Seen mitzählen; margin: so weit (m) über das Flussbett hinaus zählt es noch (negativ: erst innerhalb)
+    bool insideOtherWater(float x, float z, const River* self, bool lakes = true, float margin = -0.5f) const;
     // Abstand (m) zum Ufer des nächsten Sees (darin negativ) und dessen Spiegel; ohne See in der Nähe ein großer Wert
     float lakeShore(float x, float z, float& level) const;
     // Fließrichtung (normiert, x/z) und Geschwindigkeit (m/s) an (x, z); 0 außerhalb von Flüssen
