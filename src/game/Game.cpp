@@ -110,6 +110,8 @@ int Game::run(const GameOptions& options) {
                              .clouds = cloudQuality_, .shafts = shafts_, .vsync = options.vsync});
     msaa_ = renderer_.msaaSamples();
     loadWorld(kLocalSeed, options.testWorld); // Hintergrund fürs Menü und lokales Spiel
+    // Testläufe zeigen im Menü immer dieselben Orte (Vorher/Nachher vergleichbar), sonst jedes Mal andere
+    if (options.maxFrames == 0) menuRandom_ = Random(std::random_device{}());
     // Testläufe sind stumm (laufen nebenher), außer mit --sound; --audio-out nimmt stattdessen auf
     audio_.init(options.maxFrames == 0 || options.sound, options.audioOut, (float)volume_ / 100.0f);
 
@@ -204,6 +206,8 @@ int Game::run(const GameOptions& options) {
         advanceClouds(clock_, serverTime, worldSeed_, dt); // wie der Server, bis der nächste Snapshot sie stellt
         const Wind wind = wind_.at(clock_, serverTime);
 
+        if (screen_ == Screen::MainMenu || screen_ == Screen::HostWorlds || screen_ == Screen::Connecting)
+            updateMenuSpot(); // vor den Menüs: die Abblende liegt unter der Oberfläche
         Camera camera = menuCamera();
         switch (screen_) {
         case Screen::MainMenu:

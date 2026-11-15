@@ -97,13 +97,82 @@ bool project(const Mat4& viewProj, const Vec3& p, float width, float height, flo
 
 float Game::uiScale() const { return (float)std::max(1, window_.clientHeight() / 540); }
 
-Camera Game::menuCamera() const {
-    // langsamer Rundblick von der Lichtung in der Mitte
-    Camera cam;
-    cam.position = {0, world_->terrain().heightAt(0, 0) + kPlayerEyeHeight + 0.6f, 0};
-    cam.yaw = time_ * 0.05f + 2.4f;
-    cam.pitch = -0.04f;
-    return cam;
+Camera Game::menuCamera() const { return menuSpot_; }
+
+// Sichtweite in m von eye in Richtung yaw (waagerecht), bis das Gelände die Sichtlinie überragt; höchstens maxDistance.
+// Bäume zählen nicht – nur Hügel und Berge sollen den Blick nicht gleich vor der Nase versperren.
+static float terrainSightDistance(const Terrain& terrain, const Vec3& eye, float yaw, float maxDistance) {
+    const Vec3 dir = forwardFromYawPitch(yaw, 0);
+    for (float d = 4.0f; d < maxDistance; d *= 1.15f) // Schritte wachsen mit der Entfernung
+        if (terrain.heightAt(eye.x + dir.x * d, eye.z + dir.z * d) > eye.y) return d;
+    return maxDistance;
+}
+
+void Game::pickMenuSpot() {
+    // Zufälliger Ort im Tal: nicht im Teich, nicht am steilen Hang, nicht im Stamm; Blick in die Richtung mit der
+    // weitesten freien Sicht (von 8 zufällig gedrehten). Wer weit sieht, wird genommen, sonst der beste Versuch.
+    constexpr float kRange = 600.0f;       // m um die Mitte (dort liegen Wald, Wiesen und der Teich)
+    constexpr float kGoodSight = 250.0f;   // m, ab hier ist der Blick gut genug
+    const Terrain& terrain = world_->terrain();
+    Camera best;
+    float bestSight = -1;
+    for (int attempt = 0; attempt < 40 && bestSight < kGoodSight; ++attempt) {
+        const Vec3 feet{menuRandom_.range(-kRange, kRange), 0, menuRandom_.range(-kRange, kRange)};
+        if (terrain.isUnderWater(feet.x, feet.z) || terrain.normalAt(feet.x, feet.z, 2.0f).y < 0.85f) continue; // ~32°
+        // Bäume in der Nähe: steht die Kamera in einer Krone, Ort verwerfen; sonst merken, wo sie den Blick versperren
+        // (einmal über alle Bäume je Versuch – nur beim Ortswechsel, nicht pro Frame)
+        constexpr float kNear = 25.0f; // m
+        std::vector<Vec3> nearTrees;   // x, z, Kronenradius
+        bool insideCrown = false;
+        for (const Tree& t : world_->trees()) {
+            const float dx = t.x - feet.x, dz = t.z - feet.z;
+            if (std::abs(dx) > kNear || std::abs(dz) > kNear) continue;
+            const float d = std::hypot(dx, dz);
+            if (d < t.crownRadius + 1.5f) insideCrown = true;
+            if (d < kNear) nearTrees.push_back({t.x, t.z, t.crownRadius});
+        }
+        if (insideCrown) continue;
+        const Vec3 eye{feet.x, terrain.heightAt(feet.x, feet.z) + kPlayerEyeHeight + 0.6f, feet.z};
+        const float yaw0 = menuRandom_.range(0, 2 * kPi);
+        for (int i = 0; i < 8; ++i) {
+            const float yaw = yaw0 + (float)i * (2 * kPi / 8);
+            float sight = terrainSightDistance(terrain, eye, yaw, 2000.0f);
+            // Ein naher Baum mitten im Bild (Krone bis ~15° neben der Blickachse) verkürzt die Sicht auf seinen Abstand
+            const Vec3 dir = forwardFromYawPitch(yaw, 0);
+            for (const Vec3& t : nearTrees) {
+                const float dx = t.x - eye.x, dz = t.y - eye.z;
+                const float along = dx * dir.x + dz * dir.z, across = std::abs(dx * dir.z - dz * dir.x);
+                if (along > 0 && across < t.z + along * 0.27f) sight = std::min(sight, along);
+            }
+            if (sight <= bestSight) continue;
+            bestSight = sight;
+            best.position = eye;
+            best.yaw = yaw;
+            best.pitch = -0.04f; // leicht nach unten, damit Boden und Horizont im Bild sind
+        }
+    }
+    if (bestSight < 0) best.position = {0, terrain.heightAt(0, 0) + kPlayerEyeHeight + 0.6f, 0}; // Notfall: Lichtung
+    menuSpot_ = best;
+}
+
+void Game::updateMenuSpot() {
+    // Stillstehende Ansicht, alle kMenuSpotSeconds ein neuer Ort; dazwischen kurz abblenden (verdeckt auch das
+    // Nachladen von Gras und Schatten nach dem Sprung)
+    constexpr float kMenuSpotSeconds = 20.0f, kFade = 0.8f; // s
+    if (menuSpotWorld_ != world_.get()) { // neue Welt (oder Start): sofort ein Ort, ohne Aufblenden
+        menuSpotWorld_ = world_.get();
+        pickMenuSpot();
+        menuSpotSince_ = time_ - kFade;
+    } else if (time_ - menuSpotSince_ >= kMenuSpotSeconds) {
+        pickMenuSpot();
+        menuSpotSince_ = time_;
+    }
+    const float t = time_ - menuSpotSince_;
+    const float dark = std::clamp(std::max(1.0f - t / kFade, 1.0f - (kMenuSpotSeconds - t) / kFade), 0.0f, 1.0f);
+    if (dark > 0) {
+        const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+        overlay_.rect(0, 0, W, H, (uint32_t)std::lround(dark * 255.0f)); // Schwarz mit Deckkraft dark
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -115,11 +184,9 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     Overlay& o = overlay_;
 
-    // Leiste mit weichem Übergang zur Szene
-    // ganze Pixel: sonst überlappen Leiste und Verlauf um einen halben Pixel und zeigen eine feine Kante
+    // Leiste links, ganze Pixel breit (sonst verschwimmt die Kante zur Szene)
     const float sidebarW = std::round(std::min(std::clamp(W * 0.3f, 320 * s, 440 * s), W * 0.5f));
     o.rect(0, 0, sidebarW, H, kSidebar);
-    o.gradientH(sidebarW, 0, sidebarW * 0.6f, H, kSidebar, kSidebar & 0xFFFFFF00u);
 
     const float pad = 40 * s, x = pad, w = sidebarW - 2 * pad;
     const float top = std::max(pad, H * 0.1f);

@@ -26,6 +26,7 @@
 #include "game/ModelViewer.h"
 #include "ui/Ui.h"
 #include "world/World.h"
+#include "math/Random.h"
 #include "net/NetClient.h"
 #include "net/Socket.h"
 #include "platform/Window.h"
@@ -192,6 +193,8 @@ private:
     // Oberfläche (GameUi.cpp)
     float  uiScale() const;
     Camera menuCamera() const;
+    void   pickMenuSpot();   // zufälliger Ort im Tal für den Menühintergrund
+    void   updateMenuSpot(); // wechselt den Ort von Zeit zu Zeit, mit Abblende
     // Hauptmenü wie üblich in Spielen: Leiste links (Titel, Hauptpunkte), rechts die gewählte Seite
     MenuArea drawMenuFrame(MenuCommand& command);
     void     handleMenuCommand(MenuCommand command);
@@ -274,6 +277,11 @@ private:
     double              now_ = 0;  // Sekunden seit Start, ungekürzt (Zeitbasis fürs Netzwerk)
     float               time_ = 0; // Spielzeit (Animationen, Oberfläche)
     float               playingSince_ = 0;
+    // Menühintergrund: stillstehende Kamera an zufälligem Ort; außer in Testläufen bei jedem Start andere Orte
+    Camera              menuSpot_;
+    float               menuSpotSince_ = 0;          // time_ des letzten Ortswechsels
+    const World*        menuSpotWorld_ = nullptr;    // für welche Welt der Ort gewählt wurde
+    Random              menuRandom_{1};
     bool                pauseShown_ = false;
     bool                pauseOptions_ = false; // im Pausemenü ist die Seite "Optionen" offen
     bool                debugPanel_ = false;   // Debug-Leiste offen (Maus frei, kein Pausemenü)

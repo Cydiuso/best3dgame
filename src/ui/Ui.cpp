@@ -91,7 +91,7 @@ bool Ui::menuItem(std::string_view label, float x, float y, float w, float h, bo
     const float s = scale_;
 
     // Hervorhebung: Balken links in Akzentfarbe, Text rückt ein Stück ein
-    if (hot) overlay_->gradientH(x, y, w, h, kRowHot, kRowHot & 0xFFFFFF00u, 16);
+    if (hot) overlay_->rect(x, y, w, h, kRowHot); // flach, keine Verläufe im Menü
     if (hot || selected) overlay_->rect(x, y + h * 0.2f, std::max(2.0f, 3 * s), h * 0.6f, UiColor::kAccent);
     const float textScale = 1.5f * s;
     const float indent = (hot || selected ? 18 : 12) * s;
