@@ -72,15 +72,13 @@ void Window::create(const char* title, int clientWidth, int clientHeight, Displa
     if (!SDL_Init(SDL_INIT_VIDEO)) fatal("SDL_Init fehlgeschlagen: {}", SDL_GetError());
     setFatalDialog(&showFatalDialog);
 
-    // Unsichtbar anlegen und erst im gewünschten Modus zeigen: ein schon sichtbares Fenster gleich nach dem Anlegen ins
-    // Vollbild zu schicken, übergeht Wayland (KDE) – es blieb dann beim Start im Fenster
     window_ = SDL_CreateWindow(title, clientWidth, clientHeight,
-                               SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
+                               SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window_) fatal("Fenster konnte nicht erzeugt werden: {}", SDL_GetError());
-    setDisplayMode(mode);
-    SDL_ShowWindow(window_);
-    SDL_SyncWindow(window_);
-    resized_ = true;
+    // Vollbild erst, wenn das Fenster zum ersten Mal gezeichnet werden soll (SDL_EVENT_WINDOW_EXPOSED): erst dann weiß
+    // SDL, auf welchen Monitor der Fenstermanager es gesetzt hat. Vorher ginge der Wunsch an den Hauptmonitor – unter
+    // Wayland (KDE, mehrere Monitore, Start aus der Konsole auf dem anderen) blieb das Fenster dann im Fenstermodus
+    startMode_ = mode;
     // Texteingabe nur bei Bedarf (requestTextInput), sonst schluckt eine Eingabemethode die Tasten
     SDL_StopTextInput(window_);
 }
@@ -224,6 +222,13 @@ void Window::handleEvent(const void* e) {
     case SDL_EVENT_WINDOW_MINIMIZED:
         minimized_ = true;
         resized_ = true;
+        break;
+    case SDL_EVENT_WINDOW_EXPOSED:
+        if (startMode_) { // gespeicherter Anzeigemodus beim Start (siehe create)
+            const DisplayMode mode = *startMode_;
+            startMode_.reset();
+            setDisplayMode(mode);
+        }
         break;
     case SDL_EVENT_WINDOW_RESTORED:
     case SDL_EVENT_WINDOW_MAXIMIZED:

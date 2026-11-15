@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
@@ -29,8 +31,8 @@ public:
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
 
-    // mode: gleich im gespeicherten Anzeigemodus öffnen (Linux/Wayland: ein schon sichtbares Fenster wechselt beim
-    // Start nicht zuverlässig ins Vollbild – daher erst unsichtbar anlegen, Modus setzen, dann zeigen)
+    // mode: im gespeicherten Anzeigemodus öffnen (Linux/SDL: sobald das Fenster zum ersten Mal gezeichnet wird – dann
+    // steht fest, auf welchem Monitor es liegt)
     void create(const char* title, int clientWidth, int clientHeight, DisplayMode mode = DisplayMode::Windowed);
     void destroy();
 
@@ -96,5 +98,6 @@ private:
     bool      minimized_ = false;
     bool      resized_ = false;
     DisplayMode displayMode_ = DisplayMode::Windowed;
+    std::optional<DisplayMode> startMode_; // SDL: beim ersten Zeichnen anwenden (siehe create)
     Input     input_;
 };
