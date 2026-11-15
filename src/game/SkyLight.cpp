@@ -74,14 +74,15 @@ Environment environmentAt(const WorldClock& clock) {
     return env;
 }
 
-void applyClouds(Environment& env, float cover, double serverSeconds) {
+void applyClouds(Environment& env, float cover, const Wind& wind) {
     env.cloudCover = cover;
-    // Wind in Wolkenhöhe: 10 m/s in Windrichtung (wie Bäume und Gras, src/effects/Ambience.cpp). Nach 200 km beginnt
-    // die Verschiebung von vorn, sonst würde sie für Gleitkommazahlen zu groß (einmal in gut 5 Stunden ein Sprung).
-    const double travel = std::fmod(serverSeconds * 10.0, 200000.0);
-    const Vec3 wind = normalize(Vec3{0.8f, 0.0f, 0.5f});
-    env.cloudOffsetX = -(float)travel * wind.x; // das Wolkenmuster wandert so in Windrichtung
-    env.cloudOffsetZ = -(float)travel * wind.z;
+    // Wolken ziehen mit dem Wind (kWindCloudSpeed in seiner langsam drehenden Richtung)
+    env.cloudOffsetX = -wind.cloudX; // das Wolkenmuster wandert so in Windrichtung
+    env.cloudOffsetZ = -wind.cloudZ;
+    env.windDirection = wind.direction;
+    env.windStrength = wind.strength;
+    env.windGustX = wind.gustX;
+    env.windGustZ = wind.gustZ;
 
     // Bedeckt: Sonne gedämpft, Himmel und Umlicht grauer und flacher
     const float overcast = smoothstep(0.45f, 1.0f, cover);

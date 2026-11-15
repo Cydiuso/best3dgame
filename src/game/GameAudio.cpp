@@ -13,7 +13,9 @@ namespace {
 // Lautstärken der Klänge zueinander (vor der Gesamtlautstärke)
 constexpr float kOwnStepGain = 0.32f;
 constexpr float kOtherStepGain = 0.5f;
-constexpr float kWindGain = 0.22f;
+constexpr float kWindGain = 0.22f;   // bei einer Brise (Stärke 0,3)
+constexpr float kStormGain = 0.28f;  // Heulen im Sturm
+constexpr float kRustleGain = 0.16f; // Laubrauschen unter vielen Laubbäumen
 
 constexpr float kWalkStride = 1.45f;    // m zwischen zwei Schritten beim Gehen
 constexpr float kSprintStride = 1.95f;  // m beim Sprinten (längere Schritte, nicht nur schnellere)
@@ -31,7 +33,10 @@ void GameAudio::init(bool useDevice, std::filesystem::path recordPath, float vol
     else if (useDevice)
         ready_ = device_.open([this](float* out, int frames) { mixer_.render(out, frames); });
     if (!ready_) return;
-    windVoice_ = mixer_.play(bank_.get(Sound::Wind), {.gain = kWindGain, .loop = true});
+    windVoice_ = mixer_.play(bank_.get(Sound::Wind), {.gain = 0, .loop = true});
+    stormVoice_ = mixer_.play(bank_.get(Sound::Storm), {.gain = 0, .loop = true});
+    rustleVoice_ = mixer_.play(bank_.get(Sound::Rustle), {.gain = 0, .loop = true});
+    windLevel_ = -1;
 }
 
 void GameAudio::shutdown() {
@@ -66,7 +71,7 @@ void GameAudio::play(Sound sound, Mixer::Play params, float pitchSpread) {
     mixer_.play(bank_.get(sound, pick(rng_)), params);
 }
 
-void GameAudio::update(float dt, const Camera& listener, const World* world) {
+void GameAudio::update(float dt, const Camera& listener, const World* world, const Wind& wind) {
     if (!ready_) return;
     listener_ = listener.position;
     mixer_.setListener(listener.position, listener.yaw);
@@ -78,6 +83,7 @@ void GameAudio::update(float dt, const Camera& listener, const World* world) {
     std::erase_if(delayed_, [](const Delayed& d) { return d.wait <= 0; });
 
     updateAmbience(dt, world);
+    updateWind(dt, world, wind);
 
     // Testaufnahme: so viel mischen, wie seit dem letzten Frame an Zeit vergangen ist
     if (!recordPath_.empty()) {
@@ -115,6 +121,30 @@ void GameAudio::updateAmbience(float dt, const World* world) {
         const Vec3 p = center + Vec3{std::cos(angle) * r, 0.0f, std::sin(angle) * r};
         play(Sound::WaterLap, at(p, 0.35f, 2.0f, 28.0f), 0.15f);
     }
+}
+
+void GameAudio::updateWind(float dt, const World* world, const Wind& wind) {
+    // Laubbäume ringsum zählen (nah zählt mehr), nur ab und zu – alle Bäume durchgehen kostet etwas
+    nextFoliage_ -= dt;
+    if (nextFoliage_ <= 0) {
+        nextFoliage_ = 0.5f;
+        float sum = 0;
+        if (world)
+            for (const Tree& t : world->trees()) {
+                if (t.type != TreeType::Broadleaf) continue;
+                const float d = std::hypot(t.x - listener_.x, t.z - listener_.z);
+                if (d < 30.0f) sum += 1.0f - d / 30.0f;
+            }
+        foliage_ = std::min(sum / 6.0f, 1.0f);
+    }
+    // Stärke samt Böe am Hörer, weich nachgeführt (Böen schwellen in etwa einer Sekunde an und ab)
+    const float local = windLocal(wind, listener_.x, listener_.z);
+    windLevel_ = windLevel_ < 0 ? local : windLevel_ + (local - windLevel_) * std::min(dt * 1.5f, 1.0f);
+    const float w = windLevel_;
+    // Rauschen: bei Flaute leise, bei Brise wie früher, im Sturm lauter (flacht nach oben ab)
+    mixer_.setGain(windVoice_, kWindGain * std::max(0.35f + 2.2f * w - 0.6f * w * w, 0.0f));
+    mixer_.setGain(stormVoice_, kStormGain * smoothstep(0.55f, 1.3f, w));
+    mixer_.setGain(rustleVoice_, kRustleGain * foliage_ * smoothstep(0.1f, 0.9f, w));
 }
 
 // ---------------------------------------------------------------------------

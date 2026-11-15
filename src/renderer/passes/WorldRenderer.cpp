@@ -31,6 +31,9 @@ const uint32_t kToonFragRtSpv[] = {
 const uint32_t kToonFragSmSpv[] = {
 #include "toon.frag.sm.inc"
 };
+const uint32_t kWaterVertSpv[] = {
+#include "water.vert.inc"
+};
 const uint32_t kWaterFragSpv[] = {
 #include "water.frag.inc"
 };
@@ -64,6 +67,7 @@ void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
     // Wasser: durchsichtig, schreibt keine Tiefe, liest die Szenenkopie (Set 1)
     GraphicsPipelineDesc water = character;
     water.layout = waterLayout;
+    water.vertexSpirv = kWaterVertSpv; // Windwellen heben und senken das Gitter
     water.fragmentSpirv = shaderFor(target.shadows, kWaterFragSpv, kWaterFragSmSpv, kWaterFragRtSpv);
     water.depthWrite = false;
     water.alphaBlend = true;

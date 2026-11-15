@@ -54,6 +54,11 @@ struct Environment {
     float cloudCover = 0;
     float cloudOffsetX = 0, cloudOffsetZ = 0;
     float cirrus = 0;        // Schleierwolken 0 (keine) .. 1 (viele)
+    // Wind für Bäume, Gras und Laub der Bäume (src/world/Wind.h): Richtung (wohin, normiert), Stärke 0..1 und
+    // Verschiebung des Böenmusters (m)
+    Vec3  windDirection{0.85f, 0.0f, 0.53f};
+    float windStrength = 0.3f;
+    float windGustX = 0, windGustZ = 0;
 };
 
 // Wasserspiegelung, nach Kosten gestaffelt

@@ -284,6 +284,52 @@ std::vector<float> waterLap(Rng& rng) {
     return finish(out, 0.3f);
 }
 
+// Endlosschleife: das Stück raw (loop + overlap Sekunden) so kürzen, dass das Ende nahtlos in den Anfang übergeht
+std::vector<float> seamlessLoop(const std::vector<float>& raw, float loop, float overlap) {
+    const size_t length = (size_t)(loop * kRate), fade = (size_t)(overlap * kRate);
+    std::vector<float> out(raw.begin(), raw.begin() + (std::ptrdiff_t)length);
+    for (size_t i = 0; i < fade; ++i) { // Anfang mischt sich mit dem, was nach dem Ende käme
+        const float x = (float)i / (float)fade;
+        out[i] = out[i] * std::sqrt(x) + raw[length + i] * std::sqrt(1.0f - x);
+    }
+    return out;
+}
+
+// Sturm: heulender Wind – schmale Bänder, die langsam in der Tonhöhe auf- und abgleiten, dazu Zischen. 10 s lang,
+// nahtlos wiederholbar; die Lautstärke regelt das Spiel nach der Windstärke (GameAudio)
+std::vector<float> storm(Rng& rng) {
+    const float loop = 10.0f, overlap = 1.5f;
+    auto raw = silence(loop + overlap);
+    Biquad howlA = Biquad::make(Kind::Bandpass, 500, 6.0f), howlB = Biquad::make(Kind::Bandpass, 800, 5.0f);
+    Biquad hiss = Biquad::make(Kind::Highpass, 2500, 0.7f), body = Biquad::make(Kind::Lowpass, 600, 0.6f);
+    for (size_t i = 0; i < raw.size(); ++i) {
+        const float t = timeOf(i);
+        const float swell = 0.6f + 0.25f * std::sin(t * 0.63f + 0.5f) + 0.15f * std::sin(t * 1.7f + 1.3f);
+        if (i % 64 == 0) {
+            howlA.set(Kind::Bandpass, 420 + 220 * std::sin(t * 0.41f) + 80 * std::sin(t * 1.13f), 6.0f);
+            howlB.set(Kind::Bandpass, 760 + 260 * std::sin(t * 0.29f + 2.0f), 5.0f);
+        }
+        const float n = rng.noise();
+        raw[i] = (howlA(n) * 1.6f + howlB(n) * 1.0f) * swell * swell + hiss(n) * 0.18f * swell + body(n) * 0.9f * swell;
+    }
+    return finish(seamlessLoop(raw, loop, overlap), 0.5f);
+}
+
+// Laubrauschen: helles, flatterndes Rauschen vieler Blätter (schnelle, unregelmäßige Lautstärke), 8 s lang, nahtlos
+std::vector<float> rustle(Rng& rng) {
+    const float loop = 8.0f, overlap = 1.0f;
+    auto raw = silence(loop + overlap);
+    Biquad high = Biquad::make(Kind::Highpass, 1800, 0.7f), top = Biquad::make(Kind::Lowpass, 7000, 0.7f);
+    Biquad flutterLp = Biquad::make(Kind::Lowpass, 14, 0.7f); // langsames Rauschen = Flattern der Blätter
+    for (size_t i = 0; i < raw.size(); ++i) {
+        const float t = timeOf(i);
+        const float flutter = std::max(0.0f, 0.5f + 35.0f * flutterLp(rng.noise()));
+        const float swell = 0.65f + 0.35f * std::sin(t * 0.9f + 0.7f) * std::sin(t * 0.37f);
+        raw[i] = top(high(rng.noise())) * flutter * swell;
+    }
+    return finish(seamlessLoop(raw, loop, overlap), 0.4f);
+}
+
 // Wind: tiefes Rauschen mit langsamen Böen, 12 s lang und nahtlos wiederholbar (Ende in den Anfang überblendet)
 std::vector<float> wind(Rng& rng) {
     const float loop = 12.0f, overlap = 1.5f;
@@ -298,13 +344,7 @@ std::vector<float> wind(Rng& rng) {
         if (i % 64 == 0) whistle.set(Kind::Bandpass, 700 + 500 * gust, 1.2f);
         raw[i] = low(n) * 1.6f * gust + whistle(n) * 0.25f * gust * gust;
     }
-    const size_t length = (size_t)(loop * kRate), fade = (size_t)(overlap * kRate);
-    std::vector<float> out(raw.begin(), raw.begin() + (std::ptrdiff_t)length);
-    for (size_t i = 0; i < fade; ++i) { // Anfang mischt sich mit dem, was nach dem Ende käme
-        const float x = (float)i / (float)fade;
-        out[i] = out[i] * std::sqrt(x) + raw[length + i] * std::sqrt(1.0f - x);
-    }
-    return finish(out, 0.5f);
+    return finish(seamlessLoop(raw, loop, overlap), 0.5f);
 }
 
 } // namespace
@@ -326,6 +366,8 @@ std::vector<float> synthesizeSound(Sound sound, int variant) {
     case Sound::Bird: return bird(rng);
     case Sound::WaterLap: return waterLap(rng);
     case Sound::Wind: return wind(rng);
+    case Sound::Storm: return storm(rng);
+    case Sound::Rustle: return rustle(rng);
     case Sound::Count: break;
     }
     return {};

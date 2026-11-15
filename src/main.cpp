@@ -49,6 +49,7 @@
 //   --moon PHASE          Mondphase 0..1 (0 Neumond, 0.25 zunehmender Halbmond, 0.5 Vollmond)
 //   --clouds B            Bewölkung 0..1 fest (0 klar, 1 bedeckt), -1 = Wetter wechselt von selbst
 //   --cirrus M            Schleierwolken 0..1 fest (0 keine), -1 = wechseln von selbst
+//   --wind S              Windstärke 0..1 fest (0 still, 0.3 Brise, 1 Sturm), -1 = wechselt mit dem Wetter
 //   --novsync             Bildrate nicht an den Monitor binden (Leistung messen)
 //   --sound               auch im Testmodus Ton ausgeben (Testläufe sind sonst stumm)
 //   --testwelt            lokal: Bäume an festen Stellen um den Teich (placeTestTrees in Trees.cpp)
@@ -165,6 +166,8 @@ int main() {
             options.timeHours = (float)atof(arg(++i));
         } else if (strcmp(a, "--moon") == 0) {
             options.moonPhase = (float)atof(arg(++i));
+        } else if (strcmp(a, "--wind") == 0) {
+            options.wind = (float)atof(arg(++i));
         } else if (strcmp(a, "--cirrus") == 0) {
             options.cirrus = (float)atof(arg(++i));
         } else if (strcmp(a, "--clouds") == 0) {

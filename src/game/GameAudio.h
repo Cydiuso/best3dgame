@@ -11,10 +11,13 @@
 #include "game/RemotePlayers.h"
 #include "platform/AudioDevice.h"
 #include "renderer/Camera.h"
+#include "world/Wind.h"
 
 class World;
 
 // Ton im Spiel: übersetzt Ereignisse in Klänge, erzeugt Schritte und Atmosphäre (Wind, Vögel, Teich).
+// Wind: drei Schleifen (Rauschen, Heulen bei Sturm, Laubrauschen bei Laubbäumen in der Nähe), laut nach Stärke und
+// Böe am Hörer (Wind.h) – eine Böe, die man durchs Gras ziehen sieht, hört man, wenn sie ankommt.
 // Reine Akustik auf dem Client: ausgelöst wird nur aus dem, was jeder Client ohnehin kennt (Snapshots,
 // ForestMsg, eigene Eingaben) – alle Spieler hören also dieselben Ereignisse, ohne zusätzlichen Netzwerkverkehr.
 //
@@ -33,7 +36,7 @@ public:
     void setVolume(float volume); // 0..1
 
     // Jedes Frame: Hörer (Kamera), verzögerte Klänge, Atmosphäre. world = nullptr: keine Welt geladen
-    void update(float dt, const Camera& listener, const World* world);
+    void update(float dt, const Camera& listener, const World* world, const Wind& wind);
     // Schritte, Sprünge und Landungen der eigenen Figur bzw. der anderen (aus Bewegung und Bodenkontakt)
     void trackOwn(const PlayerState& state, bool alive, float dt);
     void trackOthers(const std::vector<RemotePlayers::Shown>& others, const World& world, float dt);
@@ -68,6 +71,7 @@ private:
     Mixer::Play at(const Vec3& position, float gain, float minDistance, float maxDistance) const;
     void walk(Walker& w, const Vec3& feet, bool onGround, float verticalSpeed, float dt, bool own);
     void updateAmbience(float dt, const World* world);
+    void updateWind(float dt, const World* world, const Wind& wind);
 
     SoundBank            bank_;
     Mixer                mixer_;
@@ -77,7 +81,10 @@ private:
     std::vector<Delayed> delayed_;
     Vec3                 listener_;
     // Atmosphäre
-    Mixer::VoiceId       windVoice_ = 0;
+    Mixer::VoiceId       windVoice_ = 0, stormVoice_ = 0, rustleVoice_ = 0;
+    float                windLevel_ = -1;  // geglättete Stärke am Hörer (< 0: noch keine)
+    float                foliage_ = 0;     // Laubbäume ringsum 0..1
+    float                nextFoliage_ = 0; // s bis zum nächsten Zählen
     float                nextBird_ = 3, nextWater_ = 0;
     // Schritte
     Walker               own_;

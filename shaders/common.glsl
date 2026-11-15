@@ -30,6 +30,9 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 cloudHistory;  // x = Frame-Zähler 0..63, y = 1: Wolkenbild des letzten Frames gültig, zw = Wind seither (m)
     vec4 cloudQuality;  // Detailstufe der Wolken: x = volle Proben je Strahl, y = Schritte des Lichtwegs, z = Faktor feine Schrittweite
     vec4 shafts;        // Lichtstrahlen: x = 0 aus / 1 Bildraum / 2 + volumetrisch, y = 1: Wolkenbild gültig, z = Stärke
+    vec4 wind;          // xy = Richtung, wohin er weht (x, z der Welt), z = Stärke 0..1, w = Böenmuster verschoben x (m)
+    vec4 windGust;      // x = Böenmuster verschoben z (m)
+    vec4 pond;          // xz = Mitte des Teichs, y = Wasserspiegel (m), w = Radius (0 = kein Teich)
 } light;
 
 // ---------------------------------------------------------------------------
@@ -70,6 +73,44 @@ float fbm(vec2 p) {
         amp *= 0.5;
     }
     return sum / 0.9375;
+}
+
+// ---------------------------------------------------------------------------
+// Wind (src/world/Wind.h): Richtung und Stärke des Frames, Böen als Flecken, die mit dem Wind übers Land ziehen.
+// gustNoise/windGust rechnen genau wie in Wind.cpp (gleicher Hash) – der Ton hört die Böe, die das Gras zeigt.
+// ---------------------------------------------------------------------------
+const float kWindGustCell = 32.0; // m, wie in Wind.h
+const int   kWindGustCells = 64;
+
+// Wertrauschen, wiederholt sich nach period Zellen (Zweierpotenz): das Muster lässt sich so nahtlos verschieben
+float gustNoise(vec2 p, int period) {
+    vec2 i = floor(p), f = p - i;
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    ivec2 c = ivec2(i);
+    int m = period - 1;
+    float a = float(hashU(uvec2(c & m))) * (1.0 / 4294967295.0);
+    float b = float(hashU(uvec2((c + ivec2(1, 0)) & m))) * (1.0 / 4294967295.0);
+    float d0 = float(hashU(uvec2((c + ivec2(0, 1)) & m))) * (1.0 / 4294967295.0);
+    float d1 = float(hashU(uvec2((c + ivec2(1, 1)) & m))) * (1.0 / 4294967295.0);
+    return mix(mix(a, b, u.x), mix(d0, d1, u.x), u.y);
+}
+
+// Böe an xz: 0 (zwischen den Böen) .. 1 (mitten in einer Böe)
+float windGust(vec2 xz) {
+    vec2 p = (xz - vec2(light.wind.w, light.windGust.x)) / kWindGustCell;
+    float n = 0.65 * gustNoise(p, kWindGustCells) + 0.35 * gustNoise(p * 2.0 + 0.5, kWindGustCells * 2);
+    return smoothstep(0.35, 0.75, n);
+}
+
+// Stärke vor Ort samt Böe (0..~1,4), wie windLocal in Wind.h
+float windLocal(vec2 xz) { return light.wind.z * (0.55 + 0.9 * windGust(xz)); }
+
+// Richtung vor Ort: die des Frames, um bis zu ±10° verdreht (Flecken von gut 100 m, wandern mit den Böen; 16
+// Zellen zu 128 m = dieselbe Wiederholung wie das Böenmuster) – nicht alles neigt sich exakt parallel
+vec2 windDir(vec2 xz) {
+    float turn = (gustNoise((xz - vec2(light.wind.w, light.windGust.x)) / 128.0 + 7.5, 16) - 0.5) * 0.35;
+    float c = cos(turn), s = sin(turn);
+    return vec2(c * light.wind.x - s * light.wind.y, s * light.wind.x + c * light.wind.y);
 }
 
 // ---------------------------------------------------------------------------

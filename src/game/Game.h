@@ -21,6 +21,7 @@
 #include "game/RemotePlayers.h"
 #include "effects/TreeEffects.h"
 #include "effects/Ambience.h"
+#include "world/Wind.h"
 #include "game/GrassField.h"
 #include "game/ModelViewer.h"
 #include "ui/Ui.h"
@@ -75,6 +76,7 @@ struct GameOptions {
     float       moonPhase = -1;    // --moon: Mondphase 0..1 (0 Neumond, 0.5 Vollmond)
     float       clouds = -2;       // --clouds: Bewölkung 0..1 fest, -1 = Wetter wechselt; -2 = nicht angegeben
     float       cirrus = -2;       // --cirrus: Schleierwolken 0..1 fest, -1 = wechseln von selbst; -2 = nicht angegeben
+    float       wind = -2;         // --wind: Windstärke 0..1 fest, -1 = wechselt mit dem Wetter; -2 = nicht angegeben
     std::optional<std::string> viewer; // --viewer [MODELL]: mit dem Modellbetrachter starten (leer = wie zuletzt)
     std::string animation;          // --anim: Animation im Modellbetrachter (stehen, gehen, rennen, ...)
     bool        studio = false;     // --studio: Modellbetrachter vor weißem Hintergrund, ohne Bedienleisten
@@ -162,6 +164,7 @@ private:
     void setMoonPhase(float phase);
     void setClouds(float clouds); // 0..1 fest, < 0 = Wetter wechselt (online: beim Server)
     void setCirrus(float cirrus); // Schleierwolken 0..1 fest, < 0 = wechseln von selbst (online: beim Server)
+    void setWind(float wind);     // Windstärke 0..1 fest, < 0 = wechselt mit dem Wetter (online: beim Server)
     void toggleClockStopped();
     void sendClockDebug(); // gesammelte Änderungen der Schieberegler an den Server (höchstens 10/s)
     // F3: Kamera als Testbefehl (--cam X Y Z YAW PITCH), damit sich eine Stelle exakt nachstellen lässt
@@ -246,6 +249,7 @@ private:
     Renderer               renderer_;
     std::unique_ptr<World> world_;
     uint32_t               worldSeed_ = 0;
+    WindModel              wind_;      // Wind aus Serverzeit und Seed (Wind.h)
     bool                   worldIsTest_ = false;
     Player                 player_;
     PlayerInventory        inventory_;
@@ -280,6 +284,7 @@ private:
     float               pendingTime_ = -1, pendingMoon_ = -1; // noch nicht gesendete Debug-Werte
     float               pendingClouds_ = -2;                  // < -1: nichts zu senden
     float               pendingCirrus_ = -2;                  // ebenso
+    float               pendingWind_ = -2;                    // ebenso
     int                 pendingStop_ = -1;                     // ... Zeit anhalten (1) / laufen lassen (0)
     double              lastClockSend_ = 0;
     bool                clockPending_ = false; // --time/--moon online noch an den Server schicken

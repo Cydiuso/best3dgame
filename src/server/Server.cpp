@@ -8,6 +8,7 @@
 
 #include "core/Log.h"
 #include "core/System.h"
+#include "world/Wind.h"
 
 namespace {
 
@@ -299,6 +300,12 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             else serverLog("{} stellt die Schleierwolken auf {:.0f} %", client.name, clock_.cirrus * 100.0f);
             continue;
         }
+        if (a.kind == InventoryAction::Kind::DebugWind) {
+            clock_.wind = a.to == 255 ? -1.0f : (float)a.to / 254.0f;
+            if (clock_.wind < 0) serverLog("{} lässt den Wind wieder mit dem Wetter wechseln", client.name);
+            else serverLog("{} stellt den Wind auf {:.0f} %", client.name, clock_.wind * 100.0f);
+            continue;
+        }
         if (a.kind == InventoryAction::Kind::DebugMoon) {
             clock_.moonPhase = std::min((float)a.to / 255.0f, 0.999f);
             serverLog("{} stellt den Mond auf {}", client.name, moonPhaseName(clock_.moonPhase));
@@ -493,6 +500,7 @@ void Server::sendForest(double now) {
 void Server::tick(double now) {
     ++tick_;
     clock_.advance(kTickDt);
+    advanceClouds(clock_, (double)tick_ / kTickRate, store_.seed(), kTickDt); // Wolken ziehen mit dem Wind
     forest_.logs(world_, now, logs_);
 
     updateNpc(now);

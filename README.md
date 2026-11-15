@@ -55,7 +55,7 @@ Das Hauptmenü hat links die Punkte **Einzelspieler**, **Mehrspieler** (Serverad
 Alle Klänge (Axt, fallende Bäume, Kampf, Schritte, Wind, Vögel, Teich, Menü) werden beim Start prozedural erzeugt –
 es gibt keine Sounddateien. Wer eigene Aufnahmen möchte, legt WAV-Dateien (PCM oder Float, Mono oder Stereo) in
 einen Ordner `sounds/` neben dem Programm; eine Datei ersetzt die gleichnamige Abwandlung, z. B. `axt_holz_1.wav`
-bis `axt_holz_4.wav`, `schritt_1.wav` … `schritt_6.wav` oder `wind.wav`. Die Namen stehen in `src/audio/SoundBank.cpp`.
+bis `axt_holz_4.wav`, `schritt_1.wav` … `schritt_6.wav` oder `wind.wav` (`sturm.wav`, `laubrauschen.wav` für starken Wind und Laub). Die Namen stehen in `src/audio/SoundBank.cpp`.
 Windows gibt den Ton über WASAPI aus, Linux über SDL3 (PipeWire/PulseAudio).
 
 Die Bodentexturen liegen in `textures/terrain/` neben dem Programm (Fotoscans von [ambientCG](https://ambientcg.com),
@@ -127,6 +127,16 @@ Spiel und Server rechnen dasselbe. Steile Hänge (über ~42°) kommt man nicht h
 Über dem Tal ziehen Wolken; die Bewölkung wechselt etwa alle Viertelstunde zwischen klar und bedeckt (für alle
 Spieler gleich), Wolken werfen Schatten. Haufenwolken hängen an den Bergen, hoch darüber ziehen Schleierwolken (eigenes Wetter: wechseln etwa alle 20 min,
 manchmal ist der Himmel dort oben frei).
+
+Wind: eine gemeinsame Windrichtung für Wolken, Bäume, Gras, Nebel und Laub. Die Stärke wechselt etwa alle 12 min
+(meist eine Brise, selten Flaute oder Sturm), die Richtung dreht langsam und pendelt leicht. Die Wolken ziehen
+je nach Stärke mit 3 m/s (Flaute) bis 25 m/s (Sturm) – ganz stehen sie nie. Böen ziehen als Flecken
+über das Land: Gras und Bäume beugen sich nacheinander, fallendes Laub treibt mit, ab mittlerem Wind wirbeln Böen
+Blätter vom Boden auf, starker Wind weht den Nebel fort; auf dem Teich laufen Wellen in Windrichtung (bei Flaute
+spiegelglatt, im Sturm leicht kabbelig). Durch flaches Wasser sieht man den Grund, von den Wellen verzerrt; am Ufer
+läuft das Wasser weich aus, der Boden knapp darüber ist nass und glänzt. Der Ton folgt dem Wind am Hörer (Rauschen, Heulen im
+Sturm, Laubrauschen unter Laubbäumen). Alles aus Serverzeit und Seed, also bei allen Spielern gleich; die Stärke lässt
+sich in der Debug-Leiste (F2) oder mit `--wind` festlegen (online stellt sie der Server für alle ein).
 
 ### Tag und Nacht
 
@@ -249,6 +259,7 @@ npm start            # -> http://127.0.0.1:8190/
 --cloud-quality 0|1|2   Wolken niedrig/mittel/hoch
 --shafts 0|1|2          Lichtstrahlen aus/einfach/hoch
 --cirrus M              Schleierwolken 0..1 fest, -1 = wechseln von selbst
+--wind S                Windstärke 0..1 fest (0 still, 0.3 Brise, 1 Sturm), -1 = wechselt mit dem Wetter
                         (online: beim Server einstellen, wie mit der Debug-Leiste)
 --novsync               Bildrate nicht begrenzen  --key HEX32          Spielerschlüssel
 --pos X Z               Startposition             --view YAW PITCH     Blickrichtung

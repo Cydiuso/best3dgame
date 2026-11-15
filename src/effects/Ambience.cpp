@@ -13,9 +13,6 @@ namespace {
 
 constexpr float kTau = 2.0f * kPi;
 
-// Windrichtung wie in tree.vert/grass.vert (dorthin neigen sich Bäume und Gras)
-const Vec3 kWind = normalize(Vec3{0.8f, 0.0f, 0.5f});
-
 // Bruchteil 0..1 (in double rechnen: die Serverzeit wird groß)
 float fraction(double v) { return (float)(v - std::floor(v)); }
 
@@ -66,8 +63,8 @@ void Ambience::add(ParticleKind kind, const Vec3& pos, float size, const Vec3& c
     particles_.push_back({pos, size, color, alpha, (float)kind, angle, phase, seed});
 }
 
-void Ambience::build(const Vec3& camera, const WorldClock& clock, double time, std::span<const TreeMotion> motions,
-                     std::vector<ParticleInstance>& out) {
+void Ambience::build(const Vec3& camera, const WorldClock& clock, double time, const WindModel& wind,
+                     std::span<const TreeMotion> motions, std::vector<ParticleInstance>& out) {
     out.clear();
     particles_.clear();
     if (!world_) return;
@@ -79,8 +76,13 @@ void Ambience::build(const Vec3& camera, const WorldClock& clock, double time, s
     const float nightFog = std::max(smoothstep(19.5f, 22.0f, h), 1.0f - smoothstep(4.0f, 5.5f, h)) * 0.5f;
     const float dark = std::max(smoothstep(20.3f, 21.5f, h), 1.0f - smoothstep(4.3f, 5.3f, h));
 
-    addFog(camera, std::max(morningFog, nightFog), time);
-    addLeaves(camera, time, motions);
+    // Wind: Nebel zieht in seine Richtung (ohne das kurze Pendeln, sonst schwänke er hin und her); starker Wind weht
+    // ihn fort
+    windDir_ = windDirection(time, wind.seed(), true);
+    const float blowAway = 1.0f - 0.85f * smoothstep(0.35f, 0.75f, windStrength(clock, time, wind.seed()));
+    addFog(camera, std::max(morningFog, nightFog) * blowAway, time);
+    addLeaves(camera, clock, time, wind, motions);
+    addWhirls(camera, clock, time, wind);
     addBirds(camera, day, time);
     addFireflies(camera, dark, time);
     addInsects(camera, h, day, time);
@@ -121,7 +123,7 @@ void Ambience::addFog(const Vec3& camera, float strength, double time) {
 
         const float speed = 0.3f + 0.2f * rnd(ix, iz, 14); // m/s
         const float s = fraction(time * speed / kCell + rnd(ix, iz, 15));
-        const float x = cx + kWind.x * (s - 0.5f) * kCell, z = cz + kWind.z * (s - 0.5f) * kCell;
+        const float x = cx + windDir_.x * (s - 0.5f) * kCell, z = cz + windDir_.z * (s - 0.5f) * kCell;
         const float size = 3.5f + 2.5f * rnd(ix, iz, 16);
         // Höhe: meist tief liegender Bodennebel, ab und zu eine höhere Bank (bis ~4 m über dem Boden); dazu hebt und
         // senkt sich jede Schwade langsam (eine Minute und mehr pro Atemzug)
@@ -140,9 +142,9 @@ void Ambience::addFog(const Vec3& camera, float strength, double time) {
         if (alpha < 0.0005f) return;
         // Drei Bäusche, gegeneinander versetzt (quer, längs, in der Höhe): von der Seite gesehen liegen sie
         // hintereinander und geben der Schwade Tiefe statt einer einzelnen flachen Fläche
-        const Vec3 across{-kWind.z, 0.0f, kWind.x};
-        const Vec3 offsets[3] = {{0, 0, 0}, across * (0.7f * size) + kWind * (0.3f * size),
-                                 across * (-0.6f * size) - kWind * (0.5f * size)};
+        const Vec3 across{-windDir_.z, 0.0f, windDir_.x};
+        const Vec3 offsets[3] = {{0, 0, 0}, across * (0.7f * size) + windDir_ * (0.3f * size),
+                                 across * (-0.6f * size) - windDir_ * (0.5f * size)};
         const float sizes[3] = {1.0f, 0.7f, 0.8f}, alphas[3] = {0.7f, 0.55f, 0.6f};
         for (int k = 0; k < 3; ++k) {
             // jeder Bausch zufällig etwas höher oder tiefer (-0,15 .. +0,45 der Größe): unregelmäßige Oberkante
@@ -156,37 +158,56 @@ void Ambience::addFog(const Vec3& camera, float strength, double time) {
 // ---------------------------------------------------------------------------
 // Laub: jeder Laubbaum bis 40 m hat 3-4 "Plätze"; jeder lässt alle 9-20 s ein Blatt aus der Krone fallen. Das Blatt
 // sinkt mit 0,6-0,95 m/s, pendelt quer und treibt mit dem Wind, taumelt; am Boden liegt es noch einige Sekunden.
+// Wind: Richtung und Stärke vom Beginn des Falls (ändert sich der Wind, fliegt das Blatt ruhig weiter). Ab einer
+// frischen Brise kommen weitere Plätze mit kürzerem Takt hinzu – im Sturm reißt es viel Laub ab und trägt es weit.
+// Ob ein solcher Platz in einem Durchgang ein Blatt wirft, entscheidet der Wind zu dessen Beginn, also springt nichts.
 // ---------------------------------------------------------------------------
-void Ambience::addLeaves(const Vec3& camera, double time, std::span<const TreeMotion> motions) {
+void Ambience::addLeaves(const Vec3& camera, const WorldClock& clock, double time, const WindModel& wind,
+                         std::span<const TreeMotion> motions) {
     const auto trees = world_->trees();
     treeMoving_.assign(trees.size(), 0);
     for (const TreeMotion& m : motions)
         if (m.tree < treeMoving_.size()) treeMoving_[m.tree] = 1;
 
     constexpr float kRange = 40.0f, kLying = 6.0f; // m, s
-    const Vec3 across{-kWind.z, 0.0f, kWind.x};
+    constexpr int   kWindSlots = 6;                // zusätzliche Plätze bei starkem Wind
+    nearTrees_.clear();
     for (size_t i = 0; i < trees.size(); ++i) {
         const Tree& tree = trees[i];
-        if (tree.type != TreeType::Broadleaf || treeMoving_[i] || i >= treeHeights_.size()) continue;
+        if (treeMoving_[i] || i >= treeHeights_.size()) continue;
         if (distanceXZ(tree.x, tree.z, camera) > kRange) continue;
+        const bool broadleaf = tree.type == TreeType::Broadleaf;
+        nearTrees_.push_back({tree.x, broadleaf ? 1.0f : 0.4f, tree.z}); // für addWhirls
+        if (!broadleaf) continue;
         const float height = treeHeights_[i];
         const bool birch = tree.variant < 0.3f; // wie in TreeModels.cpp
         const int slots = height > 9.0f ? 4 : 3;
-        for (int k = 0; k < slots; ++k) {
-            const int id = (int)i * 4 + k;
-            const float period = 9.0f + 11.0f * rnd(id, 0, 101);
+        for (int k = 0; k < slots + kWindSlots; ++k) {
+            const bool windSlot = k >= slots;
+            const int id = (int)i * 16 + k;
+            const float period = windSlot ? 4.0f + 5.0f * rnd(id, 0, 101) : 9.0f + 11.0f * rnd(id, 0, 101);
             const double cycle = time / period + rnd(id, 0, 102);
             const int n = (int)std::floor(cycle); // jeder Durchgang ein anderes Blatt
             const float tau = fraction(cycle) * period;
 
+            // Wind zu Beginn dieses Durchgangs
+            const double begin = time - (double)tau;
+            const float strength = windStrength(clock, begin, wind.seed());
+            if (windSlot && strength < 0.3f + 0.1f * (float)(k - slots)) continue; // erst ab 0,3 .. 0,8
+            const Vec3 dir = windDirection(begin, wind.seed());
+            const Vec3 across{-dir.z, 0.0f, dir.x};
+            const float drift = 0.3f + 6.0f * strength * strength; // m/s mit dem Wind
+            const float sway = 0.45f * (1.0f + strength);           // m quer pendeln
+
             const float angle = rnd(id, n, 201) * kTau, radius = tree.crownRadius * 0.75f * std::sqrt(rnd(id, n, 202));
             const Vec3 start{tree.x + std::cos(angle) * radius, tree.y + height * (0.5f + 0.35f * rnd(id, n, 203)),
                              tree.z + std::sin(angle) * radius};
-            const float speed = 0.6f + 0.35f * rnd(id, n, 204);
+            // Wind hält das Blatt länger in der Luft
+            const float speed = (0.6f + 0.35f * rnd(id, n, 204)) * (1.0f - 0.35f * strength);
             const float swing = rnd(id, n, 205) * kTau;
             const float fallTime = std::max(start.y - groundAt(start.x, start.z), 0.5f) / speed;
             auto at = [&](float t) {
-                return start + kWind * (0.4f * t) + across * (0.45f * std::sin(t * 1.9f + swing)) +
+                return start + dir * (drift * t) + across * (sway * std::sin(t * 1.9f + swing)) +
                        Vec3{0.0f, -speed * t + 0.08f * std::sin(t * 3.8f + swing), 0.0f};
             };
 
@@ -200,9 +221,10 @@ void Ambience::addLeaves(const Vec3& camera, double time, std::span<const TreeMo
 
             if (tau < fallTime) {
                 Vec3 p = at(tau);
+                // Landestelle unbekannt (Hang): erst am Boden halten, wenn es ihn erreicht
                 p.y = std::max(p.y, groundAt(p.x, p.z) + 0.04f);
-                add(ParticleKind::Leaf, p, size, color, 1.0f, 0.9f * std::sin(tau * 1.3f + swing),
-                    fraction(tau * 0.6 + seed), seed);
+                add(ParticleKind::Leaf, p, size, color, 1.0f, 0.9f * std::sin(tau * (1.3f + 2.0f * strength) + swing),
+                    fraction(tau * (0.6 + 1.2 * strength) + seed), seed);
             } else if (tau < fallTime + kLying) {
                 Vec3 p = at(fallTime);
                 p.y = groundAt(p.x, p.z) + 0.02f;
@@ -211,6 +233,86 @@ void Ambience::addLeaves(const Vec3& camera, double time, std::span<const TreeMo
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Aufgewirbeltes Laub: Zellen zu 7 m bis 30 m um die Kamera, jede mit eigenem Takt (8-11 s). Weht zu Beginn eines
+// Durchgangs an der Zelle eine kräftige Böe (Stärke samt Böe, Wind.h), hebt sie 3-8 Blätter vom Boden: sie steigen
+// kreisend auf (je stärker, desto höher, bis gut 3 m), treiben mit dem Wind und fallen wieder. Unter Laubbäumen
+// häufig, unter Nadelbäumen seltener, auf offener Wiese nur ab und zu (trockene Halme und Blätter).
+// Gleich bei allen: Zelle, Durchgang und Wind zu dessen Beginn legen alles fest.
+// ---------------------------------------------------------------------------
+void Ambience::addWhirls(const Vec3& camera, const WorldClock& clock, double time, const WindModel& wind) {
+    constexpr float kCell = 7.0f, kRadius = 30.0f;
+    constexpr float kMinPeriod = 8.0f, kMaxPeriod = 11.0f; // s, länger als Aufwirbeln + Liegen
+    // Kein Wind jetzt und im letzten Durchgang: nichts zu tun (spart die Windberechnung je Zelle)
+    if (std::max(windStrength(clock, time, wind.seed()), windStrength(clock, time - kMaxPeriod, wind.seed())) < 0.28f)
+        return;
+    const Terrain& terrain = world_->terrain();
+    const float water = terrain.pond().waterLevel;
+    forCells(camera, kRadius, kCell, [&](int ix, int iz) {
+        const float period = kMinPeriod + (kMaxPeriod - kMinPeriod) * rnd(ix, iz, 401);
+        const double cycle = time / period + rnd(ix, iz, 402);
+        const int n = (int)std::floor(cycle);
+        const float tau = fraction(cycle) * period;
+        const float cx = ((float)ix + 0.2f + 0.6f * rnd(ix * 7 + n, iz, 403)) * kCell;
+        const float cz = ((float)iz + 0.2f + 0.6f * rnd(ix, iz * 7 + n, 404)) * kCell;
+        if (distanceXZ(cx, cz, camera) > kRadius) return;
+        if (terrain.heightAt(cx, cz) < water + 0.05f) return; // im Teich liegt kein Laub
+
+        // Laub am Boden: Bäume in der Nähe (Laubbaum zählt voll, Nadelbaum weniger)
+        float litter = 0.15f;
+        for (const Vec3& t : nearTrees_)
+            if (distanceXZ(t.x, t.z, Vec3{cx, 0, cz}) < 11.0f) litter += 0.3f * t.y;
+        litter = std::min(litter, 1.0f);
+
+        const Wind w = wind.at(clock, time - (double)tau); // Wind zu Beginn des Durchgangs
+        const float power = windLocal(w, cx, cz);
+        const float chance = smoothstep(0.4f, 1.0f, power) * litter;
+        if (rnd(ix * 13 + n, iz * 5 - n, 405) > chance) return;
+
+        const Vec3 dir = w.direction;
+        const int count = 3 + (int)(5.0f * rnd(ix, iz * 3 + n, 406) * std::min(power, 1.0f));
+        const float life = 2.0f + 1.0f * rnd(ix + n, iz, 407) + 0.6f * std::min(power, 1.0f); // s in der Luft
+        const float carry = 1.2f + 3.5f * power;                         // m/s mit dem Wind
+        const float lift = 0.5f + 2.2f * power * (0.5f + 0.5f * rnd(ix, iz + n, 408)); // m höchstens
+        const float spin = (rnd(ix - n, iz, 409) < 0.5f ? -1.0f : 1.0f) * (3.5f + 2.5f * rnd(ix, iz - n, 410));
+        constexpr float kLying = 1.8f; // s
+        for (int j = 0; j < count; ++j) {
+            const int id = (ix * 31 + iz) * 8 + j;
+            const float delay = 0.15f * (float)j + 0.2f * rnd(id, n, 411); // nacheinander erfasst
+            const float u = tau - delay;
+            const float a0 = rnd(id, n, 412) * kTau, r0 = 0.3f + 1.2f * rnd(id, n, 413);
+            const Vec3 start{cx + std::cos(a0) * r0, 0.0f, cz + std::sin(a0) * r0};
+            // Farbe: trockenes Laub, braun bis gelb, wenig grün
+            const float tone = rnd(id, n, 414);
+            const Vec3 color = tone < 0.45f ? Vec3{0.16f, 0.085f, 0.03f}
+                               : tone < 0.8f ? Vec3{0.28f, 0.20f, 0.05f} : Vec3{0.09f, 0.13f, 0.035f};
+            const float size = 0.05f + 0.02f * rnd(id, n, 415);
+            const float seed = rnd(id, n, 416);
+            auto at = [&](float t) {
+                const float f = std::clamp(t / life, 0.0f, 1.0f);
+                const float ang = a0 + spin * t, radius = 0.25f + 0.9f * f;
+                Vec3 p = start + dir * (carry * t * (1.0f - 0.4f * f)) +
+                         Vec3{std::cos(ang) * radius, 0.0f, std::sin(ang) * radius};
+                p.y = groundAt(p.x, p.z) + 0.03f + lift * std::pow(std::sin(kPi * f), 0.7f);
+                return p;
+            };
+            if (u < 0.0f) { // liegt noch und wartet auf den Wind (blendet am Anfang des Durchgangs ein)
+                Vec3 p = start;
+                p.y = groundAt(p.x, p.z) + 0.02f;
+                add(ParticleKind::LeafGround, p, size, color * 0.85f, smoothstep(0.0f, 0.3f, tau), seed * kTau, 0, seed);
+            } else if (u < life) {
+                add(ParticleKind::Leaf, at(u), size, color, 1.0f, 0.9f * std::sin(u * 4.0f + seed * kTau),
+                    fraction(u * 1.6 + seed), seed);
+            } else if (u < life + kLying) {
+                Vec3 p = at(life);
+                p.y = groundAt(p.x, p.z) + 0.02f;
+                const float alpha = 1.0f - smoothstep(life + kLying * 0.4f, life + kLying, u);
+                add(ParticleKind::LeafGround, p, size, color * 0.85f, alpha, seed * kTau, 0, seed);
+            }
+        }
+    });
 }
 
 // ---------------------------------------------------------------------------

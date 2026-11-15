@@ -45,7 +45,7 @@ $B/best3dgame --frames 60 --menu --page charakter --screenshot /tmp/seite.bmp  #
 $B/best3dgame --frames 60 --menu --page pause-optionen --screenshot /tmp/p.bmp # lokal, Pausemenü (auch: pause,
                                                                                 # debug = Debug-Leiste rechts)
 # Tageszeit: --time STUNDEN (z. B. 22.5), --moon PHASE (0..1), --clouds B (0..1 fest, -1 = Wetter wechselt),
-# --cirrus M (Schleierwolken 0..1 fest, -1 = wechseln); mit
+# --cirrus M (Schleierwolken 0..1 fest, -1 = wechseln), --wind S (Windstärke 0..1 fest, 1 = Sturm, -1 = Wetter); mit
 # --connect stellt es der Server für alle ein
 # Berge und Weitsicht: freie Kamera über dem Tal, z. B. Blick über Wald zu den Bergen bzw. am Bergfuß
 $B/best3dgame --frames 120 --novsync --stop-npcs --time 13 --clouds 0.5 --cam 0 60 200 0 8 --screenshot /tmp/tal.bmp
@@ -117,7 +117,10 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                Fallphysik fallTilt, liegende Stämme -> MoveObstacles für simulatePlayer),
                Heightmap (Tal ±1 km mit Bergen bis 8 km: Formel aus Grat- und erodiertem Rauschen, beim Laden in ein
                8-m-Gitter gerechnet; der Kern bis 250 m ist unverändert das alte Gelände mit Teich),
-               DayCycle (WorldClock: Tageszeit, Mondphase, feste Bewölkung; führt der Server; Wetter aus der Serverzeit)
+               DayCycle (WorldClock: Tageszeit, Mondphase, feste Bewölkung/Windstärke; führt der Server; Wetter aus der
+               Serverzeit), Wind (Stärke, Richtung, Böenmuster aus Serverzeit + Seed; Wolkenverschiebung führt der Server in der Uhr; windGust gleich
+               in common.glsl – tree.vert/grass.vert, water.vert/water.frag (waterwaves.glsl), Ambience,
+               GameAudio und Wolken nutzen denselben Wind)
                Spieler bleiben in ±1200 m (World::kPlayerLimit); Hänge über ~42° sind nicht begehbar (PlayerMovement)
 src/rules/     PlayerMovement (deterministische Bewegung inkl. Ausdauer), Combat (Leben, Schaden, Angriffstempo –
                entscheidet der Server), Equipment (Gegenstände), Faction (Fraktionen, Lager),
@@ -161,7 +164,11 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
                eine Wolke vor der Sonne steht); festes 4x4-Muster der Schritte, im kleinen Bild geglättet (lightshaftblur.frag)
   lighting/    ShadowScene (BLAS/TLAS, Raytracing-Schatten), ShadowMaps (3 Kaskaden bis ~130 m + Weitsicht bis
                ~500 m mit Bäumen als Kegel/Ellipsoid, treefarshadow.*; ohne Raytracing),
-               Wasser: SSR aus SceneCopy (zweiter Durchgang), Rückfall ReflectionProbe (Würfeltextur mit Tiefe am
+               Wasser: feines Gitter (0,2 m), water.vert hebt es mit Windwellen (waterwaves.glsl, bewusst schwach: Teich);
+               Ufer weich über Tiefe (Gitter, Vertexfarbe r = Tiefe in m); mit gültiger SceneCopy (scene.sunDir.w) Lichtbrechung
+               (Grund aus der Kopie, Versatz nach Normale, Vordergrund-Schutz) und Trübung nach Wasserdicke, sonst Alpha;
+               nasser Uferstreifen im Gelände (terrain.frag, FrameLight.pond);
+               SSR aus SceneCopy (zweiter Durchgang), Rückfall ReflectionProbe (Würfeltextur mit Tiefe am
                Teich, Strahl wird durch sie verfolgt); Stufen Reflections::High/Simple/Off (Optionen)
   overlay/     Overlay (2D-Text/Rechtecke), Font (Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)
 src/server/    Server (60-Hz-Tick, Snapshots 30 Hz), WorldStore (Textdateien, atomares Speichern, Sperre),

@@ -5,10 +5,11 @@
 #endif
 #include "common.glsl"
 #include "shadow.glsl"
+#include "waterwaves.glsl"
 
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
-layout(location = 2) in vec3 vColor; // r = Wassertiefe 0 (Ufer) .. 1 (tief)
+layout(location = 2) in vec3 vColor; // r = Wassertiefe 0 (Ufer) .. 1 (tief), gb = Ort relativ zur Teichmitte (m)
 
 layout(location = 0) out vec4 outColor;
 
@@ -150,12 +151,22 @@ void main() {
     float t = scene.cameraPosTime.w;
     vec2 p = vWorld.xz;
 
-    // Normale aus dem Gefälle der Wellen
+    // Normale aus dem Gefälle: feines Kräuseln (immer etwas, bei Wind schwächer gegen die Windwellen) und Windwellen
     const float e = 0.05;
     float h0 = waveHeight(p, t);
     float hx = waveHeight(p + vec2(e, 0.0), t);
     float hz = waveHeight(p + vec2(0.0, e), t);
-    vec3 n = normalize(vec3(-(hx - h0) / e * 0.25, 1.0, -(hz - h0) / e * 0.25));
+    // Windwellen (waterwaves.glsl): alle Züge, auch die kurzen, die das Gitter in water.vert nicht heben kann. p ist
+    // schon verschoben; die Phasen aus der Lage vor dem Verschieben, wie im Vertex-Shader
+    float local = windLocal(p);
+    WaterWaves waves = waterWaves(p, vColor.gb, t, 0.0);
+    // Wassertiefe (m, aus dem Gitter samt Welle): 0 an der Wasserlinie, darunter das Ufer
+    float depthM = vColor.r;
+    float deep = smoothstep(0.0, 0.8, depthM); // 0 flach .. 1 tief
+    vec2 wave = waves.grad * mix(0.35, 1.0, deep);
+    // Flaute: fast glatt (Spiegel), Brise: Kräuseln wie früher, starker Wind: die Windwellen übernehmen
+    float ripple = 0.25 * mix(0.35, 1.0, smoothstep(0.0, 0.3, local)) * (1.0 - 0.5 * smoothstep(0.4, 1.2, local));
+    vec3 n = normalize(vec3(-(hx - h0) / e * ripple - wave.x, 1.0, -(hz - h0) / e * ripple - wave.y));
 
     vec3 toCamera = scene.cameraPosTime.xyz - vWorld;
     vec3 v = normalize(toCamera);
@@ -163,8 +174,7 @@ void main() {
     r.y = abs(r.y);
 
     // Flach am Rand grünlich-trüb, in der Mitte dunkel
-    float depth = vColor.r;
-    vec3 body = mix(vec3(0.07, 0.14, 0.08), vec3(0.015, 0.05, 0.05), depth);
+    vec3 body = mix(vec3(0.07, 0.14, 0.08), vec3(0.015, 0.05, 0.05), deep);
     // Die Eigenfarbe ist Licht aus dem Wasser: so hell wie das Licht ringsum (Mittag = 1, nachts deutlich dunkler)
     float lightLevel = dot(light.ambientSky.rgb, vec3(1.0 / 3.0)) / 0.383 * 0.7 + dot(kSunColor, vec3(1.0 / 3.0)) / 0.85 * 0.3;
     body *= lightLevel;
@@ -173,7 +183,8 @@ void main() {
     float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
     // Für SSR und Probe derselbe Strahl, gespiegelt an einer beruhigten Welle (ein Viertel) – mit der vollen
     // Welle träfen benachbarte Pixel ganz verschiedene Stellen und das Ufer zerfaserte
-    vec3 waveDir = reflect(-v, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.25)));
+    // Raues Wasser (starker Wind) bricht das Spiegelbild stärker
+    vec3 waveDir = reflect(-v, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.25 + 0.1 * smoothstep(0.4, 1.3, local))));
     waveDir.y = abs(waveDir.y);
     // Stufe "hoch": SSR, sonst nur Probe bzw. (aus) nur Himmel – dann ist die Szenenkopie nicht aktuell
     float level = uProbeData.nearFar.z;
@@ -182,13 +193,56 @@ void main() {
     // Probe und Szenenkopie sind schon fertige Farben (Nebel, Abstimmung) – wo SSR nichts findet, die Probe
     vec3 surroundings = level > 0.5 ? probeReflection(vWorld, waveDir) : grade(skyColor(waveDir));
     vec3 reflection = hit.a >= 1.0 ? hit.rgb : mix(surroundings, hit.rgb, hit.a);
-    vec3 col = mix(finalColor(body, vWorld), reflection, fresnel);
-
     // Sonnenglitzern (nur wo der Himmel gespiegelt wird – nicht in Bäumen am Ufer)
     vec3 glint = kSunColor * pow(max(dot(r, scene.sunDir.xyz), 0.0), 400.0) * 4.0
                * sunVisibility(vWorld, vec3(0.0, 1.0, 0.0), 0.05);
-    col += grade(glint) * (1.0 - hit.a);
+    glint = grade(glint) * (1.0 - hit.a);
 
-    float alpha = clamp(mix(0.45, 0.92, depth) + fresnel, 0.0, 1.0);
+    vec3 waterColor = finalColor(body, vWorld);
+    // Am Ufer weich auslaufen: senkrechte Tiefe aus dem Gitter (immer da; die Wasserlinie wandert mit den Wellen)
+    float shoreFade = smoothstep(0.0, 0.12, depthM);
+
+    if (scene.sunDir.w > 0.5) {
+        // Mit Szenenkopie: Lichtbrechung. Der Grund wird aus dem Bild ohne Wasser gelesen, an einer Stelle, die die
+        // Wellennormale verschiebt ("Looking Through Water", Catlike Coding):
+        //  - der Versatz wächst mit der Wasserdicke (am Ufer 0 – dort springt nichts) und wird in die Welt gerechnet
+        //    und projiziert, damit er in jeder Entfernung gleich groß wirkt
+        //  - liegt an der versetzten Stelle etwas vor dem Wasser (Stamm, Figur, Gras am Ufer), gilt die unversetzte –
+        //    sonst rutschte der Vordergrund ins Wasser
+        //  - auf Texelmitten lesen: bilinear gefiltert mischte sich sonst der Rand eines Vordergrunds hinein
+        // Dann färbt das Wasser den Grund ein, je dicker die Schicht davor, desto mehr (Trübung).
+        vec2 size = vec2(textureSize(uSceneDepth, 0));
+        vec2 uv0 = gl_FragCoord.xy / size;
+        float surface = (scene.viewProj * vec4(vWorld, 1.0)).w;
+        float thickness0 = viewDepth(textureLod(uSceneDepth, uv0, 0.0).r) - surface;
+        vec3 shifted = vWorld + vec3(n.x, 0.0, n.z) * (0.6 * clamp(thickness0, 0.0, 1.5));
+        vec4 clip = scene.viewProj * vec4(shifted, 1.0);
+        vec2 uv = (floor(clamp(clip.xy / clip.w * 0.5 + 0.5, 0.0, 1.0) * size) + 0.5) / size;
+        float thickness = viewDepth(textureLod(uSceneDepth, uv, 0.0).r) - surface;
+        if (thickness < 0.0) {
+            uv = uv0;
+            thickness = thickness0;
+        }
+        thickness = max(thickness, 0.0);
+        vec3 ground = textureLod(uSceneColor, uv, 0.0).rgb;
+        // Trübung: nach ~0,5 m Weg durchs Wasser halb, flach fast klar; die Tiefe senkrecht zählt mit (von oben
+        // geschaut ist der Weg kurz, der Grund liegt trotzdem tief)
+        float murk = 1.0 - exp2(-(thickness * 1.6 + max(depthM, 0.0) * 0.8));
+        vec3 under = mix(ground, waterColor, murk);
+        vec3 col = mix(under, reflection, fresnel) + glint;
+        // Wasserlinie: nach der Dicke vor dem gezeichneten Gelände ausblenden (nicht nach der Tiefe aus dem Gitter –
+        // das Gelände ist dort gröber aufgelöst und schneidet das Wasser an anderer Stelle ab: harte, gerade Kanten).
+        // Die unversetzte Dicke, damit die Linie nicht mit den Wellen zittert; unregelmäßig, nicht als glatter Strich
+        float reach = 0.12 + 0.12 * valueNoise(vColor.gb * 1.3 + vec2(t * 0.05, 0.0));
+        float fade = smoothstep(0.0, reach, max(thickness0, 0.0));
+        col = mix(textureLod(uSceneColor, uv0, 0.0).rgb, col, fade);
+        outColor = vec4(col, 1.0);
+        return;
+    }
+
+    // Ohne Szenenkopie: durchscheinend über das Bild legen. Flaches Wasser klarer, tiefes dunkel; Spiegelung bei
+    // flachem Blick (Fresnel)
+    vec3 col = mix(waterColor, reflection, fresnel) + glint;
+    float alpha = clamp(mix(0.3, 0.92, deep) + fresnel, 0.0, 1.0) * shoreFade;
     outColor = vec4(col, alpha);
 }

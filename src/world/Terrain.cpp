@@ -180,38 +180,41 @@ MeshData Terrain::buildShadowMesh() const {
 }
 
 MeshData Terrain::buildWaterMesh() const {
-    // Scheibe aus Ringen um die Teichmitte; ragt etwas unter das Ufer, das Gelände verdeckt den Rest
-    constexpr int kSegments = 64;
-    constexpr int kRings = 8;
+    // Feines Gitter (0,2 m) über den Teich: water.vert hebt und senkt es mit den Windwellen. Ragt 2 m unter das Ufer,
+    // das Gelände verdeckt den Rest (auch dort, wo ein Wellenberg kurz übers Ufer schwappt).
+    // Farbe: r = Wassertiefe in m (unter dem Ufer negativ: dort blendet water.frag das Wasser weich aus),
+    // gb = Ort relativ zur Teichmitte (Phasen der Wellen).
+    // Etwa 20 000 Zellen, 40 000 Dreiecke in einem Draw – der Teich ist klein.
+    constexpr float kSpacing = 0.2f; // m
     const float level = pond_.waterLevel;
-    const Vec3 up{0, 1, 0};
+    const float extent = pond_.maxRadius() + 2.5f;
+    const int n = (int)std::ceil(2.0f * extent / kSpacing) + 1;
+    const float x0 = pond_.centerX - extent, z0 = pond_.centerZ - extent;
 
-    auto depthFactor = [&](float x, float z) {
-        return std::clamp((level - heightAt(x, z)) / 0.6f, 0.0f, 1.0f);
+    auto inside = [&](float x, float z) {
+        const float dx = x - pond_.centerX, dz = z - pond_.centerZ;
+        return std::sqrt(dx * dx + dz * dz) <= pond_.radiusAt(std::atan2(dz, dx)) + 2.0f;
     };
-
     MeshData mesh;
-    mesh.vertices.push_back({
-        .position = {pond_.centerX, level, pond_.centerZ},
-        .normal = up,
-        .color = {depthFactor(pond_.centerX, pond_.centerZ), 0, 0},
-    });
-    for (int ring = 1; ring <= kRings; ++ring) {
-        for (int s = 0; s < kSegments; ++s) {
-            float angle = 2.0f * kPi * (float)s / kSegments;
-            float r = (pond_.radiusAt(angle) + 2.0f) * (float)ring / kRings;
-            float x = pond_.centerX + std::cos(angle) * r;
-            float z = pond_.centerZ + std::sin(angle) * r;
-            mesh.vertices.push_back({.position = {x, level, z}, .normal = up, .color = {depthFactor(x, z), 0, 0}});
+    std::vector<int32_t> index((size_t)n * (size_t)n, -1);
+    auto vertex = [&](int ix, int iz) {
+        int32_t& id = index[(size_t)iz * (size_t)n + (size_t)ix];
+        if (id < 0) {
+            const float x = x0 + (float)ix * kSpacing, z = z0 + (float)iz * kSpacing;
+            const float depth = std::clamp(level - heightAt(x, z), -1.0f, 4.0f);
+            id = (int32_t)mesh.vertices.size();
+            mesh.vertices.push_back({.position = {x, level, z},
+                                     .normal = {0, 1, 0},
+                                     .color = {depth, x - pond_.centerX, z - pond_.centerZ}});
         }
-    }
-
-    auto ringVertex = [](int ring, int s) { return (uint32_t)(1 + (ring - 1) * kSegments + (s % kSegments)); };
-    for (int s = 0; s < kSegments; ++s) mesh.indices.insert(mesh.indices.end(), {0u, ringVertex(1, s), ringVertex(1, s + 1)});
-    for (int ring = 1; ring < kRings; ++ring)
-        for (int s = 0; s < kSegments; ++s) {
-            uint32_t a = ringVertex(ring, s), b = ringVertex(ring, s + 1);
-            uint32_t c = ringVertex(ring + 1, s), d = ringVertex(ring + 1, s + 1);
+        return (uint32_t)id;
+    };
+    for (int iz = 0; iz + 1 < n; ++iz)
+        for (int ix = 0; ix + 1 < n; ++ix) {
+            const float x = x0 + ((float)ix + 0.5f) * kSpacing, z = z0 + ((float)iz + 0.5f) * kSpacing;
+            if (!inside(x, z)) continue;
+            const uint32_t a = vertex(ix, iz), b = vertex(ix + 1, iz);
+            const uint32_t c = vertex(ix, iz + 1), d = vertex(ix + 1, iz + 1);
             mesh.indices.insert(mesh.indices.end(), {a, c, b, b, c, d});
         }
     return mesh;

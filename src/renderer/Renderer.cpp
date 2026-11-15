@@ -133,6 +133,9 @@ struct FrameLightData {
     float cloudHistory[4];  // x Frame-Zähler 0..63, y 1 = Wolkenbild des letzten Frames gültig, zw Wind seither (m)
     float cloudQuality[4];  // x volle Proben je Strahl, y Schritte des Lichtwegs, z Faktor feine Schrittweite
     float shafts[4];        // x Lichtstrahlen 0 aus / 1 Bildraum / 2 + volumetrisch, y Wolkenbild gültig, z Stärke
+    float wind[4];          // xy Richtung (x, z der Welt), z Stärke 0..1, w Verschiebung des Böenmusters x (m)
+    float windGust[4];      // x Verschiebung des Böenmusters z (m)
+    float pond[4];          // x, z Mitte des Teichs, y Wasserspiegel (m), w Radius (0 = kein Teich)
 };
 
 void Renderer::createLightResources() {
@@ -224,6 +227,16 @@ void Renderer::writeLight(const Environment& env, const Mat4& viewProj, bool clo
     d.shafts[0] = shafts ? (float)shafts_ : 0.0f;
     d.shafts[1] = clouds ? 1.0f : 0.0f;
     d.shafts[2] = env.sunVisible * 1.5f * (1.0f + 1.2f * (1.0f - smoothstep(0.1f, 0.6f, env.sunDirection.y)));
+    d.wind[0] = env.windDirection.x;
+    d.wind[1] = env.windDirection.z;
+    d.wind[2] = env.windStrength;
+    d.wind[3] = env.windGustX;
+    d.windGust[0] = env.windGustZ;
+    // Teich: für den nassen Uferstreifen im Gelände (terrain.frag)
+    d.pond[0] = world_.waterCenter().x;
+    d.pond[1] = world_.waterCenter().y;
+    d.pond[2] = world_.waterCenter().z;
+    d.pond[3] = world_.waterRadius();
     memcpy(lightSlots_[frameIndex_].mapped, &d, sizeof d);
 
     // Wandert das Licht (Tageszeit), veraltet das Spiegelbild der Probe: dann laufend eine Seite nach der anderen

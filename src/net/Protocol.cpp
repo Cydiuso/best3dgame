@@ -178,7 +178,8 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                     } else if (a.kind == InventoryAction::Kind::DebugNpcs || a.kind == InventoryAction::Kind::DebugMoon ||
                                a.kind == InventoryAction::Kind::DebugClockStop ||
                                a.kind == InventoryAction::Kind::DebugClouds ||
-                               a.kind == InventoryAction::Kind::DebugCirrus) {
+                               a.kind == InventoryAction::Kind::DebugCirrus ||
+                               a.kind == InventoryAction::Kind::DebugWind) {
                         w.u8(a.to);
                     } else if (a.kind == InventoryAction::Kind::DebugTime) {
                         w.u16(a.tree);
@@ -235,7 +236,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
         for (InventoryAction& a : m.actions) {
             a.sequence = r.u32();
             uint8_t kind = r.u8();
-            if (kind > (uint8_t)InventoryAction::Kind::DebugCirrus) return std::nullopt;
+            if (kind > (uint8_t)InventoryAction::Kind::DebugWind) return std::nullopt;
             a.kind = (InventoryAction::Kind)kind;
             if (a.kind == InventoryAction::Kind::Chop) {
                 a.tree = r.u16();
@@ -243,7 +244,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
                 a.target = r.u8();
             } else if (a.kind == InventoryAction::Kind::DebugNpcs || a.kind == InventoryAction::Kind::DebugMoon ||
                        a.kind == InventoryAction::Kind::DebugClockStop || a.kind == InventoryAction::Kind::DebugClouds ||
-                       a.kind == InventoryAction::Kind::DebugCirrus) {
+                       a.kind == InventoryAction::Kind::DebugCirrus || a.kind == InventoryAction::Kind::DebugWind) {
                 a.to = r.u8();
             } else if (a.kind == InventoryAction::Kind::DebugTime) {
                 a.tree = r.u16();
@@ -294,6 +295,9 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u8(m.clock.stopped ? 1 : 0);
                 w.u8(m.clock.clouds < 0 ? 255 : (uint8_t)std::lround(std::min(m.clock.clouds, 1.0f) * 254.0f));
                 w.u8(m.clock.cirrus < 0 ? 255 : (uint8_t)std::lround(std::min(m.clock.cirrus, 1.0f) * 254.0f));
+                w.u8(m.clock.wind < 0 ? 255 : (uint8_t)std::lround(std::min(m.clock.wind, 1.0f) * 254.0f));
+                w.f32((float)m.clock.cloudX);
+                w.f32((float)m.clock.cloudZ);
                 size_t count = std::min<size_t>(m.players.size(), kMaxPlayers);
                 w.u8((uint8_t)count);
                 for (size_t i = 0; i < count; ++i) {
@@ -393,6 +397,11 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.clock.clouds = clouds == 255 ? -1.0f : (float)clouds / 254.0f;
         const uint8_t cirrus = r.u8();
         m.clock.cirrus = cirrus == 255 ? -1.0f : (float)cirrus / 254.0f;
+        const uint8_t wind = r.u8();
+        m.clock.wind = wind == 255 ? -1.0f : (float)wind / 254.0f;
+        const float cloudX = r.f32(), cloudZ = r.f32();
+        m.clock.cloudX = std::isfinite(cloudX) ? std::clamp(cloudX, -200000.0f, 200000.0f) : 0.0f;
+        m.clock.cloudZ = std::isfinite(cloudZ) ? std::clamp(cloudZ, -200000.0f, 200000.0f) : 0.0f;
         int count = r.u8();
         if (count > kMaxPlayers) return std::nullopt;
         m.players.resize(count);

@@ -245,6 +245,26 @@ void main() {
 
     // Ohne Raytracing dunkelt die vorberechnete Verdeckung unter den Kronen auch die Sonne ab, mit Raytracing
     // übernimmt das der echte Schatten. Der Schattentest nimmt die glatte Normale (sonst Streifen durch das Relief).
+    // Nasser Uferstreifen: der Boden knapp über der Wasserlinie ist feucht – dunkler, satter und glänzend. Oben
+    // ausgefranst; bei Wind reicht er höher (die Wellen schwappen weiter hinauf). Unter Wasser ist alles nass.
+    float wet = 0.0;
+    if (light.pond.w > 0.0 && distance(p, light.pond.xz) < light.pond.w + 3.0) {
+        float above = height - light.pond.y;
+        float reach = 0.05 + 0.08 * light.wind.z + 0.05 * valueNoise(p * 1.7); // m über dem Wasser
+        wet = 1.0 - smoothstep(reach * 0.5, reach, above);
+        albedo *= mix(vec3(1.0), vec3(0.6, 0.57, 0.52), wet); // nass: dunkler, eher wärmer
+    }
+
     vec3 col = lighting(albedo, shadeNormal, vColor.r, sunVisibility(vWorld, n, 0.05));
+    if (wet > 0.0) {
+        // Glanz: Sonnenlicht und ein Hauch Himmel, gespiegelt an der feuchten (fast glatten) Oberfläche
+        vec3 v = normalize(scene.cameraPosTime.xyz - vWorld);
+        vec3 wetNormal = normalize(mix(shadeNormal, n, 0.6));
+        vec3 r = reflect(-v, wetNormal);
+        float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(wetNormal, v), 0.0), 5.0);
+        vec3 shine = kSunColor * pow(max(dot(r, scene.sunDir.xyz), 0.0), 80.0) * 1.2
+                   * sunVisibility(vWorld, n, 0.05) + skyColor(r) * fresnel * 0.12;
+        col += shine * wet * wet;
+    }
     outColor = vec4(finalColor(col, vWorld), 1.0);
 }

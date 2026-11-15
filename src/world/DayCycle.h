@@ -18,6 +18,10 @@ struct WorldClock {
     bool  stopped = false;   // Debug: Zeit angehalten (Sonne und Mond stehen still)
     float clouds = -1.0f;    // Debug: feste Bewölkung 0..1; < 0 = das Wetter wechselt von selbst (weatherClouds)
     float cirrus = -1.0f;    // Debug: feste Menge Schleierwolken 0..1; < 0 = wechselt von selbst (weatherCirrus)
+    float wind = -1.0f;      // Debug: feste Windstärke 0..1; < 0 = wechselt mit dem Wetter (weatherWind in Wind.h)
+    // Wie weit der Wind die Wolken getragen hat (m, waagrecht). Führt der Server (advanceClouds in Wind.h): die
+    // Geschwindigkeit hängt an der Windstärke, und eine fest eingestellte kennt nicht jeder Client von Anfang an
+    double cloudX = 0, cloudZ = 0;
 
     // Läuft dt Sekunden weiter (außer angehalten); bricht dabei die Nacht an, rückt die Mondphase vor
     void advance(float dt);

@@ -31,6 +31,7 @@ public:
     bool debugMoon(uint8_t phase);     // Mondphase in 1/255
     bool debugClouds(uint8_t clouds);  // Bewölkung in 1/254, 255 = Wetter wechselt
     bool debugCirrus(uint8_t cirrus);  // Schleierwolken in 1/254, 255 = wechseln von selbst
+    bool debugWind(uint8_t wind);      // Windstärke in 1/254, 255 = wechselt mit dem Wetter
     bool debugClockStop(bool stopped);
     // Lokales Spiel: Gegenstände bekommen (z. B. Holz vom Fällen); liefert, wie viele in die Tasche passten
     int grant(ItemId item, int count);

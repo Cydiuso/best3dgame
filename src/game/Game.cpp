@@ -130,8 +130,10 @@ int Game::run(const GameOptions& options) {
                               options.moonPhase >= 0 ? options.moonPhase : clock_.moonPhase);
     if (options.clouds >= -1) clock_.clouds = options.clouds < 0 ? -1.0f : std::min(options.clouds, 1.0f);
     if (options.cirrus >= -1) clock_.cirrus = options.cirrus < 0 ? -1.0f : std::min(options.cirrus, 1.0f);
+    if (options.wind >= -1) clock_.wind = options.wind < 0 ? -1.0f : std::min(options.wind, 1.0f);
     localClock_ = clock_;
-    clockPending_ = options.timeHours >= 0 || options.moonPhase >= 0 || options.clouds >= -1 || options.cirrus >= -1;
+    clockPending_ = options.timeHours >= 0 || options.moonPhase >= 0 || options.clouds >= -1 || options.cirrus >= -1 ||
+                    options.wind >= -1;
     // lokal spielen, Pausemenü bzw. Debug-Leiste offen (mit --menu)
     const bool pausePage = options.menuPage.starts_with("pause") || options.menuPage == "debug";
 
@@ -194,6 +196,10 @@ int Game::run(const GameOptions& options) {
         updateNetwork(now_);
         clock_.advance(dt); // zwischen zwei Snapshots weiterlaufen lassen (online stellt sie der Server)
         sendClockDebug();
+        // Gemeinsame Zeit (Wolken, Wind, Atmosphäre: alle sehen dasselbe); lokal vor dem ersten Snapshot die eigene Zeit
+        const double serverTime = remotes_.serverSeconds().value_or(time_);
+        advanceClouds(clock_, serverTime, worldSeed_, dt); // wie der Server, bis der nächste Snapshot sie stellt
+        const Wind wind = wind_.at(clock_, serverTime);
 
         Camera camera = menuCamera();
         switch (screen_) {
@@ -239,10 +245,9 @@ int Game::run(const GameOptions& options) {
             remotes_.appendMeshes(dynamicObjects_);
             treeFx_.appendChips(dynamicObjects_);
             combatFx_.appendBlood(dynamicObjects_);
-            // Atmosphäre aus der Serverzeit (alle sehen dasselbe); lokal vor dem ersten Snapshot die eigene Zeit
+            // Atmosphäre aus der Serverzeit (alle sehen dasselbe)
             if (showAmbience_)
-                ambience_.build(camera.position, clock_, remotes_.serverSeconds().value_or(time_), treeFx_.motions(),
-                                particles_);
+                ambience_.build(camera.position, clock_, serverTime, wind_, treeFx_.motions(), particles_);
             else particles_.clear();
             appendOwnModel(firstPerson, dt); // zuletzt: die Axt vor der Kamera wirft keinen Schatten
             drawHud(camera);
@@ -262,13 +267,12 @@ int Game::run(const GameOptions& options) {
         // Ton: Klicks der Oberfläche, dann Hörer und Atmosphäre (Hörer = Kamera, auch im Menü)
         for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();
         if (ui_.takeHovers() > 0) audio_.uiHover();
-        audio_.update(dt, camera, world_.get());
+        audio_.update(dt, camera, world_.get(), wind);
 
         const bool grass = options_.grass && (screen_ != Screen::Viewer || viewerGrass_);
         if (world_ && grass && grassField_.update(camera.position)) renderer_.uploadGrass(grassField_.data());
         Environment environment = environmentAt(clock_);
-        const double serverTime = remotes_.serverSeconds().value_or(time_); // gemeinsame Zeit (Wolken ziehen gleich)
-        applyClouds(environment, cloudCover(clock_, serverTime, worldSeed_), serverTime);
+        applyClouds(environment, cloudCover(clock_, serverTime, worldSeed_), wind);
         environment.cirrus = cirrusAmount(clock_, serverTime, worldSeed_);
         renderer_.drawFrame({
             .camera = camera,
@@ -351,6 +355,7 @@ void Game::loadWorld(uint32_t seed, bool testLayout) {
     Clock loadClock;
     world_ = std::make_unique<World>(seed, testLayout);
     worldSeed_ = seed;
+    wind_.reset(seed);
     worldIsTest_ = testLayout;
     TerrainData terrain = world_->buildTerrainData();
     MeshData terrainShadow = world_->buildTerrainShadowMesh();
@@ -632,6 +637,7 @@ void Game::updatePlaying(float dt, double now) {
         if (options_.moonPhase >= 0) setMoonPhase(wanted.moonPhase);
         if (options_.clouds >= -1) setClouds(options_.clouds);
         if (options_.cirrus >= -1) setCirrus(options_.cirrus);
+        if (options_.wind >= -1) setWind(options_.wind);
     }
     if (npcsPending_ >= 0 && inventory_.hasServerState() && hasCombatState_) { // --stop-npcs, --run-npcs
         if (npcsPaused_ != (npcsPending_ == 1)) toggleNpcs();
@@ -890,6 +896,16 @@ void Game::setCirrus(float cirrus) {
     clockHoldUntil_ = now_ + 1.0;
 }
 
+void Game::setWind(float wind) {
+    clock_.wind = wind < 0 ? -1.0f : std::clamp(wind, 0.0f, 1.0f);
+    if (mode_ == Mode::Local) {
+        localClock_.wind = clock_.wind;
+        return;
+    }
+    pendingWind_ = clock_.wind;
+    clockHoldUntil_ = now_ + 1.0;
+}
+
 void Game::toggleClockStopped() {
     clock_.stopped = !clock_.stopped;
     if (mode_ == Mode::Local) {
@@ -920,6 +936,10 @@ void Game::sendClockDebug() {
     if (pendingCirrus_ >= -1 &&
         inventory_.debugCirrus(pendingCirrus_ < 0 ? 255 : (uint8_t)std::lround(pendingCirrus_ * 254.0f))) {
         pendingCirrus_ = -2;
+        lastClockSend_ = now_;
+    }
+    if (pendingWind_ >= -1 && inventory_.debugWind(pendingWind_ < 0 ? 255 : (uint8_t)std::lround(pendingWind_ * 254.0f))) {
+        pendingWind_ = -2;
         lastClockSend_ = now_;
     }
 }
@@ -959,6 +979,7 @@ void Game::updateLocalWorld(float dt) {
 void Game::tickLocalWorld() {
     ++localTick_;
     localClock_.advance(kTickDt);
+    advanceClouds(localClock_, (double)localTick_ / kTickRate, worldSeed_, kTickDt);
     clock_ = localClock_;
     LocalFighter& me = localSelf_;
     LocalFighter& npc = localNpc_;

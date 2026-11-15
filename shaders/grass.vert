@@ -41,11 +41,21 @@ void main() {
     vec3 across = vec3(cos(angle), 0.0, sin(angle));
     vec3 p = inPosition + across * ((c.x - 0.5) * kWidth * scale) + vec3(0.0, c.y * kHeight * scale, 0.0);
 
-    // Wind: Spitzen schwingen, Basis bleibt stehen
+    // Wind (common.glsl): Spitzen neigen sich in Windrichtung und schwingen, die Basis bleibt stehen. Je stärker es
+    // weht, desto tiefer die Neigung und weiter das Schwingen; im starken Wind zittern die Halme zusätzlich schnell.
+    // Böen ziehen als hellere, flach gedrückte Flecken über die Wiese. Frequenzen fest (sonst sprängen die Phasen,
+    // wenn sich die Stärke ändert), nur die Ausschläge wachsen.
     float t = scene.cameraPosTime.w;
+    vec2 dir = windDir(inPosition.xz);
+    float local = windLocal(inPosition.xz);
     float sway = sin(t * 1.6 + inPosition.x * 0.35 + inPosition.z * 0.22) * 0.6
                + sin(t * 2.7 + inPosition.x * 0.9 - inPosition.z * 0.5) * 0.4;
-    p.xz += vec2(0.8, 0.5) * sway * 0.10 * c.y * c.y * scale;
+    float flutter = sin(t * 8.5 + inParams.x * 40.0 + float(sprite) * 2.1 + dot(inPosition.xz, vec2(1.3, 0.7)));
+    // Auslenkung der Spitze in Halmhöhen
+    float bend = min(local * 0.55 + sway * (0.08 + 0.3 * local) + flutter * 0.1 * local * local, 1.1);
+    float tip = c.y * c.y;
+    p.xz += dir * (bend * tip * kHeight * scale);
+    p.y -= 0.45 * bend * bend * c.y * kHeight * scale; // geneigt wird der Halm niedriger (etwa gleich lang)
 
     vWorld = p;
     vUV = c;

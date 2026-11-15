@@ -40,15 +40,24 @@ void main() {
     bool leaf = inColor.b >= kLeafCode;
 
 #ifndef SHADOW_CASTER
-    // Wind: der ganze Baum schwankt langsam, oben stärker; Laub flattert zusätzlich. Ein fallender Baum schwankt nicht.
+    // Wind (common.glsl): der ganze Baum neigt sich in Windrichtung und schwankt, oben stärker; Laub flattert
+    // zusätzlich. Stärke vor Ort samt Böe am Stamm – zieht eine Böe durch den Wald, beugen sich die Bäume nacheinander.
+    // Frequenzen fest, nur die Ausschläge wachsen mit dem Wind (sonst sprängen die Phasen). Ein fallender Baum
+    // schwankt nicht.
     float t = scene.cameraPosTime.w;
     float phase = dot(inPlacement.xz, vec2(0.13, 0.17));
+    vec2 dir = windDir(inPlacement.xz);
+    float local = windLocal(inPlacement.xz);
     float h = max(p.y, 0.0) * 0.1;
     float sway = sin(t * 0.8 + phase) * 0.7 + sin(t * 1.9 + phase * 1.7) * 0.3;
-    p.xz += vec2(0.8, 0.5) * sway * h * h * 0.12 * (1.0 - smoothstep(0.0, 0.25, abs(inFall.x)));
+    // Bei Stärke 0,3 (Brise) etwa wie früher. Im Sturm (Stärke 1) biegt sich ein 20-m-Baum an der Spitze um ~2 m,
+    // in einer Böe um 4-5 m (gut 10°) und schwankt dazu weit; die Neigung wächst mit der dritten Potenz, damit eine
+    // Brise ruhig bleibt
+    float bendAmount = local * local * (0.1 + 0.3 * local) + sway * (0.04 + 0.25 * local);
+    p.xz += dir * (bendAmount * h * h * (1.0 - smoothstep(0.0, 0.25, abs(inFall.x))));
     if (leaf) {
         float flutter = sin(t * 4.5 + dot(p, vec3(1.7, 2.3, 1.3)) + phase) + 0.5 * sin(t * 7.3 + dot(p, vec3(-2.9, 1.1, 3.7)));
-        p += n * flutter * 0.03 * min(h * 3.0, 1.0);
+        p += n * flutter * (0.01 + 0.07 * local) * min(h * 3.0, 1.0);
     }
 #endif
     // (Ins Tiefenbild der Sonne – -DSHADOW_CASTER – ohne Wind: wie die Raytracing-Szene bleibt der Schattenwerfer

@@ -402,6 +402,8 @@ WorldClock WorldStore::loadClock() const {
     if (parseNumber(v["clouds"], clouds) && clouds >= 0 && clouds <= 1) clock.clouds = clouds;
     float cirrus = -1;
     if (parseNumber(v["cirrus"], cirrus) && cirrus >= 0 && cirrus <= 1) clock.cirrus = cirrus;
+    float wind = -1;
+    if (parseNumber(v["wind"], wind) && wind >= 0 && wind <= 1) clock.wind = wind;
     return clock;
 }
 
@@ -409,10 +411,11 @@ bool WorldStore::saveClock(const WorldClock& clock, std::string& error) const {
     return writeFileAtomic(info_.dir / "sky.txt",
                            std::format("# best3dgame Himmel: Sekunden seit Sonnenaufgang (Durchlauf {:.0f} s), "
                                        "Mondphase (0 Neumond, 0.5 Vollmond), angehalten (Debug), feste Bewoelkung 0..1 "
-                                       "(Debug, -1 = Wetter wechselt), feste Menge Schleierwolken 0..1 (ebenso)\ntime={:.1f}\nmoon={:.3f}\n"
-                                       "stopped={}\nclouds={:.2f}\ncirrus={:.2f}\n",
+                                       "(Debug, -1 = Wetter wechselt), feste Menge Schleierwolken 0..1 und Windstaerke 0..1 (ebenso)\n"
+                                       "time={:.1f}\nmoon={:.3f}\nstopped={}\nclouds={:.2f}\ncirrus={:.2f}\nwind={:.2f}\n",
                                        kCycleSeconds, clock.time, clock.moonPhase, clock.stopped ? 1 : 0,
-                                       clock.clouds < 0 ? -1.0f : clock.clouds, clock.cirrus < 0 ? -1.0f : clock.cirrus),
+                                       clock.clouds < 0 ? -1.0f : clock.clouds, clock.cirrus < 0 ? -1.0f : clock.cirrus,
+                                       clock.wind < 0 ? -1.0f : clock.wind),
                            error);
 }
 

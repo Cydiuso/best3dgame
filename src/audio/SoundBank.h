@@ -22,7 +22,9 @@ enum class Sound : uint8_t {
     UiHover,
     Bird,      // Vogelruf (Atmosphäre)
     WaterLap,  // Plätschern am Teich
-    Wind,      // Endlosschleife (Atmosphäre)
+    Wind,      // Endlosschleife (Atmosphäre), Lautstärke nach der Windstärke
+    Storm,     // Endlosschleife: Heulen bei starkem Wind
+    Rustle,    // Endlosschleife: Laubrauschen der Bäume ringsum im Wind
     Count
 };
 
@@ -32,7 +34,7 @@ struct SoundDef {
 };
 const SoundDef& soundDef(Sound sound);
 
-// Hält alle Klänge im Speicher (Mono, 48 kHz, Float; zusammen gut 6 MB, davon über ein Drittel die Windschleife).
+// Hält alle Klänge im Speicher (Mono, 48 kHz, Float; zusammen gut 9 MB, davon über die Hälfte die Windschleifen).
 // Standard: beim Start prozedural erzeugt (SoundSynth.cpp). Liegt im Ordner sounds/ neben dem Programm eine WAV-
 // Datei mit passendem Namen, ersetzt sie die jeweilige Abwandlung (z. B. sounds/axt_holz_2.wav).
 class SoundBank {

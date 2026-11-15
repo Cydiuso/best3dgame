@@ -693,7 +693,7 @@ void Game::drawDebugPanel() {
 
     const float pw = 270 * s, m = 10 * s, rowH = 24 * s, sliderH = 40 * s, gap = 5 * s;
     const float px = W - pw - 12 * s, py = 56 * s, x = px + m, w = pw - 2 * m;
-    const float ph = m + Overlay::lineHeight(s) + 8 * s + 3 * (sliderH + gap) + 6 * (rowH + gap) + Overlay::lineHeight(s) + m;
+    const float ph = m + Overlay::lineHeight(s) + 8 * s + 5 * (sliderH + gap) + 6 * (rowH + gap) + Overlay::lineHeight(s) + m;
     panel(o, px, py, pw, ph, s);
     float cy = py + m;
     o.text(x, cy, "Debug", UiColor::kAccent, s, true, FontStyle::Bold);
@@ -724,8 +724,14 @@ void Game::drawDebugPanel() {
                                           std::format("{:.0f} %{}", cirrus * 100.0f, clock_.cirrus < 0 ? " (Wetter)" : ""),
                                           x, cy, w, sliderH);
     cy += sliderH + gap;
-    // Wetter: beide Wolkenarten wechseln von selbst bzw. bleiben fest, wie sie gerade sind
-    const bool weatherRuns = clock_.clouds < 0 && clock_.cirrus < 0;
+    float wind = windStrength(clock_, serverTime, worldSeed_);
+    const bool windChanged = ui_.slider("Wind", wind, 0.0f, 1.0f,
+                                        std::format("{:.0f} % · {:.0f} m/s{}", wind * 100.0f, windSpeed(wind),
+                                                    clock_.wind < 0 ? " (Wetter)" : ""),
+                                        x, cy, w, sliderH);
+    cy += sliderH + gap;
+    // Wetter: Wolken und Wind wechseln von selbst bzw. bleiben fest, wie sie gerade sind
+    const bool weatherRuns = clock_.clouds < 0 && clock_.cirrus < 0 && clock_.wind < 0;
     const bool weather = ui_.choice("Wetter", weatherRuns ? "wechselt" : "fest", x, cy, w, rowH);
     cy += rowH + gap;
     const bool npcs = ui_.choice("NPC (F9)", npcsPaused_ ? "steht" : "läuft", x, cy, w, rowH);
@@ -748,9 +754,11 @@ void Game::drawDebugPanel() {
     if (moonChanged) setMoonPhase(moon);
     if (cloudsChanged) setClouds(clouds);
     if (cirrusChanged) setCirrus(cirrus);
+    if (windChanged) setWind(wind);
     if (weather) {
         setClouds(weatherRuns ? cloudCover(clock_, serverTime, worldSeed_) : -1.0f);
         setCirrus(weatherRuns ? cirrusAmount(clock_, serverTime, worldSeed_) : -1.0f);
+        setWind(weatherRuns ? windStrength(clock_, serverTime, worldSeed_) : -1.0f);
     }
     if (npcs) toggleNpcs();
     if (camera) toggleCameraInfo();
@@ -821,9 +829,10 @@ void Game::drawHud(const Camera& camera) {
     // oben links: FPS und Spielzeit samt Wetter (damit Bildschirmfotos zeigen, unter welchen Bedingungen etwas auftrat),
     // darunter Verbindung
     const double skyTime = remotes_.serverSeconds().value_or(time_);
-    std::string line1 = std::format("{} FPS · {} · Wolken {:.0f} % · Schleier {:.0f} %", fps_.fps(), clockText(clock_),
-                                    cloudCover(clock_, skyTime, worldSeed_) * 100.0f,
-                                    cirrusAmount(clock_, skyTime, worldSeed_) * 100.0f);
+    std::string line1 = std::format("{} FPS · {} · Wolken {:.0f} % · Schleier {:.0f} % · Wind {:.0f} %", fps_.fps(),
+                                    clockText(clock_), cloudCover(clock_, skyTime, worldSeed_) * 100.0f,
+                                    cirrusAmount(clock_, skyTime, worldSeed_) * 100.0f,
+                                    windStrength(clock_, skyTime, worldSeed_) * 100.0f);
     std::string line2 = mode_ == Mode::Online
                             ? std::format("Online · {} Spieler · {} ms", humanCount(), net_.pingMs())
                             : std::string("Lokal");

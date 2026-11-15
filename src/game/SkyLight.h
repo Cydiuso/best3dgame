@@ -2,6 +2,7 @@
 
 #include "renderer/Renderer.h"
 #include "world/DayCycle.h"
+#include "world/Wind.h"
 
 // Himmel und Licht zur Uhrzeit: Lage von Sonne und Mond, Farbe des Lichts, Himmels- und Nebelfarben.
 //
@@ -12,6 +13,7 @@
 // schwach, je nach Phase (Neumond: nur noch Sternenlicht).
 Environment environmentAt(const WorldClock& clock);
 
-// Wolken eintragen: Bedeckung (cloudCover in DayCycle.h) und wie weit der Wind sie getragen hat (aus der Serverzeit,
-// also bei allen gleich). Bedeckter Himmel dämpft die Sonne und macht Himmel und Licht grauer.
-void applyClouds(Environment& env, float cover, double serverSeconds);
+// Wolken und Wind eintragen: Bedeckung (cloudCover in DayCycle.h), wie weit der Wind die Wolken getragen hat und der
+// Wind für Bäume und Gras (Wind.h, aus der Serverzeit, also bei allen gleich). Bedeckter Himmel dämpft die Sonne und
+// macht Himmel und Licht grauer.
+void applyClouds(Environment& env, float cover, const Wind& wind);

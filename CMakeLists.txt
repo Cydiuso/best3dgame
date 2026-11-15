@@ -26,7 +26,7 @@ endif()
 set(SHADERS
   sky.vert     sky.frag
   terrainbake.vert  terrainbake.frag
-  world.vert   terrain.vert   terrain.frag   water.frag   character.frag   toon.vert   toon.frag
+  world.vert   terrain.vert   terrain.frag   water.vert   water.frag   character.frag   toon.vert   toon.frag
   tree.vert    bark.frag      leaves.frag   treefar.vert   treefar.frag
   grass.vert   grass.frag
   hud.vert     hud.frag
@@ -50,7 +50,8 @@ set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/particle.glsl
   ${CMAKE_SOURCE_DIR}/shaders/terrain.glsl
   ${CMAKE_SOURCE_DIR}/shaders/cloudshared.glsl
-  ${CMAKE_SOURCE_DIR}/shaders/terrainmaterials.glsl)
+  ${CMAKE_SOURCE_DIR}/shaders/terrainmaterials.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/waterwaves.glsl)
 
 set(SHADER_OUT ${CMAKE_BINARY_DIR}/shaders)
 file(MAKE_DIRECTORY ${SHADER_OUT})
@@ -113,6 +114,8 @@ set(COMMON_SOURCES
   src/rules/Combat.h
   src/world/DayCycle.cpp
   src/world/DayCycle.h
+  src/world/Wind.cpp
+  src/world/Wind.h
   src/rules/Equipment.cpp
   src/rules/Equipment.h
   src/rules/Faction.cpp
