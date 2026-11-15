@@ -91,14 +91,16 @@ void Overlay::gradientH(float x, float y, float w, float h, uint32_t leftRgba, u
 }
 
 float Overlay::textWidth(std::string_view utf8, float scale, FontStyle style) {
-    const FontSize& font = uiFont().get(style, pixelLineHeight(scale));
+    FontAtlas& atlas = uiFont();
+    FontSize& font = atlas.get(style, pixelLineHeight(scale));
     float w = 0;
-    for (size_t pos = 0; pos < utf8.size();) w += font.glyphs[latin1Glyph(nextCodepoint(utf8, pos))].advance;
+    for (size_t pos = 0; pos < utf8.size();) w += atlas.glyph(font, latin1Glyph(nextCodepoint(utf8, pos))).advance;
     return w;
 }
 
 float Overlay::text(float x, float y, std::string_view utf8, uint32_t rgba, float scale, bool shadow, FontStyle style) {
-    const FontSize& font = uiFont().get(style, pixelLineHeight(scale));
+    FontAtlas& atlas = uiFont();
+    FontSize& font = atlas.get(style, pixelLineHeight(scale));
     // auf ganze Pixel, damit die Zeichen 1:1 aus dem Atlas kommen und scharf bleiben
     x = std::round(x);
     y = std::round(y);
@@ -109,7 +111,7 @@ float Overlay::text(float x, float y, std::string_view utf8, uint32_t rgba, floa
 
     float cx = x;
     for (size_t pos = 0; pos < utf8.size();) {
-        const GlyphInfo& g = font.glyphs[latin1Glyph(nextCodepoint(utf8, pos))];
+        const GlyphInfo& g = atlas.glyph(font, latin1Glyph(nextCodepoint(utf8, pos)));
         if (g.w > 0) {
             const float gx = cx + g.offsetX, gy = y + g.offsetY;
             const float u0 = g.x * texel, v0 = g.y * texel, u1 = (g.x + g.w) * texel, v1 = (g.y + g.h) * texel;

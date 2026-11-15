@@ -192,15 +192,22 @@ void FontAtlas::resetIfFull() {
 
 FontAtlas::~FontAtlas() = default;
 
-const FontSize& FontAtlas::get(FontStyle style, int lineHeight) {
+FontSize& FontAtlas::get(FontStyle style, int lineHeight) {
     lineHeight = std::max(lineHeight, 6);
     std::unique_ptr<FontSize>& entry = sizes_[{style, lineHeight}];
     if (!entry) {
         entry = std::make_unique<FontSize>();
+        entry->style = style;
         entry->lineHeight = lineHeight;
-        rasterize(style, *entry);
+        prepare(*entry);
     }
     return *entry;
+}
+
+const GlyphInfo& FontAtlas::glyph(FontSize& size, uint32_t c) {
+    c &= 0xFF;
+    if (!size.glyphs[c].loaded) rasterizeGlyph(size, c);
+    return size.glyphs[c];
 }
 
 bool FontAtlas::takeDirtyRows(int& y0, int& y1) {
@@ -225,56 +232,56 @@ bool FontAtlas::place(int w, int h, int& x, int& y) {
     return true;
 }
 
-void FontAtlas::rasterize(FontStyle style, FontSize& size) {
-    const int line = size.lineHeight;
-    rasterizer_->setSize(style, std::max(4, (int)std::lround(line * kEmPerLine)));
+void FontAtlas::useSize(FontStyle style, int emPixels) {
+    if (rasterEm_ == emPixels && rasterStyle_ == style) return;
+    rasterizer_->setSize(style, emPixels);
+    rasterStyle_ = style;
+    rasterEm_ = emPixels;
+}
 
+void FontAtlas::prepare(FontSize& size) {
+    const int line = size.lineHeight;
+    size.emPixels = std::max(4, (int)std::lround(line * kEmPerLine));
+    useSize(size.style, size.emPixels);
     // Grundlinie so legen, dass Großbuchstaben senkrecht in der Zeile mittig stehen
     // (Knöpfe und Beschriftungen sehen dann ausgewogen aus, egal welche Schrift das System liefert)
     RasterGlyph glyph;
     const int capHeight = rasterizer_->render(U'H', glyph) ? glyph.top : (int)std::lround(line * 0.55f);
-    const int baseline = (line + capHeight + 1) / 2; // von der Oberkante der Zeile
+    size.baseline = (line + capHeight + 1) / 2;
+}
 
-    // Neues Regal je Größe: Zeichen einer Größe sind ähnlich hoch, das spart Platz
-    if (shelfX_ > 0 && shelfH_ > 0) {
-        shelfY_ += shelfH_ + kPadding;
-        shelfX_ = 0;
-        shelfH_ = 0;
+void FontAtlas::rasterizeGlyph(FontSize& size, uint32_t c) {
+    GlyphInfo& info = size.glyphs[c];
+    info.loaded = true;
+    const bool control = c < 0x20 || (c >= 0x7F && c < 0xA0);
+    useSize(size.style, size.emPixels);
+    RasterGlyph raster;
+    if (control || !rasterizer_->render((char32_t)c, raster)) {
+        // Zeichen ohne Glyph in der Schrift zeigen '?'
+        if (c != '?') info = FontAtlas::glyph(size, '?');
+        return;
     }
-    const int firstDirty = shelfY_;
-
-    for (char32_t c = 0x20; c < 0x100; ++c) {
-        if (c >= 0x7F && c < 0xA0) continue; // Steuerzeichen
-        if (!rasterizer_->render(c, glyph)) continue;
-        GlyphInfo& info = size.glyphs[c];
-        info.advance = (int16_t)glyph.advance;
-        info.offsetX = (int16_t)glyph.left;
-        info.offsetY = (int16_t)(baseline - glyph.top);
-        if (glyph.w == 0 || glyph.h == 0) continue;
-        int x = 0, y = 0;
-        if (!place(glyph.w, glyph.h, x, y)) {
-            full_ = true; // dieses Frame fehlen Zeichen, ab dem nächsten wird der Atlas neu aufgebaut
-            continue;
-        }
-        for (int row = 0; row < glyph.h; ++row)
-            std::memcpy(&pixels_[(size_t)(y + row) * kSize + x], &glyph.coverage[(size_t)row * glyph.w], (size_t)glyph.w);
-        info.x = (int16_t)x;
-        info.y = (int16_t)y;
-        info.w = (int16_t)glyph.w;
-        info.h = (int16_t)glyph.h;
+    info.advance = (int16_t)raster.advance;
+    info.offsetX = (int16_t)raster.left;
+    info.offsetY = (int16_t)(size.baseline - raster.top);
+    if (raster.w == 0 || raster.h == 0) return;
+    int x = 0, y = 0;
+    if (!place(raster.w, raster.h, x, y)) {
+        full_ = true; // dieses Zeichen fehlt bis zum nächsten Frame, dann wird der Atlas neu aufgebaut
+        return;
     }
-
-    // Zeichen ohne Glyph in der Schrift zeigen '?'
-    for (char32_t c = 0x20; c < 0x100; ++c)
-        if (size.glyphs[c].advance == 0 && !(c >= 0x7F && c < 0xA0)) size.glyphs[c] = size.glyphs['?'];
-
-    const int lastDirty = std::min(kSize, shelfY_ + shelfH_);
+    for (int row = 0; row < raster.h; ++row)
+        std::memcpy(&pixels_[(size_t)(y + row) * kSize + x], &raster.coverage[(size_t)row * raster.w], (size_t)raster.w);
+    info.x = (int16_t)x;
+    info.y = (int16_t)y;
+    info.w = (int16_t)raster.w;
+    info.h = (int16_t)raster.h;
     if (dirtyY1_ <= dirtyY0_) {
-        dirtyY0_ = firstDirty;
-        dirtyY1_ = lastDirty;
+        dirtyY0_ = y;
+        dirtyY1_ = y + raster.h;
     } else {
-        dirtyY0_ = std::min(dirtyY0_, firstDirty);
-        dirtyY1_ = std::max(dirtyY1_, lastDirty);
+        dirtyY0_ = std::min(dirtyY0_, y);
+        dirtyY1_ = std::max(dirtyY1_, y + raster.h);
     }
 }
 

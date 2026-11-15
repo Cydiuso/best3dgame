@@ -27,6 +27,10 @@ Code, Kommentare, Logs und Oberfläche sind **auf Deutsch**. Für Nutzer siehe [
 6. **Art Design:** stilisiert, comichaft, ein bisschen wie Diablo 3 – aber etwas ernster. Kräftige, aber nicht
    grelle Farben, klare Silhouetten, handgemalt wirkende Flächen statt Fotorealismus, leicht übertriebene
    Proportionen bei Ausrüstung, satte Schatten. Kein Kitsch, kein Neon.
+7. **Die Oberfläche ist skalierbar.** Alle Maße der UI in Einheiten von `uiScale()` (stufenlos: Fensterhöhe / 720 mal
+   Einstellung "Oberflächengröße" 50–130 %, nie größer als das Layout ins Fenster passt – 960 x 540 Einheiten). Neue
+   Seiten bei 50 % und 130 % prüfen (`--ui "next Oberflächengröße; ..."`), nichts darf über Panels laufen; keine
+   festen Pixelgrößen, keine Annahme ganzzahliger Maßstäbe.
 
 ## Bauen und testen
 
@@ -106,7 +110,13 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   rechnen mit festen 1/60 s je Frame: gleicher Befehl = pixelgleiches Bild (Wind, Gras, Uhr). Unruhe/Flackern messen:
   drei Bilder mit leicht versetzter `--time` (z. B. 17.000/17.002/17.004), Maß |c - 2b + a| je Pixel.
 - Server mit SIGINT/SIGTERM beenden, nicht mit `pkill -f` (trifft sonst die eigene Shell).
-- Tastatur und Maus lassen sich im Testmodus nicht prüfen – nach Änderungen an Eingabe/UI den Nutzer bitten.
+- Menüs per Skript bedienen (`--ui`): Schritte mit `;` getrennt, je einer alle 6 Frames – `click`, `next`, `prev`
+  (Pfeile einer Auswahlzeile) mit der Beschriftung wie angezeigt, `type TEXT`, `clear`, `key left|right|up|down|enter|
+  esc|tab`, `wait N`. Am Ende stehen alle Widgets mit Wert im Log (`UI: Beschriftung = Wert`), Einstellungen werden
+  in Testläufen nicht gespeichert:
+  `$B/best3dgame --frames 80 --menu --page optionen --ui "prev Wolken; click Anzeige; click Max. FPS; type 90"`
+- Echte Tastatur, Maus im Spiel (Steuerung) und Fensterverhalten lassen sich im Testmodus nicht prüfen – nach
+  Änderungen daran den Nutzer bitten.
 
 ## Architektur
 

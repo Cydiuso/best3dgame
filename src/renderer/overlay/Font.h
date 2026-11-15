@@ -25,11 +25,17 @@ struct GlyphInfo {
     int16_t w = 0, h = 0;           // Größe der Bitmap (Pixel), 0 = nichts zu zeichnen (z. B. Leerzeichen)
     int16_t offsetX = 0, offsetY = 0; // Bitmap relativ zu Stift (x) und Oberkante der Textzeile (y)
     int16_t advance = 0;            // Stiftvorschub (Pixel)
+    bool    loaded = false;         // schon gerastert (Zeichen kommen erst bei Bedarf in den Atlas)
 };
 
-// Eine gerasterte Größe: alle Latin-1-Zeichen für eine Textzeile von lineHeight Pixeln
+// Eine Schriftgröße: Latin-1-Zeichen für eine Textzeile von lineHeight Pixeln. Gerastert wird jedes Zeichen erst,
+// wenn es gebraucht wird (FontAtlas::glyph) – große Schrift (Vollbild in 4K, große Oberfläche) belegt so nur Platz
+// für die Zeichen, die wirklich vorkommen, statt für alle 224.
 struct FontSize {
+    FontStyle                  style = FontStyle::Regular;
     int                        lineHeight = 0;
+    int                        emPixels = 0; // Schriftgröße für den Rasterer
+    int                        baseline = 0; // Grundlinie von der Oberkante der Zeile (Pixel)
     std::array<GlyphInfo, 256> glyphs{};
 };
 
@@ -44,8 +50,10 @@ public:
     FontAtlas(const FontAtlas&) = delete;
     FontAtlas& operator=(const FontAtlas&) = delete;
 
-    // Rastert die Größe beim ersten Aufruf; die Referenz bleibt bis zum nächsten resetIfFull gültig
-    const FontSize& get(FontStyle style, int lineHeight);
+    // Legt die Größe beim ersten Aufruf an; die Referenz bleibt bis zum nächsten resetIfFull gültig
+    FontSize& get(FontStyle style, int lineHeight);
+    // Zeichen c (Latin-1) dieser Größe; rastert es beim ersten Mal in den Atlas
+    const GlyphInfo& glyph(FontSize& size, uint32_t c);
 
     const std::vector<uint8_t>& pixels() const { return pixels_; }
     // Liefert die seit dem letzten Aufruf geänderten Zeilen [y0, y1) des Atlas; false, wenn nichts geändert wurde
@@ -57,7 +65,9 @@ public:
 private:
     class Rasterizer; // je Plattform: GDI oder FreeType (Font.cpp)
 
-    void rasterize(FontStyle style, FontSize& size);
+    void prepare(FontSize& size);                 // Schriftgröße und Grundlinie bestimmen
+    void rasterizeGlyph(FontSize& size, uint32_t c);
+    void useSize(FontStyle style, int emPixels); // Rasterer nur umstellen, wenn nötig
     bool place(int w, int h, int& x, int& y); // Platz im Atlas suchen (Regale von links nach rechts)
 
     std::unique_ptr<Rasterizer>                               rasterizer_;
@@ -66,6 +76,8 @@ private:
     int  shelfX_ = 0, shelfY_ = 0, shelfH_ = 0; // aktuelles Regal beim Packen
     int  dirtyY0_ = 0, dirtyY1_ = 0;            // geänderte Zeilen seit dem letzten Hochladen
     bool full_ = false;                         // übergelaufen: beim nächsten resetIfFull neu anfangen
+    FontStyle rasterStyle_ = FontStyle::Regular; // worauf der Rasterer gerade eingestellt ist
+    int       rasterEm_ = 0;
 };
 
 // Der eine Atlas des Spiels: Overlay (Textbreiten, Zeichen setzen) und HudRenderer (Textur) teilen ihn.

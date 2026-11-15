@@ -37,6 +37,7 @@ void Ui::begin(Overlay& overlay, const Input& input, const Window& window, float
     if (input.wasKeyPressed(VK_DOWN) || (input.wasKeyPressed(VK_TAB) && !shift)) move_ = 1;
     if (input.wasKeyPressed(VK_UP) || (input.wasKeyPressed(VK_TAB) && shift)) move_ = -1;
     enter_ = input.wasKeyPressed(VK_RETURN);
+    sideways_ = input.wasKeyPressed(VK_LEFT) ? -1 : input.wasKeyPressed(VK_RIGHT) ? 1 : 0;
 
     if (move_ != 0) keyboardMode_ = true;
     const bool mouseMoved = input.mouseX() != lastMouseX_ || input.mouseY() != lastMouseY_;
@@ -72,6 +73,7 @@ bool Ui::takeFocusAndClick(int index, float x, float y, float w, float h) {
 
 bool Ui::button(std::string_view label, float x, float y, float w, float h) {
     const int index = count_++;
+    record(label, "", x, y, w, h);
     bool clicked = takeFocusAndClick(index, x, y, w, h);
     bool focused = keyboardFocus(index);
     bool hot = focused || hovered(x, y, w, h);
@@ -85,6 +87,7 @@ bool Ui::button(std::string_view label, float x, float y, float w, float h) {
 
 bool Ui::menuItem(std::string_view label, float x, float y, float w, float h, bool selected) {
     const int index = count_++;
+    record(label, selected ? "gewählt" : "", x, y, w, h);
     const bool clicked = takeFocusAndClick(index, x, y, w, h);
     const bool focused = keyboardFocus(index);
     const bool hot = focused || hovered(x, y, w, h);
@@ -103,6 +106,7 @@ bool Ui::menuItem(std::string_view label, float x, float y, float w, float h, bo
 
 bool Ui::tab(std::string_view label, float x, float y, float w, float h, bool selected) {
     const int index = count_++;
+    record(label, selected ? "gewählt" : "", x, y, w, h);
     const bool clicked = takeFocusAndClick(index, x, y, w, h);
     const bool focused = keyboardFocus(index);
     const bool hot = focused || hovered(x, y, w, h);
@@ -116,7 +120,7 @@ bool Ui::tab(std::string_view label, float x, float y, float w, float h, bool se
     return report(index, hot, clicked || (focus_ == index && enter_));
 }
 
-bool Ui::choice(std::string_view label, std::string_view value, float x, float y, float w, float h) {
+int Ui::choice(std::string_view label, std::string_view value, float x, float y, float w, float h) {
     const int index = count_++;
     const bool clicked = takeFocusAndClick(index, x, y, w, h);
     const bool focused = keyboardFocus(index);
@@ -127,20 +131,35 @@ bool Ui::choice(std::string_view label, std::string_view value, float x, float y
     if (hot) overlay_->rect(x, y, w, h, kRowHot);
     overlay_->outline(x, y, w, h, std::max(1.0f, s), focused ? kFieldBorderFocus : kFieldBorder);
     overlay_->text(x + 12 * s, textY, label, hot ? UiColor::kText : UiColor::kTextDim, s);
-    // Wert rechts mit Pfeilen, die zeigen: hier lässt sich durchschalten
+    // Wert rechts mit Pfeilen: "<" schaltet zurück, alles andere vor
     const float arrowW = Overlay::textWidth(">", s, FontStyle::Bold);
     const float valueRight = x + w - 10 * s - arrowW - 10 * s;
     const float valueW = Overlay::textWidth(value, s, FontStyle::Bold);
+    const float leftArrowX = valueRight - valueW - 10 * s - arrowW;
     overlay_->text(valueRight - valueW, textY, value, UiColor::kText, s, true, FontStyle::Bold);
     const uint32_t arrow = hot ? UiColor::kAccent : UiColor::kTextDim;
-    overlay_->text(valueRight - valueW - 10 * s - arrowW, textY, "<", arrow, s, true, FontStyle::Bold);
+    overlay_->text(leftArrowX, textY, "<", arrow, s, true, FontStyle::Bold);
+    record(label, value, x, y, w, h, leftArrowX + arrowW * 0.5f);
     overlay_->text(x + w - 10 * s - arrowW, textY, ">", arrow, s, true, FontStyle::Bold);
-    return report(index, hot, clicked || (focus_ == index && enter_)); // Enter auch ohne sichtbaren Fokus
+
+    int step = 0;
+    if (clicked) {
+        // Zurück: vom Bereich links neben "<" (etwas großzügiger als das Zeichen) bis zum Wert
+        const float mx = input_->mouseX();
+        step = mx >= leftArrowX - 14 * s && mx < valueRight - valueW ? -1 : 1;
+    } else if (focus_ == index && enter_) { // Enter auch ohne sichtbaren Fokus
+        step = 1;
+    } else if (focused && sideways_ != 0) {
+        step = sideways_;
+    }
+    report(index, hot, step != 0);
+    return step;
 }
 
 bool Ui::slider(std::string_view label, float& value, float min, float max, std::string_view valueText, float x,
                 float y, float w, float h) {
     const int index = count_++;
+    record(label, valueText, x, y, w, h);
     const float s = scale_, textY = y + 3 * s;
     // Oben Name und Wert, darunter die Schiene über die ganze Breite (passt auch in schmale Leisten)
     const float trackX = x + 12 * s, trackW = w - 24 * s, trackY = y + h - 10 * s;
@@ -191,6 +210,7 @@ bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, 
     const int index = count_++;
     takeFocusAndClick(index, x, y, w, h);
     const bool focused = focus_ == index;
+    record(label, value, x, y, w, h);
 
     if (focused) {
         window_->requestTextInput();

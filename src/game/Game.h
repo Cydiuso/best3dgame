@@ -51,6 +51,7 @@ struct GameOptions {
     std::string playerName;       // --name
     std::string playerKey;        // --key: Spielerschlüssel statt des gespeicherten (Tests mit mehreren Clients)
     bool        showMenu = false; // --menu: im Testmodus im Hauptmenü bleiben
+    std::string uiScript;         // --ui: Menü per Skript bedienen (Testläufe, siehe runUiScript)
     std::string menuPage;         // --page: diese Hauptmenü-Seite öffnen (mehrspieler, charakter, optionen) bzw.
                                   // lokal spielen mit offenem Pausemenü (pause, pause-optionen)
     bool        bot = false;      // --bot: Figur läuft selbstständig und tauscht Ausrüstung (Netzwerktests)
@@ -234,28 +235,35 @@ private:
     void   drawPlayerList();
     void   drawNotices(float bottom); // Meldungen links, die unterste endet über bottom
 
-    void cycleMsaa(); // Kantenglättung: aus -> 2x -> 4x -> aus (soweit die GPU es kann)
+    void cycleMsaa(int step = 1); // Kantenglättung: aus -> 2x -> 4x -> aus (soweit die GPU es kann)
     std::string msaaValue() const;
-    void cycleShadows(); // Schatten: Raytracing (falls die GPU es kann) -> Shadow Maps -> aus
+    void cycleShadows(int step = 1); // Schatten: Raytracing (falls die GPU es kann) -> Shadow Maps -> aus
     std::string shadowsValue() const;
-    void cycleReflections(); // Wasserspiegelung: hoch -> einfach -> aus -> hoch
+    void cycleReflections(int step = 1); // Wasserspiegelung: hoch -> einfach -> aus -> hoch
     std::string reflectionsValue() const;
-    void cycleCloudQuality(); // Wolken: mittel -> hoch -> niedrig -> mittel
+    void cycleCloudQuality(int step = 1); // Wolken: mittel -> hoch -> niedrig -> mittel
     std::string cloudQualityValue() const;
-    void cycleLightShafts(); // Lichtstrahlen: einfach -> hoch -> aus -> einfach
+    void cycleLightShafts(int step = 1); // Lichtstrahlen: einfach -> hoch -> aus -> einfach
     // Anzeige: Fenster -> randlos -> Vollbild; VSync; Bildrate-Grenzen (im Vordergrund und ohne Fokus)
-    void        cycleDisplayMode();
+    void        cycleDisplayMode(int step = 1);
     std::string displayModeValue() const;
     void        toggleVsync();
-    void        cycleMaxFps();
-    void        cycleBackgroundFps();
+    void        setMaxFps(int fps); // 0 = unbegrenzt
+    void        cycleUiScale(int step); // Oberflächengröße in 10-%-Schritten
+    void        cycleBackgroundFps(int step = 1);
     // Wartet am Ende eines Frames, bis die Bildrate-Grenze erreicht ist (frameStart = Beginn des Frames)
     void        limitFrameRate(std::chrono::steady_clock::time_point frameStart);
+    // --ui: Menü per Skript bedienen. Schritte mit ";" getrennt, je einer alle paar Frames:
+    //   click BESCHRIFTUNG | next BESCHRIFTUNG | prev BESCHRIFTUNG (Pfeile ">"/"<" einer Auswahlzeile) |
+    //   type TEXT | clear (Textfeld leeren) | key left/right/up/down/enter/esc/tab | wait FRAMES
+    // Beschriftung wie angezeigt (sonst der erste Eintrag, der so beginnt). Am Ende stehen alle Werte im Log.
+    void        runUiScript(int frame);
+    void        logUiWidgets() const;
     std::string lightShaftsValue() const;
     void chooseRace(Race race); // Rasse für neue Charaktere
     void chooseFaction(Faction faction);
     void toggleScreenShake();
-    void cycleVolume(); // Lautstärke in Zehnerschritten, nach 100 % wieder 0
+    void cycleVolume(int step = 1); // Lautstärke in Zehnerschritten, nach 100 % wieder 0
 
     void loadSettings();
     void saveSettings() const;
@@ -345,7 +353,13 @@ private:
     DisplayMode         displayMode_ = DisplayMode::Windowed;
     bool                vsync_ = true;
     int                 maxFps_ = 0;          // 0 = unbegrenzt
-    int                 optionsTab_ = 0;      // Optionen: 0 Grafik, 1 Anzeige und Ton, 2 Steuerung
+    int                 optionsTab_ = 0;      // Optionen: 0 Grafik, 1 Anzeige, 2 Ton, 3 Steuerung
+    static constexpr int kMinUiScale = 50, kMaxUiScale = 130; // %; mehr passt nicht (uiScale)
+    int                 uiScalePercent_ = 100; // Oberflächengröße (Einstellung), mal der Größe aus der Fensterhöhe
+    std::string         maxFpsInput_;          // Eingabefeld "Max. FPS" (frei eintippen)
+    std::vector<std::string> uiSteps_;         // --ui, noch auszuführende Schritte
+    int                 uiNextStepFrame_ = 10; // erst, wenn Welt und Menü stehen
+    bool                uiReleaseCtrl_ = false;
     int                 backgroundFps_ = 30;  // ohne Fokus (im Hintergrund); 0 = wie im Vordergrund
     float               limiterWait_ = 0;     // s, im letzten Frame von limitFrameRate gewartet (nicht CPU-Arbeit)
     // Rasse für neue Charaktere: lokal immer diese, online nur in Welten, in denen der Spieler neu ist

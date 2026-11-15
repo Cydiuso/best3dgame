@@ -85,9 +85,33 @@ bool parseSeed(std::string_view text, uint32_t& seed) {
 }
 } // namespace
 
+namespace {
+// Nächster Wert einer Auswahlliste in Richtung step (+1/-1), an den Enden ringsum; unbekannter Wert -> erster
+template <typename T>
+T stepIn(T value, const std::vector<T>& list, int step) {
+    const int n = (int)list.size();
+    for (int i = 0; i < n; ++i)
+        if (list[(size_t)i] == value) return list[(size_t)(((i + step) % n + n) % n)];
+    return list.front();
+}
+template <typename T>
+T stepIn(T value, std::initializer_list<T> list, int step) {
+    return stepIn(value, std::vector<T>(list), step);
+}
+} // namespace
+
 int Game::run(const GameOptions& options) {
     options_ = options;
     loadSettings();
+    for (size_t pos = 0; pos <= options.uiScript.size() && !options.uiScript.empty();) {
+        size_t end = options.uiScript.find(';', pos);
+        if (end == std::string::npos) end = options.uiScript.size();
+        std::string step = options.uiScript.substr(pos, end - pos);
+        step.erase(0, step.find_first_not_of(' '));
+        step.erase(step.find_last_not_of(' ') + 1);
+        if (!step.empty()) uiSteps_.push_back(step);
+        pos = end + 1;
+    }
     if (!options.playerName.empty()) nameInput_ = sanitizeName(options.playerName);
     // Testläufe speichern nichts; ohne --key bekäme jeder Client sonst denselben Schlüssel aus den Einstellungen
     if (!options.playerKey.empty()) playerKey_ = options.playerKey;
@@ -129,7 +153,10 @@ int Game::run(const GameOptions& options) {
     else if (options.menuPage == "charakter") menuPage_ = MenuPage::Character;
     else if (options.menuPage.starts_with("optionen")) { // auch optionen-anzeige, optionen-steuerung (Reiter)
         menuPage_ = MenuPage::Options;
-        optionsTab_ = options.menuPage == "optionen-anzeige" ? 1 : options.menuPage == "optionen-steuerung" ? 2 : 0;
+        optionsTab_ = options.menuPage == "optionen-anzeige" ? 1
+                      : options.menuPage == "optionen-ton"     ? 2
+                      : options.menuPage == "optionen-steuerung" ? 3
+                                                               : 0;
     }
     else if (options.menuPage == "pause-optionen") openPauseOptions_ = true;
     else if (options.menuPage == "debug") openDebugPanel_ = true;
@@ -200,6 +227,8 @@ int Game::run(const GameOptions& options) {
             longestFrame = std::max(longestFrame, (double)frameTime);
         }
 
+        ui_.newFrame();
+        if (!uiSteps_.empty()) runUiScript(frames);
         overlay_.clear();
         dynamicObjects_.clear();
         toonObjects_.clear();
@@ -311,7 +340,10 @@ int Game::run(const GameOptions& options) {
             .overlay = &overlay_,
         });
 
-        if (options.maxFrames > 0 && ++frames >= options.maxFrames) break;
+        if (options.maxFrames > 0 && ++frames >= options.maxFrames) {
+            if (!options.uiScript.empty()) logUiWidgets();
+            break;
+        }
         limitFrameRate(frameStart);
     }
 
@@ -442,6 +474,7 @@ void Game::startLocal() {
 void Game::startOnline(const std::string& address) {
     menuMessage_.clear();
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
+    maxFpsInput_ = maxFps_ > 0 ? std::format("{}", maxFps_) : std::string();
     saveSettings();
 
     if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees));
@@ -1249,6 +1282,8 @@ void Game::loadSettings() {
         else if (line.starts_with("vsync=")) vsync_ = line.substr(6) != "0";
         else if (line.starts_with("maxfps=")) maxFps_ = std::clamp(atoi(line.c_str() + 7), 0, 1000);
         else if (line.starts_with("bgfps=")) backgroundFps_ = std::clamp(atoi(line.c_str() + 6), 0, 1000);
+        else if (line.starts_with("uiscale="))
+            uiScalePercent_ = std::clamp(atoi(line.c_str() + 8), kMinUiScale, kMaxUiScale);
     }
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Einmal erzeugt, bleibt der Schlüssel: Server erkennen den Spieler daran wieder, auch nach Namensänderung
@@ -1270,13 +1305,14 @@ void Game::saveSettings() const {
         << "\nrace=" << raceDef(race_).key
         << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\ndisplay=" << (int)displayMode_ << "\nvsync=" << (vsync_ ? 1 : 0)
-        << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\n";
+        << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\nuiscale=" << uiScalePercent_ << "\n";
 }
 
-void Game::cycleMsaa() {
-    int next = msaa_ >= 4 ? 1 : msaa_ * 2;
-    if (next > renderer_.maxMsaaSamples()) next = 1;
-    msaa_ = renderer_.setMsaaSamples(next);
+void Game::cycleMsaa(int step) {
+    std::vector<int> counts;
+    for (int n : {1, 2, 4})
+        if (n <= renderer_.maxMsaaSamples()) counts.push_back(n);
+    msaa_ = renderer_.setMsaaSamples(stepIn(msaa_, counts, step));
     saveSettings();
 }
 
@@ -1323,8 +1359,8 @@ void Game::updateFlying(const Input& input, float dt) {
         c.position = c.position + normalize(move) * ((input.isKeyDown(VK_SHIFT) ? kFastSpeed : kSpeed) * dt);
 }
 
-void Game::cycleVolume() {
-    volume_ = volume_ >= 100 ? 0 : (volume_ / 10 + 1) * 10;
+void Game::cycleVolume(int step) {
+    volume_ = std::clamp((volume_ / 10 + step) * 10, 0, 100); // Zehnerschritte, an den Enden stehen bleiben
     audio_.setVolume((float)volume_ / 100.0f);
     saveSettings();
 }
@@ -1344,32 +1380,26 @@ void Game::chooseFaction(Faction faction) {
     saveSettings();
 }
 
-void Game::cycleReflections() {
-    reflections_ = reflections_ == Reflections::High     ? Reflections::Simple
-                   : reflections_ == Reflections::Simple ? Reflections::Off
-                                                         : Reflections::High;
+void Game::cycleReflections(int step) {
+    reflections_ = stepIn(reflections_, {Reflections::High, Reflections::Simple, Reflections::Off}, step);
     renderer_.setReflections(reflections_);
     saveSettings();
 }
 
-void Game::cycleCloudQuality() {
-    cloudQuality_ = cloudQuality_ == CloudQuality::Medium ? CloudQuality::High
-                    : cloudQuality_ == CloudQuality::High ? CloudQuality::Low
-                                                          : CloudQuality::Medium;
+void Game::cycleCloudQuality(int step) {
+    cloudQuality_ = stepIn(cloudQuality_, {CloudQuality::Low, CloudQuality::Medium, CloudQuality::High}, step);
     renderer_.setCloudQuality(cloudQuality_);
     saveSettings();
 }
 
-void Game::cycleLightShafts() {
-    shafts_ = shafts_ == LightShafts::Simple ? LightShafts::High
-              : shafts_ == LightShafts::High ? LightShafts::Off
-                                             : LightShafts::Simple;
+void Game::cycleLightShafts(int step) {
+    shafts_ = stepIn(shafts_, {LightShafts::Off, LightShafts::Simple, LightShafts::High}, step);
     renderer_.setLightShafts(shafts_);
     saveSettings();
 }
 
-void Game::cycleDisplayMode() {
-    displayMode_ = (DisplayMode)(((int)displayMode_ + 1) % 3);
+void Game::cycleDisplayMode(int step) {
+    displayMode_ = stepIn(displayMode_, {DisplayMode::Windowed, DisplayMode::Borderless, DisplayMode::Fullscreen}, step);
     window_.setDisplayMode(displayMode_);
     saveSettings();
 }
@@ -1388,23 +1418,85 @@ void Game::toggleVsync() {
     saveSettings();
 }
 
-namespace {
-// Nächster Wert einer Auswahlliste (nach dem letzten wieder der erste); 0 steht für "unbegrenzt"
-int nextInList(int value, std::initializer_list<int> list) {
-    for (auto it = list.begin(); it != list.end(); ++it)
-        if (*it == value) return std::next(it) == list.end() ? *list.begin() : *std::next(it);
-    return *list.begin();
-}
-} // namespace
-
-void Game::cycleMaxFps() {
-    maxFps_ = nextInList(maxFps_, {0, 30, 60, 90, 120, 144, 165, 240});
+void Game::setMaxFps(int fps) {
+    maxFps_ = std::clamp(fps, 0, 1000);
     saveSettings();
 }
 
-void Game::cycleBackgroundFps() {
-    backgroundFps_ = nextInList(backgroundFps_, {30, 60, 10, 0});
+void Game::cycleBackgroundFps(int step) {
+    backgroundFps_ = stepIn(backgroundFps_, {10, 30, 60, 0}, step);
     saveSettings();
+}
+
+void Game::cycleUiScale(int step) {
+    uiScalePercent_ = std::clamp(uiScalePercent_ + step * 10, kMinUiScale, kMaxUiScale);
+    saveSettings();
+}
+
+void Game::runUiScript(int frame) {
+    Input& input = window_.input();
+    if (uiReleaseCtrl_) {
+        input.onKey(VK_CONTROL, false);
+        uiReleaseCtrl_ = false;
+    }
+    if (frame < uiNextStepFrame_) return;
+    const std::string step = uiSteps_.front();
+    uiSteps_.erase(uiSteps_.begin());
+    uiNextStepFrame_ = frame + 6; // das Menü braucht ein, zwei Frames, bis es den Klick zeigt
+    const size_t space = step.find(' ');
+    const std::string verb = step.substr(0, space), arg = space == std::string::npos ? "" : step.substr(space + 1);
+    logInfo("UI-Skript: {}", step);
+
+    // Widget nach Beschriftung im zuletzt gezeichneten Frame: genau, sonst der erste, der so beginnt
+    auto find = [&]() -> const Ui::WidgetInfo* {
+        const auto& all = ui_.lastWidgets();
+        for (const auto& w : all) if (w.label == arg) return &w;
+        for (const auto& w : all) if (w.label.starts_with(arg)) return &w;
+        std::string labels;
+        for (const auto& w : all) labels += (labels.empty() ? "" : ", ") + w.label;
+        logInfo("UI-Skript: \"{}\" nicht gefunden – da sind: {}", arg, labels);
+        return nullptr;
+    };
+    auto click = [&](float x, float y) {
+        input.onClick(x, y);
+        input.onRelease(x, y);
+    };
+    auto tap = [&](int key) {
+        input.onKey(key, true);
+        input.onKey(key, false);
+    };
+    if (verb == "click" || verb == "next" || verb == "prev") {
+        if (const Ui::WidgetInfo* w = find()) {
+            const float y = w->y + w->h * 0.5f;
+            if (verb == "click") click(w->x + w->w * 0.5f, y);
+            else if (verb == "next") click(w->x + w->w - 4.0f, y);
+            else if (w->backX >= 0) click(w->backX, y);
+            else logInfo("UI-Skript: \"{}\" hat keinen Pfeil zurück", arg);
+        }
+    } else if (verb == "type") {
+        for (size_t pos = 0; pos < arg.size();) input.onChar(nextCodepoint(arg, pos));
+    } else if (verb == "clear") { // Strg+Rücktaste leert das Textfeld mit dem Fokus
+        input.onKey(VK_CONTROL, true);
+        tap(VK_BACK);
+        uiReleaseCtrl_ = true;
+    } else if (verb == "key") {
+        static constexpr std::pair<const char*, int> kKeys[] = {{"left", VK_LEFT},   {"right", VK_RIGHT}, {"up", VK_UP},
+                                                                {"down", VK_DOWN},   {"enter", VK_RETURN},
+                                                                {"esc", VK_ESCAPE},  {"tab", VK_TAB}};
+        bool known = false;
+        for (const auto& [name, key] : kKeys)
+            if (arg == name) tap(key), known = true;
+        if (!known) logInfo("UI-Skript: unbekannte Taste \"{}\"", arg);
+    } else if (verb == "wait") {
+        uiNextStepFrame_ = frame + std::max(1, std::atoi(arg.c_str()));
+    } else {
+        logInfo("UI-Skript: unbekannter Schritt \"{}\"", step);
+    }
+}
+
+void Game::logUiWidgets() const {
+    for (const Ui::WidgetInfo& w : ui_.lastWidgets())
+        if (!w.label.empty()) logInfo("UI: {}{}{}", w.label, w.value.empty() ? "" : " = ", w.value);
 }
 
 void Game::limitFrameRate(std::chrono::steady_clock::time_point frameStart) {
@@ -1446,12 +1538,11 @@ std::string Game::reflectionsValue() const {
     }
 }
 
-void Game::cycleShadows() {
-    ShadowMode next = shadows_ == ShadowMode::Ray ? ShadowMode::Map
-                      : shadows_ == ShadowMode::Map ? ShadowMode::Off
-                                                    : ShadowMode::Ray;
-    if (next == ShadowMode::Ray && !renderer_.rayShadowsAvailable()) next = ShadowMode::Map;
-    shadows_ = renderer_.setShadowMode(next);
+void Game::cycleShadows(int step) {
+    std::vector<ShadowMode> modes;
+    if (renderer_.rayShadowsAvailable()) modes.push_back(ShadowMode::Ray);
+    modes.insert(modes.end(), {ShadowMode::Map, ShadowMode::Off});
+    shadows_ = renderer_.setShadowMode(stepIn(shadows_, modes, step));
     saveSettings();
 }
 

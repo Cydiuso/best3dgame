@@ -1,5 +1,8 @@
 #pragma once
 
+#include <string>
+#include <vector>
+
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -31,11 +34,25 @@ public:
     void begin(Overlay& overlay, const Input& input, const Window& window, float scale, float time);
     void end();
 
+    // Testbarkeit (--ui): jedes Widget merkt sich Beschriftung, Wert und Lage. Ein Testskript klickt darüber gezielt
+    // nach Beschriftung, und am Ende stehen die Werte im Log. Einmal je Frame vor allen begin() aufrufen.
+    struct WidgetInfo {
+        std::string label, value;
+        float       x = 0, y = 0, w = 0, h = 0;
+        float       backX = -1; // Auswahlzeilen: x-Mitte des "<" (zurück); sonst -1
+    };
+    void newFrame() {
+        lastWidgets_.swap(widgets_);
+        widgets_.clear();
+    }
+    const std::vector<WidgetInfo>& lastWidgets() const { return lastWidgets_; } // aus dem letzten Frame
+
     bool button(std::string_view label, float x, float y, float w, float h);
     // Eintrag im Hauptmenü: großer, linksbündiger Text ohne Kasten; selected = diese Seite ist offen
     bool menuItem(std::string_view label, float x, float y, float w, float h, bool selected);
     // Einstellung als Zeile "Bezeichnung ....... < Wert >"; Klick oder Enter schaltet weiter
-    bool choice(std::string_view label, std::string_view value, float x, float y, float w, float h);
+    // Auswahl mit Pfeilen: liefert -1 (Klick auf "<" bzw. Taste links), +1 (Klick sonst, Enter, Taste rechts), 0 nichts
+    int  choice(std::string_view label, std::string_view value, float x, float y, float w, float h);
     // Reiter einer Seite (nebeneinander): ausgewählt in Akzentfarbe mit Strich darunter
     bool tab(std::string_view label, float x, float y, float w, float h, bool selected);
     // Auswählbare Karte (Inhalt zeichnet der Aufrufer danach hinein); selected = gerade gewählt
@@ -72,6 +89,11 @@ private:
     int           count_ = 0;
     int           move_ = 0;
     bool          enter_ = false;
+    int           sideways_ = 0; // Pfeiltaste links/rechts in diesem Frame (-1/+1)
+    std::vector<WidgetInfo> widgets_, lastWidgets_;
+    void record(std::string_view label, std::string_view value, float x, float y, float w, float h, float backX = -1) {
+        widgets_.push_back({std::string(label), std::string(value), x, y, w, h, backX});
+    }
     bool          keyboardMode_ = false; // zuletzt Tab/Pfeile benutzt (statt der Maus)
     int           dragging_ = -1;        // Schieberegler, der gerade gezogen wird
     int           hot_ = -1, lastHot_ = -1; // hervorgehobenes Element in diesem bzw. im letzten Frame

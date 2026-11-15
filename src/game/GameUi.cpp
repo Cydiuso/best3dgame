@@ -95,7 +95,14 @@ bool project(const Mat4& viewProj, const Vec3& p, float width, float height, flo
 }
 } // namespace
 
-float Game::uiScale() const { return (float)std::max(1, window_.clientHeight() / 540); }
+// Oberflächengröße: stufenlos mit der Fensterhöhe (720 px = 1) mal der Einstellung "Oberflächengröße" (früher in ganzen
+// Stufen – beim Wechsel ins Vollbild sprang die Oberfläche dann plötzlich um ein Drittel). Die Menüs brauchen eine Fläche
+// von 960 x 540 Einheiten; größer als das Fenster hergibt wird die Oberfläche daher nie (auch nicht in schmalen Fenstern)
+float Game::uiScale() const {
+    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float wanted = H / 720.0f * (float)uiScalePercent_ / 100.0f;
+    return std::max(0.5f, std::min({wanted, H / 540.0f, W / 960.0f}));
+}
 
 Camera Game::menuCamera() const { return menuSpot_; }
 
@@ -332,20 +339,22 @@ void Game::drawViewer() {
     const MenuArea a = viewerPanel();
     const float x = a.x + m, w = a.w - 2 * m;
     float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Modelle", s);
-    if (ui_.choice("Modell", ModelViewer::subjectName(v.subject), x, cy, w, bh))
-        v.subject = (ModelViewer::Subject)(((int)v.subject + 1) % ModelViewer::kSubjectCount);
+    // Ganzzahliger Index n Werte weiter, ringsum (für die Auswahlzeilen mit Pfeilen)
+    auto wrap = [](int index, int step, int count) { return ((index + step) % count + count) % count; };
+    if (int d = ui_.choice("Modell", ModelViewer::subjectName(v.subject), x, cy, w, bh))
+        v.subject = (ModelViewer::Subject)wrap((int)v.subject, d, ModelViewer::kSubjectCount);
     cy += row + 8 * s;
 
     switch (v.subject) {
     case ModelViewer::Subject::Figure: {
-        if (ui_.choice("Rasse", raceDef(v.race).name, x, cy, w, bh)) v.race = raceFromIndex(((int)v.race + 1) % kRaceCount);
+        if (int d = ui_.choice("Rasse", raceDef(v.race).name, x, cy, w, bh)) v.race = raceFromIndex(wrap((int)v.race, d, kRaceCount));
         cy += row;
-        if (ui_.choice("Animation", ModelViewer::animationName(v.animation), x, cy, w, bh))
-            v.animation = (ModelViewer::Animation)(((int)v.animation + 1) % ModelViewer::kAnimationCount);
+        if (int d = ui_.choice("Animation", ModelViewer::animationName(v.animation), x, cy, w, bh))
+            v.animation = (ModelViewer::Animation)wrap((int)v.animation, d, ModelViewer::kAnimationCount);
         cy += row;
-        if (ui_.choice("Farbvariante", std::format("{} von {}", v.look % kPlayerColorCount + 1, kPlayerColorCount), x, cy,
-                       w, bh))
-            v.look = (uint8_t)((v.look + 1) % kPlayerColorCount);
+        if (int d = ui_.choice("Farbvariante", std::format("{} von {}", v.look % kPlayerColorCount + 1, kPlayerColorCount),
+                               x, cy, w, bh))
+            v.look = (uint8_t)wrap(v.look % kPlayerColorCount, d, kPlayerColorCount);
         cy += row + 8 * s;
         cy = sectionTitle(o, x, cy, "Ausrüstung", s);
         // Ringe sieht man an der Figur nicht
@@ -379,7 +388,7 @@ void Game::drawViewer() {
     }
     case ModelViewer::Subject::Banner: {
         const FactionDef& def = factionDef(factionFromIndex(v.look % kFactionCount));
-        if (ui_.choice("Fraktion", def.name, x, cy, w, bh)) v.look = (uint8_t)((v.look % kFactionCount + 1) % kFactionCount);
+        if (int d = ui_.choice("Fraktion", def.name, x, cy, w, bh)) v.look = (uint8_t)wrap(v.look % kFactionCount, d, kFactionCount);
         cy += row + 8 * s;
         break;
     }
@@ -398,8 +407,8 @@ void Game::drawViewer() {
     vy += bh * 2 + 4 * s;
     if (ui_.choice("Kamera dreht sich", v.autoTurn ? "an" : "aus", vx, vy, vw, bh)) v.autoTurn = !v.autoTurn;
     vy += row;
-    if (ui_.choice("Hintergrund", ModelViewer::backgroundName(v.background), vx, vy, vw, bh))
-        v.background = (ModelViewer::Background)(((int)v.background + 1) % ModelViewer::kBackgroundCount);
+    if (int d = ui_.choice("Hintergrund", ModelViewer::backgroundName(v.background), vx, vy, vw, bh))
+        v.background = (ModelViewer::Background)wrap((int)v.background, d, ModelViewer::kBackgroundCount);
     vy += row;
     if (ui_.choice("Gras", viewerGrass_ ? "an" : "aus", vx, vy, vw, bh)) setViewerGrass(!viewerGrass_);
     vy += row;
@@ -499,54 +508,49 @@ void Game::drawOptionsPage(const MenuArea& a) {
     float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Optionen", s);
 
     // Reiter: alles auf einer Seite passte nicht mehr ins Panel
-    static constexpr const char* kTabs[] = {"Grafik", "Anzeige und Ton", "Steuerung"};
+    static constexpr const char* kTabs[] = {"Grafik", "Anzeige", "Ton", "Steuerung"};
     constexpr int kTabCount = (int)std::size(kTabs);
     const float tabW = w / (float)kTabCount;
     for (int i = 0; i < kTabCount; ++i)
         if (ui_.tab(kTabs[i], x + (float)i * tabW, cy, tabW, bh, optionsTab_ == i)) optionsTab_ = i;
     cy += bh + 14 * s;
 
+    // Eine Zeile mit Pfeilen: liefert -1/+1 (zurück/vor) oder 0
     auto row = [&](std::string_view label, std::string_view value) {
-        const bool clicked = ui_.choice(label, value, x, cy, w, bh);
+        const int step = ui_.choice(label, value, x, cy, w, bh);
         cy += bh + 4 * s;
-        return clicked;
+        return step;
     };
     auto note = [&](const char* text) { cy += 12 * s + wrappedText(o, x, cy + 12 * s, w, text, UiColor::kTextDim, s); };
 
     if (optionsTab_ == 0) {
-        const bool msaa = row("Kantenglättung", msaaValue());
-        const bool shadows = row("Schatten", shadowsValue());
-        const bool reflections = row("Wasserspiegelung", reflectionsValue());
-        const bool clouds = row("Wolken", cloudQualityValue());
-        const bool shafts = row("Lichtstrahlen", lightShaftsValue());
+        if (int d = row("Kantenglättung", msaaValue())) cycleMsaa(d);
+        if (int d = row("Schatten", shadowsValue())) cycleShadows(d);
+        if (int d = row("Wasserspiegelung", reflectionsValue())) cycleReflections(d);
+        if (int d = row("Wolken", cloudQualityValue())) cycleCloudQuality(d);
+        if (int d = row("Lichtstrahlen", lightShaftsValue())) cycleLightShafts(d);
         note("Schatten per Raytracing brauchen eine passende GPU und sind am genauesten; Shadow Maps laufen überall. "
              "Wasserspiegelung \"hoch\" spiegelt die ganze Szene genau, \"einfach\" nur die Umgebung aus einem "
              "Rundumbild (ohne Figuren), \"aus\" nur den Himmel. Wolken \"hoch\" sind schärfer, \"niedrig\" spart bei "
              "großen Fenstern spürbar Leistung. Lichtstrahlen \"hoch\" zeigt Lichtschächte auch im Wald und mit der "
              "Sonne im Rücken, kostet aber deutlich mehr.");
-        if (msaa) cycleMsaa();
-        if (shadows) cycleShadows();
-        if (reflections) cycleReflections();
-        if (clouds) cycleCloudQuality();
-        if (shafts) cycleLightShafts();
     } else if (optionsTab_ == 1) {
-        auto fpsText = [](int fps) { return fps > 0 ? std::format("{}", fps) : std::string("unbegrenzt"); };
-        const bool display = row("Anzeige", displayModeValue());
-        const bool vsync = row("VSync", vsync_ ? "an" : "aus");
-        const bool maxFps = row("Max. FPS", fpsText(maxFps_));
-        const bool bgFps = row("FPS im Hintergrund", backgroundFps_ > 0 ? fpsText(backgroundFps_) : "wie Max. FPS");
-        const bool shake = row("Bildschirmwackeln bei Treffern", screenShake_ ? "an" : "aus");
-        const bool volume = row("Lautstärke", volume_ > 0 ? std::format("{} %", volume_) : std::string("aus"));
-        note("VSync bindet die Bildrate an den Monitor: kein Reißen im Bild, aber höchstens so viele Bilder wie der "
-             "Monitor zeigt. \"Max. FPS\" begrenzt die Bildrate zusätzlich (spart Strom und Wärme), \"FPS im "
-             "Hintergrund\" gilt, solange das Fenster keinen Fokus hat. Randloses Vollbild wechselt schnell zu anderen "
-             "Programmen.");
-        if (display) cycleDisplayMode();
-        if (vsync) toggleVsync();
-        if (maxFps) cycleMaxFps();
-        if (bgFps) cycleBackgroundFps();
-        if (shake) toggleScreenShake();
-        if (volume) cycleVolume();
+        if (int d = row("Anzeigemodus", displayModeValue())) cycleDisplayMode(d);
+        if (row("VSync", vsync_ ? "an" : "aus")) toggleVsync();
+        // Max. FPS frei eintippen (nur Ziffern; leer = unbegrenzt)
+        ui_.textField("Max. FPS (leer = unbegrenzt)", maxFpsInput_, 4, x, cy, w, bh);
+        std::erase_if(maxFpsInput_, [](char c) { return c < '0' || c > '9'; });
+        if (const int typed = maxFpsInput_.empty() ? 0 : std::atoi(maxFpsInput_.c_str()); typed != maxFps_)
+            setMaxFps(typed);
+        cy += bh + 4 * s;
+        const std::string bg = backgroundFps_ > 0 ? std::format("{}", backgroundFps_) : std::string("wie Max. FPS");
+        if (int d = row("FPS im Hintergrund", bg)) cycleBackgroundFps(d);
+        if (int d = row("Oberflächengröße", std::format("{} %", uiScalePercent_))) cycleUiScale(d);
+        if (row("Bildschirmwackeln bei Treffern", screenShake_ ? "an" : "aus")) toggleScreenShake();
+        note("VSync: kein Reißen im Bild, aber höchstens so viele Bilder, wie der Monitor zeigt. Max. FPS und FPS im "
+             "Hintergrund (Fenster ohne Fokus) sparen Strom und Wärme.");
+    } else if (optionsTab_ == 2) {
+        if (int d = row("Lautstärke", volume_ > 0 ? std::format("{} %", volume_) : std::string("aus"))) cycleVolume(d);
     } else {
         // Steuerung: im Spiel gibt es keine Hinweise mehr, hier steht alles
         static constexpr std::pair<const char*, const char*> kControls[] = {
@@ -829,7 +833,7 @@ void Game::drawDebugPanel() {
                                      x, cy, w, rowH);
     cy += rowH + gap;
     static constexpr const char* kWaterViews[] = {"normal", "Fresnel", "Normalen", "nur Spiegelung", "SSR/Probe"};
-    const bool water = ui_.choice("Wasser", kWaterViews[waterView_], x, cy, w, rowH);
+    const int water = ui_.choice("Wasser", kWaterViews[waterView_], x, cy, w, rowH);
     cy += rowH + gap;
     o.text(x, cy, std::format("Tag {:.0f} min, Nacht {:.0f} min, Mond +{:.0f} %/Nacht", kDaySeconds / 60.0f,
                               kNightSeconds / 60.0f, kMoonStepPerNight * 100.0f),
@@ -852,7 +856,7 @@ void Game::drawDebugPanel() {
     if (fly) toggleFlying();
     if (ambience) showAmbience_ = !showAmbience_;
     if (water) {
-        waterView_ = (waterView_ + 1) % 5;
+        waterView_ = ((waterView_ + water) % 5 + 5) % 5;
         renderer_.setWaterView(waterView_);
     }
 }

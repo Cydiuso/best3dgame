@@ -111,6 +111,8 @@ int main() {
             }
         } else if (strcmp(a, "--menu") == 0) {
             options.showMenu = true;
+        } else if (strcmp(a, "--ui") == 0) {
+            options.uiScript = arg(++i);
         } else if (strcmp(a, "--page") == 0) {
             options.menuPage = arg(++i);
         } else if (strcmp(a, "--pos") == 0) {
