@@ -771,10 +771,10 @@ ViewAxe mix(const ViewAxe& a, const ViewAxe& b, float t) {
     return {a.grip + (b.grip - a.grip) * t, a.handle + (b.handle - a.handle) * t, a.blade + (b.blade - a.blade) * t};
 }
 // In Ruhe wie in den meisten Ich-Perspektive-Spielen mit Handwaffen: rechts unten in der Faust, der Stiel fast
-// senkrecht, oben leicht nach vorn und zur Bildmitte geneigt, der Kopf oben, die Schneide zur Mitte und etwas nach
-// vorn – man sieht die Axt von der Seite (klare Silhouette), sie verdeckt die Mitte nicht
-constexpr ViewAxe kViewRest{{0.3f, -0.36f, -0.55f}, {-0.1f, 0.94f, -0.33f}, {-1.0f, 0.0f, -0.3f}};
-constexpr ViewAxe kViewRaised{{0.36f, -0.1f, -0.36f}, {0.15f, 0.95f, 0.25f}, {-0.85f, 0.2f, -0.4f}};
+// senkrecht, oben leicht nach vorn und zur Bildmitte geneigt, der Kopf oben. Die Schneide zeigt nach vorn, vom
+// Spieler weg zum Ziel (man sieht auf den Nacken der Axt, nicht auf ihre flache Seite)
+constexpr ViewAxe kViewRest{{0.3f, -0.36f, -0.55f}, {-0.1f, 0.94f, -0.33f}, {-0.2f, 0.3f, -1.0f}};
+constexpr ViewAxe kViewRaised{{0.36f, -0.1f, -0.36f}, {0.15f, 0.95f, 0.25f}, {-0.35f, 0.1f, -0.93f}}; // Schneide vorn
 // Trefferpose: die Klinge trifft knapp links unter dem Fadenkreuz – dort, worauf man zielt (sonst berührt die Axt
 // im Bild das Ziel nicht). Game::axeImpactPoint nimmt dieselbe Stelle für Blitz und Funken
 // Der Stiel läuft von rechts unten zur Bildmitte (Arm nach vorn gestreckt), die Schneide zeigt in Schlagrichtung
