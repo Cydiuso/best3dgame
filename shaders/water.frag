@@ -87,16 +87,25 @@ vec3 probeReflection(vec3 origin, vec3 dir) {
     // Nur verwenden, was weiter weg ist, als der Strahl gelaufen ist; sonst Himmel.
     // Ob die Probe in Richtung dir etwas Fernes sieht, an vier um etwa einen Texel versetzten Richtungen abfragen
     // und den Anteil nehmen: die Tiefe ist ungefiltert, ein einzelner Test schaltete je Texel hart um (Blöcke an
-    // durchbrochenem Laub)
+    // durchbrochenem Laub).
+    // Die Farbe nur aus den fernen dieser Richtungen nehmen, nie aus der Mitte: liegt dir am Rand eines nahen Baums
+    // (vom Aufnahmepunkt aus gesehen), ist die gefilterte Farbe dort schon halb Baum – das gab blasse Umrisse naher
+    // Kronen an falscher Stelle neben ihrem echten Spiegelbild (Doppelbild)
     vec3 side = normalize(cross(dir, abs(dir.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
     vec3 up2 = cross(dir, side);
-    const float kTexel = 2.0 / 512.0; // ReflectionProbe::kSize
+    const float kTexel = 3.0 / 512.0; // ReflectionProbe::kSize; 1,5 Texel: die Filterung reicht nicht zurück zum Rand
     float far = 0.0;
+    vec3 farColor = vec3(0.0);
     for (int k = 0; k < 4; ++k) {
         vec2 o = vec2(k & 1, k >> 1) * 2.0 - 1.0;
-        far += probeDistance(dir + (side * o.x + up2 * o.y) * kTexel) > t ? 0.25 : 0.0;
+        vec3 d = dir + (side * o.x + up2 * o.y) * kTexel;
+        if (probeDistance(d) > t) {
+            far += 0.25;
+            farColor += textureLod(uProbe, d, 0.0).rgb;
+        }
     }
-    vec3 miss = mix(grade(skyColor(dir)), textureLod(uProbe, dir, 0.0).rgb, far);
+    vec3 sky = grade(skyColor(dir));
+    vec3 miss = far > 0.0 ? mix(sky, farColor / (far * 4.0), far) : sky;
     return mix(nearColor, miss, smoothstep(nearTol, nearTol * 6.0, nearGap));
 }
 
