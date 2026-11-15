@@ -540,6 +540,17 @@ MeshData buildProps(const World& world, uint32_t seed) {
         return false;
     };
 
+    // Verteidigung: kleine Steine und Äste gibt es dort zum Aufheben (rules/Resources, appendResourceNode). Deko in
+    // derselben Größe ließe sich davon nicht unterscheiden – daher nur deutlich größere Steine und keine Äste
+    const bool defense = world.settings().defense();
+    constexpr float kMinDefenseStone = 0.45f; // m; sammelbare Steine sind höchstens ~0,32 m
+    auto decoStone = [&](const Vec3& ground, float size, float squash) {
+        if (!defense || size >= kMinDefenseStone) addStone(mesh, ground, size, squash, rng);
+    };
+    auto decoBranch = [&](float x, float z) {
+        if (!defense) addBranch(mesh, terrain, x, z, rng);
+    };
+
     // Waldboden und Wiese: in Zellen zu 3 m höchstens ein Stück, je nach Ort
     constexpr float kCell = 3.0f;
     for (float cz = -kPropRadius; cz < kPropRadius; cz += kCell)
@@ -562,9 +573,9 @@ MeshData buildProps(const World& world, uint32_t seed) {
             if (roll < fern)
                 addFern(mesh, ground, 0.45f + 0.5f * size, rng);
             else if (roll < fern + branch)
-                addBranch(mesh, terrain, x, z, rng);
+                decoBranch(x, z);
             else if (roll < fern + branch + stone)
-                addStone(mesh, ground, 0.12f + 0.4f * size * size, rng.range(0.5f, 0.8f), rng);
+                decoStone(ground, 0.12f + 0.4f * size * size, rng.range(0.5f, 0.8f));
         }
 
     // Teichufer: Schilfgürtel in Abschnitten, nasse Steine und Treibholz an der Wasserlinie
@@ -587,11 +598,11 @@ MeshData buildProps(const World& world, uint32_t seed) {
                 if (!nearCamp(p.x, p.z)) addReeds(mesh, terrain, p.x, p.z, rng);
             } else if (roll < reedBelt * 0.8f + 0.12f) {
                 const Vec3 p = at(shore + rng.range(-0.4f, 1.6f));
-                addStone(mesh, {p.x, terrain.heightAt(p.x, p.z), p.z}, rng.range(0.12f, 0.45f), rng.range(0.45f, 0.7f),
-                         rng);
+                const float stoneSize = rng.range(0.12f, 0.45f);
+                decoStone({p.x, terrain.heightAt(p.x, p.z), p.z}, stoneSize, rng.range(0.45f, 0.7f));
             } else if (roll < reedBelt * 0.8f + 0.15f) {
                 const Vec3 p = at(shore + rng.range(0.0f, 1.5f));
-                addBranch(mesh, terrain, p.x, p.z, rng);
+                decoBranch(p.x, p.z);
             }
         }
     }
