@@ -77,4 +77,16 @@ void orientWinding(MeshData& mesh, size_t firstIndex) {
     }
 }
 
+void flashVertices(MeshData& mesh, size_t first) {
+    constexpr float kGlowMaterial = 8.0f;
+    for (size_t v = first; v < mesh.vertices.size(); ++v) {
+        Vec3& c = mesh.vertices[v].color;
+        const float material = std::floor(c.x / 2.0f);
+        const Vec3 base{c.x - 2.0f * material, c.y, c.z};
+        // Halb zum warmen Weiß, etwas gedämpft: klar ein Aufblitzen, aber nicht grell (die Fläche ist unbeleuchtet)
+        const Vec3 lit = (base + (Vec3{1.0f, 0.93f, 0.8f} - base) * 0.5f) * 0.75f;
+        c = {lit.x + 2.0f * kGlowMaterial, lit.y, lit.z};
+    }
+}
+
 } // namespace modelkit

@@ -7,6 +7,7 @@
 
 #include "rules/Combat.h"
 #include "world/Forest.h" // kChopInterval
+#include "models/ModelKit.h"
 #include "models/PlayerModel.h"
 
 namespace {
@@ -79,7 +80,10 @@ void RemotePlayers::onSnapshot(const SnapshotMsg& snapshot) {
 }
 
 void RemotePlayers::startHurt(uint8_t id) {
-    if (auto it = remotes_.find(id); it != remotes_.end()) it->second.animation.startHurt();
+    if (auto it = remotes_.find(id); it != remotes_.end()) {
+        it->second.animation.startHurt();
+        it->second.flash = modelkit::kHitFlashSeconds;
+    }
 }
 
 const RemotePlayers::Shown* RemotePlayers::find(uint8_t id) const {
@@ -112,6 +116,7 @@ void RemotePlayers::update(float frameTime) {
 
     shown_.clear();
     for (auto& [id, r] : remotes_) {
+        r.flash = std::max(0.0f, r.flash - frameTime);
         if (r.samples.empty()) continue;
 
         // Die zwei Samples um renderTick suchen; außerhalb davon am Rand festhalten
@@ -152,6 +157,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
         const PlayerInfo* info = findInfo(roster_, s.id);
         Vec3 flame;
         const bool torch = info && givesLight(info->equipment[kSlotTool]);
+        const size_t first = mesh.vertices.size();
         appendPlayerModel(mesh, {
             .feet = r.current.feet,
             .yaw = r.current.yaw,
@@ -162,6 +168,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
             .equipment = info ? info->equipment : EquipmentIds{},
             .race = info ? info->race : Race::Human,
         }, torch ? &flame : nullptr);
+        if (r.flash > 0) modelkit::flashVertices(mesh, first);
         if (torch && torches) torches->push_back({flame, torchSeed(s.id)});
     }
 }

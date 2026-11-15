@@ -64,6 +64,23 @@ void respawn(Vitality& v, int maxHealth, double now) {
     ++v.lives;
 }
 
+Vec3 knockbackFrom(const Vec3& attackerFeet, const Vec3& targetFeet) {
+    Vec3 d{targetFeet.x - attackerFeet.x, 0, targetFeet.z - attackerFeet.z};
+    const float len = length(d);
+    if (len < 1e-3f) return {};
+    return d * (kKnockbackSpeed / len);
+}
+
+void applyKnockback(Vec3& feet, Vec3& velocity, float dt) {
+    if (velocity.x * velocity.x + velocity.z * velocity.z < 0.01f) {
+        velocity = {};
+        return;
+    }
+    feet.x += velocity.x * dt;
+    feet.z += velocity.z * dt;
+    velocity = velocity * std::exp(-kKnockbackDecay * dt);
+}
+
 bool inAttackRange(const Vec3& attackerFeet, const Vec3& targetFeet, float tolerance) {
     const Vec3 d = targetFeet - attackerFeet;
     return std::abs(d.y) <= 2.5f && length(Vec3{d.x, 0, d.z}) <= kAttackReach + tolerance;

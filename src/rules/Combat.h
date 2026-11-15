@@ -64,6 +64,15 @@ int   attackDamage(const EquipmentIds& attacker);
 // Schaden nach Abzug der Rüstung (mindestens 1)
 int   damageAfterArmor(int damage, int armor);
 
+// Rückstoß nach einem Treffer (nur computergesteuerte Figuren: Waldwesen und NPC – Spieler sagt der Client voraus):
+// Anfangstempo kKnockbackSpeed vom Angreifer weg, klingt mit kKnockbackDecay je s ab – zusammen gut 0,5 m.
+// Die Bewegung danach (simulatePlayer) schiebt aus Wänden und Figuren wieder heraus
+constexpr float kKnockbackSpeed = 4.5f; // m/s
+constexpr float kKnockbackDecay = 9.0f; // 1/s
+Vec3 knockbackFrom(const Vec3& attackerFeet, const Vec3& targetFeet); // Anfangsgeschwindigkeit (waagrecht)
+// Einen Schritt dt weiterschieben und abklingen lassen
+void applyKnockback(Vec3& feet, Vec3& velocity, float dt);
+
 // Steht das Ziel nah genug für einen Treffer? tolerance = zusätzliche Reichweite (m) für die Autorität,
 // weil der Angreifer sein Ziel etwas in der Vergangenheit sieht (Interpolation, Ping)
 bool inAttackRange(const Vec3& attackerFeet, const Vec3& targetFeet, float tolerance);

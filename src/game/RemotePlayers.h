@@ -76,6 +76,7 @@ private:
         uint8_t            chops = 0; // zuletzt gesehener Hiebzähler (neuer Wert -> Hieb abspielen)
         uint8_t            lives = 0; // Wiederbelebungen: neuer Wert -> ins Lager springen statt gleiten
         int                health = 0;
+        float              flash = 0; // s: leuchtet nach einem Treffer noch so lange auf
     };
 
     uint8_t                   localId_ = 255;

@@ -135,6 +135,7 @@ private:
         uint8_t     chops = 0;       // zählt die Hiebe (Animation)
         float       swingCredit = 2; // Hiebe auf Vorrat, wie auf dem Server
         NpcBrain    brain;
+        Vec3        knock;           // nur NPC: Rückstoß nach einem Treffer (m/s)
     };
     static constexpr uint8_t kLocalSelfId = 0, kLocalNpcId = 1;
 

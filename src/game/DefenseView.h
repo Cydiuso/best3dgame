@@ -71,6 +71,7 @@ private:
         uint8_t            swings = 0;
         bool               moving = false;
         bool               seen = true; // in der letzten MonstersMsg enthalten
+        float              flash = 0;   // s: leuchtet nach einem Treffer noch so lange auf
         Vec3               lastFeet;
     };
 

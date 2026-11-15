@@ -1530,6 +1530,7 @@ void Game::tickLocalWorld() {
         thinkNpc(npc.brain, npc.state, factionCamp(*world_, npc.faction), enemies, swingSeconds(npc.equipment),
                  npcsPaused_ || !npc.life.alive());
     if (!npc.life.alive()) action.command.buttons = 0;
+    applyKnockback(npc.state.feet, npc.knock, kTickDt);
     std::vector<LogCollider> logs;
     forest_.logs(*world_, now_, logs);
     const Vec3 meFeet = player_.state().feet;
@@ -1560,6 +1561,7 @@ void Game::localHit(LocalFighter& attacker, uint8_t attackerId, LocalFighter& ta
     attacker.swingCredit -= 1.0f;
     ++attacker.chops;
     const int damage = damageAfterArmor(attackDamage(attacker.equipment), equipmentStats(target.equipment).armor);
+    if (targetId != kLocalSelfId) target.knock = knockbackFrom(from, to); // nur der NPC (siehe Combat.h)
     applyHit(target.life, damage, attackerId, now_);
 }
 

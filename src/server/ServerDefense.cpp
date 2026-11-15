@@ -478,6 +478,7 @@ void Server::handleHitMonster(Client& client, int id, double now) {
     const int damage = damageAfterArmor(attackDamage(client.inventory.equipment()), 0);
     m.life.health = std::max(0, m.life.health - damage);
     m.life.lastAttacker = (uint8_t)(&client - clients_.data());
+    m.knock = knockbackFrom(client.state.feet, m.state.feet);
     if (m.life.alive()) return;
     m.removeAt = now + kCorpseSeconds;
     const int gold = addItem(client.inventory, kItemGold, wave_.gold);
@@ -587,6 +588,7 @@ void Server::updateMonsters(double now) {
             if (c.active && c.life.alive()) others.push_back(c.state.feet);
         for (const Monster& o : monsters_)
             if (&o != &m && o.life.alive()) crowd.push_back(o.state.feet);
+        applyKnockback(m.state.feet, m.knock, kTickDt);
         const Vec3 before = m.state.feet;
         simulatePlayer(m.state, action.command, world_, Race::Human,
                        {.players = others, .crowd = crowd, .crowdDistance = 2.0f * def.radius + kMonsterGap,

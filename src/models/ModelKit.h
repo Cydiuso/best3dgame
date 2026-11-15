@@ -277,4 +277,9 @@ void appendOutlineHull(MeshData& mesh, size_t firstIndex, ColorFn outlineColor) 
     }
 }
 
+// Treffer-Aufleuchten: alle Vertices ab first kurz im Material "Glühen" (8, character.frag) und zum Weiß hin – leuchtet
+// so auch nachts und im Schatten. Farbe im Rotkanal kodiert wie überall: Farbe + 2 * Material
+constexpr float kHitFlashSeconds = 0.1f;
+void flashVertices(MeshData& mesh, size_t first);
+
 } // namespace modelkit

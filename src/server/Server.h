@@ -68,6 +68,7 @@ private:
         Race        race = Race::Human; // aus dem Spielstand, sonst wie gewünscht (ConnectMsg)
         Faction     faction = Faction::Grove; // wie im Menü gewählt (ConnectMsg)
         PlayerState state;
+        Vec3        knock;              // nur NPC: Rückstoß nach einem Treffer (m/s, klingt ab)
         uint32_t    lastSequence = 0;   // zuletzt simulierter Befehl
         float       credit = 0;         // wie viele Befehle gerade simuliert werden dürfen (gegen Speedhacks)
         uint32_t    lastClientTimeMs = 0;
@@ -106,6 +107,7 @@ private:
         uint8_t     swings = 0;     // zählt die Hiebe (Animation bei den Clients)
         double      removeAt = 0;   // besiegt: dann verschwinden (Sterbeanimation bei den Clients)
         bool        moving = false;
+        Vec3        knock;          // Rückstoß nach einem Treffer (m/s, klingt ab)
     };
     static constexpr float kMonsterGap = 0.35f; // m Luft zwischen zwei Gegnern (zum Körperradius dazu)
     bool nearBox(const Vec3& p, float distance) const; // ein Bauteil näher als distance (waagrecht)

@@ -402,6 +402,7 @@ void Server::handleAttack(Client& attacker, int targetId, double now) {
 
     const int armor = equipmentStats(target.inventory.equipment()).armor;
     const int damage = damageAfterArmor(attackDamage(attacker.inventory.equipment()), armor);
+    if (target.npc) target.knock = knockbackFrom(attacker.state.feet, target.state.feet);
     if (!applyHit(target.life, damage, (uint8_t)(&attacker - clients_.data()), now)) return;
     serverLog("{} ({}) hat {} ({}) besiegt", attacker.name, factionDef(attacker.faction).name, target.name,
               factionDef(target.faction).name);
@@ -442,6 +443,7 @@ void Server::updateNpc(double now) {
         thinkNpc(npc->brain, npc->state, factionCamp(world_, npc->faction), enemies,
                  swingSeconds(npc->inventory.equipment()), npcsPaused_ || dead);
     if (dead) action.command.buttons = 0;
+    applyKnockback(npc->state.feet, npc->knock, kTickDt);
     simulatePlayer(npc->state, action.command, world_, npc->race, obstaclesFor(*npc));
     if (action.attackTarget >= 0) handleAttack(*npc, action.attackTarget, now); // dieselben Regeln wie für Spieler
 }
