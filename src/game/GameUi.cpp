@@ -919,10 +919,15 @@ void Game::drawHud(const Camera& camera) {
         drawDamageNumbers(camera);
     }
 
-    // oben links: FPS und Spielzeit samt Wetter (damit Bildschirmfotos zeigen, unter welchen Bedingungen etwas auftrat),
-    // darunter Verbindung
+    // oben links: Leistung (FPS, 1 % Low = langsamste Frames, Frame-, CPU- und GPU-Zeit, GPU-Auslastung durch unsere
+    // Frames), darunter Spielzeit samt Wetter (damit Bildschirmfotos zeigen, unter welchen Bedingungen etwas auftrat)
+    // und Verbindung
     const double skyTime = remotes_.serverSeconds().value_or(time_);
-    std::string line1 = std::format("{} FPS · {} · Wolken {:.0f} % · Schleier {:.0f} % · Wind {:.0f} %", fps_.fps(),
+    std::string perf = std::format("{} FPS · 1 % Low {} · {:.1f} ms · CPU {:.1f} ms", fps_.fps(), fps_.lowFps(),
+                                   fps_.frameMs(), fps_.cpuMs());
+    if (fps_.gpuMs() >= 0) perf += std::format(" · GPU {:.1f} ms ({} %)", fps_.gpuMs(), fps_.gpuLoad());
+    std::ranges::replace(perf, '.', ','); // Dezimalkomma (die Zeile enthält sonst keine Punkte)
+    std::string line1 = std::format("{} · Wolken {:.0f} % · Schleier {:.0f} % · Wind {:.0f} %",
                                     clockText(clock_), cloudCover(clock_, skyTime, worldSeed_) * 100.0f,
                                     cirrusAmount(clock_, skyTime, worldSeed_) * 100.0f,
                                     windStrength(clock_, skyTime, worldSeed_) * 100.0f);
@@ -934,12 +939,13 @@ void Game::drawHud(const Camera& camera) {
     if (npcsPaused_) debug.push_back("Debug: NPC angehalten");
     if (showCamera_) debug.push_back(cameraCommand() + (worldIsTest_ ? "  (Testwelt)" : ""));
     const float lh = Overlay::lineHeight(s);
-    float bw = std::max(Overlay::textWidth(line1, s), Overlay::textWidth(line2, s));
+    float bw = std::max({Overlay::textWidth(perf, s), Overlay::textWidth(line1, s), Overlay::textWidth(line2, s)});
     for (const std::string& d : debug) bw = std::max(bw, Overlay::textWidth(d, s));
-    o.rect(4 * s, 4 * s, bw + 12 * s, (float)(2 + debug.size()) * lh + 8 * s, 0x00000070);
-    o.text(10 * s, 8 * s, line1, UiColor::kText, s);
-    o.text(10 * s, 8 * s + lh, line2, mode_ == Mode::Online ? UiColor::kOk : UiColor::kTextDim, s);
-    for (size_t i = 0; i < debug.size(); ++i) o.text(10 * s, 8 * s + (float)(2 + i) * lh, debug[i], UiColor::kAccent, s);
+    o.rect(4 * s, 4 * s, bw + 12 * s, (float)(3 + debug.size()) * lh + 8 * s, 0x00000070);
+    o.text(10 * s, 8 * s, perf, UiColor::kText, s);
+    o.text(10 * s, 8 * s + lh, line1, UiColor::kText, s);
+    o.text(10 * s, 8 * s + 2 * lh, line2, mode_ == Mode::Online ? UiColor::kOk : UiColor::kTextDim, s);
+    for (size_t i = 0; i < debug.size(); ++i) o.text(10 * s, 8 * s + (float)(3 + i) * lh, debug[i], UiColor::kAccent, s);
 
     // Die Steuerung steht unter Optionen im Hauptmenü, das Spiel bleibt frei von Hinweisen
     if (inGameView() && !ownDead()) drawChopTarget(s);

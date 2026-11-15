@@ -1,6 +1,7 @@
 #include "renderer/Renderer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <format>
 #include <fstream>
@@ -479,6 +480,23 @@ void Renderer::createFrameResources() {
         };
         VK_CHECK(vkCreateFence(device, &fenceInfo, nullptr, &f.inFlight));
     }
+
+    // GPU-Zeit je Frame (Leistungsanzeige): zwei Zeitstempel je Slot, nur wenn die Warteschlange sie kann
+    uint32_t familyCount = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(ctx_.physicalDevice(), &familyCount, nullptr);
+    std::vector<VkQueueFamilyProperties> families(familyCount);
+    vkGetPhysicalDeviceQueueFamilyProperties(ctx_.physicalDevice(), &familyCount, families.data());
+    VkPhysicalDeviceProperties props;
+    vkGetPhysicalDeviceProperties(ctx_.physicalDevice(), &props);
+    if (families[ctx_.queueFamily()].timestampValidBits > 0 && props.limits.timestampPeriod > 0) {
+        timestampPeriodNs_ = props.limits.timestampPeriod;
+        const VkQueryPoolCreateInfo queryInfo{
+            .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+            .queryType = VK_QUERY_TYPE_TIMESTAMP,
+            .queryCount = 2 * kFramesInFlight,
+        };
+        VK_CHECK(vkCreateQueryPool(device, &queryInfo, nullptr, &timestamps_));
+    }
 }
 
 void Renderer::destroyFrameResources() {
@@ -490,6 +508,9 @@ void Renderer::destroyFrameResources() {
     }
     vkDestroyCommandPool(device, commandPool_, nullptr); // gibt auch die Command Buffer frei
     commandPool_ = VK_NULL_HANDLE;
+    if (timestamps_) vkDestroyQueryPool(device, timestamps_, nullptr);
+    timestamps_ = VK_NULL_HANDLE;
+    for (bool& w : timestampWritten_) w = false;
 }
 
 void Renderer::drawFrame(const FrameData& frame) {
@@ -502,11 +523,24 @@ void Renderer::drawFrame(const FrameData& frame) {
 
     VkDevice device = ctx_.device();
     FrameResources& f = frames_[frameIndex_];
+    using WaitClock = std::chrono::steady_clock;
+    WaitClock::duration waited{};
+    const WaitClock::time_point fenceStart = WaitClock::now();
     VK_CHECK(vkWaitForFences(device, 1, &f.inFlight, VK_TRUE, UINT64_MAX));
+    waited += WaitClock::now() - fenceStart;
+    // Der Frame dieses Slots ist fertig: seine Zeitstempel lesen (ohne Warten)
+    if (timestamps_ && timestampWritten_[frameIndex_]) {
+        uint64_t ticks[2] = {};
+        if (vkGetQueryPoolResults(device, timestamps_, (uint32_t)frameIndex_ * 2, 2, sizeof ticks, ticks,
+                                  sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
+            gpuMs_ = (float)((double)(ticks[1] - ticks[0]) * timestampPeriodNs_ * 1e-6);
+    }
 
     uint32_t imageIndex = 0;
+    const WaitClock::time_point acquireStart = WaitClock::now();
     VkResult r = vkAcquireNextImageKHR(device, swapchain_.handle(), UINT64_MAX, f.imageAcquired, VK_NULL_HANDLE,
                                        &imageIndex);
+    waited += WaitClock::now() - acquireStart;
     if (r == VK_ERROR_OUT_OF_DATE_KHR) {
         swapchainDirty_ = true;
         return;
@@ -553,7 +587,10 @@ void Renderer::drawFrame(const FrameData& frame) {
         .pSwapchains = &swapchain,
         .pImageIndices = &imageIndex,
     };
-    r = vkQueuePresentKHR(ctx_.queue(), &present);
+    const WaitClock::time_point presentStart = WaitClock::now();
+    r = vkQueuePresentKHR(ctx_.queue(), &present); // kann mit VSync blockieren
+    waited += WaitClock::now() - presentStart;
+    waitSeconds_ = std::chrono::duration<float>(waited).count();
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) swapchainDirty_ = true;
     else if (r != VK_SUCCESS) VK_CHECK(r);
 
@@ -1178,6 +1215,10 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     };
     VK_CHECK(vkBeginCommandBuffer(cmd, &beginInfo));
+    if (timestamps_) {
+        vkCmdResetQueryPool(cmd, timestamps_, (uint32_t)frameIndex_ * 2, 2);
+        vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, timestamps_, (uint32_t)frameIndex_ * 2);
+    }
 
     VkImage image = swapchain_.image(imageIndex);
     VkExtent2D extent = swapchain_.extent();
@@ -1375,6 +1416,10 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
             .dstStage = VK_PIPELINE_STAGE_2_NONE,
             .dstAccess = 0,
         });
+    }
+    if (timestamps_) {
+        vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, timestamps_, (uint32_t)frameIndex_ * 2 + 1);
+        timestampWritten_[frameIndex_] = true;
     }
     VK_CHECK(vkEndCommandBuffer(cmd));
 }

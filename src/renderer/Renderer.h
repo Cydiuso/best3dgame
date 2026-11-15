@@ -169,6 +169,10 @@ public:
     void        setWaterView(int view) { waterView_ = view; }
 
     int validationErrorCount() const { return ctx_.validationErrorCount(); }
+    // Leistungsanzeige: GPU-Zeit des zuletzt fertigen Frames (ms, aus Timestamps; < 0 = nicht messbar) und wie lange
+    // drawFrame zuletzt auf die GPU bzw. die Anzeige gewartet hat (s) – der Rest der Frame-Zeit ist CPU-Arbeit
+    float gpuMilliseconds() const { return gpuMs_; }
+    float lastWaitSeconds() const { return waitSeconds_; }
 
 private:
     static constexpr int kFramesInFlight = 2;
@@ -276,6 +280,11 @@ private:
 
     VkCommandPool    commandPool_ = VK_NULL_HANDLE;
     FrameResources   frames_[kFramesInFlight];
+    VkQueryPool      timestamps_ = VK_NULL_HANDLE; // je Frame-Slot Anfang und Ende der Befehle
+    bool             timestampWritten_[kFramesInFlight] = {};
+    float            timestampPeriodNs_ = 0;       // ns je Zählerschritt
+    float            gpuMs_ = -1.0f;
+    float            waitSeconds_ = 0;
     int              frameIndex_ = 0;
     bool             swapchainDirty_ = false;
 

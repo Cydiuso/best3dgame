@@ -183,7 +183,8 @@ int Game::run(const GameOptions& options) {
         const bool fixedStep = options.maxFrames > 0 && !options.screenshotPath.empty();
         const float dt = fixedStep ? 1.0f / 60.0f : std::min(frameTime, kMaxFrameTime);
         time_ += dt;
-        fps_.addFrame(frameTime);
+        // CPU-Zeit = Frame-Zeit ohne das Warten auf GPU und Anzeige im letzten drawFrame
+        fps_.addFrame(frameTime, std::max(frameTime - renderer_.lastWaitSeconds(), 0.0f), renderer_.gpuMilliseconds());
         if (options.maxFrames > 0 && frames >= options.maxFrames / 2) {
             measuredTime += frameTime;
             ++measuredFrames;
