@@ -953,7 +953,7 @@ void Game::drawDebugPanel() {
     const float pw = 270 * s, m = 10 * s, rowH = 24 * s, sliderH = 40 * s, gap = 5 * s;
     const float px = W - pw - 12 * s, py = 56 * s, x = px + m, w = pw - 2 * m;
     const int defenseRows = defense_.active() ? 4 : 0; // Verteidigung: Phase weiter, alle besiegen, neu, Rohstoffe
-    const float ph = m + Overlay::lineHeight(s) + 8 * s + 5 * (sliderH + gap) + (float)(7 + defenseRows) * (rowH + gap) +
+    const float ph = m + Overlay::lineHeight(s) + 8 * s + 5 * (sliderH + gap) + (float)(8 + defenseRows) * (rowH + gap) +
                      Overlay::lineHeight(s) + m;
     panel(o, px, py, pw, ph, s);
     float cy = py + m;
@@ -1016,6 +1016,8 @@ void Game::drawDebugPanel() {
     const bool ambience = ui_.checkbox("Ambiente", showAmbience_, x, cy, w, rowH,
                                        showAmbience_ ? std::format("{} Teilchen", particles_.size()) : "");
     cy += rowH + gap;
+    const bool collision = ui_.checkbox("Kollision zeigen", showCollision_, x, cy, w, rowH);
+    cy += rowH + gap;
     static constexpr const char* kWaterViews[] = {"normal", "Fresnel", "Normalen", "nur Spiegelung", "SSR/Probe"};
     const int water = ui_.choice("Wasser", kWaterViews[waterView_], x, cy, w, rowH);
     cy += rowH + gap;
@@ -1040,6 +1042,7 @@ void Game::drawDebugPanel() {
     if (camera) toggleCameraInfo();
     if (fly) toggleFlying();
     if (ambience) showAmbience_ = !showAmbience_;
+    if (collision) showCollision_ = !showCollision_;
     if (water) {
         waterView_ = ((waterView_ + water) % 5 + 5) % 5;
         renderer_.setWaterView(waterView_);

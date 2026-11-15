@@ -1,0 +1,113 @@
+#include "game/CollisionDebug.h"
+
+#include <cmath>
+
+#include "world/World.h"
+
+namespace {
+constexpr float kRange = 35.0f;      // m um die Kamera
+constexpr float kLine = 0.018f;      // m, halbe Strichstärke
+constexpr float kGlowMaterial = 8.0f; // character.frag "Glühen": eigene Farbe, unabhängig vom Licht
+constexpr int   kCircleSegments = 20;
+
+Vec3 glow(uint32_t rgb) {
+    const Vec3 c = linearColorFromHex(rgb);
+    return {c.x + 2.0f * kGlowMaterial, c.y, c.z};
+}
+
+// Strich von a nach b als dünnes, vierkantiges Prisma
+void line(MeshData& mesh, const Vec3& a, const Vec3& b, const Vec3& color) {
+    const Vec3 d = b - a;
+    if (length(d) < 1e-4f) return;
+    const Vec3 dir = normalize(d);
+    const Vec3 u = normalize(cross(std::abs(dir.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, dir)) * kLine;
+    const Vec3 v = cross(dir, u);
+    const Vec3 offsets[4] = {u, v, u * -1.0f, v * -1.0f};
+    const uint32_t base = (uint32_t)mesh.vertices.size();
+    for (const Vec3& o : offsets) {
+        const Vec3 n = normalize(o);
+        mesh.vertices.push_back({a + o, n, color});
+        mesh.vertices.push_back({b + o, n, color});
+    }
+    for (uint32_t k = 0; k < 4; ++k) {
+        const uint32_t p0 = base + 2 * k, p1 = p0 + 1, q0 = base + 2 * ((k + 1) % 4), q1 = q0 + 1;
+        mesh.indices.insert(mesh.indices.end(), {p0, q0, p1, p1, q0, q1});
+    }
+}
+
+void circle(MeshData& mesh, const Vec3& center, float radius, const Vec3& color) {
+    for (int i = 0; i < kCircleSegments; ++i) {
+        const float a0 = 2.0f * kPi * (float)i / kCircleSegments, a1 = 2.0f * kPi * (float)(i + 1) / kCircleSegments;
+        line(mesh, center + Vec3{std::cos(a0), 0, std::sin(a0)} * radius,
+             center + Vec3{std::cos(a1), 0, std::sin(a1)} * radius, color);
+    }
+}
+
+// Senkrechter Zylinder: Ringe unten und oben, vier Kanten
+void cylinder(MeshData& mesh, const Vec3& foot, float radius, float height, const Vec3& color) {
+    circle(mesh, foot, radius, color);
+    circle(mesh, foot + Vec3{0, height, 0}, radius, color);
+    for (int k = 0; k < 4; ++k) {
+        const float a = kPi * 0.5f * (float)k;
+        const Vec3 o{std::cos(a) * radius, 0, std::sin(a) * radius};
+        line(mesh, foot + o, foot + o + Vec3{0, height, 0}, color);
+    }
+}
+
+void box(MeshData& mesh, const BoxCollider& b, const Vec3& color) {
+    const Vec3 c[8] = {{b.minX, b.bottom, b.minZ}, {b.maxX, b.bottom, b.minZ}, {b.maxX, b.bottom, b.maxZ},
+                       {b.minX, b.bottom, b.maxZ}, {b.minX, b.top, b.minZ},    {b.maxX, b.top, b.minZ},
+                       {b.maxX, b.top, b.maxZ},    {b.minX, b.top, b.maxZ}};
+    for (int i = 0; i < 4; ++i) {
+        line(mesh, c[i], c[(i + 1) % 4], color);
+        line(mesh, c[4 + i], c[4 + (i + 1) % 4], color);
+        line(mesh, c[i], c[4 + i], color);
+    }
+}
+
+// Kapsel (liegender Stamm): Mittellinie, dazu Ringe quer im Abstand von etwa 1 m und vier Längsstriche
+void capsule(MeshData& mesh, const LogCollider& log, const Vec3& color) {
+    const Vec3 d = log.b - log.a;
+    const float len = length(d);
+    if (len < 1e-3f) return;
+    const Vec3 dir = d * (1.0f / len);
+    const Vec3 u = normalize(cross(std::abs(dir.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, dir));
+    const Vec3 v = cross(dir, u);
+    const int rings = std::max(2, (int)std::ceil(len) + 1);
+    for (int r = 0; r < rings; ++r) {
+        const Vec3 c = log.a + d * ((float)r / (float)(rings - 1));
+        for (int i = 0; i < 12; ++i) {
+            const float a0 = 2.0f * kPi * (float)i / 12, a1 = 2.0f * kPi * (float)(i + 1) / 12;
+            line(mesh, c + (u * std::cos(a0) + v * std::sin(a0)) * log.radius,
+                 c + (u * std::cos(a1) + v * std::sin(a1)) * log.radius, color);
+        }
+    }
+    for (int k = 0; k < 4; ++k) {
+        const float a = kPi * 0.5f * (float)k;
+        const Vec3 o = (u * std::cos(a) + v * std::sin(a)) * log.radius;
+        line(mesh, log.a + o, log.b + o, color);
+    }
+}
+
+bool near(const Vec3& p, const Vec3& around) {
+    return (p.x - around.x) * (p.x - around.x) + (p.z - around.z) * (p.z - around.z) < kRange * kRange;
+}
+} // namespace
+
+void appendCollisionDebug(MeshData& mesh, const World& world, const Vec3& around, const MoveObstacles& obstacles,
+                          std::span<const CollisionFigure> figures) {
+    const Vec3 trunkColor = glow(0x40E0F0), logColor = glow(0xF0D040), crownColor = glow(0xF07030);
+    const Vec3 boxColor = glow(0xF0A040), doorColor = glow(0x70F070), figureColor = glow(0xF060E0);
+    // Stämme: Zylinder vom Boden bis über Kopfhöhe (die Kollision gilt in jeder Höhe)
+    for (const Tree& t : world.trees()) {
+        const Vec3 foot{t.trunkX, t.y + 0.1f, t.trunkZ};
+        if (near(foot, around)) cylinder(mesh, foot, t.trunkRadius, 2.0f, trunkColor);
+    }
+    for (const LogCollider& log : obstacles.logs)
+        if (near(log.a, around) || near(log.b, around)) capsule(mesh, log, log.walkable ? logColor : crownColor);
+    for (const BoxCollider& b : obstacles.boxes)
+        if (near(Vec3{(b.minX + b.maxX) * 0.5f, 0, (b.minZ + b.maxZ) * 0.5f}, around))
+            box(mesh, b, b.door ? doorColor : boxColor);
+    for (const CollisionFigure& f : figures)
+        if (near(f.feet, around)) cylinder(mesh, f.feet + Vec3{0, 0.02f, 0}, f.radius, 1.8f, figureColor);
+}

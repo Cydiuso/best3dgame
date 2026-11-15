@@ -40,6 +40,8 @@ enum PlayerButton : uint8_t {
 // Bewegliche Hindernisse eines Simulationsschritts (zusätzlich zu Gelände und Baumstämmen der Welt).
 // Server und Vorhersage müssen dieselben übergeben, sonst weicht die Vorhersage ab: der Server nimmt die aktuellen
 // Positionen, der Client die gezeigten – an anderen Figuren kann es daher kleine Korrekturen geben.
+constexpr float kPlayerRadius = 0.35f; // m, Kollisionsradius einer Figur (Spieler, NPC)
+
 struct LogCollider {        // liegender (oder schräg liegender) Baumstamm bzw. seine Krone als Kapsel
     Vec3  a, b;             // Mittellinie (m)
     float radius;           // m

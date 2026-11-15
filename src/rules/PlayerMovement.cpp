@@ -7,7 +7,7 @@
 #include "world/World.h"
 
 namespace {
-constexpr float kRadius      = 0.35f;  // Kollisionsradius
+constexpr float kRadius      = kPlayerRadius;
 constexpr float kWalkSpeed   = 5.0f;   // m/s
 constexpr float kSprintSpeed = 9.0f;   // m/s
 constexpr float kWaterSlow   = 0.5f;   // Faktor beim Waten

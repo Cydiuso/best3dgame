@@ -73,6 +73,7 @@ struct GameOptions {
     int         testLights = 0;     // --lights N: N Testfackeln auf Pfählen rund um die Figur (Leistung messen)
     int         npcs = -1;          // --stop-npcs (1) / --run-npcs (0): Debug-Schalter "NPC anhalten" zu Beginn so
                                     // setzen; -1 = wie er ist (Standard: angehalten)
+    bool        collision = false;  // --collision: Kollisionsformen zeigen (Debug-Leiste "Kollision zeigen")
     bool        ambience = true;    // --no-ambience: Atmosphäre aus (Debug-Leiste "Ambiente")
     int         waterView = 0;      // --water-view 0..3: Wasser normal / Fresnel / Normalen / nur Spiegelung
     bool        grass = true;       // --no-grass: kein Gras (Bodentexturen prüfen)
@@ -429,6 +430,7 @@ private:
     std::vector<TorchFlame>       torchFlames_;  // Fackeln dieses Frames (eigene, andere Spieler, Testfackeln)
     std::vector<PointLight>       lights_;       // Punktlichter dieses Frames (aus den Fackeln)
     bool                showAmbience_ = true;     // Debug-Leiste: Atmosphäre zeigen
+    bool                showCollision_ = false;   // Debug-Leiste: Kollisionsformen zeigen (game/CollisionDebug)
     int                 waterView_ = 0;           // Debug-Leiste "Wasser": Ansicht (Renderer::setWaterView)
     uint32_t            forestShown_ = 0; // forest_.revision(), mit dem treeFx_ zuletzt abgeglichen wurde
     float               swing_ = -1;  // s seit Beginn des eigenen Axthiebs, < 0: keiner

@@ -27,7 +27,9 @@ Tree makeTree(const Terrain& terrain, TreeType type, float x, float z, float sca
     t.scale = scale;
     t.rotation = rotation;
     const bool conifer = type == TreeType::Conifer;
-    t.trunkRadius = (conifer ? 0.22f : 0.28f) * scale;
+    t.trunkRadius = (conifer ? 0.22f : 0.28f) * scale; // grob; World::fitTrunks nimmt den Stamm des Modells
+    t.trunkX = x;
+    t.trunkZ = z;
     t.crownRadius = (conifer ? 2.8f : 3.8f) * scale;
     t.variant = variant;
     return t;

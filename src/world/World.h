@@ -38,6 +38,7 @@ private:
     // Raster für die Kollision: je kGridCell-m-Zelle die Bäume darin (zehntausende Bäume – nicht alle prüfen)
     static constexpr float kGridCell = 16.0f;
     void        buildTreeGrid();
+    void fitTrunks();
     static void pushOutOfTree(const Tree& t, Vec3& position, float radius);
 
     uint32_t              seed_;

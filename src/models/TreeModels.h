@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <span>
+#include <vector>
 
 #include "world/Trees.h"
 #include "renderer/TreeData.h"
@@ -10,6 +11,15 @@
 // jedem Baum der Welt eines davon zu. Die Modelle wachsen prozedural: Stamm mit Wurzelansatz, sich mehrfach
 // verzweigende Äste und Blatt- bzw. Nadelbüschel aus Karten, auf die der Shader einzelne Blätter zeichnet.
 TreeData buildTreeData(std::span<const Tree> trees, uint32_t seed);
+
+// Stamm eines Baummodells für die Kollision (nur der Hauptstamm, Äste nicht): ein senkrechter Zylinder, der den
+// echten Stamm zwischen Boden und Kopfhöhe umschließt – Mitte (x, z) und Radius in m im Modellraum (Größe 1, ungedreht).
+// Server und Spiel wachsen dafür dieselben Skelette wie buildTreeData (gleicher Seed), ohne Meshes zu erzeugen.
+struct TrunkShape {
+    float x = 0, z = 0, radius = 0.2f;
+};
+std::vector<TrunkShape> treeTrunkShapes(uint32_t seed); // je Modell, Index wie treeModelIndex
+uint32_t                treeModelIndex(const Tree& tree);
 
 // Name der Baumart, wie buildTreeData sie wählt (z. B. "Eiche")
 const char* treeSpeciesName(const Tree& tree);

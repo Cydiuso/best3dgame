@@ -630,6 +630,67 @@ uint32_t modelFor(const Tree& t) {
 
 } // namespace
 
+namespace {
+Skeleton growModel(uint32_t seed, size_t i) {
+    Random rng((uint64_t)seed * 7919u + i * 104729u + 17u);
+    switch (kModels[i]) {
+    case Species::Oak: return makeOak(rng);
+    case Species::Birch: return makeBirch(rng);
+    case Species::Spruce: return makeSpruce(rng);
+    case Species::Pine: return makePine(rng);
+    }
+    return makeOak(rng);
+}
+
+// Radius des Stamms bei Höhe h über dem Stammfuß wie in emitBranch: Wurzelansatz mit mittlerer Rippenhöhe
+float flaredRadius(float radius, float h) { return radius * (1.0f + std::exp(-std::max(h - 0.2f, 0.0f) * 2.2f) * 0.35f); }
+} // namespace
+
+std::vector<TrunkShape> treeTrunkShapes(uint32_t seed) {
+    std::vector<TrunkShape> shapes;
+    for (size_t i = 0; i < std::size(kModels); ++i) {
+        const Skeleton sk = growModel(seed, i);
+        const Branch* trunk = nullptr;
+        for (const Branch& b : sk.branches)
+            if (b.level == 0) trunk = &b;
+        if (!trunk) {
+            shapes.push_back({});
+            continue;
+        }
+        // Mitte und Radius je Höhe zwischen Boden (Modell-y 0,1: Bäume stehen 0,1 m tief) und Kopfhöhe 1,9 m
+        struct Slice {
+            float x, z, r;
+        };
+        std::vector<Slice> slices;
+        const std::vector<Node>& n = trunk->nodes;
+        for (float y = 0.15f; y <= 2.0f; y += 0.1f)
+            for (size_t k = 0; k + 1 < n.size(); ++k) {
+                if (y < n[k].pos.y || y > n[k + 1].pos.y) continue;
+                const float t = (y - n[k].pos.y) / std::max(n[k + 1].pos.y - n[k].pos.y, 1e-4f);
+                const Vec3 p = n[k].pos + (n[k + 1].pos - n[k].pos) * t;
+                const float r = n[k].radius + (n[k + 1].radius - n[k].radius) * t;
+                slices.push_back({p.x, p.z, flaredRadius(r, y + 0.4f)});
+                break;
+            }
+        TrunkShape s;
+        if (!slices.empty()) {
+            float mx = 0, mz = 0;
+            for (const Slice& c : slices) {
+                mx += c.x;
+                mz += c.z;
+            }
+            s.x = mx / (float)slices.size();
+            s.z = mz / (float)slices.size();
+            s.radius = 0;
+            for (const Slice& c : slices) s.radius = std::max(s.radius, std::hypot(c.x - s.x, c.z - s.z) + c.r);
+        }
+        shapes.push_back(s);
+    }
+    return shapes;
+}
+
+uint32_t treeModelIndex(const Tree& tree) { return modelFor(tree); }
+
 const char* treeSpeciesName(const Tree& tree) {
     switch (kModels[modelFor(tree)]) {
     case Species::Oak: return "Eiche";
@@ -643,14 +704,7 @@ const char* treeSpeciesName(const Tree& tree) {
 TreeData buildTreeData(std::span<const Tree> trees, uint32_t seed) {
     TreeData data;
     for (size_t i = 0; i < std::size(kModels); ++i) {
-        Random rng((uint64_t)seed * 7919u + i * 104729u + 17u);
-        Skeleton sk;
-        switch (kModels[i]) {
-        case Species::Oak: sk = makeOak(rng); break;
-        case Species::Birch: sk = makeBirch(rng); break;
-        case Species::Spruce: sk = makeSpruce(rng); break;
-        case Species::Pine: sk = makePine(rng); break;
-        }
+        Skeleton sk = growModel(seed, i);
         const size_t firstVertex = data.mesh.vertices.size();
         TreeModelRanges ranges = emitModel(data.mesh, sk);
         measure(data.mesh, firstVertex, ranges);

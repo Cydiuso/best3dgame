@@ -37,7 +37,7 @@ int woodFromTree(const Tree& tree, Race race) {
 }
 
 float chopDistance(const Tree& tree, const Vec3& feet) {
-    const float dx = tree.x - feet.x, dz = tree.z - feet.z;
+    const float dx = tree.trunkX - feet.x, dz = tree.trunkZ - feet.z;
     return std::sqrt(dx * dx + dz * dz) - tree.trunkRadius;
 }
 

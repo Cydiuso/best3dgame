@@ -38,6 +38,7 @@
 //   --chop                ständig mit der Axt zuschlagen (Tests des Bäumefällens)
 //   --lights N            N Testfackeln (schwebende Flammen) im 7-m-Raster um den Startpunkt (Punktlichter messen)
 //   --attack              zum nächsten Gegner drehen und ihn ständig angreifen (Tests des Kampfs)
+//   --collision           Debug: Kollisionsformen zeigen (Stämme, liegende Stämme, Bauteile, Figuren)
 //   --no-ambience         ohne Atmosphäre (Nebel, Laub, Vögel, Insekten) – zum Vergleichen der Leistung
 //   --water-view N        Debug: Wasser zeigt 0 normal, 1 nur Fresnel, 2 Normalen, 3 nur Spiegelung,
 //                         4 SSR-Sicherheit (grün SSR, rot Probe/Himmel)
@@ -164,6 +165,8 @@ int main() {
             options.npcs = 0;
         } else if (strcmp(a, "--water-view") == 0) {
             options.waterView = atoi(arg(++i));
+        } else if (strcmp(a, "--collision") == 0) {
+            options.collision = true;
         } else if (strcmp(a, "--no-ambience") == 0) {
             options.ambience = false;
         } else if (strcmp(a, "--no-grass") == 0) {

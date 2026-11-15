@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "core/Log.h"
+#include "models/TreeModels.h"
 #include "world/Grass.h"
 #include "renderer/TerrainData.h"
 
@@ -22,7 +23,21 @@ World::World(uint32_t seed, const WorldSettings& settings, bool testLayout)
       terrain_(seed, settings),
       trees_(testLayout ? placeTestTrees(terrain_) : placeTrees(terrain_, seed, settings.trees)),
       occlusion_(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, crownsOf(trees_)) {
+    fitTrunks();
     buildTreeGrid();
+}
+
+// Kollision am echten Stamm des Modells (Mitte und Dicke inkl. Wurzelansatz, gedreht und skaliert wie im Shader
+// tree.vert); Äste und Krone haben keine
+void World::fitTrunks() {
+    const std::vector<TrunkShape> shapes = treeTrunkShapes(seed_);
+    for (Tree& t : trees_) {
+        const TrunkShape& s = shapes[std::min<size_t>(treeModelIndex(t), shapes.size() - 1)];
+        const float c = std::cos(t.rotation), sn = std::sin(t.rotation);
+        t.trunkX = t.x + (c * s.x - sn * s.z) * t.scale;
+        t.trunkZ = t.z + (sn * s.x + c * s.z) * t.scale;
+        t.trunkRadius = s.radius * t.scale;
+    }
 }
 
 void World::buildTreeGrid() {
@@ -52,7 +67,7 @@ void World::resolveCollision(Vec3& position, float radius) const {
 }
 
 void World::pushOutOfTree(const Tree& t, Vec3& position, float radius) {
-    float dx = position.x - t.x, dz = position.z - t.z;
+    float dx = position.x - t.trunkX, dz = position.z - t.trunkZ;
     float minDist = radius + t.trunkRadius;
     float distSq = dx * dx + dz * dz;
     if (distSq >= minDist * minDist || distSq < 1e-8f) return;

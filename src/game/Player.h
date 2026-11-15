@@ -74,8 +74,10 @@ private:
     std::vector<Vec3>         obstaclePlayers_;
     std::vector<LogCollider>  obstacleLogs_;
     std::vector<BoxCollider>  obstacleBoxes_;
-    MoveObstacles             obstacles() const {
+public:
+    MoveObstacles             obstacles() const { // Kollision für die Vorhersage (auch Debug-Ansicht)
         return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_};
     }
+private:
     Race                      race_ = Race::Human;
 };

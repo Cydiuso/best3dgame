@@ -12,7 +12,8 @@ struct Tree {
     float    x = 0, y = 0, z = 0; // Fußpunkt des Stamms
     float    scale = 1;
     float    rotation = 0;        // Bogenmaß um die Hochachse
-    float    trunkRadius = 0.2f;  // für Kollision
+    float    trunkRadius = 0.2f;  // m, Stamm für die Kollision (World passt ihn an das Modell an, treeTrunkShapes)
+    float    trunkX = 0, trunkZ = 0; // Mitte des Stamms für die Kollision (schiefe Stämme stehen nicht genau auf x, z)
     float    crownRadius = 2.0f;  // für die Abdunklung am Boden
     float    variant = 0;         // 0..1, wählt das Baummodell (Art und Wuchs, siehe TreeModels.cpp)
 };

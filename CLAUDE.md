@@ -126,6 +126,8 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   Stelle), keine zufälligen oder geratenen Positionen im Zufallswald durchprobieren. Die nötige Szene in der Testwelt
   aufbauen (`--testwelt`, Tabelle `placeTestTrees` in src/world/Trees.cpp, bei Bedarf erweitern) und mit
   `--cam X Y Z YAW PITCH` gezielt hinschauen. Vorher/Nachher mit denselben Befehlen vergleichen.
+  Kollision ansehen: `--collision` (Debug-Leiste "Kollision zeigen") zeichnet Stämme (Zylinder am Hauptstamm des Modells,
+  treeTrunkShapes), liegende Stämme, Bauteile und Figuren leuchtend in die Szene.
   Im Spiel: **F2** Debug-Leiste rechts (Uhrzeit, Mond, Wolken, NPC, Kamera, Schweben – neue Debug-Werkzeuge dort
   einordnen), **F4** schweben/Noclip (WASD, Leertaste/Q hoch/runter, Shift schnell; die Figur selbst fliegt, auch online – kButtonFly in simulatePlayer; Test: `--fly`, mit `--walk` in Blickrichtung), **F3** zeigt die Kamera als
   `--welt CODE --cam ...`-Befehl, kopiert ihn und schreibt ihn in die Ausgabe – so kann ein Nutzer eine Stelle exakt weitergeben.

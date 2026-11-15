@@ -14,6 +14,7 @@
 
 #include "core/Log.h"
 #include "core/System.h"
+#include "game/CollisionDebug.h"
 #include "game/SkyLight.h"
 #include "platform/Keys.h"
 #include "models/BuildingModels.h"
@@ -148,6 +149,7 @@ int Game::run(const GameOptions& options) {
     player_.setWalk(options.walk);
     npcsPending_ = options.npcs;
     showAmbience_ = options.ambience;
+    showCollision_ = options.collision;
     waterView_ = std::clamp(options.waterView, 0, 4);
     renderer_.setWaterView(waterView_);
     // Auf dem Monitor und im Anzeigemodus vom letzten Mal öffnen (Testläufe im Fenster, wie es das System will).
@@ -347,6 +349,13 @@ int Game::run(const GameOptions& options) {
             remotes_.appendMeshes(dynamicObjects_, &torchFlames_);
             treeFx_.appendChips(dynamicObjects_);
             combatFx_.appendBlood(dynamicObjects_);
+            if (showCollision_) {
+                std::vector<CollisionFigure> figures{{player_.state().feet, kPlayerRadius}};
+                for (const RemotePlayers::Shown& p : remotes_.shown()) figures.push_back({p.feet, kPlayerRadius});
+                for (const DefenseView::Shown& m : defense_.shown())
+                    if (m.alive()) figures.push_back({m.feet, monsterDef(m.kind).radius});
+                appendCollisionDebug(dynamicObjects_, *world_, camera.position, player_.obstacles(), figures);
+            }
             // Atmosphäre aus der Serverzeit (alle sehen dasselbe)
             if (showAmbience_)
                 ambience_.build(camera.position, clock_, serverTime, wind_, treeFx_.motions(), particles_);
@@ -1725,7 +1734,7 @@ void Game::onChopImpact() {
     treeFx_.hit(tree, yaw);
     {
         const Vec3 dir{std::sin(yaw), 0, -std::cos(yaw)};
-        const float depth = std::hypot(t.x - feet.x, t.z - feet.z) - t.trunkRadius * t.scale;
+        const float depth = std::hypot(t.trunkX - feet.x, t.trunkZ - feet.z) - t.trunkRadius;
         combatFx_.impact(axeImpactPoint(depth), dir, CombatEffects::Material::Wood, 5);
     }
     audio_.chopWood(Vec3{t.x, t.y + 1.2f, t.z});
