@@ -75,6 +75,12 @@ vec3 probeReflection(vec3 origin, vec3 dir) {
         vec3 q = fromCenter + dir * hi;
         float gap = length(q) - probeDistance(q);
         float tolerance = 0.25 + 0.01 * length(q);
+        // Und nur, wenn der Strahl die Fläche von vorn trifft: kurz davor (lo) muss die Probe dieselbe Fläche knapp
+        // dahinter sehen. Sieht sie dort Fernes, kam der Strahl seitlich hinter einer Silhouette hervor (läuft hinter
+        // einem Stamm vorbei) – das gab eine schräge Linie neben dem echten Spiegelbild des Stamms
+        vec3 qFront = fromCenter + dir * lo;
+        bool fromFront = probeDistance(qFront) - length(qFront) <= 1.5 + 4.0 * tolerance;
+        if (!fromFront) continue;
         if (gap <= tolerance) return textureLod(uProbe, q, 0.0).rgb;
         if (gap < nearGap) {
             nearGap = gap;
