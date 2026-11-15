@@ -18,8 +18,9 @@ constexpr float  kSnapDistance = 3.0f;     // größere Korrekturen springen sof
 // a liegt nach b (mit Überlauf)
 bool sequenceAfter(uint32_t a, uint32_t b) { return a != b && a - b < 0x80000000u; }
 
-uint8_t buttonsFrom(const Input& input) {
-    uint8_t b = 0;
+uint8_t buttonsFrom(const Input& input, bool flying) {
+    uint8_t b = flying ? kButtonFly : 0;
+    if (flying && input.isKeyDown('Q')) b |= kButtonDown;
     if (input.isKeyDown('W')) b |= kButtonForward;
     if (input.isKeyDown('S')) b |= kButtonBack;
     if (input.isKeyDown('A')) b |= kButtonLeft;
@@ -61,13 +62,14 @@ int Player::update(const Input& input, const World& world, float frameTime) {
             .sequence = nextSequence_++,
             .yaw = yaw_,
             .pitch = pitch_,
-            .buttons = buttonsFrom(input),
+            .buttons = buttonsFrom(input, flying_),
         };
         if (bot_) {
             cmd.buttons = kButtonForward | ((nextSequence_ / 90) % 3 == 0 ? kButtonSprint : 0) |
                           (nextSequence_ % 150 < 3 ? kButtonJump : 0);
         }
         if (walk_) cmd.buttons = kButtonForward;
+        if (flying_) cmd.buttons |= kButtonFly; // auch mit --walk/--bot (Tests)
         if (frozen_) cmd.buttons = 0;
         previous_ = current_;
         simulatePlayer(current_, cmd, world, race_, obstacles());

@@ -186,7 +186,10 @@ void Window::handleEvent(const void* e) {
         break;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
-        if (int vk = toVirtualKey(event.key.key)) input_.onKey(vk, event.type == SDL_EVENT_KEY_DOWN);
+        // Taste ohne Umschalt-Wirkung: SDL3 liefert sonst bei gehaltenem Shift z. B. 'W' statt 'w' – die Taste ginge
+        // verloren (Shift+W, Sprung beim Sprinten) oder bliebe hängen (W losgelassen, während Shift gedrückt ist)
+        if (int vk = toVirtualKey(SDL_GetKeyFromScancode(event.key.scancode, SDL_KMOD_NONE, true)))
+            input_.onKey(vk, event.type == SDL_EVENT_KEY_DOWN);
         break;
     case SDL_EVENT_TEXT_INPUT:
         for (const char* p = event.text.text; p && *p;)

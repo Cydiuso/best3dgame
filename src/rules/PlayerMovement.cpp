@@ -23,6 +23,9 @@ constexpr float kSwimDepthOfEye = 0.75f;
 constexpr float kSwimSpeed      = 2.2f;  // m/s; schnell schwimmen (Shift) kostet Ausdauer wie Sprinten
 constexpr float kSwimFastSpeed  = 3.6f;  // m/s
 constexpr float kFloatRate      = 6.0f;  // 1/s: so schnell gleicht sich die Höhe dem Wasserspiegel an
+constexpr float kFlySpeed       = 6.0f;  // m/s, Schweben (Debug); mit Shift kFlyFastSpeed
+constexpr float kFlyFastSpeed   = 24.0f; // m/s
+constexpr float kFlyMinY = -500.0f, kFlyMaxY = 3000.0f; // m, so weit darf man schwebend hinab/hinauf
 
 // Steile Hänge kommt man nicht hinauf: vom Schritt (mx, mz in m) fällt der Anteil bergauf weg – entlang des Hangs
 // und bergab geht es weiter. Wer auf so einem Hang steht, rutscht langsam hinab (je steiler, desto schneller).
@@ -127,6 +130,36 @@ bool isSwimming(const PlayerState& s, const World& world, Race race) {
            floatAt > world.terrain().heightAt(s.feet.x, s.feet.z) + 0.05f;
 }
 
+// Schweben (Debug, F4): fliegt dorthin, wohin man schaut (W/S), seitlich (A/D), Leertaste steigt, Q sinkt – durch
+// Gelände und Bäume hindurch. Läuft wie normales Gehen über simulatePlayer, also mit Vorhersage und auf dem Server:
+// alle sehen die Figur schweben. Danach fällt sie mit der Geschwindigkeit von eben weiter (velY) bis zum Boden
+// (liegt sie im Gelände, steht sie im nächsten Schritt oben drauf).
+static void flyStep(PlayerState& s, const PlayerCommand& cmd, Race race, float dt) {
+    const float sy = std::sin(s.yaw), cy = std::cos(s.yaw), sp = std::sin(s.pitch), cp = std::cos(s.pitch);
+    const float fwd = axis(cmd.buttons, kButtonForward, kButtonBack);
+    const float right = axis(cmd.buttons, kButtonRight, kButtonLeft);
+    const float up = axis(cmd.buttons, kButtonJump, kButtonDown);
+    // Richtung in Weltkoordinaten (vorn wie forwardFromYawPitch, rechts waagerecht)
+    Vec3 dir{fwd * sy * cp + right * cy, fwd * sp + up, -fwd * cy * cp + right * sy};
+    const float len = length(dir);
+    const float speed = ((cmd.buttons & kButtonSprint) ? kFlyFastSpeed : kFlySpeed) * raceDef(race).moveSpeed;
+    if (len > 0) dir = dir * (speed / len);
+    // Zielgeschwindigkeit in Figurkoordinaten (vorwärts/rechts waagerecht, wie beim Gehen – Animation passt)
+    const float targetForward = dir.x * sy - dir.z * cy, targetRight = dir.x * cy + dir.z * sy;
+    const float k = 1.0f - std::exp(-kAccel * dt);
+    s.velForward += (targetForward - s.velForward) * k;
+    s.velRight += (targetRight - s.velRight) * k;
+    s.velY += (dir.y - s.velY) * k;
+    s.feet.x += (sy * s.velForward + cy * s.velRight) * dt;
+    s.feet.z += (-cy * s.velForward + sy * s.velRight) * dt;
+    s.feet.y += s.velY * dt;
+    s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);
+    s.feet.z = std::clamp(s.feet.z, -World::kPlayerLimit, World::kPlayerLimit);
+    s.feet.y = std::clamp(s.feet.y, kFlyMinY, kFlyMaxY);
+    s.onGround = false;
+    s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + raceDef(race).staminaRegen);
+}
+
 void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race,
                     const MoveObstacles& obstacles, float dt) {
     const Terrain& terrain = world.terrain();
@@ -137,6 +170,11 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     // Blickrichtung kommt fertig vom Client (Maus wird dort pro Bild ausgewertet)
     s.yaw = std::isfinite(cmd.yaw) ? std::remainder(cmd.yaw, 2.0f * kPi) : s.yaw;
     s.pitch = std::isfinite(cmd.pitch) ? std::clamp(cmd.pitch, -kPlayerMaxPitch, kPlayerMaxPitch) : s.pitch;
+
+    if (cmd.buttons & kButtonFly) {
+        flyStep(s, cmd, race, dt);
+        return;
+    }
 
     // Zielgeschwindigkeit aus WASD, diagonal nicht schneller
     float fwd = axis(cmd.buttons, kButtonForward, kButtonBack);

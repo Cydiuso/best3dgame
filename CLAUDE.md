@@ -112,7 +112,7 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   aufbauen (`--testwelt`, Tabelle `placeTestTrees` in src/world/Trees.cpp, bei Bedarf erweitern) und mit
   `--cam X Y Z YAW PITCH` gezielt hinschauen. Vorher/Nachher mit denselben Befehlen vergleichen.
   Im Spiel: **F2** Debug-Leiste rechts (Uhrzeit, Mond, Wolken, NPC, Kamera, Schweben – neue Debug-Werkzeuge dort
-  einordnen), **F4** schweben (WASD, Leertaste/Q hoch/runter, Shift schnell), **F3** zeigt die Kamera als
+  einordnen), **F4** schweben/Noclip (WASD, Leertaste/Q hoch/runter, Shift schnell; die Figur selbst fliegt, auch online – kButtonFly in simulatePlayer; Test: `--fly`, mit `--walk` in Blickrichtung), **F3** zeigt die Kamera als
   `--cam`-Befehl, kopiert ihn und schreibt ihn in die Ausgabe – so kann ein Nutzer eine Stelle exakt weitergeben.
 - Nachbilder und Unruhe bei Bewegung (zeitliche Effekte wie die Wolken): `--cam ... --cam-turn GRAD` dreht die freie
   Kamera gleichmäßig (Grad pro Sekunde); das Bild am Ende mit dem Standbild beim Endwinkel vergleichen.

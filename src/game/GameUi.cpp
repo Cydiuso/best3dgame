@@ -931,7 +931,7 @@ void Game::drawDebugPanel() {
     cy += rowH + gap;
     const bool camera = ui_.checkbox("Koordinaten (F3)", showCamera_, x, cy, w, rowH);
     cy += rowH + gap;
-    const bool fly = ui_.checkbox("Schweben (F4)", flying_, x, cy, w, rowH);
+    const bool fly = ui_.checkbox("Schweben (F4)", flying(), x, cy, w, rowH);
     cy += rowH + gap;
     // Atmosphäre (nur bei diesem Spieler; Zahl = Teilchen im Bild, zum Einschätzen der Kosten)
     const bool ambience = ui_.checkbox("Ambiente", showAmbience_, x, cy, w, rowH,

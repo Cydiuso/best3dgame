@@ -43,6 +43,7 @@
 //   --stop-npcs           Debug-Schalter "NPC anhalten" zu Beginn einschalten (Standard, z. B. falls online aus)
 //   --run-npcs            NPC zu Beginn laufen lassen (sonst steht er still; wie F9)
 //   --walk                stur geradeaus laufen (Tests der Kollision)
+//   --fly                 schwebend beginnen (wie F4; mit --walk in Blickrichtung fliegen, --view setzt die Neigung)
 //   --equip ID,ID,...     diese Gegenstände anlegen bzw. ablegen (IDs aus src/rules/Equipment.cpp; 28 = Fackel)
 //   --aa 1|2|4            Kantenglättung (MSAA) für diesen Start, 1 = aus
 //   --shadows 0|1|2       Schatten für diesen Start: aus, Raytracing, Shadow Maps
@@ -153,6 +154,8 @@ int main() {
             options.grass = false;
         } else if (strcmp(a, "--walk") == 0) {
             options.walk = true;
+        } else if (strcmp(a, "--fly") == 0) {
+            options.fly = true;
         } else if (strcmp(a, "--faction") == 0) {
             options.faction = factionFromKey(arg(++i));
             if (!options.faction) logInfo("Unbekannte Fraktion \"{}\" - erlaubt: hainbund, eisenwacht, glutklan", arg(i));

@@ -32,7 +32,9 @@ enum PlayerButton : uint8_t {
     kButtonLeft    = 1 << 2,
     kButtonRight   = 1 << 3,
     kButtonSprint  = 1 << 4,
-    kButtonJump    = 1 << 5,
+    kButtonJump    = 1 << 5, // beim Schweben: steigen
+    kButtonFly     = 1 << 6, // Debug F4: schweben (Noclip) – frei in Blickrichtung, ohne Schwerkraft und Kollision
+    kButtonDown    = 1 << 7, // beim Schweben: sinken
 };
 
 // Bewegliche Hindernisse eines Simulationsschritts (zusätzlich zu Gelände und Baumstämmen der Welt).

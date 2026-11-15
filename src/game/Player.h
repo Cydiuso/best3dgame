@@ -39,6 +39,9 @@ public:
     void setBot(bool bot) { bot_ = bot; }
     // Entwickleroption --walk: läuft stur geradeaus (Kollisionstests)
     void setWalk(bool walk) { walk_ = walk; }
+    // Debug F4: schweben (Noclip) – die Figur selbst fliegt, online wie normales Gehen (kButtonFly)
+    void setFlying(bool flying) { flying_ = flying; }
+    bool flying() const { return flying_; }
     // Tot: keine Bewegung mehr (der Server ignoriert die Tasten dann ebenso)
     void setFrozen(bool frozen) { frozen_ = frozen; }
     // Hindernisse für die nächsten Simulationsschritte (andere Figuren, liegende Stämme); gelten auch beim Abgleich
@@ -66,6 +69,7 @@ private:
     bool                      bot_ = false;
     bool                      frozen_ = false;
     bool                      walk_ = false;
+    bool                      flying_ = false;
     std::vector<Vec3>         obstaclePlayers_;
     std::vector<LogCollider>  obstacleLogs_;
     MoveObstacles             obstacles() const { return {.players = obstaclePlayers_, .logs = obstacleLogs_}; }

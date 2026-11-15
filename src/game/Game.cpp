@@ -532,7 +532,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     mode_ = Mode::Local;
     combatFx_.clear();
     audio_.resetTracking();
-    flying_ = false;
+    player_.setFlying(options_.fly);
     shake_ = 0;
     ownHealth_ = ownMaxHealth(); // genauer Stand kommt mit dem ersten (lokalen) Snapshot
     hasCombatState_ = false;
@@ -707,7 +707,7 @@ void Game::updateNetwork(double now) {
             if (options_.hasSpawn) spawn.pitch = radians(options_.pitchDegrees);
             player_.reset(spawn, true);
             audio_.resetTracking();
-            flying_ = false;
+            player_.setFlying(options_.fly);
             player_.setRace(welcome->race); // bei bekannten Spielern die aus dem Spielstand
             onlineFaction_ = welcome->faction;
             ownHealth_ = kBaseHealth; // genauer Wert kommt mit dem ersten Snapshot
@@ -819,7 +819,6 @@ void Game::updatePlaying(float dt, double now) {
     if (input.wasKeyPressed(VK_F1 + 1) && !character_.isOpen()) toggleDebugPanel(); // F2
     if (input.wasKeyPressed(VK_F1 + 2)) toggleCameraInfo(); // F3
     if (input.wasKeyPressed(VK_F1 + 3)) toggleFlying(); // F4
-    if (flying_) updateFlying(input, dt);
     // --time/--moon online: wie die Schieberegler im Debug-Menü beim Server einstellen (einmal, sobald verbunden)
     if (clockPending_ && mode_ == Mode::Online && inventory_.hasServerState()) {
         clockPending_ = false;
@@ -874,9 +873,7 @@ void Game::updatePlaying(float dt, double now) {
     }
 
     // Auch pausiert weitersimulieren (ohne Eingaben): online läuft die Welt ja weiter
-    // Schwebend bekommt die Figur keine Eingaben (steht still, schaut weiter in ihre Richtung)
-    const Input noInput;
-    int steps = player_.update(flying_ ? noInput : input, *world_, dt);
+    int steps = player_.update(input, *world_, dt);
     if (mode_ == Mode::Online && steps > 0) net_.sendInput(player_.pendingCommands(), inventory_.pendingActions(), now);
     if (mode_ == Mode::Local) updateLocalWorld(dt); // NPC und Kampf (online macht das der Server)
     remotes_.update(dt);
@@ -909,7 +906,7 @@ void Game::updatePlaying(float dt, double now) {
 // ---------------------------------------------------------------------------
 void Game::updateChopping(float dt) {
     const Input& input = window_.input();
-    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !flying_; // schwebend: nur zuschauen
+    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !flying(); // schwebend: nur zuschauen
     if (input.wasMouseClicked() && inGame) chopHeld_ = true; // Klick, der die Maus erst einfängt, zählt nicht
     if (!input.isMouseDown() || !inGame) chopHeld_ = false;
 
@@ -1490,29 +1487,9 @@ std::string Game::cameraCommand() const {
 }
 
 void Game::toggleFlying() {
-    flying_ = !flying_;
-    if (flying_) flyCamera_ = player_.camera(); // dort beginnen, wo man gerade steht
-    notify(flying_ ? "Schweben an: WASD, Leertaste hoch, Q runter, Shift schneller (F4 aus)" : "Schweben aus",
+    player_.setFlying(!player_.flying());
+    notify(flying() ? "Schweben an: WASD, Leertaste hoch, Q runter, Shift schneller (F4 aus)" : "Schweben aus",
            UiColor::kAccent);
-}
-
-void Game::updateFlying(const Input& input, float dt) {
-    constexpr float kSensitivity = 0.002f; // rad pro Mauszähler, wie die Figur
-    constexpr float kSpeed = 6.0f, kFastSpeed = 24.0f; // m/s
-    Camera& c = flyCamera_;
-    c.yaw = std::remainder(c.yaw + input.mouseDeltaX() * kSensitivity, 2.0f * kPi);
-    c.pitch = std::clamp(c.pitch - input.mouseDeltaY() * kSensitivity, -kPlayerMaxPitch, kPlayerMaxPitch);
-    const Vec3 forward = forwardFromYawPitch(c.yaw, c.pitch); // fliegt dorthin, wohin man schaut
-    const Vec3 right{std::cos(c.yaw), 0.0f, std::sin(c.yaw)};
-    Vec3 move;
-    if (input.isKeyDown('W')) move = move + forward;
-    if (input.isKeyDown('S')) move = move - forward;
-    if (input.isKeyDown('D')) move = move + right;
-    if (input.isKeyDown('A')) move = move - right;
-    if (input.isKeyDown(VK_SPACE)) move.y += 1.0f;
-    if (input.isKeyDown('Q')) move.y -= 1.0f;
-    if (length(move) > 0)
-        c.position = c.position + normalize(move) * ((input.isKeyDown(VK_SHIFT) ? kFastSpeed : kSpeed) * dt);
 }
 
 void Game::cycleVolume(int step) {

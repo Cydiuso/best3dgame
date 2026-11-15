@@ -73,6 +73,7 @@ struct GameOptions {
     int         waterView = 0;      // --water-view 0..3: Wasser normal / Fresnel / Normalen / nur Spiegelung
     bool        grass = true;       // --no-grass: kein Gras (Bodentexturen prüfen)
     bool        walk = false;       // --walk: stur geradeaus laufen (Kollisionstests)
+    bool        fly = false;        // --fly: schwebend beginnen (F4)
     std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
     std::optional<Faction> faction; // --faction: Fraktion statt der gespeicherten
     bool        sound = false;      // --sound: auch im Testmodus Ton ausgeben (sonst stumm)
@@ -188,10 +189,11 @@ private:
     void sendClockDebug(); // gesammelte Änderungen der Schieberegler an den Server (höchstens 10/s)
     // F3: Kamera als Testbefehl (--cam X Y Z YAW PITCH), damit sich eine Stelle exakt nachstellen lässt
     std::string cameraCommand() const;
-    // F4: frei schweben (Debug). Reine Ansicht: die Figur bleibt stehen, am Spielzustand ändert sich nichts.
+    // F4: schweben (Debug, Noclip). Die Figur selbst fliegt (simulatePlayer mit kButtonFly) – online sehen es alle,
+    // und beim Ausschalten steht man dort, wo man hingeschwebt ist (fällt zum Boden).
     void   toggleFlying();
-    void   updateFlying(const Input& input, float dt);
-    Camera viewCamera() const { return flying_ ? flyCamera_ : player_.camera(); } // Ich- bzw. Schwebekamera
+    bool   flying() const { return player_.flying(); }
+    Camera viewCamera() const { return player_.camera(); }
     bool    ownDead() const { return ownHealth_ <= 0; }
     // Spielansicht ohne Menü davor (headless lässt sich die Maus nicht fangen: Testläufe ohne --menu zählen dazu)
     bool    inGameView() const {
@@ -409,8 +411,6 @@ private:
     bool                npcsPaused_ = true;      // Debug-Schalter, anfangs an (online: Stand vom Server)
     bool                showCamera_ = true;      // F3: Kamera-Koordinaten oben links zeigen (vorerst immer an,
                                                  // damit Screenshots die Stelle gleich mitliefern)
-    bool                flying_ = false;         // F4: Schwebemodus
-    Camera              flyCamera_;
     CombatEffects       combatFx_;               // Blut und Schadenszahlen
     float               shake_ = 0;              // Wackeln 0..1, klingt ab
     bool                screenShake_ = true;     // Einstellung (manche vertragen es nicht)
