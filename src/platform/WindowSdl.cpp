@@ -109,6 +109,23 @@ bool Window::processMessages() {
 
 void Window::waitForMessages() const { SDL_WaitEvent(nullptr); }
 
+void Window::setDisplayMode(DisplayMode mode) {
+    if (mode == displayMode_ || !window_) return;
+    displayMode_ = mode;
+    if (mode == DisplayMode::Windowed) {
+        SDL_SetWindowFullscreen(window_, false);
+    } else {
+        // nullptr = randlos in Desktop-Größe; sonst exklusiv im Anzeigemodus des Desktops (gleiche Auflösung, kein
+        // Umschalten des Monitors)
+        const SDL_DisplayMode* desktop =
+            mode == DisplayMode::Fullscreen ? SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window_)) : nullptr;
+        SDL_SetWindowFullscreenMode(window_, desktop);
+        SDL_SetWindowFullscreen(window_, true);
+    }
+    SDL_SyncWindow(window_);
+    resized_ = true;
+}
+
 void Window::setTitle(const char* title) { SDL_SetWindowTitle(window_, title); }
 
 int Window::clientWidth() const {

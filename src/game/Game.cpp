@@ -1,6 +1,7 @@
 #include "game/Game.h"
 
 #include <algorithm>
+#include <chrono>
 #include <charconv>
 #include <cmath>
 #include <filesystem>
@@ -8,6 +9,7 @@
 #include <fstream>
 #include <random>
 #include <string>
+#include <thread>
 
 #include "core/Log.h"
 #include "core/System.h"
@@ -101,13 +103,15 @@ int Game::run(const GameOptions& options) {
     waterView_ = std::clamp(options.waterView, 0, 4);
     renderer_.setWaterView(waterView_);
     window_.create("best3dgame", 1280, 720);
+    if (options.maxFrames == 0) window_.setDisplayMode(displayMode_); // Testläufe bleiben im Fenster
     if (options.msaa > 0) msaa_ = options.msaa;
     if (options.shadows >= 0) shadows_ = shadowModeFromSetting(options.shadows);
     if (options.reflections >= 0) reflections_ = (Reflections)std::clamp(options.reflections, 0, 2);
     if (options.cloudQuality >= 0) cloudQuality_ = (CloudQuality)std::clamp(options.cloudQuality, 0, 2);
     if (options.shafts >= 0) shafts_ = (LightShafts)std::clamp(options.shafts, 0, 2);
     renderer_.init(window_, {.msaaSamples = msaa_, .shadows = shadows_, .reflections = reflections_,
-                             .clouds = cloudQuality_, .shafts = shafts_, .vsync = options.vsync});
+                             .clouds = cloudQuality_, .shafts = shafts_,
+                             .vsync = options.vsync && vsync_});
     msaa_ = renderer_.msaaSamples();
     loadWorld(kLocalSeed, options.testWorld); // Hintergrund fürs Menü und lokales Spiel
     // Testläufe zeigen im Menü immer dieselben Orte (Vorher/Nachher vergleichbar), sonst jedes Mal andere
@@ -123,11 +127,14 @@ int Game::run(const GameOptions& options) {
 
     if (options.menuPage == "mehrspieler") menuPage_ = MenuPage::Multiplayer;
     else if (options.menuPage == "charakter") menuPage_ = MenuPage::Character;
-    else if (options.menuPage == "optionen") menuPage_ = MenuPage::Options;
+    else if (options.menuPage.starts_with("optionen")) { // auch optionen-anzeige, optionen-steuerung (Reiter)
+        menuPage_ = MenuPage::Options;
+        optionsTab_ = options.menuPage == "optionen-anzeige" ? 1 : options.menuPage == "optionen-steuerung" ? 2 : 0;
+    }
     else if (options.menuPage == "pause-optionen") openPauseOptions_ = true;
     else if (options.menuPage == "debug") openDebugPanel_ = true;
     else if (options.menuPage != "pause" && !options.menuPage.empty())
-        logInfo("Unbekannte Seite \"{}\" - erlaubt: mehrspieler, charakter, optionen, pause, pause-optionen, "
+        logInfo("Unbekannte Seite \"{}\" - erlaubt: mehrspieler, charakter, optionen(-anzeige/-steuerung), pause, pause-optionen, "
                 "debug", options.menuPage);
     // Tageszeit: --time/--moon für Testläufe, sonst Vormittag bei Vollmond
     if (options.timeHours >= 0 || options.moonPhase >= 0)
@@ -177,6 +184,7 @@ int Game::run(const GameOptions& options) {
         if (window_.consumeResized()) renderer_.onWindowResized();
 
         float frameTime = clock.tick();
+        const auto frameStart = std::chrono::steady_clock::now();
         now_ += frameTime;
         // Testbild (--screenshot): feste 1/60 s je Frame, damit Wind, Gras und Uhr bei gleichem Befehl immer gleich
         // stehen und sich Vorher/Nachher Pixel für Pixel vergleichen lassen. Gemessen wird weiter die echte Zeit.
@@ -184,7 +192,8 @@ int Game::run(const GameOptions& options) {
         const float dt = fixedStep ? 1.0f / 60.0f : std::min(frameTime, kMaxFrameTime);
         time_ += dt;
         // CPU-Zeit = Frame-Zeit ohne das Warten auf GPU und Anzeige im letzten drawFrame
-        fps_.addFrame(frameTime, std::max(frameTime - renderer_.lastWaitSeconds(), 0.0f), renderer_.gpuMilliseconds());
+        fps_.addFrame(frameTime, std::max(frameTime - renderer_.lastWaitSeconds() - limiterWait_, 0.0f),
+                      renderer_.gpuMilliseconds());
         if (options.maxFrames > 0 && frames >= options.maxFrames / 2) {
             measuredTime += frameTime;
             ++measuredFrames;
@@ -303,6 +312,7 @@ int Game::run(const GameOptions& options) {
         });
 
         if (options.maxFrames > 0 && ++frames >= options.maxFrames) break;
+        limitFrameRate(frameStart);
     }
 
     if (isHeadless() && screen_ == Screen::Playing) {
@@ -1235,6 +1245,10 @@ void Game::loadSettings() {
         else if (line.starts_with("faction=")) faction_ = factionFromKey(line.substr(8)).value_or(Faction::Grove);
         else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
         else if (line.starts_with("volume=")) volume_ = std::clamp(atoi(line.c_str() + 7), 0, 100);
+        else if (line.starts_with("display=")) displayMode_ = (DisplayMode)std::clamp(atoi(line.c_str() + 8), 0, 2);
+        else if (line.starts_with("vsync=")) vsync_ = line.substr(6) != "0";
+        else if (line.starts_with("maxfps=")) maxFps_ = std::clamp(atoi(line.c_str() + 7), 0, 1000);
+        else if (line.starts_with("bgfps=")) backgroundFps_ = std::clamp(atoi(line.c_str() + 6), 0, 1000);
     }
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Einmal erzeugt, bleibt der Schlüssel: Server erkennen den Spieler daran wieder, auch nach Namensänderung
@@ -1255,7 +1269,8 @@ void Game::saveSettings() const {
         << "\ncloudquality=" << (int)cloudQuality_ << "\nshafts=" << (int)shafts_
         << "\nrace=" << raceDef(race_).key
         << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0)
-        << "\nvolume=" << volume_ << "\n";
+        << "\nvolume=" << volume_ << "\ndisplay=" << (int)displayMode_ << "\nvsync=" << (vsync_ ? 1 : 0)
+        << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\n";
 }
 
 void Game::cycleMsaa() {
@@ -1351,6 +1366,60 @@ void Game::cycleLightShafts() {
                                              : LightShafts::Simple;
     renderer_.setLightShafts(shafts_);
     saveSettings();
+}
+
+void Game::cycleDisplayMode() {
+    displayMode_ = (DisplayMode)(((int)displayMode_ + 1) % 3);
+    window_.setDisplayMode(displayMode_);
+    saveSettings();
+}
+
+std::string Game::displayModeValue() const {
+    switch (displayMode_) {
+    case DisplayMode::Borderless: return "randloses Vollbild";
+    case DisplayMode::Fullscreen: return "Vollbild";
+    default: return "Fenster";
+    }
+}
+
+void Game::toggleVsync() {
+    vsync_ = !vsync_;
+    renderer_.setVsync(vsync_);
+    saveSettings();
+}
+
+namespace {
+// Nächster Wert einer Auswahlliste (nach dem letzten wieder der erste); 0 steht für "unbegrenzt"
+int nextInList(int value, std::initializer_list<int> list) {
+    for (auto it = list.begin(); it != list.end(); ++it)
+        if (*it == value) return std::next(it) == list.end() ? *list.begin() : *std::next(it);
+    return *list.begin();
+}
+} // namespace
+
+void Game::cycleMaxFps() {
+    maxFps_ = nextInList(maxFps_, {0, 30, 60, 90, 120, 144, 165, 240});
+    saveSettings();
+}
+
+void Game::cycleBackgroundFps() {
+    backgroundFps_ = nextInList(backgroundFps_, {30, 60, 10, 0});
+    saveSettings();
+}
+
+void Game::limitFrameRate(std::chrono::steady_clock::time_point frameStart) {
+    using Clock = std::chrono::steady_clock;
+    limiterWait_ = 0;
+    if (options_.maxFrames > 0) return; // Testläufe messen ungebremst
+    // Im Hintergrund (ohne Fokus) eigene Grenze: spart Strom und Wärme, solange niemand hinschaut
+    const int fps = !window_.hasFocus() && backgroundFps_ > 0 ? backgroundFps_ : maxFps_;
+    if (fps <= 0) return;
+    const Clock::time_point deadline = frameStart + std::chrono::nanoseconds(1'000'000'000LL / fps);
+    const Clock::time_point start = Clock::now();
+    // Grob schlafen (Schlafen ist auf manchen Systemen nur auf ~1 ms genau), den Rest kurz aktiv warten
+    while (deadline - Clock::now() > std::chrono::milliseconds(2)) sleepMilliseconds(1);
+    while (Clock::now() < deadline) std::this_thread::yield();
+    limiterWait_ = std::chrono::duration<float>(Clock::now() - start).count();
 }
 
 std::string Game::lightShaftsValue() const {

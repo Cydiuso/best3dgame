@@ -1,5 +1,7 @@
 #pragma once
 
+#include <chrono>
+
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -241,6 +243,14 @@ private:
     void cycleCloudQuality(); // Wolken: mittel -> hoch -> niedrig -> mittel
     std::string cloudQualityValue() const;
     void cycleLightShafts(); // Lichtstrahlen: einfach -> hoch -> aus -> einfach
+    // Anzeige: Fenster -> randlos -> Vollbild; VSync; Bildrate-Grenzen (im Vordergrund und ohne Fokus)
+    void        cycleDisplayMode();
+    std::string displayModeValue() const;
+    void        toggleVsync();
+    void        cycleMaxFps();
+    void        cycleBackgroundFps();
+    // Wartet am Ende eines Frames, bis die Bildrate-Grenze erreicht ist (frameStart = Beginn des Frames)
+    void        limitFrameRate(std::chrono::steady_clock::time_point frameStart);
     std::string lightShaftsValue() const;
     void chooseRace(Race race); // Rasse für neue Charaktere
     void chooseFaction(Faction faction);
@@ -332,6 +342,12 @@ private:
     Reflections         reflections_ = Reflections::High; // gewünschte Stufe der Wasserspiegelung
     CloudQuality        cloudQuality_ = CloudQuality::Medium; // Detailstufe der Wolken
     LightShafts         shafts_ = LightShafts::Simple;        // Lichtstrahlen durch Bäume und Wolken
+    DisplayMode         displayMode_ = DisplayMode::Windowed;
+    bool                vsync_ = true;
+    int                 maxFps_ = 0;          // 0 = unbegrenzt
+    int                 optionsTab_ = 0;      // Optionen: 0 Grafik, 1 Anzeige und Ton, 2 Steuerung
+    int                 backgroundFps_ = 30;  // ohne Fokus (im Hintergrund); 0 = wie im Vordergrund
+    float               limiterWait_ = 0;     // s, im letzten Frame von limitFrameRate gewartet (nicht CPU-Arbeit)
     // Rasse für neue Charaktere: lokal immer diese, online nur in Welten, in denen der Spieler neu ist
     // (sonst die aus dem Spielstand, siehe player_.race())
     Race                race_ = Race::Human;

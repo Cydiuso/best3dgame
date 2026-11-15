@@ -58,6 +58,28 @@ void Window::destroy() {
 
 void Window::setTitle(const char* title) { SetWindowTextW(hwnd_, widen(title).c_str()); }
 
+void Window::setDisplayMode(DisplayMode mode) {
+    if (mode == displayMode_ || !hwnd_) return;
+    if (displayMode_ == DisplayMode::Windowed) GetWindowRect(hwnd_, &windowedRect_);
+    displayMode_ = mode;
+    if (mode == DisplayMode::Windowed) {
+        SetWindowLongPtrW(hwnd_, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+        const RECT& r = windowedRect_;
+        SetWindowPos(hwnd_, HWND_NOTOPMOST, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                     SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    } else {
+        // Ohne Rahmen genau über den Bildschirm, auf dem das Fenster gerade liegt
+        MONITORINFO info{.cbSize = sizeof(MONITORINFO)};
+        GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &info);
+        const RECT& r = info.rcMonitor;
+        SetWindowLongPtrW(hwnd_, GWL_STYLE, WS_POPUP | WS_VISIBLE);
+        SetWindowPos(hwnd_, mode == DisplayMode::Fullscreen ? HWND_TOPMOST : HWND_NOTOPMOST, r.left, r.top,
+                     r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    }
+    resized_ = true;
+    if (input_.isMouseCaptured()) clipCursorToClient();
+}
+
 void Window::waitForMessages() const { WaitMessage(); }
 
 bool Window::hasFocus() const { return GetForegroundWindow() == hwnd_; }
@@ -198,6 +220,11 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYUP:
         input_.onKey((int)wp, false);
         return 0;
+    case WM_ACTIVATEAPP:
+        // Vollbild verhält sich wie ein exklusiver Modus: beim Wechseln zu einem anderen Programm verkleinern (es liegt
+        // sonst immer im Vordergrund über allem), beim Zurückkehren wiederherstellen
+        if (displayMode_ == DisplayMode::Fullscreen) ShowWindow(hwnd, wp ? SW_RESTORE : SW_MINIMIZE);
+        break;
     case WM_KILLFOCUS:
         setMouseCaptured(false);
         input_.releaseAllKeys(); // KEYUP kommt nicht, wenn woanders losgelassen wird

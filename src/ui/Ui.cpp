@@ -101,6 +101,21 @@ bool Ui::menuItem(std::string_view label, float x, float y, float w, float h, bo
     return report(index, hot, clicked || (focus_ == index && enter_)); // Enter auch ohne sichtbaren Fokus
 }
 
+bool Ui::tab(std::string_view label, float x, float y, float w, float h, bool selected) {
+    const int index = count_++;
+    const bool clicked = takeFocusAndClick(index, x, y, w, h);
+    const bool focused = keyboardFocus(index);
+    const bool hot = focused || hovered(x, y, w, h);
+    const float s = scale_;
+    if (hot) overlay_->rect(x, y, w, h, kRowHot); // flach, keine Verläufe im Menü
+    const float line = std::max(2.0f, 2 * s);
+    overlay_->rect(x, y + h - line, w, line, selected ? UiColor::kAccent : kFieldBorder);
+    const uint32_t color = selected ? UiColor::kAccent : hot ? UiColor::kText : UiColor::kTextDim;
+    overlay_->textCentered(x + w * 0.5f, y + (h - Overlay::lineHeight(s)) * 0.5f, label, color, s, true,
+                           FontStyle::Bold);
+    return report(index, hot, clicked || (focus_ == index && enter_));
+}
+
 bool Ui::choice(std::string_view label, std::string_view value, float x, float y, float w, float h) {
     const int index = count_++;
     const bool clicked = takeFocusAndClick(index, x, y, w, h);

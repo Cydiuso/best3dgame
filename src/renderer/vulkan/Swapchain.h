@@ -23,6 +23,8 @@ public:
 
     // Wartet auf die GPU und erzeugt die Swapchain neu (z. B. nach Größenänderung).
     bool recreate();
+    // VSync an/aus; gilt ab dem nächsten recreate()
+    void setVsync(bool vsync) { choosePresentMode(vsync); }
 
     VkSwapchainKHR handle() const { return swapchain_; }
     VkFormat       format() const { return format_.format; }
@@ -36,6 +38,7 @@ public:
     VkSemaphore renderDone(uint32_t i) const { return renderDone_[i]; }
 
 private:
+    void choosePresentMode(bool vsync);
     void chooseFormat();
     bool create();
     void destroyImageResources();

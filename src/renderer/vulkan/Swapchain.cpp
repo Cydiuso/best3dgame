@@ -8,19 +8,25 @@
 #include "renderer/vulkan/VulkanContext.h"
 
 bool Swapchain::init(const VulkanContext& ctx, const Window& window, bool vsync) {
-    if (!vsync) {
-        uint32_t n = 0;
-        vkGetPhysicalDeviceSurfacePresentModesKHR(ctx.physicalDevice(), ctx.surface(), &n, nullptr);
-        std::vector<VkPresentModeKHR> modes(n);
-        vkGetPhysicalDeviceSurfacePresentModesKHR(ctx.physicalDevice(), ctx.surface(), &n, modes.data());
-        for (VkPresentModeKHR m : modes)
-            if (m == VK_PRESENT_MODE_IMMEDIATE_KHR || (m == VK_PRESENT_MODE_MAILBOX_KHR && presentMode_ == VK_PRESENT_MODE_FIFO_KHR))
-                presentMode_ = m;
-    }
     ctx_ = &ctx;
     window_ = &window;
+    choosePresentMode(vsync);
     chooseFormat();
     return create();
+}
+
+void Swapchain::choosePresentMode(bool vsync) {
+    // VSync: FIFO (immer vorhanden). Ohne: sofort zeigen (IMMEDIATE, kann reißen), sonst MAILBOX (ohne Reißen, das
+    // neueste fertige Bild gewinnt)
+    presentMode_ = VK_PRESENT_MODE_FIFO_KHR;
+    if (vsync) return;
+    uint32_t n = 0;
+    vkGetPhysicalDeviceSurfacePresentModesKHR(ctx_->physicalDevice(), ctx_->surface(), &n, nullptr);
+    std::vector<VkPresentModeKHR> modes(n);
+    vkGetPhysicalDeviceSurfacePresentModesKHR(ctx_->physicalDevice(), ctx_->surface(), &n, modes.data());
+    for (VkPresentModeKHR m : modes)
+        if (m == VK_PRESENT_MODE_IMMEDIATE_KHR || (m == VK_PRESENT_MODE_MAILBOX_KHR && presentMode_ == VK_PRESENT_MODE_FIFO_KHR))
+            presentMode_ = m;
 }
 
 void Swapchain::destroy() {

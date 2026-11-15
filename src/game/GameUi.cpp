@@ -498,58 +498,75 @@ void Game::drawOptionsPage(const MenuArea& a) {
     Overlay& o = overlay_;
     float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Optionen", s);
 
-    cy = sectionTitle(o, x, cy, "Grafik und Ton", s);
-    const bool msaa = ui_.choice("Kantenglättung", msaaValue(), x, cy, w, bh);
-    cy += bh + 4 * s;
-    const bool shadows = ui_.choice("Schatten", shadowsValue(), x, cy, w, bh);
-    cy += bh + 4 * s;
-    const bool reflections = ui_.choice("Wasserspiegelung", reflectionsValue(), x, cy, w, bh);
-    cy += bh + 4 * s;
-    const bool clouds = ui_.choice("Wolken", cloudQualityValue(), x, cy, w, bh);
-    cy += bh + 4 * s;
-    const bool shafts = ui_.choice("Lichtstrahlen", lightShaftsValue(), x, cy, w, bh);
-    cy += bh + 4 * s;
-    const bool shake = ui_.choice("Bildschirmwackeln bei Treffern", screenShake_ ? "an" : "aus", x, cy, w, bh);
-    cy += bh + 4 * s;
-    const bool volume = ui_.choice("Lautstärke", volume_ > 0 ? std::format("{} %", volume_) : std::string("aus"),
-                                   x, cy, w, bh);
-    cy += bh + 16 * s;
-    cy += wrappedText(o, x, cy, w,
-                "Schatten per Raytracing brauchen eine passende GPU und sind am genauesten; Shadow Maps "
-                "laufen überall. Wasserspiegelung \"einfach\" zeigt nur die Umgebung (ohne Figuren) und "
-                "spart etwas Leistung, \"aus\" spiegelt nur den Himmel. Wolken \"hoch\" sind schärfer und "
-                "detailreicher, \"niedrig\" spart bei großen Fenstern spürbar Leistung. Lichtstrahlen \"hoch\" zeigt "
-                "Lichtschächte auch im Wald und mit der Sonne im Rücken, kostet aber deutlich mehr.",
-                UiColor::kTextDim, s);
-    cy += 12 * s;
+    // Reiter: alles auf einer Seite passte nicht mehr ins Panel
+    static constexpr const char* kTabs[] = {"Grafik", "Anzeige und Ton", "Steuerung"};
+    constexpr int kTabCount = (int)std::size(kTabs);
+    const float tabW = w / (float)kTabCount;
+    for (int i = 0; i < kTabCount; ++i)
+        if (ui_.tab(kTabs[i], x + (float)i * tabW, cy, tabW, bh, optionsTab_ == i)) optionsTab_ = i;
+    cy += bh + 14 * s;
 
-    // Steuerung: im Spiel gibt es keine Hinweise mehr, hier steht alles
-    cy = sectionTitle(o, x, cy, "Steuerung", s);
-    static constexpr std::pair<const char*, const char*> kControls[] = {
-        {"W A S D", "Laufen"},
-        {"Shift", "Sprinten (kostet Ausdauer)"},
-        {"Leertaste", "Springen (kostet Ausdauer)"},
-        {"Linksklick", "Angreifen bzw. Baum fällen"},
-        {"1 - 6", "Schnellleiste: Gegenstand anlegen"},
-        {"C", "Charakter und Tasche"},
-        {"Tab", "Spielerliste (online)"},
-        {"Esc", "Menü"},
+    auto row = [&](std::string_view label, std::string_view value) {
+        const bool clicked = ui_.choice(label, value, x, cy, w, bh);
+        cy += bh + 4 * s;
+        return clicked;
     };
-    const float lh = Overlay::lineHeight(s), keyW = 120 * s;
-    for (const auto& [key, action] : kControls) {
-        if (cy + lh > a.y + a.h - m) break; // kleines Fenster: lieber abschneiden als überlaufen
-        o.text(x, cy, key, UiColor::kText, s, true, FontStyle::Bold);
-        o.text(x + keyW, cy, action, UiColor::kTextDim, s);
-        cy += lh + 4 * s;
-    }
+    auto note = [&](const char* text) { cy += 12 * s + wrappedText(o, x, cy + 12 * s, w, text, UiColor::kTextDim, s); };
 
-    if (msaa) cycleMsaa();
-    if (shadows) cycleShadows();
-    if (reflections) cycleReflections();
-    if (clouds) cycleCloudQuality();
-    if (shafts) cycleLightShafts();
-    if (shake) toggleScreenShake();
-    if (volume) cycleVolume();
+    if (optionsTab_ == 0) {
+        const bool msaa = row("Kantenglättung", msaaValue());
+        const bool shadows = row("Schatten", shadowsValue());
+        const bool reflections = row("Wasserspiegelung", reflectionsValue());
+        const bool clouds = row("Wolken", cloudQualityValue());
+        const bool shafts = row("Lichtstrahlen", lightShaftsValue());
+        note("Schatten per Raytracing brauchen eine passende GPU und sind am genauesten; Shadow Maps laufen überall. "
+             "Wasserspiegelung \"hoch\" spiegelt die ganze Szene genau, \"einfach\" nur die Umgebung aus einem "
+             "Rundumbild (ohne Figuren), \"aus\" nur den Himmel. Wolken \"hoch\" sind schärfer, \"niedrig\" spart bei "
+             "großen Fenstern spürbar Leistung. Lichtstrahlen \"hoch\" zeigt Lichtschächte auch im Wald und mit der "
+             "Sonne im Rücken, kostet aber deutlich mehr.");
+        if (msaa) cycleMsaa();
+        if (shadows) cycleShadows();
+        if (reflections) cycleReflections();
+        if (clouds) cycleCloudQuality();
+        if (shafts) cycleLightShafts();
+    } else if (optionsTab_ == 1) {
+        auto fpsText = [](int fps) { return fps > 0 ? std::format("{}", fps) : std::string("unbegrenzt"); };
+        const bool display = row("Anzeige", displayModeValue());
+        const bool vsync = row("VSync", vsync_ ? "an" : "aus");
+        const bool maxFps = row("Max. FPS", fpsText(maxFps_));
+        const bool bgFps = row("FPS im Hintergrund", backgroundFps_ > 0 ? fpsText(backgroundFps_) : "wie Max. FPS");
+        const bool shake = row("Bildschirmwackeln bei Treffern", screenShake_ ? "an" : "aus");
+        const bool volume = row("Lautstärke", volume_ > 0 ? std::format("{} %", volume_) : std::string("aus"));
+        note("VSync bindet die Bildrate an den Monitor: kein Reißen im Bild, aber höchstens so viele Bilder wie der "
+             "Monitor zeigt. \"Max. FPS\" begrenzt die Bildrate zusätzlich (spart Strom und Wärme), \"FPS im "
+             "Hintergrund\" gilt, solange das Fenster keinen Fokus hat. Randloses Vollbild wechselt schnell zu anderen "
+             "Programmen.");
+        if (display) cycleDisplayMode();
+        if (vsync) toggleVsync();
+        if (maxFps) cycleMaxFps();
+        if (bgFps) cycleBackgroundFps();
+        if (shake) toggleScreenShake();
+        if (volume) cycleVolume();
+    } else {
+        // Steuerung: im Spiel gibt es keine Hinweise mehr, hier steht alles
+        static constexpr std::pair<const char*, const char*> kControls[] = {
+            {"W A S D", "Laufen"},
+            {"Shift", "Sprinten (kostet Ausdauer)"},
+            {"Leertaste", "Springen (kostet Ausdauer)"},
+            {"Linksklick", "Angreifen bzw. Baum fällen"},
+            {"1 - 6", "Schnellleiste: Gegenstand anlegen"},
+            {"C", "Charakter und Tasche"},
+            {"Tab", "Spielerliste (online)"},
+            {"Esc", "Menü"},
+        };
+        const float lh = Overlay::lineHeight(s), keyW = 120 * s;
+        for (const auto& [key, action] : kControls) {
+            if (cy + lh > a.y + a.h - m) break; // kleines Fenster: lieber abschneiden als überlaufen
+            o.text(x, cy, key, UiColor::kText, s, true, FontStyle::Bold);
+            o.text(x + keyW, cy, action, UiColor::kTextDim, s);
+            cy += lh + 4 * s;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

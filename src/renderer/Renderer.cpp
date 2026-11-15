@@ -445,6 +445,11 @@ void Renderer::uploadTrees(const TreeData& trees) {
 void Renderer::uploadGrass(const GrassData& grass) { grass_.setData(grass); }
 void Renderer::uploadProps(const MeshData& props) { world_.uploadProps(ctx_, props); }
 
+void Renderer::setVsync(bool vsync) {
+    swapchain_.setVsync(vsync);
+    swapchainDirty_ = true;
+}
+
 bool Renderer::recreateSwapchain() {
     if (!swapchain_.recreate()) return false; // Fenster hat keine Fläche
     destroyTargets();

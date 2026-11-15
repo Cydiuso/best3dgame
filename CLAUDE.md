@@ -42,6 +42,7 @@ B=build/linux-Release
 $B/best3dgame --frames 200 --screenshot /tmp/shot.bmp      # lokal; Exit 2 = Validation-Fehler
 $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
 $B/best3dgame --frames 60 --menu --page charakter --screenshot /tmp/seite.bmp  # auch mehrspieler, optionen
+                                                                    # (Reiter: optionen-anzeige, optionen-steuerung)
 $B/best3dgame --frames 60 --menu --page pause-optionen --screenshot /tmp/p.bmp # lokal, Pausemenü (auch: pause,
                                                                                 # debug = Debug-Leiste rechts)
 # Tageszeit: --time STUNDEN (z. B. 22.5), --moon PHASE (0..1), --clouds B (0..1 fest, -1 = Wetter wechselt),

@@ -172,6 +172,7 @@ public:
     // Leistungsanzeige: GPU-Zeit des zuletzt fertigen Frames (ms, aus Timestamps; < 0 = nicht messbar) und wie lange
     // drawFrame zuletzt auf die GPU bzw. die Anzeige gewartet hat (s) – der Rest der Frame-Zeit ist CPU-Arbeit
     float gpuMilliseconds() const { return gpuMs_; }
+    void  setVsync(bool vsync); // Swapchain wird vor dem nächsten Frame neu erzeugt
     float lastWaitSeconds() const { return waitSeconds_; }
 
 private:

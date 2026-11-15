@@ -36,6 +36,8 @@ public:
     bool menuItem(std::string_view label, float x, float y, float w, float h, bool selected);
     // Einstellung als Zeile "Bezeichnung ....... < Wert >"; Klick oder Enter schaltet weiter
     bool choice(std::string_view label, std::string_view value, float x, float y, float w, float h);
+    // Reiter einer Seite (nebeneinander): ausgewählt in Akzentfarbe mit Strich darunter
+    bool tab(std::string_view label, float x, float y, float w, float h, bool selected);
     // Auswählbare Karte (Inhalt zeichnet der Aufrufer danach hinein); selected = gerade gewählt
     bool card(float x, float y, float w, float h, bool selected);
     // Schieberegler: oben Name links und Wert (valueText) rechts, darunter die Schiene; h für zwei Zeilen wählen.
