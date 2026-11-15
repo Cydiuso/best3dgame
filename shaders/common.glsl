@@ -36,6 +36,8 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 pond;          // xz = Mitte des Teichs, y = Wasserspiegel (m), w = Radius (0 = kein Teich)
     vec4 debug;         // x = Wasser-Ansicht: 0 normal, 1 Fresnel, 2 Normalen, 3 nur Spiegelung, 4 SSR-Sicherheit
     vec4 mirror;        // planare Spiegelung: x = Höhe der Wasserfläche (m), y = 1: Spiegelbild in diesem Frame gültig
+    vec4 grassBendArea; // Gras weicht aus: Rechteck um alle Punkte (min x, min z, max x, max z; m), leer = keine
+    vec4 grassBenders[64]; // xyz Fußpunkt (m), w Stärke 0..1 (unbenutzte: 0); kMaxGrassBenders in GrassData.h
 } light;
 
 // Punktlichter nach Clustern (Clustered Forward, src/renderer/lighting/LightClusters.h). Muss zu GpuPointLights

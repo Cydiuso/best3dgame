@@ -162,7 +162,8 @@ src/models/    PlayerModel/TreeModels (prozedurale Meshes), PropModels (Kleinkra
                Wicklung und Umriss-Hülle für gecullte Toon-Meshes), SproutModel (Anime-Figur nach Konzeptbild, nur im
                Modellbetrachter; toon.vert/toon.frag: Cel-Shading mit Umrisslinie, FrameData::toonObjects)
 src/effects/   TorchFire (Flamme, Funken und Punktlicht einer Fackel aus Lage + Serverzeit; wer eine Fackel trägt, steht in
-               der Ausrüstung), CombatEffects, TreeEffects, Ambience (Nebel, Laub, Vögel, Insekten, Leuchtkäfer: Teilchen aus
+               der Ausrüstung), CombatEffects, TreeEffects, GrassTrail (Gras weicht allen Figuren aus: Trittspur, richtet
+               sich in ~3,5 s auf; FrameLight.grassBenders -> grass.vert), Ambience (Nebel, Laub, Vögel, Insekten, Leuchtkäfer: Teilchen aus
                Weltzellen + Serverzeit, daher bei allen gleich ohne Netzwerk) – rein optisch, clientseitig
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, SceneConstants, *Data (Meshdaten)
                Tiefe ist umgekehrt (Reversed-Z: 1 = nah, 0 = fern, Tiefentest "größer"; perspectiveVk, viewDepth() in

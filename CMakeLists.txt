@@ -289,6 +289,8 @@ set(SOURCES
   src/effects/TreeEffects.cpp
   src/effects/Ambience.cpp
   src/effects/TorchFire.cpp
+  src/effects/GrassTrail.cpp
+  src/effects/GrassTrail.h
   src/effects/TorchFire.h
   src/game/GrassField.cpp
   src/effects/TreeEffects.h

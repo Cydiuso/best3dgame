@@ -139,6 +139,8 @@ struct FrameLightData {
     float pond[4];          // x, z Mitte des Teichs, y Wasserspiegel (m), w Radius (0 = kein Teich)
     float debug[4];         // x Wasser-Ansicht (setWaterView)
     float mirror[4];        // planare Spiegelung: x Höhe der Wasserfläche (m), y 1 = Spiegelbild dieses Frames gültig
+    float grassBendArea[4]; // Gras weicht aus: Rechteck um alle Punkte (min x, min z, max x, max z; m), leer = keine
+    float grassBenders[kMaxGrassBenders][4]; // xyz Fußpunkt (m), w Stärke 0..1
 };
 
 void Renderer::createLightResources() {
@@ -206,7 +208,7 @@ void Renderer::destroyLightResources() {
     lightLayout_ = VK_NULL_HANDLE;
 }
 
-void Renderer::writeLight(const Environment& env, const Mat4& viewProj, bool clouds, bool shafts) {
+void Renderer::writeLight(const FrameData& frame, const Environment& env, const Mat4& viewProj, bool clouds, bool shafts) {
     FrameLightData d{};
     toArray(env.lightColor, 0.0f, d.keyColor);
     toArray(env.ambientSky, env.night, d.ambientSky);
@@ -249,6 +251,18 @@ void Renderer::writeLight(const Environment& env, const Mat4& viewProj, bool clo
     d.debug[0] = (float)waterView_;
     d.mirror[0] = world_.waterCenter().y; // eine Spiegelebene je Frame: der Wasserspiegel des Teichs
     d.mirror[1] = mirrorThisFrame_ ? 1.0f : 0.0f;
+    // Gras weicht Figuren aus: Punkte und ihr Rechteck (grass.vert rechnet nur darin, sonst kostet es nichts)
+    d.grassBendArea[0] = d.grassBendArea[1] = 1e9f;
+    d.grassBendArea[2] = d.grassBendArea[3] = -1e9f;
+    const size_t benders = std::min(frame.grassBenders.size(), (size_t)kMaxGrassBenders);
+    for (size_t i = 0; i < benders; ++i) {
+        const GrassBender& b = frame.grassBenders[i];
+        toArray(b.position, b.strength, d.grassBenders[i]);
+        d.grassBendArea[0] = std::min(d.grassBendArea[0], b.position.x);
+        d.grassBendArea[1] = std::min(d.grassBendArea[1], b.position.z);
+        d.grassBendArea[2] = std::max(d.grassBendArea[2], b.position.x);
+        d.grassBendArea[3] = std::max(d.grassBendArea[3], b.position.z);
+    }
     memcpy(lightSlots_[frameIndex_].mapped, &d, sizeof d);
 
     // Wandert das Licht (Tageszeit), veraltet das Spiegelbild der Probe: dann laufend eine Seite nach der anderen
@@ -1270,7 +1284,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // Planare Spiegelung: Stufe "hoch", nur wenn das Wasser im Bild ist (sonst kostet sie nichts)
     mirrorThisFrame_ = !studio && reflections_ == Reflections::High && world_.waterRadius() > 0.0f &&
                        world_.waterVisible(Frustum(scene.viewProj));
-    writeLight(env, scene.viewProj, clouds, shafts);
+    writeLight(frame, env, scene.viewProj, clouds, shafts);
     // Punktlichter den Clustern der Kamera zuordnen (CPU, direkt in den Puffer dieses Frames)
     clusters_->build(frame.camera, swapchain_.aspectRatio(), frame.studioBackground ? std::span<const PointLight>{}
                                                                                     : frame.lights,

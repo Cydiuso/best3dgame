@@ -27,6 +27,7 @@ layout(location = 8) flat out vec3 vNormal; // Normale der Halmebene (eine Seite
 // grassKeep(Entfernung) über seinem Rang liegt, und schrumpft kurz davor auf 0 (kRankFade = kGrassRankFade) – so
 // verschwinden einzelne Büschel nach und nach, nie alle an einer Linie.
 const float kRankFade = 0.08;
+const float kBendRadius = 0.8; // m: so weit um eine Figur weicht das Gras aus
 const float kWidth = 0.9;   // m bei Größe 1
 const float kHeight = 0.5;  // m bei Größe 1
 
@@ -70,6 +71,29 @@ void main() {
     p.xz += vec2(cos(leanAngle), sin(leanAngle)) * (leanAmount * c.y * c.y * height);
     vNormal = normalize(side + vec3(0.0, -(spriteHash - 0.5) * 0.7, 0.0)); // Kippung grob mitgenommen
 
+    // Figuren drücken das Gras zur Seite (effects/GrassTrail): von jedem Punkt weg, unter den Füßen ganz flach, in
+    // ihrer Spur richtet es sich nach und nach wieder auf. Nur Büschel im Rechteck um alle Punkte rechnen das.
+    float press = 0.0;
+    vec2 pushDir = vec2(0.0);
+    vec4 area = light.grassBendArea;
+    if (all(greaterThan(inPosition.xz, area.xy - kBendRadius)) && all(lessThan(inPosition.xz, area.zw + kBendRadius))) {
+        for (int i = 0; i < 64; ++i) {
+            vec4 b = light.grassBenders[i];
+            if (b.w <= 0.0) break; // dahinter nur unbenutzte
+            vec2 d = inPosition.xz - b.xz;
+            float r = length(d);
+            if (r > kBendRadius || abs(inPosition.y - b.y) > 1.5) continue;
+            float f = b.w * (1.0 - smoothstep(0.2, kBendRadius, r));
+            pushDir += (r > 0.01 ? d / r : across.xz) * f;
+            press = max(press, f);
+        }
+    }
+    if (press > 0.0) {
+        // Halm kippt als Ganzes (nicht nur die Spitze) und wird dabei niedriger
+        p.xz += normalize(pushDir + vec2(1e-5)) * (press * height * (0.6 * c.y + 0.5 * c.y * c.y));
+        p.y -= 0.6 * press * press * c.y * height;
+    }
+
     // Wind (common.glsl): Spitzen neigen sich in Windrichtung und schwingen, die Basis bleibt stehen. Je stärker es
     // weht, desto tiefer die Neigung und weiter das Schwingen; im starken Wind zittern die Halme zusätzlich schnell.
     // Böen ziehen als hellere, flach gedrückte Flecken über die Wiese. Frequenzen fest (sonst sprängen die Phasen,
@@ -81,7 +105,7 @@ void main() {
                + sin(t * 2.7 + inPosition.x * 0.9 - inPosition.z * 0.5) * 0.4;
     float flutter = sin(t * 8.5 + inParams.x * 40.0 + float(sprite) * 2.1 + dot(inPosition.xz, vec2(1.3, 0.7)));
     // Auslenkung der Spitze in Halmhöhen
-    float bend = windActive() * min(local * 0.55 + sway * (0.08 + 0.3 * local) + flutter * 0.1 * local * local, 1.1);
+    float bend = windActive() * (1.0 - press) * min(local * 0.55 + sway * (0.08 + 0.3 * local) + flutter * 0.1 * local * local, 1.1);
     float tip = c.y * c.y;
     p.xz += dir * (bend * tip * height);
     p.y -= 0.45 * bend * bend * c.y * height; // geneigt wird der Halm niedriger (etwa gleich lang)

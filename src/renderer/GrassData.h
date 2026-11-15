@@ -26,6 +26,14 @@ inline float grassKeep(float d) {
     return 1.0f - t * t * (3.0f - 2.0f * t);
 }
 
+// Eine Stelle, an der Gras zur Seite gedrückt wird (effects/GrassTrail: Figuren und ihre Spur). strength 1 = ganz
+// niedergedrückt .. 0 = steht wieder. Höchstens kMaxGrassBenders je Frame (FrameLight.grassBenders in common.glsl).
+struct GrassBender {
+    Vec3  position; // m, Fußpunkt
+    float strength;
+};
+constexpr int kMaxGrassBenders = 64;
+
 // Ein Grasbüschel = 3 gekreuzte Sprites. Muss zu den Eingängen von grass.vert passen.
 struct GrassInstance {
     Vec3    position;  // Fußpunkt auf dem Boden

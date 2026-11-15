@@ -289,6 +289,11 @@ int Game::run(const GameOptions& options) {
                 options_.freeCamera->yaw += options_.cameraTurn * dt;
                 camera = *options_.freeCamera;
             }
+            // Gras weicht allen Figuren aus: der eigenen und allen anderen (Spieler, NPCs) – bei allen gleich
+            walkers_.clear();
+            walkers_.push_back({0xFFFFFFFFu, firstPerson.position - Vec3{0, eyeHeight, 0}});
+            for (const RemotePlayers::Shown& p : remotes_.shown()) walkers_.push_back({p.id, p.feet});
+            grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
             appendMesh(dynamicObjects_, camps_);
             remotes_.appendMeshes(dynamicObjects_, &torchFlames_);
             treeFx_.appendChips(dynamicObjects_);
@@ -337,6 +342,7 @@ int Game::run(const GameOptions& options) {
             .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
             .particles = playing ? std::span<const ParticleInstance>(particles_) : std::span<const ParticleInstance>(),
             .lights = playing ? std::span<const PointLight>(lights_) : std::span<const PointLight>(),
+            .grassBenders = playing ? grassTrail_.benders() : std::span<const GrassBender>(),
             .overlay = &overlay_,
         });
 

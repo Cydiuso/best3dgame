@@ -18,6 +18,7 @@
 #include "game/FpsCounter.h"
 #include "game/GameAudio.h"
 #include "rules/NpcAi.h"
+#include "effects/GrassTrail.h"
 #include "game/Player.h"
 #include "game/PlayerInventory.h"
 #include "game/RemotePlayers.h"
@@ -331,6 +332,8 @@ private:
     Ambience            ambience_;               // Nebel, Laub, Vögel, Insekten (reine Optik, Ambience.h)
     std::vector<ParticleInstance> particles_;    // Teilchen dieses Frames
     bool                          equipApplied_ = false; // --equip schon angewendet (online nach der ersten Tasche)
+    GrassTrail                    grassTrail_;   // Gras weicht Figuren aus (rein optisch)
+    std::vector<GrassTrail::Walker> walkers_;    // Figuren dieses Frames für grassTrail_
     std::vector<TorchFlame>       torchFlames_;  // Fackeln dieses Frames (eigene, andere Spieler, Testfackeln)
     std::vector<PointLight>       lights_;       // Punktlichter dieses Frames (aus den Fackeln)
     bool                showAmbience_ = true;     // Debug-Leiste: Atmosphäre zeigen

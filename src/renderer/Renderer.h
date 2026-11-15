@@ -112,6 +112,7 @@ struct FrameData {
     std::span<const TreeMotion> treeMotions;     // Bäume, die gerade gefällt werden, gefällt sind oder nachwachsen
     std::span<const ParticleInstance> particles; // Atmosphäre (Nebel, Laub, Vögel, ...), hinten zuerst
     std::span<const PointLight> lights;          // Punktlichter (Fackeln ...), Clustered Forward (LightClusters)
+    std::span<const GrassBender> grassBenders;   // hier weicht das Gras aus (Figuren, effects/GrassTrail)
     const Overlay*   overlay = nullptr;          // 2D-Oberfläche (Menüs, HUD)
 };
 
@@ -207,7 +208,7 @@ private:
     void destroyLightResources();
     // Uniform dieses Frames füllen; viewProj und clouds (Wolken werden gerechnet) für die zeitliche Glättung der Wolken,
     // shafts: Lichtstrahlen werden gerechnet
-    void writeLight(const Environment& env, const Mat4& viewProj, bool clouds, bool shafts);
+    void writeLight(const FrameData& frame, const Environment& env, const Mat4& viewProj, bool clouds, bool shafts);
     void createCloudTargets(); // Wolken- und Strahlenbilder passend zum Fenster (Strahlen lesen die Wolkenbilder)
     // Tiefenbilder der Sonne zeichnen (Shadow Maps; vor Probe und Hauptbild). scene: Konstanten des Hauptbilds
     void recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene);
