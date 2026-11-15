@@ -1521,7 +1521,7 @@ void Game::drawMinimap(float s) {
     Overlay& o = overlay_;
     const float W = (float)window_.clientWidth();
     const float R = std::round(110 * s);                 // Radius in Pixeln
-    const float cx = W - R - 14 * s, cy = R + 20 * s;    // Mitte (oben Platz für das "N")
+    const float cx = std::round(W - R - 14 * s), cy = std::round(R + 20 * s); // Mitte (oben Platz für das "N")
     const float k = R / kRange;                          // Pixel je m
     const PlayerState& self = player_.state();
     const float yaw = minimapTurns_ ? self.yaw : 0.0f; // Gierwinkel 0 = Blick nach -z = Norden
@@ -1562,22 +1562,21 @@ void Game::drawMinimap(float s) {
         }
     };
 
-    // Grund: Kreis aus waagerechten Streifen, dazu Rand und ein Ring auf halber Reichweite
-    const float strip = std::max(1.0f, std::round(R / 40.0f));
-    for (float y = -R; y < R; y += strip) {
-        const float mid = y + strip * 0.5f, half = std::sqrt(std::max(0.0f, R * R - mid * mid));
-        o.rect(std::round(cx - half), std::round(cy + y), std::round(2 * half), strip, 0x14100CC8);
+    // Grund: Kreis aus Pixelzeilen mit geglättetem Rand – das Randpixel jeder Zeile bekommt die Deckkraft nach dem
+    // Anteil, den der Kreis von ihm bedeckt (oben und unten ebenso je Zeile). Gut 3 Rechtecke je Zeile
+    constexpr float kGroundAlpha = 200.0f;
+    auto ground = [](float coverage) { return 0x14100C00u | (uint32_t)std::clamp(coverage * kGroundAlpha, 0.0f, 255.0f); };
+    for (float py = std::floor(cy - R); py < cy + R; py += 1.0f) {
+        const float dy = py + 0.5f - cy;
+        const float rowCover = std::clamp(R - std::abs(dy) + 0.5f, 0.0f, 1.0f); // oberste/unterste Zeile: teilweise
+        const float half = std::sqrt(std::max(0.0f, R * R - dy * dy));
+        const float left = cx - half, right = cx + half;
+        const float inL = std::ceil(left), inR = std::floor(right);
+        if (inR > inL) o.rect(inL, py, inR - inL, 1, ground(rowCover));
+        o.rect(inL - 1, py, 1, 1, ground(rowCover * (inL - left)));
+        o.rect(inR, py, 1, 1, ground(rowCover * (right - inR)));
     }
-    auto ring = [&](float radius, int steps, float size, uint32_t rgba) {
-        for (int i = 0; i < steps; ++i) {
-            const float a = (float)i / (float)steps * 2.0f * kPi;
-            o.rect(std::round(cx + std::cos(a) * radius - size * 0.5f), std::round(cy + std::sin(a) * radius - size * 0.5f),
-                   size, size, rgba);
-        }
-    };
     const float line = std::max(1.0f, std::round(1.5f * s));
-    ring(R * 0.5f, 48, line, 0x5A463250);
-    ring(R, 96, std::max(2.0f, std::round(2 * s)), UiColor::kPanelBorder);
     // Norden am Rand (dreht sich mit der Blickrichtung)
     {
         float sx, sy;
@@ -1639,15 +1638,22 @@ void Game::drawMinimap(float s) {
     const float vx = -uy, vy = ux;                            // quer
     const float tip = 8 * s, px = std::max(1.0f, std::round(s));
     auto arrow = [&](float grow, uint32_t rgba) {
-        const float len = tip + grow, extent = len + px;
-        for (float y = -extent; y <= extent; y += px)
-            for (float x = -extent; x <= extent; x += px) {
-                const float a = x * ux + y * uy, b = std::abs(x * vx + y * vy); // längs (Spitze +), quer
-                // Spitze bei a = len, Hinterkante bei a = -0.7 len, dort halbe Breite 0.75 len; hinten eingekerbt
-                if (a > len || a < -0.7f * len) continue;
-                if (b > (len - a) * 0.44f) continue;
-                if (a < -0.7f * len + b * 0.6f) continue;
-                o.rect(std::round(cx + x), std::round(cy + y), px, px, rgba);
+        const float len = tip + grow, extent = std::ceil(len + px);
+        auto inside = [&](float x, float y) {
+            const float a = x * ux + y * uy, b = std::abs(x * vx + y * vy); // längs (Spitze +), quer
+            // Spitze bei a = len, Hinterkante bei a = -0.7 len, dort halbe Breite 0.75 len; hinten eingekerbt
+            return a <= len && a >= -0.7f * len && b <= (len - a) * 0.44f && a >= -0.7f * len + b * 0.6f;
+        };
+        // Je Bildpixel 4 x 4 Proben: Randpixel bekommen die Deckkraft nach Anteil (geglättet)
+        const float alpha = (float)(rgba & 0xFF);
+        for (float y = -extent; y < extent; y += 1.0f)
+            for (float x = -extent; x < extent; x += 1.0f) {
+                int hits = 0;
+                for (int sy = 0; sy < 4; ++sy)
+                    for (int sx = 0; sx < 4; ++sx) hits += inside(x + 0.125f + 0.25f * sx, y + 0.125f + 0.25f * sy);
+                if (hits == 0) continue;
+                const uint32_t a = (uint32_t)std::lround(alpha * (float)hits / 16.0f);
+                o.rect(cx + x, cy + y, 1, 1, (rgba & 0xFFFFFF00u) | a);
             }
     };
     arrow(1.5f * px, 0x000000D0);
