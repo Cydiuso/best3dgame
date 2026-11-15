@@ -18,7 +18,8 @@ public:
 
     // testLayout: Bäume an festen Stellen statt aus dem Seed (Testwelt, nur im lokalen Spiel – ein Server
     // kennt sie nicht)
-    explicit World(uint32_t seed, bool testLayout = false);
+    explicit World(uint32_t seed, const WorldSettings& settings = {}, bool testLayout = false);
+    const WorldSettings& settings() const { return settings_; }
 
     const Terrain&        terrain() const { return terrain_; }
     std::span<const Tree> trees() const { return trees_; }
@@ -38,6 +39,7 @@ private:
     static void pushOutOfTree(const Tree& t, Vec3& position, float radius);
 
     uint32_t              seed_;
+    WorldSettings         settings_;
     Terrain               terrain_;
     std::vector<Tree>     trees_;
     OcclusionMap          occlusion_; // Abdunklung unter den Baumkronen

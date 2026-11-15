@@ -273,6 +273,9 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 Writer w(MessageType::Welcome);
                 w.u8(m.playerId);
                 w.u32(m.worldSeed);
+                for (uint8_t v : {m.world.mountains, m.world.water, m.world.trees, m.world.weather, m.world.day,
+                                  m.world.night})
+                    w.u8(v);
                 w.u32(m.serverTick);
                 w.u8(m.maxPlayers);
                 w.str(m.serverName, 64);
@@ -296,6 +299,9 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u8(m.clock.clouds < 0 ? 255 : (uint8_t)std::lround(std::min(m.clock.clouds, 1.0f) * 254.0f));
                 w.u8(m.clock.cirrus < 0 ? 255 : (uint8_t)std::lround(std::min(m.clock.cirrus, 1.0f) * 254.0f));
                 w.u8(m.clock.wind < 0 ? 255 : (uint8_t)std::lround(std::min(m.clock.wind, 1.0f) * 254.0f));
+                w.u8(m.clock.weather);
+                w.u8(m.clock.day);
+                w.u8(m.clock.night);
                 w.f32((float)m.clock.cloudX);
                 w.f32((float)m.clock.cloudZ);
                 size_t count = std::min<size_t>(m.players.size(), kMaxPlayers);
@@ -374,6 +380,10 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         WelcomeMsg m;
         m.playerId = r.u8();
         m.worldSeed = r.u32();
+        for (uint8_t* v : {&m.world.mountains, &m.world.water, &m.world.trees, &m.world.weather, &m.world.day,
+                           &m.world.night})
+            *v = r.u8();
+        m.world.clamp();
         m.serverTick = r.u32();
         m.maxPlayers = r.u8();
         m.serverName = r.str();
@@ -390,7 +400,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.serverTick = r.u32();
         m.ackSequence = r.u32();
         m.echoClientTimeMs = r.u32();
-        m.clock.time = std::clamp(r.f32(), 0.0f, kCycleSeconds); // auch NaN fällt so auf einen gültigen Wert
+        const float time = r.f32();
         m.clock.moonPhase = (float)r.u8() / 255.0f;
         m.clock.stopped = r.u8() != 0;
         const uint8_t clouds = r.u8();
@@ -399,6 +409,13 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.clock.cirrus = cirrus == 255 ? -1.0f : (float)cirrus / 254.0f;
         const uint8_t wind = r.u8();
         m.clock.wind = wind == 255 ? -1.0f : (float)wind / 254.0f;
+        WorldSettings world; // nur die Uhr-Teile: Wetterart, Tages- und Nachtlänge
+        world.weather = r.u8();
+        world.day = r.u8();
+        world.night = r.u8();
+        world.clamp();
+        m.clock.setWorld(world);
+        m.clock.time = std::clamp(time, 0.0f, m.clock.cycleSeconds()); // auch NaN fällt so auf einen gültigen Wert
         const float cloudX = r.f32(), cloudZ = r.f32();
         m.clock.cloudX = std::isfinite(cloudX) ? std::clamp(cloudX, -200000.0f, 200000.0f) : 0.0f;
         m.clock.cloudZ = std::isfinite(cloudZ) ? std::clamp(cloudZ, -200000.0f, 200000.0f) : 0.0f;

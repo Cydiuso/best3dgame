@@ -91,6 +91,12 @@ $B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 
 # Ton: Testläufe sind stumm; --audio-out nimmt die Mischung als WAV auf (prüfen ohne Lautsprecher),
 # --sound gibt sie wirklich aus. Ausgabe nennt Länge und Spitzenpegel (< 1 = nichts übersteuert)
 $B/best3dgame --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --audio-out /tmp/ton.wav
+# Welten (Einzelspieler und Hosten): Testläufe immer mit XDG_DATA_HOME in einen Testordner, sonst landen Testwelten bei
+# den echten. Testläufe haben je Lauf einen neuen Spielerschlüssel – zum Weiterspielen --key 32HEX angeben.
+# Seiten: --page einzelspieler | neue-welt; --world NAME spielt eine Welt allein (legt sie mit --seed an, falls neu)
+XDG_DATA_HOME=/tmp/b3d $B/best3dgame --frames 400 --menu --ui "click Einzelspieler; click Neue Welt ...; click Name; \
+  type Bergsee; next Berge; next Wasser; click Erstellen und spielen"
+XDG_DATA_HOME=/tmp/b3d $B/best3dgame --frames 60 --world Bergsee --key 0123456789abcdef0123456789abcdef
 # Gehostetes Spiel (Server im Spiel), Welt in einen Testordner statt ins Benutzerverzeichnis:
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --host --frames 1500 &
 $B/best3dgame --connect 127.0.0.1 --bot --frames 500
@@ -134,6 +140,9 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                Fallphysik fallTilt, liegende Stämme -> MoveObstacles für simulatePlayer),
                Heightmap (Tal ±1 km mit Bergen bis 8 km: Formel aus Grat- und erodiertem Rauschen, beim Laden in ein
                8-m-Gitter gerechnet; der Kern bis 250 m ist unverändert das alte Gelände mit Teich),
+               WorldSettings (Welteinstellungen beim Anlegen: Berge, Wasser/Teichgröße, Wald, Wetterart, Tages-/Nachtlänge;
+               Stufen 0..3, Standard = bisherige Welt; in world.txt, im Welcome an die Clients; die Uhr trägt
+               Wetterart und Längen im Snapshot mit),
                DayCycle (WorldClock: Tageszeit, Mondphase, feste Bewölkung/Windstärke; führt der Server; Wetter aus der
                Serverzeit), Wind (Stärke, Richtung, Böenmuster aus Serverzeit + Seed; Wolkenverschiebung führt der Server in der Uhr; windGust gleich
                in common.glsl – tree.vert/grass.vert, water.vert/water.frag (waterwaves.glsl), Ambience,
@@ -206,7 +215,8 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
                die wichtigste). SSR aus SceneCopy + ReflectionProbe (Würfeltextur mit Tiefe am Teich, Strahl wird
                durch sie verfolgt) bleiben Rückfall bzw. Stufe "einfach"; Stufen Reflections::High/Simple/Off (Optionen)
   overlay/     Overlay (2D-Text/Rechtecke), Font (Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)
-src/server/    Server (60-Hz-Tick, Snapshots 30 Hz), WorldStore (Textdateien, atomares Speichern, Sperre),
+src/server/    Server (60-Hz-Tick, Snapshots 30 Hz), WorldStore (Textdateien, atomares Speichern, Sperre; auch der
+               Spielstand im Einzelspieler: Game::startLocal/saveLocal, gleiche Welten wie beim Hosten),
                HostedServer ("Spiel hosten": Server in eigenem Thread im Spiel, Host verbindet über 127.0.0.1)
 shaders/       GLSL; common.glsl (Push-Constants = SceneConstants.h, Set 0 = FrameLight: Licht des Frames),
                shadow.glsl (Set 1: -DRAY_SHADOWS bzw. -DMAP_SHADOWS), water.frag Set 2 = SceneCopy

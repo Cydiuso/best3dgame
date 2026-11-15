@@ -6,10 +6,29 @@ import { postJson, sendCommand } from '../api.js';
 
 const kNewWorld = '__neu__';
 
+// Einstellungen einer neuen Welt (WorldSettings in src/world/WorldSettings.h, Server-Optionen --mountains ...); je Stufe
+// 0..3, Standard wie die bisherige Welt. Gleiche Liste in server.mjs (kWorldSettings) zum Prüfen.
+const kWorldSettings = [
+    { key: 'mountains', label: 'Berge', levels: ['Hügelland', 'Mittelgebirge', 'Gebirge', 'Hochgebirge'], standard: 2 },
+    { key: 'water', label: 'Wasser', levels: ['Kleiner Teich', 'Teich', 'Großer Teich', 'See'], standard: 1 },
+    { key: 'trees', label: 'Wald', levels: ['Licht', 'Normal', 'Dicht', 'Urwald'], standard: 1 },
+    { key: 'weather', label: 'Wetter', levels: ['Wechselhaft', 'Meist sonnig', 'Meist trüb', 'Stürmisch'], standard: 0 },
+    { key: 'day', label: 'Tag', levels: ['10 min', '15 min', '30 min', '60 min'], standard: 1 },
+    { key: 'night', label: 'Nacht', levels: ['2 min', '5 min', '10 min', '15 min'], standard: 1 },
+];
+const settingOf = (form, s) => form.settings?.[s.key] ?? s.standard;
+// "Gebirge · Teich · Wald Normal · ..." für die Beschreibung einer vorhandenen Welt
+const describeSettings = (settings) =>
+    kWorldSettings.map((s) => (s.key === 'trees' ? 'Wald ' : s.key === 'day' ? 'Tag ' : s.key === 'night' ? 'Nacht ' : '') +
+        s.levels[settings?.[s.key] ?? s.standard]).join(' · ');
+
 // So würde der Server aufgerufen – zur Orientierung, gestartet wird mit den geprüften Werten des Backends
 function previewCommand(form) {
     const args = ['best3dgame_server', '--world', form.world || 'NAME', '--port', form.port, '--max-players', form.maxPlayers];
-    if (form.newWorld) args.push('--seed', form.seed.trim() || '<zufällig>');
+    if (form.newWorld) {
+        args.push('--seed', form.seed.trim() || '<zufällig>');
+        for (const s of kWorldSettings) args.push(`--${s.key}`, settingOf(form, s));
+    }
     if (form.name.trim()) args.push('--name', form.name.trim());
     return args.map((a) => (/[\s"]/.test(String(a)) ? `"${a}"` : a)).join(' ');
 }
@@ -33,7 +52,7 @@ export default function ServerForm({ form, setForm, worlds, state }) {
         try {
             const result = await postJson('/api/start', form);
             // Die neue Welt existiert jetzt: beim nächsten Start ganz normal auswählen
-            setForm((f) => ({ ...f, world: result.config.world, newWorld: false, seed: '' }));
+            setForm((f) => ({ ...f, world: result.config.world, newWorld: false, seed: '', settings: {} }));
         } catch (err) {
             setError(err.message);
         } finally {
@@ -71,6 +90,7 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                     </label>
 
                     {form.newWorld ? (
+                        <>
                         <div className="row">
                             <label className="field grow">
                                 <span>Name der neuen Welt</span>
@@ -93,10 +113,32 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                                 />
                             </label>
                         </div>
+                        <div className="row wrap">
+                            {kWorldSettings.map((s) => (
+                                <label key={s.key} className="field">
+                                    <span>{s.label}</span>
+                                    <select
+                                        value={settingOf(form, s)}
+                                        onChange={(e) =>
+                                            update({ settings: { ...form.settings, [s.key]: Number(e.target.value) } })
+                                        }
+                                    >
+                                        {s.levels.map((name, level) => (
+                                            <option key={level} value={level}>
+                                                {name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            ))}
+                        </div>
+                        </>
                     ) : (
                         selected && (
                             <p className="hint">
                                 Seed {selected.seed} · {selected.players} Spielstände · angelegt {selected.created || '?'}
+                                <br />
+                                {describeSettings(selected.settings)}
                             </p>
                         )
                     )}

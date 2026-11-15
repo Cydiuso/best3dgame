@@ -210,7 +210,10 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
     y = std::max(y + 32 * s, H * 0.3f);
 
     // Hauptpunkte; der Text steht bündig mit dem Titel, die Hervorhebung reicht bis zum Rand der Leiste
-    const bool hostPage = screen_ == Screen::HostWorlds;
+    // Weltauswahl und "Neue Welt" gehören zu Einzelspieler bzw. (beim Hosten) zu Mehrspieler
+    const bool worldsPage = screen_ == Screen::Worlds || screen_ == Screen::NewWorld;
+    const bool hostPage = worldsPage && worldsPurpose_ == WorldsPurpose::Host;
+    const bool singlePage = worldsPage && worldsPurpose_ == WorldsPurpose::Singleplayer;
     struct Entry {
         const char* label;
         MenuCommand command;
@@ -218,10 +221,10 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
         float       gapBefore; // Abstand zum vorigen Eintrag (Beenden steht etwas abgesetzt)
     };
     const Entry entries[] = {
-        {"Einzelspieler", MenuCommand::Singleplayer, false, 0},
-        {"Mehrspieler", MenuCommand::Multiplayer, hostPage || menuPage_ == MenuPage::Multiplayer, 0},
-        {"Charakter", MenuCommand::Character, !hostPage && menuPage_ == MenuPage::Character, 0},
-        {"Optionen", MenuCommand::Options, !hostPage && menuPage_ == MenuPage::Options, 0},
+        {"Einzelspieler", MenuCommand::Singleplayer, singlePage, 0},
+        {"Mehrspieler", MenuCommand::Multiplayer, hostPage || (!worldsPage && menuPage_ == MenuPage::Multiplayer), 0},
+        {"Charakter", MenuCommand::Character, !worldsPage && menuPage_ == MenuPage::Character, 0},
+        {"Optionen", MenuCommand::Options, !worldsPage && menuPage_ == MenuPage::Options, 0},
         {"Modelle", MenuCommand::Models, false, 0},
         {"Beenden", MenuCommand::Quit, false, 20 * s},
     };
@@ -268,7 +271,7 @@ void Game::handleMenuCommand(MenuCommand command) {
     };
     switch (command) {
     case MenuCommand::None: break;
-    case MenuCommand::Singleplayer: startLocal(); break;
+    case MenuCommand::Singleplayer: openWorlds(WorldsPurpose::Singleplayer); break;
     case MenuCommand::Multiplayer: openPage(MenuPage::Multiplayer); break;
     case MenuCommand::Character: openPage(MenuPage::Character); break;
     case MenuCommand::Options: openPage(MenuPage::Options); break;
@@ -407,7 +410,7 @@ void Game::drawViewer() {
     const int minutes = (int)std::lround(hours * 60.0f) % (24 * 60);
     if (ui_.slider("Uhrzeit", hours, 0.0f, 23.99f, std::format("{:02}:{:02}", minutes / 60, minutes % 60), vx, vy, vw,
                    bh * 2))
-        clock_ = clockAtHours(hours, clock_.moonPhase);
+        clock_ = clockAtHours(hours, clock_.moonPhase, clock_);
     vy += bh * 2 + 4 * s;
     if (ui_.choice("Kamera dreht sich", v.autoTurn ? "an" : "aus", vx, vy, vw, bh)) v.autoTurn = !v.autoTurn;
     vy += row;
@@ -452,7 +455,7 @@ void Game::drawMultiplayerPage(const MenuArea& a) {
     const bool host = ui_.button("Spiel hosten ...", x, cy, w, bh);
 
     if (connect) startOnline(addressInput_);
-    else if (host) openHostMenu();
+    else if (host) openWorlds(WorldsPurpose::Host);
 }
 
 void Game::drawCharacterPage(const MenuArea& a) {
@@ -578,92 +581,164 @@ void Game::drawOptionsPage(const MenuArea& a) {
 }
 
 // ---------------------------------------------------------------------------
-// Weltauswahl beim Hosten: gespeicherte Welt wählen oder eine neue anlegen
+// Weltauswahl (Einzelspieler und Hosten): gespeicherte Welt wählen oder eine neue anlegen
 // ---------------------------------------------------------------------------
-void Game::drawHostMenu() {
+namespace {
+// Einstellungen einer Welt in einer Zeile, z. B. "Gebirge · Teich · Wald normal · Wechselhaft · Tag 15/Nacht 5 min"
+std::string settingsSummary(const WorldSettings& w) {
+    return std::format("{} · {} · Wald {} · {} · Tag {:.0f}/Nacht {:.0f} min", mountainsName(w.mountains),
+                       waterName(w.water), treesName(w.trees), weatherName(w.weather), kDayMinutes[w.day],
+                       kNightMinutes[w.night]);
+}
+} // namespace
+
+void Game::drawWorldsMenu() {
     const float s = uiScale();
     Overlay& o = overlay_;
     ui_.begin(o, window_.input(), window_, s, time_);
     MenuCommand command = MenuCommand::None;
     const MenuArea a = drawMenuFrame(command);
+    const bool hosting = worldsPurpose_ == WorldsPurpose::Host;
 
     const float m = kPagePadding * s, x = a.x + m, w = a.w - 2 * m;
     const float bh = kRowHeight * s, gap = 10 * s, rowGap = 6 * s, lh = Overlay::lineHeight(s);
-    float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Spiel hosten", s);
+    const float rowH = bh + lh; // zwei Zeilen: Name und Angaben, darunter die Einstellungen
+    float cy = pagePanel(o, a.x, a.y, a.w, a.h, hosting ? "Spiel hosten" : "Einzelspieler", s);
 
-    // So viele Welten pro Seite, wie unter den festen Teil (neue Welt, Zurück) passen
-    const float fixedBelow = 1.6f * gap + (lh + 8 * s) + 2 * (bh + gap) + lh + gap + bh + 1.6f * gap + bh + m;
+    // So viele Welten pro Seite, wie über den festen Teil (Hinweis, Knöpfe) passen
+    const float fixedBelow = 1.6f * gap + lh * 1.3f + gap + bh + m;
     const float listTop = cy + lh + 8 * s;
     const float listSpace = a.y + a.h - fixedBelow - listTop - (bh + gap); // eine Zeile für "Seite x von y"
-    const int rowsPerPage = std::clamp((int)((listSpace + rowGap) / (bh + rowGap)), 1, 6);
+    const int rowsPerPage = std::clamp((int)((listSpace + rowGap) / (rowH + rowGap)), 1, 6);
 
-    const int worldCount = (int)hostWorlds_.size();
+    const int worldCount = (int)worlds_.size();
     const int pages = std::max(1, (worldCount + rowsPerPage - 1) / rowsPerPage);
-    hostWorldsPage_ = std::clamp(hostWorldsPage_, 0, pages - 1);
-    const int first = hostWorldsPage_ * rowsPerPage;
+    worldsPage_ = std::clamp(worldsPage_, 0, pages - 1);
+    const int first = worldsPage_ * rowsPerPage;
     const int rows = std::min(rowsPerPage, worldCount - first);
 
     // --- gespeicherte Welten (eine Zeile = ein Knopf) ---
-    cy = sectionTitle(o, x, cy, "Gespeicherte Welten", s);
+    cy = sectionTitle(o, x, cy, "Welten", s);
     int chosen = -1;
     if (worldCount == 0) {
-        o.text(x, cy, "Noch keine - unten eine neue Welt anlegen.", UiColor::kTextDim, s);
+        o.text(x, cy, "Noch keine - lege eine neue Welt an.", UiColor::kTextDim, s);
         cy += lh + gap;
     }
     for (int i = first; i < first + rows; ++i) {
-        const WorldInfo& world = hostWorlds_[(size_t)i];
-        if (ui_.button("", x, cy, w, bh)) chosen = i;
-        const std::string info =
-            std::format("{} Spieler · {}", world.players,
-                        world.lastPlayed.empty() ? std::string("noch nie gespielt")
-                                                 : "zuletzt " + world.lastPlayed.substr(0, 10)); // nur das Datum
+        const WorldInfo& world = worlds_[(size_t)i];
+        if (ui_.button("", x, cy, w, rowH)) chosen = i;
+        const std::string last = world.lastPlayed.empty() ? std::string("noch nie gespielt")
+                                                          : "zuletzt " + world.lastPlayed.substr(0, 10); // nur Datum
+        const std::string info = hosting ? std::format("{} Spieler · {}", world.players, last) : last;
         const float infoW = Overlay::textWidth(info, s);
-        const float textY = cy + (bh - lh) * 0.5f;
+        const float textY = cy + (rowH - 2 * lh - 4 * s) * 0.5f;
         const std::string name = fitText(pathToUtf8(world.dir.filename()), w - infoW - 40 * s, s);
         o.text(x + 12 * s, textY, name, UiColor::kText, s, true, FontStyle::Bold);
         o.text(x + w - 12 * s - infoW, textY, info, UiColor::kTextDim, s);
-        cy += bh + rowGap;
+        o.text(x + 12 * s, textY + lh + 4 * s, fitText(settingsSummary(world.settings), w - 24 * s, s),
+               UiColor::kTextDim, s);
+        cy += rowH + rowGap;
     }
     if (worldCount > 0) cy -= rowGap;
     if (pages > 1) {
         cy += gap;
         const float bw = w * 0.3f;
-        if (ui_.button("<", x, cy, bw, bh)) --hostWorldsPage_;
-        o.textCentered(x + w * 0.5f, cy + (bh - lh) * 0.5f, std::format("Seite {} von {}", hostWorldsPage_ + 1, pages),
+        if (ui_.button("<", x, cy, bw, bh)) --worldsPage_;
+        o.textCentered(x + w * 0.5f, cy + (bh - lh) * 0.5f, std::format("Seite {} von {}", worldsPage_ + 1, pages),
                        UiColor::kTextDim, s);
-        if (ui_.button(">", x + w - bw, cy, bw, bh)) ++hostWorldsPage_;
-        cy += bh;
+        if (ui_.button(">", x + w - bw, cy, bw, bh)) ++worldsPage_;
     }
-    cy += 1.6f * gap;
 
-    // --- neue Welt ---
-    cy = sectionTitle(o, x, cy, "Neue Welt", s);
-    const float labelW = std::max(Overlay::textWidth("Name", s), Overlay::textWidth("Seed", s)) + 14 * s;
-    bool create = ui_.textField("Name", newWorldName_, kMaxWorldNameBytes, x, cy, w, bh, labelW);
-    cy += bh + gap;
-    create |= ui_.textField("Seed", newWorldSeed_, 10, x, cy, w, bh, labelW);
-    cy += bh + gap;
-    o.text(x, cy, "Seed leer = zufällige Landschaft", UiColor::kTextDim, s);
-    cy += lh + gap;
-    create |= ui_.button("Neue Welt anlegen und hosten", x, cy, w, bh);
-    cy += bh + 1.6f * gap;
-
-    const bool back = ui_.button("Zurück", x, cy, w, bh) || window_.input().wasKeyPressed(VK_ESCAPE);
+    // --- unten: Hinweis und Knöpfe ---
+    cy = a.y + a.h - m - bh - gap - lh * 1.3f;
+    o.text(x, cy,
+           fitText(hosting ? "Freunde treten der Welt bei; dein Spielstand darin ist derselbe wie allein."
+                           : "Jede Welt lässt sich auch unter Mehrspieler hosten - mit demselben Spielstand.",
+                   w, s),
+           UiColor::kTextDim, s);
+    cy += lh * 1.3f + gap;
+    const float half = (w - gap) * 0.5f;
+    const bool create = ui_.button("Neue Welt ...", x, cy, half, bh);
+    const bool back = ui_.button("Zurück", x + half + gap, cy, half, bh) || window_.input().wasKeyPressed(VK_ESCAPE);
     ui_.end();
     drawMenuMessage(a);
 
-    // Erst nach ui_.end() handeln: startHosting wechselt den Bildschirm
+    // Erst nach ui_.end() handeln: Spielen und Hosten wechseln den Bildschirm
     if (command != MenuCommand::None) {
         handleMenuCommand(command);
     } else if (back) {
         screen_ = Screen::MainMenu;
-        menuPage_ = MenuPage::Multiplayer;
+        menuPage_ = hosting ? MenuPage::Multiplayer : MenuPage::None;
         menuMessage_.clear();
     } else if (chosen >= 0) {
-        const WorldInfo& world = hostWorlds_[(size_t)chosen];
-        startHosting(world.dir, world.seed);
+        playWorld(worlds_[(size_t)chosen]);
     } else if (create) {
-        hostNewWorld();
+        openNewWorld();
+    }
+}
+
+// Neue Welt: Name, Seed und Einstellungen; danach gleich spielen bzw. hosten
+void Game::drawNewWorldMenu() {
+    const float s = uiScale();
+    Overlay& o = overlay_;
+    ui_.begin(o, window_.input(), window_, s, time_);
+    MenuCommand command = MenuCommand::None;
+    const MenuArea a = drawMenuFrame(command);
+    const bool hosting = worldsPurpose_ == WorldsPurpose::Host;
+
+    const float m = kPagePadding * s, x = a.x + m, w = a.w - 2 * m;
+    const float bh = kRowHeight * s, gap = 10 * s, lh = Overlay::lineHeight(s);
+    float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Neue Welt", s);
+
+    // Name und Seed nebeneinander
+    const float nameW = (w - gap) * 0.6f, seedW = w - gap - nameW;
+    bool create = ui_.textField("Name", newWorldName_, kMaxWorldNameBytes, x, cy, nameW, bh,
+                                Overlay::textWidth("Name", s) + 14 * s);
+    create |= ui_.textField("Seed", newWorldSeed_, 10, x + nameW + gap, cy, seedW, bh,
+                            Overlay::textWidth("Seed", s) + 14 * s);
+    cy += bh + 6 * s;
+    o.text(x + nameW + gap, cy, fitText("leer = zufällig", seedW, s), UiColor::kTextDim, s);
+    cy += lh + gap;
+
+    // Einstellungen in zwei Spalten; Pfeile bzw. Klick wechseln die Stufe
+    cy = sectionTitle(o, x, cy, "Landschaft, Wetter und Zeit", s);
+    WorldSettings& n = newWorldSettings_;
+    struct Setting {
+        const char* label;
+        uint8_t*    level;
+        std::string value;
+    };
+    const Setting settings[] = {
+        {"Berge", &n.mountains, mountainsName(n.mountains)},
+        {"Wasser", &n.water, waterName(n.water)},
+        {"Wald", &n.trees, treesName(n.trees)},
+        {"Wetter", &n.weather, weatherName(n.weather)},
+        {"Tag", &n.day, std::format("{:.0f} min", kDayMinutes[n.day])},
+        {"Nacht", &n.night, std::format("{:.0f} min", kNightMinutes[n.night])},
+    };
+    const float colW = (w - gap) * 0.5f;
+    for (size_t i = 0; i < std::size(settings); ++i) {
+        const Setting& set = settings[i];
+        const float sx = x + (float)(i % 2) * (colW + gap), sy = cy + (float)(i / 2) * (bh + 4 * s);
+        if (int d = ui_.choice(set.label, set.value, sx, sy, colW, bh))
+            *set.level = (uint8_t)((*set.level + d + WorldSettings::kLevels) % WorldSettings::kLevels);
+    }
+
+    // Unten: anlegen bzw. zurück
+    cy = a.y + a.h - m - bh;
+    const float half = (w - gap) * 0.5f;
+    create |= ui_.button(hosting ? "Erstellen und hosten" : "Erstellen und spielen", x, cy, half, bh);
+    const bool back = ui_.button("Zurück", x + half + gap, cy, half, bh) || window_.input().wasKeyPressed(VK_ESCAPE);
+    ui_.end();
+    drawMenuMessage(a);
+
+    if (command != MenuCommand::None) {
+        handleMenuCommand(command);
+    } else if (back) {
+        menuMessage_.clear();
+        screen_ = Screen::Worlds;
+    } else if (create) {
+        createWorld();
     }
 }
 
@@ -722,7 +797,8 @@ void Game::drawPauseMenu() {
     float cy = py + 18 * s;
     o.textCentered(W * 0.5f, cy, "Pause", UiColor::kText, 2 * s, true, FontStyle::Title);
     cy += Overlay::lineHeight(2 * s) + 4 * s;
-    std::string info = !online   ? std::string("Lokales Spiel")
+    std::string info = !online   ? (localStore_ ? std::format("Einzelspieler · \"{}\"", pathToUtf8(localStore_->dir().filename()))
+                                                : std::string("Lokales Spiel"))
                        : hosting ? std::format("Du hostest \"{}\" · Port {} UDP", host_.worldName(), host_.port())
                                  : std::format("{} · {} · {} ms", serverName_, net_.addressText(), net_.pingMs());
     o.textCentered(W * 0.5f, cy, info, UiColor::kTextDim, s);
@@ -768,6 +844,7 @@ void Game::drawPauseMenu() {
     if (debug) debugPanel_ = true; // Maus bleibt frei, statt des Pausemenüs die Leiste rechts
     if (leave) leaveSession(host_.isRunning() ? "Hosten beendet, die Welt ist gespeichert."
                             : online          ? "Verbindung getrennt."
+                            : localStore_     ? "Spielstand gespeichert."
                                               : "",
                             false);
     if (quit) window_.requestClose();
@@ -794,7 +871,7 @@ void Game::drawDebugPanel() {
     cy += Overlay::lineHeight(s) + 8 * s;
 
     float time = clock_.time;
-    const bool timeChanged = ui_.slider("Uhrzeit", time, 0.0f, kCycleSeconds,
+    const bool timeChanged = ui_.slider("Uhrzeit", time, 0.0f, clock_.cycleSeconds(),
                                         clockText(clock_) + (clock_.isNight() ? " Nacht" : ""), x, cy, w, sliderH);
     cy += sliderH + gap;
     const bool stop = ui_.choice("Zeit", clock_.stopped ? "angehalten" : "läuft", x, cy, w, rowH);
@@ -839,8 +916,8 @@ void Game::drawDebugPanel() {
     static constexpr const char* kWaterViews[] = {"normal", "Fresnel", "Normalen", "nur Spiegelung", "SSR/Probe"};
     const int water = ui_.choice("Wasser", kWaterViews[waterView_], x, cy, w, rowH);
     cy += rowH + gap;
-    o.text(x, cy, std::format("Tag {:.0f} min, Nacht {:.0f} min, Mond +{:.0f} %/Nacht", kDaySeconds / 60.0f,
-                              kNightSeconds / 60.0f, kMoonStepPerNight * 100.0f),
+    o.text(x, cy, std::format("Tag {:.0f} min, Nacht {:.0f} min, Mond +{:.0f} %/Nacht", clock_.daySeconds() / 60.0f,
+                              clock_.nightSeconds() / 60.0f, kMoonStepPerNight * 100.0f),
            UiColor::kTextDim, s * 0.85f);
     ui_.end();
 
@@ -876,8 +953,8 @@ void Game::drawCharacterScreen() {
         .subtitle = mode_ == Mode::Online
                         ? std::format("{} · {} · auf {}", raceDef(player_.race()).name, factionDef(ownFaction()).name,
                                       serverName_)
-                        : std::format("{} · {} · Lokales Spiel", raceDef(player_.race()).name,
-                                      factionDef(ownFaction()).name),
+                        : std::format("{} · {} · {}", raceDef(player_.race()).name, factionDef(ownFaction()).name,
+                                      localStore_ ? pathToUtf8(localStore_->dir().filename()) : "Lokales Spiel"),
     };
     if (mode_ == Mode::Online)
         for (const PlayerInfo& p : remotes_.roster())

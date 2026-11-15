@@ -86,6 +86,20 @@ bool parseNumber(std::string_view text, T& value) {
     return ec == std::errc{} && end == text.data() + text.size();
 }
 
+// Welteinstellungen aus world.txt; fehlende Einträge (ältere Welten) bleiben beim Standard
+WorldSettings readSettings(KeyValues& v) {
+    WorldSettings s;
+    const std::pair<const char*, uint8_t*> keys[] = {{"mountains", &s.mountains}, {"water", &s.water},
+                                                     {"trees", &s.trees},         {"weather", &s.weather},
+                                                     {"day", &s.day},             {"night", &s.night}};
+    for (auto [key, value] : keys) {
+        unsigned level = 0;
+        if (parseNumber(v[key], level)) *value = (uint8_t)std::min(level, 255u);
+    }
+    s.clamp();
+    return s;
+}
+
 // Unbekannte Gegenstände entfernen, Ausrüstung auf falschen Plätzen in die Tasche räumen, Mengen prüfen
 int repairInventory(Inventory& inv) {
     int repaired = 0;
@@ -196,7 +210,7 @@ void WorldStore::close() {
     lock_ = -1;
 }
 
-bool WorldStore::open(const fs::path& dir, uint32_t newSeed, std::string& error) {
+bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings& newSettings, std::string& error) {
     std::error_code ec;
     info_ = {};
     info_.dir = fs::absolute(dir, ec).lexically_normal();
@@ -242,13 +256,21 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, std::string& error)
             return false;
         }
         info_.created = values["created"];
+        info_.settings = readSettings(values);
         isNew_ = false;
     } else {
         info_.seed = newSeed;
+        info_.settings = newSettings;
+        info_.settings.clamp();
         info_.created = localTimestamp();
         isNew_ = true;
-        std::string content = std::format("# best3dgame Welt\nversion={}\nseed={}\ncreated={}\n", kWorldFileVersion,
-                                          info_.seed, info_.created);
+        const WorldSettings& s = info_.settings;
+        std::string content = std::format(
+            "# best3dgame Welt. Einstellungen je Stufe 0..3: Berge (Hügelland .. Hochgebirge), Wasser (kleiner Teich .. "
+            "See), Wald (licht .. Urwald), Wetter (wechselhaft, meist sonnig, meist trüb, stürmisch), Tag (10, 15, 30, "
+            "60 min), Nacht (2, 5, 10, 15 min)\nversion={}\nseed={}\nmountains={}\nwater={}\ntrees={}\nweather={}\n"
+            "day={}\nnight={}\ncreated={}\n",
+            kWorldFileVersion, info_.seed, s.mountains, s.water, s.trees, s.weather, s.day, s.night, info_.created);
         if (!writeFileAtomic(worldFile, content, error)) return false;
     }
     info_.players = playerCount();
@@ -399,10 +421,11 @@ bool WorldStore::saveForest(const std::vector<Forest::FelledTree>& felled, size_
 
 WorldClock WorldStore::loadClock() const {
     WorldClock clock;
+    clock.setWorld(info_.settings); // Tages-/Nachtlänge und Wetterart der Welt
     KeyValues v;
     if (!readKeyValues(info_.dir / "sky.txt", v)) return clock;
     float time = clock.time, moon = clock.moonPhase;
-    if (parseNumber(v["time"], time) && time >= 0 && time < kCycleSeconds) clock.time = time;
+    if (parseNumber(v["time"], time) && time >= 0 && time < clock.cycleSeconds()) clock.time = time;
     if (parseNumber(v["moon"], moon) && moon >= 0 && moon < 1) clock.moonPhase = moon;
     clock.stopped = v["stopped"] == "1";
     float clouds = -1;
@@ -420,7 +443,7 @@ bool WorldStore::saveClock(const WorldClock& clock, std::string& error) const {
                                        "Mondphase (0 Neumond, 0.5 Vollmond), angehalten (Debug), feste Bewoelkung 0..1 "
                                        "(Debug, -1 = Wetter wechselt), feste Menge Schleierwolken 0..1 und Windstaerke 0..1 (ebenso)\n"
                                        "time={:.1f}\nmoon={:.3f}\nstopped={}\nclouds={:.2f}\ncirrus={:.2f}\nwind={:.2f}\n",
-                                       kCycleSeconds, clock.time, clock.moonPhase, clock.stopped ? 1 : 0,
+                                       clock.cycleSeconds(), clock.time, clock.moonPhase, clock.stopped ? 1 : 0,
                                        clock.clouds < 0 ? -1.0f : clock.clouds, clock.cirrus < 0 ? -1.0f : clock.cirrus,
                                        clock.wind < 0 ? -1.0f : clock.wind),
                            error);
@@ -435,6 +458,7 @@ std::vector<WorldInfo> WorldStore::list(const fs::path& worldsDir) {
         WorldInfo info;
         info.dir = entry.path();
         parseNumber(v["seed"], info.seed);
+        info.settings = readSettings(v);
         info.created = v["created"];
         for (const auto& p : fs::directory_iterator(entry.path() / "players", ec)) {
             if (p.path().extension() != ".txt") continue;

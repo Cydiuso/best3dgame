@@ -11,6 +11,7 @@
 #include "rules/Faction.h"
 #include "world/DayCycle.h"
 #include "world/Forest.h"
+#include "world/WorldSettings.h"
 #include "rules/Race.h"
 #include "math/Math.h"
 
@@ -30,6 +31,7 @@ struct PlayerRecord {
 struct WorldInfo {
     std::filesystem::path dir;
     uint32_t              seed = 0;
+    WorldSettings         settings;   // Berge, Wasser, Wald, Wetter, Tag/Nacht (world.txt, fehlt = Standard)
     std::string           created;
     int                   players = 0;
     std::string           lastPlayed; // jüngstes lastSeen aller Spieler (nur von list()), leer = nie gespielt
@@ -40,7 +42,7 @@ constexpr size_t kMaxWorldNameBytes = 24;
 
 // Eine gespeicherte Welt auf der Festplatte:
 //
-//   <Weltordner>/world.txt               Seed und Erstellungsdatum
+//   <Weltordner>/world.txt               Seed, Welteinstellungen und Erstellungsdatum
 //   <Weltordner>/forest.txt              gefällte Bäume und wann sie nachwachsen
 //   <Weltordner>/sky.txt                 Tageszeit und Mondphase
 //   <Weltordner>/players/<Schlüssel>.txt ein Spieler (Name, Rasse, Fraktion, Position, Ausrüstung, Tasche,
@@ -56,14 +58,17 @@ public:
     WorldStore& operator=(const WorldStore&) = delete;
     ~WorldStore() { close(); }
 
-    // Öffnet die Welt im Ordner dir oder legt sie mit newSeed an. Gibt die Welt für andere Server frei,
-    // sobald dieses Objekt zerstört wird. false + Fehlertext, wenn das nicht geht.
-    bool open(const std::filesystem::path& dir, uint32_t newSeed, std::string& error);
+    // Öffnet die Welt im Ordner dir oder legt sie mit newSeed und newSettings an (bei einer vorhandenen Welt gelten
+    // deren gespeicherte). Gibt die Welt für andere Server frei, sobald dieses Objekt zerstört wird. false +
+    // Fehlertext, wenn das nicht geht.
+    bool open(const std::filesystem::path& dir, uint32_t newSeed, const WorldSettings& newSettings,
+              std::string& error);
     // Gibt die Welt frei (löscht server.lock)
     void close();
 
     bool                         isNew() const { return isNew_; }
     uint32_t                     seed() const { return info_.seed; }
+    const WorldSettings&         settings() const { return info_.settings; }
     const WorldInfo&             info() const { return info_; }
     const std::filesystem::path& dir() const { return info_.dir; }
 

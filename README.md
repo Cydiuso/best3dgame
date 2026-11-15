@@ -45,10 +45,29 @@ Dateien, die neben der ausführbaren Datei liegen müssen.
 ./build/linux-Release/best3dgame          # Windows: build\Release\best3dgame.exe
 ```
 
-Das Hauptmenü hat links die Punkte **Einzelspieler**, **Mehrspieler** (Serveradresse eingeben und **Verbinden** oder
-**Spiel hosten ...**), **Charakter** (Name und Rasse), **Optionen** (Kantenglättung, Schatten, Wasserspiegelung, Wolken, Lichtstrahlen, Lautstärke), **Modelle**
+Das Hauptmenü hat links die Punkte **Einzelspieler** (Welt wählen oder neu anlegen), **Mehrspieler** (Serveradresse
+eingeben und **Verbinden** oder **Spiel hosten ...**), **Charakter** (Name und Rasse), **Optionen** (Kantenglättung, Schatten, Wasserspiegelung, Wolken, Lichtstrahlen, Lautstärke), **Modelle**
 (Modellbetrachter: Figuren jeder Rasse mit Animationen und Ausrüstung, Baumarten, Lagerbanner; Maus ziehen dreht) und
 **Beenden**.
+
+### Welten
+
+**Einzelspieler** zeigt deine Welten (die zuletzt gespielte oben); jede ist ein eigener Spielstand mit gefällten
+Bäumen, Tageszeit und deiner Figur (Position, Ausrüstung, Tasche). Gespeichert wird jede Minute und beim Verlassen.
+**Neue Welt ...** legt eine an: Name, Seed (leer = zufällige Landschaft, gleicher Seed und gleiche Einstellungen =
+gleiche Welt) und
+
+| Einstellung | Stufen                                                   |
+|-------------|----------------------------------------------------------|
+| Berge       | Hügelland, Mittelgebirge, **Gebirge**, Hochgebirge       |
+| Wasser      | kleiner Teich, **Teich**, großer Teich, See              |
+| Wald        | licht, **normal**, dicht, Urwald (kostet etwas Leistung) |
+| Wetter      | **wechselhaft**, meist sonnig, meist trüb, stürmisch     |
+| Tag / Nacht | 10, **15**, 30, 60 min Tag; 2, **5**, 10, 15 min Nacht   |
+
+Fett ist der Standard (so sah jede Welt vor diesen Einstellungen aus). Einstellungen gelten nur beim Anlegen.
+Dieselben Welten stehen unter **Mehrspieler → Spiel hosten ...** – eine Einzelspieler-Welt lässt sich also mit
+Freunden weiterspielen, dein Spielstand darin bleibt derselbe.
 
 ### Ton
 
@@ -73,8 +92,7 @@ Unter **Charakter** im Hauptmenü wählst du die Rasse per Klick auf ihre Karte:
 | Orc    | breit, leicht gebeugt, grüne Haut, Hauer, Irokesenkamm       | kräftigere Hiebe: Bäume fallen nach ⅔ der Hiebe |
 | Moosling | klein (~1,15 m), großer Kopf, Rindenhaut, Kapuze aus Moos mit Zweigen | Ausdauer kommt 1,5-mal so schnell zurück |
 
-Lokal gilt immer die gewählte Rasse. Auf einem Server wird sie beim **ersten Betreten einer Welt** im Spielstand
-gespeichert und bleibt dort fest – wer in einer Welt schon einmal war, behält seine Rasse, auch wenn im Menü inzwischen
+Die Rasse wird beim **ersten Betreten einer Welt** im Spielstand gespeichert (allein wie auf einem Server) und bleibt dort fest – wer in einer Welt schon einmal war, behält seine Rasse, auch wenn im Menü inzwischen
 eine andere eingestellt ist. Spielstände von vor den Rassen sind Menschen.
 
 ### Fraktionen und Kampf
@@ -159,8 +177,7 @@ F2 oder Esc schließt sie wieder.
 ## Mit Freunden spielen
 
 **Spiel hosten** startet einen Server direkt im Spiel, du spielst selbst mit. Vorher wählst du eine gespeicherte
-Welt (die zuletzt gespielte steht oben) oder legst eine neue an – mit Namen und optional einem Seed
-(leer = zufällige Landschaft, gleicher Seed = gleiche Landschaft). Das Pausemenü (Esc) zeigt die
+Welt (dieselben wie unter Einzelspieler, siehe [Welten](#welten)) oder legst eine neue an. Das Pausemenü (Esc) zeigt die
 Adressen, die deine Freunde unter „Server“ eintragen:
 
 - **Internet (IPv6)**, z. B. `[2001:db8::1]:8172` – der einfachste Weg über das Internet, ohne NAT und
@@ -172,7 +189,7 @@ Adressen, die deine Freunde unter „Server“ eintragen:
 - Ohne beides: ein VPN wie Tailscale, dann die Tailscale-Adresse des Hosts eintragen.
 - Die Adresseingabe versteht `host`, `host:port`, `1.2.3.4:8172`, `2001:db8::1` und `[2001:db8::1]:8172`.
   Ohne Port gilt 8172.
-- Jede gehostete Welt bleibt erhalten (gefällte Bäume, Spielstände der Freunde), ein Ordner pro Welt:
+- Jede Welt bleibt erhalten (gefällte Bäume, Spielstände der Freunde), ein Ordner pro Welt:
   `~/.local/share/best3dgame/worlds/NAME` bzw. `%LOCALAPPDATA%\best3dgame\worlds\NAME`.
   Löschen oder Umbenennen geht dort direkt im Dateimanager (nicht, während die Welt gehostet wird).
 - Beendet der Host, wird gespeichert und alle anderen landen mit einer Meldung im Hauptmenü.
@@ -206,6 +223,9 @@ Spielerschlüssel liegen unter `~/.config/best3dgame/settings.txt` bzw. `%LOCALA
 ./build/linux-Release/best3dgame_server [--world NAME] [--port 8172] [--seed 1337] [--max-players 16] [--name "Mein Server"]
 ```
 
+- Eine neue Welt lässt sich mit `--mountains`, `--water`, `--trees`, `--weather`, `--day`, `--night` (je Stufe 0–3 wie
+  in der Tabelle unter [Welten](#welten)) einstellen, z. B. `--mountains 3 --water 3` für Hochgebirge mit See.
+
 - Welten liegen unter `worlds/NAME` neben dem Server-Programm (oder ein Pfad bei `--world`).
   Eine Welt enthält Seed, gefällte Bäume und die Spielstände (Position, Ausrüstung, Tasche) als Textdateien.
 - Konsolenbefehle: `status`, `save`, `kick <id|name>`, `quit`. Strg+C speichert und beendet ebenfalls.
@@ -237,9 +257,10 @@ npm start            # -> http://127.0.0.1:8190/
 
 ```text
 --connect HOST[:PORT]   direkt verbinden          --name NAME          Spielername
---host                  direkt ein Spiel hosten   --world NAME|PFAD    zu hostende Welt (Standard "gehostet")
---seed N                Seed für neue Welt        --host-menu          mit der Weltauswahl starten
---race RASSE            mensch/elf/orc/moosling   --page SEITE          Hauptmenü-Seite (mehrspieler, charakter, optionen)
+--host                  direkt ein Spiel hosten   --world NAME|PFAD    Welt allein spielen, mit --host hosten
+--seed N                Seed für neue Welt        --host-menu          mit der Weltauswahl (Hosten) starten
+--race RASSE            mensch/elf/orc/moosling   --page SEITE          Hauptmenü-Seite (einzelspieler, neue-welt,
+                                                  mehrspieler, charakter, optionen)
                                                   bzw. lokal mit Pausemenü (pause, pause-optionen) oder
                                                   Debug-Leiste (debug)
 --faction NAME          hainbund|eisenwacht|glutklan  --attack      zum Gegner drehen, ständig angreifen

@@ -4,6 +4,7 @@
 
 #include "world/Heightmap.h"
 #include "world/OcclusionMap.h"
+#include "world/WorldSettings.h"
 #include "math/Math.h"
 #include "renderer/MeshData.h"
 
@@ -31,7 +32,7 @@ public:
     static constexpr float kDetailHalfSize = 1280.0f;
     static constexpr float kDetailSpacing = 2.5f;
 
-    explicit Terrain(uint32_t seed);
+    explicit Terrain(uint32_t seed, const WorldSettings& settings = {});
 
     float heightAt(float x, float z) const;
     Vec3  normalAt(float x, float z, float eps = 0.5f) const;

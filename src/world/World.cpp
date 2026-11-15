@@ -16,10 +16,11 @@ std::vector<Occluder> crownsOf(std::span<const Tree> trees) {
 }
 } // namespace
 
-World::World(uint32_t seed, bool testLayout)
+World::World(uint32_t seed, const WorldSettings& settings, bool testLayout)
     : seed_(seed),
-      terrain_(seed),
-      trees_(testLayout ? placeTestTrees(terrain_) : placeTrees(terrain_, seed)),
+      settings_(settings),
+      terrain_(seed, settings),
+      trees_(testLayout ? placeTestTrees(terrain_) : placeTrees(terrain_, seed, settings.trees)),
       occlusion_(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, crownsOf(trees_)) {
     buildTreeGrid();
 }

@@ -26,11 +26,13 @@ float Pond::distanceTo(float x, float z) const { return std::hypot(x - centerX, 
 // ---------------------------------------------------------------------------
 // Terrain
 // ---------------------------------------------------------------------------
-Terrain::Terrain(uint32_t seed) : seed_(seed), heightmap_(seed) {
-    // Teich etwas vor dem Startpunkt (Spieler schaut anfangs nach -Z)
+Terrain::Terrain(uint32_t seed, const WorldSettings& settings)
+    : seed_(seed), heightmap_(seed, kMountainScale[settings.mountains % WorldSettings::kLevels]) {
+    // Teich etwas vor dem Startpunkt (Spieler schaut anfangs nach -Z); Größe nach der Welteinstellung "Wasser". Größere
+    // Teiche rücken mit der Mitte weiter weg, damit das Südufer ungefähr bleibt (Startpunkt, Lager)
+    pond_.radius = kPondRadius[settings.water % WorldSettings::kLevels];
     pond_.centerX = 4.0f;
-    pond_.centerZ = -32.0f;
-    pond_.radius = 13.0f;
+    pond_.centerZ = -32.0f - 1.22f * (pond_.radius - 13.0f);
     pondGround_ = baseHeight(pond_.centerX, pond_.centerZ);
     pond_.waterLevel = pondGround_ - kWaterBelowGround;
 }

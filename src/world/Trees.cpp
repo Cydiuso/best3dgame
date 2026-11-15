@@ -1,5 +1,6 @@
 #include "world/Trees.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "world/Terrain.h"
@@ -32,7 +33,22 @@ Tree makeTree(const Terrain& terrain, TreeType type, float x, float z, float sca
     return t;
 }
 
-std::vector<Tree> placeTrees(const Terrain& terrain, uint32_t seed) {
+namespace {
+// Wald je Stufe (WorldSettings::trees): Rauschschwellen für Waldstücke (darunter Lichtung), Dichte darin, Einzelbäume
+struct ForestDensity {
+    float clearing, forest, fill, scattered;
+    float chance(float density) const { return smoothstep(clearing, forest, density) * fill + scattered; }
+};
+constexpr ForestDensity kForestDensity[] = {
+    {0.50f, 0.68f, 0.55f, 0.02f}, // licht
+    {0.42f, 0.62f, 0.75f, 0.04f}, // normal (bisherige Welt)
+    {0.36f, 0.56f, 0.85f, 0.06f}, // dicht
+    {0.30f, 0.50f, 0.92f, 0.08f}, // Urwald
+};
+} // namespace
+
+std::vector<Tree> placeTrees(const Terrain& terrain, uint32_t seed, int density) {
+    const ForestDensity& forest = kForestDensity[std::clamp(density, 0, 3)];
     Random rng(seed);
     const Pond& pond = terrain.pond();
     const int cellsPerSide = (int)(2.0f * kForestHalfSize / kCellSize);
@@ -45,8 +61,7 @@ std::vector<Tree> placeTrees(const Terrain& terrain, uint32_t seed) {
             float roll = rng.uniform();
 
             // Waldstücke und Lichtungen über großflächiges Rauschen
-            float density = fbm(x * 0.01f, z * 0.01f, 3, seed + 100);
-            float chance = smoothstep(0.42f, 0.62f, density) * 0.75f + 0.04f;
+            float chance = forest.chance(fbm(x * 0.01f, z * 0.01f, 3, seed + 100));
             if (roll > chance) continue;
             if (x * x + z * z < kSpawnClearRadius * kSpawnClearRadius) continue;
             if (pond.distanceTo(x, z) < pond.maxRadius() + 5.0f) continue;
@@ -73,8 +88,7 @@ std::vector<Tree> placeTrees(const Terrain& terrain, uint32_t seed) {
             Random cell(((uint64_t)(uint32_t)cx << 32 | (uint32_t)cz) ^ ((uint64_t)seed << 20) ^ 0x7EE5u);
             const float x = cellX + cell.uniform() * kCellSize, z = cellZ + cell.uniform() * kCellSize;
             if (std::abs(x) < kForestHalfSize && std::abs(z) < kForestHalfSize) continue; // gehört zum Kern
-            const float density = fbm(x * 0.01f, z * 0.01f, 3, seed + 100);
-            const float chance = smoothstep(0.42f, 0.62f, density) * 0.75f + 0.04f;
+            const float chance = forest.chance(fbm(x * 0.01f, z * 0.01f, 3, seed + 100));
             if (cell.uniform() > chance) continue;
             if (terrain.heightAt(x, z) > kTreeLine || terrain.normalAt(x, z, 2.0f).y < kMaxSlopeNormalY) continue;
             const TreeType type =
@@ -83,8 +97,29 @@ std::vector<Tree> placeTrees(const Terrain& terrain, uint32_t seed) {
             const float rotation = cell.range(0.0f, 2.0f * kPi);
             const float variant = hashToUnit((int32_t)std::floor(x * 16.0f), (int32_t)std::floor(z * 16.0f), seed + 300);
             trees.push_back(makeTree(terrain, type, x, z, scale, rotation, variant));
-            if (trees.size() >= 65000) return trees; // Baum-Nummern sind im Netz uint16
         }
+    }
+    // Baum-Nummern sind im Netz uint16 (kMaxForestTrees): sehr dichter Wald (Urwald) kann mehr ergeben. Dann gleichmäßig
+    // übers Tal ausdünnen (nach einem Hash des Orts), statt die Liste abzuschneiden – sonst bliebe ein Rand kahl.
+    // Der Kern bleibt unberührt. Unter der Grenze (alle Standardwelten) ändert sich nichts.
+    constexpr size_t kMaxTrees = 65000;
+    if (trees.size() > kMaxTrees) {
+        const size_t core = (size_t)std::ranges::count_if(trees, [](const Tree& t) {
+            return std::abs(t.x) < kForestHalfSize && std::abs(t.z) < kForestHalfSize;
+        });
+        auto rank = [&](const Tree& t) {
+            return hashToUnit((int32_t)std::floor(t.x * 8.0f), (int32_t)std::floor(t.z * 8.0f), seed + 400);
+        };
+        std::vector<float> ranks;
+        for (size_t i = core; i < trees.size(); ++i) ranks.push_back(rank(trees[i]));
+        std::vector<float> sorted = ranks;
+        const size_t keep = kMaxTrees - core;
+        std::ranges::nth_element(sorted, sorted.begin() + (long)keep);
+        const float limit = sorted[keep]; // alles darunter bleibt
+        std::vector<Tree> kept(trees.begin(), trees.begin() + (long)core);
+        for (size_t i = core; i < trees.size() && kept.size() < kMaxTrees; ++i)
+            if (ranks[i - core] < limit) kept.push_back(trees[i]);
+        trees = std::move(kept);
     }
     return trees;
 }

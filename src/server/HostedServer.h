@@ -18,9 +18,11 @@ public:
     HostedServer& operator=(const HostedServer&) = delete;
     ~HostedServer() { stop(); }
 
-    // Öffnet die Welt (legt sie mit seed an, falls neu), erzeugt das Gelände und öffnet den Port – blockiert
-    // dafür kurz. Erst dann läuft der Server im Hintergrund. false + Fehlertext, z. B. wenn der Port belegt ist.
-    bool start(const std::filesystem::path& worldDir, uint32_t seed, const ServerConfig& config, std::string& error);
+    // Öffnet die Welt (legt sie mit seed und settings an, falls neu), erzeugt das Gelände und öffnet den Port –
+    // blockiert dafür kurz. Erst dann läuft der Server im Hintergrund. false + Fehlertext, z. B. wenn der Port belegt
+    // ist.
+    bool start(const std::filesystem::path& worldDir, uint32_t seed, const WorldSettings& settings,
+               const ServerConfig& config, std::string& error);
 
     // Speichert, meldet alle Spieler ab und wartet auf das Ende des Threads
     void stop();

@@ -13,6 +13,7 @@
 #include <csignal>
 #endif
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -66,7 +67,14 @@ void printUsage() {
     logInfo("Aufruf: best3dgame_server [--world NAME] [--port N] [--seed N] [--max-players N] [--name TEXT]");
     logInfo("  --world        Welt laden oder anlegen: Name (unter {}) oder Pfad (Standard \"{}\")",
             pathToUtf8(worldsDir()), kDefaultWorld);
-    logInfo("  --seed         Seed für eine neue Welt (Standard {}, wie im lokalen Spiel)", kDefaultSeed);
+    logInfo("  --seed         Seed für eine neue Welt (Standard {})", kDefaultSeed);
+    logInfo("  Einstellungen einer neuen Welt, je Stufe 0..3 (Standard in Klammern):");
+    logInfo("  --mountains    Berge: Hügelland, Mittelgebirge, (Gebirge), Hochgebirge");
+    logInfo("  --water        Wasser: kleiner Teich, (Teich), großer Teich, See");
+    logInfo("  --trees        Wald: licht, (normal), dicht, Urwald");
+    logInfo("  --weather      Wetter: (wechselhaft), meist sonnig, meist trüb, stürmisch");
+    logInfo("  --day          Tageslänge: 10, (15), 30, 60 min");
+    logInfo("  --night        Nachtlänge: 2, (5), 10, 15 min");
     logInfo("  --port         UDP-Port (Standard {})", kDefaultPort);
     logInfo("  --max-players  1..{} (Standard 16)", kMaxPlayers);
     logInfo("  --name         Name des Servers");
@@ -81,8 +89,10 @@ void listWorlds() {
     }
     logInfo("Welten in {}:", pathToUtf8(worldsDir()));
     for (const WorldInfo& w : worlds)
-        logInfo("  {:<20} Seed {:<11} {} Spieler   angelegt {}   zuletzt gespielt {}", pathToUtf8(w.dir.filename()),
-                w.seed, w.players, w.created, w.lastPlayed.empty() ? "nie" : w.lastPlayed);
+        logInfo("  {:<20} Seed {:<11} {} Spieler   angelegt {}   zuletzt gespielt {}   {}, {}, Wald {}, {}",
+                pathToUtf8(w.dir.filename()), w.seed, w.players, w.created, w.lastPlayed.empty() ? "nie" : w.lastPlayed,
+                mountainsName(w.settings.mountains), waterName(w.settings.water), treesName(w.settings.trees),
+                weatherName(w.settings.weather));
 }
 
 } // namespace
@@ -97,6 +107,11 @@ int main() {
     ServerConfig config;
     std::string world = kDefaultWorld;
     std::optional<uint32_t> seed;
+    WorldSettings settings;
+    bool settingsGiven = false;
+    const std::pair<const char*, uint8_t*> settingOptions[] = {
+        {"--mountains", &settings.mountains}, {"--water", &settings.water}, {"--trees", &settings.trees},
+        {"--weather", &settings.weather},     {"--day", &settings.day},     {"--night", &settings.night}};
     const std::vector<std::string> args = utf8Arguments();
     const int argc = (int)args.size();
     auto arg = [&](int i) { return i < argc ? args[i].c_str() : ""; };
@@ -117,6 +132,15 @@ int main() {
             }
         } else if (strcmp(a, "--seed") == 0) {
             seed = (uint32_t)strtoul(arg(++i), nullptr, 10);
+        } else if (auto o = std::ranges::find_if(settingOptions, [&](const auto& s) { return strcmp(a, s.first) == 0; });
+                   o != std::end(settingOptions)) {
+            const int level = atoi(arg(++i));
+            if (level < 0 || level >= WorldSettings::kLevels) {
+                logInfo("{} braucht eine Stufe 0..{}.", a, WorldSettings::kLevels - 1);
+                return 1;
+            }
+            *o->second = (uint8_t)level;
+            settingsGiven = true;
         } else if (strcmp(a, "--max-players") == 0) {
             config.maxPlayers = atoi(arg(++i));
         } else if (strcmp(a, "--name") == 0) {
@@ -136,7 +160,7 @@ int main() {
 
     WorldStore store;
     std::string error;
-    if (!store.open(worldPath(world), seed.value_or(kDefaultSeed), error)) {
+    if (!store.open(worldPath(world), seed.value_or(kDefaultSeed), settings, error)) {
         logInfo("FEHLER: {}", error);
         return 1;
     }
@@ -145,6 +169,8 @@ int main() {
     } else {
         logInfo("Welt \"{}\" geladen (Seed {}, angelegt {}, {} Spieler).", world, store.seed(), store.info().created,
                 store.info().players);
+        if (settingsGiven && !(settings == store.settings()))
+            logInfo("Hinweis: die Welteinstellungen gelten nur für neue Welten, \"{}\" behält ihre gespeicherten.", world);
         if (seed && *seed != store.seed())
             logInfo("Hinweis: --seed {} wird ignoriert, die Welt hat bereits Seed {}. Für eine neue Welt einen "
                     "anderen Namen mit --world angeben.",

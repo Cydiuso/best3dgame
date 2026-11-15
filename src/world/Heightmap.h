@@ -29,7 +29,8 @@ public:
     static constexpr float kHalfExtent = 0.5f * kCells * kSpacing; // reicht von -8192 bis +8192 m
     static constexpr float kCoreRadius = 250.0f;  // bis hierhin trägt die Karte nichts bei
 
-    explicit Heightmap(uint32_t seed);
+    // mountainScale: Faktor auf die Berghöhe (WorldSettings, 1 = Standard)
+    explicit Heightmap(uint32_t seed, float mountainScale = 1.0f);
 
     // Beitrag der Karte zur Geländehöhe bei (x, z) in m (außerhalb der Karte: Randwert)
     float heightAt(float x, float z) const;
@@ -41,5 +42,6 @@ private:
     float at(int ix, int iz) const;
 
     uint32_t           seed_;
+    float              mountainScale_;
     std::vector<float> values_;
 };

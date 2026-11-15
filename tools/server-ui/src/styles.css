@@ -480,3 +480,12 @@ button.small {
     font-size: 12px;
     overflow-wrap: anywhere;
 }
+
+/* Mehrere Felder nebeneinander, die bei wenig Platz umbrechen (Welteinstellungen) */
+.row.wrap {
+    flex-wrap: wrap;
+}
+
+.row.wrap > .field {
+    flex: 1 1 30%;
+}

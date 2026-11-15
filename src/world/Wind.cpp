@@ -62,14 +62,15 @@ double positiveMod(double v, double m) {
 
 } // namespace
 
-float weatherWind(double serverSeconds, uint32_t seed) {
-    // Meist eine leichte bis frische Brise (Mitte ~0,3), selten Flaute oder Sturm
+float weatherWind(double serverSeconds, uint32_t seed, int weather) {
+    // Meist eine leichte bis frische Brise (Mitte ~0,3), selten Flaute oder Sturm; "stürmisch": meist kräftig
     const float w = smoothHash(serverSeconds, kStrengthPeriod, seed + 4242);
+    if (weather == 3) return std::clamp(0.35f + 0.65f * std::pow(w, 0.8f), 0.0f, 1.0f);
     return std::clamp(0.05f + 0.95f * std::pow(w, 1.8f), 0.0f, 1.0f);
 }
 
 float windStrength(const WorldClock& clock, double serverSeconds, uint32_t seed) {
-    return clock.wind >= 0.0f ? clock.wind : weatherWind(serverSeconds, seed);
+    return clock.wind >= 0.0f ? clock.wind : weatherWind(serverSeconds, seed, clock.weather);
 }
 
 Vec3 windDirection(double serverSeconds, uint32_t seed, bool slowOnly) {

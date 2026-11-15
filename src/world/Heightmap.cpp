@@ -112,7 +112,8 @@ float cubic(float p0, float p1, float p2, float p3, float t) { // Catmull-Rom
 
 } // namespace
 
-Heightmap::Heightmap(uint32_t seed) : seed_(seed), values_((size_t)kCells * kCells) {
+Heightmap::Heightmap(uint32_t seed, float mountainScale)
+    : seed_(seed), mountainScale_(mountainScale), values_((size_t)kCells * kCells) {
     // Zeilenweise auf alle Kerne verteilt (das Ergebnis hängt nicht davon ab, wer welche Zeile rechnet)
     const int threads = (int)std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
     std::vector<std::thread> pool;
@@ -131,7 +132,8 @@ float Heightmap::formula(float x, float z) const {
     if (r < kCoreRadius) return 0.0f;
 
     // Vorhügel im Tal: ein paar zehn Meter, erst ab dem Kern
-    const float foothills = (fbm(x / 380.0f, z / 380.0f, 4, seed_ + 501) - 0.5f) * 80.0f * smoothstep(kCoreRadius, 700.0f, r);
+    const float foothills = (fbm(x / 380.0f, z / 380.0f, 4, seed_ + 501) - 0.5f) * 80.0f * std::min(mountainScale_, 1.0f)
+                            * smoothstep(kCoreRadius, 700.0f, r);
 
     // Talrand: wo die Berge beginnen, schwankt um 900 m (mal Bucht, mal vorspringender Rücken)
     const float edge = 900.0f + 500.0f * (valueNoise(x / 900.0f, z / 900.0f, seed_ + 502) - 0.5f);
@@ -148,7 +150,8 @@ float Heightmap::formula(float x, float z) const {
     const float ranges = 0.6f + 0.8f * fbm(x / 8000.0f, z / 8000.0f, 2, seed_ + 504);
     const float shape = std::clamp(0.75f * ridges + 0.4f * eroded - 0.2f, 0.0f, 1.2f);
     // Höherer Exponent: breitere, ruhigere Füße und schärfere, steilere Gipfel
-    const float peaks = std::pow(shape, 2.5f) * 2900.0f * ranges;
+    // Welteinstellung "Berge" skaliert die Gipfel (die feineren Formen folgen über rugged)
+    const float peaks = std::pow(shape, 2.5f) * 2900.0f * ranges * mountainScale_;
     // Der Fuß steigt mit der Entfernung an: hinten liegen die Täler höher, die Ketten wirken gestaffelt
     const float base = 80.0f + 220.0f * smoothstep(1000.0f, 6000.0f, r);
 

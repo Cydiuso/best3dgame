@@ -12,8 +12,9 @@
 // Optionen:
 //   --connect HOST[:PORT] direkt mit einem Server verbinden
 //   --host                direkt ein Spiel hosten (Freunde verbinden sich mit dieser Adresse, Port 8172)
-//   --world NAME|PFAD     mit --host: diese Welt hosten (Standard "gehostet"); im Menü: "Spiel hosten ..."
-//   --seed N              mit --host: Seed, falls die Welt neu angelegt wird (Standard 1337)
+//   --world NAME|PFAD     diese Welt allein spielen (Einzelspieler mit Spielstand), mit --host hosten (Standard
+//                         "gehostet"); im Menü: Einzelspieler bzw. "Spiel hosten ..."
+//   --seed N              Seed, falls die Welt neu angelegt wird (Standard 1337)
 //   --name NAME           Spielername
 //   --race RASSE          mensch, elf, orc, moosling: Rasse für neue Charaktere (sonst die im Hauptmenü gewählte)
 //   --faction NAME        Fraktion: hainbund, eisenwacht, glutklan (sonst die im Hauptmenü gewählte)

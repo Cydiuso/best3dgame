@@ -40,6 +40,9 @@ const kMaxPlayers = 32;
 const kMaxWorldNameBytes = 24;
 const kMaxServerNameBytes = 64;
 const kMaxSeed = 0xffffffff;
+// Einstellungen einer neuen Welt: Server-Option --<key> mit Stufe 0..3 (WorldSettings in src/world/WorldSettings.h);
+// gleiche Liste in src/components/ServerForm.jsx (dort mit Namen der Stufen)
+const kWorldSettings = ['mountains', 'water', 'trees', 'weather', 'day', 'night'];
 const kMaxLogLines = 2000;
 const kStopTimeoutMs = 20000; // so lange darf der Server zum Speichern brauchen, danach wird er hart beendet
 
@@ -159,7 +162,9 @@ async function listWorlds(dir) {
             // "JJJJ-MM-TT hh:mm:ss" lässt sich als Text vergleichen
             if (player?.lastSeen && player.lastSeen > lastPlayed) lastPlayed = player.lastSeen;
         }
-        worlds.push({ name: entry.name, seed: Number(values.seed), created: values.created ?? '', players, lastPlayed });
+        const settings = {};
+        for (const key of kWorldSettings) if (/^[0-3]$/.test(values[key] ?? '')) settings[key] = Number(values[key]);
+        worlds.push({ name: entry.name, seed: Number(values.seed), settings, created: values.created ?? '', players, lastPlayed });
     }
     worlds.sort((a, b) => (a.lastPlayed !== b.lastPlayed ? (a.lastPlayed < b.lastPlayed ? 1 : -1) : a.name.localeCompare(b.name)));
     return worlds;
@@ -313,7 +318,14 @@ async function buildLaunch(input, binary) {
     const existing = worlds.find((w) => (isWindows ? w.name.toLowerCase() === world.toLowerCase() : w.name === world));
 
     let seed = null;
+    const settingArgs = [];
     if (newWorld) {
+        for (const key of kWorldSettings) {
+            const level = input.settings?.[key];
+            if (level === undefined) continue; // Standard des Servers
+            if (!Number.isInteger(level) || level < 0 || level > 3) throw new Error(`Ungültige Welteinstellung ${key}.`);
+            settingArgs.push(`--${key}`, String(level));
+        }
         const error = checkWorldName(world);
         if (error) throw new Error(error);
         if (existing) throw new Error(`Die Welt "${existing.name}" gibt es schon – oben auswählen oder anderen Namen nehmen.`);
@@ -339,7 +351,7 @@ async function buildLaunch(input, binary) {
     // Ohne eigenen Weltordner reicht der Name (der Server sucht ihn in worlds/ neben sich), sonst der volle Pfad
     const worldArg = options.worlds ? path.join(dir, worldName) : worldName;
     const args = ['--world', worldArg, '--port', String(port), '--max-players', String(maxPlayers)];
-    if (seed !== null) args.push('--seed', String(seed));
+    if (seed !== null) args.push('--seed', String(seed), ...settingArgs);
     if (name) args.push('--name', name);
     return { args, config: { world: worldName, newWorld, seed: seed ?? existing.seed, port, maxPlayers, name } };
 }

@@ -33,7 +33,7 @@ constexpr int   kWindGustCells = 64;     // Muster wiederholt sich nach 64 Zelle
 constexpr float kWindGustPeriod = kWindGustCell * (float)kWindGustCells;
 
 // Stärke aus dem Wetter, 0..1
-float weatherWind(double serverSeconds, uint32_t seed);
+float weatherWind(double serverSeconds, uint32_t seed, int weather = 0); // weather: WorldSettings::weather
 // Stärke, die gerade gilt: die feste aus der Debug-Leiste oder das Wetter
 float windStrength(const WorldClock& clock, double serverSeconds, uint32_t seed);
 // Windgeschwindigkeit am Boden zur Stärke (m/s): 0 -> 1 m/s, 0,3 -> ~5 m/s (Brise), 1 -> 18 m/s (Sturm)

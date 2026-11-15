@@ -137,7 +137,7 @@ int Game::run(const GameOptions& options) {
                              .clouds = cloudQuality_, .shafts = shafts_,
                              .vsync = options.vsync && vsync_});
     msaa_ = renderer_.msaaSamples();
-    loadWorld(kLocalSeed, options.testWorld); // Hintergrund fürs Menü und lokales Spiel
+    loadWorld(kLocalSeed, {}, options.testWorld); // Hintergrund fürs Menü und lokales Spiel
     // Testläufe zeigen im Menü immer dieselben Orte (Vorher/Nachher vergleichbar), sonst jedes Mal andere
     if (options.maxFrames == 0) menuRandom_ = Random(std::random_device{}());
     // Testläufe sind stumm (laufen nebenher), außer mit --sound; --audio-out nimmt stattdessen auf
@@ -160,16 +160,12 @@ int Game::run(const GameOptions& options) {
     }
     else if (options.menuPage == "pause-optionen") openPauseOptions_ = true;
     else if (options.menuPage == "debug") openDebugPanel_ = true;
-    else if (options.menuPage != "pause" && !options.menuPage.empty())
-        logInfo("Unbekannte Seite \"{}\" - erlaubt: mehrspieler, charakter, optionen(-anzeige/-steuerung), pause, pause-optionen, "
-                "debug", options.menuPage);
+    else if (options.menuPage != "pause" && options.menuPage != "einzelspieler" && options.menuPage != "neue-welt" &&
+             !options.menuPage.empty())
+        logInfo("Unbekannte Seite \"{}\" - erlaubt: einzelspieler, neue-welt, mehrspieler, charakter, "
+                "optionen(-anzeige/-steuerung), pause, pause-optionen, debug", options.menuPage);
     // Tageszeit: --time/--moon für Testläufe, sonst Vormittag bei Vollmond
-    if (options.timeHours >= 0 || options.moonPhase >= 0)
-        clock_ = clockAtHours(options.timeHours >= 0 ? options.timeHours : clock_.hours(),
-                              options.moonPhase >= 0 ? options.moonPhase : clock_.moonPhase);
-    if (options.clouds >= -1) clock_.clouds = options.clouds < 0 ? -1.0f : std::min(options.clouds, 1.0f);
-    if (options.cirrus >= -1) clock_.cirrus = options.cirrus < 0 ? -1.0f : std::min(options.cirrus, 1.0f);
-    if (options.wind >= -1) clock_.wind = options.wind < 0 ? -1.0f : std::min(options.wind, 1.0f);
+    applyClockOptions(clock_);
     localClock_ = clock_;
     clockPending_ = options.timeHours >= 0 || options.moonPhase >= 0 || options.clouds >= -1 || options.cirrus >= -1 ||
                     options.wind >= -1;
@@ -177,10 +173,18 @@ int Game::run(const GameOptions& options) {
     const bool pausePage = options.menuPage.starts_with("pause") || options.menuPage == "debug";
 
     // Startbildschirm: Testläufe ohne --menu spielen direkt lokal (wie früher)
-    if (options.hostMenu) openHostMenu();
-    else if (options.host)
+    if (options.hostMenu) openWorlds(WorldsPurpose::Host);
+    else if (options.menuPage == "einzelspieler") openWorlds(WorldsPurpose::Singleplayer);
+    else if (options.menuPage == "neue-welt") {
+        openWorlds(WorldsPurpose::Singleplayer);
+        openNewWorld();
+    } else if (options.host)
         startHosting(hostWorldPath(options.hostWorld.empty() ? kDefaultHostWorld : options.hostWorld),
                      options.seed.value_or(kLocalSeed));
+    else if (!options.hostWorld.empty() && options.connectAddress.empty()) { // --world ohne --host: Einzelspieler
+        const std::filesystem::path dir = hostWorldPath(options.hostWorld);
+        startLocal(&dir, options.seed.value_or(kLocalSeed));
+    }
     else if (!options.connectAddress.empty()) startOnline(addressInput_);
     else if (options.viewer) {
         openViewer();
@@ -245,7 +249,8 @@ int Game::run(const GameOptions& options) {
         advanceClouds(clock_, serverTime, worldSeed_, dt); // wie der Server, bis der nächste Snapshot sie stellt
         const Wind wind = wind_.at(clock_, serverTime);
 
-        if (screen_ == Screen::MainMenu || screen_ == Screen::HostWorlds || screen_ == Screen::Connecting)
+        if (screen_ == Screen::MainMenu || screen_ == Screen::Worlds || screen_ == Screen::NewWorld ||
+            screen_ == Screen::Connecting)
             updateMenuSpot(); // vor den Menüs: die Abblende liegt unter der Oberfläche
         Camera camera = menuCamera();
         torchFlames_.clear();
@@ -254,8 +259,11 @@ int Game::run(const GameOptions& options) {
         case Screen::MainMenu:
             drawMainMenu();
             break;
-        case Screen::HostWorlds:
-            drawHostMenu();
+        case Screen::Worlds:
+            drawWorldsMenu();
+            break;
+        case Screen::NewWorld:
+            drawNewWorldMenu();
             break;
         case Screen::Connecting:
             drawConnecting();
@@ -398,6 +406,8 @@ int Game::run(const GameOptions& options) {
                     net_.pingMs());
         net_.disconnect();
     }
+    saveLocal();
+    localStore_.reset();
     host_.stop();
     saveSettings();
     audio_.shutdown();
@@ -415,11 +425,12 @@ int Game::run(const GameOptions& options) {
 // ---------------------------------------------------------------------------
 // Sitzungen
 // ---------------------------------------------------------------------------
-void Game::loadWorld(uint32_t seed, bool testLayout) {
-    if (world_ && worldSeed_ == seed && worldIsTest_ == testLayout) return;
+void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayout) {
+    if (world_ && worldSeed_ == seed && worldSettings_ == settings && worldIsTest_ == testLayout) return;
     Clock loadClock;
-    world_ = std::make_unique<World>(seed, testLayout);
+    world_ = std::make_unique<World>(seed, settings, testLayout);
     worldSeed_ = seed;
+    worldSettings_ = settings;
     wind_.reset(seed);
     worldIsTest_ = testLayout;
     TerrainData terrain = world_->buildTerrainData();
@@ -443,22 +454,62 @@ void Game::loadWorld(uint32_t seed, bool testLayout) {
             props.triangleCount(), Terrain::kHalfSize / 1000.0f, loadClock.tick() * 1000.0f);
 }
 
-void Game::startLocal() {
-    loadWorld(kLocalSeed, options_.testWorld);
-    // Start im Lager der eigenen Fraktion (mit --pos dort, wo angegeben)
-    player_.reset(options_.hasSpawn ? spawnPlayerState(*world_, options_.spawnX, options_.spawnZ,
-                                                       radians(options_.yawDegrees), radians(options_.pitchDegrees))
-                                    : campStart(faction_),
-                  false);
-    player_.setRace(race_); // lokal gibt es keinen Spielstand: immer die im Menü gewählte Rasse
-    inventory_.reset(starterInventory(), false);
+void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew, const WorldSettings& settings) {
+    menuMessage_.clear();
+    if (nameInput_.empty()) nameInput_ = systemPlayerName();
+    // Gespeicherte Welt öffnen (sperrt sie: solange spielt sie niemand sonst, auch kein Server)
+    localStore_.reset();
+    uint32_t seed = kLocalSeed;
+    WorldSettings worldSettings;
+    std::optional<PlayerRecord> record;
+    if (worldDir) {
+        auto store = std::make_unique<WorldStore>();
+        std::string error;
+        if (!store->open(*worldDir, seedIfNew, settings, error)) {
+            menuMessage_ = std::format("Die Welt lässt sich nicht öffnen: {}", error);
+            menuMessageIsError_ = true;
+            return;
+        }
+        seed = store->seed();
+        worldSettings = store->settings();
+        record = store->loadPlayer(playerKey_);
+        localStore_ = std::move(store);
+    }
+    loadWorld(seed, worldSettings, options_.testWorld);
+
+    // Startpunkt: --pos, sonst die gespeicherte Position (bei gleicher Fraktion, wie online), sonst das Lager
+    PlayerState spawn = campStart(faction_);
+    if (options_.hasSpawn)
+        spawn = spawnPlayerState(*world_, options_.spawnX, options_.spawnZ, radians(options_.yawDegrees),
+                                 radians(options_.pitchDegrees));
+    else if (record && record->hasPosition && record->faction == faction_) {
+        Vec3 p = record->feet;
+        world_->resolveCollision(p, 0.5f);
+        spawn = spawnPlayerState(*world_, p.x, p.z, record->yaw);
+    }
+    player_.reset(spawn, false);
+    // Die Rasse gehört zum Spielstand (wie online): wer schon in dieser Welt war, bleibt, was er war
+    player_.setRace(record ? record->race : race_);
+    inventory_.reset(record ? record->inventory : starterInventory(), false);
+    localEarlierPlay_ = record ? record->playSeconds : 0.0;
+    localFirstSeen_ = record && !record->firstSeen.empty() ? record->firstSeen : localTimestamp();
     applyEquipOption();
     character_.reset();
     remotes_.clear();
     notices_.clear();
     forest_.reset(world_->trees().size());
+    if (localStore_) // gefällte Bäume wachsen dort weiter nach, wo sie beim letzten Mal standen
+        for (const Forest::FelledTree& f : localStore_->loadForest(world_->trees().size()))
+            forest_.restoreFelled(f.tree, f.regrowIn, now_);
     treeFx_.clear();
     forestShown_ = forest_.revision();
+    // Uhr: gespeicherte Tageszeit und Wetter der Welt; Testoptionen (--time ...) gelten darüber
+    if (localStore_) {
+        localClock_ = localStore_->loadClock();
+        applyClockOptions(localClock_);
+    }
+    localClock_.setWorld(worldSettings);
+    clock_ = localClock_;
     swing_ = -1;
     mode_ = Mode::Local;
     combatFx_.clear();
@@ -471,10 +522,50 @@ void Game::startLocal() {
     lastHealth_.clear();
     startLocalNpc();
     screen_ = Screen::Playing;
-    playingSince_ = time_;
+    playingSince_ = localSavedAt_ = time_;
+    if (localStore_ && !record) saveLocal(); // neue Welt bzw. neu in dieser Welt: gleich anlegen
     if (!options_.showMenu) window_.setMouseCaptured(true); // --menu: Testläufe zeigen das Pausemenü
     if (options_.character) openCharacter();
-    window_.setTitle("best3dgame  —  Lokales Spiel");
+    const std::string title = localStore_ ? std::format("best3dgame  —  {}", worldDisplayName(localStore_->dir()))
+                                          : std::string("best3dgame  —  Lokales Spiel");
+    window_.setTitle(title.c_str());
+    if (localStore_)
+        logInfo("Einzelspieler-Welt \"{}\" (Seed {}): {}", worldDisplayName(localStore_->dir()), seed,
+                record ? std::format("Spielstand geladen, Position ({:.0f}, {:.0f})", spawn.feet.x, spawn.feet.z)
+                       : std::string("neu in dieser Welt"));
+}
+
+void Game::applyClockOptions(WorldClock& clock) const {
+    const GameOptions& o = options_;
+    if (o.timeHours >= 0 || o.moonPhase >= 0)
+        clock = clockAtHours(o.timeHours >= 0 ? o.timeHours : clock.hours(), o.moonPhase >= 0 ? o.moonPhase : clock.moonPhase,
+                             clock);
+    if (o.clouds >= -1) clock.clouds = o.clouds < 0 ? -1.0f : std::min(o.clouds, 1.0f);
+    if (o.cirrus >= -1) clock.cirrus = o.cirrus < 0 ? -1.0f : std::min(o.cirrus, 1.0f);
+    if (o.wind >= -1) clock.wind = o.wind < 0 ? -1.0f : std::min(o.wind, 1.0f);
+}
+
+void Game::saveLocal() {
+    if (!localStore_ || mode_ != Mode::Local) return;
+    const PlayerState& s = player_.state();
+    const PlayerRecord record{
+        .name = nameInput_,
+        .race = player_.race(),
+        .faction = faction_,
+        .hasPosition = true,
+        .feet = s.feet,
+        .yaw = s.yaw,
+        .inventory = inventory_.view(),
+        .playSeconds = localEarlierPlay_ + (time_ - playingSince_),
+        .firstSeen = localFirstSeen_,
+        .lastSeen = localTimestamp(),
+    };
+    std::string error;
+    bool ok = localStore_->savePlayer(playerKey_, record, error);
+    ok = ok && localStore_->saveForest(forest_.felledTrees(now_), world_->trees().size(), error);
+    ok = ok && localStore_->saveClock(localClock_, error);
+    if (!ok) logInfo("FEHLER beim Speichern der Welt: {}", error);
+    localSavedAt_ = time_;
 }
 
 void Game::startOnline(const std::string& address) {
@@ -493,18 +584,30 @@ void Game::startOnline(const std::string& address) {
     screen_ = Screen::Connecting;
 }
 
-void Game::openHostMenu() {
+void Game::openWorlds(WorldsPurpose purpose) {
     menuMessage_.clear();
-    hostWorlds_ = WorldStore::list(hostedWorldsDir());
+    worldsPurpose_ = purpose;
+    worlds_ = WorldStore::list(hostedWorldsDir());
     // Zuletzt gespielte zuerst (Zeitstempel sind als Text sortierbar), nie gespielte danach nach Namen
-    std::ranges::stable_sort(hostWorlds_, std::ranges::greater{}, &WorldInfo::lastPlayed);
-    hostWorldsPage_ = 0;
-    newWorldName_.clear();
-    newWorldSeed_.clear();
-    screen_ = Screen::HostWorlds; // Fokus springt auf die erste Zeile: die zuletzt gespielte Welt
+    std::ranges::stable_sort(worlds_, std::ranges::greater{}, &WorldInfo::lastPlayed);
+    worldsPage_ = 0;
+    screen_ = Screen::Worlds; // Fokus springt auf die erste Zeile: die zuletzt gespielte Welt
 }
 
-void Game::hostNewWorld() {
+void Game::openNewWorld() {
+    menuMessage_.clear();
+    newWorldName_.clear();
+    newWorldSeed_.clear();
+    newWorldSettings_ = {};
+    screen_ = Screen::NewWorld;
+}
+
+void Game::playWorld(const WorldInfo& world) {
+    if (worldsPurpose_ == WorldsPurpose::Host) startHosting(world.dir, world.seed);
+    else startLocal(&world.dir);
+}
+
+void Game::createWorld() {
     const std::string name(trimmed(newWorldName_));
     std::string error;
     uint32_t seed = 0;
@@ -512,17 +615,18 @@ void Game::hostNewWorld() {
     if (!checkWorldName(name, error)) {
         menuMessage_ = error;
     } else if (std::error_code ec; std::filesystem::exists(dir, ec)) {
-        menuMessage_ = std::format("Die Welt \"{}\" gibt es schon - oben auswählen oder anderen Namen nehmen.", name);
+        menuMessage_ = std::format("Die Welt \"{}\" gibt es schon - anderen Namen nehmen oder in der Liste wählen.", name);
     } else if (!parseSeed(newWorldSeed_, seed)) {
         menuMessage_ = "Der Seed muss eine Zahl von 0 bis 4294967295 sein (leer = zufällig).";
     } else {
-        startHosting(dir, seed);
+        if (worldsPurpose_ == WorldsPurpose::Host) startHosting(dir, seed, newWorldSettings_);
+        else startLocal(&dir, seed, newWorldSettings_);
         return;
     }
     menuMessageIsError_ = true;
 }
 
-void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNew) {
+void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNew, const WorldSettings& settings) {
     menuMessage_.clear();
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
 
@@ -536,7 +640,7 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
     };
     // Gefällte Bäume und die Spielstände der Freunde bleiben in der Welt gespeichert
     std::string error;
-    if (!host_.start(worldDir, seedIfNew, config, error)) {
+    if (!host_.start(worldDir, seedIfNew, settings, config, error)) {
         menuMessage_ = std::format("Hosten nicht möglich: {}", error);
         menuMessageIsError_ = true;
         return;
@@ -549,6 +653,8 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
 }
 
 void Game::leaveSession(std::string message, bool isError) {
+    saveLocal(); // Einzelspieler: Spielstand sichern und die Welt freigeben
+    localStore_.reset();
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
     host_.stop(); // nach dem Abmelden: speichert und schickt die übrigen Spieler mit einer Meldung weg
     remotes_.clear();
@@ -576,7 +682,7 @@ void Game::updateNetwork(double now) {
 
     for (ServerMessage& message : messages) {
         if (auto* welcome = std::get_if<WelcomeMsg>(&message)) {
-            loadWorld(welcome->worldSeed);
+            loadWorld(welcome->worldSeed, welcome->world);
             PlayerState spawn = welcome->spawn;
             if (options_.hasSpawn) spawn.pitch = radians(options_.pitchDegrees);
             player_.reset(spawn, true);
@@ -698,7 +804,7 @@ void Game::updatePlaying(float dt, double now) {
     if (clockPending_ && mode_ == Mode::Online && inventory_.hasServerState()) {
         clockPending_ = false;
         const WorldClock wanted = clockAtHours(options_.timeHours >= 0 ? options_.timeHours : clock_.hours(),
-                                               options_.moonPhase >= 0 ? options_.moonPhase : clock_.moonPhase);
+                                               options_.moonPhase >= 0 ? options_.moonPhase : clock_.moonPhase, clock_);
         if (options_.timeHours >= 0) setClockTime(wanted.time);
         if (options_.moonPhase >= 0) setMoonPhase(wanted.moonPhase);
         if (options_.clouds >= -1) setClouds(options_.clouds);
@@ -934,7 +1040,7 @@ void Game::toggleCameraInfo() {
 }
 
 void Game::setClockTime(float time) {
-    clock_.time = std::clamp(time, 0.0f, kCycleSeconds - 0.01f);
+    clock_.time = std::clamp(time, 0.0f, clock_.cycleSeconds() - 0.01f);
     if (mode_ == Mode::Local) {
         localClock_.time = clock_.time;
         return;
@@ -996,7 +1102,7 @@ void Game::toggleClockStopped() {
 
 void Game::sendClockDebug() {
     if (mode_ != Mode::Online || now_ - lastClockSend_ < 0.1) return; // beim Ziehen nicht jedes Frame
-    if (pendingTime_ >= 0 && inventory_.debugTime((uint16_t)std::lround(pendingTime_ / kCycleSeconds * 65535.0f))) {
+    if (pendingTime_ >= 0 && inventory_.debugTime((uint16_t)std::lround(pendingTime_ / clock_.cycleSeconds() * 65535.0f))) {
         pendingTime_ = -1;
         lastClockSend_ = now_;
     }
@@ -1046,6 +1152,8 @@ void Game::sendLocalPlayerList() {
 }
 
 void Game::updateLocalWorld(float dt) {
+    constexpr float kAutosaveSeconds = 60.0f; // wie der Server
+    if (localStore_ && time_ - localSavedAt_ >= kAutosaveSeconds) saveLocal();
     localAccumulator_ = std::min(localAccumulator_ + dt, 8 * kTickDt); // nach Hängern nicht ewig nachholen
     while (localAccumulator_ >= kTickDt) {
         localAccumulator_ -= kTickDt;

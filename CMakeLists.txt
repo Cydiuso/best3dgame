@@ -141,6 +141,7 @@ set(COMMON_SOURCES
   src/world/Trees.h
   src/world/World.cpp
   src/world/World.h
+  src/world/WorldSettings.h
 
   src/net/Protocol.cpp
   src/net/Protocol.h

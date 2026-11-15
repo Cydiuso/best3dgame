@@ -100,7 +100,10 @@ public:
     int run(const GameOptions& options);
 
 private:
-    enum class Screen { MainMenu, HostWorlds, Connecting, Playing, Viewer };
+    enum class Screen { MainMenu, Worlds, NewWorld, Connecting, Playing, Viewer };
+    // Wofür die Weltauswahl gerade gezeigt wird: Einzelspieler (lokal mit Spielstand) oder Spiel hosten. Beide nutzen
+    // dieselben Welten (hostedWorldsDir in Game.cpp) – eine Einzelspieler-Welt lässt sich also auch hosten.
+    enum class WorldsPurpose { Singleplayer, Host };
     enum class Mode { Local, Online };
     // Seite rechts neben der Leiste im Hauptmenü
     enum class MenuPage { None, Multiplayer, Character, Options };
@@ -131,13 +134,21 @@ private:
     };
 
     // Sitzungen
-    void loadWorld(uint32_t seed, bool testLayout = false); // testLayout: Testwelt (nur lokal, --testwelt)
-    void startLocal();
+    // testLayout: Testwelt (nur lokal, --testwelt)
+    void loadWorld(uint32_t seed, const WorldSettings& settings = {}, bool testLayout = false);
+    // Lokal spielen: mit worldDir in dieser gespeicherten Welt (legt sie mit seedIfNew/settings an, falls neu; lädt
+    // und speichert Wald, Uhr und die eigene Figur), ohne in einer Welt ohne Spielstand (Testläufe)
+    void startLocal(const std::filesystem::path* worldDir = nullptr, uint32_t seedIfNew = 0,
+                    const WorldSettings& settings = {});
+    void saveLocal(); // Spielstand der lokalen Welt schreiben (nichts ohne Spielstand)
+    void applyClockOptions(WorldClock& clock) const; // --time, --moon, --clouds, --cirrus, --wind
     void startOnline(const std::string& address);
-    void openHostMenu(); // Weltauswahl zeigen (liest die gespeicherten Welten)
-    void hostNewWorld(); // Welt aus den Eingabefeldern der Weltauswahl anlegen und hosten
-    // Server im Spiel mit dieser Welt starten (legt sie mit seedIfNew an, falls neu) und selbst beitreten
-    void startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNew);
+    void openWorlds(WorldsPurpose purpose); // Weltauswahl zeigen (liest die gespeicherten Welten)
+    void openNewWorld();                    // Seite "Neue Welt" mit Standardwerten
+    void playWorld(const WorldInfo& world); // gewählte Welt spielen bzw. hosten (je nach worldsPurpose_)
+    void createWorld();                     // Welt aus den Eingaben von "Neue Welt" anlegen und spielen/hosten
+    // Server im Spiel mit dieser Welt starten (legt sie mit seedIfNew und settings an, falls neu) und selbst beitreten
+    void startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNew, const WorldSettings& settings = {});
     void leaveSession(std::string message, bool isError);
     void updateNetwork(double now);
     void updatePlaying(float dt, double now);
@@ -214,7 +225,8 @@ private:
     MenuArea viewerPanel() const;     // rechts: Modell und seine Einstellungen
     MenuArea viewerViewPanel() const; // unten links: Uhrzeit, Kamera, Gras, Zurück
     void     setViewerGrass(bool on);
-    void     drawHostMenu(); // Weltauswahl beim Hosten (Unterseite von "Mehrspieler")
+    void     drawWorldsMenu();   // Weltauswahl (Einzelspieler bzw. "Spiel hosten" unter "Mehrspieler")
+    void     drawNewWorldMenu(); // Neue Welt: Name, Seed und Welteinstellungen
     void     drawMenuMessage(const MenuArea& area);
     void   drawConnecting();
     void   drawPauseMenu();
@@ -277,6 +289,7 @@ private:
     Renderer               renderer_;
     std::unique_ptr<World> world_;
     uint32_t               worldSeed_ = 0;
+    WorldSettings          worldSettings_;
     WindModel              wind_;      // Wind aus Serverzeit und Seed (Wind.h)
     bool                   worldIsTest_ = false;
     Player                 player_;
@@ -396,11 +409,18 @@ private:
     LocalFighter        localSelf_, localNpc_;   // nur im lokalen Spiel
     float               localAccumulator_ = 0;   // noch nicht simulierte Zeit (s)
     uint32_t            localTick_ = 0;
-    // Weltauswahl beim Hosten
-    std::vector<WorldInfo> hostWorlds_; // zuletzt gespielte zuerst
-    int                 hostWorldsPage_ = 0;
+    // Weltauswahl (Einzelspieler und Hosten) und neue Welt
+    WorldsPurpose       worldsPurpose_ = WorldsPurpose::Singleplayer;
+    std::vector<WorldInfo> worlds_; // zuletzt gespielte zuerst
+    int                 worldsPage_ = 0;
     std::string         newWorldName_;
     std::string         newWorldSeed_; // leer = zufällig
+    WorldSettings       newWorldSettings_;
+    // Spielstand der lokalen Welt (nur Einzelspieler in einer gespeicherten Welt; sperrt sie für Server)
+    std::unique_ptr<WorldStore> localStore_;
+    double              localEarlierPlay_ = 0;  // s Spielzeit aus früheren Sitzungen
+    std::string         localFirstSeen_;
+    float               localSavedAt_ = 0;      // time_ des letzten Speicherns (alle kAutosaveSeconds)
     std::string         menuMessage_;
     bool                menuMessageIsError_ = false;
     std::string         serverName_;

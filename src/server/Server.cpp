@@ -36,7 +36,7 @@ void serverLog(std::format_string<Args...> fmt, Args&&... args) {
 Server::Server(const ServerConfig& config, WorldStore& store)
     : config_(config),
       store_(store),
-      world_(store.seed()),
+      world_(store.seed(), store.settings()),
       clients_((size_t)std::clamp(config.maxPlayers, 1, kMaxPlayers)),
       rng_((uint64_t)std::chrono::steady_clock::now().time_since_epoch().count()) {
     config_.maxPlayers = (int)clients_.size();
@@ -229,6 +229,7 @@ WelcomeMsg Server::welcomeFor(const Client& client, uint8_t id) const {
     return WelcomeMsg{
         .playerId = id,
         .worldSeed = store_.seed(),
+        .world = store_.settings(),
         .serverTick = tick_,
         .maxPlayers = (uint8_t)config_.maxPlayers,
         .serverName = config_.name,
@@ -276,8 +277,8 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             continue;
         }
         if (a.kind == InventoryAction::Kind::DebugTime) { // Debug-Menü: Uhrzeit, gilt für alle
-            clock_.time = (float)a.tree / 65535.0f * kCycleSeconds;
-            if (clock_.time >= kCycleSeconds) clock_.time = 0;
+            clock_.time = (float)a.tree / 65535.0f * clock_.cycleSeconds();
+            if (clock_.time >= clock_.cycleSeconds()) clock_.time = 0;
             serverLog("{} stellt die Uhr auf {}", client.name, clockText(clock_));
             continue;
         }
