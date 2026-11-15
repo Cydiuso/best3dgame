@@ -98,6 +98,9 @@ void main() {
     float sun = vSun;
     if (kSunShadows)
         sun = distance(vWorld, scene.cameraPosTime.xyz) < 40.0 ? sunVisibility(vWorld, n, 0.1) : exposure * exposure * vSun;
-    vec3 col = lighting(albedo, n, ao, sun);
+    // Stammfuß: der Stamm beginnt 0,4 m unter dem Boden (TreeModels.cpp), v zählt Furchen ab dort. Bis ~0,6 m über
+    // dem Boden fällt weniger Himmelslicht hin (passt zur Abdunklung des Bodens um den Stamm, trunkFootOcclusion)
+    float foot = mix(0.45, 1.0, smoothstep(0.4 / 0.12, 1.0 / 0.12, v));
+    vec3 col = lighting(albedo, n, ao, sun, foot);
     outColor = vec4(finalColor(col, vWorld), 1.0);
 }

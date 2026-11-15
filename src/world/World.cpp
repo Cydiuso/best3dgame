@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/Log.h"
 #include "world/Grass.h"
 #include "renderer/TerrainData.h"
 
@@ -60,7 +61,32 @@ void World::pushOutOfTree(const Tree& t, Vec3& position, float radius) {
     position.z += dz * push;
 }
 
-TerrainData World::buildTerrainData() const { return terrain_.buildRenderData(occlusion_); }
+TerrainData World::buildTerrainData() const {
+    TerrainData data = terrain_.buildRenderData(occlusion_);
+    // Stammfüße: je Zelle bis zu zwei Stämme; stehen mehr darin (selten, dichte Gruppen), bleiben die dicksten
+    const float cell = TerrainData::kTrunkCell, half = Terrain::kDetailHalfSize;
+    data.trunkSide = (int)(2.0f * half / cell);
+    data.trunkCells.assign((size_t)data.trunkSide * data.trunkSide * 2, 0u);
+    int dropped = 0;
+    for (const Tree& t : trees_) {
+        const int cx = (int)std::floor((t.x + half) / cell), cz = (int)std::floor((t.z + half) / cell);
+        if (cx < 0 || cz < 0 || cx >= data.trunkSide || cz >= data.trunkSide) continue;
+        const auto byte = [](float v) { return (uint32_t)std::clamp(v * 255.0f + 0.5f, 0.0f, 255.0f); };
+        const uint32_t radius = std::clamp((uint32_t)(t.trunkRadius / 0.005f + 0.5f), 1u, 255u);
+        const uint32_t packed = byte((t.x + half) / cell - (float)cx) | byte((t.z + half) / cell - (float)cz) << 8 |
+                                radius << 16;
+        uint32_t* slots = &data.trunkCells[((size_t)cz * data.trunkSide + cx) * 2];
+        uint32_t* target = (slots[0] >> 16) == 0 ? &slots[0] : (slots[1] >> 16) == 0 ? &slots[1]
+                         : (slots[0] >> 16) < (slots[1] >> 16) ? &slots[0] : &slots[1];
+        if ((*target >> 16) != 0) {
+            ++dropped;
+            if ((*target >> 16) >= radius) continue;
+        }
+        *target = packed;
+    }
+    if (dropped > 0) logInfo("Stammfuesse: {} Baeume ohne Platz im Raster (nur ohne Abdunklung am Boden)", dropped);
+    return data;
+}
 
 MeshData World::buildTerrainShadowMesh() const { return terrain_.buildShadowMesh(); }
 

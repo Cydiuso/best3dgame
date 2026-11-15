@@ -24,8 +24,8 @@ layout(location = 1) in vec4 vColor; // r = Verdeckung unter Bäumen (1 = frei),
 
 layout(location = 0) out vec4 outColor;
 
-layout(set = 2, binding = 6) uniform sampler2DArray uGroundAlbedo; // rgb = Farbe, a = Höhe
-layout(set = 2, binding = 7) uniform sampler2DArray uGroundNormal; // rg = Normale (Kachel-x, -y) * 0,5 + 0,5
+layout(set = 2, binding = 7) uniform sampler2DArray uGroundAlbedo; // rgb = Farbe, a = Höhe
+layout(set = 2, binding = 8) uniform sampler2DArray uGroundNormal; // rg = Normale (Kachel-x, -y) * 0,5 + 0,5
 
 // Wie deutlich ein Muster mit Wellenlänge lambda (m) bei px m pro Pixel noch sein darf: 1 = gut aufgelöst,
 // 0 = nur noch wenige Pixel groß (würde flimmern)
@@ -294,7 +294,18 @@ void main() {
     }
 
     float sunVisible = sunVisibility(vWorld, n, 0.05);
-    vec3 col = lighting(albedo, shadeNormal, vColor.r, sunVisible);
+    // Kontakt mit Gras und Stämmen, nur in der Nähe (dort steht das Gras, dort sieht man den Stammfuß):
+    // - Boden zwischen dichtem Gras: die Halme nehmen Himmelslicht und etwas Sonne weg (dünne Halme, die kein
+    //   Schatten zeigt; Grasmaske wie beim Gras selbst). Blendet mit dem Gras aus (grass.vert kFadeStart/kFadeEnd).
+    // - Stammfuß: weniger Himmelslicht (trunkFootOcclusion)
+    // Beides dunkelt nur das indirekte Licht ab bzw. die Sonne wenig – der Wald soll nicht dunkler werden.
+    float indirect = 1.0;
+    if (dist < 60.0 && height < 30.0) {
+        float grassNear = 1.0 - smoothstep(38.0, 52.0, dist);
+        indirect = (1.0 - 0.3 * cover * grassNear) * mix(trunkFootOcclusion(p), 1.0, smoothstep(40.0, 60.0, dist));
+        sunVisible *= 1.0 - 0.15 * cover * grassNear;
+    }
+    vec3 col = lighting(albedo, shadeNormal, vColor.r, sunVisible, indirect);
     if (gloss > 0.002) {
         // Schwacher Glanz (raue Oberfläche): je glänzender, desto schärfer. Nicht zu breit – flach im Gegenlicht
         // läge sonst ein milchiger Schimmer über der ganzen Fläche

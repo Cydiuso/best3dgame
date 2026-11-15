@@ -86,7 +86,7 @@ void main() {
     // Jeder Halm etwas anders hell; manche mit trockener, strohgelber Spitze. Wurzel dunkel (vom Büschel verschattet),
     // aber nicht schwarz
     float bladeHash = rand(blade + 5.1);
-    vec3 albedo = vAlbedo * mix(0.55, 1.2, vUV.y) * mix(0.8, 1.15, bladeHash);
+    vec3 albedo = vAlbedo * mix(0.8, 1.12, vUV.y) * mix(0.8, 1.15, bladeHash);
     float dryTip = step(0.7, bladeHash) * smoothstep(0.5, 0.95, vUV.y);
     albedo = mix(albedo, vec3(0.30, 0.26, 0.10), dryTip * 0.55);
     // Blüte vor dem Halm (die Abdeckung entscheidet, was man sieht); Köpfchen stehen oben, also kaum verdeckt
@@ -100,7 +100,10 @@ void main() {
     vec3 facing = dot(vNormal, toCamera) < 0.0 ? -vNormal : vNormal;
     vec3 n = normalize(mix(facing, vec3(0.0, 1.0, 0.0), 0.5));
     float ao = mix(0.45, 1.0, vOcclusion);
-    vec3 col = lighting(albedo, n, ao, sun);
+    // Kontaktschatten im Büschel: unten verdecken die Halme einander – weniger Himmelslicht und, stärker, weniger
+    // Sonne. Im Schatten ist der Fuß daher kaum dunkler als die Spitze, in der Sonne deutlich (wie echte Halme)
+    float root = smoothstep(0.0, 0.55, vUV.y);
+    vec3 col = lighting(albedo, n, ao, sun * mix(0.35, 1.0, root), mix(0.55, 1.0, root));
 
     // Durchscheinen: Licht von hinter der Ebene dringt durch das dünne Blatt (stärker zur Spitze hin, wo es frei
     // steht), zusätzlich der helle Saum direkt im Gegenlicht

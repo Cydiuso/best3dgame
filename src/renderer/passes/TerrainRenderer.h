@@ -75,7 +75,7 @@ private:
     VkDescriptorSet       set_ = VK_NULL_HANDLE;
     VkPipeline            pipeline_ = VK_NULL_HANDLE;
 
-    static constexpr uint32_t kBuffers = 6; // Set 2: Höhen, Infos, Normalen (TerrainData, shaders/terrain.glsl)
+    static constexpr uint32_t kBuffers = 7; // Set 2: Höhen, Infos, Normalen, Stammfüße (TerrainData, shaders/terrain.glsl)
     GpuBuffer data_[kBuffers];
     TerrainTextures textures_; // Bindings kBuffers, kBuffers + 1
     GpuBuffer patchVertices_, patchIndices_;

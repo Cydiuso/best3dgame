@@ -10,11 +10,36 @@ layout(set = 2, binding = 2) readonly buffer CoarseHeights { float coarseHeights
 layout(set = 2, binding = 3) readonly buffer DetailNormals { uint detailNormals[]; };
 layout(set = 2, binding = 4) readonly buffer CoarseNormals { uint coarseNormals[]; };
 layout(set = 2, binding = 5) readonly buffer CoarseCavity { uint coarseCavity[]; }; // 4 Bytes je uint
+layout(set = 2, binding = 6) readonly buffer TrunkCells { uvec2 trunkCells[]; };     // TerrainData::trunkCells
 
 const float kDetailHalf = 1280.0, kDetailSpacing = 2.5;
 const int kDetailStride = 1025;
 const float kCoarseHalf = 8192.0, kCoarseSpacing = 8.0;
 const int kCoarseCells = 2048;
+const float kTrunkCell = 4.0; // TerrainData::kTrunkCell
+const int kTrunkSide = 640;   // 2 * kDetailHalf / kTrunkCell
+
+// Verdeckung des Umgebungslichts durch nahe Stämme (1 = frei): direkt am Fuß fällt kaum Himmelslicht hin, das
+// verankert den Stamm im Boden. Klingt auf etwa 1 m ab (dicke Stämme etwas weiter). Liest die 3 x 3 Zellen um p.
+float trunkFootOcclusion(vec2 p) {
+    ivec2 c = ivec2(floor((p + kDetailHalf) / kTrunkCell));
+    float visible = 1.0;
+    for (int dz = -1; dz <= 1; ++dz)
+        for (int dx = -1; dx <= 1; ++dx) {
+            ivec2 q = c + ivec2(dx, dz);
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, ivec2(kTrunkSide)))) continue;
+            uvec2 cell = trunkCells[q.y * kTrunkSide + q.x];
+            for (int slot = 0; slot < 2; ++slot) {
+                uint t = slot == 0 ? cell.x : cell.y;
+                float radius = float((t >> 16) & 255u) * 0.005; // m
+                if (radius <= 0.0) continue;
+                vec2 foot = (vec2(q) + vec2(float(t & 255u), float((t >> 8) & 255u)) / 255.0) * kTrunkCell - kDetailHalf;
+                float gap = max(distance(p, foot) - radius, 0.0); // m bis zur Rinde
+                visible *= 1.0 - 0.6 * exp(-gap / (0.3 + radius));
+            }
+        }
+    return visible;
+}
 
 float detailAt(ivec2 i) {
     i = clamp(i, ivec2(0), ivec2(kDetailStride - 1));

@@ -154,7 +154,9 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
   passes/      *Renderer je Objektart (Himmel, Welt/Wasser/Figuren, Bäume, Gras, Teilchen, HUD); ParticleRenderer:
                ein instanzierter Draw, vormultipliziertes Alpha, Nebel liest die Tiefe aus SceneCopy (Soft Particles)
                TerrainRenderer: CDLOD-Quadtree bis zum Horizont, Höhen liest terrain.vert aus zwei Storage-Buffern
-               (Set 2, shaders/terrain.glsl), Morphen gegen Risse; Normale je Pixel aus Normalen-Gittern.
+               (Set 2, shaders/terrain.glsl), Morphen gegen Risse; Normale je Pixel aus Normalen-Gittern. Kontakt ohne
+               Bildraum-Verfahren: Stammfuß-Raster (TerrainData::trunkCells, trunkFootOcclusion) und Grasmaske dunkeln nur das
+               indirekte Licht ab (lighting(..., indirect) in common.glsl), ebenso Stammfuß (bark.frag) und Halmwurzeln.
                TerrainTextures: Bodenmaterialien (Wiese, Erde, Waldboden, Fels, Geröll, Schnee, Schlamm) aus
                textures/terrain/*.jpg neben dem Programm (Quelle assets/terrain, ambientCG CC0, siehe QUELLEN.txt; CMake
                kopiert sie), fehlende werden gebacken (terrainbake.frag); Textur-Arrays 1024² mit Mipmaps; terrain.frag

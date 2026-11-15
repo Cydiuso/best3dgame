@@ -20,4 +20,10 @@ struct TerrainData {
     std::vector<uint32_t> coarseNormals;     // gepackte Normale je Punkt
     // Mulde/Grat je Punkt (0..255, 128 = eben, mehr = Mulde), vier Punkte je uint (Byte i = Punkt 4k+i)
     std::vector<uint32_t> coarseCavity;
+    // Stammfüße für die Abdunklung am Boden (terrain.frag): Raster aus kTrunkCell-m-Zellen über das feine Gebiet, je
+    // Zelle zwei Plätze (uint): Bits 0-7 / 8-15 Lage in der Zelle x / z (0..255 = 0..kTrunkCell m), 16-23 Stammradius
+    // (je 5 mm, 0 = leer). Zeile für Zeile (z, dann x)
+    static constexpr float kTrunkCell = 4.0f;
+    int                   trunkSide = 0;
+    std::vector<uint32_t> trunkCells;
 };

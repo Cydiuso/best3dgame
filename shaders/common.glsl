@@ -277,9 +277,12 @@ vec3 grassAlbedo(vec2 p) {
 
 // Sonne + Himmelslicht von oben / Bodenlicht von unten; ao = Verdeckung (1 = frei),
 // sunVisible = Anteil des Sonnenlichts, der ankommt (Schatten, 1 = volle Sonne)
-vec3 lighting(vec3 albedo, vec3 n, float ao, float sunVisible) {
+// indirect = Verdeckung nur des Umgebungslichts (Kontakt: Stammfuß, Boden zwischen Gras, Wurzeln der Halme), lässt die
+// Sonne unberührt
+vec3 lighting(vec3 albedo, vec3 n, float ao, float sunVisible, float indirect) {
     float sun = max(dot(n, scene.sunDir.xyz), 0.0) * sunVisible;
     vec3 ambient = ambientLight(n);
     // ohne Schatten ersetzt ao auch den fehlenden Schatten (unter Baumkronen), mit nur die feinen Ritzen
-    return albedo * (ambient * ao + kSunColor * 1.3 * sun * mix(kSunShadows ? 0.85 : 0.5, 1.0, ao));
+    return albedo * (ambient * ao * indirect + kSunColor * 1.3 * sun * mix(kSunShadows ? 0.85 : 0.5, 1.0, ao));
 }
+vec3 lighting(vec3 albedo, vec3 n, float ao, float sunVisible) { return lighting(albedo, n, ao, sunVisible, 1.0); }

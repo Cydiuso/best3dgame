@@ -45,7 +45,7 @@ void TerrainRenderer::init(const VulkanContext& ctx) {
     VkDevice device = ctx.device();
     textures_.create(ctx);
     // Set 2 (shaders/terrain.glsl, nur gelesen): feine Höhen, feine Bodeninfos, grobe Höhen, feine und grobe Normalen,
-    // Mulden/Grate; dazu die Bodentexturen (Farbe + Höhe, Normale)
+    // Mulden/Grate, Stammfüße; dazu die Bodentexturen (Farbe + Höhe, Normale)
     VkDescriptorSetLayoutBinding bindings[kBuffers + 2];
     for (uint32_t i = 0; i < kBuffers + 2; ++i)
         bindings[i] = {.binding = i,
@@ -135,7 +135,8 @@ void TerrainRenderer::upload(const VulkanContext& ctx, const TerrainData& data) 
     const std::span<const std::byte> contents[kBuffers] = {
         std::as_bytes(std::span(data.detailHeights)), std::as_bytes(std::span(data.detailInfo)),
         std::as_bytes(std::span(data.coarseHeights)), std::as_bytes(std::span(data.detailNormals)),
-        std::as_bytes(std::span(data.coarseNormals)), std::as_bytes(std::span(data.coarseCavity))};
+        std::as_bytes(std::span(data.coarseNormals)), std::as_bytes(std::span(data.coarseCavity)),
+        std::as_bytes(std::span(data.trunkCells))};
     VkDescriptorBufferInfo infos[kBuffers];
     VkWriteDescriptorSet writes[kBuffers];
     for (uint32_t i = 0; i < kBuffers; ++i) {
