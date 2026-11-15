@@ -197,6 +197,7 @@ private:
 
     // Oberfläche (GameUi.cpp)
     float  uiScale() const;
+    float  hudScale() const; // kleiner als uiScale: HUD beim Spielen
     Camera menuCamera() const;
     void   pickMenuSpot();   // zufälliger Ort im Tal für den Menühintergrund
     void   updateMenuSpot(); // wechselt den Ort von Zeit zu Zeit, mit Abblende

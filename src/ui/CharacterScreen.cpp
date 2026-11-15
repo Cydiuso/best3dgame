@@ -268,7 +268,7 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     // Gehaltener Gegenstand am Mauszeiger, sonst Tooltip
     if (held_ >= 0) {
         if (const ItemDef* def = findItem(shown.slots[(size_t)held_])) {
-            const float px = 4 * s, size = kItemIconPixels * px;
+            const float px = std::max(1.0f, std::round(4 * s)), size = kItemIconPixels * px; // ganze Pixel: scharf
             drawItemIcon(o, *def, mx - size * 0.5f, my - size * 0.5f, px, 0.9f);
         }
     } else if (hover >= 0 && shown.slots[(size_t)hover] != 0) {
@@ -282,7 +282,7 @@ void CharacterScreen::drawSlot(Overlay& o, const SlotRect& r, const Inventory& i
     const ItemDef* def = findItem(inv.slots[(size_t)r.slot]);
     const bool isHeld = r.slot == held_;
     const bool hot = r.slot == hover;
-    const float px = 4 * s, inset = (r.size - kItemIconPixels * px) * 0.5f;
+    const float px = std::max(1.0f, std::round(4 * s)), inset = (r.size - kItemIconPixels * px) * 0.5f;
 
     o.rect(r.x, r.y, r.size, r.size, hot ? kSlotBgHot : kSlotBg);
     uint32_t border = kSlotBorder;

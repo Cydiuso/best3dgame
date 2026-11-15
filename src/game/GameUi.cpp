@@ -98,6 +98,10 @@ bool project(const Mat4& viewProj, const Vec3& p, float width, float height, flo
 // Oberflächengröße: stufenlos mit der Fensterhöhe (720 px = 1) mal der Einstellung "Oberflächengröße" (früher in ganzen
 // Stufen – beim Wechsel ins Vollbild sprang die Oberfläche dann plötzlich um ein Drittel). Die Menüs brauchen eine Fläche
 // von 960 x 540 Einheiten; größer als das Fenster hergibt wird die Oberfläche daher nie (auch nicht in schmalen Fenstern)
+// HUD (beim Spielen dauernd sichtbar: Leben, Schnellleiste, Info, Namen, Meldungen): kleiner als die Menüs, damit
+// es die Szene nicht zustellt. Folgt der Oberflächengröße
+float Game::hudScale() const { return uiScale() * 0.7f; }
+
 float Game::uiScale() const {
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     const float wanted = H / 720.0f * (float)uiScalePercent_ / 100.0f;
@@ -932,7 +936,7 @@ void Game::addTestTorches() {
 // HUD im Spiel
 // ---------------------------------------------------------------------------
 void Game::drawHud(const Camera& camera) {
-    const float s = uiScale();
+    const float s = hudScale();
     const float H = (float)window_.clientHeight();
     Overlay& o = overlay_;
     if (inGameView()) {
@@ -977,7 +981,7 @@ void Game::drawHud(const Camera& camera) {
     if (const int wood = countItem(inventory_.view(), kItemWood); wood > 0 && character_.blend() < 0.5f) {
         const float W = (float)window_.clientWidth();
         const std::string text = std::format("{}", wood);
-        const float px = 2 * s, icon = kItemIconPixels * px;
+        const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px; // ganze Pixel: scharf
         const float w = icon + 8 * s + Overlay::textWidth(text, s) + 14 * s;
         const float x = W - w - 10 * s, y = H - icon - 22 * s;
         o.rect(x, y, w, icon + 12 * s, 0x00000070);
@@ -985,7 +989,7 @@ void Game::drawHud(const Camera& camera) {
         o.text(x + icon + 14 * s, y + 6 * s + (icon - lh) * 0.5f, text, UiColor::kText, s);
     }
     if (character_.blend() < 0.5f) noticesBottom = drawVitalsAndHotbar(s);
-    if (ownDead()) drawDeathScreen(s);
+    if (ownDead()) drawDeathScreen(uiScale()); // großer Hinweis, wie ein Menü
 
     drawNotices(noticesBottom);
     if (mode_ == Mode::Online && window_.input().isKeyDown(VK_TAB)) drawPlayerList();
@@ -1044,7 +1048,7 @@ float Game::drawVitalsAndHotbar(float s) {
     Overlay& o = overlay_;
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     const Inventory& inv = inventory_.view();
-    const float px = 3 * s;                            // Pixel der Gegenstandssymbole
+    const float px = std::max(1.0f, std::round(3 * s)); // Pixel der Gegenstandssymbole, ganz: scharf
     const float slot = kItemIconPixels * px + 10 * s;  // Kantenlänge eines Platzes
     const float gap = 4 * s, handGap = 14 * s;
     const float totalW = slot + handGap + kHotbarSlots * slot + (kHotbarSlots - 1) * gap;
@@ -1123,7 +1127,7 @@ void Game::drawHurtFlash() {
 
 // Schadenszahlen über Getroffenen: springen kurz groß auf, steigen und verblassen (nur eigene Treffer)
 void Game::drawDamageNumbers(const Camera& camera) {
-    const float s = uiScale();
+    const float s = hudScale();
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
     for (const CombatEffects::Number& n : combatFx_.numbers()) {
@@ -1142,7 +1146,7 @@ void Game::drawDamageNumbers(const Camera& camera) {
 }
 
 void Game::drawNameTags(const Camera& camera) {
-    const float s = uiScale();
+    const float s = hudScale();
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
 
@@ -1173,7 +1177,7 @@ void Game::drawNameTags(const Camera& camera) {
 }
 
 void Game::drawPlayerList() {
-    const float s = uiScale();
+    const float s = hudScale();
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     const auto& roster = remotes_.roster();
     const float lh = Overlay::lineHeight(s), rowH = lh + 8 * s;
@@ -1201,7 +1205,7 @@ void Game::drawPlayerList() {
 
 void Game::drawNotices(float bottom) {
     std::erase_if(notices_, [&](const Notice& n) { return n.until < time_; });
-    const float s = uiScale();
+    const float s = hudScale();
     const float lh = Overlay::lineHeight(s);
     float y = bottom - (lh + 6 * s) * (float)notices_.size();
     for (const Notice& n : notices_) {
