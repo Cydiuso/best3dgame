@@ -135,8 +135,8 @@ int Game::run(const GameOptions& options) {
     showAmbience_ = options.ambience;
     waterView_ = std::clamp(options.waterView, 0, 4);
     renderer_.setWaterView(waterView_);
-    window_.create("best3dgame", 1280, 720);
-    if (options.maxFrames == 0) window_.setDisplayMode(displayMode_); // Testläufe bleiben im Fenster
+    // Gleich im gespeicherten Anzeigemodus öffnen; Testläufe bleiben im Fenster
+    window_.create("best3dgame", 1280, 720, options.maxFrames == 0 ? displayMode_ : DisplayMode::Windowed);
     if (options.msaa > 0) msaa_ = options.msaa;
     if (options.shadows >= 0) shadows_ = shadowModeFromSetting(options.shadows);
     if (options.reflections >= 0) reflections_ = (Reflections)std::clamp(options.reflections, 0, 2);

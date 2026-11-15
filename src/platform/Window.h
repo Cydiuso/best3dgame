@@ -29,7 +29,9 @@ public:
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
 
-    void create(const char* title, int clientWidth, int clientHeight);
+    // mode: gleich im gespeicherten Anzeigemodus öffnen (Linux/Wayland: ein schon sichtbares Fenster wechselt beim
+    // Start nicht zuverlässig ins Vollbild – daher erst unsichtbar anlegen, Modus setzen, dann zeigen)
+    void create(const char* title, int clientWidth, int clientHeight, DisplayMode mode = DisplayMode::Windowed);
     void destroy();
 
     // Verarbeitet anstehende Nachrichten und startet einen neuen Eingabe-Frame.

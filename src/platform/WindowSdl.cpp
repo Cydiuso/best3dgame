@@ -65,16 +65,22 @@ char32_t nextCodepoint(const char*& p) {
 
 } // namespace
 
-void Window::create(const char* title, int clientWidth, int clientHeight) {
+void Window::create(const char* title, int clientWidth, int clientHeight, DisplayMode mode) {
     // Unbeschleunigte relative Mausbewegung (wie Raw Input unter Windows)
     SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "0");
     SDL_SetHint(SDL_HINT_APP_ID, "best3dgame");
     if (!SDL_Init(SDL_INIT_VIDEO)) fatal("SDL_Init fehlgeschlagen: {}", SDL_GetError());
     setFatalDialog(&showFatalDialog);
 
+    // Unsichtbar anlegen und erst im gewünschten Modus zeigen: ein schon sichtbares Fenster gleich nach dem Anlegen ins
+    // Vollbild zu schicken, übergeht Wayland (KDE) – es blieb dann beim Start im Fenster
     window_ = SDL_CreateWindow(title, clientWidth, clientHeight,
-                               SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+                               SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
     if (!window_) fatal("Fenster konnte nicht erzeugt werden: {}", SDL_GetError());
+    setDisplayMode(mode);
+    SDL_ShowWindow(window_);
+    SDL_SyncWindow(window_);
+    resized_ = true;
     // Texteingabe nur bei Bedarf (requestTextInput), sonst schluckt eine Eingabemethode die Tasten
     SDL_StopTextInput(window_);
 }
