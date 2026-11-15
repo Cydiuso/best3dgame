@@ -18,7 +18,7 @@
 			"name":"BasicBed_Bettdecke",
 			"translation":[
 				0,
-				0.3917499780654907,
+				0.46299999952316284,
 				0.2900000214576721
 			]
 		},
@@ -28,21 +28,16 @@
 		},
 		{
 			"mesh":2,
-			"name":"BasicBed_Kissen_L",
+			"name":"BasicBed_Kissen",
 			"translation":[
-				-0.32999998331069946,
-				0.574999988079071,
-				-0.7200000286102295
+				-0.0019956231117248535,
+				0.6062593460083008,
+				-0.7400274276733398
 			]
 		},
 		{
 			"mesh":3,
-			"name":"BasicBed_Kissen_R",
-			"translation":[
-				0.32999998331069946,
-				0.574999988079071,
-				-0.7200000286102295
-			]
+			"name":"BasicBed_Matratze"
 		},
 		{
 			"children":[
@@ -70,6 +65,9 @@
 					0.44999998807907104,
 					1
 				],
+				"baseColorTexture":{
+					"index":2
+				},
 				"metallicRoughnessTexture":{
 					"index":1
 				}
@@ -78,38 +76,51 @@
 		{
 			"name":"BasicBed_Gestell",
 			"normalTexture":{
-				"index":2
+				"index":3
 			},
 			"occlusionTexture":{
-				"index":3
+				"index":4
 			},
 			"pbrMetallicRoughness":{
 				"baseColorTexture":{
-					"index":4
+					"index":5
 				},
 				"metallicRoughnessTexture":{
-					"index":3
+					"index":4
 				}
 			}
 		},
 		{
 			"name":"BasicBed_Kissen",
 			"normalTexture":{
-				"index":5
+				"index":6
 			},
 			"occlusionTexture":{
-				"index":6
+				"index":7
 			},
 			"pbrMetallicRoughness":{
 				"baseColorFactor":[
-					0.9300000071525574,
-					0.9100000262260437,
-					0.8600000143051147,
+					0.7400000095367432,
+					0.5,
+					0.27000001072883606,
 					1
 				],
+				"baseColorTexture":{
+					"index":8
+				},
 				"metallicRoughnessTexture":{
-					"index":6
+					"index":7
 				}
+			}
+		},
+		{
+			"name":"BasicBed_Stroh",
+			"pbrMetallicRoughness":{
+				"baseColorTexture":{
+					"index":9
+				},
+				"metallicFactor":0,
+				"roughnessFactor":0.8999999761581421
 			}
 		}
 	],
@@ -145,7 +156,7 @@
 			]
 		},
 		{
-			"name":"BasicBed_Kissen_L",
+			"name":"BasicBed_Kissen",
 			"primitives":[
 				{
 					"attributes":{
@@ -160,7 +171,7 @@
 			]
 		},
 		{
-			"name":"BasicBed_Kissen_R",
+			"name":"BasicBed_Matratze",
 			"primitives":[
 				{
 					"attributes":{
@@ -170,7 +181,7 @@
 						"TANGENT":18
 					},
 					"indices":19,
-					"material":2
+					"material":3
 				}
 			]
 		}
@@ -186,26 +197,53 @@
 		},
 		{
 			"sampler":0,
-			"source":0
-		},
-		{
-			"sampler":0,
-			"source":1
-		},
-		{
-			"sampler":0,
 			"source":2
 		},
 		{
 			"sampler":0,
-			"source":0
+			"source":3
 		},
 		{
 			"sampler":0,
-			"source":1
+			"source":4
+		},
+		{
+			"sampler":0,
+			"source":5
+		},
+		{
+			"sampler":0,
+			"source":6
+		},
+		{
+			"sampler":0,
+			"source":7
+		},
+		{
+			"sampler":0,
+			"source":8
+		},
+		{
+			"sampler":0,
+			"source":9
 		}
 	],
 	"images":[
+		{
+			"mimeType":"image/png",
+			"name":"BasicBed_Bettdecke_Normal",
+			"uri":"BasicBed_Bettdecke_Normal.png"
+		},
+		{
+			"mimeType":"image/png",
+			"name":"BasicBed_Bettdecke_ORM",
+			"uri":"BasicBed_Bettdecke_ORM.png"
+		},
+		{
+			"mimeType":"image/png",
+			"name":"BasicBed_Bettdecke_BaseColor",
+			"uri":"BasicBed_Bettdecke_BaseColor.png"
+		},
 		{
 			"mimeType":"image/png",
 			"name":"BasicBed_Normal",
@@ -220,21 +258,41 @@
 			"mimeType":"image/png",
 			"name":"BasicBed_BaseColor",
 			"uri":"BasicBed_BaseColor.png"
+		},
+		{
+			"mimeType":"image/png",
+			"name":"BasicBed_Kissen_Normal",
+			"uri":"BasicBed_Kissen_Normal.png"
+		},
+		{
+			"mimeType":"image/png",
+			"name":"BasicBed_Kissen_ORM",
+			"uri":"BasicBed_Kissen_ORM.png"
+		},
+		{
+			"mimeType":"image/png",
+			"name":"BasicBed_Kissen_BaseColor",
+			"uri":"BasicBed_Kissen_BaseColor.png"
+		},
+		{
+			"mimeType":"image/png",
+			"name":"BasicBed_Stroh_Palette",
+			"uri":"BasicBed_Stroh_Palette.png"
 		}
 	],
 	"accessors":[
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":582,
+			"count":530,
 			"max":[
-				0.8025000095367432,
-				0.14625000953674316,
+				0.5074999928474426,
+				0.11299997568130493,
 				0.7099999785423279
 			],
 			"min":[
-				-0.8025000095367432,
-				-0.14624997973442078,
+				-0.5074999928474426,
+				-0.11300000548362732,
 				-0.7100000381469727
 			],
 			"type":"VEC3"
@@ -242,267 +300,267 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":582,
+			"count":530,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":582,
+			"count":530,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":582,
+			"count":530,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":4,
 			"componentType":5123,
-			"count":2496,
+			"count":2232,
 			"type":"SCALAR"
 		},
 		{
 			"bufferView":5,
 			"componentType":5126,
-			"count":664,
+			"count":1468,
 			"max":[
-				0.7600000500679016,
+				0.605214536190033,
 				1,
-				1.059999942779541
+				1.1529875993728638
 			],
 			"min":[
-				-0.7600000500679016,
+				-0.599747896194458,
 				0,
-				-1.059999942779541
+				-1.1478861570358276
 			],
 			"type":"VEC3"
 		},
 		{
 			"bufferView":6,
 			"componentType":5126,
-			"count":664,
+			"count":1468,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":7,
 			"componentType":5126,
-			"count":664,
+			"count":1468,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":8,
 			"componentType":5126,
-			"count":664,
+			"count":1468,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":9,
 			"componentType":5123,
-			"count":1176,
+			"count":4068,
 			"type":"SCALAR"
 		},
 		{
 			"bufferView":10,
 			"componentType":5126,
-			"count":294,
+			"count":678,
 			"max":[
-				0.3021893799304962,
-				0.07759559154510498,
-				0.20702624320983887
+				0.34008359909057617,
+				0.09103751182556152,
+				0.2112128734588623
 			],
 			"min":[
-				-0.3021894097328186,
-				-0.07759559154510498,
-				-0.20702624320983887
+				-0.34008359909057617,
+				-0.09103745222091675,
+				-0.2112128734588623
 			],
 			"type":"VEC3"
 		},
 		{
 			"bufferView":11,
 			"componentType":5126,
-			"count":294,
+			"count":678,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":12,
 			"componentType":5126,
-			"count":294,
+			"count":678,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":13,
 			"componentType":5126,
-			"count":294,
+			"count":678,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":14,
 			"componentType":5123,
-			"count":1296,
+			"count":2304,
 			"type":"SCALAR"
 		},
 		{
 			"bufferView":15,
 			"componentType":5126,
-			"count":294,
+			"count":17019,
 			"max":[
-				0.30539649724960327,
-				0.07759559154510498,
-				0.2120288610458374
+				0.46394744515419006,
+				0.5490070581436157,
+				1.0140000581741333
 			],
 			"min":[
-				-0.3053964674472809,
-				-0.07759559154510498,
-				-0.2120288610458374
+				-0.46376150846481323,
+				0.3277815580368042,
+				-1.0139378309249878
 			],
 			"type":"VEC3"
 		},
 		{
 			"bufferView":16,
 			"componentType":5126,
-			"count":294,
+			"count":17019,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":17,
 			"componentType":5126,
-			"count":294,
+			"count":17019,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":18,
 			"componentType":5126,
-			"count":294,
+			"count":17019,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":19,
 			"componentType":5123,
-			"count":1296,
+			"count":22332,
 			"type":"SCALAR"
 		}
 	],
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":6984,
+			"byteLength":6360,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":6984,
-			"byteOffset":6984,
+			"byteLength":6360,
+			"byteOffset":6360,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":4656,
-			"byteOffset":13968,
+			"byteLength":4240,
+			"byteOffset":12720,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":9312,
-			"byteOffset":18624,
+			"byteLength":8480,
+			"byteOffset":16960,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":4992,
-			"byteOffset":27936,
+			"byteLength":4464,
+			"byteOffset":25440,
 			"target":34963
 		},
 		{
 			"buffer":0,
-			"byteLength":7968,
-			"byteOffset":32928,
+			"byteLength":17616,
+			"byteOffset":29904,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":7968,
-			"byteOffset":40896,
+			"byteLength":17616,
+			"byteOffset":47520,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":5312,
-			"byteOffset":48864,
+			"byteLength":11744,
+			"byteOffset":65136,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":10624,
-			"byteOffset":54176,
+			"byteLength":23488,
+			"byteOffset":76880,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":2352,
-			"byteOffset":64800,
+			"byteLength":8136,
+			"byteOffset":100368,
 			"target":34963
 		},
 		{
 			"buffer":0,
-			"byteLength":3528,
-			"byteOffset":67152,
+			"byteLength":8136,
+			"byteOffset":108504,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":3528,
-			"byteOffset":70680,
+			"byteLength":8136,
+			"byteOffset":116640,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":2352,
-			"byteOffset":74208,
+			"byteLength":5424,
+			"byteOffset":124776,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":4704,
-			"byteOffset":76560,
+			"byteLength":10848,
+			"byteOffset":130200,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":2592,
-			"byteOffset":81264,
+			"byteLength":4608,
+			"byteOffset":141048,
 			"target":34963
 		},
 		{
 			"buffer":0,
-			"byteLength":3528,
-			"byteOffset":83856,
+			"byteLength":204228,
+			"byteOffset":145656,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":3528,
-			"byteOffset":87384,
+			"byteLength":204228,
+			"byteOffset":349884,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":2352,
-			"byteOffset":90912,
+			"byteLength":136152,
+			"byteOffset":554112,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":4704,
-			"byteOffset":93264,
+			"byteLength":272304,
+			"byteOffset":690264,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":2592,
-			"byteOffset":97968,
+			"byteLength":44664,
+			"byteOffset":962568,
 			"target":34963
 		}
 	],
@@ -514,7 +572,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":100560,
+			"byteLength":1007232,
 			"uri":"BasicBed.bin"
 		}
 	]

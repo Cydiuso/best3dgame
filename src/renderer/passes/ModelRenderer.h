@@ -13,8 +13,9 @@
 
 class VulkanContext;
 
-// Modelle aus Dateien (glTF, models/ImportedModels.h): je Modell ein festes Mesh und seine Texturen (Grundfarbe,
-// Normal Map, ORM) im GPU-Speicher, gezeichnet als Instanzen (ein Draw je Modell, egal wie viele aufgestellt sind). Anders als die jedes
+// Modelle aus Dateien (glTF, models/ImportedModels.h): je Modell ein festes Mesh und je Teil (Material) seine Texturen
+// (Grundfarbe, Normal Map, ORM) im GPU-Speicher, gezeichnet als Instanzen (ein Draw je Teil, egal wie viele
+// aufgestellt sind; ins Tiefenbild der Sonne ein Draw je Modell). Anders als die jedes
 // Frame neu gebauten Figuren (dynamicObjects) kostet ein Modell so keine CPU-Zeit je Frame – auch bei vielen
 // Dreiecken. Beleuchtet wie die Figuren (characterlight.glsl), mit Schatten in allen drei Modi.
 class ModelRenderer {
@@ -55,22 +56,27 @@ private:
         VkImageView    view = VK_NULL_HANDLE;
     };
     static constexpr int kTextures = 3; // Grundfarbe, Normal Map, ORM (Bindings 0, 1, 2 in model.frag)
-    struct GpuModel {
-        GpuBuffer       vertices, indices;
-        uint32_t        indexCount = 0;
-        float           radius = 0;
-        Vec3            center;
+    struct GpuPart {                    // ModelPart: Dreiecke ab firstIndex mit eigenen Texturen
+        uint32_t        firstIndex = 0, indexCount = 0;
         GpuTexture      textures[kTextures];
         VkDescriptorSet set = VK_NULL_HANDLE;
+    };
+    struct GpuModel {
+        GpuBuffer            vertices, indices;
+        uint32_t             indexCount = 0; // alle Teile (Schatten: ein Draw ohne Texturen)
+        float                radius = 0;
+        Vec3                 center;
+        std::vector<GpuPart> parts;
         // Instanzen dieses Frames: ab firstInstance, die ersten visibleCount davon im Bild
-        uint32_t        firstInstance = 0, visibleCount = 0, instanceCount = 0;
+        uint32_t             firstInstance = 0, visibleCount = 0, instanceCount = 0;
     };
 
     // Textur mit allen Mipmaps; leeres Bild: ein Pixel in fallback (RGBA), damit der Shader immer etwas lesen kann
     GpuTexture createTexture(const VulkanContext& ctx, const ModelTexture& data, VkFormat format,
                              const uint8_t (&fallback)[4]);
     void destroyModels(VkDevice device);
-    void draw(VkCommandBuffer cmd, const GpuModel& model, uint32_t instances) const;
+    VkDescriptorSet createSet(VkDevice device, const GpuTexture (&textures)[kTextures]);
+    void bindBuffers(VkCommandBuffer cmd, const GpuModel& model) const;
 
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;

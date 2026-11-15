@@ -78,17 +78,19 @@ std::string nexusSpotProblem(const World& world, float x, float z, const std::ve
 float bedYawStep(float yaw);
 
 // --- Im Bett liegen ---
-// Maße des Betts (assets/models/bett, Ursprung Mitte unten, Kopfende -z): Rahmen mit Matratze, darauf kann man stehen,
-// am Kopfende ein höheres Brett. Das Ersatzmodell (appendBed) ist kleiner, hat aber dieselbe Kollision
-constexpr float kBedHalfWidth = 0.8f, kBedHalfLength = 1.06f; // m
-constexpr float kBedTop = 0.55f;          // m über dem tiefsten Bein: Oberkante von Matratze und Decke
+// Maße des Betts (assets/models/bett, Ursprung Mitte unten, Kopfende -z): Rahmen 1,2 x 2,3 m mit Strohmatratze, darauf
+// kann man stehen, am Kopfende ein höheres Brett (das Fußbrett ist nur 0,1 m höher als die Matratze und zählt nicht
+// extra). Das Ersatzmodell (appendBed) hat andere Maße, aber dieselbe Kollision
+constexpr float kBedHalfWidth = 0.6f, kBedHalfLength = 1.15f; // m
+constexpr float kBedTop = 0.55f;          // m über dem tiefsten Bein: Oberkante der Matratze
 constexpr float kHeadboardTop = 1.0f;     // m, Kopfteil
-constexpr float kHeadboardDepth = 0.07f;  // m, Dicke des Kopfteils (am Ende -kBedHalfLength)
+constexpr float kHeadboardDepth = 0.16f;  // m, Dicke des Kopfteils (am Ende -kBedHalfLength)
+constexpr float kBedLegX = 0.52f, kBedLegZ = 1.07f; // m, Mitte der Beine quer und längs
 constexpr float kBedReach = 2.5f;         // m von der Bettmitte: so nah muss man sein, um sich hineinzulegen
 constexpr float kRestFootEnd = 0.88f;     // m vor der Mitte (Richtung Fußende): dort liegen die Füße des Liegenden
 
-// Boden unter dem Bett: die tiefste Stelle unter Mitte und Beinen (±0,72 m quer, ±1,02 m längs) – so schwebt am Hang
-// kein Bein. Gilt für Bild, Kollision und Liegeplatz
+// Boden unter dem Bett: die tiefste Stelle unter Mitte und Beinen (kBedLegX, kBedLegZ) – so schwebt am Hang kein
+// Bein. Gilt für Bild, Kollision und Liegeplatz
 float bedGroundHeight(const World& world, float x, float z, float yaw);
 // Kollision eines Betts für simulatePlayer (Rahmen, Kopfteil)
 void appendBedColliders(const World& world, const BedView& bed, std::vector<TurnedBox>& out);

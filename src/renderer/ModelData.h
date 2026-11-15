@@ -33,12 +33,19 @@ struct ModelTexture {
     bool empty() const { return pixels.empty(); }
 };
 
+// Teil eines Modells mit eigenen Texturen (ein Material aus Blender, z. B. Gestell, Decke, Kissen): ein Draw je Teil.
+// Die Dreiecke eines Teils liegen in ModelData::indices zusammen
+struct ModelPart {
+    uint32_t     firstIndex = 0, indexCount = 0;
+    ModelTexture baseColor; // sRGB
+    ModelTexture normal;    // linear, Tangentenraum (0..255 -> -1..1)
+    ModelTexture orm;       // linear: R Verdeckung, G Rauheit, B Metall (Faktoren des Materials schon eingerechnet)
+};
+
 struct ModelData {
     std::vector<ModelVertex> vertices;
     std::vector<uint32_t>    indices;
-    ModelTexture             baseColor; // sRGB
-    ModelTexture             normal;    // linear, Tangentenraum (0..255 -> -1..1)
-    ModelTexture             orm;       // linear: R Verdeckung, G Rauheit, B Metall
+    std::vector<ModelPart>   parts;
     // Kugel um alle Vertices (Modellkoordinaten), zum Aussortieren außerhalb des Bildes
     Vec3                     center;
     float                    radius = 0;

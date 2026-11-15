@@ -241,7 +241,9 @@ src/models/    PlayerModel/TreeModels (prozedurale Meshes), MonsterModel (Waldwe
                Programm; Tabelle kSources ordnet Datei und ModelId zu; GltfFile = eigener Leser für .gltf/.glb ohne
                Bibliothek; fehlt die Datei, zeichnet das Spiel das Ersatzmodell, z. B. appendBed). Bett: models/bett,
                Decke (Material, dessen Name auf "Bettdecke" endet) in der Spielerfarbe über ModelInstance::tint;
-               Texturen Grundfarbe, Normal Map und ORM (Blender-Bake), beim Laden auf höchstens 1024² verkleinert
+               je Material ein Teil (ModelPart, ein Draw je Teil) mit Texturen Grundfarbe, Normal Map und ORM
+               (Blender-Bake; Faktoren des Materials eingerechnet), beim Laden auf höchstens 1024² verkleinert. Ändern
+               sich die Maße eines Modells, auch die Kollision anpassen (Bett: kBed* in rules/Defense.h)
 src/effects/   TorchFire (Flamme, Funken und Punktlicht einer Fackel aus Lage + Serverzeit; wer eine Fackel trägt, steht in
                der Ausrüstung), CombatEffects, TreeEffects, GrassTrail (Gras weicht allen Figuren aus: Trittspur, richtet
                sich in ~3,5 s auf; FrameLight.grassBenders -> grass.vert), Ambience (Nebel, Laub, Vögel, Insekten, Leuchtkäfer: Teilchen aus

@@ -15,9 +15,6 @@
 
 namespace {
 
-// Materialien wie in character.frag (Rotkanal = Grundfarbe + 2 * Material)
-constexpr int kCloth = 0, kMetal = 2;
-
 // Größere Texturen werden beim Laden halbiert, bis sie passen: ein Modell wie das Bett ist nur ~2 m groß, schon 1024²
 // über den ganzen Atlas sind ~2 mm je Pixel – 2048² kosteten mit drei Texturen ~64 MB statt ~16 MB Grafikspeicher
 constexpr int kMaxTextureSize = 1024;
@@ -97,85 +94,100 @@ ModelTexture decodeTexture(const GltfScene& scene, int image, const char* file, 
     return t;
 }
 
-// Je Art eine Textur je Modell (ein Descriptor-Set, ein Draw): die erste, die ein Material nutzt. Materialien mit einer
-// anderen werden ohne diese Textur gezeichnet (Meldung)
-int chooseImage(const GltfScene& scene, int GltfMaterial::*slot, const char* what, const char* file) {
-    int chosen = -1;
-    for (const GltfMaterial& m : scene.materials) {
-        const int image = m.*slot;
-        if (image < 0) continue;
-        if (chosen < 0) chosen = image;
-        else if (image != chosen) logInfo("Modell {}: nur eine {} je Modell - Material {} ohne", file, what, m.name);
+// Verdeckung, Rauheit und Metall eines Materials als ein Bild (ORM). Blender backt sie meist schon in eins; getrennte
+// Bilder werden zusammengelegt. Die Faktoren des Materials sind eingerechnet (glTF: Rauheit = Faktor * Grünkanal,
+// Metall = Faktor * Blaukanal). Ohne Bild ein Pixel aus den Faktoren – so wirkt auch eine Rauheit ohne Textur
+ModelTexture makeOrm(const GltfScene& scene, const GltfMaterial& mat, const char* file) {
+    const int ormImage = mat.metallicRoughnessImage, occlusionImage = mat.occlusionImage;
+    ModelTexture orm = decodeTexture(scene, ormImage >= 0 ? ormImage : occlusionImage, file, false);
+    if (orm.empty()) {
+        orm = {.width = 1, .height = 1, .pixels = {255, 255, 255, 255}};
+    } else if (ormImage < 0) { // nur Verdeckung: Rauheit/Metall allein aus den Faktoren
+        for (size_t i = 0; i < orm.pixels.size(); i += 4) orm.pixels[i + 1] = orm.pixels[i + 2] = 255;
+    } else if (occlusionImage < 0) {
+        for (size_t i = 0; i < orm.pixels.size(); i += 4) orm.pixels[i] = 255; // keine Verdeckung
+    } else if (occlusionImage != ormImage) {
+        const ModelTexture occlusion = decodeTexture(scene, occlusionImage, file, false);
+        if (occlusion.width == orm.width && occlusion.height == orm.height)
+            for (size_t i = 0; i < orm.pixels.size(); i += 4) orm.pixels[i] = occlusion.pixels[i];
+        else logInfo("Modell {}: {} - Verdeckung und Rauheit verschieden groß, ohne Verdeckung", file, mat.name);
     }
-    return chosen;
+    auto scaled = [](uint8_t v, float factor) {
+        return (uint8_t)std::clamp((int)std::lround((float)v * factor), 0, 255);
+    };
+    for (size_t i = 0; i < orm.pixels.size(); i += 4) {
+        orm.pixels[i + 1] = scaled(orm.pixels[i + 1], mat.roughness);
+        orm.pixels[i + 2] = scaled(orm.pixels[i + 2], mat.metallic);
+    }
+    return orm;
 }
 
+std::string textureSize(const ModelTexture& t) {
+    return t.empty() ? std::string("-") : std::format("{}x{}", t.width, t.height);
+}
+
+// Ein Teil je Material (eigene Texturen, ein Draw); Primitive ohne Material bilden einen Teil mit Standardwerten
 ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const char* file) {
     ModelData model;
-    const int baseImage = chooseImage(scene, &GltfMaterial::baseColorImage, "Grundfarben-Textur", file);
-    const int normalImage = chooseImage(scene, &GltfMaterial::normalImage, "Normal Map", file);
-    // Blender legt Verdeckung, Rauheit und Metall in ein Bild (ORM); getrennte Bilder werden zusammengelegt
-    const int ormImage = chooseImage(scene, &GltfMaterial::metallicRoughnessImage, "Rauheit/Metall-Textur", file);
-    const int occlusionImage = chooseImage(scene, &GltfMaterial::occlusionImage, "Verdeckungs-Textur", file);
-    model.baseColor = decodeTexture(scene, baseImage, file, true);
-    model.normal = decodeTexture(scene, normalImage, file, false);
-    model.orm = decodeTexture(scene, ormImage >= 0 ? ormImage : occlusionImage, file, false);
-    if (ormImage >= 0 && occlusionImage >= 0 && occlusionImage != ormImage) {
-        const ModelTexture occlusion = decodeTexture(scene, occlusionImage, file, false);
-        if (occlusion.width == model.orm.width && occlusion.height == model.orm.height)
-            for (size_t i = 0; i < model.orm.pixels.size(); i += 4) model.orm.pixels[i] = occlusion.pixels[i];
-        else logInfo("Modell {}: Verdeckung und Rauheit verschieden groß - ohne Verdeckung", file);
-    } else if (ormImage >= 0 && occlusionImage < 0) {
-        for (size_t i = 0; i < model.orm.pixels.size(); i += 4) model.orm.pixels[i] = 255; // keine Verdeckung
-    } else if (ormImage < 0 && occlusionImage >= 0) {
-        for (size_t i = 0; i < model.orm.pixels.size(); i += 4) { // nur Verdeckung: Rauheit/Metall aus dem Material
-            model.orm.pixels[i + 1] = 255;
-            model.orm.pixels[i + 2] = 0;
-        }
-    }
-
+    auto materialOf = [&](const GltfPrimitive& p) {
+        return p.material >= 0 && p.material < (int)scene.materials.size() ? p.material : -1;
+    };
     Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
-    for (const GltfPrimitive& p : scene.primitives) {
+    for (int material = -1; material < (int)scene.materials.size(); ++material) {
+        if (std::none_of(scene.primitives.begin(), scene.primitives.end(),
+                         [&](const GltfPrimitive& p) { return materialOf(p) == material; }))
+            continue;
         const GltfMaterial fallback;
-        const GltfMaterial& mat = p.material >= 0 && p.material < (int)scene.materials.size()
-                                      ? scene.materials[(size_t)p.material]
-                                      : fallback;
-        const int material = mat.metallic > 0.5f ? kMetal : kCloth;
-        // Grundfarbe unter 1 halten: der Rotkanal trägt auch das Material
-        Vec3 color{std::clamp(mat.baseColor.x, 0.0f, 0.999f), std::clamp(mat.baseColor.y, 0.0f, 1.0f),
-                   std::clamp(mat.baseColor.z, 0.0f, 1.0f)};
-        color.x += 2.0f * (float)material;
-        const bool uvs = !p.uvs.empty();
-        uint32_t maps = 0;
-        if (uvs && !model.baseColor.empty() && mat.baseColorImage == baseImage) maps |= kMapBaseColor;
-        if (uvs && !model.normal.empty() && mat.normalImage == normalImage) {
-            if (!p.tangents.empty()) maps |= kMapNormal;
-            else logInfo("Modell {}: {} ohne Tangenten - Normal Map aus (in Blender beim Export \"Tangenten\" an)",
-                         file, p.nodeName);
-        }
-        if (uvs && !model.orm.empty() && (mat.metallicRoughnessImage >= 0 || mat.occlusionImage >= 0)) maps |= kMapOrm;
+        const GltfMaterial& mat = material >= 0 ? scene.materials[(size_t)material] : fallback;
+        ModelPart part;
+        part.firstIndex = (uint32_t)model.indices.size();
+        part.baseColor = decodeTexture(scene, mat.baseColorImage, file, true);
+        part.normal = decodeTexture(scene, mat.normalImage, file, false);
+        part.orm = makeOrm(scene, mat, file);
+        // Grundfarbe unter 1 halten: der Rotkanal trägt auch das Material (character.frag). Hier immer Stoff/Holz –
+        // ob es Metall ist, steht je Pixel im ORM (model.frag)
+        const Vec3 color{std::clamp(mat.baseColor.x, 0.0f, 0.999f), std::clamp(mat.baseColor.y, 0.0f, 1.0f),
+                         std::clamp(mat.baseColor.z, 0.0f, 1.0f)};
         const bool tinted = !tintMaterial.empty() && std::string_view(mat.name).ends_with(tintMaterial);
-        const std::vector<Vec3> normals = p.normals.empty() ? computeNormals(p) : p.normals;
 
-        const uint32_t base = (uint32_t)model.vertices.size();
-        for (size_t i = 0; i < p.positions.size(); ++i) {
-            const Vec3& pos = p.positions[i];
-            ModelVertex v{
-                .position = pos,
-                .normal = normals[i],
-                .color = color,
-                .u = uvs ? p.uvs[i * 2] : 0.0f,
-                .v = uvs ? p.uvs[i * 2 + 1] : 0.0f,
-                .maps = (float)maps,
-                .tinted = tinted ? 1.0f : 0.0f,
-            };
-            if (!p.tangents.empty())
-                for (int k = 0; k < 4; ++k) v.tangent[k] = p.tangents[i * 4 + (size_t)k];
-            model.vertices.push_back(v);
-            lo = {std::min(lo.x, pos.x), std::min(lo.y, pos.y), std::min(lo.z, pos.z)};
-            hi = {std::max(hi.x, pos.x), std::max(hi.y, pos.y), std::max(hi.z, pos.z)};
+        for (const GltfPrimitive& p : scene.primitives) {
+            if (materialOf(p) != material) continue;
+            const bool uvs = !p.uvs.empty();
+            uint32_t maps = 0;
+            if (uvs && !part.baseColor.empty()) maps |= kMapBaseColor;
+            if (uvs && !part.normal.empty()) {
+                if (!p.tangents.empty()) maps |= kMapNormal;
+                else logInfo("Modell {}: {} ohne Tangenten - Normal Map aus (in Blender beim Export \"Tangenten\" an)",
+                             file, p.nodeName);
+            }
+            if (uvs || part.orm.width == 1) maps |= kMapOrm; // ein Pixel braucht keine UVs
+            const std::vector<Vec3> normals = p.normals.empty() ? computeNormals(p) : p.normals;
+
+            const uint32_t base = (uint32_t)model.vertices.size();
+            for (size_t i = 0; i < p.positions.size(); ++i) {
+                const Vec3& pos = p.positions[i];
+                ModelVertex v{
+                    .position = pos,
+                    .normal = normals[i],
+                    .color = color,
+                    .u = uvs ? p.uvs[i * 2] : 0.0f,
+                    .v = uvs ? p.uvs[i * 2 + 1] : 0.0f,
+                    .maps = (float)maps,
+                    .tinted = tinted ? 1.0f : 0.0f,
+                };
+                if (!p.tangents.empty())
+                    for (int k = 0; k < 4; ++k) v.tangent[k] = p.tangents[i * 4 + (size_t)k];
+                model.vertices.push_back(v);
+                lo = {std::min(lo.x, pos.x), std::min(lo.y, pos.y), std::min(lo.z, pos.z)};
+                hi = {std::max(hi.x, pos.x), std::max(hi.y, pos.y), std::max(hi.z, pos.z)};
+            }
+            for (uint32_t i : p.indices) model.indices.push_back(base + i);
         }
-        for (uint32_t i : p.indices) model.indices.push_back(base + i);
+        part.indexCount = (uint32_t)model.indices.size() - part.firstIndex;
+        logInfo("Modell {}: Teil {}{} - {} Dreiecke, Texturen Farbe {} Normalen {} ORM {}", file,
+                mat.name.empty() ? "ohne Material" : mat.name, tinted ? " (Spielerfarbe)" : "", part.indexCount / 3,
+                textureSize(part.baseColor), textureSize(part.normal), textureSize(part.orm));
+        model.parts.push_back(std::move(part));
     }
     model.center = (lo + hi) * 0.5f;
     for (const ModelVertex& v : model.vertices) model.radius = std::max(model.radius, length(v.position - model.center));
@@ -199,10 +211,14 @@ std::vector<ModelData> loadImportedModels() {
         ModelData& model = models[(size_t)source.id];
         model = convert(*scene, source.tintMaterial, source.file);
         const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-        auto size = [](const ModelTexture& t) { return t.empty() ? std::string("-") : std::format("{}x{}", t.width, t.height); };
-        logInfo("Modell {}: {} Dreiecke, {} Vertices, Texturen Farbe {} Normalen {} ORM {}, Radius {:.2f} m ({:.0f} ms)",
-                source.file, model.indices.size() / 3, model.vertices.size(), size(model.baseColor),
-                size(model.normal), size(model.orm), model.radius, ms);
+        // Grafikspeicher der Texturen: 4 Byte je Pixel, Mipmaps ein Drittel dazu
+        size_t textureBytes = 0;
+        for (const ModelPart& part : model.parts)
+            for (const ModelTexture* t : {&part.baseColor, &part.normal, &part.orm})
+                textureBytes += t->pixels.size() * 4 / 3;
+        logInfo("Modell {}: {} Teile, {} Dreiecke, {} Vertices, Texturen {:.0f} MB, Radius {:.2f} m ({:.0f} ms)",
+                source.file, model.parts.size(), model.indices.size() / 3, model.vertices.size(),
+                (double)textureBytes / (1024.0 * 1024.0), model.radius, ms);
     }
     return models;
 }

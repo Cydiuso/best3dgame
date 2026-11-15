@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstring>
 
+#include "core/Log.h"
 #include "renderer/vulkan/VkCheck.h"
 #include "renderer/vulkan/VulkanContext.h"
 
@@ -23,7 +24,8 @@ const uint32_t kModelFragSmSpv[] = {
 #include "model.frag.sm.inc"
 };
 
-constexpr uint32_t kMaxModels = 16; // Descriptor-Sets im Pool
+constexpr uint32_t kMaxModels = 16; // Modelle
+constexpr uint32_t kMaxParts = 64;  // Teile aller Modelle zusammen = Descriptor-Sets im Pool
 
 // Instanz für model.vert (Binding 1, je Instanz)
 struct GpuModelInstance {
@@ -87,10 +89,10 @@ void ModelRenderer::init(const VulkanContext& ctx) {
         .pBindings = bindings,
     };
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
-    const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kMaxModels * kTextures};
+    const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kMaxParts * kTextures};
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-        .maxSets = kMaxModels,
+        .maxSets = kMaxParts,
         .poolSizeCount = 1,
         .pPoolSizes = &size,
     };
@@ -158,11 +160,12 @@ void ModelRenderer::destroyModels(VkDevice device) {
     for (GpuModel& m : models_) {
         destroyBuffer(device, m.vertices);
         destroyBuffer(device, m.indices);
-        for (GpuTexture& t : m.textures) {
-            vkDestroyImageView(device, t.view, nullptr);
-            vkDestroyImage(device, t.image, nullptr);
-            vkFreeMemory(device, t.memory, nullptr);
-        }
+        for (GpuPart& part : m.parts)
+            for (GpuTexture& t : part.textures) {
+                vkDestroyImageView(device, t.view, nullptr);
+                vkDestroyImage(device, t.image, nullptr);
+                vkFreeMemory(device, t.memory, nullptr);
+            }
     }
     models_.clear();
     if (pool_) vkResetDescriptorPool(device, pool_, 0); // gibt alle Sets frei
@@ -173,49 +176,67 @@ void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> 
     vkDeviceWaitIdle(device);
     destroyModels(device);
     models_.resize(std::min<size_t>(models.size(), kMaxModels));
+    uint32_t partsLeft = kMaxParts;
     for (size_t i = 0; i < models_.size(); ++i) {
         const ModelData& data = models[i];
         GpuModel& m = models_[i];
         if (data.empty()) continue;
+        if (data.parts.size() > partsLeft) {
+            logInfo("Modelle: mehr als {} Teile zusammen - Modell {} wird nicht gezeichnet", kMaxParts, i);
+            continue;
+        }
+        partsLeft -= (uint32_t)data.parts.size();
         m.vertices = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, std::as_bytes(std::span(data.vertices)));
         m.indices = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, std::as_bytes(std::span(data.indices)));
         m.indexCount = (uint32_t)data.indices.size();
         m.center = data.center;
         m.radius = data.radius;
-        // Grundfarbe sRGB (gelesen wird linear), Normalen und ORM sind Zahlen, keine Farben: UNORM.
-        // Ersatz ohne Bild: weiß, flache Normale (0, 0, 1), keine Verdeckung / ganz rau / kein Metall
-        static const uint8_t kWhite[4] = {255, 255, 255, 255}, kFlat[4] = {128, 128, 255, 255},
-                             kOrm[4] = {255, 255, 0, 255};
-        m.textures[0] = createTexture(ctx, data.baseColor, VK_FORMAT_R8G8B8A8_SRGB, kWhite);
-        m.textures[1] = createTexture(ctx, data.normal, VK_FORMAT_R8G8B8A8_UNORM, kFlat);
-        m.textures[2] = createTexture(ctx, data.orm, VK_FORMAT_R8G8B8A8_UNORM, kOrm);
-
-        const VkDescriptorSetAllocateInfo alloc{
-            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-            .descriptorPool = pool_,
-            .descriptorSetCount = 1,
-            .pSetLayouts = &setLayout_,
-        };
-        VK_CHECK(vkAllocateDescriptorSets(device, &alloc, &m.set));
-        VkDescriptorImageInfo imageInfos[kTextures];
-        VkWriteDescriptorSet writes[kTextures];
-        for (uint32_t t = 0; t < kTextures; ++t) {
-            imageInfos[t] = {
-                .sampler = sampler_,
-                .imageView = m.textures[t].view,
-                .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            };
-            writes[t] = {
-                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                .dstSet = m.set,
-                .dstBinding = t,
-                .descriptorCount = 1,
-                .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                .pImageInfo = &imageInfos[t],
-            };
+        m.parts.resize(data.parts.size());
+        for (size_t p = 0; p < data.parts.size(); ++p) {
+            const ModelPart& source = data.parts[p];
+            GpuPart& part = m.parts[p];
+            part.firstIndex = source.firstIndex;
+            part.indexCount = source.indexCount;
+            // Grundfarbe sRGB (gelesen wird linear), Normalen und ORM sind Zahlen, keine Farben: UNORM.
+            // Ersatz ohne Bild: weiß, flache Normale (0, 0, 1), keine Verdeckung / ganz rau / kein Metall
+            static const uint8_t kWhite[4] = {255, 255, 255, 255}, kFlat[4] = {128, 128, 255, 255},
+                                 kOrm[4] = {255, 255, 0, 255};
+            part.textures[0] = createTexture(ctx, source.baseColor, VK_FORMAT_R8G8B8A8_SRGB, kWhite);
+            part.textures[1] = createTexture(ctx, source.normal, VK_FORMAT_R8G8B8A8_UNORM, kFlat);
+            part.textures[2] = createTexture(ctx, source.orm, VK_FORMAT_R8G8B8A8_UNORM, kOrm);
+            part.set = createSet(device, part.textures);
         }
-        vkUpdateDescriptorSets(device, kTextures, writes, 0, nullptr);
     }
+}
+
+VkDescriptorSet ModelRenderer::createSet(VkDevice device, const GpuTexture (&textures)[kTextures]) {
+    const VkDescriptorSetAllocateInfo alloc{
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .descriptorPool = pool_,
+        .descriptorSetCount = 1,
+        .pSetLayouts = &setLayout_,
+    };
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    VK_CHECK(vkAllocateDescriptorSets(device, &alloc, &set));
+    VkDescriptorImageInfo imageInfos[kTextures];
+    VkWriteDescriptorSet writes[kTextures];
+    for (uint32_t t = 0; t < kTextures; ++t) {
+        imageInfos[t] = {
+            .sampler = sampler_,
+            .imageView = textures[t].view,
+            .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        };
+        writes[t] = {
+            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+            .dstSet = set,
+            .dstBinding = t,
+            .descriptorCount = 1,
+            .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+            .pImageInfo = &imageInfos[t],
+        };
+    }
+    vkUpdateDescriptorSets(device, kTextures, writes, 0, nullptr);
+    return set;
 }
 
 // Mipmaps: jede Stufe halb so groß, auf der GPU gefiltert
@@ -338,12 +359,11 @@ void ModelRenderer::prepare(const VulkanContext& ctx, int frameSlot, std::span<c
     instanceBuffer_ = gpu.empty() ? VK_NULL_HANDLE : instances_.upload(ctx, frameSlot, std::as_bytes(std::span(gpu)));
 }
 
-void ModelRenderer::draw(VkCommandBuffer cmd, const GpuModel& model, uint32_t instances) const {
+void ModelRenderer::bindBuffers(VkCommandBuffer cmd, const GpuModel& model) const {
     const VkBuffer buffers[2] = {model.vertices.buffer, instanceBuffer_};
     const VkDeviceSize offsets[2] = {0, 0};
     vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
     vkCmdBindIndexBuffer(cmd, model.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
-    vkCmdDrawIndexed(cmd, model.indexCount, instances, 0, 0, model.firstInstance);
 }
 
 void ModelRenderer::record(VkCommandBuffer cmd, VkPipelineLayout layout, bool visibleOnly) const {
@@ -352,14 +372,20 @@ void ModelRenderer::record(VkCommandBuffer cmd, VkPipelineLayout layout, bool vi
     for (const GpuModel& m : models_) {
         const uint32_t count = visibleOnly ? m.visibleCount : m.instanceCount;
         if (count == 0) continue;
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &m.set, 0, nullptr);
-        draw(cmd, m, count);
+        bindBuffers(cmd, m);
+        for (const GpuPart& part : m.parts) {
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &part.set, 0, nullptr);
+            vkCmdDrawIndexed(cmd, part.indexCount, count, part.firstIndex, 0, m.firstInstance);
+        }
     }
 }
 
 void ModelRenderer::recordShadow(VkCommandBuffer cmd) const {
     if (!instanceBuffer_) return;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadowPipeline_);
-    for (const GpuModel& m : models_)
-        if (m.instanceCount > 0) draw(cmd, m, m.instanceCount);
+    for (const GpuModel& m : models_) {
+        if (m.instanceCount == 0) continue;
+        bindBuffers(cmd, m);
+        vkCmdDrawIndexed(cmd, m.indexCount, m.instanceCount, 0, 0, m.firstInstance); // Tiefe braucht keine Texturen
+    }
 }

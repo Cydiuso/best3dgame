@@ -111,8 +111,8 @@ float bedGroundHeight(const World& world, float x, float z, float yaw) {
     const Terrain& terrain = world.terrain();
     const float c = std::cos(yaw), s = std::sin(yaw);
     float lowest = terrain.heightAt(x, z);
-    for (float lx : {-0.72f, 0.72f})
-        for (float lz : {-1.02f, 1.02f}) // gedreht wie model.vert
+    for (float lx : {-kBedLegX, kBedLegX})
+        for (float lz : {-kBedLegZ, kBedLegZ}) // gedreht wie model.vert
             lowest = std::min(lowest, terrain.heightAt(x + c * lx - s * lz, z + s * lx + c * lz));
     return lowest;
 }
