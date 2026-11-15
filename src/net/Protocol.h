@@ -38,7 +38,7 @@
 // getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 15; // 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
+constexpr uint16_t kProtocolVersion = 16; // 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8

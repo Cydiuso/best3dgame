@@ -9,7 +9,9 @@
 //   r < 250 m      nichts – dort gilt allein das feine Gelände aus Terrain (Hügel, Teich), wie es immer war
 //   250 .. 900 m   sanfte Vorhügel (einige zehn Meter)
 //   ab ~800 m      Berge, deren Fuß unregelmäßig um das Tal läuft; bis 1,5 km hoch, steil, mit Graten und Rinnen
-//                  und darauf feineren Felsrippen und Runsen (bis ~30 m klein)
+//                  und darauf feineren Felsrippen und Runsen (bis ~30 m klein). Die Ketten sind verbogen (Domain
+//                  Warping), Rinnen laufen hangabwärts (radialChannels), stellenweise Felsstufen mit Grasbändern
+//                  (terraced, Schichtgestein)
 //
 // Die Berge entstehen aus "erodiertem Rauschen": mehrere Lagen Rauschen, bei denen feine Lagen dort schwächer
 // werden, wo das Gelände schon steil ist. So bilden sich glatte Täler, scharfe Grate und Rinnen wie bei

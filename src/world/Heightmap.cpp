@@ -79,6 +79,33 @@ float ridgedNoise(float x, float z, uint32_t seed, int octaves) {
     return sum / norm;
 }
 
+// Rinnen, die hangabwärts laufen: die Berge stehen ringsum ums Tal, ihre Hänge fallen daher grob zur Mitte hin ab.
+// In Polarkoordinaten (Bogen um die Mitte, Abstand von ihr) ist ein Rauschen quer zum Bogen eng und entlang des
+// Radius lang gestreckt – seine Nullstellen sind lange, schmale Rinnen von oben nach unten. Der Winkel springt bei
+// ±180°: dort übernimmt eine zweite, um 180° versetzte Lesart (weich überblendet), damit keine Naht entsteht.
+// Liefert 0..1 (1 = Mitte einer Rinne). spacing = Abstand der Rinnen (m), length = Länge (m).
+float radialChannels(float x, float z, float spacing, float length, uint32_t seed) {
+    const float r = std::hypot(x, z);
+    const float a = std::atan2(z, x); // -pi..pi
+    const float a2 = a < 0.0f ? a + 2.0f * kPi : a; // 0..2pi: Sprung bei 0 statt bei ±pi
+    auto at = [&](float angle, uint32_t s) {
+        // Mäandern: der Bogen wird mit dem Abstand leicht verschoben
+        const float arc = angle * r + 0.35f * spacing * gradientNoiseD(r / (length * 0.5f), angle * 3.0f, s + 7).v;
+        const float n = gradientNoiseD(arc / spacing, r / length, s).v;
+        return 1.0f - smoothstep(0.0f, 0.3f, std::abs(n));
+    };
+    const float w = smoothstep(0.5f * kPi, 0.8f * kPi, std::abs(a)); // nahe ±180° die zweite Lesart
+    return (1.0f - w) * at(a, seed) + w * at(a2, seed + 101);
+}
+
+// Felsstufen: Höhe in Stufen von step m, jede mit flachem Absatz (Band, auf dem Gras und Schnee liegen) und steiler
+// Wand darüber. Über strength (0..1) zur glatten Höhe gemischt
+float terraced(float h, float step, float strength) {
+    const float k = h / step, f = k - std::floor(k);
+    const float stepped = (std::floor(k) + smoothstep(0.45f, 1.0f, f)) * step;
+    return h + (stepped - h) * strength;
+}
+
 float cubic(float p0, float p1, float p2, float p3, float t) { // Catmull-Rom
     return p1 + 0.5f * t * (p2 - p0 + t * (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3 + t * (3.0f * (p1 - p2) + p3 - p0)));
 }
@@ -112,12 +139,16 @@ float Heightmap::formula(float x, float z) const {
     if (mountains <= 0.0f) return foothills;
 
     // Bergland: Ketten aus Grat-Rauschen, darüber erodiertes Rauschen für Rinnen und Täler; großräumig mal höhere,
-    // mal niedrigere Ketten
-    const float ridges = ridgedNoise(x / 4500.0f, z / 4500.0f, seed_ + 503, 5);                 // 0..1
-    const float eroded = erodedNoise(x / 2600.0f, z / 2600.0f, seed_ + 505, 5) * 0.5f + 0.5f;   // etwa 0..1
+    // mal niedrigere Ketten. Die Lage ist verbogen (Domain Warping, bis ~±700 m): Ketten und Grate knicken ab und
+    // schwingen aus, statt gleichmäßig zu verlaufen
+    const float wx = x + 1400.0f * (fbm(x / 3000.0f, z / 3000.0f, 3, seed_ + 510) - 0.5f);
+    const float wz = z + 1400.0f * (fbm(x / 3000.0f, z / 3000.0f, 3, seed_ + 511) - 0.5f);
+    const float ridges = ridgedNoise(wx / 4500.0f, wz / 4500.0f, seed_ + 503, 5);                 // 0..1
+    const float eroded = erodedNoise(wx / 2600.0f, wz / 2600.0f, seed_ + 505, 5) * 0.5f + 0.5f;   // etwa 0..1
     const float ranges = 0.6f + 0.8f * fbm(x / 8000.0f, z / 8000.0f, 2, seed_ + 504);
     const float shape = std::clamp(0.75f * ridges + 0.4f * eroded - 0.2f, 0.0f, 1.2f);
-    const float peaks = std::pow(shape, 2.2f) * 2600.0f * ranges;
+    // Höherer Exponent: breitere, ruhigere Füße und schärfere, steilere Gipfel
+    const float peaks = std::pow(shape, 2.5f) * 2900.0f * ranges;
     // Der Fuß steigt mit der Entfernung an: hinten liegen die Täler höher, die Ketten wirken gestaffelt
     const float base = 80.0f + 220.0f * smoothstep(1000.0f, 6000.0f, r);
 
@@ -125,12 +156,23 @@ float Heightmap::formula(float x, float z) const {
     // - Felsrippen und Grate: Grat-Rauschen (~500 m bis ~60 m), scharfe Kämme
     // - Runsen: umgedrehtes Grat-Rauschen (~320 m bis ~40 m) schneidet V-förmige Rinnen ein
     // - Buckel: erodiertes Rauschen bis ~30 m (an steilen Stellen glatter)
+    // - Rinnen: lange, schmale Furchen hangabwärts (radialChannels), zwei Größen, im Fels tiefer
     const float rugged = smoothstep(40.0f, 600.0f, peaks);
-    const float crags = (ridgedNoise(x / 500.0f, z / 500.0f, seed_ + 506, 4) - 0.4f) * 200.0f;
-    const float gullies = (ridgedNoise(z / 320.0f, -x / 320.0f, seed_ + 508, 4) - 0.4f) * -120.0f;
+    const float crags = (ridgedNoise(wx / 500.0f, wz / 500.0f, seed_ + 506, 4) - 0.4f) * 220.0f;
+    const float gullies = -(radialChannels(x, z, 260.0f, 900.0f, seed_ + 508) * 55.0f
+                            + radialChannels(x, z, 90.0f, 350.0f, seed_ + 509) * 22.0f);
     const float bumps = erodedNoise(x / 260.0f, z / 260.0f, seed_ + 507, 4) * 40.0f;
-    const float detail = rugged * (crags + gullies + bumps) + smoothstep(0.0f, 150.0f, peaks) * bumps * 0.5f;
-    return foothills + mountains * (base + peaks + detail);
+    const float detail = rugged * (crags + gullies + bumps) + smoothstep(0.0f, 150.0f, peaks) * (bumps * 0.5f + gullies * 0.3f);
+    float h = base + peaks + detail;
+    // Felsstufen (Schichtgestein): nur stellenweise (großflächiges Rauschen) und nur im Fels, nicht an den Matten am Fuß.
+    // Stufenhöhe je Gebiet 45-90 m, die Bänder sind leicht geneigt (die Schichten liegen schräg)
+    const float layered = smoothstep(0.45f, 0.7f, fbm(x / 2200.0f, z / 2200.0f, 2, seed_ + 512)) * rugged;
+    if (layered > 0.0f) {
+        const float step = 45.0f + 45.0f * valueNoise(x / 3000.0f, z / 3000.0f, seed_ + 513);
+        const float dip = 0.04f * (x * 0.6f + z * 0.8f) * (valueNoise(x / 4000.0f, z / 4000.0f, seed_ + 514) - 0.5f);
+        h = terraced(h + dip, step, 0.75f * layered) - dip;
+    }
+    return foothills + mountains * h;
 }
 
 float Heightmap::at(int ix, int iz) const {
