@@ -54,8 +54,12 @@ public:
     // Auswahl mit Pfeilen: liefert -1 (Klick auf "<" bzw. Taste links), +1 (Klick sonst, Enter, Taste rechts), 0 nichts.
     // position/count: Stufe 0..count-1 von count (aufsteigend) – dann zeigen Punkte unter dem Wert, wo man steht und
     // wie viele Stufen es gibt (bei vielen ein Balken)
+    // valueWidth > 0: feste Breite für den Wert zwischen den Pfeilen (Pixel) – für Zeilen, die nebeneinander ein Raster
+    // bilden sollen, aber mehr Platz für den Wert brauchen als die Vorgabe; 0 = nach Zeilenbreite
     int  choice(std::string_view label, std::string_view value, float x, float y, float w, float h, int position = -1,
-                int count = 0);
+                int count = 0, float valueWidth = 0);
+    // Breite einer Pfeil-Schaltfläche von choice (Pixel), für eigene Berechnungen von valueWidth
+    float choiceArrowWidth() const;
     // An/Aus als Zeile "Bezeichnung ......... [x]": Kästchen rechts (an der Stelle des ">" einer Auswahlzeile).
     // Klick auf die Zeile, Enter oder Pfeiltaste schaltet um; liefert true, wenn umgeschaltet wurde.
     // note: kleiner Zusatz links neben dem Kästchen (z. B. eine Anzahl), leer = keiner

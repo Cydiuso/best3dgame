@@ -724,10 +724,15 @@ void Game::drawNewWorldMenu() {
         {"Wetter", &n.weather, weatherName(n.weather)},
     };
     const float colW = (w - gap) * 0.5f;
+    // Wertspalte so breit, wie die längste Beschriftung übrig lässt – gleich für alle Zeilen (Raster), lange Werte wie
+    // "Einzelne Berge" passen so ganz hinein
+    float labelW = 0;
+    for (const Setting& set : settings) labelW = std::max(labelW, Overlay::textWidth(set.label, s));
+    const float valueW = colW - 12 * s - labelW - 16 * s - 2 * ui_.choiceArrowWidth() - 4 * s;
     for (size_t i = 0; i < std::size(settings); ++i) {
         const Setting& set = settings[i];
         const float sx = x + (float)(i % 2) * (colW + gap), sy = cy + (float)(i / 2) * (bh + 4 * s);
-        if (int d = ui_.choice(set.label, set.value, sx, sy, colW, bh, *set.level, WorldSettings::kLevels))
+        if (int d = ui_.choice(set.label, set.value, sx, sy, colW, bh, *set.level, WorldSettings::kLevels, valueW))
             *set.level = (uint8_t)std::clamp(*set.level + d, 0, WorldSettings::kLevels - 1);
     }
     // Tag und Nacht: 5 min bis 12 h in 5-min-Schritten – zu viele für Pfeile, daher Schieberegler (rasten in

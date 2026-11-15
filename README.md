@@ -62,7 +62,7 @@ gleiche Welt) und
 | Berge       | Hügelland, Mittelgebirge, **Gebirge**, Hochgebirge       |
 | Berge im Tal | **keine**, Hügel, einzelne Berge, viele Berge (Massive mit Nebengipfeln) |
 | Seen        | **keine**, wenige, einige, viele (einer groß bis ~450 m, die übrigen gemischt; der Teich am Start bleibt immer) |
-| Flüsse      | **keine**, Bäche, Bäche und Flüsse, dazu ein großer Strom (vom Talrand in Seen, andere Flüsse oder quer durchs Tal) |
+| Flüsse      | **keine**, Bäche, Bäche und Flüsse („Bäche, Flüsse“), dazu ein großer Strom („Mit Strom“) (vom Talrand in Seen, andere Flüsse oder quer durchs Tal) |
 | Wald        | licht, **normal**, dicht, Urwald (kostet etwas Leistung) |
 | Wetter      | **wechselhaft**, meist sonnig, meist trüb, stürmisch     |
 | Tag / Nacht | 5 min bis 12 h in 5-min-Schritten (Schieberegler); **15** min Tag, **5** min Nacht |

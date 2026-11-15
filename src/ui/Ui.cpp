@@ -136,8 +136,10 @@ bool Ui::tab(std::string_view label, float x, float y, float w, float h, bool se
     return report(index, hot, clicked || (focus_ == index && enter_));
 }
 
+float Ui::choiceArrowWidth() const { return Overlay::textWidth(">", scale_, FontStyle::Bold) + 18 * scale_; }
+
 int Ui::choice(std::string_view label, std::string_view value, float x, float y, float w, float h, int position,
-               int count) {
+               int count, float valueWidth) {
     const int index = count_++;
     const bool clicked = takeFocusAndClick(index, x, y, w, h);
     const bool focused = keyboardFocus(index);
@@ -161,7 +163,8 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
     const float rightBoxX = x + w - pad - boxW;
     // Platz für den Wert zwischen den Knöpfen; nur wenn die Beschriftung sonst hineinragt (schmale Leisten) schmaler
     const float labelRoom = w - 12 * s - Overlay::textWidth(label, s) - 10 * s - 2 * boxW - pad;
-    const float areaW = std::max(std::min(std::clamp(w * 0.4f - 18 * s, 80 * s, 190 * s), labelRoom), 50 * s);
+    const float areaW = valueWidth > 0 ? valueWidth
+                                       : std::max(std::min(std::clamp(w * 0.4f - 18 * s, 80 * s, 190 * s), labelRoom), 50 * s);
     const float leftBoxX = rightBoxX - areaW - boxW;
     const std::string shown = fitValue(value, areaW - 8 * s, s);    // zu lang: gekürzt
     const float valueW = Overlay::textWidth(shown, s, FontStyle::Bold);

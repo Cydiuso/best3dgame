@@ -51,7 +51,7 @@ inline const char* lakesName(int level) {
     return names[level % WorldSettings::kLevels];
 }
 inline const char* riversName(int level) {
-    static const char* names[] = {"Keine", "Bäche", "Bäche und Flüsse", "Mit großem Strom"};
+    static const char* names[] = {"Keine", "Bäche", "Bäche, Flüsse", "Mit Strom"};
     return names[level % WorldSettings::kLevels];
 }
 inline const char* treesName(int level) {
