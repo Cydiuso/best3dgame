@@ -38,6 +38,9 @@ struct RiverNode {
 struct River {
     std::vector<RiverNode> nodes; // vom Ursprung zur Mündung
     float depth = 0;              // Tiefe in der Mitte (m)
+    // Bezugspunkt der Wellenphasen (water.frag): Mitte des Sees bzw. Ursprung des Flusses, in den er mündet – so
+    // laufen die Wellen an der Mündung ohne Naht in die andere Wasserfläche über
+    float originX = 0, originZ = 0;
     float bankReach() const;      // so weit (m, von der Mitte) formt der Fluss das Gelände
 };
 
@@ -63,6 +66,8 @@ public:
     // Liegt (x, z) in einem See oder in einem Fluss, der Vorrang vor self hat (breiter, siehe outranks)? Mündungen und
     // Kreuzungen: dort zeichnet nur das größere Gewässer Wasser
     bool insideOtherWater(float x, float z, const River* self) const;
+    // Abstand (m) zum Ufer des nächsten Sees (darin negativ) und dessen Spiegel; ohne See in der Nähe ein großer Wert
+    float lakeShore(float x, float z, float& level) const;
     // Fließrichtung (normiert, x/z) und Geschwindigkeit (m/s) an (x, z); 0 außerhalb von Flüssen
     void flowAt(float x, float z, float& dirX, float& dirZ, float& speed) const;
 

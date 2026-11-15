@@ -333,13 +333,14 @@ void main() {
     float blur = 3.0 * smoothstep(0.02, 0.12, footprint);
     // Planare Spiegelung, wenn in diesem Frame gezeichnet: exakt, keine Lücken (zählt als sicherer Treffer)
     // Nur das Gewässer, auf dessen Höhe die Spiegelebene liegt (andere Seen, Flüsse: SSR und Probe)
-    bool planar = level > 1.5 && light.mirror.y > 0.5 && abs(vNormal.y - light.mirror.x) < 0.05 && dot(flow, flow) < 1e-4;
+    // Weich statt hart: an einer Flussmündung legt sich das Wasser allmählich auf den See (Strömung -> 0, Spiegel ->
+    // Höhe des Sees), dort geht die Spiegelung stufenlos von SSR/Probe in die planare über – sonst eine Naht
+    float planar = level > 1.5 && light.mirror.y > 0.5
+                 ? (1.0 - smoothstep(0.02, 0.1, abs(vNormal.y - light.mirror.x))) * (1.0 - smoothstep(0.0, 0.3, length(flow)))
+                 : 0.0;
     vec4 hit = vec4(0.0);
-    vec3 surroundings;
-    if (planar) {
-        hit = vec4(planarReflection(vWorld, waveDir), 1.0);
-        surroundings = hit.rgb;
-    } else {
+    vec3 surroundings = vec3(0.0);
+    if (planar < 1.0) {
         hit = level > 1.5 ? traceReflection(vWorld, waveDir, blur) : vec4(0.0);
 
         // Probe und Szenenkopie sind schon fertige Farben (Nebel, Abstimmung) – wo SSR nichts findet, die Probe
@@ -357,6 +358,11 @@ void main() {
             surroundings = (surroundings + probeReflection(vWorld, normalize(waveDir + side * spread + vec3(0.0, spread, 0.0)))
                             + probeReflection(vWorld, normalize(waveDir - side * spread - vec3(0.0, spread * 0.5, 0.0)))) / 3.0;
         }
+    }
+    if (planar > 0.0) { // exakt, keine Lücken (zählt als sicherer Treffer)
+        vec3 mirrored = planarReflection(vWorld, waveDir);
+        hit = mix(hit, vec4(mirrored, 1.0), planar);
+        surroundings = mix(surroundings, mirrored, planar);
     }
     // Weich überblenden (smoothstep statt linear: wenig sichere Treffer zählen kaum, sichere fast ganz). Danach
     // insgesamt etwas dunkler (8 %, gegen das Silbrige) – SSR und Probe gleich, sonst fielen ihre Grenzen auf

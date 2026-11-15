@@ -233,6 +233,15 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                 }
         }
         for (RiverNode& n : river.nodes) n.level = std::max(n.level, floor);
+        river.originX = river.nodes.front().x;
+        river.originZ = river.nodes.front().z;
+        if (targetLake && arrived) {
+            river.originX = targetLake->x;
+            river.originZ = targetLake->z;
+        } else if (targetRiver && arrived) {
+            river.originX = targetRiver->originX;
+            river.originZ = targetRiver->originZ;
+        }
         rivers_.push_back(std::move(river));
     }
     buildGrid();
@@ -337,6 +346,22 @@ float WaterSystem::levelAt(float x, float z) const {
         if (hit.river && hit.distance < hit.width * 0.5f + 2.0f) level = std::max(level, hit.level);
     }
     return level;
+}
+
+float WaterSystem::lakeShore(float x, float z, float& level) const {
+    float best = 1.0e9f;
+    level = kNoWater;
+    const Cell* cell = cellAt(x, z);
+    if (!cell) return best;
+    for (uint16_t i : cell->lakes) {
+        const Lake& l = lakes_[i];
+        const float dx = x - l.x, dz = z - l.z;
+        if (const float d = std::sqrt(dx * dx + dz * dz) - l.radiusAt(std::atan2(dz, dx)); d < best) {
+            best = d;
+            level = l.level;
+        }
+    }
+    return best;
 }
 
 float WaterSystem::shoreDistance(float x, float z) const {

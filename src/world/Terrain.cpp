@@ -207,7 +207,7 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
     // Je Gewässer ein Gitter auf Höhe des Spiegels; water.vert hebt und senkt es mit den Windwellen. Es ragt etwas
     // unter das Ufer, das Gelände verdeckt den Rest (auch dort, wo ein Wellenberg kurz übers Ufer schwappt).
     // Farbe: r = Wassertiefe in m (unter dem Ufer negativ: dort blendet water.frag das Wasser weich aus),
-    // gb = Ort relativ zur Mitte des Gewässers (Phasen der Wellen).
+    // gb = Ort relativ zur Mitte des Gewässers (Phasen der Wellen; Flüsse: relativ zu dem, worin sie münden).
     // Normale: xz = Strömung (m/s, nur Flüsse), y = 1 (water.vert gibt stattdessen die Höhe des Spiegels weiter).
     MeshData mesh;
     surfaces.clear();
@@ -283,6 +283,7 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
             const float dx = b.x - a.x, dz = b.z - a.z, len = std::max(std::hypot(dx, dz), 1e-3f);
             return Vec3{dx / len, 0.0f, dz / len};
         };
+        constexpr float kMouthCalm = 25.0f; // m vor dem Seeufer: Strömung und Spiegel gehen in den See über
         const float drop = (nodes.front().level - nodes.back().level) / std::max(1.0f, (float)nodes.size() * 8.0f);
         const float speed = std::clamp(0.4f + drop * 60.0f, 0.4f, 2.5f);
         const int columns = std::max(3, (int)std::ceil((nodes.back().width + 3.0f) / std::max(0.5f, nodes.back().width / 6.0f)));
@@ -306,12 +307,25 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
                 for (int c = 0; c <= columns; ++c) {
                     const float u = -half + 2.0f * half * (float)c / (float)columns;
                     const float x = cx - dir.z * u, z = cz + dir.x * u;
-                    const float depth = std::clamp(level - heightAt(x, z), -1.0f, 8.0f);
-                    mesh.vertices.push_back({.position = {x, level, z},
-                                             .normal = {dir.x * speed, 1.0f, dir.z * speed},
-                                             .color = {depth, x - nodes.front().x, z - nodes.front().z}});
+                    // Mündung in einen See: auf den letzten 25 m kommt die Strömung zur Ruhe und der Spiegel legt sich
+                    // auf den des Sees – dann sehen beide Flächen gleich aus (water.frag: ruhiges Wasser auf Höhe der
+                    // Spiegelebene bekommt die planare Spiegelung). Wo die Seefläche liegt, taucht das Band 5 cm
+                    // darunter weg, statt mit ihr auf gleicher Höhe zu flimmern
+                    float y = level, flow = speed;
+                    float lakeLevel = 0;
+                    const float shore = water_.lakeShore(x, z, lakeLevel);
+                    if (shore < kMouthCalm) {
+                        const float calm = smoothstep(0.0f, kMouthCalm, shore); // 0 am Ufer .. 1 frei
+                        flow *= calm;
+                        if (y > lakeLevel) y = lakeLevel + (y - lakeLevel) * calm;
+                        y = std::min(y, lakeLevel - 0.05f * (1.0f - smoothstep(2.0f, 6.0f, shore)));
+                    }
+                    const float depth = std::clamp(y - heightAt(x, z), -1.0f, 8.0f);
+                    mesh.vertices.push_back({.position = {x, y, z},
+                                             .normal = {dir.x * flow, 1.0f, dir.z * flow},
+                                             .color = {depth, x - river.originX, z - river.originZ}});
+                    highest = std::max(highest, y);
                 }
-                highest = std::max(highest, level);
                 if (previousRow >= 0)
                     for (int c = 0; c < columns; ++c) {
                         const uint32_t p0 = (uint32_t)(previousRow + c), p1 = p0 + 1;

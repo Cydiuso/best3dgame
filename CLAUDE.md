@@ -147,7 +147,9 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                Water (WaterSystem: Seen und Flüsse aus Seed + Einstellungen, graben sich ins Gelände – carve in
                Terrain::heightAt, Abfragen über 32-m-Raster; Terrain::waterLevelAt/shoreDistance gelten auch für den
                Teich; Flüsse mit fallendem Spiegel, Bett und Böschung; Wassernetz aller Gewässer + WaterSurface je
-               Gewässer in Terrain::buildWaterMesh, Strömung in der Vertex-Normale -> water.frag Flow-Map),
+               Gewässer in Terrain::buildWaterMesh, Strömung in der Vertex-Normale -> water.frag Flow-Map; an Mündungen in Seen
+               laufen Strömung und Spiegel auf 25 m aus, gleiche Wellenphasen (River::originX/Z), planare Spiegelung weich
+               überblendet),
                WorldSettings (Welteinstellungen beim Anlegen: Berge, Berge im Tal (Heightmap-Massive), Seen, Flüsse,
                Wald, Wetterart je Stufe 0..3,
                Tages-/Nachtlänge in Minuten 5..720; Standard = bisherige Welt; in world.txt, im Welcome an die Clients; die Uhr trägt
