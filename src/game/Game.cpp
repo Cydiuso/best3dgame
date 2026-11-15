@@ -1651,13 +1651,13 @@ void Game::startSwing() {
 
 // Wo man die Axt im Bild auftreffen sieht, in der Entfernung des Ziels (m, waagrecht bis zu seiner Oberfläche): die
 // Klinge liegt in der Trefferpose (kViewStruck in PlayerModel.cpp) knapp links unter der Bildmitte, im Kamerasystem
-// etwa in Richtung (-0,17; -0,35; 1 vorwärts). Blitz und Funken dort – sonst sitzen sie neben der Axt
+// etwa in Richtung (-0,05; -0,37; 1 vorwärts). Blitz und Funken dort – sonst sitzen sie neben der Axt
 Vec3 Game::axeImpactPoint(float depth) const {
     const Camera c = viewCamera();
     const Vec3 forward = forwardFromYawPitch(c.yaw, c.pitch);
     const Vec3 right{std::cos(c.yaw), 0, std::sin(c.yaw)};
     const Vec3 up = cross(right, forward);
-    return c.position + (forward - right * 0.17f - up * 0.35f) * std::clamp(depth, 0.7f, 2.5f);
+    return c.position + (forward - right * 0.05f - up * 0.37f) * std::clamp(depth, 0.7f, 2.5f);
 }
 
 // Die Axt trifft etwas: kurz anhalten und die Kamera rucken lassen – gegen Figuren stärker als gegen Holz und Stein
