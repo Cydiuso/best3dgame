@@ -133,7 +133,8 @@ src/rules/     PlayerMovement (deterministische Bewegung inkl. Ausdauer), Combat
 --- nur Spiel ---
 src/game/      Game (Hauptschleife, Bildschirme), GameUi.cpp (Menüs, HUD, Debug-Leiste), Player, PlayerInventory (Vorhersage),
                SkyLight (Uhr -> Environment: Sonne/Mond, Licht- und Himmelsfarben, Wolken),
-               GrassField (Gras in 8-m-Stücken um die Kamera nachladen – das Tal ist zu groß für alles auf einmal),
+               GrassField (Gras in 8-m-Stücken um die Kamera nachladen – das Tal ist zu groß für alles auf einmal;
+               Büschelarten kurz/mittel/hohe Horste/Blumen nach Rauschmasken in world/Grass.cpp, GrassKind),
                RemotePlayers (Interpolation), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt),
                ModelViewer (Hauptmenü "Modelle", --viewer: Figuren/Bäume/Banner einzeln mit dem echten Renderer)
 src/ui/        Ui (Immediate-Mode-Widgets, UiColor), CharacterScreen, ItemIcons

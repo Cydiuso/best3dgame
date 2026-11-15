@@ -11,6 +11,8 @@ layout(location = 2) flat in vec3 vAlbedo;
 layout(location = 3) flat in float vSeed;
 layout(location = 4) flat in float vOcclusion;
 layout(location = 5) in float vSun; // Sonne (1 = frei), mit Raytracing je Ecke berechnet (grass.vert)
+layout(location = 6) flat in int vKind; // GrassKind: 0 kurz, 1 mittel, 2 hoch, 3 Blumen
+layout(location = 7) flat in float vTuft; // Zufallswert je Büschel
 
 layout(location = 0) out vec4 outColor;
 
@@ -22,30 +24,59 @@ float rand(float n) { return fract(sin(n) * 43758.5453); }
 
 // Anteil des Pixels, der auf einem Halm liegt (0..1): mehrere spitz zulaufende, leicht gebogene Halme pro
 // Sprite. pixelWidth = Breite eines Pixels in uv.x
+// Hohe Horste: mehr und schmalere Halme, die von der Mitte aus nach außen fallen (Horst statt Bürste)
 float bladeCoverage(vec2 uv, float seed, float pixelWidth) {
+    bool tall = vKind == 2;
+    int blades = tall ? 9 : 6;
     float coverage = 0.0;
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < blades; ++i) {
         float s = seed + float(i) * 13.17;
-        float baseX  = 0.1 + 0.8 * rand(s);
+        float baseX  = tall ? 0.35 + 0.3 * rand(s) : 0.1 + 0.8 * rand(s);
         float height = 0.55 + 0.45 * rand(s + 1.3);
-        float lean   = (rand(s + 2.7) - 0.5) * 0.6;
+        float lean   = tall ? (baseX - 0.5) * 2.2 + (rand(s + 2.7) - 0.5) * 0.4 : (rand(s + 2.7) - 0.5) * 0.6;
         float y = uv.y / height; // 0..1 entlang des Halms
         if (y >= 1.0) continue;
         float center = baseX + lean * y * y;
-        float halfWidth = 0.055 * (1.0 - y);
+        float halfWidth = (tall ? 0.035 : 0.055) * (1.0 - y);
         float inside = halfWidth - abs(uv.x - center); // > 0 innerhalb des Halms
         coverage = max(coverage, clamp(inside / pixelWidth + 0.5, 0.0, 1.0));
     }
     return coverage;
 }
 
+// Blüten: bei Blumenbüscheln trägt jeder der ersten drei Halme oben ein kleines Köpfchen (Kreis, im Sprite-Maß
+// entzerrt: das Sprite ist knapp doppelt so breit wie hoch). Liefert Abdeckung, die Farbe kommt aus flowerColor
+float flowerCoverage(vec2 uv, float seed, float pixelWidth) {
+    float coverage = 0.0;
+    for (int i = 0; i < 3; ++i) {
+        float s = seed + float(i) * 13.17;
+        float baseX  = 0.1 + 0.8 * rand(s);
+        float height = 0.55 + 0.45 * rand(s + 1.3);
+        float lean   = (rand(s + 2.7) - 0.5) * 0.6;
+        vec2 head = vec2(baseX + lean, height * 0.97);
+        float r = length((uv - head) * vec2(1.0, 0.55)) / 0.035; // < 1 in der Blüte
+        coverage = max(coverage, clamp((1.0 - r) * 0.035 / pixelWidth + 0.5, 0.0, 1.0));
+    }
+    return coverage;
+}
+
+// Blütenfarbe je Büschel: Gelb (Hahnenfuß), Weiß (Margerite, Schafgarbe), Violett (Glockenblume, Flockenblume).
+// Gedämpft, keine grellen Töne (Art Design)
+vec3 flowerColor(float pick) {
+    return pick < 0.45 ? vec3(0.62, 0.48, 0.06) : pick < 0.75 ? vec3(0.62, 0.60, 0.52) : vec3(0.26, 0.15, 0.42);
+}
+
 void main() {
     // Ableitungen vor jeder Verzweigung bilden (müssen in einheitlichem Kontrollfluss stehen)
     float pixelWidth = max(length(vec2(dFdx(vUV.x), dFdy(vUV.x))), 1e-5);
     float coverage = bladeCoverage(vUV, vSeed, pixelWidth);
+    float bloom = vKind == 3 ? flowerCoverage(vUV, vSeed, pixelWidth) : 0.0;
+    coverage = max(coverage, bloom);
     if (coverage < (kAlphaToCoverage ? 0.02 : 0.5)) discard;
 
     vec3 albedo = vAlbedo * mix(0.45, 1.25, vUV.y); // dunkel an der Wurzel, hell an der Spitze
+    // Blüte vor dem Halm (die Abdeckung entscheidet, was man sieht); Köpfchen stehen oben, also kaum verdeckt
+    albedo = mix(albedo, flowerColor(vTuft), step(0.5, bloom));
     float sun = vSun;
     vec3 col = lighting(albedo, vec3(0.0, 1.0, 0.0), vOcclusion, sun);
 
