@@ -174,9 +174,11 @@ dafür etwas übertragen wird.
 
 **Debug-Leiste (F2):** schmal am rechten Rand, das Spiel läuft sichtbar weiter. Darin Uhrzeit, Mondphase und
 Bewölkung als Schieberegler, Wetter fest oder wechselnd, Zeit anhalten (alles online für alle Spieler), NPC anhalten
-(F9), Kamera-Koordinaten (F3) und
+(F9), Kamera-Koordinaten (F3, kopiert sie samt Weltcode als Startbefehl) und
 Schweben (F4: die Figur fliegt durch Gelände und Bäume, auch online sichtbar; ausgeschaltet fällt sie dort zu Boden) und Ambiente an/aus (mit der Zahl der Teilchen im Bild).
-F2 oder Esc schließt sie wieder.
+F2 oder Esc schließt sie wieder. Oben links steht der Weltcode (Seed und Einstellungen, z. B. `1337-200010-15-5`):
+`best3dgame --welt CODE` spielt genau diese Welt nach, ohne Spielstand – damit lassen sich Fehler an einer Stelle
+melden und nachstellen.
 
 ## Mit Freunden spielen
 

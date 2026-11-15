@@ -194,6 +194,7 @@ int Game::run(const GameOptions& options) {
         const std::filesystem::path dir = hostWorldPath(options.hostWorld);
         startLocal(&dir, options.seed.value_or(kLocalSeed));
     }
+    else if (!options.worldCode.empty()) startLocal();
     else if (!options.connectAddress.empty()) startOnline(addressInput_);
     else if (options.viewer) {
         openViewer();
@@ -492,6 +493,9 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         worldSettings = store->settings();
         record = store->loadPlayer(playerKey_);
         localStore_ = std::move(store);
+    } else if (auto code = parseWorldCode(options_.worldCode)) { // --welt
+        seed = code->seed;
+        worldSettings = code->settings;
     }
     loadWorld(seed, worldSettings, options_.testWorld);
 
@@ -1051,7 +1055,10 @@ void Game::toggleDebugPanel() {
 
 void Game::toggleCameraInfo() {
     showCamera_ = !showCamera_;
-    const std::string command = cameraCommand() + (worldIsTest_ ? " --testwelt" : "");
+    // mit der Welt, damit sich die Stelle in jeder Welt nachstellen lässt
+    const std::string command = (worldIsTest_ ? std::string("--testwelt ")
+                                              : "--welt " + worldCode(worldSeed_, worldSettings_) + " ") +
+                                cameraCommand();
     if (showCamera_) {
         window_.setClipboardText(command);
         notify("Kamera kopiert: " + command, UiColor::kAccent);

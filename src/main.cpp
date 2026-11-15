@@ -14,6 +14,8 @@
 //   --host                direkt ein Spiel hosten (Freunde verbinden sich mit dieser Adresse, Port 8172)
 //   --world NAME|PFAD     diese Welt allein spielen (Einzelspieler mit Spielstand), mit --host hosten (Standard
 //                         "gehostet"); im Menü: Einzelspieler bzw. "Spiel hosten ..."
+//   --welt CODE           Welt aus dem Code oben links (SEED-BTSFWW-TAG-NACHT) lokal spielen, ohne Spielstand – F3
+//                         kopiert ihn mit der Kamera (Stellen aus beliebigen Welten nachstellen)
 //   --seed N              Seed, falls die Welt neu angelegt wird (Standard 1337)
 //   --name NAME           Spielername
 //   --race RASSE          mensch, elf, orc, moosling: Rasse für neue Charaktere (sonst die im Hauptmenü gewählte)
@@ -75,6 +77,7 @@
 #include "core/CommandLine.h"
 #include "core/Log.h"
 #include "game/Game.h"
+#include "world/WorldSettings.h"
 
 int main() {
     GameOptions options;
@@ -136,6 +139,13 @@ int main() {
             options.host = true;
         } else if (strcmp(a, "--world") == 0) {
             options.hostWorld = arg(++i);
+        } else if (strcmp(a, "--welt") == 0) {
+            options.worldCode = arg(++i);
+            if (!parseWorldCode(options.worldCode)) {
+                std::fprintf(stderr, "--welt: ungültiger Code \"%s\" (erwartet SEED-BTSFWW-TAG-NACHT, z. B. 1337-200010-15-5)\n",
+                             options.worldCode.c_str());
+                return 1;
+            }
         } else if (strcmp(a, "--seed") == 0) {
             options.seed = (uint32_t)strtoul(arg(++i), nullptr, 10);
         } else if (strcmp(a, "--host-menu") == 0) {

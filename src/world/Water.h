@@ -60,7 +60,8 @@ public:
     float levelAt(float x, float z) const;
     // Abstand zum nächsten Ufer (m): außerhalb positiv, im Wasser negativ; weit weg von allem ein großer Wert
     float shoreDistance(float x, float z) const;
-    // Liegt (x, z) in einem See oder in einem anderen Fluss als self (Mündungen: dort zeichnet nur das Ziel Wasser)?
+    // Liegt (x, z) in einem See oder in einem Fluss, der Vorrang vor self hat (breiter, siehe outranks)? Mündungen und
+    // Kreuzungen: dort zeichnet nur das größere Gewässer Wasser
     bool insideOtherWater(float x, float z, const River* self) const;
     // Fließrichtung (normiert, x/z) und Geschwindigkeit (m/s) an (x, z); 0 außerhalb von Flüssen
     void flowAt(float x, float z, float& dirX, float& dirZ, float& speed) const;
@@ -79,6 +80,7 @@ private:
         const River* river = nullptr;
     };
     RiverHit nearestRiver(float x, float z) const;
+    bool     outranks(const River& a, const River& b) const; // a zeichnet an Kreuzungen das Wasser, nicht b
     const Cell* cellAt(float x, float z) const;
     void        buildGrid();
 

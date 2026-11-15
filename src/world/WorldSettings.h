@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
+#include <optional>
 #include <string>
 
 // Einstellungen beim Anlegen einer Welt (Menü "Neue Welt", Server --mountains ...). Die Standardwerte hier sind die
@@ -67,4 +69,38 @@ inline std::string durationText(int minutes) {
     if (minutes < 60) return std::to_string(minutes) + " min";
     if (minutes % 60 == 0) return std::to_string(minutes / 60) + " h";
     return std::to_string(minutes / 60) + " h " + std::to_string(minutes % 60) + " min";
+}
+
+// Welt als kurzer Code "SEED-BTSFWW-TAG-NACHT" (Stufen Berge, Berge im Tal, Seen, Flüsse, Wald, Wetter als Ziffern,
+// Tag und Nacht in Minuten), z. B. "1337-200010-15-5". Steht oben links im Spiel und im F3-Befehl: --welt CODE spielt
+// genau diese Welt nach (ohne Spielstand) – so lässt sich eine Stelle aus jeder Welt nachstellen.
+struct WorldCode {
+    uint32_t      seed = 0;
+    WorldSettings settings;
+};
+inline std::string worldCode(uint32_t seed, const WorldSettings& w) {
+    std::string levels;
+    for (uint8_t v : {w.mountains, w.valleyMountains, w.lakes, w.rivers, w.trees, w.weather}) levels += char('0' + v);
+    return std::to_string(seed) + "-" + levels + "-" + std::to_string(w.dayMinutes) + "-" +
+           std::to_string(w.nightMinutes);
+}
+inline std::optional<WorldCode> parseWorldCode(const std::string& code) {
+    WorldCode c;
+    char* end = nullptr;
+    c.seed = (uint32_t)std::strtoul(code.c_str(), &end, 10);
+    if (end == code.c_str() || *end != '-') return std::nullopt;
+    const char* p = end + 1;
+    for (uint8_t* v : {&c.settings.mountains, &c.settings.valleyMountains, &c.settings.lakes, &c.settings.rivers,
+                       &c.settings.trees, &c.settings.weather}) {
+        if (*p < '0' || *p >= '0' + WorldSettings::kLevels) return std::nullopt;
+        *v = (uint8_t)(*p++ - '0');
+    }
+    if (*p++ != '-') return std::nullopt;
+    c.settings.dayMinutes = (uint16_t)std::strtoul(p, &end, 10);
+    if (end == p || *end != '-') return std::nullopt;
+    p = end + 1;
+    c.settings.nightMinutes = (uint16_t)std::strtoul(p, &end, 10);
+    if (end == p || *end != 0) return std::nullopt;
+    c.settings.clamp();
+    return c;
 }

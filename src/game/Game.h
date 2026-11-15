@@ -47,6 +47,7 @@ struct GameOptions {
     std::string connectAddress;   // --connect: direkt mit diesem Server verbinden
     bool        host = false;     // --host: direkt ein Spiel hosten
     std::string hostWorld;        // --world: diese Welt hosten (Name oder Pfad), leer = "gehostet"
+    std::string worldCode;        // --welt: Welt aus Seed + Einstellungen (worldCode), lokal ohne Spielstand
     std::optional<uint32_t> seed; // --seed: Seed, falls die Welt neu angelegt wird
     bool        hostMenu = false; // --host-menu: im Testmodus die Weltauswahl zeigen
     std::string playerName;       // --name

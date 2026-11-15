@@ -1057,9 +1057,12 @@ void Game::drawHud(const Camera& camera) {
                                     clockText(clock_), cloudCover(clock_, skyTime, worldSeed_) * 100.0f,
                                     cirrusAmount(clock_, skyTime, worldSeed_) * 100.0f,
                                     windStrength(clock_, skyTime, worldSeed_) * 100.0f);
-    std::string line2 = mode_ == Mode::Online
-                            ? std::format("Online · {} Spieler · {} ms", humanCount(), net_.pingMs())
-                            : std::string("Lokal");
+    // mit dem Weltcode (Seed + Einstellungen, --welt), damit sich jedes Bild nachstellen lässt
+    std::string line2 = (mode_ == Mode::Online
+                             ? std::format("Online · {} Spieler · {} ms", humanCount(), net_.pingMs())
+                             : std::string("Lokal")) +
+                        (worldIsTest_ ? std::string(" · Testwelt")
+                                      : " · Welt " + worldCode(worldSeed_, worldSettings_));
     // Debug-Zeilen darunter: angehaltene NPCs, mit F3 die Kamera als Testbefehl
     std::vector<std::string> debug;
     if (npcsPaused_) debug.push_back("Debug: NPC angehalten");

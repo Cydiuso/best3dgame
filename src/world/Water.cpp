@@ -41,6 +41,27 @@ float River::bankReach() const {
     return widest * 0.5f + 3.0f + std::min(20.0f, widest * 0.8f + 6.0f);
 }
 
+// Ein See im Gelände h: Umland zum Ufer hin einebnen, Mulde graben. nearLake: (x, z) liegt im See oder im
+// eingeebneten Uferstreifen
+static float carveLake(const Lake& l, float x, float z, float h, bool& nearLake) {
+    const float dx = x - l.x, dz = z - l.z, d = std::sqrt(dx * dx + dz * dz);
+    const float band = l.shoreBand();
+    if (d > l.maxRadius() + band) return h;
+    const float r = l.radiusAt(std::atan2(dz, dx));
+    if (d < r + band) nearLake = true;
+    // Umland zum Ufer hin auf die Höhe des Rands einebnen (nur absenken: der Rand ist der tiefste Punkt)
+    const float rim = l.level + 0.45f;
+    if (h > rim) h = lerpf(h, rim, smoothstep(r + band, r + 2.0f, d));
+    // Mulde: am Ufer flach (Waten), nach innen über einen Schelf zur vollen Tiefe
+    if (d < r + 1.5f) {
+        const float shelf = std::clamp(r * 0.3f, 4.0f, 45.0f);
+        const float t = std::clamp((r + 1.5f - d) / shelf, 0.0f, 1.0f);
+        const float bed = rim - (l.depth + 0.45f) * t * t * (3.0f - 2.0f * t);
+        h = std::min(h, bed);
+    }
+    return h;
+}
+
 // ---------------------------------------------------------------------------
 // Erzeugen
 // ---------------------------------------------------------------------------
@@ -178,7 +199,15 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
         // Spiegel: folgt dem tiefsten Gelände in der Umgebung, fällt aber nie an
         const size_t count = path.size();
         std::vector<float> lowGround(count);
-        for (size_t i = 0; i < count; ++i) lowGround[i] = ground(path[i].first, path[i].second);
+        // Gelände mit den Seen (die ebnen ihr Ufer ein): sonst bliebe der Spiegel am Seeufer auf der Höhe des rohen
+        // Geländes stehen, und der Damm, der ihn hält, zöge sich als Wall bis in den See
+        for (size_t i = 0; i < count; ++i) {
+            const float px = path[i].first, pz = path[i].second;
+            float h = ground(px, pz);
+            bool nearLake = false;
+            for (const Lake& l : lakes_) h = carveLake(l, px, pz, h, nearLake);
+            lowGround[i] = h;
+        }
         river.nodes.resize(count);
         float level = 1.0e9f;
         for (size_t i = 0; i < count; ++i) {
@@ -270,23 +299,8 @@ WaterSystem::RiverHit WaterSystem::nearestRiver(float x, float z) const {
 float WaterSystem::carve(float x, float z, float h) const {
     const Cell* cell = cellAt(x, z);
     if (!cell) return h;
-    for (uint16_t i : cell->lakes) {
-        const Lake& l = lakes_[i];
-        const float dx = x - l.x, dz = z - l.z, d = std::sqrt(dx * dx + dz * dz);
-        const float band = l.shoreBand();
-        if (d > l.maxRadius() + band) continue;
-        const float r = l.radiusAt(std::atan2(dz, dx));
-        // Umland zum Ufer hin auf die Höhe des Rands einebnen (nur absenken: der Rand ist der tiefste Punkt)
-        const float rim = l.level + 0.45f;
-        if (h > rim) h = lerpf(h, rim, smoothstep(r + band, r + 2.0f, d));
-        // Mulde: am Ufer flach (Waten), nach innen über einen Schelf zur vollen Tiefe
-        if (d < r + 1.5f) {
-            const float shelf = std::clamp(r * 0.3f, 4.0f, 45.0f);
-            const float t = std::clamp((r + 1.5f - d) / shelf, 0.0f, 1.0f);
-            const float bed = rim - (l.depth + 0.45f) * t * t * (3.0f - 2.0f * t);
-            h = std::min(h, bed);
-        }
-    }
+    bool nearLake = false;
+    for (uint16_t i : cell->lakes) h = carveLake(lakes_[i], x, z, h, nearLake);
     if (!cell->segments.empty()) {
         const RiverHit hit = nearestRiver(x, z);
         if (hit.river && hit.distance < hit.river->bankReach()) {
@@ -299,8 +313,10 @@ float WaterSystem::carve(float x, float z, float h) const {
                 // Böschung: steigt vom Wasser an; weiter draußen wieder ins Gelände übergehen
                 const float bank = L + 0.25f + (hit.distance - half) * 0.55f;
                 h = lerpf(std::min(h, bank), h, smoothstep(reach * 0.75f, reach, hit.distance));
-                // Damm, wo das Gelände tiefer liegt als der Spiegel (sonst liefe das Wasser aus)
-                if (hit.distance < half + 2.5f) h = std::max(h, L + 0.2f);
+                // Damm, wo das Gelände tiefer liegt als der Spiegel (sonst liefe das Wasser aus) – nicht am See und
+                // nicht im Wasser eines anderen Flusses (Mündung): dort stünde er als Wall im Wasser
+                if (hit.distance < half + 2.5f && !nearLake && !insideOtherWater(x, z, hit.river))
+                    h = std::max(h, L + 0.2f);
             }
         }
     }
@@ -339,6 +355,13 @@ float WaterSystem::shoreDistance(float x, float z) const {
     return best;
 }
 
+// Wo sich zwei Flüsse kreuzen oder einer in den anderen mündet, zeichnet nur einer Wasser: der breitere (bei
+// gleicher Breite der zuerst erzeugte). Sonst blendeten sich beide gegenseitig aus, und es klaffte eine Lücke.
+bool WaterSystem::outranks(const River& a, const River& b) const {
+    const float wa = a.nodes.back().width, wb = b.nodes.back().width;
+    return wa != wb ? wa > wb : &a < &b;
+}
+
 bool WaterSystem::insideOtherWater(float x, float z, const River* self) const {
     const Cell* cell = cellAt(x, z);
     if (!cell) return false;
@@ -349,7 +372,7 @@ bool WaterSystem::insideOtherWater(float x, float z, const River* self) const {
     }
     for (const Segment& s : cell->segments) {
         const River& river = rivers_[s.river];
-        if (&river == self) continue;
+        if (&river == self || (self && !outranks(river, *self))) continue;
         const RiverNode &a = river.nodes[s.node], &b = river.nodes[s.node + 1];
         const float ex = b.x - a.x, ez = b.z - a.z, len2 = ex * ex + ez * ez;
         const float t = len2 > 0 ? std::clamp(((x - a.x) * ex + (z - a.z) * ez) / len2, 0.0f, 1.0f) : 0.0f;

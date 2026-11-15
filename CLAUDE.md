@@ -98,8 +98,8 @@ XDG_DATA_HOME=/tmp/b3d $B/best3dgame --frames 400 --menu --ui "click Einzelspiel
   type Bergsee; next Berge; next Wasser; click Erstellen und spielen"
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --frames 60 --world Bergsee --key 0123456789abcdef0123456789abcdef
 # Gewässer: die Ausgabe beim Laden nennt jeden See und Fluss mit Lage ("See bei (454, -614), Radius 214 m ...") – damit
-# --cam/--pos gezielt setzen. Testwelt mit Seen, Flüssen, Bergen: world.txt von Hand ("seed=1337", "lakes=3",
-# "rivers=3", "valleyMountains=2") in $XDG_DATA_HOME/best3dgame/worlds/NAME/. Ohne --screenshot laufen Frames in
+# --cam/--pos gezielt setzen. Beliebige Welt ohne Spielstand: --welt CODE (oben links im Spiel als "Welt SEED-BTSFWW-
+# TAG-NACHT": Seed, Stufen Berge/Berge im Tal/Seen/Flüsse/Wald/Wetter, Minuten), z. B. --welt 1337-223310-15-5. Ohne --screenshot laufen Frames in
 # Echtzeit (Wege mit --walk dann kürzer) – Bewegung immer mit --screenshot messen
 # Gehostetes Spiel (Server im Spiel), Welt in einen Testordner statt ins Benutzerverzeichnis:
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --host --frames 1500 &
@@ -113,7 +113,7 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   `--cam X Y Z YAW PITCH` gezielt hinschauen. Vorher/Nachher mit denselben Befehlen vergleichen.
   Im Spiel: **F2** Debug-Leiste rechts (Uhrzeit, Mond, Wolken, NPC, Kamera, Schweben – neue Debug-Werkzeuge dort
   einordnen), **F4** schweben/Noclip (WASD, Leertaste/Q hoch/runter, Shift schnell; die Figur selbst fliegt, auch online – kButtonFly in simulatePlayer; Test: `--fly`, mit `--walk` in Blickrichtung), **F3** zeigt die Kamera als
-  `--cam`-Befehl, kopiert ihn und schreibt ihn in die Ausgabe – so kann ein Nutzer eine Stelle exakt weitergeben.
+  `--welt CODE --cam ...`-Befehl, kopiert ihn und schreibt ihn in die Ausgabe – so kann ein Nutzer eine Stelle exakt weitergeben.
 - Nachbilder und Unruhe bei Bewegung (zeitliche Effekte wie die Wolken): `--cam ... --cam-turn GRAD` dreht die freie
   Kamera gleichmäßig (Grad pro Sekunde); das Bild am Ende mit dem Standbild beim Endwinkel vergleichen.
 - Screenshots (BMP) ansehen, um Optik zu prüfen (z. B. mit Python/PIL nach PNG wandeln). Läufe mit `--screenshot`
