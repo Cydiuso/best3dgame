@@ -320,11 +320,10 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
                 const float level = a.level + (b.level - a.level) * t, width = a.width + (b.width - a.width) * t;
                 Vec3 dir = normalize(da * (1.0f - t) + db * t);
                 const float half = width * 0.5f + 1.5f;
-                // In einem anderen Fluss, der Vorrang hat, oder tief im See: hier kein eigenes Wasser. Am Seeufer bleibt
-                // die Reihe (sonst fehlte bei schräg mündendem Fluss ein Keil Wasser zwischen Band und Seefläche)
+                // Tief im See: hier kein eigenes Wasser. Am Seeufer und in einem anderen Fluss bleibt die Reihe und wird je
+                // Punkt verworfen (sonst fehlte bei schräg mündendem Fluss ein Keil Wasser zwischen den Flächen)
                 float centerLake = 0;
-                if (water_.insideOtherWater(cx, cz, &river, false) ||
-                    water_.lakeShore(cx, cz, centerLake) < -(half + 3.0f)) {
+                if (water_.lakeShore(cx, cz, centerLake) < -(half + 3.0f)) {
                     previousRow = -1;
                     continue;
                 }
@@ -356,6 +355,9 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
                         if (shore < 5.0f) y = lakeLevel;
                         if (shore < -1.5f) keep = 0.0f; // Seefläche reicht bis +4 m: dazwischen überlappen beide gleich
                     }
+                    // Im Wasser eines größeren Flusses (Mündung): dort zeichnet der (insideOtherWater zählt ab 0,5 m
+                    // innerhalb seines Ufers, sein Band reicht 1,5 m darüber hinaus: dazwischen überlappen beide)
+                    if (water_.insideOtherWater(x, z, &river, false)) keep = 0.0f;
                     const float depth = std::clamp(y - heightAt(x, z), -1.0f, 8.0f);
                     mesh.vertices.push_back({.position = {x, y, z},
                                              .normal = {dir.x * flow, keep, dir.z * flow},

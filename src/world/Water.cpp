@@ -9,6 +9,7 @@
 
 namespace {
 constexpr float kRiverStep = 8.0f;    // m zwischen zwei Knoten
+constexpr float kJoinReach = 60.0f;   // m: so nah an einem Fluss steuert ein Lauf auf die Mündung zu
 constexpr float kCoreClear = 230.0f;  // m um den Startpunkt: dort keine Seen und Flüsse (Lager, Teich)
 constexpr float kGridMargin = 20.0f;  // m: so weit über ihren Einfluss hinaus kennt das Raster die Gewässer
 
@@ -138,7 +139,8 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
         River river;
         river.depth = rng.range(kind.minDepth, kind.maxDepth);
 
-        // Ziel: meist ein See, ein Bach mündet gern in einen Fluss, sonst die andere Seite des Tals
+        // Ziel: meist ein See, ein Bach mündet gern in einen Fluss, sonst die andere Seite des Tals (unterwegs kann er
+        // auch in einen anderen Fluss münden, siehe unten)
         const float sourceAngle = rng.range(0.0f, 2.0f * kPi);
         const Lake* targetLake = nullptr;
         const River* targetRiver = nullptr;
@@ -162,6 +164,7 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
         std::vector<std::pair<float, float>> path{{x, z}};
         float heading = std::atan2(tz - z, tx - x);
         bool arrived = false;
+        const RiverNode* joinAim = nullptr; // Mündungsziel an einem anderen Fluss (spitzer Winkel, siehe unten)
         for (int step = 0; step < 700 && !arrived; ++step) {
             float wanted = std::atan2(tz - z, tx - x);
             const float travelled = (float)step * kRiverStep;
@@ -172,6 +175,22 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                 float diff = std::remainder(away - wanted, 2.0f * kPi);
                 wanted += diff * (1.0f - fromCenter / (kCoreClear + 60.0f));
             }
+            // Nahe an einem vorhandenen Fluss: spitz einmünden wie in der Natur, nicht im rechten Winkel – auf eine Stelle
+            // gut 30 m flussab zielen, so schwenkt der Lauf in die Fließrichtung des Hauptflusses ein
+            if (step >= 8 && !joinAim) {
+                float joinDistance = kJoinReach;
+                for (const River& other : rivers_)
+                    for (size_t n = 0; n < other.nodes.size(); ++n)
+                        if (const float d = std::hypot(x - other.nodes[n].x, z - other.nodes[n].z); d < joinDistance) {
+                            joinDistance = d;
+                            // Winkel nach Größe (Génevaux et al. 2013): ähnlich große Flüsse treffen sich spitz,
+                            // ein kleiner Bach mündet stumpfer – weiter bzw. näher flussab zielen (je Knoten ~8 m)
+                            const float ratio = std::min(1.0f, width / std::max(other.nodes[n].width, 0.5f));
+                            const size_t ahead = 2 + (size_t)std::lround(ratio * 5.0f);
+                            joinAim = &other.nodes[std::min(n + ahead, other.nodes.size() - 1)];
+                        }
+            }
+            if (joinAim) wanted = std::atan2(joinAim->z - z, joinAim->x - x); // fest, sonst liefe er ihm nach
             // Nicht schlagartig wenden: höchstens 0,5 rad je Schritt
             heading += std::clamp(std::remainder(wanted - heading, 2.0f * kPi), -0.5f, 0.5f);
             float best = 1.0e9f, bestAngle = heading;
@@ -189,6 +208,22 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             x += std::cos(heading) * kRiverStep;
             z += std::sin(heading) * kRiverStep;
             path.push_back({x, z});
+            // Trifft der Lauf auf einen schon vorhandenen Fluss, mündet er dort (Zufluss) – Flüsse kreuzen sich nicht.
+            // Erzeugt wird vom größten zum kleinsten, so münden Bäche in Flüsse und Flüsse in den Strom. Erst nach ein
+            // paar Schritten (die Quellen liegen alle am Talrand, teils nah beieinander)
+            if (step >= 8) {
+                for (const River& other : rivers_) {
+                    for (const RiverNode& n : other.nodes)
+                        if (std::hypot(x - n.x, z - n.z) < n.width * 0.5f + 1.0f) {
+                            targetRiver = &other;
+                            targetLake = nullptr;
+                            arrived = true;
+                            break;
+                        }
+                    if (arrived) break;
+                }
+                if (arrived) break;
+            }
             if (targetLake) {
                 const float dx = x - targetLake->x, dz = z - targetLake->z;
                 arrived = std::hypot(dx, dz) < targetLake->radiusAt(std::atan2(dz, dx)) * 0.8f;
@@ -265,6 +300,23 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             river.originX = targetRiver->originX;
             river.originZ = targetRiver->originZ;
         }
+        // Nach der Mündung führt der Hauptfluss mehr Wasser und wird breiter (Breite ~ Wurzel des Abflusses, Abflüsse
+        // addieren sich: w² = w1² + w2²)
+        if (targetRiver && arrived) {
+            River& main = rivers_[(size_t)(targetRiver - rivers_.data())];
+            const RiverNode& end = river.nodes.back();
+            size_t join = 0;
+            float best = 1.0e9f;
+            for (size_t n = 0; n < main.nodes.size(); ++n)
+                if (const float d = std::hypot(main.nodes[n].x - end.x, main.nodes[n].z - end.z); d < best) {
+                    best = d;
+                    join = n;
+                }
+            for (size_t n = join; n < main.nodes.size(); ++n) {
+                const float grow = std::min(1.0f, (float)(n - join) / 3.0f); // über drei Knoten
+                main.nodes[n].width = std::sqrt(main.nodes[n].width * main.nodes[n].width + grow * end.width * end.width);
+            }
+        }
         rivers_.push_back(std::move(river));
     }
     buildGrid();
@@ -328,29 +380,67 @@ WaterSystem::RiverHit WaterSystem::nearestRiver(float x, float z) const {
     return hit;
 }
 
+int WaterSystem::nearestPerRiver(float x, float z, RiverHit* hits) const {
+    int count = 0;
+    const Cell* cell = cellAt(x, z);
+    if (!cell) return 0;
+    for (const Segment& s : cell->segments) {
+        const River& river = rivers_[s.river];
+        const RiverNode &a = river.nodes[s.node], &b = river.nodes[s.node + 1];
+        const float ex = b.x - a.x, ez = b.z - a.z, len2 = ex * ex + ez * ez;
+        const float t = len2 > 0 ? std::clamp(((x - a.x) * ex + (z - a.z) * ez) / len2, 0.0f, 1.0f) : 0.0f;
+        const float d = std::hypot(x - a.x - ex * t, z - a.z - ez * t);
+        const float width = lerpf(a.width, b.width, t);
+        int slot = 0;
+        while (slot < count && hits[slot].river != &river) ++slot;
+        if (slot == count) {
+            if (count == kMaxRivers) continue;
+            hits[count++] = {};
+        }
+        RiverHit& hit = hits[slot];
+        if (!hit.river || d - width * 0.5f < hit.distance - hit.width * 0.5f) {
+            const float len = std::sqrt(len2);
+            hit = {d, width, lerpf(a.level, b.level, t), len > 0 ? ex / len : 1.0f, len > 0 ? ez / len : 0.0f, &river};
+        }
+    }
+    return count;
+}
+
 float WaterSystem::carve(float x, float z, float h) const {
     const Cell* cell = cellAt(x, z);
     if (!cell) return h;
     bool nearLake = false;
     for (uint16_t i : cell->lakes) h = carveLake(lakes_[i], x, z, h, nearLake);
-    if (!cell->segments.empty()) {
-        const RiverHit hit = nearestRiver(x, z);
-        if (hit.river && hit.distance < hit.river->bankReach()) {
-            const float half = hit.width * 0.5f, L = hit.level, reach = hit.river->bankReach();
-            if (hit.distance < half) {
-                // Bett: in der Mitte am tiefsten (Parabel), am Rand auf Höhe des Spiegels
-                const float u = hit.distance / half;
-                h = std::min(h, L - hit.river->depth * (1.0f - u * u));
-            } else {
-                // Böschung: steigt vom Wasser an; weiter draußen wieder ins Gelände übergehen
-                const float bank = L + 0.25f + (hit.distance - half) * 0.55f;
-                h = lerpf(std::min(h, bank), h, smoothstep(reach * 0.75f, reach, hit.distance));
-                // Damm, wo das Gelände tiefer liegt als der Spiegel (sonst liefe das Wasser aus) – nicht am See und
-                // nicht im Wasser eines anderen Flusses (Mündung): dort stünde er als Wall im Wasser
-                if (hit.distance < half + 2.5f && !nearLake && !insideOtherWater(x, z, hit.river))
-                    h = std::max(h, L + 0.2f);
-            }
+    if (cell->segments.empty()) return h;
+    // Jeder Fluss in Reichweite senkt das Gelände ab (das Kleinste gilt – an Mündungen braucht der Hauptfluss sein Bett
+    // auch dort, wo der Zufluss näher ist); den Damm setzt nur der nächste
+    RiverHit hits[kMaxRivers];
+    const int count = nearestPerRiver(x, z, hits);
+    const RiverHit* nearest = nullptr;
+    float lowest = h;
+    for (int k = 0; k < count; ++k) {
+        const RiverHit& hit = hits[k];
+        const float half = hit.width * 0.5f, L = hit.level, reach = hit.river->bankReach();
+        if (hit.distance >= reach) continue;
+        if (!nearest || hit.distance - half < nearest->distance - nearest->width * 0.5f) nearest = &hit;
+        if (hit.distance < half) {
+            // Bett: in der Mitte am tiefsten (Parabel), am Rand auf Höhe des Spiegels
+            const float u = hit.distance / half;
+            lowest = std::min(lowest, L - hit.river->depth * (1.0f - u * u));
+        } else {
+            // Böschung: steigt vom Wasser an; weiter draußen wieder ins Gelände übergehen
+            const float bank = L + 0.25f + (hit.distance - half) * 0.55f;
+            lowest = std::min(lowest, lerpf(std::min(h, bank), h, smoothstep(reach * 0.75f, reach, hit.distance)));
         }
+    }
+    h = lowest;
+    // Damm, wo das Gelände tiefer liegt als der Spiegel (sonst liefe das Wasser aus) – nicht am See und nicht im oder
+    // am Wasser eines anderen Flusses (Mündung): dort stünde er als Wall im Wasser
+    if (nearest) {
+        const float half = nearest->width * 0.5f;
+        if (nearest->distance >= half && nearest->distance < half + 2.5f && !nearLake &&
+            !nearOtherRiver(x, z, nearest->river, 3.0f))
+            h = std::max(h, nearest->level + 0.2f);
     }
     return h;
 }
@@ -403,12 +493,27 @@ float WaterSystem::shoreDistance(float x, float z) const {
     return best;
 }
 
-// Wo sich zwei Flüsse kreuzen oder einer in den anderen mündet, zeichnet nur einer Wasser: der breitere (bei
-// gleicher Breite der zuerst erzeugte). Sonst blendeten sich beide gegenseitig aus, und es klaffte eine Lücke.
-bool WaterSystem::outranks(const River& a, const River& b) const {
-    const float wa = a.nodes.back().width, wb = b.nodes.back().width;
-    return wa != wb ? wa > wb : &a < &b;
+// Liegt (x, z) im Wasser eines anderen Flusses als self oder höchstens margin m daneben (gleich welcher größer ist)?
+// An Mündungen soll der Damm des einen nicht das Bett des anderen absperren
+bool WaterSystem::nearOtherRiver(float x, float z, const River* self, float margin) const {
+    const Cell* cell = cellAt(x, z);
+    if (!cell) return false;
+    for (const Segment& s : cell->segments) {
+        const River& river = rivers_[s.river];
+        if (&river == self) continue;
+        const RiverNode &a = river.nodes[s.node], &b = river.nodes[s.node + 1];
+        const float ex = b.x - a.x, ez = b.z - a.z, len2 = ex * ex + ez * ez;
+        const float t = len2 > 0 ? std::clamp(((x - a.x) * ex + (z - a.z) * ez) / len2, 0.0f, 1.0f) : 0.0f;
+        if (std::hypot(x - a.x - ex * t, z - a.z - ez * t) < (a.width + (b.width - a.width) * t) * 0.5f + margin)
+            return true;
+    }
+    return false;
 }
+
+// Wo ein Fluss in einen anderen mündet, zeichnet nur einer Wasser: der zuerst erzeugte. Erzeugt wird vom größten zum
+// kleinsten, und Zuflüsse münden nur in schon vorhandene Flüsse – das Ziel hat also immer Vorrang (nach der Breite am
+// Ende zu gehen ginge schief: ein Fluss ist an der Mündung oft breiter als das Stück des Hauptflusses dort)
+bool WaterSystem::outranks(const River& a, const River& b) const { return &a < &b; }
 
 bool WaterSystem::insideOtherWater(float x, float z, const River* self, bool lakes) const {
     const Cell* cell = cellAt(x, z);

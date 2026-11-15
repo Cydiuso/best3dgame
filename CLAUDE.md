@@ -146,7 +146,10 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                8-m-Gitter gerechnet; der Kern bis 250 m ist unverändert das alte Gelände mit Teich),
                Water (WaterSystem: Seen und Flüsse aus Seed + Einstellungen, graben sich ins Gelände – carve in
                Terrain::heightAt, Abfragen über 32-m-Raster; Terrain::waterLevelAt/shoreDistance gelten auch für den
-               Teich; Flüsse mit fallendem Spiegel, Bett und Böschung; Wassernetz aller Gewässer + WaterSurface je
+               Teich; Flüsse mit fallendem Spiegel, Bett und Böschung; erzeugt vom größten zum kleinsten, ein Lauf, der einen
+               vorhandenen Fluss erreicht, mündet dort spitz (Winkel nach Größenverhältnis) – Flüsse kreuzen sich nie, der
+               Hauptfluss wird danach breiter (w² = w1² + w2²), das Mündungsziel zeichnet das Wasser (outranks); jedes Flussbett
+               in Reichweite senkt das Gelände (Minimum), den Damm setzt nur der nächste; Wassernetz aller Gewässer + WaterSurface je
                Gewässer in Terrain::buildWaterMesh, Strömung in der Vertex-Normale -> water.frag Flow-Map; an Mündungen in Seen
                (wie UE-Water-Übergangsmaterialien) senkt sich der Spiegel schon in den Flussdaten auf 25 m auf Seehöhe
                (kMouthCalm), die Strömung läuft aus, gleiche Wellenphasen (River::originX/Z), planare Spiegelung weich

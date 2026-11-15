@@ -65,7 +65,7 @@ public:
     float levelAt(float x, float z) const;
     // Abstand zum nächsten Ufer (m): außerhalb positiv, im Wasser negativ; weit weg von allem ein großer Wert
     float shoreDistance(float x, float z) const;
-    // Liegt (x, z) in einem See oder in einem Fluss, der Vorrang vor self hat (breiter, siehe outranks)? Mündungen und
+    // Liegt (x, z) in einem See oder in einem Fluss, der Vorrang vor self hat (das Mündungsziel, siehe outranks)? Mündungen und
     // Kreuzungen: dort zeichnet nur das größere Gewässer Wasser
     bool insideOtherWater(float x, float z, const River* self, bool lakes = true) const; // lakes: Seen mitzählen
     // Abstand (m) zum Ufer des nächsten Sees (darin negativ) und dessen Spiegel; ohne See in der Nähe ein großer Wert
@@ -87,7 +87,10 @@ private:
         const River* river = nullptr;
     };
     RiverHit nearestRiver(float x, float z) const;
-    bool     outranks(const River& a, const River& b) const; // a zeichnet an Kreuzungen das Wasser, nicht b
+    static constexpr int kMaxRivers = 8; // höchstens so viele Flüsse je Welt (build erzeugt bis zu 6)
+    int      nearestPerRiver(float x, float z, RiverHit* hits) const; // je Fluss die nächste Stelle, liefert die Anzahl
+    bool     outranks(const River& a, const River& b) const; // a zeichnet an Mündungen das Wasser, nicht b
+    bool     nearOtherRiver(float x, float z, const River* self, float margin) const;
     const Cell* cellAt(float x, float z) const;
     void        buildGrid();
 
