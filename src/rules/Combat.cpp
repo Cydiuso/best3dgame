@@ -45,11 +45,11 @@ bool applyHit(Vitality& target, int damage, uint8_t attackerId, double now) {
     return true;
 }
 
-bool updateVitality(Vitality& v, int maxHealth, double now, float dt) {
+bool updateVitality(Vitality& v, int maxHealth, double now, float dt, bool resting) {
     if (!v.alive()) return now >= v.respawnAt;
     v.health = std::min(v.health, maxHealth); // Ausrüstung mit Ausdauer abgelegt
-    if (v.health >= maxHealth || now - v.lastHurtAt < kRegenDelay) return false;
-    v.regen += kRegenPerSecond * dt;
+    if (v.health >= maxHealth || (!resting && now - v.lastHurtAt < kRegenDelay)) return false;
+    v.regen += (resting ? kRestRegenPerSecond : kRegenPerSecond) * dt;
     const int whole = (int)v.regen;
     v.health = std::min(maxHealth, v.health + whole);
     v.regen -= (float)whole;

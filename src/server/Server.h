@@ -152,6 +152,9 @@ private:
     PlayerState nexusSpawn();                    // Start und Wiederbelebung am Nexus (ohne Bett)
     PlayerState bedSpawn(const Client& client);  // am eigenen Bett, ohne Bett am Nexus
     void        handlePlaceBed(Client& client, float x, float z, float yaw);
+    void        handleLieDown(Client& client);   // ins eigene Bett legen (aufstehen: Bewegung, simulatePlayer)
+    void        bedsChanged();                   // Kollision der Betten neu (bedBoxes_)
+    void        wakeUp(Client& client);          // liegt im Bett: aufstehen (Treffer, Bett versetzt)
     void        handleMoveNexus(Client& client, float x, float z);
     void        handleGather(Client& client, int node, bool mine, double now); // Hand bzw. Spitzhacke
     void        handleCraft(Client& client, int recipe);
@@ -197,6 +200,7 @@ private:
         float x = 0, z = 0, yaw = 0;
     };
     std::map<std::string, Bed> beds_; // je Spielerschlüssel
+    std::vector<TurnedBox> bedBoxes_; // Kollision der Betten (nur für Spieler; Richtung wie im Netz, bedYawStep)
     bool                 defenseDirty_ = true;
     std::vector<Monster> monsters_;
     uint16_t             nextMonsterId_ = 1;

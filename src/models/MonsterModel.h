@@ -35,8 +35,9 @@ void appendMonsterModel(MeshData& mesh, const MonsterPose& pose);
 // mehr Risse und desto schwächer das Leuchten)
 void appendNexus(MeshData& mesh, const Vec3& base, float health, float time);
 
-// Bett eines Spielers (Spawnpunkt): Holzrahmen, Strohsack, Decke in der Spielerfarbe, Kissen. yaw wie die Blickrichtung
-// beim Aufstellen: das Kopfende liegt in dieser Richtung
+// Bett eines Spielers (Spawnpunkt) als Ersatzmodell, falls das Bett aus Blender (models/bett, ImportedModels.h) fehlt:
+// Holzrahmen, Strohsack, Decke in der Spielerfarbe, Kissen. yaw wie die Blickrichtung beim Aufstellen: das Kopfende
+// liegt in dieser Richtung
 void appendBed(MeshData& mesh, const Vec3& base, float yaw, uint32_t blanket);
 
 // Gegnerdorf hinter der Grenze: Hütten aus Wurzeln und Rinde um einen Totem mit glühenden Augen

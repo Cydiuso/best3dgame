@@ -39,6 +39,7 @@ public:
     bool hitMonster(uint16_t id);
     bool debugDefense(uint8_t what);
     bool placeBed(float x, float z, float yaw); // eigenes Bett aufstellen bzw. versetzen
+    bool lieDown();                             // ins eigene Bett legen (aufstehen: einfach loslaufen)
     bool moveNexus(float x, float z);           // Nexus versetzen (vor der ersten Runde, einmal)
     bool gather(uint16_t node, bool mine);      // Sammelstelle aufheben (Hand) bzw. mit der Spitzhacke abbauen
     bool craftRecipe(uint8_t index);            // Rezept herstellen (Index in recipes())

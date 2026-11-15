@@ -46,7 +46,7 @@ public:
         f32(s.velForward);
         f32(s.velRight);
         f32(s.velY);
-        u8(s.onGround ? 1 : 0);
+        u8((s.onGround ? 1 : 0) | (s.lying ? 2 : 0)); // Bits: 1 am Boden, 2 liegt im Bett
         u16(s.stamina);
     }
 
@@ -98,7 +98,9 @@ public:
         s.velForward = f32();
         s.velRight = f32();
         s.velY = f32();
-        s.onGround = u8() != 0;
+        const uint8_t flags = u8();
+        s.onGround = (flags & 1) != 0;
+        s.lying = (flags & 2) != 0;
         s.stamina = std::min<uint16_t>(u16(), kMaxStamina);
         return s;
     }

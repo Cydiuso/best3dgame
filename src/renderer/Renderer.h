@@ -16,6 +16,7 @@
 #include "renderer/passes/CloudRenderer.h"
 #include "renderer/passes/LightShaftRenderer.h"
 #include "renderer/passes/HudRenderer.h"
+#include "renderer/passes/ModelRenderer.h"
 #include "renderer/vulkan/Mesh.h"
 #include "renderer/overlay/Overlay.h"
 #include "renderer/SceneConstants.h"
@@ -106,6 +107,7 @@ struct FrameData {
     size_t           dynamicShadowIndices = SIZE_MAX; // nur so viele Indizes davon werfen Schatten (dahinter z. B.
                                                       // die Axt vor der eigenen Kamera)
     const MeshData*  toonObjects = nullptr;      // Figuren im Anime-Stil (toon.frag), Weltkoordinaten, werfen Schatten
+    std::span<const ModelInstance> models;       // aufgestellte Modelle aus Dateien (uploadModels), z. B. Betten
     // Studio (Modellbetrachter): nur die Figuren vor dieser Farbe (linear) – ohne Himmel, Gelände, Bäume, Gras,
     // Wasser, Wolken und Teilchen. Licht und Schatten der Figuren bleiben
     std::optional<Vec3> studioBackground;
@@ -136,9 +138,13 @@ public:
                      std::span<const WaterSurface> waterSurfaces);
     void uploadTrees(const TreeData& trees);
     void uploadGrass(const GrassData& grass); // ohne Warten (Gras wird laufend um die Kamera nachgeladen)
-    void uploadProps(const MeshData& props);
+    void uploadProps(const MeshData& props);           // Kleinkram der Landschaft (PropModels.cpp), wartet auf die GPU
     void uploadWaterfalls(const MeshData& waterfalls); // Vorhänge der Wasserfälle, wartet auf die GPU
-    void uploadBuildings(const MeshData& buildings);   // Bauteile der Verteidigung, wartet auf die GPU  // Kleinkram der Landschaft (PropModels.cpp), wartet auf die GPU
+    void uploadBuildings(const MeshData& buildings);   // Bauteile der Verteidigung, wartet auf die GPU
+    // Modelle aus Dateien (Index = ModelId, models/ImportedModels.h), wartet auf die GPU. Gezeichnet wird jedes Frame,
+    // was FrameData::models aufstellt; hasModel: geladen (sonst nimmt das Spiel ein Ersatzmodell)
+    void uploadModels(std::span<const ModelData> models);
+    bool hasModel(ModelId id) const { return models_.has(id); }
 
     void onWindowResized() { swapchainDirty_ = true; }
     void drawFrame(const FrameData& frame);
@@ -235,6 +241,7 @@ private:
     VkPipelineLayout terrainLayout_ = VK_NULL_HANDLE; // wie sceneLayout_, dazu Set 2: Höhengitter des Geländes
     VkPipelineLayout cloudLayout_ = VK_NULL_HANDLE;   // wie sceneLayout_, dazu Set 2: Wolken (CloudRenderer)
     VkPipelineLayout shaftLayout_ = VK_NULL_HANDLE;   // wie sceneLayout_, dazu Set 2: Lichtstrahlen (LightShaftRenderer)
+    VkPipelineLayout modelLayout_ = VK_NULL_HANDLE;   // wie sceneLayout_, dazu Set 2: Textur eines Modells (ModelRenderer)
     VkPipelineLayout casterLayout_ = VK_NULL_HANDLE; // Schattenwerfer (nur Push-Constants)
     VkDescriptorSetLayout emptySetLayout_ = VK_NULL_HANDLE; // Platzhalter für Set 1 ohne Schatten
     // Set 0 aller Welt-Shader: Licht des Frames (FrameLight in shaders/common.glsl, Binding 0) und die Punktlichter
@@ -275,6 +282,7 @@ private:
 
     SkyRenderer      sky_;
     WorldRenderer    world_;
+    ModelRenderer    models_;
     TreeRenderer     trees_;
     TreeMotionTable  treeMotions_;
     GrassRenderer    grass_;

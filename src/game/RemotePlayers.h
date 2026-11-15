@@ -28,6 +28,8 @@ public:
         Faction     faction;
         Race        race;
         int         health, maxHealth; // Lebenspunkte (vom Server), 0 = tot
+        bool        lying = false;     // liegt im Bett (Kopf in Richtung yaw)
+        float       yaw = 0;
     };
 
     // Ein anderer Spieler hat zum Hieb ausgeholt (für den Ton)

@@ -289,6 +289,10 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             if (defenseMode()) handlePlaceBed(client, a.posX * 0.1f, a.posZ * 0.1f, (float)(int8_t)a.to / 256.0f * 2.0f * kPi);
             continue;
         }
+        if (a.kind == InventoryAction::Kind::LieDown) {
+            if (defenseMode()) handleLieDown(client);
+            continue;
+        }
         if (a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine) {
             if (defenseMode()) handleGather(client, a.tree, a.kind == InventoryAction::Kind::Mine, now);
             continue;
@@ -402,6 +406,7 @@ void Server::handleAttack(Client& attacker, int targetId, double now) {
 
     const int armor = equipmentStats(target.inventory.equipment()).armor;
     const int damage = damageAfterArmor(attackDamage(attacker.inventory.equipment()), armor);
+    if (target.life.vulnerable(now)) wakeUp(target); // ein Treffer weckt
     if (!applyHit(target.life, damage, (uint8_t)(&attacker - clients_.data()), now)) return;
     serverLog("{} ({}) hat {} ({}) besiegt", attacker.name, factionDef(attacker.faction).name, target.name,
               factionDef(target.faction).name);
@@ -409,7 +414,7 @@ void Server::handleAttack(Client& attacker, int targetId, double now) {
 
 void Server::updateLife(Client& c, double now) {
     const int maximum = maxHealth(c.inventory.equipment());
-    if (!updateVitality(c.life, maximum, now, kTickDt)) return;
+    if (!updateVitality(c.life, maximum, now, kTickDt, c.state.lying)) return; // im Bett heilt es schneller
     // Wiederbelebung im Lager (Verteidigung: am Nexus) mit vollem Leben und voller Ausdauer
     c.state = defenseMode() ? bedSpawn(c) : campSpawn(c.faction);
     respawn(c.life, maximum, now);
@@ -452,7 +457,7 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
         if (c.active && &c != &self && c.life.alive()) otherPlayers_.push_back(c.state.feet); // Tote liegen nicht im Weg
     for (const Monster& m : monsters_)
         if (m.life.alive()) otherPlayers_.push_back(m.state.feet);
-    return {.players = otherPlayers_, .logs = logs_, .boxes = boxes_};
+    return {.players = otherPlayers_, .logs = logs_, .boxes = boxes_, .furniture = bedBoxes_};
 }
 
 Server::Client* Server::spawnNpc(Faction faction, double now) {

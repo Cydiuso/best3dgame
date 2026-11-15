@@ -72,7 +72,10 @@ sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk 
 # Rezept N her (mit --key über mehrere Läufe sammeln), --build N setzt Bauteil N vor die Figur, --debug-defense 4 gibt
 # Rohstoffe (auch Debug-Leiste F2). Bauen und dagegen laufen: --debug-defense 4 --build 1 --pos 10 -55 --view 0 -5 --walk
 # Mehrere Befehle: --debug-defense 5,1,6 mauert den Nexus ein (5), startet den Angriff (1) und holt die Gegner auf 40 m
-# heran (6) – die Ausgabe nennt zerstörte Bauteile und das Leben des Nexus (Wegfindung prüfen, ~90 s Echtzeit) Kampf gegen die erste Welle (Dorf liegt bei Seed 1337 um (-292, -39)):
+# heran (6) – die Ausgabe nennt zerstörte Bauteile und das Leben des Nexus (Wegfindung prüfen, ~90 s Echtzeit);
+# 7 halbiert das eigene Leben (Heilung prüfen). Im Bett liegen: --rest legt sich ins eigene Bett, sobald es in Reichweite
+# ist (mit --ready gleich danach); die Ausgabe nennt "Bett bei ..., liegt darin" und das Leben, z. B.
+# --world H --verteidigung --ready --rest --debug-defense 7 --frames 480 (im Bett wieder voll, ohne --rest noch ~50) Kampf gegen die erste Welle (Dorf liegt bei Seed 1337 um (-292, -39)):
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --world V --verteidigung --ready --pos -245 -36 --view -90 0 --attack --frames 2500 --novsync
 $B/best3dgame_server --world /tmp/vwelt --port 27999 --mode 1 &   # dedizierter Server im Verteidigungsmodus
 # NPC: steht vorerst anfangs still (Debug-Schalter, F9); --run-npcs lässt ihn laufen, dann kommt er nach ~20 s aus dem
@@ -83,7 +86,7 @@ $B/best3dgame --frames 3000 --attack --run-npcs   # gegen den NPC kämpfen
 # Boden dort bei y ~ -1,5) – z. B. Wasserspiegelung mit Eichenkrone im Vordergrund:
 $B/best3dgame --testwelt --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/teich.bmp
 # Modelle einzeln ansehen (Modellbetrachter, auch im Hauptmenü unter "Modelle"): Figur je Rasse mit Animation,
-# Baumart (frei stehender echter Baum der Welt) oder Lagerbanner – neue Modelle dort prüfen
+# Baumart (frei stehender echter Baum der Welt), Lagerbanner oder Bett (--viewer bett) – neue Modelle dort prüfen
 $B/best3dgame --frames 40 --novsync --time 14 --viewer moosling --anim hieb --screenshot /tmp/modell.bmp
 # nur das Modell vor Weiß (--studio), Blickwinkel --view GIER NEIGUNG (0 0 = von vorn), --zoom < 1 näher (Gesicht)
 $B/best3dgame --frames 20 --novsync --time 13 --viewer sproessling --studio --view 15 -2 --zoom 0.22 --screenshot /tmp/g.bmp
@@ -185,7 +188,11 @@ src/rules/     Defense (Spielmodus Verteidigung, docs/KONZEPT.md: Phasen Setup/P
                Anzahl/Leben/Schaden/Tempo, Nexus, Gegnerdorf hinter der Grenze, Spielergebiet – clampToArea in simulatePlayer,
                Gegner mit MoveObstacles::roamFree/speedFactor; Zustand DefenseState -> DefenseMsg (mit Betten BedView),
                Gegner MonsterView -> MonstersMsg; bedSpotProblem/nexusSpotProblem prüfen Plätze auf Client und Server
-               gleich; Betten je Spielerschlüssel in defense.txt), Resources (Sammelstellen aus Seed + Gelände: Äste,
+               gleich; Betten je Spielerschlüssel in defense.txt; Bett als Hindernis: appendBedColliders -> gedrehte
+               Kästen MoveObstacles::furniture, nur für Spieler, oben begehbar; im Bett liegen: Aktion LieDown (E),
+               PlayerState::lying – simulatePlayer hält still, Laufen/Springen = standUpFromBed, ein Treffer weckt
+               (Server wakeUp), Heilung kRestRegenPerSecond sofort; Bettrichtung überall bedYawStep wie im Netz),
+               Resources (Sammelstellen aus Seed + Gelände: Äste,
                Steine mit der Hand, Felsen und Erzadern mit der Spitzhacke; ResourceField wie Forest, ResourcesMsg,
                resources.txt; Client zeichnet nur nahe Stellen jedes Frame, appendResourceNode), Crafting (Rezepte,
                Hand oder Werkbank; Aktion Craft = Index, neue Rezepte hinten anhängen), Building (Bausystem: Teile auf
@@ -220,7 +227,12 @@ src/models/    PlayerModel/TreeModels (prozedurale Meshes), MonsterModel (Waldwe
                Seed und Gelände, ein festes Mesh bis 180 m um den Start; props.vert mit Wind + character.frag Material
                Pflanze/Stein, Steine am Teich nass; Shadow Maps ohne Wind, nicht in der Raytracing-Szene), ModelKit (gemeinsame Bauteile: Lofts, Röhren entlang Kurven,
                Wicklung und Umriss-Hülle für gecullte Toon-Meshes), SproutModel (Anime-Figur nach Konzeptbild, nur im
-               Modellbetrachter; toon.vert/toon.frag: Cel-Shading mit Umrisslinie, FrameData::toonObjects)
+               Modellbetrachter; toon.vert/toon.frag: Cel-Shading mit Umrisslinie, FrameData::toonObjects),
+               ImportedModels (Modelle aus Blender als glTF: Quelle assets/models, CMake kopiert nach models/ neben dem
+               Programm; Tabelle kSources ordnet Datei und ModelId zu; GltfFile = eigener Leser für .gltf/.glb ohne
+               Bibliothek; fehlt die Datei, zeichnet das Spiel das Ersatzmodell, z. B. appendBed). Bett: models/bett,
+               Decke (Material, dessen Name auf "Bettdecke" endet) in der Spielerfarbe über ModelInstance::tint;
+               Texturen Grundfarbe, Normal Map und ORM (Blender-Bake), beim Laden auf höchstens 1024² verkleinert
 src/effects/   TorchFire (Flamme, Funken und Punktlicht einer Fackel aus Lage + Serverzeit; wer eine Fackel trägt, steht in
                der Ausrüstung), CombatEffects, TreeEffects, GrassTrail (Gras weicht allen Figuren aus: Trittspur, richtet
                sich in ~3,5 s auf; FrameLight.grassBenders -> grass.vert), Ambience (Nebel, Laub, Vögel, Insekten, Leuchtkäfer: Teilchen aus
@@ -229,7 +241,11 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
                Tiefe ist umgekehrt (Reversed-Z: 1 = nah, 0 = fern, Tiefentest "größer"; perspectiveVk, viewDepth() in
                den Shadern), Sichtweite 20 km; Shadow Maps behalten die normale Tiefe
   vulkan/      VulkanContext, Swapchain, Pipeline (shaderFor: Schatten-Variante), Buffer, DynamicBuffer, Mesh, ...
-  passes/      *Renderer je Objektart (Himmel, Welt/Wasser/Figuren, Bäume, Gras, Teilchen, HUD); ParticleRenderer:
+  passes/      *Renderer je Objektart (Himmel, Welt/Wasser/Figuren, Bäume, Gras, Teilchen, HUD); ModelRenderer: Modelle
+               aus Dateien (ModelData.h) fest im GPU-Speicher mit Texturen (Set 2: Grundfarbe, Normal Map, ORM), je
+               Aufstellung eine Instanz
+               (FrameData::models, ein Draw je Modell, bis 250 m), Licht wie die Figuren (characterlight.glsl, model.frag),
+               Schatten in allen drei Modi (feste BLAS je Modell in ShadowScene); ParticleRenderer:
                ein instanzierter Draw, vormultipliziertes Alpha, Nebel liest die Tiefe aus SceneCopy (Soft Particles)
                TerrainRenderer: CDLOD-Quadtree bis zum Horizont, Höhen liest terrain.vert aus zwei Storage-Buffern
                (Set 2, shaders/terrain.glsl), Morphen gegen Risse; Normale je Pixel aus Normalen-Gittern. Kontakt ohne

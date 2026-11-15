@@ -55,6 +55,7 @@ const char* ModelViewer::subjectName(Subject s) {
     case Subject::Banner: return "Lagerbanner";
     case Subject::Monster: return "Waldwesen";
     case Subject::Nexus: return "Nexus";
+    case Subject::Bed: return "Bett";
     }
     return "";
 }
@@ -113,6 +114,10 @@ bool ModelViewer::select(std::string_view key) {
     }
     if (sameKey(key, "nexus")) {
         subject = Subject::Nexus;
+        return true;
+    }
+    if (sameKey(key, "bett")) {
+        subject = Subject::Bed;
         return true;
     }
     for (size_t i = 0; i < species_.size(); ++i) {
@@ -227,6 +232,7 @@ ModelViewer::Orbit ModelViewer::orbit() const {
     case Subject::Banner: return {stage_ + Vec3{0, 1.9f, 0}, 5.5f};
     case Subject::Monster: return {stage_ + Vec3{0, 1.15f, 0}, 4.2f};
     case Subject::Nexus: return {stage_ + Vec3{0, 1.4f, 0}, 7.0f};
+    case Subject::Bed: return {stage_ + Vec3{0, 0.45f, 0}, 4.2f};
     case Subject::Sprout: {
         // Beim Heranzoomen wandert der Blickpunkt von der Körpermitte zum Gesicht
         const float face = 1.0f - smoothstep(0.3f, 0.9f, distanceScale);
@@ -292,7 +298,7 @@ void ModelViewer::update(float dt, const Input& input, bool pointerOverUi) {
     }
 }
 
-void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon) {
+void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon, std::vector<ModelInstance>* models) {
     switch (subject) {
     case Subject::Sprout:
         if (sproutMesh_.indices.empty() || length(sproutAt_ - stage_) > 1e-3f) {
@@ -345,6 +351,13 @@ void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon) {
     case Subject::Nexus:
         appendNexus(mesh, stage_, 1.0f - (float)(look % 4) / 4.0f, anim_.time); // Farbvariante = Schaden
         break;
+    case Subject::Bed: { // Decke in der Spielerfarbe, gedämpft wie im Spiel (DefenseView)
+        const uint32_t blanket = kPlayerColors[look % kPlayerColorCount];
+        if (models) models->push_back({.model = ModelId::Bed, .position = stage_, .yaw = 0,
+                                       .tint = linearColorFromHex(blanket) * 0.85f});
+        else appendBed(mesh, stage_, 0, blanket);
+        break;
+    }
     case Subject::Tree: break; // zeichnet der TreeRenderer, die Kamera fliegt hin
     }
 }

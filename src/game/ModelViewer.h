@@ -9,6 +9,7 @@
 #include "models/PlayerModel.h"
 #include "renderer/Camera.h"
 #include "renderer/MeshData.h"
+#include "renderer/ModelData.h"
 #include "world/Trees.h"
 
 class Input;
@@ -22,12 +23,13 @@ class World;
 // - Bäume: die Kamera springt zu einem echten Baum der gewählten Art in der Welt (Bäume zeichnet der TreeRenderer
 //   mit Wind und Detailstufen, so sieht man sie genau wie im Spiel)
 // - Lagerbanner
-// - Verteidigung: Waldwesen (Animationen wie die Figuren, dazu "Sterben") und Nexus
+// - Verteidigung: Waldwesen (Animationen wie die Figuren, dazu "Sterben"), Nexus und Bett (Modell aus Blender, Decke
+//   in der Spielerfarbe)
 // Kamera kreist um das Modell: Maus ziehen dreht, A/D drehen, W/S zoomen; auf Wunsch dreht sie sich von selbst.
 class ModelViewer {
 public:
-    enum class Subject { Figure, Sprout, Tree, Banner, Monster, Nexus };
-    static constexpr int kSubjectCount = 6;
+    enum class Subject { Figure, Sprout, Tree, Banner, Monster, Nexus, Bed };
+    static constexpr int kSubjectCount = 7;
     // Hintergrund: die Welt, oder leer in einer Farbe (Studio: nur das Modell, ohne Himmel, Boden, Bäume)
     enum class Background { World, White, Grey };
     static constexpr int kBackgroundCount = 3;
@@ -36,16 +38,17 @@ public:
 
     // Auf der Lichtung der Welt aufstellen (Bodenhöhe, Baumarten der Welt sammeln)
     void open(const World& world);
-    // Kommandozeile: "mensch", "elf", "orc", "moosling", "sproessling", Baumart ("eiche", ...), "banner", "waldwesen"
-    // oder "nexus"
+    // Kommandozeile: "mensch", "elf", "orc", "moosling", "sproessling", Baumart ("eiche", ...), "banner", "waldwesen",
+    // "nexus" oder "bett"
     bool select(std::string_view key);
     bool setAnimation(std::string_view key); // "stehen", "gehen", "rennen", "springen", "hieb", "treffer", "sterben"
 
     // Kamera bewegen (Maus ziehen, Tasten) und Animation weiterlaufen lassen. pointerOverUi: die Maus steht über einer
     // Bedienleiste – ein dort begonnenes Ziehen (z. B. am Uhrzeit-Regler) dreht nicht die Kamera
     void update(float dt, const Input& input, bool pointerOverUi);
-    // Spielfiguren und Banner nach mesh, die Anime-Figur nach toon (toon.frag, mit Culling)
-    void appendMeshes(MeshData& mesh, MeshData& toon);
+    // Spielfiguren und Banner nach mesh, die Anime-Figur nach toon (toon.frag, mit Culling), das Bett nach models
+    // (nullptr: Modell nicht geladen, dann das Ersatzmodell nach mesh)
+    void appendMeshes(MeshData& mesh, MeshData& toon, std::vector<ModelInstance>* models);
     // Hintergrundfarbe (linear) im Studio, sonst leer
     std::optional<Vec3> studioBackground() const;
     // screenX: wo das Modell waagerecht im Bild stehen soll (0..1, links neben der Bedienleiste); aspect = Breite/Höhe

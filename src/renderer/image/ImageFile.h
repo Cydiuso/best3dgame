@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <span>
 #include <vector>
 
 // Bilddatei (PNG, JPG) lesen – über stb_image (third_party/stb, gemeinfrei). Für Texturen neben dem Programm.
@@ -15,3 +16,5 @@ struct ImageFile {
 
 // channels: 1 = Grau, 3 = RGB, 4 = RGBA (wird umgewandelt). Leeres Ergebnis, wenn die Datei fehlt oder kaputt ist.
 ImageFile loadImageFile(const std::filesystem::path& path, int channels);
+// Wie oben, aus dem Inhalt einer Bilddatei im Speicher (z. B. in ein glTF-Modell eingebettet)
+ImageFile decodeImageFile(std::span<const uint8_t> encoded, int channels);

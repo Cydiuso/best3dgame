@@ -2,10 +2,12 @@
 
 #include <vulkan/vulkan.h>
 
+#include <span>
 #include <vector>
 
 #include "renderer/vulkan/Buffer.h"
 #include "renderer/MeshData.h"
+#include "renderer/ModelData.h"
 #include "renderer/TreeData.h"
 
 class VulkanContext;
@@ -16,7 +18,9 @@ class VulkanContext;
 //     das Blattmuster, damit Licht durch die Lücken fällt) – nahe Detailstufe – und eine für den Stumpf allein
 //   - eine BLAS für das Gelände
 //   - eine BLAS für die Spielerfiguren, jedes Frame neu
-//   - darüber eine TLAS mit Gelände, allen Bäumen (als Instanzen ihres Modells) und den Figuren, jedes Frame neu
+//   - je Modell aus einer Datei (ModelRenderer, z. B. das Bett) eine feste BLAS
+//   - darüber eine TLAS mit Gelände, allen Bäumen (als Instanzen ihres Modells), den Figuren und den aufgestellten
+//     Modellen, jedes Frame neu
 // Die Bäume wiegen sich im Wind nur im Bild, die Schattengeometrie steht still. Fallende Bäume kippen auch im
 // Schatten, gefällte werfen nur noch den Schatten ihres Stumpfs.
 // Je Frame in Flight gibt es eigene TLAS, Figuren-BLAS und Descriptor-Set.
@@ -33,15 +37,17 @@ public:
     // Statische Geometrie ersetzen (wartet auf die GPU)
     void setTerrain(const VulkanContext& ctx, const MeshData& terrain);
     void setTrees(const VulkanContext& ctx, const TreeData& trees);
+    void setModels(const VulkanContext& ctx, std::span<const ModelData> models); // Index = ModelId
 
     // Baut Figuren-BLAS und TLAS für diesen Frame; vor vkCmdBeginRendering aufzeichnen. Der Slot muss frei sein
     // (Fence des Frames abgewartet).
     // Von dynamicObjects werfen nur die ersten shadowIndexCount Indizes Schatten (dahinter z. B. die Axt vor der
     // eigenen Kamera). Bäume nur bis kTreeRange um camera: weiter weg wirft ein Baum nur noch Pixel-Schatten, und
-    // zehntausende Instanzen kosteten beim Bauen jedes Frames viele Millisekunden.
+    // zehntausende Instanzen kosteten beim Bauen jedes Frames viele Millisekunden. Modelle ebenso nur bis kTreeRange.
     static constexpr float kTreeRange = 300.0f;
     void build(const VulkanContext& ctx, VkCommandBuffer cmd, int slot, const MeshData* dynamicObjects,
-               size_t shadowIndexCount, const TreeMotionTable& motions, const Vec3& camera);
+               size_t shadowIndexCount, const TreeMotionTable& motions, std::span<const ModelInstance> models,
+               const Vec3& camera);
     VkDescriptorSet descriptorSet(int slot) const { return slots_[slot].set; }
 
 private:
@@ -76,7 +82,8 @@ private:
     void        buildDynamicBlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const MeshData& mesh,
                                  size_t indexCount);
     void        buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const Vec3& camera, bool withDynamic,
-                          const TreeMotionTable& motions);
+                          const TreeMotionTable& motions, std::span<const ModelInstance> models);
+    void        destroyModels(VkDevice device);
     void        updateDescriptors(VkDevice device, Slot& s);
     VkDeviceSize alignScratch(VkDeviceSize size) const { return size + scratchAlignment_; }
     VkDeviceAddress scratchAddress(VkDevice device, const GpuBuffer& b) const;
@@ -101,6 +108,13 @@ private:
     std::vector<float>       cutHeights_;        // je Modell
     std::vector<uint32_t>    leafFirstTriangle_; // je Modell, für den Shader (Instanz-Index)
     std::vector<TreePlacement> trees_;
+
+    // Modelle aus Dateien: je ModelId Lage-Puffer, Indizes und BLAS (leer = nicht geladen)
+    struct ModelBlas {
+        GpuBuffer   vertices, indices;
+        AccelStruct blas;
+    };
+    std::vector<ModelBlas> models_;
 
     Slot slots_[kSlots];
 };

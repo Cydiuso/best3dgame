@@ -49,7 +49,8 @@
 //                         "bereit" (Tests: der Angriff beginnt gleich), --debug-defense N schickt einmal den Debug-
 //                         Befehl N (1 Phase weiter, 2 alle Gegner besiegen, 3 Partie neu); --gather hebt alle
 //                         Sammelstellen in Reichweite auf, --craft N stellt Rezept N her, sobald es geht; --build N
-//                         setzt Bauteil N (0 Boden .. 5 Werkbank) vor die Figur; --debug-defense 4 gibt Rohstoffe
+//                         setzt Bauteil N (0 Boden .. 5 Werkbank) vor die Figur; --debug-defense 4 gibt Rohstoffe;
+//                         --rest legt sich ins eigene Bett, sobald es in Reichweite ist (mit --ready: gleich danach)
 //   --fly                 schwebend beginnen (wie F4; mit --walk in Blickrichtung fliegen, --view setzt die Neigung)
 //   --equip ID,ID,...     diese Gegenstände anlegen bzw. ablegen (IDs aus src/rules/Equipment.cpp; 28 = Fackel)
 //   --aa 1|2|4            Kantenglättung (MSAA) für diesen Start, 1 = aus
@@ -173,6 +174,8 @@ int main() {
             options.defense = true;
         } else if (strcmp(a, "--ready") == 0) {
             options.ready = true;
+        } else if (strcmp(a, "--rest") == 0) {
+            options.rest = true;
         } else if (strcmp(a, "--gather") == 0) {
             options.gather = true;
         } else if (strcmp(a, "--build") == 0 && i + 1 < argc) {

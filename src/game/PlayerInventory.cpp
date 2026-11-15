@@ -65,6 +65,12 @@ bool PlayerInventory::placeBed(float x, float z, float yaw) {
     return true;
 }
 
+bool PlayerInventory::lieDown() {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::LieDown});
+    return true;
+}
+
 bool PlayerInventory::moveNexus(float x, float z) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
     pending_.push_back({.sequence = nextSequence_++,

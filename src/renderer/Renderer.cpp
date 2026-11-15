@@ -67,6 +67,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     terrain_.init(ctx_);     // vor createLayouts (Set-Layout fürs Gelände)
     clouds_.init(ctx_);      // ebenso (Set-Layout der Wolken)
     lightShafts_.init(ctx_); // ebenso (Set-Layout der Lichtstrahlen)
+    models_.init(ctx_);      // ebenso (Set-Layout der Modell-Texturen)
     sceneCopy_.init(device); // vor createTargets (dort werden die Bilder ins Descriptor-Set geschrieben)
 
     VkPhysicalDeviceProperties props;
@@ -119,6 +120,8 @@ void Renderer::createLayouts() {
     cloudLayout_ = createPipelineLayout(device, sizeof(SceneConstants), cloudSets);
     const VkDescriptorSetLayout shaftSets[] = {lightLayout_, shadowSet, lightShafts_.setLayout()};
     shaftLayout_ = createPipelineLayout(device, sizeof(SceneConstants), shaftSets);
+    const VkDescriptorSetLayout modelSets[] = {lightLayout_, shadowSet, models_.setLayout()};
+    modelLayout_ = createPipelineLayout(device, sizeof(SceneConstants), modelSets);
 }
 
 // Muss zu FrameLight in shaders/common.glsl passen (std140: nur vec4)
@@ -281,7 +284,8 @@ void Renderer::destroyLayouts() {
     vkDestroyPipelineLayout(ctx_.device(), terrainLayout_, nullptr);
     vkDestroyPipelineLayout(ctx_.device(), cloudLayout_, nullptr);
     vkDestroyPipelineLayout(ctx_.device(), shaftLayout_, nullptr);
-    sceneLayout_ = waterLayout_ = terrainLayout_ = cloudLayout_ = shaftLayout_ = VK_NULL_HANDLE;
+    vkDestroyPipelineLayout(ctx_.device(), modelLayout_, nullptr);
+    sceneLayout_ = waterLayout_ = terrainLayout_ = cloudLayout_ = shaftLayout_ = modelLayout_ = VK_NULL_HANDLE;
 }
 
 void Renderer::bindFrameSets(VkCommandBuffer cmd) const {
@@ -388,6 +392,7 @@ void Renderer::createPipelines() {
     const TargetFormat target{swapchain_.format(), depthFormat_, samples_, shadowMode_};
     sky_.createPipelines(device, sceneLayout_, target);
     world_.createPipelines(device, sceneLayout_, waterLayout_, target);
+    models_.createPipelines(device, modelLayout_, target);
     trees_.createPipelines(device, sceneLayout_, target);
     grass_.createPipelines(device, sceneLayout_, target);
     particles_.createPipelines(device, waterLayout_, target);
@@ -397,12 +402,14 @@ void Renderer::createPipelines() {
     hud_.createPipelines(device, target);
     trees_.createShadowPipelines(device, casterLayout_, depthFormat_);
     world_.createShadowPipelines(device, casterLayout_, depthFormat_);
+    models_.createShadowPipelines(device, casterLayout_, depthFormat_);
 }
 
 void Renderer::destroyPipelines() {
     VkDevice device = ctx_.device();
     sky_.destroyPipelines(device);
     world_.destroyPipelines(device);
+    models_.destroyPipelines(device);
     trees_.destroyPipelines(device);
     grass_.destroyPipelines(device);
     particles_.destroyPipelines(device);
@@ -425,6 +432,7 @@ void Renderer::destroy() {
         lightShafts_.destroy(device);
         trees_.destroy(device);
         world_.destroy(device);
+        models_.destroy(device);
         sky_.destroyPipelines(device);
         shadow_.destroy(device);
         if (shadowMaps_.image()) shadowMaps_.destroy(device);
@@ -462,6 +470,11 @@ void Renderer::uploadGrass(const GrassData& grass) { grass_.setData(grass); }
 void Renderer::uploadProps(const MeshData& props) { world_.uploadProps(ctx_, props); }
 void Renderer::uploadWaterfalls(const MeshData& waterfalls) { world_.uploadWaterfalls(ctx_, waterfalls); }
 void Renderer::uploadBuildings(const MeshData& buildings) { world_.uploadBuildings(ctx_, buildings); }
+
+void Renderer::uploadModels(std::span<const ModelData> models) {
+    models_.upload(ctx_, models);
+    if (ctx_.rayQuerySupported()) shadow_.setModels(ctx_, models);
+}
 
 void Renderer::setVsync(bool vsync) {
     swapchain_.setVsync(vsync);
@@ -955,6 +968,7 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
             if (!studio) world_.recordProps(cmd, true);
             if (frame.dynamicObjects) world_.recordDynamicObjects(cmd, true, frame.dynamicShadowIndices);
             if (frame.toonObjects) world_.recordToonObjects(cmd, true);
+            models_.recordShadow(cmd);
         }
         vkCmdEndRendering(cmd);
         imageBarrier(cmd, shadowMaps_.image(), {
@@ -1216,6 +1230,7 @@ void Renderer::recordMirror(VkCommandBuffer cmd, const FrameData& frame, const S
     trees_.recordFar(cmd);
     world_.recordProps(cmd);
     if (frame.dynamicObjects) world_.recordDynamicObjects(cmd, false, frame.dynamicShadowIndices);
+    models_.record(cmd, modelLayout_, false); // alle in Reichweite (der Sichtkegel der Spiegelkamera ist ein anderer)
     grass_.record(ctx_, cmd, frameIndex_, camera, PlanarReflection::kGrassDistance);
     const Frustum frustum(scene.viewProj);
     terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Mirror, camera.position, &frustum,
@@ -1299,9 +1314,10 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
                      lightSlots_[frameIndex_].pointsMapped);
     if (frame.dynamicObjects) world_.uploadDynamicObjects(ctx_, frameIndex_, *frame.dynamicObjects);
     if (frame.toonObjects) world_.uploadToonObjects(ctx_, frameIndex_, *frame.toonObjects);
+    models_.prepare(ctx_, frameIndex_, frame.models, Frustum(scene.viewProj), frame.camera.position);
     if (shadowMode_ == ShadowMode::Ray)
         shadow_.build(ctx_, cmd, frameIndex_, frame.dynamicObjects, frame.dynamicShadowIndices, treeMotions_,
-                      frame.camera.position);
+                      frame.models, frame.camera.position);
     if (shadowMode_ == ShadowMode::Map) recordShadowMaps(cmd, frame, scene);
 
     // Reflection Probe: höchstens eine veraltete Seite pro Frame nachzeichnen
@@ -1394,6 +1410,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     if (!studio) world_.recordProps(cmd);
     if (frame.dynamicObjects) world_.recordDynamicObjects(cmd);
     if (frame.toonObjects) world_.recordToonObjects(cmd);
+    models_.record(cmd, modelLayout_, true); // bindet Set 2 (Textur); Gelände und Wasser binden ihr eigenes
     if (!studio) {
         grass_.record(ctx_, cmd, frameIndex_, frame.camera);
         const Frustum frustum(scene.viewProj);

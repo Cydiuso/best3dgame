@@ -31,6 +31,7 @@ public:
     const std::deque<PlayerCommand>& pendingCommands() const { return pending_; }
 
     const PlayerState& state() const { return current_; }
+    // Augen der Figur, Blick nach der Maus. Im Bett liegen die Augen am Kopfende auf dem Kissen
     Camera             camera() const;
     // Größte Abweichung zwischen Vorhersage und Server (m) – sollte praktisch 0 sein
     float              maxCorrection() const { return maxCorrection_; }
@@ -45,10 +46,12 @@ public:
     // Tot: keine Bewegung mehr (der Server ignoriert die Tasten dann ebenso)
     void setFrozen(bool frozen) { frozen_ = frozen; }
     // Hindernisse für die nächsten Simulationsschritte (andere Figuren, liegende Stämme); gelten auch beim Abgleich
-    void setObstacles(std::vector<Vec3> players, std::vector<LogCollider> logs, std::vector<BoxCollider> boxes = {}) {
+    void setObstacles(std::vector<Vec3> players, std::vector<LogCollider> logs, std::vector<BoxCollider> boxes = {},
+                      std::vector<TurnedBox> furniture = {}) {
         obstaclePlayers_ = std::move(players);
         obstacleLogs_ = std::move(logs);
-        obstacleBoxes_ = std::move(boxes); // Bauteile (Verteidigung)
+        obstacleBoxes_ = std::move(boxes);         // Bauteile (Verteidigung)
+        obstacleFurniture_ = std::move(furniture); // Betten (Verteidigung)
     }
     // Entwickleroption --attack: Blick auf ein Ziel drehen (statt per Maus)
     void setYaw(float yaw) { yaw_ = yaw; }
@@ -74,8 +77,10 @@ private:
     std::vector<Vec3>         obstaclePlayers_;
     std::vector<LogCollider>  obstacleLogs_;
     std::vector<BoxCollider>  obstacleBoxes_;
+    std::vector<TurnedBox>    obstacleFurniture_;
     MoveObstacles             obstacles() const {
-        return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_};
+        return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_,
+                .furniture = obstacleFurniture_};
     }
     Race                      race_ = Race::Human;
 };

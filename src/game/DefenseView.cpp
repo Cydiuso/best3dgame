@@ -151,15 +151,22 @@ void DefenseView::update(float dt, std::optional<double> serverSeconds) {
     }
 }
 
-void DefenseView::appendMeshes(MeshData& mesh, const World& world, uint32_t seed, float time,
-                               const std::vector<PlayerInfo>& roster) {
+void DefenseView::appendMeshes(MeshData& mesh, std::vector<ModelInstance>* models, const World& world, uint32_t seed,
+                               float time, const std::vector<PlayerInfo>& roster) {
     if (!hasState_) return;
     appendNexus(mesh, nexus(world), (float)state_.nexusHealth / (float)kNexusHealth, time);
     for (const BedView& b : beds_) {
         uint32_t blanket = 0x7A6A58; // Besitzer nicht da: ungefärbte Wolle
         for (const PlayerInfo& p : roster)
             if (p.id == b.owner) blanket = kPlayerColors[p.color % kPlayerColorCount];
-        appendBed(mesh, {b.x, world.terrain().heightAt(b.x, b.z), b.z}, b.yaw, blanket);
+        if (models) { // Modell aus der Datei; Decke wie beim Ersatzmodell etwas gedämpft (0,85)
+            models->push_back({.model = ModelId::Bed,
+                               .position = {b.x, bedGroundHeight(world, b.x, b.z, b.yaw), b.z}, // wie Kollision
+                               .yaw = b.yaw,
+                               .tint = linearColorFromHex(blanket) * 0.85f});
+        } else {
+            appendBed(mesh, {b.x, world.terrain().heightAt(b.x, b.z), b.z}, b.yaw, blanket);
+        }
     }
     for (auto& [id, m] : monsters_)
         if (!m.samples.empty()) appendMonsterModel(mesh, m.pose);

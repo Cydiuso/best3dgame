@@ -57,6 +57,24 @@ Vec3 closestOnLog(const LogCollider& log, float x, float z, float& distance) {
     return p;
 }
 
+// Punkt (x, z) in den Rahmen eines gedrehten Kastens (lokal x quer, z längs) und zurück; Drehung wie model.vert und
+// rotY in models/ModelKit.h: Welt = Mitte + (c x - s z, s x + c z)
+void toBox(const TurnedBox& box, float x, float z, float& lx, float& lz) {
+    const float c = std::cos(box.yaw), s = std::sin(box.yaw), dx = x - box.x, dz = z - box.z;
+    lx = c * dx + s * dz;
+    lz = -s * dx + c * dz;
+}
+void fromBox(const TurnedBox& box, float lx, float lz, float& x, float& z) {
+    const float c = std::cos(box.yaw), s = std::sin(box.yaw);
+    x = box.x + c * lx - s * lz;
+    z = box.z + s * lx + c * lz;
+}
+bool overBox(const TurnedBox& box, const Vec3& feet) {
+    float lx, lz;
+    toBox(box, feet.x, feet.z, lx, lz);
+    return std::abs(lx) <= box.halfWidth && std::abs(lz) <= box.halfLength;
+}
+
 // Aus anderen Figuren und Stämmen herausschieben (nur waagrecht). Stämme, deren Oberkante höchstens kStepUp
 // über den Füßen liegt, blockieren nicht: auf sie steigt man (siehe groundHeight).
 void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles) {
@@ -93,6 +111,25 @@ void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles) {
         else if (least == front) feet.z = box.minZ - kRadius;
         else feet.z = box.maxZ + kRadius;
     }
+    // Möbel: wie die Bauteile, nur im gedrehten Rahmen des Kastens. Wer oben drauf steht, wird nicht geschoben
+    for (const TurnedBox& box : obstacles.furniture) {
+        if (feet.y + kBodyHeight <= box.bottom || feet.y >= box.top - 0.01f) continue;
+        float lx, lz;
+        toBox(box, feet.x, feet.z, lx, lz);
+        const float cx = std::clamp(lx, -box.halfWidth, box.halfWidth), cz = std::clamp(lz, -box.halfLength, box.halfLength);
+        const float dx = lx - cx, dz = lz - cz, distSq = dx * dx + dz * dz;
+        if (distSq >= kRadius * kRadius) continue;
+        if (distSq > 1e-8f) {
+            const float dist = std::sqrt(distSq);
+            lx = cx + dx / dist * kRadius;
+            lz = cz + dz / dist * kRadius;
+        } else { // mitten drin: zur nächsten Seite hinaus
+            const float side = box.halfWidth - std::abs(lx), end = box.halfLength - std::abs(lz);
+            if (side <= end) lx = (lx < 0 ? -1.0f : 1.0f) * (box.halfWidth + kRadius);
+            else lz = (lz < 0 ? -1.0f : 1.0f) * (box.halfLength + kRadius);
+        }
+        fromBox(box, lx, lz, feet.x, feet.z);
+    }
     for (const LogCollider& log : obstacles.logs) {
         float dist = 0;
         const Vec3 p = closestOnLog(log, feet.x, feet.z, dist);
@@ -120,6 +157,9 @@ float groundHeight(const Terrain& terrain, const Vec3& feet, const MoveObstacles
         const float top = p.y + std::sqrt(std::max(0.0f, log.radius * log.radius - dist * dist));
         if (feet.y >= top - kStepUp) ground = std::max(ground, top);
     }
+    // Auf Möbeln stehen (hinaufgesprungen); von der Seite schiebt resolveObstacles hinaus
+    for (const TurnedBox& box : obstacles.furniture)
+        if (feet.y >= box.top - kStepUp && overBox(box, feet)) ground = std::max(ground, box.top);
     return ground;
 }
 
@@ -127,6 +167,26 @@ float axis(uint8_t buttons, uint8_t positive, uint8_t negative) {
     return ((buttons & positive) ? 1.0f : 0.0f) - ((buttons & negative) ? 1.0f : 0.0f);
 }
 } // namespace
+
+// Aufstehen aus dem Bett: neben das Bett, auf die Seite, zu der man gerade schaut, etwa auf Hüfthöhe des Liegenden.
+// Steht dort etwas im Weg, schiebt der nächste Schritt wie üblich hinaus
+void standUpFromBed(PlayerState& s, float viewYaw, const World& world, const MoveObstacles& obstacles) {
+    const Terrain& terrain = world.terrain();
+    s.lying = false;
+    s.velForward = s.velRight = s.velY = 0;
+    for (const TurnedBox& box : obstacles.furniture) {
+        if (!overBox(box, s.feet)) continue;
+        // Blickrichtung im Rahmen des Betts: nach lokal +x oder -x aussteigen
+        float lx, lz;
+        toBox(box, box.x + std::sin(viewYaw), box.z - std::cos(viewYaw), lx, lz);
+        const float side = lx < 0 ? -1.0f : 1.0f;
+        fromBox(box, side * (box.halfWidth + kRadius + 0.05f), 0.25f * box.halfLength, s.feet.x, s.feet.z);
+        s.feet.y = terrain.heightAt(s.feet.x, s.feet.z);
+        s.onGround = true;
+        return;
+    }
+    // Bett nicht (mehr) da: einfach aufstehen, wo man ist (fällt dann auf den Boden)
+}
 
 float PlayerState::horizontalSpeed() const { return std::sqrt(velForward * velForward + velRight * velRight); }
 
@@ -185,6 +245,19 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
                     const MoveObstacles& obstacles, float dt) {
     const Terrain& terrain = world.terrain();
     const RaceDef& traits = raceDef(race);
+
+    // Im Bett: still liegen (Blick und Lage bleiben, Ausdauer kommt wieder), bis man läuft oder springt
+    if (s.lying) {
+        constexpr uint8_t kGetUp = kButtonForward | kButtonBack | kButtonLeft | kButtonRight | kButtonJump | kButtonFly;
+        if (!(cmd.buttons & kGetUp)) {
+            s.velForward = s.velRight = s.velY = 0;
+            s.onGround = true;
+            s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + traits.staminaRegen);
+            return;
+        }
+        standUpFromBed(s, std::isfinite(cmd.yaw) ? cmd.yaw : s.yaw, world, obstacles); // und gleich weiter wie üblich
+    }
+
     // Im tiefen Wasser: schwimmen (langsam, kein Sprint, kein Sprung, kostet etwas Ausdauer)
     const bool swimming = isSwimming(s, world, race);
 

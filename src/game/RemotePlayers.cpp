@@ -141,6 +141,8 @@ void RemotePlayers::update(float frameTime) {
             .race = info ? info->race : Race::Human,
             .health = r.health,
             .maxHealth = maxHealth(info ? info->equipment : EquipmentIds{}),
+            .lying = r.current.lying,
+            .yaw = r.current.yaw,
         });
     }
 }
@@ -161,6 +163,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
             .look = info ? info->color : s.id,
             .equipment = info ? info->equipment : EquipmentIds{},
             .race = info ? info->race : Race::Human,
+            .lying = r.current.lying, // im Bett (Richtung des Betts steht dann in yaw)
         }, torch ? &flame : nullptr);
         if (torch && torches) torches->push_back({flame, torchSeed(s.id)});
     }
