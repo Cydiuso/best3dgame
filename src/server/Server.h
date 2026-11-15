@@ -131,6 +131,10 @@ private:
     void sendChat(double now);
     bool handleAdminPacket(const NetAddress& from, const NetAddress& local, std::span<const uint8_t> packet, double now);
     std::string adminCommand(const std::string& command, std::string args, double now);
+    struct AdminCommand; // Server-API (ServerChat.cpp): Name, Argumente, Beschreibung, Ausführung
+    static const std::vector<AdminCommand>& adminCommands();
+    std::string kiSay(std::string text, bool goesOn, double now);
+    std::string playerJson(const Client& c, double now) const;
     std::string adminStateJson() const;
     Client*     clientById(int id);
     std::vector<ChatLine>  chat_;              // die letzten Zeilen

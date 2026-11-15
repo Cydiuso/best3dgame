@@ -40,12 +40,14 @@ Der MCP-Server sucht den Spielserver auf 127.0.0.1, Ports 8172–8191 (fest: Umg
 | `naechste_phase` | Verteidigung: Angriff starten bzw. beenden |
 | `spieler_heilen`, `rohstoffe_geben` | für einen Spieler oder alle |
 | `uhrzeit_setzen` | Uhrzeit der Welt (Stunden) |
+| `server_befehle`, `server_befehl` | die ganze Server-API: Liste mit Beschreibungen bzw. einen Befehl ausführen |
 
 ## Technik
 
-Admin-Pakete über den UDP-Port des Spiels: `B3DKI <Nr> <Befehl> <Argumente>`, Antwort `B3DKI <Nr> <JSON>`
-(`src/server/ServerChat.cpp`). Der Server nimmt sie nur von diesem Rechner an (127.0.0.1 bzw. ::1). Befehle:
-`ping`, `poll`, `state`, `say TEXT`, `sayon TEXT`, `thinking 0|1`, `spawn ANZAHL SPIELER_ID ABSTAND`, `killall`,
-`restart`, `phase`, `heal ID`, `resources ID`, `time STUNDEN` (ID -1 = alle).
+Server-API: Admin-Pakete über den UDP-Port des Spiels, `B3DKI <Nr> <Befehl> <Argumente>`, Antwort
+`B3DKI <Nr> <JSON>` (Tabelle `Server::adminCommands` in `src/server/ServerChat.cpp`). Der Server nimmt sie nur von
+diesem Rechner an (127.0.0.1 bzw. ::1). Abfragen: `player ID`, `players`, `monsters`, `defense`, `world`, `time` (ohne Zahl), `state`, `items`.
+`help` listet alle Befehle mit Argumenten und Beschreibung – neue Befehle dort
+eintragen, dann kann die KI (über `server_befehl`) und später ein Mod sie sofort benutzen.
 
 Ausprobieren ohne Claude: `printf 'B3DKI 1 state' | nc -u -w1 127.0.0.1 8172`.

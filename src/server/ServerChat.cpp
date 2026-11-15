@@ -17,6 +17,7 @@
 #include <format>
 
 #include "server/ServerLog.h"
+#include "world/Wind.h"
 
 namespace {
 
@@ -188,161 +189,394 @@ std::string Server::adminStateJson() const {
     return ok(fields);
 }
 
+// ---------------------------------------------------------------------------
+// Server-API: jeder Befehl mit Argumenten und Beschreibung. Projektregel (CLAUDE.md): was der Server kann, bekommt hier
+// einen Befehl – dann können ihn die KI (tools/mcp, Werkzeug server_befehl) und später Mods nutzen. "help" liefert die
+// Liste, neue Befehle brauchen keine Änderung am MCP-Server. Spieler-IDs wie in "state"; -1 = alle (wo erlaubt).
+// ---------------------------------------------------------------------------
+struct Server::AdminCommand {
+    const char* name;
+    const char* args; // Argumente für die Hilfe, z. B. "SPIELER_ID X Z"
+    const char* help;
+    std::string (*run)(Server& s, std::string& args, double now);
+};
+
+const std::vector<Server::AdminCommand>& Server::adminCommands() {
+    // Hilfen für die Befehle: Zahl lesen bzw. Spieler finden
+    static const auto number = [](std::string& args, auto& value) { return parse(nextWord(args), value); };
+    static const std::vector<AdminCommand> commands = {
+        {"help", "", "Alle Befehle mit Argumenten und Beschreibung", [](Server&, std::string&, double) {
+             std::string list;
+             for (const AdminCommand& c : adminCommands())
+                 list += std::format("{}{{\"befehl\":{},\"argumente\":{},\"beschreibung\":{}}}", list.empty() ? "" : ",",
+                                     jsonString(c.name), jsonString(c.args), jsonString(c.help));
+             return ok(std::format("\"befehle\":[{}]", list));
+         }},
+        {"ping", "", "Lebenszeichen: Name und Port des Servers", [](Server& s, std::string&, double) {
+             return ok(std::format("\"name\":{},\"port\":{}", jsonString(s.config_.name), s.config_.port));
+         }},
+        {"state", "", "Spielmodus, Uhrzeit, Spieler (id, Position, Leben); Verteidigung: Phase, Runde, Nexus, Gegner",
+         [](Server& s, std::string&, double) { return s.adminStateJson(); }},
+        {"poll", "", "Neue \"/ki\"-Wünsche aus dem Chat abholen (danach zeigt der Chat \"KI überlegt\")",
+         [](Server& s, std::string&, double now) {
+             s.kiPolledAt_ = now;
+             std::string list;
+             for (const KiRequest& k : s.kiQueue_) {
+                 const Client* c = s.clientById(k.player);
+                 list += std::format("{}{{\"id\":{},\"spieler_id\":{},\"spieler\":{},\"text\":{}{}}}",
+                                     list.empty() ? "" : ",", k.id, k.player, jsonString(k.name), jsonString(k.text),
+                                     c ? std::format(",\"x\":{:.1f},\"z\":{:.1f},\"blick_grad\":{:.0f}", c->state.feet.x,
+                                                     c->state.feet.z, c->state.yaw * 180.0f / kPi)
+                                       : std::string());
+             }
+             if (!s.kiQueue_.empty()) s.kiThinkingUntil_ = now + kKiThinkingSeconds; // bis zur Antwort ("say")
+             s.kiQueue_.clear();
+             return ok(std::format("\"nachrichten\":[{}]", list));
+         }},
+        {"say", "TEXT", "Antwort der KI in den Chat (alle sehen sie); beendet \"KI überlegt\"",
+         [](Server& s, std::string& args, double now) { return s.kiSay(args, false, now); }},
+        {"sayon", "TEXT", "Wie say, aber \"KI überlegt\" bleibt (Zwischenstand)",
+         [](Server& s, std::string& args, double now) { return s.kiSay(args, true, now); }},
+        {"thinking", "0|1", "\"KI überlegt\" zeigen bzw. beenden", [](Server& s, std::string& args, double now) {
+             s.kiThinkingUntil_ = nextWord(args) == "0" ? 0 : now + kKiThinkingSeconds;
+             return ok();
+         }},
+        {"chat", "TEXT", "Hinweis des Servers in den Chat (ohne Absender)", [](Server& s, std::string& args, double now) {
+             if (cleanChat(args).empty()) return fail("Leerer Text.");
+             s.addChatLine(ChatLine::Kind::System, "", args, now);
+             return ok();
+         }},
+        {"spawn", "ANZAHL SPIELER_ID ABSTAND",
+         "Verteidigung: Waldwesen vor einem Spieler (Blickrichtung, nebeneinander; Anzahl 1..30, Abstand 2..60 m)",
+         [](Server& s, std::string& args, double now) {
+             if (!s.defenseMode()) return fail("Gegner (Waldwesen) gibt es nur im Spielmodus Verteidigung.");
+             if (s.defense_.phase == DefensePhase::Won || s.defense_.phase == DefensePhase::Lost)
+                 return fail("Die Partie ist vorbei – erst neu starten.");
+             int count = 1, player = -1;
+             float distance = 6.0f;
+             const std::string a = nextWord(args), b = nextWord(args), c = nextWord(args);
+             if (!a.empty() && !parse(a, count)) return fail("ANZAHL ist keine Zahl.");
+             if (!b.empty() && !parse(b, player)) return fail("SPIELER_ID ist keine Zahl.");
+             if (!c.empty() && !parse(c, distance)) return fail("ABSTAND ist keine Zahl.");
+             count = std::clamp(count, 1, 30);
+             distance = std::clamp(distance, 2.0f, 60.0f);
+             const Client* target = s.clientById(player);
+             if (!target) return fail("Diesen Spieler gibt es nicht (spieler_id aus poll bzw. state).");
+             if (s.defense_.phase != DefensePhase::Attack) // Werte der laufenden Runde
+                 s.wave_ = waveFor(s.world_.settings(), s.defense_.round, std::max(1, s.activeCount()));
+             const float yaw = target->state.yaw;
+             const Vec3 forward{std::sin(yaw), 0, -std::cos(yaw)}, side{-forward.z, 0, forward.x};
+             int spawned = 0;
+             for (int i = 0; i < count && (int)s.monsters_.size() < kMaxMonsters; ++i, ++spawned) {
+                 const float across = ((float)i - (float)(count - 1) * 0.5f) * 1.6f;
+                 const Vec3 p = target->state.feet + forward * (distance + (float)(i / 8) * 2.0f) + side * across;
+                 s.spawnMonsterAt(p.x, p.z, now);
+             }
+             s.defenseDirty_ = true;
+             serverLog("API: {} Waldwesen vor {}", spawned, target->name);
+             return ok(std::format("\"gespawnt\":{}", spawned));
+         }},
+        {"killall", "", "Alle Gegner besiegen: Waldwesen bzw. den NPC im freien Spiel",
+         [](Server& s, std::string&, double now) {
+             int killed = 0;
+             for (Monster& m : s.monsters_)
+                 if (m.life.alive()) {
+                     m.life.health = 0;
+                     m.removeAt = now + kCorpseSeconds;
+                     ++killed;
+                 }
+             if (s.defenseMode() && s.defense_.phase == DefensePhase::Attack) s.monstersToSpawn_ = 0;
+             for (Client& c : s.clients_)
+                 if (c.active && c.npc && c.life.alive()) {
+                     applyHit(c.life, 100000, kNoAttacker, now);
+                     ++killed;
+                 }
+             serverLog("API: {} Gegner besiegt", killed);
+             return ok(std::format("\"besiegt\":{}", killed));
+         }},
+        {"restart", "", "Verteidigung: Partie von vorn; freies Spiel: alle Spieler mit vollem Leben zurück ins Lager",
+         [](Server& s, std::string&, double now) {
+             if (s.defenseMode()) {
+                 s.resetDefense(now);
+                 serverLog("API: Partie neu begonnen");
+                 return ok("\"was\":\"Verteidigung von vorn: Runde 1, Nexus und Bauten zurückgesetzt\"");
+             }
+             for (Client& c : s.clients_) {
+                 if (!c.active) continue;
+                 c.state = s.campSpawn(c.faction);
+                 ++c.life.lives; // Sprung (nicht interpolieren)
+                 respawn(c.life, maxHealth(c.inventory.equipment()), now);
+                 if (c.npc) c.brain.lastFeet = c.state.feet;
+             }
+             serverLog("API: alle Spieler zurück ins Lager");
+             return ok("\"was\":\"alle Spieler mit vollem Leben zurück in ihr Lager\"");
+         }},
+        {"phase", "", "Verteidigung: in der Vorbereitung den Angriff starten, im Angriff die Runde beenden",
+         [](Server& s, std::string&, double now) {
+             if (!s.defenseMode()) return fail("Nur im Spielmodus Verteidigung.");
+             if (s.defense_.phase == DefensePhase::Setup || s.defense_.phase == DefensePhase::Prepare) {
+                 s.beginAttack(now);
+                 s.nextSpawnAt_ = now;
+                 return ok("\"was\":\"Angriff beginnt\"");
+             }
+             if (s.defense_.phase == DefensePhase::Attack) {
+                 s.endAttack(now);
+                 return ok("\"was\":\"Angriff beendet\"");
+             }
+             return fail("Die Partie ist vorbei – erst neu starten.");
+         }},
+        {"nexusheal", "", "Verteidigung: Nexus wieder auf volles Leben", [](Server& s, std::string&, double) {
+             if (!s.defenseMode()) return fail("Nur im Spielmodus Verteidigung.");
+             s.defense_.nexusHealth = kNexusHealth;
+             s.defenseDirty_ = true;
+             return ok();
+         }},
+        {"heal", "SPIELER_ID|-1", "Volles Leben (lebende Spieler)", [](Server& s, std::string& args, double) {
+             int player = -1, n = 0;
+             if (!args.empty() && !number(args, player)) return fail("SPIELER_ID ist keine Zahl.");
+             for (size_t i = 0; i < s.clients_.size(); ++i) {
+                 Client& c = s.clients_[i];
+                 if (!c.active || (player >= 0 && (int)i != player) || !c.life.alive()) continue;
+                 c.life.health = maxHealth(c.inventory.equipment());
+                 ++n;
+             }
+             return n > 0 ? ok(std::format("\"spieler\":{}", n)) : fail("Keinen passenden Spieler gefunden.");
+         }},
+        {"give", "SPIELER_ID|-1 GEGENSTAND_ID ANZAHL",
+         "Gegenstände geben (IDs siehe items; Rohstoffe ohne Obergrenze, sonst so viel in die Tasche passt)",
+         [](Server& s, std::string& args, double) {
+             int player = -1, item = 0, count = 1;
+             if (!number(args, player) || !number(args, item)) return fail("SPIELER_ID und GEGENSTAND_ID angeben.");
+             if (!args.empty() && !number(args, count)) return fail("ANZAHL ist keine Zahl.");
+             if (!findItem((ItemId)item)) return fail("Diesen Gegenstand gibt es nicht (siehe items).");
+             int given = 0;
+             for (size_t i = 0; i < s.clients_.size(); ++i) {
+                 Client& c = s.clients_[i];
+                 if (!c.active || c.npc || (player >= 0 && (int)i != player)) continue;
+                 given += addItem(c.inventory, (ItemId)item, std::clamp(count, 1, 100000));
+                 ++c.inventoryRevision;
+                 ++c.inventoryGrants;
+                 c.inventoryDirty = true;
+             }
+             return ok(std::format("\"gegeben\":{}", given));
+         }},
+        {"resources", "SPIELER_ID|-1", "Je 50 Holz, Stein, Eisenerz und Gold", [](Server& s, std::string& args, double) {
+             int player = -1, n = 0;
+             if (!args.empty() && !number(args, player)) return fail("SPIELER_ID ist keine Zahl.");
+             for (size_t i = 0; i < s.clients_.size(); ++i) {
+                 Client& c = s.clients_[i];
+                 if (!c.active || c.npc || (player >= 0 && (int)i != player)) continue;
+                 for (ItemId item : kMaterials) addItem(c.inventory, item, 50);
+                 ++c.inventoryRevision;
+                 ++c.inventoryGrants;
+                 c.inventoryDirty = true;
+                 ++n;
+             }
+             return n > 0 ? ok(std::format("\"spieler\":{}", n)) : fail("Keinen passenden Spieler gefunden.");
+         }},
+        {"items", "", "Alle Gegenstände mit ID und Name", [](Server&, std::string&, double) {
+             std::string list;
+             for (ItemId id = 1; const ItemDef* def = findItem(id); ++id)
+                 list += std::format("{}{{\"id\":{},\"name\":{}}}", list.empty() ? "" : ",", id, jsonString(def->name));
+             return ok(std::format("\"gegenstaende\":[{}]", list));
+         }},
+        {"teleport", "SPIELER_ID X Z", "Spieler an eine Stelle versetzen (m, auf den Boden)",
+         [](Server& s, std::string& args, double) {
+             int player = -1;
+             float x = 0, z = 0;
+             if (!number(args, player) || !number(args, x) || !number(args, z)) return fail("SPIELER_ID X Z angeben.");
+             Client* c = s.clientById(player);
+             if (!c) return fail("Diesen Spieler gibt es nicht.");
+             x = std::clamp(x, -World::kPlayerLimit, World::kPlayerLimit);
+             z = std::clamp(z, -World::kPlayerLimit, World::kPlayerLimit);
+             c->state = spawnPlayerState(s.world_, x, z, c->state.yaw);
+             ++c->life.lives; // der Client springt, statt zu gleiten
+             if (c->npc) c->brain.lastFeet = c->state.feet;
+             return ok();
+         }},
+        // --- Abfragen: was der Server weiß (nur lesen) ---
+        {"player", "SPIELER_ID",
+         "Alles über einen Spieler: Leben, Ausdauer, Position, Ausrüstung, Tasche, Rohstoffe, Tode, Bett, bereit",
+         [](Server& s, std::string& args, double now) {
+             int player = -1;
+             if (!number(args, player)) return fail("SPIELER_ID angeben (siehe players).");
+             const Client* c = s.clientById(player);
+             if (!c) return fail("Diesen Spieler gibt es nicht.");
+             return ok(s.playerJson(*c, now));
+         }},
+        {"players", "", "Alle Spieler (auch der NPC) mit allen Angaben wie bei player", [](Server& s, std::string&, double now) {
+             std::string list;
+             for (const Client& c : s.clients_)
+                 if (c.active) list += (list.empty() ? "{" : ",{") + s.playerJson(c, now) + "}";
+             return ok(std::format("\"spieler\":[{}]", list));
+         }},
+        {"monsters", "", "Verteidigung: alle Waldwesen mit Leben, Position und ob sie laufen",
+         [](Server& s, std::string&, double) {
+             std::string list;
+             for (const Monster& m : s.monsters_)
+                 list += std::format("{}{{\"id\":{},\"leben\":{},\"max_leben\":{},\"lebt\":{},\"x\":{:.1f},\"z\":{:.1f},"
+                                     "\"laeuft\":{},\"schaden\":{}}}",
+                                     list.empty() ? "" : ",", m.id, m.life.health, m.maxHealth,
+                                     m.life.alive() ? "true" : "false", m.state.feet.x, m.state.feet.z,
+                                     m.moving ? "true" : "false", m.damage);
+             return ok(std::format("\"gegner\":[{}]", list));
+         }},
+        {"defense", "",
+         "Verteidigung: Phase, Runde, Restzeit, Nexus, Gegner (lebend, noch zu kommen), Bereit-Stimmen, Betten, Bauteile",
+         [](Server& s, std::string&, double) {
+             if (!s.defenseMode()) return fail("Nur im Spielmodus Verteidigung.");
+             const DefenseState& d = s.defense_;
+             const int alive = (int)std::ranges::count_if(s.monsters_, [](const Monster& m) { return m.life.alive(); });
+             std::string beds;
+             for (const auto& [key, bed] : s.beds_) {
+                 std::string owner = "?";
+                 for (const Client& c : s.clients_)
+                     if (c.active && c.key == key) owner = c.name;
+                 beds += std::format("{}{{\"spieler\":{},\"x\":{:.1f},\"z\":{:.1f}}}", beds.empty() ? "" : ",",
+                                     jsonString(owner), bed.x, bed.z);
+             }
+             return ok(std::format(
+                 "\"phase\":{},\"runde\":{},\"runden\":{},\"restzeit_s\":{:.0f},\"nexus_leben\":{},\"nexus_max\":{},"
+                 "\"nexus_x\":{:.1f},\"nexus_z\":{:.1f},\"nexus_versetzbar\":{},\"gegner_lebend\":{},"
+                 "\"gegner_kommen_noch\":{},\"gegner_uebrig\":{},\"bereit\":{},\"abstimmende\":{},\"dorf_x\":{:.1f},"
+                 "\"dorf_z\":{:.1f},\"gebiet_radius_m\":{:.0f},\"bauteile\":{},\"betten\":[{}]",
+                 jsonString(defensePhaseName(d.phase)), d.round, d.rounds, d.secondsLeft, d.nexusHealth, kNexusHealth,
+                 d.nexusX, d.nexusZ, d.nexusMovable ? "true" : "false", alive, s.monstersToSpawn_, d.enemiesLeft,
+                 s.readyCount(), s.activeCount(), d.villageX, d.villageZ, areaRadius(s.world_.settings()),
+                 s.pieces_.size(), beds));
+         }},
+        {"world", "", "Welt: Seed, Spielmodus, Welteinstellungen, Bäume (gefällt), Spieler online/maximal",
+         [](Server& s, std::string&, double now) {
+             const WorldSettings& w = s.world_.settings();
+             return ok(std::format(
+                 "\"seed\":{},\"modus\":{},\"berge\":{},\"berge_im_tal\":{},\"seen\":{},\"fluesse\":{},\"wald\":{},"
+                 "\"wetterart\":{},\"tag_minuten\":{},\"nacht_minuten\":{},\"baeume\":{},\"baeume_gefaellt\":{},"
+                 "\"spieler_online\":{},\"spieler_max\":{},\"welt\":{}",
+                 s.store_.seed(), jsonString(gameModeName(w.mode)), w.mountains, w.valleyMountains, w.lakes, w.rivers,
+                 w.trees, w.weather, w.dayMinutes, w.nightMinutes, s.forest_.size(), s.forest_.felledTrees(now).size(),
+                 s.activeCount(), s.config_.maxPlayers, jsonString(pathToUtf8(s.store_.dir().filename()))));
+         }},
+        {"time", "[STUNDEN]",
+         "Ohne Zahl: Uhrzeit, Tag/Nacht, Mond, Bewölkung, Wind. Mit Zahl: Uhr für alle stellen (0..24)",
+         [](Server& s, std::string& args, double) {
+             if (args.find_first_not_of(' ') == std::string::npos) {
+                 const double serverSeconds = (double)s.tick_ / kTickRate;
+                 const uint32_t seed = s.store_.seed();
+                 return ok(std::format(
+                     "\"uhrzeit\":{},\"stunden\":{:.2f},\"nacht\":{},\"mond\":{},\"bewoelkung\":{:.2f},"
+                     "\"schleierwolken\":{:.2f},\"wind\":{:.2f},\"zeit_steht\":{},\"wetter_fest\":{}",
+                     jsonString(clockText(s.clock_)), s.clock_.hours(), s.clock_.isNight() ? "true" : "false",
+                     jsonString(moonPhaseName(s.clock_.moonPhase)), cloudCover(s.clock_, serverSeconds, seed),
+                     cirrusAmount(s.clock_, serverSeconds, seed), windStrength(s.clock_, serverSeconds, seed),
+                     s.clock_.stopped ? "true" : "false", s.clock_.clouds >= 0 ? "true" : "false"));
+             }
+             float hours = 0;
+             if (!number(args, hours)) return fail("STUNDEN ist keine Zahl.");
+             s.clock_ = clockAtHours(hours, s.clock_.moonPhase, s.clock_);
+             return ok(std::format("\"uhrzeit\":{}", jsonString(clockText(s.clock_))));
+         }},
+        {"clockstop", "0|1", "Zeit anhalten (1) bzw. weiterlaufen lassen (0)", [](Server& s, std::string& args, double) {
+             s.clock_.stopped = nextWord(args) == "1";
+             return ok();
+         }},
+        {"clouds", "0..1|-1", "Bewölkung fest (0 klar .. 1 bedeckt) bzw. -1 = Wetter wechselt",
+         [](Server& s, std::string& args, double) {
+             float v = 0;
+             if (!number(args, v)) return fail("Zahl angeben.");
+             s.clock_.clouds = v < 0 ? -1.0f : std::min(v, 1.0f);
+             return ok();
+         }},
+        {"wind", "0..1|-1", "Windstärke fest (1 = Sturm) bzw. -1 = mit dem Wetter", [](Server& s, std::string& args, double) {
+             float v = 0;
+             if (!number(args, v)) return fail("Zahl angeben.");
+             s.clock_.wind = v < 0 ? -1.0f : std::min(v, 1.0f);
+             return ok();
+         }},
+        {"moon", "0..1", "Mondphase (0 Neumond, 0,5 Vollmond)", [](Server& s, std::string& args, double) {
+             float v = 0;
+             if (!number(args, v)) return fail("Zahl angeben.");
+             s.clock_.moonPhase = std::clamp(v, 0.0f, 0.999f);
+             return ok();
+         }},
+        {"npcs", "0|1", "Freies Spiel: NPC anhalten (1) bzw. laufen lassen (0)", [](Server& s, std::string& args, double) {
+             s.npcsPaused_ = nextWord(args) == "1";
+             s.playerListDirty_ = true;
+             return ok();
+         }},
+        {"save", "", "Welt und Spielstände jetzt speichern", [](Server& s, std::string&, double now) {
+             s.saveForest(now);
+             const int saved = s.saveAll(now);
+             s.saveClock();
+             if (s.defenseMode()) s.saveDefense();
+             return ok(std::format("\"spielstaende\":{}", saved));
+         }},
+        {"kick", "SPIELER_ID", "Spieler vom Server entfernen", [](Server& s, std::string& args, double) {
+             int player = -1;
+             if (!number(args, player)) return fail("SPIELER_ID angeben.");
+             Client* c = s.clientById(player);
+             if (!c || c->npc) return fail("Diesen Spieler gibt es nicht.");
+             s.dropClient(*c, "Vom Server entfernt", true);
+             return ok();
+         }},
+    };
+    return commands;
+}
+
+// Alle Angaben zu einem Spieler (JSON-Felder ohne Klammern), für "player" und "players"
+std::string Server::playerJson(const Client& c, double now) const {
+    std::string equipment, bag, materials;
+    for (int slot = 0; slot < kInventorySlotCount; ++slot) {
+        const ItemDef* item = findItem(c.inventory.slots[(size_t)slot]);
+        if (!item) continue;
+        if (slot < kEquipSlotCount)
+            equipment += std::format("{}{}:{}", equipment.empty() ? "" : ",", jsonString(slotName(slot)),
+                                     jsonString(item->name));
+        else
+            bag += std::format("{}{{\"id\":{},\"name\":{},\"anzahl\":{}}}", bag.empty() ? "" : ",", item->id,
+                               jsonString(item->name), c.inventory.count(slot));
+    }
+    for (int m = 0; m < kMaterialCount; ++m)
+        materials += std::format("{}{}:{}", materials.empty() ? "" : ",", jsonString(findItem(kMaterials[m])->name),
+                                 c.inventory.materials[(size_t)m]);
+    std::string bed = "null";
+    if (auto it = beds_.find(c.key); it != beds_.end())
+        bed = std::format("{{\"x\":{:.1f},\"z\":{:.1f}}}", it->second.x, it->second.z);
+    return std::format(
+        "\"id\":{},\"name\":{},\"npc\":{},\"fraktion\":{},\"rasse\":{},\"leben\":{},\"max_leben\":{},\"lebt\":{},"
+        "\"wiederbelebung_in_s\":{:.0f},\"geschuetzt\":{},\"tode\":{},\"ausdauer\":{:.0f},\"x\":{:.1f},\"y\":{:.1f},"
+        "\"z\":{:.1f},\"blick_grad\":{:.0f},\"am_boden\":{},\"bereit\":{},\"bett\":{},\"ausruestung\":{{{}}},"
+        "\"tasche\":[{}],\"rohstoffe\":{{{}}}",
+        &c - clients_.data(), jsonString(c.name), c.npc ? "true" : "false", jsonString(factionDef(c.faction).name),
+        jsonString(raceDef(c.race).name), c.life.health, maxHealth(c.inventory.equipment()),
+        c.life.alive() ? "true" : "false", c.life.alive() ? 0.0 : std::max(0.0, c.life.respawnAt - now),
+        now < c.life.protectedUntil ? "true" : "false", c.life.lives, c.state.stamina / 10.0f, c.state.feet.x,
+        c.state.feet.y, c.state.feet.z, c.state.yaw * 180.0f / kPi, c.state.onGround ? "true" : "false",
+        c.ready ? "true" : "false", bed, equipment, bag, materials);
+}
+
+std::string Server::kiSay(std::string text, bool goesOn, double now) {
+    std::string rest = cleanChat(text);
+    if (rest.empty()) return fail("Leerer Text.");
+    // Längere Antworten auf mehrere Zeilen verteilen (an Leerzeichen, höchstens 4)
+    for (int lines = 0; !rest.empty() && lines < 4; ++lines) {
+        std::string part = rest;
+        if (part.size() > (size_t)kMaxChatBytes) {
+            size_t cut = part.rfind(' ', kMaxChatBytes);
+            if (cut == std::string::npos || cut < 40) cut = kMaxChatBytes;
+            while (cut > 0 && ((unsigned char)part[cut] & 0xC0) == 0x80) --cut;
+            part = rest.substr(0, cut);
+        }
+        rest = cleanChat(rest.substr(part.size()));
+        addChatLine(ChatLine::Kind::Ki, "KI", part, now);
+    }
+    kiThinkingUntil_ = goesOn ? now + kKiThinkingSeconds : 0;
+    return ok();
+}
+
 std::string Server::adminCommand(const std::string& command, std::string args, double now) {
-    if (command == "ping")
-        return ok(std::format("\"name\":{},\"port\":{}", jsonString(config_.name), config_.port));
-
-    if (command == "poll") { // neue "/ki"-Wünsche (werden dabei entfernt)
-        kiPolledAt_ = now;
-        std::string list;
-        for (const KiRequest& k : kiQueue_) {
-            const Client* c = k.player < clients_.size() && clients_[k.player].active ? &clients_[k.player] : nullptr;
-            list += std::format("{}{{\"id\":{},\"spieler_id\":{},\"spieler\":{},\"text\":{}{}}}", list.empty() ? "" : ",",
-                                k.id, k.player, jsonString(k.name), jsonString(k.text),
-                                c ? std::format(",\"x\":{:.1f},\"z\":{:.1f},\"blick_grad\":{:.0f}", c->state.feet.x,
-                                                c->state.feet.z, c->state.yaw * 180.0f / kPi)
-                                  : std::string());
-        }
-        if (!kiQueue_.empty()) kiThinkingUntil_ = now + kKiThinkingSeconds; // bis zur Antwort ("say")
-        kiQueue_.clear();
-        return ok(std::format("\"nachrichten\":[{}]", list));
-    }
-
-    if (command == "state") return adminStateJson();
-
-    if (command == "say" || command == "sayon") { // Antwort der KI im Chat; "sayon": sie arbeitet danach noch weiter
-        if (cleanChat(args).empty()) return fail("Leerer Text.");
-        // Längere Antworten auf mehrere Zeilen verteilen (an Leerzeichen)
-        std::string rest = cleanChat(args);
-        int lines = 0;
-        while (!rest.empty() && lines < 4) {
-            std::string part = rest;
-            if (part.size() > (size_t)kMaxChatBytes) {
-                size_t cut = part.rfind(' ', kMaxChatBytes);
-                if (cut == std::string::npos || cut < 40) cut = kMaxChatBytes;
-                while (cut > 0 && ((unsigned char)part[cut] & 0xC0) == 0x80) --cut;
-                part = rest.substr(0, cut);
-            }
-            rest = cleanChat(rest.substr(part.size()));
-            addChatLine(ChatLine::Kind::Ki, "KI", part, now);
-            ++lines;
-        }
-        kiThinkingUntil_ = command == "sayon" ? now + kKiThinkingSeconds : 0;
-        return ok();
-    }
-    if (command == "thinking") { // "KI überlegt" zeigen (1) bzw. beenden (0), ohne etwas zu schreiben
-        kiThinkingUntil_ = nextWord(args) == "0" ? 0 : now + kKiThinkingSeconds;
-        return ok();
-    }
-
-    if (command == "spawn") { // spawn ANZAHL SPIELER_ID ABSTAND: Waldwesen vor einem Spieler
-        if (!defenseMode()) return fail("Gegner (Waldwesen) gibt es nur im Spielmodus Verteidigung.");
-        if (defense_.phase == DefensePhase::Won || defense_.phase == DefensePhase::Lost)
-            return fail("Die Partie ist vorbei – erst neu starten.");
-        int count = 1, player = -1;
-        float distance = 6.0f;
-        const std::string a = nextWord(args), b = nextWord(args), c = nextWord(args);
-        if (!a.empty() && !parse(a, count)) return fail("ANZAHL ist keine Zahl.");
-        if (!b.empty() && !parse(b, player)) return fail("SPIELER_ID ist keine Zahl.");
-        if (!c.empty() && !parse(c, distance)) return fail("ABSTAND ist keine Zahl.");
-        count = std::clamp(count, 1, 30);
-        distance = std::clamp(distance, 2.0f, 60.0f);
-        const Client* target = clientById(player);
-        if (!target) return fail("Diesen Spieler gibt es nicht (spieler_id aus der Nachricht bzw. dem Spielzustand).");
-        if (defense_.phase != DefensePhase::Attack) // Werte der laufenden Runde (sonst stehen die vom letzten Angriff)
-            wave_ = waveFor(world_.settings(), defense_.round, std::max(1, activeCount()));
-        const float yaw = target->state.yaw;
-        const Vec3 forward{std::sin(yaw), 0, -std::cos(yaw)}, side{-forward.z, 0, forward.x};
-        int spawned = 0;
-        for (int i = 0; i < count && (int)monsters_.size() < kMaxMonsters; ++i, ++spawned) {
-            const float across = ((float)i - (float)(count - 1) * 0.5f) * 1.6f; // nebeneinander, Front zum Spieler
-            const float back = (float)(i / 8) * 2.0f;
-            const Vec3 p = target->state.feet + forward * (distance + back) + side * across;
-            spawnMonsterAt(p.x, p.z, now);
-        }
-        defenseDirty_ = true;
-        serverLog("KI: {} Waldwesen vor {}", spawned, target->name);
-        return ok(std::format("\"gespawnt\":{}", spawned));
-    }
-
-    if (command == "killall") { // alle Gegner (Waldwesen bzw. der NPC im freien Spiel) besiegen
-        int killed = 0;
-        for (Monster& m : monsters_)
-            if (m.life.alive()) {
-                m.life.health = 0;
-                m.removeAt = now + kCorpseSeconds;
-                ++killed;
-            }
-        if (defenseMode() && defense_.phase == DefensePhase::Attack) monstersToSpawn_ = 0;
-        for (Client& c : clients_)
-            if (c.active && c.npc && c.life.alive()) {
-                applyHit(c.life, 100000, kNoAttacker, now);
-                ++killed;
-            }
-        serverLog("KI: {} Gegner besiegt", killed);
-        return ok(std::format("\"besiegt\":{}", killed));
-    }
-
-    if (command == "restart") { // Partie neu (Verteidigung) bzw. alle Spieler frisch ins Lager (freies Spiel)
-        if (defenseMode()) {
-            resetDefense(now);
-            serverLog("KI: Partie neu begonnen");
-            return ok("\"was\":\"Verteidigung von vorn: Runde 1, Nexus und Bauten zurückgesetzt\"");
-        }
-        for (Client& c : clients_) {
-            if (!c.active) continue;
-            c.state = campSpawn(c.faction);
-            respawn(c.life, maxHealth(c.inventory.equipment()), now);
-            if (c.npc) c.brain.lastFeet = c.state.feet;
-        }
-        serverLog("KI: alle Spieler zurück ins Lager");
-        return ok("\"was\":\"alle Spieler mit vollem Leben zurück in ihr Lager\"");
-    }
-
-    if (command == "phase") { // Verteidigung: nächste Phase (Angriff starten bzw. beenden)
-        if (!defenseMode()) return fail("Nur im Spielmodus Verteidigung.");
-        if (defense_.phase == DefensePhase::Setup || defense_.phase == DefensePhase::Prepare) {
-            beginAttack(now);
-            nextSpawnAt_ = now;
-            return ok("\"was\":\"Angriff beginnt\"");
-        }
-        if (defense_.phase == DefensePhase::Attack) {
-            endAttack(now);
-            return ok("\"was\":\"Angriff beendet\"");
-        }
-        return fail("Die Partie ist vorbei – erst neu starten.");
-    }
-
-    if (command == "heal" || command == "resources") { // heal|resources SPIELER_ID (oder -1 = alle)
-        const std::string a = nextWord(args);
-        int player = -1;
-        if (!a.empty() && !parse(a, player)) return fail("SPIELER_ID ist keine Zahl.");
-        int n = 0;
-        for (size_t i = 0; i < clients_.size(); ++i) {
-            Client& c = clients_[i];
-            if (!c.active || c.npc || (player >= 0 && (int)i != player)) continue;
-            if (command == "heal") {
-                if (c.life.alive()) c.life.health = maxHealth(c.inventory.equipment());
-            } else {
-                for (ItemId item : {kItemWood, kItemStone, kItemIronOre, kItemGold}) addItem(c.inventory, item, 50);
-                ++c.inventoryRevision;
-                ++c.inventoryGrants;
-                c.inventoryDirty = true;
-            }
-            ++n;
-        }
-        return n > 0 ? ok(std::format("\"spieler\":{}", n)) : fail("Keinen passenden Spieler gefunden.");
-    }
-
-    if (command == "time") { // time STUNDEN (0..24)
-        float hours = 0;
-        if (!parse(nextWord(args), hours)) return fail("STUNDEN ist keine Zahl.");
-        clock_ = clockAtHours(hours, clock_.moonPhase, clock_);
-        serverLog("KI: Uhr auf {}", clockText(clock_));
-        return ok(std::format("\"uhrzeit\":{}", jsonString(clockText(clock_))));
-    }
-
-    return fail(std::format("Unbekannter Befehl \"{}\".", command));
+    for (const AdminCommand& c : adminCommands())
+        if (command == c.name) return c.run(*this, args, now);
+    return fail(std::format("Unbekannter Befehl \"{}\" (help zeigt alle).", command));
 }
 
 // Warten Wünsche und läuft keine KI, Claude Code starten (alle 0,25 s geprüft). Hat sie nach dem Ende nie nachgefragt,

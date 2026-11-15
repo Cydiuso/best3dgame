@@ -31,6 +31,9 @@ Code, Kommentare, Logs und Oberfläche sind **auf Deutsch**. Für Nutzer siehe [
    Einstellung "Oberflächengröße" 50–130 %, nie größer als das Layout ins Fenster passt – 960 x 540 Einheiten). Neue
    Seiten bei 50 % und 130 % prüfen (`--ui "next Oberflächengröße; ..."`), nichts darf über Panels laufen; keine
    festen Pixelgrößen, keine Annahme ganzzahliger Maßstäbe.
+8. **Server-API für alles.** Was der Server kann (Spielmechanik, Debug-Funktion, Einstellung) und was er weiß (Leben,
+   Rohstoffe, Uhrzeit, Gegner, Partie ...), bekommt nach Möglichkeit einen Befehl bzw. eine Abfrage in der Server-API (Tabelle `Server::adminCommands` in src/server/ServerChat.cpp, mit Argumenten und
+   Beschreibung). So kann ihn die KI im Chat (tools/mcp, Werkzeug `server_befehl`) und später ein Mod benutzen.
 
 ## Bauen und testen
 

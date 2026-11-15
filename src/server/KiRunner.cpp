@@ -87,7 +87,8 @@ bool KiRunner::start(uint16_t port, const fs::path& logFile, std::string& error)
         jsonString(pathToUtf8(node)), jsonString(pathToUtf8(script)), port);
     const std::string prompt =
         "Im Spiel best3dgame warten Chat-Wünsche an dich (\"/ki ...\"). Rufe warte_auf_ki_nachricht mit "
-        "timeout_sekunden 3 auf, führe jeden Wunsch mit den Werkzeugen aus und antworte jedem Spieler kurz auf Deutsch "
+        "timeout_sekunden 3 auf, führe jeden Wunsch mit den Werkzeugen aus (fehlt eins: server_befehle und server_befehl) "
+        "und antworte jedem Spieler kurz auf Deutsch "
         "mit chat_antworten. Wiederhole das, bis warte_auf_ki_nachricht keine Nachrichten mehr liefert; dann bist du "
         "fertig.";
     std::vector<std::string> args = {"-p", prompt, "--mcp-config", config, "--strict-mcp-config", "--tools", "",

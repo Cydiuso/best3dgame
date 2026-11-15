@@ -169,6 +169,28 @@ const tools = [
         run: ({ spieler_id = -1 }) => command('resources', String(spieler_id)),
     },
     {
+        name: 'server_befehle',
+        description:
+            'Alle Befehle der Server-API mit Argumenten und Beschreibung: Abfragen (player, players, monsters, defense, ' +
+            'world, time – Leben, Rohstoffe, Uhrzeit, Gegner, ...) und Aktionen (Teleport, Gegenstände geben, Wetter, ' +
+            'Wind, Mond, Speichern, ...). Für alles, wofür es oben kein eigenes Werkzeug gibt.',
+        inputSchema: { type: 'object', properties: {} },
+        run: () => command('help'),
+    },
+    {
+        name: 'server_befehl',
+        description: 'Führt einen Befehl der Server-API aus (Liste: server_befehle), z. B. befehl "teleport", argumente "0 10 -40".',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                befehl: { type: 'string' },
+                argumente: { type: 'string', description: 'durch Leerzeichen getrennt, wie in server_befehle' },
+            },
+            required: ['befehl'],
+        },
+        run: ({ befehl, argumente = '' }) => command(oneLine(befehl).split(' ')[0], oneLine(argumente)),
+    },
+    {
         name: 'uhrzeit_setzen',
         description: 'Stellt die Uhr der Welt für alle (Stunden 0..24, z. B. 22 = Nacht, 13 = Mittag).',
         inputSchema: { type: 'object', properties: { stunde: { type: 'number' } }, required: ['stunde'] },
@@ -181,7 +203,8 @@ const kInstructions =
     'Arbeite in einer Schleife: warte_auf_ki_nachricht aufrufen; für jede Nachricht den Wunsch mit den Werkzeugen ' +
     'ausführen ("vor mir" = vor dem Spieler, der geschrieben hat: seine spieler_id); dann mit chat_antworten kurz ' +
     'antworten, was du getan hast (oder warum es nicht geht); danach wieder warte_auf_ki_nachricht. Bei Fragen ohne ' +
-    'Befehl einfach antworten. Nur Werkzeuge dieses Servers benutzen.';
+    'Befehl einfach antworten. Gibt es kein eigenes Werkzeug, in server_befehle nachsehen und server_befehl benutzen. ' +
+    'Nur Werkzeuge dieses Servers benutzen.';
 
 // ---------------------------------------------------------------------------
 // MCP über stdio (JSON-RPC 2.0, eine Nachricht je Zeile)
