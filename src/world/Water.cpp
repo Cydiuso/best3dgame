@@ -9,6 +9,7 @@
 
 namespace {
 constexpr float kRiverStep = 8.0f;    // m zwischen zwei Knoten
+constexpr float kLakeReach = 30.0f;  // m vom Ufer: so nah an einem See mündet ein Lauf dort
 constexpr float kJoinReach = 60.0f;   // m: so nah an einem Fluss steuert ein Lauf auf die Mündung zu
 constexpr float kCoreClear = 230.0f;  // m um den Startpunkt: dort keine Seen und Flüsse (Lager, Teich)
 constexpr float kGridMargin = 20.0f;  // m: so weit über ihren Einfluss hinaus kennt das Raster die Gewässer
@@ -165,6 +166,7 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
         float heading = std::atan2(tz - z, tx - x);
         bool arrived = false;
         const RiverNode* joinAim = nullptr; // Mündungsziel an einem anderen Fluss (spitzer Winkel, siehe unten)
+        bool intoLake = false; // nahe an einem See: mündet dort (siehe unten)
         for (int step = 0; step < 700 && !arrived; ++step) {
             float wanted = std::atan2(tz - z, tx - x);
             const float travelled = (float)step * kRiverStep;
@@ -177,7 +179,7 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             }
             // Nahe an einem vorhandenen Fluss: spitz einmünden wie in der Natur, nicht im rechten Winkel – auf eine Stelle
             // gut 30 m flussab zielen, so schwenkt der Lauf in die Fließrichtung des Hauptflusses ein
-            if (step >= 8 && !joinAim) {
+            if (step >= 8 && !joinAim && !intoLake) {
                 float joinDistance = kJoinReach;
                 for (const River& other : rivers_)
                     for (size_t n = 0; n < other.nodes.size(); ++n)
@@ -190,6 +192,23 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                             joinAim = &other.nodes[std::min(n + ahead, other.nodes.size() - 1)];
                         }
             }
+            // Nahe an einem See (auch einem, der nicht das Ziel war): er mündet dort. Sonst liefe er am Ufer vorbei –
+            // mit eigenem, oft viel tieferem Spiegel, der das Seeufer wegschneidet, und das Wassernetz legt Flussband
+            // und Seefläche am Ufer auf Seehöhe (WaterSystem::kMouthCalm), sie stünden dort als Wand in der Luft
+            if (!joinAim && !intoLake && step >= 8)
+                for (const Lake& lake : lakes_) {
+                    const float dx = x - lake.x, dz = z - lake.z;
+                    const float shore = std::hypot(dx, dz) - lake.radiusAt(std::atan2(dz, dx));
+                    if (shore < bedHalfWidth(width) + kLakeReach) {
+                        intoLake = true;
+                        targetLake = &lake;
+                        targetRiver = nullptr;
+                        tx = lake.x;
+                        tz = lake.z;
+                        wanted = std::atan2(tz - z, tx - x);
+                        break;
+                    }
+                }
             if (joinAim) wanted = std::atan2(joinAim->z - z, joinAim->x - x); // fest, sonst liefe er ihm nach
             // Nicht schlagartig wenden: höchstens 0,5 rad je Schritt
             heading += std::clamp(std::remainder(wanted - heading, 2.0f * kPi), -0.5f, 0.5f);
@@ -282,36 +301,51 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                 }
         }
         for (RiverNode& n : river.nodes) n.level = std::max(n.level, floor);
-        // Mündung in einen Fluss: auf den letzten kMouthCalm m legt sich der Spiegel auf den des Hauptflusses (sonst
-        // stünde das Wasser des Zuflusses über dessen Böschung, die das Gelände tiefer legt)
+        // Nächste Stelle auf der Mittellinie des Hauptflusses: Abstand (m), Spiegel und Breite dort
+        struct MainHit {
+            float distance = 1.0e9f, level = 0, width = 0;
+        };
+        auto nearestOnMain = [&](const RiverNode& n) {
+            MainHit hit;
+            for (size_t k = 0; k + 1 < targetRiver->nodes.size(); ++k) {
+                const RiverNode &a = targetRiver->nodes[k], &b = targetRiver->nodes[k + 1];
+                const float ex = b.x - a.x, ez = b.z - a.z, len2 = ex * ex + ez * ez;
+                const float t = len2 > 0 ? std::clamp(((n.x - a.x) * ex + (n.z - a.z) * ez) / len2, 0.0f, 1.0f) : 0.0f;
+                const float d = std::hypot(n.x - a.x - ex * t, n.z - a.z - ez * t);
+                if (d < hit.distance) hit = {d, lerpf(a.level, b.level, t), lerpf(a.width, b.width, t)};
+            }
+            return hit;
+        };
+        // Mündung in einen Fluss: Wo sich die Wasserbänder beider Flüsse überdecken (je Bett + 1,5 m, siehe
+        // Terrain::buildWaterMesh), liegt der Zufluss genau auf dem Spiegel des Hauptflusses – sonst stünde seine
+        // Fläche dort sichtbar über der des Hauptflusses, mit harter Kante, wo sie verworfen wird. Auf den kMouthCalm m
+        // davor legt er sich allmählich darauf
         if (targetRiver && arrived) {
-            float fromEnd = 0;
+            const float overlap = bedHalfWidth(river.nodes.back().width) + 1.5f + 1.0f; // Rand des Zuflussbands + Luft
+            float fromEnd = 0, entry = -1.0f; // entry: Strecke vom Ende, ab der sich die Bänder nicht mehr berühren
             for (size_t i = river.nodes.size(); i-- > 0;) {
                 if (i + 1 < river.nodes.size())
                     fromEnd += std::hypot(river.nodes[i + 1].x - river.nodes[i].x, river.nodes[i + 1].z - river.nodes[i].z);
-                if (fromEnd >= kMouthCalm) break;
                 RiverNode& n = river.nodes[i];
-                n.level = floor + (n.level - floor) * smoothstep(0.0f, kMouthCalm, fromEnd);
+                if (entry < 0) {
+                    const MainHit hit = nearestOnMain(n);
+                    // im Band des Hauptflusses auf dessen Spiegel daneben (auch der erste Knoten außerhalb: die Strecke
+                    // dazwischen liegt dann ganz auf dem Spiegel)
+                    n.level = std::max(hit.level, floor);
+                    if (hit.distance >= bedHalfWidth(hit.width) + 1.5f + overlap) entry = fromEnd;
+                    continue;
+                }
+                if (fromEnd - entry >= kMouthCalm) break;
+                n.level = floor + (n.level - floor) * smoothstep(0.0f, kMouthCalm, fromEnd - entry);
             }
         }
         // Im Böschungsbereich des Hauptflusses darf der Spiegel nie über dessen Böschung liegen: die senkt das Gelände
         // dort ab, und der Rand des Wasserbands (reicht über das Bett hinaus) stünde sonst frei in der Luft
         if (targetRiver && arrived) {
-            const River& main = *targetRiver;
-            const float reach = main.bankReach();
+            const float reach = targetRiver->bankReach();
             for (RiverNode& n : river.nodes) {
-                float best = 1.0e9f, mainLevel = 0, mainWidth = 0;
-                for (size_t k = 0; k + 1 < main.nodes.size(); ++k) {
-                    const RiverNode &a = main.nodes[k], &b = main.nodes[k + 1];
-                    const float ex = b.x - a.x, ez = b.z - a.z, len2 = ex * ex + ez * ez;
-                    const float t = len2 > 0 ? std::clamp(((n.x - a.x) * ex + (n.z - a.z) * ez) / len2, 0.0f, 1.0f) : 0.0f;
-                    const float d = std::hypot(n.x - a.x - ex * t, n.z - a.z - ez * t);
-                    if (d < best) {
-                        best = d;
-                        mainLevel = lerpf(a.level, b.level, t);
-                        mainWidth = lerpf(a.width, b.width, t);
-                    }
-                }
+                const MainHit hit = nearestOnMain(n);
+                const float best = hit.distance, mainLevel = hit.level, mainWidth = hit.width;
                 if (best >= reach) continue;
                 const float bank = mainLevel + 0.25f + std::max(0.0f, best - bedHalfWidth(mainWidth)) * 0.55f;
                 n.level = std::min(n.level, bank - 0.15f);
