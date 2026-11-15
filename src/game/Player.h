@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <span>
 #include <vector>
 
 #include "rules/PlayerMovement.h"
@@ -45,7 +46,10 @@ public:
     // Tot: keine Bewegung mehr (der Server ignoriert die Tasten dann ebenso)
     void setFrozen(bool frozen) { frozen_ = frozen; }
     // Hindernisse für die nächsten Simulationsschritte (andere Figuren, liegende Stämme); gelten auch beim Abgleich
-    void setObstacles(std::vector<Vec3> players, std::vector<LogCollider> logs, std::vector<BoxCollider> boxes = {}) {
+    // felled: Forest::felledFlags (gilt bis zum nächsten Aufruf – jedes Frame neu gesetzt)
+    void setObstacles(std::vector<Vec3> players, std::vector<LogCollider> logs, std::vector<BoxCollider> boxes = {},
+                      std::span<const uint8_t> felled = {}) {
+        obstacleFelled_ = felled;
         obstaclePlayers_ = std::move(players);
         obstacleLogs_ = std::move(logs);
         obstacleBoxes_ = std::move(boxes); // Bauteile (Verteidigung)
@@ -74,9 +78,10 @@ private:
     std::vector<Vec3>         obstaclePlayers_;
     std::vector<LogCollider>  obstacleLogs_;
     std::vector<BoxCollider>  obstacleBoxes_;
+    std::span<const uint8_t>  obstacleFelled_;
 public:
     MoveObstacles             obstacles() const { // Kollision für die Vorhersage (auch Debug-Ansicht)
-        return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_};
+        return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_, .felled = obstacleFelled_};
     }
 private:
     Race                      race_ = Race::Human;

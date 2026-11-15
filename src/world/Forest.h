@@ -71,6 +71,8 @@ public:
     void   reset(size_t treeCount);
     size_t size() const { return trees_.size(); }
 
+    // Je Baum 1 = gefällt (für MoveObstacles::felled: vom gefällten bleibt nur der Stumpf als Hindernis)
+    std::span<const uint8_t> felledFlags() const { return felledFlags_; }
     bool  standing(int tree) const { return valid(tree) && !trees_[(size_t)tree].felled; }
     int   damage(int tree) const { return valid(tree) ? trees_[(size_t)tree].damage : 0; } // Hiebpunkte
     // Zähler, der sich bei jeder Änderung erhöht
@@ -165,5 +167,10 @@ private:
     bool valid(int tree) const { return tree >= 0 && tree < (int)trees_.size(); }
 
     std::vector<Life> trees_;
+    std::vector<uint8_t> felledFlags_;
+    void syncFlags() {
+        felledFlags_.resize(trees_.size());
+        for (size_t i = 0; i < trees_.size(); ++i) felledFlags_[i] = trees_[i].felled ? 1 : 0;
+    }
     uint32_t          revision_ = 0;
 };

@@ -26,7 +26,11 @@ public:
     std::span<const Tree> trees() const { return trees_; }
 
     // Schiebt einen Kreis (Spieler) aus Hindernissen heraus
-    void resolveCollision(Vec3& position, float radius) const;
+    // Aus Baumstämmen herausschieben. felled (je Baum 1 = gefällt, Forest::felledFlags; leer = alle stehen): vom
+    // gefällten Baum bleibt nur der Stumpf – wer mit den Füßen höchstens stepUp darunter ist, steigt darauf
+    void resolveCollision(Vec3& position, float radius, std::span<const uint8_t> felled = {}, float stepUp = 0) const;
+    // Oberkante eines Stumpfs unter den Füßen (zum Draufstehen), sonst -1e9
+    float stumpGround(const Vec3& feet, std::span<const uint8_t> felled, float stepUp) const;
 
     TerrainData buildTerrainData() const;      // Höhen für den Gelände-Renderer
     MeshData  buildTerrainShadowMesh() const;  // grobes Mesh des Tals (Raytracing-Schatten)
@@ -39,6 +43,8 @@ private:
     static constexpr float kGridCell = 16.0f;
     void        buildTreeGrid();
     void fitTrunks();
+    template <typename Fn>
+    void forTreesNear(const Vec3& position, Fn&& fn) const; // Bäume in den Rasterzellen um position (Index)
     static void pushOutOfTree(const Tree& t, Vec3& position, float radius);
 
     uint32_t              seed_;

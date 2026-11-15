@@ -112,8 +112,8 @@ void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles) {
 }
 
 // Höhe, auf der die Füße stehen können: Gelände oder ein Stamm darunter (wenn man nicht zu tief darunter ist)
-float groundHeight(const Terrain& terrain, const Vec3& feet, const MoveObstacles& obstacles) {
-    float ground = terrain.heightAt(feet.x, feet.z);
+float groundHeight(const World& world, const Vec3& feet, const MoveObstacles& obstacles) {
+    float ground = std::max(world.terrain().heightAt(feet.x, feet.z), world.stumpGround(feet, obstacles.felled, kStepUp));
     for (const LogCollider& log : obstacles.logs) {
         if (!log.walkable) continue;
         float dist = 0;
@@ -235,7 +235,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     if (s.onGround || swimming) limitSlope(terrain, s.feet, mx, mz, dt); // auch nicht aus dem Wasser eine Wand hinauf
     s.feet.x += mx;
     s.feet.z += mz;
-    world.resolveCollision(s.feet, kRadius);
+    world.resolveCollision(s.feet, kRadius, obstacles.felled, kStepUp);
     resolveObstacles(s.feet, obstacles);
     s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);
     s.feet.z = std::clamp(s.feet.z, -World::kPlayerLimit, World::kPlayerLimit);
@@ -249,7 +249,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
         if (floatAt != WaterSystem::kNoWater) s.feet.y += (floatAt - s.feet.y) * (1.0f - std::exp(-kFloatRate * dt));
         s.velY = 0;
         s.onGround = true;
-        s.feet.y = std::max(s.feet.y, groundHeight(terrain, s.feet, obstacles));
+        s.feet.y = std::max(s.feet.y, groundHeight(world, s.feet, obstacles));
         return;
     }
 
@@ -262,7 +262,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     s.velY -= kGravity * dt;
     s.feet.y += s.velY * dt;
 
-    float ground = groundHeight(terrain, s.feet, obstacles);
+    float ground = groundHeight(world, s.feet, obstacles);
     if (s.feet.y <= ground) {                                    // gelandet oder bergauf
         s.feet.y = ground;
         s.velY = 0;

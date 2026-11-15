@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "world/Forest.h"
 #include "world/World.h"
 
 namespace {
@@ -99,9 +100,14 @@ void appendCollisionDebug(MeshData& mesh, const World& world, const Vec3& around
     const Vec3 trunkColor = glow(0x40E0F0), logColor = glow(0xF0D040), crownColor = glow(0xF07030);
     const Vec3 boxColor = glow(0xF0A040), doorColor = glow(0x70F070), figureColor = glow(0xF060E0);
     // Stämme: Zylinder vom Boden bis über Kopfhöhe (die Kollision gilt in jeder Höhe)
-    for (const Tree& t : world.trees()) {
+    // Gefällte nur bis zur Schnittfläche (darüber kann man auf den Stumpf steigen)
+    const std::span<const Tree> trees = world.trees();
+    for (size_t i = 0; i < trees.size(); ++i) {
+        const Tree& t = trees[i];
         const Vec3 foot{t.trunkX, t.y + 0.1f, t.trunkZ};
-        if (near(foot, around)) cylinder(mesh, foot, t.trunkRadius, 2.0f, trunkColor);
+        if (!near(foot, around)) continue;
+        const bool felled = i < obstacles.felled.size() && obstacles.felled[i];
+        cylinder(mesh, foot, t.trunkRadius, felled ? kStumpHeight * t.scale - 0.1f : 2.0f, trunkColor);
     }
     for (const LogCollider& log : obstacles.logs)
         if (near(log.a, around) || near(log.b, around)) capsule(mesh, log, log.walkable ? logColor : crownColor);

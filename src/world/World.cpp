@@ -5,6 +5,7 @@
 
 #include "core/Log.h"
 #include "models/TreeModels.h"
+#include "world/Forest.h"
 #include "world/Grass.h"
 #include "renderer/TerrainData.h"
 
@@ -56,14 +57,40 @@ void World::buildTreeGrid() {
     for (size_t i = 0; i < trees_.size(); ++i) gridTrees_[fill[cellOf(trees_[i].x, trees_[i].z)]++] = (uint32_t)i;
 }
 
-void World::resolveCollision(Vec3& position, float radius) const {
+namespace {
+// Höhe der Schnittfläche eines Stumpfs (m, Welt) – wie TreeEffects/Forest (Fallachse)
+float stumpTop(const Tree& t) { return t.y + kStumpHeight * t.scale; }
+} // namespace
+
+template <typename Fn>
+void World::forTreesNear(const Vec3& position, Fn&& fn) const {
     // Nur die Zellen um die Position (Stämme sind dünn: die Nachbarzellen genügen)
     const int cx = (int)std::floor((position.x + Terrain::kDetailHalfSize) / kGridCell);
     const int cz = (int)std::floor((position.z + Terrain::kDetailHalfSize) / kGridCell);
     for (int z = std::max(cz - 1, 0); z <= std::min(cz + 1, gridSide_ - 1); ++z)
         for (int x = std::max(cx - 1, 0); x <= std::min(cx + 1, gridSide_ - 1); ++x)
             for (uint32_t k = gridStart_[(size_t)z * gridSide_ + x]; k < gridStart_[(size_t)z * gridSide_ + x + 1]; ++k)
-                pushOutOfTree(trees_[gridTrees_[k]], position, radius);
+                fn(gridTrees_[k]);
+}
+
+void World::resolveCollision(Vec3& position, float radius, std::span<const uint8_t> felled, float stepUp) const {
+    forTreesNear(position, [&](uint32_t i) {
+        const Tree& t = trees_[i];
+        if (i < felled.size() && felled[i] && position.y >= stumpTop(t) - stepUp) return; // über den Stumpf
+        pushOutOfTree(t, position, radius);
+    });
+}
+
+float World::stumpGround(const Vec3& feet, std::span<const uint8_t> felled, float stepUp) const {
+    float ground = -1e9f;
+    if (felled.empty()) return ground;
+    forTreesNear(feet, [&](uint32_t i) {
+        if (i >= felled.size() || !felled[i]) return;
+        const Tree& t = trees_[i];
+        if (std::hypot(feet.x - t.trunkX, feet.z - t.trunkZ) >= t.trunkRadius) return;
+        if (feet.y >= stumpTop(t) - stepUp) ground = std::max(ground, stumpTop(t));
+    });
+    return ground;
 }
 
 void World::pushOutOfTree(const Tree& t, Vec3& position, float radius) {

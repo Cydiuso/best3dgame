@@ -352,7 +352,7 @@ int Game::run(const GameOptions& options) {
                                   [&](int tree, int index) { return inventory_.pendingBillet(tree, index); });
             combatFx_.appendBlood(dynamicObjects_);
             if (showCollision_) {
-                std::vector<CollisionFigure> figures{{player_.state().feet, kPlayerRadius}};
+                std::vector<CollisionFigure> figures; // die eigene nicht: die Kamera steckt darin
                 for (const RemotePlayers::Shown& p : remotes_.shown()) figures.push_back({p.feet, kPlayerRadius});
                 for (const DefenseView::Shown& m : defense_.shown())
                     if (m.alive()) figures.push_back({m.feet, monsterDef(m.kind).radius});
@@ -437,7 +437,7 @@ int Game::run(const GameOptions& options) {
         for (const RemotePlayers::Shown& p : remotes_.shown())
             if (p.health > 0) nearest = std::min(nearest, length(Vec3{p.feet.x - player_.state().feet.x, 0,
                                                                        p.feet.z - player_.state().feet.z}));
-        logInfo("Liegende Stämme (Stamm + Krone): {}, Position ({:.2f}, {:.2f}, {:.2f}), nächste Figur {}", logs.size(),
+        logInfo("Liegende Stämme: {}, Position ({:.2f}, {:.2f}, {:.2f}), nächste Figur {}", logs.size(),
                 player_.state().feet.x, player_.state().feet.y, player_.state().feet.z,
                 nearest < 1e8f ? std::format("{:.2f} m", nearest) : std::string("-"));
         for (const PlayerInfo& p : remotes_.roster())
@@ -1007,7 +1007,7 @@ void Game::updatePlaying(float dt, double now) {
             if (m.alive()) others.push_back(m.feet);
         std::vector<LogCollider> logs;
         forest_.logs(*world_, now_, logs);
-        player_.setObstacles(std::move(others), std::move(logs), pieceBoxes_);
+        player_.setObstacles(std::move(others), std::move(logs), pieceBoxes_, forest_.felledFlags());
     }
 
     // Auch pausiert weitersimulieren (ohne Eingaben): online läuft die Welt ja weiter
@@ -1568,7 +1568,8 @@ void Game::tickLocalWorld() {
     forest_.logs(*world_, now_, logs);
     const Vec3 meFeet = player_.state().feet;
     const MoveObstacles obstacles{.players = me.life.alive() ? std::span<const Vec3>(&meFeet, 1) : std::span<const Vec3>(),
-                                  .logs = logs};
+                                  .logs = logs,
+                                  .felled = forest_.felledFlags()};
     simulatePlayer(npc.state, action.command, *world_, npc.race, obstacles);
     if (action.attackTarget == kLocalSelfId) localHit(npc, kLocalNpcId, me, kLocalSelfId);
 

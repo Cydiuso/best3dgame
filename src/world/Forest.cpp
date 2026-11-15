@@ -13,10 +13,6 @@ constexpr float  kGravity = 9.81f;
 constexpr float  kFallStep = 1.0f / 240.0f; // s, fester Schritt der Fallkurve (überall gleich)
 constexpr float  kLogLength = 0.75f;        // fester Stamm als Anteil der Baumhöhe (darüber die nachgiebige Krone)
 constexpr float  kLogRadius = 0.85f;        // mittlerer Radius als Anteil des Stammfußes (verjüngt sich)
-// Liegende Krone: Astwerk, durch das man nicht hindurchkommt. Nadelbäume tragen Äste fast ab dem Boden, Laubbäume
-// erst ab der Mitte; liegend drückt sich die Krone etwas zusammen (Anteil des Kronenradius stehend)
-constexpr float  kConiferCrownFrom = 0.15f, kBroadleafCrownFrom = 0.45f, kCrownTo = 0.85f;
-constexpr float  kLyingCrownRadius = 0.7f;
 } // namespace
 
 int hitsToFell(const Tree& tree) {
@@ -98,6 +94,7 @@ float fallTilt(const Tree& tree, float landing, float seconds, bool* landed) {
 
 void Forest::reset(size_t treeCount) {
     trees_.assign(treeCount, {});
+    syncFlags();
     ++revision_;
 }
 
@@ -245,6 +242,7 @@ bool Forest::chop(const World& world, int tree, double now, float fallYaw, Race 
     if (life.damage < treeToughness(t)) return false;
     life.felled = true;
     life.damage = 0;
+    felledFlags_[(size_t)tree] = 1;
     startFall(world, tree, fallYaw, now);
     return true;
 }
@@ -276,24 +274,10 @@ bool Forest::fallOf(int tree, double now, float& yaw, float& landing, double& se
 
 void Forest::logs(const World& world, double now, std::vector<LogCollider>& out) const {
     out.clear();
+    // Nur der feste Stamm; die Krone hat keine Kollision (Astwerk: man geht hindurch)
     for (size_t i = 0; i < trees_.size(); ++i) {
-        const Life& life = trees_[i];
-        if (!life.felled || !life.hasFall) continue;
-        const double age = now - life.since;
-        if (age < life.fallSeconds || age >= kLogSeconds) continue; // fällt noch bzw. schon verschwunden
-        const Tree& t = world.trees()[i];
-        const Vec3 pivot{t.x, t.y + kStumpHeight * t.scale, t.z};
-        const Vec3 dir = Vec3{std::sin(life.fallYaw), 0, -std::cos(life.fallYaw)} * std::sin(life.landing) +
-                         Vec3{0, std::cos(life.landing), 0};
-        const float H = treeHeight(t);
         LogCollider trunk;
-        if (logCapsule(world, (int)i, now, trunk)) out.push_back(trunk);
-        const float crownFrom = t.type == TreeType::Conifer ? kConiferCrownFrom : kBroadleafCrownFrom;
-        // Die runde Kappe der Kapsel reicht bis zum Kronenansatz zurück (bei Fichten fast bis zum Stumpf)
-        out.push_back({.a = pivot + dir * (crownFrom * H),
-                       .b = pivot + dir * (kCrownTo * H),
-                       .radius = t.crownRadius * kLyingCrownRadius,
-                       .walkable = false});
+        if (trees_[i].felled && logCapsule(world, (int)i, now, trunk)) out.push_back(trunk);
     }
 }
 
@@ -309,7 +293,10 @@ bool Forest::update(double now) {
             changed = true;
         }
     }
-    if (changed) ++revision_;
+    if (changed) {
+        ++revision_;
+        syncFlags();
+    }
     return changed;
 }
 
@@ -325,6 +312,7 @@ void Forest::restoreFelled(int tree, double regrowIn, double now) {
     Life& life = trees_[(size_t)tree];
     life = {};
     life.felled = true;
+    felledFlags_[(size_t)tree] = 1;
     // vor so langer Zeit gefällt, dass er in regrowIn nachwächst; lange genug her, dass er nicht mehr umfällt
     life.since = now - (kRegrowSeconds - std::clamp(regrowIn, 0.0, kRegrowSeconds)) - kRecentFallSeconds;
     ++revision_;
@@ -390,5 +378,6 @@ void Forest::applyRemote(const World& world, double now, size_t first, size_t en
     for (const Fall& f : falls)
         if (valid(f.tree) && trees_[f.tree].felled && !trees_[f.tree].hasFall)
             startFall(world, f.tree, fallYawFromByte(f.direction), now - f.age * 0.25);
+    syncFlags();
     ++revision_;
 }

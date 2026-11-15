@@ -490,7 +490,7 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
         if (c.active && &c != &self && c.life.alive()) otherPlayers_.push_back(c.state.feet); // Tote liegen nicht im Weg
     for (const Monster& m : monsters_)
         if (m.life.alive()) otherPlayers_.push_back(m.state.feet);
-    return {.players = otherPlayers_, .logs = logs_, .boxes = boxes_};
+    return {.players = otherPlayers_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags()};
 }
 
 Server::Client* Server::spawnNpc(Faction faction, double now) {

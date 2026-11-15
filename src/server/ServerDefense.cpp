@@ -601,7 +601,7 @@ void Server::updateMonsters(double now) {
         const Vec3 before = m.state.feet;
         simulatePlayer(m.state, action.command, world_, Race::Human,
                        {.players = others, .crowd = crowd, .crowdDistance = 2.0f * def.radius + kMonsterGap,
-                        .logs = logs_, .boxes = boxes_, .throughDoors = false, .roamFree = true, .speedFactor = m.speed});
+                        .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(), .throughDoors = false, .roamFree = true, .speedFactor = m.speed});
         const float moved = length(Vec3{m.state.feet.x - before.x, 0, m.state.feet.z - before.z});
         m.moving = moved > 0.3f * kTickDt;
         // Fortschritt zum Ziel: zum Spieler der Abstand, sonst die Wegkosten im Flussfeld (Umwege um Bauten zählen als
