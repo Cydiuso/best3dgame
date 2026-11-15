@@ -35,6 +35,11 @@ void main() {
     // 30 m). Sonst gäben die kurzen Strahlen im Wald (der nächste Stamm ist nah) kaum Licht und das offene Feld viel
     // Dunst – umgekehrt, als man es sieht: im dunklen Wald fallen die hellen Schächte auf, über dem Feld nur ein Hauch
     float volume = litMeters / max(min(distance, kVolumeSplit.w), 30.0);
-    vec3 light = kSunColor * (shafts.r * airAmount + volume);
-    outColor = vec4(grade(light), 0.0); // Alpha 0: nur addieren (grade ist linear)
+    // Vor offenem Himmel nur ein Teil: dort sieht man kaum Strahlen (nichts wirft Schatten hinein), nur gleichmäßiges
+    // Glühen, und um die Sonne hat der Himmel schon seinen Lichthof (skyColor). Voll ergäbe das eine weiße Fläche
+    float sky = depth > 0.0 ? 1.0 : 0.6;
+    vec3 light = kSunColor * (shafts.r * airAmount * sky + volume);
+    // Gemischt wird aufhellend (Ziel = Licht + Ziel * (1 - Licht), LightShaftRenderer): Licht muss unter 1 bleiben,
+    // weich begrenzt
+    outColor = vec4(1.0 - exp(-gradeLinear(light)), 0.0);
 }

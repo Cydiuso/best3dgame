@@ -53,7 +53,7 @@ void main() {
 
     if (depthHere == 0.0) { // Himmel
         vec4 c = cirrus(cam, dir, dot(dir, scene.sunDir.xyz), pixelAngle);
-        clouds.rgb += clouds.a * grade(c.rgb);
+        clouds.rgb += clouds.a * gradePremultiplied(c.rgb, c.a);
         clouds.a *= 1.0 - c.a;
     }
     outColor = clouds;

@@ -134,11 +134,34 @@ vec3 ambientLight(vec3 n) {
 // Gemeinsame Farbabstimmung für alles, was die Welt zeichnet (Himmel, Gelände, Bäume, Figuren):
 // nimmt etwas Sättigung heraus, damit kräftige Farben nicht ins Grelle kippen. Farben linear.
 // Nachts zusätzlich blasser und leicht bläulich – so sieht das Auge im Dunkeln (Farben verschwinden zuerst).
-vec3 grade(vec3 col) {
+// Linear (darf auf addiertes oder vormultipliziertes Licht).
+vec3 gradeLinear(vec3 col) {
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
     float night = light.ambientSky.a;
     vec3 grey = luma * mix(vec3(1.0), vec3(0.78, 0.88, 1.15), night);
     return max(mix(grey, col, mix(0.86, 0.45, night)), 0.0);
+}
+
+// Filmische Schulter (Tonemapping im Shader, das Bild selbst ist 8 Bit sRGB): bis kKnee unverändert, darüber wird
+// Helles weich zusammengedrückt und erreicht Weiß erst im Unendlichen. Sonst schneidet alles über 1 hart ab – der
+// Himmel um die Sonne und sonnige Wolkenränder werden zu Flächen ohne Zeichnung. Je Kanal und nach dem hellsten
+// Kanal halb gemischt: sehr Helles wird etwas blasser (wie auf Film), behält aber seinen Farbton.
+const float kKnee = 0.72;
+vec3 shoulder(vec3 x) {
+    vec3 over = max(x - kKnee, 0.0);
+    vec3 perChannel = min(x, kKnee) + (1.0 - kKnee) * (1.0 - exp(-over / (1.0 - kKnee)));
+    float peak = max(max(x.r, x.g), x.b);
+    float peakMapped = min(peak, kKnee) + (1.0 - kKnee) * (1.0 - exp(-max(peak - kKnee, 0.0) / (1.0 - kKnee)));
+    vec3 huePreserved = x * (peakMapped / max(peak, 1e-5));
+    return mix(perChannel, huePreserved, 0.5);
+}
+
+// Letzte Farbstufe jedes Welt-Shaders: Abstimmung, dann Schulter
+vec3 grade(vec3 col) { return shoulder(gradeLinear(col)); }
+
+// Für vormultiplizierte Farbe (Wolken: Licht schon mal Deckung): die Schulter gilt der Farbe selbst, nicht dem Produkt
+vec3 gradePremultiplied(vec3 col, float coverage) {
+    return coverage > 1e-4 ? grade(col / coverage) * coverage : vec3(0.0);
 }
 
 // Himmelsfarbe in Blickrichtung (ohne Sonnenscheibe)

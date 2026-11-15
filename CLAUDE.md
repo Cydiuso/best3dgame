@@ -201,6 +201,9 @@ Gehostet läuft der Server in einem zweiten Thread: Server-Code darf keinen glob
 ### Renderer
 
 - Vulkan 1.3 ohne Renderpässe (Dynamic Rendering), Synchronization2. MSAA 1/2/4. sRGB-Swapchain, Farben linear.
+  Kein HDR-Zwischenbild: Tonemapping macht jeder Shader am Ende selbst (`grade()` in common.glsl = Farbabstimmung +
+  weiche Schulter ab 0,72). Vormultiplizierte Farben (Wolken) über `gradePremultiplied`, addiertes Licht über
+  `gradeLinear` und Aufhellen-Mischung (`screenBlend`, Lichtstrahlen) – sonst schneidet Helles hart ins Weiße ab.
 - Shader werden per CMake zu `<name>.inc` (SPIR-V als Zahlenliste) übersetzt und per `#include` eingebettet.
   Neue Shader in `SHADERS` (und ggf. `RAY_SHADOW_SHADERS`) in CMakeLists.txt eintragen.
 - Schatten: ShadowMode Ray (Ray Query, optional), Map (Shadow Maps, überall) oder Off. Shader mit Schatten gibt es

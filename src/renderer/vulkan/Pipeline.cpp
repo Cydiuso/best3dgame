@@ -111,10 +111,12 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
     const VkPipelineColorBlendAttachmentState blend =
         desc.alphaBlend ? VkPipelineColorBlendAttachmentState{
                               .blendEnable = VK_TRUE,
-                              .srcColorBlendFactor = desc.premultipliedAlpha || desc.transmittanceBlend ? VK_BLEND_FACTOR_ONE
-                                                                                                : VK_BLEND_FACTOR_SRC_ALPHA,
-                              .dstColorBlendFactor = desc.transmittanceBlend ? VK_BLEND_FACTOR_SRC_ALPHA
-                                                                             : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+                              .srcColorBlendFactor = desc.premultipliedAlpha || desc.transmittanceBlend || desc.screenBlend
+                                                         ? VK_BLEND_FACTOR_ONE
+                                                         : VK_BLEND_FACTOR_SRC_ALPHA,
+                              .dstColorBlendFactor = desc.screenBlend          ? VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR
+                                                     : desc.transmittanceBlend ? VK_BLEND_FACTOR_SRC_ALPHA
+                                                                               : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
                               .colorBlendOp = VK_BLEND_OP_ADD,
                               .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
                               .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,

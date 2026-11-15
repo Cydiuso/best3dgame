@@ -180,14 +180,15 @@ void LightShaftRenderer::createPipelines(VkDevice device, VkPipelineLayout layou
         .layout = layout,
         .target = {.color = VK_FORMAT_R16G16B16A16_SFLOAT},
     });
-    // Addieren: vormultipliziert mit Alpha 0 (Ziel = Licht + Ziel)
+    // Aufhellen statt Addieren (Ziel = Licht + Ziel * (1 - Licht)): vor dem hellen Himmel um die Sonne liefe die Summe
+    // sonst weit über 1 und die ganze Gegend wäre eine weiße Fläche ohne Wolkenzeichnung
     compositePipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kFullscreenVertSpv,
         .fragmentSpirv = kCompositeFragSpv,
         .layout = layout,
         .target = target,
         .alphaBlend = true,
-        .premultipliedAlpha = true,
+        .screenBlend = true,
     });
 }
 
