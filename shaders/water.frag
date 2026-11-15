@@ -90,7 +90,10 @@ vec3 probeReflection(vec3 origin, vec3 dir) {
     // durchbrochenem Laub).
     // Die Farbe nur aus den fernen dieser Richtungen nehmen, nie aus der Mitte: liegt dir am Rand eines nahen Baums
     // (vom Aufnahmepunkt aus gesehen), ist die gefilterte Farbe dort schon halb Baum – das gab blasse Umrisse naher
-    // Kronen an falscher Stelle neben ihrem echten Spiegelbild (Doppelbild)
+    // Kronen an falscher Stelle neben ihrem echten Spiegelbild (Doppelbild).
+    // Auch eine ferne Richtung dicht am Rand trägt noch Baumfarbe: die Probe wird mit MSAA gezeichnet, die Farbe an
+    // Kanten gemittelt, die Tiefe nicht. Daher die Farbe doppelt so weit außen lesen und dort ebenfalls "fern"
+    // verlangen – Fernes (Berge, Himmel) ist so grob, dass 3 Texel Versatz nicht auffallen.
     vec3 side = normalize(cross(dir, abs(dir.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
     vec3 up2 = cross(dir, side);
     const float kTexel = 3.0 / 512.0; // ReflectionProbe::kSize; 1,5 Texel: die Filterung reicht nicht zurück zum Rand
@@ -98,10 +101,11 @@ vec3 probeReflection(vec3 origin, vec3 dir) {
     vec3 farColor = vec3(0.0);
     for (int k = 0; k < 4; ++k) {
         vec2 o = vec2(k & 1, k >> 1) * 2.0 - 1.0;
-        vec3 d = dir + (side * o.x + up2 * o.y) * kTexel;
-        if (probeDistance(d) > t) {
+        vec3 offset = (side * o.x + up2 * o.y) * kTexel;
+        vec3 outer = dir + offset * 2.0;
+        if (probeDistance(dir + offset) > t && probeDistance(outer) > t) {
             far += 0.25;
-            farColor += textureLod(uProbe, d, 0.0).rgb;
+            farColor += textureLod(uProbe, outer, 0.0).rgb;
         }
     }
     vec3 sky = grade(skyColor(dir));

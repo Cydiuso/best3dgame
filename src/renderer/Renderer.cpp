@@ -978,9 +978,21 @@ void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame,
         .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
         .clearValue = {.depthStencil = {.depth = 0.0f}}, // Reversed-Z (wie das Hauptbild)
     };
-    if (msaa) { // erster Abtastpunkt genügt (Tiefe lässt sich nicht mitteln)
+    if (msaa) {
+        // Tiefe lässt sich nicht mitteln. Nächster Abtastpunkt (Reversed-Z: größter Wert), nicht der erste: die Farbe
+        // ist gemittelt – ein Texel zu einem Teil Laub, dessen Tiefe aber "Himmel" sagte, gab im Wasser blasse
+        // Umrisse naher Kronen (water.frag nimmt fernes Probe-Licht nur dort, wo die Tiefe fern ist).
+        // MAX ist in Vulkan optional; SAMPLE_ZERO immer da
+        static const VkResolveModeFlagBits probeDepthResolve = [&] {
+            VkPhysicalDeviceDepthStencilResolveProperties resolve{
+                .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_STENCIL_RESOLVE_PROPERTIES};
+            VkPhysicalDeviceProperties2 props{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &resolve};
+            vkGetPhysicalDeviceProperties2(ctx_.physicalDevice(), &props);
+            return (resolve.supportedDepthResolveModes & VK_RESOLVE_MODE_MAX_BIT) ? VK_RESOLVE_MODE_MAX_BIT
+                                                                                    : VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
+        }();
         depth.imageView = probe_.msaaDepth().view();
-        depth.resolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
+        depth.resolveMode = probeDepthResolve;
         depth.resolveImageView = probe_.depthFaceView(face);
         depth.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         depth.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
