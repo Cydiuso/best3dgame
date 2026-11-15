@@ -775,10 +775,10 @@ ViewAxe mix(const ViewAxe& a, const ViewAxe& b, float t) {
 // Spieler weg zum Ziel (man sieht auf den Nacken der Axt, nicht auf ihre flache Seite)
 constexpr ViewAxe kViewRest{{0.3f, -0.36f, -0.55f}, {-0.1f, 0.94f, -0.33f}, {-0.2f, 0.3f, -1.0f}};
 constexpr ViewAxe kViewRaised{{0.36f, -0.1f, -0.36f}, {0.15f, 0.95f, 0.25f}, {-0.35f, 0.1f, -0.93f}}; // Schneide vorn
-// Trefferpose: die Klinge trifft knapp links unter dem Fadenkreuz – dort, worauf man zielt (sonst berührt die Axt
-// im Bild das Ziel nicht). Game::axeImpactPoint nimmt dieselbe Stelle für Blitz und Funken
-// Der Stiel läuft von rechts unten zur Bildmitte (Arm nach vorn gestreckt), die Schneide zeigt in Schlagrichtung
-constexpr ViewAxe kViewStruck{{0.2f, -0.32f, -0.45f}, {-0.45f, -0.05f, -0.89f}, {-0.6f, -0.8f, 0.25f}};
+// Trefferpose: die Klinge trifft genau am Fadenkreuz – dort, worauf man zielt (sonst berührt die Axt im Bild das Ziel
+// nicht). Der Stiel läuft von der Faust rechts unten schräg hinauf zur Bildmitte (Arm nach vorn gestreckt), die
+// Schneide zeigt in Schlagrichtung. Game::axeImpactPoint nimmt dieselbe Stelle für Blitz und Funken
+constexpr ViewAxe kViewStruck{{0.24f, -0.28f, -0.45f}, {-0.39f, 0.39f, -0.83f}, {-0.5f, -0.85f, 0.15f}};
 // Fackel in Ruhe: rechts unten, fast aufrecht und leicht nach vorn geneigt, die Flamme am rechten Bildrand
 // unterhalb der Mitte (blendet nicht, beleuchtet aber den Weg vor einem)
 constexpr ViewAxe kViewTorch{{0.3f, -0.42f, -0.5f}, {-0.08f, 0.93f, -0.36f}, {-0.2f, 0.0f, -1.0f}};
