@@ -38,6 +38,8 @@ public:
     bool vote(bool ready);
     bool hitMonster(uint16_t id);
     bool debugDefense(uint8_t what);
+    bool placeBed(float x, float z, float yaw); // eigenes Bett aufstellen bzw. versetzen
+    bool moveNexus(float x, float z);           // Nexus versetzen (vor der ersten Runde, einmal)
     // Lokales Spiel: Gegenstände bekommen (z. B. Holz vom Fällen); liefert, wie viele in die Tasche passten
     int grant(ItemId item, int count);
 

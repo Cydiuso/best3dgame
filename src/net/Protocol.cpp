@@ -12,6 +12,7 @@ static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount
 // Snapshot: Kopf, Uhr (Zeit, Mondphase) + je Spieler id, Zustand (8 Floats, Boden, Ausdauer), Hiebe, Leben,
 // Wiederbelebungen, Angreifer
 static_assert(5 + 12 + 6 + 1 + kMaxPlayers * (1 + 8 * 4 + 1 + 2 + 1 + 2 + 1 + 1) <= kMaxPacketSize);
+static_assert(5 + 64 + 1 + kMaxBeds * 10 <= kMaxPacketSize); // DefenseMsg mit allen Betten
 static_assert(5 + 4 + 1 + kMonstersPerMsg * (2 + 1 + 12 + 1 + 2 + 2 + 1) <= kMaxPacketSize);
 static_assert(5 + 4 + 2 * 3 + 2 + kForestFelledPerMsg * 2 + 1 + kForestDamagedPerMsg * 3 + 1 + kForestFallsPerMsg * 4 <=
               kMaxPacketSize);
@@ -185,6 +186,10 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                         w.u8(a.to);
                     } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster) {
                         w.u16(a.tree);
+                    } else if (a.kind == InventoryAction::Kind::PlaceBed || a.kind == InventoryAction::Kind::MoveNexus) {
+                        w.u16((uint16_t)a.posX);
+                        w.u16((uint16_t)a.posZ);
+                        w.u8(a.to);
                     } else {
                         w.u8(a.from);
                         w.u8(a.to);
@@ -251,6 +256,10 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
                 a.to = r.u8();
             } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster) {
                 a.tree = r.u16();
+            } else if (a.kind == InventoryAction::Kind::PlaceBed || a.kind == InventoryAction::Kind::MoveNexus) {
+                a.posX = (int16_t)r.u16();
+                a.posZ = (int16_t)r.u16();
+                a.to = r.u8();
             } else {
                 a.from = r.u8();
                 a.to = r.u8();
@@ -383,6 +392,15 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u8(s.ready);
                 w.u8(s.voters);
                 w.u8(s.changes);
+                w.u8(s.nexusMovable ? 1 : 0);
+                const size_t beds = std::min<size_t>(m.beds.size(), kMaxBeds);
+                w.u8((uint8_t)beds);
+                for (size_t i = 0; i < beds; ++i) {
+                    w.u8(m.beds[i].owner);
+                    w.f32(m.beds[i].x);
+                    w.f32(m.beds[i].z);
+                    w.u8((uint8_t)std::lround(std::remainder(m.beds[i].yaw, 2.0f * kPi) / (2.0f * kPi) * 256.0f) & 0xFF);
+                }
                 return w.take();
             } else if constexpr (std::is_same_v<T, MonstersMsg>) {
                 Writer w(MessageType::Monsters);
@@ -547,6 +565,16 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         s.ready = r.u8();
         s.voters = r.u8();
         s.changes = r.u8();
+        s.nexusMovable = r.u8() != 0;
+        const int beds = r.u8();
+        if (beds > kMaxBeds) return std::nullopt;
+        m.beds.resize((size_t)beds);
+        for (BedView& b : m.beds) {
+            b.owner = r.u8();
+            b.x = r.f32();
+            b.z = r.f32();
+            b.yaw = (float)(int8_t)r.u8() / 256.0f * 2.0f * kPi;
+        }
         return finish<ServerMessage>(r, std::move(m));
     }
     case MessageType::Monsters: {

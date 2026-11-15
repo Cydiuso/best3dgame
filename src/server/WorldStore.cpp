@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <cstdio>
 #include <cmath>
 #include <format>
 #include <fstream>
@@ -432,6 +433,16 @@ bool WorldStore::saveForest(const std::vector<Forest::FelledTree>& felled, size_
                            error);
 }
 
+namespace {
+// Betten als Zeilen "bedN=Schlüssel,x,z,Blickrichtung"
+std::string bedLines(const std::vector<DefenseRecord::Bed>& beds) {
+    std::string out;
+    for (size_t i = 0; i < beds.size() && i < (size_t)kMaxBeds; ++i)
+        out += std::format("bed{}={},{:.2f},{:.2f},{:.3f}\n", i, beds[i].key, beds[i].x, beds[i].z, beds[i].yaw);
+    return out;
+}
+} // namespace
+
 DefenseRecord WorldStore::loadDefense() const {
     DefenseRecord d;
     KeyValues v;
@@ -448,6 +459,16 @@ DefenseRecord WorldStore::loadDefense() const {
         d.nexusZ = z;
     }
     d.nexusMoved = v["nexusMoved"] == "1";
+    // Betten: bed0, bed1, ... = Schlüssel,x,z,Blickrichtung
+    for (int i = 0; i < kMaxBeds; ++i) {
+        const std::string line = v[std::format("bed{}", i)];
+        if (line.empty()) break;
+        DefenseRecord::Bed bed;
+        char key[40] = {};
+        if (std::sscanf(line.c_str(), "%32[0-9a-f],%f,%f,%f", key, &bed.x, &bed.z, &bed.yaw) != 4) continue;
+        bed.key = key;
+        if (isValidPlayerKey(bed.key) && std::abs(bed.x) < 2000 && std::abs(bed.z) < 2000) d.beds.push_back(bed);
+    }
     return d;
 }
 
@@ -455,8 +476,9 @@ bool WorldStore::saveDefense(const DefenseRecord& d, std::string& error) const {
     return writeFileAtomic(info_.dir / "defense.txt",
                            std::format("# best3dgame Verteidigung: Phase (0 erste Vorbereitung, 1 Vorbereitung, 2 Angriff, "
                                        "3 gewonnen, 4 verloren), laufende bzw. naechste Runde, Leben und Lage des Nexus\n"
-                                       "phase={}\nround={}\nnexusHealth={}\nnexusX={:.2f}\nnexusZ={:.2f}\nnexusMoved={}\n",
-                                       (int)d.phase, d.round, d.nexusHealth, d.nexusX, d.nexusZ, d.nexusMoved ? 1 : 0),
+                                       "phase={}\nround={}\nnexusHealth={}\nnexusX={:.2f}\nnexusZ={:.2f}\nnexusMoved={}\n{}",
+                                       (int)d.phase, d.round, d.nexusHealth, d.nexusX, d.nexusZ, d.nexusMoved ? 1 : 0,
+                                       bedLines(d.beds)),
                            error);
 }
 

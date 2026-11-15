@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <map>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -142,7 +143,11 @@ private:
     void        handleDebugDefense(Client& client, int what, double now);
     void        sendDefense();
     void        sendMonsters();
-    PlayerState nexusSpawn();                    // Start und Wiederbelebung am Nexus
+    PlayerState nexusSpawn();                    // Start und Wiederbelebung am Nexus (ohne Bett)
+    PlayerState bedSpawn(const Client& client);  // am eigenen Bett, ohne Bett am Nexus
+    void        handlePlaceBed(Client& client, float x, float z, float yaw);
+    void        handleMoveNexus(Client& client, float x, float z);
+    std::vector<BedView> bedViews() const;       // Betten mit den IDs ihrer Besitzer (wer nicht da ist: 255)
     int         readyCount() const;
 
     Client*     findClient(const NetAddress& address);
@@ -172,6 +177,10 @@ private:
     // Verteidigung
     DefenseState         defense_;
     bool                 nexusMoved_ = false;
+    struct Bed {
+        float x = 0, z = 0, yaw = 0;
+    };
+    std::map<std::string, Bed> beds_; // je Spielerschlüssel
     bool                 defenseDirty_ = true;
     std::vector<Monster> monsters_;
     uint16_t             nextMonsterId_ = 1;

@@ -38,6 +38,11 @@ struct DefenseRecord {
     bool         hasNexus = false;  // Lage gespeichert (sonst Standard)
     float        nexusX = 0, nexusZ = 0;
     bool         nexusMoved = false; // vor der ersten Runde schon einmal versetzt
+    struct Bed {
+        std::string key; // Spielerschlüssel des Besitzers
+        float       x = 0, z = 0, yaw = 0;
+    };
+    std::vector<Bed> beds;
 };
 
 struct WorldInfo {

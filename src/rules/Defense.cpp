@@ -78,6 +78,38 @@ void clampToArea(const WorldSettings& s, float& x, float& z) {
     z *= r / d;
 }
 
+namespace {
+// Fester, trockener, nicht zu steiler Boden ohne Baum
+std::string groundProblem(const World& world, float x, float z) {
+    const Terrain& terrain = world.terrain();
+    if (!insideArea(world.settings(), x, z)) return "außerhalb des Gebiets";
+    if (terrain.isUnderWater(x, z) || terrain.shoreDistance(x, z) < 1.0f) return "zu nah am Wasser";
+    if (terrain.normalAt(x, z, 1.0f).y < 0.85f) return "zu steil";
+    Vec3 p{x, 0, z};
+    world.resolveCollision(p, 0.6f);
+    if (std::abs(p.x - x) + std::abs(p.z - z) > 0.01f) return "zu nah an einem Baum";
+    return {};
+}
+} // namespace
+
+std::string bedSpotProblem(const World& world, float x, float z, float nexusX, float nexusZ,
+                           const std::vector<BedView>& beds, uint8_t self) {
+    if (std::string ground = groundProblem(world, x, z); !ground.empty()) return ground;
+    if (std::hypot(x - nexusX, z - nexusZ) < kNexusRadius + 1.2f) return "zu nah am Nexus";
+    for (const BedView& b : beds)
+        if (b.owner != self && std::hypot(x - b.x, z - b.z) < kBedSpacing) return "zu nah an einem anderen Bett";
+    return {};
+}
+
+std::string nexusSpotProblem(const World& world, float x, float z, const std::vector<BedView>& beds) {
+    if (std::string ground = groundProblem(world, x, z); !ground.empty()) return ground;
+    const float r = areaRadius(world.settings());
+    if (x * x + z * z > (r - kNexusFromEdge) * (r - kNexusFromEdge)) return "zu nah an der Grenze";
+    for (const BedView& b : beds)
+        if (std::hypot(x - b.x, z - b.z) < kNexusRadius + 1.2f) return "zu nah an einem Bett";
+    return {};
+}
+
 const MonsterDef& monsterDef(MonsterKind kind) {
     const size_t i = (size_t)kind;
     return kMonsters[i < std::size(kMonsters) ? i : 0];

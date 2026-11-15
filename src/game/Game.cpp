@@ -328,7 +328,7 @@ int Game::run(const GameOptions& options) {
             for (const DefenseView::Shown& m : defense_.shown()) walkers_.push_back({0x10000u + m.id, m.feet});
             grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
             if (!worldSettings_.defense()) appendMesh(dynamicObjects_, camps_); // Verteidigung: Nexus statt Lager
-            defense_.appendMeshes(dynamicObjects_, *world_, worldSeed_, time_);
+            defense_.appendMeshes(dynamicObjects_, *world_, worldSeed_, time_, remotes_.roster());
             remotes_.appendMeshes(dynamicObjects_, &torchFlames_);
             treeFx_.appendChips(dynamicObjects_);
             combatFx_.appendBlood(dynamicObjects_);
@@ -1036,12 +1036,54 @@ void Game::updateDefense(float dt) {
     const bool voting = phase == DefensePhase::Setup || phase == DefensePhase::Prepare;
     if (!defenseOptionsSent_ && inventory_.hasServerState()) { // --ready, --debug-defense (Tests)
         defenseOptionsSent_ = true;
-        if (options_.ready && voting && inventory_.vote(true)) ready_ = true;
+        if (options_.ready && voting) { // Bett gleich hier (ein Stück weiter, falls der Platz nicht passt), dann bereit
+            const PlayerState& s = player_.state();
+            for (float a = 0; a < 6.3f && !defense_.bedOf(ownId()); a += 0.7f) {
+                const float x = s.feet.x + std::sin(a) * kBedDistance, z = s.feet.z - std::cos(a) * kBedDistance;
+                if (bedSpotProblem(*world_, x, z, defense_.state().nexusX, defense_.state().nexusZ, defense_.beds(),
+                                   ownId()).empty()) {
+                    inventory_.placeBed(x, z, a);
+                    break;
+                }
+            }
+            if (inventory_.vote(true)) ready_ = true;
+        }
         if (options_.debugDefense > 0) inventory_.debugDefense((uint8_t)options_.debugDefense);
     }
-    if (voting && window_.input().isMouseCaptured() && window_.input().wasKeyPressed('V') && inventory_.vote(!ready_)) {
-        ready_ = !ready_;
-        notify(ready_ ? "Du bist bereit für die nächste Runde." : "Du bist nicht mehr bereit.", UiColor::kTextDim);
+    const Input& input = window_.input();
+    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead();
+    const bool hasBed = defense_.bedOf(ownId()) != nullptr;
+    if (voting && inGame && input.wasKeyPressed('V')) {
+        if (!ready_ && !hasBed) notify("Stell zuerst dein Bett auf (B) – dort beginnst du jede Runde.", UiColor::kError);
+        else if (inventory_.vote(!ready_)) {
+            ready_ = !ready_;
+            notify(ready_ ? "Du bist bereit für die nächste Runde." : "Du bist nicht mehr bereit.", UiColor::kTextDim);
+        }
+    }
+    // B: Bett 2 m vor der Figur aufstellen bzw. dorthin versetzen (der Server prüft den Platz genauso)
+    const PlayerState& self = player_.state();
+    const float yaw = player_.camera().yaw;
+    const bool over = phase == DefensePhase::Won || phase == DefensePhase::Lost;
+    if (inGame && !over && input.wasKeyPressed('B')) {
+        const float x = self.feet.x + std::sin(yaw) * kBedDistance, z = self.feet.z - std::cos(yaw) * kBedDistance;
+        const DefenseState& d = defense_.state();
+        const std::string problem = bedSpotProblem(*world_, x, z, d.nexusX, d.nexusZ, defense_.beds(), ownId());
+        if (!problem.empty()) notify(std::format("Hier kann kein Bett stehen: {}.", problem), UiColor::kError);
+        else if (inventory_.placeBed(x, z, yaw)) notify(hasBed ? "Bett versetzt." : "Bett aufgestellt.", UiColor::kOk);
+    }
+    // N (zweimal): Nexus 3 m vor die Figur versetzen – nur vor der ersten Runde und nur einmal
+    if (inGame && defense_.state().nexusMovable && input.wasKeyPressed('N')) {
+        const float x = self.feet.x + std::sin(yaw) * 3.0f, z = self.feet.z - std::cos(yaw) * 3.0f;
+        const std::string problem = nexusSpotProblem(*world_, x, z, defense_.beds());
+        if (!problem.empty()) {
+            notify(std::format("Hier kann der Nexus nicht stehen: {}.", problem), UiColor::kError);
+        } else if (time_ - nexusConfirmAt_ > 3.0f) {
+            nexusConfirmAt_ = time_;
+            notify("Nexus hierher versetzen? Das geht nur einmal – zum Bestätigen N noch einmal drücken.",
+                   UiColor::kAccent);
+        } else if (inventory_.moveNexus(x, z)) {
+            nexusConfirmAt_ = -100;
+        }
     }
     for (const DefenseView::Event& e : defense_.takeEvents()) {
         const Vec3 at = e.at + Vec3{0, 1.2f, 0};
@@ -1153,9 +1195,11 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
             hurtAt_ = time_;
             swing_ = -1;
         }
-        if (hasCombatState_ && p.lives != ownLives_)
+        // Wiederbelebt (vorher tot; die Verteidigung setzt Lebende zu Rundenbeginn auch ans Bett – ohne Meldung)
+        if (hasCombatState_ && p.lives != ownLives_ && ownHealth_ <= 0)
             notify(worldSettings_.defense()
-                       ? std::string("Du bist am Nexus wieder zu dir gekommen.")
+                       ? std::string(defense_.bedOf(ownId()) ? "Du bist an deinem Bett wieder zu dir gekommen."
+                                                             : "Du bist am Nexus wieder zu dir gekommen.")
                        : std::format("Du bist im Lager von {} wieder zu dir gekommen.", factionDef(ownFaction()).name));
         ownHealth_ = p.health;
         ownLives_ = p.lives;

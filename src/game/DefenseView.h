@@ -45,14 +45,17 @@ public:
     void update(float dt, std::optional<double> serverSeconds);
 
     const DefenseState&       state() const { return state_; }
+    const std::vector<BedView>& beds() const { return beds_; }
+    const BedView*            bedOf(uint8_t owner) const; // Bett dieses Spielers, nullptr ohne
     float                     secondsLeft() const { return secondsLeft_; } // läuft zwischen den Nachrichten weiter
     const std::vector<Shown>& shown() const { return shown_; }
     const Shown*              find(uint16_t id) const;
     std::vector<Event>        takeEvents() { return std::exchange(events_, {}); }
     Vec3                      nexus(const World& world) const;
 
-    // Nexus, Gegner und (im Angriff) das Gegnerdorf an mesh
-    void appendMeshes(MeshData& mesh, const World& world, uint32_t seed, float time);
+    // Nexus, Betten (Decke in der Farbe des Besitzers, roster), Gegner und (im Angriff) das Gegnerdorf an mesh
+    void appendMeshes(MeshData& mesh, const World& world, uint32_t seed, float time,
+                      const std::vector<PlayerInfo>& roster);
 
 private:
     struct Sample {
@@ -72,6 +75,7 @@ private:
     };
 
     DefenseState                state_;
+    std::vector<BedView>        beds_;
     bool                        hasState_ = false;
     float                       secondsLeft_ = -1;
     std::map<uint16_t, Monster> monsters_;

@@ -1258,7 +1258,9 @@ void Game::drawDeathScreen(float s) {
         y += Overlay::lineHeight(s) + 6 * s;
     }
     o.textCentered(W * 0.5f, y,
-                   left > 0.05f ? (defense ? std::format("Wiederbelebung am Nexus in {} s", (int)std::ceil(left))
+                   left > 0.05f ? (defense ? std::format("Wiederbelebung {} in {} s",
+                                                         defense_.bedOf(ownId()) ? "an deinem Bett" : "am Nexus",
+                                                         (int)std::ceil(left))
                                            : std::format("Wiederbelebung im Lager von {} in {} s",
                                                          factionDef(ownFaction()).name, (int)std::ceil(left)))
                                 : std::string("Wiederbelebung ..."),
@@ -1377,6 +1379,14 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
     o.rect(bx, cy, bw * frac, barH, frac > 0.35f ? 0x6FD3FFFFu : 0xFF7A4AFFu);
     cy += barH + 3 * s;
     o.textCentered(W * 0.5f, cy, std::format("Nexus {} / {}", d.nexusHealth, kNexusHealth), UiColor::kTextDim, s);
+    // Was vor der Runde noch fehlt bzw. möglich ist (unter dem Kasten)
+    if (d.phase == DefensePhase::Setup || d.phase == DefensePhase::Prepare) {
+        std::string hint;
+        if (!defense_.bedOf(ownId())) hint = "B: Bett aufstellen (nötig, um bereit zu sein)";
+        if (d.nexusMovable) hint += (hint.empty() ? "" : " · ") + std::string("N: Nexus einmal versetzen");
+        if (!hint.empty())
+            o.textCentered(W * 0.5f, py + ph + 4 * s, hint, UiColor::kAccent, s, true);
+    }
 
     // Ende der Partie: groß in der Mitte
     if (d.phase == DefensePhase::Won || d.phase == DefensePhase::Lost) {

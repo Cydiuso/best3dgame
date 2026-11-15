@@ -87,11 +87,13 @@ Beim Anlegen einer Welt wählt **Spielmodus** zwischen dem freien Spiel und **Ve
 | Gebiet        | klein (150 m), **mittel** (250 m), groß (400 m), riesig (600 m) Radius um die Mitte – eine unsichtbare Grenze |
 | Vorbereitung  | 2, **3**, 4, 5 min zwischen den Runden         |
 
-Vor der ersten Runde ist Zeit ohne Limit; **V** stimmt „bereit“ – sind alle bereit, beginnt der Angriff (sonst nach
-Ablauf der Vorbereitung). Die Waldwesen kommen aus einem Dorf hinter der Grenze, greifen Spieler in ihrer Nähe an und
+Vor der ersten Runde ist Zeit ohne Limit. Jeder stellt mit **B** sein **Bett** auf (2 m vor sich; erneut drücken
+versetzt es) – dort beginnt man jede Runde und wacht nach dem Tod auf. **N** (zweimal) versetzt den Nexus vor die
+eigene Figur, das geht nur vor der ersten Runde und nur einmal. **V** stimmt „bereit“ (erst mit Bett) – sind alle
+bereit, beginnt der Angriff (später auch nach Ablauf der Vorbereitung). Die Waldwesen kommen aus einem Dorf hinter der Grenze, greifen Spieler in ihrer Nähe an und
 ziehen sonst zum Nexus. Eine Runde endet, wenn alle besiegt sind oder nach 10 Minuten (übrige verschwinden); danach
 sind alle geheilt. Jede Runde bringt mehr Gegner mit mehr Leben und Schaden, und sie werden schneller (anfangs
-gemächlich). Besiegte Waldwesen lassen Gold fallen. Wer fällt, steht nach 10 s am Nexus wieder auf. Übersteht der
+gemächlich). Besiegte Waldwesen lassen Gold fallen. Wer fällt, steht nach 10 s am Bett wieder auf. Übersteht der
 Nexus alle Runden, ist die Partie gewonnen; fällt er, ist sie verloren. Oben in der Mitte stehen Runde, Phase, Zeit,
 Gegner bzw. Abstimmung und das Leben des Nexus. Im Einzelspiel läuft eine Verteidigungswelt über einen Server im Spiel
 (wie „Spiel hosten“, nur für dich).

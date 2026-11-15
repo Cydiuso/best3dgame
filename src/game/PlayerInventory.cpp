@@ -1,5 +1,7 @@
 #include "game/PlayerInventory.h"
 
+#include <cmath>
+
 namespace {
 // a liegt nach b (mit Überlauf)
 bool after(uint32_t a, uint32_t b) { return a != b && a - b < 0x80000000u; }
@@ -50,6 +52,25 @@ bool PlayerInventory::hitMonster(uint16_t id) {
 bool PlayerInventory::debugDefense(uint8_t what) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
     pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::DebugDefense, .to = what});
+    return true;
+}
+
+bool PlayerInventory::placeBed(float x, float z, float yaw) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++,
+                        .kind = InventoryAction::Kind::PlaceBed,
+                        .to = (uint8_t)(std::lround(std::remainder(yaw, 2.0f * kPi) / (2.0f * kPi) * 256.0f) & 0xFF),
+                        .posX = (int16_t)std::lround(x * 10.0f),
+                        .posZ = (int16_t)std::lround(z * 10.0f)});
+    return true;
+}
+
+bool PlayerInventory::moveNexus(float x, float z) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++,
+                        .kind = InventoryAction::Kind::MoveNexus,
+                        .posX = (int16_t)std::lround(x * 10.0f),
+                        .posZ = (int16_t)std::lround(z * 10.0f)});
     return true;
 }
 

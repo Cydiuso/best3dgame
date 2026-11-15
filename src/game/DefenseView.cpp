@@ -20,6 +20,12 @@ void DefenseView::clear() {
     *this = DefenseView{};
 }
 
+const BedView* DefenseView::bedOf(uint8_t owner) const {
+    for (const BedView& b : beds_)
+        if (b.owner == owner) return &b;
+    return nullptr;
+}
+
 const DefenseView::Shown* DefenseView::find(uint16_t id) const {
     for (const Shown& s : shown_)
         if (s.id == id) return &s;
@@ -37,8 +43,10 @@ void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& not
     if (changed || !hasState_) {
         switch (s.phase) {
         case DefensePhase::Setup:
-            notices.push_back(std::format("Vorbereitung: sammelt, baut und stimmt ab (V), wenn ihr bereit seid. "
-                                          "{} Runden.", s.rounds));
+            if (changed && state_.phase == DefensePhase::Setup) break; // nur der Nexus wurde versetzt
+            notices.push_back(std::format("Vorbereitung: stell dein Bett auf (B), sammelt und baut, dann stimmt ab "
+                                          "(V). {} Runden.", s.rounds));
+            if (s.nexusMovable) notices.push_back("Vor der ersten Runde könnt ihr den Nexus einmal versetzen (N).");
             break;
         case DefensePhase::Prepare:
             notices.push_back(changed ? std::format("Runde {} überstanden! Alle sind geheilt. Nächste Runde in {:.0f} "
@@ -55,6 +63,10 @@ void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& not
     }
     if (nexusHit && state_.nexusHealth > 30 && s.nexusHealth <= 30)
         notices.push_back("Der Nexus ist schwer beschädigt!");
+    if (changed && s.phase == DefensePhase::Setup && state_.phase == DefensePhase::Setup && state_.nexusMovable &&
+        !s.nexusMovable)
+        notices.push_back("Der Nexus wurde versetzt – sein Platz steht jetzt fest.");
+    beds_ = msg.beds;
     state_ = s;
     secondsLeft_ = s.secondsLeft;
     hasState_ = true;
@@ -139,9 +151,16 @@ void DefenseView::update(float dt, std::optional<double> serverSeconds) {
     }
 }
 
-void DefenseView::appendMeshes(MeshData& mesh, const World& world, uint32_t seed, float time) {
+void DefenseView::appendMeshes(MeshData& mesh, const World& world, uint32_t seed, float time,
+                               const std::vector<PlayerInfo>& roster) {
     if (!hasState_) return;
     appendNexus(mesh, nexus(world), (float)state_.nexusHealth / (float)kNexusHealth, time);
+    for (const BedView& b : beds_) {
+        uint32_t blanket = 0x7A6A58; // Besitzer nicht da: ungefärbte Wolle
+        for (const PlayerInfo& p : roster)
+            if (p.id == b.owner) blanket = kPlayerColors[p.color % kPlayerColorCount];
+        appendBed(mesh, {b.x, world.terrain().heightAt(b.x, b.z), b.z}, b.yaw, blanket);
+    }
     for (auto& [id, m] : monsters_)
         if (!m.samples.empty()) appendMonsterModel(mesh, m.pose);
     if (state_.phase != DefensePhase::Attack) return;

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "math/Math.h"
 #include "world/WorldSettings.h"
@@ -51,6 +53,24 @@ Vec3 villageFor(const World& world, uint32_t seed, int round);
 bool insideArea(const WorldSettings& s, float x, float z);
 void clampToArea(const WorldSettings& s, float& x, float& z);
 
+// --- Betten und Nexus versetzen ---
+// Jeder Spieler stellt ein Bett auf (Spawnpunkt zu Beginn jeder Runde und nach dem Tod). Vor der ersten Runde darf die
+// Fraktion den Nexus einmal versetzen. Beide Plätze prüfen Client (Hinweis sofort) und Server (entscheidet) gleich.
+constexpr float kBedDistance = 2.0f;   // m vor der Figur
+constexpr float kBedSpacing = 1.6f;    // m Abstand zu anderen Betten
+constexpr float kNexusFromEdge = 30.0f; // m: so weit muss der Nexus von der Grenze bleiben
+constexpr int   kMaxBeds = 32;
+
+struct BedView {
+    uint8_t owner = 255; // Spieler-ID, 255 = gerade nicht da
+    float   x = 0, z = 0, yaw = 0;
+};
+
+// Darf hier ein Bett stehen bzw. der Nexus hin? Leer = ja, sonst der Grund (für die Oberfläche)
+std::string bedSpotProblem(const World& world, float x, float z, float nexusX, float nexusZ,
+                           const std::vector<BedView>& beds, uint8_t self);
+std::string nexusSpotProblem(const World& world, float x, float z, const std::vector<BedView>& beds);
+
 // Zustand der Partie, wie ihn der Server an alle schickt (DefenseMsg)
 struct DefenseState {
     DefensePhase phase = DefensePhase::Setup;
@@ -63,6 +83,7 @@ struct DefenseState {
     uint8_t      enemiesLeft = 0;   // lebende und noch kommende Gegner
     uint8_t      ready = 0, voters = 0; // Bereit-Stimmen / Spieler
     uint8_t      changes = 0;       // zählt Phasenwechsel (der Client meldet sie)
+    bool         nexusMovable = true; // vor der ersten Runde und noch nicht versetzt
 };
 
 // --- Gegner ---

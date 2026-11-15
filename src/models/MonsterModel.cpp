@@ -241,6 +241,24 @@ void appendNexus(MeshData& mesh, const Vec3& base, float health, float time) {
     }
 }
 
+void appendBed(MeshData& mesh, const Vec3& base, float yaw, uint32_t blanket) {
+    // Rahmen dreht mit yaw; -z (vorn) ist das Kopfende
+    const Xform bed{rotY(yaw), base};
+    const Vec3 wood = paint(0x6E4A2C, kCloth), woodDark = paint(0x4A3020, kCloth);
+    for (float x : {-0.45f, 0.45f})
+        for (float z : {-0.95f, 0.95f}) {
+            const float top = z < 0 ? 0.62f : 0.38f; // Kopfende höher
+            addBox(mesh, bed, {x - 0.05f, -0.1f, z - 0.05f}, {x + 0.05f, top, z + 0.05f}, woodDark);
+        }
+    for (float x : {-0.45f, 0.45f}) addBox(mesh, bed, {x - 0.04f, 0.16f, -0.95f}, {x + 0.04f, 0.26f, 0.95f}, wood);
+    addBox(mesh, bed, {-0.45f, 0.36f, -0.97f}, {0.45f, 0.58f, -0.93f}, wood); // Kopfbrett
+    addBox(mesh, bed, {-0.45f, 0.16f, 0.93f}, {0.45f, 0.32f, 0.97f}, wood);   // Fußbrett
+    addBox(mesh, bed, {-0.42f, 0.24f, -0.92f}, {0.42f, 0.36f, 0.92f}, paint(0xC9B06A, kCloth)); // Strohsack
+    // Decke über zwei Drittel, an den Seiten etwas überhängend; Kissen am Kopfende
+    addBox(mesh, bed, {-0.46f, 0.3f, -0.35f}, {0.46f, 0.39f, 0.92f}, paint(blanket, kCloth, 0.85f));
+    addEllipsoid(mesh, bed, {0, 0.42f, -0.7f}, {0.3f, 0.07f, 0.15f}, paint(0xE6DCC6, kCloth), 10, 4);
+}
+
 void appendVillage(MeshData& mesh, const Terrain& terrain, const Vec3& center, uint32_t seed) {
     Random rng(((uint64_t)seed << 8) ^ 0xD0A7ull);
     auto ground = [&](float x, float z) { return Vec3{x, terrain.heightAt(x, z), z}; };

@@ -22,8 +22,62 @@ PlayerState Server::nexusSpawn() {
     return spawnPlayerState(world_, p.x, p.z, angle); // Blick vom Nexus weg, hinaus ins Gebiet
 }
 
+PlayerState Server::bedSpawn(const Client& client) {
+    const auto it = beds_.find(client.key);
+    if (it == beds_.end()) return nexusSpawn();
+    // Neben dem Bett (Kopfende zeigt in Blickrichtung des Betts), Blick wie das Bett
+    const Bed& bed = it->second;
+    Vec3 p{bed.x + std::cos(bed.yaw) * 0.9f, 0, bed.z + std::sin(bed.yaw) * 0.9f};
+    world_.resolveCollision(p, 0.5f);
+    clampToArea(world_.settings(), p.x, p.z);
+    return spawnPlayerState(world_, p.x, p.z, bed.yaw);
+}
+
+std::vector<BedView> Server::bedViews() const {
+    std::vector<BedView> views;
+    for (const auto& [key, bed] : beds_) {
+        BedView v{.owner = 255, .x = bed.x, .z = bed.z, .yaw = bed.yaw};
+        for (size_t i = 0; i < clients_.size(); ++i)
+            if (clients_[i].active && !clients_[i].npc && clients_[i].key == key) v.owner = (uint8_t)i;
+        views.push_back(v);
+    }
+    return views;
+}
+
+void Server::handlePlaceBed(Client& client, float x, float z, float yaw) {
+    if (defense_.phase == DefensePhase::Won || defense_.phase == DefensePhase::Lost || client.life.health <= 0) return;
+    // Nur in der Nähe (wo man gerade steht), nicht irgendwo auf der Karte
+    if (std::hypot(x - client.state.feet.x, z - client.state.feet.z) > kBedDistance + 2.0f) return;
+    const uint8_t self = (uint8_t)(&client - clients_.data());
+    const std::string problem = bedSpotProblem(world_, x, z, defense_.nexusX, defense_.nexusZ, bedViews(), self);
+    if (!problem.empty()) return;
+    if (!beds_.contains(client.key) && beds_.size() >= (size_t)kMaxBeds) return;
+    const bool moved = beds_.contains(client.key);
+    beds_[client.key] = {x, z, yaw};
+    defenseDirty_ = true;
+    saveDefense();
+    serverLog("{} hat {} Bett bei ({:.0f}, {:.0f}) {}", client.name, moved ? "sein" : "ein", x, z,
+              moved ? "versetzt" : "aufgestellt");
+}
+
+void Server::handleMoveNexus(Client& client, float x, float z) {
+    if (defense_.phase != DefensePhase::Setup || nexusMoved_ || client.life.health <= 0) return;
+    if (std::hypot(x - client.state.feet.x, z - client.state.feet.z) > 8.0f) return;
+    if (!nexusSpotProblem(world_, x, z, bedViews()).empty()) return;
+    defense_.nexusX = x;
+    defense_.nexusZ = z;
+    nexusMoved_ = true;
+    defense_.nexusMovable = false;
+    ++defense_.changes; // Meldung bei allen
+    defenseDirty_ = true;
+    saveDefense();
+    serverLog("{} hat den Nexus nach ({:.0f}, {:.0f}) versetzt", client.name, x, z);
+}
+
 void Server::loadDefense() {
     const DefenseRecord record = store_.loadDefense();
+    beds_.clear();
+    for (const DefenseRecord::Bed& b : record.beds) beds_[b.key] = {b.x, b.z, b.yaw};
     defense_ = DefenseState{};
     defense_.rounds = (uint8_t)roundCount(world_.settings());
     defense_.phase = record.phase;
@@ -33,6 +87,7 @@ void Server::loadDefense() {
     defense_.nexusX = nexus.x;
     defense_.nexusZ = nexus.z;
     nexusMoved_ = record.nexusMoved;
+    defense_.nexusMovable = defense_.phase == DefensePhase::Setup && !nexusMoved_;
     defense_.secondsLeft = defense_.phase == DefensePhase::Prepare ? prepareSeconds(world_.settings()) : -1.0f;
     defenseDirty_ = true;
     serverLog("Verteidigung: {}, Runde {} von {}, Nexus bei ({:.0f}, {:.0f}) mit {} Leben", defensePhaseName(defense_.phase),
@@ -40,7 +95,7 @@ void Server::loadDefense() {
 }
 
 void Server::saveDefense() {
-    const DefenseRecord record{
+    DefenseRecord record{
         .phase = defense_.phase,
         .round = defense_.round,
         .nexusHealth = defense_.nexusHealth,
@@ -49,6 +104,7 @@ void Server::saveDefense() {
         .nexusZ = defense_.nexusZ,
         .nexusMoved = nexusMoved_,
     };
+    for (const auto& [key, bed] : beds_) record.beds.push_back({key, bed.x, bed.z, bed.yaw});
     std::string error;
     if (!store_.saveDefense(record, error)) serverLog("FEHLER beim Speichern der Verteidigung: {}", error);
 }
@@ -61,12 +117,13 @@ void Server::resetDefense(double now) {
     defense_.secondsLeft = -1;
     defense_.nexusHealth = kNexusHealth;
     defense_.enemiesLeft = 0;
+    defense_.nexusMovable = !nexusMoved_;
     ++defense_.changes;
     for (Client& c : clients_) {
         c.ready = false;
         if (c.active && !c.npc) {
             c.life.health = maxHealth(c.inventory.equipment());
-            c.state = nexusSpawn();
+            c.state = bedSpawn(c);
             ++c.life.lives; // Sprung zum Nexus (nicht interpolieren)
         }
     }
@@ -83,6 +140,7 @@ int Server::readyCount() const {
 void Server::handleVote(Client& client, bool ready) {
     if (defense_.phase != DefensePhase::Setup && defense_.phase != DefensePhase::Prepare) return;
     if (client.ready == ready) return;
+    if (ready && !beds_.contains(client.key)) return; // erst ein Bett aufstellen (der Client zeigt den Hinweis)
     client.ready = ready;
     defenseDirty_ = true;
     serverLog("{} ist {} ({} von {})", client.name, ready ? "bereit" : "nicht mehr bereit", readyCount(), activeCount());
@@ -117,8 +175,15 @@ void Server::beginAttack(double now) {
     defense_.phase = DefensePhase::Attack;
     defense_.secondsLeft = kAttackSeconds;
     defense_.enemiesLeft = (uint8_t)std::min(wave_.count, 255);
+    defense_.nexusMovable = false;
     ++defense_.changes;
-    for (Client& c : clients_) c.ready = false;
+    // Zu Beginn jeder Runde stehen alle an ihren Betten (Lebende; Tote wachen dort ohnehin auf)
+    for (Client& c : clients_) {
+        c.ready = false;
+        if (!c.active || c.npc || !c.life.alive()) continue;
+        c.state = bedSpawn(c);
+        ++c.life.lives; // Sprung (nicht interpolieren)
+    }
     defenseDirty_ = true;
     serverLog("Runde {} von {}: {} Waldwesen ziehen aus dem Dorf bei ({:.0f}, {:.0f}) zum Nexus (Leben {}, Schaden {})",
               defense_.round, defense_.rounds, wave_.count, village.x, village.z, wave_.health, wave_.damage);
@@ -134,7 +199,7 @@ void Server::endAttack(double now) {
     for (Client& c : clients_) {
         if (!c.active || c.npc) continue;
         if (!c.life.alive()) {
-            c.state = nexusSpawn();
+            c.state = bedSpawn(c);
             respawn(c.life, maxHealth(c.inventory.equipment()), now);
         }
         c.life.health = maxHealth(c.inventory.equipment());
@@ -309,7 +374,7 @@ void Server::sendDefense() {
     defenseDirty_ = false;
     defense_.voters = (uint8_t)activeCount();
     defense_.ready = (uint8_t)readyCount();
-    sendToAll(DefenseMsg{defense_});
+    sendToAll(DefenseMsg{defense_, bedViews()});
 }
 
 void Server::sendMonsters() {

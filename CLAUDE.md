@@ -179,8 +179,9 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                ab Brusttiefe schwimmt man (isSwimming, aus Lage + Welt – kein Netzfeld; onGround bleibt wahr)
 src/rules/     Defense (Spielmodus Verteidigung, docs/KONZEPT.md: Phasen Setup/Prepare/Attack/Won/Lost, Wellen je Runde mit
                Anzahl/Leben/Schaden/Tempo, Nexus, Gegnerdorf hinter der Grenze, Spielergebiet – clampToArea in simulatePlayer,
-               Gegner mit MoveObstacles::roamFree/speedFactor; Zustand DefenseState -> DefenseMsg, Gegner MonsterView ->
-               MonstersMsg),
+               Gegner mit MoveObstacles::roamFree/speedFactor; Zustand DefenseState -> DefenseMsg (mit Betten BedView),
+               Gegner MonsterView -> MonstersMsg; bedSpotProblem/nexusSpotProblem prüfen Plätze auf Client und Server
+               gleich; Betten je Spielerschlüssel in defense.txt),
                PlayerMovement (deterministische Bewegung inkl. Ausdauer), Combat (Leben, Schaden, Angriffstempo –
                entscheidet der Server), Equipment (Gegenstände), Faction (Fraktionen, Lager),
                Race (Mensch/Elf/Orc/Moosling: Werte und Augenhöhe in RaceDef, Aussehen in PlayerModel.cpp,

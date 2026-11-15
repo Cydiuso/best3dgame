@@ -310,6 +310,7 @@ private:
     DefenseView            defense_;   // Verteidigung: Partie und Gegner vom Server
     bool                   ready_ = false; // Verteidigung: selbst "bereit" gestimmt
     bool                   defenseOptionsSent_ = false; // --ready / --debug-defense schon geschickt
+    float                  nexusConfirmAt_ = -100;      // time_ des ersten N (Nexus versetzen braucht ein zweites)
     LocalAddresses         hostAddresses_; // Adressen, mit denen sich Freunde verbinden (beim Hosten)
     Window                 window_;
     Renderer               renderer_;

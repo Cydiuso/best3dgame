@@ -284,6 +284,14 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             if (defenseMode()) handleDebugDefense(client, a.to, now);
             continue;
         }
+        if (a.kind == InventoryAction::Kind::PlaceBed) {
+            if (defenseMode()) handlePlaceBed(client, a.posX * 0.1f, a.posZ * 0.1f, (float)(int8_t)a.to / 256.0f * 2.0f * kPi);
+            continue;
+        }
+        if (a.kind == InventoryAction::Kind::MoveNexus) {
+            if (defenseMode()) handleMoveNexus(client, a.posX * 0.1f, a.posZ * 0.1f);
+            continue;
+        }
         if (a.kind == InventoryAction::Kind::DebugTime) { // Debug-Menü: Uhrzeit, gilt für alle
             clock_.time = (float)a.tree / 65535.0f * clock_.cycleSeconds();
             if (clock_.time >= clock_.cycleSeconds()) clock_.time = 0;
@@ -385,7 +393,7 @@ void Server::updateLife(Client& c, double now) {
     const int maximum = maxHealth(c.inventory.equipment());
     if (!updateVitality(c.life, maximum, now, kTickDt)) return;
     // Wiederbelebung im Lager (Verteidigung: am Nexus) mit vollem Leben und voller Ausdauer
-    c.state = defenseMode() ? nexusSpawn() : campSpawn(c.faction);
+    c.state = defenseMode() ? bedSpawn(c) : campSpawn(c.faction);
     respawn(c.life, maximum, now);
 }
 
