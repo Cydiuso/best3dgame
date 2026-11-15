@@ -26,7 +26,7 @@ endif()
 set(SHADERS
   sky.vert     sky.frag
   terrainbake.vert  terrainbake.frag
-  world.vert   terrain.vert   terrain.frag   water.vert   water.frag   character.frag   toon.vert   toon.frag
+  world.vert   props.vert   terrain.vert   terrain.frag   water.vert   water.frag   character.frag   toon.vert   toon.frag
   tree.vert    bark.frag      leaves.frag   treefar.vert   treefar.frag
   grass.vert   grass.frag
   hud.vert     hud.frag
@@ -39,8 +39,9 @@ set(SHADERS
 # (-DMAP_SHADOWS, <name>.sm.inc)
 set(RAY_SHADOW_SHADERS terrain.frag water.frag character.frag toon.frag bark.frag leaves.frag grass.vert grass.frag tree.vert
   particle.vert lightshafts.frag)
-# Baum-Vertex-Shader für die Shadow Maps (ohne Wind, -DSHADOW_CASTER, tree.vert.caster.inc)
-set(CASTER_SHADERS tree.vert)
+# Vertex-Shader für die Shadow Maps (ohne Wind, -DSHADOW_CASTER, *.vert.caster.inc): dort ist Set 0 (FrameLight)
+# nicht gebunden
+set(CASTER_SHADERS tree.vert props.vert)
 # per #include eingebundene Dateien (Änderung -> alle Shader neu bauen)
 set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/common.glsl
@@ -272,6 +273,7 @@ set(SOURCES
   src/game/PlayerInventory.cpp
   src/game/PlayerInventory.h
   src/models/PlayerModel.cpp
+  src/models/PropModels.cpp
   src/models/ModelKit.cpp
   src/models/ModelKit.h
   src/models/SproutModel.cpp

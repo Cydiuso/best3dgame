@@ -6,9 +6,9 @@
 #include "common.glsl"
 #include "shadow.glsl"
 
-// Spielerfiguren. Das Material steckt im Rotkanal der Vertexfarbe: rot = Grundfarbe + 2 * Material
-// (siehe src/models/PlayerModel.cpp). Innerhalb eines Körperteils ist das Material überall gleich,
-// die Interpolation bleibt also im richtigen Bereich.
+// Spielerfiguren und Kleinkram der Landschaft (props.vert). Das Material steckt im Rotkanal der Vertexfarbe:
+// rot = Grundfarbe + 2 * Material (siehe src/models/PlayerModel.cpp, PropModels.cpp). Innerhalb eines Körperteils ist
+// das Material überall gleich, die Interpolation bleibt also im richtigen Bereich.
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
 layout(location = 2) in vec3 vColor;
@@ -21,6 +21,8 @@ const int kMetal = 2;
 const int kLeather = 3;
 const int kGlossy = 4; // Augen, Edelsteine
 const int kHair = 5;
+const int kPlant = 6; // Farn, Schilf: dünn, Licht scheint durch
+const int kStone = 7; // Stein, Holz am Boden: rau; nahe am Wasser nass (dunkler, glänzend)
 
 void main() {
     int material = int(floor(vColor.r * 0.5));
@@ -41,6 +43,18 @@ void main() {
     if (material == kLeather) { wrap = 0.1;  specular = 0.18; shininess = 20.0; rim = 0.12; }
     if (material == kGlossy)  { wrap = 0.1;  specular = 1.20; shininess = 120.0; rim = 0.10; }
     if (material == kHair)    { wrap = 0.25; specular = 0.12; shininess = 10.0; rim = 0.22; }
+    if (material == kPlant)   { wrap = 0.5;  specular = 0.06; shininess = 12.0; rim = 0.05; }
+    if (material == kStone)   { wrap = 0.1;  specular = 0.03; shininess = 8.0;  rim = 0.04; }
+    // Nass am Teich (wie der Uferstreifen im Gelände, terrain.frag): bis knapp über dem Wasserspiegel dunkler und
+    // glatter – nasser Stein glänzt, trockener ist matt
+    float wet = 0.0;
+    if (material == kStone && light.pond.w > 0.0) {
+        wet = 1.0 - smoothstep(light.pond.y + 0.05, light.pond.y + 0.3, vWorld.y);
+        wet *= 1.0 - smoothstep(light.pond.w + 4.0, light.pond.w + 8.0, distance(vWorld.xz, light.pond.xz));
+        albedo *= mix(1.0, 0.55, wet);
+        specular = mix(specular, 0.5, wet);
+        shininess = mix(shininess, 60.0, wet);
+    }
 
     float sunVisible = sunVisibility(vWorld, n, 0.08);
     float diffuse = max((ndl + wrap) / (1.0 + wrap), 0.0) * sunVisible;
@@ -54,6 +68,11 @@ void main() {
 
     // Haut: Licht scheint rötlich durch, auch kurz hinter der Schattengrenze
     if (material == kSkin) color += albedo * vec3(0.28, 0.07, 0.04) * smoothstep(-0.4, 0.3, ndl);
+    // Pflanzen: von hinten beschienen leuchten sie gelbgrün (wie das Laub, leaves.frag)
+    if (material == kPlant) {
+        float through = max(-ndl, 0.0) * 0.35 + pow(max(dot(-v, l), 0.0), 2.0);
+        color += vec3(0.14, 0.24, 0.04) * kSunColor * through * mix(0.35, 1.0, sunVisible);
+    }
 
     // Glanzlicht (Blinn-Phong, normiert), bei Metall in der eigenen Farbe
     float spec = pow(max(dot(n, h), 0.0), shininess) * (shininess + 8.0) / 25.0 * specular * step(0.0, ndl) * sunVisible;

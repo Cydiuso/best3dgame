@@ -129,6 +129,7 @@ public:
     void uploadWorld(const TerrainData& terrain, const MeshData& terrainShadowMesh, const MeshData& water);
     void uploadTrees(const TreeData& trees);
     void uploadGrass(const GrassData& grass); // ohne Warten (Gras wird laufend um die Kamera nachgeladen)
+    void uploadProps(const MeshData& props);  // Kleinkram der Landschaft (PropModels.cpp), wartet auf die GPU
 
     void onWindowResized() { swapchainDirty_ = true; }
     void drawFrame(const FrameData& frame);

@@ -10,6 +10,12 @@ namespace {
 const uint32_t kWorldVertSpv[] = {
 #include "world.vert.inc"
 };
+const uint32_t kPropsVertSpv[] = {
+#include "props.vert.inc"
+};
+const uint32_t kPropsCasterVertSpv[] = { // ohne Wind, für die Shadow Maps
+#include "props.vert.caster.inc"
+};
 const uint32_t kCharacterFragSpv[] = {
 #include "character.frag.inc"
 };
@@ -58,6 +64,10 @@ void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
     };
     characterPipeline_ = createGraphicsPipeline(device, character);
 
+    GraphicsPipelineDesc props = character;
+    props.vertexSpirv = kPropsVertSpv; // Wind für Pflanzen
+    propsPipeline_ = createGraphicsPipeline(device, props);
+
     GraphicsPipelineDesc toon = character;
     toon.vertexSpirv = kToonVertSpv;
     toon.fragmentSpirv = shaderFor(target.shadows, kToonFragSpv, kToonFragSmSpv, kToonFragRtSpv);
@@ -86,6 +96,9 @@ void WorldRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layo
         .depthBiasSlope = 2.0f,
     };
     characterShadowPipeline_ = createGraphicsPipeline(device, desc);
+    GraphicsPipelineDesc props = desc;
+    props.vertexSpirv = kPropsCasterVertSpv;
+    propsShadowPipeline_ = createGraphicsPipeline(device, props);
 }
 
 void WorldRenderer::destroy(VkDevice device) {
@@ -102,16 +115,20 @@ void WorldRenderer::destroyPipelines(VkDevice device) {
     vkDestroyPipeline(device, waterPipeline_, nullptr);
     vkDestroyPipeline(device, characterShadowPipeline_, nullptr);
     vkDestroyPipeline(device, toonPipeline_, nullptr);
+    vkDestroyPipeline(device, propsPipeline_, nullptr);
+    vkDestroyPipeline(device, propsShadowPipeline_, nullptr);
     characterPipeline_ = waterPipeline_ = characterShadowPipeline_ = toonPipeline_ = VK_NULL_HANDLE;
+    propsPipeline_ = propsShadowPipeline_ = VK_NULL_HANDLE;
 }
 
 void WorldRenderer::destroyMeshes(VkDevice device) {
     destroyMesh(device, water_);
+    destroyMesh(device, props_);
 }
 
 void WorldRenderer::upload(const VulkanContext& ctx, const MeshData& water) {
     vkDeviceWaitIdle(ctx.device());
-    destroyMeshes(ctx.device());
+    destroyMesh(ctx.device(), water_);
     water_ = uploadMesh(ctx, water);
 
     // Umschließende Kugel: Mitte der Box um alle Punkte, Radius bis zum fernsten Punkt
@@ -134,6 +151,18 @@ bool WorldRenderer::waterVisible(const Frustum& frustum) const {
 void WorldRenderer::recordWater(VkCommandBuffer cmd) const {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterPipeline_);
     drawMesh(cmd, water_);
+}
+
+void WorldRenderer::uploadProps(const VulkanContext& ctx, const MeshData& mesh) {
+    vkDeviceWaitIdle(ctx.device());
+    destroyMesh(ctx.device(), props_);
+    if (!mesh.indices.empty()) props_ = uploadMesh(ctx, mesh);
+}
+
+void WorldRenderer::recordProps(VkCommandBuffer cmd, bool shadow) const {
+    if (props_.indexCount == 0) return;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow ? propsShadowPipeline_ : propsPipeline_);
+    drawMesh(cmd, props_);
 }
 
 void WorldRenderer::uploadDynamicObjects(const VulkanContext& ctx, int frameSlot, const MeshData& mesh) {

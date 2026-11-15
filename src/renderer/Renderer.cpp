@@ -431,6 +431,7 @@ void Renderer::uploadTrees(const TreeData& trees) {
 }
 
 void Renderer::uploadGrass(const GrassData& grass) { grass_.setData(grass); }
+void Renderer::uploadProps(const MeshData& props) { world_.uploadProps(ctx_, props); }
 
 bool Renderer::recreateSwapchain() {
     if (!swapchain_.recreate()) return false; // Fenster hat keine Fläche
@@ -880,6 +881,7 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
             if (!studio)
                 trees_.record(ctx_, cmd, frameIndex_, caster.viewProj, frame.camera.position, treeMotions_,
                               (TreePass)((int)TreePass::Shadow0 + c));
+            if (!studio) world_.recordProps(cmd, true);
             if (frame.dynamicObjects) world_.recordDynamicObjects(cmd, true, frame.dynamicShadowIndices);
             if (frame.toonObjects) world_.recordToonObjects(cmd, true);
         }
@@ -1008,6 +1010,7 @@ void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame,
     sky_.record(cmd);
     // Bäume nur bis 200 m: dahinter liegt über 80 % Nebel, im kleinen Spiegelbild nicht zu unterscheiden
     trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, probe_.center(), treeMotions_, TreePass::Probe, 200.0f);
+    world_.recordProps(cmd); // Schilf und Steine am Ufer spiegeln sich (ohne Wind, wie die Bäume)
     Camera grassCamera; // Gras nur nah am Ufer; die Blickrichtung zählt beim Gras nur waagrecht
     grassCamera.position = probe_.center();
     const Vec3 forward = probe_.faceForward(face);
@@ -1181,6 +1184,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, frame.camera.position, treeMotions_);
         trees_.recordFar(cmd);
     }
+    if (!studio) world_.recordProps(cmd);
     if (frame.dynamicObjects) world_.recordDynamicObjects(cmd);
     if (frame.toonObjects) world_.recordToonObjects(cmd);
     if (!studio) {

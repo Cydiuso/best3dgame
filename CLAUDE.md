@@ -139,7 +139,9 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi.cpp (Menüs, HUD, Debug
                RemotePlayers (Interpolation), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt),
                ModelViewer (Hauptmenü "Modelle", --viewer: Figuren/Bäume/Banner einzeln mit dem echten Renderer)
 src/ui/        Ui (Immediate-Mode-Widgets, UiColor), CharacterScreen, ItemIcons
-src/models/    PlayerModel/TreeModels (prozedurale Meshes), ModelKit (gemeinsame Bauteile: Lofts, Röhren entlang Kurven,
+src/models/    PlayerModel/TreeModels (prozedurale Meshes), PropModels (Kleinkram: Steine, Farne, Äste, Schilf am Teich – aus
+               Seed und Gelände, ein festes Mesh bis 180 m um den Start; props.vert mit Wind + character.frag Material
+               Pflanze/Stein, Steine am Teich nass; Shadow Maps ohne Wind, nicht in der Raytracing-Szene), ModelKit (gemeinsame Bauteile: Lofts, Röhren entlang Kurven,
                Wicklung und Umriss-Hülle für gecullte Toon-Meshes), SproutModel (Anime-Figur nach Konzeptbild, nur im
                Modellbetrachter; toon.vert/toon.frag: Cel-Shading mit Umrisslinie, FrameData::toonObjects)
 src/effects/   CombatEffects, TreeEffects, Ambience (Nebel, Laub, Vögel, Insekten, Leuchtkäfer: Teilchen aus

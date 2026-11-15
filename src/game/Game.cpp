@@ -13,6 +13,7 @@
 #include "core/System.h"
 #include "game/SkyLight.h"
 #include "platform/Keys.h"
+#include "models/PropModels.h"
 #include "models/TreeModels.h" // auch treeSpeciesName
 #include "platform/Clock.h"
 
@@ -370,11 +371,14 @@ void Game::loadWorld(uint32_t seed, bool testLayout) {
     MeshData water = world_->buildWaterMesh();
     renderer_.uploadWorld(terrain, terrainShadow, water);
     renderer_.uploadTrees(trees);
+    const MeshData props = buildProps(*world_, seed);
+    renderer_.uploadProps(props);
     grassField_.reset(*world_, seed);
     buildCamps();
-    logInfo("{} (Seed {}): {} Baeume ({} Modelle, {} Dreiecke), Gelaende bis {:.0f} km, geladen in {:.0f} ms",
+    logInfo("{} (Seed {}): {} Baeume ({} Modelle, {} Dreiecke), Kleinkram {} Dreiecke, Gelaende bis {:.0f} km, "
+            "geladen in {:.0f} ms",
             testLayout ? "Testwelt" : "Welt", seed, world_->trees().size(), trees.models.size(), trees.mesh.triangleCount(),
-            Terrain::kHalfSize / 1000.0f, loadClock.tick() * 1000.0f);
+            props.triangleCount(), Terrain::kHalfSize / 1000.0f, loadClock.tick() * 1000.0f);
 }
 
 void Game::startLocal() {

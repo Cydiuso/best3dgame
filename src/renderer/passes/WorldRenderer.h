@@ -45,6 +45,11 @@ public:
     void uploadToonObjects(const VulkanContext& ctx, int frameSlot, const MeshData& mesh);
     void recordToonObjects(VkCommandBuffer cmd, bool shadow = false) const;
 
+    // Kleinkram der Landschaft (Steine, Farne, Äste, Schilf; PropModels.cpp): ein festes Mesh, beim Laden einmal
+    // hochgeladen (wartet auf die GPU), in einem Draw gezeichnet; Pflanzen schwingen im Wind (props.vert)
+    void uploadProps(const VulkanContext& ctx, const MeshData& mesh);
+    void recordProps(VkCommandBuffer cmd, bool shadow = false) const;
+
 private:
     void destroyMeshes(VkDevice device);
 
@@ -52,8 +57,11 @@ private:
     VkPipeline characterPipeline_ = VK_NULL_HANDLE;
     VkPipeline characterShadowPipeline_ = VK_NULL_HANDLE;
     VkPipeline toonPipeline_ = VK_NULL_HANDLE;
+    VkPipeline propsPipeline_ = VK_NULL_HANDLE;
+    VkPipeline propsShadowPipeline_ = VK_NULL_HANDLE;
 
     GpuMesh water_;
+    GpuMesh props_;
     Vec3    waterCenter_;     // umschließende Kugel des Wasser-Meshes (m)
     float   waterRadius_ = 0; // 0 = kein Wasser
 
