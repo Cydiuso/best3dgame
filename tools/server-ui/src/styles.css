@@ -489,3 +489,44 @@ button.small {
 .row.wrap > .field {
     flex: 1 1 30%;
 }
+
+/* Spielmodus beim Anlegen einer Welt: zwei Knöpfe, der gewählte hervorgehoben */
+.segments {
+    display: flex;
+    gap: 0;
+}
+
+.segments .segment {
+    flex: 1;
+    border-radius: 0;
+}
+
+.segments .segment:first-child {
+    border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.segments .segment:last-child {
+    border-radius: 0 var(--radius) var(--radius) 0;
+    border-left: 0;
+}
+
+.segments .segment.active {
+    background: var(--button-hot);
+    border-color: var(--focus);
+    font-weight: 600;
+}
+
+/* Überschrift einer Gruppe von Einstellungen */
+.group {
+    margin: 4px 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.buttons.tight {
+    margin-top: 0;
+    gap: 6px;
+}

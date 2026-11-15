@@ -1,4 +1,7 @@
-// Gespeicherte Welten im Weltordner des Servers; ein Klick wählt die Welt für den nächsten Start.
+// Gespeicherte Welten im Weltordner des Servers; ein Klick wählt die Welt für den nächsten Start, "Neue Welt" öffnet
+// das Anlegen im Formular.
+
+import { modeName } from './ServerForm.jsx';
 
 export default function WorldTable({ worlds, state, form, setForm, onRefresh }) {
     const running = state.status !== 'stopped';
@@ -8,9 +11,19 @@ export default function WorldTable({ worlds, state, form, setForm, onRefresh }) 
         <section className="panel">
             <div className="panel-head">
                 <h2>Welten</h2>
-                <button type="button" className="small" onClick={onRefresh}>
-                    Neu laden
-                </button>
+                <div className="buttons tight">
+                    <button
+                        type="button"
+                        className="small"
+                        disabled={running}
+                        onClick={() => setForm((f) => ({ ...f, newWorld: true, world: '', seed: '', settings: {} }))}
+                    >
+                        + Neue Welt
+                    </button>
+                    <button type="button" className="small" onClick={onRefresh}>
+                        Neu laden
+                    </button>
+                </div>
             </div>
             {worlds.length === 0 ? (
                 <p className="hint">Noch keine Welten – oben eine neue anlegen.</p>
@@ -20,6 +33,7 @@ export default function WorldTable({ worlds, state, form, setForm, onRefresh }) 
                         <thead>
                             <tr>
                                 <th>Welt</th>
+                                <th>Modus</th>
                                 <th className="num">Seed</th>
                                 <th className="num">Spielstände</th>
                                 <th>Angelegt</th>
@@ -39,6 +53,7 @@ export default function WorldTable({ worlds, state, form, setForm, onRefresh }) 
                                             {w.name}
                                             {w.name === liveWorld && <span className="tag">läuft</span>}
                                         </td>
+                                        <td>{modeName(w.settings)}</td>
                                         <td className="num">{w.seed}</td>
                                         <td className="num">{w.players}</td>
                                         <td>{w.created.slice(0, 10) || '–'}</td>

@@ -18,26 +18,35 @@ const kWorldSettings = [
     { key: 'weather', label: 'Wetter', levels: ['Wechselhaft', 'Meist sonnig', 'Meist trüb', 'Stürmisch'], standard: 0 },
     { key: 'day', label: 'Tag (min)', minutes: true, standard: 15 },
     { key: 'night', label: 'Nacht (min)', minutes: true, standard: 5 },
-    // Spielmodus Verteidigung (docs/KONZEPT.md): Runden, Schwierigkeit, Gebiet, Vorbereitung gelten nur dort
-    { key: 'mode', label: 'Spielmodus', levels: ['Freies Spiel', 'Verteidigung'], standard: 0 },
-    { key: 'rounds', label: 'Runden', levels: ['5', '10', '15', '20'], standard: 1 },
-    { key: 'difficulty', label: 'Schwierigkeit', levels: ['Leicht', 'Normal', 'Schwer', 'Sehr schwer'], standard: 1 },
-    { key: 'area', label: 'Gebiet', levels: ['Klein', 'Mittel', 'Groß', 'Riesig'], standard: 1 },
-    { key: 'prepare', label: 'Vorbereitung', levels: ['2 min', '3 min', '4 min', '5 min'], standard: 1 },
+    // Spielmodus (oben im Formular als Umschalter); Verteidigung (docs/KONZEPT.md): Runden, Schwierigkeit, Gebiet,
+    // Vorbereitung gelten nur dort (defense)
+    { key: 'mode', label: 'Spielmodus', levels: ['Freies Spiel', 'Verteidigung'], standard: 0, mode: true },
+    { key: 'rounds', label: 'Runden', levels: ['5', '10', '15', '20'], standard: 1, defense: true },
+    { key: 'difficulty', label: 'Schwierigkeit', levels: ['Leicht', 'Normal', 'Schwer', 'Sehr schwer'], standard: 1, defense: true },
+    { key: 'area', label: 'Gebiet', levels: ['Klein (150 m)', 'Mittel (250 m)', 'Groß (400 m)', 'Riesig (600 m)'], standard: 1, defense: true },
+    { key: 'prepare', label: 'Vorbereitung', levels: ['2 min', '3 min', '4 min', '5 min'], standard: 1, defense: true },
 ];
+const kModeSetting = kWorldSettings.find((s) => s.mode);
+const kTerrainSettings = kWorldSettings.filter((s) => !s.mode && !s.defense);
+const kDefenseSettings = kWorldSettings.filter((s) => s.defense);
+const isDefense = (settings) => (settings?.mode ?? 0) === 1;
 const settingOf = (form, s) => form.settings?.[s.key] ?? s.standard;
 const valueName = (s, v) => (s.minutes ? `${v} min` : s.levels[v]);
-// "Gebirge · Teich · Wald Normal · ..." für die Beschreibung einer vorhandenen Welt
+// "Gebirge · Teich · Wald Normal · ..." für die Beschreibung einer vorhandenen Welt (Verteidigung: dazu deren Werte)
 const describeSettings = (settings) =>
-    kWorldSettings.map((s) => (s.key === 'trees' ? 'Wald ' : s.key === 'day' ? 'Tag ' : s.key === 'night' ? 'Nacht ' : '') +
+    kTerrainSettings.map((s) => (s.key === 'trees' ? 'Wald ' : s.key === 'day' ? 'Tag ' : s.key === 'night' ? 'Nacht ' : '') +
         valueName(s, settings?.[s.key] ?? s.standard)).join(' · ');
+const describeDefense = (settings) =>
+    kDefenseSettings.map((s) => `${s.label} ${valueName(s, settings?.[s.key] ?? s.standard)}`).join(' · ');
+export const modeName = (settings) => kModeSetting.levels[settings?.mode ?? 0];
 
 // So würde der Server aufgerufen – zur Orientierung, gestartet wird mit den geprüften Werten des Backends
 function previewCommand(form) {
     const args = ['best3dgame_server', '--world', form.world || 'NAME', '--port', form.port, '--max-players', form.maxPlayers];
     if (form.newWorld) {
         args.push('--seed', form.seed.trim() || '<zufällig>');
-        for (const s of kWorldSettings) args.push(`--${s.key}`, settingOf(form, s));
+        for (const s of kWorldSettings)
+            if (!s.defense || isDefense(form.settings)) args.push(`--${s.key}`, settingOf(form, s));
     }
     if (form.name.trim()) args.push('--name', form.name.trim());
     return args.map((a) => (/[\s"]/.test(String(a)) ? `"${a}"` : a)).join(' ');
@@ -72,6 +81,33 @@ export default function ServerForm({ form, setForm, worlds, state }) {
 
     const stop = () => postJson('/api/stop').catch((err) => setError(err.message));
     const save = () => sendCommand('save').catch((err) => setError(err.message));
+    // Eine Auswahlzeile bzw. Minutenfeld einer Welteinstellung
+    const settingField = (s) => (
+        <label key={s.key} className="field">
+            <span>{s.label}</span>
+            {s.minutes ? (
+                <input
+                    type="number"
+                    min={5}
+                    max={720}
+                    step={5}
+                    value={settingOf(form, s)}
+                    onChange={(e) => update({ settings: { ...form.settings, [s.key]: Number(e.target.value) } })}
+                />
+            ) : (
+                <select
+                    value={settingOf(form, s)}
+                    onChange={(e) => update({ settings: { ...form.settings, [s.key]: Number(e.target.value) } })}
+                >
+                    {s.levels.map((name, level) => (
+                        <option key={level} value={level}>
+                            {name}
+                        </option>
+                    ))}
+                </select>
+            )}
+        </label>
+    );
     const portOutsideRange = Number(form.port) < 8172 || Number(form.port) > 8191;
 
     return (
@@ -123,43 +159,37 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                                 />
                             </label>
                         </div>
-                        <div className="row wrap">
-                            {kWorldSettings.map((s) => (
-                                <label key={s.key} className="field">
-                                    <span>{s.label}</span>
-                                    {s.minutes ? (
-                                        <input
-                                            type="number"
-                                            min={5}
-                                            max={720}
-                                            step={5}
-                                            value={settingOf(form, s)}
-                                            onChange={(e) =>
-                                                update({ settings: { ...form.settings, [s.key]: Number(e.target.value) } })
-                                            }
-                                        />
-                                    ) : (
-                                    <select
-                                        value={settingOf(form, s)}
-                                        onChange={(e) =>
-                                            update({ settings: { ...form.settings, [s.key]: Number(e.target.value) } })
-                                        }
+                        <div className="field">
+                            <span>Spielmodus</span>
+                            <div className="segments">
+                                {kModeSetting.levels.map((name, level) => (
+                                    <button
+                                        key={level}
+                                        type="button"
+                                        className={settingOf(form, kModeSetting) === level ? 'segment active' : 'segment'}
+                                        onClick={() => update({ settings: { ...form.settings, mode: level } })}
                                     >
-                                        {s.levels.map((name, level) => (
-                                            <option key={level} value={level}>
-                                                {name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    )}
-                                </label>
-                            ))}
+                                        {name}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
+                        {isDefense(form.settings) && (
+                            <>
+                                <h3 className="group">Verteidigung</h3>
+                                <div className="row wrap">{kDefenseSettings.map(settingField)}</div>
+                            </>
+                        )}
+                        <h3 className="group">Gelände und Wetter</h3>
+                        <div className="row wrap">{kTerrainSettings.map(settingField)}</div>
                         </>
                     ) : (
                         selected && (
                             <p className="hint">
                                 Seed {selected.seed} · {selected.players} Spielstände · angelegt {selected.created || '?'}
+                                <br />
+                                <strong>{modeName(selected.settings)}</strong>
+                                {isDefense(selected.settings) && <> · {describeDefense(selected.settings)}</>}
                                 <br />
                                 {describeSettings(selected.settings)}
                             </p>
