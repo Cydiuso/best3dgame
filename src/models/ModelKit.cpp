@@ -83,8 +83,8 @@ void flashVertices(MeshData& mesh, size_t first) {
         Vec3& c = mesh.vertices[v].color;
         const float material = std::floor(c.x / 2.0f);
         const Vec3 base{c.x - 2.0f * material, c.y, c.z};
-        // Halb zum warmen Weiß, etwas gedämpft: klar ein Aufblitzen, aber nicht grell (die Fläche ist unbeleuchtet)
-        const Vec3 lit = (base + (Vec3{1.0f, 0.93f, 0.8f} - base) * 0.5f) * 0.75f;
+        // Rot aufblitzen (Farben linear): größtenteils Rot, ein Rest der eigenen Farbe hält die Form lesbar
+        const Vec3 lit = base * 0.25f + Vec3{0.85f, 0.06f, 0.04f} * 0.75f;
         c = {lit.x + 2.0f * kGlowMaterial, lit.y, lit.z};
     }
 }
