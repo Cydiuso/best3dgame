@@ -309,6 +309,11 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
             }
         }
         float along = 0; // m entlang der Mitte
+        // Zufluss (endet im Wasser eines anderen Flusses): Weißwasser läuft auf den letzten 8 m aus, sonst endete es als
+        // gerade Kante im anderen Fluss
+        float length = 0;
+        for (size_t i = 0; i + 1 < nodes.size(); ++i) length += std::hypot(nodes[i + 1].x - nodes[i].x, nodes[i + 1].z - nodes[i].z);
+        const bool tributary = water_.insideOtherWater(nodes.back().x, nodes.back().z, &river, false, 0.0f);
         int previousRow = -1; // erster Index der letzten Reihe, -1 = keine (Lücke)
         for (size_t i = 0; i + 1 < nodes.size(); ++i) {
             const RiverNode &a = nodes[i], &b = nodes[i + 1];
@@ -347,6 +352,7 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
                     // wird im Shader verworfen (normal.y = 0): Wasser schreibt keine Tiefe, zwei Flächen übereinander
                     // ergäben sonst Kanten
                     float keep = 1.0f + unrest, foam = rapid;
+                    if (tributary) foam *= smoothstep(0.0f, 8.0f, length - along);
                     float lakeLevel = 0;
                     const float shore = water_.lakeShore(x, z, lakeLevel);
                     if (shore < WaterSystem::kMouthCalm) {

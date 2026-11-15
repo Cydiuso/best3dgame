@@ -294,6 +294,31 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                 n.level = floor + (n.level - floor) * smoothstep(0.0f, kMouthCalm, fromEnd);
             }
         }
+        // Im Böschungsbereich des Hauptflusses darf der Spiegel nie über dessen Böschung liegen: die senkt das Gelände
+        // dort ab, und der Rand des Wasserbands (reicht über das Bett hinaus) stünde sonst frei in der Luft
+        if (targetRiver && arrived) {
+            const River& main = *targetRiver;
+            const float reach = main.bankReach();
+            for (RiverNode& n : river.nodes) {
+                float best = 1.0e9f, mainLevel = 0, mainWidth = 0;
+                for (size_t k = 0; k + 1 < main.nodes.size(); ++k) {
+                    const RiverNode &a = main.nodes[k], &b = main.nodes[k + 1];
+                    const float ex = b.x - a.x, ez = b.z - a.z, len2 = ex * ex + ez * ez;
+                    const float t = len2 > 0 ? std::clamp(((n.x - a.x) * ex + (n.z - a.z) * ez) / len2, 0.0f, 1.0f) : 0.0f;
+                    const float d = std::hypot(n.x - a.x - ex * t, n.z - a.z - ez * t);
+                    if (d < best) {
+                        best = d;
+                        mainLevel = lerpf(a.level, b.level, t);
+                        mainWidth = lerpf(a.width, b.width, t);
+                    }
+                }
+                if (best >= reach) continue;
+                const float bank = mainLevel + 0.25f + std::max(0.0f, best - bedHalfWidth(mainWidth)) * 0.55f;
+                n.level = std::min(n.level, bank - 0.15f);
+            }
+            for (size_t i = 1; i < river.nodes.size(); ++i) // fällt weiter nie an
+                river.nodes[i].level = std::max(std::min(river.nodes[i].level, river.nodes[i - 1].level), floor);
+        }
         // Mündung in einen See: auf den letzten kMouthCalm m legt sich der Spiegel auf den des Sees (in den Daten, nicht
         // nur im Wassernetz – sonst läge das Bett im Gelände höher als das Wasser). Fällt weiter nie an: Spiegel und
         // Abstand nehmen beide zum See hin ab
