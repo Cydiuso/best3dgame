@@ -16,6 +16,7 @@ layout(location = 3) flat out vec3 vAlbedo;
 layout(location = 4) out float vFog;
 layout(location = 5) out float vFade;       // 0..1: Einblenden nach dem echten Baum (Rastermuster)
 layout(location = 6) out float vSunSide;    // -1..1: auf welcher Seite des Bildes die Sonne steht
+layout(location = 7) out vec3 vTransmit;   // Gegenlicht durch die Krone (schon mit Farbe)
 
 // Muss zu TreeRenderer::kFarStart passen
 const float kFarStart = 300.0, kFarBand = 40.0, kFarEnd = 2600.0;
@@ -38,7 +39,7 @@ void main() {
     vec3 world = foot + right * (c.x * inParams.x) + vec3(0.0, c.y * height, 0.0);
 
     int species = int(inParams.y + 0.5);
-    vec3 albedo = species == 2 ? vec3(0.028, 0.075, 0.042)
+    vec3 albedo = species == 2 ? vec3(0.034, 0.088, 0.046)
                 : species == 3 ? vec3(0.055, 0.115, 0.035)
                 : species == 1 ? vec3(0.095, 0.20, 0.035)
                                : vec3(0.055, 0.15, 0.026);   // wie leaves.frag
@@ -48,6 +49,10 @@ void main() {
     vSpecies = species;
     // Kronen werden von oben und von der Sonne beschienen; ohne Schatten (so weit reichen die Shadow Maps nicht)
     vLight = ambientLight(vec3(0.0, 1.0, 0.0)) * 0.9 + kSunColor * 0.75 * max(scene.sunDir.y, 0.0);
+    // Gegenlicht durch die Blätter, wie leaves.frag (dort im Mittel über die Krone etwa so stark); nicht mal Grundfarbe
+    float againstSun = pow(max(dot(normalize(world - scene.cameraPosTime.xyz), scene.sunDir.xyz), 0.0), 2.0);
+    vec3 transColor = species >= 2 ? vec3(0.07, 0.13, 0.03) : vec3(0.17, 0.30, 0.04);
+    vTransmit = transColor * kSunColor * againstSun * 0.55;
     vAlbedo = albedo;
     vFog = fogAmount(world);
     vFade = fade;

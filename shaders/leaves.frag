@@ -31,7 +31,7 @@ void main() {
     float exposure = clamp(vColor.b - 2.0 * float(kind + 8), 0.0, 1.0);
 
     Leaf leaf = leafPattern(kind, uv, pixelUv);
-    vec3 albedo = kind == kSpruce ? vec3(0.028, 0.075, 0.042)
+    vec3 albedo = kind == kSpruce ? vec3(0.034, 0.088, 0.046)
                 : kind == kPine   ? vec3(0.055, 0.115, 0.035)
                 : kind == kBirch  ? vec3(0.095, 0.20, 0.035)
                                   : vec3(0.055, 0.15, 0.026);
@@ -49,10 +49,22 @@ void main() {
     // Sonnenlicht: mit Raytracing echter Schatten (größerer Mindestabstand, weil der Wind das Blatt gegenüber
     // der Schattengeometrie verschiebt), sonst Abschätzung über die Lage in der Krone
     float sun = kSunShadows ? vSun * mix(0.6, 1.0, exposure) : exposure * exposure * vSun; // vSun ohne RT immer 1
-    vec3 col = albedo * (ambient * mix(0.35, 1.0, exposure) + kSunColor * 1.3 * diffuse * sun);
-    // Gegenlicht scheint durch die Blätter
-    float back = pow(max(dot(-v, l), 0.0), 4.0);
-    col += albedo * vec3(1.1, 1.25, 0.5) * kSunColor * back * 0.8 * exposure * mix(0.35, 1.0, sun);
+    vec3 col = albedo * (ambient * mix(0.45, 1.0, exposure) + kSunColor * 1.3 * diffuse * sun);
+    // Licht durch das Blatt (Transmission, stilisiert): Blätter sind dünn, ein von hinten beschienenes Blatt leuchtet
+    // gelbgrün. Zwei Anteile:
+    // - through: die Rückseite zeigt zur Sonne (unabhängig vom Blick) – Kronen sind keine massiven Körper, auch die
+    //   Schattenseite bekommt etwas Licht durch die Blätter davor
+    // - forward: man schaut gegen die Sonne – dann leuchtet die ganze Krone am Rand und in Lücken (Vorwärtsstreuung)
+    // Nadeln sind dicker und dichter gepackt als Blätter: lassen weniger durch. Im Kroneninneren (exposure klein) kommt
+    // weniger an, und hinter beschatteten Teilen der Krone nur ein Rest
+    // Durchgelassenes Licht ist heller und gelber als das zurückgeworfene (Chlorophyll filtert Rot und Blau stärker
+    // als Grün), daher eine eigene Farbe statt der Grundfarbe; Bäume mit gelblicher Tönung auch hier gelblicher
+    vec3 transColor = (kind == kSpruce || kind == kPine) ? vec3(0.07, 0.13, 0.03) : vec3(0.17, 0.30, 0.04);
+    transColor *= mix(vec3(0.85, 0.9, 0.9), vec3(1.2, 1.1, 0.7), tint);
+    float through = max(dot(-n, l), 0.0);
+    float forward = pow(max(dot(-v, l), 0.0), 2.0);
+    float transmitted = (through * 0.35 + forward) * mix(0.3, 1.0, exposure) * mix(0.35, 1.0, sun);
+    col += transColor * kSunColor * transmitted;
     // leichter Glanz
     col += kSunColor * pow(max(dot(n, normalize(l + v)), 0.0), 24.0) * 0.05 * sun;
     col *= leaf.shade;
