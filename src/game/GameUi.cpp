@@ -693,7 +693,7 @@ void Game::drawDebugPanel() {
 
     const float pw = 270 * s, m = 10 * s, rowH = 24 * s, sliderH = 40 * s, gap = 5 * s;
     const float px = W - pw - 12 * s, py = 56 * s, x = px + m, w = pw - 2 * m;
-    const float ph = m + Overlay::lineHeight(s) + 8 * s + 5 * (sliderH + gap) + 6 * (rowH + gap) + Overlay::lineHeight(s) + m;
+    const float ph = m + Overlay::lineHeight(s) + 8 * s + 5 * (sliderH + gap) + 7 * (rowH + gap) + Overlay::lineHeight(s) + m;
     panel(o, px, py, pw, ph, s);
     float cy = py + m;
     o.text(x, cy, "Debug", UiColor::kAccent, s, true, FontStyle::Bold);
@@ -744,6 +744,9 @@ void Game::drawDebugPanel() {
     const bool ambience = ui_.choice("Ambiente", showAmbience_ ? std::format("an ({})", particles_.size()) : "aus",
                                      x, cy, w, rowH);
     cy += rowH + gap;
+    static constexpr const char* kWaterViews[] = {"normal", "Fresnel", "Normalen", "nur Spiegelung", "SSR/Probe"};
+    const bool water = ui_.choice("Wasser", kWaterViews[waterView_], x, cy, w, rowH);
+    cy += rowH + gap;
     o.text(x, cy, std::format("Tag {:.0f} min, Nacht {:.0f} min, Mond +{:.0f} %/Nacht", kDaySeconds / 60.0f,
                               kNightSeconds / 60.0f, kMoonStepPerNight * 100.0f),
            UiColor::kTextDim, s * 0.85f);
@@ -764,6 +767,10 @@ void Game::drawDebugPanel() {
     if (camera) toggleCameraInfo();
     if (fly) toggleFlying();
     if (ambience) showAmbience_ = !showAmbience_;
+    if (water) {
+        waterView_ = (waterView_ + 1) % 5;
+        renderer_.setWaterView(waterView_);
+    }
 }
 
 // ---------------------------------------------------------------------------

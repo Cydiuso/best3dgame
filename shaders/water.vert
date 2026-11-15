@@ -15,7 +15,7 @@ layout(location = 1) out vec3 vNormal;
 layout(location = 2) out vec3 vColor;
 
 void main() {
-    WaterWaves w = waterWaves(inPosition.xz, inColor.gb, scene.cameraPosTime.w, 0.75);
+    WaterWaves w = waterWaves(inPosition.xz, inColor.gb, scene.cameraPosTime.w, 0.75, 0.0);
     float shore = mix(0.3, 1.0, smoothstep(0.0, 0.6, inColor.r));
     vec3 lift = vec3(w.shift.x, w.height, w.shift.y) * shore;
     vec3 p = inPosition + lift;

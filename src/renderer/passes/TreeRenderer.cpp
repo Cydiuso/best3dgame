@@ -286,7 +286,10 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
         const float farFade = pass == TreePass::Main && !motion ? 1.0f - smoothstep(kFarStart, kMaxDistance, dist) : 1.0f;
         if (farFade <= 0.0f) continue;
 
-        const float share = 1.0f - std::clamp((dist - (kLodDistance - kLodBand * 0.5f)) / kLodBand, 0.0f, 1.0f);
+        float share = 1.0f - std::clamp((dist - (kLodDistance - kLodBand * 0.5f)) / kLodBand, 0.0f, 1.0f);
+        // Probe: ohne Überblenden (lodKeep wählt per Pixelmuster) – in der niedrig aufgelösten Würfelseite würde das
+        // Muster zu Blöcken, die das Wasser vergrößert spiegelt. Die Probe steht still, ein harter Wechsel fällt nicht auf
+        if (pass == TreePass::Probe) share = share >= 0.5f ? 1.0f : 0.0f;
         auto add = [&](Part part, float tilt, float fade) {
             TreeInstance inst{{t.x, t.y, t.z}, t.rotation, scale, t.tint, 0.0f, share * fade,
                               tilt, motion ? motion->tiltYaw : 0.0f, m.cutHeight};

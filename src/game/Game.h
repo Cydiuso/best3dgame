@@ -63,6 +63,7 @@ struct GameOptions {
     int         npcs = -1;          // --stop-npcs (1) / --run-npcs (0): Debug-Schalter "NPC anhalten" zu Beginn so
                                     // setzen; -1 = wie er ist (Standard: angehalten)
     bool        ambience = true;    // --no-ambience: Atmosphäre aus (Debug-Leiste "Ambiente")
+    int         waterView = 0;      // --water-view 0..3: Wasser normal / Fresnel / Normalen / nur Spiegelung
     bool        grass = true;       // --no-grass: kein Gras (Bodentexturen prüfen)
     bool        walk = false;       // --walk: stur geradeaus laufen (Kollisionstests)
     std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
@@ -299,6 +300,7 @@ private:
     Ambience            ambience_;               // Nebel, Laub, Vögel, Insekten (reine Optik, Ambience.h)
     std::vector<ParticleInstance> particles_;    // Teilchen dieses Frames
     bool                showAmbience_ = true;     // Debug-Leiste: Atmosphäre zeigen
+    int                 waterView_ = 0;           // Debug-Leiste "Wasser": Ansicht (Renderer::setWaterView)
     uint32_t            forestShown_ = 0; // forest_.revision(), mit dem treeFx_ zuletzt abgeglichen wurde
     float               swing_ = -1;  // s seit Beginn des eigenen Axthiebs, < 0: keiner
     int                 swingTarget_ = -1;

@@ -157,6 +157,9 @@ public:
 
     LightShafts lightShafts() const { return shafts_; }
     void        setLightShafts(LightShafts level) { shafts_ = level; } // wirkt ab dem nächsten Frame
+    // Debug: was das Wasser zeigt – 0 normal, 1 nur Fresnel (grau), 2 Normalen (Farbe), 3 nur Spiegelung,
+    // 4 SSR-Sicherheit (grün = SSR, rot = Probe/Himmel)
+    void        setWaterView(int view) { waterView_ = view; }
 
     int validationErrorCount() const { return ctx_.validationErrorCount(); }
 
@@ -236,6 +239,7 @@ private:
     Reflections      reflections_ = Reflections::High;
     CloudQuality     cloudQuality_ = CloudQuality::Medium;
     LightShafts      shafts_ = LightShafts::Simple;
+    int              waterView_ = 0; // setWaterView
     ReflectionProbe  probe_;
     float            probeMotionSignature_ = 0; // Summe der Bewegungen am Teich im letzten Frame
     uint32_t         probeFrame_ = 0;           // zählt Frames: bei Dauer-Aktualisierung nur jedes dritte

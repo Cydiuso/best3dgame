@@ -35,6 +35,8 @@
 //   --chop                ständig mit der Axt zuschlagen (Tests des Bäumefällens)
 //   --attack              zum nächsten Gegner drehen und ihn ständig angreifen (Tests des Kampfs)
 //   --no-ambience         ohne Atmosphäre (Nebel, Laub, Vögel, Insekten) – zum Vergleichen der Leistung
+//   --water-view N        Debug: Wasser zeigt 0 normal, 1 nur Fresnel, 2 Normalen, 3 nur Spiegelung,
+//                         4 SSR-Sicherheit (grün SSR, rot Probe/Himmel)
 //   --no-grass            ohne Gras (Bodentexturen prüfen)
 //   --stop-npcs           Debug-Schalter "NPC anhalten" zu Beginn einschalten (Standard, z. B. falls online aus)
 //   --run-npcs            NPC zu Beginn laufen lassen (sonst steht er still; wie F9)
@@ -136,6 +138,8 @@ int main() {
             options.npcs = 1;
         } else if (strcmp(a, "--run-npcs") == 0) {
             options.npcs = 0;
+        } else if (strcmp(a, "--water-view") == 0) {
+            options.waterView = atoi(arg(++i));
         } else if (strcmp(a, "--no-ambience") == 0) {
             options.ambience = false;
         } else if (strcmp(a, "--no-grass") == 0) {

@@ -48,6 +48,10 @@ vec3 probeReflection(vec3 origin, vec3 dir) {
     vec3 fromCenter = origin - uProbeData.centerRadius.xyz;
     float t = 0.0, stepLen = kFirstStep, prevT = 0.0;
     bool wasBehind = false;
+    // Knappster Fehlschuss: streift der Strahl flach über eine Fläche (fernes Ufer), entschied sonst je Texel der
+    // Probe-Tiefe hart "getroffen" oder "Himmel" – das gab ein Muster aus Blöcken. Statt dessen weich überblenden.
+    vec3 nearColor = vec3(0.0);
+    float nearGap = 1e9, nearTol = 1.0;
     for (int i = 0; i < kSteps; ++i) {
         prevT = t;
         t += stepLen;
@@ -70,14 +74,30 @@ vec3 probeReflection(vec3 origin, vec3 dir) {
         // Stamm vorbei durch diesen "Schatten", springt die Tiefe dort, und das darf kein zweiter Stamm werden.
         vec3 q = fromCenter + dir * hi;
         float gap = length(q) - probeDistance(q);
-        if (gap > 0.25 + 0.01 * length(q)) continue;
-        return textureLod(uProbe, q, 0.0).rgb;
+        float tolerance = 0.25 + 0.01 * length(q);
+        if (gap <= tolerance) return textureLod(uProbe, q, 0.0).rgb;
+        if (gap < nearGap) {
+            nearGap = gap;
+            nearTol = tolerance;
+            nearColor = textureLod(uProbe, q, 0.0).rgb;
+        }
     }
     // Nichts getroffen: der Strahl fliegt in den Himmel oder zu sehr Fernem. Die Probe sieht in Richtung dir aber
     // evtl. etwas Nahes (einen Stamm, an dem der Strahl vorbeigelaufen ist) – das wäre ein verschobenes Doppelbild.
     // Nur verwenden, was weiter weg ist, als der Strahl gelaufen ist; sonst Himmel.
-    if (probeDistance(dir) > t) return textureLod(uProbe, dir, 0.0).rgb;
-    return grade(skyColor(dir));
+    // Ob die Probe in Richtung dir etwas Fernes sieht, an vier um etwa einen Texel versetzten Richtungen abfragen
+    // und den Anteil nehmen: die Tiefe ist ungefiltert, ein einzelner Test schaltete je Texel hart um (Blöcke an
+    // durchbrochenem Laub)
+    vec3 side = normalize(cross(dir, abs(dir.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+    vec3 up2 = cross(dir, side);
+    const float kTexel = 2.0 / 512.0; // ReflectionProbe::kSize
+    float far = 0.0;
+    for (int k = 0; k < 4; ++k) {
+        vec2 o = vec2(k & 1, k >> 1) * 2.0 - 1.0;
+        far += probeDistance(dir + (side * o.x + up2 * o.y) * kTexel) > t ? 0.25 : 0.0;
+    }
+    vec3 miss = mix(grade(skyColor(dir)), textureLod(uProbe, dir, 0.0).rgb, far);
+    return mix(nearColor, miss, smoothstep(nearTol, nearTol * 6.0, nearGap));
 }
 
 // Wert aus dem Tiefenpuffer -> Abstand entlang der Blickachse (m); passt zu perspectiveVk in src/math/Math.h
@@ -91,7 +111,7 @@ float viewDepth(float d) {
 // prüft, ob er hinter dem dort Gezeichneten liegt. dir ist schon von den Wellen gekippt – derselbe Strahl wie für die
 // Probe, damit beide Spiegelungen sich gleich bewegen. Liefert die gespiegelte Farbe, in .a die Sicherheit 0..1
 // (0 = nichts getroffen oder Strahl verlässt das Bild -> Probe nehmen).
-vec4 traceReflection(vec3 origin, vec3 dir) {
+vec4 traceReflection(vec3 origin, vec3 dir, float blur) {
     const int   kSteps = 28;
     const float kFirstStep = 0.25; // m
     const float kGrowth = 1.16;    // Schritte werden länger: nah fein, fern grob (bis ~60 m)
@@ -100,6 +120,7 @@ vec4 traceReflection(vec3 origin, vec3 dir) {
     const float originDepth = (scene.viewProj * vec4(origin, 1.0)).w;
     float t = 0.0, stepLen = kFirstStep;
     float prevT = 0.0, prevDepth = originDepth;
+    bool blocked = false; // der Strahl lief hinter Vordergrund (Laub, Stamm) vorbei – dort kennt das Bild nichts
     for (int i = 0; i < kSteps; ++i) {
         prevT = t;
         t += stepLen;
@@ -115,7 +136,11 @@ vec4 traceReflection(vec3 origin, vec3 dir) {
         // Bild nicht kennt
         float thickness = max(clip.w - prevDepth, 0.0) * 1.5 + 0.3;
         prevDepth = clip.w;
+        if (surface < originDepth - 0.5 && behind > 0.0) blocked = true;
         if (behind <= 0.0 || behind > thickness || surface < originDepth - 0.5) continue;
+        // Wie sicher der Treffer ist: knapp an der Grenze der Dicke (der Strahl könnte hinter dem Gegenstand
+        // vorbeilaufen) weniger – so geht SSR dort weich in die Probe über statt hart umzuschalten
+        float sureDepth = 1.0 - smoothstep(0.5, 1.0, behind / thickness);
 
         // Genauer eingrenzen: Halbierung zwischen letztem Punkt davor und diesem dahinter. Vordergrund zählt auch
         // hier nicht als Fläche, sonst landet die Suche an Blatträndern vor dem Wasser.
@@ -133,18 +158,37 @@ vec4 traceReflection(vec3 origin, vec3 dir) {
         // Zum Bildrand hin und bei den letzten (weitesten) Schritten weich in die Probe übergehen, damit keine
         // Kante sichtbar wird
         vec2 edge = min(uv, 1.0 - uv);
-        float confidence = smoothstep(0.0, 0.06, min(edge.x, edge.y))
+        float confidence = sureDepth * smoothstep(0.0, 0.06, min(edge.x, edge.y))
                          * (1.0 - smoothstep(0.75, 1.0, float(i) / float(kSteps)));
-        return vec4(textureLod(uSceneColor, uv, 0.0).rgb, confidence);
+        // In der Ferne über ein paar Pixel mitteln (blur = Pixel): flach angeschaut fallen viele Pixel des gespiegelten
+        // Bildes auf ein Wasserpixel – ein einzelner Zugriff träfe mal Laub, mal eine Lücke zum Himmel (Flimmern)
+        vec3 color = textureLod(uSceneColor, uv, 0.0).rgb;
+        if (blur > 0.25) {
+            // senkrecht weiter als waagrecht: Spiegelbilder auf bewegtem Wasser sind in die Länge gezogen
+            vec2 px = blur * vec2(0.5, 1.6) / vec2(textureSize(uSceneColor, 0));
+            color = 0.25 * color + 0.1875 * (textureLod(uSceneColor, uv + vec2(px.x, px.y), 0.0).rgb +
+                                             textureLod(uSceneColor, uv + vec2(-px.x, px.y), 0.0).rgb +
+                                             textureLod(uSceneColor, uv + vec2(px.x, -px.y), 0.0).rgb +
+                                             textureLod(uSceneColor, uv + vec2(-px.x, -px.y), 0.0).rgb);
+        }
+        return vec4(color, confidence);
     }
-    return vec4(0.0);
+    // Kein Treffer: a = -1 heißt "vom Vordergrund verdeckt" (dann ist die Probe nur eine Näherung, water main)
+    return vec4(0.0, 0.0, 0.0, blocked ? -1.0 : 0.0);
 }
 
-// Animierte Wellenhöhe aus mehreren wandernden Rauschschichten
-float waveHeight(vec2 p, float t) {
-    return valueNoise(p * 0.9 + vec2(t * 0.35, t * 0.22)) * 0.6
-         + valueNoise(p * 2.3 - vec2(t * 0.28, -t * 0.40)) * 0.3
-         + valueNoise(p * 5.1 + vec2(-t * 0.50, t * 0.30)) * 0.1;
+// Unregelmäßiges Kräuseln: drei Rauschschichten unterschiedlicher Größe, die in verschiedene Richtungen treiben (wie
+// mehrere übereinandergelegte, bewegte Normal-Maps) – die Überlagerung ergibt keine gleichförmigen Bänder. Die
+// Schichten sind gegen den Wind gedreht (wind = Windrichtung). footprint (m pro Pixel): Schichten, die feiner als
+// einige Pixel sind, blenden aus (sonst flimmern sie in der Ferne)
+float waveHeight(vec2 p, float t, float footprint, vec2 wind) {
+    vec3 keep = smoothstep(vec3(3.0), vec3(8.0), vec3(1.0 / 0.9, 1.0 / 2.3, 1.0 / 5.1) / max(footprint, 1e-4));
+    vec2 w1 = wind, w2 = vec2(0.8 * wind.x - 0.6 * wind.y, 0.6 * wind.x + 0.8 * wind.y), w3 = vec2(-wind.y, wind.x);
+    // dazu eine große, langsame Schicht (~4 m, quer zum Wind treibend): sanftes Wogen unter dem Kräuseln
+    return valueNoise(p * 0.25 - w3 * (t * 0.10) + 41.0) * 0.6
+         + valueNoise(p * 0.9 - w1 * (t * 0.40)) * 0.55 * keep.x
+         + valueNoise(p * 2.3 - w2 * (t * 0.55) + 13.0) * 0.30 * keep.y
+         + valueNoise(p * 5.1 - w3 * (t * 0.45) + 29.0) * 0.15 * keep.z;
 }
 
 void main() {
@@ -152,49 +196,126 @@ void main() {
     vec2 p = vWorld.xz;
 
     // Normale aus dem Gefälle: feines Kräuseln (immer etwas, bei Wind schwächer gegen die Windwellen) und Windwellen
+    // Breite eines Pixels auf dem Wasser (m), die gröbere Richtung: flach angeschaut ist sie in der Tiefe lang
+    float footprint = max(length(dFdx(vWorld)), length(dFdy(vWorld)));
     const float e = 0.05;
-    float h0 = waveHeight(p, t);
-    float hx = waveHeight(p + vec2(e, 0.0), t);
-    float hz = waveHeight(p + vec2(0.0, e), t);
+    vec2 windHere = windDir(p);
+    float h0 = waveHeight(p, t, footprint, windHere);
+    float hx = waveHeight(p + vec2(e, 0.0), t, footprint, windHere);
+    float hz = waveHeight(p + vec2(0.0, e), t, footprint, windHere);
     // Windwellen (waterwaves.glsl): alle Züge, auch die kurzen, die das Gitter in water.vert nicht heben kann. p ist
     // schon verschoben; die Phasen aus der Lage vor dem Verschieben, wie im Vertex-Shader
     float local = windLocal(p);
-    WaterWaves waves = waterWaves(p, vColor.gb, t, 0.0);
+    WaterWaves waves = waterWaves(p, vColor.gb, t, 0.0, footprint);
     // Wassertiefe (m, aus dem Gitter samt Welle): 0 an der Wasserlinie, darunter das Ufer
     float depthM = vColor.r;
     float deep = smoothstep(0.0, 0.8, depthM); // 0 flach .. 1 tief
-    vec2 wave = waves.grad * mix(0.35, 1.0, deep);
+    vec2 wave = waves.grad * mix(0.35, 1.0, deep) * 0.3; // gerichtete Züge nur noch leicht (sonst Bänder) // gerichtete Züge zurückhaltend, das Kräuseln führt
     // Flaute: fast glatt (Spiegel), Brise: Kräuseln wie früher, starker Wind: die Windwellen übernehmen
-    float ripple = 0.25 * mix(0.35, 1.0, smoothstep(0.0, 0.3, local)) * (1.0 - 0.5 * smoothstep(0.4, 1.2, local));
-    vec3 n = normalize(vec3(-(hx - h0) / e * ripple - wave.x, 1.0, -(hz - h0) / e * ripple - wave.y));
+    // (insgesamt ein Viertel schwächer als zuvor: ruhiger Teich)
+    float ripple = 0.225 * mix(0.3, 1.0, smoothstep(0.0, 0.3, local)) * (1.0 + 0.4 * smoothstep(0.3, 1.2, local));
+    // In der Ferne die Normale etwas glätten: ein Pixel deckt dort viele Wellen ab. Ganz ohne zeigen bei flachem Blick
+    // einzelne zur Kamera geneigte Wellenflanken dunkles Wasser statt Spiegelung (Flecken); zu viel macht einen Spiegel
+    float distant = smoothstep(0.01, 0.08, footprint);
+    float calm = 1.0 - 0.25 * distant;
+    vec3 n = normalize(vec3((-(hx - h0) / e * ripple - wave.x) * calm, 1.0, (-(hz - h0) / e * ripple - wave.y) * calm));
 
     vec3 toCamera = scene.cameraPosTime.xyz - vWorld;
     vec3 v = normalize(toCamera);
     vec3 r = reflect(-v, n);
     r.y = abs(r.y);
 
-    // Flach am Rand grünlich-trüb, in der Mitte dunkel
-    vec3 body = mix(vec3(0.07, 0.14, 0.08), vec3(0.015, 0.05, 0.05), deep);
+    // Licht, das das Wasser selbst zurückstreut (Schwebstoffe): Farbe, die eine sehr dicke Schicht annimmt. Klarer
+    // Waldteich: grün bis türkis. Wie viel davon man sieht, sagt die Lichtschwächung unten (Beer-Lambert)
+    // Trüber Waldteich: Schwebteilchen streuen das Licht zurück – grün-bräunlich, etwas heller als klares Wasser
+    vec3 body = vec3(0.042, 0.068, 0.048);
     // Die Eigenfarbe ist Licht aus dem Wasser: so hell wie das Licht ringsum (Mittag = 1, nachts deutlich dunkler)
     float lightLevel = dot(light.ambientSky.rgb, vec3(1.0 / 3.0)) / 0.383 * 0.7 + dot(kSunColor, vec3(1.0 / 3.0)) / 0.85 * 0.3;
     body *= lightLevel;
 
-    // Spiegelung, stärker bei flachem Blickwinkel (Fresnel)
-    float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+    // Spiegelung, stärker bei flachem Blickwinkel (Fresnel, Schlick, F0 = 0,02: Wasser ist ein Dielektrikum). Aus einer
+    // halb geglätteten Normale: bei flachem Blick reagiert Fresnel extrem auf kleine Neigungen – jede zur Kamera
+    // gekippte Welle sprang auf fast volle Spiegelung des hellen Horizonts (silbrig wie Quecksilber). Ein Pixel sieht
+    // im Mittel viele kleine Wellen, also eher den Wert der mittleren Fläche (Debug-Ansicht "Fresnel")
+    vec3 nFresnel = normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.5));
+    float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(nFresnel, v), 0.0), 5.0);
+    // In der Ferne kein glatter Spiegel: Streifen unterschiedlicher Rauheit, längs zum Wind gestreckt und mit ihm
+    // ziehend (wie auf Seen). Rauere Streifen spiegeln matter. Mehrere Meter groß – flimmert nicht
+    {
+        vec2 along = windDir(p), across = vec2(-along.y, along.x);
+        vec2 s = vec2(dot(vColor.gb, along) / 9.0, dot(vColor.gb, across) / 3.0) - vec2(t * 0.12, 0.0);
+        float lanes = valueNoise(s) * 0.65 + valueNoise(s * 2.3 + 5.0) * 0.35;
+        float rough = distant * smoothstep(0.05, 0.5, local) * smoothstep(0.3, 0.75, lanes);
+        fresnel *= 1.0 - 0.45 * rough;
+    }
     // Für SSR und Probe derselbe Strahl, gespiegelt an einer beruhigten Welle (ein Viertel) – mit der vollen
     // Welle träfen benachbarte Pixel ganz verschiedene Stellen und das Ufer zerfaserte
     // Raues Wasser (starker Wind) bricht das Spiegelbild stärker
-    vec3 waveDir = reflect(-v, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.25 + 0.1 * smoothstep(0.4, 1.3, local))));
+    // In der Ferne weniger: dort springt der Strahl sonst von Pixel zu Pixel zwischen "trifft Baum" und "trifft
+    // Himmel", und das Spiegelbild bekommt zackige, flimmernde Ränder
+    float tilt = (0.065 + 0.03 * smoothstep(0.4, 1.3, local)) * (1.0 - 0.4 * smoothstep(0.015, 0.1, footprint));
+    // Eigene, glattere Normale für die Richtung der Spiegelung: nur die großen Schichten (so, als wäre ein Pixel 15 cm
+    // breit – die feinen fallen dann heraus). Die feinen Details zeigen sich im Licht und im Fresnel, verbiegen aber das
+    // Spiegelbild nicht: sonst schlängelten sich Stämme im Wasser statt ruhig verzerrt zu werden
+    float coarse = max(footprint, 0.15);
+    float g0 = waveHeight(p, t, coarse, windHere);
+    float gx = waveHeight(p + vec2(0.1, 0.0), t, coarse, windHere);
+    float gz = waveHeight(p + vec2(0.0, 0.1), t, coarse, windHere);
+    vec2 coarseWave = waterWaves(p, vColor.gb, t, 0.0, coarse).grad * mix(0.35, 1.0, deep) * 0.3;
+    vec3 nMirror = normalize(vec3(-(gx - g0) / 0.1 * ripple - coarseWave.x, 1.0, -(gz - g0) / 0.1 * ripple - coarseWave.y));
+    vec3 tilted = mix(vec3(0.0, 1.0, 0.0), nMirror, tilt * 1.5);
+    // Fern: waagrechte Bänder, die das Spiegelbild seitlich hin und her schieben – so erkennt man Wasser aus der
+    // Entfernung. Quer zum Blick lang (~6 m), längs kurz (~1,5 m), wandern mit dem Wind; groß genug, um nicht zu
+    // flimmern. Nur die Richtung des Spiegelstrahls, nicht das Licht
+    {
+        vec2 fwd = normalize(-v.xz + vec2(1e-4, 0.0)), side = vec2(-fwd.y, fwd.x);
+        vec2 b = vec2(dot(vColor.gb, fwd) / 1.5, dot(vColor.gb, side) / 6.0) + vec2(t * 0.6, t * 0.1);
+        float wobble = (valueNoise(b) - 0.5) + 0.5 * (valueNoise(b * 1.9 + 11.0) - 0.5);
+        float amount = distant * (0.03 + 0.06 * smoothstep(0.0, 0.8, local));
+        tilted.xz += side * wobble * amount;
+    }
+    vec3 waveDir = reflect(-v, normalize(tilted));
     waveDir.y = abs(waveDir.y);
     // Stufe "hoch": SSR, sonst nur Probe bzw. (aus) nur Himmel – dann ist die Szenenkopie nicht aktuell
     float level = uProbeData.nearFar.z;
-    vec4 hit = level > 1.5 ? traceReflection(vWorld, waveDir) : vec4(0.0);
+    // Mittelung des Spiegelbilds: nah keine, fern bis ~3 Pixel (das gespiegelte Bild ist flach angeschaut gestaucht)
+    float blur = 3.0 * smoothstep(0.02, 0.12, footprint);
+    vec4 hit = level > 1.5 ? traceReflection(vWorld, waveDir, blur) : vec4(0.0);
 
     // Probe und Szenenkopie sind schon fertige Farben (Nebel, Abstimmung) – wo SSR nichts findet, die Probe
     vec3 surroundings = level > 0.5 ? probeReflection(vWorld, waveDir) : grade(skyColor(waveDir));
-    vec3 reflection = hit.a >= 1.0 ? hit.rgb : mix(surroundings, hit.rgb, hit.a);
+    // In der Ferne zwei weitere, leicht gefächerte Strahlen mitteln: ein einzelner trifft im durchbrochenen Laub mal
+    // Blatt, mal Himmel – verstreute helle Punkte, die mit den Wellen flimmern. Nur fern (wenige Pixel: der Teich ist
+    // dort klein im Bild)
+    // Ebenso, wo SSR vom Vordergrund verdeckt war: dort springt die Spiegelung zwischen SSR und Probe, sobald sich das
+    // Laub bewegt – ein weicheres Probe-Bild macht die Ränder unauffälliger
+    bool blocked = hit.a < 0.0;
+    hit.a = max(hit.a, 0.0);
+    if (level > 0.5 && (blur > 0.5 || blocked)) {
+        vec3 side = normalize(vec3(-waveDir.z, 0.0, waveDir.x));
+        float spread = max(0.012 * blur, blocked ? 0.035 : 0.0);
+        surroundings = (surroundings + probeReflection(vWorld, normalize(waveDir + side * spread + vec3(0.0, spread, 0.0)))
+                        + probeReflection(vWorld, normalize(waveDir - side * spread - vec3(0.0, spread * 0.5, 0.0)))) / 3.0;
+    }
+    // Weich überblenden (smoothstep statt linear: wenig sichere Treffer zählen kaum, sichere fast ganz). Danach
+    // insgesamt etwas dunkler (8 %, gegen das Silbrige) – SSR und Probe gleich, sonst fielen ihre Grenzen auf
+    vec3 reflection = mix(surroundings, hit.rgb, smoothstep(0.0, 1.0, hit.a)) * 0.92;
+    // Debug-Ansichten (Debug-Leiste "Wasser", --water-view): 1 Fresnel als Grau (geschrieben ohne Abstimmung, die
+    // Ausgabe ist sRGB – 0,5 erscheint hell), 2 Normale (x, y, z -> r, g, b; flach = grünlich), 3 nur die Spiegelung
+    // 4 SSR-Sicherheit: grün = Spiegelung aus dem Bild (SSR), rot = aus der Probe bzw. dem Himmel, dazwischen gemischt
+    if (light.debug.x > 0.5) {
+        vec3 view = light.debug.x < 1.5 ? vec3(fresnel)
+                  : light.debug.x < 2.5 ? n * 0.5 + 0.5
+                  : light.debug.x < 3.5 ? reflection
+                                        : mix(vec3(0.8, 0.1, 0.05), vec3(0.1, 0.8, 0.1), hit.a);
+        outColor = vec4(view, 1.0);
+        return;
+    }
+
     // Sonnenglitzern (nur wo der Himmel gespiegelt wird – nicht in Bäumen am Ufer)
-    vec3 glint = kSunColor * pow(max(dot(r, scene.sunDir.xyz), 0.0), 400.0) * 4.0
+    // In der Ferne breiter und schwächer (gleiche Lichtmenge): ein scharfer Reflex träfe dort nur einzelne Pixel
+    float sharpness = mix(400.0, 60.0, smoothstep(0.01, 0.12, footprint));
+    vec3 glint = kSunColor * pow(max(dot(r, scene.sunDir.xyz), 0.0), sharpness) * 4.0 * (sharpness / 400.0)
                * sunVisibility(vWorld, vec3(0.0, 1.0, 0.0), 0.05);
     glint = grade(glint) * (1.0 - hit.a);
 
@@ -227,8 +348,17 @@ void main() {
         vec3 ground = textureLod(uSceneColor, uv, 0.0).rgb;
         // Trübung: nach ~0,5 m Weg durchs Wasser halb, flach fast klar; die Tiefe senkrecht zählt mit (von oben
         // geschaut ist der Weg kurz, der Grund liegt trotzdem tief)
-        float murk = 1.0 - exp2(-(thickness * 1.6 + max(depthM, 0.0) * 0.8));
-        vec3 under = mix(ground, waterColor, murk);
+        // Lichtschwächung nach Beer-Lambert, T = exp(-σ·d), je Farbkanal: d = Weg des Blickstrahls durchs Wasser
+        // (Tiefen entlang der Blickachse, auf den Strahl umgerechnet). Klares Teichwasser: Rot wird am stärksten
+        // geschluckt, Grün am wenigsten – der Grund bleibt sichtbar und wird mit der Tiefe grün-türkis. Was fehlt,
+        // ersetzt das Streulicht des Wassers. Der Teich ist nur ~1 m tief: flach glasklar, in der Mitte getönt.
+        float path = thickness * length(toCamera) / max(surface, 1e-3);
+        // Dazu Trübung: Schwebteilchen streuen (für alle Farben gleich). Sie nehmen dem Grund schneller die Sicht als
+        // das Schlucken – nach ~0,6 m ist er kaum noch zu erkennen – und geben dem Wasser seine eigene Farbe (body)
+        const vec3 kAbsorb = vec3(1.8, 0.7, 1.0);  // je m
+        const float kTurbidity = 2.2;              // je m
+        vec3 transmit = exp(-(kAbsorb + kTurbidity) * path);
+        vec3 under = ground * transmit + waterColor * (1.0 - transmit);
         vec3 col = mix(under, reflection, fresnel) + glint;
         // Wasserlinie: nach der Dicke vor dem gezeichneten Gelände ausblenden (nicht nach der Tiefe aus dem Gitter –
         // das Gelände ist dort gröber aufgelöst und schneidet das Wasser an anderer Stelle ab: harte, gerade Kanten).
@@ -242,7 +372,10 @@ void main() {
 
     // Ohne Szenenkopie: durchscheinend über das Bild legen. Flaches Wasser klarer, tiefes dunkel; Spiegelung bei
     // flachem Blick (Fresnel)
+    // Weg durchs Wasser aus der Tiefe und dem Blickwinkel geschätzt (Beer-Lambert wie oben, als Deckkraft)
+    float pathEstimate = max(depthM, 0.0) / max(v.y, 0.15);
+    float cover = 1.0 - dot(exp(-(vec3(1.8, 0.7, 1.0) + 2.2) * pathEstimate), vec3(1.0 / 3.0));
     vec3 col = mix(waterColor, reflection, fresnel) + glint;
-    float alpha = clamp(mix(0.3, 0.92, deep) + fresnel, 0.0, 1.0) * shoreFade;
+    float alpha = clamp(cover + fresnel, 0.0, 1.0) * shoreFade;
     outColor = vec4(col, alpha);
 }

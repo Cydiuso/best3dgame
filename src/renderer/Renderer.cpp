@@ -136,6 +136,7 @@ struct FrameLightData {
     float wind[4];          // xy Richtung (x, z der Welt), z Stärke 0..1, w Verschiebung des Böenmusters x (m)
     float windGust[4];      // x Verschiebung des Böenmusters z (m)
     float pond[4];          // x, z Mitte des Teichs, y Wasserspiegel (m), w Radius (0 = kein Teich)
+    float debug[4];         // x Wasser-Ansicht (setWaterView)
 };
 
 void Renderer::createLightResources() {
@@ -237,6 +238,7 @@ void Renderer::writeLight(const Environment& env, const Mat4& viewProj, bool clo
     d.pond[1] = world_.waterCenter().y;
     d.pond[2] = world_.waterCenter().z;
     d.pond[3] = world_.waterRadius();
+    d.debug[0] = (float)waterView_;
     memcpy(lightSlots_[frameIndex_].mapped, &d, sizeof d);
 
     // Wandert das Licht (Tageszeit), veraltet das Spiegelbild der Probe: dann laufend eine Seite nach der anderen
@@ -994,6 +996,9 @@ void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame,
     SceneConstants scene = frame;
     scene.viewProj = probe_.faceViewProj(face);
     toArray(probe_.center(), frame.cameraPosTime[3], scene.cameraPosTime);
+    // -1: Probe – Bäume und Gras ohne Wind (common.glsl windActive). Die Seiten werden nur ab und zu neu gezeichnet;
+    // mit Wind spränge das Spiegelbild dann sichtbar von einer Lage in die nächste. Szenenkopie gilt hier nicht.
+    scene.sunDir[3] = -1.0f;
     vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof scene,
                        &scene);
     bindFrameSets(cmd);

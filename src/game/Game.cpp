@@ -97,6 +97,8 @@ int Game::run(const GameOptions& options) {
     player_.setWalk(options.walk);
     npcsPending_ = options.npcs;
     showAmbience_ = options.ambience;
+    waterView_ = std::clamp(options.waterView, 0, 4);
+    renderer_.setWaterView(waterView_);
     window_.create("best3dgame", 1280, 720);
     if (options.msaa > 0) msaa_ = options.msaa;
     if (options.shadows >= 0) shadows_ = shadowModeFromSetting(options.shadows);

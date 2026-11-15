@@ -73,6 +73,9 @@ $B/best3dgame --testwelt --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12
 $B/best3dgame --frames 40 --novsync --time 14 --viewer moosling --anim hieb --screenshot /tmp/modell.bmp
 # nur das Modell vor Weiß (--studio), Blickwinkel --view GIER NEIGUNG (0 0 = von vorn), --zoom < 1 näher (Gesicht)
 $B/best3dgame --frames 20 --novsync --time 13 --viewer sproessling --studio --view 15 -2 --zoom 0.22 --screenshot /tmp/g.bmp
+# Wasser untersuchen: --water-view 1|2|3|4 zeigt auf dem Teich nur Fresnel (grau), Normalen (Farbe), nur die Spiegelung
+# bzw. woher sie kommt (grün SSR, rot Probe/Himmel)
+# (auch Debug-Leiste "Wasser"), z. B. --pos 4 -20.3 --view 0 -8 --water-view 1
 # Boden ohne Gras ansehen (Bodentexturen): --no-grass, z. B. Waldboden und Wiese am Lager
 $B/best3dgame --frames 60 --novsync --stop-npcs --time 15 --pos -16 37 --view 0 -25 --no-grass --screenshot /tmp/boden.bmp
 # Atmosphäre: die Ausgabe am Ende zählt die Teilchen je Art ("Ambiente: Nebel ..., Laub ..."); --no-ambience schaltet

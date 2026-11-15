@@ -23,10 +23,12 @@ class VulkanContext;
 // kleines Multisample-Ziel und dann in die Würfelseite aufgelöst). Höchstens eine Seite pro Frame, und nur, wenn
 // etwas veraltet ist (neue Welt, andere Einstellungen, ein Baum am Teich bewegt sich).
 //
-// Leistung: 6 × 256² Pixel (Farbe 1,5 MB + Tiefe 1,5 MB); eine Seite kostet etwa so viel wie ein kleines Bild ohne Figuren.
+// Leistung: 6 × 512² Pixel (Farbe 6 MB + Tiefe 6 MB); eine Seite kostet etwa so viel wie ein kleines Bild ohne Figuren.
 class ReflectionProbe {
 public:
-    static constexpr uint32_t kSize = 256; // Pixel pro Würfelseite
+    // Pixel pro Würfelseite. 512: mit 256 hatte das Spiegelbild am fernen Ufer treppige Kanten (die Tiefe der Probe
+    // wird ungefiltert gelesen). Kostet ~12 MB statt ~3 MB und je neu gezeichneter Seite viermal so viele Pixel
+    static constexpr uint32_t kSize = 512;
     static constexpr int      kFaces = 6;
 
     void init(const VulkanContext& ctx, VkFormat colorFormat, VkFormat depthFormat, VkSampleCountFlagBits samples);

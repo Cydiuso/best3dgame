@@ -52,7 +52,7 @@ void main() {
                + sin(t * 2.7 + inPosition.x * 0.9 - inPosition.z * 0.5) * 0.4;
     float flutter = sin(t * 8.5 + inParams.x * 40.0 + float(sprite) * 2.1 + dot(inPosition.xz, vec2(1.3, 0.7)));
     // Auslenkung der Spitze in Halmhöhen
-    float bend = min(local * 0.55 + sway * (0.08 + 0.3 * local) + flutter * 0.1 * local * local, 1.1);
+    float bend = windActive() * min(local * 0.55 + sway * (0.08 + 0.3 * local) + flutter * 0.1 * local * local, 1.1);
     float tip = c.y * c.y;
     p.xz += dir * (bend * tip * kHeight * scale);
     p.y -= 0.45 * bend * bend * c.y * kHeight * scale; // geneigt wird der Halm niedriger (etwa gleich lang)

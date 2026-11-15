@@ -54,10 +54,10 @@ void main() {
     // in einer Böe um 4-5 m (gut 10°) und schwankt dazu weit; die Neigung wächst mit der dritten Potenz, damit eine
     // Brise ruhig bleibt
     float bendAmount = local * local * (0.1 + 0.3 * local) + sway * (0.04 + 0.25 * local);
-    p.xz += dir * (bendAmount * h * h * (1.0 - smoothstep(0.0, 0.25, abs(inFall.x))));
+    p.xz += dir * (bendAmount * h * h * (1.0 - smoothstep(0.0, 0.25, abs(inFall.x))) * windActive());
     if (leaf) {
         float flutter = sin(t * 4.5 + dot(p, vec3(1.7, 2.3, 1.3)) + phase) + 0.5 * sin(t * 7.3 + dot(p, vec3(-2.9, 1.1, 3.7)));
-        p += n * flutter * (0.01 + 0.07 * local) * min(h * 3.0, 1.0);
+        p += n * flutter * (0.01 + 0.07 * local) * min(h * 3.0, 1.0) * windActive();
     }
 #endif
     // (Ins Tiefenbild der Sonne – -DSHADOW_CASTER – ohne Wind: wie die Raytracing-Szene bleibt der Schattenwerfer

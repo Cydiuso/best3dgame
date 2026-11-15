@@ -12,7 +12,8 @@ layout(push_constant) uniform Scene {
     mat4 viewProj;
     vec4 cameraPosTime; // xyz = Kamera, w = Zeit in s
     vec4 fogColor;      // rgb = Horizont-/Nebelfarbe (linear), a = Nahebene der Kamera (m)
-    vec4 sunDir;        // xyz = Richtung zur Sonne (normiert), w = 1: Szenenkopie (Tiefe) in diesem Frame gültig
+    vec4 sunDir;        // xyz = Richtung zur Sonne (normiert), w = 1: Szenenkopie (Tiefe) in diesem Frame gültig,
+                        // -1: Reflection Probe wird gezeichnet (ohne Wind)
     vec4 zenithColor;   // rgb = Himmelsfarbe oben (linear), a = Fernebene der Kamera (m)
 } scene;
 // scene.sunDir ist die Hauptlichtquelle: tagsüber die Sonne, nachts der Mond (auch für die Schatten)
@@ -33,6 +34,7 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 wind;          // xy = Richtung, wohin er weht (x, z der Welt), z = Stärke 0..1, w = Böenmuster verschoben x (m)
     vec4 windGust;      // x = Böenmuster verschoben z (m)
     vec4 pond;          // xz = Mitte des Teichs, y = Wasserspiegel (m), w = Radius (0 = kein Teich)
+    vec4 debug;         // x = Wasser-Ansicht: 0 normal, 1 Fresnel, 2 Normalen, 3 nur Spiegelung, 4 SSR-Sicherheit
 } light;
 
 // ---------------------------------------------------------------------------
@@ -104,6 +106,10 @@ float windGust(vec2 xz) {
 
 // Stärke vor Ort samt Böe (0..~1,4), wie windLocal in Wind.h
 float windLocal(vec2 xz) { return light.wind.z * (0.55 + 0.9 * windGust(xz)); }
+
+// 0, während die Reflection Probe gezeichnet wird: dort stehen Bäume und Gras still (ihre Seiten werden nur ab und zu
+// neu gezeichnet – mit Wind spränge das Spiegelbild von Lage zu Lage), sonst 1
+float windActive() { return scene.sunDir.w < -0.5 ? 0.0 : 1.0; }
 
 // Richtung vor Ort: die des Frames, um bis zu ±10° verdreht (Flecken von gut 100 m, wandern mit den Böen; 16
 // Zellen zu 128 m = dieselbe Wiederholung wie das Böenmuster) – nicht alles neigt sich exakt parallel
