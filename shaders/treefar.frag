@@ -12,6 +12,7 @@ layout(location = 4) in float vFog;
 layout(location = 5) in float vFade;
 layout(location = 6) in float vSunSide;
 layout(location = 7) in vec3 vTransmit;
+layout(location = 8) in vec3 vFogColor;
 
 layout(location = 0) out vec4 outColor;
 
@@ -38,5 +39,5 @@ void main() {
     // Seite zur Sonne heller, unten dunkler (Eigenschatten der Krone)
     float shade = (0.75 + 0.25 * x * sign(vSunSide) * min(abs(vSunSide) * 2.0, 1.0)) * mix(0.75, 1.1, y);
     vec3 col = albedo * vLight * shade + (crown ? vTransmit : vec3(0.0));
-    outColor = vec4(grade(mix(col, scene.fogColor.rgb, vFog)), 1.0);
+    outColor = vec4(grade(mix(col, vFogColor, vFog)), 1.0);
 }

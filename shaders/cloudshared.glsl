@@ -115,7 +115,7 @@ vec4 cirrus(vec3 cam, vec3 dir, float mu, float pixelAngle) {
     float alpha = d * 0.5 * smoothstep(0.02, 0.2, dir.y);
     // Eis streut stark nach vorn: um die Sonne hell; sonst Sonne und Himmel gemischt (abends rosa/orange)
     vec3 col = kSunColor * (0.7 + 0.6 * henyeyGreenstein(mu, 0.6) * 0.3) + light.ambientSky.rgb * 0.8;
-    col = mix(col, scene.fogColor.rgb, fogAmount(cam + dir * min(t, 30000.0)) * 0.7);
+    col = mix(col, fogColorToward(dir), fogAmount(cam + dir * min(t, 30000.0)) * 0.7);
     col *= 1.0 - 0.7 * light.ambientSky.a; // nachts nur schwach vom Mond beleuchtet
     return vec4(col * alpha, alpha);
 }

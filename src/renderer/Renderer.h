@@ -59,6 +59,7 @@ struct Environment {
     Vec3  windDirection{0.85f, 0.0f, 0.53f};
     float windStrength = 0.3f;
     float windGustX = 0, windGustZ = 0;
+    float groundFog = 0.12f; // Bodennebel im Tal 0 (klar) .. 1 (dichter Morgennebel), common.glsl fogAmount
 };
 
 // Wasserspiegelung, nach Kosten gestaffelt

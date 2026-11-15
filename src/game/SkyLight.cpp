@@ -46,6 +46,12 @@ Environment environmentAt(const WorldClock& clock) {
 
     const SkyColors base{mix(kNightSky.horizon, kDaySky.horizon, day), mix(kNightSky.zenith, kDaySky.zenith, day)};
     env.horizonColor = mix(base.horizon, kDuskSky.horizon, dusk * 0.85f);
+    // Bodennebel im Tal: morgens dicht (kalte Luft sammelt sich nachts unten, wie die Nebelschwaden in Ambience),
+    // abends und nachts mittel, tagsüber nur ein Hauch
+    const float h = clock.hours();
+    const float morning = smoothstep(4.0f, 5.5f, h) * (1.0f - smoothstep(8.0f, 10.5f, h));
+    const float evening = std::max(smoothstep(18.5f, 21.0f, h), 1.0f - smoothstep(4.0f, 5.5f, h)) * 0.5f;
+    env.groundFog = std::max({0.12f, morning, evening});
     env.zenithColor = mix(base.zenith, kDuskSky.zenith, dusk * 0.6f);
 
     const float moonLit = moonIllumination(clock.moonPhase);
@@ -83,6 +89,7 @@ void applyClouds(Environment& env, float cover, const Wind& wind) {
     env.windStrength = wind.strength;
     env.windGustX = wind.gustX;
     env.windGustZ = wind.gustZ;
+    env.groundFog *= 1.0f - 0.8f * smoothstep(0.35f, 0.75f, wind.strength); // starker Wind weht ihn fort
 
     // Bedeckt: Sonne gedämpft, Himmel und Umlicht grauer und flacher
     const float overcast = smoothstep(0.45f, 1.0f, cover);

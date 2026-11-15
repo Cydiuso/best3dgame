@@ -162,6 +162,6 @@ void main() {
 
     // Luftperspektive: ferne Wolken verschwimmen im Dunst zur Horizontfarbe
     float haze = fogAmount(cam + dir * min(mix(t0, t1, 0.3), 30000.0));
-    light3 = mix(light3, scene.fogColor.rgb * (1.0 - transmit), haze);
+    light3 = mix(light3, fogColorToward(dir) * (1.0 - transmit), haze);
     outColor = vec4(gradePremultiplied(light3, 1.0 - transmit), transmit); // light3 ist vormultipliziert
 }

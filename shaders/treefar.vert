@@ -17,6 +17,7 @@ layout(location = 4) out float vFog;
 layout(location = 5) out float vFade;       // 0..1: Einblenden nach dem echten Baum (Rastermuster)
 layout(location = 6) out float vSunSide;    // -1..1: auf welcher Seite des Bildes die Sonne steht
 layout(location = 7) out vec3 vTransmit;   // Gegenlicht durch die Krone (schon mit Farbe)
+layout(location = 8) out vec3 vFogColor;   // Dunst in Blickrichtung (fogColorToward)
 
 // Muss zu TreeRenderer::kFarStart passen
 const float kFarStart = 300.0, kFarBand = 40.0, kFarEnd = 2600.0;
@@ -55,6 +56,7 @@ void main() {
     vTransmit = transColor * kSunColor * againstSun * 0.55;
     vAlbedo = albedo;
     vFog = fogAmount(world);
+    vFogColor = fogColorToward(world - scene.cameraPosTime.xyz);
     vFade = fade;
     vSunSide = dot(right, scene.sunDir.xyz);
     gl_Position = scene.viewProj * vec4(world, 1.0);

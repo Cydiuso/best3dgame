@@ -134,7 +134,7 @@ struct FrameLightData {
     float cloudQuality[4];  // x volle Proben je Strahl, y Schritte des Lichtwegs, z Faktor feine Schrittweite
     float shafts[4];        // x Lichtstrahlen 0 aus / 1 Bildraum / 2 + volumetrisch, y Wolkenbild gültig, z Stärke
     float wind[4];          // xy Richtung (x, z der Welt), z Stärke 0..1, w Verschiebung des Böenmusters x (m)
-    float windGust[4];      // x Verschiebung des Böenmusters z (m)
+    float windGust[4];      // x Verschiebung des Böenmusters z (m), y Bodennebel 0..1
     float pond[4];          // x, z Mitte des Teichs, y Wasserspiegel (m), w Radius (0 = kein Teich)
     float debug[4];         // x Wasser-Ansicht (setWaterView)
 };
@@ -233,6 +233,7 @@ void Renderer::writeLight(const Environment& env, const Mat4& viewProj, bool clo
     d.wind[2] = env.windStrength;
     d.wind[3] = env.windGustX;
     d.windGust[0] = env.windGustZ;
+    d.windGust[1] = env.groundFog;
     // Teich: für den nassen Uferstreifen im Gelände (terrain.frag)
     d.pond[0] = world_.waterCenter().x;
     d.pond[1] = world_.waterCenter().y;

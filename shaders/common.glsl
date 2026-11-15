@@ -32,7 +32,7 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 cloudQuality;  // Detailstufe der Wolken: x = volle Proben je Strahl, y = Schritte des Lichtwegs, z = Faktor feine Schrittweite
     vec4 shafts;        // Lichtstrahlen: x = 0 aus / 1 Bildraum / 2 + volumetrisch, y = 1: Wolkenbild gültig, z = Stärke
     vec4 wind;          // xy = Richtung, wohin er weht (x, z der Welt), z = Stärke 0..1, w = Böenmuster verschoben x (m)
-    vec4 windGust;      // x = Böenmuster verschoben z (m)
+    vec4 windGust;      // x = Böenmuster verschoben z (m), y = Bodennebel 0..1 (morgens dicht, SkyLight.cpp)
     vec4 pond;          // xz = Mitte des Teichs, y = Wasserspiegel (m), w = Radius (0 = kein Teich)
     vec4 debug;         // x = Wasser-Ansicht: 0 normal, 1 Fresnel, 2 Normalen, 3 nur Spiegelung, 4 SSR-Sicherheit
 } light;
@@ -179,24 +179,43 @@ vec3 skyColor(vec3 dir) {
     return col;
 }
 
-// Luftperspektive: Anteil Dunst zwischen Kamera und worldPos (0..1). Auf km-Entfernung deutlich, in Talhöhe dichter
-// als oben (Gipfel bleiben klarer, Täler verschwimmen) – exakt über die Strecke integriert, nicht nur am Endpunkt.
-// Dazu ein schwacher Nahdunst für Tiefe in der Nähe.
+// Dichte einer Nebelschicht, die nach oben exponentiell dünner wird, über die Strecke cam -> p integriert (exakt).
+// density: je m auf Höhe 0, falloff: 1 / Skalenhöhe (m). Ergebnis: optische Dicke (Dunst = 1 - exp(-Ergebnis))
+float layerDepth(vec3 cam, vec3 p, float density, float falloff) {
+    float d = length(p - cam);
+    float camDensity = density * exp(-cam.y * falloff);
+    float k = (p.y - cam.y) * falloff;
+    float alongRay = abs(k) > 1e-3 ? (1.0 - exp(-k)) / k : 1.0; // mittlere Dichte entlang der Strecke
+    return d * camDensity * alongRay;
+}
+
+// Luftperspektive: Anteil Dunst zwischen Kamera und worldPos (0..1). Zwei Schichten:
+// - Dunst: auf km-Entfernung deutlich, in Talhöhe dichter als oben (Gipfel bleiben klarer)
+// - Bodennebel: nur in den untersten Dutzend Metern (Skalenhöhe 40 m), morgens dicht, tagsüber ein Hauch
+//   (light.windGust.y) – Talboden und Wiesen in einigen hundert Metern verschwimmen, Baumkronen und Hänge darüber
+//   bleiben klar. Fleckig (feuchte Senken, klarere Stellen), nach dem Ort des Ziels; ersetzt einen gleichmäßigen
+//   Nahdunst, der als grauer Schleier über allem lag.
 float fogAmount(vec3 worldPos) {
     vec3 cam = scene.cameraPosTime.xyz;
-    float d = length(worldPos - cam);
     const float kDensity = 1.0 / 6000.0; // je m in Talhöhe: nach 4 km ~49 % Dunst, nach 8 km ~74 %
     const float kFalloff = 1.0 / 800.0;  // alle 800 m höher nur noch gut ein Drittel so dicht
-    float camDensity = kDensity * exp(-max(cam.y, 0.0) * kFalloff);
-    float k = (worldPos.y - cam.y) * kFalloff;
-    float alongRay = abs(k) > 1e-3 ? (1.0 - exp(-k)) / k : 1.0; // mittlere Dichte entlang der Strecke
-    float haze = 1.0 - exp(-d * camDensity * alongRay);
-    float nearHaze = (1.0 - exp(-pow(d / 500.0, 2.0))) * 0.16;
-    return clamp(max(haze, nearHaze), 0.0, 1.0);
+    float haze = layerDepth(vec3(cam.x, max(cam.y, 0.0), cam.z), worldPos, kDensity, kFalloff);
+    // Bodennebel: tagsüber ~7 % auf 500 m Talboden, morgens ~25 %; fleckig 0,3..1,7-fach
+    float patches = mix(0.3, 1.7, valueNoise(worldPos.xz / 350.0 + 17.0));
+    float groundDensity = mix(1.0 / 9000.0, 1.0 / 1800.0, light.windGust.y) * patches;
+    float ground = layerDepth(cam, worldPos, groundDensity, 1.0 / 40.0);
+    return clamp(1.0 - exp(-haze - min(ground, 3.0)), 0.0, 1.0);
+}
+
+// Farbe des Dunsts in Blickrichtung: zur Sonne hin heller und wärmer (Licht wird im Dunst nach vorn gestreut) – mit
+// demselben Lichthof wie der Himmel (skyColor), sonst sähe man am Horizont eine Kante zwischen Gelände und Himmel
+vec3 fogColorToward(vec3 dir) {
+    float s = max(dot(normalize(dir), light.sunDisc.xyz), 0.0);
+    return scene.fogColor.rgb + vec3(1.0, 0.85, 0.6) * pow(s, 8.0) * 0.20 * light.sunDisc.w;
 }
 
 vec3 applyFog(vec3 col, vec3 worldPos) {
-    return mix(col, scene.fogColor.rgb, fogAmount(worldPos));
+    return mix(col, fogColorToward(worldPos - scene.cameraPosTime.xyz), fogAmount(worldPos));
 }
 
 // ---------------------------------------------------------------------------
