@@ -43,6 +43,43 @@ float triNoise(vec3 pos, vec3 w, float scale, float offset) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Felsstruktur im Großen
+// ---------------------------------------------------------------------------------------------------------------
+// Ohne das sehen Berge aus der Ferne glatt modelliert aus: Schichten und Abrinnspuren färben nur, beleuchtet wird mit
+// der glatten Normale des 8-m-Gitters, und die Felstextur (Kachel 5 m) verschwimmt schon nach wenigen Dutzend Metern
+// zu ihrem Mittelwert. Deshalb dieselbe Felstextur zusätzlich groß gelesen ("Makrotextur"): Kacheln von 37 m und
+// 11 m, von den Seiten projiziert (von oben schwächer), mit ihrer Normale – kantige Platten, Risse und Absätze, die
+// auch auf einen Kilometer noch Licht und Schatten werfen. Zwei Größen mit krummem Verhältnis und versetzt, damit
+// sich nichts sichtbar wiederholt. Liefert xyz = Neigung der Normale (Welt), w = Helligkeitsfaktor (um 1).
+vec4 macroRock(vec3 pos, vec3 dpx, vec3 dpy, vec3 tw) {
+    const float kSize[2] = float[2](37.0, 11.0);     // m je Kachel
+    const float kStrength[2] = float[2](0.9, 0.5);  // Neigung
+    vec3 mean = textureLod(uGroundAlbedo, vec3(0.5, 0.5, float(kMatRock)), 20.0).rgb;
+    float meanLum = max(dot(mean, vec3(0.333)), 0.003);
+    vec3 tilt = vec3(0.0);
+    float lum = 0.0, lumWeight = 0.0;
+    for (int k = 0; k < 2; ++k) {
+        float s = 1.0 / kSize[k];
+        vec2 shift = vec2(0.31, 0.67) * float(k + 1);
+        for (int axis = 0; axis < 3; ++axis) {
+            float w = axis == 0 ? tw.x : axis == 1 ? tw.y * 0.5 : tw.z;
+            if (w < 0.1) continue;
+            vec2 uv = axis == 0 ? pos.zy : axis == 1 ? pos.xz : pos.xy;
+            vec2 dx = axis == 0 ? dpx.zy : axis == 1 ? dpx.xz : dpx.xy;
+            vec2 dy = axis == 0 ? dpy.zy : axis == 1 ? dpy.xz : dpy.xy;
+            vec3 coord = vec3(uv * s + shift, float(kMatRock));
+            vec2 t = textureGrad(uGroundNormal, coord, dx * s, dy * s).rg * 2.0 - 1.0;
+            float l = dot(textureGrad(uGroundAlbedo, coord, dx * s, dy * s).rgb, vec3(0.333));
+            tilt += w * kStrength[k] * (axis == 1 ? vec3(t.x, 0.0, t.y) : axis == 0 ? vec3(0.0, t.y, t.x) : vec3(t.x, t.y, 0.0));
+            lum += w * l;
+            lumWeight += w;
+        }
+    }
+    float bright = lumWeight > 0.0 ? lum / lumWeight / meanLum : 1.0;
+    return vec4(tilt, mix(1.0, clamp(bright, 0.5, 1.6), 0.7));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Bodentexturen
 // ---------------------------------------------------------------------------------------------------------------
 struct Ground {
@@ -209,12 +246,12 @@ void main() {
         // Fels auf Steilem und Graten, in Mulden halten sich Matten und Geröll
         float rocky = max(smoothstep(0.30, 0.50, slope + 0.15 * crest - 0.12 * hollow) * smoothstep(30.0, 150.0, height),
                           smoothstep(treeLine + 150.0, treeLine + 400.0, height + 80.0 * (large - 0.5) - 120.0 * hollow));
+
         // Geröll am Fuß der Felsen und in Rinnen
         float scree = max(smoothstep(0.18, 0.30, slope), hollow * smoothstep(0.12, 0.25, slope)) * (1.0 - rocky)
                     * smoothstep(treeLine - 150.0, treeLine + 50.0, height);
         over(kMatScree, scree * 0.85, vec3(0.24, 0.225, 0.195) * (0.85 + 0.3 * large) * shadeHollow);
         over(kMatRock, rocky, rock);
-
         // Schnee auf flacheren Stellen weit oben, in Mulden und Rinnen tiefer hinab, auf Graten weggeweht
         float snowLine = 1150.0 + 220.0 * ground + 60.0 * (large - 0.5) - 180.0 * hollow + 60.0 * crest;
         float snow = smoothstep(snowLine, snowLine + 80.0, height)
@@ -262,6 +299,13 @@ void main() {
     vec3 flowerColor = hash12(cell + 11.0) > 0.5 ? vec3(0.85, 0.65, 0.05) : vec3(0.80, 0.80, 0.75);
     albedo = mix(albedo, flowerColor, flower);
 
+    // Felsstruktur, die auch aus der Ferne trägt (macroRock): Licht und Farbe der Felsen
+    if (weights[kMatRock] > 0.02) {
+        vec4 macro = macroRock(vWorld, dpx, dpy, tw);
+        float r = weights[kMatRock];
+        tilt += macro.xyz * r;
+        albedo *= mix(1.0, macro.w, r);
+    }
     vec3 shadeNormal = normalize(n + tilt);
 
     // Farbvariation: leichte, großflächige Schwankung von Helligkeit und Wärme (~10 m), damit derselbe Boden nicht
