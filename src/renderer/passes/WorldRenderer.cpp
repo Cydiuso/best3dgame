@@ -49,6 +49,18 @@ const uint32_t kWaterFragRtSpv[] = {
 const uint32_t kWaterFragSmSpv[] = {
 #include "water.frag.sm.inc"
 };
+const uint32_t kWaterfallVertSpv[] = {
+#include "waterfall.vert.inc"
+};
+const uint32_t kWaterfallFragSpv[] = {
+#include "waterfall.frag.inc"
+};
+const uint32_t kWaterfallFragRtSpv[] = {
+#include "waterfall.frag.rt.inc"
+};
+const uint32_t kWaterfallFragSmSpv[] = {
+#include "waterfall.frag.sm.inc"
+};
 } // namespace
 
 void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout, VkPipelineLayout waterLayout,
@@ -83,6 +95,13 @@ void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
     water.depthWrite = false;
     water.alphaBlend = true;
     waterPipeline_ = createGraphicsPipeline(device, water);
+    GraphicsPipelineDesc waterfall = character; // Standard-Vertexformat, durchsichtig wie das Wasser
+    waterfall.layout = waterLayout;
+    waterfall.vertexSpirv = kWaterfallVertSpv;
+    waterfall.fragmentSpirv = shaderFor(target.shadows, kWaterfallFragSpv, kWaterfallFragSmSpv, kWaterfallFragRtSpv);
+    waterfall.depthWrite = false;
+    waterfall.alphaBlend = true;
+    waterfallPipeline_ = createGraphicsPipeline(device, waterfall);
 }
 
 void WorldRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat) {
@@ -114,16 +133,18 @@ void WorldRenderer::destroy(VkDevice device) {
 void WorldRenderer::destroyPipelines(VkDevice device) {
     vkDestroyPipeline(device, characterPipeline_, nullptr);
     vkDestroyPipeline(device, waterPipeline_, nullptr);
+    vkDestroyPipeline(device, waterfallPipeline_, nullptr);
     vkDestroyPipeline(device, characterShadowPipeline_, nullptr);
     vkDestroyPipeline(device, toonPipeline_, nullptr);
     vkDestroyPipeline(device, propsPipeline_, nullptr);
     vkDestroyPipeline(device, propsShadowPipeline_, nullptr);
-    characterPipeline_ = waterPipeline_ = characterShadowPipeline_ = toonPipeline_ = VK_NULL_HANDLE;
+    characterPipeline_ = waterPipeline_ = waterfallPipeline_ = characterShadowPipeline_ = toonPipeline_ = VK_NULL_HANDLE;
     propsPipeline_ = propsShadowPipeline_ = VK_NULL_HANDLE;
 }
 
 void WorldRenderer::destroyMeshes(VkDevice device) {
     destroyMesh(device, water_);
+    destroyMesh(device, waterfalls_);
     destroyMesh(device, props_);
 }
 
@@ -158,6 +179,16 @@ const WaterSurface* WorldRenderer::mirrorSurface(const Frustum& frustum, const V
 void WorldRenderer::recordWater(VkCommandBuffer cmd) const {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterPipeline_);
     drawMesh(cmd, water_);
+    if (waterfalls_.indexCount > 0) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterfallPipeline_);
+        drawMesh(cmd, waterfalls_);
+    }
+}
+
+void WorldRenderer::uploadWaterfalls(const VulkanContext& ctx, const MeshData& mesh) {
+    vkDeviceWaitIdle(ctx.device());
+    destroyMesh(ctx.device(), waterfalls_);
+    waterfalls_ = uploadMesh(ctx, mesh);
 }
 
 void WorldRenderer::uploadProps(const VulkanContext& ctx, const MeshData& mesh) {

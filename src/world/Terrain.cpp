@@ -205,6 +205,49 @@ MeshData Terrain::buildShadowMesh() const {
 
 static_assert(kMinBedHalf > Terrain::kDetailSpacing, "Bachbett muss breiter sein als das Gelände-Raster");
 
+MeshData Terrain::buildWaterfallMesh() const {
+    MeshData mesh;
+    constexpr float kGravity = 9.81f; // m/s²
+    for (const Waterfall& f : water_.waterfalls()) {
+        const Vec3 dir{f.dirX, 0.0f, f.dirZ}, across{-f.dirZ, 0.0f, f.dirX};
+        const float height = f.top - f.bottom;
+        // Wurf über die Kante: Tempo dort (m/s) und Fallzeit bis zum Spiegel (s); der Vorhang endet 0,3 m darunter
+        const float v0 = 0.9f + f.width * 0.08f;
+        const float fallTime = std::sqrt(2.0f * (height + 0.3f) / kGravity);
+        const int rows = std::clamp((int)(height / 0.5f), 12, 40);
+        const int columns = std::clamp((int)(f.width / 0.3f), 4, 12);
+        for (int layer = 0; layer < 2; ++layer) {
+            // Zweite Schicht etwas davor und schmaler: Tiefe im Vorhang (wie die Wasserfälle in RiME)
+            const float ahead = 0.12f * (float)layer, narrow = 1.0f - 0.15f * (float)layer;
+            const uint32_t base = (uint32_t)mesh.vertices.size();
+            for (int row = 0; row <= rows; ++row) {
+                const float tau = fallTime * (float)row / (float)rows;
+                const float drop = 0.5f * kGravity * tau * tau; // gefallene Strecke (m)
+                // Kante etwas hinter der Wand, über den Steinen dort; der Vorhang löst sich nach vorn
+                const Vec3 center = Vec3{f.x, f.top + 0.15f - drop, f.z} + dir * (v0 * tau - 0.3f + ahead);
+                // Tangente der Bahn und Normale (zeigt nach vorn, aus der Wand heraus)
+                const Vec3 tangent = normalize(dir * v0 - Vec3{0.0f, kGravity * tau, 0.0f});
+                Vec3 normal = normalize(cross(tangent, across));
+                if (dot(normal, dir) < 0.0f) normal = normal * -1.0f;
+                const float halfWidth = f.width * 0.5f * narrow * (1.0f + 0.35f * (float)row / (float)rows); // fächert auf
+                for (int c = 0; c <= columns; ++c) {
+                    const float u = -1.0f + 2.0f * (float)c / (float)columns;
+                    mesh.vertices.push_back({.position = center + across * (u * halfWidth),
+                                             .normal = normal,
+                                             .color = {drop, u, layer == 0 ? height : -height}});
+                }
+            }
+            for (int row = 0; row < rows; ++row)
+                for (int c = 0; c < columns; ++c) {
+                    const uint32_t a = base + (uint32_t)(row * (columns + 1) + c), b = a + 1;
+                    const uint32_t d = a + (uint32_t)(columns + 1), e = d + 1;
+                    mesh.indices.insert(mesh.indices.end(), {a, d, b, b, d, e});
+                }
+        }
+    }
+    return mesh;
+}
+
 MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
     // Je Gewässer ein Gitter auf Höhe des Spiegels; water.vert hebt und senkt es mit den Windwellen. Es ragt etwas
     // unter das Ufer, das Gelände verdeckt den Rest (auch dort, wo ein Wellenberg kurz übers Ufer schwappt).
@@ -242,6 +285,22 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
                 const float depth = std::clamp(level - heightAt(x, z), -1.0f, 8.0f);
                 id = (int32_t)mesh.vertices.size();
                 mesh.vertices.push_back({.position = {x, level, z}, .normal = {0, 1, 0}, .color = {depth, x - cx, z - cz}});
+                // Topf unter einem Wasserfall: um den Aufprall herum Weißwasser, das nach außen zieht (Flusskoordinaten:
+                // entlang = Abstand vom Aufprall, quer = Winkel; Strömung radial)
+                mesh.extra4.resize(mesh.vertices.size() * 4, 0.0f);
+                for (const Waterfall& f : water_.waterfalls()) {
+                    const float hitX = f.x + f.dirX * 1.6f, hitZ = f.z + f.dirZ * 1.6f;
+                    const float dx = x - hitX, dz = z - hitZ, d = std::hypot(dx, dz);
+                    if (d > 7.0f || std::abs(level - f.bottom) > 0.05f) continue;
+                    const float speed = 0.9f * smoothstep(7.0f, 1.0f, d);
+                    const float out = std::max(d, 0.3f);
+                    mesh.vertices.back().normal = {dx / out * speed, 1.0f, dz / out * speed};
+                    float* e = &mesh.extra4[mesh.extra4.size() - 4];
+                    e[0] = d;
+                    e[1] = std::atan2(dz * f.dirX - dx * f.dirZ, dx * f.dirX + dz * f.dirZ) * 2.0f; // Naht zur Wand hin
+                    e[2] = speed;
+                    e[3] = smoothstep(6.0f, 0.8f, d);
+                }
             }
             return (uint32_t)id;
         };
@@ -268,8 +327,9 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
                 [&](float x, float z) {
                     const float dx = x - lake.x, dz = z - lake.z;
                     // 4 m über die Uferlinie: reicht sicher über die Stelle, ab der ein mündender Fluss verworfen wird
-                    // (dort sonst ein Spalt ohne Wasser); das Gelände verdeckt den Rest
-                    return std::sqrt(dx * dx + dz * dz) <= lake.radiusAt(std::atan2(dz, dx)) + 4.0f;
+                    // (dort sonst ein Spalt ohne Wasser); das Gelände verdeckt den Rest. Quelltopf: nur 1 m – sein
+                    // Abfluss fällt oft gleich steil ab, die Fläche stünde sonst über dessen Rinne
+                    return std::sqrt(dx * dx + dz * dz) <= lake.radiusAt(std::atan2(dz, dx)) + (lake.source ? 1.0f : 4.0f);
                 });
 
     // Flüsse: Band entlang des Laufs, Querschnitt etwas breiter als das Wasser (reicht unter die Böschung); der Spiegel
@@ -355,7 +415,10 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
                     if (tributary) foam *= smoothstep(0.0f, 8.0f, length - along);
                     float lakeLevel = 0;
                     const float shore = water_.lakeShore(x, z, lakeLevel);
-                    if (shore < WaterSystem::kMouthCalm) {
+                    // Der eigene Quelltopf: der Fluss fließt hinaus, nicht hinein – nur im Topf selbst verwerfen
+                    const bool ownSource = river.sourceRadius > 0.0f && std::abs(lakeLevel - nodes.front().level) < 0.05f;
+                    if (ownSource && shore < -1.5f) keep = 0.0f;
+                    if (shore < WaterSystem::kMouthCalm && !ownSource) {
                         const float calm = smoothstep(0.0f, WaterSystem::kMouthCalm, shore);
                         flow *= calm;
                         foam *= calm;
@@ -366,6 +429,10 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
                     // Im Wasser des Flusses, in den er mündet: dort zeichnet der. Bis an dessen Bettrand (sein Band reicht
                     // 1,5 m darüber, die Grenze zwischen den Punkten liegt sicher davor) – sonst läge ein Keil darüber
                     if (water_.insideOtherWater(x, z, &river, false, 0.0f)) keep = 0.0f;
+                    // Nie über dem Spiegel, den die Welt hier kennt (nächste Stelle des Flusses): in Biegungen an steilen
+                    // Stufen läge der gerade Querschnitt sonst über dem tiefer liegenden Wasser daneben
+                    if (const float local = water_.levelAt(x, z); local > WaterSystem::kNoWater && y > local + 0.05f)
+                        y = local;
                     const float depth = std::clamp(y - heightAt(x, z), -1.0f, 8.0f);
                     mesh.vertices.push_back({.position = {x, y, z},
                                              .normal = {dir.x * flow, keep, dir.z * flow},

@@ -29,7 +29,11 @@ public:
     void upload(const VulkanContext& ctx, const MeshData& water, std::span<const WaterSurface> surfaces);
 
     // Erwartet gesetzte SceneConstants. Wasser ist durchsichtig und kommt nach allem Undurchsichtigen.
-    void recordWater(VkCommandBuffer cmd) const;    // Set 1 (SceneCopy) muss gebunden sein
+    void recordWater(VkCommandBuffer cmd) const;    // Set 1 (SceneCopy) muss gebunden sein; danach die Wasserfälle
+
+    // Vorhänge der Wasserfälle (Terrain::buildWaterfallMesh): ein festes Mesh, beim Laden einmal hochgeladen (wartet auf
+    // die GPU); recordWater zeichnet sie nach dem Wasser (durchsichtig, waterfall.frag)
+    void uploadWaterfalls(const VulkanContext& ctx, const MeshData& mesh);
 
     // Liegt ein Gewässer im Sichtkegel? Sonst kann der Renderer sich die Szenenkopie für die Spiegelung sparen.
     bool waterVisible(const Frustum& frustum) const;
@@ -60,6 +64,7 @@ private:
     void destroyMeshes(VkDevice device);
 
     VkPipeline waterPipeline_ = VK_NULL_HANDLE;
+    VkPipeline waterfallPipeline_ = VK_NULL_HANDLE;
     VkPipeline characterPipeline_ = VK_NULL_HANDLE;
     VkPipeline characterShadowPipeline_ = VK_NULL_HANDLE;
     VkPipeline toonPipeline_ = VK_NULL_HANDLE;
@@ -67,6 +72,7 @@ private:
     VkPipeline propsShadowPipeline_ = VK_NULL_HANDLE;
 
     GpuMesh water_;
+    GpuMesh waterfalls_;
     GpuMesh props_;
     std::vector<WaterSurface> surfaces_; // je Gewässer Kugel und Spiegel
 

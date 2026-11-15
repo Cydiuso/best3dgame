@@ -109,6 +109,64 @@ void addStone(MeshData& mesh, const Vec3& ground, float size, float squash, Rand
     }
 }
 
+// Großer Felsblock (Wasserfälle, Felsquellen): wie addStone, aber viel feiner unterteilt (16 x 9 statt 7 x 4) und
+// je Achse gestreckt (stretch: Breite, Höhe, Tiefe im Verhältnis zu size), die Oberfläche von Rauschen zerklüftet und
+// mit waagrechten Kanten wie geschichteter Fels. Flach schattiert wie die Steine. yaw: Drehung um die Hochachse
+// (Bogenmaß), Breite liegt dann entlang (cos yaw, sin yaw). ground: Mitte unten (ein Drittel steckt im Boden)
+void addBoulder(MeshData& mesh, const Vec3& ground, float size, const Vec3& stretch, float yaw, Random& rng) {
+    constexpr int kAround = 16, kRings = 9;
+    const float tone = rng.range(0.8f, 1.1f);
+    const bool mossy = rng.uniform() < 0.6f;
+    const uint32_t noiseSeed = (uint32_t)(rng.next() & 0xFFFFu);
+    const Vec3 axisX{std::cos(yaw), 0.0f, std::sin(yaw)}, axisZ{-std::sin(yaw), 0.0f, std::cos(yaw)};
+    const Vec3 center = ground + Vec3{0.0f, size * stretch.y * 0.3f, 0.0f};
+    const float ledge = rng.range(0.25f, 0.4f); // Abstand der Schichtkanten (relativ)
+    std::vector<Vec3> points;
+    for (int ring = 0; ring <= kRings; ++ring) {
+        const float lat = kPi * 0.5f - kPi * (float)ring / kRings;
+        const int count = (ring == 0 || ring == kRings) ? 1 : kAround;
+        for (int k = 0; k < count; ++k) {
+            const float lon = 2.0f * kPi * ((float)k + 0.5f * (float)(ring & 1)) / kAround;
+            Vec3 d{std::cos(lat) * std::cos(lon), std::sin(lat), std::cos(lat) * std::sin(lon)};
+            // Zerklüftet: grobes und feines Rauschen auf der Kugel, oben abgeflacht, Schichtkanten als Stufen
+            float r = 0.78f + 0.32f * valueNoise(d.x * 1.7f + d.y * 0.6f + 5.0f, d.z * 1.7f - d.y * 0.9f, noiseSeed) +
+                      0.12f * valueNoise(d.x * 4.3f + d.y * 2.1f, d.z * 4.3f + 9.0f, noiseSeed + 1);
+            const float stepY = std::floor(d.y / ledge + 0.5f) * ledge;
+            d.y = d.y + (stepY - d.y) * 0.45f; // zu den Schichten hin gezogen: flache Absätze, steile Stufen
+            if (d.y > 0.55f) d.y = 0.55f + (d.y - 0.55f) * 0.4f; // Kuppe flacher
+            d = d * r;
+            points.push_back(center + axisX * (d.x * size * stretch.x) + Vec3{0.0f, d.y * size * stretch.y, 0.0f} +
+                             axisZ * (d.z * size * stretch.z));
+        }
+    }
+    auto at = [&](int ring, int k) -> const Vec3& {
+        if (ring == 0) return points[0];
+        if (ring == kRings) return points.back();
+        return points[1 + (ring - 1) * kAround + ((k % kAround) + kAround) % kAround];
+    };
+    auto triangle = [&](const Vec3& a, const Vec3& b, const Vec3& c) {
+        Vec3 n = normalize(cross(b - a, c - a));
+        if (dot(n, (a + b + c) * (1.0f / 3.0f) - center) < 0.0f) n = n * -1.0f;
+        const float moss = mossy ? smoothstep(0.55f, 0.85f, n.y) : 0.0f;
+        const Vec3 rock = mixColor(0x7A756B, 0x5A564E, rng.uniform() * 0.7f + 0.3f * smoothstep(0.3f, -0.3f, n.y)) * tone;
+        const Vec3 color = encode(rock + (linearColorFromHex(0x4C5A26) - rock) * moss, kStone, 0.0f);
+        const uint32_t base = (uint32_t)mesh.vertices.size();
+        mesh.vertices.push_back({a, n, color});
+        mesh.vertices.push_back({b, n, color});
+        mesh.vertices.push_back({c, n, color});
+        for (uint32_t i = 0; i < 3; ++i) mesh.indices.push_back(base + i);
+    };
+    for (int k = 0; k < kAround; ++k) {
+        triangle(at(0, 0), at(1, k), at(1, k + 1));
+        triangle(at(kRings, 0), at(kRings - 1, k + 1), at(kRings - 1, k));
+        for (int ring = 1; ring + 1 < kRings; ++ring) {
+            const int shift = ring & 1;
+            triangle(at(ring, k), at(ring + 1, k - 1 + shift), at(ring + 1, k + shift));
+            triangle(at(ring, k), at(ring + 1, k + shift), at(ring, k + 1));
+        }
+    }
+}
+
 // Farn: Rosette aus 7-10 Wedeln, die aufsteigen und nach außen überhängen. Ein Wedel ist eine dünne Mittelrippe
 // mit schmalen Fiederblättchen links und rechts, die nach vorn zeigen und zur Spitze hin kürzer werden – die
 // gefiederte Silhouette, an der man einen Farn erkennt. size = Länge eines Wedels (m)
@@ -239,6 +297,146 @@ void addReeds(MeshData& mesh, const Terrain& terrain, float x, float z, Random& 
 }
 
 // Bäume in einem Raster (4 m), um schnell zu prüfen, ob ein Punkt in einem Stamm läge
+// Felsen an der Quelle eines Flusses (RiverSource): Quelltopf mit einem Halbkreis bemooster Steine auf der Bergseite,
+// Felsquelle mit einem Tor aus großen Blöcken im Hang dahinter (dunkle Öffnung, aus der das Wasser kommt), Bergsee
+// mit ein paar Blöcken am Ufer. Ohne sie sähe der Anfang eines Flusses aus, als begänne er mitten in der Wiese
+void addSourceRocks(MeshData& mesh, const Terrain& terrain, const River& river, Random& rng) {
+    const Vec3 forward{river.sourceDirX, 0.0f, river.sourceDirZ}; // Fließrichtung aus dem Topf heraus
+    const Vec3 side{-forward.z, 0.0f, forward.x};
+    const Vec3 center{river.sourceX, 0.0f, river.sourceZ};
+    const float radius = std::max(river.sourceRadius, 1.5f);
+    auto onGround = [&](Vec3 p, float sink = 0.0f) { return Vec3{p.x, terrain.heightAt(p.x, p.z) - sink, p.z}; };
+    switch (river.source) {
+    case RiverSource::Spring: {
+        // Halbkreis auf der Bergseite, teils im Wasser: dort quillt es heraus
+        const int count = 6 + (int)(rng.uniform() * 4.0f);
+        for (int i = 0; i < count; ++i) {
+            const float a = kPi + rng.range(-1.7f, 1.7f); // um "gegen die Fließrichtung" herum
+            const float r = radius * rng.range(1.0f, 1.35f) + 0.3f; // am Ufer, nicht im Topf versunken
+            const Vec3 dir = forward * std::cos(a) + side * std::sin(a);
+            addStone(mesh, onGround(center + dir * r, 0.1f), rng.range(0.45f, 0.8f + radius * 0.1f),
+                     rng.range(0.6f, 0.9f), rng);
+        }
+        break;
+    }
+    case RiverSource::Cave: {
+        // Tor: zwei Pfeiler, darüber ein Sturz aus zwei Blöcken, dahinter eine dunkle Fläche als Höhle und Blöcke,
+        // die den Hang dahinter abschließen. Öffnung etwa so breit wie der Fluss an der Quelle
+        const float opening = std::max(3.0f, river.nodes.front().width * 0.8f);
+        const float pillar = 0.9f + opening * 0.12f;          // Radius eines Pfeilers (m)
+        // Mitte der Öffnung: am Ufer auf der Bergseite, wo der Boden aus dem Wasser kommt
+        const float level = terrain.water().levelAt(center.x, center.z);
+        float back = radius * 0.5f;
+        while (back < radius * 2.5f &&
+               terrain.heightAt(center.x - forward.x * back, center.z - forward.z * back) < level + 0.15f)
+            back += 0.25f;
+        const Vec3 gate = center - forward * back;
+        const float floorY = terrain.heightAt(gate.x, gate.z);
+        const float gateYaw = std::atan2(side.z, side.x); // Blöcke quer zur Öffnung gestreckt
+        const float height = 1.9f + opening * 0.25f;          // lichte Höhe (m)
+        for (float s : {-1.0f, 1.0f}) {
+            const Vec3 p = gate + side * (s * (opening * 0.5f + pillar * 0.75f));
+            addBoulder(mesh, {p.x, std::min(floorY, terrain.heightAt(p.x, p.z)) - 0.5f, p.z}, pillar,
+                       {1.0f, height / pillar * 0.75f, 1.1f}, gateYaw + rng.range(-0.3f, 0.3f), rng);
+        }
+        for (float s : {-0.5f, 0.5f}) { // Sturz
+            const Vec3 p = gate + side * (s * opening * 0.6f) - forward * 0.3f;
+            addBoulder(mesh, {p.x, floorY + height - 0.3f, p.z}, opening * 0.42f + 0.3f, {1.3f, 0.5f, 1.0f},
+                       gateYaw + rng.range(-0.2f, 0.2f), rng);
+        }
+        // Höhle: dunkle Fläche etwas hinter dem Tor, zur Öffnung gewandt (Grund 0 = nahezu schwarz, Stein-Material)
+        {
+            const Vec3 back = gate - forward * 0.9f;
+            const float halfWidth = opening * 0.5f + 0.4f;
+            const Vec3 dark = encode(linearColorFromHex(0x141210), kStone, 0.0f);
+            const uint32_t base = (uint32_t)mesh.vertices.size();
+            for (float v : {-0.6f, height + 0.3f})
+                for (float u : {-halfWidth, halfWidth})
+                    mesh.vertices.push_back({back + side * u + Vec3{0.0f, floorY + v, 0.0f}, forward, dark});
+            for (uint32_t k : {0u, 2u, 1u, 1u, 2u, 3u}) mesh.indices.push_back(base + k);
+        }
+        // Felswand um das Tor: Blöcke in Reihen übereinander, nach hinten in den Hang (decken die Rückseite der Höhle,
+        // das Tor sitzt so in einer Wand statt als Steinhaufen in der Wiese)
+        for (int row = 0; row < 4; ++row)
+            for (int col = -3; col <= 3; ++col) {
+                if (row == 3 && std::abs(col) > 1) continue; // oben schmaler (Kuppe statt Mauer)
+                if (row < 2 && std::abs(col) <= 1) continue; // die Öffnung bleibt frei (darüber liegt der Sturz)
+                const float block = rng.range(1.1f, 1.7f) + opening * 0.12f;
+                const Vec3 p = gate - forward * (1.4f + 0.9f * (float)row + rng.range(0.0f, 0.6f)) +
+                               side * ((float)col * (opening * 0.55f + 0.6f) + rng.range(-0.4f, 0.4f));
+                const float y = std::max(terrain.heightAt(p.x, p.z) - 0.6f, floorY + (float)row * height * 0.55f);
+                addBoulder(mesh, {p.x, y, p.z}, block * 1.2f,
+                           {rng.range(1.0f, 1.4f), rng.range(0.6f, 0.95f), rng.range(0.8f, 1.1f)},
+                           gateYaw + rng.range(-0.4f, 0.4f), rng);
+            }
+        break;
+    }
+    case RiverSource::Waterfall: {
+        // Kante: Blöcke links und rechts des Vorhangs und dahinter (zwischen ihnen tritt das Wasser aus), am Fuß der
+        // Wand ein paar Brocken im und am Topf
+        const Waterfall* fall = nullptr;
+        for (const Waterfall& f : terrain.water().waterfalls())
+            if (!fall || std::hypot(f.x - center.x, f.z - center.z) < std::hypot(fall->x - center.x, fall->z - center.z))
+                fall = &f;
+        if (!fall) break;
+        const Vec3 dir{fall->dirX, 0.0f, fall->dirZ}, across{-fall->dirZ, 0.0f, fall->dirX};
+        const Vec3 lip{fall->x, fall->top, fall->z};
+        for (float s : {-1.0f, 1.0f})
+            for (int i = 0; i < 2; ++i) {
+                // hinter der Kante auf dem Hang (die Wand fällt bis 1 m davor ab)
+                const Vec3 p = lip + across * (s * (fall->width * 0.5f + 0.5f + 1.1f * (float)i)) - dir * rng.range(1.0f, 1.8f);
+                addStone(mesh, {p.x, std::max(fall->top, terrain.heightAt(p.x, p.z)) - 0.5f, p.z},
+                         rng.range(0.7f, 1.2f), rng.range(0.6f, 0.9f), rng);
+            }
+        for (int i = 0; i < 3; ++i) { // dahinter, etwas höher: dort quillt es heraus
+            const Vec3 p = lip - dir * rng.range(1.8f, 2.8f) + across * rng.range(-fall->width, fall->width);
+            addStone(mesh, {p.x, std::max(fall->top, terrain.heightAt(p.x, p.z)) - 0.3f, p.z}, rng.range(0.9f, 1.4f),
+                     rng.range(0.7f, 1.0f), rng);
+        }
+        // Die Wand selbst: große Blöcke übereinander links und rechts des Vorhangs, vom Topf bis zur Kante. Das
+        // Gelände-Raster (2,5 m) zeichnet die Wand nur als steile Rampe – erst die Blöcke machen sie zur Felswand
+        // Wenige große, fein gegliederte Blöcke (addBoulder), quer zur Wand gestreckt; zur Seite niedriger, Lagen je
+        // Spalte versetzt – wie gebrochener, geschichteter Fels
+        const float height = fall->top - fall->bottom;
+        const float wallYaw = std::atan2(across.z, across.x);
+        const float inner = fall->width * 0.5f + 1.8f, outer = fall->halfWidth + 2.5f;
+        for (float s : {-1.0f, 1.0f})
+            for (float t = inner; t < outer; t += rng.range(2.2f, 3.0f)) {
+                const float columnTop = height * (1.0f - 0.5f * (t - inner) / (outer - inner)) + rng.range(-1.0f, 0.5f);
+                for (float y = rng.range(-1.2f, 0.0f); y < columnTop; y += rng.range(1.9f, 2.6f)) {
+                    const Vec3 p = lip + across * (s * (t + rng.range(-0.4f, 0.4f))) + dir * rng.range(-2.0f, -0.8f);
+                    addBoulder(mesh, {p.x, fall->bottom + y, p.z}, rng.range(2.0f, 2.8f),
+                               {rng.range(1.0f, 1.4f), rng.range(0.6f, 0.95f), rng.range(0.8f, 1.1f)},
+                               wallYaw + rng.range(-0.3f, 0.3f), rng);
+                }
+            }
+        // Hinter dem Vorhang ein dunkler Block: dort sieht man durch das Wasser Fels statt Erde
+        {
+            const Vec3 p = lip - dir * 1.2f;
+            addBoulder(mesh, {p.x, fall->bottom - 0.5f, p.z}, fall->width * 0.5f + 1.0f,
+                       {1.0f, height / (fall->width * 0.5f + 1.0f) * 0.75f, 0.7f}, wallYaw, rng);
+        }
+        for (int i = 0; i < 4; ++i) { // Fuß der Wand, seitlich des Aufpralls
+            const float s = rng.uniform() < 0.5f ? -1.0f : 1.0f;
+            const Vec3 p = lip + dir * rng.range(0.8f, 2.5f) + across * (s * rng.range(fall->width * 0.6f + 0.6f, fall->halfWidth));
+            addStone(mesh, onGround(p, 0.3f), rng.range(0.4f, 0.9f), rng.range(0.6f, 0.9f), rng);
+        }
+        break;
+    }
+    case RiverSource::Tarn: {
+        const int count = 5 + (int)(rng.uniform() * 5.0f);
+        for (int i = 0; i < count; ++i) {
+            const float a = rng.range(0.0f, 2.0f * kPi);
+            if (std::cos(a) > 0.7f) continue; // nicht in den Abfluss
+            const Vec3 dir = forward * std::cos(a) + side * std::sin(a);
+            addStone(mesh, onGround(center + dir * (radius * rng.range(1.0f, 1.2f)), 0.2f), rng.range(0.4f, 1.4f),
+                     rng.range(0.5f, 0.8f), rng);
+        }
+        break;
+    }
+    }
+}
+
 class TreeGrid {
 public:
     TreeGrid(std::span<const Tree> trees, float halfSize) : half_(halfSize), size_((int)(2.0f * halfSize / kCell) + 1) {
@@ -342,6 +540,11 @@ MeshData buildProps(const World& world, uint32_t seed) {
                 addBranch(mesh, terrain, p.x, p.z, rng);
             }
         }
+    }
+    // Quellen der Flüsse (weit draußen im Tal, daher nicht in der Schleife oben)
+    for (size_t r = 0; r < terrain.water().rivers().size(); ++r) {
+        Random sourceRng(((uint64_t)seed << 24) ^ (0x51E7ull + r * 7919ull));
+        addSourceRocks(mesh, terrain, terrain.water().rivers()[r], sourceRng);
     }
     return mesh;
 }

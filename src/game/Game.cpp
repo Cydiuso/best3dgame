@@ -458,13 +458,19 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     MeshData water = world_->buildWaterMesh(waterSurfaces);
     // Gewässer mit Lage (für Tests: --cam gezielt dorthin)
     for (const Lake& l : world_->terrain().water().lakes())
-        logInfo("See bei ({:.0f}, {:.0f}), Radius {:.0f} m, Spiegel {:.1f} m, Tiefe {:.0f} m", l.x, l.z, l.radius, l.level,
-                l.depth);
-    for (const River& r : world_->terrain().water().rivers())
-        logInfo("Fluss {:.0f} m breit von ({:.0f}, {:.0f}) nach ({:.0f}, {:.0f}), {} Knoten", r.nodes.back().width,
-                r.nodes.front().x, r.nodes.front().z, r.nodes.back().x, r.nodes.back().z, r.nodes.size());
+        if (!l.source) // Quelltöpfe und Bergseen nennt die Zeile ihres Flusses
+            logInfo("See bei ({:.0f}, {:.0f}), Radius {:.0f} m, Spiegel {:.1f} m, Tiefe {:.0f} m", l.x, l.z, l.radius,
+                    l.level, l.depth);
+    for (const River& r : world_->terrain().water().rivers()) {
+        static const char* kSourceNames[] = {"Quelltopf", "Felsquelle", "Bergsee", "Wasserfall"};
+        logInfo("Fluss {:.0f} m breit von ({:.0f}, {:.0f}) nach ({:.0f}, {:.0f}), {} Knoten, Quelle: {} bei ({:.0f}, {:.0f}), "
+                "Radius {:.0f} m",
+                r.nodes.back().width, r.nodes.front().x, r.nodes.front().z, r.nodes.back().x, r.nodes.back().z,
+                r.nodes.size(), kSourceNames[(int)r.source], r.sourceX, r.sourceZ, r.sourceRadius);
+    }
     if (waterSurfaces.size() > 1) logInfo("Wasser: {} Dreiecke", water.triangleCount());
     renderer_.uploadWorld(terrain, terrainShadow, water, waterSurfaces);
+    renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
     renderer_.uploadTrees(trees);
     const MeshData props = buildProps(*world_, seed);
     renderer_.uploadProps(props);

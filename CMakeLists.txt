@@ -27,6 +27,7 @@ set(SHADERS
   sky.vert     sky.frag
   terrainbake.vert  terrainbake.frag
   world.vert   props.vert   terrain.vert   terrain.frag   water.vert   water.frag   character.frag   toon.vert   toon.frag
+  waterfall.vert   waterfall.frag
   tree.vert    bark.frag      leaves.frag   treefar.vert   treefar.frag
   grass.vert   grass.frag
   hud.vert     hud.frag
@@ -37,7 +38,7 @@ set(SHADERS
 )
 # Diese gibt es zusätzlich mit Raytracing-Schatten (-DRAY_SHADOWS, <name>.rt.inc) und mit Shadow Maps
 # (-DMAP_SHADOWS, <name>.sm.inc)
-set(RAY_SHADOW_SHADERS terrain.frag water.frag character.frag toon.frag bark.frag leaves.frag grass.vert grass.frag tree.vert
+set(RAY_SHADOW_SHADERS terrain.frag water.frag waterfall.frag character.frag toon.frag bark.frag leaves.frag grass.vert grass.frag tree.vert
   particle.vert lightshafts.frag)
 # Vertex-Shader für die Shadow Maps (ohne Wind, -DSHADOW_CASTER, *.vert.caster.inc): dort ist Set 0 (FrameLight)
 # nicht gebunden

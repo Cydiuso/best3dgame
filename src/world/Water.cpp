@@ -78,6 +78,24 @@ static float lakeShoreOf(const std::vector<Lake>& lakes, float x, float z, float
     return best;
 }
 
+// Wand eines Wasserfalls im Gelände h (natural: Gelände ohne Gewässer). Hinter der Wand bleibt der Hang – Topf und
+// Fluss davor ebnen sonst ihr Umland ein und nähmen der Wand die Höhe; zur Seite und nach hinten läuft das aus. Davor
+// eine Nische bis auf den Rand des Topfs. Die Wand fällt so über knapp zwei Meter ab (das Gelände-Raster hat 2,5 m –
+// steiler geht es ohnehin nicht), die Kante liegt auf Waterfall::top. Muss nach allen anderen Gewässern kommen
+static float carveFall(const Waterfall& f, float x, float z, float h, float natural) {
+    constexpr float kWallSide = 5.0f, kWallBack = 14.0f; // m über die Nische hinaus bzw. hinter der Wand
+    const float dx = x - f.x, dz = z - f.z;
+    const float s = dx * f.dirX + dz * f.dirZ;             // vor der Wand positiv (m)
+    const float t = std::abs(dz * f.dirX - dx * f.dirZ);   // seitlich (m)
+    if (s < -kWallBack || s > f.reach + 3.0f || t > f.halfWidth + kWallSide) return h;
+    const float behind = smoothstep(-0.3f, -1.0f, s) * smoothstep(f.halfWidth + kWallSide, f.halfWidth + 1.0f, t) *
+                         smoothstep(-kWallBack, -kWallBack + 4.0f, s);
+    h = lerpf(h, std::max(h, natural), behind);
+    const float inside = smoothstep(-0.5f, 0.8f, s) * smoothstep(f.halfWidth + 2.5f, f.halfWidth, t) *
+                         smoothstep(f.reach + 3.0f, f.reach, s);
+    return std::min(h, lerpf(h, f.bottom + 0.45f, inside));
+}
+
 // ---------------------------------------------------------------------------
 // Erzeugen
 // ---------------------------------------------------------------------------
@@ -85,6 +103,7 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                         const std::function<float(float, float)>& ground) {
     lakes_.clear();
     rivers_.clear();
+    waterfalls_.clear();
     halfSize_ = halfSize;
     Random rng(((uint64_t)seed << 16) ^ 0x5EE5u);
 
@@ -134,6 +153,10 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
     if (settings.rivers >= 2) kinds.insert(kinds.end(), {kRiver, kRiver});
     if (settings.rivers >= 1) kinds.insert(kinds.end(), {kStream, kStream, kStream});
     const float edge = halfSize - 100.0f; // Quellen und Ziele am Rand liegen so weit draußen
+    // Seen im Tal; dahinter kommen die Quelltöpfe und Bergseen der Flüsse (Lake::source) – Ziel eines Flusses ist nur
+    // einer der Seen im Tal. Platz vorab, Zeiger auf Seen (targetLake) bleiben so gültig
+    const size_t valleyLakes = lakes_.size();
+    lakes_.reserve(valleyLakes + kinds.size());
     for (size_t index = 0; index < kinds.size(); ++index) {
         const RiverKind& kind = kinds[index];
         const float width = rng.range(kind.minWidth, kind.maxWidth);
@@ -148,8 +171,8 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
         float tx = std::cos(sourceAngle + kPi + rng.range(-0.7f, 0.7f)) * edge;
         float tz = std::sin(sourceAngle + kPi + rng.range(-0.7f, 0.7f)) * edge;
         const float pick = rng.uniform();
-        if (!lakes_.empty() && pick < 0.6f) {
-            targetLake = &lakes_[(size_t)(rng.uniform() * (float)lakes_.size()) % lakes_.size()];
+        if (valleyLakes > 0 && pick < 0.6f) {
+            targetLake = &lakes_[(size_t)(rng.uniform() * (float)valleyLakes) % valleyLakes];
             tx = targetLake->x;
             tz = targetLake->z;
         } else if (!rivers_.empty() && kind.maxWidth < kRiver.minWidth && pick < 0.85f) {
@@ -196,7 +219,8 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             // mit eigenem, oft viel tieferem Spiegel, der das Seeufer wegschneidet, und das Wassernetz legt Flussband
             // und Seefläche am Ufer auf Seehöhe (WaterSystem::kMouthCalm), sie stünden dort als Wand in der Luft
             if (!joinAim && !intoLake && step >= 8)
-                for (const Lake& lake : lakes_) {
+                for (size_t l = 0; l < valleyLakes; ++l) {
+                    const Lake& lake = lakes_[l];
                     const float dx = x - lake.x, dz = z - lake.z;
                     const float shore = std::hypot(dx, dz) - lake.radiusAt(std::atan2(dz, dx));
                     if (shore < bedHalfWidth(width) + kLakeReach) {
@@ -281,6 +305,166 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             path = std::move(smooth);
         }
 
+        // --- Quelle (RiverSource): Der Lauf beginnt am Talrand, oft hoch am Hang – dort entspringt aber kein Fluss aus
+        // dem Nichts. Er beginnt am Fuß des Hangs in einem Quelltopf (mit Steinen oder einer Felsöffnung dahinter) oder
+        // als Abfluss eines kleinen Bergsees auf einer flachen Stelle darüber. Fuß: erster Knoten, ab dem das Gelände
+        // über zwei Knoten flacher als kFootSlope fällt
+        constexpr float kFootSlope = 0.18f;
+        size_t foot = 0;
+        while (foot + 2 < path.size() &&
+               ground(path[foot].first, path[foot].second) - ground(path[foot + 2].first, path[foot + 2].second) >
+                   kFootSlope * 2.0f * kRiverStep)
+            ++foot;
+        foot = std::min(foot, path.size() - 8); // genug Lauf bleibt
+        const float sourcePick = hashToUnit((int32_t)index, 1, seed + 91); // eigener Zufall (siehe Becken unten)
+        // Felsöffnung und Wasserfall nur in einem Hang und nicht für den Strom (so breit sähe es nach Tunnel bzw.
+        // Staumauer aus)
+        river.source = RiverSource::Spring;
+        if (foot >= 2 && width < kGreatRiver.minWidth) {
+            if (sourcePick < 0.3f) river.source = RiverSource::Cave;
+            else if (sourcePick < 0.6f) river.source = RiverSource::Waterfall;
+        }
+        // See bei (x, z) mit Radius radius: Spiegel knapp unter dem tiefsten Punkt des Rands (wie die Seen im Tal);
+        // flatness: so viel darf der Rand höher liegen (m), sonst kein Platz; frei von anderen Seen
+        auto sourceLakeAt = [&](float x, float z, float radius, float flatness, Lake& lake) {
+            lake = {};
+            lake.x = x;
+            lake.z = z;
+            lake.radius = radius;
+            lake.shape = (uint32_t)(hashToUnit((int32_t)index, 2, seed + 93) * 65535.0f);
+            lake.source = true;
+            for (const Lake& other : lakes_)
+                if (std::hypot(lake.x - other.x, lake.z - other.z) < lake.maxRadius() + other.maxRadius() + 20.0f)
+                    return false;
+            float lowest = 1.0e9f, highest = ground(lake.x, lake.z);
+            for (int k = 0; k < 16; ++k) {
+                const float a = (float)k / 16.0f * 2.0f * kPi, r = lake.radiusAt(a) * 1.1f;
+                const float g = ground(lake.x + std::cos(a) * r, lake.z + std::sin(a) * r);
+                lowest = std::min(lowest, g);
+                highest = std::max(highest, g);
+            }
+            if (highest - lowest > flatness) return false;
+            lake.level = lowest - 0.35f;
+            lake.depth = std::clamp(radius * 0.12f, 1.2f, 3.0f);
+            return true;
+        };
+        auto sourceLake = [&](size_t i, float radius, float flatness, Lake& lake) {
+            return sourceLakeAt(path[i].first, path[i].second, radius, flatness, lake);
+        };
+        Lake pool;
+        size_t poolNode = 0;
+        bool havePool = false;
+        const float footGround = ground(path[foot].first, path[foot].second);
+        if (sourcePick >= 0.7f && width < kGreatRiver.minWidth) {
+            // Bergsee: die höchste flache Stelle am Hang darüber (mindestens 15 m über dem Fuß)
+            const float radius = std::max(9.0f + 7.0f * hashToUnit((int32_t)index, 3, seed + 95), width * 1.5f);
+            for (size_t i = 0; i < foot && !havePool; ++i)
+                if (ground(path[i].first, path[i].second) > footGround + 15.0f &&
+                    sourceLake(i, radius, 6.0f + 0.1f * radius, pool)) {
+                    havePool = true;
+                    poolNode = i;
+                    river.source = RiverSource::Tarn;
+                }
+        }
+        // Wasserfall: Die Wand liegt am Hang über dem Fuß, wo das Gelände height m höher liegt (entlang des Laufs
+        // hinauf, in Achtelschritten zwischen den Knoten); der Topf direkt davor, so trifft der Vorhang ins Wasser. Der
+        // Topf liegt dort am Hang – sein Spiegel richtet sich nach dem Rand talab, bergauf schneiden ihn Topf und Nische
+        // in den Hang. Zu niedrig (unter 5 m): doch ein Quelltopf
+        Waterfall fall;
+        if (!havePool && river.source == RiverSource::Waterfall) {
+            const float height = 7.0f + 11.0f * hashToUnit((int32_t)index, 5, seed + 99); // m
+            const float radius = std::max(3.5f + 1.5f * hashToUnit((int32_t)index, 4, seed + 97), width * 0.9f);
+            const float toPool = radius * 0.6f + 0.5f; // Wand bis Mitte des Topfs (m)
+            // Kandidaten für die Wand vom Fuß den Lauf hinauf; je Kandidat der Topf davor und die Fallhöhe bis zu
+            // dessen Spiegel. Die erste, die hoch genug ist; sonst die höchste ab 6 m
+            Waterfall best;
+            Lake bestPool;
+            size_t bestNode = 0;
+            for (size_t k = foot; k-- > 0;) {
+                bool enough = false;
+                for (float t = 1.0f; t >= 0.0f && !enough; t -= 0.25f) {
+                    Waterfall f;
+                    f.x = lerpf(path[k].first, path[k + 1].first, t);
+                    f.z = lerpf(path[k].second, path[k + 1].second, t);
+                    const float dx = path[k + 1].first - path[k].first, dz = path[k + 1].second - path[k].second;
+                    const float len = std::max(std::hypot(dx, dz), 1e-3f);
+                    f.dirX = dx / len;
+                    f.dirZ = dz / len;
+                    Lake candidate;
+                    if (!sourceLakeAt(f.x + f.dirX * toPool, f.z + f.dirZ * toPool, radius, 1.0e9f, candidate)) continue;
+                    f.top = ground(f.x, f.z);
+                    f.bottom = candidate.level;
+                    if (f.top - f.bottom > best.top - best.bottom) {
+                        best = f;
+                        bestPool = candidate;
+                        bestNode = k;
+                        enough = f.top - f.bottom >= height;
+                    }
+                }
+                if (enough) break;
+            }
+            if (best.top - best.bottom >= 6.0f) {
+                fall = best;
+                fall.width = std::max(1.2f, width * 0.6f);
+                fall.reach = toPool + radius * 0.4f;
+                fall.halfWidth = std::max(fall.width * 0.5f + 1.5f, radius * 0.8f);
+                pool = bestPool;
+                poolNode = bestNode;
+                havePool = true;
+            } else {
+                river.source = RiverSource::Spring;
+            }
+        }
+        // Der Strom kommt aus einem See am Fuß der Berge (Quellsee), so breit fließt nichts aus einem Topf
+        if (width >= kGreatRiver.minWidth) river.source = RiverSource::Tarn;
+        // Felsquelle: der Topf liegt noch im Hang (zwei Knoten über dem Fuß) – er schneidet sich dort eine Nische, in
+        // deren Rückwand das Felstor sitzt
+        if (!havePool && river.source == RiverSource::Cave) {
+            const float radius = std::max(3.5f + 1.5f * hashToUnit((int32_t)index, 4, seed + 97), width * 0.9f);
+            for (size_t i = foot >= 2 ? foot - 2 : 0; i < foot + 4 && i + 8 < path.size() && !havePool; ++i)
+                if (sourceLake(i, radius, 14.0f + 0.1f * radius, pool)) {
+                    havePool = true;
+                    poolNode = i;
+                }
+        }
+        if (!havePool) { // Quelltopf am Fuß, etwa so breit wie der Fluss; liegt der Rand zu schräg, ein Stück weiter talab
+            const float radius = river.source == RiverSource::Tarn
+                                     ? width * 1.2f
+                                     : std::max(3.0f + 1.5f * hashToUnit((int32_t)index, 4, seed + 97), width * 0.9f);
+            // Einen großen See bis ins Tal suchen (der Strom fließt dann aus einem See im Tal wie die Rhône aus dem
+            // Genfersee), einen Topf nur kurz unterhalb des Fußes
+            const size_t search = river.source == RiverSource::Tarn ? path.size() : 12;
+            for (size_t i = foot; i < foot + search && i + 8 < path.size() && !havePool; ++i)
+                if (sourceLake(i, radius, (river.source == RiverSource::Tarn ? 10.0f : 6.0f) + 0.1f * radius, pool)) {
+                    havePool = true;
+                    poolNode = i;
+                }
+        }
+        if (havePool) {
+            lakes_.push_back(pool);
+            if (river.source == RiverSource::Waterfall) waterfalls_.push_back(fall);
+            // Der Lauf beginnt einen Knoten vor dem Ufer (im See verwirft ihn das Wassernetz, so bleibt keine Lücke)
+            size_t first = poolNode;
+            while (first + 8 < path.size() &&
+                   std::hypot(path[first + 1].first - pool.x, path[first + 1].second - pool.z) < pool.maxRadius() + 0.5f)
+                ++first;
+            path.erase(path.begin(), path.begin() + (std::ptrdiff_t)first);
+            const float dx = path[1].first - pool.x, dz = path[1].second - pool.z, len = std::max(std::hypot(dx, dz), 1e-3f);
+            river.sourceX = pool.x;
+            river.sourceZ = pool.z;
+            river.sourceDirX = dx / len;
+            river.sourceDirZ = dz / len;
+            river.sourceRadius = pool.radius;
+        } else { // kein Platz für einen Topf (selten): Quelle am Anfang des Laufs
+            river.source = RiverSource::Spring;
+            const float dx = path[1].first - path[0].first, dz = path[1].second - path[0].second;
+            const float len = std::max(std::hypot(dx, dz), 1e-3f);
+            river.sourceX = path[0].first;
+            river.sourceZ = path[0].second;
+            river.sourceDirX = dx / len;
+            river.sourceDirZ = dz / len;
+        }
+
         // Spiegel: folgt dem tiefsten Gelände in der Umgebung, fällt aber nie an
         const size_t count = path.size();
         std::vector<float> lowGround(count);
@@ -298,7 +482,7 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
         // Gelände am Knoten zählt – ein Fenster über Nachbarknoten legte den Spiegel am Hang um das ganze Gefälle darin
         // tiefer, der Fluss läge dann in einem meterhohen Graben
         std::vector<float> wantedLevel(count);
-        float level = 1.0e9f;
+        float level = havePool ? pool.level : 1.0e9f; // aus einem Topf oder See: dessen Spiegel ist der Abfluss
         for (size_t i = 0; i < count; ++i) {
             const float low = lowGround[i];
             RiverNode& n = river.nodes[i];
@@ -306,7 +490,10 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             n.z = path[i].second;
             n.width = width * lerpf(0.6f, 1.0f, (float)i / (float)(count - 1)); // wächst flussab
             const float bank = 0.25f + n.width * 0.03f;
-            level = std::min(level - 0.01f, low - bank);
+            // Im Quelltopf bzw. See liegt der Fluss auf dessen Spiegel (sein Grund ist dort ausgehoben, der Fluss
+            // läge sonst tiefer als das Wasser, aus dem er kommt)
+            const bool inPool = havePool && std::hypot(n.x - pool.x, n.z - pool.z) < pool.maxRadius() + 1.0f;
+            level = std::min(level - 0.01f, inPool ? pool.level : low - bank);
             wantedLevel[i] = level;
         }
         // Stufen und Becken (step-pool, Peytavie et al. 2019 "Procedural Riverscapes"): am Hang ist der Spiegel nicht
@@ -443,6 +630,11 @@ void WaterSystem::buildGrid() {
         const float r = l.maxRadius() + l.shoreBand() + kGridMargin;
         forCells(l.x - r, l.z - r, l.x + r, l.z + r, [&](Cell& c) { c.lakes.push_back((uint16_t)i); });
     }
+    for (size_t i = 0; i < waterfalls_.size(); ++i) {
+        const Waterfall& f = waterfalls_[i];
+        const float r = f.reach + f.halfWidth + 5.0f + kGridMargin;
+        forCells(f.x - r, f.z - r, f.x + r, f.z + r, [&](Cell& c) { c.falls.push_back((uint16_t)i); });
+    }
     for (size_t r = 0; r < rivers_.size(); ++r) {
         const River& river = rivers_[r];
         const float reach = river.bankReach() + kGridMargin;
@@ -514,9 +706,16 @@ int WaterSystem::nearestPerRiver(float x, float z, RiverHit* hits) const {
 float WaterSystem::carve(float x, float z, float h) const {
     const Cell* cell = cellAt(x, z);
     if (!cell) return h;
+    const float natural = h;
     bool nearLake = false;
     for (uint16_t i : cell->lakes) h = carveLake(lakes_[i], x, z, h, nearLake);
-    if (cell->segments.empty()) return h;
+    h = carveRivers(*cell, x, z, h, nearLake);
+    for (uint16_t i : cell->falls) h = carveFall(waterfalls_[i], x, z, h, natural);
+    return h;
+}
+
+float WaterSystem::carveRivers(const Cell& cell, float x, float z, float h, bool nearLake) const {
+    if (cell.segments.empty()) return h;
     // Jeder Fluss in Reichweite senkt das Gelände ab (das Kleinste gilt – an Mündungen braucht der Hauptfluss sein Bett
     // auch dort, wo der Zufluss näher ist); den Damm setzt nur der nächste
     RiverHit hits[kMaxRivers];

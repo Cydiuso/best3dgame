@@ -55,6 +55,10 @@ public:
     // Wasser aller Gewässer in einem Mesh (Teich, Seen, Flüsse); surfaces bekommt je Gewässer Kugel und Spiegel,
     // der Teich zuerst
     MeshData buildWaterMesh(std::vector<WaterSurface>& surfaces) const;
+    // Vorhänge der Wasserfälle (WaterSystem::waterfalls): je Fall zwei leicht versetzte Schichten entlang der
+    // Wurfparabel von der Kante bis knapp unter den Spiegel des Topfs. Farbe: r = gefallene Strecke (m), g = quer zur
+    // Mitte (-1..1), b = Fallhöhe (m; zweite Schicht negativ) – waterfall.vert/.frag
+    MeshData buildWaterfallMesh() const;
 
 private:
     float baseHeight(float x, float z) const; // Hügel ohne Teich und Berge

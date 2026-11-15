@@ -23,6 +23,7 @@ struct Lake {
     float    level = 0;   // Wasserspiegel (m)
     float    depth = 0;   // größte Tiefe unter dem Spiegel (m)
     uint32_t shape = 0;   // Zufall für die Uferform
+    bool     source = false; // Quelltopf oder Bergsee am Anfang eines Flusses (kein Ziel für andere Flüsse)
 
     float radiusAt(float angle) const; // Uferlinie in Richtung angle (Bogenmaß)
     float maxRadius() const { return radius * 1.3f; }
@@ -41,8 +42,34 @@ struct RiverNode {
     float level = 0; // Wasserspiegel (m), fällt entlang des Laufs
 };
 
+// Woher ein Fluss kommt (aus dem Gelände gewählt, siehe WaterSystem::build): Flüsse entspringen nicht mitten am Hang,
+// sondern am Fuß der Berge oder in einem See darüber
+enum class RiverSource : uint8_t {
+    Spring,    // Quelltopf am Fuß des Hangs, Steine dahinter
+    Cave,      // Quelle aus einer Felsöffnung im Hang, Quelltopf davor
+    Tarn,      // Bergsee, der Fluss ist sein Abfluss
+    Waterfall, // Wasser tritt oben an einer Felswand aus und fällt in den Quelltopf an ihrem Fuß
+};
+
+// Wasserfall an der Quelle eines Flusses (RiverSource::Waterfall). Vor der Wand ist eine Nische bis auf den Rand des
+// Topfs ausgehoben (WaterSystem::carve): die Wand fällt dort fast senkrecht ab, der Vorhang (Terrain::buildWaterfallMesh,
+// waterfall.frag) davor
+struct Waterfall {
+    float x = 0, z = 0;       // Fuß der Wand, Mitte (m)
+    float dirX = 0, dirZ = 1; // von der Wand zum Topf (normiert)
+    float width = 0;          // Breite des Vorhangs oben (m)
+    float top = 0;            // Höhe der Kante (m)
+    float bottom = 0;         // Spiegel des Topfs (m)
+    float reach = 0;          // so weit (m) vor der Wand ist die Nische ausgehoben
+    float halfWidth = 0;      // halbe Breite der Nische (m)
+};
+
 struct River {
     std::vector<RiverNode> nodes; // vom Ursprung zur Mündung
+    RiverSource source = RiverSource::Spring;
+    float sourceX = 0, sourceZ = 0;       // Mitte des Quelltopfs bzw. Sees (m)
+    float sourceDirX = 0, sourceDirZ = 1; // Fließrichtung dort (normiert): Steine und Felsöffnung liegen dahinter
+    float sourceRadius = 0;               // Radius des Quelltopfs bzw. Sees (m)
     float depth = 0;              // Tiefe in der Mitte (m)
     // Bezugspunkt der Wellenphasen (water.frag): Mitte des Sees bzw. Ursprung des Flusses, in den er mündet – so
     // laufen die Wellen an der Mündung ohne Naht in die andere Wasserfläche über
@@ -59,9 +86,10 @@ public:
     void build(uint32_t seed, const WorldSettings& settings, float halfSize,
                const std::function<float(float, float)>& ground);
 
-    bool empty() const { return lakes_.empty() && rivers_.empty(); }
+    bool empty() const { return lakes_.empty() && rivers_.empty() && waterfalls_.empty(); }
     const std::vector<Lake>&  lakes() const { return lakes_; }
     const std::vector<River>& rivers() const { return rivers_; }
+    const std::vector<Waterfall>& waterfalls() const { return waterfalls_; }
 
     // Gelände h an (x, z) mit Seen und Flussbetten
     float carve(float x, float z, float h) const;
@@ -87,6 +115,7 @@ private:
     struct Cell {
         std::vector<uint16_t> lakes;
         std::vector<Segment>  segments;
+        std::vector<uint16_t> falls;
     };
     // Nächste Stelle auf einem Fluss: Abstand zur Mittellinie, Breite und Spiegel dort, Richtung
     struct RiverHit {
@@ -99,10 +128,12 @@ private:
     bool     outranks(const River& a, const River& b) const; // a zeichnet an Mündungen das Wasser, nicht b
     bool     nearOtherRiver(float x, float z, const River* self, float margin) const;
     const Cell* cellAt(float x, float z) const;
+    float       carveRivers(const Cell& cell, float x, float z, float h, bool nearLake) const; // Betten, Böschung, Damm
     void        buildGrid();
 
     std::vector<Lake>  lakes_;
     std::vector<River> rivers_;
+    std::vector<Waterfall> waterfalls_;
     float              halfSize_ = 0;
     int                cellsPerSide_ = 0;
     std::vector<Cell>  cells_;
