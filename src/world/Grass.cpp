@@ -26,6 +26,24 @@ GrassKind grassKind(float x, float z, float roll, uint32_t seed) {
 }
 } // namespace
 
+GrassMask grassMask(float x, float z, float occlusion, uint32_t seed) {
+    // Dichtere und lichtere Stellen auf zwei Größen (~16 m und ~4 m): manche Flecken fast kahl, andere dicht –
+    // ohne das wirkt die Wiese trotz vieler Halme wie eine gleichmäßige Masse
+    const float density = 0.65f * valueNoise(x * 0.06f, z * 0.06f, seed + 300) +
+                          0.35f * valueNoise(x * 0.25f, z * 0.25f, seed + 301);
+    const float open = smoothstep(0.25f, 0.7f, density);
+    // Unter dichten Kronen fehlt das Licht: dort nur vereinzelte Büschel (Waldboden). Die Grenze franst mit Rauschen
+    // (~6 m) aus, statt dem runden Schatten der Krone zu folgen
+    const float edge = (valueNoise(x * 0.17f, z * 0.17f, seed + 302) - 0.5f) * 0.18f;
+    const float light = smoothstep(0.6f, 0.93f, occlusion + edge);
+    return {open, light};
+}
+
+float grassCover(float x, float z, float occlusion, uint32_t seed) {
+    const GrassMask m = grassMask(x, z, occlusion, seed);
+    return m.open * (0.08f + 0.92f * m.light); // auch tief im Wald vereinzelt ein Büschel
+}
+
 void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, int cx, int cz, uint32_t seed,
                         std::vector<GrassInstance>& out) {
     // Eigener Zufall je Stück (aus den Koordinaten): unabhängig davon, welche Stücke vorher erzeugt wurden
@@ -41,24 +59,27 @@ void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, i
         const float keep = rng.uniform(), rotation = rng.uniform(), sizeJitter = rng.uniform(), tint = rng.uniform();
         const float roll = rng.uniform();
 
-        // Dichtere und lichtere Stellen auf zwei Größen (~16 m und ~4 m): manche Flecken fast kahl, andere dicht –
-        // ohne das wirkt die Wiese trotz vieler Halme wie eine gleichmäßige Masse
-        const float density = 0.65f * valueNoise(x * 0.06f, z * 0.06f, seed + 300) +
-                              0.35f * valueNoise(x * 0.25f, z * 0.25f, seed + 301);
-        if (keep > smoothstep(0.25f, 0.7f, density) * 0.9f + 0.1f) continue;
+        // Dichte nach der gemeinsamen Maske (kahle Stellen, Waldboden unter den Kronen); ein paar Büschel stehen
+        // auch dort, sonst sähe die Grenze wie ausgeschnitten aus
+        const float shade = occlusion.sample(x, z);
+        const float cover = grassCover(x, z, shade, seed);
+        if (keep > cover * 0.9f + 0.06f) continue;
 
         const float h = terrain.heightAt(x, z);
         if (nearPond && h < pond.waterLevel + 0.3f) continue; // Wasser und Schlamm
         // Hoch am Berg und an steilen Hängen (Fels, Geröll) wächst kein Gras
         if (h > 420.0f || terrain.normalAt(x, z, 1.0f).y < 0.78f) continue;
 
-        const GrassKind kind = grassKind(x, z, roll, seed);
-        const float size = 0.25f + 0.55f * valueNoise(x * 0.1f, z * 0.1f, seed + 400) + 0.3f * sizeJitter;
+        // Wo das Gras lückig ist (Rand von Kahlstellen, im Wald), keine hohen Horste und kleinere Büschel
+        GrassKind kind = grassKind(x, z, roll, seed);
+        if (kind == GrassKind::Tall && cover < 0.45f) kind = GrassKind::Medium;
+        const float size = (0.25f + 0.55f * valueNoise(x * 0.1f, z * 0.1f, seed + 400) + 0.3f * sizeJitter) *
+                           (0.7f + 0.3f * std::min(cover * 2.0f, 1.0f));
         out.push_back({
             .position = {x, h - 0.03f, z},
             .rotation = toByte(rotation),
             .scale = toByte(size),
-            .occlusion = toByte(occlusion.sample(x, z)),
+            .occlusion = toByte(shade),
             .tint = (uint8_t)((uint8_t)kind << 6 | (uint8_t)(tint * 63.0f + 0.5f)),
         });
     }

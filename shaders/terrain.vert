@@ -11,7 +11,7 @@ layout(location = 0) in vec2 inGrid; // 0..kPatch
 layout(location = 1) in vec4 inNode; // xy = Ecke (m), z = Kantenlänge (m), w = Stufe
 
 layout(location = 0) out vec3 vWorld;
-layout(location = 1) out vec3 vColor; // r = Verdeckung unter Bäumen (1 = frei), g = Uferschlamm
+layout(location = 1) out vec4 vColor; // r = Verdeckung unter Bäumen (1 = frei), g = Uferschlamm, ba = Grasmaske (world/Grass.h)
 
 const float kPatch = 32.0;
 const float kLodRange = 384.0;
@@ -30,15 +30,17 @@ void main() {
     p -= odd * spacing * morph;
 
     // Bodeninfos aus dem feinen Gitter (nächster Punkt genügt: wird ohnehin interpoliert)
-    float occlusion = 1.0, shore = 0.0;
+    float occlusion = 1.0, shore = 0.0, open = 1.0, lit = 1.0;
     if (detailWeight(p) > 0.0) {
         ivec2 i = clamp(ivec2(round((p + kDetailHalf) / kDetailSpacing)), ivec2(0), ivec2(kDetailStride - 1));
         uint info = detailInfo[i.y * kDetailStride + i.x];
         occlusion = float(info & 255u) / 255.0;
         shore = float((info >> 8) & 255u) / 255.0;
+        open = float((info >> 16) & 255u) / 255.0;
+        lit = float(info >> 24) / 255.0;
     }
 
     vWorld = vec3(p.x, terrainHeight(p), p.y);
-    vColor = vec3(occlusion, shore, 0.0);
+    vColor = vec4(occlusion, shore, open, lit);
     gl_Position = scene.viewProj * vec4(vWorld, 1.0);
 }

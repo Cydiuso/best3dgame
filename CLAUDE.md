@@ -135,7 +135,8 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi.cpp (Menüs, HUD, Debug
                SkyLight (Uhr -> Environment: Sonne/Mond, Licht- und Himmelsfarben, Wolken, Bodennebel; Dunst und
                Bodennebel rechnet fogAmount in common.glsl, Dunstfarbe zur Sonne hin wärmer: fogColorToward),
                GrassField (Gras in 8-m-Stücken um die Kamera nachladen – das Tal ist zu groß für alles auf einmal;
-               Büschelarten kurz/mittel/hohe Horste/Blumen nach Rauschmasken in world/Grass.cpp, GrassKind),
+               Büschelarten kurz/mittel/hohe Horste/Blumen nach Rauschmasken in world/Grass.cpp, GrassKind; Dichte nach
+               grassMask – dieselbe Maske bekommt das Gelände je Gitterpunkt: Waldboden/Erde genau dort, wo Gras fehlt),
                RemotePlayers (Interpolation), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt),
                ModelViewer (Hauptmenü "Modelle", --viewer: Figuren/Bäume/Banner einzeln mit dem echten Renderer)
 src/ui/        Ui (Immediate-Mode-Widgets, UiColor), CharacterScreen, ItemIcons

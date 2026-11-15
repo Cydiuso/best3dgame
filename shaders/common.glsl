@@ -268,7 +268,7 @@ vec3 finalColor(vec3 col, vec3 worldPos) {
 // Grundfarbe der Wiese: große Flecken aus saftigem, trockenem und dunklem Gras.
 // Boden und Gras-Sprites nutzen dieselbe Funktion, damit sie zusammenpassen.
 vec3 grassAlbedo(vec2 p) {
-    const vec3 lush = vec3(0.080, 0.205, 0.035);
+    const vec3 lush = vec3(0.088, 0.190, 0.045); // nicht zu reines Grün: etwas Gelb und Grau darin
     const vec3 dry  = vec3(0.270, 0.250, 0.085);
     const vec3 dark = vec3(0.042, 0.115, 0.032);
     vec3 albedo = mix(lush, dry, smoothstep(0.50, 0.72, fbm(p * 0.015)));

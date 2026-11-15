@@ -12,7 +12,7 @@ struct TerrainData {
     // Feines Gitter um das Tal: Terrain::kDetailHalfSize, Abstand Terrain::kDetailSpacing
     int                   detailStride = 0;  // Punkte je Kante
     std::vector<float>    detailHeights;     // m, Zeile für Zeile (z, dann x)
-    std::vector<uint32_t> detailInfo;        // Bits 0-7: Verdeckung unter Bäumen (255 = frei), 8-15: Uferschlamm
+    std::vector<uint32_t> detailInfo;        // Bits 0-7: Verdeckung unter Bäumen (255 = frei), 8-15: Uferschlamm, 16-23/24-31: Grasmaske open/light (grassMask)
     std::vector<uint32_t> detailNormals;     // gepackte Normale je Punkt
     // Grobes Gitter über die ganze Welt: Heightmap::kCells Punkte, Abstand Heightmap::kSpacing
     int                   coarseCells = 0;

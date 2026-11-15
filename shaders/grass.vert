@@ -20,6 +20,7 @@ layout(location = 4) flat out float vOcclusion;
 layout(location = 5) out float vSun;
 layout(location = 6) flat out int vKind;    // GrassKind (src/renderer/GrassData.h)
 layout(location = 7) flat out float vTuft;  // Zufallswert je Büschel (alle drei Sprites gleich: Blütenfarbe)
+layout(location = 8) flat out vec3 vNormal; // Normale der Halmebene (eine Seite; grass.frag dreht sie zur Kamera)
 
 // Büschel schrumpfen zum Rand des Zeichenbereichs hin, statt plötzlich zu verschwinden.
 // kFadeEnd muss kleiner sein als GrassRenderer::kDrawDistance.
@@ -51,7 +52,19 @@ void main() {
 
     float angle = inParams.x * 6.2831853 + float(sprite) * 1.0471976;
     vec3 across = vec3(cos(angle), 0.0, sin(angle));
+    vec3 side = vec3(-across.z, 0.0, across.x); // senkrecht zur Ebene
     vec3 p = inPosition + across * ((c.x - 0.5) * kWidth * scale * kKindWidth[kind]) + vec3(0.0, c.y * height, 0.0);
+
+    // Gegen den Pappkarten-Eindruck: jede Ebene kippt oben ein Stück zur Seite (zufällig nach vorn oder hinten), so
+    // spreizt sich der Büschel zu einem Kelch statt drei senkrechter Scheiben. Etwa jeder dritte Büschel neigt sich
+    // zudem als Ganzes in eine Richtung (vom Wind niedergedrückt, zur Sonne gewachsen)
+    float tuftHash = fract(sin(dot(inPosition.xz, vec2(27.17, 63.41))) * 9831.7);
+    float spriteHash = fract(tuftHash * 7.13 + float(sprite) * 0.618);
+    p += side * ((spriteHash - 0.5) * 0.7 * c.y * height);
+    float leanAmount = smoothstep(0.62, 1.0, tuftHash) * 0.45; // Halmhöhen
+    float leanAngle = fract(tuftHash * 13.7) * 6.2831853;
+    p.xz += vec2(cos(leanAngle), sin(leanAngle)) * (leanAmount * c.y * c.y * height);
+    vNormal = normalize(side + vec3(0.0, -(spriteHash - 0.5) * 0.7, 0.0)); // Kippung grob mitgenommen
 
     // Wind (common.glsl): Spitzen neigen sich in Windrichtung und schwingen, die Basis bleibt stehen. Je stärker es
     // weht, desto tiefer die Neigung und weiter das Schwingen; im starken Wind zittern die Halme zusätzlich schnell.
@@ -76,6 +89,13 @@ void main() {
     vec3 albedo = grassAlbedo(inPosition.xz) * mix(0.8, 1.2, tint);
     if (kind == 0) albedo = mix(albedo, vec3(0.20, 0.20, 0.07), 0.2);
     if (kind == 2) albedo = mix(albedo, vec3(0.085, 0.15, 0.085), 0.45);
+    // Farbton je Büschel, dezent: gelblich, dunkles Waldgrün oder entsättigt (sonst eine einzige grüne Masse)
+    float hue = fract(tuftHash * 31.3);
+    vec3 shifted = hue < 0.33 ? vec3(0.21, 0.20, 0.07) : hue < 0.66 ? vec3(0.045, 0.10, 0.045)
+                                                       : vec3(dot(albedo, vec3(0.3, 0.59, 0.11)));
+    albedo = mix(albedo, shifted, 0.12 + 0.2 * fract(tuftHash * 5.7));
+    // Im Schatten der Kronen wächst es dunkler und blaugrüner
+    albedo = mix(albedo, albedo * vec3(0.7, 0.85, 0.8), smoothstep(0.9, 0.5, inParams.z));
     vAlbedo = albedo;
     vKind = kind;
     vTuft = fract(sin(dot(inPosition.xz, vec2(39.346, 11.135))) * 24634.6345);

@@ -1,4 +1,5 @@
 #include "world/Terrain.h"
+#include "world/Grass.h"
 
 #include <algorithm>
 #include <cmath>
@@ -135,7 +136,11 @@ TerrainData Terrain::buildRenderData(const OcclusionMap& occlusion) const {
                 shore = smoothstep(pond_.waterLevel + 0.28f, pond_.waterLevel + 0.02f, h);
             const size_t i = (size_t)iz * stride + ix;
             data.detailHeights[i] = h;
-            data.detailInfo[i] = (uint32_t)(occlusion.at(ix, iz) * 255.0f + 0.5f) | ((uint32_t)(shore * 255.0f + 0.5f) << 8);
+            const float shade = occlusion.at(ix, iz);
+            const GrassMask grass = grassMask(x, z, shade, seed_); // dieselbe Maske wie beim Gras (world/Grass.h)
+            data.detailInfo[i] = (uint32_t)(shade * 255.0f + 0.5f) | ((uint32_t)(shore * 255.0f + 0.5f) << 8) |
+                                 ((uint32_t)(grass.open * 255.0f + 0.5f) << 16) |
+                                 ((uint32_t)(grass.light * 255.0f + 0.5f) << 24);
         }
     });
     data.detailNormals = gridNormals(data.detailHeights, stride, kDetailSpacing);
