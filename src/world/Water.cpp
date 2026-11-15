@@ -210,6 +210,23 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                     }
                 }
             if (joinAim) wanted = std::atan2(joinAim->z - z, joinAim->x - x); // fest, sonst liefe er ihm nach
+            // Am Hang folgt das Wasser der Falllinie (steilster Abstieg), je steiler, desto mehr – schräg über einen Hang
+            // gelegt bräuchte es auf der Talseite einen Damm, und die Rinne schnitte als gerade Kerbe durch den Berg
+            {
+                const float gx = (ground(x + 4.0f, z) - ground(x - 4.0f, z)) / 8.0f;
+                const float gz = (ground(x, z + 4.0f) - ground(x, z - 4.0f)) / 8.0f;
+                const float steep = std::hypot(gx, gz);
+                const float toTarget = std::atan2(tz - z, tx - x);
+                // Nur, wo es zum Ziel ohnehin bergab geht: ein Strom, der das Tal auf der anderen Seite verlässt, steigt
+                // dort zum Rand hinauf (gräbt sich eine Schlucht) – die Falllinie zöge ihn sonst immer wieder zurück
+                const bool descending = gx * std::cos(toTarget) + gz * std::sin(toTarget) < 0.0f;
+                if (!joinAim && descending && steep > 0.05f) {
+                    // höchstens ~63° neben der Richtung zum Ziel: in einer Mulde kreiste der Lauf sonst um ihren Grund
+                    const float downhill =
+                        toTarget + std::clamp(std::remainder(std::atan2(-gz, -gx) - toTarget, 2.0f * kPi), -1.1f, 1.1f);
+                    wanted += std::remainder(downhill - wanted, 2.0f * kPi) * smoothstep(0.05f, 0.25f, steep);
+                }
+            }
             // Nicht schlagartig wenden: höchstens 0,5 rad je Schritt
             heading += std::clamp(std::remainder(wanted - heading, 2.0f * kPi), -0.5f, 0.5f);
             float best = 1.0e9f, bestAngle = heading;
@@ -277,17 +294,34 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             lowGround[i] = h;
         }
         river.nodes.resize(count);
+        // Gewünschter Spiegel je Knoten: knapp unter dem Gelände dort (der Fluss liegt flach eingeschnitten). Nur das
+        // Gelände am Knoten zählt – ein Fenster über Nachbarknoten legte den Spiegel am Hang um das ganze Gefälle darin
+        // tiefer, der Fluss läge dann in einem meterhohen Graben
+        std::vector<float> wantedLevel(count);
         float level = 1.0e9f;
         for (size_t i = 0; i < count; ++i) {
-            float low = lowGround[i];
-            for (size_t k = i > 2 ? i - 2 : 0; k < std::min(count, i + 3); ++k) low = std::min(low, lowGround[k]);
+            const float low = lowGround[i];
             RiverNode& n = river.nodes[i];
             n.x = path[i].first;
             n.z = path[i].second;
             n.width = width * lerpf(0.6f, 1.0f, (float)i / (float)(count - 1)); // wächst flussab
             const float bank = 0.25f + n.width * 0.03f;
             level = std::min(level - 0.01f, low - bank);
-            n.level = level;
+            wantedLevel[i] = level;
+        }
+        // Stufen und Becken (step-pool, Peytavie et al. 2019 "Procedural Riverscapes"): am Hang ist der Spiegel nicht
+        // gleichmäßig schräg, sondern liegt in flachen Becken, die sich in den Hang schneiden (höchstens kMaxPoolCut
+        // tiefer als der gewünschte Spiegel); zwischen zwei Becken fällt das Wasser als Kaskade (Weißwasser im
+        // Wassernetz nach Gefälle). Becken sind zufällig 2-4 Knoten lang; wo der Hang so steil ist, dass nicht einmal
+        // zwei Knoten in ein Becken passen, rauscht das Wasser durchgehend als Kaskade hinab
+        constexpr float kMaxPoolCut = 2.0f; // m
+        for (size_t a = 0; a < count;) {
+            // 2-4 Knoten; eigener Zufall, der von build bleibt so für die übrigen Flüsse gleich
+            const size_t longest = 2 + (size_t)(hashToUnit((int32_t)index, (int32_t)a, seed + 77) * 2.99f);
+            size_t b = a;
+            while (b + 1 < count && b + 1 - a < longest && wantedLevel[a] - wantedLevel[b + 1] <= kMaxPoolCut) ++b;
+            for (size_t i = a; i <= b; ++i) river.nodes[i].level = wantedLevel[b]; // Becken: Spiegel des tiefsten Knotens
+            a = b + 1;
         }
         // Mündung: nicht unter den Spiegel des Sees bzw. Flusses, in den er fließt (bleibt dabei fallend)
         float floor = -1.0e9f;

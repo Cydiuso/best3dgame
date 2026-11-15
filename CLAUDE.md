@@ -146,7 +146,7 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                8-m-Gitter gerechnet; der Kern bis 250 m ist unverändert das alte Gelände mit Teich),
                Water (WaterSystem: Seen und Flüsse aus Seed + Einstellungen, graben sich ins Gelände – carve in
                Terrain::heightAt, Abfragen über 32-m-Raster; Terrain::waterLevelAt/shoreDistance gelten auch für den
-               Teich; Flüsse mit fallendem Spiegel, Bett und Böschung; erzeugt vom größten zum kleinsten; ein Lauf, der einem See nahe kommt (kLakeReach), mündet dort; ein Lauf, der einen
+               Teich; Flüsse mit fallendem Spiegel, Bett und Böschung; am Hang folgt der Lauf der Falllinie (nur wo es zum Ziel bergab geht, höchstens ~63° daneben), der Spiegel liegt knapp unter dem Gelände am Knoten, in Becken und Stufen (step-pool nach Peytavie 2019: Becken 2-4 Knoten, höchstens kMaxPoolCut in den Hang geschnitten, dazwischen Kaskaden mit Weißwasser); erzeugt vom größten zum kleinsten; ein Lauf, der einem See nahe kommt (kLakeReach), mündet dort; ein Lauf, der einen
                vorhandenen Fluss erreicht, mündet dort spitz (Winkel nach Größenverhältnis) – Flüsse kreuzen sich nie, der
                Hauptfluss wird danach breiter (w² = w1² + w2²), das Mündungsziel zeichnet das Wasser (outranks); jedes Flussbett
                in Reichweite senkt das Gelände (Minimum), den Damm setzt nur der nächste;
