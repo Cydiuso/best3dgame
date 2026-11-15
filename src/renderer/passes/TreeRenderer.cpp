@@ -282,8 +282,9 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
         const float dist = length(foot - cameraPosition);
         if (dist - radius > maxDistance) continue;
         if (!frustum.sphereVisible(center, radius)) continue;
-        // Im Hauptbild ab kFarStart ausblenden: dort übernimmt das ferne Bild (Rastermuster, kein Springen)
-        const float farFade = pass == TreePass::Main && !motion ? 1.0f - smoothstep(kFarStart, kMaxDistance, dist) : 1.0f;
+        // Im Hauptbild (und seinem Spiegelbild) ab kFarStart ausblenden: dort übernimmt das ferne Bild
+        // (Rastermuster, kein Springen)
+        const float farFade = (pass == TreePass::Main || pass == TreePass::Mirror) && !motion ? 1.0f - smoothstep(kFarStart, kMaxDistance, dist) : 1.0f;
         if (farFade <= 0.0f) continue;
 
         float share = 1.0f - std::clamp((dist - (kLodDistance - kLodBand * 0.5f)) / kLodBand, 0.0f, 1.0f);

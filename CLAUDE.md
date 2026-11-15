@@ -74,7 +74,7 @@ $B/best3dgame --frames 40 --novsync --time 14 --viewer moosling --anim hieb --sc
 # nur das Modell vor Weiß (--studio), Blickwinkel --view GIER NEIGUNG (0 0 = von vorn), --zoom < 1 näher (Gesicht)
 $B/best3dgame --frames 20 --novsync --time 13 --viewer sproessling --studio --view 15 -2 --zoom 0.22 --screenshot /tmp/g.bmp
 # Wasser untersuchen: --water-view 1|2|3|4 zeigt auf dem Teich nur Fresnel (grau), Normalen (Farbe), nur die Spiegelung
-# bzw. woher sie kommt (grün SSR, rot Probe/Himmel)
+# bzw. woher sie kommt (grün SSR bzw. planar, rot Probe/Himmel)
 # (auch Debug-Leiste "Wasser"), z. B. --pos 4 -20.3 --view 0 -8 --water-view 1
 # Boden ohne Gras ansehen (Bodentexturen): --no-grass, z. B. Waldboden und Wiese am Lager
 $B/best3dgame --frames 60 --novsync --stop-npcs --time 15 --pos -16 37 --view 0 -25 --no-grass --screenshot /tmp/boden.bmp
@@ -186,8 +186,11 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
                Ufer weich über Tiefe (Gitter, Vertexfarbe r = Tiefe in m); mit gültiger SceneCopy (scene.sunDir.w) Lichtbrechung
                (Grund aus der Kopie, Versatz nach Normale, Vordergrund-Schutz) und Trübung nach Wasserdicke, sonst Alpha;
                nasser Uferstreifen im Gelände (terrain.frag, FrameLight.pond);
-               SSR aus SceneCopy (zweiter Durchgang), Rückfall ReflectionProbe (Würfeltextur mit Tiefe am
-               Teich, Strahl wird durch sie verfolgt); Stufen Reflections::High/Simple/Off (Optionen)
+               Spiegelung auf "hoch": PlanarReflection (Szene aus der an der Wasserfläche gespiegelten Kamera, halbe
+               Auflösung, recordMirror; unter der Fläche schneidet gl_ClipDistance ab: mirrorclip.glsl in den
+               Vertex-Shadern, scene.sunDir.w = -2, FrameLight.mirror; je Frame eine Ebene – bei mehreren Gewässern
+               die wichtigste). SSR aus SceneCopy + ReflectionProbe (Würfeltextur mit Tiefe am Teich, Strahl wird
+               durch sie verfolgt) bleiben Rückfall bzw. Stufe "einfach"; Stufen Reflections::High/Simple/Off (Optionen)
   overlay/     Overlay (2D-Text/Rechtecke), Font (Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)
 src/server/    Server (60-Hz-Tick, Snapshots 30 Hz), WorldStore (Textdateien, atomares Speichern, Sperre),
                HostedServer ("Spiel hosten": Server in eigenem Thread im Spiel, Host verbindet über 127.0.0.1)

@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
+#include "mirrorclip.glsl"
 
 // Kleinkram der Landschaft (Steine, Farne, Äste, Schilf; src/models/PropModels.cpp): ein festes Mesh in
 // Weltkoordinaten, Material im Rotkanal wie die Figuren (character.frag). Pflanzen schwingen im Wind wie das Gras:
@@ -34,5 +35,6 @@ void main() {
     vWorld = p;
     vNormal = inNormal;
     vColor = vec3(inColor.r, inColor.g - 2.0 * level, inColor.b);
+    mirrorClip(p);
     gl_Position = scene.viewProj * vec4(p, 1.0);
 }

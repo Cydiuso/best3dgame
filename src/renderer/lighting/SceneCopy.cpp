@@ -80,6 +80,8 @@ void SceneCopy::init(VkDevice device) {
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
         {.binding = 4, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
+        {.binding = 5, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+         .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
     };
     const VkDescriptorSetLayoutCreateInfo layoutInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
@@ -89,7 +91,7 @@ void SceneCopy::init(VkDevice device) {
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
 
     const VkDescriptorPoolSize poolSizes[] = {
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 5},
         {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1},
     };
     const VkDescriptorPoolCreateInfo poolInfo{
@@ -174,6 +176,18 @@ void SceneCopy::setProbe(VkDevice device, VkImageView cubeView, VkImageView dept
          .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &depthInfo},
     };
     vkUpdateDescriptorSets(device, (uint32_t)std::size(writes), writes, 0, nullptr);
+}
+
+void SceneCopy::setPlanar(VkDevice device, VkImageView view) {
+    const VkDescriptorImageInfo info{
+        .sampler = linearSampler_, // Wellen verschieben die Leseposition weich
+        .imageView = view,
+        .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+    };
+    const VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set_, .dstBinding = 5,
+                                     .descriptorCount = 1,
+                                     .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &info};
+    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
 }
 
 void SceneCopy::destroyImages(VkDevice device) {

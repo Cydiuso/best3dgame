@@ -52,7 +52,8 @@ set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/terrain.glsl
   ${CMAKE_SOURCE_DIR}/shaders/cloudshared.glsl
   ${CMAKE_SOURCE_DIR}/shaders/terrainmaterials.glsl
-  ${CMAKE_SOURCE_DIR}/shaders/waterwaves.glsl)
+  ${CMAKE_SOURCE_DIR}/shaders/waterwaves.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/mirrorclip.glsl)
 
 set(SHADER_OUT ${CMAKE_BINARY_DIR}/shaders)
 file(MAKE_DIRECTORY ${SHADER_OUT})
@@ -231,6 +232,7 @@ set(SOURCES
   src/renderer/Renderer.cpp
   src/renderer/Renderer.h
   src/renderer/lighting/ReflectionProbe.cpp
+  src/renderer/lighting/PlanarReflection.cpp
   src/renderer/lighting/ReflectionProbe.h
   src/renderer/lighting/LightClusters.cpp
   src/renderer/lighting/LightClusters.h

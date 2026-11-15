@@ -17,7 +17,8 @@ class VulkanContext;
 struct Frustum;
 
 // Wofür ausgewählt wird (je Durchgang ein eigener Instanzpuffer, da beide im selben Frame aufgezeichnet werden)
-enum class TerrainPass : uint8_t { Main, Probe, Count };
+// Mirror: planare Spiegelung (PlanarReflection), Kamera unter der Wasserfläche
+enum class TerrainPass : uint8_t { Main, Probe, Mirror, Count };
 
 // Zeichnet das Gelände bis zum Horizont nach dem CDLOD-Verfahren ("Continuous Distance-Dependent Level of Detail"):
 //
@@ -81,7 +82,8 @@ private:
     GpuBuffer patchVertices_, patchIndices_;
     uint32_t  patchIndexCount_ = 0;
     std::array<DynamicBuffer, (size_t)TerrainPass::Count> instances_{
-        DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}};
+        DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
+        DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}};
 
     // Höhe min/max je Knoten, Stufe 0 (64 m) bis kLevels-1; Stufe l hat (256 >> l)² Knoten
     std::array<std::vector<Range>, kLevels> minMax_;

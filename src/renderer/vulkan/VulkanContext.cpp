@@ -176,6 +176,8 @@ void VulkanContext::pickPhysicalDevice() {
         VkPhysicalDeviceFeatures2 f2{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f13};
         vkGetPhysicalDeviceFeatures2(gpu, &f2);
         if (!f13.dynamicRendering || !f13.synchronization2) continue;
+        // Clip Distance: planare Wasserspiegelung schneidet alles unter der Wasserfläche ab (auf Desktop-GPUs immer da)
+        if (!f2.features.shaderClipDistance) continue;
 
         uint32_t qCount = 0;
         vkGetPhysicalDeviceQueueFamilyProperties(gpu, &qCount, nullptr);
@@ -198,7 +200,7 @@ void VulkanContext::pickPhysicalDevice() {
             queueFamily_ = (uint32_t)family;
         }
     }
-    if (!gpu_) fatal("Keine GPU mit Vulkan 1.3 (Dynamic Rendering, Synchronization2) und Swapchain gefunden.");
+    if (!gpu_) fatal("Keine GPU mit Vulkan 1.3 (Dynamic Rendering, Synchronization2, Clip Distance) und Swapchain gefunden.");
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(gpu_, &props);
@@ -267,7 +269,7 @@ void VulkanContext::createDevice() {
     VkPhysicalDeviceFeatures2 features{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
         .pNext = &f13,
-        .features = {.samplerAnisotropy = maxAnisotropy_ > 1.0f ? VK_TRUE : VK_FALSE},
+        .features = {.samplerAnisotropy = maxAnisotropy_ > 1.0f ? VK_TRUE : VK_FALSE, .shaderClipDistance = VK_TRUE},
     };
     const VkDeviceCreateInfo ci{
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,

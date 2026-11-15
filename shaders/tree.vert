@@ -6,6 +6,7 @@
 #define VERTEX_STAGE // keine Fragment-Funktionen aus tree.glsl
 #include "common.glsl"
 #include "shadow.glsl"
+#include "mirrorclip.glsl"
 
 // Baummodelle (Vertex aus src/renderer/MeshData.h), je Baum eine Instanz (TreeInstance in src/renderer/TreeData.h)
 layout(location = 0) in vec3 inPosition; // im Modell, Fuß im Ursprung
@@ -80,5 +81,6 @@ void main() {
     // Mindestabstand 0,5 m: die Nachbarkarten desselben Büschels sollen das Blatt nicht verschatten.
     // Weich gemittelt, sonst flackert das Laub, wenn die Sonne wandert (shadow.glsl)
     vSun = leaf && kSunShadows ? sunVisibilitySoft(inPlacement.xyz + rest, n, 0.5) : 1.0;
+    mirrorClip(vWorld);
     gl_Position = scene.viewProj * vec4(vWorld, 1.0);
 }

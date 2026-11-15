@@ -13,7 +13,7 @@ layout(push_constant) uniform Scene {
     vec4 cameraPosTime; // xyz = Kamera, w = Zeit in s
     vec4 fogColor;      // rgb = Horizont-/Nebelfarbe (linear), a = Nahebene der Kamera (m)
     vec4 sunDir;        // xyz = Richtung zur Sonne (normiert), w = 1: Szenenkopie (Tiefe) in diesem Frame gültig,
-                        // -1: Reflection Probe wird gezeichnet (ohne Wind)
+                        // -1: Reflection Probe wird gezeichnet (ohne Wind), -2: planare Spiegelung (mirrorclip.glsl)
     vec4 zenithColor;   // rgb = Himmelsfarbe oben (linear), a = Fernebene der Kamera (m)
 } scene;
 // scene.sunDir ist die Hauptlichtquelle: tagsüber die Sonne, nachts der Mond (auch für die Schatten)
@@ -35,6 +35,7 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 windGust;      // x = Böenmuster verschoben z (m), y = Bodennebel 0..1 (morgens dicht, SkyLight.cpp)
     vec4 pond;          // xz = Mitte des Teichs, y = Wasserspiegel (m), w = Radius (0 = kein Teich)
     vec4 debug;         // x = Wasser-Ansicht: 0 normal, 1 Fresnel, 2 Normalen, 3 nur Spiegelung, 4 SSR-Sicherheit
+    vec4 mirror;        // planare Spiegelung: x = Höhe der Wasserfläche (m), y = 1: Spiegelbild in diesem Frame gültig
 } light;
 
 // Punktlichter nach Clustern (Clustered Forward, src/renderer/lighting/LightClusters.h). Muss zu GpuPointLights
@@ -126,7 +127,7 @@ float windLocal(vec2 xz) { return light.wind.z * (0.55 + 0.9 * windGust(xz)); }
 
 // 0, während die Reflection Probe gezeichnet wird: dort stehen Bäume und Gras still (ihre Seiten werden nur ab und zu
 // neu gezeichnet – mit Wind spränge das Spiegelbild von Lage zu Lage), sonst 1
-float windActive() { return scene.sunDir.w < -0.5 ? 0.0 : 1.0; }
+float windActive() { return scene.sunDir.w < -0.5 && scene.sunDir.w > -1.5 ? 0.0 : 1.0; } // Probe: ohne Wind
 
 // Richtung vor Ort: die des Frames, um bis zu ±10° verdreht (Flecken von gut 100 m, wandern mit den Böen; 16
 // Zellen zu 128 m = dieselbe Wiederholung wie das Böenmuster) – nicht alles neigt sich exakt parallel

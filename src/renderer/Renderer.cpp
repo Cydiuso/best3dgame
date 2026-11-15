@@ -137,6 +137,7 @@ struct FrameLightData {
     float windGust[4];      // x Verschiebung des Böenmusters z (m), y Bodennebel 0..1
     float pond[4];          // x, z Mitte des Teichs, y Wasserspiegel (m), w Radius (0 = kein Teich)
     float debug[4];         // x Wasser-Ansicht (setWaterView)
+    float mirror[4];        // planare Spiegelung: x Höhe der Wasserfläche (m), y 1 = Spiegelbild dieses Frames gültig
 };
 
 void Renderer::createLightResources() {
@@ -245,6 +246,8 @@ void Renderer::writeLight(const Environment& env, const Mat4& viewProj, bool clo
     d.pond[2] = world_.waterCenter().z;
     d.pond[3] = world_.waterRadius();
     d.debug[0] = (float)waterView_;
+    d.mirror[0] = world_.waterCenter().y; // eine Spiegelebene je Frame: der Wasserspiegel des Teichs
+    d.mirror[1] = mirrorThisFrame_ ? 1.0f : 0.0f;
     memcpy(lightSlots_[frameIndex_].mapped, &d, sizeof d);
 
     // Wandert das Licht (Tageszeit), veraltet das Spiegelbild der Probe: dann laufend eine Seite nach der anderen
@@ -343,6 +346,8 @@ void Renderer::createTargets() {
         msaaColor_.create(ctx_, swapchain_.format(), extent, samples_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
                           VK_IMAGE_ASPECT_COLOR_BIT);
     sceneCopy_.createImages(ctx_, swapchain_.format(), depthFormat_, extent);
+    planar_.create(ctx_, swapchain_.format(), depthFormat_, extent, samples_);
+    sceneCopy_.setPlanar(ctx_.device(), planar_.color().view());
     createCloudTargets();
 }
 
@@ -357,6 +362,7 @@ void Renderer::destroyTargets() {
     depth_.destroy(ctx_.device());
     msaaColor_.destroy(ctx_.device());
     sceneCopy_.destroyImages(ctx_.device());
+    planar_.destroy(ctx_.device());
     clouds_.destroyTarget(ctx_.device());
     lightShafts_.destroyTarget(ctx_.device());
 }
@@ -1059,6 +1065,113 @@ void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame,
     });
 }
 
+void Renderer::recordMirror(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& mainScene) {
+    const bool msaa = planar_.msaa();
+    const VkPipelineStageFlags2 depthStages =
+        VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+
+    // Das Wasser des letzten Frames hat das Bild gelesen -> Zeichenziel (alter Inhalt verworfen)
+    imageBarrier(cmd, planar_.color().image(), {
+        .from = VK_IMAGE_LAYOUT_UNDEFINED,
+        .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .srcStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .srcAccess = 0,
+        .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+    });
+    if (msaa) {
+        imageBarrier(cmd, planar_.msaaColor().image(), {
+            .from = VK_IMAGE_LAYOUT_UNDEFINED,
+            .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .srcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .srcAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+            .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+        });
+    }
+    imageBarrier(cmd, planar_.depth().image(), {
+        .from = VK_IMAGE_LAYOUT_UNDEFINED,
+        .to = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .srcStage = depthStages,
+        .srcAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        .dstStage = depthStages,
+        .dstAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+    });
+
+    const Environment& env = frame.environment;
+    VkRenderingAttachmentInfo color{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = planar_.color().view(),
+        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .clearValue = {.color = {{env.horizonColor.x, env.horizonColor.y, env.horizonColor.z, 1.0f}}},
+    };
+    if (msaa) {
+        color.imageView = planar_.msaaColor().view();
+        color.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
+        color.resolveImageView = planar_.color().view();
+        color.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        color.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    }
+    const VkRenderingAttachmentInfo depth{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = planar_.depth().view(),
+        .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        .clearValue = {.depthStencil = {.depth = 0.0f}}, // Reversed-Z
+    };
+    const VkExtent2D extent = planar_.extent();
+    const VkRenderingInfo renderingInfo{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+        .renderArea = {.offset = {0, 0}, .extent = extent},
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &color,
+        .pDepthAttachment = &depth,
+    };
+    vkCmdBeginRendering(cmd, &renderingInfo);
+    const VkViewport viewport{.width = (float)extent.width, .height = (float)extent.height, .maxDepth = 1.0f};
+    const VkRect2D scissor{.extent = extent};
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
+
+    // Gleiche Konstanten wie das Hauptbild, aus der gespiegelten Kamera; -2 schaltet das Abschneiden unter der
+    // Wasserfläche ein (mirrorclip.glsl). Nebel nach dem Abstand zur Spiegelkamera = Länge des gespiegelten Wegs
+    const Camera camera = PlanarReflection::mirrorCamera(frame.camera, world_.waterCenter().y);
+    SceneConstants scene = mainScene;
+    scene.viewProj = camera.projection(swapchain_.aspectRatio()) * camera.view();
+    toArray(camera.position, mainScene.cameraPosTime[3], scene.cameraPosTime);
+    scene.sunDir[3] = -2.0f;
+    vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof scene,
+                       &scene);
+    bindFrameSets(cmd);
+
+    // Wie das Hauptbild, ohne Wasser und Teilchen. Figuren ohne das eigene Werkzeug vor der Kamera (wirft auch keinen
+    // Schatten: dieselbe Grenze)
+    sky_.record(cmd);
+    trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, camera.position, treeMotions_, TreePass::Mirror);
+    trees_.recordFar(cmd);
+    world_.recordProps(cmd);
+    if (frame.dynamicObjects) world_.recordDynamicObjects(cmd, false, frame.dynamicShadowIndices);
+    grass_.record(ctx_, cmd, frameIndex_, camera, PlanarReflection::kGrassDistance);
+    const Frustum frustum(scene.viewProj);
+    terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Mirror, camera.position, &frustum,
+                    camera.zFar);
+    vkCmdEndRendering(cmd);
+
+    imageBarrier(cmd, planar_.color().image(), {
+        .from = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .to = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        .srcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .srcAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+        .dstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .dstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+    });
+}
+
 void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const FrameData& frame) {
     const VkCommandBufferBeginInfo beginInfo{
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
@@ -1108,6 +1221,9 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // Schattenszene dieses Frames (Figuren bewegen sich) – vor dem Rendern
     treeMotions_.set(trees_.treeCount(), frame.treeMotions);
     trees_.prepareFar(ctx_, frameIndex_, treeMotions_);
+    // Planare Spiegelung: Stufe "hoch", nur wenn das Wasser im Bild ist (sonst kostet sie nichts)
+    mirrorThisFrame_ = !studio && reflections_ == Reflections::High && world_.waterRadius() > 0.0f &&
+                       world_.waterVisible(Frustum(scene.viewProj));
     writeLight(env, scene.viewProj, clouds, shafts);
     // Punktlichter den Clustern der Kamera zuordnen (CPU, direkt in den Puffer dieses Frames)
     clusters_->build(frame.camera, swapchain_.aspectRatio(), frame.studioBackground ? std::span<const PointLight>{}
@@ -1125,8 +1241,10 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // zwei Drittel der Kosten, die Spiegelung hinkt höchstens ~0,15 s hinterher)
     const bool moving = checkProbeMotions(frame.treeMotions);
     ++probeFrame_;
-    if (!studio && reflections_ != Reflections::Off && probe_.hasDirtyFace() && (!moving || probeFrame_ % 3 == 0))
+    // Nur für die Stufe "einfach": auf "hoch" spiegelt der Teich planar (die Probe wäre erst für weitere Gewässer nötig)
+    if (!studio && reflections_ == Reflections::Simple && probe_.hasDirtyFace() && (!moving || probeFrame_ % 3 == 0))
         recordProbeFace(cmd, scene, env);
+    if (mirrorThisFrame_) recordMirror(cmd, frame, scene);
 
     imageBarrier(cmd, image, {
         .from = VK_IMAGE_LAYOUT_UNDEFINED,

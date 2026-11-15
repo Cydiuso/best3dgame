@@ -21,6 +21,7 @@
 #include "renderer/SceneConstants.h"
 #include "renderer/vulkan/Pipeline.h"
 #include "renderer/lighting/ReflectionProbe.h"
+#include "renderer/lighting/PlanarReflection.h"
 #include "renderer/vulkan/Buffer.h"
 #include "renderer/lighting/ShadowMaps.h"
 #include "renderer/lighting/LightClusters.h"
@@ -207,6 +208,7 @@ private:
     void recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene);
     // Eine veraltete Seite der Reflection Probe zeichnen (vor dem Hauptbild). frame: Konstanten des Hauptbilds
     void recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame, const Environment& env);
+    void recordMirror(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene);
     // Hat sich ein Baum am Teich seit dem letzten Frame bewegt? Dann ist die Probe veraltet (liefert true).
     bool checkProbeMotions(std::span<const TreeMotion> motions);
     void recordScreenshotCopy(VkCommandBuffer cmd, VkImage image);
@@ -251,6 +253,8 @@ private:
     LightShafts      shafts_ = LightShafts::Simple;
     int              waterView_ = 0; // setWaterView
     ReflectionProbe  probe_;
+    PlanarReflection planar_;
+    bool             mirrorThisFrame_ = false; // planare Spiegelung in diesem Frame gezeichnet (FrameLight.mirror)
     float            probeMotionSignature_ = 0; // Summe der Bewegungen am Teich im letzten Frame
     uint32_t         probeFrame_ = 0;           // zählt Frames: bei Dauer-Aktualisierung nur jedes dritte
     ShadowScene      shadow_;                       // nur mit Raytracing-fähiger GPU

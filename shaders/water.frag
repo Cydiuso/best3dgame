@@ -26,6 +26,24 @@ layout(set = 2, binding = 3) uniform ProbeData {
     vec4 nearFar;      // x/y = Nah-/Fernebene der Würfelseiten (m), z = Stufe: 0 aus, 1 nur Probe, 2 SSR + Probe
 } uProbeData;
 layout(set = 2, binding = 4) uniform samplerCube uProbeDepth;
+// Planare Spiegelung (src/renderer/lighting/PlanarReflection.h): die Szene aus der an der Wasserfläche gespiegelten
+// Kamera, halbe Auflösung, auf dem Kopf. Gültig, wenn light.mirror.y = 1 (sonst SSR + Probe)
+layout(set = 2, binding = 5) uniform sampler2D uPlanar;
+
+// Spiegelung aus dem planaren Bild für den Strahl dir ab origin (auf der Wasserfläche). Auf glattem Wasser liegt der
+// an der Fläche gespiegelte Strahl auf der Verlängerung des Blickstrahls – das Bild an der eigenen Bildschirmstelle.
+// Wellen kippen den Strahl: einen Punkt ein Stück entlang des Strahls nehmen, an der Fläche spiegeln und ins Bild
+// projizieren. Der Abstand bestimmt, wie stark die Wellen das Spiegelbild verschieben (Ufer und Bäume liegen im Mittel
+// so weit weg); exakt wäre der Abstand zum gespiegelten Ding, das kennt das Bild aber nicht.
+vec3 planarReflection(vec3 origin, vec3 dir) {
+    const float kDistance = 8.0; // m
+    vec3 p = origin + dir * kDistance;
+    p.y = 2.0 * light.mirror.x - p.y;
+    vec4 clip = scene.viewProj * vec4(p, 1.0);
+    vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+    uv.y = 1.0 - uv.y; // die Spiegelkamera steht auf dem Kopf (siehe PlanarReflection.h)
+    return textureLod(uPlanar, uv, 0.0).rgb;
+}
 
 // Abstand (m) vom Aufnahmepunkt bis zur Fläche, die die Probe in Richtung d sieht (Himmel: sehr weit)
 float probeDistance(vec3 d) {
@@ -299,22 +317,31 @@ void main() {
     float level = uProbeData.nearFar.z;
     // Mittelung des Spiegelbilds: nah keine, fern bis ~3 Pixel (das gespiegelte Bild ist flach angeschaut gestaucht)
     float blur = 3.0 * smoothstep(0.02, 0.12, footprint);
-    vec4 hit = level > 1.5 ? traceReflection(vWorld, waveDir, blur) : vec4(0.0);
+    // Planare Spiegelung, wenn in diesem Frame gezeichnet: exakt, keine Lücken (zählt als sicherer Treffer)
+    bool planar = level > 1.5 && light.mirror.y > 0.5;
+    vec4 hit = vec4(0.0);
+    vec3 surroundings;
+    if (planar) {
+        hit = vec4(planarReflection(vWorld, waveDir), 1.0);
+        surroundings = hit.rgb;
+    } else {
+        hit = level > 1.5 ? traceReflection(vWorld, waveDir, blur) : vec4(0.0);
 
-    // Probe und Szenenkopie sind schon fertige Farben (Nebel, Abstimmung) – wo SSR nichts findet, die Probe
-    vec3 surroundings = level > 0.5 ? probeReflection(vWorld, waveDir) : grade(skyColor(waveDir));
-    // In der Ferne zwei weitere, leicht gefächerte Strahlen mitteln: ein einzelner trifft im durchbrochenen Laub mal
-    // Blatt, mal Himmel – verstreute helle Punkte, die mit den Wellen flimmern. Nur fern (wenige Pixel: der Teich ist
-    // dort klein im Bild)
-    // Ebenso, wo SSR vom Vordergrund verdeckt war: dort springt die Spiegelung zwischen SSR und Probe, sobald sich das
-    // Laub bewegt – ein weicheres Probe-Bild macht die Ränder unauffälliger
-    bool blocked = hit.a < 0.0;
-    hit.a = max(hit.a, 0.0);
-    if (level > 0.5 && (blur > 0.5 || blocked)) {
-        vec3 side = normalize(vec3(-waveDir.z, 0.0, waveDir.x));
-        float spread = max(0.012 * blur, blocked ? 0.035 : 0.0);
-        surroundings = (surroundings + probeReflection(vWorld, normalize(waveDir + side * spread + vec3(0.0, spread, 0.0)))
-                        + probeReflection(vWorld, normalize(waveDir - side * spread - vec3(0.0, spread * 0.5, 0.0)))) / 3.0;
+        // Probe und Szenenkopie sind schon fertige Farben (Nebel, Abstimmung) – wo SSR nichts findet, die Probe
+        surroundings = level > 0.5 ? probeReflection(vWorld, waveDir) : grade(skyColor(waveDir));
+        // In der Ferne zwei weitere, leicht gefächerte Strahlen mitteln: ein einzelner trifft im durchbrochenen Laub mal
+        // Blatt, mal Himmel – verstreute helle Punkte, die mit den Wellen flimmern. Nur fern (wenige Pixel: der Teich ist
+        // dort klein im Bild)
+        // Ebenso, wo SSR vom Vordergrund verdeckt war: dort springt die Spiegelung zwischen SSR und Probe, sobald sich das
+        // Laub bewegt – ein weicheres Probe-Bild macht die Ränder unauffälliger
+        bool blocked = hit.a < 0.0;
+        hit.a = max(hit.a, 0.0);
+        if (level > 0.5 && (blur > 0.5 || blocked)) {
+            vec3 side = normalize(vec3(-waveDir.z, 0.0, waveDir.x));
+            float spread = max(0.012 * blur, blocked ? 0.035 : 0.0);
+            surroundings = (surroundings + probeReflection(vWorld, normalize(waveDir + side * spread + vec3(0.0, spread, 0.0)))
+                            + probeReflection(vWorld, normalize(waveDir - side * spread - vec3(0.0, spread * 0.5, 0.0)))) / 3.0;
+        }
     }
     // Weich überblenden (smoothstep statt linear: wenig sichere Treffer zählen kaum, sichere fast ganz). Danach
     // insgesamt etwas dunkler (8 %, gegen das Silbrige) – SSR und Probe gleich, sonst fielen ihre Grenzen auf

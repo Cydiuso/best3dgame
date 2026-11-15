@@ -30,7 +30,11 @@ public:
     // Reflection Probe ins Set eintragen (Binding 2 = Würfeltextur, 3 = Probe-Daten, 4 = Tiefe); einmal nach init
     void setProbe(VkDevice device, VkImageView cubeView, VkImageView depthCubeView, VkBuffer data);
 
-    // Set 1 des Wasser-Shaders: Binding 0 = Farbe, 1 = Tiefe, 2 = Probe, 3 = Probe-Daten, 4 = Probe-Tiefe (siehe water.frag)
+    // Planare Spiegelung ins Set eintragen (Binding 5); nach jedem Neuerzeugen ihrer Bilder
+    void setPlanar(VkDevice device, VkImageView view);
+
+    // Set 2 des Wasser-Shaders: Binding 0 = Farbe, 1 = Tiefe, 2 = Probe, 3 = Probe-Daten, 4 = Probe-Tiefe,
+    // 5 = planare Spiegelung (siehe water.frag)
     VkDescriptorSetLayout setLayout() const { return setLayout_; }
     VkDescriptorSet       descriptorSet() const { return set_; }
 

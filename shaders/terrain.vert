@@ -3,6 +3,7 @@
 #define VERTEX_STAGE
 #include "common.glsl"
 #include "terrain.glsl"
+#include "mirrorclip.glsl"
 
 // Gelände nach dem CDLOD-Verfahren (src/renderer/passes/TerrainRenderer.h): ein Gitterstück je Quadtree-Knoten, die
 // Höhe aus zwei Gittern im GPU-Speicher (terrain.glsl). Die Normale kommt erst im Fragment-Shader dazu (je Pixel).
@@ -42,5 +43,6 @@ void main() {
 
     vWorld = vec3(p.x, terrainHeight(p), p.y);
     vColor = vec4(occlusion, shore, open, lit);
+    mirrorClip(vWorld);
     gl_Position = scene.viewProj * vec4(vWorld, 1.0);
 }

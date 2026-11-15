@@ -6,6 +6,7 @@
 #define VERTEX_STAGE // keine Fragment-Funktionen aus tree.glsl
 #include "common.glsl"
 #include "shadow.glsl"
+#include "mirrorclip.glsl"
 
 // Pro Instanz (GrassInstance in src/renderer/passes/GrassRenderer.h)
 layout(location = 0) in vec3 inPosition; // Fußpunkt
@@ -102,5 +103,6 @@ void main() {
     vSeed = fract(sin(dot(inPosition.xz, vec2(12.9898, 78.233))) * 43758.5453) * 100.0 + float(sprite) * 7.0;
     vOcclusion = inParams.z;
     vSun = kSunShadows && scale > 0.0 ? sunVisibility(p, vec3(0.0, 1.0, 0.0), 0.05) : 1.0;
+    mirrorClip(p);
     gl_Position = scene.viewProj * vec4(p, 1.0);
 }

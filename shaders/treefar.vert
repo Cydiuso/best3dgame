@@ -2,6 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 #define VERTEX_STAGE
 #include "common.glsl"
+#include "mirrorclip.glsl"
 
 // Ferne Bäume als Bild (src/renderer/passes/TreeRenderer.h): ein aufrechtes Viereck je Baum, das zur Kamera zeigt.
 // Alle Bäume liegen fest im Speicher; nahe (dort steht der echte Baum), gefällte und zu ferne werden hier verworfen.
@@ -32,6 +33,7 @@ void main() {
     float fade = smoothstep(kFarStart, kFarStart + kFarBand, dist) * (1.0 - smoothstep(kFarEnd - 300.0, kFarEnd, dist));
     if (inHidden != 0u || fade <= 0.0) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // außerhalb: wird verworfen
+        gl_ClipDistance[0] = 1.0;
         return;
     }
     vec2 c = kCorners[gl_VertexIndex];
@@ -59,5 +61,6 @@ void main() {
     vFogColor = fogColorToward(world - scene.cameraPosTime.xyz);
     vFade = fade;
     vSunSide = dot(right, scene.sunDir.xyz);
+    mirrorClip(world);
     gl_Position = scene.viewProj * vec4(world, 1.0);
 }

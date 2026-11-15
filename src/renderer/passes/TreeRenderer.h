@@ -14,7 +14,8 @@ class VulkanContext;
 // Wofür die Bäume gezeichnet werden. Jeder Durchgang hat einen eigenen Instanz-Buffer, damit spätere Durchgänge
 // desselben Frames ihn nicht überschreiben (je Durchgang höchstens ein Aufruf pro Frame).
 // Die Weitsicht-Kaskade der Shadow Maps zeichnet keine echten Bäume (recordFarShadow), daher nur drei Shadow-Durchgänge.
-enum class TreePass : uint8_t { Main, Probe, Shadow0, Shadow1, Shadow2, Count };
+// Mirror: planare Spiegelung (wie Main, aus der gespiegelten Kamera)
+enum class TreePass : uint8_t { Main, Probe, Mirror, Shadow0, Shadow1, Shadow2, Count };
 
 // Zeichnet die Bäume instanziert: pro Frame werden die sichtbaren Bäume bestimmt (Sichtkegel, Entfernung),
 // einer Detailstufe zugeordnet (im Übergangsbereich beiden, mit Überblendung) und je Modell, Stufe und Teil
@@ -98,6 +99,6 @@ private:
     DynamicBuffer instanceBuffers_[(size_t)TreePass::Count] = {
         DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
         DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
-        DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}};
+        DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}};
     int                                    drawn_[kTreeLodCount] = {};
 };
