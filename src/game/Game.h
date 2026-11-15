@@ -266,6 +266,7 @@ private:
     void   drawHud(const Camera& camera);
     void   connectSwing(float stopSeconds, float kick);
     Vec3   axeImpactPoint(float depth) const;
+    void   chooseSwingTarget();
     void   drawChopTarget(float s);
     // Leben, Ausdauer und Schnellleiste unten in der Mitte; liefert die Oberkante (für Meldungen darüber)
     float  drawVitalsAndHotbar(float s);

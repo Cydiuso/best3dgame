@@ -1617,10 +1617,14 @@ void Game::startSwing() {
     swingConnected_ = false;
     swingDuration_ = swingSeconds(inventory_.view().equipment());
     swingTarget_ = swingVictim_ = -1;
+    swingResource_ = -1;
     audio_.swing(player_.state().feet, true, swingDuration_);
-    // Gegner gehen vor Bäumen. Wie beim Baum geht der Hieb gleich beim Ausholen an den Server.
+}
+
+// Im Moment, in dem die Axt im Bild auftrifft: was jetzt in Reichweite vor einem steht, wird getroffen (wer während des
+// Ausholens noch einen Schritt herangeht, trifft also). Gegner gehen vor Bäumen; die Aktion geht jetzt an den Server
+void Game::chooseSwingTarget() {
     if (const int enemy = findEnemy(); enemy >= 0) {
-        // Wie online (der Server wertet die Aktion beim Eintreffen aus) zählt der Treffer schon beim Ausholen
         if (mode_ == Mode::Local) localHit(localSelf_, kLocalSelfId, localNpc_, (uint8_t)enemy);
         if (mode_ == Mode::Local || inventory_.attack((uint8_t)enemy)) swingVictim_ = enemy;
         return;
@@ -1629,7 +1633,6 @@ void Game::startSwing() {
         if (inventory_.hitMonster((uint16_t)monster)) swingVictim_ = 1000 + monster;
         return;
     }
-    swingResource_ = -1;
     if (minePower(inventory_.view().slots[kSlotTool]) > 0) { // Spitzhacke: Felsen und Erz
         const int node = findResource(resources_, resourceField_, player_.state().feet, player_.camera().yaw, false, now_);
         if (node >= 0 && inventory_.gather((uint16_t)node, true)) swingResource_ = node;
@@ -1639,8 +1642,6 @@ void Game::startSwing() {
     const PlayerState& s = player_.state();
     swingTarget_ = forest_.findTarget(*world_, s.feet, player_.camera().yaw);
     if (swingTarget_ < 0 || mode_ != Mode::Online) return;
-    // Online geht der Hieb gleich beim Ausholen raus: dann fällt der Baum (Antwort des Servers) etwa dann,
-    // wenn die Axt trifft, und die anderen sehen den Hieb fast gleichzeitig
     if (!inventory_.chop(swingTarget_)) {
         swingTarget_ = -1;
         return;
@@ -1668,9 +1669,10 @@ void Game::connectSwing(float stopSeconds, float kick) {
 }
 
 void Game::onChopImpact() {
+    chooseSwingTarget();
     if (swingVictim_ >= 0) {
-        // Treffer (den Schaden wertet der Server schon beim Ausholen aus): Optik jetzt, im Moment des Auftreffens –
-        // die Antwort des Servers kommt erst nach Ping und Interpolation und bringt nur noch die Schadenszahl
+        // Treffer: Optik jetzt, im Moment des Auftreffens – die Antwort des Servers kommt erst nach Ping und
+        // Interpolation und bringt nur noch die Schadenszahl
         hitAt_ = time_; // Trefferzeichen am Fadenkreuz
         connectSwing(0.07f, 1.0f);
         Vec3 at;

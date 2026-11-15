@@ -27,7 +27,7 @@ class World;
 // Stamm ist ein Hindernis für die Bewegung (logs() -> MoveObstacles); der Server schickt dafür mit, wie lange ein
 // Fall her ist (ForestMsg::falls).
 
-constexpr float  kChopReach = 1.5f;       // m von der Körpermitte bis zur Stammoberfläche
+constexpr float  kChopReach = 2.0f;       // m von der Körpermitte bis zur Stammoberfläche (so weit reicht die Axt im Bild)
 constexpr float  kChopAim = 0.6f;         // Bogenmaß: so weit darf der Stamm neben der Blickrichtung liegen
 constexpr float  kChopInterval = 0.7f;    // s pro Axthieb (Dauer der Animation)
 constexpr float  kChopImpact = 0.34f;     // s nach Beginn des Hiebs trifft die Axt
