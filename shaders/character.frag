@@ -74,6 +74,9 @@ void main() {
         color += vec3(0.14, 0.24, 0.04) * kSunColor * through * mix(0.35, 1.0, sunVisible);
     }
 
+    // Fackeln (Punktlichter); Pflanzen lassen von hinten durch
+    color = addLocalLight(color, base * pointLighting(vWorld, n, wrap, material == kPlant ? 0.5 : 0.0));
+
     // Glanzlicht (Blinn-Phong, normiert), bei Metall in der eigenen Farbe
     float spec = pow(max(dot(n, h), 0.0), shininess) * (shininess + 8.0) / 25.0 * specular * step(0.0, ndl) * sunVisible;
     vec3 specColor = material == kMetal ? mix(albedo, vec3(1.0), 0.25) : vec3(1.0);

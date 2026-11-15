@@ -102,5 +102,6 @@ void main() {
     // dem Boden fällt weniger Himmelslicht hin (passt zur Abdunklung des Bodens um den Stamm, trunkFootOcclusion)
     float foot = mix(0.45, 1.0, smoothstep(0.4 / 0.12, 1.0 / 0.12, v));
     vec3 col = lighting(albedo, n, ao, sun, foot);
+    col = addLocalLight(col, albedo * pointLighting(vWorld, n, 0.0, 0.0) * mix(0.5, 1.0, relief)); // Furchen dunkler
     outColor = vec4(finalColor(col, vWorld), 1.0);
 }

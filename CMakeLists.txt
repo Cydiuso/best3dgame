@@ -232,6 +232,9 @@ set(SOURCES
   src/renderer/Renderer.h
   src/renderer/lighting/ReflectionProbe.cpp
   src/renderer/lighting/ReflectionProbe.h
+  src/renderer/lighting/LightClusters.cpp
+  src/renderer/lighting/LightClusters.h
+  src/renderer/LightData.h
   src/renderer/lighting/ShadowMaps.cpp
   src/renderer/lighting/ShadowMaps.h
   src/renderer/lighting/SceneCopy.cpp
@@ -283,6 +286,8 @@ set(SOURCES
   src/game/RemotePlayers.h
   src/effects/TreeEffects.cpp
   src/effects/Ambience.cpp
+  src/effects/TorchFire.cpp
+  src/effects/TorchFire.h
   src/game/GrassField.cpp
   src/effects/TreeEffects.h
   src/models/TreeModels.cpp

@@ -98,11 +98,13 @@ void main() {
         float towardSun = max(dot(forward, scene.sunDir.xyz), 0.0);
         lit += kSunColor * (pow(towardSun, 6.0) * 0.7) * sun;
         lit *= base;
-    } else if (kind == kFirefly) {
+    } else if (kind == kFirefly || kind == kFlame) {
         lit = base; // leuchtet selbst
     } else {
         lit = base * (ambientLight(vec3(0.0, 1.0, 0.0)) + kSunColor * 0.9 * sun);
     }
+    // Fackeln beleuchten Nebel, Laub und Insekten von allen Seiten (dünn, streuen) – einmal je Teilchen
+    if (kind != kFirefly && kind != kFlame) lit += base * pointLighting(center, vec3(0.0, 1.0, 0.0), 1.0, 1.0);
 
     vUV = c;
     vColor = lit;

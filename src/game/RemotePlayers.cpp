@@ -145,11 +145,13 @@ void RemotePlayers::update(float frameTime) {
     }
 }
 
-void RemotePlayers::appendMeshes(MeshData& mesh) const {
+void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches) const {
     for (const Shown& s : shown_) {
         if (s.health <= 0) continue;
         const Remote& r = remotes_.at(s.id);
         const PlayerInfo* info = findInfo(roster_, s.id);
+        Vec3 flame;
+        const bool torch = info && givesLight(info->equipment[kSlotTool]);
         appendPlayerModel(mesh, {
             .feet = r.current.feet,
             .yaw = r.current.yaw,
@@ -159,6 +161,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh) const {
             .look = info ? info->color : s.id,
             .equipment = info ? info->equipment : EquipmentIds{},
             .race = info ? info->race : Race::Human,
-        });
+        }, torch ? &flame : nullptr);
+        if (torch && torches) torches->push_back({flame, torchSeed(s.id)});
     }
 }

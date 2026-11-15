@@ -21,6 +21,7 @@
 #include "game/RemotePlayers.h"
 #include "effects/TreeEffects.h"
 #include "effects/Ambience.h"
+#include "effects/TorchFire.h"
 #include "world/Wind.h"
 #include "game/GrassField.h"
 #include "game/ModelViewer.h"
@@ -61,6 +62,7 @@ struct GameOptions {
     bool        vsync = true;      // --novsync: Bildrate nicht begrenzen (Leistung messen)
     bool        autoChop = false;  // --chop: ständig mit der Axt zuschlagen (Tests)
     bool        autoAttack = false; // --attack: Gegner in Reichweite ständig angreifen (Tests)
+    int         testLights = 0;     // --lights N: N Testfackeln auf Pfählen rund um die Figur (Leistung messen)
     int         npcs = -1;          // --stop-npcs (1) / --run-npcs (0): Debug-Schalter "NPC anhalten" zu Beginn so
                                     // setzen; -1 = wie er ist (Standard: angehalten)
     bool        ambience = true;    // --no-ambience: Atmosphäre aus (Debug-Leiste "Ambiente")
@@ -215,6 +217,8 @@ private:
     void   toggleDebugPanel();
     void   drawCharacterScreen();
     void   appendOwnModel(const Camera& firstPerson, float frameTime);
+    void   addTestTorches(); // --lights: Fackeln auf Pfählen in einem Raster um den Startpunkt
+    void   applyEquipOption(); // --equip
     void   drawHud(const Camera& camera);
     void   drawChopTarget(float s);
     // Leben, Ausdauer und Schnellleiste unten in der Mitte; liefert die Oberkante (für Meldungen darüber)
@@ -307,6 +311,9 @@ private:
     GrassField          grassField_;             // Gras um die Kamera (wird nachgeladen)
     Ambience            ambience_;               // Nebel, Laub, Vögel, Insekten (reine Optik, Ambience.h)
     std::vector<ParticleInstance> particles_;    // Teilchen dieses Frames
+    bool                          equipApplied_ = false; // --equip schon angewendet (online nach der ersten Tasche)
+    std::vector<TorchFlame>       torchFlames_;  // Fackeln dieses Frames (eigene, andere Spieler, Testfackeln)
+    std::vector<PointLight>       lights_;       // Punktlichter dieses Frames (aus den Fackeln)
     bool                showAmbience_ = true;     // Debug-Leiste: Atmosphäre zeigen
     int                 waterView_ = 0;           // Debug-Leiste "Wasser": Ansicht (Renderer::setWaterView)
     uint32_t            forestShown_ = 0; // forest_.revision(), mit dem treeFx_ zuletzt abgeglichen wurde

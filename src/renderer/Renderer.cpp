@@ -141,30 +141,34 @@ struct FrameLightData {
 
 void Renderer::createLightResources() {
     VkDevice device = ctx_.device();
-    const VkDescriptorSetLayoutBinding binding{
-        .binding = 0,
-        .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-        .descriptorCount = 1,
-        .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+    const VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    const VkDescriptorSetLayoutBinding bindings[] = {
+        {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = 1, .stageFlags = stages},
+        {.binding = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = 1, .stageFlags = stages},
     };
     const VkDescriptorSetLayoutCreateInfo layoutInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .bindingCount = 1,
-        .pBindings = &binding,
+        .bindingCount = 2,
+        .pBindings = bindings,
     };
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &lightLayout_));
-    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kFramesInFlight};
+    const VkDescriptorPoolSize poolSizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kFramesInFlight},
+                                              {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kFramesInFlight}};
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .maxSets = kFramesInFlight,
-        .poolSizeCount = 1,
-        .pPoolSizes = &poolSize,
+        .poolSizeCount = 2,
+        .pPoolSizes = poolSizes,
     };
     VK_CHECK(vkCreateDescriptorPool(device, &poolInfo, nullptr, &lightPool_));
     for (LightSlot& slot : lightSlots_) {
         slot.buffer = createBuffer(ctx_, sizeof(FrameLightData), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         VK_CHECK(vkMapMemory(device, slot.buffer.memory, 0, VK_WHOLE_SIZE, 0, &slot.mapped));
+        slot.points = createBuffer(ctx_, LightClusters::bufferSize(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                                   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        VK_CHECK(vkMapMemory(device, slot.points.memory, 0, VK_WHOLE_SIZE, 0, &slot.pointsMapped));
+        memset(slot.pointsMapped, 0, LightClusters::bufferSize()); // keine Lichter, bis der erste Frame sie setzt
         const VkDescriptorSetAllocateInfo alloc{
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
             .descriptorPool = lightPool_,
@@ -173,15 +177,14 @@ void Renderer::createLightResources() {
         };
         VK_CHECK(vkAllocateDescriptorSets(device, &alloc, &slot.set));
         const VkDescriptorBufferInfo bufferInfo{.buffer = slot.buffer.buffer, .range = VK_WHOLE_SIZE};
-        const VkWriteDescriptorSet write{
-            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-            .dstSet = slot.set,
-            .dstBinding = 0,
-            .descriptorCount = 1,
-            .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-            .pBufferInfo = &bufferInfo,
+        const VkDescriptorBufferInfo pointsInfo{.buffer = slot.points.buffer, .range = VK_WHOLE_SIZE};
+        const VkWriteDescriptorSet writes[] = {
+            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = slot.set, .dstBinding = 0, .descriptorCount = 1,
+             .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .pBufferInfo = &bufferInfo},
+            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = slot.set, .dstBinding = 1, .descriptorCount = 1,
+             .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &pointsInfo},
         };
-        vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+        vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
     }
 }
 
@@ -189,8 +192,10 @@ void Renderer::destroyLightResources() {
     VkDevice device = ctx_.device();
     for (LightSlot& slot : lightSlots_) {
         if (slot.mapped) vkUnmapMemory(device, slot.buffer.memory);
-        slot.mapped = nullptr;
+        if (slot.pointsMapped) vkUnmapMemory(device, slot.points.memory);
+        slot.mapped = slot.pointsMapped = nullptr;
         destroyBuffer(device, slot.buffer);
+        destroyBuffer(device, slot.points);
         slot.set = VK_NULL_HANDLE;
     }
     vkDestroyDescriptorPool(device, lightPool_, nullptr);
@@ -1092,6 +1097,10 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     treeMotions_.set(trees_.treeCount(), frame.treeMotions);
     trees_.prepareFar(ctx_, frameIndex_, treeMotions_);
     writeLight(env, scene.viewProj, clouds, shafts);
+    // Punktlichter den Clustern der Kamera zuordnen (CPU, direkt in den Puffer dieses Frames)
+    clusters_->build(frame.camera, swapchain_.aspectRatio(), frame.studioBackground ? std::span<const PointLight>{}
+                                                                                    : frame.lights,
+                     lightSlots_[frameIndex_].pointsMapped);
     if (frame.dynamicObjects) world_.uploadDynamicObjects(ctx_, frameIndex_, *frame.dynamicObjects);
     if (frame.toonObjects) world_.uploadToonObjects(ctx_, frameIndex_, *frame.toonObjects);
     if (shadowMode_ == ShadowMode::Ray)

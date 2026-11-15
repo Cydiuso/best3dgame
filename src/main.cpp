@@ -33,6 +33,7 @@
 //   --zoom F              Modellbetrachter: Abstand (Faktor, < 1 näher; die Anime-Figur zeigt dann das Gesicht);
 //                         --view GIER NEIGUNG gibt dort den Blickwinkel an (0 0 = von vorn)
 //   --chop                ständig mit der Axt zuschlagen (Tests des Bäumefällens)
+//   --lights N            N Testfackeln (schwebende Flammen) im 7-m-Raster um den Startpunkt (Punktlichter messen)
 //   --attack              zum nächsten Gegner drehen und ihn ständig angreifen (Tests des Kampfs)
 //   --no-ambience         ohne Atmosphäre (Nebel, Laub, Vögel, Insekten) – zum Vergleichen der Leistung
 //   --water-view N        Debug: Wasser zeigt 0 normal, 1 nur Fresnel, 2 Normalen, 3 nur Spiegelung,
@@ -41,7 +42,7 @@
 //   --stop-npcs           Debug-Schalter "NPC anhalten" zu Beginn einschalten (Standard, z. B. falls online aus)
 //   --run-npcs            NPC zu Beginn laufen lassen (sonst steht er still; wie F9)
 //   --walk                stur geradeaus laufen (Tests der Kollision)
-//   --equip ID,ID,...     lokal diese Gegenstände anlegen bzw. ablegen (IDs aus src/rules/Equipment.cpp)
+//   --equip ID,ID,...     diese Gegenstände anlegen bzw. ablegen (IDs aus src/rules/Equipment.cpp; 28 = Fackel)
 //   --aa 1|2|4            Kantenglättung (MSAA) für diesen Start, 1 = aus
 //   --shadows 0|1|2       Schatten für diesen Start: aus, Raytracing, Shadow Maps
 //   --reflections 0|1|2   Wasserspiegelung für diesen Start: aus, einfach (nur Probe), hoch (SSR + Probe)
@@ -63,6 +64,7 @@
 //   --pos X Z             Startposition in Metern (online: Wunsch an den Server)
 //   --view YAW PITCH      Blickrichtung beim Start in Grad
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -99,6 +101,8 @@ int main() {
             options.character = true;
         } else if (strcmp(a, "--chop") == 0) {
             options.autoChop = true;
+        } else if (strcmp(a, "--lights") == 0) {
+            options.testLights = std::max(0, atoi(arg(++i)));
         } else if (strcmp(a, "--equip") == 0) {
             for (const char* p = arg(++i); *p;) {
                 options.equip.push_back(atoi(p));

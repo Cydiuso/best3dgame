@@ -1,5 +1,7 @@
 #pragma once
 
+#include "effects/TorchFire.h"
+
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -53,7 +55,8 @@ public:
     void update(float frameTime);
 
     // Figuren der lebenden Spieler (Tote verschwinden bis zur Wiederbelebung)
-    void appendMeshes(MeshData& mesh) const;
+    // Figuren an mesh; wer eine Fackel trägt, landet mit der Lage der Flamme in torches (falls angegeben)
+    void appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches = nullptr) const;
 
     const std::vector<Shown>&      shown() const { return shown_; }
     // Seit dem letzten Aufruf begonnene Hiebe (leert die Liste)

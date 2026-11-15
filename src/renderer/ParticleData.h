@@ -15,6 +15,7 @@ enum class ParticleKind : uint8_t {
     Gnat,       // Mücke: dunkler Punkt
     Butterfly,  // Schmetterling, Flügelschlag (phase), fliegt Richtung angle
     Beetle,     // Käfer, krabbelt flach am Boden Richtung angle
+    Flame,      // Flammenzunge (Fackel): leuchtet (additiv), unten breit, oben spitz; phase = Flackern
 };
 
 // Muss zu den Eingängen von shaders/particle.vert passen (48 Byte)

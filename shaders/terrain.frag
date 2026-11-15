@@ -306,6 +306,7 @@ void main() {
         sunVisible *= 1.0 - 0.15 * cover * grassNear;
     }
     vec3 col = lighting(albedo, shadeNormal, vColor.r, sunVisible, indirect);
+    col = addLocalLight(col, albedo * pointLighting(vWorld, shadeNormal, 0.0, 0.0) * mix(1.0, indirect, 0.5)); // Fackeln
     if (gloss > 0.002) {
         // Schwacher Glanz (raue Oberfläche): je glänzender, desto schärfer. Nicht zu breit – flach im Gegenlicht
         // läge sonst ein milchiger Schimmer über der ganzen Fläche

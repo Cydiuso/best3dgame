@@ -116,6 +116,12 @@ bool grantAxe(Inventory& inv) {
     return true;
 }
 
+// Ebenso eine Fackel für alle, die vor den Fackeln hier waren (in die Tasche)
+bool grantTorch(Inventory& inv) {
+    if (countItem(inv, kItemTorch) > 0) return false;
+    return addItem(inv, kItemTorch, 1) > 0;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -330,6 +336,7 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
         logInfo("WARNUNG: {} unbekannte oder falsch abgelegte Gegenstände im Spielstand von {} korrigiert.", repaired,
                 r.name);
     if (grantAxe(r.inventory)) logInfo("{} bekommt eine Holzfälleraxt.", r.name);
+    if (grantTorch(r.inventory)) logInfo("{} bekommt eine Fackel.", r.name);
     return r;
 }
 

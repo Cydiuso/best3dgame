@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <optional>
 
 #include <cstddef>
@@ -22,6 +23,8 @@
 #include "renderer/lighting/ReflectionProbe.h"
 #include "renderer/vulkan/Buffer.h"
 #include "renderer/lighting/ShadowMaps.h"
+#include "renderer/lighting/LightClusters.h"
+#include "renderer/LightData.h"
 #include "renderer/lighting/SceneCopy.h"
 #include "renderer/lighting/ShadowScene.h"
 #include "renderer/passes/SkyRenderer.h"
@@ -107,6 +110,7 @@ struct FrameData {
     std::optional<Vec3> studioBackground;
     std::span<const TreeMotion> treeMotions;     // Bäume, die gerade gefällt werden, gefällt sind oder nachwachsen
     std::span<const ParticleInstance> particles; // Atmosphäre (Nebel, Laub, Vögel, ...), hinten zuerst
+    std::span<const PointLight> lights;          // Punktlichter (Fackeln ...), Clustered Forward (LightClusters)
     const Overlay*   overlay = nullptr;          // 2D-Oberfläche (Menüs, HUD)
 };
 
@@ -222,14 +226,18 @@ private:
     VkPipelineLayout shaftLayout_ = VK_NULL_HANDLE;   // wie sceneLayout_, dazu Set 2: Lichtstrahlen (LightShaftRenderer)
     VkPipelineLayout casterLayout_ = VK_NULL_HANDLE; // Schattenwerfer (nur Push-Constants)
     VkDescriptorSetLayout emptySetLayout_ = VK_NULL_HANDLE; // Platzhalter für Set 1 ohne Schatten
-    // Set 0 aller Welt-Shader: Licht des Frames (FrameLight in shaders/common.glsl), je Frame in Flight
+    // Set 0 aller Welt-Shader: Licht des Frames (FrameLight in shaders/common.glsl, Binding 0) und die Punktlichter
+    // nach Clustern (PointLights, Binding 1), je Frame in Flight
     VkDescriptorSetLayout lightLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      lightPool_ = VK_NULL_HANDLE;
     struct LightSlot {
         GpuBuffer       buffer;
         void*           mapped = nullptr;
+        GpuBuffer       points; // GpuPointLights
+        void*           pointsMapped = nullptr;
         VkDescriptorSet set = VK_NULL_HANDLE;
     };
+    std::unique_ptr<LightClusters> clusters_ = std::make_unique<LightClusters>(); // ~120 KB Arbeitsspeicher
     LightSlot             lightSlots_[kFramesInFlight];
     Environment           lastLight_;      // Licht des letzten Frames (wandert es, veraltet die Probe)
     uint32_t              lightFrame_ = 0; // bei wanderndem Licht: Probe-Seiten nach und nach nachzeichnen

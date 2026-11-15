@@ -67,6 +67,8 @@ void main() {
     col += transColor * kSunColor * transmitted;
     // leichter Glanz
     col += kSunColor * pow(max(dot(n, normalize(l + v)), 0.0), 24.0) * 0.05 * sun;
+    // Fackeln: Blätter sind dünn, von unten beschienen leuchten sie auch auf der Oberseite
+    col = addLocalLight(col, albedo * pointLighting(vWorld, n, 0.6, 0.5));
     col *= leaf.shade;
 
     outColor = vec4(finalColor(col, vWorld), kAlphaToCoverage ? leaf.coverage : 1.0);

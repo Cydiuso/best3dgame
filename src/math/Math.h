@@ -52,6 +52,12 @@ inline Mat4 operator*(const Mat4& a, const Mat4& b) {
     return c;
 }
 
+// Punkt mit einer affinen Matrix abbilden (Verschiebung zählt mit, keine Perspektive)
+inline Vec3 transformPoint(const Mat4& a, const Vec3& p) {
+    return {a.m[0] * p.x + a.m[4] * p.y + a.m[8] * p.z + a.m[12], a.m[1] * p.x + a.m[5] * p.y + a.m[9] * p.z + a.m[13],
+            a.m[2] * p.x + a.m[6] * p.y + a.m[10] * p.z + a.m[14]};
+}
+
 // Perspektive für den Vulkan-Clipspace (Y nach unten) mit umgekehrter Tiefe ("Reversed-Z"): 1 = Nahebene,
 // 0 = Fernebene. Mit Gleitkomma-Tiefenpuffer bleibt die Genauigkeit so bis in viele km gleichmäßig gut (bei 0..1 lägen
 // fast alle Werte dicht bei 1, ferne Berge würden flimmern). Tiefentest daher "größer gewinnt" (Pipeline.cpp),

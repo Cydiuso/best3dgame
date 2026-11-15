@@ -44,11 +44,12 @@ struct PlayerPose {
 
 // Hängt eine Figur in Weltkoordinaten an mesh an: Skelett mit runden, weich schattierten Körperteilen,
 // Gesicht, Haaren, Kleidung und Ausrüstung. Für character.frag ist das Material in der Farbe kodiert.
-void appendPlayerModel(MeshData& mesh, const PlayerPose& pose);
+// Hält sie eine Fackel, steht in torchFlame danach die Lage der Flamme (Weltkoordinaten), sonst bleibt es unverändert.
+void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame = nullptr);
 
 // Ich-Perspektive: rechter Unterarm mit der Axt vor der Kamera (Hieb nach pose.animation.chop, Wippen beim
 // Laufen). Ärmel, Handschuh und Haut wie an der Figur. Nur wenn die Axt in der Hand liegt.
-void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPose& pose);
+void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPose& pose, Vec3* torchFlame = nullptr);
 
 // Lager einer Fraktion: Bannerstange mit Tuch in der Fraktionsfarbe, Steinkreis am Fuß.
 // base = Fußpunkt auf dem Gelände, faceYaw = Richtung, in die das Tuch zeigt

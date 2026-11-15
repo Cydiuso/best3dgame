@@ -135,6 +135,36 @@ void addAxe(MeshData& mesh, const Xform& t, const ItemDef& axe) {
     else addBox(mesh, t, {-0.017f, 0.545f, 0.032f}, {0.017f, 0.63f, 0.058f}, iron); // Nacken
 }
 
+// Fackel im eigenen System: Griff im Ursprung, Stiel entlang +y, oben ein Bund aus pechgetränktem Leinen mit
+// Eisenring. Die Flamme (Teilchen und Licht, game/TorchFire) sitzt bei kTorchFlame
+constexpr Vec3 kTorchFlame{0, 0.6f, 0};
+void addTorch(MeshData& mesh, const Xform& t, const ItemDef& torch) {
+    constexpr Ring kHandle[] = {
+        {-0.16f, 0.0f, 0.0f}, {-0.155f, 0.015f, 0.015f}, {0.0f, 0.017f, 0.017f}, {0.42f, 0.021f, 0.021f}, {0.43f, 0.0f, 0.0f},
+    };
+    addLoft(mesh, t, kHandle, paint(torch.color, kLeather, 0.95f), 8);
+    // Bund: wulstig gewickelt (drei Lagen), oben verkohlt
+    constexpr Ring kWrap[] = {
+        {0.40f, 0.024f, 0.024f}, {0.415f, 0.038f, 0.036f}, {0.45f, 0.034f, 0.033f}, {0.475f, 0.041f, 0.039f},
+        {0.51f, 0.036f, 0.035f}, {0.535f, 0.039f, 0.038f}, {0.565f, 0.03f, 0.03f},  {0.58f, 0.0f, 0.0f},
+    };
+    addLoft(mesh, t, kWrap, paint(0x3A2C20, kCloth), 10);
+    constexpr Ring kChar[] = {{0.53f, 0.0395f, 0.0385f}, {0.565f, 0.031f, 0.031f}, {0.585f, 0.0f, 0.0f}};
+    addLoft(mesh, t, kChar, paint(0x15110E, kCloth), 10);
+    constexpr Ring kBand[] = {{0.395f, 0.027f, 0.027f}, {0.41f, 0.027f, 0.027f}};
+    addLoft(mesh, t, kBand, paint(0x5A5F66, kMetal), 10);
+}
+
+// Werkzeug in der Hand: Axt oder Fackel (dann liefert flame die Lage der Flamme)
+void addTool(MeshData& mesh, const Xform& t, const ItemDef& tool, Vec3* flame) {
+    if (tool.style != ItemStyle::kTorch) {
+        addAxe(mesh, t, tool);
+        return;
+    }
+    addTorch(mesh, t, tool);
+    if (flame) *flame = t.point(kTorchFlame);
+}
+
 // ---------------------------------------------------------------------------
 // Körperformen (Querschnitte im jeweiligen Gelenksystem)
 // ---------------------------------------------------------------------------
@@ -325,6 +355,7 @@ struct BodyPose {
     LegPose legs[2];  // 0 = links, 1 = rechts
     ArmPose arms[2];
     float   axeTurn, axeTilt; // Axt in der rechten Hand: Drehung um den Stiel, Neigung nach vorne
+    float   torchTilt;        // Fackel: Neigung in der Hand (Bogenmaß um x; -π/2 = aufrecht bei waagerechtem Unterarm)
 };
 
 float mix(float a, float b, float t) { return a + (b - a) * t; }
@@ -388,6 +419,16 @@ BodyPose solvePose(const PlayerPose& pose) {
     // Axt: hängt in der rechten Hand, Schneide nach vorne; beim Hieb dreht sie sich in die Schlagrichtung
     b.axeTurn = 0;
     b.axeTilt = 0.75f; // schräg nach vorne, sonst schleift der Kopf am Boden
+    // Fackel: Unterarm nach vorne angewinkelt, die Flamme vor der Schulter über Kopfhöhe des Arms; beim Gehen
+    // pendelt sie nur wenig (man trägt sie ruhig)
+    const ItemDef* held = findItem(pose.equipment[kSlotTool]);
+    const bool torch = held && held->style == ItemStyle::kTorch;
+    b.torchTilt = -kPi * 0.5f - 0.25f;
+    if (torch) {
+        b.arms[1].swing = 0.3f + 0.25f * (b.arms[1].swing - 0.3f) * (1.0f - a.air);
+        b.arms[1].elbow = 1.3f;
+        b.arms[1].roll = 0.12f;
+    }
     const ChopPhase c = chopPhase(a.chop);
     if (c.weight > 0) {
         const float w = c.weight, s = c.strike;
@@ -400,6 +441,7 @@ BodyPose solvePose(const PlayerPose& pose) {
         b.neckPitch = mix(b.neckPitch, mix(-0.05f, 0.25f, s), w);
         b.axeTurn = mix(0.0f, mix(1.25f, 1.0f, s), w);
         b.axeTilt = mix(0.75f, mix(0.6f, 0.15f, s), w);
+        b.torchTilt = mix(b.torchTilt, mix(-kPi + 0.6f, -kPi + 0.15f, s), w); // geschwungen wie eine Keule
     }
 
     // Getroffen: Oberkörper und Kopf zucken kurz zurück und drehen leicht weg (Kurve 0 -> 1 -> 0)
@@ -443,7 +485,7 @@ void PlayerAnimation::update(const PlayerState& state, float frameTime) {
 // ---------------------------------------------------------------------------
 // Figur
 // ---------------------------------------------------------------------------
-void appendPlayerModel(MeshData& mesh, const PlayerPose& pose) {
+void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame) {
     const RaceLook& look = lookOf(pose.race);
     BodyPose b = solvePose(pose);
     b.lean -= look.hunch;               // Oberkörper vor (negativ = nach vorne) ...
@@ -610,10 +652,12 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose) {
         addEllipsoid(mesh, thumb, {0, -0.025f, 0}, {0.012f, 0.032f, 0.012f}, handColor, 8, 4);
         if (hands) addShell(mesh, lowerArm, kForearm, -0.255f, -0.19f, 0.012f, itemAccent(hands, materialOf(*hands)), 12, 2);
 
-        // Axt in der rechten Hand: Stiel setzt den Arm fort (Kopf nach unten), Schneide zuerst nach vorne
+        // Axt in der rechten Hand: Stiel setzt den Arm fort (Kopf nach unten), Schneide zuerst nach vorne.
+        // Fackel: quer zur Hand nach oben (torchTilt)
         if (const ItemDef* tool = worn(pose, kSlotTool); tool && side == 1) {
-            const Xform grip = hand.child({-0.004f, -0.085f, -0.004f}, rotX(b.axeTilt) * rotY(b.axeTurn) * rotZ(kPi));
-            addAxe(mesh, grip, *tool);
+            const bool torch = tool->style == ItemStyle::kTorch;
+            const Mat3 hold = torch ? rotX(b.torchTilt) : rotX(b.axeTilt) * rotY(b.axeTurn) * rotZ(kPi);
+            addTool(mesh, hand.child({-0.004f, -0.085f, -0.004f}, hold), *tool, torchFlame);
         }
     }
 
@@ -674,9 +718,12 @@ ViewAxe mix(const ViewAxe& a, const ViewAxe& b, float t) {
 constexpr ViewAxe kViewRest{{0.33f, -0.4f, -0.46f}, {-0.1f, 0.6f, -0.8f}, {-0.15f, -0.8f, -0.6f}};
 constexpr ViewAxe kViewRaised{{0.36f, -0.1f, -0.36f}, {0.15f, 0.95f, 0.25f}, {-0.85f, 0.2f, -0.4f}};
 constexpr ViewAxe kViewStruck{{0.02f, -0.36f, -0.5f}, {-0.62f, -0.12f, -0.78f}, {-0.55f, -0.75f, 0.3f}};
+// Fackel in Ruhe: rechts unten, fast aufrecht und leicht nach vorn geneigt, die Flamme am rechten Bildrand
+// unterhalb der Mitte (blendet nicht, beleuchtet aber den Weg vor einem)
+constexpr ViewAxe kViewTorch{{0.3f, -0.42f, -0.5f}, {-0.08f, 0.93f, -0.36f}, {-0.2f, 0.0f, -1.0f}};
 } // namespace
 
-void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPose& pose) {
+void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPose& pose, Vec3* torchFlame) {
     const ItemDef* tool = worn(pose, kSlotTool);
     if (!tool) return;
     const PlayerAnimation& a = pose.animation;
@@ -688,9 +735,10 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
     const Xform cam{{right, up, -forward}, camera.position};
 
     // Hieb: ausholen, dann von rechts oben nach links unten durch die Bildmitte; beim Laufen leicht wippen
-    ViewAxe v = kViewRest;
+    const ViewAxe rest = tool->style == ItemStyle::kTorch ? kViewTorch : kViewRest;
+    ViewAxe v = rest;
     const ChopPhase c = chopPhase(a.chop);
-    if (c.weight > 0) v = mix(kViewRest, mix(kViewRaised, kViewStruck, c.strike), c.weight);
+    if (c.weight > 0) v = mix(rest, mix(kViewRaised, kViewStruck, c.strike), c.weight);
     const float walk = a.move * (1.0f - a.air);
     v.grip = v.grip + Vec3{std::sin(a.phase) * 0.012f, -std::abs(std::cos(a.phase)) * 0.018f, 0} * walk +
              Vec3{0, std::sin(a.time * 1.7f) * 0.003f, 0};
@@ -700,7 +748,7 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
     const Vec3 bladeDir = normalize(v.blade - handle * dot(v.blade, handle));
     const Vec3 axeX = cross(handle, -bladeDir);
     const Xform axe{cam.r * Mat3{axeX, handle, -bladeDir}, cam.point(v.grip)};
-    addAxe(mesh, axe, *tool);
+    addTool(mesh, axe, *tool, torchFlame);
 
     // Hand um den Griff, Unterarm nach rechts unten aus dem Bild
     const ItemDef* hands = worn(pose, kSlotHands);

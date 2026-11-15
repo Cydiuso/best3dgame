@@ -209,6 +209,8 @@ int Game::run(const GameOptions& options) {
         if (screen_ == Screen::MainMenu || screen_ == Screen::HostWorlds || screen_ == Screen::Connecting)
             updateMenuSpot(); // vor den Menüs: die Abblende liegt unter der Oberfläche
         Camera camera = menuCamera();
+        torchFlames_.clear();
+        lights_.clear();
         switch (screen_) {
         case Screen::MainMenu:
             drawMainMenu();
@@ -249,7 +251,7 @@ int Game::run(const GameOptions& options) {
                 camera = *options_.freeCamera;
             }
             appendMesh(dynamicObjects_, camps_);
-            remotes_.appendMeshes(dynamicObjects_);
+            remotes_.appendMeshes(dynamicObjects_, &torchFlames_);
             treeFx_.appendChips(dynamicObjects_);
             combatFx_.appendBlood(dynamicObjects_);
             // Atmosphäre aus der Serverzeit (alle sehen dasselbe)
@@ -257,6 +259,10 @@ int Game::run(const GameOptions& options) {
                 ambience_.build(camera.position, clock_, serverTime, wind_, treeFx_.motions(), particles_);
             else particles_.clear();
             appendOwnModel(firstPerson, dt); // zuletzt: die Axt vor der Kamera wirft keinen Schatten
+            // Fackeln: Flammen (Teilchen) und Licht, aus der Serverzeit – bei allen gleich
+            addTestTorches();
+            for (const TorchFlame& torch : torchFlames_)
+                addTorchFire(torch, serverTime, wind.direction * wind.strength, particles_, lights_);
             drawHud(camera);
             if (character_.isOpen()) drawCharacterScreen();
             // Testläufe ohne --menu zeigen das Spiel (headless lässt sich die Maus nicht fangen)
@@ -291,6 +297,7 @@ int Game::run(const GameOptions& options) {
             .studioBackground = screen_ == Screen::Viewer ? viewer_.studioBackground() : std::nullopt,
             .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
             .particles = playing ? std::span<const ParticleInstance>(particles_) : std::span<const ParticleInstance>(),
+            .lights = playing ? std::span<const PointLight>(lights_) : std::span<const PointLight>(),
             .overlay = &overlay_,
         });
 
@@ -306,10 +313,12 @@ int Game::run(const GameOptions& options) {
         };
         logInfo("Ausruestung: {}", describe(inventory_.view().equipment()));
         // Atmosphäre im letzten Frame, je Art (in der Reihenfolge von ParticleKind) – zum Prüfen ohne Bild
-        int kinds[8] = {};
-        for (const ParticleInstance& p : particles_) ++kinds[std::clamp((int)p.kind, 0, 7)];
+        int kinds[9] = {};
+        for (const ParticleInstance& p : particles_) ++kinds[std::clamp((int)p.kind, 0, 8)];
         logInfo("Ambiente: Nebel {}, Laub {} (+{} am Boden), Voegel {}, Leuchtkaefer {}, Muecken {}, Schmetterlinge {}, "
-                "Kaefer {}", kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], kinds[6], kinds[7]);
+                "Kaefer {}, Flammen {}", kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], kinds[6], kinds[7],
+                kinds[8]);
+        logInfo("Punktlichter: {}", lights_.size());
         logInfo("Leben {} von {}, Ausdauer {:.1f}, Wiederbelebungen {}, Fraktion {}", ownHealth_, ownMaxHealth(),
                 player_.state().stamina / 10.0f, ownLives_, factionDef(ownFaction()).name);
         std::vector<LogCollider> logs;
@@ -394,12 +403,7 @@ void Game::startLocal() {
                   false);
     player_.setRace(race_); // lokal gibt es keinen Spielstand: immer die im Menü gewählte Rasse
     inventory_.reset(starterInventory(), false);
-    for (int id : options_.equip) { // Entwickleroption --equip: wie Rechtsklick, also anlegen bzw. ablegen
-        const auto& slots = inventory_.view().slots;
-        auto it = std::find(slots.begin(), slots.end(), (ItemId)id);
-        int slot = (int)(it - slots.begin());
-        if (it != slots.end()) inventory_.move(slot, quickMoveTarget(inventory_.view(), slot));
-    }
+    applyEquipOption();
     character_.reset();
     remotes_.clear();
     notices_.clear();
@@ -537,6 +541,7 @@ void Game::updateNetwork(double now) {
             hurtAt_ = hitAt_ = -100;
             lastHealth_.clear();
             inventory_.reset({}, true); // Inhalt kommt gleich vom Server
+            equipApplied_ = false;
             forest_.reset(world_->trees().size()); // Zustand kommt gleich vom Server
             treeFx_.clear();
             forestShown_ = forest_.revision();
@@ -595,6 +600,7 @@ void Game::updateNetwork(double now) {
             const bool known = inventory_.hasServerState();
             const int before = countItem(inventory_.view(), kItemWood);
             inventory_.onServerInventory(*inventory);
+            if (!equipApplied_) applyEquipOption(); // online erst, wenn der Server die Tasche geschickt hat
             const int after = countItem(inventory_.view(), kItemWood);
             if (known && after > before)
                 notify(std::format("+{} Holz (jetzt {} in der Tasche)", after - before, after), UiColor::kOk);
@@ -754,6 +760,17 @@ int Game::findEnemy() const {
     }
     const int i = findAttackTarget(player_.state().feet, player_.camera().yaw, positions);
     return i < 0 ? -1 : ids[(size_t)i];
+}
+
+// Entwickleroption --equip: wie Rechtsklick, also anlegen bzw. ablegen; online als gewöhnliche Aktion an den Server
+void Game::applyEquipOption() {
+    equipApplied_ = true;
+    for (int id : options_.equip) {
+        const auto& slots = inventory_.view().slots;
+        auto it = std::find(slots.begin(), slots.end(), (ItemId)id);
+        int slot = (int)(it - slots.begin());
+        if (it != slots.end()) inventory_.move(slot, quickMoveTarget(inventory_.view(), slot));
+    }
 }
 
 void Game::useHotbar(int index) {

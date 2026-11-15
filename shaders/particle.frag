@@ -109,6 +109,21 @@ void main() {
         outColor = vec4(col * glow * vAlpha * (1.0 - vFog), 0.0);
         return;
     }
+    if (vKind == kFlame) {
+        // Flammenzunge: unten rund und breit, oben spitz; die Spitze züngelt (phase). Innen heller, gelblich weißer
+        // Kern, außen tiefes Orange. Leuchtet (addiert), deckt aber etwas, damit sie auch am Tag zu sehen ist
+        float t = uv.y * 0.5 + 0.5; // 0 unten .. 1 Spitze
+        float x = uv.x - sin(t * 5.0 + vPhase * 6.2831853) * 0.18 * t;
+        float halfWidth = 0.6 * pow(1.0 - t, 0.75) * smoothstep(0.0, 0.3, t);
+        float body = clamp(1.0 - abs(x) / max(halfWidth, 1e-3), 0.0, 1.0);
+        float glow = smoothstep(0.0, 0.45, body) * (1.0 - 0.5 * t);
+        vec3 fire = mix(vec3(0.9, 0.18, 0.02), vec3(1.0, 0.62, 0.16), smoothstep(0.2, 0.7, body));
+        fire = mix(fire, vec3(1.0, 0.9, 0.62), smoothstep(0.75, 1.0, body) * (1.0 - t));
+        float a = glow * vAlpha;
+        if (a < 0.003) discard;
+        outColor = vec4(shoulder(fire * col * glow * 1.6) * vAlpha * (1.0 - vFog), a * 0.35 * (1.0 - vFog));
+        return;
+    }
     if (vKind == kLeaf || vKind == kLeafGround) {
         float shade;
         a = leafShape(uv, shade);

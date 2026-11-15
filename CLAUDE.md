@@ -80,6 +80,9 @@ $B/best3dgame --frames 20 --novsync --time 13 --viewer sproessling --studio --vi
 $B/best3dgame --frames 60 --novsync --stop-npcs --time 15 --pos -16 37 --view 0 -25 --no-grass --screenshot /tmp/boden.bmp
 # Atmosphäre: die Ausgabe am Ende zählt die Teilchen je Art ("Ambiente: Nebel ..., Laub ..."); --no-ambience schaltet
 # sie ab (Leistung vergleichen). Nebel morgens/nachts (--time 6), Leuchtkäfer nachts (--time 23)
+# Fackeln und Punktlichter: --equip 28 legt die Fackel an (auch online), --lights N stellt N Testfackeln im 7-m-Raster
+# um den Startpunkt (Leistung messen: 0/16/64/256); Ausgabe nennt "Punktlichter: N"
+$B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -12 --equip 28 --screenshot /tmp/f.bmp
 # Ton: Testläufe sind stumm; --audio-out nimmt die Mischung als WAV auf (prüfen ohne Lautsprecher),
 # --sound gibt sie wirklich aus. Ausgabe nennt Länge und Spitzenpegel (< 1 = nichts übersteuert)
 $B/best3dgame --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --audio-out /tmp/ton.wav
@@ -145,7 +148,8 @@ src/models/    PlayerModel/TreeModels (prozedurale Meshes), PropModels (Kleinkra
                Pflanze/Stein, Steine am Teich nass; Shadow Maps ohne Wind, nicht in der Raytracing-Szene), ModelKit (gemeinsame Bauteile: Lofts, Röhren entlang Kurven,
                Wicklung und Umriss-Hülle für gecullte Toon-Meshes), SproutModel (Anime-Figur nach Konzeptbild, nur im
                Modellbetrachter; toon.vert/toon.frag: Cel-Shading mit Umrisslinie, FrameData::toonObjects)
-src/effects/   CombatEffects, TreeEffects, Ambience (Nebel, Laub, Vögel, Insekten, Leuchtkäfer: Teilchen aus
+src/effects/   TorchFire (Flamme, Funken und Punktlicht einer Fackel aus Lage + Serverzeit; wer eine Fackel trägt, steht in
+               der Ausrüstung), CombatEffects, TreeEffects, Ambience (Nebel, Laub, Vögel, Insekten, Leuchtkäfer: Teilchen aus
                Weltzellen + Serverzeit, daher bei allen gleich ohne Netzwerk) – rein optisch, clientseitig
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, SceneConstants, *Data (Meshdaten)
                Tiefe ist umgekehrt (Reversed-Z: 1 = nah, 0 = fern, Tiefentest "größer"; perspectiveVk, viewDepth() in
@@ -172,7 +176,11 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
                "Lichtstrahlen", --shafts 0|1|2): Bildraum Richtung Sonne aus Himmel x Wolken-Durchlässigkeit, auf "hoch"
                zusätzlich volumetrisch (sunVisibility je Schritt, lightshafts.frag in allen drei Schattenvarianten; aus, wenn
                eine Wolke vor der Sonne steht); festes 4x4-Muster der Schritte, im kleinen Bild geglättet (lightshaftblur.frag)
-  lighting/    ShadowScene (BLAS/TLAS, Raytracing-Schatten), ShadowMaps (3 Kaskaden bis ~130 m + Weitsicht bis
+  lighting/    LightClusters: Punktlichter (FrameData::lights, PointLight in LightData.h) per Clustered Forward Shading –
+               16 x 9 Kacheln x 24 exponentielle Tiefenscheiben (0,5–300 m), Zuordnung auf dem CPU (nach Persson/Avalanche),
+               Set 0 Binding 1; Shader: pointLighting() + addLocalLight() in common.glsl (Fackelschein wird nachts nicht
+               entfärbt). Noch ohne Schatten für Punktlichter (PointLight::shadow ist dafür vorgesehen: Räume, Höhlen)
+               ShadowScene (BLAS/TLAS, Raytracing-Schatten), ShadowMaps (3 Kaskaden bis ~130 m + Weitsicht bis
                ~500 m mit Bäumen als Kegel/Ellipsoid, treefarshadow.*; ohne Raytracing),
                Wasser: feines Gitter (0,2 m), water.vert hebt es mit Windwellen (waterwaves.glsl, bewusst schwach: Teich);
                Ufer weich über Tiefe (Gitter, Vertexfarbe r = Tiefe in m); mit gültiger SceneCopy (scene.sunDir.w) Lichtbrechung

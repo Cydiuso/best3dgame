@@ -104,6 +104,8 @@ void main() {
     // Sonne. Im Schatten ist der Fuß daher kaum dunkler als die Spitze, in der Sonne deutlich (wie echte Halme)
     float root = smoothstep(0.0, 0.55, vUV.y);
     vec3 col = lighting(albedo, n, ao, sun * mix(0.35, 1.0, root), mix(0.55, 1.0, root));
+    // Fackeln: weich um den Büschel, dünne Halme lassen von hinten viel durch; unten verdecken sie sich gegenseitig
+    col = addLocalLight(col, albedo * pointLighting(vWorld, n, 0.6, 0.6) * mix(0.4, 1.0, root));
 
     // Durchscheinen: Licht von hinter der Ebene dringt durch das dünne Blatt (stärker zur Spitze hin, wo es frei
     // steht), zusätzlich der helle Saum direkt im Gegenlicht

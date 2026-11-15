@@ -879,13 +879,32 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
         .equipment = inventory_.view().equipment(),
         .race = player_.race(),
     };
+    // Fackel in der Hand: ihre Flamme leuchtet (andere sehen sie über RemotePlayers genauso)
+    const bool torch = !ownDead() && givesLight(pose.equipment[kSlotTool]);
+    Vec3 flame;
     if (character_.blend() < 0.3f) {
         // Ich-Perspektive: nur die Axt in der Hand, ohne Schatten (die eigene Figur sieht man ja auch nicht)
         shadowIndices_ = dynamicObjects_.indices.size();
-        if (!ownDead()) appendFirstPersonTool(dynamicObjects_, firstPerson, pose);
-        return;
+        if (!ownDead()) appendFirstPersonTool(dynamicObjects_, firstPerson, pose, torch ? &flame : nullptr);
+    } else {
+        appendPlayerModel(dynamicObjects_, pose, torch ? &flame : nullptr);
     }
-    appendPlayerModel(dynamicObjects_, pose);
+    if (torch) torchFlames_.push_back({flame, torchSeed(ownId())});
+}
+
+// Testfackeln (--lights N): auf Pfählen in einem Raster mit 7 m Abstand um den Startpunkt, Flamme in 1,8 m Höhe.
+// Nur zum Messen und Ansehen; die Pfähle selbst sind nicht da (die Flamme schwebt)
+void Game::addTestTorches() {
+    const int n = options_.testLights;
+    if (n <= 0 || !world_) return;
+    const int side = (int)std::ceil(std::sqrt((float)n));
+    const float spacing = 7.0f; // m
+    const float x0 = options_.spawnX - spacing * (float)(side - 1) * 0.5f;
+    const float z0 = options_.spawnZ - spacing * (float)(side - 1) * 0.5f;
+    for (int i = 0; i < n; ++i) {
+        const float x = x0 + spacing * (float)(i % side), z = z0 + spacing * (float)(i / side);
+        torchFlames_.push_back({{x, world_->terrain().heightAt(x, z) + 1.8f, z}, (float)((i * 37) % 101) / 101.0f});
+    }
 }
 
 // ---------------------------------------------------------------------------

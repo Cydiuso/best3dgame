@@ -37,6 +37,23 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 debug;         // x = Wasser-Ansicht: 0 normal, 1 Fresnel, 2 Normalen, 3 nur Spiegelung, 4 SSR-Sicherheit
 } light;
 
+// Punktlichter nach Clustern (Clustered Forward, src/renderer/lighting/LightClusters.h). Muss zu GpuPointLights
+// passen. Je Cluster (Kachel des Bildes x Tiefenscheibe) eine Liste der Lichter, die ihn erreichen.
+const int kLightTilesX = 16, kLightTilesY = 9, kLightSlices = 24, kMaxPointLights = 256;
+const float kLightFar = 300.0; // m, LightClusters::kFar
+struct PointLightData {
+    vec4 posRadius;   // xyz Lage (m), w Reichweite (m)
+    vec4 colorShadow; // rgb Farbe x Stärke (linear), a Schatten-Index (-1 = keiner; für später)
+};
+layout(set = 0, binding = 1, std430) readonly buffer PointLights {
+    mat4 view;     // Kamera, für die die Cluster gelten
+    vec4 frustum;  // x, y = tan(halbes Sichtfeld) waagerecht, senkrecht; z = Scheiben je ln(Tiefe); w = Nahgrenze (m)
+    uvec4 counts;  // x = Anzahl Lichter
+    PointLightData lights[kMaxPointLights];
+    uint clusters[kLightTilesX * kLightTilesY * kLightSlices]; // Bits 0-23 erster Index, 24-31 Anzahl
+    uint indices[];
+} pointLights;
+
 // ---------------------------------------------------------------------------
 // Rauschen
 // ---------------------------------------------------------------------------
@@ -133,11 +150,13 @@ vec3 ambientLight(vec3 n) {
 
 // Gemeinsame Farbabstimmung für alles, was die Welt zeichnet (Himmel, Gelände, Bäume, Figuren):
 // nimmt etwas Sättigung heraus, damit kräftige Farben nicht ins Grelle kippen. Farben linear.
-// Nachts zusätzlich blasser und leicht bläulich – so sieht das Auge im Dunkeln (Farben verschwinden zuerst).
+// Nachts zusätzlich blasser und leicht bläulich – so sieht das Auge im Dunkeln (Farben verschwinden zuerst). Nicht im
+// Schein einer Fackel: dort sieht das Auge wieder Farben, das warme Licht soll warm bleiben (gLocalLightShare).
 // Linear (darf auf addiertes oder vormultipliziertes Licht).
+float gLocalLightShare = 0.0; // Anteil der Punktlichter an der Helligkeit dieses Pixels (addLocalLight), 0..1
 vec3 gradeLinear(vec3 col) {
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    float night = light.ambientSky.a;
+    float night = light.ambientSky.a * (1.0 - gLocalLightShare);
     vec3 grey = luma * mix(vec3(1.0), vec3(0.78, 0.88, 1.15), night);
     return max(mix(grey, col, mix(0.86, 0.45, night)), 0.0);
 }
@@ -286,3 +305,50 @@ vec3 lighting(vec3 albedo, vec3 n, float ao, float sunVisible, float indirect) {
     return albedo * (ambient * ao * indirect + kSunColor * 1.3 * sun * mix(kSunShadows ? 0.85 : 0.5, 1.0, ao));
 }
 vec3 lighting(vec3 albedo, vec3 n, float ao, float sunVisible) { return lighting(albedo, n, ao, sunVisible, 1.0); }
+
+// Ein Punktlicht an world mit Normale n. Abfall nach dem Abstandsquadrat (+1 m², damit es dicht an der Flamme nicht
+// unendlich hell wird), zur Reichweite hin weich auf 0 (wie in UE4: (1 - (d/r)^4)^2).
+// wrap > 0: Licht läuft weicher um die Form (Laub, Gras, Haut); through: Anteil, der von hinten durchscheint
+vec3 pointLightAt(PointLightData p, vec3 world, vec3 n, float wrap, float through) {
+    vec3 toLight = p.posRadius.xyz - world;
+    float d2 = dot(toLight, toLight), r2 = p.posRadius.w * p.posRadius.w;
+    if (d2 >= r2) return vec3(0.0);
+    float fade = clamp(1.0 - (d2 * d2) / (r2 * r2), 0.0, 1.0);
+    float attenuation = fade * fade / (d2 + 1.0);
+    float ndl = dot(n, toLight * inversesqrt(max(d2, 1e-6)));
+    float facing = max((ndl + wrap) / (1.0 + wrap), 0.0) + through * max(-ndl, 0.0);
+    return p.colorShadow.rgb * (attenuation * facing);
+}
+
+// Addiert das Licht der Punktlichter (schon mit der Grundfarbe multipliziert) und merkt sich seinen Anteil an der
+// Helligkeit – davon hängt ab, wie stark die nächtliche Entfärbung greift (gradeLinear)
+vec3 addLocalLight(vec3 col, vec3 added) {
+    float a = dot(added, vec3(0.2126, 0.7152, 0.0722)), b = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    gLocalLightShare = clamp(a / max(a + b, 1e-5), 0.0, 1.0);
+    return col + added;
+}
+
+// Summe der Punktlichter an world (zum Multiplizieren mit der Grundfarbe). Liegt der Punkt im Bild der Kamera, nur die
+// Lichter seines Clusters; sonst (Spiegel-Probe, andere Kamera) alle – selten und dann eben langsamer.
+vec3 pointLighting(vec3 world, vec3 n, float wrap, float through) {
+    uint count = pointLights.counts.x;
+    if (count == 0u) return vec3(0.0);
+    vec3 v = (pointLights.view * vec4(world, 1.0)).xyz;
+    float depth = -v.z; // Abstand vor der Kamera (m)
+    vec2 ndc = v.xy / (max(depth, 1e-4) * pointLights.frustum.xy);
+    vec3 sum = vec3(0.0);
+    if (depth > 0.0 && abs(ndc.x) <= 1.0 && abs(ndc.y) <= 1.0) {
+        if (depth > kLightFar) return sum;
+        int slice = depth <= pointLights.frustum.w ? 0
+                  : min(int(log(depth / pointLights.frustum.w) * pointLights.frustum.z), kLightSlices - 1);
+        ivec2 tile = clamp(ivec2(floor((ndc * 0.5 + 0.5) * vec2(kLightTilesX, kLightTilesY))), ivec2(0),
+                           ivec2(kLightTilesX - 1, kLightTilesY - 1));
+        uint cell = pointLights.clusters[(slice * kLightTilesY + tile.y) * kLightTilesX + tile.x];
+        uint first = cell & 0xFFFFFFu, inCell = cell >> 24;
+        for (uint i = 0u; i < inCell; ++i)
+            sum += pointLightAt(pointLights.lights[pointLights.indices[first + i]], world, n, wrap, through);
+    } else {
+        for (uint i = 0u; i < count; ++i) sum += pointLightAt(pointLights.lights[i], world, n, wrap, through);
+    }
+    return sum;
+}

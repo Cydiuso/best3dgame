@@ -68,6 +68,10 @@ constexpr Bitmap kDoubleAxe = {
     "............", ".+*......*+.", ".++*.++.*++.", ".++++++++++.", ".++*.++.*++.", ".+*..#-..*+.",
     ".....#-.....", ".....#-.....", ".....#-.....", ".....#-.....", ".....xx.....", "............",
 };
+constexpr Bitmap kTorch = {
+    ".....**.....", "....*++*....", "....+**+....", ".....++.....", "....xxxx....", "....#--#....",
+    ".....#-.....", ".....#-.....", ".....#-.....", ".....#-.....", ".....xx.....", "............",
+};
 constexpr Bitmap kLogs = {
     "............", "............", "..#######++.", ".#-------+*+", ".#########++", "..xxxxxxx++.",
     "..#######++.", ".#-------+*+", ".#########++", "..xxxxxxx++.", "............", "............",
@@ -82,7 +86,7 @@ const Bitmap& bitmapFor(ItemKind kind, uint8_t style) {
     case ItemKind::Hands: return kGloves;
     case ItemKind::Ring: return kRing;
     case ItemKind::Necklace: return kNecklace;
-    case ItemKind::Tool: return style == ItemStyle::kDoubleAxe ? kDoubleAxe : kAxe;
+    case ItemKind::Tool: return style == ItemStyle::kDoubleAxe ? kDoubleAxe : style == ItemStyle::kTorch ? kTorch : kAxe;
     case ItemKind::Material: return kLogs;
     }
     return kCap;
