@@ -1,7 +1,10 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
+#include <string_view>
+#include <vector>
 
 // Betriebssystem-Hilfen für Spiel und Server (Windows und Linux)
 
@@ -25,6 +28,23 @@ std::filesystem::path userDataDir();
 
 // Ordner, in dem das laufende Programm liegt
 std::filesystem::path executableDir();
+
+// Heimatordner des Benutzers ($HOME bzw. %USERPROFILE%), leer wenn unbekannt
+std::filesystem::path homeDir();
+
+// Programm im Suchpfad (PATH) finden; unter Windows auch mit .exe/.cmd. Leer, wenn es keins gibt
+std::filesystem::path findProgram(std::string_view name);
+
+// Kindprozess ohne Fenster (z. B. Claude Code für die KI im Chat): Ausgabe und Fehler gehen in outputFile, keine
+// Eingabe. handle: Prozess-ID bzw. Windows-HANDLE, 0 = keiner
+struct ChildProcess {
+    intptr_t handle = 0;
+};
+bool startProcess(const std::filesystem::path& program, const std::vector<std::string>& args,
+                  const std::filesystem::path& outputFile, ChildProcess& out, std::string& error);
+// Läuft er noch? Ein beendeter wird dabei aufgeräumt (handle = 0)
+bool processRunning(ChildProcess& process);
+void stopProcess(ChildProcess& process);
 
 // Beendet sofort, ohne Destruktoren statischer Objekte (Threads können noch blockieren)
 [[noreturn]] void exitImmediately(int code);

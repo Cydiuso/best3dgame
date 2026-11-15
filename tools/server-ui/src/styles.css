@@ -530,3 +530,17 @@ button.small {
     margin-top: 0;
     gap: 6px;
 }
+
+/* An/Aus-Schalter mit Text daneben */
+.check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    color: var(--text-dim);
+    font-size: 13px;
+}
+
+.check input {
+    width: auto;
+}

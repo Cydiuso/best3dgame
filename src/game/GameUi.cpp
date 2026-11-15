@@ -870,7 +870,9 @@ void Game::drawPauseMenu() {
     const bool hosting = online && host_.isRunning();
     // Beim Hosten zwei Zeilen mehr: Adressen für die Freunde (IPv6 ist lang, daher breiter)
     const float addressLines = hosting ? 2 * (Overlay::lineHeight(s) + 4 * s) : 0;
-    const float pw = std::min(W - 32 * s, (hosting ? 480 : 420) * s), ph = (online ? 346 : 332) * s + addressLines;
+    const float kiRow = hosting ? 40 * s : 0; // beim Hosten: Schalter "KI im Chat"
+    const float pw = std::min(W - 32 * s, (hosting ? 480 : 420) * s),
+                ph = (online ? 346 : 332) * s + addressLines + kiRow;
     const float px = (W - pw) * 0.5f, py = (H - ph) * 0.5f;
     panel(o, px, py, pw, ph, s);
 
@@ -908,6 +910,14 @@ void Game::drawPauseMenu() {
     cy += bh + gap;
     bool debug = ui_.button("Debug-Leiste (F2)", x, cy, w, bh);
     cy += bh + gap;
+    if (hosting) { // "/ki" im Chat startet Claude Code dieses Rechners (Abo des Hosts, ohne Zusatzkosten)
+        if (ui_.checkbox("KI im Chat (Claude Code)", kiChat_, x, cy, w, bh)) {
+            kiChat_ = !kiChat_;
+            host_.consoleLine(kiChat_ ? "ki an" : "ki aus");
+            saveSettings();
+        }
+        cy += bh + gap;
+    }
     bool leave = ui_.button(host_.isRunning() ? "Hosten beenden" : online ? "Verbindung trennen" : "Zum Hauptmenü",
                             x, cy, w, bh);
     cy += bh + gap;

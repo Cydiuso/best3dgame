@@ -1,6 +1,6 @@
 // best3dgame_server – dedizierter Server für best3dgame.
 //
-// Aufruf: best3dgame_server[.exe] [--world NAME] [--port 8172] [--seed 1337] [--max-players 16] [--name "Mein Server"]
+// Aufruf: best3dgame_server[.exe] [--world NAME] [--port 8172] [--seed 1337] [--max-players 16] [--name "Mein Server"] [--ki]
 //
 // Eine Welt ist ein Ordner mit Seed und Spielständen (Ausrüstung, Tasche, Position). Ohne Pfadangabe liegt
 // sie unter worlds/NAME neben dem Programm; gibt es sie noch nicht, wird sie mit --seed angelegt.
@@ -83,6 +83,7 @@ void printUsage() {
     logInfo("  --port         UDP-Port (Standard {})", kDefaultPort);
     logInfo("  --max-players  1..{} (Standard 16)", kMaxPlayers);
     logInfo("  --name         Name des Servers");
+    logInfo("  --ki           KI im Chat: \"/ki ...\" startet Claude Code dieses Rechners (tools/mcp; Konsole: ki an|aus)");
     logInfo("  --list-worlds  vorhandene Welten anzeigen");
 }
 
@@ -165,6 +166,8 @@ int main() {
             settingsGiven = true;
         } else if (strcmp(a, "--max-players") == 0) {
             config.maxPlayers = atoi(arg(++i));
+        } else if (strcmp(a, "--ki") == 0) {
+            config.ki = true;
         } else if (strcmp(a, "--name") == 0) {
             config.name = arg(++i);
         } else if (strcmp(a, "--list-worlds") == 0) {

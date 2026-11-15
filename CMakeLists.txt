@@ -182,6 +182,7 @@ set(SERVER_SOURCES
   src/server/Server.cpp
   src/server/ServerDefense.cpp
   src/server/ServerChat.cpp
+  src/server/KiRunner.cpp
   src/server/Server.h
   src/server/WorldStore.cpp
   src/server/WorldStore.h
@@ -195,6 +196,10 @@ target_link_libraries(b3d_server PUBLIC b3d_common Threads::Threads)
 add_executable(best3dgame_server src/server/main.cpp)
 apply_project_options(best3dgame_server)
 target_link_libraries(best3dgame_server PRIVATE b3d_server)
+# MCP-Server für die KI im Chat (tools/mcp) neben die Programme: KiRunner startet ihn von dort (mcp/server.mjs)
+add_custom_command(TARGET best3dgame_server POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/tools/mcp/server.mjs
+          $<TARGET_FILE_DIR:best3dgame_server>/mcp/server.mjs)
 
 # --- Spiel ---
 set(SOURCES

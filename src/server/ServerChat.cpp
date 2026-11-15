@@ -126,9 +126,10 @@ void Server::handleChat(Client& client, const ChatSendMsg& msg, double now) {
         if (kiQueue_.size() >= kMaxKiQueue) kiQueue_.pop_front();
         kiQueue_.push_back({.id = nextKiId_++, .player = (uint8_t)(&client - clients_.data()), .name = client.name,
                             .text = wish});
-        if (now - kiPolledAt_ > kKiOfflineSeconds)
+        if (!kiAuto_ && now - kiPolledAt_ > kKiOfflineSeconds)
             addChatLine(ChatLine::Kind::System, "",
-                        "Die KI ist gerade nicht verbunden (Host: Claude Code mit dem MCP-Server aus tools/mcp).", now);
+                        "Die KI ist aus - der Host kann sie im Pausemenü einschalten (KI im Chat).", now);
+        else if (kiAuto_) kiThinkingUntil_ = now + kKiThinkingSeconds; // gleich zeigen, Claude startet ein paar Sekunden
     }
 }
 
@@ -342,4 +343,34 @@ std::string Server::adminCommand(const std::string& command, std::string args, d
     }
 
     return fail(std::format("Unbekannter Befehl \"{}\".", command));
+}
+
+// Warten Wünsche und läuft keine KI, Claude Code starten (alle 0,25 s geprüft). Hat sie nach dem Ende nie nachgefragt,
+// ging der Start schief (nicht angemeldet, Netz, ...): Hinweis im Chat, die Ausgabe steht in ki.log im Weltordner
+void Server::updateKi(double now) {
+    if (tick_ % kChatRepeatTicks != 0) return;
+    const bool running = kiRunner_.running();
+    if (!running && kiWasRunning_) {
+        kiWasRunning_ = false;
+        if (kiPolledAt_ < kiStartedAt_) {
+            addChatLine(ChatLine::Kind::System, "", "Die KI konnte nicht antworten (Ausgabe: ki.log im Weltordner).", now);
+            kiQueue_.clear();
+            kiRetryAt_ = now + 20.0;
+        }
+        if (kiQueue_.empty()) kiThinkingUntil_ = 0;
+        serverLog("KI: Claude Code beendet");
+    }
+    if (!kiAuto_ || kiQueue_.empty() || running || now < kiRetryAt_) return;
+    std::string error;
+    if (kiRunner_.start(config_.port, store_.dir() / "ki.log", error)) {
+        kiWasRunning_ = true;
+        kiStartedAt_ = now;
+        kiThinkingUntil_ = now + kKiThinkingSeconds;
+        serverLog("KI: Claude Code gestartet");
+    } else {
+        addChatLine(ChatLine::Kind::System, "", "KI: " + error, now);
+        kiQueue_.clear();
+        kiThinkingUntil_ = 0;
+        kiRetryAt_ = now + 20.0;
+    }
 }

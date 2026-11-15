@@ -49,6 +49,7 @@ function previewCommand(form) {
             if (!s.defense || isDefense(form.settings)) args.push(`--${s.key}`, settingOf(form, s));
     }
     if (form.name.trim()) args.push('--name', form.name.trim());
+    if (form.ki) args.push('--ki');
     return args.map((a) => (/[\s"]/.test(String(a)) ? `"${a}"` : a)).join(' ');
 }
 
@@ -228,6 +229,10 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                             placeholder="best3dgame Server"
                             onChange={(e) => update({ name: e.target.value })}
                         />
+                    </label>
+                    <label className="check">
+                        <input type="checkbox" checked={!!form.ki} onChange={(e) => update({ ki: e.target.checked })} />
+                        <span>KI im Chat: „/ki …“ startet Claude Code auf diesem Rechner (ohne Zusatzkosten)</span>
                     </label>
                 </fieldset>
 

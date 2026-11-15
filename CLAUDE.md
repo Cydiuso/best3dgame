@@ -276,7 +276,9 @@ src/server/    Server (60-Hz-Tick, Snapshots 30 Hz; ServerDefense.cpp: Verteidig
                Spielstand im Einzelspieler: Game::startLocal/saveLocal, gleiche Welten wie beim Hosten),
                HostedServer ("Spiel hosten": Server in eigenem Thread im Spiel, Host verbindet über 127.0.0.1),
                ServerChat.cpp (Chat: ChatSendMsg/ChatMsg, die neuesten Zeilen an alle; "/ki"-Warteschlange und
-               Admin-Befehle für tools/mcp, "KI überlegt" im ChatMsg)
+               Admin-Befehle für tools/mcp, "KI überlegt" im ChatMsg; KiRunner startet bei "/ki" Claude Code ohne
+               Fenster mit nur diesem MCP-Server – ServerConfig::ki, Pausemenü beim Hosten, --ki, Konsole "ki an|aus";
+               Kindprozesse über core/System startProcess)
 shaders/       GLSL; common.glsl (Push-Constants = SceneConstants.h, Set 0 = FrameLight: Licht des Frames),
                shadow.glsl (Set 1: -DRAY_SHADOWS bzw. -DMAP_SHADOWS), water.frag Set 2 = SceneCopy
 tools/mcp/     MCP-Server (Node, ohne Pakete) für die KI im Spiel-Chat: "/ki TEXT" der Spieler -> Server-Warteschlange ->

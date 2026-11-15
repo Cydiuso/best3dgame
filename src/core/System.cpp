@@ -7,9 +7,14 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <fcntl.h>
 #include <pwd.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+extern char** environ;
 #endif
 
 namespace fs = std::filesystem;
@@ -68,6 +73,115 @@ void exitImmediately(int code) {
     ExitProcess((UINT)code);
 }
 
+fs::path homeDir() {
+    wchar_t buffer[MAX_PATH] = {};
+    DWORD n = GetEnvironmentVariableW(L"USERPROFILE", buffer, MAX_PATH);
+    return (n > 0 && n < MAX_PATH) ? fs::path(buffer) : fs::path();
+}
+
+fs::path findProgram(std::string_view name) {
+    std::vector<wchar_t> buffer(32768);
+    const DWORD n = GetEnvironmentVariableW(L"PATH", buffer.data(), (DWORD)buffer.size());
+    if (n == 0 || n >= buffer.size()) return {};
+    std::wstring path(buffer.data(), n);
+    const fs::path base = fs::path(std::u8string(reinterpret_cast<const char8_t*>(name.data()), name.size()));
+    for (size_t start = 0; start <= path.size();) {
+        size_t end = path.find(L';', start);
+        if (end == std::wstring::npos) end = path.size();
+        if (end > start) {
+            const fs::path dir(path.substr(start, end - start));
+            for (const wchar_t* ext : {L".exe", L".cmd", L""}) {
+                fs::path candidate = dir / base;
+                candidate += ext;
+                std::error_code ec;
+                if (fs::is_regular_file(candidate, ec)) return candidate;
+            }
+        }
+        start = end + 1;
+    }
+    return {};
+}
+
+namespace {
+// Ein Argument für die Windows-Befehlszeile (Regeln von CommandLineToArgvW): in Anführungszeichen, Backslashes vor
+// Anführungszeichen verdoppelt
+void appendArgument(std::wstring& line, const std::wstring& arg) {
+    if (!line.empty()) line += L' ';
+    line += L'"';
+    size_t backslashes = 0;
+    for (wchar_t c : arg) {
+        if (c == L'\\') {
+            ++backslashes;
+            continue;
+        }
+        line.append(c == L'"' ? backslashes * 2 + 1 : backslashes, L'\\');
+        backslashes = 0;
+        line += c;
+    }
+    line.append(backslashes * 2, L'\\');
+    line += L'"';
+}
+std::wstring widen(const std::string& utf8) {
+    return fs::path(std::u8string(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size())).wstring();
+}
+} // namespace
+
+bool startProcess(const fs::path& program, const std::vector<std::string>& args, const fs::path& outputFile,
+                  ChildProcess& out, std::string& error) {
+    SECURITY_ATTRIBUTES inherit{.nLength = sizeof(SECURITY_ATTRIBUTES), .lpSecurityDescriptor = nullptr,
+                                .bInheritHandle = TRUE};
+    HANDLE output = CreateFileW(outputFile.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &inherit, CREATE_ALWAYS,
+                                FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE input = CreateFileW(L"NUL", GENERIC_READ, 0, &inherit, OPEN_EXISTING, 0, nullptr);
+    if (output == INVALID_HANDLE_VALUE || input == INVALID_HANDLE_VALUE) {
+        if (output != INVALID_HANDLE_VALUE) CloseHandle(output);
+        if (input != INVALID_HANDLE_VALUE) CloseHandle(input);
+        error = "Ausgabedatei konnte nicht angelegt werden.";
+        return false;
+    }
+    // .cmd/.bat (z. B. von npm) laufen nur über cmd.exe
+    std::wstring line;
+    const std::wstring ext = program.extension().wstring();
+    const bool script = _wcsicmp(ext.c_str(), L".cmd") == 0 || _wcsicmp(ext.c_str(), L".bat") == 0;
+    if (script) line = L"cmd.exe /d /s /c \"";
+    appendArgument(line, program.wstring());
+    for (const std::string& a : args) appendArgument(line, widen(a));
+    if (script) line += L'"';
+    STARTUPINFOW startup{.cb = sizeof(STARTUPINFOW)};
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = input;
+    startup.hStdOutput = output;
+    startup.hStdError = output;
+    PROCESS_INFORMATION info{};
+    const BOOL ok = CreateProcessW(nullptr, line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr,
+                                   &startup, &info);
+    CloseHandle(output);
+    CloseHandle(input);
+    if (!ok) {
+        error = std::string("Programm konnte nicht gestartet werden (Fehler ") + std::to_string(GetLastError()) + ").";
+        return false;
+    }
+    CloseHandle(info.hThread);
+    out.handle = (intptr_t)info.hProcess;
+    return true;
+}
+
+bool processRunning(ChildProcess& process) {
+    if (process.handle == 0) return false;
+    if (WaitForSingleObject((HANDLE)process.handle, 0) == WAIT_TIMEOUT) return true;
+    CloseHandle((HANDLE)process.handle);
+    process.handle = 0;
+    return false;
+}
+
+void stopProcess(ChildProcess& process) {
+    if (process.handle == 0) return;
+    TerminateProcess((HANDLE)process.handle, 1);
+    WaitForSingleObject((HANDLE)process.handle, 2000);
+    CloseHandle((HANDLE)process.handle);
+    process.handle = 0;
+}
+
 #else
 
 LocalTime localTime() {
@@ -113,6 +227,72 @@ void exitImmediately(int code) {
     fflush(stdout);
     fflush(stderr);
     _exit(code);
+}
+
+fs::path homeDir() {
+    if (const char* home = getenv("HOME"); home && *home) return fs::path(home);
+    if (const passwd* pw = getpwuid(getuid()); pw && pw->pw_dir) return fs::path(pw->pw_dir);
+    return {};
+}
+
+fs::path findProgram(std::string_view name) {
+    const char* path = getenv("PATH");
+    if (!path) return {};
+    const std::string list = path;
+    for (size_t start = 0; start <= list.size();) {
+        size_t end = list.find(':', start);
+        if (end == std::string::npos) end = list.size();
+        if (end > start) {
+            const fs::path candidate = fs::path(list.substr(start, end - start)) / std::string(name);
+            if (access(candidate.c_str(), X_OK) == 0 && !fs::is_directory(candidate)) return candidate;
+        }
+        start = end + 1;
+    }
+    return {};
+}
+
+bool startProcess(const fs::path& program, const std::vector<std::string>& args, const fs::path& outputFile,
+                  ChildProcess& out, std::string& error) {
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&actions, 1, outputFile.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    posix_spawn_file_actions_adddup2(&actions, 1, 2);
+    std::vector<char*> argv;
+    std::string programName = program.string();
+    argv.push_back(programName.data());
+    std::vector<std::string> copies = args; // posix_spawn will char*, nicht const
+    for (std::string& a : copies) argv.push_back(a.data());
+    argv.push_back(nullptr);
+    pid_t pid = 0;
+    const int result = posix_spawn(&pid, programName.c_str(), &actions, nullptr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&actions);
+    if (result != 0) {
+        error = std::string("Programm konnte nicht gestartet werden (Fehler ") + std::to_string(result) + ").";
+        return false;
+    }
+    out.handle = pid;
+    return true;
+}
+
+bool processRunning(ChildProcess& process) {
+    if (process.handle == 0) return false;
+    int status = 0;
+    if (waitpid((pid_t)process.handle, &status, WNOHANG) == 0) return true;
+    process.handle = 0;
+    return false;
+}
+
+void stopProcess(ChildProcess& process) {
+    if (process.handle == 0) return;
+    kill((pid_t)process.handle, SIGTERM);
+    int status = 0;
+    for (int i = 0; i < 20 && waitpid((pid_t)process.handle, &status, WNOHANG) == 0; ++i) sleepMilliseconds(50);
+    if (waitpid((pid_t)process.handle, &status, WNOHANG) == 0) {
+        kill((pid_t)process.handle, SIGKILL);
+        waitpid((pid_t)process.handle, &status, 0);
+    }
+    process.handle = 0;
 }
 
 #endif

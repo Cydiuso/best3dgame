@@ -28,6 +28,7 @@ Server::Server(const ServerConfig& config, WorldStore& store)
       world_(store.seed(), store.settings()),
       clients_((size_t)std::clamp(config.maxPlayers, 1, kMaxPlayers)),
       rng_((uint64_t)std::chrono::steady_clock::now().time_since_epoch().count()) {
+    kiAuto_ = config.ki;
     config_.maxPlayers = (int)clients_.size();
     forest_.reset(world_.trees().size());
 }
@@ -569,6 +570,7 @@ void Server::tick(double now) {
 
     if (tick_ % kSnapshotInterval == 0) sendSnapshots(now);
     sendChat(now);
+    updateKi(now);
     if (tick_ % kAutosaveInterval == 0) {
         saveAll(now);
         saveForest(now);
@@ -684,6 +686,15 @@ void Server::executeConsoleCommands() {
 
         if (command == "quit" || command == "exit" || command == "stop") {
             stop_ = true;
+        } else if (command == "ki") { // KI im Chat (Claude Code) an- bzw. ausschalten
+            std::string value;
+            in >> value;
+            if (value == "an" || value == "on" || value == "1") kiAuto_ = true;
+            else if (value == "aus" || value == "off" || value == "0") {
+                kiAuto_ = false;
+                kiRunner_.stop();
+            }
+            serverLog("KI im Chat (Claude Code): {}", kiAuto_ ? "an" : "aus");
         } else if (command == "save") {
             saveForest(nowSeconds());
             int saved = saveAll(nowSeconds());

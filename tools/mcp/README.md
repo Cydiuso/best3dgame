@@ -8,6 +8,16 @@ Hosts).
 
 ## Benutzen (Host)
 
+**Am einfachsten aus dem Spiel:** beim Hosten ist „KI im Chat (Claude Code)“ im Pausemenü an (Einstellung bleibt
+gespeichert); dedizierter Server: `--ki` bzw. Kästchen in der Weboberfläche, Konsole `ki an|aus`. Kommt ein `/ki`-Wunsch,
+startet der Server selbst Claude Code ohne Fenster (`claude -p`, `src/server/KiRunner.cpp`) – nur mit diesem MCP-Server
+als Werkzeug, ohne Dateien und Shell. Claude arbeitet die Wünsche ab, antwortet und beendet sich. Nötig: Claude Code
+(angemeldet) und Node.js. Gefunden wird `claude` im PATH, unter `~/.local/bin`, `~/.claude/local` oder in der VS-Code-
+Erweiterung; fest mit `B3D_CLAUDE=/pfad/zu/claude`, Modell mit `B3D_CLAUDE_MODEL=sonnet`. Die Ausgabe steht in
+`ki.log` im Weltordner.
+
+**Oder von Hand** in einer offenen Claude-Code-Sitzung (dann bleibt sie dauerhaft verbunden):
+
 1. Spiel hosten (Mehrspieler → Spiel hosten, auch das Einzelspiel im Verteidigungsmodus) oder `best3dgame_server`
    auf diesem Rechner starten.
 2. Im Projektordner `claude` starten. Die `.mcp.json` dort meldet den Server `best3dgame` an (beim ersten Mal

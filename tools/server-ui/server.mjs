@@ -194,7 +194,7 @@ function checkWorldName(name) {
 // ---------------------------------------------------------------------------
 // Einstellungen (zuletzt benutzte Optionen, nur für diese Oberfläche)
 // ---------------------------------------------------------------------------
-const defaultSettings = { world: 'standard', port: kDefaultGamePort, maxPlayers: 16, name: '' };
+const defaultSettings = { world: 'standard', port: kDefaultGamePort, maxPlayers: 16, name: '', ki: false };
 
 function loadSettings() {
     try {
@@ -364,7 +364,9 @@ async function buildLaunch(input, binary) {
     const args = ['--world', worldArg, '--port', String(port), '--max-players', String(maxPlayers)];
     if (seed !== null) args.push('--seed', String(seed), ...settingArgs);
     if (name) args.push('--name', name);
-    return { args, config: { world: worldName, newWorld, seed: seed ?? existing.seed, port, maxPlayers, name } };
+    const ki = input.ki === true; // KI im Chat: "/ki ..." startet Claude Code dieses Rechners (tools/mcp)
+    if (ki) args.push('--ki');
+    return { args, config: { world: worldName, newWorld, seed: seed ?? existing.seed, port, maxPlayers, name, ki } };
 }
 
 function quoteArg(arg) {
@@ -388,7 +390,7 @@ async function startGame(input) {
     game.maxPlayers = config.maxPlayers;
     uiLog(`Starte ${game.commandLine}`);
 
-    settings = { world: config.world, port: config.port, maxPlayers: config.maxPlayers, name: config.name };
+    settings = { world: config.world, port: config.port, maxPlayers: config.maxPlayers, name: config.name, ki: config.ki };
     saveSettings(settings);
 
     child.stdin.on('error', () => {}); // Server schon weg: Befehl geht ins Leere, exit meldet den Rest

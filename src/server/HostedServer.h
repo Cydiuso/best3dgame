@@ -28,6 +28,10 @@ public:
     void stop();
 
     bool     isRunning() const { return thread_.joinable(); }
+    // Konsolenbefehl an den Server (thread-sicher), z. B. "ki an"
+    void     consoleLine(std::string line) {
+        if (server_) server_->queueConsoleLine(std::move(line));
+    }
     uint16_t port() const { return port_; }
     // Ordnername der gehosteten Welt (UTF-8), leer, wenn nichts läuft
     std::string worldName() const { return isRunning() ? pathToUtf8(store_.dir().filename()) : std::string(); }

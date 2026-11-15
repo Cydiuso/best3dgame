@@ -272,8 +272,9 @@ Spielerschlüssel liegen unter `~/.config/best3dgame/settings.txt` bzw. `%LOCALA
 
 Im Mehrspielerspiel (auch beim Hosten) öffnet **Enter** den Chat; alle auf dem Server sehen die Zeilen. Mit
 `/ki TEXT` spricht man die KI an, z. B. `/ki spawn zwei Gegner vor mir`, `/ki töte alle`, `/ki starte das Level neu`.
-Die KI ist die Claude-Code-Sitzung des Hosts (keine Zusatzkosten): im Projektordner `claude` starten und `/spiel-ki`
-eingeben – Einzelheiten in [tools/mcp/README.md](tools/mcp/README.md). Solange sie an einem Wunsch arbeitet, zeigt der
+Die KI ist Claude Code auf dem Rechner des Hosts (keine Zusatzkosten): beim Hosten startet der Server es selbst, sobald
+jemand `/ki` schreibt (Pausemenü: „KI im Chat“; dedizierter Server: `--ki`). Nötig sind ein angemeldetes Claude Code und
+Node.js – Einzelheiten in [tools/mcp/README.md](tools/mcp/README.md). Solange sie an einem Wunsch arbeitet, zeigt der
 Chat „KI überlegt ...“.
 
 ## Eigener Server

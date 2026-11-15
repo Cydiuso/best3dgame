@@ -24,6 +24,7 @@
 #include "math/Random.h"
 #include "net/Protocol.h"
 #include "net/Socket.h"
+#include "server/KiRunner.h"
 #include "server/WorldStore.h"
 
 struct ServerConfig {
@@ -33,6 +34,7 @@ struct ServerConfig {
     // Grund, den die Spieler sehen, wenn der Server beendet wird
     std::string shutdownMessage = "Der Server wurde beendet.";
     bool        consoleHelp = true; // Konsolenbefehle beim Start anzeigen (nicht im Spiel gehostet)
+    bool        ki = false;         // KI im Chat: bei "/ki" Claude Code selbst starten (KiRunner); Konsole "ki an|aus"
 };
 
 // Dedizierter Server: nimmt Verbindungen an, simuliert alle Spieler autoritativ mit 60 Hz
@@ -139,7 +141,12 @@ private:
     uint32_t               nextKiId_ = 1;
     double                 kiThinkingUntil_ = 0; // die KI arbeitet an einem Wunsch ("KI überlegt" im Chat)
     bool                   kiThinkingSent_ = false;
-    double                 kiPolledAt_ = -100;  // zuletzt hat der MCP-Server nachgefragt (sonst: Hinweis im Chat) // ein Bauteil näher als distance (waagrecht)
+    double                 kiPolledAt_ = -100;
+    void                   updateKi(double now); // Claude Code starten, wenn Wünsche warten (KiRunner)
+    KiRunner               kiRunner_;
+    bool                   kiAuto_ = false;      // ServerConfig::ki, umschaltbar mit "ki an|aus"
+    bool                   kiWasRunning_ = false;
+    double                 kiStartedAt_ = -100, kiRetryAt_ = 0;  // zuletzt hat der MCP-Server nachgefragt (sonst: Hinweis im Chat) // ein Bauteil näher als distance (waagrecht)
     Vec3 spreadOut(const Monster& m, const Vec3& next, double now) const; // Gruppe verteilen (Wegziel anpassen)
 
     void receivePackets(double now);
