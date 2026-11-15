@@ -40,6 +40,8 @@ public:
     bool debugDefense(uint8_t what);
     bool placeBed(float x, float z, float yaw); // eigenes Bett aufstellen bzw. versetzen
     bool moveNexus(float x, float z);           // Nexus versetzen (vor der ersten Runde, einmal)
+    bool pickBillet(int tree, int index);       // Holzscheit aufheben (online; lokal macht es das Spiel selbst)
+    bool pendingBillet(int tree, int index) const; // schon aufgehoben, Server hat es noch nicht bestätigt
     bool gather(uint16_t node, bool mine);      // Sammelstelle aufheben (Hand) bzw. mit der Spitzhacke abbauen
     bool craftRecipe(uint8_t index);            // Rezept herstellen (Index in recipes())
     bool build(uint8_t kind, int i, int j, int dir); // Bauteil (rules/Building.h) auf Feld bzw. Kante i/j

@@ -178,6 +178,9 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                     w.u8((uint8_t)a.kind);
                     if (a.kind == InventoryAction::Kind::Chop) {
                         w.u16(a.tree);
+                    } else if (a.kind == InventoryAction::Kind::PickBillet) {
+                        w.u16(a.tree);
+                        w.u8(a.target);
                     } else if (a.kind == InventoryAction::Kind::Attack) {
                         w.u8(a.target);
                     } else if (a.kind == InventoryAction::Kind::DebugNpcs || a.kind == InventoryAction::Kind::DebugMoon ||
@@ -260,6 +263,9 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
             a.kind = (InventoryAction::Kind)kind;
             if (a.kind == InventoryAction::Kind::Chop) {
                 a.tree = r.u16();
+            } else if (a.kind == InventoryAction::Kind::PickBillet) {
+                a.tree = r.u16();
+                a.target = r.u8();
             } else if (a.kind == InventoryAction::Kind::Attack) {
                 a.target = r.u8();
             } else if (a.kind == InventoryAction::Kind::DebugNpcs || a.kind == InventoryAction::Kind::DebugMoon ||
@@ -400,6 +406,13 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u16(m.falls[i].tree);
                     w.u8(m.falls[i].direction);
                     w.u8(m.falls[i].age);
+                }
+                const size_t billets = std::min<size_t>(m.billets.size(), kForestBilletsPerMsg);
+                w.u8((uint8_t)billets);
+                for (size_t i = 0; i < billets; ++i) {
+                    w.u16(m.billets[i].tree);
+                    w.u8(m.billets[i].direction);
+                    w.u8(m.billets[i].mask);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, DefenseMsg>) {
@@ -615,6 +628,12 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             f.tree = r.u16();
             f.direction = r.u8();
             f.age = r.u8();
+        }
+        m.billets.resize(r.u8());
+        for (Forest::BilletPile& b : m.billets) {
+            b.tree = r.u16();
+            b.direction = r.u8();
+            b.mask = r.u8();
         }
         return finish<ServerMessage>(r, std::move(m));
     }

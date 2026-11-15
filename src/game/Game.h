@@ -253,6 +253,7 @@ private:
     int         humanCount() const; // Spieler ohne NPCs
     void buildCamps(); // Lagerbanner der Fraktionen (einmal pro Welt)
     void onForest(const ForestMsg& msg);
+    void updateBillets();
     void woodNotice(const Tree& tree, int added, int wood);
     uint8_t  ownColorIndex() const; // Index in kPlayerColors
 
@@ -435,6 +436,8 @@ private:
     uint32_t            forestShown_ = 0; // forest_.revision(), mit dem treeFx_ zuletzt abgeglichen wurde
     float               swing_ = -1;  // s seit Beginn des eigenen Axthiebs, < 0: keiner
     int                 swingTarget_ = -1;
+    int                 swingLog_ = -1;
+    bool                billetTaken_ = false; // in diesem Frame ein Scheit aufgehoben (E nicht noch fürs Sammeln)      // liegender Stamm, den der Hieb trifft (Index des Baums)
     bool                chopHeld_ = false; // Linksklick im Spiel gedrückt und noch gehalten
     int                 lastChopTree_ = -1; // online: zuletzt angeschlagener Baum (für "gefällt"-Meldung)
     double              lastChopAt_ = -100;

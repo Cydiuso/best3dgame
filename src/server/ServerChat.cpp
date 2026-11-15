@@ -456,6 +456,20 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  w.trees, w.weather, w.dayMinutes, w.nightMinutes, s.forest_.size(), s.forest_.felledTrees(now).size(),
                  s.activeCount(), s.config_.maxPlayers, jsonString(pathToUtf8(s.store_.dir().filename()))));
          }},
+        {"billets", "", "Holzscheite zerhackter Stämme, die noch liegen: Baum, Nummer und Lage (x, z in m)",
+         [](Server& s, std::string&, double) {
+             std::vector<Forest::BilletPile> piles;
+             s.forest_.piles(piles);
+             std::string list;
+             for (const Forest::BilletPile& p : piles)
+                 for (int i = 0; i < kMaxBillets; ++i) {
+                     if (!(p.mask & (1u << i))) continue;
+                     const BilletSpot spot = billetSpot(s.world_, p.tree, s.forest_.billetYaw(p.tree), i);
+                     list += std::format("{}{{\"baum\":{},\"nr\":{},\"x\":{:.1f},\"z\":{:.1f}}}",
+                                         list.empty() ? "" : ",", p.tree, i, spot.pos.x, spot.pos.z);
+                 }
+             return ok("\"holzscheite\":[" + list + "]");
+         }},
         {"time", "[STUNDEN]",
          "Ohne Zahl: Uhrzeit, Tag/Nacht, Mond, Bewölkung, Wind. Mit Zahl: Uhr für alle stellen (0..24)",
          [](Server& s, std::string& args, double) {

@@ -596,7 +596,7 @@ void Game::drawOptionsPage(const MenuArea& a) {
             {"Enter", "Chat (online) - \"/ki TEXT\" an die KI des Hosts"},
             {"Esc", "Menü"},
             {"Verteidigung", ""},
-            {"E", "Äste und Steine aufheben"},
+            {"E", "Holzscheite, Äste und Steine aufheben"},
             {"C", "Herstellen (links im Charakterfenster)"},
             {"G", "Baumodus: Tab Teil wählen, R drehen, Rechtsklick abreißen"},
             {"B / N", "Bett aufstellen / Nexus versetzen (vor Runde 1)"},
@@ -1262,6 +1262,25 @@ void Game::drawChopTarget(float s) {
             }
     }
 
+    // Holzscheit vor einem (aufheben) bzw. liegender Stamm (zerhacken)
+    if (enemy < 0) {
+        int index = 0;
+        const int billet = forest_.findBillet(*world_, player_.state().feet, player_.camera().yaw, index);
+        if (billet >= 0 && now_ - forest_.billetsSince(billet) >= kBilletFlight) {
+            o.textCentered(cx, cy + 22 * s, "Holzscheit", UiColor::kText, s, true, FontStyle::Bold);
+            o.textCentered(cx, cy + 22 * s + lh + 2 * s, std::format("E: aufheben (+{} Holz)", kWoodPerBillet),
+                           UiColor::kTextDim, s);
+            return;
+        }
+        if (target < 0 && forest_.findLog(*world_, player_.state().feet, player_.camera().yaw, now_) >= 0) {
+            o.textCentered(cx, cy + 22 * s, "Liegender Stamm", UiColor::kText, s, true, FontStyle::Bold);
+            o.textCentered(cx, cy + 22 * s + lh + 2 * s,
+                           axe ? std::format("Linksklick: zu Holzscheiten zerhacken ({} Hiebe)", kLogChops)
+                               : std::string("Axt nötig"),
+                           axe ? UiColor::kTextDim : UiColor::kError, s);
+            return;
+        }
+    }
     // Verteidigung: Sammelstelle vor einem (Hand bzw. Spitzhacke)
     if (enemy < 0 && !resources_.empty()) {
         const Vec3 feet = player_.state().feet;

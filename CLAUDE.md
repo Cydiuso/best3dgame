@@ -157,7 +157,7 @@ src/audio/     Mixer (Stimmen, räumlich: Entfernung/Richtung/Dumpfheit; Audio-T
                (alle Klänge prozedural, sounds/*.wav neben dem Programm ersetzt sie), WavFile
 src/net/       Socket (UDP, nicht blockierend), Protocol (Nachrichten + Serialisierung), NetClient
 --- gemeinsam (b3d_common, auch im Server) ---
-src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Forest (Bäumefällen in Hiebpunkten,
+src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Forest (Bäumefällen in Hiebpunkten, liegenden Stamm mit kLogChops Hieben zerhacken -> Holzscheite (billetSpot: Lage aus Baum + Fallrichtung, im Netz nur eine Bitmaske je Stamm, ForestMsg::billets; aufheben mit E, Aktion PickBillet; geben das meiste Holz, Fällen nur 1),
                Fallphysik fallTilt, liegende Stämme -> MoveObstacles für simulatePlayer),
                Heightmap (Tal ±1 km mit Bergen bis 8 km: Formel aus Grat- und erodiertem Rauschen, beim Laden in ein
                8-m-Gitter gerechnet; der Kern bis 250 m ist unverändert das alte Gelände mit Teich),

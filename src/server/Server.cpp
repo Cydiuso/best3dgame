@@ -293,6 +293,10 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             if (defenseMode()) handlePlaceBed(client, a.posX * 0.1f, a.posZ * 0.1f, (float)(int8_t)a.to / 256.0f * 2.0f * kPi);
             continue;
         }
+        if (a.kind == InventoryAction::Kind::PickBillet) {
+            handlePickBillet(client, a.tree, a.target);
+            continue;
+        }
         if (a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine) {
             if (defenseMode()) handleGather(client, a.tree, a.kind == InventoryAction::Kind::Mine, now);
             continue;
@@ -370,7 +374,20 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
 
 void Server::handleChop(Client& client, int tree, double now) {
     // Nur mit Axt in der Hand, nah genug an einem stehenden Baum und nicht schneller als die Animation
-    if (client.life.health <= 0 || !canChop(client.inventory.slots[kSlotTool]) || !forest_.standing(tree)) return;
+    if (client.life.health <= 0 || !canChop(client.inventory.slots[kSlotTool])) return;
+    if (!forest_.standing(tree)) { // liegender Stamm: zerhacken
+        if (tree < 0 || tree >= (int)forest_.size() ||
+            forest_.logDistance(world_, tree, client.state.feet, now) > kChopReach + kChopTolerance)
+            return;
+        if (client.swingCredit < 1.0f) return;
+        client.swingCredit -= 1.0f;
+        ++client.chops;
+        forestDirty_ = true;
+        if (forest_.chopLog(world_, tree, now))
+            serverLog("{} hat einen Stamm zerhackt (#{}) - {} Holzscheite liegen", client.name, tree,
+                      billetCount(world_.trees()[(size_t)tree]));
+        return;
+    }
     const Tree& t = world_.trees()[(size_t)tree];
     if (chopDistance(t, client.state.feet) > kChopReach + kChopTolerance) return;
     if (client.swingCredit < 1.0f) return;
@@ -390,6 +407,21 @@ void Server::handleChop(Client& client, int tree, double now) {
     }
     serverLog("{} hat einen Baum gefällt (#{}) und {} Holz bekommen{}", client.name, tree, added,
               added < wood ? " - Tasche voll" : "");
+}
+
+// Holzscheit aufheben: liegt es noch und ist der Spieler nah genug (etwas mehr Spielraum wegen der Verzögerung)?
+void Server::handlePickBillet(Client& client, int tree, int index) {
+    if (client.life.health <= 0 || tree < 0 || tree >= (int)forest_.size() || index < 0 || index >= kMaxBillets) return;
+    if (!(forest_.billets(tree) & (1u << index))) return;
+    const BilletSpot spot = billetSpot(world_, tree, forest_.billetYaw(tree), index);
+    if (std::hypot(spot.pos.x - client.state.feet.x, spot.pos.z - client.state.feet.z) > kBilletReach + kChopTolerance)
+        return;
+    forest_.takeBillet(tree, index);
+    forestDirty_ = true;
+    if (addItem(client.inventory, kItemWood, kWoodPerBillet) > 0) {
+        ++client.inventoryRevision;
+        ++client.inventoryGrants;
+    }
 }
 
 void Server::handleAttack(Client& attacker, int targetId, double now) {
@@ -508,12 +540,13 @@ void Server::sendForest(double now) {
     std::vector<uint16_t> felled;
     std::vector<Forest::Damage> damaged;
     std::vector<Forest::Fall> falls;
-    forest_.exportState(now, felled, damaged, falls);
+    std::vector<Forest::BilletPile> billets;
+    forest_.exportState(now, felled, damaged, falls, billets);
 
     // In Bereiche aufteilen, die je in ein Paket passen (meist genügt einer für alle Bäume): einen Bereich so weit
     // ausdehnen, bis eine der Listen voll wäre, dann beim nächsten Baum den neuen beginnen
     const uint16_t count = (uint16_t)forest_.size();
-    size_t f = 0, d = 0, l = 0;
+    size_t f = 0, d = 0, l = 0, b = 0;
     uint16_t first = 0;
     while (true) {
         ForestMsg msg{.revision = forest_.revision(), .treeCount = count, .first = first, .end = count};
@@ -524,6 +557,7 @@ void Server::sendForest(double now) {
         take(felled, f, msg.felled, kForestFelledPerMsg, [](uint16_t t) { return t; });
         take(damaged, d, msg.damaged, kForestDamagedPerMsg, [](const Forest::Damage& x) { return x.tree; });
         take(falls, l, msg.falls, kForestFallsPerMsg, [](const Forest::Fall& x) { return x.tree; });
+        take(billets, b, msg.billets, kForestBilletsPerMsg, [](const Forest::BilletPile& x) { return x.tree; });
         // Was hinter dem (evtl. verkürzten) Ende liegt, gehört in die nächste Nachricht
         auto trim = [&](auto& list, size_t& at, auto treeOf) {
             while (!list.empty() && treeOf(list.back()) >= msg.end) {
@@ -534,6 +568,7 @@ void Server::sendForest(double now) {
         trim(msg.felled, f, [](uint16_t t) { return t; });
         trim(msg.damaged, d, [](const Forest::Damage& x) { return x.tree; });
         trim(msg.falls, l, [](const Forest::Fall& x) { return x.tree; });
+        trim(msg.billets, b, [](const Forest::BilletPile& x) { return x.tree; });
         sendToAll(msg);
         if (msg.end >= count) break;
         first = msg.end;

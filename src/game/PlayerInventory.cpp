@@ -74,6 +74,19 @@ bool PlayerInventory::moveNexus(float x, float z) {
     return true;
 }
 
+bool PlayerInventory::pickBillet(int tree, int index) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::PickBillet, .tree = (uint16_t)tree,
+                        .target = (uint8_t)index});
+    return true;
+}
+
+bool PlayerInventory::pendingBillet(int tree, int index) const {
+    for (const InventoryAction& a : pending_)
+        if (a.kind == InventoryAction::Kind::PickBillet && a.tree == tree && a.target == index) return true;
+    return false;
+}
+
 bool PlayerInventory::gather(uint16_t node, bool mine) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
     pending_.push_back({.sequence = nextSequence_++,

@@ -165,6 +165,7 @@ private:
     void handleConnect(const NetAddress& from, const NetAddress& local, const ConnectMsg& msg, double now);
     void handleInput(Client& client, const InputMsg& msg, double now);
     void handleInventoryActions(Client& client, const std::vector<InventoryAction>& actions, double now);
+    void handlePickBillet(Client& client, int tree, int index);
     void handleChop(Client& client, int tree, double now);
     void handleAttack(Client& attacker, int target, double now);
     void updateLife(Client& client, double now); // Heilung und Wiederbelebung

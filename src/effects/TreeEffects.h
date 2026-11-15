@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <random>
 #include <utility>
 #include <vector>
@@ -36,6 +37,10 @@ public:
     // Baum fällt in Richtung fallYaw und schlägt bei landing auf (Forest::fallOf). elapsed = Sekunden seit dem
     // Fällen; negativ: erst so viel später (damit er erst fällt, wenn die eigene Axt trifft)
     void fell(int tree, float fallYaw, float landing, float elapsed);
+    // Axthieb auf den liegenden Stamm an der Stelle at (Späne zum Spieler hin, Blickrichtung fromYaw)
+    void hitLog(const Vec3& at, float fromYaw);
+    // Liegender Stamm wurde zerhackt: er verschwindet sofort, Holzscheite fliegen heraus und bleiben kurz liegen
+    void clearLog(int tree);
     // Darstellung an den Zustand anpassen: gefällte ohne Animation (z. B. nach dem Beitritt) sofort als Stumpf,
     // nachgewachsene wachsen
     void sync(const Forest& forest);
@@ -46,6 +51,9 @@ public:
     const std::vector<TreeMotion>& motions() const { return motions_; }
     // Holzspäne als kleine Klötzchen
     void appendChips(MeshData& mesh) const;
+    // Liegende Holzscheite (Forest: welche noch da sind) bis 60 m um around; hidden: schon aufgehoben (Vorhersage)
+    void appendBillets(MeshData& mesh, const Forest& forest, double now, const Vec3& around,
+                       const std::function<bool(int, int)>& hidden) const;
     // Gerade fallende Bäume (für Tests)
     int fallingCount() const;
     // Seit dem letzten Aufruf entstandene Ton-Ereignisse (leert die Liste)
@@ -67,7 +75,12 @@ private:
         float angle, spin, life;
         Vec3  color;
         bool  resting;
+        Vec3  half{0.0175f, 0.006f, 0.011f}; // halbe Kantenlängen (m): Span 3,5 x 1,2 x 2,2 cm, Scheit größer
+        Vec3  endColor{-1, 0, 0};            // Stirnseiten (x), < 0: wie color (Scheite: helles Holz, Rinde außen)
+        float until = -1;                    // > 0: nach so vielen s nicht mehr zeichnen (fliegender Scheit landet)
+        float age = 0;
     };
+    void spawnChips(const Vec3& at, const Vec3& toward, int count);
 
     void  rebuildMotions();
     void  emitSound(SoundEvent::Kind kind, int tree);

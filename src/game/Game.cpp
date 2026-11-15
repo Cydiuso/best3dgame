@@ -348,6 +348,8 @@ int Game::run(const GameOptions& options) {
             }
             remotes_.appendMeshes(dynamicObjects_, &torchFlames_);
             treeFx_.appendChips(dynamicObjects_);
+            treeFx_.appendBillets(dynamicObjects_, forest_, now_, camera.position,
+                                  [&](int tree, int index) { return inventory_.pendingBillet(tree, index); });
             combatFx_.appendBlood(dynamicObjects_);
             if (showCollision_) {
                 std::vector<CollisionFigure> figures{{player_.state().feet, kPlayerRadius}};
@@ -964,6 +966,7 @@ void Game::updatePlaying(float dt, double now) {
     character_.update(dt);
     if (options_.bot) updateBotInventory();
     updateChopping(dt);
+    updateBillets();
     if (mode_ == Mode::Local) forest_.update(now); // Nachwachsen
     if (forest_.revision() != forestShown_) {
         treeFx_.sync(forest_);
@@ -1218,7 +1221,7 @@ void Game::updateDefense(float dt) {
         canCraft(inventory_.view(), recipes()[(size_t)options_.craft]) && inventory_.craftRecipe((uint8_t)options_.craft))
         options_.craft = -1;
     // E: Ast oder Stein vor einem aufheben
-    if (inGame && !over && input.wasKeyPressed('E')) {
+    if (inGame && !over && !billetTaken_ && input.wasKeyPressed('E')) {
         const int node = findResource(resources_, resourceField_, player_.state().feet, player_.camera().yaw, true, now_);
         if (node >= 0) inventory_.gather((uint16_t)node, false);
     }
@@ -1630,7 +1633,7 @@ void Game::startSwing() {
     swing_ = 0;
     swingConnected_ = false;
     swingDuration_ = swingSeconds(inventory_.view().equipment());
-    swingTarget_ = swingVictim_ = -1;
+    swingTarget_ = swingVictim_ = swingLog_ = -1;
     swingResource_ = -1;
     audio_.swing(player_.state().feet, true, swingDuration_);
 }
@@ -1655,7 +1658,12 @@ void Game::chooseSwingTarget() {
     if (!canChop(inventory_.view().slots[kSlotTool])) return; // Streitaxt oder Faust: nur in die Luft
     const PlayerState& s = player_.state();
     swingTarget_ = forest_.findTarget(*world_, s.feet, player_.camera().yaw);
-    if (swingTarget_ < 0 || mode_ != Mode::Online) return;
+    if (swingTarget_ < 0) { // kein stehender Baum: vielleicht ein liegender Stamm zum Zerhacken
+        const int log = forest_.findLog(*world_, s.feet, player_.camera().yaw, now_);
+        if (log >= 0 && (mode_ != Mode::Online || inventory_.chop(log))) swingLog_ = log;
+        return;
+    }
+    if (mode_ != Mode::Online) return;
     if (!inventory_.chop(swingTarget_)) {
         swingTarget_ = -1;
         return;
@@ -1725,6 +1733,24 @@ void Game::onChopImpact() {
         audio_.chopWood(resources_[(size_t)swingResource_].pos + Vec3{0, 0.6f, 0});
         swingResource_ = -1;
     }
+    if (swingLog_ >= 0) { // liegender Stamm: Späne an der getroffenen Stelle, nach kLogChops Hieben zerhackt
+        const int tree = std::exchange(swingLog_, -1);
+        LogCollider log;
+        if (!forest_.logCapsule(*world_, tree, now_, log)) return;
+        const Vec3 feet = player_.state().feet;
+        const float dx = log.b.x - log.a.x, dz = log.b.z - log.a.z;
+        const float k = std::clamp(((feet.x - log.a.x) * dx + (feet.z - log.a.z) * dz) / std::max(dx * dx + dz * dz, 1e-6f),
+                                   0.0f, 1.0f);
+        const Vec3 at = log.a + (log.b - log.a) * k + Vec3{0, log.radius * 0.8f, 0};
+        const float yaw = std::atan2(at.x - feet.x, -(at.z - feet.z));
+        connectSwing(0.05f, 0.6f);
+        treeFx_.hitLog(at, yaw);
+        combatFx_.impact(at, Vec3{std::sin(yaw), 0, -std::cos(yaw)}, CombatEffects::Material::Wood, 5);
+        audio_.chopWood(at);
+        if (mode_ == Mode::Online || !forest_.chopLog(*world_, tree, now_)) return; // online: der Server
+        notify("Stamm zerhackt – E: Holzscheite aufheben", UiColor::kOk);
+        return;
+    }
     if (swingTarget_ < 0) return; // ins Leere
     const int tree = swingTarget_;
     const Tree& t = world_->trees()[(size_t)tree];
@@ -1746,6 +1772,27 @@ void Game::onChopImpact() {
     ++treesFelled_;
     const int wood = woodFromTree(t, player_.race());
     woodNotice(t, inventory_.grant(kItemWood, wood), wood);
+}
+
+// E: Holzscheit vor einem aufheben (beide Spielarten); --gather hebt alle in Reichweite auf
+void Game::updateBillets() {
+    billetTaken_ = false;
+    const Input& input = window_.input();
+    const bool key = input.isMouseCaptured() && !character_.isOpen() && !chatOpen_ && input.wasKeyPressed('E');
+    const bool test = options_.gather && time_ - lastAutoGather_ > 0.3f;
+    if (!key && !test) return;
+    int index = 0;
+    const int tree = forest_.findBillet(*world_, player_.state().feet, player_.camera().yaw, index);
+    if (tree < 0 || now_ - forest_.billetsSince(tree) < kBilletFlight || inventory_.pendingBillet(tree, index)) return;
+    if (mode_ == Mode::Online) {
+        if (!inventory_.pickBillet(tree, index)) return;
+    } else {
+        inventory_.grant(kItemWood, kWoodPerBillet);
+    }
+    forest_.takeBillet(tree, index); // sofort weg (online bestätigt der Server)
+    billetTaken_ = true;
+    lastAutoGather_ = time_;
+    audio_.chopWood(billetSpot(*world_, tree, forest_.billetYaw(tree), index).pos, 0.0f);
 }
 
 void Game::woodNotice(const Tree& tree, int added, int wood) {
@@ -1777,7 +1824,7 @@ void Game::onForest(const ForestMsg& msg) {
         if (d.damage > forest_.damage(d.tree) && !ownChop(d.tree)) chopSound(d.tree);
     for (uint16_t tree : newFalls)
         if (!ownChop(tree)) chopSound(tree);
-    forest_.applyRemote(*world_, now_, msg.first, msg.end, msg.felled, msg.damaged, msg.falls);
+    forest_.applyRemote(*world_, now_, msg.first, msg.end, msg.felled, msg.damaged, msg.falls, msg.billets);
 
     for (uint16_t tree : newFalls) {
         float fallYaw = 0, landing = 0;
