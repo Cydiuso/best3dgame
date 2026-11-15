@@ -129,17 +129,17 @@ std::vector<float> axeWood(Rng& rng) {
     struct Mode {
         float f, q, gain;
     };
-    const Mode modes[] = {{230, 6, 1.0f}, {480, 7, 0.8f}, {820, 6, 0.55f}, {1270, 5, 0.35f}, {2050, 4, 0.2f}};
+    const Mode modes[] = {{230, 12, 1.0f}, {480, 10, 0.8f}, {820, 8, 0.55f}, {1270, 6, 0.35f}, {2050, 4, 0.2f}};
     for (const Mode& m : modes) {
         Biquad res = Biquad::make(Kind::Bandpass, m.f * pitch * rng.range(0.95f, 1.05f), m.q);
-        for (size_t i = 0; i < out.size(); ++i) out[i] += res(strike[i]) * m.gain * 6.0f;
+        for (size_t i = 0; i < out.size(); ++i) out[i] += res(strike[i]) * m.gain * 40.0f;
     }
     // Masse des Stamms: tiefer, kurzer Schlag mit fallender Tonhöhe
     float phase = 0;
     for (size_t i = 0; i < out.size(); ++i) {
         const float t = timeOf(i);
-        out[i] += 0.55f * std::sin(phase) * envelope(t, 0.001f, 0.045f);
-        phase += 2.0f * kPi * (75.0f + 55.0f * std::exp(-t / 0.02f)) * pitch / kRate;
+        out[i] += 0.07f * std::sin(phase) * envelope(t, 0.001f, 0.03f);
+        phase += 2.0f * kPi * (95.0f + 60.0f * std::exp(-t / 0.015f)) * pitch / kRate;
     }
     // Harter Anschlag der Schneide (sehr kurz, hell)
     addNoise(out, rng, 0, Biquad::make(Kind::Highpass, 3000, 0.7f), 0.5f, 0.0002f, 0.0025f);
