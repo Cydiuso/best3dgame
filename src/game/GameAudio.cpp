@@ -12,8 +12,8 @@
 namespace {
 
 // Lautstärken der Klänge zueinander (vor der Gesamtlautstärke)
-constexpr float kOwnStepGain = 0.4f;
-constexpr float kOtherStepGain = 0.5f;
+constexpr float kOwnStepGain = 0.16f;
+constexpr float kOtherStepGain = 0.32f;
 constexpr float kWindGain = 0.22f;   // bei einer Brise (Stärke 0,3)
 constexpr float kStormGain = 0.28f;  // Heulen im Sturm
 constexpr float kRustleGain = 0.16f; // Laubrauschen unter vielen Laubbäumen

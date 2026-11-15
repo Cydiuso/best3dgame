@@ -96,7 +96,7 @@ void addNoise(std::vector<float>& out, Rng& rng, float start, Biquad filter, flo
 // Kurzes Knacken (Ast bricht, Holzfaser reißt)
 void addCrack(std::vector<float>& out, Rng& rng, float start, float amp) {
     addNoise(out, rng, start, Biquad::make(Kind::Highpass, rng.range(1500, 3500), 0.8f), amp, 0.0005f, 0.004f);
-    addTone(out, start, rng.range(400, 900), amp * 0.4f, 0.0005f, 0.01f);
+    addTone(out, start, rng.range(400, 900), amp * 0.15f, 0.0005f, 0.006f);
 }
 
 // Weich nach oben begrenzen (Holz, Erde und Laub zischen nicht): einpoliger Tiefpass zweimal
@@ -256,13 +256,23 @@ std::vector<float> treeCrash(Rng& rng) {
     return finish(out, 0.95f);
 }
 
+// Gemeinsames Ende aller Schritte – damit sie nicht wie trockene Synth-Klicks klingen: die Sohle schlurft kurz
+// über den Boden, die Höhen sind gedämpft (man hört die Füße aus ~1,7 m, Kleidung und Körper schlucken). Bewusst
+// ohne schmale Bänder, lange Resonanzen oder kurze Verzögerungen (Kammfilter): die klingen nach Metall
+std::vector<float> finishStep(std::vector<float> out, Rng& rng, float peak, float brightness = 4500) {
+    addNoise(out, rng, rng.range(0.02f, 0.04f), Biquad::make(Kind::Bandpass, rng.range(700, 1100), 0.7f), 0.25f, 0.02f,
+             0.03f); // Schlurfen
+    soften(out, brightness);
+    return finish(out, peak);
+}
+
 // Schritt im Gras: kurzes Rascheln und ein weicher, tiefer Tritt
 std::vector<float> step(Rng& rng) {
     auto out = silence(0.2f);
     addNoise(out, rng, 0, Biquad::make(Kind::Bandpass, rng.range(2000, 3200), 0.7f), 1.0f, 0.006f, 0.045f);
-    addNoise(out, rng, 0.01f, Biquad::make(Kind::Bandpass, rng.range(4500, 6500), 1.0f), 0.5f, 0.002f, 0.02f);
+    addNoise(out, rng, 0.01f, Biquad::make(Kind::Bandpass, rng.range(3000, 4200), 1.0f), 0.3f, 0.004f, 0.025f);
     addTone(out, 0, rng.range(75, 95), 0.6f, 0.003f, 0.03f);
-    return finish(out, 0.5f);
+    return finishStep(std::move(out), rng, 0.5f, 4500);
 }
 
 // Gemeinsam für alle Schritte: der Fuß setzt auf (weicher, tiefer Druck – Ferse, dann Ballen kurz danach)
@@ -278,8 +288,9 @@ void addGrains(std::vector<float>& out, Rng& rng, float from, float to, int coun
     for (int k = 0; k < count; ++k) {
         const float at = rng.range(from, to);
         const float fade = 1.0f - 0.6f * (at - from) / std::max(to - from, 1e-3f);
-        addNoise(out, rng, at, Biquad::make(Kind::Bandpass, f * rng.range(1.0f - spread, 1.0f + spread), q),
-                 amp * fade * rng.range(0.5f, 1.0f), 0.0003f, decay);
+        // Güte höchstens 1,2: schmalere Bänder klingen wie kleine Glocken (metallisch)
+        addNoise(out, rng, at, Biquad::make(Kind::Bandpass, f * rng.range(1.0f - spread, 1.0f + spread), std::min(q, 1.2f)),
+                 amp * fade * rng.range(0.5f, 1.0f), 0.001f, decay);
     }
 }
 
@@ -289,8 +300,7 @@ std::vector<float> stepLeaves(Rng& rng) {
     addFootfall(out, rng, 0.9f, 500);
     addGrains(out, rng, 0.0f, 0.12f, 26, 3200, 0.45f, 1.5f, 0.45f, 0.006f);
     addNoise(out, rng, 0.01f, Biquad::make(Kind::Bandpass, 1800, 0.8f), 0.35f, 0.01f, 0.05f);
-    soften(out, 7500);
-    return finish(out, 0.5f);
+    return finishStep(std::move(out), rng, 0.5f, 5000);
 }
 
 // Erde: dumpf, kaum Höhen, ein wenig Krümeln
@@ -299,7 +309,7 @@ std::vector<float> stepDirt(Rng& rng) {
     addFootfall(out, rng, 1.4f, 650);
     addTone(out, 0, rng.range(70, 90), 0.35f, 0.003f, 0.03f);
     addGrains(out, rng, 0.0f, 0.06f, 6, 1500, 0.3f, 1.2f, 0.25f, 0.005f);
-    return finish(out, 0.75f);
+    return finishStep(std::move(out), rng, 0.75f, 3500);
 }
 
 // Geröll und Kies: Steinchen knirschen und rollen (viele helle, harte Körner)
@@ -309,30 +319,28 @@ std::vector<float> stepGravel(Rng& rng) {
     addGrains(out, rng, 0.0f, 0.14f, 40, 4200, 0.4f, 3.0f, 0.5f, 0.004f);
     addGrains(out, rng, 0.02f, 0.1f, 10, 1800, 0.3f, 4.0f, 0.4f, 0.008f); // größere Steine, tiefer
     addTone(out, 0, rng.range(80, 100), 0.2f, 0.003f, 0.025f);
-    soften(out, 7500);
-    return finish(out, 0.5f);
+    return finishStep(std::move(out), rng, 0.5f, 5500);
 }
 
 // Fels: harter, kurzer Tritt der Sohle auf Stein (etwas Hall im Stein), kaum Rascheln
 std::vector<float> stepRock(Rng& rng) {
     auto out = silence(0.2f);
-    addNoise(out, rng, 0, Biquad::make(Kind::Bandpass, rng.range(1600, 2400), 2.0f), 1.0f, 0.0005f, 0.012f);
+    addNoise(out, rng, 0, Biquad::make(Kind::Bandpass, rng.range(1200, 1800), 0.8f), 0.8f, 0.001f, 0.012f);
     addNoise(out, rng, 0, Biquad::make(Kind::Lowpass, 900, 0.7f), 1.1f, 0.001f, 0.02f);
     addTone(out, 0, rng.range(90, 120), 0.15f, 0.001f, 0.02f); // Gewicht des Absatzes
-    addNoise(out, rng, rng.range(0.03f, 0.05f), Biquad::make(Kind::Bandpass, rng.range(2500, 3500), 2.0f), 0.4f, 0.0005f,
+    addNoise(out, rng, rng.range(0.03f, 0.05f), Biquad::make(Kind::Bandpass, rng.range(1500, 2200), 0.8f), 0.3f, 0.001f,
              0.01f);
     addGrains(out, rng, 0.0f, 0.04f, 4, 5000, 0.3f, 3.0f, 0.2f, 0.003f); // etwas Sand
-    soften(out, 7000);
-    return finish(out, 0.7f);
+    return finishStep(std::move(out), rng, 0.7f, 5000);
 }
 
 // Schnee: gedämpftes, quietschendes Knirschen, das mit dem Gewicht zunimmt
 std::vector<float> stepSnow(Rng& rng) {
     auto out = silence(0.32f);
     addFootfall(out, rng, 0.6f, 400);
-    addGrains(out, rng, 0.0f, 0.18f, 45, 1300, 0.35f, 2.5f, 0.45f, 0.005f);
+    addGrains(out, rng, 0.0f, 0.18f, 45, 1300, 0.45f, 1.0f, 0.45f, 0.006f);
     addNoise(out, rng, 0.0f, Biquad::make(Kind::Bandpass, 900, 1.0f), 0.3f, 0.06f, 0.06f);
-    return finish(out, 0.45f);
+    return finishStep(std::move(out), rng, 0.45f, 4500);
 }
 
 // Schlamm: der Fuß sinkt ein und schmatzt beim Herausziehen (Saugen: fallender Ton durch Rauschen)
@@ -347,7 +355,7 @@ std::vector<float> stepMud(Rng& rng) {
         if (i % 16 == 0) suck.set(Kind::Bandpass, 900.0f - 600.0f * t, 4.0f);
         out[i] += suck(rng.noise()) * std::sin(kPi * t) * 1.4f;
     }
-    return finish(out, 0.45f);
+    return finishStep(std::move(out), rng, 0.45f, 3500);
 }
 
 // Seichtes Wasser: Platschen (helles Rauschen) und ein paar Tropfen mit steigender Tonhöhe
@@ -356,16 +364,16 @@ std::vector<float> stepWater(Rng& rng) {
     addNoise(out, rng, 0, Biquad::make(Kind::Bandpass, rng.range(1200, 1800), 0.6f), 1.0f, 0.004f, 0.07f);
     addNoise(out, rng, 0, Biquad::make(Kind::Lowpass, 500, 0.7f), 0.6f, 0.003f, 0.04f);
     for (int k = 0; k < 6; ++k) {
-        const float at = rng.range(0.02f, 0.25f), f = rng.range(700, 1600);
+        const float at = rng.range(0.02f, 0.25f), f = rng.range(450, 1000);
         float phase = 0;
         for (size_t i = (size_t)(at * kRate); i < out.size(); ++i) {
             const float t = timeOf(i) - at;
             if (t > 0.05f) break;
-            out[i] += 0.25f * std::sin(phase) * envelope(t, 0.001f, 0.012f);
+            out[i] += 0.1f * std::sin(phase) * envelope(t, 0.002f, 0.01f);
             phase += 2.0f * kPi * f * (1.0f + t * 12.0f) / kRate; // Blase: Ton steigt
         }
     }
-    return finish(out, 0.5f);
+    return finishStep(std::move(out), rng, 0.5f, 5500);
 }
 
 // Holz (Stamm, Stumpf, Bauteile): hohles Klopfen – kurze, gedämpfte Holzresonanzen
@@ -374,13 +382,13 @@ std::vector<float> stepWood(Rng& rng) {
     std::vector<float> strike(out.size(), 0.0f);
     for (size_t i = 0; i < (size_t)(0.004f * kRate); ++i) strike[i] = rng.noise() * (1.0f - timeOf(i) / 0.004f);
     const float pitch = rng.range(0.9f, 1.1f);
-    const float modes[][3] = {{160, 10, 1.0f}, {370, 9, 0.7f}, {720, 7, 0.4f}, {1300, 5, 0.2f}};
+    const float modes[][3] = {{160, 5, 1.0f}, {370, 4.5f, 0.7f}, {720, 3.5f, 0.35f}, {1300, 2.5f, 0.15f}};
     for (const auto& m : modes) {
         Biquad res = Biquad::make(Kind::Bandpass, m[0] * pitch, m[1]);
         for (size_t i = 0; i < out.size(); ++i) out[i] += res(strike[i]) * m[2] * 30.0f;
     }
     addFootfall(out, rng, 0.5f, 600);
-    return finish(out, 0.75f);
+    return finishStep(std::move(out), rng, 0.75f, 4000);
 }
 
 // Absprung: Stoff und Ausrüstung bewegen sich, kurzes Ausatmen (den Untergrund spielt GameAudio dazu)
