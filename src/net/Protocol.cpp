@@ -13,6 +13,7 @@ static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount
 // Wiederbelebungen, Angreifer
 static_assert(5 + 12 + 6 + 1 + kMaxPlayers * (1 + 8 * 4 + 1 + 2 + 1 + 2 + 1 + 1) <= kMaxPacketSize);
 static_assert(5 + 64 + 1 + kMaxBeds * 10 <= kMaxPacketSize); // DefenseMsg mit allen Betten
+static_assert(5 + 4 + 3 + kPiecesPerMsg * 9 <= kMaxPacketSize);
 static_assert(5 + 4 + 2 * 3 + 2 + kResourcesTakenPerMsg * 2 + 1 + kResourcesDamagedPerMsg * 3 <= kMaxPacketSize);
 static_assert(5 + 4 + 1 + kMonstersPerMsg * (2 + 1 + 12 + 1 + 2 + 2 + 1) <= kMaxPacketSize);
 static_assert(5 + 4 + 2 * 3 + 2 + kForestFelledPerMsg * 2 + 1 + kForestDamagedPerMsg * 3 + 1 + kForestFallsPerMsg * 4 <=
@@ -186,11 +187,13 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                                a.kind == InventoryAction::Kind::DebugDefense) {
                         w.u8(a.to);
                     } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster ||
-                               a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine) {
+                               a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine ||
+                               a.kind == InventoryAction::Kind::RemovePiece) {
                         w.u16(a.tree);
                     } else if (a.kind == InventoryAction::Kind::Craft) {
                         w.u8(a.to);
-                    } else if (a.kind == InventoryAction::Kind::PlaceBed || a.kind == InventoryAction::Kind::MoveNexus) {
+                    } else if (a.kind == InventoryAction::Kind::PlaceBed || a.kind == InventoryAction::Kind::MoveNexus ||
+                               a.kind == InventoryAction::Kind::Build) {
                         w.u16((uint16_t)a.posX);
                         w.u16((uint16_t)a.posZ);
                         w.u8(a.to);
@@ -259,11 +262,13 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
                        a.kind == InventoryAction::Kind::Vote || a.kind == InventoryAction::Kind::DebugDefense) {
                 a.to = r.u8();
             } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster ||
-                       a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine) {
+                       a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine ||
+                       a.kind == InventoryAction::Kind::RemovePiece) {
                 a.tree = r.u16();
             } else if (a.kind == InventoryAction::Kind::Craft) {
                 a.to = r.u8();
-            } else if (a.kind == InventoryAction::Kind::PlaceBed || a.kind == InventoryAction::Kind::MoveNexus) {
+            } else if (a.kind == InventoryAction::Kind::PlaceBed || a.kind == InventoryAction::Kind::MoveNexus ||
+                       a.kind == InventoryAction::Kind::Build) {
                 a.posX = (int16_t)r.u16();
                 a.posZ = (int16_t)r.u16();
                 a.to = r.u8();
@@ -425,6 +430,22 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u16(v.health);
                     w.u16(v.maxHealth);
                     w.u8(v.swings);
+                }
+                return w.take();
+            } else if constexpr (std::is_same_v<T, BuildingsMsg>) {
+                Writer w(MessageType::Buildings);
+                w.u32(m.revision);
+                w.u8(m.part);
+                w.u8(m.parts);
+                const size_t count = std::min<size_t>(m.pieces.size(), kPiecesPerMsg);
+                w.u8((uint8_t)count);
+                for (size_t i = 0; i < count; ++i) {
+                    const Piece& p = m.pieces[i];
+                    w.u16(p.id);
+                    w.u8((uint8_t)((uint8_t)p.kind | p.dir << 4));
+                    w.u16((uint16_t)p.i);
+                    w.u16((uint16_t)p.j);
+                    w.u16(p.health);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, ResourcesMsg>) {
@@ -597,6 +618,26 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             b.x = r.f32();
             b.z = r.f32();
             b.yaw = (float)(int8_t)r.u8() / 256.0f * 2.0f * kPi;
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Buildings: {
+        BuildingsMsg m;
+        m.revision = r.u32();
+        m.part = r.u8();
+        m.parts = r.u8();
+        const int count = r.u8();
+        if (count > kPiecesPerMsg || m.part >= m.parts) return std::nullopt;
+        m.pieces.resize((size_t)count);
+        for (Piece& p : m.pieces) {
+            p.id = r.u16();
+            const uint8_t kindDir = r.u8();
+            if ((kindDir & 15) >= kPieceKinds) return std::nullopt;
+            p.kind = (PieceKind)(kindDir & 15);
+            p.dir = (uint8_t)(kindDir >> 4 & 3);
+            p.i = (int16_t)r.u16();
+            p.j = (int16_t)r.u16();
+            p.health = r.u16();
         }
         return finish<ServerMessage>(r, std::move(m));
     }

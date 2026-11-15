@@ -15,6 +15,7 @@
 #include "core/System.h"
 #include "game/SkyLight.h"
 #include "platform/Keys.h"
+#include "models/BuildingModels.h"
 #include "models/PropModels.h"
 #include "rules/Crafting.h"
 #include "models/TreeModels.h" // auch treeSpeciesName
@@ -330,6 +331,10 @@ int Game::run(const GameOptions& options) {
             grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
             if (!worldSettings_.defense()) appendMesh(dynamicObjects_, camps_); // Verteidigung: Nexus statt Lager
             defense_.appendMeshes(dynamicObjects_, *world_, worldSeed_, time_, remotes_.roster());
+            if (buildMode_) { // Vorschau des Bauteils (grün: geht, rot: geht nicht)
+                const Piece piece = buildCandidate();
+                appendPieceGhost(dynamicObjects_, piece, world_->terrain(), buildProblem(piece).empty());
+            }
             // Sammelstellen in der Nähe (kleine bis 60 m, Felsen bis 140 m); genommene fehlen
             for (size_t i = 0; i < resources_.size(); ++i) {
                 const ResourceNode& n = resources_[i];
@@ -807,6 +812,11 @@ void Game::updateNetwork(double now) {
             defense_.clear();
             ready_ = false;
             defenseOptionsSent_ = false;
+            pieces_.clear();
+            pieceBoxes_.clear();
+            piecesRevision_ = incomingRevision_ = incomingParts_ = 0;
+            buildMode_ = false;
+            renderer_.uploadBuildings({});
             if (hostSolo_) {
                 window_.setTitle(std::format("best3dgame  —  {}", host_.worldName()).c_str());
             } else if (host_.isRunning()) {
@@ -877,6 +887,8 @@ void Game::updateNetwork(double now) {
             for (std::string& e : events) notify(std::move(e), UiColor::kAccent);
         } else if (auto* monsters = std::get_if<MonstersMsg>(&message)) {
             if (screen_ == Screen::Playing) defense_.onMonsters(*monsters);
+        } else if (auto* buildings = std::get_if<BuildingsMsg>(&message)) {
+            if (screen_ == Screen::Playing) onBuildings(*buildings);
         } else if (auto* res = std::get_if<ResourcesMsg>(&message)) {
             if (screen_ == Screen::Playing && res->nodeCount == resources_.size())
                 resourceField_.apply(res->first, res->end, res->taken, res->damaged, res->revision);
@@ -975,7 +987,7 @@ void Game::updatePlaying(float dt, double now) {
             if (m.alive()) others.push_back(m.feet);
         std::vector<LogCollider> logs;
         forest_.logs(*world_, now_, logs);
-        player_.setObstacles(std::move(others), std::move(logs));
+        player_.setObstacles(std::move(others), std::move(logs), pieceBoxes_);
     }
 
     // Auch pausiert weitersimulieren (ohne Eingaben): online läuft die Welt ja weiter
@@ -1014,7 +1026,7 @@ void Game::updatePlaying(float dt, double now) {
 void Game::updateChopping(float dt) {
     const Input& input = window_.input();
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !flying(); // schwebend: nur zuschauen
-    if (input.wasMouseClicked() && inGame) chopHeld_ = true; // Klick, der die Maus erst einfängt, zählt nicht
+    if (input.wasMouseClicked() && inGame && !buildMode_) chopHeld_ = true; // Klick, der die Maus erst einfängt, zählt nicht
     if (!input.isMouseDown() || !inGame) chopHeld_ = false;
 
     if (swing_ >= 0) {
@@ -1044,6 +1056,77 @@ int Game::findEnemy() const {
     }
     const int i = findAttackTarget(player_.state().feet, player_.camera().yaw, positions);
     return i < 0 ? -1 : ids[(size_t)i];
+}
+
+void Game::onBuildings(const BuildingsMsg& msg) {
+    if (msg.revision == piecesRevision_) return; // schon übernommen (der Server wiederholt alle 2 s)
+    if (msg.revision != incomingRevision_) {     // neuer Stand: Teile sammeln
+        incomingRevision_ = msg.revision;
+        incomingParts_ = 0;
+        piecesIncoming_.clear();
+    }
+    if (incomingParts_ & (1u << msg.part)) return;
+    incomingParts_ |= 1u << msg.part;
+    piecesIncoming_.insert(piecesIncoming_.end(), msg.pieces.begin(), msg.pieces.end());
+    if (incomingParts_ != (msg.parts >= 32 ? 0xFFFFFFFFu : (1u << msg.parts) - 1u)) return;
+    pieces_ = std::move(piecesIncoming_);
+    piecesIncoming_.clear();
+    piecesRevision_ = msg.revision;
+    pieceBoxes_.clear();
+    for (const Piece& p : pieces_) {
+        BoxCollider box{};
+        if (pieceBox(p, world_->terrain(), box)) pieceBoxes_.push_back(box);
+    }
+    renderer_.uploadBuildings(buildPiecesMesh(pieces_, world_->terrain()));
+}
+
+Piece Game::buildCandidate() const {
+    return pieceAt((PieceKind)buildKind_, player_.state().feet, player_.camera().yaw, buildRotation_);
+}
+
+std::string Game::buildProblem(const Piece& piece) const {
+    std::vector<Vec3> people{player_.state().feet};
+    for (const RemotePlayers::Shown& p : remotes_.shown())
+        if (p.health > 0) people.push_back(p.feet);
+    for (const DefenseView::Shown& m : defense_.shown())
+        if (m.alive()) people.push_back(m.feet);
+    const DefenseState& d = defense_.state();
+    std::string problem = placementProblem(*world_, pieces_, piece, d.nexusX, d.nexusZ, people);
+    if (problem.empty())
+        for (const Ingredient& in : pieceDef(piece.kind).cost)
+            if (in.item != 0 && countItem(inventory_.view(), in.item) < in.count)
+                return std::format("zu wenig {}", findItem(in.item)->name);
+    return problem;
+}
+
+// G: Baumodus an/aus; darin Tab: nächstes Teil, R: drehen, Linksklick: bauen, Rechtsklick: abreißen
+void Game::updateBuilding() {
+    const Input& input = window_.input();
+    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead();
+    const DefensePhase phase = defense_.state().phase;
+    if (phase == DefensePhase::Won || phase == DefensePhase::Lost) buildMode_ = false;
+    if (inGame && input.wasKeyPressed('G')) {
+        buildMode_ = !buildMode_;
+        if (buildMode_) notify("Baumodus: Tab wählt das Teil, R dreht, Linksklick baut, Rechtsklick reißt ab, G beendet.");
+    }
+    if (!buildMode_ || !inGame) return;
+    if (input.wasKeyPressed(VK_TAB)) {
+        buildKind_ = (buildKind_ + 1) % kPieceKinds;
+        buildRotation_ = 0;
+    }
+    if (input.wasKeyPressed('R')) buildRotation_ = (buildRotation_ + 1) % 4;
+    if (input.wasMouseClicked()) {
+        const Piece piece = buildCandidate();
+        const std::string problem = buildProblem(piece);
+        if (!problem.empty()) notify(std::format("Hier geht das nicht: {}.", problem), UiColor::kError);
+        else inventory_.build((uint8_t)piece.kind, piece.i, piece.j, piece.dir);
+    }
+    if (input.wasRightClicked()) {
+        const int index = findPiece(pieces_, world_->terrain(), player_.state().feet, player_.camera().yaw);
+        if (index < 0) return;
+        if (phase == DefensePhase::Attack) notify("Im Angriff wird nicht abgerissen.", UiColor::kError);
+        else inventory_.removePiece(pieces_[(size_t)index].id);
+    }
 }
 
 int Game::findMonster() const {
@@ -1083,6 +1166,15 @@ void Game::updateDefense(float dt) {
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead();
     const bool hasBed = defense_.bedOf(ownId()) != nullptr;
     const bool over = phase == DefensePhase::Won || phase == DefensePhase::Lost;
+    updateBuilding();
+    if (options_.build >= 0 && options_.build < kPieceKinds && inventory_.hasServerState() && piecesRevision_ > 0 &&
+        countItem(inventory_.view(), kItemWood) >= 6) { // --build (Tests): sobald Rohstoffe da sind
+        const Piece piece = pieceAt((PieceKind)options_.build, player_.state().feet, player_.camera().yaw, 0);
+        const std::string problem = buildProblem(piece);
+        if (!problem.empty()) logInfo("Bauen nicht möglich: {}", problem);
+        else inventory_.build((uint8_t)piece.kind, piece.i, piece.j, piece.dir);
+        options_.build = -1;
+    }
     // --gather / --craft (Tests): alles in Reichweite aufheben bzw. ein Rezept herstellen, sobald es geht
     if (options_.gather && time_ - lastAutoGather_ > 0.3f) {
         const Vec3 feet = player_.state().feet;

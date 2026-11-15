@@ -45,9 +45,10 @@ public:
     // Tot: keine Bewegung mehr (der Server ignoriert die Tasten dann ebenso)
     void setFrozen(bool frozen) { frozen_ = frozen; }
     // Hindernisse für die nächsten Simulationsschritte (andere Figuren, liegende Stämme); gelten auch beim Abgleich
-    void setObstacles(std::vector<Vec3> players, std::vector<LogCollider> logs) {
+    void setObstacles(std::vector<Vec3> players, std::vector<LogCollider> logs, std::vector<BoxCollider> boxes = {}) {
         obstaclePlayers_ = std::move(players);
         obstacleLogs_ = std::move(logs);
+        obstacleBoxes_ = std::move(boxes); // Bauteile (Verteidigung)
     }
     // Entwickleroption --attack: Blick auf ein Ziel drehen (statt per Maus)
     void setYaw(float yaw) { yaw_ = yaw; }
@@ -72,6 +73,9 @@ private:
     bool                      flying_ = false;
     std::vector<Vec3>         obstaclePlayers_;
     std::vector<LogCollider>  obstacleLogs_;
-    MoveObstacles             obstacles() const { return {.players = obstaclePlayers_, .logs = obstacleLogs_}; }
+    std::vector<BoxCollider>  obstacleBoxes_;
+    MoveObstacles             obstacles() const {
+        return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_};
+    }
     Race                      race_ = Race::Human;
 };

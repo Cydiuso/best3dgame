@@ -99,8 +99,80 @@ void Server::handleGather(Client& client, int node, bool mine, double now) {
 }
 
 bool Server::nearWorkbench(const Client& client) const {
-    (void)client;
-    return false; // Werkbänke kommen mit dem Bausystem
+    for (const Piece& p : pieces_)
+        if (p.kind == PieceKind::Workbench) {
+            const Vec3 c = pieceCenter(p, world_.terrain());
+            if (std::hypot(c.x - client.state.feet.x, c.z - client.state.feet.z) <= kWorkbenchReach) return true;
+        }
+    return false;
+}
+
+void Server::buildingsChanged() {
+    boxes_.clear();
+    for (const Piece& p : pieces_) {
+        BoxCollider box{};
+        if (pieceBox(p, world_.terrain(), box)) boxes_.push_back(box);
+    }
+    ++buildingsRevision_;
+    buildingsDirty_ = true;
+    std::string error;
+    if (!store_.saveBuildings(pieces_, error)) serverLog("FEHLER beim Speichern der Bauteile: {}", error);
+}
+
+void Server::handleBuild(Client& client, PieceKind kind, int i, int j, int dir) {
+    if (client.life.health <= 0 || defense_.phase == DefensePhase::Won || defense_.phase == DefensePhase::Lost) return;
+    Piece piece;
+    piece.kind = kind;
+    piece.i = (int16_t)i;
+    piece.j = (int16_t)j;
+    piece.dir = (uint8_t)(dir & 3);
+    piece.health = (uint16_t)pieceDef(kind).maxHealth;
+    const Vec3 c = pieceCenter(piece, world_.terrain());
+    if (std::hypot(c.x - client.state.feet.x, c.z - client.state.feet.z) > kBuildReach + 1.5f) return;
+    std::vector<Vec3> people;
+    for (const Client& o : clients_)
+        if (o.active && o.life.alive()) people.push_back(o.state.feet);
+    for (const Monster& m : monsters_)
+        if (m.life.alive()) people.push_back(m.state.feet);
+    if (!placementProblem(world_, pieces_, piece, defense_.nexusX, defense_.nexusZ, people).empty()) return;
+    // Kosten aus der Tasche (alles oder nichts)
+    Inventory paid = client.inventory;
+    for (const Ingredient& in : pieceDef(kind).cost)
+        if (in.item != 0 && !removeItems(paid, in.item, in.count)) return;
+    client.inventory = paid;
+    ++client.inventoryRevision;
+    ++client.inventoryGrants;
+    piece.id = nextPieceId_++;
+    if (nextPieceId_ == 0) nextPieceId_ = 1;
+    pieces_.push_back(piece);
+    buildingsChanged();
+}
+
+void Server::handleRemovePiece(Client& client, int id) {
+    if (client.life.health <= 0 || defense_.phase == DefensePhase::Attack) return; // im Angriff wird nicht abgerissen
+    auto it = std::ranges::find_if(pieces_, [&](const Piece& p) { return p.id == id; });
+    if (it == pieces_.end()) return;
+    const Vec3 c = pieceCenter(*it, world_.terrain());
+    if (std::hypot(c.x - client.state.feet.x, c.z - client.state.feet.z) > kBuildReach + 1.5f) return;
+    // Die Hälfte der Kosten zurück (abgerundet)
+    for (const Ingredient& in : pieceDef(it->kind).cost)
+        if (in.item != 0 && addItem(client.inventory, in.item, in.count / 2) > 0) {
+            ++client.inventoryRevision;
+            ++client.inventoryGrants;
+        }
+    pieces_.erase(it);
+    buildingsChanged();
+}
+
+void Server::sendBuildings() {
+    buildingsDirty_ = false;
+    const size_t parts = std::max<size_t>(1, (pieces_.size() + kPiecesPerMsg - 1) / kPiecesPerMsg);
+    for (size_t part = 0; part < parts; ++part) {
+        BuildingsMsg msg{.revision = buildingsRevision_, .part = (uint8_t)part, .parts = (uint8_t)parts};
+        for (size_t i = part * kPiecesPerMsg; i < std::min(pieces_.size(), (part + 1) * kPiecesPerMsg); ++i)
+            msg.pieces.push_back(pieces_[i]);
+        sendToAll(msg);
+    }
 }
 
 void Server::handleCraft(Client& client, int index) {
@@ -152,6 +224,10 @@ void Server::loadDefense() {
     const double now = nowSeconds();
     for (const ResourceField::Taken& t : store_.loadResources(resources_.size())) resourceField_.restore(t.node, t.regrowIn, now);
     serverLog("Verteidigung: {} Sammelstellen", resources_.size());
+    pieces_ = store_.loadBuildings();
+    nextPieceId_ = (uint16_t)(pieces_.size() + 1);
+    buildingsChanged();
+    if (!pieces_.empty()) serverLog("Verteidigung: {} Bauteile geladen", pieces_.size());
     const DefenseRecord record = store_.loadDefense();
     beds_.clear();
     for (const DefenseRecord::Bed& b : record.beds) beds_[b.key] = {b.x, b.z, b.yaw};
@@ -241,6 +317,11 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
     } else if (what == 3) {
         serverLog("{} beginnt die Partie neu (Debug)", client.name);
         resetDefense(now);
+    } else if (what == 4) { // Rohstoffe zum Ausprobieren
+        for (ItemId item : {kItemWood, kItemStone, kItemIronOre, kItemGold}) addItem(client.inventory, item, 50);
+        ++client.inventoryRevision;
+        ++client.inventoryGrants;
+        serverLog("{} bekommt Rohstoffe (Debug)", client.name);
     }
 }
 
@@ -375,7 +456,8 @@ void Server::updateMonsters(double now) {
             if (&o != &m && o.life.alive()) others.push_back(o.state.feet);
         const Vec3 before = m.state.feet;
         simulatePlayer(m.state, action.command, world_, Race::Human,
-                       {.players = others, .logs = logs_, .roamFree = true, .speedFactor = m.speed});
+                       {.players = others, .logs = logs_, .boxes = boxes_, .throughDoors = false, .roamFree = true,
+                        .speedFactor = m.speed});
         m.moving = length(Vec3{m.state.feet.x - before.x, 0, m.state.feet.z - before.z}) > 0.3f * kTickDt;
 
         // Hieb gegen einen Spieler (dieselben Regeln wie zwischen Spielern, Schaden nach Runde)
@@ -447,6 +529,7 @@ void Server::updateDefense(double now) {
     }
     if (tick_ % kTickRate == 0 && resourceField_.update(now)) resourcesDirty_ = true; // Nachwachsen
     if (resourcesDirty_ || tick_ % kTickRate == kTickRate / 3) sendResources(now);
+    if (buildingsDirty_ || tick_ % (2 * kTickRate) == kTickRate / 2) sendBuildings();
     if (defenseDirty_ || tick_ % kDefenseInterval == 0) sendDefense();
     if (tick_ % kMonsterInterval == 0 && (!monsters_.empty() || monstersShown_)) sendMonsters();
 }

@@ -293,6 +293,15 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             if (defenseMode()) handleGather(client, a.tree, a.kind == InventoryAction::Kind::Mine, now);
             continue;
         }
+        if (a.kind == InventoryAction::Kind::Build) {
+            if (defenseMode() && (a.to & 15) < kPieceKinds)
+                handleBuild(client, (PieceKind)(a.to & 15), a.posX, a.posZ, a.to >> 4 & 3);
+            continue;
+        }
+        if (a.kind == InventoryAction::Kind::RemovePiece) {
+            if (defenseMode()) handleRemovePiece(client, a.tree);
+            continue;
+        }
         if (a.kind == InventoryAction::Kind::Craft) {
             if (defenseMode()) handleCraft(client, a.to);
             continue;
@@ -443,7 +452,7 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
         if (c.active && &c != &self && c.life.alive()) otherPlayers_.push_back(c.state.feet); // Tote liegen nicht im Weg
     for (const Monster& m : monsters_)
         if (m.life.alive()) otherPlayers_.push_back(m.state.feet);
-    return {.players = otherPlayers_, .logs = logs_};
+    return {.players = otherPlayers_, .logs = logs_, .boxes = boxes_};
 }
 
 Server::Client* Server::spawnNpc(Faction faction, double now) {

@@ -461,6 +461,7 @@ void Renderer::uploadTrees(const TreeData& trees) {
 void Renderer::uploadGrass(const GrassData& grass) { grass_.setData(grass); }
 void Renderer::uploadProps(const MeshData& props) { world_.uploadProps(ctx_, props); }
 void Renderer::uploadWaterfalls(const MeshData& waterfalls) { world_.uploadWaterfalls(ctx_, waterfalls); }
+void Renderer::uploadBuildings(const MeshData& buildings) { world_.uploadBuildings(ctx_, buildings); }
 
 void Renderer::setVsync(bool vsync) {
     swapchain_.setVsync(vsync);

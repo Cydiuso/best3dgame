@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "rules/Equipment.h"
+#include "rules/Building.h"
 #include "rules/Defense.h"
 #include "rules/Faction.h"
 #include "rules/Resources.h"
@@ -65,6 +66,7 @@ constexpr size_t kMaxWorldNameBytes = 24;
 //   <Weltordner>/sky.txt                 Tageszeit und Mondphase
 //   <Weltordner>/defense.txt             Verteidigung: Phase, Runde, Nexus, Betten
 //   <Weltordner>/resources.txt           Verteidigung: genommene Sammelstellen und wann sie nachwachsen
+//   <Weltordner>/buildings.txt           Verteidigung: Bauteile (Art, Feld, Richtung, Haltbarkeit)
 //   <Weltordner>/players/<Schlüssel>.txt ein Spieler (Name, Rasse, Fraktion, Position, Ausrüstung, Tasche,
 //                                        Spielzeit)
 //   <Weltordner>/server.lock             existiert, solange ein Server die Welt benutzt
@@ -104,6 +106,10 @@ public:
     // Verteidigung: genommene Sammelstellen mit verbleibender Zeit (nodeCount wie beim Wald zur Kontrolle)
     std::vector<ResourceField::Taken> loadResources(size_t nodeCount) const;
     bool saveResources(const std::vector<ResourceField::Taken>& taken, size_t nodeCount, std::string& error) const;
+
+    // Verteidigung: Bauteile (IDs werden beim Laden neu vergeben)
+    std::vector<Piece> loadBuildings() const;
+    bool               saveBuildings(std::span<const Piece> pieces, std::string& error) const;
 
     // Verteidigung: Stand der Partie (neue Welt: Vorbereitung der ersten Runde)
     DefenseRecord loadDefense() const;

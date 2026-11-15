@@ -137,7 +137,8 @@ public:
     void uploadTrees(const TreeData& trees);
     void uploadGrass(const GrassData& grass); // ohne Warten (Gras wird laufend um die Kamera nachgeladen)
     void uploadProps(const MeshData& props);
-    void uploadWaterfalls(const MeshData& waterfalls); // Vorhänge der Wasserfälle, wartet auf die GPU  // Kleinkram der Landschaft (PropModels.cpp), wartet auf die GPU
+    void uploadWaterfalls(const MeshData& waterfalls); // Vorhänge der Wasserfälle, wartet auf die GPU
+    void uploadBuildings(const MeshData& buildings);   // Bauteile der Verteidigung, wartet auf die GPU  // Kleinkram der Landschaft (PropModels.cpp), wartet auf die GPU
 
     void onWindowResized() { swapchainDirty_ = true; }
     void drawFrame(const FrameData& frame);

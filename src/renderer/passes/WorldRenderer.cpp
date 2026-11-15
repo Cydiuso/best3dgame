@@ -146,6 +146,7 @@ void WorldRenderer::destroyMeshes(VkDevice device) {
     destroyMesh(device, water_);
     destroyMesh(device, waterfalls_);
     destroyMesh(device, props_);
+    destroyMesh(device, buildings_);
 }
 
 void WorldRenderer::upload(const VulkanContext& ctx, const MeshData& water, std::span<const WaterSurface> surfaces) {
@@ -198,9 +199,16 @@ void WorldRenderer::uploadProps(const VulkanContext& ctx, const MeshData& mesh) 
 }
 
 void WorldRenderer::recordProps(VkCommandBuffer cmd, bool shadow) const {
-    if (props_.indexCount == 0) return;
+    if (props_.indexCount == 0 && buildings_.indexCount == 0) return;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow ? propsShadowPipeline_ : propsPipeline_);
     drawMesh(cmd, props_);
+    drawMesh(cmd, buildings_);
+}
+
+void WorldRenderer::uploadBuildings(const VulkanContext& ctx, const MeshData& mesh) {
+    vkDeviceWaitIdle(ctx.device());
+    destroyMesh(ctx.device(), buildings_);
+    buildings_ = uploadMesh(ctx, mesh);
 }
 
 void WorldRenderer::uploadDynamicObjects(const VulkanContext& ctx, int frameSlot, const MeshData& mesh) {

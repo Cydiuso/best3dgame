@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "rules/Combat.h"
+#include "rules/Building.h"
 #include "rules/Crafting.h"
 #include "rules/Defense.h"
 #include "rules/Resources.h"
@@ -153,6 +154,10 @@ private:
     void        handleCraft(Client& client, int recipe);
     bool        nearWorkbench(const Client& client) const;
     void        sendResources(double now);
+    void        handleBuild(Client& client, PieceKind kind, int i, int j, int dir);
+    void        handleRemovePiece(Client& client, int id);
+    void        buildingsChanged();              // Kollision neu, verschicken, speichern
+    void        sendBuildings();
     std::vector<BedView> bedViews() const;       // Betten mit den IDs ihrer Besitzer (wer nicht da ist: 255)
     int         readyCount() const;
 
@@ -197,6 +202,11 @@ private:
     std::vector<ResourceNode> resources_;        // Sammelstellen (aus der Welt)
     ResourceField        resourceField_;
     bool                 resourcesDirty_ = true;
+    std::vector<Piece>   pieces_;                // Bauteile
+    std::vector<BoxCollider> boxes_;             // ihre Kästen (Bewegung)
+    uint16_t             nextPieceId_ = 1;
+    uint32_t             buildingsRevision_ = 1;
+    bool                 buildingsDirty_ = true;
 
     std::atomic<bool>        stop_{false};
     std::mutex               consoleMutex_;

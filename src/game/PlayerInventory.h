@@ -42,6 +42,8 @@ public:
     bool moveNexus(float x, float z);           // Nexus versetzen (vor der ersten Runde, einmal)
     bool gather(uint16_t node, bool mine);      // Sammelstelle aufheben (Hand) bzw. mit der Spitzhacke abbauen
     bool craftRecipe(uint8_t index);            // Rezept herstellen (Index in recipes())
+    bool build(uint8_t kind, int i, int j, int dir); // Bauteil (rules/Building.h) auf Feld bzw. Kante i/j
+    bool removePiece(uint16_t id);
     // Lokales Spiel: Gegenstände bekommen (z. B. Holz vom Fällen); liefert, wie viele in die Tasche passten
     int grant(ItemId item, int count);
 

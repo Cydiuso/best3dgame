@@ -16,6 +16,7 @@
 #include "rules/Faction.h"
 #include "world/Forest.h"
 #include "game/DefenseView.h"
+#include "rules/Building.h"
 #include "rules/Resources.h"
 #include "game/FpsCounter.h"
 #include "game/GameAudio.h"
@@ -82,6 +83,7 @@ struct GameOptions {
     int         debugDefense = 0;   // --debug-defense N: einmal den Debug-Befehl N an den Server
     bool        gather = false;     // --gather: alle Sammelstellen in Reichweite aufheben (Tests)
     int         craft = -1;         // --craft N: Rezept N herstellen, sobald es geht (Tests)
+    int         build = -1;         // --build N: einmal Bauteil N vor die Figur setzen (Tests)
     std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
     std::optional<Faction> faction; // --faction: Fraktion statt der gespeicherten
     bool        sound = false;      // --sound: auch im Testmodus Ton ausgeben (sonst stumm)
@@ -177,6 +179,11 @@ private:
     void updateDefense(float dt); // Verteidigung: Abstimmung (V), Gegner, Effekte
     void drawDefenseHud(float s, const Camera& camera);
     void drawCrafting(float s); // Verteidigung: Rezepte links neben der Charakteransicht
+    void onBuildings(const BuildingsMsg& msg);
+    void updateBuilding();       // Baumodus: Teil wählen, drehen, bauen, abreißen
+    Piece buildCandidate() const; // Teil an der Stelle, auf die man schaut
+    std::string buildProblem(const Piece& piece) const; // leer = darf gebaut werden (wie der Server prüft)
+    void drawBuildHud(float s);
     // Schnellleiste: Taste 1..6 legt den Gegenstand aus der obersten Taschenreihe an (bzw. tauscht ihn)
     void useHotbar(int index);
     // Leben, Tod und Wiederbelebung aus dem Snapshot (eigene Figur und Meldungen über besiegte Spieler)
@@ -315,6 +322,15 @@ private:
     std::vector<ResourceNode> resources_; // Verteidigung: Sammelstellen (aus der Welt, wie beim Server)
     ResourceField          resourceField_; // ... und welche gerade genommen sind (vom Server)
     int                    swingResource_ = -1; // Sammelstelle, gegen die der laufende Hieb geht
+    // Bausystem (Verteidigung): Stand vom Server (BuildingsMsg, ggf. in Teilen), Kollision, Baumodus (G)
+    std::vector<Piece>       pieces_;
+    std::vector<BoxCollider> pieceBoxes_;
+    uint32_t                 piecesRevision_ = 0;
+    std::vector<Piece>       piecesIncoming_;      // Teile einer neuen revision, bis alle da sind
+    uint32_t                 incomingRevision_ = 0, incomingParts_ = 0;
+    bool                     buildMode_ = false;
+    int                      buildKind_ = (int)PieceKind::WoodWall;
+    int                      buildRotation_ = 0;
     bool                   ready_ = false; // Verteidigung: selbst "bereit" gestimmt
     bool                   defenseOptionsSent_ = false; // --ready / --debug-defense schon geschickt
     float                  nexusConfirmAt_ = -100;      // time_ des ersten N (Nexus versetzen braucht ein zweites)

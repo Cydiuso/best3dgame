@@ -45,10 +45,21 @@ struct LogCollider {        // liegender (oder schräg liegender) Baumstamm bzw.
     float radius;           // m
     bool  walkable = true;  // Stamm: niedrige übersteigen, oben laufen. Krone (false): Astwerk, man kommt nicht durch
 };
+// Bauteil, das die Bewegung aufhält (Verteidigung, rules/Building.h): achsparalleler Kasten, weil nur in 90°-Schritten
+// gedreht wird
+struct BoxCollider {
+    float    minX, minZ, maxX, maxZ; // m
+    float    bottom, top;            // m
+    bool     door = false;           // Spieler gehen hindurch, Gegner nicht
+    uint16_t piece = 0;              // Teil, zu dem der Kasten gehört (Gegner greifen es an)
+};
+
 struct MoveObstacles {
     std::span<const Vec3>        players; // Füße anderer Figuren (Figuren schieben sich nicht durcheinander)
     std::span<const LogCollider> logs;    // gefällte Stämme: blockieren, niedrige lassen sich übersteigen,
                                           // auf allen kann man stehen
+    std::span<const BoxCollider> boxes;   // Bauteile (Wände, Türen, Palisaden, Werkbänke)
+    bool throughDoors = true;             // Türen lassen durch (Spieler ja, Gegner nein)
     bool roamFree = false;                // darf das Spielergebiet verlassen (Gegner im Verteidigungsmodus)
     float speedFactor = 1.0f;             // Faktor aufs Tempo (Gegner: in den ersten Runden gemächlich)
 };

@@ -924,7 +924,7 @@ void Game::drawDebugPanel() {
 
     const float pw = 270 * s, m = 10 * s, rowH = 24 * s, sliderH = 40 * s, gap = 5 * s;
     const float px = W - pw - 12 * s, py = 56 * s, x = px + m, w = pw - 2 * m;
-    const int defenseRows = defense_.active() ? 3 : 0; // Verteidigung: Phase weiter, alle besiegen, neu
+    const int defenseRows = defense_.active() ? 4 : 0; // Verteidigung: Phase weiter, alle besiegen, neu, Rohstoffe
     const float ph = m + Overlay::lineHeight(s) + 8 * s + 5 * (sliderH + gap) + (float)(7 + defenseRows) * (rowH + gap) +
                      Overlay::lineHeight(s) + m;
     panel(o, px, py, pw, ph, s);
@@ -976,6 +976,8 @@ void Game::drawDebugPanel() {
         if (ui_.button("Alle Gegner besiegen", x, cy, w, rowH)) defenseCommand = 2;
         cy += rowH + gap;
         if (ui_.button("Partie neu beginnen", x, cy, w, rowH)) defenseCommand = 3;
+        cy += rowH + gap;
+        if (ui_.button("Rohstoffe geben (je 50)", x, cy, w, rowH)) defenseCommand = 4;
         cy += rowH + gap;
     }
     const bool camera = ui_.checkbox("Koordinaten (F3)", showCamera_, x, cy, w, rowH);
@@ -1048,6 +1050,13 @@ void Game::drawCrafting(float s) {
     const float x = 16 * s, w = std::min(320 * s, character_.leftEdge() - 32 * s);
     if (w < 170 * s) return; // zu schmales Fenster: kein Platz neben der Figur
     const auto list = recipes();
+    // An einer Werkbank (wie der Server prüft, Server::nearWorkbench)?
+    bool nearBench = false;
+    for (const Piece& p : pieces_)
+        if (p.kind == PieceKind::Workbench) {
+            const Vec3 c = pieceCenter(p, world_->terrain());
+            nearBench |= std::hypot(c.x - player_.state().feet.x, c.z - player_.state().feet.z) <= kWorkbenchReach;
+        }
     const float h = std::min(H - 32 * s, m + lh + 8 * s + (float)list.size() * (rowH + gap) + m);
     const float y = std::max(16 * s, (H - h) * 0.5f);
     panel(o, x, y, w, h, s);
@@ -1063,7 +1072,7 @@ void Game::drawCrafting(float s) {
         const Recipe& r = list[i];
         const ItemDef* result = findItem(r.result);
         if (!result) continue;
-        const bool atBench = !r.workbench; // Werkbänke gibt es noch nicht
+        const bool atBench = !r.workbench || nearBench;
         const bool ok = atBench && canCraft(inv, r);
         drawItemIcon(o, *result, x + m, cy + (rowH - icon) * 0.5f, px, ok ? 1.0f : 0.5f);
         const float tx = x + m + icon + 8 * s, tw = w - (tx - x) - buttonW - 2 * m;
@@ -1197,7 +1206,8 @@ void Game::drawHud(const Camera& camera) {
     if (ownDead()) drawDeathScreen(uiScale()); // großer Hinweis, wie ein Menü
 
     drawNotices(noticesBottom);
-    if (mode_ == Mode::Online && window_.input().isKeyDown(VK_TAB)) drawPlayerList();
+    if (buildMode_ && inGameView()) drawBuildHud(s);
+    if (mode_ == Mode::Online && window_.input().isKeyDown(VK_TAB) && !buildMode_) drawPlayerList();
 }
 
 // Fadenkreuz; zielt es auf einen Gegner in Reichweite: rot mit Namen, auf einen Baum (mit der Holzfälleraxt):
@@ -1465,6 +1475,27 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
         o.textCentered(W * 0.5f, H * 0.3f, d.phase == DefensePhase::Won ? "Sieg!" : "Der Nexus ist gefallen",
                        d.phase == DefensePhase::Won ? 0xF2E2A8FFu : 0xF0B0A0FFu, big, true, FontStyle::Title);
     }
+}
+
+// Baumodus: unten über der Schnellleiste das gewählte Teil, seine Kosten und was dagegen spricht
+void Game::drawBuildHud(float s) {
+    Overlay& o = overlay_;
+    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const Piece piece = buildCandidate();
+    const PieceDef& def = pieceDef(piece.kind);
+    std::string cost;
+    for (const Ingredient& in : def.cost)
+        if (in.item != 0) cost += std::format("{}{} {}", cost.empty() ? "" : ", ", in.count, findItem(in.item)->name);
+    const std::string problem = buildProblem(piece);
+    const std::string line1 = std::format("Bauen: {} ({})", def.name, cost);
+    const std::string line2 = problem.empty() ? "Linksklick: bauen · R: drehen · Tab: nächstes Teil · Rechtsklick: abreißen · G: fertig"
+                                              : "Geht nicht: " + problem;
+    const float lh = Overlay::lineHeight(s);
+    const float w = std::max(Overlay::textWidth(line1, s, FontStyle::Bold), Overlay::textWidth(line2, s)) + 20 * s;
+    const float y = H - 110 * s - 2 * lh;
+    o.rect((W - w) * 0.5f, y, w, 2 * lh + 12 * s, 0x00000090);
+    o.textCentered(W * 0.5f, y + 4 * s, line1, UiColor::kAccent, s, true, FontStyle::Bold);
+    o.textCentered(W * 0.5f, y + 6 * s + lh, line2, problem.empty() ? UiColor::kTextDim : UiColor::kError, s);
 }
 
 void Game::drawNameTags(const Camera& camera) {

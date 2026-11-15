@@ -93,6 +93,19 @@ Man beginnt ohne Ausrüstung. Mit **E** hebt man Äste (Holz) und lose Steine au
 Rüstung und die Streitaxt gibt es an einer Werkbank (Eisenerz, teils Gold). Was abgebaut ist, wächst nach einigen
 Minuten nach.
 
+**G** schaltet den **Baumodus**: Teile rasten auf einem 2-m-Raster ein, eine Vorschau zeigt grün (geht) bzw. rot
+(geht nicht – der Grund steht unten). **Tab** wählt das Teil, **R** dreht, Linksklick baut, Rechtsklick reißt ab (nicht
+im Angriff, halbe Kosten zurück):
+
+| Teil      | Kosten          | Haltbarkeit | Wirkung                                    |
+|-----------|-----------------|-------------|--------------------------------------------|
+| Holzboden | 2 Holz          | –           | Boden fürs Lager                           |
+| Holzwand  | 4 Holz          | 150         | hält auf                                   |
+| Steinwand | 6 Stein         | 400         | hält lange auf                             |
+| Tür       | 4 Holz          | 120         | Spieler gehen hindurch, Gegner nicht       |
+| Palisade  | 3 Holz          | 100         | angespitzte Pfähle auf einem Feld          |
+| Werkbank  | 6 Holz, 3 Stein | 200         | Eisenwerkzeuge, Rüstung (höchstens vier)   |
+
 Vor der ersten Runde ist Zeit ohne Limit. Jeder stellt mit **B** sein **Bett** auf (2 m vor sich; erneut drücken
 versetzt es) – dort beginnt man jede Runde und wacht nach dem Tod auf. **N** (zweimal) versetzt den Nexus vor die
 eigene Figur, das geht nur vor der ersten Runde und nur einmal. **V** stimmt „bereit“ (erst mit Bett) – sind alle
@@ -311,6 +324,8 @@ npm start            # -> http://127.0.0.1:8190/
 --verteidigung          neue Welten (--world, --host) im Spielmodus Verteidigung
 --ready                 Verteidigung: gleich "bereit" stimmen   --debug-defense N   1 Phase weiter, 2 alle besiegen, 3 neu
 --gather                Verteidigung: alles in Reichweite aufheben   --craft N   Rezept N herstellen, sobald es geht
+--build N               Verteidigung: Bauteil N (0 Boden, 1 Holzwand, 2 Steinwand, 3 Tür, 4 Palisade, 5 Werkbank)
+                        vor die Figur setzen; --debug-defense 4 gibt je 50 Holz, Stein, Erz und Gold
 --studio                dort nur das Modell vor Weiß (ohne Welt und Leisten); --zoom F näher/weiter
 --frames N              N Frames rendern, beenden (Testmodus, Fehler auf stderr, Exit-Code 2 bei Validation-Fehlern)
 --screenshot DATEI      letzten Frame als BMP     --menu               im Testmodus Menüs zeigen

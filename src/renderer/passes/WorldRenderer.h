@@ -58,7 +58,10 @@ public:
     // Kleinkram der Landschaft (Steine, Farne, Äste, Schilf; PropModels.cpp): ein festes Mesh, beim Laden einmal
     // hochgeladen (wartet auf die GPU), in einem Draw gezeichnet; Pflanzen schwingen im Wind (props.vert)
     void uploadProps(const VulkanContext& ctx, const MeshData& mesh);
-    void recordProps(VkCommandBuffer cmd, bool shadow = false) const;
+    void recordProps(VkCommandBuffer cmd, bool shadow = false) const; // Kleinkram und Bauteile
+    // Bauteile der Verteidigung (models/BuildingModels.h): wie der Kleinkram, aber bei jeder Änderung neu (wartet auf
+    // die GPU – Bauen ist selten genug)
+    void uploadBuildings(const VulkanContext& ctx, const MeshData& mesh);
 
 private:
     void destroyMeshes(VkDevice device);
@@ -74,6 +77,7 @@ private:
     GpuMesh water_;
     GpuMesh waterfalls_;
     GpuMesh props_;
+    GpuMesh buildings_;
     std::vector<WaterSurface> surfaces_; // je Gewässer Kugel und Spiegel
 
     DynamicBuffer dynamicVertices_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};

@@ -455,6 +455,38 @@ bool WorldStore::saveResources(const std::vector<ResourceField::Taken>& taken, s
                            error);
 }
 
+std::vector<Piece> WorldStore::loadBuildings() const {
+    std::vector<Piece> pieces;
+    KeyValues v;
+    if (!readKeyValues(info_.dir / "buildings.txt", v)) return pieces;
+    std::istringstream in(v["pieces"]); // "art,i,j,richtung,haltbarkeit" je Teil
+    for (std::string token; in >> token && pieces.size() < (size_t)kMaxPieces;) {
+        int kind = 0, i = 0, j = 0, dir = 0, health = 0;
+        if (std::sscanf(token.c_str(), "%d,%d,%d,%d,%d", &kind, &i, &j, &dir, &health) != 5) continue;
+        if (kind < 0 || kind >= kPieceKinds || std::abs(i) > 1000 || std::abs(j) > 1000) continue;
+        Piece p;
+        p.id = (uint16_t)(pieces.size() + 1);
+        p.kind = (PieceKind)kind;
+        p.i = (int16_t)i;
+        p.j = (int16_t)j;
+        p.dir = (uint8_t)(dir & 3);
+        p.health = (uint16_t)std::clamp(health, pieceDef(p.kind).maxHealth > 0 ? 1 : 0, pieceDef(p.kind).maxHealth);
+        pieces.push_back(p);
+    }
+    return pieces;
+}
+
+bool WorldStore::saveBuildings(std::span<const Piece> pieces, std::string& error) const {
+    std::string list;
+    for (const Piece& p : pieces)
+        list += std::format("{}{},{},{},{},{}", list.empty() ? "" : " ", (int)p.kind, p.i, p.j, (int)p.dir, p.health);
+    return writeFileAtomic(info_.dir / "buildings.txt",
+                           std::format("# best3dgame Bauteile: Art (0 Boden, 1 Holzwand, 2 Steinwand, 3 Tuer, 4 Palisade, "
+                                       "5 Werkbank), Feld i/j (2 m), Richtung, Haltbarkeit\npieces={}\n",
+                                       list),
+                           error);
+}
+
 bool WorldStore::saveForest(const std::vector<Forest::FelledTree>& felled, size_t treeCount, std::string& error) const {
     std::string list;
     for (const Forest::FelledTree& f : felled) list += std::format("{}{}:{:.0f}", list.empty() ? "" : " ", f.tree, f.regrowIn);

@@ -88,6 +88,22 @@ bool PlayerInventory::craftRecipe(uint8_t index) {
     return true;
 }
 
+bool PlayerInventory::build(uint8_t kind, int i, int j, int dir) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++,
+                        .kind = InventoryAction::Kind::Build,
+                        .to = (uint8_t)(kind | (dir & 3) << 4),
+                        .posX = (int16_t)i,
+                        .posZ = (int16_t)j});
+    return true;
+}
+
+bool PlayerInventory::removePiece(uint16_t id) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::RemovePiece, .tree = id});
+    return true;
+}
+
 bool PlayerInventory::debugNpcs(bool paused) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
     pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::DebugNpcs, .to = (uint8_t)paused});

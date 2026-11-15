@@ -125,6 +125,9 @@ set(COMMON_SOURCES
   src/rules/Faction.h
   src/rules/NpcAi.cpp
   src/rules/Defense.cpp
+  src/rules/Resources.cpp
+  src/rules/Crafting.cpp
+  src/rules/Building.cpp
   src/rules/NpcAi.h
   src/world/Forest.cpp
   src/world/Forest.h
@@ -286,6 +289,7 @@ set(SOURCES
   src/models/PlayerModel.cpp
   src/models/PropModels.cpp
   src/models/MonsterModel.cpp
+  src/models/BuildingModels.cpp
   src/models/ModelKit.cpp
   src/models/ModelKit.h
   src/models/SproutModel.cpp

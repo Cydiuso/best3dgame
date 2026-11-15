@@ -73,6 +73,26 @@ void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles) {
         feet.x += dx / dist * (minDist - dist);
         feet.z += dz / dist * (minDist - dist);
     }
+    // Bauteile: aus dem Kasten (um den Körperradius vergrößert) auf dem kürzesten Weg hinaus
+    for (const BoxCollider& box : obstacles.boxes) {
+        if ((box.door && obstacles.throughDoors) || feet.y + kBodyHeight <= box.bottom || feet.y >= box.top) continue;
+        const float cx = std::clamp(feet.x, box.minX, box.maxX), cz = std::clamp(feet.z, box.minZ, box.maxZ);
+        const float dx = feet.x - cx, dz = feet.z - cz, distSq = dx * dx + dz * dz;
+        if (distSq >= kRadius * kRadius) continue;
+        if (distSq > 1e-8f) { // außerhalb, aber zu nah: von der nächsten Stelle wegschieben
+            const float dist = std::sqrt(distSq);
+            feet.x = cx + dx / dist * kRadius;
+            feet.z = cz + dz / dist * kRadius;
+            continue;
+        }
+        // Mitten drin: zur nächsten Seite hinaus
+        const float left = feet.x - box.minX, right = box.maxX - feet.x, front = feet.z - box.minZ, back = box.maxZ - feet.z;
+        const float least = std::min({left, right, front, back});
+        if (least == left) feet.x = box.minX - kRadius;
+        else if (least == right) feet.x = box.maxX + kRadius;
+        else if (least == front) feet.z = box.minZ - kRadius;
+        else feet.z = box.maxZ + kRadius;
+    }
     for (const LogCollider& log : obstacles.logs) {
         float dist = 0;
         const Vec3 p = closestOnLog(log, feet.x, feet.z, dist);
