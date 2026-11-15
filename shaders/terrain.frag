@@ -243,6 +243,18 @@ void main() {
 
     vec3 shadeNormal = normalize(n + tilt);
 
+    // Farbvariation: leichte, großflächige Schwankung von Helligkeit und Wärme (~10 m), damit derselbe Boden nicht
+    // überall gleich aussieht – gemalt, nicht gekachelt
+    float vary = valueNoise(p * 0.11 + 5.0) - 0.5;
+    albedo *= vec3(1.0 + 0.16 * vary, 1.0 + 0.1 * vary, 1.0 - 0.06 * vary);
+
+    // Glanz je Material (Anteil des gespiegelten Lichts): Wiese matt, Waldboden und Erde kaum, Fels etwas, Schlamm
+    // feucht, Schnee leicht schimmernd. Fleckig verteilt (~8 m): mal eine feuchtere, mal eine trockene Stelle.
+    const float kGloss[kMatCount] = float[kMatCount](0.0, 0.03, 0.02, 0.05, 0.035, 0.08, 0.12);
+    float gloss = 0.0;
+    for (int i = 0; i < kMatCount; ++i) gloss += weights[i] * kGloss[i];
+    gloss *= mix(0.3, 1.7, valueNoise(p * 0.13 + 21.0));
+
     // Ohne Raytracing dunkelt die vorberechnete Verdeckung unter den Kronen auch die Sonne ab, mit Raytracing
     // übernimmt das der echte Schatten. Der Schattentest nimmt die glatte Normale (sonst Streifen durch das Relief).
     // Nasser Uferstreifen: der Boden knapp über der Wasserlinie ist feucht – dunkler, satter und glänzend. Oben
@@ -253,9 +265,24 @@ void main() {
         float reach = 0.05 + 0.08 * light.wind.z + 0.05 * valueNoise(p * 1.7); // m über dem Wasser
         wet = 1.0 - smoothstep(reach * 0.5, reach, above);
         albedo *= mix(vec3(1.0), vec3(0.6, 0.57, 0.52), wet); // nass: dunkler, eher wärmer
+        // Darüber ein schmaler Saum feuchter Erde (bis ~0,2 m über dem nassen Rand – das Gelände um den Teich ist flach,
+        // mehr träfe gleich die ganze Wiese): etwas dunkler und matt glänzend
+        float damp = (1.0 - smoothstep(reach, reach + 0.2, above)) * (1.0 - wet);
+        albedo *= mix(1.0, 0.85, damp);
+        gloss = max(gloss, 0.08 * damp);
     }
 
-    vec3 col = lighting(albedo, shadeNormal, vColor.r, sunVisibility(vWorld, n, 0.05));
+    float sunVisible = sunVisibility(vWorld, n, 0.05);
+    vec3 col = lighting(albedo, shadeNormal, vColor.r, sunVisible);
+    if (gloss > 0.002) {
+        // Schwacher Glanz (raue Oberfläche): je glänzender, desto schärfer. Nicht zu breit – flach im Gegenlicht
+        // läge sonst ein milchiger Schimmer über der ganzen Fläche
+        vec3 v = normalize(scene.cameraPosTime.xyz - vWorld);
+        vec3 h = normalize(scene.sunDir.xyz + v);
+        float shininess = mix(20.0, 60.0, clamp(gloss * 6.0, 0.0, 1.0));
+        float spec = pow(max(dot(shadeNormal, h), 0.0), shininess) * (shininess + 8.0) / 25.0;
+        col += kSunColor * spec * gloss * sunVisible * step(0.0, dot(n, scene.sunDir.xyz));
+    }
     if (wet > 0.0) {
         // Glanz: Sonnenlicht und ein Hauch Himmel, gespiegelt an der feuchten (fast glatten) Oberfläche
         vec3 v = normalize(scene.cameraPosTime.xyz - vWorld);
@@ -263,7 +290,7 @@ void main() {
         vec3 r = reflect(-v, wetNormal);
         float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(wetNormal, v), 0.0), 5.0);
         vec3 shine = kSunColor * pow(max(dot(r, scene.sunDir.xyz), 0.0), 80.0) * 1.2
-                   * sunVisibility(vWorld, n, 0.05) + skyColor(r) * fresnel * 0.12;
+                   * sunVisible + skyColor(r) * fresnel * 0.12;
         col += shine * wet * wet;
     }
     outColor = vec4(finalColor(col, vWorld), 1.0);
