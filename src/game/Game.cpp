@@ -135,8 +135,11 @@ int Game::run(const GameOptions& options) {
     showAmbience_ = options.ambience;
     waterView_ = std::clamp(options.waterView, 0, 4);
     renderer_.setWaterView(waterView_);
-    // Gleich im gespeicherten Anzeigemodus öffnen; Testläufe bleiben im Fenster
-    window_.create("best3dgame", 1280, 720, options.maxFrames == 0 ? displayMode_ : DisplayMode::Windowed);
+    // Erst im Fenster öffnen und laden; den gespeicherten Anzeigemodus setzt die Hauptschleife, sobald sie läuft
+    // (applyDisplayModeIn_). Unter Wayland (KDE) nahm der Fenstermanager ein Vollbild, das während des Ladens
+    // angefordert wurde, wieder zurück – das Spiel antwortete in der Zeit nicht. Testläufe bleiben im Fenster
+    window_.create("best3dgame", 1280, 720);
+    if (options.maxFrames == 0) applyDisplayModeIn_ = 3;
     if (options.msaa > 0) msaa_ = options.msaa;
     if (options.shadows >= 0) shadows_ = shadowModeFromSetting(options.shadows);
     if (options.reflections >= 0) reflections_ = (Reflections)std::clamp(options.reflections, 0, 2);
@@ -215,6 +218,7 @@ int Game::run(const GameOptions& options) {
     } else if (options.maxFrames > 0 && (!options.showMenu || pausePage)) startLocal();
 
     while (window_.processMessages()) {
+        if (applyDisplayModeIn_ > 0 && --applyDisplayModeIn_ == 0) window_.setDisplayMode(displayMode_);
         const bool minimized = window_.isMinimized();
         if (minimized && net_.status() == NetClient::Status::Idle) {
             window_.waitForMessages(); // nichts zu tun

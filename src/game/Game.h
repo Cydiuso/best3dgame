@@ -381,6 +381,7 @@ private:
     CloudQuality        cloudQuality_ = CloudQuality::Medium; // Detailstufe der Wolken
     LightShafts         shafts_ = LightShafts::Simple;        // Lichtstrahlen durch Bäume und Wolken
     DisplayMode         displayMode_ = DisplayMode::Windowed;
+    int                 applyDisplayModeIn_ = 0; // Bilder, bis der gespeicherte Anzeigemodus gesetzt wird (Start)
     bool                vsync_ = true;
     int                 maxFps_ = 0;          // 0 = unbegrenzt
     int                 optionsTab_ = 0;      // Optionen: 0 Grafik, 1 Anzeige, 2 Ton, 3 Steuerung

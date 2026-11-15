@@ -18,7 +18,7 @@ static std::wstring widen(const char* utf8) {
     return w;
 }
 
-void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, DisplayMode mode) {
+void Window::create(const char* titleUtf8, int clientWidth, int clientHeight) {
     const std::wstring title = widen(titleUtf8);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     hinstance_ = GetModuleHandleW(nullptr);
@@ -47,7 +47,6 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, Di
     if (!RegisterRawInputDevices(&rid, 1, sizeof rid)) fatal("RegisterRawInputDevices fehlgeschlagen.");
 
     ShowWindow(hwnd_, SW_SHOW);
-    setDisplayMode(mode);
 }
 
 void Window::destroy() {

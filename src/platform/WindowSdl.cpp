@@ -65,7 +65,7 @@ char32_t nextCodepoint(const char*& p) {
 
 } // namespace
 
-void Window::create(const char* title, int clientWidth, int clientHeight, DisplayMode mode) {
+void Window::create(const char* title, int clientWidth, int clientHeight) {
     // Unbeschleunigte relative Mausbewegung (wie Raw Input unter Windows)
     SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "0");
     SDL_SetHint(SDL_HINT_APP_ID, "best3dgame");
@@ -75,10 +75,6 @@ void Window::create(const char* title, int clientWidth, int clientHeight, Displa
     window_ = SDL_CreateWindow(title, clientWidth, clientHeight,
                                SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window_) fatal("Fenster konnte nicht erzeugt werden: {}", SDL_GetError());
-    // Vollbild erst, wenn das Fenster zum ersten Mal gezeichnet werden soll (SDL_EVENT_WINDOW_EXPOSED): erst dann weiß
-    // SDL, auf welchen Monitor der Fenstermanager es gesetzt hat. Vorher ginge der Wunsch an den Hauptmonitor – unter
-    // Wayland (KDE, mehrere Monitore, Start aus der Konsole auf dem anderen) blieb das Fenster dann im Fenstermodus
-    startMode_ = mode;
     // Texteingabe nur bei Bedarf (requestTextInput), sonst schluckt eine Eingabemethode die Tasten
     SDL_StopTextInput(window_);
 }
@@ -107,8 +103,30 @@ bool Window::processMessages() {
 
     SDL_Event event;
     while (SDL_PollEvent(&event)) handleEvent(&event);
+    checkFullscreen();
     input_.beginFrame();
     return !closeRequested_;
+}
+
+// Vollbild prüfen: KDE (Wayland) nimmt es manchmal kurz danach wieder zurück (beim ersten Platzieren des Fensters),
+// SDL meldet es trotzdem als erfüllt – dann bliebe das Fenster klein. Daher nach dem Wechsel ein paar Sekunden lang
+// die Größe mit dem Monitor vergleichen und notfalls aus- und wieder einschalten (höchstens dreimal)
+void Window::checkFullscreen() {
+    if (displayMode_ == DisplayMode::Windowed || fullscreenChecks_ <= 0 || --fullscreenCheckIn_ > 0) return;
+    --fullscreenChecks_;
+    fullscreenCheckIn_ = 30; // Bilder bis zur nächsten Prüfung
+    int w = 0, h = 0;
+    SDL_GetWindowSize(window_, &w, &h);
+    SDL_Rect bounds{};
+    if (!SDL_GetDisplayBounds(SDL_GetDisplayForWindow(window_), &bounds) || (w >= bounds.w && h >= bounds.h)) return;
+    if (fullscreenTries_ >= 3) return;
+    ++fullscreenTries_;
+    logInfo("Vollbild nicht übernommen ({}x{} statt {}x{}), neuer Versuch", w, h, bounds.w, bounds.h);
+    SDL_SetWindowFullscreen(window_, false);
+    SDL_SyncWindow(window_);
+    SDL_SetWindowFullscreen(window_, true);
+    SDL_SyncWindow(window_);
+    resized_ = true;
 }
 
 void Window::waitForMessages() const { SDL_WaitEvent(nullptr); }
@@ -128,6 +146,9 @@ void Window::setDisplayMode(DisplayMode mode) {
     }
     SDL_SyncWindow(window_);
     resized_ = true;
+    fullscreenTries_ = 0;
+    fullscreenChecks_ = 8;   // ~4 s lang prüfen (checkFullscreen)
+    fullscreenCheckIn_ = 20;
 }
 
 void Window::setTitle(const char* title) { SDL_SetWindowTitle(window_, title); }
@@ -222,13 +243,6 @@ void Window::handleEvent(const void* e) {
     case SDL_EVENT_WINDOW_MINIMIZED:
         minimized_ = true;
         resized_ = true;
-        break;
-    case SDL_EVENT_WINDOW_EXPOSED:
-        if (startMode_) { // gespeicherter Anzeigemodus beim Start (siehe create)
-            const DisplayMode mode = *startMode_;
-            startMode_.reset();
-            setDisplayMode(mode);
-        }
         break;
     case SDL_EVENT_WINDOW_RESTORED:
     case SDL_EVENT_WINDOW_MAXIMIZED:

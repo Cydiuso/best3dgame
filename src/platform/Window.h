@@ -1,7 +1,5 @@
 #pragma once
 
-#include <optional>
-
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
@@ -31,9 +29,7 @@ public:
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
 
-    // mode: im gespeicherten Anzeigemodus öffnen (Linux/SDL: sobald das Fenster zum ersten Mal gezeichnet wird – dann
-    // steht fest, auf welchem Monitor es liegt)
-    void create(const char* title, int clientWidth, int clientHeight, DisplayMode mode = DisplayMode::Windowed);
+    void create(const char* title, int clientWidth, int clientHeight);
     void destroy();
 
     // Verarbeitet anstehende Nachrichten und startet einen neuen Eingabe-Frame.
@@ -89,6 +85,7 @@ private:
     RECT      windowedRect_{}; // Lage im Fenstermodus (zum Zurückkehren aus dem Vollbild)
 #else
     void handleEvent(const void* event); // SDL_Event
+    void checkFullscreen();              // Vollbild übernommen? Sonst erneut anfordern
 
     SDL_Window* window_ = nullptr;
     bool        textInputActive_ = false;
@@ -98,6 +95,8 @@ private:
     bool      minimized_ = false;
     bool      resized_ = false;
     DisplayMode displayMode_ = DisplayMode::Windowed;
-    std::optional<DisplayMode> startMode_; // SDL: beim ersten Zeichnen anwenden (siehe create)
+    int       fullscreenTries_ = 0;    // SDL: Versuche, ein nicht übernommenes Vollbild nachzuholen (checkFullscreen)
+    int       fullscreenChecks_ = 0;   // so viele Prüfungen stehen noch aus
+    int       fullscreenCheckIn_ = 0;  // Bilder bis zur nächsten Prüfung
     Input     input_;
 };
