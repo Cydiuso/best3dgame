@@ -148,8 +148,11 @@ TerrainData Terrain::buildRenderData(const OcclusionMap& occlusion) const {
             // Uferschlamm: schmaler Streifen knapp über und unter dem Wasserspiegel
             // (das eingeebnete Umland liegt kWaterBelowGround höher und bleibt Gras)
             float shore = 0.0f;
+            // Nur nahe der Uferlinie: liegt der Teich auf einer Kuppe, fällt das Umland außen unter den Wasserspiegel –
+            // das ist trockener Hang, kein Ufer
             if (pond_.distanceTo(x, z) < pond_.maxRadius() + 8.0f)
-                shore = smoothstep(pond_.waterLevel + 0.28f, pond_.waterLevel + 0.02f, h);
+                shore = smoothstep(pond_.waterLevel + 0.28f, pond_.waterLevel + 0.02f, h) *
+                        (1.0f - smoothstep(1.5f, 3.5f, shoreDistance(x, z)));
             else if (!water_.empty()) // Seen und Flüsse ebenso
                 if (const float level = water_.levelAt(x, z); level != WaterSystem::kNoWater)
                     shore = smoothstep(level + 0.28f, level + 0.02f, h);

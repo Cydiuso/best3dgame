@@ -384,14 +384,18 @@ void main() {
     // Nasser Uferstreifen: der Boden knapp über der Wasserlinie ist feucht – dunkler, satter und glänzend. Oben
     // ausgefranst; bei Wind reicht er höher (die Wellen schwappen weiter hinauf). Unter Wasser ist alles nass.
     float wet = 0.0;
-    if (light.pond.w > 0.0 && distance(p, light.pond.xz) < light.pond.w + 3.0) {
+    // Nur, wo das Gitter Ufer meldet (vColor.g, nahe der echten Uferlinie): sonst gälte tiefer liegender Hang um einen
+    // Teich auf einer Kuppe als nass
+    float nearShore = smoothstep(0.0, 0.08, vColor.g);
+    if (light.pond.w > 0.0 && nearShore > 0.0 && distance(p, light.pond.xz) < light.pond.w + 3.0) {
         float above = height - light.pond.y;
         float reach = 0.05 + 0.08 * light.wind.z + 0.05 * valueNoise(p * 1.7); // m über dem Wasser
-        wet = 1.0 - smoothstep(reach * 0.5, reach, above);
+        wet = (1.0 - smoothstep(reach * 0.5, reach, above)) * nearShore;
         albedo *= mix(vec3(1.0), vec3(0.6, 0.57, 0.52), wet); // nass: dunkler, eher wärmer
         // Darüber ein schmaler Saum feuchter Erde (bis ~0,2 m über dem nassen Rand – das Gelände um den Teich ist flach,
         // mehr träfe gleich die ganze Wiese): etwas dunkler und matt glänzend
-        float damp = (1.0 - smoothstep(reach, reach + 0.2, above)) * (1.0 - wet);
+        // (unter 0,3 m: das eingeebnete Umland liegt 0,35 m über dem Wasser und bleibt trocken)
+        float damp = (1.0 - smoothstep(reach, min(reach + 0.2, 0.3), above)) * (1.0 - wet) * nearShore;
         albedo *= mix(1.0, 0.85, damp);
         gloss = max(gloss, 0.08 * damp);
     }
