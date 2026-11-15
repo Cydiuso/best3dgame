@@ -111,6 +111,13 @@ void appendMonsterModel(MeshData& mesh, const MonsterPose& pose) {
             const float k = (t - downStart) / kDown;
             swingArm = kRaised + (kFront - kRaised) * k * k; // beschleunigt nach unten
             swingLean = -0.18f + 0.4f * k;
+        } else if (pose.missed) {
+            // Ins Leere: der Schwung reißt den Arm weiter nach unten bis neben das Bein, er kippt nach vorn nach
+            constexpr float kThrough = -0.5f;
+            const float through = smoothstep(kMonsterStrikeAt, kMonsterStrikeAt + 0.18f, t);
+            const float back = smoothstep(kMonsterStrikeAt + 0.3f, kMonsterAttackSeconds, t);
+            swingArm = (kFront + (kThrough - kFront) * through) * (1.0f - back);
+            swingLean = (0.22f + 0.15f * through) * (1.0f - back);
         } else {
             const float back = smoothstep(kMonsterStrikeAt + 0.1f, kMonsterAttackSeconds, t);
             swingArm = kFront * (1.0f - back);

@@ -20,6 +20,7 @@ struct MonsterPose {
     float       walk = 0;    // Schrittzyklus (Bogenmaß)
     float       move = 0;    // 0 steht .. 1 geht (geglättet)
     float       attack = -1; // s seit Beginn eines Hiebs, < 0: keiner
+    bool        missed = false; // Hieb ging ins Leere: der Arm schwingt nach unten durch
     float       hurt = -1;   // s seit einem Treffer, < 0: keiner
     float       death = -1;  // s seit dem Tod, < 0: lebt
     float       time = 0;    // s, Atmen und Wiegen der Zweige

@@ -113,4 +113,5 @@ struct MonsterView {
     uint16_t    health = 0, maxHealth = 1;
     uint8_t     swings = 0;  // zählt die Hiebe (Animation)
     bool        moving = false;
+    bool        missed = false; // letzter Hieb ging ins Leere (der Arm schwingt dann weiter durch)
 };

@@ -336,7 +336,10 @@ void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon) {
             .time = t,
             .look = look,
         };
-        if (animation == Animation::Chop) pose.attack = std::fmod(t, kMonsterAttackSeconds + 0.6f);
+        if (animation == Animation::Chop) { // abwechselnd Treffer und Hieb ins Leere
+            pose.attack = std::fmod(t, kMonsterAttackSeconds + 0.6f);
+            pose.missed = (int)(t / (kMonsterAttackSeconds + 0.6f)) % 2 == 1;
+        }
         if (animation == Animation::Hurt) pose.hurt = std::fmod(t, 1.0f);
         if (animation == Animation::Death) pose.death = std::fmod(t, 3.5f);
         appendMonsterModel(mesh, pose);

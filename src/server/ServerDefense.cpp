@@ -629,6 +629,7 @@ void Server::updateMonsters(double now) {
             m.strikePlayer = player;
             m.strikePiece = piece;
             m.strikeNexus = nexusTarget;
+            m.missed = false;
             m.brain.swingCooldown = def.swingSeconds;
             ++m.swings;
         };
@@ -659,6 +660,7 @@ bool Server::finishStrike(Monster& m, double now) {
     m.strikeIn = -1;
     const MonsterDef& def = monsterDef(m.kind);
     if (m.strikePlayer >= 0) {
+        m.missed = true; // bis ein Treffer feststeht
         Client& target = clients_[(size_t)m.strikePlayer];
         const Vec3 d{target.state.feet.x - m.state.feet.x, 0, target.state.feet.z - m.state.feet.z};
         const float off = std::abs(std::remainder(std::atan2(d.x, -d.z) - m.strikeYaw, 2.0f * kPi));
@@ -666,6 +668,7 @@ bool Server::finishStrike(Monster& m, double now) {
         if (target.active && target.life.vulnerable(now) && aimed &&
             inAttackRange(m.state.feet, target.state.feet, 0.3f) &&
             !attackBlocked(boxes_, m.state.feet, target.state.feet)) { // nicht durch Wände
+            m.missed = false;
             const int armor = equipmentStats(target.inventory.equipment()).armor;
             if (applyHit(target.life, damageAfterArmor(m.damage, armor), kMonsterAttacker, now)) {
                 target.life.respawnAt = now + kDefenseRespawnSeconds;
@@ -743,7 +746,8 @@ void Server::sendMonsters() {
                                 .health = (uint16_t)std::max(0, m.life.health),
                                 .maxHealth = (uint16_t)std::max(1, m.maxHealth),
                                 .swings = m.swings,
-                                .moving = m.moving});
+                                .moving = m.moving,
+                                .missed = m.missed});
     }
     monstersShown_ = !msg.monsters.empty();
     sendToAll(msg);

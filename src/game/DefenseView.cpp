@@ -90,6 +90,7 @@ void DefenseView::onMonsters(const MonstersMsg& msg) {
         m.seen = true;
         m.maxHealth = v.maxHealth;
         m.moving = v.moving;
+        m.pose.missed = v.missed;
         // Ereignisse: Treffer und Tod am Leben, Hieb am Zähler
         if (v.health < m.health) {
             events_.push_back({v.health == 0 ? Event::Kind::Died : Event::Kind::Hurt, v.id, v.feet, m.health - v.health});

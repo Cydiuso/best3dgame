@@ -436,7 +436,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 for (size_t i = 0; i < count; ++i) {
                     const MonsterView& v = m.monsters[i];
                     w.u16(v.id);
-                    w.u8((uint8_t)v.kind | (v.moving ? 0x80 : 0));
+                    w.u8((uint8_t)v.kind | (v.moving ? 0x80 : 0) | (v.missed ? 0x40 : 0));
                     w.f32(v.feet.x);
                     w.f32(v.feet.y);
                     w.f32(v.feet.z);
@@ -715,8 +715,9 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         for (MonsterView& v : m.monsters) {
             v.id = r.u16();
             const uint8_t kind = r.u8();
-            v.kind = (MonsterKind)(kind & 0x7F);
+            v.kind = (MonsterKind)(kind & 0x3F);
             v.moving = (kind & 0x80) != 0;
+            v.missed = (kind & 0x40) != 0;
             v.feet.x = r.f32();
             v.feet.y = r.f32();
             v.feet.z = r.f32();

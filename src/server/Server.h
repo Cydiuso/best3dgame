@@ -119,6 +119,7 @@ private:
         int         strikePlayer = -1;
         uint16_t    strikePiece = 0;
         bool        strikeNexus = false;
+        bool        missed = false; // letzter Hieb ging ins Leere (Clients: Arm schwingt durch)
     };
     bool finishStrike(Monster& m, double now); // Hieb trifft (oder geht ins Leere); true, wenn der Nexus fiel
     static constexpr float kMonsterGap = 0.35f; // m Luft zwischen zwei Gegnern (zum Körperradius dazu)
