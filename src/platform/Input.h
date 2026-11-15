@@ -9,7 +9,7 @@
 class Input {
 public:
     // Windows Virtual-Key-Code, z. B. 'W', VK_SPACE, VK_SHIFT
-    bool isKeyDown(int virtualKey) const { return captured_ && keys_[virtualKey & 0xFF]; }
+    bool isKeyDown(int virtualKey) const { return captured_ && passes(virtualKey) && keys_[virtualKey & 0xFF]; }
     bool isMouseCaptured() const { return captured_; }
 
     // Mausbewegung im aktuellen Frame (Raw Input, unbeschleunigt)
@@ -18,16 +18,26 @@ public:
 
     // --- Menüs ---
     // Taste wurde in diesem Frame gedrückt (inkl. Tastenwiederholung)
-    bool wasKeyPressed(int virtualKey) const { return framePressed_[virtualKey & 0xFF]; }
-    bool isKeyHeld(int virtualKey) const { return keys_[virtualKey & 0xFF]; } // auch ohne gefangene Maus
-    bool wasMouseClicked() const { return frameClicked_; }   // linke Taste gedrückt
-    bool wasMouseReleased() const { return frameReleased_; } // linke Taste losgelassen
-    bool isMouseDown() const { return mouseDown_; }          // linke Taste gehalten
-    bool wasRightClicked() const { return frameRightClicked_; }
+    bool wasKeyPressed(int virtualKey) const { return passes(virtualKey) && framePressed_[virtualKey & 0xFF]; }
+    bool isKeyHeld(int virtualKey) const { return passes(virtualKey) && keys_[virtualKey & 0xFF]; } // auch ohne Fang
+    bool wasMouseClicked() const { return !textMode_ && frameClicked_; }   // linke Taste gedrückt
+    bool wasMouseReleased() const { return frameReleased_; }               // linke Taste losgelassen
+    bool isMouseDown() const { return !textMode_ && mouseDown_; }          // linke Taste gehalten
+    bool wasRightClicked() const { return !textMode_ && frameRightClicked_; }
+
+    // Textmodus (Chat im Spiel): Tasten und Klicks gehen nur an das Eingabefeld – das Spiel sieht nur Enter, Esc und
+    // die Rücktaste (sonst liefe man beim Tippen von "W" los). Getippter Text kommt über typedText
+    void setTextMode(bool on) { textMode_ = on; }
+    bool textMode() const { return textMode_; }
     float mouseX() const { return mouseX_; } // Pixel im Fenster
     float mouseY() const { return mouseY_; }
     // In diesem Frame getippter Text (UTF-8, ohne Steuerzeichen)
     const std::string& typedText() const { return frameText_; }
+
+    bool passes(int virtualKey) const {
+        const int k = virtualKey & 0xFF;
+        return !textMode_ || k == 0x0D || k == 0x1B || k == 0x08 || k == 0x11; // Enter, Esc, Rücktaste, Strg
+    }
 
     // --- vom Fenster aufgerufen ---
     void beginFrame() {
@@ -97,6 +107,7 @@ private:
     std::array<bool, 256> keys_{};
     std::array<bool, 256> pendingPressed_{}, framePressed_{};
     bool        captured_ = false;
+    bool        textMode_ = false;
     float       pendingDx_ = 0, pendingDy_ = 0;
     float       frameDx_ = 0, frameDy_ = 0;
     float       mouseX_ = -1, mouseY_ = -1;

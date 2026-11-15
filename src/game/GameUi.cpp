@@ -593,6 +593,7 @@ void Game::drawOptionsPage(const MenuArea& a) {
             {"1 - 6", "Schnellleiste: Gegenstand anlegen"},
             {"C", "Charakter und Tasche"},
             {"Tab", "Spielerliste (online)"},
+            {"Enter", "Chat (online) - \"/ki TEXT\" an die KI des Hosts"},
             {"Esc", "Menü"},
             {"Verteidigung", ""},
             {"E", "Äste und Steine aufheben"},
@@ -1221,6 +1222,8 @@ void Game::drawHud(const Camera& camera) {
     if (ownDead()) drawDeathScreen(uiScale()); // großer Hinweis, wie ein Menü
 
     drawNotices(noticesBottom);
+    if (character_.blend() < 0.5f) // über den Meldungen
+        drawChat(s, noticesBottom - (Overlay::lineHeight(s) + 6 * s) * (float)notices_.size() - 8 * s);
     if (buildMode_ && inGameView()) drawBuildHud(s);
     if (mode_ == Mode::Online && window_.input().isKeyDown(VK_TAB) && !buildMode_) drawPlayerList();
 }

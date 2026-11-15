@@ -1,6 +1,8 @@
 #pragma once
 
 #include <atomic>
+#include <deque>
+#include <span>
 #include <map>
 #include <cstdint>
 #include <memory>
@@ -77,6 +79,7 @@ private:
         double      joinedAt = 0;
         Inventory   inventory;
         uint32_t    lastAction = 0;     // zuletzt verarbeitete Aktion
+        uint32_t    lastChatSeq = 0;    // zuletzt angekommene Chatzeile
         uint32_t    inventoryRevision = 0;
         uint32_t    inventoryGrants = 0; // Änderungen durch den Server (Holz)
         bool        inventoryDirty = false; // Inventory-Nachricht im nächsten Tick schicken
@@ -110,7 +113,33 @@ private:
         Vec3        knock;          // Rückstoß nach einem Treffer (m/s, klingt ab)
     };
     static constexpr float kMonsterGap = 0.35f; // m Luft zwischen zwei Gegnern (zum Körperradius dazu)
-    bool nearBox(const Vec3& p, float distance) const; // ein Bauteil näher als distance (waagrecht)
+    bool nearBox(const Vec3& p, float distance) const;
+    void spawnMonsterAt(float x, float z, double now); // mit den Werten von wave_
+
+    // Chat und KI (ServerChat.cpp): Zeilen der Spieler an alle; "/ki TEXT" kommt zusätzlich in kiQueue_, die der
+    // MCP-Server des Hosts (tools/mcp) über Admin-Pakete abholt. Admin-Pakete beginnen mit "B3DKI " und werden nur von
+    // diesem Rechner angenommen (127.0.0.1 bzw. ::1) – andere Spieler können so keine Befehle schicken
+    struct KiRequest {
+        uint32_t    id;
+        uint8_t     player;
+        std::string name, text;
+    };
+    void handleChat(Client& client, const ChatSendMsg& msg, double now);
+    void addChatLine(ChatLine::Kind kind, std::string from, std::string text, double now);
+    void sendChat(double now);
+    bool handleAdminPacket(const NetAddress& from, const NetAddress& local, std::span<const uint8_t> packet, double now);
+    std::string adminCommand(const std::string& command, std::string args, double now);
+    std::string adminStateJson() const;
+    Client*     clientById(int id);
+    std::vector<ChatLine>  chat_;              // die letzten Zeilen
+    uint32_t               nextChatId_ = 1;
+    double                 chatActiveUntil_ = 0; // bis dahin wird der Chat wiederholt verschickt
+    bool                   chatDirty_ = false;
+    std::deque<KiRequest>  kiQueue_;
+    uint32_t               nextKiId_ = 1;
+    double                 kiThinkingUntil_ = 0; // die KI arbeitet an einem Wunsch ("KI überlegt" im Chat)
+    bool                   kiThinkingSent_ = false;
+    double                 kiPolledAt_ = -100;  // zuletzt hat der MCP-Server nachgefragt (sonst: Hinweis im Chat) // ein Bauteil näher als distance (waagrecht)
     Vec3 spreadOut(const Monster& m, const Vec3& next, double now) const; // Gruppe verteilen (Wegziel anpassen)
 
     void receivePackets(double now);

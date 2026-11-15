@@ -1,0 +1,41 @@
+# KI im Spiel-Chat (MCP-Server)
+
+Spieler schreiben im Chat (Enter) `/ki TEXT`, z. B. `/ki spawn zwei Gegner vor mir`, `/ki töte alle`,
+`/ki starte das Level neu`. Alle auf dem Server sehen die Zeile. Die KI des **Hosts** – seine Claude-Code-Sitzung –
+holt den Wunsch über diesen MCP-Server ab, führt ihn aus und antwortet im Chat. Solange sie arbeitet, zeigt der Chat
+bei allen „KI überlegt ...“. Es entstehen keine zusätzlichen Kosten (kein API-Schlüssel, es arbeitet die Sitzung des
+Hosts).
+
+## Benutzen (Host)
+
+1. Spiel hosten (Mehrspieler → Spiel hosten, auch das Einzelspiel im Verteidigungsmodus) oder `best3dgame_server`
+   auf diesem Rechner starten.
+2. Im Projektordner `claude` starten. Die `.mcp.json` dort meldet den Server `best3dgame` an (beim ersten Mal
+   bestätigen). Ohne Projektordner: `claude mcp add best3dgame -- node /pfad/zu/tools/mcp/server.mjs`.
+3. `/spiel-ki` eingeben: Claude wartet dann in einer Schleife auf `/ki`-Nachrichten und arbeitet sie ab.
+   Mit Esc unterbrechen.
+
+Der MCP-Server sucht den Spielserver auf 127.0.0.1, Ports 8172–8191 (fest: Umgebungsvariable `B3D_PORT`).
+
+## Werkzeuge
+
+| Werkzeug | Wirkung |
+|---|---|
+| `warte_auf_ki_nachricht` | wartet auf `/ki`-Wünsche (mit Spieler, `spieler_id`, Position, Blickrichtung) |
+| `chat_antworten` | Antwort in den Chat (`fertig: false` lässt „KI überlegt“ stehen) |
+| `spielzustand` | Modus, Uhrzeit, Spieler; Verteidigung: Phase, Runde, Nexus, Gegner |
+| `gegner_spawnen` | Verteidigung: Waldwesen vor einem Spieler (Anzahl, Abstand) |
+| `alle_gegner_toeten` | alle Waldwesen bzw. den NPC besiegen |
+| `level_neu_starten` | Verteidigung von vorn bzw. alle Spieler zurück ins Lager |
+| `naechste_phase` | Verteidigung: Angriff starten bzw. beenden |
+| `spieler_heilen`, `rohstoffe_geben` | für einen Spieler oder alle |
+| `uhrzeit_setzen` | Uhrzeit der Welt (Stunden) |
+
+## Technik
+
+Admin-Pakete über den UDP-Port des Spiels: `B3DKI <Nr> <Befehl> <Argumente>`, Antwort `B3DKI <Nr> <JSON>`
+(`src/server/ServerChat.cpp`). Der Server nimmt sie nur von diesem Rechner an (127.0.0.1 bzw. ::1). Befehle:
+`ping`, `poll`, `state`, `say TEXT`, `sayon TEXT`, `thinking 0|1`, `spawn ANZAHL SPIELER_ID ABSTAND`, `killall`,
+`restart`, `phase`, `heal ID`, `resources ID`, `time STUNDEN` (ID -1 = alle).
+
+Ausprobieren ohne Claude: `printf 'B3DKI 1 state' | nc -u -w1 127.0.0.1 8172`.

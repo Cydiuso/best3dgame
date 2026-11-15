@@ -75,6 +75,9 @@ sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk 
 # heran (6); --debug-defense 1,7 ruft zehn Gegner 40 m vor den Nexus (Verteilung und Kollision der Gruppe prüfen) – die Ausgabe nennt zerstörte Bauteile und das Leben des Nexus (Wegfindung prüfen, ~90 s Echtzeit) Kampf gegen die erste Welle (Dorf liegt bei Seed 1337 um (-292, -39)):
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --world V --verteidigung --ready --pos -245 -36 --view -90 0 --attack --frames 2500 --novsync
 $B/best3dgame_server --world /tmp/vwelt --port 27999 --mode 1 &   # dedizierter Server im Verteidigungsmodus
+# Chat und KI (tools/mcp): --chat TEXT schickt nach dem Verbinden eine Chatzeile, empfangene stehen als "Chat: ..." in
+# der Ausgabe. Admin-Befehle direkt: printf 'B3DKI 1 state' | nc -u -w1 127.0.0.1 27999 (auch spawn/killall/say ...)
+$B/best3dgame --connect 127.0.0.1:27999 --chat "/ki spawn zwei Gegner vor mir" --frames 900
 # NPC: steht vorerst anfangs still (Debug-Schalter, F9); --run-npcs lässt ihn laufen, dann kommt er nach ~20 s aus dem
 # gegnerischen Lager. Ausgabe am Ende nennt sein Leben (lokal genauso ohne --connect)
 $B/best3dgame --frames 3000 --attack --run-npcs   # gegen den NPC kämpfen
@@ -271,9 +274,14 @@ src/server/    Server (60-Hz-Tick, Snapshots 30 Hz; ServerDefense.cpp: Verteidig
                Verteidigung gibt es nur auf dem Server: das Einzelspiel startet dafür einen Server im Spiel, Game::startHosting
                mit solo), WorldStore (Textdateien, atomares Speichern, Sperre; auch der
                Spielstand im Einzelspieler: Game::startLocal/saveLocal, gleiche Welten wie beim Hosten),
-               HostedServer ("Spiel hosten": Server in eigenem Thread im Spiel, Host verbindet über 127.0.0.1)
+               HostedServer ("Spiel hosten": Server in eigenem Thread im Spiel, Host verbindet über 127.0.0.1),
+               ServerChat.cpp (Chat: ChatSendMsg/ChatMsg, die neuesten Zeilen an alle; "/ki"-Warteschlange und
+               Admin-Befehle für tools/mcp, "KI überlegt" im ChatMsg)
 shaders/       GLSL; common.glsl (Push-Constants = SceneConstants.h, Set 0 = FrameLight: Licht des Frames),
                shadow.glsl (Set 1: -DRAY_SHADOWS bzw. -DMAP_SHADOWS), water.frag Set 2 = SceneCopy
+tools/mcp/     MCP-Server (Node, ohne Pakete) für die KI im Spiel-Chat: "/ki TEXT" der Spieler -> Server-Warteschlange ->
+               Claude Code des Hosts (.mcp.json, Befehl /spiel-ki) -> Werkzeuge (Gegner spawnen, alle töten, Partie neu, ...)
+               über Admin-Pakete "B3DKI ..." auf dem Spielport, nur von Loopback (server/ServerChat.cpp); README dort
 tools/server-ui/  Web-Oberfläche für best3dgame_server: server.mjs (Node, ohne Pakete; startet den Server, steuert ihn
                über seine Konsole, liest Spieler aus seinen Logzeilen), src/ (React, Vite). Nicht Teil des CMake-Builds.
 ```

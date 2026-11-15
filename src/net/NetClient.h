@@ -34,6 +34,11 @@ public:
     // (ältere als Wiederholung, falls Pakete verloren gingen)
     void sendInput(const std::deque<PlayerCommand>& pending, const std::deque<InventoryAction>& actions, double now);
 
+    // Chatzeile schicken (der Aufrufer wiederholt sie, bis der Server sie bestätigt)
+    void sendChat(const ChatSendMsg& msg) const {
+        if (status_ == Status::Connected) send(msg);
+    }
+
     Status             status() const { return status_; }
     const std::string& error() const { return error_; }
     const std::string& addressText() const { return addressText_; }

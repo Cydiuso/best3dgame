@@ -82,6 +82,7 @@ struct GameOptions {
     bool        ready = false;      // --ready: in der Verteidigung gleich "bereit" stimmen
     std::vector<int> debugDefense;  // --debug-defense N[,N...]: diese Debug-Befehle der Reihe nach an den Server
     bool        gather = false;     // --gather: alle Sammelstellen in Reichweite aufheben (Tests)
+    std::string chat;               // --chat TEXT: diese Chatzeile nach dem Verbinden schicken (Tests, z. B. "/ki ...")
     int         craft = -1;         // --craft N: Rezept N herstellen, sobald es geht (Tests)
     int         build = -1;         // --build N: einmal Bauteil N vor die Figur setzen (Tests)
     std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
@@ -180,6 +181,26 @@ private:
     void updateDefense(float dt); // Verteidigung: Abstimmung (V), Gegner, Effekte
     void drawDefenseHud(float s, const Camera& camera);
     void drawMinimap(float s);
+    // Chat (GameChat.cpp)
+    struct ChatEntry {
+        ChatLine::Kind kind;
+        std::string    from, text;
+        float          at; // time_ beim Eintreffen (Ausblenden)
+    };
+    void openChat();
+    void closeChat();
+    void resetChat();
+    bool updateChat(); // true: Esc ging an den Chat
+    void onChat(const ChatMsg& msg);
+    void addChatLocal(ChatLine::Kind kind, std::string from, std::string text);
+    void drawChat(float s, float bottom);
+    bool                                        chatOpen_ = false;
+    std::string                                 chatInput_;
+    std::vector<ChatEntry>                      chatLines_;
+    std::vector<std::pair<uint32_t, std::string>> chatPending_; // unbestätigt (Nummer, Text)
+    uint32_t                                    chatSeq_ = 0, lastChatId_ = 0;
+    float                                       chatSentAt_ = -100;
+    bool                                        kiThinking_ = false;
     float drawMaterials(float s);                   // Rohstoffbeutel unten rechts; liefert seine linke Kante
     void drawActionBar(float s, float rightEdge);   // Verteidigung: Aktionen mit Symbol und Taste
     void drawCrafting(float s); // Verteidigung: Rezepte links neben der Charakteransicht

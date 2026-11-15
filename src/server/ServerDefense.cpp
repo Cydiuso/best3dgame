@@ -9,7 +9,6 @@
 
 namespace {
 constexpr float kSpawnInterval = 1.5f;  // s zwischen zwei Gegnern aus dem Dorf
-constexpr float kCorpseSeconds = 2.5f;  // so lange liegt ein besiegter Gegner noch da (Sterbeanimation)
 constexpr int   kDefenseInterval = 30;  // Ticks zwischen zwei DefenseMsg ohne Änderung (2/s)
 constexpr float kHitTolerance = 1.5f;   // m mehr Reichweite als beim Client (wie bei Angriffen auf Spieler)
 } // namespace
@@ -447,7 +446,11 @@ void Server::endAttack(double now) {
 
 void Server::spawnMonster(double now) {
     const float angle = rng_.range(0.0f, 2.0f * kPi), radius = rng_.range(0.0f, 7.0f);
-    Vec3 p{defense_.villageX + std::sin(angle) * radius, 0, defense_.villageZ - std::cos(angle) * radius};
+    spawnMonsterAt(defense_.villageX + std::sin(angle) * radius, defense_.villageZ - std::cos(angle) * radius, now);
+}
+
+void Server::spawnMonsterAt(float x, float z, double now) {
+    Vec3 p{x, 0, z};
     world_.resolveCollision(p, 0.6f);
     Monster m;
     m.id = nextMonsterId_++;
@@ -466,7 +469,7 @@ void Server::spawnMonster(double now) {
 }
 
 void Server::handleHitMonster(Client& client, int id, double now) {
-    if (client.life.health <= 0 || defense_.phase != DefensePhase::Attack) return;
+    if (client.life.health <= 0 || defense_.phase == DefensePhase::Won || defense_.phase == DefensePhase::Lost) return;
     auto it = std::ranges::find_if(monsters_, [&](const Monster& m) { return m.id == id; });
     if (it == monsters_.end() || !it->life.alive()) return;
     Monster& m = *it;
@@ -674,6 +677,7 @@ void Server::updateDefense(double now) {
         if ((defense_.voters > 0 && defense_.ready >= defense_.voters) ||
             (defense_.phase == DefensePhase::Prepare && defense_.secondsLeft == 0))
             beginAttack(now);
+        else if (!monsters_.empty()) updateMonsters(now); // von der KI gerufene Gegner (Chat "/ki") laufen auch jetzt
         break;
     case DefensePhase::Attack:
         defense_.secondsLeft = std::max(0.0f, defense_.secondsLeft - kTickDt);

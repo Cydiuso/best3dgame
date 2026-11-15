@@ -26,6 +26,7 @@ enum class DefensePhase : uint8_t { Setup = 0, Prepare = 1, Attack = 2, Won = 3,
 constexpr int   kNexusHealth = 100;
 constexpr float kNexusRadius = 1.3f;            // m, Fuß des Nexus (Gegner schlagen von dort aus zu)
 constexpr float kAttackSeconds = 600.0f;        // höchstens so lange dauert ein Angriff
+constexpr float kCorpseSeconds = 2.5f;           // so lange liegt ein besiegter Gegner noch da (Sterbeanimation)
 constexpr float kDefenseRespawnSeconds = 10.0f; // Spieler kommen nach so vielen Sekunden wieder
 constexpr float kVillageBeyond = 45.0f;         // m: so weit hinter der Grenze liegt das Gegnerdorf
 constexpr int   kMaxMonsters = 60;              // höchstens so viele Gegner gleichzeitig (Netz, Leistung)

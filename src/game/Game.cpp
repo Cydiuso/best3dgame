@@ -756,6 +756,7 @@ void Game::leaveSession(std::string message, bool isError) {
     host_.stop(); // nach dem Abmelden: speichert und schickt die übrigen Spieler mit einer Meldung weg
     hostSolo_ = false;
     defense_.clear();
+    resetChat();
     remotes_.clear();
     notices_.clear();
     character_.reset();
@@ -889,6 +890,8 @@ void Game::updateNetwork(double now) {
             for (std::string& e : events) notify(std::move(e), UiColor::kAccent);
         } else if (auto* monsters = std::get_if<MonstersMsg>(&message)) {
             if (screen_ == Screen::Playing) defense_.onMonsters(*monsters);
+        } else if (auto* chat = std::get_if<ChatMsg>(&message)) {
+            if (screen_ == Screen::Playing) onChat(*chat);
         } else if (auto* buildings = std::get_if<BuildingsMsg>(&message)) {
             if (screen_ == Screen::Playing) onBuildings(*buildings);
         } else if (auto* res = std::get_if<ResourcesMsg>(&message)) {
@@ -906,6 +909,7 @@ void Game::updateNetwork(double now) {
 void Game::updatePlaying(float dt, double now) {
     const Input& input = window_.input();
     const bool captured = input.isMouseCaptured();
+    const bool chatTookEsc = updateChat(); // Enter: Chat (im Textmodus sieht das Spiel keine anderen Tasten)
 
     // C öffnet/schließt die Charakteransicht. Esc schließt sie (bzw. legt einen gehaltenen Gegenstand
     // zurück), sonst wechselt Esc zwischen Spiel und Pausemenü. Fokusverlust gibt die Maus ebenfalls frei.
@@ -918,7 +922,7 @@ void Game::updatePlaying(float dt, double now) {
         }
     } else if (input.wasKeyPressed('C')) {
         openCharacter();
-    } else if (input.wasKeyPressed(VK_ESCAPE)) {
+    } else if (!chatTookEsc && input.wasKeyPressed(VK_ESCAPE)) {
         if (!captured && debugPanel_) toggleDebugPanel(); // Debug-Leiste zu, weiterspielen
         else if (!captured && pauseOptions_) pauseOptions_ = false; // zurück ins Pausemenü
         else window_.setMouseCaptured(!captured);

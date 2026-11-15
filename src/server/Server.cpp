@@ -91,6 +91,7 @@ void Server::receivePackets(double now) {
     uint8_t buffer[2048];
     NetAddress from, local;
     for (int n; (n = socket_.receive(from, buffer, &local)) >= 0;) {
+        if (handleAdminPacket(from, local, std::span(buffer, (size_t)n), now)) continue; // KI des Hosts (ServerChat.cpp)
         auto message = decodeClientMessage(std::span(buffer, (size_t)n));
         if (!message) continue;
 
@@ -111,6 +112,8 @@ void Server::receivePackets(double now) {
 
         if (auto* input = std::get_if<InputMsg>(&*message)) {
             handleInput(*client, *input, now);
+        } else if (auto* chat = std::get_if<ChatSendMsg>(&*message)) {
+            handleChat(*client, *chat, now);
         } else if (std::holds_alternative<ClientDisconnectMsg>(*message)) {
             dropClient(*client, "hat das Spiel verlassen", false);
         }
@@ -565,6 +568,7 @@ void Server::tick(double now) {
             sendInventory(c);
 
     if (tick_ % kSnapshotInterval == 0) sendSnapshots(now);
+    sendChat(now);
     if (tick_ % kAutosaveInterval == 0) {
         saveAll(now);
         saveForest(now);

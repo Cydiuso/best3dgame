@@ -181,6 +181,7 @@ set(SERVER_SOURCES
   src/server/HostedServer.h
   src/server/Server.cpp
   src/server/ServerDefense.cpp
+  src/server/ServerChat.cpp
   src/server/Server.h
   src/server/WorldStore.cpp
   src/server/WorldStore.h
@@ -277,6 +278,7 @@ set(SOURCES
   src/game/GameAudio.cpp
   src/game/GameAudio.h
   src/game/GameUi.cpp
+  src/game/GameChat.cpp
   src/game/ModelViewer.cpp
   src/game/ModelViewer.h
   src/game/SkyLight.cpp

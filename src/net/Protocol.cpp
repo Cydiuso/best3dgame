@@ -14,6 +14,7 @@ static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount
 static_assert(5 + 12 + 6 + 1 + kMaxPlayers * (1 + 8 * 4 + 1 + 2 + 1 + 2 + 1 + 1) <= kMaxPacketSize);
 static_assert(5 + 64 + 1 + kMaxBeds * 10 <= kMaxPacketSize); // DefenseMsg mit allen Betten
 static_assert(5 + 4 + 3 + kPiecesPerMsg * 9 <= kMaxPacketSize);
+static_assert(5 + 4 + 1 + 1 + kChatLinesPerMsg * (4 + 1 + 1 + kMaxNameBytes + 1 + kMaxChatBytes) <= kMaxPacketSize); // ChatMsg
 static_assert(5 + 4 + 2 * 3 + 2 + kResourcesTakenPerMsg * 2 + 1 + kResourcesDamagedPerMsg * 3 <= kMaxPacketSize);
 static_assert(5 + 4 + 1 + kMonstersPerMsg * (2 + 1 + 12 + 1 + 2 + 2 + 1) <= kMaxPacketSize);
 static_assert(5 + 4 + 2 * 3 + 2 + kForestFelledPerMsg * 2 + 1 + kForestDamagedPerMsg * 3 + 1 + kForestFallsPerMsg * 4 <=
@@ -203,6 +204,11 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                     }
                 }
                 return w.take();
+            } else if constexpr (std::is_same_v<T, ChatSendMsg>) {
+                Writer w(MessageType::ChatSend);
+                w.u32(m.seq);
+                w.str(m.text, kMaxChatBytes);
+                return w.take();
             } else {
                 Writer w(MessageType::ClientDisconnect);
                 return w.take();
@@ -281,6 +287,13 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
     }
     case MessageType::ClientDisconnect:
         return finish<ClientMessage>(r, ClientDisconnectMsg{});
+    case MessageType::ChatSend: {
+        ChatSendMsg m;
+        m.seq = r.u32();
+        m.text = r.str();
+        if (m.text.size() > (size_t)kMaxChatBytes) return std::nullopt;
+        return finish<ClientMessage>(r, std::move(m));
+    }
     default:
         return std::nullopt;
     }
@@ -431,6 +444,20 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u16(v.health);
                     w.u16(v.maxHealth);
                     w.u8(v.swings);
+                }
+                return w.take();
+            } else if constexpr (std::is_same_v<T, ChatMsg>) {
+                Writer w(MessageType::Chat);
+                w.u32(m.ackSeq);
+                w.u8(m.kiThinking ? 1 : 0);
+                const size_t count = std::min<size_t>(m.lines.size(), kChatLinesPerMsg);
+                w.u8((uint8_t)count);
+                for (size_t i = m.lines.size() - count; i < m.lines.size(); ++i) { // die neuesten
+                    const ChatLine& l = m.lines[i];
+                    w.u32(l.id);
+                    w.u8((uint8_t)l.kind);
+                    w.str(l.from, kMaxNameBytes);
+                    w.str(l.text, kMaxChatBytes);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, BuildingsMsg>) {
@@ -620,6 +647,23 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             b.x = r.f32();
             b.z = r.f32();
             b.yaw = (float)(int8_t)r.u8() / 256.0f * 2.0f * kPi;
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Chat: {
+        ChatMsg m;
+        m.ackSeq = r.u32();
+        m.kiThinking = r.u8() != 0;
+        const int count = r.u8();
+        if (count > kChatLinesPerMsg) return std::nullopt;
+        m.lines.resize((size_t)count);
+        for (ChatLine& l : m.lines) {
+            l.id = r.u32();
+            const uint8_t kind = r.u8();
+            if (kind > (uint8_t)ChatLine::Kind::System) return std::nullopt;
+            l.kind = (ChatLine::Kind)kind;
+            l.from = r.str();
+            l.text = r.str();
         }
         return finish<ServerMessage>(r, std::move(m));
     }

@@ -41,7 +41,7 @@
 // getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 28; // 28: Rohstoffbeutel im Inventar (InventoryMsg); 27: Bausystem (BuildingsMsg, Aktionen Build/RemovePiece); 26: Rohstoffe und Herstellen (ResourcesMsg, Aktionen Gather/Mine/Craft, neue Werkzeuge); 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
+constexpr uint16_t kProtocolVersion = 29; // 29: Chat (ChatSend, Chat); 28: Rohstoffbeutel im Inventar (InventoryMsg); 27: Bausystem (BuildingsMsg, Aktionen Build/RemovePiece); 26: Rohstoffe und Herstellen (ResourcesMsg, Aktionen Gather/Mine/Craft, neue Werkzeuge); 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -55,12 +55,15 @@ constexpr int      kMonstersPerMsg = 64;        // Gegner je MonstersMsg (mehr g
 constexpr int      kMonsterInterval = 3;        // Server-Ticks zwischen MonstersMsg (20 Hz)
 constexpr int      kResourcesTakenPerMsg = 500, kResourcesDamagedPerMsg = 60; // je ResourcesMsg (mehr: aufgeteilt)
 constexpr int      kPiecesPerMsg = 140;         // Bauteile je BuildingsMsg (mehr: in Teile aufgeteilt)
+constexpr int      kMaxChatBytes = 120;         // UTF-8 je Chatzeile
+constexpr int      kChatLinesPerMsg = 6;        // die neuesten Zeilen je ChatMsg
 
 enum class MessageType : uint8_t {
     // Client -> Server
     Connect = 1,
     Input = 2,
     ClientDisconnect = 3,
+    ChatSend = 4,
     // Server -> Client
     Welcome = 10,
     Reject = 11,
@@ -73,6 +76,7 @@ enum class MessageType : uint8_t {
     Monsters = 18,
     Resources = 19,
     Buildings = 20,
+    Chat = 21,
 };
 
 // ---------------------------------------------------------------------------
@@ -131,6 +135,13 @@ struct InputMsg {
 };
 
 struct ClientDisconnectMsg {};
+
+// Chat: der Client schickt seine Zeile mit fortlaufender Nummer, bis der Server sie bestätigt (ChatMsg::ackSeq).
+// "/ki TEXT" geht zusätzlich an die KI des Hosts (MCP-Server, tools/mcp) – sehen können sie trotzdem alle
+struct ChatSendMsg {
+    uint32_t    seq = 0;
+    std::string text;
+};
 
 struct WelcomeMsg {
     uint8_t     playerId = 0;
@@ -235,9 +246,24 @@ struct BuildingsMsg {
     std::vector<Piece> pieces;
 };
 
-using ClientMessage = std::variant<ConnectMsg, InputMsg, ClientDisconnectMsg>;
+// Chat: die neuesten Zeilen (fortlaufende id, der Client zeigt jede einmal) und die zuletzt angekommene eigene Zeile.
+// Der Server schickt sie bei jeder neuen Zeile und, solange gerade gechattet wird, wiederholt (Pakete gehen verloren)
+struct ChatLine {
+    enum class Kind : uint8_t { Player = 0, Ki = 1, System = 2 };
+    uint32_t    id = 0;
+    Kind        kind = Kind::Player;
+    std::string from; // Spielername (bei der KI "KI")
+    std::string text;
+};
+struct ChatMsg {
+    uint32_t              ackSeq = 0;
+    bool                  kiThinking = false; // die KI arbeitet gerade an einem "/ki"-Wunsch
+    std::vector<ChatLine> lines;
+};
+
+using ClientMessage = std::variant<ConnectMsg, InputMsg, ClientDisconnectMsg, ChatSendMsg>;
 using ServerMessage = std::variant<WelcomeMsg, RejectMsg, SnapshotMsg, PlayerListMsg, ServerDisconnectMsg, InventoryMsg,
-                                   ForestMsg, DefenseMsg, MonstersMsg, ResourcesMsg, BuildingsMsg>;
+                                   ForestMsg, DefenseMsg, MonstersMsg, ResourcesMsg, BuildingsMsg, ChatMsg>;
 
 std::vector<uint8_t> encode(const ClientMessage& message);
 std::vector<uint8_t> encode(const ServerMessage& message);
