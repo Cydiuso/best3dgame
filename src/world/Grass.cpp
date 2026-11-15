@@ -83,4 +83,6 @@ void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, i
             .tint = (uint8_t)((uint8_t)kind << 6 | (uint8_t)(tint * 63.0f + 0.5f)),
         });
     }
+    // Nach Rang sortiert: beim Ausdünnen in der Ferne zeichnet GrassRenderer nur den vorderen Teil (GrassData.h)
+    std::ranges::stable_sort(out, {}, &GrassInstance::rotation);
 }

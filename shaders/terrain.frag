@@ -344,6 +344,26 @@ void main() {
     }
     vec3 shadeNormal = normalize(n + tilt);
 
+    // Grasnarbe statt der ausgedünnten Büschel (src/renderer/GrassData.h): wo Gras wächst, wird der Boden im selben Maß,
+    // wie die Büschel mit der Entfernung weniger werden, zur Farbe und Struktur des Grases – Halmfarbe (grassAlbedo wie
+    // grass.vert), dunkle Lücken und hellere Büschelköpfe (~1 m und ~0,3 m, nur solange sie mehrere Pixel groß sind).
+    // Nah steht das echte Gras darüber, ab ~75 m trägt der Boden die Wiese allein – ohne Linie dazwischen.
+    // sward = Anteil Gras an dieser Stelle (dieselbe Maske wie das Gras; kein Gras an steilen Hängen und hoch am Berg)
+    float sward = cover * (1.0 - smoothstep(0.17, 0.24, slope)) * (1.0 - smoothstep(380.0, 420.0, height));
+    float thinned = 1.0 - grassKeep(dist);
+    if (sward * thinned > 0.01) {
+        float tufts = mix(0.5, valueNoise(p * 0.3 + 41.0), visibleAt(3.5, px)) * 0.3
+                    + mix(0.5, valueNoise(p * 1.1 + 17.0), visibleAt(1.0, px)) * 0.45
+                    + mix(0.5, valueNoise(p * 3.3 + 29.0), visibleAt(0.3, px)) * 0.25;
+        // Halme wirken durch ihre eigene Schattierung matter als ihre Grundfarbe: etwas entsättigt
+        vec3 swardColor = grassAlbedo(p);
+        swardColor = mix(swardColor, vec3(dot(swardColor, vec3(0.3, 0.59, 0.11))), 0.25)
+                   * mix(vec3(1.0, 0.97, 0.85), vec3(0.8, 0.92, 0.8), moisture) * mix(0.55, 1.3, tufts);
+        albedo = mix(albedo, swardColor, sward * thinned * 0.85);
+        tilt *= 1.0 - 0.5 * sward * thinned; // Halme verdecken das Relief der Bodenkachel
+        shadeNormal = normalize(n + tilt);
+    }
+
     // Farbvariation: leichte, großflächige Schwankung von Helligkeit und Wärme (~10 m), damit derselbe Boden nicht
     // überall gleich aussieht – gemalt, nicht gekachelt
     float vary = valueNoise(p * 0.11 + 5.0) - 0.5;
@@ -377,17 +397,15 @@ void main() {
     }
 
     float sunVisible = sunVisibility(vWorld, n, 0.05);
-    // Kontakt mit Gras und Stämmen, nur in der Nähe (dort steht das Gras, dort sieht man den Stammfuß):
-    // - Boden zwischen dichtem Gras: die Halme nehmen Himmelslicht und etwas Sonne weg (dünne Halme, die kein
-    //   Schatten zeigt; Grasmaske wie beim Gras selbst). Blendet mit dem Gras aus (grass.vert kFadeStart/kFadeEnd).
-    // - Stammfuß: weniger Himmelslicht (trunkFootOcclusion)
+    // Kontakt mit Gras und Stämmen:
+    // - Gras: die Halme nehmen dem Boden Himmelslicht und etwas Sonne (dünne Halme, die kein Schatten zeigt). Nah ist
+    //   das der Boden zwischen den Büscheln, fern die Grasnarbe, die sich selbst verschattet – daher in jeder
+    //   Entfernung gleich (sonst wird die Wiese dort, wo das Gras ausdünnt, auf einmal heller).
+    // - Stammfuß: weniger Himmelslicht (trunkFootOcclusion), nur nah
     // Beides dunkelt nur das indirekte Licht ab bzw. die Sonne wenig – der Wald soll nicht dunkler werden.
-    float indirect = 1.0;
-    if (dist < 60.0 && height < 30.0) {
-        float grassNear = 1.0 - smoothstep(38.0, 52.0, dist);
-        indirect = (1.0 - 0.3 * cover * grassNear) * mix(trunkFootOcclusion(p), 1.0, smoothstep(40.0, 60.0, dist));
-        sunVisible *= 1.0 - 0.15 * cover * grassNear;
-    }
+    float indirect = 1.0 - 0.3 * sward;
+    sunVisible *= 1.0 - 0.15 * sward;
+    if (dist < 60.0 && height < 30.0) indirect *= mix(trunkFootOcclusion(p), 1.0, smoothstep(40.0, 60.0, dist));
     vec3 col = lighting(albedo, shadeNormal, vColor.r, sunVisible, indirect);
     col = addLocalLight(col, albedo * pointLighting(vWorld, shadeNormal, 0.0, 0.0) * mix(1.0, indirect, 0.5)); // Fackeln
     if (gloss > 0.002) {

@@ -285,6 +285,10 @@ vec3 finalColor(vec3 col, vec3 worldPos) {
     return grade(applyFog(col, worldPos));
 }
 
+// Anteil der Grasbüschel, der in der Entfernung d (m, zur Kamera) noch steht – wie grassKeep in
+// src/renderer/GrassData.h (kGrassThinStart/kGrassThinEnd). Gras dünnt aus, der Boden übernimmt (terrain.frag).
+float grassKeep(float d) { return 1.0 - smoothstep(15.0, 75.0, d); }
+
 // Grundfarbe der Wiese: große Flecken aus saftigem, trockenem und dunklem Gras.
 // Boden und Gras-Sprites nutzen dieselbe Funktion, damit sie zusammenpassen.
 vec3 grassAlbedo(vec2 p) {

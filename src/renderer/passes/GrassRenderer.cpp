@@ -110,13 +110,20 @@ void GrassRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
             flush();
             continue;
         }
+        // Ausdünnen (GrassData.h): die Büschel liegen nach Rang sortiert, also nur den vorderen Teil zeichnen –
+        // alle, die an der nächsten Stelle des Stücks noch stehen (grass.vert blendet sie je nach Ort einzeln aus)
+        const float keep = grassKeep(std::sqrt(dx * dx + dz * dz)) * 255.0f / (1.0f - kGrassRankFade);
+        const GrassInstance* first = data_.instances.data() + c.firstInstance;
+        const uint32_t count = (uint32_t)(std::partition_point(first, first + c.instanceCount,
+                                          [&](const GrassInstance& g) { return (float)g.rotation < keep; }) - first);
         if (runCount && runFirst + runCount == c.firstInstance) {
-            runCount += c.instanceCount;
+            runCount += count;
         } else {
             flush();
             runFirst = c.firstInstance;
-            runCount = c.instanceCount;
+            runCount = count;
         }
+        if (count < c.instanceCount) flush(); // Lücke im Puffer: das nächste Stück beginnt einen neuen Draw
     }
     flush();
 }

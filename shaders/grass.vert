@@ -23,10 +23,10 @@ layout(location = 6) flat out int vKind;    // GrassKind (src/renderer/GrassData
 layout(location = 7) flat out float vTuft;  // Zufallswert je Büschel (alle drei Sprites gleich: Blütenfarbe)
 layout(location = 8) flat out vec3 vNormal; // Normale der Halmebene (eine Seite; grass.frag dreht sie zur Kamera)
 
-// Büschel schrumpfen zum Rand des Zeichenbereichs hin, statt plötzlich zu verschwinden.
-// kFadeEnd muss kleiner sein als GrassRenderer::kDrawDistance.
-const float kFadeStart = 38.0;
-const float kFadeEnd = 52.0;
+// Ausdünnen mit der Entfernung (src/renderer/GrassData.h): inParams.x ist der feste Rang des Büschels. Er steht, solange
+// grassKeep(Entfernung) über seinem Rang liegt, und schrumpft kurz davor auf 0 (kRankFade = kGrassRankFade) – so
+// verschwinden einzelne Büschel nach und nach, nie alle an einer Linie.
+const float kRankFade = 0.08;
 const float kWidth = 0.9;   // m bei Größe 1
 const float kHeight = 0.5;  // m bei Größe 1
 
@@ -47,11 +47,15 @@ void main() {
     int kind = packed >> 6;
     float tint = float(packed & 63) / 63.0;
 
-    float dist = distance(inPosition.xz, scene.cameraPosTime.xz);
-    float scale = mix(0.6, 1.4, inParams.y) * (1.0 - smoothstep(kFadeStart, kFadeEnd, dist));
+    float keep = grassKeep(distance(inPosition, scene.cameraPosTime.xyz));
+    float rank = inParams.x * (1.0 - kRankFade);
+    // Die übrigen etwas größer (bis 1,4fach, wo kaum noch welche stehen): die Fläche bleibt grasig, statt schütter
+    float scale = mix(0.6, 1.4, inParams.y) * clamp((keep - rank) / kRankFade, 0.0, 1.0) * (1.0 + 0.4 * (1.0 - keep));
+    float tuftHash = fract(sin(dot(inPosition.xz, vec2(27.17, 63.41))) * 9831.7);
     float height = kHeight * scale * kKindHeight[kind];
 
-    float angle = inParams.x * 6.2831853 + float(sprite) * 1.0471976;
+    // Drehung aus Rang und Ort: der Rang allein hieße, dass in der Ferne nur ähnlich gedrehte Büschel übrig bleiben
+    float angle = fract(inParams.x * 17.0 + tuftHash) * 6.2831853 + float(sprite) * 1.0471976;
     vec3 across = vec3(cos(angle), 0.0, sin(angle));
     vec3 side = vec3(-across.z, 0.0, across.x); // senkrecht zur Ebene
     vec3 p = inPosition + across * ((c.x - 0.5) * kWidth * scale * kKindWidth[kind]) + vec3(0.0, c.y * height, 0.0);
@@ -59,7 +63,6 @@ void main() {
     // Gegen den Pappkarten-Eindruck: jede Ebene kippt oben ein Stück zur Seite (zufällig nach vorn oder hinten), so
     // spreizt sich der Büschel zu einem Kelch statt drei senkrechter Scheiben. Etwa jeder dritte Büschel neigt sich
     // zudem als Ganzes in eine Richtung (vom Wind niedergedrückt, zur Sonne gewachsen)
-    float tuftHash = fract(sin(dot(inPosition.xz, vec2(27.17, 63.41))) * 9831.7);
     float spriteHash = fract(tuftHash * 7.13 + float(sprite) * 0.618);
     p += side * ((spriteHash - 0.5) * 0.7 * c.y * height);
     float leanAmount = smoothstep(0.62, 1.0, tuftHash) * 0.45; // Halmhöhen
