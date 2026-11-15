@@ -11,6 +11,7 @@
 #include "models/MonsterModel.h"
 #include "net/Protocol.h"
 #include "renderer/MeshData.h"
+#include "renderer/ModelData.h"
 
 class World;
 
@@ -56,8 +57,9 @@ public:
     std::vector<Event>        takeEvents() { return std::exchange(events_, {}); }
     Vec3                      nexus(const World& world) const;
 
-    // Nexus, Betten (Decke in der Farbe des Besitzers, roster), Gegner und (im Angriff) das Gegnerdorf an mesh
-    void appendMeshes(MeshData& mesh, const World& world, uint32_t seed, float time,
+    // Nexus, Gegner und (im Angriff) das Gegnerdorf an mesh. Betten (Decke in der Farbe des Besitzers, roster) als
+    // Modell aus der Datei an models – ist das Modell nicht geladen (models = nullptr), als Ersatzmodell an mesh
+    void appendMeshes(MeshData& mesh, std::vector<ModelInstance>* models, const World& world, uint32_t seed, float time,
                       const std::vector<PlayerInfo>& roster);
 
 private:

@@ -562,7 +562,11 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame)
     auto itemAccent = [](const ItemDef* item, Material m) { return paint(item->accent, m); };
 
     // --- Skelett ---
-    const Xform body{rotY(pose.yaw) * scaled(look.bodyScale), pose.feet};
+    // Liegend: die ganze Figur um die Füße gekippt – rotX(π/2) legt sie auf den Rücken (Gesicht nach oben, Kopf nach
+    // +z), rotY(π) dreht den Kopf nach vorn (-z), also in Richtung yaw; etwas weniger als flach, damit der Kopf auf dem
+    // Kissen liegt (kLyingTilt), und um kLyingLift angehoben (der Rücken liegt auf der Matratze)
+    const Mat3 turn = pose.lying ? rotY(pose.yaw) * rotY(kPi) * rotX(kPi * 0.5f - kLyingTilt) : rotY(pose.yaw);
+    const Xform body{turn * scaled(look.bodyScale), pose.feet + Vec3{0, pose.lying ? kLyingLift : 0.0f, 0}};
     // Kürzere Beine (Rasse): das Becken sinkt um das, was Ober- und Unterschenkel kürzer sind
     const float hipHeight = kHipHeight - (kThighLength + kShinLength) * (1.0f - look.legLength);
     const Xform pelvis = body.child({0, hipHeight + b.bob, 0}, rotY(b.pelvisTwist) * rotZ(b.pelvisRoll));

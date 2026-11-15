@@ -27,6 +27,7 @@ set(SHADERS
   sky.vert     sky.frag
   terrainbake.vert  terrainbake.frag
   world.vert   props.vert   terrain.vert   terrain.frag   water.vert   water.frag   character.frag   toon.vert   toon.frag
+  model.vert   model.frag
   waterfall.vert   waterfall.frag
   tree.vert    bark.frag      leaves.frag   treefar.vert   treefar.frag
   grass.vert   grass.frag
@@ -38,8 +39,8 @@ set(SHADERS
 )
 # Diese gibt es zusätzlich mit Raytracing-Schatten (-DRAY_SHADOWS, <name>.rt.inc) und mit Shadow Maps
 # (-DMAP_SHADOWS, <name>.sm.inc)
-set(RAY_SHADOW_SHADERS terrain.frag water.frag waterfall.frag character.frag toon.frag bark.frag leaves.frag grass.vert grass.frag tree.vert
-  particle.vert lightshafts.frag)
+set(RAY_SHADOW_SHADERS terrain.frag water.frag waterfall.frag character.frag toon.frag model.frag bark.frag leaves.frag grass.vert
+  grass.frag tree.vert particle.vert lightshafts.frag)
 # Vertex-Shader für die Shadow Maps (ohne Wind, -DSHADOW_CASTER, *.vert.caster.inc): dort ist Set 0 (FrameLight)
 # nicht gebunden
 set(CASTER_SHADERS tree.vert props.vert)
@@ -49,6 +50,7 @@ set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/tree.glsl
   ${CMAKE_SOURCE_DIR}/shaders/leafpattern.glsl
   ${CMAKE_SOURCE_DIR}/shaders/shadow.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/characterlight.glsl
   ${CMAKE_SOURCE_DIR}/shaders/particle.glsl
   ${CMAKE_SOURCE_DIR}/shaders/terrain.glsl
   ${CMAKE_SOURCE_DIR}/shaders/cloudshared.glsl
@@ -251,6 +253,9 @@ set(SOURCES
   src/renderer/vulkan/Pipeline.h
   src/renderer/Renderer.cpp
   src/renderer/Renderer.h
+  src/renderer/ModelData.h
+  src/renderer/passes/ModelRenderer.cpp
+  src/renderer/passes/ModelRenderer.h
   src/renderer/lighting/ReflectionProbe.cpp
   src/renderer/lighting/PlanarReflection.cpp
   src/renderer/lighting/ReflectionProbe.h
@@ -306,6 +311,10 @@ set(SOURCES
   src/models/ModelKit.h
   src/models/SproutModel.cpp
   src/models/SproutModel.h
+  src/models/GltfFile.cpp
+  src/models/GltfFile.h
+  src/models/ImportedModels.cpp
+  src/models/ImportedModels.h
   src/models/PlayerModel.h
   src/game/RemotePlayers.cpp
   src/game/DefenseView.cpp
@@ -342,7 +351,10 @@ target_link_libraries(best3dgame PRIVATE b3d_server Vulkan::Vulkan)
 # Bodentexturen (assets/terrain, ambientCG) neben das Programm: textures/terrain
 add_custom_command(TARGET best3dgame POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/terrain
-          $<TARGET_FILE_DIR:best3dgame>/textures/terrain)
+          $<TARGET_FILE_DIR:best3dgame>/textures/terrain
+  # Modelle aus Blender (glTF, models/ImportedModels.h) neben das Programm: models
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/models
+          $<TARGET_FILE_DIR:best3dgame>/models)
 
 if(WIN32)
   target_compile_definitions(best3dgame PRIVATE VK_USE_PLATFORM_WIN32_KHR)

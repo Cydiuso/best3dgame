@@ -32,6 +32,7 @@ public:
     const std::deque<PlayerCommand>& pendingCommands() const { return pending_; }
 
     const PlayerState& state() const { return current_; }
+    // Augen der Figur, Blick nach der Maus. Im Bett liegen die Augen am Kopfende auf dem Kissen
     Camera             camera() const;
     // Größte Abweichung zwischen Vorhersage und Server (m) – sollte praktisch 0 sein
     float              maxCorrection() const { return maxCorrection_; }
@@ -46,13 +47,14 @@ public:
     // Tot: keine Bewegung mehr (der Server ignoriert die Tasten dann ebenso)
     void setFrozen(bool frozen) { frozen_ = frozen; }
     // Hindernisse für die nächsten Simulationsschritte (andere Figuren, liegende Stämme); gelten auch beim Abgleich
-    // felled: Forest::felledFlags (gilt bis zum nächsten Aufruf – jedes Frame neu gesetzt)
+    // furniture: Betten; felled: Forest::felledFlags (gilt bis zum nächsten Aufruf – jedes Frame neu gesetzt)
     void setObstacles(std::vector<Vec3> players, std::vector<LogCollider> logs, std::vector<BoxCollider> boxes = {},
-                      std::span<const uint8_t> felled = {}) {
+                      std::vector<TurnedBox> furniture = {}, std::span<const uint8_t> felled = {}) {
         obstacleFelled_ = felled;
         obstaclePlayers_ = std::move(players);
         obstacleLogs_ = std::move(logs);
-        obstacleBoxes_ = std::move(boxes); // Bauteile (Verteidigung)
+        obstacleBoxes_ = std::move(boxes);         // Bauteile (Verteidigung)
+        obstacleFurniture_ = std::move(furniture); // Betten (Verteidigung)
     }
     // Entwickleroption --attack: Blick auf ein Ziel drehen (statt per Maus)
     void setYaw(float yaw) { yaw_ = yaw; }
@@ -79,9 +81,11 @@ private:
     std::vector<LogCollider>  obstacleLogs_;
     std::vector<BoxCollider>  obstacleBoxes_;
     std::span<const uint8_t>  obstacleFelled_;
+    std::vector<TurnedBox>    obstacleFurniture_;
 public:
     MoveObstacles             obstacles() const { // Kollision für die Vorhersage (auch Debug-Ansicht)
-        return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_, .felled = obstacleFelled_};
+        return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_, .felled = obstacleFelled_,
+                .furniture = obstacleFurniture_};
     }
 private:
     Race                      race_ = Race::Human;

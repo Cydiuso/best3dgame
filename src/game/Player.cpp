@@ -96,6 +96,15 @@ void Player::reconcile(const PlayerState& serverState, uint32_t ackSequence, con
         simulatePlayer(state, cmd, world, race_, obstacles());
     }
 
+    // Ins Bett legt erst der Server (Aktion LieDown) – das sagt die Vorhersage nicht voraus: wie eine Wiederbelebung
+    // springen, und es ist kein Vorhersagefehler
+    if (state.lying != current_.lying) {
+        teleported = true;
+        if (state.lying) { // eben hingelegt: Blick zum Fußende (sonst schaute man womöglich aufs Kopfteil)
+            yaw_ = std::remainder(state.yaw + kPi, 2.0f * kPi);
+            pitch_ = 0;
+        }
+    }
     Vec3 jump = current_.feet - state.feet;
     if (!teleported) maxCorrection_ = std::max(maxCorrection_, length(jump));
     if (teleported || length(jump + correction_) > kSnapDistance) correction_ = {};
@@ -108,7 +117,13 @@ void Player::reconcile(const PlayerState& serverState, uint32_t ackSequence, con
 Camera Player::camera() const {
     float t = accumulator_ / kTickDt;
     Camera cam;
-    cam.position = lerp(previous_.feet, current_.feet, t) + correction_ + Vec3{0, raceDef(race_).eyeHeight, 0};
+    const float eye = raceDef(race_).eyeHeight;
+    cam.position = lerp(previous_.feet, current_.feet, t) + correction_ + Vec3{0, eye, 0};
+    if (current_.lying) { // liegend wie die Figur (PlayerModel): Kopf in Richtung des Betts, Oberkörper angehoben
+        const Vec3 headward{std::sin(current_.yaw), 0, -std::cos(current_.yaw)};
+        const float up = eye * std::sin(kLyingTilt) + kLyingLift + 0.12f; // + Augen über der Körperachse
+        cam.position = current_.feet + correction_ + headward * (eye * std::cos(kLyingTilt)) + Vec3{0, up, 0};
+    }
     cam.yaw = yaw_;
     cam.pitch = pitch_;
     return cam;

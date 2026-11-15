@@ -25,6 +25,11 @@ constexpr int kStaminaRegenPerTick = 2;   // 12 Punkte/s (je Rasse RaceDef::stam
 constexpr int kJumpStamina = 120;         // 12 Punkte pro Sprung
 constexpr int kSprintStartStamina = 150;  // erst ab 15 Punkten wieder lossprinten (sonst flackert es bei 0)
 
+// Liegende Figur (im Bett, PlayerState::lying) fürs Bild und die Kamera: Körperachse so weit über den Füßen (m), der
+// Oberkörper um so viel angehoben (Bogenmaß) – der Kopf liegt auf dem Kissen statt darin
+constexpr float kLyingLift = 0.08f;
+constexpr float kLyingTilt = 0.1f;
+
 // Tasten eines Simulationsschritts
 enum PlayerButton : uint8_t {
     kButtonForward = 1 << 0,
@@ -56,6 +61,15 @@ struct BoxCollider {
     uint16_t piece = 0;              // Teil, zu dem der Kasten gehört (Gegner greifen es an)
 };
 
+// Möbel wie das Bett (rules/Defense.h bedColliders): beliebig um die Hochachse gedrehter Kasten. Hält die Bewegung
+// auf; oben kann man stehen (hinaufspringen – höher als ein Schritt)
+struct TurnedBox {
+    float x = 0, z = 0;                // Mitte (m)
+    float halfWidth = 0, halfLength = 0; // halbe Ausdehnung quer (lokal x) und längs (lokal z), m
+    float yaw = 0;                     // Drehung wie die Blickrichtung (lokal -z zeigt dorthin), Bogenmaß
+    float bottom = 0, top = 0;         // m
+};
+
 struct MoveObstacles {
     std::span<const Vec3>        players; // Füße anderer Figuren (Figuren schieben sich nicht durcheinander)
     std::span<const Vec3>        crowd;   // Füße weiterer Figuren mit eigenem Abstand (Gegner untereinander, breiter)
@@ -64,6 +78,7 @@ struct MoveObstacles {
                                           // auf allen kann man stehen
     std::span<const BoxCollider> boxes;   // Bauteile (Wände, Türen, Palisaden, Werkbänke)
     std::span<const uint8_t>     felled;  // je Baum 1 = gefällt (Forest::felledFlags): nur der Stumpf hält auf
+    std::span<const TurnedBox>   furniture; // Betten (nur für Spieler; Gegner gehen hindurch, ihr Wegfinder kennt sie nicht)
     bool throughDoors = true;             // Türen lassen durch (Spieler ja, Gegner nein)
     bool roamFree = false;                // darf das Spielergebiet verlassen (Gegner im Verteidigungsmodus)
     float speedFactor = 1.0f;             // Faktor aufs Tempo (Gegner: in den ersten Runden gemächlich)
@@ -82,6 +97,9 @@ struct PlayerState {
     float velForward = 0, velRight = 0, velY = 0;
     bool  onGround = true;
     uint16_t stamina = kMaxStamina; // Zehntelpunkte
+    // Liegt im Bett (Verteidigung): legt nur der Server fest (Aktion LieDown), dann liegt die Figur still, yaw ist die
+    // Richtung des Betts (Kopfende), feet der Fußpunkt auf der Matratze. Laufen oder Springen: aufstehen, neben das Bett
+    bool  lying = false;
 
     float horizontalSpeed() const;
 };
@@ -92,6 +110,10 @@ PlayerState spawnPlayerState(const World& world, float x, float z, float yaw, fl
 // Schwimmt die Figur gerade (Wasser an dieser Stelle tiefer als Brusthöhe, Füße darunter)? Aus Lage und Welt, also
 // auf jedem Client gleich (Animation, Ton) – kein eigenes Feld im Netz
 bool isSwimming(const PlayerState& state, const World& world, Race race);
+
+// Aus dem Bett aufstehen: neben das Bett (aus obstacles.furniture), auf die Seite, zu der viewYaw schaut. Macht
+// simulatePlayer selbst, sobald man läuft; der Server auch, wenn man getroffen wird oder das Bett versetzt
+void standUpFromBed(PlayerState& state, float viewYaw, const World& world, const MoveObstacles& obstacles);
 
 // Ein Schritt: Mausblick übernehmen, laufen/sprinten, springen, Schwerkraft, Kollision mit Bäumen.
 // race bestimmt Tempo und Sprungkraft (RaceDef) – Server und Vorhersage müssen dieselbe Rasse übergeben.

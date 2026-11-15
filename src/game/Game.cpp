@@ -18,6 +18,7 @@
 #include "game/SkyLight.h"
 #include "platform/Keys.h"
 #include "models/BuildingModels.h"
+#include "models/ImportedModels.h"
 #include "models/PropModels.h"
 #include "rules/Crafting.h"
 #include "models/TreeModels.h" // auch treeSpeciesName
@@ -165,6 +166,7 @@ int Game::run(const GameOptions& options) {
                              .clouds = cloudQuality_, .shafts = shafts_,
                              .vsync = options.vsync && vsync_});
     msaa_ = renderer_.msaaSamples();
+    renderer_.uploadModels(loadImportedModels()); // Modelle aus Blender (models/ neben dem Programm)
     loadWorld(kLocalSeed, {}, options.testWorld); // Hintergrund fürs Menü und lokales Spiel
     // Testläufe zeigen im Menü immer dieselben Orte (Vorher/Nachher vergleichbar), sonst jedes Mal andere
     if (options.maxFrames == 0) menuRandom_ = Random(std::random_device{}());
@@ -265,6 +267,9 @@ int Game::run(const GameOptions& options) {
         overlay_.clear();
         dynamicObjects_.clear();
         toonObjects_.clear();
+        modelInstances_.clear();
+        // Betten als Modell aus der Datei, solange es geladen ist (sonst das eingebaute Ersatzmodell)
+        std::vector<ModelInstance>* bedModels = renderer_.hasModel(ModelId::Bed) ? &modelInstances_ : nullptr;
         if (uiScreen_ != screen_) {
             ui_.focus(0);
             uiScreen_ = screen_;
@@ -311,7 +316,7 @@ int Game::run(const GameOptions& options) {
             const MenuArea left = viewerViewPanel();
             const float gapCenter = (left.x + left.w + viewerPanel().x) * 0.5f;
             camera = viewer_.camera(W / (float)std::max(1, window_.clientHeight()), gapCenter / W);
-            viewer_.appendMeshes(dynamicObjects_, toonObjects_);
+            viewer_.appendMeshes(dynamicObjects_, toonObjects_, bedModels);
             break;
         }
         case Screen::Playing: {
@@ -333,7 +338,7 @@ int Game::run(const GameOptions& options) {
             for (const DefenseView::Shown& m : defense_.shown()) walkers_.push_back({0x10000u + m.id, m.feet});
             grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
             if (!worldSettings_.defense()) appendMesh(dynamicObjects_, camps_); // Verteidigung: Nexus statt Lager
-            defense_.appendMeshes(dynamicObjects_, *world_, worldSeed_, time_, remotes_.roster());
+            defense_.appendMeshes(dynamicObjects_, bedModels, *world_, worldSeed_, time_, remotes_.roster());
             if (buildMode_) { // Vorschau des Bauteils (grün: geht, rot: geht nicht)
                 const Piece piece = buildCandidate();
                 appendPieceGhost(dynamicObjects_, piece, world_->terrain(), buildProblem(piece).empty());
@@ -399,6 +404,7 @@ int Game::run(const GameOptions& options) {
             .dynamicObjects = &dynamicObjects_,
             .dynamicShadowIndices = playing ? shadowIndices_ : SIZE_MAX,
             .toonObjects = toonObjects_.indices.empty() ? nullptr : &toonObjects_,
+            .models = modelInstances_,
             .studioBackground = screen_ == Screen::Viewer ? viewer_.studioBackground() : std::nullopt,
             .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
             .particles = playing ? std::span<const ParticleInstance>(particles_) : std::span<const ParticleInstance>(),
@@ -454,6 +460,10 @@ int Game::run(const GameOptions& options) {
                     defensePhaseName(d.phase), d.round, d.rounds, d.nexusHealth, d.enemiesLeft,
                     countItem(inventory_.view(), kItemGold), countItem(inventory_.view(), kItemWood),
                     countItem(inventory_.view(), kItemStone), countItem(inventory_.view(), kItemIronOre));
+            if (const BedView* bed = defense_.bedOf(ownId()))
+                logInfo("Bett bei ({:.1f}, {:.1f}), {:.1f} m entfernt, {}", bed->x, bed->z,
+                        std::hypot(bed->x - player_.state().feet.x, bed->z - player_.state().feet.z),
+                        player_.state().lying ? "liegt darin" : "steht nicht darin");
             for (const DefenseView::Shown& m : defense_.shown())
                 logInfo("  Waldwesen {}: Leben {} von {} bei ({:.1f}, {:.1f}), {:.1f} m entfernt", m.id, m.health,
                         m.maxHealth, m.feet.x, m.feet.z, length(m.feet - player_.state().feet));
@@ -1009,7 +1019,10 @@ void Game::updatePlaying(float dt, double now) {
         std::vector<LogCollider> logs;
         forest_.logs(*world_, now_, logs);
         appendRockColliders(resources_, resourceField_, now_, logs);
-        player_.setObstacles(std::move(others), std::move(logs), pieceBoxes_, forest_.felledFlags());
+        // Betten wie auf dem Server (bedsChanged): Richtung kommt schon gerundet über das Netz
+        std::vector<TurnedBox> beds;
+        for (const BedView& bed : defense_.beds()) appendBedColliders(*world_, bed, beds);
+        player_.setObstacles(std::move(others), std::move(logs), pieceBoxes_, std::move(beds), forest_.felledFlags());
     }
 
     // Auch pausiert weitersimulieren (ohne Eingaben): online läuft die Welt ja weiter
@@ -1222,11 +1235,14 @@ void Game::updateDefense(float dt) {
     if (options_.craft >= 0 && (size_t)options_.craft < recipes().size() &&
         canCraft(inventory_.view(), recipes()[(size_t)options_.craft]) && inventory_.craftRecipe((uint8_t)options_.craft))
         options_.craft = -1;
-    // E: Ast oder Stein vor einem aufheben
+    // E: Holzscheit (updateBillets), sonst Ast oder Stein vor einem aufheben – sonst, am eigenen Bett, sich
+    // hineinlegen (der Server prüft genauso)
     if (inGame && !over && !billetTaken_ && input.wasKeyPressed('E')) {
         const int node = findResource(resources_, resourceField_, player_.state().feet, player_.camera().yaw, true, now_);
         if (node >= 0) inventory_.gather((uint16_t)node, false);
+        else if (nearOwnBed()) inventory_.lieDown();
     }
+    if (options_.rest && nearOwnBed() && inventory_.lieDown()) options_.rest = false; // --rest (Tests)
     if (voting && inGame && input.wasKeyPressed('V')) {
         if (!ready_ && !hasBed) notify("Stell zuerst dein Bett auf (B) – dort beginnst du jede Runde.", UiColor::kError);
         else if (inventory_.vote(!ready_)) {
@@ -1317,6 +1333,13 @@ int Game::humanCount() const {
 }
 
 int Game::ownMaxHealth() const { return maxHealth(inventory_.view().equipment()); }
+
+bool Game::nearOwnBed() const {
+    const BedView* bed = defense_.bedOf(ownId());
+    if (!bed || player_.state().lying || ownDead()) return false;
+    const Vec3& feet = player_.state().feet;
+    return std::hypot(bed->x - feet.x, bed->z - feet.z) <= kBedReach;
+}
 
 std::string Game::playerName(uint8_t id) const {
     if (id == kMonsterAttacker) return "einem Waldwesen";

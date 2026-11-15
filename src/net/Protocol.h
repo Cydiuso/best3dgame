@@ -41,7 +41,7 @@
 // getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 31; // 31: Holzscheite (ForestMsg::billets, Aktion PickBillet); 30: Hieb eines Gegners ging ins Leere (MonsterView::missed); 29: Chat (ChatSend, Chat); 28: Rohstoffbeutel im Inventar (InventoryMsg); 27: Bausystem (BuildingsMsg, Aktionen Build/RemovePiece); 26: Rohstoffe und Herstellen (ResourcesMsg, Aktionen Gather/Mine/Craft, neue Werkzeuge); 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
+constexpr uint16_t kProtocolVersion = 32; // 32: im Bett liegen (Aktion LieDown = 21, PlayerState::lying); 31: Holzscheite (ForestMsg::billets, Aktion PickBillet); 30: Hieb eines Gegners ging ins Leere (MonsterView::missed); 29: Chat (ChatSend, Chat); 28: Rohstoffbeutel im Inventar (InventoryMsg); 27: Bausystem (BuildingsMsg, Aktionen Build/RemovePiece); 26: Rohstoffe und Herstellen (ResourcesMsg, Aktionen Gather/Mine/Craft, neue Werkzeuge); 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -107,21 +107,22 @@ struct ConnectMsg {
 //   Vote: Verteidigung, to = 1 bereit für die nächste Runde, 0 nicht mehr
 //   HitMonster: Hieb gegen den Gegner tree (MonsterView::id)
 //   DebugDefense: Debug, to = 1 nächste Phase sofort, 2 alle Gegner besiegen, 3 Partie neu beginnen, 4 Rohstoffe geben,
-//                 5 Nexus einmauern, 6 Gegner heranholen, 7 zehn Gegner sofort (Tests)
+//                 5 Nexus einmauern, 6 Gegner heranholen, 7 eigenes Leben halbieren, 8 zehn Gegner sofort (Tests)
 //   PlaceBed: eigenes Bett bei posX/posZ aufstellen (bzw. dorthin versetzen), Blickrichtung to (1/256 Umdrehung)
 //   MoveNexus: Nexus nach posX/posZ versetzen (nur vor der ersten Runde, einmal)
 //   Gather: Sammelstelle tree mit der Hand aufheben (Ast, Stein); Mine: Hieb mit der Spitzhacke gegen Stelle tree
 //   PickBillet: Holzscheit target des zerhackten Stamms tree aufheben
 //   Craft: Rezept to herstellen (Index in recipes())
 //   Build: Bauteil (to: Art in Bits 0-3, Richtung in 4-5) bei Feld posX/posZ; RemovePiece: Teil tree abreißen
+//   LieDown: ins eigene Bett legen (in Reichweite; aufstehen über die Bewegung, siehe PlayerState::lying)
 struct InventoryAction {
     enum class Kind : uint8_t {
         Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3, DebugTime = 4, DebugMoon = 5, DebugClockStop = 6,
         DebugClouds = 7, DebugCirrus = 8, DebugWind = 9, Vote = 10, HitMonster = 11, DebugDefense = 12,
         PlaceBed = 13, MoveNexus = 14, Gather = 15, Mine = 16, Craft = 17, Build = 18, RemovePiece = 19,
-        PickBillet = 20
+        PickBillet = 20, LieDown = 21
     };
-    static constexpr uint8_t kLastKind = 20;
+    static constexpr uint8_t kLastKind = 21;
     uint32_t sequence = 0; // fortlaufend pro Verbindung, ab 1
     Kind     kind = Kind::Move;
     uint8_t  from = 0, to = 0;

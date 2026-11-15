@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "math/Math.h"
+#include "rules/PlayerMovement.h"
 #include "world/WorldSettings.h"
 
 class World;
@@ -71,6 +72,28 @@ struct BedView {
 std::string bedSpotProblem(const World& world, float x, float z, float nexusX, float nexusZ,
                            const std::vector<BedView>& beds, uint8_t self);
 std::string nexusSpotProblem(const World& world, float x, float z, const std::vector<BedView>& beds);
+
+// Richtung eines Betts, wie sie im Netz ankommt (1/256 Umdrehung). Der Server rechnet Kollision und Liegeplatz mit
+// diesem Wert – sonst wichen Vorhersage und Server an Betten leicht voneinander ab
+float bedYawStep(float yaw);
+
+// --- Im Bett liegen ---
+// Maße des Betts (assets/models/bett, Ursprung Mitte unten, Kopfende -z): Rahmen mit Matratze, darauf kann man stehen,
+// am Kopfende ein höheres Brett. Das Ersatzmodell (appendBed) ist kleiner, hat aber dieselbe Kollision
+constexpr float kBedHalfWidth = 0.8f, kBedHalfLength = 1.06f; // m
+constexpr float kBedTop = 0.55f;          // m über dem tiefsten Bein: Oberkante von Matratze und Decke
+constexpr float kHeadboardTop = 1.0f;     // m, Kopfteil
+constexpr float kHeadboardDepth = 0.07f;  // m, Dicke des Kopfteils (am Ende -kBedHalfLength)
+constexpr float kBedReach = 2.5f;         // m von der Bettmitte: so nah muss man sein, um sich hineinzulegen
+constexpr float kRestFootEnd = 0.88f;     // m vor der Mitte (Richtung Fußende): dort liegen die Füße des Liegenden
+
+// Boden unter dem Bett: die tiefste Stelle unter Mitte und Beinen (±0,72 m quer, ±1,02 m längs) – so schwebt am Hang
+// kein Bein. Gilt für Bild, Kollision und Liegeplatz
+float bedGroundHeight(const World& world, float x, float z, float yaw);
+// Kollision eines Betts für simulatePlayer (Rahmen, Kopfteil)
+void appendBedColliders(const World& world, const BedView& bed, std::vector<TurnedBox>& out);
+// Zustand der Figur, die in diesem Bett liegt (Füße am Fußende auf der Matratze, Blick wie das Bett)
+PlayerState restingState(const World& world, const BedView& bed, const PlayerState& before);
 
 // Zustand der Partie, wie ihn der Server an alle schickt (DefenseMsg)
 struct DefenseState {

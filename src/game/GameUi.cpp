@@ -414,6 +414,17 @@ void Game::drawViewer() {
             v.look = (uint8_t)wrap(v.look % 4, d, 4);
         cy += row + 8 * s;
         break;
+    case ModelViewer::Subject::Bed:
+        if (int d = ui_.choice("Decke", std::format("{} von {}", v.look % kPlayerColorCount + 1, kPlayerColorCount), x,
+                               cy, w, bh))
+            v.look = (uint8_t)wrap(v.look % kPlayerColorCount, d, kPlayerColorCount);
+        cy += row + 8 * s;
+        cy += wrappedText(o, x, cy, w,
+                          renderer_.hasModel(ModelId::Bed)
+                              ? "Modell aus Blender (models/bett), Decke in der Spielerfarbe."
+                              : "Modelldatei fehlt (models/bett) - gezeigt wird das Ersatzmodell.",
+                          UiColor::kTextDim, s);
+        break;
     }
 
     // Unten links: Ansicht und Zurück
@@ -596,7 +607,7 @@ void Game::drawOptionsPage(const MenuArea& a) {
             {"Enter", "Chat (online) - \"/ki TEXT\" an die KI des Hosts"},
             {"Esc", "Menü"},
             {"Verteidigung", ""},
-            {"E", "Holzscheite, Äste und Steine aufheben"},
+            {"E", "Holzscheite, Äste, Steine aufheben; am eigenen Bett: hineinlegen"},
             {"C", "Herstellen (links im Charakterfenster)"},
             {"G", "Baumodus: Tab Teil wählen, R drehen, Rechtsklick abreißen"},
             {"B / N", "Bett aufstellen / Nexus versetzen (vor Runde 1)"},
@@ -1138,23 +1149,27 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
     shadowIndices_ = SIZE_MAX;
 
     const uint8_t color = ownColorIndex();
+    // Im Bett: liegend auf der Matratze (Füße und Richtung aus dem Zustand – die Kamera liegt dann am Kopfende)
+    const bool lying = player_.state().lying;
     const PlayerPose pose{
-        .feet = firstPerson.position - Vec3{0, raceDef(player_.race()).eyeHeight, 0},
-        .yaw = firstPerson.yaw,
+        .feet = lying ? player_.state().feet : firstPerson.position - Vec3{0, raceDef(player_.race()).eyeHeight, 0},
+        .yaw = lying ? player_.state().yaw : firstPerson.yaw,
         .pitch = 0,
         .animation = ownAnimation_,
         .shirtColor = kPlayerColors[color],
         .look = color,
         .equipment = inventory_.view().equipment(),
         .race = player_.race(),
+        .lying = lying,
     };
     // Fackel in der Hand: ihre Flamme leuchtet (andere sehen sie über RemotePlayers genauso)
     const bool torch = !ownDead() && givesLight(pose.equipment[kSlotTool]);
     Vec3 flame;
     if (character_.blend() < 0.3f) {
-        // Ich-Perspektive: nur die Axt in der Hand, ohne Schatten (die eigene Figur sieht man ja auch nicht)
+        // Ich-Perspektive: nur die Axt in der Hand, ohne Schatten (die eigene Figur sieht man ja auch nicht); liegend
+        // nichts (die Hände liegen neben dem Körper)
         shadowIndices_ = dynamicObjects_.indices.size();
-        if (!ownDead()) appendFirstPersonTool(dynamicObjects_, firstPerson, pose, torch ? &flame : nullptr);
+        if (!ownDead() && !lying) appendFirstPersonTool(dynamicObjects_, firstPerson, pose, torch ? &flame : nullptr);
     } else {
         appendPlayerModel(dynamicObjects_, pose, torch ? &flame : nullptr);
     }
@@ -1441,6 +1456,15 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
     const DefenseState& d = defense_.state();
     const float lh = Overlay::lineHeight(s);
 
+    // Bett: unter dem Fadenkreuz, was geht (hineinlegen) bzw. was gerade passiert (erholen)
+    if (inGameView() && !ownDead()) {
+        if (player_.state().lying)
+            o.textCentered(W * 0.5f, H * 0.5f + 36 * s, "Im Bett: du erholst dich schneller · Bewegen: aufstehen",
+                           UiColor::kAccent, s, true);
+        else if (nearOwnBed())
+            o.textCentered(W * 0.5f, H * 0.5f + 36 * s, "E: ins Bett legen (erholen)", UiColor::kAccent, s, true);
+    }
+
     // Lebensbalken über den Waldwesen (nur im Spielbild, nicht über Menüs)
     if (inGameView()) {
         const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
@@ -1655,8 +1679,8 @@ void Game::drawMinimap(float s) {
         for (const DefenseView::Shown& m : defense_.shown()) {
             if (!m.alive()) continue;
             toMap(m.feet.x, m.feet.z, sx, sy);
-            const bool far = clampToRim(sx, sy, 3 * s);
-            dot(sx, sy, (far ? 3.5f : 5.0f) * s, far ? 0xC8402EB0 : 0xD84A34FF);
+            const bool atRim = clampToRim(sx, sy, 3 * s);
+            dot(sx, sy, (atRim ? 3.5f : 5.0f) * s, atRim ? 0xC8402EB0 : 0xD84A34FF);
         }
     }
 
@@ -1824,6 +1848,8 @@ void Game::drawNameTags(const Camera& camera) {
     for (const RemotePlayers::Shown& p : remotes_.shown()) {
         if (p.health <= 0) continue; // Tote sind bis zur Wiederbelebung verschwunden
         Vec3 tag = p.feet + Vec3{0, nameTagHeight(p.race), 0};
+        if (p.lying) // im Bett: über der Brust des Liegenden statt über den Füßen
+            tag = p.feet + Vec3{std::sin(p.yaw), 0, -std::cos(p.yaw)} * (raceDef(p.race).eyeHeight * 0.6f) + Vec3{0, 0.8f, 0};
         float dist = length(tag - camera.position);
         if (dist > kNameTagRange) continue;
         float sx, sy;

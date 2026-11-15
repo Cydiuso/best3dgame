@@ -24,9 +24,10 @@ PlayerState Server::nexusSpawn() {
 PlayerState Server::bedSpawn(const Client& client) {
     const auto it = beds_.find(client.key);
     if (it == beds_.end()) return nexusSpawn();
-    // Neben dem Bett (Kopfende zeigt in Blickrichtung des Betts), Blick wie das Bett
+    // Neben dem Bett (Kopfende zeigt in Blickrichtung des Betts), Blick wie das Bett; außerhalb seiner Kollision
     const Bed& bed = it->second;
-    Vec3 p{bed.x + std::cos(bed.yaw) * 0.9f, 0, bed.z + std::sin(bed.yaw) * 0.9f};
+    const float side = kBedHalfWidth + 0.5f;
+    Vec3 p{bed.x + std::cos(bed.yaw) * side, 0, bed.z + std::sin(bed.yaw) * side};
     world_.resolveCollision(p, 0.5f);
     clampToArea(world_.settings(), p.x, p.z);
     return spawnPlayerState(world_, p.x, p.z, bed.yaw);
@@ -52,11 +53,35 @@ void Server::handlePlaceBed(Client& client, float x, float z, float yaw) {
     if (!problem.empty()) return;
     if (!beds_.contains(client.key) && beds_.size() >= (size_t)kMaxBeds) return;
     const bool moved = beds_.contains(client.key);
+    wakeUp(client); // liegt man gerade darin, steht man vorher auf
     beds_[client.key] = {x, z, yaw};
+    bedsChanged();
     defenseDirty_ = true;
     saveDefense();
     serverLog("{} hat {} Bett bei ({:.0f}, {:.0f}) {}", client.name, moved ? "sein" : "ein", x, z,
               moved ? "versetzt" : "aufgestellt");
+}
+
+void Server::handleLieDown(Client& client) {
+    if (!client.life.alive() || client.state.lying) return;
+    const auto it = beds_.find(client.key);
+    if (it == beds_.end()) return;
+    const BedView bed{.x = it->second.x, .z = it->second.z, .yaw = bedYawStep(it->second.yaw)};
+    // Etwas Spielraum (Verzögerung): der Client prüft kBedReach genau
+    if (std::hypot(bed.x - client.state.feet.x, bed.z - client.state.feet.z) > kBedReach + 1.0f) return;
+    client.state = restingState(world_, bed, client.state);
+}
+
+void Server::bedsChanged() {
+    bedBoxes_.clear();
+    for (const auto& [key, bed] : beds_)
+        appendBedColliders(world_, {.x = bed.x, .z = bed.z, .yaw = bedYawStep(bed.yaw)}, bedBoxes_);
+}
+
+void Server::wakeUp(Client& client) {
+    if (!client.state.lying) return;
+    // Zur rechten Seite hinaus; dafür zählen nur die Betten (obstaclesFor nicht: dessen Zwischenspeicher ist evtl. in Gebrauch)
+    standUpFromBed(client.state, client.state.yaw + kPi * 0.5f, world_, {.furniture = bedBoxes_});
 }
 
 void Server::handleMoveNexus(Client& client, float x, float z) {
@@ -257,6 +282,7 @@ void Server::loadDefense() {
     const DefenseRecord record = store_.loadDefense();
     beds_.clear();
     for (const DefenseRecord::Bed& b : record.beds) beds_[b.key] = {b.x, b.z, b.yaw};
+    bedsChanged();
     defense_ = DefenseState{};
     defense_.rounds = (uint8_t)roundCount(world_.settings());
     defense_.phase = record.phase;
@@ -372,7 +398,7 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
             m.state = spawnPlayerState(world_, defense_.villageX, defense_.villageZ, m.state.yaw);
         defenseDirty_ = true;
         serverLog("{} holt die Gegner heran (Debug)", client.name);
-    } else if (what == 7 && defense_.phase == DefensePhase::Attack) { // zehn Gegner sofort, 40 m vor dem Nexus (Tests)
+    } else if (what == 8 && defense_.phase == DefensePhase::Attack) { // zehn Gegner sofort, 40 m vor dem Nexus (Tests)
         const float a = rng_.range(0.0f, 2.0f * kPi);
         defense_.villageX = defense_.nexusX + std::sin(a) * 40.0f;
         defense_.villageZ = defense_.nexusZ - std::cos(a) * 40.0f;
@@ -385,6 +411,11 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
         ++client.inventoryRevision;
         ++client.inventoryGrants;
         serverLog("{} bekommt Rohstoffe (Debug)", client.name);
+    } else if (what == 7 && client.life.alive()) { // eigenes Leben halbieren (Heilung testen, z. B. im Bett)
+        client.life.health = std::max(1, client.life.health / 2);
+        client.life.lastHurtAt = now;
+        client.life.regen = 0;
+        serverLog("{} hat nur noch {} Leben (Debug)", client.name, client.life.health);
     }
 }
 
@@ -670,6 +701,7 @@ bool Server::finishStrike(Monster& m, double now) {
             !attackBlocked(boxes_, m.state.feet, target.state.feet)) { // nicht durch Wände
             m.missed = false;
             const int armor = equipmentStats(target.inventory.equipment()).armor;
+            wakeUp(target); // ein Treffer weckt
             if (applyHit(target.life, damageAfterArmor(m.damage, armor), kMonsterAttacker, now)) {
                 target.life.respawnAt = now + kDefenseRespawnSeconds;
                 serverLog("{} wurde von einem {} besiegt", target.name, def.name);

@@ -101,6 +101,46 @@ std::string bedSpotProblem(const World& world, float x, float z, float nexusX, f
     return {};
 }
 
+float bedYawStep(float yaw) {
+    // wie im Netz (Protocol.cpp DefenseMsg): ganze 1/256-Umdrehungen, -128..127
+    const int step = (int)std::lround(std::remainder(yaw, 2.0f * kPi) / (2.0f * kPi) * 256.0f) & 0xFF;
+    return (float)(int8_t)step / 256.0f * 2.0f * kPi;
+}
+
+float bedGroundHeight(const World& world, float x, float z, float yaw) {
+    const Terrain& terrain = world.terrain();
+    const float c = std::cos(yaw), s = std::sin(yaw);
+    float lowest = terrain.heightAt(x, z);
+    for (float lx : {-0.72f, 0.72f})
+        for (float lz : {-1.02f, 1.02f}) // gedreht wie model.vert
+            lowest = std::min(lowest, terrain.heightAt(x + c * lx - s * lz, z + s * lx + c * lz));
+    return lowest;
+}
+
+void appendBedColliders(const World& world, const BedView& bed, std::vector<TurnedBox>& out) {
+    const float ground = bedGroundHeight(world, bed.x, bed.z, bed.yaw);
+    // Unterkante unter dem Boden: am Hang steht man bergseitig höher als der tiefste Fuß
+    out.push_back({.x = bed.x, .z = bed.z, .halfWidth = kBedHalfWidth, .halfLength = kBedHalfLength, .yaw = bed.yaw,
+                   .bottom = ground - 1.0f, .top = ground + kBedTop});
+    // Kopfteil: dünner, höherer Kasten am Ende -z (lokal); Mitte gedreht wie in fromBox (PlayerMovement.cpp)
+    const float lz = -kBedHalfLength + kHeadboardDepth * 0.5f;
+    out.push_back({.x = bed.x - std::sin(bed.yaw) * lz, .z = bed.z + std::cos(bed.yaw) * lz,
+                   .halfWidth = kBedHalfWidth, .halfLength = kHeadboardDepth * 0.5f, .yaw = bed.yaw,
+                   .bottom = ground - 1.0f, .top = ground + kHeadboardTop});
+}
+
+PlayerState restingState(const World& world, const BedView& bed, const PlayerState& before) {
+    PlayerState s = before;
+    const float ground = bedGroundHeight(world, bed.x, bed.z, bed.yaw);
+    s.feet = {bed.x - std::sin(bed.yaw) * kRestFootEnd, ground + kBedTop, bed.z + std::cos(bed.yaw) * kRestFootEnd};
+    s.yaw = bed.yaw;
+    s.pitch = 0;
+    s.velForward = s.velRight = s.velY = 0;
+    s.onGround = true;
+    s.lying = true;
+    return s;
+}
+
 std::string nexusSpotProblem(const World& world, float x, float z, const std::vector<BedView>& beds) {
     if (std::string ground = groundProblem(world, x, z); !ground.empty()) return ground;
     const float r = areaRadius(world.settings());

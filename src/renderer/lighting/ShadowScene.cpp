@@ -20,8 +20,9 @@ VkDeviceAddress bufferAddress(VkDevice device, const GpuBuffer& b) {
     return vkGetBufferDeviceAddress(device, &info);
 }
 
+// stride: Abstand der Vertices in Byte (die Lage steht jeweils vorn: Vertex bzw. ModelVertex)
 VkAccelerationStructureGeometryKHR triangles(VkDeviceAddress vertices, uint32_t vertexCount, VkDeviceAddress indices,
-                                             bool opaque) {
+                                             bool opaque, VkDeviceSize stride = sizeof(Vertex)) {
     return {
         .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR,
         .geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR,
@@ -29,7 +30,7 @@ VkAccelerationStructureGeometryKHR triangles(VkDeviceAddress vertices, uint32_t 
                          .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR,
                          .vertexFormat = VK_FORMAT_R32G32B32_SFLOAT,
                          .vertexData = {.deviceAddress = vertices},
-                         .vertexStride = sizeof(Vertex),
+                         .vertexStride = stride,
                          .maxVertex = vertexCount > 0 ? vertexCount - 1 : 0,
                          .indexType = VK_INDEX_TYPE_UINT32,
                          .indexData = {.deviceAddress = indices},
@@ -155,6 +156,7 @@ void ShadowScene::destroy(VkDevice device) {
     stumpBlas_.clear();
     destroyBuffer(device, treeVertices_);
     destroyBuffer(device, treeIndices_);
+    destroyModels(device);
     destroyBuffer(device, dummy_);
     vkDestroyDescriptorPool(device, pool_, nullptr);
     vkDestroyDescriptorSetLayout(device, setLayout_, nullptr);
@@ -288,6 +290,34 @@ void ShadowScene::setTrees(const VulkanContext& ctx, const TreeData& trees) {
     trees_ = trees.trees;
 }
 
+void ShadowScene::destroyModels(VkDevice device) {
+    for (ModelBlas& m : models_) {
+        destroyAccelStruct(device, m.blas);
+        destroyBuffer(device, m.vertices);
+        destroyBuffer(device, m.indices);
+    }
+    models_.clear();
+}
+
+void ShadowScene::setModels(const VulkanContext& ctx, std::span<const ModelData> models) {
+    VkDevice device = ctx.device();
+    vkDeviceWaitIdle(device);
+    destroyModels(device);
+    models_.resize(models.size());
+    for (size_t i = 0; i < models.size(); ++i) {
+        const ModelData& data = models[i];
+        if (data.empty()) continue;
+        ModelBlas& m = models_[i];
+        // Die Vertices samt Farbe usw. hochladen: die BLAS liest nur die Lage vorn (Abstand = sizeof(ModelVertex))
+        m.vertices = createDeviceLocalBuffer(ctx, kBuildInput, std::as_bytes(std::span(data.vertices)));
+        m.indices = createDeviceLocalBuffer(ctx, kBuildInput, std::as_bytes(std::span(data.indices)));
+        m.blas = buildStaticBlas(ctx,
+                                 {triangles(bufferAddress(device, m.vertices), (uint32_t)data.vertices.size(),
+                                            bufferAddress(device, m.indices), true, sizeof(ModelVertex))},
+                                 {(uint32_t)(data.indices.size() / 3)});
+    }
+}
+
 void ShadowScene::buildDynamicBlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const MeshData& mesh,
                                    size_t indexCount) {
     VkDevice device = ctx.device();
@@ -330,11 +360,13 @@ void ShadowScene::buildDynamicBlas(const VulkanContext& ctx, VkCommandBuffer cmd
 }
 
 void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const Vec3& camera, bool withDynamic,
-                            const TreeMotionTable& motions) {
+                            const TreeMotionTable& motions, std::span<const ModelInstance> models) {
     VkDevice device = ctx.device();
 
-    // Instanzen: Gelände, Bäume (fallende zusätzlich mit Stumpf), Figuren
-    const uint32_t capacity = 2 * (uint32_t)trees_.size() + 2;
+    // Instanzen: Gelände, Bäume (fallende zusätzlich mit Stumpf), Figuren, aufgestellte Modelle. Die TLAS wird nur
+    // neu angelegt, wenn sie zu klein wird – Platz für Modelle in 16er-Schritten, damit nicht jedes neue Bett das tut
+    const uint32_t modelRoom = ((uint32_t)models.size() + 15) / 16 * 16;
+    const uint32_t capacity = 2 * (uint32_t)trees_.size() + 2 + modelRoom;
     ensureHostBuffer(ctx, s.instances, s.instancesMapped, capacity * sizeof(VkAccelerationStructureInstanceKHR),
                      kBuildInput);
     auto* out = static_cast<VkAccelerationStructureInstanceKHR*>(s.instancesMapped);
@@ -393,6 +425,16 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
         add(m, leafFirstTriangle_[t.model], treeBlas_[t.model].address);
     }
     if (withDynamic) add(identity, 0, s.dynamicBlas.address);
+    for (const ModelInstance& inst : models) {
+        const size_t id = (size_t)inst.model;
+        if (id >= models_.size() || !models_[id].blas.handle) continue;
+        const float dx = inst.position.x - camera.x, dz = inst.position.z - camera.z;
+        if (dx * dx + dz * dz > kTreeRange * kTreeRange) continue;
+        // wie model.vert: um die Hochachse drehen (x' = c x - s z, z' = s x + c z), dann verschieben
+        const float c = std::cos(inst.yaw), sn = std::sin(inst.yaw);
+        add(VkTransformMatrixKHR{{{c, 0, -sn, inst.position.x}, {0, 1, 0, inst.position.y}, {sn, 0, c, inst.position.z}}},
+            0, models_[id].blas.address);
+    }
 
     VkAccelerationStructureGeometryKHR geometry{
         .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR,
@@ -453,10 +495,11 @@ void ShadowScene::updateDescriptors(VkDevice device, Slot& s) {
 }
 
 void ShadowScene::build(const VulkanContext& ctx, VkCommandBuffer cmd, int slot, const MeshData* dynamicObjects,
-                        size_t shadowIndexCount, const TreeMotionTable& motions, const Vec3& camera) {
+                        size_t shadowIndexCount, const TreeMotionTable& motions, std::span<const ModelInstance> models,
+                        const Vec3& camera) {
     Slot& s = slots_[slot];
     const bool withDynamic = dynamicObjects && std::min(shadowIndexCount, dynamicObjects->indices.size()) >= 3;
     if (withDynamic) buildDynamicBlas(ctx, cmd, s, *dynamicObjects, shadowIndexCount);
-    buildTlas(ctx, cmd, s, camera, withDynamic, motions);
+    buildTlas(ctx, cmd, s, camera, withDynamic, motions, models);
     if (s.descriptorsDirty) updateDescriptors(ctx.device(), s);
 }

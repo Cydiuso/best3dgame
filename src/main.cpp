@@ -50,7 +50,8 @@
 //                         "bereit" (Tests: der Angriff beginnt gleich), --debug-defense N schickt einmal den Debug-
 //                         Befehl N (1 Phase weiter, 2 alle Gegner besiegen, 3 Partie neu); --gather hebt alle
 //                         Sammelstellen in Reichweite auf, --craft N stellt Rezept N her, sobald es geht; --build N
-//                         setzt Bauteil N (0 Boden .. 5 Werkbank) vor die Figur; --debug-defense 4 gibt Rohstoffe
+//                         setzt Bauteil N (0 Boden .. 5 Werkbank) vor die Figur; --debug-defense 4 gibt Rohstoffe;
+//                         --rest legt sich ins eigene Bett, sobald es in Reichweite ist (mit --ready: gleich danach)
 //   --chat TEXT           diese Chatzeile nach dem Verbinden schicken (z. B. "/ki spawn einen Gegner vor mir")
 //   --fly                 schwebend beginnen (wie F4; mit --walk in Blickrichtung fliegen, --view setzt die Neigung)
 //   --equip ID,ID,...     diese Gegenstände anlegen bzw. ablegen (IDs aus src/rules/Equipment.cpp; 28 = Fackel)
@@ -179,6 +180,8 @@ int main() {
             options.ready = true;
         } else if (strcmp(a, "--chat") == 0 && i + 1 < argc) {
             options.chat = arg(++i);
+        } else if (strcmp(a, "--rest") == 0) {
+            options.rest = true;
         } else if (strcmp(a, "--gather") == 0) {
             options.gather = true;
         } else if (strcmp(a, "--build") == 0 && i + 1 < argc) {

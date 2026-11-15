@@ -41,6 +41,8 @@ struct PlayerPose {
     uint8_t         look = 0;           // wählt Haut-, Haar- und Augenfarbe (aus der Palette der Rasse)
     EquipmentIds    equipment{};        // angelegte Teile (Ringe sind zu klein, um sie zu sehen)
     Race            race = Race::Human; // Körperbau, Gesicht, Haare, Farben
+    // Liegt (im Bett, PlayerState::lying): auf dem Rücken, die Füße bei feet, der Kopf in Richtung yaw
+    bool            lying = false;
 };
 
 // Hängt eine Figur in Weltkoordinaten an mesh an: Skelett mit runden, weich schattierten Körperteilen,

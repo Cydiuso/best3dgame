@@ -26,6 +26,7 @@ constexpr float kSpeedPerAgility = 0.03f; // +3 % Angriffstempo je Punkt Geschic
 constexpr float kRespawnSeconds = 5.0f;
 constexpr float kRegenDelay = 8.0f;      // s ohne Treffer, bis das Leben heilt
 constexpr float kRegenPerSecond = 3.0f;  // Lebenspunkte pro Sekunde
+constexpr float kRestRegenPerSecond = 10.0f; // im Bett (Verteidigung): sofort und schneller
 constexpr float kSpawnProtection = 5.0f; // s unverwundbar nach der Wiederbelebung (gegen Angriffe im Lager)
 constexpr uint8_t kNoAttacker = 255;     // "von niemandem getroffen" (statt einer Spieler-ID)
 constexpr uint8_t kMonsterAttacker = 254; // Verteidigung: von einem Gegner (Waldwesen) getroffen
@@ -49,8 +50,8 @@ struct Vitality {
 // Treffer anwenden (Schaden nach Rüstung); liefert true, wenn das Ziel damit stirbt
 bool applyHit(Vitality& target, int damage, uint8_t attackerId, double now);
 // Ein Tick (dt s): Heilung bis maxHealth. Liefert true, wenn ein Toter jetzt wiederbelebt werden soll –
-// dann die Figur ins Lager setzen und respawn() aufrufen.
-bool updateVitality(Vitality& v, int maxHealth, double now, float dt);
+// dann die Figur ins Lager setzen und respawn() aufrufen. resting: liegt im Bett – heilt sofort mit kRestRegenPerSecond
+bool updateVitality(Vitality& v, int maxHealth, double now, float dt, bool resting = false);
 void respawn(Vitality& v, int maxHealth, double now);
 
 // Stärke, Geschick usw. der angelegten Teile (auch für andere Spieler, deren Ausrüstung man kennt)

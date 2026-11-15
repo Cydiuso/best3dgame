@@ -81,6 +81,7 @@ struct GameOptions {
     bool        fly = false;        // --fly: schwebend beginnen (F4)
     bool        defense = false;    // --verteidigung: neue Welten im Spielmodus Verteidigung
     bool        ready = false;      // --ready: in der Verteidigung gleich "bereit" stimmen
+    bool        rest = false;       // --rest: ins eigene Bett legen, sobald es in Reichweite ist (Tests)
     std::vector<int> debugDefense;  // --debug-defense N[,N...]: diese Debug-Befehle der Reihe nach an den Server
     bool        gather = false;     // --gather: alle Sammelstellen in Reichweite aufheben (Tests)
     std::string chat;               // --chat TEXT: diese Chatzeile nach dem Verbinden schicken (Tests, z. B. "/ki ...")
@@ -181,6 +182,7 @@ private:
     int  findMonster() const; // Verteidigung: ID des Waldwesens vor einem in Reichweite, -1 wenn keins
     void updateDefense(float dt); // Verteidigung: Abstimmung (V), Gegner, Effekte
     void drawDefenseHud(float s, const Camera& camera);
+    bool nearOwnBed() const; // Verteidigung: eigenes Bett in Reichweite (kBedReach), man könnte sich hineinlegen
     void drawMinimap(float s);
     // Chat (GameChat.cpp)
     struct ChatEntry {
@@ -386,6 +388,7 @@ private:
     GameAudio              audio_;
     MeshData               dynamicObjects_;
     MeshData               toonObjects_; // Figuren im Anime-Stil (toon.frag), nur im Modellbetrachter
+    std::vector<ModelInstance> modelInstances_; // Modelle aus Dateien in diesem Frame (Betten), jedes Frame neu
     GameOptions            options_;
 
     Screen              screen_ = Screen::MainMenu;
