@@ -60,9 +60,12 @@ Vec3 closestOnLog(const LogCollider& log, float x, float z, float& distance) {
 // Aus anderen Figuren und Stämmen herausschieben (nur waagrecht). Stämme, deren Oberkante höchstens kStepUp
 // über den Füßen liegt, blockieren nicht: auf sie steigt man (siehe groundHeight).
 void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles) {
-    for (const Vec3& other : obstacles.players) {
+    for (size_t i = 0; i < obstacles.players.size() + obstacles.crowd.size(); ++i) {
+        const bool crowd = i >= obstacles.players.size();
+        const Vec3& other = crowd ? obstacles.crowd[i - obstacles.players.size()] : obstacles.players[i];
         if (std::abs(other.y - feet.y) > kBodyHeight) continue; // über- bzw. untereinander
-        const float dx = feet.x - other.x, dz = feet.z - other.z, minDist = 2.0f * kRadius;
+        const float dx = feet.x - other.x, dz = feet.z - other.z;
+        const float minDist = crowd ? obstacles.crowdDistance : 2.0f * kRadius;
         const float distSq = dx * dx + dz * dz;
         if (distSq >= minDist * minDist) continue;
         const float dist = std::sqrt(distSq);

@@ -102,7 +102,8 @@ struct ConnectMsg {
 //   DebugWind: Windstärke festlegen, to = 0..254 (0 still .. 254 Sturm), 255 = wechselt mit dem Wetter
 //   Vote: Verteidigung, to = 1 bereit für die nächste Runde, 0 nicht mehr
 //   HitMonster: Hieb gegen den Gegner tree (MonsterView::id)
-//   DebugDefense: Debug, to = 1 nächste Phase sofort, 2 alle Gegner besiegen, 3 Partie neu beginnen, 4 Rohstoffe geben
+//   DebugDefense: Debug, to = 1 nächste Phase sofort, 2 alle Gegner besiegen, 3 Partie neu beginnen, 4 Rohstoffe geben,
+//                 5 Nexus einmauern, 6 Gegner heranholen, 7 zehn Gegner sofort (Tests)
 //   PlaceBed: eigenes Bett bei posX/posZ aufstellen (bzw. dorthin versetzen), Blickrichtung to (1/256 Umdrehung)
 //   MoveNexus: Nexus nach posX/posZ versetzen (nur vor der ersten Runde, einmal)
 //   Gather: Sammelstelle tree mit der Hand aufheben (Ast, Stein); Mine: Hieb mit der Spitzhacke gegen Stelle tree

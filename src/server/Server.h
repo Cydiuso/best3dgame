@@ -107,6 +107,9 @@ private:
         double      removeAt = 0;   // besiegt: dann verschwinden (Sterbeanimation bei den Clients)
         bool        moving = false;
     };
+    static constexpr float kMonsterGap = 0.35f; // m Luft zwischen zwei Gegnern (zum Körperradius dazu)
+    bool nearBox(const Vec3& p, float distance) const; // ein Bauteil näher als distance (waagrecht)
+    Vec3 spreadOut(const Monster& m, const Vec3& next, double now) const; // Gruppe verteilen (Wegziel anpassen)
 
     void receivePackets(double now);
     void handleConnect(const NetAddress& from, const NetAddress& local, const ConnectMsg& msg, double now);

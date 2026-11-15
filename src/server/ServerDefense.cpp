@@ -373,6 +373,14 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
             m.state = spawnPlayerState(world_, defense_.villageX, defense_.villageZ, m.state.yaw);
         defenseDirty_ = true;
         serverLog("{} holt die Gegner heran (Debug)", client.name);
+    } else if (what == 7 && defense_.phase == DefensePhase::Attack) { // zehn Gegner sofort, 40 m vor dem Nexus (Tests)
+        const float a = rng_.range(0.0f, 2.0f * kPi);
+        defense_.villageX = defense_.nexusX + std::sin(a) * 40.0f;
+        defense_.villageZ = defense_.nexusZ - std::cos(a) * 40.0f;
+        for (int i = 0; i < 10 && (int)monsters_.size() < kMaxMonsters; ++i) spawnMonster(now);
+        defense_.enemiesLeft = (uint8_t)std::min(255, (int)defense_.enemiesLeft + 10);
+        defenseDirty_ = true;
+        serverLog("{} ruft zehn Gegner herbei (Debug)", client.name);
     } else if (what == 4) { // Rohstoffe zum Ausprobieren
         for (ItemId item : {kItemWood, kItemStone, kItemIronOre, kItemGold}) addItem(client.inventory, item, 50);
         ++client.inventoryRevision;
@@ -480,6 +488,43 @@ void Server::handleHitMonster(Client& client, int id, double now) {
     serverLog("{} hat ein {} besiegt (+{} Gold)", client.name, monsterDef(m.kind).name, gold);
 }
 
+bool Server::nearBox(const Vec3& p, float distance) const {
+    for (const BoxCollider& box : boxes_) {
+        const float cx = std::clamp(p.x, box.minX, box.maxX), cz = std::clamp(p.z, box.minZ, box.maxZ);
+        if (std::hypot(p.x - cx, p.z - cz) < distance) return true;
+    }
+    return false;
+}
+
+// Auf offenem Gelände: Richtung zum nächsten Feld etwas verändern, damit die Gruppe breit statt im Gänsemarsch läuft.
+// Nachbarn näher als kSpreadRadius schieben weg (je näher, desto stärker, wie bei Schwärmen), dazu pendelt jeder
+// langsam um ein paar Grad hin und her (eigener Takt aus der ID – bleibt begrenzt, driftet nicht ab)
+Vec3 Server::spreadOut(const Monster& m, const Vec3& next, double now) const {
+    constexpr float kSpreadRadius = 3.5f; // m
+    Vec3 dir{next.x - m.state.feet.x, 0, next.z - m.state.feet.z};
+    const float len = length(dir);
+    if (len < 1e-3f) return next;
+    dir = dir * (1.0f / len);
+    Vec3 away{};
+    for (const Monster& o : monsters_) {
+        if (&o == &m || !o.life.alive()) continue;
+        const Vec3 d{m.state.feet.x - o.state.feet.x, 0, m.state.feet.z - o.state.feet.z};
+        const float dist = length(d);
+        if (dist >= kSpreadRadius) continue;
+        // genau übereinander: nach der ID zur Seite
+        const Vec3 unit = dist > 1e-3f ? d * (1.0f / dist) : Vec3{m.id < o.id ? 1.0f : -1.0f, 0, 0};
+        away = away + unit * (1.0f - dist / kSpreadRadius);
+    }
+    const Vec3 side{-dir.z, 0, dir.x};
+    const float sway = 0.25f * std::sin((float)now * 0.35f + (float)m.id * 1.7f);
+    Vec3 want = dir + away * 1.2f + side * sway;
+    // nie zurück: höchstens quer zum Weg (sonst stauen sich die hinteren)
+    const float ahead = want.x * dir.x + want.z * dir.z;
+    if (ahead < 0.2f) want = want + dir * (0.2f - ahead);
+    const float wl = length(want);
+    return m.state.feet + want * (3.0f / std::max(wl, 1e-3f));
+}
+
 void Server::updateMonsters(double now) {
     // Nachschub aus dem Dorf
     const int alive = (int)std::ranges::count_if(monsters_, [](const Monster& m) { return m.life.alive(); });
@@ -490,7 +535,7 @@ void Server::updateMonsters(double now) {
     }
 
     const Vec3 nexus{defense_.nexusX, world_.terrain().heightAt(defense_.nexusX, defense_.nexusZ), defense_.nexusZ};
-    std::vector<Vec3> others;
+    std::vector<Vec3> others, crowd;
     for (Monster& m : monsters_) {
         if (!m.life.alive()) continue;
         const MonsterDef& def = monsterDef(m.kind);
@@ -514,6 +559,7 @@ void Server::updateMonsters(double now) {
         } else {
             Vec3 next;
             flow_.steer(m.state.feet, next, blocker);
+            if (blocker == 0 && !nearBox(m.state.feet, 3.0f)) next = spreadOut(m, next, now);
             float unused = 0; // festhängen zählt unten für alle Gegner gleich
             action = steerNpc(m.brain, m.state, next, unused);
         }
@@ -533,16 +579,18 @@ void Server::updateMonsters(double now) {
             }
         action.command.buttons &= (uint8_t)~kButtonSprint; // Waldwesen gehen nur (man kann ihnen davonlaufen)
 
-        // Andere Figuren als Hindernisse (Spieler und die übrigen Gegner); Gegner dürfen von draußen herein
+        // Andere Figuren als Hindernisse: Spieler wie zwischen Spielern, die übrigen Gegner mit ihrem breiten Körper
+        // (sonst stehen die Modelle ineinander); Gegner dürfen von draußen herein
         others.clear();
+        crowd.clear();
         for (const Client& c : clients_)
             if (c.active && c.life.alive()) others.push_back(c.state.feet);
         for (const Monster& o : monsters_)
-            if (&o != &m && o.life.alive()) others.push_back(o.state.feet);
+            if (&o != &m && o.life.alive()) crowd.push_back(o.state.feet);
         const Vec3 before = m.state.feet;
         simulatePlayer(m.state, action.command, world_, Race::Human,
-                       {.players = others, .logs = logs_, .boxes = boxes_, .throughDoors = false, .roamFree = true,
-                        .speedFactor = m.speed});
+                       {.players = others, .crowd = crowd, .crowdDistance = 2.0f * def.radius + kMonsterGap,
+                        .logs = logs_, .boxes = boxes_, .throughDoors = false, .roamFree = true, .speedFactor = m.speed});
         const float moved = length(Vec3{m.state.feet.x - before.x, 0, m.state.feet.z - before.z});
         m.moving = moved > 0.3f * kTickDt;
         // Fortschritt zum Ziel: zum Spieler der Abstand, sonst die Wegkosten im Flussfeld (Umwege um Bauten zählen als

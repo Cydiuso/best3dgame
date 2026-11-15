@@ -56,6 +56,8 @@ struct BoxCollider {
 
 struct MoveObstacles {
     std::span<const Vec3>        players; // Füße anderer Figuren (Figuren schieben sich nicht durcheinander)
+    std::span<const Vec3>        crowd;   // Füße weiterer Figuren mit eigenem Abstand (Gegner untereinander, breiter)
+    float crowdDistance = 0.0f;           // m zwischen den Mitten zur crowd
     std::span<const LogCollider> logs;    // gefällte Stämme: blockieren, niedrige lassen sich übersteigen,
                                           // auf allen kann man stehen
     std::span<const BoxCollider> boxes;   // Bauteile (Wände, Türen, Palisaden, Werkbänke)

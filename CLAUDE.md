@@ -72,7 +72,7 @@ sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk 
 # Rezept N her (mit --key über mehrere Läufe sammeln), --build N setzt Bauteil N vor die Figur, --debug-defense 4 gibt
 # Rohstoffe (auch Debug-Leiste F2). Bauen und dagegen laufen: --debug-defense 4 --build 1 --pos 10 -55 --view 0 -5 --walk
 # Mehrere Befehle: --debug-defense 5,1,6 mauert den Nexus ein (5), startet den Angriff (1) und holt die Gegner auf 40 m
-# heran (6) – die Ausgabe nennt zerstörte Bauteile und das Leben des Nexus (Wegfindung prüfen, ~90 s Echtzeit) Kampf gegen die erste Welle (Dorf liegt bei Seed 1337 um (-292, -39)):
+# heran (6); --debug-defense 1,7 ruft zehn Gegner 40 m vor den Nexus (Verteilung und Kollision der Gruppe prüfen) – die Ausgabe nennt zerstörte Bauteile und das Leben des Nexus (Wegfindung prüfen, ~90 s Echtzeit) Kampf gegen die erste Welle (Dorf liegt bei Seed 1337 um (-292, -39)):
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --world V --verteidigung --ready --pos -245 -36 --view -90 0 --attack --frames 2500 --novsync
 $B/best3dgame_server --world /tmp/vwelt --port 27999 --mode 1 &   # dedizierter Server im Verteidigungsmodus
 # NPC: steht vorerst anfangs still (Debug-Schalter, F9); --run-npcs lässt ihn laufen, dann kommt er nach ~20 s aus dem
