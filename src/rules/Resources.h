@@ -6,6 +6,7 @@
 
 #include "math/Math.h"
 #include "rules/Equipment.h"
+#include "rules/PlayerMovement.h" // LogCollider
 
 class World;
 
@@ -75,3 +76,8 @@ private:
 // (Spitzhacke). -1, wenn keine
 int findResource(std::span<const ResourceNode> nodes, const ResourceField& field, const Vec3& feet, float yaw,
                  bool hand, double now);
+
+// Felsen und Erzadern halten auf (Kollision): je eine Kuppel wie der Fels im Bild (PropModels appendResourceNode), die
+// mit dem Abbau schrumpft; abgebaute fehlen. Man kann hinaufspringen und darauf stehen. Für MoveObstacles::logs
+void appendRockColliders(std::span<const ResourceNode> nodes, const ResourceField& field, double now,
+                         std::vector<LogCollider>& out);

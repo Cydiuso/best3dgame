@@ -70,7 +70,11 @@ void box(MeshData& mesh, const BoxCollider& b, const Vec3& color) {
 void capsule(MeshData& mesh, const LogCollider& log, const Vec3& color) {
     const Vec3 d = log.b - log.a;
     const float len = length(d);
-    if (len < 1e-3f) return;
+    if (len < 1e-3f) { // Kuppel (Fels): waagrechte Ringe über der Mitte bis zur Kuppe
+        for (const float h : {0.0f, 0.4f, 0.7f, 0.9f})
+            circle(mesh, log.a + Vec3{0, h * log.radius, 0}, log.radius * std::sqrt(1.0f - h * h), color);
+        return;
+    }
     const Vec3 dir = d * (1.0f / len);
     const Vec3 u = normalize(cross(std::abs(dir.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, dir));
     const Vec3 v = cross(dir, u);

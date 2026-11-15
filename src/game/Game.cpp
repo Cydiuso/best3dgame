@@ -433,6 +433,7 @@ int Game::run(const GameOptions& options) {
                 player_.state().stamina / 10.0f, ownLives_, factionDef(ownFaction()).name);
         std::vector<LogCollider> logs;
         forest_.logs(*world_, now_, logs);
+        appendRockColliders(resources_, resourceField_, now_, logs);
         float nearest = 1e9f;
         for (const RemotePlayers::Shown& p : remotes_.shown())
             if (p.health > 0) nearest = std::min(nearest, length(Vec3{p.feet.x - player_.state().feet.x, 0,
@@ -1007,6 +1008,7 @@ void Game::updatePlaying(float dt, double now) {
             if (m.alive()) others.push_back(m.feet);
         std::vector<LogCollider> logs;
         forest_.logs(*world_, now_, logs);
+        appendRockColliders(resources_, resourceField_, now_, logs);
         player_.setObstacles(std::move(others), std::move(logs), pieceBoxes_, forest_.felledFlags());
     }
 
@@ -1566,6 +1568,7 @@ void Game::tickLocalWorld() {
     applyKnockback(npc.state.feet, npc.knock, kTickDt);
     std::vector<LogCollider> logs;
     forest_.logs(*world_, now_, logs);
+    appendRockColliders(resources_, resourceField_, now_, logs);
     const Vec3 meFeet = player_.state().feet;
     const MoveObstacles obstacles{.players = me.life.alive() ? std::span<const Vec3>(&meFeet, 1) : std::span<const Vec3>(),
                                   .logs = logs,

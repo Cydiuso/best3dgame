@@ -580,6 +580,7 @@ void Server::tick(double now) {
     clock_.advance(kTickDt);
     advanceClouds(clock_, (double)tick_ / kTickRate, store_.seed(), kTickDt); // Wolken ziehen mit dem Wind
     forest_.logs(world_, now, logs_);
+    appendRockColliders(resources_, resourceField_, now, logs_); // Felsen und Erzadern (Verteidigung)
 
     if (defenseMode()) updateDefense(now); // Verteidigung: Waldwesen statt des NPC
     else updateNpc(now);

@@ -189,3 +189,17 @@ int findResource(std::span<const ResourceNode> nodes, const ResourceField& field
     }
     return best;
 }
+
+void appendRockColliders(std::span<const ResourceNode> nodes, const ResourceField& field, double now,
+                         std::vector<LogCollider>& out) {
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        const ResourceNode& n = nodes[i];
+        if (!needsPickaxe(n.kind) || !field.available((int)i, now)) continue;
+        // Wie gezeichnet: kleiner, je mehr abgebaut ist (appendResourceNode); waagrecht ~0,9 x Größe, Oberkante
+        // ~0,55 x Größe über dem Fußpunkt – als Kugel, deren Kuppe dort liegt (Mitte unter dem Boden)
+        const float size = n.size * (1.0f - 0.45f * (float)field.hits((int)i) / (float)resourceHits(n.kind));
+        const float radius = 0.9f * size, top = n.pos.y + 0.55f * size;
+        const Vec3 center{n.pos.x, top - radius, n.pos.z};
+        out.push_back({.a = center, .b = center, .radius = radius, .walkable = true});
+    }
+}
