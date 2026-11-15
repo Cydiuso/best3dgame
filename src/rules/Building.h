@@ -55,5 +55,7 @@ std::string placementProblem(const World& world, std::span<const Piece> pieces, 
                              float nexusZ, std::span<const Vec3> people);
 // Gleicher Platz (Feld bzw. Kante und Ebene: Boden und Aufbau dürfen übereinander)
 bool sameSlot(const Piece& a, const Piece& b);
+// Liegt ein Bauteil zwischen from und to (waagrecht)? Dann trifft kein Hieb hindurch – weder Gegner noch Spieler
+bool attackBlocked(std::span<const BoxCollider> boxes, const Vec3& from, const Vec3& to);
 // Teil in Reichweite, auf das man schaut; -1 wenn keins
 int findPiece(std::span<const Piece> pieces, const Terrain& terrain, const Vec3& feet, float yaw);

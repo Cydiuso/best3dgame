@@ -67,6 +67,7 @@ void Server::handleMoveNexus(Client& client, float x, float z) {
     defense_.nexusX = x;
     defense_.nexusZ = z;
     nexusMoved_ = true;
+    rebuildFlow();
     defense_.nexusMovable = false;
     ++defense_.changes; // Meldung bei allen
     defenseDirty_ = true;
@@ -115,8 +116,34 @@ void Server::buildingsChanged() {
     }
     ++buildingsRevision_;
     buildingsDirty_ = true;
+    rebuildFlow();
     std::string error;
     if (!store_.saveBuildings(pieces_, error)) serverLog("FEHLER beim Speichern der Bauteile: {}", error);
+    buildingsSave_ = false;
+}
+
+void Server::rebuildFlow() {
+    const double start = nowSeconds();
+    const Vec3 nexus{defense_.nexusX, world_.terrain().heightAt(defense_.nexusX, defense_.nexusZ), defense_.nexusZ};
+    flow_.build(world_, pieces_, nexus);
+    const double ms = (nowSeconds() - start) * 1000.0;
+    if (ms > 5.0) serverLog("Wegfindung: {} Felder in {:.1f} ms", flow_.cellCount(), ms);
+}
+
+bool Server::hitPiece(uint16_t id, int damage) {
+    auto it = std::ranges::find_if(pieces_, [&](const Piece& p) { return p.id == id; });
+    if (it == pieces_.end() || pieceDef(it->kind).maxHealth == 0) return false;
+    it->health = (uint16_t)std::max(0, (int)it->health - damage);
+    if (it->health > 0) { // nur die Haltbarkeit: verschicken, später speichern (Kollision und Wege bleiben)
+        ++buildingsRevision_;
+        buildingsDirty_ = true;
+        buildingsSave_ = true;
+        return false;
+    }
+    serverLog("Die Waldwesen haben ein Bauteil zerstört ({})", pieceDef(it->kind).name);
+    pieces_.erase(it);
+    buildingsChanged();
+    return true;
 }
 
 void Server::handleBuild(Client& client, PieceKind kind, int i, int j, int dir) {
@@ -262,6 +289,7 @@ void Server::saveDefense() {
     if (!store_.saveDefense(record, error)) serverLog("FEHLER beim Speichern der Verteidigung: {}", error);
     if (!store_.saveResources(resourceField_.takenNodes(nowSeconds()), resources_.size(), error))
         serverLog("FEHLER beim Speichern der Sammelstellen: {}", error);
+    if (buildingsSave_ && store_.saveBuildings(pieces_, error)) buildingsSave_ = false;
 }
 
 void Server::resetDefense(double now) {
@@ -304,8 +332,12 @@ void Server::handleVote(Client& client, bool ready) {
 void Server::handleDebugDefense(Client& client, int what, double now) {
     if (what == 1) { // nächste Phase sofort
         serverLog("{} beendet die Phase ({})", client.name, defensePhaseName(defense_.phase));
-        if (defense_.phase == DefensePhase::Setup || defense_.phase == DefensePhase::Prepare) beginAttack(now);
-        else if (defense_.phase == DefensePhase::Attack) endAttack(now);
+        if (defense_.phase == DefensePhase::Setup || defense_.phase == DefensePhase::Prepare) {
+            beginAttack(now);
+            nextSpawnAt_ = now; // Tests: gleich der erste
+        } else if (defense_.phase == DefensePhase::Attack) {
+            endAttack(now);
+        }
     } else if (what == 2 && defense_.phase == DefensePhase::Attack) { // alle Gegner besiegen
         serverLog("{} besiegt alle Gegner (Debug)", client.name);
         for (Monster& m : monsters_)
@@ -317,6 +349,30 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
     } else if (what == 3) {
         serverLog("{} beginnt die Partie neu (Debug)", client.name);
         resetDefense(now);
+    } else if (what == 5) { // Nexus mit Holzwänden einmauern (Wegfindung testen)
+        const int ci = (int)std::floor(defense_.nexusX / kGridSize), cj = (int)std::floor(defense_.nexusZ / kGridSize);
+        constexpr int r = 3;
+        auto wall = [&](int i, int j, int dir) {
+            Piece p{.id = nextPieceId_++, .kind = PieceKind::WoodWall, .i = (int16_t)i, .j = (int16_t)j,
+                    .dir = (uint8_t)dir, .health = (uint16_t)pieceDef(PieceKind::WoodWall).maxHealth};
+            if (std::ranges::none_of(pieces_, [&](const Piece& o) { return sameSlot(o, p); })) pieces_.push_back(p);
+        };
+        for (int k = -r; k < r; ++k) {
+            wall(ci + k, cj - r, 0);
+            wall(ci + k, cj + r, 0);
+            wall(ci - r, cj + k, 1);
+            wall(ci + r, cj + k, 1);
+        }
+        buildingsChanged();
+        serverLog("{} mauert den Nexus ein (Debug, {} Bauteile)", client.name, pieces_.size());
+    } else if (what == 6 && defense_.phase == DefensePhase::Attack) { // Gegner nah heranholen (Tests)
+        const float a = rng_.range(0.0f, 2.0f * kPi);
+        defense_.villageX = defense_.nexusX + std::sin(a) * 40.0f;
+        defense_.villageZ = defense_.nexusZ - std::cos(a) * 40.0f;
+        for (Monster& m : monsters_)
+            m.state = spawnPlayerState(world_, defense_.villageX, defense_.villageZ, m.state.yaw);
+        defenseDirty_ = true;
+        serverLog("{} holt die Gegner heran (Debug)", client.name);
     } else if (what == 4) { // Rohstoffe zum Ausprobieren
         for (ItemId item : {kItemWood, kItemStone, kItemIronOre, kItemGold}) addItem(client.inventory, item, 50);
         ++client.inventoryRevision;
@@ -407,6 +463,7 @@ void Server::handleHitMonster(Client& client, int id, double now) {
     if (it == monsters_.end() || !it->life.alive()) return;
     Monster& m = *it;
     if (!inAttackRange(client.state.feet, m.state.feet, kHitTolerance + monsterDef(m.kind).radius)) return;
+    if (attackBlocked(boxes_, client.state.feet, m.state.feet)) return; // nicht durch Wände
     if (client.swingCredit < 1.0f) return;
     client.swingCredit -= 1.0f;
     ++client.chops; // Animation bei den anderen
@@ -445,7 +502,35 @@ void Server::updateMonsters(double now) {
             if (length(Vec3{c.state.feet.x - m.state.feet.x, 0, c.state.feet.z - m.state.feet.z}) < def.aggroRange)
                 enemies.push_back({(uint8_t)i, c.state.feet});
         }
-        NpcAction action = thinkNpc(m.brain, m.state, nexus, enemies, def.swingSeconds, false);
+        // Ohne Spieler in der Nähe: dem Flussfeld nach (um die Bauten herum bzw. durch die schwächste Stelle). Ein
+        // Bauteil, das den nächsten Schritt versperrt, wird angegriffen; ebenso, wer zu lange festhängt
+        NpcAction action;
+        uint16_t pieceTarget = 0;
+        const float toNexus = length(Vec3{nexus.x - m.state.feet.x, 0, nexus.z - m.state.feet.z});
+        const bool atNexus = toNexus <= kNexusRadius + def.reach + 0.9f;
+        uint16_t blocker = 0;
+        if (!enemies.empty() || atNexus) {
+            action = thinkNpc(m.brain, m.state, nexus, enemies, def.swingSeconds, false);
+        } else {
+            Vec3 next;
+            flow_.steer(m.state.feet, next, blocker);
+            float unused = 0; // festhängen zählt unten für alle Gegner gleich
+            action = steerNpc(m.brain, m.state, next, unused);
+        }
+        // Bauteil im Weg (bzw. festgehangen – auch hinter einem Spieler her: das nächste in Reichweite) und nah
+        // genug: stehen bleiben, zuschlagen
+        if (blocker != 0 || m.stuckFor > 4.0f)
+            for (const BoxCollider& box : boxes_) {
+                if (box.piece != blocker && m.stuckFor <= 4.0f) continue;
+                const float cx = std::clamp(m.state.feet.x, box.minX, box.maxX);
+                const float cz = std::clamp(m.state.feet.z, box.minZ, box.maxZ);
+                if (std::hypot(m.state.feet.x - cx, m.state.feet.z - cz) > def.reach - 0.3f) continue;
+                pieceTarget = box.piece;
+                action.command.buttons &= (uint8_t)~kButtonForward;
+                action.attackTarget = -1;
+                action.command.yaw = std::atan2(cx - m.state.feet.x, -(cz - m.state.feet.z));
+                break;
+            }
         action.command.buttons &= (uint8_t)~kButtonSprint; // Waldwesen gehen nur (man kann ihnen davonlaufen)
 
         // Andere Figuren als Hindernisse (Spieler und die übrigen Gegner); Gegner dürfen von draußen herein
@@ -458,12 +543,31 @@ void Server::updateMonsters(double now) {
         simulatePlayer(m.state, action.command, world_, Race::Human,
                        {.players = others, .logs = logs_, .boxes = boxes_, .throughDoors = false, .roamFree = true,
                         .speedFactor = m.speed});
-        m.moving = length(Vec3{m.state.feet.x - before.x, 0, m.state.feet.z - before.z}) > 0.3f * kTickDt;
+        const float moved = length(Vec3{m.state.feet.x - before.x, 0, m.state.feet.z - before.z});
+        m.moving = moved > 0.3f * kTickDt;
+        // Fortschritt zum Ziel: zum Spieler der Abstand, sonst die Wegkosten im Flussfeld (Umwege um Bauten zählen als
+        // Fortschritt). Sinkt das 4 s lang nicht um wenigstens 0,5, hängt er fest (an einer Wand entlangrutschen
+        // zählt also nicht) – dann greift er oben das nächste Bauteil an
+        float progress = flow_.cost(m.state.feet);
+        if (!enemies.empty() || progress >= 1e8f) {
+            progress = 1e9f;
+            for (const NpcTarget& e : enemies)
+                progress = std::min(progress, length(Vec3{e.feet.x - m.state.feet.x, 0, e.feet.z - m.state.feet.z}));
+            if (enemies.empty()) progress = toNexus;
+        }
+        if (atNexus || progress < m.progressRef - 0.5f) {
+            m.progressRef = progress;
+            if (pieceTarget == 0) m.stuckFor = 0;
+        } else {
+            m.stuckFor += kTickDt;
+        }
+        if (progress > m.progressRef) m.progressRef = std::max(m.progressRef, progress - 0.5f); // Ziel gewechselt
 
         // Hieb gegen einen Spieler (dieselben Regeln wie zwischen Spielern, Schaden nach Runde)
         if (action.attackTarget >= 0) {
             Client& target = clients_[(size_t)action.attackTarget];
-            if (target.active && target.life.vulnerable(now) && inAttackRange(m.state.feet, target.state.feet, 0.3f)) {
+            if (target.active && target.life.vulnerable(now) && inAttackRange(m.state.feet, target.state.feet, 0.3f) &&
+                !attackBlocked(boxes_, m.state.feet, target.state.feet)) { // nicht durch Wände
                 ++m.swings;
                 const int armor = equipmentStats(target.inventory.equipment()).armor;
                 if (applyHit(target.life, damageAfterArmor(m.damage, armor), kMonsterAttacker, now)) {
@@ -471,10 +575,14 @@ void Server::updateMonsters(double now) {
                     serverLog("{} wurde von einem {} besiegt", target.name, def.name);
                 }
             }
+        } else if (pieceTarget != 0 && m.brain.swingCooldown <= 0) {
+            // Bauteil schlagen (Holz und Stein halten mehr aus als Spieler: anderthalbfacher Schaden je Hieb)
+            m.brain.swingCooldown = def.swingSeconds;
+            ++m.swings;
+            if (hitPiece(pieceTarget, m.damage + m.damage / 2)) m.stuckFor = 0;
         } else if (enemies.empty() && m.brain.swingCooldown <= 0) {
             // Am Nexus: zuschlagen
-            const float toNexus = length(Vec3{nexus.x - m.state.feet.x, 0, nexus.z - m.state.feet.z});
-            if (toNexus <= kNexusRadius + def.reach + 0.9f) {
+            if (atNexus) {
                 m.brain.swingCooldown = def.swingSeconds;
                 ++m.swings;
                 defense_.nexusHealth = (uint16_t)std::max(0, (int)defense_.nexusHealth - m.nexusDamage);

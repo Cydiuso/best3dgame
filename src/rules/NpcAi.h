@@ -46,6 +46,10 @@ Faction     npcFactionAgainst(Faction player);
 Race        npcRace(Faction faction);
 std::string npcName(Faction faction); // z. B. "Glutklan-Krieger" (passt in kMaxNameBytes)
 
+// Verteidigung: einfach auf target zugehen (der Weg kommt aus dem Flussfeld, rules/Pathing.h) – mit derselben
+// Drehgeschwindigkeit und demselben Ausweichen wie thinkNpc. stuckFor: so lange (s) kam er schon nicht voran
+NpcAction steerNpc(NpcBrain& brain, const PlayerState& self, const Vec3& target, float& stuckFor);
+
 // Ein Tick (kTickDt). home = Lager seiner Fraktion. enemies: nur angreifbare Gegner (am Leben, nicht geschützt).
 // swingSeconds = Dauer eines Hiebs mit seiner Ausrüstung (swingSeconds() in Combat.h).
 // paused: Debug-Schalter "NPC anhalten" – er bleibt stehen und greift nicht an.

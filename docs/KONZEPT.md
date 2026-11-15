@@ -74,6 +74,9 @@ Wer stirbt, erscheint nach 10 s wieder an seinem Bett (ohne Bett am Nexus).
 
 ## 9. Umsetzung in Schritten
 
+Stand: Schritte 1–5 umgesetzt (Reihenfolge 1, 2, 3, 5, 4 – der Wegfinder braucht die Bauteile). Offen: Blaupausen
+und Truhen, weitere Gegnertypen, Reparieren, Dächer und Treppen, PvP.
+
 1. Spielablauf: Nexus, Runden mit Timer und Abstimmung, Wellen, Sieg/Niederlage, HUD
 2. Betten, Respawn, Nexus einmal versetzen
 3. Rohstoffe (Stein, Eisen, Gold, Äste/Steine aufheben) und Herstellen, Start ohne Ausrüstung

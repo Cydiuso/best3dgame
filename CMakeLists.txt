@@ -128,6 +128,7 @@ set(COMMON_SOURCES
   src/rules/Resources.cpp
   src/rules/Crafting.cpp
   src/rules/Building.cpp
+  src/rules/Pathing.cpp
   src/rules/NpcAi.h
   src/world/Forest.cpp
   src/world/Forest.h

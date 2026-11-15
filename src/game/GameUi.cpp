@@ -1409,6 +1409,22 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
         }
     }
 
+    // Beschädigte Bauteile in der Nähe: Haltbarkeit als Balken
+    if (inGameView()) {
+        const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
+        for (const Piece& p : pieces_) {
+            const int max = pieceDef(p.kind).maxHealth;
+            if (max == 0 || p.health >= max) continue;
+            const Vec3 top = pieceCenter(p, world_->terrain()) + Vec3{0, 2.9f, 0};
+            const float dist = length(top - camera.position);
+            float sx, sy;
+            if (dist > 25.0f || !project(viewProj, top, W, H, sx, sy)) continue;
+            const float bw = 60 * s, bh = std::max(2.0f, 4 * s), frac = (float)p.health / (float)max;
+            o.rect(sx - bw * 0.5f - 1, sy - 1, bw + 2, bh + 2, 0x000000B0);
+            o.rect(sx - bw * 0.5f, sy, bw * frac, bh, 0xD9B47EFF);
+        }
+    }
+
     // Kopfzeile
     auto clockText = [](float seconds) {
         const int t = (int)std::ceil(std::max(0.0f, seconds));

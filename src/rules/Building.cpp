@@ -141,6 +141,24 @@ std::string placementProblem(const World& world, std::span<const Piece> pieces, 
     return {};
 }
 
+bool attackBlocked(std::span<const BoxCollider> boxes, const Vec3& from, const Vec3& to) {
+    const float dx = to.x - from.x, dz = to.z - from.z;
+    for (const BoxCollider& box : boxes) {
+        // Strecke gegen Rechteck (Slab-Verfahren in x und z)
+        float t0 = 0.0f, t1 = 1.0f;
+        auto slab = [&](float start, float d, float lo, float hi) {
+            if (std::abs(d) < 1e-6f) return start >= lo && start <= hi;
+            float a = (lo - start) / d, b = (hi - start) / d;
+            if (a > b) std::swap(a, b);
+            t0 = std::max(t0, a);
+            t1 = std::min(t1, b);
+            return t0 <= t1;
+        };
+        if (slab(from.x, dx, box.minX, box.maxX) && slab(from.z, dz, box.minZ, box.maxZ)) return true;
+    }
+    return false;
+}
+
 int findPiece(std::span<const Piece> pieces, const Terrain& terrain, const Vec3& feet, float yaw) {
     const Vec3 forward{std::sin(yaw), 0, -std::cos(yaw)};
     int best = -1;

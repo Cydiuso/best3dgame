@@ -95,3 +95,34 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
     }
     return action;
 }
+
+NpcAction steerNpc(NpcBrain& brain, const PlayerState& self, const Vec3& target, float& stuckFor) {
+    NpcAction action;
+    action.command.sequence = ++brain.sequence;
+    action.command.yaw = self.yaw;
+    brain.swingCooldown = std::max(0.0f, brain.swingCooldown - kTickDt);
+    const Vec3 moved = self.feet - brain.lastFeet;
+    brain.lastFeet = self.feet;
+    const Vec3 to{target.x - self.feet.x, 0, target.z - self.feet.z};
+    float wantedYaw = std::atan2(to.x, -to.z);
+    // Festgefahren: eine Weile seitlich vorbei (wie thinkNpc); stuckFor zählt weiter, solange es nicht vorangeht
+    const float progress = length(Vec3{moved.x, 0, moved.z});
+    if (progress < 0.5f * kTickDt) stuckFor += kTickDt;
+    else stuckFor = std::max(0.0f, stuckFor - 2.0f * kTickDt);
+    if (brain.detourSeconds <= 0 && progress < 0.5f * kTickDt) brain.stuckSeconds += kTickDt;
+    else brain.stuckSeconds = 0;
+    if (brain.stuckSeconds > kStuckSeconds) {
+        brain.detourSeconds = kDetourSeconds;
+        brain.detourSide = -brain.detourSide;
+        brain.stuckSeconds = 0;
+    }
+    if (brain.detourSeconds > 0) {
+        brain.detourSeconds -= kTickDt;
+        wantedYaw += brain.detourSide * kDetourAngle;
+    }
+    const float turn = std::remainder(wantedYaw - self.yaw, 2.0f * kPi);
+    const float step = kTurnSpeed * kTickDt;
+    action.command.yaw = std::remainder(self.yaw + std::clamp(turn, -step, step), 2.0f * kPi);
+    action.command.buttons |= kButtonForward;
+    return action;
+}

@@ -1,6 +1,7 @@
 #include "game/Game.h"
 
 #include <algorithm>
+#include <tuple>
 #include <chrono>
 #include <charconv>
 #include <cmath>
@@ -1069,9 +1070,18 @@ void Game::onBuildings(const BuildingsMsg& msg) {
     incomingParts_ |= 1u << msg.part;
     piecesIncoming_.insert(piecesIncoming_.end(), msg.pieces.begin(), msg.pieces.end());
     if (incomingParts_ != (msg.parts >= 32 ? 0xFFFFFFFFu : (1u << msg.parts) - 1u)) return;
+    // Nur neu hochladen (wartet auf die GPU), wenn sich Teile oder ihre sichtbare Abnutzung (vier Stufen) geändert
+    // haben – im Kampf ändert jeder Hieb die Haltbarkeit
+    auto look = [](const Piece& p) {
+        const int max = pieceDef(p.kind).maxHealth;
+        return std::tuple(p.id, p.kind, p.i, p.j, p.dir, max > 0 ? p.health * 4 / (max + 1) : 0);
+    };
+    bool changed = pieces_.size() != piecesIncoming_.size();
+    for (size_t k = 0; !changed && k < pieces_.size(); ++k) changed = look(pieces_[k]) != look(piecesIncoming_[k]);
     pieces_ = std::move(piecesIncoming_);
     piecesIncoming_.clear();
     piecesRevision_ = msg.revision;
+    if (!changed) return;
     pieceBoxes_.clear();
     for (const Piece& p : pieces_) {
         BoxCollider box{};
@@ -1133,7 +1143,7 @@ int Game::findMonster() const {
     std::vector<Vec3> positions;
     std::vector<uint16_t> ids;
     for (const DefenseView::Shown& m : defense_.shown()) {
-        if (!m.alive()) continue;
+        if (!m.alive() || attackBlocked(pieceBoxes_, player_.state().feet, m.feet)) continue; // nicht durch Wände
         positions.push_back(m.feet);
         ids.push_back(m.id);
     }
@@ -1160,7 +1170,7 @@ void Game::updateDefense(float dt) {
             }
             if (inventory_.vote(true)) ready_ = true;
         }
-        if (options_.debugDefense > 0) inventory_.debugDefense((uint8_t)options_.debugDefense);
+        for (int command : options_.debugDefense) inventory_.debugDefense((uint8_t)command);
     }
     const Input& input = window_.input();
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead();
@@ -1318,7 +1328,8 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
 
         if (died) {
             const std::string killer = p.attacker == kNoAttacker ? std::string("?") : playerName(p.attacker);
-            logInfo("Kampf: {} hat {} besiegt", killer, playerName(p.id));
+            if (p.attacker == kMonsterAttacker) logInfo("Kampf: {} wurde von einem Waldwesen besiegt", playerName(p.id));
+            else logInfo("Kampf: {} hat {} besiegt", killer, playerName(p.id));
             if (me)
                 notify(std::format("Du wurdest von {} besiegt.", killer), UiColor::kError);
             else if (p.attacker == ownId())

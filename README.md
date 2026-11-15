@@ -110,7 +110,8 @@ Vor der ersten Runde ist Zeit ohne Limit. Jeder stellt mit **B** sein **Bett** a
 versetzt es) – dort beginnt man jede Runde und wacht nach dem Tod auf. **N** (zweimal) versetzt den Nexus vor die
 eigene Figur, das geht nur vor der ersten Runde und nur einmal. **V** stimmt „bereit“ (erst mit Bett) – sind alle
 bereit, beginnt der Angriff (später auch nach Ablauf der Vorbereitung). Die Waldwesen kommen aus einem Dorf hinter der Grenze, greifen Spieler in ihrer Nähe an und
-ziehen sonst zum Nexus. Eine Runde endet, wenn alle besiegt sind oder nach 10 Minuten (übrige verschwinden); danach
+ziehen sonst zum Nexus – um Mauern herum, wenn es einen Weg gibt; ist der Nexus eingemauert, schlagen sie sich durch
+die schwächste Stelle. Durch Wände trifft kein Hieb, weder von ihnen noch von Spielern. Eine Runde endet, wenn alle besiegt sind oder nach 10 Minuten (übrige verschwinden); danach
 sind alle geheilt. Jede Runde bringt mehr Gegner mit mehr Leben und Schaden, und sie werden schneller (anfangs
 gemächlich). Besiegte Waldwesen lassen Gold fallen. Wer fällt, steht nach 10 s am Bett wieder auf. Übersteht der
 Nexus alle Runden, ist die Partie gewonnen; fällt er, ist sie verloren. Oben in der Mitte stehen Runde, Phase, Zeit,

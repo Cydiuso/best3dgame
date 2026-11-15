@@ -180,7 +180,11 @@ int main() {
         } else if (strcmp(a, "--craft") == 0 && i + 1 < argc) {
             options.craft = atoi(arg(++i));
         } else if (strcmp(a, "--debug-defense") == 0 && i + 1 < argc) {
-            options.debugDefense = atoi(arg(++i));
+            for (std::string_view list = arg(++i); !list.empty();) { // "5,1,6"
+                const size_t comma = list.find(',');
+                options.debugDefense.push_back(atoi(std::string(list.substr(0, comma)).c_str()));
+                list = comma == std::string_view::npos ? std::string_view() : list.substr(comma + 1);
+            }
         } else if (strcmp(a, "--fly") == 0) {
             options.fly = true;
         } else if (strcmp(a, "--faction") == 0) {

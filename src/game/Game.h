@@ -80,7 +80,7 @@ struct GameOptions {
     bool        fly = false;        // --fly: schwebend beginnen (F4)
     bool        defense = false;    // --verteidigung: neue Welten im Spielmodus Verteidigung
     bool        ready = false;      // --ready: in der Verteidigung gleich "bereit" stimmen
-    int         debugDefense = 0;   // --debug-defense N: einmal den Debug-Befehl N an den Server
+    std::vector<int> debugDefense;  // --debug-defense N[,N...]: diese Debug-Befehle der Reihe nach an den Server
     bool        gather = false;     // --gather: alle Sammelstellen in Reichweite aufheben (Tests)
     int         craft = -1;         // --craft N: Rezept N herstellen, sobald es geht (Tests)
     int         build = -1;         // --build N: einmal Bauteil N vor die Figur setzen (Tests)

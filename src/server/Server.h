@@ -11,6 +11,7 @@
 #include "rules/Combat.h"
 #include "rules/Building.h"
 #include "rules/Crafting.h"
+#include "rules/Pathing.h"
 #include "rules/Defense.h"
 #include "rules/Resources.h"
 #include "rules/Equipment.h"
@@ -99,6 +100,8 @@ private:
         Vitality    life;
         int         maxHealth = 1, damage = 1, nexusDamage = 1;
         float       speed = 1;      // Faktor aufs Gehtempo (Wave::speed)
+        float       stuckFor = 0;   // s ohne Fortschritt zum Ziel (dann das nächste Bauteil angreifen)
+        float       progressRef = 1e9f; // Abstand bzw. Wegkosten zum Ziel beim letzten Fortschritt
         NpcBrain    brain;
         uint8_t     swings = 0;     // zählt die Hiebe (Animation bei den Clients)
         double      removeAt = 0;   // besiegt: dann verschwinden (Sterbeanimation bei den Clients)
@@ -158,6 +161,8 @@ private:
     void        handleRemovePiece(Client& client, int id);
     void        buildingsChanged();              // Kollision neu, verschicken, speichern
     void        sendBuildings();
+    void        rebuildFlow();                   // Flussfeld neu (Bauteile oder Nexus geändert)
+    bool        hitPiece(uint16_t id, int damage); // Gegner schlägt ein Bauteil; true, wenn es dabei zerfällt
     std::vector<BedView> bedViews() const;       // Betten mit den IDs ihrer Besitzer (wer nicht da ist: 255)
     int         readyCount() const;
 
@@ -207,6 +212,8 @@ private:
     uint16_t             nextPieceId_ = 1;
     uint32_t             buildingsRevision_ = 1;
     bool                 buildingsDirty_ = true;
+    bool                 buildingsSave_ = false;  // Haltbarkeit geändert: beim nächsten Speichern mitschreiben
+    FlowField            flow_;                   // Wege der Gegner zum Nexus (um die Bauteile herum)
 
     std::atomic<bool>        stop_{false};
     std::mutex               consoleMutex_;
