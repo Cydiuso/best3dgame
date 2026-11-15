@@ -46,6 +46,8 @@ struct River {
 
 class WaterSystem {
 public:
+    // So weit (m) vor dem Seeufer gehen Flüsse in den See über: Spiegel sinkt auf den des Sees, Strömung kommt zur Ruhe
+    static constexpr float kMouthCalm = 25.0f;
     // ground: Geländehöhe ohne Gewässer (Hügel und Berge). halfSize: Gebiet, in dem Gewässer liegen dürfen (m).
     // Ohne Seen und Flüsse in den Einstellungen bleibt alles leer (dann ändert sich am Gelände nichts).
     void build(uint32_t seed, const WorldSettings& settings, float halfSize,

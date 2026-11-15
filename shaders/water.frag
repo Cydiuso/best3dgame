@@ -11,6 +11,8 @@ layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal; // xz = Strömung (m/s, nur Flüsse), y = Höhe des Spiegels ohne Wellen (m)
 layout(location = 2) in vec3 vColor; // r = Wassertiefe 0 (Ufer) .. 1 (tief), gb = Ort relativ zur Teichmitte (m)
 
+layout(location = 3) in float vKeep; // < 0,5: hier liegt die Seefläche (Flussmündung), Pixel verwerfen; 1..2: Weißwasser
+
 layout(location = 0) out vec4 outColor;
 
 // Kopie des undurchsichtigen Bildes (src/renderer/lighting/SceneCopy.h): Farbe ist schon fertig (Nebel, Abstimmung),
@@ -241,6 +243,7 @@ float flowHeight(vec2 p, float t, float footprint, vec2 wind, vec2 flow) {
 }
 
 void main() {
+    if (vKeep < 0.5) discard;
     float t = scene.cameraPosTime.w;
     vec2 p = vWorld.xz;
     vec2 flow = vNormal.xz;
@@ -406,6 +409,26 @@ void main() {
     }
 
     vec3 waterColor = finalColor(body, vWorld);
+
+    // Weißwasser an Stromschnellen (Gefälle des Flusses, aus dem Wassernetz): Schaumstreifen, längs der Strömung
+    // gestreckt und mit ihr ziehend, dazwischen aufgewühltes, trübes Wasser. In der Ferne zum Mittelwert hin
+    // geglättet (sonst flimmern die feinen Streifen)
+    float rapid = clamp(vKeep - 1.0, 0.0, 1.0);
+    float foam = 0.0;
+    vec3 foamColor = vec3(0.0);
+    if (rapid > 0.0) {
+        vec2 along = length(flow) > 1e-3 ? normalize(flow) : vec2(1.0, 0.0), across = vec2(-along.y, along.x);
+        vec2 q = vec2(dot(vColor.gb, along), dot(vColor.gb, across));
+        float speed = max(length(flow), 1.0) * 1.6;
+        float streaks = valueNoise(vec2((q.x - t * speed) / 2.4, q.y / 0.3)) * 0.65
+                      + valueNoise(vec2((q.x - t * speed * 1.3) / 0.8, q.y / 0.15) + 7.0) * 0.35;
+        streaks = mix(streaks, 0.45, smoothstep(0.04, 0.25, footprint));
+        // Höchstens gut die Hälfte bedeckt: Weißwasser ist Schaum auf dunklem, bewegtem Wasser, keine weiße Fläche
+        foam = rapid * (0.08 + 0.5 * smoothstep(0.5, 0.78, streaks));
+        // Schaum ist hell und matt: Himmels- und Sonnenlicht wie eine weiße Fläche
+        float lit = max(dot(n, scene.sunDir.xyz), 0.0) * sunHere * smoothstep(0.0, 0.1, scene.sunDir.y);
+        foamColor = finalColor(vec3(0.66, 0.72, 0.7) * (light.ambientSky.rgb * 1.2 + kSunColor * lit * 0.8), vWorld);
+    }
     // Am Ufer weich auslaufen: senkrechte Tiefe aus dem Gitter (immer da; die Wasserlinie wandert mit den Wellen)
     float shoreFade = smoothstep(0.0, 0.12, depthM);
 
@@ -443,9 +466,10 @@ void main() {
         // das Schlucken – nach ~0,6 m ist er kaum noch zu erkennen – und geben dem Wasser seine eigene Farbe (body)
         const vec3 kAbsorb = vec3(1.8, 0.7, 1.0);  // je m
         const float kTurbidity = 2.2;              // je m
-        vec3 transmit = exp(-(kAbsorb + kTurbidity) * path);
+        vec3 transmit = exp(-(kAbsorb + kTurbidity) * (path + rapid * 0.8)); // aufgewühlt: trüber
         vec3 under = ground * transmit + waterColor * (1.0 - transmit);
         vec3 col = mix(under, reflection, fresnel) + glint;
+        col = mix(col, foamColor, foam);
         // Wasserlinie: nach der Dicke vor dem gezeichneten Gelände ausblenden (nicht nach der Tiefe aus dem Gitter –
         // das Gelände ist dort gröber aufgelöst und schneidet das Wasser an anderer Stelle ab: harte, gerade Kanten).
         // Die unversetzte Dicke, damit die Linie nicht mit den Wellen zittert; unregelmäßig, nicht als glatter Strich
@@ -461,7 +485,7 @@ void main() {
     // Weg durchs Wasser aus der Tiefe und dem Blickwinkel geschätzt (Beer-Lambert wie oben, als Deckkraft)
     float pathEstimate = max(depthM, 0.0) / max(v.y, 0.15);
     float cover = 1.0 - dot(exp(-(vec3(1.8, 0.7, 1.0) + 2.2) * pathEstimate), vec3(1.0 / 3.0));
-    vec3 col = mix(waterColor, reflection, fresnel) + glint;
-    float alpha = clamp(cover + fresnel, 0.0, 1.0) * shoreFade;
+    vec3 col = mix(mix(waterColor, reflection, fresnel) + glint, foamColor, foam);
+    float alpha = clamp(cover + fresnel + rapid * 0.5 + foam, 0.0, 1.0) * shoreFade;
     outColor = vec4(col, alpha);
 }

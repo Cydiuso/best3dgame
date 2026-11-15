@@ -208,7 +208,8 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
     // unter das Ufer, das Gelände verdeckt den Rest (auch dort, wo ein Wellenberg kurz übers Ufer schwappt).
     // Farbe: r = Wassertiefe in m (unter dem Ufer negativ: dort blendet water.frag das Wasser weich aus),
     // gb = Ort relativ zur Mitte des Gewässers (Phasen der Wellen; Flüsse: relativ zu dem, worin sie münden).
-    // Normale: xz = Strömung (m/s, nur Flüsse), y = 1 (water.vert gibt stattdessen die Höhe des Spiegels weiter).
+    // Normale: xz = Strömung (m/s, nur Flüsse), y = 1 sichtbar (1..2: dazu Weißwasser an Stromschnellen), 0 = verwerfen
+    // (Flussende unter der Seefläche).
     MeshData mesh;
     surfaces.clear();
     auto sphereOf = [&](size_t firstVertex, float level, bool flat) {
@@ -283,10 +284,18 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
             const float dx = b.x - a.x, dz = b.z - a.z, len = std::max(std::hypot(dx, dz), 1e-3f);
             return Vec3{dx / len, 0.0f, dz / len};
         };
-        constexpr float kMouthCalm = 25.0f; // m vor dem Seeufer: Strömung und Spiegel gehen in den See über
         const float drop = (nodes.front().level - nodes.back().level) / std::max(1.0f, (float)nodes.size() * 8.0f);
         const float speed = std::clamp(0.4f + drop * 60.0f, 0.4f, 2.5f);
         const int columns = std::max(3, (int)std::ceil((nodes.back().width + 3.0f) / std::max(0.5f, nodes.back().width / 6.0f)));
+        // Gefälle je Knoten (m/m, Mittel der angrenzenden Strecken): steile Stellen sind Stromschnellen – dort schäumt
+        // das Wasser weiß (water.frag), sonst sähe man durch die dünne, schräge Schicht fast ungetrübt auf den Grund
+        std::vector<float> slope(nodes.size(), 0.0f);
+        for (size_t i = 0; i + 1 < nodes.size(); ++i) {
+            const float len = std::max(0.5f, std::hypot(nodes[i + 1].x - nodes[i].x, nodes[i + 1].z - nodes[i].z));
+            const float s = (nodes[i].level - nodes[i + 1].level) / len;
+            slope[i] = std::max(slope[i], s);
+            slope[i + 1] = std::max(slope[i + 1], s);
+        }
         int previousRow = -1; // erster Index der letzten Reihe, -1 = keine (Lücke)
         for (size_t i = 0; i + 1 < nodes.size(); ++i) {
             const RiverNode &a = nodes[i], &b = nodes[i + 1];
@@ -307,22 +316,24 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
                 for (int c = 0; c <= columns; ++c) {
                     const float u = -half + 2.0f * half * (float)c / (float)columns;
                     const float x = cx - dir.z * u, z = cz + dir.x * u;
-                    // Mündung in einen See: auf den letzten 25 m kommt die Strömung zur Ruhe und der Spiegel legt sich
-                    // auf den des Sees – dann sehen beide Flächen gleich aus (water.frag: ruhiges Wasser auf Höhe der
-                    // Spiegelebene bekommt die planare Spiegelung). Wo die Seefläche liegt, taucht das Band 5 cm
-                    // darunter weg, statt mit ihr auf gleicher Höhe zu flimmern
+                    // Mündung in einen See (wie die Übergangsmaterialien im Water-Plugin der Unreal Engine): der Spiegel
+                    // liegt dort schon in den Flussdaten auf Seehöhe (WaterSystem::build), hier kommt die Strömung zur
+                    // Ruhe. Wo die Seefläche liegt, ist das Band genau wie der See (Höhe, Strömung 0, Wellenphasen) und
+                    // wird im Shader verworfen (normal.y = 0): Wasser schreibt keine Tiefe, zwei Flächen übereinander
+                    // ergäben sonst Kanten
+                    // 1 = sichtbar, dazu der Anteil Weißwasser (bis 2)
                     float y = level, flow = speed;
+                    float keep = 1.0f + smoothstep(0.03f, 0.12f, slope[i] + (slope[i + 1] - slope[i]) * t);
                     float lakeLevel = 0;
                     const float shore = water_.lakeShore(x, z, lakeLevel);
-                    if (shore < kMouthCalm) {
-                        const float calm = smoothstep(0.0f, kMouthCalm, shore); // 0 am Ufer .. 1 frei
-                        flow *= calm;
-                        if (y > lakeLevel) y = lakeLevel + (y - lakeLevel) * calm;
-                        y = std::min(y, lakeLevel - 0.05f * (1.0f - smoothstep(2.0f, 6.0f, shore)));
+                    if (shore < WaterSystem::kMouthCalm) {
+                        flow *= smoothstep(0.0f, WaterSystem::kMouthCalm, shore);
+                        if (shore < 2.0f) y = lakeLevel;
+                        if (shore < 0.0f) keep = 0.0f;
                     }
                     const float depth = std::clamp(y - heightAt(x, z), -1.0f, 8.0f);
                     mesh.vertices.push_back({.position = {x, y, z},
-                                             .normal = {dir.x * flow, 1.0f, dir.z * flow},
+                                             .normal = {dir.x * flow, keep, dir.z * flow},
                                              .color = {depth, x - river.originX, z - river.originZ}});
                     highest = std::max(highest, y);
                 }

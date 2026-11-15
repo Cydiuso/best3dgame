@@ -62,6 +62,20 @@ static float carveLake(const Lake& l, float x, float z, float h, bool& nearLake)
     return h;
 }
 
+// Abstand (m) zum Ufer des nächsten Sees aus lakes (darin negativ) und dessen Spiegel
+static float lakeShoreOf(const std::vector<Lake>& lakes, float x, float z, float& level) {
+    float best = 1.0e9f;
+    for (const Lake& l : lakes) {
+        const float dx = x - l.x, dz = z - l.z;
+        if (std::abs(dx) > l.maxRadius() + WaterSystem::kMouthCalm || std::abs(dz) > l.maxRadius() + WaterSystem::kMouthCalm) continue;
+        if (const float d = std::sqrt(dx * dx + dz * dz) - l.radiusAt(std::atan2(dz, dx)); d < best) {
+            best = d;
+            level = l.level;
+        }
+    }
+    return best;
+}
+
 // ---------------------------------------------------------------------------
 // Erzeugen
 // ---------------------------------------------------------------------------
@@ -233,6 +247,15 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                 }
         }
         for (RiverNode& n : river.nodes) n.level = std::max(n.level, floor);
+        // Mündung in einen See: auf den letzten kMouthCalm m legt sich der Spiegel auf den des Sees (in den Daten, nicht
+        // nur im Wassernetz – sonst läge das Bett im Gelände höher als das Wasser). Fällt weiter nie an: Spiegel und
+        // Abstand nehmen beide zum See hin ab
+        for (RiverNode& n : river.nodes) {
+            float lakeLevel = kNoWater;
+            const float shore = lakeShoreOf(lakes_, n.x, n.z, lakeLevel);
+            if (shore < kMouthCalm && n.level > lakeLevel)
+                n.level = lakeLevel + (n.level - lakeLevel) * smoothstep(0.0f, kMouthCalm, shore);
+        }
         river.originX = river.nodes.front().x;
         river.originZ = river.nodes.front().z;
         if (targetLake && arrived) {
