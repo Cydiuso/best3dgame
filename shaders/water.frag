@@ -360,10 +360,29 @@ void main() {
 
     // Sonnenglitzern (nur wo der Himmel gespiegelt wird – nicht in Bäumen am Ufer)
     // In der Ferne breiter und schwächer (gleiche Lichtmenge): ein scharfer Reflex träfe dort nur einzelne Pixel
+    float sunHere = sunVisibility(vWorld, vec3(0.0, 1.0, 0.0), 0.05); // Schatten der Bäume und Wolken
     float sharpness = mix(400.0, 60.0, smoothstep(0.01, 0.12, footprint));
-    vec3 glint = kSunColor * pow(max(dot(r, scene.sunDir.xyz), 0.0), sharpness) * 4.0 * (sharpness / 400.0)
-               * sunVisibility(vWorld, vec3(0.0, 1.0, 0.0), 0.05);
+    vec3 glint = kSunColor * pow(max(dot(r, scene.sunDir.xyz), 0.0), sharpness) * 4.0 * (sharpness / 400.0) * sunHere;
     glint = grade(glint) * (1.0 - hit.a);
+
+    // Sonnenlicht, das im Wasser an Schwebteilchen gestreut wird (wie "Single Layer Water" in Unreal): wie viel davon
+    // zum Auge kommt, sagt die Phasenfunktion nach Henyey-Greenstein, g > 0 = vorwärts gerichtet. Gegen die Sonne
+    // geschaut leuchtet das Wasser so von innen auf, mit der Sonne im Rücken bleibt es dunkler. Die Richtungen im
+    // Wasser sind nach Snellius gebrochen (Luft -> Wasser: 1/1,33) und dort steiler – Licht und Blick laufen beide nach
+    // unten, der Unterschied bleibt daher weich (gegen die Sonne etwa dreimal so hell). Nur wo die Sonne das Wasser
+    // erreicht; Eintritt nach Fresnel (flach einfallendes Licht wird größtenteils gespiegelt).
+    {
+        const float kG = 0.55;
+        const float kEta = 1.0 / 1.33;
+        const vec3 kScatter = vec3(0.45, 0.75, 0.5) * 1.2; // Farbe der Schwebteilchen (grünlich, Waldteich) x Stärke
+        float above = smoothstep(0.0, 0.1, scene.sunDir.y);
+        vec3 lightIn = refract(-scene.sunDir.xyz, nFresnel, kEta); // Richtung des Sonnenlichts im Wasser
+        vec3 toEyeIn = -refract(-v, nFresnel, kEta);               // im Wasser zum Auge hin
+        float cosTheta = dot(lightIn, toEyeIn);
+        float phase = (1.0 - kG * kG) / (4.0 * 3.14159265 * pow(1.0 + kG * kG - 2.0 * kG * cosTheta, 1.5));
+        float enter = 1.0 - (0.02 + 0.98 * pow(1.0 - max(scene.sunDir.y, 0.0), 5.0));
+        body += kSunColor * kScatter * (phase * enter * sunHere * above);
+    }
 
     vec3 waterColor = finalColor(body, vWorld);
     // Am Ufer weich auslaufen: senkrechte Tiefe aus dem Gitter (immer da; die Wasserlinie wandert mit den Wellen)
