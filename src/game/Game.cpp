@@ -135,11 +135,10 @@ int Game::run(const GameOptions& options) {
     showAmbience_ = options.ambience;
     waterView_ = std::clamp(options.waterView, 0, 4);
     renderer_.setWaterView(waterView_);
-    // Erst im Fenster öffnen und laden; den gespeicherten Anzeigemodus setzt die Hauptschleife, sobald sie läuft
-    // (applyDisplayModeIn_). Unter Wayland (KDE) nahm der Fenstermanager ein Vollbild, das während des Ladens
-    // angefordert wurde, wieder zurück – das Spiel antwortete in der Zeit nicht. Testläufe bleiben im Fenster
-    window_.create("best3dgame", 1280, 720);
-    if (options.maxFrames == 0) applyDisplayModeIn_ = 3;
+    // Auf dem Monitor und im Anzeigemodus vom letzten Mal öffnen (Testläufe im Fenster, wie es das System will).
+    // Unter Wayland/KDE wird das Vollbild kurz nach dem Start zurückgenommen – Window prüft und fordert es erneut an
+    if (options.maxFrames == 0) window_.create("best3dgame", 1280, 720, monitor_, displayMode_);
+    else window_.create("best3dgame", 1280, 720);
     if (options.msaa > 0) msaa_ = options.msaa;
     if (options.shadows >= 0) shadows_ = shadowModeFromSetting(options.shadows);
     if (options.reflections >= 0) reflections_ = (Reflections)std::clamp(options.reflections, 0, 2);
@@ -218,7 +217,6 @@ int Game::run(const GameOptions& options) {
     } else if (options.maxFrames > 0 && (!options.showMenu || pausePage)) startLocal();
 
     while (window_.processMessages()) {
-        if (applyDisplayModeIn_ > 0 && --applyDisplayModeIn_ == 0) window_.setDisplayMode(displayMode_);
         const bool minimized = window_.isMinimized();
         if (minimized && net_.status() == NetClient::Status::Idle) {
             window_.waitForMessages(); // nichts zu tun
@@ -423,6 +421,7 @@ int Game::run(const GameOptions& options) {
     saveLocal();
     localStore_.reset();
     host_.stop();
+    if (const std::string m = window_.monitorName(); !m.empty()) monitor_ = m; // dort beim nächsten Mal öffnen
     saveSettings();
     audio_.shutdown();
 
@@ -1423,6 +1422,7 @@ void Game::loadSettings() {
         else if (line.starts_with("faction=")) faction_ = factionFromKey(line.substr(8)).value_or(Faction::Grove);
         else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
         else if (line.starts_with("volume=")) volume_ = std::clamp(atoi(line.c_str() + 7), 0, 100);
+        else if (line.starts_with("monitor=")) monitor_ = line.substr(8);
         else if (line.starts_with("display=")) displayMode_ = (DisplayMode)std::clamp(atoi(line.c_str() + 8), 0, 2);
         else if (line.starts_with("vsync=")) vsync_ = line.substr(6) != "0";
         else if (line.starts_with("maxfps=")) maxFps_ = std::clamp(atoi(line.c_str() + 7), 0, 1000);
@@ -1450,7 +1450,8 @@ void Game::saveSettings() const {
         << "\nrace=" << raceDef(race_).key
         << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\ndisplay=" << (int)displayMode_ << "\nvsync=" << (vsync_ ? 1 : 0)
-        << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\nuiscale=" << uiScalePercent_ << "\n";
+        << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\nuiscale=" << uiScalePercent_
+        << "\nmonitor=" << monitor_ << "\n";
 }
 
 std::vector<int> Game::msaaSteps() const {

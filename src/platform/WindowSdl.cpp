@@ -65,16 +65,51 @@ char32_t nextCodepoint(const char*& p) {
 
 } // namespace
 
-void Window::create(const char* title, int clientWidth, int clientHeight) {
+void Window::create(const char* title, int clientWidth, int clientHeight, const std::string& monitor,
+                    DisplayMode mode) {
     // Unbeschleunigte relative Mausbewegung (wie Raw Input unter Windows)
     SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "0");
     SDL_SetHint(SDL_HINT_APP_ID, "best3dgame");
     if (!SDL_Init(SDL_INIT_VIDEO)) fatal("SDL_Init fehlgeschlagen: {}", SDL_GetError());
     setFatalDialog(&showFatalDialog);
 
-    window_ = SDL_CreateWindow(title, clientWidth, clientHeight,
-                               SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    // Gewünschter Monitor: Fenster mittig darauf anlegen (SDL nimmt diese Lage auch für das Vollbild)
+    SDL_DisplayID display = 0;
+    if (!monitor.empty()) {
+        int count = 0;
+        if (SDL_DisplayID* ids = SDL_GetDisplays(&count)) {
+            for (int i = 0; i < count && !display; ++i)
+                if (const char* name = SDL_GetDisplayName(ids[i]); name && monitor == name) display = ids[i];
+            SDL_free(ids);
+        }
+    }
+    const SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, clientWidth);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, clientHeight);
+    if (display) {
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+    }
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
+                          SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    // Vollbild gleich beim Anlegen: dann geht der Wunsch mitsamt Monitor an den Fenstermanager, bevor das Fenster zum
+    // ersten Mal erscheint (KWin will das so; ein später angefordertes Vollbild landet auf dem Monitor, auf den KWin
+    // das Fenster gesetzt hat – meist der mit der Maus)
+    if (mode != DisplayMode::Windowed) SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, true);
+    window_ = SDL_CreateWindowWithProperties(props);
+    SDL_DestroyProperties(props);
     if (!window_) fatal("Fenster konnte nicht erzeugt werden: {}", SDL_GetError());
+    if (mode != DisplayMode::Windowed) {
+        if (mode == DisplayMode::Fullscreen) setExclusiveMode(display ? display : SDL_GetDisplayForWindow(window_));
+        displayMode_ = mode;
+        fullscreenTries_ = 0;
+        // KDE nimmt das Vollbild in der ersten Sekunde wieder zurück; geprüft wird erst, wenn die Hauptschleife läuft
+        // (nach dem Laden der Welt) – daher länger
+        fullscreenCheckUntil_ = SDL_GetTicks() + 10000;
+        fullscreenNextCheck_ = 0;
+        wantedDisplay_ = display; // KWin setzt das Fenster beim ersten Zeigen auf den aktiven Monitor (checkFullscreen)
+    }
     // Texteingabe nur bei Bedarf (requestTextInput), sonst schluckt eine Eingabemethode die Tasten
     SDL_StopTextInput(window_);
 }
@@ -108,50 +143,84 @@ bool Window::processMessages() {
     return !closeRequested_;
 }
 
-// Vollbild prüfen: KDE (Wayland) nimmt es manchmal kurz danach wieder zurück (beim ersten Platzieren des Fensters),
-// SDL meldet es trotzdem als erfüllt – dann bliebe das Fenster klein. Daher nach dem Wechsel ein paar Sekunden lang
-// die Größe mit dem Monitor vergleichen und notfalls aus- und wieder einschalten (höchstens dreimal)
+// Vollbild prüfen: KDE (Wayland) nimmt es kurz nach dem Start wieder zurück – beim ersten Platzieren des Fensters und
+// noch einmal etwa 1 s nach dem Programmstart –, SDL meldet es trotzdem als erfüllt, und das Fenster bliebe klein. Daher
+// nach jedem Wechsel 5 s lang alle 0,25 s die Größe mit dem Monitor vergleichen und notfalls aus- und wieder einschalten
+// (nach Zeit, nicht nach Bildern: in der ersten Sekunde kommen sehr viele schnelle Bilder)
 void Window::checkFullscreen() {
-    if (displayMode_ == DisplayMode::Windowed || fullscreenChecks_ <= 0 || --fullscreenCheckIn_ > 0) return;
-    --fullscreenChecks_;
-    fullscreenCheckIn_ = 30; // Bilder bis zur nächsten Prüfung
+    const uint64_t now = SDL_GetTicks(); // ms
+    if (displayMode_ == DisplayMode::Windowed || now > fullscreenCheckUntil_ || now < fullscreenNextCheck_) return;
+    fullscreenNextCheck_ = now + 250;
+    if (fullscreenTries_ >= 5) return;
+    // Falscher Monitor: KWin setzt ein neues Fenster beim ersten Zeigen auf den aktiven Monitor, auch wenn das Vollbild
+    // für einen anderen angefordert war – nach dem Zeigen erneut anfordern, dann verschiebt KWin es
+    const SDL_DisplayID current = SDL_GetDisplayForWindow(window_);
+    if (wantedDisplay_ && current != wantedDisplay_) {
+        ++fullscreenTries_;
+        logInfo("Vollbild auf dem falschen Monitor, verschiebe es");
+        // Solange es im Vollbild ist, übergeht KWin einen neuen Monitor: erst aus, Lage auf den Monitor, wieder an
+        SDL_SetWindowFullscreen(window_, false);
+        SDL_SyncWindow(window_);
+        SDL_SetWindowPosition(window_, (int)SDL_WINDOWPOS_CENTERED_DISPLAY(wantedDisplay_),
+                              (int)SDL_WINDOWPOS_CENTERED_DISPLAY(wantedDisplay_));
+        if (displayMode_ == DisplayMode::Fullscreen) setExclusiveMode(wantedDisplay_);
+        SDL_SetWindowFullscreen(window_, true);
+        SDL_SyncWindow(window_);
+        fullscreenCheckUntil_ = std::max(fullscreenCheckUntil_, now + 3000);
+        resized_ = true;
+        return;
+    }
     int w = 0, h = 0;
     SDL_GetWindowSize(window_, &w, &h);
     SDL_Rect bounds{};
-    if (!SDL_GetDisplayBounds(SDL_GetDisplayForWindow(window_), &bounds) || (w >= bounds.w && h >= bounds.h)) return;
-    if (fullscreenTries_ >= 3) return;
+    if (!SDL_GetDisplayBounds(current, &bounds) || (w >= bounds.w && h >= bounds.h)) return;
     ++fullscreenTries_;
     logInfo("Vollbild nicht übernommen ({}x{} statt {}x{}), neuer Versuch", w, h, bounds.w, bounds.h);
     SDL_SetWindowFullscreen(window_, false);
     SDL_SyncWindow(window_);
     SDL_SetWindowFullscreen(window_, true);
     SDL_SyncWindow(window_);
+    fullscreenCheckUntil_ = std::max(fullscreenCheckUntil_, now + 3000);
     resized_ = true;
 }
 
 void Window::waitForMessages() const { SDL_WaitEvent(nullptr); }
 
+// Exklusives Vollbild im Modus, den der Desktop auf diesem Monitor hat (gleiche Auflösung und Bildrate)
+void Window::setExclusiveMode(uint32_t display) {
+    SDL_DisplayMode exclusive{};
+    const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(display);
+    const bool found = desktop && SDL_GetClosestFullscreenDisplayMode(display, desktop->w, desktop->h,
+                                                                      desktop->refresh_rate, true, &exclusive);
+    SDL_SetWindowFullscreenMode(window_, found ? &exclusive : nullptr);
+}
+
 void Window::setDisplayMode(DisplayMode mode) {
     if (mode == displayMode_ || !window_) return;
     displayMode_ = mode;
+    wantedDisplay_ = 0; // im Menü umgeschaltet: der Monitor, auf dem das Fenster gerade liegt
     if (mode == DisplayMode::Windowed) {
         SDL_SetWindowFullscreen(window_, false);
     } else {
-        // nullptr = randlos in Desktop-Größe; sonst exklusiv im Anzeigemodus des Desktops (gleiche Auflösung, kein
-        // Umschalten des Monitors)
-        const SDL_DisplayMode* desktop =
-            mode == DisplayMode::Fullscreen ? SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window_)) : nullptr;
-        SDL_SetWindowFullscreenMode(window_, desktop);
+        // Randlos: Vollbild im Desktop-Modus (nullptr) auf dem Monitor, auf dem das Fenster liegt; Vollbild: exklusiv im
+        // Modus des Desktops (gleiche Auflösung, kein Umschalten des Monitors)
+        if (mode == DisplayMode::Fullscreen) setExclusiveMode(SDL_GetDisplayForWindow(window_));
+        else SDL_SetWindowFullscreenMode(window_, nullptr);
         SDL_SetWindowFullscreen(window_, true);
     }
     SDL_SyncWindow(window_);
     resized_ = true;
     fullscreenTries_ = 0;
-    fullscreenChecks_ = 8;   // ~4 s lang prüfen (checkFullscreen)
-    fullscreenCheckIn_ = 20;
+    fullscreenCheckUntil_ = SDL_GetTicks() + 5000; // 5 s lang prüfen (checkFullscreen)
+    fullscreenNextCheck_ = SDL_GetTicks() + 250;
 }
 
 void Window::setTitle(const char* title) { SDL_SetWindowTitle(window_, title); }
+
+std::string Window::monitorName() const {
+    const char* name = window_ ? SDL_GetDisplayName(SDL_GetDisplayForWindow(window_)) : nullptr;
+    return name ? name : "";
+}
 
 int Window::clientWidth() const {
     int w = 0, h = 0;

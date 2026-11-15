@@ -29,8 +29,14 @@ public:
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
 
-    void create(const char* title, int clientWidth, int clientHeight);
+    // monitor: auf diesem Monitor öffnen (Name wie monitorName(), leer oder unbekannt = wie es das System will) –
+    // so startet das Spiel dort, wo es beendet wurde. mode: gleich so öffnen. Unter Wayland platziert der
+    // Fenstermanager ein Fenster selbst; den Monitor bekommt nur ein Vollbild, das schon beim Anlegen angefordert wird
+    void create(const char* title, int clientWidth, int clientHeight, const std::string& monitor = {},
+                DisplayMode mode = DisplayMode::Windowed);
     void destroy();
+    // Name des Monitors, auf dem das Fenster gerade liegt (Linux: Anschluss/Modell laut SDL, Windows: Gerätename)
+    std::string monitorName() const;
 
     // Verarbeitet anstehende Nachrichten und startet einen neuen Eingabe-Frame.
     // Liefert false, sobald das Fenster geschlossen werden soll.
@@ -86,6 +92,7 @@ private:
 #else
     void handleEvent(const void* event); // SDL_Event
     void checkFullscreen();              // Vollbild übernommen? Sonst erneut anfordern
+    void setExclusiveMode(uint32_t display); // SDL_DisplayID
 
     SDL_Window* window_ = nullptr;
     bool        textInputActive_ = false;
@@ -95,8 +102,9 @@ private:
     bool      minimized_ = false;
     bool      resized_ = false;
     DisplayMode displayMode_ = DisplayMode::Windowed;
-    int       fullscreenTries_ = 0;    // SDL: Versuche, ein nicht übernommenes Vollbild nachzuholen (checkFullscreen)
-    int       fullscreenChecks_ = 0;   // so viele Prüfungen stehen noch aus
-    int       fullscreenCheckIn_ = 0;  // Bilder bis zur nächsten Prüfung
+    int       fullscreenTries_ = 0;        // SDL: Versuche, ein nicht übernommenes Vollbild nachzuholen (checkFullscreen)
+    uint64_t  fullscreenCheckUntil_ = 0;   // bis dahin prüfen (ms, SDL_GetTicks)
+    uint64_t  fullscreenNextCheck_ = 0;
+    uint32_t  wantedDisplay_ = 0;          // SDL: Monitor, auf den das Vollbild beim Start soll (0 = egal)
     Input     input_;
 };

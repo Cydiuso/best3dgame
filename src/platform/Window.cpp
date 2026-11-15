@@ -18,7 +18,8 @@ static std::wstring widen(const char* utf8) {
     return w;
 }
 
-void Window::create(const char* titleUtf8, int clientWidth, int clientHeight) {
+void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, const std::string& monitor,
+                    DisplayMode mode) {
     const std::wstring title = widen(titleUtf8);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     hinstance_ = GetModuleHandleW(nullptr);
@@ -35,8 +36,32 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight) {
 
     RECT r{0, 0, clientWidth, clientHeight};
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-    CreateWindowExW(0, kClassName, title.c_str(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left,
-                    r.bottom - r.top, nullptr, nullptr, hinstance_, this);
+    // Gewünschter Monitor (Gerätename wie monitorName()): Fenster mittig auf seinen Arbeitsbereich
+    int x = CW_USEDEFAULT, y = CW_USEDEFAULT;
+    if (!monitor.empty()) {
+        struct Search {
+            std::wstring name;
+            RECT         work{};
+            bool         found = false;
+        } search{widen(monitor.c_str())};
+        EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM data) -> BOOL {
+            auto& s = *reinterpret_cast<Search*>(data);
+            MONITORINFOEXW info{};
+            info.cbSize = sizeof(info);
+            if (GetMonitorInfoW(m, &info) && s.name == info.szDevice) {
+                s.work = info.rcWork;
+                s.found = true;
+                return FALSE;
+            }
+            return TRUE;
+        }, reinterpret_cast<LPARAM>(&search));
+        if (search.found) {
+            x = (search.work.left + search.work.right - (r.right - r.left)) / 2;
+            y = (search.work.top + search.work.bottom - (r.bottom - r.top)) / 2;
+        }
+    }
+    CreateWindowExW(0, kClassName, title.c_str(), WS_OVERLAPPEDWINDOW, x, y, r.right - r.left, r.bottom - r.top, nullptr,
+                    nullptr, hinstance_, this);
     if (!hwnd_) fatal("CreateWindow fehlgeschlagen.");
 
     const RAWINPUTDEVICE rid{
@@ -47,6 +72,7 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight) {
     if (!RegisterRawInputDevices(&rid, 1, sizeof rid)) fatal("RegisterRawInputDevices fehlgeschlagen.");
 
     ShowWindow(hwnd_, SW_SHOW);
+    setDisplayMode(mode); // auf dem Monitor, auf dem das Fenster jetzt liegt
 }
 
 void Window::destroy() {
@@ -57,6 +83,17 @@ void Window::destroy() {
 }
 
 void Window::setTitle(const char* title) { SetWindowTextW(hwnd_, widen(title).c_str()); }
+
+std::string Window::monitorName() const {
+    if (!hwnd_) return {};
+    MONITORINFOEXW info{};
+    info.cbSize = sizeof(info);
+    if (!GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &info)) return {};
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, info.szDevice, -1, nullptr, 0, nullptr, nullptr);
+    std::string name(bytes > 0 ? bytes - 1 : 0, '\0');
+    if (bytes > 1) WideCharToMultiByte(CP_UTF8, 0, info.szDevice, -1, name.data(), bytes, nullptr, nullptr);
+    return name;
+}
 
 void Window::setDisplayMode(DisplayMode mode) {
     if (mode == displayMode_ || !hwnd_) return;
