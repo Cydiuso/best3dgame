@@ -189,7 +189,7 @@ void main() {
     float cover = open * (0.08 + 0.92 * lit);
     // Waldboden nur, wo wenig Gras wächst (dieselbe Maske wie das Gras): dichtes Gras steht nie auf kahlem Laub –
     // der Rand darf ausfransen, aber nicht unter die Halme wandern
-    float canopy = (1.0 - smoothstep(0.25, 0.75, lit + breakup)) * (1.0 - smoothstep(0.35, 0.6, cover + 0.2 * breakup));
+    float canopy = (1.0 - smoothstep(0.1, 0.85, lit + breakup)) * (1.0 - smoothstep(0.35, 0.65, cover + 0.2 * breakup));
     float bare = 1.0 - smoothstep(0.0, 0.12, open + breakup * 0.6);
     // Wiese: kein sattes Einheitsgrün, sondern bewachsener Boden – Moosgrün, Oliv, Gelbgrün, Graugrün, mit Erde
     // durchsetzt; trockene Zonen heller und gelblicher, feuchte dunkler und satter. Gedämpfte Sättigung (gemalt)
@@ -215,6 +215,10 @@ void main() {
     forestColor = mix(forestColor, vec3(0.13, 0.10, 0.06), smoothstep(0.7, 0.9, valueNoise(warped * 0.45 + 9.0)) * 0.6); // trockenes Laub
     forestColor *= mix(1.1, 0.7, moisture);                    // feucht dunkler
     forestColor = mix(forestColor, vec3(0.035, 0.026, 0.018), trunkNear * 0.6); // Humus am Stamm
+    // Zum Rand hin heller und grüner (Streu mit Gras- und Moosresten): nur der Kern unter dichten Kronen ist dunkel,
+    // so läuft der Waldboden aus, statt als dunkler Fleck abzubrechen
+    float core = smoothstep(0.55, 1.0, canopy);
+    forestColor = mix(mix(baseColor[kMatMeadow], vec3(0.12, 0.10, 0.06), 0.55), forestColor, core);
     over(kMatForest, canopy, forestColor);
     // Kahle Kerne im Offenen: Erde, nur halb deckend (Gras wächst hinein), trocken bis dunkel-feucht
     over(kMatDirt, bare * (1.0 - canopy) * 0.6, mix(vec3(0.17, 0.14, 0.09), vec3(0.09, 0.07, 0.045), moisture));
@@ -305,13 +309,16 @@ void main() {
     // In der Ferne sind die Kacheln zu ihrem Mittelwert verschwommen, die Höhe sagt dort nichts mehr: dann weich
     // nach den Anteilen mischen (sonst harte Ränder wie ausgeschnitten)
     float far = smoothstep(0.015, 0.06, px);
+    // Breite des Übergangs: am Berg schmal (Gras zwischen Steinen), im Tal breiter – Wald- und Wiesenboden gehen
+    // dort weich ineinander über, statt an den Kacheln hart zu wechseln
+    float window = height < 30.0 ? 0.5 : 0.2;
     float sharpTotal = 0.0;
     for (int i = 0; i < kMatCount; ++i)
-        if (score[i] >= 0.0) sharpTotal += max(score[i] - (best - 0.2), 0.0);
+        if (score[i] >= 0.0) sharpTotal += max(score[i] - (best - window), 0.0);
     vec3 albedo = vec3(0.0), tilt = vec3(0.0);
     for (int i = 0; i < kMatCount; ++i) {
         if (score[i] < 0.0) continue;
-        float b = mix(max(score[i] - (best - 0.2), 0.0) / max(sharpTotal, 1e-4), weights[i], far);
+        float b = mix(max(score[i] - (best - window), 0.0) / max(sharpTotal, 1e-4), weights[i], far);
         // Wiesen-Kachel (Halme, sehr feinkörnig) nur gedämpft: voll wirkte sie wie Teppich; Form und Farbe kommen von
         // den Bodenzonen und den echten Halmen darüber
         vec3 detail = i == kMatMeadow ? mix(vec3(1.0), ground[i].detail, 0.45) : ground[i].detail;

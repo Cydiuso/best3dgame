@@ -299,7 +299,7 @@ MeshData buildProps(const World& world, uint32_t seed) {
             if (pond.distanceTo(x, z) < pond.maxRadius() + 3.0f && h < pond.waterLevel + 0.3f) continue; // Ufer: unten
             if (trees.nearTrunk(x, z, 0.35f)) continue;
             const float steep = 1.0f - smoothstep(0.75f, 0.92f, terrain.normalAt(x, z, 1.0f).y);
-            const float forest = 1.0f - smoothstep(0.72f, 0.95f, occlusion.sample(x, z)); // unter Kronen
+            const float forest = 1.0f - smoothstep(0.8f, 0.98f, occlusion.sample(x, z)); // unter Kronen (Gruppen: mehr)
             // Farne wachsen in Gruppen (feuchte, schattige Stellen), nicht gleichmäßig verstreut
             const float fernPatch = smoothstep(0.4f, 0.7f, valueNoise(x * 0.07f, z * 0.07f, seed + 700));
             const float fern = forest * fernPatch * 0.55f;

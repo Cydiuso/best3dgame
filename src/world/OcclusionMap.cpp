@@ -3,13 +3,19 @@
 #include <algorithm>
 #include <cmath>
 
+#include "math/Noise.h"
+
 OcclusionMap::OcclusionMap(float halfSize, float spacing, std::span<const Occluder> occluders)
     : halfSize_(halfSize),
       spacing_(spacing),
       stride_((int)(2.0f * halfSize / spacing) + 1),
       values_((size_t)stride_ * stride_, 1.0f) {
+    // Jede Krone nimmt einen Teil des Lichts weg, überlappende Kronen zusammen mehr (multipliziert): ein frei
+    // stehender Baum gibt nur einen kleinen, hellen Schatten-Kern, unter einer Gruppe wird es weiträumig dunkel.
+    // Wie stark, schwankt je Baum (lichte und dichte Kronen). Zum Rand hin glockenförmig weich auslaufend.
     const int cells = stride_ - 1;
     for (const Occluder& o : occluders) {
+        const float strength = 0.3f + 0.15f * hashToUnit((int32_t)std::floor(o.x * 10.0f), (int32_t)std::floor(o.z * 10.0f), 77);
         int x0 = std::max(0, (int)std::floor((o.x - o.radius + halfSize) / spacing));
         int x1 = std::min(cells, (int)std::ceil((o.x + o.radius + halfSize) / spacing));
         int z0 = std::max(0, (int)std::floor((o.z - o.radius + halfSize) / spacing));
@@ -20,7 +26,8 @@ OcclusionMap::OcclusionMap(float halfSize, float spacing, std::span<const Occlud
                 float d = std::hypot(px - o.x, pz - o.z) / o.radius;
                 if (d < 1.0f) {
                     float& v = values_[(size_t)iz * stride_ + ix];
-                    v = std::min(v, std::lerp(0.45f, 1.0f, d * d));
+                    const float bell = (1.0f - d * d) * (1.0f - d * d);
+                    v = std::max(v * (1.0f - strength * bell), 0.3f);
                 }
             }
     }
