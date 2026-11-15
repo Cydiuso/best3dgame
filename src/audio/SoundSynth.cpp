@@ -115,15 +115,45 @@ std::vector<float> finish(std::vector<float> out, float peak) {
 // Klänge
 // ---------------------------------------------------------------------------
 
-// Axt in Holz: harter Anschlag, hohler Holzkörper (wenige abklingende Eigentöne), etwas Faserrauschen
+// Axt in Holz: ein dumpfes "Tock" statt eines klingenden Tons. Holz dämpft stark – seine Eigenschwingungen liegen
+// unharmonisch und klingen in wenigen Hundertstelsekunden ab. Daher Modalsynthese: ein kurzer Rauschstoß (die Klinge
+// schlägt ein) regt einige Resonatoren mit niedriger Güte an; dazu ein tiefer Schlag in die Masse des Stamms, der
+// harte Anschlag und Fasern, die nach dem Eindringen noch kurz knistern und reißen
 std::vector<float> axeWood(Rng& rng) {
-    auto out = silence(0.35f);
-    const float pitch = rng.range(0.9f, 1.12f);
-    addNoise(out, rng, 0, Biquad::make(Kind::Highpass, 2500, 0.7f), 0.9f, 0.0003f, 0.004f);
-    addTone(out, 0, 185 * pitch, 1.0f, 0.001f, 0.085f);
-    addTone(out, 0, 415 * pitch, 0.55f, 0.001f, 0.05f);
-    addTone(out, 0, 790 * pitch, 0.3f, 0.001f, 0.03f);
-    addNoise(out, rng, 0, Biquad::make(Kind::Bandpass, 1100 * pitch, 1.2f), 1.6f, 0.001f, 0.05f);
+    auto out = silence(0.3f);
+    const float pitch = rng.range(0.92f, 1.1f);
+    // Anregung: 3 ms Rauschen, scharf abfallend
+    std::vector<float> strike(out.size(), 0.0f);
+    for (size_t i = 0; i < (size_t)(0.003f * kRate); ++i) strike[i] = rng.noise() * (1.0f - timeOf(i) / 0.003f);
+    // Holzkörper: unharmonische Eigenfrequenzen (Hz), Güte und Lautstärke – tief und dumpf, die hohen schwach
+    struct Mode {
+        float f, q, gain;
+    };
+    const Mode modes[] = {{230, 6, 1.0f}, {480, 7, 0.8f}, {820, 6, 0.55f}, {1270, 5, 0.35f}, {2050, 4, 0.2f}};
+    for (const Mode& m : modes) {
+        Biquad res = Biquad::make(Kind::Bandpass, m.f * pitch * rng.range(0.95f, 1.05f), m.q);
+        for (size_t i = 0; i < out.size(); ++i) out[i] += res(strike[i]) * m.gain * 6.0f;
+    }
+    // Masse des Stamms: tiefer, kurzer Schlag mit fallender Tonhöhe
+    float phase = 0;
+    for (size_t i = 0; i < out.size(); ++i) {
+        const float t = timeOf(i);
+        out[i] += 0.55f * std::sin(phase) * envelope(t, 0.001f, 0.045f);
+        phase += 2.0f * kPi * (75.0f + 55.0f * std::exp(-t / 0.02f)) * pitch / kRate;
+    }
+    // Harter Anschlag der Schneide (sehr kurz, hell)
+    addNoise(out, rng, 0, Biquad::make(Kind::Highpass, 3000, 0.7f), 0.5f, 0.0002f, 0.0025f);
+    // Dumpfes Rauschen im Körper ("chunk")
+    addNoise(out, rng, 0, Biquad::make(Kind::Bandpass, 600 * pitch, 0.9f), 0.7f, 0.001f, 0.03f);
+    // Fasern: einige winzige Knackser in den ersten 70 ms, leiser werdend
+    for (int k = 0; k < 5; ++k) {
+        const float at = rng.range(0.008f, 0.07f);
+        addNoise(out, rng, at, Biquad::make(Kind::Bandpass, rng.range(2200, 4200), 2.0f), 0.25f * (1.0f - at / 0.08f),
+                 0.0003f, 0.003f);
+    }
+    // Weich nach oben begrenzen: Holz klingt nicht hell
+    Biquad soften = Biquad::make(Kind::Lowpass, 5000, 0.7f);
+    for (float& v : out) v = soften(v);
     return finish(out, 0.9f);
 }
 
