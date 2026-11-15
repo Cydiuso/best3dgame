@@ -189,7 +189,7 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                ab Brusttiefe schwimmt man (isSwimming, aus Lage + Welt – kein Netzfeld; onGround bleibt wahr)
 src/rules/     Defense (Spielmodus Verteidigung, docs/KONZEPT.md: Phasen Setup/Prepare/Attack/Won/Lost, Wellen je Runde mit
                Anzahl/Leben/Schaden/Tempo, Nexus, Gegnerdorf hinter der Grenze, Spielergebiet – clampToArea in simulatePlayer,
-               Gegner mit MoveObstacles::roamFree/speedFactor; Zustand DefenseState -> DefenseMsg (mit Betten BedView),
+               Gegner mit MoveObstacles::roamFree/speedFactor, Hieb mit Ausholen: Treffer erst nach kMonsterStrikeAt in der beim Ausholen festen Richtung (ausweichen); Zustand DefenseState -> DefenseMsg (mit Betten BedView),
                Gegner MonsterView -> MonstersMsg; bedSpotProblem/nexusSpotProblem prüfen Plätze auf Client und Server
                gleich; Betten je Spielerschlüssel in defense.txt), Resources (Sammelstellen aus Seed + Gelände: Äste,
                Steine mit der Hand, Felsen und Erzadern mit der Spitzhacke; ResourceField wie Forest, ResourcesMsg,

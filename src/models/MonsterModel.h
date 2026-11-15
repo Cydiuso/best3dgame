@@ -25,7 +25,7 @@ struct MonsterPose {
     float       time = 0;    // s, Atmen und Wiegen der Zweige
     uint16_t    look = 0;    // wählt kleine Unterschiede (Größe, Moos, Augenfarbe)
 };
-constexpr float kMonsterAttackSeconds = 0.9f; // Dauer der Hiebanimation
+constexpr float kMonsterAttackSeconds = 1.45f; // Dauer der Hiebanimation (Treffer bei kMonsterStrikeAt, rules/Defense.h)
 
 // Waldwesen: knorriger, vorgebeugter Rumpf aus Rinde, Moos auf Schultern und Kopf, glühende Augen, lange Astarme mit
 // Wurzelkrallen, Beine aus Wurzelbündeln. Etwa 2,1 m groß

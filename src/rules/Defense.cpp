@@ -14,7 +14,7 @@ constexpr float kAreaRadius[WorldSettings::kLevels] = {150, 250, 400, 600};     
 constexpr float kDifficulty[WorldSettings::kLevels] = {0.75f, 1.0f, 1.3f, 1.6f}; // Faktor auf Anzahl, Leben, Schaden
 
 constexpr MonsterDef kMonsters[] = {
-    {.name = "Waldwesen", .radius = 0.45f, .height = 2.1f, .swingSeconds = 1.3f, .reach = 2.0f, .aggroRange = 9.0f},
+    {.name = "Waldwesen", .radius = 0.45f, .height = 2.1f, .swingSeconds = 2.0f, .reach = 2.0f, .aggroRange = 9.0f},
 };
 } // namespace
 

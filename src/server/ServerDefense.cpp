@@ -582,6 +582,12 @@ void Server::updateMonsters(double now) {
                 break;
             }
         action.command.buttons &= (uint8_t)~kButtonSprint; // Waldwesen gehen nur (man kann ihnen davonlaufen)
+        if (m.strikeIn >= 0) { // beim Hieb stehen bleiben, die Richtung steht fest (so kann man ausweichen)
+            action.command.buttons = 0;
+            action.command.yaw = m.strikeYaw;
+            action.attackTarget = -1;
+            pieceTarget = 0;
+        }
 
         // Andere Figuren als Hindernisse: Spieler wie zwischen Spielern, die übrigen Gegner mit ihrem breiten Körper
         // (sonst stehen die Modelle ineinander); Gegner dürfen von draußen herein
@@ -616,43 +622,25 @@ void Server::updateMonsters(double now) {
         }
         if (progress > m.progressRef) m.progressRef = std::max(m.progressRef, progress - 0.5f); // Ziel gewechselt
 
-        // Hieb gegen einen Spieler (dieselben Regeln wie zwischen Spielern, Schaden nach Runde)
-        if (action.attackTarget >= 0) {
-            Client& target = clients_[(size_t)action.attackTarget];
-            if (target.active && target.life.vulnerable(now) && inAttackRange(m.state.feet, target.state.feet, 0.3f) &&
-                !attackBlocked(boxes_, m.state.feet, target.state.feet)) { // nicht durch Wände
-                ++m.swings;
-                const int armor = equipmentStats(target.inventory.equipment()).armor;
-                if (applyHit(target.life, damageAfterArmor(m.damage, armor), kMonsterAttacker, now)) {
-                    target.life.respawnAt = now + kDefenseRespawnSeconds;
-                    serverLog("{} wurde von einem {} besiegt", target.name, def.name);
-                }
-            }
-        } else if (pieceTarget != 0 && m.brain.swingCooldown <= 0) {
-            // Bauteil schlagen (Holz und Stein halten mehr aus als Spieler: anderthalbfacher Schaden je Hieb)
+        // Hieb beginnen: ausholen (die Clients zeigen es über swings), getroffen wird erst nach kMonsterStrikeAt
+        auto beginStrike = [&](int player, uint16_t piece, bool nexusTarget) {
+            m.strikeIn = kMonsterStrikeAt;
+            m.strikeYaw = action.command.yaw;
+            m.strikePlayer = player;
+            m.strikePiece = piece;
+            m.strikeNexus = nexusTarget;
             m.brain.swingCooldown = def.swingSeconds;
             ++m.swings;
-            if (hitPiece(pieceTarget, m.damage + m.damage / 2)) m.stuckFor = 0;
-        } else if (enemies.empty() && m.brain.swingCooldown <= 0) {
-            // Am Nexus: zuschlagen
-            if (atNexus) {
-                m.brain.swingCooldown = def.swingSeconds;
-                ++m.swings;
-                defense_.nexusHealth = (uint16_t)std::max(0, (int)defense_.nexusHealth - m.nexusDamage);
-                defenseDirty_ = true;
-                if (defense_.nexusHealth == 0) {
-                    defense_.phase = DefensePhase::Lost;
-                    defense_.secondsLeft = -1;
-                    ++defense_.changes;
-                    monsters_.clear();
-                    monstersToSpawn_ = 0;
-                    defense_.enemiesLeft = 0;
-                    serverLog("Der Nexus ist gefallen - die Partie ist verloren (Runde {} von {})", defense_.round,
-                              defense_.rounds);
-                    saveDefense();
-                    return;
-                }
-            }
+        };
+        if (m.strikeIn >= 0) {
+            m.strikeIn -= kTickDt;
+            if (m.strikeIn < 0 && finishStrike(m, now)) return; // Nexus gefallen
+        } else if (action.attackTarget >= 0) {
+            beginStrike(action.attackTarget, 0, false);
+        } else if (pieceTarget != 0 && m.brain.swingCooldown <= 0) {
+            beginStrike(-1, pieceTarget, false);
+        } else if (enemies.empty() && atNexus && m.brain.swingCooldown <= 0) {
+            beginStrike(-1, 0, true);
         }
     }
     // Besiegte verschwinden nach der Sterbeanimation
@@ -663,6 +651,47 @@ void Server::updateMonsters(double now) {
         defense_.enemiesLeft = (uint8_t)std::min(left, 255);
         defenseDirty_ = true;
     }
+}
+
+// Ende des Ausholens: die Hand ist vorn. Ein Spieler wird nur getroffen, wenn er noch in Reichweite und in der Richtung
+// des Hiebs steht (zurücktreten oder zur Seite springen weicht aus); Bauteile und Nexus bewegen sich nicht
+bool Server::finishStrike(Monster& m, double now) {
+    m.strikeIn = -1;
+    const MonsterDef& def = monsterDef(m.kind);
+    if (m.strikePlayer >= 0) {
+        Client& target = clients_[(size_t)m.strikePlayer];
+        const Vec3 d{target.state.feet.x - m.state.feet.x, 0, target.state.feet.z - m.state.feet.z};
+        const float off = std::abs(std::remainder(std::atan2(d.x, -d.z) - m.strikeYaw, 2.0f * kPi));
+        const bool aimed = length(d) < 0.5f || off <= kAttackAim;
+        if (target.active && target.life.vulnerable(now) && aimed &&
+            inAttackRange(m.state.feet, target.state.feet, 0.3f) &&
+            !attackBlocked(boxes_, m.state.feet, target.state.feet)) { // nicht durch Wände
+            const int armor = equipmentStats(target.inventory.equipment()).armor;
+            if (applyHit(target.life, damageAfterArmor(m.damage, armor), kMonsterAttacker, now)) {
+                target.life.respawnAt = now + kDefenseRespawnSeconds;
+                serverLog("{} wurde von einem {} besiegt", target.name, def.name);
+            }
+        }
+    } else if (m.strikePiece != 0) {
+        // Bauteil (Holz und Stein halten mehr aus als Spieler: anderthalbfacher Schaden je Hieb)
+        if (hitPiece(m.strikePiece, m.damage + m.damage / 2)) m.stuckFor = 0;
+    } else if (m.strikeNexus) {
+        defense_.nexusHealth = (uint16_t)std::max(0, (int)defense_.nexusHealth - m.nexusDamage);
+        defenseDirty_ = true;
+        if (defense_.nexusHealth == 0) {
+            defense_.phase = DefensePhase::Lost;
+            defense_.secondsLeft = -1;
+            ++defense_.changes;
+            monsters_.clear();
+            monstersToSpawn_ = 0;
+            defense_.enemiesLeft = 0;
+            serverLog("Der Nexus ist gefallen - die Partie ist verloren (Runde {} von {})", defense_.round,
+                      defense_.rounds);
+            saveDefense();
+            return true;
+        }
+    }
+    return false;
 }
 
 void Server::updateDefense(double now) {

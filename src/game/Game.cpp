@@ -1265,7 +1265,7 @@ void Game::updateDefense(float dt) {
             break;
         }
         case DefenseView::Event::Kind::Swing:
-            audio_.swing(at, false, kMonsterAttackSeconds);
+            audio_.swing(at, false, 0.6f, kMonsterStrikeAt - 0.22f); // pfeift beim Zuschlagen, nicht beim Ausholen
             break;
         }
     }

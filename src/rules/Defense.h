@@ -99,6 +99,10 @@ struct MonsterDef {
     float       aggroRange;   // m: Spieler so nah lenken ihn vom Nexus ab
 };
 const MonsterDef& monsterDef(MonsterKind kind);
+// Hieb eines Gegners: er holt sichtbar über den Kopf aus und schlägt von oben nach vorn; getroffen wird erst, wenn die
+// Hand ganz vorn ist (wie bei der Axt). Bis dahin kann man zurück- oder zur Seite ausweichen – die Richtung des Hiebs
+// steht beim Ausholen fest. Server (Treffer) und Modell (Animation) nutzen dieselbe Zeit
+constexpr float kMonsterStrikeAt = 0.95f; // s vom Beginn des Ausholens bis zum Treffer
 
 // Was jeder Client von einem Gegner weiß (MonstersMsg)
 struct MonsterView {

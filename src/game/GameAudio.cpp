@@ -253,11 +253,12 @@ void GameAudio::resetTracking() {
 // ---------------------------------------------------------------------------
 // Ereignisse
 // ---------------------------------------------------------------------------
-void GameAudio::swing(const Vec3& position, bool own, float swingSeconds) {
+void GameAudio::swing(const Vec3& position, bool own, float swingSeconds, float delay) {
     // Schnellere Waffen pfeifen etwas höher
     Mixer::Play p = own ? Mixer::Play{.gain = 0.55f} : at(position, 0.6f, 2.0f, 25.0f);
     p.pitch = std::clamp(0.7f / std::max(swingSeconds, 0.2f), 0.8f, 1.3f);
-    play(Sound::Swing, p);
+    if (delay > 0) delayed_.push_back({.wait = delay, .sound = Sound::Swing, .params = p});
+    else play(Sound::Swing, p);
 }
 
 void GameAudio::chopWood(const Vec3& position, float delay) {

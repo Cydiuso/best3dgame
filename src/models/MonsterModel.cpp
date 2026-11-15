@@ -92,13 +92,30 @@ void appendMonsterModel(MeshData& mesh, const MonsterPose& pose) {
     const float dying = pose.death >= 0 ? std::clamp(pose.death / 1.4f, 0.0f, 1.0f) : 0.0f;
     const float fall = dying * dying * 1.2f;
     const float sink = std::max(0.0f, pose.death - 1.2f) * 0.5f;
-    // Treffer: kurz zurückzucken; Hieb: ausholen (0..0.45 s), zuschlagen (bis 0.62 s), zurück
+    // Treffer: kurz zurückzucken. Hieb über Kopf: langsam den Arm nach vorn oben über den Kopf heben und sich dabei
+    // zurücklehnen (gut zu sehen – Zeit zum Ausweichen), kurz halten, dann schnell von oben nach vorn schlagen; die
+    // Hand ist genau bei kMonsterStrikeAt ganz vorn (dann trifft der Server), danach sinkt der Arm zurück
+    // Armwinkel (Bogenmaß um X): 0 hängt, ~0,65 waagrecht nach vorn, ~2,5 über dem Kopf
     const float hurt = pose.hurt >= 0 && pose.hurt < 0.35f ? std::sin(pose.hurt / 0.35f * kPi) : 0.0f;
-    float swingArm = 0;
+    float swingArm = 0, swingLean = 0;
     if (pose.attack >= 0 && pose.attack < kMonsterAttackSeconds) {
         const float t = pose.attack;
-        swingArm = t < 0.45f ? -2.4f * smoothstep(0.0f, 0.45f, t) : -2.4f + 3.1f * smoothstep(0.45f, 0.62f, t);
-        if (t > 0.62f) swingArm = 0.7f * (1.0f - smoothstep(0.62f, kMonsterAttackSeconds, t));
+        constexpr float kDown = 0.2f; // s für den Schlag selbst
+        constexpr float kRaised = 2.6f, kFront = 0.4f;
+        const float downStart = kMonsterStrikeAt - kDown;
+        if (t < downStart) {
+            const float up = smoothstep(0.0f, downStart * 0.8f, t);
+            swingArm = kRaised * up + 0.08f * std::sin(t * 40.0f) * up; // zittert oben vor Spannung
+            swingLean = -0.18f * up;
+        } else if (t < kMonsterStrikeAt) {
+            const float k = (t - downStart) / kDown;
+            swingArm = kRaised + (kFront - kRaised) * k * k; // beschleunigt nach unten
+            swingLean = -0.18f + 0.4f * k;
+        } else {
+            const float back = smoothstep(kMonsterStrikeAt + 0.1f, kMonsterAttackSeconds, t);
+            swingArm = kFront * (1.0f - back);
+            swingLean = 0.22f * (1.0f - back);
+        }
     }
     const float step = std::sin(pose.walk) * pose.move;
     const float bob = std::abs(std::cos(pose.walk)) * 0.06f * pose.move;
@@ -113,7 +130,7 @@ void appendMonsterModel(MeshData& mesh, const MonsterPose& pose) {
     addRootLeg(mesh, hips.child({0.24f, 0, 0}), 1.0f, -step * 0.55f, std::max(0.0f, -step) * 0.14f);
 
     // Rumpf: massiger, vorgebeugter Oberkörper aus Rinde mit dunklen Ringen
-    const float lean = 0.5f - hurt * 0.3f + (pose.attack >= 0 ? -0.15f * swingArm / 2.4f : 0.0f);
+    const float lean = 0.5f - hurt * 0.3f + swingLean;
     const Xform torso = hips.child({0, 0.0f, 0}, rotX(lean) * rotY(step * 0.1f));
     const Ring trunk[] = {{-0.1f, 0.27f, 0.23f}, {0.18f, 0.33f, 0.28f}, {0.42f, 0.41f + breathe, 0.33f + breathe, 0, -0.02f},
                           {0.64f, 0.47f + breathe, 0.35f + breathe, 0, -0.03f}, {0.8f, 0.42f, 0.31f, 0, -0.03f},

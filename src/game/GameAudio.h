@@ -44,7 +44,7 @@ public:
     void resetTracking(); // neue Sitzung: keine Sprünge aus alten Positionen ableiten
 
     // Ereignisse. at = Ort in der Welt (m); own = vom eigenen Spieler (mittig, etwas lauter)
-    void swing(const Vec3& at, bool own, float swingSeconds);
+    void swing(const Vec3& at, bool own, float swingSeconds, float delay = 0);
     void chopWood(const Vec3& at, float delay = 0);
     void treeCreak(const Vec3& at);
     void treeCrash(const Vec3& at, float treeHeight);

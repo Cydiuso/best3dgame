@@ -172,19 +172,60 @@ void Game::drawChat(float s, float bottom) {
                         UiColor::kTextDim, 1.0f});
     }
     if (rows.empty()) return;
-    y -= (float)rows.size() * (lh + 2 * s) + 2 * pad;
+
+    // Lange Zeilen umbrechen (an Leerzeichen, notfalls mitten im Wort); Folgezeilen rücken unter den Text ein
+    struct Piece {
+        size_t      row;
+        float       x;
+        std::string text;
+        bool        first;
+    };
+    std::vector<Piece> pieces;
+    const float left = 8 * s + pad, right = 8 * s + width - pad, indent = 12 * s;
+    for (size_t r = 0; r < rows.size(); ++r) {
+        const float nameW = rows[r].name.empty()
+                                ? 0.0f
+                                : Overlay::textWidth(rows[r].name, s, FontStyle::Bold) + 5 * s;
+        std::string_view rest = rows[r].text;
+        float x = left + nameW;
+        bool first = true;
+        while (true) {
+            // So viele Bytes, wie in die Zeile passen
+            size_t fit = 0;
+            for (size_t pos = 0; pos < rest.size();) {
+                nextCodepoint(rest, pos);
+                if (x + Overlay::textWidth(rest.substr(0, pos), s) > right) break;
+                fit = pos;
+            }
+            if (fit >= rest.size()) {
+                pieces.push_back({r, x, std::string(rest), first});
+                break;
+            }
+            size_t cut = rest.rfind(' ', fit);
+            if (cut == std::string_view::npos || cut == 0) cut = std::max<size_t>(fit, 1);
+            pieces.push_back({r, x, std::string(rest.substr(0, cut)), first});
+            rest.remove_prefix(cut);
+            while (!rest.empty() && rest.front() == ' ') rest.remove_prefix(1);
+            if (rest.empty()) break;
+            x = left + indent;
+            first = false;
+        }
+    }
+    // Höchstens so viele Bildschirmzeilen wie früher Chatzeilen; die ältesten fallen oben weg
+    const size_t maxPieces = (size_t)kChatShown + 2;
+    if (pieces.size() > maxPieces) pieces.erase(pieces.begin(), pieces.end() - (std::ptrdiff_t)maxPieces);
+
+    const float rowH = lh + 2 * s;
+    y -= (float)pieces.size() * rowH + 2 * pad;
     float boxAlpha = 0;
     for (const Row& r : rows) boxAlpha = std::max(boxAlpha, r.alpha);
-    o.rect(8 * s, y, width, (float)rows.size() * (lh + 2 * s) + 2 * pad, withAlpha(0x00000060, boxAlpha));
+    o.rect(8 * s, y, width, (float)pieces.size() * rowH + 2 * pad, withAlpha(0x00000060, boxAlpha));
     float cy = y + pad;
-    for (const Row& r : rows) {
-        float x = 8 * s + pad;
-        if (!r.name.empty())
-            x += o.text(x, cy, r.name, withAlpha(r.nameColor, r.alpha), s, true, FontStyle::Bold) + 5 * s;
-        // Zu lange Zeilen abschneiden (Chatzeilen sind höchstens 120 Byte, das passt meist)
-        std::string text = r.text;
-        while (!text.empty() && x + Overlay::textWidth(text, s) > 8 * s + width - pad) popLastCodepoint(text);
-        o.text(x, cy, text, withAlpha(r.textColor, r.alpha), s);
-        cy += lh + 2 * s;
+    for (const Piece& p : pieces) {
+        const Row& r = rows[p.row];
+        if (p.first && !r.name.empty())
+            o.text(left, cy, r.name, withAlpha(r.nameColor, r.alpha), s, true, FontStyle::Bold);
+        o.text(p.x, cy, p.text, withAlpha(r.textColor, r.alpha), s);
+        cy += rowH;
     }
 }

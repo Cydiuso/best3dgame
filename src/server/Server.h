@@ -113,7 +113,14 @@ private:
         double      removeAt = 0;   // besiegt: dann verschwinden (Sterbeanimation bei den Clients)
         bool        moving = false;
         Vec3        knock;          // Rückstoß nach einem Treffer (m/s, klingt ab)
+        // Laufender Hieb (kMonsterStrikeAt): Ziel und Richtung stehen beim Ausholen fest, getroffen wird am Ende
+        float       strikeIn = -1;  // s bis zum Treffer, < 0: kein Hieb
+        float       strikeYaw = 0;  // Bogenmaß, Richtung des Hiebs
+        int         strikePlayer = -1;
+        uint16_t    strikePiece = 0;
+        bool        strikeNexus = false;
     };
+    bool finishStrike(Monster& m, double now); // Hieb trifft (oder geht ins Leere); true, wenn der Nexus fiel
     static constexpr float kMonsterGap = 0.35f; // m Luft zwischen zwei Gegnern (zum Körperradius dazu)
     bool nearBox(const Vec3& p, float distance) const;
     void spawnMonsterAt(float x, float z, double now); // mit den Werten von wave_
