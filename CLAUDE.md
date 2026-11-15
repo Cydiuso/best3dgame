@@ -161,7 +161,7 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
                TreeRenderer: Suche im 64-m-Raster, ab 300 m Bäume nur als Bild
                (treefar.*, alle Bäume fest im GPU-Speicher). CloudRenderer: volumetrische Wolken nach Nubis (Guerrilla):
                Haufenwolken 900–3800 m (Berge ragen hinein, über den Bergen mehr), Perlin-Worley-Grundform mit Erosion,
-               adaptive Schritte; Strahlen in 1/4 Auflösung (höchstens 480 breit), zeitlich auf 1/2 hochgerechnet
+               adaptive Schritte; bis halb bedeckt lockere, weiße Schönwetterwolken, erst bei viel Bedeckung hohe, dunkle Türme (cloudHeaviness); Strahlen in 1/4 Auflösung (höchstens 480 breit), zeitlich auf 1/2 hochgerechnet
                (cloudresolve.frag, Reprojektion mit FrameLight.cloudPrevViewProj, Catmull-Rom, Varianz-Begrenzung);
                Detailstufe CloudQuality (Optionen "Wolken", --cloud-quality); tiefenrichtig ins Bild gemischt
                (cloudcomposite.frag), dort auch die Schleierwolken in 9 km in voller Auflösung (cloudshared.glsl);

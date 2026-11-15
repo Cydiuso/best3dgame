@@ -28,14 +28,26 @@ float remap(float x, float a, float b, float c, float d) { return c + (x - a) / 
 // Wolke an p, Aufbau nach Nubis (Schneider, Guerrilla): weather = Bedeckung dort (cloudWeather).
 // x = "Profil": grobe Form, 0 am Rand .. 1 tief innen (danach richtet sich auch das Licht)
 // y = Dichte: das Profil, an den Rändern von feinem Rauschen angefressen (footprint < 0: nur das Profil, für Lichtwege)
+// Wie schwer die Wolken sind (0..1), nach der Bedeckung: bis etwa halb bedeckt lockere Schönwetterwolken (flach,
+// dünn, hell), erst bei viel Bedeckung hohe, dichte Haufenwolken mit dunkler Unterseite
+float cloudHeaviness() { return smoothstep(0.45, 0.9, light.clouds.x); }
+
 vec2 cloudDensity(vec3 p, float weather, float footprint) {
     float h = (p.y - kCloudBottom) / (kCloudTop - kCloudBottom);
-    // Haufenwolken: flache Unterseite; wie hoch sie sich türmen, hängt an der Bedeckung (dichte Stellen = Türme)
-    float top = mix(0.35, 1.0, weather * weather); // auch kleine Haufenwolken ~1 km hoch
+    // Haufenwolken: flache Unterseite; wie hoch sie sich türmen, hängt an der Bedeckung (dichte Stellen = Türme). Bei
+    // schönem Wetter bleiben sie flach (~600-900 m, Cumulus humilis), Türme gibt es erst bei viel Bedeckung
+    float towers = weather * weather * mix(0.3, 1.0, cloudHeaviness());
+    float top = mix(0.28, 1.0, towers);
     float profileH = smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(top * 0.45, top, h));
     vec3 q = vec3(p.x + light.clouds.y, p.y, p.z + light.clouds.z);
     // Grundform (Perlin-Worley): zusammenhängende Körper mit runden Ausbuchtungen
     float shape = textureLod(uNoise, q * vec3(1.0 / 3200.0, 1.0 / 2600.0, 1.0 / 3200.0), 0.0).g;
+    // Bei schönem Wetter zerfällt die Decke in kleinere Einzelwolken (~1 km): feinere Grundform dazugemischt
+    float fair = 1.0 - cloudHeaviness();
+    if (fair > 0.0) {
+        float small = textureLod(uNoise, q * vec3(1.0 / 1200.0, 1.0 / 1000.0, 1.0 / 1200.0) + vec3(0.41, 0.0, 0.17), 0.0).g;
+        shape = mix(shape, small, 0.45 * fair);
+    }
     float cover = sqrt(weather) * profileH; // auch bei mittlerer Bedeckung dort schon richtige Wolken, nicht nur Fetzen
     // Zum Boden und zur Kuppe hin läuft das Profil weich aus – sonst wären dort glatte Schnittflächen, in die die Erosion
     // nichts fressen kann
@@ -45,15 +57,22 @@ vec2 cloudDensity(vec3 p, float weather, float footprint) {
     if (profile <= 0.0 || footprint < 0.0) return vec2(profile);
     // Erosion: feines Rauschen frisst sich in die Ränder – Remap(Profil, Rauschen, 1, 0, 1). Oben bauschig: gefressen
     // wird zwischen den Ballen (Wolke wächst); unten fasrig: umgekehrt, gefressen wird in den Ballen (verdunstet)
-    // Zwei Größen: Bausche von ~100 m, darin kleinere von ~35 m (Blumenkohl); in der Ferne weich ausgeblendet
+    // Drei Größen: Bausche von ~100 m, darin kleinere von ~35 m (Blumenkohl), am Rand feine Fasern von ~12 m; in der
+    // Ferne jeweils weich ausgeblendet (die feinste nur nah – sonst flimmert sie)
     float coarseBillow = textureLod(uNoise, q / 420.0 + vec3(0.37, 0.11, 0.73), 0.0).r;
     float fineBillow = textureLod(uNoise, q / 150.0 + vec3(0.71, 0.29, 0.53), 0.0).r;
-    float billow = mix(0.5, coarseBillow, detailWeight(footprint, 40.0)) * 0.65
-                 + mix(0.5, fineBillow, detailWeight(footprint, 15.0)) * 0.35;
-    float noise = mix(billow, 1.0 - billow, smoothstep(0.03, 0.25, h)) * 0.8;
+    float wispWeight = detailWeight(footprint, 5.0);
+    float wisp = wispWeight > 0.0 ? textureLod(uNoise, q / 52.0 + vec3(0.13, 0.61, 0.29), 0.0).r : 0.5;
+    float billow = mix(0.5, coarseBillow, detailWeight(footprint, 40.0)) * 0.58
+                 + mix(0.5, fineBillow, detailWeight(footprint, 15.0)) * 0.3
+                 + mix(0.5, wisp, wispWeight) * 0.12;
+    // Oben/unten in der eigenen Wolke gemessen (h / top), nicht in der ganzen Schicht: eine flache Schönwetterwolke
+    // hätte sonst fast nur den Übergang und bliebe glatt
+    float within = h / top;
+    float noise = mix(billow, 1.0 - billow, smoothstep(0.08, 0.6, within)) * mix(0.8, 0.95, fair); // krauser
     float density = clamp(remap(profile, noise, 1.0, 0.0, 1.0), 0.0, 1.0);
-    // Unterseiten weicher
-    return vec2(profile, density * mix(0.6, 1.0, smoothstep(0.0, 0.15, h)));
+    // Unterseiten weicher; Schönwetterwolken etwas dünner (Ränder bleiben aber fest – sonst verwaschen die Bausche)
+    return vec2(profile, density * mix(0.6, 1.0, smoothstep(0.0, 0.35, within)) * mix(0.85, 1.0, cloudHeaviness()));
 }
 
 // Henyey-Greenstein: wie viel Licht in Blickrichtung gestreut wird (1 = gleichmäßig in alle Richtungen)

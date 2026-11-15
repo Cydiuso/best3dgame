@@ -117,16 +117,21 @@ void main() {
         float h = clamp((p.y - kCloudBottom) / (kCloudTop - kCloudBottom), 0.0, 1.0);
 
         // Direktes Licht: einige Schritte Richtung Sonne, immer länger (bis ~800 m) – wie viel Wolke liegt dazwischen?
+        // Die ersten beiden (bis ~20 m) mit der angefressenen Dichte statt der groben Form: so verschatten sich die
+        // Bausche gegenseitig – die Seite zur Sonne leuchtet, dahinter liegt die nächste Ballung im Schatten. Ohne das
+        // ist das Innere gleichmäßig schattiert und die Wolke wirkt weich und massig statt plastisch
         float toward = 0.0, spread = 5.0 / float(lightSteps);
         for (int j = 0; j < lightSteps; ++j) {
             float s = (float(j) + 0.5) * spread;
             vec3 q = p + l * (40.0 * s * s);
-            toward += cloudDensity(q, cloudWeather(q.xz), -1.0).x * (80.0 * s * spread);
+            vec2 c = cloudDensity(q, cloudWeather(q.xz), j < 2 ? t * pixelAngle : -1.0);
+            toward += (j < 2 ? c.y : c.x) * (80.0 * s * spread);
         }
         // Beer-Lambert, aber zur Sonne hin und tief im Inneren gelockert: dort streut das Licht viele Male und kommt
         // trotzdem durch – die Wolke glüht von innen (Nubis)
         float relax = mix(1.0, mix(0.85, 0.55, profile), smoothstep(0.5, 0.95, mu));
-        float od = toward * kLightSigma * relax;
+        float heavy = cloudHeaviness();
+        float od = toward * kLightSigma * relax * mix(0.5, 1.0, heavy); // lockere Wolken: Licht kommt tiefer hinein
         // Mehrfachstreuung genähert: schon gestreutes Licht kommt weiter ins Innere (schwächer, weicher)
         float sun = exp(-od) * phase + 0.3 * exp(-od * 0.25) * mix(phase, 1.0, 0.7) + 0.08 * exp(-od * 0.06);
         // Wahrscheinlichkeit, dass Licht zum Auge zurückgestreut wird, wächst nach innen: dünne Ränder sind dunkler,
@@ -140,7 +145,12 @@ void main() {
         // sieht den Boden statt des Himmels (dessen zurückgeworfenes Licht färbt sie leicht)
         float base = smoothstep(0.0, 0.3, h);
         vec3 skyLight = light.ambientSky.rgb * mix(0.4, 1.0, base) + light.ambientGround.rgb * (1.0 - base) * 0.5;
-        vec3 lit = kSunColor * (sun * inScatter * mix(0.35, 1.0, base) * 2.4) + skyLight * ambient * 0.9;
+        // Dunkle Unterseite nur bei schweren Wolken; Schönwetterwolken sind dünn genug, dass auch unten Licht ankommt
+        // Schönwetterwolken strahlend weiß: Sonnenlicht in ihnen weniger gelb, Schattenseiten vom blauen Himmel aufgehellt
+        // (kühl grau statt bräunlich)
+        vec3 sunTint = mix(kSunColor, vec3(dot(kSunColor, vec3(0.3, 0.45, 0.25))), 0.45 * (1.0 - heavy));
+        vec3 lit = sunTint * (sun * inScatter * mix(mix(0.6, 0.35, heavy), 1.0, base) * 2.4)
+                 + skyLight * ambient * mix(1.35, 0.9, heavy);
 
         float a = 1.0 - exp(-d * fine * kSigma);
         light3 += transmit * a * lit;
