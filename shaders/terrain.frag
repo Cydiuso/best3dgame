@@ -172,29 +172,55 @@ void main() {
     // --- Talgrund ---------------------------------------------------------------------------------------------
     // Grasmaske (world/Grass.cpp grassMask): dieselbe, nach der das Gras wächst. b = offen (dichte, lückige, kahle
     // Flecken), a = Licht unter den Kronen mit ausgefranstem Rand. Unter den Kronen Waldboden, im Offenen an den
-    // wenigen kahlen Stellen Erde; dazwischen Wiese. Ränder mit feinem Rauschen (~1,5 m) aufgebrochen, die Kacheln
-    // mischen dann nach ihrer Höhe (Halme wachsen in die Fugen).
+    // wenigen kahlen Stellen Erde; dazwischen Wiese. Ränder mit Rauschen (~4 m und ~1 m) aufgebrochen und von
+    // Feuchte und Stämmen geschoben, die Kacheln mischen dann nach ihrer Höhe (Halme wachsen in die Fugen).
     float open = vColor.b, lit = vColor.a;
-    float breakup = (valueNoise(p * 0.7 + 13.0) - 0.5) * 0.15;
-    float canopy = 1.0 - smoothstep(0.15, 0.85, lit + breakup);
-    float bare = 1.0 - smoothstep(0.0, 0.12, open + breakup * 0.6);
+    // Großräumige Bodenzonen (2-10 m, leicht verbogen, damit die Flecken nicht rund sind): feucht/trocken und
+    // moosig. Sie steuern Farbe, Material und Glanz – derselbe Boden sieht so nirgends gleich aus
+    vec2 warped = p + vec2(valueNoise(p * 0.06 + 3.0), valueNoise(p * 0.06 + 8.0)) * 6.0;
+    float moisture = valueNoise(warped * 0.12 + 41.0) * 0.65 + valueNoise(warped * 0.35 + 5.0) * 0.35; // 0 trocken .. 1 feucht
+    float mossy = smoothstep(0.5, 0.75, valueNoise(warped * 0.22 + 77.0) * 0.7 + moisture * 0.3);
+    // Nähe zu Stämmen (Stammfuß-Raster, 1 = frei): dort Humus und Wurzeln statt Grün
+    float trunkNear = dist < 80.0 ? 1.0 - trunkFootOcclusion(p) : 0.0;
+    // Grenze Wald/Wiese aufbrechen: Rauschen in zwei Größen (~4 m Zungen, ~1 m Fransen), feucht und an Stämmen
+    // reicht der Waldboden weiter hinaus
+    float breakup = (valueNoise(warped * 0.25 + 13.0) - 0.5) * 0.35 + (valueNoise(p * 1.1 + 2.0) - 0.5) * 0.15
+                  - 0.15 * (moisture - 0.5) - 0.5 * trunkNear;
     float cover = open * (0.08 + 0.92 * lit);
+    // Waldboden nur, wo wenig Gras wächst (dieselbe Maske wie das Gras): dichtes Gras steht nie auf kahlem Laub –
+    // der Rand darf ausfransen, aber nicht unter die Halme wandern
+    float canopy = (1.0 - smoothstep(0.25, 0.75, lit + breakup)) * (1.0 - smoothstep(0.35, 0.6, cover + 0.2 * breakup));
+    float bare = 1.0 - smoothstep(0.0, 0.12, open + breakup * 0.6);
+    // Wiese: kein sattes Einheitsgrün, sondern bewachsener Boden – Moosgrün, Oliv, Gelbgrün, Graugrün, mit Erde
+    // durchsetzt; trockene Zonen heller und gelblicher, feuchte dunkler und satter. Gedämpfte Sättigung (gemalt)
+    const vec3 kMoss = vec3(0.060, 0.105, 0.035), kOlive = vec3(0.115, 0.125, 0.050);
+    const vec3 kYellowGreen = vec3(0.150, 0.165, 0.060), kGreyGreen = vec3(0.085, 0.100, 0.065);
+    float tint = valueNoise(warped * 0.15 + 21.0);
+    vec3 meadowColor = mix(mix(kGreyGreen, kOlive, smoothstep(0.2, 0.6, tint)), kYellowGreen, smoothstep(0.55, 0.9, tint));
+    meadowColor = mix(meadowColor, kMoss, smoothstep(0.45, 0.85, moisture) * 0.7);
+    meadowColor = mix(meadowColor, grassAlbedo(p), 0.25); // passend zu den Halmen darüber
     weights[kMatMeadow] = 1.0;
-    // Boden unter dem Gras: nicht rein grün, sondern mit Erde und trockenem Material durchsetzt; je lichter das Gras,
-    // desto erdiger
-    baseColor[kMatMeadow] = mix(grassAlbedo(p), vec3(0.15, 0.13, 0.065), 0.2 + 0.3 * (1.0 - cover));
+    // je lichter das Gras, desto erdiger
+    baseColor[kMatMeadow] = mix(meadowColor, vec3(0.15, 0.13, 0.065), 0.15 + 0.3 * (1.0 - cover));
+    // Moosiger Boden in der Wiese: Laubstreu-Kachel, grün eingefärbt (Pflanzenreste, kurzes Moos statt Halmteppich)
+    over(kMatForest, mossy * 0.75 * (1.0 - canopy), mix(kMoss, kOlive, 0.4) * 1.4);
+    // Trockene, lichte Stellen: erdig durchscheinend (Erd-Kachel, olivbraun)
+    float dryPatch = smoothstep(0.62, 0.85, valueNoise(warped * 0.3 + 61.0)) * (1.0 - moisture) * (1.0 - canopy);
+    over(kMatDirt, dryPatch * 0.55, vec3(0.16, 0.14, 0.08));
 
-    // Waldboden: Laubstreu (warm braun) und Humus (fast schwarz) in Flecken von ~5 m, dazwischen Moospolster
-    float litter = valueNoise(p * 0.2 + 3.0);
-    vec3 forestColor = mix(vec3(0.045, 0.034, 0.024), vec3(0.10, 0.075, 0.045), smoothstep(0.3, 0.7, litter));
-    forestColor *= 1.0 + 0.15 * (valueNoise(p * 0.07) - 0.5); // trockenere und feuchtere Zonen ~15 m
+    // Waldboden: Laubstreu (warm braun) und Humus (fast schwarz) in Flecken von ~5 m, feucht dunkler, an den
+    // Stämmen Humus und Wurzelerde; dazwischen Moospolster
+    float litter = valueNoise(warped * 0.2 + 3.0);
+    vec3 forestColor = mix(vec3(0.045, 0.034, 0.024), vec3(0.11, 0.08, 0.048), smoothstep(0.3, 0.7, litter));
+    forestColor = mix(forestColor, vec3(0.13, 0.10, 0.06), smoothstep(0.7, 0.9, valueNoise(warped * 0.45 + 9.0)) * 0.6); // trockenes Laub
+    forestColor *= mix(1.1, 0.7, moisture);                    // feucht dunkler
+    forestColor = mix(forestColor, vec3(0.035, 0.026, 0.018), trunkNear * 0.6); // Humus am Stamm
     over(kMatForest, canopy, forestColor);
-    // Kahle Kerne im Offenen: Erde, nur halb deckend (Gras wächst hinein), trocken bis dunkel-feucht (~12 m)
-    float damp = valueNoise(p * 0.08 + 41.0);
-    over(kMatDirt, bare * (1.0 - canopy) * 0.6, mix(vec3(0.17, 0.14, 0.09), vec3(0.10, 0.08, 0.05), damp));
-    // Moos auf dem Waldboden: dunkles, gedecktes Grün in Polstern (~3 m, nur wo es feucht ist)
-    float moss = smoothstep(0.6, 0.8, valueNoise(p * 0.33 + 77.0)) * smoothstep(0.35, 0.65, damp);
-    over(kMatMeadow, canopy * moss * 0.8, vec3(0.045, 0.065, 0.022));
+    // Kahle Kerne im Offenen: Erde, nur halb deckend (Gras wächst hinein), trocken bis dunkel-feucht
+    over(kMatDirt, bare * (1.0 - canopy) * 0.6, mix(vec3(0.17, 0.14, 0.09), vec3(0.09, 0.07, 0.045), moisture));
+    // Moos auf dem Waldboden: gedecktes Grün in Polstern (~3 m, nur wo es feucht ist; nicht direkt am Stamm)
+    float moss = smoothstep(0.55, 0.8, valueNoise(p * 0.33 + 77.0)) * smoothstep(0.4, 0.7, moisture) * (1.0 - trunkNear);
+    over(kMatMeadow, canopy * moss * 0.8, kMoss * 0.8);
     // Steile Hänge: Erde mit Kieseln
     over(kMatDirt, smoothstep(0.30, 0.55, slope), vec3(0.20, 0.16, 0.10) * (0.85 + 0.3 * valueNoise(p * 0.05 + 3.0)));
     // Schlammiges Ufer am Teich
@@ -286,8 +312,11 @@ void main() {
     for (int i = 0; i < kMatCount; ++i) {
         if (score[i] < 0.0) continue;
         float b = mix(max(score[i] - (best - 0.2), 0.0) / max(sharpTotal, 1e-4), weights[i], far);
-        albedo += b * baseColor[i] * ground[i].detail;
-        tilt += b * ground[i].tilt;
+        // Wiesen-Kachel (Halme, sehr feinkörnig) nur gedämpft: voll wirkte sie wie Teppich; Form und Farbe kommen von
+        // den Bodenzonen und den echten Halmen darüber
+        vec3 detail = i == kMatMeadow ? mix(vec3(1.0), ground[i].detail, 0.45) : ground[i].detail;
+        albedo += b * baseColor[i] * detail;
+        tilt += b * ground[i].tilt * (i == kMatMeadow ? 0.5 : 1.0);
     }
 
     // Vereinzelte Blumen (gelb und weiß) auf der Wiese im Tal
@@ -319,6 +348,9 @@ void main() {
     float gloss = 0.0;
     for (int i = 0; i < kMatCount; ++i) gloss += weights[i] * kGloss[i];
     gloss *= mix(0.3, 1.7, valueNoise(p * 0.13 + 21.0));
+    // Feuchter Boden im Tal (Bodenzonen oben) glänzt matt: dunkle Erde und Humus mehr als Gras
+    if (height < 30.0)
+        gloss += smoothstep(0.55, 0.85, moisture) * 0.06 * (weights[kMatForest] + weights[kMatDirt] + 0.3 * weights[kMatMeadow]);
 
     // Ohne Raytracing dunkelt die vorberechnete Verdeckung unter den Kronen auch die Sonne ab, mit Raytracing
     // übernimmt das der echte Schatten. Der Schattentest nimmt die glatte Normale (sonst Streifen durch das Relief).
