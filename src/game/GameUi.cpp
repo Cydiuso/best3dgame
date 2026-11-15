@@ -1206,17 +1206,11 @@ void Game::drawHud(const Camera& camera) {
     if (inGameView() && !ownDead()) drawChopTarget(s);
     drawHurtFlash();
 
-    // unten rechts: Holz in der Tasche
+    // unten rechts: Rohstoffbeutel, links daneben (Verteidigung) die Aktionsleiste
     float noticesBottom = H - 70 * s;
-    if (const int wood = countItem(inventory_.view(), kItemWood); wood > 0 && character_.blend() < 0.5f) {
-        const float W = (float)window_.clientWidth();
-        const std::string text = std::format("{}", wood);
-        const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px; // ganze Pixel: scharf
-        const float w = icon + 8 * s + Overlay::textWidth(text, s) + 14 * s;
-        const float x = W - w - 10 * s, y = H - icon - 22 * s;
-        o.rect(x, y, w, icon + 12 * s, 0x00000070);
-        drawItemIcon(o, *findItem(kItemWood), x + 6 * s, y + 6 * s, px);
-        o.text(x + icon + 14 * s, y + 6 * s + (icon - lh) * 0.5f, text, UiColor::kText, s);
+    if (character_.blend() < 0.5f) {
+        const float left = drawMaterials(s);
+        if (defense_.active() && !ownDead()) drawActionBar(s, left);
     }
     if (character_.blend() < 0.5f) noticesBottom = drawVitalsAndHotbar(s);
     if (defense_.active() && character_.blend() < 0.5f) drawDefenseHud(s, camera);
@@ -1658,6 +1652,103 @@ void Game::drawMinimap(float s) {
     };
     arrow(1.5f * px, 0x000000D0);
     arrow(0.0f, UiColor::kText);
+}
+
+// Rohstoffbeutel unten rechts: je Rohstoff Symbol und Menge (ohne Obergrenze, nicht in der Tasche). Im freien Spiel
+// nur, was man hat; in der Verteidigung immer alle vier. Liefert die linke Kante des Kastens (W ohne Kasten)
+float Game::drawMaterials(float s) {
+    Overlay& o = overlay_;
+    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const Inventory& inv = inventory_.view();
+    std::vector<int> shown;
+    for (int m = 0; m < kMaterialCount; ++m)
+        if (defense_.active() || inv.materials[(size_t)m] > 0) shown.push_back(m);
+    if (shown.empty()) return W;
+    const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px; // ganze Pixel: scharf
+    const float lh = Overlay::lineHeight(s), rowH = icon + 4 * s;
+    float textW = Overlay::textWidth("0000", s, FontStyle::Bold);
+    for (int m : shown)
+        textW = std::max(textW, Overlay::textWidth(std::format("{}", inv.materials[(size_t)m]), s, FontStyle::Bold));
+    const float w = std::round(icon + 10 * s + textW + 14 * s), h = std::round((float)shown.size() * rowH + 10 * s);
+    const float x = std::round(W - w - 10 * s), y = std::round(H - h - 14 * s);
+    o.rect(x, y, w, h, 0x14100CB8);
+    o.outline(x, y, w, h, std::max(1.0f, std::round(s)), UiColor::kPanelBorder);
+    float cy = y + 5 * s;
+    for (int m : shown) {
+        const uint32_t amount = inv.materials[(size_t)m];
+        drawItemIcon(o, *findItem(kMaterials[m]), std::round(x + 6 * s), std::round(cy + 2 * s), px, amount ? 1.0f : 0.4f);
+        o.text(x + icon + 14 * s, cy + (rowH - lh) * 0.5f, std::format("{}", amount),
+               amount ? UiColor::kText : UiColor::kTextDim, s, true, FontStyle::Bold);
+        cy += rowH;
+    }
+    return x;
+}
+
+// Aktionsleiste der Verteidigung, rechts unten links neben dem Rohstoffbeutel (rightEdge): Symbol, Taste, Name. Was
+// gerade gefragt ist, leuchtet (Bett fehlt, Herstellen möglich, Baumodus an, bereit); was nicht geht, ist blass
+void Game::drawActionBar(float s, float rightEdge) {
+    Overlay& o = overlay_;
+    const float H = (float)window_.clientHeight();
+    const DefenseState& d = defense_.state();
+    const bool over = d.phase == DefensePhase::Won || d.phase == DefensePhase::Lost;
+    const bool voting = d.phase == DefensePhase::Setup || d.phase == DefensePhase::Prepare;
+    const bool hasBed = defense_.bedOf(ownId()) != nullptr;
+    bool craftable = false;
+    for (const Recipe& r : recipes()) craftable |= !r.workbench && canCraft(inventory_.view(), r);
+
+    enum class Look { Normal, Hint, On, Off };
+    struct Button {
+        ActionIcon  icon;
+        const char* key;
+        const char* label;
+        Look        look;
+        uint32_t    color, accent;
+    };
+    std::vector<Button> buttons = {
+        {ActionIcon::Gather, "E", "Sammeln", over ? Look::Off : Look::Normal, 0xC9A27A, 0x8A6440},
+        {ActionIcon::Craft, "C", "Herstellen", over ? Look::Off : craftable ? Look::Hint : Look::Normal, 0x6E7680, 0x9A6A3A},
+        {ActionIcon::Build, "G", "Bauen", over ? Look::Off : buildMode_ ? Look::On : Look::Normal, 0x8C877E, 0x8A6440},
+        {ActionIcon::Bed, "B", hasBed ? "Bett versetzen" : "Bett", over ? Look::Off : hasBed ? Look::Normal : Look::Hint,
+         0x7A5636, 0xC0392B},
+    };
+    if (d.nexusMovable)
+        buttons.push_back({ActionIcon::Nexus, "N", "Nexus versetzen", Look::Normal, 0x5A5650, 0x6FD3FF});
+    if (voting)
+        buttons.push_back({ActionIcon::Ready, "V", ready_ ? "Bereit" : "Bereit?",
+                           ready_ ? Look::On : hasBed ? Look::Hint : Look::Off, 0x5A3E26, 0xE8BE6A});
+
+    const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px;
+    const float box = std::round(icon + 14 * s), gap = std::round(6 * s), small = 0.8f * s;
+    const float labelH = Overlay::lineHeight(small);
+    // Breite je Knopf: Kasten oder Beschriftung, was breiter ist
+    std::vector<float> widths;
+    float total = 0;
+    for (const Button& b : buttons) {
+        widths.push_back(std::round(std::max(box, Overlay::textWidth(b.label, small) + 4 * s)));
+        total += widths.back() + gap;
+    }
+    float x = std::round(rightEdge - 10 * s - total + gap);
+    const float y = std::round(H - 14 * s - labelH - 2 * s - box);
+    const float pulse = 0.5f + 0.5f * std::sin(time_ * 4.0f);
+    for (size_t i = 0; i < buttons.size(); ++i) {
+        const Button& b = buttons[i];
+        const float bx = std::round(x + (widths[i] - box) * 0.5f), t = std::max(1.0f, std::round(s));
+        uint32_t fill = 0x14100CC8, border = UiColor::kPanelBorder;
+        if (b.look == Look::Hint) border = withAlpha(UiColor::kAccent, 0.55f + 0.45f * pulse);
+        if (b.look == Look::On) fill = 0x6E4424E0, border = UiColor::kAccent;
+        o.rect(bx, y, box, box, fill);
+        o.outline(bx, y, box, box, b.look == Look::Hint || b.look == Look::On ? 2 * t : t, border);
+        const float alpha = b.look == Look::Off ? 0.35f : 1.0f;
+        drawActionIcon(o, b.icon, bx + std::round((box - icon) * 0.5f), y + std::round((box - icon) * 0.5f), px, b.color,
+                       b.accent, alpha);
+        // Taste oben links im Kasten, Name darunter
+        o.rect(bx + t, y + t, Overlay::textWidth(b.key, small, FontStyle::Bold) + 6 * s, labelH, 0x000000A0);
+        o.text(bx + t + 3 * s, y + t, b.key, b.look == Look::Off ? UiColor::kTextDim : UiColor::kAccent, small, false,
+               FontStyle::Bold);
+        o.textCentered(x + widths[i] * 0.5f, y + box + 2 * s, b.label,
+                       b.look == Look::Off ? UiColor::kTextDim : UiColor::kText, small);
+        x += widths[i] + gap;
+    }
 }
 
 // Baumodus: unten über der Schnellleiste das gewählte Teil, seine Kosten und was dagegen spricht

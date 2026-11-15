@@ -179,6 +179,8 @@ private:
     void updateDefense(float dt); // Verteidigung: Abstimmung (V), Gegner, Effekte
     void drawDefenseHud(float s, const Camera& camera);
     void drawMinimap(float s);
+    float drawMaterials(float s);                   // Rohstoffbeutel unten rechts; liefert seine linke Kante
+    void drawActionBar(float s, float rightEdge);   // Verteidigung: Aktionen mit Symbol und Taste
     void drawCrafting(float s); // Verteidigung: Rezepte links neben der Charakteransicht
     void onBuildings(const BuildingsMsg& msg);
     void updateBuilding();       // Baumodus: Teil wählen, drehen, bauen, abreißen

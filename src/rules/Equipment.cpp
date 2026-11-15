@@ -147,6 +147,11 @@ bool moveItem(Inventory& inv, int from, int to) {
 int addItem(Inventory& inv, ItemId item, int count) {
     const ItemDef* def = findItem(item);
     if (!def || count <= 0) return 0;
+    if (const int m = materialIndex(item); m >= 0) { // Beutel: passt immer
+        uint32_t& n = inv.materials[(size_t)m];
+        n = (uint32_t)std::min<uint64_t>((uint64_t)n + (uint64_t)count, 999999999u);
+        return count;
+    }
     int left = count;
     for (int pass = 0; pass < 2 && left > 0; ++pass) { // erst vorhandene Stapel auffüllen, dann freie Plätze
         for (int s = kFirstBagSlot; s < kInventorySlotCount && left > 0; ++s) {
@@ -162,6 +167,7 @@ int addItem(Inventory& inv, ItemId item, int count) {
 }
 
 int countItem(const Inventory& inv, ItemId item) {
+    if (const int m = materialIndex(item); m >= 0) return (int)inv.materials[(size_t)m];
     int n = 0;
     for (int s = 0; s < kInventorySlotCount; ++s)
         if (inv.slots[(size_t)s] == item) n += inv.count(s);
@@ -170,6 +176,10 @@ int countItem(const Inventory& inv, ItemId item) {
 
 bool removeItems(Inventory& inv, ItemId item, int count) {
     if (countItem(inv, item) < count) return false;
+    if (const int m = materialIndex(item); m >= 0) {
+        inv.materials[(size_t)m] -= (uint32_t)std::max(count, 0);
+        return true;
+    }
     for (int s = kInventorySlotCount - 1; s >= kFirstBagSlot && count > 0; --s) {
         if (inv.slots[(size_t)s] != item) continue;
         const int n = std::min(count, inv.count(s));
@@ -179,6 +189,19 @@ bool removeItems(Inventory& inv, ItemId item, int count) {
         count -= n;
     }
     return count == 0;
+}
+
+int moveMaterialsToPouch(Inventory& inv) {
+    int moved = 0;
+    for (int s = 0; s < kInventorySlotCount; ++s) {
+        const ItemId item = inv.slots[(size_t)s];
+        if (materialIndex(item) < 0) continue;
+        const int count = inv.count(s);
+        inv.set(s, 0, 0);
+        addItem(inv, item, count);
+        ++moved;
+    }
+    return moved;
 }
 
 int fixCounts(Inventory& inv) {

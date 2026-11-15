@@ -119,6 +119,7 @@ int repairInventory(Inventory& inv) {
             ++repaired;
         }
     }
+    repaired += moveMaterialsToPouch(inv); // ältere Spielstände: Holz usw. lag noch in der Tasche
     repaired += fixCounts(inv);
     for (int slot = 0; slot < kEquipSlotCount; ++slot) {
         const ItemId item = inv.slots[(size_t)slot];
@@ -353,6 +354,14 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
         if (slot < kInventorySlotCount) r.inventory.set(slot, id, count);
         else if (id != 0) overflow.push_back({id, count}); // Tasche war früher größer
     }
+    if (v.contains("materials")) { // Rohstoffbeutel: Mengen in der Reihenfolge von kMaterials
+        std::istringstream in(v["materials"]);
+        for (uint32_t& amount : r.inventory.materials) {
+            std::string token;
+            if (!(in >> token)) break;
+            ok &= parseNumber(token, amount);
+        }
+    }
     for (auto [id, count] : overflow) {
         auto free = std::find(r.inventory.slots.begin() + kFirstBagSlot, r.inventory.slots.end(), (ItemId)0);
         if (free != r.inventory.slots.end()) r.inventory.set((int)(free - r.inventory.slots.begin()), id, count);
@@ -368,6 +377,8 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
                 pathToUtf8(path), pathToUtf8(broken.filename()));
         return std::nullopt;
     }
+    if (int moved = moveMaterialsToPouch(r.inventory); moved > 0)
+        logInfo("{}: Rohstoffe von {} Taschenplätzen in den Rohstoffbeutel gelegt.", r.name, moved);
     if (int repaired = repairInventory(r.inventory); repaired > 0)
         logInfo("WARNUNG: {} unbekannte oder falsch abgelegte Gegenstände im Spielstand von {} korrigiert.", repaired,
                 r.name);
@@ -394,6 +405,9 @@ bool WorldStore::savePlayer(const std::string& key, const PlayerRecord& r, std::
     if (r.faction) content += std::format("faction={}\n", factionDef(*r.faction).key);
     if (r.hasPosition)
         content += std::format("position={} {} {}\nyaw={}\n", r.feet.x, r.feet.y, r.feet.z, r.yaw);
+    std::string materials;
+    for (uint32_t amount : r.inventory.materials) materials += std::format("{}{}", materials.empty() ? "" : " ", amount);
+    content += std::format("materials={}\n", materials);
     content += std::format("inventory={}\nplaySeconds={:.0f}\nfirstSeen={}\nlastSeen={}\n", items, r.playSeconds,
                            r.firstSeen, r.lastSeen);
     return writeFileAtomic(playerPath(key), content, error);

@@ -364,6 +364,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u32(m.grants);
                 for (ItemId item : m.inventory.slots) w.u16(item);
                 for (uint16_t count : m.inventory.counts) w.u16(count);
+                for (uint32_t amount : m.inventory.materials) w.u32(amount);
                 return w.take();
             } else if constexpr (std::is_same_v<T, ForestMsg>) {
                 Writer w(MessageType::Forest);
@@ -564,6 +565,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.grants = r.u32();
         for (ItemId& item : m.inventory.slots) item = r.u16();
         for (uint16_t& count : m.inventory.counts) count = r.u16();
+        for (uint32_t& amount : m.inventory.materials) amount = r.u32();
         return finish<ServerMessage>(r, std::move(m));
     }
     case MessageType::Forest: {

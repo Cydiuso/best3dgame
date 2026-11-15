@@ -95,9 +95,21 @@ constexpr uint8_t kLogs = 0, kStones = 1, kOre = 2, kNuggets = 3; // Material: H
 
 using EquipmentIds = std::array<ItemId, kEquipSlotCount>; // nur die angelegten Teile (fürs Aussehen)
 
+// Rohstoffe liegen nicht in der Tasche, sondern in einem eigenen Beutel ohne Obergrenze (unten rechts angezeigt).
+// addItem/countItem/removeItems leiten sie dorthin um – Herstellen, Bauen, Fällen und Beute brauchen nichts davon
+// zu wissen. Reihenfolge = Anzeige und Netz
+constexpr ItemId kMaterials[] = {kItemWood, kItemStone, kItemIronOre, kItemGold};
+constexpr int    kMaterialCount = (int)std::size(kMaterials);
+constexpr int materialIndex(ItemId item) { // -1: kein Rohstoff
+    for (int i = 0; i < kMaterialCount; ++i)
+        if (kMaterials[i] == item) return i;
+    return -1;
+}
+
 struct Inventory {
     std::array<ItemId, kInventorySlotCount>   slots{};
     std::array<uint16_t, kInventorySlotCount> counts{}; // Menge je Platz: 0 wenn leer, sonst 1..maxStack
+    std::array<uint32_t, kMaterialCount>      materials{}; // Rohstoffbeutel (Menge je kMaterials)
 
     void         set(int slot, ItemId item, int count = 1);
     int          count(int slot) const { return counts[(size_t)slot]; }
@@ -132,6 +144,8 @@ int countItem(const Inventory& inv, ItemId item);
 bool removeItems(Inventory& inv, ItemId item, int count);
 // Mengen zu den IDs passend machen (leer = 0, sonst 1..maxStack); liefert die Anzahl korrigierter Plätze
 int fixCounts(Inventory& inv);
+// Rohstoffe aus Taschenplätzen (alte Spielstände) in den Beutel legen; liefert die Anzahl geräumter Plätze
+int moveMaterialsToPouch(Inventory& inv);
 
 ItemStats totalStats(const Inventory& inv);
 // Startausstattung neuer Spielfiguren

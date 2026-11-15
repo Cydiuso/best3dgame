@@ -95,6 +95,33 @@ constexpr Bitmap kNuggetPile = {
     "..##.##x.##.", ".#*#x...#*#x", ".###x...###x", "..xx.....xx.", "............", "............",
 };
 
+// Aktionen: Hand (aufheben), Amboss mit Hammer (herstellen), Hammer über Mauer (bauen), Bett, Kristall (Nexus),
+// Fahne (bereit)
+constexpr Bitmap kHand = {
+    "....#.#.....", "...##.#.#...", "...##.#.#.#.", "...##.#.#.#.", ".#.########.", ".##-#######.",
+    "..#-#######.", "..########..", "...######...", "....xxxx....", "....++++....", "....++++....",
+};
+constexpr Bitmap kAnvil = {
+    "........++..", ".......+*+..", "......+*+...", ".....xx+....", "....xx......", "............",
+    ".##########.", "#-#########.", "..#######...", "....###.....", "...#####....", "..xxxxxxx...",
+};
+constexpr Bitmap kWallHammer = {
+    "...++++.....", "...+*++.....", "....xx......", "....xx......", "....xx......", "............",
+    "############", "x##x###x##x#", "##x###x###x#", "#-##x###x###", "x###x###x###", "xxxxxxxxxxxx",
+};
+constexpr Bitmap kBed = {
+    "............", "............", "#...........", "#...........", "#**.........", "#**+++++++#.",
+    "#+++++++++#.", "############", "#-#########x", "#xxxxxxxxxx#", "#..........#", "x..........x",
+};
+constexpr Bitmap kCrystal = {
+    ".....++.....", "....+*++....", "....+*++....", "...+**+++...", "...+*++++...", "...+*++++...",
+    "....+*++....", "....++++....", ".....++.....", "...######...", "..#-######..", "..xxxxxxxx..",
+};
+constexpr Bitmap kFlag = {
+    "..#.........", "..#+++++....", "..#+**+++++.", "..#++*+++++.", "..#+++++++..", "..#++++.....",
+    "..#.........", "..#.........", "..#.........", "..#.........", ".###........", "xxxxx.......",
+};
+
 const Bitmap& bitmapFor(ItemKind kind, uint8_t style) {
     switch (kind) {
     case ItemKind::Head: return style == ItemStyle::kHelmet ? kHelmet : style == ItemStyle::kHat ? kHat : kCap;
@@ -157,4 +184,21 @@ void drawItemIcon(Overlay& overlay, const ItemDef& item, float x, float y, float
 
 void drawItemSilhouette(Overlay& overlay, ItemKind kind, float x, float y, float pixel, uint32_t rgba) {
     drawBitmap(overlay, bitmapFor(kind, 0), x, y, pixel, [&](char) { return rgba; });
+}
+
+void drawActionIcon(Overlay& overlay, ActionIcon icon, float x, float y, float pixel, uint32_t color, uint32_t accent,
+                    float alpha) {
+    const Bitmap* bitmaps[] = {&kHand, &kAnvil, &kWallHammer, &kBed, &kCrystal, &kFlag};
+    const uint32_t a = (uint32_t)std::clamp(alpha * 255.0f, 0.0f, 255.0f);
+    drawBitmap(overlay, *bitmaps[(int)icon], x, y, pixel, [&](char c) {
+        uint32_t rgb = color;
+        switch (c) {
+        case 'x': rgb = mix(color, 0x000000, 0.45f); break;
+        case '-': rgb = mix(color, 0xFFFFFF, 0.5f); break;
+        case '+': rgb = accent; break;
+        case '*': rgb = mix(accent, 0xFFFFFF, 0.6f); break;
+        default: break;
+        }
+        return (rgb << 8) | a;
+    });
 }
