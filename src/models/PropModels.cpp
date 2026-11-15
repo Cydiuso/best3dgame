@@ -297,6 +297,7 @@ MeshData buildProps(const World& world, uint32_t seed) {
             if (std::hypot(x, z) > kPropRadius || nearCamp(x, z)) continue;
             const float h = terrain.heightAt(x, z);
             if (pond.distanceTo(x, z) < pond.maxRadius() + 3.0f && h < pond.waterLevel + 0.3f) continue; // Ufer: unten
+            if (!terrain.water().empty() && h < terrain.water().levelAt(x, z) + 0.3f) continue;    // Seen, Flüsse
             if (trees.nearTrunk(x, z, 0.35f)) continue;
             const float steep = 1.0f - smoothstep(0.75f, 0.92f, terrain.normalAt(x, z, 1.0f).y);
             const float forest = 1.0f - smoothstep(0.8f, 0.98f, occlusion.sample(x, z)); // unter Kronen (Gruppen: mehr)

@@ -273,7 +273,9 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 Writer w(MessageType::Welcome);
                 w.u8(m.playerId);
                 w.u32(m.worldSeed);
-                for (uint8_t v : {m.world.mountains, m.world.water, m.world.trees, m.world.weather}) w.u8(v);
+                for (uint8_t v : {m.world.mountains, m.world.valleyMountains, m.world.lakes, m.world.rivers,
+                                  m.world.trees, m.world.weather})
+                    w.u8(v);
                 w.u16(m.world.dayMinutes);
                 w.u16(m.world.nightMinutes);
                 w.u32(m.serverTick);
@@ -380,7 +382,9 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         WelcomeMsg m;
         m.playerId = r.u8();
         m.worldSeed = r.u32();
-        for (uint8_t* v : {&m.world.mountains, &m.world.water, &m.world.trees, &m.world.weather}) *v = r.u8();
+        for (uint8_t* v : {&m.world.mountains, &m.world.valleyMountains, &m.world.lakes, &m.world.rivers,
+                           &m.world.trees, &m.world.weather})
+            *v = r.u8();
         m.world.dayMinutes = r.u16();
         m.world.nightMinutes = r.u16();
         m.world.clamp();

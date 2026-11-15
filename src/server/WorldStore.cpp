@@ -89,8 +89,9 @@ bool parseNumber(std::string_view text, T& value) {
 // Welteinstellungen aus world.txt; fehlende Einträge (ältere Welten) bleiben beim Standard
 WorldSettings readSettings(KeyValues& v) {
     WorldSettings s;
-    const std::pair<const char*, uint8_t*> keys[] = {{"mountains", &s.mountains}, {"water", &s.water},
-                                                     {"trees", &s.trees}, {"weather", &s.weather}};
+    const std::pair<const char*, uint8_t*> keys[] = {
+        {"mountains", &s.mountains}, {"valleyMountains", &s.valleyMountains}, {"lakes", &s.lakes},
+        {"rivers", &s.rivers},       {"trees", &s.trees},                     {"weather", &s.weather}};
     for (auto [key, value] : keys) {
         unsigned level = 0;
         if (parseNumber(v[key], level)) *value = (uint8_t)std::min(level, 255u);
@@ -272,12 +273,13 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings
         isNew_ = true;
         const WorldSettings& s = info_.settings;
         std::string content = std::format(
-            "# best3dgame Welt. Einstellungen je Stufe 0..3: Berge (Hügelland .. Hochgebirge), Wasser (kleiner Teich .. "
-            "See), Wald (licht .. Urwald), Wetter (wechselhaft, meist sonnig, meist trüb, stürmisch); Tag und Nacht in "
-            "Minuten (5..720)\nversion={}\nseed={}\nmountains={}\nwater={}\ntrees={}\nweather={}\n"
-            "dayMinutes={}\nnightMinutes={}\ncreated={}\n",
-            kWorldFileVersion, info_.seed, s.mountains, s.water, s.trees, s.weather, s.dayMinutes, s.nightMinutes,
-            info_.created);
+            "# best3dgame Welt. Einstellungen je Stufe 0..3: Berge (Hügelland .. Hochgebirge), Berge im Tal (keine, "
+            "Hügel, einzelne, viele), Seen (keine .. viele), Flüsse (keine, Bäche, Bäche und Flüsse, mit Strom), Wald "
+            "(licht .. Urwald), Wetter (wechselhaft, meist sonnig, meist trüb, stürmisch); Tag und Nacht in Minuten "
+            "(5..720)\nversion={}\nseed={}\nmountains={}\nvalleyMountains={}\nlakes={}\nrivers={}\ntrees={}\n"
+            "weather={}\ndayMinutes={}\nnightMinutes={}\ncreated={}\n",
+            kWorldFileVersion, info_.seed, s.mountains, s.valleyMountains, s.lakes, s.rivers, s.trees, s.weather,
+            s.dayMinutes, s.nightMinutes, info_.created);
         if (!writeFileAtomic(worldFile, content, error)) return false;
     }
     info_.players = playerCount();

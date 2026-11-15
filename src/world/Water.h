@@ -1,0 +1,89 @@
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <vector>
+
+#include "world/WorldSettings.h"
+
+// Seen und Flüsse im Tal (zusätzlich zum Teich am Start, der in Terrain bleibt). Werden aus Seed und Welteinstellungen
+// erzeugt – auf Client und Server gleich – und graben sich ins Gelände (Terrain::heightAt ruft carve auf).
+//
+// Seen: Mulde mit unregelmäßigem Ufer; der Wasserspiegel liegt knapp unter dem niedrigsten Punkt des Rands, das
+// Umland wird zum Ufer hin eingeebnet. Zum Rand flach (Waten), zur Mitte tief.
+// Flüsse: Linienzug von Knoten (alle ~8 m) vom Talrand zu einem See oder quer durchs Tal; der Lauf sucht sich
+// tieferes Gelände und schlängelt sich (Rauschen). Der Wasserspiegel fällt vom Ursprung zur Mündung nie an – wo das
+// Gelände ansteigt, gräbt sich das Bett ein (Böschung), wo es tiefer liegt, wird ein Damm aufgeschüttet.
+// Bäche (1-3 m breit, flach), Flüsse (6-12 m) und ein Strom (25-40 m).
+//
+// Abfragen über ein Raster (32-m-Zellen über das feine Gelände-Gebiet), damit heightAt schnell bleibt.
+struct Lake {
+    float    x = 0, z = 0;
+    float    radius = 0;  // mittlerer Radius (m)
+    float    level = 0;   // Wasserspiegel (m)
+    float    depth = 0;   // größte Tiefe unter dem Spiegel (m)
+    uint32_t shape = 0;   // Zufall für die Uferform
+
+    float radiusAt(float angle) const; // Uferlinie in Richtung angle (Bogenmaß)
+    float maxRadius() const { return radius * 1.3f; }
+    float shoreBand() const;           // Breite des eingeebneten Ufers außerhalb der Uferlinie (m)
+};
+
+struct RiverNode {
+    float x = 0, z = 0;
+    float width = 0; // m, Wasserfläche
+    float level = 0; // Wasserspiegel (m), fällt entlang des Laufs
+};
+
+struct River {
+    std::vector<RiverNode> nodes; // vom Ursprung zur Mündung
+    float depth = 0;              // Tiefe in der Mitte (m)
+    float bankReach() const;      // so weit (m, von der Mitte) formt der Fluss das Gelände
+};
+
+class WaterSystem {
+public:
+    // ground: Geländehöhe ohne Gewässer (Hügel und Berge). halfSize: Gebiet, in dem Gewässer liegen dürfen (m).
+    // Ohne Seen und Flüsse in den Einstellungen bleibt alles leer (dann ändert sich am Gelände nichts).
+    void build(uint32_t seed, const WorldSettings& settings, float halfSize,
+               const std::function<float(float, float)>& ground);
+
+    bool empty() const { return lakes_.empty() && rivers_.empty(); }
+    const std::vector<Lake>&  lakes() const { return lakes_; }
+    const std::vector<River>& rivers() const { return rivers_; }
+
+    // Gelände h an (x, z) mit Seen und Flussbetten
+    float carve(float x, float z, float h) const;
+    // Wasserspiegel an (x, z), wenn die Stelle in einem See oder Fluss liegt (Wasser steht dort, wo das Gelände
+    // tiefer ist); sonst kNoWater
+    static constexpr float kNoWater = -1.0e9f;
+    float levelAt(float x, float z) const;
+    // Abstand zum nächsten Ufer (m): außerhalb positiv, im Wasser negativ; weit weg von allem ein großer Wert
+    float shoreDistance(float x, float z) const;
+    // Fließrichtung (normiert, x/z) und Geschwindigkeit (m/s) an (x, z); 0 außerhalb von Flüssen
+    void flowAt(float x, float z, float& dirX, float& dirZ, float& speed) const;
+
+private:
+    struct Segment {
+        uint16_t river, node; // Strecke node -> node + 1
+    };
+    struct Cell {
+        std::vector<uint16_t> lakes;
+        std::vector<Segment>  segments;
+    };
+    // Nächste Stelle auf einem Fluss: Abstand zur Mittellinie, Breite und Spiegel dort, Richtung
+    struct RiverHit {
+        float distance = 1.0e9f, width = 0, level = 0, dirX = 0, dirZ = 0;
+        const River* river = nullptr;
+    };
+    RiverHit nearestRiver(float x, float z) const;
+    const Cell* cellAt(float x, float z) const;
+    void        buildGrid();
+
+    std::vector<Lake>  lakes_;
+    std::vector<River> rivers_;
+    float              halfSize_ = 0;
+    int                cellsPerSide_ = 0;
+    std::vector<Cell>  cells_;
+    static constexpr float kCell = 32.0f; // m
+};

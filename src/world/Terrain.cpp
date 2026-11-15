@@ -27,14 +27,28 @@ float Pond::distanceTo(float x, float z) const { return std::hypot(x - centerX, 
 // Terrain
 // ---------------------------------------------------------------------------
 Terrain::Terrain(uint32_t seed, const WorldSettings& settings)
-    : seed_(seed), heightmap_(seed, kMountainScale[settings.mountains % WorldSettings::kLevels]) {
-    // Teich etwas vor dem Startpunkt (Spieler schaut anfangs nach -Z); Größe nach der Welteinstellung "Wasser". Größere
-    // Teiche rücken mit der Mitte weiter weg, damit das Südufer ungefähr bleibt (Startpunkt, Lager)
-    pond_.radius = kPondRadius[settings.water % WorldSettings::kLevels];
+    : seed_(seed),
+      heightmap_(seed, kMountainScale[settings.mountains % WorldSettings::kLevels], settings.valleyMountains) {
+    // Teich etwas vor dem Startpunkt (Spieler schaut anfangs nach -Z)
+    pond_.radius = 13.0f;
     pond_.centerX = 4.0f;
-    pond_.centerZ = -32.0f - 1.22f * (pond_.radius - 13.0f);
+    pond_.centerZ = -32.0f;
     pondGround_ = baseHeight(pond_.centerX, pond_.centerZ);
     pond_.waterLevel = pondGround_ - kWaterBelowGround;
+    // Seen und Flüsse nach den Welteinstellungen, aus dem Gelände ohne Gewässer (Hügel und Berge)
+    water_.build(seed, settings, kDetailHalfSize - 40.0f,
+                 [this](float x, float z) { return baseHeight(x, z) + heightmap_.heightAt(x, z); });
+}
+
+float Terrain::waterLevelAt(float x, float z) const {
+    if (pond_.distanceTo(x, z) < pond_.maxRadius() + 2.0f) return pond_.waterLevel;
+    return water_.empty() ? WaterSystem::kNoWater : water_.levelAt(x, z);
+}
+
+float Terrain::shoreDistance(float x, float z) const {
+    const float dx = x - pond_.centerX, dz = z - pond_.centerZ;
+    const float pond = std::sqrt(dx * dx + dz * dz) - pond_.radiusAt(std::atan2(dz, dx));
+    return water_.empty() ? pond : std::min(pond, water_.shoreDistance(x, z));
 }
 
 float Terrain::baseHeight(float x, float z) const {
@@ -49,7 +63,7 @@ float Terrain::heightAt(float x, float z) const {
 
     float dx = x - pond_.centerX, dz = z - pond_.centerZ;
     float d = std::sqrt(dx * dx + dz * dz);
-    if (d > pond_.maxRadius() + 16.0f) return h;
+    if (d > pond_.maxRadius() + 16.0f) return water_.empty() ? h : water_.carve(x, z, h);
 
     // Umgebung des Teichs einebnen, dann die Mulde ausheben
     float r = pond_.radiusAt(std::atan2(dz, dx));
@@ -136,6 +150,9 @@ TerrainData Terrain::buildRenderData(const OcclusionMap& occlusion) const {
             float shore = 0.0f;
             if (pond_.distanceTo(x, z) < pond_.maxRadius() + 8.0f)
                 shore = smoothstep(pond_.waterLevel + 0.28f, pond_.waterLevel + 0.02f, h);
+            else if (!water_.empty()) // Seen und Flüsse ebenso
+                if (const float level = water_.levelAt(x, z); level != WaterSystem::kNoWater)
+                    shore = smoothstep(level + 0.28f, level + 0.02f, h);
             const size_t i = (size_t)iz * stride + ix;
             data.detailHeights[i] = h;
             const float shade = occlusion.at(ix, iz);

@@ -70,7 +70,9 @@ void printUsage() {
     logInfo("  --seed         Seed für eine neue Welt (Standard {})", kDefaultSeed);
     logInfo("  Einstellungen einer neuen Welt, Stufe 0..3 bzw. Minuten (Standard in Klammern):");
     logInfo("  --mountains    Berge: Hügelland, Mittelgebirge, (Gebirge), Hochgebirge");
-    logInfo("  --water        Wasser: kleiner Teich, (Teich), großer Teich, See");
+    logInfo("  --valley-mountains  Berge im Tal: (keine), Hügel, einzelne Berge, viele Berge");
+    logInfo("  --lakes        Seen: (keine), wenige, einige, viele");
+    logInfo("  --rivers       Flüsse: (keine), Bäche, Bäche und Flüsse, dazu ein großer Strom");
     logInfo("  --trees        Wald: licht, (normal), dicht, Urwald");
     logInfo("  --weather      Wetter: (wechselhaft), meist sonnig, meist trüb, stürmisch");
     logInfo("  --day MIN      Tageslänge in Minuten, 5..720 in 5er-Schritten (15)");
@@ -91,7 +93,8 @@ void listWorlds() {
     for (const WorldInfo& w : worlds)
         logInfo("  {:<20} Seed {:<11} {} Spieler   angelegt {}   zuletzt gespielt {}   {}, {}, Wald {}, {}",
                 pathToUtf8(w.dir.filename()), w.seed, w.players, w.created, w.lastPlayed.empty() ? "nie" : w.lastPlayed,
-                mountainsName(w.settings.mountains), waterName(w.settings.water), treesName(w.settings.trees),
+                mountainsName(w.settings.mountains), std::string("Seen ") + lakesName(w.settings.lakes),
+                treesName(w.settings.trees),
                 weatherName(w.settings.weather));
 }
 
@@ -110,8 +113,9 @@ int main() {
     WorldSettings settings;
     bool settingsGiven = false;
     const std::pair<const char*, uint8_t*> settingOptions[] = {
-        {"--mountains", &settings.mountains}, {"--water", &settings.water}, {"--trees", &settings.trees},
-        {"--weather", &settings.weather}};
+        {"--mountains", &settings.mountains}, {"--valley-mountains", &settings.valleyMountains},
+        {"--lakes", &settings.lakes},         {"--rivers", &settings.rivers},
+        {"--trees", &settings.trees},         {"--weather", &settings.weather}};
     const std::vector<std::string> args = utf8Arguments();
     const int argc = (int)args.size();
     auto arg = [&](int i) { return i < argc ? args[i].c_str() : ""; };

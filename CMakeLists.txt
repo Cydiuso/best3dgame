@@ -136,6 +136,8 @@ set(COMMON_SOURCES
   src/rules/Race.h
   src/world/Heightmap.cpp
   src/world/Terrain.cpp
+  src/world/Water.cpp
+  src/world/Water.h
   src/world/Terrain.h
   src/world/Trees.cpp
   src/world/Trees.h

@@ -1,0 +1,352 @@
+#include "world/Water.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "math/Math.h"
+#include "math/Noise.h"
+#include "math/Random.h"
+
+namespace {
+constexpr float kRiverStep = 8.0f;    // m zwischen zwei Knoten
+constexpr float kCoreClear = 230.0f;  // m um den Startpunkt: dort keine Seen und Flüsse (Lager, Teich)
+constexpr float kGridMargin = 20.0f;  // m: so weit über ihren Einfluss hinaus kennt das Raster die Gewässer
+
+// Art eines Flusses: Breite und Tiefe (m)
+struct RiverKind {
+    float minWidth, maxWidth, minDepth, maxDepth;
+};
+constexpr RiverKind kStream{1.2f, 3.0f, 0.4f, 0.7f};
+constexpr RiverKind kRiver{6.0f, 12.0f, 1.6f, 2.5f};
+constexpr RiverKind kGreatRiver{25.0f, 40.0f, 3.5f, 5.0f};
+
+float lerpf(float a, float b, float t) { return a + (b - a) * t; }
+} // namespace
+
+// ---------------------------------------------------------------------------
+// Lake / River
+// ---------------------------------------------------------------------------
+float Lake::radiusAt(float angle) const {
+    const float p1 = hashToUnit((int32_t)shape, 1, 7) * 6.283f, p2 = hashToUnit((int32_t)shape, 2, 7) * 6.283f;
+    const float p3 = hashToUnit((int32_t)shape, 3, 7) * 6.283f;
+    return radius * (1.0f + 0.16f * std::sin(2.0f * angle + p1) + 0.09f * std::sin(5.0f * angle + p2) +
+                     0.04f * std::sin(9.0f * angle + p3));
+}
+
+float Lake::shoreBand() const { return std::clamp(radius * 0.25f, 6.0f, 35.0f); }
+
+float River::bankReach() const {
+    float widest = 0;
+    for (const RiverNode& n : nodes) widest = std::max(widest, n.width);
+    return widest * 0.5f + 3.0f + std::min(20.0f, widest * 0.8f + 6.0f);
+}
+
+// ---------------------------------------------------------------------------
+// Erzeugen
+// ---------------------------------------------------------------------------
+void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float halfSize,
+                        const std::function<float(float, float)>& ground) {
+    lakes_.clear();
+    rivers_.clear();
+    halfSize_ = halfSize;
+    Random rng(((uint64_t)seed << 16) ^ 0x5EE5u);
+
+    // --- Seen: einer groß (120-220 m Radius), die übrigen gemischt (30-160 m) ---
+    static constexpr int kLakeCount[] = {0, 2, 4, 7};
+    const int lakeCount = kLakeCount[std::min<int>(settings.lakes, 3)];
+    for (int i = 0; i < lakeCount; ++i) {
+        const float radius = i == 0 ? rng.range(120.0f, 220.0f) : std::exp(rng.range(std::log(30.0f), std::log(160.0f)));
+        for (int attempt = 0; attempt < 80; ++attempt) {
+            Lake lake;
+            lake.radius = radius * (attempt > 40 ? 0.7f : 1.0f); // findet sich kein Platz: etwas kleiner versuchen
+            lake.shape = (uint32_t)(rng.next() & 0xFFFF);
+            const float reach = lake.maxRadius() + lake.shoreBand();
+            const float maxDist = halfSize - 80.0f - reach;
+            const float minDist = kCoreClear + reach;
+            if (maxDist <= minDist) break;
+            const float angle = rng.range(0.0f, 2.0f * kPi), dist = rng.range(minDist, maxDist);
+            lake.x = std::cos(angle) * dist;
+            lake.z = std::sin(angle) * dist;
+            bool free = true;
+            for (const Lake& other : lakes_)
+                free &= std::hypot(lake.x - other.x, lake.z - other.z) >
+                        lake.maxRadius() + other.maxRadius() + std::max(lake.shoreBand(), other.shoreBand()) + 40.0f;
+            if (!free) continue;
+            // Nur in einer Senke oder auf flachem Land, nicht an einem Berg: Rand und Mitte dürfen nicht zu weit
+            // auseinanderliegen. Der Spiegel liegt knapp unter dem tiefsten Punkt des Rands.
+            float lowest = 1.0e9f, highest = -1.0e9f;
+            for (int k = 0; k < 16; ++k) {
+                const float a = (float)k / 16.0f * 2.0f * kPi, r = lake.radiusAt(a) * 1.1f;
+                const float g = ground(lake.x + std::cos(a) * r, lake.z + std::sin(a) * r);
+                lowest = std::min(lowest, g);
+                highest = std::max(highest, g);
+            }
+            const float center = ground(lake.x, lake.z);
+            highest = std::max(highest, center);
+            if (highest - lowest > 10.0f + 0.1f * lake.radius) continue;
+            lake.level = lowest - 0.5f;
+            lake.depth = std::clamp(lake.radius * 0.06f, 3.0f, 14.0f);
+            lakes_.push_back(lake);
+            break;
+        }
+    }
+
+    // --- Flüsse: vom Talrand zu einem See, zu einem anderen Fluss oder quer durchs Tal ---
+    std::vector<RiverKind> kinds;
+    if (settings.rivers >= 3) kinds.push_back(kGreatRiver);
+    if (settings.rivers >= 2) kinds.insert(kinds.end(), {kRiver, kRiver});
+    if (settings.rivers >= 1) kinds.insert(kinds.end(), {kStream, kStream, kStream});
+    const float edge = halfSize - 100.0f; // Quellen und Ziele am Rand liegen so weit draußen
+    for (size_t index = 0; index < kinds.size(); ++index) {
+        const RiverKind& kind = kinds[index];
+        const float width = rng.range(kind.minWidth, kind.maxWidth);
+        River river;
+        river.depth = rng.range(kind.minDepth, kind.maxDepth);
+
+        // Ziel: meist ein See, ein Bach mündet gern in einen Fluss, sonst die andere Seite des Tals
+        const float sourceAngle = rng.range(0.0f, 2.0f * kPi);
+        const Lake* targetLake = nullptr;
+        const River* targetRiver = nullptr;
+        float tx = std::cos(sourceAngle + kPi + rng.range(-0.7f, 0.7f)) * edge;
+        float tz = std::sin(sourceAngle + kPi + rng.range(-0.7f, 0.7f)) * edge;
+        const float pick = rng.uniform();
+        if (!lakes_.empty() && pick < 0.6f) {
+            targetLake = &lakes_[(size_t)(rng.uniform() * (float)lakes_.size()) % lakes_.size()];
+            tx = targetLake->x;
+            tz = targetLake->z;
+        } else if (!rivers_.empty() && kind.maxWidth < kRiver.minWidth && pick < 0.85f) {
+            targetRiver = &rivers_[(size_t)(rng.uniform() * (float)rivers_.size()) % rivers_.size()];
+            const RiverNode& n = targetRiver->nodes[targetRiver->nodes.size() / 2];
+            tx = n.x;
+            tz = n.z;
+        }
+
+        // Lauf: Schritt für Schritt Richtung Ziel, dabei unter ein paar Richtungen die tiefste wählen (Wasser sucht
+        // sich das Tal) und vom Rauschen schlängeln lassen; um den Startpunkt herum ausweichen
+        float x = std::cos(sourceAngle) * edge, z = std::sin(sourceAngle) * edge;
+        std::vector<std::pair<float, float>> path{{x, z}};
+        float heading = std::atan2(tz - z, tx - x);
+        bool arrived = false;
+        for (int step = 0; step < 700 && !arrived; ++step) {
+            float wanted = std::atan2(tz - z, tx - x);
+            const float travelled = (float)step * kRiverStep;
+            wanted += (fbm(travelled * 0.004f, (float)index * 7.3f, 2, seed + 900) - 0.5f) * 1.6f;
+            const float fromCenter = std::hypot(x, z);
+            if (fromCenter < kCoreClear + 60.0f) { // vom Start weg biegen
+                const float away = std::atan2(z, x);
+                float diff = std::remainder(away - wanted, 2.0f * kPi);
+                wanted += diff * (1.0f - fromCenter / (kCoreClear + 60.0f));
+            }
+            // Nicht schlagartig wenden: höchstens 0,5 rad je Schritt
+            heading += std::clamp(std::remainder(wanted - heading, 2.0f * kPi), -0.5f, 0.5f);
+            float best = 1.0e9f, bestAngle = heading;
+            for (float offset : {-0.5f, -0.25f, 0.0f, 0.25f, 0.5f}) {
+                const float a = heading + offset;
+                const float nx = x + std::cos(a) * kRiverStep, nz = z + std::sin(a) * kRiverStep;
+                if (std::max(std::abs(nx), std::abs(nz)) > halfSize - 30.0f) continue;
+                const float cost = ground(nx, nz) + std::abs(offset) * 3.0f;
+                if (cost < best) {
+                    best = cost;
+                    bestAngle = a;
+                }
+            }
+            heading = bestAngle;
+            x += std::cos(heading) * kRiverStep;
+            z += std::sin(heading) * kRiverStep;
+            path.push_back({x, z});
+            if (targetLake) {
+                const float dx = x - targetLake->x, dz = z - targetLake->z;
+                arrived = std::hypot(dx, dz) < targetLake->radiusAt(std::atan2(dz, dx)) * 0.8f;
+            } else if (targetRiver) {
+                for (const RiverNode& n : targetRiver->nodes)
+                    arrived |= std::hypot(x - n.x, z - n.z) < n.width * 0.5f;
+            } else {
+                arrived = std::hypot(tx - x, tz - z) < kRiverStep * 1.5f;
+            }
+        }
+        if (path.size() < 8) continue;
+        // Knicke glätten (zweimal Mittel der Nachbarn, Enden bleiben)
+        for (int pass = 0; pass < 2; ++pass) {
+            std::vector<std::pair<float, float>> smooth = path;
+            for (size_t i = 1; i + 1 < path.size(); ++i) {
+                smooth[i].first = (path[i - 1].first + 2.0f * path[i].first + path[i + 1].first) * 0.25f;
+                smooth[i].second = (path[i - 1].second + 2.0f * path[i].second + path[i + 1].second) * 0.25f;
+            }
+            path = std::move(smooth);
+        }
+
+        // Spiegel: folgt dem tiefsten Gelände in der Umgebung, fällt aber nie an
+        const size_t count = path.size();
+        std::vector<float> lowGround(count);
+        for (size_t i = 0; i < count; ++i) lowGround[i] = ground(path[i].first, path[i].second);
+        river.nodes.resize(count);
+        float level = 1.0e9f;
+        for (size_t i = 0; i < count; ++i) {
+            float low = lowGround[i];
+            for (size_t k = i > 2 ? i - 2 : 0; k < std::min(count, i + 3); ++k) low = std::min(low, lowGround[k]);
+            RiverNode& n = river.nodes[i];
+            n.x = path[i].first;
+            n.z = path[i].second;
+            n.width = width * lerpf(0.6f, 1.0f, (float)i / (float)(count - 1)); // wächst flussab
+            const float bank = 0.25f + n.width * 0.03f;
+            level = std::min(level - 0.01f, low - bank);
+            n.level = level;
+        }
+        // Mündung: nicht unter den Spiegel des Sees bzw. Flusses, in den er fließt (bleibt dabei fallend)
+        float floor = -1.0e9f;
+        if (targetLake && arrived) floor = targetLake->level;
+        if (targetRiver && arrived) {
+            float nearest = 1.0e9f;
+            for (const RiverNode& n : targetRiver->nodes)
+                if (const float d = std::hypot(n.x - river.nodes.back().x, n.z - river.nodes.back().z); d < nearest) {
+                    nearest = d;
+                    floor = n.level;
+                }
+        }
+        for (RiverNode& n : river.nodes) n.level = std::max(n.level, floor);
+        rivers_.push_back(std::move(river));
+    }
+    buildGrid();
+}
+
+void WaterSystem::buildGrid() {
+    cellsPerSide_ = (int)std::ceil(2.0f * halfSize_ / kCell);
+    cells_.assign((size_t)cellsPerSide_ * (size_t)cellsPerSide_, {});
+    auto forCells = [&](float minX, float minZ, float maxX, float maxZ, auto&& add) {
+        const int x0 = std::max(0, (int)std::floor((minX + halfSize_) / kCell));
+        const int z0 = std::max(0, (int)std::floor((minZ + halfSize_) / kCell));
+        const int x1 = std::min(cellsPerSide_ - 1, (int)std::floor((maxX + halfSize_) / kCell));
+        const int z1 = std::min(cellsPerSide_ - 1, (int)std::floor((maxZ + halfSize_) / kCell));
+        for (int cz = z0; cz <= z1; ++cz)
+            for (int cx = x0; cx <= x1; ++cx) add(cells_[(size_t)cz * (size_t)cellsPerSide_ + (size_t)cx]);
+    };
+    for (size_t i = 0; i < lakes_.size(); ++i) {
+        const Lake& l = lakes_[i];
+        const float r = l.maxRadius() + l.shoreBand() + kGridMargin;
+        forCells(l.x - r, l.z - r, l.x + r, l.z + r, [&](Cell& c) { c.lakes.push_back((uint16_t)i); });
+    }
+    for (size_t r = 0; r < rivers_.size(); ++r) {
+        const River& river = rivers_[r];
+        const float reach = river.bankReach() + kGridMargin;
+        for (size_t n = 0; n + 1 < river.nodes.size(); ++n) {
+            const RiverNode &a = river.nodes[n], &b = river.nodes[n + 1];
+            forCells(std::min(a.x, b.x) - reach, std::min(a.z, b.z) - reach, std::max(a.x, b.x) + reach,
+                     std::max(a.z, b.z) + reach, [&](Cell& c) { c.segments.push_back({(uint16_t)r, (uint16_t)n}); });
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Abfragen
+// ---------------------------------------------------------------------------
+const WaterSystem::Cell* WaterSystem::cellAt(float x, float z) const {
+    if (cells_.empty()) return nullptr;
+    const int cx = (int)std::floor((x + halfSize_) / kCell), cz = (int)std::floor((z + halfSize_) / kCell);
+    if (cx < 0 || cz < 0 || cx >= cellsPerSide_ || cz >= cellsPerSide_) return nullptr;
+    return &cells_[(size_t)cz * (size_t)cellsPerSide_ + (size_t)cx];
+}
+
+WaterSystem::RiverHit WaterSystem::nearestRiver(float x, float z) const {
+    RiverHit hit;
+    const Cell* cell = cellAt(x, z);
+    if (!cell) return hit;
+    for (const Segment& s : cell->segments) {
+        const River& river = rivers_[s.river];
+        const RiverNode &a = river.nodes[s.node], &b = river.nodes[s.node + 1];
+        const float ex = b.x - a.x, ez = b.z - a.z, len2 = ex * ex + ez * ez;
+        const float t = len2 > 0 ? std::clamp(((x - a.x) * ex + (z - a.z) * ez) / len2, 0.0f, 1.0f) : 0.0f;
+        const float px = a.x + ex * t, pz = a.z + ez * t;
+        const float d = std::hypot(x - px, z - pz);
+        // Am breitesten Teil zählt der Rand: verglichen wird der Abstand zum Ufer, nicht zur Mitte
+        const float width = lerpf(a.width, b.width, t);
+        if (d - width * 0.5f < hit.distance - hit.width * 0.5f) {
+            const float len = std::sqrt(len2);
+            hit = {d, width, lerpf(a.level, b.level, t), len > 0 ? ex / len : 1.0f, len > 0 ? ez / len : 0.0f, &river};
+        }
+    }
+    return hit;
+}
+
+float WaterSystem::carve(float x, float z, float h) const {
+    const Cell* cell = cellAt(x, z);
+    if (!cell) return h;
+    for (uint16_t i : cell->lakes) {
+        const Lake& l = lakes_[i];
+        const float dx = x - l.x, dz = z - l.z, d = std::sqrt(dx * dx + dz * dz);
+        const float band = l.shoreBand();
+        if (d > l.maxRadius() + band) continue;
+        const float r = l.radiusAt(std::atan2(dz, dx));
+        // Umland zum Ufer hin auf die Höhe des Rands einebnen (nur absenken: der Rand ist der tiefste Punkt)
+        const float rim = l.level + 0.45f;
+        if (h > rim) h = lerpf(h, rim, smoothstep(r + band, r + 2.0f, d));
+        // Mulde: am Ufer flach (Waten), nach innen über einen Schelf zur vollen Tiefe
+        if (d < r + 1.5f) {
+            const float shelf = std::clamp(r * 0.3f, 4.0f, 45.0f);
+            const float t = std::clamp((r + 1.5f - d) / shelf, 0.0f, 1.0f);
+            const float bed = rim - (l.depth + 0.45f) * t * t * (3.0f - 2.0f * t);
+            h = std::min(h, bed);
+        }
+    }
+    if (!cell->segments.empty()) {
+        const RiverHit hit = nearestRiver(x, z);
+        if (hit.river && hit.distance < hit.river->bankReach()) {
+            const float half = hit.width * 0.5f, L = hit.level, reach = hit.river->bankReach();
+            if (hit.distance < half) {
+                // Bett: in der Mitte am tiefsten (Parabel), am Rand auf Höhe des Spiegels
+                const float u = hit.distance / half;
+                h = std::min(h, L - hit.river->depth * (1.0f - u * u));
+            } else {
+                // Böschung: steigt vom Wasser an; weiter draußen wieder ins Gelände übergehen
+                const float bank = L + 0.25f + (hit.distance - half) * 0.55f;
+                h = lerpf(std::min(h, bank), h, smoothstep(reach * 0.75f, reach, hit.distance));
+                // Damm, wo das Gelände tiefer liegt als der Spiegel (sonst liefe das Wasser aus)
+                if (hit.distance < half + 2.5f) h = std::max(h, L + 0.2f);
+            }
+        }
+    }
+    return h;
+}
+
+float WaterSystem::levelAt(float x, float z) const {
+    const Cell* cell = cellAt(x, z);
+    if (!cell) return kNoWater;
+    float level = kNoWater;
+    for (uint16_t i : cell->lakes) {
+        const Lake& l = lakes_[i];
+        const float dx = x - l.x, dz = z - l.z;
+        if (std::sqrt(dx * dx + dz * dz) < l.radiusAt(std::atan2(dz, dx)) + 3.0f) level = std::max(level, l.level);
+    }
+    if (!cell->segments.empty()) {
+        const RiverHit hit = nearestRiver(x, z);
+        if (hit.river && hit.distance < hit.width * 0.5f + 2.0f) level = std::max(level, hit.level);
+    }
+    return level;
+}
+
+float WaterSystem::shoreDistance(float x, float z) const {
+    const Cell* cell = cellAt(x, z);
+    float best = 1.0e9f;
+    if (!cell) return best;
+    for (uint16_t i : cell->lakes) {
+        const Lake& l = lakes_[i];
+        const float dx = x - l.x, dz = z - l.z;
+        best = std::min(best, std::sqrt(dx * dx + dz * dz) - l.radiusAt(std::atan2(dz, dx)));
+    }
+    if (!cell->segments.empty()) {
+        const RiverHit hit = nearestRiver(x, z);
+        if (hit.river) best = std::min(best, hit.distance - hit.width * 0.5f);
+    }
+    return best;
+}
+
+void WaterSystem::flowAt(float x, float z, float& dirX, float& dirZ, float& speed) const {
+    dirX = dirZ = speed = 0;
+    const RiverHit hit = nearestRiver(x, z);
+    if (!hit.river || hit.distance > hit.width * 0.5f + 1.0f) return;
+    dirX = hit.dirX;
+    dirZ = hit.dirZ;
+    // Schneller, wo der Spiegel stärker fällt; Bäche plätschern, große Flüsse ziehen gemächlich
+    const River& r = *hit.river;
+    const float drop = (r.nodes.front().level - r.nodes.back().level) / ((float)r.nodes.size() * kRiverStep);
+    speed = std::clamp(0.4f + drop * 60.0f, 0.4f, 2.5f);
+}

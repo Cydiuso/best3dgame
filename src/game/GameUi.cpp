@@ -591,8 +591,9 @@ void Game::drawOptionsPage(const MenuArea& a) {
 namespace {
 // Einstellungen einer Welt in einer Zeile, z. B. "Gebirge · Teich · Wald normal · Wechselhaft · Tag 15/Nacht 5 min"
 std::string settingsSummary(const WorldSettings& w) {
-    return std::format("{} · {} · Wald {} · {} · Tag {} / Nacht {}", mountainsName(w.mountains), waterName(w.water),
-                       treesName(w.trees), weatherName(w.weather), durationText(w.dayMinutes),
+    return std::format("{} · Tal: {} · Seen: {} · Flüsse: {} · Wald {} · {} · Tag {} / Nacht {}",
+                       mountainsName(w.mountains), valleyMountainsName(w.valleyMountains), lakesName(w.lakes),
+                       riversName(w.rivers), treesName(w.trees), weatherName(w.weather), durationText(w.dayMinutes),
                        durationText(w.nightMinutes));
 }
 } // namespace
@@ -716,7 +717,9 @@ void Game::drawNewWorldMenu() {
     };
     const Setting settings[] = {
         {"Berge", &n.mountains, mountainsName(n.mountains)},
-        {"Wasser", &n.water, waterName(n.water)},
+        {"Berge im Tal", &n.valleyMountains, valleyMountainsName(n.valleyMountains)},
+        {"Seen", &n.lakes, lakesName(n.lakes)},
+        {"Flüsse", &n.rivers, riversName(n.rivers)},
         {"Wald", &n.trees, treesName(n.trees)},
         {"Wetter", &n.weather, weatherName(n.weather)},
     };
@@ -729,7 +732,7 @@ void Game::drawNewWorldMenu() {
     }
     // Tag und Nacht: 5 min bis 12 h in 5-min-Schritten – zu viele für Pfeile, daher Schieberegler (rasten in
     // 5-min-Schritten ein; mit Fokus schieben die Pfeiltasten um 5 min)
-    cy += 2 * (bh + 4 * s);
+    cy += 3 * (bh + 4 * s);
     const float sliderH = bh + 8 * s;
     for (int i = 0; i < 2; ++i) {
         uint16_t& minutes = i == 0 ? n.dayMinutes : n.nightMinutes;

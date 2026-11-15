@@ -67,6 +67,7 @@ void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, i
 
         const float h = terrain.heightAt(x, z);
         if (nearPond && h < pond.waterLevel + 0.3f) continue; // Wasser und Schlamm
+        if (!terrain.water().empty() && h < terrain.water().levelAt(x, z) + 0.3f) continue; // Seen und Flüsse
         // Hoch am Berg und an steilen Hängen (Fels, Geröll) wächst kein Gras
         if (h > 420.0f || terrain.normalAt(x, z, 1.0f).y < 0.78f) continue;
 

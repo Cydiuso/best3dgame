@@ -91,6 +91,7 @@ std::vector<Tree> placeTrees(const Terrain& terrain, uint32_t seed, int density)
             const float chance = forest.chance(fbm(x * 0.01f, z * 0.01f, 3, seed + 100));
             if (cell.uniform() > chance) continue;
             if (terrain.heightAt(x, z) > kTreeLine || terrain.normalAt(x, z, 2.0f).y < kMaxSlopeNormalY) continue;
+            if (!terrain.water().empty() && terrain.water().shoreDistance(x, z) < 4.0f) continue; // Seen, Flüsse
             const TreeType type =
                 valueNoise(x * 0.02f, z * 0.02f, seed + 200) > 0.5f ? TreeType::Conifer : TreeType::Broadleaf;
             const float scale = cell.range(0.8f, 1.35f);

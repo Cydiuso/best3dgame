@@ -11,7 +11,9 @@ const kNewWorld = '__neu__';
 // (kWorldSettings) zum Prüfen.
 const kWorldSettings = [
     { key: 'mountains', label: 'Berge', levels: ['Hügelland', 'Mittelgebirge', 'Gebirge', 'Hochgebirge'], standard: 2 },
-    { key: 'water', label: 'Wasser', levels: ['Kleiner Teich', 'Teich', 'Großer Teich', 'See'], standard: 1 },
+    { key: 'valley-mountains', label: 'Berge im Tal', levels: ['Keine', 'Hügel', 'Einzelne Berge', 'Viele Berge'], standard: 0 },
+    { key: 'lakes', label: 'Seen', levels: ['Keine', 'Wenige', 'Einige', 'Viele'], standard: 0 },
+    { key: 'rivers', label: 'Flüsse', levels: ['Keine', 'Bäche', 'Bäche und Flüsse', 'Mit großem Strom'], standard: 0 },
     { key: 'trees', label: 'Wald', levels: ['Licht', 'Normal', 'Dicht', 'Urwald'], standard: 1 },
     { key: 'weather', label: 'Wetter', levels: ['Wechselhaft', 'Meist sonnig', 'Meist trüb', 'Stürmisch'], standard: 0 },
     { key: 'day', label: 'Tag (min)', minutes: true, standard: 15 },

@@ -42,7 +42,7 @@ const kMaxServerNameBytes = 64;
 const kMaxSeed = 0xffffffff;
 // Einstellungen einer neuen Welt: Server-Option --<key> mit Stufe 0..3 bzw. (day, night) Minuten 5..720 in 5er-Schritten
 // (WorldSettings in src/world/WorldSettings.h); gleiche Liste in src/components/ServerForm.jsx (dort mit Namen)
-const kWorldSettings = ['mountains', 'water', 'trees', 'weather', 'day', 'night'];
+const kWorldSettings = ['mountains', 'valley-mountains', 'lakes', 'rivers', 'trees', 'weather', 'day', 'night'];
 const isMinutes = (key) => key === 'day' || key === 'night';
 const validSetting = (key, v) =>
     Number.isInteger(v) && (isMinutes(key) ? v >= 5 && v <= 720 && v % 5 === 0 : v >= 0 && v <= 3);
@@ -167,7 +167,8 @@ async function listWorlds(dir) {
         }
         const settings = {};
         for (const key of kWorldSettings) {
-            const fileKey = isMinutes(key) ? `${key}Minutes` : key; // world.txt: dayMinutes, nightMinutes
+            // world.txt: dayMinutes, nightMinutes, valleyMountains
+            const fileKey = isMinutes(key) ? `${key}Minutes` : key === 'valley-mountains' ? 'valleyMountains' : key;
             if (/^\d+$/.test(values[fileKey] ?? '')) settings[key] = Number(values[fileKey]);
         }
         worlds.push({ name: entry.name, seed: Number(values.seed), settings, created: values.created ?? '', players, lastPlayed });

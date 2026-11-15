@@ -6,6 +6,7 @@
 
 #include "math/Math.h"
 #include "math/Noise.h"
+#include "math/Random.h"
 
 namespace {
 
@@ -112,8 +113,45 @@ float cubic(float p0, float p1, float p2, float p3, float t) { // Catmull-Rom
 
 } // namespace
 
-Heightmap::Heightmap(uint32_t seed, float mountainScale)
+Heightmap::Heightmap(uint32_t seed, float mountainScale, int valleyMountains)
     : seed_(seed), mountainScale_(mountainScale), values_((size_t)kCells * kCells) {
+    // Berge im Tal: Massive (große Berge) und Kuppen, außerhalb des Kerns (Start, Lager) und vor dem Talrand.
+    // Stufe 1 nur Kuppen, 2 dazu einzelne Berge, 3 viele und höhere
+    if (valleyMountains > 0) {
+        Random rng(((uint64_t)seed << 8) ^ 0xA55Eu);
+        struct Kind {
+            int   count;
+            float minRadius, maxRadius, minHeight, maxHeight;
+        };
+        const Kind hills{valleyMountains == 1 ? 10 : 7, 90.0f, 220.0f, 25.0f, 70.0f};
+        const Kind peaks{valleyMountains == 2 ? 3 : valleyMountains == 3 ? 7 : 0, 200.0f, 420.0f, 160.0f,
+                         valleyMountains == 3 ? 650.0f : 450.0f};
+        for (const Kind& kind : {peaks, hills})
+            for (int i = 0; i < kind.count; ++i)
+                for (int attempt = 0; attempt < 40; ++attempt) {
+                    Massif m;
+                    m.radius = rng.range(kind.minRadius, kind.maxRadius);
+                    m.height = rng.range(kind.minHeight, kind.maxHeight);
+                    const float minDist = kCoreRadius + 80.0f + m.radius, maxDist = 1050.0f;
+                    if (minDist >= maxDist) break;
+                    const float angle = rng.range(0.0f, 2.0f * kPi), dist = rng.range(minDist, maxDist);
+                    m.x = std::cos(angle) * dist;
+                    m.z = std::sin(angle) * dist;
+                    bool free = true;
+                    for (const Massif& o : massifs_)
+                        free &= std::hypot(m.x - o.x, m.z - o.z) > (m.radius + o.radius) * 0.6f;
+                    if (!free) continue;
+                    massifs_.push_back(m);
+                    // Nebengipfel: ein Massiv ist kein Kegel, sondern mehrere Gipfel auf einem gemeinsamen Fuß
+                    const int satellites = m.height > 100.0f ? 3 : 1;
+                    for (int k = 0; k < satellites; ++k) {
+                        const float a = rng.range(0.0f, 2.0f * kPi), d = m.radius * rng.range(0.25f, 0.55f);
+                        massifs_.push_back({m.x + std::cos(a) * d, m.z + std::sin(a) * d, m.radius * rng.range(0.4f, 0.65f),
+                                            m.height * rng.range(0.45f, 0.8f)});
+                    }
+                    break;
+                }
+    }
     // Zeilenweise auf alle Kerne verteilt (das Ergebnis hängt nicht davon ab, wer welche Zeile rechnet)
     const int threads = (int)std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
     std::vector<std::thread> pool;
@@ -127,9 +165,32 @@ Heightmap::Heightmap(uint32_t seed, float mountainScale)
     for (std::thread& t : pool) t.join();
 }
 
+float Heightmap::valleyMassifs(float x, float z) const {
+    // Je Gipfel eine Glocke mit breitem Fuß (Haupt- und Nebengipfel teilen sich den Fuß, es zählt der höchste);
+    // die Lage ist verbogen (kein Kreis). Darüber gliedern Grate und Rinnen die Hänge wie bei den Bergen ringsum:
+    // Grat-Rauschen hebt Rippen heraus, erodiertes Rauschen gräbt Mulden – je höher, desto kräftiger.
+    float body = 0;
+    for (const Massif& m : massifs_) {
+        const float dx = x - m.x, dz = z - m.z;
+        if (std::abs(dx) > m.radius * 1.4f || std::abs(dz) > m.radius * 1.4f) continue;
+        const float wx = dx + m.radius * 0.5f * (fbm(x / 350.0f, z / 350.0f, 2, seed_ + 520) - 0.5f);
+        const float wz = dz + m.radius * 0.5f * (fbm(x / 350.0f, z / 350.0f, 2, seed_ + 521) - 0.5f);
+        const float t = 1.0f - std::min(std::sqrt(wx * wx + wz * wz) / m.radius, 1.0f);
+        if (t <= 0.0f) continue;
+        const float bell = t * t * (3.0f - 2.0f * t);
+        body = std::max(body, m.height * std::pow(bell, 1.3f));
+    }
+    if (body <= 0.0f) return 0.0f;
+    const float ridges = ridgedNoise(x / 260.0f, z / 260.0f, seed_ + 522, 4);           // 0..1
+    const float eroded = erodedNoise(x / 180.0f, z / 180.0f, seed_ + 523, 4) * 0.5f + 0.5f; // etwa 0..1
+    const float rugged = smoothstep(20.0f, 300.0f, body);
+    return body * (0.55f + 0.45f * ridges * (0.5f + 0.5f * rugged)) + (eroded - 0.5f) * 60.0f * rugged;
+}
+
 float Heightmap::formula(float x, float z) const {
     const float r = std::hypot(x, z);
     if (r < kCoreRadius) return 0.0f;
+    const float valley = massifs_.empty() ? 0.0f : valleyMassifs(x, z);
 
     // Vorhügel im Tal: ein paar zehn Meter, erst ab dem Kern
     const float foothills = (fbm(x / 380.0f, z / 380.0f, 4, seed_ + 501) - 0.5f) * 80.0f * std::min(mountainScale_, 1.0f)
@@ -138,7 +199,7 @@ float Heightmap::formula(float x, float z) const {
     // Talrand: wo die Berge beginnen, schwankt um 900 m (mal Bucht, mal vorspringender Rücken)
     const float edge = 900.0f + 500.0f * (valueNoise(x / 900.0f, z / 900.0f, seed_ + 502) - 0.5f);
     const float mountains = smoothstep(edge - 150.0f, edge + 1100.0f, r);
-    if (mountains <= 0.0f) return foothills;
+    if (mountains <= 0.0f) return foothills + valley;
 
     // Bergland: Ketten aus Grat-Rauschen, darüber erodiertes Rauschen für Rinnen und Täler; großräumig mal höhere,
     // mal niedrigere Ketten. Die Lage ist verbogen (Domain Warping, bis ~±700 m): Ketten und Grate knicken ab und
@@ -175,7 +236,7 @@ float Heightmap::formula(float x, float z) const {
         const float dip = 0.04f * (x * 0.6f + z * 0.8f) * (valueNoise(x / 4000.0f, z / 4000.0f, seed_ + 514) - 0.5f);
         h = terraced(h + dip, step, 0.75f * layered) - dip;
     }
-    return foothills + mountains * h;
+    return foothills + mountains * h + valley;
 }
 
 float Heightmap::at(int ix, int iz) const {

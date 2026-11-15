@@ -4,6 +4,7 @@
 
 #include "world/Heightmap.h"
 #include "world/OcclusionMap.h"
+#include "world/Water.h"
 #include "world/WorldSettings.h"
 #include "math/Math.h"
 #include "renderer/MeshData.h"
@@ -38,7 +39,13 @@ public:
     Vec3  normalAt(float x, float z, float eps = 0.5f) const;
 
     const Pond& pond() const { return pond_; }
-    bool        isUnderWater(float x, float z) const { return heightAt(x, z) < pond_.waterLevel; }
+    const WaterSystem& water() const { return water_; } // Seen und Flüsse (ohne den Teich)
+    // Wasserspiegel an (x, z), wenn dort ein Gewässer ist (Teich, See, Fluss; das Wasser steht, wo das Gelände tiefer
+    // liegt), sonst WaterSystem::kNoWater
+    float waterLevelAt(float x, float z) const;
+    bool  isUnderWater(float x, float z) const { return heightAt(x, z) < waterLevelAt(x, z); }
+    // Abstand zum nächsten Ufer (m, im Wasser negativ; weit weg von allem ein großer Wert)
+    float shoreDistance(float x, float z) const;
 
     // Höhen und Bodeninfos für den Gelände-Renderer; occlusion muss auf dem feinen Gitter liegen
     // (kDetailHalfSize/kDetailSpacing)
@@ -51,7 +58,8 @@ private:
     float baseHeight(float x, float z) const; // Hügel ohne Teich und Berge
 
     uint32_t  seed_;
-    Heightmap heightmap_;
-    Pond      pond_;
+    Heightmap   heightmap_;
+    Pond        pond_;
+    WaterSystem water_;
     float     pondGround_ = 0; // Geländehöhe rund um den Teich (eingeebnet)
 };

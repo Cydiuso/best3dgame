@@ -8,6 +8,7 @@
 // Aufbau (Entfernung r vom Weltmittelpunkt):
 //   r < 250 m      nichts – dort gilt allein das feine Gelände aus Terrain (Hügel, Teich), wie es immer war
 //   250 .. 900 m   sanfte Vorhügel (einige zehn Meter)
+//   250 .. 1050 m  je nach Welteinstellung "Berge im Tal": Kuppen und einzelne Berge (Massive mit Graten)
 //   ab ~800 m      Berge, deren Fuß unregelmäßig um das Tal läuft; bis 1,5 km hoch, steil, mit Graten und Rinnen
 //                  und darauf feineren Felsrippen und Runsen (bis ~30 m klein). Die Ketten sind verbogen (Domain
 //                  Warping), Rinnen laufen hangabwärts (radialChannels), stellenweise Felsstufen mit Grasbändern
@@ -29,8 +30,9 @@ public:
     static constexpr float kHalfExtent = 0.5f * kCells * kSpacing; // reicht von -8192 bis +8192 m
     static constexpr float kCoreRadius = 250.0f;  // bis hierhin trägt die Karte nichts bei
 
-    // mountainScale: Faktor auf die Berghöhe (WorldSettings, 1 = Standard)
-    explicit Heightmap(uint32_t seed, float mountainScale = 1.0f);
+    // mountainScale: Faktor auf die Berghöhe (WorldSettings, 1 = Standard); valleyMountains: Stufe "Berge im Tal"
+    // (0 keine, 1 Hügel, 2 einzelne Berge, 3 viele Berge)
+    explicit Heightmap(uint32_t seed, float mountainScale = 1.0f, int valleyMountains = 0);
 
     // Beitrag der Karte zur Geländehöhe bei (x, z) in m (außerhalb der Karte: Randwert)
     float heightAt(float x, float z) const;
@@ -39,9 +41,15 @@ public:
 
 private:
     float formula(float x, float z) const; // die eigentliche Höhenformel (teuer)
+    float valleyMassifs(float x, float z) const; // Berge im Tal (0 ohne)
+    // Ein Berg oder eine Kuppe im Tal: Mitte, Radius des Fußes und Höhe (m)
+    struct Massif {
+        float x, z, radius, height;
+    };
     float at(int ix, int iz) const;
 
     uint32_t           seed_;
     float              mountainScale_;
+    std::vector<Massif> massifs_;
     std::vector<float> values_;
 };

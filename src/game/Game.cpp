@@ -608,6 +608,8 @@ void Game::openNewWorld() {
     newWorldName_.clear();
     newWorldSeed_.clear();
     newWorldSettings_ = {};
+    newWorldSettings_.lakes = 1;  // neue Welten: ein paar Seen und Bäche (der Standard von WorldSettings ist die alte
+    newWorldSettings_.rivers = 1; // Welt ohne, für Welten, die vor diesen Einstellungen angelegt wurden)
     screen_ = Screen::NewWorld;
 }
 
