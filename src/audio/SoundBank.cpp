@@ -15,6 +15,8 @@ constexpr SoundDef kSounds[] = {
     {"sprung", 2},   {"landung", 2},  {"treffer", 4},      {"tod", 2},           {"ui_klick", 1},
     {"ui_hover", 1}, {"vogel", 6},    {"wasser", 5},       {"wind", 1},
     {"sturm", 1},    {"laubrauschen", 1}, {"grillen", 1}, {"eule", 3}, {"frosch", 4},
+    {"schritt_laub", 6}, {"schritt_erde", 6}, {"schritt_geroell", 6}, {"schritt_fels", 6}, {"schritt_schnee", 6},
+    {"schritt_schlamm", 4}, {"schritt_wasser", 5}, {"schritt_holz", 5},
 };
 static_assert(std::size(kSounds) == (size_t)Sound::Count, "kSounds muss zu enum Sound passen");
 

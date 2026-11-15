@@ -28,6 +28,8 @@ enum class Sound : uint8_t {
     Crickets,  // Endlosschleife: Grillen zirpen (nachts), Lautstärke nach der Tageszeit
     Owl,       // Eulenruf aus den Bäumen (nachts)
     Frog,      // Froschquaken am Wasser (nachts)
+    // Schritte je Untergrund (world/GroundSurface.h; Step = Gras)
+    StepLeaves, StepDirt, StepGravel, StepRock, StepSnow, StepMud, StepWater, StepWood,
     Count
 };
 

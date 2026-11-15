@@ -6,6 +6,7 @@
 #include "audio/WavFile.h"
 #include "core/Log.h"
 #include "core/System.h"
+#include "world/GroundSurface.h"
 #include "world/World.h"
 
 namespace {
@@ -76,6 +77,7 @@ void GameAudio::play(Sound sound, Mixer::Play params, float pitchSpread) {
 void GameAudio::update(float dt, const Camera& listener, const World* world, const Wind& wind, float hours) {
     if (!ready_) return;
     listener_ = listener.position;
+    world_ = world;
     mixer_.setListener(listener.position, listener.yaw);
 
     for (Delayed& d : delayed_) {
@@ -186,7 +188,7 @@ void GameAudio::walk(Walker& w, const Vec3& feet, bool onGround, float verticalS
     }
     const float moved = std::sqrt((feet.x - w.feet.x) * (feet.x - w.feet.x) + (feet.z - w.feet.z) * (feet.z - w.feet.z));
     const float speed = dt > 0 ? moved / dt : 0;
-    const Mixer::Play params = own ? Mixer::Play{.gain = kOwnStepGain} : at(feet, kOtherStepGain, 1.5f, 28.0f);
+    const Mixer::Play params = own ? Mixer::Play{.gain = kOwnStepGain} : at(feet, kOtherStepGain, 1.5f, 20.0f);
 
     if (w.onGround && !onGround && verticalSpeed > 0.5f) {
         Mixer::Play p = params;
@@ -209,13 +211,30 @@ void GameAudio::walk(Walker& w, const Vec3& feet, bool onGround, float verticalS
             w.distance -= stride;
             Mixer::Play p = params;
             p.gain *= speed > kSprintFrom ? 1.25f : 1.0f;
-            play(Sound::Step, p, 0.1f);
+            play(stepSound(feet), p, 0.1f);
         }
     } else if (onGround) {
         w.distance = std::min(w.distance, kWalkStride * 0.6f); // nach dem Stehen kommt der erste Schritt bald
     }
     w.feet = feet;
     w.onGround = onGround;
+}
+
+// Schrittklang nach dem Untergrund (world/GroundSurface)
+Sound GameAudio::stepSound(const Vec3& feet) const {
+    if (!world_) return Sound::Step;
+    switch (surfaceAt(*world_, feet)) {
+    case Surface::Grass: return Sound::Step;
+    case Surface::Leaves: return Sound::StepLeaves;
+    case Surface::Dirt: return Sound::StepDirt;
+    case Surface::Gravel: return Sound::StepGravel;
+    case Surface::Rock: return Sound::StepRock;
+    case Surface::Snow: return Sound::StepSnow;
+    case Surface::Mud: return Sound::StepMud;
+    case Surface::Water: return Sound::StepWater;
+    case Surface::Wood: return Sound::StepWood;
+    }
+    return Sound::Step;
 }
 
 void GameAudio::trackOwn(const PlayerState& state, bool alive, float dt) {
@@ -255,7 +274,7 @@ void GameAudio::resetTracking() {
 // ---------------------------------------------------------------------------
 void GameAudio::swing(const Vec3& position, bool own, float swingSeconds, float delay) {
     // Schnellere Waffen pfeifen etwas höher
-    Mixer::Play p = own ? Mixer::Play{.gain = 0.55f} : at(position, 0.6f, 2.0f, 25.0f);
+    Mixer::Play p = own ? Mixer::Play{.gain = 0.55f} : at(position, 0.6f, 2.0f, 16.0f);
     p.pitch = std::clamp(0.7f / std::max(swingSeconds, 0.2f), 0.8f, 1.3f);
     if (delay > 0) delayed_.push_back({.wait = delay, .sound = Sound::Swing, .params = p});
     else play(Sound::Swing, p);
@@ -277,11 +296,11 @@ void GameAudio::treeCrash(const Vec3& position, float treeHeight) {
 }
 
 void GameAudio::hit(const Vec3& position, bool own) {
-    play(Sound::Hit, own ? Mixer::Play{.gain = 0.85f} : at(position, 0.85f, 2.5f, 40.0f));
+    play(Sound::Hit, own ? Mixer::Play{.gain = 0.85f} : at(position, 0.85f, 2.5f, 26.0f));
 }
 
 void GameAudio::death(const Vec3& position, bool own) {
-    play(Sound::Death, own ? Mixer::Play{.gain = 0.8f} : at(position, 0.85f, 3.0f, 45.0f));
+    play(Sound::Death, own ? Mixer::Play{.gain = 0.8f} : at(position, 0.85f, 3.0f, 30.0f));
 }
 
 void GameAudio::uiClick() { play(Sound::UiClick, {.gain = 0.8f}, 0.03f); }

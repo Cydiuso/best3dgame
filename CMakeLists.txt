@@ -99,6 +99,8 @@ endforeach()
 
 # --- Gemeinsamer Code von Spiel und Server (Welt, Bewegung, Netzwerk; ohne Vulkan) ---
 set(COMMON_SOURCES
+  src/world/GroundSurface.cpp
+  src/world/GroundSurface.h
   src/models/TreeModels.cpp # Baummodelle; der Server braucht daraus die Stämme (Kollision)
   src/models/TreeModels.h
   src/core/CommandLine.cpp

@@ -99,6 +99,12 @@ void addCrack(std::vector<float>& out, Rng& rng, float start, float amp) {
     addTone(out, start, rng.range(400, 900), amp * 0.4f, 0.0005f, 0.01f);
 }
 
+// Weich nach oben begrenzen (Holz, Erde und Laub zischen nicht): einpoliger Tiefpass zweimal
+void soften(std::vector<float>& out, float fc) {
+    Biquad a = Biquad::make(Kind::Lowpass, fc, 0.7f), b = Biquad::make(Kind::Lowpass, fc, 0.7f);
+    for (float& v : out) v = b(a(v));
+}
+
 // Spitzenpegel auf peak bringen und die letzten Millisekunden ausblenden (kein Knacken am Ende)
 std::vector<float> finish(std::vector<float> out, float peak) {
     float max = 1e-6f;
@@ -172,48 +178,81 @@ std::vector<float> swing(Rng& rng) {
     return finish(out, 0.55f);
 }
 
-// Knarzen: Haft-Gleit-Reibung im Holz als Folge kleiner Stöße mit schwankendem Abstand (60-100 Hz), dazu reißende
-// Fasern, die zum Ende dichter werden – dann bricht der Stamm
+// Baum beginnt zu fallen: der Stamm ächzt (Haft-Gleit-Reibung als Folge kleiner Stöße; je weiter der Spalt
+// aufgeht, desto langsamer und tiefer), Fasern reißen immer dichter, dann bricht die Bruchleiste mit einem lauten
+// Knall – danach rauscht die Krone durch die Luft, immer schneller
 std::vector<float> treeCreak(Rng& rng) {
-    const float seconds = 1.5f;
+    const float seconds = 2.0f, snapAt = rng.range(0.85f, 1.0f);
     auto out = silence(seconds);
+    // Ächzen bis zum Bruch
     std::vector<float> pulses(out.size(), 0.0f);
-    float next = 0.05f;
-    while (next < seconds - 0.2f) {
-        const float t = next / seconds;
-        const float rate = 60.0f + 35.0f * std::sin(t * 5.0f + rng.range(0, 1)) + rng.range(-8, 8);
-        pulses[(size_t)(next * kRate)] = 1.0f;
+    for (float next = 0.03f; next < snapAt;) {
+        const float t = next / snapAt;
+        const float rate = 105.0f - 55.0f * t + 12.0f * std::sin(t * 9.0f + rng.range(0, 1)) + rng.range(-6, 6);
+        pulses[(size_t)(next * kRate)] = rng.range(0.7f, 1.0f);
         next += 1.0f / rate;
     }
-    Biquad body1 = Biquad::make(Kind::Bandpass, rng.range(300, 380), 3.0f);
-    Biquad body2 = Biquad::make(Kind::Bandpass, rng.range(850, 1000), 4.0f);
+    Biquad body1 = Biquad::make(Kind::Bandpass, rng.range(210, 260), 5.0f);
+    Biquad body2 = Biquad::make(Kind::Bandpass, rng.range(480, 560), 5.0f);
+    Biquad body3 = Biquad::make(Kind::Bandpass, rng.range(1000, 1200), 4.0f);
     for (size_t i = 0; i < out.size(); ++i) {
         const float t = timeOf(i);
-        const float level = std::min(t / 0.3f, 1.0f) * (t < seconds - 0.25f ? 1.0f : std::max(0.0f, (seconds - t) / 0.25f));
-        out[i] = (body1(pulses[i]) * 6.0f + body2(pulses[i]) * 3.0f) * level;
+        const float level = std::min(t / 0.15f, 1.0f) * (0.6f + 0.4f * t / snapAt);
+        out[i] = (body1(pulses[i]) * 9.0f + body2(pulses[i]) * 6.0f + body3(pulses[i]) * 3.0f) * level;
     }
-    for (int k = 0; k < 18; ++k) {
-        const float at = seconds * std::sqrt(rng.uniform()) * 0.95f; // häufiger gegen Ende
-        addCrack(out, rng, at, 0.25f + 0.35f * at / seconds);
+    // Fasern reißen, gegen den Bruch hin dichter und lauter
+    for (int k = 0; k < 16; ++k) {
+        const float at = snapAt * std::sqrt(rng.uniform());
+        addCrack(out, rng, at, 0.15f + 0.3f * at / snapAt);
     }
-    return finish(out, 0.75f);
+    // Bruch: lauter Knall mit Nachsplittern und einem dumpfen Stoß durch den Stamm
+    addNoise(out, rng, snapAt, Biquad::make(Kind::Highpass, 1200, 0.7f), 1.2f, 0.0005f, 0.012f);
+    addNoise(out, rng, snapAt, Biquad::make(Kind::Bandpass, 700, 1.0f), 1.0f, 0.001f, 0.04f);
+    addTone(out, snapAt, rng.range(85, 100), 0.25f, 0.002f, 0.06f);
+    for (int k = 0; k < 6; ++k) addCrack(out, rng, snapAt + rng.range(0.005f, 0.12f), rng.range(0.3f, 0.6f));
+    // Die Krone rauscht durch die Luft: Rauschen, dessen Band und Lautstärke mit dem Tempo steigen
+    Biquad air;
+    for (size_t i = (size_t)(snapAt * kRate); i < out.size(); ++i) {
+        const float t = (timeOf(i) - snapAt) / (seconds - snapAt); // 0..1
+        if (i % 32 == 0) air.set(Kind::Bandpass, 350 + 700 * t, 0.8f);
+        const float level = t * t * (t < 0.92f ? 1.0f : (1.0f - t) / 0.08f);
+        out[i] += air(rng.noise()) * level * 0.9f;
+    }
+    soften(out, 4500);
+    return finish(out, 0.8f);
 }
 
-// Aufprall: tiefer Schlag, Rumpeln, rauschendes Laub und brechende Äste
+// Aufprall: der Stamm schlägt dumpf auf und federt einmal nach (zweiter, kleinerer Schlag), der Boden dröhnt kurz;
+// Äste brechen und das Laub rauscht noch eine Weile nach
 std::vector<float> treeCrash(Rng& rng) {
     auto out = silence(2.2f);
-    addTone(out, 0, rng.range(44, 52), 1.0f, 0.004f, 0.45f);
-    addTone(out, 0, rng.range(68, 80), 0.6f, 0.004f, 0.3f);
-    addNoise(out, rng, 0, Biquad::make(Kind::Lowpass, 280, 0.7f), 2.2f, 0.003f, 0.3f);
+    const float bounce = rng.range(0.22f, 0.32f);
+    for (const auto& [at, amp] : {std::pair{0.0f, 1.0f}, std::pair{bounce, 0.45f}}) {
+        // Schlag: tiefes Rauschen und ein Ton, der beim Aufprall nach unten rutscht
+        addNoise(out, rng, at, Biquad::make(Kind::Lowpass, 220, 0.7f), 1.6f * amp, 0.003f, 0.12f);
+        float phase = 0;
+        for (size_t i = (size_t)(at * kRate); i < out.size(); ++i) {
+            const float t = timeOf(i) - at;
+            if (t > 0.6f) break;
+            out[i] += amp * 0.35f * std::sin(phase) * envelope(t, 0.003f, 0.16f);
+            phase += 2.0f * kPi * (45.0f + 40.0f * std::exp(-t / 0.05f)) / kRate;
+        }
+        // Holz des Stamms: dumpfe Eigentöne
+        for (const float f : {120.0f, 260.0f, 470.0f})
+            addNoise(out, rng, at, Biquad::make(Kind::Bandpass, f * rng.range(0.9f, 1.1f), 5.0f), 7.0f * amp, 0.002f,
+                     0.08f);
+    }
     // Laub: Rauschen, dessen Lautstärke selbst zufällig flackert (viele Blätter)
-    Biquad leaves = Biquad::make(Kind::Highpass, 1800, 0.6f);
+    Biquad leaves = Biquad::make(Kind::Highpass, 1500, 0.6f);
     Biquad flicker = Biquad::make(Kind::Lowpass, 25, 0.7f);
     for (size_t i = 0; i < out.size(); ++i) {
         const float t = timeOf(i);
         const float rustle = 0.5f + 6.0f * std::abs(flicker(rng.noise()));
-        out[i] += leaves(rng.noise()) * rustle * envelope(t, 0.02f, 0.7f) * 0.35f;
+        out[i] += leaves(rng.noise()) * rustle * envelope(t, 0.02f, 0.6f) * 0.18f;
     }
-    for (int k = 0; k < 9; ++k) addCrack(out, rng, rng.range(0.0f, 0.7f), rng.range(0.2f, 0.5f));
+    // Äste brechen: gleich viele, dann vereinzelt
+    for (int k = 0; k < 14; ++k) addCrack(out, rng, 0.9f * rng.uniform() * rng.uniform(), rng.range(0.2f, 0.55f));
+    soften(out, 4000);
     return finish(out, 0.95f);
 }
 
@@ -224,6 +263,124 @@ std::vector<float> step(Rng& rng) {
     addNoise(out, rng, 0.01f, Biquad::make(Kind::Bandpass, rng.range(4500, 6500), 1.0f), 0.5f, 0.002f, 0.02f);
     addTone(out, 0, rng.range(75, 95), 0.6f, 0.003f, 0.03f);
     return finish(out, 0.5f);
+}
+
+// Gemeinsam für alle Schritte: der Fuß setzt auf (weicher, tiefer Druck – Ferse, dann Ballen kurz danach)
+void addFootfall(std::vector<float>& out, Rng& rng, float amp, float lowpass) {
+    addNoise(out, rng, 0, Biquad::make(Kind::Lowpass, lowpass, 0.7f), amp, 0.004f, 0.025f);
+    addNoise(out, rng, rng.range(0.035f, 0.055f), Biquad::make(Kind::Lowpass, lowpass * 1.3f, 0.7f), amp * 0.6f, 0.004f,
+             0.02f);
+}
+
+// Viele kurze Knackser in einem Zeitfenster (Laub, Kies, Schnee): count Körner, Band um f Hz
+void addGrains(std::vector<float>& out, Rng& rng, float from, float to, int count, float f, float spread, float q,
+               float amp, float decay) {
+    for (int k = 0; k < count; ++k) {
+        const float at = rng.range(from, to);
+        const float fade = 1.0f - 0.6f * (at - from) / std::max(to - from, 1e-3f);
+        addNoise(out, rng, at, Biquad::make(Kind::Bandpass, f * rng.range(1.0f - spread, 1.0f + spread), q),
+                 amp * fade * rng.range(0.5f, 1.0f), 0.0003f, decay);
+    }
+}
+
+// Waldboden: trockenes Laub knistert unter dem Fuß, dazu weicher Grund
+std::vector<float> stepLeaves(Rng& rng) {
+    auto out = silence(0.3f);
+    addFootfall(out, rng, 0.9f, 500);
+    addGrains(out, rng, 0.0f, 0.12f, 26, 3200, 0.45f, 1.5f, 0.45f, 0.006f);
+    addNoise(out, rng, 0.01f, Biquad::make(Kind::Bandpass, 1800, 0.8f), 0.35f, 0.01f, 0.05f);
+    soften(out, 7500);
+    return finish(out, 0.5f);
+}
+
+// Erde: dumpf, kaum Höhen, ein wenig Krümeln
+std::vector<float> stepDirt(Rng& rng) {
+    auto out = silence(0.22f);
+    addFootfall(out, rng, 1.4f, 650);
+    addTone(out, 0, rng.range(70, 90), 0.35f, 0.003f, 0.03f);
+    addGrains(out, rng, 0.0f, 0.06f, 6, 1500, 0.3f, 1.2f, 0.25f, 0.005f);
+    return finish(out, 0.45f);
+}
+
+// Geröll und Kies: Steinchen knirschen und rollen (viele helle, harte Körner)
+std::vector<float> stepGravel(Rng& rng) {
+    auto out = silence(0.3f);
+    addFootfall(out, rng, 0.8f, 700);
+    addGrains(out, rng, 0.0f, 0.14f, 40, 4200, 0.4f, 3.0f, 0.5f, 0.004f);
+    addGrains(out, rng, 0.02f, 0.1f, 10, 1800, 0.3f, 4.0f, 0.4f, 0.008f); // größere Steine, tiefer
+    addTone(out, 0, rng.range(80, 100), 0.2f, 0.003f, 0.025f);
+    soften(out, 7500);
+    return finish(out, 0.5f);
+}
+
+// Fels: harter, kurzer Tritt der Sohle auf Stein (etwas Hall im Stein), kaum Rascheln
+std::vector<float> stepRock(Rng& rng) {
+    auto out = silence(0.2f);
+    addNoise(out, rng, 0, Biquad::make(Kind::Bandpass, rng.range(1600, 2400), 2.0f), 1.0f, 0.0005f, 0.012f);
+    addNoise(out, rng, 0, Biquad::make(Kind::Lowpass, 900, 0.7f), 1.1f, 0.001f, 0.02f);
+    addTone(out, 0, rng.range(90, 120), 0.15f, 0.001f, 0.02f); // Gewicht des Absatzes
+    addNoise(out, rng, rng.range(0.03f, 0.05f), Biquad::make(Kind::Bandpass, rng.range(2500, 3500), 2.0f), 0.4f, 0.0005f,
+             0.01f);
+    addGrains(out, rng, 0.0f, 0.04f, 4, 5000, 0.3f, 3.0f, 0.2f, 0.003f); // etwas Sand
+    soften(out, 7000);
+    return finish(out, 0.45f);
+}
+
+// Schnee: gedämpftes, quietschendes Knirschen, das mit dem Gewicht zunimmt
+std::vector<float> stepSnow(Rng& rng) {
+    auto out = silence(0.32f);
+    addFootfall(out, rng, 0.6f, 400);
+    addGrains(out, rng, 0.0f, 0.18f, 45, 1300, 0.35f, 2.5f, 0.45f, 0.005f);
+    addNoise(out, rng, 0.0f, Biquad::make(Kind::Bandpass, 900, 1.0f), 0.3f, 0.06f, 0.06f);
+    return finish(out, 0.45f);
+}
+
+// Schlamm: der Fuß sinkt ein und schmatzt beim Herausziehen (Saugen: fallender Ton durch Rauschen)
+std::vector<float> stepMud(Rng& rng) {
+    auto out = silence(0.35f);
+    addFootfall(out, rng, 1.2f, 450);
+    Biquad suck;
+    const float start = rng.range(0.08f, 0.12f), length = rng.range(0.1f, 0.14f);
+    for (size_t i = (size_t)(start * kRate); i < out.size(); ++i) {
+        const float t = (timeOf(i) - start) / length;
+        if (t > 1.0f) break;
+        if (i % 16 == 0) suck.set(Kind::Bandpass, 900.0f - 600.0f * t, 4.0f);
+        out[i] += suck(rng.noise()) * std::sin(kPi * t) * 1.4f;
+    }
+    return finish(out, 0.45f);
+}
+
+// Seichtes Wasser: Platschen (helles Rauschen) und ein paar Tropfen mit steigender Tonhöhe
+std::vector<float> stepWater(Rng& rng) {
+    auto out = silence(0.4f);
+    addNoise(out, rng, 0, Biquad::make(Kind::Bandpass, rng.range(1200, 1800), 0.6f), 1.0f, 0.004f, 0.07f);
+    addNoise(out, rng, 0, Biquad::make(Kind::Lowpass, 500, 0.7f), 0.6f, 0.003f, 0.04f);
+    for (int k = 0; k < 6; ++k) {
+        const float at = rng.range(0.02f, 0.25f), f = rng.range(700, 1600);
+        float phase = 0;
+        for (size_t i = (size_t)(at * kRate); i < out.size(); ++i) {
+            const float t = timeOf(i) - at;
+            if (t > 0.05f) break;
+            out[i] += 0.25f * std::sin(phase) * envelope(t, 0.001f, 0.012f);
+            phase += 2.0f * kPi * f * (1.0f + t * 12.0f) / kRate; // Blase: Ton steigt
+        }
+    }
+    return finish(out, 0.5f);
+}
+
+// Holz (Stamm, Stumpf, Bauteile): hohles Klopfen – kurze, gedämpfte Holzresonanzen
+std::vector<float> stepWood(Rng& rng) {
+    auto out = silence(0.22f);
+    std::vector<float> strike(out.size(), 0.0f);
+    for (size_t i = 0; i < (size_t)(0.004f * kRate); ++i) strike[i] = rng.noise() * (1.0f - timeOf(i) / 0.004f);
+    const float pitch = rng.range(0.9f, 1.1f);
+    const float modes[][3] = {{160, 10, 1.0f}, {370, 9, 0.7f}, {720, 7, 0.4f}, {1300, 5, 0.2f}};
+    for (const auto& m : modes) {
+        Biquad res = Biquad::make(Kind::Bandpass, m[0] * pitch, m[1]);
+        for (size_t i = 0; i < out.size(); ++i) out[i] += res(strike[i]) * m[2] * 30.0f;
+    }
+    addFootfall(out, rng, 0.5f, 600);
+    return finish(out, 0.45f);
 }
 
 // Absprung: Rascheln unter dem Fuß und Stoffbewegung
@@ -472,6 +629,14 @@ std::vector<float> synthesizeSound(Sound sound, int variant) {
     case Sound::Crickets: return crickets(rng);
     case Sound::Owl: return owl(rng);
     case Sound::Frog: return frog(rng);
+    case Sound::StepLeaves: return stepLeaves(rng);
+    case Sound::StepDirt: return stepDirt(rng);
+    case Sound::StepGravel: return stepGravel(rng);
+    case Sound::StepRock: return stepRock(rng);
+    case Sound::StepSnow: return stepSnow(rng);
+    case Sound::StepMud: return stepMud(rng);
+    case Sound::StepWater: return stepWater(rng);
+    case Sound::StepWood: return stepWood(rng);
     case Sound::Count: break;
     }
     return {};

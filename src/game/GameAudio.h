@@ -70,6 +70,7 @@ private:
 
     void play(Sound sound, Mixer::Play params, float pitchSpread = 0.06f);
     Mixer::Play at(const Vec3& position, float gain, float minDistance, float maxDistance) const;
+    Sound stepSound(const Vec3& feet) const;
     void walk(Walker& w, const Vec3& feet, bool onGround, float verticalSpeed, float dt, bool own);
     void updateAmbience(float dt, const World* world, float hours);
     void updateWind(float dt, const World* world, const Wind& wind);
@@ -79,6 +80,7 @@ private:
     AudioDevice          device_;
     bool                 ready_ = false;
     std::mt19937         rng_{777};
+    const World*         world_ = nullptr; // aus update (Untergrund der Schritte)
     std::vector<Delayed> delayed_;
     Vec3                 listener_;
     // Atmosphäre
