@@ -94,8 +94,9 @@ void DefenseView::onMonsters(const MonstersMsg& msg) {
         if (v.health < m.health) {
             events_.push_back({v.health == 0 ? Event::Kind::Died : Event::Kind::Hurt, v.id, v.feet, m.health - v.health});
             if (v.health == 0) m.pose.death = 0;
-            else m.pose.hurt = 0;
-            m.flash = modelkit::kHitFlashSeconds;
+            else if (m.predicted <= 0) m.pose.hurt = 0;
+            if (m.predicted <= 0) m.flash = modelkit::kHitFlashSeconds;
+            m.predicted = 0;
         }
         if (v.swings != m.swings) {
             m.pose.attack = 0;
@@ -107,6 +108,14 @@ void DefenseView::onMonsters(const MonstersMsg& msg) {
         while (m.samples.size() > 8) m.samples.pop_front();
     }
     std::erase_if(monsters_, [](const auto& entry) { return !entry.second.seen; }); // besiegt und verschwunden
+}
+
+void DefenseView::predictHit(uint16_t id) {
+    auto it = monsters_.find(id);
+    if (it == monsters_.end()) return;
+    it->second.flash = modelkit::kHitFlashSeconds;
+    it->second.pose.hurt = 0;
+    it->second.predicted = 0.8f; // länger als Ping plus Interpolation
 }
 
 void DefenseView::update(float dt, std::optional<double> serverSeconds) {
@@ -142,6 +151,7 @@ void DefenseView::update(float dt, std::optional<double> serverSeconds) {
         m.pose.move += ((speed > 0.4f ? 1.0f : 0.0f) - m.pose.move) * std::min(1.0f, dt * 6.0f);
         m.pose.walk = std::fmod(m.pose.walk + moved * 2.4f, 2.0f * kPi);
         m.flash = std::max(0.0f, m.flash - dt);
+        m.predicted = std::max(0.0f, m.predicted - dt);
         for (float* t : {&m.pose.attack, &m.pose.hurt, &m.pose.death})
             if (*t >= 0) *t += dt;
         if (m.pose.attack > kMonsterAttackSeconds) m.pose.attack = -1;

@@ -404,14 +404,31 @@ ArmPose mix(const ArmPose& a, const ArmPose& b, float t) {
 }
 
 // Axthieb: ausholen (rechter Arm hoch über die Schulter, Oberkörper nach rechts gedreht), dann schräg nach
-// vorne unten durchziehen. weight = wie stark die Hiebpose gilt, strike = 0 ausgeholt .. 1 durchgezogen.
+// vorne unten durchziehen. weight = wie stark die Hiebpose gilt, strike = 0 ausgeholt .. 1 trifft (dort ist die Axt
+// genau bei kChopImpact). Nach Nahkampf-Leitfäden (Vorspannung, Aufprall, Nachlauf): erst ein Stück weiter zurück
+// (Spannung), dann beschleunigt bis zum Auftreffen – nicht vorher abbremsen, sonst sieht man keinen Aufprall. Danach
+// prallt die Axt bei einem Treffer kurz zurück (connected; dazu hält das Spiel sie einen Moment an, Hitstop), ins
+// Leere schwingt sie weiter durch.
 struct ChopPhase {
     float weight, strike;
 };
-ChopPhase chopPhase(float t) {
+ChopPhase chopPhase(float t, bool connected) {
     if (t < 0) return {0, 0};
+    constexpr float kStrikeTime = 0.13f; // s vom Ausholen bis zum Auftreffen
+    constexpr float kCoil = 0.15f;       // so weit über die ausgeholte Pose hinaus zurück
     const float weight = smoothstep(0.0f, 0.12f, t) * (1.0f - smoothstep(kChopInterval - 0.24f, kChopInterval, t));
-    const float strike = smoothstep(kChopImpact - 0.13f, kChopImpact + 0.04f, t);
+    const float start = kChopImpact - kStrikeTime;
+    float strike;
+    if (t < start) {
+        strike = -kCoil * smoothstep(0.04f, start, t);
+    } else if (t < kChopImpact) {
+        const float x = (t - start) / kStrikeTime;
+        strike = -kCoil + (1.0f + kCoil) * x * x; // beschleunigt
+    } else {
+        const float after = t - kChopImpact;
+        strike = connected ? 1.0f - 0.08f * std::sin(kPi * std::min(after / 0.16f, 1.0f)) // abprallen
+                           : 1.0f + 0.3f * smoothstep(0.0f, 0.12f, after);                 // durchschwingen
+    }
     return {weight, strike};
 }
 
@@ -469,7 +486,7 @@ BodyPose solvePose(const PlayerPose& pose) {
         b.arms[1].elbow = 1.3f;
         b.arms[1].roll = 0.12f;
     }
-    const ChopPhase c = chopPhase(a.chop);
+    const ChopPhase c = chopPhase(a.chop, a.chopConnected);
     if (c.weight > 0) {
         const float w = c.weight, s = c.strike;
         b.arms[1] = mix(b.arms[1], mix(ArmPose{2.75f, 0.42f, 1.15f}, ArmPose{1.25f, -0.32f, 0.12f}, s), w);
@@ -757,7 +774,9 @@ ViewAxe mix(const ViewAxe& a, const ViewAxe& b, float t) {
 // heißt das schräg nach unten vorne. Auf dem Bildschirm sieht man die Klinge so von der Kante statt flach.
 constexpr ViewAxe kViewRest{{0.33f, -0.4f, -0.46f}, {-0.1f, 0.6f, -0.8f}, {-0.15f, -0.8f, -0.6f}};
 constexpr ViewAxe kViewRaised{{0.36f, -0.1f, -0.36f}, {0.15f, 0.95f, 0.25f}, {-0.85f, 0.2f, -0.4f}};
-constexpr ViewAxe kViewStruck{{0.02f, -0.36f, -0.5f}, {-0.62f, -0.12f, -0.78f}, {-0.55f, -0.75f, 0.3f}};
+// Trefferpose: die Klinge trifft knapp links unter dem Fadenkreuz – dort, worauf man zielt (sonst berührt die Axt
+// im Bild das Ziel nicht). Game::axeImpactPoint nimmt dieselbe Stelle für Blitz und Funken
+constexpr ViewAxe kViewStruck{{0.18f, -0.26f, -0.5f}, {-0.62f, -0.12f, -0.78f}, {-0.55f, -0.75f, 0.3f}};
 // Fackel in Ruhe: rechts unten, fast aufrecht und leicht nach vorn geneigt, die Flamme am rechten Bildrand
 // unterhalb der Mitte (blendet nicht, beleuchtet aber den Weg vor einem)
 constexpr ViewAxe kViewTorch{{0.3f, -0.42f, -0.5f}, {-0.08f, 0.93f, -0.36f}, {-0.2f, 0.0f, -1.0f}};
@@ -777,7 +796,7 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
     // Hieb: ausholen, dann von rechts oben nach links unten durch die Bildmitte; beim Laufen leicht wippen
     const ViewAxe rest = tool->style == ItemStyle::kTorch ? kViewTorch : kViewRest;
     ViewAxe v = rest;
-    const ChopPhase c = chopPhase(a.chop);
+    const ChopPhase c = chopPhase(a.chop, a.chopConnected);
     if (c.weight > 0) v = mix(rest, mix(kViewRaised, kViewStruck, c.strike), c.weight);
     const float walk = a.move * (1.0f - a.air);
     v.grip = v.grip + Vec3{std::sin(a.phase) * 0.012f, -std::abs(std::cos(a.phase)) * 0.018f, 0} * walk +

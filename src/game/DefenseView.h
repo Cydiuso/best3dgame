@@ -50,6 +50,9 @@ public:
     float                     secondsLeft() const { return secondsLeft_; } // läuft zwischen den Nachrichten weiter
     const std::vector<Shown>& shown() const { return shown_; }
     const Shown*              find(uint16_t id) const;
+    // Eigene Axt trifft dieses Wesen (vorhergesagt, im Moment des Auftreffens): aufleuchten und zucken. Die Antwort
+    // des Servers kurz danach löst beides nicht noch einmal aus
+    void                      predictHit(uint16_t id);
     std::vector<Event>        takeEvents() { return std::exchange(events_, {}); }
     Vec3                      nexus(const World& world) const;
 
@@ -72,6 +75,7 @@ private:
         bool               moving = false;
         bool               seen = true; // in der letzten MonstersMsg enthalten
         float              flash = 0;   // s: leuchtet nach einem Treffer noch so lange auf
+        float              predicted = 0; // s: so lange gilt ein vorhergesagter Treffer (Server-Treffer ohne Optik)
         Vec3               lastFeet;
     };
 

@@ -21,6 +21,7 @@ struct PlayerAnimation {
     float chop = -1;     // Sekunden seit Beginn des Axthiebs (im Grundtempo kChopInterval), < 0: kein Hieb
     float chopSpeed = 1; // Tempo des laufenden Hiebs (Geschick macht schneller, siehe swingSeconds)
     float hurt = -1;     // Sekunden seit einem erlittenen Treffer (kurzes Zurückzucken), < 0: keiner
+    bool  chopConnected = false; // der Hieb hat etwas getroffen: Axt prallt ab, statt durchzuschwingen
 
     void update(const PlayerState& state, float frameTime);
     void startChop(float speed = 1) {

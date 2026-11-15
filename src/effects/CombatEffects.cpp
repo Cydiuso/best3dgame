@@ -20,14 +20,70 @@ Vec3 bloodColor(float shade) {
     c.x += 2.0f * 4.0f;
     return c;
 }
+
+// Splitter: Holz (hell gesplittert, dazwischen Moosfetzen) bzw. Stein, Material "Stein" (rau, 7)
+Vec3 debrisColor(CombatEffects::Material material, float pick) {
+    using M = CombatEffects::Material;
+    if (material == M::Blood) return bloodColor(1.0f);
+    uint32_t hex = 0x8C877E;
+    if (material == M::Wood) hex = pick < 0.3f ? 0x4C6A26 : pick < 0.65f ? 0xC9A27A : 0x7A5636;
+    else hex = pick < 0.5f ? 0x8C877E : 0x6E6A62;
+    Vec3 c = linearColorFromHex(hex);
+    c.x += 2.0f * 7.0f;
+    return c;
+}
+constexpr size_t kMaxSparks = 200;
 } // namespace
 
 void CombatEffects::clear() {
     drops_.clear();
+    sparks_.clear();
     numbers_.clear();
 }
 
-void CombatEffects::hit(const Vec3& feet, const Vec3& direction, int damage, bool killed, bool mine) {
+void CombatEffects::impact(const Vec3& at, const Vec3& direction, Material material, int count) {
+    std::uniform_real_distribution<float> u(-1.0f, 1.0f);
+    const Vec3 dir = length(direction) > 1e-3f ? normalize(direction) : Vec3{0, 0, 1};
+    const Vec3 side{-dir.z, 0, dir.x};
+    // Blitz: ein großer, sehr kurzer Lichtpunkt genau am Auftreffpunkt (zeigt den Moment)
+    sparks_.push_back({.pos = at, .vel = {}, .life = 0.07f, .maxLife = 0.07f, .size = 0.28f,
+                       .color = linearColorFromHex(0xFFE2B0)});
+    // Funken: zurück zum Angreifer und zur Seite gestreut, Stein schlägt viele, Holz und Fleisch wenige
+    const int sparks = material == Material::Stone ? 14 : 5;
+    for (int i = 0; i < sparks; ++i) {
+        const float k = u(rng_) * 0.5f + 0.5f;
+        sparks_.push_back({.pos = at,
+                           .vel = dir * (-1.0f - 2.0f * k) + side * (u(rng_) * 3.0f) + Vec3{0, 1.0f + 2.0f * k, 0},
+                           .life = 0.18f + 0.15f * k, .maxLife = 0.33f, .size = 0.025f + 0.015f * k,
+                           .color = linearColorFromHex(material == Material::Stone ? 0xFFC873 : 0xFFE8C0)});
+    }
+    if (sparks_.size() > kMaxSparks) sparks_.erase(sparks_.begin(), sparks_.begin() + (ptrdiff_t)(sparks_.size() - kMaxSparks));
+    // Splitter in Schlagrichtung und nach oben, kleiner als Blutstropfen bleiben sie kurz liegen
+    for (int i = 0; i < count; ++i) {
+        const float k = u(rng_) * 0.5f + 0.5f;
+        drops_.push_back({
+            .pos = at + Vec3{u(rng_), u(rng_), u(rng_)} * 0.05f,
+            .vel = dir * (0.8f + 2.0f * k) + side * (u(rng_) * 2.0f) + Vec3{0, 1.2f + 2.0f * k, 0},
+            .size = Vec3{0.014f, 0.01f, 0.02f} * (0.7f + 0.9f * k),
+            .yaw = u(rng_) * kPi,
+            .life = kDropSeconds,
+            .splat = false,
+            .color = debrisColor(material, u(rng_) * 0.5f + 0.5f),
+        });
+    }
+    if (drops_.size() > kMaxDrops) drops_.erase(drops_.begin(), drops_.begin() + (ptrdiff_t)(drops_.size() - kMaxDrops));
+}
+
+void CombatEffects::appendParticles(std::vector<ParticleInstance>& out) const {
+    for (const Spark& s : sparks_) {
+        const float t = std::clamp(s.life / s.maxLife, 0.0f, 1.0f);
+        out.push_back({.position = s.pos, .size = s.size * (0.6f + 0.4f * t), .color = s.color, .alpha = t,
+                       .kind = (float)ParticleKind::Firefly, .angle = 0, .phase = 0, .seed = 0.5f});
+    }
+}
+
+void CombatEffects::hit(const Vec3& feet, const Vec3& direction, int damage, bool killed, bool mine,
+                        Material material) {
     std::uniform_real_distribution<float> u(-1.0f, 1.0f);
     const Vec3 dir = length(direction) > 1e-3f ? normalize(direction) : Vec3{0, 0, 1};
     const Vec3 side{-dir.z, 0, dir.x};
@@ -46,11 +102,16 @@ void CombatEffects::hit(const Vec3& feet, const Vec3& direction, int damage, boo
             .yaw = u(rng_) * kPi,
             .life = kDropSeconds,
             .splat = false,
+            .color = debrisColor(material, u(rng_) * 0.5f + 0.5f),
         });
     }
     if (drops_.size() > kMaxDrops) drops_.erase(drops_.begin(), drops_.begin() + (ptrdiff_t)(drops_.size() - kMaxDrops));
 
-    if (!mine) return;
+    if (mine) number(feet, damage, killed);
+}
+
+void CombatEffects::number(const Vec3& feet, int damage, bool killed) {
+    std::uniform_real_distribution<float> u(-1.0f, 1.0f);
     numbers_.push_back({.pos = feet + Vec3{u(rng_) * 0.25f, 2.05f, u(rng_) * 0.25f}, .amount = damage,
                         .killing = killed, .mine = true});
     if (numbers_.size() > kMaxNumbers) numbers_.erase(numbers_.begin());
@@ -74,6 +135,12 @@ void CombatEffects::update(float dt) {
         }
     }
     std::erase_if(drops_, [](const Drop& d) { return d.life <= 0; });
+    for (Spark& s : sparks_) {
+        s.life -= dt;
+        s.vel.y -= kGravity * 0.6f * dt;
+        s.pos = s.pos + s.vel * dt;
+    }
+    std::erase_if(sparks_, [](const Spark& s) { return s.life <= 0; });
 
     for (Number& n : numbers_) n.age += dt;
     std::erase_if(numbers_, [](const Number& n) { return n.age >= kNumberSeconds; });
@@ -86,7 +153,9 @@ void CombatEffects::appendBlood(MeshData& mesh) const {
         // Flecken schrumpfen zum Ende hin und werden dabei dunkler (trocknen)
         const float fade = d.splat ? std::clamp(d.life / 1.5f, 0.0f, 1.0f) : 1.0f;
         if (fade <= 0) continue;
-        const Vec3 color = bloodColor(d.splat ? 0.75f : 1.0f);
+        // Blut dunkelt am Boden nach, Splitter behalten ihre Farbe
+        Vec3 color = d.color;
+        if (d.splat && d.color.x >= 8.0f && d.color.x < 9.0f) color = bloodColor(0.75f);
         // Fliegende Tropfen in Flugrichtung gestreckt, Flecken flach mit eigener Drehung
         const float yaw = d.splat ? d.yaw : std::atan2(d.vel.x, d.vel.z);
         const float c = std::cos(yaw), s = std::sin(yaw);

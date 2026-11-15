@@ -264,6 +264,8 @@ private:
     void   addTestTorches(); // --lights: Fackeln auf Pfählen in einem Raster um den Startpunkt
     void   applyEquipOption(); // --equip
     void   drawHud(const Camera& camera);
+    void   connectSwing(float stopSeconds, float kick);
+    Vec3   axeImpactPoint(float depth) const;
     void   drawChopTarget(float s);
     // Leben, Ausdauer und Schnellleiste unten in der Mitte; liefert die Oberkante (für Meldungen darüber)
     float  drawVitalsAndHotbar(float s);
@@ -451,6 +453,13 @@ private:
     std::map<uint8_t, int> lastHealth_;          // Leben aller Spieler im letzten Snapshot (für "besiegt")
     float               swingDuration_ = kChopInterval; // s, Dauer des laufenden Hiebs
     int                 swingVictim_ = -1;       // Spieler-ID, die der laufende Hieb treffen soll
+    // Treffer-Gefühl (Ich-Perspektive): beim Auftreffen hält die Axt kurz an (Hitstop), die Kamera ruckt in
+    // Schlagrichtung; Aufleuchten, Ton und Blut kommen im selben Moment (vorhergesagt, der Server bestätigt nur)
+    bool                swingConnected_ = false; // der laufende Hieb hat getroffen (Axt prallt ab)
+    float               hitStop_ = 0;            // s, so lange steht der Hieb noch still
+    float               viewKick_ = 0;           // 0..1, Kameraruck nach einem Treffer (klingt schnell ab)
+    int                 predictedVictim_ = -1;   // wie swingVictim_: zuletzt vorhergesagter Treffer
+    float               predictedAt_ = -100;     // time_ dazu
     MeshData            camps_;                  // Lagerbanner, werden jedes Frame zu dynamicObjects_ kopiert
     bool                npcsPaused_ = true;      // Debug-Schalter, anfangs an (online: Stand vom Server)
     bool                showCamera_ = true;      // F3: Kamera-Koordinaten oben links zeigen (vorerst immer an,

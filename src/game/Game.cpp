@@ -351,6 +351,7 @@ int Game::run(const GameOptions& options) {
             if (showAmbience_)
                 ambience_.build(camera.position, clock_, serverTime, wind_, treeFx_.motions(), particles_);
             else particles_.clear();
+            combatFx_.appendParticles(particles_); // Aufprall: Blitz und Funken
             appendOwnModel(firstPerson, dt); // zuletzt: die Axt vor der Kamera wirft keinen Schatten
             // Fackeln: Flammen (Teilchen) und Licht, aus der Serverzeit – bei allen gleich
             addTestTorches();
@@ -961,6 +962,7 @@ void Game::updatePlaying(float dt, double now) {
     }
     combatFx_.update(dt);
     shake_ = std::max(0.0f, shake_ - dt * 1.8f); // nach gut einer halben Sekunde ist es vorbei
+    viewKick_ = std::max(0.0f, viewKick_ - dt * 7.0f); // nach einer Siebtelsekunde
 
     // --attack: zum nächsten Gegner drehen, damit Kampftests ohne Maus treffen
     if (options_.autoAttack) {
@@ -1030,7 +1032,9 @@ void Game::updateChopping(float dt) {
     if (input.wasMouseClicked() && inGame && !buildMode_) chopHeld_ = true; // Klick, der die Maus erst einfängt, zählt nicht
     if (!input.isMouseDown() || !inGame) chopHeld_ = false;
 
-    if (swing_ >= 0) {
+    if (hitStop_ > 0) {
+        hitStop_ -= dt; // Hitstop: der Hieb steht kurz still (Ende verschiebt sich mit)
+    } else if (swing_ >= 0) {
         // Der Hieb läuft im Tempo der Ausrüstung: Treffer und Ende verschieben sich mit
         const float before = swing_, impact = kChopImpact * swingDuration_ / kChopInterval;
         swing_ += dt;
@@ -1242,10 +1246,16 @@ void Game::updateDefense(float dt) {
         case DefenseView::Event::Kind::Died: {
             // Eigener Treffer, wenn der Hieb gerade auf dieses Wesen ging (sonst ein Mitspieler)
             const bool mine = swingVictim_ == 1000 + (int)e.id;
-            const Vec3 from = player_.state().feet;
-            combatFx_.hit(e.at, Vec3{e.at.x - from.x, 0, e.at.z - from.z}, e.damage,
-                          e.kind == DefenseView::Event::Kind::Died, mine);
-            audio_.hit(at, false);
+            const bool died = e.kind == DefenseView::Event::Kind::Died;
+            if (predictedVictim_ == 1000 + (int)e.id && time_ - predictedAt_ < 1.0f) {
+                combatFx_.number(e.at, e.damage, died); // Blut, Ton und Aufleuchten kamen schon beim Auftreffen
+                predictedVictim_ = -1;
+            } else {
+                const Vec3 from = player_.state().feet;
+                combatFx_.hit(e.at, Vec3{e.at.x - from.x, 0, e.at.z - from.z}, e.damage, died, mine,
+                              CombatEffects::Material::Wood);
+                audio_.hit(at, false);
+            }
             if (e.kind == DefenseView::Event::Kind::Died) audio_.death(e.at, false);
             break;
         }
@@ -1305,7 +1315,13 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
         const bool me = p.id == ownId();
 
         // Treffer-Feedback (reine Optik, bei allen Clients gleich, weil alle dasselbe Leben sehen)
-        if (damage > 0) {
+        if (damage > 0 && !me && predictedVictim_ == (int)p.id && time_ - predictedAt_ < 1.0f) {
+            // eigener, schon beim Auftreffen gezeigter Treffer: nur noch die Zahl (und ggf. der Tod)
+            predictedVictim_ = -1;
+            const RemotePlayers::Shown* victim = remotes_.find(p.id);
+            combatFx_.number(victim ? victim->feet : p.state.feet, damage, p.health == 0);
+            if (died) audio_.death(victim ? victim->feet : p.state.feet, false);
+        } else if (damage > 0) {
             const bool mine = p.attacker == ownId();
             const RemotePlayers::Shown* shownVictim = me ? nullptr : remotes_.find(p.id);
             const Vec3 victimAt = me ? player_.state().feet : shownVictim ? shownVictim->feet : p.state.feet;
@@ -1598,6 +1614,7 @@ void Game::buildCamps() {
 
 void Game::startSwing() {
     swing_ = 0;
+    swingConnected_ = false;
     swingDuration_ = swingSeconds(inventory_.view().equipment());
     swingTarget_ = swingVictim_ = -1;
     audio_.swing(player_.state().feet, true, swingDuration_);
@@ -1632,19 +1649,78 @@ void Game::startSwing() {
     lastChopAt_ = now_;
 }
 
+// Wo man die Axt im Bild auftreffen sieht, in der Entfernung des Ziels (m, waagrecht bis zu seiner Oberfläche): die
+// Klinge liegt in der Trefferpose (kViewStruck in PlayerModel.cpp) knapp links unter der Bildmitte, im Kamerasystem
+// etwa in Richtung (-0,17; -0,35; 1 vorwärts). Blitz und Funken dort – sonst sitzen sie neben der Axt
+Vec3 Game::axeImpactPoint(float depth) const {
+    const Camera c = viewCamera();
+    const Vec3 forward = forwardFromYawPitch(c.yaw, c.pitch);
+    const Vec3 right{std::cos(c.yaw), 0, std::sin(c.yaw)};
+    const Vec3 up = cross(right, forward);
+    return c.position + (forward - right * 0.17f - up * 0.35f) * std::clamp(depth, 0.7f, 2.5f);
+}
+
+// Die Axt trifft etwas: kurz anhalten und die Kamera rucken lassen – gegen Figuren stärker als gegen Holz und Stein
+void Game::connectSwing(float stopSeconds, float kick) {
+    swingConnected_ = true;
+    hitStop_ = stopSeconds;
+    if (screenShake_) viewKick_ = std::max(viewKick_, kick);
+}
+
 void Game::onChopImpact() {
-    if (swingVictim_ >= 0) hitAt_ = time_; // Trefferzeichen am Fadenkreuz (den Schaden gibt es schon beim Ausholen)
+    if (swingVictim_ >= 0) {
+        // Treffer (den Schaden wertet der Server schon beim Ausholen aus): Optik jetzt, im Moment des Auftreffens –
+        // die Antwort des Servers kommt erst nach Ping und Interpolation und bringt nur noch die Schadenszahl
+        hitAt_ = time_; // Trefferzeichen am Fadenkreuz
+        connectSwing(0.07f, 1.0f);
+        Vec3 at;
+        bool known = false;
+        if (swingVictim_ >= 1000) {
+            if (const DefenseView::Shown* m = defense_.find((uint16_t)(swingVictim_ - 1000))) {
+                at = m->feet;
+                known = true;
+                defense_.predictHit(m->id);
+            }
+        } else if (const RemotePlayers::Shown* p = remotes_.find((uint8_t)swingVictim_)) {
+            at = p->feet;
+            known = true;
+            remotes_.startHurt(p->id);
+        }
+        if (known) {
+            const Vec3 from = player_.state().feet;
+            const Vec3 dir{at.x - from.x, 0, at.z - from.z};
+            // Waldwesen sind aus Holz und Moos: Splitter statt Blut. Zahl später (vom Server)
+            const auto material = swingVictim_ >= 1000 ? CombatEffects::Material::Wood : CombatEffects::Material::Blood;
+            combatFx_.hit(at, dir, 6, false, false, material);
+            combatFx_.impact(axeImpactPoint(length(dir) - 0.4f), dir, material, 0); // Blitz und Funken
+            audio_.hit(at + Vec3{0, 1.2f, 0}, false);
+            predictedVictim_ = swingVictim_;
+            predictedAt_ = time_;
+        }
+    }
     if (swingResource_ >= 0 && (size_t)swingResource_ < resources_.size()) { // Spitzhacke trifft Stein
         hitAt_ = time_;
+        connectSwing(0.05f, 0.6f);
+        {
+            const Vec3 rock = resources_[(size_t)swingResource_].pos, from = player_.state().feet;
+            const Vec3 dir{rock.x - from.x, 0, rock.z - from.z};
+            combatFx_.impact(axeImpactPoint(length(dir) - 0.6f), dir, CombatEffects::Material::Stone, 10);
+        }
         audio_.chopWood(resources_[(size_t)swingResource_].pos + Vec3{0, 0.6f, 0});
         swingResource_ = -1;
     }
     if (swingTarget_ < 0) return; // ins Leere
     const int tree = swingTarget_;
     const Tree& t = world_->trees()[(size_t)tree];
+    connectSwing(0.05f, 0.6f);
     const Vec3 feet = player_.state().feet;
     const float yaw = std::atan2(t.x - feet.x, -(t.z - feet.z)); // vom Spieler zum Baum
     treeFx_.hit(tree, yaw);
+    {
+        const Vec3 dir{std::sin(yaw), 0, -std::cos(yaw)};
+        const float depth = std::hypot(t.x - feet.x, t.z - feet.z) - t.trunkRadius * t.scale;
+        combatFx_.impact(axeImpactPoint(depth), dir, CombatEffects::Material::Wood, 5);
+    }
     audio_.chopWood(Vec3{t.x, t.y + 1.2f, t.z});
     if (mode_ == Mode::Online || !forest_.chop(*world_, tree, now_, yaw, player_.race())) return; // online: der Server
 
@@ -1847,6 +1923,10 @@ void Game::cycleVolume(int step) {
 }
 
 void Game::applyShake(Camera& camera) const {
+    // Kameraruck nach einem eigenen Treffer: kurz nach links unten, mit dem Schwung der Axt (Bogenmaß)
+    const float kick = viewKick_ * viewKick_;
+    camera.pitch -= kick * 0.035f;
+    camera.yaw -= kick * 0.018f;
     if (shake_ <= 0) return;
     // Stärke wächst mit dem Quadrat: kleine Werte kaum spürbar, große deutlich. Mehrere unrunde Frequenzen
     // statt Zufall, damit es ruhig zittert statt zu springen.

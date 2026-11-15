@@ -1117,7 +1117,10 @@ void Game::drawCrafting(float s) {
 // Die eigene Figur sieht man nur in der Charakteransicht (sonst steckt die Kamera im Kopf)
 void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
     ownAnimation_.update(player_.state(), frameTime);
-    ownAnimation_.chop = swing_; // der Hieb kommt aus der Spiellogik (updateChopping)
+    // Der Hieb kommt aus der Spiellogik (updateChopping), umgerechnet ins Grundtempo der Animation (kChopInterval) –
+    // so trifft die Axt im Bild genau dann, wenn onChopImpact feuert
+    ownAnimation_.chop = swing_ < 0 ? -1.0f : swing_ * kChopInterval / swingDuration_;
+    ownAnimation_.chopConnected = swingConnected_;
     shadowIndices_ = SIZE_MAX;
 
     const uint8_t color = ownColorIndex();
