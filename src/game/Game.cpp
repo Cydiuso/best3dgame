@@ -86,18 +86,27 @@ bool parseSeed(std::string_view text, uint32_t& seed) {
 } // namespace
 
 namespace {
-// Nächster Wert einer Auswahlliste in Richtung step (+1/-1), an den Enden ringsum; unbekannter Wert -> erster
+// Nächster Wert einer Auswahlliste (aufsteigend) in Richtung step (+1/-1); an den Enden bleibt er stehen (die Punkte
+// unter der Auswahl zeigen das Ende); unbekannter Wert -> erster
 template <typename T>
 T stepIn(T value, const std::vector<T>& list, int step) {
     const int n = (int)list.size();
     for (int i = 0; i < n; ++i)
-        if (list[(size_t)i] == value) return list[(size_t)(((i + step) % n + n) % n)];
+        if (list[(size_t)i] == value) return list[(size_t)std::clamp(i + step, 0, n - 1)];
     return list.front();
 }
 template <typename T>
-T stepIn(T value, std::initializer_list<T> list, int step) {
-    return stepIn(value, std::vector<T>(list), step);
+Game::Steps positionIn(T value, const std::vector<T>& list) {
+    const auto it = std::ranges::find(list, value);
+    return {it == list.end() ? -1 : (int)(it - list.begin()), (int)list.size()};
 }
+
+// Stufen der Optionen, aufsteigend (links = weniger, rechts = mehr)
+const std::vector<Reflections>  kReflectionSteps = {Reflections::Off, Reflections::Simple, Reflections::High};
+const std::vector<CloudQuality> kCloudSteps = {CloudQuality::Low, CloudQuality::Medium, CloudQuality::High};
+const std::vector<LightShafts>  kShaftSteps = {LightShafts::Off, LightShafts::Simple, LightShafts::High};
+const std::vector<DisplayMode>  kDisplaySteps = {DisplayMode::Windowed, DisplayMode::Borderless, DisplayMode::Fullscreen};
+const std::vector<int>          kBackgroundFpsSteps = {10, 30, 60, 0}; // 0 = wie Max. FPS
 } // namespace
 
 int Game::run(const GameOptions& options) {
@@ -1422,12 +1431,31 @@ void Game::saveSettings() const {
         << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\nuiscale=" << uiScalePercent_ << "\n";
 }
 
-void Game::cycleMsaa(int step) {
+std::vector<int> Game::msaaSteps() const {
     std::vector<int> counts;
     for (int n : {1, 2, 4})
         if (n <= renderer_.maxMsaaSamples()) counts.push_back(n);
-    msaa_ = renderer_.setMsaaSamples(stepIn(msaa_, counts, step));
+    return counts;
+}
+
+void Game::cycleMsaa(int step) {
+    msaa_ = renderer_.setMsaaSamples(stepIn(msaa_, msaaSteps(), step));
     saveSettings();
+}
+
+Game::Steps Game::optionSteps(Option option) const {
+    switch (option) {
+    case Option::Msaa: return positionIn(msaa_, msaaSteps());
+    case Option::Shadows: return positionIn(shadows_, shadowSteps());
+    case Option::Reflections: return positionIn(reflections_, kReflectionSteps);
+    case Option::Clouds: return positionIn(cloudQuality_, kCloudSteps);
+    case Option::Shafts: return positionIn(shafts_, kShaftSteps);
+    case Option::Display: return positionIn(displayMode_, kDisplaySteps);
+    case Option::BackgroundFps: return positionIn(backgroundFps_, kBackgroundFpsSteps);
+    case Option::UiScale: return {(uiScalePercent_ - kMinUiScale) / 10, (kMaxUiScale - kMinUiScale) / 10 + 1};
+    case Option::Volume: return {volume_ / 10, 11};
+    }
+    return {};
 }
 
 void Game::chooseRace(Race race) {
@@ -1495,25 +1523,25 @@ void Game::chooseFaction(Faction faction) {
 }
 
 void Game::cycleReflections(int step) {
-    reflections_ = stepIn(reflections_, {Reflections::High, Reflections::Simple, Reflections::Off}, step);
+    reflections_ = stepIn(reflections_, kReflectionSteps, step);
     renderer_.setReflections(reflections_);
     saveSettings();
 }
 
 void Game::cycleCloudQuality(int step) {
-    cloudQuality_ = stepIn(cloudQuality_, {CloudQuality::Low, CloudQuality::Medium, CloudQuality::High}, step);
+    cloudQuality_ = stepIn(cloudQuality_, kCloudSteps, step);
     renderer_.setCloudQuality(cloudQuality_);
     saveSettings();
 }
 
 void Game::cycleLightShafts(int step) {
-    shafts_ = stepIn(shafts_, {LightShafts::Off, LightShafts::Simple, LightShafts::High}, step);
+    shafts_ = stepIn(shafts_, kShaftSteps, step);
     renderer_.setLightShafts(shafts_);
     saveSettings();
 }
 
 void Game::cycleDisplayMode(int step) {
-    displayMode_ = stepIn(displayMode_, {DisplayMode::Windowed, DisplayMode::Borderless, DisplayMode::Fullscreen}, step);
+    displayMode_ = stepIn(displayMode_, kDisplaySteps, step);
     window_.setDisplayMode(displayMode_);
     saveSettings();
 }
@@ -1538,7 +1566,7 @@ void Game::setMaxFps(int fps) {
 }
 
 void Game::cycleBackgroundFps(int step) {
-    backgroundFps_ = stepIn(backgroundFps_, {10, 30, 60, 0}, step);
+    backgroundFps_ = stepIn(backgroundFps_, kBackgroundFpsSteps, step);
     saveSettings();
 }
 
@@ -1583,7 +1611,7 @@ void Game::runUiScript(int frame) {
         if (const Ui::WidgetInfo* w = find()) {
             const float y = w->y + w->h * 0.5f;
             if (verb == "click") click(w->x + w->w * 0.5f, y);
-            else if (verb == "next") click(w->x + w->w - 4.0f, y);
+            else if (verb == "next") click(w->x + w->w - w->h * 0.45f, y); // Mitte des ">"-Knopfs
             else if (w->backX >= 0) click(w->backX, y);
             else logInfo("UI-Skript: \"{}\" hat keinen Pfeil zurück", arg);
         }
@@ -1652,11 +1680,14 @@ std::string Game::reflectionsValue() const {
     }
 }
 
-void Game::cycleShadows(int step) {
-    std::vector<ShadowMode> modes;
+std::vector<ShadowMode> Game::shadowSteps() const {
+    std::vector<ShadowMode> modes{ShadowMode::Off, ShadowMode::Map};
     if (renderer_.rayShadowsAvailable()) modes.push_back(ShadowMode::Ray);
-    modes.insert(modes.end(), {ShadowMode::Map, ShadowMode::Off});
-    shadows_ = renderer_.setShadowMode(stepIn(shadows_, modes, step));
+    return modes;
+}
+
+void Game::cycleShadows(int step) {
+    shadows_ = renderer_.setShadowMode(stepIn(shadows_, shadowSteps(), step));
     saveSettings();
 }
 

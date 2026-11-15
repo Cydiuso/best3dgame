@@ -273,9 +273,9 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 Writer w(MessageType::Welcome);
                 w.u8(m.playerId);
                 w.u32(m.worldSeed);
-                for (uint8_t v : {m.world.mountains, m.world.water, m.world.trees, m.world.weather, m.world.day,
-                                  m.world.night})
-                    w.u8(v);
+                for (uint8_t v : {m.world.mountains, m.world.water, m.world.trees, m.world.weather}) w.u8(v);
+                w.u16(m.world.dayMinutes);
+                w.u16(m.world.nightMinutes);
                 w.u32(m.serverTick);
                 w.u8(m.maxPlayers);
                 w.str(m.serverName, 64);
@@ -300,8 +300,8 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u8(m.clock.cirrus < 0 ? 255 : (uint8_t)std::lround(std::min(m.clock.cirrus, 1.0f) * 254.0f));
                 w.u8(m.clock.wind < 0 ? 255 : (uint8_t)std::lround(std::min(m.clock.wind, 1.0f) * 254.0f));
                 w.u8(m.clock.weather);
-                w.u8(m.clock.day);
-                w.u8(m.clock.night);
+                w.u16(m.clock.dayMinutes);
+                w.u16(m.clock.nightMinutes);
                 w.f32((float)m.clock.cloudX);
                 w.f32((float)m.clock.cloudZ);
                 size_t count = std::min<size_t>(m.players.size(), kMaxPlayers);
@@ -380,9 +380,9 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         WelcomeMsg m;
         m.playerId = r.u8();
         m.worldSeed = r.u32();
-        for (uint8_t* v : {&m.world.mountains, &m.world.water, &m.world.trees, &m.world.weather, &m.world.day,
-                           &m.world.night})
-            *v = r.u8();
+        for (uint8_t* v : {&m.world.mountains, &m.world.water, &m.world.trees, &m.world.weather}) *v = r.u8();
+        m.world.dayMinutes = r.u16();
+        m.world.nightMinutes = r.u16();
         m.world.clamp();
         m.serverTick = r.u32();
         m.maxPlayers = r.u8();
@@ -411,8 +411,8 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.clock.wind = wind == 255 ? -1.0f : (float)wind / 254.0f;
         WorldSettings world; // nur die Uhr-Teile: Wetterart, Tages- und Nachtlänge
         world.weather = r.u8();
-        world.day = r.u8();
-        world.night = r.u8();
+        world.dayMinutes = r.u16();
+        world.nightMinutes = r.u16();
         world.clamp();
         m.clock.setWorld(world);
         m.clock.time = std::clamp(time, 0.0f, m.clock.cycleSeconds()); // auch NaN fällt so auf einen gültigen Wert

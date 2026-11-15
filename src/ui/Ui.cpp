@@ -16,8 +16,24 @@ constexpr uint32_t kField = 0x0B0907F0;
 constexpr uint32_t kFieldBorder = 0x5A4A38FF;
 constexpr uint32_t kFieldBorderFocus = 0xD9A85AFF;
 constexpr uint32_t kRowHot = 0xFFE6B414;      // Hervorhebung von Menüeinträgen und Zeilen (warmes Licht)
+constexpr uint32_t kStepDot = 0x8C7A62FF;     // Stufen-Punkte, die nicht gewählt sind (auch auf hervorgehobener Zeile sichtbar)
+constexpr uint32_t kArrowBox = 0x7A6650FF;    // Rand der Pfeil-Knöpfe
 constexpr uint32_t kCard = 0x1C1712E0;
 constexpr uint32_t kCardSelected = 0x3A2A18F0; // warm getönt, passend zur Akzentfarbe
+} // namespace
+
+namespace {
+// Wert auf maxWidth Pixel kürzen (fett), dann mit "..." enden lassen
+std::string fitValue(std::string_view value, float maxWidth, float s) {
+    std::string text(value);
+    if (Overlay::textWidth(text, s, FontStyle::Bold) <= maxWidth) return text;
+    while (!text.empty() && Overlay::textWidth(text + "...", s, FontStyle::Bold) > maxWidth) {
+        // letztes UTF-8-Zeichen entfernen (Folgebytes 10xxxxxx mitnehmen)
+        while (!text.empty() && ((unsigned char)text.back() & 0xC0) == 0x80) text.pop_back();
+        if (!text.empty()) text.pop_back();
+    }
+    return text + "...";
+}
 } // namespace
 
 void Ui::begin(Overlay& overlay, const Input& input, const Window& window, float scale, float time) {
@@ -120,7 +136,103 @@ bool Ui::tab(std::string_view label, float x, float y, float w, float h, bool se
     return report(index, hot, clicked || (focus_ == index && enter_));
 }
 
-int Ui::choice(std::string_view label, std::string_view value, float x, float y, float w, float h) {
+int Ui::choice(std::string_view label, std::string_view value, float x, float y, float w, float h, int position,
+               int count) {
+    const int index = count_++;
+    const bool clicked = takeFocusAndClick(index, x, y, w, h);
+    const bool focused = keyboardFocus(index);
+    const bool hot = focused || hovered(x, y, w, h);
+    const bool steps = count > 1 && position >= 0;
+    // Mit Stufenanzeige steht der Text etwas höher, darunter die Punkte
+    const float s = scale_, textY = y + (h - Overlay::lineHeight(s)) * 0.5f - (steps ? 3 * s : 0);
+
+    overlay_->rect(x, y, w, h, kField);
+    if (hot) overlay_->rect(x, y, w, h, kRowHot);
+    overlay_->outline(x, y, w, h, std::max(1.0f, s), focused ? kFieldBorderFocus : kFieldBorder);
+    overlay_->text(x + 12 * s, textY, label, hot ? UiColor::kText : UiColor::kTextDim, s);
+
+    // Rechts der Wert zwischen zwei Pfeil-Knöpfen "<" (zurück) und ">" (vor). Die Knöpfe sind eigene Flächen: unter
+    // der Maus heller, gedrückt gefüllt, nach dem Schalten (auch per Taste) blitzt der benutzte kurz auf – so sieht man,
+    // wohin man klickt. Ein Klick auf den Rest der Zeile schaltet weiter wie ">".
+    // Die Knöpfe stehen an festen Stellen (feste Breite für den Wert, nur von der Zeilenbreite abhängig): untereinander
+    // liegende Zeilen bilden ein Raster, und die Pfeile springen nicht, wenn der Wert länger oder kürzer wird
+    const float arrowW = Overlay::textWidth(">", s, FontStyle::Bold);
+    const float pad = 4 * s, boxW = arrowW + 18 * s, boxH = h - 2 * pad;
+    const float rightBoxX = x + w - pad - boxW;
+    // Platz für den Wert zwischen den Knöpfen; nur wenn die Beschriftung sonst hineinragt (schmale Leisten) schmaler
+    const float labelRoom = w - 12 * s - Overlay::textWidth(label, s) - 10 * s - 2 * boxW - pad;
+    const float areaW = std::max(std::min(std::clamp(w * 0.4f - 18 * s, 80 * s, 190 * s), labelRoom), 50 * s);
+    const float leftBoxX = rightBoxX - areaW - boxW;
+    const std::string shown = fitValue(value, areaW - 8 * s, s);    // zu lang: gekürzt
+    const float valueW = Overlay::textWidth(shown, s, FontStyle::Bold);
+    const float valueRight = leftBoxX + boxW + (areaW + valueW) * 0.5f; // mittig zwischen den Knöpfen
+    const float boxY = y + pad;
+    const float mx = input_->mouseX(), my = input_->mouseY();
+    auto inside = [&](float bx) { return mx >= bx && mx < bx + boxW && my >= boxY && my < boxY + boxH; };
+    const bool overLeft = hovered(x, y, w, h) && inside(leftBoxX);
+    const bool overRight = hovered(x, y, w, h) && inside(rightBoxX);
+    const bool flashing = flashIndex_ == index && time_ < flashUntil_;
+    auto arrowButton = [&](float bx, const char* glyph, bool over, int side) {
+        const bool lit = flashing && flashSide_ == side;
+        const bool pressed = over && input_->isMouseDown();
+        uint32_t fill = 0, ink = hot ? UiColor::kText : UiColor::kTextDim;
+        if (pressed || lit) {
+            fill = UiColor::kAccent;
+            ink = 0x16110CFF; // dunkel auf Akzent
+        } else if (over) {
+            fill = kButtonHot;
+            ink = UiColor::kAccent;
+        }
+        if (fill) overlay_->rect(bx, boxY, boxW, boxH, fill);
+        overlay_->outline(bx, boxY, boxW, boxH, std::max(1.0f, s), over || lit ? kFieldBorderFocus : kArrowBox);
+        overlay_->text(bx + (boxW - arrowW) * 0.5f, textY, glyph, ink, s, true, FontStyle::Bold);
+    };
+    arrowButton(leftBoxX, "<", overLeft, -1);
+    arrowButton(rightBoxX, ">", overRight, 1);
+    overlay_->text(valueRight - valueW, textY, shown, UiColor::kText, s, true, FontStyle::Bold);
+    record(label, value, x, y, w, h, leftBoxX + boxW * 0.5f);
+
+    if (steps) {
+        // Unter dem Wert: ein Punkt je Stufe (die aktuelle hell und größer) – so sieht man sofort, ob es noch
+        // höher oder tiefer geht. Bei mehr als 12 Stufen ein schmaler Balken mit Marke statt der Punkte.
+        const float centerX = valueRight - valueW * 0.5f, dotY = y + h - 8 * s;
+        const int at = std::min(position, count - 1);
+        if (count <= 12) {
+            const float gap = 7 * s, dot = std::max(2.0f, 3 * s);
+            const float startX = centerX - gap * (float)(count - 1) * 0.5f;
+            for (int i = 0; i < count; ++i) {
+                const float d = i == at ? dot * 1.6f : dot;
+                overlay_->rect(startX + gap * (float)i - d * 0.5f, dotY - d * 0.5f, d, d,
+                               i == at ? UiColor::kAccent : kStepDot);
+            }
+        } else {
+            const float barW = std::max(valueW, 44 * s), lineH = std::max(1.0f, 2 * s);
+            const float barX = centerX - barW * 0.5f, t = (float)at / (float)(count - 1);
+            overlay_->rect(barX, dotY - lineH * 0.5f, barW, lineH, kStepDot);
+            const float mark = std::max(2.0f, 4 * s);
+            overlay_->rect(barX + barW * t - mark * 0.5f, dotY - mark * 0.5f, mark, mark, UiColor::kAccent);
+        }
+    }
+
+    int step = 0;
+    if (clicked) {
+        // Zurück nur über dem "<"-Knopf (etwas großzügiger: bis an den Wert heran), sonst vor
+        step = mx >= leftBoxX - 4 * s && mx < leftBoxX + boxW + 4 * s && my >= y && my < y + h ? -1 : 1;
+    } else if (focus_ == index && enter_) { // Enter auch ohne sichtbaren Fokus
+        step = 1;
+    } else if (focused && sideways_ != 0) {
+        step = sideways_;
+    }
+    if (step != 0) { // benutzten Pfeil kurz aufleuchten lassen
+        flashIndex_ = index;
+        flashSide_ = step;
+        flashUntil_ = time_ + 0.15f;
+    }
+    report(index, hot, step != 0);
+    return step;
+}
+
+bool Ui::checkbox(std::string_view label, bool checked, float x, float y, float w, float h, std::string_view note) {
     const int index = count_++;
     const bool clicked = takeFocusAndClick(index, x, y, w, h);
     const bool focused = keyboardFocus(index);
@@ -131,33 +243,35 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
     if (hot) overlay_->rect(x, y, w, h, kRowHot);
     overlay_->outline(x, y, w, h, std::max(1.0f, s), focused ? kFieldBorderFocus : kFieldBorder);
     overlay_->text(x + 12 * s, textY, label, hot ? UiColor::kText : UiColor::kTextDim, s);
-    // Wert rechts mit Pfeilen: "<" schaltet zurück, alles andere vor
-    const float arrowW = Overlay::textWidth(">", s, FontStyle::Bold);
-    const float valueRight = x + w - 10 * s - arrowW - 10 * s;
-    const float valueW = Overlay::textWidth(value, s, FontStyle::Bold);
-    const float leftArrowX = valueRight - valueW - 10 * s - arrowW;
-    overlay_->text(valueRight - valueW, textY, value, UiColor::kText, s, true, FontStyle::Bold);
-    const uint32_t arrow = hot ? UiColor::kAccent : UiColor::kTextDim;
-    overlay_->text(leftArrowX, textY, "<", arrow, s, true, FontStyle::Bold);
-    record(label, value, x, y, w, h, leftArrowX + arrowW * 0.5f);
-    overlay_->text(x + w - 10 * s - arrowW, textY, ">", arrow, s, true, FontStyle::Bold);
 
-    int step = 0;
-    if (clicked) {
-        // Zurück: vom Bereich links neben "<" (etwas großzügiger als das Zeichen) bis zum Wert
-        const float mx = input_->mouseX();
-        step = mx >= leftArrowX - 14 * s && mx < valueRight - valueW ? -1 : 1;
-    } else if (focus_ == index && enter_) { // Enter auch ohne sichtbaren Fokus
-        step = 1;
-    } else if (focused && sideways_ != 0) {
-        step = sideways_;
+    // Kästchen rechts, quadratisch; angehakt mit gefülltem Kern in Akzentfarbe. Unter der Maus heller Rand, gedrückt
+    // und kurz nach dem Umschalten gefüllt (wie die Pfeile der Auswahlzeilen)
+    const float box = std::min(h - 12 * s, 18 * s), boxX = x + w - 10 * s - box, boxY = y + (h - box) * 0.5f;
+    const bool pressed = hovered(x, y, w, h) && input_->isMouseDown();
+    const bool lit = flashIndex_ == index && time_ < flashUntil_;
+    overlay_->rect(boxX, boxY, box, box, pressed || lit ? kButtonHot : kField);
+    overlay_->outline(boxX, boxY, box, box, std::max(1.0f, 1.5f * s), hot ? kFieldBorderFocus : kArrowBox);
+    if (checked) {
+        const float inset = std::max(2.0f, 4 * s);
+        overlay_->rect(boxX + inset, boxY + inset, box - 2 * inset, box - 2 * inset, UiColor::kAccent);
     }
-    report(index, hot, step != 0);
-    return step;
+    if (!note.empty()) {
+        const float noteW = Overlay::textWidth(note, s);
+        overlay_->text(boxX - 10 * s - noteW, textY, note, UiColor::kTextDim, s);
+    }
+    record(label, checked ? "an" : "aus", x, y, w, h);
+
+    const bool toggled = clicked || (focus_ == index && enter_) || (focused && sideways_ != 0);
+    if (toggled) {
+        flashIndex_ = index;
+        flashUntil_ = time_ + 0.15f;
+    }
+    report(index, hot, toggled);
+    return toggled;
 }
 
 bool Ui::slider(std::string_view label, float& value, float min, float max, std::string_view valueText, float x,
-                float y, float w, float h) {
+                float y, float w, float h, float step) {
     const int index = count_++;
     record(label, valueText, x, y, w, h);
     const float s = scale_, textY = y + 3 * s;
@@ -168,11 +282,17 @@ bool Ui::slider(std::string_view label, float& value, float min, float max, std:
     bool changed = false;
     if (dragging_ == index) {
         const float t = std::clamp((input_->mouseX() - trackX) / trackW, 0.0f, 1.0f);
-        const float next = min + t * (max - min);
+        float next = min + t * (max - min);
+        if (step > 0) next = std::clamp(min + std::round((next - min) / step) * step, min, max);
         changed = next != value;
         value = next;
     }
     const bool focused = keyboardFocus(index);
+    if (focused && step > 0 && sideways_ != 0) { // Pfeiltasten: einen Schritt weiter
+        const float next = std::clamp(value + step * (float)sideways_, min, max);
+        changed = next != value;
+        value = next;
+    }
     const bool hot = focused || dragging_ == index || hovered(x, y, w, h);
 
     overlay_->rect(x, y, w, h, kField);

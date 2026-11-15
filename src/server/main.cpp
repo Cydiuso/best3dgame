@@ -68,13 +68,13 @@ void printUsage() {
     logInfo("  --world        Welt laden oder anlegen: Name (unter {}) oder Pfad (Standard \"{}\")",
             pathToUtf8(worldsDir()), kDefaultWorld);
     logInfo("  --seed         Seed für eine neue Welt (Standard {})", kDefaultSeed);
-    logInfo("  Einstellungen einer neuen Welt, je Stufe 0..3 (Standard in Klammern):");
+    logInfo("  Einstellungen einer neuen Welt, Stufe 0..3 bzw. Minuten (Standard in Klammern):");
     logInfo("  --mountains    Berge: Hügelland, Mittelgebirge, (Gebirge), Hochgebirge");
     logInfo("  --water        Wasser: kleiner Teich, (Teich), großer Teich, See");
     logInfo("  --trees        Wald: licht, (normal), dicht, Urwald");
     logInfo("  --weather      Wetter: (wechselhaft), meist sonnig, meist trüb, stürmisch");
-    logInfo("  --day          Tageslänge: 10, (15), 30, 60 min");
-    logInfo("  --night        Nachtlänge: 2, (5), 10, 15 min");
+    logInfo("  --day MIN      Tageslänge in Minuten, 5..720 in 5er-Schritten (15)");
+    logInfo("  --night MIN    Nachtlänge in Minuten, ebenso (5)");
     logInfo("  --port         UDP-Port (Standard {})", kDefaultPort);
     logInfo("  --max-players  1..{} (Standard 16)", kMaxPlayers);
     logInfo("  --name         Name des Servers");
@@ -111,7 +111,7 @@ int main() {
     bool settingsGiven = false;
     const std::pair<const char*, uint8_t*> settingOptions[] = {
         {"--mountains", &settings.mountains}, {"--water", &settings.water}, {"--trees", &settings.trees},
-        {"--weather", &settings.weather},     {"--day", &settings.day},     {"--night", &settings.night}};
+        {"--weather", &settings.weather}};
     const std::vector<std::string> args = utf8Arguments();
     const int argc = (int)args.size();
     auto arg = [&](int i) { return i < argc ? args[i].c_str() : ""; };
@@ -140,6 +140,16 @@ int main() {
                 return 1;
             }
             *o->second = (uint8_t)level;
+            settingsGiven = true;
+        } else if (strcmp(a, "--day") == 0 || strcmp(a, "--night") == 0) {
+            const int minutes = atoi(arg(++i));
+            if (minutes < WorldSettings::kMinMinutes || minutes > WorldSettings::kMaxMinutes ||
+                minutes % WorldSettings::kMinuteStep != 0) {
+                logInfo("{} braucht Minuten von {} bis {} in {}er-Schritten.", a, WorldSettings::kMinMinutes,
+                        WorldSettings::kMaxMinutes, WorldSettings::kMinuteStep);
+                return 1;
+            }
+            (strcmp(a, "--day") == 0 ? settings.dayMinutes : settings.nightMinutes) = (uint16_t)minutes;
             settingsGiven = true;
         } else if (strcmp(a, "--max-players") == 0) {
             config.maxPlayers = atoi(arg(++i));

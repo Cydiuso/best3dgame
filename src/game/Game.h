@@ -249,15 +249,25 @@ private:
     void   drawPlayerList();
     void   drawNotices(float bottom); // Meldungen links, die unterste endet über bottom
 
-    void cycleMsaa(int step = 1); // Kantenglättung: aus -> 2x -> 4x -> aus (soweit die GPU es kann)
+    // Stufe einer Option für die Punkte unter der Auswahlzeile (Ui::choice): index von count, aufsteigend
+public:
+    struct Steps {
+        int index = -1, count = 0;
+    };
+private:
+    enum class Option { Msaa, Shadows, Reflections, Clouds, Shafts, Display, BackgroundFps, UiScale, Volume };
+    Steps optionSteps(Option option) const;
+    std::vector<int>        msaaSteps() const;   // 1, 2, 4 (soweit die GPU es kann)
+    std::vector<ShadowMode> shadowSteps() const; // aus, Shadow Maps, Raytracing (falls die GPU es kann)
+    void cycleMsaa(int step = 1); // Kantenglättung: aus -> 2x -> 4x (soweit die GPU es kann)
     std::string msaaValue() const;
-    void cycleShadows(int step = 1); // Schatten: Raytracing (falls die GPU es kann) -> Shadow Maps -> aus
+    void cycleShadows(int step = 1); // Schatten: aus -> Shadow Maps -> Raytracing (falls die GPU es kann)
     std::string shadowsValue() const;
-    void cycleReflections(int step = 1); // Wasserspiegelung: hoch -> einfach -> aus -> hoch
+    void cycleReflections(int step = 1); // Wasserspiegelung: aus -> einfach -> hoch
     std::string reflectionsValue() const;
-    void cycleCloudQuality(int step = 1); // Wolken: mittel -> hoch -> niedrig -> mittel
+    void cycleCloudQuality(int step = 1); // Wolken: niedrig -> mittel -> hoch
     std::string cloudQualityValue() const;
-    void cycleLightShafts(int step = 1); // Lichtstrahlen: einfach -> hoch -> aus -> einfach
+    void cycleLightShafts(int step = 1); // Lichtstrahlen: aus -> einfach -> hoch
     // Anzeige: Fenster -> randlos -> Vollbild; VSync; Bildrate-Grenzen (im Vordergrund und ohne Fokus)
     void        cycleDisplayMode(int step = 1);
     std::string displayModeValue() const;
@@ -277,7 +287,7 @@ private:
     void chooseRace(Race race); // Rasse für neue Charaktere
     void chooseFaction(Faction faction);
     void toggleScreenShake();
-    void cycleVolume(int step = 1); // Lautstärke in Zehnerschritten, nach 100 % wieder 0
+    void cycleVolume(int step = 1); // Lautstärke in Zehnerschritten 0..100 %
 
     void loadSettings();
     void saveSettings() const;

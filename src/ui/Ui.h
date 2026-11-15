@@ -51,16 +51,24 @@ public:
     // Eintrag im Hauptmenü: großer, linksbündiger Text ohne Kasten; selected = diese Seite ist offen
     bool menuItem(std::string_view label, float x, float y, float w, float h, bool selected);
     // Einstellung als Zeile "Bezeichnung ....... < Wert >"; Klick oder Enter schaltet weiter
-    // Auswahl mit Pfeilen: liefert -1 (Klick auf "<" bzw. Taste links), +1 (Klick sonst, Enter, Taste rechts), 0 nichts
-    int  choice(std::string_view label, std::string_view value, float x, float y, float w, float h);
+    // Auswahl mit Pfeilen: liefert -1 (Klick auf "<" bzw. Taste links), +1 (Klick sonst, Enter, Taste rechts), 0 nichts.
+    // position/count: Stufe 0..count-1 von count (aufsteigend) – dann zeigen Punkte unter dem Wert, wo man steht und
+    // wie viele Stufen es gibt (bei vielen ein Balken)
+    int  choice(std::string_view label, std::string_view value, float x, float y, float w, float h, int position = -1,
+                int count = 0);
+    // An/Aus als Zeile "Bezeichnung ......... [x]": Kästchen rechts (an der Stelle des ">" einer Auswahlzeile).
+    // Klick auf die Zeile, Enter oder Pfeiltaste schaltet um; liefert true, wenn umgeschaltet wurde.
+    // note: kleiner Zusatz links neben dem Kästchen (z. B. eine Anzahl), leer = keiner
+    bool checkbox(std::string_view label, bool checked, float x, float y, float w, float h, std::string_view note = {});
     // Reiter einer Seite (nebeneinander): ausgewählt in Akzentfarbe mit Strich darunter
     bool tab(std::string_view label, float x, float y, float w, float h, bool selected);
     // Auswählbare Karte (Inhalt zeichnet der Aufrufer danach hinein); selected = gerade gewählt
     bool card(float x, float y, float w, float h, bool selected);
     // Schieberegler: oben Name links und Wert (valueText) rechts, darunter die Schiene; h für zwei Zeilen wählen.
     // Ziehen mit der Maus ändert value (min..max); liefert true, solange sich der Wert dabei ändert.
+    // step > 0: Wert rastet in diesen Schritten ein, Pfeiltasten (mit Fokus) schieben um einen Schritt
     bool slider(std::string_view label, float& value, float min, float max, std::string_view valueText, float x,
-                float y, float w, float h);
+                float y, float w, float h, float step = 0);
     // Liefert true, wenn im Feld Enter gedrückt wurde. labelWidth > 0: feste Breite der Beschriftung (Pixel),
     // damit untereinander stehende Felder bündig beginnen
     bool textField(std::string_view label, std::string& value, size_t maxBytes, float x, float y, float w, float h,
@@ -99,4 +107,7 @@ private:
     int           hot_ = -1, lastHot_ = -1; // hervorgehobenes Element in diesem bzw. im letzten Frame
     int           clicks_ = 0, hovers_ = 0;
     float         lastMouseX_ = -1, lastMouseY_ = -1;
+    // Auswahlzeile, deren Pfeil gerade aufleuchtet (nach dem Schalten): Element, Seite -1/+1, bis time_
+    int           flashIndex_ = -1, flashSide_ = 0;
+    float         flashUntil_ = 0;
 };

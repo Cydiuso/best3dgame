@@ -6,21 +6,23 @@ import { postJson, sendCommand } from '../api.js';
 
 const kNewWorld = '__neu__';
 
-// Einstellungen einer neuen Welt (WorldSettings in src/world/WorldSettings.h, Server-Optionen --mountains ...); je Stufe
-// 0..3, Standard wie die bisherige Welt. Gleiche Liste in server.mjs (kWorldSettings) zum Prüfen.
+// Einstellungen einer neuen Welt (WorldSettings in src/world/WorldSettings.h, Server-Optionen --mountains ...): Stufen
+// 0..3 bzw. Minuten (Tag, Nacht: 5..720 in 5er-Schritten), Standard wie die bisherige Welt. Gleiche Liste in server.mjs
+// (kWorldSettings) zum Prüfen.
 const kWorldSettings = [
     { key: 'mountains', label: 'Berge', levels: ['Hügelland', 'Mittelgebirge', 'Gebirge', 'Hochgebirge'], standard: 2 },
     { key: 'water', label: 'Wasser', levels: ['Kleiner Teich', 'Teich', 'Großer Teich', 'See'], standard: 1 },
     { key: 'trees', label: 'Wald', levels: ['Licht', 'Normal', 'Dicht', 'Urwald'], standard: 1 },
     { key: 'weather', label: 'Wetter', levels: ['Wechselhaft', 'Meist sonnig', 'Meist trüb', 'Stürmisch'], standard: 0 },
-    { key: 'day', label: 'Tag', levels: ['10 min', '15 min', '30 min', '60 min'], standard: 1 },
-    { key: 'night', label: 'Nacht', levels: ['2 min', '5 min', '10 min', '15 min'], standard: 1 },
+    { key: 'day', label: 'Tag (min)', minutes: true, standard: 15 },
+    { key: 'night', label: 'Nacht (min)', minutes: true, standard: 5 },
 ];
 const settingOf = (form, s) => form.settings?.[s.key] ?? s.standard;
+const valueName = (s, v) => (s.minutes ? `${v} min` : s.levels[v]);
 // "Gebirge · Teich · Wald Normal · ..." für die Beschreibung einer vorhandenen Welt
 const describeSettings = (settings) =>
     kWorldSettings.map((s) => (s.key === 'trees' ? 'Wald ' : s.key === 'day' ? 'Tag ' : s.key === 'night' ? 'Nacht ' : '') +
-        s.levels[settings?.[s.key] ?? s.standard]).join(' · ');
+        valueName(s, settings?.[s.key] ?? s.standard)).join(' · ');
 
 // So würde der Server aufgerufen – zur Orientierung, gestartet wird mit den geprüften Werten des Backends
 function previewCommand(form) {
@@ -117,6 +119,18 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                             {kWorldSettings.map((s) => (
                                 <label key={s.key} className="field">
                                     <span>{s.label}</span>
+                                    {s.minutes ? (
+                                        <input
+                                            type="number"
+                                            min={5}
+                                            max={720}
+                                            step={5}
+                                            value={settingOf(form, s)}
+                                            onChange={(e) =>
+                                                update({ settings: { ...form.settings, [s.key]: Number(e.target.value) } })
+                                            }
+                                        />
+                                    ) : (
                                     <select
                                         value={settingOf(form, s)}
                                         onChange={(e) =>
@@ -129,6 +143,7 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                                             </option>
                                         ))}
                                     </select>
+                                    )}
                                 </label>
                             ))}
                         </div>

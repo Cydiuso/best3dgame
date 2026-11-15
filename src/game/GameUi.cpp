@@ -412,12 +412,12 @@ void Game::drawViewer() {
                    bh * 2))
         clock_ = clockAtHours(hours, clock_.moonPhase, clock_);
     vy += bh * 2 + 4 * s;
-    if (ui_.choice("Kamera dreht sich", v.autoTurn ? "an" : "aus", vx, vy, vw, bh)) v.autoTurn = !v.autoTurn;
+    if (ui_.checkbox("Kamera dreht sich", v.autoTurn, vx, vy, vw, bh)) v.autoTurn = !v.autoTurn;
     vy += row;
     if (int d = ui_.choice("Hintergrund", ModelViewer::backgroundName(v.background), vx, vy, vw, bh))
         v.background = (ModelViewer::Background)wrap((int)v.background, d, ModelViewer::kBackgroundCount);
     vy += row;
-    if (ui_.choice("Gras", viewerGrass_ ? "an" : "aus", vx, vy, vw, bh)) setViewerGrass(!viewerGrass_);
+    if (ui_.checkbox("Gras", viewerGrass_, vx, vy, vw, bh)) setViewerGrass(!viewerGrass_);
     vy += row;
     o.text(vx, vy, fitText("Ziehen, A/D: drehen · W/S: Abstand · H: Leisten", vw, s), UiColor::kTextDim, s);
     vy += lh + 4 * s;
@@ -522,28 +522,29 @@ void Game::drawOptionsPage(const MenuArea& a) {
         if (ui_.tab(kTabs[i], x + (float)i * tabW, cy, tabW, bh, optionsTab_ == i)) optionsTab_ = i;
     cy += bh + 14 * s;
 
-    // Eine Zeile mit Pfeilen: liefert -1/+1 (zurück/vor) oder 0
-    auto row = [&](std::string_view label, std::string_view value) {
-        const int step = ui_.choice(label, value, x, cy, w, bh);
+    // Eine Zeile mit Pfeilen: liefert -1/+1 (zurück/vor) oder 0; mit Stufen zeigen Punkte, wo man steht
+    auto row = [&](std::string_view label, std::string_view value, Steps steps = {}) {
+        const int step = ui_.choice(label, value, x, cy, w, bh, steps.index, steps.count);
         cy += bh + 4 * s;
         return step;
     };
     auto note = [&](const char* text) { cy += 12 * s + wrappedText(o, x, cy + 12 * s, w, text, UiColor::kTextDim, s); };
 
     if (optionsTab_ == 0) {
-        if (int d = row("Kantenglättung", msaaValue())) cycleMsaa(d);
-        if (int d = row("Schatten", shadowsValue())) cycleShadows(d);
-        if (int d = row("Wasserspiegelung", reflectionsValue())) cycleReflections(d);
-        if (int d = row("Wolken", cloudQualityValue())) cycleCloudQuality(d);
-        if (int d = row("Lichtstrahlen", lightShaftsValue())) cycleLightShafts(d);
+        if (int d = row("Kantenglättung", msaaValue(), optionSteps(Option::Msaa))) cycleMsaa(d);
+        if (int d = row("Schatten", shadowsValue(), optionSteps(Option::Shadows))) cycleShadows(d);
+        if (int d = row("Wasserspiegelung", reflectionsValue(), optionSteps(Option::Reflections))) cycleReflections(d);
+        if (int d = row("Wolken", cloudQualityValue(), optionSteps(Option::Clouds))) cycleCloudQuality(d);
+        if (int d = row("Lichtstrahlen", lightShaftsValue(), optionSteps(Option::Shafts))) cycleLightShafts(d);
         note("Schatten per Raytracing brauchen eine passende GPU und sind am genauesten; Shadow Maps laufen überall. "
              "Wasserspiegelung \"hoch\" spiegelt die ganze Szene genau, \"einfach\" nur die Umgebung aus einem "
              "Rundumbild (ohne Figuren), \"aus\" nur den Himmel. Wolken \"hoch\" sind schärfer, \"niedrig\" spart bei "
              "großen Fenstern spürbar Leistung. Lichtstrahlen \"hoch\" zeigt Lichtschächte auch im Wald und mit der "
              "Sonne im Rücken, kostet aber deutlich mehr.");
     } else if (optionsTab_ == 1) {
-        if (int d = row("Anzeigemodus", displayModeValue())) cycleDisplayMode(d);
-        if (row("VSync", vsync_ ? "an" : "aus")) toggleVsync();
+        if (int d = row("Anzeigemodus", displayModeValue(), optionSteps(Option::Display))) cycleDisplayMode(d);
+        if (ui_.checkbox("VSync", vsync_, x, cy, w, bh)) toggleVsync();
+        cy += bh + 4 * s;
         // Max. FPS frei eintippen (nur Ziffern; leer = unbegrenzt)
         ui_.textField("Max. FPS (leer = unbegrenzt)", maxFpsInput_, 4, x, cy, w, bh);
         std::erase_if(maxFpsInput_, [](char c) { return c < '0' || c > '9'; });
@@ -551,13 +552,17 @@ void Game::drawOptionsPage(const MenuArea& a) {
             setMaxFps(typed);
         cy += bh + 4 * s;
         const std::string bg = backgroundFps_ > 0 ? std::format("{}", backgroundFps_) : std::string("wie Max. FPS");
-        if (int d = row("FPS im Hintergrund", bg)) cycleBackgroundFps(d);
-        if (int d = row("Oberflächengröße", std::format("{} %", uiScalePercent_))) cycleUiScale(d);
-        if (row("Bildschirmwackeln bei Treffern", screenShake_ ? "an" : "aus")) toggleScreenShake();
+        if (int d = row("FPS im Hintergrund", bg, optionSteps(Option::BackgroundFps))) cycleBackgroundFps(d);
+        if (int d = row("Oberflächengröße", std::format("{} %", uiScalePercent_), optionSteps(Option::UiScale)))
+            cycleUiScale(d);
+        if (ui_.checkbox("Bildschirmwackeln bei Treffern", screenShake_, x, cy, w, bh)) toggleScreenShake();
+        cy += bh + 4 * s;
         note("VSync: kein Reißen im Bild, aber höchstens so viele Bilder, wie der Monitor zeigt. Max. FPS und FPS im "
              "Hintergrund (Fenster ohne Fokus) sparen Strom und Wärme.");
     } else if (optionsTab_ == 2) {
-        if (int d = row("Lautstärke", volume_ > 0 ? std::format("{} %", volume_) : std::string("aus"))) cycleVolume(d);
+        if (int d = row("Lautstärke", volume_ > 0 ? std::format("{} %", volume_) : std::string("aus"),
+                        optionSteps(Option::Volume)))
+            cycleVolume(d);
     } else {
         // Steuerung: im Spiel gibt es keine Hinweise mehr, hier steht alles
         static constexpr std::pair<const char*, const char*> kControls[] = {
@@ -586,9 +591,9 @@ void Game::drawOptionsPage(const MenuArea& a) {
 namespace {
 // Einstellungen einer Welt in einer Zeile, z. B. "Gebirge · Teich · Wald normal · Wechselhaft · Tag 15/Nacht 5 min"
 std::string settingsSummary(const WorldSettings& w) {
-    return std::format("{} · {} · Wald {} · {} · Tag {:.0f}/Nacht {:.0f} min", mountainsName(w.mountains),
-                       waterName(w.water), treesName(w.trees), weatherName(w.weather), kDayMinutes[w.day],
-                       kNightMinutes[w.night]);
+    return std::format("{} · {} · Wald {} · {} · Tag {} / Nacht {}", mountainsName(w.mountains), waterName(w.water),
+                       treesName(w.trees), weatherName(w.weather), durationText(w.dayMinutes),
+                       durationText(w.nightMinutes));
 }
 } // namespace
 
@@ -700,7 +705,8 @@ void Game::drawNewWorldMenu() {
     o.text(x + nameW + gap, cy, fitText("leer = zufällig", seedW, s), UiColor::kTextDim, s);
     cy += lh + gap;
 
-    // Einstellungen in zwei Spalten; Pfeile bzw. Klick wechseln die Stufe
+    // Einstellungen in zwei Spalten; Pfeile schalten die Stufe (an den Enden bleibt sie stehen), Punkte darunter
+    // zeigen, wo man steht
     cy = sectionTitle(o, x, cy, "Landschaft, Wetter und Zeit", s);
     WorldSettings& n = newWorldSettings_;
     struct Setting {
@@ -713,15 +719,25 @@ void Game::drawNewWorldMenu() {
         {"Wasser", &n.water, waterName(n.water)},
         {"Wald", &n.trees, treesName(n.trees)},
         {"Wetter", &n.weather, weatherName(n.weather)},
-        {"Tag", &n.day, std::format("{:.0f} min", kDayMinutes[n.day])},
-        {"Nacht", &n.night, std::format("{:.0f} min", kNightMinutes[n.night])},
     };
     const float colW = (w - gap) * 0.5f;
     for (size_t i = 0; i < std::size(settings); ++i) {
         const Setting& set = settings[i];
         const float sx = x + (float)(i % 2) * (colW + gap), sy = cy + (float)(i / 2) * (bh + 4 * s);
-        if (int d = ui_.choice(set.label, set.value, sx, sy, colW, bh))
-            *set.level = (uint8_t)((*set.level + d + WorldSettings::kLevels) % WorldSettings::kLevels);
+        if (int d = ui_.choice(set.label, set.value, sx, sy, colW, bh, *set.level, WorldSettings::kLevels))
+            *set.level = (uint8_t)std::clamp(*set.level + d, 0, WorldSettings::kLevels - 1);
+    }
+    // Tag und Nacht: 5 min bis 12 h in 5-min-Schritten – zu viele für Pfeile, daher Schieberegler (rasten in
+    // 5-min-Schritten ein; mit Fokus schieben die Pfeiltasten um 5 min)
+    cy += 2 * (bh + 4 * s);
+    const float sliderH = bh + 8 * s;
+    for (int i = 0; i < 2; ++i) {
+        uint16_t& minutes = i == 0 ? n.dayMinutes : n.nightMinutes;
+        float value = minutes;
+        if (ui_.slider(i == 0 ? "Tag" : "Nacht", value, (float)WorldSettings::kMinMinutes,
+                       (float)WorldSettings::kMaxMinutes, durationText(minutes), x + (float)i * (colW + gap), cy, colW,
+                       sliderH, (float)WorldSettings::kMinuteStep))
+            minutes = (uint16_t)std::lround(value);
     }
 
     // Unten: anlegen bzw. zurück
@@ -874,7 +890,7 @@ void Game::drawDebugPanel() {
     const bool timeChanged = ui_.slider("Uhrzeit", time, 0.0f, clock_.cycleSeconds(),
                                         clockText(clock_) + (clock_.isNight() ? " Nacht" : ""), x, cy, w, sliderH);
     cy += sliderH + gap;
-    const bool stop = ui_.choice("Zeit", clock_.stopped ? "angehalten" : "läuft", x, cy, w, rowH);
+    const bool stop = ui_.checkbox("Zeit läuft", !clock_.stopped, x, cy, w, rowH);
     cy += rowH + gap;
     float moon = clock_.moonPhase;
     const bool moonChanged = ui_.slider("Mond", moon, 0.0f, 0.999f,
@@ -901,17 +917,17 @@ void Game::drawDebugPanel() {
     cy += sliderH + gap;
     // Wetter: Wolken und Wind wechseln von selbst bzw. bleiben fest, wie sie gerade sind
     const bool weatherRuns = clock_.clouds < 0 && clock_.cirrus < 0 && clock_.wind < 0;
-    const bool weather = ui_.choice("Wetter", weatherRuns ? "wechselt" : "fest", x, cy, w, rowH);
+    const bool weather = ui_.checkbox("Wetter wechselt", weatherRuns, x, cy, w, rowH);
     cy += rowH + gap;
-    const bool npcs = ui_.choice("NPC (F9)", npcsPaused_ ? "steht" : "läuft", x, cy, w, rowH);
+    const bool npcs = ui_.checkbox("NPC angehalten (F9)", npcsPaused_, x, cy, w, rowH);
     cy += rowH + gap;
-    const bool camera = ui_.choice("Koordinaten (F3)", showCamera_ ? "an" : "aus", x, cy, w, rowH);
+    const bool camera = ui_.checkbox("Koordinaten (F3)", showCamera_, x, cy, w, rowH);
     cy += rowH + gap;
-    const bool fly = ui_.choice("Schweben (F4)", flying_ ? "an" : "aus", x, cy, w, rowH);
+    const bool fly = ui_.checkbox("Schweben (F4)", flying_, x, cy, w, rowH);
     cy += rowH + gap;
     // Atmosphäre (nur bei diesem Spieler; Zahl = Teilchen im Bild, zum Einschätzen der Kosten)
-    const bool ambience = ui_.choice("Ambiente", showAmbience_ ? std::format("an ({})", particles_.size()) : "aus",
-                                     x, cy, w, rowH);
+    const bool ambience = ui_.checkbox("Ambiente", showAmbience_, x, cy, w, rowH,
+                                       showAmbience_ ? std::format("{} Teilchen", particles_.size()) : "");
     cy += rowH + gap;
     static constexpr const char* kWaterViews[] = {"normal", "Fresnel", "Normalen", "nur Spiegelung", "SSR/Probe"};
     const int water = ui_.choice("Wasser", kWaterViews[waterView_], x, cy, w, rowH);

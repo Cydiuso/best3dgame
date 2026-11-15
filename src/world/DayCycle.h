@@ -23,11 +23,16 @@ struct WorldClock {
     // Geschwindigkeit hängt an der Windstärke, und eine fest eingestellte kennt nicht jeder Client von Anfang an
     double cloudX = 0, cloudZ = 0;
     // Aus den Welteinstellungen (setWorld): Wetterart und Stufen für Tages- und Nachtlänge
-    uint8_t weather = 0, day = 1, night = 1;
+    uint8_t  weather = 0;
+    uint16_t dayMinutes = 15, nightMinutes = 5;
 
-    void  setWorld(const WorldSettings& s) { weather = s.weather; day = s.day; night = s.night; }
-    float daySeconds() const { return kDayMinutes[day % WorldSettings::kLevels] * 60.0f; }     // Aufgang bis Untergang
-    float nightSeconds() const { return kNightMinutes[night % WorldSettings::kLevels] * 60.0f; } // Untergang bis Aufgang
+    void setWorld(const WorldSettings& s) {
+        weather = s.weather;
+        dayMinutes = s.dayMinutes;
+        nightMinutes = s.nightMinutes;
+    }
+    float daySeconds() const { return (float)dayMinutes * 60.0f; }     // Aufgang bis Untergang
+    float nightSeconds() const { return (float)nightMinutes * 60.0f; } // Untergang bis Aufgang
     float cycleSeconds() const { return daySeconds() + nightSeconds(); }
 
     // Läuft dt Sekunden weiter (außer angehalten); bricht dabei die Nacht an, rückt die Mondphase vor

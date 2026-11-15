@@ -90,12 +90,18 @@ bool parseNumber(std::string_view text, T& value) {
 WorldSettings readSettings(KeyValues& v) {
     WorldSettings s;
     const std::pair<const char*, uint8_t*> keys[] = {{"mountains", &s.mountains}, {"water", &s.water},
-                                                     {"trees", &s.trees},         {"weather", &s.weather},
-                                                     {"day", &s.day},             {"night", &s.night}};
+                                                     {"trees", &s.trees}, {"weather", &s.weather}};
     for (auto [key, value] : keys) {
         unsigned level = 0;
         if (parseNumber(v[key], level)) *value = (uint8_t)std::min(level, 255u);
     }
+    // Kurz gab es Tag/Nacht als Stufen 0..3 ("day", "night"): umrechnen
+    unsigned minutes = 0;
+    constexpr uint16_t kOldDay[] = {10, 15, 30, 60}, kOldNight[] = {2, 5, 10, 15};
+    if (parseNumber(v["day"], minutes) && minutes < 4) s.dayMinutes = kOldDay[minutes];
+    if (parseNumber(v["night"], minutes) && minutes < 4) s.nightMinutes = kOldNight[minutes];
+    if (parseNumber(v["dayMinutes"], minutes)) s.dayMinutes = (uint16_t)std::min(minutes, 65535u);
+    if (parseNumber(v["nightMinutes"], minutes)) s.nightMinutes = (uint16_t)std::min(minutes, 65535u);
     s.clamp();
     return s;
 }
@@ -267,10 +273,11 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings
         const WorldSettings& s = info_.settings;
         std::string content = std::format(
             "# best3dgame Welt. Einstellungen je Stufe 0..3: Berge (Hügelland .. Hochgebirge), Wasser (kleiner Teich .. "
-            "See), Wald (licht .. Urwald), Wetter (wechselhaft, meist sonnig, meist trüb, stürmisch), Tag (10, 15, 30, "
-            "60 min), Nacht (2, 5, 10, 15 min)\nversion={}\nseed={}\nmountains={}\nwater={}\ntrees={}\nweather={}\n"
-            "day={}\nnight={}\ncreated={}\n",
-            kWorldFileVersion, info_.seed, s.mountains, s.water, s.trees, s.weather, s.day, s.night, info_.created);
+            "See), Wald (licht .. Urwald), Wetter (wechselhaft, meist sonnig, meist trüb, stürmisch); Tag und Nacht in "
+            "Minuten (5..720)\nversion={}\nseed={}\nmountains={}\nwater={}\ntrees={}\nweather={}\n"
+            "dayMinutes={}\nnightMinutes={}\ncreated={}\n",
+            kWorldFileVersion, info_.seed, s.mountains, s.water, s.trees, s.weather, s.dayMinutes, s.nightMinutes,
+            info_.created);
         if (!writeFileAtomic(worldFile, content, error)) return false;
     }
     info_.players = playerCount();

@@ -40,9 +40,12 @@ const kMaxPlayers = 32;
 const kMaxWorldNameBytes = 24;
 const kMaxServerNameBytes = 64;
 const kMaxSeed = 0xffffffff;
-// Einstellungen einer neuen Welt: Server-Option --<key> mit Stufe 0..3 (WorldSettings in src/world/WorldSettings.h);
-// gleiche Liste in src/components/ServerForm.jsx (dort mit Namen der Stufen)
+// Einstellungen einer neuen Welt: Server-Option --<key> mit Stufe 0..3 bzw. (day, night) Minuten 5..720 in 5er-Schritten
+// (WorldSettings in src/world/WorldSettings.h); gleiche Liste in src/components/ServerForm.jsx (dort mit Namen)
 const kWorldSettings = ['mountains', 'water', 'trees', 'weather', 'day', 'night'];
+const isMinutes = (key) => key === 'day' || key === 'night';
+const validSetting = (key, v) =>
+    Number.isInteger(v) && (isMinutes(key) ? v >= 5 && v <= 720 && v % 5 === 0 : v >= 0 && v <= 3);
 const kMaxLogLines = 2000;
 const kStopTimeoutMs = 20000; // so lange darf der Server zum Speichern brauchen, danach wird er hart beendet
 
@@ -163,7 +166,10 @@ async function listWorlds(dir) {
             if (player?.lastSeen && player.lastSeen > lastPlayed) lastPlayed = player.lastSeen;
         }
         const settings = {};
-        for (const key of kWorldSettings) if (/^[0-3]$/.test(values[key] ?? '')) settings[key] = Number(values[key]);
+        for (const key of kWorldSettings) {
+            const fileKey = isMinutes(key) ? `${key}Minutes` : key; // world.txt: dayMinutes, nightMinutes
+            if (/^\d+$/.test(values[fileKey] ?? '')) settings[key] = Number(values[fileKey]);
+        }
         worlds.push({ name: entry.name, seed: Number(values.seed), settings, created: values.created ?? '', players, lastPlayed });
     }
     worlds.sort((a, b) => (a.lastPlayed !== b.lastPlayed ? (a.lastPlayed < b.lastPlayed ? 1 : -1) : a.name.localeCompare(b.name)));
@@ -323,7 +329,9 @@ async function buildLaunch(input, binary) {
         for (const key of kWorldSettings) {
             const level = input.settings?.[key];
             if (level === undefined) continue; // Standard des Servers
-            if (!Number.isInteger(level) || level < 0 || level > 3) throw new Error(`Ungültige Welteinstellung ${key}.`);
+            if (!validSetting(key, level))
+                throw new Error(isMinutes(key) ? `${key === 'day' ? 'Tag' : 'Nacht'}: 5 bis 720 Minuten in 5er-Schritten.`
+                                               : `Ungültige Welteinstellung ${key}.`);
             settingArgs.push(`--${key}`, String(level));
         }
         const error = checkWorldName(world);

@@ -140,8 +140,8 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                Fallphysik fallTilt, liegende Stämme -> MoveObstacles für simulatePlayer),
                Heightmap (Tal ±1 km mit Bergen bis 8 km: Formel aus Grat- und erodiertem Rauschen, beim Laden in ein
                8-m-Gitter gerechnet; der Kern bis 250 m ist unverändert das alte Gelände mit Teich),
-               WorldSettings (Welteinstellungen beim Anlegen: Berge, Wasser/Teichgröße, Wald, Wetterart, Tages-/Nachtlänge;
-               Stufen 0..3, Standard = bisherige Welt; in world.txt, im Welcome an die Clients; die Uhr trägt
+               WorldSettings (Welteinstellungen beim Anlegen: Berge, Wasser/Teichgröße, Wald, Wetterart je Stufe 0..3,
+               Tages-/Nachtlänge in Minuten 5..720; Standard = bisherige Welt; in world.txt, im Welcome an die Clients; die Uhr trägt
                Wetterart und Längen im Snapshot mit),
                DayCycle (WorldClock: Tageszeit, Mondphase, feste Bewölkung/Windstärke; führt der Server; Wetter aus der
                Serverzeit), Wind (Stärke, Richtung, Böenmuster aus Serverzeit + Seed; Wolkenverschiebung führt der Server in der Uhr; windGust gleich
@@ -257,6 +257,9 @@ Gehostet läuft der Server in einem zweiten Thread: Server-Code darf keinen glob
 
 - C++20, `#pragma once`, 4 Leerzeichen, ~120 Zeichen pro Zeile, Klassen `PascalCase`, Methoden `camelCase`,
   Member mit `_`-Suffix, Konstanten `kName`. Designated Initializers für Vulkan-Structs.
+- UI-Bausteine (src/ui/Ui.h): wenige feste Stufen -> `choice` mit `position`/`count` (Pfeil-Knöpfe an festen Stellen,
+  Punkte zeigen die Stufe; Listen aufsteigend, an den Enden stehen bleiben); An/Aus -> `checkbox`; viele Werte (z. B.
+  Minuten) -> `slider` mit `step`.
 - Fehler: `fatal("...")` für Unrecoverables (zeigt Dialog, beendet), sonst `logInfo`.
 - Texte sind UTF-8 (Quellen werden mit `/utf-8` bzw. `-finput-charset=UTF-8` übersetzt).
   Die HUD-Schrift kann nur Latin-1 (0x20–0xFF) – keine anderen Zeichen in der Oberfläche verwenden.
