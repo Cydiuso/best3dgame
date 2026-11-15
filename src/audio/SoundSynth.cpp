@@ -284,6 +284,55 @@ std::vector<float> waterLap(Rng& rng) {
     return finish(out, 0.3f);
 }
 
+// Eulenruf (wie ein Waldkauz): ein langes, weiches "huu", Pause, dann ein zitterndes "hu-hu-huuu". Tiefer
+// Grundton mit Oberton, leises Hauchen; die Tonhöhe sinkt am Ende jeder Silbe etwas
+std::vector<float> owl(Rng& rng) {
+    const float base = rng.range(380, 460);
+    auto out = silence(2.6f);
+    float phase = 0;
+    auto hoot = [&](float start, float length, float pitch, float amp, float wobble) {
+        for (size_t i = (size_t)(start * kRate); i < (size_t)((start + length) * kRate) && i < out.size(); ++i) {
+            const float x = (timeOf(i) - start) / length;
+            const float f = base * pitch * (1.0f - 0.08f * x * x) * (1.0f + wobble * std::sin(x * 2.0f * kPi * 9.0f));
+            phase += 2.0f * kPi * f / kRate;
+            const float env = smoothstep(0.0f, 0.15f, x) * (1.0f - smoothstep(0.6f, 1.0f, x));
+            out[i] += amp * env * (std::sin(phase) + 0.18f * std::sin(2.0f * phase));
+        }
+        addNoise(out, rng, start, Biquad::make(Kind::Bandpass, base * pitch * 2.0f, 1.2f), 0.06f * amp, length * 0.2f,
+                 length * 0.5f);
+    };
+    hoot(0.02f, 0.75f, 1.0f, 1.0f, 0.0f);
+    const float second = rng.range(1.1f, 1.35f);
+    hoot(second, 0.14f, 1.05f, 0.6f, 0.0f);
+    hoot(second + 0.2f, 0.14f, 1.02f, 0.6f, 0.0f);
+    hoot(second + 0.4f, 0.75f, 1.0f, 0.85f, 0.025f);
+    return finish(out, 0.45f);
+}
+
+// Froschquaken: schnelle Folge kurzer Stöße (Kehlsack), durch einen Bandpass geformt – klingt knarrend.
+// 2-4 Quaker hintereinander
+std::vector<float> frog(Rng& rng) {
+    const int croaks = 2 + (int)(rng.uniform() * 3.0f);
+    const float rate = rng.range(28, 45), formant = rng.range(500, 900);
+    auto pulses = silence(1.8f);
+    float t0 = 0.01f;
+    for (int c = 0; c < croaks && t0 < 1.4f; ++c) {
+        const float length = rng.range(0.12f, 0.22f);
+        for (float t = t0; t < t0 + length; t += 1.0f / rate) {
+            const size_t i = (size_t)(t * kRate);
+            const float x = (t - t0) / length;
+            if (i < pulses.size()) pulses[i] = std::sin(kPi * x); // ein Stoß je Periode
+        }
+        t0 += length + rng.range(0.08f, 0.2f);
+    }
+    // Stöße durch zwei Resonanzen (Kehle) schicken
+    auto out = silence(1.8f);
+    Biquad low = Biquad::make(Kind::Bandpass, formant, 6.0f), high = Biquad::make(Kind::Bandpass, formant * 2.3f, 5.0f);
+    for (size_t i = 0; i < out.size(); ++i) out[i] = low(pulses[i]) + 0.4f * high(pulses[i]);
+    out.resize(std::min(out.size(), (size_t)((t0 + 0.1f) * kRate)));
+    return finish(out, 0.3f);
+}
+
 // Endlosschleife: das Stück raw (loop + overlap Sekunden) so kürzen, dass das Ende nahtlos in den Anfang übergeht
 std::vector<float> seamlessLoop(const std::vector<float>& raw, float loop, float overlap) {
     const size_t length = (size_t)(loop * kRate), fade = (size_t)(overlap * kRate);
@@ -297,6 +346,28 @@ std::vector<float> seamlessLoop(const std::vector<float>& raw, float loop, float
 
 // Sturm: heulender Wind – schmale Bänder, die langsam in der Tonhöhe auf- und abgleiten, dazu Zischen. 10 s lang,
 // nahtlos wiederholbar; die Lautstärke regelt das Spiel nach der Windstärke (GameAudio)
+// Grillen: mehrere Tiere, jedes zirpt in eigenem Takt und eigener Tonhöhe (4-5 kHz). Ein Zirpen = 3-4 kurze Pulse
+// des Tons in schneller Folge. 8 s, nahtlos; die Lautstärke regelt das Spiel nach der Tageszeit
+std::vector<float> crickets(Rng& rng) {
+    const float loop = 8.0f, overlap = 1.0f;
+    auto raw = silence(loop + overlap);
+    for (int k = 0; k < 7; ++k) {
+        const float f = rng.range(4200, 5200), every = rng.range(0.45f, 0.9f), amp = rng.range(0.25f, 1.0f);
+        const int pulseCount = 3 + (int)(rng.uniform() * 2.0f);
+        float phase = rng.uniform() * 2.0f * kPi;
+        for (float t = rng.uniform() * every; t < loop + overlap; t += every * rng.range(0.95f, 1.05f)) {
+            for (int p = 0; p < pulseCount; ++p) {
+                const float start = t + (float)p * 0.028f, length = 0.018f;
+                for (size_t i = (size_t)(start * kRate); i < (size_t)((start + length) * kRate) && i < raw.size(); ++i) {
+                    const float x = (timeOf(i) - start) / length;
+                    raw[i] += amp * std::sin(kPi * x) * std::sin(phase + 2.0f * kPi * f * timeOf(i));
+                }
+            }
+        }
+    }
+    return finish(seamlessLoop(raw, loop, overlap), 0.35f);
+}
+
 std::vector<float> storm(Rng& rng) {
     const float loop = 10.0f, overlap = 1.5f;
     auto raw = silence(loop + overlap);
@@ -368,6 +439,9 @@ std::vector<float> synthesizeSound(Sound sound, int variant) {
     case Sound::Wind: return wind(rng);
     case Sound::Storm: return storm(rng);
     case Sound::Rustle: return rustle(rng);
+    case Sound::Crickets: return crickets(rng);
+    case Sound::Owl: return owl(rng);
+    case Sound::Frog: return frog(rng);
     case Sound::Count: break;
     }
     return {};

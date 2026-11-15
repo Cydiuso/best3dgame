@@ -373,7 +373,7 @@ int Game::run(const GameOptions& options) {
         // Ton: Klicks der Oberfläche, dann Hörer und Atmosphäre (Hörer = Kamera, auch im Menü)
         for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();
         if (ui_.takeHovers() > 0) audio_.uiHover();
-        audio_.update(dt, camera, world_.get(), wind);
+        audio_.update(dt, camera, world_.get(), wind, clock_.hours());
 
         const bool grass = options_.grass && (screen_ != Screen::Viewer || viewerGrass_);
         if (world_ && grass && grassField_.update(camera.position)) renderer_.uploadGrass(grassField_.data());

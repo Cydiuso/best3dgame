@@ -25,6 +25,9 @@ enum class Sound : uint8_t {
     Wind,      // Endlosschleife (Atmosphäre), Lautstärke nach der Windstärke
     Storm,     // Endlosschleife: Heulen bei starkem Wind
     Rustle,    // Endlosschleife: Laubrauschen der Bäume ringsum im Wind
+    Crickets,  // Endlosschleife: Grillen zirpen (nachts), Lautstärke nach der Tageszeit
+    Owl,       // Eulenruf aus den Bäumen (nachts)
+    Frog,      // Froschquaken am Wasser (nachts)
     Count
 };
 

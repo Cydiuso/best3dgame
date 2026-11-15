@@ -16,6 +16,7 @@ constexpr float kOtherStepGain = 0.5f;
 constexpr float kWindGain = 0.22f;   // bei einer Brise (Stärke 0,3)
 constexpr float kStormGain = 0.28f;  // Heulen im Sturm
 constexpr float kRustleGain = 0.16f; // Laubrauschen unter vielen Laubbäumen
+constexpr float kCricketGain = 0.13f; // Grillen in einer stillen Nacht
 
 constexpr float kWalkStride = 1.45f;    // m zwischen zwei Schritten beim Gehen
 constexpr float kSprintStride = 1.95f;  // m beim Sprinten (längere Schritte, nicht nur schnellere)
@@ -36,6 +37,7 @@ void GameAudio::init(bool useDevice, std::filesystem::path recordPath, float vol
     windVoice_ = mixer_.play(bank_.get(Sound::Wind), {.gain = 0, .loop = true});
     stormVoice_ = mixer_.play(bank_.get(Sound::Storm), {.gain = 0, .loop = true});
     rustleVoice_ = mixer_.play(bank_.get(Sound::Rustle), {.gain = 0, .loop = true});
+    cricketVoice_ = mixer_.play(bank_.get(Sound::Crickets), {.gain = 0, .loop = true});
     windLevel_ = -1;
 }
 
@@ -71,7 +73,7 @@ void GameAudio::play(Sound sound, Mixer::Play params, float pitchSpread) {
     mixer_.play(bank_.get(sound, pick(rng_)), params);
 }
 
-void GameAudio::update(float dt, const Camera& listener, const World* world, const Wind& wind) {
+void GameAudio::update(float dt, const Camera& listener, const World* world, const Wind& wind, float hours) {
     if (!ready_) return;
     listener_ = listener.position;
     mixer_.setListener(listener.position, listener.yaw);
@@ -82,8 +84,8 @@ void GameAudio::update(float dt, const Camera& listener, const World* world, con
     }
     std::erase_if(delayed_, [](const Delayed& d) { return d.wait <= 0; });
 
-    updateAmbience(dt, world);
     updateWind(dt, world, wind);
+    updateAmbience(dt, world, hours);
 
     // Testaufnahme: so viel mischen, wie seit dem letzten Frame an Zeit vergangen ist
     if (!recordPath_.empty()) {
@@ -96,18 +98,45 @@ void GameAudio::update(float dt, const Camera& listener, const World* world, con
     }
 }
 
-void GameAudio::updateAmbience(float dt, const World* world) {
+void GameAudio::updateAmbience(float dt, const World* world, float hours) {
+    // Nacht: nach Sonnenuntergang (20 Uhr) in einer Stunde herein, vor Sonnenaufgang (6 Uhr) wieder hinaus
+    night_ = std::max(smoothstep(20.0f, 21.0f, hours), 1.0f - smoothstep(5.0f, 6.0f, hours));
+    // Grillen: nachts durchgehend, bei Wind leiser (übertönt bzw. sie verstummen)
+    mixer_.setGain(cricketVoice_, world ? kCricketGain * night_ * (1.0f - 0.8f * smoothstep(0.3f, 0.9f, windLevel_)) : 0.0f);
     if (!world) return;
     std::uniform_real_distribution<float> unit(0.0f, 1.0f);
 
-    // Vögel in den Baumkronen ringsum, mal näher, mal weiter weg
+    // Nachts: hin und wieder eine Eule in den Bäumen ringsum, Frösche am Wasser in der Nähe
+    nextOwl_ -= dt;
+    if (nextOwl_ <= 0) {
+        nextOwl_ = 9.0f + 22.0f * unit(rng_);
+        if (unit(rng_) < night_) {
+            const float angle = 2.0f * kPi * unit(rng_), distance = 20.0f + 35.0f * unit(rng_);
+            const Vec3 p = listener_ + Vec3{std::cos(angle) * distance, 8.0f + 6.0f * unit(rng_), std::sin(angle) * distance};
+            play(Sound::Owl, at(p, 0.5f, 8.0f, 110.0f), 0.04f);
+        }
+    }
+    nextFrog_ -= dt;
+    if (nextFrog_ <= 0) {
+        nextFrog_ = 0.5f + 2.0f * unit(rng_);
+        if (unit(rng_) < night_) { // eine Stelle ringsum: liegt sie im Wasser nah am Ufer, quakt dort einer
+            const Terrain& terrain = world->terrain();
+            const float angle = 2.0f * kPi * unit(rng_), distance = 6.0f + 30.0f * unit(rng_);
+            const float x = listener_.x + std::cos(angle) * distance, z = listener_.z + std::sin(angle) * distance;
+            if (terrain.isUnderWater(x, z) && terrain.shoreDistance(x, z) < 4.0f)
+                play(Sound::Frog, at({x, terrain.waterLevelAt(x, z), z}, 0.4f, 3.0f, 45.0f), 0.1f);
+        }
+    }
+
+    // Vögel in den Baumkronen ringsum, mal näher, mal weiter weg – nur am Tag
     nextBird_ -= dt;
     if (nextBird_ <= 0) {
         nextBird_ = 2.5f + 6.0f * unit(rng_);
-        const float angle = 2.0f * kPi * unit(rng_), distance = 12.0f + 25.0f * unit(rng_);
-        const Vec3 p = listener_ + Vec3{std::cos(angle) * distance, 6.0f + 6.0f * unit(rng_), std::sin(angle) * distance};
-        Mixer::Play params = at(p, 0.25f + 0.2f * unit(rng_), 5.0f, 70.0f);
-        play(Sound::Bird, params, 0.12f);
+        if (unit(rng_) >= night_) { // nachts still, in der Dämmerung seltener
+            const float angle = 2.0f * kPi * unit(rng_), distance = 12.0f + 25.0f * unit(rng_);
+            const Vec3 p = listener_ + Vec3{std::cos(angle) * distance, 6.0f + 6.0f * unit(rng_), std::sin(angle) * distance};
+            play(Sound::Bird, at(p, 0.25f + 0.2f * unit(rng_), 5.0f, 70.0f), 0.12f);
+        }
     }
 
     // Teich: in der Nähe immer wieder leises Plätschern irgendwo am Ufer

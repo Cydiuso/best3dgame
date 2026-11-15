@@ -36,7 +36,8 @@ public:
     void setVolume(float volume); // 0..1
 
     // Jedes Frame: Hörer (Kamera), verzögerte Klänge, Atmosphäre. world = nullptr: keine Welt geladen
-    void update(float dt, const Camera& listener, const World* world, const Wind& wind);
+    // hours: Tageszeit (0..24) für die Atmosphäre – Vögel am Tag, Grillen, Eule und Frösche nachts
+    void update(float dt, const Camera& listener, const World* world, const Wind& wind, float hours);
     // Schritte, Sprünge und Landungen der eigenen Figur bzw. der anderen (aus Bewegung und Bodenkontakt)
     void trackOwn(const PlayerState& state, bool alive, float dt);
     void trackOthers(const std::vector<RemotePlayers::Shown>& others, const World& world, float dt);
@@ -70,7 +71,7 @@ private:
     void play(Sound sound, Mixer::Play params, float pitchSpread = 0.06f);
     Mixer::Play at(const Vec3& position, float gain, float minDistance, float maxDistance) const;
     void walk(Walker& w, const Vec3& feet, bool onGround, float verticalSpeed, float dt, bool own);
-    void updateAmbience(float dt, const World* world);
+    void updateAmbience(float dt, const World* world, float hours);
     void updateWind(float dt, const World* world, const Wind& wind);
 
     SoundBank            bank_;
@@ -81,7 +82,9 @@ private:
     std::vector<Delayed> delayed_;
     Vec3                 listener_;
     // Atmosphäre
-    Mixer::VoiceId       windVoice_ = 0, stormVoice_ = 0, rustleVoice_ = 0;
+    Mixer::VoiceId       windVoice_ = 0, stormVoice_ = 0, rustleVoice_ = 0, cricketVoice_ = 0;
+    float                night_ = 0;               // 0 Tag .. 1 Nacht (aus der Tageszeit)
+    float                nextOwl_ = 6, nextFrog_ = 1;
     float                windLevel_ = -1;  // geglättete Stärke am Hörer (< 0: noch keine)
     float                foliage_ = 0;     // Laubbäume ringsum 0..1
     float                nextFoliage_ = 0; // s bis zum nächsten Zählen
