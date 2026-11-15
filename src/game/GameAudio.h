@@ -65,6 +65,8 @@ private:
         float distance = 0;   // m seit dem letzten Schritt
         bool  onGround = true;
         float fallSpeed = 0;  // größte Fallgeschwindigkeit in der Luft (m/s, positiv)
+        float speed = 0;      // m/s waagrecht, geglättet
+        float still = 0;      // s ohne Bewegung
         bool  valid = false;
     };
 

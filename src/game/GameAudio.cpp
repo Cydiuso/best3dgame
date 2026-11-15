@@ -12,7 +12,7 @@
 namespace {
 
 // Lautstärken der Klänge zueinander (vor der Gesamtlautstärke)
-constexpr float kOwnStepGain = 0.32f;
+constexpr float kOwnStepGain = 0.4f;
 constexpr float kOtherStepGain = 0.5f;
 constexpr float kWindGain = 0.22f;   // bei einer Brise (Stärke 0,3)
 constexpr float kStormGain = 0.28f;  // Heulen im Sturm
@@ -187,12 +187,18 @@ void GameAudio::walk(Walker& w, const Vec3& feet, bool onGround, float verticalS
         return;
     }
     const float moved = std::sqrt((feet.x - w.feet.x) * (feet.x - w.feet.x) + (feet.z - w.feet.z) * (feet.z - w.feet.z));
-    const float speed = dt > 0 ? moved / dt : 0;
+    // Tempo geglättet: die Figur rückt nur in Simulationsschritten (60 Hz) vor – bei mehr Bildern pro Sekunde steht
+    // sie zwischendurch scheinbar still. Als Stehen gilt erst eine echte Pause
+    if (dt > 0) w.speed += (moved / dt - w.speed) * (1.0f - std::exp(-dt / 0.1f));
+    w.still = moved > 1e-4f ? 0.0f : w.still + dt;
+    const float speed = w.speed;
     const Mixer::Play params = own ? Mixer::Play{.gain = kOwnStepGain} : at(feet, kOtherStepGain, 1.5f, 20.0f);
 
-    if (w.onGround && !onGround && verticalSpeed > 0.5f) {
+    if (w.onGround && !onGround && verticalSpeed > 0.5f) { // Absprung: Abdruck vom Untergrund und Kleidung
         Mixer::Play p = params;
-        p.gain *= 1.2f;
+        p.gain *= 1.3f;
+        play(stepSound(feet), p, 0.08f);
+        p.gain *= 0.7f;
         play(Sound::Jump, p);
     }
     if (!onGround) w.fallSpeed = std::max(w.fallSpeed, -verticalSpeed);
@@ -201,6 +207,8 @@ void GameAudio::walk(Walker& w, const Vec3& feet, bool onGround, float verticalS
         Mixer::Play p = params;
         p.gain *= std::clamp(w.fallSpeed / 6.0f, 0.35f, 1.6f) * 2.0f;
         play(Sound::Land, p);
+        p.gain *= 0.8f; // dazu der Untergrund (beide Füße: etwas lauter als ein Schritt)
+        play(stepSound(feet), p, 0.05f);
         w.distance = 0;
         w.fallSpeed = 0;
     }
@@ -213,7 +221,7 @@ void GameAudio::walk(Walker& w, const Vec3& feet, bool onGround, float verticalS
             p.gain *= speed > kSprintFrom ? 1.25f : 1.0f;
             play(stepSound(feet), p, 0.1f);
         }
-    } else if (onGround) {
+    } else if (onGround && w.still > 0.2f) {
         w.distance = std::min(w.distance, kWalkStride * 0.6f); // nach dem Stehen kommt der erste Schritt bald
     }
     w.feet = feet;

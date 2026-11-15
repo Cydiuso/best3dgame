@@ -299,7 +299,7 @@ std::vector<float> stepDirt(Rng& rng) {
     addFootfall(out, rng, 1.4f, 650);
     addTone(out, 0, rng.range(70, 90), 0.35f, 0.003f, 0.03f);
     addGrains(out, rng, 0.0f, 0.06f, 6, 1500, 0.3f, 1.2f, 0.25f, 0.005f);
-    return finish(out, 0.45f);
+    return finish(out, 0.75f);
 }
 
 // Geröll und Kies: Steinchen knirschen und rollen (viele helle, harte Körner)
@@ -323,7 +323,7 @@ std::vector<float> stepRock(Rng& rng) {
              0.01f);
     addGrains(out, rng, 0.0f, 0.04f, 4, 5000, 0.3f, 3.0f, 0.2f, 0.003f); // etwas Sand
     soften(out, 7000);
-    return finish(out, 0.45f);
+    return finish(out, 0.7f);
 }
 
 // Schnee: gedämpftes, quietschendes Knirschen, das mit dem Gewicht zunimmt
@@ -380,13 +380,13 @@ std::vector<float> stepWood(Rng& rng) {
         for (size_t i = 0; i < out.size(); ++i) out[i] += res(strike[i]) * m[2] * 30.0f;
     }
     addFootfall(out, rng, 0.5f, 600);
-    return finish(out, 0.45f);
+    return finish(out, 0.75f);
 }
 
-// Absprung: Rascheln unter dem Fuß und Stoffbewegung
+// Absprung: Stoff und Ausrüstung bewegen sich, kurzes Ausatmen (den Untergrund spielt GameAudio dazu)
 std::vector<float> jump(Rng& rng) {
     auto out = silence(0.3f);
-    addNoise(out, rng, 0, Biquad::make(Kind::Bandpass, rng.range(2200, 3000), 0.7f), 1.0f, 0.004f, 0.06f);
+    addNoise(out, rng, 0.0f, Biquad::make(Kind::Bandpass, rng.range(900, 1400), 0.8f), 0.8f, 0.03f, 0.07f);
     addNoise(out, rng, 0.02f, Biquad::make(Kind::Lowpass, 700, 0.7f), 1.2f, 0.04f, 0.08f);
     return finish(out, 0.4f);
 }
