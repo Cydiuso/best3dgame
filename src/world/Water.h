@@ -67,7 +67,7 @@ public:
     float shoreDistance(float x, float z) const;
     // Liegt (x, z) in einem See oder in einem Fluss, der Vorrang vor self hat (breiter, siehe outranks)? Mündungen und
     // Kreuzungen: dort zeichnet nur das größere Gewässer Wasser
-    bool insideOtherWater(float x, float z, const River* self) const;
+    bool insideOtherWater(float x, float z, const River* self, bool lakes = true) const; // lakes: Seen mitzählen
     // Abstand (m) zum Ufer des nächsten Sees (darin negativ) und dessen Spiegel; ohne See in der Nähe ein großer Wert
     float lakeShore(float x, float z, float& level) const;
     // Fließrichtung (normiert, x/z) und Geschwindigkeit (m/s) an (x, z); 0 außerhalb von Flüssen

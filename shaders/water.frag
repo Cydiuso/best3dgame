@@ -11,7 +11,10 @@ layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal; // xz = Strömung (m/s, nur Flüsse), y = Höhe des Spiegels ohne Wellen (m)
 layout(location = 2) in vec3 vColor; // r = Wassertiefe 0 (Ufer) .. 1 (tief), gb = Ort relativ zur Teichmitte (m)
 
-layout(location = 3) in float vKeep; // < 0,5: hier liegt die Seefläche (Flussmündung), Pixel verwerfen; 1..2: Weißwasser
+layout(location = 3) in float vKeep; // < 0,5: hier liegt die Seefläche (Flussmündung), Pixel verwerfen; 1..2: Unruhe
+// Flüsse (Flow-Map entlang des Laufs, Terrain::buildWaterMesh): x = Strecke entlang der Mitte (m), y = quer zur Mitte (m),
+// z = Tempo (m/s, in der Mitte am größten), w = Weißwasser 0..1. Teich und Seen: 0
+layout(location = 4) in vec4 vRiver;
 
 layout(location = 0) out vec4 outColor;
 
@@ -242,6 +245,31 @@ float flowHeight(vec2 p, float t, float footprint, vec2 wind, vec2 flow) {
                waveHeight(p - flow * (b * kPeriod) + 17.0, t, footprint, wind), blend);
 }
 
+// Strömungsmuster eines Flusses in Flusskoordinaten s (x entlang, y quer, m): längs gestreckte Rillen und Schlieren,
+// dazu große, langsam aufquellende Wirbel. footprint: zu feine Schichten blenden aus (Flimmern)
+float riverPattern(vec2 s, float footprint) {
+    float fine = smoothstep(3.0, 8.0, 0.3 / max(footprint, 1e-4));
+    float mid = smoothstep(3.0, 8.0, 0.55 / max(footprint, 1e-4));
+    return valueNoise(vec2(s.x / 2.4, s.y / 0.55)) * 0.5 * mid
+         + valueNoise(vec2(s.x / 0.9, s.y / 0.3) + 9.0) * 0.3 * fine
+         + valueNoise(s / 3.5 + 21.0) * 0.35;
+}
+
+// Gefälle (d/d entlang, d/d quer) des Musters, das mit der Strömung treibt: zwei Phasen, die je kPeriod mitschwimmen
+// und abwechselnd unsichtbar zurückspringen (Flow-Map nach Vlachos/Valve). In Flusskoordinaten heißt Treiben nur:
+// entlang verschieben – das folgt jeder Biegung, ohne sich zu verzerren
+vec2 riverGradient(vec2 s, float speed, float t, float footprint) {
+    const float kPeriod = 3.0; // s
+    const float e = 0.05;      // m
+    float a = fract(t / kPeriod), b = fract(t / kPeriod + 0.5);
+    float blend = abs(a * 2.0 - 1.0);
+    vec2 sa = s - vec2(speed * a * kPeriod, 0.0), sb = s - vec2(speed * b * kPeriod, 0.0) + vec2(37.0, 11.0);
+    float ha = riverPattern(sa, footprint), hb = riverPattern(sb, footprint);
+    vec2 ga = vec2(riverPattern(sa + vec2(e, 0.0), footprint) - ha, riverPattern(sa + vec2(0.0, e), footprint) - ha);
+    vec2 gb = vec2(riverPattern(sb + vec2(e, 0.0), footprint) - hb, riverPattern(sb + vec2(0.0, e), footprint) - hb);
+    return mix(ga, gb, blend) / e;
+}
+
 void main() {
     if (vKeep < 0.5) discard;
     float t = scene.cameraPosTime.w;
@@ -272,7 +300,23 @@ void main() {
     // einzelne zur Kamera geneigte Wellenflanken dunkles Wasser statt Spiegelung (Flecken); zu viel macht einen Spiegel
     float distant = smoothstep(0.01, 0.08, footprint);
     float calm = 1.0 - 0.25 * distant;
-    vec3 n = normalize(vec3((-(hx - h0) / e * ripple - wave.x) * calm, 1.0, (-(hz - h0) / e * ripple - wave.y) * calm));
+    // Fluss: Strömungsmuster in Flusskoordinaten, ins Weltgefälle gedreht (entlang = Strömungsrichtung, quer = links
+    // davon, wie im Wassernetz). Stärker in Biegungen und an Gefälle (vKeep - 1), am Ufer und an Mündungen schwach
+    float riverSpeed = vRiver.z;
+    float unrest = clamp(vKeep - 1.0, 0.0, 1.0);
+    float riverAmount = smoothstep(0.05, 0.6, riverSpeed) * (0.32 + 0.3 * unrest);
+    vec2 riverGrad = vec2(0.0), riverGradCoarse = vec2(0.0);
+    vec2 flowDir = length(flow) > 1e-4 ? normalize(flow) : vec2(1.0, 0.0), flowSide = vec2(-flowDir.y, flowDir.x);
+    if (riverAmount > 0.0) {
+        vec2 g = riverGradient(vRiver.xy, riverSpeed, t, footprint);
+        riverGrad = (flowDir * g.x + flowSide * g.y) * riverAmount;
+        // Für die Richtung der Spiegelung nur die groben Schichten und schwächer: sonst zerfaserte das Spiegelbild
+        vec2 gc = riverGradient(vRiver.xy, riverSpeed, t, max(footprint, 0.15));
+        riverGradCoarse = (flowDir * gc.x + flowSide * gc.y) * riverAmount * 0.35;
+        ripple *= 1.0 - 0.4 * smoothstep(0.05, 0.6, riverSpeed); // das Strömungsmuster führt, Wind nur dazu
+    }
+    vec3 n = normalize(vec3((-(hx - h0) / e * ripple - wave.x - riverGrad.x) * calm, 1.0,
+                            (-(hz - h0) / e * ripple - wave.y - riverGrad.y) * calm));
 
     vec3 toCamera = scene.cameraPosTime.xyz - vWorld;
     vec3 v = normalize(toCamera);
@@ -316,7 +360,8 @@ void main() {
     float gx = flowHeight(p + vec2(0.1, 0.0), t, coarse, windHere, flow);
     float gz = flowHeight(p + vec2(0.0, 0.1), t, coarse, windHere, flow);
     vec2 coarseWave = waterWaves(p, vColor.gb, t, 0.0, coarse).grad * mix(0.35, 1.0, deep) * 0.3;
-    vec3 nMirror = normalize(vec3(-(gx - g0) / 0.1 * ripple - coarseWave.x, 1.0, -(gz - g0) / 0.1 * ripple - coarseWave.y));
+    vec3 nMirror = normalize(vec3(-(gx - g0) / 0.1 * ripple - coarseWave.x - riverGradCoarse.x, 1.0,
+                                  -(gz - g0) / 0.1 * ripple - coarseWave.y - riverGradCoarse.y));
     vec3 tilted = mix(vec3(0.0, 1.0, 0.0), nMirror, tilt * 1.5);
     // Fern: waagrechte Bänder, die das Spiegelbild seitlich hin und her schieben – so erkennt man Wasser aus der
     // Entfernung. Quer zum Blick lang (~6 m), längs kurz (~1,5 m), wandern mit dem Wind; groß genug, um nicht zu
@@ -413,15 +458,18 @@ void main() {
     // Weißwasser an Stromschnellen (Gefälle des Flusses, aus dem Wassernetz): Schaumstreifen, längs der Strömung
     // gestreckt und mit ihr ziehend, dazwischen aufgewühltes, trübes Wasser. In der Ferne zum Mittelwert hin
     // geglättet (sonst flimmern die feinen Streifen)
-    float rapid = clamp(vKeep - 1.0, 0.0, 1.0);
+    float rapid = vRiver.w;
     float foam = 0.0;
     vec3 foamColor = vec3(0.0);
     if (rapid > 0.0) {
-        vec2 along = length(flow) > 1e-3 ? normalize(flow) : vec2(1.0, 0.0), across = vec2(-along.y, along.x);
-        vec2 q = vec2(dot(vColor.gb, along), dot(vColor.gb, across));
-        float speed = max(length(flow), 1.0) * 1.6;
-        float streaks = valueNoise(vec2((q.x - t * speed) / 2.4, q.y / 0.3)) * 0.65
-                      + valueNoise(vec2((q.x - t * speed * 1.3) / 0.8, q.y / 0.15) + 7.0) * 0.35;
+        // In Flusskoordinaten, zwei Phasen wie das Strömungsmuster (das Weißwasser zieht mit, ohne sich zu verzerren)
+        const float kPeriod = 3.0;
+        float a = fract(t / kPeriod), b = fract(t / kPeriod + 0.5), blend = abs(a * 2.0 - 1.0);
+        float speed = max(riverSpeed, 0.8) * 1.4;
+        vec2 sa = vRiver.xy - vec2(speed * a * kPeriod, 0.0), sb = vRiver.xy - vec2(speed * b * kPeriod, 0.0) + 23.0;
+        float na = valueNoise(vec2(sa.x / 2.4, sa.y / 0.3)) * 0.65 + valueNoise(vec2(sa.x / 0.8, sa.y / 0.15) + 7.0) * 0.35;
+        float nb = valueNoise(vec2(sb.x / 2.4, sb.y / 0.3)) * 0.65 + valueNoise(vec2(sb.x / 0.8, sb.y / 0.15) + 7.0) * 0.35;
+        float streaks = mix(na, nb, blend);
         streaks = mix(streaks, 0.45, smoothstep(0.04, 0.25, footprint));
         // Höchstens gut die Hälfte bedeckt: Weißwasser ist Schaum auf dunklem, bewegtem Wasser, keine weiße Fläche
         foam = rapid * (0.08 + 0.5 * smoothstep(0.5, 0.78, streaks));

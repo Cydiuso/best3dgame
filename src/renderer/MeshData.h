@@ -19,11 +19,15 @@ static_assert(sizeof(Vertex) == 36, "Vertex muss dicht gepackt sein");
 struct MeshData {
     std::vector<Vertex>   vertices;
     std::vector<uint32_t> indices;
+    // Optional, nur das Wassernetz: 4 Werte je Vertex (Flusskoordinaten, siehe Terrain::buildWaterMesh) – zweiter
+    // Vertex-Strom (waterVertexInput, location 3)
+    std::vector<float>    extra4;
 
     size_t triangleCount() const { return indices.size() / 3; }
     void   clear() {
         vertices.clear();
         indices.clear();
+        extra4.clear();
     }
 };
 

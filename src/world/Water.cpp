@@ -410,14 +410,15 @@ bool WaterSystem::outranks(const River& a, const River& b) const {
     return wa != wb ? wa > wb : &a < &b;
 }
 
-bool WaterSystem::insideOtherWater(float x, float z, const River* self) const {
+bool WaterSystem::insideOtherWater(float x, float z, const River* self, bool lakes) const {
     const Cell* cell = cellAt(x, z);
     if (!cell) return false;
-    for (uint16_t i : cell->lakes) {
-        const Lake& l = lakes_[i];
-        const float dx = x - l.x, dz = z - l.z;
-        if (std::sqrt(dx * dx + dz * dz) < l.radiusAt(std::atan2(dz, dx)) - 1.0f) return true;
-    }
+    if (lakes)
+        for (uint16_t i : cell->lakes) {
+            const Lake& l = lakes_[i];
+            const float dx = x - l.x, dz = z - l.z;
+            if (std::sqrt(dx * dx + dz * dz) < l.radiusAt(std::atan2(dz, dx)) - 1.0f) return true;
+        }
     for (const Segment& s : cell->segments) {
         const River& river = rivers_[s.river];
         if (&river == self || (self && !outranks(river, *self))) continue;

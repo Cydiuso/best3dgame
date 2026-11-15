@@ -79,6 +79,7 @@ void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
     water.layout = waterLayout;
     water.vertexSpirv = kWaterVertSpv; // Windwellen heben und senken das Gitter
     water.fragmentSpirv = shaderFor(target.shadows, kWaterFragSpv, kWaterFragSmSpv, kWaterFragRtSpv);
+    water.vertexInput = waterVertexInput(); // dazu die Flusskoordinaten (Flow-Map entlang des Laufs)
     water.depthWrite = false;
     water.alphaBlend = true;
     waterPipeline_ = createGraphicsPipeline(device, water);

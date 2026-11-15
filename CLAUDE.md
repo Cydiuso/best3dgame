@@ -151,8 +151,11 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                (wie UE-Water-Übergangsmaterialien) senkt sich der Spiegel schon in den Flussdaten auf 25 m auf Seehöhe
                (kMouthCalm), die Strömung läuft aus, gleiche Wellenphasen (River::originX/Z), planare Spiegelung weich
                überblendet; wo die Seefläche liegt, verwirft water.frag das Flussband (normal.y = 0 – Wasser schreibt
-               keine Tiefe, zwei Flächen übereinander gäben Kanten); Stromschnellen nach Gefälle als Weißwasser
-               (normal.y 1..2)),
+               keine Tiefe, zwei Flächen übereinander gäben Kanten); Flow-Map entlang des Flusses: zweiter
+               Vertex-Strom nur fürs Wasser (MeshData::extra4, waterVertexInput, location 3: Strecke entlang, quer, Tempo
+               – Mitte schnell, Ufer langsam –, Weißwasser); water.frag legt darin längs gestreckte Muster mit zwei Phasen
+               an (riverGradient), Spiegelung nur aus der groben Schicht; normal.y 1..2 = Unruhe (Biegungen, Gefälle);
+               Stromschnellen nach Gefälle als Weißwasser),
                WorldSettings (Welteinstellungen beim Anlegen: Berge, Berge im Tal (Heightmap-Massive), Seen, Flüsse,
                Wald, Wetterart je Stufe 0..3,
                Tages-/Nachtlänge in Minuten 5..720; Standard = bisherige Welt; in world.txt, im Welcome an die Clients; die Uhr trägt
