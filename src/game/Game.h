@@ -350,7 +350,8 @@ private:
     int                 swingVictim_ = -1;       // Spieler-ID, die der laufende Hieb treffen soll
     MeshData            camps_;                  // Lagerbanner, werden jedes Frame zu dynamicObjects_ kopiert
     bool                npcsPaused_ = true;      // Debug-Schalter, anfangs an (online: Stand vom Server)
-    bool                showCamera_ = false;     // F3: Kamera-Koordinaten oben links zeigen
+    bool                showCamera_ = true;      // F3: Kamera-Koordinaten oben links zeigen (vorerst immer an,
+                                                 // damit Screenshots die Stelle gleich mitliefern)
     bool                flying_ = false;         // F4: Schwebemodus
     Camera              flyCamera_;
     CombatEffects       combatFx_;               // Blut und Schadenszahlen
