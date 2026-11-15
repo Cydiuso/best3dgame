@@ -56,7 +56,10 @@ struct GraphicsPipelineDesc {
     // Tiefenversatz beim Zeichnen (Shadow Maps: Schattenwerfer etwas von der Sonne weg, gegen Streifen)
     float                     depthBiasConstant = 0.0f;
     float                     depthBiasSlope = 0.0f;
+    // Rückseiten weglassen (Gegen den Uhrzeigersinn = Vorderseite). Standard aus: die meisten Meshes sind von beiden
+    // Seiten zu sehen und drehen die Normale im Shader um. Mit Culling: Umrisslinien als "Inverted Hull" (toon.vert)
+    VkCullModeFlags           cullMode = VK_CULL_MODE_NONE;
 };
 
-// Dreiecksliste ohne Culling, Viewport/Scissor dynamisch, Dynamic Rendering
+// Dreiecksliste (Culling nach desc.cullMode, sonst keins), Viewport/Scissor dynamisch, Dynamic Rendering
 VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& desc);

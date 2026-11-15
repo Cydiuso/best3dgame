@@ -856,13 +856,16 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
         caster.viewProj = shadowMaps_.cascade(c);
         vkCmdPushConstants(cmd, casterLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof caster, &caster);
+        const bool studio = frame.studioBackground.has_value(); // dort gibt es keine Bäume
         if (c == ShadowMaps::kCascades - 1) {
-            trees_.recordFarShadow(cmd); // Weitsicht: Bäume nur als einfache Formen
+            if (!studio) trees_.recordFarShadow(cmd); // Weitsicht: Bäume nur als einfache Formen
         } else {
             // Detailstufe nach der Spielkamera, damit der Schatten zum sichtbaren Baum passt
-            trees_.record(ctx_, cmd, frameIndex_, caster.viewProj, frame.camera.position, treeMotions_,
-                          (TreePass)((int)TreePass::Shadow0 + c));
+            if (!studio)
+                trees_.record(ctx_, cmd, frameIndex_, caster.viewProj, frame.camera.position, treeMotions_,
+                              (TreePass)((int)TreePass::Shadow0 + c));
             if (frame.dynamicObjects) world_.recordDynamicObjects(cmd, true, frame.dynamicShadowIndices);
+            if (frame.toonObjects) world_.recordToonObjects(cmd, true);
         }
         vkCmdEndRendering(cmd);
         imageBarrier(cmd, shadowMaps_.image(), {
@@ -1026,7 +1029,15 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
 
     VkImage image = swapchain_.image(imageIndex);
     VkExtent2D extent = swapchain_.extent();
-    const Environment& env = frame.environment;
+    // Studio: keine Wolken (auch kein Wolkenschatten auf der Figur), gelöscht wird mit der Hintergrundfarbe
+    const bool studio = frame.studioBackground.has_value();
+    Environment studioEnv = frame.environment;
+    if (studio) {
+        studioEnv.cloudCover = 0;
+        studioEnv.cirrus = 0;
+        studioEnv.horizonColor = *frame.studioBackground;
+    }
+    const Environment& env = studioEnv;
 
     // Gemeinsame Konstanten für Himmel und Welt (gleiches Layout -> einmal setzen)
     SceneConstants scene{
@@ -1047,11 +1058,12 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
                                          [](const ParticleInstance& p) { return p.kind == (float)ParticleKind::Fog; });
     const bool canCopy = msaa || swapchain_.canCopyFrom();
     // Wolken brauchen die Tiefe ebenfalls (der Strahl endet am Gelände)
-    const bool clouds = canCopy && (env.cloudCover > 0.01f || env.cirrus > 0.01f);
+    const bool clouds = !studio && canCopy && (env.cloudCover > 0.01f || env.cirrus > 0.01f);
     // Lichtstrahlen lesen die Tiefe (und das Wolkenbild); nur bei sichtbarer Sonne
-    const bool shafts = canCopy && shafts_ != LightShafts::Off && env.sunVisible > 0.01f;
-    const bool reflections = canCopy && ((reflections_ == Reflections::High && world_.waterVisible(Frustum(scene.viewProj))) ||
-                                         fog || clouds || shafts);
+    const bool shafts = !studio && canCopy && shafts_ != LightShafts::Off && env.sunVisible > 0.01f;
+    const bool reflections = !studio && canCopy &&
+                             ((reflections_ == Reflections::High && world_.waterVisible(Frustum(scene.viewProj))) || fog ||
+                              clouds || shafts);
     scene.sunDir[3] = reflections ? 1.0f : 0.0f; // Kopie in diesem Frame gültig (particle.frag)
 
     // Schattenszene dieses Frames (Figuren bewegen sich) – vor dem Rendern
@@ -1059,6 +1071,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     trees_.prepareFar(ctx_, frameIndex_, treeMotions_);
     writeLight(env, scene.viewProj, clouds, shafts);
     if (frame.dynamicObjects) world_.uploadDynamicObjects(ctx_, frameIndex_, *frame.dynamicObjects);
+    if (frame.toonObjects) world_.uploadToonObjects(ctx_, frameIndex_, *frame.toonObjects);
     if (shadowMode_ == ShadowMode::Ray)
         shadow_.build(ctx_, cmd, frameIndex_, frame.dynamicObjects, frame.dynamicShadowIndices, treeMotions_,
                       frame.camera.position);
@@ -1069,7 +1082,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // zwei Drittel der Kosten, die Spiegelung hinkt höchstens ~0,15 s hinterher)
     const bool moving = checkProbeMotions(frame.treeMotions);
     ++probeFrame_;
-    if (reflections_ != Reflections::Off && probe_.hasDirtyFace() && (!moving || probeFrame_ % 3 == 0))
+    if (!studio && reflections_ != Reflections::Off && probe_.hasDirtyFace() && (!moving || probeFrame_ % 3 == 0))
         recordProbeFace(cmd, scene, env);
 
     imageBarrier(cmd, image, {
@@ -1144,14 +1157,19 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
 
     // Reihenfolge: was viel verdeckt, zuerst (Bäume, Gras) – dann fallen verdeckte Pixel von Gelände und Rinde
     // schon vor dem Fragment-Shader weg; das spart dort vor allem die Schattenstrahlen
-    sky_.record(cmd);
-    trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, frame.camera.position, treeMotions_);
-    trees_.recordFar(cmd);
+    if (!studio) {
+        sky_.record(cmd);
+        trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, frame.camera.position, treeMotions_);
+        trees_.recordFar(cmd);
+    }
     if (frame.dynamicObjects) world_.recordDynamicObjects(cmd);
-    grass_.record(ctx_, cmd, frameIndex_, frame.camera);
-    const Frustum frustum(scene.viewProj);
-    terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Main, frame.camera.position, &frustum,
-                    frame.camera.zFar);
+    if (frame.toonObjects) world_.recordToonObjects(cmd);
+    if (!studio) {
+        grass_.record(ctx_, cmd, frameIndex_, frame.camera);
+        const Frustum frustum(scene.viewProj);
+        terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Main, frame.camera.position, &frustum,
+                        frame.camera.zFar);
+    }
 
     // Wasser ist durchsichtig und spiegelt das bisher Gezeichnete: daher nach allem Undurchsichtigen, bei
     // Spiegelungen in einem zweiten Durchgang (Viewport, Push-Constants und Sets bleiben über ihn hinweg gültig)
@@ -1167,7 +1185,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     }
     VkDescriptorSet copySet = sceneCopy_.descriptorSet();
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
-    world_.recordWater(cmd);
+    if (!studio) world_.recordWater(cmd);
     // Wolken über die Szene legen (vor den Teilchen: Vögel und Nebel liegen davor), danach die Kopie wieder an Set 2
     if (clouds) {
         clouds_.recordComposite(cmd, cloudLayout_);
@@ -1179,7 +1197,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
     }
     // Atmosphäre: durchscheinend über allem, auch über dem Wasser (Nebel auf dem Teich)
-    particles_.record(ctx_, cmd, frameIndex_, frame.particles);
+    if (!studio) particles_.record(ctx_, cmd, frameIndex_, frame.particles);
     if (frame.overlay) hud_.record(ctx_, cmd, frameIndex_, extent, *frame.overlay);
 
     vkCmdEndRendering(cmd);

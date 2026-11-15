@@ -27,8 +27,11 @@
 //   --host-menu           mit der Weltauswahl fürs Hosten starten
 //   --bot                 Figur läuft selbstständig im Kreis und tauscht Ausrüstung (Netzwerktests)
 //   --character           mit offener Charakteransicht starten
-//   --viewer [MODELL]     Modellbetrachter: mensch, elf, orc, moosling, eiche, birke, fichte, kiefer, banner
+//   --viewer [MODELL]     Modellbetrachter: mensch, elf, orc, moosling, sproessling, eiche, birke, fichte, kiefer, banner
 //   --anim NAME           Animation im Modellbetrachter: stehen, gehen, rennen, springen, hieb, treffer
+//   --studio              Modellbetrachter vor weißem Hintergrund ohne Bedienleisten (nur das Modell)
+//   --zoom F              Modellbetrachter: Abstand (Faktor, < 1 näher; die Anime-Figur zeigt dann das Gesicht);
+//                         --view GIER NEIGUNG gibt dort den Blickwinkel an (0 0 = von vorn)
 //   --chop                ständig mit der Axt zuschlagen (Tests des Bäumefällens)
 //   --attack              zum nächsten Gegner drehen und ihn ständig angreifen (Tests des Kampfs)
 //   --no-ambience         ohne Atmosphäre (Nebel, Laub, Vögel, Insekten) – zum Vergleichen der Leistung
@@ -83,6 +86,10 @@ int main() {
         } else if (strcmp(a, "--viewer") == 0) {
             // optionales Modell dahinter (kein weiterer Schalter)
             options.viewer = i + 1 < argc && arg(i + 1)[0] != '-' ? std::string(arg(++i)) : std::string();
+        } else if (strcmp(a, "--zoom") == 0) {
+            options.zoom = (float)atof(arg(++i));
+        } else if (strcmp(a, "--studio") == 0) {
+            options.studio = true;
         } else if (strcmp(a, "--anim") == 0) {
             options.animation = arg(++i);
         } else if (strcmp(a, "--character") == 0) {

@@ -26,7 +26,7 @@ endif()
 set(SHADERS
   sky.vert     sky.frag
   terrainbake.vert  terrainbake.frag
-  world.vert   terrain.vert   terrain.frag   water.frag   character.frag
+  world.vert   terrain.vert   terrain.frag   water.frag   character.frag   toon.vert   toon.frag
   tree.vert    bark.frag      leaves.frag   treefar.vert   treefar.frag
   grass.vert   grass.frag
   hud.vert     hud.frag
@@ -37,7 +37,7 @@ set(SHADERS
 )
 # Diese gibt es zusätzlich mit Raytracing-Schatten (-DRAY_SHADOWS, <name>.rt.inc) und mit Shadow Maps
 # (-DMAP_SHADOWS, <name>.sm.inc)
-set(RAY_SHADOW_SHADERS terrain.frag water.frag character.frag bark.frag leaves.frag grass.vert grass.frag tree.vert
+set(RAY_SHADOW_SHADERS terrain.frag water.frag character.frag toon.frag bark.frag leaves.frag grass.vert grass.frag tree.vert
   particle.vert lightshafts.frag)
 # Baum-Vertex-Shader für die Shadow Maps (ohne Wind, -DSHADOW_CASTER, tree.vert.caster.inc)
 set(CASTER_SHADERS tree.vert)
@@ -269,6 +269,10 @@ set(SOURCES
   src/game/PlayerInventory.cpp
   src/game/PlayerInventory.h
   src/models/PlayerModel.cpp
+  src/models/ModelKit.cpp
+  src/models/ModelKit.h
+  src/models/SproutModel.cpp
+  src/models/SproutModel.h
   src/models/PlayerModel.h
   src/game/RemotePlayers.cpp
   src/game/RemotePlayers.h

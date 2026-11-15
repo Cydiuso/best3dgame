@@ -235,8 +235,9 @@ npm start            # -> http://127.0.0.1:8190/
 --faction NAME          hainbund|eisenwacht|glutklan  --attack      zum Gegner drehen, ständig angreifen
 --run-npcs              NPC laufen lassen (steht sonst still)   --stop-npcs   NPC anhalten (falls online an)
 --walk                  stur geradeaus laufen
---viewer [MODELL]       Modellbetrachter (mensch, elf, orc, moosling, eiche, birke, fichte, kiefer, banner)
+--viewer [MODELL]       Modellbetrachter (mensch, elf, orc, moosling, sproessling, eiche, birke, fichte, kiefer, banner)
 --anim NAME             Animation dort: stehen, gehen, rennen, springen, hieb, treffer
+--studio                dort nur das Modell vor Weiß (ohne Welt und Leisten); --zoom F näher/weiter
 --frames N              N Frames rendern, beenden (Testmodus, Fehler auf stderr, Exit-Code 2 bei Validation-Fehlern)
 --screenshot DATEI      letzten Frame als BMP     --menu               im Testmodus Menüs zeigen
 --bot                   Figur läuft selbst        --chop               ständig Axthiebe

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,20 +24,27 @@ class World;
 // Kamera kreist um das Modell: Maus ziehen dreht, A/D drehen, W/S zoomen; auf Wunsch dreht sie sich von selbst.
 class ModelViewer {
 public:
-    enum class Subject { Figure, Tree, Banner };
+    enum class Subject { Figure, Sprout, Tree, Banner };
+    static constexpr int kSubjectCount = 4;
+    // Hintergrund: die Welt, oder leer in einer Farbe (Studio: nur das Modell, ohne Himmel, Boden, Bäume)
+    enum class Background { World, White, Grey };
+    static constexpr int kBackgroundCount = 3;
     enum class Animation { Idle, Walk, Run, Jump, Chop, Hurt };
     static constexpr int kAnimationCount = 6;
 
     // Auf der Lichtung der Welt aufstellen (Bodenhöhe, Baumarten der Welt sammeln)
     void open(const World& world);
-    // Kommandozeile: "mensch", "elf", "orc", "moosling", Baumart ("eiche", ...) oder "banner"; false = unbekannt
+    // Kommandozeile: "mensch", "elf", "orc", "moosling", "sproessling", Baumart ("eiche", ...) oder "banner"
     bool select(std::string_view key);
     bool setAnimation(std::string_view key); // "stehen", "gehen", "rennen", "springen", "hieb", "treffer"
 
     // Kamera bewegen (Maus ziehen, Tasten) und Animation weiterlaufen lassen. pointerOverUi: die Maus steht über einer
     // Bedienleiste – ein dort begonnenes Ziehen (z. B. am Uhrzeit-Regler) dreht nicht die Kamera
     void update(float dt, const Input& input, bool pointerOverUi);
-    void appendMeshes(MeshData& mesh) const;
+    // Spielfiguren und Banner nach mesh, die Anime-Figur nach toon (toon.frag, mit Culling)
+    void appendMeshes(MeshData& mesh, MeshData& toon);
+    // Hintergrundfarbe (linear) im Studio, sonst leer
+    std::optional<Vec3> studioBackground() const;
     // screenX: wo das Modell waagerecht im Bild stehen soll (0..1, links neben der Bedienleiste); aspect = Breite/Höhe
     Camera camera(float aspect, float screenX) const;
 
@@ -48,6 +56,8 @@ public:
     uint8_t     look = 0;         // Farbvariante und Spielerfarbe
     bool        autoTurn = true;  // Kamera kreist von selbst
     float       distanceScale = 1; // Zoom: Faktor auf den Abstand, der zum Modell passt
+    Background  background = Background::World;
+    bool        showUi = true;    // H blendet die Bedienleisten aus (nur das Modell im Bild)
 
     // Baumarten in der Welt (Name wie treeSpeciesName) und welche gezeigt wird
     const std::vector<std::string>& treeSpecies() const { return species_; }
@@ -55,11 +65,15 @@ public:
     void nextSpecies();
     // Nächster Baum derselben Art (anderer Wuchs, andere Größe)
     void nextTree();
+    // Blickrichtung der Kamera (Bogenmaß, wie Camera::yaw/pitch; yaw = π schaut die Figur von vorn an); hält das Drehen an
+    void setView(float yaw, float pitch);
     std::string treeDescription() const;
 
     // Gegenstand auf einem Ausrüstungsplatz weiterschalten (alle passenden, dann "nichts")
     void nextItem(int slot);
     static const char* animationName(Animation a);
+    static const char* subjectName(Subject s);
+    static const char* backgroundName(Background b);
 
 private:
     struct Orbit {
@@ -71,7 +85,10 @@ private:
     void rankTrees(); // Bäume der gewählten Art: frei stehende zuerst (sonst steckt die Kamera im Nachbarbaum)
 
     const World*             world_ = nullptr;
-    Vec3                     stage_{};        // Fußpunkt der Figur bzw. des Banners
+    Vec3                     ground_{};       // Lichtung (Boden in der Mitte der Welt)
+    Vec3                     stage_{};        // Fußpunkt der Figur bzw. des Banners (im Studio hoch über der Lichtung)
+    MeshData                 sproutMesh_;     // Anime-Figur, einmal gebaut (hoch aufgelöst)
+    Vec3                     sproutAt_{};     // dort gebaut
     std::vector<std::string> species_;
     int                      speciesIndex_ = 0;
     int                      treeOrdinal_ = 0; // der wievielte Baum dieser Art aus rankedTrees_

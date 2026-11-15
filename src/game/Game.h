@@ -77,6 +77,8 @@ struct GameOptions {
     float       cirrus = -2;       // --cirrus: Schleierwolken 0..1 fest, -1 = wechseln von selbst; -2 = nicht angegeben
     std::optional<std::string> viewer; // --viewer [MODELL]: mit dem Modellbetrachter starten (leer = wie zuletzt)
     std::string animation;          // --anim: Animation im Modellbetrachter (stehen, gehen, rennen, ...)
+    bool        studio = false;     // --studio: Modellbetrachter vor weißem Hintergrund, ohne Bedienleisten
+    float       zoom = 0;           // --zoom: Abstand im Modellbetrachter (Faktor, < 1 näher); 0 = Standard
 };
 
 // Hauptschleife: Eingabe -> Netzwerk -> Update -> Rendern.
@@ -257,6 +259,7 @@ private:
     Ui                     ui_;
     GameAudio              audio_;
     MeshData               dynamicObjects_;
+    MeshData               toonObjects_; // Figuren im Anime-Stil (toon.frag), nur im Modellbetrachter
     GameOptions            options_;
 
     Screen              screen_ = Screen::MainMenu;

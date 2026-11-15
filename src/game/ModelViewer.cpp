@@ -6,6 +6,7 @@
 #include <format>
 #include <span>
 
+#include "models/SproutModel.h"
 #include "models/TreeModels.h"
 #include "platform/Input.h"
 #include "platform/Keys.h"
@@ -44,10 +45,39 @@ const char* ModelViewer::animationName(Animation a) {
     return "";
 }
 
+const char* ModelViewer::subjectName(Subject s) {
+    switch (s) {
+    case Subject::Figure: return "Spielfigur";
+    case Subject::Sprout: return "Sprössling (Anime)";
+    case Subject::Tree: return "Baum";
+    case Subject::Banner: return "Lagerbanner";
+    }
+    return "";
+}
+
+const char* ModelViewer::backgroundName(Background b) {
+    switch (b) {
+    case Background::World: return "Welt";
+    case Background::White: return "Weiß";
+    case Background::Grey: return "Grau";
+    }
+    return "";
+}
+
+std::optional<Vec3> ModelViewer::studioBackground() const {
+    switch (background) {
+    case Background::White: return Vec3{1, 1, 1};
+    case Background::Grey: return linearColorFromHex(0x9A9A9A);
+    case Background::World: break;
+    }
+    return std::nullopt;
+}
+
 void ModelViewer::open(const World& world) {
     world_ = &world;
     // Lichtung in der Mitte (dort steht auch die Kamera des Hauptmenüs)
-    stage_ = {0, world.terrain().heightAt(0, 0), 0};
+    ground_ = {0, world.terrain().heightAt(0, 0), 0};
+    stage_ = ground_;
     species_.clear();
     for (const Tree& tree : world.trees()) {
         const std::string name = treeSpeciesName(tree);
@@ -63,6 +93,10 @@ bool ModelViewer::select(std::string_view key) {
     if (auto r = raceFromKey(key)) {
         subject = Subject::Figure;
         race = *r;
+        return true;
+    }
+    if (sameKey(key, "sproessling") || sameKey(key, "sprout")) {
+        subject = Subject::Sprout;
         return true;
     }
     if (sameKey(key, "banner")) {
@@ -99,6 +133,12 @@ void ModelViewer::nextSpecies() {
 }
 
 void ModelViewer::nextTree() { ++treeOrdinal_; }
+
+void ModelViewer::setView(float yaw, float pitch) {
+    yaw_ = yaw;
+    pitch_ = std::clamp(pitch, kMinPitch, kMaxPitch);
+    autoTurn = false;
+}
 
 void ModelViewer::nextItem(int slot) {
     const ItemKind kind = slotKind(slot);
@@ -173,6 +213,11 @@ ModelViewer::Orbit ModelViewer::orbit() const {
         }
         break;
     case Subject::Banner: return {stage_ + Vec3{0, 1.9f, 0}, 5.5f};
+    case Subject::Sprout: {
+        // Beim Heranzoomen wandert der Blickpunkt von der Körpermitte zum Gesicht
+        const float face = 1.0f - smoothstep(0.3f, 0.9f, distanceScale);
+        return {stage_ + Vec3{0, 0.8f + 0.58f * face, 0}, 2.2f};
+    }
     case Subject::Figure: {
         // Mitte der Figur, Abstand nach ihrer Größe (Augenhöhe)
         const float eye = raceDef(race).eyeHeight;
@@ -183,6 +228,10 @@ ModelViewer::Orbit ModelViewer::orbit() const {
 }
 
 void ModelViewer::update(float dt, const Input& input, bool pointerOverUi) {
+    // Im Studio steht das Modell hoch über der Lichtung: dort wirft kein Baum Schatten darauf (auch nicht per
+    // Raytracing, das alle Bäume kennt) und kein Gelände ist im Bild
+    stage_ = background == Background::World ? ground_ : ground_ + Vec3{0, 400.0f, 0};
+    if (input.wasKeyPressed('H')) showUi = !showUi;
     // Ziehen mit der Maus dreht – nicht, wenn es über einer Bedienleiste beginnt (dort sind die Knöpfe)
     const float mx = input.mouseX(), my = input.mouseY();
     const bool overUi = pointerOverUi;
@@ -229,8 +278,20 @@ void ModelViewer::update(float dt, const Input& input, bool pointerOverUi) {
     }
 }
 
-void ModelViewer::appendMeshes(MeshData& mesh) const {
+void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon) {
     switch (subject) {
+    case Subject::Sprout:
+        if (sproutMesh_.indices.empty() || length(sproutAt_ - stage_) > 1e-3f) {
+            sproutMesh_.clear();
+            appendSproutModel(sproutMesh_, stage_, 0.0f);
+            sproutAt_ = stage_;
+        }
+        toon.vertices.insert(toon.vertices.end(), sproutMesh_.vertices.begin(), sproutMesh_.vertices.end());
+        {
+            const uint32_t base = (uint32_t)(toon.vertices.size() - sproutMesh_.vertices.size());
+            for (uint32_t i : sproutMesh_.indices) toon.indices.push_back(base + i);
+        }
+        break;
     case Subject::Figure: {
         PlayerAnimation a = anim_;
         if (a.chop >= kChopInterval) a.chop = -1; // Pause zwischen zwei Hieben

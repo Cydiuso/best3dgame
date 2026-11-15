@@ -39,12 +39,19 @@ public:
     void uploadDynamicObjects(const VulkanContext& ctx, int frameSlot, const MeshData& mesh);
     void recordDynamicObjects(VkCommandBuffer cmd, bool shadow = false, size_t indexCount = SIZE_MAX) const;
 
+    // Figuren im Anime-Stil (Cel-Shading, Umrisslinien; Material im Rotkanal, siehe toon.frag): wie oben, aber mit
+    // Rückseiten-Culling – die Umrisslinie ist eine nach außen geschobene, umgedreht gewickelte Kopie (toon.vert).
+    // Im Tiefenbild der Sonne ohne Culling (dieselbe Schattenpipeline wie die übrigen Figuren).
+    void uploadToonObjects(const VulkanContext& ctx, int frameSlot, const MeshData& mesh);
+    void recordToonObjects(VkCommandBuffer cmd, bool shadow = false) const;
+
 private:
     void destroyMeshes(VkDevice device);
 
     VkPipeline waterPipeline_ = VK_NULL_HANDLE;
     VkPipeline characterPipeline_ = VK_NULL_HANDLE;
     VkPipeline characterShadowPipeline_ = VK_NULL_HANDLE;
+    VkPipeline toonPipeline_ = VK_NULL_HANDLE;
 
     GpuMesh water_;
     Vec3    waterCenter_;     // umschließende Kugel des Wasser-Meshes (m)
@@ -55,4 +62,10 @@ private:
     VkBuffer      dynamicVertexBuffer_ = VK_NULL_HANDLE; // dieses Frames (uploadDynamicObjects)
     VkBuffer      dynamicIndexBuffer_ = VK_NULL_HANDLE;
     uint32_t      dynamicIndexCount_ = 0;
+
+    DynamicBuffer toonVertices_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
+    DynamicBuffer toonIndices_{VK_BUFFER_USAGE_INDEX_BUFFER_BIT};
+    VkBuffer      toonVertexBuffer_ = VK_NULL_HANDLE;
+    VkBuffer      toonIndexBuffer_ = VK_NULL_HANDLE;
+    uint32_t      toonIndexCount_ = 0;
 };

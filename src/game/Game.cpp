@@ -144,8 +144,16 @@ int Game::run(const GameOptions& options) {
     else if (options.viewer) {
         openViewer();
         if (!options.viewer->empty() && !viewer_.select(*options.viewer))
-            logInfo("Unbekanntes Modell \"{}\" - erlaubt: mensch, elf, orc, moosling, eiche, birke, fichte, kiefer, "
+            logInfo("Unbekanntes Modell \"{}\" - erlaubt: mensch, elf, orc, moosling, sproessling, eiche, birke, fichte, kiefer, "
                     "banner", *options.viewer);
+        if (options.zoom > 0) viewer_.distanceScale = options.zoom;
+        // --view: Blickwinkel auf das Modell (0 = von vorn, Grad), sonst kreist die Kamera
+        if (options.yawDegrees != 0 || options.pitchDegrees != 0)
+            viewer_.setView(kPi + radians(options.yawDegrees), radians(options.pitchDegrees));
+        if (options.studio) {
+            viewer_.background = ModelViewer::Background::White;
+            viewer_.showUi = false;
+        }
         if (!options.animation.empty() && !viewer_.setAnimation(options.animation))
             logInfo("Unbekannte Animation \"{}\" - erlaubt: stehen, gehen, rennen, springen, hieb, treffer",
                     options.animation);
@@ -177,6 +185,7 @@ int Game::run(const GameOptions& options) {
 
         overlay_.clear();
         dynamicObjects_.clear();
+        toonObjects_.clear();
         if (uiScreen_ != screen_) {
             ui_.focus(0);
             uiScreen_ = screen_;
@@ -205,13 +214,13 @@ int Game::run(const GameOptions& options) {
                 return input.mouseX() >= r.x && input.mouseX() < r.x + r.w && input.mouseY() >= r.y &&
                        input.mouseY() < r.y + r.h;
             };
-            viewer_.update(dt, input, over(viewerPanel()) || over(viewerViewPanel()));
+            viewer_.update(dt, input, viewer_.showUi && (over(viewerPanel()) || over(viewerViewPanel())));
             // Modell mittig zwischen den beiden Bedienleisten
             const float W = (float)std::max(1, window_.clientWidth());
             const MenuArea left = viewerViewPanel();
             const float gapCenter = (left.x + left.w + viewerPanel().x) * 0.5f;
             camera = viewer_.camera(W / (float)std::max(1, window_.clientHeight()), gapCenter / W);
-            viewer_.appendMeshes(dynamicObjects_);
+            viewer_.appendMeshes(dynamicObjects_, toonObjects_);
             break;
         }
         case Screen::Playing: {
@@ -267,6 +276,8 @@ int Game::run(const GameOptions& options) {
             .time = time_,
             .dynamicObjects = &dynamicObjects_,
             .dynamicShadowIndices = playing ? shadowIndices_ : SIZE_MAX,
+            .toonObjects = toonObjects_.indices.empty() ? nullptr : &toonObjects_,
+            .studioBackground = screen_ == Screen::Viewer ? viewer_.studioBackground() : std::nullopt,
             .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
             .particles = playing ? std::span<const ParticleInstance>(particles_) : std::span<const ParticleInstance>(),
             .overlay = &overlay_,

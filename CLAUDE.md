@@ -71,6 +71,8 @@ $B/best3dgame --testwelt --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12
 # Modelle einzeln ansehen (Modellbetrachter, auch im Hauptmenü unter "Modelle"): Figur je Rasse mit Animation,
 # Baumart (frei stehender echter Baum der Welt) oder Lagerbanner – neue Modelle dort prüfen
 $B/best3dgame --frames 40 --novsync --time 14 --viewer moosling --anim hieb --screenshot /tmp/modell.bmp
+# nur das Modell vor Weiß (--studio), Blickwinkel --view GIER NEIGUNG (0 0 = von vorn), --zoom < 1 näher (Gesicht)
+$B/best3dgame --frames 20 --novsync --time 13 --viewer sproessling --studio --view 15 -2 --zoom 0.22 --screenshot /tmp/g.bmp
 # Boden ohne Gras ansehen (Bodentexturen): --no-grass, z. B. Waldboden und Wiese am Lager
 $B/best3dgame --frames 60 --novsync --stop-npcs --time 15 --pos -16 37 --view 0 -25 --no-grass --screenshot /tmp/boden.bmp
 # Atmosphäre: die Ausgabe am Ende zählt die Teilchen je Art ("Ambiente: Nebel ..., Laub ..."); --no-ambience schaltet
@@ -129,7 +131,9 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi.cpp (Menüs, HUD, Debug
                RemotePlayers (Interpolation), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt),
                ModelViewer (Hauptmenü "Modelle", --viewer: Figuren/Bäume/Banner einzeln mit dem echten Renderer)
 src/ui/        Ui (Immediate-Mode-Widgets, UiColor), CharacterScreen, ItemIcons
-src/models/    PlayerModel/TreeModels (prozedurale Meshes)
+src/models/    PlayerModel/TreeModels (prozedurale Meshes), ModelKit (gemeinsame Bauteile: Lofts, Röhren entlang Kurven,
+               Wicklung und Umriss-Hülle für gecullte Toon-Meshes), SproutModel (Anime-Figur nach Konzeptbild, nur im
+               Modellbetrachter; toon.vert/toon.frag: Cel-Shading mit Umrisslinie, FrameData::toonObjects)
 src/effects/   CombatEffects, TreeEffects, Ambience (Nebel, Laub, Vögel, Insekten, Leuchtkäfer: Teilchen aus
                Weltzellen + Serverzeit, daher bei allen gleich ohne Netzwerk) – rein optisch, clientseitig
 src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, SceneConstants, *Data (Meshdaten)

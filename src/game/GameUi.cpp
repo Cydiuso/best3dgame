@@ -242,7 +242,7 @@ Game::MenuArea Game::viewerPanel() const {
 Game::MenuArea Game::viewerViewPanel() const {
     const float s = uiScale(), W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     const float pad = 20 * s, w = std::min(340 * s, W * 0.4f);
-    const float h = kPagePadding * s * 2 + kRowHeight * s * 5 + 4 * 4 * s + Overlay::lineHeight(s) + 4 * s;
+    const float h = kPagePadding * s * 2 + kRowHeight * s * 6 + 5 * 4 * s + Overlay::lineHeight(s) + 4 * s;
     return {pad, H - pad - h, w, h};
 }
 
@@ -252,14 +252,21 @@ void Game::drawViewer() {
     const float row = bh + 4 * s;
     Overlay& o = overlay_;
     ModelViewer& v = viewer_;
+    if (!v.showUi) { // nur das Modell: H holt die Leisten zurück, Esc geht weiter zurück ins Menü
+        ui_.end();
+        if (window_.input().wasKeyPressed(VK_ESCAPE)) {
+            if (!viewerGrass_) setViewerGrass(true);
+            screen_ = Screen::MainMenu;
+        }
+        return;
+    }
 
     // Rechts: was gezeigt wird
     const MenuArea a = viewerPanel();
     const float x = a.x + m, w = a.w - 2 * m;
     float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Modelle", s);
-    static constexpr const char* kSubjects[] = {"Figur", "Baum", "Lagerbanner"};
-    if (ui_.choice("Modell", kSubjects[(int)v.subject], x, cy, w, bh))
-        v.subject = (ModelViewer::Subject)(((int)v.subject + 1) % 3);
+    if (ui_.choice("Modell", ModelViewer::subjectName(v.subject), x, cy, w, bh))
+        v.subject = (ModelViewer::Subject)(((int)v.subject + 1) % ModelViewer::kSubjectCount);
     cy += row + 8 * s;
 
     switch (v.subject) {
@@ -285,6 +292,12 @@ void Game::drawViewer() {
         }
         break;
     }
+    case ModelViewer::Subject::Sprout:
+        cy += wrappedText(o, x, cy, w,
+                          "Anime-Figur nach Konzeptbild: Cel-Shading mit zwei Stufen und Umrisslinien (toon.frag). "
+                          "Am besten vor weißem Hintergrund ansehen.",
+                          UiColor::kTextDim, s);
+        break;
     case ModelViewer::Subject::Tree: {
         const auto& species = v.treeSpecies();
         if (ui_.choice("Art", species.empty() ? "keine" : species[(size_t)v.speciesIndex()], x, cy, w, bh))
@@ -318,9 +331,12 @@ void Game::drawViewer() {
     vy += bh * 2 + 4 * s;
     if (ui_.choice("Kamera dreht sich", v.autoTurn ? "an" : "aus", vx, vy, vw, bh)) v.autoTurn = !v.autoTurn;
     vy += row;
+    if (ui_.choice("Hintergrund", ModelViewer::backgroundName(v.background), vx, vy, vw, bh))
+        v.background = (ModelViewer::Background)(((int)v.background + 1) % ModelViewer::kBackgroundCount);
+    vy += row;
     if (ui_.choice("Gras", viewerGrass_ ? "an" : "aus", vx, vy, vw, bh)) setViewerGrass(!viewerGrass_);
     vy += row;
-    o.text(vx, vy, fitText("Ziehen, A/D: drehen · W/S: Abstand", vw, s), UiColor::kTextDim, s);
+    o.text(vx, vy, fitText("Ziehen, A/D: drehen · W/S: Abstand · H: Leisten", vw, s), UiColor::kTextDim, s);
     vy += lh + 4 * s;
     const bool back = ui_.button("Zurück (Esc)", vx, vy, vw, bh);
     ui_.end();

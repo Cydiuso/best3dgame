@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <cstddef>
 #include <span>
 #include <string>
@@ -93,6 +95,10 @@ struct FrameData {
     const MeshData*  dynamicObjects = nullptr;   // z. B. andere Spieler, in Weltkoordinaten
     size_t           dynamicShadowIndices = SIZE_MAX; // nur so viele Indizes davon werfen Schatten (dahinter z. B.
                                                       // die Axt vor der eigenen Kamera)
+    const MeshData*  toonObjects = nullptr;      // Figuren im Anime-Stil (toon.frag), Weltkoordinaten, werfen Schatten
+    // Studio (Modellbetrachter): nur die Figuren vor dieser Farbe (linear) – ohne Himmel, Gelände, Bäume, Gras,
+    // Wasser, Wolken und Teilchen. Licht und Schatten der Figuren bleiben
+    std::optional<Vec3> studioBackground;
     std::span<const TreeMotion> treeMotions;     // Bäume, die gerade gefällt werden, gefällt sind oder nachwachsen
     std::span<const ParticleInstance> particles; // Atmosphäre (Nebel, Laub, Vögel, ...), hinten zuerst
     const Overlay*   overlay = nullptr;          // 2D-Oberfläche (Menüs, HUD)

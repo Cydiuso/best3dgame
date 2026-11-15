@@ -19,6 +19,18 @@ const uint32_t kCharacterFragRtSpv[] = {
 const uint32_t kCharacterFragSmSpv[] = {
 #include "character.frag.sm.inc"
 };
+const uint32_t kToonVertSpv[] = {
+#include "toon.vert.inc"
+};
+const uint32_t kToonFragSpv[] = {
+#include "toon.frag.inc"
+};
+const uint32_t kToonFragRtSpv[] = {
+#include "toon.frag.rt.inc"
+};
+const uint32_t kToonFragSmSpv[] = {
+#include "toon.frag.sm.inc"
+};
 const uint32_t kWaterFragSpv[] = {
 #include "water.frag.inc"
 };
@@ -42,6 +54,12 @@ void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
         .depthWrite = true,
     };
     characterPipeline_ = createGraphicsPipeline(device, character);
+
+    GraphicsPipelineDesc toon = character;
+    toon.vertexSpirv = kToonVertSpv;
+    toon.fragmentSpirv = shaderFor(target.shadows, kToonFragSpv, kToonFragSmSpv, kToonFragRtSpv);
+    toon.cullMode = VK_CULL_MODE_BACK_BIT;
+    toonPipeline_ = createGraphicsPipeline(device, toon);
 
     // Wasser: durchsichtig, schreibt keine Tiefe, liest die Szenenkopie (Set 1)
     GraphicsPipelineDesc water = character;
@@ -70,6 +88,8 @@ void WorldRenderer::destroy(VkDevice device) {
     destroyMeshes(device);
     dynamicVertices_.destroy(device);
     dynamicIndices_.destroy(device);
+    toonVertices_.destroy(device);
+    toonIndices_.destroy(device);
     destroyPipelines(device);
 }
 
@@ -77,7 +97,8 @@ void WorldRenderer::destroyPipelines(VkDevice device) {
     vkDestroyPipeline(device, characterPipeline_, nullptr);
     vkDestroyPipeline(device, waterPipeline_, nullptr);
     vkDestroyPipeline(device, characterShadowPipeline_, nullptr);
-    characterPipeline_ = waterPipeline_ = characterShadowPipeline_ = VK_NULL_HANDLE;
+    vkDestroyPipeline(device, toonPipeline_, nullptr);
+    characterPipeline_ = waterPipeline_ = characterShadowPipeline_ = toonPipeline_ = VK_NULL_HANDLE;
 }
 
 void WorldRenderer::destroyMeshes(VkDevice device) {
@@ -126,4 +147,20 @@ void WorldRenderer::recordDynamicObjects(VkCommandBuffer cmd, bool shadow, size_
     vkCmdBindVertexBuffers(cmd, 0, 1, &dynamicVertexBuffer_, &offset);
     vkCmdBindIndexBuffer(cmd, dynamicIndexBuffer_, 0, VK_INDEX_TYPE_UINT32);
     vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
+}
+
+void WorldRenderer::uploadToonObjects(const VulkanContext& ctx, int frameSlot, const MeshData& mesh) {
+    toonIndexCount_ = (uint32_t)mesh.indices.size();
+    if (mesh.indices.empty()) return;
+    toonVertexBuffer_ = toonVertices_.upload(ctx, frameSlot, std::as_bytes(std::span(mesh.vertices)));
+    toonIndexBuffer_ = toonIndices_.upload(ctx, frameSlot, std::as_bytes(std::span(mesh.indices)));
+}
+
+void WorldRenderer::recordToonObjects(VkCommandBuffer cmd, bool shadow) const {
+    if (toonIndexCount_ == 0) return;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow ? characterShadowPipeline_ : toonPipeline_);
+    const VkDeviceSize offset = 0;
+    vkCmdBindVertexBuffers(cmd, 0, 1, &toonVertexBuffer_, &offset);
+    vkCmdBindIndexBuffer(cmd, toonIndexBuffer_, 0, VK_INDEX_TYPE_UINT32);
+    vkCmdDrawIndexed(cmd, toonIndexCount_, 1, 0, 0, 0);
 }
