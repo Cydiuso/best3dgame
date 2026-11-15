@@ -28,6 +28,7 @@ constexpr float kRegenDelay = 8.0f;      // s ohne Treffer, bis das Leben heilt
 constexpr float kRegenPerSecond = 3.0f;  // Lebenspunkte pro Sekunde
 constexpr float kSpawnProtection = 5.0f; // s unverwundbar nach der Wiederbelebung (gegen Angriffe im Lager)
 constexpr uint8_t kNoAttacker = 255;     // "von niemandem getroffen" (statt einer Spieler-ID)
+constexpr uint8_t kMonsterAttacker = 254; // Verteidigung: von einem Gegner (Waldwesen) getroffen
 
 // Lebenszustand einer Figur bei der Autorität (Server bzw. lokales Spiel); die Clients sehen davon nur Leben,
 // Wiederbelebungen und den letzten Angreifer (Snapshot)

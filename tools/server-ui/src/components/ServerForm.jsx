@@ -18,6 +18,12 @@ const kWorldSettings = [
     { key: 'weather', label: 'Wetter', levels: ['Wechselhaft', 'Meist sonnig', 'Meist trüb', 'Stürmisch'], standard: 0 },
     { key: 'day', label: 'Tag (min)', minutes: true, standard: 15 },
     { key: 'night', label: 'Nacht (min)', minutes: true, standard: 5 },
+    // Spielmodus Verteidigung (docs/KONZEPT.md): Runden, Schwierigkeit, Gebiet, Vorbereitung gelten nur dort
+    { key: 'mode', label: 'Spielmodus', levels: ['Freies Spiel', 'Verteidigung'], standard: 0 },
+    { key: 'rounds', label: 'Runden', levels: ['5', '10', '15', '20'], standard: 1 },
+    { key: 'difficulty', label: 'Schwierigkeit', levels: ['Leicht', 'Normal', 'Schwer', 'Sehr schwer'], standard: 1 },
+    { key: 'area', label: 'Gebiet', levels: ['Klein', 'Mittel', 'Groß', 'Riesig'], standard: 1 },
+    { key: 'prepare', label: 'Vorbereitung', levels: ['2 min', '3 min', '4 min', '5 min'], standard: 1 },
 ];
 const settingOf = (form, s) => form.settings?.[s.key] ?? s.standard;
 const valueName = (s, v) => (s.minutes ? `${v} min` : s.levels[v]);

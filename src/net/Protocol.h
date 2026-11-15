@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "rules/Combat.h"
+#include "rules/Defense.h"
 #include "world/DayCycle.h"
 #include "rules/Equipment.h"
 #include "rules/Faction.h"
@@ -38,7 +39,7 @@
 // getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 23; // 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
+constexpr uint16_t kProtocolVersion = 24; // 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -48,6 +49,8 @@ constexpr int      kMaxInventoryActions = 8;    // unbestätigte Aktionen pro Cl
 constexpr int      kMaxForestTrees = 65535;     // Baum-Nummern sind uint16
 constexpr int      kForestFelledPerMsg = 420;   // gefällte Bäume je ForestMsg (mehr: auf mehrere Nachrichten verteilt)
 constexpr int      kForestDamagedPerMsg = 40, kForestFallsPerMsg = 40;
+constexpr int      kMonstersPerMsg = 64;        // Gegner je MonstersMsg (mehr gibt es ohnehin nicht, kMaxMonsters)
+constexpr int      kMonsterInterval = 3;        // Server-Ticks zwischen MonstersMsg (20 Hz)
 
 enum class MessageType : uint8_t {
     // Client -> Server
@@ -62,6 +65,8 @@ enum class MessageType : uint8_t {
     ServerDisconnect = 14,
     Inventory = 15,
     Forest = 16,
+    Defense = 17,
+    Monsters = 18,
 };
 
 // ---------------------------------------------------------------------------
@@ -89,11 +94,15 @@ struct ConnectMsg {
 //   DebugClouds: Bewölkung festlegen, to = 0..254 (0 klar .. 254 bedeckt), 255 = Wetter wechselt von selbst
 //   DebugCirrus: Menge der Schleierwolken festlegen, to wie bei DebugClouds
 //   DebugWind: Windstärke festlegen, to = 0..254 (0 still .. 254 Sturm), 255 = wechselt mit dem Wetter
+//   Vote: Verteidigung, to = 1 bereit für die nächste Runde, 0 nicht mehr
+//   HitMonster: Hieb gegen den Gegner tree (MonsterView::id)
+//   DebugDefense: Debug, to = 1 nächste Phase sofort, 2 alle Gegner besiegen, 3 Partie neu beginnen
 struct InventoryAction {
     enum class Kind : uint8_t {
         Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3, DebugTime = 4, DebugMoon = 5, DebugClockStop = 6,
-        DebugClouds = 7, DebugCirrus = 8, DebugWind = 9
+        DebugClouds = 7, DebugCirrus = 8, DebugWind = 9, Vote = 10, HitMonster = 11, DebugDefense = 12
     };
+    static constexpr uint8_t kLastKind = 12;
     uint32_t sequence = 0; // fortlaufend pro Verbindung, ab 1
     Kind     kind = Kind::Move;
     uint8_t  from = 0, to = 0;
@@ -182,9 +191,20 @@ struct ForestMsg {
     std::vector<Forest::Fall>   falls;   // liegende Bäume mit Fallrichtung und Alter (Animation und Kollision)
 };
 
+// Verteidigung: Zustand der Partie (2/s und bei jeder Änderung)
+struct DefenseMsg {
+    DefenseState state;
+};
+
+// Verteidigung: alle Gegner (kMonsterInterval). Wer fehlt, ist besiegt bzw. verschwunden
+struct MonstersMsg {
+    uint32_t                 serverTick = 0;
+    std::vector<MonsterView> monsters;
+};
+
 using ClientMessage = std::variant<ConnectMsg, InputMsg, ClientDisconnectMsg>;
-using ServerMessage =
-    std::variant<WelcomeMsg, RejectMsg, SnapshotMsg, PlayerListMsg, ServerDisconnectMsg, InventoryMsg, ForestMsg>;
+using ServerMessage = std::variant<WelcomeMsg, RejectMsg, SnapshotMsg, PlayerListMsg, ServerDisconnectMsg, InventoryMsg,
+                                   ForestMsg, DefenseMsg, MonstersMsg>;
 
 std::vector<uint8_t> encode(const ClientMessage& message);
 std::vector<uint8_t> encode(const ServerMessage& message);

@@ -24,13 +24,22 @@ struct WorldSettings {
     uint8_t weather = 0;   // Wetter: wechselhaft, meist sonnig, meist trüb, stürmisch
     uint16_t dayMinutes = 15;  // Sonnenaufgang bis -untergang
     uint16_t nightMinutes = 5; // Sonnenuntergang bis -aufgang
+    // Spielmodus (docs/KONZEPT.md): 0 = freies Spiel (Fraktionen, Lager, NPC), 1 = Verteidigung (Nexus, Runden)
+    uint8_t mode = 0;
+    // Nur Verteidigung, je Stufe 0..kLevels-1 (Werte in rules/Defense.h): Rundenzahl, Schwierigkeit, Größe des
+    // Spielergebiets, Vorbereitungszeit zwischen den Runden
+    uint8_t rounds = 1, difficulty = 1, area = 1, prepare = 1;
+
+    bool defense() const { return mode == 1; }
 
     bool operator==(const WorldSettings&) const = default;
 
     // Auf gültige Stufen begrenzen (Dateien, Netzwerk)
     void clamp() {
-        for (uint8_t* v : {&mountains, &valleyMountains, &lakes, &rivers, &trees, &weather})
+        for (uint8_t* v : {&mountains, &valleyMountains, &lakes, &rivers, &trees, &weather, &rounds, &difficulty, &area,
+                           &prepare})
             if (*v >= kLevels) *v = kLevels - 1;
+        if (mode > 1) mode = 1;
         for (uint16_t* m : {&dayMinutes, &nightMinutes}) // auf 5-min-Schritte runden
             *m = (uint16_t)(std::clamp((*m + kMinuteStep / 2) / kMinuteStep * kMinuteStep, kMinMinutes, kMaxMinutes));
     }
@@ -62,6 +71,23 @@ inline const char* treesName(int level) {
 }
 inline const char* weatherName(int level) {
     static const char* names[] = {"Wechselhaft", "Meist sonnig", "Meist trüb", "Stürmisch"};
+    return names[level % WorldSettings::kLevels];
+}
+inline const char* gameModeName(int mode) { return mode == 1 ? "Verteidigung" : "Freies Spiel"; }
+inline const char* roundsName(int level) {
+    static const char* names[] = {"5 Runden", "10 Runden", "15 Runden", "20 Runden"};
+    return names[level % WorldSettings::kLevels];
+}
+inline const char* difficultyName(int level) {
+    static const char* names[] = {"Leicht", "Normal", "Schwer", "Sehr schwer"};
+    return names[level % WorldSettings::kLevels];
+}
+inline const char* areaName(int level) {
+    static const char* names[] = {"Klein", "Mittel", "Groß", "Riesig"};
+    return names[level % WorldSettings::kLevels];
+}
+inline const char* prepareName(int level) {
+    static const char* names[] = {"2 min", "3 min", "4 min", "5 min"};
     return names[level % WorldSettings::kLevels];
 }
 // Dauer für Menschen: "45 min", "2 h", "1 h 30 min"

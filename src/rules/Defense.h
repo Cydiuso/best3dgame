@@ -1,0 +1,90 @@
+#pragma once
+
+#include <cstdint>
+
+#include "math/Math.h"
+#include "world/WorldSettings.h"
+
+class World;
+
+// Spielmodus "Verteidigung" (docs/KONZEPT.md) – Regeln, die Server und Spiel gleich kennen.
+//
+// Eine Partie besteht aus Runden. Vor der ersten Runde (Setup) und zwischen den Runden (Prepare) sammeln und bauen die
+// Spieler; die erste Vorbereitung hat kein Zeitlimit, die übrigen dauern die eingestellte Zeit. Stimmen alle Spieler
+// "bereit", beginnt der Angriff sofort. Im Angriff (Attack) ziehen Waldwesen aus einem Dorf jenseits der Grenze des
+// Spielergebiets zum Nexus; die Runde endet, wenn alle besiegt sind oder kAttackSeconds vorbei sind (übrige
+// verschwinden). Danach werden alle geheilt. Wer alle Runden übersteht, gewinnt (Won); fällt der Nexus, ist die Partie
+// verloren (Lost).
+//
+// Alles entscheidet der Server (ServerDefense.cpp); er schickt den Zustand als DefenseMsg und die Gegner als
+// MonstersMsg an alle. Das Einzelspiel läuft in diesem Modus über einen Server im Spiel (wie "Spiel hosten").
+
+enum class DefensePhase : uint8_t { Setup = 0, Prepare = 1, Attack = 2, Won = 3, Lost = 4 };
+
+constexpr int   kNexusHealth = 100;
+constexpr float kNexusRadius = 1.3f;            // m, Fuß des Nexus (Gegner schlagen von dort aus zu)
+constexpr float kAttackSeconds = 600.0f;        // höchstens so lange dauert ein Angriff
+constexpr float kDefenseRespawnSeconds = 10.0f; // Spieler kommen nach so vielen Sekunden wieder
+constexpr float kVillageBeyond = 45.0f;         // m: so weit hinter der Grenze liegt das Gegnerdorf
+constexpr int   kMaxMonsters = 60;              // höchstens so viele Gegner gleichzeitig (Netz, Leistung)
+
+int   roundCount(const WorldSettings& s);       // 5, 10, 15, 20
+float prepareSeconds(const WorldSettings& s);   // 120..300 s zwischen zwei Runden
+float areaRadius(const WorldSettings& s);       // Radius des Spielergebiets um die Weltmitte (m)
+const char* defensePhaseName(DefensePhase phase);
+
+// Gegner einer Runde (round ab 1): Anzahl (je Runde 1-2 mehr, mit mehr Spielern mehr), Leben und Schaden (+15 % je
+// Runde, nach Schwierigkeit), Gold je besiegtem Gegner
+struct Wave {
+    int count;
+    int health, damage, nexusDamage;
+    int gold;
+    float speed; // Faktor auf das Gehtempo der Spieler (5 m/s): Runde 1 gemächlich, dann schneller
+};
+Wave waveFor(const WorldSettings& s, int round, int players);
+
+// Nexus zu Beginn: Spawnpunkt der Spieler (wo im freien Spiel das Lager des Hainbunds steht)
+Vec3 defaultNexus(const World& world);
+// Gegnerdorf einer Runde: hinter der Grenze, Richtung aus Seed und Runde, auf trockenem Boden
+Vec3 villageFor(const World& world, uint32_t seed, int round);
+// Liegt (x, z) im Spielergebiet? Und der nächste Punkt darin
+bool insideArea(const WorldSettings& s, float x, float z);
+void clampToArea(const WorldSettings& s, float& x, float& z);
+
+// Zustand der Partie, wie ihn der Server an alle schickt (DefenseMsg)
+struct DefenseState {
+    DefensePhase phase = DefensePhase::Setup;
+    uint8_t      round = 1;         // laufende bzw. nächste Runde (ab 1)
+    uint8_t      rounds = 10;       // Runden der Partie
+    float        secondsLeft = -1;  // bis zum Ende der Phase, < 0 = ohne Zeitlimit
+    uint16_t     nexusHealth = kNexusHealth;
+    float        nexusX = 0, nexusZ = 0;
+    float        villageX = 0, villageZ = 0; // Dorf der laufenden Runde (nur im Angriff)
+    uint8_t      enemiesLeft = 0;   // lebende und noch kommende Gegner
+    uint8_t      ready = 0, voters = 0; // Bereit-Stimmen / Spieler
+    uint8_t      changes = 0;       // zählt Phasenwechsel (der Client meldet sie)
+};
+
+// --- Gegner ---
+enum class MonsterKind : uint8_t { Treant = 0 }; // Waldwesen aus Wurzeln, Rinde und Moos
+
+struct MonsterDef {
+    const char* name;
+    float       radius;       // m, Körper (Kollision, Treffer)
+    float       height;       // m, für Lebensbalken und Namensschild
+    float       swingSeconds; // s zwischen zwei Hieben
+    float       reach;        // m zwischen den Körpermitten, ab der er trifft
+    float       aggroRange;   // m: Spieler so nah lenken ihn vom Nexus ab
+};
+const MonsterDef& monsterDef(MonsterKind kind);
+
+// Was jeder Client von einem Gegner weiß (MonstersMsg)
+struct MonsterView {
+    uint16_t    id = 0;
+    MonsterKind kind = MonsterKind::Treant;
+    Vec3        feet;
+    float       yaw = 0;
+    uint16_t    health = 0, maxHealth = 1;
+    uint8_t     swings = 0;  // zählt die Hiebe (Animation)
+    bool        moving = false;
+};

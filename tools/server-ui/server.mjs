@@ -42,10 +42,12 @@ const kMaxServerNameBytes = 64;
 const kMaxSeed = 0xffffffff;
 // Einstellungen einer neuen Welt: Server-Option --<key> mit Stufe 0..3 bzw. (day, night) Minuten 5..720 in 5er-Schritten
 // (WorldSettings in src/world/WorldSettings.h); gleiche Liste in src/components/ServerForm.jsx (dort mit Namen)
-const kWorldSettings = ['mountains', 'valley-mountains', 'lakes', 'rivers', 'trees', 'weather', 'day', 'night'];
+const kWorldSettings = ['mountains', 'valley-mountains', 'lakes', 'rivers', 'trees', 'weather', 'day', 'night',
+    'mode', 'rounds', 'difficulty', 'area', 'prepare'];
 const isMinutes = (key) => key === 'day' || key === 'night';
 const validSetting = (key, v) =>
-    Number.isInteger(v) && (isMinutes(key) ? v >= 5 && v <= 720 && v % 5 === 0 : v >= 0 && v <= 3);
+    Number.isInteger(v) &&
+    (isMinutes(key) ? v >= 5 && v <= 720 && v % 5 === 0 : v >= 0 && v <= (key === 'mode' ? 1 : 3));
 const kMaxLogLines = 2000;
 const kStopTimeoutMs = 20000; // so lange darf der Server zum Speichern brauchen, danach wird er hart beendet
 

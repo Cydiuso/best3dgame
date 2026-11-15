@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "rules/Defense.h"
 #include "world/World.h"
 
 namespace {
@@ -184,14 +185,14 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     const bool moving = fwd != 0 || right != 0;
     // Schwimmen: in Bewegung kommt keine Ausdauer zurück, schnelles Schwimmen (Shift) verbraucht sie wie Sprinten
     const bool wantsSprint = (cmd.buttons & kButtonSprint) && moving;
-    const float normalSpeed = (swimming ? kSwimSpeed : kWalkSpeed) * traits.moveSpeed;
+    const float normalSpeed = (swimming ? kSwimSpeed : kWalkSpeed) * traits.moveSpeed * obstacles.speedFactor;
     const bool alreadyFast = s.horizontalSpeed() > normalSpeed * 1.05f;
     const bool sprinting = wantsSprint && s.stamina > 0 && (alreadyFast || s.stamina >= kSprintStartStamina);
     if (sprinting) s.stamina = (uint16_t)std::max(0, (int)s.stamina - kSprintStaminaPerTick);
     else if (!(swimming && moving)) s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + traits.staminaRegen);
 
-    float speed = (sprinting ? kSprintSpeed : kWalkSpeed) * traits.moveSpeed;
-    if (swimming) speed = (sprinting ? kSwimFastSpeed : kSwimSpeed) * traits.moveSpeed;
+    float speed = (sprinting ? kSprintSpeed : kWalkSpeed) * traits.moveSpeed * obstacles.speedFactor;
+    if (swimming) speed = (sprinting ? kSwimFastSpeed : kSwimSpeed) * traits.moveSpeed * obstacles.speedFactor;
     else if (s.onGround && terrain.isUnderWater(s.feet.x, s.feet.z)) speed *= kWaterSlow;
     float len = std::sqrt(fwd * fwd + right * right);
     if (len > 0) {
@@ -215,6 +216,8 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     resolveObstacles(s.feet, obstacles);
     s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);
     s.feet.z = std::clamp(s.feet.z, -World::kPlayerLimit, World::kPlayerLimit);
+    // Verteidigung: Spieler bleiben im Spielergebiet (unsichtbare Grenze); Gegner kommen von draußen
+    if (world.settings().defense() && !obstacles.roamFree) clampToArea(world.settings(), s.feet.x, s.feet.z);
 
     // Schwimmen: an der Oberfläche treiben (Spiegel an der neuen Stelle – Flüsse fallen ab); wird es flacher, steht
     // man wieder (der Grund hebt die Füße). onGround bleibt wahr: Animation und Ton wie beim Gehen, kein Fallen

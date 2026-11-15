@@ -15,6 +15,7 @@
 #include "effects/CombatEffects.h"
 #include "rules/Faction.h"
 #include "world/Forest.h"
+#include "game/DefenseView.h"
 #include "game/FpsCounter.h"
 #include "game/GameAudio.h"
 #include "rules/NpcAi.h"
@@ -75,6 +76,9 @@ struct GameOptions {
     bool        grass = true;       // --no-grass: kein Gras (Bodentexturen prüfen)
     bool        walk = false;       // --walk: stur geradeaus laufen (Kollisionstests)
     bool        fly = false;        // --fly: schwebend beginnen (F4)
+    bool        defense = false;    // --verteidigung: neue Welten im Spielmodus Verteidigung
+    bool        ready = false;      // --ready: in der Verteidigung gleich "bereit" stimmen
+    int         debugDefense = 0;   // --debug-defense N: einmal den Debug-Befehl N an den Server
     std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
     std::optional<Faction> faction; // --faction: Fraktion statt der gespeicherten
     bool        sound = false;      // --sound: auch im Testmodus Ton ausgeben (sonst stumm)
@@ -150,7 +154,9 @@ private:
     void playWorld(const WorldInfo& world); // gewählte Welt spielen bzw. hosten (je nach worldsPurpose_)
     void createWorld();                     // Welt aus den Eingaben von "Neue Welt" anlegen und spielen/hosten
     // Server im Spiel mit dieser Welt starten (legt sie mit seedIfNew und settings an, falls neu) und selbst beitreten
-    void startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNew, const WorldSettings& settings = {});
+    // solo: Einzelspiel im Verteidigungsmodus (der Modus läuft nur auf dem Server; ohne Hinweise aufs Hosten)
+    void startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNew, const WorldSettings& settings = {},
+                      bool solo = false);
     void leaveSession(std::string message, bool isError);
     void updateNetwork(double now);
     void updatePlaying(float dt, double now);
@@ -164,6 +170,9 @@ private:
     void startSwing();
     void onChopImpact();
     int  findEnemy() const; // Spieler-ID des Gegners vor einem in Reichweite, -1 wenn keiner
+    int  findMonster() const; // Verteidigung: ID des Waldwesens vor einem in Reichweite, -1 wenn keins
+    void updateDefense(float dt); // Verteidigung: Abstimmung (V), Gegner, Effekte
+    void drawDefenseHud(float s, const Camera& camera);
     // Schnellleiste: Taste 1..6 legt den Gegenstand aus der obersten Taschenreihe an (bzw. tauscht ihn)
     void useHotbar(int index);
     // Leben, Tod und Wiederbelebung aus dem Snapshot (eigene Figur und Meldungen über besiegte Spieler)
@@ -297,6 +306,10 @@ private:
 
     NetSystem              netSystem_; // Winsock, vor allen Sockets
     HostedServer           host_;      // läuft nur, solange dieser Spieler hostet
+    bool                   hostSolo_ = false; // host_ ist das Einzelspiel einer Verteidigungswelt
+    DefenseView            defense_;   // Verteidigung: Partie und Gegner vom Server
+    bool                   ready_ = false; // Verteidigung: selbst "bereit" gestimmt
+    bool                   defenseOptionsSent_ = false; // --ready / --debug-defense schon geschickt
     LocalAddresses         hostAddresses_; // Adressen, mit denen sich Freunde verbinden (beim Hosten)
     Window                 window_;
     Renderer               renderer_;

@@ -45,6 +45,9 @@
 //   --stop-npcs           Debug-Schalter "NPC anhalten" zu Beginn einschalten (Standard, z. B. falls online aus)
 //   --run-npcs            NPC zu Beginn laufen lassen (sonst steht er still; wie F9)
 //   --walk                stur geradeaus laufen (Tests der Kollision)
+//   --verteidigung        neue Welten (--world, --host) im Spielmodus Verteidigung anlegen; --ready stimmt sofort
+//                         "bereit" (Tests: der Angriff beginnt gleich), --debug-defense N schickt einmal den Debug-
+//                         Befehl N (1 Phase weiter, 2 alle Gegner besiegen, 3 Partie neu)
 //   --fly                 schwebend beginnen (wie F4; mit --walk in Blickrichtung fliegen, --view setzt die Neigung)
 //   --equip ID,ID,...     diese Gegenstände anlegen bzw. ablegen (IDs aus src/rules/Equipment.cpp; 28 = Fackel)
 //   --aa 1|2|4            Kantenglättung (MSAA) für diesen Start, 1 = aus
@@ -164,6 +167,12 @@ int main() {
             options.grass = false;
         } else if (strcmp(a, "--walk") == 0) {
             options.walk = true;
+        } else if (strcmp(a, "--verteidigung") == 0) {
+            options.defense = true;
+        } else if (strcmp(a, "--ready") == 0) {
+            options.ready = true;
+        } else if (strcmp(a, "--debug-defense") == 0 && i + 1 < argc) {
+            options.debugDefense = atoi(arg(++i));
         } else if (strcmp(a, "--fly") == 0) {
             options.fly = true;
         } else if (strcmp(a, "--faction") == 0) {

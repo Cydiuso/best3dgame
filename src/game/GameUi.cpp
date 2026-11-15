@@ -399,6 +399,19 @@ void Game::drawViewer() {
         cy += row + 8 * s;
         break;
     }
+    case ModelViewer::Subject::Monster:
+        if (int d = ui_.choice("Animation", ModelViewer::animationName(v.animation), x, cy, w, bh))
+            v.animation = (ModelViewer::Animation)wrap((int)v.animation, d, ModelViewer::kAnimationCount);
+        cy += row;
+        if (int d = ui_.choice("Variante", std::format("{} von 3", v.look % 3 + 1), x, cy, w, bh))
+            v.look = (uint8_t)wrap(v.look % 3, d, 3);
+        cy += row + 8 * s;
+        break;
+    case ModelViewer::Subject::Nexus:
+        if (int d = ui_.choice("Zustand", std::format("{} %", 100 - (v.look % 4) * 25), x, cy, w, bh))
+            v.look = (uint8_t)wrap(v.look % 4, d, 4);
+        cy += row + 8 * s;
+        break;
     }
 
     // Unten links: Ansicht und Zurück
@@ -708,13 +721,37 @@ void Game::drawNewWorldMenu() {
 
     // Einstellungen in zwei Spalten; Pfeile schalten die Stufe (an den Enden bleibt sie stehen), Punkte darunter
     // zeigen, wo man steht
-    cy = sectionTitle(o, x, cy, "Landschaft, Wetter und Zeit", s);
     WorldSettings& n = newWorldSettings_;
     struct Setting {
         const char* label;
         uint8_t*    level;
         std::string value;
     };
+    const float colW = (w - gap) * 0.5f;
+    // Spielmodus; bei Verteidigung dazu Runden, Schwierigkeit, Gebiet und Vorbereitung (docs/KONZEPT.md)
+    cy = sectionTitle(o, x, cy, "Spiel", s);
+    {
+        const Setting game[] = {
+            {"Spielmodus", &n.mode, gameModeName(n.mode)},
+            {"Runden", &n.rounds, roundsName(n.rounds)},
+            {"Schwierigkeit", &n.difficulty, difficultyName(n.difficulty)},
+            {"Gebiet", &n.area, areaName(n.area)},
+            {"Vorbereitung", &n.prepare, prepareName(n.prepare)},
+        };
+        const size_t shown = n.defense() ? std::size(game) : 1;
+        float labelW = 0;
+        for (const Setting& set : game) labelW = std::max(labelW, Overlay::textWidth(set.label, s));
+        const float valueW = colW - 12 * s - labelW - 16 * s - 2 * ui_.choiceArrowWidth() - 4 * s;
+        for (size_t i = 0; i < shown; ++i) {
+            const Setting& set = game[i];
+            const float sx = x + (float)(i % 2) * (colW + gap), sy = cy + (float)(i / 2) * (bh + 4 * s);
+            const int levels = i == 0 ? 2 : WorldSettings::kLevels;
+            if (int d = ui_.choice(set.label, set.value, sx, sy, colW, bh, *set.level, levels, valueW))
+                *set.level = (uint8_t)std::clamp(*set.level + d, 0, levels - 1);
+        }
+        cy += (float)((shown + 1) / 2) * (bh + 4 * s) + gap;
+    }
+    cy = sectionTitle(o, x, cy, "Landschaft, Wetter und Zeit", s);
     const Setting settings[] = {
         {"Berge", &n.mountains, mountainsName(n.mountains)},
         {"Berge im Tal", &n.valleyMountains, valleyMountainsName(n.valleyMountains)},
@@ -723,7 +760,6 @@ void Game::drawNewWorldMenu() {
         {"Wald", &n.trees, treesName(n.trees)},
         {"Wetter", &n.weather, weatherName(n.weather)},
     };
-    const float colW = (w - gap) * 0.5f;
     // Wertspalte so breit, wie die längste Beschriftung übrig lässt – gleich für alle Zeilen (Raster), lange Werte wie
     // "Einzelne Berge" passen so ganz hinein
     float labelW = 0;
@@ -886,7 +922,9 @@ void Game::drawDebugPanel() {
 
     const float pw = 270 * s, m = 10 * s, rowH = 24 * s, sliderH = 40 * s, gap = 5 * s;
     const float px = W - pw - 12 * s, py = 56 * s, x = px + m, w = pw - 2 * m;
-    const float ph = m + Overlay::lineHeight(s) + 8 * s + 5 * (sliderH + gap) + 7 * (rowH + gap) + Overlay::lineHeight(s) + m;
+    const int defenseRows = defense_.active() ? 3 : 0; // Verteidigung: Phase weiter, alle besiegen, neu
+    const float ph = m + Overlay::lineHeight(s) + 8 * s + 5 * (sliderH + gap) + (float)(7 + defenseRows) * (rowH + gap) +
+                     Overlay::lineHeight(s) + m;
     panel(o, px, py, pw, ph, s);
     float cy = py + m;
     o.text(x, cy, "Debug", UiColor::kAccent, s, true, FontStyle::Bold);
@@ -929,6 +967,15 @@ void Game::drawDebugPanel() {
     cy += rowH + gap;
     const bool npcs = ui_.checkbox("NPC angehalten (F9)", npcsPaused_, x, cy, w, rowH);
     cy += rowH + gap;
+    int defenseCommand = 0; // DebugDefense: 1 Phase weiter, 2 alle Gegner besiegen, 3 Partie neu
+    if (defenseRows > 0) {
+        if (ui_.button("Phase weiter", x, cy, w, rowH)) defenseCommand = 1;
+        cy += rowH + gap;
+        if (ui_.button("Alle Gegner besiegen", x, cy, w, rowH)) defenseCommand = 2;
+        cy += rowH + gap;
+        if (ui_.button("Partie neu beginnen", x, cy, w, rowH)) defenseCommand = 3;
+        cy += rowH + gap;
+    }
     const bool camera = ui_.checkbox("Koordinaten (F3)", showCamera_, x, cy, w, rowH);
     cy += rowH + gap;
     const bool fly = ui_.checkbox("Schweben (F4)", flying(), x, cy, w, rowH);
@@ -957,6 +1004,7 @@ void Game::drawDebugPanel() {
         setWind(weatherRuns ? windStrength(clock_, serverTime, worldSeed_) : -1.0f);
     }
     if (npcs) toggleNpcs();
+    if (defenseCommand > 0) inventory_.debugDefense((uint8_t)defenseCommand);
     if (camera) toggleCameraInfo();
     if (fly) toggleFlying();
     if (ambience) showAmbience_ = !showAmbience_;
@@ -1093,6 +1141,7 @@ void Game::drawHud(const Camera& camera) {
         o.text(x + icon + 14 * s, y + 6 * s + (icon - lh) * 0.5f, text, UiColor::kText, s);
     }
     if (character_.blend() < 0.5f) noticesBottom = drawVitalsAndHotbar(s);
+    if (defense_.active()) drawDefenseHud(s, camera);
     if (ownDead()) drawDeathScreen(uiScale()); // großer Hinweis, wie ein Menü
 
     drawNotices(noticesBottom);
@@ -1199,7 +1248,8 @@ void Game::drawDeathScreen(float s) {
     Overlay& o = overlay_;
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     o.rect(0, 0, W, H, 0x24060490);
-    const float left = std::max(0.0f, kRespawnSeconds - (time_ - deadSince_));
+    const bool defense = worldSettings_.defense();
+    const float left = std::max(0.0f, (defense ? kDefenseRespawnSeconds : kRespawnSeconds) - (time_ - deadSince_));
     float y = H * 0.36f;
     o.textCentered(W * 0.5f, y, "Du bist gefallen", 0xF0D8D0FF, 3 * s, true, FontStyle::Title);
     y += Overlay::lineHeight(3 * s) + 10 * s;
@@ -1208,8 +1258,9 @@ void Game::drawDeathScreen(float s) {
         y += Overlay::lineHeight(s) + 6 * s;
     }
     o.textCentered(W * 0.5f, y,
-                   left > 0.05f ? std::format("Wiederbelebung im Lager von {} in {} s", factionDef(ownFaction()).name,
-                                              (int)std::ceil(left))
+                   left > 0.05f ? (defense ? std::format("Wiederbelebung am Nexus in {} s", (int)std::ceil(left))
+                                           : std::format("Wiederbelebung im Lager von {} in {} s",
+                                                         factionDef(ownFaction()).name, (int)std::ceil(left)))
                                 : std::string("Wiederbelebung ..."),
                    UiColor::kTextDim, s);
 }
@@ -1246,6 +1297,92 @@ void Game::drawDamageNumbers(const Camera& camera) {
         const uint32_t color = n.killing ? UiColor::kAccent : 0xFFF2E6FFu;
         overlay_.textCentered(sx, sy - Overlay::lineHeight(scale) * 0.5f, std::format("{}", n.amount),
                               withAlpha(color, alpha), scale, true, FontStyle::Bold);
+    }
+}
+
+// Verteidigung: oben in der Mitte Runde, Phase, Zeit und Gegner bzw. Abstimmung, darunter das Leben des Nexus;
+// Lebensbalken über den Waldwesen in der Nähe; Sieg und Niederlage groß in der Mitte
+void Game::drawDefenseHud(float s, const Camera& camera) {
+    Overlay& o = overlay_;
+    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const DefenseState& d = defense_.state();
+    const float lh = Overlay::lineHeight(s);
+
+    // Lebensbalken über den Waldwesen (nur im Spielbild, nicht über Menüs)
+    if (inGameView()) {
+        const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
+        for (const DefenseView::Shown& m : defense_.shown()) {
+            if (!m.alive()) continue;
+            const Vec3 top = m.feet + Vec3{0, monsterDef(m.kind).height + 0.25f, 0};
+            const float dist = length(top - camera.position);
+            if (dist > 30.0f) continue;
+            float sx, sy;
+            if (!project(viewProj, top, W, H, sx, sy)) continue;
+            const float alpha = std::clamp((30.0f - dist) / 8.0f, 0.0f, 1.0f);
+            const float bw = 54 * s, bh = std::max(2.0f, 4 * s);
+            const float frac = std::clamp((float)m.health / (float)std::max(1, m.maxHealth), 0.0f, 1.0f);
+            o.rect(sx - bw * 0.5f - 1, sy - 1, bw + 2, bh + 2, withAlpha(0x000000B0, alpha));
+            o.rect(sx - bw * 0.5f, sy, bw * frac, bh, withAlpha(0xC8402EFF, alpha));
+        }
+    }
+
+    // Kopfzeile
+    auto clockText = [](float seconds) {
+        const int t = (int)std::ceil(std::max(0.0f, seconds));
+        return std::format("{}:{:02}", t / 60, t % 60);
+    };
+    std::string title, info;
+    uint32_t infoColor = UiColor::kText;
+    switch (d.phase) {
+    case DefensePhase::Setup:
+    case DefensePhase::Prepare:
+        title = std::format("Runde {} von {} · Vorbereitung", d.round, d.rounds);
+        info = (d.secondsLeft >= 0 ? clockText(defense_.secondsLeft()) + " · " : std::string()) +
+               std::format("Bereit {} von {} · V: {}", d.ready, std::max<int>(d.voters, 1),
+                           ready_ ? "doch nicht" : "bereit");
+        infoColor = ready_ ? UiColor::kOk : UiColor::kText;
+        break;
+    case DefensePhase::Attack:
+        title = std::format("Runde {} von {} · Angriff", d.round, d.rounds);
+        info = std::format("{} · {} {}", clockText(defense_.secondsLeft()), d.enemiesLeft,
+                           d.enemiesLeft == 1 ? "Gegner" : "Gegner übrig");
+        infoColor = UiColor::kAccent;
+        break;
+    case DefensePhase::Won:
+        title = "Gewonnen";
+        info = std::format("Alle {} Runden überstanden", d.rounds);
+        infoColor = UiColor::kOk;
+        break;
+    case DefensePhase::Lost:
+        title = "Verloren";
+        info = std::format("Der Nexus fiel in Runde {}", d.round);
+        infoColor = UiColor::kError;
+        break;
+    }
+    const float ts = s * 1.25f;
+    const float pw = std::max({Overlay::textWidth(title, ts, FontStyle::Bold), Overlay::textWidth(info, s), 240 * s}) + 24 * s;
+    const float px = (W - pw) * 0.5f, py = 8 * s;
+    const float barH = std::max(4.0f, 8 * s);
+    const float ph = Overlay::lineHeight(ts) + lh + barH + lh + 22 * s;
+    o.rect(px, py, pw, ph, 0x00000080);
+    float cy = py + 6 * s;
+    o.textCentered(W * 0.5f, cy, title, UiColor::kText, ts, true, FontStyle::Bold);
+    cy += Overlay::lineHeight(ts) + 2 * s;
+    o.textCentered(W * 0.5f, cy, info, infoColor, s);
+    cy += lh + 6 * s;
+    // Nexus: Balken in der Farbe des Kristalls (schwer beschädigt: rot)
+    const float frac = std::clamp((float)d.nexusHealth / (float)kNexusHealth, 0.0f, 1.0f);
+    const float bx = px + 12 * s, bw = pw - 24 * s;
+    o.rect(bx, cy, bw, barH, 0x000000B0);
+    o.rect(bx, cy, bw * frac, barH, frac > 0.35f ? 0x6FD3FFFFu : 0xFF7A4AFFu);
+    cy += barH + 3 * s;
+    o.textCentered(W * 0.5f, cy, std::format("Nexus {} / {}", d.nexusHealth, kNexusHealth), UiColor::kTextDim, s);
+
+    // Ende der Partie: groß in der Mitte
+    if (d.phase == DefensePhase::Won || d.phase == DefensePhase::Lost) {
+        const float big = uiScale() * 3.0f;
+        o.textCentered(W * 0.5f, H * 0.3f, d.phase == DefensePhase::Won ? "Sieg!" : "Der Nexus ist gefallen",
+                       d.phase == DefensePhase::Won ? 0xF2E2A8FFu : 0xF0B0A0FFu, big, true, FontStyle::Title);
     }
 }
 

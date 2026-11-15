@@ -23,10 +23,15 @@ const int kGlossy = 4; // Augen, Edelsteine
 const int kHair = 5;
 const int kPlant = 6; // Farn, Schilf: dünn, Licht scheint durch
 const int kStone = 7; // Stein, Holz am Boden: rau; nahe am Wasser nass (dunkler, glänzend)
+const int kGlow = 8;  // leuchtet selbst (Augen der Waldwesen, Kristall des Nexus): Farbe unbeleuchtet, nur Nebel
 
 void main() {
     int material = int(floor(vColor.r * 0.5));
     vec3 albedo = vec3(vColor.r - 2.0 * float(material), vColor.g, vColor.b);
+    if (material == kGlow) { // Glühen: eigene Farbe (bis 1, darüber leuchtet die Abstimmung weich ins Helle)
+        outColor = vec4(finalColor(albedo * 1.6, vWorld), 1.0);
+        return;
+    }
 
     vec3 n = normalize(vNormal);
     vec3 v = normalize(scene.cameraPosTime.xyz - vWorld);

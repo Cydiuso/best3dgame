@@ -29,7 +29,8 @@ bool sameKey(std::string_view a, std::string_view b) {
            });
 }
 
-const char* kAnimationKeys[ModelViewer::kAnimationCount] = {"stehen", "gehen", "rennen", "springen", "hieb", "treffer"};
+const char* kAnimationKeys[ModelViewer::kAnimationCount] = {"stehen", "gehen",  "rennen", "springen",
+                                                            "hieb",   "treffer", "sterben"};
 
 } // namespace
 
@@ -41,6 +42,7 @@ const char* ModelViewer::animationName(Animation a) {
     case Animation::Jump: return "Springen";
     case Animation::Chop: return "Axthieb";
     case Animation::Hurt: return "Treffer";
+    case Animation::Death: return "Sterben";
     }
     return "";
 }
@@ -51,6 +53,8 @@ const char* ModelViewer::subjectName(Subject s) {
     case Subject::Sprout: return "Sprössling (Anime)";
     case Subject::Tree: return "Baum";
     case Subject::Banner: return "Lagerbanner";
+    case Subject::Monster: return "Waldwesen";
+    case Subject::Nexus: return "Nexus";
     }
     return "";
 }
@@ -101,6 +105,14 @@ bool ModelViewer::select(std::string_view key) {
     }
     if (sameKey(key, "banner")) {
         subject = Subject::Banner;
+        return true;
+    }
+    if (sameKey(key, "waldwesen")) {
+        subject = Subject::Monster;
+        return true;
+    }
+    if (sameKey(key, "nexus")) {
+        subject = Subject::Nexus;
         return true;
     }
     for (size_t i = 0; i < species_.size(); ++i) {
@@ -213,6 +225,8 @@ ModelViewer::Orbit ModelViewer::orbit() const {
         }
         break;
     case Subject::Banner: return {stage_ + Vec3{0, 1.9f, 0}, 5.5f};
+    case Subject::Monster: return {stage_ + Vec3{0, 1.15f, 0}, 4.2f};
+    case Subject::Nexus: return {stage_ + Vec3{0, 1.4f, 0}, 7.0f};
     case Subject::Sprout: {
         // Beim Heranzoomen wandert der Blickpunkt von der Körpermitte zum Gesicht
         const float face = 1.0f - smoothstep(0.3f, 0.9f, distanceScale);
@@ -310,6 +324,26 @@ void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon) {
     }
     case Subject::Banner:
         appendCampBanner(mesh, stage_, 0, factionDef(factionFromIndex(look % kFactionCount)).color);
+        break;
+    case Subject::Monster: {
+        // Hieb, Treffer und Sterben wiederholen sich mit Pause
+        const float t = anim_.time;
+        MonsterPose pose{
+            .feet = stage_,
+            .yaw = 0,
+            .walk = anim_.phase,
+            .move = anim_.move,
+            .time = t,
+            .look = look,
+        };
+        if (animation == Animation::Chop) pose.attack = std::fmod(t, kMonsterAttackSeconds + 0.6f);
+        if (animation == Animation::Hurt) pose.hurt = std::fmod(t, 1.0f);
+        if (animation == Animation::Death) pose.death = std::fmod(t, 3.5f);
+        appendMonsterModel(mesh, pose);
+        break;
+    }
+    case Subject::Nexus:
+        appendNexus(mesh, stage_, 1.0f - (float)(look % 4) / 4.0f, anim_.time); // Farbvariante = Schaden
         break;
     case Subject::Tree: break; // zeichnet der TreeRenderer, die Kamera fliegt hin
     }

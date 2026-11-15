@@ -77,6 +77,19 @@ constexpr Bitmap kLogs = {
     "..#######++.", ".#-------+*+", ".#########++", "..xxxxxxx++.", "............", "............",
 };
 
+constexpr Bitmap kStonePile = {
+    "............", "............", "............", "....###.....", "...#-##x....", "...####x###.",
+    "..##xx#-##x.", ".#-####xxxx.", ".######xxx..", "..xxxxxxx...", "............", "............",
+};
+constexpr Bitmap kOrePile = {
+    "............", "............", "............", "....###.....", "...#-+#x....", "...##+#x###.",
+    "..##xx#-+#x.", ".#-+##+xxxx.", ".###+##xx...", "..xxxxxxx...", "............", "............",
+};
+constexpr Bitmap kNuggetPile = {
+    "............", "............", "............", "............", ".....##.....", "....#*#x....",
+    "..##.##x.##.", ".#*#x...#*#x", ".###x...###x", "..xx.....xx.", "............", "............",
+};
+
 const Bitmap& bitmapFor(ItemKind kind, uint8_t style) {
     switch (kind) {
     case ItemKind::Head: return style == ItemStyle::kHelmet ? kHelmet : style == ItemStyle::kHat ? kHat : kCap;
@@ -87,7 +100,9 @@ const Bitmap& bitmapFor(ItemKind kind, uint8_t style) {
     case ItemKind::Ring: return kRing;
     case ItemKind::Necklace: return kNecklace;
     case ItemKind::Tool: return style == ItemStyle::kDoubleAxe ? kDoubleAxe : style == ItemStyle::kTorch ? kTorch : kAxe;
-    case ItemKind::Material: return kLogs;
+    case ItemKind::Material:
+        return style == ItemStyle::kStones ? kStonePile : style == ItemStyle::kOre ? kOrePile
+             : style == ItemStyle::kNuggets ? kNuggetPile : kLogs;
     }
     return kCap;
 }

@@ -75,6 +75,9 @@ constexpr ItemId kItemAxe = 25;       // fällt Bäume, taugt auch als Waffe
 constexpr ItemId kItemWood = 26;
 constexpr ItemId kItemBattleAxe = 27; // reine Waffe: mehr Schaden, fällt aber keine Bäume
 constexpr ItemId kItemTorch = 28;     // leuchtet in der Hand (Punktlicht, game/TorchFire), schwache Schlagwaffe
+constexpr ItemId kItemGold = 29;      // Verteidigung: von besiegten Gegnern
+constexpr ItemId kItemStone = 30;
+constexpr ItemId kItemIronOre = 31;
 
 // Formvarianten je Art (für Figur und Symbol)
 namespace ItemStyle {
@@ -83,6 +86,7 @@ constexpr uint8_t kTunic = 0, kArmor = 1;          // Brust
 constexpr uint8_t kCloth = 0, kPlated = 1;         // Hose
 constexpr uint8_t kShoes = 0, kBoots = 1;          // Schuhe
 constexpr uint8_t kWoodAxe = 0, kDoubleAxe = 1, kTorch = 2; // Werkzeug: Holzfälleraxt, Streitaxt, Fackel
+constexpr uint8_t kLogs = 0, kStones = 1, kOre = 2, kNuggets = 3; // Material: Holz, Stein, Erz, Gold
 } // namespace ItemStyle
 
 using EquipmentIds = std::array<ItemId, kEquipSlotCount>; // nur die angelegten Teile (fürs Aussehen)

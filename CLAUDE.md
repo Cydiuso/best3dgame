@@ -66,6 +66,11 @@ $B/best3dgame --connect 127.0.0.1:27999 --faction eisenwacht --pos 1.2 0 --view 
 # Kollision: Baum 501 fällen, zweiter Spieler läuft auf den Stamm zu (bleibt bei z ≈ -6,3 an der Krone hängen)
 $B/best3dgame --connect 127.0.0.1:27999 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --frames 1500 &
 sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk --frames 700
+# Verteidigung (docs/KONZEPT.md): --verteidigung legt neue Welten in diesem Modus an, --ready stimmt sofort "bereit"
+# (Angriff beginnt), --debug-defense 1|2|3 (Phase weiter, alle Gegner besiegen, Partie neu); die Ausgabe am Ende nennt
+# Phase, Runde, Nexus, Gold und jedes Waldwesen. Kampf gegen die erste Welle (Dorf liegt bei Seed 1337 um (-292, -39)):
+XDG_DATA_HOME=/tmp/b3d $B/best3dgame --world V --verteidigung --ready --pos -245 -36 --view -90 0 --attack --frames 2500 --novsync
+$B/best3dgame_server --world /tmp/vwelt --port 27999 --mode 1 &   # dedizierter Server im Verteidigungsmodus
 # NPC: steht vorerst anfangs still (Debug-Schalter, F9); --run-npcs lässt ihn laufen, dann kommt er nach ~20 s aus dem
 # gegnerischen Lager. Ausgabe am Ende nennt sein Leben (lokal genauso ohne --connect)
 $B/best3dgame --frames 3000 --attack --run-npcs   # gegen den NPC kämpfen
@@ -172,7 +177,11 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                GameAudio und Wolken nutzen denselben Wind)
                Spieler bleiben in ±1200 m (World::kPlayerLimit); Hänge über ~42° sind nicht begehbar (PlayerMovement);
                ab Brusttiefe schwimmt man (isSwimming, aus Lage + Welt – kein Netzfeld; onGround bleibt wahr)
-src/rules/     PlayerMovement (deterministische Bewegung inkl. Ausdauer), Combat (Leben, Schaden, Angriffstempo –
+src/rules/     Defense (Spielmodus Verteidigung, docs/KONZEPT.md: Phasen Setup/Prepare/Attack/Won/Lost, Wellen je Runde mit
+               Anzahl/Leben/Schaden/Tempo, Nexus, Gegnerdorf hinter der Grenze, Spielergebiet – clampToArea in simulatePlayer,
+               Gegner mit MoveObstacles::roamFree/speedFactor; Zustand DefenseState -> DefenseMsg, Gegner MonsterView ->
+               MonstersMsg),
+               PlayerMovement (deterministische Bewegung inkl. Ausdauer), Combat (Leben, Schaden, Angriffstempo –
                entscheidet der Server), Equipment (Gegenstände), Faction (Fraktionen, Lager),
                Race (Mensch/Elf/Orc/Moosling: Werte und Augenhöhe in RaceDef, Aussehen in PlayerModel.cpp,
                im Spielstand gespeichert; höchstens 4, im Netz 2 Bits),
@@ -186,10 +195,12 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi.cpp (Menüs, HUD, Debug
                von 15 bis 75 m büschelweise aus (fester Rang, GrassData.h grassKeep), der Boden wird im selben Maß zur
                Grasnarbe (terrain.frag); Dichte nach
                grassMask – dieselbe Maske bekommt das Gelände je Gitterpunkt: Waldboden/Erde genau dort, wo Gras fehlt),
-               RemotePlayers (Interpolation), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt),
+               RemotePlayers (Interpolation), DefenseView (Verteidigung: Partie und Waldwesen vom Server, interpoliert,
+               Animation; HUD drawDefenseHud, V stimmt bereit), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt),
                ModelViewer (Hauptmenü "Modelle", --viewer: Figuren/Bäume/Banner einzeln mit dem echten Renderer)
 src/ui/        Ui (Immediate-Mode-Widgets, UiColor), CharacterScreen, ItemIcons
-src/models/    PlayerModel/TreeModels (prozedurale Meshes), PropModels (Kleinkram: Steine, Farne, Äste, Schilf am Teich – aus
+src/models/    PlayerModel/TreeModels (prozedurale Meshes), MonsterModel (Waldwesen mit Animation, Nexus, Gegnerdorf; Augen
+               und Kristall im Material "Glühen" 8 von character.frag), PropModels (Kleinkram: Steine, Farne, Äste, Schilf am Teich – aus
                Seed und Gelände, ein festes Mesh bis 180 m um den Start; props.vert mit Wind + character.frag Material
                Pflanze/Stein, Steine am Teich nass; Shadow Maps ohne Wind, nicht in der Raytracing-Szene), ModelKit (gemeinsame Bauteile: Lofts, Röhren entlang Kurven,
                Wicklung und Umriss-Hülle für gecullte Toon-Meshes), SproutModel (Anime-Figur nach Konzeptbild, nur im
@@ -239,7 +250,10 @@ src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, Sce
                die wichtigste). SSR aus SceneCopy + ReflectionProbe (Würfeltextur mit Tiefe am Teich, Strahl wird
                durch sie verfolgt) bleiben Rückfall bzw. Stufe "einfach"; Stufen Reflections::High/Simple/Off (Optionen)
   overlay/     Overlay (2D-Text/Rechtecke), Font (Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)
-src/server/    Server (60-Hz-Tick, Snapshots 30 Hz), WorldStore (Textdateien, atomares Speichern, Sperre; auch der
+src/server/    Server (60-Hz-Tick, Snapshots 30 Hz; ServerDefense.cpp: Verteidigung – Abstimmung, Wellen, Gegner-KI mit
+               thinkNpc und simulatePlayer, Kampf gegen Spieler und Nexus, Gold; gespeichert in defense.txt. Die
+               Verteidigung gibt es nur auf dem Server: das Einzelspiel startet dafür einen Server im Spiel, Game::startHosting
+               mit solo), WorldStore (Textdateien, atomares Speichern, Sperre; auch der
                Spielstand im Einzelspieler: Game::startLocal/saveLocal, gleiche Welten wie beim Hosten),
                HostedServer ("Spiel hosten": Server in eigenem Thread im Spiel, Host verbindet über 127.0.0.1)
 shaders/       GLSL; common.glsl (Push-Constants = SceneConstants.h, Set 0 = FrameLight: Licht des Frames),

@@ -1,10 +1,12 @@
-// Konsole des Servers: Ausgabe live, Befehle wie in der Konsole von best3dgame_server (status, save, kick, help).
+// Konsole des Servers: Ausgabe live, Befehle wie in der Konsole von best3dgame_server (status, save, kick, help,
+// neustart).
 
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { sendCommand } from '../api.js';
 
-const kQuickCommands = ['status', 'save', 'help'];
+// neustart: nur in Verteidigungswelten (Partie von vorn), sonst meldet der Server einen unbekannten Befehl
+const kQuickCommands = ['status', 'save', 'help', 'neustart'];
 
 function lineClass(line) {
     if (line.source === 'ui') return 'ui';

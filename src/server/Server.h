@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "rules/Combat.h"
+#include "rules/Defense.h"
 #include "rules/Equipment.h"
 #include "rules/Faction.h"
 #include "rules/NpcAi.h"
@@ -82,6 +83,22 @@ private:
         bool        returning = false;  // Spielstand wurde geladen
         double      earlierPlaySeconds = 0;
         std::string firstSeen;
+        bool        ready = false;      // Verteidigung: bereit für die nächste Runde
+    };
+
+    // Verteidigung: ein Gegner (keine Verbindung, kein Spielerplatz). Bewegt sich mit simulatePlayer, entscheidet mit
+    // thinkNpc (Ziel: Spieler in der Nähe, sonst der Nexus)
+    struct Monster {
+        uint16_t    id = 0;
+        MonsterKind kind = MonsterKind::Treant;
+        PlayerState state;
+        Vitality    life;
+        int         maxHealth = 1, damage = 1, nexusDamage = 1;
+        float       speed = 1;      // Faktor aufs Gehtempo (Wave::speed)
+        NpcBrain    brain;
+        uint8_t     swings = 0;     // zählt die Hiebe (Animation bei den Clients)
+        double      removeAt = 0;   // besiegt: dann verschwinden (Sterbeanimation bei den Clients)
+        bool        moving = false;
     };
 
     void receivePackets(double now);
@@ -110,6 +127,24 @@ private:
     int  saveAll(double now); // liefert die Anzahl gespeicherter Spieler
     void executeConsoleCommands();
 
+    // --- Verteidigung (ServerDefense.cpp) ---
+    bool        defenseMode() const { return world_.settings().defense(); }
+    void        loadDefense();
+    void        saveDefense();
+    void        resetDefense(double now);        // neue Partie: Runde 1, Nexus heil
+    void        updateDefense(double now);       // ein Tick: Abstimmung, Phasen, Gegner
+    void        beginAttack(double now);
+    void        endAttack(double now);           // Runde überstanden (alle besiegt oder Zeit um)
+    void        updateMonsters(double now);
+    void        spawnMonster(double now);
+    void        handleVote(Client& client, bool ready);
+    void        handleHitMonster(Client& client, int id, double now);
+    void        handleDebugDefense(Client& client, int what, double now);
+    void        sendDefense();
+    void        sendMonsters();
+    PlayerState nexusSpawn();                    // Start und Wiederbelebung am Nexus
+    int         readyCount() const;
+
     Client*     findClient(const NetAddress& address);
     int         activeCount() const;
     std::string uniqueName(std::string wanted) const;
@@ -134,6 +169,16 @@ private:
     WorldClock          clock_;             // Tageszeit und Mondphase (gespeichert in sky.txt)
     std::vector<LogCollider> logs_;          // liegende Stämme, einmal pro Tick aus forest_
     std::vector<Vec3>   otherPlayers_;       // Zwischenspeicher für obstaclesFor
+    // Verteidigung
+    DefenseState         defense_;
+    bool                 nexusMoved_ = false;
+    bool                 defenseDirty_ = true;
+    std::vector<Monster> monsters_;
+    uint16_t             nextMonsterId_ = 1;
+    int                  monstersToSpawn_ = 0;
+    double               nextSpawnAt_ = 0;
+    Wave                 wave_{};
+    bool                 monstersShown_ = false; // zuletzt geschickte MonstersMsg war nicht leer
 
     std::atomic<bool>        stop_{false};
     std::mutex               consoleMutex_;

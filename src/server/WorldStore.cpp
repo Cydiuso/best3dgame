@@ -91,7 +91,9 @@ WorldSettings readSettings(KeyValues& v) {
     WorldSettings s;
     const std::pair<const char*, uint8_t*> keys[] = {
         {"mountains", &s.mountains}, {"valleyMountains", &s.valleyMountains}, {"lakes", &s.lakes},
-        {"rivers", &s.rivers},       {"trees", &s.trees},                     {"weather", &s.weather}};
+        {"rivers", &s.rivers},       {"trees", &s.trees},                     {"weather", &s.weather},
+        {"mode", &s.mode},           {"rounds", &s.rounds},                   {"difficulty", &s.difficulty},
+        {"area", &s.area},           {"prepare", &s.prepare}};
     for (auto [key, value] : keys) {
         unsigned level = 0;
         if (parseNumber(v[key], level)) *value = (uint8_t)std::min(level, 255u);
@@ -276,10 +278,12 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings
             "# best3dgame Welt. Einstellungen je Stufe 0..3: Berge (Hügelland .. Hochgebirge), Berge im Tal (keine, "
             "Hügel, einzelne, viele), Seen (keine .. viele), Flüsse (keine, Bäche, Bäche und Flüsse, mit Strom), Wald "
             "(licht .. Urwald), Wetter (wechselhaft, meist sonnig, meist trüb, stürmisch); Tag und Nacht in Minuten "
-            "(5..720)\nversion={}\nseed={}\nmountains={}\nvalleyMountains={}\nlakes={}\nrivers={}\ntrees={}\n"
-            "weather={}\ndayMinutes={}\nnightMinutes={}\ncreated={}\n",
+            "(5..720); Spielmodus (0 frei, 1 Verteidigung) mit Runden, Schwierigkeit, Gebiet, Vorbereitung je 0..3\n"
+            "version={}\nseed={}\nmountains={}\nvalleyMountains={}\nlakes={}\nrivers={}\ntrees={}\n"
+            "weather={}\ndayMinutes={}\nnightMinutes={}\nmode={}\nrounds={}\ndifficulty={}\narea={}\nprepare={}\n"
+            "created={}\n",
             kWorldFileVersion, info_.seed, s.mountains, s.valleyMountains, s.lakes, s.rivers, s.trees, s.weather,
-            s.dayMinutes, s.nightMinutes, info_.created);
+            s.dayMinutes, s.nightMinutes, s.mode, s.rounds, s.difficulty, s.area, s.prepare, info_.created);
         if (!writeFileAtomic(worldFile, content, error)) return false;
     }
     info_.players = playerCount();
@@ -425,6 +429,34 @@ bool WorldStore::saveForest(const std::vector<Forest::FelledTree>& felled, size_
                            std::format("# best3dgame Wald: gefällte Bäume (Baum:Sekunden bis zum Nachwachsen)\n"
                                        "trees={}\nfelled={}\n",
                                        treeCount, list),
+                           error);
+}
+
+DefenseRecord WorldStore::loadDefense() const {
+    DefenseRecord d;
+    KeyValues v;
+    if (!readKeyValues(info_.dir / "defense.txt", v)) return d;
+    unsigned phase = 0, round = 1, health = kNexusHealth;
+    if (parseNumber(v["phase"], phase) && phase <= (unsigned)DefensePhase::Lost) d.phase = (DefensePhase)phase;
+    if (d.phase == DefensePhase::Attack) d.phase = DefensePhase::Prepare; // Angriff beginnt neu (siehe DefenseRecord)
+    if (parseNumber(v["round"], round)) d.round = (int)std::clamp(round, 1u, 255u);
+    if (parseNumber(v["nexusHealth"], health)) d.nexusHealth = (int)std::min<unsigned>(health, kNexusHealth);
+    float x = 0, z = 0;
+    if (parseNumber(v["nexusX"], x) && parseNumber(v["nexusZ"], z) && std::abs(x) < 2000 && std::abs(z) < 2000) {
+        d.hasNexus = true;
+        d.nexusX = x;
+        d.nexusZ = z;
+    }
+    d.nexusMoved = v["nexusMoved"] == "1";
+    return d;
+}
+
+bool WorldStore::saveDefense(const DefenseRecord& d, std::string& error) const {
+    return writeFileAtomic(info_.dir / "defense.txt",
+                           std::format("# best3dgame Verteidigung: Phase (0 erste Vorbereitung, 1 Vorbereitung, 2 Angriff, "
+                                       "3 gewonnen, 4 verloren), laufende bzw. naechste Runde, Leben und Lage des Nexus\n"
+                                       "phase={}\nround={}\nnexusHealth={}\nnexusX={:.2f}\nnexusZ={:.2f}\nnexusMoved={}\n",
+                                       (int)d.phase, d.round, d.nexusHealth, d.nexusX, d.nexusZ, d.nexusMoved ? 1 : 0),
                            error);
 }
 

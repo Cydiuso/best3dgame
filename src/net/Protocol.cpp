@@ -12,6 +12,7 @@ static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount
 // Snapshot: Kopf, Uhr (Zeit, Mondphase) + je Spieler id, Zustand (8 Floats, Boden, Ausdauer), Hiebe, Leben,
 // Wiederbelebungen, Angreifer
 static_assert(5 + 12 + 6 + 1 + kMaxPlayers * (1 + 8 * 4 + 1 + 2 + 1 + 2 + 1 + 1) <= kMaxPacketSize);
+static_assert(5 + 4 + 1 + kMonstersPerMsg * (2 + 1 + 12 + 1 + 2 + 2 + 1) <= kMaxPacketSize);
 static_assert(5 + 4 + 2 * 3 + 2 + kForestFelledPerMsg * 2 + 1 + kForestDamagedPerMsg * 3 + 1 + kForestFallsPerMsg * 4 <=
               kMaxPacketSize);
 
@@ -179,9 +180,10 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                                a.kind == InventoryAction::Kind::DebugClockStop ||
                                a.kind == InventoryAction::Kind::DebugClouds ||
                                a.kind == InventoryAction::Kind::DebugCirrus ||
-                               a.kind == InventoryAction::Kind::DebugWind) {
+                               a.kind == InventoryAction::Kind::DebugWind || a.kind == InventoryAction::Kind::Vote ||
+                               a.kind == InventoryAction::Kind::DebugDefense) {
                         w.u8(a.to);
-                    } else if (a.kind == InventoryAction::Kind::DebugTime) {
+                    } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster) {
                         w.u16(a.tree);
                     } else {
                         w.u8(a.from);
@@ -236,7 +238,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
         for (InventoryAction& a : m.actions) {
             a.sequence = r.u32();
             uint8_t kind = r.u8();
-            if (kind > (uint8_t)InventoryAction::Kind::DebugWind) return std::nullopt;
+            if (kind > InventoryAction::kLastKind) return std::nullopt;
             a.kind = (InventoryAction::Kind)kind;
             if (a.kind == InventoryAction::Kind::Chop) {
                 a.tree = r.u16();
@@ -244,9 +246,10 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
                 a.target = r.u8();
             } else if (a.kind == InventoryAction::Kind::DebugNpcs || a.kind == InventoryAction::Kind::DebugMoon ||
                        a.kind == InventoryAction::Kind::DebugClockStop || a.kind == InventoryAction::Kind::DebugClouds ||
-                       a.kind == InventoryAction::Kind::DebugCirrus || a.kind == InventoryAction::Kind::DebugWind) {
+                       a.kind == InventoryAction::Kind::DebugCirrus || a.kind == InventoryAction::Kind::DebugWind ||
+                       a.kind == InventoryAction::Kind::Vote || a.kind == InventoryAction::Kind::DebugDefense) {
                 a.to = r.u8();
-            } else if (a.kind == InventoryAction::Kind::DebugTime) {
+            } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster) {
                 a.tree = r.u16();
             } else {
                 a.from = r.u8();
@@ -278,6 +281,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8(v);
                 w.u16(m.world.dayMinutes);
                 w.u16(m.world.nightMinutes);
+                for (uint8_t v : {m.world.mode, m.world.rounds, m.world.difficulty, m.world.area, m.world.prepare}) w.u8(v);
                 w.u32(m.serverTick);
                 w.u8(m.maxPlayers);
                 w.str(m.serverName, 64);
@@ -363,6 +367,41 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8(m.falls[i].age);
                 }
                 return w.take();
+            } else if constexpr (std::is_same_v<T, DefenseMsg>) {
+                Writer w(MessageType::Defense);
+                const DefenseState& s = m.state;
+                w.u8((uint8_t)s.phase);
+                w.u8(s.round);
+                w.u8(s.rounds);
+                w.f32(s.secondsLeft);
+                w.u16(s.nexusHealth);
+                w.f32(s.nexusX);
+                w.f32(s.nexusZ);
+                w.f32(s.villageX);
+                w.f32(s.villageZ);
+                w.u8(s.enemiesLeft);
+                w.u8(s.ready);
+                w.u8(s.voters);
+                w.u8(s.changes);
+                return w.take();
+            } else if constexpr (std::is_same_v<T, MonstersMsg>) {
+                Writer w(MessageType::Monsters);
+                w.u32(m.serverTick);
+                const size_t count = std::min<size_t>(m.monsters.size(), kMonstersPerMsg);
+                w.u8((uint8_t)count);
+                for (size_t i = 0; i < count; ++i) {
+                    const MonsterView& v = m.monsters[i];
+                    w.u16(v.id);
+                    w.u8((uint8_t)v.kind | (v.moving ? 0x80 : 0));
+                    w.f32(v.feet.x);
+                    w.f32(v.feet.y);
+                    w.f32(v.feet.z);
+                    w.u8((uint8_t)std::lround(std::remainder(v.yaw, 2.0f * kPi) / (2.0f * kPi) * 256.0f) & 0xFF);
+                    w.u16(v.health);
+                    w.u16(v.maxHealth);
+                    w.u8(v.swings);
+                }
+                return w.take();
             } else {
                 Writer w(MessageType::ServerDisconnect);
                 w.str(m.reason, 200);
@@ -387,6 +426,8 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             *v = r.u8();
         m.world.dayMinutes = r.u16();
         m.world.nightMinutes = r.u16();
+        for (uint8_t* v : {&m.world.mode, &m.world.rounds, &m.world.difficulty, &m.world.area, &m.world.prepare})
+            *v = r.u8();
         m.world.clamp();
         m.serverTick = r.u32();
         m.maxPlayers = r.u8();
@@ -488,6 +529,47 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
     }
     case MessageType::ServerDisconnect:
         return finish<ServerMessage>(r, ServerDisconnectMsg{r.str()});
+    case MessageType::Defense: {
+        DefenseMsg m;
+        DefenseState& s = m.state;
+        const uint8_t phase = r.u8();
+        if (phase > (uint8_t)DefensePhase::Lost) return std::nullopt;
+        s.phase = (DefensePhase)phase;
+        s.round = r.u8();
+        s.rounds = r.u8();
+        s.secondsLeft = r.f32();
+        s.nexusHealth = r.u16();
+        s.nexusX = r.f32();
+        s.nexusZ = r.f32();
+        s.villageX = r.f32();
+        s.villageZ = r.f32();
+        s.enemiesLeft = r.u8();
+        s.ready = r.u8();
+        s.voters = r.u8();
+        s.changes = r.u8();
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Monsters: {
+        MonstersMsg m;
+        m.serverTick = r.u32();
+        const int count = r.u8();
+        if (count > kMonstersPerMsg) return std::nullopt;
+        m.monsters.resize((size_t)count);
+        for (MonsterView& v : m.monsters) {
+            v.id = r.u16();
+            const uint8_t kind = r.u8();
+            v.kind = (MonsterKind)(kind & 0x7F);
+            v.moving = (kind & 0x80) != 0;
+            v.feet.x = r.f32();
+            v.feet.y = r.f32();
+            v.feet.z = r.f32();
+            v.yaw = (float)(int8_t)r.u8() / 256.0f * 2.0f * kPi;
+            v.health = r.u16();
+            v.maxHealth = std::max<uint16_t>(r.u16(), 1);
+            v.swings = r.u8();
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
     default:
         return std::nullopt;
     }

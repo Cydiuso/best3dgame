@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "rules/Equipment.h"
+#include "rules/Defense.h"
 #include "rules/Faction.h"
 #include "world/DayCycle.h"
 #include "world/Forest.h"
@@ -28,6 +29,17 @@ struct PlayerRecord {
     std::string firstSeen, lastSeen; // Ortszeit "JJJJ-MM-TT hh:mm:ss"
 };
 
+// Stand einer Verteidigungspartie (defense.txt). Ein laufender Angriff wird nicht gespeichert: nach dem Laden beginnt
+// die Vorbereitung derselben Runde von vorn
+struct DefenseRecord {
+    DefensePhase phase = DefensePhase::Setup; // Setup, Prepare, Won oder Lost
+    int          round = 1;
+    int          nexusHealth = kNexusHealth;
+    bool         hasNexus = false;  // Lage gespeichert (sonst Standard)
+    float        nexusX = 0, nexusZ = 0;
+    bool         nexusMoved = false; // vor der ersten Runde schon einmal versetzt
+};
+
 struct WorldInfo {
     std::filesystem::path dir;
     uint32_t              seed = 0;
@@ -45,6 +57,7 @@ constexpr size_t kMaxWorldNameBytes = 24;
 //   <Weltordner>/world.txt               Seed, Welteinstellungen und Erstellungsdatum
 //   <Weltordner>/forest.txt              gefällte Bäume und wann sie nachwachsen
 //   <Weltordner>/sky.txt                 Tageszeit und Mondphase
+//   <Weltordner>/defense.txt             Verteidigung: Phase, Runde, Nexus
 //   <Weltordner>/players/<Schlüssel>.txt ein Spieler (Name, Rasse, Fraktion, Position, Ausrüstung, Tasche,
 //                                        Spielzeit)
 //   <Weltordner>/server.lock             existiert, solange ein Server die Welt benutzt
@@ -80,6 +93,10 @@ public:
     // Gefällte Bäume. treeCount sichert ab, dass die Datei zur Welt passt (sonst wird sie ignoriert).
     std::vector<Forest::FelledTree> loadForest(size_t treeCount) const;
     bool saveForest(const std::vector<Forest::FelledTree>& felled, size_t treeCount, std::string& error) const;
+
+    // Verteidigung: Stand der Partie (neue Welt: Vorbereitung der ersten Runde)
+    DefenseRecord loadDefense() const;
+    bool          saveDefense(const DefenseRecord& record, std::string& error) const;
 
     // Tageszeit und Mondphase (neue Welt: Vormittag, Vollmond)
     WorldClock loadClock() const;

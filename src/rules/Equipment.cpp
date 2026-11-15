@@ -48,9 +48,14 @@ constexpr ItemDef kItems[] = {
     {kItemWood, "Holz", K::Material, R::Common, 0x6E4A2C, 0xD9B47E, 0, {}, "Frisch geschlagen, riecht nach Harz.", ItemMaterial::Cloth, 50},
     {kItemBattleAxe, "Streitaxt", K::Tool, R::Rare, 0x4A3424, 0x6E767F, kDoubleAxe, {0, 3, 0, 0}, "Für Bäume viel zu schade.", ItemMaterial::Metal, 1, 18},
     {kItemTorch, "Fackel", K::Tool, R::Common, 0x6A4A2C, 0xD8701E, kTorch, {}, "Pech und Leinen, brennt die ganze Nacht.", ItemMaterial::Cloth, 1, 6},
+    {kItemGold, "Gold", K::Material, R::Rare, 0xD6A22E, 0xFFF0A8, kNuggets, {}, "Die Waldwesen tragen es tief in ihren Wurzeln.", ItemMaterial::Metal, 999},
+    {kItemStone, "Stein", K::Material, R::Common, 0x8C8880, 0xB4B0A8, kStones, {}, "Schwer, kalt, verlässlich.", ItemMaterial::Cloth, 50},
+    {kItemIronOre, "Eisenerz", K::Material, R::Uncommon, 0x6E625A, 0xB0582E, kOre, {}, "Rostrote Adern im grauen Stein.", ItemMaterial::Metal, 50},
 };
 static_assert(kItems[kItemAxe - 1].id == kItemAxe && kItems[kItemWood - 1].id == kItemWood &&
-              kItems[kItemBattleAxe - 1].id == kItemBattleAxe && kItems[kItemTorch - 1].id == kItemTorch);
+              kItems[kItemBattleAxe - 1].id == kItemBattleAxe && kItems[kItemTorch - 1].id == kItemTorch &&
+              kItems[kItemGold - 1].id == kItemGold && kItems[kItemStone - 1].id == kItemStone &&
+              kItems[kItemIronOre - 1].id == kItemIronOre);
 
 } // namespace
 

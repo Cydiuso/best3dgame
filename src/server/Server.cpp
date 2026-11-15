@@ -8,6 +8,7 @@
 
 #include "core/Log.h"
 #include "core/System.h"
+#include "server/ServerLog.h"
 #include "world/Wind.h"
 
 namespace {
@@ -18,18 +19,6 @@ constexpr int    kPlayerListInterval = kTickRate; // jede Sekunde
 constexpr int    kAutosaveInterval = 60 * kTickRate; // jede Minute
 constexpr float  kChopTolerance = 0.75f; // m mehr Reichweite als beim Client (Verzögerung, Interpolation)
 constexpr float  kAttackTolerance = 1.5f; // m, ebenso für Angriffe (das Ziel bewegt sich ja auch)
-
-double nowSeconds() {
-    using namespace std::chrono;
-    return duration<double>(steady_clock::now().time_since_epoch()).count();
-}
-
-// Ausgabe mit Uhrzeit
-template <class... Args>
-void serverLog(std::format_string<Args...> fmt, Args&&... args) {
-    const LocalTime t = localTime();
-    logInfo("[{:02}:{:02}:{:02}] {}", t.hour, t.minute, t.second, std::format(fmt, std::forward<Args>(args)...));
-}
 
 } // namespace
 
@@ -62,7 +51,10 @@ int Server::run() {
     serverLog("Welt: {} ({} Spieler gespeichert)", pathToUtf8(store_.dir()), store_.playerCount());
     loadForest(nowSeconds());
     clock_ = store_.loadClock();
-    if (config_.consoleHelp) serverLog("Befehle: status, save, kick <id|name>, quit   (Strg+C beendet ebenfalls)");
+    if (defenseMode()) loadDefense();
+    if (config_.consoleHelp)
+        serverLog("Befehle: status, save, kick <id|name>, quit{}   (Strg+C beendet ebenfalls)",
+                  defenseMode() ? ", neustart (Verteidigung von vorn)" : "");
 
     double nextTick = nowSeconds();
     while (!stop_) {
@@ -84,6 +76,7 @@ int Server::run() {
     serverLog("Server wird beendet.");
     saveForest(nowSeconds());
     saveClock();
+    if (defenseMode()) saveDefense();
     int saved = 0;
     for (Client& c : clients_) {
         if (!c.active) continue;
@@ -168,17 +161,20 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     // Spielstand laden (falls der Spieler schon einmal hier war)
     const std::optional<PlayerRecord> record = store_.loadPlayer(msg.playerKey);
 
-    // Startpunkt: gespeicherte Position (nur bei gleicher Fraktion), sonst das Lager der Fraktion
+    // Verteidigung: alle Spieler gehören zu einer Fraktion (Koop)
+    const Faction faction = defenseMode() ? Faction::Grove : msg.faction;
+    // Startpunkt: gespeicherte Position (nur bei gleicher Fraktion), sonst das Lager der Fraktion bzw. der Nexus
     PlayerState spawn;
-    const bool sameFaction = record && record->faction == msg.faction;
+    const bool sameFaction = record && record->faction == faction;
     if (msg.wantsSpawn || (record && record->hasPosition && sameFaction)) {
         const float x = msg.wantsSpawn ? msg.spawnX : record->feet.x;
         const float z = msg.wantsSpawn ? msg.spawnZ : record->feet.z;
         Vec3 p{x, 0, z};
         world_.resolveCollision(p, 0.5f);
+        if (defenseMode()) clampToArea(world_.settings(), p.x, p.z);
         spawn = spawnPlayerState(world_, p.x, p.z, msg.wantsSpawn ? msg.spawnYaw : record->yaw);
     } else {
-        spawn = campSpawn(msg.faction);
+        spawn = defenseMode() ? nexusSpawn() : campSpawn(faction);
     }
 
     Client& c = *slot;
@@ -196,7 +192,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     c.key = msg.playerKey;
     // Die Rasse gehört zum Spielstand: wer schon einmal hier war, bleibt, was er war
     c.race = record ? record->race : msg.race;
-    c.faction = msg.faction;
+    c.faction = faction;
     c.life.health = maxHealth(c.inventory.equipment());
     c.returning = record.has_value();
     c.earlierPlaySeconds = record ? record->playSeconds : 0.0;
@@ -274,6 +270,18 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
         }
         if (a.kind == InventoryAction::Kind::Attack) {
             handleAttack(client, a.target, now);
+            continue;
+        }
+        if (a.kind == InventoryAction::Kind::Vote) {
+            if (defenseMode()) handleVote(client, a.to != 0);
+            continue;
+        }
+        if (a.kind == InventoryAction::Kind::HitMonster) {
+            if (defenseMode()) handleHitMonster(client, a.tree, now);
+            continue;
+        }
+        if (a.kind == InventoryAction::Kind::DebugDefense) {
+            if (defenseMode()) handleDebugDefense(client, a.to, now);
             continue;
         }
         if (a.kind == InventoryAction::Kind::DebugTime) { // Debug-Menü: Uhrzeit, gilt für alle
@@ -376,8 +384,8 @@ void Server::handleAttack(Client& attacker, int targetId, double now) {
 void Server::updateLife(Client& c, double now) {
     const int maximum = maxHealth(c.inventory.equipment());
     if (!updateVitality(c.life, maximum, now, kTickDt)) return;
-    // Wiederbelebung im Lager mit vollem Leben und voller Ausdauer
-    c.state = campSpawn(c.faction);
+    // Wiederbelebung im Lager (Verteidigung: am Nexus) mit vollem Leben und voller Ausdauer
+    c.state = defenseMode() ? nexusSpawn() : campSpawn(c.faction);
     respawn(c.life, maximum, now);
 }
 
@@ -416,6 +424,8 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
     otherPlayers_.clear();
     for (const Client& c : clients_)
         if (c.active && &c != &self && c.life.alive()) otherPlayers_.push_back(c.state.feet); // Tote liegen nicht im Weg
+    for (const Monster& m : monsters_)
+        if (m.life.alive()) otherPlayers_.push_back(m.state.feet);
     return {.players = otherPlayers_, .logs = logs_};
 }
 
@@ -504,7 +514,8 @@ void Server::tick(double now) {
     advanceClouds(clock_, (double)tick_ / kTickRate, store_.seed(), kTickDt); // Wolken ziehen mit dem Wind
     forest_.logs(world_, now, logs_);
 
-    updateNpc(now);
+    if (defenseMode()) updateDefense(now); // Verteidigung: Waldwesen statt des NPC
+    else updateNpc(now);
     for (Client& c : clients_) {
         if (!c.active) continue;
         if (c.npc) { // keine Verbindung: nur Hiebe und Leben
@@ -530,6 +541,7 @@ void Server::tick(double now) {
         saveAll(now);
         saveForest(now);
         saveClock();
+        if (defenseMode()) saveDefense();
     }
     if (playerListDirty_ || tick_ % kPlayerListInterval == 0) sendPlayerList();
     if (forestDirty_ || tick_ % kPlayerListInterval == kPlayerListInterval / 4) sendForest(now);
@@ -668,8 +680,10 @@ void Server::executeConsoleCommands() {
             }
             if (target) dropClient(*target, "Vom Server entfernt", true);
             else serverLog("Kein Spieler \"{}\" gefunden.", who);
+        } else if (command == "neustart" && defenseMode()) {
+            resetDefense(nowSeconds()); // Verteidigung: neue Partie (Runde 1, Nexus heil)
         } else if (command == "help" || command == "?") {
-            serverLog("Befehle: status, save, kick <id|name>, quit");
+            serverLog("Befehle: status, save, kick <id|name>, quit{}", defenseMode() ? ", neustart" : "");
         } else {
             serverLog("Unbekannter Befehl \"{}\" - help zeigt alle Befehle.", command);
         }

@@ -124,6 +124,7 @@ set(COMMON_SOURCES
   src/rules/Faction.cpp
   src/rules/Faction.h
   src/rules/NpcAi.cpp
+  src/rules/Defense.cpp
   src/rules/NpcAi.h
   src/world/Forest.cpp
   src/world/Forest.h
@@ -175,6 +176,7 @@ set(SERVER_SOURCES
   src/server/HostedServer.cpp
   src/server/HostedServer.h
   src/server/Server.cpp
+  src/server/ServerDefense.cpp
   src/server/Server.h
   src/server/WorldStore.cpp
   src/server/WorldStore.h
@@ -283,12 +285,14 @@ set(SOURCES
   src/game/PlayerInventory.h
   src/models/PlayerModel.cpp
   src/models/PropModels.cpp
+  src/models/MonsterModel.cpp
   src/models/ModelKit.cpp
   src/models/ModelKit.h
   src/models/SproutModel.cpp
   src/models/SproutModel.h
   src/models/PlayerModel.h
   src/game/RemotePlayers.cpp
+  src/game/DefenseView.cpp
   src/game/RemotePlayers.h
   src/effects/TreeEffects.cpp
   src/effects/Ambience.cpp

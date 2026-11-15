@@ -77,6 +77,9 @@ void printUsage() {
     logInfo("  --weather      Wetter: (wechselhaft), meist sonnig, meist trüb, stürmisch");
     logInfo("  --day MIN      Tageslänge in Minuten, 5..720 in 5er-Schritten (15)");
     logInfo("  --night MIN    Nachtlänge in Minuten, ebenso (5)");
+    logInfo("  --mode         Spielmodus: (0 freies Spiel), 1 Verteidigung (docs/KONZEPT.md); dazu Stufen 0..3:");
+    logInfo("  --rounds       Runden: 5, (10), 15, 20      --difficulty  leicht, (normal), schwer, sehr schwer");
+    logInfo("  --area         Gebiet: klein, (mittel), groß, riesig   --prepare  Vorbereitung 2, (3), 4, 5 min");
     logInfo("  --port         UDP-Port (Standard {})", kDefaultPort);
     logInfo("  --max-players  1..{} (Standard 16)", kMaxPlayers);
     logInfo("  --name         Name des Servers");
@@ -95,7 +98,9 @@ void listWorlds() {
                 pathToUtf8(w.dir.filename()), w.seed, w.players, w.created, w.lastPlayed.empty() ? "nie" : w.lastPlayed,
                 mountainsName(w.settings.mountains), std::string("Seen ") + lakesName(w.settings.lakes),
                 treesName(w.settings.trees),
-                weatherName(w.settings.weather));
+                w.settings.defense() ? std::format("{}, Verteidigung {}, {}", weatherName(w.settings.weather),
+                                                   roundsName(w.settings.rounds), difficultyName(w.settings.difficulty))
+                                     : std::string(weatherName(w.settings.weather)));
 }
 
 } // namespace
@@ -115,7 +120,10 @@ int main() {
     const std::pair<const char*, uint8_t*> settingOptions[] = {
         {"--mountains", &settings.mountains}, {"--valley-mountains", &settings.valleyMountains},
         {"--lakes", &settings.lakes},         {"--rivers", &settings.rivers},
-        {"--trees", &settings.trees},         {"--weather", &settings.weather}};
+        {"--trees", &settings.trees},         {"--weather", &settings.weather},
+        {"--mode", &settings.mode},           {"--rounds", &settings.rounds},
+        {"--difficulty", &settings.difficulty}, {"--area", &settings.area},
+        {"--prepare", &settings.prepare}};
     const std::vector<std::string> args = utf8Arguments();
     const int argc = (int)args.size();
     auto arg = [&](int i) { return i < argc ? args[i].c_str() : ""; };

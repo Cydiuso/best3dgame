@@ -49,6 +49,8 @@ struct MoveObstacles {
     std::span<const Vec3>        players; // Füße anderer Figuren (Figuren schieben sich nicht durcheinander)
     std::span<const LogCollider> logs;    // gefällte Stämme: blockieren, niedrige lassen sich übersteigen,
                                           // auf allen kann man stehen
+    bool roamFree = false;                // darf das Spielergebiet verlassen (Gegner im Verteidigungsmodus)
+    float speedFactor = 1.0f;             // Faktor aufs Tempo (Gegner: in den ersten Runden gemächlich)
 };
 
 // Eingabe für genau einen Simulationsschritt (kTickDt)

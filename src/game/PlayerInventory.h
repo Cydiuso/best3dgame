@@ -33,6 +33,11 @@ public:
     bool debugCirrus(uint8_t cirrus);  // Schleierwolken in 1/254, 255 = wechseln von selbst
     bool debugWind(uint8_t wind);      // Windstärke in 1/254, 255 = wechselt mit dem Wetter
     bool debugClockStop(bool stopped);
+    // Verteidigung: bereit für die nächste Runde, Hieb gegen einen Gegner, Debug (1 Phase weiter, 2 alle besiegen,
+    // 3 neu beginnen)
+    bool vote(bool ready);
+    bool hitMonster(uint16_t id);
+    bool debugDefense(uint8_t what);
     // Lokales Spiel: Gegenstände bekommen (z. B. Holz vom Fällen); liefert, wie viele in die Tasche passten
     int grant(ItemId item, int count);
 

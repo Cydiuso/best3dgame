@@ -35,6 +35,24 @@ bool PlayerInventory::attack(uint8_t playerId) {
     return true;
 }
 
+bool PlayerInventory::vote(bool ready) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::Vote, .to = (uint8_t)ready});
+    return true;
+}
+
+bool PlayerInventory::hitMonster(uint16_t id) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::HitMonster, .tree = id});
+    return true;
+}
+
+bool PlayerInventory::debugDefense(uint8_t what) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::DebugDefense, .to = what});
+    return true;
+}
+
 bool PlayerInventory::debugNpcs(bool paused) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
     pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::DebugNpcs, .to = (uint8_t)paused});

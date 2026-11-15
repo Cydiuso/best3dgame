@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "models/MonsterModel.h"
 #include "models/PlayerModel.h"
 #include "renderer/Camera.h"
 #include "renderer/MeshData.h"
@@ -21,22 +22,24 @@ class World;
 // - Bäume: die Kamera springt zu einem echten Baum der gewählten Art in der Welt (Bäume zeichnet der TreeRenderer
 //   mit Wind und Detailstufen, so sieht man sie genau wie im Spiel)
 // - Lagerbanner
+// - Verteidigung: Waldwesen (Animationen wie die Figuren, dazu "Sterben") und Nexus
 // Kamera kreist um das Modell: Maus ziehen dreht, A/D drehen, W/S zoomen; auf Wunsch dreht sie sich von selbst.
 class ModelViewer {
 public:
-    enum class Subject { Figure, Sprout, Tree, Banner };
-    static constexpr int kSubjectCount = 4;
+    enum class Subject { Figure, Sprout, Tree, Banner, Monster, Nexus };
+    static constexpr int kSubjectCount = 6;
     // Hintergrund: die Welt, oder leer in einer Farbe (Studio: nur das Modell, ohne Himmel, Boden, Bäume)
     enum class Background { World, White, Grey };
     static constexpr int kBackgroundCount = 3;
-    enum class Animation { Idle, Walk, Run, Jump, Chop, Hurt };
-    static constexpr int kAnimationCount = 6;
+    enum class Animation { Idle, Walk, Run, Jump, Chop, Hurt, Death };
+    static constexpr int kAnimationCount = 7;
 
     // Auf der Lichtung der Welt aufstellen (Bodenhöhe, Baumarten der Welt sammeln)
     void open(const World& world);
-    // Kommandozeile: "mensch", "elf", "orc", "moosling", "sproessling", Baumart ("eiche", ...) oder "banner"
+    // Kommandozeile: "mensch", "elf", "orc", "moosling", "sproessling", Baumart ("eiche", ...), "banner", "waldwesen"
+    // oder "nexus"
     bool select(std::string_view key);
-    bool setAnimation(std::string_view key); // "stehen", "gehen", "rennen", "springen", "hieb", "treffer"
+    bool setAnimation(std::string_view key); // "stehen", "gehen", "rennen", "springen", "hieb", "treffer", "sterben"
 
     // Kamera bewegen (Maus ziehen, Tasten) und Animation weiterlaufen lassen. pointerOverUi: die Maus steht über einer
     // Bedienleiste – ein dort begonnenes Ziehen (z. B. am Uhrzeit-Regler) dreht nicht die Kamera

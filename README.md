@@ -47,7 +47,8 @@ Dateien, die neben der ausführbaren Datei liegen müssen.
 
 Das Hauptmenü hat links die Punkte **Einzelspieler** (Welt wählen oder neu anlegen), **Mehrspieler** (Serveradresse
 eingeben und **Verbinden** oder **Spiel hosten ...**), **Charakter** (Name und Rasse), **Optionen** (Kantenglättung, Schatten, Wasserspiegelung, Wolken, Lichtstrahlen, Lautstärke), **Modelle**
-(Modellbetrachter: Figuren jeder Rasse mit Animationen und Ausrüstung, Baumarten, Lagerbanner; Maus ziehen dreht) und
+(Modellbetrachter: Figuren jeder Rasse mit Animationen und Ausrüstung, Baumarten, Lagerbanner, Waldwesen, Nexus; Maus
+ziehen dreht) und
 **Beenden**.
 
 ### Welten
@@ -72,6 +73,28 @@ vor. Einstellungen gelten nur beim Anlegen. Im tiefen Wasser schwimmt man (halbe
 Kosten der Ausdauer, kein Springen); an flachen Ufern watet man hinaus, steile Böschungen sind wie an Land zu steil.
 Dieselben Welten stehen unter **Mehrspieler → Spiel hosten ...** – eine Einzelspieler-Welt lässt sich also mit
 Freunden weiterspielen, dein Spielstand darin bleibt derselbe.
+
+### Verteidigung
+
+Beim Anlegen einer Welt wählt **Spielmodus** zwischen dem freien Spiel und **Verteidigung** (Konzept:
+[docs/KONZEPT.md](docs/KONZEPT.md)): Alle Spieler verteidigen gemeinsam einen **Nexus** (100 Leben) gegen Wellen von
+**Waldwesen**. Dazu kommen
+
+| Einstellung   | Stufen                                         |
+|---------------|------------------------------------------------|
+| Runden        | 5, **10**, 15, 20                              |
+| Schwierigkeit | leicht, **normal**, schwer, sehr schwer        |
+| Gebiet        | klein (150 m), **mittel** (250 m), groß (400 m), riesig (600 m) Radius um die Mitte – eine unsichtbare Grenze |
+| Vorbereitung  | 2, **3**, 4, 5 min zwischen den Runden         |
+
+Vor der ersten Runde ist Zeit ohne Limit; **V** stimmt „bereit“ – sind alle bereit, beginnt der Angriff (sonst nach
+Ablauf der Vorbereitung). Die Waldwesen kommen aus einem Dorf hinter der Grenze, greifen Spieler in ihrer Nähe an und
+ziehen sonst zum Nexus. Eine Runde endet, wenn alle besiegt sind oder nach 10 Minuten (übrige verschwinden); danach
+sind alle geheilt. Jede Runde bringt mehr Gegner mit mehr Leben und Schaden, und sie werden schneller (anfangs
+gemächlich). Besiegte Waldwesen lassen Gold fallen. Wer fällt, steht nach 10 s am Nexus wieder auf. Übersteht der
+Nexus alle Runden, ist die Partie gewonnen; fällt er, ist sie verloren. Oben in der Mitte stehen Runde, Phase, Zeit,
+Gegner bzw. Abstimmung und das Leben des Nexus. Im Einzelspiel läuft eine Verteidigungswelt über einen Server im Spiel
+(wie „Spiel hosten“, nur für dich).
 
 ### Ton
 
@@ -274,8 +297,11 @@ npm start            # -> http://127.0.0.1:8190/
 --faction NAME          hainbund|eisenwacht|glutklan  --attack      zum Gegner drehen, ständig angreifen
 --run-npcs              NPC laufen lassen (steht sonst still)   --stop-npcs   NPC anhalten (falls online an)
 --walk                  stur geradeaus laufen
---viewer [MODELL]       Modellbetrachter (mensch, elf, orc, moosling, sproessling, eiche, birke, fichte, kiefer, banner)
---anim NAME             Animation dort: stehen, gehen, rennen, springen, hieb, treffer
+--viewer [MODELL]       Modellbetrachter (mensch, elf, orc, moosling, sproessling, eiche, birke, fichte, kiefer, banner,
+                        waldwesen, nexus)
+--anim NAME             Animation dort: stehen, gehen, rennen, springen, hieb, treffer, sterben
+--verteidigung          neue Welten (--world, --host) im Spielmodus Verteidigung
+--ready                 Verteidigung: gleich "bereit" stimmen   --debug-defense N   1 Phase weiter, 2 alle besiegen, 3 neu
 --studio                dort nur das Modell vor Weiß (ohne Welt und Leisten); --zoom F näher/weiter
 --frames N              N Frames rendern, beenden (Testmodus, Fehler auf stderr, Exit-Code 2 bei Validation-Fehlern)
 --screenshot DATEI      letzten Frame als BMP     --menu               im Testmodus Menüs zeigen

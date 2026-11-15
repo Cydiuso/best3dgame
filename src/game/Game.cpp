@@ -20,6 +20,18 @@
 #include "platform/Clock.h"
 
 namespace {
+// Einstellungen neuer Welten von der Befehlszeile (--world/--host): wie "Neue Welt", mit --verteidigung im Spielmodus
+// Verteidigung
+WorldSettings cliWorldSettings(const GameOptions& options) {
+    WorldSettings s;
+    if (options.defense) {
+        s.mode = 1;
+        s.lakes = 1;
+        s.rivers = 1;
+    }
+    return s;
+}
+
 
 // Schattenmodus in settings.txt bzw. --shadows: 0 = aus, 1 = Raytracing (so schon vor den Shadow Maps), 2 = Shadow Maps
 ShadowMode shadowModeFromSetting(int value) {
@@ -191,10 +203,10 @@ int Game::run(const GameOptions& options) {
         openNewWorld();
     } else if (options.host)
         startHosting(hostWorldPath(options.hostWorld.empty() ? kDefaultHostWorld : options.hostWorld),
-                     options.seed.value_or(kLocalSeed));
+                     options.seed.value_or(kLocalSeed), cliWorldSettings(options));
     else if (!options.hostWorld.empty() && options.connectAddress.empty()) { // --world ohne --host: Einzelspieler
         const std::filesystem::path dir = hostWorldPath(options.hostWorld);
-        startLocal(&dir, options.seed.value_or(kLocalSeed));
+        startLocal(&dir, options.seed.value_or(kLocalSeed), cliWorldSettings(options));
     }
     else if (!options.worldCode.empty()) startLocal();
     else if (!options.connectAddress.empty()) startOnline(addressInput_);
@@ -313,8 +325,10 @@ int Game::run(const GameOptions& options) {
             walkers_.clear();
             walkers_.push_back({0xFFFFFFFFu, firstPerson.position - Vec3{0, eyeHeight, 0}});
             for (const RemotePlayers::Shown& p : remotes_.shown()) walkers_.push_back({p.id, p.feet});
+            for (const DefenseView::Shown& m : defense_.shown()) walkers_.push_back({0x10000u + m.id, m.feet});
             grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
-            appendMesh(dynamicObjects_, camps_);
+            if (!worldSettings_.defense()) appendMesh(dynamicObjects_, camps_); // Verteidigung: Nexus statt Lager
+            defense_.appendMeshes(dynamicObjects_, *world_, worldSeed_, time_);
             remotes_.appendMeshes(dynamicObjects_, &torchFlames_);
             treeFx_.appendChips(dynamicObjects_);
             combatFx_.appendBlood(dynamicObjects_);
@@ -405,6 +419,15 @@ int Game::run(const GameOptions& options) {
                     if (shown.id == p.id)
                         logInfo("NPC {}: Leben {} von {}, {:.0f} m entfernt{}", p.name, shown.health, shown.maxHealth,
                                 length(shown.feet - player_.state().feet), npcsPaused_ ? " (angehalten)" : "");
+        if (defense_.active()) { // Verteidigung: Stand der Partie und wo die Gegner sind
+            const DefenseState& d = defense_.state();
+            logInfo("Verteidigung: {}, Runde {} von {}, Nexus {} Leben, {} Gegner uebrig, Gold {}",
+                    defensePhaseName(d.phase), d.round, d.rounds, d.nexusHealth, d.enemiesLeft,
+                    countItem(inventory_.view(), kItemGold));
+            for (const DefenseView::Shown& m : defense_.shown())
+                logInfo("  Waldwesen {}: Leben {} von {} bei ({:.1f}, {:.1f}), {:.1f} m entfernt", m.id, m.health,
+                        m.maxHealth, m.feet.x, m.feet.z, length(m.feet - player_.state().feet));
+        }
         logInfo("Baeume gefaellt: {}, Holz in der Tasche: {}, gerade fallend: {}", treesFelled_,
                 countItem(inventory_.view(), kItemWood), treeFx_.fallingCount());
         for (const PlayerInfo& p : remotes_.roster())
@@ -500,6 +523,11 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         }
         seed = store->seed();
         worldSettings = store->settings();
+        if (worldSettings.defense()) { // Verteidigung gibt es nur auf dem Server: einen im Spiel starten
+            store.reset();             // gibt die Welt für ihn frei
+            startHosting(*worldDir, seed, worldSettings, true);
+            return;
+        }
         record = store->loadPlayer(playerKey_);
         localStore_ = std::move(store);
     } else if (auto code = parseWorldCode(options_.worldCode)) { // --welt
@@ -659,27 +687,37 @@ void Game::createWorld() {
     menuMessageIsError_ = true;
 }
 
-void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNew, const WorldSettings& settings) {
+void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNew, const WorldSettings& settings,
+                        bool solo) {
     menuMessage_.clear();
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
 
     // Name (≤ 20 B) und Welt (≤ 24 B) passen zusammen in die 64 B für den Servernamen
-    const ServerConfig config{
+    ServerConfig config{
         .port = kDefaultPort,
-        .maxPlayers = 8,
-        .name = std::format("Spiel von {} · {}", nameInput_, worldDisplayName(worldDir)),
+        .maxPlayers = solo ? 1 : 8,
+        .name = solo ? std::format("Einzelspiel · {}", worldDisplayName(worldDir))
+                     : std::format("Spiel von {} · {}", nameInput_, worldDisplayName(worldDir)),
         .shutdownMessage = "Der Host hat das Spiel beendet.",
         .consoleHelp = false,
     };
-    // Gefällte Bäume und die Spielstände der Freunde bleiben in der Welt gespeichert
+    // Gefällte Bäume und die Spielstände der Freunde bleiben in der Welt gespeichert. Ist der Port belegt (z. B. läuft
+    // schon ein Server), die nächsten der freigegebenen Ports versuchen
     std::string error;
-    if (!host_.start(worldDir, seedIfNew, settings, config, error)) {
-        menuMessage_ = std::format("Hosten nicht möglich: {}", error);
+    bool started = false;
+    for (int i = 0; i < 20 && !started; ++i) {
+        config.port = (uint16_t)(kDefaultPort + i);
+        started = host_.start(worldDir, seedIfNew, settings, config, error);
+    }
+    if (!started) {
+        menuMessage_ = std::format("{} nicht möglich: {}", solo ? "Starten" : "Hosten", error);
         menuMessageIsError_ = true;
         return;
     }
-    hostAddresses_ = localAddresses();
-    logInfo("Welt \"{}\" gehostet auf Port {} | Heimnetz {} | IPv6 {}", host_.worldName(), host_.port(),
+    hostSolo_ = solo;
+    hostAddresses_ = solo ? LocalAddresses{} : localAddresses();
+    logInfo("Welt \"{}\" {} auf Port {} | Heimnetz {} | IPv6 {}", host_.worldName(), solo ? "als Einzelspiel" : "gehostet",
+            host_.port(),
             hostAddresses_.ipv4.empty() ? "-" : hostAddresses_.ipv4,
             hostAddresses_.ipv6.empty() ? "-" : hostAddresses_.ipv6);
     startOnline(std::format("127.0.0.1:{}", host_.port()));
@@ -690,6 +728,8 @@ void Game::leaveSession(std::string message, bool isError) {
     localStore_.reset();
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
     host_.stop(); // nach dem Abmelden: speichert und schickt die übrigen Spieler mit einer Meldung weg
+    hostSolo_ = false;
+    defense_.clear();
     remotes_.clear();
     notices_.clear();
     character_.reset();
@@ -745,7 +785,12 @@ void Game::updateNetwork(double now) {
             playingSince_ = time_;
             if (!options_.showMenu) window_.setMouseCaptured(true);
             if (options_.character) openCharacter();
-            if (host_.isRunning()) {
+            defense_.clear();
+            ready_ = false;
+            defenseOptionsSent_ = false;
+            if (hostSolo_) {
+                window_.setTitle(std::format("best3dgame  —  {}", host_.worldName()).c_str());
+            } else if (host_.isRunning()) {
                 window_.setTitle("best3dgame  —  Host");
                 notify("Du hostest dieses Spiel.", UiColor::kOk);
                 if (!hostAddresses_.ipv6.empty())
@@ -758,7 +803,9 @@ void Game::updateNetwork(double now) {
                 notify(std::format("Verbunden mit {}", serverName_), UiColor::kOk);
             }
             const RaceDef& race = raceDef(welcome->race);
-            if (!welcome->returning)
+            if (welcome->world.defense())
+                ; // Verteidigung: die Meldungen zur Partie kommen mit der ersten DefenseMsg
+            else if (!welcome->returning)
                 notify(std::format("Neu in dieser Welt als {} ({}) – der Server speichert deinen Spielstand.", race.name,
                                    race.advantage));
             else if (welcome->race != race_)
@@ -767,7 +814,7 @@ void Game::updateNetwork(double now) {
                        UiColor::kAccent);
             else
                 notify("Willkommen zurück! Dein Spielstand wurde geladen.");
-            notify(std::format("Du kämpfst für {}.", factionDef(welcome->faction).name));
+            if (!welcome->world.defense()) notify(std::format("Du kämpfst für {}.", factionDef(welcome->faction).name));
             logInfo("Verbunden mit \"{}\" ({}), Spieler-ID {}, {} bei ({:.2f}, {:.2f})", serverName_,
                     net_.addressText(), welcome->playerId, welcome->returning ? "Spielstand geladen" : "neu",
                     welcome->spawn.feet.x, welcome->spawn.feet.z);
@@ -795,6 +842,15 @@ void Game::updateNetwork(double now) {
                 notify(std::format("+{} Holz (jetzt {} in der Tasche)", after - before, after), UiColor::kOk);
         } else if (auto* forest = std::get_if<ForestMsg>(&message)) {
             if (screen_ == Screen::Playing) onForest(*forest);
+        } else if (auto* defense = std::get_if<DefenseMsg>(&message)) {
+            if (screen_ != Screen::Playing) continue;
+            const uint8_t changes = defense_.state().changes;
+            std::vector<std::string> events;
+            defense_.onDefense(*defense, events);
+            if (defense->state.changes != changes) ready_ = false; // neue Phase: der Server hat die Stimmen gelöscht
+            for (std::string& e : events) notify(std::move(e), UiColor::kAccent);
+        } else if (auto* monsters = std::get_if<MonstersMsg>(&message)) {
+            if (screen_ == Screen::Playing) defense_.onMonsters(*monsters);
         }
     }
 
@@ -873,6 +929,12 @@ void Game::updatePlaying(float dt, double now) {
             best = length(d);
             player_.setYaw(std::atan2(d.x, -d.z));
         }
+        for (const DefenseView::Shown& m : defense_.shown()) {
+            const Vec3 d = m.feet - player_.state().feet;
+            if (!m.alive() || length(d) >= best) continue;
+            best = length(d);
+            player_.setYaw(std::atan2(d.x, -d.z));
+        }
     }
 
     // Hindernisse: lebende andere Figuren (so, wie man sie sieht) und liegende Stämme
@@ -880,6 +942,8 @@ void Game::updatePlaying(float dt, double now) {
         std::vector<Vec3> others;
         for (const RemotePlayers::Shown& p : remotes_.shown())
             if (p.health > 0) others.push_back(p.feet);
+        for (const DefenseView::Shown& m : defense_.shown()) // Waldwesen (wie auf dem Server, siehe obstaclesFor)
+            if (m.alive()) others.push_back(m.feet);
         std::vector<LogCollider> logs;
         forest_.logs(*world_, now_, logs);
         player_.setObstacles(std::move(others), std::move(logs));
@@ -890,6 +954,7 @@ void Game::updatePlaying(float dt, double now) {
     if (mode_ == Mode::Online && steps > 0) net_.sendInput(player_.pendingCommands(), inventory_.pendingActions(), now);
     if (mode_ == Mode::Local) updateLocalWorld(dt); // NPC und Kampf (online macht das der Server)
     remotes_.update(dt);
+    if (defense_.active()) updateDefense(dt);
 
     // Ton: Schritte (eigene und andere), Hiebe der anderen
     // Schwimmend keine Schritte (onGround bleibt im Wasser wahr: Animation wie beim Gehen)
@@ -935,7 +1000,8 @@ void Game::updateChopping(float dt) {
         return;
     }
     const bool hasAxe = canChop(inventory_.view().slots[kSlotTool]);
-    const bool wantsSwing = chopHeld_ || (options_.autoChop && hasAxe) || (options_.autoAttack && findEnemy() >= 0);
+    const bool wantsSwing = chopHeld_ || (options_.autoChop && hasAxe) ||
+                            (options_.autoAttack && (findEnemy() >= 0 || findMonster() >= 0));
     if (swing_ < 0 && wantsSwing) startSwing();
 }
 
@@ -949,6 +1015,54 @@ int Game::findEnemy() const {
     }
     const int i = findAttackTarget(player_.state().feet, player_.camera().yaw, positions);
     return i < 0 ? -1 : ids[(size_t)i];
+}
+
+int Game::findMonster() const {
+    std::vector<Vec3> positions;
+    std::vector<uint16_t> ids;
+    for (const DefenseView::Shown& m : defense_.shown()) {
+        if (!m.alive()) continue;
+        positions.push_back(m.feet);
+        ids.push_back(m.id);
+    }
+    const int i = findAttackTarget(player_.state().feet, player_.camera().yaw, positions);
+    return i < 0 ? -1 : ids[(size_t)i];
+}
+
+// Verteidigung: V stimmt "bereit" (bzw. nimmt es zurück), Gegner-Ereignisse werden zu Ton und Effekten
+void Game::updateDefense(float dt) {
+    defense_.update(dt, remotes_.serverSeconds());
+    const DefensePhase phase = defense_.state().phase;
+    const bool voting = phase == DefensePhase::Setup || phase == DefensePhase::Prepare;
+    if (!defenseOptionsSent_ && inventory_.hasServerState()) { // --ready, --debug-defense (Tests)
+        defenseOptionsSent_ = true;
+        if (options_.ready && voting && inventory_.vote(true)) ready_ = true;
+        if (options_.debugDefense > 0) inventory_.debugDefense((uint8_t)options_.debugDefense);
+    }
+    if (voting && window_.input().isMouseCaptured() && window_.input().wasKeyPressed('V') && inventory_.vote(!ready_)) {
+        ready_ = !ready_;
+        notify(ready_ ? "Du bist bereit für die nächste Runde." : "Du bist nicht mehr bereit.", UiColor::kTextDim);
+    }
+    for (const DefenseView::Event& e : defense_.takeEvents()) {
+        const Vec3 at = e.at + Vec3{0, 1.2f, 0};
+        switch (e.kind) {
+        case DefenseView::Event::Kind::Hurt:
+        case DefenseView::Event::Kind::Died: {
+            // Eigener Treffer, wenn der Hieb gerade auf dieses Wesen ging (sonst ein Mitspieler)
+            const bool mine = swingVictim_ == 1000 + (int)e.id;
+            const Vec3 from = player_.state().feet;
+            combatFx_.hit(e.at, Vec3{e.at.x - from.x, 0, e.at.z - from.z}, e.damage,
+                          e.kind == DefenseView::Event::Kind::Died, mine);
+            audio_.hit(at, false);
+            if (e.kind == DefenseView::Event::Kind::Died) audio_.death(e.at, false);
+            break;
+        }
+        case DefenseView::Event::Kind::Swing:
+            audio_.swing(at, false, kMonsterAttackSeconds);
+            break;
+        }
+    }
+    (void)dt;
 }
 
 // Entwickleroption --equip: wie Rechtsklick, also anlegen bzw. ablegen; online als gewöhnliche Aktion an den Server
@@ -984,6 +1098,7 @@ int Game::humanCount() const {
 int Game::ownMaxHealth() const { return maxHealth(inventory_.view().equipment()); }
 
 std::string Game::playerName(uint8_t id) const {
+    if (id == kMonsterAttacker) return "einem Waldwesen";
     for (const PlayerInfo& p : remotes_.roster())
         if (p.id == id) return p.name;
     return std::format("Spieler {}", id + 1);
@@ -1039,7 +1154,9 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
             swing_ = -1;
         }
         if (hasCombatState_ && p.lives != ownLives_)
-            notify(std::format("Du bist im Lager von {} wieder zu dir gekommen.", factionDef(ownFaction()).name));
+            notify(worldSettings_.defense()
+                       ? std::string("Du bist am Nexus wieder zu dir gekommen.")
+                       : std::format("Du bist im Lager von {} wieder zu dir gekommen.", factionDef(ownFaction()).name));
         ownHealth_ = p.health;
         ownLives_ = p.lives;
         hasCombatState_ = true;
@@ -1292,6 +1409,10 @@ void Game::startSwing() {
         // Wie online (der Server wertet die Aktion beim Eintreffen aus) zählt der Treffer schon beim Ausholen
         if (mode_ == Mode::Local) localHit(localSelf_, kLocalSelfId, localNpc_, (uint8_t)enemy);
         if (mode_ == Mode::Local || inventory_.attack((uint8_t)enemy)) swingVictim_ = enemy;
+        return;
+    }
+    if (const int monster = findMonster(); monster >= 0) { // Verteidigung: Waldwesen
+        if (inventory_.hitMonster((uint16_t)monster)) swingVictim_ = 1000 + monster;
         return;
     }
     if (!canChop(inventory_.view().slots[kSlotTool])) return; // Streitaxt oder Faust: nur in die Luft
