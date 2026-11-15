@@ -212,7 +212,7 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi.cpp (Menüs, HUD, Debug
                Grasnarbe (terrain.frag); Dichte nach
                grassMask – dieselbe Maske bekommt das Gelände je Gitterpunkt: Waldboden/Erde genau dort, wo Gras fehlt),
                RemotePlayers (Interpolation), DefenseView (Verteidigung: Partie und Waldwesen vom Server, interpoliert,
-               Animation; HUD drawDefenseHud, V stimmt bereit), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt),
+               Animation; HUD drawDefenseHud, V stimmt bereit), Minimap (GameUi drawMinimap: Norden oben, Option "Minimap dreht sich mit"; Spieler, Waldwesen, Nexus, Bett, Dorf, Gebietsgrenze aus Overlay-Rechtecken), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt),
                ModelViewer (Hauptmenü "Modelle", --viewer: Figuren/Bäume/Banner einzeln mit dem echten Renderer)
 src/ui/        Ui (Immediate-Mode-Widgets, UiColor), CharacterScreen, ItemIcons
 src/models/    PlayerModel/TreeModels (prozedurale Meshes), MonsterModel (Waldwesen mit Animation, Nexus, Gegnerdorf; Augen

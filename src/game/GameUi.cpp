@@ -572,6 +572,11 @@ void Game::drawOptionsPage(const MenuArea& a) {
             cycleUiScale(d);
         if (ui_.checkbox("Bildschirmwackeln bei Treffern", screenShake_, x, cy, w, bh)) toggleScreenShake();
         cy += bh + 4 * s;
+        if (ui_.checkbox("Minimap dreht sich mit", minimapTurns_, x, cy, w, bh)) {
+            minimapTurns_ = !minimapTurns_;
+            saveSettings();
+        }
+        cy += bh + 4 * s;
         note("VSync: kein Reißen im Bild, aber höchstens so viele Bilder, wie der Monitor zeigt. Max. FPS und FPS im "
              "Hintergrund (Fenster ohne Fokus) sparen Strom und Wärme.");
     } else if (optionsTab_ == 2) {
@@ -589,10 +594,22 @@ void Game::drawOptionsPage(const MenuArea& a) {
             {"C", "Charakter und Tasche"},
             {"Tab", "Spielerliste (online)"},
             {"Esc", "Menü"},
+            {"Verteidigung", ""},
+            {"E", "Äste und Steine aufheben"},
+            {"C", "Herstellen (links im Charakterfenster)"},
+            {"G", "Baumodus: Tab Teil wählen, R drehen, Rechtsklick abreißen"},
+            {"B / N", "Bett aufstellen / Nexus versetzen (vor Runde 1)"},
+            {"V", "Bereit für die nächste Runde"},
         };
         const float lh = Overlay::lineHeight(s), keyW = 120 * s;
         for (const auto& [key, action] : kControls) {
             if (cy + lh > a.y + a.h - m) break; // kleines Fenster: lieber abschneiden als überlaufen
+            if (!*action) { // Abschnitt
+                cy += 6 * s;
+                o.text(x, cy, key, UiColor::kAccent, s, true, FontStyle::Bold);
+                cy += lh + 4 * s;
+                continue;
+            }
             o.text(x, cy, key, UiColor::kText, s, true, FontStyle::Bold);
             o.text(x + keyW, cy, action, UiColor::kTextDim, s);
             cy += lh + 4 * s;
@@ -1203,6 +1220,7 @@ void Game::drawHud(const Camera& camera) {
     }
     if (character_.blend() < 0.5f) noticesBottom = drawVitalsAndHotbar(s);
     if (defense_.active() && character_.blend() < 0.5f) drawDefenseHud(s, camera);
+    if (character_.blend() < 0.5f && !ownDead()) drawMinimap(s);
     if (ownDead()) drawDeathScreen(uiScale()); // großer Hinweis, wie ein Menü
 
     drawNotices(noticesBottom);
@@ -1483,6 +1501,12 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
         if (d.nexusMovable) hint += (hint.empty() ? "" : " · ") + std::string("N: Nexus einmal versetzen");
         if (!hint.empty())
             o.textCentered(W * 0.5f, py + ph + 4 * s, hint, UiColor::kAccent, s, true);
+        // Erste Schritte, solange noch kein Werkzeug da ist: womit man anfängt und wo man herstellt
+        const Inventory& inv = inventory_.view();
+        if (countItem(inv, kItemStoneAxe) + countItem(inv, kItemStonePickaxe) + countItem(inv, kItemIronPickaxe) == 0)
+            o.textCentered(W * 0.5f, py + ph + 4 * s + (hint.empty() ? 0 : lh + 2 * s),
+                           "E: Äste und Steine aufheben · C: Herstellen (Steinaxt, Spitzhacke) · G: Bauen",
+                           UiColor::kText, s, true);
     }
 
     // Ende der Partie: groß in der Mitte
@@ -1491,6 +1515,149 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
         o.textCentered(W * 0.5f, H * 0.3f, d.phase == DefensePhase::Won ? "Sieg!" : "Der Nexus ist gefallen",
                        d.phase == DefensePhase::Won ? 0xF2E2A8FFu : 0xF0B0A0FFu, big, true, FontStyle::Title);
     }
+}
+
+// Minimap oben rechts: rund, Norden oben (Einstellung "Minimap dreht sich mit": Blickrichtung oben), die eigene Figur
+// als Pfeil in der Mitte. Andere Spieler in ihrer
+// Farbe (Gegner rot als Raute), im Verteidigungsmodus dazu Waldwesen, Nexus, eigenes Bett, Dorf und die Grenze des
+// Spielergebiets. Nexus, Dorf und Waldwesen außer Reichweite bleiben am Rand stehen (Richtung). Alles aus Rechtecken
+// des Overlays, gut 300 je Frame – keine eigene Textur nötig.
+void Game::drawMinimap(float s) {
+    constexpr float kRange = 140.0f; // m vom Mittelpunkt bis zum Rand
+    Overlay& o = overlay_;
+    const float W = (float)window_.clientWidth();
+    const float R = std::round(110 * s);                 // Radius in Pixeln
+    const float cx = W - R - 14 * s, cy = R + 20 * s;    // Mitte (oben Platz für das "N")
+    const float k = R / kRange;                          // Pixel je m
+    const PlayerState& self = player_.state();
+    const float yaw = minimapTurns_ ? self.yaw : 0.0f; // Gierwinkel 0 = Blick nach -z = Norden
+    // Oben und rechts der Karte auf dem Boden (wie forwardFromYawPitch / fpsView)
+    const float fx = std::sin(yaw), fz = -std::cos(yaw), rx = std::cos(yaw), rz = std::sin(yaw);
+    // Welt -> Bildschirm; liefert die Entfernung zur Mitte in Pixeln
+    auto toMap = [&](float x, float z, float& sx, float& sy) {
+        const float dx = x - self.feet.x, dz = z - self.feet.z;
+        const float right = dx * rx + dz * rz, ahead = dx * fx + dz * fz;
+        sx = cx + right * k;
+        sy = cy - ahead * k;
+        return std::hypot(right, ahead) * k;
+    };
+    // Auf den Rand ziehen, wenn außerhalb (inset Pixel innen)
+    auto clampToRim = [&](float& sx, float& sy, float inset) {
+        const float dx = sx - cx, dy = sy - cy, d = std::hypot(dx, dy), max = R - inset;
+        if (d <= max) return false;
+        sx = cx + dx * max / d;
+        sy = cy + dy * max / d;
+        return true;
+    };
+    // Quadrat mit dunkler Kante, Mitte (x, y), Kantenlänge size
+    auto dot = [&](float x, float y, float size, uint32_t rgba, uint32_t edge = 0x000000D0) {
+        const float e = std::max(1.0f, std::round(s)), h = size * 0.5f;
+        o.rect(std::round(x - h) - e, std::round(y - h) - e, std::round(size) + 2 * e, std::round(size) + 2 * e, edge);
+        o.rect(std::round(x - h), std::round(y - h), std::round(size), std::round(size), rgba);
+    };
+    // Raute aus waagerechten Streifen (Gegner, Nexus)
+    auto diamond = [&](float x, float y, float size, uint32_t rgba) {
+        const float h = std::round(size * 0.5f) + 1;
+        for (float row = -h; row <= h; row += 1) {
+            const float half = h - std::abs(row);
+            o.rect(std::round(x - half) - 1, std::round(y + row), 2 * half + 2, 1, 0x000000D0);
+        }
+        for (float row = -h + 1; row <= h - 1; row += 1) {
+            const float half = h - 1 - std::abs(row);
+            o.rect(std::round(x - half), std::round(y + row), 2 * half, 1, rgba);
+        }
+    };
+
+    // Grund: Kreis aus waagerechten Streifen, dazu Rand und ein Ring auf halber Reichweite
+    const float strip = std::max(1.0f, std::round(R / 40.0f));
+    for (float y = -R; y < R; y += strip) {
+        const float mid = y + strip * 0.5f, half = std::sqrt(std::max(0.0f, R * R - mid * mid));
+        o.rect(std::round(cx - half), std::round(cy + y), std::round(2 * half), strip, 0x14100CC8);
+    }
+    auto ring = [&](float radius, int steps, float size, uint32_t rgba) {
+        for (int i = 0; i < steps; ++i) {
+            const float a = (float)i / (float)steps * 2.0f * kPi;
+            o.rect(std::round(cx + std::cos(a) * radius - size * 0.5f), std::round(cy + std::sin(a) * radius - size * 0.5f),
+                   size, size, rgba);
+        }
+    };
+    const float line = std::max(1.0f, std::round(1.5f * s));
+    ring(R * 0.5f, 48, line, 0x5A463250);
+    ring(R, 96, std::max(2.0f, std::round(2 * s)), UiColor::kPanelBorder);
+    // Norden am Rand (dreht sich mit der Blickrichtung)
+    {
+        float sx, sy;
+        toMap(self.feet.x, self.feet.z - 1000.0f, sx, sy);
+        clampToRim(sx, sy, 0);
+        const float lh = Overlay::lineHeight(s);
+        dot(sx, sy, 13 * s, 0x14100CF0, UiColor::kPanelBorder);
+        o.textCentered(sx, sy - lh * 0.5f, "N", UiColor::kAccent, s, false, FontStyle::Bold);
+    }
+
+    const bool defense = defense_.active();
+    if (defense) {
+        const DefenseState& d = defense_.state();
+        // Grenze des Spielergebiets (Kreis um die Weltmitte): Punkte, soweit auf der Karte
+        const float area = areaRadius(worldSettings_);
+        const int steps = std::clamp((int)(area * 2.0f * kPi / 4.0f), 64, 1024); // alle ~4 m
+        for (int i = 0; i < steps; ++i) {
+            const float a = (float)i / (float)steps * 2.0f * kPi;
+            float sx, sy;
+            if (toMap(std::cos(a) * area, std::sin(a) * area, sx, sy) < R - 2 * s)
+                o.rect(std::round(sx - line * 0.5f), std::round(sy - line * 0.5f), line, line, 0xE0705E90);
+        }
+        // Dorf (im Angriff), Bett, Nexus
+        float sx, sy;
+        if (d.phase == DefensePhase::Attack) {
+            toMap(d.villageX, d.villageZ, sx, sy);
+            clampToRim(sx, sy, 6 * s);
+            dot(sx, sy, 9 * s, 0x7A5A3AFF, 0xE0705EFF);
+        }
+        if (const BedView* bed = defense_.bedOf(ownId())) {
+            toMap(bed->x, bed->z, sx, sy);
+            if (!clampToRim(sx, sy, 4 * s)) dot(sx, sy, 6 * s, UiColor::kAccent);
+        }
+        toMap(d.nexusX, d.nexusZ, sx, sy);
+        clampToRim(sx, sy, 7 * s);
+        diamond(sx, sy, 12 * s, d.nexusHealth > kNexusHealth * 35 / 100 ? 0x6FD3FFFFu : 0xFF7A4AFFu);
+        // Waldwesen (am Rand: kleiner)
+        for (const DefenseView::Shown& m : defense_.shown()) {
+            if (!m.alive()) continue;
+            toMap(m.feet.x, m.feet.z, sx, sy);
+            const bool far = clampToRim(sx, sy, 3 * s);
+            dot(sx, sy, (far ? 3.5f : 5.0f) * s, far ? 0xC8402EB0 : 0xD84A34FF);
+        }
+    }
+
+    // Andere Spieler (und NPC) in Reichweite: Verbündete in ihrer Farbe, Gegner als rote Raute
+    for (const RemotePlayers::Shown& p : remotes_.shown()) {
+        if (p.health <= 0) continue;
+        float sx, sy;
+        if (toMap(p.feet.x, p.feet.z, sx, sy) > R - 3 * s) continue;
+        if (canDamage(ownFaction(), p.faction)) diamond(sx, sy, 8 * s, 0xE0503CFF);
+        else dot(sx, sy, 6 * s, rgbToRgba(p.color, 255), 0xF2EBDDFF);
+    }
+
+    // Eigene Figur: Pfeil in Blickrichtung. Das Dreieck wird in Pixelblöcken abgetastet (gedreht lässt es sich nicht
+    // aus waagerechten Streifen bauen): erst die dunkle Kante (etwas größer), dann die Füllung
+    const float view = self.yaw - yaw;                        // Winkel auf der Karte, 0 = nach oben
+    const float ux = std::sin(view), uy = -std::cos(view);    // Spitze
+    const float vx = -uy, vy = ux;                            // quer
+    const float tip = 8 * s, px = std::max(1.0f, std::round(s));
+    auto arrow = [&](float grow, uint32_t rgba) {
+        const float len = tip + grow, extent = len + px;
+        for (float y = -extent; y <= extent; y += px)
+            for (float x = -extent; x <= extent; x += px) {
+                const float a = x * ux + y * uy, b = std::abs(x * vx + y * vy); // längs (Spitze +), quer
+                // Spitze bei a = len, Hinterkante bei a = -0.7 len, dort halbe Breite 0.75 len; hinten eingekerbt
+                if (a > len || a < -0.7f * len) continue;
+                if (b > (len - a) * 0.44f) continue;
+                if (a < -0.7f * len + b * 0.6f) continue;
+                o.rect(std::round(cx + x), std::round(cy + y), px, px, rgba);
+            }
+    };
+    arrow(1.5f * px, 0x000000D0);
+    arrow(0.0f, UiColor::kText);
 }
 
 // Baumodus: unten über der Schnellleiste das gewählte Teil, seine Kosten und was dagegen spricht

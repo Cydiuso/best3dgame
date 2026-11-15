@@ -178,6 +178,7 @@ private:
     int  findMonster() const; // Verteidigung: ID des Waldwesens vor einem in Reichweite, -1 wenn keins
     void updateDefense(float dt); // Verteidigung: Abstimmung (V), Gegner, Effekte
     void drawDefenseHud(float s, const Camera& camera);
+    void drawMinimap(float s);
     void drawCrafting(float s); // Verteidigung: Rezepte links neben der Charakteransicht
     void onBuildings(const BuildingsMsg& msg);
     void updateBuilding();       // Baumodus: Teil wählen, drehen, bauen, abreißen
@@ -454,6 +455,7 @@ private:
     CombatEffects       combatFx_;               // Blut und Schadenszahlen
     float               shake_ = 0;              // Wackeln 0..1, klingt ab
     bool                screenShake_ = true;     // Einstellung (manche vertragen es nicht)
+    bool                minimapTurns_ = false;   // Einstellung: Minimap dreht sich mit (sonst Norden oben)
     int                 volume_ = 70;            // Gesamtlautstärke in Prozent
     int                 npcsPending_ = -1; // --stop-npcs/--run-npcs: Schalter so setzen, sobald es geht
     LocalFighter        localSelf_, localNpc_;   // nur im lokalen Spiel

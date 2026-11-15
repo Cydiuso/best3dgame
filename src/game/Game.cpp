@@ -1754,6 +1754,7 @@ void Game::loadSettings() {
         else if (line.starts_with("race=")) race_ = raceFromKey(line.substr(5)).value_or(Race::Human);
         else if (line.starts_with("faction=")) faction_ = factionFromKey(line.substr(8)).value_or(Faction::Grove);
         else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
+        else if (line.starts_with("minimapturn=")) minimapTurns_ = line.substr(12) != "0";
         else if (line.starts_with("volume=")) volume_ = std::clamp(atoi(line.c_str() + 7), 0, 100);
         else if (line.starts_with("monitor=")) monitor_ = line.substr(8);
         else if (line.starts_with("display=")) displayMode_ = (DisplayMode)std::clamp(atoi(line.c_str() + 8), 0, 2);
@@ -1781,7 +1782,7 @@ void Game::saveSettings() const {
         << "\nshadows=" << shadowModeSetting(shadows_) << "\nreflections=" << (int)reflections_
         << "\ncloudquality=" << (int)cloudQuality_ << "\nshafts=" << (int)shafts_
         << "\nrace=" << raceDef(race_).key
-        << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0)
+        << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0) << "\nminimapturn=" << (minimapTurns_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\ndisplay=" << (int)displayMode_ << "\nvsync=" << (vsync_ ? 1 : 0)
         << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\nuiscale=" << uiScalePercent_
         << "\nmonitor=" << monitor_ << "\n";
