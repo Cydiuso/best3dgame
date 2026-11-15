@@ -87,6 +87,12 @@ Beim Anlegen einer Welt wählt **Spielmodus** zwischen dem freien Spiel und **Ve
 | Gebiet        | klein (150 m), **mittel** (250 m), groß (400 m), riesig (600 m) Radius um die Mitte – eine unsichtbare Grenze |
 | Vorbereitung  | 2, **3**, 4, 5 min zwischen den Runden         |
 
+Man beginnt ohne Ausrüstung. Mit **E** hebt man Äste (Holz) und lose Steine auf; daraus entstehen im Charakterfenster
+(**C**, links „Herstellen“) die ersten Werkzeuge: **Steinaxt** (3 Holz, 2 Stein – fällt Bäume) und **Steinspitzhacke**
+(3 Holz, 3 Stein – baut Felsen und rostrote **Erzadern** ab, mehrere Hiebe je Stelle), dazu Fackeln. Eisenwerkzeuge,
+Rüstung und die Streitaxt gibt es an einer Werkbank (Eisenerz, teils Gold). Was abgebaut ist, wächst nach einigen
+Minuten nach.
+
 Vor der ersten Runde ist Zeit ohne Limit. Jeder stellt mit **B** sein **Bett** auf (2 m vor sich; erneut drücken
 versetzt es) – dort beginnt man jede Runde und wacht nach dem Tod auf. **N** (zweimal) versetzt den Nexus vor die
 eigene Figur, das geht nur vor der ersten Runde und nur einmal. **V** stimmt „bereit“ (erst mit Bett) – sind alle
@@ -304,6 +310,7 @@ npm start            # -> http://127.0.0.1:8190/
 --anim NAME             Animation dort: stehen, gehen, rennen, springen, hieb, treffer, sterben
 --verteidigung          neue Welten (--world, --host) im Spielmodus Verteidigung
 --ready                 Verteidigung: gleich "bereit" stimmen   --debug-defense N   1 Phase weiter, 2 alle besiegen, 3 neu
+--gather                Verteidigung: alles in Reichweite aufheben   --craft N   Rezept N herstellen, sobald es geht
 --studio                dort nur das Modell vor Weiß (ohne Welt und Leisten); --zoom F näher/weiter
 --frames N              N Frames rendern, beenden (Testmodus, Fehler auf stderr, Exit-Code 2 bei Validation-Fehlern)
 --screenshot DATEI      letzten Frame als BMP     --menu               im Testmodus Menüs zeigen

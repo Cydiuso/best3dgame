@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "game/Game.h"
+
+#include "rules/Crafting.h"
 #include "ui/ItemIcons.h"
 #include "models/PlayerModel.h"
 #include "models/TreeModels.h"
@@ -1034,6 +1036,56 @@ void Game::drawCharacterScreen() {
     if (character_.draw(overlay_, window_.input(), inventory_, info, s, (float)window_.clientWidth(),
                         (float)window_.clientHeight(), time_))
         closeCharacter();
+    if (worldSettings_.defense() && character_.blend() > 0.9f) drawCrafting(s);
+}
+
+// Verteidigung: Rezepte links neben den Ausrüstungsplätzen. Je Rezept Symbol, Name, Zutaten (fehlende rot) und ein
+// Knopf; Werkbank-Rezepte nur an einer Werkbank (kommt mit dem Bausystem)
+void Game::drawCrafting(float s) {
+    Overlay& o = overlay_;
+    const float H = (float)window_.clientHeight();
+    const float m = 10 * s, lh = Overlay::lineHeight(s), rowH = 2 * lh + 10 * s, gap = 4 * s;
+    const float x = 16 * s, w = std::min(320 * s, character_.leftEdge() - 32 * s);
+    if (w < 170 * s) return; // zu schmales Fenster: kein Platz neben der Figur
+    const auto list = recipes();
+    const float h = std::min(H - 32 * s, m + lh + 8 * s + (float)list.size() * (rowH + gap) + m);
+    const float y = std::max(16 * s, (H - h) * 0.5f);
+    panel(o, x, y, w, h, s);
+    ui_.begin(o, window_.input(), window_, s, time_);
+    float cy = y + m;
+    o.text(x + m, cy, "Herstellen", UiColor::kAccent, s, true, FontStyle::Bold);
+    cy += lh + 8 * s;
+    const Inventory& inv = inventory_.view();
+    const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px;
+    const float buttonW = Overlay::textWidth("Herstellen", s) + 16 * s;
+    for (size_t i = 0; i < list.size(); ++i) {
+        if (cy + rowH > y + h - m) break; // sehr kleines Fenster: abschneiden statt überlaufen
+        const Recipe& r = list[i];
+        const ItemDef* result = findItem(r.result);
+        if (!result) continue;
+        const bool atBench = !r.workbench; // Werkbänke gibt es noch nicht
+        const bool ok = atBench && canCraft(inv, r);
+        drawItemIcon(o, *result, x + m, cy + (rowH - icon) * 0.5f, px, ok ? 1.0f : 0.5f);
+        const float tx = x + m + icon + 8 * s, tw = w - (tx - x) - buttonW - 2 * m;
+        const std::string name = std::string(result->name) + (r.workbench ? " · Werkbank" : "");
+        o.text(tx, cy + 2 * s, fitText(name, tw, s), ok ? UiColor::kText : UiColor::kTextDim, s);
+        // Zutaten: "3 Holz · 2 Stein", was fehlt rot; Werkbank-Rezepte mit Hinweis
+        float ix = tx;
+        for (const Ingredient& in : r.needs) {
+            if (in.item == 0) continue;
+            int have = 0;
+            for (int sl = kFirstBagSlot; sl < kInventorySlotCount; ++sl)
+                if (inv.slots[(size_t)sl] == in.item) have += inv.count(sl);
+            const std::string part = std::format("{}{} {}", ix > tx ? "· " : "", in.count, findItem(in.item)->name);
+            if (ix + Overlay::textWidth(part, s * 0.85f) > tx + tw) break;
+            o.text(ix, cy + lh + 4 * s, part, have >= in.count ? UiColor::kTextDim : UiColor::kError, s * 0.85f);
+            ix += Overlay::textWidth(part, s * 0.85f) + 4 * s;
+        }
+        if (ui_.button(ok ? "Herstellen" : "–", x + w - m - buttonW, cy + (rowH - 26 * s) * 0.5f, buttonW, 26 * s) && ok)
+            inventory_.craftRecipe((uint8_t)i);
+        cy += rowH + gap;
+    }
+    ui_.end();
 }
 
 // Die eigene Figur sieht man nur in der Charakteransicht (sonst steckt die Kamera im Kopf)
@@ -1141,7 +1193,7 @@ void Game::drawHud(const Camera& camera) {
         o.text(x + icon + 14 * s, y + 6 * s + (icon - lh) * 0.5f, text, UiColor::kText, s);
     }
     if (character_.blend() < 0.5f) noticesBottom = drawVitalsAndHotbar(s);
-    if (defense_.active()) drawDefenseHud(s, camera);
+    if (defense_.active() && character_.blend() < 0.5f) drawDefenseHud(s, camera);
     if (ownDead()) drawDeathScreen(uiScale()); // großer Hinweis, wie ein Menü
 
     drawNotices(noticesBottom);
@@ -1169,6 +1221,25 @@ void Game::drawChopTarget(float s) {
             }
     }
 
+    // Verteidigung: Sammelstelle vor einem (Hand bzw. Spitzhacke)
+    if (enemy < 0 && !resources_.empty()) {
+        const Vec3 feet = player_.state().feet;
+        const float yaw = player_.camera().yaw;
+        const bool pick = minePower(inventory_.view().slots[kSlotTool]) > 0;
+        const int hand = findResource(resources_, resourceField_, feet, yaw, true, now_);
+        const int rock = findResource(resources_, resourceField_, feet, yaw, false, now_);
+        if (hand >= 0 || rock >= 0) {
+            const bool mining = rock >= 0 && (pick || hand < 0);
+            const ResourceNode& n = resources_[(size_t)(mining ? rock : hand)];
+            const std::string hint =
+                !mining ? std::string("E: aufheben")
+                : pick  ? std::format("Linksklick: abbauen ({} von {})", resourceField_.hits(rock), resourceHits(n.kind))
+                        : std::string("Spitzhacke nötig");
+            o.textCentered(cx, cy + 22 * s, resourceName(n.kind), UiColor::kText, s, true, FontStyle::Bold);
+            o.textCentered(cx, cy + 22 * s + lh + 2 * s, hint, mining && !pick ? UiColor::kError : UiColor::kTextDim, s);
+            return;
+        }
+    }
     if (enemy >= 0) {
         for (const RemotePlayers::Shown& p : remotes_.shown()) {
             if (p.id != enemy) continue;

@@ -9,7 +9,9 @@
 #include <vector>
 
 #include "rules/Combat.h"
+#include "rules/Crafting.h"
 #include "rules/Defense.h"
+#include "rules/Resources.h"
 #include "rules/Equipment.h"
 #include "rules/Faction.h"
 #include "rules/NpcAi.h"
@@ -147,6 +149,10 @@ private:
     PlayerState bedSpawn(const Client& client);  // am eigenen Bett, ohne Bett am Nexus
     void        handlePlaceBed(Client& client, float x, float z, float yaw);
     void        handleMoveNexus(Client& client, float x, float z);
+    void        handleGather(Client& client, int node, bool mine, double now); // Hand bzw. Spitzhacke
+    void        handleCraft(Client& client, int recipe);
+    bool        nearWorkbench(const Client& client) const;
+    void        sendResources(double now);
     std::vector<BedView> bedViews() const;       // Betten mit den IDs ihrer Besitzer (wer nicht da ist: 255)
     int         readyCount() const;
 
@@ -188,6 +194,9 @@ private:
     double               nextSpawnAt_ = 0;
     Wave                 wave_{};
     bool                 monstersShown_ = false; // zuletzt geschickte MonstersMsg war nicht leer
+    std::vector<ResourceNode> resources_;        // Sammelstellen (aus der Welt)
+    ResourceField        resourceField_;
+    bool                 resourcesDirty_ = true;
 
     std::atomic<bool>        stop_{false};
     std::mutex               consoleMutex_;

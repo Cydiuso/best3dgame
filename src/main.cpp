@@ -47,7 +47,8 @@
 //   --walk                stur geradeaus laufen (Tests der Kollision)
 //   --verteidigung        neue Welten (--world, --host) im Spielmodus Verteidigung anlegen; --ready stimmt sofort
 //                         "bereit" (Tests: der Angriff beginnt gleich), --debug-defense N schickt einmal den Debug-
-//                         Befehl N (1 Phase weiter, 2 alle Gegner besiegen, 3 Partie neu)
+//                         Befehl N (1 Phase weiter, 2 alle Gegner besiegen, 3 Partie neu); --gather hebt alle
+//                         Sammelstellen in Reichweite auf, --craft N stellt Rezept N her, sobald es geht
 //   --fly                 schwebend beginnen (wie F4; mit --walk in Blickrichtung fliegen, --view setzt die Neigung)
 //   --equip ID,ID,...     diese Gegenstände anlegen bzw. ablegen (IDs aus src/rules/Equipment.cpp; 28 = Fackel)
 //   --aa 1|2|4            Kantenglättung (MSAA) für diesen Start, 1 = aus
@@ -171,6 +172,10 @@ int main() {
             options.defense = true;
         } else if (strcmp(a, "--ready") == 0) {
             options.ready = true;
+        } else if (strcmp(a, "--gather") == 0) {
+            options.gather = true;
+        } else if (strcmp(a, "--craft") == 0 && i + 1 < argc) {
+            options.craft = atoi(arg(++i));
         } else if (strcmp(a, "--debug-defense") == 0 && i + 1 < argc) {
             options.debugDefense = atoi(arg(++i));
         } else if (strcmp(a, "--fly") == 0) {

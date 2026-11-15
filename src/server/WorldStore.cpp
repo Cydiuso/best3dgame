@@ -423,6 +423,38 @@ std::vector<Forest::FelledTree> WorldStore::loadForest(size_t treeCount) const {
     return felled;
 }
 
+std::vector<ResourceField::Taken> WorldStore::loadResources(size_t nodeCount) const {
+    std::vector<ResourceField::Taken> taken;
+    KeyValues v;
+    const fs::path path = info_.dir / "resources.txt";
+    if (!readKeyValues(path, v)) return taken;
+    size_t count = 0;
+    if (!parseNumber(v["nodes"], count) || count != nodeCount) return taken; // andere Welt bzw. Regeln: alles da
+    std::istringstream in(v["taken"]); // "stelle:sekunden" bis zum Nachwachsen
+    for (std::string token; in >> token;) {
+        const size_t colon = token.find(':');
+        int node = 0;
+        float seconds = 0;
+        if (colon == std::string::npos || !parseNumber(std::string_view(token).substr(0, colon), node) ||
+            !parseNumber(std::string_view(token).substr(colon + 1), seconds) || node < 0 || (size_t)node >= nodeCount)
+            continue;
+        taken.push_back({(uint16_t)node, seconds});
+    }
+    return taken;
+}
+
+bool WorldStore::saveResources(const std::vector<ResourceField::Taken>& taken, size_t nodeCount,
+                               std::string& error) const {
+    std::string list;
+    for (const ResourceField::Taken& t : taken)
+        list += std::format("{}{}:{:.0f}", list.empty() ? "" : " ", t.node, t.regrowIn);
+    return writeFileAtomic(info_.dir / "resources.txt",
+                           std::format("# best3dgame Sammelstellen: genommene (Stelle:Sekunden bis zum Nachwachsen)\n"
+                                       "nodes={}\ntaken={}\n",
+                                       nodeCount, list),
+                           error);
+}
+
 bool WorldStore::saveForest(const std::vector<Forest::FelledTree>& felled, size_t treeCount, std::string& error) const {
     std::string list;
     for (const Forest::FelledTree& f : felled) list += std::format("{}{}:{:.0f}", list.empty() ? "" : " ", f.tree, f.regrowIn);

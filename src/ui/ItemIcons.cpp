@@ -77,6 +77,11 @@ constexpr Bitmap kLogs = {
     "..#######++.", ".#-------+*+", ".#########++", "..xxxxxxx++.", "............", "............",
 };
 
+constexpr Bitmap kPickaxe = {
+    "............", "..++++++....", ".+*****++...", "+*.....#++..", "......#..+..", ".....#......",
+    "....#.......", "...#........", "..#.........", ".#..........", "#...........", "............",
+};
+
 constexpr Bitmap kStonePile = {
     "............", "............", "............", "....###.....", "...#-##x....", "...####x###.",
     "..##xx#-##x.", ".#-####xxxx.", ".######xxx..", "..xxxxxxx...", "............", "............",
@@ -99,7 +104,9 @@ const Bitmap& bitmapFor(ItemKind kind, uint8_t style) {
     case ItemKind::Hands: return kGloves;
     case ItemKind::Ring: return kRing;
     case ItemKind::Necklace: return kNecklace;
-    case ItemKind::Tool: return style == ItemStyle::kDoubleAxe ? kDoubleAxe : style == ItemStyle::kTorch ? kTorch : kAxe;
+    case ItemKind::Tool:
+        return style == ItemStyle::kDoubleAxe ? kDoubleAxe : style == ItemStyle::kTorch ? kTorch
+             : style == ItemStyle::kPickaxe ? kPickaxe : kAxe;
     case ItemKind::Material:
         return style == ItemStyle::kStones ? kStonePile : style == ItemStyle::kOre ? kOrePile
              : style == ItemStyle::kNuggets ? kNuggetPile : kLogs;

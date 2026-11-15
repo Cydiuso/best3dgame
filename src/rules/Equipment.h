@@ -78,6 +78,9 @@ constexpr ItemId kItemTorch = 28;     // leuchtet in der Hand (Punktlicht, game/
 constexpr ItemId kItemGold = 29;      // Verteidigung: von besiegten Gegnern
 constexpr ItemId kItemStone = 30;
 constexpr ItemId kItemIronOre = 31;
+constexpr ItemId kItemStoneAxe = 32;     // Verteidigung: erstes Werkzeug (Holz + Stein), fällt Bäume
+constexpr ItemId kItemStonePickaxe = 33; // baut Felsen und Erz ab
+constexpr ItemId kItemIronPickaxe = 34;  // doppelt so viel je Hieb
 
 // Formvarianten je Art (für Figur und Symbol)
 namespace ItemStyle {
@@ -86,6 +89,7 @@ constexpr uint8_t kTunic = 0, kArmor = 1;          // Brust
 constexpr uint8_t kCloth = 0, kPlated = 1;         // Hose
 constexpr uint8_t kShoes = 0, kBoots = 1;          // Schuhe
 constexpr uint8_t kWoodAxe = 0, kDoubleAxe = 1, kTorch = 2; // Werkzeug: Holzfälleraxt, Streitaxt, Fackel
+constexpr uint8_t kStoneAxe = 3, kPickaxe = 4;              // Steinaxt, Spitzhacke (Stein oder Eisen)
 constexpr uint8_t kLogs = 0, kStones = 1, kOre = 2, kNuggets = 3; // Material: Holz, Stein, Erz, Gold
 } // namespace ItemStyle
 
@@ -107,7 +111,8 @@ const ItemDef* findItem(ItemId id);
 bool     isEquipSlot(int slot);
 bool     isEquipable(ItemKind kind); // gehört auf einen Ausrüstungsplatz (Holz z. B. nicht)
 bool     isBagSlot(int slot);
-bool     canChop(ItemId tool); // Bäume fällen geht nur mit der Holzfälleraxt
+bool     canChop(ItemId tool); // Bäume fällen: Holzfälleraxt oder Steinaxt
+int      minePower(ItemId tool); // Felsen und Erz abbauen: 0 = geht nicht, sonst Ertrag je Hieb (Spitzhacken)
 bool     givesLight(ItemId tool); // brennt in der Hand (Fackel)
 ItemKind slotKind(int equipSlot); // welche Art auf einen Ausrüstungsplatz gehört
 // Darf item auf diesem Platz liegen? (leer ist überall erlaubt, die Tasche nimmt alles)
@@ -123,6 +128,8 @@ int  quickMoveTarget(const Inventory& inv, int from);
 // Legt count Stück in die Tasche (erst auf passende Stapel, dann auf freie Plätze). Liefert, wie viele Platz hatten.
 int addItem(Inventory& inv, ItemId item, int count);
 int countItem(const Inventory& inv, ItemId item);
+// Entfernt count Stück aus der Tasche (hinterste Stapel zuerst); false (und nichts entfernt), wenn es nicht reicht
+bool removeItems(Inventory& inv, ItemId item, int count);
 // Mengen zu den IDs passend machen (leer = 0, sonst 1..maxStack); liefert die Anzahl korrigierter Plätze
 int fixCounts(Inventory& inv);
 

@@ -15,3 +15,8 @@ class World;
 constexpr float kPropRadius = 180.0f; // m
 
 MeshData buildProps(const World& world, uint32_t seed);
+
+// Sammelstelle der Verteidigung (rules/Resources.h) als Modell an mesh, für character.frag (wie die Figuren jedes Frame
+// neu, nur die nahen). hits: schon abgebaute Hiebe – ein angeschlagener Fels wird kleiner. index wählt die Form
+struct ResourceNode;
+void appendResourceNode(MeshData& mesh, const ResourceNode& node, int index, int hits);

@@ -16,6 +16,7 @@
 #include "rules/Faction.h"
 #include "world/Forest.h"
 #include "game/DefenseView.h"
+#include "rules/Resources.h"
 #include "game/FpsCounter.h"
 #include "game/GameAudio.h"
 #include "rules/NpcAi.h"
@@ -79,6 +80,8 @@ struct GameOptions {
     bool        defense = false;    // --verteidigung: neue Welten im Spielmodus Verteidigung
     bool        ready = false;      // --ready: in der Verteidigung gleich "bereit" stimmen
     int         debugDefense = 0;   // --debug-defense N: einmal den Debug-Befehl N an den Server
+    bool        gather = false;     // --gather: alle Sammelstellen in Reichweite aufheben (Tests)
+    int         craft = -1;         // --craft N: Rezept N herstellen, sobald es geht (Tests)
     std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
     std::optional<Faction> faction; // --faction: Fraktion statt der gespeicherten
     bool        sound = false;      // --sound: auch im Testmodus Ton ausgeben (sonst stumm)
@@ -173,6 +176,7 @@ private:
     int  findMonster() const; // Verteidigung: ID des Waldwesens vor einem in Reichweite, -1 wenn keins
     void updateDefense(float dt); // Verteidigung: Abstimmung (V), Gegner, Effekte
     void drawDefenseHud(float s, const Camera& camera);
+    void drawCrafting(float s); // Verteidigung: Rezepte links neben der Charakteransicht
     // Schnellleiste: Taste 1..6 legt den Gegenstand aus der obersten Taschenreihe an (bzw. tauscht ihn)
     void useHotbar(int index);
     // Leben, Tod und Wiederbelebung aus dem Snapshot (eigene Figur und Meldungen über besiegte Spieler)
@@ -308,9 +312,13 @@ private:
     HostedServer           host_;      // läuft nur, solange dieser Spieler hostet
     bool                   hostSolo_ = false; // host_ ist das Einzelspiel einer Verteidigungswelt
     DefenseView            defense_;   // Verteidigung: Partie und Gegner vom Server
+    std::vector<ResourceNode> resources_; // Verteidigung: Sammelstellen (aus der Welt, wie beim Server)
+    ResourceField          resourceField_; // ... und welche gerade genommen sind (vom Server)
+    int                    swingResource_ = -1; // Sammelstelle, gegen die der laufende Hieb geht
     bool                   ready_ = false; // Verteidigung: selbst "bereit" gestimmt
     bool                   defenseOptionsSent_ = false; // --ready / --debug-defense schon geschickt
     float                  nexusConfirmAt_ = -100;      // time_ des ersten N (Nexus versetzen braucht ein zweites)
+    float                  lastAutoGather_ = -100;      // --gather: höchstens alle 0,3 s
     LocalAddresses         hostAddresses_; // Adressen, mit denen sich Freunde verbinden (beim Hosten)
     Window                 window_;
     Renderer               renderer_;

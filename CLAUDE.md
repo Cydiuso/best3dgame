@@ -68,7 +68,8 @@ $B/best3dgame --connect 127.0.0.1:27999 --pos -11.76 -8.4 --view -90 5 --chop --
 sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk --frames 700
 # Verteidigung (docs/KONZEPT.md): --verteidigung legt neue Welten in diesem Modus an, --ready stimmt sofort "bereit"
 # (Angriff beginnt), --debug-defense 1|2|3 (Phase weiter, alle Gegner besiegen, Partie neu); die Ausgabe am Ende nennt
-# Phase, Runde, Nexus, Gold und jedes Waldwesen. Kampf gegen die erste Welle (Dorf liegt bei Seed 1337 um (-292, -39)):
+# Phase, Runde, Nexus, Gold/Holz/Stein/Erz und jedes Waldwesen. --gather hebt alles in Reichweite auf, --craft N stellt
+# Rezept N her (mit --key über mehrere Läufe sammeln). Kampf gegen die erste Welle (Dorf liegt bei Seed 1337 um (-292, -39)):
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --world V --verteidigung --ready --pos -245 -36 --view -90 0 --attack --frames 2500 --novsync
 $B/best3dgame_server --world /tmp/vwelt --port 27999 --mode 1 &   # dedizierter Server im Verteidigungsmodus
 # NPC: steht vorerst anfangs still (Debug-Schalter, F9); --run-npcs lässt ihn laufen, dann kommt er nach ~20 s aus dem
@@ -181,7 +182,10 @@ src/rules/     Defense (Spielmodus Verteidigung, docs/KONZEPT.md: Phasen Setup/P
                Anzahl/Leben/Schaden/Tempo, Nexus, Gegnerdorf hinter der Grenze, Spielergebiet – clampToArea in simulatePlayer,
                Gegner mit MoveObstacles::roamFree/speedFactor; Zustand DefenseState -> DefenseMsg (mit Betten BedView),
                Gegner MonsterView -> MonstersMsg; bedSpotProblem/nexusSpotProblem prüfen Plätze auf Client und Server
-               gleich; Betten je Spielerschlüssel in defense.txt),
+               gleich; Betten je Spielerschlüssel in defense.txt), Resources (Sammelstellen aus Seed + Gelände: Äste,
+               Steine mit der Hand, Felsen und Erzadern mit der Spitzhacke; ResourceField wie Forest, ResourcesMsg,
+               resources.txt; Client zeichnet nur nahe Stellen jedes Frame, appendResourceNode), Crafting (Rezepte,
+               Hand oder Werkbank; Aktion Craft = Index, neue Rezepte hinten anhängen),
                PlayerMovement (deterministische Bewegung inkl. Ausdauer), Combat (Leben, Schaden, Angriffstempo –
                entscheidet der Server), Equipment (Gegenstände), Faction (Fraktionen, Lager),
                Race (Mensch/Elf/Orc/Moosling: Werte und Augenhöhe in RaceDef, Aussehen in PlayerModel.cpp,

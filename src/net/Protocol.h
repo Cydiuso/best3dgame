@@ -12,6 +12,7 @@
 
 #include "rules/Combat.h"
 #include "rules/Defense.h"
+#include "rules/Resources.h"
 #include "world/DayCycle.h"
 #include "rules/Equipment.h"
 #include "rules/Faction.h"
@@ -39,7 +40,7 @@
 // getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 25; // 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
+constexpr uint16_t kProtocolVersion = 26; // 26: Rohstoffe und Herstellen (ResourcesMsg, Aktionen Gather/Mine/Craft, neue Werkzeuge); 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -51,6 +52,7 @@ constexpr int      kForestFelledPerMsg = 420;   // gefällte Bäume je ForestMsg
 constexpr int      kForestDamagedPerMsg = 40, kForestFallsPerMsg = 40;
 constexpr int      kMonstersPerMsg = 64;        // Gegner je MonstersMsg (mehr gibt es ohnehin nicht, kMaxMonsters)
 constexpr int      kMonsterInterval = 3;        // Server-Ticks zwischen MonstersMsg (20 Hz)
+constexpr int      kResourcesTakenPerMsg = 500, kResourcesDamagedPerMsg = 60; // je ResourcesMsg (mehr: aufgeteilt)
 
 enum class MessageType : uint8_t {
     // Client -> Server
@@ -67,6 +69,7 @@ enum class MessageType : uint8_t {
     Forest = 16,
     Defense = 17,
     Monsters = 18,
+    Resources = 19,
 };
 
 // ---------------------------------------------------------------------------
@@ -99,13 +102,15 @@ struct ConnectMsg {
 //   DebugDefense: Debug, to = 1 nächste Phase sofort, 2 alle Gegner besiegen, 3 Partie neu beginnen
 //   PlaceBed: eigenes Bett bei posX/posZ aufstellen (bzw. dorthin versetzen), Blickrichtung to (1/256 Umdrehung)
 //   MoveNexus: Nexus nach posX/posZ versetzen (nur vor der ersten Runde, einmal)
+//   Gather: Sammelstelle tree mit der Hand aufheben (Ast, Stein); Mine: Hieb mit der Spitzhacke gegen Stelle tree
+//   Craft: Rezept to herstellen (Index in recipes())
 struct InventoryAction {
     enum class Kind : uint8_t {
         Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3, DebugTime = 4, DebugMoon = 5, DebugClockStop = 6,
         DebugClouds = 7, DebugCirrus = 8, DebugWind = 9, Vote = 10, HitMonster = 11, DebugDefense = 12,
-        PlaceBed = 13, MoveNexus = 14
+        PlaceBed = 13, MoveNexus = 14, Gather = 15, Mine = 16, Craft = 17
     };
-    static constexpr uint8_t kLastKind = 14;
+    static constexpr uint8_t kLastKind = 17;
     uint32_t sequence = 0; // fortlaufend pro Verbindung, ab 1
     Kind     kind = Kind::Move;
     uint8_t  from = 0, to = 0;
@@ -207,9 +212,19 @@ struct MonstersMsg {
     std::vector<MonsterView> monsters;
 };
 
+// Verteidigung: Stand der Sammelstellen first..end-1 (vollständig: was dort nicht als genommen genannt ist, ist da).
+// Wie der Wald – sind viele genommen, verteilt der Server den Stand auf mehrere Nachrichten
+struct ResourcesMsg {
+    uint32_t                             revision = 0;
+    uint16_t                             nodeCount = 0; // zur Kontrolle (Client erzeugt dieselben Stellen)
+    uint16_t                             first = 0, end = 0;
+    std::vector<uint16_t>                taken;
+    std::vector<ResourceField::Damage>   damaged;
+};
+
 using ClientMessage = std::variant<ConnectMsg, InputMsg, ClientDisconnectMsg>;
 using ServerMessage = std::variant<WelcomeMsg, RejectMsg, SnapshotMsg, PlayerListMsg, ServerDisconnectMsg, InventoryMsg,
-                                   ForestMsg, DefenseMsg, MonstersMsg>;
+                                   ForestMsg, DefenseMsg, MonstersMsg, ResourcesMsg>;
 
 std::vector<uint8_t> encode(const ClientMessage& message);
 std::vector<uint8_t> encode(const ServerMessage& message);

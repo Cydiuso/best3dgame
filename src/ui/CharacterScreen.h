@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -48,6 +49,13 @@ public:
     // Oberfläche zeichnen und Maus auswerten. Liefert true, wenn geschlossen werden soll.
     bool draw(Overlay& overlay, const Input& input, PlayerInventory& inventory, const Info& info, float scale,
               float width, float height, float time);
+    // Linker Rand der Ausrüstungsplätze links der Figur (nach draw; Pixel) – links davon ist Platz, z. B. fürs Herstellen
+    float leftEdge() const {
+        float x = 1e9f;
+        for (const SlotRect& r : slots_)
+            if (r.slot < kFirstBagSlot) x = std::min(x, r.x);
+        return x < 1e8f ? x : 0.0f;
+    }
 
 private:
     struct SlotRect {

@@ -74,7 +74,84 @@ void Server::handleMoveNexus(Client& client, float x, float z) {
     serverLog("{} hat den Nexus nach ({:.0f}, {:.0f}) versetzt", client.name, x, z);
 }
 
+void Server::handleGather(Client& client, int node, bool mine, double now) {
+    if (node < 0 || (size_t)node >= resources_.size() || client.life.health <= 0) return;
+    const ResourceNode& n = resources_[(size_t)node];
+    if (needsPickaxe(n.kind) != mine) return;
+    const ItemId tool = client.inventory.slots[kSlotTool];
+    if (mine && minePower(tool) == 0) return;
+    const float dist = std::hypot(n.pos.x - client.state.feet.x, n.pos.z - client.state.feet.z) -
+                       (mine ? n.size * 0.6f : 0.0f);
+    if (dist > kGatherReach + 1.0f) return; // etwas Spielraum (Verzögerung)
+    if (mine) {
+        if (client.swingCredit < 1.0f) return;
+        client.swingCredit -= 1.0f;
+        ++client.chops; // Animation bei den anderen
+    }
+    const int amount = resourceField_.harvest(n, node, mine ? minePower(tool) : 1, now);
+    if (amount <= 0) return;
+    resourcesDirty_ = true;
+    const int added = addItem(client.inventory, resourceItem(n.kind), amount);
+    if (added > 0) {
+        ++client.inventoryRevision;
+        ++client.inventoryGrants;
+    }
+}
+
+bool Server::nearWorkbench(const Client& client) const {
+    (void)client;
+    return false; // Werkbänke kommen mit dem Bausystem
+}
+
+void Server::handleCraft(Client& client, int index) {
+    const auto list = recipes();
+    if (index < 0 || (size_t)index >= list.size() || client.life.health <= 0) return;
+    const Recipe& recipe = list[(size_t)index];
+    if (recipe.workbench && !nearWorkbench(client)) return;
+    if (!craft(client.inventory, recipe)) return;
+    ++client.inventoryRevision;
+    ++client.inventoryGrants;
+    serverLog("{} hat {} hergestellt", client.name, findItem(recipe.result)->name);
+}
+
+void Server::sendResources(double now) {
+    resourcesDirty_ = false;
+    std::vector<uint16_t> taken;
+    std::vector<ResourceField::Damage> damaged;
+    resourceField_.export_(now, taken, damaged);
+    // In Bereiche aufteilen, die je in ein Paket passen (wie beim Wald)
+    const uint16_t count = (uint16_t)resources_.size();
+    size_t t = 0, d = 0;
+    uint16_t first = 0;
+    while (true) {
+        ResourcesMsg msg{.revision = resourceField_.revision(), .nodeCount = count, .first = first, .end = count};
+        while (t < taken.size() && msg.taken.size() < (size_t)kResourcesTakenPerMsg) msg.taken.push_back(taken[t++]);
+        while (d < damaged.size() && msg.damaged.size() < (size_t)kResourcesDamagedPerMsg) msg.damaged.push_back(damaged[d++]);
+        // Was nicht mehr hineinpasst, gehört in die nächste Nachricht: Bereich vor der ersten offenen Stelle enden
+        uint16_t end = count;
+        if (t < taken.size()) end = std::min(end, taken[t]);
+        if (d < damaged.size()) end = std::min(end, damaged[d].node);
+        while (!msg.taken.empty() && msg.taken.back() >= end) {
+            msg.taken.pop_back();
+            --t;
+        }
+        while (!msg.damaged.empty() && msg.damaged.back().node >= end) {
+            msg.damaged.pop_back();
+            --d;
+        }
+        msg.end = end;
+        sendToAll(msg);
+        if (end >= count) break;
+        first = end;
+    }
+}
+
 void Server::loadDefense() {
+    resources_ = generateResources(world_);
+    resourceField_.reset(resources_.size());
+    const double now = nowSeconds();
+    for (const ResourceField::Taken& t : store_.loadResources(resources_.size())) resourceField_.restore(t.node, t.regrowIn, now);
+    serverLog("Verteidigung: {} Sammelstellen", resources_.size());
     const DefenseRecord record = store_.loadDefense();
     beds_.clear();
     for (const DefenseRecord::Bed& b : record.beds) beds_[b.key] = {b.x, b.z, b.yaw};
@@ -107,6 +184,8 @@ void Server::saveDefense() {
     for (const auto& [key, bed] : beds_) record.beds.push_back({key, bed.x, bed.z, bed.yaw});
     std::string error;
     if (!store_.saveDefense(record, error)) serverLog("FEHLER beim Speichern der Verteidigung: {}", error);
+    if (!store_.saveResources(resourceField_.takenNodes(nowSeconds()), resources_.size(), error))
+        serverLog("FEHLER beim Speichern der Sammelstellen: {}", error);
 }
 
 void Server::resetDefense(double now) {
@@ -366,6 +445,8 @@ void Server::updateDefense(double now) {
     case DefensePhase::Lost:
         break;
     }
+    if (tick_ % kTickRate == 0 && resourceField_.update(now)) resourcesDirty_ = true; // Nachwachsen
+    if (resourcesDirty_ || tick_ % kTickRate == kTickRate / 3) sendResources(now);
     if (defenseDirty_ || tick_ % kDefenseInterval == 0) sendDefense();
     if (tick_ % kMonsterInterval == 0 && (!monsters_.empty() || monstersShown_)) sendMonsters();
 }

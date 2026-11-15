@@ -74,6 +74,20 @@ bool PlayerInventory::moveNexus(float x, float z) {
     return true;
 }
 
+bool PlayerInventory::gather(uint16_t node, bool mine) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++,
+                        .kind = mine ? InventoryAction::Kind::Mine : InventoryAction::Kind::Gather,
+                        .tree = node});
+    return true;
+}
+
+bool PlayerInventory::craftRecipe(uint8_t index) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::Craft, .to = index});
+    return true;
+}
+
 bool PlayerInventory::debugNpcs(bool paused) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
     pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::DebugNpcs, .to = (uint8_t)paused});

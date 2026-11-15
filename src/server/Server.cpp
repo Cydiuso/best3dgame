@@ -187,7 +187,8 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     c.nonce = msg.nonce;
     c.state = spawn;
     c.credit = 4;
-    c.inventory = record ? record->inventory : starterInventory();
+    // Verteidigung: man beginnt ohne Ausrüstung (docs/KONZEPT.md) – erst sammeln, dann herstellen
+    c.inventory = record ? record->inventory : defenseMode() ? Inventory{} : starterInventory();
     c.inventoryDirty = true;
     c.key = msg.playerKey;
     // Die Rasse gehört zum Spielstand: wer schon einmal hier war, bleibt, was er war
@@ -286,6 +287,14 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
         }
         if (a.kind == InventoryAction::Kind::PlaceBed) {
             if (defenseMode()) handlePlaceBed(client, a.posX * 0.1f, a.posZ * 0.1f, (float)(int8_t)a.to / 256.0f * 2.0f * kPi);
+            continue;
+        }
+        if (a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine) {
+            if (defenseMode()) handleGather(client, a.tree, a.kind == InventoryAction::Kind::Mine, now);
+            continue;
+        }
+        if (a.kind == InventoryAction::Kind::Craft) {
+            if (defenseMode()) handleCraft(client, a.to);
             continue;
         }
         if (a.kind == InventoryAction::Kind::MoveNexus) {

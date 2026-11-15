@@ -9,6 +9,7 @@
 #include "math/Random.h"
 #include "models/ModelKit.h"
 #include "rules/Faction.h"
+#include "rules/Resources.h"
 #include "world/World.h"
 
 namespace {
@@ -436,6 +437,59 @@ void addSourceRocks(MeshData& mesh, const Terrain& terrain, const River& river, 
     }
     }
 }
+
+} // namespace
+
+void appendResourceNode(MeshData& mesh, const ResourceNode& node, int index, int hits) {
+    Random rng(0x51A7ull + (uint64_t)index * 2654435761ull); // gleiche Form in jedem Frame
+    switch (node.kind) {
+    case ResourceKind::Stick: {
+        // Abgebrochener Ast, flach am Boden, mit einem Seitenzweig
+        const Vec3 dir{std::cos(node.yaw), 0, std::sin(node.yaw)};
+        const Vec3 side{-dir.z, 0, dir.x};
+        const float len = 0.9f + 0.6f * node.size; // gut sichtbar über dem Gras
+        const Vec3 a = node.pos + Vec3{0, 0.04f, 0} - dir * (len * 0.5f), b = node.pos + Vec3{0, 0.05f, 0} + dir * (len * 0.5f);
+        const Vec3 path[] = {a, a + (b - a) * 0.5f + side * 0.04f + Vec3{0, 0.03f, 0}, b};
+        const float width[] = {0.05f, 0.042f, 0.025f};
+        const Vec3 sides[] = {Vec3{0, 1, 0}, Vec3{0, 1, 0}, Vec3{0, 1, 0}};
+        const Vec3 color = encode(linearColorFromHex(0x7A5634), kStone, 0.0f);
+        const Vec3 colors[] = {color, color, color};
+        addTube(mesh, path, width, width, sides, colors, 6);
+        const Vec3 twig[] = {path[1], path[1] + side * 0.18f + dir * 0.12f + Vec3{0, 0.04f, 0}};
+        const float twigW[] = {0.015f, 0.006f};
+        const Vec3 twigSides[] = {Vec3{0, 1, 0}, Vec3{0, 1, 0}};
+        const Vec3 twigColors[] = {color, color};
+        addTube(mesh, twig, twigW, twigW, twigSides, twigColors, 5);
+        break;
+    }
+    case ResourceKind::Pebble: { // hell und groß genug, dass er aus dem Gras schaut
+        const size_t first = mesh.vertices.size();
+        addStone(mesh, node.pos + Vec3{0, 0.05f, 0}, 0.2f + 0.12f * node.size, rng.range(0.6f, 0.85f), rng);
+        for (size_t v = first; v < mesh.vertices.size(); ++v) mesh.vertices[v].color.y += 0.05f, mesh.vertices[v].color.z += 0.05f;
+        break;
+    }
+    case ResourceKind::Rock:
+    case ResourceKind::IronVein: {
+        // Kleiner, je mehr abgebaut ist (bis auf gut die Hälfte)
+        const float left = 1.0f - 0.45f * (float)hits / (float)resourceHits(node.kind);
+        const float size = node.size * left;
+        addBoulder(mesh, node.pos + Vec3{0, -0.15f, 0}, size, {1.1f, 0.75f, 1.0f}, node.yaw, rng);
+        if (node.kind == ResourceKind::IronVein) // rostrote Adern als Knollen an der Oberfläche
+            for (int k = 0; k < 6; ++k) {
+                const float a = node.yaw + (float)k * 1.05f;
+                const Vec3 p = node.pos + Vec3{std::cos(a) * size * 0.8f, size * rng.range(0.2f, 0.7f),
+                                               std::sin(a) * size * 0.75f};
+                const size_t first = mesh.vertices.size();
+                addStone(mesh, p, size * 0.16f, 0.6f, rng); // Farbe gleich überschrieben
+                const Vec3 rust = encode(linearColorFromHex(k % 2 ? 0xB0582E : 0x8E4426), kStone, 0.0f);
+                for (size_t v = first; v < mesh.vertices.size(); ++v) mesh.vertices[v].color = rust;
+            }
+        break;
+    }
+    }
+}
+
+namespace {
 
 class TreeGrid {
 public:

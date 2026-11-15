@@ -20,6 +20,7 @@ public:
     // kennt sie nicht)
     explicit World(uint32_t seed, const WorldSettings& settings = {}, bool testLayout = false);
     const WorldSettings& settings() const { return settings_; }
+    uint32_t             seed() const { return seed_; }
 
     const Terrain&        terrain() const { return terrain_; }
     std::span<const Tree> trees() const { return trees_; }

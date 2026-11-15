@@ -112,8 +112,14 @@ void addAxe(MeshData& mesh, const Xform& t, const ItemDef& axe) {
     constexpr Ring kWrap[] = {{-0.09f, 0.0205f, 0.026f}, {0.03f, 0.018f, 0.023f}};
     addLoft(mesh, t, kWrap, paint(0x4A3020, kLeather), 10);
 
-    const Vec3 iron = paint(axe.accent, kMetal, 0.75f);
-    const Vec3 edge = paint(0xE4E8EC, kMetal);
+    // Steinaxt: Kopf aus mattem Stein mit Lederbindung statt Eisen
+    const bool stone = axe.style == ItemStyle::kStoneAxe;
+    const Vec3 iron = stone ? paint(axe.accent, kCloth, 0.9f) : paint(axe.accent, kMetal, 0.75f);
+    const Vec3 edge = stone ? paint(0xA8A49C, kCloth) : paint(0xE4E8EC, kMetal);
+    if (stone) {
+        constexpr Ring kLashing[] = {{0.5f, 0.022f, 0.028f}, {0.67f, 0.022f, 0.028f}};
+        addLoft(mesh, t, kLashing, paint(0x5A3E28, kLeather), 8);
+    }
     addBox(mesh, t, {-0.021f, 0.53f, -0.032f}, {0.021f, 0.645f, 0.032f}, iron); // Öhr um den Stiel
     // Klinge: wird zur Schneide hin dünner und breiter. side = -1: Schneide nach -z, +1: nach +z
     // (die Streitaxt hat zwei, etwas größere Klingen statt Klinge und Nacken)
@@ -155,8 +161,42 @@ void addTorch(MeshData& mesh, const Xform& t, const ItemDef& torch) {
     addLoft(mesh, t, kBand, paint(0x5A5F66, kMetal), 10);
 }
 
-// Werkzeug in der Hand: Axt oder Fackel (dann liefert flame die Lage der Flamme)
+// Spitzhacke im eigenen System wie die Axt: Stiel entlang +y, oben quer ein gebogener Kopf mit zwei Spitzen (nach -z
+// spitz, nach +z eine breitere Hacke). Stein oder Eisen je nach Gegenstand
+void addPickaxe(MeshData& mesh, const Xform& t, const ItemDef& pick) {
+    constexpr Ring kHandle[] = {
+        {-0.125f, 0.0f, 0.0f}, {-0.12f, 0.017f, 0.022f}, {-0.095f, 0.019f, 0.025f}, {0.6f, 0.015f, 0.02f},
+        {0.66f, 0.0f, 0.0f},
+    };
+    addLoft(mesh, t, kHandle, paint(pick.color, kLeather, 0.95f), 10);
+    constexpr Ring kWrap[] = {{-0.09f, 0.0205f, 0.026f}, {0.03f, 0.018f, 0.023f}};
+    addLoft(mesh, t, kWrap, paint(0x4A3020, kLeather), 10);
+    const bool metal = pick.material == ItemMaterial::Metal;
+    const Vec3 head = metal ? paint(pick.accent, kMetal, 0.75f) : paint(pick.accent, kCloth, 0.9f);
+    // Kopf in fünf Gliedern entlang z, nach außen dünner und etwas nach unten gebogen
+    const float zs[] = {-0.2f, -0.11f, 0.0f, 0.1f, 0.17f};
+    const float hs[] = {0.004f, 0.022f, 0.034f, 0.026f, 0.012f}; // halbe Höhe
+    const float ws[] = {0.003f, 0.016f, 0.022f, 0.02f, 0.03f};   // halbe Breite (Hacke vorn breiter)
+    for (int i = 0; i + 1 < 5; ++i) {
+        const float y0 = 0.6f - 0.25f * zs[i] * zs[i], y1 = 0.6f - 0.25f * zs[i + 1] * zs[i + 1];
+        const Vec3 c[8] = {{-ws[i], y0 - hs[i], zs[i]},         {ws[i], y0 - hs[i], zs[i]},
+                           {-ws[i], y0 + hs[i], zs[i]},         {ws[i], y0 + hs[i], zs[i]},
+                           {-ws[i + 1], y1 - hs[i + 1], zs[i + 1]}, {ws[i + 1], y1 - hs[i + 1], zs[i + 1]},
+                           {-ws[i + 1], y1 + hs[i + 1], zs[i + 1]}, {ws[i + 1], y1 + hs[i + 1], zs[i + 1]}};
+        addHexa(mesh, t, c, head);
+    }
+    if (!metal) {
+        constexpr Ring kLashing[] = {{0.55f, 0.022f, 0.028f}, {0.65f, 0.022f, 0.028f}};
+        addLoft(mesh, t, kLashing, paint(0x5A3E28, kLeather), 8);
+    }
+}
+
+// Werkzeug in der Hand: Axt, Spitzhacke oder Fackel (dann liefert flame die Lage der Flamme)
 void addTool(MeshData& mesh, const Xform& t, const ItemDef& tool, Vec3* flame) {
+    if (tool.style == ItemStyle::kPickaxe) {
+        addPickaxe(mesh, t, tool);
+        return;
+    }
     if (tool.style != ItemStyle::kTorch) {
         addAxe(mesh, t, tool);
         return;

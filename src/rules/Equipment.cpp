@@ -51,11 +51,16 @@ constexpr ItemDef kItems[] = {
     {kItemGold, "Gold", K::Material, R::Rare, 0xD6A22E, 0xFFF0A8, kNuggets, {}, "Die Waldwesen tragen es tief in ihren Wurzeln.", ItemMaterial::Metal, 999},
     {kItemStone, "Stein", K::Material, R::Common, 0x8C8880, 0xB4B0A8, kStones, {}, "Schwer, kalt, verlässlich.", ItemMaterial::Cloth, 50},
     {kItemIronOre, "Eisenerz", K::Material, R::Uncommon, 0x6E625A, 0xB0582E, kOre, {}, "Rostrote Adern im grauen Stein.", ItemMaterial::Metal, 50},
+    {kItemStoneAxe, "Steinaxt", K::Tool, R::Common, 0x8A6A44, 0x7E7A72, kStoneAxe, {}, "Ein scharfer Stein, fest an einen Stiel gebunden.", ItemMaterial::Cloth, 1, 8},
+    {kItemStonePickaxe, "Steinspitzhacke", K::Tool, R::Common, 0x8A6A44, 0x7E7A72, kPickaxe, {}, "Spaltet Fels, wenn man geduldig ist.", ItemMaterial::Cloth, 1, 7},
+    {kItemIronPickaxe, "Eisenspitzhacke", K::Tool, R::Uncommon, 0x6A4A2C, 0x9AA3AD, kPickaxe, {0, 1, 0, 0}, "Frisst sich durch jeden Stein.", ItemMaterial::Metal, 1, 10},
 };
 static_assert(kItems[kItemAxe - 1].id == kItemAxe && kItems[kItemWood - 1].id == kItemWood &&
               kItems[kItemBattleAxe - 1].id == kItemBattleAxe && kItems[kItemTorch - 1].id == kItemTorch &&
               kItems[kItemGold - 1].id == kItemGold && kItems[kItemStone - 1].id == kItemStone &&
-              kItems[kItemIronOre - 1].id == kItemIronOre);
+              kItems[kItemIronOre - 1].id == kItemIronOre && kItems[kItemStoneAxe - 1].id == kItemStoneAxe &&
+              kItems[kItemStonePickaxe - 1].id == kItemStonePickaxe &&
+              kItems[kItemIronPickaxe - 1].id == kItemIronPickaxe);
 
 } // namespace
 
@@ -77,7 +82,8 @@ bool validSlot(int slot) { return slot >= 0 && slot < kInventorySlotCount; }
 
 } // namespace
 
-bool canChop(ItemId tool) { return tool == kItemAxe; }
+bool canChop(ItemId tool) { return tool == kItemAxe || tool == kItemStoneAxe; }
+int  minePower(ItemId tool) { return tool == kItemIronPickaxe ? 2 : tool == kItemStonePickaxe ? 1 : 0; }
 bool givesLight(ItemId tool) { return tool == kItemTorch; }
 
 void Inventory::set(int slot, ItemId item, int count) {
@@ -160,6 +166,19 @@ int countItem(const Inventory& inv, ItemId item) {
     for (int s = 0; s < kInventorySlotCount; ++s)
         if (inv.slots[(size_t)s] == item) n += inv.count(s);
     return n;
+}
+
+bool removeItems(Inventory& inv, ItemId item, int count) {
+    if (countItem(inv, item) < count) return false;
+    for (int s = kInventorySlotCount - 1; s >= kFirstBagSlot && count > 0; --s) {
+        if (inv.slots[(size_t)s] != item) continue;
+        const int n = std::min(count, inv.count(s));
+        const int left = inv.count(s) - n;
+        if (left > 0) inv.set(s, item, left);
+        else inv.set(s, 0, 0);
+        count -= n;
+    }
+    return count == 0;
 }
 
 int fixCounts(Inventory& inv) {

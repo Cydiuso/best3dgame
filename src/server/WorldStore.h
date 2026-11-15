@@ -10,6 +10,7 @@
 #include "rules/Equipment.h"
 #include "rules/Defense.h"
 #include "rules/Faction.h"
+#include "rules/Resources.h"
 #include "world/DayCycle.h"
 #include "world/Forest.h"
 #include "world/WorldSettings.h"
@@ -62,7 +63,8 @@ constexpr size_t kMaxWorldNameBytes = 24;
 //   <Weltordner>/world.txt               Seed, Welteinstellungen und Erstellungsdatum
 //   <Weltordner>/forest.txt              gefällte Bäume und wann sie nachwachsen
 //   <Weltordner>/sky.txt                 Tageszeit und Mondphase
-//   <Weltordner>/defense.txt             Verteidigung: Phase, Runde, Nexus
+//   <Weltordner>/defense.txt             Verteidigung: Phase, Runde, Nexus, Betten
+//   <Weltordner>/resources.txt           Verteidigung: genommene Sammelstellen und wann sie nachwachsen
 //   <Weltordner>/players/<Schlüssel>.txt ein Spieler (Name, Rasse, Fraktion, Position, Ausrüstung, Tasche,
 //                                        Spielzeit)
 //   <Weltordner>/server.lock             existiert, solange ein Server die Welt benutzt
@@ -98,6 +100,10 @@ public:
     // Gefällte Bäume. treeCount sichert ab, dass die Datei zur Welt passt (sonst wird sie ignoriert).
     std::vector<Forest::FelledTree> loadForest(size_t treeCount) const;
     bool saveForest(const std::vector<Forest::FelledTree>& felled, size_t treeCount, std::string& error) const;
+
+    // Verteidigung: genommene Sammelstellen mit verbleibender Zeit (nodeCount wie beim Wald zur Kontrolle)
+    std::vector<ResourceField::Taken> loadResources(size_t nodeCount) const;
+    bool saveResources(const std::vector<ResourceField::Taken>& taken, size_t nodeCount, std::string& error) const;
 
     // Verteidigung: Stand der Partie (neue Welt: Vorbereitung der ersten Runde)
     DefenseRecord loadDefense() const;

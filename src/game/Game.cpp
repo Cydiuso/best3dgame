@@ -16,6 +16,7 @@
 #include "game/SkyLight.h"
 #include "platform/Keys.h"
 #include "models/PropModels.h"
+#include "rules/Crafting.h"
 #include "models/TreeModels.h" // auch treeSpeciesName
 #include "platform/Clock.h"
 
@@ -329,6 +330,14 @@ int Game::run(const GameOptions& options) {
             grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
             if (!worldSettings_.defense()) appendMesh(dynamicObjects_, camps_); // Verteidigung: Nexus statt Lager
             defense_.appendMeshes(dynamicObjects_, *world_, worldSeed_, time_, remotes_.roster());
+            // Sammelstellen in der Nähe (kleine bis 60 m, Felsen bis 140 m); genommene fehlen
+            for (size_t i = 0; i < resources_.size(); ++i) {
+                const ResourceNode& n = resources_[i];
+                const float range = needsPickaxe(n.kind) ? 140.0f : 60.0f;
+                const Vec3 d = n.pos - camera.position;
+                if (d.x * d.x + d.z * d.z > range * range || !resourceField_.available((int)i, now_)) continue;
+                appendResourceNode(dynamicObjects_, n, (int)i, resourceField_.hits((int)i));
+            }
             remotes_.appendMeshes(dynamicObjects_, &torchFlames_);
             treeFx_.appendChips(dynamicObjects_);
             combatFx_.appendBlood(dynamicObjects_);
@@ -421,9 +430,11 @@ int Game::run(const GameOptions& options) {
                                 length(shown.feet - player_.state().feet), npcsPaused_ ? " (angehalten)" : "");
         if (defense_.active()) { // Verteidigung: Stand der Partie und wo die Gegner sind
             const DefenseState& d = defense_.state();
-            logInfo("Verteidigung: {}, Runde {} von {}, Nexus {} Leben, {} Gegner uebrig, Gold {}",
+            logInfo("Verteidigung: {}, Runde {} von {}, Nexus {} Leben, {} Gegner uebrig, Gold {}, Holz {}, Stein {}, "
+                    "Erz {}",
                     defensePhaseName(d.phase), d.round, d.rounds, d.nexusHealth, d.enemiesLeft,
-                    countItem(inventory_.view(), kItemGold));
+                    countItem(inventory_.view(), kItemGold), countItem(inventory_.view(), kItemWood),
+                    countItem(inventory_.view(), kItemStone), countItem(inventory_.view(), kItemIronOre));
             for (const DefenseView::Shown& m : defense_.shown())
                 logInfo("  Waldwesen {}: Leben {} von {} bei ({:.1f}, {:.1f}), {:.1f} m entfernt", m.id, m.health,
                         m.maxHealth, m.feet.x, m.feet.z, length(m.feet - player_.state().feet));
@@ -477,6 +488,14 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     ambience_.reset(*world_, heights);
     treeFx_.reset(*world_, std::move(heights));
     combatFx_.reset(*world_);
+    resources_ = generateResources(*world_); // Verteidigung: Sammelstellen (sonst leer)
+    resourceField_.reset(resources_.size());
+    if (!resources_.empty()) {
+        int kinds[4] = {};
+        for (const ResourceNode& n : resources_) ++kinds[(int)n.kind];
+        logInfo("Sammelstellen: {} (Äste {}, Steine {}, Felsen {}, Erzadern {})", resources_.size(), kinds[0], kinds[1],
+                kinds[2], kinds[3]);
+    }
     std::vector<WaterSurface> waterSurfaces;
     MeshData water = world_->buildWaterMesh(waterSurfaces);
     // Gewässer mit Lage (für Tests: --cam gezielt dorthin)
@@ -834,12 +853,19 @@ void Game::updateNetwork(double now) {
         } else if (auto* inventory = std::get_if<InventoryMsg>(&message)) {
             if (screen_ != Screen::Playing) continue;
             const bool known = inventory_.hasServerState();
-            const int before = countItem(inventory_.view(), kItemWood);
+            // Rohstoffe, die der Server gegeben hat (Holz, Stein, Erz, Gold), als Meldung
+            static constexpr ItemId kTracked[] = {kItemWood, kItemStone, kItemIronOre, kItemGold};
+            int before[std::size(kTracked)];
+            for (size_t i = 0; i < std::size(kTracked); ++i) before[i] = countItem(inventory_.view(), kTracked[i]);
             inventory_.onServerInventory(*inventory);
             if (!equipApplied_) applyEquipOption(); // online erst, wenn der Server die Tasche geschickt hat
-            const int after = countItem(inventory_.view(), kItemWood);
-            if (known && after > before)
-                notify(std::format("+{} Holz (jetzt {} in der Tasche)", after - before, after), UiColor::kOk);
+            for (size_t i = 0; i < std::size(kTracked); ++i) {
+                const int after = countItem(inventory_.view(), kTracked[i]);
+                if (known && after > before[i])
+                    notify(std::format("+{} {} (jetzt {} in der Tasche)", after - before[i], findItem(kTracked[i])->name,
+                                       after),
+                           UiColor::kOk);
+            }
         } else if (auto* forest = std::get_if<ForestMsg>(&message)) {
             if (screen_ == Screen::Playing) onForest(*forest);
         } else if (auto* defense = std::get_if<DefenseMsg>(&message)) {
@@ -851,6 +877,9 @@ void Game::updateNetwork(double now) {
             for (std::string& e : events) notify(std::move(e), UiColor::kAccent);
         } else if (auto* monsters = std::get_if<MonstersMsg>(&message)) {
             if (screen_ == Screen::Playing) defense_.onMonsters(*monsters);
+        } else if (auto* res = std::get_if<ResourcesMsg>(&message)) {
+            if (screen_ == Screen::Playing && res->nodeCount == resources_.size())
+                resourceField_.apply(res->first, res->end, res->taken, res->damaged, res->revision);
         }
     }
 
@@ -1053,6 +1082,26 @@ void Game::updateDefense(float dt) {
     const Input& input = window_.input();
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead();
     const bool hasBed = defense_.bedOf(ownId()) != nullptr;
+    const bool over = phase == DefensePhase::Won || phase == DefensePhase::Lost;
+    // --gather / --craft (Tests): alles in Reichweite aufheben bzw. ein Rezept herstellen, sobald es geht
+    if (options_.gather && time_ - lastAutoGather_ > 0.3f) {
+        const Vec3 feet = player_.state().feet;
+        for (size_t i = 0; i < resources_.size(); ++i) {
+            const ResourceNode& n = resources_[i];
+            if (needsPickaxe(n.kind) || !resourceField_.available((int)i, now_)) continue;
+            if (std::hypot(n.pos.x - feet.x, n.pos.z - feet.z) > kGatherReach) continue;
+            if (inventory_.gather((uint16_t)i, false)) lastAutoGather_ = time_;
+            break;
+        }
+    }
+    if (options_.craft >= 0 && (size_t)options_.craft < recipes().size() &&
+        canCraft(inventory_.view(), recipes()[(size_t)options_.craft]) && inventory_.craftRecipe((uint8_t)options_.craft))
+        options_.craft = -1;
+    // E: Ast oder Stein vor einem aufheben
+    if (inGame && !over && input.wasKeyPressed('E')) {
+        const int node = findResource(resources_, resourceField_, player_.state().feet, player_.camera().yaw, true, now_);
+        if (node >= 0) inventory_.gather((uint16_t)node, false);
+    }
     if (voting && inGame && input.wasKeyPressed('V')) {
         if (!ready_ && !hasBed) notify("Stell zuerst dein Bett auf (B) – dort beginnst du jede Runde.", UiColor::kError);
         else if (inventory_.vote(!ready_)) {
@@ -1063,7 +1112,6 @@ void Game::updateDefense(float dt) {
     // B: Bett 2 m vor der Figur aufstellen bzw. dorthin versetzen (der Server prüft den Platz genauso)
     const PlayerState& self = player_.state();
     const float yaw = player_.camera().yaw;
-    const bool over = phase == DefensePhase::Won || phase == DefensePhase::Lost;
     if (inGame && !over && input.wasKeyPressed('B')) {
         const float x = self.feet.x + std::sin(yaw) * kBedDistance, z = self.feet.z - std::cos(yaw) * kBedDistance;
         const DefenseState& d = defense_.state();
@@ -1459,6 +1507,12 @@ void Game::startSwing() {
         if (inventory_.hitMonster((uint16_t)monster)) swingVictim_ = 1000 + monster;
         return;
     }
+    swingResource_ = -1;
+    if (minePower(inventory_.view().slots[kSlotTool]) > 0) { // Spitzhacke: Felsen und Erz
+        const int node = findResource(resources_, resourceField_, player_.state().feet, player_.camera().yaw, false, now_);
+        if (node >= 0 && inventory_.gather((uint16_t)node, true)) swingResource_ = node;
+        return;
+    }
     if (!canChop(inventory_.view().slots[kSlotTool])) return; // Streitaxt oder Faust: nur in die Luft
     const PlayerState& s = player_.state();
     swingTarget_ = forest_.findTarget(*world_, s.feet, player_.camera().yaw);
@@ -1475,6 +1529,11 @@ void Game::startSwing() {
 
 void Game::onChopImpact() {
     if (swingVictim_ >= 0) hitAt_ = time_; // Trefferzeichen am Fadenkreuz (den Schaden gibt es schon beim Ausholen)
+    if (swingResource_ >= 0 && (size_t)swingResource_ < resources_.size()) { // Spitzhacke trifft Stein
+        hitAt_ = time_;
+        audio_.chopWood(resources_[(size_t)swingResource_].pos + Vec3{0, 0.6f, 0});
+        swingResource_ = -1;
+    }
     if (swingTarget_ < 0) return; // ins Leere
     const int tree = swingTarget_;
     const Tree& t = world_->trees()[(size_t)tree];
