@@ -69,6 +69,10 @@ struct PlayerState {
 // Steht auf dem Gelände bei (x, z)
 PlayerState spawnPlayerState(const World& world, float x, float z, float yaw, float pitch = 0);
 
+// Schwimmt die Figur gerade (Wasser an dieser Stelle tiefer als Brusthöhe, Füße darunter)? Aus Lage und Welt, also
+// auf jedem Client gleich (Animation, Ton) – kein eigenes Feld im Netz
+bool isSwimming(const PlayerState& state, const World& world, Race race);
+
 // Ein Schritt: Mausblick übernehmen, laufen/sprinten, springen, Schwerkraft, Kollision mit Bäumen.
 // race bestimmt Tempo und Sprungkraft (RaceDef) – Server und Vorhersage müssen dieselbe Rasse übergeben.
 void simulatePlayer(PlayerState& state, const PlayerCommand& command, const World& world, Race race,

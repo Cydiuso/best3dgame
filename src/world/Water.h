@@ -60,6 +60,8 @@ public:
     float levelAt(float x, float z) const;
     // Abstand zum nächsten Ufer (m): außerhalb positiv, im Wasser negativ; weit weg von allem ein großer Wert
     float shoreDistance(float x, float z) const;
+    // Liegt (x, z) in einem See oder in einem anderen Fluss als self (Mündungen: dort zeichnet nur das Ziel Wasser)?
+    bool insideOtherWater(float x, float z, const River* self) const;
     // Fließrichtung (normiert, x/z) und Geschwindigkeit (m/s) an (x, z); 0 außerhalb von Flüssen
     void flowAt(float x, float z, float& dirX, float& dirZ, float& speed) const;
 

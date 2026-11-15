@@ -203,43 +203,125 @@ MeshData Terrain::buildShadowMesh() const {
     return mesh;
 }
 
-MeshData Terrain::buildWaterMesh() const {
-    // Feines Gitter (0,2 m) über den Teich: water.vert hebt und senkt es mit den Windwellen. Ragt 2 m unter das Ufer,
-    // das Gelände verdeckt den Rest (auch dort, wo ein Wellenberg kurz übers Ufer schwappt).
+MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
+    // Je Gewässer ein Gitter auf Höhe des Spiegels; water.vert hebt und senkt es mit den Windwellen. Es ragt etwas
+    // unter das Ufer, das Gelände verdeckt den Rest (auch dort, wo ein Wellenberg kurz übers Ufer schwappt).
     // Farbe: r = Wassertiefe in m (unter dem Ufer negativ: dort blendet water.frag das Wasser weich aus),
-    // gb = Ort relativ zur Teichmitte (Phasen der Wellen).
-    // Etwa 20 000 Zellen, 40 000 Dreiecke in einem Draw – der Teich ist klein.
-    constexpr float kSpacing = 0.2f; // m
-    const float level = pond_.waterLevel;
-    const float extent = pond_.maxRadius() + 2.5f;
-    const int n = (int)std::ceil(2.0f * extent / kSpacing) + 1;
-    const float x0 = pond_.centerX - extent, z0 = pond_.centerZ - extent;
+    // gb = Ort relativ zur Mitte des Gewässers (Phasen der Wellen).
+    // Normale: xz = Strömung (m/s, nur Flüsse), y = 1 (water.vert gibt stattdessen die Höhe des Spiegels weiter).
+    MeshData mesh;
+    surfaces.clear();
+    auto sphereOf = [&](size_t firstVertex, float level, bool flat) {
+        if (mesh.vertices.size() == firstVertex) return;
+        Vec3 lo = mesh.vertices[firstVertex].position, hi = lo;
+        for (size_t i = firstVertex; i < mesh.vertices.size(); ++i) {
+            const Vec3& p = mesh.vertices[i].position;
+            lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+            hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+        }
+        WaterSurface s{.center = (lo + hi) * 0.5f, .radius = 0, .level = level, .flat = flat};
+        for (size_t i = firstVertex; i < mesh.vertices.size(); ++i)
+            s.radius = std::max(s.radius, length(mesh.vertices[i].position - s.center));
+        s.radius += 0.5f; // Wellen ragen etwas über die Fläche
+        surfaces.push_back(s);
+    };
 
-    auto inside = [&](float x, float z) {
+    // Ebene Fläche (Teich, See) als Gitter um (cx, cz); inside sagt, welche Zellen Wasser sind
+    auto addGrid = [&](float cx, float cz, float extent, float spacing, float level, auto&& inside) {
+        const size_t first = mesh.vertices.size();
+        const int n = (int)std::ceil(2.0f * extent / spacing) + 1;
+        const float x0 = cx - extent, z0 = cz - extent;
+        std::vector<int32_t> index((size_t)n * (size_t)n, -1);
+        auto vertex = [&](int ix, int iz) {
+            int32_t& id = index[(size_t)iz * (size_t)n + (size_t)ix];
+            if (id < 0) {
+                const float x = x0 + (float)ix * spacing, z = z0 + (float)iz * spacing;
+                const float depth = std::clamp(level - heightAt(x, z), -1.0f, 8.0f);
+                id = (int32_t)mesh.vertices.size();
+                mesh.vertices.push_back({.position = {x, level, z}, .normal = {0, 1, 0}, .color = {depth, x - cx, z - cz}});
+            }
+            return (uint32_t)id;
+        };
+        for (int iz = 0; iz + 1 < n; ++iz)
+            for (int ix = 0; ix + 1 < n; ++ix) {
+                const float x = x0 + ((float)ix + 0.5f) * spacing, z = z0 + ((float)iz + 0.5f) * spacing;
+                if (!inside(x, z)) continue;
+                const uint32_t a = vertex(ix, iz), b = vertex(ix + 1, iz);
+                const uint32_t c = vertex(ix, iz + 1), d = vertex(ix + 1, iz + 1);
+                mesh.indices.insert(mesh.indices.end(), {a, c, b, b, c, d});
+            }
+        sphereOf(first, level, true);
+    };
+
+    // Teich: feines Gitter (0,2 m, etwa 40 000 Dreiecke) – er liegt am Start und wird von nah gesehen
+    addGrid(pond_.centerX, pond_.centerZ, pond_.maxRadius() + 2.5f, 0.2f, pond_.waterLevel, [&](float x, float z) {
         const float dx = x - pond_.centerX, dz = z - pond_.centerZ;
         return std::sqrt(dx * dx + dz * dz) <= pond_.radiusAt(std::atan2(dz, dx)) + 2.0f;
-    };
-    MeshData mesh;
-    std::vector<int32_t> index((size_t)n * (size_t)n, -1);
-    auto vertex = [&](int ix, int iz) {
-        int32_t& id = index[(size_t)iz * (size_t)n + (size_t)ix];
-        if (id < 0) {
-            const float x = x0 + (float)ix * kSpacing, z = z0 + (float)iz * kSpacing;
-            const float depth = std::clamp(level - heightAt(x, z), -1.0f, 4.0f);
-            id = (int32_t)mesh.vertices.size();
-            mesh.vertices.push_back({.position = {x, level, z},
-                                     .normal = {0, 1, 0},
-                                     .color = {depth, x - pond_.centerX, z - pond_.centerZ}});
+    });
+    // Seen: gröber, je größer desto gröber (1-3 m; ein großer See ~70 000 Dreiecke) – die feinen Wellen zeigt
+    // ohnehin water.frag
+    for (const Lake& lake : water_.lakes())
+        addGrid(lake.x, lake.z, lake.maxRadius() + 2.5f, std::clamp(lake.radius / 50.0f, 1.0f, 3.0f), lake.level,
+                [&](float x, float z) {
+                    const float dx = x - lake.x, dz = z - lake.z;
+                    return std::sqrt(dx * dx + dz * dz) <= lake.radiusAt(std::atan2(dz, dx)) + 2.0f;
+                });
+
+    // Flüsse: Band entlang des Laufs, Querschnitt etwas breiter als das Wasser (reicht unter die Böschung); der Spiegel
+    // fällt von Knoten zu Knoten. Wo der Fluss in einen See oder einen anderen Fluss mündet, endet das Band (sonst
+    // lägen zwei Wasserflächen übereinander und flimmerten)
+    for (size_t r = 0; r < water_.rivers().size(); ++r) {
+        const River& river = water_.rivers()[r];
+        const std::vector<RiverNode>& nodes = river.nodes;
+        if (nodes.size() < 2) continue;
+        const size_t first = mesh.vertices.size();
+        float highest = -1.0e9f;
+        // Richtung je Knoten (Mittel der angrenzenden Strecken): so schließen die Querschnitte ohne Lücke aneinander
+        auto directionAt = [&](size_t i) {
+            const RiverNode& a = nodes[i > 0 ? i - 1 : 0];
+            const RiverNode& b = nodes[std::min(i + 1, nodes.size() - 1)];
+            const float dx = b.x - a.x, dz = b.z - a.z, len = std::max(std::hypot(dx, dz), 1e-3f);
+            return Vec3{dx / len, 0.0f, dz / len};
+        };
+        const float drop = (nodes.front().level - nodes.back().level) / std::max(1.0f, (float)nodes.size() * 8.0f);
+        const float speed = std::clamp(0.4f + drop * 60.0f, 0.4f, 2.5f);
+        const int columns = std::max(3, (int)std::ceil((nodes.back().width + 3.0f) / std::max(0.5f, nodes.back().width / 6.0f)));
+        int previousRow = -1; // erster Index der letzten Reihe, -1 = keine (Lücke)
+        for (size_t i = 0; i + 1 < nodes.size(); ++i) {
+            const RiverNode &a = nodes[i], &b = nodes[i + 1];
+            const Vec3 da = directionAt(i), db = directionAt(i + 1);
+            const int steps = std::max(1, (int)std::ceil(std::hypot(b.x - a.x, b.z - a.z) / 2.0f));
+            for (int s = (i == 0 ? 0 : 1); s <= steps; ++s) {
+                const float t = (float)s / (float)steps;
+                const float cx = a.x + (b.x - a.x) * t, cz = a.z + (b.z - a.z) * t;
+                const float level = a.level + (b.level - a.level) * t, width = a.width + (b.width - a.width) * t;
+                Vec3 dir = normalize(da * (1.0f - t) + db * t);
+                // In einem See oder anderen Fluss: hier kein eigenes Wasser
+                if (water_.insideOtherWater(cx, cz, &river)) {
+                    previousRow = -1;
+                    continue;
+                }
+                const float half = width * 0.5f + 1.5f;
+                const int row = (int)mesh.vertices.size();
+                for (int c = 0; c <= columns; ++c) {
+                    const float u = -half + 2.0f * half * (float)c / (float)columns;
+                    const float x = cx - dir.z * u, z = cz + dir.x * u;
+                    const float depth = std::clamp(level - heightAt(x, z), -1.0f, 8.0f);
+                    mesh.vertices.push_back({.position = {x, level, z},
+                                             .normal = {dir.x * speed, 1.0f, dir.z * speed},
+                                             .color = {depth, x - nodes.front().x, z - nodes.front().z}});
+                }
+                highest = std::max(highest, level);
+                if (previousRow >= 0)
+                    for (int c = 0; c < columns; ++c) {
+                        const uint32_t p0 = (uint32_t)(previousRow + c), p1 = p0 + 1;
+                        const uint32_t q0 = (uint32_t)(row + c), q1 = q0 + 1;
+                        mesh.indices.insert(mesh.indices.end(), {p0, q0, p1, p1, q0, q1});
+                    }
+                previousRow = row;
+            }
         }
-        return (uint32_t)id;
-    };
-    for (int iz = 0; iz + 1 < n; ++iz)
-        for (int ix = 0; ix + 1 < n; ++ix) {
-            const float x = x0 + ((float)ix + 0.5f) * kSpacing, z = z0 + ((float)iz + 0.5f) * kSpacing;
-            if (!inside(x, z)) continue;
-            const uint32_t a = vertex(ix, iz), b = vertex(ix + 1, iz);
-            const uint32_t c = vertex(ix, iz + 1), d = vertex(ix + 1, iz + 1);
-            mesh.indices.insert(mesh.indices.end(), {a, c, b, b, c, d});
-        }
+        sphereOf(first, highest, false);
+    }
     return mesh;
 }

@@ -91,6 +91,8 @@ TerrainData World::buildTerrainData() const {
 
 MeshData World::buildTerrainShadowMesh() const { return terrain_.buildShadowMesh(); }
 
-MeshData World::buildWaterMesh() const { return terrain_.buildWaterMesh(); }
+MeshData World::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
+    return terrain_.buildWaterMesh(surfaces);
+}
 
 

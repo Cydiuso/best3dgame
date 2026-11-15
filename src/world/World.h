@@ -29,7 +29,7 @@ public:
 
     TerrainData buildTerrainData() const;      // Höhen für den Gelände-Renderer
     MeshData  buildTerrainShadowMesh() const;  // grobes Mesh des Tals (Raytracing-Schatten)
-    MeshData  buildWaterMesh() const;
+    MeshData  buildWaterMesh(std::vector<WaterSurface>& surfaces) const; // siehe Terrain::buildWaterMesh
     const OcclusionMap& occlusion() const { return occlusion_; } // Abdunklung unter Kronen (Gras, Gelände)
 
 private:

@@ -60,12 +60,16 @@ gleiche Welt) und
 | Einstellung | Stufen                                                   |
 |-------------|----------------------------------------------------------|
 | Berge       | Hügelland, Mittelgebirge, **Gebirge**, Hochgebirge       |
-| Wasser      | kleiner Teich, **Teich**, großer Teich, See              |
+| Berge im Tal | **keine**, Hügel, einzelne Berge, viele Berge (Massive mit Nebengipfeln) |
+| Seen        | **keine**, wenige, einige, viele (einer groß bis ~450 m, die übrigen gemischt; der Teich am Start bleibt immer) |
+| Flüsse      | **keine**, Bäche, Bäche und Flüsse, dazu ein großer Strom (vom Talrand in Seen, andere Flüsse oder quer durchs Tal) |
 | Wald        | licht, **normal**, dicht, Urwald (kostet etwas Leistung) |
 | Wetter      | **wechselhaft**, meist sonnig, meist trüb, stürmisch     |
 | Tag / Nacht | 5 min bis 12 h in 5-min-Schritten (Schieberegler); **15** min Tag, **5** min Nacht |
 
-Fett ist der Standard (so sah jede Welt vor diesen Einstellungen aus). Einstellungen gelten nur beim Anlegen.
+Fett ist der Standard (so sah jede Welt vor diesen Einstellungen aus); „Neue Welt“ schlägt wenige Seen und Bäche
+vor. Einstellungen gelten nur beim Anlegen. Im tiefen Wasser schwimmt man (halbes Tempo, mit Shift schneller auf
+Kosten der Ausdauer, kein Springen); an flachen Ufern watet man hinaus, steile Böschungen sind wie an Land zu steil.
 Dieselben Welten stehen unter **Mehrspieler → Spiel hosten ...** – eine Einzelspieler-Welt lässt sich also mit
 Freunden weiterspielen, dein Spielstand darin bleibt derselbe.
 
@@ -223,9 +227,10 @@ Spielerschlüssel liegen unter `~/.config/best3dgame/settings.txt` bzw. `%LOCALA
 ./build/linux-Release/best3dgame_server [--world NAME] [--port 8172] [--seed 1337] [--max-players 16] [--name "Mein Server"]
 ```
 
-- Eine neue Welt lässt sich mit `--mountains`, `--water`, `--trees`, `--weather` (je Stufe 0–3 wie in der Tabelle unter
+- Eine neue Welt lässt sich mit `--mountains`, `--valley-mountains`, `--lakes`, `--rivers`, `--trees`, `--weather` (je
+  Stufe 0–3 wie in der Tabelle unter
   [Welten](#welten)) und `--day`, `--night` (Minuten, 5–720 in 5er-Schritten) einstellen, z. B.
-  `--mountains 3 --water 3 --day 60` für Hochgebirge mit See und einstündigem Tag.
+  `--mountains 3 --lakes 2 --rivers 3 --day 60` für Hochgebirge mit Seen, Strom und einstündigem Tag.
 
 - Welten liegen unter `worlds/NAME` neben dem Server-Programm (oder ein Pfad bei `--world`).
   Eine Welt enthält Seed, gefällte Bäume und die Spielstände (Position, Ausrüstung, Tasche) als Textdateien.

@@ -132,7 +132,8 @@ public:
 
     // Statische Welt-Meshes hochladen (beim Laden)
     // terrainShadowMesh: grobes Mesh fürs Raytracing (Hügel werfen Schatten), gezeichnet wird aus terrain
-    void uploadWorld(const TerrainData& terrain, const MeshData& terrainShadowMesh, const MeshData& water);
+    void uploadWorld(const TerrainData& terrain, const MeshData& terrainShadowMesh, const MeshData& water,
+                     std::span<const WaterSurface> waterSurfaces);
     void uploadTrees(const TreeData& trees);
     void uploadGrass(const GrassData& grass); // ohne Warten (Gras wird laufend um die Kamera nachgeladen)
     void uploadProps(const MeshData& props);  // Kleinkram der Landschaft (PropModels.cpp), wartet auf die GPU
@@ -261,6 +262,7 @@ private:
     ReflectionProbe  probe_;
     PlanarReflection planar_;
     bool             mirrorThisFrame_ = false; // planare Spiegelung in diesem Frame gezeichnet (FrameLight.mirror)
+    float            mirrorLevel_ = 0;         // ihre Höhe (Wasserspiegel des gewählten Gewässers, m)
     float            probeMotionSignature_ = 0; // Summe der Bewegungen am Teich im letzten Frame
     uint32_t         probeFrame_ = 0;           // zählt Frames: bei Dauer-Aktualisierung nur jedes dritte
     ShadowScene      shadow_;                       // nur mit Raytracing-fähiger GPU

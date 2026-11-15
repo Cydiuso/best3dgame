@@ -2,6 +2,9 @@
 
 #include <vulkan/vulkan.h>
 
+#include <span>
+#include <vector>
+
 #include "renderer/vulkan/DynamicBuffer.h"
 #include "renderer/Frustum.h"
 #include "renderer/vulkan/Mesh.h"
@@ -22,16 +25,19 @@ public:
     void destroy(VkDevice device); // alles, auch die Meshes
 
     // Ersetzt das Wasser-Mesh (wartet vorher auf die GPU)
-    void upload(const VulkanContext& ctx, const MeshData& water);
+    // surfaces: je Gewässer Kugel und Spiegel (Terrain::buildWaterMesh), der Teich zuerst
+    void upload(const VulkanContext& ctx, const MeshData& water, std::span<const WaterSurface> surfaces);
 
     // Erwartet gesetzte SceneConstants. Wasser ist durchsichtig und kommt nach allem Undurchsichtigen.
     void recordWater(VkCommandBuffer cmd) const;    // Set 1 (SceneCopy) muss gebunden sein
 
-    // Liegt das Wasser im Sichtkegel? Sonst kann der Renderer sich die Szenenkopie für die Spiegelung sparen.
+    // Liegt ein Gewässer im Sichtkegel? Sonst kann der Renderer sich die Szenenkopie für die Spiegelung sparen.
     bool waterVisible(const Frustum& frustum) const;
-    // Umschließende Kugel des Wassers (Radius 0 = kein Wasser), z. B. für die Reflection Probe
-    Vec3  waterCenter() const { return waterCenter_; }
-    float waterRadius() const { return waterRadius_; }
+    // Ebenes Gewässer für die planare Spiegelung: das sichtbare, das im Bild am größten erscheint (Radius durch
+    // Abstand); nullptr = keins im Bild
+    const WaterSurface* mirrorSurface(const Frustum& frustum, const Vec3& camera) const;
+    // Der Teich am Start (Reflection Probe, nasser Uferstreifen); Radius 0 = keiner
+    WaterSurface pond() const { return surfaces_.empty() ? WaterSurface{} : surfaces_.front(); }
 
     // Jedes Frame neu erzeugte Spielerfiguren in Weltkoordinaten (Material im Rotkanal, siehe character.frag):
     // einmal pro Frame hochladen, dann beliebig oft zeichnen – fürs Bild bzw. (shadow) ins Tiefenbild der Sonne,
@@ -62,8 +68,7 @@ private:
 
     GpuMesh water_;
     GpuMesh props_;
-    Vec3    waterCenter_;     // umschließende Kugel des Wasser-Meshes (m)
-    float   waterRadius_ = 0; // 0 = kein Wasser
+    std::vector<WaterSurface> surfaces_; // je Gewässer Kugel und Spiegel
 
     DynamicBuffer dynamicVertices_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
     DynamicBuffer dynamicIndices_{VK_BUFFER_USAGE_INDEX_BUFFER_BIT};

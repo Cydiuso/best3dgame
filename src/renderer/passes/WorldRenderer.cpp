@@ -126,26 +126,32 @@ void WorldRenderer::destroyMeshes(VkDevice device) {
     destroyMesh(device, props_);
 }
 
-void WorldRenderer::upload(const VulkanContext& ctx, const MeshData& water) {
+void WorldRenderer::upload(const VulkanContext& ctx, const MeshData& water, std::span<const WaterSurface> surfaces) {
     vkDeviceWaitIdle(ctx.device());
     destroyMesh(ctx.device(), water_);
     water_ = uploadMesh(ctx, water);
-
-    // Umschließende Kugel: Mitte der Box um alle Punkte, Radius bis zum fernsten Punkt
-    waterRadius_ = 0;
-    if (water.vertices.empty()) return;
-    Vec3 lo = water.vertices[0].position, hi = lo;
-    for (const Vertex& v : water.vertices) {
-        lo = {std::min(lo.x, v.position.x), std::min(lo.y, v.position.y), std::min(lo.z, v.position.z)};
-        hi = {std::max(hi.x, v.position.x), std::max(hi.y, v.position.y), std::max(hi.z, v.position.z)};
-    }
-    waterCenter_ = (lo + hi) * 0.5f;
-    for (const Vertex& v : water.vertices) waterRadius_ = std::max(waterRadius_, length(v.position - waterCenter_));
-    waterRadius_ += 0.5f; // Wellen ragen etwas über die Fläche
+    surfaces_.assign(surfaces.begin(), surfaces.end());
 }
 
 bool WorldRenderer::waterVisible(const Frustum& frustum) const {
-    return waterRadius_ > 0 && frustum.sphereVisible(waterCenter_, waterRadius_);
+    for (const WaterSurface& s : surfaces_)
+        if (s.radius > 0 && frustum.sphereVisible(s.center, s.radius)) return true;
+    return false;
+}
+
+const WaterSurface* WorldRenderer::mirrorSurface(const Frustum& frustum, const Vec3& camera) const {
+    const WaterSurface* best = nullptr;
+    float bestSize = 0;
+    for (const WaterSurface& s : surfaces_) {
+        if (!s.flat || s.radius <= 0 || !frustum.sphereVisible(s.center, s.radius)) continue;
+        // Wie groß es im Bild erscheint (grob): Radius durch Abstand zur nächsten Stelle der Kugel
+        const float size = s.radius / std::max(length(s.center - camera) - s.radius, 1.0f);
+        if (size > bestSize) {
+            bestSize = size;
+            best = &s;
+        }
+    }
+    return best;
 }
 
 void WorldRenderer::recordWater(VkCommandBuffer cmd) const {

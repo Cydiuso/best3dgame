@@ -8,7 +8,7 @@
 #include "waterwaves.glsl"
 
 layout(location = 0) in vec3 vWorld;
-layout(location = 1) in vec3 vNormal;
+layout(location = 1) in vec3 vNormal; // xz = Strömung (m/s, nur Flüsse), y = Höhe des Spiegels ohne Wellen (m)
 layout(location = 2) in vec3 vColor; // r = Wassertiefe 0 (Ufer) .. 1 (tief), gb = Ort relativ zur Teichmitte (m)
 
 layout(location = 0) out vec4 outColor;
@@ -228,18 +228,31 @@ float waveHeight(vec2 p, float t, float footprint, vec2 wind) {
          + valueNoise(p * 5.1 - w3 * (t * 0.45) + 29.0) * 0.15 * keep.z;
 }
 
+// Kräuseln auf fließendem Wasser: das Muster treibt mit der Strömung (flow, m/s). Nur verschieben ginge nicht – wo
+// die Strömung sich ändert (Biegungen), zöge sich das Muster mit der Zeit immer länger. Daher zwei Phasen, die je
+// 4 s mitschwimmen und abwechselnd unsichtbar zurückspringen (Flow-Map, wie bei Valve/Vlachos)
+float flowHeight(vec2 p, float t, float footprint, vec2 wind, vec2 flow) {
+    if (dot(flow, flow) < 1e-4) return waveHeight(p, t, footprint, wind);
+    const float kPeriod = 4.0; // s
+    float a = fract(t / kPeriod), b = fract(t / kPeriod + 0.5);
+    float blend = abs(a * 2.0 - 1.0); // 1, wenn a gerade zurückspringt: dann zählt b
+    return mix(waveHeight(p - flow * (a * kPeriod), t, footprint, wind),
+               waveHeight(p - flow * (b * kPeriod) + 17.0, t, footprint, wind), blend);
+}
+
 void main() {
     float t = scene.cameraPosTime.w;
     vec2 p = vWorld.xz;
+    vec2 flow = vNormal.xz;
 
     // Normale aus dem Gefälle: feines Kräuseln (immer etwas, bei Wind schwächer gegen die Windwellen) und Windwellen
     // Breite eines Pixels auf dem Wasser (m), die gröbere Richtung: flach angeschaut ist sie in der Tiefe lang
     float footprint = max(length(dFdx(vWorld)), length(dFdy(vWorld)));
     const float e = 0.05;
     vec2 windHere = windDir(p);
-    float h0 = waveHeight(p, t, footprint, windHere);
-    float hx = waveHeight(p + vec2(e, 0.0), t, footprint, windHere);
-    float hz = waveHeight(p + vec2(0.0, e), t, footprint, windHere);
+    float h0 = flowHeight(p, t, footprint, windHere, flow);
+    float hx = flowHeight(p + vec2(e, 0.0), t, footprint, windHere, flow);
+    float hz = flowHeight(p + vec2(0.0, e), t, footprint, windHere, flow);
     // Windwellen (waterwaves.glsl): alle Züge, auch die kurzen, die das Gitter in water.vert nicht heben kann. p ist
     // schon verschoben; die Phasen aus der Lage vor dem Verschieben, wie im Vertex-Shader
     float local = windLocal(p);
@@ -251,6 +264,7 @@ void main() {
     // Flaute: fast glatt (Spiegel), Brise: Kräuseln wie früher, starker Wind: die Windwellen übernehmen
     // (insgesamt ein Viertel schwächer als zuvor: ruhiger Teich)
     float ripple = 0.225 * mix(0.3, 1.0, smoothstep(0.0, 0.3, local)) * (1.0 + 0.4 * smoothstep(0.3, 1.2, local));
+    ripple *= 1.0 + 0.5 * length(flow); // fließendes Wasser ist unruhiger, auch ohne Wind
     // In der Ferne die Normale etwas glätten: ein Pixel deckt dort viele Wellen ab. Ganz ohne zeigen bei flachem Blick
     // einzelne zur Kamera geneigte Wellenflanken dunkles Wasser statt Spiegelung (Flecken); zu viel macht einen Spiegel
     float distant = smoothstep(0.01, 0.08, footprint);
@@ -295,9 +309,9 @@ void main() {
     // breit – die feinen fallen dann heraus). Die feinen Details zeigen sich im Licht und im Fresnel, verbiegen aber das
     // Spiegelbild nicht: sonst schlängelten sich Stämme im Wasser statt ruhig verzerrt zu werden
     float coarse = max(footprint, 0.15);
-    float g0 = waveHeight(p, t, coarse, windHere);
-    float gx = waveHeight(p + vec2(0.1, 0.0), t, coarse, windHere);
-    float gz = waveHeight(p + vec2(0.0, 0.1), t, coarse, windHere);
+    float g0 = flowHeight(p, t, coarse, windHere, flow);
+    float gx = flowHeight(p + vec2(0.1, 0.0), t, coarse, windHere, flow);
+    float gz = flowHeight(p + vec2(0.0, 0.1), t, coarse, windHere, flow);
     vec2 coarseWave = waterWaves(p, vColor.gb, t, 0.0, coarse).grad * mix(0.35, 1.0, deep) * 0.3;
     vec3 nMirror = normalize(vec3(-(gx - g0) / 0.1 * ripple - coarseWave.x, 1.0, -(gz - g0) / 0.1 * ripple - coarseWave.y));
     vec3 tilted = mix(vec3(0.0, 1.0, 0.0), nMirror, tilt * 1.5);
@@ -318,7 +332,8 @@ void main() {
     // Mittelung des Spiegelbilds: nah keine, fern bis ~3 Pixel (das gespiegelte Bild ist flach angeschaut gestaucht)
     float blur = 3.0 * smoothstep(0.02, 0.12, footprint);
     // Planare Spiegelung, wenn in diesem Frame gezeichnet: exakt, keine Lücken (zählt als sicherer Treffer)
-    bool planar = level > 1.5 && light.mirror.y > 0.5;
+    // Nur das Gewässer, auf dessen Höhe die Spiegelebene liegt (andere Seen, Flüsse: SSR und Probe)
+    bool planar = level > 1.5 && light.mirror.y > 0.5 && abs(vNormal.y - light.mirror.x) < 0.05 && dot(flow, flow) < 1e-4;
     vec4 hit = vec4(0.0);
     vec3 surroundings;
     if (planar) {

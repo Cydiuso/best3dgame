@@ -18,6 +18,11 @@ constexpr float kBodyHeight  = 1.8f;   // m, für Überschneidung mit anderen Fi
 constexpr float kStepUp      = 0.4f;   // m: so hohe Stämme werden einfach überstiegen (dickere: springen)
 constexpr float kSteepNormalY = 0.74f; // Normale flacher als das (Hang steiler als ~42°): nicht begehbar
 constexpr float kSlideSpeed  = 4.0f;   // m/s, so schnell rutscht man auf sehr steilem Hang hinab
+// Schwimmen: ab Brusttiefe (Anteil der Augenhöhe) treibt die Figur an der Oberfläche, Füße so tief darunter
+constexpr float kSwimDepthOfEye = 0.75f;
+constexpr float kSwimSpeed      = 2.2f;  // m/s; schnell schwimmen (Shift) kostet Ausdauer wie Sprinten
+constexpr float kSwimFastSpeed  = 3.6f;  // m/s
+constexpr float kFloatRate      = 6.0f;  // 1/s: so schnell gleicht sich die Höhe dem Wasserspiegel an
 
 // Steile Hänge kommt man nicht hinauf: vom Schritt (mx, mz in m) fällt der Anteil bergauf weg – entlang des Hangs
 // und bergab geht es weiter. Wer auf so einem Hang steht, rutscht langsam hinab (je steiler, desto schneller).
@@ -111,10 +116,23 @@ PlayerState spawnPlayerState(const World& world, float x, float z, float yaw, fl
     return s;
 }
 
+static float swimFeetHeight(const World& world, Race race, float x, float z) { // Füße beim Schwimmen (m)
+    const float level = world.terrain().waterLevelAt(x, z);
+    return level == WaterSystem::kNoWater ? WaterSystem::kNoWater : level - kSwimDepthOfEye * raceDef(race).eyeHeight;
+}
+
+bool isSwimming(const PlayerState& s, const World& world, Race race) {
+    const float floatAt = swimFeetHeight(world, race, s.feet.x, s.feet.z);
+    return floatAt != WaterSystem::kNoWater && s.feet.y <= floatAt + 0.1f &&
+           floatAt > world.terrain().heightAt(s.feet.x, s.feet.z) + 0.05f;
+}
+
 void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race,
                     const MoveObstacles& obstacles, float dt) {
     const Terrain& terrain = world.terrain();
     const RaceDef& traits = raceDef(race);
+    // Im tiefen Wasser: schwimmen (langsam, kein Sprint, kein Sprung, kostet etwas Ausdauer)
+    const bool swimming = isSwimming(s, world, race);
 
     // Blickrichtung kommt fertig vom Client (Maus wird dort pro Bild ausgewertet)
     s.yaw = std::isfinite(cmd.yaw) ? std::remainder(cmd.yaw, 2.0f * kPi) : s.yaw;
@@ -125,14 +143,18 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     float right = axis(cmd.buttons, kButtonRight, kButtonLeft);
 
     // Sprinten kostet Ausdauer; wer schon sprintet, darf bis 0 weiterlaufen, neu loslegen erst mit etwas Vorrat
-    const bool wantsSprint = (cmd.buttons & kButtonSprint) && (fwd != 0 || right != 0);
-    const bool alreadyFast = s.horizontalSpeed() > kWalkSpeed * traits.moveSpeed * 1.05f;
+    const bool moving = fwd != 0 || right != 0;
+    // Schwimmen: in Bewegung kommt keine Ausdauer zurück, schnelles Schwimmen (Shift) verbraucht sie wie Sprinten
+    const bool wantsSprint = (cmd.buttons & kButtonSprint) && moving;
+    const float normalSpeed = (swimming ? kSwimSpeed : kWalkSpeed) * traits.moveSpeed;
+    const bool alreadyFast = s.horizontalSpeed() > normalSpeed * 1.05f;
     const bool sprinting = wantsSprint && s.stamina > 0 && (alreadyFast || s.stamina >= kSprintStartStamina);
     if (sprinting) s.stamina = (uint16_t)std::max(0, (int)s.stamina - kSprintStaminaPerTick);
-    else s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + traits.staminaRegen);
+    else if (!(swimming && moving)) s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + traits.staminaRegen);
 
     float speed = (sprinting ? kSprintSpeed : kWalkSpeed) * traits.moveSpeed;
-    if (s.onGround && terrain.isUnderWater(s.feet.x, s.feet.z)) speed *= kWaterSlow;
+    if (swimming) speed = (sprinting ? kSwimFastSpeed : kSwimSpeed) * traits.moveSpeed;
+    else if (s.onGround && terrain.isUnderWater(s.feet.x, s.feet.z)) speed *= kWaterSlow;
     float len = std::sqrt(fwd * fwd + right * right);
     if (len > 0) {
         fwd = fwd / len * speed;
@@ -148,13 +170,24 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     float sy = std::sin(s.yaw), cy = std::cos(s.yaw);
     float mx = (sy * s.velForward + cy * s.velRight) * dt;
     float mz = (-cy * s.velForward + sy * s.velRight) * dt;
-    if (s.onGround) limitSlope(terrain, s.feet, mx, mz, dt);
+    if (s.onGround || swimming) limitSlope(terrain, s.feet, mx, mz, dt); // auch nicht aus dem Wasser eine Wand hinauf
     s.feet.x += mx;
     s.feet.z += mz;
     world.resolveCollision(s.feet, kRadius);
     resolveObstacles(s.feet, obstacles);
     s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);
     s.feet.z = std::clamp(s.feet.z, -World::kPlayerLimit, World::kPlayerLimit);
+
+    // Schwimmen: an der Oberfläche treiben (Spiegel an der neuen Stelle – Flüsse fallen ab); wird es flacher, steht
+    // man wieder (der Grund hebt die Füße). onGround bleibt wahr: Animation und Ton wie beim Gehen, kein Fallen
+    if (swimming) {
+        const float floatAt = swimFeetHeight(world, race, s.feet.x, s.feet.z);
+        if (floatAt != WaterSystem::kNoWater) s.feet.y += (floatAt - s.feet.y) * (1.0f - std::exp(-kFloatRate * dt));
+        s.velY = 0;
+        s.onGround = true;
+        s.feet.y = std::max(s.feet.y, groundHeight(terrain, s.feet, obstacles));
+        return;
+    }
 
     // Springen und Schwerkraft
     if (s.onGround && (cmd.buttons & kButtonJump) && s.stamina >= kJumpStamina) {

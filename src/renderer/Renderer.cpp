@@ -244,12 +244,13 @@ void Renderer::writeLight(const FrameData& frame, const Environment& env, const 
     d.windGust[0] = env.windGustZ;
     d.windGust[1] = env.groundFog;
     // Teich: für den nassen Uferstreifen im Gelände (terrain.frag)
-    d.pond[0] = world_.waterCenter().x;
-    d.pond[1] = world_.waterCenter().y;
-    d.pond[2] = world_.waterCenter().z;
-    d.pond[3] = world_.waterRadius();
+    const WaterSurface pond = world_.pond();
+    d.pond[0] = pond.center.x;
+    d.pond[1] = pond.center.y;
+    d.pond[2] = pond.center.z;
+    d.pond[3] = pond.radius;
     d.debug[0] = (float)waterView_;
-    d.mirror[0] = world_.waterCenter().y; // eine Spiegelebene je Frame: der Wasserspiegel des Teichs
+    d.mirror[0] = mirrorLevel_; // eine Spiegelebene je Frame: der Spiegel des wichtigsten ebenen Gewässers im Bild
     d.mirror[1] = mirrorThisFrame_ ? 1.0f : 0.0f;
     // Gras weicht Figuren aus: Punkte und ihr Rechteck (grass.vert rechnet nur darin, sonst kostet es nichts)
     d.grassBendArea[0] = d.grassBendArea[1] = 1e9f;
@@ -441,13 +442,14 @@ void Renderer::destroy() {
     ctx_.destroy();
 }
 
-void Renderer::uploadWorld(const TerrainData& terrain, const MeshData& terrainShadowMesh, const MeshData& water) {
-    world_.upload(ctx_, water); // wartet auf die GPU – danach darf die Probe ihre Daten ändern
+void Renderer::uploadWorld(const TerrainData& terrain, const MeshData& terrainShadowMesh, const MeshData& water,
+                           std::span<const WaterSurface> waterSurfaces) {
+    world_.upload(ctx_, water, waterSurfaces); // wartet auf die GPU – danach darf die Probe ihre Daten ändern
     terrain_.upload(ctx_, terrain);
-    // Aufnahmepunkt 2 m über der Wassermitte (etwa Augenhöhe am Ufer); die Kugel für die Parallaxe reicht bis
-    // knapp hinter die Uferbäume
-    if (world_.waterRadius() > 0)
-        probe_.place(world_.waterCenter() + Vec3{0, 2.0f, 0}, world_.waterRadius() + 10.0f);
+    // Aufnahmepunkt 2 m über der Mitte des Teichs (etwa Augenhöhe am Ufer); die Kugel für die Parallaxe reicht bis
+    // knapp hinter die Uferbäume. Seen und Flüsse nutzen dieselbe Probe als Rückfall (Himmel und ungefähre Umgebung)
+    if (const WaterSurface pond = world_.pond(); pond.radius > 0)
+        probe_.place(pond.center + Vec3{0, 2.0f, 0}, pond.radius + 10.0f);
     if (ctx_.rayQuerySupported()) shadow_.setTerrain(ctx_, terrainShadowMesh);
 }
 
@@ -1196,7 +1198,7 @@ void Renderer::recordMirror(VkCommandBuffer cmd, const FrameData& frame, const S
 
     // Gleiche Konstanten wie das Hauptbild, aus der gespiegelten Kamera; -2 schaltet das Abschneiden unter der
     // Wasserfläche ein (mirrorclip.glsl). Nebel nach dem Abstand zur Spiegelkamera = Länge des gespiegelten Wegs
-    const Camera camera = PlanarReflection::mirrorCamera(frame.camera, world_.waterCenter().y);
+    const Camera camera = PlanarReflection::mirrorCamera(frame.camera, mirrorLevel_);
     SceneConstants scene = mainScene;
     scene.viewProj = camera.projection(swapchain_.aspectRatio()) * camera.view();
     toArray(camera.position, mainScene.cameraPosTime[3], scene.cameraPosTime);
@@ -1282,8 +1284,12 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     treeMotions_.set(trees_.treeCount(), frame.treeMotions);
     trees_.prepareFar(ctx_, frameIndex_, treeMotions_);
     // Planare Spiegelung: Stufe "hoch", nur wenn das Wasser im Bild ist (sonst kostet sie nichts)
-    mirrorThisFrame_ = !studio && reflections_ == Reflections::High && world_.waterRadius() > 0.0f &&
-                       world_.waterVisible(Frustum(scene.viewProj));
+    // – auf das ebene Gewässer, das im Bild am größten ist (Flüsse fallen ab: dort SSR und Probe)
+    const WaterSurface* mirror = studio || reflections_ != Reflections::High
+                                     ? nullptr
+                                     : world_.mirrorSurface(Frustum(scene.viewProj), frame.camera.position);
+    mirrorThisFrame_ = mirror != nullptr;
+    if (mirror) mirrorLevel_ = mirror->level;
     writeLight(frame, env, scene.viewProj, clouds, shafts);
     // Punktlichter den Clustern der Kamera zuordnen (CPU, direkt in den Puffer dieses Frames)
     clusters_->build(frame.camera, swapchain_.aspectRatio(), frame.studioBackground ? std::span<const PointLight>{}

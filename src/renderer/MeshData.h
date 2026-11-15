@@ -34,3 +34,14 @@ inline void appendMesh(MeshData& dst, const MeshData& src) {
     dst.indices.reserve(dst.indices.size() + src.indices.size());
     for (uint32_t i : src.indices) dst.indices.push_back(base + i);
 }
+
+// Ein Gewässer im Wasser-Mesh (Terrain::buildWaterMesh): umschließende Kugel und Wasserspiegel. Der Renderer zeichnet
+// Spiegelung und Lichtbrechung nur, wenn eins davon im Bild ist, und legt die planare Spiegelung auf den wichtigsten
+// ebenen (flat) – Flüsse fallen ab und spiegeln sich über SSR und Probe. Das erste ist immer der Teich am Start.
+struct WaterSurface {
+    Vec3  center;
+    float radius = 0; // m, 0 = keins
+    float level = 0;  // Wasserspiegel (m); bei Flüssen der höchste
+    bool  flat = true;
+};
+

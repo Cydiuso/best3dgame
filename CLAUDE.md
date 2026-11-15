@@ -97,6 +97,10 @@ $B/best3dgame --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --a
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --frames 400 --menu --ui "click Einzelspieler; click Neue Welt ...; click Name; \
   type Bergsee; next Berge; next Wasser; click Erstellen und spielen"
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --frames 60 --world Bergsee --key 0123456789abcdef0123456789abcdef
+# Gewässer: die Ausgabe beim Laden nennt jeden See und Fluss mit Lage ("See bei (454, -614), Radius 214 m ...") – damit
+# --cam/--pos gezielt setzen. Testwelt mit Seen, Flüssen, Bergen: world.txt von Hand ("seed=1337", "lakes=3",
+# "rivers=3", "valleyMountains=2") in $XDG_DATA_HOME/best3dgame/worlds/NAME/. Ohne --screenshot laufen Frames in
+# Echtzeit (Wege mit --walk dann kürzer) – Bewegung immer mit --screenshot messen
 # Gehostetes Spiel (Server im Spiel), Welt in einen Testordner statt ins Benutzerverzeichnis:
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --host --frames 1500 &
 $B/best3dgame --connect 127.0.0.1 --bot --frames 500
@@ -140,14 +144,20 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                Fallphysik fallTilt, liegende Stämme -> MoveObstacles für simulatePlayer),
                Heightmap (Tal ±1 km mit Bergen bis 8 km: Formel aus Grat- und erodiertem Rauschen, beim Laden in ein
                8-m-Gitter gerechnet; der Kern bis 250 m ist unverändert das alte Gelände mit Teich),
-               WorldSettings (Welteinstellungen beim Anlegen: Berge, Wasser/Teichgröße, Wald, Wetterart je Stufe 0..3,
+               Water (WaterSystem: Seen und Flüsse aus Seed + Einstellungen, graben sich ins Gelände – carve in
+               Terrain::heightAt, Abfragen über 32-m-Raster; Terrain::waterLevelAt/shoreDistance gelten auch für den
+               Teich; Flüsse mit fallendem Spiegel, Bett und Böschung; Wassernetz aller Gewässer + WaterSurface je
+               Gewässer in Terrain::buildWaterMesh, Strömung in der Vertex-Normale -> water.frag Flow-Map),
+               WorldSettings (Welteinstellungen beim Anlegen: Berge, Berge im Tal (Heightmap-Massive), Seen, Flüsse,
+               Wald, Wetterart je Stufe 0..3,
                Tages-/Nachtlänge in Minuten 5..720; Standard = bisherige Welt; in world.txt, im Welcome an die Clients; die Uhr trägt
                Wetterart und Längen im Snapshot mit),
                DayCycle (WorldClock: Tageszeit, Mondphase, feste Bewölkung/Windstärke; führt der Server; Wetter aus der
                Serverzeit), Wind (Stärke, Richtung, Böenmuster aus Serverzeit + Seed; Wolkenverschiebung führt der Server in der Uhr; windGust gleich
                in common.glsl – tree.vert/grass.vert, water.vert/water.frag (waterwaves.glsl), Ambience,
                GameAudio und Wolken nutzen denselben Wind)
-               Spieler bleiben in ±1200 m (World::kPlayerLimit); Hänge über ~42° sind nicht begehbar (PlayerMovement)
+               Spieler bleiben in ±1200 m (World::kPlayerLimit); Hänge über ~42° sind nicht begehbar (PlayerMovement);
+               ab Brusttiefe schwimmt man (isSwimming, aus Lage + Welt – kein Netzfeld; onGround bleibt wahr)
 src/rules/     PlayerMovement (deterministische Bewegung inkl. Ausdauer), Combat (Leben, Schaden, Angriffstempo –
                entscheidet der Server), Equipment (Gegenstände), Faction (Fraktionen, Lager),
                Race (Mensch/Elf/Orc/Moosling: Werte und Augenhöhe in RaceDef, Aussehen in PlayerModel.cpp,

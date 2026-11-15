@@ -52,7 +52,9 @@ public:
     TerrainData buildRenderData(const OcclusionMap& occlusion) const;
     // Grobes Mesh des Tals für die Raytracing-Schattenszene (Hügel werfen Schatten)
     MeshData buildShadowMesh() const;
-    MeshData buildWaterMesh() const;
+    // Wasser aller Gewässer in einem Mesh (Teich, Seen, Flüsse); surfaces bekommt je Gewässer Kugel und Spiegel,
+    // der Teich zuerst
+    MeshData buildWaterMesh(std::vector<WaterSurface>& surfaces) const;
 
 private:
     float baseHeight(float x, float z) const; // Hügel ohne Teich und Berge

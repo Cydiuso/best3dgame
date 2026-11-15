@@ -450,8 +450,17 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     ambience_.reset(*world_, heights);
     treeFx_.reset(*world_, std::move(heights));
     combatFx_.reset(*world_);
-    MeshData water = world_->buildWaterMesh();
-    renderer_.uploadWorld(terrain, terrainShadow, water);
+    std::vector<WaterSurface> waterSurfaces;
+    MeshData water = world_->buildWaterMesh(waterSurfaces);
+    // Gewässer mit Lage (für Tests: --cam gezielt dorthin)
+    for (const Lake& l : world_->terrain().water().lakes())
+        logInfo("See bei ({:.0f}, {:.0f}), Radius {:.0f} m, Spiegel {:.1f} m, Tiefe {:.0f} m", l.x, l.z, l.radius, l.level,
+                l.depth);
+    for (const River& r : world_->terrain().water().rivers())
+        logInfo("Fluss {:.0f} m breit von ({:.0f}, {:.0f}) nach ({:.0f}, {:.0f}), {} Knoten", r.nodes.back().width,
+                r.nodes.front().x, r.nodes.front().z, r.nodes.back().x, r.nodes.back().z, r.nodes.size());
+    if (waterSurfaces.size() > 1) logInfo("Wasser: {} Dreiecke", water.triangleCount());
+    renderer_.uploadWorld(terrain, terrainShadow, water, waterSurfaces);
     renderer_.uploadTrees(trees);
     const MeshData props = buildProps(*world_, seed);
     renderer_.uploadProps(props);
@@ -873,7 +882,10 @@ void Game::updatePlaying(float dt, double now) {
     remotes_.update(dt);
 
     // Ton: Schritte (eigene und andere), Hiebe der anderen
-    audio_.trackOwn(player_.state(), !ownDead(), dt);
+    // Schwimmend keine Schritte (onGround bleibt im Wasser wahr: Animation wie beim Gehen)
+    PlayerState heard = player_.state();
+    if (world_ && isSwimming(heard, *world_, player_.race())) heard.onGround = false;
+    audio_.trackOwn(heard, !ownDead(), dt);
     audio_.trackOthers(remotes_.shown(), *world_, dt);
     for (const RemotePlayers::Swing& swing : remotes_.takeSwings())
         if (const RemotePlayers::Shown* p = remotes_.find(swing.id))
