@@ -42,6 +42,9 @@ public:
     void init(const VulkanContext& ctx); // Bodentexturen backen, Descriptor-Set-Layout (Set 2: Gitter, Texturen)
     void destroy(VkDevice device);
     VkDescriptorSetLayout setLayout() const { return setLayout_; }
+    // Set 2 mit den Gittern (auch für die Gelände-Schattenkarte); VK_NULL_HANDLE, solange kein Gelände geladen ist
+    VkDescriptorSet descriptorSet() const { return data_[0].buffer ? set_ : VK_NULL_HANDLE; }
+    float           maxHeight() const; // höchster Punkt des Geländes (m)
 
     void createPipelines(VkDevice device, VkPipelineLayout layout, const TargetFormat& target);
     void destroyPipelines(VkDevice device);

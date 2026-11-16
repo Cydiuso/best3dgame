@@ -246,3 +246,9 @@ void TerrainRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, VkPi
     vkCmdBindIndexBuffer(cmd, patchIndices_.buffer, 0, VK_INDEX_TYPE_UINT32);
     vkCmdDrawIndexed(cmd, patchIndexCount_, (uint32_t)nodes_.size(), 0, 0, 0);
 }
+
+float TerrainRenderer::maxHeight() const {
+    float top = 0.0f;
+    for (const Range& r : minMax_.back()) top = std::max(top, r.hi);
+    return top;
+}

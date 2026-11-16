@@ -86,6 +86,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     if (shadowMode_ == ShadowMode::Map) shadowMaps_.init(ctx_, depthFormat_);
     const VkDescriptorSetLayoutCreateInfo emptyInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     VK_CHECK(vkCreateDescriptorSetLayout(device, &emptyInfo, nullptr, &emptySetLayout_));
+    terrainShadow_.init(ctx_, terrain_.setLayout(), emptySetLayout_); // vor createLightResources (Set 0, Binding 2)
     casterLayout_ = createPipelineLayout(device, sizeof(SceneConstants));
     createLightResources();
     createLayouts();
@@ -293,6 +294,7 @@ void Renderer::destroy() {
         models_.destroy(device);
         sky_.destroyPipelines(device);
         shadow_.destroy(device);
+        terrainShadow_.destroy(device);
         if (shadowMaps_.image()) shadowMaps_.destroy(device);
         destroyLayouts();
         destroyLightResources();
@@ -312,6 +314,7 @@ void Renderer::uploadWorld(const TerrainData& terrain, const MeshData& terrainSh
                            std::span<const WaterSurface> waterSurfaces) {
     world_.upload(ctx_, water, waterSurfaces); // wartet auf die GPU – danach darf die Probe ihre Daten ändern
     terrain_.upload(ctx_, terrain);
+    terrainShadow_.invalidate(terrain_.maxHeight());
     // Aufnahmepunkt 2 m über der Mitte des Teichs (etwa Augenhöhe am Ufer); die Kugel für die Parallaxe reicht bis
     // knapp hinter die Uferbäume. Seen und Flüsse nutzen dieselbe Probe als Rückfall (Himmel und ungefähre Umgebung)
     if (const WaterSurface pond = world_.pond(); pond.radius > 0)

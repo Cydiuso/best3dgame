@@ -50,12 +50,14 @@ void main() {
 
     vUV = c * vec2(1.0, 1.0);
     vSpecies = species;
-    // Kronen werden von oben und von der Sonne beschienen; ohne Schatten (so weit reichen die Shadow Maps nicht)
-    vLight = ambientLight(vec3(0.0, 1.0, 0.0)) * 0.9 + kSunColor * 0.75 * max(scene.sunDir.y, 0.0);
+    // Kronen werden von oben und von der Sonne beschienen; Schatten nur der Berge (so weit reichen die Shadow Maps
+    // nicht), gefragt in halber Höhe der Krone
+    float terrainSun = terrainShade(foot + vec3(0.0, height * 0.6, 0.0));
+    vLight = ambientLight(vec3(0.0, 1.0, 0.0)) * 0.9 + kSunColor * 0.75 * max(scene.sunDir.y, 0.0) * terrainSun;
     // Gegenlicht durch die Blätter, wie leaves.frag (dort im Mittel über die Krone etwa so stark); nicht mal Grundfarbe
     float againstSun = pow(max(dot(normalize(world - scene.cameraPosTime.xyz), scene.sunDir.xyz), 0.0), 2.0);
     vec3 transColor = species >= 2 ? vec3(0.07, 0.13, 0.03) : vec3(0.17, 0.30, 0.04);
-    vTransmit = transColor * kSunColor * againstSun * 0.55;
+    vTransmit = transColor * kSunColor * againstSun * 0.55 * terrainSun;
     vAlbedo = albedo;
     vFog = fogAmount(world);
     vFogColor = fogColorToward(world - scene.cameraPosTime.xyz);

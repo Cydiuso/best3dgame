@@ -38,6 +38,7 @@ layout(set = 0, binding = 0) uniform FrameLight {
                         // y = Bildansicht (Renderer::setPostView): 1 = nur Umgebungsverdeckung
     vec4 mirror;        // planare Spiegelung: x = Höhe der Wasserfläche (m), y = 1: Spiegelbild in diesem Frame gültig
     vec4 grassBendArea; // Gras weicht aus: Rechteck um alle Punkte (min x, min z, max x, max z; m), leer = keine
+    vec4 terrainShadow; // Gelände-Schattenkarte (terrainShade): xy = Ecke (m), z = 1 / Kantenlänge (1/m), w = 1: gültig
     vec4 grassBenders[64]; // xyz Fußpunkt (m), w Stärke 0..1 (unbenutzte: 0); kMaxGrassBenders in GrassData.h
 } light;
 
@@ -57,6 +58,10 @@ layout(set = 0, binding = 1, std430) readonly buffer PointLights {
     uint clusters[kLightTilesX * kLightTilesY * kLightSlices]; // Bits 0-23 erster Index, 24-31 Anzahl
     uint indices[];
 } pointLights;
+
+// Gelände-Schattenkarte (src/renderer/lighting/TerrainShadow.h): r = Höhe, ab der die Sonne über die Berge kommt (m),
+// g = Entfernung des verdeckenden Bergs (m)
+layout(set = 0, binding = 2) uniform sampler2D uTerrainShadow;
 
 // ---------------------------------------------------------------------------
 // Rauschen
@@ -262,6 +267,22 @@ float cloudWeather(vec2 xz) {
     // Anteil c des Himmels Wolken; bei 1 geschlossen
     float lo = 0.68 - 0.4 * cover - 0.2 * smoothstep(0.7, 1.0, cover);
     return smoothstep(lo, lo + 0.12 + 0.2 * cover, n + mountains) * smoothstep(0.0, 0.08, cover);
+}
+
+// Schatten der Berge am Punkt p: 1 = frei, 0 = ein Berg steht zwischen p und Sonne (bzw. Mond). Für große Entfernungen
+// (Gebirge, Hügel ab ~12 m), die Shadow Maps und Raytracing-Szene nicht erfassen. Der Rand wird mit der Entfernung des
+// Bergs weicher (Halbschatten: die Sonnenscheibe ist ~0,5° groß, dazu die Auflösung der Karte); zum Rand der Karte hin
+// blendet er aus. sunVisibility (shadow.glsl) rechnet ihn ein.
+float terrainShade(vec3 p) {
+    vec4 area = light.terrainShadow;
+    if (area.w < 0.5) return 1.0;
+    vec2 uv = (p.xz - area.xy) * area.z;
+    float inside = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)); // Abstand zum Rand (Anteil der Karte)
+    if (inside <= 0.0) return 1.0;
+    vec2 s = textureLod(uTerrainShadow, uv, 0.0).rg;
+    float width = 2.0 + s.y * 0.012; // m: halbe Breite des Halbschattens
+    float lit = smoothstep(-width, width, p.y - s.x + 0.5);
+    return mix(1.0, lit, smoothstep(0.0, 0.04, inside));
 }
 
 // Wolkenschatten am Punkt p: 1 = frei, kleiner = eine Wolke steht zwischen p und Sonne (bzw. Mond). Weich und

@@ -36,7 +36,7 @@ set(SHADERS
   particle.vert  particle.frag
   clouds.vert    clouds.frag    cloudresolve.frag    cloudcomposite.frag
   lightshafts.frag    lightshaftmask.frag lightshaftblur.frag lightshaftcomposite.frag
-  post.vert  post.frag  bloomdown.frag  bloomup.frag  ssao.frag  ssaoblur.frag  ssaoapply.frag
+  post.vert  post.frag  bloomdown.frag  bloomup.frag  ssao.frag  ssaoblur.frag  ssaoapply.frag  terrainshadow.frag
 )
 # Diese gibt es zusätzlich mit Raytracing-Schatten (-DRAY_SHADOWS, <name>.rt.inc) und mit Shadow Maps
 # (-DMAP_SHADOWS, <name>.sm.inc)
@@ -280,6 +280,8 @@ set(SOURCES
   src/renderer/lighting/ShadowMaps.cpp
   src/renderer/lighting/ShadowMaps.h
   src/renderer/lighting/SceneCopy.cpp
+  src/renderer/lighting/TerrainShadow.cpp
+  src/renderer/lighting/TerrainShadow.h
   src/renderer/lighting/SceneCopy.h
   src/renderer/lighting/ShadowScene.cpp
   src/renderer/lighting/ShadowScene.h

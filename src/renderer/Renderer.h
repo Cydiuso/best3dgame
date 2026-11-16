@@ -31,6 +31,7 @@
 #include "renderer/LightData.h"
 #include "renderer/lighting/SceneCopy.h"
 #include "renderer/lighting/ShadowScene.h"
+#include "renderer/lighting/TerrainShadow.h"
 #include "renderer/passes/SkyRenderer.h"
 #include "renderer/vulkan/Swapchain.h"
 #include "renderer/passes/TreeRenderer.h"
@@ -273,8 +274,8 @@ private:
     VkPipelineLayout aoLayout_ = VK_NULL_HANDLE;      // wie sceneLayout_, dazu Set 2: Umgebungsverdeckung (Anwenden)
     VkPipelineLayout casterLayout_ = VK_NULL_HANDLE; // Schattenwerfer (nur Push-Constants)
     VkDescriptorSetLayout emptySetLayout_ = VK_NULL_HANDLE; // Platzhalter für Set 1 ohne Schatten
-    // Set 0 aller Welt-Shader: Licht des Frames (FrameLight in shaders/common.glsl, Binding 0) und die Punktlichter
-    // nach Clustern (PointLights, Binding 1), je Frame in Flight
+    // Set 0 aller Welt-Shader: Licht des Frames (FrameLight in shaders/common.glsl, Binding 0), die Punktlichter
+    // nach Clustern (PointLights, Binding 1) und die Gelände-Schattenkarte (Binding 2), je Frame in Flight
     VkDescriptorSetLayout lightLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      lightPool_ = VK_NULL_HANDLE;
     struct LightSlot {
@@ -283,9 +284,11 @@ private:
         GpuBuffer       points; // GpuPointLights
         void*           pointsMapped = nullptr;
         VkDescriptorSet set = VK_NULL_HANDLE;
+        VkImageView     terrainShadow = VK_NULL_HANDLE; // welche Gelände-Schattenkarte in Binding 2 steht
     };
     std::unique_ptr<LightClusters> clusters_ = std::make_unique<LightClusters>(); // ~120 KB Arbeitsspeicher
     LightSlot             lightSlots_[kFramesInFlight];
+    void bindTerrainShadow(LightSlot& slot); // aktuelle Gelände-Schattenkarte in Set 0 des Slots (falls gewechselt)
     Environment           lastLight_;      // Licht des letzten Frames (wandert es, veraltet die Probe)
     uint32_t              lightFrame_ = 0; // bei wanderndem Licht: Probe-Seiten nach und nach nachzeichnen
     Mat4                  cloudPrevViewProj_;       // Kamera des letzten Frames (Wolken-Reprojektion)
@@ -309,6 +312,7 @@ private:
     uint32_t         probeFrame_ = 0;           // zählt Frames: bei Dauer-Aktualisierung nur jedes dritte
     ShadowScene      shadow_;                       // nur mit Raytracing-fähiger GPU
     ShadowMaps       shadowMaps_;                   // erst angelegt, wenn der Modus gebraucht wird
+    TerrainShadow    terrainShadow_;                // Schatten der Berge (alle Schattenmodi außer "aus")
     ShadowMode       shadowMode_ = ShadowMode::Off;
     uint32_t         shadowFrame_ = 0;              // ferne Kaskade nur jedes zweite Frame
     bool             shadowMapsFresh_ = true;       // alle Kaskaden neu zeichnen (neuer Modus, neue Welt)

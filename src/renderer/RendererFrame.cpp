@@ -252,6 +252,10 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
                                      : world_.mirrorSurface(Frustum(scene.viewProj), frame.camera.position);
     mirrorThisFrame_ = mirror != nullptr;
     if (mirror) mirrorLevel_ = mirror->level;
+    // Gelände-Schattenkarte: bei Bedarf einen Streifen neu rechnen (vor writeLight: das trägt die fertige Karte ein)
+    // Ohne Schatten (Modus "aus") wird sie nicht gebraucht
+    if (!studio && shadowMode_ != ShadowMode::Off)
+        terrainShadow_.update(cmd, terrain_.descriptorSet(), frame.camera.position, normalize(env.sunDirection));
     writeLight(frame, env, scene.viewProj, clouds, shafts);
     // Punktlichter den Clustern der Kamera zuordnen (CPU, direkt in den Puffer dieses Frames)
     clusters_->build(frame.camera, swapchain_.aspectRatio(), frame.studioBackground ? std::span<const PointLight>{}

@@ -29,6 +29,7 @@ struct FrameLightData {
     float debug[4];         // x Wasser-Ansicht (setWaterView), y Bildansicht (setPostView)
     float mirror[4];        // planare Spiegelung: x Höhe der Wasserfläche (m), y 1 = Spiegelbild dieses Frames gültig
     float grassBendArea[4]; // Gras weicht aus: Rechteck um alle Punkte (min x, min z, max x, max z; m), leer = keine
+    float terrainShadow[4]; // Gelände-Schattenkarte: Ecke x, z (m), 1 / Kantenlänge (1/m), 1 = gültig
     float grassBenders[kMaxGrassBenders][4]; // xyz Fußpunkt (m), w Stärke 0..1
 };
 
@@ -38,19 +39,22 @@ void Renderer::createLightResources() {
     const VkDescriptorSetLayoutBinding bindings[] = {
         {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = 1, .stageFlags = stages},
         {.binding = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = 1, .stageFlags = stages},
+        {.binding = 2, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+         .stageFlags = stages},
     };
     const VkDescriptorSetLayoutCreateInfo layoutInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .bindingCount = 2,
+        .bindingCount = 3,
         .pBindings = bindings,
     };
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &lightLayout_));
     const VkDescriptorPoolSize poolSizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kFramesInFlight},
-                                              {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kFramesInFlight}};
+                                              {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kFramesInFlight},
+                                              {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kFramesInFlight}};
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .maxSets = kFramesInFlight,
-        .poolSizeCount = 2,
+        .poolSizeCount = 3,
         .pPoolSizes = poolSizes,
     };
     VK_CHECK(vkCreateDescriptorPool(device, &poolInfo, nullptr, &lightPool_));
@@ -78,6 +82,7 @@ void Renderer::createLightResources() {
              .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &pointsInfo},
         };
         vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+        bindTerrainShadow(slot);
     }
 }
 
@@ -138,6 +143,11 @@ void Renderer::writeLight(const FrameData& frame, const Environment& env, const 
     d.pond[1] = pond.center.y;
     d.pond[2] = pond.center.z;
     d.pond[3] = pond.radius;
+    // Gelände-Schattenkarte: die fertige Karte in Set 0 dieses Frames (der Slot ist frei: sein Fence ist durch) und
+    // ihre Lage; ohne Schatten (Modus "aus") und im Modellbetrachter ungültig = keine Bergschatten
+    bindTerrainShadow(lightSlots_[frameIndex_]);
+    terrainShadow_.area(d.terrainShadow);
+    if (shadowMode_ == ShadowMode::Off || frame.studioBackground) d.terrainShadow[3] = 0.0f;
     d.debug[0] = (float)waterView_;
     d.debug[1] = (float)postView_; // ssaoapply.frag: 1 = nur Umgebungsverdeckung
     d.mirror[0] = mirrorLevel_; // eine Spiegelebene je Frame: der Spiegel des wichtigsten ebenen Gewässers im Bild
@@ -163,4 +173,19 @@ void Renderer::writeLight(const FrameData& frame, const Environment& env, const 
                        length(env.ambientSky - lastLight_.ambientSky) > 1e-5f;
     if (moved && lightFrame_++ % 8 == 0) probe_.invalidateNext();
     lastLight_ = env;
+}
+
+void Renderer::bindTerrainShadow(LightSlot& slot) {
+    if (slot.terrainShadow == terrainShadow_.view()) return;
+    slot.terrainShadow = terrainShadow_.view();
+    const VkDescriptorImageInfo info{terrainShadow_.sampler(), slot.terrainShadow, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    const VkWriteDescriptorSet write{
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .dstSet = slot.set,
+        .dstBinding = 2,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        .pImageInfo = &info,
+    };
+    vkUpdateDescriptorSets(ctx_.device(), 1, &write, 0, nullptr);
 }

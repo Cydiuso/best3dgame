@@ -145,8 +145,11 @@ float sunVisibilityRaw(vec3 p, vec3 n, float tMin) { return 1.0; }
 float sunVisibilitySoftRaw(vec3 p, vec3 n, float tMin) { return sunVisibilityRaw(p, n, tMin); }
 #endif
 
-// Gemeinsame Schnittstelle: Sonne (bzw. Mond) bei p sichtbar? Schatten von Bäumen/Figuren/Gelände und von Wolken
-float sunVisibility(vec3 p, vec3 n, float tMin) { return sunVisibilityRaw(p, n, tMin) * cloudShade(p); }
-float sunVisibilitySoft(vec3 p, vec3 n, float tMin) { return sunVisibilitySoftRaw(p, n, tMin) * cloudShade(p); }
+// Gemeinsame Schnittstelle: Sonne (bzw. Mond) bei p sichtbar? Schatten von Bäumen/Figuren/Gelände in der Nähe, der
+// Berge (Gelände-Schattenkarte) und der Wolken
+float sunVisibility(vec3 p, vec3 n, float tMin) { return sunVisibilityRaw(p, n, tMin) * cloudShade(p) * terrainShade(p); }
+float sunVisibilitySoft(vec3 p, vec3 n, float tMin) {
+    return sunVisibilitySoftRaw(p, n, tMin) * cloudShade(p) * terrainShade(p);
+}
 
 #endif

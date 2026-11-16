@@ -292,6 +292,15 @@ src/renderer/  Renderer (2 Frames in Flight; aufgeteilt: Renderer.cpp Aufbau/Ein
                "Lichtstrahlen", --shafts 0|1|2): Bildraum Richtung Sonne aus Himmel x Wolken-Durchlässigkeit, auf "hoch"
                zusätzlich volumetrisch (sunVisibility je Schritt, lightshafts.frag in allen drei Schattenvarianten; aus, wenn
                eine Wolke vor der Sonne steht); festes 4x4-Muster der Schritte, im kleinen Bild geglättet (lightshaftblur.frag)
+  lighting/    TerrainShadow: Gelände-Schattenkarte (Schatten der Berge – Shadow Maps reichen ~500 m, die RT-Szene nur
+               übers Tal): 1024² RG16F über ±4 km um die Kamera, je Pixel die Höhe, ab der die Sonne über die Berge
+               kommt (terrainshadow.frag läuft mit terrainHeight Richtung Sonne), plus Entfernung des Bergs für den
+               Halbschatten; neu gerechnet in 16 Streifen über 16 Frames (ins zweite Bild, dann getauscht), wenn die
+               Sonne > 0,2° gewandert, die Kamera > 1,2 km gelaufen oder ein neues Gelände geladen ist (~0,08 ms je
+               Streifen auf einer RTX 5080). Lesen: terrainShade() in common.glsl (Set 0 Binding 2, FrameLight.terrainShadow),
+               in sunVisibility() eingerechnet – auch Lichtstrahlen, Wasser, ferne Bäume (treefar.vert, bark.frag fern);
+               im Schattenmodus "aus" nicht gerechnet. Morgens liegt so das Tal im Schatten des Grats, abends glühen
+               nur die Gipfel. Test: --welt 1137344796-201110-15-5 --cam -29.81 90 42.59 86.7 -12 --time 7.2|7.6|8.6|18.8
   lighting/    LightClusters: Punktlichter (FrameData::lights, PointLight in LightData.h) per Clustered Forward Shading –
                16 x 9 Kacheln x 24 exponentielle Tiefenscheiben (0,5–300 m), Zuordnung auf dem CPU (nach Persson/Avalanche),
                Set 0 Binding 1; Shader: pointLighting() + addLocalLight() in common.glsl (Fackelschein wird nachts nicht
