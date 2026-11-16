@@ -35,7 +35,7 @@ int billetCount(const Tree& tree) {
     return std::clamp((int)std::lround(size * 6.0f - 1.0f), 4, kMaxBillets);
 }
 
-BilletSpot billetSpot(const World& world, int tree, float fallYaw, int index) {
+BilletSpot billetSpot(const World& world, int tree, float yaw, float originX, float originZ, int index) {
     const Tree& t = world.trees()[(size_t)tree];
     const int count = billetCount(t);
     // Gleichmäßig entlang des (liegenden) festen Stamms, etwas gestreut, zu beiden Seiten daneben
@@ -43,9 +43,22 @@ BilletSpot billetSpot(const World& world, int tree, float fallYaw, int index) {
     const float along = length * (0.12f + 0.8f * ((float)index + 0.5f + 0.6f * (hashToUnit(tree, index, 911) - 0.5f)) /
                                               (float)count);
     const float side = (index % 2 == 0 ? 1.0f : -1.0f) * (0.5f + 0.9f * hashToUnit(tree, index, 912));
-    const Vec3 dir{std::sin(fallYaw), 0, -std::cos(fallYaw)}, across{std::cos(fallYaw), 0, std::sin(fallYaw)};
-    const float x = t.x + dir.x * along + across.x * side, z = t.z + dir.z * along + across.z * side;
-    return {{x, world.terrain().heightAt(x, z), z}, fallYaw + (hashToUnit(tree, index, 913) - 0.5f) * 2.4f};
+    const Vec3 dir{std::sin(yaw), 0, -std::cos(yaw)}, across{std::cos(yaw), 0, std::sin(yaw)};
+    const float x = originX + dir.x * along + across.x * side, z = originZ + dir.z * along + across.z * side;
+    return {{x, world.terrain().heightAt(x, z), z}, yaw + (hashToUnit(tree, index, 913) - 0.5f) * 2.4f};
+}
+
+LogShape logShape(const Tree& t) {
+    const float bottom = t.trunkRadius * 0.95f;
+    return {kLogLength * treeHeight(t), bottom, std::max(bottom * 0.4f, 0.05f)};
+}
+
+Vec3 logPivot(const Tree& t) { return {t.x, t.y + kStumpHeight * t.scale, t.z}; }
+
+Quat tiltTurn(float tilt, float yaw) {
+    if (tilt == 0.0f) return {};
+    const Vec3 dir{std::sin(yaw), 0, -std::cos(yaw)};
+    return quatFromAxisAngle(Vec3{dir.z, 0, -dir.x}, tilt); // Achse = cross(oben, dir): oben kippt Richtung dir
 }
 
 float chopDistance(const Tree& tree, const Vec3& feet) {
@@ -71,24 +84,28 @@ float landingTilt(const World& world, const Tree& t, float yaw) {
     return 1.68f;
 }
 
-float fallTilt(const Tree& tree, float landing, float seconds, bool* landed) {
+float fallTilt(const Tree& tree, float landing, float seconds, bool* landed, float* speedOut, bool* impact) {
     // Starrer Stab, der um seinen Fuß kippt: θ'' = 3g / (2L) · sin θ. Fester Zeitschritt ab dem Fällen, damit
     // jeder, der dieselbe Zeit einsetzt, genau dieselbe Neigung bekommt.
     const float L = std::max(treeHeight(tree), 2.0f);
     float tilt = 0.02f, speed = 0.08f;
     int bounces = 0;
+    if (impact) *impact = false;
     for (float t = 0; t < seconds; t += kFallStep) {
         speed += 1.5f * kGravity / L * std::sin(std::max(tilt, 0.01f)) * kFallStep;
         tilt += speed * kFallStep;
         if (tilt < landing) continue;
         tilt = landing; // aufschlagen und etwas zurückfedern
+        if (impact) *impact = true;
         speed = -speed * 0.22f;
         if (++bounces >= 2 || std::abs(speed) < 0.1f) {
             if (landed) *landed = true;
+            if (speedOut) *speedOut = 0.0f;
             return landing;
         }
     }
     if (landed) *landed = false;
+    if (speedOut) *speedOut = speed;
     return tilt;
 }
 
@@ -125,18 +142,76 @@ bool Forest::hasLog(int tree, double now) const {
     if (!valid(tree)) return false;
     const Life& life = trees_[(size_t)tree];
     const double age = now - life.since;
-    return life.felled && life.hasFall && age >= life.fallSeconds && age < kLogSeconds;
+    return life.felled && life.hasFall && age >= life.impactSeconds && age < kLogSeconds;
 }
 
 bool Forest::logCapsule(const World& world, int tree, double now, LogCollider& out) const {
     if (!hasLog(tree, now)) return false;
     const Life& life = trees_[(size_t)tree];
     const Tree& t = world.trees()[(size_t)tree];
-    const Vec3 pivot{t.x, t.y + kStumpHeight * t.scale, t.z};
-    const Vec3 dir = Vec3{std::sin(life.fallYaw), 0, -std::cos(life.fallYaw)} * std::sin(life.landing) +
-                     Vec3{0, std::cos(life.landing), 0};
-    out = {pivot + dir * 0.1f, pivot + dir * (kLogLength * treeHeight(t)), t.trunkRadius * kLogRadius};
+    // Frei: wo die Physik ihn hat; sonst (Client, bevor die erste Lage ankommt) am Landewinkel
+    const LogPose pose = life.hasPose ? life.pose : LogPose{logPivot(t), tiltTurn(life.landing, life.fallYaw)};
+    const Vec3 axis = rotate(pose.turn, {0, 1, 0});
+    out = {pose.base + axis * 0.1f, pose.base + axis * (kLogLength * treeHeight(t)), t.trunkRadius * kLogRadius};
     return true;
+}
+
+LogPose Forest::curvePose(const World& world, int tree, double now) const {
+    if (!valid(tree)) return {};
+    const Life& life = trees_[(size_t)tree];
+    const Tree& t = world.trees()[(size_t)tree];
+    return {logPivot(t), tiltTurn(fallTilt(t, life.landing, (float)(now - life.since)), life.fallYaw)};
+}
+
+bool Forest::logPose(int tree, LogPose& out) const {
+    if (!valid(tree) || !trees_[(size_t)tree].hasPose) return false;
+    out = trees_[(size_t)tree].pose;
+    return true;
+}
+
+void Forest::setLogPose(int tree, const LogPose& pose) {
+    if (!valid(tree)) return;
+    Life& life = trees_[(size_t)tree];
+    life.pose = life.target = pose;
+    life.hasPose = true;
+}
+
+void Forest::setLogPoseTarget(const World& world, int tree, const LogPose& pose, double now) {
+    if (!valid(tree) || !trees_[(size_t)tree].felled || !trees_[(size_t)tree].hasFall) return;
+    Life& life = trees_[(size_t)tree];
+    // Erste Lage: von dort, wo die Fallkurve den Stamm gerade zeigt, hingleiten (kein Sprung)
+    if (!life.hasPose) life.pose = curvePose(world, tree, now);
+    life.target = pose;
+    life.hasPose = true;
+}
+
+void Forest::approachLogPoses(float dt) {
+    // Etwa 1/12 s hinter dem Server her: weich genug für 20 Pakete/s, ohne merklich nachzuhinken
+    const float k = 1.0f - std::exp(-dt * 12.0f);
+    for (Life& life : trees_) {
+        if (!life.hasPose) continue;
+        life.pose.base = life.pose.base + (life.target.base - life.pose.base) * k;
+        life.pose.turn = nlerp(life.pose.turn, life.target.turn, k);
+    }
+}
+
+void Forest::lyingLogs(double now, std::vector<uint16_t>& out) const {
+    out.clear();
+    for (size_t i = 0; i < trees_.size(); ++i)
+        if (hasLog((int)i, now)) out.push_back((uint16_t)i);
+}
+
+Vec3 Forest::billetOrigin(const World& world, int tree) const {
+    const Life& life = trees_[(size_t)tree];
+    const Tree& t = world.trees()[(size_t)tree];
+    const float x = t.x + life.billetDX, z = t.z + life.billetDZ;
+    return {x, world.terrain().heightAt(x, z), z};
+}
+
+BilletSpot Forest::billetSpotOf(const World& world, int tree, int index) const {
+    const Life& life = trees_[(size_t)tree];
+    const Tree& t = world.trees()[(size_t)tree];
+    return billetSpot(world, tree, life.billetYaw, t.x + life.billetDX, t.z + life.billetDZ, index);
 }
 
 int Forest::findLog(const World& world, const Vec3& feet, float yaw, double now) const {
@@ -181,7 +256,16 @@ bool Forest::chopLog(const World& world, int tree, double now) {
     Life& life = trees_[(size_t)tree];
     ++revision_;
     if (++life.logChops < kLogChops) return false;
+    // Scheite dort, wo der Stamm jetzt liegt (er kann weggerollt sein): unteres Ende und waagrechte Richtung
+    LogCollider log;
+    logCapsule(world, tree, now, log);
+    const Tree& t = world.trees()[(size_t)tree];
+    life.billetYaw = fallYawFromByte(fallYawToByte(std::atan2(log.b.x - log.a.x, -(log.b.z - log.a.z))));
+    // Wie im Netz gerundet (BilletPile::dx, dz), damit Server und Clients die Scheite an derselben Stelle haben
+    life.billetDX = std::round((log.a.x - t.x) / kBilletOriginStep) * kBilletOriginStep;
+    life.billetDZ = std::round((log.a.z - t.z) / kBilletOriginStep) * kBilletOriginStep;
     life.hasFall = false; // zerhackt: kein liegender Stamm mehr, der Stumpf bleibt bis zum Nachwachsen
+    life.hasPose = false;
     life.logChops = 0;
     life.billets = (uint8_t)((1u << billetCount(world.trees()[(size_t)tree])) - 1u);
     life.billetsSince = now;
@@ -190,8 +274,14 @@ bool Forest::chopLog(const World& world, int tree, double now) {
 
 void Forest::piles(std::vector<BilletPile>& out) const {
     out.clear();
-    for (size_t i = 0; i < trees_.size(); ++i)
-        if (trees_[i].billets != 0) out.push_back({(uint16_t)i, fallYawToByte(trees_[i].fallYaw), trees_[i].billets});
+    for (size_t i = 0; i < trees_.size(); ++i) {
+        const Life& life = trees_[i];
+        if (life.billets == 0) continue;
+        // Ursprung gegenüber dem Fußpunkt des Baums (ohne World: aus dem gespeicherten Abstand)
+        out.push_back({(uint16_t)i, fallYawToByte(life.billetYaw), life.billets,
+                       (int16_t)std::lround(life.billetDX / kBilletOriginStep),
+                       (int16_t)std::lround(life.billetDZ / kBilletOriginStep)});
+    }
 }
 
 int Forest::findBillet(const World& world, const Vec3& feet, float yaw, int& index) const {
@@ -205,7 +295,7 @@ int Forest::findBillet(const World& world, const Vec3& feet, float yaw, int& ind
         if (std::abs(t.x - feet.x) > 20.0f || std::abs(t.z - feet.z) > 20.0f) continue; // Scheite liegen am Stamm
         for (int k = 0; k < kMaxBillets; ++k) {
             if (!(life.billets & (1u << k))) continue;
-            const BilletSpot s = billetSpot(world, (int)i, life.fallYaw, k);
+            const BilletSpot s = billetSpotOf(world, (int)i, k);
             const Vec3 to{s.pos.x - feet.x, 0, s.pos.z - feet.z};
             const float dist = length(to);
             if (dist > kBilletReach || std::abs(s.pos.y - feet.y) > 2.0f) continue;
@@ -255,12 +345,22 @@ void Forest::startFall(const World& world, int tree, float fallYaw, double since
     life.landing = landingTilt(world, t, life.fallYaw);
     life.since = since;
     life.hasFall = true;
-    // Dauer bis zum Liegen: die Fallkurve so lange abtasten, bis sie "gelandet" meldet
+    life.hasPose = false;
+    // Dauer bis zum ersten Aufschlag (ab da ist der Stamm frei) und bis die Krone liegt: die Fallkurve abtasten
     life.fallSeconds = 0;
+    life.impactSeconds = 0;
     for (bool landed = false; !landed && life.fallSeconds < 6.0f;) {
         life.fallSeconds += 0.05f;
-        fallTilt(t, life.landing, life.fallSeconds, &landed);
+        bool impact = false;
+        fallTilt(t, life.landing, life.fallSeconds, &landed, nullptr, &impact);
+        if (impact && life.impactSeconds == 0) {
+            // genauer: in 1/240 s zurück bis vor den Aufschlag
+            float s = life.fallSeconds;
+            while (s > 0 && (fallTilt(t, life.landing, s - 1.0f / 240.0f, nullptr, nullptr, &impact), impact)) s -= 1.0f / 240.0f;
+            life.impactSeconds = s;
+        }
     }
+    if (life.impactSeconds == 0) life.impactSeconds = life.fallSeconds;
 }
 
 bool Forest::fallOf(int tree, double now, float& yaw, float& landing, double& seconds) const {
@@ -362,16 +462,20 @@ void Forest::applyRemote(const World& world, double now, size_t first, size_t en
     for (const Fall& f : falls)
         if (f.tree >= first && f.tree < end) inFalls[f.tree - first] = true;
     for (size_t i = first; i < end; ++i)
-        if (trees_[i].felled && trees_[i].hasFall && !inFalls[i - first]) trees_[i].hasFall = false;
+        if (trees_[i].felled && trees_[i].hasFall && !inFalls[i - first]) {
+            trees_[i].hasFall = false;
+            trees_[i].hasPose = false;
+        }
     // Scheite: Stand des Servers; neu aufgetauchte gelten ab jetzt (fliegen erst noch, siehe kBilletFlight)
     std::vector<uint8_t> masks(end > first ? end - first : 0, 0);
     for (const BilletPile& p : billets)
         if (p.tree >= first && p.tree < end) {
             masks[p.tree - first] = p.mask;
-            if (trees_[p.tree].billets == 0) {
-                trees_[p.tree].billetsSince = now;
-                trees_[p.tree].fallYaw = fallYawFromByte(p.direction);
-            }
+            Life& life = trees_[p.tree];
+            if (life.billets == 0) life.billetsSince = now;
+            life.billetYaw = fallYawFromByte(p.direction);
+            life.billetDX = p.dx * kBilletOriginStep;
+            life.billetDZ = p.dz * kBilletOriginStep;
         }
     for (size_t i = first; i < end; ++i) trees_[i].billets = masks[i - first];
     // Neue Fälle übernehmen (bekannte nicht: die Zeit läuft hier schon mit, jede Nachricht hat eigene Laufzeit)

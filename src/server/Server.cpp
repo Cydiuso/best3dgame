@@ -417,7 +417,7 @@ void Server::handleChop(Client& client, int tree, double now) {
 void Server::handlePickBillet(Client& client, int tree, int index) {
     if (client.life.health <= 0 || tree < 0 || tree >= (int)forest_.size() || index < 0 || index >= kMaxBillets) return;
     if (!(forest_.billets(tree) & (1u << index))) return;
-    const BilletSpot spot = billetSpot(world_, tree, forest_.billetYaw(tree), index);
+    const BilletSpot spot = forest_.billetSpotOf(world_, tree, index);
     if (std::hypot(spot.pos.x - client.state.feet.x, spot.pos.z - client.state.feet.z) > kBilletReach + kChopTolerance)
         return;
     forest_.takeBillet(tree, index);
@@ -585,8 +585,12 @@ void Server::tick(double now) {
     ++tick_;
     clock_.advance(kTickDt);
     advanceClouds(clock_, (double)tick_ / kTickRate, store_.seed(), kTickDt); // Wolken ziehen mit dem Wind
+    // Gefällte Stämme: ab dem Aufschlag rechnet Jolt (prallen auf, rollen, stoßen an Bäume, Felsen und Bauteile)
+    rocks_.clear();
+    appendRockColliders(resources_, resourceField_, now, rocks_); // Felsen und Erzadern (Verteidigung)
+    logPhysics_.step(world_, forest_, now, kTickDt, boxes_, rocks_);
     forest_.logs(world_, now, logs_);
-    appendRockColliders(resources_, resourceField_, now, logs_); // Felsen und Erzadern (Verteidigung)
+    logs_.insert(logs_.end(), rocks_.begin(), rocks_.end());
 
     if (defenseMode()) updateDefense(now); // Verteidigung: Waldwesen statt des NPC
     else updateNpc(now);
@@ -621,6 +625,39 @@ void Server::tick(double now) {
     }
     if (playerListDirty_ || tick_ % kPlayerListInterval == 0) sendPlayerList();
     if (forestDirty_ || tick_ % kPlayerListInterval == kPlayerListInterval / 4) sendForest(now);
+    // Stämme: bewegte 20/s, alle liegenden 2/s (Pakete können verloren gehen; ein schlafender ändert sich nicht)
+    if (!logPhysics_.empty()) {
+        if (tick_ % 30 == 7) sendLogs(true, now);
+        else if (tick_ % 3 == 0) sendLogs(false, now);
+    }
+}
+
+void Server::sendLogs(bool all, double now) {
+    if (all) forest_.lyingLogs(now, logScratch_);
+    else logPhysics_.movingLogs(logScratch_);
+    if (logScratch_.empty()) return;
+    std::vector<uint16_t> moving;
+    if (all) logPhysics_.movingLogs(moving);
+    LogsMsg msg;
+    auto flush = [&] {
+        if (!msg.logs.empty()) sendToAll(msg);
+        msg.logs.clear();
+    };
+    for (uint16_t tree : logScratch_) {
+        LogPose pose;
+        if (!forest_.logPose(tree, pose)) continue;
+        const Tree& t = world_.trees()[tree];
+        LogState s{.tree = tree};
+        const Vec3 d = pose.base - Vec3{t.x, t.y, t.z};
+        const float rel[3] = {d.x, d.y, d.z};
+        for (int k = 0; k < 3; ++k) s.base[k] = (int16_t)std::clamp(std::lround(rel[k] * 100.0f), -32767l, 32767l);
+        const float q[4] = {pose.turn.x, pose.turn.y, pose.turn.z, pose.turn.w};
+        for (int k = 0; k < 4; ++k) s.turn[k] = (int16_t)std::clamp(std::lround(q[k] * 32767.0f), -32767l, 32767l);
+        s.moving = !all || std::binary_search(moving.begin(), moving.end(), tree);
+        msg.logs.push_back(s);
+        if ((int)msg.logs.size() == kLogsPerMsg) flush();
+    }
+    flush();
 }
 
 void Server::sendSnapshots(double now) {

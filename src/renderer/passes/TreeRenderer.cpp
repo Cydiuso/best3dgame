@@ -66,11 +66,20 @@ const VkVertexInputAttributeDescription kAttributes[] = {
     {.location = 2, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = (uint32_t)offsetof(Vertex, color)},
     {.location = 3, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(TreeInstance, position)},
     {.location = 4, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(TreeInstance, scale)},
-    {.location = 5, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(TreeInstance, tilt)},
+    {.location = 5, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(TreeInstance, turn)},
+    {.location = 6, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(TreeInstance, shift)},
 };
 
-// Teile eines Baums, die getrennt gezeichnet werden
-enum Part { kWhole, kUpper, kStumpOnly, kPartCount };
+// Teile eines Baums, die getrennt gezeichnet werden. Liegt ein gefällter Stamm frei (Physik), sind Stamm und Krone
+// (Äste + Laub) getrennt
+enum Part { kWhole, kUpper, kStumpOnly, kTrunk, kCrown, kPartCount };
+
+// Kippen um die Schnittfläche (Bogenmaß) in Richtung yaw (wie ein Blickwinkel) als Drehung
+Quat tiltTurn(float tilt, float yaw) {
+    if (tilt == 0.0f) return {};
+    const Vec3 dir{std::sin(yaw), 0, -std::cos(yaw)};
+    return quatFromAxisAngle(Vec3{dir.z, 0, -dir.x}, tilt); // Achse = cross(oben, dir): oben kippt Richtung dir
+}
 size_t bucketOf(uint32_t model, int lod, Part part) {
     return ((size_t)model * kTreeLodCount + (size_t)lod) * kPartCount + part;
 }
@@ -275,10 +284,12 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
         const TreeModelRanges& m = models_[t.model];
         const Vec3 foot{t.x, t.y, t.z};
         const float scale = t.scale * (motion ? motion->grow : 1.0f);
-        const bool tilted = motion && motion->tilt != 0.0f;
+        const bool tilted = motion && (motion->tilt != 0.0f || motion->freeTrunk);
         // Gekippt: Kugel um den Fußpunkt, die den Baum in jeder Lage umfasst
         const Vec3 center = tilted ? foot : foot + Vec3{0, m.height * 0.5f * scale, 0};
-        const float radius = tilted ? (m.height * 0.5f + m.boundRadius) * scale : m.boundRadius * scale;
+        float radius = tilted ? (m.height * 0.5f + m.boundRadius) * scale : m.boundRadius * scale;
+        // Ein rollender Stamm kann sich weit vom Fußpunkt entfernen
+        if (motion && motion->freeTrunk) radius += length(motion->trunkBase - foot);
         const float dist = length(foot - cameraPosition);
         if (dist - radius > maxDistance) continue;
         if (!frustum.sphereVisible(center, radius)) continue;
@@ -291,9 +302,9 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
         // Probe: ohne Überblenden (lodKeep wählt per Pixelmuster) – in der niedrig aufgelösten Würfelseite würde das
         // Muster zu Blöcken, die das Wasser vergrößert spiegelt. Die Probe steht still, ein harter Wechsel fällt nicht auf
         if (pass == TreePass::Probe) share = share >= 0.5f ? 1.0f : 0.0f;
-        auto add = [&](Part part, float tilt, float fade) {
+        auto add = [&](Part part, const Quat& turn, const Vec3& shift, float fade) {
             TreeInstance inst{{t.x, t.y, t.z}, t.rotation, scale, t.tint, 0.0f, share * fade,
-                              tilt, motion ? motion->tiltYaw : 0.0f, m.cutHeight};
+                              {turn.x, turn.y, turn.z, turn.w}, {shift.x, shift.y, shift.z}, m.cutHeight};
             if (share > 0.0f && fade > 0.0f) buckets_[bucketOf(t.model, 0, part)].push_back(inst);
             if (share < 1.0f && fade > 0.0f) {
                 inst.keepFrom = share;
@@ -302,11 +313,19 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
             }
         };
         if (!motion) {
-            add(kWhole, 0.0f, farFade);
+            add(kWhole, {}, {}, farFade);
             continue;
         }
-        if (motion->crown) add(motion->stump ? kUpper : kWhole, motion->tilt, motion->fade);
-        if (motion->stump) add(kStumpOnly, 0.0f, 1.0f);
+        const Quat crownTurn = tiltTurn(motion->tilt, motion->tiltYaw);
+        if (motion->crown && motion->freeTrunk) {
+            // Stamm frei: die Physik hat die Mitte der Schnittfläche nach trunkBase bewegt und gedreht
+            const Vec3 pivot{t.x, t.y + m.cutHeight * scale, t.z};
+            add(kTrunk, motion->trunkTurn, motion->trunkBase - pivot, motion->fade);
+            add(kCrown, crownTurn, {}, motion->fade);
+        } else if (motion->crown) {
+            add(motion->stump ? kUpper : kWhole, crownTurn, {}, motion->fade);
+        }
+        if (motion->stump) add(kStumpOnly, {}, {}, 1.0f);
     }
     }
 
@@ -335,11 +354,18 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
             const int lod = (int)(i / kPartCount % kTreeLodCount);
             const TreeModelRanges& m = models_[i / kPartCount / kTreeLodCount];
             const TreeMeshRange* range = nullptr;
-            if (bark) range = part == kWhole ? &m.bark[lod] : part == kUpper ? &m.upper[lod] : &m.stump[lod];
-            else if (part != kStumpOnly) range = &m.leaves[lod];
+            if (bark) {
+                range = part == kWhole   ? &m.bark[lod]
+                      : part == kUpper   ? &m.upper[lod]
+                      : part == kTrunk   ? &m.trunk[lod]
+                      : part == kCrown   ? &m.branches[lod]
+                                         : &m.stump[lod];
+            } else if (part != kStumpOnly && part != kTrunk) {
+                range = &m.leaves[lod];
+            }
             if (count && range && range->indexCount)
                 vkCmdDrawIndexed(cmd, range->indexCount, count, range->firstIndex, range->vertexOffset, first);
-            if (bark && part != kStumpOnly && pass == TreePass::Main) drawn_[lod] += (int)count;
+            if (bark && part != kStumpOnly && part != kTrunk && pass == TreePass::Main) drawn_[lod] += (int)count;
             first += count;
         }
     }

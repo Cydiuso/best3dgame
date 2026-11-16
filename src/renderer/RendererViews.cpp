@@ -18,6 +18,8 @@ bool Renderer::checkProbeMotions(std::span<const TreeMotion> motions) {
         if (m.tree >= trees_.treeCount()) continue;
         if (length(trees_.treePosition(m.tree) - probe_.center()) > probe_.radius() + 15.0f) continue;
         signature += (float)(m.tree + 1) * 0.001f + m.tilt + m.fade + m.grow + (m.crown ? 1.0f : 0.0f);
+        if (m.freeTrunk)
+            signature += m.trunkBase.x + m.trunkBase.y + m.trunkBase.z + m.trunkTurn.x + m.trunkTurn.y + m.trunkTurn.z;
     }
     const bool changed = signature != probeMotionSignature_;
     if (changed) probe_.invalidate();

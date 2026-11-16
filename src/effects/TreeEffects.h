@@ -40,7 +40,7 @@ public:
     // Axthieb auf den liegenden Stamm an der Stelle at (Späne zum Spieler hin, Blickrichtung fromYaw)
     void hitLog(const Vec3& at, float fromYaw);
     // Liegender Stamm wurde zerhackt: er verschwindet sofort, Holzscheite fliegen heraus und bleiben kurz liegen
-    void clearLog(int tree);
+    void clearLog(int tree, const Forest& forest);
     // Darstellung an den Zustand anpassen: gefällte ohne Animation (z. B. nach dem Beitritt) sofort als Stumpf,
     // nachgewachsene wachsen
     void sync(const Forest& forest);
@@ -49,6 +49,8 @@ public:
 
     // Bäume, die gerade anders aussehen (für FrameData::treeMotions)
     const std::vector<TreeMotion>& motions() const { return motions_; }
+    // Nach update: wo der Stamm frei liegt (Physik bzw. Server), ihn dort zeichnen – Äste und Laub bleiben gekippt
+    void attachTrunks(const Forest& forest);
     // Holzspäne als kleine Klötzchen
     void appendChips(MeshData& mesh) const;
     // Liegende Holzscheite (Forest: welche noch da sind) bis 60 m um around; hidden: schon aufgehoben (Vorhersage)

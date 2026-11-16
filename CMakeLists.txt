@@ -103,10 +103,34 @@ foreach(shader ${CASTER_SHADERS})
   list(APPEND SHADER_INCS ${out})
 endforeach()
 
+# --- Physik: Jolt Physics (MIT-Lizenz, github.com/jrouwe/JoltPhysics) ---
+# Wird beim ersten Konfigurieren heruntergeladen (feste Version). Offline: -DFETCHCONTENT_SOURCE_DIR_JOLTPHYSICS=<Ordner>
+# mit einem entpackten Stand derselben Version. Plattformübergreifend deterministisch: Server unter Linux und Windows
+# rechnen gleich (der Server ist ohnehin die Autorität, src/world/LogPhysics.h).
+include(FetchContent)
+set(DOUBLE_PRECISION OFF CACHE BOOL "" FORCE)
+set(CROSS_PLATFORM_DETERMINISTIC ON CACHE BOOL "" FORCE)
+set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
+set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
+set(ENABLE_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(OVERRIDE_CXX_FLAGS OFF CACHE BOOL "" FORCE)
+set(DEBUG_RENDERER_IN_DEBUG_AND_RELEASE OFF CACHE BOOL "" FORCE)
+set(PROFILER_IN_DEBUG_AND_RELEASE OFF CACHE BOOL "" FORCE)
+set(ENABLE_OBJECT_STREAM OFF CACHE BOOL "" FORCE)
+set(CPP_RTTI_ENABLED ON CACHE BOOL "" FORCE)
+FetchContent_Declare(JoltPhysics
+  GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git
+  GIT_TAG        v5.5.0
+  GIT_SHALLOW    TRUE
+  SOURCE_SUBDIR  Build)
+FetchContent_MakeAvailable(JoltPhysics)
+
 # --- Gemeinsamer Code von Spiel und Server (Welt, Bewegung, Netzwerk; ohne Vulkan) ---
 set(COMMON_SOURCES
   src/world/GroundSurface.cpp
   src/world/GroundSurface.h
+  src/world/LogPhysics.cpp
+  src/world/LogPhysics.h
   src/models/TreeModels.cpp # Baummodelle; der Server braucht daraus die Stämme (Kollision)
   src/models/TreeModels.h
   src/core/CommandLine.cpp
@@ -181,6 +205,7 @@ endfunction()
 
 add_library(b3d_common STATIC ${COMMON_SOURCES})
 apply_project_options(b3d_common)
+target_link_libraries(b3d_common PUBLIC Jolt)
 if(WIN32)
   target_link_libraries(b3d_common PUBLIC ws2_32 iphlpapi shell32)
 endif()

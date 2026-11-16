@@ -14,7 +14,8 @@ layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec3 inColor;    // Bedeutung siehe TreeData.h
 layout(location = 3) in vec4 inPlacement; // xyz = Fußpunkt, w = Drehung
 layout(location = 4) in vec4 inParams;    // Größe, Farbvariation, gezeichneter Pixelanteil von..bis
-layout(location = 5) in vec4 inFall;      // Neigung, Richtung der Neigung, Höhe der Schnittfläche, -
+layout(location = 5) in vec4 inTurn;      // gefällt: Drehung um die Mitte der Schnittfläche (Quaternion), sonst (0,0,0,1)
+layout(location = 6) in vec4 inShift;     // xyz = Versatz dieser Mitte (m), w = Höhe der Schnittfläche (m bei Größe 1)
 
 layout(location = 0) out vec3 vWorld;
 layout(location = 1) out vec3 vNormal;
@@ -26,10 +27,10 @@ layout(location = 4) out float vSun;
 
 const float kLeafCode = 16.0; // 2 * kLeafKindBase
 
-// Drehung um die (normierte) Achse k
-vec3 rotateAround(vec3 v, vec3 k, float angle) {
-    float c = cos(angle), s = sin(angle);
-    return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c);
+// Drehung mit dem Einheits-Quaternion q (wie rotate in src/math/Math.h)
+vec3 rotateBy(vec4 q, vec3 v) {
+    vec3 t = 2.0 * cross(q.xyz, v);
+    return v + q.w * t + cross(q.xyz, t);
 }
 
 void main() {
@@ -55,7 +56,8 @@ void main() {
     // in einer Böe um 4-5 m (gut 10°) und schwankt dazu weit; die Neigung wächst mit der dritten Potenz, damit eine
     // Brise ruhig bleibt
     float bendAmount = local * local * (0.1 + 0.3 * local) + sway * (0.04 + 0.25 * local);
-    p.xz += dir * (bendAmount * h * h * (1.0 - smoothstep(0.0, 0.25, abs(inFall.x))) * windActive());
+    // (gefällt: kein Wind – length(inTurn.xyz) = sin(halbe Neigung))
+    p.xz += dir * (bendAmount * h * h * (1.0 - smoothstep(0.0, 0.12, length(inTurn.xyz))) * windActive());
     if (leaf) {
         float flutter = sin(t * 4.5 + dot(p, vec3(1.7, 2.3, 1.3)) + phase) + 0.5 * sin(t * 7.3 + dot(p, vec3(-2.9, 1.1, 3.7)));
         p += n * flutter * (0.01 + 0.07 * local) * min(h * 3.0, 1.0) * windActive();
@@ -64,14 +66,12 @@ void main() {
     // (Ins Tiefenbild der Sonne – -DSHADOW_CASTER – ohne Wind: wie die Raytracing-Szene bleibt der Schattenwerfer
     // still. Bewegte er sich, wanderten die Schattenkanten ständig um einzelne Pixel und flimmerten.)
 
-    // Fällen: um die Schnittfläche kippen (Achse waagrecht, quer zur Fallrichtung)
-    if (inFall.x != 0.0) {
-        vec3 dir = vec3(sin(inFall.y), 0.0, -cos(inFall.y));
-        vec3 axis = vec3(dir.z, 0.0, -dir.x); // = cross(oben, dir)
-        vec3 pivot = vec3(0.0, inFall.z * inParams.x, 0.0);
-        p = pivot + rotateAround(p - pivot, axis, inFall.x);
-        rest = pivot + rotateAround(rest - pivot, axis, inFall.x);
-        n = rotateAround(n, axis, inFall.x);
+    // Gefällt: um die Mitte der Schnittfläche drehen und verschieben (fallend gekippt, liegend wie die Physik ihn hat)
+    if (inTurn.w < 1.0 || any(notEqual(inShift.xyz, vec3(0.0)))) {
+        vec3 pivot = vec3(0.0, inShift.w * inParams.x, 0.0);
+        p = pivot + inShift.xyz + rotateBy(inTurn, p - pivot);
+        rest = pivot + inShift.xyz + rotateBy(inTurn, rest - pivot);
+        n = rotateBy(inTurn, n);
     }
 
     vWorld = inPlacement.xyz + p;

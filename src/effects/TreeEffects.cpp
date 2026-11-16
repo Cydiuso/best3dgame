@@ -109,7 +109,7 @@ void TreeEffects::emitSound(SoundEvent::Kind kind, int tree) {
     soundEvents_.push_back({.kind = kind, .position = position, .height = height});
 }
 
-void TreeEffects::clearLog(int tree) {
+void TreeEffects::clearLog(int tree, const Forest& forest) {
     if (!world_ || tree < 0 || tree >= (int)anims_.size()) return;
     Anim& a = anims_[(size_t)tree];
     if (a.phase != Phase::Lying) return;
@@ -117,14 +117,17 @@ void TreeEffects::clearLog(int tree) {
 
     // Scheite fliegen aus dem Stamm genau auf ihren Platz (billetSpot) und liegen dort nach kBilletFlight – dann
     // zeichnet sie appendBillets aus dem Stand des Waldes
+    // Der Stamm lag (evtl. weggerollt) mit dem unteren Ende am Ursprung der Scheite, waagrecht in deren Richtung
     const Tree& t = world_->trees()[(size_t)tree];
-    const Vec3 pivot{t.x, t.y + kStumpHeight * t.scale, t.z};
-    const Vec3 dir = Vec3{std::sin(a.yaw), 0, -std::cos(a.yaw)} * std::sin(a.target) + Vec3{0, std::cos(a.target), 0};
+    const float yaw = forest.billetYawOf(tree);
+    const Vec3 origin = forest.billetOrigin(*world_, tree);
+    const Vec3 pivot{origin.x, world_->terrain().heightAt(origin.x, origin.z) + logShape(t).bottomRadius, origin.z};
+    const Vec3 dir{std::sin(yaw), 0, -std::cos(yaw)};
     std::uniform_real_distribution<float> u(-1.0f, 1.0f);
     const Vec3 bark = linearColorFromHex(kBilletBark), wood = linearColorFromHex(kBilletWood);
     const Vec3 half = billetHalf(t);
     for (int i = 0; i < billetCount(t); ++i) {
-        const BilletSpot spot = billetSpot(*world_, tree, a.yaw, i);
+        const BilletSpot spot = forest.billetSpotOf(*world_, tree, i);
         const Vec3 land = spot.pos + Vec3{0, half.y, 0};
         // Start auf dem Stamm über dem Platz (nächster Punkt der Mittellinie)
         const float along = std::max(0.0f, dot(Vec3{land.x - pivot.x, 0, land.z - pivot.z}, Vec3{dir.x, 0, dir.z}) /
@@ -156,7 +159,7 @@ void TreeEffects::sync(const Forest& forest) {
         float yaw = 0, landing = 0;
         double since = 0;
         if (felled && a.phase == Phase::Lying && a.timer < (float)kLogSeconds && !forest.fallOf((int)i, 0, yaw, landing, since))
-            clearLog((int)i); // Stamm wurde zerhackt (gefällt, aber ohne Fall)
+            clearLog((int)i, forest); // Stamm wurde zerhackt (gefällt, aber ohne Fall)
         const bool shownFelled =
             a.phase == Phase::Waiting || a.phase == Phase::Falling || a.phase == Phase::Lying || a.phase == Phase::Felled;
         if (felled == shownFelled) continue;
@@ -268,6 +271,18 @@ void TreeEffects::rebuildMotions() {
     }
 }
 
+void TreeEffects::attachTrunks(const Forest& forest) {
+    for (TreeMotion& m : motions_) {
+        const Anim& a = anims_[m.tree];
+        if (!m.crown || (a.phase != Phase::Falling && a.phase != Phase::Lying)) continue;
+        LogPose pose;
+        if (!forest.logPose((int)m.tree, pose)) continue;
+        m.freeTrunk = true;
+        m.trunkBase = pose.base;
+        m.trunkTurn = pose.turn;
+    }
+}
+
 void TreeEffects::appendChips(MeshData& mesh) const {
     // Klötzchen (Späne) und Scheite: Quader mit eigener Größe, Stirnseiten (x) ggf. heller
     static const int kFaces[6][4] = {{1, 3, 7, 5}, {0, 4, 6, 2}, {2, 6, 7, 3}, {0, 1, 5, 4}, {4, 5, 7, 6}, {0, 2, 3, 1}};
@@ -306,7 +321,7 @@ void TreeEffects::appendBillets(MeshData& mesh, const Forest& forest, double now
         const Vec3 half = billetHalf(t);
         for (int i = 0; i < kMaxBillets; ++i) {
             if (!(p.mask & (1u << i)) || hidden(p.tree, i)) continue;
-            const BilletSpot spot = billetSpot(*world_, p.tree, forest.billetYaw(p.tree), i);
+            const BilletSpot spot = forest.billetSpotOf(*world_, p.tree, i);
             // Flach auf dem Boden, um die Hochachse gedreht; dem Hang folgt er nicht (kurz genug)
             const float c = std::cos(spot.yaw), s = std::sin(spot.yaw);
             auto turn = [&](const Vec3& v) { return Vec3{c * v.x - s * v.z, v.y, s * v.x + c * v.z}; };

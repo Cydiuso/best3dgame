@@ -152,8 +152,12 @@ void ShadowScene::destroy(VkDevice device) {
     destroyBuffer(device, terrainIndices_);
     for (AccelStruct& as : treeBlas_) destroyAccelStruct(device, as);
     for (AccelStruct& as : stumpBlas_) destroyAccelStruct(device, as);
+    for (AccelStruct& as : trunkBlas_) destroyAccelStruct(device, as);
+    for (AccelStruct& as : crownBlas_) destroyAccelStruct(device, as);
     treeBlas_.clear();
     stumpBlas_.clear();
+    trunkBlas_.clear();
+    crownBlas_.clear();
     destroyBuffer(device, treeVertices_);
     destroyBuffer(device, treeIndices_);
     destroyModels(device);
@@ -246,8 +250,12 @@ void ShadowScene::setTrees(const VulkanContext& ctx, const TreeData& trees) {
     vkDeviceWaitIdle(device);
     for (AccelStruct& as : treeBlas_) destroyAccelStruct(device, as);
     for (AccelStruct& as : stumpBlas_) destroyAccelStruct(device, as);
+    for (AccelStruct& as : trunkBlas_) destroyAccelStruct(device, as);
+    for (AccelStruct& as : crownBlas_) destroyAccelStruct(device, as);
     treeBlas_.clear();
     stumpBlas_.clear();
+    trunkBlas_.clear();
+    crownBlas_.clear();
     cutHeights_.clear();
     leafFirstTriangle_.clear();
     destroyBuffer(device, treeVertices_);
@@ -285,6 +293,23 @@ void ShadowScene::setTrees(const VulkanContext& ctx, const TreeData& trees) {
         stumpBlas_.push_back(stump.indexCount ? buildStaticBlas(ctx, {triangles(vertices, vertexCount, indices + stump.firstIndex * 4ull, true)},
                                                                 {stump.indexCount / 3})
                                               : AccelStruct{});
+        // Gefällt und frei liegend: Stamm (Physik) und Krone (Äste + Laub, gleiche Laub-Nummerierung) getrennt
+        const TreeMeshRange& trunk = m.trunk[0];
+        trunkBlas_.push_back(trunk.indexCount ? buildStaticBlas(ctx, {triangles(vertices, vertexCount, indices + trunk.firstIndex * 4ull, true)},
+                                                                {trunk.indexCount / 3})
+                                              : AccelStruct{});
+        std::vector<VkAccelerationStructureGeometryKHR> crownGeometries;
+        std::vector<uint32_t> crownCounts;
+        const TreeMeshRange& branches = m.branches[0];
+        if (branches.indexCount) {
+            crownGeometries.push_back(triangles(vertices, vertexCount, indices + branches.firstIndex * 4ull, true));
+            crownCounts.push_back(branches.indexCount / 3);
+        }
+        if (leaves.indexCount) {
+            crownGeometries.push_back(triangles(vertices, vertexCount, indices + leaves.firstIndex * 4ull, false));
+            crownCounts.push_back(leaves.indexCount / 3);
+        }
+        crownBlas_.push_back(crownGeometries.empty() ? AccelStruct{} : buildStaticBlas(ctx, crownGeometries, crownCounts));
         cutHeights_.push_back(m.cutHeight);
     }
     trees_ = trees.trees;
@@ -366,7 +391,7 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
     // Instanzen: Gelände, Bäume (fallende zusätzlich mit Stumpf), Figuren, aufgestellte Modelle. Die TLAS wird nur
     // neu angelegt, wenn sie zu klein wird – Platz für Modelle in 16er-Schritten, damit nicht jedes neue Bett das tut
     const uint32_t modelRoom = ((uint32_t)models.size() + 15) / 16 * 16;
-    const uint32_t capacity = 2 * (uint32_t)trees_.size() + 2 + modelRoom;
+    const uint32_t capacity = 3 * (uint32_t)trees_.size() + 2 + modelRoom; // je Baum höchstens Stumpf, Stamm, Krone
     ensureHostBuffer(ctx, s.instances, s.instancesMapped, capacity * sizeof(VkAccelerationStructureInstanceKHR),
                      kBuildInput);
     auto* out = static_cast<VkAccelerationStructureInstanceKHR*>(s.instancesMapped);
@@ -401,28 +426,33 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
         if (!motion->crown || motion->fade < 0.5f) continue;
 
         const float scale = t.scale * motion->grow;
-        VkTransformMatrixKHR m = placement(scale);
-        if (motion->tilt != 0.0f) {
-            // Kippen um die Schnittfläche (wie tree.vert): R * (p - pivot) + pivot, R = Drehung um axis
-            const Vec3 dir{std::sin(motion->tiltYaw), 0, -std::cos(motion->tiltYaw)};
-            const Vec3 k{dir.z, 0, -dir.x};
-            const float c = std::cos(motion->tilt), sn = std::sin(motion->tilt), oc = 1.0f - c;
-            const float R[3][3] = {
-                {c + k.x * k.x * oc, k.x * k.y * oc - k.z * sn, k.x * k.z * oc + k.y * sn},
-                {k.y * k.x * oc + k.z * sn, c + k.y * k.y * oc, k.y * k.z * oc - k.x * sn},
-                {k.z * k.x * oc - k.y * sn, k.z * k.y * oc + k.x * sn, c + k.z * k.z * oc},
-            };
-            const float pivot = cutHeights_[t.model] * scale;
-            VkTransformMatrixKHR tilted{};
+        const float pivot = cutHeights_[t.model] * scale;
+        // Um die Mitte der Schnittfläche drehen und verschieben (wie tree.vert): R * (p - pivot) + pivot + shift
+        auto turned = [&](const Quat& q, const Vec3& shift) {
+            const VkTransformMatrixKHR m = placement(scale);
+            const Vec3 ex = rotate(q, {1, 0, 0}), ey = rotate(q, {0, 1, 0}), ez = rotate(q, {0, 0, 1});
+            const float R[3][3] = {{ex.x, ey.x, ez.x}, {ex.y, ey.y, ez.y}, {ex.z, ey.z, ez.z}};
+            const float s[3] = {shift.x, shift.y, shift.z};
+            VkTransformMatrixKHR out{};
             for (int r = 0; r < 3; ++r) {
                 for (int col = 0; col < 3; ++col)
-                    for (int j = 0; j < 3; ++j) tilted.matrix[r][col] += R[r][j] * m.matrix[j][col];
-                // Verschiebung: Fußpunkt + pivot - R * pivot (pivot = (0, pivot, 0))
-                tilted.matrix[r][3] = m.matrix[r][3] + (r == 1 ? pivot : 0.0f) - R[r][1] * pivot;
+                    for (int j = 0; j < 3; ++j) out.matrix[r][col] += R[r][j] * m.matrix[j][col];
+                out.matrix[r][3] = m.matrix[r][3] + (r == 1 ? pivot : 0.0f) - R[r][1] * pivot + s[r];
             }
-            m = tilted;
+            return out;
+        };
+        Quat crown{};
+        if (motion->tilt != 0.0f) {
+            const Vec3 dir{std::sin(motion->tiltYaw), 0, -std::cos(motion->tiltYaw)};
+            crown = quatFromAxisAngle(Vec3{dir.z, 0, -dir.x}, motion->tilt);
         }
-        add(m, leafFirstTriangle_[t.model], treeBlas_[t.model].address);
+        if (motion->freeTrunk && trunkBlas_[t.model].handle && crownBlas_[t.model].handle) {
+            const Vec3 base{t.x, t.y + pivot, t.z};
+            add(turned(motion->trunkTurn, motion->trunkBase - base), 0, trunkBlas_[t.model].address);
+            add(turned(crown, {}), leafFirstTriangle_[t.model], crownBlas_[t.model].address);
+            continue;
+        }
+        add(turned(crown, {}), leafFirstTriangle_[t.model], treeBlas_[t.model].address);
     }
     if (withDynamic) add(identity, 0, s.dynamicBlas.address);
     for (const ModelInstance& inst : models) {

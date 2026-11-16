@@ -20,6 +20,7 @@
 #include "rules/Faction.h"
 #include "rules/NpcAi.h"
 #include "rules/PlayerMovement.h"
+#include "world/LogPhysics.h"
 #include "world/World.h"
 #include "math/Random.h"
 #include "net/Protocol.h"
@@ -232,6 +233,7 @@ private:
     void send(const NetAddress& to, const NetAddress& local, const ServerMessage& message) const;
     void send(const Client& client, const ServerMessage& message) const;
     void sendToAll(const ServerMessage& message) const;
+    void sendLogs(bool all, double now); // Lage der Stämme: bewegte bzw. alle liegenden (LogsMsg)
 
     ServerConfig        config_;
     WorldStore&         store_;
@@ -245,7 +247,10 @@ private:
     Random              rng_;
     bool                npcsPaused_ = true; // Debug-Schalter der Spieler: NPC steht still (anfangs an, F9)
     WorldClock          clock_;             // Tageszeit und Mondphase (gespeichert in sky.txt)
-    std::vector<LogCollider> logs_;          // liegende Stämme, einmal pro Tick aus forest_
+    std::vector<LogCollider> logs_;          // liegende Stämme, einmal pro Tick aus forest_ (dazu die Felsen)
+    std::vector<LogCollider> rocks_;         // Felsen und Erzadern (Kapseln), einmal pro Tick
+    LogPhysics          logPhysics_;         // Physik gefällter Stämme (Jolt)
+    std::vector<uint16_t> logScratch_;
     std::vector<Vec3>   otherPlayers_;       // Zwischenspeicher für obstaclesFor
     // Verteidigung
     DefenseState         defense_;

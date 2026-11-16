@@ -105,6 +105,8 @@ private:
     GpuBuffer                treeVertices_, treeIndices_;
     std::vector<AccelStruct> treeBlas_;          // je Modell
     std::vector<AccelStruct> stumpBlas_;         // je Modell
+    std::vector<AccelStruct> trunkBlas_;         // je Modell: Hauptstamm über der Schnittfläche (frei liegend)
+    std::vector<AccelStruct> crownBlas_;         // je Modell: Äste und Laub (frei liegender Stamm)
     std::vector<float>       cutHeights_;        // je Modell
     std::vector<uint32_t>    leafFirstTriangle_; // je Modell, für den Shader (Instanz-Index)
     std::vector<TreePlacement> trees_;

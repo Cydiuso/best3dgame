@@ -37,6 +37,35 @@ inline Vec3  normalize(const Vec3& a) {
     return len > 0 ? a * (1.0f / len) : a;
 }
 
+// Drehung als Einheits-Quaternion (x, y, z = Achse * sin(Winkel/2), w = cos(Winkel/2)); Identität = (0, 0, 0, 1)
+struct Quat {
+    float x = 0, y = 0, z = 0, w = 1;
+};
+// Drehung um die (normierte) Achse um angle (Bogenmaß, rechte Hand)
+inline Quat quatFromAxisAngle(const Vec3& axis, float angle) {
+    const float s = std::sin(angle * 0.5f);
+    return {axis.x * s, axis.y * s, axis.z * s, std::cos(angle * 0.5f)};
+}
+inline Quat operator*(const Quat& a, const Quat& b) { // erst b, dann a
+    return {a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+            a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z};
+}
+inline Quat normalize(const Quat& q) {
+    const float len = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    return len > 0 ? Quat{q.x / len, q.y / len, q.z / len, q.w / len} : Quat{};
+}
+inline Vec3 rotate(const Quat& q, const Vec3& v) {
+    const Vec3 u{q.x, q.y, q.z};
+    const Vec3 t = cross(u, v) * 2.0f;
+    return v + t * q.w + cross(u, t);
+}
+// Auf dem kürzeren Weg von a nach b, t = 0..1 (normiertes lineares Mischen: für kleine Schritte genau genug)
+inline Quat nlerp(const Quat& a, const Quat& b, float t) {
+    const float sign = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1.0f : 1.0f;
+    return normalize(Quat{a.x + (b.x * sign - a.x) * t, a.y + (b.y * sign - a.y) * t, a.z + (b.z * sign - a.z) * t,
+                          a.w + (b.w * sign - a.w) * t});
+}
+
 struct Mat4 {
     float m[16]{}; // m[spalte * 4 + zeile]
 };

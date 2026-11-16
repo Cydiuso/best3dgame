@@ -15,6 +15,7 @@
 #include "effects/CombatEffects.h"
 #include "rules/Faction.h"
 #include "world/Forest.h"
+#include "world/LogPhysics.h"
 #include "game/DefenseView.h"
 #include "rules/Building.h"
 #include "rules/Resources.h"
@@ -260,6 +261,7 @@ private:
     int         humanCount() const; // Spieler ohne NPCs
     void buildCamps(); // Lagerbanner der Fraktionen (einmal pro Welt)
     void onForest(const ForestMsg& msg);
+    void onLogs(const LogsMsg& msg); // Lage der Stämme vom Server (Physik)
     void updateBillets();
     void woodNotice(const Tree& tree, int added, int wood);
     uint8_t  ownColorIndex() const; // Index in kPlayerColors
@@ -431,6 +433,8 @@ private:
     size_t              shadowIndices_ = SIZE_MAX; // so viele Indizes von dynamicObjects_ werfen Schatten
     // Bäumefällen
     Forest              forest_;      // lokal die Autorität, online eine Kopie vom Server
+    LogPhysics          logPhysics_;  // nur lokal: Physik gefällter Stämme (online rechnet der Server)
+    float               logPhysicsTime_ = 0; // s, noch nicht gerechnete Zeit (feste Schritte kTickDt)
     TreeEffects         treeFx_;
     GrassField          grassField_;             // Gras um die Kamera (wird nachgeladen)
     Ambience            ambience_;               // Nebel, Laub, Vögel, Insekten (reine Optik, Ambience.h)

@@ -4,6 +4,7 @@
 #include <span>
 #include <vector>
 
+#include "math/Math.h"
 #include "renderer/MeshData.h"
 
 // Bäume werden instanziert gezeichnet: wenige vorab erzeugte Baummodelle (je Modell zwei Detailstufen aus
@@ -11,7 +12,8 @@
 //
 // Der Stamm ist auf Höhe der Schnittfläche (cutHeight) geteilt: unten der Stumpf (mit Schnittfläche oben), darüber
 // der Rest (mit Schnittfläche unten). Ein stehender Baum zeichnet beides, ein gefällter nur den Stumpf, ein
-// fallender den Stumpf und – um die Schnittfläche gekippt – den Rest mit dem Laub.
+// fallender den Stumpf und – um die Schnittfläche gekippt – den Rest mit dem Laub. Ab dem Aufschlag ist der Stamm
+// frei (Physik, world/LogPhysics.h): dann Hauptstamm (trunk) und Äste mit Laub (branches, leaves) getrennt.
 //
 // Vertex-Farbe der Modelle (siehe tree.vert, bark.frag, leaves.frag):
 //   Rinde: r = Umfangsperioden K + Anteil am Umfang (0..1), g = Länge entlang des Asts in m,
@@ -34,7 +36,9 @@ struct TreeMeshRange {
 struct TreeModelRanges {
     TreeMeshRange bark[kTreeLodCount];  // ganze Rinde = stump + upper (liegen direkt hintereinander)
     TreeMeshRange stump[kTreeLodCount]; // Stumpf bis zur Schnittfläche
-    TreeMeshRange upper[kTreeLodCount]; // Rinde darüber
+    TreeMeshRange upper[kTreeLodCount]; // Rinde darüber = trunk + branches (liegen direkt hintereinander)
+    TreeMeshRange trunk[kTreeLodCount];    // Hauptstamm über der Schnittfläche (gefällt: rollt allein, Physik)
+    TreeMeshRange branches[kTreeLodCount]; // Äste (gefällt: bleiben mit dem Laub liegen)
     TreeMeshRange leaves[kTreeLodCount];
     float         height = 10;      // m bei Größe 1
     float         boundRadius = 6;  // Kugel um (0, height/2, 0), für das Culling
@@ -61,12 +65,13 @@ struct TreeInstance {
     // Gezeichnet wird der Anteil keepFrom..keepTo der Pixel (festes Rastermuster): so blenden die Detailstufen
     // ineinander über (nah 0..a, fern a..1) und gefällte Bäume aus
     float keepFrom, keepTo;
-    float tilt;      // Neigung um die Schnittfläche (Bogenmaß), 0 = steht
-    float tiltYaw;   // Richtung der Neigung (wie ein Blickwinkel: 0 = -z, positiv nach rechts)
+    // Gefällt: Drehung um die Mitte der Schnittfläche (Quaternion x, y, z, w; Identität = steht) und Versatz dieser
+    // Mitte (m) – fallend nur gekippt, liegend der Stamm, wie ihn die Physik bewegt
+    float turn[4];
+    float shift[3];
     float cutHeight; // m bei Größe 1
-    float pad = 0;
 };
-static_assert(sizeof(TreeInstance) == 48, "TreeInstance muss dicht gepackt sein");
+static_assert(sizeof(TreeInstance) == 64, "TreeInstance muss dicht gepackt sein");
 
 // Ein Baum, der gerade anders aussieht als "steht einfach da" (Axthieb, Fällen, Stumpf, Nachwachsen)
 struct TreeMotion {
@@ -77,6 +82,11 @@ struct TreeMotion {
     float    tiltYaw = 0;   // wohin er sich neigt
     float    fade = 1;      // 1 = sichtbar ... 0 = ausgeblendet (liegender Baum verschwindet)
     float    grow = 1;      // Größe beim Nachwachsen (Anteil der vollen Größe)
+    // Ab dem Aufschlag: der Stamm liegt, wo die Physik ihn hat (Mitte der Schnittfläche, Drehung gegenüber dem
+    // stehenden Baum); Äste und Laub bleiben gekippt (tilt) liegen
+    bool     freeTrunk = false;
+    Vec3     trunkBase{};
+    Quat     trunkTurn{};
 };
 
 // Zuordnung Baum -> TreeMotion für einen Frame

@@ -464,7 +464,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              for (const Forest::BilletPile& p : piles)
                  for (int i = 0; i < kMaxBillets; ++i) {
                      if (!(p.mask & (1u << i))) continue;
-                     const BilletSpot spot = billetSpot(s.world_, p.tree, s.forest_.billetYaw(p.tree), i);
+                     const BilletSpot spot = s.forest_.billetSpotOf(s.world_, p.tree, i);
                      list += std::format("{}{{\"baum\":{},\"nr\":{},\"x\":{:.1f},\"z\":{:.1f}}}",
                                          list.empty() ? "" : ",", p.tree, i, spot.pos.x, spot.pos.z);
                  }

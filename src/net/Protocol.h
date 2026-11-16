@@ -41,7 +41,7 @@
 // getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 32; // 32: im Bett liegen (Aktion LieDown = 21, PlayerState::lying); 31: Holzscheite (ForestMsg::billets, Aktion PickBillet); 30: Hieb eines Gegners ging ins Leere (MonsterView::missed); 29: Chat (ChatSend, Chat); 28: Rohstoffbeutel im Inventar (InventoryMsg); 27: Bausystem (BuildingsMsg, Aktionen Build/RemovePiece); 26: Rohstoffe und Herstellen (ResourcesMsg, Aktionen Gather/Mine/Craft, neue Werkzeuge); 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
+constexpr uint16_t kProtocolVersion = 33; // 33: Physik gefällter Stämme (LogsMsg, Scheite mit Ursprung in ForestMsg); 32: im Bett liegen (Aktion LieDown = 21, PlayerState::lying); 31: Holzscheite (ForestMsg::billets, Aktion PickBillet); 30: Hieb eines Gegners ging ins Leere (MonsterView::missed); 29: Chat (ChatSend, Chat); 28: Rohstoffbeutel im Inventar (InventoryMsg); 27: Bausystem (BuildingsMsg, Aktionen Build/RemovePiece); 26: Rohstoffe und Herstellen (ResourcesMsg, Aktionen Gather/Mine/Craft, neue Werkzeuge); 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -49,8 +49,9 @@ constexpr int      kMaxCommandsPerPacket = 32;
 constexpr int      kSnapshotInterval = 2;       // Server-Ticks zwischen Snapshots (60/2 = 30 Hz)
 constexpr int      kMaxInventoryActions = 8;    // unbestätigte Aktionen pro Client
 constexpr int      kMaxForestTrees = 65535;     // Baum-Nummern sind uint16
-constexpr int      kForestFelledPerMsg = 420;   // gefällte Bäume je ForestMsg (mehr: auf mehrere Nachrichten verteilt)
+constexpr int      kForestFelledPerMsg = 380;   // gefällte Bäume je ForestMsg (mehr: auf mehrere Nachrichten verteilt)
 constexpr int      kForestDamagedPerMsg = 40, kForestFallsPerMsg = 40, kForestBilletsPerMsg = 40;
+constexpr int      kLogsPerMsg = 64;            // Stämme je LogsMsg (17 B je Stamm)
 constexpr int      kMonstersPerMsg = 64;        // Gegner je MonstersMsg (mehr gibt es ohnehin nicht, kMaxMonsters)
 constexpr int      kMonsterInterval = 3;        // Server-Ticks zwischen MonstersMsg (20 Hz)
 constexpr int      kResourcesTakenPerMsg = 500, kResourcesDamagedPerMsg = 60; // je ResourcesMsg (mehr: aufgeteilt)
@@ -77,6 +78,7 @@ enum class MessageType : uint8_t {
     Resources = 19,
     Buildings = 20,
     Chat = 21,
+    Logs = 22,
 };
 
 // ---------------------------------------------------------------------------
@@ -220,6 +222,19 @@ struct ForestMsg {
     std::vector<Forest::BilletPile> billets; // zerhackte Stämme mit den Scheiten, die noch liegen
 };
 
+// Lage liegender Stämme (Physik, world/LogPhysics.h): bewegte 20/s, alle liegenden 2/s. Der Client gleitet hin
+// (Forest::approachLogPoses). base = Mitte der Schnittfläche gegenüber dem Fußpunkt des Baums in cm, turn = Drehung
+// (Quaternion x, y, z, w mal 32767)
+struct LogState {
+    uint16_t tree = 0;
+    int16_t  base[3] = {};
+    int16_t  turn[4] = {};
+    bool     moving = false;
+};
+struct LogsMsg {
+    std::vector<LogState> logs;
+};
+
 // Verteidigung: Zustand der Partie (2/s und bei jeder Änderung)
 struct DefenseMsg {
     DefenseState         state;
@@ -267,7 +282,7 @@ struct ChatMsg {
 
 using ClientMessage = std::variant<ConnectMsg, InputMsg, ClientDisconnectMsg, ChatSendMsg>;
 using ServerMessage = std::variant<WelcomeMsg, RejectMsg, SnapshotMsg, PlayerListMsg, ServerDisconnectMsg, InventoryMsg,
-                                   ForestMsg, DefenseMsg, MonstersMsg, ResourcesMsg, BuildingsMsg, ChatMsg>;
+                                   ForestMsg, DefenseMsg, MonstersMsg, ResourcesMsg, BuildingsMsg, ChatMsg, LogsMsg>;
 
 std::vector<uint8_t> encode(const ClientMessage& message);
 std::vector<uint8_t> encode(const ServerMessage& message);

@@ -267,11 +267,13 @@ int Game::run(const GameOptions& options) {
 
         float frameTime = clock.tick();
         const auto frameStart = std::chrono::steady_clock::now();
-        now_ += frameTime;
         // Testbild (--screenshot): feste 1/60 s je Frame, damit Wind, Gras und Uhr bei gleichem Befehl immer gleich
         // stehen und sich Vorher/Nachher Pixel für Pixel vergleichen lassen. Gemessen wird weiter die echte Zeit.
+        // Lokal läuft dann auch die Spielzeit (Fällen, Stämme, Physik) in festen Schritten; online nicht (das Netz
+        // braucht die echte Zeit)
         const bool fixedStep = options.maxFrames > 0 && !options.screenshotPath.empty();
         const float dt = fixedStep ? 1.0f / 60.0f : std::min(frameTime, kMaxFrameTime);
+        now_ += fixedStep && mode_ == Mode::Local ? dt : frameTime;
         time_ += dt;
         // CPU-Zeit = Frame-Zeit ohne das Warten auf GPU und Anzeige im letzten drawFrame
         fps_.addFrame(frameTime, std::max(frameTime - renderer_.lastWaitSeconds() - limiterWait_, 0.0f),
@@ -494,6 +496,21 @@ int Game::run(const GameOptions& options) {
         }
         logInfo("Baeume gefaellt: {}, Holz in der Tasche: {}, gerade fallend: {}", treesFelled_,
                 countItem(inventory_.view(), kItemWood), treeFx_.fallingCount());
+        // Liegende Stämme (Physik): unteres Ende, wie weit vom Stumpf, Neigung der Längsachse
+        std::vector<uint16_t> lying;
+        forest_.lyingLogs(now_, lying);
+        for (uint16_t tree : lying) {
+            LogPose pose;
+            const Tree& t = world_->trees()[tree];
+            if (!forest_.logPose(tree, pose)) {
+                logInfo("  Stamm {}: liegt (noch ohne Lage aus der Physik)", tree);
+                continue;
+            }
+            const Vec3 axis = rotate(pose.turn, {0, 1, 0});
+            logInfo("  Stamm {}: unteres Ende bei ({:.2f}, {:.2f}, {:.2f}), {:.1f} m vom Stumpf, Achse {:.0f} Grad "
+                    "ueber waagrecht", tree, pose.base.x, pose.base.y, pose.base.z,
+                    std::hypot(pose.base.x - t.x, pose.base.z - t.z), std::asin(std::clamp(axis.y, -1.0f, 1.0f)) * 180.0f / kPi);
+        }
         for (const PlayerInfo& p : remotes_.roster())
             if (p.id != net_.playerId())
                 logInfo("  {} ({}) traegt: {}", p.name, raceDef(p.race).name, describe(p.equipment));
@@ -929,6 +946,8 @@ void Game::updateNetwork(double now) {
             }
         } else if (auto* forest = std::get_if<ForestMsg>(&message)) {
             if (screen_ == Screen::Playing) onForest(*forest);
+        } else if (auto* logs = std::get_if<LogsMsg>(&message)) {
+            if (screen_ == Screen::Playing) onLogs(*logs);
         } else if (auto* defense = std::get_if<DefenseMsg>(&message)) {
             if (screen_ != Screen::Playing) continue;
             const uint8_t changes = defense_.state().changes;
@@ -1008,7 +1027,23 @@ void Game::updatePlaying(float dt, double now) {
         treeFx_.sync(forest_);
         forestShown_ = forest_.revision();
     }
+    // Gefällte Stämme: lokal rechnet das Spiel die Physik (feste 60-Hz-Schritte wie der Server), online gleiten sie
+    // zur Lage, die der Server schickt (LogsMsg)
+    if (mode_ == Mode::Local) {
+        logPhysicsTime_ = std::min(logPhysicsTime_ + dt, 0.25f);
+        if (logPhysicsTime_ >= kTickDt) {
+            std::vector<LogCollider> rocks;
+            appendRockColliders(resources_, resourceField_, now_, rocks);
+            while (logPhysicsTime_ >= kTickDt) {
+                logPhysicsTime_ -= kTickDt;
+                logPhysics_.step(*world_, forest_, now_, kTickDt, pieceBoxes_, rocks);
+            }
+        }
+    } else {
+        forest_.approachLogPoses(dt);
+    }
     treeFx_.update(dt);
+    treeFx_.attachTrunks(forest_);
     for (const TreeEffects::SoundEvent& e : treeFx_.takeSoundEvents()) {
         if (e.kind == TreeEffects::SoundEvent::Kind::Creak) audio_.treeCreak(e.position);
         else audio_.treeCrash(e.position, e.height);
@@ -1844,7 +1879,7 @@ void Game::updateBillets() {
     forest_.takeBillet(tree, index); // sofort weg (online bestätigt der Server)
     billetTaken_ = true;
     lastAutoGather_ = time_;
-    audio_.chopWood(billetSpot(*world_, tree, forest_.billetYaw(tree), index).pos, 0.0f);
+    audio_.chopWood(forest_.billetSpotOf(*world_, tree, index).pos, 0.0f);
 }
 
 void Game::woodNotice(const Tree& tree, int added, int wood) {
@@ -1856,6 +1891,19 @@ void Game::woodNotice(const Tree& tree, int added, int wood) {
         notify(std::format("{} gefällt: +{} Holz (jetzt {} in der Tasche)", treeSpeciesName(tree), added,
                            countItem(inventory_.view(), kItemWood)),
                UiColor::kOk);
+}
+
+void Game::onLogs(const LogsMsg& msg) {
+    if (!world_) return;
+    const std::span<const Tree> trees = world_->trees();
+    for (const LogState& s : msg.logs) {
+        if (s.tree >= trees.size()) continue;
+        const Tree& t = trees[s.tree];
+        const LogPose pose{Vec3{t.x, t.y, t.z} + Vec3{s.base[0] * 0.01f, s.base[1] * 0.01f, s.base[2] * 0.01f},
+                           normalize(Quat{s.turn[0] / 32767.0f, s.turn[1] / 32767.0f, s.turn[2] / 32767.0f,
+                                          s.turn[3] / 32767.0f})};
+        forest_.setLogPoseTarget(*world_, s.tree, pose, now_);
+    }
 }
 
 void Game::onForest(const ForestMsg& msg) {

@@ -569,21 +569,27 @@ TreeModelRanges emitModel(MeshData& mesh, Skeleton& sk) {
 
     for (int lod = 0; lod < kTreeLodCount; ++lod) {
         // Erst alle Vertices; Dreiecke getrennt sammeln, damit Stumpf und Rest direkt hintereinander liegen
-        std::vector<uint32_t> lower, upper;
+        // Hauptstamm über der Schnittfläche und Äste getrennt: ein gefällter Stamm rollt allein (Physik), die Äste
+        // bleiben mit dem Laub liegen (TreeData.h)
+        std::vector<uint32_t> lower, trunkUpper, branches;
         uint32_t splitRing = 0;
         for (const Branch& b : sk.branches) {
             const bool trunk = b.level == 0 && splitNode >= 0;
-            emitBranch(mesh, upper, sk, b, lod, trunk ? splitNode : -1, trunk ? &lower : nullptr, trunk ? &splitRing : nullptr);
+            emitBranch(mesh, b.level == 0 ? trunkUpper : branches, sk, b, lod, trunk ? splitNode : -1,
+                       trunk ? &lower : nullptr, trunk ? &splitRing : nullptr);
         }
         if (splitNode >= 0) {
             emitCutFace(mesh, lower, splitRing, kSides[lod][0], true);
-            emitCutFace(mesh, upper, splitRing, kSides[lod][0], false);
+            emitCutFace(mesh, trunkUpper, splitRing, kSides[lod][0], false);
         }
         ranges.stump[lod] = {(uint32_t)mesh.indices.size(), (uint32_t)lower.size(), 0};
         mesh.indices.insert(mesh.indices.end(), lower.begin(), lower.end());
-        ranges.upper[lod] = {(uint32_t)mesh.indices.size(), (uint32_t)upper.size(), 0};
-        mesh.indices.insert(mesh.indices.end(), upper.begin(), upper.end());
-        ranges.bark[lod] = {ranges.stump[lod].firstIndex, (uint32_t)(lower.size() + upper.size()), 0};
+        ranges.trunk[lod] = {(uint32_t)mesh.indices.size(), (uint32_t)trunkUpper.size(), 0};
+        mesh.indices.insert(mesh.indices.end(), trunkUpper.begin(), trunkUpper.end());
+        ranges.branches[lod] = {(uint32_t)mesh.indices.size(), (uint32_t)branches.size(), 0};
+        mesh.indices.insert(mesh.indices.end(), branches.begin(), branches.end());
+        ranges.upper[lod] = {ranges.trunk[lod].firstIndex, (uint32_t)(trunkUpper.size() + branches.size()), 0};
+        ranges.bark[lod] = {ranges.stump[lod].firstIndex, (uint32_t)(lower.size() + trunkUpper.size() + branches.size()), 0};
 
         ranges.leaves[lod].firstIndex = (uint32_t)mesh.indices.size();
         for (const Card& c : sk.cards[lod]) emitCard(mesh, sk, c);

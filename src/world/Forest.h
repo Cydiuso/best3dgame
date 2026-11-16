@@ -21,11 +21,14 @@ class World;
 // eine Kopie (applyRemote). Im lokalen Spiel ist das Spiel selbst die Autorität.
 // Stümpfe behalten die Kollision des Stamms (World::resolveCollision).
 //
-// Physik eines gefällten Baums: er kippt als starrer Stab um die Schnittfläche, schlägt auf Gelände auf (der
-// Landewinkel hängt vom Hang ab), federt zurück und bleibt dann kLogSeconds liegen. Die Fallkurve ist eine
-// Funktion der Zeit seit dem Fällen (fallTilt) – Server, Vorhersage und Darstellung rechnen also gleich. Der liegende
-// Stamm ist ein Hindernis für die Bewegung (logs() -> MoveObstacles); der Server schickt dafür mit, wie lange ein
-// Fall her ist (ForestMsg::falls).
+// Physik eines gefällten Baums: er kippt als starrer Stab um die Schnittfläche, bis Stamm oder Krone auf das Gelände
+// treffen (der Landewinkel hängt vom Hang ab). Diese Fallkurve ist eine Funktion der Zeit seit dem Fällen (fallTilt) –
+// Server, Vorhersage und Darstellung rechnen gleich, Krone und Stamm fallen zusammen. Beim ersten Aufschlag
+// (impactSeconds) trennen sie sich: Äste und Laub federn entlang der Kurve aus und bleiben ohne Kollision liegen; der
+// Stamm allein wird ein starrer Körper (world/LogPhysics.h, Jolt) – prallt auf, rollt den Hang hinab, stößt an Bäume,
+// Stümpfe, Felsen und Bauteile. Diese Physik rechnet nur die Autorität (Server bzw. lokales Spiel) und trägt die Lage
+// ein (setLogPose); Clients bekommen sie über LogsMsg und gleiten hin (approachLogPoses). Der liegende Stamm ist ein
+// Hindernis für die Bewegung (logs() -> MoveObstacles) und bleibt kLogSeconds.
 
 constexpr float  kChopReach = 2.0f;       // m von der Körpermitte bis zur Stammoberfläche (so weit reicht die Axt im Bild)
 constexpr float  kChopAim = 0.6f;         // Bogenmaß: so weit darf der Stamm neben der Blickrichtung liegen
@@ -47,8 +50,26 @@ constexpr float  kBilletReach = 2.4f;      // m von den Füßen zum Scheit (wie 
 
 // Winkel (Bogenmaß, 0 = steht), bei dem ein Baum in Richtung fallYaw auf dem Gelände aufschlägt
 float landingTilt(const World& world, const Tree& tree, float fallYaw);
-// Neigung seconds nach dem Fällen; landed = liegt schon (nach Aufschlag und Zurückfedern)
-float fallTilt(const Tree& tree, float landing, float seconds, bool* landed = nullptr);
+// Neigung seconds nach dem Fällen; landed = liegt schon (nach Aufschlag und Zurückfedern); speed = Winkelgeschwindigkeit
+// (Bogenmaß/s); impact = hat den Boden schon einmal berührt
+float fallTilt(const Tree& tree, float landing, float seconds, bool* landed = nullptr, float* speed = nullptr,
+               bool* impact = nullptr);
+
+// Lage eines gefällten Stamms: Mitte der Schnittfläche (sein unteres Ende, m) und Drehung gegenüber dem stehenden Baum
+// (Identität = steht; die Längsachse ist dann die Hochachse)
+struct LogPose {
+    Vec3 base{};
+    Quat turn{};
+};
+// Feste Maße des Stamms (Physik und Kollision): Länge ab der Schnittfläche und Radien unten und oben (m)
+struct LogShape {
+    float length, bottomRadius, topRadius;
+};
+LogShape logShape(const Tree& tree);
+// Mitte der Schnittfläche des stehenden Baums
+Vec3 logPivot(const Tree& tree);
+// Drehung für das Kippen um tilt (Bogenmaß) in Richtung yaw (wie ein Blickwinkel)
+Quat tiltTurn(float tilt, float yaw);
 
 int hitsToFell(const Tree& tree);    // 4..9 normale Hiebe, nach Größe und Art
 int treeToughness(const Tree& tree); // Hiebpunkte bis zum Fallen (hitsToFell * kChopPowerNormal)
@@ -56,12 +77,13 @@ int treeToughness(const Tree& tree); // Hiebpunkte bis zum Fallen (hitsToFell * 
 int hitsLeft(const Tree& tree, int damage, Race race);
 int woodFromTree(const Tree& tree, Race race); // fürs Fällen: 1, Menschen eins mehr (das meiste geben die Scheite)
 int billetCount(const Tree& tree);             // 4..8 Scheite je zerhacktem Stamm, nach Größe
-// Ruheplatz von Scheit index eines Baums, der in Richtung fallYaw gefallen ist (Boden, Drehung um die Hochachse)
+// Ruheplatz von Scheit index eines Stamms, der beim Zerhacken mit dem unteren Ende bei (originX, originZ) in Richtung
+// yaw lag (Boden, Drehung um die Hochachse)
 struct BilletSpot {
     Vec3  pos;
     float yaw;
 };
-BilletSpot billetSpot(const World& world, int tree, float fallYaw, int index);
+BilletSpot billetSpot(const World& world, int tree, float yaw, float originX, float originZ, int index);
 
 // Abstand von der Körpermitte bis zur Stammoberfläche (waagrecht)
 float chopDistance(const Tree& tree, const Vec3& feet);
@@ -100,11 +122,16 @@ public:
     // --- Holzscheite ---
     struct BilletPile {
         uint16_t tree;
-        uint8_t  direction; // Fallrichtung wie Fall::direction (daraus folgen die Plätze)
-        uint8_t  mask;      // Bit i: Scheit i liegt noch
+        uint8_t  direction;    // Richtung des Stamms beim Zerhacken wie Fall::direction (daraus folgen die Plätze)
+        uint8_t  mask;         // Bit i: Scheit i liegt noch
+        int16_t  dx = 0, dz = 0; // unteres Ende des Stamms gegenüber dem Fußpunkt des Baums (kBilletOriginStep m)
     };
+    static constexpr float kBilletOriginStep = 0.05f; // m
     uint8_t billets(int tree) const { return valid(tree) ? trees_[(size_t)tree].billets : 0; }
-    float   billetYaw(int tree) const { return valid(tree) ? trees_[(size_t)tree].fallYaw : 0.0f; }
+    // Platz von Scheit index dieses Baums (wo sein Stamm beim Zerhacken lag)
+    BilletSpot billetSpotOf(const World& world, int tree, int index) const;
+    float      billetYawOf(int tree) const { return valid(tree) ? trees_[(size_t)tree].billetYaw : 0.0f; }
+    Vec3       billetOrigin(const World& world, int tree) const; // unteres Ende des Stamms beim Zerhacken (Boden)
     // Seit wann die Scheite dieses Baums da sind (s; zum Zeichnen erst nach dem Flug)
     double  billetsSince(int tree) const { return valid(tree) ? trees_[(size_t)tree].billetsSince : 0.0; }
     void    piles(std::vector<BilletPile>& out) const; // alle Stämme mit Scheiten
@@ -146,6 +173,18 @@ public:
     bool fallOf(int tree, double now, float& yaw, float& landing, double& seconds) const;
     // Liegende Stämme als Hindernisse für die Bewegung (ab dem Aufschlag bis kLogSeconds)
     void logs(const World& world, double now, std::vector<LogCollider>& out) const;
+    // Zeit vom Fällen bis zum ersten Aufschlag (ab da ist der Stamm frei); 0, wenn kein Fall bekannt
+    float impactSeconds(int tree) const { return valid(tree) ? trees_[(size_t)tree].impactSeconds : 0.0f; }
+    // Lage des Stamms nach der Fallkurve (Krone und Stamm bis zum Aufschlag)
+    LogPose curvePose(const World& world, int tree, double now) const;
+    // Lage des freien Stamms (nach dem Aufschlag, von der Physik bzw. vom Server); false, solange keine bekannt ist
+    bool logPose(int tree, LogPose& out) const;
+    // Autorität (Physik): Lage setzen. Client: Ziel aus LogsMsg, approachLogPoses gleitet hin (Pakete kommen 20/s)
+    void setLogPose(int tree, const LogPose& pose);
+    void setLogPoseTarget(const World& world, int tree, const LogPose& pose, double now);
+    void approachLogPoses(float dt);
+    // Stämme, die liegen (für LogsMsg und die Physik): Bäume mit Fall, nach dem Aufschlag, vor kLogSeconds
+    void lyingLogs(double now, std::vector<uint16_t>& out) const;
     // Fallrichtung eines gerade gefällten Baums (aus exportState/ForestMsg)
     static float fallYawFromByte(uint8_t direction) { return (float)direction * (2.0f * kPi / 256.0f); }
     static uint8_t fallYawToByte(float yaw);
@@ -159,9 +198,15 @@ private:
         float  landing = 0; // Landewinkel (Bogenmaß)
         float  fallSeconds = 0; // Dauer des Falls bis zum Liegen
         bool   hasFall = false; // Fallrichtung und -zeit bekannt (sonst kein liegender Stamm)
+        float  impactSeconds = 0; // Dauer bis zum ersten Aufschlag (ab da ist der Stamm frei)
         int    logChops = 0;    // Hiebe auf den liegenden Stamm (Autorität)
         uint8_t billets = 0;    // Bit i: Scheit i liegt noch
         double billetsSince = 0; // Zeit des Zerhackens
+        float  billetYaw = 0;   // Richtung des Stamms beim Zerhacken
+        float  billetDX = 0, billetDZ = 0; // sein unteres Ende gegenüber dem Fußpunkt des Baums (m)
+        bool   hasPose = false; // Lage des freien Stamms bekannt
+        LogPose pose;           // gezeigt und für die Kollision
+        LogPose target;         // Client: zuletzt vom Server
     };
     void startFall(const World& world, int tree, float fallYaw, double since);
     bool valid(int tree) const { return tree >= 0 && tree < (int)trees_.size(); }

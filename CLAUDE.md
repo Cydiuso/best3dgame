@@ -14,7 +14,8 @@ Code, Kommentare, Logs und Oberfläche sind **auf Deutsch**. Für Nutzer siehe [
    Plattformcode nur, wo es nicht anders geht – dann gekapselt (`core/System`, `platform/Window*`,
    `net/Socket`) und mit `#ifdef _WIN32` beide Zweige vollständig. Keine neuen Abhängigkeiten ohne Rückfrage;
    unter Linux gibt es bisher nur SDL3, FreeType, fontconfig; dazu stb_image (third_party/stb, eine Header-Datei,
-   gemeinfrei) zum Lesen von Bilddateien.
+   gemeinfrei) zum Lesen von Bilddateien und Jolt Physics (MIT, per CMake FetchContent v5.5.0 geladen, in b3d_common:
+   Physik gefällter Stämme, world/LogPhysics).
 3. **Verständlich für Menschen.** Klare Namen, kurze Funktionen, Kommentare erklären das *Warum* und Einheiten
    (m, s, Bogenmaß). Kein Trick-Code ohne Erklärung. Stil der vorhandenen Dateien übernehmen.
 4. **Performance muss immer gut sein.** Ziel: deutlich unter 16 ms pro Frame auch auf Mittelklasse-GPUs,
@@ -75,6 +76,11 @@ $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-K
 # Kampf: zwei Fraktionen nebeneinander, einer greift an (Server meldet "... hat ... besiegt")
 $B/best3dgame --connect 127.0.0.1:27999 --faction hainbund --pos 0 0 --frames 1500 &
 $B/best3dgame --connect 127.0.0.1:27999 --faction eisenwacht --pos 1.2 0 --view -90 0 --attack --frames 1300
+# Stammphysik: Baum 1916 am Hang fällen (fällt entlang der Höhenlinie, rollt ~10 m hinab, ab Frame ~800 still); die
+# Ausgabe nennt je liegendem Stamm unteres Ende, Abstand zum Stumpf, Neigung. Lokal mit --screenshot läuft auch die
+# Spielzeit in festen 1/60 s (reproduzierbar); online echte Zeit (--frames 5500 ohne --novsync o. ä.)
+$B/best3dgame --pos 83.66 -1095.6 --view 60 0 --chop --stop-npcs --frames 700 --novsync --time 13 \
+  --cam 96 137 -1074 -30 -14 --screenshot /tmp/stamm.bmp
 # Kollision: Baum 501 fällen, zweiter Spieler läuft auf den Stamm zu (bleibt bei z ≈ -6,3 an der Krone hängen)
 $B/best3dgame --connect 127.0.0.1:27999 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --frames 1500 &
 sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk --frames 700
@@ -174,7 +180,14 @@ src/audio/     Mixer (Stimmen, räumlich: Entfernung/Richtung/Dumpfheit; Audio-T
 src/net/       Socket (UDP, nicht blockierend), Protocol (Nachrichten + Serialisierung), NetClient
 --- gemeinsam (b3d_common, auch im Server) ---
 src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Forest (Bäumefällen in Hiebpunkten, liegenden Stamm mit kLogChops Hieben zerhacken -> Holzscheite (billetSpot: Lage aus Baum + Fallrichtung, im Netz nur eine Bitmaske je Stamm, ForestMsg::billets; aufheben mit E, Aktion PickBillet; geben das meiste Holz, Fällen nur 1),
-               Fallphysik fallTilt, liegende Stämme -> MoveObstacles für simulatePlayer),
+               Fallphysik fallTilt bis zum ersten Aufschlag (Forest::impactSeconds), danach world/LogPhysics: der Stamm
+               allein als Jolt-Körper (verjüngte Kapsel logShape) – prallt auf, rollt, stößt an Bäume, Stümpfe, Felsen,
+               Bauteile; Äste und Laub bleiben ohne Kollision am Landewinkel liegen. Umgebung je Stamm: Höhenfeld 64 m
+               aus Terrain::heightAt + Bäume/Stümpfe/Felsen/Bauteile darin, neu beim Hinausrollen. Rechnet nur die
+               Autorität (Server-Tick, lokal Game in 60-Hz-Schritten), Lage in Forest (LogPose: Mitte der Schnittfläche
+               + Drehung); Clients bekommen sie per LogsMsg (bewegte 20/s, alle 2/s, 17 B je Stamm) und gleiten hin;
+               Scheite liegen, wo der Stamm beim Zerhacken lag (BilletPile dx/dz), liegende Stämme -> MoveObstacles
+               für simulatePlayer),
                Heightmap (Tal ±1 km mit Bergen bis 8 km: Formel aus Grat- und erodiertem Rauschen, beim Laden in ein
                8-m-Gitter gerechnet; der Kern bis 250 m ist unverändert das alte Gelände mit Teich),
                Water (WaterSystem: Seen und Flüsse aus Seed + Einstellungen, graben sich ins Gelände – carve in
@@ -285,7 +298,8 @@ src/renderer/  Renderer (2 Frames in Flight; aufgeteilt: Renderer.cpp Aufbau/Ein
                textures/terrain/*.jpg neben dem Programm (Quelle assets/terrain, ambientCG CC0, siehe QUELLEN.txt; CMake
                kopiert sie), fehlende werden gebacken (terrainbake.frag); Textur-Arrays 1024² mit Mipmaps; terrain.frag
                legt fest, wo welches liegt (großräumige Farbe), die Kacheln liefern nur das Detail, Übergänge nach Höhe.
-               TreeRenderer: Suche im 64-m-Raster, ab 300 m Bäume nur als Bild
+               TreeRenderer: Suche im 64-m-Raster, Teile Stumpf/Stamm/Äste/Laub (TreeModelRanges; gefällt je Teil
+               Drehung + Versatz um die Schnittfläche, TreeInstance turn/shift), ab 300 m Bäume nur als Bild
                (treefar.*, alle Bäume fest im GPU-Speicher). CloudRenderer: volumetrische Wolken nach Nubis (Guerrilla):
                Haufenwolken 900–3800 m (Berge ragen hinein, über den Bergen mehr), Perlin-Worley-Grundform mit Erosion,
                adaptive Schritte; bis halb bedeckt lockere, weiße Schönwetterwolken, erst bei viel Bedeckung hohe, dunkle Türme (cloudHeaviness); Strahlen in 1/4 Auflösung (höchstens 480 breit), zeitlich auf 1/2 hochgerechnet

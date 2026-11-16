@@ -415,6 +415,20 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u16(m.billets[i].tree);
                     w.u8(m.billets[i].direction);
                     w.u8(m.billets[i].mask);
+                    w.u16((uint16_t)m.billets[i].dx);
+                    w.u16((uint16_t)m.billets[i].dz);
+                }
+                return w.take();
+            } else if constexpr (std::is_same_v<T, LogsMsg>) {
+                Writer w(MessageType::Logs);
+                const size_t count = std::min<size_t>(m.logs.size(), kLogsPerMsg);
+                w.u8((uint8_t)count);
+                for (size_t i = 0; i < count; ++i) {
+                    const LogState& l = m.logs[i];
+                    w.u16(l.tree);
+                    for (int16_t v : l.base) w.u16((uint16_t)v);
+                    for (int16_t v : l.turn) w.u16((uint16_t)v);
+                    w.u8(l.moving ? 1 : 0);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, DefenseMsg>) {
@@ -636,6 +650,21 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             b.tree = r.u16();
             b.direction = r.u8();
             b.mask = r.u8();
+            b.dx = (int16_t)r.u16();
+            b.dz = (int16_t)r.u16();
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Logs: {
+        LogsMsg m;
+        const uint8_t count = r.u8();
+        if (count > kLogsPerMsg) return std::nullopt;
+        m.logs.resize(count);
+        for (LogState& l : m.logs) {
+            l.tree = r.u16();
+            for (int16_t& v : l.base) v = (int16_t)r.u16();
+            for (int16_t& v : l.turn) v = (int16_t)r.u16();
+            l.moving = r.u8() != 0;
         }
         return finish<ServerMessage>(r, std::move(m));
     }
