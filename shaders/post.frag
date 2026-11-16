@@ -1,0 +1,55 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "post.glsl"
+#include "tonemap.glsl"
+
+// Abschluss des Bildes (PostProcess::recordComposite): HDR-Bild + Bloom -> Schulter (Tonemapping) -> Farbabstimmung
+// aus der 3D-Tabelle (LUT) -> ganz leichte Vignette -> Dithering. Schreibt ins sRGB-Bild der Swapchain; das HUD kommt
+// danach und bleibt unberührt.
+// post.a: x = Stärke des Bloom (0 = aus), y = Vignette (Abdunklung in den Ecken, 0..1), z = 1: LUT anwenden,
+//         w = Ansicht (0 normal, 2 nur Bloom)
+// post.b: rgb = Hintergrund im Modellbetrachter (linear), w = 1: Modellbetrachter (Alpha 0 = Hintergrund, bleibt roh)
+// post.c: x = Seitenverhältnis (Breite / Höhe)
+layout(location = 0) in vec2 vUV;
+layout(location = 0) out vec4 outColor;
+layout(set = 0, binding = 0) uniform sampler2D uScene; // HDR-Bild, gleiche Größe
+layout(set = 0, binding = 1) uniform sampler2D uBloom; // größte Bloom-Stufe (halbe Größe)
+layout(set = 0, binding = 2) uniform sampler3D uLut;   // Farbabstimmung: sRGB-Wert -> sRGB-Wert (ColorGrading.h)
+
+vec3 toSrgb(vec3 c) {
+    c = clamp(c, 0.0, 1.0);
+    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+vec3 toLinear(vec3 s) {
+    s = clamp(s, 0.0, 1.0);
+    return mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(0.04045, s));
+}
+
+// Rauschen gleichmäßig über 0..1, fest je Pixel ("Interleaved Gradient Noise", Jimenez 2014) – gleiche Bilder bei
+// gleichem Befehl, kein Flimmern
+float pixelNoise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+
+void main() {
+    vec4 scene = textureLod(uScene, vUV, 0.0);
+    // Schutz: ein Shader, der NaN oder Unendlich liefert, gäbe sonst schwarze bzw. weiße Flecken
+    vec3 color = any(isnan(scene.rgb)) || any(isinf(scene.rgb)) ? vec3(0.0) : max(scene.rgb, 0.0);
+    if (post.a.x > 0.0) {
+        vec3 bloom = textureLod(uBloom, vUV, 0.0).rgb * post.a.x;
+        color = post.a.w > 1.5 ? bloom : color + bloom;
+    }
+    vec3 s = toSrgb(shoulder(color));
+    if (post.a.z > 0.5) {
+        // Mitten der Randtexel treffen: 0 und 1 liegen auf den äußersten Einträgen der Tabelle
+        float size = float(textureSize(uLut, 0).x);
+        s = textureLod(uLut, s * ((size - 1.0) / size) + 0.5 / size, 0.0).rgb;
+    }
+    // Vignette: elliptisch nach dem Bildformat, 0 in der Mitte, 1 in den Ecken; erst ab einem Drittel des Wegs
+    vec2 p = (vUV - 0.5) * vec2(post.c.x, 1.0);
+    float r2 = dot(p, p) / (0.25 * (post.c.x * post.c.x + 1.0));
+    s *= 1.0 - post.a.y * smoothstep(0.3, 1.0, r2);
+    // Dithering um eine halbe 8-Bit-Stufe: sanfte Verläufe (Himmel, Nebel) zeigen sonst Stufen
+    s += (pixelNoise(gl_FragCoord.xy) - 0.5) / 255.0;
+    vec3 result = toLinear(s); // die sRGB-Swapchain kodiert selbst
+    if (post.b.w > 0.5) result = mix(post.b.rgb, result, clamp(scene.a, 0.0, 1.0));
+    outColor = vec4(result, 1.0);
+}

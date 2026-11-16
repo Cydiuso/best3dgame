@@ -121,7 +121,9 @@ void main() {
         fire = mix(fire, vec3(1.0, 0.9, 0.62), smoothstep(0.75, 1.0, body) * (1.0 - t));
         float a = glow * vAlpha;
         if (a < 0.003) discard;
-        outColor = vec4(shoulder(fire * col * glow * 1.6) * vAlpha * (1.0 - vFog), a * 0.35 * (1.0 - vFog));
+        // Ohne Farbabstimmung (leuchtet selbst, wie die Leuchtkäfer – nachts sonst blass). Darf über 1 gehen: das
+        // HDR-Bild behält es, Bloom lässt den Kern glühen, die Schulter (post.frag) begrenzt
+        outColor = vec4(fire * col * glow * 1.6 * vAlpha * (1.0 - vFog), a * 0.35 * (1.0 - vFog));
         return;
     }
     if (vKind == kLeaf || vKind == kLeafGround) {

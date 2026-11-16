@@ -5,7 +5,7 @@
 #include <span>
 #include <vector>
 
-// Bilddatei (PNG, JPG) lesen – über stb_image (third_party/stb, gemeinfrei). Für Texturen neben dem Programm.
+// Bilddatei (PNG, JPG, BMP) lesen – über stb_image (third_party/stb, gemeinfrei). Für Texturen neben dem Programm.
 struct ImageFile {
     int                  width = 0, height = 0;
     int                  channels = 0;  // je Pixel (wie angefordert)

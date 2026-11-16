@@ -16,6 +16,8 @@
 #include "renderer/passes/CloudRenderer.h"
 #include "renderer/passes/LightShaftRenderer.h"
 #include "renderer/passes/HudRenderer.h"
+#include "renderer/passes/AmbientOcclusion.h"
+#include "renderer/passes/PostProcess.h"
 #include "renderer/passes/ModelRenderer.h"
 #include "renderer/vulkan/Mesh.h"
 #include "renderer/overlay/Overlay.h"
@@ -95,6 +97,9 @@ struct RendererSettings {
     Reflections reflections = Reflections::High;
     CloudQuality clouds = CloudQuality::Medium;
     LightShafts  shafts = LightShafts::Simple;
+    bool bloom = true;            // Helles leuchtet weich über (PostProcess)
+    bool ambientOcclusion = true; // Umgebungsverdeckung im Bildraum (AmbientOcclusion)
+    bool colorGrading = true;     // Farbabstimmung aus der 3D-Tabelle (ColorGrading.h)
     bool vsync = true;       // false: Bildrate nicht an den Monitor binden (Messen)
 };
 
@@ -119,10 +124,14 @@ struct FrameData {
 };
 
 // Besitzt den Vulkan-Kontext, Swapchain, Tiefenpuffer und alle Zeichen-Passes; kümmert sich um Frames in Flight.
-// Kantenglättung per MSAA: Mit 2 oder 4 Abtastpunkten pro Pixel wird in ein eigenes Multisample-Farbziel
-// gezeichnet und am Ende in das Swapchain-Bild aufgelöst (gemittelt).
-// Ist Wasser im Bild, wird in zwei Durchgängen gezeichnet: erst alles Undurchsichtige, dann (nach einer Kopie in
-// SceneCopy, aus der das Wasser seine Spiegelung liest) Wasser und HUD. Sonst reicht ein Durchgang.
+// Die Szene wird in ein HDR-Zwischenbild gezeichnet (hdr_, RGBA16F, linear, Werte über 1 bleiben erhalten); die
+// Nachbearbeitung (PostProcess: Bloom, Tonemapping, Farbabstimmung, Vignette) schreibt es ins Swapchain-Bild, darauf
+// kommt das HUD. Kantenglättung per MSAA: Mit 2 oder 4 Abtastpunkten pro Pixel wird in ein eigenes Multisample-Farbziel
+// gezeichnet und am Ende in das HDR-Bild aufgelöst (gemittelt).
+// Brauchen Wasser, Wolken, Lichtstrahlen, Nebel oder die Umgebungsverdeckung die Tiefe, wird die Szene in zwei
+// Durchgängen gezeichnet: erst alles Undurchsichtige, dann (nach einer Kopie in SceneCopy) Verdeckung, Wasser, Wolken
+// und Teilchen. Sonst reicht ein Durchgang. Aufgeteilt auf Renderer*.cpp: Frame (Ablauf), Light (FrameLight),
+// Views (Shadow Maps, Probe, Spiegel), Screenshot.
 class Renderer {
 public:
     Renderer() = default;
@@ -178,6 +187,16 @@ public:
     // 4 SSR-Sicherheit (grün = SSR, rot = Probe/Himmel)
     void        setWaterView(int view) { waterView_ = view; }
 
+    // Nachbearbeitung (wirken ab dem nächsten Frame)
+    bool bloom() const { return bloom_; }
+    void setBloom(bool on) { bloom_ = on; }
+    bool ambientOcclusion() const { return ambientOcclusion_; }
+    void setAmbientOcclusion(bool on) { ambientOcclusion_ = on; }
+    bool colorGrading() const { return colorGrading_; }
+    void setColorGrading(bool on) { colorGrading_ = on; }
+    // Debug: 0 normal, 1 nur Umgebungsverdeckung, 2 nur Bloom
+    void setPostView(int view) { postView_ = view; }
+
     int validationErrorCount() const { return ctx_.validationErrorCount(); }
     // Leistungsanzeige: GPU-Zeit des zuletzt fertigen Frames (ms, aus Timestamps; < 0 = nicht messbar) und wie lange
     // drawFrame zuletzt auf die GPU bzw. die Anzeige gewartet hat (s) – der Rest der Frame-Zeit ist CPU-Arbeit
@@ -203,11 +222,14 @@ private:
     void createFrameResources();
     void destroyFrameResources();
     void recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const FrameData& frame);
-    // Beginnt einen Zeichendurchgang. first: Ziele leeren (sonst Inhalt laden); reflections: es folgt ein zweiter
-    // Durchgang, Inhalte also behalten und (mit MSAA) in SceneCopy statt ins Swapchain-Bild auflösen
-    void beginPass(VkCommandBuffer cmd, uint32_t imageIndex, const Environment& env, bool first, bool reflections);
+    // Beginnt einen Zeichendurchgang ins HDR-Bild. first: Ziele leeren (sonst Inhalt laden); reflections: es folgt ein
+    // zweiter Durchgang, Inhalte also behalten und (mit MSAA) in SceneCopy statt ins HDR-Bild auflösen. studio: mit
+    // Alpha 0 leeren (der Abschluss erkennt daran den Hintergrund des Modellbetrachters)
+    void beginPass(VkCommandBuffer cmd, const Environment& env, bool first, bool reflections, bool studio);
     // Zwischen den Durchgängen: Szenenkopie lesbar machen bzw. (ohne MSAA) erst kopieren
-    void prepareSceneCopy(VkCommandBuffer cmd, uint32_t imageIndex);
+    void prepareSceneCopy(VkCommandBuffer cmd);
+    // Nach der Szene: Bloom, dann Abschluss und HUD ins Swapchain-Bild
+    void recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const FrameData& frame);
     // Pipeline-Layouts der Welt: Set 0 hängt vom Schattenmodus ab (Schattenszene, Shadow Maps oder leer)
     void createLayouts();
     void destroyLayouts();
@@ -229,9 +251,15 @@ private:
     void recordScreenshotCopy(VkCommandBuffer cmd, VkImage image);
     void saveScreenshot();
 
+    // Format des HDR-Zwischenbilds und aller Bilder, die die Szene zeichnen (Kopie, Spiegel, Probe): Half-Float mit
+    // Alpha (Hintergrund im Modellbetrachter), linear. Doppelt so viel Speicher wie 8 Bit, dafür Helles über 1 für
+    // Bloom und Tonemapping am Ende
+    static constexpr VkFormat kHdrFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
+
     VulkanContext    ctx_;
     Swapchain        swapchain_;
     AttachmentImage  depth_;
+    AttachmentImage  hdr_;       // die Szene (aufgelöst), liest die Nachbearbeitung
     AttachmentImage  msaaColor_; // nur mit MSAA
     VkFormat         depthFormat_ = VK_FORMAT_UNDEFINED;
     VkSampleCountFlagBits samples_ = VK_SAMPLE_COUNT_1_BIT;
@@ -242,6 +270,7 @@ private:
     VkPipelineLayout cloudLayout_ = VK_NULL_HANDLE;   // wie sceneLayout_, dazu Set 2: Wolken (CloudRenderer)
     VkPipelineLayout shaftLayout_ = VK_NULL_HANDLE;   // wie sceneLayout_, dazu Set 2: Lichtstrahlen (LightShaftRenderer)
     VkPipelineLayout modelLayout_ = VK_NULL_HANDLE;   // wie sceneLayout_, dazu Set 2: Textur eines Modells (ModelRenderer)
+    VkPipelineLayout aoLayout_ = VK_NULL_HANDLE;      // wie sceneLayout_, dazu Set 2: Umgebungsverdeckung (Anwenden)
     VkPipelineLayout casterLayout_ = VK_NULL_HANDLE; // Schattenwerfer (nur Push-Constants)
     VkDescriptorSetLayout emptySetLayout_ = VK_NULL_HANDLE; // Platzhalter für Set 1 ohne Schatten
     // Set 0 aller Welt-Shader: Licht des Frames (FrameLight in shaders/common.glsl, Binding 0) und die Punktlichter
@@ -268,6 +297,10 @@ private:
     CloudQuality     cloudQuality_ = CloudQuality::Medium;
     LightShafts      shafts_ = LightShafts::Simple;
     int              waterView_ = 0; // setWaterView
+    bool             bloom_ = true;
+    bool             ambientOcclusion_ = true;
+    bool             colorGrading_ = true;
+    int              postView_ = 0;  // setPostView
     ReflectionProbe  probe_;
     PlanarReflection planar_;
     bool             mirrorThisFrame_ = false; // planare Spiegelung in diesem Frame gezeichnet (FrameLight.mirror)
@@ -291,6 +324,8 @@ private:
     CloudRenderer    clouds_;
     LightShaftRenderer lightShafts_;
     HudRenderer      hud_;
+    AmbientOcclusion ao_;
+    PostProcess      post_;
 
     VkCommandPool    commandPool_ = VK_NULL_HANDLE;
     FrameResources   frames_[kFramesInFlight];

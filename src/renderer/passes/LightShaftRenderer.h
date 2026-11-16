@@ -24,7 +24,8 @@ class VulkanContext;
 //    Die Schritte beider Teile sind je Pixel nach einem festen 4x4-Muster versetzt (gegen Streifen);
 // 2. lightshaftblur.frag mittelt im kleinen Bild über 5x5 Pixel – das Muster hebt sich dabei genau
 //    auf, übrig bleibt ruhiges, weiches Licht statt Körnung.
-// 3. lightshaftcomposite.frag legt das Licht im zweiten Durchgang über die Szene (addiert) und rechnet dabei mit der
+// 3. lightshaftcomposite.frag legt das Licht im zweiten Durchgang über die Szene (addiert, gedämpft nach der Helligkeit
+//    der Szene wie beim Aufhellen) und rechnet dabei mit der
 //    Tiefe jedes einzelnen Bildpixels die Luftmenge davor aus: ruhige, scharfe Ränder an Ästen, keine Säume.
 //
 // Braucht die Tiefe der Szenenkopie und das Wolkenbild (CloudRenderer); Set 2 gibt es daher zweimal, eins je
@@ -40,9 +41,9 @@ public:
     void destroy(VkDevice device);
     VkDescriptorSetLayout setLayout() const { return setLayout_; }
 
-    // Bild passend zur Fenstergröße; cloudViews = die beiden Wolkenbilder (CloudRenderer::imageView), noise = das
-    // Rauschen der Wolkenform (CloudRenderer::noiseView/noiseSampler)
-    void createTarget(const VulkanContext& ctx, VkExtent2D fullExtent, VkImageView sceneDepth,
+    // Bild passend zur Fenstergröße; sceneDepth/sceneColor = Szenenkopie, cloudViews = die beiden Wolkenbilder
+    // (CloudRenderer::imageView), noise = das Rauschen der Wolkenform (CloudRenderer::noiseView/noiseSampler)
+    void createTarget(const VulkanContext& ctx, VkExtent2D fullExtent, VkImageView sceneDepth, VkImageView sceneColor,
                       const VkImageView cloudViews[2], VkImageView noiseView, VkSampler noiseSampler);
     void destroyTarget(VkDevice device);
 

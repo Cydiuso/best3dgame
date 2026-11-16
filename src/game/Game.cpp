@@ -23,6 +23,7 @@
 #include "rules/Crafting.h"
 #include "models/TreeModels.h" // auch treeSpeciesName
 #include "platform/Clock.h"
+#include "renderer/ColorGrading.h"
 
 namespace {
 // Einstellungen neuer Welten von der Befehlszeile (--world/--host): wie "Neue Welt", mit --verteidigung im Spielmodus
@@ -162,9 +163,19 @@ int Game::run(const GameOptions& options) {
     if (options.reflections >= 0) reflections_ = (Reflections)std::clamp(options.reflections, 0, 2);
     if (options.cloudQuality >= 0) cloudQuality_ = (CloudQuality)std::clamp(options.cloudQuality, 0, 2);
     if (options.shafts >= 0) shafts_ = (LightShafts)std::clamp(options.shafts, 0, 2);
+    if (options.bloom >= 0) bloom_ = options.bloom != 0;
+    if (options.ssao >= 0) ambientOcclusion_ = options.ssao != 0;
+    if (options.grading >= 0) colorGrading_ = options.grading != 0;
     renderer_.init(window_, {.msaaSamples = msaa_, .shadows = shadows_, .reflections = reflections_,
-                             .clouds = cloudQuality_, .shafts = shafts_,
+                             .clouds = cloudQuality_, .shafts = shafts_, .bloom = bloom_,
+                             .ambientOcclusion = ambientOcclusion_, .colorGrading = colorGrading_,
                              .vsync = options.vsync && vsync_});
+    postView_ = std::clamp(options.postView, 0, 2);
+    renderer_.setPostView(postView_);
+    if (!options.gradingExport.empty()) {
+        const bool saved = saveGradingLutBmp(buildGradingLut(), pathFromUtf8(options.gradingExport));
+        logInfo("Farbtabelle {}gespeichert: {}", saved ? "" : "NICHT ", options.gradingExport);
+    }
     msaa_ = renderer_.msaaSamples();
     renderer_.uploadModels(loadImportedModels()); // Modelle aus Blender (models/ neben dem Programm)
     loadWorld(kLocalSeed, {}, options.testWorld); // Hintergrund fürs Menü und lokales Spiel
@@ -178,6 +189,8 @@ int Game::run(const GameOptions& options) {
     double measuredTime = 0; // Testmodus: Zeit der zweiten Hälfte der Frames (nach dem Einschwingen)
     int measuredFrames = 0;
     double longestFrame = 0; // längster Frame darin (Ruckler, z. B. beim Nachladen)
+    double measuredGpu = 0;  // GPU-Zeit darin (ms, Zeitstempel), falls messbar
+    int gpuFrames = 0;
 
     if (options.menuPage == "mehrspieler") menuPage_ = MenuPage::Multiplayer;
     else if (options.menuPage == "charakter") menuPage_ = MenuPage::Character;
@@ -260,6 +273,10 @@ int Game::run(const GameOptions& options) {
             measuredTime += frameTime;
             ++measuredFrames;
             longestFrame = std::max(longestFrame, (double)frameTime);
+            if (renderer_.gpuMilliseconds() >= 0) {
+                measuredGpu += renderer_.gpuMilliseconds();
+                ++gpuFrames;
+            }
         }
 
         ui_.newFrame();
@@ -493,8 +510,9 @@ int Game::run(const GameOptions& options) {
     window_.destroy();
 
     if (isHeadless())
-        logInfo("{} Frames, {} Validation-Fehler, {:.2f} ms pro Frame (zweite Hälfte, längster {:.1f} ms)", frames,
-                validationErrors, measuredFrames ? measuredTime * 1000.0 / measuredFrames : 0.0, longestFrame * 1000.0);
+        logInfo("{} Frames, {} Validation-Fehler, {:.2f} ms pro Frame (zweite Hälfte, längster {:.1f} ms), GPU {:.2f} ms",
+                frames, validationErrors, measuredFrames ? measuredTime * 1000.0 / measuredFrames : 0.0,
+                longestFrame * 1000.0, gpuFrames ? measuredGpu / gpuFrames : -1.0);
     return validationErrors > 0 ? 2 : 0;
 }
 
@@ -1917,6 +1935,9 @@ void Game::loadSettings() {
             reflections_ = (Reflections)std::clamp(atoi(line.c_str() + 12), 0, 2);
         else if (line.starts_with("shafts="))
             shafts_ = (LightShafts)std::clamp(atoi(line.c_str() + 7), 0, 2);
+        else if (line.starts_with("bloom=")) bloom_ = line.substr(6) != "0";
+        else if (line.starts_with("ssao=")) ambientOcclusion_ = line.substr(5) != "0";
+        else if (line.starts_with("grading=")) colorGrading_ = line.substr(8) != "0";
         else if (line.starts_with("cloudquality="))
             cloudQuality_ = (CloudQuality)std::clamp(atoi(line.c_str() + 13), 0, 2);
         else if (line.starts_with("race=")) race_ = raceFromKey(line.substr(5)).value_or(Race::Human);
@@ -1950,6 +1971,8 @@ void Game::saveSettings() const {
     out << "server=" << addressInput_ << "\nname=" << nameInput_ << "\nid=" << playerKey_ << "\naa=" << msaa_
         << "\nshadows=" << shadowModeSetting(shadows_) << "\nreflections=" << (int)reflections_
         << "\ncloudquality=" << (int)cloudQuality_ << "\nshafts=" << (int)shafts_
+        << "\nbloom=" << (bloom_ ? 1 : 0) << "\nssao=" << (ambientOcclusion_ ? 1 : 0)
+        << "\ngrading=" << (colorGrading_ ? 1 : 0)
         << "\nrace=" << raceDef(race_).key
         << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0) << "\nminimapturn=" << (minimapTurns_ ? 1 : 0) << "\nkichat=" << (kiChat_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\ndisplay=" << (int)displayMode_ << "\nvsync=" << (vsync_ ? 1 : 0)
@@ -2062,6 +2085,14 @@ std::string Game::displayModeValue() const {
     case DisplayMode::Fullscreen: return "Vollbild";
     default: return "Fenster";
     }
+}
+
+void Game::togglePostEffect(bool& setting) {
+    setting = !setting;
+    renderer_.setBloom(bloom_);
+    renderer_.setAmbientOcclusion(ambientOcclusion_);
+    renderer_.setColorGrading(colorGrading_);
+    saveSettings();
 }
 
 void Game::toggleVsync() {

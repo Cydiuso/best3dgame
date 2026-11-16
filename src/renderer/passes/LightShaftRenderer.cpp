@@ -1,6 +1,7 @@
 #include "renderer/passes/LightShaftRenderer.h"
 
 #include <algorithm>
+#include <iterator>
 
 #include "renderer/vulkan/VkCheck.h"
 #include "renderer/vulkan/VulkanContext.h"
@@ -76,8 +77,9 @@ void LightShaftRenderer::init(const VulkanContext& ctx) {
     nearestSampler_ = makeSampler(device, VK_FILTER_NEAREST);
 
     // Set 2: 0 = Tiefe der Szene, 1 = Wolkenbild (Durchlässigkeit), 2 = Licht der Strahlen (roh, liest das Glätten),
-    // 3 = geglättetes Licht (liest das Mischen), 4 = Rauschen der Wolkenform (Sonne hinter Wolke?), 5 = Himmelsmaske
-    constexpr uint32_t kBindings = 6;
+    // 3 = geglättetes Licht (liest das Mischen), 4 = Rauschen der Wolkenform (Sonne hinter Wolke?), 5 = Himmelsmaske,
+    // 6 = Farbe der Szenenkopie (wie hell das Ziel schon ist, beim Mischen)
+    constexpr uint32_t kBindings = 7;
     VkDescriptorSetLayoutBinding bindings[kBindings];
     for (uint32_t i = 0; i < kBindings; ++i)
         bindings[i] = {.binding = i,
@@ -121,7 +123,7 @@ void LightShaftRenderer::destroy(VkDevice device) {
 }
 
 void LightShaftRenderer::createTarget(const VulkanContext& ctx, VkExtent2D fullExtent, VkImageView sceneDepth,
-                                      const VkImageView cloudViews[2], VkImageView noiseView,
+                                      VkImageView sceneColor, const VkImageView cloudViews[2], VkImageView noiseView,
                                       VkSampler noiseSampler) {
     const uint32_t div = std::max(kDownscale, (fullExtent.width + kMaxWidth - 1) / kMaxWidth);
     extent_ = {std::max(1u, (fullExtent.width + div - 1) / div), std::max(1u, (fullExtent.height + div - 1) / div)};
@@ -144,14 +146,16 @@ void LightShaftRenderer::createTarget(const VulkanContext& ctx, VkExtent2D fullE
         const VkDescriptorImageInfo smoothInfo{linearSampler_, smooth_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorImageInfo noiseInfo{noiseSampler, noiseView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorImageInfo maskInfo{linearSampler_, mask_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const VkDescriptorImageInfo colorInfo{nearestSampler_, sceneColor, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         auto write = [&](uint32_t binding, const VkDescriptorImageInfo* info) {
             return VkWriteDescriptorSet{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = sets_[k],
                                         .dstBinding = binding, .descriptorCount = 1,
                                         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = info};
         };
         const VkWriteDescriptorSet writes[] = {write(0, &depthInfo), write(1, &cloudInfo), write(2, &rawInfo),
-                                               write(3, &smoothInfo), write(4, &noiseInfo), write(5, &maskInfo)};
-        vkUpdateDescriptorSets(ctx.device(), 6, writes, 0, nullptr);
+                                               write(3, &smoothInfo), write(4, &noiseInfo), write(5, &maskInfo),
+                                               write(6, &colorInfo)};
+        vkUpdateDescriptorSets(ctx.device(), (uint32_t)std::size(writes), writes, 0, nullptr);
     }
 }
 
@@ -180,15 +184,15 @@ void LightShaftRenderer::createPipelines(VkDevice device, VkPipelineLayout layou
         .layout = layout,
         .target = {.color = VK_FORMAT_R16G16B16A16_SFLOAT},
     });
-    // Aufhellen statt Addieren (Ziel = Licht + Ziel * (1 - Licht)): vor dem hellen Himmel um die Sonne liefe die Summe
-    // sonst weit über 1 und die ganze Gegend wäre eine weiße Fläche ohne Wolkenzeichnung
+    // Addiert (vormultipliziert mit Alpha 0); wie stark, regelt der Shader nach der Helligkeit des Ziels – wirkt wie
+    // Aufhellen, sonst wäre die Gegend um die Sonne eine weiße Fläche ohne Wolkenzeichnung
     compositePipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kFullscreenVertSpv,
         .fragmentSpirv = kCompositeFragSpv,
         .layout = layout,
         .target = target,
         .alphaBlend = true,
-        .screenBlend = true,
+        .premultipliedAlpha = true,
     });
 }
 

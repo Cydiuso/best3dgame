@@ -60,6 +60,12 @@
 //   --reflections 0|1|2   Wasserspiegelung für diesen Start: aus, einfach (nur Probe), hoch (SSR + Probe)
 //   --cloud-quality 0|1|2 Detailstufe der Wolken für diesen Start: niedrig, mittel, hoch
 //   --shafts 0|1|2        Lichtstrahlen für diesen Start: aus, einfach (Bildraum), hoch (+ volumetrisch)
+//   --bloom 0|1           Bloom (Helles leuchtet über) für diesen Start aus/an
+//   --ssao 0|1            Umgebungsverdeckung für diesen Start aus/an
+//   --grading 0|1         Farbabstimmung (LUT) für diesen Start aus/an
+//   --post-view 0|1|2     Bild normal, nur Umgebungsverdeckung, nur Bloom (auch Debug-Leiste "Bild")
+//   --grading-export DATEI.bmp  eingebaute Farbtabelle als Streifen speichern (bearbeiten, als textures/grading.png
+//                         neben das Programm legen)
 //   --time STUNDEN        mit dieser Uhrzeit beginnen (z. B. 22.5 = 22:30; Tag 6-20 Uhr = 15 min, Nacht 5 min)
 //   --moon PHASE          Mondphase 0..1 (0 Neumond, 0.25 zunehmender Halbmond, 0.5 Vollmond)
 //   --clouds B            Bewölkung 0..1 fest (0 klar, 1 bedeckt), -1 = Wetter wechselt von selbst
@@ -228,6 +234,16 @@ int main() {
             options.clouds = (float)atof(arg(++i));
         } else if (strcmp(a, "--shafts") == 0) {
             options.shafts = atoi(arg(++i));
+        } else if (strcmp(a, "--bloom") == 0) {
+            options.bloom = atoi(arg(++i));
+        } else if (strcmp(a, "--ssao") == 0) {
+            options.ssao = atoi(arg(++i));
+        } else if (strcmp(a, "--grading") == 0) {
+            options.grading = atoi(arg(++i));
+        } else if (strcmp(a, "--post-view") == 0) {
+            options.postView = atoi(arg(++i));
+        } else if (strcmp(a, "--grading-export") == 0) {
+            options.gradingExport = arg(++i);
         } else if (strcmp(a, "--cloud-quality") == 0) {
             options.cloudQuality = atoi(arg(++i));
         } else if (strcmp(a, "--reflections") == 0) {

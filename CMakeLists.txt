@@ -36,6 +36,7 @@ set(SHADERS
   particle.vert  particle.frag
   clouds.vert    clouds.frag    cloudresolve.frag    cloudcomposite.frag
   lightshafts.frag    lightshaftmask.frag lightshaftblur.frag lightshaftcomposite.frag
+  post.vert  post.frag  bloomdown.frag  bloomup.frag  ssao.frag  ssaoblur.frag  ssaoapply.frag
 )
 # Diese gibt es zusätzlich mit Raytracing-Schatten (-DRAY_SHADOWS, <name>.rt.inc) und mit Shadow Maps
 # (-DMAP_SHADOWS, <name>.sm.inc)
@@ -56,7 +57,9 @@ set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/cloudshared.glsl
   ${CMAKE_SOURCE_DIR}/shaders/terrainmaterials.glsl
   ${CMAKE_SOURCE_DIR}/shaders/waterwaves.glsl
-  ${CMAKE_SOURCE_DIR}/shaders/mirrorclip.glsl)
+  ${CMAKE_SOURCE_DIR}/shaders/mirrorclip.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/tonemap.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/post.glsl)
 
 set(SHADER_OUT ${CMAKE_BINARY_DIR}/shaders)
 file(MAKE_DIRECTORY ${SHADER_OUT})
@@ -244,6 +247,13 @@ set(SOURCES
   src/renderer/passes/GrassRenderer.h
   src/renderer/overlay/Font.cpp
   src/renderer/passes/HudRenderer.cpp
+  src/renderer/passes/PostProcess.cpp
+  src/renderer/passes/PostProcess.h
+  src/renderer/passes/AmbientOcclusion.cpp
+  src/renderer/passes/AmbientOcclusion.h
+  src/renderer/passes/PostShared.h
+  src/renderer/ColorGrading.cpp
+  src/renderer/ColorGrading.h
   src/renderer/passes/HudRenderer.h
   src/renderer/vulkan/Mesh.cpp
   src/renderer/vulkan/Mesh.h
@@ -252,7 +262,12 @@ set(SOURCES
   src/renderer/vulkan/Pipeline.cpp
   src/renderer/vulkan/Pipeline.h
   src/renderer/Renderer.cpp
+  src/renderer/RendererFrame.cpp
+  src/renderer/RendererLight.cpp
+  src/renderer/RendererScreenshot.cpp
+  src/renderer/RendererViews.cpp
   src/renderer/Renderer.h
+  src/renderer/RendererDetail.h
   src/renderer/ModelData.h
   src/renderer/passes/ModelRenderer.cpp
   src/renderer/passes/ModelRenderer.h

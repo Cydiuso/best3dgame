@@ -52,14 +52,18 @@ void main() {
 
     int kind = int(floor(vColor.b * 0.5));
     float exposure = clamp(vColor.b - 2.0 * float(kind), 0.0, 1.0);
-    vec3 n = normalize(vNormal);
+    // Ecken ohne Normale (Spitzen dünner Zweige): normalize gäbe NaN – im HDR-Bild ein schwarzes Quadrat, das Bloom zu
+    // einem hellen Fleck verschmiert
+    vec3 n = dot(vNormal, vNormal) > 1e-12 ? normalize(vNormal) : vec3(0.0, 1.0, 0.0);
     if (kind == kBarkCut) {
         vec3 wood = cutWood(clamp(vColor.r, 0.0, 1.0), vColor.g, vWorld);
         float sunCut = kSunShadows ? sunVisibility(vWorld, n, 0.05) : 1.0;
         outColor = vec4(finalColor(lighting(wood, n, 1.0, sunCut), vWorld), 1.0);
         return;
     }
-    float K = floor(vColor.r);
+    // Dünne Zweige haben keine ganze Furche am Umfang (0): mindestens eine Periode, sonst rechnet periodicNoise
+    // mod(x, 0) = NaN – im HDR-Bild schwarze Flecken, die Bloom zu hellen Klecksen verschmiert
+    float K = max(floor(vColor.r), 1.0);
     float u = fract(vColor.r) * K; // in Furchen (eine Furche ≈ 12 cm)
     float v = vColor.g / 0.12;     // ebenso entlang des Asts
 

@@ -34,7 +34,8 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 wind;          // xy = Richtung, wohin er weht (x, z der Welt), z = Stärke 0..1, w = Böenmuster verschoben x (m)
     vec4 windGust;      // x = Böenmuster verschoben z (m), y = Bodennebel 0..1 (morgens dicht, SkyLight.cpp)
     vec4 pond;          // xz = Mitte des Teichs, y = Wasserspiegel (m), w = Radius (0 = kein Teich)
-    vec4 debug;         // x = Wasser-Ansicht: 0 normal, 1 Fresnel, 2 Normalen, 3 nur Spiegelung, 4 SSR-Sicherheit
+    vec4 debug;         // x = Wasser-Ansicht: 0 normal, 1 Fresnel, 2 Normalen, 3 nur Spiegelung, 4 SSR-Sicherheit;
+                        // y = Bildansicht (Renderer::setPostView): 1 = nur Umgebungsverdeckung
     vec4 mirror;        // planare Spiegelung: x = Höhe der Wasserfläche (m), y = 1: Spiegelbild in diesem Frame gültig
     vec4 grassBendArea; // Gras weicht aus: Rechteck um alle Punkte (min x, min z, max x, max z; m), leer = keine
     vec4 grassBenders[64]; // xyz Fußpunkt (m), w Stärke 0..1 (unbenutzte: 0); kMaxGrassBenders in GrassData.h
@@ -151,6 +152,8 @@ vec3 ambientLight(vec3 n) {
     return mix(light.ambientGround.rgb, light.ambientSky.rgb, n.y * 0.5 + 0.5);
 }
 
+#include "tonemap.glsl"
+
 // Gemeinsame Farbabstimmung für alles, was die Welt zeichnet (Himmel, Gelände, Bäume, Figuren):
 // nimmt etwas Sättigung heraus, damit kräftige Farben nicht ins Grelle kippen. Farben linear.
 // Nachts zusätzlich blasser und leicht bläulich – so sieht das Auge im Dunkeln (Farben verschwinden zuerst). Nicht im
@@ -164,24 +167,12 @@ vec3 gradeLinear(vec3 col) {
     return max(mix(grey, col, mix(0.86, 0.45, night)), 0.0);
 }
 
-// Filmische Schulter (Tonemapping im Shader, das Bild selbst ist 8 Bit sRGB): bis kKnee unverändert, darüber wird
-// Helles weich zusammengedrückt und erreicht Weiß erst im Unendlichen. Sonst schneidet alles über 1 hart ab – der
-// Himmel um die Sonne und sonnige Wolkenränder werden zu Flächen ohne Zeichnung. Je Kanal und nach dem hellsten
-// Kanal halb gemischt: sehr Helles wird etwas blasser (wie auf Film), behält aber seinen Farbton.
-const float kKnee = 0.72;
-vec3 shoulder(vec3 x) {
-    vec3 over = max(x - kKnee, 0.0);
-    vec3 perChannel = min(x, kKnee) + (1.0 - kKnee) * (1.0 - exp(-over / (1.0 - kKnee)));
-    float peak = max(max(x.r, x.g), x.b);
-    float peakMapped = min(peak, kKnee) + (1.0 - kKnee) * (1.0 - exp(-max(peak - kKnee, 0.0) / (1.0 - kKnee)));
-    vec3 huePreserved = x * (peakMapped / max(peak, 1e-5));
-    return mix(perChannel, huePreserved, 0.5);
-}
+// Letzte Farbstufe jedes Welt-Shaders: nur die Abstimmung. Das Bild ist ein HDR-Zwischenbild (RGBA16F, Werte über 1
+// bleiben erhalten); die Schulter (tonemap.glsl), Bloom, LUT und Vignette kommen danach in einem Durchgang über das
+// ganze Bild (post.frag, PostProcess)
+vec3 grade(vec3 col) { return gradeLinear(col); }
 
-// Letzte Farbstufe jedes Welt-Shaders: Abstimmung, dann Schulter
-vec3 grade(vec3 col) { return shoulder(gradeLinear(col)); }
-
-// Für vormultiplizierte Farbe (Wolken: Licht schon mal Deckung): die Schulter gilt der Farbe selbst, nicht dem Produkt
+// Für vormultiplizierte Farbe (Wolken: Licht schon mal Deckung): abgestimmt wird die Farbe selbst, nicht das Produkt
 vec3 gradePremultiplied(vec3 col, float coverage) {
     return coverage > 1e-4 ? grade(col / coverage) * coverage : vec3(0.0);
 }

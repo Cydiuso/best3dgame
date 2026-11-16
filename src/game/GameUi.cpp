@@ -562,11 +562,17 @@ void Game::drawOptionsPage(const MenuArea& a) {
         if (int d = row("Wasserspiegelung", reflectionsValue(), optionSteps(Option::Reflections))) cycleReflections(d);
         if (int d = row("Wolken", cloudQualityValue(), optionSteps(Option::Clouds))) cycleCloudQuality(d);
         if (int d = row("Lichtstrahlen", lightShaftsValue(), optionSteps(Option::Shafts))) cycleLightShafts(d);
-        note("Schatten per Raytracing brauchen eine passende GPU und sind am genauesten; Shadow Maps laufen überall. "
-             "Wasserspiegelung \"hoch\" spiegelt die ganze Szene genau, \"einfach\" nur die Umgebung aus einem "
-             "Rundumbild (ohne Figuren), \"aus\" nur den Himmel. Wolken \"hoch\" sind schärfer, \"niedrig\" spart bei "
-             "großen Fenstern spürbar Leistung. Lichtstrahlen \"hoch\" zeigt Lichtschächte auch im Wald und mit der "
-             "Sonne im Rücken, kostet aber deutlich mehr.");
+        // Nachbearbeitung: drei Schalter in einer Zeile (bei 130 % passt sonst nicht alles ins Panel)
+        const float gapX = 6 * s, toggleW = (w - 2 * gapX) / 3;
+        if (ui_.checkbox("Leuchten", bloom_, x, cy, toggleW, bh)) togglePostEffect(bloom_);
+        if (ui_.checkbox("Verdeckung", ambientOcclusion_, x + toggleW + gapX, cy, toggleW, bh))
+            togglePostEffect(ambientOcclusion_);
+        if (ui_.checkbox("Farbabstimmung", colorGrading_, x + 2 * (toggleW + gapX), cy, toggleW, bh))
+            togglePostEffect(colorGrading_);
+        cy += bh + 4 * s;
+        // Kurz halten: bei 130 % passen nur zwei Zeilen ins Panel
+        note("Raytracing-Schatten brauchen eine passende GPU. Am meisten Leistung kosten Spiegelung, Wolken und "
+             "Lichtstrahlen auf \"hoch\". Verdeckung dunkelt Ecken ab.");
     } else if (optionsTab_ == 1) {
         if (int d = row("Anzeigemodus", displayModeValue(), optionSteps(Option::Display))) cycleDisplayMode(d);
         if (ui_.checkbox("VSync", vsync_, x, cy, w, bh)) toggleVsync();
@@ -1032,6 +1038,10 @@ void Game::drawDebugPanel() {
     static constexpr const char* kWaterViews[] = {"normal", "Fresnel", "Normalen", "nur Spiegelung", "SSR/Probe"};
     const int water = ui_.choice("Wasser", kWaterViews[waterView_], x, cy, w, rowH);
     cy += rowH + gap;
+    // Nachbearbeitung einzeln ansehen (wie --post-view)
+    static constexpr const char* kPostViews[] = {"normal", "nur Verdeckung", "nur Bloom"};
+    const int picture = ui_.choice("Bild", kPostViews[postView_], x, cy, w, rowH);
+    cy += rowH + gap;
     o.text(x, cy, std::format("Tag {:.0f} min, Nacht {:.0f} min, Mond +{:.0f} %/Nacht", clock_.daySeconds() / 60.0f,
                               clock_.nightSeconds() / 60.0f, kMoonStepPerNight * 100.0f),
            UiColor::kTextDim, s * 0.85f);
@@ -1057,6 +1067,10 @@ void Game::drawDebugPanel() {
     if (water) {
         waterView_ = ((waterView_ + water) % 5 + 5) % 5;
         renderer_.setWaterView(waterView_);
+    }
+    if (picture) {
+        postView_ = ((postView_ + picture) % 3 + 3) % 3;
+        renderer_.setPostView(postView_);
     }
 }
 

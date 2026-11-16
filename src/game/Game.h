@@ -67,6 +67,11 @@ struct GameOptions {
     int         reflections = -1;  // --reflections 0|1|2: Wasserspiegelung aus/einfach/hoch statt der gespeicherten
     int         cloudQuality = -1; // --cloud-quality 0|1|2: Wolken niedrig/mittel/hoch statt der gespeicherten
     int         shafts = -1;       // --shafts 0|1|2: Lichtstrahlen aus/einfach/hoch statt der gespeicherten
+    int         bloom = -1;        // --bloom 0|1: Bloom aus/an statt der gespeicherten Einstellung
+    int         ssao = -1;         // --ssao 0|1: Umgebungsverdeckung aus/an statt der gespeicherten
+    int         grading = -1;      // --grading 0|1: Farbabstimmung aus/an statt der gespeicherten
+    int         postView = 0;      // --post-view 0|1|2: Bild normal / nur Umgebungsverdeckung / nur Bloom
+    std::string gradingExport;     // --grading-export DATEI.bmp: Farbtabelle als Streifen speichern (zum Bearbeiten)
     bool        vsync = true;      // --novsync: Bildrate nicht begrenzen (Leistung messen)
     bool        autoChop = false;  // --chop: ständig mit der Axt zuschlagen (Tests)
     bool        autoAttack = false; // --attack: Gegner in Reichweite ständig angreifen (Tests)
@@ -327,6 +332,8 @@ private:
     void        cycleDisplayMode(int step = 1);
     std::string displayModeValue() const;
     void        toggleVsync();
+    // Bloom, Umgebungsverdeckung oder Farbabstimmung (setting = bloom_ usw.) umschalten, an den Renderer geben, speichern
+    void        togglePostEffect(bool& setting);
     void        setMaxFps(int fps); // 0 = unbegrenzt
     void        cycleUiScale(int step); // Oberflächengröße in 10-%-Schritten
     void        cycleBackgroundFps(int step = 1);
@@ -436,6 +443,7 @@ private:
     bool                showAmbience_ = true;     // Debug-Leiste: Atmosphäre zeigen
     bool                showCollision_ = false;   // Debug-Leiste: Kollisionsformen zeigen (game/CollisionDebug)
     int                 waterView_ = 0;           // Debug-Leiste "Wasser": Ansicht (Renderer::setWaterView)
+    int                 postView_ = 0;            // Debug-Leiste "Bild": normal / Verdeckung / Bloom (setPostView)
     uint32_t            forestShown_ = 0; // forest_.revision(), mit dem treeFx_ zuletzt abgeglichen wurde
     float               swing_ = -1;  // s seit Beginn des eigenen Axthiebs, < 0: keiner
     int                 swingTarget_ = -1;
@@ -454,6 +462,9 @@ private:
     Reflections         reflections_ = Reflections::High; // gewünschte Stufe der Wasserspiegelung
     CloudQuality        cloudQuality_ = CloudQuality::Medium; // Detailstufe der Wolken
     LightShafts         shafts_ = LightShafts::Simple;        // Lichtstrahlen durch Bäume und Wolken
+    bool                bloom_ = true;            // Nachbearbeitung: Helles leuchtet über
+    bool                ambientOcclusion_ = true; // Umgebungsverdeckung (SSAO)
+    bool                colorGrading_ = true;     // Farbabstimmung (LUT)
     DisplayMode         displayMode_ = DisplayMode::Windowed;
     std::string         monitor_;                 // Monitor, auf dem das Spiel zuletzt lief (Window::monitorName)
     bool                vsync_ = true;

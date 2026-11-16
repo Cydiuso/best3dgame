@@ -50,9 +50,6 @@ struct GraphicsPipelineDesc {
     // Mit alphaBlend: Alpha ist die Durchlässigkeit (Ziel = Farbe + Ziel * Alpha) – für vorab gerechnete Schichten
     // wie die Wolken, die das Dahinterliegende abschwächen und eigenes Licht hinzufügen
     bool                      transmittanceBlend = false;
-    // Mit alphaBlend: Aufhellen ("Screen", Ziel = Farbe + Ziel * (1 - Farbe)) – Licht hinzufügen, ohne dass es über 1
-    // hart ins Weiße abschneidet: helle Stellen nähern sich Weiß nur noch an (Lichtstrahlen)
-    bool                      screenBlend = false;
     // Bei MSAA: Alpha bestimmt, wie viele Abtastpunkte ein Fragment abdeckt (weiche Kanten bei ausgeschnittener
     // Geometrie wie Grashalmen). Der Fragment-Shader erfährt über die Spezialisierungskonstante 0, ob das aktiv ist.
     bool                      alphaToCoverage = false;

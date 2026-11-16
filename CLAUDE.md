@@ -61,6 +61,12 @@ $B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 
 # Grafikstufen für einen Lauf: --aa 1|2|4, --shadows 0|1|2 (aus/Raytracing/Shadow Maps),
 # --reflections 0|1|2 (Wasserspiegelung aus/einfach/hoch), --cloud-quality 0|1|2 (Wolken niedrig/mittel/hoch),
 # --shafts 0|1|2 (Lichtstrahlen aus/einfach/hoch; morgens --time 8 gegen die Sonne schauen)
+# Nachbearbeitung: --bloom 0|1, --ssao 0|1 (Umgebungsverdeckung), --grading 0|1 (Farbabstimmung/LUT); einzeln ansehen
+# mit --post-view 1 (nur Verdeckung) bzw. 2 (nur Bloom), auch Debug-Leiste "Bild". Bloom nachts an Testfackeln:
+$B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -5 --lights 16 --screenshot /tmp/b.bmp
+# Farbtabelle bearbeiten: --grading-export /tmp/lut.bmp schreibt die eingebaute als Streifen (1024x32); im Bildprogramm
+# mit einem Spielbild zusammen abstimmen, Streifen als textures/grading.png|.bmp neben das Programm legen; das Log
+# nennt beim Start, welche Tabelle gilt
 $B/best3dgame_server --world /tmp/testwelt --port 27999 &  # Netzwerktest
 $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-Korrekturen und Ping
 # Kampf: zwei Fraktionen nebeneinander, einer greift an (Server meldet "... hat ... besiegt")
@@ -125,7 +131,10 @@ XDG_DATA_HOME=/tmp/b3d $B/best3dgame --host --frames 1500 &
 $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 ```
 
-- Die Ausgabe nennt ms pro Frame (zweite Hälfte) – vor/nach einer Änderung vergleichen.
+- Die Ausgabe nennt ms pro Frame (zweite Hälfte) und die GPU-Zeit (Zeitstempel) – vor/nach einer Änderung
+  vergleichen. Testläufe zeigen ein 1280x720-Fenster; dort begrenzt oft die CPU, für den Renderer zählt die GPU-Zeit.
+- Optionslisten in Schleifen nicht als `$o` an das Spiel geben: das Bash-Werkzeug läuft unter zsh, dort wird nicht an
+  Leerzeichen zerlegt ("--ssao 0" käme als ein unbekanntes Argument an) – solche Schleifen in `bash -c` schreiben.
 - **Gezielt testen nur reproduzierbar:** Soll etwas Bestimmtes geprüft werden (z. B. ein Grafikfehler an einer
   Stelle), keine zufälligen oder geratenen Positionen im Zufallswald durchprobieren. Die nötige Szene in der Testwelt
   aufbauen (`--testwelt`, Tabelle `placeTestTrees` in src/world/Trees.cpp, bei Bedarf erweitern) und mit
@@ -248,7 +257,10 @@ src/effects/   TorchFire (Flamme, Funken und Punktlicht einer Fackel aus Lage + 
                der Ausrüstung), CombatEffects, TreeEffects, GrassTrail (Gras weicht allen Figuren aus: Trittspur, richtet
                sich in ~3,5 s auf; FrameLight.grassBenders -> grass.vert), Ambience (Nebel, Laub, Vögel, Insekten, Leuchtkäfer: Teilchen aus
                Weltzellen + Serverzeit, daher bei allen gleich ohne Netzwerk) – rein optisch, clientseitig
-src/renderer/  Renderer (Frame-Ablauf, 2 Frames in Flight), Camera, Frustum, SceneConstants, *Data (Meshdaten)
+src/renderer/  Renderer (2 Frames in Flight; aufgeteilt: Renderer.cpp Aufbau/Einstellungen, RendererFrame.cpp Ablauf
+               eines Frames, RendererLight.cpp FrameLight, RendererViews.cpp Shadow Maps/Probe/Spiegel,
+               RendererScreenshot.cpp; gemeinsame Helfer RendererDetail.h), Camera, Frustum, SceneConstants, *Data,
+               ColorGrading (Farbtabelle 32³: eingebaut aus Reglern oder textures/grading.* neben dem Programm)
                Tiefe ist umgekehrt (Reversed-Z: 1 = nah, 0 = fern, Tiefentest "größer"; perspectiveVk, viewDepth() in
                den Shadern), Sichtweite 20 km; Shadow Maps behalten die normale Tiefe
   vulkan/      VulkanContext, Swapchain, Pipeline (shaderFor: Schatten-Variante), Buffer, DynamicBuffer, Mesh, ...
@@ -331,9 +343,18 @@ Gehostet läuft der Server in einem zweiten Thread: Server-Code darf keinen glob
 ### Renderer
 
 - Vulkan 1.3 ohne Renderpässe (Dynamic Rendering), Synchronization2. MSAA 1/2/4. sRGB-Swapchain, Farben linear.
-  Kein HDR-Zwischenbild: Tonemapping macht jeder Shader am Ende selbst (`grade()` in common.glsl = Farbabstimmung +
-  weiche Schulter ab 0,72). Vormultiplizierte Farben (Wolken) über `gradePremultiplied`, addiertes Licht über
-  `gradeLinear` und Aufhellen-Mischung (`screenBlend`, Lichtstrahlen) – sonst schneidet Helles hart ins Weiße ab.
+  Die Szene geht in ein HDR-Zwischenbild (`Renderer::kHdrFormat` = RGBA16F, linear; ebenso Szenenkopie, Spiegel,
+  Probe). Jeder Welt-Shader macht am Ende nur die Farbabstimmung (`grade()` = `gradeLinear` in common.glsl: Sättigung,
+  nachts blasser außer im Fackelschein); vormultiplizierte Farben (Wolken) über `gradePremultiplied`. Selbstleuchtendes
+  (Flammen, Leuchtkäfer) ohne `grade`, darf über 1 gehen. Danach passes/PostProcess: Bloom (Mip-Kette,
+  bloomdown/bloomup.frag, Schwelle 1,0) und Abschluss post.frag ins sRGB-Swapchain-Bild: Schulter ab 0,72
+  (tonemap.glsl), Farbtabelle (LUT), ganz leichte Vignette, Dithering; das HUD kommt danach und bleibt unberührt.
+  Modellbetrachter: Hintergrund mit Alpha 0 geleert, bleibt roh. passes/AmbientOcclusion (SSAO, halbe Auflösung aus der
+  Tiefe der Szenenkopie, zwischen den beiden Durchgängen; im zweiten zuerst multiplizierend aufs Undurchsichtige, vor
+  Wasser/Wolken/Teilchen; Laub und Gras erkennt sie an der Tiefe und nimmt sich dort zurück). NaN/Unendlich aus einem
+  Shader fielen im alten 8-Bit-Bild nicht auf, jetzt gäben sie schwarze bzw. von Bloom verschmierte helle Flecken
+  (post.frag/bloomdown.frag fangen sie ab; Ursache trotzdem beheben: kein `normalize(0)`, `mod(x, 0)`, `pow(<0, y)`).
+  Lichtstrahlen werden addiert, gedämpft nach der Helligkeit der Szene (wirkt wie Aufhellen, auch über 1).
 - Shader werden per CMake zu `<name>.inc` (SPIR-V als Zahlenliste) übersetzt und per `#include` eingebettet.
   Neue Shader in `SHADERS` (und ggf. `RAY_SHADOW_SHADERS`) in CMakeLists.txt eintragen.
 - Schatten: ShadowMode Ray (Ray Query, optional), Map (Shadow Maps, überall) oder Off. Shader mit Schatten gibt es
