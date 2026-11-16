@@ -364,7 +364,9 @@ Gehostet läuft der Server in einem zweiten Thread: Server-Code darf keinen glob
   Regler je Stimmung in ColorGrading.cpp kLooks), ganz leichte Vignette, Dithering; das HUD kommt danach und bleibt unberührt.
   Modellbetrachter: Hintergrund mit Alpha 0 geleert, bleibt roh. passes/AmbientOcclusion (SSAO, halbe Auflösung aus der
   Tiefe der Szenenkopie, zwischen den beiden Durchgängen; im zweiten zuerst multiplizierend aufs Undurchsichtige, vor
-  Wasser/Wolken/Teilchen; Laub und Gras erkennt sie an der Tiefe und nimmt sich dort zurück). NaN/Unendlich aus einem
+  Wasser/Wolken/Teilchen; Laub und Gras erkennt sie an der Tiefe und nimmt sich dort zurück; jedes Ding gilt als
+  höchstens 15 cm dick – sonst gäben Blattkarten dunkle Ränder, die beim Springen als Streifen durch Kronen ziehen;
+  prüfen: drei Bilder mit --cam ... 2.50/2.53/2.56 ... --wind 0, Unruhe |c - 2b + a| mit und ohne --ssao). NaN/Unendlich aus einem
   Shader fielen im alten 8-Bit-Bild nicht auf, jetzt gäben sie schwarze bzw. von Bloom verschmierte helle Flecken
   (post.frag/bloomdown.frag fangen sie ab; Ursache trotzdem beheben: kein `normalize(0)`, `mod(x, 0)`, `pow(<0, y)`).
   Lichtstrahlen werden addiert, gedämpft nach der Helligkeit der Szene (wirkt wie Aufhellen, auch über 1).

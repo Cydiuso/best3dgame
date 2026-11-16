@@ -15,6 +15,7 @@ layout(location = 0) out vec4 outColor;
 layout(set = 0, binding = 0) uniform sampler2D uDepth;
 
 const int kSamples = 12;
+const float kThickness = 0.15; // m: so dick nimmt die Verdeckung jedes Ding an (ab doppelt so weit dahinter: frei)
 
 // Tiefenwert (Reversed-Z, perspectiveVk in src/math/Math.h) -> Abstand entlang der Blickachse (m)
 float viewDepth(float d) {
@@ -84,7 +85,12 @@ void main() {
         // Nahe Proben zählen voll, ferne kaum: der Kontakt in Ecken und am Fuß bleibt, lockeres Gegenüber (Blätter einer
         // Krone, Halme) dunkelt weniger ab
         float near = 1.0 - (len / radius) * (len / radius);
-        occlusion += step(bias, sz - sceneZ) * inRange * near;
+        // Dicke: liegt die Probe weit hinter der verdeckenden Fläche, ist das ein dünnes Ding (Blatt, Halm) – Licht kommt
+        // seitlich vorbei. Ohne das gäbe jede Blattkarte auf der dahinter einen dunklen Rand, der beim Bewegen als
+        // Streifen durch die Krone zieht. Ecken fester Körper bleiben: dort liegen die Proben nah an der Fläche
+        float behind = sz - sceneZ;
+        float thin = 1.0 - smoothstep(kThickness, kThickness * 2.0, behind);
+        occlusion += step(bias, behind) * inRange * near * thin;
     }
     // Kurve: einzelne verdeckte Proben wirken kaum, Ecken und Spalten dafür deutlich (1,3: gleicht die Gewichtung nach
     // Nähe aus – eine volle Ecke soll weiter fast schwarz werden)
