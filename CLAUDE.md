@@ -26,7 +26,9 @@ Code, Kommentare, Logs und Oberfläche sind **auf Deutsch**. Für Nutzer siehe [
    UI-Farben aus `UiColor` (src/ui/Ui.h).
 6. **Art Design:** stilisiert, comichaft, ein bisschen wie Diablo 3 – aber etwas ernster. Kräftige, aber nicht
    grelle Farben, klare Silhouetten, handgemalt wirkende Flächen statt Fotorealismus, leicht übertriebene
-   Proportionen bei Ausrüstung, satte Schatten. Kein Kitsch, kein Neon.
+   Proportionen bei Ausrüstung, satte Schatten. Kein Kitsch, kein Neon. Die Farben dürfen kräftig, abwechslungsreich
+   und phantasievoll sein (Palette etwa wie Valheim: goldene Lichter, blaugrüne Schatten, blauer Dunst in der Ferne,
+   violette Abende, tiefblaue Nächte – über die Farbabstimmung je Tageszeit, ColorGrading).
 7. **Die Oberfläche ist skalierbar.** Alle Maße der UI in Einheiten von `uiScale()` (stufenlos: Fensterhöhe / 720 mal
    Einstellung "Oberflächengröße" 50–130 %, nie größer als das Layout ins Fenster passt – 960 x 540 Einheiten). Neue
    Seiten bei 50 % und 130 % prüfen (`--ui "next Oberflächengröße; ..."`), nichts darf über Panels laufen; keine
@@ -64,9 +66,10 @@ $B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 
 # Nachbearbeitung: --bloom 0|1, --ssao 0|1 (Umgebungsverdeckung), --grading 0|1 (Farbabstimmung/LUT); einzeln ansehen
 # mit --post-view 1 (nur Verdeckung) bzw. 2 (nur Bloom), auch Debug-Leiste "Bild". Bloom nachts an Testfackeln:
 $B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -5 --lights 16 --screenshot /tmp/b.bmp
-# Farbtabelle bearbeiten: --grading-export /tmp/lut.bmp schreibt die eingebaute als Streifen (1024x32); im Bildprogramm
-# mit einem Spielbild zusammen abstimmen, Streifen als textures/grading.png|.bmp neben das Programm legen; das Log
-# nennt beim Start, welche Tabelle gilt
+# Farbtabellen bearbeiten: --grading-export ORDNER schreibt die eingebauten je Stimmung als Streifen (1024x32:
+# grading.bmp = Tag, grading-goldstunde.bmp, grading-nacht.bmp); im Bildprogramm mit einem Spielbild zusammen abstimmen,
+# als textures/<gleicher Name>.png|.bmp neben das Programm legen; das Log nennt beim Start, welche Tabellen gelten.
+# Stimmungen über den Tag vergleichen: --time 6.8 (Morgen), 13, 19.3 (Abend, --view -80 3 gegen die Sonne), 22.5
 $B/best3dgame_server --world /tmp/testwelt --port 27999 &  # Netzwerktest
 $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-Korrekturen und Ping
 # Kampf: zwei Fraktionen nebeneinander, einer greift an (Server meldet "... hat ... besiegt")
@@ -348,7 +351,8 @@ Gehostet läuft der Server in einem zweiten Thread: Server-Code darf keinen glob
   nachts blasser außer im Fackelschein); vormultiplizierte Farben (Wolken) über `gradePremultiplied`. Selbstleuchtendes
   (Flammen, Leuchtkäfer) ohne `grade`, darf über 1 gehen. Danach passes/PostProcess: Bloom (Mip-Kette,
   bloomdown/bloomup.frag, Schwelle 1,0) und Abschluss post.frag ins sRGB-Swapchain-Bild: Schulter ab 0,72
-  (tonemap.glsl), Farbtabelle (LUT), ganz leichte Vignette, Dithering; das HUD kommt danach und bleibt unberührt.
+  (tonemap.glsl), Farbabstimmung aus drei Tabellen (ColorGrading: Tag, Goldstunde, Nacht – nach Sonnenstand gemischt,
+  Regler je Stimmung in ColorGrading.cpp kLooks), ganz leichte Vignette, Dithering; das HUD kommt danach und bleibt unberührt.
   Modellbetrachter: Hintergrund mit Alpha 0 geleert, bleibt roh. passes/AmbientOcclusion (SSAO, halbe Auflösung aus der
   Tiefe der Szenenkopie, zwischen den beiden Durchgängen; im zweiten zuerst multiplizierend aufs Undurchsichtige, vor
   Wasser/Wolken/Teilchen; Laub und Gras erkennt sie an der Tiefe und nimmt sich dort zurück). NaN/Unendlich aus einem

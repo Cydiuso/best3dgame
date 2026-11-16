@@ -172,9 +172,16 @@ int Game::run(const GameOptions& options) {
                              .vsync = options.vsync && vsync_});
     postView_ = std::clamp(options.postView, 0, 2);
     renderer_.setPostView(postView_);
-    if (!options.gradingExport.empty()) {
-        const bool saved = saveGradingLutBmp(buildGradingLut(), pathFromUtf8(options.gradingExport));
-        logInfo("Farbtabelle {}gespeichert: {}", saved ? "" : "NICHT ", options.gradingExport);
+    if (!options.gradingExport.empty()) { // je Stimmung grading*.bmp in den Ordner (wie textures/ sie erwartet)
+        const std::filesystem::path dir = pathFromUtf8(options.gradingExport);
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        for (int i = 0; i < kGradingMoods; ++i) {
+            const auto mood = (GradingMood)i;
+            const std::filesystem::path path = dir / (std::string(gradingFileStem(mood)) + ".bmp");
+            const bool saved = saveGradingLutBmp(buildGradingLut(mood), path);
+            logInfo("Farbtabelle {}gespeichert: {}", saved ? "" : "NICHT ", pathToUtf8(path));
+        }
     }
     msaa_ = renderer_.msaaSamples();
     renderer_.uploadModels(loadImportedModels()); // Modelle aus Blender (models/ neben dem Programm)

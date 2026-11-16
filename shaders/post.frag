@@ -9,12 +9,15 @@
 // post.a: x = Stärke des Bloom (0 = aus), y = Vignette (Abdunklung in den Ecken, 0..1), z = 1: LUT anwenden,
 //         w = Ansicht (0 normal, 2 nur Bloom)
 // post.b: rgb = Hintergrund im Modellbetrachter (linear), w = 1: Modellbetrachter (Alpha 0 = Hintergrund, bleibt roh)
-// post.c: x = Seitenverhältnis (Breite / Höhe)
+// post.c: x = Seitenverhältnis (Breite / Höhe), y = Anteil Goldstunde, z = Anteil Nacht (Rest: Tag)
 layout(location = 0) in vec2 vUV;
 layout(location = 0) out vec4 outColor;
 layout(set = 0, binding = 0) uniform sampler2D uScene; // HDR-Bild, gleiche Größe
 layout(set = 0, binding = 1) uniform sampler2D uBloom; // größte Bloom-Stufe (halbe Größe)
-layout(set = 0, binding = 2) uniform sampler3D uLut;   // Farbabstimmung: sRGB-Wert -> sRGB-Wert (ColorGrading.h)
+// Farbabstimmung je Stimmung: sRGB-Wert -> sRGB-Wert (ColorGrading.h)
+layout(set = 0, binding = 2) uniform sampler3D uLutDay;
+layout(set = 0, binding = 3) uniform sampler3D uLutGolden;
+layout(set = 0, binding = 4) uniform sampler3D uLutNight;
 
 vec3 toSrgb(vec3 c) {
     c = clamp(c, 0.0, 1.0);
@@ -29,6 +32,12 @@ vec3 toLinear(vec3 s) {
 // gleichem Befehl, kein Flimmern
 float pixelNoise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
+// Mitten der Randtexel treffen: 0 und 1 liegen auf den äußersten Einträgen der Tabelle
+vec3 lutCoord(vec3 s, sampler3D lut) {
+    float size = float(textureSize(lut, 0).x);
+    return s * ((size - 1.0) / size) + 0.5 / size;
+}
+
 void main() {
     vec4 scene = textureLod(uScene, vUV, 0.0);
     // Schutz: ein Shader, der NaN oder Unendlich liefert, gäbe sonst schwarze bzw. weiße Flecken
@@ -39,9 +48,11 @@ void main() {
     }
     vec3 s = toSrgb(shoulder(color));
     if (post.a.z > 0.5) {
-        // Mitten der Randtexel treffen: 0 und 1 liegen auf den äußersten Einträgen der Tabelle
-        float size = float(textureSize(uLut, 0).x);
-        s = textureLod(uLut, s * ((size - 1.0) / size) + 0.5 / size, 0.0).rgb;
+        // (jede Tabelle kann eine eigene Größe haben, wenn sie aus einer Datei kommt)
+        vec3 day = textureLod(uLutDay, lutCoord(s, uLutDay), 0.0).rgb;
+        vec3 golden = textureLod(uLutGolden, lutCoord(s, uLutGolden), 0.0).rgb;
+        vec3 night = textureLod(uLutNight, lutCoord(s, uLutNight), 0.0).rgb;
+        s = day * max(1.0 - post.c.y - post.c.z, 0.0) + golden * post.c.y + night * post.c.z;
     }
     // Vignette: elliptisch nach dem Bildformat, 0 in der Mitte, 1 in den Ecken; erst ab einem Drittel des Wegs
     vec2 p = (vUV - 0.5) * vec2(post.c.x, 1.0);

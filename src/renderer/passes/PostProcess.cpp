@@ -30,15 +30,15 @@ constexpr VkFormat kBloomFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 
 } // namespace
 
-void PostProcess::init(const VulkanContext& ctx, const GradingLut& lut) {
+void PostProcess::init(const VulkanContext& ctx, const std::array<GradingLut, kGradingMoods>& luts) {
     VkDevice device = ctx.device();
     linearSampler_ = makeSampler(device, VK_FILTER_LINEAR);
     nearestSampler_ = makeSampler(device, VK_FILTER_NEAREST);
-    setLayout_ = makeImageSetLayout(device, 3);
+    setLayout_ = makeImageSetLayout(device, kBindings);
     layout_ = createPipelineLayout(device, sizeof(PostConstants), setLayout_);
 
     constexpr uint32_t kSets = kLevels + 2;
-    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kSets * 3};
+    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kSets * kBindings};
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .maxSets = kSets,
@@ -58,11 +58,12 @@ void PostProcess::init(const VulkanContext& ctx, const GradingLut& lut) {
     VK_CHECK(vkAllocateDescriptorSets(device, &alloc, sets));
     compositeSet_ = sets[0];
     std::copy(sets + 1, sets + kSets, sourceSets_);
-    createLut(ctx, lut);
+    for (int i = 0; i < kGradingMoods; ++i) luts_[i] = createLut(ctx, luts[i]);
 }
 
-void PostProcess::createLut(const VulkanContext& ctx, const GradingLut& lut) {
+PostProcess::Lut PostProcess::createLut(const VulkanContext& ctx, const GradingLut& lut) {
     VkDevice device = ctx.device();
+    Lut out;
     const uint32_t size = (uint32_t)lut.size;
     // UNORM statt SRGB: die Tabelle enthält sRGB-Werte und soll auch zwischen ihnen in sRGB gefiltert werden (so, wie
     // Bildprogramme Farben mischen); post.frag wandelt selbst um
@@ -79,24 +80,24 @@ void PostProcess::createLut(const VulkanContext& ctx, const GradingLut& lut) {
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
     };
-    VK_CHECK(vkCreateImage(device, &info, nullptr, &lutImage_));
+    VK_CHECK(vkCreateImage(device, &info, nullptr, &out.image));
     VkMemoryRequirements req;
-    vkGetImageMemoryRequirements(device, lutImage_, &req);
+    vkGetImageMemoryRequirements(device, out.image, &req);
     const VkMemoryAllocateInfo memInfo{
         .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
         .allocationSize = req.size,
         .memoryTypeIndex = ctx.findMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
     };
-    VK_CHECK(vkAllocateMemory(device, &memInfo, nullptr, &lutMemory_));
-    VK_CHECK(vkBindImageMemory(device, lutImage_, lutMemory_, 0));
+    VK_CHECK(vkAllocateMemory(device, &memInfo, nullptr, &out.memory));
+    VK_CHECK(vkBindImageMemory(device, out.image, out.memory, 0));
     const VkImageViewCreateInfo viewInfo{
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .image = lutImage_,
+        .image = out.image,
         .viewType = VK_IMAGE_VIEW_TYPE_3D,
         .format = VK_FORMAT_R8G8B8A8_UNORM,
         .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1},
     };
-    VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &lutView_));
+    VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &out.view));
 
     GpuBuffer staging = createBuffer(ctx, lut.rgba.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
@@ -105,29 +106,30 @@ void PostProcess::createLut(const VulkanContext& ctx, const GradingLut& lut) {
     memcpy(mapped, lut.rgba.data(), lut.rgba.size());
     vkUnmapMemory(device, staging.memory);
     ctx.immediateSubmit([&](VkCommandBuffer cmd) {
-        transition(cmd, lutImage_, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        transition(cmd, out.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                    VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
         const VkBufferImageCopy region{
             .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
             .imageExtent = {size, size, size},
         };
-        vkCmdCopyBufferToImage(cmd, staging.buffer, lutImage_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-        transition(cmd, lutImage_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        vkCmdCopyBufferToImage(cmd, staging.buffer, out.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+        transition(cmd, out.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                    VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
                    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     });
     destroyBuffer(device, staging);
+    return out;
 }
 
 void PostProcess::destroy(VkDevice device) {
     destroyPipelines(device);
     destroyTargets(device);
-    vkDestroyImageView(device, lutView_, nullptr);
-    vkDestroyImage(device, lutImage_, nullptr);
-    vkFreeMemory(device, lutMemory_, nullptr);
-    lutView_ = VK_NULL_HANDLE;
-    lutImage_ = VK_NULL_HANDLE;
-    lutMemory_ = VK_NULL_HANDLE;
+    for (Lut& lut : luts_) {
+        vkDestroyImageView(device, lut.view, nullptr);
+        vkDestroyImage(device, lut.image, nullptr);
+        vkFreeMemory(device, lut.memory, nullptr);
+        lut = {};
+    }
     vkDestroyDescriptorPool(device, pool_, nullptr);
     vkDestroyPipelineLayout(device, layout_, nullptr);
     vkDestroyDescriptorSetLayout(device, setLayout_, nullptr);
@@ -155,11 +157,11 @@ void PostProcess::createTargets(const VulkanContext& ctx, VkExtent2D extent, VkI
                        VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     });
-    // Alle Sets bekommen alle drei Bindings (gültig, auch wenn ein Shader nur Binding 0 liest)
+    // Alle Sets bekommen alle Bindings (gültig, auch wenn ein Shader nur Binding 0 liest)
     auto fill = [&](VkDescriptorSet set, VkSampler sampler, VkImageView source) {
         writeImage(device, set, 0, sampler, source);
         writeImage(device, set, 1, linearSampler_, levels_[0].view());
-        writeImage(device, set, 2, linearSampler_, lutView_);
+        for (uint32_t i = 0; i < kGradingMoods; ++i) writeImage(device, set, 2 + i, linearSampler_, luts_[i].view);
     };
     fill(compositeSet_, nearestSampler_, hdrView); // gleiche Größe: Pixel für Pixel
     fill(sourceSets_[0], linearSampler_, hdrView); // die 13 Abtastungen liegen zwischen den Pixeln
@@ -240,6 +242,8 @@ void PostProcess::recordComposite(VkCommandBuffer cmd, const CompositeSettings& 
     c.b[2] = s.background.z;
     c.b[3] = s.studio ? 1.0f : 0.0f;
     c.c[0] = s.aspect;
+    c.c[1] = s.golden;
+    c.c[2] = s.night;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, compositePipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &compositeSet_, 0, nullptr);
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof c, &c);

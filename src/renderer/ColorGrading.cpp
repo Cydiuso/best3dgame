@@ -9,25 +9,49 @@
 
 namespace {
 
-// --- Regler der eingebauten Abstimmung (Art Design: stilisiert, satte Schatten, kräftig aber nicht grell) ---
-// Kontrast der Mitten als S-Kurve im sRGB-Raum: Steigung in der Mitte 1 + k, an Schwarz und Weiß 1 - k. Klein halten:
-// nachts liegt fast alles in den dunklen Tönen, die die Kurve absenkt
-constexpr float kContrast = 0.05f;
-// Mehr Sättigung für blasse Farben, kaum für schon kräftige (Vibrance): so kippt nichts ins Grelle
-constexpr float kVibrance = 0.12f;
-constexpr float kSaturation = 0.02f;
-// Farbstich der Schatten (kühl, leicht blaugrün) und der Lichter (warm) als Versatz im sRGB-Raum – am stärksten bei
-// einem Drittel bzw. zwei Dritteln der Helligkeit, Schwarz und Weiß bleiben rein
-constexpr float kShadowTint[3] = {-0.007f, 0.001f, 0.014f};
-constexpr float kHighlightTint[3] = {0.018f, 0.007f, -0.014f};
+// --- Regler der eingebauten Stimmungen (Art Design: stilisiert, kräftig und phantasievoll, satte Schatten, kein Neon) ---
+// Alle Versätze im sRGB-Raum (so, wie man in einem Bildprogramm Farben dreht).
+struct Look {
+    // Kontrast der Mitten als S-Kurve: Steigung in der Mitte 1 + k, an Schwarz und Weiß 1 - k
+    float contrast;
+    // Mehr Sättigung für blasse Farben, weniger für schon kräftige (Vibrance) – so kippt nichts ins Grelle; dazu ein
+    // Anteil für alle
+    float vibrance, saturation;
+    // Farbstich der Schatten und der Lichter – am stärksten bei einem Drittel bzw. zwei Dritteln der Helligkeit,
+    // Schwarz und Weiß bleiben rein
+    float shadowTint[3], highlightTint[3];
+    // Grün abwechslungsreicher: beschienenes Grün wird gelblicher (sonnige Wiese), beschattetes blaugrün (Smaragd)
+    float greenWarm, greenCool;
+    // Blasse Mitteltöne (Dunst, Nebel, Fels, Wolkenschatten) bekommen einen eigenen Stich – Luftperspektive: die Ferne
+    // wird blau statt grau
+    float greyTint[3];
+    // Warme Töne (Feuer, Fackelschein) vom Farbstich ausnehmen: 1 = ganz
+    float keepWarm;
+};
+
+constexpr Look kLooks[kGradingMoods] = {
+    // Tag: goldene Lichter, tiefe blaugrüne Schatten, satte Wiesen, blauer Dunst in der Ferne
+    {.contrast = 0.10f, .vibrance = 0.55f, .saturation = 0.12f,
+     .shadowTint = {-0.035f, 0.008f, 0.050f}, .highlightTint = {0.045f, 0.025f, -0.030f},
+     .greenWarm = 0.10f, .greenCool = 0.08f, .greyTint = {-0.030f, 0.004f, 0.040f}, .keepWarm = 0.0f},
+    // Goldstunde: Lichter orange bis rosa, Schatten violettblau, Dunst rosa-violett. Grün in der Sonne wieder grüner
+    // (greenWarm < 0): oranges Licht auf Laub gäbe sonst Senf und Oliv
+    {.contrast = 0.10f, .vibrance = 0.55f, .saturation = 0.20f,
+     .shadowTint = {0.010f, -0.025f, 0.065f}, .highlightTint = {0.075f, 0.010f, 0.005f},
+     .greenWarm = -0.06f, .greenCool = 0.05f, .greyTint = {0.025f, -0.020f, 0.035f}, .keepWarm = 0.0f},
+    // Nacht: tiefes Blau bis Violett, kühle Lichter (Mond); Feuer bleibt warm
+    {.contrast = 0.04f, .vibrance = 0.35f, .saturation = 0.04f,
+     .shadowTint = {0.000f, -0.004f, 0.065f}, .highlightTint = {-0.020f, 0.015f, 0.040f},
+     .greenWarm = 0.0f, .greenCool = 0.06f, .greyTint = {-0.010f, 0.000f, 0.040f}, .keepWarm = 1.0f},
+};
 
 float toLinear(float s) { return s <= 0.04045f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f); }
 float toSrgb(float c) { return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f; }
 float luma(const float c[3]) { return 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2]; }
 
-void grade(float s[3]) {
+void grade(const Look& look, float s[3]) {
     constexpr float kTau = 6.2831853f;
-    for (int i = 0; i < 3; ++i) s[i] -= kContrast * std::sin(kTau * s[i]) / kTau;
+    for (int i = 0; i < 3; ++i) s[i] -= look.contrast * std::sin(kTau * s[i]) / kTau;
 
     // Sättigung linear (wie das Licht sich mischt)
     float c[3];
@@ -35,13 +59,25 @@ void grade(float s[3]) {
     const float l = luma(c);
     const float hi = std::max({c[0], c[1], c[2]}), lo = std::min({c[0], c[1], c[2]});
     const float saturation = hi > 1e-5f ? (hi - lo) / hi : 0.0f;
-    const float gain = 1.0f + kSaturation + kVibrance * (1.0f - saturation);
+    const float gain = 1.0f + look.saturation + look.vibrance * (1.0f - saturation);
     for (int i = 0; i < 3; ++i) s[i] = toSrgb(std::max(l + (c[i] - l) * gain, 0.0f));
 
     const float y = std::clamp(luma(s), 0.0f, 1.0f);
     const float shadows = 6.75f * y * (1.0f - y) * (1.0f - y);  // 1 bei y = 1/3, 0 an den Enden
     const float highlights = 6.75f * y * y * (1.0f - y);       // 1 bei y = 2/3
-    for (int i = 0; i < 3; ++i) s[i] += kShadowTint[i] * shadows + kHighlightTint[i] * highlights;
+    const float top = std::max({s[0], s[1], s[2]});
+    // Wie grün bzw. wie warm (Rot über Blau, z. B. Feuer) die Farbe ist, 0..1
+    // Grün schließt Gelbgrün und Oliv ein (Laub in Abendsonne): Grün deutlich über Blau, Rot höchstens knapp darüber
+    const float green = top > 1e-3f ? std::clamp((s[1] - std::max(s[0] * 0.85f, s[2])) / top * 2.0f, 0.0f, 1.0f) : 0.0f;
+    const float warm = top > 1e-3f ? std::clamp((s[0] - s[2]) / top * 1.5f, 0.0f, 1.0f) : 0.0f;
+    const float tint = 1.0f - look.keepWarm * warm;
+    for (int i = 0; i < 3; ++i) s[i] += (look.shadowTint[i] * shadows + look.highlightTint[i] * highlights) * tint;
+    s[0] += green * (look.greenWarm * highlights - 0.5f * look.greenCool * shadows);
+    s[1] += green * look.greenWarm * 0.3f * highlights;
+    s[2] += green * look.greenCool * shadows;
+    // Blass = wenig Sättigung (vor der Abstimmung gemessen); Mitten am stärksten, Schwarz und Weiß bleiben
+    const float pale = (1.0f - std::clamp(saturation * 3.0f, 0.0f, 1.0f)) * 4.0f * y * (1.0f - y);
+    for (int i = 0; i < 3; ++i) s[i] += look.greyTint[i] * pale * tint;
 }
 
 uint8_t toByte(float v) { return (uint8_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f); }
@@ -66,7 +102,18 @@ template <typename F> GradingLut makeLut(int size, F&& map) {
 
 } // namespace
 
-GradingLut buildGradingLut(int size) { return makeLut(size, grade); }
+const char* gradingFileStem(GradingMood mood) {
+    switch (mood) {
+    case GradingMood::Golden: return "grading-goldstunde";
+    case GradingMood::Night: return "grading-nacht";
+    default: return "grading";
+    }
+}
+
+GradingLut buildGradingLut(GradingMood mood, int size) {
+    const Look& look = kLooks[(int)mood];
+    return makeLut(size, [&](float* s) { grade(look, s); });
+}
 
 GradingLut neutralGradingLut(int size) {
     return makeLut(size, [](float*) {});

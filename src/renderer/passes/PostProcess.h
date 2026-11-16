@@ -2,12 +2,14 @@
 
 #include <vulkan/vulkan.h>
 
+#include <array>
+
 #include "math/Math.h"
+#include "renderer/ColorGrading.h"
 #include "renderer/vulkan/AttachmentImage.h"
 #include "renderer/vulkan/Pipeline.h"
 
 class VulkanContext;
-struct GradingLut;
 
 // Nachbearbeitung des fertigen HDR-Bildes (nach Szene, Wasser, Wolken und Teilchen, vor dem HUD):
 //
@@ -16,7 +18,8 @@ struct GradingLut;
 //    verkleinert (13 Abtastungen, erste Stufe mit Schwelle und Karis-Mittel gegen Flackern), bloomup.frag vergrößert
 //    rückwärts und addiert jede Stufe auf die nächstgrößere. Die größte (halbe Auflösung) wird gemischt.
 // 2. Abschluss (recordComposite, post.frag) in das Swapchain-Bild: Bild + Bloom -> Schulter (tonemap.glsl) ->
-//    Farbabstimmung aus der 3D-Tabelle (ColorGrading.h) -> ganz leichte Vignette -> Dithering.
+//    Farbabstimmung aus drei 3D-Tabellen (Tag, Goldstunde, Nacht; ColorGrading.h), nach Sonnenstand gemischt ->
+//    ganz leichte Vignette -> Dithering.
 //
 // Leistung: Bloom liest/schreibt nur kleine Bilder (halbe Auflösung und kleiner, zusammen ~1/3 der Pixel des
 // Bildes) – unter 0,3 ms auch bei 2560x1440; der Abschluss ist ein Lesen + Schreiben je Pixel.
@@ -28,7 +31,8 @@ public:
     static constexpr float kBloomStrength = 0.35f;  // Anteil des Scheins im Bild
     static constexpr float kVignette = 0.10f;       // Abdunklung in den äußersten Ecken (ganz leicht)
 
-    void init(const VulkanContext& ctx, const GradingLut& lut); // Sampler, Layouts, Tabelle
+    // Sampler, Layouts, Tabellen (Index = GradingMood)
+    void init(const VulkanContext& ctx, const std::array<GradingLut, kGradingMoods>& luts);
     void destroy(VkDevice device);
 
     // Bilder passend zur Fenstergröße; hdrView = das fertige HDR-Bild der Szene (Renderer)
@@ -44,7 +48,9 @@ public:
 
     struct CompositeSettings {
         bool  bloom = true;    // false: kein Bloom mischen (recordBloom lief nicht)
-        bool  grading = true;  // Farbabstimmung aus der Tabelle
+        bool  grading = true;  // Farbabstimmung aus den Tabellen
+        float golden = 0.0f;   // Anteil der Stimmung Goldstunde 0..1 (Morgen, Abend)
+        float night = 0.0f;    // Anteil der Stimmung Nacht 0..1 (Rest: Tag)
         int   view = 0;        // 2 = nur den Bloom zeigen (Renderer::setPostView)
         bool  studio = false;  // Modellbetrachter: Hintergrund (Alpha 0) roh, keine Vignette
         Vec3  background{};    // seine Farbe (linear)
@@ -54,11 +60,18 @@ public:
     void recordComposite(VkCommandBuffer cmd, const CompositeSettings& settings);
 
 private:
-    void createLut(const VulkanContext& ctx, const GradingLut& lut);
+    struct Lut {
+        VkImage        image = VK_NULL_HANDLE;
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+        VkImageView    view = VK_NULL_HANDLE;
+    };
+    static Lut createLut(const VulkanContext& ctx, const GradingLut& lut);
 
     VkSampler             linearSampler_ = VK_NULL_HANDLE;
     VkSampler             nearestSampler_ = VK_NULL_HANDLE;
-    VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE; // 0 = Quelle bzw. HDR-Bild, 1 = Bloom, 2 = Tabelle
+    // 0 = Quelle bzw. HDR-Bild, 1 = Bloom, 2..4 = Tabellen Tag, Goldstunde, Nacht
+    static constexpr uint32_t kBindings = 2 + kGradingMoods;
+    VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout      layout_ = VK_NULL_HANDLE;
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;
     VkDescriptorSet       compositeSet_ = VK_NULL_HANDLE;
@@ -69,9 +82,7 @@ private:
     VkExtent2D            levelExtent_[kLevels] = {};
     VkExtent2D            extent_{};
 
-    VkImage               lutImage_ = VK_NULL_HANDLE;
-    VkDeviceMemory        lutMemory_ = VK_NULL_HANDLE;
-    VkImageView           lutView_ = VK_NULL_HANDLE;
+    Lut                   luts_[kGradingMoods];
 
     VkPipeline            downPipeline_ = VK_NULL_HANDLE;
     VkPipeline            upPipeline_ = VK_NULL_HANDLE;

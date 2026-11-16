@@ -25,11 +25,11 @@ const char* shadowModeName(ShadowMode mode) {
     return mode == ShadowMode::Ray ? "Raytracing" : mode == ShadowMode::Map ? "Shadow Maps" : "aus";
 }
 
-// Farbabstimmung: textures/grading.* neben dem Programm, sonst die eingebaute (ColorGrading.h)
-GradingLut loadGrading() {
+// Farbabstimmung je Stimmung: textures/grading*.png|jpg|bmp neben dem Programm, sonst die eingebaute (ColorGrading.h)
+GradingLut loadGrading(GradingMood mood) {
     const std::filesystem::path dir = executableDir() / "textures";
-    for (const char* name : {"grading.png", "grading.jpg", "grading.bmp"}) {
-        const std::filesystem::path path = dir / name;
+    for (const char* extension : {".png", ".jpg", ".bmp"}) {
+        const std::filesystem::path path = dir / (std::string(gradingFileStem(mood)) + extension);
         std::error_code ec;
         if (!std::filesystem::exists(path, ec)) continue;
         GradingLut lut = loadGradingLut(path);
@@ -40,7 +40,11 @@ GradingLut loadGrading() {
         logInfo("Farbabstimmung {} hat nicht das Streifenformat (Breite = Hoehe^2), nehme die eingebaute",
                 path.string());
     }
-    return buildGradingLut();
+    return buildGradingLut(mood);
+}
+
+std::array<GradingLut, kGradingMoods> loadGradings() {
+    return {loadGrading(GradingMood::Day), loadGrading(GradingMood::Golden), loadGrading(GradingMood::Night)};
 }
 
 } // namespace
@@ -53,7 +57,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     lightShafts_.init(ctx_); // ebenso (Set-Layout der Lichtstrahlen)
     models_.init(ctx_);      // ebenso (Set-Layout der Modell-Texturen)
     ao_.init(ctx_);          // ebenso (Set-Layout der Umgebungsverdeckung)
-    post_.init(ctx_, loadGrading()); // vor createTargets
+    post_.init(ctx_, loadGradings()); // vor createTargets
     sceneCopy_.init(device); // vor createTargets (dort werden die Bilder ins Descriptor-Set geschrieben)
 
     VkPhysicalDeviceProperties props;

@@ -155,7 +155,8 @@ vec3 ambientLight(vec3 n) {
 #include "tonemap.glsl"
 
 // Gemeinsame Farbabstimmung für alles, was die Welt zeichnet (Himmel, Gelände, Bäume, Figuren):
-// nimmt etwas Sättigung heraus, damit kräftige Farben nicht ins Grelle kippen. Farben linear.
+// nimmt tagsüber nur wenig Sättigung heraus (die Farbtabellen in post.frag machen die Farben kräftig und lenken sie;
+// sehr Kräftiges soll dabei nicht ins Grelle kippen). Farben linear.
 // Nachts zusätzlich blasser und leicht bläulich – so sieht das Auge im Dunkeln (Farben verschwinden zuerst). Nicht im
 // Schein einer Fackel: dort sieht das Auge wieder Farben, das warme Licht soll warm bleiben (gLocalLightShare).
 // Linear (darf auf addiertes oder vormultipliziertes Licht).
@@ -164,7 +165,7 @@ vec3 gradeLinear(vec3 col) {
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
     float night = light.ambientSky.a * (1.0 - gLocalLightShare);
     vec3 grey = luma * mix(vec3(1.0), vec3(0.78, 0.88, 1.15), night);
-    return max(mix(grey, col, mix(0.86, 0.45, night)), 0.0);
+    return max(mix(grey, col, mix(0.95, 0.45, night)), 0.0);
 }
 
 // Letzte Farbstufe jedes Welt-Shaders: nur die Abstimmung. Das Bild ist ein HDR-Zwischenbild (RGBA16F, Werte über 1

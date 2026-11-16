@@ -470,9 +470,16 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
     const VkRect2D scissor{.extent = extent};
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
+    // Stimmung der Farbabstimmung nach dem Sonnenstand: Nacht wie die Sterne (Environment::night), Goldstunde, solange
+    // die Sonne tief steht (bis ~20° über dem Horizont), am Tag der Rest
+    const Environment& env = frame.environment;
+    const float night = std::clamp(env.night, 0.0f, 1.0f);
+    const float golden = (1.0f - night) * (1.0f - smoothstep(0.06f, 0.35f, env.sunDisc.y));
     post_.recordComposite(cmd, {
         .bloom = bloom,
         .grading = colorGrading_,
+        .golden = golden,
+        .night = night,
         .view = postView_,
         .studio = studio,
         .background = studio ? *frame.studioBackground : Vec3{},

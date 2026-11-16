@@ -71,7 +71,7 @@ struct GameOptions {
     int         ssao = -1;         // --ssao 0|1: Umgebungsverdeckung aus/an statt der gespeicherten
     int         grading = -1;      // --grading 0|1: Farbabstimmung aus/an statt der gespeicherten
     int         postView = 0;      // --post-view 0|1|2: Bild normal / nur Umgebungsverdeckung / nur Bloom
-    std::string gradingExport;     // --grading-export DATEI.bmp: Farbtabelle als Streifen speichern (zum Bearbeiten)
+    std::string gradingExport;     // --grading-export ORDNER: Farbtabellen je Stimmung als Streifen speichern
     bool        vsync = true;      // --novsync: Bildrate nicht begrenzen (Leistung messen)
     bool        autoChop = false;  // --chop: ständig mit der Axt zuschlagen (Tests)
     bool        autoAttack = false; // --attack: Gegner in Reichweite ständig angreifen (Tests)
