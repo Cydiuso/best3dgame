@@ -256,6 +256,8 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // Ohne Schatten (Modus "aus") wird sie nicht gebraucht
     if (!studio && shadowMode_ != ShadowMode::Off)
         terrainShadow_.update(cmd, terrain_.descriptorSet(), frame.camera.position, normalize(env.sunDirection));
+    // Kontaktschatten des Grases: neu zeichnen, wenn die Kamera ein Stück gelaufen ist (vor writeLight: das trägt die Lage ein)
+    if (!studio) grassContact_.update(ctx_, cmd, frameIndex_, grass_, frame.camera.position);
     writeLight(frame, env, scene.viewProj, clouds, shafts);
     // Punktlichter den Clustern der Kamera zuordnen (CPU, direkt in den Puffer dieses Frames)
     clusters_->build(frame.camera, swapchain_.aspectRatio(), frame.studioBackground ? std::span<const PointLight>{}

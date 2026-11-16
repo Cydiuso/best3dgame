@@ -19,8 +19,10 @@
 //   Mipmaps das Detail weg – kein Flimmern.
 // Übergänge zwischen Materialien nach der Höhe in der Kachel: Gras wächst zwischen den Steinen, statt weich
 // überzublenden. Die Normale kommt je Pixel aus den Normalen-Gittern (terrain.glsl) plus die der Texturen.
-layout(location = 0) in vec3 vWorld;
-layout(location = 1) in vec4 vColor; // r = Verdeckung unter Bäumen (1 = frei), g = Uferschlamm, b/a = Grasmaske open/light
+// centroid: mit MSAA läge die Pixelmitte an Kanten evtl. außerhalb des Dreiecks – flach angeschnitten (fernes Ufer, im
+// Spiegel) reißt die hochgerechnete Lage dort weit aus und die Beleuchtung gäbe riesige Werte (bunte Lichtpunkte)
+layout(location = 0) centroid in vec3 vWorld;
+layout(location = 1) centroid in vec4 vColor; // r = Verdeckung unter Bäumen (1 = frei), g = Uferschlamm, b/a = Grasmaske open/light
 
 layout(location = 0) out vec4 outColor;
 
@@ -150,6 +152,17 @@ void over(int layer, float amount, vec3 color) {
     float before = weights[layer];
     baseColor[layer] = (baseColor[layer] * before + color * amount) / (before + amount);
     weights[layer] = before + amount;
+}
+
+// Kontaktschatten der Grasbüschel (src/renderer/lighting/GrassContact.h): 0 = frei .. 1 = dicht unter Halmen.
+// Nur nah (dort steht das Gras in voller Dichte), zum Rand der Karte hin ausgeblendet
+layout(set = 0, binding = 3) uniform sampler2D uGrassContact;
+float grassContact(vec3 p, float dist) {
+    vec4 area = light.grassContact;
+    if (area.w < 0.5 || dist > 15.0) return 0.0;
+    vec2 uv = (p.xz - area.xy) * area.z;
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;
+    return min(textureLod(uGrassContact, uv, 0.0).r, 1.0) * (1.0 - smoothstep(11.0, 15.0, dist));
 }
 
 void main() {
@@ -409,6 +422,11 @@ void main() {
     // Beides dunkelt nur das indirekte Licht ab bzw. die Sonne wenig – der Wald soll nicht dunkler werden.
     float indirect = 1.0 - 0.3 * sward;
     sunVisible *= 1.0 - 0.15 * sward;
+    // - Nah zusätzlich unter jedem Büschel (GrassContact): dort stehen die Halme dicht, der Boden dazwischen bekommt
+    //   kaum Himmel – so steht das Gras auf dem Boden, statt darüber zu schweben
+    float contact = grassContact(vWorld, dist);
+    indirect *= 1.0 - 0.55 * contact;
+    sunVisible *= 1.0 - 0.45 * contact; // Gras wirft keine Schatten in Shadow Maps und RT-Szene
     if (dist < 60.0 && height < 30.0) indirect *= mix(trunkFootOcclusion(p), 1.0, smoothstep(40.0, 60.0, dist));
     vec3 col = lighting(albedo, shadeNormal, vColor.r, sunVisible, indirect);
     col = addLocalLight(col, albedo * pointLighting(vWorld, shadeNormal, 0.0, 0.0) * mix(1.0, indirect, 0.5)); // Fackeln

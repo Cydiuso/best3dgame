@@ -87,6 +87,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     const VkDescriptorSetLayoutCreateInfo emptyInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     VK_CHECK(vkCreateDescriptorSetLayout(device, &emptyInfo, nullptr, &emptySetLayout_));
     terrainShadow_.init(ctx_, terrain_.setLayout(), emptySetLayout_); // vor createLightResources (Set 0, Binding 2)
+    grassContact_.init(ctx_);                                         // ebenso (Set 0, Binding 3)
     casterLayout_ = createPipelineLayout(device, sizeof(SceneConstants));
     createLightResources();
     createLayouts();
@@ -295,6 +296,7 @@ void Renderer::destroy() {
         sky_.destroyPipelines(device);
         shadow_.destroy(device);
         terrainShadow_.destroy(device);
+        grassContact_.destroy(device);
         if (shadowMaps_.image()) shadowMaps_.destroy(device);
         destroyLayouts();
         destroyLightResources();
@@ -327,7 +329,10 @@ void Renderer::uploadTrees(const TreeData& trees) {
     if (ctx_.rayQuerySupported()) shadow_.setTrees(ctx_, trees);
 }
 
-void Renderer::uploadGrass(const GrassData& grass) { grass_.setData(grass); }
+void Renderer::uploadGrass(const GrassData& grass) {
+    grass_.setData(grass);
+    grassContact_.invalidate();
+}
 void Renderer::uploadProps(const MeshData& props) { world_.uploadProps(ctx_, props); }
 void Renderer::uploadWaterfalls(const MeshData& waterfalls) { world_.uploadWaterfalls(ctx_, waterfalls); }
 void Renderer::uploadBuildings(const MeshData& buildings) { world_.uploadBuildings(ctx_, buildings); }

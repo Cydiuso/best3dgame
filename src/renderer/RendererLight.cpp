@@ -30,6 +30,7 @@ struct FrameLightData {
     float mirror[4];        // planare Spiegelung: x Höhe der Wasserfläche (m), y 1 = Spiegelbild dieses Frames gültig
     float grassBendArea[4]; // Gras weicht aus: Rechteck um alle Punkte (min x, min z, max x, max z; m), leer = keine
     float terrainShadow[4]; // Gelände-Schattenkarte: Ecke x, z (m), 1 / Kantenlänge (1/m), 1 = gültig
+    float grassContact[4];  // Kontaktschatten des Grases: Ecke x, z (m), 1 / Kantenlänge (1/m), 1 = gültig
     float grassBenders[kMaxGrassBenders][4]; // xyz Fußpunkt (m), w Stärke 0..1
 };
 
@@ -41,16 +42,18 @@ void Renderer::createLightResources() {
         {.binding = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = 1, .stageFlags = stages},
         {.binding = 2, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
          .stageFlags = stages},
+        {.binding = 3, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+         .stageFlags = stages},
     };
     const VkDescriptorSetLayoutCreateInfo layoutInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .bindingCount = 3,
+        .bindingCount = 4,
         .pBindings = bindings,
     };
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &lightLayout_));
     const VkDescriptorPoolSize poolSizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kFramesInFlight},
                                               {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kFramesInFlight},
-                                              {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kFramesInFlight}};
+                                              {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * kFramesInFlight}};
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .maxSets = kFramesInFlight,
@@ -75,13 +78,18 @@ void Renderer::createLightResources() {
         VK_CHECK(vkAllocateDescriptorSets(device, &alloc, &slot.set));
         const VkDescriptorBufferInfo bufferInfo{.buffer = slot.buffer.buffer, .range = VK_WHOLE_SIZE};
         const VkDescriptorBufferInfo pointsInfo{.buffer = slot.points.buffer, .range = VK_WHOLE_SIZE};
+        // Kontaktschatten des Grases: immer dasselbe Bild (nur seine Lage wechselt, FrameLight.grassContact)
+        const VkDescriptorImageInfo contactInfo{grassContact_.sampler(), grassContact_.view(),
+                                                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkWriteDescriptorSet writes[] = {
             {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = slot.set, .dstBinding = 0, .descriptorCount = 1,
              .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .pBufferInfo = &bufferInfo},
             {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = slot.set, .dstBinding = 1, .descriptorCount = 1,
              .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &pointsInfo},
+            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = slot.set, .dstBinding = 3, .descriptorCount = 1,
+             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &contactInfo},
         };
-        vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+        vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
         bindTerrainShadow(slot);
     }
 }
@@ -148,6 +156,8 @@ void Renderer::writeLight(const FrameData& frame, const Environment& env, const 
     bindTerrainShadow(lightSlots_[frameIndex_]);
     terrainShadow_.area(d.terrainShadow);
     if (shadowMode_ == ShadowMode::Off || frame.studioBackground) d.terrainShadow[3] = 0.0f;
+    grassContact_.area(d.grassContact);
+    if (frame.studioBackground) d.grassContact[3] = 0.0f;
     d.debug[0] = (float)waterView_;
     d.debug[1] = (float)postView_; // ssaoapply.frag: 1 = nur Umgebungsverdeckung
     d.mirror[0] = mirrorLevel_; // eine Spiegelebene je Frame: der Spiegel des wichtigsten ebenen Gewässers im Bild

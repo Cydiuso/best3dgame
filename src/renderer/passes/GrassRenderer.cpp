@@ -70,13 +70,37 @@ void GrassRenderer::setData(const GrassData& data) {
     ++version_;
 }
 
+void GrassRenderer::uploadSlot(const VulkanContext& ctx, int frameSlot) {
+    if (slotVersion_[frameSlot] == version_) return;
+    slotBuffer_[frameSlot] = instances_.upload(ctx, frameSlot, std::as_bytes(std::span(data_.instances)));
+    slotVersion_[frameSlot] = version_;
+}
+
+void GrassRenderer::drawTufts(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, float minX, float minZ,
+                              float maxX, float maxZ, uint32_t verticesPerTuft) {
+    if (data_.instances.empty()) return;
+    uploadSlot(ctx, frameSlot);
+    const VkDeviceSize offset = 0;
+    vkCmdBindVertexBuffers(cmd, 0, 1, &slotBuffer_[frameSlot], &offset);
+    // Benachbarte Stücke liegen im Puffer hintereinander -> zu einem Draw zusammenfassen
+    uint32_t runFirst = 0, runCount = 0;
+    for (const GrassChunk& c : data_.chunks) {
+        if (c.maxX < minX || c.minX > maxX || c.maxZ < minZ || c.minZ > maxZ) continue;
+        if (runCount && runFirst + runCount == c.firstInstance) {
+            runCount += c.instanceCount;
+            continue;
+        }
+        if (runCount) vkCmdDraw(cmd, verticesPerTuft, runCount, 0, runFirst);
+        runFirst = c.firstInstance;
+        runCount = c.instanceCount;
+    }
+    if (runCount) vkCmdDraw(cmd, verticesPerTuft, runCount, 0, runFirst);
+}
+
 void GrassRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Camera& camera,
                            float maxDistance) {
     if (data_.instances.empty()) return;
-    if (slotVersion_[frameSlot] != version_) { // neuer Stand: in den Puffer dieses Slots laden
-        slotBuffer_[frameSlot] = instances_.upload(ctx, frameSlot, std::as_bytes(std::span(data_.instances)));
-        slotVersion_[frameSlot] = version_;
-    }
+    uploadSlot(ctx, frameSlot);
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     const VkDeviceSize offset = 0;

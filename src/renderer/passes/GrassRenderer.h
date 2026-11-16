@@ -33,7 +33,14 @@ public:
     void record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Camera& camera,
                 float maxDistance = kDrawDistance);
 
+    // Alle Büschel der Stücke im Rechteck (m) mit verticesPerTuft Ecken je Büschel, ohne Ausdünnen; Pipeline und
+    // Push-Constants setzt der Aufrufer (GrassContact: ein Fleck je Büschel). Instanzen wie in grass.vert
+    void drawTufts(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, float minX, float minZ, float maxX,
+                   float maxZ, uint32_t verticesPerTuft);
+
 private:
+    void uploadSlot(const VulkanContext& ctx, int frameSlot); // neuer Stand: in den Puffer dieses Slots laden
+
     VkPipeline              pipeline_ = VK_NULL_HANDLE;
     GrassData     data_;
     uint64_t      version_ = 0;                        // zählt setData hoch

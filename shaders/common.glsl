@@ -39,6 +39,7 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 mirror;        // planare Spiegelung: x = Höhe der Wasserfläche (m), y = 1: Spiegelbild in diesem Frame gültig
     vec4 grassBendArea; // Gras weicht aus: Rechteck um alle Punkte (min x, min z, max x, max z; m), leer = keine
     vec4 terrainShadow; // Gelände-Schattenkarte (terrainShade): xy = Ecke (m), z = 1 / Kantenlänge (1/m), w = 1: gültig
+    vec4 grassContact;  // Kontaktschatten des Grases (terrain.frag): xy = Ecke (m), z = 1 / Kantenlänge (1/m), w = 1: gültig
     vec4 grassBenders[64]; // xyz Fußpunkt (m), w Stärke 0..1 (unbenutzte: 0); kMaxGrassBenders in GrassData.h
 } light;
 

@@ -31,6 +31,7 @@
 #include "renderer/LightData.h"
 #include "renderer/lighting/SceneCopy.h"
 #include "renderer/lighting/ShadowScene.h"
+#include "renderer/lighting/GrassContact.h"
 #include "renderer/lighting/TerrainShadow.h"
 #include "renderer/passes/SkyRenderer.h"
 #include "renderer/vulkan/Swapchain.h"
@@ -313,6 +314,7 @@ private:
     ShadowScene      shadow_;                       // nur mit Raytracing-fähiger GPU
     ShadowMaps       shadowMaps_;                   // erst angelegt, wenn der Modus gebraucht wird
     TerrainShadow    terrainShadow_;                // Schatten der Berge (alle Schattenmodi außer "aus")
+    GrassContact     grassContact_;                 // Kontaktschatten der Grasbüschel auf dem Boden
     ShadowMode       shadowMode_ = ShadowMode::Off;
     uint32_t         shadowFrame_ = 0;              // ferne Kaskade nur jedes zweite Frame
     bool             shadowMapsFresh_ = true;       // alle Kaskaden neu zeichnen (neuer Modus, neue Welt)

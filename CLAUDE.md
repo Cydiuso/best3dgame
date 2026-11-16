@@ -277,6 +277,10 @@ src/renderer/  Renderer (2 Frames in Flight; aufgeteilt: Renderer.cpp Aufbau/Ein
                (Set 2, shaders/terrain.glsl), Morphen gegen Risse; Normale je Pixel aus Normalen-Gittern. Kontakt ohne
                Bildraum-Verfahren: Stammfuß-Raster (TerrainData::trunkCells, trunkFootOcclusion) und Grasmaske dunkeln nur das
                indirekte Licht ab (lighting(..., indirect) in common.glsl), ebenso Stammfuß (bark.frag) und Halmwurzeln.
+               Unter jedem Grasbüschel: lighting/GrassContact (Karte 1024² R8 über ±18 m um die Kamera, je Büschel ein
+               weicher Fleck – grasscontact.vert/.frag, addiert; neu gezeichnet nach 2 m Weg oder neuem Gras; Set 0
+               Binding 3, FrameLight.grassContact), terrain.frag nimmt dort bis 15 m Himmelslicht und Sonne (Gras wirft
+               keine Schatten in Shadow Maps/RT-Szene). SSAO trifft dünne Halme kaum und flackerte dort.
                TerrainTextures: Bodenmaterialien (Wiese, Erde, Waldboden, Fels, Geröll, Schnee, Schlamm) aus
                textures/terrain/*.jpg neben dem Programm (Quelle assets/terrain, ambientCG CC0, siehe QUELLEN.txt; CMake
                kopiert sie), fehlende werden gebacken (terrainbake.frag); Textur-Arrays 1024² mit Mipmaps; terrain.frag
