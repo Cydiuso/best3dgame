@@ -250,6 +250,7 @@ private:
     std::vector<LogCollider> logs_;          // liegende Stämme, einmal pro Tick aus forest_ (dazu die Felsen)
     std::vector<LogCollider> rocks_;         // Felsen und Erzadern (Kapseln), einmal pro Tick
     LogPhysics          logPhysics_;         // Physik gefällter Stämme (Jolt)
+    std::vector<uint16_t> knocked_;          // nur geleert: umgestoßene Bäume gehen als Fall in der ForestMsg raus
     std::vector<uint16_t> logScratch_;
     std::vector<Vec3>   otherPlayers_;       // Zwischenspeicher für obstaclesFor
     // Verteidigung

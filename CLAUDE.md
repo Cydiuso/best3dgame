@@ -76,8 +76,13 @@ $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-K
 # Kampf: zwei Fraktionen nebeneinander, einer greift an (Server meldet "... hat ... besiegt")
 $B/best3dgame --connect 127.0.0.1:27999 --faction hainbund --pos 0 0 --frames 1500 &
 $B/best3dgame --connect 127.0.0.1:27999 --faction eisenwacht --pos 1.2 0 --view -90 0 --attack --frames 1300
-# Stammphysik: Baum 1916 am Hang fällen (fällt entlang der Höhenlinie, rollt ~10 m hinab, ab Frame ~800 still); die
-# Ausgabe nennt je liegendem Stamm unteres Ende, Abstand zum Stumpf, Neigung. Lokal mit --screenshot läuft auch die
+# Stammphysik: Baum 1916 am Hang fällen (fällt entlang der Höhenlinie, rollt ~11 m hinab, ab Frame ~800 still); die
+# Ausgabe nennt je liegendem Stamm unteres Ende, Abstand zum Stumpf, Neigung, und jedes Scheit mit Lage und Höhe über
+# dem Boden (8/9 = aus der Krone). Scheite vom Zerhacken: Baum 501 (--pos -11.76 -8.4 --view -90 5 --chop, Frame 700).
+# Bäume fällen Bäume (Testwelt): --testwelt --pos 28.8 5 --view 90 5 --chop (Fichte fällt zwei Kiefern um, Ausgabe
+# "Baum 8 trifft beim Fallen Baum ..."), --pos 28.8 16 (Birke bleibt an der Eiche hängen); am Hang (Baum 1916) stößt
+# der rollende Stamm Baum 2057 um ("Physik: rollender Stamm ... fällt Baum ...").
+# Lokal mit --screenshot läuft auch die
 # Spielzeit in festen 1/60 s (reproduzierbar); online echte Zeit (--frames 5500 ohne --novsync o. ä.)
 $B/best3dgame --pos 83.66 -1095.6 --view 60 0 --chop --stop-npcs --frames 700 --novsync --time 13 \
   --cam 96 137 -1074 -30 -14 --screenshot /tmp/stamm.bmp
@@ -179,15 +184,20 @@ src/audio/     Mixer (Stimmen, räumlich: Entfernung/Richtung/Dumpfheit; Audio-T
                (alle Klänge prozedural, sounds/*.wav neben dem Programm ersetzt sie), WavFile
 src/net/       Socket (UDP, nicht blockierend), Protocol (Nachrichten + Serialisierung), NetClient
 --- gemeinsam (b3d_common, auch im Server) ---
-src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Forest (Bäumefällen in Hiebpunkten, liegenden Stamm mit kLogChops Hieben zerhacken -> Holzscheite (billetSpot: Lage aus Baum + Fallrichtung, im Netz nur eine Bitmaske je Stamm, ForestMsg::billets; aufheben mit E, Aktion PickBillet; geben das meiste Holz, Fällen nur 1),
-               Fallphysik fallTilt bis zum ersten Aufschlag (Forest::impactSeconds), danach world/LogPhysics: der Stamm
-               allein als Jolt-Körper (verjüngte Kapsel logShape) – prallt auf, rollt, stößt an Bäume, Stümpfe, Felsen,
-               Bauteile; Äste und Laub bleiben ohne Kollision am Landewinkel liegen. Umgebung je Stamm: Höhenfeld 64 m
-               aus Terrain::heightAt + Bäume/Stümpfe/Felsen/Bauteile darin, neu beim Hinausrollen. Rechnet nur die
-               Autorität (Server-Tick, lokal Game in 60-Hz-Schritten), Lage in Forest (LogPose: Mitte der Schnittfläche
-               + Drehung); Clients bekommen sie per LogsMsg (bewegte 20/s, alle 2/s, 17 B je Stamm) und gleiten hin;
-               Scheite liegen, wo der Stamm beim Zerhacken lag (BilletPile dx/dz), liegende Stämme -> MoveObstacles
-               für simulatePlayer),
+src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Forest (Bäumefällen in Hiebpunkten, liegenden Stamm mit kLogChops Hieben zerhacken -> Holzscheite (bis 10 je Baum: 0..7 vom Zerhacken, 8..9 aus der Krone; Bitmaske 16 Bit in ForestMsg::billets; Startpunkt Forest::billetStart überall gleich, dann Physik; aufheben mit E, Aktion PickBillet; geben das meiste Holz, Fällen nur 1),
+               Fallphysik fallTilt bis zum ersten Aufschlag (Forest::impactSeconds); dort zerfällt die Krone (TreeEffects
+               breakCrown: Laub und Rinde stieben auf; 1-2 Scheite, spawnCrownBillets) und world/LogPhysics übernimmt:
+               der Stamm allein als Jolt-Körper, eine Kette verjüngter Kapseln entlang seiner krummen Mittellinie
+               (World::trunkPath aus dem Baumskelett, logLocalPath) – prallt auf, rollt, stößt an Bäume (ebenso krumm),
+               Stümpfe, Felsen, Bauteile; Scheite sind Quader. Bäume fällen Bäume: beim Fällen plant die Autorität
+               (Forest::planFallHits) die Treffer der Fallkurve auf Nachbarstämme (bis kTrunkColliderHeight),
+               Hiebpunkte aus ½Iω² (kJoulesPerChopPoint); reicht es, kippt der Nachbar mit (Domino, hitTree), sonst
+               bleibt der Stamm dort hängen (Landewinkel = Fall::hang im Netz, die Physik übernimmt); rollende
+               Stämme stoßen über einen Jolt-ContactListener ab kMinHitSpeed (½mv²). Umgebung je Baum: Höhenfeld 64 m aus Terrain::heightAt +
+               Bäume/Stümpfe/Felsen/Bauteile darin, neu beim Hinausrollen. Rechnet nur die Autorität (Server-Tick, lokal
+               Game in 60-Hz-Schritten), Lagen in Forest (LogPose: Mitte der Schnittfläche bzw. des Scheits + Drehung);
+               Clients bekommen sie per LogsMsg (bewegte 20/s, alle 2/s; 17 B je Stamm, 18 B je Scheit) und gleiten hin;
+               liegende Stämme -> MoveObstacles (logs(): dieselben Kapselstücke) für simulatePlayer),
                Heightmap (Tal ±1 km mit Bergen bis 8 km: Formel aus Grat- und erodiertem Rauschen, beim Laden in ein
                8-m-Gitter gerechnet; der Kern bis 250 m ist unverändert das alte Gelände mit Teich),
                Water (WaterSystem: Seen und Flüsse aus Seed + Einstellungen, graben sich ins Gelände – carve in

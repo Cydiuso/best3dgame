@@ -17,7 +17,8 @@ static_assert(5 + 4 + 3 + kPiecesPerMsg * 9 <= kMaxPacketSize);
 static_assert(5 + 4 + 1 + 1 + kChatLinesPerMsg * (4 + 1 + 1 + kMaxNameBytes + 1 + kMaxChatBytes) <= kMaxPacketSize); // ChatMsg
 static_assert(5 + 4 + 2 * 3 + 2 + kResourcesTakenPerMsg * 2 + 1 + kResourcesDamagedPerMsg * 3 <= kMaxPacketSize);
 static_assert(5 + 4 + 1 + kMonstersPerMsg * (2 + 1 + 12 + 1 + 2 + 2 + 1) <= kMaxPacketSize);
-static_assert(5 + 4 + 2 * 3 + 2 + kForestFelledPerMsg * 2 + 1 + kForestDamagedPerMsg * 3 + 1 + kForestFallsPerMsg * 4 <=
+static_assert(5 + 4 + 2 * 3 + 2 + kForestFelledPerMsg * 2 + 1 + kForestDamagedPerMsg * 3 + 1 + kForestFallsPerMsg * 5 +
+                  1 + kForestBilletsPerMsg * 9 <=
               kMaxPacketSize);
 
 namespace {
@@ -408,13 +409,14 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u16(m.falls[i].tree);
                     w.u8(m.falls[i].direction);
                     w.u8(m.falls[i].age);
+                    w.u8(m.falls[i].hang);
                 }
                 const size_t billets = std::min<size_t>(m.billets.size(), kForestBilletsPerMsg);
                 w.u8((uint8_t)billets);
                 for (size_t i = 0; i < billets; ++i) {
                     w.u16(m.billets[i].tree);
                     w.u8(m.billets[i].direction);
-                    w.u8(m.billets[i].mask);
+                    w.u16(m.billets[i].mask);
                     w.u16((uint16_t)m.billets[i].dx);
                     w.u16((uint16_t)m.billets[i].dz);
                 }
@@ -429,6 +431,16 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     for (int16_t v : l.base) w.u16((uint16_t)v);
                     for (int16_t v : l.turn) w.u16((uint16_t)v);
                     w.u8(l.moving ? 1 : 0);
+                }
+                const size_t billets = std::min<size_t>(m.billets.size(), kBilletsPerMsg);
+                w.u8((uint8_t)billets);
+                for (size_t i = 0; i < billets; ++i) {
+                    const BilletState& b = m.billets[i];
+                    w.u16(b.tree);
+                    w.u8(b.index);
+                    for (int16_t v : b.base) w.u16((uint16_t)v);
+                    for (int16_t v : b.turn) w.u16((uint16_t)v);
+                    w.u8(b.moving ? 1 : 0);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, DefenseMsg>) {
@@ -644,12 +656,13 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             f.tree = r.u16();
             f.direction = r.u8();
             f.age = r.u8();
+            f.hang = r.u8();
         }
         m.billets.resize(r.u8());
         for (Forest::BilletPile& b : m.billets) {
             b.tree = r.u16();
             b.direction = r.u8();
-            b.mask = r.u8();
+            b.mask = r.u16();
             b.dx = (int16_t)r.u16();
             b.dz = (int16_t)r.u16();
         }
@@ -665,6 +678,16 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             for (int16_t& v : l.base) v = (int16_t)r.u16();
             for (int16_t& v : l.turn) v = (int16_t)r.u16();
             l.moving = r.u8() != 0;
+        }
+        const uint8_t billets = r.u8();
+        if (billets > kBilletsPerMsg) return std::nullopt;
+        m.billets.resize(billets);
+        for (BilletState& b : m.billets) {
+            b.tree = r.u16();
+            b.index = r.u8();
+            for (int16_t& v : b.base) v = (int16_t)r.u16();
+            for (int16_t& v : b.turn) v = (int16_t)r.u16();
+            b.moving = r.u8() != 0;
         }
         return finish<ServerMessage>(r, std::move(m));
     }

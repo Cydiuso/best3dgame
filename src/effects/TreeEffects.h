@@ -70,6 +70,7 @@ private:
         float target = 0;          // Neigung, bei der er den Boden berührt
         float timer = 0;
         int   bounces = 0;
+        bool  crownGone = false;   // beim Aufschlag zerfallen (nur noch der Stamm)
         bool  audible = false; // Fall wurde von Anfang an miterlebt (nicht erst beim Beitritt) -> Aufprall hören
     };
     struct Chip {
@@ -83,6 +84,7 @@ private:
         float age = 0;
     };
     void spawnChips(const Vec3& at, const Vec3& toward, int count);
+    void breakCrown(int tree); // Laub und Rinde stieben auf, wo die Krone aufschlägt
 
     void  rebuildMotions();
     void  emitSound(SoundEvent::Kind kind, int tree);

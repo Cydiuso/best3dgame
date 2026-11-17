@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "rules/PlayerMovement.h" // LogCollider, BoxCollider
@@ -13,10 +14,12 @@ class Forest;
 // Physik gefällter Stämme mit Jolt Physics (github.com/jrouwe/JoltPhysics, MIT-Lizenz).
 //
 // Ein gefällter Baum kippt zuerst entlang der festen Fallkurve (Forest, fallTilt) – Krone und Stamm zusammen, überall
-// gleich gerechnet. Beim ersten Aufschlag (Forest::impactSeconds) wird der Stamm ein starrer Körper: eine verjüngte
-// Kapsel ab der Schnittfläche (logShape), mit der Winkelgeschwindigkeit der Kurve. Er prallt auf, rollt den Hang hinab,
-// stößt an stehende Bäume, Stümpfe, Felsen, Bauteile und andere Stämme und schläft ein, wenn er liegt. Äste und Laub
-// haben keine Kollision (sie bleiben am Landewinkel liegen, nur Darstellung).
+// gleich gerechnet. Beim ersten Aufschlag (Forest::impactSeconds) wird der Stamm ein starrer Körper: eine Kette
+// verjüngter Kapseln entlang seiner krummen Mittellinie (logLocalPath, aus dem Baummodell), mit der
+// Winkelgeschwindigkeit der Kurve. Er prallt auf, rollt den Hang hinab, stößt an stehende Bäume (ebenso krumm),
+// Stümpfe, Felsen, Bauteile und andere Stämme und schläft ein, wenn er liegt. Die Krone zerfällt beim Aufschlag in
+// 1-2 Scheite (Forest::spawnCrownBillets); diese und die Scheite vom Zerhacken sind kleine Quader, die ab
+// Forest::billetStart ebenso fallen, prallen und liegen bleiben.
 //
 // Nur die Autorität rechnet das (Server bzw. lokales Spiel) und trägt die Lage in Forest ein (setLogPose); die Clients
 // bekommen sie über LogsMsg. Die Umgebung eines Stamms baut die Physik erst auf, wenn es ihn gibt: ein Höhenfeld
@@ -38,8 +41,9 @@ public:
     void step(const World& world, Forest& forest, double now, float dt, std::span<const BoxCollider> boxes,
               std::span<const LogCollider> rocks);
 
-    // Stämme, die sich gerade bewegen (nicht schlafen) – die schickt der Server öfter
+    // Stämme bzw. Scheite (Baum, Nummer), die sich gerade bewegen (nicht schlafen) – die schickt der Server öfter
     void movingLogs(std::vector<uint16_t>& out) const;
+    void movingBillets(std::vector<std::pair<uint16_t, int>>& out) const;
     bool empty() const;
 
 private:

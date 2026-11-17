@@ -19,6 +19,11 @@ struct TrunkShape {
     float x = 0, z = 0, radius = 0.2f;
 };
 std::vector<TrunkShape> treeTrunkShapes(uint32_t seed); // je Modell, Index wie treeModelIndex
+// Hauptstamm je Modell als Punktkette (Modellraum, Größe 1, Fuß im Ursprung), vom Boden aufwärts in Stücken von etwa
+// kTrunkPathStep, bis er dünner als kTrunkPathMinRadius wird – für die Physik gefällter Stämme (krumme Stämme)
+constexpr float kTrunkPathStep = 1.2f;       // m
+constexpr float kTrunkPathMinRadius = 0.045f; // m
+std::vector<std::vector<TrunkPoint>> treeTrunkPaths(uint32_t seed);
 uint32_t                treeModelIndex(const Tree& tree);
 
 // Name der Baumart, wie buildTreeData sie wählt (z. B. "Eiche")

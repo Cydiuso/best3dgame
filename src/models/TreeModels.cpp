@@ -695,6 +695,34 @@ std::vector<TrunkShape> treeTrunkShapes(uint32_t seed) {
     return shapes;
 }
 
+std::vector<std::vector<TrunkPoint>> treeTrunkPaths(uint32_t seed) {
+    std::vector<std::vector<TrunkPoint>> paths;
+    for (size_t i = 0; i < std::size(kModels); ++i) {
+        const Skeleton sk = growModel(seed, i);
+        std::vector<TrunkPoint>& out = paths.emplace_back();
+        for (const Branch& b : sk.branches) {
+            if (b.level != 0) continue;
+            // Entlang der Knoten gehen und etwa alle kTrunkPathStep m einen Punkt setzen (Knoten liegen dichter)
+            float sinceLast = 1e9f;
+            for (size_t k = 0; k < b.nodes.size(); ++k) {
+                const Node& n = b.nodes[k];
+                if (n.radius < kTrunkPathMinRadius) {
+                    if (!out.empty() && k > 0) out.push_back({n.pos, kTrunkPathMinRadius}); // Spitze des festen Teils
+                    break;
+                }
+                if (k > 0) sinceLast += length(n.pos - b.nodes[k - 1].pos);
+                const bool last = k + 1 == b.nodes.size();
+                if (sinceLast >= kTrunkPathStep || out.empty() || last) {
+                    out.push_back({n.pos, n.radius});
+                    sinceLast = 0;
+                }
+            }
+            break;
+        }
+    }
+    return paths;
+}
+
 uint32_t treeModelIndex(const Tree& tree) { return modelFor(tree); }
 
 const char* treeSpeciesName(const Tree& tree) {

@@ -31,6 +31,7 @@ World::World(uint32_t seed, const WorldSettings& settings, bool testLayout)
 // Kollision am echten Stamm des Modells (Mitte und Dicke inkl. Wurzelansatz, gedreht und skaliert wie im Shader
 // tree.vert); Äste und Krone haben keine
 void World::fitTrunks() {
+    trunkPaths_ = treeTrunkPaths(seed_);
     const std::vector<TrunkShape> shapes = treeTrunkShapes(seed_);
     for (Tree& t : trees_) {
         const TrunkShape& s = shapes[std::min<size_t>(treeModelIndex(t), shapes.size() - 1)];
@@ -38,6 +39,17 @@ void World::fitTrunks() {
         t.trunkX = t.x + (c * s.x - sn * s.z) * t.scale;
         t.trunkZ = t.z + (sn * s.x + c * s.z) * t.scale;
         t.trunkRadius = s.radius * t.scale;
+    }
+}
+
+void World::trunkPath(const Tree& t, std::vector<TrunkPoint>& out) const {
+    out.clear();
+    if (trunkPaths_.empty()) return;
+    const std::vector<TrunkPoint>& path = trunkPaths_[std::min<size_t>(treeModelIndex(t), trunkPaths_.size() - 1)];
+    const float c = std::cos(t.rotation), sn = std::sin(t.rotation);
+    for (const TrunkPoint& p : path) {
+        const Vec3 q = p.pos * t.scale;
+        out.push_back({{t.x + c * q.x - sn * q.z, t.y + q.y, t.z + sn * q.x + c * q.z}, p.radius * t.scale});
     }
 }
 

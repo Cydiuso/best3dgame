@@ -511,6 +511,20 @@ int Game::run(const GameOptions& options) {
                     "ueber waagrecht", tree, pose.base.x, pose.base.y, pose.base.z,
                     std::hypot(pose.base.x - t.x, pose.base.z - t.z), std::asin(std::clamp(axis.y, -1.0f, 1.0f)) * 180.0f / kPi);
         }
+        // Holzscheite (Physik): wo sie liegen, 8/9 = aus der Krone
+        std::vector<Forest::BilletPile> piles;
+        forest_.piles(piles);
+        for (const Forest::BilletPile& p : piles)
+            for (int i = 0; i < kMaxBillets; ++i) {
+                if (!(p.mask & (1u << i))) continue;
+                LogPose pose;
+                const bool known = forest_.billetPose(p.tree, i, pose);
+                const float ground = known ? world_->terrain().heightAt(pose.base.x, pose.base.z) : 0.0f;
+                logInfo("  Scheit {}/{}: {}", p.tree, i,
+                        known ? std::format("bei ({:.2f}, {:.2f}, {:.2f}), {:.2f} m ueber dem Boden", pose.base.x,
+                                            pose.base.y, pose.base.z, pose.base.y - ground)
+                              : std::string("noch ohne Lage"));
+            }
         for (const PlayerInfo& p : remotes_.roster())
             if (p.id != net_.playerId())
                 logInfo("  {} ({}) traegt: {}", p.name, raceDef(p.race).name, describe(p.equipment));
@@ -1037,6 +1051,14 @@ void Game::updatePlaying(float dt, double now) {
             while (logPhysicsTime_ >= kTickDt) {
                 logPhysicsTime_ -= kTickDt;
                 logPhysics_.step(*world_, forest_, now_, kTickDt, pieceBoxes_, rocks);
+            }
+            // Von Stämmen umgestoßene Bäume fallen
+            std::vector<uint16_t> knocked;
+            forest_.takeKnocked(knocked);
+            for (uint16_t tree : knocked) {
+                float fallYaw = 0, landing = 0;
+                double since = 0;
+                if (forest_.fallOf(tree, now_, fallYaw, landing, since)) treeFx_.fell(tree, fallYaw, landing, (float)since);
             }
         }
     } else {
@@ -1903,6 +1925,14 @@ void Game::onLogs(const LogsMsg& msg) {
                            normalize(Quat{s.turn[0] / 32767.0f, s.turn[1] / 32767.0f, s.turn[2] / 32767.0f,
                                           s.turn[3] / 32767.0f})};
         forest_.setLogPoseTarget(*world_, s.tree, pose, now_);
+    }
+    for (const BilletState& s : msg.billets) {
+        if (s.tree >= trees.size()) continue;
+        const Tree& t = trees[s.tree];
+        const LogPose pose{Vec3{t.x, t.y, t.z} + Vec3{s.base[0] * 0.01f, s.base[1] * 0.01f, s.base[2] * 0.01f},
+                           normalize(Quat{s.turn[0] / 32767.0f, s.turn[1] / 32767.0f, s.turn[2] / 32767.0f,
+                                          s.turn[3] / 32767.0f})};
+        forest_.setBilletPoseTarget(s.tree, s.index, pose);
     }
 }
 

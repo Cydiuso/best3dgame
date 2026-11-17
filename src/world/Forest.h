@@ -42,11 +42,22 @@ constexpr int    kLogChops = 3;           // Hiebe, bis ein liegender Stamm zerh
 // Holzscheite: beim Zerhacken fallen billetCount() Scheite neben den Stamm und bleiben kBilletSeconds liegen. Man hebt
 // sie einzeln auf (E) – sie geben das meiste Holz des Baums, das Fällen selbst nur wenig. Wo ein Scheit liegt, folgt
 // aus Baum, Fallrichtung und Nummer (billetSpot): übers Netz geht je Stamm nur, welche noch da sind (8 Bits)
-constexpr int    kMaxBillets = 8;
+constexpr int    kMaxChopBillets = 8;        // Scheite 0..7: vom Zerhacken des Stamms
+constexpr int    kCrownBilletFirst = 8;      // Scheite 8..9: aus der Krone, die beim Aufschlag zerfällt
+constexpr int    kMaxBillets = 10;
 constexpr int    kWoodPerBillet = 1;
 constexpr double kBilletSeconds = 5 * 60;  // s, dann verschwinden liegen gebliebene Scheite
 constexpr float  kBilletFlight = 0.9f;     // s fliegen die Scheite aus dem Stamm, bevor sie liegen
 constexpr float  kBilletReach = 2.4f;      // m von den Füßen zum Scheit (wie Sammeln mit der Hand)
+// Bäume treffen Bäume: ein fallender Stamm (Fallkurve) oder ein rollender (Physik) gibt einem stehenden Baum Hiebpunkte
+// nach der Wucht des Stoßes (Bewegungsenergie in J). Reicht das, fällt er in Stoßrichtung mit (Domino); sonst bleibt der
+// fallende Stamm an ihm hängen
+constexpr float  kTrunkColliderHeight = 8.0f; // m: so hoch hat ein stehender Stamm Kollision (darüber trifft kein Stamm)
+constexpr float  kJoulesPerChopPoint = 350.0f; // J Stoßenergie je Hiebpunkt (ein Axthieb = kChopPowerNormal Punkte)
+constexpr float  kMinHitSpeed = 1.5f;        // m/s: langsamer rollende Stämme schaden nicht
+constexpr float  kKnockHeadStart = 0.6f;     // s: ein umgestoßener Baum beginnt so weit in seiner Fallkurve (Schwung)
+constexpr int    kMaxFallHits = 4;           // so viele Bäume trifft ein fallender Stamm höchstens
+constexpr float  kHangStep = 1.7f / 255.0f;  // Bogenmaß: Auflösung des Hängewinkels im Netz (Fall::hang)
 
 // Winkel (Bogenmaß, 0 = steht), bei dem ein Baum in Richtung fallYaw auf dem Gelände aufschlägt
 float landingTilt(const World& world, const Tree& tree, float fallYaw);
@@ -68,6 +79,9 @@ struct LogShape {
 LogShape logShape(const Tree& tree);
 // Mitte der Schnittfläche des stehenden Baums
 Vec3 logPivot(const Tree& tree);
+// Fester Teil des Stamms über der Schnittfläche als Punktkette (krumm wie im Modell), gegenüber logPivot und in der
+// Lage des stehenden Baums – mit LogPose gedreht und verschoben ergibt sich der liegende Stamm
+void logLocalPath(const World& world, const Tree& tree, std::vector<TrunkPoint>& out);
 // Drehung für das Kippen um tilt (Bogenmaß) in Richtung yaw (wie ein Blickwinkel)
 Quat tiltTurn(float tilt, float yaw);
 
@@ -77,6 +91,13 @@ int treeToughness(const Tree& tree); // Hiebpunkte bis zum Fallen (hitsToFell * 
 int hitsLeft(const Tree& tree, int damage, Race race);
 int woodFromTree(const Tree& tree, Race race); // fürs Fällen: 1, Menschen eins mehr (das meiste geben die Scheite)
 int billetCount(const Tree& tree);             // 4..8 Scheite je zerhacktem Stamm, nach Größe
+int crownBilletCount(const Tree& tree);        // 1..2 Scheite aus der Krone, nach Größe
+Vec3 billetHalf(const Tree& tree);             // halbe Kantenlängen eines Scheits (m; x = Länge)
+// Wo ein Scheit entsteht (Physik übernimmt ab da): Lage seiner Mitte, Geschwindigkeit (m/s), Drehung
+struct BilletStart {
+    Vec3 pos, velocity;
+    Quat turn;
+};
 // Ruheplatz von Scheit index eines Stamms, der beim Zerhacken mit dem unteren Ende bei (originX, originZ) in Richtung
 // yaw lag (Boden, Drehung um die Hochachse)
 struct BilletSpot {
@@ -108,13 +129,25 @@ public:
     float logDistance(const World& world, int tree, const Vec3& feet, double now) const;
     // Liegt der Stamm dieses Baums gerade am Boden (aufgeschlagen, noch nicht verschwunden oder zerhackt)?
     bool hasLog(int tree, double now) const;
-    // Fester Teil des liegenden Stamms (ohne Krone) als Kapsel; false, wenn keiner liegt
+    // Fester Teil des liegenden Stamms (ohne Krone) als eine gerade Kapsel von unten bis oben; false, wenn keiner liegt
     bool logCapsule(const World& world, int tree, double now, LogCollider& out) const;
+    // Derselbe Stamm als Kette von Kapseln entlang der krummen Mittellinie (angehängt an out); false, wenn keiner liegt
+    bool logSegments(const World& world, int tree, double now, std::vector<LogCollider>& out) const;
 
     // --- Autorität (Server bzw. lokales Spiel) ---
     // Ein Axthieb eines Spielers dieser Rasse auf einen stehenden Baum. Liefert true, wenn er damit fällt;
     // fallYaw = Fallrichtung (wie die Blickrichtung des Spielers, also vom Spieler weg).
     bool chop(const World& world, int tree, double now, float fallYaw, Race race);
+    // Ein Stoß (fallender oder rollender Stamm) auf einen stehenden Baum: damage Hiebpunkte; fällt er davon, kippt er
+    // in Richtung pushYaw (mit Schwung, kKnockHeadStart). Liefert true, wenn er damit fällt
+    bool hitTree(const World& world, int tree, int damage, float pushYaw, double now);
+    // Geplante Treffer fallender Stämme ausführen, deren Zeit gekommen ist (je Tick); true, wenn sich etwas geändert hat
+    bool applyFallHits(const World& world, double now);
+    // Hat der fallende Baum faller diesen Baum schon getroffen (bzw. wird ihn treffen)? Die Physik zählt ihn dann
+    // nicht noch einmal
+    bool fallHits(int faller, int tree) const;
+    // Seit dem letzten Aufruf durch Stöße gefällte Bäume (lokales Spiel: Fallanimation starten)
+    void takeKnocked(std::vector<uint16_t>& out) { out.swap(knocked_); knocked_.clear(); }
     // Ein Hieb auf den liegenden Stamm; liefert true, wenn er damit zerhackt ist (dann verschwindet er sofort und
     // billetCount() Scheite liegen daneben)
     bool chopLog(const World& world, int tree, double now);
@@ -123,11 +156,19 @@ public:
     struct BilletPile {
         uint16_t tree;
         uint8_t  direction;    // Richtung des Stamms beim Zerhacken wie Fall::direction (daraus folgen die Plätze)
-        uint8_t  mask;         // Bit i: Scheit i liegt noch
+        uint16_t mask;         // Bit i: Scheit i liegt noch (0..7 vom Zerhacken, 8..9 aus der Krone)
         int16_t  dx = 0, dz = 0; // unteres Ende des Stamms gegenüber dem Fußpunkt des Baums (kBilletOriginStep m)
     };
     static constexpr float kBilletOriginStep = 0.05f; // m
-    uint8_t billets(int tree) const { return valid(tree) ? trees_[(size_t)tree].billets : 0; }
+    uint16_t billets(int tree) const { return valid(tree) ? trees_[(size_t)tree].billets : 0; }
+    // Wo Scheit index entsteht (aus Baum, Fall bzw. Lage des Stamms beim Zerhacken – überall gleich)
+    BilletStart billetStart(const World& world, int tree, int index) const;
+    // Lage eines Scheits (Physik bzw. Server); false, solange keine bekannt ist
+    bool billetPose(int tree, int index, LogPose& out) const;
+    void setBilletPose(int tree, int index, const LogPose& pose);            // Autorität
+    void setBilletPoseTarget(int tree, int index, const LogPose& pose);      // Client (LogsMsg)
+    // Autorität beim Aufschlag: die Krone zerfällt in crownBilletCount Scheite
+    void spawnCrownBillets(const World& world, int tree, double now);
     // Platz von Scheit index dieses Baums (wo sein Stamm beim Zerhacken lag)
     BilletSpot billetSpotOf(const World& world, int tree, int index) const;
     float      billetYawOf(int tree) const { return valid(tree) ? trees_[(size_t)tree].billetYaw : 0.0f; }
@@ -158,6 +199,7 @@ public:
         uint16_t tree;
         uint8_t  direction; // 0..255 = 0..2π
         uint8_t  age;       // Viertelsekunden seit dem Fällen (höchstens kLogSeconds)
+        uint8_t  hang = 0;  // > 0: hängt an einem Baum, Landewinkel = hang * kHangStep (sonst aus dem Gelände)
     };
     // Gefällte Bäume (aufsteigend), angeschlagene Bäume, in den letzten Sekunden gefällte (mit Richtung)
     void exportState(double now, std::vector<uint16_t>& felled, std::vector<Damage>& damaged, std::vector<Fall>& falls,
@@ -200,15 +242,32 @@ private:
         bool   hasFall = false; // Fallrichtung und -zeit bekannt (sonst kein liegender Stamm)
         float  impactSeconds = 0; // Dauer bis zum ersten Aufschlag (ab da ist der Stamm frei)
         int    logChops = 0;    // Hiebe auf den liegenden Stamm (Autorität)
-        uint8_t billets = 0;    // Bit i: Scheit i liegt noch
+        uint16_t billets = 0;   // Bit i: Scheit i liegt noch
         double billetsSince = 0; // Zeit des Zerhackens
         float  billetYaw = 0;   // Richtung des Stamms beim Zerhacken
         float  billetDX = 0, billetDZ = 0; // sein unteres Ende gegenüber dem Fußpunkt des Baums (m)
         bool   hasPose = false; // Lage des freien Stamms bekannt
         LogPose pose;           // gezeigt und für die Kollision
         LogPose target;         // Client: zuletzt vom Server
+        uint16_t billetPosed = 0; // Bit i: Lage von Scheit i bekannt
+        LogPose billetPose[kMaxBillets];
+        LogPose billetTarget[kMaxBillets];
+        // Autorität: Bäume, die dieser fallende Stamm trifft (Zeit seit dem Fällen, Hiebpunkte, Stoßrichtung)
+        struct FallHit {
+            uint16_t tree;
+            float    at;
+            int      damage;
+            float    yaw;
+        };
+        FallHit hits[kMaxFallHits];
+        uint8_t hitCount = 0, hitsApplied = 0;
+        uint8_t hang = 0; // wie Fall::hang
     };
-    void startFall(const World& world, int tree, float fallYaw, double since);
+    LogPose poseOrCurve(const World& world, int tree) const; // Lage des Stamms, sonst am Landewinkel
+    void startFall(const World& world, int tree, float fallYaw, double since, uint8_t hang = 0);
+    void fallTimes(const World& world, int tree); // Aufschlag und Liegen aus der Fallkurve
+    void planFallHits(const World& world, int tree);
+    void fell(const World& world, int tree, float fallYaw, double since); // Autorität: fällt jetzt
     bool valid(int tree) const { return tree >= 0 && tree < (int)trees_.size(); }
 
     std::vector<Life> trees_;
@@ -218,4 +277,6 @@ private:
         for (size_t i = 0; i < trees_.size(); ++i) felledFlags_[i] = trees_[i].felled ? 1 : 0;
     }
     uint32_t          revision_ = 0;
+    std::vector<uint16_t> falling_; // Autorität: Bäume mit noch nicht ausgeführten Treffern
+    std::vector<uint16_t> knocked_;
 };

@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "math/Math.h"
+
 class Terrain;
 
 enum class TreeType { Conifer, Broadleaf };
@@ -16,6 +18,12 @@ struct Tree {
     float    trunkX = 0, trunkZ = 0; // Mitte des Stamms für die Kollision (schiefe Stämme stehen nicht genau auf x, z)
     float    crownRadius = 2.0f;  // für die Abdunklung am Boden
     float    variant = 0;         // 0..1, wählt das Baummodell (Art und Wuchs, siehe TreeModels.cpp)
+};
+
+// Punkt auf der Mittellinie des Hauptstamms (World::trunkPath): Lage (m) und Radius (m)
+struct TrunkPoint {
+    Vec3  pos;
+    float radius;
 };
 
 // Ungefähre Höhe in m (Art und Größe). Gemeinsam für Server und Spiel: die Fallphysik und die Kollision

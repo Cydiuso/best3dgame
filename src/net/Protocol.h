@@ -41,7 +41,7 @@
 // getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 33; // 33: Physik gefällter Stämme (LogsMsg, Scheite mit Ursprung in ForestMsg); 32: im Bett liegen (Aktion LieDown = 21, PlayerState::lying); 31: Holzscheite (ForestMsg::billets, Aktion PickBillet); 30: Hieb eines Gegners ging ins Leere (MonsterView::missed); 29: Chat (ChatSend, Chat); 28: Rohstoffbeutel im Inventar (InventoryMsg); 27: Bausystem (BuildingsMsg, Aktionen Build/RemovePiece); 26: Rohstoffe und Herstellen (ResourcesMsg, Aktionen Gather/Mine/Craft, neue Werkzeuge); 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
+constexpr uint16_t kProtocolVersion = 35; // 35: Bäume fällen Bäume (Fall::hang: Stamm hängt an einem Baum); 34: Holzscheite mit Physik (Lagen in LogsMsg, 10 je Baum: Krone zerfällt), krumme Stämme; 33: Physik gefällter Stämme (LogsMsg, Scheite mit Ursprung in ForestMsg); 32: im Bett liegen (Aktion LieDown = 21, PlayerState::lying); 31: Holzscheite (ForestMsg::billets, Aktion PickBillet); 30: Hieb eines Gegners ging ins Leere (MonsterView::missed); 29: Chat (ChatSend, Chat); 28: Rohstoffbeutel im Inventar (InventoryMsg); 27: Bausystem (BuildingsMsg, Aktionen Build/RemovePiece); 26: Rohstoffe und Herstellen (ResourcesMsg, Aktionen Gather/Mine/Craft, neue Werkzeuge); 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -49,9 +49,10 @@ constexpr int      kMaxCommandsPerPacket = 32;
 constexpr int      kSnapshotInterval = 2;       // Server-Ticks zwischen Snapshots (60/2 = 30 Hz)
 constexpr int      kMaxInventoryActions = 8;    // unbestätigte Aktionen pro Client
 constexpr int      kMaxForestTrees = 65535;     // Baum-Nummern sind uint16
-constexpr int      kForestFelledPerMsg = 380;   // gefällte Bäume je ForestMsg (mehr: auf mehrere Nachrichten verteilt)
+constexpr int      kForestFelledPerMsg = 340;   // gefällte Bäume je ForestMsg (mehr: auf mehrere Nachrichten verteilt)
 constexpr int      kForestDamagedPerMsg = 40, kForestFallsPerMsg = 40, kForestBilletsPerMsg = 40;
-constexpr int      kLogsPerMsg = 64;            // Stämme je LogsMsg (17 B je Stamm)
+constexpr int      kLogsPerMsg = 36;            // Stämme je LogsMsg (17 B je Stamm)
+constexpr int      kBilletsPerMsg = 40;         // Scheite je LogsMsg (18 B je Scheit)
 constexpr int      kMonstersPerMsg = 64;        // Gegner je MonstersMsg (mehr gibt es ohnehin nicht, kMaxMonsters)
 constexpr int      kMonsterInterval = 3;        // Server-Ticks zwischen MonstersMsg (20 Hz)
 constexpr int      kResourcesTakenPerMsg = 500, kResourcesDamagedPerMsg = 60; // je ResourcesMsg (mehr: aufgeteilt)
@@ -231,8 +232,16 @@ struct LogState {
     int16_t  turn[4] = {};
     bool     moving = false;
 };
+struct BilletState {
+    uint16_t tree = 0;
+    uint8_t  index = 0; // Scheit des Baums (0..kMaxBillets-1)
+    int16_t  base[3] = {}; // Mitte gegenüber dem Fußpunkt des Baums in cm
+    int16_t  turn[4] = {};
+    bool     moving = false;
+};
 struct LogsMsg {
-    std::vector<LogState> logs;
+    std::vector<LogState>    logs;
+    std::vector<BilletState> billets;
 };
 
 // Verteidigung: Zustand der Partie (2/s und bei jeder Änderung)

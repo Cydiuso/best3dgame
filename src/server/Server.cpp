@@ -588,7 +588,10 @@ void Server::tick(double now) {
     // Gefällte Stämme: ab dem Aufschlag rechnet Jolt (prallen auf, rollen, stoßen an Bäume, Felsen und Bauteile)
     rocks_.clear();
     appendRockColliders(resources_, resourceField_, now, rocks_); // Felsen und Erzadern (Verteidigung)
+    const uint32_t forestBefore = forest_.revision();
     logPhysics_.step(world_, forest_, now, kTickDt, boxes_, rocks_);
+    if (forest_.revision() != forestBefore) forestDirty_ = true; // Krone zerfallen, Bäume umgestoßen
+    forest_.takeKnocked(knocked_); // gehen mit der ForestMsg raus (Fall)
     forest_.logs(world_, now, logs_);
     logs_.insert(logs_.end(), rocks_.begin(), rocks_.end());
 
@@ -633,29 +636,57 @@ void Server::tick(double now) {
 }
 
 void Server::sendLogs(bool all, double now) {
-    if (all) forest_.lyingLogs(now, logScratch_);
-    else logPhysics_.movingLogs(logScratch_);
-    if (logScratch_.empty()) return;
-    std::vector<uint16_t> moving;
-    if (all) logPhysics_.movingLogs(moving);
+    // Was: bewegte (20/s) bzw. alle (2/s, Pakete können verloren gehen; ein schlafender ändert sich nicht)
+    std::vector<uint16_t> movingLogs;
+    std::vector<std::pair<uint16_t, int>> movingBillets;
+    logPhysics_.movingLogs(movingLogs);
+    logPhysics_.movingBillets(movingBillets);
+    std::vector<std::pair<uint16_t, int>> billets;
+    if (all) {
+        forest_.lyingLogs(now, logScratch_);
+        std::vector<Forest::BilletPile> piles;
+        forest_.piles(piles);
+        for (const Forest::BilletPile& p : piles)
+            for (int i = 0; i < kMaxBillets; ++i)
+                if (p.mask & (1u << i)) billets.push_back({p.tree, i});
+    } else {
+        logScratch_ = movingLogs;
+        billets = movingBillets;
+    }
+    if (logScratch_.empty() && billets.empty()) return;
+
+    // Lage gegenüber dem Fußpunkt des Baums in cm, Drehung mal 32767
+    auto pack = [&](uint16_t tree, const LogPose& pose, int16_t base[3], int16_t turn[4]) {
+        const Tree& t = world_.trees()[tree];
+        const Vec3 d = pose.base - Vec3{t.x, t.y, t.z};
+        const float rel[3] = {d.x, d.y, d.z};
+        for (int k = 0; k < 3; ++k) base[k] = (int16_t)std::clamp(std::lround(rel[k] * 100.0f), -32767l, 32767l);
+        const float q[4] = {pose.turn.x, pose.turn.y, pose.turn.z, pose.turn.w};
+        for (int k = 0; k < 4; ++k) turn[k] = (int16_t)std::clamp(std::lround(q[k] * 32767.0f), -32767l, 32767l);
+    };
     LogsMsg msg;
     auto flush = [&] {
-        if (!msg.logs.empty()) sendToAll(msg);
+        if (!msg.logs.empty() || !msg.billets.empty()) sendToAll(msg);
         msg.logs.clear();
+        msg.billets.clear();
     };
     for (uint16_t tree : logScratch_) {
         LogPose pose;
         if (!forest_.logPose(tree, pose)) continue;
-        const Tree& t = world_.trees()[tree];
         LogState s{.tree = tree};
-        const Vec3 d = pose.base - Vec3{t.x, t.y, t.z};
-        const float rel[3] = {d.x, d.y, d.z};
-        for (int k = 0; k < 3; ++k) s.base[k] = (int16_t)std::clamp(std::lround(rel[k] * 100.0f), -32767l, 32767l);
-        const float q[4] = {pose.turn.x, pose.turn.y, pose.turn.z, pose.turn.w};
-        for (int k = 0; k < 4; ++k) s.turn[k] = (int16_t)std::clamp(std::lround(q[k] * 32767.0f), -32767l, 32767l);
-        s.moving = !all || std::binary_search(moving.begin(), moving.end(), tree);
+        pack(tree, pose, s.base, s.turn);
+        s.moving = std::binary_search(movingLogs.begin(), movingLogs.end(), tree);
         msg.logs.push_back(s);
         if ((int)msg.logs.size() == kLogsPerMsg) flush();
+    }
+    for (const auto& [tree, index] : billets) {
+        LogPose pose;
+        if (!forest_.billetPose(tree, index, pose)) continue;
+        BilletState s{.tree = tree, .index = (uint8_t)index};
+        pack(tree, pose, s.base, s.turn);
+        s.moving = std::binary_search(movingBillets.begin(), movingBillets.end(), std::pair<uint16_t, int>{tree, index});
+        msg.billets.push_back(s);
+        if ((int)msg.billets.size() == kBilletsPerMsg) flush();
     }
     flush();
 }

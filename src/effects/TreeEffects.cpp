@@ -17,11 +17,6 @@ constexpr float kGrowSeconds = 6.0f;
 constexpr float kChipLife = 1.6f;
 constexpr uint32_t kBilletBark = 0x5A4030, kBilletWood = 0xD9B47E; // Rinde außen, helle Stirnseiten
 
-// Halbe Kantenlängen eines Scheits (m): Länge, Dicke, Breite nach der Stammdicke
-Vec3 billetHalf(const Tree& t) {
-    const float thick = std::clamp(t.trunkRadius * 0.5f, 0.08f, 0.14f);
-    return {0.3f, thick * 0.8f, thick};
-}
 constexpr float kClearFadeSeconds = 0.3f; // zerhackter Stamm: so schnell ausblenden
 
 Vec3 rotateAround(const Vec3& v, const Vec3& k, float angle) {
@@ -115,39 +110,13 @@ void TreeEffects::clearLog(int tree, const Forest& forest) {
     if (a.phase != Phase::Lying) return;
     a.timer = std::max(a.timer, (float)kLogSeconds + kFadeSeconds - kClearFadeSeconds); // gleich ausblenden
 
-    // Scheite fliegen aus dem Stamm genau auf ihren Platz (billetSpot) und liegen dort nach kBilletFlight – dann
-    // zeichnet sie appendBillets aus dem Stand des Waldes
-    // Der Stamm lag (evtl. weggerollt) mit dem unteren Ende am Ursprung der Scheite, waagrecht in deren Richtung
+    // Die Scheite selbst fallen mit der Physik (Forest::billetStart, world/LogPhysics); hier nur Späne, wo sie
+    // aus dem Stamm springen
     const Tree& t = world_->trees()[(size_t)tree];
-    const float yaw = forest.billetYawOf(tree);
-    const Vec3 origin = forest.billetOrigin(*world_, tree);
-    const Vec3 pivot{origin.x, world_->terrain().heightAt(origin.x, origin.z) + logShape(t).bottomRadius, origin.z};
-    const Vec3 dir{std::sin(yaw), 0, -std::cos(yaw)};
     std::uniform_real_distribution<float> u(-1.0f, 1.0f);
-    const Vec3 bark = linearColorFromHex(kBilletBark), wood = linearColorFromHex(kBilletWood);
-    const Vec3 half = billetHalf(t);
     for (int i = 0; i < billetCount(t); ++i) {
-        const BilletSpot spot = forest.billetSpotOf(*world_, tree, i);
-        const Vec3 land = spot.pos + Vec3{0, half.y, 0};
-        // Start auf dem Stamm über dem Platz (nächster Punkt der Mittellinie)
-        const float along = std::max(0.0f, dot(Vec3{land.x - pivot.x, 0, land.z - pivot.z}, Vec3{dir.x, 0, dir.z}) /
-                                               std::max(dir.x * dir.x + dir.z * dir.z, 1e-3f));
-        const Vec3 start = pivot + dir * along + Vec3{0, 0.15f, 0};
-        const float T = kBilletFlight;
-        chips_.push_back({
-            .pos = start,
-            .vel = (land - start) * (1.0f / T) + Vec3{0, 0.5f * kGravity * T, 0},
-            .axis = normalize(Vec3{u(rng_), u(rng_), u(rng_)} + Vec3{0.01f, 0, 0}),
-            .angle = u(rng_) * kPi,
-            .spin = u(rng_) * 7.0f,
-            .life = T + 0.3f, // verkleinert sich in den letzten 0,3 s nicht: erst bei T übernimmt appendBillets
-            .color = bark,
-            .resting = false,
-            .half = half,
-            .endColor = wood,
-            .until = T,
-        });
-        spawnChips(start, Vec3{u(rng_), 0, u(rng_)}, 3);
+        const BilletStart start = forest.billetStart(*world_, tree, i);
+        spawnChips(start.pos, Vec3{u(rng_), 0, u(rng_)}, 3);
     }
     if (chips_.size() > 400) chips_.erase(chips_.begin(), chips_.begin() + (ptrdiff_t)(chips_.size() - 400));
 }
@@ -199,12 +168,14 @@ void TreeEffects::update(float dt) {
         case Phase::Falling: {
             // Dieselbe Kurve wie für die Kollision (Forest.h): der Stamm liegt dort, wo man an ihm hängen bleibt
             a.timer = std::max(a.timer, 0.0f) + dt;
-            bool landed = false;
-            a.tilt = fallTilt(world_->trees()[(size_t)tree], a.target, a.timer, &landed);
-            if (landed) {
-                a.phase = Phase::Lying;
+            bool landed = false, impact = false;
+            a.tilt = fallTilt(world_->trees()[(size_t)tree], a.target, a.timer, &landed, nullptr, &impact);
+            if (impact && !a.crownGone) { // Aufschlag: die Krone zerfällt (Scheite daraus rechnet die Physik)
+                a.crownGone = true;
+                breakCrown(tree);
                 if (a.audible) emitSound(SoundEvent::Kind::Crash, tree);
             }
+            if (landed) a.phase = Phase::Lying;
             break;
         }
         case Phase::Lying:
@@ -252,6 +223,7 @@ void TreeEffects::rebuildMotions() {
     for (int tree : active_) {
         const Anim& a = anims_[(size_t)tree];
         TreeMotion m{.tree = (uint32_t)tree, .crown = true, .stump = true, .tilt = a.tilt, .tiltYaw = a.yaw};
+        m.crownGone = a.crownGone || a.phase == Phase::Lying;
         switch (a.phase) {
         case Phase::Lying:
             m.fade = 1.0f - smoothstep((float)kLogSeconds, (float)kLogSeconds + kFadeSeconds, a.timer);
@@ -269,6 +241,36 @@ void TreeEffects::rebuildMotions() {
         }
         motions_.push_back(m);
     }
+}
+
+void TreeEffects::breakCrown(int tree) {
+    // Laub und Rinde stieben dort auf, wo die Krone aufschlägt (Landewinkel, obere Hälfte des Baums)
+    const Anim& a = anims_[(size_t)tree];
+    const Tree& t = world_->trees()[(size_t)tree];
+    const float H = treeHeight(t);
+    const Quat turn = tiltTurn(a.target, a.yaw);
+    const Vec3 pivot = logPivot(t);
+    const Vec3 leaf = t.type == TreeType::Broadleaf ? linearColorFromHex(0x5E8A2A) : linearColorFromHex(0x2F5A2E);
+    const Vec3 bark = linearColorFromHex(kBilletBark);
+    std::uniform_real_distribution<float> u(-1.0f, 1.0f);
+    for (int i = 0; i < 46; ++i) {
+        const float along = H * (0.45f + 0.5f * (u(rng_) * 0.5f + 0.5f));
+        const Vec3 at = pivot + rotate(turn, {0, along, 0}) +
+                        Vec3{u(rng_), u(rng_) * 0.5f + 0.4f, u(rng_)} * (t.crownRadius * 0.6f);
+        const bool isLeaf = i % 4 != 0;
+        chips_.push_back({
+            .pos = at,
+            .vel = Vec3{u(rng_) * 1.6f, 1.0f + (u(rng_) * 0.5f + 0.5f) * 2.2f, u(rng_) * 1.6f},
+            .axis = normalize(Vec3{u(rng_), u(rng_), u(rng_)} + Vec3{0.01f, 0, 0}),
+            .angle = u(rng_) * kPi,
+            .spin = u(rng_) * 12.0f,
+            .life = kChipLife * 1.6f,
+            .color = (isLeaf ? leaf : bark) * (0.8f + 0.25f * u(rng_)),
+            .resting = false,
+            .half = isLeaf ? Vec3{0.05f, 0.004f, 0.035f} : Vec3{0.09f, 0.02f, 0.02f},
+        });
+    }
+    if (chips_.size() > 400) chips_.erase(chips_.begin(), chips_.begin() + (ptrdiff_t)(chips_.size() - 400));
 }
 
 void TreeEffects::attachTrunks(const Forest& forest) {
@@ -316,16 +318,19 @@ void TreeEffects::appendBillets(MeshData& mesh, const Forest& forest, double now
     const Vec3 bark = linearColorFromHex(kBilletBark), wood = linearColorFromHex(kBilletWood);
     for (const Forest::BilletPile& p : piles) {
         const Tree& t = world_->trees()[p.tree];
-        if (std::hypot(t.x - around.x, t.z - around.z) > 60.0f || now - forest.billetsSince(p.tree) < kBilletFlight)
-            continue;
+        (void)now;
         const Vec3 half = billetHalf(t);
         for (int i = 0; i < kMaxBillets; ++i) {
             if (!(p.mask & (1u << i)) || hidden(p.tree, i)) continue;
-            const BilletSpot spot = forest.billetSpotOf(*world_, p.tree, i);
-            // Flach auf dem Boden, um die Hochachse gedreht; dem Hang folgt er nicht (kurz genug)
-            const float c = std::cos(spot.yaw), s = std::sin(spot.yaw);
-            auto turn = [&](const Vec3& v) { return Vec3{c * v.x - s * v.z, v.y, s * v.x + c * v.z}; };
-            const Vec3 center = spot.pos + Vec3{0, half.y - 0.02f, 0};
+            // Wo die Physik ihn hat (auch im Flug, gedreht); sonst dort, wo er gleich entsteht
+            LogPose pose;
+            if (!forest.billetPose(p.tree, i, pose)) {
+                const BilletStart s = forest.billetStart(*world_, p.tree, i);
+                pose = {s.pos, s.turn};
+            }
+            if (std::hypot(pose.base.x - around.x, pose.base.z - around.z) > 60.0f) continue;
+            auto turn = [&](const Vec3& v) { return rotate(pose.turn, v); };
+            const Vec3 center = pose.base;
             const Vec3 tint = Vec3{1, 1, 1} * (0.85f + 0.3f * hashToUnit(p.tree, i, 914));
             for (int f = 0; f < 6; ++f) {
                 const uint32_t base = (uint32_t)mesh.vertices.size();

@@ -37,6 +37,9 @@ public:
     MeshData  buildWaterMesh(std::vector<WaterSurface>& surfaces) const; // siehe Terrain::buildWaterMesh
     MeshData  buildWaterfallMesh() const { return terrain_.buildWaterfallMesh(); }
     const OcclusionMap& occlusion() const { return occlusion_; } // Abdunklung unter Kronen (Gras, Gelände)
+    // Hauptstamm des stehenden Baums als Punktkette in der Welt (m), vom Boden aufwärts – gedreht und skaliert wie im
+    // Shader tree.vert (krumme Stämme: Physik gefällter Stämme, world/LogPhysics)
+    void trunkPath(const Tree& tree, std::vector<TrunkPoint>& out) const;
 
 private:
     // Raster für die Kollision: je kGridCell-m-Zelle die Bäume darin (zehntausende Bäume – nicht alle prüfen)
@@ -55,4 +58,5 @@ private:
     int                   gridSide_ = 0;
     std::vector<uint32_t> gridStart_; // Zelle i: Bäume gridTrees_[gridStart_[i] .. gridStart_[i+1])
     std::vector<uint32_t> gridTrees_;
+    std::vector<std::vector<TrunkPoint>> trunkPaths_; // je Baummodell (treeTrunkPaths)
 };

@@ -70,9 +70,8 @@ const VkVertexInputAttributeDescription kAttributes[] = {
     {.location = 6, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(TreeInstance, shift)},
 };
 
-// Teile eines Baums, die getrennt gezeichnet werden. Liegt ein gefällter Stamm frei (Physik), sind Stamm und Krone
-// (Äste + Laub) getrennt
-enum Part { kWhole, kUpper, kStumpOnly, kTrunk, kCrown, kPartCount };
+// Teile eines Baums, die getrennt gezeichnet werden. Nach dem Aufschlag ist die Krone zerfallen: nur noch der Stamm
+enum Part { kWhole, kUpper, kStumpOnly, kTrunk, kPartCount };
 
 // Kippen um die Schnittfläche (Bogenmaß) in Richtung yaw (wie ein Blickwinkel) als Drehung
 Quat tiltTurn(float tilt, float yaw) {
@@ -317,11 +316,11 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
             continue;
         }
         const Quat crownTurn = tiltTurn(motion->tilt, motion->tiltYaw);
-        if (motion->crown && motion->freeTrunk) {
-            // Stamm frei: die Physik hat die Mitte der Schnittfläche nach trunkBase bewegt und gedreht
+        if (motion->crown && motion->crownGone) {
+            // Krone zerfallen: nur der Stamm – frei, wo die Physik ihn hat, sonst noch auf der Fallkurve
             const Vec3 pivot{t.x, t.y + m.cutHeight * scale, t.z};
-            add(kTrunk, motion->trunkTurn, motion->trunkBase - pivot, motion->fade);
-            add(kCrown, crownTurn, {}, motion->fade);
+            if (motion->freeTrunk) add(kTrunk, motion->trunkTurn, motion->trunkBase - pivot, motion->fade);
+            else add(kTrunk, crownTurn, {}, motion->fade);
         } else if (motion->crown) {
             add(motion->stump ? kUpper : kWhole, crownTurn, {}, motion->fade);
         }
@@ -358,7 +357,6 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
                 range = part == kWhole   ? &m.bark[lod]
                       : part == kUpper   ? &m.upper[lod]
                       : part == kTrunk   ? &m.trunk[lod]
-                      : part == kCrown   ? &m.branches[lod]
                                          : &m.stump[lod];
             } else if (part != kStumpOnly && part != kTrunk) {
                 range = &m.leaves[lod];

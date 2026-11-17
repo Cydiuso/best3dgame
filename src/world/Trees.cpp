@@ -148,6 +148,13 @@ std::vector<Tree> placeTestTrees(const Terrain& terrain) {
         {B, 14.0f, -50.0f, 1.2f, 0.6f}, // Nordufer: Eiche
         {C, -14.0f, -42.0f, 1.0f, 0.2f}, // Nordwesten: Kiefer
         {C, 22.0f, -42.0f, 1.1f, 0.8f}, // Nordosten: Fichte
+        // Bäume fällen Bäume (--pos 28.8 5 --view 90 5 --chop): die große Fichte fällt nach Osten auf zwei kleine
+        // Kiefern (fallen mit), daneben (--pos 28.8 16 --view 90 5) lehnt eine Birke nach 2,5 m an einer dicken Eiche
+        {C, 30.0f, 5.0f, 1.25f, 0.8f},
+        {C, 37.0f, 5.3f, 0.75f, 0.2f},
+        {C, 42.0f, 4.6f, 0.7f, 0.25f},
+        {B, 30.0f, 16.0f, 0.9f, 0.15f},
+        {B, 32.5f, 16.2f, 1.4f, 0.6f},
     };
     std::vector<Tree> trees;
     for (const Spot& s : kSpots) {

@@ -84,6 +84,7 @@ struct TreeMotion {
     float    grow = 1;      // Größe beim Nachwachsen (Anteil der vollen Größe)
     // Ab dem Aufschlag: der Stamm liegt, wo die Physik ihn hat (Mitte der Schnittfläche, Drehung gegenüber dem
     // stehenden Baum); Äste und Laub bleiben gekippt (tilt) liegen
+    bool     crownGone = false; // beim Aufschlag zerfallen: nur noch der Stamm (Äste und Laub nicht mehr zeichnen)
     bool     freeTrunk = false;
     Vec3     trunkBase{};
     Quat     trunkTurn{};
