@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <queue>
 
 #include "math/Math.h"
 #include "math/Noise.h"
@@ -99,6 +100,74 @@ static float carveFall(const Waterfall& f, float x, float z, float h, float natu
 // ---------------------------------------------------------------------------
 // Erzeugen
 // ---------------------------------------------------------------------------
+namespace {
+// Grobe Route eines Flusses über das Gelände, bevor der Lauf Schritt für Schritt gelegt wird: Dijkstra auf einem Raster
+// von kRouteCell m. Jeder Meter kostet umso mehr, je höher das Gelände über dem Ziel liegt – so führt die Route um Berge
+// und Massive der Heightmap herum durch die Täler (der schrittweise Lauf sieht nur 8 m weit: einmal im Massiv, ist
+// ringsum alles hoch, und er grübe sich geradeaus eine Schlucht hindurch). Um den Startpunkt (kCoreClear) bleibt sie fern.
+constexpr float kRouteCell = 16.0f;  // m
+constexpr float kRouteClimb = 6.0f;  // m über dem Ziel, die einen Meter Weg doppelt so teuer machen
+
+struct RouteGrid {
+    int                n = 0;
+    float              origin = 0; // m, Ecke mit kleinstem x/z
+    std::vector<float> height;
+    float at(int i, int j) const { return height[(size_t)j * (size_t)n + (size_t)i]; }
+};
+
+RouteGrid makeRouteGrid(float halfSize, const std::function<float(float, float)>& ground) {
+    RouteGrid g;
+    g.n = (int)std::ceil(2.0f * halfSize / kRouteCell) + 1;
+    g.origin = -halfSize;
+    g.height.resize((size_t)g.n * (size_t)g.n);
+    for (int j = 0; j < g.n; ++j)
+        for (int i = 0; i < g.n; ++i)
+            g.height[(size_t)j * (size_t)g.n + (size_t)i] =
+                ground(g.origin + (float)i * kRouteCell, g.origin + (float)j * kRouteCell);
+    return g;
+}
+
+std::vector<std::pair<float, float>> planRoute(const RouteGrid& g, float x0, float z0, float x1, float z1, float ref,
+                                               float coreClear) {
+    auto cellOf = [&](float v) { return std::clamp((int)std::lround((v - g.origin) / kRouteCell), 0, g.n - 1); };
+    const int start = cellOf(z0) * g.n + cellOf(x0), goal = cellOf(z1) * g.n + cellOf(x1);
+    std::vector<float> cost((size_t)g.n * (size_t)g.n, 1.0e30f);
+    std::vector<int> from(cost.size(), -1);
+    using Entry = std::pair<float, int>;
+    std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> open;
+    cost[(size_t)start] = 0;
+    open.push({0.0f, start});
+    static constexpr int kDi[] = {1, -1, 0, 0, 1, 1, -1, -1}, kDj[] = {0, 0, 1, -1, 1, -1, 1, -1};
+    while (!open.empty()) {
+        const auto [c, k] = open.top();
+        open.pop();
+        if (k == goal) break;
+        if (c > cost[(size_t)k]) continue;
+        const int i = k % g.n, j = k / g.n;
+        for (int d = 0; d < 8; ++d) {
+            const int ni = i + kDi[d], nj = j + kDj[d];
+            if (ni < 0 || nj < 0 || ni >= g.n || nj >= g.n) continue;
+            const float x = g.origin + (float)ni * kRouteCell, z = g.origin + (float)nj * kRouteCell;
+            const float above = std::max(0.0f, 0.5f * (g.at(i, j) + g.at(ni, nj)) - ref);
+            float step = (d < 4 ? 1.0f : 1.4142f) * kRouteCell * (1.0f + above / kRouteClimb);
+            if (std::hypot(x, z) < coreClear) step *= 20.0f;
+            const int nk = nj * g.n + ni;
+            if (c + step < cost[(size_t)nk]) {
+                cost[(size_t)nk] = c + step;
+                from[(size_t)nk] = k;
+                open.push({c + step, nk});
+            }
+        }
+    }
+    std::vector<std::pair<float, float>> route;
+    if (from[(size_t)goal] < 0 && goal != start) return route;
+    for (int k = goal; k >= 0; k = from[(size_t)k])
+        route.push_back({g.origin + (float)(k % g.n) * kRouteCell, g.origin + (float)(k / g.n) * kRouteCell});
+    std::reverse(route.begin(), route.end());
+    return route;
+}
+} // namespace
+
 void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float halfSize,
                         const std::function<float(float, float)>& ground) {
     lakes_.clear();
@@ -157,6 +226,7 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
     // einer der Seen im Tal. Platz vorab, Zeiger auf Seen (targetLake) bleiben so gültig
     const size_t valleyLakes = lakes_.size();
     lakes_.reserve(valleyLakes + kinds.size());
+    const RouteGrid routeGrid = kinds.empty() ? RouteGrid{} : makeRouteGrid(halfSize, ground);
     for (size_t index = 0; index < kinds.size(); ++index) {
         const RiverKind& kind = kinds[index];
         const float width = rng.range(kind.minWidth, kind.maxWidth);
@@ -182,16 +252,51 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             tz = n.z;
         }
 
+        // Verlässt er das Tal am Rand: durch den tiefsten Einschnitt in der Nähe (±0,6 rad) – sonst grübe er sich
+        // durch das Randgebirge eine Schlucht hinaus
+        if (!targetLake && !targetRiver) {
+            const float aim = std::atan2(tz, tx);
+            float lowest = 1.0e9f;
+            for (float d = -0.6f; d <= 0.6f; d += 0.03f) {
+                const float ex = std::cos(aim + d) * edge, ez = std::sin(aim + d) * edge;
+                const float h = ground(ex, ez) + std::abs(d) * 20.0f; // bei gleicher Höhe lieber die gewünschte Richtung
+                if (h < lowest) {
+                    lowest = h;
+                    tx = ex;
+                    tz = ez;
+                }
+            }
+        }
+
         // Lauf: Schritt für Schritt Richtung Ziel, dabei unter ein paar Richtungen die tiefste wählen (Wasser sucht
         // sich das Tal) und vom Rauschen schlängeln lassen; um den Startpunkt herum ausweichen
         float x = std::cos(sourceAngle) * edge, z = std::sin(sourceAngle) * edge;
         std::vector<std::pair<float, float>> path{{x, z}};
+        // Grobe Route ums Gebirge herum (siehe planRoute); der Lauf zielt je Schritt auf einen Punkt ~50 m voraus
+        const float routeRef = targetLake ? targetLake->level : ground(tx, tz);
+        const std::vector<std::pair<float, float>> route =
+            planRoute(routeGrid, x, z, tx, tz, routeRef, kCoreClear + 60.0f);
+        size_t routeAt = 0;
+        auto routeAim = [&](float& ax, float& az) {
+            if (route.empty()) return false;
+            // nächster Routenpunkt, nur vorwärts (die Route läuft nicht zurück)
+            for (size_t k = routeAt; k < route.size() && k < routeAt + 12; ++k)
+                if (std::hypot(route[k].first - x, route[k].second - z) <
+                    std::hypot(route[routeAt].first - x, route[routeAt].second - z))
+                    routeAt = k;
+            const auto& aim = route[std::min(routeAt + 3, route.size() - 1)];
+            ax = aim.first;
+            az = aim.second;
+            return true;
+        };
         float heading = std::atan2(tz - z, tx - x);
         bool arrived = false;
         const RiverNode* joinAim = nullptr; // Mündungsziel an einem anderen Fluss (spitzer Winkel, siehe unten)
         bool intoLake = false; // nahe an einem See: mündet dort (siehe unten)
         for (int step = 0; step < 700 && !arrived; ++step) {
-            float wanted = std::atan2(tz - z, tx - x);
+            float aimX = tx, aimZ = tz;
+            if (!intoLake) routeAim(aimX, aimZ);
+            float wanted = std::atan2(aimZ - z, aimX - x);
             const float travelled = (float)step * kRiverStep;
             wanted += (fbm(travelled * 0.004f, (float)index * 7.3f, 2, seed + 900) - 0.5f) * 1.6f;
             const float fromCenter = std::hypot(x, z);
@@ -229,6 +334,8 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                         targetRiver = nullptr;
                         tx = lake.x;
                         tz = lake.z;
+                        aimX = tx;
+                        aimZ = tz;
                         wanted = std::atan2(tz - z, tx - x);
                         break;
                     }
@@ -240,7 +347,7 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                 const float gx = (ground(x + 4.0f, z) - ground(x - 4.0f, z)) / 8.0f;
                 const float gz = (ground(x, z + 4.0f) - ground(x, z - 4.0f)) / 8.0f;
                 const float steep = std::hypot(gx, gz);
-                const float toTarget = std::atan2(tz - z, tx - x);
+                const float toTarget = std::atan2(aimZ - z, aimX - x); // Richtung der Route
                 // Nur, wo es zum Ziel ohnehin bergab geht: ein Strom, der das Tal auf der anderen Seite verlässt, steigt
                 // dort zum Rand hinauf (gräbt sich eine Schlucht) – die Falllinie zöge ihn sonst immer wieder zurück
                 const bool descending = gx * std::cos(toTarget) + gz * std::sin(toTarget) < 0.0f;
@@ -291,7 +398,10 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                 for (const RiverNode& n : targetRiver->nodes)
                     arrived |= std::hypot(x - n.x, z - n.z) < n.width * 0.5f;
             } else {
-                arrived = std::hypot(tx - x, tz - z) < kRiverStep * 1.5f;
+                // Am Talrand: angekommen, auch wenn er das Ziel nicht genau trifft (am Ende der Route) – sonst kreiste er
+                // dort, wo das Gelände ringsum ansteigt
+                const bool routeEnd = !route.empty() && routeAt + 2 >= route.size();
+                arrived = std::hypot(tx - x, tz - z) < (routeEnd ? 3.0f * kRouteCell : kRiverStep * 1.5f);
             }
         }
         if (path.size() < 8) continue;
