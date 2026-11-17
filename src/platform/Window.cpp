@@ -245,6 +245,12 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_RBUTTONDOWN:
         input_.onRightClick((float)(short)LOWORD(lp), (float)(short)HIWORD(lp));
         return 0;
+    case WM_RBUTTONUP:
+        input_.onRightRelease();
+        return 0;
+    case WM_MOUSEWHEEL:
+        input_.onWheel((float)GET_WHEEL_DELTA_WPARAM(wp) / (float)WHEEL_DELTA);
+        return 0;
     case WM_MOUSEMOVE:
         input_.onCursor((float)(short)LOWORD(lp), (float)(short)HIWORD(lp));
         return 0;

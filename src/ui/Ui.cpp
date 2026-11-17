@@ -63,7 +63,10 @@ void Ui::begin(Overlay& overlay, const Input& input, const Window& window, float
 }
 
 void Ui::end() {
+    typing_ = typingNow_;
+    typingNow_ = false;
     if (count_ == 0) return;
+    if (focus_ < 0 && move_ == 0) return; // nichts gewählt (Editor: Klick in die Szene) bleibt so
     focus_ = ((focus_ + move_) % count_ + count_) % count_;
 }
 
@@ -336,6 +339,7 @@ bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, 
     record(label, value, x, y, w, h);
 
     if (focused) {
+        typingNow_ = true;
         window_->requestTextInput();
         const Input& in = *input_;
         bool ctrl = in.isKeyHeld(VK_CONTROL);

@@ -199,8 +199,25 @@ int Renderer::setMsaaSamples(int samples) {
     return (int)samples_;
 }
 
+VkRect2D Renderer::sceneArea() const {
+    const VkExtent2D full = swapchain_.extent();
+    if (sceneRect_.extent.width == 0 || sceneRect_.extent.height == 0) return {{0, 0}, full};
+    const int x = std::clamp(sceneRect_.offset.x, 0, (int)full.width - 1);
+    const int y = std::clamp(sceneRect_.offset.y, 0, (int)full.height - 1);
+    const uint32_t w = std::clamp(sceneRect_.extent.width, 1u, full.width - (uint32_t)x);
+    const uint32_t h = std::clamp(sceneRect_.extent.height, 1u, full.height - (uint32_t)y);
+    return {{x, y}, {w, h}};
+}
+
+float Renderer::sceneAspect() const {
+    const VkExtent2D e = sceneArea().extent;
+    return (float)e.width / (float)std::max(1u, e.height);
+}
+
 void Renderer::createTargets() {
-    const VkExtent2D extent = swapchain_.extent();
+    sceneExtent_ = sceneArea().extent;
+    sceneSettle_ = 0;
+    const VkExtent2D extent = sceneExtent_;
     // TRANSFER_SRC: ohne MSAA wird die Tiefe für die Wasserspiegelung kopiert. Das MSAA-Farbziel ist nicht
     // TRANSIENT, weil es über zwei Durchgänge hinweg erhalten bleiben muss.
     depth_.create(ctx_, depthFormat_, extent, samples_,
@@ -222,9 +239,9 @@ void Renderer::createTargets() {
 }
 
 void Renderer::createCloudTargets() {
-    clouds_.createTarget(ctx_, swapchain_.extent(), sceneCopy_.depth().view());
+    clouds_.createTarget(ctx_, sceneExtent_, sceneCopy_.depth().view());
     const VkImageView cloudViews[2] = {clouds_.imageView(0), clouds_.imageView(1)};
-    lightShafts_.createTarget(ctx_, swapchain_.extent(), sceneCopy_.depth().view(), sceneCopy_.color().view(),
+    lightShafts_.createTarget(ctx_, sceneExtent_, sceneCopy_.depth().view(), sceneCopy_.color().view(),
                               cloudViews, clouds_.noiseView(), clouds_.noiseSampler());
 }
 
@@ -419,6 +436,17 @@ void Renderer::drawFrame(const FrameData& frame) {
     if (swapchainDirty_) {
         if (!recreateSwapchain()) return;
         swapchainDirty_ = false;
+    }
+    // Szenen-Rechteck hat eine neue Größe: Ziele neu anlegen, sobald sie eine Weile gleich bleibt
+    if (const VkExtent2D wanted = sceneArea().extent;
+        wanted.width != sceneExtent_.width || wanted.height != sceneExtent_.height) {
+        if (++sceneSettle_ >= kSceneSettleFrames) {
+            VK_CHECK(vkDeviceWaitIdle(ctx_.device()));
+            destroyTargets();
+            createTargets();
+        }
+    } else {
+        sceneSettle_ = 0;
     }
 
     hud_.uploadFont(ctx_); // nur, wenn neue Schriftgrößen gerastert wurden (selten)

@@ -746,11 +746,16 @@ TreeData buildTreeData(std::span<const Tree> trees, uint32_t seed) {
         data.models.push_back(ranges);
     }
 
+    setTreePlacements(data, trees, seed);
+    return data;
+}
+
+void setTreePlacements(TreeData& data, std::span<const Tree> trees, uint32_t seed) {
+    data.trees.clear();
     data.trees.reserve(trees.size());
     for (const Tree& t : trees) {
         const uint32_t model = modelFor(t);
         float tint = hashToUnit((int32_t)(t.x * 8.0f), (int32_t)(t.z * 8.0f), seed + 400);
         data.trees.push_back({t.x, t.y, t.z, t.rotation, t.scale, tint, model});
     }
-    return data;
 }

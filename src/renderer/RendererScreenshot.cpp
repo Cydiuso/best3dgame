@@ -11,7 +11,7 @@
 
 using namespace renderer_detail;
 
-void Renderer::recordScreenshotCopy(VkCommandBuffer cmd, VkImage image) {
+void Renderer::recordScreenshotCopy(VkCommandBuffer cmd, VkImage image, VkImageLayout after) {
     const VkExtent2D extent = swapchain_.extent();
     screenshotBuffer_ = createBuffer(ctx_, (VkDeviceSize)extent.width * extent.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
@@ -30,11 +30,13 @@ void Renderer::recordScreenshotCopy(VkCommandBuffer cmd, VkImage image) {
     vkCmdCopyImageToBuffer(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, screenshotBuffer_.buffer, 1, &region);
     imageBarrier(cmd, image, {
         .from = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-        .to = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+        .to = after,
         .srcStage = VK_PIPELINE_STAGE_2_COPY_BIT,
         .srcAccess = 0,
-        .dstStage = VK_PIPELINE_STAGE_2_NONE,
-        .dstAccess = 0,
+        .dstStage = after == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR ? VK_PIPELINE_STAGE_2_NONE
+                                                             : VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .dstAccess = after == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR ? VK_ACCESS_2_NONE
+                                                              : VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
     });
 }
 
@@ -49,6 +51,24 @@ void Renderer::saveScreenshot() {
 
     const uint8_t* src = nullptr;
     VK_CHECK(vkMapMemory(device, screenshotBuffer_.memory, 0, VK_WHOLE_SIZE, 0, (void**)&src));
+    // Erst als RGBA (Bytes R, G, B, A; Zeilen von oben), wie es das Swapchain-Bild hat (sRGB-kodiert)
+    std::vector<uint32_t> rgba((size_t)w * h);
+    for (size_t i = 0; i < rgba.size(); ++i) {
+        const uint8_t* p = src + i * 4;
+        const uint8_t r = bgra ? p[2] : p[0], b = bgra ? p[0] : p[2];
+        rgba[i] = (uint32_t)r | ((uint32_t)p[1] << 8) | ((uint32_t)b << 16) | 0xFF000000u;
+    }
+    vkUnmapMemory(device, screenshotBuffer_.memory);
+    destroyBuffer(device, screenshotBuffer_);
+
+    if (captureRequested_) { // im Speicher behalten (Editor: Vorschaubilder)
+        capture_ = rgba;
+        captureW_ = w;
+        captureH_ = h;
+        captureRequested_ = false;
+        captureReady_ = true;
+    }
+    if (screenshotPath_.empty()) return;
 
     // 24-Bit-BMP, Zeilen von unten nach oben, auf 4 Byte aufgefüllt
     const uint32_t rowSize = (w * 3 + 3) & ~3u;
@@ -66,22 +86,27 @@ void Renderer::saveScreenshot() {
     file[28] = 24; // Bit pro Pixel
     put32(34, dataSize);
     for (uint32_t y = 0; y < h; ++y) {
-        const uint8_t* row = src + (size_t)(h - 1 - y) * w * 4;
+        const uint32_t* row = rgba.data() + (size_t)(h - 1 - y) * w;
         uint8_t* dst = &file[54 + (size_t)y * rowSize];
         for (uint32_t x = 0; x < w; ++x) {
-            const uint8_t* p = row + x * 4;
-            dst[x * 3 + 0] = bgra ? p[0] : p[2];
-            dst[x * 3 + 1] = p[1];
-            dst[x * 3 + 2] = bgra ? p[2] : p[0];
+            dst[x * 3 + 0] = (uint8_t)(row[x] >> 16); // BMP: B, G, R
+            dst[x * 3 + 1] = (uint8_t)(row[x] >> 8);
+            dst[x * 3 + 2] = (uint8_t)row[x];
         }
     }
-    vkUnmapMemory(device, screenshotBuffer_.memory);
-    destroyBuffer(device, screenshotBuffer_);
-
     if (std::ofstream out(screenshotPath_, std::ios::binary); out.write((const char*)file.data(), (std::streamsize)file.size())) {
         logInfo("Screenshot gespeichert: {}", screenshotPath_);
     } else {
         logInfo("Screenshot konnte nicht gespeichert werden: {}", screenshotPath_);
     }
     screenshotPath_.clear();
+}
+
+bool Renderer::takeCapture(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height) {
+    if (!captureReady_) return false;
+    rgba.swap(capture_);
+    width = captureW_;
+    height = captureH_;
+    captureReady_ = false;
+    return true;
 }

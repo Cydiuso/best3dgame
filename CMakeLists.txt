@@ -127,6 +127,9 @@ FetchContent_MakeAvailable(JoltPhysics)
 
 # --- Gemeinsamer Code von Spiel und Server (Welt, Bewegung, Netzwerk; ohne Vulkan) ---
 set(COMMON_SOURCES
+  src/scene/Scene.cpp # Szenen/Maps des Editors (Editor, Spiel, Server)
+  src/scene/Scene.h
+  src/world/HeightGrid.h
   src/world/GroundSurface.cpp
   src/world/GroundSurface.h
   src/world/LogPhysics.cpp
@@ -387,30 +390,44 @@ else()
   list(APPEND SOURCES src/platform/WindowSdl.cpp src/platform/AudioDeviceSdl.cpp)
 endif()
 
-add_executable(best3dgame ${SOURCES} ${SHADER_INCS})
-apply_project_options(best3dgame)
-target_include_directories(best3dgame PRIVATE ${SHADER_OUT})
+# Alles außer main als Bibliothek: das Spiel und der Editor (best3dgame_editor) nutzen denselben Renderer
+list(REMOVE_ITEM SOURCES src/main.cpp)
+add_library(b3d_client STATIC ${SOURCES} ${SHADER_INCS})
+apply_project_options(b3d_client)
+target_include_directories(b3d_client PUBLIC ${SHADER_OUT})
 # stb_image (Bilddateien lesen, gemeinfrei, eine Header-Datei): als SYSTEM, damit seine Warnungen nicht stören
-target_include_directories(best3dgame SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
-target_link_libraries(best3dgame PRIVATE b3d_server Vulkan::Vulkan)
-# Bodentexturen (assets/terrain, ambientCG) neben das Programm: textures/terrain
-add_custom_command(TARGET best3dgame POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/terrain
-          $<TARGET_FILE_DIR:best3dgame>/textures/terrain
-  # Modelle aus Blender (glTF, models/ImportedModels.h) neben das Programm: models
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/models
-          $<TARGET_FILE_DIR:best3dgame>/models)
-
+target_include_directories(b3d_client SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party)
+target_link_libraries(b3d_client PUBLIC b3d_server Vulkan::Vulkan)
 if(WIN32)
-  target_compile_definitions(best3dgame PRIVATE VK_USE_PLATFORM_WIN32_KHR)
-  target_link_libraries(best3dgame PRIVATE ole32) # COM für WASAPI (Ton)
+  target_compile_definitions(b3d_client PUBLIC VK_USE_PLATFORM_WIN32_KHR)
+  target_link_libraries(b3d_client PUBLIC ole32) # COM für WASAPI (Ton)
 else()
-  target_link_libraries(best3dgame PRIVATE SDL3::SDL3 Freetype::Freetype Fontconfig::Fontconfig)
+  target_link_libraries(b3d_client PUBLIC SDL3::SDL3 Freetype::Freetype Fontconfig::Fontconfig)
 endif()
+
+add_executable(best3dgame src/main.cpp)
+apply_project_options(best3dgame)
+target_link_libraries(best3dgame PRIVATE b3d_client)
+
+# --- Szenen-Editor (Karten bauen wie in Unreal/Unity, src/editor) ---
+add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h)
+apply_project_options(best3dgame_editor)
+target_link_libraries(best3dgame_editor PRIVATE b3d_client)
+
+# Bodentexturen (assets/terrain, ambientCG) und Modelle aus Blender (glTF, models/ImportedModels.h) neben die Programme
+foreach(target best3dgame best3dgame_editor)
+  add_custom_command(TARGET ${target} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/terrain
+            $<TARGET_FILE_DIR:${target}>/textures/terrain
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/models
+            $<TARGET_FILE_DIR:${target}>/models)
+endforeach()
 
 if(MSVC)
   # Debug: Konsolenfenster (für Validation-Ausgaben). Release: reines Fenster.
-  target_link_options(best3dgame PRIVATE
-    "$<$<CONFIG:Release>:/SUBSYSTEM:WINDOWS>"
-    "$<$<CONFIG:Release>:/ENTRY:mainCRTStartup>")
+  foreach(target best3dgame best3dgame_editor)
+    target_link_options(${target} PRIVATE
+      "$<$<CONFIG:Release>:/SUBSYSTEM:WINDOWS>"
+      "$<$<CONFIG:Release>:/ENTRY:mainCRTStartup>")
+  endforeach()
 endif()

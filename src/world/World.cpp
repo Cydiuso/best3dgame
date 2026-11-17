@@ -28,6 +28,15 @@ World::World(uint32_t seed, const WorldSettings& settings, bool testLayout)
     buildTreeGrid();
 }
 
+World::World(uint32_t seed, std::shared_ptr<const HeightGrid> grid, std::span<const Tree> trees)
+    : seed_(seed), terrain_(seed, std::move(grid)), occlusion_(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, {}) {
+    trees_.reserve(trees.size());
+    for (const Tree& t : trees) trees_.push_back(makeTree(terrain_, t.type, t.x, t.z, t.scale, t.rotation, t.variant));
+    occlusion_ = OcclusionMap(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, crownsOf(trees_));
+    fitTrunks();
+    buildTreeGrid();
+}
+
 // Kollision am echten Stamm des Modells (Mitte und Dicke inkl. Wurzelansatz, gedreht und skaliert wie im Shader
 // tree.vert); Äste und Krone haben keine
 void World::fitTrunks() {

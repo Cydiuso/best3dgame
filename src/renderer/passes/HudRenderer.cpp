@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstring>
 #include <span>
+#include <vector>
 
 #include "core/Log.h"
 #include "renderer/overlay/Font.h"
@@ -36,18 +37,15 @@ const VkVertexInputAttributeDescription kAttributes[] = {
     {.location = 2, .binding = 0, .format = VK_FORMAT_R8G8B8A8_UNORM, .offset = (uint32_t)offsetof(HudRenderer::Instance, color)},
 };
 
-} // namespace
-
-void HudRenderer::init(const VulkanContext& ctx) {
+// Bild im GPU-Speicher mit Sicht (für Schrift- und Bild-Atlas)
+void createImage(const VulkanContext& ctx, VkFormat format, uint32_t size, VkImage& image, VkDeviceMemory& memory,
+                 VkImageView& view) {
     VkDevice device = ctx.device();
-    constexpr uint32_t kSize = FontAtlas::kSize;
-
-    // Atlas: eine Graustufe pro Texel (Abdeckung)
     const VkImageCreateInfo imageInfo{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .imageType = VK_IMAGE_TYPE_2D,
-        .format = VK_FORMAT_R8_UNORM,
-        .extent = {kSize, kSize, 1},
+        .format = format,
+        .extent = {size, size, 1},
         .mipLevels = 1,
         .arrayLayers = 1,
         .samples = VK_SAMPLE_COUNT_1_BIT,
@@ -56,24 +54,88 @@ void HudRenderer::init(const VulkanContext& ctx) {
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
     };
-    VK_CHECK(vkCreateImage(device, &imageInfo, nullptr, &atlas_));
+    VK_CHECK(vkCreateImage(device, &imageInfo, nullptr, &image));
     VkMemoryRequirements req;
-    vkGetImageMemoryRequirements(device, atlas_, &req);
+    vkGetImageMemoryRequirements(device, image, &req);
     const VkMemoryAllocateInfo allocInfo{
         .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
         .allocationSize = req.size,
         .memoryTypeIndex = ctx.findMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
     };
-    VK_CHECK(vkAllocateMemory(device, &allocInfo, nullptr, &atlasMemory_));
-    VK_CHECK(vkBindImageMemory(device, atlas_, atlasMemory_, 0));
+    VK_CHECK(vkAllocateMemory(device, &allocInfo, nullptr, &memory));
+    VK_CHECK(vkBindImageMemory(device, image, memory, 0));
     const VkImageViewCreateInfo viewInfo{
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .image = atlas_,
+        .image = image,
         .viewType = VK_IMAGE_VIEW_TYPE_2D,
-        .format = VK_FORMAT_R8_UNORM,
+        .format = format,
         .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
     };
-    VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &atlasView_));
+    VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &view));
+}
+
+// Ganzes Bild aus einem Puffer hochladen und lesbar machen (vorher undefiniert oder schon lesbar)
+void uploadWholeImage(const VulkanContext& ctx, VkImage image, uint32_t size, const void* data, VkDeviceSize bytes,
+                      bool wasReadable) {
+    VkDevice device = ctx.device();
+    GpuBuffer staging = createBuffer(ctx, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    void* mapped = nullptr;
+    VK_CHECK(vkMapMemory(device, staging.memory, 0, bytes, 0, &mapped));
+    std::memcpy(mapped, data, (size_t)bytes);
+    vkUnmapMemory(device, staging.memory);
+    const VkImageSubresourceRange range{.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1};
+    ctx.immediateSubmit([&](VkCommandBuffer cmd) {
+        const VkImageMemoryBarrier2 toTransfer{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+            .srcStageMask = wasReadable ? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_2_NONE,
+            .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+            .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            .oldLayout = wasReadable ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
+            .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            .image = image,
+            .subresourceRange = range,
+        };
+        const VkDependencyInfo dep1{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
+                                    .pImageMemoryBarriers = &toTransfer};
+        vkCmdPipelineBarrier2(cmd, &dep1);
+        const VkBufferImageCopy region{
+            .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
+            .imageExtent = {size, size, 1},
+        };
+        vkCmdCopyBufferToImage(cmd, staging.buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+        const VkImageMemoryBarrier2 toShader{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+            .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+            .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            .dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+            .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+            .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            .newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            .image = image,
+            .subresourceRange = range,
+        };
+        const VkDependencyInfo dep2{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
+                                    .pImageMemoryBarriers = &toShader};
+        vkCmdPipelineBarrier2(cmd, &dep2);
+    });
+    destroyBuffer(device, staging);
+}
+
+} // namespace
+
+void HudRenderer::init(const VulkanContext& ctx) {
+    VkDevice device = ctx.device();
+    constexpr uint32_t kSize = FontAtlas::kSize;
+
+    // Atlas: eine Graustufe pro Texel (Abdeckung)
+    createImage(ctx, VK_FORMAT_R8_UNORM, kSize, atlas_, atlasMemory_, atlasView_);
+    // Bild-Atlas (Farbbilder, z. B. Vorschaubilder im Editor): anfangs durchsichtig
+    createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, kImageAtlasSize, images_, imagesMemory_, imagesView_);
+    {
+        const std::vector<uint32_t> clear((size_t)kImageAtlasSize * kImageAtlasSize, 0u);
+        uploadWholeImage(ctx, images_, kImageAtlasSize, clear.data(), clear.size() * 4, false);
+    }
 
     // Zeichen werden pixelgenau gesetzt, Filterung ist dann gleichgültig; linear glättet, falls doch einmal nicht
     const VkSamplerCreateInfo samplerInfo{
@@ -88,20 +150,20 @@ void HudRenderer::init(const VulkanContext& ctx) {
     };
     VK_CHECK(vkCreateSampler(device, &samplerInfo, nullptr, &sampler_));
 
-    // Set 0, Binding 0: der Atlas (siehe hud.frag)
-    const VkDescriptorSetLayoutBinding binding{
-        .binding = 0,
-        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        .descriptorCount = 1,
-        .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
+    // Set 0, Binding 0: der Schrift-Atlas, Binding 1: der Bild-Atlas (siehe hud.frag)
+    const VkDescriptorSetLayoutBinding bindings[2] = {
+        {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+         .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
+        {.binding = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+         .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
     };
     const VkDescriptorSetLayoutCreateInfo layoutInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .bindingCount = 1,
-        .pBindings = &binding,
+        .bindingCount = 2,
+        .pBindings = bindings,
     };
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
-    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1};
+    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2};
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .maxSets = 1,
@@ -116,20 +178,21 @@ void HudRenderer::init(const VulkanContext& ctx) {
         .pSetLayouts = &setLayout_,
     };
     VK_CHECK(vkAllocateDescriptorSets(device, &setAlloc, &set_));
-    const VkDescriptorImageInfo imageDesc{
-        .sampler = sampler_,
-        .imageView = atlasView_,
-        .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+    const VkDescriptorImageInfo imageDesc[2] = {
+        {.sampler = sampler_, .imageView = atlasView_, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        {.sampler = sampler_, .imageView = imagesView_, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
     };
-    const VkWriteDescriptorSet write{
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .dstSet = set_,
-        .dstBinding = 0,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        .pImageInfo = &imageDesc,
-    };
-    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    VkWriteDescriptorSet writes[2];
+    for (uint32_t b = 0; b < 2; ++b)
+        writes[b] = {
+            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+            .dstSet = set_,
+            .dstBinding = b,
+            .descriptorCount = 1,
+            .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+            .pImageInfo = &imageDesc[b],
+        };
+    vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
 
     layout_ = createPipelineLayout(device, sizeof(PushConstants), setLayout_);
     uploadFont(ctx); // weißer Block für Rechtecke, damit der Atlas nie undefiniert gelesen wird
@@ -197,6 +260,12 @@ void HudRenderer::uploadFont(const VulkanContext& ctx) {
     destroyBuffer(device, staging);
 }
 
+void HudRenderer::uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba) {
+    if (rgba.size() != (size_t)kImageAtlasSize * kImageAtlasSize) return;
+    VK_CHECK(vkDeviceWaitIdle(ctx.device())); // Frames in Flight lesen den Atlas noch
+    uploadWholeImage(ctx, images_, kImageAtlasSize, rgba.data(), rgba.size_bytes(), true);
+}
+
 void HudRenderer::createPipelines(VkDevice device, const TargetFormat& target) {
     srgbTarget_ = target.color == VK_FORMAT_B8G8R8A8_SRGB || target.color == VK_FORMAT_R8G8B8A8_SRGB;
     pipeline_ = createGraphicsPipeline(device, {
@@ -216,6 +285,12 @@ void HudRenderer::destroy(VkDevice device) {
     vkDestroyDescriptorPool(device, pool_, nullptr);
     vkDestroyDescriptorSetLayout(device, setLayout_, nullptr);
     vkDestroySampler(device, sampler_, nullptr);
+    vkDestroyImageView(device, imagesView_, nullptr);
+    vkDestroyImage(device, images_, nullptr);
+    vkFreeMemory(device, imagesMemory_, nullptr);
+    imagesView_ = VK_NULL_HANDLE;
+    images_ = VK_NULL_HANDLE;
+    imagesMemory_ = VK_NULL_HANDLE;
     vkDestroyImageView(device, atlasView_, nullptr);
     vkDestroyImage(device, atlas_, nullptr);
     vkFreeMemory(device, atlasMemory_, nullptr);

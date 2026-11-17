@@ -51,7 +51,7 @@ void Renderer::beginPass(VkCommandBuffer cmd, const Environment& env, bool first
     }
     const VkRenderingInfo renderingInfo{
         .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-        .renderArea = {.offset = {0, 0}, .extent = swapchain_.extent()},
+        .renderArea = {.offset = {0, 0}, .extent = sceneExtent_},
         .layerCount = 1,
         .colorAttachmentCount = 1,
         .pColorAttachments = &color,
@@ -146,7 +146,7 @@ void Renderer::prepareSceneCopy(VkCommandBuffer cmd) {
         .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
     });
 
-    const VkExtent2D extent = swapchain_.extent();
+    const VkExtent2D extent = sceneExtent_;
     const VkImageCopy colorRegion{
         .srcSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
         .dstSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
@@ -204,7 +204,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     }
 
     VkImage image = swapchain_.image(imageIndex);
-    VkExtent2D extent = swapchain_.extent();
+    const VkExtent2D extent = sceneExtent_; // Ziele der Szene (setSceneRect)
     // Studio: keine Wolken (auch kein Wolkenschatten auf der Figur), gelöscht wird mit der Hintergrundfarbe
     const bool studio = frame.studioBackground.has_value();
     Environment studioEnv = frame.environment;
@@ -217,7 +217,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
 
     // Gemeinsame Konstanten für Himmel und Welt (gleiches Layout -> einmal setzen)
     SceneConstants scene{
-        .viewProj = frame.camera.projection(swapchain_.aspectRatio()) * frame.camera.view(),
+        .viewProj = frame.camera.projection(sceneAspect()) * frame.camera.view(),
     };
     toArray(frame.camera.position, frame.time, scene.cameraPosTime);
     toArray(env.horizonColor, frame.camera.zNear, scene.fogColor);
@@ -260,7 +260,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     if (!studio) grassContact_.update(ctx_, cmd, frameIndex_, grass_, frame.camera.position);
     writeLight(frame, env, scene.viewProj, clouds, shafts);
     // Punktlichter den Clustern der Kamera zuordnen (CPU, direkt in den Puffer dieses Frames)
-    clusters_->build(frame.camera, swapchain_.aspectRatio(), frame.studioBackground ? std::span<const PointLight>{}
+    clusters_->build(frame.camera, sceneAspect(), frame.studioBackground ? std::span<const PointLight>{}
                                                                                     : frame.lights,
                      lightSlots_[frameIndex_].pointsMapped);
     if (frame.dynamicObjects) world_.uploadDynamicObjects(ctx_, frameIndex_, *frame.dynamicObjects);
@@ -377,7 +377,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         prepareSceneCopy(cmd);
         // Verdeckung und Wolken zwischen den Durchgängen in ihre kleinen Bilder rechnen (lesen die Tiefe der Kopie)
         if (occlusion) {
-            ao_.record(cmd, frame.camera, swapchain_.aspectRatio());
+            ao_.record(cmd, frame.camera, sceneAspect());
             // Eigenes Layout (Set 0 + PostConstants): danach Sets und Konstanten der Szene neu binden
             vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                                sizeof scene, &scene);
@@ -410,7 +410,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
 
     recordPostAndHud(cmd, imageIndex, frame);
 
-    if (!screenshotPath_.empty()) {
+    if (!screenshotPath_.empty() && !screenshotBuffer_.buffer) {
         recordScreenshotCopy(cmd, image); // endet ebenfalls in PRESENT_SRC
     } else {
         imageBarrier(cmd, image, {
@@ -457,12 +457,17 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
         .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
     });
+    // Die Szene liegt im Rechteck sceneArea (Editor: zwischen den Leisten); füllt sie nicht das ganze Fenster, wird
+    // der Rest dunkel gelöscht (die Oberfläche liegt darüber), sonst schreibt der Abschluss jedes Pixel
+    const VkRect2D area = sceneArea();
+    const bool fullWindow = area.extent.width == extent.width && area.extent.height == extent.height;
     const VkRenderingAttachmentInfo color{
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
         .imageView = swapchain_.view(imageIndex),
         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, // der Abschluss schreibt jedes Pixel
+        .loadOp = fullWindow ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_CLEAR,
         .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .clearValue = {.color = {{0.0035f, 0.0028f, 0.0021f, 1.0f}}}, // 0x0B0907 in sRGB, wie die Leisten
     };
     const VkRenderingInfo info{
         .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
@@ -472,10 +477,14 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
         .pColorAttachments = &color,
     };
     vkCmdBeginRendering(cmd, &info);
+    const VkViewport sceneViewport{.x = (float)area.offset.x, .y = (float)area.offset.y,
+                                   .width = (float)area.extent.width, .height = (float)area.extent.height,
+                                   .maxDepth = 1.0f};
+    vkCmdSetViewport(cmd, 0, 1, &sceneViewport);
+    vkCmdSetScissor(cmd, 0, 1, &area);
+    // Oberfläche: ganzes Fenster
     const VkViewport viewport{.width = (float)extent.width, .height = (float)extent.height, .maxDepth = 1.0f};
     const VkRect2D scissor{.extent = extent};
-    vkCmdSetViewport(cmd, 0, 1, &viewport);
-    vkCmdSetScissor(cmd, 0, 1, &scissor);
     // Stimmung der Farbabstimmung nach dem Sonnenstand: Nacht wie die Sterne (Environment::night), Goldstunde, solange
     // die Sonne tief steht (bis ~20° über dem Horizont), am Tag der Rest
     const Environment& env = frame.environment;
@@ -489,8 +498,20 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
         .view = postView_,
         .studio = studio,
         .background = studio ? *frame.studioBackground : Vec3{},
-        .aspect = swapchain_.aspectRatio(),
+        .aspect = sceneAspect(),
     });
+    if (captureRequested_) {
+        // Bild ohne Oberfläche abgreifen (Editor: Vorschaubilder), dann die Oberfläche darüber weiterzeichnen
+        vkCmdEndRendering(cmd);
+        recordScreenshotCopy(cmd, image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        VkRenderingAttachmentInfo keep = color;
+        keep.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        VkRenderingInfo again = info;
+        again.pColorAttachments = &keep;
+        vkCmdBeginRendering(cmd, &again);
+    }
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
     if (frame.overlay) hud_.record(ctx_, cmd, frameIndex_, extent, *frame.overlay);
     vkCmdEndRendering(cmd);
 }

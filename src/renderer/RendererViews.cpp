@@ -34,7 +34,7 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
     static_assert(ShadowMaps::kCascades == 4);
     const uint32_t redraw = shadowMapsFresh_ ? 0b1111u : (shadowFrame_++ % 2 == 0 ? 0b0011u : 0b1101u);
     shadowMapsFresh_ = false;
-    shadowMaps_.update(frameIndex_, frame.camera, swapchain_.aspectRatio(), frame.environment.sunDirection, redraw);
+    shadowMaps_.update(frameIndex_, frame.camera, sceneAspect(), frame.environment.sunDirection, redraw);
 
     const VkPipelineStageFlags2 depthStages =
         VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
@@ -336,7 +336,7 @@ void Renderer::recordMirror(VkCommandBuffer cmd, const FrameData& frame, const S
     // Wasserfläche ein (mirrorclip.glsl). Nebel nach dem Abstand zur Spiegelkamera = Länge des gespiegelten Wegs
     const Camera camera = PlanarReflection::mirrorCamera(frame.camera, mirrorLevel_);
     SceneConstants scene = mainScene;
-    scene.viewProj = camera.projection(swapchain_.aspectRatio()) * camera.view();
+    scene.viewProj = camera.projection(sceneAspect()) * camera.view();
     toArray(camera.position, mainScene.cameraPosTime[3], scene.cameraPosTime);
     scene.sunDir[3] = -2.0f;
     vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof scene,

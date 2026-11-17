@@ -78,7 +78,9 @@ public:
     bool textField(std::string_view label, std::string& value, size_t maxBytes, float x, float y, float w, float h,
                    float labelWidth = 0);
 
-    void focus(int index) { focus_ = index; }
+    void focus(int index) { focus_ = index; } // -1: nichts gewählt (Tasten gehen an niemanden)
+    // Im letzten Frame hatte ein Textfeld den Fokus (Tastenkürzel dann nicht auslösen)
+    bool typing() const { return typing_; }
 
     // Für den Ton: ausgelöste Elemente bzw. Wechsel der Hervorhebung seit dem letzten Aufruf (setzt zurück)
     int takeClicks() { return std::exchange(clicks_, 0); }
@@ -106,6 +108,7 @@ private:
     void record(std::string_view label, std::string_view value, float x, float y, float w, float h, float backX = -1) {
         widgets_.push_back({std::string(label), std::string(value), x, y, w, h, backX});
     }
+    bool          typing_ = false, typingNow_ = false;
     bool          keyboardMode_ = false; // zuletzt Tab/Pfeile benutzt (statt der Maus)
     int           dragging_ = -1;        // Schieberegler, der gerade gezogen wird
     int           hot_ = -1, lastHot_ = -1; // hervorgehobenes Element in diesem bzw. im letzten Frame

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 
@@ -7,6 +8,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "renderer/Camera.h"
 #include "renderer/vulkan/AttachmentImage.h"
@@ -158,10 +160,25 @@ public:
     bool hasModel(ModelId id) const { return models_.has(id); }
 
     void onWindowResized() { swapchainDirty_ = true; }
+    // Szene nur in ein Rechteck des Fensters zeichnen (Editor: zwischen den Leisten). Pixel, Ursprung oben links;
+    // Breite 0 = ganzes Fenster. Alle Ziele der Szene (HDR, Tiefe, Kopie, Wolken, Verdeckung, Bloom ...) haben die
+    // Größe des Rechtecks – kleiner heißt weniger Arbeit. Ändert sich die Größe, werden sie erst neu angelegt, wenn
+    // sie kSceneSettleFrames gleich bleibt (Ziehen an einer Leiste: bis dahin wird das letzte Bild gestreckt, statt
+    // in jedem Frame auf die GPU zu warten). Außerhalb bleibt das Fenster dunkel, die Oberfläche liegt darüber.
+    void setSceneRect(int x, int y, int width, int height) {
+        sceneRect_ = {{x, y}, {(uint32_t)std::max(0, width), (uint32_t)std::max(0, height)}};
+    }
     void drawFrame(const FrameData& frame);
 
     // Speichert das nächste gezeichnete Bild als BMP (Entwicklerwerkzeug)
     void requestScreenshot(std::string path) { screenshotPath_ = std::move(path); }
+    // Das nächste Bild in den Speicher holen statt in eine Datei (Editor: Vorschaubilder der Assets) – ohne die
+    // Oberfläche (abgegriffen vor dem HUD; auf dem Bildschirm liegt sie trotzdem darüber, z. B. ein Ladebild).
+    // takeCapture liefert es, sobald es da ist: RGBA-Bytes (sRGB-kodiert wie auf dem Bildschirm), Zeilen von oben
+    void requestCapture() { captureRequested_ = true; }
+    bool takeCapture(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height);
+    // Farbbilder für die Oberfläche (Overlay::image): RGBA-Bytes, HudRenderer::kImageAtlasSize² groß; wartet auf die GPU
+    void uploadUiImages(std::span<const uint32_t> rgba) { hud_.uploadImages(ctx_, rgba); }
 
     // Wechselt die MSAA-Stufe (wartet auf die GPU, erzeugt Ziele und Pipelines neu). Liefert die tatsächlich
     // gesetzte Stufe.
@@ -250,7 +267,8 @@ private:
     void recordMirror(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene);
     // Hat sich ein Baum am Teich seit dem letzten Frame bewegt? Dann ist die Probe veraltet (liefert true).
     bool checkProbeMotions(std::span<const TreeMotion> motions);
-    void recordScreenshotCopy(VkCommandBuffer cmd, VkImage image);
+    // after: Layout danach (PRESENT_SRC am Ende des Frames, COLOR_ATTACHMENT, wenn danach noch die Oberfläche kommt)
+    void recordScreenshotCopy(VkCommandBuffer cmd, VkImage image, VkImageLayout after = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
     void saveScreenshot();
 
     // Format des HDR-Zwischenbilds und aller Bilder, die die Szene zeichnen (Kopie, Spiegel, Probe): Half-Float mit
@@ -342,7 +360,17 @@ private:
     float            waitSeconds_ = 0;
     int              frameIndex_ = 0;
     bool             swapchainDirty_ = false;
+    // Szenen-Rechteck (setSceneRect): gewünscht, Größe der angelegten Ziele, Frames mit gleicher neuer Größe
+    static constexpr int kSceneSettleFrames = 8;
+    VkRect2D         sceneRect_{};
+    VkExtent2D       sceneExtent_{};
+    int              sceneSettle_ = 0;
+    VkRect2D         sceneArea() const;   // sceneRect_ im Swapchain-Bild (ganz, wenn keins gesetzt)
+    float            sceneAspect() const; // Seitenverhältnis des Rechtecks (Projektion)
 
     std::string      screenshotPath_;
+    bool                  captureRequested_ = false, captureReady_ = false;
+    std::vector<uint32_t> capture_;
+    uint32_t              captureW_ = 0, captureH_ = 0;
     GpuBuffer        screenshotBuffer_; // nur während einer Aufnahme belegt
 };

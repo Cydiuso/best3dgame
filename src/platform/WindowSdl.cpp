@@ -300,6 +300,10 @@ void Window::handleEvent(const void* e) {
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (event.button.button == SDL_BUTTON_LEFT) input_.onRelease(event.button.x * scale, event.button.y * scale);
+        else if (event.button.button == SDL_BUTTON_RIGHT) input_.onRightRelease();
+        break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        input_.onWheel(event.wheel.y);
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         setMouseCaptured(false);

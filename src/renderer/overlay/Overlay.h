@@ -30,6 +30,10 @@ public:
     void rect(float x, float y, float w, float h, uint32_t rgba);
     void outline(float x, float y, float w, float h, float thickness, uint32_t rgba);
     // Waagerechter Verlauf von leftRgba nach rightRgba (aus schmalen Streifen, steps Stück)
+    // Farbbild aus dem Bild-Atlas (Renderer::uploadUiImages): Ausschnitt u0..u1, v0..v1 (0..1), mal tint (sRGB)
+    void image(float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t tint = 0xFFFFFFFF) {
+        quads_.push_back({x, y, w, h, u0 + 2.0f, v0, u1 + 2.0f, v1, tint}); // u ab 2 = Bild-Atlas (hud.frag)
+    }
     void gradientH(float x, float y, float w, float h, uint32_t leftRgba, uint32_t rightRgba, int steps = 32);
 
     // Text in UTF-8 (Zeichen außerhalb von Latin-1 werden zu '?'), y = Oberkante der Zeile.

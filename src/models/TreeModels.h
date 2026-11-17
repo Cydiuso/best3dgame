@@ -11,6 +11,8 @@
 // jedem Baum der Welt eines davon zu. Die Modelle wachsen prozedural: Stamm mit Wurzelansatz, sich mehrfach
 // verzweigende Äste und Blatt- bzw. Nadelbüschel aus Karten, auf die der Shader einzelne Blätter zeichnet.
 TreeData buildTreeData(std::span<const Tree> trees, uint32_t seed);
+// Nur die Aufstellungen neu (Modelle bleiben): Editor, wenn Bäume gesetzt oder verschoben werden
+void setTreePlacements(TreeData& data, std::span<const Tree> trees, uint32_t seed);
 
 // Stamm eines Baummodells für die Kollision (nur der Hauptstamm, Äste nicht): ein senkrechter Zylinder, der den
 // echten Stamm zwischen Boden und Kopfhöhe umschließt – Mitte (x, z) und Radius in m im Modellraum (Größe 1, ungedreht).

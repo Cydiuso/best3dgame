@@ -40,6 +40,14 @@ Terrain::Terrain(uint32_t seed, const WorldSettings& settings)
                  [this](float x, float z) { return baseHeight(x, z) + heightmap_.heightAt(x, z); });
 }
 
+Terrain::Terrain(uint32_t seed, std::shared_ptr<const HeightGrid> grid)
+    : seed_(seed), custom_(std::move(grid)), heightmap_(seed, 0.0f, 0) {
+    // Kein Teich: weit draußen und tief unten (alle Abfragen nach ihm gehen ins Leere)
+    pond_.radius = 0.0f;
+    pond_.centerX = pond_.centerZ = 1.0e7f;
+    pond_.waterLevel = pondGround_ = -1.0e6f;
+}
+
 float Terrain::waterLevelAt(float x, float z) const {
     if (pond_.distanceTo(x, z) < pond_.maxRadius() + 2.0f) return pond_.waterLevel;
     return water_.empty() ? WaterSystem::kNoWater : water_.levelAt(x, z);
@@ -59,6 +67,7 @@ float Terrain::baseHeight(float x, float z) const {
 }
 
 float Terrain::heightAt(float x, float z) const {
+    if (custom_) return custom_->sample(x, z);
     float h = baseHeight(x, z) + heightmap_.heightAt(x, z); // im Kern trägt die Heightmap 0 bei
 
     float dx = x - pond_.centerX, dz = z - pond_.centerZ;
@@ -260,6 +269,7 @@ MeshData Terrain::buildWaterMesh(std::vector<WaterSurface>& surfaces) const {
     // (Flussende unter der Seefläche). extra4: Flusskoordinaten (siehe unten), sonst 0.
     MeshData mesh;
     surfaces.clear();
+    if (custom_) return mesh; // eigene Karte: noch ohne Wasser
     auto sphereOf = [&](size_t firstVertex, float level, bool flat) {
         if (mesh.vertices.size() == firstVertex) return;
         Vec3 lo = mesh.vertices[firstVertex].position, hi = lo;

@@ -145,6 +145,14 @@ XDG_DATA_HOME=/tmp/b3d $B/best3dgame --host --frames 1500 &
 $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 ```
 
+Editor (Szenen in einen Testordner: XDG_DATA_HOME): --neu eigen|seed legt eine Szene an, --szene NAME öffnet,
+--skript "setze ASSET X Z; formen heben|senken|glaetten|ebnen X Z RADIUS S; eltern ID ELTERN; drehe ID GRAD;
+groesse ID F; waehle ID; leiste links|rechts|unten MASS; speichern" bearbeitet (je Schritt 3 Frames); die Ausgabe listet am Ende den Szenenbaum.
+```sh
+XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --neu eigen --frames 90 --novsync --cam 0 22 45 0 -20 \
+  --skript "formen heben 0 -10 25 6; setze baum.eiche -8 -4; setze licht.fackel 2 16; speichern" --screenshot /tmp/e.bmp
+```
+
 - Die Ausgabe nennt ms pro Frame (zweite Hälfte) und die GPU-Zeit (Zeitstempel) – vor/nach einer Änderung
   vergleichen. Testläufe zeigen ein 1280x720-Fenster; dort begrenzt oft die CPU, für den Renderer zählt die GPU-Zeit.
 - Optionslisten in Schleifen nicht als `$o` an das Spiel geben: das Bash-Werkzeug läuft unter zsh, dort wird nicht an
@@ -265,7 +273,26 @@ src/game/      Game (Hauptschleife, Bildschirme), GameUi.cpp (Menüs, HUD, Debug
                RemotePlayers (Interpolation), DefenseView (Verteidigung: Partie und Waldwesen vom Server, interpoliert,
                Animation; HUD drawDefenseHud, V stimmt bereit), Rohstoffbeutel (Inventory::materials ohne Obergrenze, nicht in der Tasche – addItem/countItem/removeItems leiten Holz, Stein, Erz, Gold dorthin; unten rechts drawMaterials), Aktionsleiste der Verteidigung (drawActionBar, Symbole drawActionIcon), Minimap (GameUi drawMinimap: Norden oben, Option "Minimap dreht sich mit"; Spieler, Waldwesen, Nexus, Bett, Dorf, Gebietsgrenze aus Overlay-Rechtecken), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt; Schritte nach Untergrund: world/GroundSurface surfaceAt – Gras, Laub, Erde, Geröll, Fels, Schnee, Schlamm, Wasser, Holz; Atmosphäre nach Tageszeit: Vögel am Tag, nachts Grillen-Schleife, Eule, Frösche am Wasser),
                ModelViewer (Hauptmenü "Modelle", --viewer: Figuren/Bäume/Banner einzeln mit dem echten Renderer)
-src/ui/        Ui (Immediate-Mode-Widgets, UiColor), CharacterScreen, ItemIcons
+src/ui/        Ui (Immediate-Mode-Widgets, UiColor; focus(-1) = nichts gewählt, typing()), CharacterScreen, ItemIcons
+src/scene/     Scene (gemeinsam, b3d_common): Szene/Map wie in Unreal/Unity – Gelände als eigene Karte (HeightGrid,
+               world/HeightGrid.h, 2,5-m-Raster wie das feine Gelände-Gitter; Terrain/World haben dafür eigene
+               Konstruktoren: ohne Berge ringsum, Teich, Gewässer und Seed-Wald) oder Seed-Modus (Tal wie bisher), dazu
+               gesetzte Objekte im Szenenbaum (Eltern, Lage x/z + Drehung relativ, Höhe über dem Boden). Asset-Katalog
+               assetCatalog(): Bäume je Art, Modelle (Bett, Lagerbanner, Nexus), Fackel, Spawnpunkt, Gruppe,
+               Sammelstellen (rules/Resources), Bauteile (rules/Building, rasten im 2-m-Raster ein). Datei:
+               userDataDir()/szenen/NAME/szene.txt (+ hoehen.bin). Spiel und Server laden Szenen noch nicht (nächster Schritt)
+src/editor/    Editor (Programm best3dgame_editor): Werkzeugleiste, Szenenbaum, Inspektor, Asset-Browser (Leisten an der
+               Kante ziehbar, Maße in userDataDir()/editor/leisten.txt; die Szene wird nur dazwischen gerechnet:
+               Renderer::setSceneRect – alle Szenen-Ziele in dieser Größe, neu angelegt erst nach 8 Frames gleicher
+               Größe, bis dahin gestreckt), Viewport mit
+               Flugkamera (RMB + WASD/Q/E), Wählen/Ziehen, Setzen per Klick, Geländepinsel (heben, senken, glätten,
+               ebnen; lädt das Gelände gedrosselt ganz neu hoch, ~65 ms). Vorschaubilder im Asset-Browser: jedes Asset einzeln auf
+               einer kleinen Karte mit dem echten Renderer abgebildet (Renderer::requestCapture/takeCapture: abgegriffen
+               vor dem HUD, auf dem Bildschirm liegt ein Ladebild darüber; ~3 s), gespeichert in
+               userDataDir()/editor/vorschau.bin – neu nur bei geändertem Katalog, Editor::kThumbVersion (nach
+               geänderten Modellen erhöhen) oder --vorschau-neu; 128² in den Bild-Atlas der Oberfläche (HudRenderer Binding 1, Renderer::uploadUiImages,
+               Overlay::image: u ab 2 = Bild-Atlas); Testlauf mit --screenshot schreibt ihn als DATEI.vorschau.bmp. Spiel und Editor teilen alles außer main
+               (CMake-Bibliothek b3d_client)
 src/models/    PlayerModel/TreeModels (prozedurale Meshes), MonsterModel (Waldwesen mit Animation, Nexus, Gegnerdorf; Augen
                und Kristall im Material "Glühen" 8 von character.frag), PropModels (Kleinkram: Steine, Farne, Äste, Schilf am Teich – aus
                Seed und Gelände, ein festes Mesh bis 180 m um den Start; props.vert mit Wind + character.frag Material

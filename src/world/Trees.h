@@ -30,6 +30,8 @@ struct TrunkPoint {
 // gefällter Stämme rechnen damit (das genaue Modell kennt nur das Spiel, siehe TreeModels.cpp).
 float treeHeight(const Tree& tree);
 
+// Ein Baum an (x, z) auf dem Gelände (Fußpunkt, grobe Maße; World passt den Stamm an das Modell an)
+Tree makeTree(const Terrain& terrain, TreeType type, float x, float z, float scale, float rotation, float variant);
 // Verteilt Bäume in Gruppen; Startpunkt und Teich bleiben frei.
 std::vector<Tree> placeTrees(const Terrain& terrain, uint32_t seed, int density = 1); // density: WorldSettings::trees
 // Testwelt (--testwelt): wenige Bäume an festen, bekannten Stellen rund um den Teich (Tabelle in Trees.cpp)

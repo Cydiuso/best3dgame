@@ -1,5 +1,7 @@
 #pragma once
 
+#include <span>
+
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
@@ -27,6 +29,9 @@ public:
     // Neu gerasterte Zeichen hochladen. Vor dem Aufzeichnen des Frames aufrufen; wartet dann auf die GPU,
     // weil laufende Frames den Atlas noch lesen (kommt nur vor, wenn eine neue Schriftgröße gebraucht wird).
     void uploadFont(const VulkanContext& ctx);
+    // Farbbilder (Overlay::image): ganzer Atlas kImageAtlasSize² als RGBA-Bytes (sRGB-kodiert); wartet auf die GPU
+    static constexpr uint32_t kImageAtlasSize = 1024;
+    void uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba);
 
     void record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, VkExtent2D screen,
                 const Overlay& overlay);
@@ -49,6 +54,9 @@ private:
     VkDeviceMemory        atlasMemory_ = VK_NULL_HANDLE;
     VkImageView           atlasView_ = VK_NULL_HANDLE;
     VkSampler             sampler_ = VK_NULL_HANDLE;
+    VkImage               images_ = VK_NULL_HANDLE; // Bild-Atlas (RGBA8), Set 0 Binding 1
+    VkDeviceMemory        imagesMemory_ = VK_NULL_HANDLE;
+    VkImageView           imagesView_ = VK_NULL_HANDLE;
     bool                  atlasInitialized_ = false; // Layout schon einmal von UNDEFINED überführt
     bool                  srgbTarget_ = false;
     std::vector<Instance> instances_; // wiederverwendet

@@ -19,6 +19,9 @@ public:
     // testLayout: Bäume an festen Stellen statt aus dem Seed (Testwelt, nur im lokalen Spiel – ein Server
     // kennt sie nicht)
     explicit World(uint32_t seed, const WorldSettings& settings = {}, bool testLayout = false);
+    // Eigene Karte (Szene): Gelände aus grid, Bäume wie gesetzt (Art, Lage x/z, Größe, Drehung, Variante – Höhe
+    // und Maße rechnet World neu). seed wählt nur noch Baummodelle und Gras
+    World(uint32_t seed, std::shared_ptr<const HeightGrid> grid, std::span<const Tree> trees);
     const WorldSettings& settings() const { return settings_; }
     uint32_t             seed() const { return seed_; }
 

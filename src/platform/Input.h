@@ -24,6 +24,9 @@ public:
     bool wasMouseReleased() const { return frameReleased_; }               // linke Taste losgelassen
     bool isMouseDown() const { return !textMode_ && mouseDown_; }          // linke Taste gehalten
     bool wasRightClicked() const { return !textMode_ && frameRightClicked_; }
+    bool isRightMouseDown() const { return !textMode_ && rightDown_; }     // rechte Taste gehalten (Editor-Kamera)
+    // Mausrad im aktuellen Frame: Rasten (positiv = vom Nutzer weg gedreht)
+    float wheel() const { return frameWheel_; }
 
     // Textmodus (Chat im Spiel): Tasten und Klicks gehen nur an das Eingabefeld – das Spiel sieht nur Enter, Esc und
     // die Rücktaste (sonst liefe man beim Tippen von "W" los). Getippter Text kommt über typedText
@@ -50,6 +53,8 @@ public:
         frameReleased_ = pendingReleased_;
         frameRightClicked_ = pendingRightClicked_;
         pendingClicked_ = pendingReleased_ = pendingRightClicked_ = false;
+        frameWheel_ = pendingWheel_;
+        pendingWheel_ = 0;
         frameText_.swap(pendingText_);
         pendingText_.clear();
     }
@@ -75,11 +80,15 @@ public:
         onCursor(x, y);
         if (mouseDown_) pendingReleased_ = true;
         mouseDown_ = false;
+        rightDown_ = false;
     }
     void onRightClick(float x, float y) {
         onCursor(x, y);
         pendingRightClicked_ = true;
+        rightDown_ = true;
     }
+    void onRightRelease() { rightDown_ = false; }
+    void onWheel(float steps) { pendingWheel_ += steps; }
     void onChar(char32_t c) {
         if (c < 0x20 || c == 0x7F) return;
         if (c < 0x80) {
@@ -101,6 +110,7 @@ public:
         keys_.fill(false);
         if (mouseDown_) pendingReleased_ = true;
         mouseDown_ = false;
+        rightDown_ = false;
     }
 
 private:
@@ -115,5 +125,7 @@ private:
     bool        pendingReleased_ = false, frameReleased_ = false;
     bool        pendingRightClicked_ = false, frameRightClicked_ = false;
     bool        mouseDown_ = false;
+    bool        rightDown_ = false;
+    float       pendingWheel_ = 0, frameWheel_ = 0;
     std::string pendingText_, frameText_;
 };

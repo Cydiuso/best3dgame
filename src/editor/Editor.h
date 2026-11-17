@@ -1,0 +1,169 @@
+#pragma once
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "game/GrassField.h"
+#include "platform/Window.h"
+#include "renderer/Camera.h"
+#include "renderer/MeshData.h"
+#include "renderer/Renderer.h"
+#include "renderer/TreeData.h"
+#include "renderer/overlay/Overlay.h"
+#include "scene/Scene.h"
+#include "ui/Ui.h"
+#include "world/Wind.h"
+#include "world/World.h"
+
+// Befehlszeile des Editors (EditorMain.cpp)
+struct EditorOptions {
+    int         maxFrames = 0;      // > 0: Testlauf, nach so vielen Frames beenden
+    std::string screenshotPath;     // Testlauf: letztes Bild als BMP
+    std::string openScene;          // --szene NAME: gleich öffnen
+    std::string newScene;           // --neu eigen|seed: gleich eine neue Szene anlegen
+    std::string script;             // --skript "...": Bearbeitungsschritte für Tests (siehe Editor::runScript)
+    std::optional<Camera> camera;   // --cam X Y Z GIER NEIGUNG
+    float       hours = -1;         // --time
+    bool        rebuildThumbnails = false; // --vorschau-neu: Vorschaubilder neu erstellen (sonst aus dem Speicher)
+    bool        vsync = true;
+};
+
+// Szenen-Editor (best3dgame_editor): Karten bauen wie in Unreal/Unity – mit dem echten Renderer des Spiels.
+//
+// Fenster: oben die Werkzeugleiste (Neu, Öffnen, Speichern, Werkzeug, Uhrzeit), links der Szenenbaum, rechts der
+// Inspektor des gewählten Objekts (bzw. des Pinsels), unten der Asset-Browser, in der Mitte die Szene.
+// Bedienung im Viewport: rechte Maustaste halten = umsehen, dabei WASD/Q/E fliegen (Shift schneller, Mausrad
+// ändert das Tempo); Mausrad sonst = vor/zurück. Links klicken wählt ein Objekt, Ziehen verschiebt es auf dem Boden.
+// Asset im Browser anklicken, dann in die Szene klicken = setzen (Shift: mehrere hintereinander). Werkzeug
+// "Gelände": links malen hebt/senkt/glättet/ebnet (eigene Karte). Entf löscht, Strg+D dupliziert, F holt die Kamera
+// zum Objekt, Strg+S speichert, Esc bricht ab.
+//
+// Leistung: das Gelände wird nach dem Malen ganz neu hochgeladen (~1 Mio. Gitterpunkte, gedrosselt auf höchstens
+// alle 0,3 s) – später nur den bemalten Ausschnitt. Bäume: nur die Aufstellungen ändern sich, die Modelle bleiben.
+class Editor {
+public:
+    int run(const EditorOptions& options);
+
+private:
+    enum class Tool { Select, Sculpt };
+    enum class Brush { Raise, Lower, Smooth, Flatten };
+
+    // --- Szene ---
+    void newCustomScene(const std::string& name, float halfSize);
+    void newSeedScene(const std::string& name, uint32_t seed, const WorldSettings& settings);
+    bool openScene(const std::string& name);
+    void saveScene();
+    void loadSceneWorld();          // Welt, Gelände, Bäume, Gras für scene_ aufbauen und hochladen
+    void uploadTerrain();           // Gelände neu hochladen (nach dem Malen)
+    void uploadTrees();             // Bäume der Welt + gesetzte Bäume
+    void markChanged(bool trees);   // Szene geändert (Bäume: neu aufstellen)
+
+    // --- Frame ---
+    void updateCamera(float dt);
+    void updateViewport(float dt);
+    void sculpt(const Vec3& at, float dt);
+    void buildSceneMeshes();        // Objekte ohne eigenen Renderer, Markierungen, Fackeln
+    void drawToolbar();
+    void drawSceneTree();
+    void drawInspector();
+    void drawAssets();
+    void drawStartPage();
+    bool numberField(const char* label, float& value, float x, float y, float w, float h);
+
+    // --- Viewport ---
+    bool     overViewport() const;
+    bool     cursorRay(Vec3& origin, Vec3& dir) const;
+    bool     groundUnderCursor(Vec3& out) const;
+    uint32_t pickEntity() const;
+    void     placeAsset(const std::string& key, const Vec3& ground);
+    void     focusSelected();
+    void     runScript(int frame);
+
+    // --- Vorschaubilder der Assets: beim Start jedes Asset einzeln auf einer kleinen Karte mit dem echten Renderer
+    // abbilden (ein paar Frames je Asset, dann Bild holen), verkleinert in den Bild-Atlas der Oberfläche ---
+    static constexpr int kThumbSize = 128; // Pixel je Vorschaubild im Atlas
+    static constexpr int kThumbFrames = 5; // Frames je Asset (Schatten, Wolken und Licht stellen sich ein)
+    void stageThumbnail(int asset);        // Asset aufstellen, Kamera davor
+    void storeThumbnail(int asset, const std::vector<uint32_t>& rgba, uint32_t w, uint32_t h);
+    bool thumbnails() const { return thumbAsset_ >= 0; } // werden gerade erstellt
+    // Zwischenspeicher userDataDir()/editor/vorschau.bin: gilt, solange der Schlüssel passt (Katalog und
+    // kThumbVersion – nach geänderten Modellen erhöhen, oder --vorschau-neu)
+    static constexpr uint32_t kThumbVersion = 1;
+    uint64_t thumbKey() const;
+    bool     loadThumbnails();
+    void     saveThumbnails() const;
+    void     drawThumbnailProgress();
+    int                   thumbAsset_ = -1, thumbFrame_ = 0;
+    std::vector<uint32_t> thumbAtlas_;
+    std::vector<bool>     hasThumb_;       // je Asset (Index in assetCatalog)
+
+    float s() const; // Maßstab der Oberfläche
+    float viewLeft() const, viewRight() const, viewTop() const, viewBottom() const;
+
+    // --- Leisten: links (Szenenbaum), rechts (Inspektor) und unten (Assets) an ihrer Kante mit der Maus größer
+    // oder kleiner ziehen. Maße in Einheiten der Oberfläche, gespeichert in userDataDir()/editor/leisten.txt ---
+    enum class Split { None, Left, Right, Bottom };
+    void  updateSplitters();        // Ziehen an den Kanten (vor dem Viewport: der Klick gehört dann der Kante)
+    void  clampPanels();            // Maße so begrenzen, dass Leisten und Szene ins Fenster passen
+    void  drawSplitters();          // Kante unter der Maus bzw. beim Ziehen hervorheben
+    Split splitterAt(float x, float y) const;
+    void  loadPanels();
+    void  savePanels() const;
+    float leftW_ = 230, rightW_ = 270, bottomH_ = 132;
+    Split splitHot_ = Split::None, splitDrag_ = Split::None;
+    float splitGrab_ = 0;           // Abstand der Maus zur Kante beim Greifen (Pixel)
+
+    EditorOptions options_;
+    Window        window_;
+    Renderer      renderer_;
+    Overlay       overlay_;
+    Ui            ui_;
+    WindModel     wind_;
+    GrassField    grass_;
+    std::unique_ptr<World> world_;
+    std::optional<Scene>   scene_;
+    TreeData      treeData_;      // Modelle einmal je Seed, Aufstellungen je Änderung
+    uint32_t      treeSeed_ = 0;
+    bool          hasTreeData_ = false;
+
+    Camera        camera_;
+    float         flySpeed_ = 15.0f; // m/s
+    bool          looking_ = false;  // rechte Maustaste gehalten
+    double        time_ = 0;
+
+    Tool          tool_ = Tool::Select;
+    Brush         brush_ = Brush::Raise;
+    float         brushRadius_ = 8.0f, brushStrength_ = 3.0f; // m, m/s
+    float         flattenHeight_ = 0;
+    bool          terrainDirty_ = false;
+    double        lastTerrainUpload_ = 0;
+
+    uint32_t      selected_ = 0;
+    std::string   placing_;          // Asset, das beim nächsten Klick gesetzt wird
+    bool          dragging_ = false; // gewähltes Objekt wird verschoben
+    bool          changed_ = false;  // ungespeichert
+    std::string   status_;           // Meldung in der Werkzeugleiste
+    double        statusUntil_ = 0;
+    std::string   assetCategory_ = "Bäume";
+    float         treeScroll_ = 0;
+    float         assetScroll_ = 0; // Asset-Browser: Karten in Zeilen, Mausrad scrollt
+
+    // Inspektor: Zahl, die gerade getippt wird
+    std::string   editLabel_, editText_;
+
+    // Startseite (neue Szene)
+    std::string   newName_ = "Neue Szene";
+    int           newMode_ = 0;      // 0 = eigene Karte, 1 = Seed
+    int           newSize_ = 1;      // Index in kMapSizes
+    std::string   newSeed_ = "1337";
+    WorldSettings newSettings_;
+    std::vector<std::string> sceneList_;
+
+    MeshData                      meshes_;
+    std::vector<ModelInstance>    models_;
+    std::vector<PointLight>       lights_;
+    std::vector<ParticleInstance> particles_;
+    std::vector<std::string>      scriptSteps_;
+};

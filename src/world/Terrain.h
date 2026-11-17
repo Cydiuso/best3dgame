@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 
+#include "world/HeightGrid.h"
 #include "world/Heightmap.h"
 #include "world/OcclusionMap.h"
 #include "world/Water.h"
@@ -34,6 +36,10 @@ public:
     static constexpr float kDetailSpacing = 2.5f;
 
     explicit Terrain(uint32_t seed, const WorldSettings& settings = {});
+    // Eigene Karte (Szene, Editor): Höhen aus grid statt aus dem Seed – ohne Berge ringsum, Teich, Seen und Flüsse.
+    // grid bleibt geteilt: formt der Editor es um, gilt die neue Höhe sofort (danach neu hochladen)
+    Terrain(uint32_t seed, std::shared_ptr<const HeightGrid> grid);
+    bool custom() const { return custom_ != nullptr; }
 
     float heightAt(float x, float z) const;
     Vec3  normalAt(float x, float z, float eps = 0.5f) const;
@@ -64,6 +70,7 @@ private:
     float baseHeight(float x, float z) const; // Hügel ohne Teich und Berge
 
     uint32_t  seed_;
+    std::shared_ptr<const HeightGrid> custom_; // eigene Karte, sonst leer
     Heightmap   heightmap_;
     Pond        pond_;
     WaterSystem water_;
