@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "core/System.h"
 #include "game/GrassField.h"
 #include "platform/Window.h"
 #include "renderer/Camera.h"
@@ -55,6 +56,7 @@ private:
     void newSeedScene(const std::string& name, uint32_t seed, const WorldSettings& settings);
     bool openScene(const std::string& name);
     void saveScene();
+    void playScene();               // speichern und im Spiel starten (F5)
     void loadSceneWorld();          // Welt, Gelände, Bäume, Gras für scene_ aufbauen und hochladen
     void uploadTerrain();           // Gelände neu hochladen (nach dem Malen)
     void uploadTrees();             // Bäume der Welt + gesetzte Bäume
@@ -99,6 +101,33 @@ private:
     std::vector<uint32_t> thumbAtlas_;
     std::vector<bool>     hasThumb_;       // je Asset (Index in assetCatalog)
 
+    // --- Gizmo am gewählten Objekt (EditorGizmo.cpp), im Bildraum über der Szene gezeichnet (immer sichtbar, gleich
+    // groß in jeder Entfernung): Verschieben (Pfeile x/y/z, Quadrat in der Mitte = frei auf dem Boden), Drehen (Ring um
+    // die Hochachse), Skalieren (gleichmäßig, Würfel an den Achsen). W/E/R wechseln, Shift rastet ein (1 m, 15°, 0,1).
+    enum class GizmoMode { Move, Rotate, Scale };
+    enum class Handle { None, X, Y, Z, Ground, Ring, Scale };
+    struct GizmoFrame {          // Lage des Gizmos in diesem Frame
+        bool  valid = false;
+        Vec3  pivot;             // Fußpunkt des Objekts (Welt)
+        float length = 1;        // m: Achslänge, die auf dem Bild kGizmoPixels lang ist
+        float cx = 0, cy = 0;    // Pivot auf dem Bildschirm (Pixel)
+    };
+    GizmoFrame gizmoFrame() const;
+    bool       project(const Vec3& p, float& x, float& y) const; // Welt -> Pixel im Fenster (false: hinter der Kamera)
+    Handle     gizmoHandleAt(const GizmoFrame& g) const;          // Griff unter der Maus
+    void       beginGizmoDrag(Handle handle);
+    void       updateGizmoDrag();                                  // während die Maus gedrückt ist
+    void       drawGizmo();
+    GizmoMode  gizmoMode_ = GizmoMode::Move;
+    Handle     gizmoHot_ = Handle::None, gizmoDrag_ = Handle::None;
+    // Zustand beim Greifen: Weltlage, Höhe über dem Boden, Drehung (Grad), Größe; Griffwert (Achsparameter in m,
+    // Winkel in Bogenmaß bzw. Mausabstand in Pixeln) und Versatz Boden -> Fußpunkt beim freien Verschieben
+    Vec3       grabPos_, grabOffset_;
+    float      grabHeight_ = 0, grabYaw_ = 0, grabScale_ = 1, grabValue_ = 0;
+    void       buildDragMotions();    // gezogene Bäume für diesen Frame an die neue Stelle (TreeMotion::placed)
+    std::vector<TreeMotion> treeMotions_;
+    bool       treesPending_ = false; // Regler im Inspektor gezogen: Bäume beim Loslassen hochladen
+
     float s() const; // Maßstab der Oberfläche
     float viewLeft() const, viewRight() const, viewTop() const, viewBottom() const;
 
@@ -127,6 +156,7 @@ private:
     TreeData      treeData_;      // Modelle einmal je Seed, Aufstellungen je Änderung
     uint32_t      treeSeed_ = 0;
     bool          hasTreeData_ = false;
+    bool          treeModelsUploaded_ = false; // Renderer hat die Modelle von treeData_ (danach nur Aufstellungen)
 
     Camera        camera_;
     float         flySpeed_ = 15.0f; // m/s
@@ -142,9 +172,9 @@ private:
 
     uint32_t      selected_ = 0;
     std::string   placing_;          // Asset, das beim nächsten Klick gesetzt wird
-    bool          dragging_ = false; // gewähltes Objekt wird verschoben
     bool          changed_ = false;  // ungespeichert
     std::string   status_;           // Meldung in der Werkzeugleiste
+    ChildProcess  playProcess_;      // gestartetes Spiel (Spielen, F5)
     double        statusUntil_ = 0;
     std::string   assetCategory_ = "Bäume";
     float         treeScroll_ = 0;

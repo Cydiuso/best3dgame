@@ -37,6 +37,8 @@ public:
     // Statische Geometrie ersetzen (wartet auf die GPU)
     void setTerrain(const VulkanContext& ctx, const MeshData& terrain);
     void setTrees(const VulkanContext& ctx, const TreeData& trees);
+    // Nur die Aufstellungen (gleiche Modelle): die TLAS entsteht jedes Frame neu daraus
+    void setTreePlacements(std::span<const TreePlacement> trees) { trees_.assign(trees.begin(), trees.end()); }
     void setModels(const VulkanContext& ctx, std::span<const ModelData> models); // Index = ModelId
 
     // Baut Figuren-BLAS und TLAS für diesen Frame; vor vkCmdBeginRendering aufzeichnen. Der Slot muss frei sein

@@ -181,8 +181,14 @@ void TreeRenderer::upload(const VulkanContext& ctx, const TreeData& data) {
     destroyBuffer(ctx.device(), farTrees_);
     mesh_ = uploadMesh(ctx, data.mesh);
     models_ = data.models;
-    trees_ = data.trees;
     buckets_.assign(models_.size() * kTreeLodCount * kPartCount, {});
+    setPlacements(ctx, data.trees);
+}
+
+void TreeRenderer::setPlacements(const VulkanContext& ctx, std::span<const TreePlacement> trees) {
+    vkDeviceWaitIdle(ctx.device()); // der Puffer der fernen Bäume wird noch gelesen
+    destroyBuffer(ctx.device(), farTrees_);
+    trees_.assign(trees.begin(), trees.end());
 
     // Raster: Zellen um alle Bäume, je Zelle die Bäume darin und ihre Höhe (Fuß bis Wipfel)
     float extent = 0;
@@ -268,18 +274,10 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
     const int cx1 = std::min(gridSide_ - 1, (int)std::floor((cameraPosition.x + maxDistance + gridHalf_) / kCell));
     const int cz0 = std::max(0, (int)std::floor((cameraPosition.z - maxDistance + gridHalf_) / kCell));
     const int cz1 = std::min(gridSide_ - 1, (int)std::floor((cameraPosition.z + maxDistance + gridHalf_) / kCell));
-    for (int cz = cz0; cz <= cz1; ++cz)
-    for (int cx = cx0; cx <= cx1; ++cx) {
-    const Cell& cell = cells_[(size_t)cz * gridSide_ + cx];
-    if (cell.count == 0) continue;
-    // Zelle um die Kronenbreite vergrößert (Bäume ragen über ihre Zelle hinaus)
-    const Vec3 lo{-gridHalf_ + (float)cx * kCell - 12.0f, cell.lo, -gridHalf_ + (float)cz * kCell - 12.0f};
-    const Vec3 hi{lo.x + kCell + 24.0f, cell.hi, lo.z + kCell + 24.0f};
-    if (!frustum.boxVisible(lo, hi)) continue;
-    for (uint32_t k = cell.first; k < cell.first + cell.count; ++k) {
-        const size_t i = cellTrees_[k];
-        const TreePlacement& t = trees_[i];
+    // Ein Baum: sichtbar? dann seine Teile in die Eimer
+    auto visit = [&](size_t i) {
         const TreeMotion* motion = motions.find(i);
+        const TreePlacement t = placedTree(trees_[i], motion);
         const TreeModelRanges& m = models_[t.model];
         const Vec3 foot{t.x, t.y, t.z};
         const float scale = t.scale * (motion ? motion->grow : 1.0f);
@@ -290,12 +288,12 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
         // Ein rollender Stamm kann sich weit vom Fußpunkt entfernen
         if (motion && motion->freeTrunk) radius += length(motion->trunkBase - foot);
         const float dist = length(foot - cameraPosition);
-        if (dist - radius > maxDistance) continue;
-        if (!frustum.sphereVisible(center, radius)) continue;
+        if (dist - radius > maxDistance) return;
+        if (!frustum.sphereVisible(center, radius)) return;
         // Im Hauptbild (und seinem Spiegelbild) ab kFarStart ausblenden: dort übernimmt das ferne Bild
         // (Rastermuster, kein Springen)
         const float farFade = (pass == TreePass::Main || pass == TreePass::Mirror) && !motion ? 1.0f - smoothstep(kFarStart, kMaxDistance, dist) : 1.0f;
-        if (farFade <= 0.0f) continue;
+        if (farFade <= 0.0f) return;
 
         float share = 1.0f - std::clamp((dist - (kLodDistance - kLodBand * 0.5f)) / kLodBand, 0.0f, 1.0f);
         // Probe: ohne Überblenden (lodKeep wählt per Pixelmuster) – in der niedrig aufgelösten Würfelseite würde das
@@ -313,7 +311,7 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
         };
         if (!motion) {
             add(kWhole, {}, {}, farFade);
-            continue;
+            return;
         }
         const Quat crownTurn = tiltTurn(motion->tilt, motion->tiltYaw);
         if (motion->crown && motion->crownGone) {
@@ -325,8 +323,24 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
             add(motion->stump ? kUpper : kWhole, crownTurn, {}, motion->fade);
         }
         if (motion->stump) add(kStumpOnly, {}, {}, 1.0f);
+    };
+    for (int cz = cz0; cz <= cz1; ++cz)
+    for (int cx = cx0; cx <= cx1; ++cx) {
+    const Cell& cell = cells_[(size_t)cz * gridSide_ + cx];
+    if (cell.count == 0) continue;
+    // Zelle um die Kronenbreite vergrößert (Bäume ragen über ihre Zelle hinaus)
+    const Vec3 lo{-gridHalf_ + (float)cx * kCell - 12.0f, cell.lo, -gridHalf_ + (float)cz * kCell - 12.0f};
+    const Vec3 hi{lo.x + kCell + 24.0f, cell.hi, lo.z + kCell + 24.0f};
+    if (!frustum.boxVisible(lo, hi)) continue;
+    for (uint32_t k = cell.first; k < cell.first + cell.count; ++k) {
+        const size_t i = cellTrees_[k];
+        // Gezogene Bäume (Editor) stehen woanders als in ihrer Rasterzelle: unten einzeln
+        if (const TreeMotion* motion = motions.find(i); motion && motion->placed) continue;
+        visit(i);
     }
     }
+    for (const TreeMotion& motion : motions.all())
+        if (motion.placed && motion.tree < trees_.size()) visit(motion.tree);
 
     instances_.clear();
     for (const auto& b : buckets_) instances_.insert(instances_.end(), b.begin(), b.end());

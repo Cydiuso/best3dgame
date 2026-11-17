@@ -10,6 +10,7 @@
 
 #include "core/Log.h"
 #include "core/System.h"
+#include "game/SceneObjects.h"
 #include "effects/TorchFire.h"
 #include "game/SkyLight.h"
 #include "models/BuildingModels.h"
@@ -32,6 +33,7 @@ constexpr float kToolbarH = 34, kPad = 8, kRowH = 24;
 // Grenzen der ziehbaren Leisten (Einheiten) und kleinste Szene dazwischen
 constexpr float kMinSideW = 160, kMinBottomH = 90, kMinView = 240;
 constexpr float kGrip = 5; // Pixel um eine Kante, in denen man sie greift
+constexpr float kMinScale = 0.01f; // kleinste Größe eines Objekts (nach oben offen)
 constexpr float kMapSizes[] = {64.0f, 128.0f, 256.0f, 512.0f}; // halbe Kantenlänge (m) einer neuen eigenen Karte
 constexpr const char* kMapSizeNames[] = {"128 m", "256 m", "512 m", "1024 m"};
 constexpr uint32_t kEditorPanel = 0x14100CFF; // wie UiColor::kPanel, deckend (die Szene läuft nur dazwischen)
@@ -74,28 +76,6 @@ void groundCircle(MeshData& mesh, const Terrain& terrain, const Vec3& center, fl
         if (i > 0) line(mesh, prev, p, color);
         prev = p;
     }
-}
-
-// Bauteil aus einer Objektlage: rastet im Raster ein wie beim Bauen im Spiel (Kanten nach der Drehung)
-Piece pieceAt(PieceKind kind, const WorldPlacement& p) {
-    Piece piece;
-    piece.kind = kind;
-    if (pieceDef(kind).edge) {
-        const int quarter = ((int)std::lround(p.yaw / (kPi * 0.5f)) % 4 + 4) % 4;
-        piece.dir = (uint8_t)(quarter % 2); // 0: entlang x, 1: entlang z
-        if (piece.dir == 0) {
-            piece.i = (int16_t)std::floor(p.position.x / kGridSize);
-            piece.j = (int16_t)std::lround(p.position.z / kGridSize);
-        } else {
-            piece.i = (int16_t)std::lround(p.position.x / kGridSize);
-            piece.j = (int16_t)std::floor(p.position.z / kGridSize);
-        }
-    } else {
-        piece.i = (int16_t)std::floor(p.position.x / kGridSize);
-        piece.j = (int16_t)std::floor(p.position.z / kGridSize);
-    }
-    piece.health = (uint16_t)std::max(1, pieceDef(kind).maxHealth);
-    return piece;
 }
 
 // Ungefähre Größe eines Objekts für Auswahl und Markierung: Mitte über dem Fußpunkt und Radius (m)
@@ -268,6 +248,29 @@ void Editor::saveScene() {
     logInfo("Editor: {}", status_);
 }
 
+void Editor::playScene() {
+    // Wie "Play" in Unreal/Unity: speichern, dann das Spiel mit dieser Szene in einem eigenen Fenster starten
+    // (best3dgame --szene NAME, lokal; Figur am Spawnpunkt). Ein noch laufendes Spiel von vorher wird ersetzt
+    if (!scene_) return;
+    saveScene();
+    if (changed_) return; // Speichern ging nicht (Meldung steht oben)
+    stopProcess(playProcess_);
+#ifdef _WIN32
+    const std::filesystem::path program = executableDir() / "best3dgame.exe";
+#else
+    const std::filesystem::path program = executableDir() / "best3dgame";
+#endif
+    std::string error;
+    const std::filesystem::path log = userDataDir() / "editor" / "spiel.log"; // Ausgabe des Spiels
+    if (startProcess(program, {"--szene", scene_->name}, log, playProcess_, error)) {
+        status_ = "Spiel startet: " + scene_->name;
+    } else {
+        status_ = "Spiel lässt sich nicht starten: " + error;
+    }
+    statusUntil_ = time_ + 4;
+    logInfo("Editor: {}", status_);
+}
+
 void Editor::loadSceneWorld() {
     Clock clock;
     if (scene_->terrainMode == Scene::TerrainMode::Custom)
@@ -286,6 +289,7 @@ void Editor::loadSceneWorld() {
         treeData_ = buildTreeData({}, scene_->seed); // Modelle einmal je Seed
         treeSeed_ = scene_->seed;
         hasTreeData_ = true;
+        treeModelsUploaded_ = false;
     }
     uploadTrees();
     grass_.reset(*world_, scene_->seed);
@@ -309,9 +313,18 @@ void Editor::uploadTrees() {
     const Terrain& terrain = world_->terrain();
     std::vector<Tree> trees(world_->trees().begin(), world_->trees().end());
     for (const Tree& t : scene_->trees(terrain))
+    {
         trees.push_back(makeTree(terrain, t.type, t.x, t.z, t.scale, t.rotation, t.variant));
+        trees.back().y = t.y; // Höhe aus der Szene (über dem Boden oder frei in der Luft)
+    }
     setTreePlacements(treeData_, trees, scene_->seed);
-    renderer_.uploadTrees(treeData_);
+    // Modelle nur einmal je Seed; danach ändern sich nur die Aufstellungen (viel schneller, kein neuer Mesh)
+    if (treeModelsUploaded_) {
+        renderer_.updateTreePlacements(treeData_);
+    } else {
+        renderer_.uploadTrees(treeData_);
+        treeModelsUploaded_ = true;
+    }
 }
 
 void Editor::markChanged(bool trees) {
@@ -494,7 +507,7 @@ void Editor::updateViewport(float dt) {
     if (!scene_ || looking_) return;
     const bool over = overViewport();
     // Tastenkürzel (nicht beim Tippen)
-    if (!ui_.typing()) {
+    if (!ui_.typing() && gizmoDrag_ == Handle::None) {
         const bool ctrl = in.isKeyHeld(VK_CONTROL);
         if (ctrl && in.wasKeyPressed('S')) saveScene();
         if (ctrl && in.wasKeyPressed('D') && selected_) {
@@ -507,6 +520,15 @@ void Editor::updateViewport(float dt) {
             markChanged(true);
         }
         if (!ctrl && in.wasKeyPressed('F')) focusSelected();
+        if (in.wasKeyPressed(VK_F1 + 4)) playScene(); // F5
+        // Gizmo wie in Unity/Unreal: W verschieben, E drehen, R skalieren
+        if (!ctrl && gizmoDrag_ == Handle::None) {
+            const GizmoMode before = gizmoMode_;
+            if (in.wasKeyPressed('W')) gizmoMode_ = GizmoMode::Move;
+            if (in.wasKeyPressed('E')) gizmoMode_ = GizmoMode::Rotate;
+            if (in.wasKeyPressed('R')) gizmoMode_ = GizmoMode::Scale;
+            if (gizmoMode_ != before) tool_ = Tool::Select;
+        }
         if (in.wasKeyPressed(VK_ESCAPE)) {
             if (!placing_.empty()) placing_.clear();
             else if (tool_ == Tool::Sculpt) tool_ = Tool::Select;
@@ -528,26 +550,40 @@ void Editor::updateViewport(float dt) {
         return;
     }
 
+    // Gizmo ziehen: läuft weiter, auch wenn die Maus dabei über eine Leiste fährt
+    if (gizmoDrag_ != Handle::None) {
+        if (in.wasKeyPressed(VK_ESCAPE)) { // abbrechen: zurück auf die Lage beim Greifen
+            if (SceneEntity* e = scene_->find(selected_)) {
+                scene_->setWorldXZ(*e, grabPos_.x, grabPos_.z, world_->terrain());
+                e->position.y = grabHeight_;
+                e->yaw = grabYaw_;
+                e->scale = grabScale_;
+            }
+            gizmoDrag_ = Handle::None;
+            markChanged(true);
+        } else if (in.isMouseDown()) {
+            updateGizmoDrag();
+        } else {
+            gizmoDrag_ = Handle::None;
+            const SceneEntity* e = scene_->find(selected_);
+            const AssetDef* def = e ? findAsset(e->asset) : nullptr;
+            markChanged(!def || def->kind == AssetKind::Tree || def->kind == AssetKind::Group);
+        }
+        return;
+    }
+    gizmoHot_ = over && placing_.empty() ? gizmoHandleAt(gizmoFrame()) : Handle::None;
     if (over && in.wasMouseClicked()) {
         ui_.focus(-1);
         Vec3 ground;
         if (!placing_.empty()) {
+            // Setzen: danach ist das neue Objekt gewählt (mit Gizmo) und die Maus wählt wieder aus;
+            // Shift hält das Asset für weitere
             if (groundUnderCursor(ground)) placeAsset(placing_, ground);
-            if (!in.isKeyHeld(VK_SHIFT)) placing_.clear(); // Shift: weitere setzen
+            if (!in.isKeyHeld(VK_SHIFT)) placing_.clear();
+        } else if (gizmoHot_ != Handle::None) {
+            beginGizmoDrag(gizmoHot_);
         } else {
-            selected_ = pickEntity();
-            dragging_ = selected_ != 0;
-        }
-    }
-    if (dragging_) {
-        if (!in.isMouseDown()) {
-            dragging_ = false;
-            const SceneEntity* e = scene_->find(selected_);
-            const AssetDef* def = e ? findAsset(e->asset) : nullptr;
-            markChanged(!def || def->kind == AssetKind::Tree || def->kind == AssetKind::Group);
-        } else if (SceneEntity* e = scene_->find(selected_)) {
-            Vec3 ground;
-            if (groundUnderCursor(ground)) scene_->setWorldXZ(*e, ground.x, ground.z, world_->terrain());
+            selected_ = pickEntity(); // Klick ins Leere hebt die Wahl auf
         }
     }
 }
@@ -562,45 +598,20 @@ void Editor::buildSceneMeshes() {
     particles_.clear();
     if (!scene_ || !world_) return;
     const Terrain& terrain = world_->terrain();
-    std::vector<Piece> pieces;
+    // Dieselben Objekte wie im Spiel (game/SceneObjects); hier jedes Frame neu, weil sie sich beim Bearbeiten ändern
+    appendSceneStatic(*scene_, terrain, renderer_, meshes_);
+    appendSceneDynamic(*scene_, terrain, renderer_, time_, {}, meshes_, models_, lights_, particles_);
+    // Spawnpunkte sieht nur der Editor: Ring, Pfahl, Blickrichtung
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
-        if (!def) continue;
+        if (!def || def->kind != AssetKind::Spawn) continue;
         const WorldPlacement p = scene_->placement(e, terrain);
-        switch (def->kind) {
-        case AssetKind::Model:
-            if (renderer_.hasModel(def->model)) models_.push_back({def->model, p.position, p.yaw, {0.55f, 0.18f, 0.12f}});
-            else appendBed(meshes_, p.position, p.yaw, 0x8E2E22);
-            break;
-        case AssetKind::Banner: appendCampBanner(meshes_, p.position, p.yaw, 0xB8402C); break;
-        case AssetKind::Nexus: appendNexus(meshes_, p.position, 1.0f, (float)time_); break;
-        case AssetKind::Resource: {
-            static constexpr float kSizes[] = {0.6f, 0.45f, 1.1f, 1.0f}; // m wie die Sammelstellen der Welt etwa
-            const ResourceNode node{p.position, p.yaw, kSizes[def->sub % 4] * p.scale, (ResourceKind)def->sub};
-            appendResourceNode(meshes_, node, (int)e.id, 0);
-            break;
-        }
-        case AssetKind::Piece: pieces.push_back(pieceAt((PieceKind)def->sub, p)); break;
-        case AssetKind::Light: {
-            // Pfahl mit Fackel, Flamme und Licht wie im Spiel
-            const Vec3 top = p.position + Vec3{0, 1.6f * p.scale, 0};
-            line(meshes_, p.position, top, linearColorFromHex(0x4A3220), 0.05f * p.scale);
-            addTorchFire({top + Vec3{0, 0.12f, 0}, std::fmod(e.variant * 7.3f, 1.0f)}, time_, {}, particles_, lights_);
-            break;
-        }
-        case AssetKind::Spawn: {
-            const Vec3 c = glow(0x5FB8E8);
-            groundCircle(meshes_, terrain, p.position, 0.8f, c);
-            line(meshes_, p.position, p.position + Vec3{0, 1.8f, 0}, c);
-            const Vec3 f{std::sin(p.yaw), 0, -std::cos(p.yaw)}; // Blickrichtung beim Start
-            line(meshes_, p.position + Vec3{0, 1.7f, 0}, p.position + Vec3{0, 1.7f, 0} + f * 0.8f, c);
-            break;
-        }
-        case AssetKind::Group:
-        case AssetKind::Tree: break; // Bäume zeichnet der TreeRenderer, Gruppen nur markiert
-        }
+        const Vec3 c = glow(0x5FB8E8);
+        groundCircle(meshes_, terrain, p.position, 0.8f, c);
+        line(meshes_, p.position, p.position + Vec3{0, 1.8f, 0}, c);
+        const Vec3 f{std::sin(p.yaw), 0, -std::cos(p.yaw)}; // Blickrichtung beim Start
+        line(meshes_, p.position + Vec3{0, 1.7f, 0}, p.position + Vec3{0, 1.7f, 0} + f * 0.8f, c);
     }
-    for (const Piece& piece : pieces) appendPiece(meshes_, piece, terrain);
 
     // Gewähltes Objekt: leuchtender Ring, Gruppen dazu ihre Kinder
     if (const SceneEntity* sel = scene_->find(selected_)) {
@@ -608,10 +619,11 @@ void Editor::buildSceneMeshes() {
         Vec3 c;
         float r;
         entityBounds(findAsset(sel->asset), p, sel->variant, c, r);
+        // Ring auf dem Boden unter dem Objekt (auch wenn es in der Luft hängt); die Richtung zeigt das Gizmo "Drehen"
         groundCircle(meshes_, terrain, p.position, r, glow(0xE8BE6A));
-        const Vec3 f{std::sin(p.yaw), 0, -std::cos(p.yaw)}; // Richtung (vorn)
-        const Vec3 base = p.position + Vec3{0, 0.2f, 0};
-        line(meshes_, base, base + f * (r + 0.6f), glow(0xE8BE6A));
+        if (p.position.y > terrain.heightAt(p.position.x, p.position.z) + 0.3f) // Lot vom Objekt zum Boden
+            line(meshes_, {p.position.x, terrain.heightAt(p.position.x, p.position.z), p.position.z}, p.position,
+                 glow(0x8C7A62), 0.02f);
         for (const SceneEntity& e : scene_->entities)
             if (scene_->isAncestor(sel->id, e.id))
                 groundCircle(meshes_, terrain, scene_->placement(e, terrain).position, 0.5f, glow(0xB5AA96));
@@ -678,12 +690,21 @@ void Editor::drawToolbar() {
     }
     if (scene_ && button("Speichern", 90)) saveScene();
     if (!scene_) return;
+    if (button("Spielen (F5)", 110)) playScene();
     x += 12 * S;
     auto toolButton = [&](const char* label, float w, bool active) {
         if (active) overlay_.rect(x, y + h, w * S, std::max(2.0f, 2 * S), UiColor::kAccent);
         return button(label, w);
     };
-    if (toolButton("Auswählen", 100, tool_ == Tool::Select)) tool_ = Tool::Select;
+    auto gizmoButton = [&](const char* label, float w, GizmoMode mode) {
+        if (toolButton(label, w, tool_ == Tool::Select && gizmoMode_ == mode)) {
+            tool_ = Tool::Select;
+            gizmoMode_ = mode;
+        }
+    };
+    gizmoButton("Verschieben (W)", 140, GizmoMode::Move);
+    gizmoButton("Drehen (E)", 100, GizmoMode::Rotate);
+    gizmoButton("Skalieren (R)", 120, GizmoMode::Scale);
     if (scene_->grid && toolButton("Gelände formen", 140, tool_ == Tool::Sculpt)) {
         tool_ = Tool::Sculpt;
         placing_.clear();
@@ -782,9 +803,10 @@ void Editor::drawInspector() {
         overlay_.text(x, y, "Nichts gewählt.", UiColor::kTextDim, S);
         y += 26 * S;
         const char* help[] = {"Rechte Maustaste + WASD/Q/E: fliegen", "Mausrad: vor/zurück, mit RMB Tempo",
-                              "Links: wählen, ziehen = verschieben", "Asset unten wählen, in die Szene klicken",
+                              "Links: wählen, am Gizmo ziehen", "W/E/R: verschieben/drehen/skalieren",
+                              "(Shift beim Ziehen: einrasten)", "Asset unten wählen, in die Szene klicken",
                               "(Shift: mehrere setzen)", "Entf löschen, Strg+D duplizieren",
-                              "F: hinsehen, Strg+S: speichern"};
+                              "F: hinsehen, Strg+S: speichern", "F5: Szene spielen"};
         for (const char* line : help) {
             overlay_.text(x, y, line, UiColor::kTextDim, S * 0.9f);
             y += 18 * S;
@@ -824,21 +846,44 @@ void Editor::drawInspector() {
     y += rowH + gap;
     moved |= numberField("Höhe", e->position.y, x, y, w, rowH);
     y += rowH + gap;
+    // Am Boden: Höhe über dem Gelände, folgt beim Formen; aus: feste Höhe, frei in der Luft
+    if (ui_.checkbox("Am Boden", e->grounded, x, y, w, rowH, e->grounded ? "folgt dem Gelände" : "feste Höhe")) {
+        scene_->setGrounded(*e, !e->grounded, world_->terrain());
+        moved = true;
+    }
+    y += rowH + gap;
     float yaw = std::fmod(std::fmod(e->yaw, 360.0f) + 360.0f, 360.0f);
     if (ui_.slider("Drehung", yaw, 0.0f, 360.0f, std::format("{:.0f}°", yaw), x, y, w, 40 * S, 5.0f)) {
         e->yaw = yaw;
         moved = true;
     }
     y += 40 * S + gap;
-    if (ui_.slider("Größe", e->scale, 0.2f, 3.0f, std::format("{:.2f}", e->scale), x, y, w, 40 * S, 0.05f)) moved = true;
-    y += 40 * S + gap;
+    // Größe: Zahlenfeld ohne Obergrenze, darunter ein Regler für den üblichen Bereich bis 3 (steht bei größeren
+    // Werten am Ende und ändert sie erst, wenn man ihn zieht)
+    if (numberField("Größe", e->scale, x, y, w, rowH)) {
+        e->scale = std::max(e->scale, kMinScale);
+        moved = true;
+    }
+    y += rowH + 2 * S;
+    if (ui_.slider("", e->scale, 0.1f, 3.0f, "", x, y, w, 20 * S, 0.05f)) moved = true;
+    y += 20 * S + gap;
     if (tree || (def && def->kind == AssetKind::Light)) {
         if (ui_.slider(tree ? "Wuchs" : "Flackern", e->variant, 0.0f, 1.0f, std::format("{:.2f}", e->variant), x, y, w,
                        40 * S, 0.01f))
             moved = true;
         y += 40 * S + gap;
     }
-    if (moved) markChanged(tree || (def && def->kind == AssetKind::Group));
+    if (moved) {
+        // Während ein Regler gezogen wird, stehen die Bäume über TreeMotion an der neuen Stelle (buildDragMotions);
+        // neu hochgeladen wird beim Loslassen
+        const bool trees = tree || (def && def->kind == AssetKind::Group);
+        if (trees && window_.input().isMouseDown()) {
+            changed_ = true;
+            treesPending_ = true;
+        } else {
+            markChanged(trees);
+        }
+    }
     // Lage in der Welt (zur Orientierung)
     const WorldPlacement p = scene_->placement(*e, world_->terrain());
     overlay_.text(x, y, std::format("Welt: {:.1f}, {:.1f}, {:.1f}", p.position.x, p.position.y, p.position.z),
@@ -1006,7 +1051,7 @@ void Editor::stageThumbnail(int asset) {
         radius = def.sub >= 2 ? 1.2f : 0.6f; // Felsen und Erzadern größer als Äste und Steine
         center = p.position + Vec3{0, radius * 0.4f, 0};
     } else if (def.kind == AssetKind::Piece) {
-        center = pieceCenter(pieceAt((PieceKind)def.sub, p), world_->terrain()) + Vec3{0, 0.3f, 0};
+        center = pieceCenter(scenePiece((PieceKind)def.sub, p), world_->terrain()) + Vec3{0, 0.3f, 0};
         radius = 2.4f;
     } else if (def.kind == AssetKind::Banner) { // hoher Mast
         center = p.position + Vec3{0, 1.7f, 0};
@@ -1140,6 +1185,13 @@ void Editor::runScript(int frame) {
         return;
     }
     if (!scene_) return;
+    if (cmd == "gizmo") { // gizmo verschieben|drehen|skalieren
+        std::string mode;
+        in >> mode;
+        gizmoMode_ = mode == "drehen" ? GizmoMode::Rotate : mode == "skalieren" ? GizmoMode::Scale : GizmoMode::Move;
+        tool_ = Tool::Select;
+        return;
+    }
     if (cmd == "setze") {
         std::string asset;
         float x = 0, z = 0;
@@ -1160,6 +1212,15 @@ void Editor::runScript(int frame) {
         uint32_t id = 0, parent = 0;
         in >> id >> parent;
         if (scene_->reparent(id, parent, world_->terrain())) markChanged(true);
+    } else if (cmd == "hoehe" || cmd == "boden") { // hoehe ID M; boden ID 0|1 (am Boden haften)
+        uint32_t id = 0;
+        float v = 0;
+        in >> id >> v;
+        if (SceneEntity* e = scene_->find(id)) {
+            if (cmd == "hoehe") e->position.y = v;
+            else scene_->setGrounded(*e, v != 0, world_->terrain());
+            markChanged(true);
+        }
     } else if (cmd == "drehe" || cmd == "groesse") {
         uint32_t id = 0;
         float v = 0;
@@ -1301,6 +1362,12 @@ int Editor::run(const EditorOptions& options) {
             updateCamera(dt);
             updateViewport(dt);
             buildSceneMeshes();
+            if (treesPending_ && !window_.input().isMouseDown()) {
+                treesPending_ = false;
+                uploadTrees();
+            }
+            buildDragMotions();
+            drawGizmo(); // vor den Leisten: die decken ab, was aus der Szene ragt
             drawToolbar();
             drawSceneTree();
             drawInspector();
@@ -1334,6 +1401,7 @@ int Editor::run(const EditorOptions& options) {
             frame.models = models_;
             frame.particles = particles_;
             frame.lights = lights_;
+            frame.treeMotions = treeMotions_;
         } else {
             frame.camera = camera_;
             frame.studioBackground = linearColorFromHex(0x0B0907);

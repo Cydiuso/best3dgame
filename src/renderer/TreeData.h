@@ -88,7 +88,24 @@ struct TreeMotion {
     bool     freeTrunk = false;
     Vec3     trunkBase{};
     Quat     trunkTurn{};
+    // Editor: Baum wird gerade gezogen – steht hier statt an der hochgeladenen Stelle (Fuß in m, Drehung in Bogenmaß,
+    // Größe). So bewegt er sich jedes Frame flüssig, neu hochgeladen wird erst beim Loslassen
+    bool     placed = false;
+    Vec3     foot{};
+    float    rotation = 0, scale = 1;
 };
+
+// Lage eines Baums in diesem Frame (TreeMotion::placed ersetzt die hochgeladene)
+inline TreePlacement placedTree(const TreePlacement& t, const TreeMotion* motion) {
+    if (!motion || !motion->placed) return t;
+    TreePlacement out = t;
+    out.x = motion->foot.x;
+    out.y = motion->foot.y;
+    out.z = motion->foot.z;
+    out.rotation = motion->rotation;
+    out.scale = motion->scale;
+    return out;
+}
 
 // Zuordnung Baum -> TreeMotion für einen Frame
 class TreeMotionTable {
@@ -99,6 +116,7 @@ public:
         for (size_t i = 0; i < motions_.size(); ++i)
             if (motions_[i].tree < treeCount) index_[motions_[i].tree] = (int32_t)i;
     }
+    std::span<const TreeMotion> all() const { return motions_; }
     const TreeMotion* find(size_t tree) const {
         return tree < index_.size() && index_[tree] >= 0 ? &motions_[(size_t)index_[tree]] : nullptr;
     }

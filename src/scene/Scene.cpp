@@ -184,7 +184,20 @@ WorldPlacement Scene::placement(const SceneEntity& e, const Terrain& terrain) co
         scale *= p->scale;
         p = p->parent ? find(p->parent) : nullptr;
     }
-    return {{x, terrain.heightAt(x, z) + e.position.y, z}, yaw, scale};
+    float y = e.position.y;
+    if (e.grounded) y += terrain.heightAt(x, z);
+    else if (const SceneEntity* parent = e.parent ? find(e.parent) : nullptr) y += placement(*parent, terrain).position.y;
+    return {{x, y, z}, yaw, scale};
+}
+
+void Scene::setGrounded(SceneEntity& e, bool grounded, const Terrain& terrain) {
+    if (e.grounded == grounded) return;
+    const WorldPlacement before = placement(e, terrain);
+    e.grounded = grounded;
+    e.position.y = 0;
+    const float base = placement(e, terrain).position.y; // Bezug der neuen Art (Boden bzw. Elternobjekt)
+    e.position.y = before.position.y - base;
+    if (grounded) e.position.y = std::max(e.position.y, 0.0f); // nicht im Boden versenken
 }
 
 void Scene::setWorldXZ(SceneEntity& e, float x, float z, const Terrain& terrain) {
@@ -215,6 +228,10 @@ bool Scene::reparent(uint32_t id, uint32_t parent, const Terrain& terrain) {
     setWorldXZ(*e, before.position.x, before.position.z, terrain);
     e->yaw = (before.yaw - parentYaw) * 180.0f / kPi;
     e->scale = before.scale / std::max(parentScale, 1e-4f);
+    if (!e->grounded) { // feste Höhe gilt über dem Elternobjekt: so umrechnen, dass sie in der Welt gleich bleibt
+        e->position.y = 0;
+        e->position.y = before.position.y - placement(*e, terrain).position.y;
+    }
     return true;
 }
 
@@ -227,8 +244,9 @@ std::vector<Tree> Scene::trees(const Terrain& terrain) const {
         Tree t;
         t.type = def->treeType;
         t.x = p.position.x;
+        t.y = p.position.y - 0.1f; // wie makeTree: Fuß etwas im Boden (frei in der Luft genauso)
         t.z = p.position.z;
-        t.scale = std::clamp(p.scale, 0.2f, 3.0f);
+        t.scale = std::max(p.scale, 0.01f); // nach oben offen (Editor: Zahlenfeld)
         t.rotation = p.yaw;
         t.variant = def->variantMin + (def->variantMax - def->variantMin) * std::clamp(e.variant, 0.0f, 0.999f);
         out.push_back(t);
@@ -252,6 +270,7 @@ std::vector<Vec3> Scene::spawns(const Terrain& terrain) const {
 //   seed SEED                         (eigene Karte: Baummodelle, Gras)
 //   zeit STUNDEN
 //   objekt ID ELTERN ASSET X Y Z GIER GROESSE VARIANTE NAME...
+//   schwebt ID                        (Objekt haftet nicht am Boden: Y ist eine feste Höhe, SceneEntity::grounded)
 bool Scene::save(const fs::path& dir, std::string& error) const {
     std::error_code ec;
     fs::create_directories(dir, ec);
@@ -270,6 +289,8 @@ bool Scene::save(const fs::path& dir, std::string& error) const {
     for (const SceneEntity& e : entities)
         out << std::format("objekt {} {} {} {} {} {} {} {} {} {}\n", e.id, e.parent, e.asset, e.position.x,
                            e.position.y, e.position.z, e.yaw, e.scale, e.variant, e.name);
+    for (const SceneEntity& e : entities)
+        if (!e.grounded) out << std::format("schwebt {}\n", e.id);
 
     auto writeAtomic = [&](const fs::path& path, const char* data, size_t size) {
         fs::path tmp = path;
@@ -339,6 +360,10 @@ std::optional<Scene> Scene::load(const fs::path& dir, std::string& error) {
             std::getline(ls >> std::ws, e.name);
             if (ls.fail() && e.name.empty()) e.name = e.asset;
             if (e.id != 0 && !s.find(e.id)) s.entities.push_back(e);
+        } else if (key == "schwebt") {
+            uint32_t id = 0;
+            ls >> id;
+            if (SceneEntity* e = s.find(id)) e->grounded = false;
         }
     }
     if (s.terrainMode == TerrainMode::Custom) {

@@ -30,8 +30,15 @@ World::World(uint32_t seed, const WorldSettings& settings, bool testLayout)
 
 World::World(uint32_t seed, std::shared_ptr<const HeightGrid> grid, std::span<const Tree> trees)
     : seed_(seed), terrain_(seed, std::move(grid)), occlusion_(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, {}) {
-    trees_.reserve(trees.size());
-    for (const Tree& t : trees) trees_.push_back(makeTree(terrain_, t.type, t.x, t.z, t.scale, t.rotation, t.variant));
+    addTrees(trees);
+}
+
+void World::addTrees(std::span<const Tree> trees) {
+    trees_.reserve(trees_.size() + trees.size());
+    for (const Tree& t : trees) { // Höhe wie gegeben (Szene: auch frei in der Luft)
+        trees_.push_back(makeTree(terrain_, t.type, t.x, t.z, t.scale, t.rotation, t.variant));
+        trees_.back().y = t.y;
+    }
     occlusion_ = OcclusionMap(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, crownsOf(trees_));
     fitTrunks();
     buildTreeGrid();

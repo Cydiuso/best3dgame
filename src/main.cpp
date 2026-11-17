@@ -160,6 +160,8 @@ int main() {
                              options.worldCode.c_str());
                 return 1;
             }
+        } else if (strcmp(a, "--szene") == 0) {
+            options.sceneName = arg(++i);
         } else if (strcmp(a, "--seed") == 0) {
             options.seed = (uint32_t)strtoul(arg(++i), nullptr, 10);
         } else if (strcmp(a, "--host-menu") == 0) {

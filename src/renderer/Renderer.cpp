@@ -346,6 +346,11 @@ void Renderer::uploadTrees(const TreeData& trees) {
     if (ctx_.rayQuerySupported()) shadow_.setTrees(ctx_, trees);
 }
 
+void Renderer::updateTreePlacements(const TreeData& trees) {
+    trees_.setPlacements(ctx_, trees.trees);
+    if (ctx_.rayQuerySupported()) shadow_.setTreePlacements(trees.trees);
+}
+
 void Renderer::uploadGrass(const GrassData& grass) {
     grass_.setData(grass);
     grassContact_.invalidate();

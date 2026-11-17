@@ -27,6 +27,9 @@ public:
 
     const Terrain&        terrain() const { return terrain_; }
     std::span<const Tree> trees() const { return trees_; }
+    // Bäume dazu (Szene im Seed-Modus: von Hand gesetzte zum Wald aus dem Seed); Höhe wie gegeben, Stamm und
+    // Abdunklung werden neu angepasst. Nur beim Aufbau – die Nummern der Bäume (Forest, Netz) hängen daran
+    void addTrees(std::span<const Tree> trees);
 
     // Schiebt einen Kreis (Spieler) aus Hindernissen heraus
     // Aus Baumstämmen herausschieben. felled (je Baum 1 = gefällt, Forest::felledFlags; leer = alle stehen): vom

@@ -147,10 +147,11 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 
 Editor (Szenen in einen Testordner: XDG_DATA_HOME): --neu eigen|seed legt eine Szene an, --szene NAME öffnet,
 --skript "setze ASSET X Z; formen heben|senken|glaetten|ebnen X Z RADIUS S; eltern ID ELTERN; drehe ID GRAD;
-groesse ID F; waehle ID; leiste links|rechts|unten MASS; speichern" bearbeitet (je Schritt 3 Frames); die Ausgabe listet am Ende den Szenenbaum.
+groesse ID F; hoehe ID M; boden ID 0|1; waehle ID; gizmo verschieben|drehen|skalieren; leiste links|rechts|unten MASS; speichern" bearbeitet (je Schritt 3 Frames); die Ausgabe listet am Ende den Szenenbaum.
 ```sh
 XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --neu eigen --frames 90 --novsync --cam 0 22 45 0 -20 \
   --skript "formen heben 0 -10 25 6; setze baum.eiche -8 -4; setze licht.fackel 2 16; speichern" --screenshot /tmp/e.bmp
+XDG_DATA_HOME=/tmp/ed $B/best3dgame --szene Testkarte --frames 60 --novsync --cam 0 32 28 0 -32 --screenshot /tmp/s.bmp
 ```
 
 - Die Ausgabe nennt ms pro Frame (zweite Hälfte) und die GPU-Zeit (Zeitstempel) – vor/nach einer Änderung
@@ -280,11 +281,16 @@ src/scene/     Scene (gemeinsam, b3d_common): Szene/Map wie in Unreal/Unity – 
                gesetzte Objekte im Szenenbaum (Eltern, Lage x/z + Drehung relativ, Höhe über dem Boden). Asset-Katalog
                assetCatalog(): Bäume je Art, Modelle (Bett, Lagerbanner, Nexus), Fackel, Spawnpunkt, Gruppe,
                Sammelstellen (rules/Resources), Bauteile (rules/Building, rasten im 2-m-Raster ein). Datei:
-               userDataDir()/szenen/NAME/szene.txt (+ hoehen.bin). Spiel und Server laden Szenen noch nicht (nächster Schritt)
+               userDataDir()/szenen/NAME/szene.txt (+ hoehen.bin). Spiel: best3dgame --szene NAME (lokal, Game::loadScene;
+               Bäume in der World, übrige Objekte aus game/SceneObjects – gemeinsam mit dem Editor: Unbewegtes fest
+               hochgeladen, Nexus/Fackeln/Modelle je Frame; Start am ersten Spawnpunkt). Editor "Spielen (F5)" speichert und
+               startet das Spiel so (Ausgabe in editor/spiel.log). Server lädt Szenen noch nicht (nächster Schritt)
 src/editor/    Editor (Programm best3dgame_editor): Werkzeugleiste, Szenenbaum, Inspektor, Asset-Browser (Leisten an der
                Kante ziehbar, Maße in userDataDir()/editor/leisten.txt; die Szene wird nur dazwischen gerechnet:
                Renderer::setSceneRect – alle Szenen-Ziele in dieser Größe, neu angelegt erst nach 8 Frames gleicher
-               Größe, bis dahin gestreckt), Viewport mit
+               Größe, bis dahin gestreckt), Gizmo am gewählten Objekt (EditorGizmo.cpp: im Bildraum übers Overlay gezeichnet, W/E/R
+               verschieben/drehen/skalieren, Shift rastet ein, Esc beim Ziehen bricht ab; gezogene Bäume stehen per TreeMotion::placed an der neuen Stelle, der
+               Wald wird erst beim Loslassen neu aufgestellt – nur die Lagen: Renderer::updateTreePlacements), Viewport mit
                Flugkamera (RMB + WASD/Q/E), Wählen/Ziehen, Setzen per Klick, Geländepinsel (heben, senken, glätten,
                ebnen; lädt das Gelände gedrosselt ganz neu hoch, ~65 ms). Vorschaubilder im Asset-Browser: jedes Asset einzeln auf
                einer kleinen Karte mit dem echten Renderer abgebildet (Renderer::requestCapture/takeCapture: abgegriffen

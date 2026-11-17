@@ -31,6 +31,8 @@
 #include "effects/TorchFire.h"
 #include "world/Wind.h"
 #include "game/GrassField.h"
+#include "platform/Clock.h"
+#include "scene/Scene.h"
 #include "game/ModelViewer.h"
 #include "ui/Ui.h"
 #include "world/World.h"
@@ -52,6 +54,7 @@ struct GameOptions {
     bool        host = false;     // --host: direkt ein Spiel hosten
     std::string hostWorld;        // --world: diese Welt hosten (Name oder Pfad), leer = "gehostet"
     std::string worldCode;        // --welt: Welt aus Seed + Einstellungen (worldCode), lokal ohne Spielstand
+    std::string sceneName;        // --szene: Szene aus dem Editor spielen (userDataDir()/szenen/NAME), lokal
     std::optional<uint32_t> seed; // --seed: Seed, falls die Welt neu angelegt wird
     bool        hostMenu = false; // --host-menu: im Testmodus die Weltauswahl zeigen
     std::string playerName;       // --name
@@ -157,6 +160,9 @@ private:
     // Sitzungen
     // testLayout: Testwelt (nur lokal, --testwelt)
     void loadWorld(uint32_t seed, const WorldSettings& settings = {}, bool testLayout = false);
+    // Szene aus dem Editor (--szene): Gelände (eigene Karte oder Seed-Tal), Bäume, Objekte darin
+    void loadScene(Scene scene);
+    void finishWorldLoad(Clock& loadClock, const char* label); // gemeinsamer Rest: hochladen, Gras, Effekte
     // Lokal spielen: mit worldDir in dieser gespeicherten Welt (legt sie mit seedIfNew/settings an, falls neu; lädt
     // und speichert Wald, Uhr und die eigene Figur), ohne in einer Welt ohne Spielstand (Testläufe)
     void startLocal(const std::filesystem::path* worldDir = nullptr, uint32_t seedIfNew = 0,
@@ -384,6 +390,7 @@ private:
     WorldSettings          worldSettings_;
     WindModel              wind_;      // Wind aus Serverzeit und Seed (Wind.h)
     bool                   worldIsTest_ = false;
+    std::optional<Scene>   scene_; // gespielte Szene (--szene), sonst leer
     Player                 player_;
     PlayerInventory        inventory_;
     CharacterScreen        character_;

@@ -150,6 +150,9 @@ public:
     void uploadWorld(const TerrainData& terrain, const MeshData& terrainShadowMesh, const MeshData& water,
                      std::span<const WaterSurface> waterSurfaces);
     void uploadTrees(const TreeData& trees);
+    // Nur die Aufstellungen der Bäume neu (Modelle wie beim letzten uploadTrees; Editor: Baum verschoben) – ohne Mesh
+    // und Raytracing-Modelle, daher viel schneller
+    void updateTreePlacements(const TreeData& trees);
     void uploadGrass(const GrassData& grass); // ohne Warten (Gras wird laufend um die Kamera nachgeladen)
     void uploadProps(const MeshData& props);           // Kleinkram der Landschaft (PropModels.cpp), wartet auf die GPU
     void uploadWaterfalls(const MeshData& waterfalls); // Vorhänge der Wasserfälle, wartet auf die GPU

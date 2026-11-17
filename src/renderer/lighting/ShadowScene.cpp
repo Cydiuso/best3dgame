@@ -393,10 +393,10 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
     };
     if (terrainBlas_.handle) add(identity, 0, terrainBlas_.address);
     for (size_t i = 0; i < trees_.size(); ++i) {
-        const TreePlacement& t = trees_[i];
+        const TreeMotion* motion = motions.find(i);
+        const TreePlacement t = placedTree(trees_[i], motion);
         const float dx = t.x - camera.x, dz = t.z - camera.z;
         if (dx * dx + dz * dz > kTreeRange * kTreeRange) continue;
-        const TreeMotion* motion = motions.find(i);
         // wie tree.vert: erst skalieren, dann um die Hochachse drehen, dann verschieben
         auto placement = [&](float scale) {
             const float c = std::cos(t.rotation) * scale, sn = std::sin(t.rotation) * scale;

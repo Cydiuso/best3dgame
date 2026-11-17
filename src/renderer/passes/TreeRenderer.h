@@ -50,6 +50,8 @@ public:
 
     // Ersetzt Modelle und Bäume (wartet vorher auf die GPU)
     void upload(const VulkanContext& ctx, const TreeData& data);
+    // Nur die Aufstellungen neu (gleiche Modelle wie beim letzten upload): Raster und ferne Bäume, ohne den Mesh
+    void setPlacements(const VulkanContext& ctx, std::span<const TreePlacement> trees);
 
     size_t treeCount() const { return trees_.size(); }
 

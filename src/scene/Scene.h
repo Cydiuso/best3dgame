@@ -25,7 +25,8 @@
 //
 // Objekte bilden einen Baum (Szenenbaum): jedes hat ein Elternobjekt (0 = oberste Ebene). Lage x/z und Drehung gelten
 // relativ zum Elternobjekt (Gruppe verschieben/drehen nimmt die Kinder mit); die Höhe ist ein Abstand über dem Boden an
-// der eigenen Stelle – so bleiben Objekte auf dem Gelände stehen, auch wenn man es darunter umformt.
+// der eigenen Stelle – so bleiben Objekte auf dem Gelände stehen, auch wenn man es darunter umformt. Wer nicht am
+// Boden haftet (SceneEntity::grounded), hat eine feste Höhe über dem Elternobjekt (frei in der Luft).
 //
 // Datei: Ordner je Szene (userDataDir()/szenen/NAME) mit szene.txt (Text, eine Zeile je Eintrag, siehe Scene.cpp) und
 // bei eigener Karte hoehen.bin (Höhen als float, little endian).
@@ -54,7 +55,9 @@ struct SceneEntity {
     uint32_t    parent = 0; // 0 = oberste Ebene
     std::string name;
     std::string asset;      // AssetDef::key
-    Vec3        position;   // x, z relativ zum Elternobjekt; y = Höhe über dem Boden (m)
+    Vec3        position;   // x, z relativ zum Elternobjekt; y siehe grounded (m)
+    bool        grounded = true; // y = Höhe über dem Boden (folgt dem Gelände); sonst feste Höhe über dem
+                                 // Elternobjekt (oberste Ebene: über y = 0) – frei in der Luft
     float       yaw = 0;    // Grad um die Hochachse, relativ zum Elternobjekt
     float       scale = 1;
     float       variant = 0.5f; // 0..1: Wuchs eines Baums innerhalb seiner Art, Farbe eines Lichts ...
@@ -102,6 +105,8 @@ public:
     WorldPlacement placement(const SceneEntity& e, const class Terrain& terrain) const;
     // Weltlage x/z (und Drehung) in Werte relativ zum Elternobjekt umrechnen
     void setWorldXZ(SceneEntity& e, float x, float z, const class Terrain& terrain);
+    // Am Boden haften an/aus, ohne dass sich die Lage in der Welt ändert (rechnet y um)
+    void setGrounded(SceneEntity& e, bool grounded, const class Terrain& terrain);
 
     // Bäume aus den Objekten (für World im Modus eigene Karte bzw. zusätzlich im Seed-Modus)
     std::vector<Tree> trees(const class Terrain& terrain) const;

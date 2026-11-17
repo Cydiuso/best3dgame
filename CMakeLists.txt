@@ -374,6 +374,7 @@ set(SOURCES
   src/effects/GrassTrail.h
   src/effects/TorchFire.h
   src/game/GrassField.cpp
+  src/game/SceneObjects.cpp
   src/game/CollisionDebug.cpp
   src/game/CollisionDebug.h
   src/effects/TreeEffects.h
@@ -410,7 +411,8 @@ apply_project_options(best3dgame)
 target_link_libraries(best3dgame PRIVATE b3d_client)
 
 # --- Szenen-Editor (Karten bauen wie in Unreal/Unity, src/editor) ---
-add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h)
+add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h
+               src/editor/EditorGizmo.cpp)
 apply_project_options(best3dgame_editor)
 target_link_libraries(best3dgame_editor PRIVATE b3d_client)
 

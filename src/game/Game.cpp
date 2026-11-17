@@ -1,4 +1,5 @@
 #include "game/Game.h"
+#include "game/SceneObjects.h"
 
 #include <algorithm>
 #include <tuple>
@@ -185,7 +186,8 @@ int Game::run(const GameOptions& options) {
     }
     msaa_ = renderer_.msaaSamples();
     renderer_.uploadModels(loadImportedModels()); // Modelle aus Blender (models/ neben dem Programm)
-    loadWorld(kLocalSeed, {}, options.testWorld); // Hintergrund fürs Menü und lokales Spiel
+    // Hintergrund fürs Menü und lokales Spiel (--szene lädt gleich die Szene: das Tal wäre umsonst)
+    if (options.sceneName.empty()) loadWorld(kLocalSeed, {}, options.testWorld);
     // Testläufe zeigen im Menü immer dieselben Orte (Vorher/Nachher vergleichbar), sonst jedes Mal andere
     if (options.maxFrames == 0) menuRandom_ = Random(std::random_device{}());
     // Testläufe sind stumm (laufen nebenher), außer mit --sound; --audio-out nimmt stattdessen auf
@@ -235,7 +237,7 @@ int Game::run(const GameOptions& options) {
         const std::filesystem::path dir = hostWorldPath(options.hostWorld);
         startLocal(&dir, options.seed.value_or(kLocalSeed), cliWorldSettings(options));
     }
-    else if (!options.worldCode.empty()) startLocal();
+    else if (!options.worldCode.empty() || !options.sceneName.empty()) startLocal();
     else if (!options.connectAddress.empty()) startOnline(addressInput_);
     else if (options.viewer) {
         openViewer();
@@ -399,6 +401,9 @@ int Game::run(const GameOptions& options) {
             addTestTorches();
             for (const TorchFlame& torch : torchFlames_)
                 addTorchFire(torch, serverTime, wind.direction * wind.strength, particles_, lights_);
+            if (scene_) // Szene: Nexus, Modelle, Fackeln (das Unbewegte liegt fest im GPU-Speicher)
+                appendSceneDynamic(*scene_, world_->terrain(), renderer_, serverTime, wind.direction * wind.strength,
+                                   dynamicObjects_, modelInstances_, lights_, particles_);
             drawHud(camera);
             if (character_.isOpen()) drawCharacterScreen();
             // Testläufe ohne --menu zeigen das Spiel (headless lässt sich die Maus nicht fangen)
@@ -558,13 +563,37 @@ int Game::run(const GameOptions& options) {
 // Sitzungen
 // ---------------------------------------------------------------------------
 void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayout) {
-    if (world_ && worldSeed_ == seed && worldSettings_ == settings && worldIsTest_ == testLayout) return;
+    if (world_ && !scene_ && worldSeed_ == seed && worldSettings_ == settings && worldIsTest_ == testLayout) return;
     Clock loadClock;
+    if (scene_) renderer_.uploadBuildings({}); // Objekte der zuletzt gespielten Szene
+    scene_.reset();
     world_ = std::make_unique<World>(seed, settings, testLayout);
     worldSeed_ = seed;
     worldSettings_ = settings;
-    wind_.reset(seed);
     worldIsTest_ = testLayout;
+    finishWorldLoad(loadClock, testLayout ? "Testwelt" : "Welt");
+}
+
+void Game::loadScene(Scene scene) {
+    Clock loadClock;
+    const bool custom = scene.terrainMode == Scene::TerrainMode::Custom;
+    world_ = custom ? std::make_unique<World>(scene.seed, scene.grid, std::span<const Tree>{})
+                    : std::make_unique<World>(scene.seed, scene.settings);
+    world_->addTrees(scene.trees(world_->terrain())); // die von Hand gesetzten (Seed-Modus: zum Wald dazu)
+    worldSeed_ = scene.seed;
+    worldSettings_ = custom ? WorldSettings{} : scene.settings;
+    worldIsTest_ = false;
+    scene_ = std::move(scene);
+    finishWorldLoad(loadClock, "Szene");
+    // Unbewegte Objekte der Szene einmal als festes Mesh (wie die Bauteile der Verteidigung)
+    MeshData objects;
+    appendSceneStatic(*scene_, world_->terrain(), renderer_, objects);
+    renderer_.uploadBuildings(objects);
+}
+
+void Game::finishWorldLoad(Clock& loadClock, const char* label) {
+    const uint32_t seed = worldSeed_;
+    wind_.reset(seed);
     TerrainData terrain = world_->buildTerrainData();
     MeshData terrainShadow = world_->buildTerrainShadowMesh();
     TreeData trees = buildTreeData(world_->trees(), seed);
@@ -599,13 +628,15 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     renderer_.uploadWorld(terrain, terrainShadow, water, waterSurfaces);
     renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
     renderer_.uploadTrees(trees);
-    const MeshData props = buildProps(*world_, seed);
+    // Kleinkram aus Seed und Gelände (eigene Karten bekommen keinen: dort steht nur, was gesetzt ist)
+    const bool customMap = scene_ && scene_->terrainMode == Scene::TerrainMode::Custom;
+    const MeshData props = customMap ? MeshData{} : buildProps(*world_, seed);
     renderer_.uploadProps(props);
     grassField_.reset(*world_, seed);
     buildCamps();
     logInfo("{} (Seed {}): {} Baeume ({} Modelle, {} Dreiecke), Kleinkram {} Dreiecke, Gelaende bis {:.0f} km, "
             "geladen in {:.0f} ms",
-            testLayout ? "Testwelt" : "Welt", seed, world_->trees().size(), trees.models.size(), trees.mesh.triangleCount(),
+            label, seed, world_->trees().size(), trees.models.size(), trees.mesh.triangleCount(),
             props.triangleCount(), Terrain::kHalfSize / 1000.0f, loadClock.tick() * 1000.0f);
 }
 
@@ -638,10 +669,33 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         seed = code->seed;
         worldSettings = code->settings;
     }
-    loadWorld(seed, worldSettings, options_.testWorld);
+    std::optional<Scene> scene;
+    if (!worldDir && !options_.sceneName.empty()) { // --szene: aus dem Editor
+        std::string error;
+        scene = Scene::load(sceneDirFor(options_.sceneName), error);
+        if (!scene) {
+            menuMessage_ = std::format("Die Szene \"{}\" lässt sich nicht öffnen: {}", options_.sceneName, error);
+            menuMessageIsError_ = true;
+            logInfo("{}", menuMessage_);
+            if (!world_) loadWorld(kLocalSeed, {}, options_.testWorld); // Menü braucht einen Hintergrund
+            return;
+        }
+        worldSettings = scene->terrainMode == Scene::TerrainMode::Seed ? scene->settings : WorldSettings{};
+        const float hours = scene->hours;
+        loadScene(std::move(*scene));
+        localClock_ = clockAtHours(hours, 0.5f); // Uhrzeit der Szene; --time usw. gelten darüber
+        applyClockOptions(localClock_);
+    } else {
+        loadWorld(seed, worldSettings, options_.testWorld);
+    }
 
     // Startpunkt: --pos, sonst die gespeicherte Position (bei gleicher Fraktion, wie online), sonst das Lager
-    PlayerState spawn = campStart(faction_);
+    // (Szene: ihr Spawnpunkt, sonst die Mitte)
+    PlayerState spawn = scene_ ? spawnPlayerState(*world_, 0, 0, 0) : campStart(faction_);
+    Vec3 sceneFeet;
+    float sceneYaw = 0;
+    if (scene_ && sceneSpawn(*scene_, world_->terrain(), sceneFeet, sceneYaw))
+        spawn = spawnPlayerState(*world_, sceneFeet.x, sceneFeet.z, sceneYaw);
     if (options_.hasSpawn)
         spawn = spawnPlayerState(*world_, options_.spawnX, options_.spawnZ, radians(options_.yawDegrees),
                                  radians(options_.pitchDegrees));
@@ -690,6 +744,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     if (!options_.showMenu) window_.setMouseCaptured(true); // --menu: Testläufe zeigen das Pausemenü
     if (options_.character) openCharacter();
     const std::string title = localStore_ ? std::format("best3dgame  —  {}", worldDisplayName(localStore_->dir()))
+                              : scene_    ? std::format("best3dgame  —  Szene {}", scene_->name)
                                           : std::string("best3dgame  —  Lokales Spiel");
     window_.setTitle(title.c_str());
     if (localStore_)
@@ -1731,6 +1786,7 @@ void Game::toggleNpcs() {
 
 void Game::buildCamps() {
     camps_.clear();
+    if (scene_) return; // Szenen haben nur, was im Editor gesetzt ist
     for (int i = 0; i < kFactionCount; ++i) {
         const Faction faction = factionFromIndex(i);
         const Vec3 camp = factionCamp(*world_, faction);
