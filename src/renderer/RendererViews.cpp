@@ -30,9 +30,14 @@ bool Renderer::checkProbeMotions(std::span<const TreeMotion> motions) {
 void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene) {
     static_assert(ShadowMaps::kSlots == kFramesInFlight);
     // Die nahe Kaskade jedes Frame, die anderen abwechselnd: dort fällt ein Frame Verzögerung nicht auf, und es spart
-    // etwa ein Drittel der Kosten
+    // etwa ein Drittel der Kosten. Auf "niedrig" kommt jede ferne Kaskade nur jedes vierte Frame dran (eine je Frame,
+    // im vierten keine): jede behält ihre eigene Lage, die Schatten stimmen also weiter, nur bewegte Bäume und die
+    // Sonne ziehen dort etwas nach (spart auf einer Radeon 890M ~1,5 ms)
     static_assert(ShadowMaps::kCascades == 4);
-    const uint32_t redraw = shadowMapsFresh_ ? 0b1111u : (shadowFrame_++ % 2 == 0 ? 0b0011u : 0b1101u);
+    const uint32_t frameStep = shadowFrame_++;
+    const uint32_t farCascades = shadowMaps_.lowDetail() ? (frameStep % 4 < 3 ? 0b0010u << (frameStep % 4) : 0u)
+                                                         : (frameStep % 2 == 0 ? 0b0010u : 0b1100u);
+    const uint32_t redraw = shadowMapsFresh_ ? 0b1111u : (0b0001u | farCascades);
     shadowMapsFresh_ = false;
     shadowMaps_.update(frameIndex_, frame.camera, sceneAspect(), frame.environment.sunDirection, redraw);
 
@@ -42,7 +47,7 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
     for (int c = 0; c < ShadowMaps::kCascades; ++c) {
         if (!(redraw & (1u << c))) continue;
         // Jede Kaskade liegt in der Ecke ihrer Ebene, so groß wie ihre Auflösung (Rest der Ebene ungenutzt)
-        const VkExtent2D extent{ShadowMaps::kResolution[c], ShadowMaps::kResolution[c]};
+        const VkExtent2D extent{shadowMaps_.resolution(c), shadowMaps_.resolution(c)};
         const VkViewport viewport{.width = (float)extent.width, .height = (float)extent.height, .maxDepth = 1.0f};
         const VkRect2D scissor{.extent = extent};
         // Die Shader des letzten Frames lesen evtl. noch – darauf warten; alter Inhalt wird verworfen

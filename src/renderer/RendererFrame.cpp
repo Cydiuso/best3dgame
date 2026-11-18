@@ -499,6 +499,11 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
         .studio = studio,
         .background = studio ? *frame.studioBackground : Vec3{},
         .aspect = sceneAspect(),
+        // je kleiner gerechnet, desto mehr nachschärfen: 0,25 bei 75 %, 0,4 bei 50 % (nach den angelegten Zielen); bei
+        // 100 % nie – dort ist Strecken nur der kurze Übergang beim Ziehen einer Editor-Leiste
+        .sharpen = sceneExtent_.width < area.extent.width && renderScale_ != 100
+                       ? 0.1f + 0.6f * (1.0f - (float)sceneExtent_.width / (float)area.extent.width)
+                       : 0.0f,
     });
     if (captureRequested_) {
         // Bild ohne Oberfläche abgreifen (Editor: Vorschaubilder), dann die Oberfläche darüber weiterzeichnen

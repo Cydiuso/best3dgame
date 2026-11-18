@@ -225,7 +225,7 @@ void ShadowMaps::update(int slot, const Camera& camera, float aspect, const Vec3
         const Vec3 center = camera.position + forward * centerDist;
 
         // Mitte auf ganze Pixel einrasten: Kanten bleiben beim Bewegen an derselben Stelle (kein Flimmern)
-        const float texel = 2.0f * radius / (float)kResolution[c];
+        const float texel = 2.0f * radius / (float)resolution(c);
         const float cx = std::floor(dot(right, center) / texel) * texel;
         const float cy = std::floor(dot(up, center) / texel) * texel;
         const float cz = dot(l, center);
@@ -251,7 +251,7 @@ void ShadowMaps::update(int slot, const Camera& camera, float aspect, const Vec3
     for (int c = 0; c < kCascades; ++c) {
         memcpy(u.cascade[c], cascades_[c].m, sizeof u.cascade[c]);
         u.texel[c] = texel_[c];
-        u.uvScale[c] = (float)kResolution[c] / (float)kSize;
+        u.uvScale[c] = (float)resolution(c) / (float)kSize; // gilt, weil ein Stufenwechsel alle neu zeichnet
     }
     u.info[0] = 1.0f / (float)kSize;
     memcpy(slots_[slot].mapped, &u, sizeof u);

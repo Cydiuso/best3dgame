@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <format>
 #include <fstream>
@@ -73,6 +74,8 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     bloom_ = settings.bloom;
     ambientOcclusion_ = settings.ambientOcclusion;
     colorGrading_ = settings.colorGrading;
+    renderScale_ = settings.renderScale == kAutoRenderScale ? kAutoRenderScale
+                                                            : std::clamp(settings.renderScale, kMinRenderScale, 100);
     clouds_.setQuality((int)cloudQuality_);
     swapchainDirty_ = !swapchain_.init(ctx_, window, settings.vsync);
     if (!swapchainDirty_) createTargets();
@@ -83,6 +86,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     sceneCopy_.setProbe(device, probe_.cubeView(), probe_.depthCubeView(), probe_.dataBuffer());
     if (ctx_.rayQuerySupported()) shadow_.init(ctx_);
     shadowMode_ = settings.shadows == ShadowMode::Ray && !ctx_.rayQuerySupported() ? ShadowMode::Map : settings.shadows;
+    shadowMaps_.setLowDetail(settings.lowShadowDetail);
     if (shadowMode_ == ShadowMode::Map) shadowMaps_.init(ctx_, depthFormat_);
     const VkDescriptorSetLayoutCreateInfo emptyInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     VK_CHECK(vkCreateDescriptorSetLayout(device, &emptyInfo, nullptr, &emptySetLayout_));
@@ -95,7 +99,9 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     createPipelines();
     createFrameResources();
     logInfo("Kantenglaettung: {}", samples_ == VK_SAMPLE_COUNT_1_BIT ? std::string("aus") : std::format("{}x MSAA", (int)samples_));
-    logInfo("Schatten: {}{}", shadowModeName(shadowMode_), ctx_.rayQuerySupported() ? "" : " (GPU ohne Raytracing)");
+    logInfo("Schatten: {}{}{}", shadowModeName(shadowMode_),
+            shadowMode_ == ShadowMode::Map && shadowMaps_.lowDetail() ? " (niedrig)" : "",
+            ctx_.rayQuerySupported() ? "" : " (GPU ohne Raytracing)");
 }
 
 void Renderer::createLayouts() {
@@ -209,13 +215,47 @@ VkRect2D Renderer::sceneArea() const {
     return {{x, y}, {w, h}};
 }
 
+float Renderer::renderScaleFactor() const {
+    constexpr float kMin = (float)kMinRenderScale / 100.0f;
+    if (renderScale_ != kAutoRenderScale) return std::clamp((float)renderScale_ / 100.0f, kMin, 1.0f);
+    // Automatisch: Pixelzahl ~ Quadrat des Anteils je Kante
+    const VkExtent2D area = sceneArea().extent;
+    const float pixels = std::max(1.0f, (float)area.width * (float)area.height);
+    return std::clamp(std::sqrt(kAutoScenePixels / pixels), kMin, 1.0f);
+}
+
+int Renderer::effectiveRenderScale() const { return (int)std::lround(renderScaleFactor() * 100.0f); }
+
+VkExtent2D Renderer::sceneTargetSize() const {
+    const VkExtent2D area = sceneArea().extent;
+    const float f = renderScaleFactor();
+    if (f >= 1.0f) return area;
+    // gerundet; mindestens ein Pixel (winzige Editor-Leisten)
+    auto scaled = [&](uint32_t n) { return std::max(1u, (uint32_t)std::lround((float)n * f)); };
+    return {scaled(area.width), scaled(area.height)};
+}
+
+void Renderer::setRenderScale(int percent) {
+    if (percent != kAutoRenderScale) percent = std::clamp(percent, kMinRenderScale, 100);
+    if (percent == renderScale_) return;
+    renderScale_ = percent;
+    if (!swapchainDirty_) {
+        VK_CHECK(vkDeviceWaitIdle(ctx_.device()));
+        destroyTargets();
+        createTargets();
+    }
+    const VkExtent2D size = sceneTargetSize();
+    logInfo("Renderaufloesung: {}{} % ({} x {})", renderScale_ == kAutoRenderScale ? "automatisch, " : "",
+            effectiveRenderScale(), size.width, size.height);
+}
+
 float Renderer::sceneAspect() const {
     const VkExtent2D e = sceneArea().extent;
     return (float)e.width / (float)std::max(1u, e.height);
 }
 
 void Renderer::createTargets() {
-    sceneExtent_ = sceneArea().extent;
+    sceneExtent_ = sceneTargetSize();
     sceneSettle_ = 0;
     const VkExtent2D extent = sceneExtent_;
     // TRANSFER_SRC: ohne MSAA wird die Tiefe für die Wasserspiegelung kopiert. Das MSAA-Farbziel ist nicht
@@ -443,7 +483,7 @@ void Renderer::drawFrame(const FrameData& frame) {
         swapchainDirty_ = false;
     }
     // Szenen-Rechteck hat eine neue Größe: Ziele neu anlegen, sobald sie eine Weile gleich bleibt
-    if (const VkExtent2D wanted = sceneArea().extent;
+    if (const VkExtent2D wanted = sceneTargetSize();
         wanted.width != sceneExtent_.width || wanted.height != sceneExtent_.height) {
         if (++sceneSettle_ >= kSceneSettleFrames) {
             VK_CHECK(vkDeviceWaitIdle(ctx_.device()));

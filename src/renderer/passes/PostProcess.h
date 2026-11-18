@@ -55,6 +55,7 @@ public:
         bool  studio = false;  // Modellbetrachter: Hintergrund (Alpha 0) roh, keine Vignette
         Vec3  background{};    // seine Farbe (linear)
         float aspect = 1.0f;   // Breite / Höhe
+        float sharpen = 0.0f;  // Nachschärfen beim Hochrechnen (Renderauflösung unter 100 %), 0 = aus, bis ~0,5
     };
     // Im laufenden Renderdurchgang auf das Swapchain-Bild (Viewport gesetzt)
     void recordComposite(VkCommandBuffer cmd, const CompositeSettings& settings);
@@ -68,7 +69,6 @@ private:
     static Lut createLut(const VulkanContext& ctx, const GradingLut& lut);
 
     VkSampler             linearSampler_ = VK_NULL_HANDLE;
-    VkSampler             nearestSampler_ = VK_NULL_HANDLE;
     // 0 = Quelle bzw. HDR-Bild, 1 = Bloom, 2..4 = Tabellen Tag, Goldstunde, Nacht
     static constexpr uint32_t kBindings = 2 + kGradingMoods;
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;

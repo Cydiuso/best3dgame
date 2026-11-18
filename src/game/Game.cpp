@@ -40,11 +40,17 @@ WorldSettings cliWorldSettings(const GameOptions& options) {
 }
 
 
-// Schattenmodus in settings.txt bzw. --shadows: 0 = aus, 1 = Raytracing (so schon vor den Shadow Maps), 2 = Shadow Maps
+// Schattenmodus in settings.txt bzw. --shadows: 0 = aus, 1 = Raytracing (so schon vor den Shadow Maps), 2 = Shadow Maps,
+// 3 = Shadow Maps niedrig (kleinere Kaskaden, ferne seltener neu)
 ShadowMode shadowModeFromSetting(int value) {
-    return value == 0 ? ShadowMode::Off : value == 2 ? ShadowMode::Map : ShadowMode::Ray;
+    return value == 0 ? ShadowMode::Off : value == 2 || value == 3 ? ShadowMode::Map : ShadowMode::Ray;
 }
-int shadowModeSetting(ShadowMode mode) { return mode == ShadowMode::Off ? 0 : mode == ShadowMode::Map ? 2 : 1; }
+bool shadowLowFromSetting(int value) { return value == 3; }
+int shadowModeSetting(ShadowMode mode, bool low) {
+    return mode == ShadowMode::Off ? 0 : mode == ShadowMode::Map ? (low ? 3 : 2) : 1;
+}
+// Stufen der Optionszeile "Schatten", aufsteigend nach Kosten
+enum ShadowLevel : int { kShadowsOff, kShadowMapsLow, kShadowMaps, kShadowsRay };
 constexpr float    kMaxFrameTime = 0.1f; // größere Sprünge (Debugger, Fenster ziehen) abschneiden
 constexpr uint32_t kLocalSeed = 1337;    // Welt im lokalen Spiel (und Standard des Servers)
 
@@ -124,6 +130,12 @@ Game::Steps positionIn(T value, const std::vector<T>& list) {
 const std::vector<Reflections>  kReflectionSteps = {Reflections::Off, Reflections::Simple, Reflections::High};
 const std::vector<CloudQuality> kCloudSteps = {CloudQuality::Low, CloudQuality::Medium, CloudQuality::High};
 const std::vector<LightShafts>  kShaftSteps = {LightShafts::Off, LightShafts::Simple, LightShafts::High};
+// Renderauflösung in Prozent der Fenstergröße, vorn "automatisch" (Renderer::kAutoRenderScale = 0)
+const std::vector<int>          kRenderScaleSteps = {Renderer::kAutoRenderScale, 50, 60, 70, 80, 90, 100};
+// Renderauflösung auf die nächste Stufe (Datei, Kommandozeile)
+int snapRenderScale(int percent) {
+    return percent == Renderer::kAutoRenderScale ? percent : std::clamp((percent + 5) / 10 * 10, 50, 100);
+}
 const std::vector<DisplayMode>  kDisplaySteps = {DisplayMode::Windowed, DisplayMode::Borderless, DisplayMode::Fullscreen};
 const std::vector<int>          kBackgroundFpsSteps = {10, 30, 60, 0}; // 0 = wie Max. FPS
 } // namespace
@@ -160,17 +172,22 @@ int Game::run(const GameOptions& options) {
     if (options.maxFrames == 0) window_.create("best3dgame", 1280, 720, monitor_, displayMode_);
     else window_.create("best3dgame", 1280, 720);
     if (options.msaa > 0) msaa_ = options.msaa;
-    if (options.shadows >= 0) shadows_ = shadowModeFromSetting(options.shadows);
+    if (options.shadows >= 0) {
+        shadows_ = shadowModeFromSetting(options.shadows);
+        shadowsLow_ = shadowLowFromSetting(options.shadows);
+    }
     if (options.reflections >= 0) reflections_ = (Reflections)std::clamp(options.reflections, 0, 2);
     if (options.cloudQuality >= 0) cloudQuality_ = (CloudQuality)std::clamp(options.cloudQuality, 0, 2);
     if (options.shafts >= 0) shafts_ = (LightShafts)std::clamp(options.shafts, 0, 2);
+    if (options.renderScale >= 0) renderScale_ = snapRenderScale(options.renderScale);
     if (options.bloom >= 0) bloom_ = options.bloom != 0;
     if (options.ssao >= 0) ambientOcclusion_ = options.ssao != 0;
     if (options.grading >= 0) colorGrading_ = options.grading != 0;
-    renderer_.init(window_, {.msaaSamples = msaa_, .shadows = shadows_, .reflections = reflections_,
+    renderer_.init(window_, {.msaaSamples = msaa_, .shadows = shadows_, .lowShadowDetail = shadowsLow_,
+                             .reflections = reflections_,
                              .clouds = cloudQuality_, .shafts = shafts_, .bloom = bloom_,
                              .ambientOcclusion = ambientOcclusion_, .colorGrading = colorGrading_,
-                             .vsync = options.vsync && vsync_});
+                             .renderScale = renderScale_, .vsync = options.vsync && vsync_});
     postView_ = std::clamp(options.postView, 0, 2);
     renderer_.setPostView(postView_);
     if (!options.gradingExport.empty()) { // je Stimmung grading*.bmp in den Ordner (wie textures/ sie erwartet)
@@ -185,6 +202,8 @@ int Game::run(const GameOptions& options) {
         }
     }
     msaa_ = renderer_.msaaSamples();
+    // Vor dem Hochladen der Welt: ein Wechsel der Stufen baut dann nur Pipelines und Ziele neu
+    if (!graphicsSaved_ && renderer_.integratedGpu()) chooseIntegratedGpuPreset();
     renderer_.uploadModels(loadImportedModels()); // Modelle aus Blender (models/ neben dem Programm)
     // Hintergrund fürs Menü und lokales Spiel (--szene lädt gleich die Szene: das Tal wäre umsonst)
     if (options.sceneName.empty()) loadWorld(kLocalSeed, {}, options.testWorld);
@@ -2071,7 +2090,11 @@ void Game::loadSettings() {
         else if (line.starts_with("name=")) nameInput_ = sanitizeName(line.substr(5));
         else if (line.starts_with("id=")) playerKey_ = line.substr(3);
         else if (line.starts_with("aa=")) msaa_ = std::clamp(atoi(line.c_str() + 3), 1, 4);
-        else if (line.starts_with("shadows=")) shadows_ = shadowModeFromSetting(atoi(line.c_str() + 8));
+        else if (line.starts_with("shadows=")) {
+            shadows_ = shadowModeFromSetting(atoi(line.c_str() + 8));
+            shadowsLow_ = shadowLowFromSetting(atoi(line.c_str() + 8));
+            graphicsSaved_ = true;
+        } else if (line.starts_with("renderscale=")) renderScale_ = snapRenderScale(atoi(line.c_str() + 12));
         else if (line.starts_with("reflections="))
             reflections_ = (Reflections)std::clamp(atoi(line.c_str() + 12), 0, 2);
         else if (line.starts_with("shafts="))
@@ -2110,8 +2133,8 @@ void Game::saveSettings() const {
     std::filesystem::create_directories(path.parent_path(), ec);
     std::ofstream out(path);
     out << "server=" << addressInput_ << "\nname=" << nameInput_ << "\nid=" << playerKey_ << "\naa=" << msaa_
-        << "\nshadows=" << shadowModeSetting(shadows_) << "\nreflections=" << (int)reflections_
-        << "\ncloudquality=" << (int)cloudQuality_ << "\nshafts=" << (int)shafts_
+        << "\nshadows=" << shadowModeSetting(shadows_, shadowsLow_) << "\nreflections=" << (int)reflections_
+        << "\ncloudquality=" << (int)cloudQuality_ << "\nshafts=" << (int)shafts_ << "\nrenderscale=" << renderScale_
         << "\nbloom=" << (bloom_ ? 1 : 0) << "\nssao=" << (ambientOcclusion_ ? 1 : 0)
         << "\ngrading=" << (colorGrading_ ? 1 : 0)
         << "\nrace=" << raceDef(race_).key
@@ -2136,10 +2159,11 @@ void Game::cycleMsaa(int step) {
 Game::Steps Game::optionSteps(Option option) const {
     switch (option) {
     case Option::Msaa: return positionIn(msaa_, msaaSteps());
-    case Option::Shadows: return positionIn(shadows_, shadowSteps());
+    case Option::Shadows: return positionIn(shadowLevel(), shadowSteps());
     case Option::Reflections: return positionIn(reflections_, kReflectionSteps);
     case Option::Clouds: return positionIn(cloudQuality_, kCloudSteps);
     case Option::Shafts: return positionIn(shafts_, kShaftSteps);
+    case Option::RenderScale: return positionIn(renderScale_, kRenderScaleSteps);
     case Option::Display: return positionIn(displayMode_, kDisplaySteps);
     case Option::BackgroundFps: return positionIn(backgroundFps_, kBackgroundFpsSteps);
     case Option::UiScale: return {(uiScalePercent_ - kMinUiScale) / 10, (kMaxUiScale - kMinUiScale) / 10 + 1};
@@ -2211,6 +2235,38 @@ void Game::cycleCloudQuality(int step) {
 void Game::cycleLightShafts(int step) {
     shafts_ = stepIn(shafts_, kShaftSteps, step);
     renderer_.setLightShafts(shafts_);
+    saveSettings();
+}
+
+void Game::cycleRenderScale(int step) {
+    renderScale_ = stepIn(renderScale_, kRenderScaleSteps, step);
+    renderer_.setRenderScale(renderScale_);
+    saveSettings();
+}
+
+void Game::chooseIntegratedGpuPreset() {
+    // Gemessen auf einer Radeon 890M (1280 x 720, Tal mittags): Raytracing-Schatten kosten dort ~80 ms je Frame,
+    // Shadow Maps ~11 ms (auf "niedrig" ~5 ms), Spiegelung "hoch" ~8 ms, 4x MSAA ~6 ms. Was auf der Kommandozeile
+    // steht, bleibt.
+    if (options_.shadows < 0) {
+        shadowsLow_ = true;
+        renderer_.setLowShadowDetail(true);
+        shadows_ = renderer_.setShadowMode(ShadowMode::Map);
+    }
+    if (options_.reflections < 0) {
+        reflections_ = Reflections::Simple;
+        renderer_.setReflections(reflections_);
+    }
+    if (options_.cloudQuality < 0) {
+        cloudQuality_ = CloudQuality::Low;
+        renderer_.setCloudQuality(cloudQuality_);
+    }
+    if (options_.msaa <= 0) msaa_ = renderer_.setMsaaSamples(1);
+    if (options_.renderScale < 0) { // automatisch: auch im Vollbild auf großen Laptop-Displays gleich schnell
+        renderScale_ = Renderer::kAutoRenderScale;
+        renderer_.setRenderScale(renderScale_);
+    }
+    logInfo("Integrierte GPU, erster Start: sparsame Grafikstufen gewählt (Optionen > Grafik)");
     saveSettings();
 }
 
@@ -2362,21 +2418,35 @@ std::string Game::reflectionsValue() const {
     }
 }
 
-std::vector<ShadowMode> Game::shadowSteps() const {
-    std::vector<ShadowMode> modes{ShadowMode::Off, ShadowMode::Map};
-    if (renderer_.rayShadowsAvailable()) modes.push_back(ShadowMode::Ray);
-    return modes;
+std::vector<int> Game::shadowSteps() const {
+    std::vector<int> levels{kShadowsOff, kShadowMapsLow, kShadowMaps};
+    if (renderer_.rayShadowsAvailable()) levels.push_back(kShadowsRay);
+    return levels;
+}
+
+int Game::shadowLevel() const {
+    switch (renderer_.shadowMode()) { // was tatsächlich gilt (ohne Raytracing-GPU werden es Shadow Maps)
+    case ShadowMode::Ray: return kShadowsRay;
+    case ShadowMode::Map: return renderer_.lowShadowDetail() ? kShadowMapsLow : kShadowMaps;
+    default: return kShadowsOff;
+    }
 }
 
 void Game::cycleShadows(int step) {
-    shadows_ = renderer_.setShadowMode(stepIn(shadows_, shadowSteps(), step));
+    const int level = stepIn(shadowLevel(), shadowSteps(), step);
+    shadowsLow_ = level == kShadowMapsLow;
+    renderer_.setLowShadowDetail(shadowsLow_);
+    shadows_ = renderer_.setShadowMode(level == kShadowsOff   ? ShadowMode::Off
+                                       : level == kShadowsRay ? ShadowMode::Ray
+                                                              : ShadowMode::Map);
     saveSettings();
 }
 
 std::string Game::shadowsValue() const {
-    switch (renderer_.shadowMode()) {
-    case ShadowMode::Ray: return "Raytracing";
-    case ShadowMode::Map: return "Shadow Maps";
+    switch (shadowLevel()) {
+    case kShadowsRay: return "Raytracing";
+    case kShadowMaps: return "Shadow Maps";
+    case kShadowMapsLow: return "Shadow Maps niedrig";
     default: return "aus";
     }
 }

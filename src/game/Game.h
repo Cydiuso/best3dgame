@@ -67,10 +67,11 @@ struct GameOptions {
     bool        character = false; // --character: mit offener Charakteransicht starten
     std::vector<int> equip;        // --equip: diese Gegenstände (IDs) lokal gleich anlegen
     int         msaa = 0;          // --aa 1|2|4: Kantenglättung statt der gespeicherten (0 = gespeicherte)
-    int         shadows = -1;      // --shadows 0|1|2: Schatten aus/Raytracing/Shadow Maps statt der gespeicherten
+    int         shadows = -1;      // --shadows 0|1|2|3: aus/Raytracing/Shadow Maps/Shadow Maps niedrig statt gespeichert
     int         reflections = -1;  // --reflections 0|1|2: Wasserspiegelung aus/einfach/hoch statt der gespeicherten
     int         cloudQuality = -1; // --cloud-quality 0|1|2: Wolken niedrig/mittel/hoch statt der gespeicherten
     int         shafts = -1;       // --shafts 0|1|2: Lichtstrahlen aus/einfach/hoch statt der gespeicherten
+    int         renderScale = -1;  // --render-scale PROZENT: Renderauflösung 50..100, 0 = automatisch (-1 = gespeicherte)
     int         bloom = -1;        // --bloom 0|1: Bloom aus/an statt der gespeicherten Einstellung
     int         ssao = -1;         // --ssao 0|1: Umgebungsverdeckung aus/an statt der gespeicherten
     int         grading = -1;      // --grading 0|1: Farbabstimmung aus/an statt der gespeicherten
@@ -323,10 +324,13 @@ public:
         int index = -1, count = 0;
     };
 private:
-    enum class Option { Msaa, Shadows, Reflections, Clouds, Shafts, Display, BackgroundFps, UiScale, Volume };
+    enum class Option { Msaa, Shadows, Reflections, Clouds, Shafts, RenderScale, Display, BackgroundFps, UiScale, Volume };
     Steps optionSteps(Option option) const;
     std::vector<int>        msaaSteps() const;   // 1, 2, 4 (soweit die GPU es kann)
-    std::vector<ShadowMode> shadowSteps() const; // aus, Shadow Maps, Raytracing (falls die GPU es kann)
+    // Stufen der Schatten (ShadowLevel in Game.cpp): aus, Shadow Maps niedrig, Shadow Maps, Raytracing (falls die GPU
+    // es kann); shadowLevel = die gerade gültige
+    std::vector<int> shadowSteps() const;
+    int              shadowLevel() const;
     void cycleMsaa(int step = 1); // Kantenglättung: aus -> 2x -> 4x (soweit die GPU es kann)
     std::string msaaValue() const;
     void cycleShadows(int step = 1); // Schatten: aus -> Shadow Maps -> Raytracing (falls die GPU es kann)
@@ -336,6 +340,9 @@ private:
     void cycleCloudQuality(int step = 1); // Wolken: niedrig -> mittel -> hoch
     std::string cloudQualityValue() const;
     void cycleLightShafts(int step = 1); // Lichtstrahlen: aus -> einfach -> hoch
+    void cycleRenderScale(int step = 1); // Renderauflösung in festen Stufen (kRenderScaleSteps)
+    // Erster Start auf einer integrierten GPU (keine Grafik-Einstellungen gespeichert): sparsame Stufen wählen
+    void chooseIntegratedGpuPreset();
     // Anzeige: Fenster -> randlos -> Vollbild; VSync; Bildrate-Grenzen (im Vordergrund und ohne Fokus)
     void        cycleDisplayMode(int step = 1);
     std::string displayModeValue() const;
@@ -470,9 +477,12 @@ private:
     std::string         playerKey_; // erkennt diesen Spieler auf Servern wieder (Spielstand)
     int                 msaa_ = 4;  // gewünschte Kantenglättung (Abtastpunkte pro Pixel: 1, 2, 4)
     ShadowMode          shadows_ = ShadowMode::Ray; // gewünscht; ohne Raytracing-GPU werden es Shadow Maps
+    bool                shadowsLow_ = false;        // Shadow Maps auf "niedrig" (kleinere Kaskaden)
     Reflections         reflections_ = Reflections::High; // gewünschte Stufe der Wasserspiegelung
     CloudQuality        cloudQuality_ = CloudQuality::Medium; // Detailstufe der Wolken
     LightShafts         shafts_ = LightShafts::Simple;        // Lichtstrahlen durch Bäume und Wolken
+    int                 renderScale_ = 100;   // Renderauflösung: Szene in Prozent der Fenstergröße
+    bool                graphicsSaved_ = false; // Einstellungsdatei enthielt schon Grafikstufen (kein erster Start)
     bool                bloom_ = true;            // Nachbearbeitung: Helles leuchtet über
     bool                ambientOcclusion_ = true; // Umgebungsverdeckung (SSAO)
     bool                colorGrading_ = true;     // Farbabstimmung (LUT)

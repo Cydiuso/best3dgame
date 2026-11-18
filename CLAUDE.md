@@ -61,7 +61,8 @@ $B/best3dgame --frames 60 --menu --page pause-optionen --screenshot /tmp/p.bmp #
 # Berge und Weitsicht: freie Kamera über dem Tal, z. B. Blick über Wald zu den Bergen bzw. am Bergfuß
 $B/best3dgame --frames 120 --novsync --stop-npcs --time 13 --clouds 0.5 --cam 0 60 200 0 8 --screenshot /tmp/tal.bmp
 $B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 2 --screenshot /tmp/fuss.bmp
-# Grafikstufen für einen Lauf: --aa 1|2|4, --shadows 0|1|2 (aus/Raytracing/Shadow Maps),
+# Grafikstufen für einen Lauf: --aa 1|2|4, --shadows 0|1|2|3 (aus/Raytracing/Shadow Maps/Shadow Maps niedrig),
+# --render-scale P (Renderauflösung 50..100 %, 0 = automatisch: Szene ~0,75 MPixel, wird hochgerechnet + geschärft),
 # --reflections 0|1|2 (Wasserspiegelung aus/einfach/hoch), --cloud-quality 0|1|2 (Wolken niedrig/mittel/hoch),
 # --shafts 0|1|2 (Lichtstrahlen aus/einfach/hoch; morgens --time 8 gegen die Sonne schauen)
 # Nachbearbeitung: --bloom 0|1, --ssao 0|1 (Umgebungsverdeckung), --grading 0|1 (Farbabstimmung/LUT); einzeln ansehen
@@ -155,7 +156,9 @@ XDG_DATA_HOME=/tmp/ed $B/best3dgame --szene Testkarte --frames 60 --novsync --ca
 ```
 
 - Die Ausgabe nennt ms pro Frame (zweite Hälfte) und die GPU-Zeit (Zeitstempel) – vor/nach einer Änderung
-  vergleichen. Testläufe zeigen ein 1280x720-Fenster; dort begrenzt oft die CPU, für den Renderer zählt die GPU-Zeit.
+  vergleichen. Auf einer integrierten GPU ohne gespeicherte Grafikstufen (also auch in jedem Testlauf) wählt das Spiel
+  sparsame Stufen (Game::chooseIntegratedGpuPreset: Shadow Maps niedrig, Spiegelung einfach, Wolken niedrig, ohne
+  MSAA, Renderauflösung automatisch) – für Vergleiche mit anderen Rechnern die Stufen ausdrücklich angeben. Testläufe zeigen ein 1280x720-Fenster; dort begrenzt oft die CPU, für den Renderer zählt die GPU-Zeit.
 - Optionslisten in Schleifen nicht als `$o` an das Spiel geben: das Bash-Werkzeug läuft unter zsh, dort wird nicht an
   Leerzeichen zerlegt ("--ssao 0" käme als ein unbekanntes Argument an) – solche Schleifen in `bash -c` schreiben.
 - **Gezielt testen nur reproduzierbar:** Soll etwas Bestimmtes geprüft werden (z. B. ein Grafikfehler an einer

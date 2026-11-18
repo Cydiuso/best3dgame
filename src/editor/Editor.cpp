@@ -1253,6 +1253,13 @@ int Editor::run(const EditorOptions& options) {
     loadPanels();
     window_.create("best3dgame Editor", 1600, 900);
     renderer_.init(window_, {.msaaSamples = 4, .shadows = ShadowMode::Ray, .vsync = options.vsync});
+    if (renderer_.integratedGpu()) {
+        // Wie das Spiel beim ersten Start (Game::chooseIntegratedGpuPreset): Raytracing kostet dort ein Vielfaches
+        renderer_.setLowShadowDetail(true);
+        renderer_.setShadowMode(ShadowMode::Map);
+        renderer_.setMsaaSamples(1);
+        renderer_.setRenderScale(Renderer::kAutoRenderScale);
+    }
     renderer_.uploadModels(loadImportedModels());
     sceneList_ = listScenes();
     // Erst die Vorschaubilder (kleine eigene Karte, ein Asset nach dem anderen), dann die gewünschte Szene

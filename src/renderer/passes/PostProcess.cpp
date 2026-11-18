@@ -33,7 +33,6 @@ constexpr VkFormat kBloomFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 void PostProcess::init(const VulkanContext& ctx, const std::array<GradingLut, kGradingMoods>& luts) {
     VkDevice device = ctx.device();
     linearSampler_ = makeSampler(device, VK_FILTER_LINEAR);
-    nearestSampler_ = makeSampler(device, VK_FILTER_NEAREST);
     setLayout_ = makeImageSetLayout(device, kBindings);
     layout_ = createPipelineLayout(device, sizeof(PostConstants), setLayout_);
 
@@ -133,11 +132,11 @@ void PostProcess::destroy(VkDevice device) {
     vkDestroyDescriptorPool(device, pool_, nullptr);
     vkDestroyPipelineLayout(device, layout_, nullptr);
     vkDestroyDescriptorSetLayout(device, setLayout_, nullptr);
-    for (VkSampler s : {linearSampler_, nearestSampler_}) vkDestroySampler(device, s, nullptr);
+    vkDestroySampler(device, linearSampler_, nullptr);
     pool_ = VK_NULL_HANDLE;
     layout_ = VK_NULL_HANDLE;
     setLayout_ = VK_NULL_HANDLE;
-    linearSampler_ = nearestSampler_ = VK_NULL_HANDLE;
+    linearSampler_ = VK_NULL_HANDLE;
 }
 
 void PostProcess::createTargets(const VulkanContext& ctx, VkExtent2D extent, VkImageView hdrView) {
@@ -163,7 +162,9 @@ void PostProcess::createTargets(const VulkanContext& ctx, VkExtent2D extent, VkI
         writeImage(device, set, 1, linearSampler_, levels_[0].view());
         for (uint32_t i = 0; i < kGradingMoods; ++i) writeImage(device, set, 2 + i, linearSampler_, luts_[i].view);
     };
-    fill(compositeSet_, nearestSampler_, hdrView); // gleiche Größe: Pixel für Pixel
+    // Linear: bei gleicher Größe trifft jedes Fensterpixel genau die Mitte seines Szenenpixels (wie nearest), bei
+    // kleinerer Renderauflösung bzw. gestrecktem Editor-Bild wird weich hochgerechnet
+    fill(compositeSet_, linearSampler_, hdrView);
     fill(sourceSets_[0], linearSampler_, hdrView); // die 13 Abtastungen liegen zwischen den Pixeln
     for (int k = 0; k < kLevels; ++k) fill(sourceSets_[k + 1], linearSampler_, levels_[k].view());
 }
@@ -244,6 +245,10 @@ void PostProcess::recordComposite(VkCommandBuffer cmd, const CompositeSettings& 
     c.c[0] = s.aspect;
     c.c[1] = s.golden;
     c.c[2] = s.night;
+    // Abstand zum Nachbarpixel im Szenenbild (UV), für das Nachschärfen
+    c.d[0] = 1.0f / (float)std::max(1u, extent_.width);
+    c.d[1] = 1.0f / (float)std::max(1u, extent_.height);
+    c.d[2] = s.sharpen;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, compositePipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &compositeSet_, 0, nullptr);
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof c, &c);

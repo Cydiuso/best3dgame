@@ -10,6 +10,7 @@
 //         w = Ansicht (0 normal, 2 nur Bloom)
 // post.b: rgb = Hintergrund im Modellbetrachter (linear), w = 1: Modellbetrachter (Alpha 0 = Hintergrund, bleibt roh)
 // post.c: x = Seitenverhältnis (Breite / Höhe), y = Anteil Goldstunde, z = Anteil Nacht (Rest: Tag)
+// post.d: xy = ein Pixel des Szenenbilds in UV, z = Nachschärfen (0 = aus; Renderauflösung unter 100 %)
 layout(location = 0) in vec2 vUV;
 layout(location = 0) out vec4 outColor;
 layout(set = 0, binding = 0) uniform sampler2D uScene; // HDR-Bild, gleiche Größe
@@ -38,10 +39,24 @@ vec3 lutCoord(vec3 s, sampler3D lut) {
     return s * ((size - 1.0) / size) + 0.5 / size;
 }
 
+// Kleiner gerechnetes Bild wird beim Hochrechnen weich: Kanten gegen die vier Nachbarn anheben (Unschärfemaske),
+// begrenzt auf deren Spanne – so entstehen keine hellen/dunklen Säume, auch nicht an der Sonne (HDR-Werte)
+vec3 sharpened(vec3 center) {
+    vec2 px = post.d.xy;
+    vec3 n = textureLod(uScene, vUV + vec2(0.0, -px.y), 0.0).rgb;
+    vec3 s = textureLod(uScene, vUV + vec2(0.0, px.y), 0.0).rgb;
+    vec3 w = textureLod(uScene, vUV + vec2(-px.x, 0.0), 0.0).rgb;
+    vec3 e = textureLod(uScene, vUV + vec2(px.x, 0.0), 0.0).rgb;
+    vec3 lo = min(center, min(min(n, s), min(w, e)));
+    vec3 hi = max(center, max(max(n, s), max(w, e)));
+    return clamp(center + (4.0 * center - n - s - w - e) * post.d.z, lo, hi);
+}
+
 void main() {
     vec4 scene = textureLod(uScene, vUV, 0.0);
+    vec3 raw = post.d.z > 0.0 ? sharpened(scene.rgb) : scene.rgb;
     // Schutz: ein Shader, der NaN oder Unendlich liefert, gäbe sonst schwarze bzw. weiße Flecken
-    vec3 color = any(isnan(scene.rgb)) || any(isinf(scene.rgb)) ? vec3(0.0) : max(scene.rgb, 0.0);
+    vec3 color = any(isnan(raw)) || any(isinf(raw)) ? vec3(0.0) : max(raw, 0.0);
     if (post.a.x > 0.0) {
         vec3 bloom = textureLod(uBloom, vUV, 0.0).rgb * post.a.x;
         color = post.a.w > 1.5 ? bloom : color + bloom;

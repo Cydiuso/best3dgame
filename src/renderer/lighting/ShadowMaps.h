@@ -35,6 +35,9 @@ public:
     static constexpr int      kCascades = 4;
     static constexpr uint32_t kSize = 2048;                                // Pixel je Kante einer Ebene
     static constexpr uint32_t kResolution[kCascades] = {2048, 1024, 1024, 2048}; // genutzte Ecke je Kaskade (Pixel)
+    // Stufe "niedrig" (setLowDetail, für schwächere GPUs): alle Kaskaden 1024² – die nahe ~3 cm statt ~1,5 cm pro
+    // Pixel; auf einer Radeon 890M spart das ~3 ms je Frame (das Zeichnen der Laubkarten wächst mit der Pixelzahl)
+    static constexpr uint32_t kLowResolution[kCascades] = {1024, 1024, 1024, 1024};
     static constexpr float    kSplits[kCascades] = {10.0f, 35.0f, 130.0f, 500.0f}; // Ende der Kaskaden (m vor der Kamera)
     static constexpr int      kSlots = 2;                                  // Frames in Flight (Uniform je Frame)
 
@@ -47,6 +50,11 @@ public:
     void update(int slot, const Camera& camera, float aspect, const Vec3& sunDirection, uint32_t redraw);
 
     const Mat4& cascade(int c) const { return cascades_[c]; } // Welt -> Tiefenbild der Kaskade c
+
+    // Genutzte Kantenlänge der Kaskade c in Pixeln (je nach Stufe). Nach einem Wechsel alle Kaskaden neu zeichnen
+    uint32_t resolution(int c) const { return lowDetail_ ? kLowResolution[c] : kResolution[c]; }
+    void     setLowDetail(bool low) { lowDetail_ = low; }
+    bool     lowDetail() const { return lowDetail_; }
 
     VkDescriptorSetLayout setLayout() const { return setLayout_; }
     VkDescriptorSet       descriptorSet(int slot) const { return slots_[slot].set; }
@@ -70,4 +78,5 @@ private:
     std::array<Slot, kSlots>               slots_;
     std::array<Mat4, kCascades>            cascades_{};
     std::array<float, kCascades>           texel_{}; // Kantenlänge eines Pixels in m
+    bool                                   lowDetail_ = false;
 };

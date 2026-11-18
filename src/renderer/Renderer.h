@@ -98,13 +98,15 @@ enum class LightShafts : uint8_t {
 struct RendererSettings {
     int  msaaSamples = 1;    // 1 (aus), 2 oder 4; wird auf das begrenzt, was die GPU kann
     ShadowMode shadows = ShadowMode::Map; // Raytracing nur, falls die GPU es kann (sonst Shadow Maps)
+    bool lowShadowDetail = false; // Shadow Maps "niedrig": kleinere Kaskaden, ferne seltener neu (ShadowMaps)
     Reflections reflections = Reflections::High;
     CloudQuality clouds = CloudQuality::Medium;
     LightShafts  shafts = LightShafts::Simple;
     bool bloom = true;            // Helles leuchtet weich über (PostProcess)
     bool ambientOcclusion = true; // Umgebungsverdeckung im Bildraum (AmbientOcclusion)
     bool colorGrading = true;     // Farbabstimmung aus der 3D-Tabelle (ColorGrading.h)
-    bool vsync = true;       // false: Bildrate nicht an den Monitor binden (Messen)
+    int  renderScale = 100;       // Renderauflösung: Prozent der Fenstergröße (kMinRenderScale..100, 0 = automatisch)
+    bool vsync = true;      // false: Bildrate nicht an den Monitor binden (Messen)
 };
 
 // Alles, was das Spiel pro Frame an den Renderer übergibt
@@ -194,6 +196,13 @@ public:
     bool       rayShadowsAvailable() const { return ctx_.rayQuerySupported(); }
     ShadowMode shadowMode() const { return shadowMode_; }
     ShadowMode setShadowMode(ShadowMode mode);
+    // Detailstufe der Shadow Maps (wirkt ab dem nächsten Frame, alle Kaskaden werden dann neu gezeichnet)
+    bool lowShadowDetail() const { return shadowMaps_.lowDetail(); }
+    void setLowShadowDetail(bool low) {
+        if (low == shadowMaps_.lowDetail()) return;
+        shadowMaps_.setLowDetail(low);
+        shadowMapsFresh_ = true;
+    }
 
     // Stufe der Wasserspiegelung (wartet auf die GPU)
     Reflections reflections() const { return reflections_; }
@@ -218,6 +227,18 @@ public:
     void setColorGrading(bool on) { colorGrading_ = on; }
     // Debug: 0 normal, 1 nur Umgebungsverdeckung, 2 nur Bloom
     void setPostView(int view) { postView_ = view; }
+
+    // Renderauflösung in Prozent: die Szene wird kleiner gerechnet (Pixelarbeit sinkt mit dem Quadrat) und beim
+    // Abschluss aufs Fenster hochgerechnet und nachgeschärft; die Oberfläche bleibt in voller Auflösung.
+    // kAutoRenderScale (0) = automatisch: so viel, dass die Szene etwa kAutoScenePixels hat (großes Fenster -> weniger
+    // Prozent, gleiche GPU-Last), zwischen kMinRenderScale und 100 %. Wechsel legt die Szenen-Ziele neu an
+    static constexpr int   kAutoRenderScale = 0;
+    static constexpr int   kMinRenderScale = 50;
+    static constexpr float kAutoScenePixels = 750'000.0f; // ~1150 x 650; Radeon 890M: ~15 ms je Frame (sparsam)
+    int  renderScale() const { return renderScale_; }
+    int  effectiveRenderScale() const; // Prozent, die gerade gelten (auch bei "automatisch")
+    void setRenderScale(int percent);
+    bool integratedGpu() const { return ctx_.integratedGpu(); }
 
     int validationErrorCount() const { return ctx_.validationErrorCount(); }
     // Leistungsanzeige: GPU-Zeit des zuletzt fertigen Frames (ms, aus Timestamps; < 0 = nicht messbar) und wie lange
@@ -368,8 +389,11 @@ private:
     VkRect2D         sceneRect_{};
     VkExtent2D       sceneExtent_{};
     int              sceneSettle_ = 0;
-    VkRect2D         sceneArea() const;   // sceneRect_ im Swapchain-Bild (ganz, wenn keins gesetzt)
-    float            sceneAspect() const; // Seitenverhältnis des Rechtecks (Projektion)
+    int              renderScale_ = 100;     // Prozent oder kAutoRenderScale (setRenderScale)
+    float            renderScaleFactor() const; // gültiger Anteil 0,5..1 je Kante
+    VkRect2D         sceneArea() const;      // sceneRect_ im Swapchain-Bild (ganz, wenn keins gesetzt)
+    VkExtent2D       sceneTargetSize() const; // Größe der Szenen-Ziele: sceneArea mal Renderauflösung
+    float            sceneAspect() const;    // Seitenverhältnis des Rechtecks (Projektion)
 
     std::string      screenshotPath_;
     bool                  captureRequested_ = false, captureReady_ = false;

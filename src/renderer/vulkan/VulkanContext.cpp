@@ -204,6 +204,7 @@ void VulkanContext::pickPhysicalDevice() {
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(gpu_, &props);
+    integrated_ = props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
     // Anisotrope Filterung (Bodentexturen schräg gesehen scharf statt verwaschen) – fast überall vorhanden, optional
     VkPhysicalDeviceFeatures baseFeatures;
     vkGetPhysicalDeviceFeatures(gpu_, &baseFeatures);
@@ -227,7 +228,8 @@ void VulkanContext::pickPhysicalDevice() {
         vkGetPhysicalDeviceFeatures2(gpu_, &f2);
         rayQuery_ = rq.rayQuery && as.accelerationStructure && f12.bufferDeviceAddress;
     }
-    logInfo("GPU: {}{}", props.deviceName, rayQuery_ ? " (Raytracing verfuegbar)" : "");
+    logInfo("GPU: {}{}{}", props.deviceName, integrated_ ? " (integriert)" : "",
+            rayQuery_ ? " (Raytracing verfuegbar)" : "");
 }
 
 void VulkanContext::createDevice() {
