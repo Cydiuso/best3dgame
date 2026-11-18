@@ -4,7 +4,7 @@ setlocal
 set CONFIG=%1
 if "%CONFIG%"=="" set CONFIG=Release
 
-for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set VSDIR=%%i
+for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VSDIR=%%i
 if not defined VSDIR (
   echo Visual Studio nicht gefunden.
   exit /b 1
