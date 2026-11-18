@@ -1,9 +1,19 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <string>
+#include <vector>
 
-// Tastatur- und Mauszustand. Wird vom Fenster befüllt, vom Spiel gelesen.
+// Ein Finger auf dem Touchscreen (Handy) in Pixeln. began/ended: in diesem Frame aufgesetzt bzw. abgehoben
+// (ein abgehobener Finger steht genau noch ein Frame in der Liste)
+struct Touch {
+    uint64_t id = 0;
+    float    x = 0, y = 0;
+    bool     began = false, ended = false;
+};
+
+// Tastatur-, Maus- und Touchzustand. Wird vom Fenster befüllt, vom Spiel gelesen.
 // Spiel-Eingaben (isKeyDown, Mausbewegung) zählen nur, solange die Maus gefangen ist (Spiel aktiv).
 // Menü-Eingaben (wasKeyPressed, Klicks, Text) gelten immer.
 class Input {
@@ -37,6 +47,29 @@ public:
     // In diesem Frame getippter Text (UTF-8, ohne Steuerzeichen)
     const std::string& typedText() const { return frameText_; }
 
+    // --- Touch (Handy) ---
+    // Finger dieses Frames. In Menüs tippt man wie mit der Maus (SDL macht aus dem ersten Finger Mausklicks); im Spiel
+    // wertet game/TouchControls sie aus und speist daraus Tasten, Blick und Klick ein (inject*)
+    const std::vector<Touch>& touches() const { return frameTouches_; }
+    bool                      touchUsed() const { return touchUsed_; } // je ein Finger gesehen (Handy, Tablet)
+
+    // Wie gedrückte bzw. losgelassene Tasten, Mausbewegung (in Mauszählern) und linke Maustaste – von TouchControls
+    void injectKey(int virtualKey, bool down) {
+        const int k = virtualKey & 0xFF;
+        if (down && !keys_[k]) framePressed_[k] = true;
+        keys_[k] = down;
+    }
+    void injectLook(float dx, float dy) {
+        if (!captured_) return;
+        frameDx_ += dx;
+        frameDy_ += dy;
+    }
+    void injectMouseButton(bool down) {
+        if (down && !mouseDown_) frameClicked_ = true;
+        if (!down && mouseDown_) frameReleased_ = true;
+        mouseDown_ = down;
+    }
+
     bool passes(int virtualKey) const {
         const int k = virtualKey & 0xFF;
         return !textMode_ || k == 0x0D || k == 0x1B || k == 0x08 || k == 0x11; // Enter, Esc, Rücktaste, Strg
@@ -57,6 +90,21 @@ public:
         pendingWheel_ = 0;
         frameText_.swap(pendingText_);
         pendingText_.clear();
+        // Finger: alle aktuellen (auch in diesem Frame abgehobene), danach Abgehobene entfernen und "neu" zurücksetzen
+        frameTouches_ = pendingTouches_;
+        std::erase_if(pendingTouches_, [](const Touch& t) { return t.ended; });
+        for (Touch& t : pendingTouches_) t.began = false;
+    }
+    void onFinger(uint64_t id, float x, float y, bool down, bool up) {
+        touchUsed_ = true;
+        for (Touch& t : pendingTouches_) {
+            if (t.id != id || t.ended) continue;
+            t.x = x;
+            t.y = y;
+            if (up) t.ended = true;
+            return;
+        }
+        if (down) pendingTouches_.push_back({id, x, y, true, up});
     }
     void onKey(int virtualKey, bool down) {
         keys_[virtualKey & 0xFF] = down;
@@ -128,4 +176,6 @@ private:
     bool        rightDown_ = false;
     float       pendingWheel_ = 0, frameWheel_ = 0;
     std::string pendingText_, frameText_;
+    std::vector<Touch> pendingTouches_, frameTouches_;
+    bool        touchUsed_ = false;
 };

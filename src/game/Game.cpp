@@ -336,6 +336,11 @@ int Game::run(const GameOptions& options) {
         Camera camera = menuCamera();
         torchFlames_.clear();
         lights_.clear();
+        // Handy: Stick und Knöpfe werden zu Tasten und Maus, bevor das Spiel die Eingaben liest
+        const bool touchPlaying = screen_ == Screen::Playing && window_.input().isMouseCaptured() &&
+                                  !character_.isOpen() && !chatOpen_ && !debugPanel_;
+        touch_.update(window_.input(), (float)window_.clientWidth(), (float)window_.clientHeight(), hudScale(),
+                      touchPlaying);
         switch (screen_) {
         case Screen::MainMenu:
             drawMainMenu();

@@ -75,6 +75,8 @@ void unpackAssets(const fs::path& gameDir) {
 void prepareAndroidApp() {
     // Nur quer (beide Richtungen): SDL setzt die Ausrichtung sonst nach dem Fenster selbst und überginge das Manifest
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    // Zurück-Geste/-Taste ans Spiel (wie Esc: Pause, Menü zurück) statt die App zu schließen
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
     const char* internal = SDL_GetAndroidInternalStoragePath(); // /data/user/0/<Paket>/files
     if (!internal) fatal("Android: kein App-Speicher ({})", SDL_GetError());
     const fs::path base(internal);

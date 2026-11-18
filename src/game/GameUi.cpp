@@ -1267,6 +1267,7 @@ void Game::drawHud(const Camera& camera) {
     if (ownDead()) drawDeathScreen(uiScale()); // großer Hinweis, wie ein Menü
 
     drawNotices(noticesBottom);
+    touch_.draw(o); // Handy: Stick und Knöpfe (nur im Spiel, wenn schon ein Finger den Schirm berührt hat)
     if (character_.blend() < 0.5f) // über den Meldungen
         drawChat(s, noticesBottom - (Overlay::lineHeight(s) + 6 * s) * (float)notices_.size() - 8 * s);
     if (buildMode_ && inGameView()) drawBuildHud(s);

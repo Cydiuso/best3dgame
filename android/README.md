@@ -1,7 +1,11 @@
 # best3dgame auf Android
 
 Das Spiel läuft auf Android-Handys mit Vulkan 1.3 und Android 13 oder neuer (getestet: Galaxy S24 Ultra, Adreno 750).
-Steuerung per Touch gibt es noch nicht: Tippen wirkt wie ein Mausklick, damit lassen sich die Menüs bedienen.
+
+Steuerung (src/game/TouchControls): links ein Stick, der unter dem Daumen entsteht (über den Ring hinaus = sprinten),
+rechts wischen = umsehen, Knöpfe Angriff (halten, dabei wischen dreht mit), Springen, Benutzen, oben Menü und Tasche.
+Zurück-Geste = Esc. In Menüs tippt man wie mit der Maus. Testen per adb, z. B. Stick nach vorn:
+`adb shell input swipe 300 1150 300 960 4000`.
 
 ## Bauen und starten
 
@@ -36,6 +40,7 @@ Voraussetzungen:
 
 ## Offen
 
-- Touch-Steuerung im Spiel (Laufen, Kamera, Angriff).
+- Touch: Schnellleiste antippen, Bauen/Verteidigung (B, V, N, G), Charakteransicht mit Ziehen und Rechtsklick
+  (Anlegen) – dort gibt es bisher nur Tippen als Linksklick.
 - App wechseln und zurück: Android nimmt dabei die Zeichenfläche weg; der Renderer legt Surface und Swapchain dann
   noch nicht neu an.

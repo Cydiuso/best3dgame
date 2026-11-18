@@ -24,6 +24,7 @@
 #include "rules/NpcAi.h"
 #include "effects/GrassTrail.h"
 #include "game/Player.h"
+#include "game/TouchControls.h"
 #include "game/PlayerInventory.h"
 #include "game/RemotePlayers.h"
 #include "effects/TreeEffects.h"
@@ -401,6 +402,7 @@ private:
     Player                 player_;
     PlayerInventory        inventory_;
     CharacterScreen        character_;
+    TouchControls          touch_; // Handy: Stick links, Kamera rechts, Knöpfe (wird zu Tasten und Maus)
     ModelViewer            viewer_;
     bool                   viewerGrass_ = true; // Gras im Modellbetrachter (aus: Füße und Schuhe frei sichtbar)
     RemotePlayers          remotes_;

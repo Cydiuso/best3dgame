@@ -31,7 +31,8 @@ int toVirtualKey(SDL_Keycode key) {
     case SDLK_RCTRL: return VK_CONTROL;
     case SDLK_LALT:
     case SDLK_RALT: return VK_MENU;
-    case SDLK_ESCAPE: return VK_ESCAPE;
+    case SDLK_ESCAPE:
+    case SDLK_AC_BACK: return VK_ESCAPE; // Android: Zurück-Taste bzw. -Geste wie Esc (Pause, Menü zurück)
     case SDLK_SPACE: return VK_SPACE;
     case SDLK_PAGEUP: return VK_PRIOR;
     case SDLK_PAGEDOWN: return VK_NEXT;
@@ -278,7 +279,23 @@ void Window::handleEvent(const void* e) {
     const SDL_Event& event = *static_cast<const SDL_Event*>(e);
     // Mauskoordinaten kommen in Fensterpunkten, das Spiel rechnet in Pixeln
     const float scale = SDL_GetWindowPixelDensity(window_);
+    // Aus Fingern erzeugte Mausereignisse (SDL_TOUCH_MOUSEID): im Menü tippt man damit wie mit der Maus, im Spiel
+    // (Maus gefangen) übernimmt die Touch-Steuerung die Finger selbst – sonst wäre jedes Antippen ein Axthieb
+    const bool touchMouse = (event.type == SDL_EVENT_MOUSE_MOTION && event.motion.which == SDL_TOUCH_MOUSEID) ||
+                            ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
+                             event.button.which == SDL_TOUCH_MOUSEID);
+    if (touchMouse && input_.isMouseCaptured()) return;
     switch (event.type) {
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_MOTION:
+    case SDL_EVENT_FINGER_UP: {
+        // x, y kommen als Anteil 0..1 des Fensters
+        int w = 0, h = 0;
+        SDL_GetWindowSizeInPixels(window_, &w, &h);
+        input_.onFinger((uint64_t)event.tfinger.fingerID, event.tfinger.x * (float)w, event.tfinger.y * (float)h,
+                        event.type == SDL_EVENT_FINGER_DOWN, event.type == SDL_EVENT_FINGER_UP);
+        break;
+    }
     case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
         closeRequested_ = true; // Fenster erst nach dem Renderer-Cleanup zerstören

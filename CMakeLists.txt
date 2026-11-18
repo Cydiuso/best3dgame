@@ -373,6 +373,8 @@ set(SOURCES
   src/ui/ItemIcons.h
   src/game/Player.cpp
   src/game/Player.h
+  src/game/TouchControls.cpp
+  src/game/TouchControls.h
   src/game/PlayerInventory.cpp
   src/game/PlayerInventory.h
   src/models/PlayerModel.cpp
