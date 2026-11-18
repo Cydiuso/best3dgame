@@ -94,9 +94,18 @@
 #include "game/Game.h"
 #include "world/WorldSettings.h"
 
-int main() {
+#ifdef __ANDROID__
+// Android: SDLActivity (Java) ruft SDL_main auf – SDL_main.h benennt main dahin um. Argumente kommen aus dem
+// Intent (android/java/.../B3dActivity.java)
+#include <SDL3/SDL_main.h>
+#include "platform/AndroidApp.h"
+#endif
+
+namespace {
+
+// args[0] ist der Programmname, danach die Optionen (oben beschrieben)
+int runGame(const std::vector<std::string>& args) {
     GameOptions options;
-    const std::vector<std::string> args = utf8Arguments();
     const int argc = (int)args.size();
     auto arg = [&](int i) { return i < argc ? args[i].c_str() : ""; };
     for (int i = 1; i < argc; ++i) {
@@ -263,3 +272,14 @@ int main() {
     Game game;
     return game.run(options);
 }
+
+} // namespace
+
+#ifdef __ANDROID__
+int main(int argc, char* argv[]) {
+    prepareAndroidApp(); // Ordner und Spieldateien im App-Speicher
+    return runGame(std::vector<std::string>(argv, argv + argc));
+}
+#else
+int main() { return runGame(utf8Arguments()); }
+#endif

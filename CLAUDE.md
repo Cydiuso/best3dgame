@@ -43,6 +43,7 @@ Code, Kommentare, Logs und Oberfläche sind **auf Deutsch**. Für Nutzer siehe [
 ```sh
 ./build.sh                 # Linux Release -> build/linux-Release/  (build.bat unter Windows)
 ./build.sh Debug           # mit Vulkan-Validation, falls installiert
+build-android.bat          # Android-APK bauen, aufs Handy installieren und starten (./build-android.sh; android/README.md)
 ```
 
 Automatische Tests gibt es nicht; geprüft wird mit dem Testmodus (läuft headless ohne Eingabe):

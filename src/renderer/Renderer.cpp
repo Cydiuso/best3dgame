@@ -566,8 +566,11 @@ void Renderer::drawFrame(const FrameData& frame) {
     r = vkQueuePresentKHR(ctx_.queue(), &present); // kann mit VSync blockieren
     waited += WaitClock::now() - presentStart;
     waitSeconds_ = std::chrono::duration<float>(waited).count();
-    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) swapchainDirty_ = true;
-    else if (r != VK_SUCCESS) VK_CHECK(r);
+    // SUBOPTIMAL heißt sonst: neu anlegen. Dreht das System das Bild ohnehin (Swapchain::rotatedByCompositor), kommt
+    // es bei jedem Bild – neu anlegen würde nichts ändern
+    const bool suboptimal = r == VK_SUBOPTIMAL_KHR && !swapchain_.rotatedByCompositor();
+    if (r == VK_ERROR_OUT_OF_DATE_KHR || suboptimal) swapchainDirty_ = true;
+    else if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) VK_CHECK(r);
 
     if (screenshotBuffer_.buffer) saveScreenshot();
 

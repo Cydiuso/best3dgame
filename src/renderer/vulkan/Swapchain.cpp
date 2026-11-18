@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "core/Log.h"
 #include "platform/Window.h"
 #include "renderer/vulkan/VkCheck.h"
 #include "renderer/vulkan/VulkanContext.h"
@@ -76,7 +77,23 @@ bool Swapchain::create() {
         ext.width  = std::clamp((uint32_t)std::max(0, window_->clientWidth()), caps.minImageExtent.width, caps.maxImageExtent.width);
         ext.height = std::clamp((uint32_t)std::max(0, window_->clientHeight()), caps.minImageExtent.height, caps.maxImageExtent.height);
     }
+    // Steht das Display gedreht zum Fenster (Android: Telefon hochkant gebaut, Spiel quer), meldet currentTransform
+    // eine Drehung um 90°/270°. Statt selbst gedreht zu zeichnen ("pre-rotation") zeichnen wir in Fensterlage und
+    // lassen das System drehen – einfacher, kostet etwas Leistung beim Anzeigen. Ob currentExtent dabei in Display- oder
+    // Fensterlage kommt, hängt vom Gerät ab: maßgeblich ist, wie das Fenster liegt (quer oder hochkant)
+    VkSurfaceTransformFlagBitsKHR transform = caps.currentTransform;
+    rotatedByCompositor_ = false;
+    if ((caps.currentTransform & (VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR)) &&
+        (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)) {
+        const bool windowWide = window_->clientWidth() > window_->clientHeight();
+        if ((ext.width > ext.height) != windowWide) std::swap(ext.width, ext.height);
+        transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+        rotatedByCompositor_ = true;
+    }
     if (ext.width == 0 || ext.height == 0) return false;
+    logInfo("Swapchain: {} x {} (Display meldet {} x {}, Drehung {:#x}, Fenster {} x {}){}", ext.width, ext.height,
+            caps.currentExtent.width, caps.currentExtent.height, (uint32_t)caps.currentTransform,
+            window_->clientWidth(), window_->clientHeight(), rotatedByCompositor_ ? ", vom System gedreht" : "");
 
     uint32_t imageCount = caps.minImageCount + 1;
     if (caps.maxImageCount > 0) imageCount = std::min(imageCount, caps.maxImageCount);
@@ -105,7 +122,7 @@ bool Swapchain::create() {
         .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
                       (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT),
         .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .preTransform = caps.currentTransform,
+        .preTransform = transform,
         .compositeAlpha = alpha,
         .presentMode = presentMode_, // Standard FIFO: VSync, immer verfügbar
         .clipped = VK_TRUE,

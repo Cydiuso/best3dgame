@@ -26,8 +26,11 @@ std::filesystem::path userConfigDir();
 // ~/.local/share
 std::filesystem::path userDataDir();
 
-// Ordner, in dem das laufende Programm liegt
+// Ordner, in dem das laufende Programm liegt (dort sucht das Spiel textures/, models/, sounds/)
 std::filesystem::path executableDir();
+// Stattdessen diesen Ordner melden – Android: das Programm ist eine Bibliothek in der App, die Spieldateien werden
+// beim Start aus der APK in den App-Speicher ausgepackt (main.cpp)
+void setExecutableDir(const std::filesystem::path& dir);
 
 // Heimatordner des Benutzers ($HOME bzw. %USERPROFILE%), leer wenn unbekannt
 std::filesystem::path homeDir();

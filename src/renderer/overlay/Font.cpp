@@ -3,9 +3,16 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#ifndef __ANDROID__
 #include <fontconfig/fontconfig.h>
+#endif
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_MULTIPLE_MASTERS_H
+#include <array>
+#include <filesystem>
+#include <span>
+#include <vector>
 #endif
 
 #include <algorithm>
@@ -89,8 +96,77 @@ private:
 
 #else
 // ---------------------------------------------------------------------------
-// Linux: fontconfig sucht die Schriftdatei, FreeType rastert (leichtes Hinting: scharf, aber formtreu)
+// Linux: fontconfig sucht die Schriftdatei, FreeType rastert (leichtes Hinting: scharf, aber formtreu).
+// Android: kein fontconfig – die Systemschriften liegen fest in /system/fonts (Roboto, Noto Serif)
 // ---------------------------------------------------------------------------
+namespace {
+struct FontFile {
+    std::string path;
+    int         index = 0;      // Schriftsammlungen (.ttc) enthalten mehrere
+    int         weight = 0;     // variable Schrift (z. B. Roboto ab Android 12) auf diese Stärke stellen, 0 = so lassen
+};
+
+#ifdef __ANDROID__
+FontFile findFontFile(FontStyle style) {
+    // Je Stil Kandidaten, bevorzugt zuerst; variable Schriften bekommen die Stärke über weight
+    struct Candidate { const char* file; int weight; };
+    static constexpr Candidate kRegular[] = {{"Roboto-Regular.ttf", 400}, {"RobotoStatic-Regular.ttf", 0},
+                                             {"DroidSans.ttf", 0}};
+    static constexpr Candidate kBold[] = {{"Roboto-Bold.ttf", 0}, {"RobotoStatic-Bold.ttf", 0},
+                                          {"Roboto-Regular.ttf", 700}, {"DroidSans-Bold.ttf", 0}};
+    static constexpr Candidate kTitle[] = {{"NotoSerif-Bold.ttf", 0}, {"NotoSerif-VF.ttf", 700},
+                                           {"NotoSerif-Regular.ttf", 0}, {"Roboto-Regular.ttf", 700}};
+    const std::span<const Candidate> list = style == FontStyle::Regular ? std::span<const Candidate>(kRegular)
+                                            : style == FontStyle::Bold  ? std::span<const Candidate>(kBold)
+                                                                        : std::span<const Candidate>(kTitle);
+    for (const Candidate& c : list) {
+        const std::string path = std::string("/system/fonts/") + c.file;
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(path, ec)) return {path, 0, c.weight};
+    }
+    return {};
+}
+#else
+FontFile findFontFile(FontStyle style) {
+    const char* pattern = style == FontStyle::Regular ? "sans-serif"
+                          : style == FontStyle::Bold  ? "sans-serif:bold"
+                                                      : "serif:bold";
+    FontFile found;
+    if (FcInit()) {
+        FcPattern* p = FcNameParse(reinterpret_cast<const FcChar8*>(pattern));
+        FcConfigSubstitute(nullptr, p, FcMatchPattern);
+        FcDefaultSubstitute(p);
+        FcResult result = FcResultNoMatch;
+        if (FcPattern* match = FcFontMatch(nullptr, p, &result)) {
+            FcChar8* path = nullptr;
+            if (FcPatternGetString(match, FC_FILE, 0, &path) == FcResultMatch && path)
+                found.path = reinterpret_cast<const char*>(path);
+            FcPatternGetInteger(match, FC_INDEX, 0, &found.index);
+            FcPatternDestroy(match);
+        }
+        FcPatternDestroy(p);
+    }
+    return found;
+}
+#endif
+
+// Variable Schrift auf eine Stärke (Achse "wght") stellen; andere Achsen bleiben beim Standard
+void setFontWeight(FT_Library library, FT_Face face, int weight) {
+    if (weight <= 0 || !FT_HAS_MULTIPLE_MASTERS(face)) return;
+    FT_MM_Var* mm = nullptr;
+    if (FT_Get_MM_Var(face, &mm) != 0) return;
+    std::vector<FT_Fixed> coords(mm->num_axis);
+    for (FT_UInt i = 0; i < mm->num_axis; ++i) {
+        const FT_Var_Axis& axis = mm->axis[i];
+        coords[i] = axis.tag == FT_MAKE_TAG('w', 'g', 'h', 't')
+                        ? std::clamp<FT_Fixed>((FT_Fixed)weight << 16, axis.minimum, axis.maximum)
+                        : axis.def;
+    }
+    FT_Set_Var_Design_Coordinates(face, mm->num_axis, coords.data());
+    FT_Done_MM_Var(library, mm);
+}
+} // namespace
+
 class FontAtlas::Rasterizer {
 public:
     Rasterizer() {
@@ -133,30 +209,14 @@ public:
 
 private:
     FT_Face openFace(FontStyle style) {
-        const char* pattern = style == FontStyle::Regular ? "sans-serif"
-                              : style == FontStyle::Bold  ? "sans-serif:bold"
-                                                          : "serif:bold";
-        std::string file;
-        int index = 0;
-        if (FcInit()) {
-            FcPattern* p = FcNameParse(reinterpret_cast<const FcChar8*>(pattern));
-            FcConfigSubstitute(nullptr, p, FcMatchPattern);
-            FcDefaultSubstitute(p);
-            FcResult result = FcResultNoMatch;
-            if (FcPattern* match = FcFontMatch(nullptr, p, &result)) {
-                FcChar8* path = nullptr;
-                if (FcPatternGetString(match, FC_FILE, 0, &path) == FcResultMatch && path)
-                    file = reinterpret_cast<const char*>(path);
-                FcPatternGetInteger(match, FC_INDEX, 0, &index); // Schriftsammlungen (.ttc) enthalten mehrere
-                FcPatternDestroy(match);
-            }
-            FcPatternDestroy(p);
-        }
-        if (file.empty()) fatal("Keine Schrift gefunden (fontconfig: {}).", pattern);
+        const FontFile file = findFontFile(style);
+        if (file.path.empty()) fatal("Keine Schrift gefunden (Stil {}).", (int)style);
         FT_Face face = nullptr;
-        if (FT_New_Face(library_, file.c_str(), index, &face) != 0) fatal("Schrift {} konnte nicht geladen werden.", file);
-        logInfo("Schrift ({}): {} {}", pattern, face->family_name ? face->family_name : "?",
-                face->style_name ? face->style_name : "");
+        if (FT_New_Face(library_, file.path.c_str(), file.index, &face) != 0)
+            fatal("Schrift {} konnte nicht geladen werden.", file.path);
+        setFontWeight(library_, face, file.weight);
+        logInfo("Schrift (Stil {}): {} {} ({})", (int)style, face->family_name ? face->family_name : "?",
+                face->style_name ? face->style_name : "", file.path);
         return face;
     }
 

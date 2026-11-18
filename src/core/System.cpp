@@ -19,6 +19,12 @@ extern char** environ;
 
 namespace fs = std::filesystem;
 
+namespace {
+fs::path executableDirOverride; // setExecutableDir; leer = wo das Programm liegt
+} // namespace
+
+void setExecutableDir(const fs::path& dir) { executableDirOverride = dir; }
+
 #ifdef _WIN32
 
 namespace {
@@ -55,6 +61,7 @@ fs::path userConfigDir() {
 fs::path userDataDir() { return userConfigDir(); }
 
 fs::path executableDir() {
+    if (!executableDirOverride.empty()) return executableDirOverride;
     std::wstring buffer(MAX_PATH, L'\0');
     for (;;) {
         DWORD n = GetModuleFileNameW(nullptr, buffer.data(), (DWORD)buffer.size());
@@ -218,6 +225,7 @@ fs::path userDataDir() {
 }
 
 fs::path executableDir() {
+    if (!executableDirOverride.empty()) return executableDirOverride;
     std::error_code ec;
     fs::path exe = fs::read_symlink("/proc/self/exe", ec);
     return ec ? fs::current_path(ec) : exe.parent_path();

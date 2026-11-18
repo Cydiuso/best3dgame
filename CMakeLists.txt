@@ -15,7 +15,27 @@ if(NOT Vulkan_GLSLC_EXECUTABLE)
   message(FATAL_ERROR "glslc nicht gefunden - ist das Vulkan SDK (Windows) bzw. shaderc (Linux) installiert?")
 endif()
 
-if(NOT WIN32)
+if(ANDROID)
+  # Android (android/, build-android.bat): Fenster, Ton und Touch über SDL3, Schrift über FreeType – dieselben
+  # Bibliotheken wie unter Linux, hier aus dem Quelltext gebaut (feste Versionen, beim ersten Konfigurieren geladen).
+  # Kein fontconfig: die Systemschriften liegen fest in /system/fonts (Font.cpp)
+  include(FetchContent)
+  set(SDL_SHARED ON CACHE BOOL "" FORCE)
+  set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+  set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(SDL3
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG        release-3.4.18
+    GIT_SHALLOW    TRUE)
+  foreach(feature ZLIB BZIP2 PNG HARFBUZZ BROTLI)
+    set(FT_DISABLE_${feature} ON CACHE BOOL "" FORCE)
+  endforeach()
+  FetchContent_Declare(freetype
+    GIT_REPOSITORY https://github.com/freetype/freetype.git
+    GIT_TAG        VER-2-14-3
+    GIT_SHALLOW    TRUE)
+  FetchContent_MakeAvailable(SDL3 freetype)
+elseif(NOT WIN32)
   # Fenster und Eingabe über SDL3 (X11/Wayland), Schrift über FreeType + fontconfig
   find_package(SDL3 REQUIRED CONFIG)
   find_package(Freetype REQUIRED)
@@ -211,6 +231,8 @@ apply_project_options(b3d_common)
 target_link_libraries(b3d_common PUBLIC Jolt)
 if(WIN32)
   target_link_libraries(b3d_common PUBLIC ws2_32 iphlpapi shell32)
+elseif(ANDROID)
+  target_link_libraries(b3d_common PUBLIC log) # core/Log schreibt ins Systemprotokoll (logcat)
 endif()
 
 # --- Server-Logik: im dedizierten Server und im Spiel ("Spiel hosten") ---
@@ -231,6 +253,7 @@ apply_project_options(b3d_server)
 target_link_libraries(b3d_server PUBLIC b3d_common Threads::Threads)
 
 # --- Dedizierter Server (Konsolenprogramm, keine GPU nötig) ---
+if(NOT ANDROID) # auf dem Handy nur das Spiel (es kann trotzdem selbst hosten)
 add_executable(best3dgame_server src/server/main.cpp)
 apply_project_options(best3dgame_server)
 target_link_libraries(best3dgame_server PRIVATE b3d_server)
@@ -238,6 +261,7 @@ target_link_libraries(best3dgame_server PRIVATE b3d_server)
 add_custom_command(TARGET best3dgame_server POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/tools/mcp/server.mjs
           $<TARGET_FILE_DIR:best3dgame_server>/mcp/server.mjs)
+endif()
 
 # --- Spiel ---
 set(SOURCES
@@ -402,8 +426,21 @@ target_link_libraries(b3d_client PUBLIC b3d_server Vulkan::Vulkan)
 if(WIN32)
   target_compile_definitions(b3d_client PUBLIC VK_USE_PLATFORM_WIN32_KHR)
   target_link_libraries(b3d_client PUBLIC ole32) # COM für WASAPI (Ton)
+elseif(ANDROID)
+  target_link_libraries(b3d_client PUBLIC SDL3::SDL3 freetype android log)
 else()
   target_link_libraries(b3d_client PUBLIC SDL3::SDL3 Freetype::Freetype Fontconfig::Fontconfig)
+endif()
+
+if(ANDROID)
+  # Auf Android ist das Spiel eine Bibliothek libmain.so: SDLActivity (Java) lädt sie und ruft SDL_main auf.
+  # Die APK baut das Ziel "apk" (android/BuildApk.cmake: javac, d8, aapt2, apksigner – ohne Gradle)
+  add_library(best3dgame SHARED src/main.cpp src/platform/AndroidApp.cpp src/platform/AndroidApp.h)
+  set_target_properties(best3dgame PROPERTIES OUTPUT_NAME main)
+  apply_project_options(best3dgame)
+  target_link_libraries(best3dgame PRIVATE b3d_client)
+  include(android/AndroidApk.cmake)
+  return() # Editor und Dateien neben dem Programm gibt es auf dem Handy nicht
 endif()
 
 add_executable(best3dgame src/main.cpp)

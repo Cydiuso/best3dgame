@@ -97,6 +97,11 @@ void Window::create(const char* title, int clientWidth, int clientHeight, const 
     // ersten Mal erscheint (KWin will das so; ein später angefordertes Vollbild landet auf dem Monitor, auf den KWin
     // das Fenster gesetzt hat – meist der mit der Maus)
     if (mode != DisplayMode::Windowed) SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, true);
+#ifdef __ANDROID__
+    // Handy: immer ganzer Bildschirm ohne Status- und Navigationsleiste (der Anzeigemodus bleibt "Fenster", damit
+    // checkFullscreen nichts nachzuholen versucht)
+    SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, true);
+#endif
     window_ = SDL_CreateWindowWithProperties(props);
     SDL_DestroyProperties(props);
     if (!window_) fatal("Fenster konnte nicht erzeugt werden: {}", SDL_GetError());
