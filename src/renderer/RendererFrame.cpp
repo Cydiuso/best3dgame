@@ -312,7 +312,10 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         if (drawn(kSkipTrees)) trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, frame.camera.position, treeMotions_);
         if (drawn(kSkipFarTrees)) trees_.recordFar(cmd);
     }
-    if (!studio && drawn(kSkipProps)) world_.recordProps(cmd);
+    if (!studio && drawn(kSkipProps)) {
+        const Frustum propFrustum(scene.viewProj);
+        world_.recordProps(cmd, &propFrustum);
+    }
     if (drawn(kSkipFigures)) {
         if (frame.dynamicObjects) world_.recordDynamicObjects(cmd);
         if (frame.toonObjects) world_.recordToonObjects(cmd);

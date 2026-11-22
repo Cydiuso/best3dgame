@@ -159,12 +159,17 @@ XDG_DATA_HOME=/tmp/ed $B/best3dgame --szene Testkarte --frames 60 --novsync --ca
 - Die Ausgabe nennt ms pro Frame (zweite Hälfte) und die GPU-Zeit (Zeitstempel) – vor/nach einer Änderung
   vergleichen. "GPU je Abschnitt" teilt sie auf (Schatten, Szene, Kopie, Wolken, ...; Zeitstempel nur zwischen
   Renderdurchgängen). --skip sky,trees,far,props,figures,grass,terrain,water,particles lässt Objektarten weg (Anteil
-  messen; gilt auch in den Shadow Maps – Abschnitt "Schatten"); "Echte Baeume im letzten Bild" nennt Anzahl und Dreiecke;
+  messen; gilt auch in den Shadow Maps – Abschnitt "Schatten"); "Echte Baeume im letzten Bild" nennt Anzahl und Dreiecke (auch Gelände-Knoten, Grasbüschel, Kleinkram);
   --fullscreen misst im randlosen Vollbild statt im 1280x720-Fenster; bei --render-scale 40 gegen 100 zeigt sich, ob etwas an Pixeln oder an Geometrie hängt. --shading 0|1:
   Shaderdetail einfach/voll (Spezialisierungskonstante kSimpleShading; Gelände mit eigenem kompaktem Pfad
   simpleTerrain – große Shader mit Arrays je Material werden auf Handy-GPUs ~5x langsamer; Bäume ab 120 m als Bild). Auf einer integrierten GPU ohne gespeicherte Grafikstufen (also auch in jedem Testlauf) wählt das Spiel
   sparsame Stufen (Game::chooseIntegratedGpuPreset: Shadow Maps niedrig, Spiegelung einfach, Wolken niedrig, ohne
   MSAA, Renderauflösung automatisch) – für Vergleiche mit anderen Rechnern die Stufen ausdrücklich angeben. Testläufe zeigen ein 1280x720-Fenster; dort begrenzt oft die CPU, für den Renderer zählt die GPU-Zeit.
+- Auf dem Handy messen: `adb shell am start -n org.best3dgame.spiel/.B3dActivity --es args "--frames 300 --novsync
+  --stop-npcs --time 13 --pos -16 37 --view 0 -5 --render-scale 100"`, Ergebnis mit `adb logcat -d -s best3dgame`
+  (Zeilen "GPU je Abschnitt", "Frames,"). Zwischen Läufen die App beenden und ~30 s warten (Drosselung).
+- Testläufe übernehmen die gespeicherten Grafikstufen des Nutzers (settings.txt) – für Vergleiche Shaderdetail,
+  Schatten und Renderauflösung immer ausdrücklich angeben (--shading, --shadows, --render-scale).
 - Optionslisten in Schleifen nicht als `$o` an das Spiel geben: das Bash-Werkzeug läuft unter zsh, dort wird nicht an
   Leerzeichen zerlegt ("--ssao 0" käme als ein unbekanntes Argument an) – solche Schleifen in `bash -c` schreiben.
 - **Gezielt testen nur reproduzierbar:** Soll etwas Bestimmtes geprüft werden (z. B. ein Grafikfehler an einer
@@ -340,6 +345,14 @@ src/renderer/  Renderer (2 Frames in Flight; aufgeteilt: Renderer.cpp Aufbau/Ein
                (FrameData::models, ein Draw je Modell, bis 250 m), Licht wie die Figuren (characterlight.glsl, model.frag),
                Schatten in allen drei Modi (feste BLAS je Modell in ShadowScene); ParticleRenderer:
                ein instanzierter Draw, vormultipliziertes Alpha, Nebel liest die Tiefe aus SceneCopy (Soft Particles)
+               Handy-GPUs (kachelbasiert, Adreno/Mali): discard schaltet das frühe Verwerfen ab, Verzweigungen je
+               Pixel werden oft "flach" gerechnet (beide Seiten immer), jedes Dreieck läuft zweimal durch den
+               Vertex-Shader, und das Gerät drosselt warm um ~20 % (Messläufe: Pause dazwischen, sonst driften sie).
+               Daher: Gelände-Knoten ganz unter 30 m mit einer Shader-Variante ohne Gebirgs-Zweig
+               (GraphicsPipelineDesc::shaderVariant = Spezialisierungskonstante 2, terrain.frag kTerrainZone); Kleinkram
+               beim Hochladen nach 32-m-Zellen sortiert und je Durchgang nur die Zellen im Sichtkegel gezeichnet
+               (WorldRenderer::recordProps); mit Shaderdetail "einfach" Gelände-Stufen mit halber Reichweite
+               (kSimpleLodRange) und volle Baumstufe nur bis 28 m (kSimpleLodDistance).
                TerrainRenderer: CDLOD-Quadtree bis zum Horizont, Höhen liest terrain.vert aus zwei Storage-Buffern
                (Set 2, shaders/terrain.glsl), Morphen gegen Risse; Normale je Pixel aus Normalen-Gittern. Kontakt ohne
                Bildraum-Verfahren: Stammfuß-Raster (TerrainData::trunkCells, trunkFootOcclusion) und Grasmaske dunkeln nur das
@@ -352,11 +365,15 @@ src/renderer/  Renderer (2 Frames in Flight; aufgeteilt: Renderer.cpp Aufbau/Ein
                textures/terrain/*.jpg neben dem Programm (Quelle assets/terrain, ambientCG CC0, siehe QUELLEN.txt; CMake
                kopiert sie), fehlende werden gebacken (terrainbake.frag); Textur-Arrays 1024² mit Mipmaps; terrain.frag
                legt fest, wo welches liegt (großräumige Farbe), die Kacheln liefern nur das Detail, Übergänge nach Höhe.
-               LeafAtlas: Blattmuster der Laubkarten (leafpattern.glsl, prozedural) einmal beim Start je Laubart in ein
-               Textur-Array gebacken (leafbake.frag, 4 x 1024² RGBA8 mit Mipmaps, Set 0 Binding 4; Kanten als Rampe wie
-               ein Abstandsfeld, daher auch nah scharf); leaves.frag, treeshadow.frag und der Schattenstrahl lesen nur
-               die Textur (das Muster je Pixel zu rechnen kostete auf einer Radeon 890M ~6 von 15 ms). Schattenwerfer
-               binden dafür Set 0 (casterLayout_). Ferne Baumstufe (ab 45 m): Äste mit halb so vielen Ringen, Zweige
+               PatternAtlas: Blattmuster der Laubkarten (leafpattern.glsl) und Halmmuster der Grasbüschel
+               (grasspattern.glsl), beide prozedural, einmal beim Start in Textur-Arrays gebacken (atlasbake.vert +
+               leafbake.frag: 4 Laubarten x 1024², Set 0 Binding 4; grassbake.frag: 4 Büschelarten x 8 Spielarten x
+               256², Binding 6; RGBA8 mit Mipmaps, Kanten als Rampe wie ein Abstandsfeld, daher auch nah scharf);
+               leaves.frag, treeshadow.frag, treedepth.frag, grass.frag und der Schattenstrahl lesen nur die Textur
+               (das Muster je Pixel zu rechnen kostete auf einer Radeon 890M ~6 von 15 ms). Schattenwerfer binden dafür
+               Set 0 (casterLayout_). Bäume im Bild ohne MSAA mit Tiefen-Vorabdurchgang (treedepth.frag schreibt nur
+               Tiefe, danach Laub und Rinde mit Tiefentest "gleich" und ohne discard: GraphicsPipelineDesc::depthEqual,
+               kAfterPrepass; --prepass 0 schaltet ihn zum Messen ab). Ferne Baumstufe (ab 45 m): Äste mit halb so vielen Ringen, Zweige
                der Fichte ganz weg (Skeleton::farTwigRadius). Im Bild werden die Bäume von vorn nach hinten gezeichnet
                (nahe Kronen verdecken die dahinter schon beim Tiefentest).
                NoiseLattice: Zufallswerte des Wertrauschens als Textur (2048² R8, Set 0 Binding 5); latticeNoise() /

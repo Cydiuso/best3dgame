@@ -46,14 +46,14 @@ endif()
 set(SHADERS
   sky.vert     sky.frag
   terrainbake.vert  terrainbake.frag
-  leafbake.vert  leafbake.frag
+  atlasbake.vert  leafbake.frag  grassbake.frag
   world.vert   props.vert   terrain.vert   terrain.frag   water.vert   water.frag   character.frag   toon.vert   toon.frag
   model.vert   model.frag
   waterfall.vert   waterfall.frag
   tree.vert    bark.frag      leaves.frag   treefar.vert   treefar.frag
   grass.vert   grass.frag
   hud.vert     hud.frag
-  treeshadow.frag  treefarshadow.vert  treefarshadow.frag
+  treeshadow.frag  treefarshadow.vert  treefarshadow.frag  treedepth.frag
   particle.vert  particle.frag
   clouds.vert    clouds.frag    cloudresolve.frag    cloudcomposite.frag
   lightshafts.frag    lightshaftmask.frag lightshaftblur.frag lightshaftcomposite.frag
@@ -71,6 +71,7 @@ set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/common.glsl
   ${CMAKE_SOURCE_DIR}/shaders/tree.glsl
   ${CMAKE_SOURCE_DIR}/shaders/leafpattern.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/grasspattern.glsl
   ${CMAKE_SOURCE_DIR}/shaders/shadow.glsl
   ${CMAKE_SOURCE_DIR}/shaders/characterlight.glsl
   ${CMAKE_SOURCE_DIR}/shaders/particle.glsl
@@ -292,8 +293,8 @@ set(SOURCES
   src/renderer/passes/GrassRenderer.cpp
   src/renderer/passes/TerrainRenderer.cpp
   src/renderer/passes/TerrainTextures.cpp
-  src/renderer/passes/LeafAtlas.cpp
-  src/renderer/passes/LeafAtlas.h
+  src/renderer/passes/PatternAtlas.cpp
+  src/renderer/passes/PatternAtlas.h
   src/renderer/passes/NoiseLattice.cpp
   src/renderer/passes/NoiseLattice.h
   src/renderer/image/ImageFile.cpp

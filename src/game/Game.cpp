@@ -191,6 +191,7 @@ int Game::run(const GameOptions& options) {
                              .clouds = cloudQuality_, .shafts = shafts_, .bloom = bloom_,
                              .ambientOcclusion = ambientOcclusion_, .colorGrading = colorGrading_,
                              .renderScale = renderScale_, .simpleShading = simpleShading_,
+                             .depthPrepass = options.prepass,
                              .vsync = options.vsync && vsync_});
     if (!options.drawSkip.empty()) renderer_.setDrawSkip(options.drawSkip);
     postView_ = std::clamp(options.postView, 0, 2);

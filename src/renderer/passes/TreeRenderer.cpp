@@ -25,6 +25,9 @@ const uint32_t kVertCasterSpv[] = {
 const uint32_t kShadowFragSpv[] = {
 #include "treeshadow.frag.inc"
 };
+const uint32_t kDepthFragSpv[] = {
+#include "treedepth.frag.inc"
+};
 const uint32_t kBarkFragSpv[] = {
 #include "bark.frag.inc"
 };
@@ -102,6 +105,7 @@ void TreeRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout
     // Grenze echter Baum -> Bild nach dem Shaderdetail (treefar.vert liest kSimpleShading und passt dazu)
     farStart_ = target.simpleShading ? kSimpleFarStart : kFarStart;
     farEnd_ = target.simpleShading ? kSimpleMaxDistance : kMaxDistance;
+    lodDistance_ = target.simpleShading ? kSimpleLodDistance : kLodDistance;
     GraphicsPipelineDesc desc{
         .vertexSpirv = shaderFor(target.shadows, kVertSpv, kVertSmSpv, kVertRtSpv),
         .fragmentSpirv = shaderFor(target.shadows, kBarkFragSpv, kBarkFragSmSpv, kBarkFragRtSpv),
@@ -116,6 +120,24 @@ void TreeRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout
     desc.fragmentSpirv = shaderFor(target.shadows, kLeavesFragSpv, kLeavesFragSmSpv, kLeavesFragRtSpv);
     desc.alphaToCoverage = true;
     leafPipeline_ = createGraphicsPipeline(device, desc);
+
+    // Ohne MSAA: Tiefe vorab, dann Farbe bei gleicher Tiefe (derselbe Vertex-Shader: gleiche Tiefe, tree.vert
+    // "invariant")
+    if (target.depthPrepass && target.samples == VK_SAMPLE_COUNT_1_BIT) {
+        desc.alphaToCoverage = false;
+        desc.depthWrite = false;
+        desc.depthEqual = true;
+        desc.shaderVariant = 1; // kAfterPrepass
+        leafAfterPipeline_ = createGraphicsPipeline(device, desc);
+        desc.fragmentSpirv = shaderFor(target.shadows, kBarkFragSpv, kBarkFragSmSpv, kBarkFragRtSpv);
+        barkAfterPipeline_ = createGraphicsPipeline(device, desc);
+        desc.fragmentSpirv = kDepthFragSpv;
+        desc.depthWrite = true;
+        desc.depthEqual = false;
+        desc.colorWrite = false;
+        desc.shaderVariant = 0;
+        depthPipeline_ = createGraphicsPipeline(device, desc);
+    }
 
     // Ferne Bäume: Instanzen fest (alle Bäume), dazu je Frame ein Byte je Baum (ausblenden)
     farPipeline_ = createGraphicsPipeline(device, {
@@ -162,6 +184,10 @@ void TreeRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layou
 void TreeRenderer::destroyPipelines(VkDevice device) {
     vkDestroyPipeline(device, barkPipeline_, nullptr);
     vkDestroyPipeline(device, leafPipeline_, nullptr);
+    for (VkPipeline* p : {&depthPipeline_, &barkAfterPipeline_, &leafAfterPipeline_}) {
+        vkDestroyPipeline(device, *p, nullptr);
+        *p = VK_NULL_HANDLE;
+    }
     vkDestroyPipeline(device, barkShadowPipeline_, nullptr);
     vkDestroyPipeline(device, leafShadowPipeline_, nullptr);
     vkDestroyPipeline(device, farPipeline_, nullptr);
@@ -301,7 +327,7 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
         const float farFade = imaged && !motion ? 1.0f - smoothstep(farStart_, farEnd_, dist) : 1.0f;
         if (farFade <= 0.0f) return;
 
-        float share = 1.0f - std::clamp((dist - (kLodDistance - kLodBand * 0.5f)) / kLodBand, 0.0f, 1.0f);
+        float share = 1.0f - std::clamp((dist - (lodDistance_ - kLodBand * 0.5f)) / kLodBand, 0.0f, 1.0f);
         // Probe: ohne Überblenden (lodKeep wählt per Pixelmuster) – in der niedrig aufgelösten Würfelseite würde das
         // Muster zu Blöcken, die das Wasser vergrößert spiegelt. Die Probe steht still, ein harter Wechsel fällt nicht auf
         if (pass == TreePass::Probe) share = share >= 0.5f ? 1.0f : 0.0f;
@@ -374,11 +400,15 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
     vkCmdBindIndexBuffer(cmd, mesh_.indexBuffer.buffer, 0, VK_INDEX_TYPE_UINT32);
 
     // Erst Laub, dann Rinde: Äste hinter Blättern fallen so schon beim Tiefentest weg (vor dem teuren
-    // Fragment-Shader mit Schattenstrahl)
-    for (int step = 1; step >= 0; --step) { // 1 = Laub, 0 = Rinde
-        const bool bark = step == 0;
-        VkPipeline pipeline = shadow ? (bark ? barkShadowPipeline_ : leafShadowPipeline_)
-                                     : (bark ? barkPipeline_ : leafPipeline_);
+    // Fragment-Shader mit Schattenstrahl). Im Bild ohne MSAA davor beides nur in die Tiefe (Schritte 3 und 2), die
+    // Farbe danach nur noch bei gleicher Tiefe
+    const bool prepass = !shadow && depthPipeline_ != VK_NULL_HANDLE;
+    for (int step = prepass ? 3 : 1; step >= 0; --step) { // ungerade = Laub, gerade = Rinde
+        const bool bark = step % 2 == 0;
+        VkPipeline pipeline = shadow     ? (bark ? barkShadowPipeline_ : leafShadowPipeline_)
+                              : step >= 2 ? depthPipeline_
+                              : prepass   ? (bark ? barkAfterPipeline_ : leafAfterPipeline_)
+                                          : (bark ? barkPipeline_ : leafPipeline_);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         // Erst die nahe Detailstufe aller Modelle, dann die ferne (ebenfalls: vorn zuerst)
         for (int lod = 0; lod < kTreeLodCount; ++lod)
@@ -400,9 +430,10 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
             }
             if (count && range && range->indexCount) {
                 vkCmdDrawIndexed(cmd, range->indexCount, count, range->firstIndex, range->vertexOffset, first);
-                if (pass == TreePass::Main) triangles_ += (int)(range->indexCount / 3 * count);
+                if (pass == TreePass::Main && step < 2) triangles_ += (int)(range->indexCount / 3 * count);
             }
-            if (bark && part != kStumpOnly && part != kTrunk && pass == TreePass::Main) drawn_[lod] += (int)count;
+            if (bark && step < 2 && part != kStumpOnly && part != kTrunk && pass == TreePass::Main)
+                drawn_[lod] += (int)count;
         }
     }
 }

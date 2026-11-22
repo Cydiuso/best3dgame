@@ -74,6 +74,7 @@ struct GameOptions {
     int         shafts = -1;       // --shafts 0|1|2: Lichtstrahlen aus/einfach/hoch statt der gespeicherten
     bool        fullscreen = false; // --fullscreen: Testlauf im randlosen Vollbild (Leistung in Bildschirmauflösung)
     std::string drawSkip;          // --skip sky,trees,...: Objektarten nicht zeichnen (GPU-Anteil messen, Renderer)
+    int         prepass = -1;      // --prepass 0|1: Tiefen-Vorabdurchgang fürs Laub aus/an (Messen; sonst an)
     int         shading = -1;      // --shading 0|1: Shaderdetail einfach/voll statt des gespeicherten
     int         renderScale = -1;  // --render-scale PROZENT: Renderauflösung 40..100, 0 = automatisch (-1 = gespeicherte)
     int         bloom = -1;        // --bloom 0|1: Bloom aus/an statt der gespeicherten Einstellung

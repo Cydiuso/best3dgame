@@ -112,8 +112,10 @@ void GrassRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
 
     // Benachbarte sichtbare Chunks liegen im Buffer hintereinander -> zu einem Draw zusammenfassen
     uint32_t runFirst = 0, runCount = 0;
+    lastTufts_ = 0;
     auto flush = [&] {
         if (runCount) vkCmdDraw(cmd, kVerticesPerTuft, runCount, 0, runFirst);
+        lastTufts_ += (int)runCount;
         runCount = 0;
     };
 

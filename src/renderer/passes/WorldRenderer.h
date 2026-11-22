@@ -56,9 +56,14 @@ public:
     void recordToonObjects(VkCommandBuffer cmd, bool shadow = false) const;
 
     // Kleinkram der Landschaft (Steine, Farne, Äste, Schilf; PropModels.cpp): ein festes Mesh, beim Laden einmal
-    // hochgeladen (wartet auf die GPU), in einem Draw gezeichnet; Pflanzen schwingen im Wind (props.vert)
+    // hochgeladen (wartet auf die GPU); Pflanzen schwingen im Wind (props.vert). Die Dreiecke werden beim Hochladen
+    // nach Zellen (kPropCell) sortiert, gezeichnet werden nur die Zellen im Sichtkegel frustum (nullptr = alle) –
+    // sonst ginge das ganze Mesh durch jeden Durchgang, auch hinter der Kamera und in jede Schattenkaskade
+    // (Handy-GPUs verarbeiten jedes Dreieck zweimal: dort der größte unnötige Posten)
+    static constexpr float kPropCell = 32.0f; // m
     void uploadProps(const VulkanContext& ctx, const MeshData& mesh);
-    void recordProps(VkCommandBuffer cmd, bool shadow = false) const; // Kleinkram und Bauteile
+    int  propTriangles() const { return propTriangles_; } // zuletzt im Hauptbild gezeichnet
+    void recordProps(VkCommandBuffer cmd, const Frustum* frustum, bool shadow = false); // Kleinkram und Bauteile
     // Bauteile der Verteidigung (models/BuildingModels.h): wie der Kleinkram, aber bei jeder Änderung neu (wartet auf
     // die GPU – Bauen ist selten genug)
     void uploadBuildings(const VulkanContext& ctx, const MeshData& mesh);
@@ -77,6 +82,12 @@ private:
     GpuMesh water_;
     GpuMesh waterfalls_;
     GpuMesh props_;
+    struct PropCell { // Indexbereich der Dreiecke einer Zelle und ihr Quader (m, mit Rand für den Wind)
+        uint32_t firstIndex = 0, indexCount = 0;
+        Vec3     lo, hi;
+    };
+    std::vector<PropCell> propCells_;
+    int                   propTriangles_ = 0;
     GpuMesh buildings_;
     std::vector<WaterSurface> surfaces_; // je Gewässer Kugel und Spiegel
 

@@ -35,7 +35,7 @@
 #include "renderer/lighting/SceneCopy.h"
 #include "renderer/lighting/ShadowScene.h"
 #include "renderer/lighting/GrassContact.h"
-#include "renderer/passes/LeafAtlas.h"
+#include "renderer/passes/PatternAtlas.h"
 #include "renderer/passes/NoiseLattice.h"
 #include "renderer/lighting/TerrainShadow.h"
 #include "renderer/passes/SkyRenderer.h"
@@ -110,6 +110,7 @@ struct RendererSettings {
     bool colorGrading = true;     // Farbabstimmung aus der 3D-Tabelle (ColorGrading.h)
     int  renderScale = 100;       // Renderauflösung: Prozent der Fenstergröße (kMinRenderScale..100, 0 = automatisch)
     bool simpleShading = false;   // Shaderdetail "einfach" (TargetFormat::simpleShading): schwache GPUs, Handy
+    int  depthPrepass = -1;       // Tiefen-Vorabdurchgang fürs Laub (TargetFormat::depthPrepass): 0 = aus (Messen), sonst an
     bool vsync = true;      // false: Bildrate nicht an den Monitor binden (Messen)
 };
 
@@ -258,7 +259,8 @@ public:
     // GPU-Zeit je Abschnitt des Frames (Shadow Maps, Szene, Wolken, ...), gemittelt seit resetGpuSections:
     // "Name ms · Name ms ..." – Testläufe geben sie am Ende aus (Leistung auf schwachen GPUs untersuchen)
     std::string gpuSectionReport() const;
-    // Echte Bäume im Hauptbild des letzten Frames: "N nah, M fern, D Dreiecke" (Testläufe: Geometrielast abschätzen)
+    // Geometrie im Hauptbild des letzten Frames: echte Bäume "N nah, M fern, D Dreiecke", dazu Gelände, Gras und
+    // Kleinkram (Testläufe: Geometrielast abschätzen)
     std::string treeReport() const;
     void        resetGpuSections();
     // Testwerkzeug (--skip): diese Objektarten im Hauptbild nicht zeichnen, um ihren Anteil an der GPU-Zeit zu messen.
@@ -378,7 +380,8 @@ private:
     TerrainShadow    terrainShadow_;                // Schatten der Berge (alle Schattenmodi außer "aus")
     GrassContact     grassContact_;                 // Kontaktschatten der Grasbüschel auf dem Boden
     NoiseLattice     noiseLattice_;                 // Zufallswerte des Wertrauschens als Textur (Set 0, Binding 5)
-    LeafAtlas        leafAtlas_;                    // gebackenes Blattmuster der Laubkarten (Set 0, Binding 4)
+    PatternAtlas     leafAtlas_;                    // gebackenes Blattmuster der Laubkarten (Set 0, Binding 4)
+    PatternAtlas     grassAtlas_;                   // gebackenes Halmmuster der Grasbüschel (Set 0, Binding 6)
     ShadowMode       shadowMode_ = ShadowMode::Off;
     uint32_t         shadowFrame_ = 0;              // ferne Kaskade nur jedes zweite Frame
     bool             shadowMapsFresh_ = true;       // alle Kaskaden neu zeichnen (neuer Modus, neue Welt)
@@ -432,6 +435,7 @@ private:
     int              sceneSettle_ = 0;
     int              renderScale_ = 100;     // Prozent oder kAutoRenderScale (setRenderScale)
     bool             simpleShading_ = false; // setSimpleShading
+    bool             depthPrepass_ = false;  // TargetFormat::depthPrepass (RendererSettings)
     float            renderScaleFactor() const; // gültiger Anteil 0,5..1 je Kante
     VkRect2D         sceneArea() const;      // sceneRect_ im Swapchain-Bild (ganz, wenn keins gesetzt)
     VkExtent2D       sceneTargetSize() const; // Größe der Szenen-Ziele: sceneArea mal Renderauflösung

@@ -3,7 +3,7 @@
 //
 // Das Muster selbst (einzelne Blätter, Nadelzweige, Nadelbüschel) ist prozedural, wird aber nur einmal beim Start
 // gerechnet: leafbake.frag (-> LEAF_BAKE) backt es je Laubart in eine Ebene des Laub-Atlas
-// (src/renderer/passes/LeafAtlas.h, Set 0 Binding 4). Im Bild und in den Shadow Maps liest leafPattern() nur noch
+// (src/renderer/passes/PatternAtlas.h, Set 0 Binding 4). Im Bild und in den Shadow Maps liest leafPattern() nur noch
 // diese Textur – das Muster je Pixel auszurechnen (drei Blattlagen mit je zwei Zufallswerten, und das für jede der
 // vielen übereinanderliegenden Karten) kostete auf integrierten GPUs fast die Hälfte der Frame-Zeit.
 // Damit die Blattkanten auch aus der Nähe scharf bleiben, steht im Atlas keine fertige Kante, sondern eine Rampe von
@@ -11,7 +11,7 @@
 #ifndef LEAFPATTERN_GLSL
 #define LEAFPATTERN_GLSL
 
-// Muss zu LeafAtlas::kSize passen: Texel in Kartenkoordinaten (die Karte läuft von -1 bis 1)
+// Muss zu PatternAtlas::kLeafSize passen: Texel in Kartenkoordinaten (die Karte läuft von -1 bis 1)
 const float kLeafTexelUv = 2.0 / 1024.0;
 // Breite der Kanten-Rampe im Atlas (6 Texel): klein genug, dass beim Backen noch keine Laubart in ihr fernes Muster
 // übergeht (leafFar), breit genug für glatte Kanten bei starker Vergrößerung

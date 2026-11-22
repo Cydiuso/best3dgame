@@ -1,5 +1,6 @@
 #include "renderer/passes/WorldRenderer.h"
 
+#include <cmath>
 #include <algorithm>
 #include <span>
 
@@ -195,13 +196,73 @@ void WorldRenderer::uploadWaterfalls(const VulkanContext& ctx, const MeshData& m
 void WorldRenderer::uploadProps(const VulkanContext& ctx, const MeshData& mesh) {
     vkDeviceWaitIdle(ctx.device());
     destroyMesh(ctx.device(), props_);
-    if (!mesh.indices.empty()) props_ = uploadMesh(ctx, mesh);
+    propCells_.clear();
+    if (mesh.indices.empty()) return;
+
+    // Dreiecke nach Zellen sortieren (nach ihrem Schwerpunkt): je Zelle ein zusammenhängender Indexbereich
+    const size_t triangles = mesh.indices.size() / 3;
+    const auto cellOf = [&](size_t t) {
+        const Vec3 c = (mesh.vertices[mesh.indices[t * 3]].position + mesh.vertices[mesh.indices[t * 3 + 1]].position +
+                        mesh.vertices[mesh.indices[t * 3 + 2]].position) * (1.0f / 3.0f);
+        return std::pair((int32_t)std::floor(c.z / kPropCell), (int32_t)std::floor(c.x / kPropCell));
+    };
+    std::vector<uint32_t> order(triangles);
+    std::vector<std::pair<int32_t, int32_t>> cells(triangles);
+    for (size_t t = 0; t < triangles; ++t) {
+        order[t] = (uint32_t)t;
+        cells[t] = cellOf(t);
+    }
+    std::stable_sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return cells[a] < cells[b]; });
+
+    MeshData sorted;
+    sorted.vertices = mesh.vertices;
+    sorted.indices.reserve(mesh.indices.size());
+    for (size_t k = 0; k < triangles; ++k) {
+        const uint32_t t = order[k];
+        if (k == 0 || cells[t] != cells[order[k - 1]])
+            propCells_.push_back({(uint32_t)sorted.indices.size(), 0, Vec3{1e9f, 1e9f, 1e9f}, Vec3{-1e9f, -1e9f, -1e9f}});
+        PropCell& cell = propCells_.back();
+        for (int v = 0; v < 3; ++v) {
+            const uint32_t index = mesh.indices[(size_t)t * 3 + v];
+            const Vec3& p = mesh.vertices[index].position;
+            cell.lo = Vec3{std::min(cell.lo.x, p.x), std::min(cell.lo.y, p.y), std::min(cell.lo.z, p.z)};
+            cell.hi = Vec3{std::max(cell.hi.x, p.x), std::max(cell.hi.y, p.y), std::max(cell.hi.z, p.z)};
+            sorted.indices.push_back(index);
+        }
+        cell.indexCount += 3;
+    }
+    // Rand: Pflanzen schwingen im Wind über ihre Ruhelage hinaus (props.vert)
+    for (PropCell& cell : propCells_) {
+        cell.lo = cell.lo - Vec3{1.0f, 1.0f, 1.0f};
+        cell.hi = cell.hi + Vec3{1.0f, 1.0f, 1.0f};
+    }
+    props_ = uploadMesh(ctx, sorted);
 }
 
-void WorldRenderer::recordProps(VkCommandBuffer cmd, bool shadow) const {
+void WorldRenderer::recordProps(VkCommandBuffer cmd, const Frustum* frustum, bool shadow) {
     if (props_.indexCount == 0 && buildings_.indexCount == 0) return;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow ? propsShadowPipeline_ : propsPipeline_);
-    drawMesh(cmd, props_);
+    if (props_.indexCount > 0) {
+        const VkDeviceSize offset = 0;
+        vkCmdBindVertexBuffers(cmd, 0, 1, &props_.vertexBuffer.buffer, &offset);
+        vkCmdBindIndexBuffer(cmd, props_.indexBuffer.buffer, 0, VK_INDEX_TYPE_UINT32);
+        // Sichtbare Zellen; im Puffer benachbarte zu einem Draw zusammenfassen
+        uint32_t runFirst = 0, runCount = 0, drawn = 0;
+        for (const PropCell& cell : propCells_) {
+            const bool visible = !frustum || frustum->boxVisible(cell.lo, cell.hi);
+            if (visible && runCount > 0 && runFirst + runCount == cell.firstIndex) {
+                runCount += cell.indexCount;
+                continue;
+            }
+            if (runCount > 0) vkCmdDrawIndexed(cmd, runCount, 1, runFirst, 0, 0);
+            drawn += runCount;
+            runFirst = cell.firstIndex;
+            runCount = visible ? cell.indexCount : 0;
+        }
+        if (runCount > 0) vkCmdDrawIndexed(cmd, runCount, 1, runFirst, 0, 0);
+        drawn += runCount;
+        if (!shadow) propTriangles_ = (int)(drawn / 3);
+    }
     drawMesh(cmd, buildings_);
 }
 

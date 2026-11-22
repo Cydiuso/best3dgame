@@ -60,6 +60,7 @@
 //   --reflections 0|1|2   Wasserspiegelung für diesen Start: aus, einfach (nur Probe), hoch (SSR + Probe)
 //   --cloud-quality 0|1|2 Detailstufe der Wolken für diesen Start: niedrig, mittel, hoch
 //   --shafts 0|1|2        Lichtstrahlen für diesen Start: aus, einfach (Bildraum), hoch (+ volumetrisch)
+//   --prepass 0|1         Tiefen-Vorabdurchgang fürs Laub aus/an (zum Messen; sonst an)
 //   --shading 0|1         Shaderdetail für diesen Start: einfach (schwache GPUs, Handy), voll
 //   --skip A,B,...      diese Objektarten nicht zeichnen, um ihren Anteil an der GPU-Zeit zu messen: sky, trees,
 //                         far, props, figures, grass, terrain, water, particles (Ausgabe "GPU je Abschnitt")
@@ -250,6 +251,8 @@ int runGame(const std::vector<std::string>& args) {
             options.clouds = (float)atof(arg(++i));
         } else if (strcmp(a, "--shafts") == 0) {
             options.shafts = atoi(arg(++i));
+        } else if (strcmp(a, "--prepass") == 0) {
+            options.prepass = atoi(arg(++i));
         } else if (strcmp(a, "--shading") == 0) {
             options.shading = atoi(arg(++i));
         } else if (strcmp(a, "--fullscreen") == 0) {

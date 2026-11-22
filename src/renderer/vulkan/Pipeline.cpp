@@ -43,15 +43,18 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
     VkShaderModule frag = hasFragment ? createShaderModule(device, desc.fragmentSpirv) : VK_NULL_HANDLE;
 
     // Spezialisierungskonstanten (Shader, die eine nicht deklarieren, ignorieren sie):
-    // 0 = Alpha-to-Coverage aktiv (nur Fragment-Shader), 1 = einfache Schattierung (TargetFormat::simpleShading)
-    const VkBool32 specValues[2] = {desc.alphaToCoverage && desc.target.samples != VK_SAMPLE_COUNT_1_BIT,
-                                    desc.target.simpleShading};
-    const VkSpecializationMapEntry specEntries[2] = {
+    // 0 = Alpha-to-Coverage aktiv (nur Fragment-Shader), 1 = einfache Schattierung (TargetFormat::simpleShading),
+    // 2 = Variante des Fragment-Shaders (GraphicsPipelineDesc::shaderVariant; VkBool32 und int32_t sind gleich groß)
+    static_assert(sizeof(VkBool32) == sizeof(int32_t));
+    const VkBool32 specValues[3] = {desc.alphaToCoverage && desc.target.samples != VK_SAMPLE_COUNT_1_BIT,
+                                    desc.target.simpleShading, (VkBool32)desc.shaderVariant};
+    const VkSpecializationMapEntry specEntries[3] = {
         {.constantID = 0, .offset = 0, .size = sizeof(VkBool32)},
         {.constantID = 1, .offset = sizeof(VkBool32), .size = sizeof(VkBool32)},
+        {.constantID = 2, .offset = 2 * sizeof(VkBool32), .size = sizeof(int32_t)},
     };
     const VkSpecializationInfo fragmentSpec{
-        .mapEntryCount = 2,
+        .mapEntryCount = 3,
         .pMapEntries = specEntries,
         .dataSize = sizeof specValues,
         .pData = specValues,
@@ -114,12 +117,14 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
         .depthWriteEnable = desc.depthWrite ? VK_TRUE : VK_FALSE,
         // Kamera-Bilder: umgekehrte Tiefe (perspectiveVk, 1 = nah), also gewinnt der größere Wert. Reine
         // Tiefen-Ziele sind die Shadow Maps mit normaler Orthoprojektion (0 = zur Sonne hin): dort der kleinere.
-        .depthCompareOp = desc.target.color == VK_FORMAT_UNDEFINED ? VK_COMPARE_OP_LESS_OR_EQUAL
-                                                                   : VK_COMPARE_OP_GREATER_OR_EQUAL,
+        .depthCompareOp = desc.depthEqual                            ? VK_COMPARE_OP_EQUAL
+                          : desc.target.color == VK_FORMAT_UNDEFINED ? VK_COMPARE_OP_LESS_OR_EQUAL
+                                                                     : VK_COMPARE_OP_GREATER_OR_EQUAL,
     };
 
-    const VkColorComponentFlags rgba =
-        VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    const VkColorComponentFlags rgba = desc.colorWrite ? VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                                             VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT
+                                                       : VkColorComponentFlags(0);
     const VkPipelineColorBlendAttachmentState blend =
         desc.alphaBlend ? VkPipelineColorBlendAttachmentState{
                               .blendEnable = VK_TRUE,

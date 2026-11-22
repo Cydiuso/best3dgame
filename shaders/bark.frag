@@ -17,6 +17,9 @@ layout(location = 4) in float vSun; // von tree.vert, für Rinde immer 1
 
 layout(location = 0) out vec4 outColor;
 
+// 1: nach dem Tiefen-Vorabdurchgang (treedepth.frag): nichts mehr verwerfen, siehe leaves.frag
+layout(constant_id = 2) const int kAfterPrepass = 0;
+
 const int kBarkOak = 0;
 const int kBarkBirch = 1;
 const int kBarkPine = 2;
@@ -48,7 +51,7 @@ float periodicNoise(vec2 p, float period) {
 }
 
 void main() {
-    if (!lodKeep(vInstance)) discard;
+    if (kAfterPrepass == 0 && !lodKeep(vInstance)) discard;
 
     int kind = int(floor(vColor.b * 0.5));
     float exposure = clamp(vColor.b - 2.0 * float(kind), 0.0, 1.0);

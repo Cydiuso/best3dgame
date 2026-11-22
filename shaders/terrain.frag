@@ -165,6 +165,11 @@ float grassContact(vec3 p, float dist) {
     return min(textureLod(uGrassContact, uv, 0.0).r, 1.0) * (1.0 - smoothstep(11.0, 15.0, dist));
 }
 
+// Variante des Shaders (GraphicsPipelineDesc::shaderVariant): 1 = Talstück – der Geländeknoten liegt ganz unter 30 m
+// (TerrainRenderer::kValleyTop), der Zweig für die Berge fällt beim Anlegen der Pipeline weg. Je Pixel entschieden
+// rechneten ihn Handy-GPUs immer mit (Verzweigungen werden dort oft "flach": beide Seiten, dann auswählen)
+layout(constant_id = 2) const int kTerrainZone = 0;
+
 // ---------------------------------------------------------------------------------------------------------------
 // Shaderdetail "einfach" (kSimpleShading: Handys, schwache GPUs)
 // ---------------------------------------------------------------------------------------------------------------
@@ -197,7 +202,11 @@ float simpleTile(int layer) {
 // Wie sampleGround, nur je Seite eine Lesart der Kachel
 Ground simpleGround(int layer, vec3 pos, vec3 dpx, vec3 dpy, vec3 tw) {
     float s = 1.0 / simpleTile(layer);
-    bool sides = layer == kMatRock || layer == kMatScree || layer == kMatSnow || layer == kMatDirt;
+    // Im Talstück (kTerrainZone 1) immer nur von oben: dort gibt es Fels und Geröll nicht, und die drei Lesarten
+    // würden auf Handy-GPUs sonst für jedes Material alle gerechnet (Verzweigung flach); nur an sehr steilen
+    // Erdböschungen ist die Kachel dann etwas gestreckt
+    bool sides = kTerrainZone != 1 &&
+                 (layer == kMatRock || layer == kMatScree || layer == kMatSnow || layer == kMatDirt);
     vec3 w = sides ? tw * step(vec3(0.01), tw) : vec3(0.0, 1.0, 0.0);
     w /= w.x + w.y + w.z;
     Ground g = Ground(vec3(0.0), 0.0, vec3(0.0));
@@ -273,7 +282,7 @@ vec3 simpleTerrain() {
     simpleOver(kMatMud, vColor.g, vec3(0.12, 0.09, 0.055));                      // Teichufer
 
     // --- Berge (wie main, mit weniger Rauschen) ---
-    if (height > 30.0) {
+    if (kTerrainZone != 1 && height > 30.0) {
         float large = latticeNoise(p * 0.02);
         float ground = latticeNoise(p * 0.004) - 0.5;
         float cavity = terrainCavity(p);
@@ -440,7 +449,7 @@ void main() {
 
     // --- Berge: Wald an den unteren Hängen, darüber Matten, Geröll, Fels, oben Schnee ---------------------------
     // Erst ab 30 m über dem Tal (darunter wirkt nichts davon): spart auf dem Talgrund fast alles Rauschen
-    if (height > 30.0) {
+    if (kTerrainZone != 1 && height > 30.0) {
         float large = triNoise(vWorld, tw, 0.02, 0.0); // ~50 m: Farbflecken
         float ground = latticeFbm(p * 0.004) - 0.5;
         // Mulden und Grate aus der Form (vorberechnet, terrain.glsl): gliedern den Hang in jeder Entfernung

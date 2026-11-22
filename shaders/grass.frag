@@ -21,52 +21,7 @@ layout(location = 0) out vec4 outColor;
 // dadurch werden die Halmkanten geglättet. Ohne MSAA wird hart bei halber Abdeckung abgeschnitten.
 layout(constant_id = 0) const bool kAlphaToCoverage = false;
 
-float rand(float n) { return fract(sin(n) * 43758.5453); }
-
-// Anteil des Pixels, der auf einem Halm liegt (0..1): mehrere spitz zulaufende, leicht gebogene Halme pro
-// Sprite. pixelWidth = Breite eines Pixels in uv.x. blade = Nummer des vordersten getroffenen Halms (für seine Farbe)
-// Hohe Horste: mehr und schmalere Halme, die von der Mitte aus nach außen fallen (Horst statt Bürste).
-// Je Büschel schwanken Zahl und Breite der Halme: dichte Bürsten mit feinen Halmen neben lockeren mit breiten
-float bladeCoverage(vec2 uv, float seed, float pixelWidth, out float blade) {
-    bool tall = vKind == 2;
-    int blades = (tall ? 8 : vKind == 0 ? 6 : 4) + int(vTuft * 4.0);
-    float widthScale = mix(0.6, 1.1, fract(vTuft * 17.3)) * (vKind == 0 ? 0.8 : 1.0);
-    float coverage = 0.0;
-    blade = 0.0;
-    for (int i = 0; i < blades; ++i) {
-        float s = seed + float(i) * 13.17;
-        float baseX  = tall ? 0.35 + 0.3 * rand(s) : 0.1 + 0.8 * rand(s);
-        float height = 0.45 + 0.55 * rand(s + 1.3);
-        float lean   = tall ? (baseX - 0.5) * 2.2 + (rand(s + 2.7) - 0.5) * 0.4 : (rand(s + 2.7) - 0.5) * 0.7;
-        float y = uv.y / height; // 0..1 entlang des Halms
-        if (y >= 1.0) continue;
-        float center = baseX + lean * y * y;
-        float halfWidth = (tall ? 0.035 : 0.055) * widthScale * (1.0 - y);
-        float inside = halfWidth - abs(uv.x - center); // > 0 innerhalb des Halms
-        float c = clamp(inside / pixelWidth + 0.5, 0.0, 1.0);
-        if (c > coverage) {
-            coverage = c;
-            blade = s;
-        }
-    }
-    return coverage;
-}
-
-// Blüten: bei Blumenbüscheln trägt jeder der ersten drei Halme oben ein kleines Köpfchen (Kreis, im Sprite-Maß
-// entzerrt: das Sprite ist knapp doppelt so breit wie hoch). Liefert Abdeckung, die Farbe kommt aus flowerColor
-float flowerCoverage(vec2 uv, float seed, float pixelWidth) {
-    float coverage = 0.0;
-    for (int i = 0; i < 3; ++i) {
-        float s = seed + float(i) * 13.17;
-        float baseX  = 0.1 + 0.8 * rand(s);
-        float height = 0.55 + 0.45 * rand(s + 1.3);
-        float lean   = (rand(s + 2.7) - 0.5) * 0.6;
-        vec2 head = vec2(baseX + lean, height * 0.97);
-        float r = length((uv - head) * vec2(1.0, 0.55)) / 0.035; // < 1 in der Blüte
-        coverage = max(coverage, clamp((1.0 - r) * 0.035 / pixelWidth + 0.5, 0.0, 1.0));
-    }
-    return coverage;
-}
+#include "grasspattern.glsl"
 
 // Blütenfarbe je Büschel: Gelb (Hahnenfuß), Weiß (Margerite, Schafgarbe), Violett (Glockenblume, Flockenblume).
 // Gedämpft, keine grellen Töne (Art Design)
@@ -77,15 +32,12 @@ vec3 flowerColor(float pick) {
 void main() {
     // Ableitungen vor jeder Verzweigung bilden (müssen in einheitlichem Kontrollfluss stehen)
     float pixelWidth = max(length(vec2(dFdx(vUV.x), dFdy(vUV.x))), 1e-5);
-    float blade;
-    float coverage = bladeCoverage(vUV, vSeed, pixelWidth, blade);
-    float bloom = vKind == 3 ? flowerCoverage(vUV, vSeed, pixelWidth) : 0.0;
-    coverage = max(coverage, bloom);
+    float bladeHash, bloom;
+    float coverage = grassPattern(vUV, vKind, vSeed, vTuft, pixelWidth, bladeHash, bloom);
     if (coverage < (kAlphaToCoverage ? 0.02 : 0.5)) discard;
 
     // Jeder Halm etwas anders hell; manche mit trockener, strohgelber Spitze. Wurzel dunkel (vom Büschel verschattet),
     // aber nicht schwarz
-    float bladeHash = rand(blade + 5.1);
     vec3 albedo = vAlbedo * mix(0.8, 1.12, vUV.y) * mix(0.8, 1.15, bladeHash);
     float dryTip = step(0.7, bladeHash) * smoothstep(0.5, 0.95, vUV.y);
     albedo = mix(albedo, vec3(0.30, 0.26, 0.10), dryTip * 0.55);

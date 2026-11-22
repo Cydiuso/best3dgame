@@ -19,13 +19,16 @@ layout(location = 0) out vec4 outColor;
 
 // Mit MSAA steuert Alpha die abgedeckten Abtastpunkte (weiche Blattkanten), sonst harte Schwelle
 layout(constant_id = 0) const bool kAlphaToCoverage = false;
+// 1: nach dem Tiefen-Vorabdurchgang (treedepth.frag, TreeRenderer): der Tiefentest "gleich" lässt nur noch das
+// sichtbare Blatt durch, hier wird nichts mehr verworfen (ohne discard kann die GPU vorab testen)
+layout(constant_id = 2) const int kAfterPrepass = 0;
 
 void main() {
     // Ableitungen vor jeder Verzweigung
     vec2 uv = vColor.rg;
     float pixelUv = max(max(length(dFdx(uv)), length(dFdy(uv))), 1e-5);
 
-    if (!lodKeep(vInstance)) discard;
+    if (kAfterPrepass == 0 && !lodKeep(vInstance)) discard;
 
     int kind = int(floor(vColor.b * 0.5)) - 8;
     float exposure = clamp(vColor.b - 2.0 * float(kind + 8), 0.0, 1.0);
@@ -35,7 +38,7 @@ void main() {
                 : kind == kPine   ? vec3(0.055, 0.115, 0.035)
                 : kind == kBirch  ? vec3(0.095, 0.20, 0.035)
                                   : vec3(0.055, 0.15, 0.026);
-    if (leaf.coverage < (kAlphaToCoverage ? 0.02 : 0.5)) discard;
+    if (kAfterPrepass == 0 && leaf.coverage < (kAlphaToCoverage ? 0.02 : 0.5)) discard;
 
     // Bäume unterscheiden sich etwas: manche gelblicher, manche dunkler
     float tint = vInstance.x;

@@ -75,6 +75,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     ambientOcclusion_ = settings.ambientOcclusion;
     colorGrading_ = settings.colorGrading;
     simpleShading_ = settings.simpleShading;
+    depthPrepass_ = settings.depthPrepass != 0;
     renderScale_ = settings.renderScale == kAutoRenderScale ? kAutoRenderScale
                                                             : std::clamp(settings.renderScale, kMinRenderScale, 100);
     clouds_.setQuality((int)cloudQuality_);
@@ -94,7 +95,8 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     terrainShadow_.init(ctx_, terrain_.setLayout(), emptySetLayout_); // vor createLightResources (Set 0, Binding 2)
     grassContact_.init(ctx_);                                         // ebenso (Set 0, Binding 3)
     noiseLattice_.create(ctx_);                                       // ebenso (Set 0, Binding 5)
-    leafAtlas_.create(ctx_);                                          // ebenso (Set 0, Binding 4)
+    leafAtlas_.create(ctx_, PatternAtlas::Kind::Leaves);              // ebenso (Set 0, Binding 4)
+    grassAtlas_.create(ctx_, PatternAtlas::Kind::Grass);              // ebenso (Set 0, Binding 6)
     createLightResources();
     // Schattenwerfer: nur die Konstanten und Set 0 – daraus liest das Laub sein Blattmuster (treeshadow.frag)
     casterLayout_ = createPipelineLayout(device, sizeof(SceneConstants), lightLayout_);
@@ -313,7 +315,7 @@ void Renderer::destroyTargets() {
 
 void Renderer::createPipelines() {
     VkDevice device = ctx_.device();
-    const TargetFormat target{kHdrFormat, depthFormat_, samples_, shadowMode_, simpleShading_};
+    const TargetFormat target{kHdrFormat, depthFormat_, samples_, shadowMode_, simpleShading_, depthPrepass_};
     sky_.createPipelines(device, sceneLayout_, target);
     world_.createPipelines(device, sceneLayout_, waterLayout_, target);
     models_.createPipelines(device, modelLayout_, target);
@@ -369,6 +371,7 @@ void Renderer::destroy() {
         terrainShadow_.destroy(device);
         grassContact_.destroy(device);
         leafAtlas_.destroy(device);
+        grassAtlas_.destroy(device);
         noiseLattice_.destroy(device);
         if (shadowMaps_.image()) shadowMaps_.destroy(device);
         destroyLayouts();
@@ -533,7 +536,10 @@ std::string Renderer::gpuSectionReport() const {
 }
 
 std::string Renderer::treeReport() const {
-    return std::format("{} nah, {} fern, {} Dreiecke", trees_.lastDrawn(0), trees_.lastDrawn(1), trees_.lastTriangles());
+    return std::format("{} nah, {} fern, {} Dreiecke; Gelaende {} Knoten ({} Dreiecke), Gras {} Bueschel, Kleinkram {} Dreiecke",
+                       trees_.lastDrawn(0), trees_.lastDrawn(1), trees_.lastTriangles(), terrain_.lastNodeCount(),
+                       terrain_.lastNodeCount() * TerrainRenderer::kPatch * TerrainRenderer::kPatch * 2, grass_.lastTufts(),
+                       world_.propTriangles());
 }
 
 void Renderer::setDrawSkip(std::string_view names) {

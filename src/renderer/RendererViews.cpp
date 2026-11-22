@@ -100,7 +100,10 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
                 trees_.record(ctx_, cmd, frameIndex_, caster.viewProj, frame.camera.position, treeMotions_,
                               (TreePass)((int)TreePass::Shadow0 + c));
             }
-            if (!studio && drawn(kSkipProps)) world_.recordProps(cmd, true);
+            if (!studio && drawn(kSkipProps)) {
+                const Frustum casterFrustum(caster.viewProj); // nur, was in diese Kaskade fällt
+                world_.recordProps(cmd, &casterFrustum, true);
+            }
             if (drawn(kSkipFigures)) {
                 if (frame.dynamicObjects) world_.recordDynamicObjects(cmd, true, frame.dynamicShadowIndices);
                 if (frame.toonObjects) world_.recordToonObjects(cmd, true);
@@ -244,7 +247,8 @@ void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame,
     sky_.record(cmd);
     // Bäume nur bis 200 m: dahinter liegt über 80 % Nebel, im kleinen Spiegelbild nicht zu unterscheiden
     trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, probe_.center(), treeMotions_, TreePass::Probe, 200.0f);
-    world_.recordProps(cmd); // Schilf und Steine am Ufer spiegeln sich (ohne Wind, wie die Bäume)
+    const Frustum probeFrustum(scene.viewProj);
+    world_.recordProps(cmd, &probeFrustum); // Schilf und Steine am Ufer spiegeln sich (ohne Wind, wie die Bäume)
     Camera grassCamera; // Gras nur nah am Ufer; die Blickrichtung zählt beim Gras nur waagrecht
     grassCamera.position = probe_.center();
     const Vec3 forward = probe_.faceForward(face);
@@ -365,7 +369,8 @@ void Renderer::recordMirror(VkCommandBuffer cmd, const FrameData& frame, const S
     sky_.record(cmd);
     trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, camera.position, treeMotions_, TreePass::Mirror);
     trees_.recordFar(cmd);
-    world_.recordProps(cmd);
+    const Frustum mirrorFrustum(scene.viewProj);
+    world_.recordProps(cmd, &mirrorFrustum);
     if (frame.dynamicObjects) world_.recordDynamicObjects(cmd, false, frame.dynamicShadowIndices);
     models_.record(cmd, modelLayout_, false); // alle in Reichweite (der Sichtkegel der Spiegelkamera ist ein anderer)
     grass_.record(ctx_, cmd, frameIndex_, camera, PlanarReflection::kGrassDistance);

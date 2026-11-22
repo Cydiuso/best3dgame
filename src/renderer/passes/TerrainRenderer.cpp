@@ -109,7 +109,8 @@ void TerrainRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, 
         {.location = 0, .binding = 0, .format = VK_FORMAT_R32G32_SFLOAT, .offset = 0},
         {.location = 1, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = 0},
     };
-    pipeline_ = createGraphicsPipeline(device, {
+    lodRange_ = target.simpleShading ? kSimpleLodRange : kLodRange;
+    GraphicsPipelineDesc desc{
         .vertexSpirv = kVertSpv, // Schatten erst im Fragment-Shader
         .fragmentSpirv = shaderFor(target.shadows, kFragSpv, kFragSmSpv, kFragRtSpv),
         .layout = layout,
@@ -117,12 +118,16 @@ void TerrainRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, 
         .vertexInput = {bindings, attributes},
         .depthTest = true,
         .depthWrite = true,
-    });
+    };
+    pipeline_ = createGraphicsPipeline(device, desc);
+    desc.shaderVariant = 1; // kTerrainZone: Talstück
+    valleyPipeline_ = createGraphicsPipeline(device, desc);
 }
 
 void TerrainRenderer::destroyPipelines(VkDevice device) {
     vkDestroyPipeline(device, pipeline_, nullptr);
-    pipeline_ = VK_NULL_HANDLE;
+    vkDestroyPipeline(device, valleyPipeline_, nullptr);
+    pipeline_ = valleyPipeline_ = VK_NULL_HANDLE;
 }
 
 void TerrainRenderer::upload(const VulkanContext& ctx, const TerrainData& data) {
@@ -223,7 +228,7 @@ void TerrainRenderer::select(int level, int ix, int iz, const Vec3& camera, cons
     // vier Kinder – jedes in der feineren Stufe, auch wenn es selbst schon außerhalb liegt: es ist dann ganz auf
     // das Raster dieser Stufe "gemorpht" und passt zum Nachbarn.
     if (level == 0 || dist > rangeOf(level - 1)) {
-        nodes_.push_back({lo.x, lo.z, size, (float)level});
+        (r.hi <= kValleyTop ? valleyNodes_ : nodes_).push_back({lo.x, lo.z, size, (float)level});
         return;
     }
     for (int c = 0; c < 4; ++c) select(level - 1, ix * 2 + c % 2, iz * 2 + c / 2, camera, frustum, maxDistance);
@@ -233,18 +238,28 @@ void TerrainRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, VkPi
                              TerrainPass pass, const Vec3& camera, const Frustum* frustum, float maxDistance) {
     if (!patchIndexCount_) return;
     nodes_.clear();
+    valleyNodes_.clear();
     select(kLevels - 1, 0, 0, camera, frustum, maxDistance);
+    // Ein Puffer für beide Gruppen: erst die Talstücke, dann die mit Bergen
+    const uint32_t valleyCount = (uint32_t)valleyNodes_.size();
+    nodes_.insert(nodes_.begin(), valleyNodes_.begin(), valleyNodes_.end());
     if (pass == TerrainPass::Main) lastNodes_ = (int)nodes_.size();
     if (nodes_.empty()) return;
 
     VkBuffer instanceBuffer = instances_[(size_t)pass].upload(ctx, frameSlot, std::as_bytes(std::span(nodes_)));
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &set_, 0, nullptr);
     const VkBuffer buffers[] = {patchVertices_.buffer, instanceBuffer};
     const VkDeviceSize offsets[] = {0, 0};
     vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
     vkCmdBindIndexBuffer(cmd, patchIndices_.buffer, 0, VK_INDEX_TYPE_UINT32);
-    vkCmdDrawIndexed(cmd, patchIndexCount_, (uint32_t)nodes_.size(), 0, 0, 0);
+    if (valleyCount > 0) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, valleyPipeline_);
+        vkCmdDrawIndexed(cmd, patchIndexCount_, valleyCount, 0, 0, 0);
+    }
+    if (nodes_.size() > valleyCount) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+        vkCmdDrawIndexed(cmd, patchIndexCount_, (uint32_t)nodes_.size() - valleyCount, 0, 0, valleyCount);
+    }
 }
 
 float TerrainRenderer::maxHeight() const {

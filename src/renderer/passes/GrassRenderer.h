@@ -35,10 +35,13 @@ public:
 
     // Alle Büschel der Stücke im Rechteck (m) mit verticesPerTuft Ecken je Büschel, ohne Ausdünnen; Pipeline und
     // Push-Constants setzt der Aufrufer (GrassContact: ein Fleck je Büschel). Instanzen wie in grass.vert
+    // Zuletzt von record gezeichnete Büschel (je kVerticesPerTuft Ecken)
+    int  lastTufts() const { return lastTufts_; }
     void drawTufts(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, float minX, float minZ, float maxX,
                    float maxZ, uint32_t verticesPerTuft);
 
 private:
+    int  lastTufts_ = 0; // zuletzt im Bild gezeichnete Büschel (Statistik)
     void uploadSlot(const VulkanContext& ctx, int frameSlot); // neuer Stand: in den Puffer dieses Slots laden
 
     VkPipeline              pipeline_ = VK_NULL_HANDLE;

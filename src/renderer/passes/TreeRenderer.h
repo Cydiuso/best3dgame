@@ -30,6 +30,9 @@ class TreeRenderer {
 public:
     static constexpr float kLodDistance = 45.0f;  // m, Mitte des Übergangs nah -> fern
     static constexpr float kLodBand = 8.0f;       // m, Breite des Übergangs
+    // Shaderdetail "einfach": die volle Stufe nur bis 28 m. Ein naher Baum hat 5 000-12 000 Dreiecke, ein ferner
+    // 1 300-2 500 – die ~37 nahen Bäume im Wald waren 300 000 der 500 000 Baumdreiecke
+    static constexpr float kSimpleLodDistance = 28.0f;
     static constexpr float kMaxDistance = 340.0f; // m, so weit echte Bäume (davor ab kFarStart ausgeblendet)
     static constexpr float kFarStart = 300.0f;    // m, ab hier ferne Bäume als Bild (treefar.vert)
     // Shaderdetail "einfach" (TargetFormat::simpleShading): Bild schon ab 120 m. Echte Bäume kosten auf Handy-GPUs vor
@@ -84,6 +87,7 @@ private:
     };
 
     float      farStart_ = kFarStart;  // je nach Shaderdetail (createPipelines)
+    float      lodDistance_ = kLodDistance;
     float      farEnd_ = kMaxDistance;
     VkPipeline farPipeline_ = VK_NULL_HANDLE;
     VkPipeline farShadowPipeline_ = VK_NULL_HANDLE;
@@ -98,6 +102,12 @@ private:
 
     VkPipeline barkPipeline_ = VK_NULL_HANDLE;
     VkPipeline leafPipeline_ = VK_NULL_HANDLE;
+    // Mit TargetFormat::depthPrepass, ohne MSAA: Tiefen-Vorabdurchgang (treedepth.frag), danach Laub und Rinde nur noch dort, wo die Tiefe passt
+    // (GraphicsPipelineDesc::depthEqual, Shader ohne discard). Sonst bleibt es beim Ausschneiden per
+    // Alpha-to-Coverage in einem Durchgang (die Pipelines hier sind dann leer)
+    VkPipeline depthPipeline_ = VK_NULL_HANDLE;
+    VkPipeline barkAfterPipeline_ = VK_NULL_HANDLE;
+    VkPipeline leafAfterPipeline_ = VK_NULL_HANDLE;
     VkPipeline barkShadowPipeline_ = VK_NULL_HANDLE;
     VkPipeline leafShadowPipeline_ = VK_NULL_HANDLE;
     GpuMesh    mesh_;

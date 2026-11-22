@@ -38,6 +38,11 @@ public:
     static constexpr float kLeafSize = 64.0f;  // m, kleinster Knoten (alle 2 m ein Punkt)
     static constexpr int   kLevels = 9;        // 64 m .. 16384 m
     static constexpr float kLodRange = 384.0f; // m, so weit reicht Stufe 0; jede Stufe doppelt so weit
+    // Shaderdetail "einfach": halbe Reichweite je Stufe = ein Viertel der Dreiecke (~470 000 -> ~120 000 im Tal).
+    // Das Gitter ist dann in jeder Entfernung doppelt so grob (2 m bis 192 m statt bis 384 m); Kämme ferner Berge
+    // werden etwas kantiger, die Schattierung bleibt je Pixel (Normalen-Gitter). Handy-GPUs verarbeiten jedes Dreieck
+    // zweimal – dort zählt die Menge mehr als am PC
+    static constexpr float kSimpleLodRange = 192.0f;
 
     void init(const VulkanContext& ctx); // Bodentexturen backen, Descriptor-Set-Layout (Set 2: Gitter, Texturen)
     void destroy(VkDevice device);
@@ -67,7 +72,10 @@ private:
     };
 
     void  select(int level, int ix, int iz, const Vec3& camera, const Frustum* frustum, float maxDistance);
-    float rangeOf(int level) const { return kLodRange * (float)(1 << level); }
+    float rangeOf(int level) const { return lodRange_ * (float)(1 << level); }
+    // Reichweite der feinsten Stufe (createPipelines): kLodRange, mit Shaderdetail "einfach" kSimpleLodRange –
+    // terrain.vert liest dieselbe Wahl aus kSimpleShading
+    float lodRange_ = kLodRange;
     // Höhe min/max eines Knotens (aus der Pyramide)
     struct Range {
         float lo, hi;
@@ -78,6 +86,11 @@ private:
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;
     VkDescriptorSet       set_ = VK_NULL_HANDLE;
     VkPipeline            pipeline_ = VK_NULL_HANDLE;
+    // Dieselben Shader ohne den Zweig für die Berge (terrain.frag kTerrainZone = 1): für Knoten, die ganz unter
+    // kValleyTop liegen. Die Entscheidung fällt so je Knoten statt je Pixel – Handy-GPUs rechneten den Gebirgsteil
+    // sonst in jedem Pixel mit (Adreno 750: ~10 von 25 ms des Geländes bei 2 MPixel)
+    VkPipeline            valleyPipeline_ = VK_NULL_HANDLE;
+    static constexpr float kValleyTop = 30.0f; // m, wie in terrain.frag ("height > 30.0")
 
     static constexpr uint32_t kBuffers = 7; // Set 2: Höhen, Infos, Normalen, Stammfüße (TerrainData, shaders/terrain.glsl)
     GpuBuffer data_[kBuffers];
@@ -90,6 +103,7 @@ private:
 
     // Höhe min/max je Knoten, Stufe 0 (64 m) bis kLevels-1; Stufe l hat (256 >> l)² Knoten
     std::array<std::vector<Range>, kLevels> minMax_;
-    std::vector<Node> nodes_;
+    std::vector<Node> nodes_;       // Knoten mit Bergen (bzw. alle zusammen beim Zeichnen: Tal zuerst)
+    std::vector<Node> valleyNodes_; // Knoten ganz unter kValleyTop
     int               lastNodes_ = 0;
 };

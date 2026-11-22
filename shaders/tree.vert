@@ -25,6 +25,9 @@ layout(location = 3) flat out vec3 vInstance; // Farbvariation, gezeichneter Pix
 // vielfach überdecken und jeder Strahl durch die Krone muss – pro Pixel wäre das viel zu teuer.
 layout(location = 4) out float vSun;
 
+// Tiefen-Vorabdurchgang und Farbdurchgang (TreeRenderer) müssen dieselbe Tiefe liefern
+invariant gl_Position;
+
 const float kLeafCode = 16.0; // 2 * kLeafKindBase
 
 // Drehung mit dem Einheits-Quaternion q (wie rotate in src/math/Math.h)
