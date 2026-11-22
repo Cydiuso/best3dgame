@@ -26,6 +26,7 @@
 #include "math/Random.h"
 #include "net/Protocol.h"
 #include "net/Socket.h"
+#include "scene/Scene.h"
 #include "server/KiRunner.h"
 #include "server/WorldStore.h"
 
@@ -158,6 +159,11 @@ private:
     std::string skipPhase(double now);         // Debug/API: als wären alle bereit bzw. die Zeit um; Name der neuen Phase
     void        updateLogicTimers(double now);
     void        syncShownVariables();          // Variablen mit Anzeige -> DefenseState (Runde, Runden)
+    // Inhalte für die Clients (net/Content.h): Vorlagen des Projekts und die Karte, einmal gepackt
+    void        buildContent();
+    void        sendContent(const Client& client, const ContentRequestMsg& request) const;
+    std::vector<uint8_t>      content_;
+    uint32_t                  contentHash_ = 0;
     Project                   project_;
     LogicVm                   logic_;
     std::vector<MonsterDef>   monsterDefs_;    // je Vorlage (Index = MonsterKind)
@@ -281,6 +287,9 @@ private:
 
     ServerConfig        config_;
     WorldStore&         store_;
+    // Karte der Welt: die Szene, die das Projekt der Welt nennt (Project::map, nur Verteidigung); leer = das Tal aus
+    // Seed und Einstellungen. Steht vor world_, die daraus gebaut wird
+    std::optional<Scene> scene_;
     World               world_;
     UdpSocket           socket_;
     std::vector<Client> clients_; // Index = Spieler-ID

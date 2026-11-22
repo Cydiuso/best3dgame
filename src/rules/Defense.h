@@ -43,9 +43,10 @@ const char* defensePhaseName(DefensePhase phase);
 
 float difficultyFactor(const WorldSettings& s); // 0,75 / 1 / 1,3 / 1,6: Faktor auf Anzahl, Leben, Schaden der Gegner
 
-// Nexus zu Beginn: Spawnpunkt der Spieler (wo im freien Spiel das Lager des Hainbunds steht)
+// Nexus zu Beginn: wo ihn die Karte vorgibt (World::places), sonst wo im freien Spiel das Lager des Hainbunds steht
 Vec3 defaultNexus(const World& world);
-// Gegnerdorf einer Runde: hinter der Grenze, Richtung aus Seed und Runde, auf trockenem Boden
+// Gegnerdorf einer Runde: eines der Dörfer der Karte (reihum), sonst hinter der Grenze, Richtung aus Seed und Runde,
+// auf trockenem Boden
 Vec3 villageFor(const World& world, uint32_t seed, int round);
 // Liegt (x, z) im Spielergebiet? Und der nächste Punkt darin
 bool insideArea(const WorldSettings& s, float x, float z);

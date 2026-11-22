@@ -164,6 +164,8 @@ private:
     Workspace               workspace_ = Workspace::Scene;
     Project                 project_;
     bool                    projectDirty_ = false; // ungespeichert
+    std::vector<std::string> mapChoices_;          // Szenen zur Wahl als Karte des Projekts (alle paar Sekunden neu)
+    double                  mapChoicesAt_ = -100;
     LogicProgram            logicProgram_;         // letzte Übersetzung (Größe für die Anzeige)
     std::vector<LogicError> logicErrors_;
     uint32_t                logicSelected_ = 0;    // gewählter Knoten

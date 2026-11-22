@@ -8,7 +8,9 @@
 #include <sstream>
 
 #include "core/System.h"
+#include "rules/Defense.h"
 #include "world/Terrain.h"
+#include "world/World.h"
 
 namespace fs = std::filesystem;
 
@@ -17,6 +19,7 @@ namespace {
 constexpr AssetDef kAssets[] = {
     {"gruppe", "Gruppe", "Allgemein", AssetKind::Group},
     {"spawn", "Spawnpunkt", "Allgemein", AssetKind::Spawn},
+    {"dorf", "Gegnerdorf", "Allgemein", AssetKind::Village},
     {"baum.eiche", "Eiche", "Bäume", AssetKind::Tree, TreeType::Broadleaf, 0.3f, 1.0f},
     {"baum.birke", "Birke", "Bäume", AssetKind::Tree, TreeType::Broadleaf, 0.0f, 0.3f},
     {"baum.kiefer", "Kiefer", "Bäume", AssetKind::Tree, TreeType::Conifer, 0.0f, 0.35f},
@@ -262,6 +265,95 @@ std::vector<Vec3> Scene::spawns(const Terrain& terrain) const {
     return out;
 }
 
+// --- Karte einer Partie --------------------------------------------------------------------------------------------
+WorldSettings Scene::worldSettings(const WorldSettings& match) const {
+    WorldSettings w = match;
+    if (terrainMode == TerrainMode::Seed) { // die Landschaft bestimmt die Szene; Wetter und Tageslänge die Partie
+        w.mountains = settings.mountains;
+        w.valleyMountains = settings.valleyMountains;
+        w.lakes = settings.lakes;
+        w.rivers = settings.rivers;
+        w.trees = settings.trees;
+    } else if (grid) { // Spielergebiet nicht größer als die Karte (außerhalb ginge es nur eben weiter)
+        while (w.area > 0 && areaRadius(w) > grid->halfSize) --w.area;
+    }
+    return w;
+}
+
+std::unique_ptr<World> Scene::makeWorld(const WorldSettings& match) const {
+    const WorldSettings w = worldSettings(match);
+    std::unique_ptr<World> world = terrainMode == TerrainMode::Custom && grid
+                                       ? std::make_unique<World>(seed, grid, std::span<const Tree>{}, w)
+                                       : std::make_unique<World>(seed, w);
+    world->addTrees(trees(world->terrain())); // die von Hand gesetzten (Seed-Modus: zum Wald dazu)
+    world->setPlaces(places(world->terrain()));
+    return world;
+}
+
+MapPlaces Scene::places(const Terrain& terrain) const {
+    MapPlaces out;
+    for (const SceneEntity& e : entities) {
+        const AssetDef* def = findAsset(e.asset);
+        if (!def) continue;
+        const WorldPlacement p = placement(e, terrain);
+        if (def->kind == AssetKind::Nexus && !out.nexus) out.nexus = p.position;
+        else if (def->kind == AssetKind::Spawn) out.spawns.push_back({p.position.x, p.position.z, p.yaw});
+        else if (def->kind == AssetKind::Village)
+            out.villages.push_back({p.position.x, terrain.heightAt(p.position.x, p.position.z), p.position.z});
+    }
+    return out;
+}
+
+ResourceNode sceneResource(const AssetDef& def, const WorldPlacement& p) {
+    static constexpr float kSizes[] = {0.6f, 0.45f, 1.1f, 1.0f}; // m, etwa wie die Sammelstellen aus dem Seed
+    return {p.position, p.yaw, kSizes[def.sub % 4] * p.scale, (ResourceKind)(def.sub % 4)};
+}
+
+std::vector<ResourceNode> Scene::resources(const Terrain& terrain) const {
+    std::vector<ResourceNode> out;
+    for (const SceneEntity& e : entities)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Resource)
+            out.push_back(sceneResource(*def, placement(e, terrain)));
+    return out;
+}
+
+Piece scenePiece(PieceKind kind, const WorldPlacement& p) {
+    Piece piece;
+    piece.kind = kind;
+    if (pieceDef(kind).edge) {
+        const int quarter = ((int)std::lround(p.yaw / (kPi * 0.5f)) % 4 + 4) % 4;
+        piece.dir = (uint8_t)(quarter % 2); // 0: entlang x, 1: entlang z
+        if (piece.dir == 0) {
+            piece.i = (int16_t)std::floor(p.position.x / kGridSize);
+            piece.j = (int16_t)std::lround(p.position.z / kGridSize);
+        } else {
+            piece.i = (int16_t)std::lround(p.position.x / kGridSize);
+            piece.j = (int16_t)std::floor(p.position.z / kGridSize);
+        }
+    } else {
+        piece.i = (int16_t)std::floor(p.position.x / kGridSize);
+        piece.j = (int16_t)std::floor(p.position.z / kGridSize);
+    }
+    piece.health = (uint16_t)std::max(1, pieceDef(kind).maxHealth);
+    return piece;
+}
+
+std::vector<Piece> Scene::pieces(const Terrain& terrain) const {
+    std::vector<Piece> out;
+    for (const SceneEntity& e : entities) {
+        const AssetDef* def = findAsset(e.asset);
+        if (!def || def->kind != AssetKind::Piece) continue;
+        const Piece piece = scenePiece((PieceKind)def->sub, placement(e, terrain));
+        // Zwei Teile am selben Platz (im Editor übereinander gesetzt): nur das erste zählt
+        const bool edge = pieceDef(piece.kind).edge;
+        const bool taken = std::ranges::any_of(out, [&](const Piece& other) {
+            return pieceDef(other.kind).edge == edge && other.i == piece.i && other.j == piece.j && (!edge || other.dir == piece.dir);
+        });
+        if (!taken) out.push_back(piece);
+    }
+    return out;
+}
+
 // --- Datei ---------------------------------------------------------------------------------------------------------
 // szene.txt, eine Zeile je Eintrag:
 //   szene 1
@@ -271,9 +363,7 @@ std::vector<Vec3> Scene::spawns(const Terrain& terrain) const {
 //   zeit STUNDEN
 //   objekt ID ELTERN ASSET X Y Z GIER GROESSE VARIANTE NAME...
 //   schwebt ID                        (Objekt haftet nicht am Boden: Y ist eine feste Höhe, SceneEntity::grounded)
-bool Scene::save(const fs::path& dir, std::string& error) const {
-    std::error_code ec;
-    fs::create_directories(dir, ec);
+std::string Scene::text() const {
     std::ostringstream out;
     out << "szene 1\n";
     out << "name " << name << "\n";
@@ -291,7 +381,17 @@ bool Scene::save(const fs::path& dir, std::string& error) const {
                            e.position.y, e.position.z, e.yaw, e.scale, e.variant, e.name);
     for (const SceneEntity& e : entities)
         if (!e.grounded) out << std::format("schwebt {}\n", e.id);
+    return out.str();
+}
 
+std::span<const uint8_t> Scene::heightBytes() const {
+    if (terrainMode != TerrainMode::Custom || !grid) return {};
+    return {reinterpret_cast<const uint8_t*>(grid->heights.data()), grid->heights.size() * sizeof(float)};
+}
+
+bool Scene::save(const fs::path& dir, std::string& error) const {
+    std::error_code ec;
+    fs::create_directories(dir, ec);
     auto writeAtomic = [&](const fs::path& path, const char* data, size_t size) {
         fs::path tmp = path;
         tmp += ".tmp";
@@ -307,20 +407,36 @@ bool Scene::save(const fs::path& dir, std::string& error) const {
         if (ec) error = std::format("Kann {} nicht ersetzen: {}", utf8Of(path), ec.message());
         return !ec;
     };
-    if (terrainMode == TerrainMode::Custom && grid &&
-        !writeAtomic(dir / "hoehen.bin", reinterpret_cast<const char*>(grid->heights.data()),
-                     grid->heights.size() * sizeof(float)))
+    const std::span<const uint8_t> heights = heightBytes();
+    if (!heights.empty() && !writeAtomic(dir / "hoehen.bin", reinterpret_cast<const char*>(heights.data()), heights.size()))
         return false;
-    const std::string text = out.str();
-    return writeAtomic(dir / "szene.txt", text.data(), text.size());
+    const std::string content = text();
+    return writeAtomic(dir / "szene.txt", content.data(), content.size());
 }
 
 std::optional<Scene> Scene::load(const fs::path& dir, std::string& error) {
-    std::ifstream in(dir / "szene.txt", std::ios::binary);
-    if (!in) {
+    auto readAll = [](const fs::path& path, std::string& out) {
+        std::ifstream in(path, std::ios::binary);
+        if (!in) return false;
+        std::ostringstream bytes;
+        bytes << in.rdbuf();
+        out = bytes.str();
+        return true;
+    };
+    std::string content, heights;
+    if (!readAll(dir / "szene.txt", content)) {
         error = std::format("{} fehlt", utf8Of(dir / "szene.txt"));
         return std::nullopt;
     }
+    readAll(dir / "hoehen.bin", heights); // fehlt im Seed-Modus
+    std::optional<Scene> scene =
+        parse(content, {reinterpret_cast<const uint8_t*>(heights.data()), heights.size()}, error);
+    if (!scene && !error.empty()) error = std::format("{}: {}", utf8Of(dir), error);
+    return scene;
+}
+
+std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t> heights, std::string& error) {
+    std::istringstream in{std::string(text)};
     Scene s;
     float halfSize = -1;
     std::string line;
@@ -369,13 +485,14 @@ std::optional<Scene> Scene::load(const fs::path& dir, std::string& error) {
     if (s.terrainMode == TerrainMode::Custom) {
         s.grid = std::make_shared<HeightGrid>();
         s.grid->reset(halfSize > 0 ? halfSize : 256.0f, 0.0f);
-        std::ifstream heights(dir / "hoehen.bin", std::ios::binary);
-        heights.read(reinterpret_cast<char*>(s.grid->heights.data()),
-                     (std::streamsize)(s.grid->heights.size() * sizeof(float)));
-        if (!heights) {
-            error = std::format("{} fehlt oder ist zu kurz (passt nicht zur Kartengröße)", utf8Of(dir / "hoehen.bin"));
+        const size_t bytes = s.grid->heights.size() * sizeof(float);
+        if (heights.size() < bytes) {
+            error = "hoehen.bin fehlt oder ist zu kurz (passt nicht zur Kartengröße)";
             return std::nullopt;
         }
+        std::memcpy(s.grid->heights.data(), heights.data(), bytes);
+        for (float& h : s.grid->heights) // kaputte Datei bzw. Übertragung: keine NaN ins Gelände
+            if (!std::isfinite(h)) h = 0.0f;
     }
     return s;
 }

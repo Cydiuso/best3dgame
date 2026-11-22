@@ -30,29 +30,8 @@ void appendPole(MeshData& mesh, const Vec3& base, float height, float half, cons
 }
 } // namespace
 
-// Bauteil aus einer Objektlage: rastet im Raster ein wie beim Bauen im Spiel (Kanten nach der Drehung)
-Piece scenePiece(PieceKind kind, const WorldPlacement& p) {
-    Piece piece;
-    piece.kind = kind;
-    if (pieceDef(kind).edge) {
-        const int quarter = ((int)std::lround(p.yaw / (kPi * 0.5f)) % 4 + 4) % 4;
-        piece.dir = (uint8_t)(quarter % 2); // 0: entlang x, 1: entlang z
-        if (piece.dir == 0) {
-            piece.i = (int16_t)std::floor(p.position.x / kGridSize);
-            piece.j = (int16_t)std::lround(p.position.z / kGridSize);
-        } else {
-            piece.i = (int16_t)std::lround(p.position.x / kGridSize);
-            piece.j = (int16_t)std::floor(p.position.z / kGridSize);
-        }
-    } else {
-        piece.i = (int16_t)std::floor(p.position.x / kGridSize);
-        piece.j = (int16_t)std::floor(p.position.z / kGridSize);
-    }
-    piece.health = (uint16_t)std::max(1, pieceDef(kind).maxHealth);
-    return piece;
-}
-
-void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh) {
+void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh,
+                       bool match) {
     std::vector<Piece> pieces;
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
@@ -63,13 +42,15 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
             if (!renderer.hasModel(def->model)) appendBed(mesh, p.position, p.yaw, 0x8E2E22); // Ersatzmodell
             break;
         case AssetKind::Banner: appendCampBanner(mesh, p.position, p.yaw, 0xB8402C); break;
-        case AssetKind::Resource: {
-            static constexpr float kSizes[] = {0.6f, 0.45f, 1.1f, 1.0f}; // m wie die Sammelstellen der Welt etwa
-            const ResourceNode node{p.position, p.yaw, kSizes[def->sub % 4] * p.scale, (ResourceKind)def->sub};
-            appendResourceNode(mesh, node, (int)e.id, 0);
+        case AssetKind::Resource:
+            if (!match) appendResourceNode(mesh, sceneResource(*def, p), (int)e.id, 0);
             break;
-        }
-        case AssetKind::Piece: pieces.push_back(scenePiece((PieceKind)def->sub, p)); break;
+        case AssetKind::Piece:
+            if (!match) pieces.push_back(scenePiece((PieceKind)def->sub, p));
+            break;
+        case AssetKind::Village: // nur zum Ansehen (Editor, Szene allein): in der Partie steht es nur im Angriff
+            if (!match) appendVillage(mesh, terrain, p.position, scene.seed + e.id);
+            break;
         case AssetKind::Light:
             appendPole(mesh, p.position, kTorchHeight * p.scale, 0.05f * p.scale, linearColorFromHex(0x4A3220));
             break;
@@ -81,12 +62,14 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
 
 void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, double time,
                         const Vec3& wind, MeshData& mesh, std::vector<ModelInstance>& models,
-                        std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles) {
+                        std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match) {
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def) continue;
         switch (def->kind) {
-        case AssetKind::Nexus: appendNexus(mesh, scene.placement(e, terrain).position, 1.0f, (float)time); break;
+        case AssetKind::Nexus:
+            if (!match) appendNexus(mesh, scene.placement(e, terrain).position, 1.0f, (float)time);
+            break;
         case AssetKind::Model:
             if (renderer.hasModel(def->model)) {
                 const WorldPlacement p = scene.placement(e, terrain);

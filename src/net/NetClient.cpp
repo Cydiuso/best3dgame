@@ -4,10 +4,15 @@
 #include <format>
 #include <random>
 
+#include "net/Content.h"
+
 namespace {
 constexpr double kConnectRetry = 0.5;   // s zwischen Connect-Versuchen
 constexpr double kConnectTimeout = 6.0; // s bis zur Aufgabe
 constexpr double kServerTimeout = 6.0;  // s ohne Paket -> Verbindung verloren
+constexpr double kContentRetry = 0.4;   // s, bis ein angefordertes Stück der Inhalte erneut angefordert wird
+constexpr int    kContentWindow = 32;   // so viele Stücke höchstens gleichzeitig unterwegs (38 KB: passt in den
+                                        // Empfangspuffer; das Tempo folgt damit der Laufzeit der Verbindung)
 
 uint32_t timeMs(double now) { return (uint32_t)(uint64_t)(now * 1000.0); }
 } // namespace
@@ -39,6 +44,8 @@ bool NetClient::connect(std::string_view address, std::string_view playerName, s
     lastConnectSent_ = now;
     lastReceived_ = now;
     hasPing_ = false;
+    loading_ = false;
+    content_.clear();
     send(connectMsg_);
     return true;
 }
@@ -78,9 +85,34 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
         lastReceived_ = now;
 
         if (auto* welcome = std::get_if<WelcomeMsg>(&*message)) {
-            if (status_ != Status::Connecting) continue; // Wiederholung
-            status_ = Status::Connected;
+            if (status_ != Status::Connecting || loading_) continue; // Wiederholung
             playerId_ = welcome->playerId;
+            if (welcome->contentSize > kMaxContentBytes) {
+                fail("Die Inhalte des Servers sind zu groß.");
+                return;
+            }
+            if (welcome->contentSize > 0) { // erst die Inhalte laden (Karte, Vorlagen), dann geht es weiter
+                loading_ = true;
+                pendingWelcome_ = std::move(*welcome);
+                content_.assign(pendingWelcome_.contentSize, 0);
+                const size_t chunks = (content_.size() + kContentChunk - 1) / kContentChunk;
+                chunkHave_.assign(chunks, 0);
+                chunkAskedAt_.assign(chunks, -1.0e9);
+                chunksReceived_ = firstMissing_ = 0;
+                contentStarted_ = now;
+                continue;
+            }
+            content_.clear();
+            status_ = Status::Connected;
+        } else if (auto* part = std::get_if<ContentMsg>(&*message)) {
+            const size_t offset = (size_t)part->index * kContentChunk;
+            if (!loading_ || part->index >= chunkHave_.size() || chunkHave_[part->index]) continue;
+            // jedes Stück ist voll bis auf das letzte
+            if (part->bytes.size() != std::min<size_t>(kContentChunk, content_.size() - offset)) continue;
+            std::copy(part->bytes.begin(), part->bytes.end(), content_.begin() + (ptrdiff_t)offset);
+            chunkHave_[part->index] = 1;
+            ++chunksReceived_;
+            continue;
         } else if (auto* reject = std::get_if<RejectMsg>(&*message)) {
             fail("Abgelehnt: " + reject->reason);
             return;
@@ -100,7 +132,22 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
         messages.push_back(std::move(*message));
     }
 
-    if (status_ == Status::Connecting) {
+    if (loading_) {
+        if (chunksReceived_ == chunkHave_.size()) {
+            if (contentHash(content_) != pendingWelcome_.contentHash) {
+                fail("Die Inhalte des Servers kamen fehlerhaft an.");
+                return;
+            }
+            loading_ = false;
+            contentSeconds_ = now - contentStarted_;
+            status_ = Status::Connected;
+            messages.push_back(std::move(pendingWelcome_));
+        } else if (now - lastReceived_ > kServerTimeout) {
+            fail("Verbindung zum Server verloren (beim Laden der Karte).");
+        } else {
+            requestContent(now);
+        }
+    } else if (status_ == Status::Connecting) {
         if (now - connectStarted_ > kConnectTimeout) {
             fail(std::format("Keine Antwort von {}. Läuft best3dgame_server dort und ist der UDP-Port freigegeben?",
                              server_.toString()));
@@ -110,6 +157,29 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
         }
     } else if (now - lastReceived_ > kServerTimeout) {
         fail("Verbindung zum Server verloren.");
+    }
+}
+
+void NetClient::requestContent(double now) {
+    while (firstMissing_ < chunkHave_.size() && chunkHave_[firstMissing_]) ++firstMissing_;
+    // Was gerade unterwegs ist (angefordert, noch nicht da, noch nicht überfällig), zählt zum Fenster
+    int flying = 0;
+    for (size_t i = firstMissing_; i < chunkHave_.size(); ++i)
+        if (!chunkHave_[i] && now - chunkAskedAt_[i] < kContentRetry) ++flying;
+    for (size_t i = firstMissing_; i < chunkHave_.size() && flying < kContentWindow;) {
+        if (chunkHave_[i] || now - chunkAskedAt_[i] < kContentRetry) {
+            ++i;
+            continue;
+        }
+        // Folge fehlender Stücke in einer Anfrage
+        ContentRequestMsg request{.first = (uint32_t)i, .count = 0};
+        while (i < chunkHave_.size() && request.count < kContentChunksPerRequest && flying < kContentWindow &&
+               !chunkHave_[i] && now - chunkAskedAt_[i] >= kContentRetry) {
+            chunkAskedAt_[i++] = now;
+            ++request.count;
+            ++flying;
+        }
+        send(request);
     }
 }
 

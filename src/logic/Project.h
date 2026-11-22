@@ -16,7 +16,7 @@
 // Dateien.
 //
 // Ordner je Projekt (userDataDir()/best3dgame/projekte/NAME):
-//   projekt.txt             Name des Projekts
+//   projekt.txt             Name des Projekts, Karte ("karte NAME": Szene aus dem Editor, scene/Scene.h)
 //   vorlagen.txt            Vorlagen: "vorlage NAME GRUNDTYP", darunter je Eigenschaft "eigenschaft NAME WERT"
 //   modus.txt               Spielmodus: Phasen ("phase NAME ART"), Variablen, Knoten und Verbindungen
 //
@@ -78,6 +78,8 @@ struct GameMode {
 
 struct Project {
     std::string                name = "Projekt";
+    // Karte der Partie: Name einer Szene (scenesDir()/NAME). Leer = das Tal aus Seed und Einstellungen der Welt
+    std::string                map;
     std::vector<AssetTemplate> templates;
     GameMode                   mode;
 
@@ -87,13 +89,17 @@ struct Project {
     static Project forName(std::string_view name, std::string& note);
     static std::optional<Project> load(const std::filesystem::path& dir, std::string& error);
     bool save(const std::filesystem::path& dir, std::string& error) const;
+    // Die Vorlagen als Text (Inhalt von vorlagen.txt) – so schickt sie der Server den Clients (net/Content.h)
+    std::string templatesText() const;
+    static bool parseTemplates(std::string_view text, std::vector<AssetTemplate>& templates, std::string& error);
 
     // Für den Übersetzer: Namen der Phasen, Vorlagen und Gegenstände
     LogicContext context() const;
     // Übersetztes Programm des Spielmodus
     LogicProgram compile(std::vector<LogicError>& errors) const { return compileLogic(mode.graph, context(), errors); }
     // Gegnerarten: je Vorlage vom Grundtyp "gegner" eine (Index = MonsterKind = Wert eines Vorlage-Anschlusses)
-    std::vector<MonsterDef> monsterDefs() const;
+    std::vector<MonsterDef> monsterDefs() const { return monsterDefsOf(templates); }
+    static std::vector<MonsterDef> monsterDefsOf(std::span<const AssetTemplate> templates);
     int templateIndex(std::string_view name) const; // -1 = gibt es nicht
 };
 

@@ -38,6 +38,7 @@ void Server::loadProject() {
     logic_.load(std::move(program));
     monsterDefs_ = project_.monsterDefs();
     wave_ = templateWave(0);
+    buildContent(); // die Clients bekommen genau diese Vorlagen (und die Karte)
 }
 
 Server::WaveValues Server::templateWave(int kind) const {
@@ -237,7 +238,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         break;
     }
     case LogicFn::PlaceVillage: {
-        const Vec3 village = villageFor(world_, store_.seed(), (int)in[0]);
+        const Vec3 village = villageFor(world_, world_.seed(), (int)in[0]);
         out[0] = defense_.villageX = village.x;
         out[1] = defense_.villageZ = village.z;
         defenseDirty_ = true;

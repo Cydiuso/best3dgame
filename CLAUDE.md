@@ -160,7 +160,8 @@ Projekt (visuelle Logik und Vorlagen, src/logic): Editor mit `--bereich logik|vo
 bzw. beginnt eine Kopie des Beispiels unter diesem Namen). Skriptschritte: `bereich szene|logik|vorlagen`, `projekt NAME`,
 `knoten ART X Y [VARIABLE]` (neue Knoten zählen ab der höchsten Nummer + 1, im Beispiel ab 79), `wert NR "ANSCHLUSS" WERT`,
 `ablauf VON "AUSGANG" NACH`, `daten VON "AUSGANG" NACH "EINGANG"` (wie in modus.txt), `knoten-loeschen NR`,
-`waehle-knoten NR`, `ansicht X Y STUFE`, `vorlage NAME`, `eigenschaft VORLAGE NAME WERT`, `projekt-speichern`. Die Ausgabe
+`waehle-knoten NR`, `ansicht X Y STUFE`, `vorlage NAME`, `eigenschaft VORLAGE NAME WERT`, `karte SZENE` (Karte des
+Projekts, `-` = Tal aus Seed), `projekt-speichern`. Die Ausgabe
 nennt am Ende Knoten, Bytecode, Regeln, Fehler und alle Vorlagen. Ein Skript braucht 3 Frames je Schritt (--frames reichlich
 wählen, sonst fehlt das Speichern). Projekte liegen in userDataDir()/best3dgame/projekte – Testprojekte danach löschen.
 ```sh
@@ -170,7 +171,21 @@ $B/best3dgame --world /tmp/w --verteidigung --projekt Probe --debug-defense 1 --
 ```
 Der Server nennt beim Laden das Projekt und die Größe des Programms, bei Fehlern im Graphen jeden Fehler (dann gilt das
 eingebaute Beispiel) und beim Beenden "Logik: N Ereignisse, M Anweisungen, x ms insgesamt". Admin-Befehle `logic`
-(Projekt, Phasen, Variablen, Aufwand) und `variable NAME WERT`.
+(Projekt, Karte, Phasen, Variablen, Aufwand) und `variable NAME WERT`.
+
+Karte im Projekt (Szene als Welt der Partie): Szene bauen und speichern, im Projekt als Karte setzen, Welt mit dem Projekt
+anlegen. Der Server nennt "Karte: Szene ... N Bäume, Spawnpunkte, Gegnerdörfer, Nexus", "Inhalte für die Clients: ... KB"
+und "Bauteile aus der Karte"; der Client "Karte ... vom Server geladen (KB in s)" – er braucht die Dateien nicht (Probe:
+Client mit anderem Datenordner). Unter Windows ersetzt `LOCALAPPDATA=ORDNER` das XDG_DATA_HOME der Beispiele (nur für
+Spiel, Server und Editor setzen, nicht für die ganze Shell – sonst richten sich auch andere Programme dort ein).
+```sh
+XDG_DATA_HOME=/tmp/k $B/best3dgame_editor --neu eigen --frames 1000 --novsync --skript "formen heben 40 -40 25 6; \
+  setze modell.nexus 0 0; setze spawn 6 6; setze dorf 90 0; setze dorf -90 20; setze baum.eiche -8 -4; setze sammeln.fels \
+  10 4; setze bau.holzwand 5 0; speichern; bereich logik; projekt Arena; karte Testkarte; projekt-speichern"
+XDG_DATA_HOME=/tmp/k $B/best3dgame --world /tmp/k/w --verteidigung --projekt Arena --debug-defense 1 --frames 900 --novsync
+XDG_DATA_HOME=/tmp/k $B/best3dgame_server --world /tmp/k/w2 --port 8180 --mode 1 --projekt Arena &
+XDG_DATA_HOME=/tmp/leer $B/best3dgame --connect 127.0.0.1:8180 --frames 700   # lädt Karte und Vorlagen vom Server
+```
 
 - Die Ausgabe nennt ms pro Frame (zweite Hälfte) und die GPU-Zeit (Zeitstempel) – vor/nach einer Änderung
   vergleichen. "GPU je Abschnitt" teilt sie auf (Schatten, Szene, Kopie, Wolken, ...; Zeitstempel nur zwischen
@@ -222,7 +237,11 @@ src/platform/  Window.h: eine Schnittstelle; Window.cpp = Win32 + Raw Input, Win
                AudioDevice.h: Tonausgabe 48 kHz Stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
 src/audio/     Mixer (Stimmen, räumlich: Entfernung/Richtung/Dumpfheit; Audio-Thread), SoundBank + SoundSynth
                (alle Klänge prozedural, sounds/*.wav neben dem Programm ersetzt sie), WavFile
-src/net/       Socket (UDP, nicht blockierend), Protocol (Nachrichten + Serialisierung), NetClient
+src/net/       Socket (UDP, nicht blockierend), Protocol (Nachrichten + Serialisierung), NetClient, Content (Inhalte,
+               die nicht aus dem Seed kommen: Vorlagen des Projekts und die Karte als ein Block – ContentPack; das
+               Welcome nennt Größe und Prüfsumme, der NetClient lädt ihn in Stücken zu 1200 B, bevor er das Welcome
+               weiterreicht: ContentRequest/Content, Fenster von 32 Stücken, Fehlendes nach 0,4 s erneut; größte
+               Karte ±1200 m = 3,6 MB, lokal ~1,6 s)
 --- gemeinsam (b3d_common, auch im Server) ---
 src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Forest (Bäumefällen in Hiebpunkten, liegenden Stamm mit kLogChops Hieben zerhacken -> Holzscheite (bis 10 je Baum: 0..7 vom Zerhacken, 8..9 aus der Krone; Bitmaske 16 Bit in ForestMsg::billets; Startpunkt Forest::billetStart überall gleich, dann Physik; aufheben mit E, Aktion PickBillet; geben das meiste Holz, Fällen nur 1),
                Fallphysik fallTilt bis zum ersten Aufschlag (Forest::impactSeconds); dort zerfällt die Krone (TreeEffects
@@ -270,8 +289,9 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                ab Brusttiefe schwimmt man (isSwimming, aus Lage + Welt – kein Netzfeld; onGround bleibt wahr)
 src/logic/     Visuelle Logik und Projekte – was man im Editor ohne C++ entwickelt (gemeinsam, b3d_common). Project:
                Vorlagen (AssetTemplate: Assets mit Eigenschaften; Grundtyp "gegner" mit Leben, Schaden, Tempo, ... in
-               baseTypes(), dazu eigene Eigenschaften, die nur die Logik liest) und ein Spielmodus (GameMode: Phasen mit
-               Art = DefensePhase, Variablen, Regeln als Graph). LogicNodes: Katalog der Knoten (Ereignisse, Ablauf,
+               baseTypes(), dazu eigene Eigenschaften, die nur die Logik liest), ein Spielmodus (GameMode: Phasen mit
+               Art = DefensePhase, Variablen, Regeln als Graph) und die Karte (Project::map = Name einer Szene,
+               scene/Scene.h; leer = Tal aus Seed und Einstellungen der Welt). LogicNodes: Katalog der Knoten (Ereignisse, Ablauf,
                Variablen, Partie, Spieler, Gegner, Nexus, Rechnen, Vergleich, Orte) – große fertige Bausteine wie in
                Overwatch Workshop/Halo Forge, nicht "Code als Kästchen". LogicGraph: Knoten, Verbindungen, Variablen
                und das Dateiformat (Anschlüsse mit Namen). LogicProgram: Übersetzer und Ausführung – der Graph wird
@@ -285,10 +305,12 @@ src/logic/     Visuelle Logik und Projekte – was man im Editor ohne C++ entwic
                Dateien: userDataDir()/best3dgame/projekte/NAME/{projekt.txt, vorlagen.txt, modus.txt}; das Beispiel
                "Verteidigung" (assets/projekte/verteidigung = der frühere C++-Ablauf als Graph) ist eingebettet
                (cmake/EmbedText.cmake) und gilt, solange kein Projekt gleichen Namens im Ordner des Nutzers liegt.
-               Welt -> Projekt: world.txt "project" (WorldStore::project, --projekt, "Neue Welt"), im Welcome an die
-               Clients (die lesen daraus vorerst selbst die Vorlagen: Game::monsterDefs_ – Projekte werden noch nicht
-               übertragen). Offen: Szenen im Projekt (Server lädt noch keine), HUD aus dem Projekt, Grundtypen für
-               Bauteile/Sammelstellen/Gegenstände, eigene Graphen je Vorlage, eigenes Modell je Gegner-Vorlage.
+               Welt -> Projekt: world.txt "project" (WorldStore::project, --projekt, "Neue Welt" – bringt das Projekt
+               eine Karte mit, zeigt die Seite statt der Landschaft nur Wetter und Zeit). Clients brauchen die Dateien
+               nicht: Vorlagen und Karte lädt jeder beim Verbinden vom Server (net/Content, Game::monsterDefs_); die
+               Regeln bleiben auf dem Server. Offen: HUD aus dem Projekt, Grundtypen für
+               Bauteile/Sammelstellen/Gegenstände, eigene Graphen je Vorlage, eigenes Modell je Gegner-Vorlage,
+               Szene im Projektordner (bisher nur der Name: der Server braucht projekte/NAME und szenen/KARTE).
 src/rules/     Defense (Bausteine des Spielmodus Verteidigung, docs/KONZEPT.md – der Ablauf selbst (Phasen, Runden, Wellen,
                Belohnung, Sieg/Niederlage) steht als Graph im Projekt, src/logic; Arten der Phasen
                Setup/Prepare/Attack/Won/Lost, Nexus, Gegnerdorf hinter der Grenze, Spielergebiet – clampToArea in simulatePlayer,
@@ -334,12 +356,24 @@ src/scene/     Scene (gemeinsam, b3d_common): Szene/Map wie in Unreal/Unity – 
                world/HeightGrid.h, 2,5-m-Raster wie das feine Gelände-Gitter; Terrain/World haben dafür eigene
                Konstruktoren: ohne Berge ringsum, Teich, Gewässer und Seed-Wald) oder Seed-Modus (Tal wie bisher), dazu
                gesetzte Objekte im Szenenbaum (Eltern, Lage x/z + Drehung relativ, Höhe über dem Boden). Asset-Katalog
-               assetCatalog(): Bäume je Art, Modelle (Bett, Lagerbanner, Nexus), Fackel, Spawnpunkt, Gruppe,
-               Sammelstellen (rules/Resources), Bauteile (rules/Building, rasten im 2-m-Raster ein). Datei:
+               assetCatalog(): Bäume je Art, Modelle (Bett, Lagerbanner, Nexus), Fackel, Spawnpunkt, Gegnerdorf,
+               Gruppe, Sammelstellen (rules/Resources), Bauteile (rules/Building, rasten im 2-m-Raster ein). Datei:
                userDataDir()/szenen/NAME/szene.txt (+ hoehen.bin). Spiel: best3dgame --szene NAME (lokal, Game::loadScene;
                Bäume in der World, übrige Objekte aus game/SceneObjects – gemeinsam mit dem Editor: Unbewegtes fest
                hochgeladen, Nexus/Fackeln/Modelle je Frame; Start am ersten Spawnpunkt). Editor "Spielen (F5)" speichert und
-               startet das Spiel so (Ausgabe in editor/spiel.log). Server lädt Szenen noch nicht (nächster Schritt)
+               startet das Spiel so (Ausgabe in editor/spiel.log).
+               Karte einer Partie (Verteidigung): nennt das Projekt der Welt eine Szene (Project::map), baut der Server
+               daraus die Welt (Server::scene_, Scene::makeWorld: eigene Karte bzw. Tal aus dem Seed der Szene +
+               gesetzte Bäume; Einstellungen der Partie aus world.txt, Gebiet höchstens so groß wie die Karte) und
+               liest, was sie der Partie vorgibt: Nexus, Spawnpunkte, Gegnerdörfer (World::places = MapPlaces –
+               defaultNexus/villageFor in rules/Defense, Runde 1 das erste Dorf, dann reihum; nexusSpawn),
+               Sammelstellen (Scene::resources -> generateResources(world, placed); eigene Karte: nur diese) und
+               Bauteile zu Beginn (Scene::pieces, nur in einer neuen Welt; danach buildings.txt). Neue Welt: Uhrzeit
+               der Szene. Die Clients laden die Szene beim Verbinden vom Server (net/Content) und bauen mit demselben
+               Code dieselbe Welt – Reihenfolge der Bäume und Sammelstellen (Nummern im Netz) daher nur in Scene
+               festlegen. Im Bild lässt der Client dann aus, was Zustand der Partie ist (appendSceneStatic/Dynamic
+               mit match: Nexus, Sammelstellen, Bauteile, Dorf kommen vom Server); Unbewegtes der Szene und Bauteile
+               teilen sich ein Mesh (Game::uploadBuildingMesh). Fehlt die Szene: Meldung, es gilt das Tal aus dem Seed
 src/editor/    Editor (Programm best3dgame_editor): Bereiche oben links – "Szene" (wie folgt), "Logik" und "Vorlagen"
                (EditorLogic.cpp: Arbeitsfläche mit Knoten aus dem Katalog, Anschlüsse per Ziehen verbinden – Farbe =
                Art, Rechtsklick trennt –, feste Werte im Inspektor rechts, Variablen und Phasen des Spielmodus,
@@ -472,7 +506,8 @@ src/renderer/  Renderer (2 Frames in Flight; aufgeteilt: Renderer.cpp Aufbau/Ein
   overlay/     Overlay (2D-Text/Rechtecke), Font (Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)
 src/server/    Server (60-Hz-Tick, Snapshots 30 Hz; ServerDefense.cpp: Bausteine der Verteidigung – Abstimmung, Gegner-KI
                mit thinkNpc und simulatePlayer, Kampf gegen Spieler und Nexus; ServerLogic.cpp: lädt das Projekt der
-               Welt, meldet der Logik die Ereignisse (fireLogic merkt vor, runLogic führt an festen Stellen des Ticks
+               Welt (seine Karte schon der Konstruktor: Server::scene_ vor world_; buildContent packt Vorlagen und
+               Karte für die Clients), meldet der Logik die Ereignisse (fireLogic merkt vor, runLogic führt an festen Stellen des Ticks
                aus – nie in der Schleife über die Gegner) und setzt die Knoten um (logicCall); Phase, Variablen und
                Nexus gespeichert in defense.txt, ein Kampf nicht (nach dem Laden gilt die Phase davor). Die
                Verteidigung gibt es nur auf dem Server: das Einzelspiel startet dafür einen Server im Spiel, Game::startHosting
@@ -507,6 +542,7 @@ Gehostet läuft der Server in einem zweiten Thread: Server-Code darf keinen glob
 - Neue Spielmechanik daher so bauen: Regeln in gemeinsamem Code (`src/rules`, `src/world`, Teil von `b3d_common`), Server
   führt aus und verteilt, Client sagt voraus (falls nötig) und zeigt an; lokales Spiel nutzt dieselben Regeln.
 - Welt kommt komplett aus dem Seed (`World`), übertragen wird nur der veränderliche Zustand (z. B. `ForestMsg`).
+  Ausnahme: Welten mit Projekt – Vorlagen und Karte (Szene) lädt der Client einmal beim Verbinden (`net/Content`).
 
 ### Renderer
 

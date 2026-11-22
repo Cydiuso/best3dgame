@@ -220,6 +220,18 @@ void Editor::playProject() {
     // läuft die Logik). Die Testwelt bleibt bestehen; "neustart" bzw. eine neue Welt beginnt die Partie von vorn.
     saveProject();
     if (projectDirty_) return;
+    // Die Karte des Projekts ist die gerade bearbeitete Szene: ihren Stand mitnehmen
+    if (scene_ && changed_ && !project_.map.empty() && scene_->name == project_.map) {
+        saveScene();
+        if (changed_) return;
+    }
+    if (std::error_code ec; !project_.map.empty() && !std::filesystem::exists(sceneDirFor(project_.map) / "szene.txt", ec)) {
+        status_ = std::format("Die Karte \"{}\" gibt es nicht - im Bereich Szene speichern oder rechts eine andere wählen",
+                              project_.map);
+        statusUntil_ = time_ + 6;
+        logInfo("Editor: {}", status_);
+        return;
+    }
     if (!logicErrors_.empty()) {
         status_ = "Die Logik hat Fehler - erst beheben (Liste unten)";
         statusUntil_ = time_ + 4;
@@ -252,6 +264,7 @@ void Editor::renameReferences(PinType type, const std::string& before, const std
 }
 
 void Editor::logProjectSummary() const {
+    if (!project_.map.empty()) logInfo("Projekt \"{}\": Karte \"{}\"", project_.name, project_.map);
     logInfo("Projekt \"{}\": Spielmodus \"{}\" mit {} Phasen, {} Variablen, {} Knoten, {} Verbindungen -> {} Wörter "
             "Bytecode, {} Regeln, {} Fehler",
             project_.name, project_.mode.name, project_.mode.phases.size(), project_.mode.graph.variables.size(),
@@ -282,6 +295,9 @@ bool Editor::runProjectScript(const std::string& step) {
         project_.name = w[1];
     } else if (w[0] == "projekt-speichern") {
         saveProject();
+    } else if (w[0] == "karte" && w.size() > 1) { // karte SZENE: Karte des Projekts ("-" = Tal aus Seed)
+        project_.map = w[1] == "-" ? std::string() : w[1];
+        projectDirty_ = true;
     } else if (w[0] == "knoten" && w.size() >= 4) { // knoten ART X Y [VARIABLE]
         logicSelected_ = graph.add(w[1], (float)number(2), (float)number(3), w.size() > 4 ? w[4] : std::string());
         if (!logicSelected_) logInfo("Editor-Skript: unbekannte Knotenart {}", w[1]);
@@ -807,6 +823,27 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
     ui_.textField("Name", project_.mode.name, 32, x, y, w, rowH, labelW);
     if (project_.mode.name != modeBefore) projectDirty_ = true;
     y += rowH + 2 * gap;
+    // Karte: eine Szene aus dem Bereich "Szene" – der Server baut daraus die Welt der Partie
+    heading("Karte");
+    if (time_ - mapChoicesAt_ > 2.0) {
+        mapChoices_ = listScenes();
+        mapChoicesAt_ = time_;
+    }
+    if (pick("Szene", project_.map, mapChoices_, "Tal aus Seed")) projectDirty_ = true;
+    if (scene_ && !changed_ && project_.map != scene_->name &&
+        std::find(mapChoices_.begin(), mapChoices_.end(), scene_->name) != mapChoices_.end()) {
+        if (ui_.button(std::format("Geöffnete Szene nehmen ({})", scene_->name), x, y, w, rowH)) {
+            project_.map = scene_->name;
+            projectDirty_ = true;
+        }
+        y += rowH + gap;
+    }
+    y += wrappedText(overlay_, x, y, w,
+                     project_.map.empty()
+                         ? "Ohne Karte spielt die Partie im Tal der Welt (Seed und Einstellungen unter \"Neue Welt\")."
+                         : "Die Partie spielt auf dieser Szene: Gelände, Bäume, Sammelstellen und Bauteile wie gesetzt; "
+                           "Nexus, Spawnpunkte und Gegnerdörfer (Runde 1 das erste, dann reihum) geben die Orte vor.",
+                     UiColor::kTextDim, S * 0.9f) + 2 * gap;
     heading("Phasen");
     y += wrappedText(overlay_, x, y, w, "Die Art bestimmt, was in der Phase erlaubt ist und wie das HUD sie zeigt.",
                      UiColor::kTextDim, S * 0.9f) + gap;

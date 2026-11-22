@@ -25,8 +25,9 @@ struct ResourceNode {
 
 constexpr float kGatherReach = 2.4f; // m von den Füßen zur Sammelstelle (Hand und Spitzhacke)
 
-// Alle Sammelstellen der Welt (leer außerhalb der Verteidigung). Höchstens 65535 (IDs sind uint16)
-std::vector<ResourceNode> generateResources(const World& world);
+// Alle Sammelstellen der Welt (leer außerhalb der Verteidigung). Höchstens 65535 (IDs sind uint16). placed: die von
+// Hand gesetzten einer Karte (Scene::resources) – sie stehen hinten; eine eigene Karte hat nur diese
+std::vector<ResourceNode> generateResources(const World& world, std::span<const ResourceNode> placed = {});
 
 ItemId      resourceItem(ResourceKind kind);    // was man bekommt
 int         resourceHits(ResourceKind kind);    // so viele Hiebe hält eine Stelle (Hand: 1)

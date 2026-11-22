@@ -36,12 +36,16 @@
 // Aktionen genauso: der Client hängt alle unbestätigten Aktionen (Gegenstand verschieben, Axthieb, Angriff)
 // an jeden Input, der Server bestätigt sie in der Inventory-Nachricht (ackAction) und schickt dabei den
 // vollständigen Inhalt des Inventars.
+// Inhalte (net/Content.h: Vorlagen des Projekts, Karte aus dem Editor): das Welcome nennt Größe und Prüfsumme des
+// Blocks. Ist er nicht leer, lädt ihn der Client, bevor er die Welt betritt: er fordert Stücke an (ContentRequest,
+// mehrere auf einmal, fehlende nach kurzer Zeit erneut), der Server antwortet je Stück mit einer ContentMsg – nur
+// bekannten Clients und nie mehr als angefordert. Der NetClient reicht das Welcome erst weiter, wenn alles da ist.
 // Kampf: Leben, Tod und Wiederbelebung entscheidet nur der Server. Der Snapshot trägt je Spieler das Leben,
 // einen Zähler der Wiederbelebungen (springt die Figur dann ins Lager, wird nicht interpoliert) und wer zuletzt
 // getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 37; // 37: Projekt der Welt im Welcome (Spielmodus als Graph, Vorlagen der Gegner); 36: Flüsse folgen einer groben Route um Berge herum (anderes Gelände); 35: Bäume fällen Bäume (Fall::hang: Stamm hängt an einem Baum); 34: Holzscheite mit Physik (Lagen in LogsMsg, 10 je Baum: Krone zerfällt), krumme Stämme; 33: Physik gefällter Stämme (LogsMsg, Scheite mit Ursprung in ForestMsg); 32: im Bett liegen (Aktion LieDown = 21, PlayerState::lying); 31: Holzscheite (ForestMsg::billets, Aktion PickBillet); 30: Hieb eines Gegners ging ins Leere (MonsterView::missed); 29: Chat (ChatSend, Chat); 28: Rohstoffbeutel im Inventar (InventoryMsg); 27: Bausystem (BuildingsMsg, Aktionen Build/RemovePiece); 26: Rohstoffe und Herstellen (ResourcesMsg, Aktionen Gather/Mine/Craft, neue Werkzeuge); 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
+constexpr uint16_t kProtocolVersion = 38; // 38: Inhalte vom Server (Welcome: Größe und Prüfsumme; ContentRequest, Content – Karte und Vorlagen des Projekts); 37: Projekt der Welt im Welcome (Spielmodus als Graph, Vorlagen der Gegner); 36: Flüsse folgen einer groben Route um Berge herum (anderes Gelände); 35: Bäume fällen Bäume (Fall::hang: Stamm hängt an einem Baum); 34: Holzscheite mit Physik (Lagen in LogsMsg, 10 je Baum: Krone zerfällt), krumme Stämme; 33: Physik gefällter Stämme (LogsMsg, Scheite mit Ursprung in ForestMsg); 32: im Bett liegen (Aktion LieDown = 21, PlayerState::lying); 31: Holzscheite (ForestMsg::billets, Aktion PickBillet); 30: Hieb eines Gegners ging ins Leere (MonsterView::missed); 29: Chat (ChatSend, Chat); 28: Rohstoffbeutel im Inventar (InventoryMsg); 27: Bausystem (BuildingsMsg, Aktionen Build/RemovePiece); 26: Rohstoffe und Herstellen (ResourcesMsg, Aktionen Gather/Mine/Craft, neue Werkzeuge); 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -59,6 +63,8 @@ constexpr int      kResourcesTakenPerMsg = 500, kResourcesDamagedPerMsg = 60; //
 constexpr int      kPiecesPerMsg = 140;         // Bauteile je BuildingsMsg (mehr: in Teile aufgeteilt)
 constexpr int      kMaxChatBytes = 120;         // UTF-8 je Chatzeile
 constexpr int      kChatLinesPerMsg = 6;        // die neuesten Zeilen je ChatMsg
+constexpr int      kContentChunk = 1200;        // Bytes je ContentMsg (Stück der Inhalte)
+constexpr int      kContentChunksPerRequest = 16; // so viele Stücke fordert eine ContentRequestMsg höchstens an
 
 enum class MessageType : uint8_t {
     // Client -> Server
@@ -66,6 +72,7 @@ enum class MessageType : uint8_t {
     Input = 2,
     ClientDisconnect = 3,
     ChatSend = 4,
+    ContentRequest = 5,
     // Server -> Client
     Welcome = 10,
     Reject = 11,
@@ -80,6 +87,7 @@ enum class MessageType : uint8_t {
     Buildings = 20,
     Chat = 21,
     Logs = 22,
+    Content = 23,
 };
 
 // ---------------------------------------------------------------------------
@@ -149,6 +157,12 @@ struct ChatSendMsg {
     std::string text;
 };
 
+// Inhalte laden (net/Content.h): der Client fordert die Stücke first .. first + count - 1 an
+struct ContentRequestMsg {
+    uint32_t first = 0;
+    uint8_t  count = 1; // höchstens kContentChunksPerRequest
+};
+
 struct WelcomeMsg {
     uint8_t     playerId = 0;
     uint32_t    worldSeed = 0;
@@ -160,7 +174,9 @@ struct WelcomeMsg {
     bool        returning = false; // Spielstand dieses Spielers wurde geladen
     Race        race = Race::Human; // Rasse in dieser Welt (bei returning die gespeicherte, nicht die gewünschte)
     Faction     faction = Faction::Grove;
-    std::string project;            // Projekt der Welt (logic/Project.h): daraus liest der Client die Vorlagen
+    std::string project;            // Name des Projekts der Welt (logic/Project.h), nur zur Anzeige
+    uint32_t    contentSize = 0;    // Inhalte (Vorlagen, Karte: net/Content.h) in Bytes; 0 = nichts zu laden
+    uint32_t    contentHash = 0;    // ihre Prüfsumme
 };
 
 struct RejectMsg {
@@ -290,9 +306,16 @@ struct ChatMsg {
     std::vector<ChatLine> lines;
 };
 
-using ClientMessage = std::variant<ConnectMsg, InputMsg, ClientDisconnectMsg, ChatSendMsg>;
+// Stück index der Inhalte (kContentChunk Bytes, das letzte kürzer)
+struct ContentMsg {
+    uint32_t             index = 0;
+    std::vector<uint8_t> bytes;
+};
+
+using ClientMessage = std::variant<ConnectMsg, InputMsg, ClientDisconnectMsg, ChatSendMsg, ContentRequestMsg>;
 using ServerMessage = std::variant<WelcomeMsg, RejectMsg, SnapshotMsg, PlayerListMsg, ServerDisconnectMsg, InventoryMsg,
-                                   ForestMsg, DefenseMsg, MonstersMsg, ResourcesMsg, BuildingsMsg, ChatMsg, LogsMsg>;
+                                   ForestMsg, DefenseMsg, MonstersMsg, ResourcesMsg, BuildingsMsg, ChatMsg, LogsMsg,
+                                   ContentMsg>;
 
 std::vector<uint8_t> encode(const ClientMessage& message);
 std::vector<uint8_t> encode(const ServerMessage& message);

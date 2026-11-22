@@ -8,6 +8,7 @@
 
 #include "core/Log.h"
 #include "core/System.h"
+#include "net/Content.h"
 #include "server/ServerLog.h"
 #include "world/Wind.h"
 
@@ -20,12 +21,33 @@ constexpr int    kAutosaveInterval = 60 * kTickRate; // jede Minute
 constexpr float  kChopTolerance = 0.75f; // m mehr Reichweite als beim Client (Verzögerung, Interpolation)
 constexpr float  kAttackTolerance = 1.5f; // m, ebenso für Angriffe (das Ziel bewegt sich ja auch)
 
+// Karte der Welt: die Szene, die ihr Projekt nennt (nur Verteidigung – nur dort gelten Projekte)
+std::optional<Scene> loadMap(const WorldStore& store) {
+    if (!store.settings().defense()) return std::nullopt;
+    std::string note;
+    const Project project = Project::forName(store.project(), note);
+    if (project.map.empty()) return std::nullopt;
+    std::string error;
+    std::optional<Scene> scene = Scene::load(sceneDirFor(project.map), error);
+    if (!scene)
+        serverLog("FEHLER: Die Karte \"{}\" des Projekts \"{}\" lässt sich nicht laden ({}) - es gilt das Tal aus dem Seed",
+                  project.map, project.name, error);
+    return scene;
+}
+
+// Welt aus der Karte bzw. aus Seed und Einstellungen der Welt
+World makeWorld(const WorldStore& store, const std::optional<Scene>& scene) {
+    if (scene) return std::move(*scene->makeWorld(store.settings()));
+    return World(store.seed(), store.settings());
+}
+
 } // namespace
 
 Server::Server(const ServerConfig& config, WorldStore& store)
     : config_(config),
       store_(store),
-      world_(store.seed(), store.settings()),
+      scene_(loadMap(store)),
+      world_(makeWorld(store, scene_)),
       clients_((size_t)std::clamp(config.maxPlayers, 1, kMaxPlayers)),
       rng_((uint64_t)std::chrono::steady_clock::now().time_since_epoch().count()) {
     kiAuto_ = config.ki;
@@ -47,11 +69,25 @@ int Server::run() {
         return 1;
     }
     // Format wird von tools/server-ui/server.mjs gelesen ("Server bereit") – bei Änderungen dort anpassen
-    serverLog("\"{}\" läuft auf UDP-Port {} | Seed {} | max. {} Spieler", config_.name, config_.port, store_.seed(),
+    serverLog("\"{}\" läuft auf UDP-Port {} | Seed {} | max. {} Spieler", config_.name, config_.port, world_.seed(),
               config_.maxPlayers);
     serverLog("Welt: {} ({} Spieler gespeichert)", pathToUtf8(store_.dir()), store_.playerCount());
+    if (scene_) {
+        const MapPlaces& places = world_.places();
+        serverLog("Karte: Szene \"{}\" ({}), {} Objekte: {} Bäume, {} Spawnpunkte, {} Gegnerdörfer, Nexus {}",
+                  scene_->name,
+                  scene_->terrainMode == Scene::TerrainMode::Custom
+                      ? std::format("eigene Karte ±{:.0f} m, Gebiet {:.0f} m", scene_->grid->halfSize,
+                                    areaRadius(world_.settings()))
+                      : std::string("Tal aus ihrem Seed"),
+                  scene_->entities.size(), world_.trees().size(), places.spawns.size(), places.villages.size(),
+                  places.nexus ? std::format("bei ({:.0f}, {:.0f})", places.nexus->x, places.nexus->z)
+                               : std::string("nicht gesetzt"));
+    }
     loadForest(nowSeconds());
+    const bool newClock = !store_.hasClock();
     clock_ = store_.loadClock();
+    if (scene_ && newClock) clock_ = clockAtHours(scene_->hours, clock_.moonPhase, clock_); // neue Welt: Uhrzeit der Szene
     if (defenseMode()) loadDefense();
     if (config_.consoleHelp)
         serverLog("Befehle: status, save, kick <id|name>, quit{}   (Strg+C beendet ebenfalls)",
@@ -120,6 +156,8 @@ void Server::receivePackets(double now) {
             handleInput(*client, *input, now);
         } else if (auto* chat = std::get_if<ChatSendMsg>(&*message)) {
             handleChat(*client, *chat, now);
+        } else if (auto* request = std::get_if<ContentRequestMsg>(&*message)) {
+            sendContent(*client, *request);
         } else if (std::holds_alternative<ClientDisconnectMsg>(*message)) {
             dropClient(*client, "hat das Spiel verlassen", false);
         }
@@ -235,8 +273,8 @@ PlayerState Server::campSpawn(Faction faction) {
 WelcomeMsg Server::welcomeFor(const Client& client, uint8_t id) const {
     return WelcomeMsg{
         .playerId = id,
-        .worldSeed = store_.seed(),
-        .world = store_.settings(),
+        .worldSeed = world_.seed(),     // mit Karte: deren Seed und Landschaft
+        .world = world_.settings(),
         .serverTick = tick_,
         .maxPlayers = (uint8_t)config_.maxPlayers,
         .serverName = config_.name,
@@ -245,7 +283,33 @@ WelcomeMsg Server::welcomeFor(const Client& client, uint8_t id) const {
         .race = client.race,
         .faction = client.faction,
         .project = store_.project(),
+        .contentSize = (uint32_t)content_.size(),
+        .contentHash = contentHash_,
     };
+}
+
+void Server::buildContent() {
+    ContentPack pack;
+    pack.templates = project_.templatesText();
+    if (scene_) {
+        pack.scene = scene_->text();
+        const std::span<const uint8_t> heights = scene_->heightBytes();
+        pack.heights.assign(heights.begin(), heights.end());
+    }
+    content_ = packContent(pack);
+    contentHash_ = contentHash(content_);
+    serverLog("Inhalte für die Clients: {} Vorlagen{}, {:.1f} KB", project_.templates.size(),
+              scene_ ? std::format(" und die Karte \"{}\"", scene_->name) : std::string(), (double)content_.size() / 1024.0);
+}
+
+void Server::sendContent(const Client& client, const ContentRequestMsg& request) const {
+    // Nur was angefordert ist (höchstens kContentChunksPerRequest je Paket, das prüft schon das Protokoll)
+    for (uint32_t index = request.first; index < request.first + request.count; ++index) {
+        const size_t offset = (size_t)index * kContentChunk;
+        if (offset >= content_.size()) break;
+        const size_t size = std::min<size_t>(kContentChunk, content_.size() - offset);
+        send(client, ContentMsg{index, {content_.begin() + (ptrdiff_t)offset, content_.begin() + (ptrdiff_t)(offset + size)}});
+    }
 }
 
 void Server::handleInput(Client& client, const InputMsg& msg, double now) {
@@ -591,7 +655,7 @@ void Server::sendForest(double now) {
 void Server::tick(double now) {
     ++tick_;
     clock_.advance(kTickDt);
-    advanceClouds(clock_, (double)tick_ / kTickRate, store_.seed(), kTickDt); // Wolken ziehen mit dem Wind
+    advanceClouds(clock_, (double)tick_ / kTickRate, world_.seed(), kTickDt); // Wolken ziehen mit dem Wind
     // Gefällte Stämme: ab dem Aufschlag rechnet Jolt (prallen auf, rollen, stoßen an Bäume, Felsen und Bauteile)
     rocks_.clear();
     appendRockColliders(resources_, resourceField_, now, rocks_); // Felsen und Erzadern (Verteidigung)
@@ -817,7 +881,7 @@ void Server::executeConsoleCommands() {
             int saved = saveAll(nowSeconds());
             serverLog("{} Spielstände gespeichert in {}", saved, pathToUtf8(store_.dir()));
         } else if (command == "status" || command == "list") {
-            serverLog("{} | Port {} | Seed {} | {}/{} Spieler", config_.name, config_.port, store_.seed(),
+            serverLog("{} | Port {} | Seed {} | {}/{} Spieler", config_.name, config_.port, world_.seed(),
                       activeCount(), config_.maxPlayers);
             serverLog("Welt: {} | angelegt {} | {} Spieler gespeichert | {} von {} Bäumen gefällt",
                       pathToUtf8(store_.dir()), store_.info().created, store_.playerCount(),

@@ -15,6 +15,15 @@ constexpr float kHitTolerance = 1.5f;   // m mehr Reichweite als beim Client (wi
 } // namespace
 
 PlayerState Server::nexusSpawn() {
+    // Karte mit Spawnpunkten: an einem davon (zufällig, etwas verteilt), Blick wie gesetzt
+    if (const std::vector<MapPlaces::Spawn>& spawns = world_.places().spawns; !spawns.empty()) {
+        const MapPlaces::Spawn& s = spawns[std::min((size_t)(rng_.uniform() * (float)spawns.size()), spawns.size() - 1)];
+        const float around = rng_.range(0.0f, 2.0f * kPi), away = rng_.range(0.0f, 1.2f);
+        Vec3 p{s.x + std::sin(around) * away, 0, s.z + std::cos(around) * away};
+        world_.resolveCollision(p, 0.5f);
+        clampToArea(world_.settings(), p.x, p.z);
+        return spawnPlayerState(world_, p.x, p.z, s.yaw);
+    }
     const float angle = rng_.range(0.0f, 2.0f * kPi), radius = rng_.range(3.0f, 5.0f);
     Vec3 p{defense_.nexusX + std::sin(angle) * radius, 0, defense_.nexusZ - std::cos(angle) * radius};
     world_.resolveCollision(p, 0.5f);
@@ -272,14 +281,21 @@ void Server::sendResources(double now) {
 
 void Server::loadDefense() {
     loadProject();
-    resources_ = generateResources(world_);
+    resources_ = generateResources(world_, scene_ ? scene_->resources(world_.terrain()) : std::vector<ResourceNode>{});
     resourceField_.reset(resources_.size());
     const double now = nowSeconds();
     for (const ResourceField::Taken& t : store_.loadResources(resources_.size())) resourceField_.restore(t.node, t.regrowIn, now);
     serverLog("Verteidigung: {} Sammelstellen", resources_.size());
     pieces_ = store_.loadBuildings();
-    nextPieceId_ = (uint16_t)(pieces_.size() + 1);
     const DefenseRecord record = store_.loadDefense();
+    if (scene_ && !record.exists && pieces_.empty()) { // neue Welt: was die Karte an Bauteilen vorgibt
+        pieces_ = scene_->pieces(world_.terrain());
+        if (pieces_.size() > (size_t)kMaxPieces) pieces_.resize((size_t)kMaxPieces);
+        for (size_t i = 0; i < pieces_.size(); ++i) pieces_[i].id = (uint16_t)(i + 1);
+        buildingsSave_ = !pieces_.empty();
+        if (!pieces_.empty()) serverLog("Verteidigung: {} Bauteile aus der Karte", pieces_.size());
+    }
+    nextPieceId_ = (uint16_t)(pieces_.size() + 1);
     beds_.clear();
     for (const DefenseRecord::Bed& b : record.beds) beds_[b.key] = {b.x, b.z, b.yaw};
     bedsChanged();
@@ -289,7 +305,7 @@ void Server::loadDefense() {
     defense_.nexusZ = nexus.z;
     nexusMoved_ = record.nexusMoved;
     buildingsChanged(); // braucht den Nexus (Wegfindung)
-    if (!pieces_.empty()) serverLog("Verteidigung: {} Bauteile geladen", pieces_.size());
+    if (!pieces_.empty() && !buildingsSave_) serverLog("Verteidigung: {} Bauteile geladen", pieces_.size());
     if (!record.exists) {
         // Neue Welt: die Regel "Neue Partie beginnt" setzt Startwerte und erste Phase
         logic_.resetVariables();

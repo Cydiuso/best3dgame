@@ -28,8 +28,12 @@ World::World(uint32_t seed, const WorldSettings& settings, bool testLayout)
     buildTreeGrid();
 }
 
-World::World(uint32_t seed, std::shared_ptr<const HeightGrid> grid, std::span<const Tree> trees)
-    : seed_(seed), terrain_(seed, std::move(grid)), occlusion_(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, {}) {
+World::World(uint32_t seed, std::shared_ptr<const HeightGrid> grid, std::span<const Tree> trees,
+             const WorldSettings& settings)
+    : seed_(seed),
+      settings_(settings),
+      terrain_(seed, std::move(grid)),
+      occlusion_(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, {}) {
     addTrees(trees);
 }
 

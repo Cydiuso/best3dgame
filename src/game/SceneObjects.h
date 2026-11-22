@@ -17,18 +17,15 @@ class Terrain;
 // Aufgeteilt nach Kosten: das Unbewegte (Lagerbanner, Sammelstellen, Bauteile, Ersatzbett) einmal bauen und fest
 // hochladen; das Bewegte (Nexus mit Kristall, Fackeln mit Flamme und Licht, Modelle aus Dateien) jedes Frame.
 
-// Unbewegtes in mesh anhängen
-void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh);
+// Unbewegtes in mesh anhängen. match: die Szene ist die Karte einer Partie auf dem Server – Sammelstellen, Bauteile,
+// Nexus und Gegnerdorf kommen dann von dort (veränderlicher Zustand) und werden hier ausgelassen
+void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh,
+                       bool match = false);
 
 // Bewegtes dieses Frames: time = Spielzeit (s, Flackern und Kristall), wind = Richtung * Stärke (Flammen)
 void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, double time,
                         const Vec3& wind, MeshData& mesh, std::vector<ModelInstance>& models,
-                        std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles);
-
-// Bauteil an einer Objektlage: rastet im 2-m-Raster ein wie beim Bauen im Spiel (Kanten nach der Drehung)
-struct Piece;
-enum class PieceKind : uint8_t;
-Piece scenePiece(PieceKind kind, const WorldPlacement& placement);
+                        std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match = false);
 
 // Startpunkt der Szene: erster Spawnpunkt (Lage und Blickrichtung in Bogenmaß); false = keiner gesetzt
 bool sceneSpawn(const Scene& scene, const Terrain& terrain, Vec3& feet, float& yaw);

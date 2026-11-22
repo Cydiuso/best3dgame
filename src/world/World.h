@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -10,6 +11,18 @@
 #include "renderer/GrassData.h"
 
 struct TerrainData;
+
+// Orte, die eine Karte (Szene, scene/Scene.h) der Partie vorgibt – Verteidigung, rules/Defense.h. Leer = wie bisher
+// aus Seed und Gelände. Server und Client lesen sie aus derselben Szene
+struct MapPlaces {
+    struct Spawn {
+        float x = 0, z = 0; // m
+        float yaw = 0;      // Bogenmaß, Blickrichtung beim Start
+    };
+    std::optional<Vec3> nexus;    // hier steht der Nexus zu Beginn
+    std::vector<Spawn>  spawns;   // Startpunkte der Spieler (solange sie kein Bett haben)
+    std::vector<Vec3>   villages; // Gegnerdörfer: Runde 1 kommt aus dem ersten, danach reihum
+};
 
 // Die Spielwelt: Gelände, Teich, Bäume und Gras. Wird aus einem Seed deterministisch erzeugt.
 class World {
@@ -21,8 +34,12 @@ public:
     explicit World(uint32_t seed, const WorldSettings& settings = {}, bool testLayout = false);
     // Eigene Karte (Szene): Gelände aus grid, Bäume wie gesetzt (Art, Lage x/z, Größe, Drehung, Variante – Höhe
     // und Maße rechnet World neu). seed wählt nur noch Baummodelle und Gras
-    World(uint32_t seed, std::shared_ptr<const HeightGrid> grid, std::span<const Tree> trees);
+    // settings: nur die Einstellungen der Partie (Spielmodus, Runden, Gebiet, ...) – die Landschaft kommt aus grid
+    World(uint32_t seed, std::shared_ptr<const HeightGrid> grid, std::span<const Tree> trees,
+          const WorldSettings& settings = {});
     const WorldSettings& settings() const { return settings_; }
+    const MapPlaces&     places() const { return places_; }
+    void                 setPlaces(MapPlaces places) { places_ = std::move(places); }
     uint32_t             seed() const { return seed_; }
 
     const Terrain&        terrain() const { return terrain_; }
@@ -58,6 +75,7 @@ private:
 
     uint32_t              seed_;
     WorldSettings         settings_;
+    MapPlaces             places_;
     Terrain               terrain_;
     std::vector<Tree>     trees_;
     OcclusionMap          occlusion_; // Abdunklung unter den Baumkronen

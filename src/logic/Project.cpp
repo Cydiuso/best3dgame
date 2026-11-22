@@ -54,29 +54,36 @@ bool forEachLine(std::string_view text, std::string_view file, std::string& erro
     return true;
 }
 
-bool parseProject(std::string_view projectText, std::string_view templatesText, std::string_view modeText, Project& p,
-                  std::string& error) {
-    if (!forEachLine(projectText, "projekt.txt", error, [&](const std::vector<std::string>& w, std::string&) {
-            if (w[0] == "name" && w.size() > 1) p.name = w[1];
-            return true; // Unbekanntes überlesen (neuere Version)
-        }))
-        return false;
-    if (!forEachLine(templatesText, "vorlagen.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
+bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templates, std::string& error) {
+    if (!forEachLine(text, "vorlagen.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
             if (w[0] == "vorlage" && w.size() >= 3) {
                 if (!findBaseType(w[2])) return problem = std::format("unbekannter Grundtyp \"{}\"", w[2]), false;
-                if (p.templateIndex(w[1]) >= 0) return problem = std::format("Vorlage \"{}\" gibt es doppelt", w[1]), false;
-                p.templates.push_back({.name = w[1], .base = w[2]});
+                if (std::ranges::any_of(templates, [&](const AssetTemplate& t) { return t.name == w[1]; }))
+                    return problem = std::format("Vorlage \"{}\" gibt es doppelt", w[1]), false;
+                templates.push_back({.name = w[1], .base = w[2]});
                 return true;
             }
             double value = 0;
-            if (w[0] == "eigenschaft" && w.size() >= 3 && !p.templates.empty() && parseNumberText(w[2], value)) {
-                p.templates.back().set(w[1], value);
+            if (w[0] == "eigenschaft" && w.size() >= 3 && !templates.empty() && parseNumberText(w[2], value)) {
+                templates.back().set(w[1], value);
                 return true;
             }
             return problem = "erwartet: vorlage NAME GRUNDTYP bzw. eigenschaft NAME WERT", false;
         }))
         return false;
-    for (AssetTemplate& t : p.templates) t.fillDefaults();
+    for (AssetTemplate& t : templates) t.fillDefaults();
+    return true;
+}
+
+bool parseProject(std::string_view projectText, std::string_view templatesText, std::string_view modeText, Project& p,
+                  std::string& error) {
+    if (!forEachLine(projectText, "projekt.txt", error, [&](const std::vector<std::string>& w, std::string&) {
+            if (w[0] == "name" && w.size() > 1) p.name = w[1];
+            else if (w[0] == "karte" && w.size() > 1) p.map = w[1];
+            return true; // Unbekanntes überlesen (neuere Version)
+        }))
+        return false;
+    if (!parseTemplateLines(templatesText, p.templates, error)) return false;
     return forEachLine(modeText, "modus.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
         if (w[0] == "name" && w.size() > 1) {
             p.mode.name = w[1];
@@ -248,22 +255,34 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
     return p;
 }
 
+std::string Project::templatesText() const {
+    std::string text = "# best3dgame Vorlagen: Assets mit Eigenschaften (Grundtyp: gegner)\n";
+    for (const AssetTemplate& t : templates) {
+        text += std::format("vorlage {} {}\n", quoteText(t.name), t.base);
+        for (const TemplateProperty& p : t.properties)
+            text += std::format("eigenschaft {} {}\n", quoteText(p.name), numberText(p.value));
+    }
+    return text;
+}
+
+bool Project::parseTemplates(std::string_view text, std::vector<AssetTemplate>& templates, std::string& error) {
+    templates.clear();
+    return parseTemplateLines(text, templates, error);
+}
+
 bool Project::save(const fs::path& dir, std::string& error) const {
     std::error_code ec;
     fs::create_directories(dir, ec);
-    std::string templatesText = "# best3dgame Vorlagen: Assets mit Eigenschaften (Grundtyp: gegner)\n";
-    for (const AssetTemplate& t : templates) {
-        templatesText += std::format("vorlage {} {}\n", quoteText(t.name), t.base);
-        for (const TemplateProperty& p : t.properties)
-            templatesText += std::format("eigenschaft {} {}\n", quoteText(p.name), numberText(p.value));
-    }
     std::string modeText = "# best3dgame Spielmodus: Phasen (Art: aufbau, vorbereitung, kampf, gewonnen, verloren), Variablen\n"
                            "# und die Regeln als Graph (Knoten, feste Werte, Verbindungen) - bearbeiten im Editor unter \"Logik\"\n";
     modeText += std::format("name {}\n", quoteText(mode.name));
     for (const ModePhase& phase : mode.phases) modeText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
     mode.graph.appendText(modeText);
-    return writeAtomic(dir / "projekt.txt", std::format("# best3dgame Projekt\nname {}\n", quoteText(name)), error) &&
-           writeAtomic(dir / "vorlagen.txt", templatesText, error) && writeAtomic(dir / "modus.txt", modeText, error);
+    std::string projectText = std::format("# best3dgame Projekt\nname {}\n", quoteText(name));
+    if (!map.empty()) // Karte: eine Szene aus dem Editor (sonst das Tal aus Seed und Einstellungen der Welt)
+        projectText += std::format("karte {}\n", quoteText(map));
+    return writeAtomic(dir / "projekt.txt", projectText, error) && writeAtomic(dir / "vorlagen.txt", templatesText(), error) &&
+           writeAtomic(dir / "modus.txt", modeText, error);
 }
 
 LogicContext Project::context() const {
@@ -275,7 +294,7 @@ LogicContext Project::context() const {
     return c;
 }
 
-std::vector<MonsterDef> Project::monsterDefs() const {
+std::vector<MonsterDef> Project::monsterDefsOf(std::span<const AssetTemplate> templates) {
     std::vector<MonsterDef> defs;
     for (const AssetTemplate& t : templates)
         defs.push_back({.name = t.name,

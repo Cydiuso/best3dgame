@@ -48,10 +48,11 @@ const char* resourceName(ResourceKind kind) {
     return "";
 }
 
-std::vector<ResourceNode> generateResources(const World& world) {
+namespace {
+// Sammelstellen aus Seed und Gelände im Spielergebiet
+std::vector<ResourceNode> seedResources(const World& world) {
     std::vector<ResourceNode> nodes;
     const WorldSettings& settings = world.settings();
-    if (!settings.defense()) return nodes;
     const Terrain& terrain = world.terrain();
     const uint32_t seed = world.seed() ^ 0x5EED;
     const float radius = areaRadius(settings);
@@ -92,6 +93,16 @@ std::vector<ResourceNode> generateResources(const World& world) {
             ++veins;
         }
     }
+    return nodes;
+}
+} // namespace
+
+std::vector<ResourceNode> generateResources(const World& world, std::span<const ResourceNode> placed) {
+    std::vector<ResourceNode> nodes;
+    if (!world.settings().defense()) return nodes;
+    if (!world.terrain().custom()) nodes = seedResources(world); // eigene Karte: nur, was gesetzt ist
+    const size_t room = std::numeric_limits<uint16_t>::max() - std::min<size_t>(nodes.size(), 65535);
+    nodes.insert(nodes.end(), placed.begin(), placed.begin() + (ptrdiff_t)std::min(placed.size(), room));
     return nodes;
 }
 

@@ -21,6 +21,8 @@ static_assert(5 + 4 + 2 * 3 + 2 + kForestFelledPerMsg * 2 + 1 + kForestDamagedPe
                   1 + kForestBilletsPerMsg * 9 <=
               kMaxPacketSize);
 
+static_assert(5 + 4 + 2 + kContentChunk <= kMaxPacketSize); // ContentMsg
+
 namespace {
 
 class Writer {
@@ -39,6 +41,7 @@ public:
         u8((uint8_t)s.size());
         data_.insert(data_.end(), s.begin(), s.end());
     }
+    void bytes(std::span<const uint8_t> b) { data_.insert(data_.end(), b.begin(), b.end()); }
     void state(const PlayerState& s) {
         f32(s.feet.x);
         f32(s.feet.y);
@@ -89,6 +92,15 @@ public:
         std::string s(reinterpret_cast<const char*>(data_.data() + pos_), n);
         pos_ += n;
         return s;
+    }
+    std::vector<uint8_t> bytes(size_t n) {
+        if (!ok_ || pos_ + n > data_.size()) {
+            ok_ = false;
+            return {};
+        }
+        std::vector<uint8_t> b(data_.begin() + (ptrdiff_t)pos_, data_.begin() + (ptrdiff_t)(pos_ + n));
+        pos_ += n;
+        return b;
     }
     PlayerState state() {
         PlayerState s;
@@ -215,6 +227,11 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                 w.u32(m.seq);
                 w.str(m.text, kMaxChatBytes);
                 return w.take();
+            } else if constexpr (std::is_same_v<T, ContentRequestMsg>) {
+                Writer w(MessageType::ContentRequest);
+                w.u32(m.first);
+                w.u8(m.count);
+                return w.take();
             } else {
                 Writer w(MessageType::ClientDisconnect);
                 return w.take();
@@ -303,6 +320,13 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
         if (m.text.size() > (size_t)kMaxChatBytes) return std::nullopt;
         return finish<ClientMessage>(r, std::move(m));
     }
+    case MessageType::ContentRequest: {
+        ContentRequestMsg m;
+        m.first = r.u32();
+        m.count = r.u8();
+        if (m.count == 0 || m.count > kContentChunksPerRequest) return std::nullopt;
+        return finish<ClientMessage>(r, m);
+    }
     default:
         return std::nullopt;
     }
@@ -333,6 +357,14 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u8((uint8_t)m.race);
                 w.u8((uint8_t)m.faction);
                 w.str(m.project, 32);
+                w.u32(m.contentSize);
+                w.u32(m.contentHash);
+                return w.take();
+            } else if constexpr (std::is_same_v<T, ContentMsg>) {
+                Writer w(MessageType::Content);
+                w.u32(m.index);
+                w.u16((uint16_t)std::min<size_t>(m.bytes.size(), kContentChunk));
+                w.bytes(std::span(m.bytes).first(std::min<size_t>(m.bytes.size(), kContentChunk)));
                 return w.take();
             } else if constexpr (std::is_same_v<T, RejectMsg>) {
                 Writer w(MessageType::Reject);
@@ -569,6 +601,16 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.race = raceFromIndex(r.u8());
         m.faction = factionFromIndex(r.u8());
         m.project = r.str();
+        m.contentSize = r.u32();
+        m.contentHash = r.u32();
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Content: {
+        ContentMsg m;
+        m.index = r.u32();
+        const size_t size = r.u16();
+        if (size > (size_t)kContentChunk) return std::nullopt;
+        m.bytes = r.bytes(size);
         return finish<ServerMessage>(r, std::move(m));
     }
     case MessageType::Reject:

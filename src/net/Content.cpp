@@ -1,0 +1,54 @@
+#include "net/Content.h"
+
+#include <cstring>
+
+namespace {
+constexpr char kMagic[] = "B3DINHALT1"; // Kennung und Version des Blocks
+
+void putU32(std::vector<uint8_t>& out, uint32_t v) {
+    for (int shift = 0; shift < 32; shift += 8) out.push_back((uint8_t)(v >> shift)); // little endian
+}
+
+template <typename Bytes>
+void putPart(std::vector<uint8_t>& out, const Bytes& part) {
+    putU32(out, (uint32_t)part.size());
+    out.insert(out.end(), part.begin(), part.end());
+}
+
+// Liest einen Teil (Länge + Bytes) ab pos; false, wenn der Block zu kurz ist
+bool takePart(std::span<const uint8_t> bytes, size_t& pos, std::span<const uint8_t>& part) {
+    if (pos + 4 > bytes.size()) return false;
+    uint32_t size = 0;
+    for (int i = 0; i < 4; ++i) size |= (uint32_t)bytes[pos + (size_t)i] << (8 * i);
+    pos += 4;
+    if (size > bytes.size() - pos) return false;
+    part = bytes.subspan(pos, size);
+    pos += size;
+    return true;
+}
+} // namespace
+
+std::vector<uint8_t> packContent(const ContentPack& pack) {
+    std::vector<uint8_t> out(kMagic, kMagic + sizeof(kMagic) - 1);
+    putPart(out, pack.templates);
+    putPart(out, pack.scene);
+    putPart(out, pack.heights);
+    return out;
+}
+
+bool unpackContent(std::span<const uint8_t> bytes, ContentPack& pack) {
+    size_t pos = sizeof(kMagic) - 1;
+    if (bytes.size() < pos || std::memcmp(bytes.data(), kMagic, pos) != 0) return false;
+    std::span<const uint8_t> templates, scene, heights;
+    if (!takePart(bytes, pos, templates) || !takePart(bytes, pos, scene) || !takePart(bytes, pos, heights)) return false;
+    pack.templates.assign(templates.begin(), templates.end());
+    pack.scene.assign(scene.begin(), scene.end());
+    pack.heights.assign(heights.begin(), heights.end());
+    return true;
+}
+
+uint32_t contentHash(std::span<const uint8_t> bytes) {
+    uint32_t hash = 2166136261u;
+    for (uint8_t b : bytes) hash = (hash ^ b) * 16777619u;
+    return hash;
+}

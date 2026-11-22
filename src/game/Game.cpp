@@ -1,5 +1,6 @@
 #include "game/Game.h"
 #include "game/SceneObjects.h"
+#include "net/Content.h"
 
 #include <algorithm>
 #include <tuple>
@@ -442,7 +443,7 @@ int Game::run(const GameOptions& options) {
                 addTorchFire(torch, serverTime, wind.direction * wind.strength, particles_, lights_);
             if (scene_) // Szene: Nexus, Modelle, Fackeln (das Unbewegte liegt fest im GPU-Speicher)
                 appendSceneDynamic(*scene_, world_->terrain(), renderer_, serverTime, wind.direction * wind.strength,
-                                   dynamicObjects_, modelInstances_, lights_, particles_);
+                                   dynamicObjects_, modelInstances_, lights_, particles_, sceneMatch_);
             drawHud(camera);
             if (character_.isOpen()) drawCharacterScreen();
             // Testläufe ohne --menu zeigen das Spiel (headless lässt sich die Maus nicht fangen)
@@ -610,6 +611,8 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     Clock loadClock;
     if (scene_) renderer_.uploadBuildings({}); // Objekte der zuletzt gespielten Szene
     scene_.reset();
+    sceneMatch_ = false;
+    sceneStatic_ = {};
     world_ = std::make_unique<World>(seed, settings, testLayout);
     worldSeed_ = seed;
     worldSettings_ = settings;
@@ -617,21 +620,25 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     finishWorldLoad(loadClock, testLayout ? "Testwelt" : "Welt");
 }
 
-void Game::loadScene(Scene scene) {
+void Game::loadScene(Scene scene, const WorldSettings& match) {
     Clock loadClock;
-    const bool custom = scene.terrainMode == Scene::TerrainMode::Custom;
-    world_ = custom ? std::make_unique<World>(scene.seed, scene.grid, std::span<const Tree>{})
-                    : std::make_unique<World>(scene.seed, scene.settings);
-    world_->addTrees(scene.trees(world_->terrain())); // die von Hand gesetzten (Seed-Modus: zum Wald dazu)
+    world_ = scene.makeWorld(match); // dieselbe Welt wie auf dem Server (Bäume, Orte)
     worldSeed_ = scene.seed;
-    worldSettings_ = custom ? WorldSettings{} : scene.settings;
+    worldSettings_ = world_->settings();
     worldIsTest_ = false;
+    sceneMatch_ = match.defense();
     scene_ = std::move(scene);
-    finishWorldLoad(loadClock, "Szene");
+    finishWorldLoad(loadClock, sceneMatch_ ? "Karte" : "Szene");
     // Unbewegte Objekte der Szene einmal als festes Mesh (wie die Bauteile der Verteidigung)
-    MeshData objects;
-    appendSceneStatic(*scene_, world_->terrain(), renderer_, objects);
-    renderer_.uploadBuildings(objects);
+    sceneStatic_ = {};
+    appendSceneStatic(*scene_, world_->terrain(), renderer_, sceneStatic_, sceneMatch_);
+    uploadBuildingMesh();
+}
+
+void Game::uploadBuildingMesh() {
+    MeshData mesh = scene_ ? sceneStatic_ : MeshData{};
+    for (const Piece& p : pieces_) appendPiece(mesh, p, world_->terrain());
+    renderer_.uploadBuildings(mesh);
 }
 
 void Game::finishWorldLoad(Clock& loadClock, const char* label) {
@@ -645,7 +652,8 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     ambience_.reset(*world_, heights);
     treeFx_.reset(*world_, std::move(heights));
     combatFx_.reset(*world_);
-    resources_ = generateResources(*world_); // Verteidigung: Sammelstellen (sonst leer)
+    // Verteidigung: Sammelstellen (sonst leer) – auf einer Karte dazu bzw. nur die dort gesetzten, wie beim Server
+    resources_ = generateResources(*world_, scene_ ? scene_->resources(world_->terrain()) : std::vector<ResourceNode>{});
     resourceField_.reset(resources_.size());
     if (!resources_.empty()) {
         int kinds[4] = {};
@@ -725,7 +733,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         }
         worldSettings = scene->terrainMode == Scene::TerrainMode::Seed ? scene->settings : WorldSettings{};
         const float hours = scene->hours;
-        loadScene(std::move(*scene));
+        loadScene(std::move(*scene), WorldSettings{.weather = worldSettings.weather}); // allein: das Wetter der Szene
         localClock_ = clockAtHours(hours, 0.5f); // Uhrzeit der Szene; --time usw. gelten darüber
         applyClockOptions(localClock_);
     } else {
@@ -866,6 +874,11 @@ void Game::openNewWorld() {
     projectChoices_ = {std::string(kDefaultProject)};
     for (const std::string& name : listProjects())
         if (name != kDefaultProject) projectChoices_.push_back(name);
+    projectMaps_.clear(); // bringt ein Projekt seine Karte mit, zeigt die Seite keine Landschaft zur Wahl
+    for (const std::string& name : projectChoices_) {
+        std::string note;
+        projectMaps_.push_back(Project::forName(name, note).map);
+    }
     screen_ = Screen::NewWorld;
 }
 
@@ -963,7 +976,30 @@ void Game::updateNetwork(double now) {
 
     for (ServerMessage& message : messages) {
         if (auto* welcome = std::get_if<WelcomeMsg>(&message)) {
-            loadWorld(welcome->worldSeed, welcome->world);
+            // Inhalte vom Server (net/Content.h): Vorlagen des Projekts und, falls es eine hat, die Karte
+            ContentPack pack;
+            std::optional<Scene> map;
+            std::string problem;
+            if (!net_.content().empty() && !unpackContent(net_.content(), pack)) problem = "unbekanntes Format";
+            if (problem.empty() && !pack.scene.empty()) {
+                map = Scene::parse(pack.scene, pack.heights, problem);
+                if (!map && problem.empty()) problem = "die Karte ist unlesbar";
+            }
+            if (!problem.empty()) {
+                logInfo("Inhalte des Servers nicht lesbar: {}", problem);
+                leaveSession(std::format("Die Inhalte des Servers lassen sich nicht lesen ({}).", problem), true);
+                return;
+            }
+            monsterDefs_.assign(1, MonsterDef{});
+            if (std::vector<AssetTemplate> templates; Project::parseTemplates(pack.templates, templates, problem) && !templates.empty())
+                monsterDefs_ = Project::monsterDefsOf(templates);
+            if (map) {
+                logInfo("Karte \"{}\" vom Server geladen ({:.1f} KB in {:.1f} s)", map->name,
+                        (double)net_.content().size() / 1024.0, net_.contentSeconds());
+                loadScene(std::move(*map), welcome->world);
+            } else {
+                loadWorld(welcome->worldSeed, welcome->world);
+            }
             PlayerState spawn = welcome->spawn;
             if (options_.hasSpawn) spawn.pitch = radians(options_.pitchDegrees);
             player_.reset(spawn, true);
@@ -1000,7 +1036,7 @@ void Game::updateNetwork(double now) {
             pieceBoxes_.clear();
             piecesRevision_ = incomingRevision_ = incomingParts_ = 0;
             buildMode_ = false;
-            renderer_.uploadBuildings({});
+            uploadBuildingMesh();
             if (hostSolo_) {
                 window_.setTitle(std::format("best3dgame  —  {}", host_.worldName()).c_str());
             } else if (host_.isRunning()) {
@@ -1017,10 +1053,7 @@ void Game::updateNetwork(double now) {
             }
             const RaceDef& race = raceDef(welcome->race);
             if (welcome->world.defense()) { // Verteidigung: die Meldungen zur Partie kommen mit der ersten DefenseMsg
-                std::string note;
-                monsterDefs_ = Project::forName(welcome->project.empty() ? kDefaultProject : welcome->project, note).monsterDefs();
-            }
-            else if (!welcome->returning)
+            } else if (!welcome->returning)
                 notify(std::format("Neu in dieser Welt als {} ({}) – der Server speichert deinen Spielstand.", race.name,
                                    race.advantage));
             else if (welcome->race != race_)
@@ -1309,7 +1342,7 @@ void Game::onBuildings(const BuildingsMsg& msg) {
         BoxCollider box{};
         if (pieceBox(p, world_->terrain(), box)) pieceBoxes_.push_back(box);
     }
-    renderer_.uploadBuildings(buildPiecesMesh(pieces_, world_->terrain()));
+    uploadBuildingMesh();
 }
 
 Piece Game::buildCandidate() const {

@@ -198,6 +198,7 @@ void WorldRenderer::uploadProps(const VulkanContext& ctx, const MeshData& mesh) 
     vkDeviceWaitIdle(ctx.device());
     destroyMesh(ctx.device(), props_);
     propCells_.clear();
+    propTriangles_ = 0;
     if (mesh.indices.empty()) return;
 
     // Dreiecke nach Zellen sortieren (nach ihrem Schwerpunkt): je Zelle ein zusammenhängender Indexbereich

@@ -800,7 +800,13 @@ void Game::drawNewWorldMenu() {
         }
         cy += (float)((shown + 1) / 2) * (bh + 4 * s) + gap;
     }
-    cy = sectionTitle(o, x, cy, "Landschaft, Wetter und Zeit", s);
+    // Bringt das Projekt eine Karte mit (Szene aus dem Editor), kommt die Landschaft von dort: nur Wetter und Zeit
+    std::string map;
+    if (n.defense())
+        for (size_t i = 0; i < projectChoices_.size() && i < projectMaps_.size(); ++i)
+            if (projectChoices_[i] == (newWorldProject_.empty() ? std::string(kDefaultProject) : newWorldProject_))
+                map = projectMaps_[i];
+    cy = sectionTitle(o, x, cy, map.empty() ? "Landschaft, Wetter und Zeit" : "Wetter und Zeit", s);
     const Setting settings[] = {
         {"Berge", &n.mountains, mountainsName(n.mountains)},
         {"Berge im Tal", &n.valleyMountains, valleyMountainsName(n.valleyMountains)},
@@ -814,11 +820,19 @@ void Game::drawNewWorldMenu() {
     float labelW = 0;
     for (const Setting& set : settings) labelW = std::max(labelW, Overlay::textWidth(set.label, s));
     const float valueW = colW - 12 * s - labelW - 16 * s - 2 * ui_.choiceArrowWidth() - 4 * s;
-    for (size_t i = 0; i < std::size(settings); ++i) {
+    const size_t firstShown = map.empty() ? 0 : std::size(settings) - 1; // mit Karte nur das Wetter
+    for (size_t i = firstShown; i < std::size(settings); ++i) {
         const Setting& set = settings[i];
-        const float sx = x + (float)(i % 2) * (colW + gap), sy = cy + (float)(i / 2) * (bh + 4 * s);
+        const size_t slot = i - firstShown;
+        const float sx = x + (float)(slot % 2) * (colW + gap), sy = cy + (float)(slot / 2) * (bh + 4 * s);
         if (int d = ui_.choice(set.label, set.value, sx, sy, colW, bh, *set.level, WorldSettings::kLevels, valueW))
             *set.level = (uint8_t)std::clamp(*set.level + d, 0, WorldSettings::kLevels - 1);
+    }
+    if (!map.empty()) { // an der Stelle der Landschaft: woher sie kommt
+        const float ty = cy + bh + 4 * s + (bh - Overlay::lineHeight(s)) * 0.5f;
+        o.text(x, ty, std::format("Karte \"{}\" aus dem Projekt", map), UiColor::kAccent, s);
+        o.text(x, ty + Overlay::lineHeight(s) + 4 * s, "Gelände, Wald und Gewässer wie im Editor gebaut.",
+               UiColor::kTextDim, s);
     }
     // Tag und Nacht: 5 min bis 12 h in 5-min-Schritten – zu viele für Pfeile, daher Schieberegler (rasten in
     // 5-min-Schritten ein; mit Fokus schieben die Pfeiltasten um 5 min)
@@ -866,7 +880,11 @@ void Game::drawConnecting() {
     panel(o, px, py, pw, ph, s);
 
     int dots = (int)(time_ * 3.0f) % 4;
-    o.textCentered(W * 0.5f, py + 22 * s, std::format("Verbinde mit {}{}", net_.addressText(), std::string(dots, '.')),
+    // Hat die Welt eine Karte aus dem Editor, lädt sie der Client nach dem Verbinden vom Server
+    const float loaded = net_.loadProgress();
+    o.textCentered(W * 0.5f, py + 22 * s,
+                   loaded >= 0 ? std::format("Lade die Karte vom Server ... {:.0f} %", loaded * 100.0f)
+                               : std::format("Verbinde mit {}{}", net_.addressText(), std::string(dots, '.')),
                    UiColor::kText, s);
     o.textCentered(W * 0.5f, py + 46 * s, std::format("als \"{}\"", nameInput_), UiColor::kTextDim, s);
 

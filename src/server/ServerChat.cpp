@@ -413,7 +413,8 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              return ok(std::format("\"gegner\":[{}]", list));
          }},
         {"logic", "",
-         "Logik des Spielmodus (Projekt aus dem Editor): Projekt, Phasen, Variablen mit Werten, bisheriger Aufwand",
+         "Logik des Spielmodus (Projekt aus dem Editor): Projekt, Karte (Szene, leer = Tal aus Seed), Phasen, "
+         "Variablen mit Werten, bisheriger Aufwand",
          [](Server& s, std::string&, double) {
              if (!s.defenseMode()) return fail("Nur im Spielmodus Verteidigung.");
              std::string variables, phases;
@@ -422,9 +423,10 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              for (const ModePhase& p : s.project_.mode.phases)
                  phases += std::format("{}{}", phases.empty() ? "" : ",", jsonString(p.name));
              const LogicVm::Stats& stats = s.logic_.stats();
-             return ok(std::format("\"projekt\":{},\"spielmodus\":{},\"phase\":{},\"phasen\":[{}],\"variablen\":{{{}}},"
-                                   "\"ereignisse\":{},\"anweisungen\":{},\"millisekunden\":{:.3f}",
-                                   jsonString(s.project_.name), jsonString(s.project_.mode.name),
+             return ok(std::format("\"projekt\":{},\"karte\":{},\"spielmodus\":{},\"phase\":{},\"phasen\":[{}],"
+                                   "\"variablen\":{{{}}},\"ereignisse\":{},\"anweisungen\":{},\"millisekunden\":{:.3f}",
+                                   jsonString(s.project_.name), jsonString(s.scene_ ? s.scene_->name : std::string()),
+                                   jsonString(s.project_.mode.name),
                                    jsonString(s.project_.mode.phases[(size_t)s.phaseIndex_].name), phases, variables,
                                    stats.events, stats.instructions, stats.seconds * 1000.0));
          }},
@@ -477,7 +479,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  "\"seed\":{},\"modus\":{},\"berge\":{},\"berge_im_tal\":{},\"seen\":{},\"fluesse\":{},\"wald\":{},"
                  "\"wetterart\":{},\"tag_minuten\":{},\"nacht_minuten\":{},\"baeume\":{},\"baeume_gefaellt\":{},"
                  "\"spieler_online\":{},\"spieler_max\":{},\"welt\":{}",
-                 s.store_.seed(), jsonString(gameModeName(w.mode)), w.mountains, w.valleyMountains, w.lakes, w.rivers,
+                 s.world_.seed(), jsonString(gameModeName(w.mode)), w.mountains, w.valleyMountains, w.lakes, w.rivers,
                  w.trees, w.weather, w.dayMinutes, w.nightMinutes, s.forest_.size(), s.forest_.felledTrees(now).size(),
                  s.activeCount(), s.config_.maxPlayers, jsonString(pathToUtf8(s.store_.dir().filename()))));
          }},
@@ -500,7 +502,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          [](Server& s, std::string& args, double) {
              if (args.find_first_not_of(' ') == std::string::npos) {
                  const double serverSeconds = (double)s.tick_ / kTickRate;
-                 const uint32_t seed = s.store_.seed();
+                 const uint32_t seed = s.world_.seed();
                  return ok(std::format(
                      "\"uhrzeit\":{},\"stunden\":{:.2f},\"nacht\":{},\"mond\":{},\"bewoelkung\":{:.2f},"
                      "\"schleierwolken\":{:.2f},\"wind\":{:.2f},\"zeit_steht\":{},\"wetter_fest\":{}",

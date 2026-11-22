@@ -31,9 +31,21 @@ const char* defensePhaseName(DefensePhase phase) {
 
 float difficultyFactor(const WorldSettings& s) { return kDifficulty[s.difficulty % WorldSettings::kLevels]; }
 
-Vec3 defaultNexus(const World& world) { return factionCamp(world, Faction::Grove); }
+Vec3 defaultNexus(const World& world) {
+    const MapPlaces& places = world.places();
+    if (places.nexus) return *places.nexus;
+    if (world.terrain().custom()) { // eigene Karte ohne Nexus: am ersten Spawnpunkt, sonst in der Mitte
+        const float x = places.spawns.empty() ? 0.0f : places.spawns.front().x;
+        const float z = places.spawns.empty() ? 0.0f : places.spawns.front().z;
+        return {x, world.terrain().heightAt(x, z), z};
+    }
+    return factionCamp(world, Faction::Grove);
+}
 
 Vec3 villageFor(const World& world, uint32_t seed, int round) {
+    // Karte mit gesetzten Gegnerdörfern: Runde 1 das erste, danach reihum
+    if (const std::vector<Vec3>& villages = world.places().villages; !villages.empty())
+        return villages[(size_t)(std::max(round, 1) - 1) % villages.size()];
     const float angle = hashToUnit(round, 7, seed + 4242) * 2.0f * kPi;
     const float start = areaRadius(world.settings()) + kVillageBeyond;
     const Terrain& terrain = world.terrain();

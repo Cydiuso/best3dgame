@@ -210,6 +210,7 @@ set(COMMON_SOURCES
   src/world/WorldSettings.h
 
   src/net/Protocol.cpp
+  src/net/Content.cpp
   src/net/Protocol.h
   src/net/Socket.cpp
   src/net/Socket.h

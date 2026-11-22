@@ -580,6 +580,11 @@ bool WorldStore::saveDefense(const DefenseRecord& d, std::string& error) const {
                            error);
 }
 
+bool WorldStore::hasClock() const {
+    std::error_code ec;
+    return fs::exists(info_.dir / "sky.txt", ec);
+}
+
 WorldClock WorldStore::loadClock() const {
     WorldClock clock;
     clock.setWorld(info_.settings); // Tages-/Nachtlänge und Wetterart der Welt

@@ -11,9 +11,14 @@
 
 #include "math/Math.h"
 #include "renderer/ModelData.h" // ModelId
+#include "rules/Building.h"
+#include "rules/Resources.h"
 #include "world/HeightGrid.h"
 #include "world/Trees.h"
 #include "world/WorldSettings.h"
+
+class World;
+struct MapPlaces;
 
 // Szene (Map) wie in Unreal/Unity: das Gelände und die von Hand gesetzten Objekte darin – gemeinsamer Code, damit
 // Editor, Spiel und Server dieselbe Datei lesen.
@@ -30,11 +35,17 @@
 //
 // Datei: Ordner je Szene (userDataDir()/szenen/NAME) mit szene.txt (Text, eine Zeile je Eintrag, siehe Scene.cpp) und
 // bei eigener Karte hoehen.bin (Höhen als float, little endian).
+//
+// Karte einer Partie: ein Projekt (logic/Project.h, Project::map) nennt eine Szene als Karte. Der Server baut daraus
+// die Welt (makeWorld) und liest, was die Szene der Partie vorgibt: Nexus, Spawnpunkte, Gegnerdörfer (places),
+// Sammelstellen (resources) und Bauteile zu Beginn (pieces). Die Clients bekommen die Szene beim Verbinden vom Server
+// (net/Content.h) und bauen dieselbe Welt – Reihenfolge der Bäume und Sammelstellen muss deshalb überall gleich sein.
 
 // Was ein Objekt ist (bestimmt, wie es gezeichnet und im Spiel benutzt wird)
 // Resource: Sammelstelle (rules/Resources.h, sub = ResourceKind); Piece: Bauteil (rules/Building.h, sub = PieceKind,
-// rastet im Raster kGridSize ein wie beim Bauen im Spiel)
-enum class AssetKind : uint8_t { Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus };
+// rastet im Raster kGridSize ein wie beim Bauen im Spiel); Village: Gegnerdorf der Verteidigung (von dort ziehen die
+// Gegner einer Runde los – im Spiel steht das Dorf nur während des Angriffs)
+enum class AssetKind : uint8_t { Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village };
 
 // Eintrag im Asset-Browser
 struct AssetDef {
@@ -113,10 +124,29 @@ public:
     // Spawnpunkte (Lage in der Welt) – leer: das Spiel nimmt den Ursprung
     std::vector<Vec3> spawns(const class Terrain& terrain) const;
 
+    // --- Karte einer Partie ---
+    // Einstellungen der Welt: match (Spielmodus, Runden, Gebiet, Tageslänge ... der Partie) mit der Landschaft dieser
+    // Szene. Eigene Karte: das Spielergebiet höchstens so groß wie die Karte
+    WorldSettings worldSettings(const WorldSettings& match) const;
+    // Welt dieser Szene: Gelände, Bäume (in der Reihenfolge der Objekte) und Orte
+    std::unique_ptr<World> makeWorld(const WorldSettings& match = {}) const;
+    MapPlaces                 places(const class Terrain& terrain) const;
+    std::vector<ResourceNode> resources(const class Terrain& terrain) const; // gesetzte Sammelstellen
+    std::vector<Piece>        pieces(const class Terrain& terrain) const;    // Bauteile zu Beginn (ohne Nummern)
+
     // Laden/Speichern im Szenenordner; Fehlertext bei Misserfolg
     bool save(const std::filesystem::path& dir, std::string& error) const;
     static std::optional<Scene> load(const std::filesystem::path& dir, std::string& error);
+    // Dasselbe ohne Dateien (Übertragung an die Clients): Inhalt von szene.txt und die Höhen wie in hoehen.bin
+    std::string              text() const;
+    std::span<const uint8_t> heightBytes() const; // leer im Seed-Modus
+    static std::optional<Scene> parse(std::string_view text, std::span<const uint8_t> heights, std::string& error);
 };
+
+// Bauteil an einer Objektlage: rastet im 2-m-Raster ein wie beim Bauen im Spiel (Kanten nach der Drehung)
+Piece scenePiece(PieceKind kind, const WorldPlacement& placement);
+// Sammelstelle an einer Objektlage (Größe nach Art und Skalierung)
+ResourceNode sceneResource(const AssetDef& def, const WorldPlacement& placement);
 
 // Ordner aller Szenen (userDataDir()/szenen) und die Namen darin (alphabetisch)
 std::filesystem::path scenesDir();

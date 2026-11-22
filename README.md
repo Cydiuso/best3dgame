@@ -238,7 +238,10 @@ Oben links wechselt man zwischen den Bereichen:
   **Phasen** der Partie. Fehler stehen sofort unten und rot am Knoten.
 - **Vorlagen** – Assets mit **Eigenschaften**: ein Gegner mit so und so viel Leben, Schaden, Tempo, Reichweite. Eigene
   Eigenschaften (z. B. "Gold") kann die Logik lesen.
-- **Szene** – Karten bauen (Gelände, Bäume, Objekte).
+- **Szene** – Karten bauen (Gelände, Bäume, Objekte). Unter *Logik* (nichts angeklickt, rechts "Karte") wählt man eine
+  Szene als **Karte des Projekts**: Die Partie spielt dann dort statt im Tal aus dem Seed – mit dem Gelände, den Bäumen,
+  Sammelstellen und Bauteilen wie gesetzt. Der *Nexus* steht, wo man ihn hinstellt, Spieler starten an den
+  *Spawnpunkten*, und die Gegner ziehen aus den gesetzten *Gegnerdörfern* los (Runde 1 aus dem ersten, dann reihum).
 
 **Speichern** legt das Projekt unter `projekte/NAME` im Benutzerordner ab, **Spielen (F5)** startet eine Testwelt damit.
 Beim Anlegen einer Welt im Modus Verteidigung wählt man das **Projekt** (bzw. `--projekt NAME`); der mitgelieferte
@@ -247,8 +250,11 @@ Modus *Verteidigung* ist selbst so ein Projekt und dient als Beispiel – im Edi
 Die Regeln kosten im Spiel praktisch nichts: Der Graph wird beim Laden in ein kleines Programm übersetzt, das nur auf
 dem Server läuft und nur, wenn ein Ereignis eintritt (eine Runde mit allem Drum und Dran: rund 100 Anweisungen, unter
 0,2 ms insgesamt). Was ständig rechnen muss – Gegner, Wegfindung, Kampf –, bleibt fester Teil des Spiels und wird von
-den Knoten nur angestoßen. Noch offen: eigene Karten im Projekt auf dem Server, eigenes HUD, weitere Arten von Vorlagen
-(Bauteile, Gegenstände).
+den Knoten nur angestoßen. Noch offen: eigenes HUD, weitere Arten von Vorlagen (Bauteile, Gegenstände).
+
+Mitspieler brauchen die Dateien nicht: Wer sich verbindet, lädt Karte und Vorlagen vom Server (auch die größte Karte in
+wenigen Sekunden). Nur der Rechner, auf dem der Server läuft, braucht den Projektordner (`projekte/NAME`) und die Szene
+(`szenen/NAME`).
 
 ## Mit Freunden spielen
 

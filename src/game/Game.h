@@ -172,7 +172,9 @@ private:
     // testLayout: Testwelt (nur lokal, --testwelt)
     void loadWorld(uint32_t seed, const WorldSettings& settings = {}, bool testLayout = false);
     // Szene aus dem Editor (--szene): Gelände (eigene Karte oder Seed-Tal), Bäume, Objekte darin
-    void loadScene(Scene scene);
+    // match: Einstellungen der Partie, wenn die Szene die Karte einer Welt auf dem Server ist (sonst allein gespielt)
+    void loadScene(Scene scene, const WorldSettings& match = {});
+    void uploadBuildingMesh(); // Unbewegtes der Szene und die Bauteile der Verteidigung als ein festes Mesh
     void finishWorldLoad(Clock& loadClock, const char* label); // gemeinsamer Rest: hochladen, Gras, Effekte
     // Lokal spielen: mit worldDir in dieser gespeicherten Welt (legt sie mit seedIfNew/settings an, falls neu; lädt
     // und speichert Wald, Uhr und die eigene Figur), ohne in einer Welt ohne Spielstand (Testläufe)
@@ -419,7 +421,10 @@ private:
     WorldSettings          worldSettings_;
     WindModel              wind_;      // Wind aus Serverzeit und Seed (Wind.h)
     bool                   worldIsTest_ = false;
-    std::optional<Scene>   scene_; // gespielte Szene (--szene), sonst leer
+    std::optional<Scene>   scene_; // gespielte Szene (--szene) bzw. Karte der Welt vom Server, sonst leer
+    bool                   sceneMatch_ = false; // die Szene ist die Karte einer Partie auf dem Server: Nexus,
+                                                // Sammelstellen und Bauteile kommen von dort
+    MeshData               sceneStatic_;        // Unbewegtes der Szene (bleibt, wenn sich die Bauteile ändern)
     Player                 player_;
     PlayerInventory        inventory_;
     CharacterScreen        character_;
@@ -572,6 +577,7 @@ private:
     // Projekt für neue Welten (logic/Project.h; --projekt bzw. Auswahl unter "Neue Welt"), leer = das Beispiel
     std::string              newWorldProject_;
     std::vector<std::string> projectChoices_;
+    std::vector<std::string> projectMaps_; // je Projekt seine Karte (Szene), leer = Tal aus Seed und Einstellungen
     // Spielstand der lokalen Welt (nur Einzelspieler in einer gespeicherten Welt; sperrt sie für Server)
     std::unique_ptr<WorldStore> localStore_;
     double              localEarlierPlay_ = 0;  // s Spielzeit aus früheren Sitzungen

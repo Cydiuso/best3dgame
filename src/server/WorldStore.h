@@ -129,6 +129,7 @@ public:
 
     // Tageszeit und Mondphase (neue Welt: Vormittag, Vollmond)
     WorldClock loadClock() const;
+    bool       hasClock() const; // false = neue Welt, die Uhr wurde noch nie gespeichert
     bool       saveClock(const WorldClock& clock, std::string& error) const;
 
     // Alle Welten in einem Ordner, nach Namen sortiert (für --list-worlds und die Weltauswahl beim Hosten).

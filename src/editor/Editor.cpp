@@ -95,6 +95,9 @@ void entityBounds(const AssetDef* def, const WorldPlacement& p, float variant, V
     } else if (def && def->kind == AssetKind::Piece) {
         height = 2.2f;
         radius = 1.5f;
+    } else if (def && def->kind == AssetKind::Village) { // Hütten im Kreis um das Totem
+        height = 4.0f;
+        radius = 12.0f;
     } else {
         height *= p.scale;
         radius *= p.scale;
@@ -1078,6 +1081,9 @@ void Editor::stageThumbnail(int asset) {
     } else if (def.kind == AssetKind::Banner) { // hoher Mast
         center = p.position + Vec3{0, 1.7f, 0};
         radius = 2.3f;
+    } else if (def.kind == AssetKind::Village) { // Totem und Hütten bildfüllend
+        center = p.position + Vec3{0, 1.5f, 0};
+        radius = 9.5f;
     } else {
         radius *= 1.2f;
     }
