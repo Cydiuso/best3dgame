@@ -70,6 +70,8 @@ public:
 
     // Zuletzt gezeichnete Bäume je Stufe (für Statistiken)
     int lastDrawn(int lod) const { return drawn_[lod]; }
+    // Dreiecke aller echten Bäume im Hauptbild des letzten Frames (Laub und Rinde)
+    int lastTriangles() const { return triangles_; }
 
 private:
     struct FarTree { // muss zu den Eingängen von treefar.vert passen
@@ -109,4 +111,5 @@ private:
         DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
         DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}};
     int                                    drawn_[kTreeLodCount] = {};
+    int                                    triangles_ = 0;
 };

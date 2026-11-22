@@ -159,7 +159,7 @@ XDG_DATA_HOME=/tmp/ed $B/best3dgame --szene Testkarte --frames 60 --novsync --ca
 - Die Ausgabe nennt ms pro Frame (zweite Hälfte) und die GPU-Zeit (Zeitstempel) – vor/nach einer Änderung
   vergleichen. "GPU je Abschnitt" teilt sie auf (Schatten, Szene, Kopie, Wolken, ...; Zeitstempel nur zwischen
   Renderdurchgängen). --skip sky,trees,far,props,figures,grass,terrain,water,particles lässt Objektarten weg (Anteil
-  messen); bei --render-scale 40 gegen 100 zeigt sich, ob etwas an Pixeln oder an Geometrie hängt. --shading 0|1:
+  messen; gilt auch in den Shadow Maps – Abschnitt "Schatten"); "Echte Baeume im letzten Bild" nennt Anzahl und Dreiecke; bei --render-scale 40 gegen 100 zeigt sich, ob etwas an Pixeln oder an Geometrie hängt. --shading 0|1:
   Shaderdetail einfach/voll (Spezialisierungskonstante kSimpleShading; Gelände mit eigenem kompaktem Pfad
   simpleTerrain – große Shader mit Arrays je Material werden auf Handy-GPUs ~5x langsamer; Bäume ab 120 m als Bild). Auf einer integrierten GPU ohne gespeicherte Grafikstufen (also auch in jedem Testlauf) wählt das Spiel
   sparsame Stufen (Game::chooseIntegratedGpuPreset: Shadow Maps niedrig, Spiegelung einfach, Wolken niedrig, ohne
@@ -351,6 +351,12 @@ src/renderer/  Renderer (2 Frames in Flight; aufgeteilt: Renderer.cpp Aufbau/Ein
                textures/terrain/*.jpg neben dem Programm (Quelle assets/terrain, ambientCG CC0, siehe QUELLEN.txt; CMake
                kopiert sie), fehlende werden gebacken (terrainbake.frag); Textur-Arrays 1024² mit Mipmaps; terrain.frag
                legt fest, wo welches liegt (großräumige Farbe), die Kacheln liefern nur das Detail, Übergänge nach Höhe.
+               LeafAtlas: Blattmuster der Laubkarten (leafpattern.glsl, prozedural) einmal beim Start je Laubart in ein
+               Textur-Array gebacken (leafbake.frag, 4 x 1024² RGBA8 mit Mipmaps, Set 0 Binding 4; Kanten als Rampe wie
+               ein Abstandsfeld, daher auch nah scharf); leaves.frag, treeshadow.frag und der Schattenstrahl lesen nur
+               die Textur (das Muster je Pixel zu rechnen kostete auf einer Radeon 890M ~6 von 15 ms). Schattenwerfer
+               binden dafür Set 0 (casterLayout_). Ferne Baumstufe (ab 45 m): Äste mit halb so vielen Ringen, Zweige
+               der Fichte ganz weg (Skeleton::farTwigRadius).
                TreeRenderer: Suche im 64-m-Raster, Teile Stumpf/Stamm/Äste/Laub (TreeModelRanges; gefällt je Teil
                Drehung + Versatz um die Schnittfläche, TreeInstance turn/shift), ab 300 m Bäume nur als Bild
                (treefar.*, alle Bäume fest im GPU-Speicher). CloudRenderer: volumetrische Wolken nach Nubis (Guerrilla):

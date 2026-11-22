@@ -61,6 +61,9 @@ struct Skeleton {
     // Krone für Verdeckung und Laubnormalen: Ellipsoid (aus den Karten) oder Kegel (Fichte)
     bool  cone = false;
     float coneBase = 0, coneTop = 0, coneRadius = 0;
+    // Ferne Detailstufe: Zweige (Astebene 2) dünner als dieser Radius (m) fallen weg. Bei der Fichte alle – sie liegen
+    // dort unter den Nadelkarten und waren fast 90 % der Dreiecke des fernen Baums
+    float farTwigRadius = 0.03f;
     Vec3  crownCenter, crownRadius{1, 1, 1};
 };
 
@@ -331,6 +334,7 @@ Skeleton makeSpruce(Random& rng) {
         sk.cards[lod].push_back({top, kUp * 0.6f, Vec3{0, 0, 0.3f}, LeafKind::Spruce});
     }
 
+    sk.farTwigRadius = 0.06f;
     sk.cone = true;
     sk.coneBase = base;
     sk.coneTop = H;
@@ -463,19 +467,25 @@ void emitBranch(MeshData& mesh, std::vector<uint32_t>& indices, const Skeleton& 
                 int splitNode = -1, std::vector<uint32_t>* lowerIndices = nullptr, uint32_t* splitRing = nullptr) {
     const int sides = kSides[lod][b.level];
     if (sides == 0) return;
-    if (lod == 1 && b.level == 2 && b.nodes.front().radius < 0.03f) return;
+    if (lod == 1 && b.level == 2 && b.nodes.front().radius < sk.farTwigRadius) return;
+    // Ferne Detailstufe: Äste nur mit jedem zweiten Ring (ab 45 m sieht man die Biegung dazwischen nicht; halbiert
+    // ihre Dreiecke). Der Stamm behält alle – an seinen Ringen hängen Schnittfläche und Wurzelansatz
+    std::vector<size_t> rings;
+    const size_t step = lod == 1 && b.level > 0 && b.nodes.size() > 3 ? 2 : 1;
+    for (size_t i = 0; i < b.nodes.size(); i += step) rings.push_back(i);
+    if (rings.back() != b.nodes.size() - 1) rings.push_back(b.nodes.size() - 1);
 
     // Umfangsperioden: ganzzahlig, damit die Rinde an der Naht nahtlos ist
     const float K = std::max(1.0f, std::round(2.0f * kPi * b.nodes.front().radius / kFurrowSpacing));
     const float barkCode = 2.0f * (float)sk.bark;
-    const size_t n = b.nodes.size();
+    const size_t n = rings.size();
     const uint32_t base = (uint32_t)mesh.vertices.size();
     const float flarePhase = b.nodes.front().pos.x * 13.0f;
 
     Vec3 a{};
     for (size_t i = 0; i < n; ++i) {
-        const Node& node = b.nodes[i];
-        Vec3 t = normalize(b.nodes[std::min(i + 1, n - 1)].pos - b.nodes[i > 0 ? i - 1 : 0].pos);
+        const Node& node = b.nodes[rings[i]];
+        Vec3 t = normalize(b.nodes[rings[std::min(i + 1, n - 1)]].pos - b.nodes[rings[i > 0 ? i - 1 : 0]].pos);
         // Rahmen mitführen (parallel transport), damit sich die Ringe nicht verdrehen
         a = i == 0 ? perpendicular(t) : normalize(a - t * dot(a, t));
         Vec3 bb = cross(t, a);

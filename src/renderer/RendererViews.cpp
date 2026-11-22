@@ -82,22 +82,30 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
         caster.viewProj = shadowMaps_.cascade(c);
         vkCmdPushConstants(cmd, casterLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof caster, &caster);
+        // Set 0: das Laub liest sein Blattmuster aus dem Laub-Atlas (treeshadow.frag)
+        VkDescriptorSet light = lightSlots_[frameIndex_].set;
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, casterLayout_, 0, 1, &light, 0, nullptr);
         const bool studio = frame.studioBackground.has_value(); // dort gibt es keine Bäume
         // Auf "niedrig" auch die mittlere Kaskade (35-130 m) mit einfachen Baumformen statt echter Bäume samt Laub –
         // das Laub ist vor allem Geometrie, auf Handy-GPUs der größte Teil dieser Kaskade
         const bool treeShapes = c == ShadowMaps::kCascades - 1 || (shadowMaps_.lowDetail() && c == 2);
         if (c == ShadowMaps::kCascades - 1) {
-            if (!studio) trees_.recordFarShadow(cmd); // Weitsicht: Bäume nur als einfache Formen
+            if (!studio && drawn(kSkipFarTrees)) trees_.recordFarShadow(cmd); // Weitsicht: Bäume nur als einfache Formen
         } else {
             // Detailstufe nach der Spielkamera, damit der Schatten zum sichtbaren Baum passt
-            if (!studio && treeShapes) trees_.recordFarShadow(cmd);
-            else if (!studio)
+            // --skip gilt auch hier: so zeigt der Abschnitt "Schatten", was welche Objektart darin kostet
+            if (!studio && treeShapes) {
+                if (drawn(kSkipFarTrees)) trees_.recordFarShadow(cmd);
+            } else if (!studio && drawn(kSkipTrees)) {
                 trees_.record(ctx_, cmd, frameIndex_, caster.viewProj, frame.camera.position, treeMotions_,
                               (TreePass)((int)TreePass::Shadow0 + c));
-            if (!studio) world_.recordProps(cmd, true);
-            if (frame.dynamicObjects) world_.recordDynamicObjects(cmd, true, frame.dynamicShadowIndices);
-            if (frame.toonObjects) world_.recordToonObjects(cmd, true);
-            models_.recordShadow(cmd);
+            }
+            if (!studio && drawn(kSkipProps)) world_.recordProps(cmd, true);
+            if (drawn(kSkipFigures)) {
+                if (frame.dynamicObjects) world_.recordDynamicObjects(cmd, true, frame.dynamicShadowIndices);
+                if (frame.toonObjects) world_.recordToonObjects(cmd, true);
+                models_.recordShadow(cmd);
+            }
         }
         vkCmdEndRendering(cmd);
         imageBarrier(cmd, shadowMaps_.image(), {

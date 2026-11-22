@@ -583,7 +583,10 @@ int Game::run(const GameOptions& options) {
     audio_.shutdown();
 
     int validationErrors = renderer_.validationErrorCount();
-    if (isHeadless()) logInfo("GPU je Abschnitt (ms, zweite Hälfte): {}", renderer_.gpuSectionReport());
+    if (isHeadless()) {
+        logInfo("Echte Baeume im letzten Bild: {}", renderer_.treeReport());
+        logInfo("GPU je Abschnitt (ms, zweite Hälfte): {}", renderer_.gpuSectionReport());
+    }
     renderer_.destroy();
     window_.destroy();
 

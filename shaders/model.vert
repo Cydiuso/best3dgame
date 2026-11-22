@@ -4,8 +4,7 @@
 
 // Modelle aus Dateien (ModelRenderer): ein Mesh je Modell in Modellkoordinaten, je Aufstellung eine Instanz mit
 // Fußpunkt und Drehung. Vertex-Format ModelVertex (src/renderer/ModelData.h), Instanzen GpuModelInstance
-// (ModelRenderer.cpp). Auch fürs Tiefenbild der Sonne (ohne Fragment-Shader; Set 0 ist dort nicht gebunden und wird
-// hier nicht gelesen).
+// (ModelRenderer.cpp). Auch fürs Tiefenbild der Sonne (ohne Fragment-Shader; Set 0 wird hier nicht gelesen).
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec3 inColor;

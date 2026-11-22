@@ -20,7 +20,7 @@ void main() {
     float level = floor(inColor.g * 0.5);
     float reach = level * 0.05; // m Ausschlag bei voller Neigung
     vec3 p = inPosition;
-#ifndef SHADOW_CASTER // Tiefenbild der Sonne: ohne Wind (dort ist FrameLight nicht gebunden; wie bei den Bäumen)
+#ifndef SHADOW_CASTER // Tiefenbild der Sonne: ohne Wind (Schattenwerfer stehen still, wie bei den Bäumen)
     if (reach > 0.0) {
         // Wie grass.vert: Neigung in Windrichtung nach Stärke und Böe, dazu langsames Schwingen und Zittern
         float t = scene.cameraPosTime.w;

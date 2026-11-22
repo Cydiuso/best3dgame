@@ -93,8 +93,10 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     VK_CHECK(vkCreateDescriptorSetLayout(device, &emptyInfo, nullptr, &emptySetLayout_));
     terrainShadow_.init(ctx_, terrain_.setLayout(), emptySetLayout_); // vor createLightResources (Set 0, Binding 2)
     grassContact_.init(ctx_);                                         // ebenso (Set 0, Binding 3)
-    casterLayout_ = createPipelineLayout(device, sizeof(SceneConstants));
+    leafAtlas_.create(ctx_);                                          // ebenso (Set 0, Binding 4)
     createLightResources();
+    // Schattenwerfer: nur die Konstanten und Set 0 – daraus liest das Laub sein Blattmuster (treeshadow.frag)
+    casterLayout_ = createPipelineLayout(device, sizeof(SceneConstants), lightLayout_);
     createLayouts();
     hud_.init(ctx_);
     createPipelines();
@@ -365,6 +367,7 @@ void Renderer::destroy() {
         shadow_.destroy(device);
         terrainShadow_.destroy(device);
         grassContact_.destroy(device);
+        leafAtlas_.destroy(device);
         if (shadowMaps_.image()) shadowMaps_.destroy(device);
         destroyLayouts();
         destroyLightResources();
@@ -525,6 +528,10 @@ std::string Renderer::gpuSectionReport() const {
         text += std::format("{}{} {:.1f}", text.empty() ? "" : " · ", s.name, avg);
     }
     return text;
+}
+
+std::string Renderer::treeReport() const {
+    return std::format("{} nah, {} fern, {} Dreiecke", trees_.lastDrawn(0), trees_.lastDrawn(1), trees_.lastTriangles());
 }
 
 void Renderer::setDrawSkip(std::string_view names) {

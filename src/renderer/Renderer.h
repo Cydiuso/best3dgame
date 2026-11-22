@@ -35,6 +35,7 @@
 #include "renderer/lighting/SceneCopy.h"
 #include "renderer/lighting/ShadowScene.h"
 #include "renderer/lighting/GrassContact.h"
+#include "renderer/passes/LeafAtlas.h"
 #include "renderer/lighting/TerrainShadow.h"
 #include "renderer/passes/SkyRenderer.h"
 #include "renderer/vulkan/Swapchain.h"
@@ -256,6 +257,8 @@ public:
     // GPU-Zeit je Abschnitt des Frames (Shadow Maps, Szene, Wolken, ...), gemittelt seit resetGpuSections:
     // "Name ms · Name ms ..." – Testläufe geben sie am Ende aus (Leistung auf schwachen GPUs untersuchen)
     std::string gpuSectionReport() const;
+    // Echte Bäume im Hauptbild des letzten Frames: "N nah, M fern, D Dreiecke" (Testläufe: Geometrielast abschätzen)
+    std::string treeReport() const;
     void        resetGpuSections();
     // Testwerkzeug (--skip): diese Objektarten im Hauptbild nicht zeichnen, um ihren Anteil an der GPU-Zeit zu messen.
     // Namen durch Komma getrennt: sky, trees (nah), far (Baumbilder), props, figures, grass, terrain, water, particles
@@ -331,7 +334,7 @@ private:
     VkPipelineLayout shaftLayout_ = VK_NULL_HANDLE;   // wie sceneLayout_, dazu Set 2: Lichtstrahlen (LightShaftRenderer)
     VkPipelineLayout modelLayout_ = VK_NULL_HANDLE;   // wie sceneLayout_, dazu Set 2: Textur eines Modells (ModelRenderer)
     VkPipelineLayout aoLayout_ = VK_NULL_HANDLE;      // wie sceneLayout_, dazu Set 2: Umgebungsverdeckung (Anwenden)
-    VkPipelineLayout casterLayout_ = VK_NULL_HANDLE; // Schattenwerfer (nur Push-Constants)
+    VkPipelineLayout casterLayout_ = VK_NULL_HANDLE; // Schattenwerfer (Push-Constants + Set 0 für den Laub-Atlas)
     VkDescriptorSetLayout emptySetLayout_ = VK_NULL_HANDLE; // Platzhalter für Set 1 ohne Schatten
     // Set 0 aller Welt-Shader: Licht des Frames (FrameLight in shaders/common.glsl, Binding 0), die Punktlichter
     // nach Clustern (PointLights, Binding 1) und die Gelände-Schattenkarte (Binding 2), je Frame in Flight
@@ -373,6 +376,7 @@ private:
     ShadowMaps       shadowMaps_;                   // erst angelegt, wenn der Modus gebraucht wird
     TerrainShadow    terrainShadow_;                // Schatten der Berge (alle Schattenmodi außer "aus")
     GrassContact     grassContact_;                 // Kontaktschatten der Grasbüschel auf dem Boden
+    LeafAtlas        leafAtlas_;                    // gebackenes Blattmuster der Laubkarten (Set 0, Binding 4)
     ShadowMode       shadowMode_ = ShadowMode::Off;
     uint32_t         shadowFrame_ = 0;              // ferne Kaskade nur jedes zweite Frame
     bool             shadowMapsFresh_ = true;       // alle Kaskaden neu zeichnen (neuer Modus, neue Welt)

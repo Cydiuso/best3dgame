@@ -267,7 +267,7 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
                           const Vec3& cameraPosition, const TreeMotionTable& motions, TreePass pass,
                           float maxDistance) {
     const bool shadow = pass >= TreePass::Shadow0;
-    if (pass == TreePass::Main) drawn_[0] = drawn_[1] = 0;
+    if (pass == TreePass::Main) drawn_[0] = drawn_[1] = triangles_ = 0;
     // Im Hauptbild und Spiegel enden die echten Bäume, wo das Bild übernimmt (Shaderdetail "einfach": näher)
     const bool imaged = pass == TreePass::Main || pass == TreePass::Mirror;
     if (imaged) maxDistance = std::min(maxDistance, farEnd_);
@@ -381,8 +381,10 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
             } else if (part != kStumpOnly && part != kTrunk) {
                 range = &m.leaves[lod];
             }
-            if (count && range && range->indexCount)
+            if (count && range && range->indexCount) {
                 vkCmdDrawIndexed(cmd, range->indexCount, count, range->firstIndex, range->vertexOffset, first);
+                if (pass == TreePass::Main) triangles_ += (int)(range->indexCount / 3 * count);
+            }
             if (bark && part != kStumpOnly && part != kTrunk && pass == TreePass::Main) drawn_[lod] += (int)count;
             first += count;
         }

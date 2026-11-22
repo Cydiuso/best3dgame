@@ -46,6 +46,7 @@ endif()
 set(SHADERS
   sky.vert     sky.frag
   terrainbake.vert  terrainbake.frag
+  leafbake.vert  leafbake.frag
   world.vert   props.vert   terrain.vert   terrain.frag   water.vert   water.frag   character.frag   toon.vert   toon.frag
   model.vert   model.frag
   waterfall.vert   waterfall.frag
@@ -63,8 +64,7 @@ set(SHADERS
 # (-DMAP_SHADOWS, <name>.sm.inc)
 set(RAY_SHADOW_SHADERS terrain.frag water.frag waterfall.frag character.frag toon.frag model.frag bark.frag leaves.frag grass.vert
   grass.frag tree.vert particle.vert lightshafts.frag)
-# Vertex-Shader für die Shadow Maps (ohne Wind, -DSHADOW_CASTER, *.vert.caster.inc): dort ist Set 0 (FrameLight)
-# nicht gebunden
+# Vertex-Shader für die Shadow Maps (ohne Wind, -DSHADOW_CASTER, *.vert.caster.inc)
 set(CASTER_SHADERS tree.vert props.vert)
 # per #include eingebundene Dateien (Änderung -> alle Shader neu bauen)
 set(SHADER_INCLUDES
@@ -292,6 +292,8 @@ set(SOURCES
   src/renderer/passes/GrassRenderer.cpp
   src/renderer/passes/TerrainRenderer.cpp
   src/renderer/passes/TerrainTextures.cpp
+  src/renderer/passes/LeafAtlas.cpp
+  src/renderer/passes/LeafAtlas.h
   src/renderer/image/ImageFile.cpp
   src/renderer/image/ImageFile.h
   src/renderer/passes/CloudRenderer.cpp
