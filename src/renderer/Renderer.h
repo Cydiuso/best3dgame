@@ -36,6 +36,7 @@
 #include "renderer/lighting/ShadowScene.h"
 #include "renderer/lighting/GrassContact.h"
 #include "renderer/passes/LeafAtlas.h"
+#include "renderer/passes/NoiseLattice.h"
 #include "renderer/lighting/TerrainShadow.h"
 #include "renderer/passes/SkyRenderer.h"
 #include "renderer/vulkan/Swapchain.h"
@@ -376,6 +377,7 @@ private:
     ShadowMaps       shadowMaps_;                   // erst angelegt, wenn der Modus gebraucht wird
     TerrainShadow    terrainShadow_;                // Schatten der Berge (alle Schattenmodi außer "aus")
     GrassContact     grassContact_;                 // Kontaktschatten der Grasbüschel auf dem Boden
+    NoiseLattice     noiseLattice_;                 // Zufallswerte des Wertrauschens als Textur (Set 0, Binding 5)
     LeafAtlas        leafAtlas_;                    // gebackenes Blattmuster der Laubkarten (Set 0, Binding 4)
     ShadowMode       shadowMode_ = ShadowMode::Off;
     uint32_t         shadowFrame_ = 0;              // ferne Kaskade nur jedes zweite Frame

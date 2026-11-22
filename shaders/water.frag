@@ -227,10 +227,10 @@ float waveHeight(vec2 p, float t, float footprint, vec2 wind) {
     vec3 keep = smoothstep(vec3(3.0), vec3(8.0), vec3(1.0 / 0.9, 1.0 / 2.3, 1.0 / 5.1) / max(footprint, 1e-4));
     vec2 w1 = wind, w2 = vec2(0.8 * wind.x - 0.6 * wind.y, 0.6 * wind.x + 0.8 * wind.y), w3 = vec2(-wind.y, wind.x);
     // dazu eine große, langsame Schicht (~4 m, quer zum Wind treibend): sanftes Wogen unter dem Kräuseln
-    return valueNoise(p * 0.25 - w3 * (t * 0.10) + 41.0) * 0.6
-         + valueNoise(p * 0.9 - w1 * (t * 0.40)) * 0.55 * keep.x
-         + valueNoise(p * 2.3 - w2 * (t * 0.55) + 13.0) * 0.30 * keep.y
-         + valueNoise(p * 5.1 - w3 * (t * 0.45) + 29.0) * 0.15 * keep.z;
+    return latticeNoise(p * 0.25 - w3 * (t * 0.10) + 41.0) * 0.6
+         + latticeNoise(p * 0.9 - w1 * (t * 0.40)) * 0.55 * keep.x
+         + latticeNoise(p * 2.3 - w2 * (t * 0.55) + 13.0) * 0.30 * keep.y
+         + latticeNoise(p * 5.1 - w3 * (t * 0.45) + 29.0) * 0.15 * keep.z;
 }
 
 // Kräuseln auf fließendem Wasser: das Muster treibt mit der Strömung (flow, m/s). Nur verschieben ginge nicht – wo
@@ -250,9 +250,9 @@ float flowHeight(vec2 p, float t, float footprint, vec2 wind, vec2 flow) {
 float riverPattern(vec2 s, float footprint) {
     float fine = smoothstep(3.0, 8.0, 0.3 / max(footprint, 1e-4));
     float mid = smoothstep(3.0, 8.0, 0.55 / max(footprint, 1e-4));
-    return valueNoise(vec2(s.x / 2.4, s.y / 0.55)) * 0.5 * mid
-         + valueNoise(vec2(s.x / 0.9, s.y / 0.3) + 9.0) * 0.3 * fine
-         + valueNoise(s / 3.5 + 21.0) * 0.35;
+    return latticeNoise(vec2(s.x / 2.4, s.y / 0.55)) * 0.5 * mid
+         + latticeNoise(vec2(s.x / 0.9, s.y / 0.3) + 9.0) * 0.3 * fine
+         + latticeNoise(s / 3.5 + 21.0) * 0.35;
 }
 
 // Gefälle (d/d entlang, d/d quer) des Musters, das mit der Strömung treibt: zwei Phasen, die je kPeriod mitschwimmen
@@ -342,7 +342,7 @@ void main() {
     {
         vec2 along = windDir(p), across = vec2(-along.y, along.x);
         vec2 s = vec2(dot(vColor.gb, along) / 9.0, dot(vColor.gb, across) / 3.0) - vec2(t * 0.12, 0.0);
-        float lanes = valueNoise(s) * 0.65 + valueNoise(s * 2.3 + 5.0) * 0.35;
+        float lanes = latticeNoise(s) * 0.65 + latticeNoise(s * 2.3 + 5.0) * 0.35;
         float rough = distant * smoothstep(0.05, 0.5, local) * smoothstep(0.3, 0.75, lanes);
         fresnel *= 1.0 - 0.45 * rough;
     }
@@ -369,7 +369,7 @@ void main() {
     {
         vec2 fwd = normalize(-v.xz + vec2(1e-4, 0.0)), side = vec2(-fwd.y, fwd.x);
         vec2 b = vec2(dot(vColor.gb, fwd) / 1.5, dot(vColor.gb, side) / 6.0) + vec2(t * 0.6, t * 0.1);
-        float wobble = (valueNoise(b) - 0.5) + 0.5 * (valueNoise(b * 1.9 + 11.0) - 0.5);
+        float wobble = (latticeNoise(b) - 0.5) + 0.5 * (latticeNoise(b * 1.9 + 11.0) - 0.5);
         float amount = distant * (0.03 + 0.06 * smoothstep(0.0, 0.8, local));
         tilted.xz += side * wobble * amount;
     }
@@ -467,8 +467,8 @@ void main() {
         float a = fract(t / kPeriod), b = fract(t / kPeriod + 0.5), blend = abs(a * 2.0 - 1.0);
         float speed = max(riverSpeed, 0.8) * 1.4;
         vec2 sa = vRiver.xy - vec2(speed * a * kPeriod, 0.0), sb = vRiver.xy - vec2(speed * b * kPeriod, 0.0) + 23.0;
-        float na = valueNoise(vec2(sa.x / 2.4, sa.y / 0.3)) * 0.65 + valueNoise(vec2(sa.x / 0.8, sa.y / 0.15) + 7.0) * 0.35;
-        float nb = valueNoise(vec2(sb.x / 2.4, sb.y / 0.3)) * 0.65 + valueNoise(vec2(sb.x / 0.8, sb.y / 0.15) + 7.0) * 0.35;
+        float na = latticeNoise(vec2(sa.x / 2.4, sa.y / 0.3)) * 0.65 + latticeNoise(vec2(sa.x / 0.8, sa.y / 0.15) + 7.0) * 0.35;
+        float nb = latticeNoise(vec2(sb.x / 2.4, sb.y / 0.3)) * 0.65 + latticeNoise(vec2(sb.x / 0.8, sb.y / 0.15) + 7.0) * 0.35;
         float streaks = mix(na, nb, blend);
         streaks = mix(streaks, 0.45, smoothstep(0.04, 0.25, footprint));
         // Höchstens gut die Hälfte bedeckt: Weißwasser ist Schaum auf dunklem, bewegtem Wasser, keine weiße Fläche
@@ -521,7 +521,7 @@ void main() {
         // Wasserlinie: nach der Dicke vor dem gezeichneten Gelände ausblenden (nicht nach der Tiefe aus dem Gitter –
         // das Gelände ist dort gröber aufgelöst und schneidet das Wasser an anderer Stelle ab: harte, gerade Kanten).
         // Die unversetzte Dicke, damit die Linie nicht mit den Wellen zittert; unregelmäßig, nicht als glatter Strich
-        float reach = 0.12 + 0.12 * valueNoise(vColor.gb * 1.3 + vec2(t * 0.05, 0.0));
+        float reach = 0.12 + 0.12 * latticeNoise(vColor.gb * 1.3 + vec2(t * 0.05, 0.0));
         float fade = smoothstep(0.0, reach, max(thickness0, 0.0));
         col = mix(textureLod(uSceneColor, uv0, 0.0).rgb, col, fade);
         outColor = vec4(col, 1.0);

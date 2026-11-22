@@ -45,7 +45,7 @@ float fogShape(vec2 uv) {
     vec2 p = uv * vec2(1.8, 1.0);
     // zwei Lagen Wertrauschen statt fbm (4 Lagen): Nebel deckt viele Pixel, jede Lage kostet dort spürbar
     vec2 o = vec2(vSeed * 37.0 + t * 0.03, vSeed * 11.0 - t * 0.02);
-    float n = valueNoise(p * 1.3 + o) * 0.65 + valueNoise(p * 2.9 - o * 1.7 + 5.0) * 0.35;
+    float n = latticeNoise(p * 1.3 + o) * 0.65 + latticeNoise(p * 2.9 - o * 1.7 + 5.0) * 0.35;
     float r2 = dot(uv, uv);
     float blob = max(1.0 - r2, 0.0);
     blob *= blob; // fällt zum Rand hin sanft ab

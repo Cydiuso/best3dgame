@@ -1,3 +1,4 @@
+#include "renderer/lighting/SceneCopy.h"
 #include "renderer/passes/CloudRenderer.h"
 
 #include <algorithm>
@@ -299,7 +300,7 @@ void CloudRenderer::createTarget(const VulkanContext& ctx, VkExtent2D fullExtent
                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     });
     for (int k = 0; k < 2; ++k) {
-        const VkDescriptorImageInfo depthInfo{nearestSampler_, sceneDepth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const VkDescriptorImageInfo depthInfo{nearestSampler_, sceneDepth, SceneCopy::kDepthLayout};
         const VkDescriptorImageInfo cloudInfo{clampSampler_, targets_[k].view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorImageInfo historyInfo{clampSampler_, targets_[1 - k].view(),
                                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};

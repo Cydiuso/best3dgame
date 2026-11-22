@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "renderer/Camera.h"
+#include "renderer/lighting/SceneCopy.h"
 #include "renderer/passes/PostShared.h"
 #include "renderer/vulkan/VkCheck.h"
 #include "renderer/vulkan/VulkanContext.h"
@@ -94,8 +95,9 @@ void AmbientOcclusion::createTargets(const VulkanContext& ctx, VkExtent2D extent
         VkImageView     input;
     } sets[] = {{depthSet_, sceneDepth}, {rawSet_, raw_.view()}, {applySet_, smooth_.view()}};
     for (const auto& s : sets) {
-        writeImage(device, s.set, 0, nearestSampler_, s.input);
-        writeImage(device, s.set, 1, nearestSampler_, sceneDepth);
+        writeImage(device, s.set, 0, nearestSampler_, s.input,
+                   s.input == sceneDepth ? SceneCopy::kDepthLayout : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        writeImage(device, s.set, 1, nearestSampler_, sceneDepth, SceneCopy::kDepthLayout);
         writeImage(device, s.set, 2, linearSampler_, sceneColor);
     }
 }
@@ -128,11 +130,20 @@ void AmbientOcclusion::createPipelines(VkDevice device, VkPipelineLayout applyLa
         .alphaBlend = true,
         .premultipliedAlpha = true,
     });
+    // Ohne MSAA: derselbe Shader überträgt die Farbe der Szenenkopie ins HDR-Bild und rechnet die Verdeckung gleich
+    // ein (FrameLight.debug.z) – ohne Mischen, jedes Pixel wird geschrieben
+    transferPipeline_ = createGraphicsPipeline(device, {
+        .vertexSpirv = kFullscreenVertSpv,
+        .fragmentSpirv = kApplyFragSpv,
+        .layout = applyLayout,
+        .target = {target.color, target.depth, target.samples, ShadowMode::Off},
+    });
 }
 
 void AmbientOcclusion::destroyPipelines(VkDevice device) {
-    for (VkPipeline p : {ssaoPipeline_, blurPipeline_, applyPipeline_}) vkDestroyPipeline(device, p, nullptr);
-    ssaoPipeline_ = blurPipeline_ = applyPipeline_ = VK_NULL_HANDLE;
+    for (VkPipeline p : {ssaoPipeline_, blurPipeline_, applyPipeline_, transferPipeline_})
+        vkDestroyPipeline(device, p, nullptr);
+    ssaoPipeline_ = blurPipeline_ = applyPipeline_ = transferPipeline_ = VK_NULL_HANDLE;
 }
 
 void AmbientOcclusion::record(VkCommandBuffer cmd, const Camera& camera, float aspect) {
@@ -160,8 +171,8 @@ void AmbientOcclusion::record(VkCommandBuffer cmd, const Camera& camera, float a
     targetToRead(cmd, smooth_.image());
 }
 
-void AmbientOcclusion::recordApply(VkCommandBuffer cmd, VkPipelineLayout applyLayout) {
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, applyPipeline_);
+void AmbientOcclusion::recordApply(VkCommandBuffer cmd, VkPipelineLayout applyLayout, bool transfer) {
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, transfer ? transferPipeline_ : applyPipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, applyLayout, 2, 1, &applySet_, 0, nullptr);
     vkCmdDraw(cmd, 3, 1, 0, 0);
 }

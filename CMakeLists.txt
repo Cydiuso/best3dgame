@@ -294,6 +294,8 @@ set(SOURCES
   src/renderer/passes/TerrainTextures.cpp
   src/renderer/passes/LeafAtlas.cpp
   src/renderer/passes/LeafAtlas.h
+  src/renderer/passes/NoiseLattice.cpp
+  src/renderer/passes/NoiseLattice.h
   src/renderer/image/ImageFile.cpp
   src/renderer/image/ImageFile.h
   src/renderer/passes/CloudRenderer.cpp

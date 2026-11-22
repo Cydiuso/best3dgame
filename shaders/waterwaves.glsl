@@ -39,7 +39,7 @@ WaterWaves waterWaves(vec2 p, vec2 q, float t, float minLength, float footprint)
         float phase = k * dot(d, q) - omega * t + kWavePhase[i];
         // Fleckweise stärker oder schwächer (Rauschen ~3 Wellenlängen groß, treibt mit): sonst liefen gleichförmige,
         // lange Wellenbänder über den ganzen Teich – ein Waldteich kräuselt sich unregelmäßig
-        float spots = valueNoise(q / (len * 3.0) + vec2(float(i) * 7.3, float(i) * 3.1) - along * (t * 0.15 / len));
+        float spots = latticeNoise(q / (len * 3.0) + vec2(float(i) * 7.3, float(i) * 3.1) - along * (t * 0.15 / len));
         float steep = local * 0.065 * fade * (0.25 + 1.5 * spots * spots); // Steilheit A·k dieses Zugs
         float s = sin(phase), c = cos(phase);
         w.height += steep / k * s;

@@ -23,7 +23,7 @@ VkSampler createSampler(VkDevice device, VkFilter filter) {
     return sampler;
 }
 
-// Bringt ein frisch erzeugtes Bild auf einen festen Inhalt und ins Layout SHADER_READ_ONLY_OPTIMAL
+// Bringt ein frisch erzeugtes Bild auf einen festen Inhalt und ins Layout zum Lesen (Tiefe: SceneCopy::kDepthLayout)
 void clearToShaderRead(VkCommandBuffer cmd, VkImage image, VkImageAspectFlags aspect) {
     const VkImageSubresourceRange range{.aspectMask = aspect, .levelCount = 1, .layerCount = 1};
     VkImageMemoryBarrier2 barrier{
@@ -59,7 +59,8 @@ void clearToShaderRead(VkCommandBuffer cmd, VkImage image, VkImageAspectFlags as
     barrier.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
     barrier.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
     barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.newLayout = aspect == VK_IMAGE_ASPECT_DEPTH_BIT ? SceneCopy::kDepthLayout
+                                                            : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     vkCmdPipelineBarrier2(cmd, &dep);
 }
 
@@ -123,7 +124,7 @@ void SceneCopy::destroy(VkDevice device) {
 }
 
 void SceneCopy::createImages(const VulkanContext& ctx, VkFormat colorFormat, VkFormat depthFormat, VkExtent2D extent) {
-    // Ziel einer MSAA-Auflösung (Attachment) oder einer Kopie (TRANSFER_DST), danach im Shader gelesen
+    // Ziel des ersten Durchgangs bzw. einer MSAA-Auflösung (Attachment), danach im Shader gelesen
     color_.create(ctx, colorFormat, extent, VK_SAMPLE_COUNT_1_BIT,
                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                   VK_IMAGE_ASPECT_COLOR_BIT);
@@ -144,7 +145,7 @@ void SceneCopy::createImages(const VulkanContext& ctx, VkFormat colorFormat, VkF
     const VkDescriptorImageInfo depthInfo{
         .sampler = nearestSampler_,
         .imageView = depth_.view(),
-        .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        .imageLayout = kDepthLayout,
     };
     const VkWriteDescriptorSet writes[] = {
         {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set_, .dstBinding = 0, .descriptorCount = 1,

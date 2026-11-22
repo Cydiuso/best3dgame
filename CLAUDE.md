@@ -159,7 +159,8 @@ XDG_DATA_HOME=/tmp/ed $B/best3dgame --szene Testkarte --frames 60 --novsync --ca
 - Die Ausgabe nennt ms pro Frame (zweite Hälfte) und die GPU-Zeit (Zeitstempel) – vor/nach einer Änderung
   vergleichen. "GPU je Abschnitt" teilt sie auf (Schatten, Szene, Kopie, Wolken, ...; Zeitstempel nur zwischen
   Renderdurchgängen). --skip sky,trees,far,props,figures,grass,terrain,water,particles lässt Objektarten weg (Anteil
-  messen; gilt auch in den Shadow Maps – Abschnitt "Schatten"); "Echte Baeume im letzten Bild" nennt Anzahl und Dreiecke; bei --render-scale 40 gegen 100 zeigt sich, ob etwas an Pixeln oder an Geometrie hängt. --shading 0|1:
+  messen; gilt auch in den Shadow Maps – Abschnitt "Schatten"); "Echte Baeume im letzten Bild" nennt Anzahl und Dreiecke;
+  --fullscreen misst im randlosen Vollbild statt im 1280x720-Fenster; bei --render-scale 40 gegen 100 zeigt sich, ob etwas an Pixeln oder an Geometrie hängt. --shading 0|1:
   Shaderdetail einfach/voll (Spezialisierungskonstante kSimpleShading; Gelände mit eigenem kompaktem Pfad
   simpleTerrain – große Shader mit Arrays je Material werden auf Handy-GPUs ~5x langsamer; Bäume ab 120 m als Bild). Auf einer integrierten GPU ohne gespeicherte Grafikstufen (also auch in jedem Testlauf) wählt das Spiel
   sparsame Stufen (Game::chooseIntegratedGpuPreset: Shadow Maps niedrig, Spiegelung einfach, Wolken niedrig, ohne
@@ -356,7 +357,12 @@ src/renderer/  Renderer (2 Frames in Flight; aufgeteilt: Renderer.cpp Aufbau/Ein
                ein Abstandsfeld, daher auch nah scharf); leaves.frag, treeshadow.frag und der Schattenstrahl lesen nur
                die Textur (das Muster je Pixel zu rechnen kostete auf einer Radeon 890M ~6 von 15 ms). Schattenwerfer
                binden dafür Set 0 (casterLayout_). Ferne Baumstufe (ab 45 m): Äste mit halb so vielen Ringen, Zweige
-               der Fichte ganz weg (Skeleton::farTwigRadius).
+               der Fichte ganz weg (Skeleton::farTwigRadius). Im Bild werden die Bäume von vorn nach hinten gezeichnet
+               (nahe Kronen verdecken die dahinter schon beim Tiefentest).
+               NoiseLattice: Zufallswerte des Wertrauschens als Textur (2048² R8, Set 0 Binding 5); latticeNoise() /
+               latticeFbm() in common.glsl lesen die vier Ecken einer Zelle mit einem textureGather – gleiches Muster
+               wie valueNoise, ohne Integer-Hashes (Gelände, Wasser, Dunst, Wolkenschatten, Teilchen). valueNoise bleibt
+               für Back-Shader ohne Set 0 und für alles, was genau zum C++-Code passen muss (Wind).
                TreeRenderer: Suche im 64-m-Raster, Teile Stumpf/Stamm/Äste/Laub (TreeModelRanges; gefällt je Teil
                Drehung + Versatz um die Schnittfläche, TreeInstance turn/shift), ab 300 m Bäume nur als Bild
                (treefar.*, alle Bäume fest im GPU-Speicher). CloudRenderer: volumetrische Wolken nach Nubis (Guerrilla):
@@ -447,6 +453,12 @@ Gehostet läuft der Server in einem zweiten Thread: Server-Code darf keinen glob
   Shader fielen im alten 8-Bit-Bild nicht auf, jetzt gäben sie schwarze bzw. von Bloom verschmierte helle Flecken
   (post.frag/bloomdown.frag fangen sie ab; Ursache trotzdem beheben: kein `normalize(0)`, `mod(x, 0)`, `pow(<0, y)`).
   Lichtstrahlen werden addiert, gedämpft nach der Helligkeit der Szene (wirkt wie Aufhellen, auch über 1).
+- Zwei Durchgänge der Szene (sobald Wolken, Verdeckung, Nebel, Lichtstrahlen oder Wasser die Szenenkopie brauchen):
+  ohne MSAA zeichnet der erste gleich in die Szenenkopie (lighting/SceneCopy, kein Kopieren), der zweite ins
+  HDR-Bild – sein erster Draw überträgt die Farbe samt Umgebungsverdeckung (ssaoapply.frag, FrameLight.debug.zw), die
+  Tiefe der Kopie ist dabei nur lesend zugleich Tiefenpuffer und Textur (SceneCopy::kDepthLayout; wer sie in ein
+  Descriptor-Set schreibt, muss dieses Layout angeben). Im zweiten Durchgang darf daher nichts Tiefe schreiben. Mit
+  MSAA wird wie bisher in die Kopie aufgelöst und die Verdeckung aufs Bild gemischt.
 - Shader werden per CMake zu `<name>.inc` (SPIR-V als Zahlenliste) übersetzt und per `#include` eingebettet.
   Neue Shader in `SHADERS` (und ggf. `RAY_SHADOW_SHADERS`) in CMakeLists.txt eintragen.
 - Schatten: ShadowMode Ray (Ray Query, optional), Map (Shadow Maps, überall) oder Off. Shader mit Schatten gibt es

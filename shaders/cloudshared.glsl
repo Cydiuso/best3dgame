@@ -106,7 +106,7 @@ vec4 cirrus(vec3 cam, vec3 dir, float mu, float pixelAngle) {
     float evolve = length(light.clouds.yz) / 60000.0;
     // Nur stellenweise: Felder von einigen Kilometern, dazwischen klarer Himmel. Wie viel davon, sagt das Wetter
     // (light.clouds.w, 0 = keine Schleier)
-    float field = valueNoise(xz / 16000.0 + vec2(13.0, 5.0)) * 0.7 + valueNoise(xz / 6000.0 + vec2(3.0, 9.0)) * 0.3;
+    float field = latticeNoise(xz / 16000.0 + vec2(13.0, 5.0)) * 0.7 + latticeNoise(xz / 6000.0 + vec2(3.0, 9.0)) * 0.3;
     float cover = light.clouds.w;
     float amount = smoothstep(0.95 - 0.6 * cover, 1.15 - 0.5 * cover, field) * smoothstep(0.0, 0.1, cover);
     if (amount < 0.01) return vec4(0.0);
@@ -118,16 +118,16 @@ vec4 cirrus(vec3 cam, vec3 dir, float mu, float pixelAngle) {
     if (mask <= 0.0) return vec4(0.0);
     // Der Höhenwind weht nicht überall gleich: zwischen zwei Richtungen über den Himmel überblenden. Mit nur einer
     // Richtung liefen alle Streifen perspektivisch auf denselben Fluchtpunkt zu.
-    float turn = smoothstep(0.3, 0.7, valueNoise(xz / 22000.0 + vec2(71.0, 19.0)));
+    float turn = smoothstep(0.3, 0.7, latticeNoise(xz / 22000.0 + vec2(71.0, 19.0)));
     float streaks = mix(cirrusStreaks(xz, vec2(0.8, 0.6), footprint, evolve),
                         cirrusStreaks(xz, vec2(-0.26, 0.97), footprint, 0.11 + evolve), turn);
     // Felder mit weicher, unregelmäßiger Musterung (Cirrocumulus aus der Ferne): zusammenhängende Wölkchen aus der
     // Perlin-Worley-Grundform, groß und mit wenig Kontrast – kleine, harte Punkte sähen wie Salz auf dem Schleier aus.
     // Die dritte Achse der Rauschtextur wandert langsam mit dem Ort, sonst wiederholte sich das Muster sichtbar.
-    float slice = valueNoise(xz / 3000.0 + vec2(5.0, 23.0));
+    float slice = latticeNoise(xz / 3000.0 + vec2(5.0, 23.0));
     float mottle = textureLod(uNoise, vec3(xz.x / 2600.0, 0.13 + slice * 0.5 + evolve, xz.y / 2200.0), 0.0).g;
     mottle = mix(0.5, smoothstep(0.25, 0.8, mottle), detailWeight(footprint, 120.0));
-    float mottleArea = smoothstep(0.45, 0.7, valueNoise(xz / 15000.0 + vec2(41.0, 7.0)));
+    float mottleArea = smoothstep(0.45, 0.7, latticeNoise(xz / 15000.0 + vec2(41.0, 7.0)));
     // Streifen: dünner Schleier mit hellen Bändern; Musterfelder: etwas dichter, sanft gefleckt
     float d = mask * mix(mix(0.25, 1.0, streaks), mix(0.5, 1.0, mottle) * mix(0.75, 1.0, streaks), mottleArea);
     // Zum Horizont hin dünner (sonst eine flache Decke bis zum Rand)

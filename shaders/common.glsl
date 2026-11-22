@@ -40,7 +40,8 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 windGust;      // x = Böenmuster verschoben z (m), y = Bodennebel 0..1 (morgens dicht, SkyLight.cpp)
     vec4 pond;          // xz = Mitte des Teichs, y = Wasserspiegel (m), w = Radius (0 = kein Teich)
     vec4 debug;         // x = Wasser-Ansicht: 0 normal, 1 Fresnel, 2 Normalen, 3 nur Spiegelung, 4 SSR-Sicherheit;
-                        // y = Bildansicht (Renderer::setPostView): 1 = nur Umgebungsverdeckung
+                        // y = Bildansicht (Renderer::setPostView): 1 = nur Umgebungsverdeckung;
+                        // z = 1: ssaoapply.frag überträgt die Szenenkopie (ohne MSAA), w = 1: Verdeckung gilt
     vec4 mirror;        // planare Spiegelung: x = Höhe der Wasserfläche (m), y = 1: Spiegelbild in diesem Frame gültig
     vec4 grassBendArea; // Gras weicht aus: Rechteck um alle Punkte (min x, min z, max x, max z; m), leer = keine
     vec4 terrainShadow; // Gelände-Schattenkarte (terrainShade): xy = Ecke (m), z = 1 / Kantenlänge (1/m), w = 1: gültig
@@ -103,6 +104,32 @@ float fbm(vec2 p) {
     float sum = 0.0, amp = 0.5;
     for (int i = 0; i < 4; ++i) {
         sum += amp * valueNoise(p);
+        p = p * 2.03 + 17.1;
+        amp *= 0.5;
+    }
+    return sum / 0.9375;
+}
+
+// Dasselbe Wertrauschen aus der Textur (src/renderer/passes/NoiseLattice.h): je Gitterzelle steht dort der Wert von
+// hash12, die vier Ecken kommen mit einem Zugriff. Gleiches Muster wie valueNoise (auf 8 Bit gerundet), aber ohne die
+// vier Integer-Hashes – für alles, was je Pixel oft rauscht (Gelände, Wasser, Wolkenschatten, Dunst). Nur in
+// Pipelines mit Set 0 (FrameLight); Back-Shader und was genau zum C++-Code passen muss (Wind) nehmen valueNoise.
+layout(set = 0, binding = 5) uniform sampler2D uNoiseLattice;
+const float kNoiseLatticeSize = 2048.0; // NoiseLattice::kSize
+
+float latticeNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = p - i;
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    // Punkt zwischen den vier Texeln der Zelle: textureGather liefert (0,1), (1,1), (1,0), (0,0)
+    vec4 g = textureGather(uNoiseLattice, (i + 1.0) / kNoiseLatticeSize);
+    return mix(mix(g.w, g.z, u.x), mix(g.x, g.y, u.x), u.y);
+}
+
+float latticeFbm(vec2 p) {
+    float sum = 0.0, amp = 0.5;
+    for (int i = 0; i < 4; ++i) {
+        sum += amp * latticeNoise(p);
         p = p * 2.03 + 17.1;
         amp *= 0.5;
     }
@@ -226,7 +253,7 @@ float fogAmount(vec3 worldPos) {
     const float kFalloff = 1.0 / 800.0;  // alle 800 m höher nur noch gut ein Drittel so dicht
     float haze = layerDepth(vec3(cam.x, max(cam.y, 0.0), cam.z), worldPos, kDensity, kFalloff);
     // Bodennebel: tagsüber ~7 % auf 500 m Talboden, morgens ~25 %; fleckig 0,3..1,7-fach
-    float patches = mix(0.3, 1.7, valueNoise(worldPos.xz / 350.0 + 17.0));
+    float patches = mix(0.3, 1.7, latticeNoise(worldPos.xz / 350.0 + 17.0));
     float groundDensity = mix(1.0 / 9000.0, 1.0 / 1800.0, light.windGust.y) * patches;
     float ground = layerDepth(cam, worldPos, groundDensity, 1.0 / 40.0);
     return clamp(1.0 - exp(-haze - min(ground, 3.0)), 0.0, 1.0);
@@ -266,7 +293,7 @@ float cloudWeather(vec2 xz) {
     vec2 p = (xz + light.clouds.yz + vec2(18000.0, 12000.0)) / 7000.0;
     // Großräumig (~7 km) dichtere und lockere Gegenden, darin einzelne Wolken (~1,5 km), die über alles ziehen – auch
     // über das Tal, nicht nur an den Bergen
-    float n = valueNoise(p) * 0.4 + valueNoise(p * 2.3 + 7.0) * 0.25 + valueNoise(p * 4.7 + 3.0) * 0.35;
+    float n = latticeNoise(p) * 0.4 + latticeNoise(p * 2.3 + 7.0) * 0.25 + latticeNoise(p * 4.7 + 3.0) * 0.35;
     float cover = light.clouds.x;
     float mountains = smoothstep(1200.0, 3500.0, length(xz)) * 0.05 * smoothstep(0.05, 0.4, cover);
     // Schwelle nach der Verteilung von n (Median ~0,49, 10 %/90 % bei ~0,32/0,66): so bekommt bei Bedeckung c etwa der
@@ -301,7 +328,7 @@ float cloudShade(vec3 p) {
     if (kSimpleShading) {
         // Einfach: nur die größte Schicht von cloudWeather (Flecken ~7 km) – die Schatten wandern weiter mit dem Wind
         // und folgen der Bedeckung, nur ohne die einzelnen Wolken darin
-        float n = valueNoise((xz + light.clouds.yz + vec2(18000.0, 12000.0)) / 7000.0);
+        float n = latticeNoise((xz + light.clouds.yz + vec2(18000.0, 12000.0)) / 7000.0);
         float lo = 0.68 - 0.4 * light.clouds.x;
         return 1.0 - 0.7 * smoothstep(0.15, 0.7, smoothstep(lo - 0.15, lo + 0.1, n) * smoothstep(0.0, 0.08, light.clouds.x));
     }
@@ -325,8 +352,8 @@ vec3 grassAlbedo(vec2 p) {
     const vec3 dry  = vec3(0.270, 0.250, 0.085);
     const vec3 dark = vec3(0.042, 0.115, 0.032);
     // einfach: je eine Rauschschicht statt vier (gleiche Fleckengröße, nur glattere Ränder)
-    float a = kSimpleShading ? valueNoise(p * 0.015) : fbm(p * 0.015);
-    float b = kSimpleShading ? valueNoise(p * 0.09 + 31.0) : fbm(p * 0.09 + 31.0);
+    float a = kSimpleShading ? latticeNoise(p * 0.015) : latticeFbm(p * 0.015);
+    float b = kSimpleShading ? latticeNoise(p * 0.09 + 31.0) : latticeFbm(p * 0.09 + 31.0);
     vec3 albedo = mix(lush, dry, smoothstep(0.50, 0.72, a));
     return mix(albedo, dark, smoothstep(0.45, 0.75, b) * 0.55);
 }

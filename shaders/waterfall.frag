@@ -28,8 +28,8 @@ void main() {
     float flight = (sqrt(kStart * kStart + 2.0 * kGravity * drop) - kStart) / kGravity;
     float q = (flight - t * 0.55) * 3.2 + layer * 0.37;
     vec2 p = vec2(across * 5.0 + layer * 0.21, q);
-    float blobs = valueNoise(p) * 0.6 + valueNoise(p * vec2(2.3, 2.1) + 11.0) * 0.4;
-    float streaks = valueNoise(vec2(across * 13.0 + layer * 3.0, q * 0.35)); // lange Strähnen quer zum Fall
+    float blobs = latticeNoise(p) * 0.6 + latticeNoise(p * vec2(2.3, 2.1) + 11.0) * 0.4;
+    float streaks = latticeNoise(vec2(across * 13.0 + layer * 3.0, q * 0.35)); // lange Strähnen quer zum Fall
     float foamNoise = blobs * 0.65 + streaks * 0.35;
 
     // Unten (letzte 1,5 m) aufgewühlt und weißer; oben an der Kante dunkleres, glattes Wasser

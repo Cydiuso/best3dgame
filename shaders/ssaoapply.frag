@@ -3,8 +3,10 @@
 #include "common.glsl"
 
 // Legt die Umgebungsverdeckung (AmbientOcclusion) auf das Undurchsichtige – im zweiten Durchgang vor Wasser, Wolken
-// und Teilchen, die sie so nicht abbekommen. Gemischt wird multiplizierend (vormultipliziert: Farbe 0, Alpha =
-// 1 - Verdeckung -> Ziel * Verdeckung). Das kleine Bild wird tiefenrichtig vergrößert (wie die Wolken). Wo die Sonne
+// und Teilchen, die sie so nicht abbekommen. Mit MSAA wird multiplizierend gemischt (vormultipliziert: Farbe 0,
+// Alpha = 1 - Verdeckung -> Ziel * Verdeckung). Ohne MSAA (light.debug.z) steht das Undurchsichtige in der
+// Szenenkopie und das Ziel ist noch leer: dann schreibt dieser Durchgang die Farbe der Kopie mal Verdeckung in jedes
+// Pixel (ohne Mischen; ist die Verdeckung aus – light.debug.w = 0 – nur die Farbe). Das kleine Bild wird tiefenrichtig vergrößert (wie die Wolken). Wo die Sonne
 // voll scheint, etwas schwächer: Verdeckung betrifft das Licht von Himmel und Umgebung, nicht die direkte Sonne.
 // Set 2: 0 = geglättete Verdeckung (r, g = Abstand), 1 = Tiefe der Szenenkopie, 2 = Farbe der Szenenkopie
 layout(location = 0) in vec2 vUV;
@@ -21,8 +23,13 @@ float viewDepth(float d) {
 }
 
 void main() {
+    bool transfer = light.debug.z > 0.5;
     float depth = textureLod(uSceneDepth, vUV, 0.0).r;
-    if (depth <= 0.0) discard; // Himmel
+    if (depth <= 0.0 || light.debug.w < 0.5) { // Himmel bzw. keine Verdeckung
+        if (!transfer) discard;
+        outColor = vec4(textureLod(uSceneColor, vUV, 0.0).rgb, 1.0);
+        return;
+    }
     float here = viewDepth(depth);
     vec2 lowSize = vec2(textureSize(uOcclusion, 0));
     vec2 g = vUV * lowSize - 0.5;
@@ -44,5 +51,5 @@ void main() {
         outColor = vec4(vec3(ao), 1.0);
         return;
     }
-    outColor = vec4(0.0, 0.0, 0.0, 1.0 - ao);
+    outColor = transfer ? vec4(color * ao, 1.0) : vec4(0.0, 0.0, 0.0, 1.0 - ao);
 }

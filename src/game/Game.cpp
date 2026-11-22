@@ -170,6 +170,8 @@ int Game::run(const GameOptions& options) {
     // Auf dem Monitor und im Anzeigemodus vom letzten Mal öffnen (Testläufe im Fenster, wie es das System will).
     // Unter Wayland/KDE wird das Vollbild kurz nach dem Start zurückgenommen – Window prüft und fordert es erneut an
     if (options.maxFrames == 0) window_.create("best3dgame", 1280, 720, monitor_, displayMode_);
+    // Testlauf im Vollbild (--fullscreen): Leistung in der Auflösung des Bildschirms messen
+    else if (options.fullscreen) window_.create("best3dgame", 1280, 720, monitor_, DisplayMode::Borderless);
     else window_.create("best3dgame", 1280, 720);
     if (options.msaa > 0) msaa_ = options.msaa;
     if (options.shadows >= 0) {

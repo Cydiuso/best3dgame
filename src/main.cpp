@@ -63,6 +63,7 @@
 //   --shading 0|1         Shaderdetail für diesen Start: einfach (schwache GPUs, Handy), voll
 //   --skip A,B,...      diese Objektarten nicht zeichnen, um ihren Anteil an der GPU-Zeit zu messen: sky, trees,
 //                         far, props, figures, grass, terrain, water, particles (Ausgabe "GPU je Abschnitt")
+//   --fullscreen         Testlauf im randlosen Vollbild statt im 1280x720-Fenster (Leistung in Bildschirmauflösung)
 //   --render-scale P     Renderauflösung für diesen Start: Szene in P % der Fenstergröße (40..100, 0 = automatisch)
 //   --bloom 0|1           Bloom (Helles leuchtet über) für diesen Start aus/an
 //   --ssao 0|1            Umgebungsverdeckung für diesen Start aus/an
@@ -251,6 +252,8 @@ int runGame(const std::vector<std::string>& args) {
             options.shafts = atoi(arg(++i));
         } else if (strcmp(a, "--shading") == 0) {
             options.shading = atoi(arg(++i));
+        } else if (strcmp(a, "--fullscreen") == 0) {
+            options.fullscreen = true;
         } else if (strcmp(a, "--skip") == 0) {
             options.drawSkip = arg(++i);
         } else if (strcmp(a, "--render-scale") == 0) {

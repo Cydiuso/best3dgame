@@ -87,9 +87,11 @@ inline VkDescriptorSetLayout makeImageSetLayout(VkDevice device, uint32_t count)
     return layout;
 }
 
-// Ein Bild ins Set schreiben (lesbar im Layout SHADER_READ_ONLY_OPTIMAL)
-inline void writeImage(VkDevice device, VkDescriptorSet set, uint32_t binding, VkSampler sampler, VkImageView view) {
-    const VkDescriptorImageInfo info{sampler, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+// Ein Bild ins Set schreiben (lesbar im Layout SHADER_READ_ONLY_OPTIMAL; die Tiefe der Szenenkopie liegt in
+// SceneCopy::kDepthLayout)
+inline void writeImage(VkDevice device, VkDescriptorSet set, uint32_t binding, VkSampler sampler, VkImageView view,
+                       VkImageLayout layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+    const VkDescriptorImageInfo info{sampler, view, layout};
     const VkWriteDescriptorSet write{
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
         .dstSet = set,

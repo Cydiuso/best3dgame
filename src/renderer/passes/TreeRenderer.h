@@ -106,6 +106,7 @@ private:
     std::vector<TreePlacement>             trees_;
     std::vector<std::vector<TreeInstance>> buckets_;   // je Modell, Stufe und Teil, wiederverwendet
     std::vector<TreeInstance>              instances_; // alle Eimer hintereinander
+    std::vector<uint32_t>                  firstInstance_; // je Eimer: erste Instanz in instances_
     DynamicBuffer instanceBuffers_[(size_t)TreePass::Count] = {
         DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
         DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},

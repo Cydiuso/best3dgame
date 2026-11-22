@@ -43,7 +43,9 @@ public:
     // Verdeckung rechnen und glätten (außerhalb eines Renderdurchgangs; Szenenkopie lesbar). Setzt eigenen Viewport.
     void record(VkCommandBuffer cmd, const Camera& camera, float aspect);
     // Auf das Bild legen (im laufenden zweiten Durchgang, Push-Constants und Sets 0/1 der Szene gebunden)
-    void recordApply(VkCommandBuffer cmd, VkPipelineLayout applyLayout);
+    // transfer (ohne MSAA): statt zu mischen die Farbe der Szenenkopie ins Ziel schreiben, mit der Verdeckung
+    // eingerechnet, falls sie in diesem Frame gilt (FrameLight.debug.zw)
+    void recordApply(VkCommandBuffer cmd, VkPipelineLayout applyLayout, bool transfer);
 
 private:
     VkSampler             linearSampler_ = VK_NULL_HANDLE;
@@ -61,4 +63,5 @@ private:
     VkPipeline            ssaoPipeline_ = VK_NULL_HANDLE;
     VkPipeline            blurPipeline_ = VK_NULL_HANDLE;
     VkPipeline            applyPipeline_ = VK_NULL_HANDLE;
+    VkPipeline            transferPipeline_ = VK_NULL_HANDLE;
 };

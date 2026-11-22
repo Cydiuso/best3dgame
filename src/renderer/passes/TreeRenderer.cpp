@@ -348,8 +348,22 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
     for (const TreeMotion& motion : motions.all())
         if (motion.placed && motion.tree < trees_.size()) visit(motion.tree);
 
+    // Im Bild von vorn nach hinten: nahe Kronen verdecken die dahinter, deren Pixel fallen dann schon beim Tiefentest
+    // weg (Laubkarten liegen vielfach übereinander – im Vollbild der größte Teil der Baumkosten)
+    if (!shadow) {
+        const auto distance2 = [&](const TreeInstance& t) {
+            const float dx = t.position[0] - cameraPosition.x, dz = t.position[2] - cameraPosition.z;
+            return dx * dx + dz * dz;
+        };
+        const auto nearer = [&](const TreeInstance& a, const TreeInstance& b) { return distance2(a) < distance2(b); };
+        for (auto& b : buckets_) std::sort(b.begin(), b.end(), nearer);
+    }
     instances_.clear();
-    for (const auto& b : buckets_) instances_.insert(instances_.end(), b.begin(), b.end());
+    firstInstance_.clear();
+    for (const auto& b : buckets_) {
+        firstInstance_.push_back((uint32_t)instances_.size());
+        instances_.insert(instances_.end(), b.begin(), b.end());
+    }
     if (instances_.empty()) return;
     VkBuffer instanceBuffer =
         instanceBuffers_[(size_t)pass].upload(ctx, frameSlot, std::as_bytes(std::span(instances_)));
@@ -366,12 +380,15 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
         VkPipeline pipeline = shadow ? (bark ? barkShadowPipeline_ : leafShadowPipeline_)
                                      : (bark ? barkPipeline_ : leafPipeline_);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-        uint32_t first = 0;
-        for (size_t i = 0; i < buckets_.size(); ++i) {
+        // Erst die nahe Detailstufe aller Modelle, dann die ferne (ebenfalls: vorn zuerst)
+        for (int lod = 0; lod < kTreeLodCount; ++lod)
+        for (size_t model = 0; model < models_.size(); ++model)
+        for (int p = 0; p < kPartCount; ++p) {
+            const Part part = (Part)p;
+            const size_t i = bucketOf((uint32_t)model, lod, part);
             const uint32_t count = (uint32_t)buckets_[i].size();
-            const Part part = (Part)(i % kPartCount);
-            const int lod = (int)(i / kPartCount % kTreeLodCount);
-            const TreeModelRanges& m = models_[i / kPartCount / kTreeLodCount];
+            const uint32_t first = firstInstance_[i];
+            const TreeModelRanges& m = models_[model];
             const TreeMeshRange* range = nullptr;
             if (bark) {
                 range = part == kWhole   ? &m.bark[lod]
@@ -386,7 +403,6 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
                 if (pass == TreePass::Main) triangles_ += (int)(range->indexCount / 3 * count);
             }
             if (bark && part != kStumpOnly && part != kTrunk && pass == TreePass::Main) drawn_[lod] += (int)count;
-            first += count;
         }
     }
 }

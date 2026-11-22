@@ -93,6 +93,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     VK_CHECK(vkCreateDescriptorSetLayout(device, &emptyInfo, nullptr, &emptySetLayout_));
     terrainShadow_.init(ctx_, terrain_.setLayout(), emptySetLayout_); // vor createLightResources (Set 0, Binding 2)
     grassContact_.init(ctx_);                                         // ebenso (Set 0, Binding 3)
+    noiseLattice_.create(ctx_);                                       // ebenso (Set 0, Binding 5)
     leafAtlas_.create(ctx_);                                          // ebenso (Set 0, Binding 4)
     createLightResources();
     // Schattenwerfer: nur die Konstanten und Set 0 – daraus liest das Laub sein Blattmuster (treeshadow.frag)
@@ -368,6 +369,7 @@ void Renderer::destroy() {
         terrainShadow_.destroy(device);
         grassContact_.destroy(device);
         leafAtlas_.destroy(device);
+        noiseLattice_.destroy(device);
         if (shadowMaps_.image()) shadowMaps_.destroy(device);
         destroyLayouts();
         destroyLightResources();
