@@ -175,6 +175,10 @@ private:
     // match: Einstellungen der Partie, wenn die Szene die Karte einer Welt auf dem Server ist (sonst allein gespielt)
     void loadScene(Scene scene, const WorldSettings& match = {});
     void uploadBuildingMesh(); // Unbewegtes der Szene und die Bauteile der Verteidigung als ein festes Mesh
+    // Eigene Modelle der Vorlagen aus den Inhalten des Servers laden (.glb) und den Gegnerarten zuordnen
+    // (MonsterStyle::modelIndex)
+    void loadProjectModels(const struct ContentPack& pack);
+    size_t projectModelCount_ = 0; // so viele Projektmodelle sind gerade hochgeladen
     void finishWorldLoad(Clock& loadClock, const char* label); // gemeinsamer Rest: hochladen, Gras, Effekte
     // Lokal spielen: mit worldDir in dieser gespeicherten Welt (legt sie mit seedIfNew/settings an, falls neu; lädt
     // und speichert Wald, Uhr und die eigene Figur), ohne in einer Welt ohne Spielstand (Testläufe)

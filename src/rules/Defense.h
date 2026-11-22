@@ -114,8 +114,23 @@ struct DefenseState {
 // für alle das Waldwesen aus Wurzeln, Rinde und Moos
 enum class MonsterKind : uint8_t { Treant = 0 };
 
-// Werte einer Gegnerart, aus den Eigenschaften ihrer Vorlage (Project::monsterDefs). Server und Client lesen
-// dasselbe Projekt
+// Aussehen einer Gegnerart (Eigenschaften der Vorlage; models/MonsterModel baut daraus das Modell). Farben sRGB
+// 0xRRGGBB. Die Vorgaben ergeben das Waldwesen
+struct MonsterStyle {
+    float    scale = 1.0f;   // Größe: Faktor auf das ganze Modell (und auf Körperradius und Höhe)
+    float    width = 1.0f;   // Breite: < 1 schmal und drahtig, > 1 massig
+    float    antlers = 1.0f; // Geweih: 0 = keins, 1 = normal, 2 = ausladend
+    uint32_t body = 0x4A3626;   // Körper (Rinde)
+    uint32_t growth = 0x4E6A2A; // Bewuchs (Moos auf Schultern und Kopf, Bart)
+    uint32_t eyes = 0xF2B83E;   // Augen und Glut in der Brust (leuchtet)
+    // Eigenes Modell statt des Waldwesens: .glb-Datei im Ordner "modelle" des Projekts (leer = keins). modelIndex
+    // setzt der Client, wenn er die Datei geladen hat (Index fürs Zeichnen, renderer/ModelData.h; -1 = eingebautes)
+    std::string model;
+    int         modelIndex = -1;
+};
+
+// Werte einer Gegnerart, aus den Eigenschaften ihrer Vorlage (Project::monsterDefs). Der Server packt die Vorlagen
+// für die Clients (net/Content.h) – alle rechnen mit denselben Werten
 struct MonsterDef {
     std::string name = "Waldwesen";
     float       radius = 0.45f;      // m, Körper (Kollision, Treffer)
@@ -123,6 +138,7 @@ struct MonsterDef {
     float       swingSeconds = 2.0f; // s zwischen zwei Hieben
     float       reach = 2.0f;        // m zwischen den Körpermitten, ab der er trifft
     float       aggroRange = 9.0f;   // m: Spieler so nah lenken ihn vom Nexus ab
+    MonsterStyle style;              // Aussehen (nur der Client zeichnet)
 };
 // Hieb eines Gegners: er holt sichtbar über den Kopf aus und schlägt von oben nach vorn; getroffen wird erst, wenn die
 // Hand ganz vorn ist (wie bei der Axt). Bis dahin kann man zurück- oder zur Seite ausweichen – die Richtung des Hiebs

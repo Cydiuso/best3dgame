@@ -15,6 +15,8 @@
 
 #include "core/Log.h"
 #include "core/System.h"
+#include "models/ImportedModels.h"
+#include "models/MonsterModel.h"
 #include "platform/Keys.h"
 
 namespace {
@@ -191,6 +193,23 @@ void Editor::loadProject(const std::string& name) {
     variableSelected_ = -1;
     templateSelected_ = 0;
     compileProject();
+    reloadProjectModels(true);
+    modelChoicesAt_ = -100; // anderer Ordner: Modelldateien gleich neu lesen
+}
+
+void Editor::reloadProjectModels(bool force) {
+    const std::vector<std::string> files = Project::modelFilesOf(project_.templates);
+    if (!force && files == projectModelFiles_) return;
+    if (files.empty() && projectModelFiles_.empty()) return; // nichts hochgeladen, nichts zu laden
+    projectModelFiles_ = files;
+    renderer_.uploadModels(loadProjectModels(projectDirFor(project_.name) / "modelle", files), (size_t)ModelId::Count);
+}
+
+int Editor::projectModelIndex(const std::string& file) const {
+    for (size_t i = 0; i < projectModelFiles_.size(); ++i)
+        if (projectModelFiles_[i] == file && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
+            return (int)((size_t)ModelId::Count + i);
+    return -1;
 }
 
 void Editor::compileProject() {
@@ -273,7 +292,13 @@ void Editor::logProjectSummary() const {
     for (const LogicError& e : logicErrors_) logInfo("  Fehler (Knoten {}): {}", e.node, e.text);
     for (const AssetTemplate& t : project_.templates) {
         std::string line;
-        for (const TemplateProperty& p : t.properties) line += std::format("{}{} {}", line.empty() ? "" : ", ", p.name, numberText(p.value));
+        const BaseTypeDef* type = findBaseType(t.base);
+        for (const TemplateProperty& p : t.properties) {
+            bool color = false;
+            if (type)
+                for (const PropertyDef& d : type->properties) color |= d.kind == PropertyKind::Color && p.name == d.name;
+            line += std::format("{}{} {}", line.empty() ? "" : ", ", p.name, color ? colorText(p.value) : numberText(p.value));
+        }
         logInfo("  Vorlage \"{}\" ({}): {}", t.name, t.base, line);
     }
 }
@@ -327,8 +352,10 @@ bool Editor::runProjectScript(const std::string& step) {
     } else if (w[0] == "eigenschaft" && w.size() >= 4) { // eigenschaft VORLAGE NAME WERT
         const int index = project_.templateIndex(w[1]);
         if (index < 0) logInfo("Editor-Skript: Vorlage {} fehlt", w[1]);
+        else if (w[2] == "Modell") project_.templates[(size_t)index].setText(w[2], w[3] == "-" ? std::string() : w[3]);
         else project_.templates[(size_t)index].set(w[2], number(3));
         projectChanged();
+        reloadProjectModels();
     } else {
         return false;
     }
@@ -923,7 +950,36 @@ void Editor::drawTemplatesWorkspace() {
         if (in.isKeyHeld(VK_CONTROL) && in.wasKeyPressed('S')) saveProject();
         if (in.wasKeyPressed(VK_F1 + 4)) playProject();
     }
-    overlay_.rect(0, y0, W, H - y0, kCanvas);
+    // Aufteilung rechts der Liste: links die Werte, daneben (wenn Platz ist) Vorschau und Aussehen. Die Vorschau
+    // zeichnet der Renderer – dort bleibt die Fläche der Oberfläche frei
+    const float x = listW + 24 * S, fieldW = 320 * S;
+    const float lookX = x + fieldW + 84 * S, lookW = std::min(W - lookX - 16 * S, 420 * S);
+    const bool chosen = templateSelected_ >= 0 && (size_t)templateSelected_ < project_.templates.size();
+    const BaseTypeDef* type = chosen ? findBaseType(project_.templates[(size_t)templateSelected_].base) : nullptr;
+    int lookRows = 0;
+    if (type)
+        for (const PropertyDef& d : type->properties) lookRows += d.look ? 1 : 0;
+    const bool twoColumns = lookRows > 0 && lookW >= 250 * S;
+    previewW_ = previewH_ = 0;
+    if (twoColumns) {
+        previewX_ = std::round(lookX);
+        previewY_ = std::round(y0 + 16 * S);
+        previewW_ = std::round(lookW);
+        previewH_ = std::round(std::clamp(H - previewY_ - (float)(lookRows + 2) * (rowH + gap) - 60 * S, 120 * S, lookW * 1.15f));
+    }
+    if (previewW_ > 0) { // Grund um die Vorschau herum
+        overlay_.rect(0, y0, previewX_, H - y0, kCanvas);
+        overlay_.rect(previewX_ + previewW_, y0, W - previewX_ - previewW_, H - y0, kCanvas);
+        overlay_.rect(previewX_, y0, previewW_, previewY_ - y0, kCanvas);
+        overlay_.rect(previewX_, previewY_ + previewH_, previewW_, H - previewY_ - previewH_, kCanvas);
+        const float b = std::max(1.0f, S); // Rahmen
+        overlay_.rect(previewX_ - b, previewY_ - b, previewW_ + 2 * b, b, UiColor::kPanelBorder);
+        overlay_.rect(previewX_ - b, previewY_ + previewH_, previewW_ + 2 * b, b, UiColor::kPanelBorder);
+        overlay_.rect(previewX_ - b, previewY_, b, previewH_, UiColor::kPanelBorder);
+        overlay_.rect(previewX_ + previewW_, previewY_, b, previewH_, UiColor::kPanelBorder);
+    } else {
+        overlay_.rect(0, y0, W, H - y0, kCanvas);
+    }
     overlay_.rect(0, y0, listW, H - y0, kEditorPanel);
     overlay_.rect(listW - std::max(1.0f, S), y0, std::max(1.0f, S), H - y0, UiColor::kPanelBorder);
 
@@ -942,9 +998,9 @@ void Editor::drawTemplatesWorkspace() {
         const bool hot = in.mouseX() >= 0 && in.mouseX() < listW - 2 * S && in.mouseY() >= y && in.mouseY() < y + 22 * S;
         if (selected) overlay_.rect(2 * S, y, listW - 4 * S, 22 * S, 0x3A2A18F0);
         else if (hot) overlay_.rect(2 * S, y, listW - 4 * S, 22 * S, 0xFFE6B414);
-        const BaseTypeDef* type = findBaseType(project_.templates[i].base);
+        const BaseTypeDef* itemType = findBaseType(project_.templates[i].base);
         overlay_.text(kPad * S, y + 3 * S, project_.templates[i].name, selected ? UiColor::kAccent : UiColor::kText, S);
-        const std::string kind = type ? type->name : "?";
+        const std::string kind = itemType ? itemType->name : "?";
         overlay_.text(listW - kPad * S - Overlay::textWidth(kind, S * 0.9f), y + 4 * S, kind, UiColor::kTextDim, S * 0.9f);
         if (hot && in.wasMouseClicked()) {
             templateSelected_ = (int)i;
@@ -964,10 +1020,8 @@ void Editor::drawTemplatesWorkspace() {
     }
 
     // Rechts: Eigenschaften der gewählten Vorlage
-    if (templateSelected_ < 0 || (size_t)templateSelected_ >= project_.templates.size()) return;
+    if (!chosen) return;
     AssetTemplate& t = project_.templates[(size_t)templateSelected_];
-    const BaseTypeDef* type = findBaseType(t.base);
-    const float x = listW + 24 * S, fieldW = 360 * S;
     y = y0 + 16 * S;
     overlay_.text(x, y, std::format("Vorlage ({})", type ? type->name : t.base), UiColor::kAccent, 1.2f * S, true, FontStyle::Bold);
     y += 32 * S;
@@ -980,14 +1034,35 @@ void Editor::drawTemplatesWorkspace() {
     y += rowH + 2 * gap;
     overlay_.text(x, y, "Eigenschaften des Grundtyps (benutzt die Engine)", UiColor::kText, S, true, FontStyle::Bold);
     y += 24 * S;
+    auto defOf = [&](const TemplateProperty& p) -> const PropertyDef* {
+        if (type)
+            for (const PropertyDef& d : type->properties)
+                if (p.name == d.name) return &d;
+        return nullptr;
+    };
+    // Zahl mit Einheit dahinter; die Erklärung erscheint, wenn die Maus auf der Zeile steht (unten gezeichnet)
+    const PropertyDef* hint = nullptr;
+    float hintX = 0, hintY = 0;
+    auto numberRow = [&](TemplateProperty& p, const PropertyDef* def, float rx, float ry, float rw, float labelUnits) {
+        float number = (float)p.value;
+        // Beschriftung eindeutig je Vorlage und Eigenschaft (numberField merkt sich das Feld über sie)
+        if (numberField(p.name.c_str(), number, rx, ry, rw, rowH, labelUnits)) {
+            p.value = def ? std::clamp((double)number, def->min, def->max) : (double)number;
+            projectChanged();
+        }
+        if (def && def->unit[0]) overlay_.text(rx + rw + 8 * S, ry + 4 * S, def->unit, UiColor::kTextDim, S * 0.9f);
+        if (def && in.mouseX() >= rx && in.mouseX() < rx + rw && in.mouseY() >= ry && in.mouseY() < ry + rowH) {
+            hint = def;
+            hintX = rx;
+            hintY = ry + rowH + 2 * S;
+        }
+    };
     int removeProperty = -1;
     bool own = false;
     for (size_t i = 0; i < t.properties.size(); ++i) {
         TemplateProperty& p = t.properties[i];
-        const PropertyDef* def = nullptr;
-        if (type)
-            for (const PropertyDef& d : type->properties)
-                if (p.name == d.name) def = &d;
+        const PropertyDef* def = defOf(p);
+        if (def && def->look && twoColumns) continue; // steht neben der Vorschau
         if (!def && !own) { // ab hier die eigenen
             own = true;
             y += gap;
@@ -995,18 +1070,8 @@ void Editor::drawTemplatesWorkspace() {
                           FontStyle::Bold);
             y += 24 * S;
         }
-        float number = (float)p.value;
-        // Beschriftung eindeutig je Vorlage und Eigenschaft (numberField merkt sich das Feld über sie)
-        if (numberField(p.name.c_str(), number, x, y, fieldW, rowH, 150)) {
-            p.value = def ? std::clamp((double)number, def->min, def->max) : (double)number;
-            projectChanged();
-        }
-        if (def) {
-            overlay_.text(x + fieldW + 12 * S, y + 4 * S,
-                          std::format("{}{}{}", def->unit, def->unit[0] ? "  -  " : "", def->help), UiColor::kTextDim, S * 0.9f);
-        } else if (ui_.button("x", x + fieldW + 8 * S, y, 24 * S, rowH)) {
-            removeProperty = (int)i;
-        }
+        numberRow(p, def, x, y, fieldW, 150);
+        if (!def && ui_.button("x", x + fieldW + 8 * S, y, 24 * S, rowH)) removeProperty = (int)i;
         y += rowH + gap;
     }
     if (removeProperty >= 0) {
@@ -1019,8 +1084,8 @@ void Editor::drawTemplatesWorkspace() {
                       FontStyle::Bold);
         y += 24 * S;
     }
-    ui_.textField("Neu", newProperty_, 24, x, y, fieldW, rowH, 150 * S);
-    if (ui_.button("Hinzufügen", x + fieldW + 8 * S, y, 110 * S, rowH) && !newProperty_.empty() && !t.find(newProperty_)) {
+    ui_.textField("Neu", newProperty_, 24, x, y, fieldW - 118 * S, rowH, 150 * S);
+    if (ui_.button("Hinzufügen", x + fieldW - 110 * S, y, 110 * S, rowH) && !newProperty_.empty() && !t.find(newProperty_)) {
         t.set(newProperty_, 0);
         newProperty_.clear();
         projectChanged();
@@ -1030,5 +1095,145 @@ void Editor::drawTemplatesWorkspace() {
         project_.templates.erase(project_.templates.begin() + templateSelected_);
         templateSelected_ = std::max(0, templateSelected_ - 1);
         projectChanged(); // Knoten, die sie nennen, zeigen jetzt einen Fehler
+        return;
+    }
+
+    // Daneben: Vorschau (zeichnet der Renderer, siehe run) und die Eigenschaften fürs Aussehen
+    if (twoColumns) {
+        float ly = previewY_ + previewH_ + 2 * gap;
+        overlay_.text(lookX, ly, "Aussehen", UiColor::kText, S, true, FontStyle::Bold);
+        ly += 24 * S;
+        // Farben, die zum Stil passen (kräftig, nicht grell) – ein Klick übernimmt sie
+        static constexpr uint32_t kSwatches[] = {0x4A3626, 0x2B2B30, 0x6B5A4A, 0x7A2E22, 0x4E6A2A, 0x2E4A5A, 0x8A7A3A,
+                                                 0xC9C2B0, 0x5A3A6A, 0xF2B83E, 0x6FD8E8, 0xE0483A};
+        const float labelW = 110 * S, hexW = labelW + 78 * S;
+        for (TemplateProperty& p : t.properties) {
+            const PropertyDef* def = defOf(p);
+            if (!def || !def->look) continue;
+            if (def->kind == PropertyKind::Model) {
+                // Eigenes Modell: eine der .glb-Dateien im Ordner "modelle" des Projekts (leer = das Waldwesen)
+                const std::filesystem::path dir = projectDirFor(project_.name) / "modelle";
+                if (time_ - modelChoicesAt_ > 2.0) {
+                    modelChoicesAt_ = time_;
+                    modelChoices_.clear();
+                    std::error_code ec;
+                    for (const std::filesystem::directory_entry& d : std::filesystem::directory_iterator(dir, ec))
+                        if (const std::string name = utf8Of(d.path().filename()); d.is_regular_file() && isModelFileName(name))
+                            modelChoices_.push_back(name);
+                    std::sort(modelChoices_.begin(), modelChoices_.end());
+                }
+                std::vector<std::string> options{std::string()};
+                options.insert(options.end(), modelChoices_.begin(), modelChoices_.end());
+                const auto it = std::find(options.begin(), options.end(), p.text);
+                const int at = it == options.end() ? -1 : (int)(it - options.begin());
+                const std::string shown = p.text.empty() ? "Waldwesen" : at < 0 ? p.text + " ?" : p.text;
+                if (const int step = ui_.choice("Modell", shown, lookX, ly, std::min(lookW, 330 * S), rowH, std::max(at, 0),
+                                                (int)options.size())) {
+                    p.text = options[(size_t)std::clamp(at + step, 0, (int)options.size() - 1)];
+                    projectChanged();
+                    reloadProjectModels();
+                }
+                ly += rowH + gap;
+                if (modelChoices_.empty() || (!p.text.empty() && projectModelIndex(p.text) < 0)) {
+                    // Wohin die Dateien gehören (der Pfad auf eigener Zeile: er lässt sich nicht umbrechen)
+                    const bool missing = !p.text.empty();
+                    ly += wrappedText(overlay_, lookX, ly, lookW,
+                                      missing ? std::format("{} lässt sich nicht laden. Liegt die Datei in diesem Ordner?", p.text)
+                                              : std::string("Eigene Modelle: .glb aus Blender (glTF Binary, 1 = 1 m, Fußpunkt im "
+                                                            "Ursprung, vorn = -Y in Blender) in diesen Ordner legen:"),
+                                      missing ? UiColor::kError : UiColor::kTextDim, S * 0.9f);
+                    overlay_.text(lookX, ly, utf8Of(dir), UiColor::kText, S * 0.8f);
+                    ly += 18 * S + gap;
+                } else if (!p.text.empty())
+                    ly += wrappedText(overlay_, lookX, ly, lookW,
+                                      "Das Modell bewegt sich als Ganzes (ohne Skelett); Breite, Geweih und Farben gelten "
+                                      "nur für das Waldwesen.", UiColor::kTextDim, S * 0.9f) + gap;
+                continue;
+            }
+            if (def->kind != PropertyKind::Color) {
+                numberRow(p, def, lookX, ly, std::min(lookW, 230 * S), 110);
+                ly += rowH + gap;
+                continue;
+            }
+            // Farbe: "#RRGGBB" als Textfeld (getippt wird in editText_ wie bei numberField), Farbfeld, Vorschläge
+            const uint32_t rgb = (uint32_t)std::clamp(p.value, 0.0, 16777215.0);
+            const bool editing = editLabel_ == p.name;
+            std::string text = editing ? editText_ : colorText(rgb);
+            const std::string shown = text;
+            const bool enter = ui_.textField(p.name, text, 7, lookX, ly, hexW, rowH, labelW);
+            if (text != shown) {
+                editLabel_ = p.name;
+                editText_ = text;
+            }
+            if (editLabel_ == p.name && (enter || (!ui_.typing() && editing))) {
+                double parsed = 0;
+                const std::string typed = editText_.starts_with('#') ? editText_ : "#" + editText_;
+                editLabel_.clear();
+                if (parseNumberText(typed, parsed) && parsed != p.value) {
+                    p.value = parsed;
+                    projectChanged();
+                }
+            }
+            float sx = lookX + hexW + 6 * S;
+            overlay_.rect(sx, ly, rowH, rowH, UiColor::kPanelBorder);
+            overlay_.rect(sx + S, ly + S, rowH - 2 * S, rowH - 2 * S, (rgb << 8) | 0xFF);
+            sx += rowH + 10 * S;
+            const float cell = 16 * S;
+            for (uint32_t swatch : kSwatches) {
+                if (sx + cell > lookX + lookW) break;
+                const float cy = ly + (rowH - cell) * 0.5f;
+                const bool hot = in.mouseX() >= sx && in.mouseX() < sx + cell && in.mouseY() >= cy && in.mouseY() < cy + cell;
+                if (hot) overlay_.rect(sx - S, cy - S, cell + 2 * S, cell + 2 * S, UiColor::kAccent);
+                overlay_.rect(sx, cy, cell, cell, (swatch << 8) | 0xFF);
+                if (hot && in.wasMouseClicked() && swatch != rgb) {
+                    p.value = swatch;
+                    editLabel_.clear();
+                    projectChanged();
+                }
+                sx += cell + 3 * S;
+            }
+            if (in.mouseX() >= lookX && in.mouseX() < lookX + hexW && in.mouseY() >= ly && in.mouseY() < ly + rowH) {
+                hint = def;
+                hintX = lookX;
+                hintY = ly + rowH + 2 * S;
+            }
+            ly += rowH + gap;
+        }
+
+        // Modell der Vorschau: geht ein paar Schritte, holt aus und schlägt zu – so sieht man es in Bewegung
+        MonsterDef look = Project::monsterDefsOf({&t, 1}).front();
+        look.style.modelIndex = look.style.model.empty() ? -1 : projectModelIndex(look.style.model);
+        MonsterPose pose;
+        pose.style = look.style;
+        pose.time = (float)time_;
+        const float cycle = std::fmod((float)time_, 6.5f);
+        pose.move = cycle < 3.6f ? 1.0f : 0.0f;
+        pose.walk = cycle * 4.2f;
+        pose.attack = cycle >= 4.2f && cycle < 4.2f + kMonsterAttackSeconds ? cycle - 4.2f : -1.0f;
+        previewMesh_ = {};
+        previewModels_.clear();
+        if (pose.style.modelIndex >= 0) previewModels_.push_back(monsterModelInstance(pose));
+        else appendMonsterModel(previewMesh_, pose);
+        // Kamera kreist langsam; Abstand so, dass auch breite und große Gegner ins Bild passen
+        const float size = look.style.scale;
+        const float reach = std::max(1.0f, 0.6f + 0.4f * look.style.width) * std::max(1.0f, 0.8f + 0.2f * look.style.antlers);
+        const float angle = 0.5f + (float)time_ * 0.25f, distance = 4.3f * size * reach * std::max(1.0f, previewH_ / previewW_);
+        const Vec3 target{0, 1.15f * size, 0};
+        previewCamera_ = {};
+        previewCamera_.position = target + Vec3{std::sin(angle) * distance, 0.5f * size, -std::cos(angle) * distance};
+        const Vec3 dir = target - previewCamera_.position;
+        previewCamera_.yaw = std::atan2(dir.x, -dir.z);
+        previewCamera_.pitch = std::atan2(dir.y, std::hypot(dir.x, dir.z));
+        previewCamera_.fovYDegrees = 35.0f;
+    }
+
+    // Erklärung zur Zeile unter der Maus (über allem)
+    if (hint && hint->help[0]) {
+        const std::string help = std::format("{} ({} bis {})", hint->help, numberText(hint->min), numberText(hint->max));
+        const std::string_view shownHelp = hint->kind == PropertyKind::Color ? std::string_view(hint->help) : std::string_view(help);
+        const float tw = Overlay::textWidth(shownHelp, S * 0.9f) + 12 * S;
+        hintX = std::min(hintX, W - tw - 4 * S);
+        overlay_.rect(hintX, hintY, tw, 20 * S, 0x2A2018F8);
+        overlay_.text(hintX + 6 * S, hintY + 3 * S, shownHelp, UiColor::kText, S * 0.9f);
     }
 }

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <filesystem>
+#include <span>
+#include <string>
 #include <vector>
 
 #include "renderer/ModelData.h"
@@ -18,3 +21,9 @@
 // Liefert je ModelId ein ModelData (Reihenfolge = ModelId). Fehlt eine Datei oder ist sie kaputt, bleibt der Eintrag
 // leer – das Spiel zeichnet dann das eingebaute Ersatzmodell (z. B. appendBed); die Ausgabe nennt den Grund.
 std::vector<ModelData> loadImportedModels();
+
+// Modelle eines Projekts (eigene Gegner, logic/Project.h Eigenschaft "Modell"): die Dateien files im Ordner dir, je
+// eine .glb aus Blender wie oben. Ergebnis in derselben Reihenfolge; was fehlt oder kaputt ist, bleibt leer (die
+// Ausgabe nennt den Grund) – dann zeichnet das Spiel das eingebaute Modell. Hochladen mit
+// Renderer::uploadModels(models, (size_t)ModelId::Count)
+std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::span<const std::string> files);

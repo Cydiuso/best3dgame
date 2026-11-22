@@ -170,7 +170,8 @@ public:
     void uploadBuildings(const MeshData& buildings);   // Bauteile der Verteidigung, wartet auf die GPU
     // Modelle aus Dateien (Index = ModelId, models/ImportedModels.h), wartet auf die GPU. Gezeichnet wird jedes Frame,
     // was FrameData::models aufstellt; hasModel: geladen (sonst nimmt das Spiel ein Ersatzmodell)
-    void uploadModels(std::span<const ModelData> models);
+    // first > 0: nur die Modelle ab diesem Index ersetzen (die eines Projekts hinter den festen, ModelId::Count)
+    void uploadModels(std::span<const ModelData> models, size_t first = 0);
     bool hasModel(ModelId id) const { return models_.has(id); }
 
     void onWindowResized() { swapchainDirty_ = true; }

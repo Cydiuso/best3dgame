@@ -78,4 +78,5 @@ std::vector<std::string> splitLine(std::string_view line);
 std::string quoteText(std::string_view text);
 // Zahl kurz und genau (ohne überflüssige Nachkommastellen)
 std::string numberText(double value);
+std::string colorText(double value); // Farbe 0xRRGGBB als "#RRGGBB" (parseNumberText liest das ebenso)
 bool        parseNumberText(std::string_view text, double& value);

@@ -4,6 +4,7 @@
 
 #include "math/Math.h"
 #include "renderer/MeshData.h"
+#include "renderer/ModelData.h"
 #include "rules/Defense.h"
 
 class Terrain;
@@ -25,12 +26,18 @@ struct MonsterPose {
     float       death = -1;  // s seit dem Tod, < 0: lebt
     float       time = 0;    // s, Atmen und Wiegen der Zweige
     uint16_t    look = 0;    // wählt kleine Unterschiede (Größe, Moos, Augenfarbe)
+    MonsterStyle style;      // Aussehen der Gegnerart (Vorlage im Projekt): Größe, Breite, Geweih, Farben
 };
 constexpr float kMonsterAttackSeconds = 1.45f; // Dauer der Hiebanimation (Treffer bei kMonsterStrikeAt, rules/Defense.h)
 
 // Waldwesen: knorriger, vorgebeugter Rumpf aus Rinde, Moos auf Schultern und Kopf, glühende Augen, lange Astarme mit
-// Wurzelkrallen, Beine aus Wurzelbündeln. Etwa 2,1 m groß
+// Wurzelkrallen, Beine aus Wurzelbündeln. Etwa 2,1 m groß. pose.style färbt und formt es je Gegnerart um
 void appendMonsterModel(MeshData& mesh, const MonsterPose& pose);
+
+// Gegner mit eigenem Modell aus einer Datei (pose.style.modelIndex >= 0): das Modell ist starr (ohne Skelett), bewegt
+// wird es als Ganzes – es wippt beim Gehen, weicht beim Ausholen zurück und stößt zum Treffer (kMonsterStrikeAt) vor,
+// zuckt bei Treffern und sinkt beim Tod in den Boden
+ModelInstance monsterModelInstance(const MonsterPose& pose);
 
 // Nexus: Sockel aus behauenen Steinen, darüber schwebt ein leuchtender Kristall; health = 0..1 (je weniger, desto
 // mehr Risse und desto schwächer das Leuchten)

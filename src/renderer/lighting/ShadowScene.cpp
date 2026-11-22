@@ -308,15 +308,21 @@ void ShadowScene::destroyModels(VkDevice device) {
     models_.clear();
 }
 
-void ShadowScene::setModels(const VulkanContext& ctx, std::span<const ModelData> models) {
+void ShadowScene::setModels(const VulkanContext& ctx, std::span<const ModelData> models, size_t first) {
     VkDevice device = ctx.device();
     vkDeviceWaitIdle(device);
-    destroyModels(device);
-    models_.resize(models.size());
+    first = std::min(first, models_.size());
+    for (size_t i = first; i < models_.size(); ++i) {
+        destroyAccelStruct(device, models_[i].blas);
+        destroyBuffer(device, models_[i].vertices);
+        destroyBuffer(device, models_[i].indices);
+    }
+    models_.resize(first);
+    models_.resize(first + models.size());
     for (size_t i = 0; i < models.size(); ++i) {
         const ModelData& data = models[i];
         if (data.empty()) continue;
-        ModelBlas& m = models_[i];
+        ModelBlas& m = models_[first + i];
         // Die Vertices samt Farbe usw. hochladen: die BLAS liest nur die Lage vorn (Abstand = sizeof(ModelVertex))
         m.vertices = createDeviceLocalBuffer(ctx, kBuildInput, std::as_bytes(std::span(data.vertices)));
         m.indices = createDeviceLocalBuffer(ctx, kBuildInput, std::as_bytes(std::span(data.indices)));
@@ -445,8 +451,8 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
         const float dx = inst.position.x - camera.x, dz = inst.position.z - camera.z;
         if (dx * dx + dz * dz > kTreeRange * kTreeRange) continue;
         // wie model.vert: um die Hochachse drehen (x' = c x - s z, z' = s x + c z), dann verschieben
-        const float c = std::cos(inst.yaw), sn = std::sin(inst.yaw);
-        add(VkTransformMatrixKHR{{{c, 0, -sn, inst.position.x}, {0, 1, 0, inst.position.y}, {sn, 0, c, inst.position.z}}},
+        const float k = inst.scale, c = std::cos(inst.yaw) * k, sn = std::sin(inst.yaw) * k;
+        add(VkTransformMatrixKHR{{{c, 0, -sn, inst.position.x}, {0, k, 0, inst.position.y}, {sn, 0, c, inst.position.z}}},
             0, models_[id].blas.address);
     }
 

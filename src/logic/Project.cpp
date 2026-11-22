@@ -1,6 +1,7 @@
 #include "logic/Project.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <format>
 #include <fstream>
@@ -64,9 +65,18 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
                 return true;
             }
             double value = 0;
-            if (w[0] == "eigenschaft" && w.size() >= 3 && !templates.empty() && parseNumberText(w[2], value)) {
-                templates.back().set(w[1], value);
-                return true;
+            if (w[0] == "eigenschaft" && w.size() >= 3 && !templates.empty()) {
+                // Eigenschaften mit Text (Modell): der Grundtyp sagt, welche das sind
+                const BaseTypeDef* type = findBaseType(templates.back().base);
+                for (const PropertyDef& def : type->properties)
+                    if (def.kind == PropertyKind::Model && w[1] == def.name) {
+                        templates.back().setText(w[1], w[2]);
+                        return true;
+                    }
+                if (parseNumberText(w[2], value)) {
+                    templates.back().set(w[1], value);
+                    return true;
+                }
             }
             return problem = "erwartet: vorlage NAME GRUNDTYP bzw. eigenschaft NAME WERT", false;
         }))
@@ -143,6 +153,15 @@ std::span<const BaseTypeDef> baseTypes() {
              {"Aufmerksamkeit", 9.0, 0, 200, "m", "Spieler so nah lenken ihn vom Nexus ab"},
              {"Körperradius", 0.45, 0.2, 3, "m", "Kollision und Treffer"},
              {"Höhe", 2.1, 0.5, 10, "m", "für Lebensbalken und Namensschild"},
+             // Aussehen (models/MonsterModel, MonsterStyle): rein optisch bis auf die Größe
+             {"Größe", 1.0, 0.4, 3.0, "", "Faktor auf das Modell, auch auf Körperradius und Höhe", PropertyKind::Number, true},
+             {"Breite", 1.0, 0.6, 1.8, "", "unter 1 schmal und drahtig, darüber massig", PropertyKind::Number, true},
+             {"Geweih", 1.0, 0.0, 2.0, "", "0 = keins, 2 = ausladend", PropertyKind::Number, true},
+             {"Farbe Körper", 0x4A3626, 0, 0xFFFFFF, "", "Rinde", PropertyKind::Color, true},
+             {"Farbe Bewuchs", 0x4E6A2A, 0, 0xFFFFFF, "", "Moos auf Schultern und Kopf, Bart", PropertyKind::Color, true},
+             {"Farbe Augen", 0xF2B83E, 0, 0xFFFFFF, "", "Augen und Glut in der Brust (leuchten)", PropertyKind::Color, true},
+             {"Modell", 0, 0, 0, "", "eigenes Modell statt des Waldwesens: .glb aus Blender im Ordner \"modelle\" des Projekts",
+              PropertyKind::Model, true},
          }},
     };
     return types;
@@ -174,13 +193,24 @@ void AssetTemplate::set(std::string_view property, double value) {
     properties.push_back({std::string(property), value});
 }
 
+std::string AssetTemplate::text(std::string_view property) const {
+    const TemplateProperty* p = find(property);
+    return p ? p->text : std::string();
+}
+
+void AssetTemplate::setText(std::string_view property, std::string_view text) {
+    set(property, value(property));
+    for (TemplateProperty& p : properties)
+        if (p.name == property) p.text = std::string(text);
+}
+
 void AssetTemplate::fillDefaults() {
     const BaseTypeDef* type = findBaseType(base);
     if (!type) return;
     // Eigenschaften des Grundtyps zuerst und in seiner Reihenfolge, danach die eigenen
     std::vector<TemplateProperty> ordered;
     for (const PropertyDef& def : type->properties)
-        ordered.push_back({def.name, std::clamp(value(def.name, def.value), def.min, def.max)});
+        ordered.push_back({def.name, std::clamp(value(def.name, def.value), def.min, def.max), text(def.name)});
     for (const TemplateProperty& p : properties)
         if (std::none_of(type->properties.begin(), type->properties.end(), [&](const PropertyDef& d) { return p.name == d.name; }))
             ordered.push_back(p);
@@ -259,8 +289,19 @@ std::string Project::templatesText() const {
     std::string text = "# best3dgame Vorlagen: Assets mit Eigenschaften (Grundtyp: gegner)\n";
     for (const AssetTemplate& t : templates) {
         text += std::format("vorlage {} {}\n", quoteText(t.name), t.base);
-        for (const TemplateProperty& p : t.properties)
-            text += std::format("eigenschaft {} {}\n", quoteText(p.name), numberText(p.value));
+        const BaseTypeDef* type = findBaseType(t.base);
+        for (const TemplateProperty& p : t.properties) {
+            PropertyKind kind = PropertyKind::Number; // Farben des Grundtyps als "#RRGGBB", Modelle als Text
+            if (type)
+                for (const PropertyDef& def : type->properties)
+                    if (p.name == def.name) kind = def.kind;
+            if (kind == PropertyKind::Model) {
+                if (!p.text.empty()) text += std::format("eigenschaft {} {}\n", quoteText(p.name), quoteText(p.text));
+                continue;
+            }
+            text += std::format("eigenschaft {} {}\n", quoteText(p.name),
+                                kind == PropertyKind::Color ? colorText(p.value) : numberText(p.value));
+        }
     }
     return text;
 }
@@ -296,15 +337,46 @@ LogicContext Project::context() const {
 
 std::vector<MonsterDef> Project::monsterDefsOf(std::span<const AssetTemplate> templates) {
     std::vector<MonsterDef> defs;
-    for (const AssetTemplate& t : templates)
+    auto color = [](const AssetTemplate& t, const char* name, uint32_t fallback) {
+        return (uint32_t)std::clamp(t.value(name, fallback), 0.0, 16777215.0);
+    };
+    for (const AssetTemplate& t : templates) {
+        const MonsterStyle basic;
+        const float size = std::clamp((float)t.value("Größe", 1.0), 0.4f, 3.0f); // ein großer Gegner ist auch dicker
         defs.push_back({.name = t.name,
-                        .radius = (float)t.value("Körperradius", 0.45),
-                        .height = (float)t.value("Höhe", 2.1),
+                        .radius = (float)t.value("Körperradius", 0.45) * size,
+                        .height = (float)t.value("Höhe", 2.1) * size,
                         .swingSeconds = (float)t.value("Hiebpause", 2.0),
                         .reach = (float)t.value("Reichweite", 2.0),
-                        .aggroRange = (float)t.value("Aufmerksamkeit", 9.0)});
+                        .aggroRange = (float)t.value("Aufmerksamkeit", 9.0),
+                        .style = {.scale = size,
+                                  .width = std::clamp((float)t.value("Breite", 1.0), 0.6f, 1.8f),
+                                  .antlers = std::clamp((float)t.value("Geweih", 1.0), 0.0f, 2.0f),
+                                  .body = color(t, "Farbe Körper", basic.body),
+                                  .growth = color(t, "Farbe Bewuchs", basic.growth),
+                                  .eyes = color(t, "Farbe Augen", basic.eyes),
+                                  .model = isModelFileName(t.text("Modell")) ? t.text("Modell") : std::string()}});
+    }
     if (defs.empty()) defs.push_back({});
     return defs;
+}
+
+std::vector<std::string> Project::modelFilesOf(std::span<const AssetTemplate> templates) {
+    std::vector<std::string> files;
+    for (const AssetTemplate& t : templates) {
+        const std::string file = t.text("Modell");
+        if (isModelFileName(file) && std::find(files.begin(), files.end(), file) == files.end()) files.push_back(file);
+    }
+    return files;
+}
+
+bool isModelFileName(std::string_view name) {
+    if (name.size() < 5 || name.size() > 64 || name.front() == '.') return false;
+    for (char c : name)
+        if (std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20) return false;
+    std::string end(name.substr(name.size() - 4));
+    for (char& c : end) c = (char)std::tolower((unsigned char)c);
+    return end == ".glb";
 }
 
 int Project::templateIndex(std::string_view templateName) const {

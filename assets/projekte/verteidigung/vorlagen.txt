@@ -1,5 +1,6 @@
 # best3dgame Vorlagen: Assets mit Eigenschaften (Grundtyp: gegner)
 # Die Eigenschaften des Grundtyps benutzt die Engine; "Gold" ist eine eigene - die liest nur die Logik (modus.txt)
+# Aussehen: Größe (Faktor, auch auf Körperradius und Höhe), Breite, Geweih (0 = keins) und Farben als #RRGGBB
 vorlage "Waldwesen" gegner
 eigenschaft "Leben" 55
 eigenschaft "Schaden" 7
@@ -10,4 +11,10 @@ eigenschaft "Reichweite" 2
 eigenschaft "Aufmerksamkeit" 9
 eigenschaft "Körperradius" 0.45
 eigenschaft "Höhe" 2.1
+eigenschaft "Größe" 1
+eigenschaft "Breite" 1
+eigenschaft "Geweih" 1
+eigenschaft "Farbe Körper" #4A3626
+eigenschaft "Farbe Bewuchs" #4E6A2A
+eigenschaft "Farbe Augen" #F2B83E
 eigenschaft "Gold" 2

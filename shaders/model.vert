@@ -10,7 +10,7 @@ layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec3 inColor;
 layout(location = 3) in vec4 inUvFlags;   // uv, z Texturen (kMap*-Bits), w 1 = Farbe der Instanz
 layout(location = 4) in vec4 inPlacement; // Instanz: xyz Fußpunkt (m), w Drehung um die Hochachse (Bogenmaß)
-layout(location = 5) in vec4 inTint;      // Instanz: rgb Farbe (linear) für Vertices mit Instanzfarbe
+layout(location = 5) in vec4 inTint;      // Instanz: rgb Farbe (linear) für Vertices mit Instanzfarbe, a Größe
 layout(location = 6) in vec4 inTangent;   // xyz Tangente (Richtung von u), w ±1 Richtung der Bitangente
 
 layout(location = 0) out vec3 vWorld;
@@ -24,7 +24,7 @@ vec3 turn(vec3 p, float c, float s) { return vec3(c * p.x - s * p.z, p.y, s * p.
 
 void main() {
     float c = cos(inPlacement.w), s = sin(inPlacement.w);
-    vWorld = inPlacement.xyz + turn(inPosition, c, s);
+    vWorld = inPlacement.xyz + turn(inPosition * inTint.a, c, s);
     vNormal = turn(inNormal, c, s);
     vTangent = vec4(turn(inTangent.xyz, c, s), inTangent.w);
     // Instanzfarbe ersetzt die Grundfarbe, das Material im Rotkanal bleibt

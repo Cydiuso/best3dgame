@@ -137,7 +137,22 @@ std::string numberText(double value) {
     return text;
 }
 
+std::string colorText(double value) {
+    return std::format("#{:06X}", (uint32_t)std::clamp(value, 0.0, 16777215.0));
+}
+
 bool parseNumberText(std::string_view text, double& value) {
+    if (text.starts_with('#')) { // Farbe: sechs Hex-Ziffern
+        if (text.size() != 7) return false;
+        uint32_t rgb = 0;
+        for (char c : text.substr(1)) {
+            const int digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+            if (digit < 0) return false;
+            rgb = rgb * 16 + (uint32_t)digit;
+        }
+        value = rgb;
+        return true;
+    }
     std::string normalized(text);
     std::replace(normalized.begin(), normalized.end(), ',', '.'); // Komma wie Punkt
     // strtod statt from_chars: das gibt es für Kommazahlen nicht in jeder Standardbibliothek (wie ServerChat.cpp)

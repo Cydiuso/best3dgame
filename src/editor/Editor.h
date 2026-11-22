@@ -176,6 +176,19 @@ private:
     LogicPin                linkFrom_;             // Verbindung, die gerade gezogen wird
     float                   logicMouseX_ = 0, logicMouseY_ = 0;
     std::string             nodeSearch_, newProperty_;
+    // Vorschau der gewählten Vorlage (Bereich "Vorlagen"): das Modell mit ihrem Aussehen vor einfarbigem Grund,
+    // gezeichnet vom echten Renderer in diesem Ausschnitt des Fensters (Pixel; Breite 0 = keine)
+    MeshData                previewMesh_;
+    std::vector<ModelInstance> previewModels_;     // hat die Vorlage ein eigenes Modell: dieses statt previewMesh_
+    // Eigene Modelle der Vorlagen (Ordner "modelle" des Projekts): geladene Dateien in der Reihenfolge ihrer
+    // Indizes ab ModelId::Count, und die Dateien zur Wahl (alle paar Sekunden neu gelesen)
+    std::vector<std::string> projectModelFiles_;
+    std::vector<std::string> modelChoices_;
+    double                  modelChoicesAt_ = -100;
+    void reloadProjectModels(bool force = false);  // nach Änderungen an "Modell": Dateien laden und hochladen
+    int  projectModelIndex(const std::string& file) const; // Index fürs Zeichnen, -1 = nicht geladen
+    Camera                  previewCamera_;
+    float                   previewX_ = 0, previewY_ = 0, previewW_ = 0, previewH_ = 0;
     float                   paletteScroll_ = 0;
 
     float s() const; // Maßstab der Oberfläche

@@ -237,7 +237,10 @@ Oben links wechselt man zwischen den Bereichen:
   Rechtsklick trennt; feste Werte trägt man rechts ein. Dazu gehören **Variablen** (z. B. die Runde) und die
   **Phasen** der Partie. Fehler stehen sofort unten und rot am Knoten.
 - **Vorlagen** – Assets mit **Eigenschaften**: ein Gegner mit so und so viel Leben, Schaden, Tempo, Reichweite. Eigene
-  Eigenschaften (z. B. "Gold") kann die Logik lesen.
+  Eigenschaften (z. B. "Gold") kann die Logik lesen. Dazu das **Aussehen**: Größe, Breite, Geweih und drei Farben
+  (Körper, Bewuchs, Augen) – die Vorschau daneben zeigt den Gegner sofort, wie er im Spiel geht und zuschlägt. Wer ein
+  eigenes Modell hat, legt es als `.glb` (Blender: glTF Binary, 1 = 1 m, Fußpunkt im Ursprung) in den Ordner `modelle`
+  des Projekts und wählt es unter "Modell"; es bewegt sich als Ganzes (noch ohne Skelett-Animation).
 - **Szene** – Karten bauen (Gelände, Bäume, Objekte). Unter *Logik* (nichts angeklickt, rechts "Karte") wählt man eine
   Szene als **Karte des Projekts**: Die Partie spielt dann dort statt im Tal aus dem Seed – mit dem Gelände, den Bäumen,
   Sammelstellen und Bauteilen wie gesetzt. Der *Nexus* steht, wo man ihn hinstellt, Spieler starten an den

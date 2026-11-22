@@ -1448,6 +1448,15 @@ int Editor::run(const EditorOptions& options) {
             frame.particles = particles_;
             frame.lights = lights_;
             frame.treeMotions = treeMotions_;
+        } else if (workspace_ == Workspace::Templates && previewW_ > 0 && !thumbnails()) {
+            // Vorschau der gewählten Vorlage: nur das Modell vor einfarbigem Grund, im Ausschnitt neben den Werten
+            renderer_.setSceneRect((int)previewX_, (int)previewY_, (int)previewW_, (int)previewH_);
+            frame.camera = previewCamera_;
+            frame.environment = environmentAt(clockAtHours(14.5f, 0.5f));
+            frame.time = (float)time_;
+            frame.dynamicObjects = &previewMesh_;
+            frame.models = previewModels_;
+            frame.studioBackground = linearColorFromHex(0x1A1612);
         } else {
             frame.camera = camera_;
             frame.studioBackground = linearColorFromHex(0x0B0907);

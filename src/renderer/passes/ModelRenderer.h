@@ -36,8 +36,9 @@ public:
     void createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat);
     void destroyPipelines(VkDevice device);
 
-    // Alle Modelle ersetzen (Index = ModelId; leere werden nicht gezeichnet). Wartet auf die GPU.
-    void upload(const VulkanContext& ctx, std::span<const ModelData> models);
+    // Modelle ab Index first ersetzen (Index = ModelId; leere werden nicht gezeichnet), die davor bleiben – so
+    // kommen die Modelle eines Projekts hinter die festen, ohne diese neu zu laden. Wartet auf die GPU.
+    void upload(const VulkanContext& ctx, std::span<const ModelData> models, size_t first = 0);
     bool has(ModelId id) const { return (size_t)id < models_.size() && models_[(size_t)id].indexCount > 0; }
 
     // Instanzen dieses Frames hochladen. Im Bild (frustum) werden nur sichtbare gezeichnet, ins Tiefenbild der Sonne
@@ -74,7 +75,7 @@ private:
     // Textur mit allen Mipmaps; leeres Bild: ein Pixel in fallback (RGBA), damit der Shader immer etwas lesen kann
     GpuTexture createTexture(const VulkanContext& ctx, const ModelTexture& data, VkFormat format,
                              const uint8_t (&fallback)[4]);
-    void destroyModels(VkDevice device);
+    void destroyModels(VkDevice device, size_t first = 0); // ab Index first
     VkDescriptorSet createSet(VkDevice device, const GpuTexture (&textures)[kTextures]);
     void bindBuffers(VkCommandBuffer cmd, const GpuModel& model) const;
 

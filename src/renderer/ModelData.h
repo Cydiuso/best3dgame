@@ -53,7 +53,8 @@ struct ModelData {
     bool empty() const { return indices.empty(); }
 };
 
-// Welche Modelle es gibt (Index in die Liste beim Hochladen, Renderer::uploadModels)
+// Welche Modelle es gibt (Index in die Liste beim Hochladen, Renderer::uploadModels). Ab Count folgen die Modelle des
+// Projekts (eigene Gegner, models/ImportedModels.h loadProjectModels) – ihr Index ist Count + Nummer im Projekt
 enum class ModelId : uint32_t { Bed, Count };
 
 // Ein aufgestelltes Modell in diesem Frame
@@ -62,4 +63,5 @@ struct ModelInstance {
     Vec3    position; // Fußpunkt (m)
     float   yaw = 0;  // Drehung um die Hochachse wie die Blickrichtung (Bogenmaß; Modell-vorn -z zeigt dorthin)
     Vec3    tint{1, 1, 1}; // Farbe (linear) für Vertices mit tinted = 1
+    float   scale = 1;     // Größe (Faktor um den Fußpunkt)
 };

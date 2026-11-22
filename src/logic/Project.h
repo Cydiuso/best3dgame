@@ -18,6 +18,7 @@
 // Ordner je Projekt (userDataDir()/best3dgame/projekte/NAME):
 //   projekt.txt             Name des Projekts, Karte ("karte NAME": Szene aus dem Editor, scene/Scene.h)
 //   vorlagen.txt            Vorlagen: "vorlage NAME GRUNDTYP", darunter je Eigenschaft "eigenschaft NAME WERT"
+//   modelle/DATEI.glb       eigene Modelle der Vorlagen (Eigenschaft "Modell", aus Blender als glTF Binary)
 //   modus.txt               Spielmodus: Phasen ("phase NAME ART"), Variablen, Knoten und Verbindungen
 //
 // Das Beispielprojekt "Verteidigung" (assets/projekte/verteidigung) ist ins Programm eingebettet: der bisher fest in
@@ -30,12 +31,17 @@
 // --- Vorlagen ---
 // Eine Eigenschaft, die der Grundtyp kennt (die Engine benutzt sie); eigene Eigenschaften kann jede Vorlage dazu
 // haben – die liest nur die Logik (Knoten "Eigenschaft der Vorlage")
+// Color: Farbe 0xRRGGBB (Datei: "#RRGGBB", Editor: Farbfeld); Model: Name einer Modelldatei im Ordner "modelle"
+// des Projekts (Text statt Zahl, TemplateProperty::text)
+enum class PropertyKind : uint8_t { Number, Color, Model };
 struct PropertyDef {
-    const char* name;
-    double      value;    // Vorgabe
-    double      min, max;
-    const char* unit;     // für die Anzeige, z. B. "m"
-    const char* help;
+    const char*  name;
+    double       value;    // Vorgabe
+    double       min, max;
+    const char*  unit;     // für die Anzeige, z. B. "m"
+    const char*  help;
+    PropertyKind kind = PropertyKind::Number;
+    bool         look = false; // gehört zum Aussehen (der Editor zeigt diese neben der Vorschau)
 };
 struct BaseTypeDef {
     const char*              key;  // in der Datei
@@ -48,6 +54,7 @@ const BaseTypeDef*           findBaseType(std::string_view key);
 struct TemplateProperty {
     std::string name;
     double      value = 0;
+    std::string text; // nur Eigenschaften mit Text (PropertyKind::Model)
 };
 struct AssetTemplate {
     std::string                   name;
@@ -57,6 +64,8 @@ struct AssetTemplate {
     const TemplateProperty* find(std::string_view property) const;
     double value(std::string_view property, double fallback = 0) const;
     void   set(std::string_view property, double value); // legt sie an, falls neu
+    std::string text(std::string_view property) const;   // Text einer Eigenschaft (leer, wenn es sie nicht gibt)
+    void   setText(std::string_view property, std::string_view text);
     void   fillDefaults();                               // fehlende Eigenschaften des Grundtyps ergänzen
 };
 
@@ -100,6 +109,8 @@ struct Project {
     // Gegnerarten: je Vorlage vom Grundtyp "gegner" eine (Index = MonsterKind = Wert eines Vorlage-Anschlusses)
     std::vector<MonsterDef> monsterDefs() const { return monsterDefsOf(templates); }
     static std::vector<MonsterDef> monsterDefsOf(std::span<const AssetTemplate> templates);
+    // Modelldateien, die die Vorlagen nennen (jede einmal, in der Reihenfolge der Vorlagen)
+    static std::vector<std::string> modelFilesOf(std::span<const AssetTemplate> templates);
     int templateIndex(std::string_view name) const; // -1 = gibt es nicht
 };
 
@@ -108,3 +119,6 @@ inline constexpr std::string_view kDefaultProject = "Verteidigung";
 std::filesystem::path    projectsDir(); // userDataDir()/best3dgame/projekte
 std::vector<std::string> listProjects(); // Namen der Projekte des Nutzers (alphabetisch)
 std::filesystem::path    projectDirFor(std::string_view name);
+// Gültiger Name einer Modelldatei: nur ein Dateiname (kein Pfad) mit der Endung .glb
+bool isModelFileName(std::string_view name);
+constexpr size_t kMaxModelFileBytes = 6u << 20; // größer wird ein Modell nicht an die Clients verschickt

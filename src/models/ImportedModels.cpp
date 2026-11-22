@@ -194,31 +194,41 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
     return model;
 }
 
+// Eine Datei laden und umwandeln; leer bei Fehler (mit Meldung)
+ModelData loadModel(const std::filesystem::path& path, std::string_view tintMaterial, const char* label) {
+    const auto start = std::chrono::steady_clock::now();
+    std::string error;
+    const std::optional<GltfScene> scene = loadGltf(path, error);
+    if (!scene) {
+        logInfo("Modell {} nicht geladen ({}) - Ersatzmodell", label, error);
+        return {};
+    }
+    for (const std::string& w : scene->warnings) logInfo("Modell {}: {}", label, w);
+    ModelData model = convert(*scene, tintMaterial, label);
+    const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    // Grafikspeicher der Texturen: 4 Byte je Pixel, Mipmaps ein Drittel dazu
+    size_t textureBytes = 0;
+    for (const ModelPart& part : model.parts)
+        for (const ModelTexture* t : {&part.baseColor, &part.normal, &part.orm}) textureBytes += t->pixels.size() * 4 / 3;
+    logInfo("Modell {}: {} Teile, {} Dreiecke, {} Vertices, Texturen {:.0f} MB, Radius {:.2f} m ({:.0f} ms)", label,
+            model.parts.size(), model.indices.size() / 3, model.vertices.size(),
+            (double)textureBytes / (1024.0 * 1024.0), model.radius, ms);
+    return model;
+}
+
 } // namespace
 
 std::vector<ModelData> loadImportedModels() {
     std::vector<ModelData> models((size_t)ModelId::Count);
     const std::filesystem::path dir = executableDir() / "models";
-    for (const ModelSource& source : kSources) {
-        const auto start = std::chrono::steady_clock::now();
-        std::string error;
-        const std::optional<GltfScene> scene = loadGltf(dir / source.file, error);
-        if (!scene) {
-            logInfo("Modell {} nicht geladen ({}) - Ersatzmodell", source.file, error);
-            continue;
-        }
-        for (const std::string& w : scene->warnings) logInfo("Modell {}: {}", source.file, w);
-        ModelData& model = models[(size_t)source.id];
-        model = convert(*scene, source.tintMaterial, source.file);
-        const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-        // Grafikspeicher der Texturen: 4 Byte je Pixel, Mipmaps ein Drittel dazu
-        size_t textureBytes = 0;
-        for (const ModelPart& part : model.parts)
-            for (const ModelTexture* t : {&part.baseColor, &part.normal, &part.orm})
-                textureBytes += t->pixels.size() * 4 / 3;
-        logInfo("Modell {}: {} Teile, {} Dreiecke, {} Vertices, Texturen {:.0f} MB, Radius {:.2f} m ({:.0f} ms)",
-                source.file, model.parts.size(), model.indices.size() / 3, model.vertices.size(),
-                (double)textureBytes / (1024.0 * 1024.0), model.radius, ms);
-    }
+    for (const ModelSource& source : kSources)
+        models[(size_t)source.id] = loadModel(dir / source.file, source.tintMaterial, source.file);
+    return models;
+}
+
+std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::span<const std::string> files) {
+    std::vector<ModelData> models;
+    for (const std::string& file : files)
+        models.push_back(loadModel(dir / std::filesystem::path(std::u8string(file.begin(), file.end())), {}, file.c_str()));
     return models;
 }

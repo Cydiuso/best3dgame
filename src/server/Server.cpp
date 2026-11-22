@@ -4,6 +4,8 @@
 #include <chrono>
 #include <cmath>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <sstream>
 
 #include "core/Log.h"
@@ -296,9 +298,27 @@ void Server::buildContent() {
         const std::span<const uint8_t> heights = scene_->heightBytes();
         pack.heights.assign(heights.begin(), heights.end());
     }
+    // Eigene Modelle der Vorlagen (Ordner "modelle" des Projekts). Zu große oder fehlende bleiben weg – die Clients
+    // zeichnen dann das eingebaute Modell
+    const std::filesystem::path modelDir = projectDirFor(store_.project()) / "modelle";
+    size_t room = kMaxContentBytes - std::min<size_t>(kMaxContentBytes, pack.heights.size() + pack.scene.size() + (1u << 20));
+    for (const std::string& name : Project::modelFilesOf(project_.templates)) {
+        std::ifstream in(modelDir / std::filesystem::path(std::u8string(name.begin(), name.end())), std::ios::binary);
+        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (!in || bytes.empty()) {
+            serverLog("FEHLER: Modell \"{}\" fehlt in {} - es gilt das eingebaute Modell", name, pathToUtf8(modelDir));
+        } else if (bytes.size() > kMaxModelFileBytes || bytes.size() > room) {
+            serverLog("FEHLER: Modell \"{}\" ist mit {:.1f} MB zu groß (höchstens {} MB) - es gilt das eingebaute Modell",
+                      name, (double)bytes.size() / (1024.0 * 1024.0), kMaxModelFileBytes >> 20);
+        } else {
+            room -= bytes.size();
+            pack.files.push_back({name, std::move(bytes)});
+        }
+    }
     content_ = packContent(pack);
     contentHash_ = contentHash(content_);
-    serverLog("Inhalte für die Clients: {} Vorlagen{}, {:.1f} KB", project_.templates.size(),
+    serverLog("Inhalte für die Clients: {} Vorlagen{}{}, {:.1f} KB", project_.templates.size(),
+              pack.files.empty() ? std::string() : std::format(", {} Modelle", pack.files.size()),
               scene_ ? std::format(" und die Karte \"{}\"", scene_->name) : std::string(), (double)content_.size() / 1024.0);
 }
 

@@ -435,9 +435,9 @@ void Renderer::uploadProps(const MeshData& props) { world_.uploadProps(ctx_, pro
 void Renderer::uploadWaterfalls(const MeshData& waterfalls) { world_.uploadWaterfalls(ctx_, waterfalls); }
 void Renderer::uploadBuildings(const MeshData& buildings) { world_.uploadBuildings(ctx_, buildings); }
 
-void Renderer::uploadModels(std::span<const ModelData> models) {
-    models_.upload(ctx_, models);
-    if (ctx_.rayQuerySupported()) shadow_.setModels(ctx_, models);
+void Renderer::uploadModels(std::span<const ModelData> models, size_t first) {
+    models_.upload(ctx_, models, first);
+    if (ctx_.rayQuerySupported()) shadow_.setModels(ctx_, models, first);
 }
 
 void Renderer::setVsync(bool vsync) {

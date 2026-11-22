@@ -160,8 +160,8 @@ Projekt (visuelle Logik und Vorlagen, src/logic): Editor mit `--bereich logik|vo
 bzw. beginnt eine Kopie des Beispiels unter diesem Namen). Skriptschritte: `bereich szene|logik|vorlagen`, `projekt NAME`,
 `knoten ART X Y [VARIABLE]` (neue Knoten zählen ab der höchsten Nummer + 1, im Beispiel ab 79), `wert NR "ANSCHLUSS" WERT`,
 `ablauf VON "AUSGANG" NACH`, `daten VON "AUSGANG" NACH "EINGANG"` (wie in modus.txt), `knoten-loeschen NR`,
-`waehle-knoten NR`, `ansicht X Y STUFE`, `vorlage NAME`, `eigenschaft VORLAGE NAME WERT`, `karte SZENE` (Karte des
-Projekts, `-` = Tal aus Seed), `projekt-speichern`. Die Ausgabe
+`waehle-knoten NR`, `ansicht X Y STUFE`, `vorlage NAME` (anlegen bzw. wählen), `eigenschaft VORLAGE NAME WERT` (Farben
+als `#RRGGBB`, `Modell DATEI.glb` bzw. `-`), `karte SZENE` (Karte des Projekts, `-` = Tal aus Seed), `projekt-speichern`. Die Ausgabe
 nennt am Ende Knoten, Bytecode, Regeln, Fehler und alle Vorlagen. Ein Skript braucht 3 Frames je Schritt (--frames reichlich
 wählen, sonst fehlt das Speichern). Projekte liegen in userDataDir()/best3dgame/projekte – Testprojekte danach löschen.
 ```sh
@@ -172,6 +172,19 @@ $B/best3dgame --world /tmp/w --verteidigung --projekt Probe --debug-defense 1 --
 Der Server nennt beim Laden das Projekt und die Größe des Programms, bei Fehlern im Graphen jeden Fehler (dann gilt das
 eingebaute Beispiel) und beim Beenden "Logik: N Ereignisse, M Anweisungen, x ms insgesamt". Admin-Befehle `logic`
 (Projekt, Karte, Phasen, Variablen, Aufwand) und `variable NAME WERT`.
+
+Aussehen der Gegner (Vorlage: Größe, Breite, Geweih, Farben, eigenes Modell): `--bereich vorlagen` zeigt rechts die
+Vorschau der gewählten Vorlage (echter Renderer, Studio) – Bild mit `--screenshot`. Ein Testmodell schreibt
+`python tools/testmodell.py ORDNER/best3dgame/projekte/NAME/modelle/golem.glb` (Golem aus Quadern, 8 KB). Im Spiel nennt
+die Ausgabe am Ende jeden Gegner mit dem Namen seiner Vorlage; der Server "Inhalte für die Clients: N Vorlagen, M
+Modelle"; ein Client ohne die Dateien lädt das Modell vom Server (Ordner cache/modelle).
+```sh
+$B/best3dgame_editor --bereich vorlagen --frames 160 --novsync --skript 'projekt Probe; vorlage Brocken; eigenschaft \
+  Brocken Größe 1.6; eigenschaft Brocken "Farbe Körper" #2B2B30; eigenschaft Brocken Geweih 0; vorlage Golem; eigenschaft \
+  Golem Modell golem.glb; wert 18 Vorlage Golem; wert 36 Vorlage Golem; projekt-speichern' --screenshot /tmp/v.bmp
+$B/best3dgame --world /tmp/w --verteidigung --projekt Probe --debug-defense 1,6 --frames 470 --cam -5 4 -74 -49 -10 \
+  --time 13 --screenshot /tmp/g.bmp   # 6 holt das Dorf auf 40 m heran: die Gegner laufen durchs Bild
+```
 
 Karte im Projekt (Szene als Welt der Partie): Szene bauen und speichern, im Projekt als Karte setzen, Welt mit dem Projekt
 anlegen. Der Server nennt "Karte: Szene ... N Bäume, Spawnpunkte, Gegnerdörfer, Nexus", "Inhalte für die Clients: ... KB"
@@ -238,7 +251,8 @@ src/platform/  Window.h: eine Schnittstelle; Window.cpp = Win32 + Raw Input, Win
 src/audio/     Mixer (Stimmen, räumlich: Entfernung/Richtung/Dumpfheit; Audio-Thread), SoundBank + SoundSynth
                (alle Klänge prozedural, sounds/*.wav neben dem Programm ersetzt sie), WavFile
 src/net/       Socket (UDP, nicht blockierend), Protocol (Nachrichten + Serialisierung), NetClient, Content (Inhalte,
-               die nicht aus dem Seed kommen: Vorlagen des Projekts und die Karte als ein Block – ContentPack; das
+               die nicht aus dem Seed kommen: Vorlagen des Projekts, ihre Modelldateien und die Karte als ein Block –
+               ContentPack; das
                Welcome nennt Größe und Prüfsumme, der NetClient lädt ihn in Stücken zu 1200 B, bevor er das Welcome
                weiterreicht: ContentRequest/Content, Fenster von 32 Stücken, Fehlendes nach 0,4 s erneut; größte
                Karte ±1200 m = 3,6 MB, lokal ~1,6 s)
@@ -289,7 +303,10 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                ab Brusttiefe schwimmt man (isSwimming, aus Lage + Welt – kein Netzfeld; onGround bleibt wahr)
 src/logic/     Visuelle Logik und Projekte – was man im Editor ohne C++ entwickelt (gemeinsam, b3d_common). Project:
                Vorlagen (AssetTemplate: Assets mit Eigenschaften; Grundtyp "gegner" mit Leben, Schaden, Tempo, ... in
-               baseTypes(), dazu eigene Eigenschaften, die nur die Logik liest), ein Spielmodus (GameMode: Phasen mit
+               baseTypes(), dazu eigene Eigenschaften, die nur die Logik liest; Aussehen als Eigenschaften mit
+               PropertyDef::look: Größe (auch Körperradius und Höhe), Breite, Geweih, Farben (PropertyKind::Color,
+               Datei "#RRGGBB") und Modell (PropertyKind::Model: Text, .glb im Ordner modelle des Projekts) ->
+               MonsterStyle in MonsterDef, rules/Defense.h), ein Spielmodus (GameMode: Phasen mit
                Art = DefensePhase, Variablen, Regeln als Graph) und die Karte (Project::map = Name einer Szene,
                scene/Scene.h; leer = Tal aus Seed und Einstellungen der Welt). LogicNodes: Katalog der Knoten (Ereignisse, Ablauf,
                Variablen, Partie, Spieler, Gegner, Nexus, Rechnen, Vergleich, Orte) – große fertige Bausteine wie in
@@ -309,8 +326,8 @@ src/logic/     Visuelle Logik und Projekte – was man im Editor ohne C++ entwic
                eine Karte mit, zeigt die Seite statt der Landschaft nur Wetter und Zeit). Clients brauchen die Dateien
                nicht: Vorlagen und Karte lädt jeder beim Verbinden vom Server (net/Content, Game::monsterDefs_); die
                Regeln bleiben auf dem Server. Offen: HUD aus dem Projekt, Grundtypen für
-               Bauteile/Sammelstellen/Gegenstände, eigene Graphen je Vorlage, eigenes Modell je Gegner-Vorlage,
-               Szene im Projektordner (bisher nur der Name: der Server braucht projekte/NAME und szenen/KARTE).
+               Bauteile/Sammelstellen/Gegenstände, eigene Graphen je Vorlage, Skelett-Animation für eigene Modelle
+               (bisher starr), Vorlagen als Objekte in der Szene, Szene im Projektordner (bisher nur der Name: der Server braucht projekte/NAME und szenen/KARTE).
 src/rules/     Defense (Bausteine des Spielmodus Verteidigung, docs/KONZEPT.md – der Ablauf selbst (Phasen, Runden, Wellen,
                Belohnung, Sieg/Niederlage) steht als Graph im Projekt, src/logic; Arten der Phasen
                Setup/Prepare/Attack/Won/Lost, Nexus, Gegnerdorf hinter der Grenze, Spielergebiet – clampToArea in simulatePlayer,
@@ -377,7 +394,10 @@ src/scene/     Scene (gemeinsam, b3d_common): Szene/Map wie in Unreal/Unity – 
 src/editor/    Editor (Programm best3dgame_editor): Bereiche oben links – "Szene" (wie folgt), "Logik" und "Vorlagen"
                (EditorLogic.cpp: Arbeitsfläche mit Knoten aus dem Katalog, Anschlüsse per Ziehen verbinden – Farbe =
                Art, Rechtsklick trennt –, feste Werte im Inspektor rechts, Variablen und Phasen des Spielmodus,
-               Fehler der Übersetzung unten und rot am Knoten; Vorlagen mit Eigenschaften; Speichern ins Projekt,
+               Fehler der Übersetzung unten und rot am Knoten; Vorlagen mit Eigenschaften – links die Werte, daneben
+               "Aussehen" (Farbfelder mit Vorschlägen, Modell aus dem Ordner modelle) und die Vorschau: der echte
+               Renderer zeichnet das Modell im Studio in einen Ausschnitt (setSceneRect, previewMesh_/previewModels_),
+               es geht und schlägt zu; die Erklärung einer Eigenschaft erscheint unter der Maus; Speichern ins Projekt,
                "Spielen (F5)" startet eine neue Testwelt mit dem Projekt). Szene: Werkzeugleiste, Szenenbaum, Inspektor, Asset-Browser (Leisten an der
                Kante ziehbar, Maße in userDataDir()/editor/leisten.txt; die Szene wird nur dazwischen gerechnet:
                Renderer::setSceneRect – alle Szenen-Ziele in dieser Größe, neu angelegt erst nach 8 Frames gleicher
@@ -393,14 +413,20 @@ src/editor/    Editor (Programm best3dgame_editor): Bereiche oben links – "Sze
                Overlay::image: u ab 2 = Bild-Atlas); Testlauf mit --screenshot schreibt ihn als DATEI.vorschau.bmp. Spiel und Editor teilen alles außer main
                (CMake-Bibliothek b3d_client)
 src/models/    PlayerModel/TreeModels (prozedurale Meshes), MonsterModel (Waldwesen mit Animation, Nexus, Gegnerdorf; Augen
-               und Kristall im Material "Glühen" 8 von character.frag), PropModels (Kleinkram: Steine, Farne, Äste, Schilf am Teich – aus
+               und Kristall im Material "Glühen" 8 von character.frag; je Gegnerart umgefärbt und umgeformt über
+               MonsterPose::style = MonsterStyle der Vorlage – Rinde/Moos in Abstufungen der zwei Grundfarben,
+               Augenfarbe wandert je Einzelwesen im Farbton; Gegner mit eigenem Modell: monsterModelInstance, das
+               starre Modell wippt, stößt beim Hieb vor und sinkt beim Tod), PropModels (Kleinkram: Steine, Farne, Äste, Schilf am Teich – aus
                Seed und Gelände, ein festes Mesh bis 180 m um den Start; props.vert mit Wind + character.frag Material
                Pflanze/Stein, Steine am Teich nass; Shadow Maps ohne Wind, nicht in der Raytracing-Szene), ModelKit (gemeinsame Bauteile: Lofts, Röhren entlang Kurven,
                Wicklung und Umriss-Hülle für gecullte Toon-Meshes), SproutModel (Anime-Figur nach Konzeptbild, nur im
                Modellbetrachter; toon.vert/toon.frag: Cel-Shading mit Umrisslinie, FrameData::toonObjects),
                ImportedModels (Modelle aus Blender als glTF: Quelle assets/models, CMake kopiert nach models/ neben dem
                Programm; Tabelle kSources ordnet Datei und ModelId zu; GltfFile = eigener Leser für .gltf/.glb ohne
-               Bibliothek; fehlt die Datei, zeichnet das Spiel das Ersatzmodell, z. B. appendBed). Bett: models/bett,
+               Bibliothek; fehlt die Datei, zeichnet das Spiel das Ersatzmodell, z. B. appendBed). Modelle eines
+               Projekts (eigene Gegner): loadProjectModels, hochgeladen hinter die festen
+               (Renderer::uploadModels(models, ModelId::Count) – die davor bleiben), Index = ModelId::Count + Nummer;
+               höchstens 6 MB je .glb, beim Client aus den Inhalten des Servers (Game::loadProjectModels). Bett: models/bett,
                Decke (Material, dessen Name auf "Bettdecke" endet) in der Spielerfarbe über ModelInstance::tint;
                je Material ein Teil (ModelPart, ein Draw je Teil) mit Texturen Grundfarbe, Normal Map und ORM
                (Blender-Bake; Faktoren des Materials eingerechnet), beim Laden auf höchstens 1024² verkleinert. Ändern
@@ -418,7 +444,8 @@ src/renderer/  Renderer (2 Frames in Flight; aufgeteilt: Renderer.cpp Aufbau/Ein
   vulkan/      VulkanContext, Swapchain, Pipeline (shaderFor: Schatten-Variante), Buffer, DynamicBuffer, Mesh, ...
   passes/      *Renderer je Objektart (Himmel, Welt/Wasser/Figuren, Bäume, Gras, Teilchen, HUD); ModelRenderer: Modelle
                aus Dateien (ModelData.h) fest im GPU-Speicher mit Texturen (Set 2: Grundfarbe, Normal Map, ORM), je
-               Aufstellung eine Instanz
+               Aufstellung eine Instanz mit Lage, Drehung, Farbe und Größe (ModelInstance::scale, auch in der
+               Raytracing-Szene)
                (FrameData::models, ein Draw je Modell, bis 250 m), Licht wie die Figuren (characterlight.glsl, model.frag),
                Schatten in allen drei Modi (feste BLAS je Modell in ShadowScene); ParticleRenderer:
                ein instanzierter Draw, vormultipliziertes Alpha, Nebel liest die Tiefe aus SceneCopy (Soft Particles)

@@ -30,7 +30,44 @@ Vec3 glow(uint32_t srgb, float strength) {
 
 constexpr uint32_t kBark = 0x4A3626, kBarkDark = 0x2E2219, kBarkLight = 0x6A5038;
 constexpr uint32_t kMoss = 0x4E6A2A, kMossDark = 0x34481C;
-constexpr uint32_t kEyeColors[] = {0xF2B83E, 0xA8E35A, 0xF07A2E};
+
+// Farben eines Gegners aus seinem Stil: dunkle und helle Rinde und dunkles Moos sind Abstufungen der beiden
+// Grundfarben; die Augenfarbe wandert je Einzelwesen etwas im Farbton (bernstein, grünlich, orange beim Waldwesen)
+struct Palette {
+    uint32_t bark, barkDark, barkLight, moss, mossDark, eyes;
+};
+
+uint32_t shadeOf(uint32_t srgb, float factor) {
+    uint32_t out = 0;
+    for (int shift = 16; shift >= 0; shift -= 8)
+        out |= (uint32_t)std::clamp((float)((srgb >> shift) & 0xFF) * factor, 0.0f, 255.0f) << shift;
+    return out;
+}
+
+uint32_t hueShifted(uint32_t srgb, float degrees) {
+    const float r = (float)((srgb >> 16) & 0xFF) / 255.0f, g = (float)((srgb >> 8) & 0xFF) / 255.0f,
+                b = (float)(srgb & 0xFF) / 255.0f;
+    const float high = std::max({r, g, b}), low = std::min({r, g, b}), range = high - low;
+    if (range < 1e-4f) return srgb; // grau: kein Farbton
+    float hue = high == r ? (g - b) / range : high == g ? 2.0f + (b - r) / range : 4.0f + (r - g) / range; // 0..6
+    hue = std::fmod(hue + degrees / 60.0f + 12.0f, 6.0f);
+    // HSV -> RGB (Sättigung und Helligkeit bleiben)
+    const float x = range * (1.0f - std::abs(std::fmod(hue, 2.0f) - 1.0f));
+    float rgb[3] = {0, 0, 0};
+    const int sector = (int)hue;
+    const int big = (sector + 1) / 2 % 3, mid = (7 - sector) % 3; // Kanal mit dem größten bzw. mittleren Anteil
+    rgb[big] = range;
+    rgb[mid] = x;
+    uint32_t out = 0;
+    for (int i = 0; i < 3; ++i) out = (out << 8) | (uint32_t)std::lround(std::clamp(rgb[i] + low, 0.0f, 1.0f) * 255.0f);
+    return out;
+}
+
+Palette paletteOf(const MonsterStyle& style, uint16_t look) {
+    static constexpr float kEyeShift[] = {0.0f, 45.0f, -18.0f}; // Grad
+    return {style.body, shadeOf(style.body, 0.62f), shadeOf(style.body, 1.43f), style.growth,
+            shadeOf(style.growth, 0.67f), hueShifted(style.eyes, kEyeShift[look % 3])};
+}
 
 // Ast als Röhre entlang einer Bézierkurve, von base (Dicke rootWidth) bis zur Spitze (0)
 void addBranch(MeshData& mesh, const Vec3& p0, const Vec3& p1, const Vec3& p2, const Vec3& p3, float rootWidth,
@@ -48,45 +85,48 @@ void addBranch(MeshData& mesh, const Vec3& p0, const Vec3& p1, const Vec3& p2, c
 }
 
 // Bein aus Wurzeln: Hüfte -> Knie (kräftig nach vorn geknickt, leicht nach außen) -> Fuß, dazu drei Wurzelzehen
-void addRootLeg(MeshData& mesh, const Xform& hip, float side, float swing, float lift) {
+void addRootLeg(MeshData& mesh, const Palette& c, const Xform& hip, float side, float swing, float lift) {
     const Xform leg = hip.child({0, 0, 0}, rotX(swing));
     const Vec3 a = leg.point({0, 0.06f, 0});
     const Vec3 knee = leg.point({side * 0.06f, -0.36f + lift * 0.5f, -0.26f - lift * 0.3f});
     const Vec3 ankle = leg.point({side * 0.12f, -0.74f + lift, -0.02f});
-    addBranch(mesh, a, a + (knee - a) * 0.7f + leg.dir({0, 0.06f, 0}), knee, ankle, 0.17f, kBark, kCloth, 8, 0.1f);
-    addEllipsoid(mesh, Xform{{}, knee}, {0, 0, 0}, {0.12f, 0.11f, 0.12f}, paint(kBarkDark, kCloth), 7, 4); // Knorren
+    addBranch(mesh, a, a + (knee - a) * 0.7f + leg.dir({0, 0.06f, 0}), knee, ankle, 0.17f, c.bark, kCloth, 8, 0.1f);
+    addEllipsoid(mesh, Xform{{}, knee}, {0, 0, 0}, {0.12f, 0.11f, 0.12f}, paint(c.barkDark, kCloth), 7, 4); // Knorren
     for (int toe = -1; toe <= 1; ++toe) {
         const Vec3 tip = ankle + leg.dir({0.15f * (float)toe + side * 0.04f, -0.06f, -0.26f + 0.08f * std::abs((float)toe)});
         addBranch(mesh, ankle, ankle + (tip - ankle) * 0.4f + Vec3{0, 0.05f, 0}, tip + Vec3{0, 0.02f, 0}, tip, 0.07f,
-                  kBarkDark);
+                  c.barkDark);
     }
 }
 
 // Arm als langer Ast bis fast zum Boden: Schulter -> Ellbogen -> Hand, an der Hand drei Wurzelkrallen; Moosfäden
 // hängen herab
-void addBranchArm(MeshData& mesh, const Xform& shoulder, float raise, float side, float sway, float time) {
+void addBranchArm(MeshData& mesh, const Palette& c, const Xform& shoulder, float raise, float side, float sway,
+                  float time) {
     const Xform arm = shoulder.child({0, 0, 0}, rotX(raise) * rotZ(side * (0.22f + sway)));
     const Vec3 s = arm.point({0, 0, 0}), elbow = arm.point({side * 0.08f, -0.6f, -0.1f});
     const Vec3 hand = arm.point({side * 0.04f, -1.2f, -0.24f});
-    addEllipsoid(mesh, Xform{arm.r, s}, {0, -0.05f, 0}, {0.17f, 0.2f, 0.17f}, paint(kBark, kCloth), 8, 5); // Schulter
-    addBranch(mesh, s, s + (elbow - s) * 0.7f, elbow, hand, 0.13f, kBark, kCloth, 8, 0.06f);
+    addEllipsoid(mesh, Xform{arm.r, s}, {0, -0.05f, 0}, {0.17f, 0.2f, 0.17f}, paint(c.bark, kCloth), 8, 5); // Schulter
+    addBranch(mesh, s, s + (elbow - s) * 0.7f, elbow, hand, 0.13f, c.bark, kCloth, 8, 0.06f);
     for (int f = -1; f <= 1; ++f) {
         const Vec3 tip = hand + arm.dir({0.1f * (float)f, -0.32f, -0.14f + 0.05f * std::abs((float)f)});
-        addBranch(mesh, hand, hand + (tip - hand) * 0.3f, tip + arm.dir({0, 0.06f, -0.07f}), tip, 0.045f, kBarkDark);
+        addBranch(mesh, hand, hand + (tip - hand) * 0.3f, tip + arm.dir({0, 0.06f, -0.07f}), tip, 0.045f, c.barkDark);
     }
     for (int k = 0; k < 2; ++k) {
         const Vec3 top = elbow + (hand - elbow) * (0.2f + 0.4f * (float)k);
         const float wave = std::sin(time * 2.1f + (float)k * 1.7f + side) * 0.04f;
         const Vec3 bottom = top + Vec3{wave, -0.34f - 0.1f * (float)k, 0.02f};
-        addBranch(mesh, top, top + Vec3{0, -0.1f, 0}, bottom + Vec3{-wave, 0.1f, 0}, bottom, 0.03f, kMossDark, kPlant, 5);
+        addBranch(mesh, top, top + Vec3{0, -0.1f, 0}, bottom + Vec3{-wave, 0.1f, 0}, bottom, 0.03f, c.mossDark, kPlant, 5);
     }
 }
 
 } // namespace
 
 void appendMonsterModel(MeshData& mesh, const MonsterPose& pose) {
-    const float scale = 0.94f + 0.12f * hashToUnit(pose.look, 1, 77);
-    const uint32_t eyes = kEyeColors[pose.look % 3];
+    const MonsterStyle& style = pose.style;
+    const float scale = (0.94f + 0.12f * hashToUnit(pose.look, 1, 77)) * style.scale;
+    const Palette c = paletteOf(style, pose.look);
+    const uint32_t eyes = c.eyes;
 
     // Tod: kippt nach vorn und sinkt ein (die Wurzeln ziehen ihn in den Boden)
     const float dying = pose.death >= 0 ? std::clamp(pose.death / 1.4f, 0.0f, 1.0f) : 0.0f;
@@ -128,13 +168,15 @@ void appendMonsterModel(MeshData& mesh, const MonsterPose& pose) {
     const float bob = std::abs(std::cos(pose.walk)) * 0.06f * pose.move;
     const float breathe = std::sin(pose.time * 1.3f + (float)pose.look) * 0.015f;
 
-    const Xform body{rotY(pose.yaw) * scaled({scale, scale, scale}), pose.feet + Vec3{0, -sink, 0}};
+    // Breite: vor allem in den Schultern, in der Tiefe nur halb so stark
+    const Xform body{rotY(pose.yaw) * scaled({scale * style.width, scale, scale * (0.5f + 0.5f * style.width)}),
+                     pose.feet + Vec3{0, -sink, 0}};
     const Xform root = body.child({0, 0, 0}, rotX(fall));
     const Xform hips = root.child({0, 0.8f - bob, 0}, rotZ(step * 0.07f));
 
     // Beine (kurz, kräftig, gebeugt)
-    addRootLeg(mesh, hips.child({-0.24f, 0, 0}), -1.0f, step * 0.55f, std::max(0.0f, step) * 0.14f);
-    addRootLeg(mesh, hips.child({0.24f, 0, 0}), 1.0f, -step * 0.55f, std::max(0.0f, -step) * 0.14f);
+    addRootLeg(mesh, c, hips.child({-0.24f, 0, 0}), -1.0f, step * 0.55f, std::max(0.0f, step) * 0.14f);
+    addRootLeg(mesh, c, hips.child({0.24f, 0, 0}), 1.0f, -step * 0.55f, std::max(0.0f, -step) * 0.14f);
 
     // Rumpf: massiger, vorgebeugter Oberkörper aus Rinde mit dunklen Ringen
     const float lean = 0.5f - hurt * 0.3f + swingLean;
@@ -142,19 +184,19 @@ void appendMonsterModel(MeshData& mesh, const MonsterPose& pose) {
     const Ring trunk[] = {{-0.1f, 0.27f, 0.23f}, {0.18f, 0.33f, 0.28f}, {0.42f, 0.41f + breathe, 0.33f + breathe, 0, -0.02f},
                           {0.64f, 0.47f + breathe, 0.35f + breathe, 0, -0.03f}, {0.8f, 0.42f, 0.31f, 0, -0.03f},
                           {0.93f, 0.22f, 0.19f, 0, -0.06f}, {0.99f, 0.0f, 0.0f, 0, -0.06f}};
-    const Vec3 trunkColors[] = {paint(kBarkDark, kCloth), paint(kBark, kCloth), paint(kBarkLight, kCloth, 0.9f),
-                                paint(kBark, kCloth), paint(kBarkDark, kCloth), paint(kBark, kCloth),
-                                paint(kBark, kCloth)};
+    const Vec3 trunkColors[] = {paint(c.barkDark, kCloth), paint(c.bark, kCloth), paint(c.barkLight, kCloth, 0.9f),
+                                paint(c.bark, kCloth), paint(c.barkDark, kCloth), paint(c.bark, kCloth),
+                                paint(c.bark, kCloth)};
     addLoft(mesh, torso, trunk, trunkColors, 12);
     // Rindenwülste und Risse, in der Brust glüht es (wie die Augen)
     for (int k = 0; k < 5; ++k) {
         const float a = (float)k * 1.3f + (float)pose.look;
         addEllipsoid(mesh, torso, {std::cos(a) * 0.36f, 0.25f + 0.1f * (float)(k % 3), std::sin(a) * 0.29f},
-                     {0.08f, 0.18f, 0.08f}, paint(kBarkDark, kCloth), 6, 4);
+                     {0.08f, 0.18f, 0.08f}, paint(c.barkDark, kCloth), 6, 4);
     }
     const float emberGlow = (dying > 0 ? 1.0f - dying : 0.75f) + 0.15f * std::sin(pose.time * 2.3f + (float)pose.look);
     addBranch(mesh, torso.point({-0.12f, 0.3f, -0.33f}), torso.point({-0.04f, 0.42f, -0.37f}),
-              torso.point({0.06f, 0.5f, -0.38f}), torso.point({0.1f, 0.62f, -0.36f}), 0.022f, kBark, kCloth, 5, 0.012f);
+              torso.point({0.06f, 0.5f, -0.38f}), torso.point({0.1f, 0.62f, -0.36f}), 0.022f, c.bark, kCloth, 5, 0.012f);
     {
         const std::vector<Vec3> crack = bezier(torso.point({-0.1f, 0.31f, -0.345f}), torso.point({-0.03f, 0.43f, -0.385f}),
                                                torso.point({0.05f, 0.5f, -0.39f}), torso.point({0.09f, 0.61f, -0.37f}), 5);
@@ -164,47 +206,74 @@ void appendMonsterModel(MeshData& mesh, const MonsterPose& pose) {
     }
     // Moos auf den Schultern und Äste, die aus dem Rücken wachsen (Silhouette)
     for (float s : {-1.0f, 1.0f})
-        addEllipsoid(mesh, torso, {s * 0.32f, 0.8f, 0.04f}, {0.24f, 0.12f, 0.24f}, paint(kMoss, kPlant), 8, 4);
+        addEllipsoid(mesh, torso, {s * 0.32f, 0.8f, 0.04f}, {0.24f, 0.12f, 0.24f}, paint(c.moss, kPlant), 8, 4);
     for (int k = 0; k < 3; ++k) {
         const float x = (float)(k - 1) * 0.18f;
         const Vec3 a = torso.point({x, 0.7f + 0.05f * (float)(k % 2), 0.22f});
         const Vec3 tip = torso.point({x * 2.2f, 1.25f + 0.15f * (float)(k % 2), 0.6f});
         addBranch(mesh, a, torso.point({x * 1.2f, 0.9f, 0.32f}), torso.point({x * 1.8f, 1.1f, 0.5f}), tip, 0.06f,
-                  kBarkLight);
+                  c.barkLight);
     }
 
     // Kopf: tief und weit vorn, Knoten mit Stirnwulst, glühenden Augen und Moosbart; obendrauf zwei Geweihäste
     const Xform head = torso.child({0, 0.86f, -0.3f}, rotX(-lean * 0.9f + hurt * 0.3f));
-    addEllipsoid(mesh, head, {0, 0.1f, 0}, {0.19f, 0.22f, 0.2f}, paint(kBark, kCloth), 10, 6);
-    addEllipsoid(mesh, head, {0, 0.17f, -0.14f}, {0.18f, 0.055f, 0.08f}, paint(kBarkDark, kCloth), 8, 4); // Stirn
-    addEllipsoid(mesh, head, {0, -0.02f, -0.15f}, {0.12f, 0.08f, 0.08f}, paint(kBarkDark, kCloth, 0.8f), 8, 4); // Maul
+    addEllipsoid(mesh, head, {0, 0.1f, 0}, {0.19f, 0.22f, 0.2f}, paint(c.bark, kCloth), 10, 6);
+    addEllipsoid(mesh, head, {0, 0.17f, -0.14f}, {0.18f, 0.055f, 0.08f}, paint(c.barkDark, kCloth), 8, 4); // Stirn
+    addEllipsoid(mesh, head, {0, -0.02f, -0.15f}, {0.12f, 0.08f, 0.08f}, paint(c.barkDark, kCloth, 0.8f), 8, 4); // Maul
     const float eyeGlow = dying > 0 ? 1.0f - dying : 0.95f;
     for (float s : {-1.0f, 1.0f})
         addEllipsoid(mesh, head, {s * 0.075f, 0.1f, -0.18f}, {0.038f, 0.026f, 0.02f}, glow(eyes, eyeGlow), 8, 4);
-    addEllipsoid(mesh, head, {0, 0.26f, 0.02f}, {0.17f, 0.07f, 0.16f}, paint(kMoss, kPlant), 8, 4);
+    addEllipsoid(mesh, head, {0, 0.26f, 0.02f}, {0.17f, 0.07f, 0.16f}, paint(c.moss, kPlant), 8, 4);
     for (int k = -1; k <= 1; ++k) { // Moosbart
         const Vec3 top = head.point({0.06f * (float)k, -0.06f, -0.14f});
         const float wave = std::sin(pose.time * 1.7f + (float)k) * 0.03f;
         const Vec3 bottom = head.point({0.09f * (float)k + wave, -0.38f - 0.06f * (float)(k == 0), -0.1f});
         addBranch(mesh, top, top + head.dir({0, -0.1f, -0.02f}), bottom + head.dir({0, 0.1f, 0}), bottom, 0.035f,
-                  kMossDark, kPlant, 5);
+                  c.mossDark, kPlant, 5);
     }
+    // Geweih: vom Ansatz aus gestreckt (style.antlers; 0 = keins)
+    const float antlers = style.antlers;
     for (float s : {-1.0f, 1.0f}) {
-        const Vec3 a = head.point({s * 0.1f, 0.24f, 0.04f});
-        const Vec3 tip = head.point({s * 0.45f, 0.72f, 0.3f});
-        addBranch(mesh, a, head.point({s * 0.16f, 0.45f, 0.05f}), head.point({s * 0.3f, 0.6f, 0.2f}), tip, 0.05f,
-                  kBarkLight);
-        const Vec3 mid = head.point({s * 0.24f, 0.52f, 0.12f});
-        addBranch(mesh, mid, mid + head.dir({s * 0.05f, 0.1f, -0.05f}), mid + head.dir({s * 0.12f, 0.18f, -0.12f}),
-                  mid + head.dir({s * 0.14f, 0.24f, -0.2f}), 0.025f, kBarkLight);
+        if (antlers < 0.05f) break;
+        const Vec3 base{s * 0.1f, 0.24f, 0.04f};
+        const auto at = [&](const Vec3& local) { return head.point(base + (local - base) * antlers); };
+        const float thick = std::min(1.0f, 0.5f + 0.5f * antlers);
+        addBranch(mesh, at(base), at({s * 0.16f, 0.45f, 0.05f}), at({s * 0.3f, 0.6f, 0.2f}), at({s * 0.45f, 0.72f, 0.3f}),
+                  0.05f * thick, c.barkLight);
+        const Vec3 mid = at({s * 0.24f, 0.52f, 0.12f});
+        addBranch(mesh, mid, mid + head.dir({s * 0.05f, 0.1f, -0.05f}) * antlers,
+                  mid + head.dir({s * 0.12f, 0.18f, -0.12f}) * antlers, mid + head.dir({s * 0.14f, 0.24f, -0.2f}) * antlers,
+                  0.025f * thick, c.barkLight);
     }
 
     // Arme: lang und schwer, schwingen gegenläufig zu den Beinen; rechts holt beim Hieb aus
     const float armSway = std::sin(pose.time * 1.1f + (float)pose.look) * 0.04f;
-    addBranchArm(mesh, torso.child({-0.48f, 0.74f, -0.04f}), -step * 0.35f + hurt * 0.4f + lean * 0.4f, -1.0f, armSway,
+    addBranchArm(mesh, c, torso.child({-0.48f, 0.74f, -0.04f}), -step * 0.35f + hurt * 0.4f + lean * 0.4f, -1.0f, armSway,
                  pose.time);
-    addBranchArm(mesh, torso.child({0.48f, 0.74f, -0.04f}), step * 0.35f + swingArm + hurt * 0.4f + lean * 0.4f, 1.0f,
+    addBranchArm(mesh, c, torso.child({0.48f, 0.74f, -0.04f}), step * 0.35f + swingArm + hurt * 0.4f + lean * 0.4f, 1.0f,
                  -armSway, pose.time);
+}
+
+ModelInstance monsterModelInstance(const MonsterPose& pose) {
+    const MonsterStyle& style = pose.style;
+    const Vec3 forward{std::sin(pose.yaw), 0, -std::cos(pose.yaw)};
+    float push = 0; // m nach vorn (bei Größe 1)
+    if (pose.attack >= 0 && pose.attack < kMonsterAttackSeconds) {
+        constexpr float kDown = 0.2f; // s für den Stoß selbst, wie der Schlag des Waldwesens
+        const float t = pose.attack, start = kMonsterStrikeAt - kDown;
+        if (t < start) push = -0.35f * smoothstep(0.0f, start * 0.8f, t);
+        else if (t < kMonsterStrikeAt) push = -0.35f + 1.0f * (t - start) / kDown;
+        else push = 0.65f * (1.0f - smoothstep(kMonsterStrikeAt + 0.05f, kMonsterAttackSeconds, t));
+    }
+    if (pose.hurt >= 0 && pose.hurt < 0.35f) push -= 0.18f * std::sin(pose.hurt / 0.35f * kPi);
+    const float bob = std::abs(std::sin(pose.walk)) * 0.07f * pose.move;
+    const float dying = pose.death >= 0 ? std::clamp(pose.death / 1.4f, 0.0f, 1.0f) : 0.0f;
+    ModelInstance instance;
+    instance.model = (ModelId)style.modelIndex;
+    instance.scale = style.scale * (1.0f - 0.3f * dying);
+    instance.position = pose.feet + forward * (push * style.scale) + Vec3{0, (bob - dying * dying * 1.3f) * style.scale, 0};
+    instance.yaw = pose.yaw + std::sin(pose.walk) * 0.07f * pose.move; // wiegt sich im Schritt
+    return instance;
 }
 
 void appendNexus(MeshData& mesh, const Vec3& base, float health, float time) {

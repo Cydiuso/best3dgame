@@ -30,7 +30,7 @@ constexpr uint32_t kMaxParts = 64;  // Teile aller Modelle zusammen = Descriptor
 // Instanz für model.vert (Binding 1, je Instanz)
 struct GpuModelInstance {
     float placement[4]; // xyz Fußpunkt (m), w Drehung (Bogenmaß)
-    float tint[4];      // rgb Farbe (linear)
+    float tint[4];      // rgb Farbe (linear), a Größe
 };
 
 VertexInputDesc modelVertexInput() {
@@ -156,8 +156,9 @@ void ModelRenderer::destroyPipelines(VkDevice device) {
     pipeline_ = shadowPipeline_ = VK_NULL_HANDLE;
 }
 
-void ModelRenderer::destroyModels(VkDevice device) {
-    for (GpuModel& m : models_) {
+void ModelRenderer::destroyModels(VkDevice device, size_t first) {
+    for (size_t i = first; i < models_.size(); ++i) {
+        GpuModel& m = models_[i];
         destroyBuffer(device, m.vertices);
         destroyBuffer(device, m.indices);
         for (GpuPart& part : m.parts)
@@ -167,18 +168,22 @@ void ModelRenderer::destroyModels(VkDevice device) {
                 vkFreeMemory(device, t.memory, nullptr);
             }
     }
-    models_.clear();
+    models_.resize(std::min(first, models_.size()));
     if (pool_) vkResetDescriptorPool(device, pool_, 0); // gibt alle Sets frei
+    for (GpuModel& m : models_) // die der bleibenden Modelle neu anlegen (ihre Texturen stehen noch)
+        for (GpuPart& part : m.parts) part.set = createSet(device, part.textures);
 }
 
-void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> models) {
+void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> models, size_t first) {
     VkDevice device = ctx.device();
     vkDeviceWaitIdle(device);
-    destroyModels(device);
-    models_.resize(std::min<size_t>(models.size(), kMaxModels));
+    destroyModels(device, first);
+    first = models_.size(); // weniger als first vorhanden: direkt dahinter
     uint32_t partsLeft = kMaxParts;
-    for (size_t i = 0; i < models_.size(); ++i) {
-        const ModelData& data = models[i];
+    for (const GpuModel& kept : models_) partsLeft -= std::min(partsLeft, (uint32_t)kept.parts.size());
+    models_.resize(std::min<size_t>(first + models.size(), kMaxModels));
+    for (size_t i = first; i < models_.size(); ++i) {
+        const ModelData& data = models[i - first];
         GpuModel& m = models_[i];
         if (data.empty()) continue;
         if (data.parts.size() > partsLeft) {
@@ -342,11 +347,11 @@ void ModelRenderer::prepare(const VulkanContext& ctx, int frameSlot, std::span<c
             // Kugel um das gedrehte Modell: Mitte mitdrehen (wie model.vert)
             const float c = std::cos(inst.yaw), s = std::sin(inst.yaw);
             const Vec3 center = inst.position + Vec3{c * m.center.x - s * m.center.z, m.center.y,
-                                                     s * m.center.x + c * m.center.z};
-            if (length(center - camera) > kMaxDistance + m.radius) continue;
+                                                     s * m.center.x + c * m.center.z} * inst.scale;
+            if (length(center - camera) > kMaxDistance + m.radius * inst.scale) continue;
             const GpuModelInstance g{{inst.position.x, inst.position.y, inst.position.z, inst.yaw},
-                                     {inst.tint.x, inst.tint.y, inst.tint.z, 1.0f}};
-            if (frustum.sphereVisible(center, m.radius)) {
+                                     {inst.tint.x, inst.tint.y, inst.tint.z, inst.scale}};
+            if (frustum.sphereVisible(center, m.radius * inst.scale)) {
                 gpu.push_back(g);
                 ++m.visibleCount;
             } else {

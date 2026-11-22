@@ -55,7 +55,7 @@ void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& not
                                       : std::format("Vorbereitung auf Runde {} (V: bereit).", s.round));
             break;
         case DefensePhase::Attack:
-            notices.push_back(std::format("Runde {} von {}: Die Waldwesen kommen! ({} Gegner)", s.round, s.rounds,
+            notices.push_back(std::format("Runde {} von {}: Der Angriff beginnt! ({} Gegner)", s.round, s.rounds,
                                           s.enemiesLeft));
             break;
         case DefensePhase::Won: notices.push_back("Gewonnen! Der Nexus hat alle Runden überstanden."); break;
@@ -166,7 +166,8 @@ void DefenseView::update(float dt, std::optional<double> serverSeconds) {
 }
 
 void DefenseView::appendMeshes(MeshData& mesh, std::vector<ModelInstance>* models, const World& world, uint32_t seed,
-                               float time, const std::vector<PlayerInfo>& roster) {
+                               float time, const std::vector<PlayerInfo>& roster, std::span<const MonsterDef> defs,
+                               std::vector<ModelInstance>& figures) {
     if (!hasState_) return;
     appendNexus(mesh, nexus(world), (float)state_.nexusHealth / (float)kNexusHealth, time);
     for (const BedView& b : beds_) {
@@ -185,6 +186,11 @@ void DefenseView::appendMeshes(MeshData& mesh, std::vector<ModelInstance>* model
     for (auto& [id, m] : monsters_) {
         if (m.samples.empty()) continue;
         const size_t first = mesh.vertices.size();
+        if (!defs.empty()) m.pose.style = defs[std::min((size_t)m.kind, defs.size() - 1)].style;
+        if (m.pose.style.modelIndex >= 0) { // eigenes Modell aus dem Projekt
+            figures.push_back(monsterModelInstance(m.pose));
+            continue;
+        }
         appendMonsterModel(mesh, m.pose);
         if (m.flash > 0) modelkit::flashVertices(mesh, first);
     }

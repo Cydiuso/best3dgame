@@ -406,7 +406,8 @@ int Game::run(const GameOptions& options) {
             for (const DefenseView::Shown& m : defense_.shown()) walkers_.push_back({0x10000u + m.id, m.feet});
             grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
             if (!worldSettings_.defense()) appendMesh(dynamicObjects_, camps_); // Verteidigung: Nexus statt Lager
-            defense_.appendMeshes(dynamicObjects_, bedModels, *world_, worldSeed_, time_, remotes_.roster());
+            defense_.appendMeshes(dynamicObjects_, bedModels, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
+                                  modelInstances_);
             if (buildMode_) { // Vorschau des Bauteils (grün: geht, rot: geht nicht)
                 const Piece piece = buildCandidate();
                 appendPieceGhost(dynamicObjects_, piece, world_->terrain(), buildProblem(piece).empty());
@@ -536,8 +537,8 @@ int Game::run(const GameOptions& options) {
                         std::hypot(bed->x - player_.state().feet.x, bed->z - player_.state().feet.z),
                         player_.state().lying ? "liegt darin" : "steht nicht darin");
             for (const DefenseView::Shown& m : defense_.shown())
-                logInfo("  Waldwesen {}: Leben {} von {} bei ({:.1f}, {:.1f}), {:.1f} m entfernt", m.id, m.health,
-                        m.maxHealth, m.feet.x, m.feet.z, length(m.feet - player_.state().feet));
+                logInfo("  {} {}: Leben {} von {} bei ({:.1f}, {:.1f}), {:.1f} m entfernt", monsterDefOf(m.kind).name, m.id,
+                        m.health, m.maxHealth, m.feet.x, m.feet.z, length(m.feet - player_.state().feet));
         }
         logInfo("Baeume gefaellt: {}, Holz in der Tasche: {}, gerade fallend: {}", treesFelled_,
                 countItem(inventory_.view(), kItemWood), treeFx_.fallingCount());
@@ -633,6 +634,33 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     sceneStatic_ = {};
     appendSceneStatic(*scene_, world_->terrain(), renderer_, sceneStatic_, sceneMatch_);
     uploadBuildingMesh();
+}
+
+void Game::loadProjectModels(const ContentPack& pack) {
+    // Welche Dateien die Vorlagen nennen; ihr Inhalt kommt vom Server und wird zum Laden in einen eigenen Ordner
+    // gelegt (der glTF-Leser liest Dateien). Namen sind geprüft (isModelFileName): nur Dateinamen, kein Pfad
+    std::vector<std::string> files;
+    for (const MonsterDef& def : monsterDefs_)
+        if (!def.style.model.empty() && std::find(files.begin(), files.end(), def.style.model) == files.end())
+            files.push_back(def.style.model);
+    if (files.empty() && projectModelCount_ == 0) return; // nichts zu tun (das Hochladen wartet auf die GPU)
+    const std::filesystem::path dir = userDataDir() / "best3dgame" / "cache" / "modelle";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    for (const std::string& name : files)
+        for (const ContentPack::File& file : pack.files)
+            if (file.name == name) {
+                std::ofstream out(dir / std::filesystem::path(std::u8string(name.begin(), name.end())),
+                                  std::ios::binary | std::ios::trunc);
+                out.write(reinterpret_cast<const char*>(file.bytes.data()), (std::streamsize)file.bytes.size());
+            }
+    const std::vector<ModelData> models = ::loadProjectModels(dir, files);
+    renderer_.uploadModels(models, (size_t)ModelId::Count);
+    projectModelCount_ = models.size();
+    for (MonsterDef& def : monsterDefs_)
+        for (size_t i = 0; i < files.size(); ++i)
+            if (def.style.model == files[i] && !models[i].empty() && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
+                def.style.modelIndex = (int)((size_t)ModelId::Count + i);
 }
 
 void Game::uploadBuildingMesh() {
@@ -991,8 +1019,10 @@ void Game::updateNetwork(double now) {
                 return;
             }
             monsterDefs_.assign(1, MonsterDef{});
-            if (std::vector<AssetTemplate> templates; Project::parseTemplates(pack.templates, templates, problem) && !templates.empty())
+            std::vector<AssetTemplate> templates;
+            if (Project::parseTemplates(pack.templates, templates, problem) && !templates.empty())
                 monsterDefs_ = Project::monsterDefsOf(templates);
+            loadProjectModels(pack);
             if (map) {
                 logInfo("Karte \"{}\" vom Server geladen ({:.1f} KB in {:.1f} s)", map->name,
                         (double)net_.content().size() / 1024.0, net_.contentSeconds());
@@ -1561,7 +1591,7 @@ bool Game::nearOwnBed() const {
 }
 
 std::string Game::playerName(uint8_t id) const {
-    if (id == kMonsterAttacker) return "einem Waldwesen";
+    if (id == kMonsterAttacker) return "einem Gegner"; // welche Art, steht nicht im Netz
     for (const PlayerInfo& p : remotes_.roster())
         if (p.id == id) return p.name;
     return std::format("Spieler {}", id + 1);
@@ -1605,7 +1635,7 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
 
         if (died) {
             const std::string killer = p.attacker == kNoAttacker ? std::string("?") : playerName(p.attacker);
-            if (p.attacker == kMonsterAttacker) logInfo("Kampf: {} wurde von einem Waldwesen besiegt", playerName(p.id));
+            if (p.attacker == kMonsterAttacker) logInfo("Kampf: {} wurde von einem Gegner besiegt", playerName(p.id));
             else logInfo("Kampf: {} hat {} besiegt", killer, playerName(p.id));
             if (me)
                 notify(std::format("Du wurdest von {} besiegt.", killer), UiColor::kError);
