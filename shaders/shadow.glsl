@@ -121,27 +121,37 @@ float sunVisibilityRaw(vec3 p, vec3 n, float tMin) {
 const float kLeafShadowRadius = 0.4; // m
 float sunVisibilitySoftRaw(vec3 p, vec3 n, float tMin) {
     vec3 l = scene.sunDir.xyz;
+    // Erst die Kaskade wählen (nur Rechnen), dann einmal abfragen: eine Schleife "abfragen, bis eine passt" rechnen
+    // Handy-GPUs flach durch – alle vier Kaskaden für jede Laubecke. Von hinten nach vorn durch die Wunschliste, die
+    // bevorzugte passende bleibt stehen
     const int order[kCascadeCount] = int[kCascadeCount](1, 0, 2, 3);
-    for (int i = 0; i < kCascadeCount; ++i) {
-        int c = order[i];
-        float texel = uCascades.texel[c];
-        float radiusTexel = max(kLeafShadowRadius / texel, 1.0);
+    int c = -1;
+    vec4 s = vec4(0.0);
+    float radiusTexel = 1.0;
+    for (int i = kCascadeCount - 1; i >= 0; --i) {
+        int k = order[i];
+        float texel = uCascades.texel[k];
+        float r = max(kLeafShadowRadius / texel, 1.0);
         vec3 q = p + l * tMin + n * (dot(n, l) >= 0.0 ? 1.5 : -1.5) * texel;
-        vec4 s = cascadeCoords(c, q, radiusTexel + 1.0);
-        if (s.w < 0.0) continue;
-        // Mitte und 8 Punkte auf einem Ring; jede Abfrage ist selbst bilinear gefiltert
-        float r = radiusTexel * uCascades.info.x;
-        float lit = texture(uShadowMap, vec4(s.xy, float(c), s.z));
-        const int ring = kSimpleShading ? 4 : 8; // einfach: 4 Punkte auf dem Ring (90°-Schritte)
-        for (int k = 0; k < ring; ++k) {
-            float a = float(k) * (6.2831853 / float(ring)) + 0.39; // etwas gedreht gegen Ausrichtung am Raster
-            lit += texture(uShadowMap, vec4(s.xy + vec2(cos(a), sin(a)) * r, float(c), s.z));
+        vec4 t = cascadeCoords(k, q, r + 1.0);
+        if (t.w >= 0.0) {
+            c = k;
+            s = t;
+            radiusTexel = r;
         }
-        lit /= float(ring + 1);
-        if (c == kCascadeCount - 1) lit = mix(lit, 1.0, smoothstep(0.08, 0.0, s.w));
-        return lit;
     }
-    return 1.0;
+    if (c < 0) return 1.0;
+    // Mitte und 8 Punkte auf einem Ring; jede Abfrage ist selbst bilinear gefiltert
+    float r = radiusTexel * uCascades.info.x;
+    float lit = texture(uShadowMap, vec4(s.xy, float(c), s.z));
+    const int ring = kSimpleShading ? 4 : 8; // einfach: 4 Punkte auf dem Ring (90°-Schritte)
+    for (int k = 0; k < ring; ++k) {
+        float a = float(k) * (6.2831853 / float(ring)) + 0.39; // etwas gedreht gegen Ausrichtung am Raster
+        lit += texture(uShadowMap, vec4(s.xy + vec2(cos(a), sin(a)) * r, float(c), s.z));
+    }
+    lit /= float(ring + 1);
+    if (c == kCascadeCount - 1) lit = mix(lit, 1.0, smoothstep(0.08, 0.0, s.w));
+    return lit;
 }
 #else
 float sunVisibilityRaw(vec3 p, vec3 n, float tMin) { return 1.0; }

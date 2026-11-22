@@ -79,6 +79,7 @@ void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
 
     GraphicsPipelineDesc props = character;
     props.vertexSpirv = kPropsVertSpv; // Wind für Pflanzen
+    props.coarseShading = true;
     propsPipeline_ = createGraphicsPipeline(device, props);
 
     GraphicsPipelineDesc toon = character;

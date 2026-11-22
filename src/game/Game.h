@@ -74,6 +74,9 @@ struct GameOptions {
     int         shafts = -1;       // --shafts 0|1|2: Lichtstrahlen aus/einfach/hoch statt der gespeicherten
     bool        fullscreen = false; // --fullscreen: Testlauf im randlosen Vollbild (Leistung in Bildschirmauflösung)
     std::string drawSkip;          // --skip sky,trees,...: Objektarten nicht zeichnen (GPU-Anteil messen, Renderer)
+    int         mobilePath = -1;   // --mobile 0|1: schlanker Handy-Ablauf aus/an statt nach GPU (Test am PC)
+    int         compactHdr = -1;   // --hdr32 0|1: Szene in 64/32 Bit je Pixel statt nach GPU (Handy-GPU: 32)
+    int         coarse = -1;       // --vrs 0|1: Schattierung je 2x2 Pixel aus/an statt nach GPU (Handy-GPU: an)
     int         prepass = -1;      // --prepass 0|1: Tiefen-Vorabdurchgang fürs Laub aus/an (Messen; sonst an)
     int         shading = -1;      // --shading 0|1: Shaderdetail einfach/voll statt des gespeicherten
     int         renderScale = -1;  // --render-scale PROZENT: Renderauflösung 40..100, 0 = automatisch (-1 = gespeicherte)
@@ -350,6 +353,10 @@ private:
     void cycleShading(int step = 1);     // Shaderdetail: einfach -> voll
     // Erster Start auf einer integrierten GPU (keine Grafik-Einstellungen gespeichert): sparsame Stufen wählen
     void chooseIntegratedGpuPreset();
+    // Handy-GPU, einmalig (auch wenn schon Stufen gespeichert sind: Marke "mobilepreset" in den Einstellungen): der
+    // schlanke Ablauf – ohne Umgebungsverdeckung und Lichtstrahlen (je ein bildfüllender Durchgang mehr), sonst wie
+    // die sparsamen Stufen integrierter GPUs, aber in voller Auflösung
+    void chooseMobileGpuPreset();
     // Anzeige: Fenster -> randlos -> Vollbild; VSync; Bildrate-Grenzen (im Vordergrund und ohne Fokus)
     void        cycleDisplayMode(int step = 1);
     std::string displayModeValue() const;
@@ -491,6 +498,7 @@ private:
     LightShafts         shafts_ = LightShafts::Simple;        // Lichtstrahlen durch Bäume und Wolken
     int                 renderScale_ = 100;   // Renderauflösung: Szene in Prozent der Fenstergröße
     bool                simpleShading_ = false; // Shaderdetail "einfach" (Renderer::setSimpleShading)
+    bool                mobilePresetSaved_ = false; // Einstellungsdatei: Handy-Voreinstellung schon angewandt
     bool                shadingSaved_ = false;  // Einstellungsdatei enthielt schon das Shaderdetail
     bool                graphicsSaved_ = false; // Einstellungsdatei enthielt schon Grafikstufen (kein erster Start)
     bool                bloom_ = true;            // Nachbearbeitung: Helles leuchtet über

@@ -110,6 +110,10 @@ struct RendererSettings {
     bool colorGrading = true;     // Farbabstimmung aus der 3D-Tabelle (ColorGrading.h)
     int  renderScale = 100;       // Renderauflösung: Prozent der Fenstergröße (kMinRenderScale..100, 0 = automatisch)
     bool simpleShading = false;   // Shaderdetail "einfach" (TargetFormat::simpleShading): schwache GPUs, Handy
+    int  mobilePath = -1;         // schlanker Ablauf für Handy-GPUs (TargetFormat::mobile): -1 = nach GPU, 0, 1 (Test am PC)
+    int  compactHdr = -1;         // Szene in 32 statt 64 Bit (kCompactHdrFormat): -1 = nach GPU (Handy-GPU: an), 0, 1
+    int  coarseShading = -1;      // Schattierung je 2x2 Pixel (TargetFormat::coarseShading): -1 = nach GPU (Handy-GPU: an),
+                                  // 0 aus, 1 an – nur wenn die GPU es kann
     int  depthPrepass = -1;       // Tiefen-Vorabdurchgang fürs Laub (TargetFormat::depthPrepass): 0 = aus (Messen), sonst an
     bool vsync = true;      // false: Bildrate nicht an den Monitor binden (Messen)
 };
@@ -245,6 +249,9 @@ public:
     int  effectiveRenderScale() const; // Prozent, die gerade gelten (auch bei "automatisch")
     void setRenderScale(int percent);
     bool integratedGpu() const { return ctx_.integratedGpu(); }
+    // Schlanker Ablauf für Handy-GPUs aktiv (RendererSettings::mobilePath, sonst nach der GPU): eigene Voreinstellung
+    // der Grafikstufen (Game::chooseMobileGpuPreset), Szene in 32 Bit, grobe Schattierung, weniger Geometrie
+    bool mobilePath() const { return mobilePath_; }
 
     // Shaderdetail: "einfach" lässt in den Pixel-Shadern teure Feinheiten weg (Gelände: feine Rauschschichten, Blumen,
     // Felsstruktur, höchstens zwei Bodenmaterialien; weichere Schattenkanten mit weniger Abfragen). Großräumige Farben,
@@ -321,6 +328,10 @@ private:
     // Alpha (Hintergrund im Modellbetrachter), linear. Doppelt so viel Speicher wie 8 Bit, dafür Helles über 1 für
     // Bloom und Tonemapping am Ende
     static constexpr VkFormat kHdrFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
+    // Sparsame Alternative für Handy-GPUs (RendererSettings::compactHdr): 32 Bit je Pixel, ohne Alpha (der
+    // Modellbetrachter zeigt seinen Hintergrund dann wie die Szene abgestimmt), etwas gröbere Abstufung im Dunkeln
+    static constexpr VkFormat kCompactHdrFormat = VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+    VkFormat hdrFormat_ = kHdrFormat; // das gewählte der beiden (init)
 
     VulkanContext    ctx_;
     Swapchain        swapchain_;
@@ -436,6 +447,8 @@ private:
     int              renderScale_ = 100;     // Prozent oder kAutoRenderScale (setRenderScale)
     bool             simpleShading_ = false; // setSimpleShading
     bool             depthPrepass_ = false;  // TargetFormat::depthPrepass (RendererSettings)
+    bool             mobilePath_ = false;    // TargetFormat::mobile
+    bool             coarseShading_ = false; // TargetFormat::coarseShading (RendererSettings, falls die GPU es kann)
     float            renderScaleFactor() const; // gültiger Anteil 0,5..1 je Kante
     VkRect2D         sceneArea() const;      // sceneRect_ im Swapchain-Bild (ganz, wenn keins gesetzt)
     VkExtent2D       sceneTargetSize() const; // Größe der Szenen-Ziele: sceneArea mal Renderauflösung

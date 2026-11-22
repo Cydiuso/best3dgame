@@ -103,8 +103,8 @@ const VkVertexInputAttributeDescription kFarAttributes[] = {
 
 void TreeRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout, const TargetFormat& target) {
     // Grenze echter Baum -> Bild nach dem Shaderdetail (treefar.vert liest kSimpleShading und passt dazu)
-    farStart_ = target.simpleShading ? kSimpleFarStart : kFarStart;
-    farEnd_ = target.simpleShading ? kSimpleMaxDistance : kMaxDistance;
+    farStart_ = target.mobile ? kMobileFarStart : target.simpleShading ? kSimpleFarStart : kFarStart;
+    farEnd_ = target.mobile ? kMobileMaxDistance : target.simpleShading ? kSimpleMaxDistance : kMaxDistance;
     lodDistance_ = target.simpleShading ? kSimpleLodDistance : kLodDistance;
     GraphicsPipelineDesc desc{
         .vertexSpirv = shaderFor(target.shadows, kVertSpv, kVertSmSpv, kVertRtSpv),
@@ -128,13 +128,18 @@ void TreeRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout
         desc.depthWrite = false;
         desc.depthEqual = true;
         desc.shaderVariant = 1; // kAfterPrepass
+        desc.coarseShading = true; // die Umrisse stehen schon in voller Auflösung in der Tiefe
         leafAfterPipeline_ = createGraphicsPipeline(device, desc);
         desc.fragmentSpirv = shaderFor(target.shadows, kBarkFragSpv, kBarkFragSmSpv, kBarkFragRtSpv);
         barkAfterPipeline_ = createGraphicsPipeline(device, desc);
         desc.fragmentSpirv = kDepthFragSpv;
+        // Vertex-Shader ohne Schatten: dieselbe Lage (tree.vert "invariant"), aber ohne die Schattenabfrage je
+        // Laubecke, die nur die Farbe braucht – Handy-GPUs rechnen jede Ecke zweimal
+        desc.vertexSpirv = kVertSpv;
         desc.depthWrite = true;
         desc.depthEqual = false;
         desc.colorWrite = false;
+        desc.coarseShading = false;
         desc.shaderVariant = 0;
         depthPipeline_ = createGraphicsPipeline(device, desc);
     }
@@ -148,6 +153,7 @@ void TreeRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout
         .vertexInput = {kFarBindings, kFarAttributes},
         .depthTest = true,
         .depthWrite = true,
+        .shaderVariant = target.mobile ? 1 : 0, // treefar.vert kTreeVariant: Grenze zum Bild
     });
 }
 

@@ -39,6 +39,10 @@ public:
     // allem Geometrie (Adreno 750: ~18 ms bis 300 m im Wald, fast unabhängig von der Auflösung); treefar.vert ebenso
     static constexpr float kSimpleFarStart = 120.0f;
     static constexpr float kSimpleMaxDistance = 160.0f;
+    // Schlanker Ablauf für Handy-GPUs (TargetFormat::mobile): Bild schon ab 70 m (treefar.vert kTreeVariant 1) – halbiert
+    // dort die Baumdreiecke noch einmal
+    static constexpr float kMobileFarStart = 70.0f;
+    static constexpr float kMobileMaxDistance = 100.0f;
     static constexpr float kCell = 64.0f;         // m, Rasterzelle für die Suche
 
     // Pipelines hängen vom Ziel ab (z. B. MSAA-Stufe) und werden bei dessen Wechsel neu erzeugt.

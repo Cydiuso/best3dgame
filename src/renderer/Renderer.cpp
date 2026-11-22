@@ -76,13 +76,29 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     colorGrading_ = settings.colorGrading;
     simpleShading_ = settings.simpleShading;
     depthPrepass_ = settings.depthPrepass != 0;
+    mobilePath_ = settings.mobilePath < 0 ? ctx_.mobileGpu() : settings.mobilePath != 0;
+    // Bildformat der Szene: auf Handy-GPUs 32 statt 64 Bit je Pixel, wenn die GPU darin zeichnen und mischen kann –
+    // jeder Durchgang lädt und speichert dort das ganze Bild (Kacheln), halbe Größe = halbe Speicherlast
+    hdrFormat_ = kHdrFormat;
+    if (settings.compactHdr < 0 ? mobilePath_ : settings.compactHdr != 0) {
+        VkFormatProperties format;
+        vkGetPhysicalDeviceFormatProperties(ctx_.physicalDevice(), kCompactHdrFormat, &format);
+        const VkFormatFeatureFlags needed = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
+                                            VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+        if ((format.optimalTilingFeatures & needed) == needed) hdrFormat_ = kCompactHdrFormat;
+        logInfo("Bildformat der Szene: {}", hdrFormat_ == kCompactHdrFormat ? "32 Bit (R11G11B10)"
+                                                                            : "64 Bit (die GPU kann nicht in 32 Bit HDR zeichnen)");
+    }
+    coarseShading_ = ctx_.shadingRateSupported() &&
+                     (settings.coarseShading < 0 ? mobilePath_ : settings.coarseShading != 0);
+    if (coarseShading_) logInfo("Schattierung: je 2x2 Pixel (Gelaende, Laub, Kleinkram)");
     renderScale_ = settings.renderScale == kAutoRenderScale ? kAutoRenderScale
                                                             : std::clamp(settings.renderScale, kMinRenderScale, 100);
     clouds_.setQuality((int)cloudQuality_);
     swapchainDirty_ = !swapchain_.init(ctx_, window, settings.vsync);
     if (!swapchainDirty_) createTargets();
 
-    probe_.init(ctx_, kHdrFormat, depthFormat_, samples_);
+    probe_.init(ctx_, hdrFormat_, depthFormat_, samples_);
     reflections_ = settings.reflections;
     probe_.setMode((int)reflections_);
     sceneCopy_.setProbe(device, probe_.cubeView(), probe_.depthCubeView(), probe_.dataBuffer());
@@ -280,14 +296,14 @@ void Renderer::createTargets() {
                   VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                   VK_IMAGE_ASPECT_DEPTH_BIT);
     // HDR-Bild: Ziel der Szene (bzw. ihrer MSAA-Auflösung), Quelle der Kopie (ohne MSAA) und der Nachbearbeitung
-    hdr_.create(ctx_, kHdrFormat, extent, VK_SAMPLE_COUNT_1_BIT,
+    hdr_.create(ctx_, hdrFormat_, extent, VK_SAMPLE_COUNT_1_BIT,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                 VK_IMAGE_ASPECT_COLOR_BIT);
     if (samples_ != VK_SAMPLE_COUNT_1_BIT)
-        msaaColor_.create(ctx_, kHdrFormat, extent, samples_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        msaaColor_.create(ctx_, hdrFormat_, extent, samples_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
                           VK_IMAGE_ASPECT_COLOR_BIT);
-    sceneCopy_.createImages(ctx_, kHdrFormat, depthFormat_, extent);
-    planar_.create(ctx_, kHdrFormat, depthFormat_, extent, samples_);
+    sceneCopy_.createImages(ctx_, hdrFormat_, depthFormat_, extent);
+    planar_.create(ctx_, hdrFormat_, depthFormat_, extent, samples_);
     sceneCopy_.setPlanar(ctx_.device(), planar_.color().view());
     createCloudTargets();
     ao_.createTargets(ctx_, extent, sceneCopy_.depth().view(), sceneCopy_.color().view());
@@ -315,7 +331,8 @@ void Renderer::destroyTargets() {
 
 void Renderer::createPipelines() {
     VkDevice device = ctx_.device();
-    const TargetFormat target{kHdrFormat, depthFormat_, samples_, shadowMode_, simpleShading_, depthPrepass_};
+    const TargetFormat target{hdrFormat_, depthFormat_, samples_, shadowMode_, simpleShading_, depthPrepass_,
+                              coarseShading_, mobilePath_};
     sky_.createPipelines(device, sceneLayout_, target);
     world_.createPipelines(device, sceneLayout_, waterLayout_, target);
     models_.createPipelines(device, modelLayout_, target);

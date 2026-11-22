@@ -170,6 +170,7 @@ XDG_DATA_HOME=/tmp/ed $B/best3dgame --szene Testkarte --frames 60 --novsync --ca
   (Zeilen "GPU je Abschnitt", "Frames,"). Zwischen Läufen die App beenden und ~30 s warten (Drosselung).
 - Testläufe übernehmen die gespeicherten Grafikstufen des Nutzers (settings.txt) – für Vergleiche Shaderdetail,
   Schatten und Renderauflösung immer ausdrücklich angeben (--shading, --shadows, --render-scale).
+  Weitere Schalter zum Messen: --prepass 0|1 (Tiefen-Vorabdurchgang der Bäume), --vrs 0|1, --hdr32 0|1, --mobile 0|1.
 - Optionslisten in Schleifen nicht als `$o` an das Spiel geben: das Bash-Werkzeug läuft unter zsh, dort wird nicht an
   Leerzeichen zerlegt ("--ssao 0" käme als ein unbekanntes Argument an) – solche Schleifen in `bash -c` schreiben.
 - **Gezielt testen nur reproduzierbar:** Soll etwas Bestimmtes geprüft werden (z. B. ein Grafikfehler an einer
@@ -351,8 +352,18 @@ src/renderer/  Renderer (2 Frames in Flight; aufgeteilt: Renderer.cpp Aufbau/Ein
                Daher: Gelände-Knoten ganz unter 30 m mit einer Shader-Variante ohne Gebirgs-Zweig
                (GraphicsPipelineDesc::shaderVariant = Spezialisierungskonstante 2, terrain.frag kTerrainZone); Kleinkram
                beim Hochladen nach 32-m-Zellen sortiert und je Durchgang nur die Zellen im Sichtkegel gezeichnet
-               (WorldRenderer::recordProps); mit Shaderdetail "einfach" Gelände-Stufen mit halber Reichweite
-               (kSimpleLodRange) und volle Baumstufe nur bis 28 m (kSimpleLodDistance).
+               (WorldRenderer::recordProps); mit Shaderdetail "einfach" volle Baumstufe nur bis 28 m
+               (kSimpleLodDistance).
+               Schlanker Ablauf für Handy-GPUs (Renderer::mobilePath, TargetFormat::mobile; nach der GPU – Adreno, Mali,
+               PowerVR –, am PC zum Testen mit --mobile 1; der PC-Ablauf bleibt unberührt): eigene Voreinstellung
+               einmalig (Game::chooseMobileGpuPreset, Marke "mobilepreset" in den Einstellungen: ohne
+               Umgebungsverdeckung und Lichtstrahlen, sonst wie integrierte GPUs, aber volle Auflösung); Szene in 32
+               statt 64 Bit (Renderer::kCompactHdrFormat, --hdr32; ohne Alpha, falls die GPU darin zeichnen kann);
+               Schattierung je 2x2 Pixel (VK_KHR_fragment_shading_rate je Pipeline, GraphicsPipelineDesc::
+               coarseShading, --vrs: Gelände, Kleinkram, Gras, Laub und Rinde nach dem Vorabdurchgang – Kanten und
+               Tiefe bleiben fein); Gelände-Stufen mit halber Reichweite (kMobileLodRange, terrain.vert
+               kTerrainVariant Bit 1); echte Bäume nur bis 70 m (kMobileFarStart, treefar.vert kTreeVariant);
+               Schattenkaskaden abwechselnd je Frame (nahe nur jedes zweite). Adreno 750, 3120 x 1440, Wald: 54 -> 19 ms.
                TerrainRenderer: CDLOD-Quadtree bis zum Horizont, Höhen liest terrain.vert aus zwei Storage-Buffern
                (Set 2, shaders/terrain.glsl), Morphen gegen Risse; Normale je Pixel aus Normalen-Gittern. Kontakt ohne
                Bildraum-Verfahren: Stammfuß-Raster (TerrainData::trunkCells, trunkFootOcclusion) und Grasmaske dunkeln nur das

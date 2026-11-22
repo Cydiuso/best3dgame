@@ -38,11 +38,11 @@ public:
     static constexpr float kLeafSize = 64.0f;  // m, kleinster Knoten (alle 2 m ein Punkt)
     static constexpr int   kLevels = 9;        // 64 m .. 16384 m
     static constexpr float kLodRange = 384.0f; // m, so weit reicht Stufe 0; jede Stufe doppelt so weit
-    // Shaderdetail "einfach": halbe Reichweite je Stufe = ein Viertel der Dreiecke (~470 000 -> ~120 000 im Tal).
-    // Das Gitter ist dann in jeder Entfernung doppelt so grob (2 m bis 192 m statt bis 384 m); Kämme ferner Berge
-    // werden etwas kantiger, die Schattierung bleibt je Pixel (Normalen-Gitter). Handy-GPUs verarbeiten jedes Dreieck
-    // zweimal – dort zählt die Menge mehr als am PC
-    static constexpr float kSimpleLodRange = 192.0f;
+    // Schlanker Ablauf für Handy-GPUs (TargetFormat::mobile): halbe Reichweite je Stufe = etwa halb so viele Dreiecke
+    // (~470 000 -> ~230 000 im Tal). Das Gitter ist dann in jeder Entfernung doppelt so grob (2 m bis 192 m statt bis
+    // 384 m); die Umrisse ferner Berge werden sichtbar einfacher, die Schattierung bleibt je Pixel (Normalen-Gitter).
+    // Handy-GPUs verarbeiten jedes Dreieck zweimal – dort zählt die Menge mehr als am PC, der sein feines Gitter behält
+    static constexpr float kMobileLodRange = 192.0f;
 
     void init(const VulkanContext& ctx); // Bodentexturen backen, Descriptor-Set-Layout (Set 2: Gitter, Texturen)
     void destroy(VkDevice device);
@@ -73,8 +73,8 @@ private:
 
     void  select(int level, int ix, int iz, const Vec3& camera, const Frustum* frustum, float maxDistance);
     float rangeOf(int level) const { return lodRange_ * (float)(1 << level); }
-    // Reichweite der feinsten Stufe (createPipelines): kLodRange, mit Shaderdetail "einfach" kSimpleLodRange –
-    // terrain.vert liest dieselbe Wahl aus kSimpleShading
+    // Reichweite der feinsten Stufe (createPipelines): kLodRange, im schlanken Ablauf für Handy-GPUs kMobileLodRange –
+    // terrain.vert liest dieselbe Wahl aus Bit 1 seiner Variante
     float lodRange_ = kLodRange;
     // Höhe min/max eines Knotens (aus der Pyramide)
     struct Range {

@@ -29,6 +29,12 @@ public:
     bool             rayQuerySupported() const { return rayQuery_; }
     // Grafik im Prozessor (teilt sich Speicher und Strom mit der CPU): das Spiel wählt dann sparsamere Stufen
     bool             integratedGpu() const { return integrated_; }
+    // Handy-GPU, die das Bild kachelweise rechnet (Qualcomm Adreno, ARM Mali, Imagination PowerVR): das Spiel wählt
+    // dort eigene Stufen (Game::chooseMobileGpuPreset) – jeder bildfüllende Durchgang und jedes Pixel kostet mehr
+    bool             mobileGpu() const { return mobile_; }
+    // VK_KHR_fragment_shading_rate (je Pipeline): der Fragment-Shader kann für 2x2 Pixel einmal laufen, während Kanten
+    // und Tiefe in voller Auflösung bleiben (GraphicsPipelineDesc::coarseShading)
+    bool             shadingRateSupported() const { return shadingRate_; }
     float           maxAnisotropy() const { return maxAnisotropy_; } // 1 = anisotrope Filterung nicht verfügbar
 
     // Speichertyp mit den gewünschten Eigenschaften (z. B. DEVICE_LOCAL) suchen
@@ -57,5 +63,7 @@ private:
     int                      validationErrors_ = 0;
     bool                     rayQuery_ = false;
     bool                     integrated_ = false;
+    bool                     mobile_ = false;
+    bool                     shadingRate_ = false;
     float                    maxAnisotropy_ = 1.0f;
 };

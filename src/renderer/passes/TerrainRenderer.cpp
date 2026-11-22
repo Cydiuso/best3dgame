@@ -109,7 +109,8 @@ void TerrainRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, 
         {.location = 0, .binding = 0, .format = VK_FORMAT_R32G32_SFLOAT, .offset = 0},
         {.location = 1, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = 0},
     };
-    lodRange_ = target.simpleShading ? kSimpleLodRange : kLodRange;
+    lodRange_ = target.mobile ? kMobileLodRange : kLodRange;
+    const int32_t mobileBit = target.mobile ? 2 : 0; // terrain.vert
     GraphicsPipelineDesc desc{
         .vertexSpirv = kVertSpv, // Schatten erst im Fragment-Shader
         .fragmentSpirv = shaderFor(target.shadows, kFragSpv, kFragSmSpv, kFragRtSpv),
@@ -118,9 +119,11 @@ void TerrainRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, 
         .vertexInput = {bindings, attributes},
         .depthTest = true,
         .depthWrite = true,
+        .coarseShading = true,
+        .shaderVariant = mobileBit,
     };
     pipeline_ = createGraphicsPipeline(device, desc);
-    desc.shaderVariant = 1; // kTerrainZone: Talstück
+    desc.shaderVariant = mobileBit | 1; // Bit 0 = kTerrainZone: Talstück
     valleyPipeline_ = createGraphicsPipeline(device, desc);
 }
 

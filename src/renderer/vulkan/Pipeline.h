@@ -39,6 +39,12 @@ struct TargetFormat {
     // Ausgeschnittenes (Laub) mit Tiefen-Vorabdurchgang zeichnen (GraphicsPipelineDesc::depthEqual, TreeRenderer).
     // Immer an, außer zum Messen (--prepass 0): Radeon 890M im Vollbild -2 ms, Adreno 750 Bäume 16 -> 7 ms
     bool                  depthPrepass = false;
+    // Grobe Schattierung erlaubt (Renderer: Einstellung an und VulkanContext::shadingRateSupported): Pipelines mit
+    // GraphicsPipelineDesc::coarseShading lassen den Fragment-Shader dann je 2x2 Pixel einmal laufen
+    bool                  coarseShading = false;
+    // Schlanker Ablauf für Handy-GPUs (Renderer::mobilePath): dort zählen Dreiecke doppelt, daher z. B. echte Bäume nur
+    // bis 70 m (TreeRenderer). Der PC-Ablauf bleibt davon unberührt
+    bool                  mobile = false;
 };
 
 struct GraphicsPipelineDesc {
@@ -55,6 +61,11 @@ struct GraphicsPipelineDesc {
     // die GPU verdeckte Pixel nicht vorab verwerfen (auf Handy-GPUs gar nicht)
     bool                      colorWrite = true;
     bool                      depthEqual = false;
+    // Fragment-Shader je 2x2 Pixel einmal (nur wenn target.coarseShading): Dreieckskanten und Tiefentest bleiben in
+    // voller Auflösung, nur Licht und Textur werden gröber gerechnet – auf dichten Handy-Displays kaum zu sehen. Für
+    // Flächen ohne discard (Gelände, Kleinkram) und für das Laub nach dem Tiefen-Vorabdurchgang (der hat die Umrisse
+    // schon in voller Auflösung festgelegt). Gras nur im schlanken Handy-Ablauf (ein Vorabdurchgang lohnte dort nicht)
+    bool                      coarseShading = false;
     bool                      alphaBlend = false;
     // Mit alphaBlend: Farbe ist schon mit Alpha multipliziert (Ziel = Farbe + Ziel * (1 - Alpha)). Erlaubt in einem
     // Draw abdeckende und leuchtende Teile: Alpha 0 addiert die Farbe nur noch (Glühen)
@@ -71,7 +82,7 @@ struct GraphicsPipelineDesc {
     // Rückseiten weglassen (Gegen den Uhrzeigersinn = Vorderseite). Standard aus: die meisten Meshes sind von beiden
     // Seiten zu sehen und drehen die Normale im Shader um. Mit Culling: Umrisslinien als "Inverted Hull" (toon.vert)
     VkCullModeFlags           cullMode = VK_CULL_MODE_NONE;
-    // Spezialisierungskonstante 2 des Fragment-Shaders (int): Variante desselben Shaders, bei der ganze Zweige beim
+    // Spezialisierungskonstante 2 von Vertex- und Fragment-Shader (int): Variante desselben Shaders, bei der ganze Zweige beim
     // Anlegen der Pipeline wegfallen (Gelände: kTerrainZone). Nötig, weil Handy-GPUs Verzweigungen je Pixel oft
     // "flach" rechnen – beide Seiten immer, auch die teure, die fast nie gilt
     int32_t                   shaderVariant = 0;

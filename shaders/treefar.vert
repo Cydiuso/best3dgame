@@ -21,7 +21,11 @@ layout(location = 7) out vec3 vTransmit;   // Gegenlicht durch die Krone (schon 
 layout(location = 8) out vec3 vFogColor;   // Dunst in Blickrichtung (fogColorToward)
 
 // Muss zu TreeRenderer::kFarStart/kMaxDistance bzw. (Shaderdetail "einfach") kSimpleFarStart/kSimpleMaxDistance passen
-const float kFarStart = kSimpleShading ? 120.0 : 300.0, kFarBand = 40.0, kFarEnd = 2600.0;
+// Variante (GraphicsPipelineDesc::shaderVariant): 1 = schlanker Ablauf für Handy-GPUs, Bild schon ab 70 m
+// (TreeRenderer::kMobileFarStart)
+layout(constant_id = 2) const int kTreeVariant = 0;
+const float kFarStart = kTreeVariant == 1 ? 70.0 : kSimpleShading ? 120.0 : 300.0;
+const float kFarBand = kTreeVariant == 1 ? 30.0 : 40.0, kFarEnd = 2600.0;
 
 const vec2 kCorners[6] = vec2[6](vec2(-1, 0), vec2(1, 0), vec2(1, 1), vec2(-1, 0), vec2(1, 1), vec2(-1, 1));
 

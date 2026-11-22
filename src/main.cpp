@@ -60,6 +60,10 @@
 //   --reflections 0|1|2   Wasserspiegelung für diesen Start: aus, einfach (nur Probe), hoch (SSR + Probe)
 //   --cloud-quality 0|1|2 Detailstufe der Wolken für diesen Start: niedrig, mittel, hoch
 //   --shafts 0|1|2        Lichtstrahlen für diesen Start: aus, einfach (Bildraum), hoch (+ volumetrisch)
+//   --mobile 0|1          schlanker Ablauf für Handy-GPUs aus/an (sonst nach GPU; am PC zum Testen: wählt dann auch
+//                         dessen Stufen, 32-Bit-Szene und grobe Schattierung)
+//   --hdr32 0|1           Szene in 64 bzw. 32 Bit je Pixel rechnen (sonst nach GPU: 32 auf Handy-GPUs)
+//   --vrs 0|1             Schattierung je 2x2 Pixel aus/an (sonst nach GPU: an auf Handy-GPUs, wenn sie es können)
 //   --prepass 0|1         Tiefen-Vorabdurchgang fürs Laub aus/an (zum Messen; sonst an)
 //   --shading 0|1         Shaderdetail für diesen Start: einfach (schwache GPUs, Handy), voll
 //   --skip A,B,...      diese Objektarten nicht zeichnen, um ihren Anteil an der GPU-Zeit zu messen: sky, trees,
@@ -251,6 +255,12 @@ int runGame(const std::vector<std::string>& args) {
             options.clouds = (float)atof(arg(++i));
         } else if (strcmp(a, "--shafts") == 0) {
             options.shafts = atoi(arg(++i));
+        } else if (strcmp(a, "--mobile") == 0) {
+            options.mobilePath = atoi(arg(++i));
+        } else if (strcmp(a, "--hdr32") == 0) {
+            options.compactHdr = atoi(arg(++i));
+        } else if (strcmp(a, "--vrs") == 0) {
+            options.coarse = atoi(arg(++i));
         } else if (strcmp(a, "--prepass") == 0) {
             options.prepass = atoi(arg(++i));
         } else if (strcmp(a, "--shading") == 0) {

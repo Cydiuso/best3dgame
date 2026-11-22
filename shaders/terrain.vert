@@ -15,7 +15,10 @@ layout(location = 0) out vec3 vWorld;
 layout(location = 1) out vec4 vColor; // r = Verdeckung unter Bäumen (1 = frei), g = Uferschlamm, ba = Grasmaske (world/Grass.h)
 
 const float kPatch = 32.0;
-const float kLodRange = kSimpleShading ? 192.0 : 384.0; // TerrainRenderer::kLodRange / kSimpleLodRange
+// Variante (GraphicsPipelineDesc::shaderVariant, wie terrain.frag): Bit 1 = schlanker Ablauf für Handy-GPUs, die Stufen
+// reichen halb so weit (TerrainRenderer::kLodRange / kMobileLodRange)
+layout(constant_id = 2) const int kTerrainVariant = 0;
+const float kLodRange = (kTerrainVariant & 2) != 0 ? 192.0 : 384.0;
 
 void main() {
     float size = inNode.z, level = inNode.w;

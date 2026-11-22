@@ -191,7 +191,7 @@ int Game::run(const GameOptions& options) {
                              .clouds = cloudQuality_, .shafts = shafts_, .bloom = bloom_,
                              .ambientOcclusion = ambientOcclusion_, .colorGrading = colorGrading_,
                              .renderScale = renderScale_, .simpleShading = simpleShading_,
-                             .depthPrepass = options.prepass,
+                             .mobilePath = options.mobilePath, .compactHdr = options.compactHdr, .coarseShading = options.coarse, .depthPrepass = options.prepass,
                              .vsync = options.vsync && vsync_});
     if (!options.drawSkip.empty()) renderer_.setDrawSkip(options.drawSkip);
     postView_ = std::clamp(options.postView, 0, 2);
@@ -216,6 +216,7 @@ int Game::run(const GameOptions& options) {
         renderer_.setSimpleShading(true);
         saveSettings();
     }
+    if (renderer_.mobilePath() && !mobilePresetSaved_) chooseMobileGpuPreset();
     renderer_.uploadModels(loadImportedModels()); // Modelle aus Blender (models/ neben dem Programm)
     // Hintergrund fürs Menü und lokales Spiel (--szene lädt gleich die Szene: das Tal wäre umsonst)
     if (options.sceneName.empty()) loadWorld(kLocalSeed, {}, options.testWorld);
@@ -2120,7 +2121,7 @@ void Game::loadSettings() {
         else if (line.starts_with("shading=")) {
             simpleShading_ = line.substr(8) == "0";
             shadingSaved_ = true;
-        }
+        } else if (line.starts_with("mobilepreset=")) mobilePresetSaved_ = true;
         else if (line.starts_with("reflections="))
             reflections_ = (Reflections)std::clamp(atoi(line.c_str() + 12), 0, 2);
         else if (line.starts_with("shafts="))
@@ -2161,7 +2162,7 @@ void Game::saveSettings() const {
     out << "server=" << addressInput_ << "\nname=" << nameInput_ << "\nid=" << playerKey_ << "\naa=" << msaa_
         << "\nshadows=" << shadowModeSetting(shadows_, shadowsLow_) << "\nreflections=" << (int)reflections_
         << "\ncloudquality=" << (int)cloudQuality_ << "\nshafts=" << (int)shafts_ << "\nrenderscale=" << renderScale_
-        << "\nshading=" << (simpleShading_ ? 0 : 1)
+        << "\nshading=" << (simpleShading_ ? 0 : 1) << (mobilePresetSaved_ ? "\nmobilepreset=1" : "")
         << "\nbloom=" << (bloom_ ? 1 : 0) << "\nssao=" << (ambientOcclusion_ ? 1 : 0)
         << "\ngrading=" << (colorGrading_ ? 1 : 0)
         << "\nrace=" << raceDef(race_).key
@@ -2305,6 +2306,41 @@ void Game::chooseIntegratedGpuPreset() {
         renderer_.setRenderScale(renderScale_);
     }
     logInfo("Integrierte GPU, erster Start: sparsame Grafikstufen gewählt (Optionen > Grafik)");
+    saveSettings();
+}
+
+void Game::chooseMobileGpuPreset() {
+    // Gemessen auf einer Adreno 750 (3120 x 1440): Umgebungsverdeckung ~5 ms, Lichtstrahlen ~2,5 ms je Frame – auf
+    // Handy-GPUs kostet jeder bildfüllende Durchgang das Laden und Speichern des ganzen Bildes. Was auf der
+    // Kommandozeile steht, bleibt.
+    if (options_.shadows < 0) {
+        shadowsLow_ = true;
+        renderer_.setLowShadowDetail(true);
+        shadows_ = renderer_.setShadowMode(ShadowMode::Map);
+    }
+    if (options_.reflections < 0) {
+        reflections_ = Reflections::Simple;
+        renderer_.setReflections(reflections_);
+    }
+    if (options_.cloudQuality < 0) {
+        cloudQuality_ = CloudQuality::Low;
+        renderer_.setCloudQuality(cloudQuality_);
+    }
+    if (options_.msaa <= 0) msaa_ = renderer_.setMsaaSamples(1);
+    if (options_.shading < 0) {
+        simpleShading_ = true;
+        renderer_.setSimpleShading(true);
+    }
+    if (options_.ssao < 0) {
+        ambientOcclusion_ = false;
+        renderer_.setAmbientOcclusion(false);
+    }
+    if (options_.shafts < 0) {
+        shafts_ = LightShafts::Off;
+        renderer_.setLightShafts(shafts_);
+    }
+    mobilePresetSaved_ = true;
+    logInfo("Handy-GPU: schlanke Grafikstufen gewählt (ohne Umgebungsverdeckung und Lichtstrahlen; Optionen > Grafik)");
     saveSettings();
 }
 

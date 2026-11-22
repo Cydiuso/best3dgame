@@ -60,7 +60,7 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
         .pData = specValues,
     };
     const VkSpecializationInfo vertexSpec{
-        .mapEntryCount = 1,
+        .mapEntryCount = 2, // 1 und 2
         .pMapEntries = &specEntries[1],
         .dataSize = sizeof specValues,
         .pData = specValues,
@@ -160,9 +160,18 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
         .depthAttachmentFormat = desc.target.depth,
     };
 
+    // Schattierungsrate 2x2 fest für diese Pipeline (keine Mischung mit Raten je Dreieck oder Bildbereich)
+    const VkPipelineFragmentShadingRateStateCreateInfoKHR shadingRate{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_FRAGMENT_SHADING_RATE_STATE_CREATE_INFO_KHR,
+        .pNext = &rendering,
+        .fragmentSize = {2, 2},
+        .combinerOps = {VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR, VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR},
+    };
+    const bool coarse = desc.coarseShading && desc.target.coarseShading;
+
     const VkGraphicsPipelineCreateInfo ci{
         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
-        .pNext = &rendering,
+        .pNext = coarse ? (const void*)&shadingRate : (const void*)&rendering,
         .stageCount = hasFragment ? 2u : 1u,
         .pStages = stages,
         .pVertexInputState = &vertexInput,

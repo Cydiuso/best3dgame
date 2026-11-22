@@ -37,7 +37,11 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
     const uint32_t frameStep = shadowFrame_++;
     const uint32_t farCascades = shadowMaps_.lowDetail() ? (frameStep % 4 < 3 ? 0b0010u << (frameStep % 4) : 0u)
                                                          : (frameStep % 2 == 0 ? 0b0010u : 0b1100u);
-    const uint32_t redraw = shadowMapsFresh_ ? 0b1111u : (0b0001u | farCascades);
+    // Schlanker Ablauf (Handy): auch die nahe Kaskade nur jedes zweite Frame, in den Frames dazwischen eine der
+    // fernen reihum – halbiert die Geometrie der Schattenkarten je Frame; Schatten bewegter Figuren folgen dann mit
+    // 30 statt 60 Bildern je Sekunde
+    const uint32_t mobileCascades = frameStep % 2 == 0 ? 0b0001u : 0b0010u << (frameStep / 2 % 3);
+    const uint32_t redraw = shadowMapsFresh_ ? 0b1111u : mobilePath_ ? mobileCascades : (0b0001u | farCascades);
     shadowMapsFresh_ = false;
     shadowMaps_.update(frameIndex_, frame.camera, sceneAspect(), frame.environment.sunDirection, redraw);
 

@@ -165,10 +165,12 @@ float grassContact(vec3 p, float dist) {
     return min(textureLod(uGrassContact, uv, 0.0).r, 1.0) * (1.0 - smoothstep(11.0, 15.0, dist));
 }
 
-// Variante des Shaders (GraphicsPipelineDesc::shaderVariant): 1 = Talstück – der Geländeknoten liegt ganz unter 30 m
+// Variante des Shaders (GraphicsPipelineDesc::shaderVariant), Bit 0 = Talstück: der Geländeknoten liegt ganz unter 30 m
 // (TerrainRenderer::kValleyTop), der Zweig für die Berge fällt beim Anlegen der Pipeline weg. Je Pixel entschieden
-// rechneten ihn Handy-GPUs immer mit (Verzweigungen werden dort oft "flach": beide Seiten, dann auswählen)
-layout(constant_id = 2) const int kTerrainZone = 0;
+// rechneten ihn Handy-GPUs immer mit (Verzweigungen werden dort oft "flach": beide Seiten, dann auswählen).
+// (Bit 1 liest terrain.vert: gröberes Gitter im schlanken Ablauf für Handy-GPUs)
+layout(constant_id = 2) const int kTerrainVariant = 0;
+const int kTerrainZone = kTerrainVariant & 1;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shaderdetail "einfach" (kSimpleShading: Handys, schwache GPUs)

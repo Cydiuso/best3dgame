@@ -51,6 +51,9 @@ void GrassRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
         .vertexInput = {kBindings, kAttributes},
         .depthTest = true,
         .depthWrite = true,
+        // Im schlanken Ablauf für Handy-GPUs auch das Gras je 2x2 Pixel: die Halmkanten werden dabei 2 Pixel grob
+        // (das Ausschneiden läuft mit), auf dichten Handy-Displays kaum zu sehen – am PC bleibt das Gras fein
+        .coarseShading = target.mobile,
         .alphaToCoverage = true,
     });
 }

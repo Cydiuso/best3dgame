@@ -205,6 +205,7 @@ void VulkanContext::pickPhysicalDevice() {
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(gpu_, &props);
     integrated_ = props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
+    mobile_ = props.vendorID == 0x5143 || props.vendorID == 0x13B5 || props.vendorID == 0x1010; // Qualcomm, ARM, ImgTec
     // Anisotrope Filterung (Bodentexturen schräg gesehen scharf statt verwaschen) – fast überall vorhanden, optional
     VkPhysicalDeviceFeatures baseFeatures;
     vkGetPhysicalDeviceFeatures(gpu_, &baseFeatures);
@@ -228,8 +229,16 @@ void VulkanContext::pickPhysicalDevice() {
         vkGetPhysicalDeviceFeatures2(gpu_, &f2);
         rayQuery_ = rq.rayQuery && as.accelerationStructure && f12.bufferDeviceAddress;
     }
-    logInfo("GPU: {}{}{}", props.deviceName, integrated_ ? " (integriert)" : "",
-            rayQuery_ ? " (Raytracing verfuegbar)" : "");
+    // Schattierungsrate je Pipeline ist optional
+    if (has(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME)) {
+        VkPhysicalDeviceFragmentShadingRateFeaturesKHR fsr{
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
+        VkPhysicalDeviceFeatures2 f2{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &fsr};
+        vkGetPhysicalDeviceFeatures2(gpu_, &f2);
+        shadingRate_ = fsr.pipelineFragmentShadingRate;
+    }
+    logInfo("GPU: {}{}{}{}{}", props.deviceName, integrated_ ? " (integriert)" : "", mobile_ ? " (Handy-GPU)" : "",
+            rayQuery_ ? " (Raytracing verfuegbar)" : "", shadingRate_ ? " (Schattierungsrate waehlbar)" : "");
 }
 
 void VulkanContext::createDevice() {
@@ -264,13 +273,20 @@ void VulkanContext::createDevice() {
         .dynamicRendering = VK_TRUE,
     };
 
+    VkPhysicalDeviceFragmentShadingRateFeaturesKHR fsr{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR,
+        .pNext = &f13,
+        .pipelineFragmentShadingRate = VK_TRUE,
+    };
+
     std::vector<const char*> exts = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    if (shadingRate_) exts.push_back(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME);
     if (rayQuery_)
         exts.insert(exts.end(), {VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, VK_KHR_RAY_QUERY_EXTENSION_NAME,
                                  VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME});
     VkPhysicalDeviceFeatures2 features{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
-        .pNext = &f13,
+        .pNext = shadingRate_ ? (void*)&fsr : (void*)&f13,
         .features = {.samplerAnisotropy = maxAnisotropy_ > 1.0f ? VK_TRUE : VK_FALSE, .shaderClipDistance = VK_TRUE},
     };
     const VkDeviceCreateInfo ci{
