@@ -48,6 +48,7 @@ function previewCommand(form) {
         for (const s of kWorldSettings)
             if (!s.defense || isDefense(form.settings)) args.push(`--${s.key}`, settingOf(form, s));
     }
+    if (form.newWorld && isDefense(form.settings) && (form.project ?? '').trim()) args.push('--projekt', form.project.trim());
     if (form.name.trim()) args.push('--name', form.name.trim());
     if (form.ki) args.push('--ki');
     return args.map((a) => (/[\s"]/.test(String(a)) ? `"${a}"` : a)).join(' ');
@@ -159,6 +160,17 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                                     onChange={(e) => update({ seed: e.target.value })}
                                 />
                             </label>
+                            {isDefense(form.settings) && (
+                                <label className="field">
+                                    <span>Projekt (Regeln aus dem Editor)</span>
+                                    <input
+                                        value={form.project ?? ''}
+                                        maxLength={32}
+                                        placeholder="leer = Verteidigung (Beispiel)"
+                                        onChange={(e) => update({ project: e.target.value })}
+                                    />
+                                </label>
+                            )}
                         </div>
                         <div className="field">
                             <span>Spielmodus</span>

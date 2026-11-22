@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "logic/Project.h"
 #include "world/DayCycle.h"
 #include "ui/CharacterScreen.h"
 #include "rules/Combat.h"
@@ -98,6 +99,7 @@ struct GameOptions {
     bool        walk = false;       // --walk: stur geradeaus laufen (Kollisionstests)
     bool        fly = false;        // --fly: schwebend beginnen (F4)
     bool        defense = false;    // --verteidigung: neue Welten im Spielmodus Verteidigung
+    std::string project;            // --projekt NAME: neue Welten mit diesem Projekt (logic/Project.h) statt des Beispiels
     bool        ready = false;      // --ready: in der Verteidigung gleich "bereit" stimmen
     bool        rest = false;       // --rest: ins eigene Bett legen, sobald es in Reichweite ist (Tests)
     std::vector<int> debugDefense;  // --debug-defense N[,N...]: diese Debug-Befehle der Reihe nach an den Server
@@ -387,6 +389,12 @@ private:
     HostedServer           host_;      // läuft nur, solange dieser Spieler hostet
     bool                   hostSolo_ = false; // host_ ist das Einzelspiel einer Verteidigungswelt
     DefenseView            defense_;   // Verteidigung: Partie und Gegner vom Server
+    // Gegnerarten aus den Vorlagen des Projekts (logic/Project.h; Index = MonsterKind). Vorerst liest der Client das
+    // Projekt selbst von der Platte – beim Hosten und im Einzelspiel dasselbe wie der Server
+    std::vector<MonsterDef> monsterDefs_{MonsterDef{}};
+    const MonsterDef& monsterDefOf(MonsterKind kind) const {
+        return monsterDefs_[std::min((size_t)kind, monsterDefs_.size() - 1)];
+    }
     std::vector<ResourceNode> resources_; // Verteidigung: Sammelstellen (aus der Welt, wie beim Server)
     ResourceField          resourceField_; // ... und welche gerade genommen sind (vom Server)
     int                    swingResource_ = -1; // Sammelstelle, gegen die der laufende Hieb geht
@@ -561,6 +569,9 @@ private:
     std::string         newWorldName_;
     std::string         newWorldSeed_; // leer = zufällig
     WorldSettings       newWorldSettings_;
+    // Projekt für neue Welten (logic/Project.h; --projekt bzw. Auswahl unter "Neue Welt"), leer = das Beispiel
+    std::string              newWorldProject_;
+    std::vector<std::string> projectChoices_;
     // Spielstand der lokalen Welt (nur Einzelspieler in einer gespeicherten Welt; sperrt sie für Server)
     std::unique_ptr<WorldStore> localStore_;
     double              localEarlierPlay_ = 0;  // s Spielzeit aus früheren Sitzungen

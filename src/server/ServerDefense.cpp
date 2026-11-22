@@ -1,5 +1,7 @@
-// Spielmodus Verteidigung auf dem Server (docs/KONZEPT.md, Regeln in rules/Defense.h): Phasen und Abstimmung, Wellen
-// aus dem Gegnerdorf, Gegner-KI und Kampf gegen Spieler und Nexus. Teil der Klasse Server (Server.h).
+// Bausteine des Spielmodus Verteidigung auf dem Server (docs/KONZEPT.md, Regeln in rules/Defense.h): Abstimmung, Gegner
+// aus dem Gegnerdorf mit KI und Kampf gegen Spieler und Nexus, Betten, Bauen, Sammeln. Teil der Klasse Server (Server.h).
+// Den Ablauf der Partie (Phasen, Runden, Wellen, Belohnung, Sieg und Niederlage) bestimmt der Graph des Projekts
+// (ServerLogic.cpp): hier werden nur die Ereignisse gemeldet (fireLogic).
 #include "server/Server.h"
 
 #include <algorithm>
@@ -8,7 +10,6 @@
 #include "server/ServerLog.h"
 
 namespace {
-constexpr float kSpawnInterval = 1.5f;  // s zwischen zwei Gegnern aus dem Dorf
 constexpr int   kDefenseInterval = 30;  // Ticks zwischen zwei DefenseMsg ohne Änderung (2/s)
 constexpr float kHitTolerance = 1.5f;   // m mehr Reichweite als beim Client (wie bei Angriffen auf Spieler)
 } // namespace
@@ -85,7 +86,7 @@ void Server::wakeUp(Client& client) {
 }
 
 void Server::handleMoveNexus(Client& client, float x, float z) {
-    if (defense_.phase != DefensePhase::Setup || nexusMoved_ || client.life.health <= 0) return;
+    if (!nexusAllowed_ || nexusMoved_ || client.life.health <= 0) return; // die Logik erlaubt es (Knoten "Nexus versetzbar")
     if (std::hypot(x - client.state.feet.x, z - client.state.feet.z) > 8.0f) return;
     if (!nexusSpotProblem(world_, x, z, bedViews()).empty()) return;
     defense_.nexusX = x;
@@ -270,6 +271,7 @@ void Server::sendResources(double now) {
 }
 
 void Server::loadDefense() {
+    loadProject();
     resources_ = generateResources(world_);
     resourceField_.reset(resources_.size());
     const double now = nowSeconds();
@@ -277,38 +279,70 @@ void Server::loadDefense() {
     serverLog("Verteidigung: {} Sammelstellen", resources_.size());
     pieces_ = store_.loadBuildings();
     nextPieceId_ = (uint16_t)(pieces_.size() + 1);
-    buildingsChanged();
-    if (!pieces_.empty()) serverLog("Verteidigung: {} Bauteile geladen", pieces_.size());
     const DefenseRecord record = store_.loadDefense();
     beds_.clear();
     for (const DefenseRecord::Bed& b : record.beds) beds_[b.key] = {b.x, b.z, b.yaw};
     bedsChanged();
     defense_ = DefenseState{};
-    defense_.rounds = (uint8_t)roundCount(world_.settings());
-    defense_.phase = record.phase;
-    defense_.round = (uint8_t)std::clamp(record.round, 1, (int)defense_.rounds);
-    defense_.nexusHealth = (uint16_t)std::clamp(record.nexusHealth, 0, kNexusHealth);
     const Vec3 nexus = record.hasNexus ? Vec3{record.nexusX, 0, record.nexusZ} : defaultNexus(world_);
     defense_.nexusX = nexus.x;
     defense_.nexusZ = nexus.z;
     nexusMoved_ = record.nexusMoved;
-    defense_.nexusMovable = defense_.phase == DefensePhase::Setup && !nexusMoved_;
-    defense_.secondsLeft = defense_.phase == DefensePhase::Prepare ? prepareSeconds(world_.settings()) : -1.0f;
+    buildingsChanged(); // braucht den Nexus (Wegfindung)
+    if (!pieces_.empty()) serverLog("Verteidigung: {} Bauteile geladen", pieces_.size());
+    if (!record.exists) {
+        // Neue Welt: die Regel "Neue Partie beginnt" setzt Startwerte und erste Phase
+        logic_.resetVariables();
+        fireLogic(LogicEvent::MatchStart);
+        runLogic(now);
+    } else {
+        // Gespeicherte Partie: Variablen, Nexus und die Phase, in der es weitergeht (ohne "Phase beginnt")
+        const std::vector<ModePhase>& phases = project_.mode.phases;
+        for (const LogicProgram::Variable& v : logic_.program().variables) {
+            const auto it = std::ranges::find_if(record.variables, [&](const auto& saved) { return saved.first == v.name; });
+            if (it != record.variables.end()) {
+                if (v.saved) logic_.setValue(v, it->second);
+            } else if (v.show == LogicVariable::Show::Round) { // Spielstand von früher: nur die Anzeige stand darin
+                logic_.setValue(v, record.round);
+            } else if (v.show == LogicVariable::Show::Rounds) {
+                logic_.setValue(v, record.rounds > 0 ? record.rounds : roundCount(world_.settings()));
+            }
+        }
+        defense_.nexusHealth = (uint16_t)std::clamp(record.nexusHealth, 0, kNexusHealth);
+        nexusAllowed_ = record.nexusAllowed >= 0 ? record.nexusAllowed != 0 : record.phase == DefensePhase::Setup;
+        defense_.nexusMovable = nexusAllowed_ && !nexusMoved_;
+        auto named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.name == record.phaseName; });
+        if (named == phases.end()) named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.kind == record.phase; });
+        const int phase = named == phases.end() ? 0 : (int)(named - phases.begin());
+        const float seconds = record.phaseSeconds != DefenseRecord::kSecondsUnknown ? record.phaseSeconds
+                              : record.phase == DefensePhase::Prepare             ? prepareSeconds(world_.settings())
+                                                                                   : -1.0f;
+        enterPhase(phase, seconds, false);
+        syncShownVariables();
+    }
     defenseDirty_ = true;
-    serverLog("Verteidigung: {}, Runde {} von {}, Nexus bei ({:.0f}, {:.0f}) mit {} Leben", defensePhaseName(defense_.phase),
-              defense_.round, defense_.rounds, defense_.nexusX, defense_.nexusZ, defense_.nexusHealth);
+    serverLog("Verteidigung: {}, Runde {} von {}, Nexus bei ({:.0f}, {:.0f}) mit {} Leben",
+              project_.mode.phases[(size_t)phaseIndex_].name, defense_.round, defense_.rounds, defense_.nexusX,
+              defense_.nexusZ, defense_.nexusHealth);
 }
 
 void Server::saveDefense() {
+    const ModePhase& resume = project_.mode.phases[(size_t)resumePhase_];
     DefenseRecord record{
-        .phase = defense_.phase,
+        .phase = resume.kind,
+        .phaseName = resume.name,
+        .phaseSeconds = resumeSeconds_,
         .round = defense_.round,
+        .rounds = defense_.rounds,
+        .nexusAllowed = nexusAllowed_ ? 1 : 0,
         .nexusHealth = defense_.nexusHealth,
         .hasNexus = true,
         .nexusX = defense_.nexusX,
         .nexusZ = defense_.nexusZ,
         .nexusMoved = nexusMoved_,
     };
+    for (const LogicProgram::Variable& v : logic_.program().variables)
+        if (v.saved) record.variables.emplace_back(v.name, logic_.value(v));
     for (const auto& [key, bed] : beds_) record.beds.push_back({key, bed.x, bed.z, bed.yaw});
     std::string error;
     if (!store_.saveDefense(record, error)) serverLog("FEHLER beim Speichern der Verteidigung: {}", error);
@@ -318,27 +352,19 @@ void Server::saveDefense() {
 }
 
 void Server::resetDefense(double now) {
+    // Alles auf Anfang; die Regel "Neue Partie beginnt" des Projekts setzt Startwerte und erste Phase
     monsters_.clear();
     monstersToSpawn_ = 0;
-    defense_.phase = DefensePhase::Setup;
-    defense_.round = 1;
-    defense_.secondsLeft = -1;
-    defense_.nexusHealth = kNexusHealth;
+    waveActive_ = false;
     defense_.enemiesLeft = 0;
-    defense_.nexusMovable = !nexusMoved_;
-    ++defense_.changes;
-    for (Client& c : clients_) {
-        c.ready = false;
-        if (c.active && !c.npc) {
-            c.life.health = maxHealth(c.inventory.equipment());
-            c.state = bedSpawn(c);
-            ++c.life.lives; // Sprung zum Nexus (nicht interpolieren)
-        }
-    }
+    timers_.clear();
+    logicQueue_.clear();
+    logic_.resetVariables();
+    fireLogic(LogicEvent::MatchStart);
+    runLogic(now);
     defenseDirty_ = true;
     saveDefense();
     serverLog("Verteidigung: neue Partie, {} Runden", defense_.rounds);
-    (void)now;
 }
 
 int Server::readyCount() const {
@@ -356,13 +382,8 @@ void Server::handleVote(Client& client, bool ready) {
 
 void Server::handleDebugDefense(Client& client, int what, double now) {
     if (what == 1) { // nächste Phase sofort
-        serverLog("{} beendet die Phase ({})", client.name, defensePhaseName(defense_.phase));
-        if (defense_.phase == DefensePhase::Setup || defense_.phase == DefensePhase::Prepare) {
-            beginAttack(now);
-            nextSpawnAt_ = now; // Tests: gleich der erste
-        } else if (defense_.phase == DefensePhase::Attack) {
-            endAttack(now);
-        }
+        serverLog("{} beendet die Phase ({})", client.name, project_.mode.phases[(size_t)phaseIndex_].name);
+        skipPhase(now);
     } else if (what == 2 && defense_.phase == DefensePhase::Attack) { // alle Gegner besiegen
         serverLog("{} besiegt alle Gegner (Debug)", client.name);
         for (Monster& m : monsters_)
@@ -419,62 +440,6 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
     }
 }
 
-void Server::beginAttack(double now) {
-    wave_ = waveFor(world_.settings(), defense_.round, std::max(1, activeCount()));
-    monstersToSpawn_ = wave_.count;
-    nextSpawnAt_ = now + 1.0;
-    const Vec3 village = villageFor(world_, store_.seed(), defense_.round);
-    defense_.villageX = village.x;
-    defense_.villageZ = village.z;
-    defense_.phase = DefensePhase::Attack;
-    defense_.secondsLeft = kAttackSeconds;
-    defense_.enemiesLeft = (uint8_t)std::min(wave_.count, 255);
-    defense_.nexusMovable = false;
-    ++defense_.changes;
-    // Zu Beginn jeder Runde stehen alle an ihren Betten (Lebende; Tote wachen dort ohnehin auf)
-    for (Client& c : clients_) {
-        c.ready = false;
-        if (!c.active || c.npc || !c.life.alive()) continue;
-        c.state = bedSpawn(c);
-        ++c.life.lives; // Sprung (nicht interpolieren)
-    }
-    defenseDirty_ = true;
-    serverLog("Runde {} von {}: {} Waldwesen ziehen aus dem Dorf bei ({:.0f}, {:.0f}) zum Nexus (Leben {}, Schaden {})",
-              defense_.round, defense_.rounds, wave_.count, village.x, village.z, wave_.health, wave_.damage);
-}
-
-void Server::endAttack(double now) {
-    const int remaining = (int)std::ranges::count_if(monsters_, [](const Monster& m) { return m.life.alive(); }) +
-                          monstersToSpawn_;
-    monsters_.clear(); // übrige verschwinden (ohne Gold)
-    monstersToSpawn_ = 0;
-    defense_.enemiesLeft = 0;
-    // Alle Spieler voll geheilt (Tote stehen gleich wieder am Nexus auf)
-    for (Client& c : clients_) {
-        if (!c.active || c.npc) continue;
-        if (!c.life.alive()) {
-            c.state = bedSpawn(c);
-            respawn(c.life, maxHealth(c.inventory.equipment()), now);
-        }
-        c.life.health = maxHealth(c.inventory.equipment());
-        c.ready = false;
-    }
-    if (defense_.round >= defense_.rounds) {
-        defense_.phase = DefensePhase::Won;
-        defense_.secondsLeft = -1;
-        serverLog("Alle {} Runden überstanden - die Partie ist gewonnen!", defense_.rounds);
-    } else {
-        serverLog("Runde {} überstanden{}", defense_.round,
-                  remaining > 0 ? std::format(" (Zeit um, {} Gegner ziehen ab)", remaining) : std::string());
-        ++defense_.round;
-        defense_.phase = DefensePhase::Prepare;
-        defense_.secondsLeft = prepareSeconds(world_.settings());
-    }
-    ++defense_.changes;
-    defenseDirty_ = true;
-    saveDefense();
-}
-
 void Server::spawnMonster(double now) {
     const float angle = rng_.range(0.0f, 2.0f * kPi), radius = rng_.range(0.0f, 7.0f);
     spawnMonsterAt(defense_.villageX + std::sin(angle) * radius, defense_.villageZ - std::cos(angle) * radius, now);
@@ -486,7 +451,7 @@ void Server::spawnMonsterAt(float x, float z, double now) {
     Monster m;
     m.id = nextMonsterId_++;
     if (nextMonsterId_ == 0) nextMonsterId_ = 1;
-    m.kind = MonsterKind::Treant;
+    m.kind = (MonsterKind)wave_.kind;
     const float toNexus = std::atan2(defense_.nexusX - p.x, -(defense_.nexusZ - p.z));
     m.state = spawnPlayerState(world_, p.x, p.z, toNexus);
     m.maxHealth = wave_.health;
@@ -504,7 +469,7 @@ void Server::handleHitMonster(Client& client, int id, double now) {
     auto it = std::ranges::find_if(monsters_, [&](const Monster& m) { return m.id == id; });
     if (it == monsters_.end() || !it->life.alive()) return;
     Monster& m = *it;
-    if (!inAttackRange(client.state.feet, m.state.feet, kHitTolerance + monsterDef(m.kind).radius)) return;
+    if (!inAttackRange(client.state.feet, m.state.feet, kHitTolerance + defOf(m).radius)) return;
     if (attackBlocked(boxes_, client.state.feet, m.state.feet)) return; // nicht durch Wände
     if (client.swingCredit < 1.0f) return;
     client.swingCredit -= 1.0f;
@@ -515,12 +480,10 @@ void Server::handleHitMonster(Client& client, int id, double now) {
     m.knock = knockbackFrom(client.state.feet, m.state.feet);
     if (m.life.alive()) return;
     m.removeAt = now + kCorpseSeconds;
-    const int gold = addItem(client.inventory, kItemGold, wave_.gold);
-    if (gold > 0) {
-        ++client.inventoryRevision;
-        ++client.inventoryGrants;
-    }
-    serverLog("{} hat ein {} besiegt (+{} Gold)", client.name, monsterDef(m.kind).name, gold);
+    serverLog("{} hat ein {} besiegt", client.name, defOf(m).name);
+    // Belohnung und alles Weitere regelt der Graph (Ereignis "Gegner wurde besiegt")
+    fireLogic(LogicEvent::EnemyDefeated, {(double)m.id, (double)(&client - clients_.data()), (double)m.kind});
+    runLogic(now);
 }
 
 bool Server::nearBox(const Vec3& p, float distance) const {
@@ -566,14 +529,14 @@ void Server::updateMonsters(double now) {
     if (monstersToSpawn_ > 0 && now >= nextSpawnAt_ && alive < kMaxMonsters) {
         spawnMonster(now);
         --monstersToSpawn_;
-        nextSpawnAt_ = now + kSpawnInterval;
+        nextSpawnAt_ = now + wave_.interval;
     }
 
     const Vec3 nexus{defense_.nexusX, world_.terrain().heightAt(defense_.nexusX, defense_.nexusZ), defense_.nexusZ};
     std::vector<Vec3> others, crowd;
     for (Monster& m : monsters_) {
         if (!m.life.alive()) continue;
-        const MonsterDef& def = monsterDef(m.kind);
+        const MonsterDef& def = defOf(m);
         // Ziele: Spieler in der Nähe (eine Bedrohung), sonst der Nexus
         std::vector<NpcTarget> enemies;
         for (size_t i = 0; i < clients_.size(); ++i) {
@@ -666,7 +629,7 @@ void Server::updateMonsters(double now) {
         };
         if (m.strikeIn >= 0) {
             m.strikeIn -= kTickDt;
-            if (m.strikeIn < 0 && finishStrike(m, now)) return; // Nexus gefallen
+            if (m.strikeIn < 0) finishStrike(m, now);
         } else if (action.attackTarget >= 0) {
             beginStrike(action.attackTarget, 0, false);
         } else if (pieceTarget != 0 && m.brain.swingCooldown <= 0) {
@@ -687,9 +650,9 @@ void Server::updateMonsters(double now) {
 
 // Ende des Ausholens: die Hand ist vorn. Ein Spieler wird nur getroffen, wenn er noch in Reichweite und in der Richtung
 // des Hiebs steht (zurücktreten oder zur Seite springen weicht aus); Bauteile und Nexus bewegen sich nicht
-bool Server::finishStrike(Monster& m, double now) {
+void Server::finishStrike(Monster& m, double now) {
     m.strikeIn = -1;
-    const MonsterDef& def = monsterDef(m.kind);
+    const MonsterDef& def = defOf(m);
     if (m.strikePlayer >= 0) {
         m.missed = true; // bis ein Treffer feststeht
         Client& target = clients_[(size_t)m.strikePlayer];
@@ -705,54 +668,45 @@ bool Server::finishStrike(Monster& m, double now) {
             if (applyHit(target.life, damageAfterArmor(m.damage, armor), kMonsterAttacker, now)) {
                 target.life.respawnAt = now + kDefenseRespawnSeconds;
                 serverLog("{} wurde von einem {} besiegt", target.name, def.name);
+                fireLogic(LogicEvent::PlayerDefeated, {(double)m.strikePlayer});
             }
         }
     } else if (m.strikePiece != 0) {
         // Bauteil (Holz und Stein halten mehr aus als Spieler: anderthalbfacher Schaden je Hieb)
         if (hitPiece(m.strikePiece, m.damage + m.damage / 2)) m.stuckFor = 0;
-    } else if (m.strikeNexus) {
+    } else if (m.strikeNexus && defense_.nexusHealth > 0) {
+        // Was daraus folgt (Niederlage), regelt der Graph – erst nach der Schleife über die Gegner (runLogic)
         defense_.nexusHealth = (uint16_t)std::max(0, (int)defense_.nexusHealth - m.nexusDamage);
         defenseDirty_ = true;
-        if (defense_.nexusHealth == 0) {
-            defense_.phase = DefensePhase::Lost;
-            defense_.secondsLeft = -1;
-            ++defense_.changes;
-            monsters_.clear();
-            monstersToSpawn_ = 0;
-            defense_.enemiesLeft = 0;
-            serverLog("Der Nexus ist gefallen - die Partie ist verloren (Runde {} von {})", defense_.round,
-                      defense_.rounds);
-            saveDefense();
-            return true;
-        }
+        fireLogic(LogicEvent::NexusHit, {(double)defense_.nexusHealth});
+        if (defense_.nexusHealth == 0) fireLogic(LogicEvent::NexusDestroyed);
     }
-    return false;
 }
 
 void Server::updateDefense(double now) {
     if (activeCount() == 0) return; // niemand da: die Partie ruht (Gegner greifen keinen leeren Nexus an)
     defense_.voters = (uint8_t)activeCount();
     defense_.ready = (uint8_t)readyCount();
-    switch (defense_.phase) {
-    case DefensePhase::Setup:
-    case DefensePhase::Prepare:
-        if (defense_.secondsLeft >= 0) defense_.secondsLeft = std::max(0.0f, defense_.secondsLeft - kTickDt);
-        // Alle bereit (und überhaupt jemand da) oder Zeit um: Angriff
-        if ((defense_.voters > 0 && defense_.ready >= defense_.voters) ||
-            (defense_.phase == DefensePhase::Prepare && defense_.secondsLeft == 0))
-            beginAttack(now);
-        else if (!monsters_.empty()) updateMonsters(now); // von der KI gerufene Gegner (Chat "/ki") laufen auch jetzt
-        break;
-    case DefensePhase::Attack:
-        defense_.secondsLeft = std::max(0.0f, defense_.secondsLeft - kTickDt);
-        updateMonsters(now);
-        if (defense_.phase != DefensePhase::Attack) break; // Nexus gefallen
-        if ((monstersToSpawn_ == 0 && defense_.enemiesLeft == 0) || defense_.secondsLeft == 0) endAttack(now);
-        break;
-    case DefensePhase::Won:
-    case DefensePhase::Lost:
-        break;
+    // Hier entscheidet nichts mehr selbst: die Bausteine melden, was passiert ist, die Regeln des Projekts folgen
+    // daraus (ServerLogic.cpp). Je Tick kostet das ein paar Vergleiche, Logik läuft nur bei einem Ereignis.
+    const bool voting = defense_.phase == DefensePhase::Setup || defense_.phase == DefensePhase::Prepare;
+    const bool allReady = voting && defense_.voters > 0 && defense_.ready >= defense_.voters;
+    if (allReady && !allReady_) fireLogic(LogicEvent::AllReady);
+    allReady_ = allReady;
+    if (defense_.secondsLeft > 0) defense_.secondsLeft = std::max(0.0f, defense_.secondsLeft - kTickDt);
+    if (defense_.secondsLeft == 0 && !timeUpFired_) {
+        timeUpFired_ = true;
+        fireLogic(LogicEvent::PhaseTimeUp, {(double)phaseIndex_});
     }
+    if (!timers_.empty()) updateLogicTimers(now);
+    runLogic(now);
+    // Gegner einer Welle und von der KI gerufene (Chat "/ki") laufen in jeder Phase
+    if (!monsters_.empty() || monstersToSpawn_ > 0) updateMonsters(now);
+    if (waveActive_ && monstersToSpawn_ == 0 && defense_.enemiesLeft == 0) {
+        waveActive_ = false;
+        fireLogic(LogicEvent::WaveDefeated);
+    }
+    runLogic(now);
     if (tick_ % kTickRate == 0 && resourceField_.update(now)) resourcesDirty_ = true; // Nachwachsen
     if (resourcesDirty_ || tick_ % kTickRate == kTickRate / 3) sendResources(now);
     if (buildingsDirty_ || tick_ % (2 * kTickRate) == kTickRate / 2) sendBuildings();

@@ -46,6 +46,8 @@
 //   --stop-npcs           Debug-Schalter "NPC anhalten" zu Beginn einschalten (Standard, z. B. falls online aus)
 //   --run-npcs            NPC zu Beginn laufen lassen (sonst steht er still; wie F9)
 //   --walk                stur geradeaus laufen (Tests der Kollision)
+//   --projekt NAME        neue Welten bekommen dieses Projekt (Spielmodus als Graph, Vorlagen; Editor "Logik") statt
+//                         des eingebauten Beispiels "Verteidigung"
 //   --verteidigung        neue Welten (--world, --host) im Spielmodus Verteidigung anlegen; --ready stimmt sofort
 //                         "bereit" (Tests: der Angriff beginnt gleich), --debug-defense N schickt einmal den Debug-
 //                         Befehl N (1 Phase weiter, 2 alle Gegner besiegen, 3 Partie neu); --gather hebt alle
@@ -201,6 +203,8 @@ int runGame(const std::vector<std::string>& args) {
             options.grass = false;
         } else if (strcmp(a, "--walk") == 0) {
             options.walk = true;
+        } else if (strcmp(a, "--projekt") == 0) {
+            options.project = arg(++i);
         } else if (strcmp(a, "--verteidigung") == 0) {
             options.defense = true;
         } else if (strcmp(a, "--ready") == 0) {

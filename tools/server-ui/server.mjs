@@ -363,6 +363,13 @@ async function buildLaunch(input, binary) {
     const worldArg = options.worlds ? path.join(dir, worldName) : worldName;
     const args = ['--world', worldArg, '--port', String(port), '--max-players', String(maxPlayers)];
     if (seed !== null) args.push('--seed', String(seed), ...settingArgs);
+    // Projekt mit den Regeln der Partie (Editor, Bereich "Logik"): nur für neue Welten, leer = das Beispiel
+    const project = String(input.project ?? '').trim();
+    if (project && seed !== null) {
+        if (Buffer.byteLength(project, 'utf8') > 32 || /[\x00-\x1f\x7f/\\:*?"<>|]/.test(project))
+            throw new Error('Der Projektname ist zu lang (höchstens 32 Bytes) oder enthält Zeichen, die in Ordnernamen stören.');
+        args.push('--projekt', project);
+    }
     if (name) args.push('--name', name);
     const ki = input.ki === true; // KI im Chat: "/ki ..." startet Claude Code dieses Rechners (tools/mcp)
     if (ki) args.push('--ki');

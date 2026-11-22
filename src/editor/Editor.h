@@ -7,6 +7,7 @@
 
 #include "core/System.h"
 #include "game/GrassField.h"
+#include "logic/Project.h"
 #include "platform/Window.h"
 #include "renderer/Camera.h"
 #include "renderer/MeshData.h"
@@ -25,6 +26,8 @@ struct EditorOptions {
     std::string openScene;          // --szene NAME: gleich öffnen
     std::string newScene;           // --neu eigen|seed: gleich eine neue Szene anlegen
     std::string script;             // --skript "...": Bearbeitungsschritte für Tests (siehe Editor::runScript)
+    std::string project;            // --projekt NAME: dieses Projekt bearbeiten (sonst das Beispiel "Verteidigung")
+    std::string workspace;          // --bereich szene|logik|vorlagen: damit beginnen
     std::optional<Camera> camera;   // --cam X Y Z GIER NEIGUNG
     float       hours = -1;         // --time
     bool        rebuildThumbnails = false; // --vorschau-neu: Vorschaubilder neu erstellen (sonst aus dem Speicher)
@@ -40,6 +43,10 @@ struct EditorOptions {
 // Asset im Browser anklicken, dann in die Szene klicken = setzen (Shift: mehrere hintereinander). Werkzeug
 // "Gelände": links malen hebt/senkt/glättet/ebnet (eigene Karte). Entf löscht, Strg+D dupliziert, F holt die Kamera
 // zum Objekt, Strg+S speichert, Esc bricht ab.
+//
+// Bereiche (Reiter oben links): "Szene" wie beschrieben; "Logik" = Regeln des Spielmodus als Graph aus Knoten, die man
+// verbindet; "Vorlagen" = Assets mit Eigenschaften (z. B. ein Gegner mit so und so viel Leben). Beides gehört zum
+// Projekt (logic/Project.h) und braucht keine offene Szene – siehe EditorLogic.cpp.
 //
 // Leistung: das Gelände wird nach dem Malen ganz neu hochgeladen (~1 Mio. Gitterpunkte, gedrosselt auf höchstens
 // alle 0,3 s) – später nur den bemalten Ausschnitt. Bäume: nur die Aufstellungen ändern sich, die Modelle bleiben.
@@ -72,7 +79,8 @@ private:
     void drawInspector();
     void drawAssets();
     void drawStartPage();
-    bool numberField(const char* label, float& value, float x, float y, float w, float h);
+    // labelWidth: Breite der Beschriftung in Einheiten der Oberfläche
+    bool numberField(const char* label, float& value, float x, float y, float w, float h, float labelWidth = 70);
 
     // --- Viewport ---
     bool     overViewport() const;
@@ -127,6 +135,46 @@ private:
     void       buildDragMotions();    // gezogene Bäume für diesen Frame an die neue Stelle (TreeMotion::placed)
     std::vector<TreeMotion> treeMotions_;
     bool       treesPending_ = false; // Regler im Inspektor gezogen: Bäume beim Loslassen hochladen
+
+    // --- Projekt: visuelle Logik und Vorlagen (EditorLogic.cpp) ---
+    enum class Workspace { Scene, Logic, Templates };
+    enum class LogicDrag { None, Pan, Node, Link };
+    struct LogicPin { // ein Anschluss eines Knotens
+        uint32_t node = 0;
+        uint8_t  pin = 0;
+        bool     exec = false, output = false;
+        bool     valid() const { return node != 0; }
+    };
+    void loadProject(const std::string& name);
+    void saveProject();
+    void playProject();          // speichern und im Spiel ausprobieren (F5): Testwelt mit diesem Projekt
+    void compileProject();       // übersetzen wie das Spiel: Fehler für die Anzeige
+    void projectChanged();       // ungespeichert + neu übersetzen
+    void renameReferences(PinType type, const std::string& before, const std::string& after);
+    void logProjectSummary() const;
+    bool runProjectScript(const std::string& step);
+    void drawLogicWorkspace();
+    void drawLogicCanvas(float x0, float y0, float x1, float y1);
+    void drawLogicPalette(float x, float y, float w, float h);
+    void drawLogicInspector(float x, float y, float w, float h);
+    void drawLogicStatus(float x, float y, float w, float h);
+    void drawTemplatesWorkspace();
+    void addLogicNode(const NodeDef& def);
+    void duplicateLogicNode();
+    Workspace               workspace_ = Workspace::Scene;
+    Project                 project_;
+    bool                    projectDirty_ = false; // ungespeichert
+    LogicProgram            logicProgram_;         // letzte Übersetzung (Größe für die Anzeige)
+    std::vector<LogicError> logicErrors_;
+    uint32_t                logicSelected_ = 0;    // gewählter Knoten
+    int                     variableSelected_ = -1, templateSelected_ = 0;
+    float                   logicX_ = 0, logicY_ = 0; // linke obere Ecke des Ausschnitts (Einheiten der Arbeitsfläche)
+    int                     logicZoom_ = 3;        // Stufe des Maßstabs
+    LogicDrag               logicDrag_ = LogicDrag::None;
+    LogicPin                linkFrom_;             // Verbindung, die gerade gezogen wird
+    float                   logicMouseX_ = 0, logicMouseY_ = 0;
+    std::string             nodeSearch_, newProperty_;
+    float                   paletteScroll_ = 0;
 
     float s() const; // Maßstab der Oberfläche
     float viewLeft() const, viewRight() const, viewTop() const, viewBottom() const;

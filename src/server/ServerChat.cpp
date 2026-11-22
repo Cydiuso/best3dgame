@@ -262,8 +262,6 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              distance = std::clamp(distance, 2.0f, 60.0f);
              const Client* target = s.clientById(player);
              if (!target) return fail("Diesen Spieler gibt es nicht (spieler_id aus poll bzw. state).");
-             if (s.defense_.phase != DefensePhase::Attack) // Werte der laufenden Runde
-                 s.wave_ = waveFor(s.world_.settings(), s.defense_.round, std::max(1, s.activeCount()));
              const float yaw = target->state.yaw;
              const Vec3 forward{std::sin(yaw), 0, -std::cos(yaw)}, side{-forward.z, 0, forward.x};
              int spawned = 0;
@@ -314,16 +312,9 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
         {"phase", "", "Verteidigung: in der Vorbereitung den Angriff starten, im Angriff die Runde beenden",
          [](Server& s, std::string&, double now) {
              if (!s.defenseMode()) return fail("Nur im Spielmodus Verteidigung.");
-             if (s.defense_.phase == DefensePhase::Setup || s.defense_.phase == DefensePhase::Prepare) {
-                 s.beginAttack(now);
-                 s.nextSpawnAt_ = now;
-                 return ok("\"was\":\"Angriff beginnt\"");
-             }
-             if (s.defense_.phase == DefensePhase::Attack) {
-                 s.endAttack(now);
-                 return ok("\"was\":\"Angriff beendet\"");
-             }
-             return fail("Die Partie ist vorbei – erst neu starten.");
+             const std::string phase = s.skipPhase(now);
+             if (phase.empty()) return fail("Die Partie ist vorbei – erst neu starten.");
+             return ok(std::format("\"was\":\"Phase jetzt: {}\"", phase));
          }},
         {"nexusheal", "", "Verteidigung: Nexus wieder auf volles Leben", [](Server& s, std::string&, double) {
              if (!s.defenseMode()) return fail("Nur im Spielmodus Verteidigung.");
@@ -420,6 +411,40 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                                      m.life.alive() ? "true" : "false", m.state.feet.x, m.state.feet.z,
                                      m.moving ? "true" : "false", m.damage);
              return ok(std::format("\"gegner\":[{}]", list));
+         }},
+        {"logic", "",
+         "Logik des Spielmodus (Projekt aus dem Editor): Projekt, Phasen, Variablen mit Werten, bisheriger Aufwand",
+         [](Server& s, std::string&, double) {
+             if (!s.defenseMode()) return fail("Nur im Spielmodus Verteidigung.");
+             std::string variables, phases;
+             for (const LogicProgram::Variable& v : s.logic_.program().variables)
+                 variables += std::format("{}{}:{}", variables.empty() ? "" : ",", jsonString(v.name), s.logic_.value(v));
+             for (const ModePhase& p : s.project_.mode.phases)
+                 phases += std::format("{}{}", phases.empty() ? "" : ",", jsonString(p.name));
+             const LogicVm::Stats& stats = s.logic_.stats();
+             return ok(std::format("\"projekt\":{},\"spielmodus\":{},\"phase\":{},\"phasen\":[{}],\"variablen\":{{{}}},"
+                                   "\"ereignisse\":{},\"anweisungen\":{},\"millisekunden\":{:.3f}",
+                                   jsonString(s.project_.name), jsonString(s.project_.mode.name),
+                                   jsonString(s.project_.mode.phases[(size_t)s.phaseIndex_].name), phases, variables,
+                                   stats.events, stats.instructions, stats.seconds * 1000.0));
+         }},
+        {"variable", "NAME WERT", "Variable der Logik setzen, z. B. Runde 5 (Namen: Befehl logic)",
+         [](Server& s, std::string& args, double) {
+             if (!s.defenseMode()) return fail("Nur im Spielmodus Verteidigung.");
+             // Der Name darf Leerzeichen haben: das letzte Wort ist der Wert
+             const size_t split = args.find_last_of(' ');
+             double value = 0;
+             if (split == std::string::npos || !parse(std::string_view(args).substr(split + 1), value))
+                 return fail("Erwartet: NAME WERT (WERT ist eine Zahl; Wahrheit: 0 oder 1).");
+             std::string name = args.substr(0, split);
+             while (!name.empty() && name.back() == ' ') name.pop_back();
+             const LogicProgram::Variable* variable = s.logic_.program().variable(name);
+             if (!variable) return fail("Diese Variable gibt es nicht (Namen: Befehl logic).");
+             s.logic_.setValue(*variable, value);
+             s.syncShownVariables();
+             s.saveDefense();
+             serverLog("API: Variable {} = {}", name, value);
+             return ok();
          }},
         {"defense", "",
          "Verteidigung: Phase, Runde, Restzeit, Nexus, Gegner (lebend, noch zu kommen), Bereit-Stimmen, Betten, Bauteile",

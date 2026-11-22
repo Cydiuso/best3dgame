@@ -156,6 +156,22 @@ XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --neu eigen --frames 90 --novsync --c
 XDG_DATA_HOME=/tmp/ed $B/best3dgame --szene Testkarte --frames 60 --novsync --cam 0 32 28 0 -32 --screenshot /tmp/s.bmp
 ```
 
+Projekt (visuelle Logik und Vorlagen, src/logic): Editor mit `--bereich logik|vorlagen` und `--projekt NAME` (lädt es
+bzw. beginnt eine Kopie des Beispiels unter diesem Namen). Skriptschritte: `bereich szene|logik|vorlagen`, `projekt NAME`,
+`knoten ART X Y [VARIABLE]` (neue Knoten zählen ab der höchsten Nummer + 1, im Beispiel ab 79), `wert NR "ANSCHLUSS" WERT`,
+`ablauf VON "AUSGANG" NACH`, `daten VON "AUSGANG" NACH "EINGANG"` (wie in modus.txt), `knoten-loeschen NR`,
+`waehle-knoten NR`, `ansicht X Y STUFE`, `vorlage NAME`, `eigenschaft VORLAGE NAME WERT`, `projekt-speichern`. Die Ausgabe
+nennt am Ende Knoten, Bytecode, Regeln, Fehler und alle Vorlagen. Ein Skript braucht 3 Frames je Schritt (--frames reichlich
+wählen, sonst fehlt das Speichern). Projekte liegen in userDataDir()/best3dgame/projekte – Testprojekte danach löschen.
+```sh
+$B/best3dgame_editor --bereich logik --frames 60 --novsync --skript 'projekt Probe; vorlage Brocken; eigenschaft Brocken \
+  Leben 200; wert 18 Vorlage Brocken; wert 36 Vorlage Brocken; wert 26 B 5; projekt-speichern' --screenshot /tmp/l.bmp
+$B/best3dgame --world /tmp/w --verteidigung --projekt Probe --debug-defense 1 --frames 600 --novsync  # "5 Brocken ... Leben 200"
+```
+Der Server nennt beim Laden das Projekt und die Größe des Programms, bei Fehlern im Graphen jeden Fehler (dann gilt das
+eingebaute Beispiel) und beim Beenden "Logik: N Ereignisse, M Anweisungen, x ms insgesamt". Admin-Befehle `logic`
+(Projekt, Phasen, Variablen, Aufwand) und `variable NAME WERT`.
+
 - Die Ausgabe nennt ms pro Frame (zweite Hälfte) und die GPU-Zeit (Zeitstempel) – vor/nach einer Änderung
   vergleichen. "GPU je Abschnitt" teilt sie auf (Schatten, Szene, Kopie, Wolken, ...; Zeitstempel nur zwischen
   Renderdurchgängen). --skip sky,trees,far,props,figures,grass,terrain,water,particles lässt Objektarten weg (Anteil
@@ -252,8 +268,30 @@ src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Fores
                GameAudio und Wolken nutzen denselben Wind)
                Spieler bleiben in ±1200 m (World::kPlayerLimit); Hänge über ~42° sind nicht begehbar (PlayerMovement);
                ab Brusttiefe schwimmt man (isSwimming, aus Lage + Welt – kein Netzfeld; onGround bleibt wahr)
-src/rules/     Defense (Spielmodus Verteidigung, docs/KONZEPT.md: Phasen Setup/Prepare/Attack/Won/Lost, Wellen je Runde mit
-               Anzahl/Leben/Schaden/Tempo, Nexus, Gegnerdorf hinter der Grenze, Spielergebiet – clampToArea in simulatePlayer,
+src/logic/     Visuelle Logik und Projekte – was man im Editor ohne C++ entwickelt (gemeinsam, b3d_common). Project:
+               Vorlagen (AssetTemplate: Assets mit Eigenschaften; Grundtyp "gegner" mit Leben, Schaden, Tempo, ... in
+               baseTypes(), dazu eigene Eigenschaften, die nur die Logik liest) und ein Spielmodus (GameMode: Phasen mit
+               Art = DefensePhase, Variablen, Regeln als Graph). LogicNodes: Katalog der Knoten (Ereignisse, Ablauf,
+               Variablen, Partie, Spieler, Gegner, Nexus, Rechnen, Vergleich, Orte) – große fertige Bausteine wie in
+               Overwatch Workshop/Halo Forge, nicht "Code als Kästchen". LogicGraph: Knoten, Verbindungen, Variablen
+               und das Dateiformat (Anschlüsse mit Namen). LogicProgram: Übersetzer und Ausführung – der Graph wird
+               beim Laden in flachen Register-Bytecode übersetzt (wie Blueprints: Graph -> Anweisungen -> Bytecode;
+               Konstanten gefaltet, Rechenknoten bei Bedarf vor der Aktion, Verzweigungen als Sprünge, Schleifen und
+               Reihenfolgen als Aufrufe), LogicVm führt ihn je Ereignis aus (höchstens kLogicBudget Anweisungen).
+               Leistung: Logik läuft nur bei einem Ereignis und nur auf dem Server (ServerLogic.cpp) – nie je Frame,
+               nie im Client oder Renderer; was je Tick über viele Dinge läuft (KI, Wegfindung, Kampf), bleibt C++ und
+               wird vom Graphen angestoßen (Knoten = LogicFn). Neue Knoten: Eintrag in LogicNodes.cpp, bei Bedarf
+               LogicFn/LogicEvent + Umsetzung in ServerLogic.cpp; nichts anbieten, das je Frame laufen müsste.
+               Dateien: userDataDir()/best3dgame/projekte/NAME/{projekt.txt, vorlagen.txt, modus.txt}; das Beispiel
+               "Verteidigung" (assets/projekte/verteidigung = der frühere C++-Ablauf als Graph) ist eingebettet
+               (cmake/EmbedText.cmake) und gilt, solange kein Projekt gleichen Namens im Ordner des Nutzers liegt.
+               Welt -> Projekt: world.txt "project" (WorldStore::project, --projekt, "Neue Welt"), im Welcome an die
+               Clients (die lesen daraus vorerst selbst die Vorlagen: Game::monsterDefs_ – Projekte werden noch nicht
+               übertragen). Offen: Szenen im Projekt (Server lädt noch keine), HUD aus dem Projekt, Grundtypen für
+               Bauteile/Sammelstellen/Gegenstände, eigene Graphen je Vorlage, eigenes Modell je Gegner-Vorlage.
+src/rules/     Defense (Bausteine des Spielmodus Verteidigung, docs/KONZEPT.md – der Ablauf selbst (Phasen, Runden, Wellen,
+               Belohnung, Sieg/Niederlage) steht als Graph im Projekt, src/logic; Arten der Phasen
+               Setup/Prepare/Attack/Won/Lost, Nexus, Gegnerdorf hinter der Grenze, Spielergebiet – clampToArea in simulatePlayer,
                Gegner mit MoveObstacles::roamFree/speedFactor, Hieb mit Ausholen: Treffer erst nach kMonsterStrikeAt in der beim Ausholen festen Richtung (ausweichen); Zustand DefenseState -> DefenseMsg (mit Betten BedView),
                Gegner MonsterView -> MonstersMsg; bedSpotProblem/nexusSpotProblem prüfen Plätze auf Client und Server
                gleich; Betten je Spielerschlüssel in defense.txt; Bett als Hindernis: appendBedColliders -> gedrehte
@@ -302,7 +340,11 @@ src/scene/     Scene (gemeinsam, b3d_common): Szene/Map wie in Unreal/Unity – 
                Bäume in der World, übrige Objekte aus game/SceneObjects – gemeinsam mit dem Editor: Unbewegtes fest
                hochgeladen, Nexus/Fackeln/Modelle je Frame; Start am ersten Spawnpunkt). Editor "Spielen (F5)" speichert und
                startet das Spiel so (Ausgabe in editor/spiel.log). Server lädt Szenen noch nicht (nächster Schritt)
-src/editor/    Editor (Programm best3dgame_editor): Werkzeugleiste, Szenenbaum, Inspektor, Asset-Browser (Leisten an der
+src/editor/    Editor (Programm best3dgame_editor): Bereiche oben links – "Szene" (wie folgt), "Logik" und "Vorlagen"
+               (EditorLogic.cpp: Arbeitsfläche mit Knoten aus dem Katalog, Anschlüsse per Ziehen verbinden – Farbe =
+               Art, Rechtsklick trennt –, feste Werte im Inspektor rechts, Variablen und Phasen des Spielmodus,
+               Fehler der Übersetzung unten und rot am Knoten; Vorlagen mit Eigenschaften; Speichern ins Projekt,
+               "Spielen (F5)" startet eine neue Testwelt mit dem Projekt). Szene: Werkzeugleiste, Szenenbaum, Inspektor, Asset-Browser (Leisten an der
                Kante ziehbar, Maße in userDataDir()/editor/leisten.txt; die Szene wird nur dazwischen gerechnet:
                Renderer::setSceneRect – alle Szenen-Ziele in dieser Größe, neu angelegt erst nach 8 Frames gleicher
                Größe, bis dahin gestreckt), Gizmo am gewählten Objekt (EditorGizmo.cpp: im Bildraum übers Overlay gezeichnet, W/E/R
@@ -428,8 +470,11 @@ src/renderer/  Renderer (2 Frames in Flight; aufgeteilt: Renderer.cpp Aufbau/Ein
                die wichtigste). SSR aus SceneCopy + ReflectionProbe (Würfeltextur mit Tiefe am Teich, Strahl wird
                durch sie verfolgt) bleiben Rückfall bzw. Stufe "einfach"; Stufen Reflections::High/Simple/Off (Optionen)
   overlay/     Overlay (2D-Text/Rechtecke), Font (Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)
-src/server/    Server (60-Hz-Tick, Snapshots 30 Hz; ServerDefense.cpp: Verteidigung – Abstimmung, Wellen, Gegner-KI mit
-               thinkNpc und simulatePlayer, Kampf gegen Spieler und Nexus, Gold; gespeichert in defense.txt. Die
+src/server/    Server (60-Hz-Tick, Snapshots 30 Hz; ServerDefense.cpp: Bausteine der Verteidigung – Abstimmung, Gegner-KI
+               mit thinkNpc und simulatePlayer, Kampf gegen Spieler und Nexus; ServerLogic.cpp: lädt das Projekt der
+               Welt, meldet der Logik die Ereignisse (fireLogic merkt vor, runLogic führt an festen Stellen des Ticks
+               aus – nie in der Schleife über die Gegner) und setzt die Knoten um (logicCall); Phase, Variablen und
+               Nexus gespeichert in defense.txt, ein Kampf nicht (nach dem Laden gilt die Phase davor). Die
                Verteidigung gibt es nur auf dem Server: das Einzelspiel startet dafür einen Server im Spiel, Game::startHosting
                mit solo), WorldStore (Textdateien, atomares Speichern, Sperre; auch der
                Spielstand im Einzelspieler: Game::startLocal/saveLocal, gleiche Welten wie beim Hosten),

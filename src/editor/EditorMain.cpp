@@ -19,6 +19,8 @@ int main() {
         else if (std::strcmp(a, "--szene") == 0) options.openScene = arg(++i);
         else if (std::strcmp(a, "--neu") == 0) options.newScene = arg(++i);
         else if (std::strcmp(a, "--skript") == 0) options.script = arg(++i);
+        else if (std::strcmp(a, "--projekt") == 0) options.project = arg(++i);
+        else if (std::strcmp(a, "--bereich") == 0) options.workspace = arg(++i);
         else if (std::strcmp(a, "--time") == 0) options.hours = (float)std::atof(arg(++i));
         else if (std::strcmp(a, "--novsync") == 0) options.vsync = false;
         else if (std::strcmp(a, "--vorschau-neu") == 0) options.rebuildThumbnails = true;

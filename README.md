@@ -225,6 +225,31 @@ F2 oder Esc schließt sie wieder. Oben links steht der Weltcode (Seed und Einste
 `best3dgame --welt CODE` spielt genau diese Welt nach, ohne Spielstand – damit lassen sich Fehler an einer Stelle
 melden und nachstellen.
 
+## Eigene Spielmodi ohne Programmieren
+
+Im Editor (`best3dgame_editor`) entwickelt man ein **Projekt**: die Regeln einer Partie und die Dinge darin – ohne C++.
+Oben links wechselt man zwischen den Bereichen:
+
+- **Logik** – die Regeln als Graph aus **Knoten**, die man verbindet (wie Blueprints in Unreal). Eine Regel beginnt an
+  einem *Ereignis* (rot: "Phase beginnt", "Gegner wurde besiegt", "Zeitgeber läuft ab" ...), der weiße Ablauf führt
+  durch *Aktionen* ("Welle starten", "Gegenstand geben", "Phase wechseln"), farbige Leitungen liefern Werte
+  (grün = Zahl, gold = Vorlage ...). Knoten links anklicken fügt sie ein; von Anschluss zu Anschluss ziehen verbindet,
+  Rechtsklick trennt; feste Werte trägt man rechts ein. Dazu gehören **Variablen** (z. B. die Runde) und die
+  **Phasen** der Partie. Fehler stehen sofort unten und rot am Knoten.
+- **Vorlagen** – Assets mit **Eigenschaften**: ein Gegner mit so und so viel Leben, Schaden, Tempo, Reichweite. Eigene
+  Eigenschaften (z. B. "Gold") kann die Logik lesen.
+- **Szene** – Karten bauen (Gelände, Bäume, Objekte).
+
+**Speichern** legt das Projekt unter `projekte/NAME` im Benutzerordner ab, **Spielen (F5)** startet eine Testwelt damit.
+Beim Anlegen einer Welt im Modus Verteidigung wählt man das **Projekt** (bzw. `--projekt NAME`); der mitgelieferte
+Modus *Verteidigung* ist selbst so ein Projekt und dient als Beispiel – im Editor öffnen, ändern, speichern.
+
+Die Regeln kosten im Spiel praktisch nichts: Der Graph wird beim Laden in ein kleines Programm übersetzt, das nur auf
+dem Server läuft und nur, wenn ein Ereignis eintritt (eine Runde mit allem Drum und Dran: rund 100 Anweisungen, unter
+0,2 ms insgesamt). Was ständig rechnen muss – Gegner, Wegfindung, Kampf –, bleibt fester Teil des Spiels und wird von
+den Knoten nur angestoßen. Noch offen: eigene Karten im Projekt auf dem Server, eigenes HUD, weitere Arten von Vorlagen
+(Bauteile, Gegenstände).
+
 ## Mit Freunden spielen
 
 **Spiel hosten** startet einen Server direkt im Spiel, du spielst selbst mit. Vorher wählst du eine gespeicherte

@@ -78,6 +78,7 @@ void printUsage() {
     logInfo("  --day MIN      Tageslänge in Minuten, 5..720 in 5er-Schritten (15)");
     logInfo("  --night MIN    Nachtlänge in Minuten, ebenso (5)");
     logInfo("  --mode         Spielmodus: (0 freies Spiel), 1 Verteidigung (docs/KONZEPT.md); dazu Stufen 0..3:");
+    logInfo("  --projekt      Projekt mit den Regeln der Partie (Editor, Bereich Logik); Standard: das Beispiel Verteidigung");
     logInfo("  --rounds       Runden: 5, (10), 15, 20      --difficulty  leicht, (normal), schwer, sehr schwer");
     logInfo("  --area         Gebiet: klein, (mittel), groß, riesig   --prepare  Vorbereitung 2, (3), 4, 5 min");
     logInfo("  --port         UDP-Port (Standard {})", kDefaultPort);
@@ -128,6 +129,7 @@ int main() {
     const std::vector<std::string> args = utf8Arguments();
     const int argc = (int)args.size();
     auto arg = [&](int i) { return i < argc ? args[i].c_str() : ""; };
+    std::string project; // --projekt NAME: neue Welten bekommen dieses Projekt (Spielmodus als Graph)
     for (int i = 1; i < argc; ++i) {
         const char* a = args[i].c_str();
         if (strcmp(a, "--port") == 0) {
@@ -166,6 +168,8 @@ int main() {
             settingsGiven = true;
         } else if (strcmp(a, "--max-players") == 0) {
             config.maxPlayers = atoi(arg(++i));
+        } else if (strcmp(a, "--projekt") == 0) {
+            project = arg(++i);
         } else if (strcmp(a, "--ki") == 0) {
             config.ki = true;
         } else if (strcmp(a, "--name") == 0) {
@@ -185,7 +189,7 @@ int main() {
 
     WorldStore store;
     std::string error;
-    if (!store.open(worldPath(world), seed.value_or(kDefaultSeed), settings, error)) {
+    if (!store.open(worldPath(world), seed.value_or(kDefaultSeed), settings, error, project)) {
         logInfo("FEHLER: {}", error);
         return 1;
     }

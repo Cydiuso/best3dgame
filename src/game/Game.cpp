@@ -142,6 +142,7 @@ const std::vector<int>          kBackgroundFpsSteps = {10, 30, 60, 0}; // 0 = wi
 
 int Game::run(const GameOptions& options) {
     options_ = options;
+    newWorldProject_ = options.project;
     loadSettings();
     for (size_t pos = 0; pos <= options.uiScript.size() && !options.uiScript.empty();) {
         size_t end = options.uiScript.find(';', pos);
@@ -426,7 +427,7 @@ int Game::run(const GameOptions& options) {
                 std::vector<CollisionFigure> figures; // die eigene nicht: die Kamera steckt darin
                 for (const RemotePlayers::Shown& p : remotes_.shown()) figures.push_back({p.feet, kPlayerRadius});
                 for (const DefenseView::Shown& m : defense_.shown())
-                    if (m.alive()) figures.push_back({m.feet, monsterDef(m.kind).radius});
+                    if (m.alive()) figures.push_back({m.feet, monsterDefOf(m.kind).radius});
                 appendCollisionDebug(dynamicObjects_, *world_, camera.position, player_.obstacles(), figures);
             }
             // Atmosphäre aus der Serverzeit (alle sehen dasselbe)
@@ -693,7 +694,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     if (worldDir) {
         auto store = std::make_unique<WorldStore>();
         std::string error;
-        if (!store->open(*worldDir, seedIfNew, settings, error)) {
+        if (!store->open(*worldDir, seedIfNew, settings, error, newWorldProject_)) {
             menuMessage_ = std::format("Die Welt lässt sich nicht öffnen: {}", error);
             menuMessageIsError_ = true;
             return;
@@ -861,6 +862,10 @@ void Game::openNewWorld() {
     newWorldSettings_ = {};
     newWorldSettings_.lakes = 1;  // neue Welten: ein paar Seen und Bäche (der Standard von WorldSettings ist die alte
     newWorldSettings_.rivers = 1; // Welt ohne, für Welten, die vor diesen Einstellungen angelegt wurden)
+    // Projekte zur Wahl (Verteidigung): das eingebaute Beispiel und die aus dem Editor
+    projectChoices_ = {std::string(kDefaultProject)};
+    for (const std::string& name : listProjects())
+        if (name != kDefaultProject) projectChoices_.push_back(name);
     screen_ = Screen::NewWorld;
 }
 
@@ -909,7 +914,7 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
     bool started = false;
     for (int i = 0; i < 20 && !started; ++i) {
         config.port = (uint16_t)(kDefaultPort + i);
-        started = host_.start(worldDir, seedIfNew, settings, config, error);
+        started = host_.start(worldDir, seedIfNew, settings, config, error, newWorldProject_);
     }
     if (!started) {
         menuMessage_ = std::format("{} nicht möglich: {}", solo ? "Starten" : "Hosten", error);
@@ -1011,8 +1016,10 @@ void Game::updateNetwork(double now) {
                 notify(std::format("Verbunden mit {}", serverName_), UiColor::kOk);
             }
             const RaceDef& race = raceDef(welcome->race);
-            if (welcome->world.defense())
-                ; // Verteidigung: die Meldungen zur Partie kommen mit der ersten DefenseMsg
+            if (welcome->world.defense()) { // Verteidigung: die Meldungen zur Partie kommen mit der ersten DefenseMsg
+                std::string note;
+                monsterDefs_ = Project::forName(welcome->project.empty() ? kDefaultProject : welcome->project, note).monsterDefs();
+            }
             else if (!welcome->returning)
                 notify(std::format("Neu in dieser Welt als {} ({}) – der Server speichert deinen Spielstand.", race.name,
                                    race.advantage));

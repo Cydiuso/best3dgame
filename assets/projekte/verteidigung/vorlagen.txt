@@ -1,0 +1,13 @@
+# best3dgame Vorlagen: Assets mit Eigenschaften (Grundtyp: gegner)
+# Die Eigenschaften des Grundtyps benutzt die Engine; "Gold" ist eine eigene - die liest nur die Logik (modus.txt)
+vorlage "Waldwesen" gegner
+eigenschaft "Leben" 55
+eigenschaft "Schaden" 7
+eigenschaft "Schaden am Nexus" 3
+eigenschaft "Tempo" 0.45
+eigenschaft "Hiebpause" 2
+eigenschaft "Reichweite" 2
+eigenschaft "Aufmerksamkeit" 9
+eigenschaft "Körperradius" 0.45
+eigenschaft "Höhe" 2.1
+eigenschaft "Gold" 2

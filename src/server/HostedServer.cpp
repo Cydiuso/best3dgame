@@ -1,9 +1,9 @@
 #include "server/HostedServer.h"
 
 bool HostedServer::start(const std::filesystem::path& worldDir, uint32_t seed, const WorldSettings& settings,
-                         const ServerConfig& config, std::string& error) {
+                         const ServerConfig& config, std::string& error, const std::string& project) {
     stop();
-    if (!store_.open(worldDir, seed, settings, error)) {
+    if (!store_.open(worldDir, seed, settings, error, project)) {
         store_.close();
         return false;
     }

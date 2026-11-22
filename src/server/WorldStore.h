@@ -34,8 +34,18 @@ struct PlayerRecord {
 // Stand einer Verteidigungspartie (defense.txt). Ein laufender Angriff wird nicht gespeichert: nach dem Laden beginnt
 // die Vorbereitung derselben Runde von vorn
 struct DefenseRecord {
-    DefensePhase phase = DefensePhase::Setup; // Setup, Prepare, Won oder Lost
+    bool         exists = false;              // defense.txt gab es (sonst: neue Partie)
+    DefensePhase phase = DefensePhase::Setup; // Art der Phase: Setup, Prepare, Won oder Lost
+    // Phase des Projekts mit Namen und ihre ganze Dauer (< 0 ohne Zeitlimit); leer bzw. kSecondsUnknown bei
+    // Spielständen von früher (dann zählt phase)
+    static constexpr float kSecondsUnknown = -2.0f;
+    std::string  phaseName;
+    float        phaseSeconds = kSecondsUnknown;
     int          round = 1;
+    int          rounds = 0;                  // Runden der Partie (Anzeige), 0 = nicht gespeichert
+    int          nexusAllowed = -1;           // Nexus darf versetzt werden (Logik): 0, 1, -1 = nicht gespeichert
+    // Gespeicherte Variablen der Logik (LogicVariable::saved)
+    std::vector<std::pair<std::string, double>> variables;
     int          nexusHealth = kNexusHealth;
     bool         hasNexus = false;  // Lage gespeichert (sonst Standard)
     float        nexusX = 0, nexusZ = 0;
@@ -52,6 +62,7 @@ struct WorldInfo {
     uint32_t              seed = 0;
     WorldSettings         settings;   // Berge, Wasser, Wald, Wetter, Tag/Nacht (world.txt, fehlt = Standard)
     std::string           created;
+    std::string           project = "Verteidigung"; // Projekt mit dem Spielmodus (logic/Project.h, world.txt)
     int                   players = 0;
     std::string           lastPlayed; // jüngstes lastSeen aller Spieler (nur von list()), leer = nie gespielt
 };
@@ -84,13 +95,14 @@ public:
     // deren gespeicherte). Gibt die Welt für andere Server frei, sobald dieses Objekt zerstört wird. false +
     // Fehlertext, wenn das nicht geht.
     bool open(const std::filesystem::path& dir, uint32_t newSeed, const WorldSettings& newSettings,
-              std::string& error);
+              std::string& error, const std::string& newProject = {});
     // Gibt die Welt frei (löscht server.lock)
     void close();
 
     bool                         isNew() const { return isNew_; }
     uint32_t                     seed() const { return info_.seed; }
     const WorldSettings&         settings() const { return info_.settings; }
+    const std::string&           project() const { return info_.project; }
     const WorldInfo&             info() const { return info_; }
     const std::filesystem::path& dir() const { return info_.dir; }
 

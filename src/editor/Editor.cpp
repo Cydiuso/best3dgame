@@ -643,12 +643,12 @@ void Editor::buildSceneMeshes() {
 // ---------------------------------------------------------------------------------------------------------------------
 // Oberfläche
 // ---------------------------------------------------------------------------------------------------------------------
-bool Editor::numberField(const char* label, float& value, float x, float y, float w, float h) {
+bool Editor::numberField(const char* label, float& value, float x, float y, float w, float h, float labelWidth) {
     // Zahl als Textfeld: getippt wird in editText_, übernommen mit Enter oder beim Verlassen des Felds
     const bool editing = editLabel_ == label;
     std::string text = editing ? editText_ : formatNumber(value);
     const std::string shown = text;
-    const bool enter = ui_.textField(label, text, 16, x, y, w, h, 70 * s());
+    const bool enter = ui_.textField(label, text, 16, x, y, w, h, labelWidth * s());
     if (text != shown) {
         editLabel_ = label;
         editText_ = text;
@@ -679,6 +679,28 @@ void Editor::drawToolbar() {
         x += (w + 6) * S;
         return clicked;
     };
+    // Bereiche: Szene (Karte bauen), Logik (Regeln des Spielmodus als Graph), Vorlagen (Assets mit Eigenschaften)
+    static const char* kWorkspaces[] = {"Szene", "Logik", "Vorlagen"};
+    for (int i = 0; i < 3; ++i) {
+        const float tw = Overlay::textWidth(kWorkspaces[i], S, FontStyle::Bold) + 22 * S;
+        if (ui_.tab(kWorkspaces[i], x, y, tw, h, (int)workspace_ == i)) {
+            workspace_ = (Workspace)i;
+            ui_.focus(-1);
+            editLabel_.clear();
+        }
+        x += tw + 4 * S;
+    }
+    x += 12 * S;
+    if (workspace_ != Workspace::Scene) {
+        if (button("Speichern", 90)) saveProject();
+        if (button("Spielen (F5)", 110)) playProject();
+        std::string title = std::format("Projekt {}{}", project_.name, projectDirty_ ? " *" : "");
+        if (time_ < statusUntil_) title = status_;
+        const float tw = Overlay::textWidth(title, S, FontStyle::Bold);
+        overlay_.text(std::max(x, W - tw - kPad * S), y + (h - Overlay::lineHeight(S)) * 0.5f, title,
+                      time_ < statusUntil_ ? UiColor::kAccent : UiColor::kText, S, true, FontStyle::Bold);
+        return;
+    }
     if (button("Neu", 60)) {
         scene_.reset();
         world_.reset();
@@ -1170,6 +1192,7 @@ void Editor::runScript(int frame) {
     std::string cmd;
     in >> cmd;
     logInfo("Editor-Skript: {}", scriptSteps_[(size_t)index]);
+    if (runProjectScript(scriptSteps_[(size_t)index])) return; // Logik und Vorlagen (EditorLogic.cpp)
     if (cmd == "oeffnen") {
         std::string name;
         std::getline(in >> std::ws, name);
@@ -1261,6 +1284,10 @@ int Editor::run(const EditorOptions& options) {
         renderer_.setRenderScale(Renderer::kAutoRenderScale);
     }
     renderer_.uploadModels(loadImportedModels());
+    loadProject(options.project.empty() ? std::string(kDefaultProject) : options.project);
+    if (!options.project.empty()) project_.name = options.project; // neues Projekt: Kopie des Beispiels unter diesem Namen
+    workspace_ = options.workspace == "logik" ? Workspace::Logic
+                 : options.workspace == "vorlagen" ? Workspace::Templates : Workspace::Scene;
     sceneList_ = listScenes();
     // Erst die Vorschaubilder (kleine eigene Karte, ein Asset nach dem anderen), dann die gewünschte Szene
     thumbAtlas_.assign((size_t)HudRenderer::kImageAtlasSize * HudRenderer::kImageAtlasSize, 0u);
@@ -1361,6 +1388,11 @@ int Editor::run(const EditorOptions& options) {
         if (thumbnails()) {
             buildSceneMeshes();
             drawThumbnailProgress(); // liegt nur auf dem Bildschirm, nicht im abgegriffenen Bild
+        } else if (workspace_ != Workspace::Scene) {
+            // Logik und Vorlagen: ganze Fläche, die Szene ruht
+            if (workspace_ == Workspace::Logic) drawLogicWorkspace();
+            else drawTemplatesWorkspace();
+            drawToolbar();
         } else if (!scene_) {
             drawStartPage();
             drawToolbar();
@@ -1386,13 +1418,14 @@ int Editor::run(const EditorOptions& options) {
         if (!options.screenshotPath.empty() && frames + 1 == options.maxFrames)
             renderer_.requestScreenshot(options.screenshotPath);
         // Szene nur zwischen den Leisten zeichnen (Vorschaubilder und Startseite: ganzes Fenster)
-        if (scene_ && !thumbnails())
+        const bool showScene = scene_ && world_ && (thumbnails() || workspace_ == Workspace::Scene);
+        if (scene_ && !thumbnails() && showScene)
             renderer_.setSceneRect((int)viewLeft(), (int)viewTop(), (int)(viewRight() - viewLeft()),
                                    (int)(viewBottom() - viewTop()));
         else
             renderer_.setSceneRect(0, 0, 0, 0);
         FrameData frame{.overlay = &overlay_};
-        if (scene_ && world_) {
+        if (showScene) {
             if (!thumbnails() && grass_.update(camera_.position)) renderer_.uploadGrass(grass_.data());
             WorldClock clockState = clockAtHours(scene_->hours, 0.5f);
             clockState.clouds = 0.25f; // ruhiges Licht zum Bauen
@@ -1419,6 +1452,7 @@ int Editor::run(const EditorOptions& options) {
     if (options.maxFrames > 0) {
         logInfo("{} Frames, {:.2f} ms pro Frame (zweite Hälfte)", frames,
                 measuredFrames ? measured / measuredFrames * 1000.0 : 0.0);
+        logProjectSummary();
         if (scene_) {
             logInfo("Szene \"{}\": {} Objekte, {}", scene_->name, scene_->entities.size(),
                     scene_->terrainMode == Scene::TerrainMode::Custom ? "eigene Karte" : "Seed-Modus");

@@ -213,7 +213,32 @@ set(COMMON_SOURCES
   src/net/Protocol.h
   src/net/Socket.cpp
   src/net/Socket.h
+
+  # Visuelle Logik und Projekte (Vorlagen, Spielmodus als Graph): Editor, Spiel und Server
+  src/logic/LogicNodes.cpp
+  src/logic/LogicNodes.h
+  src/logic/LogicGraph.cpp
+  src/logic/LogicGraph.h
+  src/logic/LogicProgram.cpp
+  src/logic/LogicProgram.h
+  src/logic/Project.cpp
+  src/logic/Project.h
 )
+
+# --- Beispielprojekt (assets/projekte/verteidigung) als Zahlenliste ins Programm (logic/Project.cpp) ---
+set(EMBED_OUT ${CMAKE_BINARY_DIR}/embedded)
+file(MAKE_DIRECTORY ${EMBED_OUT})
+set(EMBED_INCS)
+foreach(file projekt.txt vorlagen.txt modus.txt)
+  set(src ${CMAKE_SOURCE_DIR}/assets/projekte/verteidigung/${file})
+  set(out ${EMBED_OUT}/${file}.inc)
+  add_custom_command(
+    OUTPUT ${out}
+    COMMAND ${CMAKE_COMMAND} -DIN=${src} -DOUT=${out} -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+    DEPENDS ${src} ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+    COMMENT "Projekt einbetten: ${file}")
+  list(APPEND EMBED_INCS ${out})
+endforeach()
 
 function(apply_project_options target)
   target_include_directories(${target} PRIVATE src)
@@ -227,8 +252,9 @@ function(apply_project_options target)
   endif()
 endfunction()
 
-add_library(b3d_common STATIC ${COMMON_SOURCES})
+add_library(b3d_common STATIC ${COMMON_SOURCES} ${EMBED_INCS})
 apply_project_options(b3d_common)
+target_include_directories(b3d_common PRIVATE ${EMBED_OUT})
 target_link_libraries(b3d_common PUBLIC Jolt)
 if(WIN32)
   target_link_libraries(b3d_common PUBLIC ws2_32 iphlpapi shell32)
@@ -242,6 +268,7 @@ set(SERVER_SOURCES
   src/server/HostedServer.h
   src/server/Server.cpp
   src/server/ServerDefense.cpp
+  src/server/ServerLogic.cpp
   src/server/ServerChat.cpp
   src/server/KiRunner.cpp
   src/server/Server.h
@@ -456,7 +483,7 @@ target_link_libraries(best3dgame PRIVATE b3d_client)
 
 # --- Szenen-Editor (Karten bauen wie in Unreal/Unity, src/editor) ---
 add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h
-               src/editor/EditorGizmo.cpp)
+               src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp)
 apply_project_options(best3dgame_editor)
 target_link_libraries(best3dgame_editor PRIVATE b3d_client)
 

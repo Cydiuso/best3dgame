@@ -1,0 +1,220 @@
+# best3dgame Spielmodus: Phasen (Art: aufbau, vorbereitung, kampf, gewonnen, verloren), Variablen
+# und die Regeln als Graph (Knoten, feste Werte, Verbindungen) - bearbeiten im Editor unter "Logik"
+name "Verteidigung"
+phase "Aufbau" aufbau
+phase "Vorbereitung" vorbereitung
+phase "Angriff" kampf
+phase "Gewonnen" gewonnen
+phase "Verloren" verloren
+variable "Runde" zahl 1 gespeichert anzeige=runde
+variable "Runden" zahl 10 gespeichert anzeige=runden
+
+# --- Neue Partie: Startwerte, erste Phase ohne Zeitlimit ---
+knoten 1 ereignis.partie_beginnt 40 40
+knoten 2 variable.setzen 280 40 "Runde"
+wert 2 "Wert" 1
+knoten 3 variable.setzen 520 40 "Runden"
+knoten 4 partie.einstellung_runden 280 150
+knoten 5 nexus.leben_setzen 760 40
+knoten 6 nexus.versetzbar 1000 40
+knoten 7 gegner.alle_entfernen 1240 40
+knoten 8 spieler.alle_heilen 1480 40
+knoten 9 spieler.alle_zum_bett 1720 40
+knoten 10 partie.phase_wechseln 1960 40
+wert 10 "Phase" "Aufbau"
+ablauf 1 "Aus" 2
+ablauf 2 "Aus" 3
+daten 4 "Runden" 3 "Wert"
+ablauf 3 "Aus" 5
+ablauf 5 "Aus" 6
+ablauf 6 "Aus" 7
+ablauf 7 "Aus" 8
+ablauf 8 "Aus" 9
+ablauf 9 "Aus" 10
+
+# --- Angriff beginnt: alle bereit oder Vorbereitungszeit um ---
+knoten 11 ereignis.alle_bereit 40 290
+knoten 12 partie.phase_wechseln 320 320
+wert 12 "Phase" "Angriff"
+wert 12 "Dauer" 600
+knoten 13 ereignis.phase_zeit_um 40 370
+wert 13 "Phase" "Vorbereitung"
+ablauf 11 "Aus" 12
+ablauf 13 "Aus" 12
+
+# --- Phase Angriff: Dorf aufstellen, Welle nach Runde, Schwierigkeit und Spielerzahl ---
+knoten 14 ereignis.phase_beginnt 40 520
+wert 14 "Phase" "Angriff"
+knoten 15 nexus.versetzbar 280 520
+wert 15 "Erlaubt" 0
+knoten 16 gegner.dorf_aufstellen 520 520
+knoten 17 variable.lesen 40 660 "Runde"
+knoten 18 gegner.welle_starten 1960 520
+wert 18 "Vorlage" "Waldwesen"
+knoten 19 spieler.alle_zum_bett 2200 520
+ablauf 14 "Aus" 15
+ablauf 15 "Aus" 16
+daten 17 "Wert" 16 "Nummer"
+ablauf 16 "Aus" 18
+ablauf 18 "Aus" 19
+# Stärke = 1,15 hoch (Runde - 1) mal Schwierigkeit
+knoten 21 rechnen.minus 280 680
+wert 21 "B" 1
+daten 17 "Wert" 21 "A"
+knoten 22 rechnen.hoch 520 680
+wert 22 "A" 1.15
+daten 21 "Ergebnis" 22 "B"
+knoten 23 partie.einstellung_schwierigkeit 520 800
+knoten 24 rechnen.mal 760 720
+daten 22 "Ergebnis" 24 "A"
+daten 23 "Faktor" 24 "B"
+# Anzahl = (2 + 1,5 je Runde) mal Schwierigkeit mal (1 + 0,5 je weiterem Spieler), 1..120
+knoten 25 rechnen.mal 520 920
+wert 25 "B" 1.5
+daten 21 "Ergebnis" 25 "A"
+knoten 26 rechnen.plus 760 920
+wert 26 "B" 2
+daten 25 "Ergebnis" 26 "A"
+knoten 27 rechnen.mal 1000 920
+daten 26 "Ergebnis" 27 "A"
+daten 23 "Faktor" 27 "B"
+knoten 28 spieler.anzahl 280 1040
+knoten 29 rechnen.minus 520 1040
+wert 29 "B" 1
+daten 28 "Anzahl" 29 "A"
+knoten 30 rechnen.groesste 760 1040
+daten 29 "Ergebnis" 30 "A"
+knoten 31 rechnen.mal 1000 1040
+wert 31 "B" 0.5
+daten 30 "Ergebnis" 31 "A"
+knoten 32 rechnen.plus 1240 1040
+wert 32 "B" 1
+daten 31 "Ergebnis" 32 "A"
+knoten 33 rechnen.mal 1240 920
+daten 27 "Ergebnis" 33 "A"
+daten 32 "Ergebnis" 33 "B"
+knoten 34 rechnen.runden 1480 920
+daten 33 "Ergebnis" 34 "Zahl"
+knoten 35 rechnen.begrenzen 1720 900
+wert 35 "Von" 1
+wert 35 "Bis" 120
+daten 34 "Ergebnis" 35 "Zahl"
+daten 35 "Ergebnis" 18 "Anzahl"
+# Leben, Schaden und Tempo: Werte der Vorlage mal Stärke
+knoten 36 vorlage.eigenschaft 1000 660
+wert 36 "Vorlage" "Waldwesen"
+knoten 37 rechnen.mal 1240 660
+daten 36 "Wert" 37 "A"
+daten 24 "Ergebnis" 37 "B"
+knoten 38 rechnen.runden 1480 660
+daten 37 "Ergebnis" 38 "Zahl"
+daten 38 "Ergebnis" 18 "Leben"
+knoten 39 vorlage.eigenschaft 1000 1160
+wert 39 "Vorlage" "Waldwesen"
+wert 39 "Eigenschaft" "Schaden"
+knoten 40 rechnen.mal 1240 1160
+daten 39 "Wert" 40 "A"
+daten 24 "Ergebnis" 40 "B"
+knoten 41 rechnen.runden 1480 1160
+daten 40 "Ergebnis" 41 "Zahl"
+daten 41 "Ergebnis" 18 "Schaden"
+knoten 42 vorlage.eigenschaft 1000 1280
+wert 42 "Vorlage" "Waldwesen"
+wert 42 "Eigenschaft" "Schaden am Nexus"
+knoten 43 rechnen.mal 1240 1280
+daten 42 "Wert" 43 "A"
+daten 24 "Ergebnis" 43 "B"
+knoten 44 rechnen.runden 1480 1280
+daten 43 "Ergebnis" 44 "Zahl"
+knoten 45 rechnen.groesste 1720 1280
+wert 45 "B" 1
+daten 44 "Ergebnis" 45 "A"
+daten 45 "Ergebnis" 18 "Schaden am Nexus"
+knoten 46 vorlage.eigenschaft 1000 1400
+wert 46 "Vorlage" "Waldwesen"
+wert 46 "Eigenschaft" "Tempo"
+knoten 47 rechnen.mal 1000 1520
+wert 47 "B" 0.04
+daten 21 "Ergebnis" 47 "A"
+knoten 48 rechnen.plus 1240 1420
+daten 46 "Wert" 48 "A"
+daten 47 "Ergebnis" 48 "B"
+knoten 49 rechnen.kleinste 1480 1420
+wert 49 "B" 0.9
+daten 48 "Ergebnis" 49 "A"
+daten 49 "Ergebnis" 18 "Tempo"
+
+# --- Runde vorbei: alle Gegner besiegt oder Zeit um ---
+knoten 50 ereignis.phase_zeit_um 40 1680
+wert 50 "Phase" "Angriff"
+knoten 51 ereignis.welle_besiegt 40 1780
+knoten 52 ablauf.verzweigung 320 1780
+knoten 53 partie.phase 40 1880
+knoten 54 partie.phase_gleich 180 1900
+wert 54 "Ist" "Angriff"
+daten 53 "Phase" 54 "Phase"
+daten 54 "Ergebnis" 52 "Bedingung"
+knoten 55 gegner.alle_entfernen 600 1680
+knoten 56 spieler.alle_heilen 840 1680
+knoten 57 partie.protokoll 1080 1680
+wert 57 "Text" "Runde {} überstanden"
+knoten 58 variable.lesen 840 1820 "Runde"
+knoten 59 ablauf.verzweigung 1340 1680
+knoten 60 variable.lesen 840 1900 "Runden"
+knoten 61 vergleich.mindestens 1080 1840
+knoten 62 partie.protokoll 1600 1640
+wert 62 "Text" "Alle {} Runden überstanden - die Partie ist gewonnen!"
+knoten 63 partie.phase_wechseln 1860 1640
+wert 63 "Phase" "Gewonnen"
+knoten 64 variable.aendern 1600 1800 "Runde"
+knoten 65 partie.phase_wechseln 1860 1800
+wert 65 "Phase" "Vorbereitung"
+knoten 66 partie.einstellung_vorbereitung 1600 1920
+ablauf 50 "Aus" 55
+ablauf 51 "Aus" 52
+ablauf 52 "Wahr" 55
+ablauf 55 "Aus" 56
+ablauf 56 "Aus" 57
+daten 58 "Wert" 57 "Zahl"
+ablauf 57 "Aus" 59
+daten 58 "Wert" 61 "A"
+daten 60 "Wert" 61 "B"
+daten 61 "Ergebnis" 59 "Bedingung"
+ablauf 59 "Wahr" 62
+daten 60 "Wert" 62 "Zahl"
+ablauf 62 "Aus" 63
+ablauf 59 "Falsch" 64
+ablauf 64 "Aus" 65
+daten 66 "Sekunden" 65 "Dauer"
+
+# --- Belohnung: Gold der Vorlage, dazu eines je zwei Runden ---
+knoten 67 ereignis.gegner_besiegt 40 2100
+knoten 68 spieler.geben 1040 2100
+knoten 69 vorlage.eigenschaft 320 2200
+wert 69 "Eigenschaft" "Gold"
+knoten 70 variable.lesen 40 2320 "Runde"
+knoten 71 rechnen.geteilt 320 2320
+wert 71 "B" 2
+knoten 72 rechnen.abrunden 560 2320
+knoten 73 rechnen.plus 800 2220
+ablauf 67 "Aus" 68
+daten 67 "Spieler" 68 "Spieler"
+daten 67 "Vorlage" 69 "Vorlage"
+daten 70 "Wert" 71 "A"
+daten 71 "Ergebnis" 72 "Zahl"
+daten 69 "Wert" 73 "A"
+daten 72 "Ergebnis" 73 "B"
+daten 73 "Ergebnis" 68 "Anzahl"
+
+# --- Niederlage: der Nexus fällt ---
+knoten 74 ereignis.nexus_zerstoert 40 2500
+knoten 75 gegner.alle_entfernen 320 2500
+knoten 76 partie.protokoll 560 2500
+wert 76 "Text" "Der Nexus ist gefallen - die Partie ist verloren (Runde {})"
+knoten 77 variable.lesen 320 2600 "Runde"
+knoten 78 partie.phase_wechseln 820 2500
+wert 78 "Phase" "Verloren"
+ablauf 74 "Aus" 75
+ablauf 75 "Aus" 76
+daten 77 "Wert" 76 "Zahl"
+ablauf 76 "Aus" 78

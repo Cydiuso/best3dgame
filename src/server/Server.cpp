@@ -75,6 +75,11 @@ int Server::run() {
     }
 
     serverLog("Server wird beendet.");
+    if (defenseMode()) {
+        const LogicVm::Stats& stats = logic_.stats();
+        serverLog("Logik: {} Ereignisse, {} Anweisungen, {:.3f} ms insgesamt{}", stats.events, stats.instructions,
+                  stats.seconds * 1000.0, stats.aborted ? std::format(", {} abgebrochen", stats.aborted) : std::string());
+    }
     saveForest(nowSeconds());
     saveClock();
     if (defenseMode()) saveDefense();
@@ -208,6 +213,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     forestDirty_ = true; // damit der Neue den Wald gleich richtig sieht
 
     send(c, welcomeFor(c, id));
+    if (defenseMode()) fireLogic(LogicEvent::PlayerJoined, {(double)id});
     // Format wird von tools/server-ui/server.mjs gelesen (Spielerliste, Rasse) – bei Änderungen dort anpassen
     serverLog("{} ({}) ist beigetreten [ID {}] - {}/{} Spieler - {}, {}", c.name, from.toString(), id, activeCount(),
               config_.maxPlayers, raceDef(c.race).name,
@@ -238,6 +244,7 @@ WelcomeMsg Server::welcomeFor(const Client& client, uint8_t id) const {
         .returning = client.returning,
         .race = client.race,
         .faction = client.faction,
+        .project = store_.project(),
     };
 }
 

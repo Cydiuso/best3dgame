@@ -1,0 +1,2 @@
+# best3dgame Projekt (Beispiel): der Spielmodus Verteidigung aus docs/KONZEPT.md
+name "Verteidigung"

@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "logic/Project.h"
 #include "rules/Combat.h"
 #include "rules/Building.h"
 #include "rules/Crafting.h"
@@ -43,7 +44,7 @@ struct ServerConfig {
 // gespeichert wird beim Verlassen eines Spielers, jede Minute und beim Beenden.
 // Solange Spieler da sind, läuft ein NPC-Gegner mit: er belegt einen freien Spielerplatz (Client::npc) und ist
 // für die Clients ein Spieler wie jeder andere, nur ohne Verbindung und Spielstand.
-class Server {
+class Server : private LogicHost {
 public:
     Server(const ServerConfig& config, WorldStore& store);
 
@@ -122,10 +123,55 @@ private:
         bool        strikeNexus = false;
         bool        missed = false; // letzter Hieb ging ins Leere (Clients: Arm schwingt durch)
     };
-    bool finishStrike(Monster& m, double now); // Hieb trifft (oder geht ins Leere); true, wenn der Nexus fiel
+    void finishStrike(Monster& m, double now); // Hieb trifft (oder geht ins Leere)
+    const MonsterDef& defOf(const Monster& m) const { // Werte seiner Vorlage
+        return monsterDefs_[std::min((size_t)m.kind, monsterDefs_.size() - 1)];
+    }
     static constexpr float kMonsterGap = 0.35f; // m Luft zwischen zwei Gegnern (zum Körperradius dazu)
     bool nearBox(const Vec3& p, float distance) const;
     void spawnMonsterAt(float x, float z, double now); // mit den Werten von wave_
+
+    // --- Logik des Spielmodus (ServerLogic.cpp): der Ablauf der Partie kommt als Graph aus dem Projekt ---
+    // Werte, mit denen Gegner gerade erscheinen (Knoten "Welle starten"; sonst die der Vorlage)
+    struct WaveValues {
+        uint8_t kind = 0;        // Vorlage
+        int     health = 55, damage = 7, nexusDamage = 3;
+        float   speed = 0.45f;   // Faktor aufs Gehtempo der Spieler
+        float   interval = 1.5f; // s zwischen zwei Gegnern aus dem Dorf
+    };
+    struct PendingEvent {
+        LogicEvent event = LogicEvent::Count;
+        uint8_t    count = 0;
+        double     args[3] = {};
+    };
+    struct LogicTimer {
+        int    name = 0;     // Index des Namens in LogicProgram::texts
+        double at = 0;       // Serverzeit, zu der er abläuft
+        float  interval = 0; // > 0: wiederholt sich
+    };
+    void        loadProject();                 // Projekt der Welt laden und seinen Graphen übersetzen
+    WaveValues  templateWave(int kind) const;  // Werte einer Vorlage
+    void        fireLogic(LogicEvent event, std::initializer_list<double> args = {}); // Ereignis vormerken
+    void        runLogic(double now);          // vorgemerkte Ereignisse ausführen (nie in der Schleife über Gegner)
+    void        logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override;
+    void        enterPhase(int phase, float seconds, bool announce); // announce: Ereignis "Phase beginnt", speichern
+    std::string skipPhase(double now);         // Debug/API: als wären alle bereit bzw. die Zeit um; Name der neuen Phase
+    void        updateLogicTimers(double now);
+    void        syncShownVariables();          // Variablen mit Anzeige -> DefenseState (Runde, Runden)
+    Project                   project_;
+    LogicVm                   logic_;
+    std::vector<MonsterDef>   monsterDefs_;    // je Vorlage (Index = MonsterKind)
+    std::vector<PendingEvent> logicQueue_;
+    std::vector<LogicTimer>   timers_;
+    double                    logicNow_ = 0;   // Zeit des laufenden Ticks (für die Knoten)
+    int                       phaseIndex_ = 0; // Phase des Projekts (ModePhase)
+    int                       resumePhase_ = 0; // damit geht es nach dem Laden weiter (ein Kampf wird nicht gespeichert)
+    float                     resumeSeconds_ = -1;
+    bool                      allReady_ = false;    // "alle bereit" schon gemeldet
+    bool                      timeUpFired_ = false; // "Zeit um" schon gemeldet
+    bool                      waveActive_ = false;  // eine Welle läuft ("alle Gegner besiegt" steht noch aus)
+    bool                      nexusAllowed_ = true; // Logik erlaubt das Versetzen des Nexus
+    bool                      defenseSave_ = false; // nach den Regeln speichern
 
     // Chat und KI (ServerChat.cpp): Zeilen der Spieler an alle; "/ki TEXT" kommt zusätzlich in kiQueue_, die der
     // MCP-Server des Hosts (tools/mcp) über Admin-Pakete abholt. Admin-Pakete beginnen mit "B3DKI " und werden nur von
@@ -195,8 +241,6 @@ private:
     void        saveDefense();
     void        resetDefense(double now);        // neue Partie: Runde 1, Nexus heil
     void        updateDefense(double now);       // ein Tick: Abstimmung, Phasen, Gegner
-    void        beginAttack(double now);
-    void        endAttack(double now);           // Runde überstanden (alle besiegt oder Zeit um)
     void        updateMonsters(double now);
     void        spawnMonster(double now);
     void        handleVote(Client& client, bool ready);
@@ -266,7 +310,7 @@ private:
     uint16_t             nextMonsterId_ = 1;
     int                  monstersToSpawn_ = 0;
     double               nextSpawnAt_ = 0;
-    Wave                 wave_{};
+    WaveValues           wave_{};
     bool                 monstersShown_ = false; // zuletzt geschickte MonstersMsg war nicht leer
     std::vector<ResourceNode> resources_;        // Sammelstellen (aus der Welt)
     ResourceField        resourceField_;

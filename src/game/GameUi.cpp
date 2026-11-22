@@ -789,6 +789,15 @@ void Game::drawNewWorldMenu() {
             if (int d = ui_.choice(set.label, set.value, sx, sy, colW, bh, *set.level, levels, valueW))
                 *set.level = (uint8_t)std::clamp(*set.level + d, 0, levels - 1);
         }
+        // Projekt mit den Regeln der Partie (Editor "Logik"): nur zur Wahl, wenn es außer dem Beispiel eines gibt.
+        // Steht auf dem freien sechsten Platz des Rasters (rechts neben "Vorbereitung") – die Seite wird nicht höher
+        if (n.defense() && projectChoices_.size() > 1) {
+            const auto it = std::find(projectChoices_.begin(), projectChoices_.end(), newWorldProject_);
+            const int at = it == projectChoices_.end() ? 0 : (int)(it - projectChoices_.begin());
+            const float sx = x + (float)(shown % 2) * (colW + gap), sy = cy + (float)(shown / 2) * (bh + 4 * s);
+            if (int d = ui_.choice("Projekt", projectChoices_[(size_t)at], sx, sy, colW, bh, at, (int)projectChoices_.size(), valueW))
+                newWorldProject_ = projectChoices_[(size_t)std::clamp(at + d, 0, (int)projectChoices_.size() - 1)];
+        }
         cy += (float)((shown + 1) / 2) * (bh + 4 * s) + gap;
     }
     cy = sectionTitle(o, x, cy, "Landschaft, Wetter und Zeit", s);
@@ -1488,7 +1497,7 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
         const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
         for (const DefenseView::Shown& m : defense_.shown()) {
             if (!m.alive()) continue;
-            const Vec3 top = m.feet + Vec3{0, monsterDef(m.kind).height + 0.25f, 0};
+            const Vec3 top = m.feet + Vec3{0, monsterDefOf(m.kind).height + 0.25f, 0};
             const float dist = length(top - camera.position);
             if (dist > 30.0f) continue;
             float sx, sy;

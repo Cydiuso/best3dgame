@@ -21,8 +21,9 @@ public:
     // Öffnet die Welt (legt sie mit seed und settings an, falls neu), erzeugt das Gelände und öffnet den Port –
     // blockiert dafür kurz. Erst dann läuft der Server im Hintergrund. false + Fehlertext, z. B. wenn der Port belegt
     // ist.
+    // project: Projekt für eine neue Welt (leer = das Beispiel); eine vorhandene Welt behält ihres
     bool start(const std::filesystem::path& worldDir, uint32_t seed, const WorldSettings& settings,
-               const ServerConfig& config, std::string& error);
+               const ServerConfig& config, std::string& error, const std::string& project = {});
 
     // Speichert, meldet alle Spieler ab und wartet auf das Ende des Threads
     void stop();

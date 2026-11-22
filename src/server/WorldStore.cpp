@@ -221,7 +221,8 @@ void WorldStore::close() {
     lock_ = -1;
 }
 
-bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings& newSettings, std::string& error) {
+bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings& newSettings, std::string& error,
+                      const std::string& newProject) {
     std::error_code ec;
     info_ = {};
     info_.dir = fs::absolute(dir, ec).lexically_normal();
@@ -268,12 +269,14 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings
         }
         info_.created = values["created"];
         info_.settings = readSettings(values);
+        if (!values["project"].empty()) info_.project = values["project"];
         isNew_ = false;
     } else {
         info_.seed = newSeed;
         info_.settings = newSettings;
         info_.settings.clamp();
         info_.created = localTimestamp();
+        if (!newProject.empty()) info_.project = newProject;
         isNew_ = true;
         const WorldSettings& s = info_.settings;
         std::string content = std::format(
@@ -283,9 +286,10 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings
             "(5..720); Spielmodus (0 frei, 1 Verteidigung) mit Runden, Schwierigkeit, Gebiet, Vorbereitung je 0..3\n"
             "version={}\nseed={}\nmountains={}\nvalleyMountains={}\nlakes={}\nrivers={}\ntrees={}\n"
             "weather={}\ndayMinutes={}\nnightMinutes={}\nmode={}\nrounds={}\ndifficulty={}\narea={}\nprepare={}\n"
-            "created={}\n",
+            "project={}\ncreated={}\n",
             kWorldFileVersion, info_.seed, s.mountains, s.valleyMountains, s.lakes, s.rivers, s.trees, s.weather,
-            s.dayMinutes, s.nightMinutes, s.mode, s.rounds, s.difficulty, s.area, s.prepare, info_.created);
+            s.dayMinutes, s.nightMinutes, s.mode, s.rounds, s.difficulty, s.area, s.prepare, info_.project,
+            info_.created);
         if (!writeFileAtomic(worldFile, content, error)) return false;
     }
     info_.players = playerCount();
@@ -525,6 +529,17 @@ DefenseRecord WorldStore::loadDefense() const {
     DefenseRecord d;
     KeyValues v;
     if (!readKeyValues(info_.dir / "defense.txt", v)) return d;
+    d.exists = true;
+    d.phaseName = v["phaseName"];
+    float seconds = 0;
+    if (parseNumber(v["phaseSeconds"], seconds) && seconds < 100000.0f) d.phaseSeconds = seconds;
+    unsigned rounds = 0, allowed = 0;
+    if (parseNumber(v["rounds"], rounds)) d.rounds = (int)std::min(rounds, 255u);
+    if (parseNumber(v["nexusAllowed"], allowed)) d.nexusAllowed = allowed != 0;
+    for (const auto& [key, value] : v) { // Variablen der Logik: var.NAME=Wert
+        double number = 0;
+        if (key.starts_with("var.") && parseNumber(value, number)) d.variables.emplace_back(key.substr(4), number);
+    }
     unsigned phase = 0, round = 1, health = kNexusHealth;
     if (parseNumber(v["phase"], phase) && phase <= (unsigned)DefensePhase::Lost) d.phase = (DefensePhase)phase;
     if (d.phase == DefensePhase::Attack) d.phase = DefensePhase::Prepare; // Angriff beginnt neu (siehe DefenseRecord)
@@ -551,11 +566,16 @@ DefenseRecord WorldStore::loadDefense() const {
 }
 
 bool WorldStore::saveDefense(const DefenseRecord& d, std::string& error) const {
+    std::string variables;
+    for (const auto& [name, value] : d.variables) variables += std::format("var.{}={}\n", name, value);
     return writeFileAtomic(info_.dir / "defense.txt",
-                           std::format("# best3dgame Verteidigung: Phase (0 erste Vorbereitung, 1 Vorbereitung, 2 Angriff, "
-                                       "3 gewonnen, 4 verloren), laufende bzw. naechste Runde, Leben und Lage des Nexus\n"
-                                       "phase={}\nround={}\nnexusHealth={}\nnexusX={:.2f}\nnexusZ={:.2f}\nnexusMoved={}\n{}",
-                                       (int)d.phase, d.round, d.nexusHealth, d.nexusX, d.nexusZ, d.nexusMoved ? 1 : 0,
+                           std::format("# best3dgame Partie: Art der Phase (0 Aufbau, 1 Vorbereitung, 3 gewonnen, 4 verloren) "
+                                       "und ihr Name im Projekt mit Dauer (-1 ohne Zeitlimit), Anzeige Runde/Runden, Leben "
+                                       "und Lage des Nexus, Variablen der Logik (var.NAME)\n"
+                                       "phase={}\nphaseName={}\nphaseSeconds={:.0f}\nround={}\nrounds={}\nnexusHealth={}\n"
+                                       "nexusX={:.2f}\nnexusZ={:.2f}\nnexusMoved={}\nnexusAllowed={}\n{}{}",
+                                       (int)d.phase, d.phaseName, d.phaseSeconds, d.round, d.rounds, d.nexusHealth,
+                                       d.nexusX, d.nexusZ, d.nexusMoved ? 1 : 0, d.nexusAllowed > 0 ? 1 : 0, variables,
                                        bedLines(d.beds)),
                            error);
 }

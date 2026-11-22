@@ -332,6 +332,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u8(m.returning ? 1 : 0);
                 w.u8((uint8_t)m.race);
                 w.u8((uint8_t)m.faction);
+                w.str(m.project, 32);
                 return w.take();
             } else if constexpr (std::is_same_v<T, RejectMsg>) {
                 Writer w(MessageType::Reject);
@@ -567,6 +568,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.returning = r.u8() != 0;
         m.race = raceFromIndex(r.u8());
         m.faction = factionFromIndex(r.u8());
+        m.project = r.str();
         return finish<ServerMessage>(r, std::move(m));
     }
     case MessageType::Reject:

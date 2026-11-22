@@ -21,6 +21,10 @@ class World;
 //
 // Alles entscheidet der Server (ServerDefense.cpp); er schickt den Zustand als DefenseMsg und die Gegner als
 // MonstersMsg an alle. Das Einzelspiel läuft in diesem Modus über einen Server im Spiel (wie "Spiel hosten").
+//
+// Der Ablauf selbst (Phasen, Runden, Wellen, Belohnung, Sieg und Niederlage) steht nicht mehr hier in C++, sondern als
+// Graph im Projekt (logic/Project.h, assets/projekte/verteidigung) – hier bleiben die Bausteine, die der Graph benutzt:
+// Nexus, Betten, Gegnerdorf, Spielergebiet. DefensePhase ist die Art einer Phase des Projekts (ModePhase::kind).
 
 enum class DefensePhase : uint8_t { Setup = 0, Prepare = 1, Attack = 2, Won = 3, Lost = 4 };
 
@@ -37,15 +41,7 @@ float prepareSeconds(const WorldSettings& s);   // 120..300 s zwischen zwei Rund
 float areaRadius(const WorldSettings& s);       // Radius des Spielergebiets um die Weltmitte (m)
 const char* defensePhaseName(DefensePhase phase);
 
-// Gegner einer Runde (round ab 1): Anzahl (je Runde 1-2 mehr, mit mehr Spielern mehr), Leben und Schaden (+15 % je
-// Runde, nach Schwierigkeit), Gold je besiegtem Gegner
-struct Wave {
-    int count;
-    int health, damage, nexusDamage;
-    int gold;
-    float speed; // Faktor auf das Gehtempo der Spieler (5 m/s): Runde 1 gemächlich, dann schneller
-};
-Wave waveFor(const WorldSettings& s, int round, int players);
+float difficultyFactor(const WorldSettings& s); // 0,75 / 1 / 1,3 / 1,6: Faktor auf Anzahl, Leben, Schaden der Gegner
 
 // Nexus zu Beginn: Spawnpunkt der Spieler (wo im freien Spiel das Lager des Hainbunds steht)
 Vec3 defaultNexus(const World& world);
@@ -113,17 +109,20 @@ struct DefenseState {
 };
 
 // --- Gegner ---
-enum class MonsterKind : uint8_t { Treant = 0 }; // Waldwesen aus Wurzeln, Rinde und Moos
+// Gegnerart = Nummer der Vorlage im Projekt (logic/Project.h, höchstens 64: 6 Bits im Netz). Das Modell ist vorerst
+// für alle das Waldwesen aus Wurzeln, Rinde und Moos
+enum class MonsterKind : uint8_t { Treant = 0 };
 
+// Werte einer Gegnerart, aus den Eigenschaften ihrer Vorlage (Project::monsterDefs). Server und Client lesen
+// dasselbe Projekt
 struct MonsterDef {
-    const char* name;
-    float       radius;       // m, Körper (Kollision, Treffer)
-    float       height;       // m, für Lebensbalken und Namensschild
-    float       swingSeconds; // s zwischen zwei Hieben
-    float       reach;        // m zwischen den Körpermitten, ab der er trifft
-    float       aggroRange;   // m: Spieler so nah lenken ihn vom Nexus ab
+    std::string name = "Waldwesen";
+    float       radius = 0.45f;      // m, Körper (Kollision, Treffer)
+    float       height = 2.1f;       // m, für Lebensbalken und Namensschild
+    float       swingSeconds = 2.0f; // s zwischen zwei Hieben
+    float       reach = 2.0f;        // m zwischen den Körpermitten, ab der er trifft
+    float       aggroRange = 9.0f;   // m: Spieler so nah lenken ihn vom Nexus ab
 };
-const MonsterDef& monsterDef(MonsterKind kind);
 // Hieb eines Gegners: er holt sichtbar über den Kopf aus und schlägt von oben nach vorn; getroffen wird erst, wenn die
 // Hand ganz vorn ist (wie bei der Axt). Bis dahin kann man zurück- oder zur Seite ausweichen – die Richtung des Hiebs
 // steht beim Ausholen fest. Server (Treffer) und Modell (Animation) nutzen dieselbe Zeit
