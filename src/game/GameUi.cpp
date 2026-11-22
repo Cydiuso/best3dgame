@@ -561,6 +561,8 @@ void Game::drawOptionsPage(const MenuArea& a) {
                                       ? std::format("automatisch ({} %)", renderer_.effectiveRenderScale())
                                       : std::format("{} %", renderScale_);
         if (int d = row("Renderauflösung", scale, optionSteps(Option::RenderScale))) cycleRenderScale(d);
+        if (int d = row("Shaderdetail", simpleShading_ ? "einfach" : "voll", optionSteps(Option::Shading)))
+            cycleShading(d);
         if (int d = row("Kantenglättung", msaaValue(), optionSteps(Option::Msaa))) cycleMsaa(d);
         if (int d = row("Schatten", shadowsValue(), optionSteps(Option::Shadows))) cycleShadows(d);
         if (int d = row("Wasserspiegelung", reflectionsValue(), optionSteps(Option::Reflections))) cycleReflections(d);
@@ -573,9 +575,7 @@ void Game::drawOptionsPage(const MenuArea& a) {
             togglePostEffect(ambientOcclusion_);
         if (ui_.checkbox("Farbabstimmung", colorGrading_, x + 2 * (toggleW + gapX), cy, toggleW, bh))
             togglePostEffect(colorGrading_);
-        cy += bh + 4 * s;
-        // Kurz halten: bei 130 % passt nur noch eine Zeile ins Panel
-        note("Mehr FPS: zuerst die Renderauflösung senken, dann Schatten und Spiegelung.");
+        cy += bh + 4 * s; // (kein Hinweis darunter: bei 130 % ist das Panel hier voll)
     } else if (optionsTab_ == 1) {
         if (int d = row("Anzeigemodus", displayModeValue(), optionSteps(Option::Display))) cycleDisplayMode(d);
         if (ui_.checkbox("VSync", vsync_, x, cy, w, bh)) toggleVsync();

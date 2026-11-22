@@ -17,6 +17,10 @@ void SkyRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout,
         .fragmentSpirv = kFragSpv,
         .layout = sceneLayout,
         .target = target,
+        // Liegt auf der Fernebene (Tiefe 0, Reversed-Z) und besteht den Test "größer oder gleich" nur dort, wo noch nichts
+        // gezeichnet ist: als Letztes gezeichnet rechnet der Himmel nur die Pixel, in denen er zu sehen ist (auf
+        // Handy-GPUs spart das einen ganzen Bildschirm voll Shader)
+        .depthTest = true,
     });
 }
 

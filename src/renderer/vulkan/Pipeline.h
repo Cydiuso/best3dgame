@@ -33,6 +33,9 @@ struct TargetFormat {
     VkFormat              depth = VK_FORMAT_UNDEFINED; // auch ohne Tiefentest anzugeben
     VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
     ShadowMode            shadows = ShadowMode::Off;
+    // Shaderdetail "einfach" (schwache GPUs, Handy): Spezialisierungskonstante 1 (kSimpleShading in common.glsl) in
+    // Vertex- und Fragment-Shader – teure Feinheiten fallen beim Anlegen der Pipeline weg, ohne eigene Shader-Varianten
+    bool                  simpleShading = false;
 };
 
 struct GraphicsPipelineDesc {

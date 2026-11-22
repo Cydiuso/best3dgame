@@ -42,21 +42,33 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
     const bool hasFragment = !desc.fragmentSpirv.empty();
     VkShaderModule frag = hasFragment ? createShaderModule(device, desc.fragmentSpirv) : VK_NULL_HANDLE;
 
-    // Spezialisierungskonstante 0 im Fragment-Shader: Alpha-to-Coverage aktiv (Shader ohne sie ignorieren das)
-    const VkBool32 alphaToCoverage = desc.alphaToCoverage && desc.target.samples != VK_SAMPLE_COUNT_1_BIT;
-    const VkSpecializationMapEntry specEntry{.constantID = 0, .offset = 0, .size = sizeof(VkBool32)};
+    // Spezialisierungskonstanten (Shader, die eine nicht deklarieren, ignorieren sie):
+    // 0 = Alpha-to-Coverage aktiv (nur Fragment-Shader), 1 = einfache Schattierung (TargetFormat::simpleShading)
+    const VkBool32 specValues[2] = {desc.alphaToCoverage && desc.target.samples != VK_SAMPLE_COUNT_1_BIT,
+                                    desc.target.simpleShading};
+    const VkSpecializationMapEntry specEntries[2] = {
+        {.constantID = 0, .offset = 0, .size = sizeof(VkBool32)},
+        {.constantID = 1, .offset = sizeof(VkBool32), .size = sizeof(VkBool32)},
+    };
     const VkSpecializationInfo fragmentSpec{
+        .mapEntryCount = 2,
+        .pMapEntries = specEntries,
+        .dataSize = sizeof specValues,
+        .pData = specValues,
+    };
+    const VkSpecializationInfo vertexSpec{
         .mapEntryCount = 1,
-        .pMapEntries = &specEntry,
-        .dataSize = sizeof alphaToCoverage,
-        .pData = &alphaToCoverage,
+        .pMapEntries = &specEntries[1],
+        .dataSize = sizeof specValues,
+        .pData = specValues,
     };
 
     const VkPipelineShaderStageCreateInfo stages[] = {
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
          .stage = VK_SHADER_STAGE_VERTEX_BIT,
          .module = vert,
-         .pName = "main"},
+         .pName = "main",
+         .pSpecializationInfo = &vertexSpec},
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
          .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
          .module = frag,
@@ -93,7 +105,7 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
     const VkPipelineMultisampleStateCreateInfo multisample{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
         .rasterizationSamples = desc.target.samples,
-        .alphaToCoverageEnable = alphaToCoverage,
+        .alphaToCoverageEnable = specValues[0],
     };
 
     const VkPipelineDepthStencilStateCreateInfo depthStencil{

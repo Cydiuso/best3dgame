@@ -165,7 +165,202 @@ float grassContact(vec3 p, float dist) {
     return min(textureLod(uGrassContact, uv, 0.0).r, 1.0) * (1.0 - smoothstep(11.0, 15.0, dist));
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Shaderdetail "einfach" (kSimpleShading: Handys, schwache GPUs)
+// ---------------------------------------------------------------------------------------------------------------
+// Dieselben Bodenzonen und Farben wie main, aber kompakt. Warum ein eigener Weg statt Abkürzungen in main: dort stehen
+// Anteil und Grundfarbe je Material in Arrays, die über Schleifen geändert werden (over, sampleGround für jedes
+// Material). Auf Handy-GPUs lagert der Compiler das in langsamen Speicher aus – auf einer Adreno 750 kostete das
+// Gelände so ~35 ms je Frame, obwohl das Rauschen selbst nur ~1 ms braucht. Hier stehen die Anteile in zwei Vektoren,
+// die Grundfarben werden gleich zu einer gemischt, gelesen werden höchstens zwei Bodentexturen (je einmal, von oben
+// bzw. von den Seiten). Ohne: feine Rauschschichten, Blumen, Felsstruktur im Großen (macroRock), Glanz, nasses Ufer.
+vec4 simpleMatA; // Anteile Wiese, Erde, Waldboden, Fels (Reihenfolge wie terrainmaterials.glsl)
+vec3 simpleMatB; // Anteile Geröll, Schnee, Schlamm
+vec3 simpleBase; // gemischte Grundfarbe
+
+// Wie over(): legt ein Material mit Anteil amount über alles bisherige
+void simpleOver(int layer, float amount, vec3 color) {
+    amount = clamp(amount, 0.0, 1.0);
+    simpleMatA *= 1.0 - amount;
+    simpleMatB *= 1.0 - amount;
+    if (layer < 4) simpleMatA[layer] += amount;
+    else simpleMatB[layer - 4] += amount;
+    simpleBase = mix(simpleBase, color, amount);
+}
+float simpleWeight(int layer) { return layer < 4 ? simpleMatA[layer] : simpleMatB[layer - 4]; }
+
+// kMatTile ohne Array-Zugriff mit veränderlichem Index (Werte wie in terrainmaterials.glsl)
+float simpleTile(int layer) {
+    return layer == kMatDirt ? 2.5 : layer == kMatForest ? 2.0 : layer == kMatRock ? 5.0 : layer == kMatSnow ? 3.0 : 1.6;
+}
+
+// Wie sampleGround, nur je Seite eine Lesart der Kachel
+Ground simpleGround(int layer, vec3 pos, vec3 dpx, vec3 dpy, vec3 tw) {
+    float s = 1.0 / simpleTile(layer);
+    bool sides = layer == kMatRock || layer == kMatScree || layer == kMatSnow || layer == kMatDirt;
+    vec3 w = sides ? tw * step(vec3(0.01), tw) : vec3(0.0, 1.0, 0.0);
+    w /= w.x + w.y + w.z;
+    Ground g = Ground(vec3(0.0), 0.0, vec3(0.0));
+    if (w.y > 0.0) {
+        vec3 c = vec3(pos.xz * s, float(layer));
+        vec4 a = textureGrad(uGroundAlbedo, c, dpx.xz * s, dpy.xz * s);
+        vec2 t = textureGrad(uGroundNormal, c, dpx.xz * s, dpy.xz * s).rg * 2.0 - 1.0;
+        g.detail += w.y * a.rgb;
+        g.height += w.y * a.a;
+        g.tilt += w.y * vec3(t.x, 0.0, t.y);
+    }
+    if (w.x > 0.0) {
+        vec3 c = vec3(pos.zy * s, float(layer));
+        vec4 a = textureGrad(uGroundAlbedo, c, dpx.zy * s, dpy.zy * s);
+        vec2 t = textureGrad(uGroundNormal, c, dpx.zy * s, dpy.zy * s).rg * 2.0 - 1.0;
+        g.detail += w.x * a.rgb;
+        g.height += w.x * a.a;
+        g.tilt += w.x * vec3(0.0, t.y, t.x);
+    }
+    if (w.z > 0.0) {
+        vec3 c = vec3(pos.xy * s, float(layer));
+        vec4 a = textureGrad(uGroundAlbedo, c, dpx.xy * s, dpy.xy * s);
+        vec2 t = textureGrad(uGroundNormal, c, dpx.xy * s, dpy.xy * s).rg * 2.0 - 1.0;
+        g.detail += w.z * a.rgb;
+        g.height += w.z * a.a;
+        g.tilt += w.z * vec3(t.x, t.y, 0.0);
+    }
+    vec3 mean = textureLod(uGroundAlbedo, vec3(0.5, 0.5, float(layer)), 20.0).rgb; // Mittelwert = kleinste Mipmap
+    g.detail /= max(mean, vec3(0.003));
+    if (layer == kMatMeadow) { // Wiesen-Kachel gedämpft wie in main
+        g.detail = mix(vec3(1.0), g.detail, 0.45);
+        g.tilt *= 0.5;
+    }
+    return g;
+}
+
+vec3 simpleTerrain() {
+    vec2 p = vWorld.xz;
+    float height = vWorld.y; // m über dem Tal
+    float dist = length(vWorld - scene.cameraPosTime.xyz);
+    vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld);
+    float px = max(length(dpx), length(dpy)); // m pro Pixel
+    vec3 n = normalize(terrainNormal(p));
+    float slope = 1.0 - n.y;
+    vec3 tw = pow(abs(n), vec3(4.0));
+    tw /= tw.x + tw.y + tw.z;
+
+    // --- Talgrund (wie main: Grasmaske, Feuchte, aufgebrochene Wald-/Wiesengrenze) ---
+    float open = vColor.b, lit = vColor.a;
+    float moisture = valueNoise(p * 0.12 + 41.0); // 0 trocken .. 1 feucht
+    float breakup = (valueNoise(p * 0.25 + 13.0) - 0.5) * 0.35 - 0.15 * (moisture - 0.5);
+    float cover = open * (0.08 + 0.92 * lit);
+    float canopy = (1.0 - smoothstep(0.1, 0.85, lit + breakup)) * (1.0 - smoothstep(0.35, 0.65, cover + 0.2 * breakup));
+    float bare = 1.0 - smoothstep(0.0, 0.12, open + breakup * 0.6);
+    const vec3 kMoss = vec3(0.060, 0.105, 0.035), kOlive = vec3(0.115, 0.125, 0.050);
+    const vec3 kYellowGreen = vec3(0.150, 0.165, 0.060), kGreyGreen = vec3(0.085, 0.100, 0.065);
+    float tint = valueNoise(p * 0.15 + 21.0);
+    vec3 blade = grassAlbedo(p);
+    vec3 meadow = mix(mix(kGreyGreen, kOlive, smoothstep(0.2, 0.6, tint)), kYellowGreen, smoothstep(0.55, 0.9, tint));
+    meadow = mix(meadow, kMoss, smoothstep(0.45, 0.85, moisture) * 0.7);
+    meadow = mix(mix(meadow, blade, 0.25), vec3(0.15, 0.13, 0.065), 0.15 + 0.3 * (1.0 - cover));
+    simpleMatA = vec4(1.0, 0.0, 0.0, 0.0);
+    simpleMatB = vec3(0.0);
+    simpleBase = meadow;
+    // Waldboden: Laubstreu und Humus, zum Rand hin heller und grüner
+    float litter = valueNoise(p * 0.2 + 3.0);
+    vec3 forest = mix(vec3(0.045, 0.034, 0.024), vec3(0.11, 0.08, 0.048), smoothstep(0.3, 0.7, litter))
+                * mix(1.1, 0.7, moisture);
+    forest = mix(mix(meadow, vec3(0.12, 0.10, 0.06), 0.55), forest, smoothstep(0.55, 1.0, canopy));
+    simpleOver(kMatForest, canopy, forest);
+    simpleOver(kMatDirt, bare * (1.0 - canopy) * 0.6, mix(vec3(0.17, 0.14, 0.09), vec3(0.09, 0.07, 0.045), moisture));
+    simpleOver(kMatDirt, smoothstep(0.30, 0.55, slope), vec3(0.20, 0.16, 0.10)); // steile Hänge
+    simpleOver(kMatMud, vColor.g, vec3(0.12, 0.09, 0.055));                      // Teichufer
+
+    // --- Berge (wie main, mit weniger Rauschen) ---
+    if (height > 30.0) {
+        float large = valueNoise(p * 0.02);
+        float ground = valueNoise(p * 0.004) - 0.5;
+        float cavity = terrainCavity(p);
+        float hollow = smoothstep(0.03, 0.45, cavity), crest = smoothstep(0.03, 0.35, -cavity);
+        float shadeHollow = (1.0 - 0.3 * hollow) * (1.0 + 0.1 * crest);
+        float treeLine = 650.0 + 180.0 * ground + 80.0 * hollow;
+        float woods = smoothstep(0.48, 0.58, valueNoise(p * 0.0025 + 40.0) + 0.12 * hollow - 0.1 * crest)
+                    * smoothstep(60.0, 140.0, height)
+                    * (1.0 - smoothstep(treeLine - 60.0, treeLine, height)) * (1.0 - smoothstep(0.35, 0.5, slope));
+        simpleOver(kMatForest, woods, vec3(0.030, 0.065, 0.035));
+        vec3 alpine = mix(blade * vec3(1.1, 1.0, 0.8), vec3(0.20, 0.19, 0.09),
+                          smoothstep(0.45, 0.75, large) * 0.6 * (1.0 - hollow));
+        simpleOver(kMatMeadow, smoothstep(treeLine - 40.0, treeLine + 100.0, height), alpine * shadeHollow);
+        float kind = valueNoise(p * 0.004 + 7.0) * 0.6 + large * 0.4;
+        vec3 rock = mix(vec3(0.22, 0.23, 0.245), vec3(0.37, 0.31, 0.23), smoothstep(0.35, 0.7, kind));
+        float sideW = tw.x + tw.z; // Abrinnspuren an Steilwänden (nur die groben)
+        float streak = sideW > 0.05 ? (tw.x * valueNoise(vec2(vWorld.z * 0.065, height * 0.0065))
+                                       + tw.z * valueNoise(vec2(vWorld.x * 0.065, height * 0.0065 + 5.0))) / sideW : 0.5;
+        rock *= clamp(0.75 + 0.5 * (mix(0.5, streak, visibleAt(15.0, px)) - 0.5) * sideW, 0.35, 1.4) * shadeHollow;
+        float rocky = max(smoothstep(0.30, 0.50, slope + 0.15 * crest - 0.12 * hollow) * smoothstep(30.0, 150.0, height),
+                          smoothstep(treeLine + 150.0, treeLine + 400.0, height + 80.0 * (large - 0.5) - 120.0 * hollow));
+        float scree = max(smoothstep(0.18, 0.30, slope), hollow * smoothstep(0.12, 0.25, slope)) * (1.0 - rocky)
+                    * smoothstep(treeLine - 150.0, treeLine + 50.0, height);
+        simpleOver(kMatScree, scree * 0.85, vec3(0.24, 0.225, 0.195) * (0.85 + 0.3 * large) * shadeHollow);
+        simpleOver(kMatRock, rocky, rock);
+        float snowLine = 1150.0 + 220.0 * ground + 60.0 * (large - 0.5) - 180.0 * hollow + 60.0 * crest;
+        float snow = smoothstep(snowLine, snowLine + 80.0, height)
+                   * (1.0 - smoothstep(0.40 + 0.15 * hollow, 0.65 + 0.15 * hollow, slope));
+        simpleOver(kMatSnow, snow, vec3(0.80, 0.82, 0.86) * (0.93 + 0.1 * large) * (1.0 - 0.15 * hollow));
+    }
+
+    // --- Bodentexturen: die zwei Materialien mit dem größten Anteil, nach ihren Anteilen gemischt ---
+    int first = kMatMeadow, second = kMatMeadow;
+    float w1 = -1.0, w2 = -1.0;
+    for (int i = 0; i < kMatCount; ++i) {
+        float w = simpleWeight(i);
+        if (w > w1) {
+            w2 = w1;
+            second = first;
+            w1 = w;
+            first = i;
+        } else if (w > w2) {
+            w2 = w;
+            second = i;
+        }
+    }
+    Ground g = simpleGround(first, vWorld, dpx, dpy, tw);
+    vec3 detail = g.detail, tilt = g.tilt;
+    if (w2 > 0.05) {
+        Ground g2 = simpleGround(second, vWorld, dpx, dpy, tw);
+        float b = w2 / (w1 + w2);
+        detail = mix(detail, g2.detail, b);
+        tilt = mix(tilt, g2.tilt, b);
+    }
+    vec3 albedo = simpleBase * detail;
+
+    // Grasnarbe statt der ausgedünnten Büschel (wie main, nur die größten Büschel)
+    float sward = cover * (1.0 - smoothstep(0.17, 0.24, slope)) * (1.0 - smoothstep(380.0, 420.0, height));
+    float thinned = 1.0 - grassKeep(dist);
+    if (sward * thinned > 0.01) {
+        float tufts = mix(0.5, valueNoise(p * 0.3 + 41.0), visibleAt(3.5, px)) * 0.3 + 0.35;
+        vec3 swardColor = mix(blade, vec3(dot(blade, vec3(0.3, 0.59, 0.11))), 0.25)
+                        * mix(vec3(1.0, 0.97, 0.85), vec3(0.8, 0.92, 0.8), moisture) * mix(0.55, 1.3, tufts);
+        albedo = mix(albedo, swardColor, sward * thinned * 0.85);
+        tilt *= 1.0 - 0.5 * sward * thinned;
+    }
+    float vary = tint - 0.5; // großflächige Schwankung von Helligkeit und Wärme
+    albedo *= vec3(1.0 + 0.16 * vary, 1.0 + 0.1 * vary, 1.0 - 0.06 * vary);
+    vec3 shadeNormal = normalize(n + tilt);
+
+    // Licht wie main (Kontakt mit dem Gras dunkelt Himmelslicht und etwas Sonne ab)
+    float sunVisible = sunVisibility(vWorld, n, 0.05);
+    float indirect = 1.0 - 0.3 * sward;
+    sunVisible *= 1.0 - 0.15 * sward;
+    float contact = grassContact(vWorld, dist);
+    indirect *= 1.0 - 0.55 * contact;
+    sunVisible *= 1.0 - 0.45 * contact;
+    vec3 col = lighting(albedo, shadeNormal, vColor.r, sunVisible, indirect);
+    col = addLocalLight(col, albedo * pointLighting(vWorld, shadeNormal, 0.0, 0.0) * mix(1.0, indirect, 0.5));
+    return finalColor(col, vWorld);
+}
+
 void main() {
+    if (kSimpleShading) { // Spezialisierungskonstante: der Rest von main fällt dann beim Anlegen der Pipeline weg
+        outColor = vec4(simpleTerrain(), 1.0);
+        return;
+    }
     vec2 p = vWorld.xz;
     float height = vWorld.y; // m über dem Tal
     float dist = length(vWorld - scene.cameraPosTime.xyz);

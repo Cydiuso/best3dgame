@@ -83,11 +83,15 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
         vkCmdPushConstants(cmd, casterLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof caster, &caster);
         const bool studio = frame.studioBackground.has_value(); // dort gibt es keine Bäume
+        // Auf "niedrig" auch die mittlere Kaskade (35-130 m) mit einfachen Baumformen statt echter Bäume samt Laub –
+        // das Laub ist vor allem Geometrie, auf Handy-GPUs der größte Teil dieser Kaskade
+        const bool treeShapes = c == ShadowMaps::kCascades - 1 || (shadowMaps_.lowDetail() && c == 2);
         if (c == ShadowMaps::kCascades - 1) {
             if (!studio) trees_.recordFarShadow(cmd); // Weitsicht: Bäume nur als einfache Formen
         } else {
             // Detailstufe nach der Spielkamera, damit der Schatten zum sichtbaren Baum passt
-            if (!studio)
+            if (!studio && treeShapes) trees_.recordFarShadow(cmd);
+            else if (!studio)
                 trees_.record(ctx_, cmd, frameIndex_, caster.viewProj, frame.camera.position, treeMotions_,
                               (TreePass)((int)TreePass::Shadow0 + c));
             if (!studio) world_.recordProps(cmd, true);

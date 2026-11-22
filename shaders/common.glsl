@@ -7,6 +7,11 @@ const bool kSunShadows = true; // sunVisibility() liefert echte Schatten
 const bool kSunShadows = false;
 #endif
 
+// Shaderdetail "einfach" (Renderer::setSimpleShading, TargetFormat::simpleShading): wird beim Anlegen der Pipeline
+// gesetzt. Teure Feinheiten (viele Rauschschichten, zusätzliche Texturzugriffe) fallen dann weg – für schwache GPUs
+// und Handys, deren Pixel-Shader sonst den Großteil der Frame-Zeit kosten
+layout(constant_id = 1) const bool kSimpleShading = false;
+
 // muss zu SceneConstants in src/renderer/SceneConstants.h passen
 layout(push_constant) uniform Scene {
     mat4 viewProj;
@@ -292,7 +297,15 @@ float cloudShade(vec3 p) {
     if (light.clouds.x <= 0.01) return 1.0;
     vec3 l = scene.sunDir.xyz;
     float t = (0.5 * (kCloudBottom + kCloudTop) - p.y) / max(l.y, 0.08);
-    float w = cloudWeather(p.xz + l.xz * t);
+    vec2 xz = p.xz + l.xz * t;
+    if (kSimpleShading) {
+        // Einfach: nur die größte Schicht von cloudWeather (Flecken ~7 km) – die Schatten wandern weiter mit dem Wind
+        // und folgen der Bedeckung, nur ohne die einzelnen Wolken darin
+        float n = valueNoise((xz + light.clouds.yz + vec2(18000.0, 12000.0)) / 7000.0);
+        float lo = 0.68 - 0.4 * light.clouds.x;
+        return 1.0 - 0.7 * smoothstep(0.15, 0.7, smoothstep(lo - 0.15, lo + 0.1, n) * smoothstep(0.0, 0.08, light.clouds.x));
+    }
+    float w = cloudWeather(xz);
     return 1.0 - 0.7 * smoothstep(0.15, 0.7, w);
 }
 
@@ -311,8 +324,11 @@ vec3 grassAlbedo(vec2 p) {
     const vec3 lush = vec3(0.088, 0.190, 0.045); // nicht zu reines Grün: etwas Gelb und Grau darin
     const vec3 dry  = vec3(0.270, 0.250, 0.085);
     const vec3 dark = vec3(0.042, 0.115, 0.032);
-    vec3 albedo = mix(lush, dry, smoothstep(0.50, 0.72, fbm(p * 0.015)));
-    return mix(albedo, dark, smoothstep(0.45, 0.75, fbm(p * 0.09 + 31.0)) * 0.55);
+    // einfach: je eine Rauschschicht statt vier (gleiche Fleckengröße, nur glattere Ränder)
+    float a = kSimpleShading ? valueNoise(p * 0.015) : fbm(p * 0.015);
+    float b = kSimpleShading ? valueNoise(p * 0.09 + 31.0) : fbm(p * 0.09 + 31.0);
+    vec3 albedo = mix(lush, dry, smoothstep(0.50, 0.72, a));
+    return mix(albedo, dark, smoothstep(0.45, 0.75, b) * 0.55);
 }
 
 // Sonne + Himmelslicht von oben / Bodenlicht von unten; ao = Verdeckung (1 = frei),

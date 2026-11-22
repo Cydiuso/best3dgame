@@ -78,6 +78,12 @@ vec2 cascadeLit(int c, vec3 p, vec3 n, float tMin) {
     if (s.w < 0.0) return vec2(1.0, -1.0);
     float d = uCascades.info.x;
     float lit = 0.0;
+    if (kSimpleShading) { // einfach: 2x2 Vergleiche (je bilinear) im halben Pixelabstand – Kante etwas schmaler
+        for (int y = 0; y < 2; ++y)
+            for (int x = 0; x < 2; ++x)
+                lit += texture(uShadowMap, vec4(s.xy + (vec2(x, y) - 0.5) * d, float(c), s.z));
+        return vec2(lit * 0.25, s.w);
+    }
     for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x)
             lit += texture(uShadowMap, vec4(s.xy + vec2(x, y) * d, float(c), s.z));
@@ -126,11 +132,12 @@ float sunVisibilitySoftRaw(vec3 p, vec3 n, float tMin) {
         // Mitte und 8 Punkte auf einem Ring; jede Abfrage ist selbst bilinear gefiltert
         float r = radiusTexel * uCascades.info.x;
         float lit = texture(uShadowMap, vec4(s.xy, float(c), s.z));
-        for (int k = 0; k < 8; ++k) {
-            float a = float(k) * 0.7853982 + 0.39; // 45°-Schritte, etwas gedreht gegen Ausrichtung am Raster
+        const int ring = kSimpleShading ? 4 : 8; // einfach: 4 Punkte auf dem Ring (90°-Schritte)
+        for (int k = 0; k < ring; ++k) {
+            float a = float(k) * (6.2831853 / float(ring)) + 0.39; // etwas gedreht gegen Ausrichtung am Raster
             lit += texture(uShadowMap, vec4(s.xy + vec2(cos(a), sin(a)) * r, float(c), s.z));
         }
-        lit /= 9.0;
+        lit /= float(ring + 1);
         if (c == kCascadeCount - 1) lit = mix(lit, 1.0, smoothstep(0.08, 0.0, s.w));
         return lit;
     }

@@ -72,7 +72,9 @@ struct GameOptions {
     int         reflections = -1;  // --reflections 0|1|2: Wasserspiegelung aus/einfach/hoch statt der gespeicherten
     int         cloudQuality = -1; // --cloud-quality 0|1|2: Wolken niedrig/mittel/hoch statt der gespeicherten
     int         shafts = -1;       // --shafts 0|1|2: Lichtstrahlen aus/einfach/hoch statt der gespeicherten
-    int         renderScale = -1;  // --render-scale PROZENT: Renderauflösung 50..100, 0 = automatisch (-1 = gespeicherte)
+    std::string drawSkip;          // --skip sky,trees,...: Objektarten nicht zeichnen (GPU-Anteil messen, Renderer)
+    int         shading = -1;      // --shading 0|1: Shaderdetail einfach/voll statt des gespeicherten
+    int         renderScale = -1;  // --render-scale PROZENT: Renderauflösung 40..100, 0 = automatisch (-1 = gespeicherte)
     int         bloom = -1;        // --bloom 0|1: Bloom aus/an statt der gespeicherten Einstellung
     int         ssao = -1;         // --ssao 0|1: Umgebungsverdeckung aus/an statt der gespeicherten
     int         grading = -1;      // --grading 0|1: Farbabstimmung aus/an statt der gespeicherten
@@ -325,7 +327,8 @@ public:
         int index = -1, count = 0;
     };
 private:
-    enum class Option { Msaa, Shadows, Reflections, Clouds, Shafts, RenderScale, Display, BackgroundFps, UiScale, Volume };
+    enum class Option { Msaa, Shadows, Reflections, Clouds, Shafts, RenderScale, Shading, Display, BackgroundFps, UiScale,
+                        Volume };
     Steps optionSteps(Option option) const;
     std::vector<int>        msaaSteps() const;   // 1, 2, 4 (soweit die GPU es kann)
     // Stufen der Schatten (ShadowLevel in Game.cpp): aus, Shadow Maps niedrig, Shadow Maps, Raytracing (falls die GPU
@@ -342,6 +345,7 @@ private:
     std::string cloudQualityValue() const;
     void cycleLightShafts(int step = 1); // Lichtstrahlen: aus -> einfach -> hoch
     void cycleRenderScale(int step = 1); // Renderauflösung in festen Stufen (kRenderScaleSteps)
+    void cycleShading(int step = 1);     // Shaderdetail: einfach -> voll
     // Erster Start auf einer integrierten GPU (keine Grafik-Einstellungen gespeichert): sparsame Stufen wählen
     void chooseIntegratedGpuPreset();
     // Anzeige: Fenster -> randlos -> Vollbild; VSync; Bildrate-Grenzen (im Vordergrund und ohne Fokus)
@@ -484,6 +488,8 @@ private:
     CloudQuality        cloudQuality_ = CloudQuality::Medium; // Detailstufe der Wolken
     LightShafts         shafts_ = LightShafts::Simple;        // Lichtstrahlen durch Bäume und Wolken
     int                 renderScale_ = 100;   // Renderauflösung: Szene in Prozent der Fenstergröße
+    bool                simpleShading_ = false; // Shaderdetail "einfach" (Renderer::setSimpleShading)
+    bool                shadingSaved_ = false;  // Einstellungsdatei enthielt schon das Shaderdetail
     bool                graphicsSaved_ = false; // Einstellungsdatei enthielt schon Grafikstufen (kein erster Start)
     bool                bloom_ = true;            // Nachbearbeitung: Helles leuchtet über
     bool                ambientOcclusion_ = true; // Umgebungsverdeckung (SSAO)

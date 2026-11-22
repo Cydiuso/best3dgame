@@ -131,10 +131,10 @@ const std::vector<Reflections>  kReflectionSteps = {Reflections::Off, Reflection
 const std::vector<CloudQuality> kCloudSteps = {CloudQuality::Low, CloudQuality::Medium, CloudQuality::High};
 const std::vector<LightShafts>  kShaftSteps = {LightShafts::Off, LightShafts::Simple, LightShafts::High};
 // Renderauflösung in Prozent der Fenstergröße, vorn "automatisch" (Renderer::kAutoRenderScale = 0)
-const std::vector<int>          kRenderScaleSteps = {Renderer::kAutoRenderScale, 50, 60, 70, 80, 90, 100};
+const std::vector<int>          kRenderScaleSteps = {Renderer::kAutoRenderScale, 40, 50, 60, 70, 80, 90, 100};
 // Renderauflösung auf die nächste Stufe (Datei, Kommandozeile)
 int snapRenderScale(int percent) {
-    return percent == Renderer::kAutoRenderScale ? percent : std::clamp((percent + 5) / 10 * 10, 50, 100);
+    return percent == Renderer::kAutoRenderScale ? percent : std::clamp((percent + 5) / 10 * 10, 40, 100);
 }
 const std::vector<DisplayMode>  kDisplaySteps = {DisplayMode::Windowed, DisplayMode::Borderless, DisplayMode::Fullscreen};
 const std::vector<int>          kBackgroundFpsSteps = {10, 30, 60, 0}; // 0 = wie Max. FPS
@@ -180,6 +180,7 @@ int Game::run(const GameOptions& options) {
     if (options.cloudQuality >= 0) cloudQuality_ = (CloudQuality)std::clamp(options.cloudQuality, 0, 2);
     if (options.shafts >= 0) shafts_ = (LightShafts)std::clamp(options.shafts, 0, 2);
     if (options.renderScale >= 0) renderScale_ = snapRenderScale(options.renderScale);
+    if (options.shading >= 0) simpleShading_ = options.shading == 0;
     if (options.bloom >= 0) bloom_ = options.bloom != 0;
     if (options.ssao >= 0) ambientOcclusion_ = options.ssao != 0;
     if (options.grading >= 0) colorGrading_ = options.grading != 0;
@@ -187,7 +188,9 @@ int Game::run(const GameOptions& options) {
                              .reflections = reflections_,
                              .clouds = cloudQuality_, .shafts = shafts_, .bloom = bloom_,
                              .ambientOcclusion = ambientOcclusion_, .colorGrading = colorGrading_,
-                             .renderScale = renderScale_, .vsync = options.vsync && vsync_});
+                             .renderScale = renderScale_, .simpleShading = simpleShading_,
+                             .vsync = options.vsync && vsync_});
+    if (!options.drawSkip.empty()) renderer_.setDrawSkip(options.drawSkip);
     postView_ = std::clamp(options.postView, 0, 2);
     renderer_.setPostView(postView_);
     if (!options.gradingExport.empty()) { // je Stimmung grading*.bmp in den Ordner (wie textures/ sie erwartet)
@@ -204,6 +207,12 @@ int Game::run(const GameOptions& options) {
     msaa_ = renderer_.msaaSamples();
     // Vor dem Hochladen der Welt: ein Wechsel der Stufen baut dann nur Pipelines und Ziele neu
     if (!graphicsSaved_ && renderer_.integratedGpu()) chooseIntegratedGpuPreset();
+    // Einstellungen von vor dem Shaderdetail: auf integrierten GPUs gleich "einfach" (dort der größte Gewinn)
+    else if (!shadingSaved_ && renderer_.integratedGpu() && options.shading < 0) {
+        simpleShading_ = true;
+        renderer_.setSimpleShading(true);
+        saveSettings();
+    }
     renderer_.uploadModels(loadImportedModels()); // Modelle aus Blender (models/ neben dem Programm)
     // Hintergrund fürs Menü und lokales Spiel (--szene lädt gleich die Szene: das Tal wäre umsonst)
     if (options.sceneName.empty()) loadWorld(kLocalSeed, {}, options.testWorld);
@@ -299,6 +308,7 @@ int Game::run(const GameOptions& options) {
         // CPU-Zeit = Frame-Zeit ohne das Warten auf GPU und Anzeige im letzten drawFrame
         fps_.addFrame(frameTime, std::max(frameTime - renderer_.lastWaitSeconds() - limiterWait_, 0.0f),
                       renderer_.gpuMilliseconds());
+        if (options.maxFrames > 0 && frames == options.maxFrames / 2) renderer_.resetGpuSections();
         if (options.maxFrames > 0 && frames >= options.maxFrames / 2) {
             measuredTime += frameTime;
             ++measuredFrames;
@@ -573,6 +583,7 @@ int Game::run(const GameOptions& options) {
     audio_.shutdown();
 
     int validationErrors = renderer_.validationErrorCount();
+    if (isHeadless()) logInfo("GPU je Abschnitt (ms, zweite Hälfte): {}", renderer_.gpuSectionReport());
     renderer_.destroy();
     window_.destroy();
 
@@ -2100,6 +2111,10 @@ void Game::loadSettings() {
             shadowsLow_ = shadowLowFromSetting(atoi(line.c_str() + 8));
             graphicsSaved_ = true;
         } else if (line.starts_with("renderscale=")) renderScale_ = snapRenderScale(atoi(line.c_str() + 12));
+        else if (line.starts_with("shading=")) {
+            simpleShading_ = line.substr(8) == "0";
+            shadingSaved_ = true;
+        }
         else if (line.starts_with("reflections="))
             reflections_ = (Reflections)std::clamp(atoi(line.c_str() + 12), 0, 2);
         else if (line.starts_with("shafts="))
@@ -2140,6 +2155,7 @@ void Game::saveSettings() const {
     out << "server=" << addressInput_ << "\nname=" << nameInput_ << "\nid=" << playerKey_ << "\naa=" << msaa_
         << "\nshadows=" << shadowModeSetting(shadows_, shadowsLow_) << "\nreflections=" << (int)reflections_
         << "\ncloudquality=" << (int)cloudQuality_ << "\nshafts=" << (int)shafts_ << "\nrenderscale=" << renderScale_
+        << "\nshading=" << (simpleShading_ ? 0 : 1)
         << "\nbloom=" << (bloom_ ? 1 : 0) << "\nssao=" << (ambientOcclusion_ ? 1 : 0)
         << "\ngrading=" << (colorGrading_ ? 1 : 0)
         << "\nrace=" << raceDef(race_).key
@@ -2169,6 +2185,7 @@ Game::Steps Game::optionSteps(Option option) const {
     case Option::Clouds: return positionIn(cloudQuality_, kCloudSteps);
     case Option::Shafts: return positionIn(shafts_, kShaftSteps);
     case Option::RenderScale: return positionIn(renderScale_, kRenderScaleSteps);
+    case Option::Shading: return {simpleShading_ ? 0 : 1, 2};
     case Option::Display: return positionIn(displayMode_, kDisplaySteps);
     case Option::BackgroundFps: return positionIn(backgroundFps_, kBackgroundFpsSteps);
     case Option::UiScale: return {(uiScalePercent_ - kMinUiScale) / 10, (kMaxUiScale - kMinUiScale) / 10 + 1};
@@ -2249,6 +2266,12 @@ void Game::cycleRenderScale(int step) {
     saveSettings();
 }
 
+void Game::cycleShading(int step) {
+    simpleShading_ = step < 0; // zwei Stufen: links einfach, rechts voll (an den Enden stehen bleiben)
+    renderer_.setSimpleShading(simpleShading_);
+    saveSettings();
+}
+
 void Game::chooseIntegratedGpuPreset() {
     // Gemessen auf einer Radeon 890M (1280 x 720, Tal mittags): Raytracing-Schatten kosten dort ~80 ms je Frame,
     // Shadow Maps ~11 ms (auf "niedrig" ~5 ms), Spiegelung "hoch" ~8 ms, 4x MSAA ~6 ms. Was auf der Kommandozeile
@@ -2267,6 +2290,10 @@ void Game::chooseIntegratedGpuPreset() {
         renderer_.setCloudQuality(cloudQuality_);
     }
     if (options_.msaa <= 0) msaa_ = renderer_.setMsaaSamples(1);
+    if (options_.shading < 0) {
+        simpleShading_ = true;
+        renderer_.setSimpleShading(true);
+    }
     if (options_.renderScale < 0) { // automatisch: auch im Vollbild auf großen Laptop-Displays gleich schnell
         renderScale_ = Renderer::kAutoRenderScale;
         renderer_.setRenderScale(renderScale_);

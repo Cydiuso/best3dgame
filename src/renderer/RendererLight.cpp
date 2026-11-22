@@ -159,8 +159,7 @@ void Renderer::writeLight(const FrameData& frame, const Environment& env, const 
     grassContact_.area(d.grassContact);
     if (frame.studioBackground) d.grassContact[3] = 0.0f;
     d.debug[0] = (float)waterView_;
-    d.debug[1] = (float)postView_; // ssaoapply.frag: 1 = nur Umgebungsverdeckung
-    d.mirror[0] = mirrorLevel_; // eine Spiegelebene je Frame: der Spiegel des wichtigsten ebenen Gewässers im Bild
+    d.debug[1] = (float)postView_; // ssaoapply.frag: 1 = nur Umgebungsverdeckung    d.mirror[0] = mirrorLevel_; // eine Spiegelebene je Frame: der Spiegel des wichtigsten ebenen Gewässers im Bild
     d.mirror[1] = mirrorThisFrame_ ? 1.0f : 0.0f;
     // Gras weicht Figuren aus: Punkte und ihr Rechteck (grass.vert rechnet nur darin, sonst kostet es nichts)
     d.grassBendArea[0] = d.grassBendArea[1] = 1e9f;

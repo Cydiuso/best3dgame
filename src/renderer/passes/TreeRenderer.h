@@ -32,6 +32,10 @@ public:
     static constexpr float kLodBand = 8.0f;       // m, Breite des Übergangs
     static constexpr float kMaxDistance = 340.0f; // m, so weit echte Bäume (davor ab kFarStart ausgeblendet)
     static constexpr float kFarStart = 300.0f;    // m, ab hier ferne Bäume als Bild (treefar.vert)
+    // Shaderdetail "einfach" (TargetFormat::simpleShading): Bild schon ab 120 m. Echte Bäume kosten auf Handy-GPUs vor
+    // allem Geometrie (Adreno 750: ~18 ms bis 300 m im Wald, fast unabhängig von der Auflösung); treefar.vert ebenso
+    static constexpr float kSimpleFarStart = 120.0f;
+    static constexpr float kSimpleMaxDistance = 160.0f;
     static constexpr float kCell = 64.0f;         // m, Rasterzelle für die Suche
 
     // Pipelines hängen vom Ziel ab (z. B. MSAA-Stufe) und werden bei dessen Wechsel neu erzeugt.
@@ -77,6 +81,8 @@ private:
         float    lo = 0, hi = 0;       // Höhe min/max (Fuß bis Wipfel), für den Sichtkegel-Test
     };
 
+    float      farStart_ = kFarStart;  // je nach Shaderdetail (createPipelines)
+    float      farEnd_ = kMaxDistance;
     VkPipeline farPipeline_ = VK_NULL_HANDLE;
     VkPipeline farShadowPipeline_ = VK_NULL_HANDLE;
     GpuBuffer  farTrees_;

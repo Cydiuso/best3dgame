@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <optional>
 
@@ -106,6 +107,7 @@ struct RendererSettings {
     bool ambientOcclusion = true; // Umgebungsverdeckung im Bildraum (AmbientOcclusion)
     bool colorGrading = true;     // Farbabstimmung aus der 3D-Tabelle (ColorGrading.h)
     int  renderScale = 100;       // Renderauflösung: Prozent der Fenstergröße (kMinRenderScale..100, 0 = automatisch)
+    bool simpleShading = false;   // Shaderdetail "einfach" (TargetFormat::simpleShading): schwache GPUs, Handy
     bool vsync = true;      // false: Bildrate nicht an den Monitor binden (Messen)
 };
 
@@ -233,17 +235,31 @@ public:
     // kAutoRenderScale (0) = automatisch: so viel, dass die Szene etwa kAutoScenePixels hat (großes Fenster -> weniger
     // Prozent, gleiche GPU-Last), zwischen kMinRenderScale und 100 %. Wechsel legt die Szenen-Ziele neu an
     static constexpr int   kAutoRenderScale = 0;
-    static constexpr int   kMinRenderScale = 50;
+    // Untergrenze: Handys haben sehr dichte Displays (~500 ppi), dort ist auch ein Drittel der Auflösung noch scharf genug
+    static constexpr int   kMinRenderScale = 35;
     static constexpr float kAutoScenePixels = 750'000.0f; // ~1150 x 650; Radeon 890M: ~15 ms je Frame (sparsam)
     int  renderScale() const { return renderScale_; }
     int  effectiveRenderScale() const; // Prozent, die gerade gelten (auch bei "automatisch")
     void setRenderScale(int percent);
     bool integratedGpu() const { return ctx_.integratedGpu(); }
 
+    // Shaderdetail: "einfach" lässt in den Pixel-Shadern teure Feinheiten weg (Gelände: feine Rauschschichten, Blumen,
+    // Felsstruktur, höchstens zwei Bodenmaterialien; weichere Schattenkanten mit weniger Abfragen). Großräumige Farben,
+    // Texturen und Licht bleiben. Wechsel legt die Pipelines neu an (wartet auf die GPU)
+    bool simpleShading() const { return simpleShading_; }
+    void setSimpleShading(bool simple);
+
     int validationErrorCount() const { return ctx_.validationErrorCount(); }
     // Leistungsanzeige: GPU-Zeit des zuletzt fertigen Frames (ms, aus Timestamps; < 0 = nicht messbar) und wie lange
     // drawFrame zuletzt auf die GPU bzw. die Anzeige gewartet hat (s) – der Rest der Frame-Zeit ist CPU-Arbeit
     float gpuMilliseconds() const { return gpuMs_; }
+    // GPU-Zeit je Abschnitt des Frames (Shadow Maps, Szene, Wolken, ...), gemittelt seit resetGpuSections:
+    // "Name ms · Name ms ..." – Testläufe geben sie am Ende aus (Leistung auf schwachen GPUs untersuchen)
+    std::string gpuSectionReport() const;
+    void        resetGpuSections();
+    // Testwerkzeug (--skip): diese Objektarten im Hauptbild nicht zeichnen, um ihren Anteil an der GPU-Zeit zu messen.
+    // Namen durch Komma getrennt: sky, trees (nah), far (Baumbilder), props, figures, grass, terrain, water, particles
+    void setDrawSkip(std::string_view names);
     void  setVsync(bool vsync); // Swapchain wird vor dem nächsten Frame neu erzeugt
     float lastWaitSeconds() const { return waitSeconds_; }
 
@@ -377,8 +393,27 @@ private:
 
     VkCommandPool    commandPool_ = VK_NULL_HANDLE;
     FrameResources   frames_[kFramesInFlight];
-    VkQueryPool      timestamps_ = VK_NULL_HANDLE; // je Frame-Slot Anfang und Ende der Befehle
-    bool             timestampWritten_[kFramesInFlight] = {};
+    // GPU-Zeitstempel je Frame-Slot: Anfang, dann nach jedem Abschnitt (gpuMark) – nur zwischen Renderdurchgängen
+    // gesetzt, innerhalb eines Durchgangs sind sie auf Handy-GPUs (Kacheln) nicht aussagekräftig
+    static constexpr uint32_t kMaxGpuMarks = 16;
+    struct GpuSection {
+        const char* name;
+        double      totalMs;
+        int         frames;
+    };
+    void gpuMark(VkCommandBuffer cmd, const char* name);
+    void readGpuMarks(); // Zeitstempel des fertigen Frames dieses Slots -> gpuMs_, gpuSections_
+    VkQueryPool      timestamps_ = VK_NULL_HANDLE;
+    std::array<std::array<const char*, kMaxGpuMarks>, kFramesInFlight> gpuMarkNames_{};
+    std::array<uint32_t, kFramesInFlight> gpuMarkCount_{}; // im Slot geschriebene Zeitstempel
+    std::vector<GpuSection> gpuSections_;                  // Summe je Abschnitt seit resetGpuSections
+    int              gpuSectionFrames_ = 0;
+    enum DrawSkip : uint32_t {
+        kSkipSky = 1, kSkipTrees = 2, kSkipFarTrees = 4, kSkipProps = 8, kSkipFigures = 16, kSkipGrass = 32,
+        kSkipTerrain = 64, kSkipWater = 128, kSkipParticles = 256,
+    };
+    uint32_t         drawSkip_ = 0; // setDrawSkip
+    bool             drawn(DrawSkip kind) const { return (drawSkip_ & kind) == 0; }
     float            timestampPeriodNs_ = 0;       // ns je Zählerschritt
     float            gpuMs_ = -1.0f;
     float            waitSeconds_ = 0;
@@ -390,6 +425,7 @@ private:
     VkExtent2D       sceneExtent_{};
     int              sceneSettle_ = 0;
     int              renderScale_ = 100;     // Prozent oder kAutoRenderScale (setRenderScale)
+    bool             simpleShading_ = false; // setSimpleShading
     float            renderScaleFactor() const; // gültiger Anteil 0,5..1 je Kante
     VkRect2D         sceneArea() const;      // sceneRect_ im Swapchain-Bild (ganz, wenn keins gesetzt)
     VkExtent2D       sceneTargetSize() const; // Größe der Szenen-Ziele: sceneArea mal Renderauflösung

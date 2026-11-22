@@ -99,6 +99,9 @@ const VkVertexInputAttributeDescription kFarAttributes[] = {
 } // namespace
 
 void TreeRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout, const TargetFormat& target) {
+    // Grenze echter Baum -> Bild nach dem Shaderdetail (treefar.vert liest kSimpleShading und passt dazu)
+    farStart_ = target.simpleShading ? kSimpleFarStart : kFarStart;
+    farEnd_ = target.simpleShading ? kSimpleMaxDistance : kMaxDistance;
     GraphicsPipelineDesc desc{
         .vertexSpirv = shaderFor(target.shadows, kVertSpv, kVertSmSpv, kVertRtSpv),
         .fragmentSpirv = shaderFor(target.shadows, kBarkFragSpv, kBarkFragSmSpv, kBarkFragRtSpv),
@@ -265,6 +268,9 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
                           float maxDistance) {
     const bool shadow = pass >= TreePass::Shadow0;
     if (pass == TreePass::Main) drawn_[0] = drawn_[1] = 0;
+    // Im Hauptbild und Spiegel enden die echten Bäume, wo das Bild übernimmt (Shaderdetail "einfach": näher)
+    const bool imaged = pass == TreePass::Main || pass == TreePass::Mirror;
+    if (imaged) maxDistance = std::min(maxDistance, farEnd_);
     if (mesh_.indexCount == 0 || trees_.empty()) return;
 
     // Sichtbare Bäume einsammeln und nach Modell, Stufe und Teil sortieren; nur in den Rasterzellen um die Kamera
@@ -292,7 +298,7 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
         if (!frustum.sphereVisible(center, radius)) return;
         // Im Hauptbild (und seinem Spiegelbild) ab kFarStart ausblenden: dort übernimmt das ferne Bild
         // (Rastermuster, kein Springen)
-        const float farFade = (pass == TreePass::Main || pass == TreePass::Mirror) && !motion ? 1.0f - smoothstep(kFarStart, kMaxDistance, dist) : 1.0f;
+        const float farFade = imaged && !motion ? 1.0f - smoothstep(farStart_, farEnd_, dist) : 1.0f;
         if (farFade <= 0.0f) return;
 
         float share = 1.0f - std::clamp((dist - (kLodDistance - kLodBand * 0.5f)) / kLodBand, 0.0f, 1.0f);

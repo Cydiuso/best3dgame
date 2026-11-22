@@ -198,10 +198,9 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     };
     VK_CHECK(vkBeginCommandBuffer(cmd, &beginInfo));
-    if (timestamps_) {
-        vkCmdResetQueryPool(cmd, timestamps_, (uint32_t)frameIndex_ * 2, 2);
-        vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, timestamps_, (uint32_t)frameIndex_ * 2);
-    }
+    gpuMarkCount_[frameIndex_] = 0;
+    if (timestamps_) vkCmdResetQueryPool(cmd, timestamps_, (uint32_t)frameIndex_ * kMaxGpuMarks, kMaxGpuMarks);
+    gpuMark(cmd, "Anfang");
 
     VkImage image = swapchain_.image(imageIndex);
     const VkExtent2D extent = sceneExtent_; // Ziele der Szene (setSceneRect)
@@ -258,6 +257,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         terrainShadow_.update(cmd, terrain_.descriptorSet(), frame.camera.position, normalize(env.sunDirection));
     // Kontaktschatten des Grases: neu zeichnen, wenn die Kamera ein Stück gelaufen ist (vor writeLight: das trägt die Lage ein)
     if (!studio) grassContact_.update(ctx_, cmd, frameIndex_, grass_, frame.camera.position);
+    gpuMark(cmd, "Vorarbeit"); // Geländeschatten, Grasflecken
     writeLight(frame, env, scene.viewProj, clouds, shafts);
     // Punktlichter den Clustern der Kamera zuordnen (CPU, direkt in den Puffer dieses Frames)
     clusters_->build(frame.camera, sceneAspect(), frame.studioBackground ? std::span<const PointLight>{}
@@ -270,6 +270,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         shadow_.build(ctx_, cmd, frameIndex_, frame.dynamicObjects, frame.dynamicShadowIndices, treeMotions_,
                       frame.models, frame.camera.position);
     if (shadowMode_ == ShadowMode::Map) recordShadowMaps(cmd, frame, scene);
+    gpuMark(cmd, "Schatten");
 
     // Reflection Probe: höchstens eine veraltete Seite pro Frame nachzeichnen
     // Füllen nach dem Laden in jedem Frame; während sich ein Baum am Teich bewegt nur jedes dritte (spart
@@ -280,6 +281,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     if (!studio && reflections_ == Reflections::Simple && probe_.hasDirtyFace() && (!moving || probeFrame_ % 3 == 0))
         recordProbeFace(cmd, scene, env);
     if (mirrorThisFrame_) recordMirror(cmd, frame, scene);
+    gpuMark(cmd, "Spiegel");
 
     // HDR-Bild: die Nachbearbeitung des letzten Frames hat es gelesen (Inhalt wird verworfen)
     imageBarrier(cmd, hdr_.image(), {
@@ -353,28 +355,35 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     bindFrameSets(cmd);
 
     // Reihenfolge: was viel verdeckt, zuerst (Bäume, Gras) – dann fallen verdeckte Pixel von Gelände und Rinde
-    // schon vor dem Fragment-Shader weg; das spart dort vor allem die Schattenstrahlen
+    // schon vor dem Fragment-Shader weg; das spart dort vor allem die Schattenstrahlen. Der Himmel zuletzt (s. u.)
     if (!studio) {
-        sky_.record(cmd);
-        trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, frame.camera.position, treeMotions_);
-        trees_.recordFar(cmd);
+        if (drawn(kSkipTrees)) trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, frame.camera.position, treeMotions_);
+        if (drawn(kSkipFarTrees)) trees_.recordFar(cmd);
     }
-    if (!studio) world_.recordProps(cmd);
-    if (frame.dynamicObjects) world_.recordDynamicObjects(cmd);
-    if (frame.toonObjects) world_.recordToonObjects(cmd);
-    models_.record(cmd, modelLayout_, true); // bindet Set 2 (Textur); Gelände und Wasser binden ihr eigenes
+    if (!studio && drawn(kSkipProps)) world_.recordProps(cmd);
+    if (drawn(kSkipFigures)) {
+        if (frame.dynamicObjects) world_.recordDynamicObjects(cmd);
+        if (frame.toonObjects) world_.recordToonObjects(cmd);
+        models_.record(cmd, modelLayout_, true); // bindet Set 2 (Textur); Gelände und Wasser binden ihr eigenes
+    }
     if (!studio) {
-        grass_.record(ctx_, cmd, frameIndex_, frame.camera);
+        if (drawn(kSkipGrass)) grass_.record(ctx_, cmd, frameIndex_, frame.camera);
         const Frustum frustum(scene.viewProj);
-        terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Main, frame.camera.position, &frustum,
-                        frame.camera.zFar);
+        if (drawn(kSkipTerrain))
+            terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Main, frame.camera.position, &frustum,
+                            frame.camera.zFar);
+        // Himmel nur in die Pixel, die noch frei sind (Tiefentest auf der Fernebene, SkyRenderer). Gelände und Wasser
+        // binden ein eigenes Set 2 – der Himmel braucht nur Set 0/1 und die Konstanten der Szene, die noch gelten
+        if (drawn(kSkipSky)) sky_.record(cmd);
     }
 
     // Wasser ist durchsichtig und spiegelt das bisher Gezeichnete: daher nach allem Undurchsichtigen, bei
     // Spiegelungen in einem zweiten Durchgang (Viewport, Push-Constants und Sets bleiben über ihn hinweg gültig)
     if (reflections) {
         vkCmdEndRendering(cmd);
+        gpuMark(cmd, "Szene");
         prepareSceneCopy(cmd);
+        gpuMark(cmd, "Kopie");
         // Verdeckung und Wolken zwischen den Durchgängen in ihre kleinen Bilder rechnen (lesen die Tiefe der Kopie)
         if (occlusion) {
             ao_.record(cmd, frame.camera, sceneAspect());
@@ -382,9 +391,16 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
             vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                                sizeof scene, &scene);
             bindFrameSets(cmd);
+            gpuMark(cmd, "Verdeckung");
         }
-        if (clouds) clouds_.recordMarch(cmd, cloudLayout_);
-        if (shafts) lightShafts_.recordMarch(cmd, shaftLayout_, clouds_.current()); // liest das Wolkenbild
+        if (clouds) {
+            clouds_.recordMarch(cmd, cloudLayout_);
+            gpuMark(cmd, "Wolken");
+        }
+        if (shafts) {
+            lightShafts_.recordMarch(cmd, shaftLayout_, clouds_.current()); // liest das Wolkenbild
+            gpuMark(cmd, "Strahlen");
+        }
         beginPass(cmd, env, false, true, studio);
         vkCmdSetViewport(cmd, 0, 1, &viewport); // die kleinen Bilder hatten einen eigenen
         vkCmdSetScissor(cmd, 0, 1, &scissor);
@@ -393,7 +409,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     }
     VkDescriptorSet copySet = sceneCopy_.descriptorSet();
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
-    if (!studio) world_.recordWater(cmd);
+    if (!studio && drawn(kSkipWater)) world_.recordWater(cmd);
     // Wolken über die Szene legen (vor den Teilchen: Vögel und Nebel liegen davor), danach die Kopie wieder an Set 2
     if (clouds) {
         clouds_.recordComposite(cmd, cloudLayout_);
@@ -405,10 +421,12 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
     }
     // Atmosphäre: durchscheinend über allem, auch über dem Wasser (Nebel auf dem Teich)
-    if (!studio) particles_.record(ctx_, cmd, frameIndex_, frame.particles);
+    if (!studio && drawn(kSkipParticles)) particles_.record(ctx_, cmd, frameIndex_, frame.particles);
     vkCmdEndRendering(cmd);
+    gpuMark(cmd, reflections ? "Wasser+Mischen" : "Szene"); // zweiter Durchgang bzw. der einzige
 
     recordPostAndHud(cmd, imageIndex, frame);
+    gpuMark(cmd, "Nachbearb.+HUD");
 
     if (!screenshotPath_.empty() && !screenshotBuffer_.buffer) {
         recordScreenshotCopy(cmd, image); // endet ebenfalls in PRESENT_SRC
@@ -421,10 +439,6 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
             .dstStage = VK_PIPELINE_STAGE_2_NONE,
             .dstAccess = 0,
         });
-    }
-    if (timestamps_) {
-        vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, timestamps_, (uint32_t)frameIndex_ * 2 + 1);
-        timestampWritten_[frameIndex_] = true;
     }
     VK_CHECK(vkEndCommandBuffer(cmd));
 }

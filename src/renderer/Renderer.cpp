@@ -74,6 +74,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     bloom_ = settings.bloom;
     ambientOcclusion_ = settings.ambientOcclusion;
     colorGrading_ = settings.colorGrading;
+    simpleShading_ = settings.simpleShading;
     renderScale_ = settings.renderScale == kAutoRenderScale ? kAutoRenderScale
                                                             : std::clamp(settings.renderScale, kMinRenderScale, 100);
     clouds_.setQuality((int)cloudQuality_);
@@ -215,6 +216,16 @@ VkRect2D Renderer::sceneArea() const {
     return {{x, y}, {w, h}};
 }
 
+void Renderer::setSimpleShading(bool simple) {
+    if (simple == simpleShading_) return;
+    vkDeviceWaitIdle(ctx_.device());
+    simpleShading_ = simple;
+    destroyPipelines();
+    createPipelines();
+    probe_.invalidate(); // das Spiegelbild sieht danach anders aus
+    logInfo("Shaderdetail: {}", simple ? "einfach" : "voll");
+}
+
 float Renderer::renderScaleFactor() const {
     constexpr float kMin = (float)kMinRenderScale / 100.0f;
     if (renderScale_ != kAutoRenderScale) return std::clamp((float)renderScale_ / 100.0f, kMin, 1.0f);
@@ -299,7 +310,7 @@ void Renderer::destroyTargets() {
 
 void Renderer::createPipelines() {
     VkDevice device = ctx_.device();
-    const TargetFormat target{kHdrFormat, depthFormat_, samples_, shadowMode_};
+    const TargetFormat target{kHdrFormat, depthFormat_, samples_, shadowMode_, simpleShading_};
     sky_.createPipelines(device, sceneLayout_, target);
     world_.createPipelines(device, sceneLayout_, waterLayout_, target);
     models_.createPipelines(device, modelLayout_, target);
@@ -445,7 +456,8 @@ void Renderer::createFrameResources() {
         VK_CHECK(vkCreateFence(device, &fenceInfo, nullptr, &f.inFlight));
     }
 
-    // GPU-Zeit je Frame (Leistungsanzeige): zwei Zeitstempel je Slot, nur wenn die Warteschlange sie kann
+    // GPU-Zeit je Frame (Leistungsanzeige) und je Abschnitt (gpuMark): bis kMaxGpuMarks Zeitstempel je Slot, nur wenn
+    // die Warteschlange sie kann
     uint32_t familyCount = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(ctx_.physicalDevice(), &familyCount, nullptr);
     std::vector<VkQueueFamilyProperties> families(familyCount);
@@ -457,7 +469,7 @@ void Renderer::createFrameResources() {
         const VkQueryPoolCreateInfo queryInfo{
             .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
             .queryType = VK_QUERY_TYPE_TIMESTAMP,
-            .queryCount = 2 * kFramesInFlight,
+            .queryCount = kMaxGpuMarks * kFramesInFlight,
         };
         VK_CHECK(vkCreateQueryPool(device, &queryInfo, nullptr, &timestamps_));
     }
@@ -474,7 +486,68 @@ void Renderer::destroyFrameResources() {
     commandPool_ = VK_NULL_HANDLE;
     if (timestamps_) vkDestroyQueryPool(device, timestamps_, nullptr);
     timestamps_ = VK_NULL_HANDLE;
-    for (bool& w : timestampWritten_) w = false;
+    gpuMarkCount_.fill(0);
+}
+
+void Renderer::gpuMark(VkCommandBuffer cmd, const char* name) {
+    uint32_t& count = gpuMarkCount_[frameIndex_];
+    if (!timestamps_ || count >= kMaxGpuMarks) return;
+    // Nach allem Bisherigen: der Abstand zum vorigen Zeitstempel ist die Zeit dieses Abschnitts
+    vkCmdWriteTimestamp2(cmd, count == 0 ? VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                         timestamps_, (uint32_t)frameIndex_ * kMaxGpuMarks + count);
+    gpuMarkNames_[frameIndex_][count++] = name;
+}
+
+void Renderer::readGpuMarks() {
+    const uint32_t count = gpuMarkCount_[frameIndex_];
+    if (!timestamps_ || count < 2) return;
+    std::array<uint64_t, kMaxGpuMarks> ticks{};
+    if (vkGetQueryPoolResults(ctx_.device(), timestamps_, (uint32_t)frameIndex_ * kMaxGpuMarks, count,
+                              sizeof ticks, ticks.data(), sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
+        return;
+    auto ms = [&](uint64_t from, uint64_t to) { return (double)(to - from) * timestampPeriodNs_ * 1e-6; };
+    gpuMs_ = (float)ms(ticks[0], ticks[count - 1]);
+    for (uint32_t i = 1; i < count; ++i) {
+        const char* name = gpuMarkNames_[frameIndex_][i];
+        auto it = std::ranges::find_if(gpuSections_, [&](const GpuSection& s) { return std::string_view(s.name) == name; });
+        if (it == gpuSections_.end()) it = gpuSections_.insert(gpuSections_.end(), {name, 0.0, 0});
+        it->totalMs += ms(ticks[i - 1], ticks[i]);
+        ++it->frames;
+    }
+    ++gpuSectionFrames_;
+}
+
+std::string Renderer::gpuSectionReport() const {
+    std::string text;
+    for (const GpuSection& s : gpuSections_) {
+        // Mittel über alle gemessenen Frames (auch die, in denen der Abschnitt fehlte – so ergibt die Summe die GPU-Zeit)
+        const double avg = s.totalMs / std::max(gpuSectionFrames_, 1);
+        text += std::format("{}{} {:.1f}", text.empty() ? "" : " · ", s.name, avg);
+    }
+    return text;
+}
+
+void Renderer::setDrawSkip(std::string_view names) {
+    static constexpr std::pair<std::string_view, DrawSkip> kNames[] = {
+        {"sky", kSkipSky},       {"trees", kSkipTrees},     {"far", kSkipFarTrees},
+        {"props", kSkipProps},   {"figures", kSkipFigures}, {"grass", kSkipGrass},
+        {"terrain", kSkipTerrain}, {"water", kSkipWater},   {"particles", kSkipParticles},
+    };
+    drawSkip_ = 0;
+    for (size_t pos = 0; pos < names.size();) {
+        size_t end = names.find(',', pos);
+        if (end == std::string_view::npos) end = names.size();
+        const std::string_view name = names.substr(pos, end - pos);
+        const auto it = std::ranges::find(kNames, name, &std::pair<std::string_view, DrawSkip>::first);
+        if (it != std::end(kNames)) drawSkip_ |= it->second;
+        else logInfo("--skip: unbekannte Objektart \"{}\"", name);
+        pos = end + 1;
+    }
+}
+
+void Renderer::resetGpuSections() {
+    gpuSections_.clear();
+    gpuSectionFrames_ = 0;
 }
 
 void Renderer::drawFrame(const FrameData& frame) {
@@ -504,12 +577,7 @@ void Renderer::drawFrame(const FrameData& frame) {
     VK_CHECK(vkWaitForFences(device, 1, &f.inFlight, VK_TRUE, UINT64_MAX));
     waited += WaitClock::now() - fenceStart;
     // Der Frame dieses Slots ist fertig: seine Zeitstempel lesen (ohne Warten)
-    if (timestamps_ && timestampWritten_[frameIndex_]) {
-        uint64_t ticks[2] = {};
-        if (vkGetQueryPoolResults(device, timestamps_, (uint32_t)frameIndex_ * 2, 2, sizeof ticks, ticks,
-                                  sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
-            gpuMs_ = (float)((double)(ticks[1] - ticks[0]) * timestampPeriodNs_ * 1e-6);
-    }
+    readGpuMarks();
 
     uint32_t imageIndex = 0;
     const WaitClock::time_point acquireStart = WaitClock::now();

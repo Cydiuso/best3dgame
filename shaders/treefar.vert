@@ -20,8 +20,8 @@ layout(location = 6) out float vSunSide;    // -1..1: auf welcher Seite des Bild
 layout(location = 7) out vec3 vTransmit;   // Gegenlicht durch die Krone (schon mit Farbe)
 layout(location = 8) out vec3 vFogColor;   // Dunst in Blickrichtung (fogColorToward)
 
-// Muss zu TreeRenderer::kFarStart passen
-const float kFarStart = 300.0, kFarBand = 40.0, kFarEnd = 2600.0;
+// Muss zu TreeRenderer::kFarStart/kMaxDistance bzw. (Shaderdetail "einfach") kSimpleFarStart/kSimpleMaxDistance passen
+const float kFarStart = kSimpleShading ? 120.0 : 300.0, kFarBand = 40.0, kFarEnd = 2600.0;
 
 const vec2 kCorners[6] = vec2[6](vec2(-1, 0), vec2(1, 0), vec2(1, 1), vec2(-1, 0), vec2(1, 1), vec2(-1, 1));
 
