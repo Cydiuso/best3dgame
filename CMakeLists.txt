@@ -183,6 +183,8 @@ set(COMMON_SOURCES
   src/rules/Faction.h
   src/rules/NpcAi.cpp
   src/rules/Defense.cpp
+  src/rules/SideScroller.cpp
+  src/rules/SideScroller.h
   src/rules/Resources.cpp
   src/rules/Crafting.cpp
   src/rules/Building.cpp
@@ -230,8 +232,20 @@ set(COMMON_SOURCES
 set(EMBED_OUT ${CMAKE_BINARY_DIR}/embedded)
 file(MAKE_DIRECTORY ${EMBED_OUT})
 set(EMBED_INCS)
-foreach(file projekt.txt vorlagen.txt modus.txt)
-  set(src ${CMAKE_SOURCE_DIR}/assets/projekte/verteidigung/${file})
+# Quelle unter assets | Name der eingebetteten Datei: Beispiel "Verteidigung", Beispiel "Sprunglauf" mit seiner Karte
+set(EMBED_FILES
+  "projekte/verteidigung/projekt.txt|projekt.txt"
+  "projekte/verteidigung/vorlagen.txt|vorlagen.txt"
+  "projekte/verteidigung/modus.txt|modus.txt"
+  "projekte/sprunglauf/projekt.txt|sprunglauf-projekt.txt"
+  "projekte/sprunglauf/vorlagen.txt|sprunglauf-vorlagen.txt"
+  "projekte/sprunglauf/modus.txt|sprunglauf-modus.txt"
+  "szenen/sprunglauf/szene.txt|sprunglauf-szene.txt")
+foreach(entry ${EMBED_FILES})
+  string(REPLACE "|" ";" parts "${entry}")
+  list(GET parts 0 relative)
+  list(GET parts 1 file)
+  set(src ${CMAKE_SOURCE_DIR}/assets/${relative})
   set(out ${EMBED_OUT}/${file}.inc)
   add_custom_command(
     OUTPUT ${out}

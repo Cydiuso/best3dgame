@@ -233,6 +233,11 @@ int runGame(const std::vector<std::string>& args) {
         } else if (strcmp(a, "--race") == 0) {
             options.race = raceFromKey(arg(++i));
             if (!options.race) logInfo("Unbekannte Rasse \"{}\" - erlaubt: mensch, elf, orc, moosling", arg(i));
+        } else if (strcmp(a, "--figur") == 0) { // Seitenansicht: Figur gleich wählen (Tests)
+            const std::string_view name = arg(++i);
+            if (const std::optional<Race> race = raceFromKey(name)) options.figure = (int)*race;
+            else if (name == "sproessling") options.figure = kFigureSprout;
+            else logInfo("Unbekannte Figur \"{}\" - erlaubt: mensch, elf, orc, moosling, sproessling", name);
         } else if (strcmp(a, "--connect") == 0) {
             options.connectAddress = arg(++i);
         } else if (strcmp(a, "--name") == 0) {
@@ -245,6 +250,8 @@ int runGame(const std::vector<std::string>& args) {
             options.audioOut = arg(++i);
         } else if (strcmp(a, "--novsync") == 0) {
             options.vsync = false;
+        } else if (strcmp(a, "--echtzeit") == 0) {
+            options.realTime = true;
         } else if (strcmp(a, "--shadows") == 0) {
             options.shadows = atoi(arg(++i));
         } else if (strcmp(a, "--time") == 0) {

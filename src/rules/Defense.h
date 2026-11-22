@@ -107,7 +107,19 @@ struct DefenseState {
     uint8_t      ready = 0, voters = 0; // Bereit-Stimmen / Spieler
     uint8_t      changes = 0;       // zählt Phasenwechsel (der Client meldet sie)
     bool         nexusMovable = true; // vor der ersten Runde und noch nicht versetzt
+    uint32_t     pickupsTaken = 0;    // Aufsammelbares der Karte (scene/Scene.h): Bit i = Nummer i ist gerade weg
 };
+
+// --- Spielart Seitenansicht (rules/SideScroller.h): was der Server dort zusätzlich regelt ---
+// Gegner laufen Streife (hin und her, kehren an Kanten und Wänden um). Berührt ein Spieler einen Gegner von oben
+// (fallend, Füße über dessen Mitte), ist der Gegner besiegt und der Spieler federt ab; sonst trifft der Gegner ihn
+// (Schaden der Vorlage, Rückstoß, danach kurz unverwundbar). Aufsammelbares verschwindet bei Berührung und kommt
+// nach kPickupSeconds wieder. Der Nexus ist das Ziel des Levels
+constexpr float kPickupSeconds = 20.0f;   // s, bis Aufsammelbares wieder da ist
+constexpr float kPickupReach = 0.9f;      // m waagrecht zur Mitte
+constexpr float kStompBounce = 0.8f;      // Anteil der Sprunggeschwindigkeit nach dem Sprung auf einen Gegner
+constexpr float kTouchProtectSeconds = 1.2f; // s unverwundbar nach einem Treffer durch Berührung
+constexpr float kGoalReach = 2.0f;        // m waagrecht zum Nexus: Ziel erreicht
 
 // --- Gegner ---
 // Gegnerart = Nummer der Vorlage im Projekt (logic/Project.h, höchstens 64: 6 Bits im Netz). Das Modell ist vorerst

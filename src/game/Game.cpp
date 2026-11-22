@@ -1,4 +1,5 @@
 #include "game/Game.h"
+#include "models/SproutModel.h"
 #include "game/SceneObjects.h"
 #include "net/Content.h"
 
@@ -307,7 +308,7 @@ int Game::run(const GameOptions& options) {
         // stehen und sich Vorher/Nachher Pixel für Pixel vergleichen lassen. Gemessen wird weiter die echte Zeit.
         // Lokal läuft dann auch die Spielzeit (Fällen, Stämme, Physik) in festen Schritten; online nicht (das Netz
         // braucht die echte Zeit)
-        const bool fixedStep = options.maxFrames > 0 && !options.screenshotPath.empty();
+        const bool fixedStep = options.maxFrames > 0 && !options.screenshotPath.empty() && !options.realTime;
         const float dt = fixedStep ? 1.0f / 60.0f : std::min(frameTime, kMaxFrameTime);
         now_ += fixedStep && mode_ == Mode::Local ? dt : frameTime;
         time_ += dt;
@@ -395,6 +396,7 @@ int Game::run(const GameOptions& options) {
             camera = character_.camera(firstPerson, firstPerson.position - Vec3{0, eyeHeight, 0},
                                        firstPerson.yaw, eyeHeight / kPlayerEyeHeight, *world_,
                                        (float)window_.clientWidth() / (float)std::max(1, window_.clientHeight()));
+            if (sideView()) camera = choosing_ ? choiceCamera() : sideCamera(firstPerson, dt);
             if (options_.freeCamera) { // Testansicht von beliebiger Stelle, auf Wunsch sich drehend
                 options_.freeCamera->yaw += options_.cameraTurn * dt;
                 camera = *options_.freeCamera;
@@ -420,7 +422,7 @@ int Game::run(const GameOptions& options) {
                 if (d.x * d.x + d.z * d.z > range * range || !resourceField_.available((int)i, now_)) continue;
                 appendResourceNode(dynamicObjects_, n, (int)i, resourceField_.hits((int)i));
             }
-            remotes_.appendMeshes(dynamicObjects_, &torchFlames_);
+            remotes_.appendMeshes(dynamicObjects_, &torchFlames_, sideView() ? &toonObjects_ : nullptr);
             treeFx_.appendChips(dynamicObjects_);
             treeFx_.appendBillets(dynamicObjects_, forest_, now_, camera.position,
                                   [&](int tree, int index) { return inventory_.pendingBillet(tree, index); });
@@ -437,7 +439,8 @@ int Game::run(const GameOptions& options) {
                 ambience_.build(camera.position, clock_, serverTime, wind_, treeFx_.motions(), particles_);
             else particles_.clear();
             combatFx_.appendParticles(particles_); // Aufprall: Blitz und Funken
-            appendOwnModel(firstPerson, dt); // zuletzt: die Axt vor der Kamera wirft keinen Schatten
+            if (choosing_) appendChoiceModels(); // Figurenwahl: alle vier statt der eigenen
+            else appendOwnModel(firstPerson, dt); // zuletzt: die Axt vor der Kamera wirft keinen Schatten
             // Fackeln: Flammen (Teilchen) und Licht, aus der Serverzeit – bei allen gleich
             addTestTorches();
             for (const TorchFlame& torch : torchFlames_)
@@ -450,6 +453,10 @@ int Game::run(const GameOptions& options) {
                 if (!sceneMatch_)
                     appendSceneEnemies(*scene_, world_->terrain(), {}, time_, camera.position, dynamicObjects_,
                                        modelInstances_);
+                else // Aufsammelbares: was gerade daliegt (der Server führt Buch)
+                    for (size_t i = 0; i < scenePickups_.size(); ++i)
+                        if (!(defense_.state().pickupsTaken >> i & 1u))
+                            appendPickup(dynamicObjects_, scenePickups_[i].position, scenePickups_[i].kind, time_);
             }
             drawHud(camera);
             if (character_.isOpen()) drawCharacterScreen();
@@ -531,6 +538,10 @@ int Game::run(const GameOptions& options) {
                     if (shown.id == p.id)
                         logInfo("NPC {}: Leben {} von {}, {:.0f} m entfernt{}", p.name, shown.health, shown.maxHealth,
                                 length(shown.feet - player_.state().feet), npcsPaused_ ? " (angehalten)" : "");
+        if (sideView())
+            logInfo("Seitenansicht: Figur bei x {:.1f}, Höhe {:.1f}, {}, Fähigkeiten {}, aufgesammelt (Bits) {}",
+                    player_.state().feet.x, player_.state().feet.y, player_.state().onGround ? "steht" : "in der Luft",
+                    player_.state().powers, defense_.state().pickupsTaken);
         if (defense_.active()) { // Verteidigung: Stand der Partie und wo die Gegner sind
             const DefenseState& d = defense_.state();
             logInfo("Verteidigung: {}, Runde {} von {}, Nexus {} Leben, {} Gegner uebrig, Gold {}, Holz {}, Stein {}, "
@@ -620,6 +631,9 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     scene_.reset();
     sceneMatch_ = false;
     sceneStatic_ = {};
+    sceneBlocks_.clear();
+    scenePickups_.clear();
+    pieceBoxes_.clear();
     world_ = std::make_unique<World>(seed, settings, testLayout);
     worldSeed_ = seed;
     worldSettings_ = settings;
@@ -635,6 +649,9 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     worldIsTest_ = false;
     sceneMatch_ = match.defense();
     scene_ = std::move(scene);
+    sceneBlocks_ = scene_->blocks(world_->terrain());
+    scenePickups_ = scene_->pickups(world_->terrain());
+    pieceBoxes_ = sceneBlocks_;
     finishWorldLoad(loadClock, sceneMatch_ ? "Karte" : "Szene");
     // Unbewegte Objekte der Szene einmal als festes Mesh (wie die Bauteile der Verteidigung)
     sceneStatic_ = {};
@@ -667,6 +684,143 @@ void Game::loadProjectModels(const ContentPack& pack) {
         for (size_t i = 0; i < files.size(); ++i)
             if (def.style.model == files[i] && !models[i].empty() && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
                 def.style.modelIndex = (int)((size_t)ModelId::Count + i);
+}
+
+// --- Figurenwahl der Seitenansicht ---
+Vec3 Game::choiceSpot(int index) const {
+    constexpr float kGap = 2.1f; // m zwischen zwei Figuren
+    const PlayerState& s = player_.state();
+    return {s.feet.x + ((float)index - (float)(kSideFigures - 1) * 0.5f) * kGap, s.feet.y, playRules_.side.laneZ};
+}
+
+Camera Game::choiceCamera() const {
+    const Vec3 middle = (choiceSpot(0) + choiceSpot(kSideFigures - 1)) * 0.5f;
+    Camera c;
+    c.position = middle + Vec3{0, 1.9f, 9.5f};
+    c.yaw = 0;
+    c.pitch = radians(-6.0f);
+    c.fovYDegrees = 40.0f;
+    return c;
+}
+
+void Game::updateCharacterChoice() {
+    // --race (Tests) bzw. Testläufe ohne Menü: gleich bestätigen, sonst stünde der Testläufer still. Mit --ui bleibt
+    // die Wahl offen (dann wählt das Skript mit key right/enter)
+    if (choosing_ && options_.maxFrames > 0 && options_.uiScript.empty()) {
+        if (options_.figure >= 0) choice_ = options_.figure;
+        else if (options_.race) choice_ = (int)*options_.race;
+        choosing_ = false;
+        choicePending_ = true;
+    }
+    if (choosing_) {
+        const Input& input = window_.input();
+        int step = 0;
+        if (input.wasKeyPressed('A') || input.wasKeyPressed(VK_LEFT)) step = -1;
+        if (input.wasKeyPressed('D') || input.wasKeyPressed(VK_RIGHT)) step = 1;
+        for (int i = 0; i < kSideFigures; ++i)
+            if (input.wasKeyPressed('1' + i)) step = i - choice_;
+        if (step != 0) {
+            choice_ = (choice_ + step + kSideFigures) % kSideFigures;
+            choiceSince_ = time_;
+        }
+        // Enter öffnet den Chat: los geht es mit Springen (Leertaste, W, Pfeil hoch)
+        if (input.wasKeyPressed(VK_SPACE) || input.wasKeyPressed('W') || input.wasKeyPressed(VK_UP)) {
+            choosing_ = false;
+            choicePending_ = true;
+        }
+    }
+    if (choicePending_ && (mode_ != Mode::Online || inventory_.chooseFigure((uint8_t)choice_))) {
+        choicePending_ = false;
+        player_.setFigure((uint8_t)choice_); // die Vorhersage rechnet gleich mit der neuen Figur (der Server ebenso)
+        sideCamValid_ = false;
+        logInfo("Figur gewählt: {} ({})", sideCharacter((uint8_t)choice_).name, sideCharacter((uint8_t)choice_).strength);
+    }
+}
+
+void Game::appendChoiceModels() {
+    for (int i = 0; i < kSideFigures; ++i) {
+        const bool chosen = i == choice_;
+        PlayerAnimation animation;
+        animation.time = time_ + (float)i * 0.7f;
+        Vec3 feet = choiceSpot(i);
+        if (chosen) { // die gewählte hüpft einmal, wenn man zu ihr wechselt, und dreht sich halb zur Seite
+            const float t = time_ - choiceSince_;
+            if (t < 0.45f) {
+                feet.y += 4.0f * t * (0.45f - t) * 2.2f;
+                animation.air = 1;
+            }
+        }
+        const float yaw = chosen ? kPi * 0.82f : kPi; // Blick zur Kamera (+z)
+        if (i == kFigureSprout) {
+            appendSproutFigure(toonObjects_, feet, yaw, animation);
+        } else {
+            const PlayerPose pose{
+                .feet = feet,
+                .yaw = yaw,
+                .animation = animation,
+                .shirtColor = kPlayerColors[ownColorIndex()],
+                .look = ownColorIndex(),
+                .race = (Race)i,
+            };
+            appendPlayerModel(dynamicObjects_, pose);
+        }
+        // Leuchtende Scheibe unter der gewählten Figur (Material "Glühen" von character.frag)
+        if (chosen) {
+            Vec3 glow = linearColorFromHex(0xE6B414) * 0.7f;
+            glow.x += 16.0f;
+            const Vec3 base = choiceSpot(i);
+            for (int k = 0; k < 3; ++k) { // drei flache, gegeneinander gedrehte Quader: fast rund
+                const float a = (float)k * kPi / 3.0f, c = std::cos(a), s = std::sin(a);
+                const float half = 0.62f, depth = 0.3f;
+                const uint32_t first = (uint32_t)dynamicObjects_.vertices.size();
+                const Vec3 corners[4] = {{-half, 0, -depth}, {half, 0, -depth}, {half, 0, depth}, {-half, 0, depth}};
+                for (const Vec3& p : corners)
+                    dynamicObjects_.vertices.push_back(
+                        {base + Vec3{c * p.x - s * p.z, 0.03f, s * p.x + c * p.z}, {0, 1, 0}, glow});
+                dynamicObjects_.indices.insert(dynamicObjects_.indices.end(),
+                                               {first, first + 2, first + 1, first, first + 3, first + 2});
+            }
+        }
+    }
+}
+
+// Kamera der Seitenansicht: schaut quer auf die Spielebene. Waagrecht folgt sie der Figur mit Vorausblick in
+// Laufrichtung (weich, damit Wenden das Bild nicht reißt); senkrecht folgt sie der Plattform, auf der man steht – im
+// Sprung bleibt sie ruhig und zieht erst nach, wenn die Figur das Fenster nach oben oder unten verlässt
+Camera Game::sideCamera(const Camera& firstPerson, float dt) {
+    constexpr float kDistance = 26.0f, kFov = 30.0f; // sichtbar: knapp 14 m hoch, bei 16:9 knapp 25 m breit
+    constexpr float kLead = 3.0f;                    // m Vorausblick
+    constexpr float kAbove = 4.5f, kBelow = 1.0f;    // m: so weit darf die Figur im Sprung über/unter der Bezugshöhe sein
+    const PlayerState& s = player_.state();
+    const Vec3 feet = firstPerson.position - Vec3{0, raceDef(player_.race()).eyeHeight, 0};
+    const float facing = s.yaw >= 0 ? 1.0f : -1.0f;
+    if (!sideCamValid_) {
+        sideCamValid_ = true;
+        sideLead_ = facing * kLead;
+        sideCamY_ = feet.y;
+    }
+    sideLead_ += (facing * kLead - sideLead_) * (1.0f - std::exp(-2.0f * dt));
+    const float target = std::clamp(s.onGround ? feet.y : sideCamY_, feet.y - kAbove, feet.y + kBelow);
+    sideCamY_ += (target - sideCamY_) * (1.0f - std::exp(-(s.onGround ? 5.0f : 14.0f) * dt));
+    // An den Enden des Levels bleibt die Kamera stehen (dahinter ist nichts zu sehen): Bildmitte höchstens bis eine
+    // halbe Bildbreite vor den äußersten Block
+    float x = feet.x + sideLead_;
+    if (!sceneBlocks_.empty()) {
+        float left = sceneBlocks_.front().minX, right = sceneBlocks_.front().maxX;
+        for (const BoxCollider& box : sceneBlocks_) {
+            left = std::min(left, box.minX);
+            right = std::max(right, box.maxX);
+        }
+        const float aspect = (float)window_.clientWidth() / (float)std::max(1, window_.clientHeight());
+        const float half = kDistance * std::tan(radians(kFov) * 0.5f) * aspect;
+        x = right - left > 2.0f * half ? std::clamp(x, left + half, right - half) : (left + right) * 0.5f;
+    }
+    Camera c;
+    c.position = {x, sideCamY_ + 3.5f, playRules_.side.laneZ + kDistance};
+    c.yaw = 0;                // Blick nach -z: +x liegt rechts im Bild
+    c.pitch = radians(-2.0f);
+    c.fovYDegrees = kFov;
+    return c;
 }
 
 void Game::uploadBuildingMesh() {
@@ -727,6 +881,7 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
 
 void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew, const WorldSettings& settings) {
     menuMessage_.clear();
+    playRules_ = {}; // Spielart kommt erst mit den Inhalten eines Servers
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Gespeicherte Welt öffnen (sperrt sie: solange spielt sie niemand sonst, auch kein Server)
     localStore_.reset();
@@ -757,7 +912,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     std::optional<Scene> scene;
     if (!worldDir && !options_.sceneName.empty()) { // --szene: aus dem Editor
         std::string error;
-        scene = Scene::load(sceneDirFor(options_.sceneName), error);
+        scene = loadSceneNamed(options_.sceneName, error);
         if (!scene) {
             menuMessage_ = std::format("Die Szene \"{}\" lässt sich nicht öffnen: {}", options_.sceneName, error);
             menuMessageIsError_ = true;
@@ -905,9 +1060,9 @@ void Game::openNewWorld() {
     newWorldSettings_.lakes = 1;  // neue Welten: ein paar Seen und Bäche (der Standard von WorldSettings ist die alte
     newWorldSettings_.rivers = 1; // Welt ohne, für Welten, die vor diesen Einstellungen angelegt wurden)
     // Projekte zur Wahl (Verteidigung): das eingebaute Beispiel und die aus dem Editor
-    projectChoices_ = {std::string(kDefaultProject)};
+    projectChoices_ = {std::string(kDefaultProject), std::string(kSideProject)}; // die eingebauten Beispiele
     for (const std::string& name : listProjects())
-        if (name != kDefaultProject) projectChoices_.push_back(name);
+        if (name != kDefaultProject && name != kSideProject) projectChoices_.push_back(name);
     projectMaps_.clear(); // bringt ein Projekt seine Karte mit, zeigt die Seite keine Landschaft zur Wahl
     for (const std::string& name : projectChoices_) {
         std::string note;
@@ -1029,6 +1184,13 @@ void Game::updateNetwork(double now) {
             if (Project::parseTemplates(pack.templates, templates, problem) && !templates.empty())
                 monsterDefs_ = Project::monsterDefsOf(templates);
             loadProjectModels(pack);
+            playRules_ = parsePlayRules(pack.rules); // Spielart des Projekts (Seitenansicht: Jump-and-Run)
+            sideCamValid_ = false;
+            // Seitenansicht: erst die Figur wählen (vorgewählt die bisherige)
+            choosing_ = playRules_.sideView;
+            choice_ = figureOf(welcome->spawn.figure, welcome->race);
+            choiceSince_ = time_;
+            choicePending_ = false;
             if (map) {
                 logInfo("Karte \"{}\" vom Server geladen ({:.1f} KB in {:.1f} s)", map->name,
                         (double)net_.content().size() / 1024.0, net_.contentSeconds());
@@ -1069,7 +1231,7 @@ void Game::updateNetwork(double now) {
             ready_ = false;
             defenseOptionsSent_ = false;
             pieces_.clear();
-            pieceBoxes_.clear();
+            pieceBoxes_ = sceneBlocks_;
             piecesRevision_ = incomingRevision_ = incomingParts_ = 0;
             buildMode_ = false;
             uploadBuildingMesh();
@@ -1140,6 +1302,7 @@ void Game::updateNetwork(double now) {
             const uint8_t changes = defense_.state().changes;
             std::vector<std::string> events;
             defense_.onDefense(*defense, events);
+            if (sideView()) events.clear(); // die Hinweise gelten der Verteidigung (Bett, Abstimmung, Nexus)
             if (defense->state.changes != changes) ready_ = false; // neue Phase: der Server hat die Stimmen gelöscht
             for (std::string& e : events) notify(std::move(e), UiColor::kAccent);
         } else if (auto* monsters = std::get_if<MonstersMsg>(&message)) {
@@ -1174,6 +1337,10 @@ void Game::updatePlaying(float dt, double now) {
         } else if (input.wasKeyPressed('C')) {
             closeCharacter();
         }
+    } else if (input.wasKeyPressed('C') && sideView()) { // Seitenansicht: C wechselt die Figur (es gibt keine Tasche)
+        choosing_ = !choosing_ && !ownDead();
+        choice_ = figureOf(player_.state().figure, player_.race());
+        choiceSince_ = time_;
     } else if (input.wasKeyPressed('C')) {
         openCharacter();
     } else if (!chatTookEsc && input.wasKeyPressed(VK_ESCAPE)) {
@@ -1204,7 +1371,7 @@ void Game::updatePlaying(float dt, double now) {
         if (npcsPaused_ != (npcsPending_ == 1)) toggleNpcs();
         npcsPending_ = -1;
     }
-    player_.setFrozen(ownDead());
+    player_.setFrozen(ownDead() || (sideView() && choosing_)); // Figurenwahl: still stehen
     character_.update(dt);
     if (options_.bot) updateBotInventory();
     updateChopping(dt);
@@ -1278,6 +1445,14 @@ void Game::updatePlaying(float dt, double now) {
         std::vector<TurnedBox> beds;
         for (const BedView& bed : defense_.beds()) appendBedColliders(*world_, bed, beds);
         player_.setObstacles(std::move(others), std::move(logs), pieceBoxes_, std::move(beds), forest_.felledFlags());
+        player_.setSide(sideView() ? &playRules_.side : nullptr);
+        if (sideView()) updateCharacterChoice();
+        // Seitenansicht: der Nexus (das Ziel) steht auf den Blöcken an seinem Platz
+        if (sideView() && defense_.active())
+            defense_.setNexusHeight(standHeight(pieceBoxes_, world_->terrain(), defense_.state().nexusX,
+                                                playRules_.side.laneZ,
+                                                world_->places().nexus ? world_->places().nexus->y + 1.0f : 1e9f));
+        else defense_.setNexusHeight(std::nullopt);
     }
 
     // Auch pausiert weitersimulieren (ohne Eingaben): online läuft die Welt ja weiter
@@ -1315,7 +1490,8 @@ void Game::updatePlaying(float dt, double now) {
 // ---------------------------------------------------------------------------
 void Game::updateChopping(float dt) {
     const Input& input = window_.input();
-    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !flying(); // schwebend: nur zuschauen
+    // schwebend: nur zuschauen; Seitenansicht: man springt auf Gegner, es gibt keinen Hieb
+    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !flying() && !sideView();
     if (input.wasMouseClicked() && inGame && !buildMode_) chopHeld_ = true; // Klick, der die Maus erst einfängt, zählt nicht
     if (!input.isMouseDown() || !inGame) chopHeld_ = false;
 
@@ -1378,6 +1554,7 @@ void Game::onBuildings(const BuildingsMsg& msg) {
         BoxCollider box{};
         if (pieceBox(p, world_->terrain(), box)) pieceBoxes_.push_back(box);
     }
+    pieceBoxes_.insert(pieceBoxes_.end(), sceneBlocks_.begin(), sceneBlocks_.end()); // wie auf dem Server
     uploadBuildingMesh();
 }
 
@@ -1403,7 +1580,7 @@ std::string Game::buildProblem(const Piece& piece) const {
 // G: Baumodus an/aus; darin Tab: nächstes Teil, R: drehen, Linksklick: bauen, Rechtsklick: abreißen
 void Game::updateBuilding() {
     const Input& input = window_.input();
-    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead();
+    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView();
     const DefensePhase phase = defense_.state().phase;
     if (phase == DefensePhase::Won || phase == DefensePhase::Lost) buildMode_ = false;
     if (inGame && input.wasKeyPressed('G')) {
@@ -1464,7 +1641,7 @@ void Game::updateDefense(float dt) {
         for (int command : options_.debugDefense) inventory_.debugDefense((uint8_t)command);
     }
     const Input& input = window_.input();
-    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead();
+    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView();
     const bool hasBed = defense_.bedOf(ownId()) != nullptr;
     const bool over = phase == DefensePhase::Won || phase == DefensePhase::Lost;
     updateBuilding();

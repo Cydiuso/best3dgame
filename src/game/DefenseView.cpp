@@ -35,7 +35,7 @@ const DefenseView::Shown* DefenseView::find(uint16_t id) const {
 }
 
 Vec3 DefenseView::nexus(const World& world) const {
-    return {state_.nexusX, world.terrain().heightAt(state_.nexusX, state_.nexusZ), state_.nexusZ};
+    return {state_.nexusX, nexusY_ ? *nexusY_ : world.terrain().heightAt(state_.nexusX, state_.nexusZ), state_.nexusZ};
 }
 
 void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& notices) {

@@ -21,6 +21,7 @@ struct ContentPack {
         std::vector<uint8_t> bytes;
     };
     std::vector<File>    files;
+    std::string          rules;     // Spielart des Projekts (Text wie in projekt.txt, rules/SideScroller.h playRulesText)
 };
 
 constexpr uint32_t kMaxContentBytes = 16u << 20; // größte Karte: ±1200 m = 3,7 MB Höhen

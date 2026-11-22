@@ -57,6 +57,8 @@ public:
     void                      predictHit(uint16_t id);
     std::vector<Event>        takeEvents() { return std::exchange(events_, {}); }
     Vec3                      nexus(const World& world) const;
+    // Seitenansicht: der Nexus (das Ziel) steht auf den Blöcken statt auf dem Gelände (Höhe in m; ohne: Gelände)
+    void                      setNexusHeight(std::optional<float> y) { nexusY_ = y; }
 
     // Nexus, Gegner und (im Angriff) das Gegnerdorf an mesh. Betten (Decke in der Farbe des Besitzers, roster) als
     // Modell aus der Datei an models – ist das Modell nicht geladen (models = nullptr), als Ersatzmodell an mesh
@@ -89,6 +91,7 @@ private:
     DefenseState                state_;
     std::vector<BedView>        beds_;
     bool                        hasState_ = false;
+    std::optional<float>        nexusY_;           // Seitenansicht: Höhe des Nexus (setNexusHeight)
     float                       secondsLeft_ = -1;
     std::map<uint16_t, Monster> monsters_;
     uint32_t                    latestTick_ = 0;

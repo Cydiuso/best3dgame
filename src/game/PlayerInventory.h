@@ -40,6 +40,7 @@ public:
     bool debugDefense(uint8_t what);
     bool placeBed(float x, float z, float yaw); // eigenes Bett aufstellen bzw. versetzen
     bool lieDown();                             // ins eigene Bett legen (aufstehen: einfach loslaufen)
+    bool chooseFigure(uint8_t figure);          // Seitenansicht: mit dieser Figur spielen
     bool moveNexus(float x, float z);           // Nexus versetzen (vor der ersten Runde, einmal)
     bool pickBillet(int tree, int index);       // Holzscheit aufheben (online; lokal macht es das Spiel selbst)
     bool pendingBillet(int tree, int index) const; // schon aufgehoben, Server hat es noch nicht bestätigt

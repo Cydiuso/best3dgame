@@ -99,6 +99,9 @@ private:
         double      earlierPlaySeconds = 0;
         std::string firstSeen;
         bool        ready = false;      // Verteidigung: bereit für die nächste Runde
+        // Seitenansicht (ServerDefense.cpp updateSideGame): Ereignisse nur einmal melden; Ablauf der Fähigkeiten
+        bool        fell = false, atGoal = false;
+        double      powersUntil = 0;    // > 0: dann verfallen die Fähigkeiten (PlayerState::powers)
     };
 
     // Verteidigung: ein Gegner (keine Verbindung, kein Spielerplatz). Bewegt sich mit simulatePlayer, entscheidet mit
@@ -129,6 +132,9 @@ private:
         uint32_t    entity = 0;     // ihr Objekt in der Szene (Spielstand: besiegte Wachen)
         Vec3        home;           // ihr Platz
         float       homeYaw = 0;    // Bogenmaß, Blick an ihrem Platz
+        // Seitenansicht: läuft Streife
+        float       patrolDir = -1; // -1 nach links, +1 nach rechts
+        int         turnWait = 0;   // Ticks, in denen er nicht schon wieder umkehrt
     };
     void finishStrike(Monster& m, double now); // Hieb trifft (oder geht ins Leere)
     const MonsterDef& defOf(const Monster& m) const { // Werte seiner Vorlage
@@ -260,6 +266,11 @@ private:
     void        defeatMonster(Monster& m, double now); // besiegt: liegt noch kCorpseSeconds da; Wachen merken
     int         waveMonsters() const;            // lebende Gegner ohne die Wachen (was zur Welle zählt)
     int         guardCount() const;              // lebende Wachen
+    // --- Spielart Seitenansicht (rules/SideScroller.h; Regeln des Projekts, sonst nullptr) ---
+    const SideRules* sideRules() const { return defenseMode() && project_.play.sideView ? &project_.play.side : nullptr; }
+    void        updateSideGame(double now);      // Absturz, Ziel, Aufsammelbares, Berührung mit Gegnern
+    void        updateSideMonster(Monster& m, double now); // Streife
+    float       sideStandHeight(float x, float maxY) const; // Oberkante der Blöcke bei x (für Start, Gegner, Ziel)
     void        handleVote(Client& client, bool ready);
     void        handleHitMonster(Client& client, int id, double now);
     void        handleDebugDefense(Client& client, int what, double now);
@@ -335,6 +346,9 @@ private:
     bool                 monstersQuiet_ = false; // alle Gegner sind ruhende Wachen: MonstersMsg nur zweimal je s
     std::vector<PlacedEnemy> mapGuards_;         // Gegner, die die Karte aufstellt (höchstens kMaxGuards)
     std::set<uint32_t>   guardsDefeated_;        // davon besiegt (Objektnummern), gespeichert in defense.txt
+    std::vector<BoxCollider> blockBoxes_;        // Blöcke der Karte (fest; stehen mit in boxes_)
+    std::vector<ScenePickup> pickups_;           // Aufsammelbares der Karte
+    std::vector<double>  pickupBackAt_;          // je Nummer: 0 = liegt da, sonst Zeit, zu der es wiederkommt
     std::vector<ResourceNode> resources_;        // Sammelstellen (aus der Welt)
     ResourceField        resourceField_;
     bool                 resourcesDirty_ = true;

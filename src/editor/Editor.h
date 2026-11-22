@@ -61,7 +61,8 @@ private:
     // --- Szene ---
     void newCustomScene(const std::string& name, float halfSize);
     void newSeedScene(const std::string& name, uint32_t seed, const WorldSettings& settings);
-    bool openScene(const std::string& name);
+    // adoptProject: gehört die Szene als Karte zu einem anderen Projekt, dieses gleich mitladen (adoptProjectFor)
+    bool openScene(const std::string& name, bool adoptProject = true);
     void saveScene();
     void playScene();               // speichern und im Spiel starten (F5)
     void loadSceneWorld();          // Welt, Gelände, Bäume, Gras für scene_ aufbauen und hochladen
@@ -85,7 +86,8 @@ private:
     // --- Viewport ---
     bool     overViewport() const;
     bool     cursorRay(Vec3& origin, Vec3& dir) const;
-    bool     groundUnderCursor(Vec3& out) const;
+    bool     groundUnderCursor(Vec3& out) const;  // Gelände oder ein Block der Szene (der nähere Treffer)
+    bool     terrainUnderCursor(Vec3& out, float& distance) const;
     uint32_t pickEntity() const;
     // templateName: Vorlage eines Gegners (Asset "gegner")
     void     placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName = {});
@@ -150,6 +152,13 @@ private:
         bool     valid() const { return node != 0; }
     };
     void loadProject(const std::string& name);
+    // Alle Projekte zur Wahl: die eingebauten Beispiele und die im Ordner des Nutzers
+    std::vector<std::string> projectNames() const;
+    // Ist die Szene die Karte eines anderen Projekts, dieses laden – dann spielt "Spielen (F5)" sie mit dessen Regeln
+    // und Spielart (z. B. das Level des Beispiels "Sprunglauf" in Seitenansicht). Nicht bei ungespeichertem Projekt
+    void adoptProjectFor(const std::string& sceneName);
+    std::vector<std::string> projectChoices_; // für die Wahl in der Werkzeugleiste (alle paar Sekunden neu)
+    double                   projectChoicesAt_ = -100;
     void saveProject();
     void playProject();          // speichern und im Spiel ausprobieren (F5): Testwelt mit diesem Projekt
     void compileProject();       // übersetzen wie das Spiel: Fehler für die Anzeige
@@ -180,6 +189,7 @@ private:
     LogicPin                linkFrom_;             // Verbindung, die gerade gezogen wird
     float                   logicMouseX_ = 0, logicMouseY_ = 0;
     std::string             nodeSearch_, newProperty_;
+    bool                    sideRulesOpen_ = false; // Inspektor der Logik zeigt die Regeln der Spielart Seitenansicht
     // Vorschau der gewählten Vorlage (Bereich "Vorlagen"): das Modell mit ihrem Aussehen vor einfarbigem Grund,
     // gezeichnet vom echten Renderer in diesem Ausschnitt des Fensters (Pixel; Breite 0 = keine)
     MeshData                previewMesh_;

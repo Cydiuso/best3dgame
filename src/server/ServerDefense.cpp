@@ -18,6 +18,11 @@ PlayerState Server::nexusSpawn() {
     // Karte mit Spawnpunkten: an einem davon (zufällig, etwas verteilt), Blick wie gesetzt
     if (const std::vector<MapPlaces::Spawn>& spawns = world_.places().spawns; !spawns.empty()) {
         const MapPlaces::Spawn& s = spawns[std::min((size_t)(rng_.uniform() * (float)spawns.size()), spawns.size() - 1)];
+        if (const SideRules* side = sideRules()) { // Seitenansicht: genau dort, auf dem Block darunter, Blick nach rechts
+            PlayerState state = spawnPlayerState(world_, s.x, side->laneZ, kPi * 0.5f);
+            state.feet.y = sideStandHeight(s.x, s.y + 1.0f);
+            return state;
+        }
         const float around = rng_.range(0.0f, 2.0f * kPi), away = rng_.range(0.0f, 1.2f);
         Vec3 p{s.x + std::sin(around) * away, 0, s.z + std::cos(around) * away};
         world_.resolveCollision(p, 0.5f);
@@ -148,6 +153,7 @@ void Server::buildingsChanged() {
         BoxCollider box{};
         if (pieceBox(p, world_.terrain(), box)) boxes_.push_back(box);
     }
+    boxes_.insert(boxes_.end(), blockBoxes_.begin(), blockBoxes_.end()); // Blöcke der Karte
     ++buildingsRevision_;
     buildingsDirty_ = true;
     rebuildFlow();
@@ -281,6 +287,13 @@ void Server::sendResources(double now) {
 
 void Server::loadDefense() {
     loadProject();
+    // Blöcke und Aufsammelbares der Karte (fest; die Clients lesen dasselbe aus der Szene)
+    blockBoxes_ = scene_ ? scene_->blocks(world_.terrain()) : std::vector<BoxCollider>{};
+    pickups_ = scene_ ? scene_->pickups(world_.terrain()) : std::vector<ScenePickup>{};
+    pickupBackAt_.assign(pickups_.size(), 0.0);
+    if (!blockBoxes_.empty() || !pickups_.empty())
+        serverLog("Karte: {} Blöcke, {} zum Aufsammeln{}", blockBoxes_.size(), pickups_.size(),
+                  sideRules() ? " - Spielart Seitenansicht" : "");
     resources_ = generateResources(world_, scene_ ? scene_->resources(world_.terrain()) : std::vector<ResourceNode>{});
     resourceField_.reset(resources_.size());
     const double now = nowSeconds();
@@ -385,6 +398,8 @@ void Server::resetDefense(double now) {
     monsters_.clear();
     guardsDefeated_.clear(); // die Wachen der Karte stehen wieder alle
     placeGuards();
+    pickupBackAt_.assign(pickups_.size(), 0.0); // alles Aufsammelbare liegt wieder da
+    defense_.pickupsTaken = 0;
     monstersToSpawn_ = 0;
     waveActive_ = false;
     defense_.enemiesLeft = 0;
@@ -507,6 +522,10 @@ void Server::placeGuards() {
         if (nextMonsterId_ == 0) nextMonsterId_ = 1;
         m.kind = (MonsterKind)values.kind;
         m.state = spawnPlayerState(world_, p.x, p.z, e.yaw);
+        if (const SideRules* side = sideRules()) { // Seitenansicht: in der Spielebene, auf dem Block unter seinem Platz
+            m.state.feet.z = side->laneZ;
+            m.state.feet.y = sideStandHeight(p.x, e.position.y + 1.0f);
+        }
         m.maxHealth = std::max(1, (int)std::lround((float)values.health * hard));
         m.life.health = m.maxHealth;
         m.damage = (int)std::lround((float)values.damage * hard);
@@ -544,6 +563,110 @@ void Server::restGuard(Monster& m) {
     const int whole = (int)m.life.regen;
     m.life.regen -= (float)whole;
     m.life.health = std::min(m.maxHealth, m.life.health + whole);
+}
+
+float Server::sideStandHeight(float x, float maxY) const {
+    const SideRules* side = sideRules();
+    return standHeight(boxes_, world_.terrain(), x, side ? side->laneZ : 0.0f, maxY);
+}
+
+// Seitenansicht: Streife. Der Gegner läuft in seine Richtung, kehrt um, wenn der Boden vor ihm endet oder etwas im
+// Weg steht, und fällt wie ein Spieler (dieselbe Bewegung, simulatePlayer). Wer in den Abgrund fällt, ist weg
+void Server::updateSideMonster(Monster& m, double now) {
+    const SideRules& side = *sideRules();
+    const MonsterDef& def = defOf(m);
+    if (m.state.feet.y < side.abyss) {
+        defeatMonster(m, now);
+        m.removeAt = now;
+        return;
+    }
+    if (m.turnWait > 0) --m.turnWait;
+    auto turn = [&] {
+        if (m.turnWait > 0) return;
+        m.patrolDir = -m.patrolDir;
+        m.turnWait = 12;
+    };
+    if (m.state.onGround) { // Kante voraus: kein Boden auf Fußhöhe ein Stück vor ihm
+        const float ahead = m.state.feet.x + m.patrolDir * (def.radius + 0.4f);
+        if (sideStandHeight(ahead, m.state.feet.y + 0.3f) < m.state.feet.y - 0.6f) turn();
+    }
+    PlayerCommand command;
+    command.sequence = ++m.brain.sequence;
+    command.buttons = m.patrolDir > 0 ? kButtonRight : kButtonLeft;
+    simulatePlayer(m.state, command, world_, Race::Human,
+                   {.boxes = boxes_, .throughDoors = false, .roamFree = true, .speedFactor = m.speed, .side = &side});
+    if (m.state.onGround && std::abs(m.state.velForward) < 0.05f) turn(); // Wand: die Bewegung hat ihn angehalten
+    m.moving = std::abs(m.state.velForward) > 0.2f;
+}
+
+// Seitenansicht, je Tick: was die Spieler berühren. Die Regeln selbst (was nach Absturz, Ziel oder Aufsammeln
+// geschieht) stehen im Graphen des Projekts – hier werden nur die Ereignisse gemeldet
+void Server::updateSideGame(double now) {
+    const SideRules& side = *sideRules();
+    const float goalY = sideStandHeight(defense_.nexusX, world_.places().nexus ? world_.places().nexus->y + 1.0f : 1e9f);
+    for (size_t i = 0; i < pickups_.size(); ++i) // Aufsammelbares kommt wieder
+        if (pickupBackAt_[i] != 0 && now >= pickupBackAt_[i]) {
+            pickupBackAt_[i] = 0;
+            defense_.pickupsTaken &= ~(1u << i);
+            defenseDirty_ = true;
+        }
+    for (size_t id = 0; id < clients_.size(); ++id) {
+        Client& c = clients_[id];
+        if (!c.active || c.npc) continue;
+        if (c.powersUntil > 0 && now >= c.powersUntil) { // Fähigkeit auf Zeit ist abgelaufen
+            c.state.powers = 0;
+            c.powersUntil = 0;
+        }
+        if (!c.life.alive()) continue;
+        const Vec3& feet = c.state.feet;
+        // Absturz und Ziel: einmal melden, erst wieder nach dem Verlassen
+        const bool fell = feet.y < side.abyss;
+        if (fell && !c.fell) fireLogic(LogicEvent::PlayerFell, {(double)id});
+        c.fell = fell;
+        const bool atGoal = std::abs(feet.x - defense_.nexusX) < kGoalReach && std::abs(feet.y - goalY) < 3.0f;
+        if (atGoal && !c.atGoal) fireLogic(LogicEvent::GoalReached, {(double)id});
+        c.atGoal = atGoal;
+        for (size_t p = 0; p < pickups_.size(); ++p) {
+            const Vec3& at = pickups_[p].position;
+            if (pickupBackAt_[p] != 0 || std::abs(feet.x - at.x) > kPickupReach || feet.y > at.y + 2.0f || feet.y + 1.8f < at.y)
+                continue;
+            pickupBackAt_[p] = now + kPickupSeconds;
+            defense_.pickupsTaken |= 1u << p;
+            defenseDirty_ = true;
+            fireLogic(LogicEvent::PickedUp, {(double)id, (double)pickups_[p].kind});
+        }
+        // Gegner berühren: von oben besiegt man sie und federt ab, sonst treffen sie
+        const float facing = c.state.yaw >= 0 ? 1.0f : -1.0f;
+        for (Monster& m : monsters_) {
+            if (!m.life.alive()) continue;
+            const MonsterDef& def = defOf(m);
+            const Vec3& mf = m.state.feet;
+            if (std::abs(feet.x - mf.x) > kPlayerRadius + def.radius || feet.y > mf.y + def.height || feet.y + 1.8f < mf.y)
+                continue;
+            if (c.state.velY < -0.5f && feet.y > mf.y + def.height * 0.45f) {
+                defeatMonster(m, now);
+                c.state.velY = side.jumpSpeed() * kStompBounce; // Taste gehalten: hoch hinaus, sonst kappt sideStep
+                c.state.onGround = false;
+                c.state.sideFlags = (uint8_t)((c.state.sideFlags | kSideRising) & ~kSideAirJumped);
+                serverLog("{} ist auf ein {} gesprungen", c.name, def.name);
+                fireLogic(LogicEvent::EnemyDefeated, {(double)m.id, (double)id, (double)m.kind});
+            } else if (c.life.vulnerable(now)) {
+                const float away = feet.x >= mf.x ? 1.0f : -1.0f;
+                c.state.velForward = away * 6.0f * facing; // Rückstoß weg vom Gegner (velForward zählt in Blickrichtung)
+                c.state.velY = 7.0f;
+                c.state.onGround = false;
+                c.state.sideFlags &= (uint8_t)~kSideRising;
+                if (applyHit(c.life, m.damage, kMonsterAttacker, now)) {
+                    c.life.respawnAt = now + kDefenseRespawnSeconds;
+                    serverLog("{} wurde von einem {} besiegt", c.name, def.name);
+                    fireLogic(LogicEvent::PlayerDefeated, {(double)id});
+                } else {
+                    c.life.protectedUntil = now + kTouchProtectSeconds;
+                }
+                break;
+            }
+        }
+    }
 }
 
 void Server::defeatMonster(Monster& m, double now) {
@@ -636,6 +759,11 @@ void Server::updateMonsters(double now) {
     int busy = 0; // Gegner, die in diesem Tick etwas tun (alle außer ruhenden Wachen)
     for (Monster& m : monsters_) {
         if (!m.life.alive()) continue;
+        if (sideRules()) { // Seitenansicht: alle laufen Streife
+            updateSideMonster(m, now);
+            ++busy;
+            continue;
+        }
         const MonsterDef& def = defOf(m);
         // Ziele: Spieler in der Nähe (eine Bedrohung), sonst der Nexus. Wachen: nur wer im Umkreis ihres Platzes
         // bleibt; wer sie eben geschlagen hat, den bemerken und verfolgen sie doppelt so weit
@@ -816,6 +944,7 @@ void Server::updateDefense(double now) {
     runLogic(now);
     // Gegner einer Welle und von der KI gerufene (Chat "/ki") laufen in jeder Phase
     if (!monsters_.empty() || monstersToSpawn_ > 0) updateMonsters(now);
+    if (sideRules()) updateSideGame(now);
     if (waveActive_ && monstersToSpawn_ == 0 && defense_.enemiesLeft == 0) {
         waveActive_ = false;
         fireLogic(LogicEvent::WaveDefeated);

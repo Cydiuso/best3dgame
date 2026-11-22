@@ -8,6 +8,8 @@
 #include "rules/Combat.h"
 #include "world/Forest.h" // kChopInterval
 #include "models/ModelKit.h"
+#include "models/SproutModel.h"
+#include "rules/SideScroller.h"
 #include "models/PlayerModel.h"
 
 namespace {
@@ -152,7 +154,7 @@ void RemotePlayers::update(float frameTime) {
     }
 }
 
-void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches) const {
+void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches, MeshData* toon) const {
     for (const Shown& s : shown_) {
         if (s.health <= 0) continue;
         const Remote& r = remotes_.at(s.id);
@@ -160,6 +162,11 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
         Vec3 flame;
         const bool torch = info && givesLight(info->equipment[kSlotTool]);
         const size_t first = mesh.vertices.size();
+        const uint8_t figure = figureOf(r.current.figure, info ? info->race : Race::Human);
+        if (toon && figure == kFigureSprout) { // Seitenansicht: der Sprößling (wie die eigene Figur)
+            appendSproutFigure(*toon, r.current.feet, r.current.yaw, r.animation);
+            continue;
+        }
         appendPlayerModel(mesh, {
             .feet = r.current.feet,
             .yaw = r.current.yaw,
@@ -168,7 +175,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
             .shirtColor = s.color,
             .look = info ? info->color : s.id,
             .equipment = info ? info->equipment : EquipmentIds{},
-            .race = info ? info->race : Race::Human,
+            .race = toon ? (Race)figure : info ? info->race : Race::Human, // Seitenansicht: die gewählte Figur
             .lying = r.current.lying, // im Bett (Richtung des Betts steht dann in yaw)
         }, torch ? &flame : nullptr);
         if (r.flash > 0) modelkit::flashVertices(mesh, first);

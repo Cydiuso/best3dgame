@@ -24,6 +24,16 @@ const unsigned char kBuiltinTemplates[] = {
 const unsigned char kBuiltinMode[] = {
 #include "modus.txt.inc"
 };
+// Zweites Beispiel (assets/projekte/sprunglauf): Jump-and-Run in Seitenansicht
+const unsigned char kSideProjectText[] = {
+#include "sprunglauf-projekt.txt.inc"
+};
+const unsigned char kSideTemplates[] = {
+#include "sprunglauf-vorlagen.txt.inc"
+};
+const unsigned char kSideMode[] = {
+#include "sprunglauf-modus.txt.inc"
+};
 
 fs::path    pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
 std::string utf8Of(const fs::path& p) {
@@ -90,6 +100,7 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
     if (!forEachLine(projectText, "projekt.txt", error, [&](const std::vector<std::string>& w, std::string&) {
             if (w[0] == "name" && w.size() > 1) p.name = w[1];
             else if (w[0] == "karte" && w.size() > 1) p.map = w[1];
+            else parsePlayRulesLine(w, p.play);
             return true; // Unbekanntes überlesen (neuere Version)
         }))
         return false;
@@ -254,6 +265,16 @@ Project Project::builtinDefense() {
     return p;
 }
 
+Project Project::builtinSideScroller() {
+    Project p;
+    std::string error;
+    auto text = [](const unsigned char* bytes, size_t size) { return std::string_view((const char*)bytes, size - 1); };
+    if (!parseProject(text(kSideProjectText, sizeof(kSideProjectText)), text(kSideTemplates, sizeof(kSideTemplates)),
+                      text(kSideMode, sizeof(kSideMode)), p, error))
+        fatal("Das eingebaute Projekt Sprunglauf ist fehlerhaft: {}", error);
+    return p;
+}
+
 Project Project::forName(std::string_view name, std::string& note) {
     const fs::path dir = projectDirFor(name);
     std::error_code ec;
@@ -264,6 +285,9 @@ Project Project::forName(std::string_view name, std::string& note) {
             return std::move(*p);
         }
         note = std::format("Projekt \"{}\" lässt sich nicht laden ({}) - es gilt das eingebaute Beispiel", name, error);
+    } else if (name == kSideProject) {
+        note = "Projekt \"Sprunglauf\" (eingebaut)";
+        return builtinSideScroller();
     } else {
         note = name == kDefaultProject ? std::string("Projekt \"Verteidigung\" (eingebaut)")
                                        : std::format("Projekt \"{}\" fehlt - es gilt das eingebaute Beispiel", name);
@@ -322,6 +346,7 @@ bool Project::save(const fs::path& dir, std::string& error) const {
     std::string projectText = std::format("# best3dgame Projekt\nname {}\n", quoteText(name));
     if (!map.empty()) // Karte: eine Szene aus dem Editor (sonst das Tal aus Seed und Einstellungen der Welt)
         projectText += std::format("karte {}\n", quoteText(map));
+    if (play.sideView) projectText += playRulesText(play); // Spielart Seitenansicht mit ihren Regeln
     return writeAtomic(dir / "projekt.txt", projectText, error) && writeAtomic(dir / "vorlagen.txt", templatesText(), error) &&
            writeAtomic(dir / "modus.txt", modeText, error);
 }

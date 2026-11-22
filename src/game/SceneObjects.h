@@ -29,6 +29,10 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
                         const Vec3& wind, MeshData& mesh, std::vector<ModelInstance>& models,
                         std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match = false);
 
+// Aufsammelbares (AssetKind::Pickup, kind = AssetDef::sub; 0 = Sprungfeder): schwebt, dreht sich und leuchtet. In der
+// Partie zeichnet das Spiel nur, was gerade daliegt (DefenseState::pickupsTaken)
+void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time);
+
 // Gesetzte Gegner (AssetKind::Enemy) als stehende Figuren – nur zum Ansehen (Editor, Szene allein): in einer Partie
 // stellt sie der Server als Wachen auf, dann kommen sie wie alle Gegner von dort. defs: Gegnerarten des Projekts
 // (MonsterDef::name = Vorlage; leer = das Waldwesen). eye: Kamera – jede Figur ist ein eigenes Mesh je Frame, weiter

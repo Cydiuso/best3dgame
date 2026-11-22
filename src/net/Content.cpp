@@ -3,7 +3,7 @@
 #include <cstring>
 
 namespace {
-constexpr char kMagic[] = "B3DINHALT2"; // Kennung und Version des Blocks
+constexpr char kMagic[] = "B3DINHALT3"; // Kennung und Version des Blocks
 
 void putU32(std::vector<uint8_t>& out, uint32_t v) {
     for (int shift = 0; shift < 32; shift += 8) out.push_back((uint8_t)(v >> shift)); // little endian
@@ -38,6 +38,7 @@ std::vector<uint8_t> packContent(const ContentPack& pack) {
         putPart(out, file.name);
         putPart(out, file.bytes);
     }
+    putPart(out, pack.rules);
     return out;
 }
 
@@ -60,6 +61,9 @@ bool unpackContent(std::span<const uint8_t> bytes, ContentPack& pack) {
         if (!takePart(bytes, pos, name) || !takePart(bytes, pos, content)) return false;
         pack.files.push_back({std::string(name.begin(), name.end()), {content.begin(), content.end()}});
     }
+    std::span<const uint8_t> rules;
+    if (!takePart(bytes, pos, rules)) return false;
+    pack.rules.assign(rules.begin(), rules.end());
     return true;
 }
 

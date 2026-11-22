@@ -479,10 +479,17 @@ void addHeadband(MeshData& mesh, const Xform& head) {
     }
 }
 
+// Rahmen eines Gliedes: wie parent, aber um pivot (Koordinaten von parent) um die Querachse gedreht (positiv = nach
+// vorn, -z). So schwingt alles, was mit diesem Rahmen gebaut wird, um das Gelenk
+Xform jointAt(const Xform& parent, const Vec3& pivot, float angle) {
+    const Mat3 turn = rotX(angle); // ModelKit: positiv schwingt ein hängender Knochen nach vorn
+    return {parent.r * turn, parent.point(pivot) - parent.r * (turn * pivot)};
+}
+
 // ---------------------------------------------------------------------------
 // Arme und Hände
 // ---------------------------------------------------------------------------
-void addArm(MeshData& mesh, const Xform& body, float sign) {
+void addArm(MeshData& mesh, const Xform& torso, float sign, float swing, float bend) {
     const Vec3 skin = toon(kSkinTone, kSkin), jacket = toon(kDarkBrown, kCloth), lining = toon(kBrown, kCloth);
     const Vec3 glove = toon(kDarkBrown, kCloth), green = toon(kGreen, kCloth);
     const Vec3 shoulder{0.148f * sign, 1.158f, 0.004f};
@@ -491,9 +498,11 @@ void addArm(MeshData& mesh, const Xform& body, float sign) {
     const Vec3 lowerDir = normalize(Vec3{0.1f * sign, -1.0f, -0.16f});
     const Vec3 wrist = elbow + lowerDir * 0.222f;
     const Vec3 handDir = normalize(Vec3{0.03f * sign, -1.0f, -0.08f});
+    // Oberarm schwingt in der Schulter, Unterarm und Hand dazu im Ellbogen
+    const Xform body = jointAt(torso, shoulder, swing), lower = jointAt(body, elbow, bend);
 
     const Xform upperArm = frameAlong(body.point(shoulder), body.dir(upperDir), body.dir({1, 0, 0}));
-    const Xform forearm = frameAlong(body.point(elbow), body.dir(lowerDir), body.dir({1, 0, 0}));
+    const Xform forearm = frameAlong(lower.point(elbow), lower.dir(lowerDir), lower.dir({1, 0, 0}));
     constexpr Ring kUpper[] = {{-0.02f, 0.0f, 0.0f},     {-0.012f, 0.026f, 0.026f}, {0.02f, 0.035f, 0.034f},
                                {0.10f, 0.032f, 0.031f},  {0.20f, 0.028f, 0.027f},   {0.245f, 0.026f, 0.025f},
                                {0.255f, 0.0f, 0.0f}};
@@ -509,14 +518,14 @@ void addArm(MeshData& mesh, const Xform& body, float sign) {
     addSleeve(mesh, upperArm, kSleeve, jacket, lining, 32);
     constexpr Ring kHem[] = {{0.140f, 0.056f, 0.056f}, {0.158f, 0.059f, 0.059f}};
     addSleeve(mesh, upperArm, kHem, green, toon(kDarkGreen, kCloth), 32);
-    addEllipsoid(mesh, body.child({0.142f * sign, 1.152f, 0.004f}), {0, 0, 0}, {0.046f, 0.036f, 0.048f}, jacket, 24, 10);
+    addEllipsoid(mesh, torso.child({0.142f * sign, 1.152f, 0.004f}), {0, 0, 0}, {0.046f, 0.036f, 0.048f}, jacket, 24, 10);
     // Blattflicken außen am Ärmel
     const Vec3 outward = body.dir(normalize(Vec3{sign, 0, 0.1f}));
     addLeaf(mesh, upperArm.point({0.052f * sign, 0.03f, 0}) + outward * 0.01f, upperArm.dir({0, 1, 0}),
             body.dir({0, 0, -1}), outward, 0.07f, 0.02f, 0.006f, green, toon(kDarkGreen, kCloth));
 
     // Hand: Handfläche zum Oberschenkel, Finger leicht gekrümmt; fingerloser Handschuh mit Stulpe
-    const Xform hand = frameAlong(body.point(wrist), body.dir(handDir), body.dir({1, 0, 0}));
+    const Xform hand = frameAlong(lower.point(wrist), lower.dir(handDir), lower.dir({1, 0, 0}));
     constexpr Ring kPalm[] = {{-0.01f, 0.0f, 0.0f},      {0.0f, 0.016f, 0.02f},   {0.02f, 0.012f, 0.029f},
                               {0.055f, 0.0115f, 0.031f}, {0.078f, 0.011f, 0.03f}, {0.088f, 0.0f, 0.0f}};
     addLoft(mesh, hand, grown(kPalm, 0.0015f), glove, 24);
@@ -563,14 +572,16 @@ void addArm(MeshData& mesh, const Xform& body, float sign) {
 // ---------------------------------------------------------------------------
 // Beine und Schuhe
 // ---------------------------------------------------------------------------
-void addLeg(MeshData& mesh, const Xform& body, float sign) {
+void addLeg(MeshData& mesh, const Xform& torso, float sign, float swing, float bend) {
     const Vec3 skin = toon(kSkinTone, kSkin), shorts = toon(kDarkBrown, kCloth), green = toon(kGreen, kCloth);
     const Vec3 brown = toon(kBrown, kCloth), dark = toon(kDarkBrown, kCloth), cream = toon(kCream, kCloth);
     const Vec3 hip{0.07f * sign, 0.775f, 0.004f};
     const Vec3 knee{0.068f * sign, 0.425f, -0.004f};
     const Vec3 ankle{0.064f * sign, 0.078f, 0.012f};
+    // Oberschenkel schwingt in der Hüfte, Unterschenkel und Schuh dazu im Knie (nach hinten gebeugt)
+    const Xform body = jointAt(torso, hip, swing), foot = jointAt(body, knee, -bend);
     const Xform thigh = frameAlong(body.point(hip), body.dir(knee - hip), body.dir({1, 0, 0}));
-    const Xform shin = frameAlong(body.point(knee), body.dir(ankle - knee), body.dir({1, 0, 0}));
+    const Xform shin = frameAlong(foot.point(knee), foot.dir(ankle - knee), foot.dir({1, 0, 0}));
     const float thighLen = length(knee - hip), shinLen = length(ankle - knee);
     const Ring kThigh[] = {{-0.03f, 0.0f, 0.0f},         {-0.02f, 0.05f, 0.052f},       {0.03f, 0.064f, 0.066f},
                            {0.12f, 0.058f, 0.06f},        {0.24f, 0.048f, 0.05f},        {thighLen - 0.01f, 0.041f, 0.043f},
@@ -604,7 +615,7 @@ void addLeg(MeshData& mesh, const Xform& body, float sign) {
     addLoft(mesh, shin, warmer, warmerColors, 32);
 
     // Sneaker: klobig, Sohle cremefarben, Kappe und Ferse braun, Schnürung
-    const Xform shoe = body.child({ankle.x, 0, ankle.z + 0.005f}, rotY(0.1f * sign) * rotX(-kPi * 0.5f)); // y vorn, z oben
+    const Xform shoe = foot.child({ankle.x, 0, ankle.z + 0.005f}, rotY(0.1f * sign) * rotX(-kPi * 0.5f)); // y vorn, z oben
     constexpr Ring kUpperShoe[] = {
         {-0.088f, 0.0f, 0.0f, 0, 0.052f},   {-0.084f, 0.03f, 0.036f, 0, 0.052f}, {-0.06f, 0.043f, 0.05f, 0, 0.056f},
         {-0.02f, 0.047f, 0.056f, 0, 0.056f}, {0.03f, 0.049f, 0.046f, 0, 0.046f}, {0.08f, 0.049f, 0.037f, 0, 0.037f},
@@ -638,7 +649,7 @@ void addLeg(MeshData& mesh, const Xform& body, float sign) {
     addLoft(mesh, shoe, heel, brown, 32);
     // Schaft oben (High-Top) und Schnürung
     constexpr Ring kCollar[] = {{0.07f, 0.0f, 0.0f}, {0.075f, 0.037f, 0.04f}, {0.115f, 0.035f, 0.037f}};
-    addLoft(mesh, body.child({ankle.x, 0, ankle.z}), kCollar, dark, 28);
+    addLoft(mesh, foot.child({ankle.x, 0, ankle.z}), kCollar, dark, 28);
     for (int k = 0; k < 4; ++k) {
         const float y = -0.005f + 0.024f * (float)k;
         const Ring r = ringAt(kUpperShoe, y);
@@ -749,16 +760,17 @@ void addTorso(MeshData& mesh, const Xform& body) {
 
 } // namespace
 
-void appendSproutModel(MeshData& mesh, const Vec3& feet, float yaw) {
+void appendSproutModel(MeshData& mesh, const Vec3& feet, float yaw, const SproutPose& pose) {
     const size_t firstIndex = mesh.indices.size();
-    const Xform body{rotY(yaw), feet};
+    const Xform body{rotY(yaw) * rotX(-pose.lean), feet + Vec3{0, pose.lift, 0}};
     // Kopf leicht geneigt (freundlich)
     const Xform head = body.child({0, kHeadBase, -0.006f}, rotZ(0.05f) * rotX(-0.04f));
 
     addTorso(mesh, body);
-    for (float sign : {-1.0f, 1.0f}) {
-        addArm(mesh, body, sign);
-        addLeg(mesh, body, sign);
+    for (int side = 0; side < 2; ++side) {
+        const float sign = side == 0 ? -1.0f : 1.0f;
+        addArm(mesh, body, sign, pose.arm[side], pose.elbow[side]);
+        addLeg(mesh, body, sign, pose.leg[side], pose.knee[side]);
     }
     addLoft(mesh, head, kHead, toon(kSkinTone, kSkin), 48);
     for (int s = -1; s <= 1; s += 2) // Ohren (meist unter dem Haar)
@@ -774,4 +786,35 @@ void appendSproutModel(MeshData& mesh, const Vec3& feet, float yaw) {
     const size_t decals = mesh.indices.size();
     addFace(mesh, head);
     orientWinding(mesh, decals);
+}
+
+SproutPose sproutPoseFrom(const PlayerAnimation& a) {
+    SproutPose p;
+    const float ground = a.move * (1.0f - a.air); // läuft am Boden
+    for (int side = 0; side < 2; ++side) {
+        const float s = std::sin(a.phase + (side == 0 ? 0.0f : kPi)); // die Beine gegengleich
+        const float lift = std::max(0.0f, std::cos(a.phase + (side == 0 ? 0.0f : kPi))); // Bein schwingt gerade vor
+        p.leg[side] = 0.55f * s * ground;
+        p.knee[side] = (0.15f + 0.85f * lift) * ground;
+        p.arm[side] = -0.5f * s * ground;       // Arme gegen die Beine
+        p.elbow[side] = 0.25f + 0.45f * ground; // beim Laufen angewinkelt
+    }
+    // Sprung: das vordere Knie hoch, das andere Bein gestreckt nach hinten, Arme seitlich hoch
+    p.leg[0] += 0.9f * a.air;
+    p.knee[0] += 1.2f * a.air;
+    p.leg[1] -= 0.35f * a.air;
+    p.knee[1] += 0.3f * a.air;
+    p.arm[0] += 0.9f * a.air;
+    p.arm[1] += 1.3f * a.air;
+    p.elbow[0] += 0.3f * a.air;
+    p.lean = 0.14f * ground + 0.06f * a.air;
+    p.lift = std::abs(std::sin(a.phase)) * 0.04f * ground;
+    // Atmen im Stehen
+    p.arm[0] += 0.03f * std::sin(a.time * 1.7f) * (1.0f - a.move);
+    p.arm[1] += 0.03f * std::sin(a.time * 1.7f + 0.6f) * (1.0f - a.move);
+    return p;
+}
+
+void appendSproutFigure(MeshData& toon, const Vec3& feet, float yaw, const PlayerAnimation& animation) {
+    appendSproutModel(toon, feet, yaw, sproutPoseFrom(animation));
 }

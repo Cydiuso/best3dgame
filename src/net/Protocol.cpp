@@ -53,6 +53,11 @@ public:
         f32(s.velY);
         u8((s.onGround ? 1 : 0) | (s.lying ? 2 : 0)); // Bits: 1 am Boden, 2 liegt im Bett
         u16(s.stamina);
+        u8(s.airTicks); // Seitenansicht (rules/SideScroller.h)
+        u8(s.jumpBuffer);
+        u8(s.sideFlags);
+        u8(s.powers);
+        u8(s.figure);
     }
 
     std::vector<uint8_t> take() { return std::move(data_); }
@@ -116,6 +121,11 @@ public:
         s.onGround = (flags & 1) != 0;
         s.lying = (flags & 2) != 0;
         s.stamina = std::min<uint16_t>(u16(), kMaxStamina);
+        s.airTicks = u8();
+        s.jumpBuffer = u8();
+        s.sideFlags = u8();
+        s.powers = u8();
+        s.figure = u8();
         return s;
     }
 
@@ -493,6 +503,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u8(s.voters);
                 w.u8(s.changes);
                 w.u8(s.nexusMovable ? 1 : 0);
+                w.u32(s.pickupsTaken);
                 const size_t beds = std::min<size_t>(m.beds.size(), kMaxBeds);
                 w.u8((uint8_t)beds);
                 for (size_t i = 0; i < beds; ++i) {
@@ -756,6 +767,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         s.voters = r.u8();
         s.changes = r.u8();
         s.nexusMovable = r.u8() != 0;
+        s.pickupsTaken = r.u32();
         const int beds = r.u8();
         if (beds > kMaxBeds) return std::nullopt;
         m.beds.resize((size_t)beds);

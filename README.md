@@ -251,6 +251,21 @@ Oben links wechselt man zwischen den Bereichen:
   Wachen zählen nicht zur Welle, bleiben über die Runden stehen und sind nach einer Niederlage erst in der nächsten
   Partie wieder da (oder früher über den Knoten "Wachen neu aufstellen"). Höchstens 30 je Karte.
 
+**Jump-and-Run:** Ein Projekt kann statt der freien 3D-Ansicht die **Spielart Seitenansicht** wählen (*Logik*, nichts
+angeklickt, rechts "Spielart") – laufen und springen in einer Ebene, die Kamera schaut von der Seite, wie in alten
+2D-Spielen. Gesteuert wird mit A/D oder den Pfeiltasten, gesprungen mit Leertaste oder W: kurz tippen = kleiner Hüpfer,
+halten = volle Höhe. Die Bewegung ist nachsichtig gebaut, wie man es von guten Plattformern kennt: kurz nach einer
+Kante geht der Sprung noch ("Kojotenzeit"), kurz vor der Landung gedrückt zählt er auch, und wer eine Ecke nur
+streift, rutscht vorbei. Lauftempo, Sprunghöhe, Sprungdauer und die übrigen Werte stellt man unter "Regeln der
+Bewegung" ein. Das Level baut man in der *Szene* aus **Blöcken** (Reiter "Sprunglauf": Grasblock, Steinblock – 2 m
+groß, sie rasten ein und stapeln sich), dazu Spawnpunkt, Gegner aus den Vorlagen (sie laufen Streife; von oben
+draufspringen besiegt sie, sonst tun sie weh), die **Sprungfeder** zum Aufsammeln und der Nexus als Ziel. Was beim
+Abstürzen, Aufsammeln oder im Ziel passiert, bestimmt die Logik (Ereignisse "Spieler ist abgestürzt", "Spieler sammelt
+etwas auf", "Spieler erreicht den Nexus"). Das mitgelieferte Projekt **Sprunglauf** zeigt alles an einem fertigen Level:
+unter *Neue Welt* im Modus Verteidigung das Projekt "Sprunglauf" wählen (oder `--verteidigung --projekt Sprunglauf`).
+Zu Beginn wählt man seine **Figur** – Mensch (ausgewogen), Elf (springt am höchsten), Orc (am schnellsten, springt
+flach), Moosling (wendig, sinkt langsam) oder den Sprößling (flink und leichtfüßig); **C** wechselt sie später.
+
 **Speichern** legt das Projekt unter `projekte/NAME` im Benutzerordner ab, **Spielen (F5)** startet eine Testwelt damit.
 Beim Anlegen einer Welt im Modus Verteidigung wählt man das **Projekt** (bzw. `--projekt NAME`); der mitgelieferte
 Modus *Verteidigung* ist selbst so ein Projekt und dient als Beispiel – im Editor öffnen, ändern, speichern.

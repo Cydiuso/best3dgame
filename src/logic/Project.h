@@ -10,13 +10,15 @@
 #include "logic/LogicGraph.h"
 #include "logic/LogicProgram.h"
 #include "rules/Defense.h"
+#include "rules/SideScroller.h"
 
 // Projekt: was man im Editor ohne C++ entwickelt – Vorlagen (Assets mit Eigenschaften) und ein Spielmodus aus Phasen,
 // Variablen und Regeln (visuelle Logik, LogicGraph.h). Gemeinsamer Code: Editor, Spiel und Server lesen dieselben
 // Dateien.
 //
 // Ordner je Projekt (userDataDir()/best3dgame/projekte/NAME):
-//   projekt.txt             Name des Projekts, Karte ("karte NAME": Szene aus dem Editor, scene/Scene.h)
+//   projekt.txt             Name des Projekts, Karte ("karte NAME": Szene aus dem Editor, scene/Scene.h), Spielart
+//                           ("spielart seite" + "regel NAME WERT": Jump-and-Run in Seitenansicht, rules/SideScroller.h)
 //   vorlagen.txt            Vorlagen: "vorlage NAME GRUNDTYP", darunter je Eigenschaft "eigenschaft NAME WERT"
 //   modelle/DATEI.glb       eigene Modelle der Vorlagen (Eigenschaft "Modell", aus Blender als glTF Binary)
 //   modus.txt               Spielmodus: Phasen ("phase NAME ART"), Variablen, Knoten und Verbindungen
@@ -89,12 +91,18 @@ struct Project {
     std::string                name = "Projekt";
     // Karte der Partie: Name einer Szene (scenesDir()/NAME). Leer = das Tal aus Seed und Einstellungen der Welt
     std::string                map;
+    // Spielart: wie sich die Figuren bewegen und wie die Kamera schaut (Standard: frei in 3D, Blick aus den Augen;
+    // Seitenansicht: Jump-and-Run). Geht mit den Inhalten an die Clients (net/Content.h)
+    PlayRules                  play;
     std::vector<AssetTemplate> templates;
     GameMode                   mode;
 
-    // Das eingebettete Beispielprojekt
+    // Die eingebetteten Beispielprojekte: "Verteidigung" und "Sprunglauf" (Jump-and-Run in Seitenansicht mit eigener
+    // Karte, assets/projekte/sprunglauf + assets/szenen/sprunglauf)
     static Project builtinDefense();
-    // Projekt dieses Namens: aus dem Ordner des Nutzers, sonst das eingebettete Beispiel (Meldung in note)
+    static Project builtinSideScroller();
+    // Projekt dieses Namens: aus dem Ordner des Nutzers, sonst das eingebettete Beispiel dieses Namens bzw.
+    // "Verteidigung" (Meldung in note)
     static Project forName(std::string_view name, std::string& note);
     static std::optional<Project> load(const std::filesystem::path& dir, std::string& error);
     bool save(const std::filesystem::path& dir, std::string& error) const;
@@ -115,6 +123,7 @@ struct Project {
 };
 
 inline constexpr std::string_view kDefaultProject = "Verteidigung";
+inline constexpr std::string_view kSideProject = "Sprunglauf";
 
 std::filesystem::path    projectsDir(); // userDataDir()/best3dgame/projekte
 std::vector<std::string> listProjects(); // Namen der Projekte des Nutzers (alphabetisch)

@@ -18,6 +18,7 @@ struct MapPlaces {
     struct Spawn {
         float x = 0, z = 0; // m
         float yaw = 0;      // Bogenmaß, Blickrichtung beim Start
+        float y = 0;        // m, Höhe des Objekts (Seitenansicht: man startet auf dem Block darunter)
     };
     std::optional<Vec3> nexus;    // hier steht der Nexus zu Beginn
     std::vector<Spawn>  spawns;   // Startpunkte der Spieler (solange sie kein Bett haben)

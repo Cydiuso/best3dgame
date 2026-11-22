@@ -149,7 +149,10 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 
 Editor (Szenen in einen Testordner: XDG_DATA_HOME): --neu eigen|seed legt eine Szene an, --szene NAME öffnet,
 --skript "setze ASSET X Z; setze gegner X Z VORLAGE; kategorie REITER; formen heben|senken|glaetten|ebnen X Z RADIUS S; eltern ID ELTERN; drehe ID GRAD;
-groesse ID F; hoehe ID M; boden ID 0|1; waehle ID; gizmo verschieben|drehen|skalieren; leiste links|rechts|unten MASS; speichern" bearbeitet (je Schritt 3 Frames); die Ausgabe listet am Ende den Szenenbaum.
+groesse ID F; hoehe ID M; boden ID 0|1; waehle ID; gizmo verschieben|drehen|skalieren; leiste links|rechts|unten MASS; speichern;
+spielen" bearbeitet (spielen = F5: startet das Spiel als eigenes Fenster, Ausgabe in editor/spiel.log – danach beenden;
+ist die Szene die Karte des geladenen Projekts, als Partie mit dessen Spielart, sonst als Szene allein; beim Öffnen
+einer Szene lädt der Editor das Projekt, dessen Karte sie ist) (je Schritt 3 Frames); die Ausgabe listet am Ende den Szenenbaum.
 ```sh
 XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --neu eigen --frames 90 --novsync --cam 0 22 45 0 -20 \
   --skript "formen heben 0 -10 25 6; setze baum.eiche -8 -4; setze licht.fackel 2 16; speichern" --screenshot /tmp/e.bmp
@@ -197,6 +200,28 @@ $B/best3dgame_editor --neu eigen --frames 400 --novsync --cam 0 18 34 0 -24 --sk
   kategorie Vorlagen; waehle 4; speichern; bereich logik; karte Testkarte; projekt-speichern; bereich szene' --screenshot /tmp/w.bmp
 $B/best3dgame --world /tmp/w --verteidigung --projekt Wacht --frames 5000 --novsync --pos 9 -5 --view 100 0 --attack \
   --screenshot /tmp/k.bmp   # "... hat ein Brocken besiegt"; ohne --attack und weiter weg bleibt die Wache stehen
+```
+
+Jump-and-Run (Spielart Seitenansicht, rules/SideScroller.h): das eingebaute Beispielprojekt "Sprunglauf" bringt sein
+Level mit (Szene "Sprunglauf", erzeugt von `python tools/sprunglauf_level.py` nach assets/szenen/sprunglauf – danach
+neu bauen, die Szene ist eingebettet). `--bot` läuft dort nach rechts und springt über Lücken, Stufen und Gegner (mit
+Doppelsprung auch über die hohe Wand): schafft er das Ziel, ist das Level spielbar. Der Server rechnet in Echtzeit –
+Bewegung online deshalb mit `--echtzeit` prüfen (echte Zeit je Frame auch mit --screenshot, ohne --novsync), sonst läuft
+der Client dem Server davon und die Vorhersage wird korrigiert. Die Ausgabe nennt "Seitenansicht: Figur bei x ..., Höhe
+..., Fähigkeiten, aufgesammelt", der Server "... ist auf ein Wurzelwicht gesprungen", "Chat: ... Ziel erreicht!".
+Absturz prüfen: `B3DKI 1 teleport 0 -53 0` (in die Grube) setzt die Figur über die Regel zurück an den Start.
+Figurenwahl (beim Betreten, C wechselt): Testläufe überspringen sie und nehmen `--figur mensch|elf|orc|moosling|sproessling`
+(bzw. --race); mit `--ui` bleibt sie offen (`--ui "wait 4; key left"` zeigt den Sprößling gewählt, `key up` bestätigt).
+Die Ausgabe nennt "Figur gewählt: ...", der Server "... spielt jetzt als ...".
+Eigenes Level im Editor: Reiter "Sprunglauf" (Grasblock, Steinblock, Sprungfeder; `setze block.gras X Z` stapelt in
+der Spalte, alles andere landet auf dem obersten Block), Projekt mit `spielart seite` und `regel NAME WERT`.
+```sh
+$B/best3dgame --world /tmp/j --verteidigung --projekt Sprunglauf --bot --echtzeit --frames 1700 --screenshot /tmp/j.bmp
+$B/best3dgame_editor --projekt Sprunglauf --szene Sprunglauf --frames 200 --novsync --cam -60 12 34 0 -8 \
+  --skript 'kategorie Sprunglauf' --screenshot /tmp/e.bmp
+$B/best3dgame_editor --neu eigen --frames 300 --novsync --skript 'projekt MeinLauf; spielart seite; setze block.gras \
+  -1 0; setze block.gras 1 0; setze block.gras 3 0; setze spawn -1 0; setze gegner 3 0 Waldwesen; setze modell.nexus \
+  1 0; speichern; bereich logik; karte Testkarte; projekt-speichern'
 ```
 
 Karte im Projekt (Szene als Welt der Partie): Szene bauen und speichern, im Projekt als Karte setzen, Welt mit dem Projekt
@@ -334,7 +359,9 @@ src/logic/     Visuelle Logik und Projekte – was man im Editor ohne C++ entwic
                LogicFn/LogicEvent + Umsetzung in ServerLogic.cpp; nichts anbieten, das je Frame laufen müsste.
                Dateien: userDataDir()/best3dgame/projekte/NAME/{projekt.txt, vorlagen.txt, modus.txt}; das Beispiel
                "Verteidigung" (assets/projekte/verteidigung = der frühere C++-Ablauf als Graph) ist eingebettet
-               (cmake/EmbedText.cmake) und gilt, solange kein Projekt gleichen Namens im Ordner des Nutzers liegt.
+               (cmake/EmbedText.cmake) und gilt, solange kein Projekt gleichen Namens im Ordner des Nutzers liegt;
+               ebenso das zweite Beispiel "Sprunglauf" (assets/projekte/sprunglauf: Jump-and-Run in Seitenansicht,
+               Project::play = Spielart, rules/SideScroller.h; geht als ContentPack::rules an die Clients).
                Welt -> Projekt: world.txt "project" (WorldStore::project, --projekt, "Neue Welt" – bringt das Projekt
                eine Karte mit, zeigt die Seite statt der Landschaft nur Wetter und Zeit). Clients brauchen die Dateien
                nicht: Vorlagen und Karte lädt jeder beim Verbinden vom Server (net/Content, Game::monsterDefs_); die
@@ -342,7 +369,28 @@ src/logic/     Visuelle Logik und Projekte – was man im Editor ohne C++ entwic
                Bauteile/Sammelstellen/Gegenstände, eigene Graphen je Vorlage, Skelett-Animation für eigene Modelle
                (bisher starr), eigenes Verhalten je Vorlage (bisher: Welle zieht zum Nexus, gesetzte Gegner sind
                Wachen), Szene im Projektordner (bisher nur der Name: der Server braucht projekte/NAME und szenen/KARTE).
-src/rules/     Defense (Bausteine des Spielmodus Verteidigung, docs/KONZEPT.md – der Ablauf selbst (Phasen, Runden, Wellen,
+src/rules/     SideScroller (Spielart "Seitenansicht": Jump-and-Run wie in 2D-Spielen. PlayRules/SideRules = Regeln der
+               Bewegung, je Projekt einstellbar – projekt.txt "spielart seite", "regel NAME WERT", Tabelle sideFields();
+               simulatePlayer rechnet damit, sobald MoveObstacles::side gesetzt ist (PlayerMovement.cpp sideStep): nur
+               in der Ebene z = laneZ, Tasten links/rechts/springen; festes Beschleunigen und Bremsen, Sprung aus Höhe
+               und Dauer, variable Höhe (Loslassen kappt), halbe Schwerkraft am Scheitel, stärkere im Fallen,
+               Kojotenzeit, Sprungpuffer, Ecken-Korrektur und Hinaufheben an Kanten; Kästen (BoxCollider = Blöcke der
+               Karte) trägt man von oben, andere Figuren schieben nicht. Zähler und Merker dafür stehen in PlayerState
+               (airTicks, jumpBuffer, sideFlags, powers – gehen mit dem Snapshot, sonst wiche die Vorhersage ab).
+               Server (ServerDefense.cpp updateSideGame/updateSideMonster): Gegner laufen Streife (kehren an Kanten und
+               Wänden um), von oben besiegt man sie und federt ab, sonst treffen sie bei Berührung; Aufsammelbares
+               (Scene::pickups, DefenseState::pickupsTaken, kommt nach kPickupSeconds wieder); der Nexus ist das Ziel.
+               Was daraus folgt, regelt der Graph: Ereignisse "Spieler ist abgestürzt" (unter SideRules::abyss),
+               "Spieler erreicht den Nexus", "Spieler sammelt etwas auf"; Knoten "Spieler an den Start setzen",
+               "Fähigkeit geben/nehmen" (kPowerDoubleJump), "Spieler Schaden zufügen". Client: Game::sideView() –
+               Tasten A/D bzw. Pfeile und Leertaste/W (Player::setSide), Kamera von der Seite mit Vorausblick und
+               ruhiger Höhe (Game::sideCamera), eigene Figur im Bild, HUD nur Leben/Fähigkeit/Ziel (drawSideHud).
+               Figuren: sideCharacter (Faktoren auf Tempo, Sprunghöhe, Fallschwere, Steuerung), 0..3 wie die Rassen,
+               4 = Sprößling (models/SproutModel: Cel-Shading in FrameData::toonObjects, je Frame neu gebaut in der
+               Haltung aus PlayerAnimation – sproutPoseFrom, Gelenke an Schulter/Ellbogen/Hüfte/Knie). Gewählt in
+               Game::updateCharacterChoice (Figurenwahl am Start, C), Aktion ChooseFigure -> PlayerState::figure (geht
+               mit dem Snapshot; Player::setFigure sagt sie bis zur Bestätigung voraus); die Rasse bleibt unberührt),
+               Defense (Bausteine des Spielmodus Verteidigung, docs/KONZEPT.md – der Ablauf selbst (Phasen, Runden, Wellen,
                Belohnung, Sieg/Niederlage) steht als Graph im Projekt, src/logic; Arten der Phasen
                Setup/Prepare/Attack/Won/Lost, Nexus, Gegnerdorf hinter der Grenze, Spielergebiet – clampToArea in simulatePlayer,
                Gegner mit MoveObstacles::roamFree/speedFactor, Hieb mit Ausholen: Treffer erst nach kMonsterStrikeAt in der beim Ausholen festen Richtung (ausweichen); Zustand DefenseState -> DefenseMsg (mit Betten BedView),
@@ -397,7 +445,11 @@ src/scene/     Scene (gemeinsam, b3d_common): Szene/Map wie in Unreal/Unity – 
                Gegner (AssetKind::Enemy: nennt eine Vorlage des Projekts beim Namen, SceneEntity::templateName, Zeile
                "vorlage ID NAME" – Werte und Aussehen kommen aus dem Projekt; Editor und Szene allein zeigen ihn als
                stehende Figur, game/SceneObjects appendSceneEnemies, in der Partie ist er eine Wache des Servers),
-               Gruppe, Sammelstellen (rules/Resources), Bauteile (rules/Building, rasten im 2-m-Raster ein). Datei:
+               Gruppe, Sammelstellen (rules/Resources), Bauteile (rules/Building, rasten im 2-m-Raster ein), Blöcke
+               (AssetKind::Block: Würfel 2 m im Raster, sceneBlock/Scene::blocks -> BoxCollider bei Server und Client;
+               Level der Seitenansicht), Aufsammelbares (AssetKind::Pickup, Scene::pickups). Eingebaute Beispielszene
+               "Sprunglauf" (assets/szenen, eingebettet; loadSceneNamed/listScenes kennen sie, solange keine gleichen
+               Namens im Ordner liegt); "gelaende eigen KANTE eben H" = ebene Karte ohne hoehen.bin. Datei:
                userDataDir()/szenen/NAME/szene.txt (+ hoehen.bin). Spiel: best3dgame --szene NAME (lokal, Game::loadScene;
                Bäume in der World, übrige Objekte aus game/SceneObjects – gemeinsam mit dem Editor: Unbewegtes fest
                hochgeladen, Nexus/Fackeln/Modelle je Frame; Start am ersten Spawnpunkt). Editor "Spielen (F5)" speichert und

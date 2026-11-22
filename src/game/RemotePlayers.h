@@ -58,7 +58,9 @@ public:
 
     // Figuren der lebenden Spieler (Tote verschwinden bis zur Wiederbelebung)
     // Figuren an mesh; wer eine Fackel trägt, landet mit der Lage der Flamme in torches (falls angegeben)
-    void appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches = nullptr) const;
+    // toon: Seitenansicht – dort zeigt jeder die gewählte Figur (PlayerState::figure); der Sprößling kommt in dieses
+    // Mesh (Cel-Shading). nullptr = Rasse wie gespeichert
+    void appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches = nullptr, MeshData* toon = nullptr) const;
 
     const std::vector<Shown>&      shown() const { return shown_; }
     // Seit dem letzten Aufruf begonnene Hiebe (leert die Liste)

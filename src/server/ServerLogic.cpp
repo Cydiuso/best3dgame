@@ -282,6 +282,41 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
             out[0] = project_.templates[(size_t)in[0]].value(text(in[1]), 0);
         break;
 
+    case LogicFn::SendPlayerToStart:
+        if (in[0] >= 0 && (size_t)in[0] < clients_.size() && clients_[(size_t)in[0]].active) {
+            Client& c = clients_[(size_t)in[0]];
+            const uint8_t powers = c.state.powers, figure = c.state.figure; // Fähigkeiten nimmt nur "Fähigkeiten nehmen"
+            const int full = maxHealth(c.inventory.equipment());
+            c.state = nexusSpawn();
+            c.state.powers = powers;
+            c.state.figure = figure;
+            if (c.life.alive()) ++c.life.lives; // Sprung (nicht interpolieren)
+            else respawn(c.life, full, now);
+            c.life.health = full;
+            c.fell = c.atGoal = false;
+        }
+        break;
+    case LogicFn::GivePower:
+        if (Client* c = player(in[0])) {
+            c->state.powers |= (uint8_t)(1u << (std::clamp((int)in[1], 1, 8) - 1));
+            c->powersUntil = in[2] > 0 ? now + in[2] : 0.0;
+        }
+        break;
+    case LogicFn::TakePowers:
+        if (Client* c = player(in[0])) {
+            c->state.powers = 0;
+            c->powersUntil = 0;
+        }
+        break;
+    case LogicFn::HurtPlayer:
+        if (Client* c = player(in[0]); c && c->life.alive() && in[1] > 0) {
+            if (applyHit(c->life, (int)std::min(in[1], 100000.0), kNoAttacker, now)) {
+                c->life.respawnAt = now + kDefenseRespawnSeconds;
+                fireLogic(LogicEvent::PlayerDefeated, {in[0]});
+            }
+        }
+        break;
+
     case LogicFn::NexusHealth: out[0] = defense_.nexusHealth; break;
     case LogicFn::SetNexusHealth:
         defense_.nexusHealth = (uint16_t)std::clamp(in[0], 0.0, (double)kNexusHealth);

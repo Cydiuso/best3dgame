@@ -10,6 +10,7 @@
 
 class Input;
 class World;
+struct SideRules;
 
 // Die eigene Spielfigur auf dem Client.
 // Simuliert mit festem Takt (kTickRate) und interpoliert fürs Bild dazwischen. Online werden die Befehle
@@ -59,6 +60,15 @@ public:
     // Entwickleroption --attack: Blick auf ein Ziel drehen (statt per Maus)
     void setYaw(float yaw) { yaw_ = yaw; }
 
+    // Spielart Seitenansicht (rules/SideScroller.h; nullptr = frei in 3D): A/D bzw. Pfeiltasten laufen, Leertaste/W
+    // springt, die Maus dreht nicht. Der Zeiger muss gültig bleiben, solange er gesetzt ist
+    void setSide(const SideRules* side) { side_ = side; }
+    // Seitenansicht: gewählte Figur sofort vorhersagen, bis der Server sie bestätigt (PlayerState::figure)
+    void setFigure(uint8_t figure) {
+        pendingFigure_ = figure;
+        current_.figure = previous_.figure = figure;
+    }
+
     // Rasse der Figur (Tempo, Sprungkraft) – online die, die der Server im Willkommen nennt
     void setRace(Race race) { race_ = race; }
     Race race() const { return race_; }
@@ -82,10 +92,13 @@ private:
     std::vector<BoxCollider>  obstacleBoxes_;
     std::span<const uint8_t>  obstacleFelled_;
     std::vector<TurnedBox>    obstacleFurniture_;
+    const SideRules*          side_ = nullptr;
+    uint8_t                   pendingFigure_ = 255; // gewählt, vom Server noch nicht bestätigt
+    uint8_t sideBotButtons() const; // --bot in der Seitenansicht: läuft nach rechts und springt über Lücken und Stufen
 public:
     MoveObstacles             obstacles() const { // Kollision für die Vorhersage (auch Debug-Ansicht)
         return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_, .felled = obstacleFelled_,
-                .furniture = obstacleFurniture_};
+                .furniture = obstacleFurniture_, .side = side_};
     }
 private:
     Race                      race_ = Race::Human;

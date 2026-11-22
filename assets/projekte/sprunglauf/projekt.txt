@@ -1,0 +1,19 @@
+# best3dgame Projekt (Beispiel): Jump-and-Run in Seitenansicht, wie man es aus alten 2D-Spielen kennt.
+# spielart seite: Bewegung und Kamera aus rules/SideScroller.h; die Regeln darunter sind die Werte dieser Spielart
+# (Editor: Bereich "Logik", nichts angeklickt, rechts "Spielart"). Die Karte ist die Szene "Sprunglauf"
+# (assets/szenen/sprunglauf, erzeugt von tools/sprunglauf_level.py).
+name "Sprunglauf"
+karte "Sprunglauf"
+spielart seite
+regel Lauftempo 7.5
+regel Beschleunigung 70
+regel Bremsen 90
+regel Luftsteuerung 0.65
+regel Sprunghöhe 3.1
+regel Sprungdauer 0.36
+regel Fallschwere 1.6
+regel Sprungabbruch 0.45
+regel Fallgrenze 24
+regel Kojotenzeit 0.1
+regel Sprungpuffer 0.12
+regel Abgrund 1.5

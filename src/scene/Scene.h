@@ -46,8 +46,12 @@ struct MapPlaces;
 // rastet im Raster kGridSize ein wie beim Bauen im Spiel); Village: Gegnerdorf der Verteidigung (von dort ziehen die
 // Gegner einer Runde los – im Spiel steht das Dorf nur während des Angriffs); Enemy: Gegner aus einer Vorlage des
 // Projekts (logic/Project.h, SceneEntity::templateName) – in der Partie stellt ihn der Server als Wache an diesen
-// Platz (rules/Defense.h)
-enum class AssetKind : uint8_t { Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village, Enemy };
+// Platz (rules/Defense.h); Block: fester Würfel im Raster (sceneBlock) – Boden und Plattformen eines Levels in der
+// Spielart Seitenansicht (rules/SideScroller.h), sub = Aussehen; Pickup: Aufsammelbares (sub = Art), verschwindet bei
+// Berührung und meldet es der Logik
+enum class AssetKind : uint8_t {
+    Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village, Enemy, Block, Pickup
+};
 
 // Eintrag im Asset-Browser
 struct AssetDef {
@@ -77,6 +81,19 @@ struct SceneEntity {
     // AssetKind::Enemy: Name der Vorlage im Projekt (leer bzw. unbekannt = die erste). Die Szene nennt nur den Namen –
     // Werte und Aussehen kommen aus dem Projekt, das die Szene als Karte benutzt
     std::string templateName;
+};
+
+// Blöcke: Würfel mit kBlockSize Kante im Raster (x in Schritten von kBlockSize, Unterkante in Schritten von 1 m),
+// quer zur Spielebene kBlockDepth tief – von der Seite sieht man so eine geschlossene Wand
+constexpr float kBlockSize = 2.0f;  // m
+constexpr float kBlockDepth = 4.0f; // m
+constexpr int   kMaxPickups = 32;   // Aufsammelbares je Karte (Bitmaske im Netz, DefenseState::pickupsTaken)
+
+// Aufsammelbares auf der Karte
+struct ScenePickup {
+    uint32_t entity = 0;
+    uint8_t  kind = 0;  // AssetDef::sub
+    Vec3     position;  // Fußpunkt (es schwebt etwas darüber)
 };
 
 // Ein auf die Karte gesetzter Gegner (Wache), Lage in der Welt
@@ -147,6 +164,8 @@ public:
     std::vector<ResourceNode> resources(const class Terrain& terrain) const; // gesetzte Sammelstellen
     std::vector<Piece>        pieces(const class Terrain& terrain) const;    // Bauteile zu Beginn (ohne Nummern)
     std::vector<PlacedEnemy>  enemies(const class Terrain& terrain) const;   // gesetzte Gegner (Wachen)
+    std::vector<BoxCollider>  blocks(const class Terrain& terrain) const;    // Blöcke als Kästen (Kollision)
+    std::vector<ScenePickup>  pickups(const class Terrain& terrain) const;   // Aufsammelbares (höchstens kMaxPickups)
 
     // Laden/Speichern im Szenenordner; Fehlertext bei Misserfolg
     bool save(const std::filesystem::path& dir, std::string& error) const;
@@ -159,11 +178,16 @@ public:
 
 // Bauteil an einer Objektlage: rastet im 2-m-Raster ein wie beim Bauen im Spiel (Kanten nach der Drehung)
 Piece scenePiece(PieceKind kind, const WorldPlacement& placement);
+// Block an einer Objektlage: rastet im Raster ein (siehe kBlockSize)
+BoxCollider sceneBlock(const WorldPlacement& placement);
 // Sammelstelle an einer Objektlage (Größe nach Art und Skalierung)
 ResourceNode sceneResource(const AssetDef& def, const WorldPlacement& placement);
 
-// Ordner aller Szenen (userDataDir()/szenen) und die Namen darin (alphabetisch)
+// Ordner aller Szenen (userDataDir()/szenen) und die Namen darin (alphabetisch) – dazu die eingebauten Beispiele
+// (assets/szenen, ins Programm eingebettet), solange keine Szene gleichen Namens im Ordner liegt
 std::filesystem::path scenesDir();
 std::vector<std::string> listScenes();
+// Szene mit diesem Namen: aus dem Ordner des Nutzers, sonst das eingebaute Beispiel
+std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error);
 // Ordner für eine Szene mit diesem Namen (Zeichen, die im Dateinamen stören, werden ersetzt)
 std::filesystem::path sceneDirFor(std::string_view name);

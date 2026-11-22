@@ -98,6 +98,9 @@ void entityBounds(const AssetDef* def, const WorldPlacement& p, float variant, V
     } else if (def && def->kind == AssetKind::Village) { // Hütten im Kreis um das Totem
         height = 4.0f;
         radius = 12.0f;
+    } else if (def && def->kind == AssetKind::Block) {
+        height = kBlockSize;
+        radius = 1.3f;
     } else {
         height *= p.scale;
         radius *= p.scale;
@@ -218,9 +221,9 @@ void Editor::newSeedScene(const std::string& name, uint32_t seed, const WorldSet
     changed_ = true;
 }
 
-bool Editor::openScene(const std::string& name) {
+bool Editor::openScene(const std::string& name, bool adoptProject) {
     std::string error;
-    std::optional<Scene> loaded = Scene::load(sceneDirFor(name), error);
+    std::optional<Scene> loaded = loadSceneNamed(name, error);
     if (!loaded) {
         status_ = "Kann Szene nicht öffnen: " + error;
         statusUntil_ = time_ + 6;
@@ -235,6 +238,7 @@ bool Editor::openScene(const std::string& name) {
     changed_ = false;
     logInfo("Editor: Szene \"{}\" geöffnet ({} Objekte, {})", scene_->name, scene_->entities.size(),
             scene_->terrainMode == Scene::TerrainMode::Custom ? "eigene Karte" : "Seed-Modus");
+    if (adoptProject) adoptProjectFor(scene_->name);
     return true;
 }
 
@@ -255,6 +259,12 @@ void Editor::playScene() {
     // Wie "Play" in Unreal/Unity: speichern, dann das Spiel mit dieser Szene in einem eigenen Fenster starten
     // (best3dgame --szene NAME, lokal; Figur am Spawnpunkt). Ein noch laufendes Spiel von vorher wird ersetzt
     if (!scene_) return;
+    // Ist die Szene die Karte des geladenen Projekts, gehört beides zusammen: als Partie mit dessen Regeln und
+    // Spielart spielen (sonst liefe z. B. ein Jump-and-Run-Level ohne Seitenansicht, als Szene allein)
+    if (!project_.map.empty() && project_.map == scene_->name) {
+        playProject();
+        return;
+    }
     saveScene();
     if (changed_) return; // Speichern ging nicht (Meldung steht oben)
     stopProcess(playProcess_);
@@ -362,6 +372,43 @@ bool Editor::cursorRay(Vec3& origin, Vec3& dir) const {
 }
 
 bool Editor::groundUnderCursor(Vec3& out) const {
+    float best = 1e9f;
+    const bool terrain = terrainUnderCursor(out, best);
+    // Blöcke der Szene: der Strahl trifft einen Kasten (so setzt man etwas auf einen Block bzw. Blöcke aneinander).
+    // Oben getroffen: genau dort; seitlich: eine Spur davor, damit die Nachbarspalte gemeint ist
+    Vec3 o, d;
+    if (!world_ || !scene_ || !cursorRay(o, d)) return terrain;
+    bool hit = terrain;
+    for (const BoxCollider& box : scene_->blocks(world_->terrain())) {
+        const float lo[3] = {box.minX, box.bottom, box.minZ}, hi[3] = {box.maxX, box.top, box.maxZ};
+        const float from[3] = {o.x, o.y, o.z}, dir[3] = {d.x, d.y, d.z};
+        float enter = 0.0f, leave = best;
+        int axis = -1;
+        for (int k = 0; k < 3 && enter <= leave; ++k) {
+            if (std::abs(dir[k]) < 1e-6f) {
+                if (from[k] < lo[k] || from[k] > hi[k]) enter = leave + 1.0f;
+                continue;
+            }
+            float a = (lo[k] - from[k]) / dir[k], b = (hi[k] - from[k]) / dir[k];
+            if (a > b) std::swap(a, b);
+            if (a > enter) {
+                enter = a;
+                axis = k;
+            }
+            leave = std::min(leave, b);
+        }
+        if (enter > leave || axis < 0 || enter >= best) continue;
+        best = enter;
+        hit = true;
+        out = o + d * enter;
+        if (axis == 0) out.x += d.x > 0 ? -0.02f : 0.02f;
+        else if (axis == 2) out.z += d.z > 0 ? -0.02f : 0.02f;
+        else if (d.y < 0) out.y = box.top;
+    }
+    return hit;
+}
+
+bool Editor::terrainUnderCursor(Vec3& out, float& distance) const {
     Vec3 o, d;
     if (!world_ || !cursorRay(o, d)) return false;
     const Terrain& terrain = world_->terrain();
@@ -377,6 +424,7 @@ bool Editor::groundUnderCursor(Vec3& out) const {
                 (q.y <= terrain.heightAt(q.x, q.z) ? b : a) = m;
             }
             out = o + d * b;
+            distance = b;
             return true;
         }
         prev = t;
@@ -414,7 +462,20 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
     uint32_t parent = 0;
     if (const SceneEntity* sel = scene_->find(selected_))
         if (const AssetDef* def = findAsset(sel->asset); def && def->kind == AssetKind::Group) parent = sel->id;
-    const uint32_t id = scene_->add(key, 0, {ground.x, 0, ground.z}, 0);
+    // Höhe über dem Gelände: 0 am Boden; auf einem Block (groundUnderCursor trifft auch Blöcke) dessen Oberkante
+    const Terrain& terrain = world_->terrain();
+    const AssetDef* placed = findAsset(key);
+    Vec3 at{ground.x, std::max(0.0f, ground.y - terrain.heightAt(ground.x, ground.z)), ground.z};
+    if (placed && placed->kind == AssetKind::Block) {
+        // Block: ins Raster und auf die Blöcke stapeln, die in dieser Spalte schon stehen
+        at.x = std::floor(ground.x / kBlockSize) * kBlockSize + kBlockSize * 0.5f;
+        at.z = std::round(ground.z / kBlockSize) * kBlockSize;
+        at.y = 0;
+        const BoxCollider self = sceneBlock({{at.x, terrain.heightAt(at.x, at.z), at.z}, 0, 1});
+        for (const BoxCollider& box : scene_->blocks(terrain))
+            if (box.minX == self.minX && box.minZ == self.minZ) at.y = std::max(at.y, box.top - terrain.heightAt(at.x, at.z));
+    }
+    const uint32_t id = scene_->add(key, 0, at, 0);
     if (parent) scene_->reparent(id, parent, world_->terrain());
     SceneEntity* e = scene_->find(id);
     // Bäume: Wuchs je Stelle verschieden (sonst stünde überall derselbe Baum)
@@ -713,6 +774,24 @@ void Editor::drawToolbar() {
     if (workspace_ != Workspace::Scene) {
         if (button("Speichern", 90)) saveProject();
         if (button("Spielen (F5)", 110)) playProject();
+        // Projekt wechseln: die eingebauten Beispiele und die eigenen
+        if (time_ - projectChoicesAt_ > 2.0) {
+            projectChoices_ = projectNames();
+            projectChoicesAt_ = time_;
+        }
+        if (std::find(projectChoices_.begin(), projectChoices_.end(), project_.name) == projectChoices_.end())
+            projectChoices_.push_back(project_.name); // neu und noch nie gespeichert
+        const int at = (int)(std::find(projectChoices_.begin(), projectChoices_.end(), project_.name) - projectChoices_.begin());
+        if (const int step = ui_.choice("Projekt", project_.name, x, 2 * S, 300 * S, H - 4 * S, at, (int)projectChoices_.size())) {
+            const int next = std::clamp(at + step, 0, (int)projectChoices_.size() - 1);
+            if (projectDirty_) {
+                status_ = "Das Projekt hat ungespeicherte Änderungen - erst speichern";
+                statusUntil_ = time_ + 4;
+            } else if (next != at) {
+                loadProject(projectChoices_[(size_t)next]);
+            }
+        }
+        x += 310 * S;
         std::string title = std::format("Projekt {}{}", project_.name, projectDirty_ ? " *" : "");
         if (time_ < statusUntil_) title = status_;
         const float tw = Overlay::textWidth(title, S, FontStyle::Bold);
@@ -1198,6 +1277,12 @@ void Editor::stageThumbnail(int asset) {
     } else if (def.kind == AssetKind::Village) { // Totem und Hütten bildfüllend
         center = p.position + Vec3{0, 1.5f, 0};
         radius = 9.5f;
+    } else if (def.kind == AssetKind::Block) {
+        center = p.position + Vec3{0, 1.0f, 0};
+        radius = 2.6f;
+    } else if (def.kind == AssetKind::Pickup) {
+        center = p.position + Vec3{0, 1.0f, 0};
+        radius = 0.9f;
     } else {
         radius *= 1.2f;
     }
@@ -1304,7 +1389,7 @@ void Editor::drawThumbnailProgress() {
 //   setze gegner X Z VORLAGE Gegner dieser Vorlage des Projekts (ohne Namen: die erste)
 //   formen PINSEL X Z RADIUS SEKUNDEN   Pinsel heben|senken|glaetten|ebnen so lange an (X, Z) halten
 //   eltern ID ELTERN         Objekt ID unter ELTERN hängen (0 = oberste Ebene)
-//   drehe ID GRAD, groesse ID FAKTOR, waehle ID, speichern, oeffnen NAME
+//   drehe ID GRAD, groesse ID FAKTOR, waehle ID, speichern, oeffnen NAME, spielen (wie F5)
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::runScript(int frame) {
     const int index = frame / 3;
@@ -1347,8 +1432,12 @@ void Editor::runScript(int frame) {
         in >> asset >> x >> z;
         std::string templateName; // nur Gegner: Rest der Zeile (der Name darf Leerzeichen haben)
         std::getline(in >> std::ws, templateName);
+        // auf dem Gelände bzw. auf dem obersten Block an dieser Stelle (wie ein Klick von oben)
+        float y = world_->terrain().heightAt(x, z);
+        for (const BoxCollider& box : scene_->blocks(world_->terrain()))
+            if (x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ) y = std::max(y, box.top);
         if (!findAsset(asset)) logInfo("Editor-Skript: unbekanntes Asset {}", asset);
-        else placeAsset(asset, {x, world_->terrain().heightAt(x, z), z}, templateName);
+        else placeAsset(asset, {x, y, z}, templateName);
     } else if (cmd == "formen" && scene_->grid) {
         std::string brush;
         float x = 0, z = 0, seconds = 1;
@@ -1384,6 +1473,8 @@ void Editor::runScript(int frame) {
         in >> selected_;
     } else if (cmd == "speichern") {
         saveScene();
+    } else if (cmd == "spielen") { // wie der Knopf "Spielen (F5)" im Bereich Szene (startet das Spiel als eigenes Programm)
+        playScene();
     }
 }
 
@@ -1460,7 +1551,8 @@ int Editor::run(const EditorOptions& options) {
         }
         logInfo("Editor: {} Vorschaubilder {} in {:.0f} ms", std::count(hasThumb_.begin(), hasThumb_.end(), true),
                 cached ? "geladen" : "erstellt", thumbClock.tick() * 1000.0f);
-        if (!options.openScene.empty()) openScene(options.openScene);
+        // --projekt ausdrücklich genannt: dabei bleiben, auch wenn die Szene zu einem anderen gehört
+        if (!options.openScene.empty()) openScene(options.openScene, options.project.empty());
         else if (options.newScene == "eigen") newCustomScene("Testkarte", 128.0f);
         else if (options.newScene == "seed") newSeedScene("Testtal", 1337, {});
         if (scene_ && options.hours >= 0) scene_->hours = options.hours;

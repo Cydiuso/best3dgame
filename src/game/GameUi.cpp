@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "game/Game.h"
+#include "models/SproutModel.h"
 
 #include "rules/Crafting.h"
 #include "ui/ItemIcons.h"
@@ -1209,13 +1210,17 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
     // Fackel in der Hand: ihre Flamme leuchtet (andere sehen sie über RemotePlayers genauso)
     const bool torch = !ownDead() && givesLight(pose.equipment[kSlotTool]);
     Vec3 flame;
-    if (character_.blend() < 0.3f) {
+    if (character_.blend() < 0.3f && !sideView()) {
         // Ich-Perspektive: nur die Axt in der Hand, ohne Schatten (die eigene Figur sieht man ja auch nicht); liegend
         // nichts (die Hände liegen neben dem Körper)
         shadowIndices_ = dynamicObjects_.indices.size();
         if (!ownDead() && !lying) appendFirstPersonTool(dynamicObjects_, firstPerson, pose, torch ? &flame : nullptr);
+    } else if (const uint8_t figure = figureOf(player_.state().figure, player_.race()); sideView() && figure == kFigureSprout) {
+        appendSproutFigure(toonObjects_, pose.feet, pose.yaw, ownAnimation_); // Sprößling: läuft und springt mit
     } else {
-        appendPlayerModel(dynamicObjects_, pose, torch ? &flame : nullptr);
+        PlayerPose shown = pose;
+        if (sideView()) shown.race = (Race)figure; // Seitenansicht: Aussehen der gewählten Figur
+        appendPlayerModel(dynamicObjects_, shown, torch ? &flame : nullptr);
     }
     if (torch) torchFlames_.push_back({flame, torchSeed(ownId())});
 }
@@ -1238,6 +1243,55 @@ void Game::addTestTorches() {
 // ---------------------------------------------------------------------------
 // HUD im Spiel
 // ---------------------------------------------------------------------------
+// Figurenwahl: Überschrift, unter jeder Figur Name und Stärke, die gewählte hervorgehoben; unten die Tasten
+void Game::drawCharacterChoice(float s, const Camera& camera) {
+    Overlay& o = overlay_;
+    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
+    o.textCentered(W * 0.5f, 24 * s, "Wähle deine Figur", UiColor::kAccent, 1.6f * s, true, FontStyle::Title);
+    for (int i = 0; i < kSideFigures; ++i) {
+        float sx, sy;
+        if (!project(viewProj, choiceSpot(i) - Vec3{0, 0.25f, 0}, W, H, sx, sy)) continue;
+        const bool chosen = i == choice_;
+        const SideCharacter& who = sideCharacter((uint8_t)i);
+        // Breite höchstens so, dass fünf Karten nebeneinander passen
+        const float w = std::min(150 * s, W / 5.8f), h = 64 * s, x = std::round(sx - w * 0.5f), y = std::round(sy + 6 * s);
+        o.rect(x, y, w, h, chosen ? 0x2A1E10F0 : 0x14100CC8);
+        o.outline(x, y, w, h, std::max(1.0f, (chosen ? 2.0f : 1.0f) * s), chosen ? UiColor::kAccent : UiColor::kPanelBorder);
+        o.textCentered(sx, y + 5 * s, std::format("{}  {}", i + 1, who.name), chosen ? UiColor::kAccent : UiColor::kText, s,
+                       true, FontStyle::Bold);
+        o.textCentered(sx, y + 5 * s + Overlay::lineHeight(s), who.strength, UiColor::kTextDim, 0.75f * s);
+        // Kleine Balken: Tempo und Sprunghöhe im Vergleich (Mensch = Mitte)
+        auto bar = [&](float row, const char* label, float factor) {
+            const float by = y + h - (row + 1) * 10 * s - 1 * s, bx = x + 50 * s, bw = w - 58 * s;
+            o.text(x + 8 * s, by - Overlay::lineHeight(0.65f * s) * 0.5f + 2 * s, label, UiColor::kTextDim, 0.65f * s);
+            o.rect(bx, by, bw, 4 * s, 0x00000090);
+            o.rect(bx, by, bw * std::clamp((factor - 0.75f) / 0.5f, 0.05f, 1.0f), 4 * s, chosen ? 0xE6B414FF : 0x8C7A62FF);
+        };
+        bar(1, "Tempo", who.speed);
+        bar(0, "Sprung", who.height);
+    }
+    const std::string keys = "A/D oder Pfeile: wählen   ·   Leertaste: los   ·   C: später wechseln";
+    const float kw = Overlay::textWidth(keys, 0.85f * s) + 24 * s, kh = Overlay::lineHeight(0.85f * s) + 10 * s;
+    o.rect((W - kw) * 0.5f, H - 18 * s - kh, kw, kh, 0x14100CD8);
+    o.textCentered(W * 0.5f, H - 18 * s - kh + 5 * s, keys, UiColor::kText, 0.85f * s);
+}
+
+// HUD der Seitenansicht: nur, was ein Jump-and-Run braucht – die Fähigkeit, die man gerade hat, und das Ziel
+void Game::drawSideHud(float s) {
+    Overlay& o = overlay_;
+    const float W = (float)window_.clientWidth();
+    if (player_.state().powers & kPowerDoubleJump) {
+        const std::string text = "Doppelsprung";
+        const float w = Overlay::textWidth(text, s, FontStyle::Bold) + 24 * s;
+        o.rect((W - w) * 0.5f, 10 * s, w, 26 * s, 0x14100CE0);
+        o.outline((W - w) * 0.5f, 10 * s, w, 26 * s, std::max(1.0f, s), 0x6FD8E8FF);
+        o.textCentered(W * 0.5f, 10 * s + (26 * s - Overlay::lineHeight(s)) * 0.5f, text, 0x9FE8F4FF, s, true, FontStyle::Bold);
+    }
+    if (defense_.active() && defense_.state().phase == DefensePhase::Won)
+        o.textCentered(W * 0.5f, 90 * s, "Ziel erreicht!", UiColor::kAccent, 2.2f * s, true, FontStyle::Title);
+}
+
 void Game::drawHud(const Camera& camera) {
     const float s = hudScale();
     const float H = (float)window_.clientHeight();
@@ -1279,18 +1333,20 @@ void Game::drawHud(const Camera& camera) {
     for (size_t i = 0; i < debug.size(); ++i) o.text(10 * s, 8 * s + (float)(3 + i) * lh, debug[i], UiColor::kAccent, s);
 
     // Die Steuerung steht unter Optionen im Hauptmenü, das Spiel bleibt frei von Hinweisen
-    if (inGameView() && !ownDead()) drawChopTarget(s);
+    if (inGameView() && !ownDead() && !sideView()) drawChopTarget(s);
     drawHurtFlash();
 
     // unten rechts: Rohstoffbeutel, links daneben (Verteidigung) die Aktionsleiste
     float noticesBottom = H - 70 * s;
-    if (character_.blend() < 0.5f) {
+    if (character_.blend() < 0.5f && !sideView()) { // Seitenansicht: weder Rohstoffe noch Bauen
         const float left = drawMaterials(s);
         if (defense_.active() && !ownDead()) drawActionBar(s, left);
     }
-    if (character_.blend() < 0.5f) noticesBottom = drawVitalsAndHotbar(s);
-    if (defense_.active() && character_.blend() < 0.5f) drawDefenseHud(s, camera);
-    if (character_.blend() < 0.5f && !ownDead()) drawMinimap(s);
+    if (character_.blend() < 0.5f && !(sideView() && choosing_)) noticesBottom = drawVitalsAndHotbar(s);
+    if (sideView() && choosing_) drawCharacterChoice(uiScale(), camera); // wie ein Menü: Maßstab der Menüs
+    else if (sideView()) drawSideHud(s);
+    else if (defense_.active() && character_.blend() < 0.5f) drawDefenseHud(s, camera);
+    if (character_.blend() < 0.5f && !ownDead() && !sideView()) drawMinimap(s);
     if (ownDead()) drawDeathScreen(uiScale()); // großer Hinweis, wie ein Menü
 
     drawNotices(noticesBottom);
@@ -1398,6 +1454,18 @@ float Game::drawVitalsAndHotbar(float s) {
     const float totalW = slot + handGap + kHotbarSlots * slot + (kHotbarSlots - 1) * gap;
     const float x0 = std::round((W - totalW) * 0.5f), y = std::round(H - slot - 14 * s);
     const float t = std::max(1.0f, s);
+    if (sideView()) { // Seitenansicht: nur das Leben, unten in der Mitte (keine Gegenstände, keine Ausdauer)
+        const float healthH = 16 * s, healthY = H - 14 * s - healthH;
+        const int maximum = std::max(1, ownMaxHealth());
+        const float health = std::clamp((float)ownHealth_ / (float)maximum, 0.0f, 1.0f);
+        o.rect(x0 - t, healthY - t, totalW + 2 * t, healthH + 2 * t, 0x000000A8);
+        o.rect(x0, healthY, totalW * health, healthH, health < 0.3f ? 0xD0382EFF : 0xA8302AFF);
+        o.rect(x0, healthY, totalW * health, std::max(1.0f, 2 * s), 0xE0605080);
+        o.textCentered(x0 + totalW * 0.5f, healthY + (healthH - Overlay::lineHeight(0.85f * s)) * 0.5f,
+                       std::format("{} / {}", std::max(0, ownHealth_), maximum), UiColor::kText, 0.85f * s, true,
+                       FontStyle::Bold);
+        return healthY - 10 * s;
+    }
 
     auto drawSlot = [&](float x, int invSlot, uint32_t border) {
         o.rect(x, y, slot, slot, 0x14100CD0);

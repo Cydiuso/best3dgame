@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "rules/Defense.h"
+#include "rules/SideScroller.h"
 #include "world/World.h"
 
 namespace {
@@ -244,8 +245,138 @@ static void flyStep(PlayerState& s, const PlayerCommand& cmd, Race race, float d
     s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + raceDef(race).staminaRegen);
 }
 
+// Spielart Seitenansicht (rules/SideScroller.h): Laufen und Springen in der Ebene z = laneZ. Tasten: links/rechts,
+// Springen. Die Figur ist ein Rechteck (2 x kRadius breit, kBodyHeight hoch), die Welt besteht aus achsparallelen
+// Kästen (Blöcke) über dem Gelände. Erst waagrecht bewegen und hinausschieben, dann senkrecht – so bleibt man an keiner
+// Fuge zwischen zwei Blöcken hängen. Blickrichtung (yaw) ist +x oder -x, velForward das Tempo in Blickrichtung
+static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race,
+                     const MoveObstacles& obstacles, float dt) {
+    constexpr float kSkin = 0.01f;        // m Spielraum, damit "genau darauf" nicht als "darin" zählt
+    constexpr float kLedgeLift = 0.35f;   // m: so knapp unter einer Kante wird man hinaufgehoben
+    constexpr float kCornerNudge = 0.3f;  // m: so wenig Überstand am Kopf wird zur Seite korrigiert
+    constexpr float kApexSpeed = 2.5f;    // m/s: darunter gilt am Scheitel halbe Schwerkraft (Taste gehalten)
+    const SideRules& r = *obstacles.side;
+    const SideCharacter& who = sideCharacter(figureOf(s.figure, race)); // jede Figur spielt sich anders
+    const Terrain& terrain = world.terrain();
+    s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + raceDef(race).staminaRegen); // kostet hier nichts
+    s.pitch = 0;
+    s.velRight = 0;
+    s.feet.z = r.laneZ;
+
+    // --- Waagrecht: Zieltempo aus den Tasten, Beschleunigen und Bremsen mit festen Raten (nicht exponentiell: das
+    // Tempo ist nach einer festen Zeit erreicht, wie man es aus 2D-Spielen kennt) ---
+    const float dir = axis(cmd.buttons, kButtonRight, kButtonLeft);
+    float facing = s.yaw >= 0 ? 1.0f : -1.0f;
+    float velX = facing * s.velForward;
+    if (dir != 0) facing = dir;
+    const float target = dir * r.runSpeed * who.speed * obstacles.speedFactor;
+    float rate = (dir == 0 || velX * dir < 0 ? r.groundBrake : r.groundAccel) * (s.onGround ? 1.0f : r.airControl) * who.control;
+    velX += std::clamp(target - velX, -rate * dt, rate * dt);
+    const float beforeX = s.feet.x;
+    s.feet.x += velX * dt;
+    auto inLane = [&](const BoxCollider& box) {
+        return !(box.door && obstacles.throughDoors) && r.laneZ >= box.minZ && r.laneZ <= box.maxZ;
+    };
+    for (const BoxCollider& box : obstacles.boxes) {
+        if (!inLane(box) || s.feet.y >= box.top - kSkin || s.feet.y + kBodyHeight <= box.bottom + kSkin) continue;
+        if (s.feet.x + kRadius <= box.minX || s.feet.x - kRadius >= box.maxX) continue;
+        if (box.top - s.feet.y <= kLedgeLift) { // Kante knapp verfehlt: hinauf statt abprallen ...
+            bool free = true;                    // ... wenn dort oben Platz ist (kein Block darüber: Wand aus Blöcken)
+            for (const BoxCollider& above : obstacles.boxes)
+                free &= !(inLane(above) && above.top > box.top + kSkin && above.bottom < box.top + kBodyHeight &&
+                          s.feet.x + kRadius > above.minX && s.feet.x - kRadius < above.maxX);
+            if (free) {
+                s.feet.y = box.top;
+                s.velY = std::max(s.velY, 0.0f);
+                continue;
+            }
+        }
+        s.feet.x = beforeX < (box.minX + box.maxX) * 0.5f ? box.minX - kRadius : box.maxX + kRadius;
+        velX = 0;
+    }
+    s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);
+    if (world.settings().defense() && !obstacles.roamFree) {
+        float z = r.laneZ;
+        clampToArea(world.settings(), s.feet.x, z);
+    }
+
+    // --- Springen: neuer Tastendruck füllt den Puffer; gesprungen wird, solange Puffer und Kojotenzeit offen sind ---
+    const bool held = (cmd.buttons & kButtonJump) != 0, pressed = held && !(s.sideFlags & kSideJumpHeld);
+    s.sideFlags = (uint8_t)(held ? s.sideFlags | kSideJumpHeld : s.sideFlags & ~kSideJumpHeld);
+    if (pressed) s.jumpBuffer = 0;
+    else if (s.jumpBuffer < 255) ++s.jumpBuffer;
+    if (s.onGround) {
+        s.airTicks = 0;
+        s.sideFlags &= (uint8_t)~kSideAirJumped;
+    } else if (s.airTicks < 255) {
+        ++s.airTicks;
+    }
+    const int coyote = (int)std::lround(r.coyoteSeconds * (float)kTickRate);
+    const int buffer = (int)std::lround(r.bufferSeconds * (float)kTickRate);
+    // Höhe mal who.height bei gleicher Schwerkraft: Absprung mit der Wurzel daraus schneller
+    const float jumpSpeed = r.jumpSpeed() * std::sqrt(who.height);
+    if (s.jumpBuffer <= buffer && s.airTicks <= coyote) {
+        s.velY = jumpSpeed;
+        s.onGround = false;
+        s.sideFlags |= kSideRising;
+        s.jumpBuffer = 255;
+        s.airTicks = (uint8_t)std::min(255, coyote + 1); // kein zweiter Sprung aus derselben Kojotenzeit
+    } else if (pressed && !s.onGround && (s.powers & kPowerDoubleJump) && !(s.sideFlags & kSideAirJumped)) {
+        s.velY = jumpSpeed * 0.9f; // zweiter Sprung in der Luft
+        s.sideFlags |= kSideRising | kSideAirJumped;
+        s.jumpBuffer = 255;
+    }
+    // Variable Höhe: Taste im Aufstieg losgelassen -> der Aufstieg wird einmal gekappt
+    if ((s.sideFlags & kSideRising) && !held && s.velY > 0) {
+        s.velY *= r.jumpCut;
+        s.sideFlags &= (uint8_t)~kSideRising;
+    }
+    if (s.velY <= 0) s.sideFlags &= (uint8_t)~kSideRising;
+    // Schwerkraft: am Scheitel halb (Taste gehalten), im Fallen stärker; Fallgrenze
+    float gravity = r.gravity();
+    if (held && !s.onGround && std::abs(s.velY) < kApexSpeed) gravity *= 0.5f;
+    else if (s.velY < 0) gravity *= std::max(1.0f, r.fallGravity * who.fall);
+    s.velY = std::max(s.velY - gravity * dt, -r.maxFall);
+    const float beforeY = s.feet.y;
+    s.feet.y += s.velY * dt;
+
+    // --- Senkrecht: landen auf Blöcken und Gelände, Kopf stößt an ---
+    bool landed = false;
+    float ground = terrain.heightAt(s.feet.x, r.laneZ);
+    for (const BoxCollider& box : obstacles.boxes) {
+        if (!inLane(box) || s.feet.x + kRadius <= box.minX + kSkin || s.feet.x - kRadius >= box.maxX - kSkin) continue;
+        if (s.velY <= 0 && beforeY >= box.top - kSkin && s.feet.y <= box.top) {
+            ground = std::max(ground, box.top);
+        } else if (s.velY > 0 && beforeY + kBodyHeight <= box.bottom + kSkin && s.feet.y + kBodyHeight > box.bottom) {
+            // Ecken-Korrektur: streift der Kopf nur eine Ecke, rückt die Figur zur Seite und steigt weiter
+            const float overLeft = s.feet.x + kRadius - box.minX, overRight = box.maxX - (s.feet.x - kRadius);
+            if (overLeft < kCornerNudge) {
+                s.feet.x = box.minX - kRadius - kSkin;
+            } else if (overRight < kCornerNudge) {
+                s.feet.x = box.maxX + kRadius + kSkin;
+            } else {
+                s.feet.y = box.bottom - kBodyHeight;
+                s.velY = 0;
+                s.sideFlags &= (uint8_t)~kSideRising;
+            }
+        }
+    }
+    if (s.velY <= 0 && s.feet.y <= ground) {
+        s.feet.y = ground;
+        s.velY = 0;
+        landed = true;
+    }
+    s.onGround = landed;
+    s.yaw = facing > 0 ? kPi * 0.5f : -kPi * 0.5f;
+    s.velForward = velX * facing;
+}
+
 void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race,
                     const MoveObstacles& obstacles, float dt) {
+    if (obstacles.side && !s.lying && !(cmd.buttons & kButtonFly)) {
+        sideStep(s, cmd, world, race, obstacles, dt);
+        return;
+    }
     const Terrain& terrain = world.terrain();
     const RaceDef& traits = raceDef(race);
 

@@ -4,6 +4,7 @@
 
 #include "effects/TorchFire.h"
 #include "models/BuildingModels.h"
+#include "models/ModelKit.h"
 #include "models/MonsterModel.h"
 #include "models/PlayerModel.h"
 #include "models/PropModels.h"
@@ -28,16 +29,64 @@ void appendPole(MeshData& mesh, const Vec3& base, float height, float half, cons
         mesh.indices.insert(mesh.indices.end(), {v, v + 2, v + 1, v, v + 3, v + 2});
     }
 }
+// Farbe mit Material für character.frag (Rotkanal = Grundfarbe + 2 * Material, wie in models/BuildingModels.cpp)
+constexpr int kMetal = 2, kStone = 7, kGlow = 8;
+Vec3 paint(uint32_t srgb, int material, float shade = 1.0f) {
+    Vec3 c = linearColorFromHex(srgb) * shade;
+    c.x += 2.0f * (float)material;
+    return c;
+}
+
+// Block eines Levels (scene/Scene.h sceneBlock): Erde bzw. Stein mit einer Deckschicht (Gras bzw. helle Platten), die
+// vorn und hinten etwas übersteht. open: kein Block direkt darüber – nur dann gibt es die Deckschicht. Jeder Block ist
+// eine Spur heller oder dunkler als der Nachbar (aus seiner Lage), damit die Fläche gemalt statt gekachelt wirkt.
+// Die Farben sind hell gewählt: die Kamera der Seitenansicht schaut auf die Seite, die meist im Schatten liegt
+void appendBlock(MeshData& mesh, const BoxCollider& box, int look, bool open) {
+    using namespace modelkit;
+    const int cell = (int)std::lround(box.minX * 0.5f) * 7 + (int)std::lround(box.bottom) * 13;
+    const float shade = 0.9f + 0.05f * (float)(((cell % 5) + 5) % 5);
+    const bool stone = look == 1;
+    const float cap = open ? 0.35f : 0.0f;
+    addBox(mesh, Xform{}, {box.minX, box.bottom, box.minZ}, {box.maxX, box.top - cap, box.maxZ},
+           paint(stone ? 0x9A958C : 0xA06C40, kStone, shade));
+    if (!open) return;
+    addBox(mesh, Xform{}, {box.minX, box.top - cap, box.minZ - 0.08f}, {box.maxX, box.top, box.maxZ + 0.08f},
+           paint(stone ? 0xC2BBAC : 0x4F8A2C, kStone, shade));
+}
 } // namespace
+
+void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time) {
+    using namespace modelkit;
+    (void)kind; // bisher nur die Sprungfeder: eine Spiralfeder aus vier Scheiben mit leuchtender Kappe
+    const float bob = 0.12f * std::sin(time * 2.4f + position.x);
+    const Xform t{rotY(time * 1.6f), position + Vec3{0, 0.55f + bob, 0}};
+    for (int k = 0; k < 4; ++k) {
+        const float y = (float)k * 0.17f, half = 0.3f - 0.02f * (float)k;
+        addBox(mesh, t, {-half, y, -half}, {half, y + 0.07f, half}, paint(0xC9C2B0, kMetal));
+    }
+    Vec3 glow = linearColorFromHex(0x6FD8E8);
+    glow.x += 2.0f * (float)kGlow;
+    addBox(mesh, t, {-0.34f, 0.68f, -0.34f}, {0.34f, 0.8f, 0.34f}, glow);
+}
 
 void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh,
                        bool match) {
     std::vector<Piece> pieces;
+    const std::vector<BoxCollider> blocks = scene.blocks(terrain); // für "liegt ein Block darüber?"
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def) continue;
         const WorldPlacement p = scene.placement(e, terrain);
         switch (def->kind) {
+        case AssetKind::Block: {
+            const BoxCollider box = sceneBlock(p);
+            bool open = true;
+            for (const BoxCollider& other : blocks)
+                open &= !(other.minX == box.minX && other.minZ == box.minZ && other.bottom < box.top + 0.5f &&
+                          other.bottom > box.bottom);
+            appendBlock(mesh, box, def->sub, open);
+            break;
+        }
         case AssetKind::Model:
             if (!renderer.hasModel(def->model)) appendBed(mesh, p.position, p.yaw, 0x8E2E22); // Ersatzmodell
             break;
@@ -75,6 +124,9 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
                 const WorldPlacement p = scene.placement(e, terrain);
                 models.push_back({def->model, p.position, p.yaw, {0.55f, 0.18f, 0.12f}});
             }
+            break;
+        case AssetKind::Pickup:
+            if (!match) appendPickup(mesh, scene.placement(e, terrain).position, def->sub, (float)time);
             break;
         case AssetKind::Light: { // Flamme und Licht wie eine getragene Fackel
             const WorldPlacement p = scene.placement(e, terrain);

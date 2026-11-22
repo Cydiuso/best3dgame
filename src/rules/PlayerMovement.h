@@ -7,6 +7,7 @@
 #include "math/Math.h"
 
 class World;
+struct SideRules;
 
 // Bewegung der Spielfigur als deterministische Funktion von Zustand + Eingabe.
 // Client (Vorhersage) und Server (Autorität) führen exakt denselben Code mit festem Zeitschritt aus,
@@ -82,6 +83,9 @@ struct MoveObstacles {
     bool throughDoors = true;             // Türen lassen durch (Spieler ja, Gegner nein)
     bool roamFree = false;                // darf das Spielergebiet verlassen (Gegner im Verteidigungsmodus)
     float speedFactor = 1.0f;             // Faktor aufs Tempo (Gegner: in den ersten Runden gemächlich)
+    // Spielart Seitenansicht (rules/SideScroller.h): gesetzt = Jump-and-Run-Bewegung in der Ebene z = laneZ, die
+    // Kästen (boxes) sind dann Blöcke, auf denen man steht; andere Figuren schieben nicht (man springt auf Gegner)
+    const SideRules* side = nullptr;
 };
 
 // Eingabe für genau einen Simulationsschritt (kTickDt)
@@ -100,8 +104,21 @@ struct PlayerState {
     // Liegt im Bett (Verteidigung): legt nur der Server fest (Aktion LieDown), dann liegt die Figur still, yaw ist die
     // Richtung des Betts (Kopfende), feet der Fußpunkt auf der Matratze. Laufen oder Springen: aufstehen, neben das Bett
     bool  lying = false;
+    // Seitenansicht (rules/SideScroller.h): Zähler in Ticks für die Nachsicht beim Springen, Merker und Fähigkeiten.
+    // Gehören zum Zustand, damit Vorhersage und Server genau gleich rechnen (gehen mit dem Snapshot)
+    uint8_t airTicks = 0;      // Ticks seit dem letzten Bodenkontakt (Kojotenzeit), 255 = länger
+    uint8_t jumpBuffer = 255;  // Ticks seit dem Druck auf "Springen" (Sprungpuffer), 255 = keiner offen
+    uint8_t sideFlags = 0;     // SideFlag
+    uint8_t powers = 0;        // SidePower – vergibt der Server (Logik)
+    uint8_t figure = 255;      // gewählte Figur (SideScroller.h kSideFigures; 255 = keine, dann wie die Rasse)
 
     float horizontalSpeed() const;
+};
+
+enum SideFlag : uint8_t {
+    kSideJumpHeld  = 1 << 0, // "Springen" war im letzten Tick gedrückt (erkennt den neuen Druck)
+    kSideRising    = 1 << 1, // steigt aus einem Sprung: Loslassen der Taste kappt den Aufstieg
+    kSideAirJumped = 1 << 2, // der zweite Sprung in der Luft ist verbraucht (kPowerDoubleJump)
 };
 
 // Steht auf dem Gelände bei (x, z)

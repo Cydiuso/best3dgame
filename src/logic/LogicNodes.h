@@ -91,6 +91,9 @@ enum class LogicEvent : uint8_t {
     NexusHit,       // Leben danach
     NexusDestroyed,
     Timer,          // Name
+    PlayerFell,     // Spieler (Seitenansicht: unter den Abgrund gefallen)
+    GoalReached,    // Spieler (Seitenansicht: am Nexus angekommen)
+    PickedUp,       // Spieler, Art (Aufsammelbares der Karte berührt)
     Count,
 };
 
@@ -103,6 +106,7 @@ enum class LogicFn : uint16_t {
     SettingRounds, SettingDifficulty, SettingPrepareSeconds,
     PlayerCount, HealAllPlayers, AllPlayersToBeds, HealPlayer, GiveItem, GiveItemToAll, PlayerHealth, PlayerPlace,
     StartWave, PlaceVillage, SpawnEnemy, RemoveAllEnemies, EnemyCount, EnemyPlace, GuardCount, ResetGuards,
+    SendPlayerToStart, GivePower, TakePowers, HurtPlayer,
     TemplateProperty,
     NexusHealth, SetNexusHealth, SetNexusMovable, NexusPlace,
     Random,

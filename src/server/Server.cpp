@@ -30,7 +30,7 @@ std::optional<Scene> loadMap(const WorldStore& store) {
     const Project project = Project::forName(store.project(), note);
     if (project.map.empty()) return std::nullopt;
     std::string error;
-    std::optional<Scene> scene = Scene::load(sceneDirFor(project.map), error);
+    std::optional<Scene> scene = loadSceneNamed(project.map, error);
     if (!scene)
         serverLog("FEHLER: Die Karte \"{}\" des Projekts \"{}\" lässt sich nicht laden ({}) - es gilt das Tal aus dem Seed",
                   project.map, project.name, error);
@@ -293,6 +293,7 @@ WelcomeMsg Server::welcomeFor(const Client& client, uint8_t id) const {
 void Server::buildContent() {
     ContentPack pack;
     pack.templates = project_.templatesText();
+    pack.rules = playRulesText(project_.play);
     if (scene_) {
         pack.scene = scene_->text();
         const std::span<const uint8_t> heights = scene_->heightBytes();
@@ -390,6 +391,14 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
         }
         if (a.kind == InventoryAction::Kind::LieDown) {
             if (defenseMode()) handleLieDown(client);
+            continue;
+        }
+        if (a.kind == InventoryAction::Kind::ChooseFigure) {
+            // Nur in der Seitenansicht; die Figur geht mit dem Zustand an alle (Snapshot), die Rasse bleibt
+            if (sideRules() && a.to < kSideFigures && client.state.figure != a.to) {
+                client.state.figure = a.to;
+                serverLog("{} spielt jetzt als {}", client.name, sideCharacter(a.to).name);
+            }
             continue;
         }
         if (a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine) {
@@ -587,7 +596,7 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
     for (const Monster& m : monsters_)
         if (m.life.alive()) otherPlayers_.push_back(m.state.feet);
     return {.players = otherPlayers_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
-            .furniture = bedBoxes_};
+            .furniture = bedBoxes_, .side = sideRules()};
 }
 
 Server::Client* Server::spawnNpc(Faction faction, double now) {

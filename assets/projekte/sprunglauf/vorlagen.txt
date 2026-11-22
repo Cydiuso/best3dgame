@@ -1,0 +1,19 @@
+# best3dgame Vorlagen des Beispiels "Sprunglauf": ein Gegner. In der Seitenansicht läuft er Streife (hin und her bis
+# zur Kante bzw. Wand); wer ihn berührt, verliert "Schaden" Leben, wer von oben auf ihn springt, besiegt ihn.
+# Tempo ist ein Faktor auf das Lauftempo der Spielart.
+vorlage "Wurzelwicht" gegner
+eigenschaft "Leben" 10
+eigenschaft "Schaden" 34
+eigenschaft "Schaden am Nexus" 0
+eigenschaft "Tempo" 0.3
+eigenschaft "Hiebpause" 2
+eigenschaft "Reichweite" 2
+eigenschaft "Aufmerksamkeit" 9
+eigenschaft "Körperradius" 0.45
+eigenschaft "Höhe" 2.1
+eigenschaft "Größe" 0.6
+eigenschaft "Breite" 1.4
+eigenschaft "Geweih" 0.5
+eigenschaft "Farbe Körper" #5A3A6A
+eigenschaft "Farbe Bewuchs" #8A7A3A
+eigenschaft "Farbe Augen" #6FD8E8

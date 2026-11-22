@@ -45,7 +45,7 @@
 // getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 39; // 39: Inhalte mit Modelldateien, Aussehen der Gegner in den Vorlagen (Farben, Größe, Modell); 38: Inhalte vom Server (Welcome: Größe und Prüfsumme; ContentRequest, Content – Karte und Vorlagen des Projekts); 37: Projekt der Welt im Welcome (Spielmodus als Graph, Vorlagen der Gegner); 36: Flüsse folgen einer groben Route um Berge herum (anderes Gelände); 35: Bäume fällen Bäume (Fall::hang: Stamm hängt an einem Baum); 34: Holzscheite mit Physik (Lagen in LogsMsg, 10 je Baum: Krone zerfällt), krumme Stämme; 33: Physik gefällter Stämme (LogsMsg, Scheite mit Ursprung in ForestMsg); 32: im Bett liegen (Aktion LieDown = 21, PlayerState::lying); 31: Holzscheite (ForestMsg::billets, Aktion PickBillet); 30: Hieb eines Gegners ging ins Leere (MonsterView::missed); 29: Chat (ChatSend, Chat); 28: Rohstoffbeutel im Inventar (InventoryMsg); 27: Bausystem (BuildingsMsg, Aktionen Build/RemovePiece); 26: Rohstoffe und Herstellen (ResourcesMsg, Aktionen Gather/Mine/Craft, neue Werkzeuge); 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
+constexpr uint16_t kProtocolVersion = 41; // 41: Figurenwahl der Seitenansicht (Aktion ChooseFigure, PlayerState::figure); 40: Spielart Seitenansicht (PlayerState: airTicks, jumpBuffer, sideFlags, powers; Inhalte mit Spielart; DefenseState::pickupsTaken); 39: Inhalte mit Modelldateien, Aussehen der Gegner in den Vorlagen (Farben, Größe, Modell); 38: Inhalte vom Server (Welcome: Größe und Prüfsumme; ContentRequest, Content – Karte und Vorlagen des Projekts); 37: Projekt der Welt im Welcome (Spielmodus als Graph, Vorlagen der Gegner); 36: Flüsse folgen einer groben Route um Berge herum (anderes Gelände); 35: Bäume fällen Bäume (Fall::hang: Stamm hängt an einem Baum); 34: Holzscheite mit Physik (Lagen in LogsMsg, 10 je Baum: Krone zerfällt), krumme Stämme; 33: Physik gefällter Stämme (LogsMsg, Scheite mit Ursprung in ForestMsg); 32: im Bett liegen (Aktion LieDown = 21, PlayerState::lying); 31: Holzscheite (ForestMsg::billets, Aktion PickBillet); 30: Hieb eines Gegners ging ins Leere (MonsterView::missed); 29: Chat (ChatSend, Chat); 28: Rohstoffbeutel im Inventar (InventoryMsg); 27: Bausystem (BuildingsMsg, Aktionen Build/RemovePiece); 26: Rohstoffe und Herstellen (ResourcesMsg, Aktionen Gather/Mine/Craft, neue Werkzeuge); 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
 constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -126,14 +126,15 @@ struct ConnectMsg {
 //   Craft: Rezept to herstellen (Index in recipes())
 //   Build: Bauteil (to: Art in Bits 0-3, Richtung in 4-5) bei Feld posX/posZ; RemovePiece: Teil tree abreißen
 //   LieDown: ins eigene Bett legen (in Reichweite; aufstehen über die Bewegung, siehe PlayerState::lying)
+//   ChooseFigure: Seitenansicht – mit der Figur to spielen (rules/SideScroller.h, PlayerState::figure)
 struct InventoryAction {
     enum class Kind : uint8_t {
         Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3, DebugTime = 4, DebugMoon = 5, DebugClockStop = 6,
         DebugClouds = 7, DebugCirrus = 8, DebugWind = 9, Vote = 10, HitMonster = 11, DebugDefense = 12,
         PlaceBed = 13, MoveNexus = 14, Gather = 15, Mine = 16, Craft = 17, Build = 18, RemovePiece = 19,
-        PickBillet = 20, LieDown = 21
+        PickBillet = 20, LieDown = 21, ChooseFigure = 22
     };
-    static constexpr uint8_t kLastKind = 21;
+    static constexpr uint8_t kLastKind = 22;
     uint32_t sequence = 0; // fortlaufend pro Verbindung, ab 1
     Kind     kind = Kind::Move;
     uint8_t  from = 0, to = 0;

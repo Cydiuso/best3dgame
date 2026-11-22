@@ -20,6 +20,7 @@
 #include "game/DefenseView.h"
 #include "rules/Building.h"
 #include "rules/Resources.h"
+#include "rules/SideScroller.h"
 #include "game/FpsCounter.h"
 #include "game/GameAudio.h"
 #include "rules/NpcAi.h"
@@ -87,6 +88,8 @@ struct GameOptions {
     int         postView = 0;      // --post-view 0|1|2: Bild normal / nur Umgebungsverdeckung / nur Bloom
     std::string gradingExport;     // --grading-export ORDNER: Farbtabellen je Stimmung als Streifen speichern
     bool        vsync = true;      // --novsync: Bildrate nicht begrenzen (Leistung messen)
+    bool        realTime = false;  // --echtzeit: auch mit --screenshot echte Zeit je Frame statt fester 1/60 s (online
+                                   // rechnet der Server in Echtzeit: Bewegung dort nur so prüfen)
     bool        autoChop = false;  // --chop: ständig mit der Axt zuschlagen (Tests)
     bool        autoAttack = false; // --attack: Gegner in Reichweite ständig angreifen (Tests)
     int         testLights = 0;     // --lights N: N Testfackeln auf Pfählen rund um die Figur (Leistung messen)
@@ -108,6 +111,7 @@ struct GameOptions {
     int         craft = -1;         // --craft N: Rezept N herstellen, sobald es geht (Tests)
     int         build = -1;         // --build N: einmal Bauteil N vor die Figur setzen (Tests)
     std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
+    int         figure = -1;       // --figur: Seitenansicht, gleich mit dieser Figur los (0..4, rules/SideScroller.h)
     std::optional<Faction> faction; // --faction: Fraktion statt der gespeicherten
     bool        sound = false;      // --sound: auch im Testmodus Ton ausgeben (sonst stumm)
     std::string audioOut;           // --audio-out: Ton nicht ausgeben, sondern als WAV-Datei aufnehmen (Tests)
@@ -425,6 +429,27 @@ private:
     WorldSettings          worldSettings_;
     WindModel              wind_;      // Wind aus Serverzeit und Seed (Wind.h)
     bool                   worldIsTest_ = false;
+    // Spielart des Projekts der Welt (kommt mit den Inhalten vom Server): Seitenansicht = Jump-and-Run mit eigener
+    // Bewegung (rules/SideScroller.h), Kamera von der Seite, eigene Figur im Bild, anderes HUD
+    PlayRules              playRules_;
+    bool                   sideView() const { return playRules_.sideView; }
+    Camera                 sideCamera(const Camera& firstPerson, float dt);
+    void                   drawSideHud(float s);
+    // Figurenwahl der Seitenansicht: beim Betreten (und mit C) stehen die vier Figuren am Start nebeneinander, A/D
+    // bzw. Pfeile oder 1-4 wählen, Leertaste (bzw. W, Pfeil hoch) bestätigt. Solange steht die eigene Figur still
+    bool                   choosing_ = false;
+    int                    choice_ = 0;           // Figur (rules/SideScroller.h), die gerade gezeigt wird
+    float                  choiceSince_ = 0;      // time_ beim letzten Wechsel (kleiner Hüpfer der gewählten)
+    bool                   choicePending_ = false; // gewählt, die Aktion wartet noch auf den Serverzustand
+    void                   updateCharacterChoice();
+    Vec3                   choiceSpot(int index) const; // Fußpunkt der Figur index in der Reihe
+    Camera                 choiceCamera() const;
+    void                   appendChoiceModels();
+    void                   drawCharacterChoice(float s, const Camera& camera);
+    float                  sideLead_ = 0, sideCamY_ = 0; // Vorausblick (m, weich) und Höhe, der die Kamera folgt
+    bool                   sideCamValid_ = false;
+    std::vector<BoxCollider> sceneBlocks_;  // Blöcke der Szene (Kollision; stehen mit in pieceBoxes_)
+    std::vector<ScenePickup> scenePickups_; // Aufsammelbares der Szene (Nummer = Bit in DefenseState::pickupsTaken)
     std::optional<Scene>   scene_; // gespielte Szene (--szene) bzw. Karte der Welt vom Server, sonst leer
     bool                   sceneMatch_ = false; // die Szene ist die Karte einer Partie auf dem Server: Nexus,
                                                 // Sammelstellen und Bauteile kommen von dort

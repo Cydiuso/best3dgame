@@ -384,6 +384,29 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (c->npc) c->brain.lastFeet = c->state.feet;
              return ok();
          }},
+        {"tostart", "SPIELER_ID", "Verteidigung: Spieler mit vollem Leben an den Startpunkt der Karte (wie der Knoten)",
+         [](Server& s, std::string& args, double now) {
+             int player = -1;
+             if (!s.defenseMode()) return fail("Nur im Spielmodus Verteidigung.");
+             if (!number(args, player) || !s.clientById(player)) return fail("Diesen Spieler gibt es nicht.");
+             const double in[1] = {(double)player};
+             s.logicNow_ = now;
+             s.logicCall(LogicFn::SendPlayerToStart, in, nullptr, {});
+             return ok();
+         }},
+        {"power", "SPIELER_ID FAEHIGKEIT SEKUNDEN",
+         "Seitenansicht: Fähigkeit geben (1 = Doppelsprung; Sekunden 0 = dauerhaft) bzw. mit FAEHIGKEIT 0 alle nehmen",
+         [](Server& s, std::string& args, double now) {
+             int player = -1, power = 1;
+             float seconds = 0;
+             if (!number(args, player) || !s.clientById(player)) return fail("Diesen Spieler gibt es nicht.");
+             number(args, power);
+             number(args, seconds);
+             const double in[3] = {(double)player, (double)power, (double)seconds};
+             s.logicNow_ = now;
+             s.logicCall(power <= 0 ? LogicFn::TakePowers : LogicFn::GivePower, in, nullptr, {});
+             return ok(std::format("\"faehigkeiten\":{}", s.clientById(player)->state.powers));
+         }},
         // --- Abfragen: was der Server weiß (nur lesen) ---
         {"player", "SPIELER_ID",
          "Alles über einen Spieler: Leben, Ausdauer, Position, Ausrüstung, Tasche, Rohstoffe, Tode, Bett, bereit",
@@ -439,7 +462,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              return ok(std::format("\"wachen\":[{}],\"lebend\":{}", list, s.guardCount()));
          }},
         {"logic", "",
-         "Logik des Spielmodus (Projekt aus dem Editor): Projekt, Karte (Szene, leer = Tal aus Seed), Phasen, "
+         "Logik des Spielmodus (Projekt aus dem Editor): Projekt, Karte (Szene, leer = Tal aus Seed), Spielart, Phasen, "
          "Variablen mit Werten, bisheriger Aufwand",
          [](Server& s, std::string&, double) {
              if (!s.defenseMode()) return fail("Nur im Spielmodus Verteidigung.");
@@ -449,9 +472,10 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              for (const ModePhase& p : s.project_.mode.phases)
                  phases += std::format("{}{}", phases.empty() ? "" : ",", jsonString(p.name));
              const LogicVm::Stats& stats = s.logic_.stats();
-             return ok(std::format("\"projekt\":{},\"karte\":{},\"spielmodus\":{},\"phase\":{},\"phasen\":[{}],"
+             return ok(std::format("\"projekt\":{},\"karte\":{},\"spielart\":{},\"spielmodus\":{},\"phase\":{},\"phasen\":[{}],"
                                    "\"variablen\":{{{}}},\"ereignisse\":{},\"anweisungen\":{},\"millisekunden\":{:.3f}",
                                    jsonString(s.project_.name), jsonString(s.scene_ ? s.scene_->name : std::string()),
+                                   jsonString(s.sideRules() ? "Seitenansicht" : "Standard"),
                                    jsonString(s.project_.mode.name),
                                    jsonString(s.project_.mode.phases[(size_t)s.phaseIndex_].name), phases, variables,
                                    stats.events, stats.instructions, stats.seconds * 1000.0));

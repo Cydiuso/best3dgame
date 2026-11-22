@@ -197,6 +197,26 @@ void Editor::loadProject(const std::string& name) {
     modelChoicesAt_ = -100; // anderer Ordner: Modelldateien gleich neu lesen
 }
 
+std::vector<std::string> Editor::projectNames() const {
+    std::vector<std::string> names{std::string(kDefaultProject), std::string(kSideProject)};
+    for (const std::string& name : listProjects())
+        if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
+    return names;
+}
+
+void Editor::adoptProjectFor(const std::string& sceneName) {
+    if (projectDirty_ || project_.map == sceneName) return;
+    for (const std::string& name : projectNames()) {
+        std::string note;
+        if (Project::forName(name, note).map != sceneName) continue;
+        loadProject(name);
+        status_ = std::format("Projekt {} geladen - diese Szene ist seine Karte", name);
+        statusUntil_ = time_ + 6;
+        logInfo("Editor: {}", status_);
+        return;
+    }
+}
+
 void Editor::reloadProjectModels(bool force) {
     const std::vector<std::string> files = Project::modelFilesOf(project_.templates);
     if (!force && files == projectModelFiles_) return;
@@ -244,7 +264,9 @@ void Editor::playProject() {
         saveScene();
         if (changed_) return;
     }
-    if (std::error_code ec; !project_.map.empty() && !std::filesystem::exists(sceneDirFor(project_.map) / "szene.txt", ec)) {
+    // im Ordner des Nutzers oder als eingebautes Beispiel (listScenes nennt beide)
+    if (const std::vector<std::string> scenes = listScenes();
+        !project_.map.empty() && std::find(scenes.begin(), scenes.end(), project_.map) == scenes.end()) {
         status_ = std::format("Die Karte \"{}\" gibt es nicht - im Bereich Szene speichern oder rechts eine andere wählen",
                               project_.map);
         statusUntil_ = time_ + 6;
@@ -292,6 +314,9 @@ void Editor::renameReferences(PinType type, const std::string& before, const std
 
 void Editor::logProjectSummary() const {
     if (!project_.map.empty()) logInfo("Projekt \"{}\": Karte \"{}\"", project_.name, project_.map);
+    if (project_.play.sideView)
+        logInfo("Projekt \"{}\": Spielart Seitenansicht (Lauftempo {} m/s, Sprunghöhe {} m in {} s)", project_.name,
+                project_.play.side.runSpeed, project_.play.side.jumpHeight, project_.play.side.jumpSeconds);
     logInfo("Projekt \"{}\": Spielmodus \"{}\" mit {} Phasen, {} Variablen, {} Knoten, {} Verbindungen -> {} Wörter "
             "Bytecode, {} Regeln, {} Fehler",
             project_.name, project_.mode.name, project_.mode.phases.size(), project_.mode.graph.variables.size(),
@@ -328,6 +353,9 @@ bool Editor::runProjectScript(const std::string& step) {
         project_.name = w[1];
     } else if (w[0] == "projekt-speichern") {
         saveProject();
+    } else if (w[0] == "spielart" || w[0] == "regel") { // spielart seite|standard; regel NAME WERT (wie projekt.txt)
+        parsePlayRulesLine(w, project_.play);
+        projectDirty_ = true;
     } else if (w[0] == "karte" && w.size() > 1) { // karte SZENE: Karte des Projekts ("-" = Tal aus Seed)
         project_.map = w[1] == "-" ? std::string() : w[1];
         projectDirty_ = true;
@@ -879,6 +907,50 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                          : "Die Partie spielt auf dieser Szene: Gelände, Bäume, Sammelstellen und Bauteile wie gesetzt; "
                            "Nexus, Spawnpunkte und Gegnerdörfer (Runde 1 das erste, dann reihum) geben die Orte vor.",
                      UiColor::kTextDim, S * 0.9f) + 2 * gap;
+    // Spielart: frei in 3D (Verteidigung) oder Jump-and-Run in Seitenansicht mit eigenen Regeln für die Bewegung
+    heading("Spielart");
+    {
+        const int at = project_.play.sideView ? 1 : 0;
+        if (const int step = ui_.choice("Ansicht", at ? "Seite" : "Frei (3D)", x, y, w, rowH, at, 2)) {
+            project_.play.sideView = std::clamp(at + step, 0, 1) == 1;
+            projectDirty_ = true;
+        }
+        y += rowH + gap;
+        if (project_.play.sideView) {
+            if (ui_.button(sideRulesOpen_ ? "Regeln schließen" : "Regeln der Bewegung ...", x, y, w, rowH))
+                sideRulesOpen_ = !sideRulesOpen_;
+            y += rowH + gap;
+        }
+        if (project_.play.sideView && sideRulesOpen_) {
+            // Die Regeln brauchen den Platz: Phasen und Variablen stehen wieder da, wenn man sie schließt
+            for (const SideField& field : sideFields()) {
+                float value = project_.play.side.*field.member;
+                const std::string label = field.unit[0] ? std::format("{} ({})", field.name, field.unit) : std::string(field.name);
+                if (numberField(label.c_str(), value, x, y, w, rowH, 150)) {
+                    project_.play.side.*field.member = std::clamp(value, field.min, field.max);
+                    projectDirty_ = true;
+                }
+                const Input& in = window_.input();
+                if (in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH) {
+                    status_ = field.help; // Erklärung oben in der Leiste
+                    statusUntil_ = time_ + 0.2;
+                }
+                y += rowH + 4 * S;
+            }
+            y += wrappedText(overlay_, x, y, w,
+                             "Sprunghöhe und Sprungdauer ergeben Schwerkraft und Absprungtempo. Blöcke sind 2 m groß: "
+                             "3,1 m Sprunghöhe schafft eine Stufe, nicht zwei.",
+                             UiColor::kTextDim, S * 0.9f);
+            return;
+        }
+        y += wrappedText(overlay_, x, y, w,
+                         project_.play.sideView
+                             ? "Jump-and-Run wie in 2D-Spielen: laufen und springen in einer Ebene, Kamera von der Seite. "
+                               "Das Level baut man in der Szene aus Blöcken (Reiter Sprunglauf); Gegner laufen Streife, "
+                               "der Nexus ist das Ziel."
+                             : "Die Figuren bewegen sich frei, man sieht aus ihren Augen.",
+                         UiColor::kTextDim, S * 0.9f) + 2 * gap;
+    }
     heading("Phasen");
     y += wrappedText(overlay_, x, y, w, "Die Art bestimmt, was in der Phase erlaubt ist und wie das HUD sie zeigt.",
                      UiColor::kTextDim, S * 0.9f) + gap;

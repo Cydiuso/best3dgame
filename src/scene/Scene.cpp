@@ -15,6 +15,12 @@
 namespace fs = std::filesystem;
 
 namespace {
+// Eingebaute Beispielszene (assets/szenen/sprunglauf: Level des Beispielprojekts "Sprunglauf"), von CMake eingebettet
+const unsigned char kBuiltinSideLevel[] = {
+#include "sprunglauf-szene.txt.inc"
+};
+constexpr std::string_view kBuiltinSideLevelName = "Sprunglauf";
+
 // Arten wie in treeHeight/TreeModels: Laubbaum unter Variante 0,3 Birke, sonst Eiche; Nadelbaum unter 0,35 Kiefer
 constexpr AssetDef kAssets[] = {
     {"gruppe", "Gruppe", "Allgemein", AssetKind::Group},
@@ -42,6 +48,10 @@ constexpr AssetDef kAssets[] = {
     {"bau.tuer", "Tür", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
     {"bau.palisade", "Palisade", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 4},
     {"bau.werkbank", "Werkbank", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 5},
+    // Spielart Seitenansicht (rules/SideScroller.h): Blöcke (sub = Aussehen) und Aufsammelbares (sub = Art)
+    {"block.gras", "Grasblock", "Sprunglauf", AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
+    {"block.stein", "Steinblock", "Sprunglauf", AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
+    {"aufsammeln.feder", "Sprungfeder", "Sprunglauf", AssetKind::Pickup, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
 };
 
 fs::path pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -299,7 +309,7 @@ MapPlaces Scene::places(const Terrain& terrain) const {
         if (!def) continue;
         const WorldPlacement p = placement(e, terrain);
         if (def->kind == AssetKind::Nexus && !out.nexus) out.nexus = p.position;
-        else if (def->kind == AssetKind::Spawn) out.spawns.push_back({p.position.x, p.position.z, p.yaw});
+        else if (def->kind == AssetKind::Spawn) out.spawns.push_back({p.position.x, p.position.z, p.yaw, p.position.y});
         else if (def->kind == AssetKind::Village)
             out.villages.push_back({p.position.x, terrain.heightAt(p.position.x, p.position.z), p.position.z});
     }
@@ -356,6 +366,34 @@ std::vector<Piece> Scene::pieces(const Terrain& terrain) const {
     return out;
 }
 
+BoxCollider sceneBlock(const WorldPlacement& p) {
+    BoxCollider box{};
+    box.minX = std::floor(p.position.x / kBlockSize) * kBlockSize;
+    box.maxX = box.minX + kBlockSize;
+    const float middle = std::round(p.position.z / kBlockSize) * kBlockSize; // um die Spielebene herum
+    box.minZ = middle - kBlockDepth * 0.5f;
+    box.maxZ = middle + kBlockDepth * 0.5f;
+    box.bottom = std::round(p.position.y);
+    box.top = box.bottom + kBlockSize;
+    return box;
+}
+
+std::vector<BoxCollider> Scene::blocks(const Terrain& terrain) const {
+    std::vector<BoxCollider> out;
+    for (const SceneEntity& e : entities)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Block)
+            out.push_back(sceneBlock(placement(e, terrain)));
+    return out;
+}
+
+std::vector<ScenePickup> Scene::pickups(const Terrain& terrain) const {
+    std::vector<ScenePickup> out;
+    for (const SceneEntity& e : entities)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Pickup && out.size() < (size_t)kMaxPickups)
+            out.push_back({e.id, def->sub, placement(e, terrain).position});
+    return out;
+}
+
 std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
     std::vector<PlacedEnemy> out;
     for (const SceneEntity& e : entities)
@@ -371,6 +409,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   szene 1
 //   name TEXT
 //   gelaende eigen HALBE_KANTE        (Höhen in hoehen.bin)   bzw.   gelaende seed SEED B T S F W W
+//   gelaende eigen HALBE_KANTE eben H (ohne hoehen.bin: überall Höhe H – für von Hand geschriebene bzw. erzeugte Szenen)
 //   seed SEED                         (eigene Karte: Baummodelle, Gras)
 //   zeit STUNDEN
 //   objekt ID ELTERN ASSET X Y Z GIER GROESSE VARIANTE NAME...
@@ -453,7 +492,8 @@ std::optional<Scene> Scene::load(const fs::path& dir, std::string& error) {
 std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t> heights, std::string& error) {
     std::istringstream in{std::string(text)};
     Scene s;
-    float halfSize = -1;
+    float halfSize = -1, flatHeight = 0;
+    bool flat = false; // "eben": die Karte kommt ohne Höhendaten aus
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -468,6 +508,10 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             if (mode == "eigen") {
                 s.terrainMode = TerrainMode::Custom;
                 ls >> halfSize;
+                if (std::string word; ls >> word && word == "eben") {
+                    flat = true;
+                    ls >> flatHeight;
+                }
             } else {
                 s.terrainMode = TerrainMode::Seed;
                 int v[6] = {2, 0, 0, 0, 1, 0};
@@ -503,13 +547,13 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
     }
     if (s.terrainMode == TerrainMode::Custom) {
         s.grid = std::make_shared<HeightGrid>();
-        s.grid->reset(halfSize > 0 ? halfSize : 256.0f, 0.0f);
+        s.grid->reset(halfSize > 0 ? halfSize : 256.0f, flat && std::isfinite(flatHeight) ? flatHeight : 0.0f);
         const size_t bytes = s.grid->heights.size() * sizeof(float);
-        if (heights.size() < bytes) {
+        if (heights.size() < bytes && !flat) {
             error = "hoehen.bin fehlt oder ist zu kurz (passt nicht zur Kartengröße)";
             return std::nullopt;
         }
-        std::memcpy(s.grid->heights.data(), heights.data(), bytes);
+        if (heights.size() >= bytes) std::memcpy(s.grid->heights.data(), heights.data(), bytes);
         for (float& h : s.grid->heights) // kaputte Datei bzw. Übertragung: keine NaN ins Gelände
             if (!std::isfinite(h)) h = 0.0f;
     }
@@ -523,8 +567,19 @@ std::vector<std::string> listScenes() {
     std::error_code ec;
     for (const fs::directory_entry& d : fs::directory_iterator(scenesDir(), ec))
         if (d.is_directory() && fs::exists(d.path() / "szene.txt")) names.push_back(utf8Of(d.path().filename()));
+    if (std::find(names.begin(), names.end(), kBuiltinSideLevelName) == names.end())
+        names.emplace_back(kBuiltinSideLevelName); // eingebautes Beispiel
     std::sort(names.begin(), names.end());
     return names;
+}
+
+std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error) {
+    std::error_code ec;
+    if (name == kBuiltinSideLevelName && !fs::exists(sceneDirFor(name) / "szene.txt", ec)) {
+        // ohne die Null am Ende; eine ebene Karte braucht keine Höhendaten
+        return Scene::parse({(const char*)kBuiltinSideLevel, sizeof(kBuiltinSideLevel) - 1}, {}, error);
+    }
+    return Scene::load(sceneDirFor(name), error);
 }
 
 fs::path sceneDirFor(std::string_view name) {
