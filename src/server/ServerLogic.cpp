@@ -230,7 +230,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         monstersToSpawn_ = (int)std::clamp(in[1], 0.0, 250.0);
         nextSpawnAt_ = now + 1.0;
         waveActive_ = monstersToSpawn_ > 0;
-        defense_.enemiesLeft = (uint8_t)std::min(monstersToSpawn_ + (int)monsters_.size(), 255);
+        defense_.enemiesLeft = (uint8_t)std::min(monstersToSpawn_ + waveMonsters(), 255);
         defenseDirty_ = true;
         serverLog("Runde {} von {}: {} {} ziehen aus dem Dorf bei ({:.0f}, {:.0f}) zum Nexus (Leben {}, Schaden {})",
                   defense_.round, defense_.rounds, monstersToSpawn_, monsterDefs_[wave_.kind].name, defense_.villageX,
@@ -255,15 +255,20 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         defenseDirty_ = true;
         break;
     }
-    case LogicFn::RemoveAllEnemies:
-        monsters_.clear();
+    case LogicFn::RemoveAllEnemies: // die Wachen der Karte bleiben stehen
+        std::erase_if(monsters_, [](const Monster& m) { return !m.guard; });
         monstersToSpawn_ = 0;
         waveActive_ = false;
         defense_.enemiesLeft = 0;
         defenseDirty_ = true;
         break;
-    case LogicFn::EnemyCount:
-        out[0] = (double)std::ranges::count_if(monsters_, [](const Monster& m) { return m.life.alive(); }) + monstersToSpawn_;
+    case LogicFn::EnemyCount: out[0] = waveMonsters() + monstersToSpawn_; break;
+    case LogicFn::GuardCount: out[0] = guardCount(); break;
+    case LogicFn::ResetGuards:
+        guardsDefeated_.clear();
+        placeGuards();
+        defenseDirty_ = true;
+        defenseSave_ = true;
         break;
     case LogicFn::EnemyPlace:
         for (const Monster& m : monsters_)

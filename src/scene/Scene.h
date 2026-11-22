@@ -44,8 +44,10 @@ struct MapPlaces;
 // Was ein Objekt ist (bestimmt, wie es gezeichnet und im Spiel benutzt wird)
 // Resource: Sammelstelle (rules/Resources.h, sub = ResourceKind); Piece: Bauteil (rules/Building.h, sub = PieceKind,
 // rastet im Raster kGridSize ein wie beim Bauen im Spiel); Village: Gegnerdorf der Verteidigung (von dort ziehen die
-// Gegner einer Runde los – im Spiel steht das Dorf nur während des Angriffs)
-enum class AssetKind : uint8_t { Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village };
+// Gegner einer Runde los – im Spiel steht das Dorf nur während des Angriffs); Enemy: Gegner aus einer Vorlage des
+// Projekts (logic/Project.h, SceneEntity::templateName) – in der Partie stellt ihn der Server als Wache an diesen
+// Platz (rules/Defense.h)
+enum class AssetKind : uint8_t { Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village, Enemy };
 
 // Eintrag im Asset-Browser
 struct AssetDef {
@@ -72,6 +74,17 @@ struct SceneEntity {
     float       yaw = 0;    // Grad um die Hochachse, relativ zum Elternobjekt
     float       scale = 1;
     float       variant = 0.5f; // 0..1: Wuchs eines Baums innerhalb seiner Art, Farbe eines Lichts ...
+    // AssetKind::Enemy: Name der Vorlage im Projekt (leer bzw. unbekannt = die erste). Die Szene nennt nur den Namen –
+    // Werte und Aussehen kommen aus dem Projekt, das die Szene als Karte benutzt
+    std::string templateName;
+};
+
+// Ein auf die Karte gesetzter Gegner (Wache), Lage in der Welt
+struct PlacedEnemy {
+    uint32_t    entity = 0;   // Nummer des Objekts in der Szene (daran merkt sich der Spielstand die Besiegten)
+    std::string templateName;
+    Vec3        position;
+    float       yaw = 0;      // Bogenmaß, Blickrichtung an seinem Platz
 };
 
 // Lage eines Objekts in der Welt (Elternobjekte eingerechnet)
@@ -133,6 +146,7 @@ public:
     MapPlaces                 places(const class Terrain& terrain) const;
     std::vector<ResourceNode> resources(const class Terrain& terrain) const; // gesetzte Sammelstellen
     std::vector<Piece>        pieces(const class Terrain& terrain) const;    // Bauteile zu Beginn (ohne Nummern)
+    std::vector<PlacedEnemy>  enemies(const class Terrain& terrain) const;   // gesetzte Gegner (Wachen)
 
     // Laden/Speichern im Szenenordner; Fehlertext bei Misserfolg
     bool save(const std::filesystem::path& dir, std::string& error) const;

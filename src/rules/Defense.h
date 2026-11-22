@@ -145,6 +145,17 @@ struct MonsterDef {
 // steht beim Ausholen fest. Server (Treffer) und Modell (Animation) nutzen dieselbe Zeit
 constexpr float kMonsterStrikeAt = 0.95f; // s vom Beginn des Ausholens bis zum Treffer
 
+// --- Wachen ---
+// Gegner, die die Karte an einen Platz stellt (scene/Scene.h, AssetKind::Enemy): sie ziehen nicht zum Nexus, sondern
+// bewachen ihren Platz. Kommt ein Spieler näher als die Aufmerksamkeit der Vorlage, greifen sie an und verfolgen ihn,
+// solange er im Umkreis kGuardLeash um ihren Platz bleibt; danach gehen sie zurück und erholen sich dort. Wer sie
+// schlägt, wird doppelt so weit verfolgt (kein gefahrloses Hin und Her an der Grenze). Sie zählen nicht zur Welle
+// (DefenseState::enemiesLeft) und bleiben über die Runden stehen; Besiegte merkt sich der Spielstand (defense.txt),
+// eine neue Partie stellt alle wieder auf
+constexpr int   kMaxGuards = 30;              // höchstens so viele je Karte (Platz für die Welle: kMaxMonsters)
+constexpr float kGuardLeash = 30.0f;          // m um ihren Platz
+constexpr float kGuardRegenPerSecond = 0.1f;  // zurück am Platz: Anteil des vollen Lebens je s
+
 // Was jeder Client von einem Gegner weiß (MonstersMsg)
 struct MonsterView {
     uint16_t    id = 0;

@@ -409,7 +409,7 @@ uint32_t Editor::pickEntity() const {
     return best;
 }
 
-void Editor::placeAsset(const std::string& key, const Vec3& ground) {
+void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName) {
     // In die Gruppe des Gewählten setzen, wenn eine Gruppe gewählt ist
     uint32_t parent = 0;
     if (const SceneEntity* sel = scene_->find(selected_))
@@ -424,6 +424,11 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground) {
     }
     selected_ = id;
     const AssetDef* def = findAsset(key);
+    if (def && def->kind == AssetKind::Enemy) { // Gegner: heißt wie seine Vorlage, schaut zur Kartenmitte
+        e->templateName = templateName.empty() && !project_.templates.empty() ? project_.templates.front().name : templateName;
+        if (!e->templateName.empty()) e->name = e->templateName;
+        if (std::hypot(ground.x, ground.z) > 1.0f) e->yaw = std::atan2(-ground.x, ground.z) * 180.0f / kPi;
+    }
     markChanged(def && def->kind == AssetKind::Tree);
 }
 
@@ -581,7 +586,7 @@ void Editor::updateViewport(float dt) {
         if (!placing_.empty()) {
             // Setzen: danach ist das neue Objekt gewählt (mit Gizmo) und die Maus wählt wieder aus;
             // Shift hält das Asset für weitere
-            if (groundUnderCursor(ground)) placeAsset(placing_, ground);
+            if (groundUnderCursor(ground)) placeAsset(placing_, ground, placingTemplate_);
             if (!in.isKeyHeld(VK_SHIFT)) placing_.clear();
         } else if (gizmoHot_ != Handle::None) {
             beginGizmoDrag(gizmoHot_);
@@ -604,6 +609,12 @@ void Editor::buildSceneMeshes() {
     // Dieselben Objekte wie im Spiel (game/SceneObjects); hier jedes Frame neu, weil sie sich beim Bearbeiten ändern
     appendSceneStatic(*scene_, terrain, renderer_, meshes_);
     appendSceneDynamic(*scene_, terrain, renderer_, time_, {}, meshes_, models_, lights_, particles_);
+    // Gesetzte Gegner mit dem Aussehen ihrer Vorlage (im Spiel stellt sie der Server als Wachen auf)
+    std::vector<MonsterDef> enemyDefs;
+    if (std::ranges::any_of(scene_->entities, [](const SceneEntity& e) { return e.asset == "gegner"; })) {
+        enemyDefs = sceneEnemyDefs();
+        appendSceneEnemies(*scene_, terrain, enemyDefs, (float)time_, camera_.position, meshes_, models_);
+    }
     // Spawnpunkte sieht nur der Editor: Ring, Pfahl, Blickrichtung
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
@@ -624,6 +635,11 @@ void Editor::buildSceneMeshes() {
         entityBounds(findAsset(sel->asset), p, sel->variant, c, r);
         // Ring auf dem Boden unter dem Objekt (auch wenn es in der Luft hängt); die Richtung zeigt das Gizmo "Drehen"
         groundCircle(meshes_, terrain, p.position, r, glow(0xE8BE6A));
+        if (sel->asset == "gegner") { // Wache: rot die Aufmerksamkeit (ab da greift sie an), außen der Umkreis, in
+                                      // dem sie Spieler verfolgt
+            groundCircle(meshes_, terrain, p.position, sceneEnemyDef(*sel, enemyDefs).aggroRange, glow(0xE0483A));
+            groundCircle(meshes_, terrain, p.position, kGuardLeash, glow(0x8C7A62));
+        }
         if (p.position.y > terrain.heightAt(p.position.x, p.position.z) + 0.3f) // Lot vom Objekt zum Boden
             line(meshes_, {p.position.x, terrain.heightAt(p.position.x, p.position.z), p.position.z}, p.position,
                  glow(0x8C7A62), 0.02f);
@@ -847,6 +863,27 @@ void Editor::drawInspector() {
         changed_ = true;
     }
     y += rowH + gap;
+    const bool enemy = def && def->kind == AssetKind::Enemy;
+    if (enemy) { // Vorlage des Projekts: Werte und Aussehen kommen von dort (Bereich "Vorlagen")
+        std::vector<std::string> names;
+        for (const AssetTemplate& t : project_.templates)
+            if (t.base == "gegner") names.push_back(t.name);
+        const auto it = std::find(names.begin(), names.end(), e->templateName);
+        const int at = it == names.end() ? -1 : (int)(it - names.begin());
+        const std::string shown = at >= 0 ? e->templateName : e->templateName.empty() ? "(erste)" : e->templateName + " ?";
+        const int step = ui_.choice("Vorlage", shown, x, y, w, rowH, std::max(at, 0), std::max(1, (int)names.size()));
+        if (step != 0 && !names.empty()) {
+            const std::string before = e->templateName;
+            e->templateName = names[(size_t)std::clamp(std::max(at, 0) + (at < 0 ? 0 : step), 0, (int)names.size() - 1)];
+            if (e->name == before || e->name == "Gegner") e->name = e->templateName; // solange er nicht eigens benannt ist
+            changed_ = true;
+        }
+        y += rowH + gap;
+        if (at < 0 && !e->templateName.empty()) {
+            overlay_.text(x, y, "Fehlt im Projekt: es gilt die erste.", UiColor::kError, S * 0.9f);
+            y += 20 * S;
+        }
+    }
 
     // Elternobjekt: alle, die nicht es selbst oder ein Kind davon sind
     std::vector<uint32_t> parents{0};
@@ -885,13 +922,15 @@ void Editor::drawInspector() {
     y += 40 * S + gap;
     // Größe: Zahlenfeld ohne Obergrenze, darunter ein Regler für den üblichen Bereich bis 3 (steht bei größeren
     // Werten am Ende und ändert sie erst, wenn man ihn zieht)
-    if (numberField("Größe", e->scale, x, y, w, rowH)) {
-        e->scale = std::max(e->scale, kMinScale);
-        moved = true;
+    if (!enemy) { // die Größe eines Gegners bestimmt seine Vorlage
+        if (numberField("Größe", e->scale, x, y, w, rowH)) {
+            e->scale = std::max(e->scale, kMinScale);
+            moved = true;
+        }
+        y += rowH + 2 * S;
+        if (ui_.slider("", e->scale, 0.1f, 3.0f, "", x, y, w, 20 * S, 0.05f)) moved = true;
+        y += 20 * S + gap;
     }
-    y += rowH + 2 * S;
-    if (ui_.slider("", e->scale, 0.1f, 3.0f, "", x, y, w, 20 * S, 0.05f)) moved = true;
-    y += 20 * S + gap;
     if (tree || (def && def->kind == AssetKind::Light)) {
         if (ui_.slider(tree ? "Wuchs" : "Flackern", e->variant, 0.0f, 1.0f, std::format("{:.2f}", e->variant), x, y, w,
                        40 * S, 0.01f))
@@ -921,6 +960,16 @@ void Editor::drawInspector() {
     } else if (ui_.button("Hinsehen (F)", x + half + gap, y, half, rowH)) {
         focusSelected();
     }
+    if (enemy) {
+        y += rowH + 2 * gap;
+        const char* help[] = {"Wache: bleibt an diesem Platz und", "greift an, wer in den roten Kreis",
+                              "kommt; verfolgt bis zum äußeren.", "Im Spiel: Szene als Karte eines",
+                              "Projekts (Bereich Logik, F5)."};
+        for (const char* line : help) {
+            overlay_.text(x, y, line, UiColor::kTextDim, S * 0.9f);
+            y += 18 * S;
+        }
+    }
 }
 
 void Editor::drawAssets() {
@@ -947,28 +996,53 @@ void Editor::drawAssets() {
     const float gridTop = y0 + tabH + 12 * S, gridBottom = y0 + h0 - 6 * S, gap = 6 * S;
     const float cardH = std::min(gridBottom - gridTop, 128 * S), cardW = std::max(104 * S, cardH - 18 * S);
     const int perRow = std::max(1, (int)((w0 - 2 * kPad * S + gap) / (cardW + gap)));
-    int count = 0;
-    for (const AssetDef& a : assetCatalog()) count += assetCategory_ == a.category;
+    // Karten der Kategorie: je Asset eine; für "Gegner" je Gegner-Vorlage des Projekts eine
+    struct Card {
+        const AssetDef*      def;
+        const AssetTemplate* tmpl; // Gegner: seine Vorlage
+    };
+    std::vector<Card> cards;
+    for (const AssetDef& a : assetCatalog()) {
+        if (assetCategory_ != a.category) continue;
+        if (a.kind != AssetKind::Enemy) {
+            cards.push_back({&a, nullptr});
+            continue;
+        }
+        for (const AssetTemplate& t : project_.templates)
+            if (t.base == "gegner") cards.push_back({&a, &t});
+    }
+    const int count = (int)cards.size();
     const int rows = (count + perRow - 1) / perRow;
     const Input& in = window_.input();
     const bool overGrid = in.mouseX() >= x0 && in.mouseX() < x0 + w0 && in.mouseY() >= gridTop && in.mouseY() < gridBottom;
     if (overGrid && in.wheel() != 0) assetScroll_ -= in.wheel() * (cardH + gap);
     assetScroll_ = std::clamp(assetScroll_, 0.0f, std::max(0.0f, (float)rows * (cardH + gap) - gap - (gridBottom - gridTop)));
     int slot = 0;
-    for (const AssetDef& a : assetCatalog()) {
-        if (assetCategory_ != a.category) continue;
+    for (const Card& card : cards) {
+        const AssetDef& a = *card.def;
         const int col = slot % perRow, row = slot / perRow;
         ++slot;
         x = x0 + kPad * S + (float)col * (cardW + gap);
         const float cardY = gridTop + (float)row * (cardH + gap) - assetScroll_;
         if (cardY < gridTop - 1 || cardY + cardH > gridBottom + 1) continue; // nur ganze Karten
-        const bool armed = placing_ == a.key;
+        const bool armed = placing_ == a.key && (!card.tmpl || placingTemplate_ == card.tmpl->name);
         if (ui_.card(x, cardY, cardW, cardH, armed)) {
             placing_ = armed ? std::string() : std::string(a.key);
+            placingTemplate_ = card.tmpl ? card.tmpl->name : std::string();
             tool_ = Tool::Select;
         }
         const size_t index = (size_t)(&a - assetCatalog().data());
-        if (index < hasThumb_.size() && hasThumb_[index]) {
+        if (card.tmpl) {
+            // Gegner-Vorlage: gezeichnetes Sinnbild in ihren Farben (folgt sofort jeder Änderung an der Vorlage),
+            // bei eigenem Modell steht dessen Datei darüber
+            const MonsterDef look = Project::monsterDefsOf({card.tmpl, 1}).front();
+            const float pic = std::min(cardW - 8 * S, cardH - 26 * S);
+            drawTemplateIcon(x + (cardW - pic) * 0.5f, cardY + 4 * S, pic, look.style);
+            if (!look.style.model.empty())
+                overlay_.textCentered(x + cardW * 0.5f, cardY + 5 * S, look.style.model, UiColor::kTextDim, S * 0.8f);
+            overlay_.textCentered(x + cardW * 0.5f, cardY + cardH - 20 * S, card.tmpl->name,
+                                  armed ? UiColor::kAccent : UiColor::kText, S, true, FontStyle::Bold);
+        } else if (index < hasThumb_.size() && hasThumb_[index]) {
             // Vorschaubild oben, Name darunter
             const float pic = std::min(cardW - 8 * S, cardH - 26 * S);
             const int perRow = (int)HudRenderer::kImageAtlasSize / kThumbSize;
@@ -984,6 +1058,46 @@ void Editor::drawAssets() {
         }
         if (armed) overlay_.outline(x, cardY, cardW, cardH, std::max(2.0f, 2 * S), UiColor::kAccent);
     }
+}
+
+// Sinnbild einer Gegner-Vorlage aus Rechtecken: Rumpf, Kopf, Arme und Beine in der Körperfarbe, Bewuchs auf Kopf und
+// Schultern, zwei Augen, Geweih nach seiner Größe. Breite und Größe der Vorlage formen es mit. Ein eigenes Modell
+// (Datei) lässt sich so nicht zeigen – dann ein grauer Klotz
+void Editor::drawTemplateIcon(float x, float y, float size, const MonsterStyle& style) {
+    auto rgba = [](uint32_t rgb) { return (rgb << 8) | 0xFFu; };
+    const bool file = !style.model.empty();
+    const uint32_t body = rgba(file ? 0x5A5A60 : style.body), growth = rgba(file ? 0x6E6E76 : style.growth),
+                   eyes = rgba(file ? 0xC9C2B0 : style.eyes);
+    const float k = size * (0.70f + 0.15f * std::clamp(style.scale, 0.4f, 2.0f)); // Höhe der Figur
+    const float wide = file ? 1.2f : std::clamp(style.width, 0.6f, 1.8f);
+    const float cx = x + size * 0.5f, foot = y + size * 0.97f;
+    auto box = [&](float left, float top, float w, float h, uint32_t color) { // Maße in Anteilen der Figurhöhe
+        overlay_.rect(cx + left * k, foot - top * k, w * k, h * k, color);
+    };
+    const float torso = 0.34f * wide, head = 0.24f;
+    box(-0.15f * wide, 0.16f, 0.11f * wide, 0.16f, body);          // Beine
+    box(0.04f * wide, 0.16f, 0.11f * wide, 0.16f, body);
+    box(-torso * 0.5f, 0.58f, torso, 0.44f, body);                 // Rumpf
+    box(-torso * 0.5f - 0.09f, 0.56f, 0.08f, 0.36f, body);         // Arme
+    box(torso * 0.5f + 0.01f, 0.56f, 0.08f, 0.36f, body);
+    box(-head * 0.5f, 0.80f, head, 0.22f, body);                   // Kopf
+    box(-torso * 0.5f - 0.10f, 0.62f, torso + 0.20f, 0.07f, growth); // Bewuchs: Schultern, Scheitel
+    box(-head * 0.5f - 0.02f, 0.84f, head + 0.04f, 0.06f, growth);
+    box(-0.075f, 0.72f, 0.045f, 0.045f, eyes);
+    box(0.03f, 0.72f, 0.045f, 0.045f, eyes);
+    if (!file && style.antlers > 0.05f) {
+        const float reach = 0.10f * std::clamp(style.antlers, 0.0f, 2.0f);
+        box(-head * 0.5f - 0.01f, 0.84f + reach, 0.03f, reach, body);
+        box(head * 0.5f - 0.02f, 0.84f + reach, 0.03f, reach, body);
+        box(-head * 0.5f - 0.01f - reach * 0.6f, 0.84f + reach, reach * 0.6f, 0.03f, body);
+        box(head * 0.5f + 0.01f, 0.84f + reach, reach * 0.6f, 0.03f, body);
+    }
+}
+
+std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
+    std::vector<MonsterDef> defs = project_.monsterDefs();
+    for (MonsterDef& def : defs) def.style.modelIndex = def.style.model.empty() ? -1 : projectModelIndex(def.style.model);
+    return defs;
 }
 
 void Editor::drawStartPage() {
@@ -1187,6 +1301,7 @@ void Editor::drawThumbnailProgress() {
 // ---------------------------------------------------------------------------------------------------------------------
 // Testskript (--skript): Schritte mit ";" getrennt, einer alle 3 Frames:
 //   setze ASSET X Z          Asset auf den Boden bei (X, Z) setzen (wird gewählt)
+//   setze gegner X Z VORLAGE Gegner dieser Vorlage des Projekts (ohne Namen: die erste)
 //   formen PINSEL X Z RADIUS SEKUNDEN   Pinsel heben|senken|glaetten|ebnen so lange an (X, Z) halten
 //   eltern ID ELTERN         Objekt ID unter ELTERN hängen (0 = oberste Ebene)
 //   drehe ID GRAD, groesse ID FAKTOR, waehle ID, speichern, oeffnen NAME
@@ -1213,6 +1328,11 @@ void Editor::runScript(int frame) {
         clampPanels();
         return;
     }
+    if (cmd == "kategorie") { // kategorie NAME: Reiter des Asset-Browsers (z. B. Vorlagen)
+        std::getline(in >> std::ws, assetCategory_);
+        assetScroll_ = 0;
+        return;
+    }
     if (!scene_) return;
     if (cmd == "gizmo") { // gizmo verschieben|drehen|skalieren
         std::string mode;
@@ -1225,8 +1345,10 @@ void Editor::runScript(int frame) {
         std::string asset;
         float x = 0, z = 0;
         in >> asset >> x >> z;
+        std::string templateName; // nur Gegner: Rest der Zeile (der Name darf Leerzeichen haben)
+        std::getline(in >> std::ws, templateName);
         if (!findAsset(asset)) logInfo("Editor-Skript: unbekanntes Asset {}", asset);
-        else placeAsset(asset, {x, world_->terrain().heightAt(x, z), z});
+        else placeAsset(asset, {x, world_->terrain().heightAt(x, z), z}, templateName);
     } else if (cmd == "formen" && scene_->grid) {
         std::string brush;
         float x = 0, z = 0, seconds = 1;
@@ -1379,7 +1501,10 @@ int Editor::run(const EditorOptions& options) {
                 ++thumbAsset_;
                 thumbFrame_ = 0;
             }
-            while (thumbAsset_ < count && assetCatalog()[(size_t)thumbAsset_].kind == AssetKind::Group) ++thumbAsset_;
+            // Gruppen sind unsichtbar; Gegner zeigt der Asset-Browser je Vorlage als Sinnbild (drawTemplateIcon)
+            while (thumbAsset_ < count && (assetCatalog()[(size_t)thumbAsset_].kind == AssetKind::Group ||
+                                           assetCatalog()[(size_t)thumbAsset_].kind == AssetKind::Enemy))
+                ++thumbAsset_;
             if (thumbAsset_ >= count) {
                 thumbAsset_ = -1;
                 startup();
@@ -1474,8 +1599,9 @@ int Editor::run(const EditorOptions& options) {
             for (uint32_t id : scene_->treeOrder()) {
                 const SceneEntity* e = scene_->find(id);
                 const WorldPlacement p = scene_->placement(*e, world_->terrain());
-                logInfo("  {}{} [{}] #{} bei ({:.1f}, {:.1f}, {:.1f})", std::string((size_t)scene_->depth(id) * 2, ' '),
-                        e->name, e->asset, e->id, p.position.x, p.position.y, p.position.z);
+                logInfo("  {}{} [{}{}] #{} bei ({:.1f}, {:.1f}, {:.1f})", std::string((size_t)scene_->depth(id) * 2, ' '),
+                        e->name, e->asset, e->templateName.empty() ? std::string() : " " + e->templateName, e->id,
+                        p.position.x, p.position.y, p.position.z);
             }
         }
     }

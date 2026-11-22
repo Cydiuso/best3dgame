@@ -245,6 +245,11 @@ Oben links wechselt man zwischen den Bereichen:
   Szene als **Karte des Projekts**: Die Partie spielt dann dort statt im Tal aus dem Seed – mit dem Gelände, den Bäumen,
   Sammelstellen und Bauteilen wie gesetzt. Der *Nexus* steht, wo man ihn hinstellt, Spieler starten an den
   *Spawnpunkten*, und die Gegner ziehen aus den gesetzten *Gegnerdörfern* los (Runde 1 aus dem ersten, dann reihum).
+  Im Asset-Browser stehen unter **Vorlagen** die Gegner des Projekts: anklicken und in die Szene setzen. So ein Gegner
+  ist eine **Wache** – er zieht nicht zum Nexus, sondern bleibt an seinem Platz, greift an, wer ihm zu nahe kommt
+  (roter Kreis = "Aufmerksamkeit" der Vorlage), verfolgt bis 30 m um seinen Platz und geht dann zurück und erholt sich.
+  Wachen zählen nicht zur Welle, bleiben über die Runden stehen und sind nach einer Niederlage erst in der nächsten
+  Partie wieder da (oder früher über den Knoten "Wachen neu aufstellen"). Höchstens 30 je Karte.
 
 **Speichern** legt das Projekt unter `projekte/NAME` im Benutzerordner ab, **Spielen (F5)** startet eine Testwelt damit.
 Beim Anlegen einer Welt im Modus Verteidigung wählt man das **Projekt** (bzw. `--projekt NAME`); der mitgelieferte

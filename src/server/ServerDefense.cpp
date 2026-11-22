@@ -306,6 +306,18 @@ void Server::loadDefense() {
     nexusMoved_ = record.nexusMoved;
     buildingsChanged(); // braucht den Nexus (Wegfindung)
     if (!pieces_.empty() && !buildingsSave_) serverLog("Verteidigung: {} Bauteile geladen", pieces_.size());
+    // Wachen: Gegner, die die Karte an feste Plätze stellt – alle bis auf die schon besiegten
+    mapGuards_ = scene_ ? scene_->enemies(world_.terrain()) : std::vector<PlacedEnemy>{};
+    if (mapGuards_.size() > (size_t)kMaxGuards) {
+        serverLog("Verteidigung: die Karte stellt {} Gegner auf - es gelten die ersten {}", mapGuards_.size(), kMaxGuards);
+        mapGuards_.resize((size_t)kMaxGuards);
+    }
+    for (const PlacedEnemy& e : mapGuards_) // einmal melden (aufgestellt wird bei jeder neuen Partie)
+        if (!e.templateName.empty() && project_.templateIndex(e.templateName) < 0)
+            serverLog("Karte: Gegner #{} nennt die Vorlage \"{}\", die es im Projekt nicht gibt - es gilt \"{}\"",
+                      e.entity, e.templateName, monsterDefs_.front().name);
+    guardsDefeated_ = std::set<uint32_t>(record.guardsDefeated.begin(), record.guardsDefeated.end());
+    placeGuards();
     if (!record.exists) {
         // Neue Welt: die Regel "Neue Partie beginnt" setzt Startwerte und erste Phase
         logic_.resetVariables();
@@ -360,6 +372,7 @@ void Server::saveDefense() {
     for (const LogicProgram::Variable& v : logic_.program().variables)
         if (v.saved) record.variables.emplace_back(v.name, logic_.value(v));
     for (const auto& [key, bed] : beds_) record.beds.push_back({key, bed.x, bed.z, bed.yaw});
+    record.guardsDefeated.assign(guardsDefeated_.begin(), guardsDefeated_.end());
     std::string error;
     if (!store_.saveDefense(record, error)) serverLog("FEHLER beim Speichern der Verteidigung: {}", error);
     if (!store_.saveResources(resourceField_.takenNodes(nowSeconds()), resources_.size(), error))
@@ -370,6 +383,8 @@ void Server::saveDefense() {
 void Server::resetDefense(double now) {
     // Alles auf Anfang; die Regel "Neue Partie beginnt" des Projekts setzt Startwerte und erste Phase
     monsters_.clear();
+    guardsDefeated_.clear(); // die Wachen der Karte stehen wieder alle
+    placeGuards();
     monstersToSpawn_ = 0;
     waveActive_ = false;
     defense_.enemiesLeft = 0;
@@ -402,11 +417,8 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
         skipPhase(now);
     } else if (what == 2 && defense_.phase == DefensePhase::Attack) { // alle Gegner besiegen
         serverLog("{} besiegt alle Gegner (Debug)", client.name);
-        for (Monster& m : monsters_)
-            if (m.life.alive()) {
-                m.life.health = 0;
-                m.removeAt = now + kCorpseSeconds;
-            }
+        for (Monster& m : monsters_) // die der Welle; Wachen der Karte bleiben stehen
+            if (m.life.alive() && !m.guard) defeatMonster(m, now);
         monstersToSpawn_ = 0;
     } else if (what == 3) {
         serverLog("{} beginnt die Partie neu (Debug)", client.name);
@@ -432,7 +444,7 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
         defense_.villageX = defense_.nexusX + std::sin(a) * 40.0f;
         defense_.villageZ = defense_.nexusZ - std::cos(a) * 40.0f;
         for (Monster& m : monsters_)
-            m.state = spawnPlayerState(world_, defense_.villageX, defense_.villageZ, m.state.yaw);
+            if (!m.guard) m.state = spawnPlayerState(world_, defense_.villageX, defense_.villageZ, m.state.yaw);
         defenseDirty_ = true;
         serverLog("{} holt die Gegner heran (Debug)", client.name);
     } else if (what == 8 && defense_.phase == DefensePhase::Attack) { // zehn Gegner sofort, 40 m vor dem Nexus (Tests)
@@ -480,6 +492,76 @@ void Server::spawnMonsterAt(float x, float z, double now) {
     (void)now;
 }
 
+void Server::placeGuards() {
+    std::erase_if(monsters_, [](const Monster& m) { return m.guard; });
+    const float hard = difficultyFactor(world_.settings()); // wie bei den Wellen: Leben und Schaden nach Schwierigkeit
+    int placed = 0;
+    for (const PlacedEnemy& e : mapGuards_) {
+        if (guardsDefeated_.contains(e.entity)) continue;
+        // Vorlage mit seinem Namen; ohne Namen oder unbekannt (loadDefense meldet es): die erste
+        const WaveValues values = templateWave(std::max(0, project_.templateIndex(e.templateName)));
+        Vec3 p{e.position.x, 0, e.position.z};
+        world_.resolveCollision(p, 0.6f);
+        Monster m;
+        m.id = nextMonsterId_++;
+        if (nextMonsterId_ == 0) nextMonsterId_ = 1;
+        m.kind = (MonsterKind)values.kind;
+        m.state = spawnPlayerState(world_, p.x, p.z, e.yaw);
+        m.maxHealth = std::max(1, (int)std::lround((float)values.health * hard));
+        m.life.health = m.maxHealth;
+        m.damage = (int)std::lround((float)values.damage * hard);
+        m.nexusDamage = values.nexusDamage;
+        m.speed = values.speed;
+        m.brain.lastFeet = m.state.feet;
+        m.guard = true;
+        m.entity = e.entity;
+        m.home = m.state.feet;
+        m.homeYaw = e.yaw;
+        monsters_.push_back(m);
+        ++placed;
+    }
+    if (!mapGuards_.empty())
+        serverLog("Verteidigung: {} Wachen aus der Karte aufgestellt ({} besiegt)", placed, mapGuards_.size() - (size_t)placed);
+}
+
+// Wache an ihrem Platz und niemand in der Nähe: nichts zu simulieren (keine Bewegung, keine Kollision) – sie dreht
+// sich in ihre Blickrichtung und erholt sich. So kosten Wachen fern der Spieler nur den Abstandsvergleich
+void Server::restGuard(Monster& m) {
+    const float turn = std::remainder(m.homeYaw - m.state.yaw, 2.0f * kPi), step = 3.0f * kTickDt;
+    m.state.yaw = std::remainder(m.state.yaw + std::clamp(turn, -step, step), 2.0f * kPi);
+    m.state.velForward = m.state.velRight = 0;
+    // die letzten Zentimeter gleitet sie genau auf ihren Platz (sonst stünde sie nach jedem Kampf etwas daneben)
+    m.state.feet.x += (m.home.x - m.state.feet.x) * std::min(1.0f, 2.0f * kTickDt);
+    m.state.feet.z += (m.home.z - m.state.feet.z) * std::min(1.0f, 2.0f * kTickDt);
+    m.state.feet.y = world_.terrain().heightAt(m.state.feet.x, m.state.feet.z);
+    m.moving = false;
+    m.stuckFor = 0;
+    m.progressRef = 1e9f;
+    m.brain.lastFeet = m.state.feet;
+    m.brain.swingCooldown = std::max(0.0f, m.brain.swingCooldown - kTickDt);
+    if (m.life.health >= m.maxHealth) return;
+    m.life.regen += kGuardRegenPerSecond * (float)m.maxHealth * kTickDt;
+    const int whole = (int)m.life.regen;
+    m.life.regen -= (float)whole;
+    m.life.health = std::min(m.maxHealth, m.life.health + whole);
+}
+
+void Server::defeatMonster(Monster& m, double now) {
+    m.life.health = 0;
+    m.removeAt = now + kCorpseSeconds;
+    if (!m.guard) return;
+    guardsDefeated_.insert(m.entity); // bleibt besiegt, bis eine neue Partie beginnt (bzw. die Logik sie neu aufstellt)
+    defenseSave_ = true;
+}
+
+int Server::waveMonsters() const {
+    return (int)std::ranges::count_if(monsters_, [](const Monster& m) { return m.life.alive() && !m.guard; });
+}
+
+int Server::guardCount() const {
+    return (int)std::ranges::count_if(monsters_, [](const Monster& m) { return m.life.alive() && m.guard; });
+}
+
 void Server::handleHitMonster(Client& client, int id, double now) {
     if (client.life.health <= 0 || defense_.phase == DefensePhase::Won || defense_.phase == DefensePhase::Lost) return;
     auto it = std::ranges::find_if(monsters_, [&](const Monster& m) { return m.id == id; });
@@ -493,9 +575,10 @@ void Server::handleHitMonster(Client& client, int id, double now) {
     const int damage = damageAfterArmor(attackDamage(client.inventory.equipment()), 0);
     m.life.health = std::max(0, m.life.health - damage);
     m.life.lastAttacker = (uint8_t)(&client - clients_.data());
+    m.life.lastHurtAt = now; // Wachen bemerken und verfolgen ihren Angreifer danach weiter (rules/Defense.h)
     m.knock = knockbackFrom(client.state.feet, m.state.feet);
     if (m.life.alive()) return;
-    m.removeAt = now + kCorpseSeconds;
+    defeatMonster(m, now);
     serverLog("{} hat ein {} besiegt", client.name, defOf(m).name);
     // Belohnung und alles Weitere regelt der Graph (Ereignis "Gegner wurde besiegt")
     fireLogic(LogicEvent::EnemyDefeated, {(double)m.id, (double)(&client - clients_.data()), (double)m.kind});
@@ -550,26 +633,40 @@ void Server::updateMonsters(double now) {
 
     const Vec3 nexus{defense_.nexusX, world_.terrain().heightAt(defense_.nexusX, defense_.nexusZ), defense_.nexusZ};
     std::vector<Vec3> others, crowd;
+    int busy = 0; // Gegner, die in diesem Tick etwas tun (alle außer ruhenden Wachen)
     for (Monster& m : monsters_) {
         if (!m.life.alive()) continue;
         const MonsterDef& def = defOf(m);
-        // Ziele: Spieler in der Nähe (eine Bedrohung), sonst der Nexus
+        // Ziele: Spieler in der Nähe (eine Bedrohung), sonst der Nexus. Wachen: nur wer im Umkreis ihres Platzes
+        // bleibt; wer sie eben geschlagen hat, den bemerken und verfolgen sie doppelt so weit
+        const float keen = m.guard && now - m.life.lastHurtAt < 5.0 ? 2.0f : 1.0f;
         std::vector<NpcTarget> enemies;
         for (size_t i = 0; i < clients_.size(); ++i) {
             const Client& c = clients_[i];
             if (!c.active || c.npc || !c.life.vulnerable(now)) continue;
-            if (length(Vec3{c.state.feet.x - m.state.feet.x, 0, c.state.feet.z - m.state.feet.z}) < def.aggroRange)
-                enemies.push_back({(uint8_t)i, c.state.feet});
+            if (length(Vec3{c.state.feet.x - m.state.feet.x, 0, c.state.feet.z - m.state.feet.z}) >= def.aggroRange * keen)
+                continue;
+            if (m.guard && std::hypot(c.state.feet.x - m.home.x, c.state.feet.z - m.home.z) > kGuardLeash * keen) continue;
+            enemies.push_back({(uint8_t)i, c.state.feet});
         }
+        const float toHome = m.guard ? std::hypot(m.home.x - m.state.feet.x, m.home.z - m.state.feet.z) : 0.0f;
+        if (m.guard && enemies.empty() && m.strikeIn < 0 && toHome < 0.6f && length(m.knock) < 0.1f) {
+            restGuard(m);
+            continue;
+        }
+        ++busy;
         // Ohne Spieler in der Nähe: dem Flussfeld nach (um die Bauten herum bzw. durch die schwächste Stelle). Ein
         // Bauteil, das den nächsten Schritt versperrt, wird angegriffen; ebenso, wer zu lange festhängt
         NpcAction action;
         uint16_t pieceTarget = 0;
         const float toNexus = length(Vec3{nexus.x - m.state.feet.x, 0, nexus.z - m.state.feet.z});
-        const bool atNexus = toNexus <= kNexusRadius + def.reach + 0.9f;
+        const bool atNexus = !m.guard && toNexus <= kNexusRadius + def.reach + 0.9f;
         uint16_t blocker = 0;
         if (!enemies.empty() || atNexus) {
             action = thinkNpc(m.brain, m.state, nexus, enemies, def.swingSeconds, false);
+        } else if (m.guard) { // niemand mehr da: geradewegs zurück an ihren Platz (das Flussfeld führt zum Nexus)
+            float unused = 0;
+            action = steerNpc(m.brain, m.state, m.home, unused);
         } else {
             Vec3 next;
             flow_.steer(m.state.feet, next, blocker);
@@ -617,12 +714,12 @@ void Server::updateMonsters(double now) {
         // Fortschritt zum Ziel: zum Spieler der Abstand, sonst die Wegkosten im Flussfeld (Umwege um Bauten zählen als
         // Fortschritt). Sinkt das 4 s lang nicht um wenigstens 0,5, hängt er fest (an einer Wand entlangrutschen
         // zählt also nicht) – dann greift er oben das nächste Bauteil an
-        float progress = flow_.cost(m.state.feet);
+        float progress = m.guard ? 1e9f : flow_.cost(m.state.feet);
         if (!enemies.empty() || progress >= 1e8f) {
             progress = 1e9f;
             for (const NpcTarget& e : enemies)
                 progress = std::min(progress, length(Vec3{e.feet.x - m.state.feet.x, 0, e.feet.z - m.state.feet.z}));
-            if (enemies.empty()) progress = toNexus;
+            if (enemies.empty()) progress = m.guard ? toHome : toNexus;
         }
         if (atNexus || progress < m.progressRef - 0.5f) {
             m.progressRef = progress;
@@ -656,8 +753,9 @@ void Server::updateMonsters(double now) {
     }
     // Besiegte verschwinden nach der Sterbeanimation
     std::erase_if(monsters_, [&](const Monster& m) { return !m.life.alive() && now >= m.removeAt; });
-    const int left = (int)std::ranges::count_if(monsters_, [](const Monster& m) { return m.life.alive(); }) +
-                     monstersToSpawn_;
+    // Ruhen alle (nur Wachen an ihrem Platz, keiner liegt besiegt da), genügt den Clients ein seltener Stand
+    monstersQuiet_ = busy == 0 && std::ranges::all_of(monsters_, [](const Monster& m) { return m.life.alive(); });
+    const int left = waveMonsters() + monstersToSpawn_; // Wachen zählen nicht zur Welle
     if (left != defense_.enemiesLeft) {
         defense_.enemiesLeft = (uint8_t)std::min(left, 255);
         defenseDirty_ = true;
@@ -727,7 +825,9 @@ void Server::updateDefense(double now) {
     if (resourcesDirty_ || tick_ % kTickRate == kTickRate / 3) sendResources(now);
     if (buildingsDirty_ || tick_ % (2 * kTickRate) == kTickRate / 2) sendBuildings();
     if (defenseDirty_ || tick_ % kDefenseInterval == 0) sendDefense();
-    if (tick_ % kMonsterInterval == 0 && (!monsters_.empty() || monstersShown_)) sendMonsters();
+    // Gegner 20-mal je s; stehen nur ruhende Wachen da, zweimal je s (30 Wachen wären sonst ~8 KB/s je Spieler)
+    const int monsterInterval = monstersQuiet_ && !monsters_.empty() ? kTickRate / 2 : kMonsterInterval;
+    if (tick_ % monsterInterval == 0 && (!monsters_.empty() || monstersShown_)) sendMonsters();
 }
 
 void Server::sendDefense() {

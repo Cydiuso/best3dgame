@@ -562,21 +562,30 @@ DefenseRecord WorldStore::loadDefense() const {
         bed.key = key;
         if (isValidPlayerKey(bed.key) && std::abs(bed.x) < 2000 && std::abs(bed.z) < 2000) d.beds.push_back(bed);
     }
+    // Besiegte Wachen: guardsDefeated=3,17,21 (Objektnummern der Szene)
+    std::istringstream guards(v["guardsDefeated"]);
+    for (std::string word; std::getline(guards, word, ',');) {
+        unsigned id = 0;
+        if (parseNumber(word, id) && id != 0) d.guardsDefeated.push_back(id);
+    }
     return d;
 }
 
 bool WorldStore::saveDefense(const DefenseRecord& d, std::string& error) const {
     std::string variables;
     for (const auto& [name, value] : d.variables) variables += std::format("var.{}={}\n", name, value);
+    std::string guards; // besiegte Wachen der Karte (Zeile fehlt, solange alle stehen)
+    for (uint32_t id : d.guardsDefeated) guards += std::format("{}{}", guards.empty() ? "guardsDefeated=" : ",", id);
+    if (!guards.empty()) guards += "\n";
     return writeFileAtomic(info_.dir / "defense.txt",
                            std::format("# best3dgame Partie: Art der Phase (0 Aufbau, 1 Vorbereitung, 3 gewonnen, 4 verloren) "
                                        "und ihr Name im Projekt mit Dauer (-1 ohne Zeitlimit), Anzeige Runde/Runden, Leben "
                                        "und Lage des Nexus, Variablen der Logik (var.NAME)\n"
                                        "phase={}\nphaseName={}\nphaseSeconds={:.0f}\nround={}\nrounds={}\nnexusHealth={}\n"
-                                       "nexusX={:.2f}\nnexusZ={:.2f}\nnexusMoved={}\nnexusAllowed={}\n{}{}",
+                                       "nexusX={:.2f}\nnexusZ={:.2f}\nnexusMoved={}\nnexusAllowed={}\n{}{}{}",
                                        (int)d.phase, d.phaseName, d.phaseSeconds, d.round, d.rounds, d.nexusHealth,
                                        d.nexusX, d.nexusZ, d.nexusMoved ? 1 : 0, d.nexusAllowed > 0 ? 1 : 0, variables,
-                                       bedLines(d.beds)),
+                                       guards, bedLines(d.beds)),
                            error);
 }
 

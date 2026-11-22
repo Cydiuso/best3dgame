@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -123,6 +124,11 @@ private:
         uint16_t    strikePiece = 0;
         bool        strikeNexus = false;
         bool        missed = false; // letzter Hieb ging ins Leere (Clients: Arm schwingt durch)
+        // Wache (rules/Defense.h): von der Karte an einen Platz gestellt, bewacht ihn statt zum Nexus zu ziehen
+        bool        guard = false;
+        uint32_t    entity = 0;     // ihr Objekt in der Szene (Spielstand: besiegte Wachen)
+        Vec3        home;           // ihr Platz
+        float       homeYaw = 0;    // Bogenmaß, Blick an ihrem Platz
     };
     void finishStrike(Monster& m, double now); // Hieb trifft (oder geht ins Leere)
     const MonsterDef& defOf(const Monster& m) const { // Werte seiner Vorlage
@@ -249,6 +255,11 @@ private:
     void        updateDefense(double now);       // ein Tick: Abstimmung, Phasen, Gegner
     void        updateMonsters(double now);
     void        spawnMonster(double now);
+    void        placeGuards();                   // Wachen der Karte aufstellen (alle bis auf die besiegten)
+    void        restGuard(Monster& m);           // Wache ruht an ihrem Platz (nichts zu simulieren)
+    void        defeatMonster(Monster& m, double now); // besiegt: liegt noch kCorpseSeconds da; Wachen merken
+    int         waveMonsters() const;            // lebende Gegner ohne die Wachen (was zur Welle zählt)
+    int         guardCount() const;              // lebende Wachen
     void        handleVote(Client& client, bool ready);
     void        handleHitMonster(Client& client, int id, double now);
     void        handleDebugDefense(Client& client, int what, double now);
@@ -321,6 +332,9 @@ private:
     double               nextSpawnAt_ = 0;
     WaveValues           wave_{};
     bool                 monstersShown_ = false; // zuletzt geschickte MonstersMsg war nicht leer
+    bool                 monstersQuiet_ = false; // alle Gegner sind ruhende Wachen: MonstersMsg nur zweimal je s
+    std::vector<PlacedEnemy> mapGuards_;         // Gegner, die die Karte aufstellt (höchstens kMaxGuards)
+    std::set<uint32_t>   guardsDefeated_;        // davon besiegt (Objektnummern), gespeichert in defense.txt
     std::vector<ResourceNode> resources_;        // Sammelstellen (aus der Welt)
     ResourceField        resourceField_;
     bool                 resourcesDirty_ = true;

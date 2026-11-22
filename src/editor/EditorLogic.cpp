@@ -280,6 +280,14 @@ void Editor::renameReferences(PinType type, const std::string& before, const std
         for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i)
             if (pins[i].type == type && node.values[i].text == before) node.values[i].text = after;
     }
+    // Gesetzte Gegner der offenen Szene nennen ihre Vorlage beim Namen
+    if (type == PinType::Template && scene_)
+        for (SceneEntity& e : scene_->entities)
+            if (!before.empty() && e.templateName == before) {
+                if (e.name == before) e.name = after;
+                e.templateName = after;
+                changed_ = true;
+            }
 }
 
 void Editor::logProjectSummary() const {

@@ -180,11 +180,10 @@ std::string Server::adminStateJson() const {
                                      jsonString(defenseMode() ? "Verteidigung" : "Freies Spiel"),
                                      jsonString(clockText(clock_)), players);
     if (defenseMode()) {
-        const int alive = (int)std::ranges::count_if(monsters_, [](const Monster& m) { return m.life.alive(); });
         fields += std::format(",\"verteidigung\":{{\"phase\":{},\"runde\":{},\"runden\":{},\"nexus_leben\":{},"
-                              "\"nexus_x\":{:.1f},\"nexus_z\":{:.1f},\"gegner\":{}}}",
+                              "\"nexus_x\":{:.1f},\"nexus_z\":{:.1f},\"gegner\":{},\"wachen\":{}}}",
                               jsonString(defensePhaseName(defense_.phase)), defense_.round, defense_.rounds,
-                              defense_.nexusHealth, defense_.nexusX, defense_.nexusZ, alive);
+                              defense_.nexusHealth, defense_.nexusX, defense_.nexusZ, waveMonsters(), guardCount());
     }
     return ok(fields);
 }
@@ -277,13 +276,13 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
         {"killall", "", "Alle Gegner besiegen: Waldwesen bzw. den NPC im freien Spiel",
          [](Server& s, std::string&, double now) {
              int killed = 0;
-             for (Monster& m : s.monsters_)
+             for (Monster& m : s.monsters_) // auch die Wachen der Karte (zurück mit "guards reset")
                  if (m.life.alive()) {
-                     m.life.health = 0;
-                     m.removeAt = now + kCorpseSeconds;
+                     s.defeatMonster(m, now);
                      ++killed;
                  }
              if (s.defenseMode() && s.defense_.phase == DefensePhase::Attack) s.monstersToSpawn_ = 0;
+             if (s.defenseMode()) s.saveDefense(); // besiegte Wachen gleich festhalten
              for (Client& c : s.clients_)
                  if (c.active && c.npc && c.life.alive()) {
                      applyHit(c.life, 100000, kNoAttacker, now);
@@ -401,16 +400,43 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  if (c.active) list += (list.empty() ? "{" : ",{") + s.playerJson(c, now) + "}";
              return ok(std::format("\"spieler\":[{}]", list));
          }},
-        {"monsters", "", "Verteidigung: alle Waldwesen mit Leben, Position und ob sie laufen",
+        {"monsters", "",
+         "Verteidigung: alle Gegner mit Vorlage, Leben, Position, ob sie laufen und ob sie Wache der Karte sind",
          [](Server& s, std::string&, double) {
              std::string list;
              for (const Monster& m : s.monsters_)
-                 list += std::format("{}{{\"id\":{},\"leben\":{},\"max_leben\":{},\"lebt\":{},\"x\":{:.1f},\"z\":{:.1f},"
-                                     "\"laeuft\":{},\"schaden\":{}}}",
-                                     list.empty() ? "" : ",", m.id, m.life.health, m.maxHealth,
-                                     m.life.alive() ? "true" : "false", m.state.feet.x, m.state.feet.z,
-                                     m.moving ? "true" : "false", m.damage);
+                 list += std::format("{}{{\"id\":{},\"vorlage\":{},\"leben\":{},\"max_leben\":{},\"lebt\":{},"
+                                     "\"x\":{:.1f},\"z\":{:.1f},\"laeuft\":{},\"schaden\":{},\"wache\":{}}}",
+                                     list.empty() ? "" : ",", m.id, jsonString(s.defOf(m).name), m.life.health,
+                                     m.maxHealth, m.life.alive() ? "true" : "false", m.state.feet.x, m.state.feet.z,
+                                     m.moving ? "true" : "false", m.damage, m.guard ? "true" : "false");
              return ok(std::format("\"gegner\":[{}]", list));
+         }},
+        {"guards", "[reset]",
+         "Verteidigung: Wachen der Karte (Gegner, die die Szene an feste Plätze stellt) mit Objektnummer, Vorlage, "
+         "Platz, Leben; \"reset\" stellt vorher alle neu auf, auch die besiegten",
+         [](Server& s, std::string& args, double) {
+             if (!s.defenseMode()) return fail("Nur im Spielmodus Verteidigung.");
+             if (nextWord(args) == "reset") {
+                 s.guardsDefeated_.clear();
+                 s.placeGuards();
+                 s.defenseDirty_ = true;
+                 s.saveDefense();
+                 serverLog("API: Wachen neu aufgestellt");
+             }
+             std::string list;
+             for (const PlacedEnemy& e : s.mapGuards_) {
+                 const auto m = std::ranges::find_if(s.monsters_, [&](const Monster& o) {
+                     return o.guard && o.entity == e.entity && o.life.alive();
+                 });
+                 const bool alive = m != s.monsters_.end();
+                 list += std::format("{}{{\"objekt\":{},\"vorlage\":{},\"x\":{:.1f},\"z\":{:.1f},\"lebt\":{},"
+                                     "\"leben\":{},\"gegner_id\":{}}}",
+                                     list.empty() ? "" : ",", e.entity,
+                                     jsonString(alive ? s.defOf(*m).name : e.templateName), e.position.x, e.position.z,
+                                     alive ? "true" : "false", alive ? m->life.health : 0, alive ? m->id : 0);
+             }
+             return ok(std::format("\"wachen\":[{}],\"lebend\":{}", list, s.guardCount()));
          }},
         {"logic", "",
          "Logik des Spielmodus (Projekt aus dem Editor): Projekt, Karte (Szene, leer = Tal aus Seed), Phasen, "
@@ -453,7 +479,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          [](Server& s, std::string&, double) {
              if (!s.defenseMode()) return fail("Nur im Spielmodus Verteidigung.");
              const DefenseState& d = s.defense_;
-             const int alive = (int)std::ranges::count_if(s.monsters_, [](const Monster& m) { return m.life.alive(); });
+             const int alive = s.waveMonsters(); // ohne die Wachen der Karte (eigener Wert)
              std::string beds;
              for (const auto& [key, bed] : s.beds_) {
                  std::string owner = "?";
@@ -466,11 +492,12 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  "\"phase\":{},\"runde\":{},\"runden\":{},\"restzeit_s\":{:.0f},\"nexus_leben\":{},\"nexus_max\":{},"
                  "\"nexus_x\":{:.1f},\"nexus_z\":{:.1f},\"nexus_versetzbar\":{},\"gegner_lebend\":{},"
                  "\"gegner_kommen_noch\":{},\"gegner_uebrig\":{},\"bereit\":{},\"abstimmende\":{},\"dorf_x\":{:.1f},"
-                 "\"dorf_z\":{:.1f},\"gebiet_radius_m\":{:.0f},\"bauteile\":{},\"betten\":[{}]",
+                 "\"dorf_z\":{:.1f},\"gebiet_radius_m\":{:.0f},\"bauteile\":{},\"wachen_lebend\":{},\"wachen\":{},"
+                 "\"betten\":[{}]",
                  jsonString(defensePhaseName(d.phase)), d.round, d.rounds, d.secondsLeft, d.nexusHealth, kNexusHealth,
                  d.nexusX, d.nexusZ, d.nexusMovable ? "true" : "false", alive, s.monstersToSpawn_, d.enemiesLeft,
                  s.readyCount(), s.activeCount(), d.villageX, d.villageZ, areaRadius(s.world_.settings()),
-                 s.pieces_.size(), beds));
+                 s.pieces_.size(), s.guardCount(), s.mapGuards_.size(), beds));
          }},
         {"world", "", "Welt: Seed, Spielmodus, Welteinstellungen, Bäume (gefällt), Spieler online/maximal",
          [](Server& s, std::string&, double now) {

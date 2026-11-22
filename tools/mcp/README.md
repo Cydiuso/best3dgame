@@ -46,7 +46,7 @@ Der MCP-Server sucht den Spielserver auf 127.0.0.1, Ports 8172–8191 (fest: Umg
 
 Server-API: Admin-Pakete über den UDP-Port des Spiels, `B3DKI <Nr> <Befehl> <Argumente>`, Antwort
 `B3DKI <Nr> <JSON>` (Tabelle `Server::adminCommands` in `src/server/ServerChat.cpp`). Der Server nimmt sie nur von
-diesem Rechner an (127.0.0.1 bzw. ::1). Abfragen: `player ID`, `players`, `monsters`, `defense`, `world`, `time` (ohne Zahl), `billets` (Holzscheite), `state`, `items`.
+diesem Rechner an (127.0.0.1 bzw. ::1). Abfragen: `player ID`, `players`, `monsters`, `guards` (Wachen der Karte, `guards reset` stellt sie neu auf), `defense`, `world`, `time` (ohne Zahl), `billets` (Holzscheite), `state`, `items`.
 `help` listet alle Befehle mit Argumenten und Beschreibung – neue Befehle dort
 eintragen, dann kann die KI (über `server_befehl`) und später ein Mod sie sofort benutzen.
 

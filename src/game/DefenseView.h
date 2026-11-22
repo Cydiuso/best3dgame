@@ -61,10 +61,11 @@ public:
     // Nexus, Gegner und (im Angriff) das Gegnerdorf an mesh. Betten (Decke in der Farbe des Besitzers, roster) als
     // Modell aus der Datei an models – ist das Modell nicht geladen (models = nullptr), als Ersatzmodell an mesh
     // defs: Gegnerarten des Projekts (Index = MonsterKind) – daraus das Aussehen je Gegner. models: Betten aus der
-    // Datei (leer = Ersatzmodell), figures: Gegner mit eigenem Modell
+    // Datei (leer = Ersatzmodell), figures: Gegner mit eigenem Modell. eye: Kamera – Gegner weiter weg als
+    // kFigureRange (game/SceneObjects.h) werden nicht gebaut (Wachen stehen über die ganze Karte verteilt)
     void appendMeshes(MeshData& mesh, std::vector<ModelInstance>* models, const World& world, uint32_t seed, float time,
                       const std::vector<PlayerInfo>& roster, std::span<const MonsterDef> defs,
-                      std::vector<ModelInstance>& figures);
+                      std::vector<ModelInstance>& figures, const Vec3& eye);
 
 private:
     struct Sample {

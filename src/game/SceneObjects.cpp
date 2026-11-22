@@ -87,6 +87,31 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
     }
 }
 
+const MonsterDef& sceneEnemyDef(const SceneEntity& entity, std::span<const MonsterDef> defs) {
+    static const MonsterDef fallback;
+    for (const MonsterDef& def : defs)
+        if (def.name == entity.templateName) return def;
+    return defs.empty() ? fallback : defs.front();
+}
+
+void appendSceneEnemies(const Scene& scene, const Terrain& terrain, std::span<const MonsterDef> defs, float time,
+                        const Vec3& eye, MeshData& mesh, std::vector<ModelInstance>& models) {
+    for (const SceneEntity& e : scene.entities) {
+        const AssetDef* def = findAsset(e.asset);
+        if (!def || def->kind != AssetKind::Enemy) continue;
+        const WorldPlacement p = scene.placement(e, terrain);
+        if (length(p.position - eye) > kFigureRange) continue;
+        MonsterPose pose;
+        pose.style = sceneEnemyDef(e, defs).style;
+        pose.feet = p.position;
+        pose.yaw = p.yaw;
+        pose.time = time;
+        pose.look = (uint16_t)e.id;
+        if (pose.style.modelIndex >= 0) models.push_back(monsterModelInstance(pose));
+        else appendMonsterModel(mesh, pose);
+    }
+}
+
 bool sceneSpawn(const Scene& scene, const Terrain& terrain, Vec3& feet, float& yaw) {
     for (const SceneEntity& e : scene.entities)
         if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Spawn) {

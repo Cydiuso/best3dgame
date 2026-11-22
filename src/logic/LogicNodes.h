@@ -102,7 +102,7 @@ enum class LogicFn : uint16_t {
     Announce, LogLine,
     SettingRounds, SettingDifficulty, SettingPrepareSeconds,
     PlayerCount, HealAllPlayers, AllPlayersToBeds, HealPlayer, GiveItem, GiveItemToAll, PlayerHealth, PlayerPlace,
-    StartWave, PlaceVillage, SpawnEnemy, RemoveAllEnemies, EnemyCount, EnemyPlace,
+    StartWave, PlaceVillage, SpawnEnemy, RemoveAllEnemies, EnemyCount, EnemyPlace, GuardCount, ResetGuards,
     TemplateProperty,
     NexusHealth, SetNexusHealth, SetNexusMovable, NexusPlace,
     Random,

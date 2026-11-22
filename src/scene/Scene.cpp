@@ -20,6 +20,8 @@ constexpr AssetDef kAssets[] = {
     {"gruppe", "Gruppe", "Allgemein", AssetKind::Group},
     {"spawn", "Spawnpunkt", "Allgemein", AssetKind::Spawn},
     {"dorf", "Gegnerdorf", "Allgemein", AssetKind::Village},
+    // Gegner aus einer Vorlage des Projekts: der Asset-Browser zeigt unter "Vorlagen" je Vorlage eine Karte
+    {"gegner", "Gegner", "Vorlagen", AssetKind::Enemy},
     {"baum.eiche", "Eiche", "Bäume", AssetKind::Tree, TreeType::Broadleaf, 0.3f, 1.0f},
     {"baum.birke", "Birke", "Bäume", AssetKind::Tree, TreeType::Broadleaf, 0.0f, 0.3f},
     {"baum.kiefer", "Kiefer", "Bäume", AssetKind::Tree, TreeType::Conifer, 0.0f, 0.35f},
@@ -354,6 +356,16 @@ std::vector<Piece> Scene::pieces(const Terrain& terrain) const {
     return out;
 }
 
+std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
+    std::vector<PlacedEnemy> out;
+    for (const SceneEntity& e : entities)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Enemy) {
+            const WorldPlacement p = placement(e, terrain);
+            out.push_back({e.id, e.templateName, p.position, p.yaw});
+        }
+    return out;
+}
+
 // --- Datei ---------------------------------------------------------------------------------------------------------
 // szene.txt, eine Zeile je Eintrag:
 //   szene 1
@@ -363,6 +375,7 @@ std::vector<Piece> Scene::pieces(const Terrain& terrain) const {
 //   zeit STUNDEN
 //   objekt ID ELTERN ASSET X Y Z GIER GROESSE VARIANTE NAME...
 //   schwebt ID                        (Objekt haftet nicht am Boden: Y ist eine feste Höhe, SceneEntity::grounded)
+//   vorlage ID NAME...                (Gegner: Name seiner Vorlage im Projekt, SceneEntity::templateName)
 std::string Scene::text() const {
     std::ostringstream out;
     out << "szene 1\n";
@@ -381,6 +394,8 @@ std::string Scene::text() const {
                            e.position.y, e.position.z, e.yaw, e.scale, e.variant, e.name);
     for (const SceneEntity& e : entities)
         if (!e.grounded) out << std::format("schwebt {}\n", e.id);
+    for (const SceneEntity& e : entities)
+        if (!e.templateName.empty()) out << std::format("vorlage {} {}\n", e.id, e.templateName);
     return out.str();
 }
 
@@ -480,6 +495,10 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             uint32_t id = 0;
             ls >> id;
             if (SceneEntity* e = s.find(id)) e->grounded = false;
+        } else if (key == "vorlage") {
+            uint32_t id = 0;
+            ls >> id;
+            if (SceneEntity* e = s.find(id)) std::getline(ls >> std::ws, e->templateName);
         }
     }
     if (s.terrainMode == TerrainMode::Custom) {

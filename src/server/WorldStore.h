@@ -55,6 +55,8 @@ struct DefenseRecord {
         float       x = 0, z = 0, yaw = 0;
     };
     std::vector<Bed> beds;
+    // Besiegte Wachen (Gegner, die die Karte aufstellt): Nummern ihrer Objekte in der Szene
+    std::vector<uint32_t> guardsDefeated;
 };
 
 struct WorldInfo {

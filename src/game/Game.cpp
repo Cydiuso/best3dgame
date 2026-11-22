@@ -407,7 +407,7 @@ int Game::run(const GameOptions& options) {
             grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
             if (!worldSettings_.defense()) appendMesh(dynamicObjects_, camps_); // Verteidigung: Nexus statt Lager
             defense_.appendMeshes(dynamicObjects_, bedModels, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
-                                  modelInstances_);
+                                  modelInstances_, camera.position);
             if (buildMode_) { // Vorschau des Bauteils (grün: geht, rot: geht nicht)
                 const Piece piece = buildCandidate();
                 appendPieceGhost(dynamicObjects_, piece, world_->terrain(), buildProblem(piece).empty());
@@ -443,8 +443,14 @@ int Game::run(const GameOptions& options) {
             for (const TorchFlame& torch : torchFlames_)
                 addTorchFire(torch, serverTime, wind.direction * wind.strength, particles_, lights_);
             if (scene_) // Szene: Nexus, Modelle, Fackeln (das Unbewegte liegt fest im GPU-Speicher)
+            {
                 appendSceneDynamic(*scene_, world_->terrain(), renderer_, serverTime, wind.direction * wind.strength,
                                    dynamicObjects_, modelInstances_, lights_, particles_, sceneMatch_);
+                // Gesetzte Gegner: in der Partie kommen sie als Wachen vom Server, sonst stehen sie nur da
+                if (!sceneMatch_)
+                    appendSceneEnemies(*scene_, world_->terrain(), {}, time_, camera.position, dynamicObjects_,
+                                       modelInstances_);
+            }
             drawHud(camera);
             if (character_.isOpen()) drawCharacterScreen();
             // Testläufe ohne --menu zeigen das Spiel (headless lässt sich die Maus nicht fangen)

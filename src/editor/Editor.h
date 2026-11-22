@@ -87,7 +87,11 @@ private:
     bool     cursorRay(Vec3& origin, Vec3& dir) const;
     bool     groundUnderCursor(Vec3& out) const;
     uint32_t pickEntity() const;
-    void     placeAsset(const std::string& key, const Vec3& ground);
+    // templateName: Vorlage eines Gegners (Asset "gegner")
+    void     placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName = {});
+    // Gegnerarten des Projekts fürs Zeichnen in der Szene (mit den Indizes ihrer geladenen Modelle)
+    std::vector<MonsterDef> sceneEnemyDefs() const;
+    void     drawTemplateIcon(float x, float y, float size, const MonsterStyle& style); // Karte im Asset-Browser
     void     focusSelected();
     void     runScript(int frame);
 
@@ -235,6 +239,7 @@ private:
 
     uint32_t      selected_ = 0;
     std::string   placing_;          // Asset, das beim nächsten Klick gesetzt wird
+    std::string   placingTemplate_;  // ... bei einem Gegner (Asset "gegner"): seine Vorlage
     bool          changed_ = false;  // ungespeichert
     std::string   status_;           // Meldung in der Werkzeugleiste
     ChildProcess  playProcess_;      // gestartetes Spiel (Spielen, F5)

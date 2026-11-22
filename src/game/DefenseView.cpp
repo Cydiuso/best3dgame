@@ -4,6 +4,7 @@
 #include <cmath>
 #include <format>
 
+#include "game/SceneObjects.h"
 #include "models/ModelKit.h"
 #include "world/World.h"
 
@@ -167,7 +168,7 @@ void DefenseView::update(float dt, std::optional<double> serverSeconds) {
 
 void DefenseView::appendMeshes(MeshData& mesh, std::vector<ModelInstance>* models, const World& world, uint32_t seed,
                                float time, const std::vector<PlayerInfo>& roster, std::span<const MonsterDef> defs,
-                               std::vector<ModelInstance>& figures) {
+                               std::vector<ModelInstance>& figures, const Vec3& eye) {
     if (!hasState_) return;
     appendNexus(mesh, nexus(world), (float)state_.nexusHealth / (float)kNexusHealth, time);
     for (const BedView& b : beds_) {
@@ -184,7 +185,7 @@ void DefenseView::appendMeshes(MeshData& mesh, std::vector<ModelInstance>* model
         }
     }
     for (auto& [id, m] : monsters_) {
-        if (m.samples.empty()) continue;
+        if (m.samples.empty() || length(m.pose.feet - eye) > kFigureRange) continue;
         const size_t first = mesh.vertices.size();
         if (!defs.empty()) m.pose.style = defs[std::min((size_t)m.kind, defs.size() - 1)].style;
         if (m.pose.style.modelIndex >= 0) { // eigenes Modell aus dem Projekt

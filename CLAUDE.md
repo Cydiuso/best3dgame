@@ -148,7 +148,7 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 ```
 
 Editor (Szenen in einen Testordner: XDG_DATA_HOME): --neu eigen|seed legt eine Szene an, --szene NAME öffnet,
---skript "setze ASSET X Z; formen heben|senken|glaetten|ebnen X Z RADIUS S; eltern ID ELTERN; drehe ID GRAD;
+--skript "setze ASSET X Z; setze gegner X Z VORLAGE; kategorie REITER; formen heben|senken|glaetten|ebnen X Z RADIUS S; eltern ID ELTERN; drehe ID GRAD;
 groesse ID F; hoehe ID M; boden ID 0|1; waehle ID; gizmo verschieben|drehen|skalieren; leiste links|rechts|unten MASS; speichern" bearbeitet (je Schritt 3 Frames); die Ausgabe listet am Ende den Szenenbaum.
 ```sh
 XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --neu eigen --frames 90 --novsync --cam 0 22 45 0 -20 \
@@ -184,6 +184,19 @@ $B/best3dgame_editor --bereich vorlagen --frames 160 --novsync --skript 'projekt
   Golem Modell golem.glb; wert 18 Vorlage Golem; wert 36 Vorlage Golem; projekt-speichern' --screenshot /tmp/v.bmp
 $B/best3dgame --world /tmp/w --verteidigung --projekt Probe --debug-defense 1,6 --frames 470 --cam -5 4 -74 -49 -10 \
   --time 13 --screenshot /tmp/g.bmp   # 6 holt das Dorf auf 40 m heran: die Gegner laufen durchs Bild
+```
+
+Wachen (Gegner aus einer Vorlage auf die Karte gesetzt): `setze gegner X Z VORLAGE` (Projekt vorher mit `projekt NAME`
+laden bzw. anlegen; `kategorie Vorlagen` zeigt die Karten der Vorlagen im Asset-Browser), Szene als Karte des Projekts.
+Der Server nennt "N Wachen aus der Karte aufgestellt (M besiegt)", die Ausgabe des Spiels am Ende jede Wache mit Leben und
+Platz ("0 Gegner uebrig": sie zählen nicht zur Welle). Kampf: neben die Wache stellen und `--attack`; besiegte stehen in
+defense.txt (`guardsDefeated=`). Server-API: `guards` (Liste), `guards reset`, `monsters` nennt "wache".
+```sh
+$B/best3dgame_editor --neu eigen --frames 400 --novsync --cam 0 18 34 0 -24 --skript 'projekt Wacht; vorlage Brocken; \
+  eigenschaft Brocken Leben 120; setze modell.nexus 0 0; setze spawn 4 4; setze dorf 90 0; setze gegner 14 -6 Brocken; \
+  kategorie Vorlagen; waehle 4; speichern; bereich logik; karte Testkarte; projekt-speichern; bereich szene' --screenshot /tmp/w.bmp
+$B/best3dgame --world /tmp/w --verteidigung --projekt Wacht --frames 5000 --novsync --pos 9 -5 --view 100 0 --attack \
+  --screenshot /tmp/k.bmp   # "... hat ein Brocken besiegt"; ohne --attack und weiter weg bleibt die Wache stehen
 ```
 
 Karte im Projekt (Szene als Welt der Partie): Szene bauen und speichern, im Projekt als Karte setzen, Welt mit dem Projekt
@@ -327,12 +340,19 @@ src/logic/     Visuelle Logik und Projekte – was man im Editor ohne C++ entwic
                nicht: Vorlagen und Karte lädt jeder beim Verbinden vom Server (net/Content, Game::monsterDefs_); die
                Regeln bleiben auf dem Server. Offen: HUD aus dem Projekt, Grundtypen für
                Bauteile/Sammelstellen/Gegenstände, eigene Graphen je Vorlage, Skelett-Animation für eigene Modelle
-               (bisher starr), Vorlagen als Objekte in der Szene, Szene im Projektordner (bisher nur der Name: der Server braucht projekte/NAME und szenen/KARTE).
+               (bisher starr), eigenes Verhalten je Vorlage (bisher: Welle zieht zum Nexus, gesetzte Gegner sind
+               Wachen), Szene im Projektordner (bisher nur der Name: der Server braucht projekte/NAME und szenen/KARTE).
 src/rules/     Defense (Bausteine des Spielmodus Verteidigung, docs/KONZEPT.md – der Ablauf selbst (Phasen, Runden, Wellen,
                Belohnung, Sieg/Niederlage) steht als Graph im Projekt, src/logic; Arten der Phasen
                Setup/Prepare/Attack/Won/Lost, Nexus, Gegnerdorf hinter der Grenze, Spielergebiet – clampToArea in simulatePlayer,
                Gegner mit MoveObstacles::roamFree/speedFactor, Hieb mit Ausholen: Treffer erst nach kMonsterStrikeAt in der beim Ausholen festen Richtung (ausweichen); Zustand DefenseState -> DefenseMsg (mit Betten BedView),
-               Gegner MonsterView -> MonstersMsg; bedSpotProblem/nexusSpotProblem prüfen Plätze auf Client und Server
+               Gegner MonsterView -> MonstersMsg; Wachen = Gegner, die die Karte an einen Platz stellt
+               (Server::placeGuards aus Scene::enemies, Monster::guard): bewachen ihn statt zum Nexus zu ziehen
+               (Aufmerksamkeit der Vorlage, Verfolgung bis kGuardLeash um den Platz, wer sie schlägt doppelt so weit;
+               zurück am Platz ruhen sie – restGuard: nichts zu simulieren, Erholung), zählen nicht zur Welle
+               (waveMonsters), höchstens kMaxGuards; besiegte in defense.txt (guardsDefeated), neue Partie bzw. Knoten
+               "Wachen neu aufstellen" stellt alle wieder hin; ruhen alle, geht die MonstersMsg nur 2-mal je s raus;
+               bedSpotProblem/nexusSpotProblem prüfen Plätze auf Client und Server
                gleich; Betten je Spielerschlüssel in defense.txt; Bett als Hindernis: appendBedColliders -> gedrehte
                Kästen MoveObstacles::furniture, nur für Spieler, oben begehbar; im Bett liegen: Aktion LieDown (E),
                PlayerState::lying – simulatePlayer hält still, Laufen/Springen = standUpFromBed, ein Treffer weckt
@@ -374,6 +394,9 @@ src/scene/     Scene (gemeinsam, b3d_common): Szene/Map wie in Unreal/Unity – 
                Konstruktoren: ohne Berge ringsum, Teich, Gewässer und Seed-Wald) oder Seed-Modus (Tal wie bisher), dazu
                gesetzte Objekte im Szenenbaum (Eltern, Lage x/z + Drehung relativ, Höhe über dem Boden). Asset-Katalog
                assetCatalog(): Bäume je Art, Modelle (Bett, Lagerbanner, Nexus), Fackel, Spawnpunkt, Gegnerdorf,
+               Gegner (AssetKind::Enemy: nennt eine Vorlage des Projekts beim Namen, SceneEntity::templateName, Zeile
+               "vorlage ID NAME" – Werte und Aussehen kommen aus dem Projekt; Editor und Szene allein zeigen ihn als
+               stehende Figur, game/SceneObjects appendSceneEnemies, in der Partie ist er eine Wache des Servers),
                Gruppe, Sammelstellen (rules/Resources), Bauteile (rules/Building, rasten im 2-m-Raster ein). Datei:
                userDataDir()/szenen/NAME/szene.txt (+ hoehen.bin). Spiel: best3dgame --szene NAME (lokal, Game::loadScene;
                Bäume in der World, übrige Objekte aus game/SceneObjects – gemeinsam mit dem Editor: Unbewegtes fest
@@ -383,13 +406,14 @@ src/scene/     Scene (gemeinsam, b3d_common): Szene/Map wie in Unreal/Unity – 
                daraus die Welt (Server::scene_, Scene::makeWorld: eigene Karte bzw. Tal aus dem Seed der Szene +
                gesetzte Bäume; Einstellungen der Partie aus world.txt, Gebiet höchstens so groß wie die Karte) und
                liest, was sie der Partie vorgibt: Nexus, Spawnpunkte, Gegnerdörfer (World::places = MapPlaces –
-               defaultNexus/villageFor in rules/Defense, Runde 1 das erste Dorf, dann reihum; nexusSpawn),
+               defaultNexus/villageFor in rules/Defense, Runde 1 das erste Dorf, dann reihum; nexusSpawn), Wachen
+               (Scene::enemies -> Server::placeGuards),
                Sammelstellen (Scene::resources -> generateResources(world, placed); eigene Karte: nur diese) und
                Bauteile zu Beginn (Scene::pieces, nur in einer neuen Welt; danach buildings.txt). Neue Welt: Uhrzeit
                der Szene. Die Clients laden die Szene beim Verbinden vom Server (net/Content) und bauen mit demselben
                Code dieselbe Welt – Reihenfolge der Bäume und Sammelstellen (Nummern im Netz) daher nur in Scene
                festlegen. Im Bild lässt der Client dann aus, was Zustand der Partie ist (appendSceneStatic/Dynamic
-               mit match: Nexus, Sammelstellen, Bauteile, Dorf kommen vom Server); Unbewegtes der Szene und Bauteile
+               mit match: Nexus, Sammelstellen, Bauteile, Dorf und gesetzte Gegner kommen vom Server); Unbewegtes der Szene und Bauteile
                teilen sich ein Mesh (Game::uploadBuildingMesh). Fehlt die Szene: Meldung, es gilt das Tal aus dem Seed
 src/editor/    Editor (Programm best3dgame_editor): Bereiche oben links – "Szene" (wie folgt), "Logik" und "Vorlagen"
                (EditorLogic.cpp: Arbeitsfläche mit Knoten aus dem Katalog, Anschlüsse per Ziehen verbinden – Farbe =
@@ -398,7 +422,10 @@ src/editor/    Editor (Programm best3dgame_editor): Bereiche oben links – "Sze
                "Aussehen" (Farbfelder mit Vorschlägen, Modell aus dem Ordner modelle) und die Vorschau: der echte
                Renderer zeichnet das Modell im Studio in einen Ausschnitt (setSceneRect, previewMesh_/previewModels_),
                es geht und schlägt zu; die Erklärung einer Eigenschaft erscheint unter der Maus; Speichern ins Projekt,
-               "Spielen (F5)" startet eine neue Testwelt mit dem Projekt). Szene: Werkzeugleiste, Szenenbaum, Inspektor, Asset-Browser (Leisten an der
+               "Spielen (F5)" startet eine neue Testwelt mit dem Projekt). Szene: Werkzeugleiste, Szenenbaum, Inspektor, Asset-Browser (Reiter
+               "Vorlagen": je Gegner-Vorlage des Projekts eine Karte mit Sinnbild in ihren Farben, drawTemplateIcon –
+               gesetzt wird ein Gegner dieser Vorlage, im Bild mit ihrem Aussehen; gewählt zeigt er rot seine
+               Aufmerksamkeit und außen kGuardLeash, im Inspektor wechselt man die Vorlage; Leisten an der
                Kante ziehbar, Maße in userDataDir()/editor/leisten.txt; die Szene wird nur dazwischen gerechnet:
                Renderer::setSceneRect – alle Szenen-Ziele in dieser Größe, neu angelegt erst nach 8 Frames gleicher
                Größe, bis dahin gestreckt), Gizmo am gewählten Objekt (EditorGizmo.cpp: im Bildraum übers Overlay gezeichnet, W/E/R
