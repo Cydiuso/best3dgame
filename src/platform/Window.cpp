@@ -19,7 +19,7 @@ static std::wstring widen(const char* utf8) {
 }
 
 void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, const std::string& monitor,
-                    DisplayMode mode) {
+                    DisplayMode mode, bool maximized) {
     const std::wstring title = widen(titleUtf8);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     hinstance_ = GetModuleHandleW(nullptr);
@@ -71,8 +71,18 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, co
     };
     if (!RegisterRawInputDevices(&rid, 1, sizeof rid)) fatal("RegisterRawInputDevices fehlgeschlagen.");
 
-    ShowWindow(hwnd_, SW_SHOW);
+    // Maximiert auf dem Monitor, auf dem es jetzt liegt. Das erste ShowWindow kann Windows durch die Startart des
+    // Aufrufers ersetzen (Verknüpfung "Normal") – dann ein zweites Mal
+    ShowWindow(hwnd_, maximized ? SW_SHOWMAXIMIZED : SW_SHOW);
+    if (maximized && !IsZoomed(hwnd_)) ShowWindow(hwnd_, SW_MAXIMIZE);
     setDisplayMode(mode); // auf dem Monitor, auf dem das Fenster jetzt liegt
+}
+
+bool Window::isMaximized() const {
+    WINDOWPLACEMENT placement{.length = sizeof(WINDOWPLACEMENT)};
+    if (!hwnd_ || !GetWindowPlacement(hwnd_, &placement)) return false;
+    return placement.showCmd == SW_SHOWMAXIMIZED ||
+           (placement.showCmd == SW_SHOWMINIMIZED && (placement.flags & WPF_RESTORETOMAXIMIZED));
 }
 
 void Window::destroy() {

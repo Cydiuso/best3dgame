@@ -209,7 +209,8 @@ private:
     float viewLeft() const, viewRight() const, viewTop() const, viewBottom() const;
 
     // --- Leisten: links (Szenenbaum), rechts (Inspektor) und unten (Assets) an ihrer Kante mit der Maus größer
-    // oder kleiner ziehen. Maße in Einheiten der Oberfläche, gespeichert in userDataDir()/editor/leisten.txt ---
+    // oder kleiner ziehen. Maße in Einheiten der Oberfläche, gespeichert in userDataDir()/editor/leisten.txt (dort
+    // auch, ob das Fenster maximiert war und auf welchem Monitor – beim Beenden geschrieben, beim Start übernommen) ---
     enum class Split { None, Left, Right, Bottom };
     void  updateSplitters();        // Ziehen an den Kanten (vor dem Viewport: der Klick gehört dann der Kante)
     void  clampPanels();            // Maße so begrenzen, dass Leisten und Szene ins Fenster passen
@@ -218,6 +219,8 @@ private:
     void  loadPanels();
     void  savePanels() const;
     float leftW_ = 230, rightW_ = 270, bottomH_ = 132;
+    bool        startMaximized_ = false; // aus leisten.txt: so öffnet das Fenster
+    std::string startMonitor_;
     Split splitHot_ = Split::None, splitDrag_ = Split::None;
     float splitGrab_ = 0;           // Abstand der Maus zur Kante beim Greifen (Pixel)
 

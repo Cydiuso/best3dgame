@@ -31,9 +31,10 @@ public:
 
     // monitor: auf diesem Monitor öffnen (Name wie monitorName(), leer oder unbekannt = wie es das System will) –
     // so startet das Spiel dort, wo es beendet wurde. mode: gleich so öffnen. Unter Wayland platziert der
-    // Fenstermanager ein Fenster selbst; den Monitor bekommt nur ein Vollbild, das schon beim Anlegen angefordert wird
+    // Fenstermanager ein Fenster selbst; den Monitor bekommt nur ein Vollbild, das schon beim Anlegen angefordert wird.
+    // maximized: im Fenstermodus gleich maximiert öffnen (Editor)
     void create(const char* title, int clientWidth, int clientHeight, const std::string& monitor = {},
-                DisplayMode mode = DisplayMode::Windowed);
+                DisplayMode mode = DisplayMode::Windowed, bool maximized = false);
     void destroy();
     // Name des Monitors, auf dem das Fenster gerade liegt (Linux: Anschluss/Modell laut SDL, Windows: Gerätename)
     std::string monitorName() const;
@@ -62,6 +63,8 @@ public:
     void        setClipboardText(const std::string& utf8) const;
 
     bool isMinimized() const { return minimized_; }
+    // Maximiert – auch wenn es gerade minimiert ist und beim Wiederherstellen maximiert zurückkäme
+    bool isMaximized() const;
 
     void        setDisplayMode(DisplayMode mode);
     DisplayMode displayMode() const { return displayMode_; }
@@ -96,6 +99,7 @@ private:
 
     SDL_Window* window_ = nullptr;
     bool        textInputActive_ = false;
+    bool        maximized_ = false; // zuletzt maximiert (gilt, solange das Fenster minimiert ist)
 #endif
     mutable bool textInputRequested_ = false;
     bool      closeRequested_ = false;

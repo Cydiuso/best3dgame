@@ -478,7 +478,8 @@ src/editor/    Editor (Programm best3dgame_editor): Bereiche oben links – "Sze
                "Vorlagen": je Gegner-Vorlage des Projekts eine Karte mit Sinnbild in ihren Farben, drawTemplateIcon –
                gesetzt wird ein Gegner dieser Vorlage, im Bild mit ihrem Aussehen; gewählt zeigt er rot seine
                Aufmerksamkeit und außen kGuardLeash, im Inspektor wechselt man die Vorlage; Leisten an der
-               Kante ziehbar, Maße in userDataDir()/editor/leisten.txt; die Szene wird nur dazwischen gerechnet:
+               Kante ziehbar, Maße in userDataDir()/editor/leisten.txt – dort beim Beenden auch "maximiert" und "monitor", der
+               nächste Start öffnet so (Testläufe nicht); die Szene wird nur dazwischen gerechnet:
                Renderer::setSceneRect – alle Szenen-Ziele in dieser Größe, neu angelegt erst nach 8 Frames gleicher
                Größe, bis dahin gestreckt), Gizmo am gewählten Objekt (EditorGizmo.cpp: im Bildraum übers Overlay gezeichnet, W/E/R
                verschieben/drehen/skalieren, Shift rastet ein, Esc beim Ziehen bricht ab; gezogene Bäume stehen per TreeMotion::placed an der neuen Stelle, der

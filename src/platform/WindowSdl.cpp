@@ -67,7 +67,7 @@ char32_t nextCodepoint(const char*& p) {
 } // namespace
 
 void Window::create(const char* title, int clientWidth, int clientHeight, const std::string& monitor,
-                    DisplayMode mode) {
+                    DisplayMode mode, bool maximized) {
     // Unbeschleunigte relative Mausbewegung (wie Raw Input unter Windows)
     SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "0");
     SDL_SetHint(SDL_HINT_APP_ID, "best3dgame");
@@ -93,7 +93,9 @@ void Window::create(const char* title, int clientWidth, int clientHeight, const 
         SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, SDL_WINDOWPOS_CENTERED_DISPLAY(display));
     }
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
-                          SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+                          SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                              (maximized && mode == DisplayMode::Windowed ? SDL_WINDOW_MAXIMIZED : 0));
+    maximized_ = maximized;
     // Vollbild gleich beim Anlegen: dann geht der Wunsch mitsamt Monitor an den Fenstermanager, bevor das Fenster zum
     // ersten Mal erscheint (KWin will das so; ein später angefordertes Vollbild landet auf dem Monitor, auf den KWin
     // das Fenster gesetzt hat – meist der mit der Maus)
@@ -242,6 +244,13 @@ int Window::clientHeight() const {
 
 bool Window::hasFocus() const { return window_ && (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0; }
 
+bool Window::isMaximized() const {
+    if (!window_) return false;
+    const SDL_WindowFlags flags = SDL_GetWindowFlags(window_);
+    if (flags & SDL_WINDOW_MINIMIZED) return maximized_; // so war es vor dem Minimieren
+    return (flags & SDL_WINDOW_MAXIMIZED) != 0;
+}
+
 void Window::setMouseCaptured(bool captured) {
     if (!window_) return;
     if (captured && !hasFocus()) return;
@@ -342,6 +351,9 @@ void Window::handleEvent(const void* e) {
     case SDL_EVENT_WINDOW_RESTORED:
     case SDL_EVENT_WINDOW_MAXIMIZED:
     case SDL_EVENT_WINDOW_SHOWN:
+        // Wiederhergestellt aus der Taskleiste kann es maximiert zurückkommen – das sagt dann isMaximized() aus den Flags
+        if (event.type == SDL_EVENT_WINDOW_MAXIMIZED) maximized_ = true;
+        else if (event.type == SDL_EVENT_WINDOW_RESTORED && !minimized_) maximized_ = false;
         if (minimized_) resized_ = true;
         minimized_ = false;
         break;

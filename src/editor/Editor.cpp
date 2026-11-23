@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <format>
 #include <fstream>
@@ -185,12 +186,18 @@ std::filesystem::path panelFile() { return userDataDir() / "editor" / "leisten.t
 
 void Editor::loadPanels() {
     std::ifstream in(panelFile());
-    std::string key;
-    float value = 0;
-    while (in >> key >> value) {
-        if (key == "links") leftW_ = value;
-        else if (key == "rechts") rightW_ = value;
-        else if (key == "unten") bottomH_ = value;
+    std::string line;
+    while (std::getline(in, line)) {
+        // "SCHLÜSSEL WERT"; der Monitorname darf Leerzeichen enthalten (Linux: Modell laut SDL)
+        const size_t gap = line.find(' ');
+        if (gap == std::string::npos) continue;
+        const std::string key = line.substr(0, gap), value = line.substr(gap + 1);
+        const float number = std::strtof(value.c_str(), nullptr);
+        if (key == "links") leftW_ = number;
+        else if (key == "rechts") rightW_ = number;
+        else if (key == "unten") bottomH_ = number;
+        else if (key == "maximiert") startMaximized_ = number != 0;
+        else if (key == "monitor") startMonitor_ = value;
     }
 }
 
@@ -199,7 +206,8 @@ void Editor::savePanels() const {
     std::error_code ec;
     std::filesystem::create_directories(panelFile().parent_path(), ec);
     std::ofstream out(panelFile());
-    out << std::format("links {:.0f}\nrechts {:.0f}\nunten {:.0f}\n", leftW_, rightW_, bottomH_);
+    out << std::format("links {:.0f}\nrechts {:.0f}\nunten {:.0f}\nmaximiert {}\nmonitor {}\n", leftW_, rightW_,
+                       bottomH_, window_.isMaximized() ? 1 : 0, window_.monitorName());
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1493,7 +1501,9 @@ int Editor::run(const EditorOptions& options) {
         pos = end + 1;
     }
     loadPanels();
-    window_.create("best3dgame Editor", 1600, 900);
+    // Wie zuletzt: auf demselben Monitor, maximiert falls es so beendet wurde (Testläufe immer gleich: 1600 x 900)
+    if (options.maxFrames > 0) window_.create("best3dgame Editor", 1600, 900);
+    else window_.create("best3dgame Editor", 1600, 900, startMonitor_, DisplayMode::Windowed, startMaximized_);
     renderer_.init(window_, {.msaaSamples = 4, .shadows = ShadowMode::Ray, .vsync = options.vsync});
     if (renderer_.integratedGpu()) {
         // Wie das Spiel beim ersten Start (Game::chooseIntegratedGpuPreset): Raytracing kostet dort ein Vielfaches
@@ -1697,6 +1707,7 @@ int Editor::run(const EditorOptions& options) {
             }
         }
     }
+    savePanels(); // mit dem Fensterzustand (maximiert, Monitor) für den nächsten Start
     renderer_.destroy();
     window_.destroy();
     return 0;
