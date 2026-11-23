@@ -259,6 +259,21 @@ foreach(entry ${EMBED_FILES})
   list(APPEND EMBED_INCS ${out})
 endforeach()
 
+# Icons of the editor (assets/icons/NAME.svg, src/editor/EditorIcons.cpp) the same way
+set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
+    options quit)
+set(EDITOR_ICON_INCS)
+foreach(name ${EDITOR_ICONS})
+  set(src ${CMAKE_SOURCE_DIR}/assets/icons/${name}.svg)
+  set(out ${EMBED_OUT}/icon-${name}.svg.inc)
+  add_custom_command(
+    OUTPUT ${out}
+    COMMAND ${CMAKE_COMMAND} -DIN=${src} -DOUT=${out} -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+    DEPENDS ${src} ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+    COMMENT "Embedding icon: ${name}")
+  list(APPEND EDITOR_ICON_INCS ${out})
+endforeach()
+
 function(apply_project_options target)
   target_include_directories(${target} PRIVATE src)
   if(WIN32)
@@ -502,7 +517,12 @@ target_link_libraries(best3dgame PRIVATE b3d_client)
 
 # --- Szenen-Editor (Karten bauen wie in Unreal/Unity, src/editor) ---
 add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h
-               src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp)
+               src/editor/EditorChrome.cpp src/editor/EditorLayout.h src/editor/EditorTheme.cpp src/editor/EditorTheme.h
+               src/editor/EditorMenu.cpp src/editor/EditorProjects.cpp src/editor/EditorScenePanels.cpp src/editor/EditorThumbnails.cpp
+               src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp
+               src/editor/EditorIcons.cpp src/editor/EditorIcons.h src/editor/SvgIcon.cpp src/editor/SvgIcon.h
+               ${EDITOR_ICON_INCS})
+target_include_directories(best3dgame_editor PRIVATE ${EMBED_OUT})
 apply_project_options(best3dgame_editor)
 target_link_libraries(best3dgame_editor PRIVATE b3d_client)
 

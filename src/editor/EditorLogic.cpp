@@ -7,6 +7,7 @@
 // it, Ctrl+S saves, F5 plays. After every change the graph is compiled anew; errors are shown at the bottom and at the
 // node (red).
 #include "editor/Editor.h"
+#include "editor/EditorLayout.h"
 
 #include <algorithm>
 #include <cmath>
@@ -21,17 +22,15 @@
 #include "platform/Keys.h"
 
 namespace {
-constexpr float kToolbarH = 34, kPad = 8, kRowH = 24; // as in Editor.cpp
-constexpr uint32_t kEditorPanel = 0x14100CFF;
-constexpr uint32_t kCanvas = 0x0F0C09FF, kGridLine = 0x1C1712FF, kNodeBody = 0x241D16F4, kNodeBorder = 0x4A3A2AFF;
 // Dimensions of a node in canvas units
 constexpr float kNodeMinW = 170, kHeadH = 22, kPinH = 18, kPinSize = 9, kGridStep = 10;
 constexpr float kZooms[] = {0.4f, 0.55f, 0.7f, 0.85f, 1.0f, 1.25f}; // fixed levels (one font size per level)
-constexpr float kStatusH = 62; // bar below the canvas (compilation, errors)
+// Limits of the draggable areas (units)
+constexpr float kMinSideW = 170, kMinCanvas = 260;
 
-uint32_t pinColor(PinType type) {
+uint32_t pinColor(const EditorTheme& theme, PinType type) {
     switch (type) {
-    case PinType::Exec: return 0xF2EBDDFF;
+    case PinType::Exec: return theme.execPin;
     case PinType::Number: return 0x9CCB78FF;
     case PinType::Bool: return 0xD9705EFF;
     case PinType::Text: return 0xC89AC0FF;
@@ -142,29 +141,6 @@ void drawCurve(Overlay& o, float x0, float y0, float x1, float y1, float thickne
     }
 }
 
-// Wrap text onto several lines (at spaces); returns the height
-float wrappedText(Overlay& o, float x, float y, float width, std::string_view text, uint32_t color, float scale) {
-    const float line = Overlay::lineHeight(scale) + 2 * scale;
-    float used = 0;
-    std::string current;
-    std::istringstream words{std::string(text)};
-    for (std::string word; words >> word;) {
-        const std::string candidate = current.empty() ? word : current + " " + word;
-        if (!current.empty() && Overlay::textWidth(candidate, scale) > width) {
-            o.text(x, y + used, current, color, scale);
-            used += line;
-            current = word;
-        } else {
-            current = candidate;
-        }
-    }
-    if (!current.empty()) {
-        o.text(x, y + used, current, color, scale);
-        used += line;
-    }
-    return used;
-}
-
 bool containsIgnoreCase(std::string_view text, std::string_view part) {
     auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; };
     if (part.empty()) return true;
@@ -211,9 +187,7 @@ void Editor::adoptProjectFor(const std::string& sceneName) {
         std::string note;
         if (Project::forName(name, note).map != sceneName) continue;
         loadProject(name);
-        status_ = trf("Project {} loaded - this scene is its map", name);
-        statusUntil_ = time_ + 6;
-        logInfo("Editor: {}", status_);
+        say(trf("Project {} loaded - this scene is its map", name), 6);
         return;
     }
 }
@@ -268,7 +242,7 @@ void Editor::playProject() {
     // in the user's folder or as a built-in example (listScenes names both)
     if (const std::vector<std::string> scenes = listScenes();
         !project_.map.empty() && std::find(scenes.begin(), scenes.end(), project_.map) == scenes.end()) {
-        status_ = trf("The map \"{}\" does not exist - save it in the area Scene or choose another one on the right",
+        status_ = trf("The map \"{}\" does not exist - save it in the workspace Scene or choose another one in the inspector of the logic",
                               project_.map);
         statusUntil_ = time_ + 6;
         logInfo("Editor: {}", status_);
@@ -403,25 +377,47 @@ bool Editor::runProjectScript(const std::string& step) {
 // Canvas of the logic
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::drawLogicWorkspace() {
-    const float S = s(), W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
-    const float x0 = std::round(leftW_ * S), x1 = W - std::round(rightW_ * S), y0 = viewTop(),
-                y1 = H - std::round(kStatusH * S);
+    const float S = s(), W = (float)window_.clientWidth();
+    const float top = contentTop(), bottom = contentBottom(), unitsW = W / S, unitsH = (bottom - top) / S;
+    const bool problems = !logicErrors_.empty(); // the list of the errors only takes room while there are any
+    auto layout = [&](float& x0, float& x1, float& y1) {
+        x0 = std::round(size_[LogicLeft] * S);
+        x1 = W - std::round(size_[LogicRight] * S);
+        y1 = problems ? bottom - std::round(size_[LogicProblems] * S) : bottom;
+    };
+    float x0, x1, y1;
+    layout(x0, x1, y1);
+    divider(LogicLeft, true, x0, top, bottom, 1, kMinSideW, unitsW - kMinCanvas - size_[LogicRight]);
+    divider(LogicRight, true, x1, top, bottom, -1, kMinSideW + 60, unitsW - kMinCanvas - size_[LogicLeft]);
+    if (problems) divider(LogicProblems, false, y1, x0, x1, -1, 60, unitsH - 160);
+    divider(LogicVariables, false, bottom - std::round(size_[LogicVariables] * S), 0, x0, -1, 70, unitsH - 200);
+    layout(x0, x1, y1);
+    logicView_[0] = x0, logicView_[1] = top, logicView_[2] = x1, logicView_[3] = y1;
+
     Input& in = window_.input();
     if (!ui_.typing()) {
-        const bool ctrl = in.isKeyHeld(VK_CONTROL);
-        if (ctrl && in.wasKeyPressed('S')) saveProject();
-        if (in.wasKeyPressed(VK_F1 + 4)) playProject(); // F5
         if (in.wasKeyPressed(VK_DELETE) && logicSelected_) {
             project_.mode.graph.remove(logicSelected_);
             logicSelected_ = 0;
             projectChanged();
         }
-        if (ctrl && in.wasKeyPressed('D') && logicSelected_) duplicateLogicNode();
+        if (in.isKeyHeld(VK_CONTROL) && in.wasKeyPressed('D') && logicSelected_) duplicateLogicNode();
     }
-    drawLogicCanvas(x0, y0, x1, y1);
-    drawLogicPalette(0, y0, x0, H - y0);
-    drawLogicInspector(x1, y0, W - x1, H - y0);
-    drawLogicStatus(x0, y1, x1 - x0, H - y1);
+    drawLogicCanvas(x0, top, x1, y1);
+    drawLogicPalette(0, top, x0, bottom - top);
+    drawLogicInspector(x1, top, W - x1, bottom - top);
+    if (problems) drawLogicStatus(x0, y1, x1 - x0, bottom - y1);
+
+    hint_ = tr("Drag: pin to pin connects  ·  right click on a pin disconnects  ·  mouse wheel: scale  ·  F5: play");
+    if (problems) {
+        figures_ = trn("{} error in the logic - the project does not run like this", "{} errors in the logic - the project does not run like this",
+                       (long long)logicErrors_.size());
+        figuresColor_ = th().error;
+    } else {
+        figures_ = trf("Logic in order: {} nodes, {} words of bytecode, {} rules", project_.mode.graph.nodes.size(),
+                       logicProgram_.code.size(), logicProgram_.entries.size());
+        figuresColor_ = th().ok;
+    }
 }
 
 void Editor::duplicateLogicNode() {
@@ -441,15 +437,15 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
     LogicGraph& graph = project_.mode.graph;
     Input& in = window_.input();
     const float mx = in.mouseX(), my = in.mouseY();
-    const bool over = mx >= x0 && mx < x1 && my >= y0 && my < y1;
+    const bool over = !dividerBusy() && mx >= x0 && mx < x1 && my >= y0 && my < y1;
 
     // Background with a grid (a line every 100 units)
-    overlay_.rect(x0, y0, x1 - x0, y1 - y0, kCanvas);
+    overlay_.rect(x0, y0, x1 - x0, y1 - y0, th().canvas);
     const float cell = 100 * z;
     for (float gx = x0 - std::fmod(logicX_ * z, cell); gx < x1; gx += cell)
-        if (gx >= x0) overlay_.rect(gx, y0, 1, y1 - y0, kGridLine);
+        if (gx >= x0) overlay_.rect(gx, y0, 1, y1 - y0, th().gridLine);
     for (float gy = y0 - std::fmod(logicY_ * z, cell); gy < y1; gy += cell)
-        if (gy >= y0) overlay_.rect(x0, gy, x1 - x0, 1, kGridLine);
+        if (gy >= y0) overlay_.rect(x0, gy, x1 - x0, 1, th().gridLine);
 
     auto toScreenX = [&](float x) { return x0 + (x - logicX_) * z; };
     auto toScreenY = [&](float y) { return y0 + (y - logicY_) * z; };
@@ -574,7 +570,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         pinScreen(*b, {link.to, link.toPin, link.exec, false}, bx, by);
         if (std::max(ax, bx) < x0 - 60 || std::min(ax, bx) > x1 + 60 || std::max(ay, by) < y0 || std::min(ay, by) > y1) continue;
         const PinType type = link.exec || link.fromPin >= a->out.size() ? PinType::Exec : a->out[link.fromPin].type;
-        drawCurve(overlay_, ax, ay, bx, by, link.exec ? lineW * 1.3f : lineW, pinColor(type), x0, y0, x1, y1);
+        drawCurve(overlay_, ax, ay, bx, by, link.exec ? lineW * 1.3f : lineW, pinColor(th(), type), x0, y0, x1, y1);
     }
     if (logicDrag_ == LogicDrag::Link)
         if (const NodeLayout* l = layoutFor(linkFrom_.node)) {
@@ -582,8 +578,8 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
             pinScreen(*l, linkFrom_, px, py);
             const PinType type = linkFrom_.exec ? PinType::Exec
                                  : linkFrom_.output ? l->out[linkFrom_.pin].type : l->in[linkFrom_.pin].type;
-            if (linkFrom_.output) drawCurve(overlay_, px, py, mx, my, lineW, pinColor(type), x0, y0, x1, y1);
-            else drawCurve(overlay_, mx, my, px, py, lineW, pinColor(type), x0, y0, x1, y1);
+            if (linkFrom_.output) drawCurve(overlay_, px, py, mx, my, lineW, pinColor(th(), type), x0, y0, x1, y1);
+            else drawCurve(overlay_, mx, my, px, py, lineW, pinColor(th(), type), x0, y0, x1, y1);
         }
 
     // --- Nodes ---
@@ -593,12 +589,12 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         if (nx > x1 || nx + nw < x0 || ny > y1 || ny + nh < y0) continue;
         const bool selected = l.node->id == logicSelected_;
         const bool broken = std::ranges::any_of(logicErrors_, [&](const LogicError& e) { return e.node == l.node->id; });
-        overlay_.rect(nx, ny, nw, nh, kNodeBody);
-        overlay_.rect(nx, ny, nw, kHeadH * z, l.def ? categoryColor(l.def->category) : UiColor::kError);
+        overlay_.rect(nx, ny, nw, nh, th().nodeBody);
+        overlay_.rect(nx, ny, nw, kHeadH * z, l.def ? categoryColor(l.def->category) : th().error);
         overlay_.outline(nx, ny, nw, nh, std::max(1.0f, (selected || broken ? 2.0f : 1.0f) * S),
-                         broken ? UiColor::kError : selected ? UiColor::kAccent : kNodeBorder);
+                         broken ? th().error : selected ? th().accent : th().nodeBorder);
         overlay_.text(nx + 8 * z, ny + (kHeadH * z - Overlay::lineHeight(text)) * 0.5f, l.def ? l.title : l.node->type,
-                      UiColor::kText, text, true, FontStyle::Bold);
+                      th().nodeTitle, text, true, FontStyle::Bold);
         if (!l.def) continue;
         auto pinMark = [&](const LogicPin& pin, PinType type, std::string_view label) {
             float px, py;
@@ -606,13 +602,13 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
             const bool hot = hotPin.valid() && hotPin.node == pin.node && hotPin.pin == pin.pin && hotPin.exec == pin.exec &&
                              hotPin.output == pin.output;
             const float half = hot ? pinHalf * 1.4f : pinHalf;
-            overlay_.rect(px - half, py - half, 2 * half, 2 * half, pinColor(type));
+            overlay_.rect(px - half, py - half, 2 * half, 2 * half, pinColor(th(), type));
             if (type == PinType::Exec) // flow: light arrowhead instead of a dot
-                overlay_.rect(px + half, py - half * 0.5f, half * 0.8f, half, pinColor(type));
+                overlay_.rect(px + half, py - half * 0.5f, half * 0.8f, half, pinColor(th(), type));
             if (label.empty()) return;
             const float ty = py - Overlay::lineHeight(text) * 0.5f;
-            if (pin.output) overlay_.text(px - 10 * z - Overlay::textWidth(label, text), ty, label, UiColor::kText, text);
-            else overlay_.text(px + 10 * z, ty, label, UiColor::kText, text);
+            if (pin.output) overlay_.text(px - 10 * z - Overlay::textWidth(label, text), ty, label, th().text, text);
+            else overlay_.text(px + 10 * z, ty, label, th().text, text);
         };
         if (l.execIn) pinMark({l.node->id, 0, true, false}, PinType::Exec, {});
         for (size_t i = 0; i < l.in.size(); ++i) pinMark({l.node->id, (uint8_t)i, false, false}, l.in[i].type, l.inLabel[i]);
@@ -621,7 +617,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         for (size_t i = 0; i < l.out.size(); ++i) pinMark({l.node->id, (uint8_t)i, false, true}, l.out[i].type, tr(l.out[i].name));
     }
     if (graph.nodes.empty())
-        overlay_.textCentered((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, tr("Choose a node on the left, e.g. an event"), UiColor::kTextDim, S);
+        overlay_.textCentered((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, tr("Choose a node on the left, e.g. an event"), th().textDim, S);
 }
 
 void Editor::addLogicNode(const NodeDef& def) {
@@ -632,15 +628,13 @@ void Editor::addLogicNode(const NodeDef& def) {
                               def.kind == NodeKind::ChangeVariable;
     if (usesVariable) {
         if (graph.variables.empty()) {
-            status_ = tr("First create a variable at the bottom left");
-            statusUntil_ = time_ + 3;
+            say(tr("First create a variable at the bottom left"), 3);
             return;
         }
         param = graph.variables[(size_t)std::clamp(variableSelected_, 0, (int)graph.variables.size() - 1)].name;
     }
     // Into the middle of the visible section, every further one a bit offset
-    const float viewW = ((float)window_.clientWidth() - (leftW_ + rightW_) * S) / z,
-                viewH = ((float)window_.clientHeight() - viewTop() - kStatusH * S) / z;
+    const float viewW = (logicView_[2] - logicView_[0]) / z, viewH = (logicView_[3] - logicView_[1]) / z;
     const float shift = (float)(graph.nodes.size() % 6) * 20;
     logicSelected_ = graph.add(def.key, std::round((logicX_ + viewW * 0.4f + shift) / kGridStep) * kGridStep,
                                std::round((logicY_ + viewH * 0.35f + shift) / kGridStep) * kGridStep, param);
@@ -653,13 +647,15 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
     const float S = s(), rowH = 19 * S;
     LogicGraph& graph = project_.mode.graph;
     const Input& in = window_.input();
-    overlay_.rect(x, y, w, h, kEditorPanel);
-    overlay_.rect(x + w - std::max(1.0f, S), y, std::max(1.0f, S), h, UiColor::kPanelBorder);
-    overlay_.text(x + kPad * S, y + 6 * S, tr("Nodes"), UiColor::kAccent, S, true, FontStyle::Bold);
-    ui_.textField(tr("Search"), nodeSearch_, 24, x + kPad * S, y + 28 * S, w - 2 * kPad * S, kRowH * S, 50 * S);
+    const float line = std::max(1.0f, std::round(S));
+    panelGround(x, y, w, h);
+    overlay_.rect(x + w - line, y, line, h, th().border);
+    const float headBottom = panelHeader(x, y, w - line, tr("Nodes"));
+    const float searchW = Overlay::textWidth(tr("Search"), S) + 12 * S;
+    ui_.textField(tr("Search"), nodeSearch_, 24, x + kPad * S, headBottom + 6 * S, w - 2 * kPad * S, kRowH * S, searchW);
 
-    const float variablesH = std::min(h * 0.34f, 240 * S);
-    const float listTop = y + 28 * S + (kRowH + 6) * S, listBottom = y + h - variablesH - 6 * S;
+    const float variablesH = std::round(size_[LogicVariables] * S);
+    const float listTop = headBottom + (kRowH + 12) * S, listBottom = y + h - variablesH - 4 * S;
     // Rows: heading per category, its nodes below it
     struct Row {
         const NodeDef* def;
@@ -672,7 +668,8 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
         if (std::string_view(category) != def.category) rows.push_back({nullptr, category = def.category});
         rows.push_back({&def, nullptr});
     }
-    const bool overList = in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= listTop && in.mouseY() < listBottom;
+    const bool overList = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w - line && in.mouseY() >= listTop &&
+                          in.mouseY() < listBottom;
     if (overList && in.wheel() != 0) paletteScroll_ -= in.wheel() * rowH * 3;
     paletteScroll_ = std::clamp(paletteScroll_, 0.0f, std::max(0.0f, (float)rows.size() * rowH - (listBottom - listTop)));
     for (size_t i = 0; i < rows.size(); ++i) {
@@ -680,12 +677,12 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
         if (ry < listTop - 1 || ry + rowH > listBottom + 1) continue;
         if (rows[i].heading) {
             overlay_.rect(x + kPad * S, ry + rowH - 3 * S, 4 * S, 2 * S, categoryColor(rows[i].heading));
-            overlay_.text(x + kPad * S + 8 * S, ry + 1 * S, tr(rows[i].heading), UiColor::kTextDim, S * 0.9f, true, FontStyle::Bold);
+            overlay_.text(x + kPad * S + 8 * S, ry + 1 * S, tr(rows[i].heading), th().textDim, S * 0.9f, true, FontStyle::Bold);
             continue;
         }
         const bool hot = overList && in.mouseY() >= ry && in.mouseY() < ry + rowH;
-        if (hot) overlay_.rect(x + 2 * S, ry, w - 4 * S, rowH, 0xFFE6B414);
-        overlay_.text(x + kPad * S + 14 * S, ry + 1 * S, tr(rows[i].def->name), hot ? UiColor::kAccent : UiColor::kText, S);
+        if (hot) overlay_.rect(x + 2 * S, ry, w - 4 * S, rowH, th().hover);
+        overlay_.text(x + kPad * S + 14 * S, ry + 1 * S, fitText(tr(rows[i].def->name), w - 2 * kPad * S - 14 * S, S), th().text, S);
         if (hot && in.wasMouseClicked()) {
             ui_.focus(-1);
             addLogicNode(*rows[i].def);
@@ -694,10 +691,10 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
 
     // Variables
     float vy = y + h - variablesH;
-    overlay_.rect(x, vy, w, std::max(1.0f, S), UiColor::kPanelBorder);
-    vy += 6 * S;
-    overlay_.text(x + kPad * S, vy, tr("Variables"), UiColor::kAccent, S, true, FontStyle::Bold);
-    if (ui_.button(tr("+ Variable"), x + w - 100 * S - kPad * S, vy - 2 * S, 100 * S, 20 * S)) {
+    overlay_.rect(x, vy - line, w - line, line, th().border);
+    vy = panelHeader(x, vy, w - line, tr("Variables")) + 6 * S;
+    const float addW = std::min(w - 2 * kPad * S, Overlay::textWidth(tr("+ Variable"), S, FontStyle::Bold) + 24 * S);
+    if (ui_.button(tr("+ Variable"), x + kPad * S, vy, addW, 20 * S)) {
         std::string name;
         for (int n = (int)graph.variables.size() + 1; name.empty() || graph.variable(name); ++n) name = trf("Variable {}", n);
         graph.variables.push_back({.name = name});
@@ -709,12 +706,11 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
     for (size_t i = 0; i < graph.variables.size() && vy + rowH < y + h; ++i, vy += rowH) {
         const LogicVariable& v = graph.variables[i];
         const bool selected = (int)i == variableSelected_;
-        const bool hot = in.mouseX() >= x && in.mouseX() < x + w - 2 * S && in.mouseY() >= vy && in.mouseY() < vy + rowH;
-        if (selected) overlay_.rect(x + 2 * S, vy, w - 4 * S, rowH, 0x3A2A18F0);
-        else if (hot) overlay_.rect(x + 2 * S, vy, w - 4 * S, rowH, 0xFFE6B414);
-        overlay_.rect(x + kPad * S, vy + 6 * S, 7 * S, 7 * S, pinColor(v.type));
-        overlay_.text(x + kPad * S + 14 * S, vy + 1 * S, std::format("{} = {}", v.name, numberText(v.value)),
-                      selected ? UiColor::kAccent : UiColor::kText, S);
+        const bool hot = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w - 2 * S && in.mouseY() >= vy && in.mouseY() < vy + rowH;
+        if (selected) overlay_.rect(x + 2 * S, vy, w - 4 * S, rowH, th().selection);
+        else if (hot) overlay_.rect(x + 2 * S, vy, w - 4 * S, rowH, th().hover);
+        overlay_.rect(x + kPad * S, vy + 6 * S, 7 * S, 7 * S, pinColor(th(), v.type));
+        overlay_.text(x + kPad * S + 14 * S, vy + 1 * S, std::format("{} = {}", v.name, numberText(v.value)), th().text, S);
         if (hot && in.wasMouseClicked()) {
             variableSelected_ = (int)i;
             logicSelected_ = 0;
@@ -728,12 +724,13 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
 void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
     const float S = s();
     LogicGraph& graph = project_.mode.graph;
-    overlay_.rect(x0, y0, w0, h0, kEditorPanel);
-    overlay_.rect(x0, y0, std::max(1.0f, S), h0, UiColor::kPanelBorder);
-    const float x = x0 + kPad * S, w = w0 - 2 * kPad * S, rowH = kRowH * S, gap = 6 * S, labelW = 96 * S;
-    float y = y0 + 6 * S;
+    const float line = std::max(1.0f, std::round(S));
+    panelGround(x0, y0, w0, h0);
+    overlay_.rect(x0, y0, line, h0, th().border);
+    const float x = x0 + line + kPad * S, w = w0 - line - 2 * kPad * S, rowH = kRowH * S, gap = 6 * S, labelW = 96 * S;
+    float y = panelHeader(x0 + line, y0, w0 - line, tr("Inspector")) + 8 * S;
     auto heading = [&](std::string_view text) {
-        overlay_.text(x, y, text, UiColor::kAccent, S, true, FontStyle::Bold);
+        overlay_.text(x, y, text, th().accent, S, true, FontStyle::Bold);
         y += 22 * S;
     };
     // Choice from a list of names (arrows); empty: first level "empty" with this text
@@ -759,9 +756,9 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         const NodeDef* def = findNodeDef(node->type);
         if (!def) return;
         heading(tr(def->name));
-        overlay_.text(x, y, trf("{}  ·  node {}", tr(def->category), node->id), UiColor::kTextDim, S * 0.9f);
+        overlay_.text(x, y, trf("{}  ·  node {}", tr(def->category), node->id), th().textDim, S * 0.9f);
         y += 20 * S;
-        if (def->help[0]) y += wrappedText(overlay_, x, y, w, tr(def->help), UiColor::kTextDim, S * 0.9f) + gap;
+        if (def->help[0]) y += wrappedText(overlay_, x, y, w, tr(def->help), th().textDim, S * 0.9f) + gap;
         const bool usesVariable = def->kind == NodeKind::GetVariable || def->kind == NodeKind::SetVariable ||
                                   def->kind == NodeKind::ChangeVariable;
         if (usesVariable) {
@@ -780,10 +777,10 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             const PinDef& pin = pins[i];
             PinValue& value = node->values[i];
             if (graph.inputLink(node->id, (uint8_t)i)) {
-                overlay_.text(x, y + 4 * S, trf("{}: connected", tr(pin.name)), UiColor::kTextDim, S);
+                overlay_.text(x, y + 4 * S, trf("{}: connected", tr(pin.name)), th().textDim, S);
                 y += rowH + gap;
             } else if (pinNeedsLink(pin.type)) {
-                overlay_.text(x, y + 4 * S, trf("{}: connect ({})", tr(pin.name), tr(pinTypeName(pin.type))), UiColor::kError, S);
+                overlay_.text(x, y + 4 * S, trf("{}: connect ({})", tr(pin.name), tr(pinTypeName(pin.type))), th().error, S);
                 y += rowH + gap;
             } else if (pin.type == PinType::Number) {
                 float number = (float)value.number;
@@ -913,7 +910,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                          : tr("The match plays on this scene: terrain, trees, gathering spots and building pieces as "
                               "placed; nexus, spawn points and enemy villages (round 1 the first, then in turn) set the "
                               "places."),
-                     UiColor::kTextDim, S * 0.9f) + 2 * gap;
+                     th().textDim, S * 0.9f) + 2 * gap;
     // Play style: free in 3D (defense) or jump-and-run in side view with its own rules for the movement
     heading(tr("Play style"));
     {
@@ -930,6 +927,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         }
         if (project_.play.sideView && sideRulesOpen_) {
             // The rules need the room: phases and variables are back when you close them
+            std::string fieldHelp;
             for (const SideField& field : sideFields()) {
                 float value = project_.play.side.*field.member;
                 const std::string label = field.unit[0] ? std::format("{} ({})", tr(field.name), field.unit) : tr(field.name);
@@ -939,15 +937,15 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                 }
                 const Input& in = window_.input();
                 if (in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH) {
-                    status_ = tr(field.help); // explanation at the top of the panel
-                    statusUntil_ = time_ + 0.2;
+                    fieldHelp = tr(field.help); // explanation in the status bar
                 }
                 y += rowH + 4 * S;
             }
             y += wrappedText(overlay_, x, y, w,
                              tr("Jump height and jump duration give gravity and take-off speed. Blocks are 2 m in size: "
                                 "3.1 m jump height clears one step, not two."),
-                             UiColor::kTextDim, S * 0.9f);
+                             th().textDim, S * 0.9f);
+            if (!fieldHelp.empty()) hint_ = fieldHelp;
             return;
         }
         y += wrappedText(overlay_, x, y, w,
@@ -956,11 +954,11 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                                   "You build the level in the scene from blocks (tab Jump and run); enemies patrol, the "
                                   "nexus is the goal.")
                              : tr("The figures move freely, you see through their eyes."),
-                         UiColor::kTextDim, S * 0.9f) + 2 * gap;
+                         th().textDim, S * 0.9f) + 2 * gap;
     }
     heading(tr("Phases"));
     y += wrappedText(overlay_, x, y, w, tr("The kind decides what is allowed in the phase and how the HUD shows it."),
-                     UiColor::kTextDim, S * 0.9f) + gap;
+                     th().textDim, S * 0.9f) + gap;
     static constexpr DefensePhase kKinds[] = {DefensePhase::Setup, DefensePhase::Prepare, DefensePhase::Attack,
                                               DefensePhase::Won, DefensePhase::Lost};
     int removePhase = -1;
@@ -990,32 +988,23 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
     }
 }
 
-// Bottom: result of the compilation; clicking an error jumps to its node
+// Bottom, only while the logic has errors: their list; clicking one jumps to its node
 void Editor::drawLogicStatus(float x, float y, float w, float h) {
-    const float S = s();
-    overlay_.rect(x, y, w, h, kEditorPanel);
-    overlay_.rect(x, y, w, std::max(1.0f, S), UiColor::kPanelBorder);
+    const float S = s(), line = std::max(1.0f, std::round(S));
+    panelGround(x, y, w, h);
+    overlay_.rect(x, y, w, line, th().border);
+    const float top = panelHeader(x, y + line, w, trn("{} problem", "{} problems", (long long)logicErrors_.size())) + 3 * S;
     const Input& in = window_.input();
-    if (logicErrors_.empty()) {
-        overlay_.text(x + kPad * S, y + 8 * S,
-                      trf("Logic in order: {} nodes -> {} words of bytecode, {} rules. In the game only this bytecode "
-                          "runs, and only when an event occurs.",
-                                  project_.mode.graph.nodes.size(), logicProgram_.code.size(), logicProgram_.entries.size()),
-                      UiColor::kOk, S);
-        overlay_.text(x + kPad * S, y + 30 * S,
-                      tr("Drag: pin to pin connects  ·  right click on a pin disconnects  ·  mouse wheel: scale  ·  F5: play"),
-                      UiColor::kTextDim, S * 0.9f);
-        return;
-    }
-    const float rowH = 18 * S;
-    overlay_.text(x + kPad * S, y + 4 * S, trf("{} errors in the logic - the project does not run like this:", logicErrors_.size()),
-                  UiColor::kError, S, true, FontStyle::Bold);
-    for (size_t i = 0; i < logicErrors_.size() && i < 2; ++i) {
+    const float rowH = 19 * S;
+    for (size_t i = 0; i < logicErrors_.size(); ++i) {
         const LogicError& e = logicErrors_[i];
-        const float ry = y + 22 * S + (float)i * rowH;
-        const bool hot = in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= ry && in.mouseY() < ry + rowH;
-        if (hot) overlay_.rect(x + 2 * S, ry, w - 4 * S, rowH, 0xFFE6B414);
-        overlay_.text(x + kPad * S, ry, e.node ? trf("Node {}: {}", e.node, trText(e.text)) : trText(e.text), UiColor::kText, S);
+        const float ry = top + (float)i * rowH;
+        if (ry + rowH > y + h) break;
+        const bool hot = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= ry && in.mouseY() < ry + rowH;
+        if (hot) overlay_.rect(x + 2 * S, ry, w - 4 * S, rowH, th().hover);
+        overlay_.rect(x + kPad * S, ry + 6 * S, 6 * S, 6 * S, th().error);
+        overlay_.text(x + kPad * S + 14 * S, ry + 1 * S,
+                      fitText(e.node ? trf("Node {}: {}", e.node, trText(e.text)) : trText(e.text), w - 2 * kPad * S - 14 * S, S), th().text, S);
         if (hot && in.wasMouseClicked() && e.node) {
             if (const LogicNode* node = project_.mode.graph.find(e.node)) {
                 logicSelected_ = e.node;
@@ -1030,17 +1019,19 @@ void Editor::drawLogicStatus(float x, float y, float w, float h) {
 // Templates
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::drawTemplatesWorkspace() {
-    const float S = s(), W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
-    const float y0 = viewTop(), listW = std::round(leftW_ * S), rowH = kRowH * S, gap = 6 * S;
+    const float S = s(), W = (float)window_.clientWidth();
+    const float top = contentTop(), H = contentBottom(), rowH = kRowH * S, gap = 6 * S;
+    const float line = std::max(1.0f, std::round(S)), unitsW = W / S;
     const Input& in = window_.input();
-    if (!ui_.typing()) {
-        if (in.isKeyHeld(VK_CONTROL) && in.wasKeyPressed('S')) saveProject();
-        if (in.wasKeyPressed(VK_F1 + 4)) playProject();
-    }
-    // Layout to the right of the list: the values on the left, next to them (if there is room) preview and look. The
-    // renderer draws the preview – the UI area stays free there
-    const float x = listW + 24 * S, fieldW = 320 * S;
-    const float lookX = x + fieldW + 84 * S, lookW = std::min(W - lookX - 16 * S, 420 * S);
+    // Three areas side by side: list of the templates | values | look with the preview (if there is room). The edges
+    // between them can be dragged. The renderer draws the preview – the UI area stays free there
+    divider(TemplatesList, true, std::round(size_[TemplatesList] * S), top, H, 1, 170, unitsW - 620);
+    divider(TemplatesValues, true, std::round((size_[TemplatesList] + size_[TemplatesValues]) * S), top, H, 1, 300,
+            unitsW - size_[TemplatesList] - 290);
+    const float listW = std::round(size_[TemplatesList] * S), valuesEnd = listW + std::round(size_[TemplatesValues] * S);
+    const float y0 = top + std::round(kHeaderH * S); // below the title strips
+    const float x = listW + 20 * S, fieldW = valuesEnd - x - 56 * S;
+    const float lookX = valuesEnd + 20 * S, lookW = W - lookX - 20 * S;
     const bool chosen = templateSelected_ >= 0 && (size_t)templateSelected_ < project_.templates.size();
     const BaseTypeDef* type = chosen ? findBaseType(project_.templates[(size_t)templateSelected_].base) : nullptr;
     int lookRows = 0;
@@ -1052,43 +1043,44 @@ void Editor::drawTemplatesWorkspace() {
         previewX_ = std::round(lookX);
         previewY_ = std::round(y0 + 16 * S);
         previewW_ = std::round(lookW);
-        previewH_ = std::round(std::clamp(H - previewY_ - (float)(lookRows + 2) * (rowH + gap) - 60 * S, 120 * S, lookW * 1.15f));
+        previewH_ = std::round(std::clamp(H - previewY_ - (float)(lookRows + 1) * (rowH + gap) - 70 * S, 120 * S, lookW * 1.15f));
     }
     if (previewW_ > 0) { // ground around the preview
-        overlay_.rect(0, y0, previewX_, H - y0, kCanvas);
-        overlay_.rect(previewX_ + previewW_, y0, W - previewX_ - previewW_, H - y0, kCanvas);
-        overlay_.rect(previewX_, y0, previewW_, previewY_ - y0, kCanvas);
-        overlay_.rect(previewX_, previewY_ + previewH_, previewW_, H - previewY_ - previewH_, kCanvas);
+        overlay_.rect(0, y0, previewX_, H - y0, th().panel);
+        overlay_.rect(previewX_ + previewW_, y0, W - previewX_ - previewW_, H - y0, th().panel);
+        overlay_.rect(previewX_, y0, previewW_, previewY_ - y0, th().panel);
+        overlay_.rect(previewX_, previewY_ + previewH_, previewW_, H - previewY_ - previewH_, th().panel);
         const float b = std::max(1.0f, S); // frame
-        overlay_.rect(previewX_ - b, previewY_ - b, previewW_ + 2 * b, b, UiColor::kPanelBorder);
-        overlay_.rect(previewX_ - b, previewY_ + previewH_, previewW_ + 2 * b, b, UiColor::kPanelBorder);
-        overlay_.rect(previewX_ - b, previewY_, b, previewH_, UiColor::kPanelBorder);
-        overlay_.rect(previewX_ + previewW_, previewY_, b, previewH_, UiColor::kPanelBorder);
+        overlay_.rect(previewX_ - b, previewY_ - b, previewW_ + 2 * b, b, th().border);
+        overlay_.rect(previewX_ - b, previewY_ + previewH_, previewW_ + 2 * b, b, th().border);
+        overlay_.rect(previewX_ - b, previewY_, b, previewH_, th().border);
+        overlay_.rect(previewX_ + previewW_, previewY_, b, previewH_, th().border);
     } else {
-        overlay_.rect(0, y0, W, H - y0, kCanvas);
+        overlay_.rect(0, y0, W, H - y0, th().panel);
     }
-    overlay_.rect(0, y0, listW, H - y0, kEditorPanel);
-    overlay_.rect(listW - std::max(1.0f, S), y0, std::max(1.0f, S), H - y0, UiColor::kPanelBorder);
+    panelHeader(0, top, listW - line, tr("Project"));
+    panelHeader(listW, top, valuesEnd - listW - line, tr("Properties"));
+    panelHeader(valuesEnd, top, W - valuesEnd, tr("Look"));
+    overlay_.rect(listW - line, top, line, H - top, th().border);
+    overlay_.rect(valuesEnd - line, top, line, H - top, th().border);
 
     // Left: project and list of the templates
-    float y = y0 + 6 * S;
-    overlay_.text(kPad * S, y, tr("Project"), UiColor::kAccent, S, true, FontStyle::Bold);
-    y += 22 * S;
+    float y = y0 + 8 * S;
     const std::string nameBefore = project_.name;
     ui_.textField(tr("Name"), project_.name, 32, kPad * S, y, listW - 2 * kPad * S, rowH, 50 * S);
     if (project_.name != nameBefore) projectDirty_ = true;
     y += rowH + 2 * gap;
-    overlay_.text(kPad * S, y, tr("Templates"), UiColor::kAccent, S, true, FontStyle::Bold);
+    overlay_.text(kPad * S, y, tr("Templates"), th().accent, S, true, FontStyle::Bold);
     y += 24 * S;
     for (size_t i = 0; i < project_.templates.size(); ++i, y += 22 * S) {
         const bool selected = (int)i == templateSelected_;
-        const bool hot = in.mouseX() >= 0 && in.mouseX() < listW - 2 * S && in.mouseY() >= y && in.mouseY() < y + 22 * S;
-        if (selected) overlay_.rect(2 * S, y, listW - 4 * S, 22 * S, 0x3A2A18F0);
-        else if (hot) overlay_.rect(2 * S, y, listW - 4 * S, 22 * S, 0xFFE6B414);
+        const bool hot = !dividerBusy() && in.mouseX() >= 0 && in.mouseX() < listW - 2 * S && in.mouseY() >= y && in.mouseY() < y + 22 * S;
+        if (selected) overlay_.rect(2 * S, y, listW - 4 * S, 22 * S, th().selection);
+        else if (hot) overlay_.rect(2 * S, y, listW - 4 * S, 22 * S, th().hover);
         const BaseTypeDef* itemType = findBaseType(project_.templates[i].base);
-        overlay_.text(kPad * S, y + 3 * S, project_.templates[i].name, selected ? UiColor::kAccent : UiColor::kText, S);
+        overlay_.text(kPad * S, y + 3 * S, project_.templates[i].name, th().text, S);
         const std::string kind = itemType ? tr(itemType->name) : "?";
-        overlay_.text(listW - kPad * S - Overlay::textWidth(kind, S * 0.9f), y + 4 * S, kind, UiColor::kTextDim, S * 0.9f);
+        overlay_.text(listW - kPad * S - Overlay::textWidth(kind, S * 0.9f), y + 4 * S, kind, th().textDim, S * 0.9f);
         if (hot && in.wasMouseClicked()) {
             templateSelected_ = (int)i;
             ui_.focus(-1);
@@ -1109,8 +1101,8 @@ void Editor::drawTemplatesWorkspace() {
     // Right: properties of the selected template
     if (!chosen) return;
     AssetTemplate& t = project_.templates[(size_t)templateSelected_];
-    y = y0 + 16 * S;
-    overlay_.text(x, y, trf("Template ({})", type ? tr(type->name) : t.base), UiColor::kAccent, 1.2f * S, true, FontStyle::Bold);
+    y = y0 + 14 * S;
+    overlay_.text(x, y, trf("Template ({})", type ? tr(type->name) : t.base), th().text, 1.2f * S, true, FontStyle::Bold);
     y += 32 * S;
     const std::string before = t.name;
     ui_.textField(tr("Name"), t.name, 32, x, y, fieldW, rowH, 150 * S);
@@ -1119,7 +1111,7 @@ void Editor::drawTemplatesWorkspace() {
         projectChanged();
     }
     y += rowH + 2 * gap;
-    overlay_.text(x, y, tr("Properties of the base type (used by the engine)"), UiColor::kText, S, true, FontStyle::Bold);
+    overlay_.text(x, y, tr("Properties of the base type (used by the engine)"), th().text, S, true, FontStyle::Bold);
     y += 24 * S;
     auto defOf = [&](const TemplateProperty& p) -> const PropertyDef* {
         if (type)
@@ -1137,7 +1129,7 @@ void Editor::drawTemplatesWorkspace() {
             p.value = def ? std::clamp((double)number, def->min, def->max) : (double)number;
             projectChanged();
         }
-        if (def && def->unit[0]) overlay_.text(rx + rw + 8 * S, ry + 4 * S, def->unit, UiColor::kTextDim, S * 0.9f);
+        if (def && def->unit[0]) overlay_.text(rx + rw + 8 * S, ry + 4 * S, def->unit, th().textDim, S * 0.9f);
         if (def && in.mouseX() >= rx && in.mouseX() < rx + rw && in.mouseY() >= ry && in.mouseY() < ry + rowH) {
             hint = def;
             hintX = rx;
@@ -1153,7 +1145,7 @@ void Editor::drawTemplatesWorkspace() {
         if (!def && !own) { // the custom ones from here
             own = true;
             y += gap;
-            overlay_.text(x, y, tr("Custom properties (read by the logic)"), UiColor::kText, S, true,
+            overlay_.text(x, y, tr("Custom properties (read by the logic)"), th().text, S, true,
                           FontStyle::Bold);
             y += 24 * S;
         }
@@ -1167,7 +1159,7 @@ void Editor::drawTemplatesWorkspace() {
     }
     if (!own) {
         y += gap;
-        overlay_.text(x, y, tr("Custom properties (read by the logic)"), UiColor::kText, S, true,
+        overlay_.text(x, y, tr("Custom properties (read by the logic)"), th().text, S, true,
                       FontStyle::Bold);
         y += 24 * S;
     }
@@ -1188,8 +1180,6 @@ void Editor::drawTemplatesWorkspace() {
     // Next to it: preview (drawn by the renderer, see run) and the properties for the look
     if (twoColumns) {
         float ly = previewY_ + previewH_ + 2 * gap;
-        overlay_.text(lookX, ly, tr("Look"), UiColor::kText, S, true, FontStyle::Bold);
-        ly += 24 * S;
         // Colors that fit the style (strong, not garish) – one click takes them over
         static constexpr uint32_t kSwatches[] = {0x4A3626, 0x2B2B30, 0x6B5A4A, 0x7A2E22, 0x4E6A2A, 0x2E4A5A, 0x8A7A3A,
                                                  0xC9C2B0, 0x5A3A6A, 0xF2B83E, 0x6FD8E8, 0xE0483A};
@@ -1228,13 +1218,13 @@ void Editor::drawTemplatesWorkspace() {
                                       missing ? trf("{} cannot be loaded. Is the file in this folder?", p.text)
                                               : tr("Custom models: put .glb files from Blender (glTF Binary, 1 = 1 m, foot "
                                                    "point at the origin, front = -Y in Blender) into this folder:"),
-                                      missing ? UiColor::kError : UiColor::kTextDim, S * 0.9f);
-                    overlay_.text(lookX, ly, utf8Of(dir), UiColor::kText, S * 0.8f);
+                                      missing ? th().error : th().textDim, S * 0.9f);
+                    overlay_.text(lookX, ly, fitPath(utf8Of(dir), lookW, S * 0.8f), th().text, S * 0.8f);
                     ly += 18 * S + gap;
                 } else if (!p.text.empty())
                     ly += wrappedText(overlay_, lookX, ly, lookW,
                                       tr("The model moves as a whole (without a skeleton); width, antlers and colors only "
-                                         "apply to the forest creature."), UiColor::kTextDim, S * 0.9f) + gap;
+                                         "apply to the forest creature."), th().textDim, S * 0.9f) + gap;
                 continue;
             }
             if (def->kind != PropertyKind::Color) {
@@ -1264,7 +1254,7 @@ void Editor::drawTemplatesWorkspace() {
                 }
             }
             float sx = lookX + hexW + 6 * S;
-            overlay_.rect(sx, ly, rowH, rowH, UiColor::kPanelBorder);
+            overlay_.rect(sx, ly, rowH, rowH, th().border);
             overlay_.rect(sx + S, ly + S, rowH - 2 * S, rowH - 2 * S, (rgb << 8) | 0xFF);
             sx += rowH + 10 * S;
             const float cell = 16 * S;
@@ -1272,7 +1262,7 @@ void Editor::drawTemplatesWorkspace() {
                 if (sx + cell > lookX + lookW) break;
                 const float cy = ly + (rowH - cell) * 0.5f;
                 const bool hot = in.mouseX() >= sx && in.mouseX() < sx + cell && in.mouseY() >= cy && in.mouseY() < cy + cell;
-                if (hot) overlay_.rect(sx - S, cy - S, cell + 2 * S, cell + 2 * S, UiColor::kAccent);
+                if (hot) overlay_.rect(sx - S, cy - S, cell + 2 * S, cell + 2 * S, th().accent);
                 overlay_.rect(sx, cy, cell, cell, (swatch << 8) | 0xFF);
                 if (hot && in.wasMouseClicked() && swatch != rgb) {
                     p.value = swatch;
@@ -1316,13 +1306,16 @@ void Editor::drawTemplatesWorkspace() {
         previewCamera_.fovYDegrees = 35.0f;
     }
 
+    hint_ = tr("The preview shows the template as it looks in the game  ·  mouse on a value: what it does");
+    figures_ = trn("{} template", "{} templates", (long long)project_.templates.size());
     // Explanation of the row under the mouse (above everything)
     if (hint && hint->help[0]) {
         const std::string help = trf("{} ({} to {})", tr(hint->help), numberText(hint->min), numberText(hint->max));
         const std::string_view shownHelp = hint->kind == PropertyKind::Color ? std::string_view(tr(hint->help)) : std::string_view(help);
         const float tw = Overlay::textWidth(shownHelp, S * 0.9f) + 12 * S;
         hintX = std::min(hintX, W - tw - 4 * S);
-        overlay_.rect(hintX, hintY, tw, 20 * S, 0x2A2018F8);
-        overlay_.text(hintX + 6 * S, hintY + 3 * S, shownHelp, UiColor::kText, S * 0.9f);
+        overlay_.rect(hintX, hintY, tw, 20 * S, th().tooltip);
+        overlay_.outline(hintX, hintY, tw, 20 * S, line, th().ui.fieldBorder);
+        overlay_.text(hintX + 6 * S, hintY + 3 * S, shownHelp, th().text, S * 0.9f);
     }
 }

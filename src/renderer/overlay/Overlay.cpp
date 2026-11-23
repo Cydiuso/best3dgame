@@ -44,7 +44,7 @@ namespace {
 // Pixel-exact line height of the rasterized font for a scale. Large fonts rounded to even pixels: the difference cannot
 // be seen, but it saves sizes in the atlas
 int pixelLineHeight(float scale) {
-    const int px = (int)std::lround(Overlay::kLineHeight * scale);
+    const int px = (int)std::lround(Overlay::lineHeight(scale)); // with the font size factor
     return px > 24 ? px & ~1 : px;
 }
 
@@ -115,7 +115,7 @@ float Overlay::text(float x, float y, std::string_view utf8, uint32_t rgba, floa
         if (g.w > 0) {
             const float gx = cx + g.offsetX, gy = y + g.offsetY;
             const float u0 = g.x * texel, v0 = g.y * texel, u1 = (g.x + g.w) * texel, v1 = (g.y + g.h) * texel;
-            if (shadow) quads_.push_back({gx + off, gy + off, (float)g.w, (float)g.h, u0, v0, u1, v1, shadowColor});
+            if (shadow && shadows_) quads_.push_back({gx + off, gy + off, (float)g.w, (float)g.h, u0, v0, u1, v1, shadowColor});
             quads_.push_back({gx, gy, (float)g.w, (float)g.h, u0, v0, u1, v1, rgba});
         }
         cx += g.advance;

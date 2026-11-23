@@ -165,14 +165,25 @@ XDG_DATA_HOME=/tmp/b3d $B/best3dgame --host --frames 1500 &
 $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 ```
 
-Editor (scenes into a test folder: XDG_DATA_HOME): --new custom|seed creates a scene, --scene NAME opens one,
+Editor (scenes into a test folder: XDG_DATA_HOME): without arguments it starts with the project selection
+(`--frames 30 --screenshot F` shows it); --new custom|seed creates a scene, --scene NAME opens one, --project NAME /
+--workspace W / --script go straight into a project (the example "Verteidigung" if none is named).
 --script "place ASSET X Z; place enemy X Z TEMPLATE; category TAB; sculpt raise|lower|smooth|flatten X Z RADIUS S;
 parent ID PARENT; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID; gizmo move|rotate|scale;
 panel left|right|bottom SIZE; save; play" edits it (play = F5: starts the game as a separate window, output in
 editor/play.log – end it afterwards; if the scene is the map of the loaded project, as a match with its play style,
-otherwise as a scene alone; when opening a scene the editor loads the project whose map it is) (3 frames per step);
-the output lists the scene tree at the end. `category` takes the tab name in English (e.g. "Templates", "Jump and
-run") or as displayed in the chosen language.
+otherwise as a scene alone; when opening a scene by --scene or `open` the editor loads the project whose map it is)
+(3 frames per step); the output lists the scene tree at the end. `category` takes the tab name in English (e.g.
+"Templates", "Jump and run") or as displayed in the chosen language. Steps for the frame of the editor: `projects`
+(project selection), `new-project NAME [side]` and `open-project NAME` (as on that page), `scenes` (list of the scenes),
+`save-all` (button "Save": scene and project), `size NAME UNITS` (size of an area: scene-left, scene-right,
+scene-bottom, logic-left, logic-right, logic-problems, logic-variables, templates-list, templates-values), `theme KEY`,
+`menu` (open the menu of the title bar), `options` (open the options), `ui-scale PERCENT` (70..150), `font-size PERCENT`
+(90..125), `graphics NAME LEVEL` (shadows, antialiasing, render-scale, reflections, clouds, light-shafts, bloom,
+occlusion). Check new editor pages also with `ui-scale 150; font-size 125`.
+Colors: `--theme graphite|slate|light|bronze` (test runs use graphite) – check new editor pages in a dark and in the
+light theme, never use fixed colors there (EditorTheme.h, `th()`). Frames and script steps of a test run count from the
+moment the thumbnails are done (a new data folder renders them first).
 ```sh
 XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --new custom --frames 90 --novsync --cam 0 22 45 0 -20 \
   --script "sculpt raise 0 -10 25 6; place tree.oak -8 -4; place light.torch 2 16; save" --screenshot /tmp/e.bmp
@@ -310,8 +321,8 @@ XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   #
   scripts and outputs are the same on every machine. With another language the output lists at the end the texts
   that were asked for and have no translation ("Language "de": N texts without translation"). All texts against all
   language files: `python tools/lang.py` (missing, unused, wrong placeholders); `python tools/lang.py new fr` begins a
-  language, `add fr` appends new texts to it. In the game: options "Display" -> "Language"; in the editor the button
-  with the language code in the title bar.
+  language, `add fr` appends new texts to it. In the game: options "Display" -> "Language"; in the editor the
+  options (menu of the title bar).
 - A real keyboard, the mouse in the game (controls) and window behavior cannot be checked in test mode – ask the user
   after changes to them.
 
@@ -547,32 +558,57 @@ src/scene/     Scene (shared, b3d_common): scene/map as in Unreal/Unity – terr
                spots, building pieces, village and placed enemies come from the server); the unmoving of the scene and
                building pieces share one mesh (Game::uploadBuildingMesh). If the scene is missing: message, the valley
                from the seed applies
-src/editor/    Editor (program best3dgame_editor): own title bar at the top (drawTitleBar: name of the scene or
-               project, minimize/maximize/close; kTitleH, everything below starts at titleBottom()/viewTop());
-               workspaces at the top left – "Scene" (as follows), "Logic" and
-               "Templates" (EditorLogic.cpp: canvas with nodes from the catalog, connect pins by dragging – color =
+src/editor/    Editor (program best3dgame_editor), one class in several files. It starts with the project selection
+               (EditorProjects.cpp: projects as rows – the one opened last first, built-in examples marked –, new
+               project as a copy of an example (a map it brings is copied as a scene of the project's name), delete,
+               button to the options); everything else needs an open project.
+               Frame of the window (EditorChrome.cpp, dimensions EditorLayout.h): own title bar (drawTitleBar: on the
+               left the button "Project: NAME", "*" = unsaved – it opens the project menu, EditorMenu.cpp: save, play,
+               project selection, projects opened last, folder of the project, options, quit; while the menu is open
+               Input::swallowFrame hides mouse and keys from everything below, so updateMenu runs first in the frame
+               and drawMenu last), main bar (workspaces "Scene"/"Logic"/"Templates", "Save" = scene and project
+               (saveAll, Ctrl+S), "Play (F5)" = play()), the workspace between contentTop() and contentBottom(), status bar (say() = message,
+               hint_ = what mouse and keys do here, figures_ on the right). Areas have a title strip (panelHeader); every
+               edge between two areas is a divider() the user drags – sizes per workspace in size_[] (Editor::Size),
+               saved by name in userDataDir()/editor/panels.txt together with the options, the projects opened last,
+               "maximized" and "monitor" (not in test runs). Options (EditorMenu.cpp drawOptionsPage, a page of its own
+               with the scene running next to it): theme, language, interface size (factor on s()), font size
+               (Overlay::setTextScale – rows keep their height, so texts must be fitted: fitText/wrappedText), graphics
+               of the scene in the editor (Editor::Gfx: shadows, antialiasing, render resolution, reflection, clouds,
+               light shafts, bloom, occlusion; -1 = as the renderer starts), "open the last project at the start". Steps that would discard unsaved work need a second click
+               (confirmed()). Colors: EditorTheme.h – themes graphite (default), slate, light, bronze (= the look of
+               the game); all editor code takes colors from th(), the widgets from UiTheme (Ui::setTheme); the editor
+               draws text without shadows except in bronze (Overlay::setShadows).
+               Icons (EditorIcons.h, enum Icon; Editor::icon/iconCentered with a color of the theme): drawings are SVG
+               files in assets/icons (24 x 24 grid, outlines of width 2 – as Lucide/Feather, README there), embedded by
+               CMake (EDITOR_ICONS) and read by an own small reader (SvgIcon.h: path, line, circle, rect ...; no
+               library). They are rasterized in the pixel size of the interface (kIconSize units; anew when it
+               changes) into the strip of the image atlas below the thumbnails – do not build symbols from rectangles.
+               Workspaces: "Scene" (EditorScenePanels.cpp, as follows; the strip above the scene names the scene –
+               a click opens the list of the scenes: open, new, "use as the map of the project"; without a scene the
+               list is shown), "Logic" and "Templates" (EditorLogic.cpp: canvas with nodes from the catalog, connect pins by dragging – color =
                kind, right click disconnects –, fixed values in the inspector on the right, variables and phases of the
-               game mode, compile errors at the bottom and red at the node; templates with properties – the values on
+               game mode, compile errors red at the node and as a list below the canvas while there are any; templates with properties – the values on
                the left, next to them "Look" (color fields with suggestions, model from the folder models) and the
                preview: the real renderer draws the model in the studio into a section (setSceneRect,
                previewMesh_/previewModels_), it walks and strikes; the explanation of a property appears under the
                mouse; saving into the project, "Play (F5)" starts a new test world with the project). Scene:
-               toolbar, scene tree, inspector, asset browser (tab "Templates": per enemy template of the project a card
+               strip of tools, scene tree, inspector, asset browser (tab "Templates": per enemy template of the project a card
                with an icon in its colors, drawTemplateIcon – an enemy of this template gets placed, in the picture with
                its look; selected it shows its attention in red and kGuardLeash outside, in the inspector you change
-               the template; panels draggable at the edge, dimensions in userDataDir()/editor/panels.txt – there also
-               "maximized" and "monitor" when ending, the next start opens like that (not test runs); the scene is only
-               computed in between: Renderer::setSceneRect – all scene targets in this size, created anew only after 8
+               the template; the scene is only computed in between: Renderer::setSceneRect – all scene targets in this size, created anew only after 8
                frames of the same size, stretched until then), gizmo at the selected object (EditorGizmo.cpp: drawn in
                screen space via the overlay, W/E/R move/rotate/scale, Shift snaps, Esc while dragging aborts; dragged
                trees stand at the new spot via TreeMotion::placed, the forest is only set up anew when releasing – only
                the positions: Renderer::updateTreePlacements), viewport with fly camera (RMB + WASD/Q/E),
                selecting/dragging, placing by click, terrain brush (raise, lower, smooth, flatten; uploads the terrain
-               completely anew, throttled, ~65 ms). Thumbnails in the asset browser: every asset on its own on a small
-               card pictured with the real renderer (Renderer::requestCapture/takeCapture: grabbed before the HUD, a
-               loading image lies above it on the screen; ~3 s), saved in userDataDir()/editor/thumbnails.bin – anew
-               only with a changed catalog, Editor::kThumbVersion (increase after changed models) or --new-thumbnails;
-               128² into the image atlas of the interface (HudRenderer binding 1, Renderer::uploadUiImages,
+               completely anew, throttled, ~65 ms). Thumbnails in the asset browser (EditorThumbnails.cpp): every
+               asset on its own on a small map pictured with the real renderer (Renderer::requestCapture/takeCapture:
+               grabbed before the HUD), saved in userDataDir()/editor/thumbnails.bin one by one with a key per asset
+               (thumbKey: AssetDef + kThumbVersion) – they survive restarts and builds, only a new or changed asset is
+               rendered (5 frames), and that behind the project selection (updateThumbnails; steps that build a world
+               wait via whenReady). After changed models: increase Editor::kThumbVersion, or --new-thumbnails, or the
+               button in the options. 128² into the image atlas of the interface (HudRenderer binding 1, Renderer::uploadUiImages,
                Overlay::image: u from 2 = image atlas); a test run with --screenshot writes it as FILE.thumbnails.bmp.
                Game and editor share everything except main (CMake library b3d_client)
 src/models/    PlayerModel/TreeModels (procedural meshes), MonsterModel (forest creature with animation, nexus, enemy

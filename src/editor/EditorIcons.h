@@ -1,0 +1,30 @@
+#pragma once
+
+#include "editor/SvgIcon.h"
+
+// Icons of the editor. Their drawings are SVG files (assets/icons, embedded into the program); the editor rasterizes
+// them in the pixel size of the interface into the image atlas and tints them with a color of the theme
+// (Editor::icon). A new icon: file in assets/icons, entry in EDITOR_ICONS (CMakeLists.txt), here and in the table of
+// EditorIcons.cpp.
+enum class Icon {
+    ChevronDown, // "there is more behind this button"
+    Minimize,    // window buttons of the title bar
+    Maximize,
+    Restore,
+    Close,
+    Save,
+    Play,
+    Projects, // the project selection
+    Project,  // one project
+    Folder,
+    Options,
+    Quit,
+    Count
+};
+
+inline constexpr float kIconSize = 16; // edge of an icon in UI units (the drawings fill a 24 x 24 grid)
+// Pixel row of the image atlas (HudRenderer::kImageAtlasSize) from which the icons lie; above it the thumbnails
+inline constexpr int kIconStripTop = 896;
+
+// The drawing of an icon (read once)
+const SvgIcon& editorIcon(Icon which);

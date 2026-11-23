@@ -26,6 +26,20 @@ constexpr uint32_t kButton = 0x2C241CF0;
 constexpr uint32_t kButtonHot = 0x6E4424F8; // burnt bronze red under the mouse
 } // namespace UiColor
 
+// Colors of the widgets. The default is the look of the game (UiColor and the fields matching it); the editor sets its
+// own (Ui::setTheme, editor/EditorTheme.h).
+struct UiTheme {
+    uint32_t text = UiColor::kText, textDim = UiColor::kTextDim, accent = UiColor::kAccent;
+    uint32_t onAccent = 0x16110CFF;         // text on a surface in accent color
+    uint32_t button = UiColor::kButton, buttonHot = UiColor::kButtonHot;
+    uint32_t field = 0x0B0907F0;            // ground of rows and text fields
+    uint32_t fieldBorder = 0x5A4A38FF, fieldBorderFocus = 0xD9A85AFF;
+    uint32_t rowHot = 0xFFE6B414;           // highlight of menu entries and rows (laid over the ground)
+    uint32_t stepDot = 0x8C7A62FF;          // level dots that are not selected (visible on a highlighted row too)
+    uint32_t arrowBox = 0x7A6650FF;         // border of the arrow buttons
+    uint32_t card = 0x1C1712E0, cardSelected = 0x3A2A18F0;
+};
+
 // Very simple immediate-mode UI: widgets are called anew every frame and return right away whether they were triggered.
 // Operated by mouse or keyboard (Tab/arrows switch, Enter triggers, typing writes into the selected text field, Ctrl+V
 // pastes).
@@ -47,14 +61,18 @@ public:
     }
     const std::vector<WidgetInfo>& lastWidgets() const { return lastWidgets_; } // from the last frame
 
-    bool button(std::string_view label, float x, float y, float w, float h);
+    void           setTheme(const UiTheme& theme) { theme_ = theme; }
+    const UiTheme& theme() const { return theme_; }
+
+    // primary: the one main action of a bar or page (filled in accent color)
+    bool button(std::string_view label, float x, float y, float w, float h, bool primary = false);
     // Entry in the main menu: large, left-aligned text without a box; selected = this page is open
     bool menuItem(std::string_view label, float x, float y, float w, float h, bool selected);
     // Setting as a row "Label ....... < value >". Choice with arrows: returns -1 (click on "<" or key left), +1 (click
     // on ">", Enter, key right), 0 nothing. Only the two arrow buttons react to the mouse – a click on the rest of the
     // row selects it for the keyboard and changes nothing.
     // position/count: level 0..count-1 of count (ascending) – then dots below the value show where you are and how many
-    // levels there are (a bar when there are many)
+    // levels there are (a bar when there are many); only in rows at least 30 units high
     // valueWidth > 0: fixed width for the value between the arrows (pixels) – for rows that should form a grid side by
     // side but need more room for the value than the default; 0 = by row width
     int  choice(std::string_view label, std::string_view value, float x, float y, float w, float h, int position = -1,
@@ -96,6 +114,7 @@ private:
     bool keyboardFocus(int index) const { return keyboardMode_ && focus_ == index; }
     bool takeFocusAndClick(int index, float x, float y, float w, float h);
 
+    UiTheme       theme_;
     Overlay*      overlay_ = nullptr;
     const Input*  input_ = nullptr;
     const Window* window_ = nullptr;

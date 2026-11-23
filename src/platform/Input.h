@@ -32,9 +32,9 @@ public:
     bool isKeyHeld(int virtualKey) const { return passes(virtualKey) && keys_[virtualKey & 0xFF]; } // also without capture
     bool wasMouseClicked() const { return !textMode_ && frameClicked_; }   // left button pressed
     bool wasMouseReleased() const { return frameReleased_; }               // left button released
-    bool isMouseDown() const { return !textMode_ && mouseDown_; }          // left button held
+    bool isMouseDown() const { return !textMode_ && !swallowed_ && mouseDown_; } // left button held
     bool wasRightClicked() const { return !textMode_ && frameRightClicked_; }
-    bool isRightMouseDown() const { return !textMode_ && rightDown_; }     // right button held (editor camera)
+    bool isRightMouseDown() const { return !textMode_ && !swallowed_ && rightDown_; } // right button held (editor camera)
     // Mouse wheel in the current frame: notches (positive = rotated away from the user)
     float wheel() const { return frameWheel_; }
 
@@ -42,8 +42,17 @@ public:
     // Backspace (otherwise typing "W" would make you walk). Typed text arrives through typedText
     void setTextMode(bool on) { textMode_ = on; }
     bool textMode() const { return textMode_; }
-    float mouseX() const { return mouseX_; } // pixels in the window
-    float mouseY() const { return mouseY_; }
+    float mouseX() const { return swallowed_ ? -100000.0f : mouseX_; } // pixels in the window
+    float mouseY() const { return swallowed_ ? -100000.0f : mouseY_; }
+    // An open menu lies above everything (editor): whoever asks after this call sees no mouse, no clicks, no wheel and
+    // no pressed keys for the rest of the frame – so nothing below the menu reacts. The menu reads its input before.
+    void swallowFrame() {
+        swallowed_ = true;
+        framePressed_.fill(false);
+        frameClicked_ = frameReleased_ = frameRightClicked_ = false;
+        frameWheel_ = 0;
+        frameText_.clear();
+    }
     // Text typed in this frame (UTF-8, without control characters)
     const std::string& typedText() const { return frameText_; }
 
@@ -77,6 +86,7 @@ public:
 
     // --- called by the window ---
     void beginFrame() {
+        swallowed_ = false;
         frameDx_ = pendingDx_;
         frameDy_ = pendingDy_;
         pendingDx_ = pendingDy_ = 0;
@@ -166,6 +176,7 @@ private:
     std::array<bool, 256> pendingPressed_{}, framePressed_{};
     bool        captured_ = false;
     bool        textMode_ = false;
+    bool        swallowed_ = false; // swallowFrame: until the next frame
     float       pendingDx_ = 0, pendingDy_ = 0;
     float       frameDx_ = 0, frameDy_ = 0;
     float       mouseX_ = -1, mouseY_ = -1;

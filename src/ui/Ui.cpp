@@ -10,19 +10,6 @@
 #include "renderer/overlay/Overlay.h"
 
 namespace {
-using UiColor::kButton;
-using UiColor::kButtonHot;
-constexpr uint32_t kField = 0x0B0907F0;
-constexpr uint32_t kFieldBorder = 0x5A4A38FF;
-constexpr uint32_t kFieldBorderFocus = 0xD9A85AFF;
-constexpr uint32_t kRowHot = 0xFFE6B414;      // highlight of menu entries and rows (warm light)
-constexpr uint32_t kStepDot = 0x8C7A62FF;     // level dots that are not selected (visible on a highlighted row too)
-constexpr uint32_t kArrowBox = 0x7A6650FF;    // border of the arrow buttons
-constexpr uint32_t kCard = 0x1C1712E0;
-constexpr uint32_t kCardSelected = 0x3A2A18F0; // warm tint, matching the accent color
-} // namespace
-
-namespace {
 // Shorten a value to maxWidth pixels (bold), then end it with "..."
 std::string fitValue(std::string_view value, float maxWidth, float s) {
     std::string text(value);
@@ -90,17 +77,22 @@ bool Ui::takeFocusAndClick(int index, float x, float y, float w, float h) {
     return false;
 }
 
-bool Ui::button(std::string_view label, float x, float y, float w, float h) {
+bool Ui::button(std::string_view label, float x, float y, float w, float h, bool primary) {
     const int index = count_++;
     record(label, "", x, y, w, h);
     bool clicked = takeFocusAndClick(index, x, y, w, h);
     bool focused = keyboardFocus(index);
     bool hot = focused || hovered(x, y, w, h);
 
-    overlay_->rect(x, y, w, h, hot ? kButtonHot : kButton);
-    if (focused) overlay_->outline(x, y, w, h, std::max(1.0f, scale_), kFieldBorderFocus);
-    overlay_->textCentered(x + w * 0.5f, y + (h - Overlay::lineHeight(scale_)) * 0.5f, label, UiColor::kText, scale_,
-                           true, FontStyle::Bold);
+    if (primary) {
+        overlay_->rect(x, y, w, h, theme_.accent);
+        if (hot) overlay_->rect(x, y, w, h, 0xFFFFFF30); // a little lighter under the mouse
+    } else {
+        overlay_->rect(x, y, w, h, hot ? theme_.buttonHot : theme_.button);
+    }
+    if (focused) overlay_->outline(x, y, w, h, std::max(1.0f, scale_), theme_.fieldBorderFocus);
+    overlay_->textCentered(x + w * 0.5f, y + (h - Overlay::lineHeight(scale_)) * 0.5f, label,
+                           primary ? theme_.onAccent : theme_.text, scale_, !primary, FontStyle::Bold);
     return report(index, hot, clicked || (focus_ == index && enter_)); // Enter even without visible focus
 }
 
@@ -113,11 +105,11 @@ bool Ui::menuItem(std::string_view label, float x, float y, float w, float h, bo
     const float s = scale_;
 
     // Highlight: bar on the left in accent color, the text moves in a little
-    if (hot) overlay_->rect(x, y, w, h, kRowHot); // flat, no gradients in the menu
-    if (hot || selected) overlay_->rect(x, y + h * 0.2f, std::max(2.0f, 3 * s), h * 0.6f, UiColor::kAccent);
+    if (hot) overlay_->rect(x, y, w, h, theme_.rowHot); // flat, no gradients in the menu
+    if (hot || selected) overlay_->rect(x, y + h * 0.2f, std::max(2.0f, 3 * s), h * 0.6f, theme_.accent);
     const float textScale = 1.5f * s;
     const float indent = (hot || selected ? 18 : 12) * s;
-    const uint32_t color = selected ? UiColor::kAccent : hot ? UiColor::kText : UiColor::kTextDim;
+    const uint32_t color = selected ? theme_.accent : hot ? theme_.text : theme_.textDim;
     overlay_->text(x + indent, y + (h - Overlay::lineHeight(textScale)) * 0.5f, label, color, textScale, true,
                    FontStyle::Bold);
     return report(index, hot, clicked || (focus_ == index && enter_)); // Enter even without visible focus
@@ -130,10 +122,10 @@ bool Ui::tab(std::string_view label, float x, float y, float w, float h, bool se
     const bool focused = keyboardFocus(index);
     const bool hot = focused || hovered(x, y, w, h);
     const float s = scale_;
-    if (hot) overlay_->rect(x, y, w, h, kRowHot); // flat, no gradients in the menu
+    if (hot) overlay_->rect(x, y, w, h, theme_.rowHot); // flat, no gradients in the menu
     const float line = std::max(2.0f, 2 * s);
-    overlay_->rect(x, y + h - line, w, line, selected ? UiColor::kAccent : kFieldBorder);
-    const uint32_t color = selected ? UiColor::kAccent : hot ? UiColor::kText : UiColor::kTextDim;
+    overlay_->rect(x, y + h - line, w, line, selected ? theme_.accent : theme_.fieldBorder);
+    const uint32_t color = selected ? theme_.accent : hot ? theme_.text : theme_.textDim;
     overlay_->textCentered(x + w * 0.5f, y + (h - Overlay::lineHeight(s)) * 0.5f, label, color, s, true,
                            FontStyle::Bold);
     return report(index, hot, clicked || (focus_ == index && enter_));
@@ -147,14 +139,16 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
     const bool clicked = takeFocusAndClick(index, x, y, w, h);
     const bool focused = keyboardFocus(index);
     const bool hot = focused || hovered(x, y, w, h);
-    const bool steps = count > 1 && position >= 0;
+    // Level dots need a row of full height (the menus of the game); in the low rows of the editor they would lie on
+    // the value
+    const bool steps = count > 1 && position >= 0 && h >= 29.5f * scale_;
     // With a level display the text sits somewhat higher, the dots below it
     const float s = scale_, textY = y + (h - Overlay::lineHeight(s)) * 0.5f - (steps ? 3 * s : 0);
 
-    overlay_->rect(x, y, w, h, kField);
-    if (hot) overlay_->rect(x, y, w, h, kRowHot);
-    overlay_->outline(x, y, w, h, std::max(1.0f, s), focused ? kFieldBorderFocus : kFieldBorder);
-    overlay_->text(x + 12 * s, textY, label, hot ? UiColor::kText : UiColor::kTextDim, s);
+    overlay_->rect(x, y, w, h, theme_.field);
+    if (hot) overlay_->rect(x, y, w, h, theme_.rowHot);
+    overlay_->outline(x, y, w, h, std::max(1.0f, s), focused ? theme_.fieldBorderFocus : theme_.fieldBorder);
+    overlay_->text(x + 12 * s, textY, label, hot ? theme_.text : theme_.textDim, s);
 
     // On the right the value between two arrow buttons "<" (back) and ">" (forward). The buttons are separate areas:
     // lighter under the mouse, filled when pressed, after switching (also by key) the used one flashes briefly – so you
@@ -183,22 +177,22 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
     auto arrowButton = [&](float bx, const char* glyph, bool over, int side) {
         const bool lit = flashing && flashSide_ == side;
         const bool pressed = over && input_->isMouseDown();
-        uint32_t fill = 0, ink = hot ? UiColor::kText : UiColor::kTextDim;
+        uint32_t fill = 0, ink = hot ? theme_.text : theme_.textDim;
         if (pressed || lit) {
-            fill = UiColor::kAccent;
-            ink = 0x16110CFF; // dark on accent
+            fill = theme_.accent;
+            ink = theme_.onAccent;
         } else if (over) {
-            fill = kButtonHot;
-            ink = UiColor::kAccent;
+            fill = theme_.buttonHot;
+            ink = theme_.accent;
         }
         if (fill) overlay_->rect(bx, boxY, boxW, boxH, fill);
-        overlay_->outline(bx, boxY, boxW, boxH, std::max(1.0f, s), over || lit ? kFieldBorderFocus : kArrowBox);
+        overlay_->outline(bx, boxY, boxW, boxH, std::max(1.0f, s), over || lit ? theme_.fieldBorderFocus : theme_.arrowBox);
         // The arrow in the middle of its button – not at the height of the value, which moves up for the level dots
         overlay_->text(bx + (boxW - arrowW) * 0.5f, arrowY, glyph, ink, s, true, FontStyle::Bold);
     };
     arrowButton(leftBoxX, "<", overLeft, -1);
     arrowButton(rightBoxX, ">", overRight, 1);
-    overlay_->text(valueRight - valueW, textY, shown, UiColor::kText, s, true, FontStyle::Bold);
+    overlay_->text(valueRight - valueW, textY, shown, theme_.text, s, true, FontStyle::Bold);
     record(label, value, x, y, w, h, leftBoxX + boxW * 0.5f, rightBoxX + boxW * 0.5f);
 
     if (steps) {
@@ -212,14 +206,14 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
             for (int i = 0; i < count; ++i) {
                 const float d = i == at ? dot * 1.6f : dot;
                 overlay_->rect(startX + gap * (float)i - d * 0.5f, dotY - d * 0.5f, d, d,
-                               i == at ? UiColor::kAccent : kStepDot);
+                               i == at ? theme_.accent : theme_.stepDot);
             }
         } else {
             const float barW = std::max(valueW, 44 * s), lineH = std::max(1.0f, 2 * s);
             const float barX = centerX - barW * 0.5f, t = (float)at / (float)(count - 1);
-            overlay_->rect(barX, dotY - lineH * 0.5f, barW, lineH, kStepDot);
+            overlay_->rect(barX, dotY - lineH * 0.5f, barW, lineH, theme_.stepDot);
             const float mark = std::max(2.0f, 4 * s);
-            overlay_->rect(barX + barW * t - mark * 0.5f, dotY - mark * 0.5f, mark, mark, UiColor::kAccent);
+            overlay_->rect(barX + barW * t - mark * 0.5f, dotY - mark * 0.5f, mark, mark, theme_.accent);
         }
     }
 
@@ -247,25 +241,25 @@ bool Ui::checkbox(std::string_view label, bool checked, float x, float y, float 
     const bool hot = focused || hovered(x, y, w, h);
     const float s = scale_, textY = y + (h - Overlay::lineHeight(s)) * 0.5f;
 
-    overlay_->rect(x, y, w, h, kField);
-    if (hot) overlay_->rect(x, y, w, h, kRowHot);
-    overlay_->outline(x, y, w, h, std::max(1.0f, s), focused ? kFieldBorderFocus : kFieldBorder);
-    overlay_->text(x + 12 * s, textY, label, hot ? UiColor::kText : UiColor::kTextDim, s);
+    overlay_->rect(x, y, w, h, theme_.field);
+    if (hot) overlay_->rect(x, y, w, h, theme_.rowHot);
+    overlay_->outline(x, y, w, h, std::max(1.0f, s), focused ? theme_.fieldBorderFocus : theme_.fieldBorder);
+    overlay_->text(x + 12 * s, textY, label, hot ? theme_.text : theme_.textDim, s);
 
     // Box on the right, square; checked with a filled core in accent color. Lighter border under the mouse, filled when
     // pressed and shortly after toggling (like the arrows of the choice rows)
     const float box = std::min(h - 12 * s, 18 * s), boxX = x + w - 10 * s - box, boxY = y + (h - box) * 0.5f;
     const bool pressed = hovered(x, y, w, h) && input_->isMouseDown();
     const bool lit = flashIndex_ == index && time_ < flashUntil_;
-    overlay_->rect(boxX, boxY, box, box, pressed || lit ? kButtonHot : kField);
-    overlay_->outline(boxX, boxY, box, box, std::max(1.0f, 1.5f * s), hot ? kFieldBorderFocus : kArrowBox);
+    overlay_->rect(boxX, boxY, box, box, pressed || lit ? theme_.buttonHot : theme_.field);
+    overlay_->outline(boxX, boxY, box, box, std::max(1.0f, 1.5f * s), hot ? theme_.fieldBorderFocus : theme_.arrowBox);
     if (checked) {
         const float inset = std::max(2.0f, 4 * s);
-        overlay_->rect(boxX + inset, boxY + inset, box - 2 * inset, box - 2 * inset, UiColor::kAccent);
+        overlay_->rect(boxX + inset, boxY + inset, box - 2 * inset, box - 2 * inset, theme_.accent);
     }
-    if (!note.empty()) {
-        const float noteW = Overlay::textWidth(note, s);
-        overlay_->text(boxX - 10 * s - noteW, textY, note, UiColor::kTextDim, s);
+    if (!note.empty()) { // left out if it would run into the label (narrow row, long texts)
+        const float noteW = Overlay::textWidth(note, s), noteX = boxX - 10 * s - noteW;
+        if (noteX >= x + 12 * s + Overlay::textWidth(label, s) + 8 * s) overlay_->text(noteX, textY, note, theme_.textDim, s);
     }
     record(label, checked ? "on" : "off", x, y, w, h);
 
@@ -303,18 +297,18 @@ bool Ui::slider(std::string_view label, float& value, float min, float max, std:
     }
     const bool hot = focused || dragging_ == index || hovered(x, y, w, h);
 
-    overlay_->rect(x, y, w, h, kField);
-    if (hot) overlay_->rect(x, y, w, h, kRowHot);
-    overlay_->outline(x, y, w, h, std::max(1.0f, s), focused ? kFieldBorderFocus : kFieldBorder);
-    overlay_->text(x + 12 * s, textY, label, hot ? UiColor::kText : UiColor::kTextDim, s);
+    overlay_->rect(x, y, w, h, theme_.field);
+    if (hot) overlay_->rect(x, y, w, h, theme_.rowHot);
+    overlay_->outline(x, y, w, h, std::max(1.0f, s), focused ? theme_.fieldBorderFocus : theme_.fieldBorder);
+    overlay_->text(x + 12 * s, textY, label, hot ? theme_.text : theme_.textDim, s);
     const float t = std::clamp((value - min) / (max - min), 0.0f, 1.0f);
     const float lineH = std::max(2.0f, 3 * s);
-    overlay_->rect(trackX, trackY - lineH * 0.5f, trackW, lineH, kFieldBorder);
-    overlay_->rect(trackX, trackY - lineH * 0.5f, trackW * t, lineH, UiColor::kAccent);
+    overlay_->rect(trackX, trackY - lineH * 0.5f, trackW, lineH, theme_.fieldBorder);
+    overlay_->rect(trackX, trackY - lineH * 0.5f, trackW * t, lineH, theme_.accent);
     const float knob = 7 * s;
-    overlay_->rect(trackX + trackW * t - knob * 0.5f, trackY - knob, knob, 2 * knob, hot ? UiColor::kAccent : UiColor::kText);
+    overlay_->rect(trackX + trackW * t - knob * 0.5f, trackY - knob, knob, 2 * knob, hot ? theme_.accent : theme_.text);
     const float valueW = Overlay::textWidth(valueText, s, FontStyle::Bold);
-    overlay_->text(x + w - 12 * s - valueW, textY, valueText, UiColor::kText, s, true, FontStyle::Bold);
+    overlay_->text(x + w - 12 * s - valueW, textY, valueText, theme_.text, s, true, FontStyle::Bold);
     report(index, hot, false);
     return changed;
 }
@@ -326,9 +320,9 @@ bool Ui::card(float x, float y, float w, float h, bool selected) {
     const bool hot = focused || hovered(x, y, w, h);
     const float t = std::max(1.0f, scale_);
 
-    overlay_->rect(x, y, w, h, selected ? kCardSelected : kCard);
-    if (hot && !selected) overlay_->rect(x, y, w, h, kRowHot);
-    const uint32_t border = selected ? UiColor::kAccent : focused ? kFieldBorderFocus : kFieldBorder;
+    overlay_->rect(x, y, w, h, selected ? theme_.cardSelected : theme_.card);
+    if (hot && !selected) overlay_->rect(x, y, w, h, theme_.rowHot);
+    const uint32_t border = selected ? theme_.accent : focused ? theme_.fieldBorderFocus : theme_.fieldBorder;
     overlay_->outline(x, y, w, h, selected ? 2 * t : t, border);
     return report(index, hot, clicked || (focus_ == index && enter_)); // Enter even without visible focus
 }
@@ -369,10 +363,10 @@ bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, 
     const float s = scale_;
     const float labelW = labelWidth > 0 ? labelWidth : Overlay::textWidth(label, s) + 12 * s;
     const float textY = y + (h - Overlay::lineHeight(s)) * 0.5f;
-    overlay_->text(x, textY, label, UiColor::kTextDim, s);
+    overlay_->text(x, textY, label, theme_.textDim, s);
     const float fx = x + labelW, fw = w - labelW;
-    overlay_->rect(fx, y, fw, h, kField);
-    overlay_->outline(fx, y, fw, h, std::max(1.0f, s), focused ? kFieldBorderFocus : kFieldBorder);
+    overlay_->rect(fx, y, fw, h, theme_.field);
+    overlay_->outline(fx, y, fw, h, std::max(1.0f, s), focused ? theme_.fieldBorderFocus : theme_.fieldBorder);
 
     // Clip the text right-aligned if it is too long
     std::string_view shown = value;
@@ -382,9 +376,9 @@ bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, 
         nextCodepoint(shown, pos);
         shown.remove_prefix(pos);
     }
-    float tw = overlay_->text(fx + 6 * s, textY, shown, UiColor::kText, s);
+    float tw = overlay_->text(fx + 6 * s, textY, shown, theme_.text, s);
     if (focused && std::fmod(time_, 1.0f) < 0.55f)
-        overlay_->rect(fx + 6 * s + tw + 1, textY + s, std::max(1.0f, s * 2), Overlay::lineHeight(s) - 2 * s, UiColor::kText);
+        overlay_->rect(fx + 6 * s + tw + 1, textY + s, std::max(1.0f, s * 2), Overlay::lineHeight(s) - 2 * s, theme_.text);
 
     return focused && enter_;
 }

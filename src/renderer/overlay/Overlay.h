@@ -44,11 +44,21 @@ public:
                        bool shadow = true, FontStyle style = FontStyle::Regular);
 
     static float textWidth(std::string_view utf8, float scale = 1, FontStyle style = FontStyle::Regular);
-    static float lineHeight(float scale = 1) { return kLineHeight * scale; }
+    static float lineHeight(float scale = 1) { return kLineHeight * scale * textScale_; }
+    // Font size of all text as a factor on its scale (editor option "Font size"; the game leaves it at 1). Dimensions
+    // of rows and areas do not follow – only as far as they are computed from lineHeight/textWidth
+    static void  setTextScale(float factor) { textScale_ = factor; }
+    static float textScale() { return textScale_; }
 
     const std::vector<OverlayQuad>& quads() const { return quads_; }
 
+    // Text shadows on/off for everything drawn from now on (the editor draws on flat panels and turns them off; the
+    // game's HUD lies over the scene and needs them)
+    void setShadows(bool on) { shadows_ = on; }
+
 private:
+    inline static float textScale_ = 1;
+    bool shadows_ = true;
     std::vector<OverlayQuad> quads_;
 };
 

@@ -1,13 +1,18 @@
 #pragma once
 
+#include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "core/System.h"
+#include "editor/EditorIcons.h"
+#include "editor/EditorTheme.h"
 #include "game/GrassField.h"
 #include "logic/Project.h"
+#include "platform/Clock.h"
 #include "platform/Window.h"
 #include "renderer/Camera.h"
 #include "renderer/MeshData.h"
@@ -26,29 +31,41 @@ struct EditorOptions {
     std::string openScene;          // --scene NAME: open right away
     std::string newScene;           // --new eigen|seed: create a new scene right away
     std::string script;             // --script "...": editing steps for tests (see Editor::runScript)
+    // Without one of --scene, --new, --project, --workspace or --script the editor starts with the project selection
     std::string project;            // --project NAME: edit this project (otherwise the example "Verteidigung")
-    std::string workspace;          // --workspace szene|logik|vorlagen: start with it
+    std::string workspace;          // --workspace scene|logic|templates: start with it
+    std::string theme;              // --theme KEY: colors (EditorTheme.h; test runs use the default without it)
     std::optional<Camera> camera;   // --cam X Y Z YAW PITCH
     float       hours = -1;         // --time
-    bool        rebuildThumbnails = false; // --new-thumbnails: create the thumbnails anew (otherwise from the cache)
+    bool        rebuildThumbnails = false; // --new-thumbnails: render all thumbnails anew (otherwise from the cache)
     bool        vsync = true;
     std::string language;           // --lang CODE: language of the interface (test runs are English without it)
 };
 
-// Scene editor (best3dgame_editor): build maps as in Unreal/Unity – with the real renderer of the game.
+// Editor (best3dgame_editor): develop a project without C++ – with the real renderer of the game.
 //
-// Window: at the top the toolbar (new, open, save, tool, time of day), on the left the scene tree, on the right the
-// inspector of the selected object (or of the brush), at the bottom the asset browser, in the middle the scene.
+// Start: the project selection (EditorProjects.cpp) – projects as cards, new project, settings. Everything else needs
+// an open project.
+//
+// Window with an open project, from top to bottom:
+//   title bar      program, "Project: NAME" ("*" = unsaved), theme, language, window buttons
+//   main bar       back to the projects | workspaces Scene, Logic, Templates | Save (everything), Play (F5)
+//   workspace      the areas of the workspace; every edge between two areas can be dragged (divider), the sizes are
+//                  remembered per workspace
+//   status bar     messages, otherwise a hint what the mouse and keys do here; on the right figures of the workspace
+// (EditorChrome.cpp)
+//
+// Workspace "Scene" (Editor.cpp): the scene tree on the left, the inspector of the selected object (or of the brush) on
+// the right, in the middle the scene with a strip of tools above and the asset browser below. The button "Scene: NAME"
+// opens the list of the scenes (open another one, create a new one). A project plays on one scene, its map.
 // Viewport controls: hold the right mouse button = look around, meanwhile fly with WASD/Q/E (Shift faster, mouse wheel
 // changes the speed); otherwise mouse wheel = forward/back. Left click selects an object, dragging moves it on the
-// ground.
-// Click an asset in the browser, then click into the scene = place (Shift: several in a row). Tool "Gelände": painting
-// with the left button raises/lowers/smooths/levels (custom map). Del deletes, Ctrl+D duplicates, F brings the camera
-// to the object, Ctrl+S saves, Esc cancels.
+// ground. Click an asset in the browser, then click into the scene = place (Shift: several in a row). Tool "Terrain":
+// painting with the left button raises/lowers/smooths/levels (custom map). Del deletes, Ctrl+D duplicates, F brings the
+// camera to the object, Esc cancels.
 //
-// Areas (tabs at the top left): "Szene" as described; "Logik" = rules of the game mode as a graph of nodes you connect;
-// "Vorlagen" = assets with properties (e.g. an enemy with this much health). Both belong to the project
-// (logic/Project.h) and need no open scene – see EditorLogic.cpp.
+// Workspace "Logic" = rules of the game mode as a graph of nodes you connect; "Templates" = assets with properties
+// (e.g. an enemy with this much health) – see EditorLogic.cpp.
 //
 // Performance: after painting the terrain is uploaded completely anew (~1 million grid points, throttled to at most
 // every 0.3 s) – later only the painted section. Trees: only the placements change, the models stay.
@@ -66,7 +83,11 @@ private:
     // adoptProject: if the scene belongs as a map to another project, load that one along (adoptProjectFor)
     bool openScene(const std::string& name, bool adoptProject = true);
     void saveScene();
-    void playScene();               // save and start in the game (F5)
+    void playScene();               // save and start in the game: the scene alone, or as a match if it is the map
+    void saveAll();                 // scene and project, whatever has changes (button "Save", Ctrl+S)
+    void play();                    // button "Play", F5
+    void closeScene();              // back to the list of the scenes
+    bool sceneIsMap() const { return scene_ && !project_.map.empty() && project_.map == scene_->name; }
     void loadSceneWorld();          // build and upload world, terrain, trees, grass for scene_
     void uploadTerrain();           // upload the terrain anew (after painting)
     void uploadTrees();             // trees of the world + placed trees
@@ -77,14 +98,98 @@ private:
     void updateViewport(float dt);
     void sculpt(const Vec3& at, float dt);
     void buildSceneMeshes();        // objects without a dedicated renderer, markers, torches
-    void drawToolbar();
-    void drawTitleBar();            // own title bar with the window buttons (the window has no system frame)
-    void nextLanguage();            // button in the title bar
-    std::string language_;          // language of the interface as saved in panels.txt (code; empty = the game's)
+    void drawSceneWorkspace(float dt);
+    void drawViewBar();             // strip above the scene: which scene, tools
     void drawSceneTree();
     void drawInspector();
     void drawAssets();
-    void drawStartPage();
+
+    // --- Frame of the window (EditorChrome.cpp) ---
+    void drawTitleBar();            // own title bar with the window buttons (the window has no system frame)
+    void drawMainBar();             // projects, workspaces, save, play
+    void drawStatusBar();
+    void applyTheme(std::string_view key);
+    const EditorTheme& th() const { return *theme_; }
+    // Title strip of an area; returns the y below it (pixels)
+    float panelHeader(float x, float y, float w, std::string_view title);
+    void  panelGround(float x, float y, float w, float h); // ground of an area
+    void  say(std::string text, double seconds = 4);        // message in the status bar (also in the log)
+    // A step that would discard unsaved work needs a second click within a few seconds: the first one only says so
+    bool  confirmed(std::string_view action, std::string_view question);
+    const EditorTheme* theme_ = &editorTheme({});
+    std::string themeKey_;          // as saved in panels.txt (empty = default)
+    std::string language_;          // language of the interface as saved in panels.txt (code; empty = the game's)
+    std::string hint_, figures_;    // status bar of this frame: what you can do here; figures of the workspace
+    uint32_t    figuresColor_ = 0;
+    std::string confirmAction_;     // action waiting for its second click
+    double      confirmUntil_ = 0;
+
+    // --- Menu of the title bar and options of the editor (EditorMenu.cpp) ---
+    // The button "Project: NAME" at the left of the title bar opens a menu: save, play, project selection, the projects
+    // opened last, folder of the project, options, quit. While it is open nothing below it sees the mouse or keys
+    // (Input::swallowFrame) – so updateMenu runs first in the frame and drawMenu last.
+    enum class MenuAction { None, Save, Play, Projects, Recent, Folder, Options, Quit };
+    struct MenuItem {
+        std::string label, key; // key: shortcut shown at the right
+        Icon        icon = Icon::Count; // in front of the label (Count = none)
+        MenuAction  action = MenuAction::None;
+        std::string project;    // Recent: which one
+        bool        enabled = true;
+        bool        heading = false, separator = false; // not clickable: small heading, line
+    };
+    std::vector<MenuItem> menuItems() const;
+    void  menuLayout(const std::vector<MenuItem>& items, float& w, float& h) const;
+    void  updateMenu();
+    void  drawMenu();
+    void  runMenu(const MenuItem& item);
+    void  showProjectFolder();
+    bool  menuOpen_ = false;
+    int   menuHot_ = -1;
+    float menuButtonW_ = 0;          // width of the button in the title bar (pixels, from the last frame)
+    ChildProcess folderProcess_;     // file manager started by "Show the folder"
+    // Options: a page of its own (drawOptionsPage) – the settings on the left, next to them the scene keeps running so
+    // you see what the graphics levels of the preview do. Saved in panels.txt; test runs use the defaults
+    void drawOptionsPage();
+    bool  optionsOpen_ = false;
+    float optionsScroll_ = 0, optionsWidth_ = 0; // width of the column of settings (pixels) while the scene is shown
+    int   uiScalePercent_ = 100;     // size of the interface (70..150)
+    int   fontPercent_ = 100;        // font size (90..125)
+    bool  openLastAtStart_ = false;  // skip the project selection: straight into the project opened last
+    // Graphics of the scene in the editor (the "preview"): level per setting, -1 = as the renderer starts (by GPU)
+    enum Gfx { GfxShadows, GfxMsaa, GfxScale, GfxReflections, GfxClouds, GfxShafts, GfxBloom, GfxOcclusion, kGfxCount };
+    static const char* gfxName(Gfx g);        // key in panels.txt
+    int   gfxLevel(Gfx g) const;              // current level, read from the renderer
+    int   gfxLevels(Gfx g) const;             // number of levels
+    void  setGfxLevel(Gfx g, int level);      // applies it (the renderer may refuse, e.g. ray tracing)
+    std::string gfxText(Gfx g) const;         // level as displayed
+    int   gfx_[kGfxCount] = {-1, -1, -1, -1, -1, -1, -1, -1};
+    std::vector<std::string> recent_;         // projects opened last, newest first (panels.txt)
+
+    // --- Project selection and list of the scenes (EditorProjects.cpp) ---
+    enum class Page { Projects, Editor };
+    struct ProjectEntry {
+        std::string name, map;
+        bool        example = false;  // built in and not changed by the user
+        bool        sideView = false;
+        int         templates = 0, nodes = 0;
+        std::string changed;          // date of the last change (empty for an example)
+        std::filesystem::file_time_type time{};
+    };
+    void refreshProjects();
+    void drawProjectsPage();
+    void openProject(const std::string& name);   // load it and show its map
+    void closeProject();                         // back to the project selection
+    void createProject();
+    void drawScenesPage(float x0, float y0, float x1, float y1);
+    Page                      page_ = Page::Projects;
+    std::vector<ProjectEntry> projectList_;
+    int                       projectSelected_ = 0;
+    float                     projectScroll_ = 0, sceneListScroll_ = 0;
+    std::string               newProjectName_;
+    int                       newProjectBase_ = 0;  // 0 = defense example, 1 = jump and run example
+    std::string               lastProject_;         // opened last (= recent_.front()): listed first
+    bool                      scenesOpen_ = false;  // workspace Scene shows the list of the scenes
+    bool                      newSceneAsMap_ = true;
     // labelWidth: width of the label in UI units
     bool numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth = 70);
 
@@ -100,25 +205,48 @@ private:
     std::vector<MonsterDef> sceneEnemyDefs() const;
     void     drawTemplateIcon(float x, float y, float size, const MonsterStyle& style); // card in the asset browser
     void     focusSelected();
+    // Approximate size of an object for selection and marker: center above the foot point and radius (m)
+    static void entityBounds(const AssetDef* def, const WorldPlacement& p, float variant, Vec3& center, float& radius);
     void     runScript(int frame);
 
-    // --- Thumbnails of the assets: at startup render every asset individually on a small map with the real renderer (a
-    // few frames per asset, then fetch the image), shrunk into the image atlas of the UI ---
+    // --- Thumbnails of the assets (EditorThumbnails.cpp): every asset on its own on a small map, pictured with the
+    // real renderer (a few frames per asset, then the image is fetched) and shrunk into the image atlas of the UI.
+    // As other editors do it (Godot's resource previews, Unreal's thumbnail cache): every image is saved on its own with
+    // a key of what determines it, so it survives restarts and new builds – only an asset that is new or has changed is
+    // rendered, and that happens behind the project selection instead of in front of a waiting user. ---
     static constexpr int kThumbSize = 128; // pixels per thumbnail in the atlas
+    static constexpr int kThumbRows = kIconStripTop / kThumbSize; // rows of thumbnails; below them lie the icons
     static constexpr int kThumbFrames = 5; // frames per asset (shadows, clouds and light settle)
-    void stageThumbnail(int asset);        // set up the asset, camera in front of it
-    void storeThumbnail(int asset, const std::vector<uint32_t>& rgba, uint32_t w, uint32_t h);
-    bool thumbnails() const { return thumbAsset_ >= 0; } // are being created right now
-    // Cache userDataDir()/editor/thumbnails.bin: valid as long as the key matches (catalog and kThumbVersion – increase
-    // after changed models, or --new-thumbnails)
-    static constexpr uint32_t kThumbVersion = 1;
-    uint64_t thumbKey() const;
-    bool     loadThumbnails();
+    // Increase after changes that alter how all assets look (light, renderer); one asset: AssetDef or --new-thumbnails
+    static constexpr uint32_t kThumbVersion = 2;
+    void     initThumbnails(bool renderAll);  // read the cache, queue what is missing
+    void     queueAllThumbnails();            // button "Render the previews anew"
+    void     updateThumbnails();              // per frame: next step of the queue (needs the window without a scene)
+    void     stageThumbnail(int asset);       // set up the asset, camera in front of it
+    void     storeThumbnail(int asset, const std::vector<uint32_t>& rgba, uint32_t w, uint32_t h);
+    bool     thumbnails() const { return thumbAsset_ >= 0; } // one is being rendered right now (scene_ is its map)
+    bool     thumbnailsPending() const { return thumbnails() || !thumbQueue_.empty(); }
+    static uint64_t thumbKey(const AssetDef& def);
+    void     loadThumbnails();
     void     saveThumbnails() const;
-    void     drawThumbnailProgress();
-    int                   thumbAsset_ = -1, thumbFrame_ = 0;
+    void     writeThumbnailSheet(const std::string& path) const; // test runs: all of them as one BMP
+    // Steps that build a world (open a scene, a project) wait until the thumbnails are done: their small map uses the
+    // same renderer. Runs the step right away if nothing is pending
+    void     whenReady(std::function<void()> step);
+    int                   thumbAsset_ = -1, thumbFrame_ = 0, thumbTotal_ = 0;
+    std::vector<int>      thumbQueue_;     // assets still to render (indices into assetCatalog)
     std::vector<uint32_t> thumbAtlas_;
     std::vector<bool>     hasThumb_;       // per asset (index into assetCatalog)
+    std::vector<std::function<void()>> waiting_;
+    Clock                 thumbClock_;
+
+    // --- Icons (EditorIcons.cpp): drawings from SVG files, rasterized in the pixel size of the interface into the
+    // strip of the image atlas below the thumbnails, tinted when drawn (colors of the theme) ---
+    bool  rasterizeIcons();                   // true = the atlas has changed (upload it)
+    float iconSize() const { return (float)iconPx_; } // edge of an icon in pixels
+    void  icon(Icon which, float x, float y, uint32_t color); // x, y = top left
+    void  iconCentered(Icon which, float centerX, float centerY, uint32_t color);
+    int   iconPx_ = 0;                        // size the atlas holds them in (0 = not yet)
 
     // --- Gizmo at the selected object (EditorGizmo.cpp), drawn in screen space over the scene (always visible, the
     // same size at every distance): move (arrows x/y/z, square in the middle = free on the ground), rotate (ring around
@@ -189,6 +317,7 @@ private:
     uint32_t                logicSelected_ = 0;    // selected node
     int                     variableSelected_ = -1, templateSelected_ = 0;
     float                   logicX_ = 0, logicY_ = 0; // top left corner of the section (canvas units)
+    float                   logicView_[4] = {};       // the canvas in the window: x0, y0, x1, y1 (pixels)
     int                     logicZoom_ = 3;        // level of the scale
     LogicDrag               logicDrag_ = LogicDrag::None;
     LogicPin                linkFrom_;             // link currently being dragged
@@ -211,26 +340,40 @@ private:
     float                   paletteScroll_ = 0;
 
     float s() const; // scale of the UI
+    // The scene between the areas of the workspace Scene (pixels)
     float viewLeft() const, viewRight() const, viewTop() const, viewBottom() const;
-    float titleBottom() const;      // lower edge of the title bar (pixels) = top of the toolbar
-    int         titlePressed_ = -1; // button of the title bar the mouse was pressed on (0..2, -1 = none)
-    std::string windowDocument_;    // what the window's title currently names (scene or project)
+    float titleBottom() const;      // lower edge of the title bar (pixels) = top of the main bar
+    float contentTop() const;       // below the main bar: top of the workspace
+    float contentBottom() const;    // above the status bar
+    int         titlePressed_ = -1; // button of the title bar the mouse was pressed on (-1 = none)
+    std::string windowDocument_;    // what the window's title currently names (project and scene)
 
-    // --- Panels: drag the left (scene tree), right (inspector) and bottom (assets) panel larger or smaller at their
-    // edge with the mouse. Dimensions in UI units, saved in userDataDir()/editor/panels.txt (also whether the window
-    // was maximized and on which monitor – written on exit, taken over at startup) ---
-    enum class Split { None, Left, Right, Bottom };
-    void  updateSplitters();        // dragging at the edges (before the viewport: the click then belongs to the edge)
-    void  clampPanels();            // limit the dimensions so panels and scene fit into the window
-    void  drawSplitters();          // highlight the edge under the mouse or while dragging
-    Split splitterAt(float x, float y) const;
-    void  loadPanels();
-    void  savePanels() const;
-    float leftW_ = 230, rightW_ = 270, bottomH_ = 132;
+    // --- Areas and their sizes: every edge between two areas of a workspace can be dragged with the mouse. Sizes in UI
+    // units, saved in userDataDir()/editor/panels.txt by their name (there also theme, language, the project opened
+    // last and whether the window was maximized and on which monitor – written on exit, taken over at startup) ---
+    enum Size {
+        SceneLeft, SceneRight, SceneBottom,                       // scene tree, inspector, asset browser
+        LogicLeft, LogicRight, LogicProblems, LogicVariables,     // node list, inspector, error list, variables in the list
+        TemplatesList, TemplatesValues,                           // list of the templates, column of the values
+        kSizeCount
+    };
+    static const char* sizeName(Size size);
+    // Edge of the area whose size is `which`: vertical line at x = edge (or horizontal at y = edge) between from and to
+    // (pixels). grows: +1 if the area gets larger when the edge moves right/down, -1 otherwise. lo/hi: limits (units).
+    // Call before the widgets of the areas – a click on the edge then belongs to it
+    void divider(Size which, bool vertical, float edge, float from, float to, float grows, float lo, float hi);
+    void beginDividers();           // start of the frame
+    void drawDividers();            // highlight the edge under the mouse or while dragging (above the areas)
+    bool dividerBusy() const { return dividerHot_ >= 0 || dividerDrag_ >= 0; }
+    void loadSettings();
+    void saveSettings() const;
+    void  resetSizes();             // the sizes the editor comes with
+    float size_[kSizeCount] = {};
     bool        startMaximized_ = false; // from panels.txt: the window opens like this
     std::string startMonitor_;
-    Split splitHot_ = Split::None, splitDrag_ = Split::None;
-    float splitGrab_ = 0;           // distance of the mouse to the edge when grabbing (pixels)
+    int   dividerHot_ = -1, dividerDrag_ = -1;
+    float dividerGrab_ = 0;         // distance of the mouse to the edge when grabbing (pixels)
+    float dividerRect_[4] = {};     // highlight of this frame (x, y, w, h)
 
     EditorOptions options_;
     Window        window_;
@@ -262,7 +405,7 @@ private:
     std::string   placing_;          // asset placed with the next click
     std::string   placingTemplate_;  // ... for an enemy (asset "enemy"): its template
     bool          changed_ = false;  // unsaved
-    std::string   status_;           // message in the toolbar
+    std::string   status_;           // message in the status bar (say)
     ChildProcess  playProcess_;      // started game (play, F5)
     double        statusUntil_ = 0;
     std::string   assetCategory_ = "Trees"; // English key of the catalog (scene/Scene.cpp)
@@ -272,7 +415,7 @@ private:
     // Inspector: number currently being typed
     std::string   editLabel_, editText_;
 
-    // Start page (new scene)
+    // List of the scenes: form "new scene"
     std::string   newName_;          // set at startup: "New scene" in the language of the user
     int           newMode_ = 0;      // 0 = custom map, 1 = seed
     int           newSize_ = 1;      // index into kMapSizes

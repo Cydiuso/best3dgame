@@ -8,7 +8,7 @@ queries, if the GPU can do it) or **shadow maps**. Runs under **Windows** and **
 
 The interface of game and editor is available in English and German: at the first start it follows the language of
 the system, afterwards the one chosen under **Optionen → Anzeige → Sprache** (Options → Display → Language; in the
-editor the button with the language code in the title bar). Further languages are one text file each: copy
+editor the options in the menu of the title bar). Further languages are one text file each: copy
 `lang/de.txt` next to the program to e.g. `lang/fr.txt`, translate the right side of every line and set the name in
 the line `language "..."` – it then appears in the options. This README names the menu entries as they appear in
 German.
@@ -236,7 +236,13 @@ that way bugs at one spot can be reported and reproduced.
 ## Own game modes without programming
 
 In the editor (`best3dgame_editor`) you develop a **project**: the rules of a match and the things in it – without
-C++. At the top left you switch between the workspaces:
+C++. It starts with the **project selection**: open one of your projects or an example, or create a new one from an
+example. With a project open, the button **Project: NAME** at the left of the title bar opens the project menu (save,
+play, project selection, the projects opened last, the folder of the project, options, quit); the bar below holds the
+workspaces, **Save** (everything that has changes, Ctrl+S) and **Play (F5)**. Every edge between two areas can be
+dragged with the mouse. The **options** set the colors (four themes), the language, the size of the interface and of
+the font, and how elaborately the scene is drawn in the editor (shadows, antialiasing, resolution ... – lower levels
+keep a large scene fluid while building; the game has its own options). The workspaces:
 
 - **Logik** (logic) – the rules as a graph of **nodes** that you connect (like Blueprints in Unreal). A rule begins at
   an *event* (red: "Phase beginnt", "Gegner wurde besiegt", "Zeitgeber läuft ab" ...), the white flow leads through
@@ -249,8 +255,10 @@ C++. At the top left you switch between the workspaces:
   growth, eyes) – the preview next to it shows the enemy right away, as it walks and strikes in the game. Whoever has
   their own model puts it as a `.glb` (Blender: glTF binary, 1 = 1 m, foot point at the origin) into the folder
   `models` of the project and chooses it under "Modell"; it moves as a whole (still without skeleton animation).
-- **Szene** (scene) – building maps (terrain, trees, objects). Under *Logik* (nothing selected, "Karte" on the right)
-  you choose a scene as the **map of the project**: the match then plays there instead of in the valley from the seed
+- **Szene** (scene) – building maps (terrain, trees, objects). The button "Szene: NAME" above the picture leads to
+  the list of the scenes (open another one, create a new one). One scene is the **map of the project** ("Als Karte
+  verwenden" above the picture, or under *Logik*, nothing selected, "Karte" on the right): the match then plays there
+  instead of in the valley from the seed
   – with the terrain, the trees, gathering spots and building pieces as placed. The *nexus* stands where you put it,
   players start at the *spawn points*, and the enemies set out from the placed *enemy villages* (round 1 from the first,
   then in turn). In the asset browser the enemies of the project stand under **Vorlagen**: click them and place them in

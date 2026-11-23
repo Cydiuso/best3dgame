@@ -1,5 +1,7 @@
-// Scene editor: best3dgame_editor [--scene NAME | --new eigen|seed] [--frames N --screenshot FILE] [--script "..."]
-//                                 [--cam X Y Z YAW PITCH] [--time HOURS] [--novsync] [--new-thumbnails] [--lang CODE]
+// Editor: best3dgame_editor [--project NAME] [--scene NAME | --new custom|seed] [--workspace scene|logic|templates]
+//                           [--frames N --screenshot FILE] [--script "..."] [--cam X Y Z YAW PITCH] [--time HOURS]
+//                           [--novsync] [--new-thumbnails] [--lang CODE] [--theme graphite|slate|light|bronze]
+// Without a project, scene, workspace or script it starts with the project selection.
 #include <cstdlib>
 #include <cstring>
 
@@ -24,6 +26,7 @@ int main() {
         else if (std::strcmp(a, "--time") == 0) options.hours = (float)std::atof(arg(++i));
         else if (std::strcmp(a, "--novsync") == 0) options.vsync = false;
         else if (std::strcmp(a, "--lang") == 0) options.language = arg(++i);
+        else if (std::strcmp(a, "--theme") == 0) options.theme = arg(++i);
         else if (std::strcmp(a, "--new-thumbnails") == 0) options.rebuildThumbnails = true;
         else if (std::strcmp(a, "--cam") == 0) {
             Camera c;
