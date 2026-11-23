@@ -278,6 +278,13 @@ private:
     // State when grabbing: world position, height above the ground, rotation (degrees), size; handle value (axis
     // parameter in m, angle in radians or mouse distance in pixels) and offset ground -> foot point when moving freely
     Vec3       grabPos_, grabOffset_;
+    struct Grab { // pose of a selected object when the drag began
+        uint32_t id = 0;
+        Vec3     world;
+        float    height = 0, yaw = 0, scale = 1;
+    };
+    std::vector<Grab> grabs_; // all objects the drag moves (selectionRoots)
+    void       restoreGrabs(); // back to these poses (Esc)
     float      grabHeight_ = 0, grabYaw_ = 0, grabScale_ = 1, grabValue_ = 0;
     void       buildDragMotions();    // dragged trees at the new spot for this frame (TreeMotion::placed)
     std::vector<TreeMotion> treeMotions_;
@@ -409,7 +416,21 @@ private:
     bool          terrainDirty_ = false;
     double        lastTerrainUpload_ = 0;
 
-    uint32_t      selected_ = 0;
+    // --- Selection (EditorSelection.cpp): one object or several (Shift + click in the picture; in the list of the
+    // objects Ctrl + click adds one, Shift + click the rows in between). The gizmo sits at selected_ and moves, rotates
+    // and scales all of them around it; delete, duplicate and "On the ground" apply to all ---
+    uint32_t              selected_ = 0;   // the object the inspector shows (0 = nothing selected)
+    std::vector<uint32_t> alsoSelected_;   // the further ones; never contains selected_
+    void select(uint32_t id);              // only this one (0 = nothing)
+    void toggleSelected(uint32_t id);
+    bool isSelected(uint32_t id) const;
+    bool selectionCovers(uint32_t id) const;       // selected, or below a selected object in the tree
+    std::vector<uint32_t> selection() const;       // all selected, selected_ first
+    std::vector<uint32_t> selectionRoots() const;  // without those below another selected object
+    void pruneSelection();
+    void deleteSelection();
+    void duplicateSelection();
+    void groupSelection();
     std::string   placing_;          // asset placed with the next click
     std::string   placingTemplate_;  // ... for an enemy (asset "enemy"): its template
     bool          changed_ = false;  // unsaved

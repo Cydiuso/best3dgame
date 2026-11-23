@@ -24,6 +24,7 @@ std::string formatNumber(float v) {
 } // namespace
 
 void Editor::drawSceneWorkspace(float dt) {
+    pruneSelection();
     const float S = s(), W = (float)window_.clientWidth();
     if (!scene_ || scenesOpen_ || thumbnails()) {
         drawScenesPage(0, contentTop(), W, contentBottom());
@@ -51,8 +52,8 @@ void Editor::drawSceneWorkspace(float dt) {
     if (!placing_.empty()) hint_ = tr("Click into the scene to place it  ·  Shift: several in a row  ·  Esc: cancel");
     else if (tool_ == Tool::Sculpt) hint_ = tr("Paint with the left button  ·  right button + WASD: fly  ·  Esc: back to selecting");
     else
-        hint_ = tr("Right button + WASD/Q/E: fly  ·  click: select  ·  W/E/R: move, rotate, scale (Shift snaps)  ·  "
-                   "Del: delete  ·  Ctrl+D: duplicate  ·  F: look at it");
+        hint_ = tr("Right button + WASD/Q/E: fly  ·  click: select (Shift: several)  ·  W/E/R: move, rotate, scale "
+                   "(Shift snaps)  ·  Del: delete  ·  Ctrl+D: duplicate  ·  F: look at it");
     figures_ = sceneIsMap() ? tr("Map of the project") : tr("Not the map of the project - plays alone");
     figuresColor_ = sceneIsMap() ? th().ok : th().textDim;
 }
@@ -166,14 +167,12 @@ void Editor::drawSceneTree() {
     const float buttonsY = y + h - (kRowH + kPad) * S;
     // Buttons at the bottom: new group, delete
     if (ui_.button(tr("+ Group"), x + kPad * S, buttonsY, (w - 3 * kPad * S) * 0.5f, kRowH * S)) {
-        selected_ = scene_->add("group", 0, {camera_.position.x, 0, camera_.position.z}, 0);
+        select(scene_->add("group", 0, {camera_.position.x, 0, camera_.position.z}, 0));
         scene_->find(selected_)->name = tr("Group");
         markChanged(false);
     }
     if (selected_ && ui_.button(tr("Delete"), x + w * 0.5f + kPad * 0.5f * S, buttonsY, (w - 3 * kPad * S) * 0.5f, kRowH * S)) {
-        scene_->remove(selected_);
-        selected_ = 0;
-        markChanged(true);
+        deleteSelection();
     }
 
     // Rows (parents before children, indented); the mouse wheel over the list scrolls
@@ -191,14 +190,25 @@ void Editor::drawSceneTree() {
         const SceneEntity* e = scene_->find(order[i]);
         const AssetDef* def = findAsset(e->asset);
         const float indent = (float)scene_->depth(e->id) * 14 * S;
-        const bool sel = e->id == selected_;
+        const bool sel = isSelected(e->id);
         const bool hot = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w - 2 * S && in.mouseY() >= ry && in.mouseY() < ry + rowH;
         if (sel) overlay_.rect(x + 2 * S, ry, w - 4 * S, rowH, th().selection);
         else if (hot) overlay_.rect(x + 2 * S, ry, w - 4 * S, rowH, th().hover);
         const char* mark = def && def->kind == AssetKind::Group ? "+ " : "  ";
         overlay_.text(x + kPad * S + indent, ry + 2 * S, std::string(mark) + e->name, th().text, S);
         if (hot && in.wasMouseClicked()) {
-            selected_ = e->id;
+            // As in file lists: Ctrl adds or removes this row, Shift selects all rows from the selected one to here
+            const auto from = std::find(order.begin(), order.end(), selected_);
+            if (in.isKeyHeld(VK_CONTROL)) {
+                toggleSelected(e->id);
+            } else if (in.isKeyHeld(VK_SHIFT) && from != order.end()) {
+                const size_t a = (size_t)(from - order.begin()), lo = std::min(a, i), hi = std::max(a, i);
+                for (size_t k = lo; k <= hi; ++k)
+                    if (order[k] != e->id && !isSelected(order[k])) alsoSelected_.push_back(order[k]);
+                if (!isSelected(e->id)) toggleSelected(e->id); // the clicked one becomes the one the inspector shows
+            } else {
+                select(e->id);
+            }
             ui_.focus(-1);
         }
     }
@@ -249,7 +259,8 @@ void Editor::drawInspector() {
         y += 40 * S + 3 * gap;
         heading(tr("Controls"));
         const char* help[] = {trKey("Right mouse button + WASD/Q/E: fly"), trKey("Mouse wheel: forward/back, with RMB speed"),
-                              trKey("Left: select, drag at the gizmo"), trKey("W/E/R: move/rotate/scale"),
+                              trKey("Left: select, drag at the gizmo"), trKey("Shift + click: select several"),
+                              trKey("W/E/R: move/rotate/scale"),
                               trKey("(Shift while dragging: snap)"), trKey("Choose an asset below, click into the scene"),
                               trKey("(Shift: place several)"), trKey("Del deletes, Ctrl+D duplicates"),
                               trKey("F: look at it, Ctrl+S: save"), trKey("F5: play the scene")};
@@ -259,6 +270,18 @@ void Editor::drawInspector() {
         return;
     }
     const AssetDef* def = findAsset(e->asset);
+    if (!alsoSelected_.empty()) {
+        // Several selected: what applies to all of them, and one step that makes them one thing
+        heading(trf("{} objects selected", alsoSelected_.size() + 1));
+        y += wrappedText(overlay_, x, y - 2 * S, w,
+                         tr("The gizmo, Del, Ctrl+D and \"On the ground\" apply to all of them; the values below belong to "
+                            "the one selected last."), th().textDim, S * 0.9f) + 4 * S;
+        if (ui_.button(tr("Put into a new group"), x, y, w, rowH)) {
+            groupSelection();
+            return;
+        }
+        y += rowH + 2 * gap;
+    }
     heading(def ? tr(def->name) : e->asset);
     std::string name = e->name;
     ui_.textField(tr("Name"), name, 60, x, y, w, rowH, 70 * S);
@@ -315,8 +338,13 @@ void Editor::drawInspector() {
     // On the ground: height above the terrain, follows when shaping; off: fixed height, free in the air. Applies to
     // everything below the object in the tree as well (a group passes it on, like position, rotation and size)
     if (ui_.checkbox(tr("On the ground"), e->grounded, x, y, w, rowH, e->grounded ? tr("follows the terrain") : tr("fixed height"))) {
-        const int count = scene_->setGrounded(*e, !e->grounded, world_->terrain());
-        if (count > 1)
+        const bool grounded = !e->grounded;
+        int count = scene_->setGrounded(*e, grounded, world_->terrain());
+        for (uint32_t id : alsoSelected_) // the other selected objects take it over
+            if (SceneEntity* other = scene_->find(id)) count += scene_->setGrounded(*other, grounded, world_->terrain());
+        if (!alsoSelected_.empty()) {
+            say(grounded ? trf("{} objects now follow the terrain", count) : trf("{} objects now keep a fixed height", count));
+        } else if (count > 1)
             say(e->grounded ? trf("{} and the {} objects in it now follow the terrain", e->name, count - 1)
                             : trf("{} and the {} objects in it now keep a fixed height", e->name, count - 1));
         moved = true;
@@ -348,7 +376,7 @@ void Editor::drawInspector() {
     if (moved) {
         // While a slider is dragged, the trees stand at the new spot via TreeMotion (buildDragMotions); uploading anew
         // happens on release
-        const bool trees = tree || (def && def->kind == AssetKind::Group);
+        const bool trees = tree || (def && def->kind == AssetKind::Group) || !alsoSelected_.empty();
         if (trees && window_.input().isMouseDown()) {
             changed_ = true;
             treesPending_ = true;
@@ -363,8 +391,7 @@ void Editor::drawInspector() {
     y += 24 * S;
     const float half = (w - gap) * 0.5f;
     if (ui_.button(tr("Duplicate"), x, y, half, rowH)) {
-        selected_ = scene_->duplicate(e->id, tr(" (copy)"));
-        markChanged(true);
+        duplicateSelection();
     } else if (ui_.button(tr("Look at it (F)"), x + half + gap, y, half, rowH)) {
         focusSelected();
     }

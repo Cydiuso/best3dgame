@@ -169,7 +169,8 @@ Editor (scenes into a test folder: XDG_DATA_HOME): without arguments it starts w
 (`--frames 30 --screenshot F` shows it); --new custom|seed creates a scene, --scene NAME opens one, --project NAME /
 --workspace W / --script go straight into a project (the example "Verteidigung" if none is named).
 --script "place ASSET X Z; place enemy X Z TEMPLATE; category TAB; sculpt raise|lower|smooth|flatten X Z RADIUS S;
-parent ID PARENT; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID; gizmo move|rotate|scale;
+parent ID PARENT; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID [ID ...]; group; duplicate; delete;
+gizmo move|rotate|scale;
 panel left|right|bottom SIZE; save; play" edits it (play = F5: starts the game as a separate window, output in
 editor/play.log – end it afterwards; if the scene is the map of the loaded project, as a match with its play style,
 otherwise as a scene alone; when opening a scene by --scene or `open` the editor loads the project whose map it is)
@@ -604,7 +605,11 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                screen space via the overlay, W/E/R move/rotate/scale, Shift snaps, Esc while dragging aborts; dragged
                trees stand at the new spot via TreeMotion::placed, the forest is only set up anew when releasing – only
                the positions: Renderer::updateTreePlacements), viewport with fly camera (RMB + WASD/Q/E; no collision:
-               it flies through ground and objects), outline around the selection and everything below it in the tree
+               it flies through ground and objects), selection of one or several objects (EditorSelection.cpp: Shift + click
+               in the picture adds or removes one, in the list Ctrl + click one and Shift + click a range; selected_ =
+               the one the inspector shows and the gizmo sits at, alsoSelected_ the others; the gizmo applies its change
+               to all of them around that pivot – Editor::grabs_ –, delete/duplicate/"On the ground" to all, "Put into a
+               new group" makes them one object), outline around the selection and everything below it in the tree
                (Editor::buildOutline -> FrameData::outline; SceneParts tells which object produced which triangles),
                selecting/dragging, placing by click, terrain brush (raise, lower, smooth, flatten; uploads the terrain
                completely anew, throttled, ~65 ms). Thumbnails in the asset browser (EditorThumbnails.cpp): every

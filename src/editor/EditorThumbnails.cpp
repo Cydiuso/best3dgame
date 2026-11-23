@@ -13,7 +13,7 @@
 void Editor::stageThumbnail(int asset) {
     const AssetDef& def = assetCatalog()[(size_t)asset];
     scene_->entities.clear();
-    selected_ = 0;
+    select(0);
     const uint32_t id = scene_->add(def.key, 0, {0, 0, 0}, def.kind == AssetKind::Piece ? 0.0f : 35.0f);
     SceneEntity& e = *scene_->find(id);
     e.variant = 0.6f;
@@ -226,7 +226,7 @@ void Editor::updateThumbnails() {
             scene_.reset();
             world_.reset();
             camera_ = {};
-            selected_ = 0;
+            select(0);
             renderer_.uploadUiImages(thumbAtlas_);
             saveThumbnails();
             logInfo("Editor: {} thumbnails rendered in {:.0f} ms", thumbTotal_, thumbClock_.tick() * 1000.0f);

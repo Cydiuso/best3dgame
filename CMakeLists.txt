@@ -524,7 +524,7 @@ add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp
                src/editor/EditorChrome.cpp src/editor/EditorLayout.h src/editor/EditorTheme.cpp src/editor/EditorTheme.h
                src/editor/EditorMenu.cpp src/editor/EditorProjects.cpp src/editor/EditorScenePanels.cpp src/editor/EditorThumbnails.cpp
                src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp
-               src/editor/EditorIcons.cpp src/editor/EditorIcons.h src/editor/SvgIcon.cpp src/editor/SvgIcon.h
+               src/editor/EditorSelection.cpp src/editor/EditorIcons.cpp src/editor/EditorIcons.h src/editor/SvgIcon.cpp src/editor/SvgIcon.h
                ${EDITOR_ICON_INCS})
 target_include_directories(best3dgame_editor PRIVATE ${EMBED_OUT})
 apply_project_options(best3dgame_editor)

@@ -91,7 +91,7 @@ void Editor::openProject(const std::string& name) {
         scene_.reset();
         world_.reset();
         changed_ = false;
-        selected_ = 0;
+        select(0);
         placing_.clear();
         tool_ = Tool::Select;
         lastProject_ = name;
@@ -112,7 +112,7 @@ void Editor::closeProject() {
     scene_.reset();
     world_.reset();
     changed_ = projectDirty_ = false;
-    selected_ = 0;
+    select(0);
     placing_.clear();
     page_ = Page::Projects;
     projectSelected_ = -1; // select the one just closed

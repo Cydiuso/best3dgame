@@ -130,6 +130,12 @@ void Editor::beginGizmoDrag(Handle handle) {
     grabHeight_ = e->position.y;
     grabYaw_ = e->yaw;
     grabScale_ = e->scale;
+    // Everything the drag moves: all selected objects (those below another selected one go along with it anyway)
+    grabs_.clear();
+    for (uint32_t id : selectionRoots()) {
+        const SceneEntity* o = scene_->find(id);
+        grabs_.push_back({id, scene_->placement(*o, world_->terrain()).position, o->position.y, o->yaw, o->scale});
+    }
     Vec3 o, d;
     if (!cursorRay(o, d)) return;
     bool ok = true;
@@ -155,9 +161,21 @@ void Editor::beginGizmoDrag(Handle handle) {
     if (ok) gizmoDrag_ = handle;
 }
 
+void Editor::restoreGrabs() {
+    for (const Grab& g : grabs_)
+        if (SceneEntity* o = scene_->find(g.id)) {
+            scene_->setWorldXZ(*o, g.world.x, g.world.z, world_->terrain());
+            o->position.y = g.height;
+            o->yaw = g.yaw;
+            o->scale = g.scale;
+        }
+}
+
+// The handle gives a change measured at the object the gizmo sits at (shift, lift, turn, factor); it is applied to
+// every grabbed object from its pose at the start of the drag. With several objects the gizmo is their pivot: they
+// turn and scale around it like the objects of a group
 void Editor::updateGizmoDrag() {
-    SceneEntity* e = scene_->find(selected_);
-    if (!e) {
+    if (!scene_->find(selected_)) {
         gizmoDrag_ = Handle::None;
         return;
     }
@@ -167,6 +185,7 @@ void Editor::updateGizmoDrag() {
     Vec3 o, d;
     if (!cursorRay(o, d)) return;
     float v = 0;
+    float shiftX = 0, shiftZ = 0, lift = 0, turn = 0, factor = 1; // m, m, m, degrees, times
     switch (gizmoDrag_) {
     case Handle::X:
     case Handle::Z: {
@@ -174,21 +193,22 @@ void Editor::updateGizmoDrag() {
         if (!closestOnAxis(grabPos_, axis, o, d, v)) return;
         Vec3 to = grabPos_ + axis * (v - grabValue_);
         if (snap) to = {snapTo(to.x, 1.0f), to.y, snapTo(to.z, 1.0f)};
-        scene_->setWorldXZ(*e, gizmoDrag_ == Handle::X ? to.x : grabPos_.x, gizmoDrag_ == Handle::Z ? to.z : grabPos_.z,
-                           terrain);
+        if (gizmoDrag_ == Handle::X) shiftX = to.x - grabPos_.x;
+        else shiftZ = to.z - grabPos_.z;
         break;
     }
-    case Handle::Y: // height above the ground
+    case Handle::Y: // height (above the ground or the parent)
         if (!closestOnAxis(grabPos_, {0, 1, 0}, o, d, v)) return;
-        e->position.y = grabHeight_ + (v - grabValue_);
-        if (snap) e->position.y = snapTo(e->position.y, 0.5f);
+        lift = v - grabValue_;
+        if (snap) lift = snapTo(grabHeight_ + lift, 0.5f) - grabHeight_;
         break;
     case Handle::Ground: {
         Vec3 ground;
         if (!groundUnderCursor(ground)) return;
         Vec3 to = ground + grabOffset_;
         if (snap) to = {snapTo(to.x, 1.0f), to.y, snapTo(to.z, 1.0f)};
-        scene_->setWorldXZ(*e, to.x, to.z, terrain);
+        shiftX = to.x - grabPos_.x;
+        shiftZ = to.z - grabPos_.z;
         break;
     }
     case Handle::Ring: {
@@ -196,7 +216,7 @@ void Editor::updateGizmoDrag() {
         // The angle atan2(z, x) and the rotation of the object grow in the same direction (front = (sin, -cos))
         float yaw = grabYaw_ + std::remainder(v - grabValue_, 2.0f * kPi) * 180.0f / kPi;
         if (snap) yaw = snapTo(yaw, 15.0f);
-        e->yaw = std::fmod(std::fmod(yaw, 360.0f) + 360.0f, 360.0f);
+        turn = yaw - grabYaw_;
         break;
     }
     case Handle::Scale: {
@@ -204,16 +224,27 @@ void Editor::updateGizmoDrag() {
         const float distance = std::hypot(in.mouseX() - g.cx, in.mouseY() - g.cy);
         float scale = std::max(grabScale_ * distance / grabValue_, 0.01f); // open upwards
         if (snap) scale = std::max(0.1f, snapTo(scale, 0.1f));
-        e->scale = scale;
+        factor = scale / std::max(grabScale_, 1e-4f);
         break;
     }
     case Handle::None: break;
+    }
+    const float c = std::cos(radians(turn)), sn = std::sin(radians(turn)); // as Scene rotates children about a parent
+    for (const Grab& g : grabs_) {
+        SceneEntity* e = scene_->find(g.id);
+        if (!e) continue;
+        // Place relative to the pivot: turned and scaled, then shifted
+        const float ox = (g.world.x - grabPos_.x) * factor, oz = (g.world.z - grabPos_.z) * factor;
+        scene_->setWorldXZ(*e, grabPos_.x + c * ox - sn * oz + shiftX, grabPos_.z + sn * ox + c * oz + shiftZ, terrain);
+        e->position.y = g.height + lift;
+        e->yaw = std::fmod(std::fmod(g.yaw + turn, 360.0f) + 360.0f, 360.0f);
+        e->scale = std::max(g.scale * factor, 0.01f);
     }
     changed_ = true;
 }
 
 void Editor::buildDragMotions() {
-    // Dragged trees (the selected object or the trees of a selected group) stand at their new spot in this frame
+    // Dragged trees (selected objects or the trees of a selected group) stand at their new spot in this frame
     // without uploading the forest anew (that waits for the GPU and stutters) – only on release
     treeMotions_.clear();
     if ((gizmoDrag_ == Handle::None && !treesPending_) || !scene_ || !world_) return;
@@ -222,7 +253,7 @@ void Editor::buildDragMotions() {
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || def->kind != AssetKind::Tree) continue;
-        if (e.id == selected_ || scene_->isAncestor(selected_, e.id)) {
+        if (selectionCovers(e.id)) {
             const WorldPlacement p = scene_->placement(e, terrain);
             TreeMotion m;
             m.tree = index;

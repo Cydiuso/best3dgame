@@ -109,7 +109,7 @@ void Editor::entityBounds(const AssetDef* def, const WorldPlacement& p, float va
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::newCustomScene(const std::string& name, float halfSize) {
     scene_ = Scene::customMap(name, halfSize, 0.0f);
-    selected_ = 0;
+    select(0);
     loadSceneWorld();
     camera_ = {.position = {0, 25, std::min(halfSize, 60.0f)}, .yaw = 0, .pitch = radians(-22)};
     changed_ = true;
@@ -117,7 +117,7 @@ void Editor::newCustomScene(const std::string& name, float halfSize) {
 
 void Editor::newSeedScene(const std::string& name, uint32_t seed, const WorldSettings& settings) {
     scene_ = Scene::seedMap(name, seed, settings);
-    selected_ = 0;
+    select(0);
     loadSceneWorld();
     camera_ = {.position = {0, world_->terrain().heightAt(0, 30) + 20, 30}, .yaw = 0, .pitch = radians(-15)};
     changed_ = true;
@@ -133,7 +133,7 @@ bool Editor::openScene(const std::string& name, bool adoptProject) {
         return false;
     }
     scene_ = std::move(*loaded);
-    selected_ = 0;
+    select(0);
     loadSceneWorld();
     const float h = world_->terrain().heightAt(0, 30);
     camera_ = {.position = {0, h + 20, 30}, .yaw = 0, .pitch = radians(-18)};
@@ -390,7 +390,7 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
         e->variant = std::fmod(std::abs(ground.x * 0.37f + ground.z * 0.61f), 1.0f);
         e->yaw = std::fmod(std::abs(ground.x * 13.1f + ground.z * 7.7f), 360.0f);
     }
-    selected_ = id;
+    select(id);
     const AssetDef* def = findAsset(key);
     if (def && def->kind == AssetKind::Enemy) { // enemy: named like its template, looks towards the map center
         e->templateName = templateName.empty() && !project_.templates.empty() ? project_.templates.front().name : templateName;
@@ -485,15 +485,8 @@ void Editor::updateViewport(float dt) {
     // Shortcuts (not while typing)
     if (!ui_.typing() && gizmoDrag_ == Handle::None) {
         const bool ctrl = in.isKeyHeld(VK_CONTROL);
-        if (ctrl && in.wasKeyPressed('D') && selected_) {
-            selected_ = scene_->duplicate(selected_, tr(" (copy)"));
-            markChanged(true);
-        }
-        if (in.wasKeyPressed(VK_DELETE) && selected_) {
-            scene_->remove(selected_);
-            selected_ = 0;
-            markChanged(true);
-        }
+        if (ctrl && in.wasKeyPressed('D') && selected_) duplicateSelection();
+        if (in.wasKeyPressed(VK_DELETE) && selected_) deleteSelection();
         if (!ctrl && in.wasKeyPressed('F')) focusSelected();
         // Gizmo as in Unity/Unreal: W move, E rotate, R scale
         if (!ctrl && gizmoDrag_ == Handle::None) {
@@ -506,7 +499,7 @@ void Editor::updateViewport(float dt) {
         if (in.wasKeyPressed(VK_ESCAPE)) {
             if (!placing_.empty()) placing_.clear();
             else if (tool_ == Tool::Sculpt) tool_ = Tool::Select;
-            else selected_ = 0;
+            else select(0);
         }
     }
 
@@ -527,21 +520,20 @@ void Editor::updateViewport(float dt) {
     // Dragging the gizmo: keeps going even if the mouse passes over a panel meanwhile
     if (gizmoDrag_ != Handle::None) {
         if (in.wasKeyPressed(VK_ESCAPE)) { // cancel: back to the pose when grabbing
-            if (SceneEntity* e = scene_->find(selected_)) {
-                scene_->setWorldXZ(*e, grabPos_.x, grabPos_.z, world_->terrain());
-                e->position.y = grabHeight_;
-                e->yaw = grabYaw_;
-                e->scale = grabScale_;
-            }
+            restoreGrabs();
             gizmoDrag_ = Handle::None;
             markChanged(true);
         } else if (in.isMouseDown()) {
             updateGizmoDrag();
         } else {
             gizmoDrag_ = Handle::None;
-            const SceneEntity* e = scene_->find(selected_);
-            const AssetDef* def = e ? findAsset(e->asset) : nullptr;
-            markChanged(!def || def->kind == AssetKind::Tree || def->kind == AssetKind::Group);
+            bool trees = false; // the forest is only set up anew if a tree has moved (alone or in a group)
+            for (const Grab& g : grabs_) {
+                const SceneEntity* e = scene_->find(g.id);
+                const AssetDef* def = e ? findAsset(e->asset) : nullptr;
+                trees |= !def || def->kind == AssetKind::Tree || def->kind == AssetKind::Group;
+            }
+            markChanged(trees);
         }
         return;
     }
@@ -557,7 +549,11 @@ void Editor::updateViewport(float dt) {
         } else if (gizmoHot_ != Handle::None) {
             beginGizmoDrag(gizmoHot_);
         } else {
-            selected_ = pickEntity(); // a click into empty space clears the selection
+            // Shift (or Ctrl): the object joins the selection or leaves it; otherwise only it is selected – a click
+            // into empty space clears the selection
+            const uint32_t hit = pickEntity();
+            if (in.isKeyHeld(VK_SHIFT) || in.isKeyHeld(VK_CONTROL)) toggleSelected(hit);
+            else select(hit);
         }
     }
 }
@@ -596,8 +592,10 @@ void Editor::buildSceneMeshes() {
     }
 
     buildOutline();
-    // Selected object: glowing ring, groups also their children
-    if (const SceneEntity* sel = scene_->find(selected_)) {
+    // Selected objects: glowing ring, groups also their children
+    for (uint32_t id : selection()) {
+        const SceneEntity* sel = scene_->find(id);
+        if (!sel) continue;
         const WorldPlacement p = scene_->placement(*sel, terrain);
         Vec3 c;
         float r;
@@ -609,13 +607,11 @@ void Editor::buildSceneMeshes() {
             groundCircle(meshes_, terrain, p.position, sceneEnemyDef(*sel, enemyDefs).aggroRange, glow(0xE0483A));
             groundCircle(meshes_, terrain, p.position, kGuardLeash, glow(0x8C7A62));
         }
-        if (p.position.y > terrain.heightAt(p.position.x, p.position.z) + 0.3f) // plumb line from the object to the ground
-            line(meshes_, {p.position.x, terrain.heightAt(p.position.x, p.position.z), p.position.z}, p.position,
-                 glow(0x8C7A62), 0.02f);
-        for (const SceneEntity& e : scene_->entities)
-            if (scene_->isAncestor(sel->id, e.id))
-                groundCircle(meshes_, terrain, scene_->placement(e, terrain).position, 0.5f, glow(0xB5AA96));
     }
+    if (selected_)
+        for (const SceneEntity& e : scene_->entities)
+            if (!isSelected(e.id) && selectionCovers(e.id))
+                groundCircle(meshes_, terrain, scene_->placement(e, terrain).position, 0.5f, glow(0xB5AA96));
     // Brush or spot to place under the mouse
     Vec3 ground;
     if (!thumbnails() && !looking_ && overViewport() && groundUnderCursor(ground)) {
@@ -628,7 +624,7 @@ void Editor::buildSceneMeshes() {
     }
 }
 
-// Outline of the selection in the picture: the selected object and everything below it in the tree – their triangles
+// Outline of the selection in the picture: the selected objects and everything below them in the tree – their triangles
 // and models as buildSceneMeshes has just created them (sceneParts_), their trees by number
 void Editor::buildOutline() {
     outlineTrees_.clear();
@@ -636,7 +632,7 @@ void Editor::buildOutline() {
     outlineModels_.clear();
     outline_ = {};
     if (!scene_ || !world_ || !scene_->find(selected_)) return;
-    auto chosen = [&](uint32_t id) { return id == selected_ || scene_->isAncestor(selected_, id); };
+    auto chosen = [&](uint32_t id) { return selectionCovers(id); };
     for (const SceneParts::Triangles& t : sceneParts_.triangles)
         if (chosen(t.entity)) outlineRanges_.push_back({t.firstIndex, t.indexCount});
     for (const SceneParts::Model& m : sceneParts_.models)
@@ -666,7 +662,9 @@ std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
 //   place enemy X Z TEMPLATE enemy of this template of the project (without a name: the first)
 //   sculpt BRUSH X Z RADIUS SECONDS   hold the brush raise|lower|smooth|flatten at (X, Z) this long
 //   parent ID PARENT         hang object ID under PARENT (0 = top level)
-//   rotate ID DEG, scale ID FACTOR, height ID M, ground ID 0|1, select ID, save, open NAME, play (like F5)
+//   rotate ID DEG, scale ID FACTOR, height ID M, ground ID 0|1, save, open NAME, play (like F5)
+//   select ID [ID ...]       select these objects (the first is the one the inspector shows)
+//   group, duplicate, delete the selection: into a new group, Ctrl+D, Del
 //   size NAME UNITS (area, sizeName; panel left|right|bottom UNITS = the three of the scene), theme KEY,
 //   projects (project selection), new-project NAME [side] / open-project NAME (as on that page), scenes (list of the
 //   scenes), save-all (button "Save"), menu (open the menu of the title bar), options (open the options),
@@ -807,7 +805,18 @@ void Editor::runScript(int frame) {
             markChanged(true);
         }
     } else if (cmd == "select") {
-        in >> selected_;
+        uint32_t id = 0; // select ID [ID ...]: the first is the one the inspector shows
+        select(0);
+        while (in >> id) {
+            if (!selected_) selected_ = id;
+            else if (!isSelected(id)) alsoSelected_.push_back(id);
+        }
+    } else if (cmd == "group") { // the selected objects into a new group (button of the inspector)
+        groupSelection();
+    } else if (cmd == "duplicate") { // like Ctrl+D
+        duplicateSelection();
+    } else if (cmd == "delete") { // like Del
+        deleteSelection();
     } else if (cmd == "save") {
         saveScene();
     } else if (cmd == "play") { // like the button "Play (F5)" in the area scene (starts the game as a separate program)
