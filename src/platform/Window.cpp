@@ -19,7 +19,8 @@ static std::wstring widen(const char* utf8) {
 }
 
 void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, const std::string& monitor,
-                    DisplayMode mode, bool maximized) {
+                    DisplayMode mode, bool maximized, bool ownTitleBar) {
+    ownTitleBar_ = ownTitleBar; // before CreateWindow: WM_NCCALCSIZE already arrives while creating
     const std::wstring title = widen(titleUtf8);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     hinstance_ = GetModuleHandleW(nullptr);
@@ -63,6 +64,8 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, co
     CreateWindowExW(0, kClassName, title.c_str(), WS_OVERLAPPEDWINDOW, x, y, r.right - r.left, r.bottom - r.top, nullptr,
                     nullptr, hinstance_, this);
     if (!hwnd_) fatal("CreateWindow failed.");
+    // Own title bar: have the frame computed anew once (WM_NCCALCSIZE with the final window)
+    if (ownTitleBar_) SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
 
     const RAWINPUTDEVICE rid{
         .usUsagePage = 0x01, // Generic Desktop
@@ -83,6 +86,19 @@ bool Window::isMaximized() const {
     if (!hwnd_ || !GetWindowPlacement(hwnd_, &placement)) return false;
     return placement.showCmd == SW_SHOWMAXIMIZED ||
            (placement.showCmd == SW_SHOWMINIMIZED && (placement.flags & WPF_RESTORETOMAXIMIZED));
+}
+
+void Window::minimize() {
+    if (hwnd_) ShowWindow(hwnd_, SW_MINIMIZE);
+}
+
+void Window::toggleMaximized() {
+    if (hwnd_) ShowWindow(hwnd_, IsZoomed(hwnd_) ? SW_RESTORE : SW_MAXIMIZE);
+}
+
+// Fullscreen and borderless switch the window to WS_POPUP: no frame to replace there
+bool Window::ownFrameActive() const {
+    return ownTitleBar_ && hwnd_ && (GetWindowLongPtrW(hwnd_, GWL_STYLE) & WS_THICKFRAME) != 0;
 }
 
 void Window::destroy() {
@@ -264,6 +280,56 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSEMOVE:
         input_.onCursor((float)(short)LOWORD(lp), (float)(short)HIWORD(lp));
         return 0;
+    case WM_NCCALCSIZE: {
+        // Own title bar: the drawing surface reaches up to the top edge of the window (no system title bar). Left,
+        // right and bottom the system's invisible resize edges stay as they are – they also carry the shadow and
+        // the snapping. lp points to the window rectangle in both forms of the message (RECT or NCCALCSIZE_PARAMS,
+        // whose first member it is); what is left of it is the drawing surface
+        if (!ownFrameActive()) break;
+        const UINT dpi = GetDpiForWindow(hwnd);
+        const int  padding = GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+        const int  frameX = GetSystemMetricsForDpi(SM_CXFRAME, dpi) + padding;
+        const int  frameY = GetSystemMetricsForDpi(SM_CYFRAME, dpi) + padding;
+        RECT*      r = reinterpret_cast<RECT*>(lp);
+        r->left += frameX;
+        r->right -= frameX;
+        r->bottom -= frameY;
+        // Maximized, the window sticks out of the screen by the frame on all sides, also at the top
+        WINDOWPLACEMENT placement{.length = sizeof(WINDOWPLACEMENT)};
+        if (GetWindowPlacement(hwnd, &placement) && placement.showCmd == SW_SHOWMAXIMIZED) r->top += frameY;
+        return 0;
+    }
+    case WM_NCHITTEST: {
+        // Own title bar: the top edge resizes, the bar itself moves the window (the system then also handles double
+        // click, snapping to screen edges and the window menu); everything else as usual
+        if (!ownFrameActive()) break;
+        const LRESULT hit = DefWindowProcW(hwnd, msg, wp, lp);
+        POINT         p{(short)LOWORD(lp), (short)HIWORD(lp)}; // screen
+        ScreenToClient(hwnd, &p);
+        RECT client{};
+        GetClientRect(hwnd, &client);
+        const UINT dpi = GetDpiForWindow(hwnd);
+        const int  border = IsZoomed(hwnd) ? 0 : GetSystemMetricsForDpi(SM_CYFRAME, dpi) +
+                                                      GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+        // The system's side edges also run next to our top edge: corners there
+        if (hit == HTLEFT && p.y < border * 2) return HTTOPLEFT;
+        if (hit == HTRIGHT && p.y < border * 2) return HTTOPRIGHT;
+        if (hit != HTCLIENT) return hit;
+        switch (frameHitAt(p.x, p.y, client.right, client.bottom, border, false)) {
+        case FrameHit::Top: return HTTOP;
+        case FrameHit::Caption: return HTCAPTION;
+        default: return HTCLIENT;
+        }
+    }
+    case WM_NCMOUSEMOVE:
+        // Over the own title bar the mouse counts as outside the drawing surface: report it anyway, otherwise a
+        // button of the bar the mouse just left would stay highlighted
+        if (ownFrameActive()) {
+            POINT p{(short)LOWORD(lp), (short)HIWORD(lp)}; // screen
+            ScreenToClient(hwnd, &p);
+            input_.onCursor((float)p.x, (float)p.y);
+        }
+        break;
     case WM_KEYDOWN:
         input_.onKey((int)wp, true);
         return 0;

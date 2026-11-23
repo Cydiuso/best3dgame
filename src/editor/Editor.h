@@ -77,6 +77,7 @@ private:
     void sculpt(const Vec3& at, float dt);
     void buildSceneMeshes();        // objects without a dedicated renderer, markers, torches
     void drawToolbar();
+    void drawTitleBar();            // own title bar with the window buttons (the window has no system frame)
     void drawSceneTree();
     void drawInspector();
     void drawAssets();
@@ -208,6 +209,9 @@ private:
 
     float s() const; // scale of the UI
     float viewLeft() const, viewRight() const, viewTop() const, viewBottom() const;
+    float titleBottom() const;      // lower edge of the title bar (pixels) = top of the toolbar
+    int         titlePressed_ = -1; // button of the title bar the mouse was pressed on (0..2, -1 = none)
+    std::string windowDocument_;    // what the window's title currently names (scene or project)
 
     // --- Panels: drag the left (scene tree), right (inspector) and bottom (assets) panel larger or smaller at their
     // edge with the mouse. Dimensions in UI units, saved in userDataDir()/editor/panels.txt (also whether the window

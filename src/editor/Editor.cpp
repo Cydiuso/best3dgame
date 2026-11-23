@@ -31,6 +31,11 @@
 namespace {
 // Dimensions of the panels in UI units (times s())
 constexpr float kToolbarH = 34, kPad = 8, kRowH = 24;
+// Own title bar (instead of the system's): height and width of one of its three buttons
+constexpr float kTitleH = 26, kTitleButtonW = 44;
+constexpr uint32_t kTitleBar = 0x3B2B1DFF;      // warm bronze brown, clearly lighter than the panels below: the strip
+                                                // you grab to move the window
+constexpr uint32_t kCloseHot = 0xB5372CFF;      // "close" under the mouse: red as usual, in the palette's tone
 // Limits of the draggable panels (units) and the smallest scene between them
 constexpr float kMinSideW = 160, kMinBottomH = 90, kMinView = 240;
 constexpr float kGrip = 5; // pixels around an edge in which you grab it
@@ -123,7 +128,8 @@ float Editor::s() const {
 }
 float Editor::viewLeft() const { return std::round(leftW_ * s()); }
 float Editor::viewRight() const { return (float)window_.clientWidth() - std::round(rightW_ * s()); }
-float Editor::viewTop() const { return std::round(kToolbarH * s()); }
+float Editor::titleBottom() const { return std::round(kTitleH * s()); }
+float Editor::viewTop() const { return titleBottom() + std::round(kToolbarH * s()); }
 float Editor::viewBottom() const { return (float)window_.clientHeight() - std::round(bottomH_ * s()); }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -134,7 +140,7 @@ void Editor::clampPanels() {
     // First the sides, then the bottom; every panel leaves the scene at least kMinView
     rightW_ = std::clamp(rightW_, kMinSideW, std::max(kMinSideW, W - kMinView - kMinSideW));
     leftW_ = std::clamp(leftW_, kMinSideW, std::max(kMinSideW, W - kMinView - rightW_));
-    bottomH_ = std::clamp(bottomH_, kMinBottomH, std::max(kMinBottomH, H - kToolbarH - kMinView * 0.5f));
+    bottomH_ = std::clamp(bottomH_, kMinBottomH, std::max(kMinBottomH, H - kTitleH - kToolbarH - kMinView * 0.5f));
 }
 
 Editor::Split Editor::splitterAt(float x, float y) const {
@@ -757,11 +763,19 @@ bool Editor::numberField(const char* label, float& value, float x, float y, floa
 }
 
 void Editor::drawToolbar() {
-    const float S = s(), W = (float)window_.clientWidth(), H = kToolbarH * S;
-    overlay_.rect(0, 0, W, H, kEditorPanel);
-    overlay_.rect(0, H - std::max(1.0f, S), W, std::max(1.0f, S), UiColor::kPanelBorder);
+    // top: below the title bar
+    const float S = s(), W = (float)window_.clientWidth(), H = kToolbarH * S, top = titleBottom();
+    overlay_.rect(0, top, W, H, kEditorPanel);
+    overlay_.rect(0, top + H - std::max(1.0f, S), W, std::max(1.0f, S), UiColor::kPanelBorder);
     float x = kPad * S;
-    const float y = 4 * S, h = H - 8 * S;
+    const float y = top + 4 * S, h = H - 8 * S;
+    // Right: messages (the name of the scene or project stands in the title bar)
+    auto statusText = [&] {
+        if (time_ >= statusUntil_) return;
+        const float tw = Overlay::textWidth(status_, S, FontStyle::Bold);
+        overlay_.text(std::max(x, W - tw - kPad * S), y + (h - Overlay::lineHeight(S)) * 0.5f, status_, UiColor::kAccent,
+                      S, true, FontStyle::Bold);
+    };
     auto button = [&](const char* label, float w) {
         const bool clicked = ui_.button(label, x, y, w * S, h);
         x += (w + 6) * S;
@@ -790,7 +804,7 @@ void Editor::drawToolbar() {
         if (std::find(projectChoices_.begin(), projectChoices_.end(), project_.name) == projectChoices_.end())
             projectChoices_.push_back(project_.name); // new and never saved
         const int at = (int)(std::find(projectChoices_.begin(), projectChoices_.end(), project_.name) - projectChoices_.begin());
-        if (const int step = ui_.choice("Projekt", project_.name, x, 2 * S, 300 * S, H - 4 * S, at, (int)projectChoices_.size())) {
+        if (const int step = ui_.choice("Projekt", project_.name, x, top + 2 * S, 300 * S, H - 4 * S, at, (int)projectChoices_.size())) {
             const int next = std::clamp(at + step, 0, (int)projectChoices_.size() - 1);
             if (projectDirty_) {
                 status_ = "Das Projekt hat ungespeicherte Änderungen - erst speichern";
@@ -800,11 +814,7 @@ void Editor::drawToolbar() {
             }
         }
         x += 310 * S;
-        std::string title = std::format("Projekt {}{}", project_.name, projectDirty_ ? " *" : "");
-        if (time_ < statusUntil_) title = status_;
-        const float tw = Overlay::textWidth(title, S, FontStyle::Bold);
-        overlay_.text(std::max(x, W - tw - kPad * S), y + (h - Overlay::lineHeight(S)) * 0.5f, title,
-                      time_ < statusUntil_ ? UiColor::kAccent : UiColor::kText, S, true, FontStyle::Bold);
+        statusText();
         return;
     }
     if (button("Neu", 60)) {
@@ -817,7 +827,10 @@ void Editor::drawToolbar() {
         sceneList_ = listScenes();
     }
     if (scene_ && button("Speichern", 90)) saveScene();
-    if (!scene_) return;
+    if (!scene_) {
+        statusText();
+        return;
+    }
     if (button("Spielen (F5)", 110)) playScene();
     x += 12 * S;
     auto toolButton = [&](const char* label, float w, bool active) {
@@ -840,17 +853,84 @@ void Editor::drawToolbar() {
     x += 12 * S;
     float hours = scene_->hours;
     if (ui_.slider("Uhrzeit", hours, 0.0f, 24.0f, std::format("{:02d}:{:02d}", (int)hours, (int)(std::fmod(hours, 1.0f) * 60)),
-                   x, 2 * S, 220 * S, H - 4 * S, 0.25f)) {
+                   x, top + 2 * S, 220 * S, H - 4 * S, 0.25f)) {
         scene_->hours = hours;
         changed_ = true;
     }
     x += 230 * S;
-    // Right: scene name and messages
-    std::string title = scene_->name + (changed_ ? " *" : "");
-    if (time_ < statusUntil_) title = status_;
-    const float tw = Overlay::textWidth(title, S, FontStyle::Bold);
-    overlay_.text(std::max(x, W - tw - kPad * S), y + (h - Overlay::lineHeight(S)) * 0.5f, title,
-                  time_ < statusUntil_ ? UiColor::kAccent : UiColor::kText, S, true, FontStyle::Bold);
+    statusText();
+}
+
+// Own title bar at the top edge of the window (the window has no system frame, Window::create ownTitleBar): name of
+// the program, in the middle what is being edited ("*" = unsaved), on the right minimize, maximize/restore, close.
+// Dragging the bar moves the window, a double click maximizes it – the window does that itself (setTitleBarArea).
+void Editor::drawTitleBar() {
+    const float S = s(), W = (float)window_.clientWidth(), H = titleBottom();
+    const float line = std::max(1.0f, std::round(S));
+    overlay_.rect(0, 0, W, H, kTitleBar);
+    overlay_.rect(0, H - line, W, line, UiColor::kPanelBorder); // sets the bar off from the toolbar
+    const float textY = (H - Overlay::lineHeight(S)) * 0.5f;
+    const float nameEnd = kPad * S + overlay_.text(kPad * S, textY, "best3dgame Editor", UiColor::kAccent, S, false,
+                                                   FontStyle::Bold); // text returns the width
+
+    // What is being edited – also as the window's title for the taskbar
+    std::string document;
+    if (workspace_ != Workspace::Scene) document = std::format("Projekt {}{}", project_.name, projectDirty_ ? " *" : "");
+    else if (scene_) document = scene_->name + (changed_ ? " *" : "");
+    if (document != windowDocument_) {
+        windowDocument_ = document;
+        window_.setTitle(document.empty() ? "best3dgame Editor" : (document + " - best3dgame Editor").c_str());
+    }
+    const float buttonW = std::round(kTitleButtonW * S), buttonsX = W - 3 * buttonW;
+    const float docW = Overlay::textWidth(document, S, FontStyle::Bold);
+    // Centered in the window; if that does not fit, between program name and buttons
+    const float docX = std::clamp((W - docW) * 0.5f, nameEnd + 16 * S, std::max(nameEnd + 16 * S, buttonsX - docW - 8 * S));
+    if (docX + docW < buttonsX) overlay_.text(docX, textY, document, UiColor::kText, S, false, FontStyle::Bold);
+
+    // Buttons: act on release over the button that was pressed (a window minimized on the press would never see the
+    // release – the mouse would count as held when it comes back)
+    const Input& in = window_.input();
+    const bool   maximized = window_.isMaximized();
+    int          hot = -1;
+    if (in.mouseY() >= 0 && in.mouseY() < H && in.mouseX() >= buttonsX && in.mouseX() < W)
+        hot = std::min(2, (int)((in.mouseX() - buttonsX) / buttonW));
+    if (in.wasMouseClicked()) titlePressed_ = hot;
+    int released = -1;
+    if (in.wasMouseReleased()) {
+        if (hot == titlePressed_) released = hot;
+        titlePressed_ = -1;
+    }
+    const float icon = std::round(10 * S), t = std::max(1.0f, std::round(1.2f * S));
+    for (int i = 0; i < 3; ++i) {
+        const float bx = buttonsX + (float)i * buttonW;
+        const bool  lit = hot == i && (titlePressed_ == -1 || titlePressed_ == i) && !in.isRightMouseDown();
+        const uint32_t back = lit ? (i == 2 ? kCloseHot : UiColor::kButtonHot) : kTitleBar;
+        if (lit) overlay_.rect(bx, 0, buttonW, H, back);
+        const float ix = std::round(bx + (buttonW - icon) * 0.5f), iy = std::round((H - icon) * 0.5f);
+        const uint32_t color = lit ? UiColor::kText : UiColor::kTextDim;
+        if (i == 0) { // minimize: a line at the bottom
+            overlay_.rect(ix, iy + icon - t, icon, t, color);
+        } else if (i == 1 && !maximized) { // maximize: a frame
+            overlay_.outline(ix, iy, icon, icon, t, color);
+        } else if (i == 1) { // restore: a smaller frame in front of a second one
+            const float small = icon - 2 * t, shift = 2 * t;
+            overlay_.outline(ix + shift, iy, small, small, t, color);
+            overlay_.rect(ix, iy + shift, small, small, back);
+            overlay_.outline(ix, iy + shift, small, small, t, color);
+        } else { // close: a cross of small squares along both diagonals
+            for (float d = 0; d + t <= icon; d += 1.0f) {
+                overlay_.rect(ix + d, iy + d, t, t, color);
+                overlay_.rect(ix + icon - t - d, iy + d, t, t, color);
+            }
+        }
+    }
+    if (released == 0) window_.minimize();
+    else if (released == 1) window_.toggleMaximized();
+    else if (released == 2) window_.requestClose();
+
+    // The window has no frame of the system: a thin line around it sets it off from what lies behind (not maximized)
+    if (!maximized) overlay_.outline(0, 0, W, (float)window_.clientHeight(), line, UiColor::kPanelBorder);
+    window_.setTitleBarArea((int)H, 0, (int)buttonsX);
 }
 
 void Editor::drawSceneTree() {
@@ -1504,8 +1584,9 @@ int Editor::run(const EditorOptions& options) {
     }
     loadPanels();
     // As last time: on the same monitor, maximized if it was closed like that (test runs always the same: 1600 x 900)
-    if (options.maxFrames > 0) window_.create("best3dgame Editor", 1600, 900);
-    else window_.create("best3dgame Editor", 1600, 900, startMonitor_, DisplayMode::Windowed, startMaximized_);
+    // Without the system's frame: the editor draws its own title bar (drawTitleBar)
+    if (options.maxFrames > 0) window_.create("best3dgame Editor", 1600, 900, {}, DisplayMode::Windowed, false, true);
+    else window_.create("best3dgame Editor", 1600, 900, startMonitor_, DisplayMode::Windowed, startMaximized_, true);
     renderer_.init(window_, {.msaaSamples = 4, .shadows = ShadowMode::Ray, .vsync = options.vsync});
     if (renderer_.integratedGpu()) {
         // Like the game at the first start (Game::chooseIntegratedGpuPreset): ray tracing costs many times as much
@@ -1650,6 +1731,7 @@ int Editor::run(const EditorOptions& options) {
             drawAssets();
             drawSplitters();
         }
+        drawTitleBar(); // last: above everything
         ui_.end();
 
         if (!options.screenshotPath.empty() && frames + 1 == options.maxFrames)

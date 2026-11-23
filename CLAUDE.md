@@ -304,6 +304,10 @@ XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   #
 src/core/      Log (logInfo/fatal with std::format), CommandLine (UTF-8 arguments), System (time, paths, user)
 src/math/      Math.h (Vec3, Mat4, ...), Noise.h, Random.h – deterministic, the same on client and server
 src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSdl.cpp = SDL3 (Linux)
+               Own title bar (create ownTitleBar, editor): window without the system's frame, the program draws the
+               bar and reports its strip (setTitleBarArea); Win32: WM_NCCALCSIZE/WM_NCHITTEST (the system keeps
+               moving, snapping, double click), SDL: borderless + SDL_SetWindowHitTest (X11/Wayland; the double click
+               is recognized by the window itself, noteTitleBarPress)
                Input.h: key state with Windows VK codes; Keys.h provides VK_* under Linux too
                AudioDevice.h: sound output 48 kHz stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
 src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread), SoundBank + SoundSynth
@@ -522,7 +526,9 @@ src/scene/     Scene (shared, b3d_common): scene/map as in Unreal/Unity – terr
                spots, building pieces, village and placed enemies come from the server); the unmoving of the scene and
                building pieces share one mesh (Game::uploadBuildingMesh). If the scene is missing: message, the valley
                from the seed applies
-src/editor/    Editor (program best3dgame_editor): workspaces at the top left – "Szene" (as follows), "Logik" and
+src/editor/    Editor (program best3dgame_editor): own title bar at the top (drawTitleBar: name of the scene or
+               project, minimize/maximize/close; kTitleH, everything below starts at titleBottom()/viewTop());
+               workspaces at the top left – "Szene" (as follows), "Logik" and
                "Vorlagen" (EditorLogic.cpp: canvas with nodes from the catalog, connect pins by dragging – color =
                kind, right click disconnects –, fixed values in the inspector on the right, variables and phases of the
                game mode, compile errors at the bottom and red at the node; templates with properties – the values on

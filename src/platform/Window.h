@@ -33,8 +33,10 @@ public:
     // starts where it was closed. mode: open like this right away. Under Wayland the window manager places a window
     // itself; only a fullscreen requested at creation gets the monitor.
     // maximized: in windowed mode, open maximized right away (editor)
+    // ownTitleBar: window without the system's title bar and frame – the program draws its own bar and tells the
+    // window where it lies (setTitleBarArea); the edges still resize the window (editor)
     void create(const char* title, int clientWidth, int clientHeight, const std::string& monitor = {},
-                DisplayMode mode = DisplayMode::Windowed, bool maximized = false);
+                DisplayMode mode = DisplayMode::Windowed, bool maximized = false, bool ownTitleBar = false);
     void destroy();
     // Name of the monitor the window currently sits on (Linux: connector/model according to SDL, Windows: device name)
     std::string monitorName() const;
@@ -65,6 +67,18 @@ public:
     bool isMinimized() const { return minimized_; }
     // Maximized – also if it is currently minimized and would come back maximized when restored
     bool isMaximized() const;
+    void minimize();
+    void toggleMaximized();
+
+    // Own title bar (create with ownTitleBar): the strip at the top of the drawing surface, height pixels high and
+    // from x0 to x1 (pixels), moves the window when dragged; a double click maximizes it. Outside of x0..x1 lie the
+    // program's own buttons (minimize, maximize, close). Call when the layout changes (cheap, e.g. every frame).
+    void setTitleBarArea(int height, int x0, int x1) {
+        titleBarHeight_ = height;
+        titleBarX0_ = x0;
+        titleBarX1_ = x1;
+    }
+    bool hasOwnTitleBar() const { return ownTitleBar_; }
 
     void        setDisplayMode(DisplayMode mode);
     DisplayMode displayMode() const { return displayMode_; }
@@ -83,6 +97,28 @@ public:
     Input&       input() { return input_; }
     const Input& input() const { return input_; }
 
+    // What pressing the left mouse button at a spot of a window with an own title bar does
+    enum class FrameHit : uint8_t { Client, Caption, Left, Right, Top, Bottom, TopLeft, TopRight, BottomLeft, BottomRight };
+    // x, y: pixels of the drawing surface (w x h). border: width of the resize edge in pixels (0 = none, e.g.
+    // maximized). sides: also left, right and bottom edge (Windows keeps its own invisible edges there)
+    FrameHit frameHitAt(int x, int y, int w, int h, int border, bool sides) const {
+        if (border > 0) {
+            const int corner = border * 2; // corners are easier to hit
+            const bool top = y < border, bottom = sides && y >= h - border;
+            const bool left = sides && x < border, right = sides && x >= w - border;
+            if ((top && x < corner) || (left && y < corner)) return sides ? FrameHit::TopLeft : FrameHit::Top;
+            if ((top && x >= w - corner) || (right && y < corner)) return sides ? FrameHit::TopRight : FrameHit::Top;
+            if ((bottom && x < corner) || (left && y >= h - corner)) return FrameHit::BottomLeft;
+            if ((bottom && x >= w - corner) || (right && y >= h - corner)) return FrameHit::BottomRight;
+            if (top) return FrameHit::Top;
+            if (bottom) return FrameHit::Bottom;
+            if (left) return FrameHit::Left;
+            if (right) return FrameHit::Right;
+        }
+        if (y < titleBarHeight_ && x >= titleBarX0_ && x < titleBarX1_) return FrameHit::Caption;
+        return FrameHit::Client;
+    }
+
 private:
 #ifdef _WIN32
     static LRESULT CALLBACK staticWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
@@ -92,6 +128,7 @@ private:
     HWND      hwnd_ = nullptr;
     HINSTANCE hinstance_ = nullptr;
     RECT      windowedRect_{}; // position in windowed mode (to return from fullscreen)
+    bool      ownFrameActive() const; // own title bar and currently a normal window (not fullscreen)
 #else
     void handleEvent(const void* event); // SDL_Event
     void checkFullscreen();              // fullscreen accepted? Otherwise request it again
@@ -100,8 +137,19 @@ private:
     SDL_Window* window_ = nullptr;
     bool        textInputActive_ = false;
     bool        maximized_ = false; // last maximized state (applies while the window is minimized)
+    // Own title bar, double click: SDL swallows a press on the bar (it starts moving the window). noteTitleBarPress
+    // remembers it; for kDoubleClickMs the same spot then counts as a normal part of the window, so the second
+    // press arrives as a click and maximizes
+    void     noteTitleBarPress();
+    bool     titleBarArmedAt(float x, float y) const; // window points
+    uint64_t titleBarPressAt_ = 0;      // ms (SDL_GetTicks), 0 = none
+    float    titleBarPressX_ = 0, titleBarPressY_ = 0; // window points
+    float    cursorX_ = -1, cursorY_ = -1;             // last mouse position (window points)
+    bool     swallowRelease_ = false;   // the release of the double click does not go to the program
 #endif
     mutable bool textInputRequested_ = false;
+    bool      ownTitleBar_ = false;
+    int       titleBarHeight_ = 0, titleBarX0_ = 0, titleBarX1_ = 0; // setTitleBarArea (pixels)
     bool      closeRequested_ = false;
     bool      minimized_ = false;
     bool      resized_ = false;

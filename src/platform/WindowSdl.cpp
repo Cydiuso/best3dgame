@@ -11,6 +11,11 @@
 
 namespace {
 
+// Own title bar (Window::create with ownTitleBar), in window points
+constexpr float    kResizeBorder = 6;     // width of the edge that resizes the window
+constexpr uint64_t kDoubleClickMs = 500;  // second press on the bar within this time = double click
+constexpr float    kDoubleClickSlop = 4;  // ... and at most this far from the first
+
 void showFatalDialog(const char* message) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "best3dgame - Error", message, nullptr);
 }
@@ -67,7 +72,8 @@ char32_t nextCodepoint(const char*& p) {
 } // namespace
 
 void Window::create(const char* title, int clientWidth, int clientHeight, const std::string& monitor,
-                    DisplayMode mode, bool maximized) {
+                    DisplayMode mode, bool maximized, bool ownTitleBar) {
+    ownTitleBar_ = ownTitleBar;
     // Unaccelerated relative mouse motion (like raw input on Windows)
     SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "0");
     SDL_SetHint(SDL_HINT_APP_ID, "best3dgame");
@@ -94,6 +100,7 @@ void Window::create(const char* title, int clientWidth, int clientHeight, const 
     }
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
                           SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                              (ownTitleBar ? SDL_WINDOW_BORDERLESS : 0) |
                               (maximized && mode == DisplayMode::Windowed ? SDL_WINDOW_MAXIMIZED : 0));
     maximized_ = maximized;
     // Fullscreen right at creation: then the request goes to the window manager together with the monitor before the
@@ -108,6 +115,39 @@ void Window::create(const char* title, int clientWidth, int clientHeight, const 
     window_ = SDL_CreateWindowWithProperties(props);
     SDL_DestroyProperties(props);
     if (!window_) fatal("Could not create the window: {}", SDL_GetError());
+    if (ownTitleBar) {
+        // Without the system's frame the window says itself which spots move and resize it; SDL asks on every mouse
+        // movement and hands a press there to the window manager (X11 and Wayland) instead of to the program
+        const auto hitTest = [](SDL_Window* window, const SDL_Point* area, void* data) -> SDL_HitTestResult {
+            const Window& self = *static_cast<const Window*>(data);
+            if (self.displayMode_ != DisplayMode::Windowed) return SDL_HITTEST_NORMAL;
+            if (self.titleBarArmedAt((float)area->x, (float)area->y)) return SDL_HITTEST_NORMAL; // second press: a click
+            const float scale = SDL_GetWindowPixelDensity(window);
+            int w = 0, h = 0;
+            SDL_GetWindowSizeInPixels(window, &w, &h);
+            const bool maximizedNow = (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0;
+            const int border = maximizedNow ? 0 : (int)std::lround(kResizeBorder * scale);
+            switch (self.frameHitAt((int)((float)area->x * scale), (int)((float)area->y * scale), w, h, border, true)) {
+            case FrameHit::Caption: return SDL_HITTEST_DRAGGABLE;
+            case FrameHit::Left: return SDL_HITTEST_RESIZE_LEFT;
+            case FrameHit::Right: return SDL_HITTEST_RESIZE_RIGHT;
+            case FrameHit::Top: return SDL_HITTEST_RESIZE_TOP;
+            case FrameHit::Bottom: return SDL_HITTEST_RESIZE_BOTTOM;
+            case FrameHit::TopLeft: return SDL_HITTEST_RESIZE_TOPLEFT;
+            case FrameHit::TopRight: return SDL_HITTEST_RESIZE_TOPRIGHT;
+            case FrameHit::BottomLeft: return SDL_HITTEST_RESIZE_BOTTOMLEFT;
+            case FrameHit::BottomRight: return SDL_HITTEST_RESIZE_BOTTOMRIGHT;
+            case FrameHit::Client: break;
+            }
+            return SDL_HITTEST_NORMAL;
+        };
+        if (!SDL_SetWindowHitTest(window_, hitTest, this)) {
+            // Then the window could neither be moved nor resized: rather with the system's frame
+            logInfo("Own title bar not possible ({}), using the system's", SDL_GetError());
+            SDL_SetWindowBordered(window_, true);
+            ownTitleBar_ = false;
+        }
+    }
     if (mode != DisplayMode::Windowed) {
         if (mode == DisplayMode::Fullscreen) setExclusiveMode(display ? display : SDL_GetDisplayForWindow(window_));
         displayMode_ = mode;
@@ -251,6 +291,35 @@ bool Window::isMaximized() const {
     return (flags & SDL_WINDOW_MAXIMIZED) != 0;
 }
 
+void Window::minimize() {
+    if (window_) SDL_MinimizeWindow(window_);
+}
+
+void Window::toggleMaximized() {
+    if (!window_) return;
+    if (SDL_GetWindowFlags(window_) & SDL_WINDOW_MAXIMIZED) SDL_RestoreWindow(window_);
+    else SDL_MaximizeWindow(window_);
+}
+
+// A press on the own title bar went to the window manager (moving the window) – the program did not get it.
+// X11 reports it (SDL_EVENT_WINDOW_HIT_TEST); under Wayland the window only loses the mouse at that moment
+// (xdg_toplevel.move: "the surface will lose the focus of the device"), so leaving the window above the bar counts too
+void Window::noteTitleBarPress() {
+    if (!ownTitleBar_ || cursorX_ < 0) return;
+    const float scale = SDL_GetWindowPixelDensity(window_);
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(window_, &w, &h);
+    if (frameHitAt((int)(cursorX_ * scale), (int)(cursorY_ * scale), w, h, 0, true) != FrameHit::Caption) return;
+    titleBarPressAt_ = std::max<uint64_t>(SDL_GetTicks(), 1);
+    titleBarPressX_ = cursorX_;
+    titleBarPressY_ = cursorY_;
+}
+
+bool Window::titleBarArmedAt(float x, float y) const {
+    return titleBarPressAt_ != 0 && SDL_GetTicks() - titleBarPressAt_ <= kDoubleClickMs &&
+           std::abs(x - titleBarPressX_) <= kDoubleClickSlop && std::abs(y - titleBarPressY_) <= kDoubleClickSlop;
+}
+
 void Window::setMouseCaptured(bool captured) {
     if (!window_) return;
     if (captured && !hasFocus()) return;
@@ -321,17 +390,43 @@ void Window::handleEvent(const void* e) {
             if (char32_t c = nextCodepoint(p); c && c < 0x10000) input_.onChar(c);
         break;
     case SDL_EVENT_MOUSE_MOTION:
+        cursorX_ = event.motion.x;
+        cursorY_ = event.motion.y;
         if (input_.isMouseCaptured()) input_.onMouseMove(event.motion.xrel, event.motion.yrel);
         else input_.onCursor(event.motion.x * scale, event.motion.y * scale);
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (event.button.button == SDL_BUTTON_LEFT && titleBarArmedAt(event.button.x, event.button.y)) {
+            // Second press on the own title bar (the first one moved the window): double click
+            titleBarPressAt_ = 0;
+            swallowRelease_ = true;
+            toggleMaximized();
+            break;
+        }
         if (event.button.button == SDL_BUTTON_LEFT) input_.onClick(event.button.x * scale, event.button.y * scale);
         else if (event.button.button == SDL_BUTTON_RIGHT)
             input_.onRightClick(event.button.x * scale, event.button.y * scale);
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (event.button.button == SDL_BUTTON_LEFT && swallowRelease_) {
+            swallowRelease_ = false;
+            break;
+        }
         if (event.button.button == SDL_BUTTON_LEFT) input_.onRelease(event.button.x * scale, event.button.y * scale);
         else if (event.button.button == SDL_BUTTON_RIGHT) input_.onRightRelease();
+        break;
+    case SDL_EVENT_WINDOW_HIT_TEST:
+        // X11: a press on the title bar or an edge was handed to the window manager. If the spot was still armed
+        // (the hit test is not asked again without a mouse movement), this is the second press of a double click
+        if (titleBarArmedAt(cursorX_, cursorY_)) {
+            titleBarPressAt_ = 0;
+            toggleMaximized();
+        } else {
+            noteTitleBarPress();
+        }
+        break;
+    case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+        if (!titleBarArmedAt(cursorX_, cursorY_)) noteTitleBarPress(); // Wayland, see noteTitleBarPress
         break;
     case SDL_EVENT_MOUSE_WHEEL:
         input_.onWheel(event.wheel.y);

@@ -403,7 +403,7 @@ bool Editor::runProjectScript(const std::string& step) {
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::drawLogicWorkspace() {
     const float S = s(), W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
-    const float x0 = std::round(leftW_ * S), x1 = W - std::round(rightW_ * S), y0 = std::round(kToolbarH * S),
+    const float x0 = std::round(leftW_ * S), x1 = W - std::round(rightW_ * S), y0 = viewTop(),
                 y1 = H - std::round(kStatusH * S);
     Input& in = window_.input();
     if (!ui_.typing()) {
@@ -639,7 +639,7 @@ void Editor::addLogicNode(const NodeDef& def) {
     }
     // Into the middle of the visible section, every further one a bit offset
     const float viewW = ((float)window_.clientWidth() - (leftW_ + rightW_) * S) / z,
-                viewH = ((float)window_.clientHeight() - (kToolbarH + kStatusH) * S) / z;
+                viewH = ((float)window_.clientHeight() - viewTop() - kStatusH * S) / z;
     const float shift = (float)(graph.nodes.size() % 6) * 20;
     logicSelected_ = graph.add(def.key, std::round((logicX_ + viewW * 0.4f + shift) / kGridStep) * kGridStep,
                                std::round((logicY_ + viewH * 0.35f + shift) / kGridStep) * kGridStep, param);
@@ -1024,7 +1024,7 @@ void Editor::drawLogicStatus(float x, float y, float w, float h) {
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::drawTemplatesWorkspace() {
     const float S = s(), W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
-    const float y0 = std::round(kToolbarH * S), listW = std::round(leftW_ * S), rowH = kRowH * S, gap = 6 * S;
+    const float y0 = viewTop(), listW = std::round(leftW_ * S), rowH = kRowH * S, gap = 6 * S;
     const Input& in = window_.input();
     if (!ui_.typing()) {
         if (in.isKeyHeld(VK_CONTROL) && in.wasKeyPressed('S')) saveProject();
