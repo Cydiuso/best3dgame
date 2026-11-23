@@ -163,6 +163,8 @@ set(COMMON_SOURCES
   src/core/Log.h
   src/core/System.cpp
   src/core/System.h
+  src/core/Text.cpp
+  src/core/Text.h
 
   src/math/Math.h
   src/math/Noise.h
@@ -228,11 +230,12 @@ set(COMMON_SOURCES
   src/logic/Project.h
 )
 
-# --- Example projects (assets/projects) as lists of numbers into the program (logic/Project.cpp, scene/Scene.cpp) ---
+# --- Example projects (assets/projects) as lists of numbers into the program (logic/Project.cpp, scene/Scene.cpp),
+# likewise the built-in language files (assets/lang, core/Text.cpp) ---
 set(EMBED_OUT ${CMAKE_BINARY_DIR}/embedded)
 file(MAKE_DIRECTORY ${EMBED_OUT})
 set(EMBED_INCS)
-# Source under assets | name of the embedded file: example "Verteidigung", example "Sprunglauf" with its map
+# Source under assets | name of the embedded file: example "Verteidigung", example "Sprunglauf" with its map, German
 set(EMBED_FILES
   "projects/verteidigung/project.txt|project.txt"
   "projects/verteidigung/templates.txt|templates.txt"
@@ -240,7 +243,8 @@ set(EMBED_FILES
   "projects/sprunglauf/project.txt|sprunglauf-project.txt"
   "projects/sprunglauf/templates.txt|sprunglauf-templates.txt"
   "projects/sprunglauf/mode.txt|sprunglauf-mode.txt"
-  "scenes/sprunglauf/scene.txt|sprunglauf-scene.txt")
+  "scenes/sprunglauf/scene.txt|sprunglauf-scene.txt"
+  "lang/de.txt|lang-de.txt")
 foreach(entry ${EMBED_FILES})
   string(REPLACE "|" ";" parts "${entry}")
   list(GET parts 0 relative)
@@ -502,13 +506,16 @@ add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp
 apply_project_options(best3dgame_editor)
 target_link_libraries(best3dgame_editor PRIVATE b3d_client)
 
-# Ground textures (assets/terrain, ambientCG) and models from Blender (glTF, models/ImportedModels.h) next to the programs
+# Ground textures (assets/terrain, ambientCG), models from Blender (glTF, models/ImportedModels.h) and the language
+# files (assets/lang, core/Text.h: German is embedded as well, further languages only lie here) next to the programs
 foreach(target best3dgame best3dgame_editor)
   add_custom_command(TARGET ${target} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/terrain
             $<TARGET_FILE_DIR:${target}>/textures/terrain
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/models
-            $<TARGET_FILE_DIR:${target}>/models)
+            $<TARGET_FILE_DIR:${target}>/models
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/lang
+            $<TARGET_FILE_DIR:${target}>/lang)
 endforeach()
 
 if(MSVC)

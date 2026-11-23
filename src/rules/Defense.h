@@ -146,7 +146,7 @@ struct MonsterStyle {
 // Values of an enemy kind, from the properties of its template (Project::monsterDefs). The server packs the templates
 // for the clients (net/Content.h) – everyone computes with the same values
 struct MonsterDef {
-    std::string name = "Waldwesen";
+    std::string name = "Forest creature";
     float       radius = 0.45f;      // m, body (collision, hits)
     float       height = 2.1f;       // m, for health bar and name tag
     float       swingSeconds = 2.0f; // s between two blows

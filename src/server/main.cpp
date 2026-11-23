@@ -191,7 +191,7 @@ int main() {
     WorldStore store;
     std::string error;
     if (!store.open(worldPath(world), seed.value_or(kDefaultSeed), settings, error, project)) {
-        logInfo("ERROR: {}", error);
+        logInfo("ERROR: {}", plainText(error));
         return 1;
     }
     if (store.isNew()) {

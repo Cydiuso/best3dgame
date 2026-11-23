@@ -10,6 +10,7 @@
 #include <format>
 
 #include "core/Log.h"
+#include "core/Text.h"
 #include "game/Game.h"
 #include "platform/Keys.h"
 
@@ -92,7 +93,7 @@ bool Game::updateChat() {
             addChatLocal(ChatLine::Kind::Player, playerName(ownId()), text);
             if (text.starts_with("/ki"))
                 addChatLocal(ChatLine::Kind::System, "",
-                             "Die KI gibt es nur auf einem Server (Spiel hosten bzw. best3dgame_server).");
+                             trKey("The AI only exists on a server (host a game or best3dgame_server)."));
         }
     }
     return false;
@@ -143,7 +144,7 @@ void Game::drawChat(float s, float bottom) {
         const float tw = o.text(8 * s + pad, y + pad, shown, UiColor::kText, s);
         if (std::fmod(time_, 1.0f) < 0.55f) o.rect(8 * s + pad + tw + 2 * s, y + pad, std::max(1.0f, s), lh, UiColor::kText);
         if (chatInput_.empty())
-            o.text(8 * s + pad + 6 * s, y + pad, "Nachricht an alle  ·  /ki TEXT an die KI", UiColor::kTextDim, s, false);
+            o.text(8 * s + pad + 6 * s, y + pad, tr("Message to everyone  ·  /ki TEXT to the AI"), UiColor::kTextDim, s, false);
         y -= 4 * s;
     }
 
@@ -161,14 +162,14 @@ void Game::drawChat(float s, float bottom) {
         const float alpha = chatOpen_ ? 1.0f : std::clamp((kChatShowSeconds - age) / 1.5f, 0.0f, 1.0f);
         if (alpha <= 0) continue;
         switch (e.kind) {
-        case ChatLine::Kind::Ai: rows.push_back({"KI:", e.text, UiColor::kAccent, 0xF2E2A8FF, alpha}); break;
-        case ChatLine::Kind::System: rows.push_back({"", e.text, UiColor::kTextDim, UiColor::kTextDim, alpha}); break;
+        case ChatLine::Kind::Ai: rows.push_back({tr("AI:"), e.text, UiColor::kAccent, 0xF2E2A8FF, alpha}); break;
+        case ChatLine::Kind::System: rows.push_back({"", trText(e.text), UiColor::kTextDim, UiColor::kTextDim, alpha}); break; // the server sends English
         default: rows.push_back({e.from + ":", e.text, UiColor::kOk, UiColor::kText, alpha}); break;
         }
     }
     if (aiThinking_) {
         const int dots = 1 + (int)std::fmod(time_ * 2.5f, 3.0f);
-        rows.push_back({"KI", std::string("überlegt") + std::string((size_t)dots, '.'), UiColor::kAccent,
+        rows.push_back({tr("AI"), tr("is thinking") + std::string((size_t)dots, '.'), UiColor::kAccent,
                         UiColor::kTextDim, 1.0f});
     }
     if (rows.empty()) return;

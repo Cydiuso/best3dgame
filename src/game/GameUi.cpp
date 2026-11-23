@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/Text.h"
 #include "game/Game.h"
 #include "models/SproutModel.h"
 
@@ -98,7 +99,7 @@ bool project(const Mat4& viewProj, const Vec3& p, float width, float height, flo
 }
 } // namespace
 
-// UI size: continuous with the window height (720 px = 1) times the setting "Oberflächengröße" (formerly in whole steps
+// UI size: continuous with the window height (720 px = 1) times the setting "Interface size" (formerly in whole steps
 // – when switching to fullscreen the UI then suddenly jumped by a third). The menus need an area of 960 x 540 units; so
 // the UI never gets larger than the window allows (not even in narrow windows)
 // HUD (permanently visible while playing: health, quick bar, info, names, messages): smaller than the menus so it does
@@ -193,7 +194,7 @@ void Game::updateMenuSpot() {
 
 // ---------------------------------------------------------------------------
 // Main menu: bar on the left with title and main items, the chosen page on the right (as in most games).
-// The world selection for hosting is a subpage of "Mehrspieler" in the same frame.
+// The world selection for hosting is a subpage of "Multiplayer" in the same frame.
 // ---------------------------------------------------------------------------
 Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
     const float s = uiScale();
@@ -209,29 +210,29 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
     float y = top;
     o.text(x, y, "best3dgame", UiColor::kText, 3 * s, true, FontStyle::Title);
     y += Overlay::lineHeight(3 * s) + 4 * s;
-    o.text(x, y, "Wiese · Wald · Teich", UiColor::kAccent, s);
+    o.text(x, y, tr("Meadow · Forest · Pond"), UiColor::kAccent, s);
     y += Overlay::lineHeight(s) + 14 * s;
     o.rect(x, y, w, std::max(1.0f, s), withAlpha(UiColor::kAccent, 0.35f));
     y = std::max(y + 32 * s, H * 0.3f);
 
     // Main items; the text is flush with the title, the highlight reaches to the edge of the bar
-    // World selection and "Neue Welt" belong to single player or (when hosting) to multiplayer
+    // World selection and "New world" belong to single player or (when hosting) to multiplayer
     const bool worldsPage = screen_ == Screen::Worlds || screen_ == Screen::NewWorld;
     const bool hostPage = worldsPage && worldsPurpose_ == WorldsPurpose::Host;
     const bool singlePage = worldsPage && worldsPurpose_ == WorldsPurpose::Singleplayer;
     struct Entry {
-        const char* label;
+        std::string_view label;
         MenuCommand command;
         bool        selected;
-        float       gapBefore; // distance to the previous entry ("Beenden" stands a bit apart)
+        float       gapBefore; // distance to the previous entry ("Quit" stands a bit apart)
     };
     const Entry entries[] = {
-        {"Einzelspieler", MenuCommand::Singleplayer, singlePage, 0},
-        {"Mehrspieler", MenuCommand::Multiplayer, hostPage || (!worldsPage && menuPage_ == MenuPage::Multiplayer), 0},
-        {"Charakter", MenuCommand::Character, !worldsPage && menuPage_ == MenuPage::Character, 0},
-        {"Optionen", MenuCommand::Options, !worldsPage && menuPage_ == MenuPage::Options, 0},
-        {"Modelle", MenuCommand::Models, false, 0},
-        {"Beenden", MenuCommand::Quit, false, 20 * s},
+        {tr("Singleplayer"), MenuCommand::Singleplayer, singlePage, 0},
+        {tr("Multiplayer"), MenuCommand::Multiplayer, hostPage || (!worldsPage && menuPage_ == MenuPage::Multiplayer), 0},
+        {tr("Character"), MenuCommand::Character, !worldsPage && menuPage_ == MenuPage::Character, 0},
+        {tr("Options"), MenuCommand::Options, !worldsPage && menuPage_ == MenuPage::Options, 0},
+        {tr("Models"), MenuCommand::Models, false, 0},
+        {tr("Quit"), MenuCommand::Quit, false, 20 * s},
     };
     const float itemH = 46 * s, itemX = x - 12 * s;
     for (const Entry& e : entries) {
@@ -246,11 +247,11 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
     const float footY = H - pad - 2 * lh - 4 * s;
     if (footY > y + 16 * s) {
         o.text(x, footY, fitText(nameInput_, w, s), UiColor::kText, s, true, FontStyle::Bold);
-        o.text(x, footY + lh + 4 * s, fitText(std::format("{} · {}", race.name, factionDef(faction_).name), w, s),
+        o.text(x, footY + lh + 4 * s, fitText(std::format("{} · {}", tr(race.name), tr(factionDef(faction_).name)), w, s),
                UiColor::kTextDim, s);
     }
 
-    // Page area on the right; room for a message stays at the bottom (e.g. "Verbindung getrennt.")
+    // Page area on the right; room for a message stays at the bottom (e.g. "Disconnected.")
     const float areaX = sidebarW + 48 * s;
     MenuArea area{areaX, top, std::max(200 * s, std::min(W - areaX - pad, 620 * s)), H - 2 * top};
     if (!menuMessage_.empty()) area.h -= kMessageHeight * s + 12 * s;
@@ -350,82 +351,82 @@ void Game::drawViewer() {
     // Right: what is shown
     const MenuArea a = viewerPanel();
     const float x = a.x + m, w = a.w - 2 * m;
-    float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Modelle", s);
+    float cy = pagePanel(o, a.x, a.y, a.w, a.h, tr("Models"), s);
     // Integer index n values further, wrapping around (for the choice rows with arrows)
     auto wrap = [](int index, int step, int count) { return ((index + step) % count + count) % count; };
-    if (int d = ui_.choice("Modell", ModelViewer::subjectName(v.subject), x, cy, w, bh))
+    if (int d = ui_.choice(tr("Model"), tr(ModelViewer::subjectName(v.subject)), x, cy, w, bh))
         v.subject = (ModelViewer::Subject)wrap((int)v.subject, d, ModelViewer::kSubjectCount);
     cy += row + 8 * s;
 
     switch (v.subject) {
     case ModelViewer::Subject::Figure: {
-        if (int d = ui_.choice("Rasse", raceDef(v.race).name, x, cy, w, bh)) v.race = raceFromIndex(wrap((int)v.race, d, kRaceCount));
+        if (int d = ui_.choice(tr("Race"), tr(raceDef(v.race).name), x, cy, w, bh)) v.race = raceFromIndex(wrap((int)v.race, d, kRaceCount));
         cy += row;
-        if (int d = ui_.choice("Animation", ModelViewer::animationName(v.animation), x, cy, w, bh))
+        if (int d = ui_.choice(tr("Animation"), tr(ModelViewer::animationName(v.animation)), x, cy, w, bh))
             v.animation = (ModelViewer::Animation)wrap((int)v.animation, d, ModelViewer::kAnimationCount);
         cy += row;
-        if (int d = ui_.choice("Farbvariante", std::format("{} von {}", v.look % kPlayerColorCount + 1, kPlayerColorCount),
+        if (int d = ui_.choice(tr("Color variant"), trf("{} of {}", v.look % kPlayerColorCount + 1, kPlayerColorCount),
                                x, cy, w, bh))
             v.look = (uint8_t)wrap(v.look % kPlayerColorCount, d, kPlayerColorCount);
         cy += row + 8 * s;
-        cy = sectionTitle(o, x, cy, "Ausrüstung", s);
+        cy = sectionTitle(o, x, cy, tr("Equipment"), s);
         // Rings cannot be seen on the figure
         static constexpr int kShownSlots[] = {kSlotHead, kSlotNecklace, kSlotChest, kSlotHands, kSlotLegs, kSlotFeet,
                                               kSlotTool};
         for (int slot : kShownSlots) {
             if (cy + bh > a.y + a.h - m) break; // very small window: better cut off than overflow
             const ItemDef* item = findItem(v.equipment[(size_t)slot]);
-            if (ui_.choice(slotName(slot), item ? item->name : "nichts", x, cy, w, bh)) v.nextItem(slot);
+            if (ui_.choice(tr(slotName(slot)), item ? tr(item->name) : tr("nothing"), x, cy, w, bh)) v.nextItem(slot);
             cy += row;
         }
         break;
     }
     case ModelViewer::Subject::Sprout:
         cy += wrappedText(o, x, cy, w,
-                          "Anime-Figur nach Konzeptbild: Cel-Shading mit zwei Stufen und Umrisslinien (toon.frag). "
-                          "Am besten vor weißem Hintergrund ansehen.",
+                          tr("Anime figure after a concept image: cel shading with two levels and outlines "
+                             "(toon.frag). Best viewed in front of a white background."),
                           UiColor::kTextDim, s);
         break;
     case ModelViewer::Subject::Tree: {
         const auto& species = v.treeSpecies();
-        if (ui_.choice("Art", species.empty() ? "keine" : species[(size_t)v.speciesIndex()], x, cy, w, bh))
+        if (ui_.choice(tr("Species"), species.empty() ? tr("none") : tr(species[(size_t)v.speciesIndex()]), x, cy, w, bh))
             v.nextSpecies();
         cy += row;
-        if (ui_.button("Nächster Baum dieser Art", x, cy, w, bh)) v.nextTree();
+        if (ui_.button(tr("Next tree of this species"), x, cy, w, bh)) v.nextTree();
         cy += row;
         o.text(x, cy, fitText(v.treeDescription(), w, s), UiColor::kTextDim, s);
         cy += lh + 8 * s;
-        cy += wrappedText(o, x, cy, w, "Gezeigt werden echte Bäume der Welt, frei stehende zuerst.", UiColor::kTextDim, s);
+        cy += wrappedText(o, x, cy, w, tr("Shown are real trees of the world, free-standing ones first."), UiColor::kTextDim, s);
         break;
     }
     case ModelViewer::Subject::Banner: {
         const FactionDef& def = factionDef(factionFromIndex(v.look % kFactionCount));
-        if (int d = ui_.choice("Fraktion", def.name, x, cy, w, bh)) v.look = (uint8_t)wrap(v.look % kFactionCount, d, kFactionCount);
+        if (int d = ui_.choice(tr("Faction"), tr(def.name), x, cy, w, bh)) v.look = (uint8_t)wrap(v.look % kFactionCount, d, kFactionCount);
         cy += row + 8 * s;
         break;
     }
     case ModelViewer::Subject::Monster:
-        if (int d = ui_.choice("Animation", ModelViewer::animationName(v.animation), x, cy, w, bh))
+        if (int d = ui_.choice(tr("Animation"), tr(ModelViewer::animationName(v.animation)), x, cy, w, bh))
             v.animation = (ModelViewer::Animation)wrap((int)v.animation, d, ModelViewer::kAnimationCount);
         cy += row;
-        if (int d = ui_.choice("Variante", std::format("{} von 3", v.look % 3 + 1), x, cy, w, bh))
+        if (int d = ui_.choice(tr("Variant"), trf("{} of 3", v.look % 3 + 1), x, cy, w, bh))
             v.look = (uint8_t)wrap(v.look % 3, d, 3);
         cy += row + 8 * s;
         break;
     case ModelViewer::Subject::Nexus:
-        if (int d = ui_.choice("Zustand", std::format("{} %", 100 - (v.look % 4) * 25), x, cy, w, bh))
+        if (int d = ui_.choice(tr("State"), std::format("{} %", 100 - (v.look % 4) * 25), x, cy, w, bh))
             v.look = (uint8_t)wrap(v.look % 4, d, 4);
         cy += row + 8 * s;
         break;
     case ModelViewer::Subject::Bed:
-        if (int d = ui_.choice("Decke", std::format("{} von {}", v.look % kPlayerColorCount + 1, kPlayerColorCount), x,
+        if (int d = ui_.choice(tr("Blanket"), trf("{} of {}", v.look % kPlayerColorCount + 1, kPlayerColorCount), x,
                                cy, w, bh))
             v.look = (uint8_t)wrap(v.look % kPlayerColorCount, d, kPlayerColorCount);
         cy += row + 8 * s;
         cy += wrappedText(o, x, cy, w,
                           renderer_.hasModel(ModelId::Bed)
-                              ? "Modell aus Blender (models/bed), Decke in der Spielerfarbe."
-                              : "Modelldatei fehlt (models/bed) - gezeigt wird das Ersatzmodell.",
+                              ? tr("Model from Blender (models/bed), blanket in the player color.")
+                              : tr("Model file missing (models/bed) - the fallback model is shown."),
                           UiColor::kTextDim, s);
         break;
     }
@@ -437,20 +438,20 @@ void Game::drawViewer() {
     float vy = b.y + m;
     float hours = clock_.hours();
     const int minutes = (int)std::lround(hours * 60.0f) % (24 * 60);
-    if (ui_.slider("Uhrzeit", hours, 0.0f, 23.99f, std::format("{:02}:{:02}", minutes / 60, minutes % 60), vx, vy, vw,
+    if (ui_.slider(tr("Time of day"), hours, 0.0f, 23.99f, std::format("{:02}:{:02}", minutes / 60, minutes % 60), vx, vy, vw,
                    bh * 2))
         clock_ = clockAtHours(hours, clock_.moonPhase, clock_);
     vy += bh * 2 + 4 * s;
-    if (ui_.checkbox("Kamera dreht sich", v.autoTurn, vx, vy, vw, bh)) v.autoTurn = !v.autoTurn;
+    if (ui_.checkbox(tr("Camera turns"), v.autoTurn, vx, vy, vw, bh)) v.autoTurn = !v.autoTurn;
     vy += row;
-    if (int d = ui_.choice("Hintergrund", ModelViewer::backgroundName(v.background), vx, vy, vw, bh))
+    if (int d = ui_.choice(tr("Background"), tr(ModelViewer::backgroundName(v.background)), vx, vy, vw, bh))
         v.background = (ModelViewer::Background)wrap((int)v.background, d, ModelViewer::kBackgroundCount);
     vy += row;
-    if (ui_.checkbox("Gras", viewerGrass_, vx, vy, vw, bh)) setViewerGrass(!viewerGrass_);
+    if (ui_.checkbox(tr("Grass"), viewerGrass_, vx, vy, vw, bh)) setViewerGrass(!viewerGrass_);
     vy += row;
-    o.text(vx, vy, fitText("Ziehen, A/D: drehen · W/S: Abstand · H: Leisten", vw, s), UiColor::kTextDim, s);
+    o.text(vx, vy, fitText(tr("Drag, A/D: turn · W/S: distance · H: panels"), vw, s), UiColor::kTextDim, s);
     vy += lh + 4 * s;
-    const bool back = ui_.button("Zurück (Esc)", vx, vy, vw, bh);
+    const bool back = ui_.button(tr("Back (Esc)"), vx, vy, vw, bh);
     ui_.end();
 
     if (back || window_.input().wasKeyPressed(VK_ESCAPE)) {
@@ -463,25 +464,25 @@ void Game::drawMultiplayerPage(const MenuArea& a) {
     const float s = uiScale(), m = kPagePadding * s, x = a.x + m, w = a.w - 2 * m;
     const float bh = kRowHeight * s, gap = 10 * s, lh = Overlay::lineHeight(s);
     Overlay& o = overlay_;
-    float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Mehrspieler", s);
+    float cy = pagePanel(o, a.x, a.y, a.w, a.h, tr("Multiplayer"), s);
 
-    cy = sectionTitle(o, x, cy, "Einem Spiel beitreten", s);
-    bool connect = ui_.textField("Server", addressInput_, 128, x, cy, w, bh);
+    cy = sectionTitle(o, x, cy, tr("Join a game"), s);
+    bool connect = ui_.textField(tr("Server"), addressInput_, 128, x, cy, w, bh);
     cy += bh + 6 * s;
-    o.text(x, cy, fitText(std::format("IPv4 oder IPv6, z. B. 192.168.0.10 - ohne Angabe gilt Port {}", kDefaultPort), w, s),
+    o.text(x, cy, fitText(trf("IPv4 or IPv6, e.g. 192.168.0.10 - without a port, {} applies", kDefaultPort), w, s),
            UiColor::kTextDim, s);
     cy += lh + gap;
-    connect |= ui_.button("Verbinden", x, cy, w, bh);
+    connect |= ui_.button(tr("Connect"), x, cy, w, bh);
     cy += bh + 32 * s;
 
-    cy = sectionTitle(o, x, cy, "Selbst hosten", s);
+    cy = sectionTitle(o, x, cy, tr("Host yourself"), s);
     cy += wrappedText(o, x, cy, w,
-                      std::format("Die Welt läuft auf diesem Rechner, Freunde verbinden sich über Port {} UDP. "
-                                  "Für einen Server ohne Spiel gibt es best3dgame_server.",
-                                  kDefaultPort),
+                      trf("The world runs on this computer, friends connect via port {} UDP. "
+                          "For a server without the game there is best3dgame_server.",
+                          kDefaultPort),
                       UiColor::kTextDim, s);
     cy += gap;
-    const bool host = ui_.button("Spiel hosten ...", x, cy, w, bh);
+    const bool host = ui_.button(tr("Host a game ..."), x, cy, w, bh);
 
     if (connect) startOnline(addressInput_);
     else if (host) openWorlds(WorldsPurpose::Host);
@@ -491,16 +492,16 @@ void Game::drawCharacterPage(const MenuArea& a) {
     const float s = uiScale(), m = kPagePadding * s, x = a.x + m, w = a.w - 2 * m;
     const float bh = kRowHeight * s;
     Overlay& o = overlay_;
-    float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Charakter", s);
+    float cy = pagePanel(o, a.x, a.y, a.w, a.h, tr("Character"), s);
 
-    ui_.textField("Name", nameInput_, kMaxNameBytes, x, cy, w, bh);
+    ui_.textField(tr("Name"), nameInput_, kMaxNameBytes, x, cy, w, bh);
     cy += bh + 24 * s;
 
     // Race and faction next to each other as cards: name and short description, the chosen one framed in gold
     const float colGap = 16 * s, colW = (w - colGap) * 0.5f;
     const float nameScale = 1.15f * s, lh = Overlay::lineHeight(s);
     const float cardH = Overlay::lineHeight(nameScale) + lh + 26 * s;
-    auto drawCard = [&](float cx, float top, bool selected, const char* name, const char* text, uint32_t swatch) {
+    auto drawCard = [&](float cx, float top, bool selected, std::string_view name, std::string_view text, uint32_t swatch) {
         const bool clicked = ui_.card(cx, top, colW, cardH, selected);
         float tx = cx + 14 * s;
         if (swatch) { // color field of the faction
@@ -508,32 +509,32 @@ void Game::drawCharacterPage(const MenuArea& a) {
             tx += 4 * s;
         }
         o.text(tx, top + 10 * s, name, selected ? UiColor::kAccent : UiColor::kText, nameScale, true, FontStyle::Bold);
-        o.text(tx, top + 10 * s + Overlay::lineHeight(nameScale) + 5 * s, fitText(text, colW - (tx - cx) - 10 * s, s),
+        o.text(tx, top + 10 * s + Overlay::lineHeight(nameScale) + 5 * s, fitText(std::string(text), colW - (tx - cx) - 10 * s, s),
                UiColor::kTextDim, s);
         return clicked;
     };
     const float raceX = x, factionX = x + colW + colGap;
-    sectionTitle(o, raceX, cy, "Rasse", s);
-    sectionTitle(o, factionX, cy, "Fraktion", s);
+    sectionTitle(o, raceX, cy, tr("Race"), s);
+    sectionTitle(o, factionX, cy, tr("Faction"), s);
     cy += lh + 8 * s;
     const int rows = std::max(kRaceCount, kFactionCount);
     for (int i = 0; i < rows; ++i) {
         const float top = cy + (float)i * (cardH + 6 * s);
         if (i < kRaceCount) {
             const Race race = raceFromIndex(i);
-            if (drawCard(raceX, top, race == race_, raceDef(race).name, raceDef(race).advantage, 0)) chooseRace(race);
+            if (drawCard(raceX, top, race == race_, tr(raceDef(race).name), tr(raceDef(race).advantage), 0)) chooseRace(race);
         }
         if (i < kFactionCount) {
             const Faction faction = factionFromIndex(i);
             const FactionDef& def = factionDef(faction);
-            if (drawCard(factionX, top, faction == faction_, def.name, def.description, def.color)) chooseFaction(faction);
+            if (drawCard(factionX, top, faction == faction_, tr(def.name), tr(def.description), def.color)) chooseFaction(faction);
         }
     }
     cy += (float)rows * (cardH + 6 * s) + 10 * s;
     wrappedText(o, x, cy, w,
-                "Die Rasse gehört online zum Spielstand einer Welt. Die Fraktion gilt bei jedem Betreten neu: "
-                "Wer zur selben Fraktion gehört, kann dir nicht schaden, alle anderen schon. Gestorben wird im "
-                "Lager der Fraktion wieder angefangen.",
+                tr("Online the race belongs to the save state of a world. The faction applies anew every time you "
+                   "enter: whoever belongs to the same faction cannot harm you, all others can. After dying you "
+                   "start again in the camp of the faction."),
                 UiColor::kTextDim, s);
 }
 
@@ -541,14 +542,14 @@ void Game::drawOptionsPage(const MenuArea& a) {
     const float s = uiScale(), m = kPagePadding * s, x = a.x + m, w = a.w - 2 * m;
     const float bh = kRowHeight * s;
     Overlay& o = overlay_;
-    float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Optionen", s);
+    float cy = pagePanel(o, a.x, a.y, a.w, a.h, tr("Options"), s);
 
     // Tabs: everything on one page no longer fitted into the panel
-    static constexpr const char* kTabs[] = {"Grafik", "Anzeige", "Ton", "Steuerung"};
+    static constexpr const char* kTabs[] = {trKey("Graphics"), trKey("Display"), trKey("Sound"), trKey("Controls")};
     constexpr int kTabCount = (int)std::size(kTabs);
     const float tabW = w / (float)kTabCount;
     for (int i = 0; i < kTabCount; ++i)
-        if (ui_.tab(kTabs[i], x + (float)i * tabW, cy, tabW, bh, optionsTab_ == i)) optionsTab_ = i;
+        if (ui_.tab(tr(kTabs[i]), x + (float)i * tabW, cy, tabW, bh, optionsTab_ == i)) optionsTab_ = i;
     cy += bh + 14 * s;
 
     // A row with arrows: returns -1/+1 (back/forward) or 0; with levels, dots show where you are
@@ -557,85 +558,99 @@ void Game::drawOptionsPage(const MenuArea& a) {
         cy += bh + 4 * s;
         return step;
     };
-    auto note = [&](const char* text) { cy += 12 * s + wrappedText(o, x, cy + 12 * s, w, text, UiColor::kTextDim, s); };
+    // Hint below the rows – left out if it would run over the panel (large interface: the rows matter more)
+    auto note = [&](std::string_view text) {
+        const float lines = std::ceil(Overlay::textWidth(text, s) / w) + 1; // one in reserve: words wrap early
+        if (cy + 12 * s + lines * Overlay::lineHeight(s) * 1.3f > a.y + a.h - m) return;
+        cy += 12 * s + wrappedText(o, x, cy + 12 * s, w, text, UiColor::kTextDim, s);
+    };
 
     if (optionsTab_ == 0) {
         const std::string scale = renderScale_ == Renderer::kAutoRenderScale
-                                      ? std::format("automatisch ({} %)", renderer_.effectiveRenderScale())
+                                      ? trf("automatic ({} %)", renderer_.effectiveRenderScale())
                                       : std::format("{} %", renderScale_);
-        if (int d = row("Renderauflösung", scale, optionSteps(Option::RenderScale))) cycleRenderScale(d);
-        if (int d = row("Shaderdetail", simpleShading_ ? "einfach" : "voll", optionSteps(Option::Shading)))
+        if (int d = row(tr("Render resolution"), scale, optionSteps(Option::RenderScale))) cycleRenderScale(d);
+        if (int d = row(tr("Shader detail"), simpleShading_ ? tr("simple") : tr("full"), optionSteps(Option::Shading)))
             cycleShading(d);
-        if (int d = row("Kantenglättung", msaaValue(), optionSteps(Option::Msaa))) cycleMsaa(d);
-        if (int d = row("Schatten", shadowsValue(), optionSteps(Option::Shadows))) cycleShadows(d);
-        if (int d = row("Wasserspiegelung", reflectionsValue(), optionSteps(Option::Reflections))) cycleReflections(d);
-        if (int d = row("Wolken", cloudQualityValue(), optionSteps(Option::Clouds))) cycleCloudQuality(d);
-        if (int d = row("Lichtstrahlen", lightShaftsValue(), optionSteps(Option::Shafts))) cycleLightShafts(d);
+        if (int d = row(tr("Antialiasing"), msaaValue(), optionSteps(Option::Msaa))) cycleMsaa(d);
+        if (int d = row(tr("Shadows"), shadowsValue(), optionSteps(Option::Shadows))) cycleShadows(d);
+        if (int d = row(tr("Water reflection"), reflectionsValue(), optionSteps(Option::Reflections))) cycleReflections(d);
+        if (int d = row(tr("Clouds"), cloudQualityValue(), optionSteps(Option::Clouds))) cycleCloudQuality(d);
+        if (int d = row(tr("Light shafts"), lightShaftsValue(), optionSteps(Option::Shafts))) cycleLightShafts(d);
         // Post-processing: three switches in one row (at 130 % not everything fits into the panel otherwise)
         const float gapX = 6 * s, toggleW = (w - 2 * gapX) / 3;
-        if (ui_.checkbox("Leuchten", bloom_, x, cy, toggleW, bh)) togglePostEffect(bloom_);
-        if (ui_.checkbox("Verdeckung", ambientOcclusion_, x + toggleW + gapX, cy, toggleW, bh))
+        if (ui_.checkbox(tr("Bloom"), bloom_, x, cy, toggleW, bh)) togglePostEffect(bloom_);
+        if (ui_.checkbox(tr("Occlusion"), ambientOcclusion_, x + toggleW + gapX, cy, toggleW, bh))
             togglePostEffect(ambientOcclusion_);
-        if (ui_.checkbox("Farbabstimmung", colorGrading_, x + 2 * (toggleW + gapX), cy, toggleW, bh))
+        if (ui_.checkbox(tr("Color grading"), colorGrading_, x + 2 * (toggleW + gapX), cy, toggleW, bh))
             togglePostEffect(colorGrading_);
         cy += bh + 4 * s; // (no hint below: at 130 % the panel is full here)
     } else if (optionsTab_ == 1) {
-        if (int d = row("Anzeigemodus", displayModeValue(), optionSteps(Option::Display))) cycleDisplayMode(d);
-        if (ui_.checkbox("VSync", vsync_, x, cy, w, bh)) toggleVsync();
+        // Language: every language under its own name; applies at once
+        {
+            const std::vector<Language>& all = languages();
+            int at = 0;
+            for (int i = 0; i < (int)all.size(); ++i)
+                if (all[(size_t)i].code == currentLanguage()) at = i;
+            if (int d = row(tr("Language"), all[(size_t)at].name, {at, (int)all.size()})) cycleLanguage(d);
+        }
+        if (int d = row(tr("Display mode"), displayModeValue(), optionSteps(Option::Display))) cycleDisplayMode(d);
+        if (ui_.checkbox(tr("VSync"), vsync_, x, cy, w, bh)) toggleVsync();
         cy += bh + 4 * s;
         // Type Max. FPS freely (digits only; empty = unlimited)
-        ui_.textField("Max. FPS (leer = unbegrenzt)", maxFpsInput_, 4, x, cy, w, bh);
+        ui_.textField(tr("Max. FPS (empty = unlimited)"), maxFpsInput_, 4, x, cy, w, bh);
         std::erase_if(maxFpsInput_, [](char c) { return c < '0' || c > '9'; });
         if (const int typed = maxFpsInput_.empty() ? 0 : std::atoi(maxFpsInput_.c_str()); typed != maxFps_)
             setMaxFps(typed);
         cy += bh + 4 * s;
-        const std::string bg = backgroundFps_ > 0 ? std::format("{}", backgroundFps_) : std::string("wie Max. FPS");
-        if (int d = row("FPS im Hintergrund", bg, optionSteps(Option::BackgroundFps))) cycleBackgroundFps(d);
-        if (int d = row("Oberflächengröße", std::format("{} %", uiScalePercent_), optionSteps(Option::UiScale)))
+        const std::string bg = backgroundFps_ > 0 ? std::format("{}", backgroundFps_) : std::string(tr("like Max. FPS"));
+        if (int d = row(tr("FPS in the background"), bg, optionSteps(Option::BackgroundFps))) cycleBackgroundFps(d);
+        if (int d = row(tr("Interface size"), std::format("{} %", uiScalePercent_), optionSteps(Option::UiScale)))
             cycleUiScale(d);
-        if (ui_.checkbox("Bildschirmwackeln bei Treffern", screenShake_, x, cy, w, bh)) toggleScreenShake();
-        cy += bh + 4 * s;
-        if (ui_.checkbox("Minimap dreht sich mit", minimapTurns_, x, cy, w, bh)) {
+        // Two switches in one row: with the language there is one row more, and at 130 % the panel was full before
+        const float gapX = 6 * s, halfW = (w - gapX) * 0.5f;
+        if (ui_.checkbox(tr("Screen shake on hits"), screenShake_, x, cy, halfW, bh)) toggleScreenShake();
+        if (ui_.checkbox(tr("Minimap turns with you"), minimapTurns_, x + halfW + gapX, cy, halfW, bh)) {
             minimapTurns_ = !minimapTurns_;
             saveSettings();
         }
         cy += bh + 4 * s;
-        note("VSync: kein Reißen im Bild, aber höchstens so viele Bilder, wie der Monitor zeigt. Max. FPS und FPS im "
-             "Hintergrund (Fenster ohne Fokus) sparen Strom und Wärme.");
+        note(tr("VSync: no tearing, but at most as many frames as the monitor shows. Max. FPS and FPS in the "
+                "background (window without focus) save power and heat."));
     } else if (optionsTab_ == 2) {
-        if (int d = row("Lautstärke", volume_ > 0 ? std::format("{} %", volume_) : std::string("aus"),
+        if (int d = row(tr("Volume"), volume_ > 0 ? std::format("{} %", volume_) : std::string(tr("off")),
                         optionSteps(Option::Volume)))
             cycleVolume(d);
     } else {
         // Controls: there are no more hints in the game, everything is here
         static constexpr std::pair<const char*, const char*> kControls[] = {
-            {"W A S D", "Laufen"},
-            {"Shift", "Sprinten (kostet Ausdauer)"},
-            {"Leertaste", "Springen (kostet Ausdauer)"},
-            {"Linksklick", "Angreifen bzw. Baum fällen"},
-            {"1 - 6", "Schnellleiste: Gegenstand anlegen"},
-            {"C", "Charakter und Tasche"},
-            {"Tab", "Spielerliste (online)"},
-            {"Enter", "Chat (online) - \"/ki TEXT\" an die KI des Hosts"},
-            {"Esc", "Menü"},
-            {"Verteidigung", ""},
-            {"E", "Holzscheite, Äste, Steine aufheben; am eigenen Bett: hineinlegen"},
-            {"C", "Herstellen (links im Charakterfenster)"},
-            {"G", "Baumodus: Tab Teil wählen, R drehen, Rechtsklick abreißen"},
-            {"B / N", "Bett aufstellen / Nexus versetzen (vor Runde 1)"},
-            {"V", "Bereit für die nächste Runde"},
+            {trKey("W A S D"), trKey("Walk")},
+            {trKey("Shift"), trKey("Sprint (costs stamina)")},
+            {trKey("Space"), trKey("Jump (costs stamina)")},
+            {trKey("Left click"), trKey("Attack or fell a tree")},
+            {trKey("1 - 6"), trKey("Quick bar: equip an item")},
+            {trKey("C"), trKey("Character and bag")},
+            {trKey("Tab"), trKey("Player list (online)")},
+            {trKey("Enter"), trKey("Chat (online) - \"/ki TEXT\" to the AI of the host")},
+            {trKey("Esc"), trKey("Menu")},
+            {trKey("Defense"), ""},
+            {trKey("E"), trKey("Pick up firewood, branches, stones; at your own bed: lie down")},
+            {trKey("C"), trKey("Craft (on the left of the character window)")},
+            {trKey("G"), trKey("Build mode: Tab chooses the piece, R turns, right click tears down")},
+            {trKey("B / N"), trKey("Set up the bed / move the nexus (before round 1)")},
+            {trKey("V"), trKey("Ready for the next round")},
         };
         const float lh = Overlay::lineHeight(s), keyW = 120 * s;
         for (const auto& [key, action] : kControls) {
             if (cy + lh > a.y + a.h - m) break; // small window: better cut off than overflow
             if (!*action) { // section
                 cy += 6 * s;
-                o.text(x, cy, key, UiColor::kAccent, s, true, FontStyle::Bold);
+                o.text(x, cy, tr(key), UiColor::kAccent, s, true, FontStyle::Bold);
                 cy += lh + 4 * s;
                 continue;
             }
-            o.text(x, cy, key, UiColor::kText, s, true, FontStyle::Bold);
-            o.text(x + keyW, cy, action, UiColor::kTextDim, s);
+            o.text(x, cy, tr(key), UiColor::kText, s, true, FontStyle::Bold);
+            o.text(x + keyW, cy, tr(action), UiColor::kTextDim, s);
             cy += lh + 4 * s;
         }
     }
@@ -647,9 +662,9 @@ void Game::drawOptionsPage(const MenuArea& a) {
 namespace {
 // Settings of a world in one line, e.g. "Gebirge · Teich · Wald normal · Wechselhaft · Tag 15/Nacht 5 min"
 std::string settingsSummary(const WorldSettings& w) {
-    return std::format("{} · Tal: {} · Seen: {} · Flüsse: {} · Wald {} · {} · Tag {} / Nacht {}",
-                       mountainsName(w.mountains), valleyMountainsName(w.valleyMountains), lakesName(w.lakes),
-                       riversName(w.rivers), treesName(w.trees), weatherName(w.weather), durationText(w.dayMinutes),
+    return trf("{} · Valley: {} · Lakes: {} · Rivers: {} · Forest {} · {} · Day {} / Night {}",
+                       tr(mountainsName(w.mountains)), tr(valleyMountainsName(w.valleyMountains)), tr(lakesName(w.lakes)),
+                       tr(riversName(w.rivers)), tr(treesName(w.trees)), tr(weatherName(w.weather)), durationText(w.dayMinutes),
                        durationText(w.nightMinutes));
 }
 } // namespace
@@ -665,7 +680,7 @@ void Game::drawWorldsMenu() {
     const float m = kPagePadding * s, x = a.x + m, w = a.w - 2 * m;
     const float bh = kRowHeight * s, gap = 10 * s, rowGap = 6 * s, lh = Overlay::lineHeight(s);
     const float rowH = bh + lh; // two lines: name and details, the settings below
-    float cy = pagePanel(o, a.x, a.y, a.w, a.h, hosting ? "Spiel hosten" : "Einzelspieler", s);
+    float cy = pagePanel(o, a.x, a.y, a.w, a.h, hosting ? tr("Host a game") : tr("Singleplayer"), s);
 
     // As many worlds per page as fit above the fixed part (hint, buttons)
     const float fixedBelow = 1.6f * gap + lh * 1.3f + gap + bh + m;
@@ -680,18 +695,18 @@ void Game::drawWorldsMenu() {
     const int rows = std::min(rowsPerPage, worldCount - first);
 
     // --- saved worlds (one row = one button) ---
-    cy = sectionTitle(o, x, cy, "Welten", s);
+    cy = sectionTitle(o, x, cy, tr("Worlds"), s);
     int chosen = -1;
     if (worldCount == 0) {
-        o.text(x, cy, "Noch keine - lege eine neue Welt an.", UiColor::kTextDim, s);
+        o.text(x, cy, tr("None yet - create a new world."), UiColor::kTextDim, s);
         cy += lh + gap;
     }
     for (int i = first; i < first + rows; ++i) {
         const WorldInfo& world = worlds_[(size_t)i];
         if (ui_.button("", x, cy, w, rowH)) chosen = i;
-        const std::string last = world.lastPlayed.empty() ? std::string("noch nie gespielt")
-                                                          : "zuletzt " + world.lastPlayed.substr(0, 10); // date only
-        const std::string info = hosting ? std::format("{} Spieler · {}", world.players, last) : last;
+        const std::string last = world.lastPlayed.empty() ? std::string(tr("never played"))
+                                                          : tr("last played ") + world.lastPlayed.substr(0, 10); // date only
+        const std::string info = hosting ? trn("{} player · {}", "{} players · {}", world.players, last) : last;
         const float infoW = Overlay::textWidth(info, s);
         const float textY = cy + (rowH - 2 * lh - 4 * s) * 0.5f;
         const std::string name = fitText(pathToUtf8(world.dir.filename()), w - infoW - 40 * s, s);
@@ -706,7 +721,7 @@ void Game::drawWorldsMenu() {
         cy += gap;
         const float bw = w * 0.3f;
         if (ui_.button("<", x, cy, bw, bh)) --worldsPage_;
-        o.textCentered(x + w * 0.5f, cy + (bh - lh) * 0.5f, std::format("Seite {} von {}", worldsPage_ + 1, pages),
+        o.textCentered(x + w * 0.5f, cy + (bh - lh) * 0.5f, trf("Page {} of {}", worldsPage_ + 1, pages),
                        UiColor::kTextDim, s);
         if (ui_.button(">", x + w - bw, cy, bw, bh)) ++worldsPage_;
     }
@@ -714,14 +729,14 @@ void Game::drawWorldsMenu() {
     // --- bottom: hint and buttons ---
     cy = a.y + a.h - m - bh - gap - lh * 1.3f;
     o.text(x, cy,
-           fitText(hosting ? "Freunde treten der Welt bei; dein Spielstand darin ist derselbe wie allein."
-                           : "Jede Welt lässt sich auch unter Mehrspieler hosten - mit demselben Spielstand.",
+           fitText(hosting ? tr("Friends join the world; your save state in it is the same as alone.")
+                           : tr("Every world can also be hosted under Multiplayer - with the same save state."),
                    w, s),
            UiColor::kTextDim, s);
     cy += lh * 1.3f + gap;
     const float half = (w - gap) * 0.5f;
-    const bool create = ui_.button("Neue Welt ...", x, cy, half, bh);
-    const bool back = ui_.button("Zurück", x + half + gap, cy, half, bh) || window_.input().wasKeyPressed(VK_ESCAPE);
+    const bool create = ui_.button(tr("New world ..."), x, cy, half, bh);
+    const bool back = ui_.button(tr("Back"), x + half + gap, cy, half, bh) || window_.input().wasKeyPressed(VK_ESCAPE);
     ui_.end();
     drawMenuMessage(a);
 
@@ -750,35 +765,35 @@ void Game::drawNewWorldMenu() {
 
     const float m = kPagePadding * s, x = a.x + m, w = a.w - 2 * m;
     const float bh = kRowHeight * s, gap = 10 * s, lh = Overlay::lineHeight(s);
-    float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Neue Welt", s);
+    float cy = pagePanel(o, a.x, a.y, a.w, a.h, tr("New world"), s);
 
     // Name and seed next to each other
     const float nameW = (w - gap) * 0.6f, seedW = w - gap - nameW;
-    bool create = ui_.textField("Name", newWorldName_, kMaxWorldNameBytes, x, cy, nameW, bh,
-                                Overlay::textWidth("Name", s) + 14 * s);
-    create |= ui_.textField("Seed", newWorldSeed_, 10, x + nameW + gap, cy, seedW, bh,
-                            Overlay::textWidth("Seed", s) + 14 * s);
+    bool create = ui_.textField(tr("Name"), newWorldName_, kMaxWorldNameBytes, x, cy, nameW, bh,
+                                Overlay::textWidth(tr("Name"), s) + 14 * s);
+    create |= ui_.textField(tr("Seed"), newWorldSeed_, 10, x + nameW + gap, cy, seedW, bh,
+                            Overlay::textWidth(tr("Seed"), s) + 14 * s);
     cy += bh + 6 * s;
-    o.text(x + nameW + gap, cy, fitText("leer = zufällig", seedW, s), UiColor::kTextDim, s);
+    o.text(x + nameW + gap, cy, fitText(tr("empty = random"), seedW, s), UiColor::kTextDim, s);
     cy += lh + gap;
 
     // Settings in two columns; arrows switch the level (it stops at the ends), dots below show where you are
     WorldSettings& n = newWorldSettings_;
     struct Setting {
-        const char* label;
+        std::string_view label;
         uint8_t*    level;
         std::string value;
     };
     const float colW = (w - gap) * 0.5f;
     // Game mode; with defense also rounds, difficulty, area and preparation (docs/CONCEPT.md)
-    cy = sectionTitle(o, x, cy, "Spiel", s);
+    cy = sectionTitle(o, x, cy, tr("Game"), s);
     {
         const Setting game[] = {
-            {"Spielmodus", &n.mode, gameModeName(n.mode)},
-            {"Runden", &n.rounds, roundsName(n.rounds)},
-            {"Schwierigkeit", &n.difficulty, difficultyName(n.difficulty)},
-            {"Gebiet", &n.area, areaName(n.area)},
-            {"Vorbereitung", &n.prepare, prepareName(n.prepare)},
+            {tr("Game mode"), &n.mode, tr(gameModeName(n.mode))},
+            {tr("Rounds"), &n.rounds, tr(roundsName(n.rounds))},
+            {tr("Difficulty"), &n.difficulty, tr(difficultyName(n.difficulty))},
+            {tr("Area"), &n.area, tr(areaName(n.area))},
+            {tr("Preparation"), &n.prepare, prepareName(n.prepare)},
         };
         const size_t shown = n.defense() ? std::size(game) : 1;
         float labelW = 0;
@@ -792,12 +807,12 @@ void Game::drawNewWorldMenu() {
                 *set.level = (uint8_t)std::clamp(*set.level + d, 0, levels - 1);
         }
         // Project with the rules of the match (editor "Logik"): only offered if there is one besides the example.
-        // Sits on the free sixth slot of the grid (right of "Vorbereitung") – the page does not get taller
+        // Sits on the free sixth slot of the grid (right of "Preparation") – the page does not get taller
         if (n.defense() && projectChoices_.size() > 1) {
             const auto it = std::find(projectChoices_.begin(), projectChoices_.end(), newWorldProject_);
             const int at = it == projectChoices_.end() ? 0 : (int)(it - projectChoices_.begin());
             const float sx = x + (float)(shown % 2) * (colW + gap), sy = cy + (float)(shown / 2) * (bh + 4 * s);
-            if (int d = ui_.choice("Projekt", projectChoices_[(size_t)at], sx, sy, colW, bh, at, (int)projectChoices_.size(), valueW))
+            if (int d = ui_.choice(tr("Project"), projectChoices_[(size_t)at], sx, sy, colW, bh, at, (int)projectChoices_.size(), valueW))
                 newWorldProject_ = projectChoices_[(size_t)std::clamp(at + d, 0, (int)projectChoices_.size() - 1)];
         }
         cy += (float)((shown + 1) / 2) * (bh + 4 * s) + gap;
@@ -808,14 +823,14 @@ void Game::drawNewWorldMenu() {
         for (size_t i = 0; i < projectChoices_.size() && i < projectMaps_.size(); ++i)
             if (projectChoices_[i] == (newWorldProject_.empty() ? std::string(kDefaultProject) : newWorldProject_))
                 map = projectMaps_[i];
-    cy = sectionTitle(o, x, cy, map.empty() ? "Landschaft, Wetter und Zeit" : "Wetter und Zeit", s);
+    cy = sectionTitle(o, x, cy, map.empty() ? tr("Landscape, weather and time") : tr("Weather and time"), s);
     const Setting settings[] = {
-        {"Berge", &n.mountains, mountainsName(n.mountains)},
-        {"Berge im Tal", &n.valleyMountains, valleyMountainsName(n.valleyMountains)},
-        {"Seen", &n.lakes, lakesName(n.lakes)},
-        {"Flüsse", &n.rivers, riversName(n.rivers)},
-        {"Wald", &n.trees, treesName(n.trees)},
-        {"Wetter", &n.weather, weatherName(n.weather)},
+        {tr("Mountains"), &n.mountains, tr(mountainsName(n.mountains))},
+        {tr("In the valley##mountains"), &n.valleyMountains, tr(valleyMountainsName(n.valleyMountains))},
+        {tr("Lakes"), &n.lakes, tr(lakesName(n.lakes))},
+        {tr("Rivers"), &n.rivers, tr(riversName(n.rivers))},
+        {tr("Forest"), &n.trees, tr(treesName(n.trees))},
+        {tr("Weather"), &n.weather, tr(weatherName(n.weather))},
     };
     // Value column as wide as the longest label leaves – the same for all rows (grid), so long values like "Einzelne
     // Berge" fit in completely
@@ -832,8 +847,8 @@ void Game::drawNewWorldMenu() {
     }
     if (!map.empty()) { // in place of the landscape: where it comes from
         const float ty = cy + bh + 4 * s + (bh - Overlay::lineHeight(s)) * 0.5f;
-        o.text(x, ty, std::format("Karte \"{}\" aus dem Projekt", map), UiColor::kAccent, s);
-        o.text(x, ty + Overlay::lineHeight(s) + 4 * s, "Gelände, Wald und Gewässer wie im Editor gebaut.",
+        o.text(x, ty, trf("Map \"{}\" from the project", map), UiColor::kAccent, s);
+        o.text(x, ty + Overlay::lineHeight(s) + 4 * s, tr("Terrain, forest and waters as built in the editor."),
                UiColor::kTextDim, s);
     }
     // Day and night: 5 min to 12 h in 5 min steps – too many for arrows, hence sliders (snap to 5 min steps; with focus
@@ -843,7 +858,7 @@ void Game::drawNewWorldMenu() {
     for (int i = 0; i < 2; ++i) {
         uint16_t& minutes = i == 0 ? n.dayMinutes : n.nightMinutes;
         float value = minutes;
-        if (ui_.slider(i == 0 ? "Tag" : "Nacht", value, (float)WorldSettings::kMinMinutes,
+        if (ui_.slider(i == 0 ? tr("Day") : tr("Night"), value, (float)WorldSettings::kMinMinutes,
                        (float)WorldSettings::kMaxMinutes, durationText(minutes), x + (float)i * (colW + gap), cy, colW,
                        sliderH, (float)WorldSettings::kMinuteStep))
             minutes = (uint16_t)std::lround(value);
@@ -852,8 +867,8 @@ void Game::drawNewWorldMenu() {
     // Bottom: create or back
     cy = a.y + a.h - m - bh;
     const float half = (w - gap) * 0.5f;
-    create |= ui_.button(hosting ? "Erstellen und hosten" : "Erstellen und spielen", x, cy, half, bh);
-    const bool back = ui_.button("Zurück", x + half + gap, cy, half, bh) || window_.input().wasKeyPressed(VK_ESCAPE);
+    create |= ui_.button(hosting ? tr("Create and host") : tr("Create and play"), x, cy, half, bh);
+    const bool back = ui_.button(tr("Back"), x + half + gap, cy, half, bh) || window_.input().wasKeyPressed(VK_ESCAPE);
     ui_.end();
     drawMenuMessage(a);
 
@@ -885,14 +900,14 @@ void Game::drawConnecting() {
     // If the world has a map from the editor, the client downloads it from the server after connecting
     const float loaded = net_.loadProgress();
     o.textCentered(W * 0.5f, py + 22 * s,
-                   loaded >= 0 ? std::format("Lade die Karte vom Server ... {:.0f} %", loaded * 100.0f)
-                               : std::format("Verbinde mit {}{}", net_.addressText(), std::string(dots, '.')),
+                   loaded >= 0 ? trf("Loading the map from the server ... {:.0f} %", loaded * 100.0f)
+                               : trf("Connecting to {}{}", net_.addressText(), std::string(dots, '.')),
                    UiColor::kText, s);
-    o.textCentered(W * 0.5f, py + 46 * s, std::format("als \"{}\"", nameInput_), UiColor::kTextDim, s);
+    o.textCentered(W * 0.5f, py + 46 * s, trf("as \"{}\"", nameInput_), UiColor::kTextDim, s);
 
-    bool cancel = ui_.button("Abbrechen", px + 20 * s, py + ph - 50 * s, pw - 40 * s, 30 * s);
+    bool cancel = ui_.button(tr("Cancel"), px + 20 * s, py + ph - 50 * s, pw - 40 * s, 30 * s);
     ui_.end();
-    if (cancel || window_.input().wasKeyPressed(VK_ESCAPE)) leaveSession("Verbindungsaufbau abgebrochen.", false);
+    if (cancel || window_.input().wasKeyPressed(VK_ESCAPE)) leaveSession(tr("Connecting canceled."), false);
 }
 
 // ---------------------------------------------------------------------------
@@ -905,12 +920,12 @@ void Game::drawPauseMenu() {
     ui_.begin(o, window_.input(), window_, s, time_);
 
     o.rect(0, 0, W, H, 0x00000068);
-    if (pauseOptions_) { // the same page as in the main menu, "Zurück" below it
+    if (pauseOptions_) { // the same page as in the main menu, "Back" below it
         const float bh = 30 * s, gap = 10 * s;
         const float pw = std::min(W - 32 * s, 640 * s), ph = std::min(H - 32 * s, 640 * s);
         const float px = (W - pw) * 0.5f, py = (H - ph) * 0.5f;
         drawOptionsPage({px, py, pw, ph - bh - gap});
-        const bool back = ui_.button("Zurück", px, py + ph - bh, pw, bh);
+        const bool back = ui_.button(tr("Back"), px, py + ph - bh, pw, bh);
         ui_.end();
         if (back) pauseOptions_ = false;
         return;
@@ -926,53 +941,53 @@ void Game::drawPauseMenu() {
     panel(o, px, py, pw, ph, s);
 
     float cy = py + 18 * s;
-    o.textCentered(W * 0.5f, cy, "Pause", UiColor::kText, 2 * s, true, FontStyle::Title);
+    o.textCentered(W * 0.5f, cy, tr("Pause"), UiColor::kText, 2 * s, true, FontStyle::Title);
     cy += Overlay::lineHeight(2 * s) + 4 * s;
-    std::string info = !online   ? (localStore_ ? std::format("Einzelspieler · \"{}\"", pathToUtf8(localStore_->dir().filename()))
-                                                : std::string("Lokales Spiel"))
-                       : hosting ? std::format("Du hostest \"{}\" · Port {} UDP", host_.worldName(), host_.port())
+    std::string info = !online   ? (localStore_ ? trf("Singleplayer · \"{}\"", pathToUtf8(localStore_->dir().filename()))
+                                                : std::string(tr("Local game")))
+                       : hosting ? trf("You are hosting \"{}\" · port {} UDP", host_.worldName(), host_.port())
                                  : std::format("{} · {} · {} ms", serverName_, net_.addressText(), net_.pingMs());
     o.textCentered(W * 0.5f, cy, info, UiColor::kTextDim, s);
     if (hosting) {
         const LocalAddresses& a = hostAddresses_;
         cy += Overlay::lineHeight(s) + 4 * s;
         o.textCentered(W * 0.5f, cy,
-                       a.ipv6.empty() ? std::string("Internet: kein IPv6 – Port-Weiterleitung nötig")
-                                      : std::format("Internet: [{}]:{}", a.ipv6, host_.port()),
+                       a.ipv6.empty() ? std::string(tr("Internet: no IPv6 – port forwarding needed"))
+                                      : trf("Internet: [{}]:{}", a.ipv6, host_.port()),
                        a.ipv6.empty() ? UiColor::kTextDim : UiColor::kAccent, s);
         cy += Overlay::lineHeight(s) + 4 * s;
         o.textCentered(W * 0.5f, cy,
-                       std::format("Heimnetz: {}:{}", a.ipv4.empty() ? "?" : a.ipv4, host_.port()), UiColor::kTextDim, s);
+                       trf("Home network: {}:{}", a.ipv4.empty() ? "?" : a.ipv4, host_.port()), UiColor::kTextDim, s);
     }
     cy += Overlay::lineHeight(s) + (online ? 12 : 12) * s;
     if (online) {
-        o.textCentered(W * 0.5f, cy - 6 * s, std::format("{} Spieler online", humanCount()), UiColor::kTextDim, s);
+        o.textCentered(W * 0.5f, cy - 6 * s, trn("{} player online", "{} players online", humanCount()), UiColor::kTextDim, s);
         cy += 14 * s;
     }
 
     const float x = px + 20 * s, w = pw - 40 * s, bh = 30 * s, gap = 10 * s;
-    bool resume = ui_.button("Weiterspielen", x, cy, w, bh);
+    bool resume = ui_.button(tr("Continue"), x, cy, w, bh);
     cy += bh + gap;
-    bool character = ui_.button("Charakter (C)", x, cy, w, bh);
+    bool character = ui_.button(tr("Character (C)"), x, cy, w, bh);
     cy += bh + gap;
-    bool options = ui_.button("Optionen", x, cy, w, bh);
+    bool options = ui_.button(tr("Options"), x, cy, w, bh);
     cy += bh + gap;
-    bool debug = ui_.button("Debug-Leiste (F2)", x, cy, w, bh);
+    bool debug = ui_.button(tr("Debug panel (F2)"), x, cy, w, bh);
     cy += bh + gap;
     if (hosting) { // "/ki" in the chat starts Claude Code on this machine (the host's subscription, without extra cost)
-        if (ui_.checkbox("KI im Chat (Claude Code)", aiChat_, x, cy, w, bh)) {
+        if (ui_.checkbox(tr("AI in the chat (Claude Code)"), aiChat_, x, cy, w, bh)) {
             aiChat_ = !aiChat_;
             host_.consoleLine(aiChat_ ? "ai on" : "ai off");
             saveSettings();
         }
         cy += bh + gap;
     }
-    bool leave = ui_.button(host_.isRunning() ? "Hosten beenden" : online ? "Verbindung trennen" : "Zum Hauptmenü",
+    bool leave = ui_.button(host_.isRunning() ? tr("Stop hosting") : online ? tr("Disconnect") : tr("To the main menu"),
                             x, cy, w, bh);
     cy += bh + gap;
-    bool quit = ui_.button("Spiel beenden", x, cy, w, bh);
+    bool quit = ui_.button(tr("Quit the game"), x, cy, w, bh);
     ui_.end();
-    o.textCentered(W * 0.5f, py + ph + 10 * s, "Esc: weiterspielen", UiColor::kTextDim, s);
+    o.textCentered(W * 0.5f, py + ph + 10 * s, tr("Esc: continue"), UiColor::kTextDim, s);
 
     if (resume) window_.setMouseCaptured(true);
     if (character) openCharacter();
@@ -981,9 +996,9 @@ void Game::drawPauseMenu() {
         ui_.focus(0);
     }
     if (debug) debugPanel_ = true; // the mouse stays free, the panel on the right instead of the pause menu
-    if (leave) leaveSession(host_.isRunning() ? "Hosten beendet, die Welt ist gespeichert."
-                            : online          ? "Verbindung getrennt."
-                            : localStore_     ? "Spielstand gespeichert."
+    if (leave) leaveSession(host_.isRunning() ? tr("Hosting stopped, the world is saved.")
+                            : online          ? tr("Disconnected.")
+                            : localStore_     ? tr("Save state saved.")
                                               : "",
                             false);
     if (quit) window_.requestClose();
@@ -1006,75 +1021,76 @@ void Game::drawDebugPanel() {
                      Overlay::lineHeight(s) + m;
     panel(o, px, py, pw, ph, s);
     float cy = py + m;
-    o.text(x, cy, "Debug", UiColor::kAccent, s, true, FontStyle::Bold);
-    const std::string_view hint = "F2 / Esc: zurück ins Spiel";
+    o.text(x, cy, tr("Debug"), UiColor::kAccent, s, true, FontStyle::Bold);
+    const std::string_view hint = tr("F2 / Esc: back to the game");
     o.text(x + w - Overlay::textWidth(hint, s * 0.85f), cy + 2 * s, hint, UiColor::kTextDim, s * 0.85f);
     cy += Overlay::lineHeight(s) + 8 * s;
 
     float time = clock_.time;
-    const bool timeChanged = ui_.slider("Uhrzeit", time, 0.0f, clock_.cycleSeconds(),
-                                        clockText(clock_) + (clock_.isNight() ? " Nacht" : ""), x, cy, w, sliderH);
+    const bool timeChanged = ui_.slider(tr("Time of day"), time, 0.0f, clock_.cycleSeconds(),
+                                        clockText(clock_) + (clock_.isNight() ? tr(" night") : ""), x, cy, w, sliderH);
     cy += sliderH + gap;
-    const bool stop = ui_.checkbox("Zeit läuft", !clock_.stopped, x, cy, w, rowH);
+    const bool stop = ui_.checkbox(tr("Time runs"), !clock_.stopped, x, cy, w, rowH);
     cy += rowH + gap;
     float moon = clock_.moonPhase;
-    const bool moonChanged = ui_.slider("Mond", moon, 0.0f, 0.999f,
-                                        std::format("{} {:.0f} %", moonPhaseName(moon), moon * 100.0f), x, cy, w,
+    const bool moonChanged = ui_.slider(tr("Moon"), moon, 0.0f, 0.999f,
+                                        std::format("{} {:.0f} %", tr(moonPhaseName(moon)), moon * 100.0f), x, cy, w,
                                         sliderH);
     cy += sliderH + gap;
     // Clouds: set fixed (slider) or let the weather change
     const double serverTime = remotes_.serverSeconds().value_or(time_);
     float clouds = cloudCover(clock_, serverTime, worldSeed_);
-    const bool cloudsChanged = ui_.slider("Wolken", clouds, 0.0f, 1.0f,
-                                          std::format("{:.0f} %{}", clouds * 100.0f, clock_.clouds < 0 ? " (Wetter)" : ""),
+    const bool cloudsChanged = ui_.slider(tr("Clouds"), clouds, 0.0f, 1.0f,
+                                          std::format("{:.0f} %{}", clouds * 100.0f, clock_.clouds < 0 ? tr(" (weather)") : ""),
                                           x, cy, w, sliderH);
     cy += sliderH + gap;
     float cirrus = cirrusAmount(clock_, serverTime, worldSeed_);
-    const bool cirrusChanged = ui_.slider("Schleier", cirrus, 0.0f, 1.0f,
-                                          std::format("{:.0f} %{}", cirrus * 100.0f, clock_.cirrus < 0 ? " (Wetter)" : ""),
+    const bool cirrusChanged = ui_.slider(tr("Cirrus"), cirrus, 0.0f, 1.0f,
+                                          std::format("{:.0f} %{}", cirrus * 100.0f, clock_.cirrus < 0 ? tr(" (weather)") : ""),
                                           x, cy, w, sliderH);
     cy += sliderH + gap;
     float wind = windStrength(clock_, serverTime, worldSeed_);
-    const bool windChanged = ui_.slider("Wind", wind, 0.0f, 1.0f,
+    const bool windChanged = ui_.slider(tr("Wind"), wind, 0.0f, 1.0f,
                                         std::format("{:.0f} % · {:.0f} m/s{}", wind * 100.0f, windSpeed(wind),
-                                                    clock_.wind < 0 ? " (Wetter)" : ""),
+                                                    clock_.wind < 0 ? tr(" (weather)") : ""),
                                         x, cy, w, sliderH);
     cy += sliderH + gap;
     // Weather: clouds and wind change by themselves or stay fixed as they are right now
     const bool weatherRuns = clock_.clouds < 0 && clock_.cirrus < 0 && clock_.wind < 0;
-    const bool weather = ui_.checkbox("Wetter wechselt", weatherRuns, x, cy, w, rowH);
+    const bool weather = ui_.checkbox(tr("Weather changes"), weatherRuns, x, cy, w, rowH);
     cy += rowH + gap;
-    const bool npcs = ui_.checkbox("NPC angehalten (F9)", npcsPaused_, x, cy, w, rowH);
+    const bool npcs = ui_.checkbox(tr("NPCs stopped (F9)"), npcsPaused_, x, cy, w, rowH);
     cy += rowH + gap;
     int defenseCommand = 0; // DebugDefense: 1 next phase, 2 defeat all enemies, 3 restart the match
     if (defenseRows > 0) {
-        if (ui_.button("Phase weiter", x, cy, w, rowH)) defenseCommand = 1;
+        if (ui_.button(tr("Next phase"), x, cy, w, rowH)) defenseCommand = 1;
         cy += rowH + gap;
-        if (ui_.button("Alle Gegner besiegen", x, cy, w, rowH)) defenseCommand = 2;
+        if (ui_.button(tr("Defeat all enemies"), x, cy, w, rowH)) defenseCommand = 2;
         cy += rowH + gap;
-        if (ui_.button("Partie neu beginnen", x, cy, w, rowH)) defenseCommand = 3;
+        if (ui_.button(tr("Restart the match"), x, cy, w, rowH)) defenseCommand = 3;
         cy += rowH + gap;
-        if (ui_.button("Rohstoffe geben (je 50)", x, cy, w, rowH)) defenseCommand = 4;
+        if (ui_.button(tr("Give resources (50 each)"), x, cy, w, rowH)) defenseCommand = 4;
         cy += rowH + gap;
     }
-    const bool camera = ui_.checkbox("Koordinaten (F3)", showCamera_, x, cy, w, rowH);
+    const bool camera = ui_.checkbox(tr("Coordinates (F3)"), showCamera_, x, cy, w, rowH);
     cy += rowH + gap;
-    const bool fly = ui_.checkbox("Schweben (F4)", flying(), x, cy, w, rowH);
+    const bool fly = ui_.checkbox(tr("Fly (F4)"), flying(), x, cy, w, rowH);
     cy += rowH + gap;
     // Ambience (only for this player; number = particles in the picture, to estimate the cost)
-    const bool ambience = ui_.checkbox("Ambiente", showAmbience_, x, cy, w, rowH,
-                                       showAmbience_ ? std::format("{} Teilchen", particles_.size()) : "");
+    const bool ambience = ui_.checkbox(tr("Ambience"), showAmbience_, x, cy, w, rowH,
+                                       showAmbience_ ? trf("{} particles", particles_.size()) : "");
     cy += rowH + gap;
-    const bool collision = ui_.checkbox("Kollision zeigen", showCollision_, x, cy, w, rowH);
+    const bool collision = ui_.checkbox(tr("Show collision"), showCollision_, x, cy, w, rowH);
     cy += rowH + gap;
-    static constexpr const char* kWaterViews[] = {"normal", "Fresnel", "Normalen", "nur Spiegelung", "SSR/Probe"};
-    const int water = ui_.choice("Wasser", kWaterViews[waterView_], x, cy, w, rowH);
+    static constexpr const char* kWaterViews[] = {trKey("normal"), trKey("Fresnel"), trKey("Normals"),
+                                                  trKey("reflection only"), trKey("SSR/probe")};
+    const int water = ui_.choice(tr("Water"), tr(kWaterViews[waterView_]), x, cy, w, rowH);
     cy += rowH + gap;
     // View the post-processing individually (like --post-view)
-    static constexpr const char* kPostViews[] = {"normal", "nur Verdeckung", "nur Bloom"};
-    const int picture = ui_.choice("Bild", kPostViews[postView_], x, cy, w, rowH);
+    static constexpr const char* kPostViews[] = {trKey("normal"), trKey("occlusion only"), trKey("bloom only")};
+    const int picture = ui_.choice(tr("Image"), tr(kPostViews[postView_]), x, cy, w, rowH);
     cy += rowH + gap;
-    o.text(x, cy, std::format("Tag {:.0f} min, Nacht {:.0f} min, Mond +{:.0f} %/Nacht", clock_.daySeconds() / 60.0f,
+    o.text(x, cy, trf("Day {:.0f} min, night {:.0f} min, moon +{:.0f} %/night", clock_.daySeconds() / 60.0f,
                               clock_.nightSeconds() / 60.0f, kMoonStepPerNight * 100.0f),
            UiColor::kTextDim, s * 0.85f);
     ui_.end();
@@ -1115,10 +1131,10 @@ void Game::drawCharacterScreen() {
         .name = nameInput_,
         .color = kPlayerColors[ownColorIndex()],
         .subtitle = mode_ == Mode::Online
-                        ? std::format("{} · {} · auf {}", raceDef(player_.race()).name, factionDef(ownFaction()).name,
+                        ? trf("{} · {} · on {}", tr(raceDef(player_.race()).name), tr(factionDef(ownFaction()).name),
                                       serverName_)
-                        : std::format("{} · {} · {}", raceDef(player_.race()).name, factionDef(ownFaction()).name,
-                                      localStore_ ? pathToUtf8(localStore_->dir().filename()) : "Lokales Spiel"),
+                        : std::format("{} · {} · {}", tr(raceDef(player_.race()).name), tr(factionDef(ownFaction()).name),
+                                      localStore_ ? pathToUtf8(localStore_->dir().filename()) : tr("Local game")),
     };
     if (mode_ == Mode::Online)
         for (const PlayerInfo& p : remotes_.roster())
@@ -1150,11 +1166,11 @@ void Game::drawCrafting(float s) {
     panel(o, x, y, w, h, s);
     ui_.begin(o, window_.input(), window_, s, time_);
     float cy = y + m;
-    o.text(x + m, cy, "Herstellen", UiColor::kAccent, s, true, FontStyle::Bold);
+    o.text(x + m, cy, tr("Craft"), UiColor::kAccent, s, true, FontStyle::Bold);
     cy += lh + 8 * s;
     const Inventory& inv = inventory_.view();
     const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px;
-    const float buttonW = Overlay::textWidth("Herstellen", s) + 16 * s;
+    const float buttonW = Overlay::textWidth(tr("Craft"), s) + 16 * s;
     for (size_t i = 0; i < list.size(); ++i) {
         if (cy + rowH > y + h - m) break; // very small window: cut off instead of overflowing
         const Recipe& r = list[i];
@@ -1164,7 +1180,7 @@ void Game::drawCrafting(float s) {
         const bool ok = atBench && canCraft(inv, r);
         drawItemIcon(o, *result, x + m, cy + (rowH - icon) * 0.5f, px, ok ? 1.0f : 0.5f);
         const float tx = x + m + icon + 8 * s, tw = w - (tx - x) - buttonW - 2 * m;
-        const std::string name = std::string(result->name) + (r.workbench ? " · Werkbank" : "");
+        const std::string name = tr(result->name) + (r.workbench ? tr(" · workbench") : "");
         o.text(tx, cy + 2 * s, fitText(name, tw, s), ok ? UiColor::kText : UiColor::kTextDim, s);
         // Ingredients: "3 Holz · 2 Stein", what is missing in red; workbench recipes with a hint
         float ix = tx;
@@ -1173,12 +1189,12 @@ void Game::drawCrafting(float s) {
             int have = 0;
             for (int sl = kFirstBagSlot; sl < kInventorySlotCount; ++sl)
                 if (inv.slots[(size_t)sl] == in.item) have += inv.count(sl);
-            const std::string part = std::format("{}{} {}", ix > tx ? "· " : "", in.count, findItem(in.item)->name);
+            const std::string part = std::format("{}{} {}", ix > tx ? "· " : "", in.count, tr(findItem(in.item)->name));
             if (ix + Overlay::textWidth(part, s * 0.85f) > tx + tw) break;
             o.text(ix, cy + lh + 4 * s, part, have >= in.count ? UiColor::kTextDim : UiColor::kError, s * 0.85f);
             ix += Overlay::textWidth(part, s * 0.85f) + 4 * s;
         }
-        if (ui_.button(ok ? "Herstellen" : "–", x + w - m - buttonW, cy + (rowH - 26 * s) * 0.5f, buttonW, 26 * s) && ok)
+        if (ui_.button(ok ? tr("Craft") : "–", x + w - m - buttonW, cy + (rowH - 26 * s) * 0.5f, buttonW, 26 * s) && ok)
             inventory_.craftRecipe((uint8_t)i);
         cy += rowH + gap;
     }
@@ -1249,7 +1265,7 @@ void Game::drawCharacterChoice(float s, const Camera& camera) {
     Overlay& o = overlay_;
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
-    o.textCentered(W * 0.5f, 24 * s, "Wähle deine Figur", UiColor::kAccent, 1.6f * s, true, FontStyle::Title);
+    o.textCentered(W * 0.5f, 24 * s, tr("Choose your figure"), UiColor::kAccent, 1.6f * s, true, FontStyle::Title);
     for (int i = 0; i < kSideFigures; ++i) {
         float sx, sy;
         if (!project(viewProj, choiceSpot(i) - Vec3{0, 0.25f, 0}, W, H, sx, sy)) continue;
@@ -1259,20 +1275,20 @@ void Game::drawCharacterChoice(float s, const Camera& camera) {
         const float w = std::min(150 * s, W / 5.8f), h = 64 * s, x = std::round(sx - w * 0.5f), y = std::round(sy + 6 * s);
         o.rect(x, y, w, h, chosen ? 0x2A1E10F0 : 0x14100CC8);
         o.outline(x, y, w, h, std::max(1.0f, (chosen ? 2.0f : 1.0f) * s), chosen ? UiColor::kAccent : UiColor::kPanelBorder);
-        o.textCentered(sx, y + 5 * s, std::format("{}  {}", i + 1, who.name), chosen ? UiColor::kAccent : UiColor::kText, s,
+        o.textCentered(sx, y + 5 * s, std::format("{}  {}", i + 1, tr(who.name)), chosen ? UiColor::kAccent : UiColor::kText, s,
                        true, FontStyle::Bold);
         o.textCentered(sx, y + 5 * s + Overlay::lineHeight(s), who.strength, UiColor::kTextDim, 0.75f * s);
         // Small bars: speed and jump height in comparison (human = middle)
-        auto bar = [&](float row, const char* label, float factor) {
+        auto bar = [&](float row, std::string_view label, float factor) {
             const float by = y + h - (row + 1) * 10 * s - 1 * s, bx = x + 50 * s, bw = w - 58 * s;
             o.text(x + 8 * s, by - Overlay::lineHeight(0.65f * s) * 0.5f + 2 * s, label, UiColor::kTextDim, 0.65f * s);
             o.rect(bx, by, bw, 4 * s, 0x00000090);
             o.rect(bx, by, bw * std::clamp((factor - 0.75f) / 0.5f, 0.05f, 1.0f), 4 * s, chosen ? 0xE6B414FF : 0x8C7A62FF);
         };
-        bar(1, "Tempo", who.speed);
-        bar(0, "Sprung", who.height);
+        bar(1, tr("Speed"), who.speed);
+        bar(0, tr("Jump##stat"), who.height);
     }
-    const std::string keys = "A/D oder Pfeile: wählen   ·   Leertaste: los   ·   C: später wechseln";
+    const std::string keys = tr("A/D or arrows: choose   ·   Space: go   ·   C: change later");
     const float kw = Overlay::textWidth(keys, 0.85f * s) + 24 * s, kh = Overlay::lineHeight(0.85f * s) + 10 * s;
     o.rect((W - kw) * 0.5f, H - 18 * s - kh, kw, kh, 0x14100CD8);
     o.textCentered(W * 0.5f, H - 18 * s - kh + 5 * s, keys, UiColor::kText, 0.85f * s);
@@ -1283,14 +1299,14 @@ void Game::drawSideHud(float s) {
     Overlay& o = overlay_;
     const float W = (float)window_.clientWidth();
     if (player_.state().powers & kPowerDoubleJump) {
-        const std::string text = "Doppelsprung";
+        const std::string text = tr("Double jump");
         const float w = Overlay::textWidth(text, s, FontStyle::Bold) + 24 * s;
         o.rect((W - w) * 0.5f, 10 * s, w, 26 * s, 0x14100CE0);
         o.outline((W - w) * 0.5f, 10 * s, w, 26 * s, std::max(1.0f, s), 0x6FD8E8FF);
         o.textCentered(W * 0.5f, 10 * s + (26 * s - Overlay::lineHeight(s)) * 0.5f, text, 0x9FE8F4FF, s, true, FontStyle::Bold);
     }
     if (defense_.active() && defense_.state().phase == DefensePhase::Won)
-        o.textCentered(W * 0.5f, 90 * s, "Ziel erreicht!", UiColor::kAccent, 2.2f * s, true, FontStyle::Title);
+        o.textCentered(W * 0.5f, 90 * s, tr("Goal reached!"), UiColor::kAccent, 2.2f * s, true, FontStyle::Title);
 }
 
 void Game::drawHud(const Camera& camera) {
@@ -1309,20 +1325,20 @@ void Game::drawHud(const Camera& camera) {
                                    fps_.frameMs(), fps_.cpuMs());
     if (fps_.gpuMs() >= 0) perf += std::format(" · GPU {:.1f} ms ({} %)", fps_.gpuMs(), fps_.gpuLoad());
     std::ranges::replace(perf, '.', ','); // decimal comma (the line contains no dots otherwise)
-    std::string line1 = std::format("{} · Wolken {:.0f} % · Schleier {:.0f} % · Wind {:.0f} %",
+    std::string line1 = trf("{} · clouds {:.0f} % · cirrus {:.0f} % · wind {:.0f} %",
                                     clockText(clock_), cloudCover(clock_, skyTime, worldSeed_) * 100.0f,
                                     cirrusAmount(clock_, skyTime, worldSeed_) * 100.0f,
                                     windStrength(clock_, skyTime, worldSeed_) * 100.0f);
     // with the world code (seed + settings, --world-code), so every picture can be reproduced
     std::string line2 = (mode_ == Mode::Online
-                             ? std::format("Online · {} Spieler · {} ms", humanCount(), net_.pingMs())
-                             : std::string("Lokal")) +
-                        (worldIsTest_ ? std::string(" · Testwelt")
-                                      : " · Welt " + worldCode(worldSeed_, worldSettings_));
+                             ? trn("Online · {} player · {} ms", "Online · {} players · {} ms", humanCount(), net_.pingMs())
+                             : std::string(tr("Local"))) +
+                        (worldIsTest_ ? std::string(tr(" · test world"))
+                                      : tr(" · world ") + worldCode(worldSeed_, worldSettings_));
     // Debug lines below it: stopped NPCs, with F3 the camera as a test command
     std::vector<std::string> debug;
-    if (npcsPaused_) debug.push_back("Debug: NPC angehalten");
-    if (showCamera_) debug.push_back(cameraCommand() + (worldIsTest_ ? "  (Testwelt)" : ""));
+    if (npcsPaused_) debug.push_back(tr("Debug: NPCs stopped"));
+    if (showCamera_) debug.push_back(cameraCommand() + (worldIsTest_ ? tr("  (test world)") : ""));
     const float lh = Overlay::lineHeight(s);
     float bw = std::max({Overlay::textWidth(perf, s), Overlay::textWidth(line1, s), Overlay::textWidth(line2, s)});
     for (const std::string& d : debug) bw = std::max(bw, Overlay::textWidth(d, s));
@@ -1383,16 +1399,16 @@ void Game::drawChopTarget(float s) {
         int index = 0;
         const int billet = forest_.findBillet(*world_, player_.state().feet, player_.camera().yaw, index);
         if (billet >= 0 && now_ - forest_.billetsSince(billet) >= kBilletFlight) {
-            o.textCentered(cx, cy + 22 * s, "Holzscheit", UiColor::kText, s, true, FontStyle::Bold);
-            o.textCentered(cx, cy + 22 * s + lh + 2 * s, std::format("E: aufheben (+{} Holz)", kWoodPerBillet),
+            o.textCentered(cx, cy + 22 * s, tr("Firewood"), UiColor::kText, s, true, FontStyle::Bold);
+            o.textCentered(cx, cy + 22 * s + lh + 2 * s, trf("E: pick up (+{} wood)", kWoodPerBillet),
                            UiColor::kTextDim, s);
             return;
         }
         if (target < 0 && forest_.findLog(*world_, player_.state().feet, player_.camera().yaw, now_) >= 0) {
-            o.textCentered(cx, cy + 22 * s, "Liegender Stamm", UiColor::kText, s, true, FontStyle::Bold);
+            o.textCentered(cx, cy + 22 * s, tr("Fallen trunk"), UiColor::kText, s, true, FontStyle::Bold);
             o.textCentered(cx, cy + 22 * s + lh + 2 * s,
-                           axe ? std::format("Linksklick: zu Holzscheiten zerhacken ({} Hiebe)", kLogChops)
-                               : std::string("Axt nötig"),
+                           axe ? trf("Left click: chop into firewood ({} blows)", kLogChops)
+                               : std::string(tr("Axe needed")),
                            axe ? UiColor::kTextDim : UiColor::kError, s);
             return;
         }
@@ -1408,10 +1424,10 @@ void Game::drawChopTarget(float s) {
             const bool mining = rock >= 0 && (pick || hand < 0);
             const ResourceNode& n = resources_[(size_t)(mining ? rock : hand)];
             const std::string hint =
-                !mining ? std::string("E: aufheben")
-                : pick  ? std::format("Linksklick: abbauen ({} von {})", resourceField_.hits(rock), resourceHits(n.kind))
-                        : std::string("Spitzhacke nötig");
-            o.textCentered(cx, cy + 22 * s, resourceName(n.kind), UiColor::kText, s, true, FontStyle::Bold);
+                !mining ? std::string(tr("E: pick up"))
+                : pick  ? trf("Left click: mine ({} of {})", resourceField_.hits(rock), resourceHits(n.kind))
+                        : std::string(tr("Pickaxe needed"));
+            o.textCentered(cx, cy + 22 * s, tr(resourceName(n.kind)), UiColor::kText, s, true, FontStyle::Bold);
             o.textCentered(cx, cy + 22 * s + lh + 2 * s, hint, mining && !pick ? UiColor::kError : UiColor::kTextDim, s);
             return;
         }
@@ -1421,7 +1437,7 @@ void Game::drawChopTarget(float s) {
             if (p.id != enemy) continue;
             o.textCentered(cx, cy + 22 * s, p.name, 0xFFB4A8FF, s, true, FontStyle::Bold);
             o.textCentered(cx, cy + 22 * s + lh + 2 * s,
-                           std::format("{} · Linksklick: angreifen", factionDef(p.faction).name), UiColor::kTextDim, s);
+                           trf("{} · left click: attack", tr(factionDef(p.faction).name)), UiColor::kTextDim, s);
         }
         return;
     }
@@ -1435,12 +1451,12 @@ void Game::drawChopTarget(float s) {
     const int damage = std::min(toughness, forest_.damage(target) + pending);
     const int left = hitsLeft(t, damage, race);
     const float y = cy + 22 * s, w = 110 * s, h = 6 * s;
-    o.textCentered(cx, y, treeSpeciesName(t), UiColor::kText, s);
+    o.textCentered(cx, y, tr(treeSpeciesName(t)), UiColor::kText, s);
     o.rect(cx - w * 0.5f - 1 * s, y + lh + 4 * s - 1 * s, w + 2 * s, h + 2 * s, 0x000000A0);
     o.rect(cx - w * 0.5f, y + lh + 4 * s, w * (float)damage / (float)toughness, h, 0xD9B47EFF);
-    const std::string hint = damage == 0 ? std::format("Linksklick: fällen ({} Hiebe)", left)
-                             : left == 1 ? std::string("noch 1 Hieb")
-                                         : std::format("noch {} Hiebe", left);
+    const std::string hint = damage == 0 ? trf("Left click: fell ({} blows)", left)
+                             : left == 1 ? std::string(tr("1 more blow"))
+                                         : trf("{} more blows", left);
     o.textCentered(cx, y + lh + h + 8 * s, hint, UiColor::kTextDim, s);
 }
 
@@ -1510,19 +1526,19 @@ void Game::drawDeathScreen(float s) {
     const bool defense = worldSettings_.defense();
     const float left = std::max(0.0f, (defense ? kDefenseRespawnSeconds : kRespawnSeconds) - (time_ - deadSince_));
     float y = H * 0.36f;
-    o.textCentered(W * 0.5f, y, "Du bist gefallen", 0xF0D8D0FF, 3 * s, true, FontStyle::Title);
+    o.textCentered(W * 0.5f, y, tr("You have fallen"), 0xF0D8D0FF, 3 * s, true, FontStyle::Title);
     y += Overlay::lineHeight(3 * s) + 10 * s;
     if (!killedBy_.empty()) {
-        o.textCentered(W * 0.5f, y, std::format("Besiegt von {}", killedBy_), UiColor::kText, s);
+        o.textCentered(W * 0.5f, y, trf("Defeated by {}", killedBy_), UiColor::kText, s);
         y += Overlay::lineHeight(s) + 6 * s;
     }
     o.textCentered(W * 0.5f, y,
-                   left > 0.05f ? (defense ? std::format("Wiederbelebung {} in {} s",
-                                                         defense_.bedOf(ownId()) ? "an deinem Bett" : "am Nexus",
+                   left > 0.05f ? (defense ? trf("Revival {} in {} s",
+                                                         defense_.bedOf(ownId()) ? tr("at your bed") : tr("at the nexus"),
                                                          (int)std::ceil(left))
-                                           : std::format("Wiederbelebung im Lager von {} in {} s",
-                                                         factionDef(ownFaction()).name, (int)std::ceil(left)))
-                                : std::string("Wiederbelebung ..."),
+                                           : trf("Revival in the camp of {} in {} s",
+                                                         tr(factionDef(ownFaction()).name), (int)std::ceil(left)))
+                                : std::string(tr("Revival ...")),
                    UiColor::kTextDim, s);
 }
 
@@ -1572,10 +1588,10 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
     // Bed: below the crosshair what is possible (lie down) or what is happening right now (recovering)
     if (inGameView() && !ownDead()) {
         if (player_.state().lying)
-            o.textCentered(W * 0.5f, H * 0.5f + 36 * s, "Im Bett: du erholst dich schneller · Bewegen: aufstehen",
+            o.textCentered(W * 0.5f, H * 0.5f + 36 * s, tr("In bed: you recover faster · move: get up"),
                            UiColor::kAccent, s, true);
         else if (nearOwnBed())
-            o.textCentered(W * 0.5f, H * 0.5f + 36 * s, "E: ins Bett legen (erholen)", UiColor::kAccent, s, true);
+            o.textCentered(W * 0.5f, H * 0.5f + 36 * s, tr("E: lie down in the bed (recover)"), UiColor::kAccent, s, true);
     }
 
     // Health bars above the forest creatures (only in the game picture, not over menus)
@@ -1622,26 +1638,25 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
     switch (d.phase) {
     case DefensePhase::Setup:
     case DefensePhase::Prepare:
-        title = std::format("Runde {} von {} · Vorbereitung", d.round, d.rounds);
+        title = trf("Round {} of {} · preparation", d.round, d.rounds);
         info = (d.secondsLeft >= 0 ? clockText(defense_.secondsLeft()) + " · " : std::string()) +
-               std::format("Bereit {} von {} · V: {}", d.ready, std::max<int>(d.voters, 1),
-                           ready_ ? "doch nicht" : "bereit");
+               trf("Ready {} of {} · V: {}", d.ready, std::max<int>(d.voters, 1),
+                           ready_ ? tr("not ready") : tr("ready"));
         infoColor = ready_ ? UiColor::kOk : UiColor::kText;
         break;
     case DefensePhase::Attack:
-        title = std::format("Runde {} von {} · Angriff", d.round, d.rounds);
-        info = std::format("{} · {} {}", clockText(defense_.secondsLeft()), d.enemiesLeft,
-                           d.enemiesLeft == 1 ? "Gegner" : "Gegner übrig");
+        title = trf("Round {} of {} · attack", d.round, d.rounds);
+        info = clockText(defense_.secondsLeft()) + " · " + trn("{} enemy left", "{} enemies left", d.enemiesLeft);
         infoColor = UiColor::kAccent;
         break;
     case DefensePhase::Won:
-        title = "Gewonnen";
-        info = std::format("Alle {} Runden überstanden", d.rounds);
+        title = tr("Won");
+        info = trf("Survived all {} rounds", d.rounds);
         infoColor = UiColor::kOk;
         break;
     case DefensePhase::Lost:
-        title = "Verloren";
-        info = std::format("Der Nexus fiel in Runde {}", d.round);
+        title = tr("Lost");
+        info = trf("The nexus fell in round {}", d.round);
         infoColor = UiColor::kError;
         break;
     }
@@ -1662,31 +1677,31 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
     o.rect(bx, cy, bw, barH, 0x000000B0);
     o.rect(bx, cy, bw * frac, barH, frac > 0.35f ? 0x6FD3FFFFu : 0xFF7A4AFFu);
     cy += barH + 3 * s;
-    o.textCentered(W * 0.5f, cy, std::format("Nexus {} / {}", d.nexusHealth, kNexusHealth), UiColor::kTextDim, s);
+    o.textCentered(W * 0.5f, cy, trf("Nexus {} / {}", d.nexusHealth, kNexusHealth), UiColor::kTextDim, s);
     // What is still missing or possible before the round (below the box)
     if (d.phase == DefensePhase::Setup || d.phase == DefensePhase::Prepare) {
         std::string hint;
-        if (!defense_.bedOf(ownId())) hint = "B: Bett aufstellen (nötig, um bereit zu sein)";
-        if (d.nexusMovable) hint += (hint.empty() ? "" : " · ") + std::string("N: Nexus einmal versetzen");
+        if (!defense_.bedOf(ownId())) hint = tr("B: set up your bed (needed to be ready)");
+        if (d.nexusMovable) hint += (hint.empty() ? "" : " · ") + std::string(tr("N: move the nexus once"));
         if (!hint.empty())
             o.textCentered(W * 0.5f, py + ph + 4 * s, hint, UiColor::kAccent, s, true);
         // First steps while no tool is there yet: what to start with and where to craft
         const Inventory& inv = inventory_.view();
         if (countItem(inv, kItemStoneAxe) + countItem(inv, kItemStonePickaxe) + countItem(inv, kItemIronPickaxe) == 0)
             o.textCentered(W * 0.5f, py + ph + 4 * s + (hint.empty() ? 0 : lh + 2 * s),
-                           "E: Äste und Steine aufheben · C: Herstellen (Steinaxt, Spitzhacke) · G: Bauen",
+                           tr("E: pick up branches and stones · C: craft (stone axe, pickaxe) · G: build"),
                            UiColor::kText, s, true);
     }
 
     // End of the match: large in the middle
     if (d.phase == DefensePhase::Won || d.phase == DefensePhase::Lost) {
         const float big = uiScale() * 3.0f;
-        o.textCentered(W * 0.5f, H * 0.3f, d.phase == DefensePhase::Won ? "Sieg!" : "Der Nexus ist gefallen",
+        o.textCentered(W * 0.5f, H * 0.3f, d.phase == DefensePhase::Won ? tr("Victory!") : tr("The nexus has fallen"),
                        d.phase == DefensePhase::Won ? 0xF2E2A8FFu : 0xF0B0A0FFu, big, true, FontStyle::Title);
     }
 }
 
-// Minimap at the top right: round, north up (setting "Minimap dreht sich mit": view direction up), the own figure as an
+// Minimap at the top right: round, north up (setting "Minimap turns with you": view direction up), the own figure as an
 // arrow in the middle. Other players in their color (enemies red as a diamond), in defense mode also forest creatures,
 // nexus, own bed, village and the border of the player area. Nexus, village and forest creatures out of range stay at
 // the edge (direction). Everything from rectangles of the overlay, a good 300 per frame – no separate texture needed.
@@ -1880,21 +1895,21 @@ void Game::drawActionBar(float s, float rightEdge) {
     struct Button {
         ActionIcon  icon;
         const char* key;
-        const char* label;
+        std::string_view label;
         Look        look;
         uint32_t    color, accent;
     };
     std::vector<Button> buttons = {
-        {ActionIcon::Gather, "E", "Sammeln", over ? Look::Off : Look::Normal, 0xC9A27A, 0x8A6440},
-        {ActionIcon::Craft, "C", "Herstellen", over ? Look::Off : craftable ? Look::Hint : Look::Normal, 0x6E7680, 0x9A6A3A},
-        {ActionIcon::Build, "G", "Bauen", over ? Look::Off : buildMode_ ? Look::On : Look::Normal, 0x8C877E, 0x8A6440},
-        {ActionIcon::Bed, "B", hasBed ? "Bett versetzen" : "Bett", over ? Look::Off : hasBed ? Look::Normal : Look::Hint,
+        {ActionIcon::Gather, "E", tr("Gather"), over ? Look::Off : Look::Normal, 0xC9A27A, 0x8A6440},
+        {ActionIcon::Craft, "C", tr("Craft"), over ? Look::Off : craftable ? Look::Hint : Look::Normal, 0x6E7680, 0x9A6A3A},
+        {ActionIcon::Build, "G", tr("Build"), over ? Look::Off : buildMode_ ? Look::On : Look::Normal, 0x8C877E, 0x8A6440},
+        {ActionIcon::Bed, "B", hasBed ? tr("Move bed") : tr("Bed"), over ? Look::Off : hasBed ? Look::Normal : Look::Hint,
          0x7A5636, 0xC0392B},
     };
     if (d.nexusMovable)
-        buttons.push_back({ActionIcon::Nexus, "N", "Nexus versetzen", Look::Normal, 0x5A5650, 0x6FD3FF});
+        buttons.push_back({ActionIcon::Nexus, "N", tr("Move nexus"), Look::Normal, 0x5A5650, 0x6FD3FF});
     if (voting)
-        buttons.push_back({ActionIcon::Ready, "V", ready_ ? "Bereit" : "Bereit?",
+        buttons.push_back({ActionIcon::Ready, "V", ready_ ? tr("Ready") : tr("Ready?"),
                            ready_ ? Look::On : hasBed ? Look::Hint : Look::Off, 0x5A3E26, 0xE8BE6A});
 
     const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px;
@@ -1939,11 +1954,11 @@ void Game::drawBuildHud(float s) {
     const PieceDef& def = pieceDef(piece.kind);
     std::string cost;
     for (const Ingredient& in : def.cost)
-        if (in.item != 0) cost += std::format("{}{} {}", cost.empty() ? "" : ", ", in.count, findItem(in.item)->name);
+        if (in.item != 0) cost += std::format("{}{} {}", cost.empty() ? "" : ", ", in.count, tr(findItem(in.item)->name));
     const std::string problem = buildProblem(piece);
-    const std::string line1 = std::format("Bauen: {} ({})", def.name, cost);
-    const std::string line2 = problem.empty() ? "Linksklick: bauen · R: drehen · Tab: nächstes Teil · Rechtsklick: abreißen · G: fertig"
-                                              : "Geht nicht: " + problem;
+    const std::string line1 = trf("Build: {} ({})", tr(def.name), cost);
+    const std::string line2 = problem.empty() ? tr("Left click: build · R: turn · Tab: next piece · right click: tear down · G: done")
+                                              : tr("Not possible: ") + problem;
     const float lh = Overlay::lineHeight(s);
     const float w = std::max(Overlay::textWidth(line1, s, FontStyle::Bold), Overlay::textWidth(line2, s)) + 20 * s;
     const float y = H - 110 * s - 2 * lh;
@@ -1996,7 +2011,7 @@ void Game::drawPlayerList() {
     panel(overlay_, px, py, pw, ph, s);
 
     overlay_.text(px + 14 * s, py + 12 * s, serverName_, UiColor::kAccent, s);
-    std::string count = std::format("{} Spieler", humanCount());
+    std::string count = trn("{} player", "{} players", humanCount());
     overlay_.text(px + pw - 14 * s - Overlay::textWidth(count, s), py + 12 * s, count, UiColor::kTextDim, s);
 
     float y = py + 40 * s;
@@ -2004,9 +2019,9 @@ void Game::drawPlayerList() {
         bool me = p.id == net_.playerId();
         if (me) overlay_.rect(px + 6 * s, y - 2 * s, pw - 12 * s, rowH - 2 * s, 0xFFFFFF14);
         overlay_.rect(px + 14 * s, y + 2 * s, lh - 4 * s, lh - 4 * s, rgbToRgba(kPlayerColors[p.color % kPlayerColorCount]));
-        overlay_.text(px + 14 * s + lh + 4 * s, y, me ? p.name + "  (du)" : p.npc ? p.name + "  (NPC)" : p.name,
+        overlay_.text(px + 14 * s + lh + 4 * s, y, me ? p.name + tr("  (you)") : p.npc ? p.name + tr("  (NPC)") : p.name,
                       p.npc ? UiColor::kTextDim : UiColor::kText, s);
-        const std::string race = std::format("{} · {}", factionDef(p.faction).name, raceDef(p.race).name);
+        const std::string race = std::format("{} · {}", tr(factionDef(p.faction).name), tr(raceDef(p.race).name));
         overlay_.text(px + pw - 14 * s - Overlay::textWidth(race, s), y, race, UiColor::kTextDim, s);
         y += rowH;
     }

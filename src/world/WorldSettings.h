@@ -6,6 +6,8 @@
 #include <optional>
 #include <string>
 
+#include "core/Text.h"
+
 // Settings when creating a world (menu "Neue Welt", server --mountains ...). The defaults here are the world as it was
 // before the settings existed (missing entries of old worlds); "Neue Welt" suggests somewhat more. Together with the
 // seed they define the world: client and server generate the same terrain from them (the server sends them in the
@@ -50,40 +52,41 @@ constexpr float kMountainScale[WorldSettings::kLevels] = {0.3f, 0.6f, 1.0f, 1.4f
 
 // Names for the menu and the world list
 inline const char* mountainsName(int level) {
-    static const char* names[] = {"Hügelland", "Mittelgebirge", "Gebirge", "Hochgebirge"};
+    static const char* names[] = {trKey("Hill country"), trKey("Low mountains"), trKey("Mountain range"),
+                                  trKey("High mountains")};
     return names[level % WorldSettings::kLevels];
 }
 inline const char* valleyMountainsName(int level) {
-    static const char* names[] = {"Keine", "Hügel", "Einzelne Berge", "Viele Berge"};
+    static const char* names[] = {trKey("None"), trKey("Hills"), trKey("Single mountains"), trKey("Many mountains")};
     return names[level % WorldSettings::kLevels];
 }
 inline const char* lakesName(int level) {
-    static const char* names[] = {"Keine", "Wenige", "Einige", "Viele"};
+    static const char* names[] = {trKey("None"), trKey("Few"), trKey("Some"), trKey("Many")};
     return names[level % WorldSettings::kLevels];
 }
 inline const char* riversName(int level) {
-    static const char* names[] = {"Keine", "Bäche", "Bäche, Flüsse", "Mit Strom"};
+    static const char* names[] = {trKey("None"), trKey("Brooks"), trKey("Brooks, rivers"), trKey("Large river")};
     return names[level % WorldSettings::kLevels];
 }
 inline const char* treesName(int level) {
-    static const char* names[] = {"Licht", "Normal", "Dicht", "Urwald"};
+    static const char* names[] = {trKey("Sparse"), trKey("Normal"), trKey("Dense"), trKey("Jungle")};
     return names[level % WorldSettings::kLevels];
 }
 inline const char* weatherName(int level) {
-    static const char* names[] = {"Wechselhaft", "Meist sonnig", "Meist trüb", "Stürmisch"};
+    static const char* names[] = {trKey("Changeable"), trKey("Mostly sunny"), trKey("Mostly overcast"), trKey("Stormy")};
     return names[level % WorldSettings::kLevels];
 }
-inline const char* gameModeName(int mode) { return mode == 1 ? "Verteidigung" : "Freies Spiel"; }
+inline const char* gameModeName(int mode) { return mode == 1 ? trKey("Defense") : trKey("Free play"); }
 inline const char* roundsName(int level) {
-    static const char* names[] = {"5 Runden", "10 Runden", "15 Runden", "20 Runden"};
+    static const char* names[] = {trKey("5 rounds"), trKey("10 rounds"), trKey("15 rounds"), trKey("20 rounds")};
     return names[level % WorldSettings::kLevels];
 }
 inline const char* difficultyName(int level) {
-    static const char* names[] = {"Leicht", "Normal", "Schwer", "Sehr schwer"};
+    static const char* names[] = {trKey("Easy"), trKey("Normal"), trKey("Hard"), trKey("Very hard")};
     return names[level % WorldSettings::kLevels];
 }
 inline const char* areaName(int level) {
-    static const char* names[] = {"Klein", "Mittel", "Groß", "Riesig"};
+    static const char* names[] = {trKey("Small"), trKey("Medium"), trKey("Large"), trKey("Huge")};
     return names[level % WorldSettings::kLevels];
 }
 inline const char* prepareName(int level) {

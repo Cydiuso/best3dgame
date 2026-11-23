@@ -13,6 +13,7 @@
 
 #include "core/Log.h"
 #include "core/System.h"
+#include "core/Text.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -55,13 +56,13 @@ bool writeFileAtomic(const fs::path& path, const std::string& content, std::stri
         out << content;
         out.flush();
         if (!out) {
-            error = std::format("Kann {} nicht schreiben", pathToUtf8(tmp));
+            error = std::format("Cannot write {}", pathToUtf8(tmp));
             return false;
         }
     }
 #ifdef _WIN32
     if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        error = std::format("Kann {} nicht ersetzen (Fehler {})", pathToUtf8(path), GetLastError());
+        error = std::format("Cannot replace {} (error {})", pathToUtf8(path), GetLastError());
         return false;
     }
 #else
@@ -73,7 +74,7 @@ bool writeFileAtomic(const fs::path& path, const std::string& content, std::stri
     std::error_code ec;
     fs::rename(tmp, path, ec);
     if (ec) {
-        error = std::format("Kann {} nicht ersetzen ({})", pathToUtf8(path), ec.message());
+        error = std::format("Cannot replace {} ({})", pathToUtf8(path), ec.message());
         return false;
     }
 #endif
@@ -163,24 +164,24 @@ std::string localTimestamp() {
 
 bool checkWorldName(std::string_view name, std::string& error) {
     if (name.empty()) {
-        error = "Bitte einen Namen für die Welt eingeben.";
+        error = trKey("Please enter a name for the world.");
         return false;
     }
     if (name.size() > kMaxWorldNameBytes) {
-        error = std::format("Der Weltname ist zu lang (höchstens {} Zeichen).", kMaxWorldNameBytes);
+        error = packText("The name of the world is too long (at most {} characters).", kMaxWorldNameBytes);
         return false;
     }
     // Forbidden in Windows file names (on Linux only / – but worlds should be copyable between both)
     constexpr std::string_view kForbidden = "\\/:*?\"<>|";
     for (char c : name) {
         if ((unsigned char)c < 0x20 || c == 0x7F || kForbidden.find(c) != std::string_view::npos) {
-            error = "Im Weltnamen sind \\ / : * ? \" < > | nicht erlaubt.";
+            error = trKey("The name of the world must not contain \\ / : * ? \" < > |.");
             return false;
         }
     }
     // Windows cuts off a dot and spaces at the end; ".name" is a hidden folder on Linux
     if (name.front() == ' ' || name.front() == '.' || name.back() == ' ' || name.back() == '.') {
-        error = "Der Weltname darf nicht mit Punkt oder Leerzeichen beginnen oder enden.";
+        error = trKey("The name of the world must not begin or end with a dot or a space.");
         return false;
     }
     // Device names Windows does not allow as folders (also with an extension, e.g. "con.welt")
@@ -190,7 +191,7 @@ bool checkWorldName(std::string_view name, std::string& error) {
                                                      "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3",
                                                      "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"};
     if (std::ranges::find(kReserved, base) != std::end(kReserved)) {
-        error = std::format("\"{}\" ist unter Windows ein reservierter Name.", name);
+        error = packText("\"{}\" is a reserved name under Windows.", name);
         return false;
     }
     return true;
@@ -229,7 +230,7 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings
     if (info_.dir.filename().empty()) info_.dir = info_.dir.parent_path(); // "welten/meine/" -> "welten/meine"
     fs::create_directories(info_.dir / "players", ec);
     if (ec) {
-        error = std::format("Kann den Weltordner {} nicht anlegen: {}", pathToUtf8(info_.dir), ec.message());
+        error = packText("Cannot create the world folder {}: {}", pathToUtf8(info_.dir), ec.message());
         return false;
     }
 
@@ -240,8 +241,8 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings
                               FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
     if (lock == INVALID_HANDLE_VALUE) {
         error = GetLastError() == ERROR_SHARING_VIOLATION
-                    ? std::format("Die Welt {} wird bereits von einem anderen Server benutzt.", pathToUtf8(info_.dir))
-                    : std::format("Kann {} nicht anlegen (Fehler {}).", pathToUtf8(lockPath), GetLastError());
+                    ? packText("The world {} is already used by another server.", pathToUtf8(info_.dir))
+                    : packText("Cannot create {} (error {}).", pathToUtf8(lockPath), GetLastError());
         return false;
     }
     lock_ = (intptr_t)lock;
@@ -249,12 +250,12 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings
     // flock: the lock disappears with the process, even after a crash
     int lock = ::open(lockPath.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     if (lock < 0) {
-        error = std::format("Kann {} nicht anlegen ({}).", pathToUtf8(lockPath), std::generic_category().message(errno));
+        error = packText("Cannot create {} ({}).", pathToUtf8(lockPath), std::generic_category().message(errno));
         return false;
     }
     if (flock(lock, LOCK_EX | LOCK_NB) != 0) {
         ::close(lock);
-        error = std::format("Die Welt {} wird bereits von einem anderen Server benutzt.", pathToUtf8(info_.dir));
+        error = packText("The world {} is already used by another server.", pathToUtf8(info_.dir));
         return false;
     }
     lock_ = lock;
@@ -264,7 +265,7 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings
     KeyValues values;
     if (readKeyValues(worldFile, values)) {
         if (!parseNumber(values["seed"], info_.seed)) {
-            error = std::format("{} ist beschädigt: kein gültiger Seed.", pathToUtf8(worldFile));
+            error = packText("{} is damaged: no valid seed.", pathToUtf8(worldFile));
             return false;
         }
         info_.created = values["created"];
@@ -393,7 +394,7 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
 
 bool WorldStore::savePlayer(const std::string& key, const PlayerRecord& r, std::string& error) {
     if (!isValidPlayerKey(key)) {
-        error = "Ungültiger Spielerschlüssel";
+        error = "Invalid player key";
         return false;
     }
     std::string items;
@@ -404,7 +405,7 @@ bool WorldStore::savePlayer(const std::string& key, const PlayerRecord& r, std::
     }
 
     // Numbers in the shortest exact format ({}), so exactly the same value comes out when loading
-    std::string content = std::format("# best3dgame Spielstand\nversion={}\nname={}\nrace={}\n", kPlayerFileVersion,
+    std::string content = std::format("# best3dgame save state\nversion={}\nname={}\nrace={}\n", kPlayerFileVersion,
                                       r.name, raceDef(r.race).key);
     if (r.faction) content += std::format("faction={}\n", factionDef(*r.faction).key);
     if (r.hasPosition)
@@ -499,8 +500,8 @@ bool WorldStore::saveBuildings(std::span<const Piece> pieces, std::string& error
     for (const Piece& p : pieces)
         list += std::format("{}{},{},{},{},{}", list.empty() ? "" : " ", (int)p.kind, p.i, p.j, (int)p.dir, p.health);
     return writeFileAtomic(info_.dir / "buildings.txt",
-                           std::format("# best3dgame Bauteile: Art (0 Boden, 1 Holzwand, 2 Steinwand, 3 Tuer, 4 Palisade, "
-                                       "5 Werkbank), Feld i/j (2 m), Richtung, Haltbarkeit\npieces={}\n",
+                           std::format("# best3dgame building pieces: kind (0 floor, 1 wooden wall, 2 stone wall, 3 door, "
+                                       "4 palisade, 5 workbench), field i/j (2 m), direction, durability\npieces={}\n",
                                        list),
                            error);
 }
@@ -614,8 +615,8 @@ WorldClock WorldStore::loadClock() const {
 
 bool WorldStore::saveClock(const WorldClock& clock, std::string& error) const {
     return writeFileAtomic(info_.dir / "sky.txt",
-                           std::format("# best3dgame Himmel: Sekunden seit Sonnenaufgang (Durchlauf {:.0f} s), "
-                                       "Mondphase (0 Neumond, 0.5 Vollmond), angehalten (Debug), feste Bewoelkung 0..1 "
+                           std::format("# best3dgame sky: seconds since sunrise (one cycle {:.0f} s), moon phase "
+                                       "(0 new moon, 0.5 full moon), stopped (debug), fixed cloud cover 0..1 "
                                        "(debug, -1 = weather changes), fixed amount of cirrus 0..1 and wind strength 0..1 (likewise)\n"
                                        "time={:.1f}\nmoon={:.3f}\nstopped={}\nclouds={:.2f}\ncirrus={:.2f}\nwind={:.2f}\n",
                                        clock.cycleSeconds(), clock.time, clock.moonPhase, clock.stopped ? 1 : 0,

@@ -5,6 +5,7 @@
 #include <format>
 #include <set>
 
+#include "core/Text.h"
 #include "rules/Combat.h"
 #include "world/Forest.h" // kChopInterval
 #include "models/ModelKit.h"
@@ -99,12 +100,12 @@ void RemotePlayers::onPlayerList(const PlayerListMsg& list, std::vector<std::str
         for (const PlayerInfo& p : list.players) {
             const PlayerInfo* old = findInfo(roster_, p.id);
             if ((!old || old->name != p.name) && p.id != localId_ && !p.npc)
-                events.push_back(std::format("{} ist beigetreten", p.name));
+                events.push_back(trf("{} joined", p.name));
         }
         for (const PlayerInfo& p : roster_) {
             const PlayerInfo* now = findInfo(list.players, p.id);
             if ((!now || now->name != p.name) && p.id != localId_ && !p.npc)
-                events.push_back(std::format("{} hat das Spiel verlassen", p.name));
+                events.push_back(trf("{} left the game", p.name));
         }
     }
     roster_ = list.players;
@@ -141,7 +142,7 @@ void RemotePlayers::update(float frameTime) {
         const PlayerInfo* info = findInfo(roster_, id);
         shown_.push_back({
             .id = id,
-            .name = info ? info->name : std::format("Spieler {}", id + 1),
+            .name = info ? info->name : trf("Player {}", id + 1),
             .color = kPlayerColors[(info ? info->color : id) % kPlayerColorCount],
             .feet = r.current.feet,
             .faction = info ? info->faction : Faction::Grove,

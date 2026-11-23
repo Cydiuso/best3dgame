@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/Text.h"
 #include "renderer/overlay/Overlay.h"
 #include "ui/Ui.h"
 
@@ -59,11 +60,11 @@ void TouchControls::layout(float width, float height, float s) {
     stickHomeY_ = height - 190 * s;
     // Right hand: the large attack button under the thumb, the others in an arc around it
     buttons_ = {{
-        {Control::Attack, width - 140 * s, height - 170 * s, 66 * s, "Angriff", 0},
-        {Control::Jump, width - 285 * s, height - 105 * s, 46 * s, "Springen", 0x20},
-        {Control::Use, width - 270 * s, height - 270 * s, 42 * s, "Benutzen", 'E'},
-        {Control::Menu, width * 0.5f - 52 * s, 42 * s, 30 * s, "Menü", 0x1B},
-        {Control::Bag, width * 0.5f + 52 * s, 42 * s, 30 * s, "Tasche", 'C'},
+        {Control::Attack, width - 140 * s, height - 170 * s, 66 * s, trKey("Attack"), 0},
+        {Control::Jump, width - 285 * s, height - 105 * s, 46 * s, trKey("Jump"), 0x20},
+        {Control::Use, width - 270 * s, height - 270 * s, 42 * s, trKey("Use"), 'E'},
+        {Control::Menu, width * 0.5f - 52 * s, 42 * s, 30 * s, trKey("Menu"), 0x1B},
+        {Control::Bag, width * 0.5f + 52 * s, 42 * s, 30 * s, trKey("Bag"), 'C'},
     }};
 }
 
@@ -190,7 +191,7 @@ void TouchControls::draw(Overlay& o) const {
         disc(o, b.x, b.y, b.r, pressed ? kFillPressed : kFill);
         ring(o, b.x, b.y, b.r, 3 * s, pressed ? UiColor::kAccent : kRim);
         const float textScale = s * (b.r > 40 * s ? 1.0f : 0.8f);
-        o.textCentered(b.x, b.y - Overlay::lineHeight(textScale) * 0.5f, b.label, UiColor::kText, textScale, true,
+        o.textCentered(b.x, b.y - Overlay::lineHeight(textScale) * 0.5f, tr(b.label), UiColor::kText, textScale, true,
                        FontStyle::Bold);
     }
 }

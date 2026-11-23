@@ -10,6 +10,7 @@
 
 #include "core/Log.h"
 #include "core/System.h"
+#include "core/Text.h"
 #include "net/Content.h"
 #include "server/ServerLog.h"
 #include "world/Wind.h"
@@ -67,7 +68,7 @@ bool Server::open(std::string& error) { return socket_.isOpen() || socket_.open(
 int Server::run() {
     std::string error;
     if (!open(error)) {
-        logInfo("ERROR: {}", error);
+        logInfo("ERROR: {}", plainText(error));
         return 1;
     }
     // Format is read by tools/server-ui/server.mjs ("Server bereit") – adjust there when changing it
@@ -148,7 +149,7 @@ void Server::receivePackets(double now) {
         if (!client) {
             // e.g. after a server restart: inform the client right away instead of letting it wait
             if (std::holds_alternative<InputMsg>(*message))
-                send(from, local, ServerDisconnectMsg{"Nicht (mehr) mit dem Server verbunden."});
+                send(from, local, ServerDisconnectMsg{trKey("Not connected to the server (any more).")});
             continue;
         }
         client->lastHeard = now;
@@ -168,13 +169,13 @@ void Server::receivePackets(double now) {
 
 void Server::handleConnect(const NetAddress& from, const NetAddress& local, const ConnectMsg& msg, double now) {
     if (msg.version != kProtocolVersion) {
-        send(from, local, RejectMsg{std::format("Falsche Version: Server hat Protokoll {}, Client {}.", kProtocolVersion,
+        send(from, local, RejectMsg{packText("Wrong version: the server has protocol {}, the client {}.", kProtocolVersion,
                                          msg.version)});
         return;
     }
 
     if (!isValidPlayerKey(msg.playerKey)) {
-        send(from, local, RejectMsg{"Ungültiger Spielerschlüssel."});
+        send(from, local, RejectMsg{trKey("Invalid player key.")});
         return;
     }
 
@@ -190,22 +191,22 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     // The same player is already here (another machine or an old connection after a crash): replace the old one
     for (Client& other : clients_)
         if (other.active && other.key == msg.playerKey)
-            dropClient(other, "Mit diesem Spieler hat sich jemand an anderer Stelle angemeldet.", true);
+            dropClient(other, trKey("Someone signed in with this player elsewhere."), true);
 
     auto slot = std::ranges::find_if(clients_, [](const Client& c) { return !c.active; });
     if (slot == clients_.end()) { // a human goes first: the NPC makes room
         slot = std::ranges::find_if(clients_, [](const Client& c) { return c.npc; });
-        if (slot != clients_.end()) dropClient(*slot, "Platz für einen Spieler", false);
+        if (slot != clients_.end()) dropClient(*slot, "room for a player", false);
     }
     if (slot == clients_.end()) {
-        send(from, local, RejectMsg{std::format("Der Server ist voll ({}/{} Spieler).", config_.maxPlayers, config_.maxPlayers)});
+        send(from, local, RejectMsg{packText("The server is full ({}/{} players).", config_.maxPlayers, config_.maxPlayers)});
         serverLog("Connection from {} rejected: server full", from.toString());
         return;
     }
 
     const uint8_t id = (uint8_t)(slot - clients_.begin());
     std::string name = sanitizeName(msg.name);
-    if (name.empty()) name = std::format("Spieler {}", id + 1);
+    if (name.empty()) name = std::format("Player {}", id + 1);
 
     // Load the save state (if the player has been here before)
     const std::optional<PlayerRecord> record = store_.loadPlayer(msg.playerKey);
@@ -708,7 +709,7 @@ void Server::tick(double now) {
         // The budget for blows grows with the speed of the equipment (some slack for fluctuating packets)
         c.swingCredit = std::min(c.swingCredit + kTickDt / (swingSeconds(c.inventory.equipment()) * 0.85f), 2.0f);
         updateLife(c, now);
-        if (now - c.lastHeard > kClientTimeout) dropClient(c, "Zeitüberschreitung", true);
+        if (now - c.lastHeard > kClientTimeout) dropClient(c, trKey("Timeout"), true);
     }
     if (tick_ % kTickRate == 0 && forest_.update(now)) forestDirty_ = true; // regrowth
 
@@ -840,7 +841,7 @@ void Server::dropClient(Client& client, const std::string& reason, bool notify) 
     if (client.npc) { // nothing to save, nobody to notify
         client.active = false;
         playerListDirty_ = true;
-        serverLog("NPC {} disappears ({})", client.name, reason);
+        serverLog("NPC {} disappears ({})", client.name, plainText(reason));
         return;
     }
     savePlayer(client, nowSeconds());
@@ -851,7 +852,7 @@ void Server::dropClient(Client& client, const std::string& reason, bool notify) 
     client.active = false;
     playerListDirty_ = true;
     // Format is read by tools/server-ui/server.mjs (player list) – adjust there when changing it
-    serverLog("{} left the server ({}) - {}/{} players", client.name, reason, activeCount(),
+    serverLog("{} left the server ({}) - {}/{} players", client.name, plainText(reason), activeCount(),
               config_.maxPlayers);
 }
 
@@ -931,7 +932,7 @@ void Server::executeConsoleCommands() {
                 Client& c = clients_[i];
                 if (c.active && (c.name == who || std::to_string(i) == who)) target = &c;
             }
-            if (target) dropClient(*target, "Vom Server entfernt", true);
+            if (target) dropClient(*target, trKey("Removed from the server"), true);
             else serverLog("No player \"{}\" found.", who);
         } else if (command == "restart" && defenseMode()) {
             resetDefense(nowSeconds()); // defense: new match (round 1, nexus intact)

@@ -83,13 +83,13 @@ const char* phaseKindKey(DefensePhase kind);  // in the file: setup, prepare, at
 const char* phaseKindName(DefensePhase kind); // displayed
 
 struct GameMode {
-    std::string            name = "Spielmodus";
+    std::string            name = "Game mode";
     std::vector<ModePhase> phases;
     LogicGraph             graph;
 };
 
 struct Project {
-    std::string                name = "Projekt";
+    std::string                name = "Project";
     // Map of the match: name of a scene (scenesDir()/NAME). Empty = the valley from seed and world settings
     std::string                map;
     // Play style: how the figures move and how the camera looks (default: free in 3D, first-person view; side view:

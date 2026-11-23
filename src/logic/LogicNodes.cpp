@@ -3,18 +3,20 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/Text.h"
+
 const char* pinTypeName(PinType type) {
     switch (type) {
-    case PinType::Exec: return "Ablauf";
-    case PinType::Number: return "Zahl";
-    case PinType::Bool: return "Wahrheit";
-    case PinType::Text: return "Text";
-    case PinType::Player: return "Spieler";
-    case PinType::Enemy: return "Gegner";
-    case PinType::Template: return "Vorlage";
-    case PinType::Phase: return "Phase";
-    case PinType::Item: return "Gegenstand";
-    case PinType::Place: return "Ort";
+    case PinType::Exec: return trKey("Flow");
+    case PinType::Number: return trKey("Number");
+    case PinType::Bool: return trKey("Truth");
+    case PinType::Text: return trKey("Text");
+    case PinType::Player: return trKey("Player");
+    case PinType::Enemy: return trKey("Enemy");
+    case PinType::Template: return trKey("Template");
+    case PinType::Phase: return trKey("Phase");
+    case PinType::Item: return trKey("Item");
+    case PinType::Place: return trKey("Place");
     }
     return "";
 }
@@ -65,10 +67,10 @@ void evalLogicOp(LogicOp op, const double* in, double* out) {
 
 std::span<const char* const> nodeExecOutputs(NodeKind kind) {
     static const char* const kNone[] = {""};
-    static const char* const kOne[] = {"Aus"};
-    static const char* const kBranch[] = {"Wahr", "Falsch"};
-    static const char* const kSequence[] = {"Dann 1", "Dann 2", "Dann 3"};
-    static const char* const kLoop[] = {"Schleife", "Fertig"};
+    static const char* const kOne[] = {trKey("Out")};
+    static const char* const kBranch[] = {trKey("True"), trKey("False")};
+    static const char* const kSequence[] = {trKey("Then 1"), trKey("Then 2"), trKey("Then 3")};
+    static const char* const kLoop[] = {trKey("Loop"), trKey("Done")};
     switch (kind) {
     case NodeKind::Pure:
     case NodeKind::GetVariable: return std::span<const char* const>(kNone, 0);
@@ -96,13 +98,19 @@ std::span<const char* const> nodeExecOutputKeys(NodeKind kind) {
     }
 }
 
+// The catalog: names of nodes and pins, categories and explanations stand in English and are translated where the
+// editor shows them (tr(def.name), core/Text.h). They carry no trKey mark – the table would become unreadable.
+// Instead tools/lang.py takes every text between the two "lang-table" lines as a key, except the keys of the file
+// format: those consist only of lowercase letters, digits, "." and "_". So: displayed texts here always begin with
+// a capital letter or contain a space.
+// lang-table-begin
 namespace {
 using T = PinType;
 using K = NodeKind;
 
 NodeDef event(const char* key, const char* name, LogicEvent e, std::vector<PinDef> filters, std::vector<PinDef> out,
               const char* help) {
-    return {key, name, "Ereignisse", K::Event, (uint16_t)e, false, std::move(filters), std::move(out), help};
+    return {key, name, "Events", K::Event, (uint16_t)e, false, std::move(filters), std::move(out), help};
 }
 NodeDef action(const char* key, const char* name, const char* category, LogicFn fn, std::vector<PinDef> in,
                std::vector<PinDef> out, const char* help) {
@@ -123,192 +131,193 @@ NodeDef flow(const char* key, const char* name, const char* category, NodeKind k
 
 std::vector<NodeDef> buildCatalog() {
     const PinDef a{"a", "A", T::Number}, b{"b", "B", T::Number};
-    const PinDef result{"result", "Ergebnis", T::Number}, truth{"result", "Ergebnis", T::Bool};
+    const PinDef result{"result", "Result", T::Number}, truth{"result", "Result", T::Bool};
     return {
         // ------------------------------------------------------------------------------------------- Events
-        event("event.match_start", "Neue Partie beginnt", LogicEvent::MatchStart, {}, {},
-              "Neue Welt oder Partie neu gestartet. Hier die Startwerte setzen und die erste Phase wählen."),
-        event("event.phase_begin", "Phase beginnt", LogicEvent::PhaseBegin, {{"phase", "Phase", T::Phase}},
-              {{"phase", "Phase", T::Phase}}, "Die Partie wechselt in diese Phase (leer = jede)."),
-        event("event.phase_time_up", "Zeit der Phase ist um", LogicEvent::PhaseTimeUp, {{"phase", "Phase", T::Phase}},
-              {{"phase", "Phase", T::Phase}}, "Die Dauer der Phase ist abgelaufen (leer = jede Phase)."),
-        event("event.all_ready", "Alle Spieler sind bereit", LogicEvent::AllReady, {}, {},
-              "Alle haben in einer Phase der Art Aufbau oder Vorbereitung \"bereit\" gestimmt."),
-        event("event.player_joined", "Spieler ist beigetreten", LogicEvent::PlayerJoined, {},
-              {{"player", "Spieler", T::Player}}, "Ein Spieler ist neu in der Partie."),
-        event("event.player_defeated", "Spieler wurde besiegt", LogicEvent::PlayerDefeated, {},
-              {{"player", "Spieler", T::Player}}, "Ein Spieler hat kein Leben mehr."),
-        event("event.enemy_defeated", "Gegner wurde besiegt", LogicEvent::EnemyDefeated, {{"template", "Vorlage", T::Template}},
-              {{"enemy", "Gegner", T::Enemy}, {"player", "Spieler", T::Player}, {"template", "Vorlage", T::Template}},
-              "Ein Spieler hat einen Gegner besiegt (Vorlage leer = jeder Gegner)."),
-        event("event.wave_defeated", "Alle Gegner sind besiegt", LogicEvent::WaveDefeated, {}, {},
-              "Von einer gestarteten Welle lebt keiner mehr und es kommt keiner mehr nach."),
-        event("event.nexus_hit", "Nexus wird getroffen", LogicEvent::NexusHit, {}, {{"health", "Leben", T::Number}},
-              "Ein Gegner hat den Nexus getroffen; Leben = was ihm bleibt."),
-        event("event.nexus_destroyed", "Nexus ist zerstört", LogicEvent::NexusDestroyed, {}, {},
-              "Der Nexus hat kein Leben mehr."),
-        event("event.timer", "Zeitgeber läuft ab", LogicEvent::Timer, {{"name", "Name", T::Text}}, {{"name", "Name", T::Text}},
-              "Ein mit \"Zeitgeber starten\" gestellter Zeitgeber ist abgelaufen."),
-        event("event.player_fell", "Spieler ist abgestürzt", LogicEvent::PlayerFell, {},
-              {{"player", "Spieler", T::Player}},
-              "Seitenansicht: ein Spieler ist unter die Höhe \"Abgrund\" der Spielart gefallen."),
-        event("event.goal_reached", "Spieler erreicht den Nexus", LogicEvent::GoalReached, {},
-              {{"player", "Spieler", T::Player}}, "Seitenansicht: ein Spieler ist am Nexus angekommen (Ziel des Levels)."),
-        event("event.picked_up", "Spieler sammelt etwas auf", LogicEvent::PickedUp, {},
-              {{"player", "Spieler", T::Player}, {"kind", "Art", T::Number}},
-              "Ein Spieler hat Aufsammelbares der Karte berührt (Art 0 = Sprungfeder). Es kommt nach 20 s wieder."),
-        flow("event.custom", "Eigenes Ereignis", "Ereignisse", K::CustomEvent, {{"name", "Name", T::Text}}, {},
-             "Beginn eines eigenen Ablaufs; \"Eigenes Ereignis auslösen\" mit demselben Namen startet ihn."),
+        event("event.match_start", "New match begins", LogicEvent::MatchStart, {}, {},
+              "New world or match restarted. Set the start values here and choose the first phase."),
+        event("event.phase_begin", "Phase begins", LogicEvent::PhaseBegin, {{"phase", "Phase", T::Phase}},
+              {{"phase", "Phase", T::Phase}}, "The match changes to this phase (empty = any)."),
+        event("event.phase_time_up", "Time of the phase is up", LogicEvent::PhaseTimeUp, {{"phase", "Phase", T::Phase}},
+              {{"phase", "Phase", T::Phase}}, "The duration of the phase has run out (empty = any phase)."),
+        event("event.all_ready", "All players are ready", LogicEvent::AllReady, {}, {},
+              "Everyone voted \"ready\" in a phase of the kind setup or preparation."),
+        event("event.player_joined", "Player joined", LogicEvent::PlayerJoined, {},
+              {{"player", "Player", T::Player}}, "A player is new in the match."),
+        event("event.player_defeated", "Player was defeated", LogicEvent::PlayerDefeated, {},
+              {{"player", "Player", T::Player}}, "A player has no health left."),
+        event("event.enemy_defeated", "Enemy was defeated", LogicEvent::EnemyDefeated, {{"template", "Template", T::Template}},
+              {{"enemy", "Enemy", T::Enemy}, {"player", "Player", T::Player}, {"template", "Template", T::Template}},
+              "A player defeated an enemy (template empty = any enemy)."),
+        event("event.wave_defeated", "All enemies are defeated", LogicEvent::WaveDefeated, {}, {},
+              "Of a started wave nobody is alive any more and nobody else follows."),
+        event("event.nexus_hit", "Nexus is hit", LogicEvent::NexusHit, {}, {{"health", "Health", T::Number}},
+              "An enemy hit the nexus; health = what it has left."),
+        event("event.nexus_destroyed", "Nexus is destroyed", LogicEvent::NexusDestroyed, {}, {},
+              "The nexus has no health left."),
+        event("event.timer", "Timer runs out", LogicEvent::Timer, {{"name", "Name", T::Text}}, {{"name", "Name", T::Text}},
+              "A timer set with \"Start timer\" has run out."),
+        event("event.player_fell", "Player fell off", LogicEvent::PlayerFell, {},
+              {{"player", "Player", T::Player}},
+              "Side view: a player fell below the height \"Abyss\" of the play style."),
+        event("event.goal_reached", "Player reaches the nexus", LogicEvent::GoalReached, {},
+              {{"player", "Player", T::Player}}, "Side view: a player arrived at the nexus (goal of the level)."),
+        event("event.picked_up", "Player picks something up", LogicEvent::PickedUp, {},
+              {{"player", "Player", T::Player}, {"kind", "Kind", T::Number}},
+              "A player touched a pickup of the map (kind 0 = jump spring). It comes back after 20 s."),
+        flow("event.custom", "Custom event", "Events", K::CustomEvent, {{"name", "Name", T::Text}}, {},
+             "Start of a flow of your own; \"Trigger custom event\" with the same name starts it."),
 
         // ----------------------------------------------------------------------------------------------- Flow
-        flow("flow.branch", "Verzweigung", "Ablauf", K::Branch, {{"condition", "Bedingung", T::Bool}}, {},
-             "Weiter bei Wahr oder bei Falsch."),
-        flow("flow.sequence", "Reihenfolge", "Ablauf", K::Sequence, {}, {},
-             "Führt Dann 1, Dann 2 und Dann 3 nacheinander aus."),
-        flow("flow.for_each_player", "Für jeden Spieler", "Ablauf", K::ForEachPlayer, {}, {{"player", "Spieler", T::Player}},
-             "Führt \"Schleife\" einmal je Spieler aus, danach \"Fertig\"."),
-        flow("flow.repeat", "Wiederholen", "Ablauf", K::Repeat, {{"count", "Anzahl", T::Number, 3}},
-             {{"index", "Nummer", T::Number}}, "Führt \"Schleife\" so oft aus (Nummer zählt ab 1), danach \"Fertig\"."),
-        flow("flow.trigger", "Eigenes Ereignis auslösen", "Ablauf", K::Trigger, {{"name", "Name", T::Text}}, {},
-             "Startet alle Knoten \"Eigenes Ereignis\" mit diesem Namen und macht danach hier weiter."),
-        action("flow.start_timer", "Zeitgeber starten", "Ablauf", LogicFn::StartTimer,
-               {{"name", "Name", T::Text}, {"seconds", "Sekunden", T::Number, 10}, {"repeat", "Wiederholen", T::Bool}}, {},
-               "Nach so vielen Sekunden kommt das Ereignis \"Zeitgeber läuft ab\" (mit Wiederholen immer wieder)."),
-        action("flow.stop_timer", "Zeitgeber stoppen", "Ablauf", LogicFn::StopTimer, {{"name", "Name", T::Text}}, {},
-               "Der Zeitgeber läuft nicht mehr ab."),
+        flow("flow.branch", "Branch##flow", "Flow", K::Branch, {{"condition", "Condition", T::Bool}}, {},
+             "Continues at True or at False."),
+        flow("flow.sequence", "Sequence", "Flow", K::Sequence, {}, {},
+             "Runs Then 1, Then 2 and Then 3 one after the other."),
+        flow("flow.for_each_player", "For every player", "Flow", K::ForEachPlayer, {}, {{"player", "Player", T::Player}},
+             "Runs \"Loop\" once per player, then \"Done\"."),
+        flow("flow.repeat", "Repeat", "Flow", K::Repeat, {{"count", "Count", T::Number, 3}},
+             {{"index", "Index", T::Number}}, "Runs \"Loop\" this many times (the index counts from 1), then \"Done\"."),
+        flow("flow.trigger", "Trigger custom event", "Flow", K::Trigger, {{"name", "Name", T::Text}}, {},
+             "Starts all nodes \"Custom event\" with this name and then continues here."),
+        action("flow.start_timer", "Start timer", "Flow", LogicFn::StartTimer,
+               {{"name", "Name", T::Text}, {"seconds", "Seconds", T::Number, 10}, {"repeat", "Repeat", T::Bool}}, {},
+               "After this many seconds the event \"Timer runs out\" comes (with Repeat again and again)."),
+        action("flow.stop_timer", "Stop timer", "Flow", LogicFn::StopTimer, {{"name", "Name", T::Text}}, {},
+               "The timer no longer runs out."),
 
         // -------------------------------------------------------------------------------------------- Variables
-        flow("variable.get", "Variable", "Variablen", K::GetVariable, {}, {}, "Wert einer Variablen des Spielmodus."),
-        flow("variable.set", "Variable setzen", "Variablen", K::SetVariable, {}, {}, "Gibt der Variablen einen Wert."),
-        flow("variable.change", "Variable ändern", "Variablen", K::ChangeVariable, {}, {},
-             "Zählt einen Betrag zur Variablen dazu (negativ: zieht ab)."),
+        flow("variable.get", "Variable", "Variables", K::GetVariable, {}, {}, "Value of a variable of the game mode."),
+        flow("variable.set", "Set variable", "Variables", K::SetVariable, {}, {}, "Gives the variable a value."),
+        flow("variable.change", "Change variable", "Variables", K::ChangeVariable, {}, {},
+             "Adds an amount to the variable (negative: subtracts)."),
 
         // ----------------------------------------------------------------------------------------------- Match
-        action("match.set_phase", "Phase wechseln", "Partie", LogicFn::SetPhase,
-               {{"phase", "Phase", T::Phase}, {"duration", "Dauer", T::Number, -1}}, {},
-               "Wechselt die Phase. Dauer in Sekunden, -1 = ohne Zeitlimit. Die Bereit-Stimmen beginnen neu."),
-        value("match.phase", "Aktuelle Phase", "Partie", LogicFn::CurrentPhase, {}, {{"phase", "Phase", T::Phase}}, ""),
-        math("match.phase_is", "Phase ist", "Partie", LogicOp::Equal, {{"phase", "Phase", T::Phase}, {"is", "Ist", T::Phase}},
-             {truth}, "Wahr, wenn beide Phasen gleich sind (z. B. Aktuelle Phase und Angriff)."),
-        value("match.seconds_left", "Restzeit der Phase", "Partie", LogicFn::PhaseSecondsLeft, {}, {{"seconds", "Sekunden", T::Number}},
-              "Sekunden bis zum Ende der Phase, -1 = ohne Zeitlimit."),
-        action("match.announce", "Meldung an alle", "Partie", LogicFn::Announce, {{"text", "Text", T::Text}, {"number", "Zahl", T::Number}},
-               {}, "Zeile im Chat aller Spieler. {} im Text wird durch die Zahl ersetzt."),
-        action("match.log", "Ins Serverprotokoll", "Partie", LogicFn::LogLine,
-               {{"text", "Text", T::Text}, {"number", "Zahl", T::Number}}, {}, "Zeile in der Ausgabe des Servers. {} = die Zahl."),
-        value("match.setting_rounds", "Einstellung: Runden", "Partie", LogicFn::SettingRounds, {},
-              {{"rounds", "Runden", T::Number}}, "Rundenzahl aus den Welteinstellungen (5, 10, 15, 20)."),
-        value("match.setting_difficulty", "Einstellung: Schwierigkeit", "Partie", LogicFn::SettingDifficulty, {},
-              {{"factor", "Faktor", T::Number}}, "Faktor aus den Welteinstellungen (0,75 / 1 / 1,3 / 1,6)."),
-        value("match.setting_prepare", "Einstellung: Vorbereitungszeit", "Partie",
-              LogicFn::SettingPrepareSeconds, {}, {{"seconds", "Sekunden", T::Number}}, "Aus den Welteinstellungen (120..300 s)."),
+        action("match.set_phase", "Change phase", "Match", LogicFn::SetPhase,
+               {{"phase", "Phase", T::Phase}, {"duration", "Duration", T::Number, -1}}, {},
+               "Changes the phase. Duration in seconds, -1 = without a time limit. The ready votes start anew."),
+        value("match.phase", "Current phase", "Match", LogicFn::CurrentPhase, {}, {{"phase", "Phase", T::Phase}}, ""),
+        math("match.phase_is", "Phase is", "Match", LogicOp::Equal, {{"phase", "Phase", T::Phase}, {"is", "Is", T::Phase}},
+             {truth}, "True if both phases are the same (e.g. Current phase and attack)."),
+        value("match.seconds_left", "Time left of the phase", "Match", LogicFn::PhaseSecondsLeft, {}, {{"seconds", "Seconds", T::Number}},
+              "Seconds until the end of the phase, -1 = without a time limit."),
+        action("match.announce", "Message to everyone", "Match", LogicFn::Announce, {{"text", "Text", T::Text}, {"number", "Number", T::Number}},
+               {}, "Line in the chat of all players. {} in the text is replaced by the number."),
+        action("match.log", "Into the server log", "Match", LogicFn::LogLine,
+               {{"text", "Text", T::Text}, {"number", "Number", T::Number}}, {}, "Line in the output of the server. {} = the number."),
+        value("match.setting_rounds", "Setting: rounds", "Match", LogicFn::SettingRounds, {},
+              {{"rounds", "Rounds", T::Number}}, "Number of rounds from the world settings (5, 10, 15, 20)."),
+        value("match.setting_difficulty", "Setting: difficulty", "Match", LogicFn::SettingDifficulty, {},
+              {{"factor", "Factor", T::Number}}, "Factor from the world settings (0.75 / 1 / 1.3 / 1.6)."),
+        value("match.setting_prepare", "Setting: preparation time", "Match",
+              LogicFn::SettingPrepareSeconds, {}, {{"seconds", "Seconds", T::Number}}, "From the world settings (120..300 s)."),
 
         // ---------------------------------------------------------------------------------------------- Player
-        value("player.count", "Anzahl Spieler", "Spieler", LogicFn::PlayerCount, {}, {{"count", "Anzahl", T::Number}}, ""),
-        action("player.heal_all", "Alle Spieler heilen", "Spieler", LogicFn::HealAllPlayers,
-               {{"defeated_too", "Auch Besiegte", T::Bool, 1}}, {}, "Volles Leben; mit \"Auch Besiegte\" stehen diese sofort wieder auf."),
-        action("player.all_to_beds", "Alle Spieler zu ihren Betten", "Spieler", LogicFn::AllPlayersToBeds, {}, {},
-               "Stellt alle lebenden Spieler an ihr Bett (ohne Bett an den Nexus)."),
-        action("player.heal", "Spieler heilen", "Spieler", LogicFn::HealPlayer, {{"player", "Spieler", T::Player}}, {}, ""),
-        action("player.give", "Gegenstand geben", "Spieler", LogicFn::GiveItem,
-               {{"player", "Spieler", T::Player}, {"item", "Gegenstand", T::Item, 0, "Gold"}, {"count", "Anzahl", T::Number, 1}}, {}, ""),
-        action("player.give_all", "Allen Gegenstand geben", "Spieler", LogicFn::GiveItemToAll,
-               {{"item", "Gegenstand", T::Item, 0, "Gold"}, {"count", "Anzahl", T::Number, 1}}, {}, ""),
-        value("player.health", "Leben des Spielers", "Spieler", LogicFn::PlayerHealth, {{"player", "Spieler", T::Player}},
-              {{"health", "Leben", T::Number}}, ""),
-        value("player.place", "Ort des Spielers", "Spieler", LogicFn::PlayerPlace, {{"player", "Spieler", T::Player}},
-              {{"place", "Ort", T::Place}}, ""),
+        value("player.count", "Number of players", "Players", LogicFn::PlayerCount, {}, {{"count", "Count", T::Number}}, ""),
+        action("player.heal_all", "Heal all players", "Players", LogicFn::HealAllPlayers,
+               {{"defeated_too", "Defeated too", T::Bool, 1}}, {}, "Full health; with \"Defeated too\" these get up again at once."),
+        action("player.all_to_beds", "All players to their beds", "Players", LogicFn::AllPlayersToBeds, {}, {},
+               "Puts all living players at their bed (without a bed at the nexus)."),
+        action("player.heal", "Heal player", "Players", LogicFn::HealPlayer, {{"player", "Player", T::Player}}, {}, ""),
+        action("player.give", "Give item", "Players", LogicFn::GiveItem,
+               {{"player", "Player", T::Player}, {"item", "Item", T::Item, 0, "Gold"}, {"count", "Count", T::Number, 1}}, {}, ""),
+        action("player.give_all", "Give item to everyone", "Players", LogicFn::GiveItemToAll,
+               {{"item", "Item", T::Item, 0, "Gold"}, {"count", "Count", T::Number, 1}}, {}, ""),
+        value("player.health", "Health of the player", "Players", LogicFn::PlayerHealth, {{"player", "Player", T::Player}},
+              {{"health", "Health", T::Number}}, ""),
+        value("player.place", "Place of the player", "Players", LogicFn::PlayerPlace, {{"player", "Player", T::Player}},
+              {{"place", "Place", T::Place}}, ""),
 
         // ----------------------------------------------------------------------------------------------- Enemies
-        action("enemy.start_wave", "Welle starten", "Gegner", LogicFn::StartWave,
-               {{"template", "Vorlage", T::Template}, {"count", "Anzahl", T::Number, 3}, {"spacing", "Abstand", T::Number, 1.5}, {"health", "Leben", T::Number},
-                {"damage", "Schaden", T::Number}, {"nexus_damage", "Schaden am Nexus", T::Number}, {"speed", "Tempo", T::Number}},
+        action("enemy.start_wave", "Start wave", "Enemies", LogicFn::StartWave,
+               {{"template", "Template", T::Template}, {"count", "Count", T::Number, 3}, {"spacing", "Spacing", T::Number, 1.5}, {"health", "Health", T::Number},
+                {"damage", "Damage", T::Number}, {"nexus_damage", "Damage to the nexus", T::Number}, {"speed", "Speed", T::Number}},
                {},
-               "So viele Gegner ziehen nacheinander (Abstand in s) aus dem Gegnerdorf zum Nexus. Leben, Schaden und "
-               "Tempo: 0 = wie in der Vorlage."),
-        action("enemy.place_village", "Gegnerdorf aufstellen", "Gegner", LogicFn::PlaceVillage,
-               {{"index", "Nummer", T::Number, 1}}, {{"place", "Ort", T::Place}},
-               "Legt das Dorf hinter die Grenze des Spielergebiets; die Richtung folgt aus Welt und Nummer."),
-        action("enemy.spawn", "Gegner erscheinen lassen", "Gegner", LogicFn::SpawnEnemy,
-               {{"template", "Vorlage", T::Template}, {"place", "Ort", T::Place}}, {{"enemy", "Gegner", T::Enemy}},
-               "Ein Gegner mit den Werten seiner Vorlage an diesem Ort."),
-        action("enemy.remove_all", "Alle Gegner entfernen", "Gegner", LogicFn::RemoveAllEnemies, {}, {},
-               "Alle Gegner verschwinden (ohne Belohnung), auch die einer Welle, die noch kommen. Wachen der Karte "
-               "bleiben stehen."),
-        value("enemy.count", "Anzahl Gegner", "Gegner", LogicFn::EnemyCount, {}, {{"count", "Anzahl", T::Number}},
-              "Lebende Gegner und die, die von der Welle noch kommen (ohne die Wachen der Karte)."),
-        value("enemy.guards", "Anzahl Wachen", "Gegner", LogicFn::GuardCount, {}, {{"count", "Anzahl", T::Number}},
-              "Lebende Wachen: Gegner, die die Karte an feste Plätze stellt. Sie zählen nicht zur Welle."),
-        action("enemy.reset_guards", "Wachen neu aufstellen", "Gegner", LogicFn::ResetGuards, {}, {},
-               "Stellt alle Wachen der Karte wieder an ihre Plätze, auch die besiegten (z. B. zu Beginn jeder Runde)."),
-        value("enemy.place", "Ort des Gegners", "Gegner", LogicFn::EnemyPlace, {{"enemy", "Gegner", T::Enemy}}, {{"place", "Ort", T::Place}},
+               "This many enemies march one after the other (spacing in s) from the enemy village to the nexus. Health, "
+               "damage and speed: 0 = as in the template."),
+        action("enemy.place_village", "Place enemy village", "Enemies", LogicFn::PlaceVillage,
+               {{"index", "Index", T::Number, 1}}, {{"place", "Place", T::Place}},
+               "Puts the village behind the border of the player area; the direction follows from world and index."),
+        action("enemy.spawn", "Spawn enemy", "Enemies", LogicFn::SpawnEnemy,
+               {{"template", "Template", T::Template}, {"place", "Place", T::Place}}, {{"enemy", "Enemy", T::Enemy}},
+               "An enemy with the values of its template at this place."),
+        action("enemy.remove_all", "Remove all enemies", "Enemies", LogicFn::RemoveAllEnemies, {}, {},
+               "All enemies disappear (without reward), also those of a wave still to come. Guards of the map "
+               "stay."),
+        value("enemy.count", "Number of enemies", "Enemies", LogicFn::EnemyCount, {}, {{"count", "Count", T::Number}},
+              "Living enemies and those of the wave still to come (without the guards of the map)."),
+        value("enemy.guards", "Number of guards", "Enemies", LogicFn::GuardCount, {}, {{"count", "Count", T::Number}},
+              "Living guards: enemies the map puts at fixed spots. They do not count towards the wave."),
+        action("enemy.reset_guards", "Reset guards", "Enemies", LogicFn::ResetGuards, {}, {},
+               "Puts all guards of the map back at their spots, also the defeated ones (e.g. at the start of every round)."),
+        value("enemy.place", "Place of the enemy", "Enemies", LogicFn::EnemyPlace, {{"enemy", "Enemy", T::Enemy}}, {{"place", "Place", T::Place}},
               ""),
-        action("player.to_start", "Spieler an den Start setzen", "Spieler", LogicFn::SendPlayerToStart,
-               {{"player", "Spieler", T::Player}}, {},
-               "Setzt den Spieler mit vollem Leben an den Startpunkt der Karte (ohne Bett) - auch einen besiegten."),
-        action("player.give_power", "Fähigkeit geben", "Spieler", LogicFn::GivePower,
-               {{"player", "Spieler", T::Player}, {"power", "Fähigkeit", T::Number, 1}, {"seconds", "Sekunden", T::Number}}, {},
-               "Seitenansicht: Fähigkeit 1 = Doppelsprung (ein zweiter Sprung in der Luft). Sekunden 0 = bis sie "
-               "genommen wird."),
-        action("player.take_powers", "Fähigkeiten nehmen", "Spieler", LogicFn::TakePowers,
-               {{"player", "Spieler", T::Player}}, {}, "Der Spieler verliert alle Fähigkeiten."),
-        action("player.hurt", "Spieler Schaden zufügen", "Spieler", LogicFn::HurtPlayer,
-               {{"player", "Spieler", T::Player}, {"damage", "Schaden", T::Number, 10}}, {},
-               "Zieht dem Spieler Leben ab (Rüstung zählt nicht); bei 0 ist er besiegt."),
-        value("template.property", "Eigenschaft der Vorlage", "Gegner", LogicFn::TemplateProperty,
-              {{"template", "Vorlage", T::Template}, {"property", "Eigenschaft", T::Text, 0, "Leben"}}, {{"value", "Wert", T::Number}},
-              "Wert einer Eigenschaft (auch eigener) aus der Vorlage, z. B. Leben oder Gold."),
+        action("player.to_start", "Put player at the start", "Players", LogicFn::SendPlayerToStart,
+               {{"player", "Player", T::Player}}, {},
+               "Puts the player with full health at the start point of the map (without a bed) - also a defeated one."),
+        action("player.give_power", "Give power", "Players", LogicFn::GivePower,
+               {{"player", "Player", T::Player}, {"power", "Power", T::Number, 1}, {"seconds", "Seconds", T::Number}}, {},
+               "Side view: power 1 = double jump (a second jump in the air). Seconds 0 = until it "
+               "is taken."),
+        action("player.take_powers", "Take powers", "Players", LogicFn::TakePowers,
+               {{"player", "Player", T::Player}}, {}, "The player loses all powers."),
+        action("player.hurt", "Hurt player", "Players", LogicFn::HurtPlayer,
+               {{"player", "Player", T::Player}, {"damage", "Damage", T::Number, 10}}, {},
+               "Takes health from the player (armor does not count); at 0 they are defeated."),
+        value("template.property", "Property of the template", "Enemies", LogicFn::TemplateProperty,
+              {{"template", "Template", T::Template}, {"property", "Property", T::Text, 0, "health"}}, {{"value", "Value", T::Number}},
+              "Value of a property (also a custom one) from the template, e.g. health or Gold."),
 
         // ------------------------------------------------------------------------------------------------ Nexus
-        value("nexus.health", "Leben des Nexus", "Nexus", LogicFn::NexusHealth, {}, {{"health", "Leben", T::Number}}, ""),
-        action("nexus.set_health", "Leben des Nexus setzen", "Nexus", LogicFn::SetNexusHealth,
-               {{"health", "Leben", T::Number, 100}}, {}, "0..100."),
-        action("nexus.movable", "Nexus versetzbar", "Nexus", LogicFn::SetNexusMovable, {{"allowed", "Erlaubt", T::Bool, 1}}, {},
-               "Ob die Spieler den Nexus (einmal je Partie) versetzen dürfen."),
-        value("nexus.place", "Ort des Nexus", "Nexus", LogicFn::NexusPlace, {}, {{"place", "Ort", T::Place}}, ""),
+        value("nexus.health", "Health of the nexus", "Nexus", LogicFn::NexusHealth, {}, {{"health", "Health", T::Number}}, ""),
+        action("nexus.set_health", "Set health of the nexus", "Nexus", LogicFn::SetNexusHealth,
+               {{"health", "Health", T::Number, 100}}, {}, "0..100."),
+        action("nexus.movable", "Nexus movable", "Nexus", LogicFn::SetNexusMovable, {{"allowed", "Allowed", T::Bool, 1}}, {},
+               "Whether the players may move the nexus (once per match)."),
+        value("nexus.place", "Place of the nexus", "Nexus", LogicFn::NexusPlace, {}, {{"place", "Place", T::Place}}, ""),
 
         // ---------------------------------------------------------------------------------------------- Math
-        math("math.add", "A + B", "Rechnen", LogicOp::Add, {a, b}, {result}, ""),
-        math("math.sub", "A - B", "Rechnen", LogicOp::Sub, {a, b}, {result}, ""),
-        math("math.mul", "A x B", "Rechnen", LogicOp::Mul, {a, {"b", "B", T::Number, 1}}, {result}, ""),
-        math("math.div", "A / B", "Rechnen", LogicOp::Div, {a, {"b", "B", T::Number, 1}}, {result},
-             "Geteilt durch 0 ergibt 0."),
-        math("math.pow", "A hoch B", "Rechnen", LogicOp::Pow, {a, {"b", "B", T::Number, 2}}, {result}, ""),
-        math("math.min", "Kleinere von A und B", "Rechnen", LogicOp::Min, {a, b}, {result}, ""),
-        math("math.max", "Größere von A und B", "Rechnen", LogicOp::Max, {a, b}, {result}, ""),
-        math("math.round", "Runden", "Rechnen", LogicOp::Round, {{"number", "Zahl", T::Number}}, {result}, "Auf die nächste ganze Zahl."),
-        math("math.floor", "Abrunden", "Rechnen", LogicOp::Floor, {{"number", "Zahl", T::Number}}, {result}, ""),
-        math("math.ceil", "Aufrunden", "Rechnen", LogicOp::Ceil, {{"number", "Zahl", T::Number}}, {result}, ""),
-        math("math.clamp", "Begrenzen", "Rechnen", LogicOp::Clamp,
-             {{"number", "Zahl", T::Number}, {"from", "Von", T::Number}, {"to", "Bis", T::Number, 1}}, {result}, "Hält die Zahl zwischen Von und Bis."),
-        value("math.random", "Zufallszahl", "Rechnen", LogicFn::Random, {{"from", "Von", T::Number}, {"to", "Bis", T::Number, 1}},
-              {result}, "Jedes Mal eine andere Zahl zwischen Von und Bis."),
-        math("math.select", "Wähle", "Rechnen", LogicOp::Select,
-             {{"condition", "Bedingung", T::Bool}, {"if_true", "Wenn wahr", T::Number, 1}, {"otherwise", "Sonst", T::Number}}, {result}, ""),
+        math("math.add", "A + B", "Math", LogicOp::Add, {a, b}, {result}, ""),
+        math("math.sub", "A - B", "Math", LogicOp::Sub, {a, b}, {result}, ""),
+        math("math.mul", "A x B", "Math", LogicOp::Mul, {a, {"b", "B", T::Number, 1}}, {result}, ""),
+        math("math.div", "A / B", "Math", LogicOp::Div, {a, {"b", "B", T::Number, 1}}, {result},
+             "Divided by 0 gives 0."),
+        math("math.pow", "A to the power of B", "Math", LogicOp::Pow, {a, {"b", "B", T::Number, 2}}, {result}, ""),
+        math("math.min", "Smaller of A and B", "Math", LogicOp::Min, {a, b}, {result}, ""),
+        math("math.max", "Larger of A and B", "Math", LogicOp::Max, {a, b}, {result}, ""),
+        math("math.round", "Round", "Math", LogicOp::Round, {{"number", "Number", T::Number}}, {result}, "To the nearest whole number."),
+        math("math.floor", "Round down", "Math", LogicOp::Floor, {{"number", "Number", T::Number}}, {result}, ""),
+        math("math.ceil", "Round up", "Math", LogicOp::Ceil, {{"number", "Number", T::Number}}, {result}, ""),
+        math("math.clamp", "Clamp", "Math", LogicOp::Clamp,
+             {{"number", "Number", T::Number}, {"from", "From", T::Number}, {"to", "To", T::Number, 1}}, {result}, "Keeps the number between From and To."),
+        value("math.random", "Random number", "Math", LogicFn::Random, {{"from", "From", T::Number}, {"to", "To", T::Number, 1}},
+              {result}, "A different number between From and To every time."),
+        math("math.select", "Select", "Math", LogicOp::Select,
+             {{"condition", "Condition", T::Bool}, {"if_true", "If true", T::Number, 1}, {"otherwise", "Otherwise", T::Number}}, {result}, ""),
 
         // -------------------------------------------------------------------------------------------- Comparison
-        math("compare.greater", "A > B", "Vergleich", LogicOp::Greater, {a, b}, {truth}, ""),
-        math("compare.less", "A < B", "Vergleich", LogicOp::Less, {a, b}, {truth}, ""),
-        math("compare.greater_equal", "A >= B", "Vergleich", LogicOp::GreaterEqual, {a, b}, {truth}, ""),
-        math("compare.less_equal", "A <= B", "Vergleich", LogicOp::LessEqual, {a, b}, {truth}, ""),
-        math("compare.equal", "A = B", "Vergleich", LogicOp::Equal, {a, b}, {truth}, ""),
-        math("compare.not_equal", "A ungleich B", "Vergleich", LogicOp::NotEqual, {a, b}, {truth}, ""),
-        math("compare.and", "Und", "Vergleich", LogicOp::And, {{"a", "A", T::Bool}, {"b", "B", T::Bool}}, {truth}, ""),
-        math("compare.or", "Oder", "Vergleich", LogicOp::Or, {{"a", "A", T::Bool}, {"b", "B", T::Bool}}, {truth}, ""),
-        math("compare.not", "Nicht", "Vergleich", LogicOp::Not, {{"a", "A", T::Bool}}, {truth}, ""),
+        math("compare.greater", "A > B", "Comparison", LogicOp::Greater, {a, b}, {truth}, ""),
+        math("compare.less", "A < B", "Comparison", LogicOp::Less, {a, b}, {truth}, ""),
+        math("compare.greater_equal", "A >= B", "Comparison", LogicOp::GreaterEqual, {a, b}, {truth}, ""),
+        math("compare.less_equal", "A <= B", "Comparison", LogicOp::LessEqual, {a, b}, {truth}, ""),
+        math("compare.equal", "A = B", "Comparison", LogicOp::Equal, {a, b}, {truth}, ""),
+        math("compare.not_equal", "A not equal to B", "Comparison", LogicOp::NotEqual, {a, b}, {truth}, ""),
+        math("compare.and", "And", "Comparison", LogicOp::And, {{"a", "A", T::Bool}, {"b", "B", T::Bool}}, {truth}, ""),
+        math("compare.or", "Or", "Comparison", LogicOp::Or, {{"a", "A", T::Bool}, {"b", "B", T::Bool}}, {truth}, ""),
+        math("compare.not", "Not", "Comparison", LogicOp::Not, {{"a", "A", T::Bool}}, {truth}, ""),
 
         // ------------------------------------------------------------------------------------------------- Places
-        math("place.distance", "Abstand", "Orte", LogicOp::Distance, {{"a", "A", T::Place}, {"b", "B", T::Place}},
-             {{"meters", "Meter", T::Number}}, ""),
-        math("place.offset", "Ort versetzen", "Orte", LogicOp::Offset,
-             {{"place", "Ort", T::Place}, {"direction", "Richtung", T::Number}, {"distance", "Entfernung", T::Number, 5}}, {{"place", "Ort", T::Place}},
-             "Richtung in Grad: 0 = Norden, 90 = Osten."),
-        math("place.from_xz", "Ort aus x und z", "Orte", LogicOp::MakePlace, {{"x", "x", T::Number}, {"z", "z", T::Number}},
-             {{"place", "Ort", T::Place}}, "Fester Ort auf der Karte (m)."),
-        math("place.x", "x eines Orts", "Orte", LogicOp::PlaceX, {{"place", "Ort", T::Place}}, {{"x", "x", T::Number}}, ""),
-        math("place.z", "z eines Orts", "Orte", LogicOp::PlaceZ, {{"place", "Ort", T::Place}}, {{"z", "z", T::Number}}, ""),
+        math("place.distance", "Distance", "Places", LogicOp::Distance, {{"a", "A", T::Place}, {"b", "B", T::Place}},
+             {{"meters", "Meters", T::Number}}, ""),
+        math("place.offset", "Offset place", "Places", LogicOp::Offset,
+             {{"place", "Place", T::Place}, {"direction", "Direction", T::Number}, {"distance", "Distance##length", T::Number, 5}}, {{"place", "Place", T::Place}},
+             "Direction in degrees: 0 = north, 90 = east."),
+        math("place.from_xz", "Place from x and z", "Places", LogicOp::MakePlace, {{"x", "x", T::Number}, {"z", "z", T::Number}},
+             {{"place", "Place", T::Place}}, "Fixed place on the map (m)."),
+        math("place.x", "x of a place", "Places", LogicOp::PlaceX, {{"place", "Place", T::Place}}, {{"x", "x", T::Number}}, ""),
+        math("place.z", "z of a place", "Places", LogicOp::PlaceZ, {{"place", "Place", T::Place}}, {{"z", "z", T::Number}}, ""),
     };
 }
+// lang-table-end
 } // namespace
 
 std::span<const NodeDef> nodeCatalog() {

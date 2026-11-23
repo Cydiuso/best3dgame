@@ -160,6 +160,8 @@ int runGame(const std::vector<std::string>& args) {
             options.uiScript = arg(++i);
         } else if (strcmp(a, "--page") == 0) {
             options.menuPage = arg(++i);
+        } else if (strcmp(a, "--lang") == 0) {
+            options.language = arg(++i);
         } else if (strcmp(a, "--pos") == 0) {
             options.hasSpawn = true;
             options.spawnX = (float)atof(arg(++i));

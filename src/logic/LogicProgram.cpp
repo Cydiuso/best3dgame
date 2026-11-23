@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "core/Log.h"
+#include "core/Text.h"
 
 const LogicProgram::Variable* LogicProgram::variable(std::string_view name) const {
     for (const Variable& v : variables)
@@ -37,7 +38,7 @@ public:
         if (!errors_.empty()) return {};
         emitAll();
         if (!errors_.empty() || p_.registers.size() > 0xFFFF) {
-            if (errors_.empty()) errors_.push_back({0, "Der Graph ist zu groß (mehr als 65535 Werte)"});
+            if (errors_.empty()) errors_.push_back({0, trKey("The graph is too large (more than 65535 values)")});
             return {};
         }
         p_.nodeCount = (int)infos_.size();
@@ -79,8 +80,8 @@ private:
     // Variables occupy the first registers (LogicVm recognizes from this that a variable was set)
     void allocateVariables() {
         for (const LogicVariable& v : g_.variables) {
-            if (v.name.empty()) errors_.push_back({0, "Eine Variable hat keinen Namen"});
-            if (p_.variable(v.name)) errors_.push_back({0, std::format("Die Variable \"{}\" gibt es doppelt", v.name)});
+            if (v.name.empty()) errors_.push_back({0, trKey("A variable has no name")});
+            if (p_.variable(v.name)) errors_.push_back({0, packText("The variable \"{}\" exists twice", v.name)});
             p_.variables.push_back({v.name, v.type, newRegister(v.value), v.saved, v.show});
         }
     }
@@ -92,7 +93,7 @@ private:
             info.node = &node;
             info.def = findNodeDef(node.type);
             if (!info.def) {
-                errors_.push_back({node.id, std::format("Unbekannte Knotenart \"{}\"", node.type)});
+                errors_.push_back({node.id, packText("Unknown node kind \"{}\"", node.type)});
                 continue;
             }
             info.in = g_.inputs(node);
@@ -105,9 +106,9 @@ private:
                                       kind == NodeKind::ChangeVariable;
             const LogicProgram::Variable* var = usesVariable ? p_.variable(node.param) : nullptr;
             if (usesVariable && !var) {
-                error(info, node.param.empty() ? "Keine Variable gewählt" : std::format("Die Variable \"{}\" gibt es nicht", node.param));
+                error(info, node.param.empty() ? trKey("No variable chosen") : packText("The variable \"{}\" does not exist", node.param));
             } else if (kind == NodeKind::ChangeVariable && var->type != PinType::Number) {
-                error(info, std::format("\"{}\" ist keine Zahl", node.param));
+                error(info, packText("\"{}\" is not a number", node.param));
             }
             if (kind == NodeKind::GetVariable) { // reads the variable's register directly, without any code
                 info.outReg.push_back(var ? var->reg : 0);
@@ -134,8 +135,8 @@ private:
             }
             if (l.fromPin >= a.out.size() || l.toPin >= b.in.size()) continue;
             if (a.out[l.fromPin].type != b.in[l.toPin].type) { // e.g. type of a variable changed afterwards
-                error(b, std::format("\"{}\": {} passt nicht an {}", b.in[l.toPin].name, pinTypeName(a.out[l.fromPin].type),
-                                     pinTypeName(b.in[l.toPin].type)));
+                error(b, packText("\"{}\": {} does not fit {}", TrArg{b.in[l.toPin].name},
+                                  TrArg{pinTypeName(a.out[l.fromPin].type)}, TrArg{pinTypeName(b.in[l.toPin].type)}));
                 continue;
             }
             b.inFrom[l.toPin] = from->second;
@@ -153,7 +154,7 @@ private:
                 const PinValue value = i < info.node->values.size() ? info.node->values[i] : PinValue{pin.value, pin.text};
                 double number = value.number;
                 if (pinNeedsLink(pin.type)) {
-                    error(info, std::format("\"{}\" ist nicht verbunden", pin.name));
+                    error(info, packText("\"{}\" is not connected", TrArg{pin.name}));
                     continue;
                 }
                 if (pinIsNamed(pin.type) && value.text.empty() && filter) {
@@ -165,8 +166,8 @@ private:
                     const auto it = std::find(names.begin(), names.end(), value.text);
                     if (it == names.end()) {
                         error(info, value.text.empty()
-                                        ? std::format("\"{}\": keine {} gewählt", pin.name, pinTypeName(pin.type))
-                                        : std::format("Die {} \"{}\" gibt es nicht", pinTypeName(pin.type), value.text));
+                                        ? packText("\"{}\": no {} chosen", TrArg{pin.name}, TrArg{pinTypeName(pin.type)})
+                                        : packText("The {} \"{}\" does not exist", TrArg{pinTypeName(pin.type)}, value.text));
                         continue;
                     }
                     number = (double)(it - names.begin());
@@ -174,7 +175,7 @@ private:
                     const auto it = std::find_if(ctx_.items.begin(), ctx_.items.end(),
                                                  [&](const auto& item) { return item.first == value.text; });
                     if (it == ctx_.items.end()) {
-                        error(info, std::format("Den Gegenstand \"{}\" gibt es nicht", value.text));
+                        error(info, packText("The item \"{}\" does not exist", value.text));
                         continue;
                     }
                     number = it->second;
@@ -190,7 +191,7 @@ private:
         Info& info = infos_[(size_t)index];
         if (info.def->kind != NodeKind::Pure) return Fold::Dynamic;
         if (info.fold == Fold::Visiting) {
-            error(info, "Die Rechenknoten bilden einen Kreis");
+            error(info, trKey("The math nodes form a cycle"));
             return info.fold = Fold::Dynamic;
         }
         if (info.fold != Fold::Unknown) return info.fold;
@@ -237,7 +238,7 @@ private:
         int outputs = 0;
         for (const PinDef& pin : info.out) outputs += pinSlots(pin.type);
         if (ops.size() > (size_t)kMaxNativeInputs || outputs > kMaxNativeOutputs) {
-            errors_.push_back({info.node->id, "Der Knoten hat zu viele Anschlüsse"});
+            errors_.push_back({info.node->id, trKey("The node has too many pins")});
             return;
         }
         ops.insert(ops.begin(), (uint32_t)fn | (uint32_t)outputs << 16);
@@ -340,7 +341,7 @@ private:
                 found = true;
                 emitTo(LogicOp::Call, {}, (int)i);
             }
-            if (!found) error(info, std::format("Es gibt kein eigenes Ereignis \"{}\"", name));
+            if (!found) error(info, packText("There is no custom event \"{}\"", name));
             proceed(next[0]);
             break;
         }
@@ -353,7 +354,7 @@ private:
         for (size_t i = 0; i < infos_.size(); ++i) {
             const Info info = infos_[i]; // copy of the small details; emitExec only changes label of other nodes
             if (info.def->kind == NodeKind::CustomEvent && (info.node->values.empty() || info.node->values[0].text.empty()))
-                error(info, "Das eigene Ereignis hat keinen Namen");
+                error(info, trKey("The custom event has no name"));
             if (info.def->kind != NodeKind::Event) continue;
             LogicProgram::Entry entry{.event = (uint8_t)info.def->code, .pc = (uint32_t)p_.code.size()};
             for (const PinDef& pin : info.out) entry.argCount = (uint8_t)(entry.argCount + pinSlots(pin.type));

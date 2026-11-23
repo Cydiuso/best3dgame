@@ -2,8 +2,9 @@
 
 Own engine in C++20 + Vulkan 1.3, game and dedicated server, Windows and Linux.
 Source code, comments, logs, file formats, command line, server API, documentation and commit messages are
-**in English**. The user interface (everything the player sees: menus, HUD, chat messages of the game) is German for
-now – the game becomes multilingual later. For users see [README.md](README.md).
+**in English**. The user interface (everything the player sees: menus, HUD, chat messages of the game, editor) is
+multilingual: the English text stands in the source and is the key, every further language is one file
+(assets/lang, so far German; core/Text.h). For users see [README.md](README.md).
 
 ## Project rules (always follow)
 
@@ -20,7 +21,7 @@ now – the game becomes multilingual later. For users see [README.md](README.md
    physics of felled trunks, world/LogPhysics).
 3. **Understandable for humans.** Clear names, short functions, comments explain the *why* and units
    (m, s, radians). No trick code without explanation. Follow the style of the existing files. Everything in the
-   source is English; texts the player sees stay German (until the game is multilingual).
+   source is English, also the texts the player sees – they go through `tr()` (rule 9).
 4. **Performance must always be good.** Goal: well below 16 ms per frame also on mid-range GPUs,
    server tick (60 Hz) without spikes, packets ≤ `kMaxPacketSize` (1400 B).
    **Warn** before building in something that can noticeably cost performance (e.g. geometry built anew per frame,
@@ -34,13 +35,22 @@ now – the game becomes multilingual later. For users see [README.md](README.md
    (palette roughly like Valheim: golden lights, blue-green shadows, blue haze in the distance, violet evenings,
    deep blue nights – via the color grading per time of day, ColorGrading).
 7. **The interface is scalable.** All UI dimensions in units of `uiScale()` (continuous: window height / 720 times
-   the setting "Oberflächengröße" 50–130 %, never larger than the layout fits into the window – 960 x 540 units). Check
-   new pages at 50 % and 130 % (`--ui "next Oberflächengröße; ..."`), nothing may run over panels; no fixed pixel
-   sizes, no assumption of integer scales.
+   the setting "Interface size" 50–130 %, never larger than the layout fits into the window – 960 x 540 units). Check
+   new pages at 50 % and 130 % (`--ui "next Interface size; ..."`), nothing may run over panels; no fixed pixel
+   sizes, no assumption of integer scales. Texts differ in length per language: check both (`--lang de`), size
+   buttons by their label where it matters.
 8. **Server API for everything.** What the server can do (game mechanic, debug function, setting) and what it knows
    (health, resources, time of day, enemies, match ...) gets a command or a query in the server API where possible
    (table `Server::adminCommands` in src/server/ServerChat.cpp, with arguments and description). That way the AI in
    the chat (tools/mcp, tool `server_command`) and later a mod can use it.
+
+9. **Every displayed text is translatable.** Write it in English and pass it through `tr("...")` / `trf("... {}", x)`
+   / `trn(one, many, count)` (core/Text.h); in tables mark it with `trKey("...")` and translate where it is shown
+   (`tr(def.name)`). Add the German text to assets/lang/de.txt (`"English" = "Deutsch"`) and run
+   `python tools/lang.py` – it must report 0 missing. Only the client translates: the server and shared code hand
+   texts for the players on as English packed text (`packText`, shown with `trText`, logged with `plainText`). Never
+   build a sentence from translated fragments by `+` – one pattern with placeholders, so a language can reorder it.
+   Only Latin-1 characters (the font has no others).
 
 ## Building and testing
 
@@ -71,7 +81,7 @@ $B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 
 # --reflections 0|1|2 (water reflection off/simple/high), --cloud-quality 0|1|2 (clouds low/medium/high),
 # --shafts 0|1|2 (light shafts off/simple/high; in the morning --time 8 look against the sun)
 # Post-processing: --bloom 0|1, --ssao 0|1 (ambient occlusion), --grading 0|1 (color grading/LUT); look at them one by
-# one with --post-view 1 (only occlusion) or 2 (only bloom), also debug panel "Bild". Bloom at night at test torches:
+# one with --post-view 1 (only occlusion) or 2 (only bloom), also debug panel "Image". Bloom at night at test torches:
 $B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -5 --lights 16 --screenshot /tmp/b.bmp
 # Editing color tables: --grading-export FOLDER writes the built-in ones per mood as strips (1024x32:
 # grading.bmp = day, grading-golden-hour.bmp, grading-night.bmp); tune them in an image editor together with a game
@@ -121,14 +131,14 @@ $B/best3dgame --frames 3000 --attack --run-npcs   # fight against the NPC
 # pond center (4, -32), radius ~13 m. --cam X Y Z YAW PITCH shows the picture of a free camera (m, degrees;
 # ground there at y ~ -1.5) – e.g. water reflection with an oak crown in the foreground:
 $B/best3dgame --testworld --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/pond.bmp
-# View models one by one (model viewer, also in the main menu under "Modelle"): figure per race with animation, tree
+# View models one by one (model viewer, also in the main menu under "Models"): figure per race with animation, tree
 # species (a free-standing real tree of the world), camp banner or bed (--viewer bed) – check new models there
 $B/best3dgame --frames 40 --novsync --time 14 --viewer mossling --anim strike --screenshot /tmp/model.bmp
 # only the model in front of white (--studio), view angle --view YAW PITCH (0 0 = from the front), --zoom < 1 closer (face)
 $B/best3dgame --frames 20 --novsync --time 13 --viewer sprout --studio --view 15 -2 --zoom 0.22 --screenshot /tmp/g.bmp
 # Examining water: --water-view 1|2|3|4 shows on the pond only Fresnel (gray), normals (color), only the reflection
 # or where it comes from (green SSR or planar, red probe/sky)
-# (also debug panel "Wasser"), e.g. --pos 4 -20.3 --view 0 -8 --water-view 1
+# (also debug panel "Water"), e.g. --pos 4 -20.3 --view 0 -8 --water-view 1
 # Looking at the ground without grass (ground textures): --no-grass, e.g. forest floor and meadow at the camp
 $B/best3dgame --frames 60 --novsync --stop-npcs --time 15 --pos -16 37 --view 0 -25 --no-grass --screenshot /tmp/ground.bmp
 # Atmosphere: the output at the end counts the particles per kind ("Ambience: fog ..., leaves ..."); --no-ambience
@@ -142,8 +152,8 @@ $B/best3dgame --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --a
 # Worlds (single player and hosting): test runs always with XDG_DATA_HOME into a test folder, otherwise test worlds end
 # up with the real ones. Test runs have a new player key per run – to continue playing give --key 32HEX.
 # Pages: --page singleplayer | new-world; --world NAME plays a world alone (creates it with --seed if new)
-XDG_DATA_HOME=/tmp/b3d $B/best3dgame --frames 400 --menu --ui "click Einzelspieler; click Neue Welt ...; click Name; \
-  type Bergsee; next Berge; next Wasser; click Erstellen und spielen"
+XDG_DATA_HOME=/tmp/b3d $B/best3dgame --frames 400 --menu --ui "click Singleplayer; click New world ...; click Name; \
+  type Bergsee; next Mountains; next Lakes; click Create and play"
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --frames 60 --world Bergsee --key 0123456789abcdef0123456789abcdef
 # Waters: the output when loading names every lake and river with its position ("Lake at (454, -614), radius 214 m
 # ...") – use it to set --cam/--pos deliberately. Any world without a save state: --world-code CODE (at the top left in
@@ -161,7 +171,8 @@ parent ID PARENT; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select 
 panel left|right|bottom SIZE; save; play" edits it (play = F5: starts the game as a separate window, output in
 editor/play.log – end it afterwards; if the scene is the map of the loaded project, as a match with its play style,
 otherwise as a scene alone; when opening a scene the editor loads the project whose map it is) (3 frames per step);
-the output lists the scene tree at the end. `category` takes the tab name as displayed (e.g. "Vorlagen").
+the output lists the scene tree at the end. `category` takes the tab name in English (e.g. "Templates", "Jump and
+run") or as displayed in the chosen language.
 ```sh
 XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --new custom --frames 90 --novsync --cam 0 22 45 0 -20 \
   --script "sculpt raise 0 -10 25 6; place tree.oak -8 -4; place light.torch 2 16; save" --screenshot /tmp/e.bmp
@@ -174,7 +185,7 @@ it or begins a copy of the example under this name). Script steps: `workspace sc
 `value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in mode.txt; pins by their key,
 e.g. `template`, `b`, `out`), `delete-node NO`, `select-node NO`, `view X Y LEVEL`, `template NAME` (create or select),
 `property TEMPLATE KEY VALUE` (keys of the base type: health, damage, nexus_damage, speed, swing_pause, reach,
-attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; the displayed German
+attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`), `map SCENE` (map of the project, `-` = valley from
 seed), `play side|standard`, `rule KEY VALUE`, `save-project`. The output names nodes, bytecode, rules, errors and all
 templates at the end. A script needs 3 frames per step (choose --frames generously, otherwise the saving is missing).
@@ -202,7 +213,7 @@ $B/best3dgame --world /tmp/w --defense --project Probe --debug-defense 1,6 --fra
 ```
 
 Guards (enemies of a template placed on the map): `place enemy X Z TEMPLATE` (load or create the project before with
-`project NAME`; `category Vorlagen` shows the cards of the templates in the asset browser), scene as the map of the
+`project NAME`; `category Templates` shows the cards of the templates in the asset browser), scene as the map of the
 project. The server names "Defense: N guards placed from the map (M defeated)", the output of the game at the end every
 guard with health and spot ("0 enemies left": they do not count towards the wave). Combat: stand next to the guard and
 `--attack`; defeated ones stand in defense.txt (`guardsDefeated=`). Server API: `guards` (list), `guards reset`,
@@ -210,7 +221,7 @@ guard with health and spot ("0 enemies left": they do not count towards the wave
 ```sh
 $B/best3dgame_editor --new custom --frames 400 --novsync --cam 0 18 34 0 -24 --script 'project Wacht; template Brocken; \
   property Brocken health 120; place model.nexus 0 0; place spawn 4 4; place village 90 0; place enemy 14 -6 Brocken; \
-  category Vorlagen; select 4; save; workspace logic; map Testkarte; save-project; workspace scene' --screenshot /tmp/w.bmp
+  category Templates; select 4; save; workspace logic; map Testkarte; save-project; workspace scene' --screenshot /tmp/w.bmp
 $B/best3dgame --world /tmp/w --defense --project Wacht --frames 5000 --novsync --pos 9 -5 --view 100 0 --attack \
   --screenshot /tmp/k.bmp   # "... defeated a Brocken"; without --attack and further away the guard stays put
 ```
@@ -221,17 +232,17 @@ scene is embedded). `--bot` runs to the right there and jumps over gaps, steps a
 over the high wall): if it reaches the goal, the level is playable. The server computes in real time – therefore check
 movement online with `--realtime` (real time per frame also with --screenshot, without --novsync), otherwise the
 client runs away from the server and the prediction gets corrected. The output names "Side view: figure at x ...,
-height ..., powers, picked up", the server "... jumped on a Wurzelwicht", "Chat: ... Ziel erreicht!".
+height ..., powers, picked up", the server "... jumped on a Wurzelwicht", "Chat: ... Ziel erreicht!" (text of the example project).
 Check falling off: `B3DAI 1 teleport 0 -53 0` (into the pit) puts the figure back at the start via the rule.
 Figure choice (when entering, C changes it): test runs skip it and take `--figure human|elf|orc|mossling|sprout`
 (or --race); with `--ui` it stays open (`--ui "wait 4; key left"` shows the sprout chosen, `key up` confirms).
 The output names "Figure chosen: ...", the server "... now plays as ...".
-Own level in the editor: tab "Sprunglauf" (grass block, stone block, jump spring; `place block.grass X Z` stacks in the
+Own level in the editor: tab "Jump and run" (grass block, stone block, jump spring; `place block.grass X Z` stacks in the
 column, everything else lands on the top block), project with `play side` and `rule KEY VALUE`.
 ```sh
 $B/best3dgame --world /tmp/j --defense --project Sprunglauf --bot --realtime --frames 1700 --screenshot /tmp/j.bmp
 $B/best3dgame_editor --project Sprunglauf --scene Sprunglauf --frames 200 --novsync --cam -60 12 34 0 -8 \
-  --script 'category Sprunglauf' --screenshot /tmp/e.bmp
+  --script 'category Jump and run' --screenshot /tmp/e.bmp
 $B/best3dgame_editor --new custom --frames 300 --novsync --script 'project MeinLauf; play side; place block.grass \
   -1 0; place block.grass 1 0; place block.grass 3 0; place spawn -1 0; place enemy 3 0 Waldwesen; place model.nexus \
   1 0; save; workspace logic; map Testkarte; save-project'
@@ -276,7 +287,7 @@ XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   #
   not try random or guessed positions in the random forest. Build the needed scene in the test world (`--testworld`,
   table `placeTestTrees` in src/world/Trees.cpp, extend it if needed) and look there deliberately with
   `--cam X Y Z YAW PITCH`. Compare before/after with the same commands.
-  Looking at collision: `--collision` (debug panel "Kollision zeigen") draws trunks (cylinders at the main trunk of
+  Looking at collision: `--collision` (debug panel "Show collision") draws trunks (cylinders at the main trunk of
   the model, treeTrunkShapes), lying trunks, building pieces and figures glowing into the scene.
   In the game: **F2** debug panel on the right (time of day, moon, clouds, NPC, camera, floating – put new debug tools
   there), **F4** floating/noclip (WASD, Space/Q up/down, Shift fast; the figure itself flies, also online – kButtonFly
@@ -291,17 +302,27 @@ XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   #
   pixel.
 - End the server with SIGINT/SIGTERM, not with `pkill -f` (it hits the own shell otherwise).
 - Operating menus by script (`--ui`): steps separated by `;`, one every 6 frames – `click`, `next`, `prev`
-  (arrows of a choice row) with the label as displayed (German), `type TEXT`, `clear`, `key left|right|up|down|enter|
+  (arrows of a choice row) with the label as displayed (test runs are English, see below), `type TEXT`, `clear`, `key left|right|up|down|enter|
   esc|tab`, `wait N`. At the end all widgets with their value stand in the log (`UI: label = value`), settings are not
   saved in test runs:
-  `$B/best3dgame --frames 80 --menu --page options --ui "prev Wolken; click Anzeige; click Max. FPS; type 90"`
+  `$B/best3dgame --frames 80 --menu --page options --ui "prev Clouds; click Display; click Max. FPS; type 90"`
+- Language: test runs of game and editor are English unless `--lang CODE` is given (`--lang de`), so labels in `--ui`
+  scripts and outputs are the same on every machine. With another language the output lists at the end the texts
+  that were asked for and have no translation ("Language "de": N texts without translation"). All texts against all
+  language files: `python tools/lang.py` (missing, unused, wrong placeholders); `python tools/lang.py new fr` begins a
+  language, `add fr` appends new texts to it. In the game: options "Display" -> "Language"; in the editor the button
+  with the language code in the title bar.
 - A real keyboard, the mouse in the game (controls) and window behavior cannot be checked in test mode – ask the user
   after changes to them.
 
 ## Architecture
 
 ```text
-src/core/      Log (logInfo/fatal with std::format), CommandLine (UTF-8 arguments), System (time, paths, user)
+src/core/      Log (logInfo/fatal with std::format), CommandLine (UTF-8 arguments), System (time, paths, user,
+               language of the system), Text (languages: tr/trf/trn look up the English text in the table of the
+               chosen language – assets/lang/CODE.txt, German embedded, further files in lang/ next to the program;
+               trKey marks texts in tables; packText/trText/plainText for texts that cross the server or shared
+               code; chooseStartLanguage: --lang, test runs English, saved, system. Only the client calls tr())
 src/math/      Math.h (Vec3, Mat4, ...), Noise.h, Random.h – deterministic, the same on client and server
 src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSdl.cpp = SDL3 (Linux)
                Own title bar (create ownTitleBar, editor): window without the system's frame, the program draws the
@@ -389,7 +410,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                size (also body radius and height), width, antlers, colors (PropertyKind::Color, file "#RRGGBB") and
                model (PropertyKind::Model: text, .glb in the folder models of the project) -> MonsterStyle in
                MonsterDef, rules/Defense.h; properties of the base type are stored by their key, PropertyDef::key,
-               and displayed with their German name), a game mode (GameMode: phases with kind = DefensePhase,
+               and displayed with their translated name), a game mode (GameMode: phases with kind = DefensePhase,
                variables, rules as a graph) and the map (Project::map = name of a scene, scene/Scene.h; empty = valley
                from the seed and settings of the world). LogicNodes: catalog of the nodes (events, flow, variables,
                match, players, enemies, nexus, math, comparison, places) – large finished building blocks as in
@@ -408,7 +429,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                (cmake/EmbedText.cmake) and applies as long as no project of the same name lies in the user's folder;
                likewise the second example "Sprunglauf" (assets/projects/sprunglauf: jump and run in side view,
                Project::play = play style, rules/SideScroller.h; goes to the clients as ContentPack::rules).
-               World -> project: world.txt "project" (WorldStore::project, --project, "Neue Welt" – if the project
+               World -> project: world.txt "project" (WorldStore::project, --project, "New world" – if the project
                brings a map, the page shows only weather and time instead of the landscape). Clients do not need the
                files: everyone loads templates and map from the server when connecting (net/Content,
                Game::monsterDefs_); the rules stay on the server. Open: HUD from the project, base types for
@@ -427,10 +448,10 @@ src/rules/     SideScroller (play style "side view": jump and run as in 2D games
                deviate). Server (ServerDefense.cpp updateSideGame/updateSideMonster): enemies patrol (turn around at
                edges and walls), from above you defeat them and bounce off, otherwise they hit on contact; pickups
                (Scene::pickups, DefenseState::pickupsTaken, come back after kPickupSeconds); the nexus is the goal.
-               What follows from it is up to the graph: events "Spieler ist abgestürzt" (event.player_fell, below
-               SideRules::abyss), "Spieler erreicht den Nexus" (event.goal_reached), "Spieler sammelt etwas auf"
-               (event.picked_up); nodes "Spieler an den Start setzen" (player.to_start), "Fähigkeit geben/nehmen"
-               (kPowerDoubleJump), "Spieler Schaden zufügen" (player.hurt). Client: Game::sideView() – keys A/D or
+               What follows from it is up to the graph: events "Player fell off" (event.player_fell, below
+               SideRules::abyss), "Player reaches the nexus" (event.goal_reached), "Player picks something up"
+               (event.picked_up); nodes "Put player at the start" (player.to_start), "Give power"/"Take powers"
+               (kPowerDoubleJump), "Hurt player" (player.hurt). Client: Game::sideView() – keys A/D or
                arrows and Space/W (Player::setSide), camera from the side with look-ahead and calm height
                (Game::sideCamera), own figure in the picture, HUD only health/power/goal (drawSideHud).
                Figures: sideCharacter (factors on speed, jump height, fall gravity, control), 0..3 like the races,
@@ -448,7 +469,7 @@ src/rules/     SideScroller (play style "side view": jump and run as in 2D games
                nexus (attention of the template, pursuit up to kGuardLeash around the spot, whoever hits them twice as
                far; back at the spot they rest – restGuard: nothing to simulate, recovery), do not count towards the
                wave (waveMonsters), at most kMaxGuards; defeated ones in defense.txt (guardsDefeated), a new match or
-               the node "Wachen neu aufstellen" (enemy.reset_guards) puts all back; if all rest, the MonstersMsg goes
+               the node "Reset guards" (enemy.reset_guards) puts all back; if all rest, the MonstersMsg goes
                out only 2 times per s; bedSpotProblem/nexusSpotProblem check spots on client and server the same way;
                beds per player key in defense.txt; bed as an obstacle: appendBedColliders -> rotated boxes
                MoveObstacles::furniture, only for players, walkable on top; lying in bed: action LieDown (E),
@@ -487,11 +508,11 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                interpolated, animation; HUD drawDefenseHud, V votes ready), resource pouch (Inventory::materials without
                a limit, not in the bag – addItem/countItem/removeItems route wood, stone, ore, gold there; bottom right
                drawMaterials), action bar of the defense (drawActionBar, icons drawActionIcon), minimap (GameUi
-               drawMinimap: north up, option "Minimap dreht sich mit"; players, forest creatures, nexus, bed, village,
+               drawMinimap: north up, option "Minimap turns with you"; players, forest creatures, nexus, bed, village,
                area border from overlay rectangles), GameAudio (events -> sounds; only from data every client knows;
                footsteps by ground: world/GroundSurface surfaceAt – grass, leaves, dirt, scree, rock, snow, mud, water,
                wood; atmosphere by time of day: birds by day, at night a cricket loop, owl, frogs at the water),
-               ModelViewer (main menu "Modelle", --viewer: figures/trees/banner one by one with the real renderer)
+               ModelViewer (main menu "Models", --viewer: figures/trees/banner one by one with the real renderer)
 src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected, typing()), CharacterScreen, ItemIcons
 src/scene/     Scene (shared, b3d_common): scene/map as in Unreal/Unity – terrain as its own map (HeightGrid,
                world/HeightGrid.h, 2.5 m grid like the fine terrain grid; Terrain/World have their own constructors for
@@ -511,7 +532,7 @@ src/scene/     Scene (shared, b3d_common): scene/map as in Unreal/Unity – terr
                userDataDir()/scenes/NAME/scene.txt (+ heights.bin). Game: best3dgame --scene NAME (locally,
                Game::loadScene; trees in the World, the other objects from game/SceneObjects – shared with the editor:
                the unmoving uploaded once, nexus/torches/models per frame; start at the first spawn point). The editor's
-               "Spielen (F5)" saves and starts the game like that (output in editor/play.log).
+               "Play (F5)" saves and starts the game like that (output in editor/play.log).
                Map of a match (defense): if the project of the world names a scene (Project::map), the server builds
                the world from it (Server::scene_, Scene::makeWorld: own map or valley from the seed of the scene + placed
                trees; settings of the match from world.txt, area at most as large as the map) and reads what it
@@ -528,15 +549,15 @@ src/scene/     Scene (shared, b3d_common): scene/map as in Unreal/Unity – terr
                from the seed applies
 src/editor/    Editor (program best3dgame_editor): own title bar at the top (drawTitleBar: name of the scene or
                project, minimize/maximize/close; kTitleH, everything below starts at titleBottom()/viewTop());
-               workspaces at the top left – "Szene" (as follows), "Logik" and
-               "Vorlagen" (EditorLogic.cpp: canvas with nodes from the catalog, connect pins by dragging – color =
+               workspaces at the top left – "Scene" (as follows), "Logic" and
+               "Templates" (EditorLogic.cpp: canvas with nodes from the catalog, connect pins by dragging – color =
                kind, right click disconnects –, fixed values in the inspector on the right, variables and phases of the
                game mode, compile errors at the bottom and red at the node; templates with properties – the values on
-               the left, next to them "Aussehen" (color fields with suggestions, model from the folder models) and the
+               the left, next to them "Look" (color fields with suggestions, model from the folder models) and the
                preview: the real renderer draws the model in the studio into a section (setSceneRect,
                previewMesh_/previewModels_), it walks and strikes; the explanation of a property appears under the
-               mouse; saving into the project, "Spielen (F5)" starts a new test world with the project). Scene:
-               toolbar, scene tree, inspector, asset browser (tab "Vorlagen": per enemy template of the project a card
+               mouse; saving into the project, "Play (F5)" starts a new test world with the project). Scene:
+               toolbar, scene tree, inspector, asset browser (tab "Templates": per enemy template of the project a card
                with an icon in its colors, drawTemplateIcon – an enemy of this template gets placed, in the picture with
                its look; selected it shows its attention in red and kGuardLeash outside, in the inspector you change
                the template; panels draggable at the edge, dimensions in userDataDir()/editor/panels.txt – there also
@@ -648,10 +669,10 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
                with erosion, adaptive steps; up to half overcast loose, white fair-weather clouds, only with a lot of
                cover high, dark towers (cloudHeaviness); rays in 1/4 resolution (at most 480 wide), temporally upscaled
                to 1/2 (cloudresolve.frag, reprojection with FrameLight.cloudPrevViewProj, Catmull-Rom, variance
-               clamping); detail level CloudQuality (options "Wolken", --cloud-quality); mixed into the picture with
+               clamping); detail level CloudQuality (options "Clouds", --cloud-quality); mixed into the picture with
                correct depth (cloudcomposite.frag), there also the cirrus clouds at 9 km in full resolution
                (cloudshared.glsl); cloud shadows via sunVisibility() (common.glsl cloudShade). LightShaftRenderer:
-               light shafts (options "Lichtstrahlen", --shafts 0|1|2): screen space towards the sun from sky x cloud
+               light shafts (options "Light shafts", --shafts 0|1|2): screen space towards the sun from sky x cloud
                transmittance, on "high" additionally volumetric (sunVisibility per step, lightshafts.frag in all three
                shadow variants; off when a cloud stands in front of the sun); fixed 4x4 pattern of the steps, smoothed
                in the small image (lightshaftblur.frag)
@@ -691,9 +712,9 @@ src/server/    Server (60 Hz tick, snapshots 30 Hz; ServerDefense.cpp: building 
                The defense only exists on the server: the single-player game starts a server inside the game for it,
                Game::startHosting with solo), WorldStore (text files, atomic saving, lock; also the save state in
                single player: Game::startLocal/saveLocal, the same worlds as when hosting),
-               HostedServer ("Spiel hosten": server in its own thread in the game, the host connects via 127.0.0.1),
+               HostedServer ("Host a game": server in its own thread in the game, the host connects via 127.0.0.1),
                ServerChat.cpp (chat: ChatSendMsg/ChatMsg, the newest lines to everyone; "/ki" queue and admin commands
-               for tools/mcp, "KI überlegt" (AI is thinking) in the ChatMsg; AiRunner starts Claude Code without a
+               for tools/mcp, "AI is thinking" in the ChatMsg; AiRunner starts Claude Code without a
                window with only this MCP server on "/ki" – ServerConfig::ai, pause menu when hosting, --ai, console
                "ai on|off"; child processes via core/System startProcess)
 shaders/       GLSL; common.glsl (push constants = SceneConstants.h, set 0 = FrameLight: light of the frame),
@@ -761,16 +782,20 @@ When hosted the server runs in a second thread: server code must not share globa
   members with `_` suffix, constants `kName`. Designated initializers for Vulkan structs.
 - Language: identifiers, comments, log messages, file formats (keywords and keys), command line flags, editor script
   steps, console commands and the server API are English. Texts the player sees (menus, HUD, chat messages of the
-  game, UI labels such as the asset categories or the names of nodes and properties in the editor) stay German; where
-  the same thing has both, it gets an English key for files and a German name for display (NodeDef/PinDef/
-  PropertyDef/SideField key + name, asset keys, race/faction keys).
+  game, UI labels such as the asset categories or the names of nodes and properties in the editor) are English in the
+  source and translated when displayed (rule 9, core/Text.h; same text with another meaning: context after "##",
+  e.g. `tr("Jump##stat")`). Where a thing has a key and a name, the key is for files and the name is the English
+  text that gets translated (NodeDef/PinDef/PropertyDef/SideField key + name, asset keys, race/faction keys). Content
+  of projects and scenes (names of templates, phases, objects, messages of the logic) is data and not translated; the
+  built-in example projects are German.
 - Commit messages in English (older commits up to 2e078b5 are German).
 - UI building blocks (src/ui/Ui.h): a few fixed levels -> `choice` with `position`/`count` (arrow buttons at fixed
   spots, dots show the level; lists ascending, stop at the ends); on/off -> `checkbox`; many values (e.g. minutes) ->
   `slider` with `step`.
 - Errors: `fatal("...")` for unrecoverables (shows a dialog, exits), otherwise `logInfo`.
 - Texts are UTF-8 (sources are compiled with `/utf-8` or `-finput-charset=UTF-8`).
-  The HUD font can only do Latin-1 (0x20–0xFF) – use no other characters in the interface.
+  The HUD font can only do Latin-1 (0x20–0xFF) – use no other characters in the interface or in a language file
+  (a few typographic ones are drawn as similar ones: dashes, quotes, bullet – latin1Glyph).
   Font styles: `FontStyle::Regular` (text), `Bold` (buttons, sections), `Title` (serif, large titles).
 - Enter new source files in CMakeLists.txt (`COMMON_SOURCES` or `SOURCES`).
 - Platform code: `#ifdef _WIN32 ... #else ... #endif`, keep both branches complete.

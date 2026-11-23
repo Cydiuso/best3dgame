@@ -8,6 +8,7 @@
 #include <sstream>
 
 #include "core/System.h"
+#include "core/Text.h"
 #include "rules/Defense.h"
 #include "world/Terrain.h"
 #include "world/World.h"
@@ -23,35 +24,35 @@ constexpr std::string_view kBuiltinSideLevelName = "Sprunglauf";
 
 // Species as in treeHeight/TreeModels: broadleaf below variant 0.3 birch, otherwise oak; conifer below 0.35 pine
 constexpr AssetDef kAssets[] = {
-    {"group", "Gruppe", "Allgemein", AssetKind::Group},
-    {"spawn", "Spawnpunkt", "Allgemein", AssetKind::Spawn},
-    {"village", "Gegnerdorf", "Allgemein", AssetKind::Village},
-    // Enemy from a template of the project: the asset browser shows one card per template under "Vorlagen"
-    {"enemy", "Gegner", "Vorlagen", AssetKind::Enemy},
-    {"tree.oak", "Eiche", "Bäume", AssetKind::Tree, TreeType::Broadleaf, 0.3f, 1.0f},
-    {"tree.birch", "Birke", "Bäume", AssetKind::Tree, TreeType::Broadleaf, 0.0f, 0.3f},
-    {"tree.pine", "Kiefer", "Bäume", AssetKind::Tree, TreeType::Conifer, 0.0f, 0.35f},
-    {"tree.spruce", "Fichte", "Bäume", AssetKind::Tree, TreeType::Conifer, 0.35f, 1.0f},
-    {"model.bed", "Bett", "Modelle", AssetKind::Model, TreeType::Broadleaf, 0, 1, ModelId::Bed},
-    {"model.banner", "Lagerbanner", "Modelle", AssetKind::Banner},
-    {"model.nexus", "Nexus", "Modelle", AssetKind::Nexus},
-    {"light.torch", "Fackel", "Licht", AssetKind::Light},
+    {"group", trKey("Group"), trKey("General"), AssetKind::Group},
+    {"spawn", trKey("Spawn point"), trKey("General"), AssetKind::Spawn},
+    {"village", trKey("Enemy village"), trKey("General"), AssetKind::Village},
+    // Enemy from a template of the project: the asset browser shows one card per template under "Templates"
+    {"enemy", trKey("Enemy"), trKey("Templates"), AssetKind::Enemy},
+    {"tree.oak", trKey("Oak"), trKey("Trees"), AssetKind::Tree, TreeType::Broadleaf, 0.3f, 1.0f},
+    {"tree.birch", trKey("Birch"), trKey("Trees"), AssetKind::Tree, TreeType::Broadleaf, 0.0f, 0.3f},
+    {"tree.pine", trKey("Pine"), trKey("Trees"), AssetKind::Tree, TreeType::Conifer, 0.0f, 0.35f},
+    {"tree.spruce", trKey("Spruce"), trKey("Trees"), AssetKind::Tree, TreeType::Conifer, 0.35f, 1.0f},
+    {"model.bed", trKey("Bed"), trKey("Models"), AssetKind::Model, TreeType::Broadleaf, 0, 1, ModelId::Bed},
+    {"model.banner", trKey("Camp banner"), trKey("Models"), AssetKind::Banner},
+    {"model.nexus", trKey("Nexus"), trKey("Models"), AssetKind::Nexus},
+    {"light.torch", trKey("Torch"), trKey("Light"), AssetKind::Light},
     // Gathering spots (rules/Resources.h ResourceKind: branch, stone, rock, ore vein)
-    {"gather.branch", "Äste", "Sammeln", AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
-    {"gather.stone", "Steine", "Sammeln", AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
-    {"gather.rock", "Fels", "Sammeln", AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
-    {"gather.ore", "Erzader", "Sammeln", AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
+    {"gather.branch", trKey("Branches"), trKey("Gather"), AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
+    {"gather.stone", trKey("Stones"), trKey("Gather"), AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
+    {"gather.rock", trKey("Rock"), trKey("Gather"), AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
+    {"gather.ore", trKey("Ore vein"), trKey("Gather"), AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
     // Building pieces (rules/Building.h PieceKind)
-    {"piece.floor", "Boden", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
-    {"piece.woodwall", "Holzwand", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
-    {"piece.stonewall", "Steinwand", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
-    {"piece.door", "Tür", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
-    {"piece.palisade", "Palisade", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 4},
-    {"piece.workbench", "Werkbank", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 5},
+    {"piece.floor", trKey("Floor"), trKey("Building pieces"), AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
+    {"piece.woodwall", trKey("Wooden wall"), trKey("Building pieces"), AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
+    {"piece.stonewall", trKey("Stone wall"), trKey("Building pieces"), AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
+    {"piece.door", trKey("Door"), trKey("Building pieces"), AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
+    {"piece.palisade", trKey("Palisade"), trKey("Building pieces"), AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 4},
+    {"piece.workbench", trKey("Workbench"), trKey("Building pieces"), AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 5},
     // Play style side view (rules/SideScroller.h): blocks (sub = look) and pickups (sub = type)
-    {"block.grass", "Grasblock", "Sprunglauf", AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
-    {"block.stone", "Steinblock", "Sprunglauf", AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
-    {"pickup.spring", "Sprungfeder", "Sprunglauf", AssetKind::Pickup, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
+    {"block.grass", trKey("Grass block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
+    {"block.stone", trKey("Stone block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
+    {"pickup.spring", trKey("Jump spring"), trKey("Jump and run"), AssetKind::Pickup, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
 };
 
 fs::path pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -125,7 +126,7 @@ void Scene::remove(uint32_t id) {
     std::erase_if(entities, [&](const SceneEntity& e) { return e.id == id || isAncestor(id, e.id); });
 }
 
-uint32_t Scene::duplicate(uint32_t id) {
+uint32_t Scene::duplicate(uint32_t id, std::string_view copySuffix) {
     const SceneEntity* source = find(id);
     if (!source) return 0;
     // Copy all objects of the subtree in tree order, redirect parents to the copies
@@ -140,7 +141,7 @@ uint32_t Scene::duplicate(uint32_t id) {
             if (c.parent == from) c.parent = to;
         if (old == id) {
             c.position.x += 2.0f; // a bit to the side, so you can see the copy
-            c.name += " (Kopie)";
+            c.name += copySuffix;
         }
         mapping.push_back({old, c.id});
         copies.push_back(c);

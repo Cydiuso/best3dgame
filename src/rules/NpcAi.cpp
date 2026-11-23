@@ -23,7 +23,8 @@ Race npcRace(Faction faction) {
     return faction == Faction::Grove ? Race::Elf : faction == Faction::Iron ? Race::Human : Race::Orc;
 }
 
-std::string npcName(Faction faction) { return std::string(factionDef(faction).name) + "-Krieger"; }
+// A name like that of a player: it goes over the network as it is (English, not translated)
+std::string npcName(Faction faction) { return std::string(factionDef(faction).name) + " warrior"; }
 
 NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, std::span<const NpcTarget> enemies,
                    float swingSeconds, bool paused) {

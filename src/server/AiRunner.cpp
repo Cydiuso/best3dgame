@@ -1,3 +1,4 @@
+#include "core/Text.h"
 #include "server/AiRunner.h"
 
 #include <algorithm>
@@ -68,17 +69,17 @@ bool AiRunner::start(uint16_t port, const fs::path& logFile, std::string& error)
     if (running()) return true;
     const fs::path claude = findClaude();
     if (claude.empty()) {
-        error = "Claude Code nicht gefunden (installieren oder B3D_CLAUDE setzen).";
+        error = trKey("AI: Claude Code not found (install it or set B3D_CLAUDE).");
         return false;
     }
     const fs::path node = findProgram("node");
     if (node.empty()) {
-        error = "Node.js (node) nicht gefunden – der MCP-Server braucht es.";
+        error = trKey("AI: Node.js (node) not found – the MCP server needs it.");
         return false;
     }
     const fs::path script = findScript();
     if (script.empty()) {
-        error = "MCP-Server (mcp/server.mjs) nicht gefunden.";
+        error = trKey("AI: MCP server (mcp/server.mjs) not found.");
         return false;
     }
     // Only the game's MCP server, no built-in tools (files, shell): Claude can only control the game

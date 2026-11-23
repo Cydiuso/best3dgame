@@ -32,6 +32,7 @@ struct EditorOptions {
     float       hours = -1;         // --time
     bool        rebuildThumbnails = false; // --new-thumbnails: create the thumbnails anew (otherwise from the cache)
     bool        vsync = true;
+    std::string language;           // --lang CODE: language of the interface (test runs are English without it)
 };
 
 // Scene editor (best3dgame_editor): build maps as in Unreal/Unity – with the real renderer of the game.
@@ -78,12 +79,14 @@ private:
     void buildSceneMeshes();        // objects without a dedicated renderer, markers, torches
     void drawToolbar();
     void drawTitleBar();            // own title bar with the window buttons (the window has no system frame)
+    void nextLanguage();            // button in the title bar
+    std::string language_;          // language of the interface as saved in panels.txt (code; empty = the game's)
     void drawSceneTree();
     void drawInspector();
     void drawAssets();
     void drawStartPage();
     // labelWidth: width of the label in UI units
-    bool numberField(const char* label, float& value, float x, float y, float w, float h, float labelWidth = 70);
+    bool numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth = 70);
 
     // --- Viewport ---
     bool     overViewport() const;
@@ -262,7 +265,7 @@ private:
     std::string   status_;           // message in the toolbar
     ChildProcess  playProcess_;      // started game (play, F5)
     double        statusUntil_ = 0;
-    std::string   assetCategory_ = "Bäume";
+    std::string   assetCategory_ = "Trees"; // English key of the catalog (scene/Scene.cpp)
     float         treeScroll_ = 0;
     float         assetScroll_ = 0; // asset browser: cards in rows, the mouse wheel scrolls
 
@@ -270,7 +273,7 @@ private:
     std::string   editLabel_, editText_;
 
     // Start page (new scene)
-    std::string   newName_ = "Neue Szene";
+    std::string   newName_;          // set at startup: "New scene" in the language of the user
     int           newMode_ = 0;      // 0 = custom map, 1 = seed
     int           newSize_ = 1;      // index into kMapSizes
     std::string   newSeed_ = "1337";

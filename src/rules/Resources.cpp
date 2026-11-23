@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 
+#include "core/Text.h"
 #include "math/Noise.h"
 #include "rules/Defense.h"
 #include "world/World.h"
@@ -40,10 +41,10 @@ bool needsPickaxe(ResourceKind kind) { return kind == ResourceKind::Rock || kind
 
 const char* resourceName(ResourceKind kind) {
     switch (kind) {
-    case ResourceKind::Stick: return "Ast";
-    case ResourceKind::Pebble: return "Stein";
-    case ResourceKind::Rock: return "Fels";
-    case ResourceKind::IronVein: return "Erzader";
+    case ResourceKind::Stick: return trKey("Branch");
+    case ResourceKind::Pebble: return trKey("Stone");
+    case ResourceKind::Rock: return trKey("Rock");
+    case ResourceKind::IronVein: return trKey("Ore vein");
     }
     return "";
 }

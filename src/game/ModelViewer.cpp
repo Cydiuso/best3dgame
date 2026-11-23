@@ -6,6 +6,7 @@
 #include <format>
 #include <span>
 
+#include "core/Text.h"
 #include "models/SproutModel.h"
 #include "models/TreeModels.h"
 #include "platform/Input.h"
@@ -35,35 +36,35 @@ const char* kAnimationKeys[ModelViewer::kAnimationCount] = {"idle", "walk", "run
 
 const char* ModelViewer::animationName(Animation a) {
     switch (a) {
-    case Animation::Idle: return "Stehen";
-    case Animation::Walk: return "Gehen";
-    case Animation::Run: return "Rennen";
-    case Animation::Jump: return "Springen";
-    case Animation::Chop: return "Axthieb";
-    case Animation::Hurt: return "Treffer";
-    case Animation::Death: return "Sterben";
+    case Animation::Idle: return trKey("Idle");
+    case Animation::Walk: return trKey("Walk##animation");
+    case Animation::Run: return trKey("Run");
+    case Animation::Jump: return trKey("Jump");
+    case Animation::Chop: return trKey("Axe blow");
+    case Animation::Hurt: return trKey("Hit");
+    case Animation::Death: return trKey("Die");
     }
     return "";
 }
 
 const char* ModelViewer::subjectName(Subject s) {
     switch (s) {
-    case Subject::Figure: return "Spielfigur";
-    case Subject::Sprout: return "Sprössling (Anime)";
-    case Subject::Tree: return "Baum";
-    case Subject::Banner: return "Lagerbanner";
-    case Subject::Monster: return "Waldwesen";
-    case Subject::Nexus: return "Nexus";
-    case Subject::Bed: return "Bett";
+    case Subject::Figure: return trKey("Player figure");
+    case Subject::Sprout: return trKey("Sprout (anime)");
+    case Subject::Tree: return trKey("Tree");
+    case Subject::Banner: return trKey("Camp banner");
+    case Subject::Monster: return trKey("Forest creature");
+    case Subject::Nexus: return trKey("Nexus");
+    case Subject::Bed: return trKey("Bed");
     }
     return "";
 }
 
 const char* ModelViewer::backgroundName(Background b) {
     switch (b) {
-    case Background::World: return "Welt";
-    case Background::White: return "Weiß";
-    case Background::Grey: return "Grau";
+    case Background::World: return trKey("World");
+    case Background::White: return trKey("White");
+    case Background::Grey: return trKey("Gray");
     }
     return "";
 }
@@ -218,8 +219,8 @@ const Tree* ModelViewer::shownTree() const {
 
 std::string ModelViewer::treeDescription() const {
     const Tree* tree = shownTree();
-    if (!tree) return "keiner in der Nähe";
-    return std::format("{:.1f} m hoch, Größe {:.2f}, Variante {:.2f}", treeHeight(*tree), tree->scale, tree->variant);
+    if (!tree) return tr("none nearby");
+    return trf("{:.1f} m tall, size {:.2f}, variant {:.2f}", treeHeight(*tree), tree->scale, tree->variant);
 }
 
 ModelViewer::Orbit ModelViewer::orbit() const {

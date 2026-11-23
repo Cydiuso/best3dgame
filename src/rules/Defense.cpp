@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/Text.h"
 #include "math/Noise.h"
 #include "rules/Faction.h"
 #include "world/World.h"
@@ -20,11 +21,11 @@ float areaRadius(const WorldSettings& s) { return kAreaRadius[s.area % WorldSett
 
 const char* defensePhaseName(DefensePhase phase) {
     switch (phase) {
-    case DefensePhase::Setup: return "Vorbereitung";
-    case DefensePhase::Prepare: return "Vorbereitung";
-    case DefensePhase::Attack: return "Angriff";
-    case DefensePhase::Won: return "Gewonnen";
-    case DefensePhase::Lost: return "Verloren";
+    case DefensePhase::Setup: return trKey("Preparation");
+    case DefensePhase::Prepare: return trKey("Preparation");
+    case DefensePhase::Attack: return trKey("Attack");
+    case DefensePhase::Won: return trKey("Won");
+    case DefensePhase::Lost: return trKey("Lost");
     }
     return "";
 }
@@ -77,12 +78,12 @@ namespace {
 // Solid, dry, not too steep ground without a tree
 std::string groundProblem(const World& world, float x, float z) {
     const Terrain& terrain = world.terrain();
-    if (!insideArea(world.settings(), x, z)) return "außerhalb des Gebiets";
-    if (terrain.isUnderWater(x, z) || terrain.shoreDistance(x, z) < 1.0f) return "zu nah am Wasser";
-    if (terrain.normalAt(x, z, 1.0f).y < 0.85f) return "zu steil";
+    if (!insideArea(world.settings(), x, z)) return trKey("outside the area");
+    if (terrain.isUnderWater(x, z) || terrain.shoreDistance(x, z) < 1.0f) return trKey("too close to the water");
+    if (terrain.normalAt(x, z, 1.0f).y < 0.85f) return trKey("too steep");
     Vec3 p{x, 0, z};
     world.resolveCollision(p, 0.6f);
-    if (std::abs(p.x - x) + std::abs(p.z - z) > 0.01f) return "zu nah an einem Baum";
+    if (std::abs(p.x - x) + std::abs(p.z - z) > 0.01f) return trKey("too close to a tree");
     return {};
 }
 } // namespace
@@ -90,9 +91,9 @@ std::string groundProblem(const World& world, float x, float z) {
 std::string bedSpotProblem(const World& world, float x, float z, float nexusX, float nexusZ,
                            const std::vector<BedView>& beds, uint8_t self) {
     if (std::string ground = groundProblem(world, x, z); !ground.empty()) return ground;
-    if (std::hypot(x - nexusX, z - nexusZ) < kNexusRadius + 1.2f) return "zu nah am Nexus";
+    if (std::hypot(x - nexusX, z - nexusZ) < kNexusRadius + 1.2f) return trKey("too close to the nexus");
     for (const BedView& b : beds)
-        if (b.owner != self && std::hypot(x - b.x, z - b.z) < kBedSpacing) return "zu nah an einem anderen Bett";
+        if (b.owner != self && std::hypot(x - b.x, z - b.z) < kBedSpacing) return trKey("too close to another bed");
     return {};
 }
 
@@ -139,8 +140,8 @@ PlayerState restingState(const World& world, const BedView& bed, const PlayerSta
 std::string nexusSpotProblem(const World& world, float x, float z, const std::vector<BedView>& beds) {
     if (std::string ground = groundProblem(world, x, z); !ground.empty()) return ground;
     const float r = areaRadius(world.settings());
-    if (x * x + z * z > (r - kNexusFromEdge) * (r - kNexusFromEdge)) return "zu nah an der Grenze";
+    if (x * x + z * z > (r - kNexusFromEdge) * (r - kNexusFromEdge)) return trKey("too close to the border");
     for (const BedView& b : beds)
-        if (std::hypot(x - b.x, z - b.z) < kNexusRadius + 1.2f) return "zu nah an einem Bett";
+        if (std::hypot(x - b.x, z - b.z) < kNexusRadius + 1.2f) return trKey("too close to a bed");
     return {};
 }

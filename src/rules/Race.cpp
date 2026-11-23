@@ -1,3 +1,4 @@
+#include "core/Text.h"
 #include "rules/Race.h"
 
 #include <algorithm>
@@ -6,16 +7,16 @@
 namespace {
 // The advantages are deliberately small: they should make the choice noticeable but no race superior.
 constexpr RaceDef kRaces[kRaceCount] = {
-    {.name = "Mensch", .key = "human", .advantage = "+1 Holz je Baum", .moveSpeed = 1.0f, .jumpSpeed = 1.0f,
+    {.name = trKey("Human"), .key = "human", .advantage = trKey("+1 wood per tree"), .moveSpeed = 1.0f, .jumpSpeed = 1.0f,
      .chopPower = kChopPowerNormal, .bonusWood = 1, .staminaRegen = 2, .eyeHeight = 1.7f},
     // 10 % faster, jump ~1.45 m instead of ~1.2 m
-    {.name = "Elf", .key = "elf", .advantage = "schneller, springt höher", .moveSpeed = 1.1f, .jumpSpeed = 1.1f,
+    {.name = trKey("Elf"), .key = "elf", .advantage = trKey("faster, jumps higher"), .moveSpeed = 1.1f, .jumpSpeed = 1.1f,
      .chopPower = kChopPowerNormal, .bonusWood = 0, .staminaRegen = 2, .eyeHeight = 1.76f},
     // 3 instead of 2 chop points: a tree falls after about two thirds of the blows
-    {.name = "Orc", .key = "orc", .advantage = "fällt Bäume mit weniger Hieben", .moveSpeed = 1.0f, .jumpSpeed = 1.0f,
+    {.name = trKey("Orc"), .key = "orc", .advantage = trKey("fells trees with fewer blows"), .moveSpeed = 1.0f, .jumpSpeed = 1.0f,
      .chopPower = 3, .bonusWood = 0, .staminaRegen = 2, .eyeHeight = 1.7f},
     // Small forest folk (~1.15 m, hood of moss): stamina comes back one and a half times as fast
-    {.name = "Moosling", .key = "mossling", .advantage = "erholt Ausdauer schneller", .moveSpeed = 1.0f,
+    {.name = trKey("Mossling"), .key = "mossling", .advantage = trKey("recovers stamina faster"), .moveSpeed = 1.0f,
      .jumpSpeed = 1.0f, .chopPower = kChopPowerNormal, .bonusWood = 0, .staminaRegen = 3, .eyeHeight = 1.04f},
 };
 } // namespace

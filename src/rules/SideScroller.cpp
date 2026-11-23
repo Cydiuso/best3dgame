@@ -6,37 +6,38 @@
 #include <format>
 #include <sstream>
 
+#include "core/Text.h"
 #include "rules/PlayerMovement.h"
 #include "world/Terrain.h"
 
 std::span<const SideField> sideFields() {
     static const SideField fields[] = {
-        {"run_speed", "Lauftempo", &SideRules::runSpeed, 2.0f, 16.0f, "m/s", "Höchstes Tempo beim Laufen."},
-        {"acceleration", "Beschleunigung", &SideRules::groundAccel, 10.0f, 300.0f, "m/s²",
-         "Am Boden: wie schnell das Lauftempo erreicht ist. Hoch = direkt, niedrig = träge wie auf Eis."},
-        {"braking", "Bremsen", &SideRules::groundBrake, 10.0f, 300.0f, "m/s²", "Beim Loslassen und beim Wenden."},
-        {"air_control", "Luftsteuerung", &SideRules::airControl, 0.0f, 1.0f, "", "Anteil der Beschleunigung im Sprung (0 = keine)."},
-        {"jump_height", "Sprunghöhe", &SideRules::jumpHeight, 0.5f, 10.0f, "m", "Höhe bei gehaltener Taste."},
-        {"jump_duration", "Sprungdauer", &SideRules::jumpSeconds, 0.15f, 1.0f, "s", "Zeit bis zum Scheitel. Kurz = knackig, lang = schwebend."},
-        {"fall_gravity", "Fallschwere", &SideRules::fallGravity, 1.0f, 4.0f, "x", "Faktor auf die Schwerkraft beim Fallen."},
-        {"jump_cut", "Sprungabbruch", &SideRules::jumpCut, 0.0f, 1.0f, "",
-         "Rest der Steiggeschwindigkeit beim Loslassen der Taste (1 = immer volle Höhe)."},
-        {"max_fall", "Fallgrenze", &SideRules::maxFall, 5.0f, 60.0f, "m/s", "Schneller fällt niemand."},
-        {"coyote_time", "Kojotenzeit", &SideRules::coyoteSeconds, 0.0f, 0.4f, "s", "So lange nach einer Kante geht der Sprung noch."},
-        {"jump_buffer", "Sprungpuffer", &SideRules::bufferSeconds, 0.0f, 0.4f, "s",
-         "Kurz vor der Landung gedrückt: der Sprung folgt beim Aufkommen."},
-        {"abyss", "Abgrund", &SideRules::abyss, -100.0f, 100.0f, "m", "Wer tiefer fällt, ist abgestürzt (Ereignis der Logik)."},
+        {"run_speed", trKey("Run speed"), &SideRules::runSpeed, 2.0f, 16.0f, "m/s", trKey("Top speed when running.")},
+        {"acceleration", trKey("Acceleration"), &SideRules::groundAccel, 10.0f, 300.0f, "m/s²",
+         trKey("On the ground: how fast the run speed is reached. High = direct, low = sluggish as on ice.")},
+        {"braking", trKey("Braking"), &SideRules::groundBrake, 10.0f, 300.0f, "m/s²", trKey("When letting go and when turning around.")},
+        {"air_control", trKey("Air control"), &SideRules::airControl, 0.0f, 1.0f, "", trKey("Share of the acceleration during a jump (0 = none).")},
+        {"jump_height", trKey("Jump height"), &SideRules::jumpHeight, 0.5f, 10.0f, "m", trKey("Height with the key held.")},
+        {"jump_duration", trKey("Jump duration"), &SideRules::jumpSeconds, 0.15f, 1.0f, "s", trKey("Time to the apex. Short = snappy, long = floating.")},
+        {"fall_gravity", trKey("Fall gravity"), &SideRules::fallGravity, 1.0f, 4.0f, "x", trKey("Factor on gravity when falling.")},
+        {"jump_cut", trKey("Jump cut"), &SideRules::jumpCut, 0.0f, 1.0f, "",
+         trKey("Rest of the rising speed when the key is released (1 = always full height).")},
+        {"max_fall", trKey("Fall limit"), &SideRules::maxFall, 5.0f, 60.0f, "m/s", trKey("Nobody falls faster.")},
+        {"coyote_time", trKey("Coyote time"), &SideRules::coyoteSeconds, 0.0f, 0.4f, "s", trKey("For this long after an edge the jump still works.")},
+        {"jump_buffer", trKey("Jump buffer"), &SideRules::bufferSeconds, 0.0f, 0.4f, "s",
+         trKey("Pressed shortly before landing: the jump follows on touchdown.")},
+        {"abyss", trKey("Abyss"), &SideRules::abyss, -100.0f, 100.0f, "m", trKey("Whoever falls deeper has fallen off (event of the logic).")},
     };
     return fields;
 }
 
 const SideCharacter& sideCharacter(uint8_t figure) {
     static constexpr SideCharacter kCharacters[kSideFigures] = {
-        {"Mensch", "Ausgewogen", 1.0f, 1.0f, 1.0f, 1.0f},
-        {"Elf", "Springt am höchsten", 0.95f, 1.15f, 1.0f, 0.9f},           // 3.6 m instead of 3.1
-        {"Orc", "Am schnellsten, springt flach", 1.18f, 0.88f, 1.1f, 1.15f},
-        {"Moosling", "Wendig, sinkt langsam", 0.92f, 0.97f, 0.7f, 1.35f},   // glides far
-        {"Sprößling", "Flink und leichtfüßig", 1.08f, 1.06f, 0.85f, 1.2f},
+        {trKey("Human"), trKey("Balanced"), 1.0f, 1.0f, 1.0f, 1.0f},
+        {trKey("Elf"), trKey("Jumps the highest"), 0.95f, 1.15f, 1.0f, 0.9f},           // 3.6 m instead of 3.1
+        {trKey("Orc"), trKey("The fastest, jumps flat"), 1.18f, 0.88f, 1.1f, 1.15f},
+        {trKey("Mossling"), trKey("Agile, sinks slowly"), 0.92f, 0.97f, 0.7f, 1.35f},   // glides far
+        {trKey("Sprout"), trKey("Nimble and light-footed"), 1.08f, 1.06f, 0.85f, 1.2f},
     };
     return kCharacters[figure < kSideFigures ? figure : 0];
 }

@@ -1,3 +1,4 @@
+#include "core/Text.h"
 #include "rules/Equipment.h"
 
 #include <algorithm>
@@ -13,47 +14,47 @@ using R = Rarity;
 // All items of the game. Never renumber IDs: they go over the network this way.
 constexpr ItemDef kItems[] = {
     // Head
-    {1, "Lederkappe", K::Head, R::Common, 0x7A5634, 0x5A3E28, kCap, {2, 0, 0, 0}, "Schützt vor Sonne und tiefen Ästen.", ItemMaterial::Leather},
-    {2, "Strohhut", K::Head, R::Common, 0xD9BE6A, 0x9A3B2E, kHat, {1, 0, 0, 1}, "Luftig und leicht."},
-    {3, "Eisenhelm", K::Head, R::Uncommon, 0x9AA3AD, 0x3A3F46, kHelmet, {6, 0, 0, 0}, "Schwer, aber verlässlich.", ItemMaterial::Metal},
-    {4, "Hut des Waldläufers", K::Head, R::Rare, 0x3E6B3A, 0xC9A13A, kHat, {3, 0, 4, 0}, "Riecht nach Tannennadeln."},
-    {5, "Goldhelm der Könige", K::Head, R::Epic, 0xE2B43C, 0xC0302A, kHelmet, {9, 3, 0, 3}, "Einst von Herrschern getragen.", ItemMaterial::Metal},
+    {1, trKey("Leather cap"), K::Head, R::Common, 0x7A5634, 0x5A3E28, kCap, {2, 0, 0, 0}, trKey("Protects from sun and low branches."), ItemMaterial::Leather},
+    {2, trKey("Straw hat"), K::Head, R::Common, 0xD9BE6A, 0x9A3B2E, kHat, {1, 0, 0, 1}, trKey("Airy and light.")},
+    {3, trKey("Iron helmet"), K::Head, R::Uncommon, 0x9AA3AD, 0x3A3F46, kHelmet, {6, 0, 0, 0}, trKey("Heavy but reliable."), ItemMaterial::Metal},
+    {4, trKey("Ranger's hat"), K::Head, R::Rare, 0x3E6B3A, 0xC9A13A, kHat, {3, 0, 4, 0}, trKey("Smells of fir needles.")},
+    {5, trKey("Golden helmet of the kings"), K::Head, R::Epic, 0xE2B43C, 0xC0302A, kHelmet, {9, 3, 0, 3}, trKey("Once worn by rulers."), ItemMaterial::Metal},
     // Chest
-    {6, "Leinenhemd", K::Chest, R::Common, 0xC2B494, 0x958766, kTunic, {2, 0, 0, 0}, "Einfach und bequem."},
-    {7, "Lederwams", K::Chest, R::Uncommon, 0x8A5A32, 0x5A3A20, kTunic, {5, 0, 1, 0}, "Gegerbtes Leder, gut vernäht.", ItemMaterial::Leather},
-    {8, "Kettenhemd", K::Chest, R::Rare, 0x8C949C, 0x5E656D, kArmor, {10, 0, 0, 0}, "Tausende kleiner Eisenringe.", ItemMaterial::Metal},
-    {9, "Drachenschuppenpanzer", K::Chest, R::Epic, 0x2F7D5B, 0xD4AF37, kArmor, {16, 4, 0, 4}, "Hart wie Stein, leicht wie Leder.", ItemMaterial::Metal},
+    {6, trKey("Linen shirt"), K::Chest, R::Common, 0xC2B494, 0x958766, kTunic, {2, 0, 0, 0}, trKey("Simple and comfortable.")},
+    {7, trKey("Leather jerkin"), K::Chest, R::Uncommon, 0x8A5A32, 0x5A3A20, kTunic, {5, 0, 1, 0}, trKey("Tanned leather, well stitched."), ItemMaterial::Leather},
+    {8, trKey("Chain mail"), K::Chest, R::Rare, 0x8C949C, 0x5E656D, kArmor, {10, 0, 0, 0}, trKey("Thousands of small iron rings."), ItemMaterial::Metal},
+    {9, trKey("Dragon scale armor"), K::Chest, R::Epic, 0x2F7D5B, 0xD4AF37, kArmor, {16, 4, 0, 4}, trKey("Hard as stone, light as leather."), ItemMaterial::Metal},
     // Legs
-    {10, "Leinenhose", K::Legs, R::Common, 0x6B5E4A, 0x4A4034, kCloth, {1, 0, 0, 0}, "Hat schon bessere Tage gesehen."},
-    {11, "Wanderhose", K::Legs, R::Uncommon, 0x3E5A3A, 0x2C4028, kCloth, {3, 0, 2, 0}, "Für lange Wege durchs Grün."},
-    {12, "Eiserne Beinschienen", K::Legs, R::Rare, 0x9AA3AD, 0x5E656D, kPlated, {7, 1, 0, 0}, "Klirren bei jedem Schritt.", ItemMaterial::Metal},
+    {10, trKey("Linen trousers"), K::Legs, R::Common, 0x6B5E4A, 0x4A4034, kCloth, {1, 0, 0, 0}, trKey("Has seen better days.")},
+    {11, trKey("Hiking trousers"), K::Legs, R::Uncommon, 0x3E5A3A, 0x2C4028, kCloth, {3, 0, 2, 0}, trKey("For long ways through the green.")},
+    {12, trKey("Iron greaves"), K::Legs, R::Rare, 0x9AA3AD, 0x5E656D, kPlated, {7, 1, 0, 0}, trKey("Clank with every step."), ItemMaterial::Metal},
     // Shoes
-    {13, "Lederstiefel", K::Feet, R::Common, 0x5A3E28, 0x3A2818, kBoots, {1, 0, 1, 0}, "Eingelaufen und wasserfest.", ItemMaterial::Leather},
-    {14, "Eisenstiefel", K::Feet, R::Uncommon, 0x8C949C, 0x5E656D, kBoots, {4, 0, 0, 0}, "Man hört dich kommen.", ItemMaterial::Metal},
-    {15, "Siebenmeilenstiefel", K::Feet, R::Epic, 0x6A2E8C, 0xE0C060, kShoes, {3, 0, 6, 2}, "Jeder Schritt fühlt sich leichter an.", ItemMaterial::Leather},
+    {13, trKey("Leather boots"), K::Feet, R::Common, 0x5A3E28, 0x3A2818, kBoots, {1, 0, 1, 0}, trKey("Broken in and waterproof."), ItemMaterial::Leather},
+    {14, trKey("Iron boots"), K::Feet, R::Uncommon, 0x8C949C, 0x5E656D, kBoots, {4, 0, 0, 0}, trKey("They hear you coming."), ItemMaterial::Metal},
+    {15, trKey("Seven-league boots"), K::Feet, R::Epic, 0x6A2E8C, 0xE0C060, kShoes, {3, 0, 6, 2}, trKey("Every step feels lighter."), ItemMaterial::Leather},
     // Gloves
-    {16, "Lederhandschuhe", K::Hands, R::Common, 0x7A5634, 0x5A3E28, 0, {1, 0, 1, 0}, "Gegen Dornen und Blasen.", ItemMaterial::Leather},
-    {17, "Panzerhandschuhe", K::Hands, R::Rare, 0x9AA3AD, 0x4A3020, 0, {4, 2, 0, 0}, "Eisenplatten auf festem Leder.", ItemMaterial::Metal},
+    {16, trKey("Leather gloves"), K::Hands, R::Common, 0x7A5634, 0x5A3E28, 0, {1, 0, 1, 0}, trKey("Against thorns and blisters."), ItemMaterial::Leather},
+    {17, trKey("Gauntlets"), K::Hands, R::Rare, 0x9AA3AD, 0x4A3020, 0, {4, 2, 0, 0}, trKey("Iron plates on sturdy leather."), ItemMaterial::Metal},
     // Rings
-    {18, "Kupferring", K::Ring, R::Common, 0xC07A45, 0xE09A65, 0, {0, 0, 0, 1}, "Ein schlichter Reif.", ItemMaterial::Metal},
-    {19, "Silberring mit Aquamarin", K::Ring, R::Uncommon, 0xC8CED6, 0x5FA8D8, 0, {0, 0, 2, 0}, "Funkelt wie der Teich.", ItemMaterial::Metal},
-    {20, "Rubinring", K::Ring, R::Rare, 0xE2B43C, 0xD02040, 0, {0, 4, 0, 0}, "Warm wie Glut.", ItemMaterial::Metal},
-    {21, "Smaragdring des Hains", K::Ring, R::Epic, 0x2A2A30, 0x3FAF7A, 0, {0, 0, 2, 5}, "Leise summt der Wald darin.", ItemMaterial::Metal},
+    {18, trKey("Copper ring"), K::Ring, R::Common, 0xC07A45, 0xE09A65, 0, {0, 0, 0, 1}, trKey("A plain band."), ItemMaterial::Metal},
+    {19, trKey("Silver ring with aquamarine"), K::Ring, R::Uncommon, 0xC8CED6, 0x5FA8D8, 0, {0, 0, 2, 0}, trKey("Sparkles like the pond."), ItemMaterial::Metal},
+    {20, trKey("Ruby ring"), K::Ring, R::Rare, 0xE2B43C, 0xD02040, 0, {0, 4, 0, 0}, trKey("Warm as embers."), ItemMaterial::Metal},
+    {21, trKey("Emerald ring of the grove"), K::Ring, R::Epic, 0x2A2A30, 0x3FAF7A, 0, {0, 0, 2, 5}, trKey("The forest hums softly inside."), ItemMaterial::Metal},
     // Necklaces
-    {22, "Wolfszahnkette", K::Necklace, R::Common, 0x6A4A30, 0xEDE6D6, 0, {0, 1, 0, 0}, "Ein Andenken an eine laute Nacht.", ItemMaterial::Leather},
-    {23, "Bernsteinkette", K::Necklace, R::Uncommon, 0x8A6A40, 0xF0A030, 0, {0, 0, 0, 2}, "Ein Insekt schläft im Stein.", ItemMaterial::Leather},
-    {24, "Mondsteinamulett", K::Necklace, R::Rare, 0xC8CED6, 0xBFD8FF, 0, {0, 0, 2, 2}, "Schimmert auch im Schatten.", ItemMaterial::Metal},
+    {22, trKey("Wolf tooth necklace"), K::Necklace, R::Common, 0x6A4A30, 0xEDE6D6, 0, {0, 1, 0, 0}, trKey("A keepsake of a loud night."), ItemMaterial::Leather},
+    {23, trKey("Amber necklace"), K::Necklace, R::Uncommon, 0x8A6A40, 0xF0A030, 0, {0, 0, 0, 2}, trKey("An insect sleeps in the stone."), ItemMaterial::Leather},
+    {24, trKey("Moonstone amulet"), K::Necklace, R::Rare, 0xC8CED6, 0xBFD8FF, 0, {0, 0, 2, 2}, trKey("Shimmers even in the shade."), ItemMaterial::Metal},
     // Tools and material (color = handle or bark, second color = axe head, flame or cut face)
-    {kItemAxe, "Holzfälleraxt", K::Tool, R::Common, 0x9A6A3C, 0x9AA3AD, kWoodAxe, {0, 1, 0, 0}, "Scharf genug für jeden Stamm.", ItemMaterial::Metal, 1, 12},
-    {kItemWood, "Holz", K::Material, R::Common, 0x6E4A2C, 0xD9B47E, 0, {}, "Frisch geschlagen, riecht nach Harz.", ItemMaterial::Cloth, 50},
-    {kItemBattleAxe, "Streitaxt", K::Tool, R::Rare, 0x4A3424, 0x6E767F, kDoubleAxe, {0, 3, 0, 0}, "Für Bäume viel zu schade.", ItemMaterial::Metal, 1, 18},
-    {kItemTorch, "Fackel", K::Tool, R::Common, 0x6A4A2C, 0xD8701E, kTorch, {}, "Pech und Leinen, brennt die ganze Nacht.", ItemMaterial::Cloth, 1, 6},
-    {kItemGold, "Gold", K::Material, R::Rare, 0xD6A22E, 0xFFF0A8, kNuggets, {}, "Die Waldwesen tragen es tief in ihren Wurzeln.", ItemMaterial::Metal, 999},
-    {kItemStone, "Stein", K::Material, R::Common, 0x8C8880, 0xB4B0A8, kStones, {}, "Schwer, kalt, verlässlich.", ItemMaterial::Cloth, 50},
-    {kItemIronOre, "Eisenerz", K::Material, R::Uncommon, 0x6E625A, 0xB0582E, kOre, {}, "Rostrote Adern im grauen Stein.", ItemMaterial::Metal, 50},
-    {kItemStoneAxe, "Steinaxt", K::Tool, R::Common, 0x8A6A44, 0x7E7A72, kStoneAxe, {}, "Ein scharfer Stein, fest an einen Stiel gebunden.", ItemMaterial::Cloth, 1, 8},
-    {kItemStonePickaxe, "Steinspitzhacke", K::Tool, R::Common, 0x8A6A44, 0x7E7A72, kPickaxe, {}, "Spaltet Fels, wenn man geduldig ist.", ItemMaterial::Cloth, 1, 7},
-    {kItemIronPickaxe, "Eisenspitzhacke", K::Tool, R::Uncommon, 0x6A4A2C, 0x9AA3AD, kPickaxe, {0, 1, 0, 0}, "Frisst sich durch jeden Stein.", ItemMaterial::Metal, 1, 10},
+    {kItemAxe, trKey("Lumberjack's axe"), K::Tool, R::Common, 0x9A6A3C, 0x9AA3AD, kWoodAxe, {0, 1, 0, 0}, trKey("Sharp enough for any trunk."), ItemMaterial::Metal, 1, 12},
+    {kItemWood, trKey("Wood"), K::Material, R::Common, 0x6E4A2C, 0xD9B47E, 0, {}, trKey("Freshly cut, smells of resin."), ItemMaterial::Cloth, 50},
+    {kItemBattleAxe, trKey("Battle axe"), K::Tool, R::Rare, 0x4A3424, 0x6E767F, kDoubleAxe, {0, 3, 0, 0}, trKey("Far too good for trees."), ItemMaterial::Metal, 1, 18},
+    {kItemTorch, trKey("Torch"), K::Tool, R::Common, 0x6A4A2C, 0xD8701E, kTorch, {}, trKey("Pitch and linen, burns all night."), ItemMaterial::Cloth, 1, 6},
+    {kItemGold, trKey("Gold"), K::Material, R::Rare, 0xD6A22E, 0xFFF0A8, kNuggets, {}, trKey("The forest creatures carry it deep in their roots."), ItemMaterial::Metal, 999},
+    {kItemStone, trKey("Stone"), K::Material, R::Common, 0x8C8880, 0xB4B0A8, kStones, {}, trKey("Heavy, cold, reliable."), ItemMaterial::Cloth, 50},
+    {kItemIronOre, trKey("Iron ore"), K::Material, R::Uncommon, 0x6E625A, 0xB0582E, kOre, {}, trKey("Rust-red veins in the gray stone."), ItemMaterial::Metal, 50},
+    {kItemStoneAxe, trKey("Stone axe"), K::Tool, R::Common, 0x8A6A44, 0x7E7A72, kStoneAxe, {}, trKey("A sharp stone, tied firmly to a handle."), ItemMaterial::Cloth, 1, 8},
+    {kItemStonePickaxe, trKey("Stone pickaxe"), K::Tool, R::Common, 0x8A6A44, 0x7E7A72, kPickaxe, {}, trKey("Splits rock if you are patient."), ItemMaterial::Cloth, 1, 7},
+    {kItemIronPickaxe, trKey("Iron pickaxe"), K::Tool, R::Uncommon, 0x6A4A2C, 0x9AA3AD, kPickaxe, {0, 1, 0, 0}, trKey("Eats through any stone."), ItemMaterial::Metal, 1, 10},
 };
 static_assert(kItems[kItemAxe - 1].id == kItemAxe && kItems[kItemWood - 1].id == kItemWood &&
               kItems[kItemBattleAxe - 1].id == kItemBattleAxe && kItems[kItemTorch - 1].id == kItemTorch &&
@@ -261,40 +262,40 @@ Inventory starterInventory() {
 
 std::string_view slotName(int equipSlot) {
     switch (equipSlot) {
-    case kSlotHead: return "Kopf";
-    case kSlotNecklace: return "Halskette";
-    case kSlotChest: return "Brust";
-    case kSlotHands: return "Handschuhe";
-    case kSlotLegs: return "Hose";
-    case kSlotFeet: return "Schuhe";
-    case kSlotRing1: return "Ring 1";
-    case kSlotRing2: return "Ring 2";
-    case kSlotTool: return "Werkzeug";
-    default: return "Tasche";
+    case kSlotHead: return trKey("Head");
+    case kSlotNecklace: return trKey("Necklace");
+    case kSlotChest: return trKey("Chest");
+    case kSlotHands: return trKey("Gloves");
+    case kSlotLegs: return trKey("Trousers");
+    case kSlotFeet: return trKey("Shoes");
+    case kSlotRing1: return trKey("Ring 1");
+    case kSlotRing2: return trKey("Ring 2");
+    case kSlotTool: return trKey("Tool");
+    default: return trKey("Bag");
     }
 }
 
 std::string_view kindName(ItemKind kind) {
     switch (kind) {
-    case K::Head: return "Kopf";
-    case K::Necklace: return "Halskette";
-    case K::Chest: return "Brust";
-    case K::Hands: return "Handschuhe";
-    case K::Legs: return "Hose";
-    case K::Feet: return "Schuhe";
-    case K::Ring: return "Ring";
-    case K::Tool: return "Werkzeug";
-    case K::Material: return "Material";
+    case K::Head: return trKey("Head");
+    case K::Necklace: return trKey("Necklace");
+    case K::Chest: return trKey("Chest");
+    case K::Hands: return trKey("Gloves");
+    case K::Legs: return trKey("Trousers");
+    case K::Feet: return trKey("Shoes");
+    case K::Ring: return trKey("Ring");
+    case K::Tool: return trKey("Tool");
+    case K::Material: return trKey("Material");
     }
     return "";
 }
 
 std::string_view rarityName(Rarity rarity) {
     switch (rarity) {
-    case R::Common: return "Gewöhnlich";
-    case R::Uncommon: return "Ungewöhnlich";
-    case R::Rare: return "Selten";
-    case R::Epic: return "Episch";
+    case R::Common: return trKey("Common");
+    case R::Uncommon: return trKey("Uncommon");
+    case R::Rare: return trKey("Rare");
+    case R::Epic: return trKey("Epic");
     }
     return "";
 }

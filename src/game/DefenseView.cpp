@@ -4,6 +4,7 @@
 #include <cmath>
 #include <format>
 
+#include "core/Text.h"
 #include "game/SceneObjects.h"
 #include "models/ModelKit.h"
 #include "world/World.h"
@@ -46,28 +47,28 @@ void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& not
         switch (s.phase) {
         case DefensePhase::Setup:
             if (changed && state_.phase == DefensePhase::Setup) break; // only the nexus was moved
-            notices.push_back(std::format("Vorbereitung: stell dein Bett auf (B), sammelt und baut, dann stimmt ab "
-                                          "(V). {} Runden.", s.rounds));
-            if (s.nexusMovable) notices.push_back("Vor der ersten Runde könnt ihr den Nexus einmal versetzen (N).");
+            notices.push_back(trf("Preparation: set up your bed (B), gather and build, then vote (V). "
+                                  "{} rounds.", s.rounds));
+            if (s.nexusMovable) notices.push_back(tr("Before the first round you can move the nexus once (N)."));
             break;
         case DefensePhase::Prepare:
-            notices.push_back(changed ? std::format("Runde {} überstanden! Alle sind geheilt. Nächste Runde in {:.0f} "
-                                                    "Minuten (V: bereit).", s.round - 1, std::ceil(s.secondsLeft / 60.0f))
-                                      : std::format("Vorbereitung auf Runde {} (V: bereit).", s.round));
+            notices.push_back(changed ? trf("Round {} survived! Everyone is healed. Next round in {:.0f} minutes "
+                                            "(V: ready).", s.round - 1, std::ceil(s.secondsLeft / 60.0f))
+                                      : trf("Preparation for round {} (V: ready).", s.round));
             break;
         case DefensePhase::Attack:
-            notices.push_back(std::format("Runde {} von {}: Der Angriff beginnt! ({} Gegner)", s.round, s.rounds,
+            notices.push_back(trf("Round {} of {}: the attack begins! ({} enemies)", s.round, s.rounds,
                                           s.enemiesLeft));
             break;
-        case DefensePhase::Won: notices.push_back("Gewonnen! Der Nexus hat alle Runden überstanden."); break;
-        case DefensePhase::Lost: notices.push_back("Verloren – der Nexus ist gefallen."); break;
+        case DefensePhase::Won: notices.push_back(tr("Won! The nexus survived all rounds.")); break;
+        case DefensePhase::Lost: notices.push_back(tr("Lost – the nexus has fallen.")); break;
         }
     }
     if (nexusHit && state_.nexusHealth > 30 && s.nexusHealth <= 30)
-        notices.push_back("Der Nexus ist schwer beschädigt!");
+        notices.push_back(tr("The nexus is badly damaged!"));
     if (changed && s.phase == DefensePhase::Setup && state_.phase == DefensePhase::Setup && state_.nexusMovable &&
         !s.nexusMovable)
-        notices.push_back("Der Nexus wurde versetzt – sein Platz steht jetzt fest.");
+        notices.push_back(tr("The nexus was moved – its place is now fixed."));
     beds_ = msg.beds;
     state_ = s;
     secondsLeft_ = s.secondsLeft;

@@ -26,7 +26,7 @@ void Server::loadProject() {
     serverLog("{}", note);
     std::vector<LogicError> errors;
     LogicProgram program = project_.compile(errors);
-    for (const LogicError& e : errors) serverLog("ERROR in the logic (node {}): {}", e.node, e.text);
+    for (const LogicError& e : errors) serverLog("ERROR in the logic (node {}): {}", e.node, plainText(e.text));
     if (!errors.empty() || project_.mode.phases.empty()) {
         // A project with errors must not leave the server without rules: the built-in example always runs
         serverLog("The project \"{}\" has errors - the built-in example applies", project_.name);

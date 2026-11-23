@@ -116,7 +116,7 @@ class Scene {
 public:
     enum class TerrainMode : uint8_t { Custom, Seed };
 
-    std::string   name = "Neue Szene";
+    std::string   name = "New scene";
     TerrainMode   terrainMode = TerrainMode::Custom;
     uint32_t      seed = 1337;          // seed mode: the valley; custom map: tree models and grass
     WorldSettings settings;             // seed mode
@@ -136,7 +136,8 @@ public:
     // Remove an object with all children
     void     remove(uint32_t id);
     // Copy (with children) next to it, returns the number of the copy
-    uint32_t duplicate(uint32_t id);
+    // copySuffix: appended to the name of the copy (the editor passes it in the language of the user)
+    uint32_t duplicate(uint32_t id, std::string_view copySuffix = " (copy)");
     // Change the parent without changing the position in the world; false if it would be one of its own children
     bool     reparent(uint32_t id, uint32_t parent, const class Terrain& terrain);
     bool     isAncestor(uint32_t ancestor, uint32_t id) const;

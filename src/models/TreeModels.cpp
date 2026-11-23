@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "world/Forest.h" // kStumpHeight
+#include "core/Text.h"
 #include "math/Noise.h"
 #include "math/Random.h"
 
@@ -741,16 +742,16 @@ struct SpeciesName {
     const char* key;  // command line (--viewer oak)
     const char* name; // displayed
 };
-constexpr SpeciesName kSpeciesNames[] = {{Species::Oak, "oak", "Eiche"},
-                                         {Species::Birch, "birch", "Birke"},
-                                         {Species::Spruce, "spruce", "Fichte"},
-                                         {Species::Pine, "pine", "Kiefer"}};
+constexpr SpeciesName kSpeciesNames[] = {{Species::Oak, "oak", trKey("Oak")},
+                                         {Species::Birch, "birch", trKey("Birch")},
+                                         {Species::Spruce, "spruce", trKey("Spruce")},
+                                         {Species::Pine, "pine", trKey("Pine")}};
 } // namespace
 
 const char* treeSpeciesName(const Tree& tree) {
     for (const SpeciesName& s : kSpeciesNames)
         if (s.species == kModels[modelFor(tree)]) return s.name;
-    return "Baum";
+    return trKey("Tree");
 }
 
 const char* treeSpeciesNameForKey(std::string_view key) {

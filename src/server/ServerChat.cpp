@@ -16,6 +16,7 @@
 #include <cstring>
 #include <format>
 
+#include "core/Text.h"
 #include "server/ServerLog.h"
 #include "world/Wind.h"
 
@@ -27,7 +28,7 @@ constexpr int    kChatRepeatTicks = 15;     // every 0.25 s
 constexpr size_t kChatHistory = 30;         // lines the server keeps
 constexpr double kAiOfflineSeconds = 30.0;  // if the MCP server does not ask for this long, the AI counts as absent
 constexpr size_t kMaxAiQueue = 20;
-constexpr double kAiThinkingSeconds = 90.0; // "KI überlegt" ends at the latest then (in case no answer comes)
+constexpr double kAiThinkingSeconds = 90.0; // "AI is thinking" ends at the latest then (in case no answer comes)
 
 bool isLoopback(const NetAddress& a) {
     static constexpr std::array<uint8_t, 16> kV6Loopback{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
@@ -129,7 +130,7 @@ void Server::handleChat(Client& client, const ChatSendMsg& msg, double now) {
                             .text = wish});
         if (!aiAuto_ && now - aiPolledAt_ > kAiOfflineSeconds)
             addChatLine(ChatLine::Kind::System, "",
-                        "Die KI ist aus - der Host kann sie im Pausemenü einschalten (KI im Chat).", now);
+                        trKey("The AI is off - the host can turn it on in the pause menu (AI in the chat)."), now);
         else if (aiAuto_) aiThinkingUntil_ = now + kAiThinkingSeconds; // show right away, Claude takes a few seconds to start
     }
 }
@@ -216,7 +217,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          }},
         {"state", "", "Game mode, time of day, players (id, position, health); defense: phase, round, nexus, enemies",
          [](Server& s, std::string&, double) { return s.adminStateJson(); }},
-        {"poll", "", "Fetch new \"/ki\" requests from the chat (afterwards the chat shows \"KI überlegt\" = AI is thinking)",
+        {"poll", "", "Fetch new \"/ki\" requests from the chat (afterwards the chat shows \"AI is thinking\")",
          [](Server& s, std::string&, double now) {
              s.aiPolledAt_ = now;
              std::string list;
@@ -232,11 +233,11 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              s.aiQueue_.clear();
              return ok(std::format("\"messages\":[{}]", list));
          }},
-        {"say", "TEXT", "Answer of the AI into the chat (everyone sees it); ends \"KI überlegt\"",
+        {"say", "TEXT", "Answer of the AI into the chat (everyone sees it); ends \"AI is thinking\"",
          [](Server& s, std::string& args, double now) { return s.aiSay(args, false, now); }},
-        {"sayon", "TEXT", "Like say, but \"KI überlegt\" stays (intermediate state)",
+        {"sayon", "TEXT", "Like say, but \"AI is thinking\" stays (intermediate state)",
          [](Server& s, std::string& args, double now) { return s.aiSay(args, true, now); }},
-        {"thinking", "0|1", "Show or end \"KI überlegt\"", [](Server& s, std::string& args, double now) {
+        {"thinking", "0|1", "Show or end \"AI is thinking\"", [](Server& s, std::string& args, double now) {
              s.aiThinkingUntil_ = nextWord(args) == "0" ? 0 : now + kAiThinkingSeconds;
              return ok();
          }},
@@ -607,7 +608,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (!number(args, player)) return fail("Specify PLAYER_ID.");
              Client* c = s.clientById(player);
              if (!c || c->npc) return fail("This player does not exist.");
-             s.dropClient(*c, "Vom Server entfernt", true);
+             s.dropClient(*c, trKey("Removed from the server"), true);
              return ok();
          }},
     };
@@ -680,7 +681,7 @@ void Server::updateAi(double now) {
     if (!running && aiWasRunning_) {
         aiWasRunning_ = false;
         if (aiPolledAt_ < aiStartedAt_) {
-            addChatLine(ChatLine::Kind::System, "", "Die KI konnte nicht antworten (Ausgabe: ai.log im Weltordner).", now);
+            addChatLine(ChatLine::Kind::System, "", trKey("The AI could not answer (output: ai.log in the world folder)."), now);
             aiQueue_.clear();
             aiRetryAt_ = now + 20.0;
         }
@@ -695,7 +696,7 @@ void Server::updateAi(double now) {
         aiThinkingUntil_ = now + kAiThinkingSeconds;
         serverLog("AI: Claude Code started");
     } else {
-        addChatLine(ChatLine::Kind::System, "", "KI: " + error, now);
+        addChatLine(ChatLine::Kind::System, "", error, now);
         aiQueue_.clear();
         aiThinkingUntil_ = 0;
         aiRetryAt_ = now + 20.0;

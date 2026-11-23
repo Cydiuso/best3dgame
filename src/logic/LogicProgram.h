@@ -34,7 +34,7 @@ struct LogicContext {
 
 struct LogicError {
     uint32_t    node = 0; // 0 = does not concern a single node
-    std::string text;
+    std::string text;     // packed text (core/Text.h): show with trText(), log with plainText()
 };
 
 struct LogicProgram {

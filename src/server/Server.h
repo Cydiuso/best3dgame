@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "logic/Project.h"
+#include "core/Text.h"
 #include "rules/Combat.h"
 #include "rules/Building.h"
 #include "rules/Crafting.h"
@@ -36,7 +37,7 @@ struct ServerConfig {
     int         maxPlayers = 16;
     std::string name = "best3dgame Server";
     // Reason the players see when the server is shut down
-    std::string shutdownMessage = "Der Server wurde beendet.";
+    std::string shutdownMessage = trKey("The server was shut down.");
     bool        consoleHelp = true; // show console commands at startup (not when hosted in the game)
     bool        ai = false;         // AI in the chat: start Claude Code itself on "/ki" (AiRunner); console "ai on|off"
 };
@@ -216,7 +217,7 @@ private:
     bool                   chatDirty_ = false;
     std::deque<AiRequest>  aiQueue_;
     uint32_t               nextAiId_ = 1;
-    double                 aiThinkingUntil_ = 0; // the AI is working on a request ("KI überlegt" in the chat)
+    double                 aiThinkingUntil_ = 0; // the AI is working on a request ("AI is thinking" in the chat)
     bool                   aiThinkingSent_ = false;
     double                 aiPolledAt_ = -100;
     void                   updateAi(double now); // start Claude Code when requests are waiting (AiRunner)

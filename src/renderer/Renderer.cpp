@@ -556,7 +556,7 @@ std::string Renderer::gpuSectionReport() const {
 }
 
 std::string Renderer::treeReport() const {
-    return std::format("{} nah, {} fern, {} Dreiecke; Gelaende {} Knoten ({} Dreiecke), Gras {} Bueschel, Kleinkram {} Dreiecke",
+    return std::format("{} near, {} far, {} triangles; terrain {} nodes ({} triangles), grass {} tufts, props {} triangles",
                        trees_.lastDrawn(0), trees_.lastDrawn(1), trees_.lastTriangles(), terrain_.lastNodeCount(),
                        terrain_.lastNodeCount() * TerrainRenderer::kPatch * TerrainRenderer::kPatch * 2, grass_.lastTufts(),
                        world_.propTriangles());

@@ -5,7 +5,7 @@
 #include <cmath>
 #include <type_traits>
 
-static_assert(std::endian::native == std::endian::little, "Protokoll schreibt Little Endian direkt");
+static_assert(std::endian::native == std::endian::little, "the protocol writes little endian directly");
 // Largest messages: full player list with equipment, forest
 // per player: id, color, traits (race, faction, NPC in one byte), name length + name, equipment
 static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount) <= kMaxPacketSize);

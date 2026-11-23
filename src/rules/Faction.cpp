@@ -4,16 +4,17 @@
 #include <cmath>
 #include <iterator>
 
+#include "core/Text.h"
 #include "world/World.h"
 
 namespace {
 // Three camps at equal distance around the center, with strong but muted banner colors
 constexpr FactionDef kFactions[kFactionCount] = {
-    {.name = "Hainbund", .key = "grove", .description = "Lager im Norden",
+    {.name = trKey("Grove League"), .key = "grove", .description = trKey("Camp in the north"),
      .color = 0x4E8A46, .campAngle = 0.0f},
-    {.name = "Eisenwacht", .key = "iron", .description = "Lager im Südosten",
+    {.name = trKey("Iron Watch"), .key = "iron", .description = trKey("Camp in the southeast"),
      .color = 0x4F6F9A, .campAngle = 2.0f * kPi / 3.0f},
-    {.name = "Glutklan", .key = "ember", .description = "Lager im Südwesten",
+    {.name = trKey("Ember Clan"), .key = "ember", .description = trKey("Camp in the southwest"),
      .color = 0xB5532E, .campAngle = 4.0f * kPi / 3.0f},
 };
 

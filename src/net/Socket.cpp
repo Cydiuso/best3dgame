@@ -38,6 +38,7 @@ static int  WSAGetLastError() { return errno; }
 #include <vector>
 
 #include "core/Log.h"
+#include "core/Text.h"
 
 #ifdef _WIN32
 NetSystem::NetSystem() {
@@ -224,7 +225,7 @@ bool resolveAddress(std::string_view text, uint16_t defaultPort, NetAddress& out
     while (!text.empty() && text.front() == ' ') text.remove_prefix(1);
     while (!text.empty() && text.back() == ' ') text.remove_suffix(1);
     if (text.empty()) {
-        error = "Keine Serveradresse angegeben.";
+        error = trKey("No server address given.");
         return false;
     }
 
@@ -233,7 +234,7 @@ bool resolveAddress(std::string_view text, uint16_t defaultPort, NetAddress& out
     if (text.front() == '[') {
         size_t close = text.find(']');
         if (close == std::string_view::npos || (close + 1 < text.size() && text[close + 1] != ':')) {
-            error = std::format("Ungültige Adresse \"{}\" (IPv6 mit Port so: [2001:db8::1]:{}).", text, defaultPort);
+            error = packText("Invalid address \"{}\" (IPv6 with a port like this: [2001:db8::1]:{}).", text, defaultPort);
             return false;
         }
         host = text.substr(1, close - 1);
@@ -245,7 +246,7 @@ bool resolveAddress(std::string_view text, uint16_t defaultPort, NetAddress& out
     }
     uint16_t port = defaultPort;
     if (!portText.empty() && !parsePort(portText, port)) {
-        error = std::format("Ungültiger Port in \"{}\".", text);
+        error = packText("Invalid port in \"{}\".", text);
         return false;
     }
 
@@ -261,7 +262,7 @@ bool resolveAddress(std::string_view text, uint16_t defaultPort, NetAddress& out
         result = nullptr;
         hints.ai_flags = AI_ADDRCONFIG;
         if (getaddrinfo(hostName.c_str(), nullptr, &hints, &result) != 0 || !result) {
-            error = std::format("Server \"{}\" nicht gefunden.", hostName);
+            error = packText("Server \"{}\" not found.", hostName);
             return false;
         }
     }
@@ -301,7 +302,7 @@ bool UdpSocket::open(uint16_t port, std::string& error) {
         s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     }
     if (s == INVALID_SOCKET) {
-        error = std::format("Socket konnte nicht erzeugt werden (Fehler {}).", WSAGetLastError());
+        error = packText("The socket could not be created (error {}).", WSAGetLastError());
         return false;
     }
 
@@ -328,8 +329,8 @@ bool UdpSocket::open(uint16_t port, std::string& error) {
 #else
         const bool inUse = code == EADDRINUSE;
 #endif
-        error = inUse ? std::format("Port {} ist schon belegt (läuft der Server bereits?).", port)
-                                      : std::format("Port {} konnte nicht geöffnet werden (Fehler {}).", port, code);
+        error = inUse ? packText("Port {} is already in use (is the server already running?).", port)
+                                      : packText("Port {} could not be opened (error {}).", port, code);
         return false;
     }
 

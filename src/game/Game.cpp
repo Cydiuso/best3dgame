@@ -17,6 +17,7 @@
 
 #include "core/Log.h"
 #include "core/System.h"
+#include "core/Text.h"
 #include "game/CollisionDebug.h"
 #include "game/SkyLight.h"
 #include "platform/Keys.h"
@@ -74,7 +75,7 @@ bool isPlayerKey(const std::string& key) {
 
 std::string systemPlayerName() {
     std::string result = sanitizeName(systemUserName());
-    return result.empty() ? "Spieler" : result;
+    return result.empty() ? tr("Player") : result;
 }
 
 // ---- Worlds for hosting ----
@@ -500,6 +501,7 @@ int Game::run(const GameOptions& options) {
 
         if (options.maxFrames > 0 && ++frames >= options.maxFrames) {
             if (!options.uiScript.empty()) logUiWidgets();
+            logUntranslatedTexts();
             break;
         }
         limitFrameRate(frameStart);
@@ -510,7 +512,7 @@ int Game::run(const GameOptions& options) {
             std::string worn;
             for (ItemId id : equipment)
                 if (const ItemDef* def = findItem(id)) worn += std::format("{}{}", worn.empty() ? "" : ", ", def->name);
-            return worn.empty() ? std::string("nichts") : worn;
+            return worn.empty() ? std::string("nothing") : worn;
         };
         logInfo("Equipment: {}", describe(inventory_.view().equipment()));
         // Ambience in the last frame, per kind (in the order of ParticleKind) – for checking without a picture
@@ -857,7 +859,7 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
             logInfo("Lake at ({:.0f}, {:.0f}), radius {:.0f} m, water level {:.1f} m, depth {:.0f} m", l.x, l.z, l.radius,
                     l.level, l.depth);
     for (const River& r : world_->terrain().water().rivers()) {
-        static const char* kSourceNames[] = {"Quelltopf", "Felsquelle", "Bergsee", "Wasserfall"};
+        static const char* kSourceNames[] = {"spring pot", "rock spring", "mountain lake", "waterfall"};
         logInfo("River {:.0f} m wide from ({:.0f}, {:.0f}) to ({:.0f}, {:.0f}), {} nodes, source: {} at ({:.0f}, {:.0f}), "
                 "radius {:.0f} m",
                 r.nodes.back().width, r.nodes.front().x, r.nodes.front().z, r.nodes.back().x, r.nodes.back().z,
@@ -892,7 +894,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         auto store = std::make_unique<WorldStore>();
         std::string error;
         if (!store->open(*worldDir, seedIfNew, settings, error, newWorldProject_)) {
-            menuMessage_ = std::format("Die Welt lässt sich nicht öffnen: {}", error);
+            menuMessage_ = trf("The world cannot be opened: {}", trText(error));
             menuMessageIsError_ = true;
             return;
         }
@@ -914,7 +916,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         std::string error;
         scene = loadSceneNamed(options_.sceneName, error);
         if (!scene) {
-            menuMessage_ = std::format("Die Szene \"{}\" lässt sich nicht öffnen: {}", options_.sceneName, error);
+            menuMessage_ = trf("The scene \"{}\" cannot be opened: {}", options_.sceneName, trText(error));
             menuMessageIsError_ = true;
             logInfo("{}", menuMessage_);
             if (!world_) loadWorld(kLocalSeed, {}, options_.testWorld); // the menu needs a background
@@ -984,8 +986,8 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     if (!options_.showMenu) window_.setMouseCaptured(true); // --menu: test runs show the pause menu
     if (options_.character) openCharacter();
     const std::string title = localStore_ ? std::format("best3dgame  —  {}", worldDisplayName(localStore_->dir()))
-                              : scene_    ? std::format("best3dgame  —  Szene {}", scene_->name)
-                                          : std::string("best3dgame  —  Lokales Spiel");
+                              : scene_    ? trf("best3dgame  —  scene {}", scene_->name)
+                                          : std::string(tr("best3dgame  —  local game"));
     window_.setTitle(title.c_str());
     if (localStore_)
         logInfo("Single-player world \"{}\" (seed {}): {}", worldDisplayName(localStore_->dir()), seed,
@@ -1035,7 +1037,7 @@ void Game::startOnline(const std::string& address) {
     if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees));
     if (!net_.connect(address, nameInput_, playerKey_, race_, faction_, now_)) {
         host_.stop();
-        menuMessage_ = net_.error();
+        menuMessage_ = trText(net_.error()); // packed text from the network code (core/Text.h)
         menuMessageIsError_ = true;
         return;
     }
@@ -1082,11 +1084,11 @@ void Game::createWorld() {
     uint32_t seed = 0;
     const std::filesystem::path dir = hostedWorldsDir() / pathFromUtf8(name);
     if (!checkWorldName(name, error)) {
-        menuMessage_ = error;
+        menuMessage_ = trText(error);
     } else if (std::error_code ec; std::filesystem::exists(dir, ec)) {
-        menuMessage_ = std::format("Die Welt \"{}\" gibt es schon - anderen Namen nehmen oder in der Liste wählen.", name);
+        menuMessage_ = trf("The world \"{}\" already exists - take another name or choose it in the list.", name);
     } else if (!parseSeed(newWorldSeed_, seed)) {
-        menuMessage_ = "Der Seed muss eine Zahl von 0 bis 4294967295 sein (leer = zufällig).";
+        menuMessage_ = tr("The seed must be a number from 0 to 4294967295 (empty = random).");
     } else {
         if (worldsPurpose_ == WorldsPurpose::Host) startHosting(dir, seed, newWorldSettings_);
         else startLocal(&dir, seed, newWorldSettings_);
@@ -1104,9 +1106,9 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
     ServerConfig config{
         .port = kDefaultPort,
         .maxPlayers = solo ? 1 : 8,
-        .name = solo ? std::format("Einzelspiel · {}", worldDisplayName(worldDir))
-                     : std::format("Spiel von {} · {}", nameInput_, worldDisplayName(worldDir)),
-        .shutdownMessage = "Der Host hat das Spiel beendet.",
+        .name = solo ? trf("Single game · {}", worldDisplayName(worldDir))
+                     : trf("Game of {} · {}", nameInput_, worldDisplayName(worldDir)),
+        .shutdownMessage = trKey("The host ended the game."), // the clients translate it
         .consoleHelp = false,
         .ai = aiChat_,
     };
@@ -1119,7 +1121,7 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
         started = host_.start(worldDir, seedIfNew, settings, config, error, newWorldProject_);
     }
     if (!started) {
-        menuMessage_ = std::format("{} nicht möglich: {}", solo ? "Starten" : "Hosten", error);
+        menuMessage_ = trf("{} not possible: {}", solo ? tr("Starting") : tr("Hosting"), trText(error));
         menuMessageIsError_ = true;
         return;
     }
@@ -1169,14 +1171,14 @@ void Game::updateNetwork(double now) {
             ContentPack pack;
             std::optional<Scene> map;
             std::string problem;
-            if (!net_.content().empty() && !unpackContent(net_.content(), pack)) problem = "unbekanntes Format";
+            if (!net_.content().empty() && !unpackContent(net_.content(), pack)) problem = tr("unknown format");
             if (problem.empty() && !pack.scene.empty()) {
                 map = Scene::parse(pack.scene, pack.heights, problem);
-                if (!map && problem.empty()) problem = "die Karte ist unlesbar";
+                if (!map && problem.empty()) problem = tr("the map is unreadable");
             }
             if (!problem.empty()) {
                 logInfo("Content of the server not readable: {}", problem);
-                leaveSession(std::format("Die Inhalte des Servers lassen sich nicht lesen ({}).", problem), true);
+                leaveSession(trf("The content of the server cannot be read ({}).", problem), true);
                 return;
             }
             monsterDefs_.assign(1, MonsterDef{});
@@ -1238,29 +1240,29 @@ void Game::updateNetwork(double now) {
             if (hostSolo_) {
                 window_.setTitle(std::format("best3dgame  —  {}", host_.worldName()).c_str());
             } else if (host_.isRunning()) {
-                window_.setTitle("best3dgame  —  Host");
-                notify("Du hostest dieses Spiel.", UiColor::kOk);
+                window_.setTitle(tr("best3dgame  —  host").c_str());
+                notify(tr("You are hosting this game."), UiColor::kOk);
                 if (!hostAddresses_.ipv6.empty())
-                    notify(std::format("Freunde verbinden sich mit [{}]:{}", hostAddresses_.ipv6, host_.port()));
+                    notify(trf("Friends connect to [{}]:{}", hostAddresses_.ipv6, host_.port()));
                 else if (!hostAddresses_.ipv4.empty())
-                    notify(std::format("Freunde verbinden sich mit {}:{}", hostAddresses_.ipv4, host_.port()));
-                notify("Esc zeigt die Adressen.");
+                    notify(trf("Friends connect to {}:{}", hostAddresses_.ipv4, host_.port()));
+                notify(tr("Esc shows the addresses."));
             } else {
-                window_.setTitle("best3dgame  —  Online");
-                notify(std::format("Verbunden mit {}", serverName_), UiColor::kOk);
+                window_.setTitle(tr("best3dgame  —  online").c_str());
+                notify(trf("Connected to {}", serverName_), UiColor::kOk);
             }
             const RaceDef& race = raceDef(welcome->race);
             if (welcome->world.defense()) { // defense: the messages about the match come with the first DefenseMsg
             } else if (!welcome->returning)
-                notify(std::format("Neu in dieser Welt als {} ({}) – der Server speichert deinen Spielstand.", race.name,
-                                   race.advantage));
+                notify(trf("New in this world as {} ({}) – the server saves your state.", tr(race.name),
+                           tr(race.advantage)));
             else if (welcome->race != race_)
-                notify(std::format("Willkommen zurück! In dieser Welt bist du ein {} – die Rasse gehört zum Spielstand.",
-                                   race.name),
+                notify(trf("Welcome back! In this world your race is {} – the race belongs to the save state.",
+                           tr(race.name)),
                        UiColor::kAccent);
             else
-                notify("Willkommen zurück! Dein Spielstand wurde geladen.");
-            if (!welcome->world.defense()) notify(std::format("Du kämpfst für {}.", factionDef(welcome->faction).name));
+                notify(tr("Welcome back! Your save state was loaded."));
+            if (!welcome->world.defense()) notify(trf("You fight for {}.", tr(factionDef(welcome->faction).name)));
             logInfo("Connected to \"{}\" ({}), player ID {}, {} at ({:.2f}, {:.2f})", serverName_,
                     net_.addressText(), welcome->playerId, welcome->returning ? "save state loaded" : "new",
                     welcome->spawn.feet.x, welcome->spawn.feet.z);
@@ -1289,7 +1291,7 @@ void Game::updateNetwork(double now) {
             for (size_t i = 0; i < std::size(kTracked); ++i) {
                 const int after = countItem(inventory_.view(), kTracked[i]);
                 if (known && after > before[i])
-                    notify(std::format("+{} {} (jetzt {} in der Tasche)", after - before[i], findItem(kTracked[i])->name,
+                    notify(trf("+{} {} (now {} in the bag)", after - before[i], tr(findItem(kTracked[i])->name),
                                        after),
                            UiColor::kOk);
             }
@@ -1318,8 +1320,8 @@ void Game::updateNetwork(double now) {
     }
 
     if (net_.status() == NetClient::Status::Failed) {
-        logInfo("Network: {}", net_.error());
-        leaveSession(net_.error(), true);
+        logInfo("Network: {}", plainText(net_.error()));
+        leaveSession(trText(net_.error()), true);
     }
 }
 
@@ -1569,11 +1571,12 @@ std::string Game::buildProblem(const Piece& piece) const {
     for (const DefenseView::Shown& m : defense_.shown())
         if (m.alive()) people.push_back(m.feet);
     const DefenseState& d = defense_.state();
-    std::string problem = placementProblem(*world_, pieces_, piece, d.nexusX, d.nexusZ, people);
+    // The rules name the problem in English (shared with the server): translate it here
+    std::string problem = trText(placementProblem(*world_, pieces_, piece, d.nexusX, d.nexusZ, people));
     if (problem.empty())
         for (const Ingredient& in : pieceDef(piece.kind).cost)
             if (in.item != 0 && countItem(inventory_.view(), in.item) < in.count)
-                return std::format("zu wenig {}", findItem(in.item)->name);
+                return trf("not enough {}", tr(findItem(in.item)->name));
     return problem;
 }
 
@@ -1585,7 +1588,7 @@ void Game::updateBuilding() {
     if (phase == DefensePhase::Won || phase == DefensePhase::Lost) buildMode_ = false;
     if (inGame && input.wasKeyPressed('G')) {
         buildMode_ = !buildMode_;
-        if (buildMode_) notify("Baumodus: Tab wählt das Teil, R dreht, Linksklick baut, Rechtsklick reißt ab, G beendet.");
+        if (buildMode_) notify(tr("Build mode: Tab chooses the piece, R turns, left click builds, right click tears down, G ends it."));
     }
     if (!buildMode_ || !inGame) return;
     if (input.wasKeyPressed(VK_TAB)) {
@@ -1596,13 +1599,13 @@ void Game::updateBuilding() {
     if (input.wasMouseClicked()) {
         const Piece piece = buildCandidate();
         const std::string problem = buildProblem(piece);
-        if (!problem.empty()) notify(std::format("Hier geht das nicht: {}.", problem), UiColor::kError);
+        if (!problem.empty()) notify(trf("Not possible here: {}.", problem), UiColor::kError);
         else inventory_.build((uint8_t)piece.kind, piece.i, piece.j, piece.dir);
     }
     if (input.wasRightClicked()) {
         const int index = findPiece(pieces_, world_->terrain(), player_.state().feet, player_.camera().yaw);
         if (index < 0) return;
-        if (phase == DefensePhase::Attack) notify("Im Angriff wird nicht abgerissen.", UiColor::kError);
+        if (phase == DefensePhase::Attack) notify(tr("Nothing is torn down during the attack."), UiColor::kError);
         else inventory_.removePiece(pieces_[(size_t)index].id);
     }
 }
@@ -1676,10 +1679,10 @@ void Game::updateDefense(float dt) {
     }
     if (options_.rest && nearOwnBed() && inventory_.lieDown()) options_.rest = false; // --rest (tests)
     if (voting && inGame && input.wasKeyPressed('V')) {
-        if (!ready_ && !hasBed) notify("Stell zuerst dein Bett auf (B) – dort beginnst du jede Runde.", UiColor::kError);
+        if (!ready_ && !hasBed) notify(tr("First set up your bed (B) – you start every round there."), UiColor::kError);
         else if (inventory_.vote(!ready_)) {
             ready_ = !ready_;
-            notify(ready_ ? "Du bist bereit für die nächste Runde." : "Du bist nicht mehr bereit.", UiColor::kTextDim);
+            notify(ready_ ? tr("You are ready for the next round.") : tr("You are no longer ready."), UiColor::kTextDim);
         }
     }
     // B: set up the bed 2 m in front of the figure or move it there (the server checks the spot the same way)
@@ -1688,19 +1691,19 @@ void Game::updateDefense(float dt) {
     if (inGame && !over && input.wasKeyPressed('B')) {
         const float x = self.feet.x + std::sin(yaw) * kBedDistance, z = self.feet.z - std::cos(yaw) * kBedDistance;
         const DefenseState& d = defense_.state();
-        const std::string problem = bedSpotProblem(*world_, x, z, d.nexusX, d.nexusZ, defense_.beds(), ownId());
-        if (!problem.empty()) notify(std::format("Hier kann kein Bett stehen: {}.", problem), UiColor::kError);
-        else if (inventory_.placeBed(x, z, yaw)) notify(hasBed ? "Bett versetzt." : "Bett aufgestellt.", UiColor::kOk);
+        const std::string problem = trText(bedSpotProblem(*world_, x, z, d.nexusX, d.nexusZ, defense_.beds(), ownId()));
+        if (!problem.empty()) notify(trf("No bed can stand here: {}.", problem), UiColor::kError);
+        else if (inventory_.placeBed(x, z, yaw)) notify(hasBed ? tr("Bed moved.") : tr("Bed set up."), UiColor::kOk);
     }
     // N (twice): move the nexus 3 m in front of the figure – only before the first round and only once
     if (inGame && defense_.state().nexusMovable && input.wasKeyPressed('N')) {
         const float x = self.feet.x + std::sin(yaw) * 3.0f, z = self.feet.z - std::cos(yaw) * 3.0f;
-        const std::string problem = nexusSpotProblem(*world_, x, z, defense_.beds());
+        const std::string problem = trText(nexusSpotProblem(*world_, x, z, defense_.beds()));
         if (!problem.empty()) {
-            notify(std::format("Hier kann der Nexus nicht stehen: {}.", problem), UiColor::kError);
+            notify(trf("The nexus cannot stand here: {}.", problem), UiColor::kError);
         } else if (time_ - nexusConfirmAt_ > 3.0f) {
             nexusConfirmAt_ = time_;
-            notify("Nexus hierher versetzen? Das geht nur einmal – zum Bestätigen N noch einmal drücken.",
+            notify(tr("Move the nexus here? This works only once – press N again to confirm."),
                    UiColor::kAccent);
         } else if (inventory_.moveNexus(x, z)) {
             nexusConfirmAt_ = -100;
@@ -1753,11 +1756,11 @@ void Game::useHotbar(int index) {
     if (!item) return;
     const int target = quickMoveTarget(inv, slot); // fitting equipment slot, if something lies there: swap
     if (target < 0) {
-        notify(std::format("{} lässt sich nicht anlegen.", item->name), UiColor::kTextDim);
+        notify(trf("{} cannot be equipped.", tr(item->name)), UiColor::kTextDim);
         return;
     }
     if (!inventory_.move(slot, target)) return;
-    if (item->kind == ItemKind::Tool) notify(std::format("{} in der Hand", item->name));
+    if (item->kind == ItemKind::Tool) notify(trf("{} in hand", tr(item->name)));
 }
 
 int Game::humanCount() const {
@@ -1774,10 +1777,10 @@ bool Game::nearOwnBed() const {
 }
 
 std::string Game::playerName(uint8_t id) const {
-    if (id == kMonsterAttacker) return "einem Gegner"; // which kind, not in the network
+    if (id == kMonsterAttacker) return tr("an enemy"); // which kind, not in the network
     for (const PlayerInfo& p : remotes_.roster())
         if (p.id == id) return p.name;
-    return std::format("Spieler {}", id + 1);
+    return trf("Player {}", id + 1);
 }
 
 void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
@@ -1821,11 +1824,11 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
             if (p.attacker == kMonsterAttacker) logInfo("Combat: {} was defeated by an enemy", playerName(p.id));
             else logInfo("Combat: {} defeated {}", killer, playerName(p.id));
             if (me)
-                notify(std::format("Du wurdest von {} besiegt.", killer), UiColor::kError);
+                notify(trf("You were defeated by {}.", killer), UiColor::kError);
             else if (p.attacker == ownId())
-                notify(std::format("Du hast {} besiegt!", playerName(p.id)), UiColor::kAccent);
+                notify(trf("You defeated {}!", playerName(p.id)), UiColor::kAccent);
             else
-                notify(std::format("{} hat {} besiegt.", killer, playerName(p.id)), UiColor::kTextDim);
+                notify(trf("{} defeated {}.", killer, playerName(p.id)), UiColor::kTextDim);
         }
         if (!me) continue;
 
@@ -1840,9 +1843,9 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
         // message)
         if (hasCombatState_ && p.lives != ownLives_ && ownHealth_ <= 0)
             notify(worldSettings_.defense()
-                       ? std::string(defense_.bedOf(ownId()) ? "Du bist an deinem Bett wieder zu dir gekommen."
-                                                             : "Du bist am Nexus wieder zu dir gekommen.")
-                       : std::format("Du bist im Lager von {} wieder zu dir gekommen.", factionDef(ownFaction()).name));
+                       ? std::string(defense_.bedOf(ownId()) ? tr("You came to at your bed.")
+                                                             : tr("You came to at the nexus."))
+                       : trf("You came to in the camp of {}.", tr(factionDef(ownFaction()).name)));
         ownHealth_ = p.health;
         ownLives_ = p.lives;
         hasCombatState_ = true;
@@ -1873,7 +1876,7 @@ void Game::toggleCameraInfo() {
                                 cameraCommand();
     if (showCamera_) {
         window_.setClipboardText(command);
-        notify("Kamera kopiert: " + command, UiColor::kAccent);
+        notify(tr("Camera copied: ") + command, UiColor::kAccent);
     }
     logInfo("Camera: {}", command);
 }
@@ -1936,7 +1939,7 @@ void Game::toggleClockStopped() {
         pendingStop_ = clock_.stopped ? 1 : 0;
         clockHoldUntil_ = now_ + 1.0;
     }
-    notify(clock_.stopped ? "Debug: Zeit angehalten" : "Debug: Zeit läuft weiter", UiColor::kAccent);
+    notify(clock_.stopped ? tr("Debug: time stopped") : tr("Debug: time runs again"), UiColor::kAccent);
 }
 
 void Game::sendClockDebug() {
@@ -2077,7 +2080,7 @@ void Game::toggleNpcs() {
     } else if (!inventory_.debugNpcs(pause)) { // online the switch applies as soon as the server confirms it
         return;
     }
-    notify(pause ? "Debug: NPC angehalten" : "Debug: NPC läuft weiter", UiColor::kAccent);
+    notify(pause ? tr("Debug: NPCs stopped") : tr("Debug: NPCs run again"), UiColor::kAccent);
 }
 
 void Game::buildCamps() {
@@ -2209,7 +2212,7 @@ void Game::onChopImpact() {
         combatFx_.impact(at, Vec3{std::sin(yaw), 0, -std::cos(yaw)}, CombatEffects::Material::Wood, 5);
         audio_.chopWood(at);
         if (mode_ == Mode::Online || !forest_.chopLog(*world_, tree, now_)) return; // online: the server
-        notify("Stamm zerhackt – E: Holzscheite aufheben", UiColor::kOk);
+        notify(tr("Trunk chopped up – E: pick up the firewood"), UiColor::kOk);
         return;
     }
     if (swingTarget_ < 0) return; // into empty air
@@ -2258,11 +2261,11 @@ void Game::updateBillets() {
 
 void Game::woodNotice(const Tree& tree, int added, int wood) {
     if (added < wood)
-        notify(added > 0 ? std::format("{} gefällt – die Tasche ist voll, {} Holz bleiben liegen.", treeSpeciesName(tree), wood - added)
-                         : std::format("{} gefällt – die Tasche ist voll, das Holz bleibt liegen.", treeSpeciesName(tree)),
+        notify(added > 0 ? trf("{} felled – the bag is full, {} wood stays on the ground.", tr(treeSpeciesName(tree)), wood - added)
+                         : trf("{} felled – the bag is full, the wood stays on the ground.", tr(treeSpeciesName(tree))),
                UiColor::kError);
     else
-        notify(std::format("{} gefällt: +{} Holz (jetzt {} in der Tasche)", treeSpeciesName(tree), added,
+        notify(trf("{} felled: +{} wood (now {} in the bag)", tr(treeSpeciesName(tree)), added,
                            countItem(inventory_.view(), kItemWood)),
                UiColor::kOk);
 }
@@ -2398,7 +2401,9 @@ void Game::loadSettings() {
         else if (line.starts_with("bgfps=")) backgroundFps_ = std::clamp(atoi(line.c_str() + 6), 0, 1000);
         else if (line.starts_with("uiscale="))
             uiScalePercent_ = std::clamp(atoi(line.c_str() + 8), kMinUiScale, kMaxUiScale);
+        else if (line.starts_with("language=")) language_ = line.substr(9);
     }
+    chooseStartLanguage(options_.language, language_, options_.maxFrames > 0);
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Once generated, the key stays: servers recognize the player by it, even after a name change
     if (!isPlayerKey(playerKey_)) {
@@ -2425,6 +2430,7 @@ void Game::saveSettings() const {
         << "\nvolume=" << volume_ << "\ndisplay=" << (int)displayMode_ << "\nvsync=" << (vsync_ ? 1 : 0)
         << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\nuiscale=" << uiScalePercent_
         << "\nmonitor=" << monitor_ << "\n";
+    if (!language_.empty()) out << "language=" << language_ << "\n";
 }
 
 std::vector<int> Game::msaaSteps() const {
@@ -2475,7 +2481,7 @@ std::string Game::cameraCommand() const {
 
 void Game::toggleFlying() {
     player_.setFlying(!player_.flying());
-    notify(flying() ? "Schweben an: WASD, Leertaste hoch, Q runter, Shift schneller (F4 aus)" : "Schweben aus",
+    notify(flying() ? tr("Flying on: WASD, Space up, Q down, Shift faster (F4 off)") : tr("Flying off"),
            UiColor::kAccent);
 }
 
@@ -2605,9 +2611,9 @@ void Game::cycleDisplayMode(int step) {
 
 std::string Game::displayModeValue() const {
     switch (displayMode_) {
-    case DisplayMode::Borderless: return "randloses Vollbild";
-    case DisplayMode::Fullscreen: return "Vollbild";
-    default: return "Fenster";
+    case DisplayMode::Borderless: return tr("borderless fullscreen");
+    case DisplayMode::Fullscreen: return tr("fullscreen");
+    default: return tr("window");
     }
 }
 
@@ -2632,6 +2638,17 @@ void Game::setMaxFps(int fps) {
 
 void Game::cycleBackgroundFps(int step) {
     backgroundFps_ = stepIn(backgroundFps_, kBackgroundFpsSteps, step);
+    saveSettings();
+}
+
+// Next or previous language of the list (core/Text.h); takes effect at once – the menus ask for their texts every frame
+void Game::cycleLanguage(int step) {
+    const std::vector<Language>& all = languages();
+    int at = 0;
+    for (int i = 0; i < (int)all.size(); ++i)
+        if (all[(size_t)i].code == currentLanguage()) at = i;
+    language_ = all[(size_t)std::clamp(at + step, 0, (int)all.size() - 1)].code;
+    setLanguage(language_);
     saveSettings();
 }
 
@@ -2723,25 +2740,25 @@ void Game::limitFrameRate(std::chrono::steady_clock::time_point frameStart) {
 
 std::string Game::lightShaftsValue() const {
     switch (shafts_) {
-    case LightShafts::Off: return "aus";
-    case LightShafts::High: return "hoch";
-    default: return "einfach";
+    case LightShafts::Off: return tr("off");
+    case LightShafts::High: return tr("high");
+    default: return tr("simple");
     }
 }
 
 std::string Game::cloudQualityValue() const {
     switch (cloudQuality_) {
-    case CloudQuality::Low: return "niedrig";
-    case CloudQuality::High: return "hoch";
-    default: return "mittel";
+    case CloudQuality::Low: return tr("low");
+    case CloudQuality::High: return tr("high");
+    default: return tr("medium");
     }
 }
 
 std::string Game::reflectionsValue() const {
     switch (reflections_) {
-    case Reflections::Off: return "aus";
-    case Reflections::Simple: return "einfach";
-    default: return "hoch";
+    case Reflections::Off: return tr("off");
+    case Reflections::Simple: return tr("simple");
+    default: return tr("high");
     }
 }
 
@@ -2771,14 +2788,14 @@ void Game::cycleShadows(int step) {
 
 std::string Game::shadowsValue() const {
     switch (shadowLevel()) {
-    case kShadowsRay: return "Raytracing";
-    case kShadowMaps: return "Shadow Maps";
-    case kShadowMapsLow: return "Shadow Maps niedrig";
-    default: return "aus";
+    case kShadowsRay: return tr("Ray tracing");
+    case kShadowMaps: return tr("Shadow maps");
+    case kShadowMapsLow: return tr("Shadow maps low");
+    default: return tr("off");
     }
 }
 
 std::string Game::msaaValue() const {
     const int n = renderer_.msaaSamples();
-    return n > 1 ? std::format("{}x MSAA", n) : std::string("aus");
+    return n > 1 ? std::format("{}x MSAA", n) : std::string(tr("off"));
 }

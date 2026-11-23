@@ -9,6 +9,7 @@
 
 #include "core/Log.h"
 #include "core/System.h"
+#include "core/Text.h"
 #include "rules/Equipment.h"
 
 namespace fs = std::filesystem;
@@ -153,25 +154,25 @@ bool writeAtomic(const fs::path& path, const std::string& text, std::string& err
 // ---------------------------------------------------------------------------------------------------------------------
 std::span<const BaseTypeDef> baseTypes() {
     static const std::vector<BaseTypeDef> types = {
-        {"enemy", "Gegner",
+        {"enemy", trKey("Enemy"),
          {
-             {"health", "Leben", 55, 1, 60000, "", "Lebenspunkte beim Erscheinen"},
-             {"damage", "Schaden", 7, 0, 10000, "", "je Hieb gegen Spieler; Bauteile bekommen das Anderthalbfache"},
-             {"nexus_damage", "Schaden am Nexus", 3, 0, 1000, "", "je Hieb gegen den Nexus"},
-             {"speed", "Tempo", 0.45, 0.05, 2, "", "Anteil am Gehtempo der Spieler (1 = 5 m/s)"},
-             {"swing_pause", "Hiebpause", 2.0, 1.0, 20, "s", "Zeit zwischen zwei Hieben (das Ausholen dauert 0,95 s)"},
-             {"reach", "Reichweite", 2.0, 0.5, 10, "m", "Abstand der Körpermitten, ab dem er trifft"},
-             {"attention", "Aufmerksamkeit", 9.0, 0, 200, "m", "Spieler so nah lenken ihn vom Nexus ab"},
-             {"body_radius", "Körperradius", 0.45, 0.2, 3, "m", "Kollision und Treffer"},
-             {"height", "Höhe", 2.1, 0.5, 10, "m", "für Lebensbalken und Namensschild"},
+             {"health", trKey("Health"), 55, 1, 60000, "", trKey("Health points when appearing")},
+             {"damage", trKey("Damage"), 7, 0, 10000, "", trKey("per blow against players; building pieces take one and a half times as much")},
+             {"nexus_damage", trKey("Damage to the nexus"), 3, 0, 1000, "", trKey("per blow against the nexus")},
+             {"speed", trKey("Speed"), 0.45, 0.05, 2, "", trKey("Share of the walking speed of the players (1 = 5 m/s)")},
+             {"swing_pause", trKey("Swing pause"), 2.0, 1.0, 20, "s", trKey("Time between two blows (the wind-up takes 0.95 s)")},
+             {"reach", trKey("Reach"), 2.0, 0.5, 10, "m", trKey("Distance of the body centers from which it hits")},
+             {"attention", trKey("Attention"), 9.0, 0, 200, "m", trKey("Players this close distract it from the nexus")},
+             {"body_radius", trKey("Body radius"), 0.45, 0.2, 3, "m", trKey("Collision and hits")},
+             {"height", trKey("Height"), 2.1, 0.5, 10, "m", trKey("for the health bar and name tag")},
              // Look (models/MonsterModel, MonsterStyle): visual only except for the size
-             {"size", "Größe", 1.0, 0.4, 3.0, "", "Faktor auf das Modell, auch auf Körperradius und Höhe", PropertyKind::Number, true},
-             {"width", "Breite", 1.0, 0.6, 1.8, "", "unter 1 schmal und drahtig, darüber massig", PropertyKind::Number, true},
-             {"antlers", "Geweih", 1.0, 0.0, 2.0, "", "0 = keins, 2 = ausladend", PropertyKind::Number, true},
-             {"body_color", "Farbe Körper", 0x4A3626, 0, 0xFFFFFF, "", "Rinde", PropertyKind::Color, true},
-             {"growth_color", "Farbe Bewuchs", 0x4E6A2A, 0, 0xFFFFFF, "", "Moos auf Schultern und Kopf, Bart", PropertyKind::Color, true},
-             {"eye_color", "Farbe Augen", 0xF2B83E, 0, 0xFFFFFF, "", "Augen und Glut in der Brust (leuchten)", PropertyKind::Color, true},
-             {"model", "Modell", 0, 0, 0, "", "eigenes Modell statt des Waldwesens: .glb aus Blender im Ordner \"models\" des Projekts",
+             {"size", trKey("Size"), 1.0, 0.4, 3.0, "", trKey("Factor on the model, also on body radius and height"), PropertyKind::Number, true},
+             {"width", trKey("Width"), 1.0, 0.6, 1.8, "", trKey("below 1 slim and wiry, above it bulky"), PropertyKind::Number, true},
+             {"antlers", trKey("Antlers"), 1.0, 0.0, 2.0, "", trKey("0 = none, 2 = sweeping"), PropertyKind::Number, true},
+             {"body_color", trKey("Body color"), 0x4A3626, 0, 0xFFFFFF, "", trKey("Bark"), PropertyKind::Color, true},
+             {"growth_color", trKey("Growth color"), 0x4E6A2A, 0, 0xFFFFFF, "", trKey("Moss on shoulders and head, beard"), PropertyKind::Color, true},
+             {"eye_color", trKey("Eye color"), 0xF2B83E, 0, 0xFFFFFF, "", trKey("Eyes and embers in the chest (they glow)"), PropertyKind::Color, true},
+             {"model", trKey("Model"), 0, 0, 0, "", trKey("custom model instead of the forest creature: .glb from Blender in the folder \"models\" of the project"),
               PropertyKind::Model, true},
          }},
     };
@@ -185,7 +186,7 @@ const BaseTypeDef* findBaseType(std::string_view key) {
 }
 
 std::string_view AssetTemplate::keyOf(std::string_view property) const {
-    // A property of the base type may also be named by its displayed name (node "Eigenschaft der Vorlage": "Leben")
+    // A property of the base type may also be named by its displayed name (node "Eigenschaft der Vorlage": "Health")
     if (const BaseTypeDef* type = findBaseType(base))
         for (const PropertyDef& def : type->properties)
             if (property == def.name) return def.key;
@@ -255,11 +256,11 @@ const char* phaseKindKey(DefensePhase kind) {
 
 const char* phaseKindName(DefensePhase kind) {
     switch (kind) {
-    case DefensePhase::Setup: return "Aufbau";
-    case DefensePhase::Prepare: return "Vorbereitung";
-    case DefensePhase::Attack: return "Kampf";
-    case DefensePhase::Won: return "Gewonnen";
-    case DefensePhase::Lost: return "Verloren";
+    case DefensePhase::Setup: return trKey("Setup");
+    case DefensePhase::Prepare: return trKey("Preparation");
+    case DefensePhase::Attack: return trKey("Combat");
+    case DefensePhase::Won: return trKey("Won");
+    case DefensePhase::Lost: return trKey("Lost");
     }
     return "";
 }

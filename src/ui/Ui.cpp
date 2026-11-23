@@ -265,7 +265,7 @@ bool Ui::checkbox(std::string_view label, bool checked, float x, float y, float 
         const float noteW = Overlay::textWidth(note, s);
         overlay_->text(boxX - 10 * s - noteW, textY, note, UiColor::kTextDim, s);
     }
-    record(label, checked ? "an" : "aus", x, y, w, h);
+    record(label, checked ? "on" : "off", x, y, w, h);
 
     const bool toggled = clicked || (focus_ == index && enter_) || (focused && sideways_ != 0);
     if (toggled) {

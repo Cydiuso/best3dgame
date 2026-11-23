@@ -3,17 +3,18 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/Text.h"
 #include "rules/Defense.h"
 #include "world/World.h"
 
 namespace {
 constexpr PieceDef kPieces[kPieceKinds] = {
-    {.name = "Holzboden", .edge = false, .maxHealth = 0, .cost = {{{kItemWood, 2}}}},
-    {.name = "Holzwand", .edge = true, .maxHealth = 150, .cost = {{{kItemWood, 4}}}},
-    {.name = "Steinwand", .edge = true, .maxHealth = 400, .cost = {{{kItemStone, 6}}}},
-    {.name = "Tür", .edge = true, .maxHealth = 120, .cost = {{{kItemWood, 4}}}},
-    {.name = "Palisade", .edge = false, .maxHealth = 100, .cost = {{{kItemWood, 3}}}},
-    {.name = "Werkbank", .edge = false, .maxHealth = 200, .cost = {{{kItemWood, 6}, {kItemStone, 3}}}},
+    {.name = trKey("Wooden floor"), .edge = false, .maxHealth = 0, .cost = {{{kItemWood, 2}}}},
+    {.name = trKey("Wooden wall"), .edge = true, .maxHealth = 150, .cost = {{{kItemWood, 4}}}},
+    {.name = trKey("Stone wall"), .edge = true, .maxHealth = 400, .cost = {{{kItemStone, 6}}}},
+    {.name = trKey("Door"), .edge = true, .maxHealth = 120, .cost = {{{kItemWood, 4}}}},
+    {.name = trKey("Palisade"), .edge = false, .maxHealth = 100, .cost = {{{kItemWood, 3}}}},
+    {.name = trKey("Workbench"), .edge = false, .maxHealth = 200, .cost = {{{kItemWood, 6}, {kItemStone, 3}}}},
 };
 constexpr float kWallHalf = 0.15f;   // half the thickness of a wall (m)
 constexpr float kWallHeight = 2.6f;  // above the highest point below (m)
@@ -109,12 +110,12 @@ std::string placementProblem(const World& world, std::span<const Piece> pieces, 
                              float nexusZ, std::span<const Vec3> people) {
     const Terrain& terrain = world.terrain();
     const Vec3 c = pieceCenter(piece, terrain);
-    if (!insideArea(world.settings(), c.x, c.z)) return "außerhalb des Gebiets";
-    if (terrain.isUnderWater(c.x, c.z) || terrain.shoreDistance(c.x, c.z) < 0.5f) return "im Wasser";
+    if (!insideArea(world.settings(), c.x, c.z)) return trKey("outside the area");
+    if (terrain.isUnderWater(c.x, c.z) || terrain.shoreDistance(c.x, c.z) < 0.5f) return trKey("in the water");
     float low = 0, high = 0;
     pieceBase(piece, terrain, low, high);
-    if (high - low > 1.6f) return "zu steil";
-    if (std::hypot(c.x - nexusX, c.z - nexusZ) < kNexusRadius + 1.5f) return "zu nah am Nexus";
+    if (high - low > 1.6f) return trKey("too steep");
+    if (std::hypot(c.x - nexusX, c.z - nexusZ) < kNexusRadius + 1.5f) return trKey("too close to the nexus");
     // Trees: no trunk along the wall or in the middle of the cell
     const bool edge = pieceDef(piece.kind).edge;
     for (float t : {-0.8f, 0.0f, 0.8f}) {
@@ -123,21 +124,21 @@ std::string placementProblem(const World& world, std::span<const Piece> pieces, 
         if (edge) (piece.dir == 0 ? sample.x : sample.z) += t;
         Vec3 pushed = sample;
         world.resolveCollision(pushed, edge ? 0.3f : 0.7f); // pushes out of a trunk
-        if (std::hypot(pushed.x - sample.x, pushed.z - sample.z) > 0.01f) return "ein Baum steht im Weg";
+        if (std::hypot(pushed.x - sample.x, pushed.z - sample.z) > 0.01f) return trKey("a tree is in the way");
     }
     int count = 0, benches = 0;
     for (const Piece& other : pieces) {
-        if (sameSlot(other, piece)) return "hier steht schon etwas";
+        if (sameSlot(other, piece)) return trKey("something already stands here");
         ++count;
         benches += other.kind == PieceKind::Workbench ? 1 : 0;
     }
-    if (count >= kMaxPieces) return "zu viele Bauteile";
-    if (piece.kind == PieceKind::Workbench && benches >= kMaxWorkbenches) return "höchstens vier Werkbänke";
+    if (count >= kMaxPieces) return trKey("too many building pieces");
+    if (piece.kind == PieceKind::Workbench && benches >= kMaxWorkbenches) return trKey("at most four workbenches");
     BoxCollider box{};
     if (pieceBox(piece, terrain, box))
         for (const Vec3& f : people)
             if (f.x > box.minX - 0.45f && f.x < box.maxX + 0.45f && f.z > box.minZ - 0.45f && f.z < box.maxZ + 0.45f)
-                return "jemand steht im Weg";
+                return trKey("someone is in the way");
     return {};
 }
 

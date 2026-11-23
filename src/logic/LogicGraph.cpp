@@ -1,3 +1,4 @@
+#include "core/Text.h"
 #include "logic/LogicGraph.h"
 
 #include <algorithm>
@@ -24,8 +25,8 @@ std::vector<PinDef> LogicGraph::inputs(const LogicNode& node) const {
     if (!def) return {};
     const LogicVariable* var = variable(node.param);
     const PinType type = var ? var->type : PinType::Number;
-    if (def->kind == NodeKind::SetVariable) return {{"value", "Wert", type}};
-    if (def->kind == NodeKind::ChangeVariable) return {{"by", "Um", PinType::Number, 1}};
+    if (def->kind == NodeKind::SetVariable) return {{"value", trKey("Value"), type}};
+    if (def->kind == NodeKind::ChangeVariable) return {{"by", trKey("By"), PinType::Number, 1}};
     return def->in;
 }
 
@@ -34,7 +35,7 @@ std::vector<PinDef> LogicGraph::outputs(const LogicNode& node) const {
     if (!def) return {};
     if (def->kind == NodeKind::GetVariable) {
         const LogicVariable* var = variable(node.param);
-        return {{"value", "Wert", var ? var->type : PinType::Number}};
+        return {{"value", trKey("Value"), var ? var->type : PinType::Number}};
     }
     return def->out;
 }
@@ -60,20 +61,21 @@ void LogicGraph::remove(uint32_t id) {
 
 std::string LogicGraph::connect(const LogicLink& link) {
     const LogicNode *from = find(link.from), *to = find(link.to);
-    if (!from || !to) return "Knoten fehlt";
-    if (from == to) return "Ein Knoten lässt sich nicht mit sich selbst verbinden";
+    if (!from || !to) return trKey("Node missing");
+    if (from == to) return trKey("A node cannot be connected to itself");
     const NodeDef *fromDef = findNodeDef(from->type), *toDef = findNodeDef(to->type);
-    if (!fromDef || !toDef) return "Unbekannte Knotenart";
+    if (!fromDef || !toDef) return trKey("Unknown node kind");
     if (link.exec) {
         if (link.fromPin >= nodeExecOutputs(fromDef->kind).size() || !nodeHasExecIn(toDef->kind))
-            return "Hier gibt es keinen Ablauf-Anschluss";
+            return trKey("There is no flow pin here");
         disconnectOutput(link.from, link.fromPin, true); // an exec output leads to exactly one place
     } else {
         const std::vector<PinDef> out = outputs(*from), in = inputs(*to);
-        if (link.fromPin >= out.size() || link.toPin >= in.size()) return "Anschluss fehlt";
-        if (nodeInputsFixed(toDef->kind)) return "Dieser Wert wird fest im Knoten eingetragen";
+        if (link.fromPin >= out.size() || link.toPin >= in.size()) return trKey("Pin missing");
+        if (nodeInputsFixed(toDef->kind)) return trKey("This value is entered into the node as a fixed value");
         if (out[link.fromPin].type != in[link.toPin].type)
-            return std::format("{} passt nicht an {}", pinTypeName(out[link.fromPin].type), pinTypeName(in[link.toPin].type));
+            return packText("{} does not fit {}", TrArg{pinTypeName(out[link.fromPin].type)},
+                            TrArg{pinTypeName(in[link.toPin].type)});
         disconnectInput(link.to, link.toPin, false); // an input has exactly one source
     }
     links.push_back(link);

@@ -5,6 +5,7 @@
 #include <string>
 
 #ifdef _WIN32
+#include <cwctype>
 #include <windows.h>
 #else
 #include <fcntl.h>
@@ -50,6 +51,14 @@ std::string systemUserName() {
     DWORD size = 256;
     if (!GetUserNameW(name, &size)) return {};
     return toUtf8(name);
+}
+
+std::string systemLanguage() {
+    wchar_t locale[LOCALE_NAME_MAX_LENGTH] = {}; // e.g. "de-DE"
+    if (!GetUserDefaultLocaleName(locale, LOCALE_NAME_MAX_LENGTH)) return {};
+    std::string code;
+    for (const wchar_t* c = locale; *c && *c != L'-' && *c < 128; ++c) code += (char)towlower(*c);
+    return code;
 }
 
 fs::path userConfigDir() {
@@ -206,6 +215,20 @@ void sleepMilliseconds(int ms) {
 std::string systemUserName() {
     if (const passwd* pw = getpwuid(getuid()); pw && pw->pw_name) return pw->pw_name;
     if (const char* user = getenv("USER")) return user;
+    return {};
+}
+
+std::string systemLanguage() {
+    // The first of these that is set decides, e.g. "de_DE.UTF-8"; "C" and "POSIX" name no language
+    for (const char* variable : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
+        const char* value = getenv(variable);
+        if (!value || !*value) continue;
+        std::string code;
+        for (const char* c = value; *c && *c != '_' && *c != '.' && *c != '@'; ++c)
+            code += (char)(*c >= 'A' && *c <= 'Z' ? *c + 32 : *c);
+        if (code == "c" || code == "posix") return {};
+        return code;
+    }
     return {};
 }
 

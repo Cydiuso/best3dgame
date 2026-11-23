@@ -108,6 +108,8 @@ struct GameOptions {
     std::vector<int> debugDefense;  // --debug-defense N[,N...]: these debug commands one after the other to the server
     bool        gather = false;     // --gather: pick up all gathering spots within reach (tests)
     std::string chat;               // --chat TEXT: send this chat line after connecting (tests, e.g. "/ki ...")
+    std::string language;           // --lang CODE: language of the interface (en, de, ...) instead of the saved one;
+                                    // test runs are English without it (core/Text.h)
     int         craft = -1;         // --craft N: craft recipe N as soon as possible (tests)
     int         build = -1;         // --build N: place building piece N in front of the figure once (tests)
     std::optional<Race> race;      // --race: race for new characters instead of the saved one
@@ -555,6 +557,8 @@ private:
     int                 optionsTab_ = 0;      // options: 0 graphics, 1 display, 2 sound, 3 controls
     static constexpr int kMinUiScale = 50, kMaxUiScale = 130; // %; more does not fit (uiScale)
     int                 uiScalePercent_ = 100; // UI size (setting), times the size from the window height
+    std::string         language_;             // language of the interface as saved (code; empty = the system's)
+    void                cycleLanguage(int step);
     std::string         maxFpsInput_;          // input field "Max. FPS" (typed freely)
     std::vector<std::string> uiSteps_;         // --ui, steps still to be executed
     int                 uiNextStepFrame_ = 10; // only once world and menu stand

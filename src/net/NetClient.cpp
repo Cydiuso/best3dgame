@@ -4,6 +4,7 @@
 #include <format>
 #include <random>
 
+#include "core/Text.h"
 #include "net/Content.h"
 
 namespace {
@@ -88,7 +89,7 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
             if (status_ != Status::Connecting || loading_) continue; // repetition
             playerId_ = welcome->playerId;
             if (welcome->contentSize > kMaxContentBytes) {
-                fail("Die Inhalte des Servers sind zu groß.");
+                fail(trKey("The content of the server is too large."));
                 return;
             }
             if (welcome->contentSize > 0) { // first load the content (map, templates), then continue
@@ -114,7 +115,7 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
             ++chunksReceived_;
             continue;
         } else if (auto* reject = std::get_if<RejectMsg>(&*message)) {
-            fail("Abgelehnt: " + reject->reason);
+            fail(reject->reason); // packed text of the server (core/Text.h)
             return;
         } else if (auto* bye = std::get_if<ServerDisconnectMsg>(&*message)) {
             fail(bye->reason);
@@ -135,7 +136,7 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
     if (loading_) {
         if (chunksReceived_ == chunkHave_.size()) {
             if (contentHash(content_) != pendingWelcome_.contentHash) {
-                fail("Die Inhalte des Servers kamen fehlerhaft an.");
+                fail(trKey("The content of the server arrived damaged."));
                 return;
             }
             loading_ = false;
@@ -143,20 +144,20 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
             status_ = Status::Connected;
             messages.push_back(std::move(pendingWelcome_));
         } else if (now - lastReceived_ > kServerTimeout) {
-            fail("Verbindung zum Server verloren (beim Laden der Karte).");
+            fail(trKey("Lost the connection to the server (while loading the map)."));
         } else {
             requestContent(now);
         }
     } else if (status_ == Status::Connecting) {
         if (now - connectStarted_ > kConnectTimeout) {
-            fail(std::format("Keine Antwort von {}. Läuft best3dgame_server dort und ist der UDP-Port freigegeben?",
+            fail(packText("No answer from {}. Is best3dgame_server running there and is the UDP port open?",
                              server_.toString()));
         } else if (now - lastConnectSent_ > kConnectRetry) {
             lastConnectSent_ = now;
             send(connectMsg_);
         }
     } else if (now - lastReceived_ > kServerTimeout) {
-        fail("Verbindung zum Server verloren.");
+        fail(trKey("Lost the connection to the server."));
     }
 }
 

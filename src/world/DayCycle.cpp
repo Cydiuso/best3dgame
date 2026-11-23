@@ -4,6 +4,7 @@
 #include <cmath>
 #include <format>
 
+#include "core/Text.h"
 #include "math/Math.h"
 #include "math/Noise.h"
 
@@ -42,11 +43,11 @@ std::string clockText(const WorldClock& clock) {
 
 std::string moonPhaseName(float phase) {
     phase = phase - std::floor(phase);
-    if (phase < 0.04f || phase > 0.96f) return "Neumond";
-    if (std::abs(phase - 0.5f) < 0.04f) return "Vollmond";
-    if (std::abs(phase - 0.25f) < 0.04f) return "zunehmender Halbmond";
-    if (std::abs(phase - 0.75f) < 0.04f) return "abnehmender Halbmond";
-    return phase < 0.5f ? "zunehmend" : "abnehmend";
+    if (phase < 0.04f || phase > 0.96f) return trKey("New moon");
+    if (std::abs(phase - 0.5f) < 0.04f) return trKey("Full moon");
+    if (std::abs(phase - 0.25f) < 0.04f) return trKey("Waxing half moon");
+    if (std::abs(phase - 0.75f) < 0.04f) return trKey("Waning half moon");
+    return phase < 0.5f ? trKey("waxing") : trKey("waning");
 }
 
 float moonIllumination(float phase) { return 0.5f - 0.5f * std::cos(2.0f * kPi * phase); }

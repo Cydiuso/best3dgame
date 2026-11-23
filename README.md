@@ -6,8 +6,12 @@ be felled with the axe, the wood lands in the bag, equipment is put on in the ch
 Own engine in C++20 with **Vulkan 1.3** (dynamic rendering, synchronization2); sun shadows via **ray tracing** (ray
 queries, if the GPU can do it) or **shadow maps**. Runs under **Windows** and **Linux** (X11 and Wayland).
 
-The game's interface is German for now (it will become multilingual later); this README names the menu entries as
-they appear in the game.
+The interface of game and editor is available in English and German: at the first start it follows the language of
+the system, afterwards the one chosen under **Optionen → Anzeige → Sprache** (Options → Display → Language; in the
+editor the button with the language code in the title bar). Further languages are one text file each: copy
+`lang/de.txt` next to the program to e.g. `lang/fr.txt`, translate the right side of every line and set the name in
+the line `language "..."` – it then appears in the options. This README names the menu entries as they appear in
+German.
 
 ## Building
 

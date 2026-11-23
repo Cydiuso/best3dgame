@@ -4,6 +4,7 @@
 #include <cmath>
 #include <format>
 
+#include "core/Text.h"
 #include "ui/ItemIcons.h"
 #include "game/PlayerInventory.h"
 #include "ui/Ui.h" // colors
@@ -47,10 +48,10 @@ struct StatLine {
     int ItemStats::*member;
 };
 constexpr StatLine kStatLines[] = {
-    {"Rüstung", &ItemStats::armor},
-    {"Stärke", &ItemStats::strength},
-    {"Geschick", &ItemStats::agility},
-    {"Ausdauer", &ItemStats::stamina},
+    {trKey("Armor"), &ItemStats::armor},
+    {trKey("Strength"), &ItemStats::strength},
+    {trKey("Agility"), &ItemStats::agility},
+    {trKey("Stamina"), &ItemStats::stamina},
 };
 } // namespace
 
@@ -127,11 +128,11 @@ void CharacterScreen::tryMove(PlayerInventory& inventory, int from, int to, floa
     const ItemDef* other = findItem(inv.slots[(size_t)to]);
     if (!moving) return;
     if (!slotAccepts(to, moving->id)) {
-        message(std::format("{} passt nicht auf den Platz \"{}\".", moving->name, slotName(to)), true, time);
+        message(trf("{} does not fit the slot \"{}\".", tr(moving->name), tr(slotName(to))), true, time);
     } else if (other && !slotAccepts(from, other->id)) {
-        message(std::format("{} passt nicht auf den Platz \"{}\".", other->name, slotName(from)), true, time);
+        message(trf("{} does not fit the slot \"{}\".", tr(other->name), tr(slotName(from))), true, time);
     } else if (!inventory.move(from, to)) {
-        message("Einen Moment, der Server antwortet noch ...", true, time);
+        message(tr("One moment, the server is still answering ..."), true, time);
     }
 }
 
@@ -182,8 +183,8 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     if (input.wasRightClicked() && held_ < 0 && hover >= 0 && inv.slots[(size_t)hover] != 0) {
         const ItemDef* def = findItem(inv.slots[(size_t)hover]);
         int target = quickMoveTarget(inv, hover);
-        if (def && !isEquipable(def->kind)) message(std::format("{} kann man nicht anlegen.", def->name), true, time);
-        else if (target < 0) message("Die Tasche ist voll.", true, time);
+        if (def && !isEquipable(def->kind)) message(trf("{} cannot be equipped.", tr(def->name)), true, time);
+        else if (target < 0) message(tr("The bag is full."), true, time);
         else tryMove(inventory, hover, target, time);
     }
     if (input.wasMouseClicked()) {
@@ -219,7 +220,7 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     const Inventory& shown = inventory.view(); // after this frame's actions
 
     // Heading above the figure
-    o.textCentered(cx, 18 * s, "Charakter", UiColor::kText, 2 * s, true, FontStyle::Title);
+    o.textCentered(cx, 18 * s, tr("Character"), UiColor::kText, 2 * s, true, FontStyle::Title);
     o.textCentered(cx, 18 * s + Overlay::lineHeight(2 * s) + 2 * s, info.name, rgba(info.color), s);
     if (!info.subtitle.empty())
         o.textCentered(cx, 18 * s + Overlay::lineHeight(2 * s) + lh + 4 * s, info.subtitle, UiColor::kTextDim, s);
@@ -229,12 +230,12 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
         if (!isEquipSlot(r.slot)) continue;
         o.rect(r.x - 3 * s, r.y - 3 * s, r.size + 6 * s, r.size + lh + 10 * s, 0x00000050);
         drawSlot(o, r, shown, hover, s);
-        o.textCentered(r.x + r.size * 0.5f, r.y + r.size + 3 * s, slotName(r.slot), UiColor::kTextDim, s);
+        o.textCentered(r.x + r.size * 0.5f, r.y + r.size + 3 * s, tr(slotName(r.slot)), UiColor::kTextDim, s);
     }
 
     // Bag
     panel(o, panelX_, panelY_, panelW_, bagH, s);
-    o.text(panelX_ + pad, panelY_ + pad, "Tasche", UiColor::kAccent, s);
+    o.text(panelX_ + pad, panelY_ + pad, tr("Bag"), UiColor::kAccent, s);
     int used = 0;
     for (int i = kFirstBagSlot; i < kInventorySlotCount; ++i) used += shown.slots[(size_t)i] != 0;
     std::string count = std::format("{}/{}", used, kBagSlotCount);
@@ -251,7 +252,7 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     panel(o, panelX_, statsY, panelW_, statsH, s);
     drawStats(o, shown, hover, panelX_ + pad, statsY + pad, panelW_ - 2 * pad, s);
     o.rect(closeX, closeY, closeW, closeH, closeHot ? UiColor::kButtonHot : UiColor::kButton);
-    o.textCentered(closeX + closeW * 0.5f, closeY + (closeH - lh) * 0.5f, "Schließen", UiColor::kText, s);
+    o.textCentered(closeX + closeW * 0.5f, closeY + (closeH - lh) * 0.5f, tr("Close"), UiColor::kText, s);
 
     // Message and hint at the bottom
     if (!messageText_.empty() && time < messageUntil_) {
@@ -261,9 +262,9 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     }
     // two lines with a margin to the bottom edge
     o.textCentered(cx, H - 46 * s,
-                   "Ziehen oder anklicken: verschieben · Rechtsklick: anlegen/ablegen · Ziehen neben der Figur: drehen",
+                   tr("Drag or click: move · right click: equip/take off · drag next to the figure: turn"),
                    UiColor::kTextDim, s);
-    o.textCentered(cx, H - 46 * s + lh + 4 * s, "C oder Esc: zurück zum Spiel", UiColor::kTextDim, s);
+    o.textCentered(cx, H - 46 * s + lh + 4 * s, tr("C or Esc: back to the game"), UiColor::kTextDim, s);
 
     // Held item at the mouse cursor, otherwise tooltip
     if (held_ >= 0) {
@@ -311,7 +312,7 @@ void CharacterScreen::drawSlot(Overlay& o, const SlotRect& r, const Inventory& i
 
 void CharacterScreen::drawStats(Overlay& o, const Inventory& inv, int hover, float x, float y, float w, float s) const {
     const float lh = Overlay::lineHeight(s);
-    o.text(x, y, "Werte", UiColor::kAccent, s);
+    o.text(x, y, tr("Stats"), UiColor::kAccent, s);
     y += lh + 8 * s;
 
     // Preview: what would change because of the item under the mouse (or in the hand)?
@@ -329,7 +330,7 @@ void CharacterScreen::drawStats(Overlay& o, const Inventory& inv, int hover, flo
 
     for (const StatLine& line : kStatLines) {
         const int value = now.*line.member, next = preview.*line.member;
-        o.text(x, y, line.name, UiColor::kTextDim, s);
+        o.text(x, y, tr(line.name), UiColor::kTextDim, s);
         std::string v = std::to_string(value);
         float vx = x + w * 0.55f;
         float vw = o.text(vx, y, v, UiColor::kText, s);
@@ -349,24 +350,24 @@ void CharacterScreen::drawTooltip(Overlay& o, const Inventory& inv, int slot, fl
         uint32_t    color;
     };
     std::vector<Line> lines;
-    lines.push_back({std::string(def->name), rgba(rarityColor(def->rarity))});
-    lines.push_back({std::format("{} · {}", kindName(def->kind), rarityName(def->rarity)), UiColor::kTextDim});
+    lines.push_back({tr(def->name), rgba(rarityColor(def->rarity))});
+    lines.push_back({std::format("{} · {}", tr(kindName(def->kind)), tr(rarityName(def->rarity))), UiColor::kTextDim});
     lines.push_back({"", 0});
     for (const StatLine& stat : kStatLines)
-        if (int v = def->stats.*stat.member; v != 0) lines.push_back({std::format("{:+} {}", v, stat.name), UiColor::kText});
-    lines.push_back({std::string(def->description), UiColor::kTextDim});
+        if (int v = def->stats.*stat.member; v != 0) lines.push_back({std::format("{:+} {}", v, tr(stat.name)), UiColor::kText});
+    lines.push_back({tr(def->description), UiColor::kTextDim});
     if (def->maxStack > 1)
-        lines.push_back({std::format("Menge: {} (bis {} auf einem Platz)", inv.count(slot), def->maxStack), UiColor::kText});
+        lines.push_back({trf("Amount: {} (up to {} in one slot)", inv.count(slot), def->maxStack), UiColor::kText});
     lines.push_back({"", 0});
     if (!isEquipable(def->kind)) {
-        lines.push_back({"Auf gleiche Gegenstände ziehen: stapeln", UiColor::kAccent});
+        lines.push_back({tr("Drag onto the same items: stack"), UiColor::kAccent});
     } else if (isBagSlot(slot)) {
         int target = quickMoveTarget(inv, slot);
         if (const ItemDef* worn = target >= 0 ? findItem(inv.slots[(size_t)target]) : nullptr)
-            lines.push_back({std::format("Angelegt: {}", worn->name), UiColor::kTextDim});
-        lines.push_back({"Rechtsklick: anlegen", UiColor::kAccent});
+            lines.push_back({trf("Equipped: {}", tr(worn->name)), UiColor::kTextDim});
+        lines.push_back({tr("Right click: equip"), UiColor::kAccent});
     } else {
-        lines.push_back({"Rechtsklick: in die Tasche", UiColor::kAccent});
+        lines.push_back({tr("Right click: into the bag"), UiColor::kAccent});
     }
 
     const float lh = Overlay::lineHeight(s), pad = 8 * s;

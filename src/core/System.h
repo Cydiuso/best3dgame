@@ -18,6 +18,8 @@ void sleepMilliseconds(int ms);
 
 // Login name of the user (UTF-8), empty if unknown
 std::string systemUserName();
+// Language the user has set in the system as a two-letter code ("de", "en", ...), empty if unknown
+std::string systemLanguage();
 
 // Folder for this user's settings: %LOCALAPPDATA% or $XDG_CONFIG_HOME or ~/.config
 std::filesystem::path userConfigDir();

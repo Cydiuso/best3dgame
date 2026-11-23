@@ -11,6 +11,7 @@
 
 #include "core/Log.h"
 #include "core/System.h"
+#include "core/Text.h"
 #include "game/SceneObjects.h"
 #include "effects/TorchFire.h"
 #include "game/SkyLight.h"
@@ -204,6 +205,13 @@ void Editor::loadPanels() {
         else if (key == "bottom") bottomH_ = number;
         else if (key == "maximized") startMaximized_ = number != 0;
         else if (key == "monitor") startMonitor_ = value;
+        else if (key == "language") language_ = value;
+    }
+    // Language not chosen in the editor yet: the one of the game (its settings.txt)
+    if (language_.empty()) {
+        std::ifstream settings(userConfigDir() / "best3dgame" / "settings.txt");
+        while (std::getline(settings, line))
+            if (line.starts_with("language=")) language_ = line.substr(9);
     }
 }
 
@@ -214,6 +222,7 @@ void Editor::savePanels() const {
     std::ofstream out(panelFile());
     out << std::format("left {:.0f}\nright {:.0f}\nbottom {:.0f}\nmaximized {}\nmonitor {}\n", leftW_, rightW_,
                        bottomH_, window_.isMaximized() ? 1 : 0, window_.monitorName());
+    if (!language_.empty()) out << "language " << language_ << "\n";
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -239,7 +248,7 @@ bool Editor::openScene(const std::string& name, bool adoptProject) {
     std::string error;
     std::optional<Scene> loaded = loadSceneNamed(name, error);
     if (!loaded) {
-        status_ = "Kann Szene nicht öffnen: " + error;
+        status_ = tr("Cannot open the scene: ") + error;
         statusUntil_ = time_ + 6;
         logInfo("Editor: {}", status_);
         return false;
@@ -261,9 +270,9 @@ void Editor::saveScene() {
     std::string error;
     if (scene_->save(sceneDirFor(scene_->name), error)) {
         changed_ = false;
-        status_ = "Gespeichert: " + scene_->name;
+        status_ = tr("Saved: ") + scene_->name;
     } else {
-        status_ = "Speichern fehlgeschlagen: " + error;
+        status_ = tr("Saving failed: ") + error;
     }
     statusUntil_ = time_ + 4;
     logInfo("Editor: {}", status_);
@@ -290,9 +299,9 @@ void Editor::playScene() {
     std::string error;
     const std::filesystem::path log = userDataDir() / "editor" / "play.log"; // output of the game
     if (startProcess(program, {"--scene", scene_->name}, log, playProcess_, error)) {
-        status_ = "Spiel startet: " + scene_->name;
+        status_ = tr("The game is starting: ") + scene_->name;
     } else {
-        status_ = "Spiel lässt sich nicht starten: " + error;
+        status_ = tr("The game cannot be started: ") + error;
     }
     statusUntil_ = time_ + 4;
     logInfo("Editor: {}", status_);
@@ -492,6 +501,7 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
     const uint32_t id = scene_->add(key, 0, at, 0);
     if (parent) scene_->reparent(id, parent, world_->terrain());
     SceneEntity* e = scene_->find(id);
+    if (placed) e->name = tr(placed->name); // named in the language of the user (the scene itself knows only English)
     // Trees: growth different per spot (otherwise the same tree would stand everywhere)
     if (const AssetDef* def = findAsset(key); def && def->kind == AssetKind::Tree) {
         e->variant = std::fmod(std::abs(ground.x * 0.37f + ground.z * 0.61f), 1.0f);
@@ -594,7 +604,7 @@ void Editor::updateViewport(float dt) {
         const bool ctrl = in.isKeyHeld(VK_CONTROL);
         if (ctrl && in.wasKeyPressed('S')) saveScene();
         if (ctrl && in.wasKeyPressed('D') && selected_) {
-            selected_ = scene_->duplicate(selected_);
+            selected_ = scene_->duplicate(selected_, tr(" (copy)"));
             markChanged(true);
         }
         if (in.wasKeyPressed(VK_DELETE) && selected_) {
@@ -737,7 +747,7 @@ void Editor::buildSceneMeshes() {
 // ---------------------------------------------------------------------------------------------------------------------
 // UI
 // ---------------------------------------------------------------------------------------------------------------------
-bool Editor::numberField(const char* label, float& value, float x, float y, float w, float h, float labelWidth) {
+bool Editor::numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth) {
     // Number as a text field: typing goes into editText_, taken over with Enter or when leaving the field
     const bool editing = editLabel_ == label;
     std::string text = editing ? editText_ : formatNumber(value);
@@ -776,16 +786,19 @@ void Editor::drawToolbar() {
         overlay_.text(std::max(x, W - tw - kPad * S), y + (h - Overlay::lineHeight(S)) * 0.5f, status_, UiColor::kAccent,
                       S, true, FontStyle::Bold);
     };
-    auto button = [&](const char* label, float w) {
-        const bool clicked = ui_.button(label, x, y, w * S, h);
-        x += (w + 6) * S;
+    // Buttons as wide as their label needs (the labels differ in length per language)
+    auto buttonWidth = [&](std::string_view label) { return Overlay::textWidth(label, S, FontStyle::Bold) + 28 * S; };
+    auto button = [&](std::string_view label) {
+        const float w = buttonWidth(label);
+        const bool  clicked = ui_.button(label, x, y, w, h);
+        x += w + 6 * S;
         return clicked;
     };
     // Areas: scene (build a map), logic (rules of the game mode as a graph), templates (assets with properties)
-    static const char* kWorkspaces[] = {"Szene", "Logik", "Vorlagen"};
+    static const char* kWorkspaces[] = {trKey("Scene"), trKey("Logic"), trKey("Templates")};
     for (int i = 0; i < 3; ++i) {
-        const float tw = Overlay::textWidth(kWorkspaces[i], S, FontStyle::Bold) + 22 * S;
-        if (ui_.tab(kWorkspaces[i], x, y, tw, h, (int)workspace_ == i)) {
+        const float tw = Overlay::textWidth(tr(kWorkspaces[i]), S, FontStyle::Bold) + 22 * S;
+        if (ui_.tab(tr(kWorkspaces[i]), x, y, tw, h, (int)workspace_ == i)) {
             workspace_ = (Workspace)i;
             ui_.focus(-1);
             editLabel_.clear();
@@ -794,8 +807,8 @@ void Editor::drawToolbar() {
     }
     x += 12 * S;
     if (workspace_ != Workspace::Scene) {
-        if (button("Speichern", 90)) saveProject();
-        if (button("Spielen (F5)", 110)) playProject();
+        if (button(tr("Save"))) saveProject();
+        if (button(tr("Play (F5)"))) playProject();
         // Switch project: the built-in examples and the own ones
         if (time_ - projectChoicesAt_ > 2.0) {
             projectChoices_ = projectNames();
@@ -804,10 +817,10 @@ void Editor::drawToolbar() {
         if (std::find(projectChoices_.begin(), projectChoices_.end(), project_.name) == projectChoices_.end())
             projectChoices_.push_back(project_.name); // new and never saved
         const int at = (int)(std::find(projectChoices_.begin(), projectChoices_.end(), project_.name) - projectChoices_.begin());
-        if (const int step = ui_.choice("Projekt", project_.name, x, top + 2 * S, 300 * S, H - 4 * S, at, (int)projectChoices_.size())) {
+        if (const int step = ui_.choice(tr("Project"), project_.name, x, top + 2 * S, 300 * S, H - 4 * S, at, (int)projectChoices_.size())) {
             const int next = std::clamp(at + step, 0, (int)projectChoices_.size() - 1);
             if (projectDirty_) {
-                status_ = "Das Projekt hat ungespeicherte Änderungen - erst speichern";
+                status_ = tr("The project has unsaved changes - save first");
                 statusUntil_ = time_ + 4;
             } else if (next != at) {
                 loadProject(projectChoices_[(size_t)next]);
@@ -817,48 +830,60 @@ void Editor::drawToolbar() {
         statusText();
         return;
     }
-    if (button("Neu", 60)) {
+    if (button(tr("New"))) {
         scene_.reset();
         world_.reset();
         sceneList_ = listScenes();
     }
-    if (button("Öffnen", 70)) {
+    if (button(tr("Open"))) {
         scene_.reset();
         sceneList_ = listScenes();
     }
-    if (scene_ && button("Speichern", 90)) saveScene();
+    if (scene_ && button(tr("Save"))) saveScene();
     if (!scene_) {
         statusText();
         return;
     }
-    if (button("Spielen (F5)", 110)) playScene();
+    if (button(tr("Play (F5)"))) playScene();
     x += 12 * S;
-    auto toolButton = [&](const char* label, float w, bool active) {
-        if (active) overlay_.rect(x, y + h, w * S, std::max(2.0f, 2 * S), UiColor::kAccent);
-        return button(label, w);
+    auto toolButton = [&](std::string_view label, bool active) {
+        if (active) overlay_.rect(x, y + h, buttonWidth(label), std::max(2.0f, 2 * S), UiColor::kAccent);
+        return button(label);
     };
-    auto gizmoButton = [&](const char* label, float w, GizmoMode mode) {
-        if (toolButton(label, w, tool_ == Tool::Select && gizmoMode_ == mode)) {
+    auto gizmoButton = [&](std::string_view label, GizmoMode mode) {
+        if (toolButton(label, tool_ == Tool::Select && gizmoMode_ == mode)) {
             tool_ = Tool::Select;
             gizmoMode_ = mode;
         }
     };
-    gizmoButton("Verschieben (W)", 140, GizmoMode::Move);
-    gizmoButton("Drehen (E)", 100, GizmoMode::Rotate);
-    gizmoButton("Skalieren (R)", 120, GizmoMode::Scale);
-    if (scene_->grid && toolButton("Gelände formen", 140, tool_ == Tool::Sculpt)) {
+    gizmoButton(tr("Move (W)"), GizmoMode::Move);
+    gizmoButton(tr("Rotate (E)"), GizmoMode::Rotate);
+    gizmoButton(tr("Scale (R)"), GizmoMode::Scale);
+    if (scene_->grid && toolButton(tr("Shape terrain"), tool_ == Tool::Sculpt)) {
         tool_ = Tool::Sculpt;
         placing_.clear();
     }
     x += 12 * S;
     float hours = scene_->hours;
-    if (ui_.slider("Uhrzeit", hours, 0.0f, 24.0f, std::format("{:02d}:{:02d}", (int)hours, (int)(std::fmod(hours, 1.0f) * 60)),
+    if (ui_.slider(tr("Time of day"), hours, 0.0f, 24.0f, std::format("{:02d}:{:02d}", (int)hours, (int)(std::fmod(hours, 1.0f) * 60)),
                    x, top + 2 * S, 220 * S, H - 4 * S, 0.25f)) {
         scene_->hours = hours;
         changed_ = true;
     }
     x += 230 * S;
     statusText();
+}
+
+// Next language of the list (core/Text.h), after the last one the first again; applies at once and is remembered
+void Editor::nextLanguage() {
+    const std::vector<Language>& all = languages();
+    size_t at = 0;
+    for (size_t i = 0; i < all.size(); ++i)
+        if (all[i].code == currentLanguage()) at = i;
+    language_ = all[(at + 1) % all.size()].code;
+    setLanguage(language_);
+    windowDocument_ = "\x01"; // the window title names the document in the new language
+    savePanels();
 }
 
 // Own title bar at the top edge of the window (the window has no system frame, Window::create ownTitleBar): name of
@@ -875,13 +900,13 @@ void Editor::drawTitleBar() {
 
     // What is being edited – also as the window's title for the taskbar
     std::string document;
-    if (workspace_ != Workspace::Scene) document = std::format("Projekt {}{}", project_.name, projectDirty_ ? " *" : "");
+    if (workspace_ != Workspace::Scene) document = trf("Project {}{}", project_.name, projectDirty_ ? " *" : "");
     else if (scene_) document = scene_->name + (changed_ ? " *" : "");
     if (document != windowDocument_) {
         windowDocument_ = document;
         window_.setTitle(document.empty() ? "best3dgame Editor" : (document + " - best3dgame Editor").c_str());
     }
-    const float buttonW = std::round(kTitleButtonW * S), buttonsX = W - 3 * buttonW;
+    const float buttonW = std::round(kTitleButtonW * S), buttonsX = W - 4 * buttonW;
     const float docW = Overlay::textWidth(document, S, FontStyle::Bold);
     // Centered in the window; if that does not fit, between program name and buttons
     const float docX = std::clamp((W - docW) * 0.5f, nameEnd + 16 * S, std::max(nameEnd + 16 * S, buttonsX - docW - 8 * S));
@@ -893,7 +918,7 @@ void Editor::drawTitleBar() {
     const bool   maximized = window_.isMaximized();
     int          hot = -1;
     if (in.mouseY() >= 0 && in.mouseY() < H && in.mouseX() >= buttonsX && in.mouseX() < W)
-        hot = std::min(2, (int)((in.mouseX() - buttonsX) / buttonW));
+        hot = std::min(3, (int)((in.mouseX() - buttonsX) / buttonW));
     if (in.wasMouseClicked()) titlePressed_ = hot;
     int released = -1;
     if (in.wasMouseReleased()) {
@@ -901,18 +926,22 @@ void Editor::drawTitleBar() {
         titlePressed_ = -1;
     }
     const float icon = std::round(10 * S), t = std::max(1.0f, std::round(1.2f * S));
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 4; ++i) { // language, minimize, maximize/restore, close
         const float bx = buttonsX + (float)i * buttonW;
         const bool  lit = hot == i && (titlePressed_ == -1 || titlePressed_ == i) && !in.isRightMouseDown();
-        const uint32_t back = lit ? (i == 2 ? kCloseHot : UiColor::kButtonHot) : kTitleBar;
+        const uint32_t back = lit ? (i == 3 ? kCloseHot : UiColor::kButtonHot) : kTitleBar;
         if (lit) overlay_.rect(bx, 0, buttonW, H, back);
         const float ix = std::round(bx + (buttonW - icon) * 0.5f), iy = std::round((H - icon) * 0.5f);
         const uint32_t color = lit ? UiColor::kText : UiColor::kTextDim;
-        if (i == 0) { // minimize: a line at the bottom
+        if (i == 0) { // language: its code, a click switches to the next one
+            std::string code = currentLanguage();
+            for (char& c : code) c = (char)std::toupper((unsigned char)c);
+            overlay_.textCentered(bx + buttonW * 0.5f, textY, code, color, S, false, FontStyle::Bold);
+        } else if (i == 1) { // minimize: a line at the bottom
             overlay_.rect(ix, iy + icon - t, icon, t, color);
-        } else if (i == 1 && !maximized) { // maximize: a frame
+        } else if (i == 2 && !maximized) { // maximize: a frame
             overlay_.outline(ix, iy, icon, icon, t, color);
-        } else if (i == 1) { // restore: a smaller frame in front of a second one
+        } else if (i == 2) { // restore: a smaller frame in front of a second one
             const float small = icon - 2 * t, shift = 2 * t;
             overlay_.outline(ix + shift, iy, small, small, t, color);
             overlay_.rect(ix, iy + shift, small, small, back);
@@ -924,9 +953,10 @@ void Editor::drawTitleBar() {
             }
         }
     }
-    if (released == 0) window_.minimize();
-    else if (released == 1) window_.toggleMaximized();
-    else if (released == 2) window_.requestClose();
+    if (released == 0) nextLanguage();
+    else if (released == 1) window_.minimize();
+    else if (released == 2) window_.toggleMaximized();
+    else if (released == 3) window_.requestClose();
 
     // The window has no frame of the system: a thin line around it sets it off from what lies behind (not maximized)
     if (!maximized) overlay_.outline(0, 0, W, (float)window_.clientHeight(), line, UiColor::kPanelBorder);
@@ -937,14 +967,15 @@ void Editor::drawSceneTree() {
     const float S = s(), x = 0, y = viewTop(), w = viewLeft(), h = (float)window_.clientHeight() - y;
     overlay_.rect(x, y, w, h, kEditorPanel);
     overlay_.rect(x + w - std::max(1.0f, S), y, std::max(1.0f, S), h, UiColor::kPanelBorder);
-    overlay_.text(x + kPad * S, y + 6 * S, "Szene", UiColor::kAccent, S, true, FontStyle::Bold);
+    overlay_.text(x + kPad * S, y + 6 * S, tr("Scene"), UiColor::kAccent, S, true, FontStyle::Bold);
     const float buttonsY = y + h - (kRowH + kPad) * S;
     // Buttons at the bottom: new group, delete
-    if (ui_.button("+ Gruppe", x + kPad * S, buttonsY, (w - 3 * kPad * S) * 0.5f, kRowH * S)) {
+    if (ui_.button(tr("+ Group"), x + kPad * S, buttonsY, (w - 3 * kPad * S) * 0.5f, kRowH * S)) {
         selected_ = scene_->add("group", 0, {camera_.position.x, 0, camera_.position.z}, 0);
+        scene_->find(selected_)->name = tr("Group");
         markChanged(false);
     }
-    if (selected_ && ui_.button("Löschen", x + w * 0.5f + kPad * 0.5f * S, buttonsY, (w - 3 * kPad * S) * 0.5f, kRowH * S)) {
+    if (selected_ && ui_.button(tr("Delete"), x + w * 0.5f + kPad * 0.5f * S, buttonsY, (w - 3 * kPad * S) * 0.5f, kRowH * S)) {
         scene_->remove(selected_);
         selected_ = 0;
         markChanged(true);
@@ -958,7 +989,7 @@ void Editor::drawSceneTree() {
     if (overList && in.wheel() != 0) treeScroll_ -= in.wheel() * rowH * 3;
     treeScroll_ = std::clamp(treeScroll_, 0.0f, std::max(0.0f, (float)order.size() * rowH - (listBottom - listTop)));
     if (order.empty())
-        overlay_.text(x + kPad * S, listTop, "(leer - Asset unten wählen)", UiColor::kTextDim, S);
+        overlay_.text(x + kPad * S, listTop, tr("(empty - choose an asset below)"), UiColor::kTextDim, S);
     for (size_t i = 0; i < order.size(); ++i) {
         const float ry = listTop + (float)i * rowH - treeScroll_;
         if (ry < listTop - 1 || ry + rowH > listBottom + 1) continue;
@@ -985,69 +1016,69 @@ void Editor::drawInspector() {
     overlay_.rect(x0, y0, std::max(1.0f, S), h0, UiColor::kPanelBorder);
     const float x = x0 + kPad * S, w = w0 - 2 * kPad * S, rowH = kRowH * S, gap = 6 * S;
     float y = y0 + 6 * S;
-    auto heading = [&](const char* text) {
+    auto heading = [&](std::string_view text) {
         overlay_.text(x, y, text, UiColor::kAccent, S, true, FontStyle::Bold);
         y += 22 * S;
     };
 
     if (tool_ == Tool::Sculpt) {
-        heading("Gelände formen");
-        static const char* kBrushNames[] = {"Anheben", "Absenken", "Glätten", "Einebnen"};
-        const int step = ui_.choice("Pinsel", kBrushNames[(int)brush_], x, y, w, rowH, (int)brush_, 4);
+        heading(tr("Shape terrain"));
+        static const char* kBrushNames[] = {trKey("Raise"), trKey("Lower"), trKey("Smooth"), trKey("Flatten")};
+        const int step = ui_.choice(tr("Brush"), tr(kBrushNames[(int)brush_]), x, y, w, rowH, (int)brush_, 4);
         if (step != 0) brush_ = (Brush)std::clamp((int)brush_ + step, 0, 3);
         y += rowH + gap;
-        ui_.slider("Radius", brushRadius_, 2.0f, 60.0f, std::format("{:.0f} m", brushRadius_), x, y, w, 40 * S, 1.0f);
+        ui_.slider(tr("Radius"), brushRadius_, 2.0f, 60.0f, std::format("{:.0f} m", brushRadius_), x, y, w, 40 * S, 1.0f);
         y += 40 * S + gap;
-        ui_.slider("Stärke", brushStrength_, 0.5f, 20.0f, std::format("{:.1f}", brushStrength_), x, y, w, 40 * S, 0.5f);
+        ui_.slider(tr("Strength"), brushStrength_, 0.5f, 20.0f, std::format("{:.1f}", brushStrength_), x, y, w, 40 * S, 0.5f);
         y += 40 * S + gap;
-        overlay_.text(x, y, "Links malen. Einebnen: auf die", UiColor::kTextDim, S);
-        overlay_.text(x, y + 18 * S, "Höhe beim Klicken. Esc: zurück.", UiColor::kTextDim, S);
+        overlay_.text(x, y, tr("Paint with the left button. Flatten:"), UiColor::kTextDim, S);
+        overlay_.text(x, y + 18 * S, tr("to the height at the click. Esc: back."), UiColor::kTextDim, S);
         return;
     }
 
     SceneEntity* e = scene_->find(selected_);
     if (!e) {
-        heading("Inspektor");
-        overlay_.text(x, y, "Nichts gewählt.", UiColor::kTextDim, S);
+        heading(tr("Inspector"));
+        overlay_.text(x, y, tr("Nothing selected."), UiColor::kTextDim, S);
         y += 26 * S;
-        const char* help[] = {"Rechte Maustaste + WASD/Q/E: fliegen", "Mausrad: vor/zurück, mit RMB Tempo",
-                              "Links: wählen, am Gizmo ziehen", "W/E/R: verschieben/drehen/skalieren",
-                              "(Shift beim Ziehen: einrasten)", "Asset unten wählen, in die Szene klicken",
-                              "(Shift: mehrere setzen)", "Entf löschen, Strg+D duplizieren",
-                              "F: hinsehen, Strg+S: speichern", "F5: Szene spielen"};
+        const char* help[] = {trKey("Right mouse button + WASD/Q/E: fly"), trKey("Mouse wheel: forward/back, with RMB speed"),
+                              trKey("Left: select, drag at the gizmo"), trKey("W/E/R: move/rotate/scale"),
+                              trKey("(Shift while dragging: snap)"), trKey("Choose an asset below, click into the scene"),
+                              trKey("(Shift: place several)"), trKey("Del deletes, Ctrl+D duplicates"),
+                              trKey("F: look at it, Ctrl+S: save"), trKey("F5: play the scene")};
         for (const char* line : help) {
-            overlay_.text(x, y, line, UiColor::kTextDim, S * 0.9f);
+            overlay_.text(x, y, tr(line), UiColor::kTextDim, S * 0.9f);
             y += 18 * S;
         }
         return;
     }
     const AssetDef* def = findAsset(e->asset);
-    heading(def ? def->name : e->asset.c_str());
+    heading(def ? tr(def->name) : e->asset);
     std::string name = e->name;
-    ui_.textField("Name", name, 60, x, y, w, rowH, 70 * S);
+    ui_.textField(tr("Name"), name, 60, x, y, w, rowH, 70 * S);
     if (name != e->name) {
         e->name = name;
         changed_ = true;
     }
     y += rowH + gap;
     const bool enemy = def && def->kind == AssetKind::Enemy;
-    if (enemy) { // template of the project: values and look come from there (area "Vorlagen")
+    if (enemy) { // template of the project: values and look come from there (area "Templates")
         std::vector<std::string> names;
         for (const AssetTemplate& t : project_.templates)
             if (t.base == "enemy") names.push_back(t.name);
         const auto it = std::find(names.begin(), names.end(), e->templateName);
         const int at = it == names.end() ? -1 : (int)(it - names.begin());
-        const std::string shown = at >= 0 ? e->templateName : e->templateName.empty() ? "(erste)" : e->templateName + " ?";
-        const int step = ui_.choice("Vorlage", shown, x, y, w, rowH, std::max(at, 0), std::max(1, (int)names.size()));
+        const std::string shown = at >= 0 ? e->templateName : e->templateName.empty() ? tr("(first)") : e->templateName + " ?";
+        const int step = ui_.choice(tr("Template"), shown, x, y, w, rowH, std::max(at, 0), std::max(1, (int)names.size()));
         if (step != 0 && !names.empty()) {
             const std::string before = e->templateName;
             e->templateName = names[(size_t)std::clamp(std::max(at, 0) + (at < 0 ? 0 : step), 0, (int)names.size() - 1)];
-            if (e->name == before || e->name == "Gegner") e->name = e->templateName; // as long as it is not named separately
+            if (e->name == before || e->name == tr("Enemy") || e->name == "Enemy") e->name = e->templateName; // as long as it is not named separately
             changed_ = true;
         }
         y += rowH + gap;
         if (at < 0 && !e->templateName.empty()) {
-            overlay_.text(x, y, "Fehlt im Projekt: es gilt die erste.", UiColor::kError, S * 0.9f);
+            overlay_.text(x, y, tr("Missing in the project: the first applies."), UiColor::kError, S * 0.9f);
             y += 20 * S;
         }
     }
@@ -1059,7 +1090,7 @@ void Editor::drawInspector() {
     const auto at = std::find(parents.begin(), parents.end(), e->parent);
     const int index = at == parents.end() ? 0 : (int)(at - parents.begin());
     const SceneEntity* parent = scene_->find(e->parent);
-    const int step = ui_.choice("Eltern", parent ? parent->name : "(keins)", x, y, w, rowH, index, (int)parents.size());
+    const int step = ui_.choice(tr("Parent"), parent ? parent->name : tr("(none)"), x, y, w, rowH, index, (int)parents.size());
     if (step != 0) {
         const int next = std::clamp(index + step, 0, (int)parents.size() - 1);
         if (scene_->reparent(e->id, parents[(size_t)next], world_->terrain())) markChanged(true);
@@ -1073,16 +1104,16 @@ void Editor::drawInspector() {
     y += rowH + gap;
     moved |= numberField("Z", e->position.z, x, y, w, rowH);
     y += rowH + gap;
-    moved |= numberField("Höhe", e->position.y, x, y, w, rowH);
+    moved |= numberField(tr("Height"), e->position.y, x, y, w, rowH);
     y += rowH + gap;
     // On the ground: height above the terrain, follows when shaping; off: fixed height, free in the air
-    if (ui_.checkbox("Am Boden", e->grounded, x, y, w, rowH, e->grounded ? "folgt dem Gelände" : "feste Höhe")) {
+    if (ui_.checkbox(tr("On the ground"), e->grounded, x, y, w, rowH, e->grounded ? tr("follows the terrain") : tr("fixed height"))) {
         scene_->setGrounded(*e, !e->grounded, world_->terrain());
         moved = true;
     }
     y += rowH + gap;
     float yaw = std::fmod(std::fmod(e->yaw, 360.0f) + 360.0f, 360.0f);
-    if (ui_.slider("Drehung", yaw, 0.0f, 360.0f, std::format("{:.0f}°", yaw), x, y, w, 40 * S, 5.0f)) {
+    if (ui_.slider(tr("Rotation"), yaw, 0.0f, 360.0f, std::format("{:.0f}°", yaw), x, y, w, 40 * S, 5.0f)) {
         e->yaw = yaw;
         moved = true;
     }
@@ -1090,7 +1121,7 @@ void Editor::drawInspector() {
     // Size: number field without an upper limit, below it a slider for the usual range up to 3 (stands at the end for
     // larger values and only changes them when dragged)
     if (!enemy) { // the size of an enemy is determined by its template
-        if (numberField("Größe", e->scale, x, y, w, rowH)) {
+        if (numberField(tr("Size"), e->scale, x, y, w, rowH)) {
             e->scale = std::max(e->scale, kMinScale);
             moved = true;
         }
@@ -1099,7 +1130,7 @@ void Editor::drawInspector() {
         y += 20 * S + gap;
     }
     if (tree || (def && def->kind == AssetKind::Light)) {
-        if (ui_.slider(tree ? "Wuchs" : "Flackern", e->variant, 0.0f, 1.0f, std::format("{:.2f}", e->variant), x, y, w,
+        if (ui_.slider(tree ? tr("Growth") : tr("Flicker"), e->variant, 0.0f, 1.0f, std::format("{:.2f}", e->variant), x, y, w,
                        40 * S, 0.01f))
             moved = true;
         y += 40 * S + gap;
@@ -1117,23 +1148,23 @@ void Editor::drawInspector() {
     }
     // Position in the world (for orientation)
     const WorldPlacement p = scene_->placement(*e, world_->terrain());
-    overlay_.text(x, y, std::format("Welt: {:.1f}, {:.1f}, {:.1f}", p.position.x, p.position.y, p.position.z),
+    overlay_.text(x, y, trf("World: {:.1f}, {:.1f}, {:.1f}", p.position.x, p.position.y, p.position.z),
                   UiColor::kTextDim, S);
     y += 24 * S;
     const float half = (w - gap) * 0.5f;
-    if (ui_.button("Duplizieren", x, y, half, rowH)) {
-        selected_ = scene_->duplicate(e->id);
+    if (ui_.button(tr("Duplicate"), x, y, half, rowH)) {
+        selected_ = scene_->duplicate(e->id, tr(" (copy)"));
         markChanged(true);
-    } else if (ui_.button("Hinsehen (F)", x + half + gap, y, half, rowH)) {
+    } else if (ui_.button(tr("Look at it (F)"), x + half + gap, y, half, rowH)) {
         focusSelected();
     }
     if (enemy) {
         y += rowH + 2 * gap;
-        const char* help[] = {"Wache: bleibt an diesem Platz und", "greift an, wer in den roten Kreis",
-                              "kommt; verfolgt bis zum äußeren.", "Im Spiel: Szene als Karte eines",
-                              "Projekts (Bereich Logik, F5)."};
+        const char* help[] = {trKey("Guard: stays at this spot and"), trKey("attacks whoever enters the red"),
+                              trKey("circle; chases up to the outer one."), trKey("In the game: scene as the map of a"),
+                              trKey("project (area Logic, F5).")};
         for (const char* line : help) {
-            overlay_.text(x, y, line, UiColor::kTextDim, S * 0.9f);
+            overlay_.text(x, y, tr(line), UiColor::kTextDim, S * 0.9f);
             y += 18 * S;
         }
     }
@@ -1151,9 +1182,9 @@ void Editor::drawAssets() {
             categories.push_back(a.category);
     float x = x0 + kPad * S;
     const float tabH = 24 * S;
-    for (const std::string& c : categories) {
-        const float tw = Overlay::textWidth(c, S, FontStyle::Bold) + 20 * S;
-        if (ui_.tab(c, x, y0 + 4 * S, tw, tabH, c == assetCategory_)) {
+    for (const std::string& c : categories) { // c: English key of the catalog
+        const float tw = Overlay::textWidth(tr(c), S, FontStyle::Bold) + 20 * S;
+        if (ui_.tab(tr(c), x, y0 + 4 * S, tw, tabH, c == assetCategory_)) {
             assetCategory_ = c;
             assetScroll_ = 0;
         }
@@ -1217,10 +1248,10 @@ void Editor::drawAssets() {
             const float u = (float)((int)index % perRow) * cell, v = (float)((int)index / perRow) * cell;
             overlay_.image(x + (cardW - pic) * 0.5f, cardY + 4 * S, pic, pic, u, v, u + cell, v + cell,
                            armed ? 0xFFFFFFFF : 0xE6E6E6FF);
-            overlay_.textCentered(x + cardW * 0.5f, cardY + cardH - 20 * S, a.name,
+            overlay_.textCentered(x + cardW * 0.5f, cardY + cardH - 20 * S, tr(a.name),
                                   armed ? UiColor::kAccent : UiColor::kText, S, true, FontStyle::Bold);
         } else {
-            overlay_.textCentered(x + cardW * 0.5f, cardY + cardH * 0.5f - Overlay::lineHeight(S) * 0.5f, a.name,
+            overlay_.textCentered(x + cardW * 0.5f, cardY + cardH * 0.5f - Overlay::lineHeight(S) * 0.5f, tr(a.name),
                                   armed ? UiColor::kAccent : UiColor::kText, S, true, FontStyle::Bold);
         }
         if (armed) overlay_.outline(x, cardY, cardW, cardH, std::max(2.0f, 2 * S), UiColor::kAccent);
@@ -1276,34 +1307,34 @@ void Editor::drawStartPage() {
 
     // Left: new scene
     float x = x0, y = y0 + 50 * S;
-    overlay_.text(x, y, "Neue Szene", UiColor::kText, S, true, FontStyle::Bold);
+    overlay_.text(x, y, tr("New scene"), UiColor::kText, S, true, FontStyle::Bold);
     y += 26 * S;
-    ui_.textField("Name", newName_, 48, x, y, colW, rowH, 90 * S);
+    ui_.textField(tr("Name"), newName_, 48, x, y, colW, rowH, 90 * S);
     y += rowH + gap;
-    static const char* kModes[] = {"Eigene Karte", "Seed (Tal)"};
-    if (const int st = ui_.choice("Gelände", kModes[newMode_], x, y, colW, rowH, newMode_, 2))
+    static const char* kModes[] = {trKey("Custom map"), trKey("Seed (valley)")};
+    if (const int st = ui_.choice(tr("Terrain"), tr(kModes[newMode_]), x, y, colW, rowH, newMode_, 2))
         newMode_ = std::clamp(newMode_ + st, 0, 1);
     y += rowH + gap;
     if (newMode_ == 0) {
-        if (const int st = ui_.choice("Größe", kMapSizeNames[newSize_], x, y, colW, rowH, newSize_, 4))
+        if (const int st = ui_.choice(tr("Size"), kMapSizeNames[newSize_], x, y, colW, rowH, newSize_, 4))
             newSize_ = std::clamp(newSize_ + st, 0, 3);
         y += rowH + gap;
     } else {
-        ui_.textField("Seed", newSeed_, 10, x, y, colW, rowH, 90 * S);
+        ui_.textField(tr("Seed"), newSeed_, 10, x, y, colW, rowH, 90 * S);
         y += rowH + gap;
-        auto level = [&](const char* label, uint8_t& v, const char* (*name)(int)) {
-            if (const int st = ui_.choice(label, name(v), x, y, colW, rowH, v, WorldSettings::kLevels))
+        auto level = [&](std::string_view label, uint8_t& v, const char* (*name)(int)) {
+            if (const int st = ui_.choice(label, tr(name(v)), x, y, colW, rowH, v, WorldSettings::kLevels))
                 v = (uint8_t)std::clamp((int)v + st, 0, WorldSettings::kLevels - 1);
             y += rowH + gap;
         };
-        level("Berge", newSettings_.mountains, mountainsName);
-        level("Im Tal", newSettings_.valleyMountains, valleyMountainsName);
-        level("Seen", newSettings_.lakes, lakesName);
-        level("Flüsse", newSettings_.rivers, riversName);
-        level("Wald", newSettings_.trees, treesName);
+        level(tr("Mountains"), newSettings_.mountains, mountainsName);
+        level(tr("In the valley"), newSettings_.valleyMountains, valleyMountainsName);
+        level(tr("Lakes"), newSettings_.lakes, lakesName);
+        level(tr("Rivers"), newSettings_.rivers, riversName);
+        level(tr("Forest"), newSettings_.trees, treesName);
     }
-    if (ui_.button("Erstellen", x, y + 6 * S, colW, rowH * 1.2f)) {
-        const std::string name = newName_.empty() ? "Neue Szene" : newName_;
+    if (ui_.button(tr("Create"), x, y + 6 * S, colW, rowH * 1.2f)) {
+        const std::string name = newName_.empty() ? tr("New scene") : newName_;
         if (newMode_ == 0) newCustomScene(name, kMapSizes[newSize_]);
         else newSeedScene(name, (uint32_t)std::strtoul(newSeed_.c_str(), nullptr, 10), newSettings_);
         ui_.focus(-1);
@@ -1312,9 +1343,9 @@ void Editor::drawStartPage() {
     // Right: existing scenes
     x = x0 + colW + 30 * S;
     y = y0 + 50 * S;
-    overlay_.text(x, y, "Szenen öffnen", UiColor::kText, S, true, FontStyle::Bold);
+    overlay_.text(x, y, tr("Open scenes"), UiColor::kText, S, true, FontStyle::Bold);
     y += 26 * S;
-    if (sceneList_.empty()) overlay_.text(x, y, "(noch keine gespeichert)", UiColor::kTextDim, S);
+    if (sceneList_.empty()) overlay_.text(x, y, tr("(none saved yet)"), UiColor::kTextDim, S);
     for (const std::string& name : sceneList_) {
         if (y + rowH > H - 20 * S) break;
         if (ui_.button(name, x, y, colW, rowH)) {
@@ -1324,7 +1355,7 @@ void Editor::drawStartPage() {
         }
         y += rowH + gap;
     }
-    overlay_.text(x0, H - 28 * S, std::format("Szenen liegen in {}", [] { const std::u8string u = scenesDir().u8string(); return std::string(u.begin(), u.end()); }()), UiColor::kTextDim, S * 0.85f);
+    overlay_.text(x0, H - 28 * S, trf("Scenes lie in {}", [] { const std::u8string u = scenesDir().u8string(); return std::string(u.begin(), u.end()); }()), UiColor::kTextDim, S * 0.85f);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1466,7 +1497,7 @@ void Editor::drawThumbnailProgress() {
     overlay_.textCentered(W * 0.5f, H * 0.42f, "best3dgame Editor", UiColor::kAccent, 1.6f * S, true, FontStyle::Title);
     const int count = (int)assetCatalog().size();
     const float barW = 320 * S, barH = 6 * S, bx = (W - barW) * 0.5f, by = H * 0.52f;
-    overlay_.textCentered(W * 0.5f, by - 26 * S, "Vorschaubilder werden erstellt ...", UiColor::kTextDim, S);
+    overlay_.textCentered(W * 0.5f, by - 26 * S, tr("Creating the thumbnails ..."), UiColor::kTextDim, S);
     overlay_.rect(bx, by, barW, barH, UiColor::kPanelBorder);
     overlay_.rect(bx, by, barW * (float)std::max(thumbAsset_, 0) / (float)count, barH, UiColor::kAccent);
 }
@@ -1501,8 +1532,10 @@ void Editor::runScript(int frame) {
         clampPanels();
         return;
     }
-    if (cmd == "category") { // category NAME: tab of the asset browser as displayed (e.g. Vorlagen)
+    if (cmd == "category") { // category NAME: tab of the asset browser, in English or as displayed (e.g. Templates)
         std::getline(in >> std::ws, assetCategory_);
+        for (const AssetDef& a : assetCatalog())
+            if (assetCategory_ == tr(a.category)) assetCategory_ = a.category;
         assetScroll_ = 0;
         return;
     }
@@ -1563,7 +1596,7 @@ void Editor::runScript(int frame) {
         in >> selected_;
     } else if (cmd == "save") {
         saveScene();
-    } else if (cmd == "play") { // like the button "Spielen (F5)" in the area scene (starts the game as a separate program)
+    } else if (cmd == "play") { // like the button "Play (F5)" in the area scene (starts the game as a separate program)
         playScene();
     }
 }
@@ -1583,6 +1616,8 @@ int Editor::run(const EditorOptions& options) {
         pos = end + 1;
     }
     loadPanels();
+    chooseStartLanguage(options.language, language_, options.maxFrames > 0);
+    newName_ = tr("New scene");
     // As last time: on the same monitor, maximized if it was closed like that (test runs always the same: 1600 x 900)
     // Without the system's frame: the editor draws its own title bar (drawTitleBar)
     if (options.maxFrames > 0) window_.create("best3dgame Editor", 1600, 900, {}, DisplayMode::Windowed, false, true);
@@ -1779,6 +1814,7 @@ int Editor::run(const EditorOptions& options) {
         if (options.maxFrames > 0 && ++frames >= options.maxFrames) break;
     }
     if (options.maxFrames > 0) {
+        logUntranslatedTexts();
         logInfo("{} frames, {:.2f} ms per frame (second half)", frames,
                 measuredFrames ? measured / measuredFrames * 1000.0 : 0.0);
         logProjectSummary();
