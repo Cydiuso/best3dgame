@@ -27,6 +27,8 @@ constexpr AssetDef kAssets[] = {
     {"group", trKey("Group"), trKey("General"), AssetKind::Group},
     {"spawn", trKey("Spawn point"), trKey("General"), AssetKind::Spawn},
     {"village", trKey("Enemy village"), trKey("General"), AssetKind::Village},
+    // Invisible box for the logic of the project ("player enters the volume")
+    {"volume", trKey("Volume##box"), trKey("General"), AssetKind::Volume},
     // Enemy from a template of the project: the asset browser shows one card per template under "Templates"
     {"enemy", trKey("Enemy"), trKey("Templates"), AssetKind::Enemy},
     {"tree.oak", trKey("Oak"), trKey("Trees"), AssetKind::Tree, TreeType::Broadleaf, 0.3f, 1.0f},
@@ -116,6 +118,7 @@ uint32_t Scene::add(std::string_view asset, uint32_t parent, const Vec3& positio
     e.asset = std::string(asset);
     const AssetDef* def = findAsset(asset);
     e.name = def ? def->name : std::string(asset);
+    if (const size_t context = e.name.find("##"); context != std::string::npos) e.name.resize(context); // "Volume##box"
     e.position = position;
     e.yaw = yaw;
     entities.push_back(e);
@@ -409,6 +412,24 @@ std::vector<BoxCollider> Scene::blocks(const Terrain& terrain) const {
     return out;
 }
 
+bool SceneVolume::contains(const Vec3& point) const {
+    float x = point.x - center.x, z = point.z - center.z;
+    rotateYaw(-yaw, x, z); // into the axes of the box
+    return std::abs(x) <= half.x && std::abs(z) <= half.z && std::abs(point.y - center.y) <= half.y;
+}
+
+std::vector<SceneVolume> Scene::volumes(const Terrain& terrain) const {
+    std::vector<SceneVolume> out;
+    for (const SceneEntity& e : entities) {
+        const AssetDef* def = findAsset(e.asset);
+        if (!def || def->kind != AssetKind::Volume || out.size() >= (size_t)kMaxVolumes) continue;
+        const WorldPlacement p = placement(e, terrain);
+        const Vec3 half = e.size * (0.5f * p.scale);
+        out.push_back({e.id, e.name, p.position + Vec3{0, half.y, 0}, half, p.yaw});
+    }
+    return out;
+}
+
 std::vector<ScenePickup> Scene::pickups(const Terrain& terrain) const {
     std::vector<ScenePickup> out;
     for (const SceneEntity& e : entities)
@@ -440,6 +461,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   floating ID                       (object does not stick to the ground: Y is a fixed height,
 //                                     SceneEntity::grounded)
 //   template ID NAME...               (enemy: name of its template in the project, SceneEntity::templateName)
+//   box ID WIDTH HEIGHT DEPTH         (volume: its size in m, SceneEntity::size)
 std::string Scene::text() const {
     std::ostringstream out;
     out << "scene 1\n";
@@ -458,6 +480,9 @@ std::string Scene::text() const {
                            e.position.y, e.position.z, e.yaw, e.scale, e.variant, e.name);
     for (const SceneEntity& e : entities)
         if (!e.grounded) out << std::format("floating {}\n", e.id);
+    for (const SceneEntity& e : entities)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Volume)
+            out << std::format("box {} {} {} {}\n", e.id, e.size.x, e.size.y, e.size.z);
     for (const SceneEntity& e : entities)
         if (!e.templateName.empty()) out << std::format("template {} {}\n", e.id, e.templateName);
     return out.str();
@@ -568,6 +593,13 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             uint32_t id = 0;
             ls >> id;
             if (SceneEntity* e = s.find(id)) std::getline(ls >> std::ws, e->templateName);
+        } else if (key == "box") {
+            uint32_t id = 0;
+            Vec3 size;
+            ls >> id >> size.x >> size.y >> size.z;
+            if (SceneEntity* e = s.find(id); e && !ls.fail())
+                e->size = {std::clamp(size.x, 0.1f, 4000.0f), std::clamp(size.y, 0.1f, 4000.0f),
+                           std::clamp(size.z, 0.1f, 4000.0f)};
         }
     }
     if (s.terrainMode == TerrainMode::Custom) {

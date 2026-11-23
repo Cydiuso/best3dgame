@@ -462,6 +462,25 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              }
              return ok(std::format("\"guards\":[{}],\"alive\":{}", list, s.guardCount()));
          }},
+        {"volumes", "",
+         "Volumes of the map (invisible boxes the logic of the project asks about): object number, name, center, "
+         "size, rotation and the players standing in them",
+         [](Server& s, std::string&, double) {
+             std::string list;
+             for (size_t v = 0; v < s.volumes_.size(); ++v) {
+                 const SceneVolume& volume = s.volumes_[v];
+                 std::string players;
+                 for (size_t id = 0; id < s.clients_.size(); ++id)
+                     if (s.clients_[id].active && !s.clients_[id].npc && (s.clients_[id].inVolumes & (1ull << v)))
+                         players += std::format("{}{}", players.empty() ? "" : ",", id);
+                 list += std::format("{}{{\"object\":{},\"name\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},"
+                                     "\"width\":{:.1f},\"height\":{:.1f},\"depth\":{:.1f},\"yaw\":{:.0f},\"players\":[{}]}}",
+                                     list.empty() ? "" : ",", volume.entity, jsonString(volume.name), volume.center.x,
+                                     volume.center.y, volume.center.z, volume.half.x * 2, volume.half.y * 2,
+                                     volume.half.z * 2, volume.yaw * 180.0f / 3.14159265f, players);
+             }
+             return ok(std::format("\"volumes\":[{}]", list));
+         }},
         {"logic", "",
          "Logic of the game mode (project from the editor): project, map (scene, empty = valley from the seed), play "
          "style, phases, variables with values, effort so far",

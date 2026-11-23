@@ -291,6 +291,8 @@ void Server::loadDefense() {
     blockBoxes_ = scene_ ? scene_->blocks(world_.terrain()) : std::vector<BoxCollider>{};
     pickups_ = scene_ ? scene_->pickups(world_.terrain()) : std::vector<ScenePickup>{};
     pickupBackAt_.assign(pickups_.size(), 0.0);
+    volumes_ = scene_ ? scene_->volumes(world_.terrain()) : std::vector<SceneVolume>{};
+    if (!volumes_.empty()) serverLog("Map: {} volumes for the logic", volumes_.size());
     if (!blockBoxes_.empty() || !pickups_.empty())
         serverLog("Map: {} blocks, {} pickups{}", blockBoxes_.size(), pickups_.size(),
                   sideRules() ? " - play style side view" : "");
@@ -601,6 +603,40 @@ void Server::updateSideMonster(Monster& m, double now) {
 
 // Side view, per tick: what the players touch. The rules themselves (what happens after falling, goal or pickup) are in
 // the project's graph – here only the events are reported
+// A player is in a volume when the middle of the body is (0.9 m above the feet) – not already with a foot or the head
+bool Server::inVolume(const Client& c, const SceneVolume& v) const {
+    return v.contains(c.state.feet + Vec3{0, 0.9f, 0});
+}
+
+// Volumes of the map: reports to the logic who walked in or out since the last tick. A few box tests per player –
+// what follows from it (hurt, defeat, put back, count) is up to the graph of the project
+void Server::updateVolumes() {
+    // The logic knows a volume by the number of its name among the texts of the program; a name no node mentions
+    // only matches rules for "any volume" (-2 equals no text)
+    auto textOf = [&](const SceneVolume& v) {
+        const std::vector<std::string>& texts = logic_.program().texts;
+        const auto it = std::find(texts.begin(), texts.end(), v.name);
+        return it == texts.end() ? -2.0 : (double)(it - texts.begin());
+    };
+    for (size_t id = 0; id < clients_.size(); ++id) {
+        Client& c = clients_[id];
+        if (!c.active || c.npc) continue;
+        if (!c.life.alive()) { // defeated: in no volume; walking in again after the return counts anew
+            c.inVolumes = 0;
+            continue;
+        }
+        uint64_t inside = 0;
+        for (size_t v = 0; v < volumes_.size(); ++v)
+            if (inVolume(c, volumes_[v])) inside |= 1ull << v;
+        const uint64_t entered = inside & ~c.inVolumes, left = c.inVolumes & ~inside;
+        c.inVolumes = inside;
+        for (size_t v = 0; v < volumes_.size() && (entered | left) != 0; ++v) {
+            if (entered & (1ull << v)) fireLogic(LogicEvent::VolumeEntered, {(double)id, textOf(volumes_[v])});
+            if (left & (1ull << v)) fireLogic(LogicEvent::VolumeLeft, {(double)id, textOf(volumes_[v])});
+        }
+    }
+}
+
 void Server::updateSideGame(double now) {
     const SideRules& side = *sideRules();
     const float goalY = sideStandHeight(defense_.nexusX, world_.places().nexus ? world_.places().nexus->y + 1.0f : 1e9f);
@@ -945,6 +981,7 @@ void Server::updateDefense(double now) {
     // Enemies of a wave and ones summoned by the AI (chat "/ki") run in every phase
     if (!monsters_.empty() || monstersToSpawn_ > 0) updateMonsters(now);
     if (sideRules()) updateSideGame(now);
+    if (!volumes_.empty()) updateVolumes();
     if (waveActive_ && monstersToSpawn_ == 0 && defense_.enemiesLeft == 0) {
         waveActive_ = false;
         fireLogic(LogicEvent::WaveDefeated);

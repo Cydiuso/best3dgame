@@ -170,7 +170,7 @@ Editor (scenes into a test folder: XDG_DATA_HOME): without arguments it starts w
 --workspace W / --script go straight into a project (the example "Verteidigung" if none is named).
 --script "place ASSET X Z; place enemy X Z TEMPLATE; category TAB; sculpt raise|lower|smooth|flatten X Z RADIUS S;
 parent ID PARENT; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID [ID ...]; group; duplicate; delete;
-gizmo move|rotate|scale;
+box ID WIDTH HEIGHT DEPTH (size of a volume); gizmo move|rotate|scale;
 panel left|right|bottom SIZE; save; play" edits it (play = F5: starts the game as a separate window, output in
 editor/play.log – end it afterwards; if the scene is the map of the loaded project, as a match with its play style,
 otherwise as a scene alone; when opening a scene by --scene or `open` the editor loads the project whose map it is)
@@ -195,7 +195,8 @@ Project (visual logic and templates, src/logic): editor with `--workspace logic|
 it or begins a copy of the example under this name). Script steps: `workspace scene|logic|templates`, `project NAME`,
 `node KIND X Y [VARIABLE]` (new nodes count from the highest number + 1, in the example from 79),
 `value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in mode.txt; pins by their key,
-e.g. `template`, `b`, `out`), `delete-node NO`, `select-node NO`, `view X Y LEVEL`, `template NAME` (create or select),
+e.g. `template`, `b`, `out`), `suggest NO PIN X Y` (drop a link from this pin on the canvas: opens the list of fitting
+nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `view X Y LEVEL`, `template NAME` (create or select),
 `property TEMPLATE KEY VALUE` (keys of the base type: health, damage, nexus_damage, speed, swing_pause, reach,
 attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`), `map SCENE` (map of the project, `-` = valley from
@@ -462,7 +463,8 @@ src/rules/     SideScroller (play style "side view": jump and run as in 2D games
                (Scene::pickups, DefenseState::pickupsTaken, come back after kPickupSeconds); the nexus is the goal.
                What follows from it is up to the graph: events "Player fell off" (event.player_fell, below
                SideRules::abyss), "Player reaches the nexus" (event.goal_reached), "Player picks something up"
-               (event.picked_up); nodes "Put player at the start" (player.to_start), "Give power"/"Take powers"
+               (event.picked_up); nodes "Put player at the start" (player.to_start), "Defeat player" (player.defeat),
+               "Give power"/"Take powers"
                (kPowerDoubleJump), "Hurt player" (player.hurt). Client: Game::sideView() – keys A/D or
                arrows and Space/W (Player::setSide), camera from the side with look-ahead and calm height
                (Game::sideCamera), own figure in the picture, HUD only health/power/goal (drawSideHud).
@@ -541,7 +543,12 @@ src/scene/     Scene (shared, b3d_common): scene/map as in Unreal/Unity – terr
                guard of the server), group, gathering spots (gather.*, rules/Resources), building pieces (piece.*,
                rules/Building, snap into the 2 m grid), blocks (AssetKind::Block, block.grass/block.stone: cubes of
                2 m in the grid, sceneBlock/Scene::blocks -> BoxCollider at server and client; level of the side view),
-               pickups (AssetKind::Pickup, pickup.spring, Scene::pickups). Built-in example scene "Sprunglauf"
+               pickups (AssetKind::Pickup, pickup.spring, Scene::pickups), volumes (AssetKind::Volume, key "volume":
+               invisible box, SceneEntity::size = width/height/depth, file line "box ID W H D"; Scene::volumes ->
+               SceneVolume with contains(); the logic names a volume by the name of its object: the server
+               (ServerDefense.cpp updateVolumes, one bit per player and volume, at most kMaxVolumes) reports
+               event.volume_entered / event.volume_left, node player.in_volume asks; e.g. with player.defeat a zone in
+               which players die. Only the editor draws their edges; server API `volumes`). Built-in example scene "Sprunglauf"
                (assets/scenes, embedded; loadSceneNamed/listScenes know it as long as none of the same name lies in
                the folder); "terrain custom EDGE flat H" = flat map without heights.bin. File:
                userDataDir()/scenes/NAME/scene.txt (+ heights.bin). Game: best3dgame --scene NAME (locally,
@@ -590,8 +597,9 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                changes) into the strip of the image atlas below the thumbnails – do not build symbols from rectangles.
                Workspaces: "Scene" (EditorScenePanels.cpp, as follows; the strip above the scene names the scene –
                a click opens the list of the scenes: open, new, "use as the map of the project"; without a scene the
-               list is shown), "Logic" and "Templates" (EditorLogic.cpp: canvas with nodes from the catalog, connect pins by dragging – color =
-               kind, right click disconnects –, fixed values in the inspector on the right, variables and phases of the
+               list is shown), "Logic" and "Templates" (EditorLogic.cpp, shared helpers EditorLogicDetail.h: canvas with nodes from the catalog, connect pins by dragging – color =
+               kind, right click disconnects; a link dropped on empty canvas opens a list of the nodes with a fitting
+               pin, the chosen one is inserted there and connected: EditorLogicSuggest.cpp –, fixed values in the inspector on the right, variables and phases of the
                game mode, compile errors red at the node and as a list below the canvas while there are any; templates with properties – the values on
                the left, next to them "Look" (color fields with suggestions, model from the folder models) and the
                preview: the real renderer draws the model in the studio into a section (setSceneRect,

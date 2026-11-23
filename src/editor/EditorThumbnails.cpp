@@ -184,7 +184,9 @@ void Editor::queueAllThumbnails() {
     const std::span<const AssetDef> catalog = assetCatalog();
     for (size_t i = 0; i < catalog.size(); ++i) {
         // Groups are invisible; the asset browser shows enemies per template as an icon (drawTemplateIcon)
-        if (catalog[i].kind == AssetKind::Group || catalog[i].kind == AssetKind::Enemy) continue;
+        // (volumes are invisible too: the editor draws their box as lines)
+        if (catalog[i].kind == AssetKind::Group || catalog[i].kind == AssetKind::Enemy || catalog[i].kind == AssetKind::Volume)
+            continue;
         if (!hasThumb_[i]) thumbQueue_.push_back((int)i);
     }
     thumbTotal_ = (int)thumbQueue_.size();

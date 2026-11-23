@@ -322,6 +322,30 @@ private:
     void drawTemplatesWorkspace();
     void addLogicNode(const NodeDef& def);
     void duplicateLogicNode();
+    // Suggestions (EditorLogicSuggest.cpp): a link dropped on empty canvas opens a list of the nodes with a fitting
+    // pin; choosing one inserts it at that spot, connected. While it is open it takes mouse and keys
+    // (Input::swallowFrame), so updateNodeSuggestions runs first in the workspace and drawNodeSuggestions last
+    struct NodeSuggestion {
+        const NodeDef* def = nullptr;
+        std::string    param;   // variable nodes: which variable
+        uint8_t        pin = 0; // the pin of the new node the link ends at
+        std::string    label;
+    };
+    PinType logicPinType(const LogicPin& pin) const;
+    void    openNodeSuggestions(const LogicPin& from, float canvasX, float canvasY);
+    std::vector<NodeSuggestion> nodeSuggestions() const; // for suggestFrom_, narrowed by suggestSearch_
+    void    suggestionRect(size_t count, float& x, float& y, float& w, float& h) const;
+    void    updateNodeSuggestions();
+    void    drawNodeSuggestions();
+    void    insertSuggestedNode(const NodeSuggestion& choice);
+    bool    runSuggestScript(const std::vector<std::string>& words);
+    bool        suggestOpen_ = false;
+    LogicPin    suggestFrom_;                    // the pin the link was dragged from
+    float       suggestX_ = 0, suggestY_ = 0;    // where it was dropped (canvas units)
+    std::string suggestSearch_;                  // typed while the list is open
+    float       suggestScroll_ = 0;
+    int         suggestIndex_ = 0;               // chosen row
+    float       suggestMouseX_ = 0, suggestMouseY_ = 0;
     Workspace               workspace_ = Workspace::Scene;
     Project                 project_;
     bool                    projectDirty_ = false; // unsaved

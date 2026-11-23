@@ -92,6 +92,8 @@ enum class LogicEvent : uint8_t {
     PlayerFell,     // player (side view: fell below the abyss)
     GoalReached,    // player (side view: arrived at the nexus)
     PickedUp,       // player, type (touched a pickup of the map)
+    VolumeEntered,  // player, volume (name of a volume of the map, scene/Scene.h SceneVolume)
+    VolumeLeft,     // player, volume
     Count,
 };
 
@@ -108,6 +110,7 @@ enum class LogicFn : uint16_t {
     TemplateProperty,
     NexusHealth, SetNexusHealth, SetNexusMovable, NexusPlace,
     Random,
+    PlayerInVolume, DefeatPlayer,
     Count,
 };
 

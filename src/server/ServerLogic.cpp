@@ -332,6 +332,20 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         out[1] = defense_.nexusZ;
         break;
     case LogicFn::Random: out[0] = in[0] + (in[1] - in[0]) * rng_.uniform(); break;
+    case LogicFn::PlayerInVolume:
+        out[0] = 0;
+        if (const Client* c = player(in[0]); c && c->life.alive())
+            for (const SceneVolume& v : volumes_)
+                if (v.name == text(in[1]) && inVolume(*c, v)) out[0] = 1;
+        break;
+    case LogicFn::DefeatPlayer:
+        if (Client* c = player(in[0]); c && c->life.alive()) {
+            if (applyHit(c->life, 100000, kNoAttacker, now)) {
+                c->life.respawnAt = now + kDefenseRespawnSeconds;
+                fireLogic(LogicEvent::PlayerDefeated, {in[0]});
+            }
+        }
+        break;
     case LogicFn::Count: break;
     }
 }

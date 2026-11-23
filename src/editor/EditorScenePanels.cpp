@@ -367,6 +367,22 @@ void Editor::drawInspector() {
         if (ui_.slider("", e->scale, 0.1f, 3.0f, "", x, y, w, 20 * S, 0.05f)) moved = true;
         y += 20 * S + gap;
     }
+    if (def && def->kind == AssetKind::Volume) {
+        // Box of the volume: width (x), height, depth (z) in m – it stands on its foot point, "Size" scales all three
+        static const char* kAxes[3] = {trKey("Width"), trKey("Height##box"), trKey("Depth")};
+        float* values[3] = {&e->size.x, &e->size.y, &e->size.z};
+        for (int i = 0; i < 3; ++i) {
+            if (numberField(tr(kAxes[i]), *values[i], x, y, w, rowH)) {
+                *values[i] = std::clamp(*values[i], 0.1f, 4000.0f);
+                moved = true;
+            }
+            y += rowH + gap;
+        }
+        y += wrappedText(overlay_, x, y, w,
+                         tr("Invisible in the game. The logic asks about it by the name above: events \"Player enters a "
+                            "volume\" and \"Player leaves a volume\", value \"Player is in the volume\"."),
+                         th().textDim, S * 0.9f) + gap;
+    }
     if (tree || (def && def->kind == AssetKind::Light)) {
         if (ui_.slider(tree ? tr("Growth") : tr("Flicker"), e->variant, 0.0f, 1.0f, std::format("{:.2f}", e->variant), x, y, w,
                        40 * S, 0.01f))

@@ -102,6 +102,7 @@ private:
         bool        ready = false;      // defense: ready for the next round
         // Side view (ServerDefense.cpp updateSideGame): report events only once; expiry of the powers
         bool        fell = false, atGoal = false;
+        uint64_t    inVolumes = 0;      // volumes of the map the player stands in (bit = index in volumes_)
         double      powersUntil = 0;    // > 0: then the powers expire (PlayerState::powers)
     };
 
@@ -270,6 +271,8 @@ private:
     // --- Play style side view (rules/SideScroller.h; rules of the project, otherwise nullptr) ---
     const SideRules* sideRules() const { return defenseMode() && project_.play.sideView ? &project_.play.side : nullptr; }
     void        updateSideGame(double now);      // fall, goal, pickups, touching enemies
+    void        updateVolumes();                 // volumes of the map: who walked in or out (events of the logic)
+    bool        inVolume(const Client& c, const SceneVolume& v) const;
     void        updateSideMonster(Monster& m, double now); // patrol
     float       sideStandHeight(float x, float maxY) const; // top edge of the blocks at x (for start, enemies, goal)
     void        handleVote(Client& client, bool ready);
@@ -349,6 +352,7 @@ private:
     std::set<uint32_t>   guardsDefeated_;        // of them defeated (object numbers), saved in defense.txt
     std::vector<BoxCollider> blockBoxes_;        // blocks of the map (fixed; are part of boxes_)
     std::vector<ScenePickup> pickups_;           // pickups of the map
+    std::vector<SceneVolume> volumes_;           // volumes of the map (invisible boxes the logic asks about)
     std::vector<double>  pickupBackAt_;          // per number: 0 = lies there, otherwise the time it comes back
     std::vector<ResourceNode> resources_;        // gathering spots (from the world)
     ResourceField        resourceField_;

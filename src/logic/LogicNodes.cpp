@@ -165,6 +165,14 @@ std::vector<NodeDef> buildCatalog() {
         event("event.picked_up", "Player picks something up", LogicEvent::PickedUp, {},
               {{"player", "Player", T::Player}, {"kind", "Kind", T::Number}},
               "A player touched a pickup of the map (kind 0 = jump spring). It comes back after 20 s."),
+        event("event.volume_entered", "Player enters a volume", LogicEvent::VolumeEntered, {{"volume", "Volume##box", T::Text}},
+              {{"player", "Player", T::Player}, {"volume", "Volume##box", T::Text}},
+              "A player walked into a volume of the map (object \"Volume\" in the scene). Volume = the name of that "
+              "object, empty = any volume."),
+        event("event.volume_left", "Player leaves a volume", LogicEvent::VolumeLeft, {{"volume", "Volume##box", T::Text}},
+              {{"player", "Player", T::Player}, {"volume", "Volume##box", T::Text}},
+              "A player walked out of a volume of the map (name of the object, empty = any). A defeated player does not "
+              "count as leaving."),
         flow("event.custom", "Custom event", "Events", K::CustomEvent, {{"name", "Name", T::Text}}, {},
              "Start of a flow of your own; \"Trigger custom event\" with the same name starts it."),
 
@@ -263,6 +271,11 @@ std::vector<NodeDef> buildCatalog() {
         action("player.hurt", "Hurt player", "Players", LogicFn::HurtPlayer,
                {{"player", "Player", T::Player}, {"damage", "Damage", T::Number, 10}}, {},
                "Takes health from the player (armor does not count); at 0 they are defeated."),
+        action("player.defeat", "Defeat player", "Players", LogicFn::DefeatPlayer, {{"player", "Player", T::Player}}, {},
+               "The player loses all health at once and is defeated (then \"Player was defeated\" runs)."),
+        value("player.in_volume", "Player is in the volume", "Players", LogicFn::PlayerInVolume,
+              {{"player", "Player", T::Player}, {"volume", "Volume##box", T::Text}}, {{"result", "Result", T::Bool}},
+              "Whether the player stands in a volume of the map with this name right now (e.g. asked by a timer)."),
         value("template.property", "Property of the template", "Enemies", LogicFn::TemplateProperty,
               {{"template", "Template", T::Template}, {"property", "Property", T::Text, 0, "health"}}, {{"value", "Value", T::Number}},
               "Value of a property (also a custom one) from the template, e.g. health or Gold."),

@@ -8,6 +8,7 @@
 // node (red).
 #include "editor/Editor.h"
 #include "editor/EditorLayout.h"
+#include "editor/EditorLogicDetail.h"
 
 #include <algorithm>
 #include <cmath>
@@ -21,137 +22,9 @@
 #include "models/MonsterModel.h"
 #include "platform/Keys.h"
 
+using namespace logic_ui;
+
 namespace {
-// Dimensions of a node in canvas units
-constexpr float kNodeMinW = 170, kHeadH = 22, kPinH = 18, kPinSize = 9, kGridStep = 10;
-constexpr float kZooms[] = {0.4f, 0.55f, 0.7f, 0.85f, 1.0f, 1.25f}; // fixed levels (one font size per level)
-// Limits of the draggable areas (units)
-constexpr float kMinSideW = 170, kMinCanvas = 260;
-
-uint32_t pinColor(const EditorTheme& theme, PinType type) {
-    switch (type) {
-    case PinType::Exec: return theme.execPin;
-    case PinType::Number: return 0x9CCB78FF;
-    case PinType::Bool: return 0xD9705EFF;
-    case PinType::Text: return 0xC89AC0FF;
-    case PinType::Player: return 0x6AA6DEFF;
-    case PinType::Enemy: return 0xD98A4AFF;
-    case PinType::Template: return 0xE8BE6AFF;
-    case PinType::Phase: return 0x7FC8BEFF;
-    case PinType::Item: return 0xB0A0E0FF;
-    case PinType::Place: return 0xE6D27AFF;
-    }
-    return 0xFFFFFFFF;
-}
-
-uint32_t categoryColor(std::string_view category) {
-    if (category == "Events") return 0x8A3324FF;
-    if (category == "Flow") return 0x5C554CFF;
-    if (category == "Variables") return 0x3F6B3AFF;
-    if (category == "Match") return 0x8A6424FF;
-    if (category == "Players") return 0x2F5F8FFF;
-    if (category == "Enemies") return 0x7A4A22FF;
-    if (category == "Nexus") return 0x2F7A78FF;
-    if (category == "Places") return 0x6E6A2AFF;
-    return 0x4A5A3AFF; // math, comparison
-}
-
-// Fixed value of an unconnected input as text
-std::string valueText(const PinDef& pin, const PinValue& value, bool filter) {
-    if (pin.type == PinType::Bool) return value.number != 0 ? tr("yes") : tr("no");
-    if (pin.type == PinType::Number) return numberText(value.number);
-    if (pinNeedsLink(pin.type)) return {};
-    if (value.text.empty()) return filter ? tr("(any)") : "?";
-    if (pin.type == PinType::Text && codepointCount(value.text) > 18) { // shorten long messages
-        std::string shortened = value.text;
-        while (codepointCount(shortened) > 16) popLastCodepoint(shortened);
-        return "\"" + shortened + "...\"";
-    }
-    return pin.type == PinType::Text ? "\"" + value.text + "\"" : value.text;
-}
-
-// Layout of a node: exec input and inputs on the left, exec outputs and outputs on the right
-struct NodeLayout {
-    const LogicNode*             node = nullptr;
-    const NodeDef*               def = nullptr;
-    std::vector<PinDef>          in, out;
-    std::vector<std::string>     inLabel; // name, for unconnected inputs with the fixed value
-    std::span<const char* const> execOut;
-    int                          execIn = 0;
-    std::string                  title;
-    float                        w = kNodeMinW, h = 0;
-
-    // Center of a pin relative to the top left corner (units)
-    float pinY(bool output, bool exec, int index) const {
-        const int row = output ? (exec ? index : (int)execOut.size() + index) : (exec ? 0 : execIn + index);
-        return kHeadH + ((float)row + 0.5f) * kPinH + 3;
-    }
-    float pinX(bool output) const { return output ? w : 0; }
-};
-
-NodeLayout layoutOf(const LogicGraph& graph, const LogicNode& node) {
-    NodeLayout l;
-    l.node = &node;
-    l.def = findNodeDef(node.type);
-    if (!l.def) return l;
-    l.in = graph.inputs(node);
-    l.out = graph.outputs(node);
-    l.execIn = nodeHasExecIn(l.def->kind) ? 1 : 0;
-    l.execOut = nodeExecOutputs(l.def->kind);
-    l.title = tr(l.def->name);
-    if (!node.param.empty()) l.title += ": " + node.param;
-    const bool filter = l.def->kind == NodeKind::Event;
-    float rowsWidth = 0;
-    for (size_t i = 0; i < l.in.size(); ++i) {
-        std::string label = tr(l.in[i].name);
-        if (!graph.inputLink(node.id, (uint8_t)i) && i < node.values.size()) {
-            const std::string value = valueText(l.in[i], node.values[i], filter);
-            if (!value.empty()) label += ": " + value;
-        }
-        l.inLabel.push_back(std::move(label));
-    }
-    const int rows = std::max(l.execIn + (int)l.in.size(), (int)l.execOut.size() + (int)l.out.size());
-    for (int row = 0; row < rows; ++row) { // width: left and right text of a row next to each other
-        const int inIndex = row - l.execIn, outIndex = row - (int)l.execOut.size();
-        float left = 0, right = 0;
-        if (inIndex >= 0 && inIndex < (int)l.in.size()) left = Overlay::textWidth(l.inLabel[(size_t)inIndex]);
-        if (row < (int)l.execOut.size()) right = l.execOut.size() > 1 ? Overlay::textWidth(tr(l.execOut[(size_t)row])) : 0;
-        else if (outIndex >= 0 && outIndex < (int)l.out.size()) right = Overlay::textWidth(tr(l.out[(size_t)outIndex].name));
-        rowsWidth = std::max(rowsWidth, left + right + 44);
-    }
-    const float titleWidth = Overlay::textWidth(l.title, 1, FontStyle::Bold) + 20;
-    l.w = std::ceil(std::max({kNodeMinW, rowsWidth, titleWidth}) / kGridStep) * kGridStep;
-    l.h = kHeadH + (float)std::max(rows, 1) * kPinH + 8;
-    return l;
-}
-
-// Curve of a link made of small squares (the overlay only knows axis-aligned rectangles)
-void drawCurve(Overlay& o, float x0, float y0, float x1, float y1, float thickness, uint32_t color, float clipX0,
-               float clipY0, float clipX1, float clipY1) {
-    const float reach = std::max(30.0f, std::abs(x1 - x0) * 0.5f);
-    const float cx0 = x0 + reach, cx1 = x1 - reach;
-    const float length = std::abs(x1 - x0) + std::abs(y1 - y0) + reach;
-    const int steps = std::clamp((int)(length / std::max(1.5f, thickness * 0.6f)), 8, 6000); // outside: only computed
-    for (int i = 0; i <= steps; ++i) {
-        const float t = (float)i / (float)steps, u = 1 - t;
-        const float x = u * u * u * x0 + 3 * u * u * t * cx0 + 3 * u * t * t * cx1 + t * t * t * x1;
-        const float y = u * u * u * y0 + 3 * u * u * t * y0 + 3 * u * t * t * y1 + t * t * t * y1;
-        if (x < clipX0 || x > clipX1 || y < clipY0 || y > clipY1) continue;
-        o.rect(x - thickness * 0.5f, y - thickness * 0.5f, thickness, thickness, color);
-    }
-}
-
-bool containsIgnoreCase(std::string_view text, std::string_view part) {
-    auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; };
-    if (part.empty()) return true;
-    for (size_t i = 0; i + part.size() <= text.size(); ++i) {
-        size_t k = 0;
-        while (k < part.size() && lower(text[i + k]) == lower(part[k])) ++k;
-        if (k == part.size()) return true;
-    }
-    return false;
-}
-
 std::string utf8Of(const std::filesystem::path& p) {
     const std::u8string s = p.u8string();
     return std::string(s.begin(), s.end());
@@ -342,6 +215,8 @@ bool Editor::runProjectScript(const std::string& step) {
         std::string error;
         if (!graph.parseLine(w, error)) logInfo("Editor script: {}", error);
         projectChanged();
+    } else if (runSuggestScript(w)) {
+        // suggest NODE PIN X Y / suggest-pick TEXT (EditorLogicSuggest.cpp)
     } else if (w[0] == "delete-node") {
         graph.remove((uint32_t)number(1));
         projectChanged();
@@ -395,6 +270,7 @@ void Editor::drawLogicWorkspace() {
     logicView_[0] = x0, logicView_[1] = top, logicView_[2] = x1, logicView_[3] = y1;
 
     Input& in = window_.input();
+    updateNodeSuggestions(); // an open list of suggestions takes the input of this frame
     if (!ui_.typing()) {
         if (in.wasKeyPressed(VK_DELETE) && logicSelected_) {
             project_.mode.graph.remove(logicSelected_);
@@ -407,8 +283,11 @@ void Editor::drawLogicWorkspace() {
     drawLogicPalette(0, top, x0, bottom - top);
     drawLogicInspector(x1, top, W - x1, bottom - top);
     if (problems) drawLogicStatus(x0, y1, x1 - x0, bottom - y1);
+    drawNodeSuggestions();
 
-    hint_ = tr("Drag: pin to pin connects  ·  right click on a pin disconnects  ·  mouse wheel: scale  ·  F5: play");
+    hint_ = suggestOpen_ ? tr("Type to search  ·  arrow keys and Enter or a click choose  ·  Esc: no node")
+                         : tr("Drag: pin to pin connects, onto empty space suggests fitting nodes  ·  right click on a pin "
+                              "disconnects  ·  mouse wheel: scale  ·  F5: play");
     if (problems) {
         figures_ = trn("{} error in the logic - the project does not run like this", "{} errors in the logic - the project does not run like this",
                        (long long)logicErrors_.size());
@@ -557,6 +436,9 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
                 statusUntil_ = time_ + 3;
             }
             projectChanged();
+        } else if (over && !hotPin.valid() && !hotNode) {
+            // Dropped on empty canvas: offer the nodes that fit this pin
+            openNodeSuggestions(linkFrom_, logicX_ + (mx - x0) / z, logicY_ + (my - y0) / z);
         }
     }
 
@@ -572,15 +454,18 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         const PinType type = link.exec || link.fromPin >= a->out.size() ? PinType::Exec : a->out[link.fromPin].type;
         drawCurve(overlay_, ax, ay, bx, by, link.exec ? lineW * 1.3f : lineW, pinColor(th(), type), x0, y0, x1, y1);
     }
-    if (logicDrag_ == LogicDrag::Link)
-        if (const NodeLayout* l = layoutFor(linkFrom_.node)) {
+    // The link being dragged; while the suggestions are open it stays hanging at the spot it was dropped
+    if (logicDrag_ == LogicDrag::Link || suggestOpen_) {
+        const LogicPin& start = suggestOpen_ ? suggestFrom_ : linkFrom_;
+        const float     ex = suggestOpen_ ? toScreenX(suggestX_) : mx, ey = suggestOpen_ ? toScreenY(suggestY_) : my;
+        if (const NodeLayout* l = layoutFor(start.node)) {
             float px, py;
-            pinScreen(*l, linkFrom_, px, py);
-            const PinType type = linkFrom_.exec ? PinType::Exec
-                                 : linkFrom_.output ? l->out[linkFrom_.pin].type : l->in[linkFrom_.pin].type;
-            if (linkFrom_.output) drawCurve(overlay_, px, py, mx, my, lineW, pinColor(th(), type), x0, y0, x1, y1);
-            else drawCurve(overlay_, mx, my, px, py, lineW, pinColor(th(), type), x0, y0, x1, y1);
+            pinScreen(*l, start, px, py);
+            const PinType type = start.exec ? PinType::Exec : start.output ? l->out[start.pin].type : l->in[start.pin].type;
+            if (start.output) drawCurve(overlay_, px, py, ex, ey, lineW, pinColor(th(), type), x0, y0, x1, y1);
+            else drawCurve(overlay_, ex, ey, px, py, lineW, pinColor(th(), type), x0, y0, x1, y1);
         }
+    }
 
     // --- Nodes ---
     const float text = kZooms[logicZoom_] * S, pinHalf = kPinSize * 0.5f * z;

@@ -51,8 +51,10 @@ struct MapPlaces;
 // at this spot (rules/Defense.h); Block: solid cube in the grid (sceneBlock) – ground and platforms of a level in the
 // side view play style (rules/SideScroller.h), sub = look; Pickup: collectible (sub = type), disappears on touch and
 // reports it to the logic
+// Volume: invisible box (SceneEntity::size) the logic of the project asks about by the name of the object – "player
+// enters the volume" (logic/LogicNodes.h; the server watches them, SceneVolume)
 enum class AssetKind : uint8_t {
-    Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village, Enemy, Block, Pickup
+    Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village, Enemy, Block, Pickup, Volume
 };
 
 // Entry in the asset browser
@@ -83,6 +85,8 @@ struct SceneEntity {
     // AssetKind::Enemy: name of the template in the project (empty or unknown = the first one). The scene only names it
     // – values and look come from the project that uses the scene as its map
     std::string templateName;
+    // AssetKind::Volume: width (x), height and depth (z) of the box in m, times scale. It stands on its foot point
+    Vec3        size{4.0f, 3.0f, 4.0f};
 };
 
 // Blocks: cubes with kBlockSize edges in the grid (x in steps of kBlockSize, bottom edge in steps of 1 m), kBlockDepth
@@ -96,6 +100,17 @@ struct ScenePickup {
     uint32_t entity = 0;
     uint8_t  kind = 0;  // AssetDef::sub
     Vec3     position;  // foot point (it floats a little above it)
+};
+
+// A volume of the map in the world: a box, rotated about the vertical axis
+constexpr int kMaxVolumes = 64; // per map (the server keeps one bit per player and volume)
+struct SceneVolume {
+    uint32_t    entity = 0;
+    std::string name;      // name of the object: the logic names the volume by it
+    Vec3        center;    // m
+    Vec3        half;      // half width, height, depth along its own axes
+    float       yaw = 0;   // radians
+    bool contains(const Vec3& point) const;
 };
 
 // An enemy placed on the map (guard), position in the world
@@ -171,6 +186,7 @@ public:
     std::vector<PlacedEnemy>  enemies(const class Terrain& terrain) const;   // placed enemies (guards)
     std::vector<BoxCollider>  blocks(const class Terrain& terrain) const;    // blocks as boxes (collision)
     std::vector<ScenePickup>  pickups(const class Terrain& terrain) const;   // pickups (at most kMaxPickups)
+    std::vector<SceneVolume>  volumes(const class Terrain& terrain) const;   // volumes (at most kMaxVolumes)
 
     // Load/save in the scene folder; error text on failure
     bool save(const std::filesystem::path& dir, std::string& error) const;

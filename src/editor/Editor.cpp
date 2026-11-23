@@ -344,8 +344,34 @@ uint32_t Editor::pickEntity() const {
     if (!scene_ || !cursorRay(o, d)) return 0;
     uint32_t best = 0;
     float bestT = 1e9f;
+    // Volumes: where the ray enters the box. They only count if nothing else is hit – a large volume would otherwise
+    // swallow every click on the objects inside it
+    uint32_t bestVolume = 0;
+    float bestVolumeT = 1e9f;
+    for (const SceneVolume& v : scene_->volumes(world_->terrain())) {
+        const float c = std::cos(-v.yaw), s = std::sin(-v.yaw); // ray into the axes of the box
+        const Vec3 rel = o - v.center;
+        const float origin[3] = {c * rel.x - s * rel.z, rel.y, s * rel.x + c * rel.z};
+        const float dir[3] = {c * d.x - s * d.z, d.y, s * d.x + c * d.z};
+        const float half[3] = {v.half.x, v.half.y, v.half.z};
+        float t0 = 0, t1 = 1e9f;
+        for (int a = 0; a < 3 && t0 <= t1; ++a) {
+            if (std::abs(dir[a]) < 1e-6f) {
+                if (std::abs(origin[a]) > half[a]) t1 = -1; // parallel and beside the box
+                continue;
+            }
+            const float ta = (-half[a] - origin[a]) / dir[a], tb = (half[a] - origin[a]) / dir[a];
+            t0 = std::max(t0, std::min(ta, tb));
+            t1 = std::min(t1, std::max(ta, tb));
+        }
+        if (t0 <= t1 && t0 < bestVolumeT) {
+            bestVolumeT = t0;
+            bestVolume = v.entity;
+        }
+    }
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
+        if (def && def->kind == AssetKind::Volume) continue; // above
         const WorldPlacement p = scene_->placement(e, world_->terrain());
         Vec3 c;
         float r;
@@ -360,7 +386,7 @@ uint32_t Editor::pickEntity() const {
             best = e.id;
         }
     }
-    return best;
+    return best ? best : bestVolume;
 }
 
 void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName) {
@@ -591,6 +617,21 @@ void Editor::buildSceneMeshes() {
         line(meshes_, p.position + Vec3{0, 1.7f, 0}, p.position + Vec3{0, 1.7f, 0} + f * 0.8f, c);
     }
 
+    // Only the editor shows volumes: the edges of the box (the game never draws them); selected ones brighter
+    for (const SceneVolume& v : scene_->volumes(terrain)) {
+        const bool chosen = selectionCovers(v.entity);
+        const Vec3 color = glow(chosen ? 0xF0A0FF : 0xA050D0);
+        const float c = std::cos(v.yaw), s = std::sin(v.yaw);
+        Vec3 corner[8];
+        for (int i = 0; i < 8; ++i) {
+            const float x = (i & 1 ? v.half.x : -v.half.x), y = (i & 2 ? v.half.y : -v.half.y), z = (i & 4 ? v.half.z : -v.half.z);
+            corner[i] = v.center + Vec3{c * x - s * z, y, s * x + c * z}; // as SceneVolume::contains turns it
+        }
+        for (int i = 0; i < 8; ++i)
+            for (int bit : {1, 2, 4})
+                if (!(i & bit)) line(meshes_, corner[i], corner[i | bit], color, chosen ? 0.05f : 0.03f);
+    }
+
     buildOutline();
     // Selected objects: glowing ring, groups also their children
     for (uint32_t id : selection()) {
@@ -663,6 +704,7 @@ std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
 //   sculpt BRUSH X Z RADIUS SECONDS   hold the brush raise|lower|smooth|flatten at (X, Z) this long
 //   parent ID PARENT         hang object ID under PARENT (0 = top level)
 //   rotate ID DEG, scale ID FACTOR, height ID M, ground ID 0|1, save, open NAME, play (like F5)
+//   box ID WIDTH HEIGHT DEPTH  size of a volume in m (place volume X Z puts one there)
 //   select ID [ID ...]       select these objects (the first is the one the inspector shows)
 //   group, duplicate, delete the selection: into a new group, Ctrl+D, Del
 //   size NAME UNITS (area, sizeName; panel left|right|bottom UNITS = the three of the scene), theme KEY,
@@ -795,6 +837,14 @@ void Editor::runScript(int frame) {
             if (cmd == "height") e->position.y = v;
             else scene_->setGrounded(*e, v != 0, world_->terrain());
             markChanged(true);
+        }
+    } else if (cmd == "box") { // box ID WIDTH HEIGHT DEPTH: size of a volume (m)
+        uint32_t id = 0;
+        Vec3 size{};
+        in >> id >> size.x >> size.y >> size.z;
+        if (SceneEntity* e = scene_->find(id); e && !in.fail()) {
+            e->size = {std::max(size.x, 0.1f), std::max(size.y, 0.1f), std::max(size.z, 0.1f)};
+            markChanged(false);
         }
     } else if (cmd == "rotate" || cmd == "scale") {
         uint32_t id = 0;
