@@ -4,30 +4,30 @@
 
 #include "math/Math.h"
 
-// Teilchen der Atmosphäre (src/effects/Ambience.h): Nebelschwaden, fallendes Laub, Vögel, Insekten, Leuchtkäfer.
-// Jedes ist ein Viereck, das zur Kamera zeigt (oder flach am Boden liegt); die Form zeichnet particle.frag je Art.
+// Particles of the ambience (src/effects/Ambience.h): fog banks, falling leaves, birds, insects, fireflies.
+// Each is a quad facing the camera (or lying flat on the ground); particle.frag draws the shape per kind.
 enum class ParticleKind : uint8_t {
-    Fog,        // weiche Nebelschwade (breit, unten ausgeblendet)
-    Leaf,       // fallendes Blatt, taumelt (phase)
-    LeafGround, // gelandetes Blatt, liegt flach
-    Bird,       // Vogel-Umriss, Flügelschlag (phase), fliegt Richtung angle
-    Firefly,    // Leuchtkäfer: leuchtet (additiv), alpha = Helligkeit
-    Gnat,       // Mücke: dunkler Punkt
-    Butterfly,  // Schmetterling, Flügelschlag (phase), fliegt Richtung angle
-    Beetle,     // Käfer, krabbelt flach am Boden Richtung angle
-    Flame,      // Flammenzunge (Fackel): leuchtet (additiv), unten breit, oben spitz; phase = Flackern
+    Fog,        // soft fog bank (wide, faded out at the bottom)
+    Leaf,       // falling leaf, tumbles (phase)
+    LeafGround, // landed leaf, lies flat
+    Bird,       // bird silhouette, wing beat (phase), flies in direction angle
+    Firefly,    // firefly: glows (additive), alpha = brightness
+    Gnat,       // midge: dark dot
+    Butterfly,  // butterfly, wing beat (phase), flies in direction angle
+    Beetle,     // beetle, crawls flat on the ground in direction angle
+    Flame,      // flame tongue (torch): glows (additive), wide at the bottom, pointed at the top; phase = flicker
 };
 
-// Muss zu den Eingängen von shaders/particle.vert passen (48 Byte)
+// Must match the inputs of shaders/particle.vert (48 bytes)
 struct ParticleInstance {
-    Vec3  position;  // Mitte (m)
-    float size;      // halbe Kantenlänge (m)
-    Vec3  color;     // Grundfarbe (linear)
-    float alpha;     // Deckkraft 0..1 (Leuchtkäfer: Helligkeit)
+    Vec3  position;  // center (m)
+    float size;      // half edge length (m)
+    Vec3  color;     // base color (linear)
+    float alpha;     // opacity 0..1 (firefly: brightness)
     float kind;      // ParticleKind
-    float angle;     // Bogenmaß: Blatt = Drehung im Bild; Vogel/Schmetterling/Käfer/liegendes Blatt = Richtung um
-                     // die Hochachse (0 = +z)
-    float phase;     // Animation 0..1 (Flügelschlag, Taumeln)
-    float seed;      // Zufallswert 0..1 je Teilchen (Muster)
+    float angle;     // radians: leaf = rotation in the picture; bird/butterfly/beetle/lying leaf = direction about
+                     // the vertical axis (0 = +z)
+    float phase;     // animation 0..1 (wing beat, tumbling)
+    float seed;      // random value 0..1 per particle (pattern)
 };
 static_assert(sizeof(ParticleInstance) == 48);

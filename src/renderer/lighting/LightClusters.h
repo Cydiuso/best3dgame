@@ -8,59 +8,58 @@
 #include "renderer/Camera.h"
 #include "renderer/LightData.h"
 
-// Clustered Forward Shading: Das Sichtfeld der Kamera ist in kTilesX x kTilesY Kacheln und kSlices Tiefenscheiben
-// geteilt (Cluster). Je Cluster steht fest, welche Punktlichter ihn erreichen; ein Pixel liest nur die Lichter seines
-// Clusters statt aller. So kostet ein Licht nur dort, wo es leuchtet – wichtig für das Gras, dessen Halme sich
-// vielfach überdecken.
+// Clustered forward shading: the field of view of the camera is divided into kTilesX x kTilesY tiles and kSlices depth
+// slices (clusters). Per cluster it is fixed which point lights reach it; a pixel only reads the lights of its cluster
+// instead of all. So a light only costs where it shines – important for the grass, whose blades overlap many times.
 //
-// Vorbild: "Practical Clustered Shading" (Persson, Avalanche, SIGGRAPH 2013) und Bevy: Zuordnung auf dem CPU (bei
-// einigen hundert Lichtern ~0,1 ms), feste Cluster ohne Tiefen-Vorpass, Tiefenscheiben exponentiell (nah fein, fern
-// grob). Erst bei tausenden Lichtern lohnt ein Compute-Shader.
+// Model: "Practical Clustered Shading" (Persson, Avalanche, SIGGRAPH 2013) and Bevy: assignment on the CPU (~0.1 ms
+// with a few hundred lights), fixed clusters without a depth prepass, depth slices exponential (fine near, coarse far).
+// Only with thousands of lights would a compute shader pay off.
 //
-// Der Shader bestimmt seinen Cluster aus der Weltposition und der hier gespeicherten Kamera (nicht aus
-// gl_FragCoord). Durchgänge mit anderer Kamera (Spiegel-Probe) landen dadurch außerhalb und gehen dann alle Lichter
-// durch – richtig, nur langsamer; dort wird selten gezeichnet.
+// The shader determines its cluster from the world position and the camera stored here (not from gl_FragCoord). Passes
+// with another camera (mirror, probe) thus land outside and then go through all lights – correct, only slower; drawing
+// there is rare.
 class LightClusters {
 public:
     static constexpr int   kTilesX = 16, kTilesY = 9, kSlices = 24;
     static constexpr int   kClusters = kTilesX * kTilesY * kSlices;
-    static constexpr float kNear = 0.5f;   // m: davor alles in Scheibe 0
-    static constexpr float kFar = 300.0f;  // m: dahinter keine Punktlichter mehr (zu klein, um zu zählen)
-    static constexpr int   kMaxLights = 256;     // je Frame; die nächsten zur Kamera gewinnen
-    static constexpr int   kMaxPerCluster = 32;  // mehr Lichter in einem Cluster werden weggelassen
-    static constexpr int   kMaxIndices = 16384;  // Summe über alle Cluster
+    static constexpr float kNear = 0.5f;   // m: everything in front of this goes into slice 0
+    static constexpr float kFar = 300.0f;  // m: no point lights beyond this (too small to matter)
+    static constexpr int   kMaxLights = 256;     // per frame; the ones nearest to the camera win
+    static constexpr int   kMaxPerCluster = 32;  // more lights in one cluster are dropped
+    static constexpr int   kMaxIndices = 16384;  // sum over all clusters
 
-    // Ordnet die Lichter den Clustern der Kamera zu und schreibt das Ergebnis im GPU-Format nach out
-    // (mindestens bufferSize() Byte). Liefert, wie viele Byte gültig sind.
+    // Assigns the lights to the clusters of the camera and writes the result in GPU format to out (at least
+    // bufferSize() bytes). Returns how many bytes are valid.
     size_t build(const Camera& camera, float aspect, std::span<const PointLight> lights, void* out);
 
     static constexpr size_t bufferSize();
 
     int lightCount() const { return lightCount_; }
-    int droppedLinks() const { return droppedLinks_; } // Licht-Cluster-Paare, die nicht mehr hineinpassten
+    int droppedLinks() const { return droppedLinks_; } // light-cluster pairs that no longer fit
 
 private:
     struct Box {
-        Vec3 lo, hi; // Ansichtsraum, z = Abstand vor der Kamera (positiv)
+        Vec3 lo, hi; // view space, z = distance in front of the camera (positive)
     };
     void updateBoxes(float tanX, float tanY);
     int  sliceOf(float depth) const;
 
     std::array<Box, kClusters> boxes_{};
-    float boxesTanX_ = 0, boxesTanY_ = 0; // für welches Sichtfeld boxes_ gilt
+    float boxesTanX_ = 0, boxesTanY_ = 0; // for which field of view boxes_ applies
     std::array<uint8_t, kClusters> counts_{};
     std::array<std::array<uint8_t, kMaxPerCluster>, kClusters> lists_{};
     int lightCount_ = 0, droppedLinks_ = 0;
 };
 
-// GPU-Format (std430), muss zu PointLights in shaders/common.glsl passen
+// GPU format (std430), must match PointLights in shaders/common.glsl
 struct GpuPointLights {
-    Mat4     view;          // Kamera, für die die Cluster gelten
-    float    frustum[4];    // x = tan(halbes Sichtfeld waagerecht), y = senkrecht, z = Scheiben je ln(Tiefe), w = kNear
-    uint32_t counts[4];     // x = Anzahl Lichter
-    float    lights[LightClusters::kMaxLights][8]; // xyz Lage, w Reichweite; rgb Farbe, a Schatten-Index
-    uint32_t clusters[LightClusters::kClusters];   // Bits 0-23: erster Index in indices, 24-31: Anzahl
-    uint32_t indices[LightClusters::kMaxIndices];  // Lichtnummern, je Cluster zusammenhängend
+    Mat4     view;          // camera the clusters apply to
+    float    frustum[4];    // x = tan(half horizontal field of view), y = vertical, z = slices per ln(depth), w = kNear
+    uint32_t counts[4];     // x = number of lights
+    float    lights[LightClusters::kMaxLights][8]; // xyz position, w range; rgb color, a shadow index
+    uint32_t clusters[LightClusters::kClusters];   // bits 0-23: first index into indices, 24-31: count
+    uint32_t indices[LightClusters::kMaxIndices];  // light numbers, contiguous per cluster
 };
 
 constexpr size_t LightClusters::bufferSize() { return sizeof(GpuPointLights); }

@@ -1,25 +1,25 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #ifdef RAY_SHADOWS
-#extension GL_EXT_ray_query : require // Schattenstrahlen (shadow.glsl)
+#extension GL_EXT_ray_query : require // shadow rays (shadow.glsl)
 #endif
 #include "common.glsl"
 #include "shadow.glsl"
 #include "characterlight.glsl"
 
-// Modelle aus Dateien (model.vert): Grundfarbe aus Vertexfarbe (Material im Rotkanal wie character.frag), je nach
-// Vertex mal Grundfarben-Textur, mit Normal Map und gebackener Verdeckung/Rauheit/Metall (ORM, wie Blender es backt);
-// beleuchtet wie die Figuren.
+// Models from files (model.vert): base color from the vertex color (material in the red channel as in character.frag),
+// depending on the vertex times the base color texture, with normal map and baked occlusion/roughness/metal (ORM, as
+// Blender bakes it); lit like the figures.
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
 layout(location = 2) in vec3 vColor;
-layout(location = 3) in vec4 vUvFlags; // uv, z Texturen (Bits wie kMap* in src/renderer/ModelData.h)
+layout(location = 3) in vec4 vUvFlags; // uv, z textures (bits like kMap* in src/renderer/ModelData.h)
 layout(location = 4) in vec4 vTangent;
 
-// Set 2: Texturen des Modells (ModelRenderer). Grundfarbe sRGB (die GPU liefert lineare Werte), die anderen linear
+// Set 2: textures of the model (ModelRenderer). Base color sRGB (the GPU returns linear values), the others linear
 layout(set = 2, binding = 0) uniform sampler2D uBaseColor;
-layout(set = 2, binding = 1) uniform sampler2D uNormalMap; // Tangentenraum, 0..1 -> -1..1, +Y = Bitangente
-layout(set = 2, binding = 2) uniform sampler2D uOrm;       // R Verdeckung, G Rauheit, B Metall
+layout(set = 2, binding = 1) uniform sampler2D uNormalMap; // tangent space, 0..1 -> -1..1, +Y = bitangent
+layout(set = 2, binding = 2) uniform sampler2D uOrm;       // R occlusion, G roughness, B metal
 
 layout(location = 0) out vec4 outColor;
 
@@ -32,10 +32,10 @@ void main() {
     vec3 albedo = vec3(vColor.r - 2.0 * float(material), vColor.g, vColor.b);
     if ((maps & kMapBaseColor) != 0) albedo *= texture(uBaseColor, uv).rgb;
 
-    // Rückseiten (doppelseitige Flächen): Normale umdrehen, bevor die Normal Map sie verbiegt
+    // Back sides (double-sided surfaces): flip the normal before the normal map bends it
     vec3 n = normalize(gl_FrontFacing ? vNormal : -vNormal);
     if ((maps & kMapNormal) != 0) {
-        // Tangentenraum wie in glTF: T aus den Daten (zur Normalen senkrecht gemacht), B = (N x T) * w
+        // Tangent space as in glTF: T from the data (made perpendicular to the normal), B = (N x T) * w
         vec3 t = normalize(vTangent.xyz - n * dot(n, vTangent.xyz));
         vec3 b = cross(n, t) * vTangent.w;
         vec3 m = texture(uNormalMap, uv).xyz * 2.0 - 1.0;

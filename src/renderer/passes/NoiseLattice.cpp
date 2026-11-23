@@ -14,7 +14,7 @@ namespace {
 
 constexpr VkFormat kFormat = VK_FORMAT_R8_UNORM;
 
-// Genau wie hashU in shaders/common.glsl
+// Exactly like hashU in shaders/common.glsl
 uint32_t hashU(uint32_t x, uint32_t y) {
     uint32_t h = x * 1597334673u ^ y * 3812015801u;
     h ^= h >> 15;
@@ -29,7 +29,7 @@ uint32_t hashU(uint32_t x, uint32_t y) {
 
 void NoiseLattice::create(const VulkanContext& ctx) {
     VkDevice device = ctx.device();
-    // Texel (x, y) = Zelle mit Vorzeichen: die obere Hälfte steht für die negativen Koordinaten (Wiederholung)
+    // Texel (x, y) = cell with sign: the upper half stands for the negative coordinates (repetition)
     std::vector<uint8_t> texels((size_t)kSize * kSize);
     const auto cell = [](uint32_t t) { return t < kSize / 2 ? (int32_t)t : (int32_t)t - (int32_t)kSize; };
     for (uint32_t y = 0; y < kSize; ++y)
@@ -67,7 +67,7 @@ void NoiseLattice::create(const VulkanContext& ctx) {
         .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
     };
     VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &view_));
-    // Ungefiltert und wiederholt: der Shader holt sich die vier Ecken einer Zelle und mischt selbst
+    // Unfiltered and repeating: the shader fetches the four corners of a cell and blends itself
     const VkSamplerCreateInfo samplerInfo{
         .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
         .magFilter = VK_FILTER_NEAREST,
@@ -94,7 +94,7 @@ void NoiseLattice::create(const VulkanContext& ctx) {
             .imageExtent = {kSize, kSize, 1},
         };
         vkCmdCopyBufferToImage(cmd, staging.buffer, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-        // Gelesen wird auch im Vertex-Shader (grassAlbedo in grass.vert)
+        // Also read in the vertex shader (grassAlbedo in grass.vert)
         transition(cmd, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                    VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
                    VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,

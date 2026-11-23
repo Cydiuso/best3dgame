@@ -3,46 +3,46 @@
 #include <cstdint>
 #include <vector>
 
-// Großräumige Höhenkarte: das Tal um den Startpunkt und die Berge ringsum (Kulisse bis zum Horizont).
+// Large-scale heightmap: the valley around the start point and the mountains around it (backdrop to the horizon).
 //
-// Aufbau (Entfernung r vom Weltmittelpunkt):
-//   r < 250 m      nichts – dort gilt allein das feine Gelände aus Terrain (Hügel, Teich), wie es immer war
-//   250 .. 900 m   sanfte Vorhügel (einige zehn Meter)
-//   250 .. 1050 m  je nach Welteinstellung "Berge im Tal": Kuppen und einzelne Berge (Massive mit Graten)
-//   ab ~800 m      Berge, deren Fuß unregelmäßig um das Tal läuft; bis 1,5 km hoch, steil, mit Graten und Rinnen
-//                  und darauf feineren Felsrippen und Runsen (bis ~30 m klein). Die Ketten sind verbogen (Domain
-//                  Warping), Rinnen laufen hangabwärts (radialChannels), stellenweise Felsstufen mit Grasbändern
-//                  (terraced, Schichtgestein)
+// Structure (distance r from the world center):
+//   r < 250 m      nothing – there only the fine terrain from Terrain applies (hills, pond), as it always was
+//   250 .. 900 m   gentle foothills (a few tens of meters)
+//   250 .. 1050 m  depending on the world setting "Berge im Tal": knolls and single mountains (massifs with ridges)
+//   from ~800 m    mountains whose foot runs irregularly around the valley; up to 1.5 km high, steep, with ridges and
+//                  gullies and finer rock ribs and ravines on them (down to ~30 m small). The chains are warped (domain
+//                  warping), gullies run downhill (radialChannels), in places rock steps with grass bands
+//                  (terraced, layered rock)
 //
-// Die Berge entstehen aus "erodiertem Rauschen": mehrere Lagen Rauschen, bei denen feine Lagen dort schwächer
-// werden, wo das Gelände schon steil ist. So bilden sich glatte Täler, scharfe Grate und Rinnen wie bei
-// Wassererosion – aber als feste Formel. (Eine echte Erosions-Simulation ist chaotisch: winzige Rechenunterschiede
-// zwischen zwei Rechnern, etwa Windows-Client und Linux-Server, gäben dort sichtbar andere Täler. Hier bleiben sie
-// winzig, wie beim übrigen Gelände.)
+// The mountains come from "eroded noise": several octaves of noise in which fine octaves get weaker where the terrain
+// is already steep. This forms smooth valleys, sharp ridges and gullies as with water erosion – but as a fixed formula.
+// (A real erosion simulation is chaotic: tiny computation differences between two machines, for instance a Windows
+// client and a Linux server, would give visibly different valleys there. Here they stay tiny, as with the rest of the
+// terrain.)
 //
-// Beim Laden wird die Formel einmal in ein Gitter gerechnet (kCells² Punkte, kSpacing m Abstand): die Formel ist
-// teuer, die Abfrage im Gitter billig. Zwischen den Punkten wird kubisch interpoliert (glatte Hänge, keine Knicke).
-// Spiel und Server rechnen dasselbe Gitter aus dem Seed.
+// When loading, the formula is computed once into a grid (kCells² points, kSpacing m apart): the formula is expensive,
+// the lookup in the grid cheap. Between the points it is interpolated cubically (smooth slopes, no kinks). Game and
+// server compute the same grid from the seed.
 class Heightmap {
 public:
-    static constexpr int   kCells = 2048;         // Punkte je Kante
-    static constexpr float kSpacing = 8.0f;       // m zwischen zwei Punkten (feinste Formen der Formel: ~30 m)
-    static constexpr float kHalfExtent = 0.5f * kCells * kSpacing; // reicht von -8192 bis +8192 m
-    static constexpr float kCoreRadius = 250.0f;  // bis hierhin trägt die Karte nichts bei
+    static constexpr int   kCells = 2048;         // points per edge
+    static constexpr float kSpacing = 8.0f;       // m between two points (finest shapes of the formula: ~30 m)
+    static constexpr float kHalfExtent = 0.5f * kCells * kSpacing; // reaches from -8192 to +8192 m
+    static constexpr float kCoreRadius = 250.0f;  // up to here the map contributes nothing
 
-    // mountainScale: Faktor auf die Berghöhe (WorldSettings, 1 = Standard); valleyMountains: Stufe "Berge im Tal"
-    // (0 keine, 1 Hügel, 2 einzelne Berge, 3 viele Berge)
+    // mountainScale: factor on the mountain height (WorldSettings, 1 = default); valleyMountains: level "Berge im Tal"
+    // (0 none, 1 hills, 2 single mountains, 3 many mountains)
     explicit Heightmap(uint32_t seed, float mountainScale = 1.0f, int valleyMountains = 0);
 
-    // Beitrag der Karte zur Geländehöhe bei (x, z) in m (außerhalb der Karte: Randwert)
+    // Contribution of the map to the terrain height at (x, z) in m (outside the map: edge value)
     float heightAt(float x, float z) const;
 
-    const std::vector<float>& values() const { return values_; } // kCells², Zeile für Zeile (z, dann x)
+    const std::vector<float>& values() const { return values_; } // kCells², row by row (z, then x)
 
 private:
-    float formula(float x, float z) const; // die eigentliche Höhenformel (teuer)
-    float valleyMassifs(float x, float z) const; // Berge im Tal (0 ohne)
-    // Ein Berg oder eine Kuppe im Tal: Mitte, Radius des Fußes und Höhe (m)
+    float formula(float x, float z) const; // the actual height formula (expensive)
+    float valleyMassifs(float x, float z) const; // mountains in the valley (0 without)
+    // A mountain or a knoll in the valley: center, radius of the foot and height (m)
     struct Massif {
         float x, z, radius, height;
     };

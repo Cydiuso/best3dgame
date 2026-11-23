@@ -12,30 +12,30 @@
 
 struct TerrainData;
 
-// Orte, die eine Karte (Szene, scene/Scene.h) der Partie vorgibt – Verteidigung, rules/Defense.h. Leer = wie bisher
-// aus Seed und Gelände. Server und Client lesen sie aus derselben Szene
+// Places that a map (scene, scene/Scene.h) prescribes for the match – defense, rules/Defense.h. Empty = as before from
+// seed and terrain. Server and client read them from the same scene
 struct MapPlaces {
     struct Spawn {
         float x = 0, z = 0; // m
-        float yaw = 0;      // Bogenmaß, Blickrichtung beim Start
-        float y = 0;        // m, Höhe des Objekts (Seitenansicht: man startet auf dem Block darunter)
+        float yaw = 0;      // radians, view direction at the start
+        float y = 0;        // m, height of the object (side view: you start on the block below it)
     };
-    std::optional<Vec3> nexus;    // hier steht der Nexus zu Beginn
-    std::vector<Spawn>  spawns;   // Startpunkte der Spieler (solange sie kein Bett haben)
-    std::vector<Vec3>   villages; // Gegnerdörfer: Runde 1 kommt aus dem ersten, danach reihum
+    std::optional<Vec3> nexus;    // the nexus stands here at the start
+    std::vector<Spawn>  spawns;   // start points of the players (as long as they have no bed)
+    std::vector<Vec3>   villages; // enemy villages: round 1 comes from the first, then in turn
 };
 
-// Die Spielwelt: Gelände, Teich, Bäume und Gras. Wird aus einem Seed deterministisch erzeugt.
+// The game world: terrain, pond, trees and grass. Generated deterministically from a seed.
 class World {
 public:
-    static constexpr float kPlayerLimit = 1200.0f; // Spieler bleibt in -1200..1200 m (im feinen Gelände-Gitter)
+    static constexpr float kPlayerLimit = 1200.0f; // the player stays within -1200..1200 m (in the fine terrain grid)
 
-    // testLayout: Bäume an festen Stellen statt aus dem Seed (Testwelt, nur im lokalen Spiel – ein Server
-    // kennt sie nicht)
+    // testLayout: trees at fixed spots instead of from the seed (test world, only in the local game – a server does not
+    // know it)
     explicit World(uint32_t seed, const WorldSettings& settings = {}, bool testLayout = false);
-    // Eigene Karte (Szene): Gelände aus grid, Bäume wie gesetzt (Art, Lage x/z, Größe, Drehung, Variante – Höhe
-    // und Maße rechnet World neu). seed wählt nur noch Baummodelle und Gras
-    // settings: nur die Einstellungen der Partie (Spielmodus, Runden, Gebiet, ...) – die Landschaft kommt aus grid
+    // Custom map (scene): terrain from grid, trees as placed (species, position x/z, size, rotation, variant – World
+    // recomputes height and dimensions). seed only picks tree models and grass anymore
+    // settings: only the settings of the match (game mode, rounds, area, ...) – the landscape comes from grid
     World(uint32_t seed, std::shared_ptr<const HeightGrid> grid, std::span<const Tree> trees,
           const WorldSettings& settings = {});
     const WorldSettings& settings() const { return settings_; }
@@ -45,33 +45,33 @@ public:
 
     const Terrain&        terrain() const { return terrain_; }
     std::span<const Tree> trees() const { return trees_; }
-    // Bäume dazu (Szene im Seed-Modus: von Hand gesetzte zum Wald aus dem Seed); Höhe wie gegeben, Stamm und
-    // Abdunklung werden neu angepasst. Nur beim Aufbau – die Nummern der Bäume (Forest, Netz) hängen daran
+    // Add trees (scene in seed mode: hand-placed ones in addition to the forest from the seed); height as given, trunk
+    // and darkening are fitted anew. Only while building – the numbers of the trees (Forest, network) depend on it
     void addTrees(std::span<const Tree> trees);
 
-    // Schiebt einen Kreis (Spieler) aus Hindernissen heraus
-    // Aus Baumstämmen herausschieben. felled (je Baum 1 = gefällt, Forest::felledFlags; leer = alle stehen): vom
-    // gefällten Baum bleibt nur der Stumpf – wer mit den Füßen höchstens stepUp darunter ist, steigt darauf
+    // Pushes a circle (player) out of obstacles
+    // Push out of tree trunks. felled (per tree 1 = felled, Forest::felledFlags; empty = all standing): only the stump
+    // of a felled tree remains – whoever is at most stepUp below it with the feet steps onto it
     void resolveCollision(Vec3& position, float radius, std::span<const uint8_t> felled = {}, float stepUp = 0) const;
-    // Oberkante eines Stumpfs unter den Füßen (zum Draufstehen), sonst -1e9
+    // Top edge of a stump under the feet (to stand on), otherwise -1e9
     float stumpGround(const Vec3& feet, std::span<const uint8_t> felled, float stepUp) const;
 
-    TerrainData buildTerrainData() const;      // Höhen für den Gelände-Renderer
-    MeshData  buildTerrainShadowMesh() const;  // grobes Mesh des Tals (Raytracing-Schatten)
-    MeshData  buildWaterMesh(std::vector<WaterSurface>& surfaces) const; // siehe Terrain::buildWaterMesh
+    TerrainData buildTerrainData() const;      // heights for the terrain renderer
+    MeshData  buildTerrainShadowMesh() const;  // coarse mesh of the valley (ray-traced shadows)
+    MeshData  buildWaterMesh(std::vector<WaterSurface>& surfaces) const; // see Terrain::buildWaterMesh
     MeshData  buildWaterfallMesh() const { return terrain_.buildWaterfallMesh(); }
-    const OcclusionMap& occlusion() const { return occlusion_; } // Abdunklung unter Kronen (Gras, Gelände)
-    // Hauptstamm des stehenden Baums als Punktkette in der Welt (m), vom Boden aufwärts – gedreht und skaliert wie im
-    // Shader tree.vert (krumme Stämme: Physik gefällter Stämme, world/LogPhysics)
+    const OcclusionMap& occlusion() const { return occlusion_; } // darkening under crowns (grass, terrain)
+    // Main trunk of the standing tree as a chain of points in the world (m), from the ground upwards – rotated and
+    // scaled as in the shader tree.vert (crooked trunks: physics of felled trunks, world/LogPhysics)
     void trunkPath(const Tree& tree, std::vector<TrunkPoint>& out) const;
 
 private:
-    // Raster für die Kollision: je kGridCell-m-Zelle die Bäume darin (zehntausende Bäume – nicht alle prüfen)
+    // Grid for the collision: per kGridCell m cell the trees in it (tens of thousands of trees – do not check all)
     static constexpr float kGridCell = 16.0f;
     void        buildTreeGrid();
     void fitTrunks();
     template <typename Fn>
-    void forTreesNear(const Vec3& position, Fn&& fn) const; // Bäume in den Rasterzellen um position (Index)
+    void forTreesNear(const Vec3& position, Fn&& fn) const; // trees in the grid cells around position (index)
     static void pushOutOfTree(const Tree& t, Vec3& position, float radius);
 
     uint32_t              seed_;
@@ -79,9 +79,9 @@ private:
     MapPlaces             places_;
     Terrain               terrain_;
     std::vector<Tree>     trees_;
-    OcclusionMap          occlusion_; // Abdunklung unter den Baumkronen
+    OcclusionMap          occlusion_; // darkening under the tree crowns
     int                   gridSide_ = 0;
-    std::vector<uint32_t> gridStart_; // Zelle i: Bäume gridTrees_[gridStart_[i] .. gridStart_[i+1])
+    std::vector<uint32_t> gridStart_; // cell i: trees gridTrees_[gridStart_[i] .. gridStart_[i+1])
     std::vector<uint32_t> gridTrees_;
-    std::vector<std::vector<TrunkPoint>> trunkPaths_; // je Baummodell (treeTrunkPaths)
+    std::vector<std::vector<TrunkPoint>> trunkPaths_; // per tree model (treeTrunkPaths)
 };

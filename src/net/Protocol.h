@@ -21,50 +21,49 @@
 #include "rules/PlayerMovement.h"
 #include "rules/Race.h"
 
-// Netzwerkprotokoll zwischen best3dgame (Client) und best3dgame_server über UDP.
+// Network protocol between best3dgame (client) and best3dgame_server over UDP.
 //
-// Ablauf:  Client --Connect--> Server --Welcome--> Client
-//          Client --Input (Befehle, ~60/s)--> Server --Snapshot (~30/s)--> alle Clients
-//          Server --PlayerList (1/s und bei Änderungen, mit angelegter Ausrüstung)--> alle Clients
-//          Server --Inventory (1/s und nach jeder Änderung)--> nur der Besitzer
-//          Server --Forest (1/s und nach jeder Änderung: gefällte und angeschlagene Bäume)--> alle Clients
+// Flow:    Client --Connect--> Server --Welcome--> Client
+//          Client --Input (commands, ~60/s)--> Server --Snapshot (~30/s)--> all clients
+//          Server --PlayerList (1/s and on changes, with worn equipment)--> all clients
+//          Server --Inventory (1/s and after every change)--> only the owner
+//          Server --Forest (1/s and after every change: felled and damaged trees)--> all clients
 //
-// Der Server ist autoritativ: er simuliert jeden Befehl mit simulatePlayer(). Der Client sagt seine
-// eigene Bewegung mit demselben Code voraus und gleicht sie mit jedem Snapshot ab.
-// Unzuverlässige Nachrichten werden einfach regelmäßig wiederholt (Input enthält alle noch nicht
-// bestätigten Befehle, PlayerList kommt jede Sekunde), daher braucht es keine eigene Zuverlässigkeitsschicht.
-// Aktionen genauso: der Client hängt alle unbestätigten Aktionen (Gegenstand verschieben, Axthieb, Angriff)
-// an jeden Input, der Server bestätigt sie in der Inventory-Nachricht (ackAction) und schickt dabei den
-// vollständigen Inhalt des Inventars.
-// Inhalte (net/Content.h: Vorlagen des Projekts, Karte aus dem Editor): das Welcome nennt Größe und Prüfsumme des
-// Blocks. Ist er nicht leer, lädt ihn der Client, bevor er die Welt betritt: er fordert Stücke an (ContentRequest,
-// mehrere auf einmal, fehlende nach kurzer Zeit erneut), der Server antwortet je Stück mit einer ContentMsg – nur
-// bekannten Clients und nie mehr als angefordert. Der NetClient reicht das Welcome erst weiter, wenn alles da ist.
-// Kampf: Leben, Tod und Wiederbelebung entscheidet nur der Server. Der Snapshot trägt je Spieler das Leben,
-// einen Zähler der Wiederbelebungen (springt die Figur dann ins Lager, wird nicht interpoliert) und wer zuletzt
-// getroffen hat – so erkennt jeder Client Tode und Sieger aus dem Zustand, ohne zuverlässige Ereignisse.
+// The server is authoritative: it simulates every command with simulatePlayer(). The client predicts its own movement
+// with the same code and reconciles it with every snapshot.
+// Unreliable messages are simply repeated regularly (Input contains all commands not yet acknowledged, PlayerList comes
+// every second), so no separate reliability layer is needed.
+// Actions likewise: the client appends all unacknowledged actions (move item, axe blow, attack) to every Input, the
+// server acknowledges them in the Inventory message (ackAction) and sends the complete inventory content with it.
+// Content (net/Content.h: templates of the project, map from the editor): the welcome states size and checksum of the
+// block. If it is not empty, the client downloads it before entering the world: it requests chunks (ContentRequest,
+// several at once, missing ones again after a short time), the server answers each chunk with a ContentMsg – only to
+// known clients and never more than requested. The NetClient passes the welcome on only once everything is here.
+// Combat: only the server decides health, death and revival. The snapshot carries per player the health, a counter of
+// revivals (if the figure then jumps to the camp, it is not interpolated) and who hit last – so every client recognizes
+// deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 41; // 41: Figurenwahl der Seitenansicht (Aktion ChooseFigure, PlayerState::figure); 40: Spielart Seitenansicht (PlayerState: airTicks, jumpBuffer, sideFlags, powers; Inhalte mit Spielart; DefenseState::pickupsTaken); 39: Inhalte mit Modelldateien, Aussehen der Gegner in den Vorlagen (Farben, Größe, Modell); 38: Inhalte vom Server (Welcome: Größe und Prüfsumme; ContentRequest, Content – Karte und Vorlagen des Projekts); 37: Projekt der Welt im Welcome (Spielmodus als Graph, Vorlagen der Gegner); 36: Flüsse folgen einer groben Route um Berge herum (anderes Gelände); 35: Bäume fällen Bäume (Fall::hang: Stamm hängt an einem Baum); 34: Holzscheite mit Physik (Lagen in LogsMsg, 10 je Baum: Krone zerfällt), krumme Stämme; 33: Physik gefällter Stämme (LogsMsg, Scheite mit Ursprung in ForestMsg); 32: im Bett liegen (Aktion LieDown = 21, PlayerState::lying); 31: Holzscheite (ForestMsg::billets, Aktion PickBillet); 30: Hieb eines Gegners ging ins Leere (MonsterView::missed); 29: Chat (ChatSend, Chat); 28: Rohstoffbeutel im Inventar (InventoryMsg); 27: Bausystem (BuildingsMsg, Aktionen Build/RemovePiece); 26: Rohstoffe und Herstellen (ResourcesMsg, Aktionen Gather/Mine/Craft, neue Werkzeuge); 25: Betten, Nexus versetzen (Aktionen mit Lage, Betten in DefenseMsg); 24: Verteidigung (Welcome: Spielmodus; DefenseMsg, MonstersMsg, Aktionen Vote/HitMonster); 23: Quellen (Quelltopf, Felsquelle, Bergsee, Wasserfall); 22: Flüsse am Hang (Falllinie, Becken und Stufen); 21: Flüsse münden in nahe Seen (anderes Gelände); 20: Schweben (kButtonFly, kButtonDown im Befehl); 19: Seen, Flüsse, Berge im Tal (Welcome); 18: Tages-/Nachtlänge in Minuten (u16); 17: Welteinstellungen (Welcome: Berge, Wasser, Wald, ...; Uhr: Wetterart, Tages-/Nachtlänge); 16: neue Bergformen (Heightmap: Kollision weit draußen anders); 15: Gegenstand Fackel (ID 28); vorher 14: Windstärke und Wolkenverschiebung in der Uhr (Snapshot), DebugWind
-constexpr int      kMaxPacketSize = 1400;       // unter der üblichen MTU
+constexpr uint16_t kProtocolVersion = 42; // 42: English file formats in the content (scene, templates, play rules), keys of race and faction; 41: figure choice in side view (action ChooseFigure, PlayerState::figure); 40: play style side view (PlayerState: airTicks, jumpBuffer, sideFlags, powers; content with play style; DefenseState::pickupsTaken); 39: content with model files, look of the enemies in the templates (colors, size, model); 38: content from the server (welcome: size and checksum; ContentRequest, Content – map and templates of the project); 37: project of the world in the welcome (game mode as a graph, enemy templates); 36: rivers follow a coarse route around mountains (different terrain); 35: trees fell trees (Fall::hang: trunk hangs on a tree); 34: firewood billets with physics (poses in LogsMsg, 10 per tree: crown breaks apart), crooked trunks; 33: physics of felled trunks (LogsMsg, billets with origin in ForestMsg); 32: lying in bed (action LieDown = 21, PlayerState::lying); 31: firewood billets (ForestMsg::billets, action PickBillet); 30: an enemy's blow missed (MonsterView::missed); 29: chat (ChatSend, Chat); 28: material bag in the inventory (InventoryMsg); 27: building system (BuildingsMsg, actions Build/RemovePiece); 26: resources and crafting (ResourcesMsg, actions Gather/Mine/Craft, new tools); 25: beds, moving the nexus (actions with position, beds in DefenseMsg); 24: defense (welcome: game mode; DefenseMsg, MonstersMsg, actions Vote/HitMonster); 23: springs (spring pool, rock spring, mountain lake, waterfall); 22: rivers on slopes (fall line, pools and steps); 21: rivers flow into nearby lakes (different terrain); 20: flying (kButtonFly, kButtonDown in the command); 19: lakes, rivers, mountains in the valley (welcome); 18: day/night length in minutes (u16); 17: world settings (welcome: mountains, water, forest, ...; clock: weather type, day/night length); 16: new mountain shapes (heightmap: collision far out differs); 15: item torch (ID 28); before that 14: wind strength and cloud offset in the clock (snapshot), DebugWind
+constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
 constexpr int      kMaxCommandsPerPacket = 32;
-constexpr int      kSnapshotInterval = 2;       // Server-Ticks zwischen Snapshots (60/2 = 30 Hz)
-constexpr int      kMaxInventoryActions = 8;    // unbestätigte Aktionen pro Client
-constexpr int      kMaxForestTrees = 65535;     // Baum-Nummern sind uint16
-constexpr int      kForestFelledPerMsg = 340;   // gefällte Bäume je ForestMsg (mehr: auf mehrere Nachrichten verteilt)
+constexpr int      kSnapshotInterval = 2;       // server ticks between snapshots (60/2 = 30 Hz)
+constexpr int      kMaxInventoryActions = 8;    // unacknowledged actions per client
+constexpr int      kMaxForestTrees = 65535;     // tree numbers are uint16
+constexpr int      kForestFelledPerMsg = 340;   // felled trees per ForestMsg (more: spread over several messages)
 constexpr int      kForestDamagedPerMsg = 40, kForestFallsPerMsg = 40, kForestBilletsPerMsg = 40;
-constexpr int      kLogsPerMsg = 36;            // Stämme je LogsMsg (17 B je Stamm)
-constexpr int      kBilletsPerMsg = 40;         // Scheite je LogsMsg (18 B je Scheit)
-constexpr int      kMonstersPerMsg = 64;        // Gegner je MonstersMsg (mehr gibt es ohnehin nicht, kMaxMonsters)
-constexpr int      kMonsterInterval = 3;        // Server-Ticks zwischen MonstersMsg (20 Hz)
-constexpr int      kResourcesTakenPerMsg = 500, kResourcesDamagedPerMsg = 60; // je ResourcesMsg (mehr: aufgeteilt)
-constexpr int      kPiecesPerMsg = 140;         // Bauteile je BuildingsMsg (mehr: in Teile aufgeteilt)
-constexpr int      kMaxChatBytes = 120;         // UTF-8 je Chatzeile
-constexpr int      kChatLinesPerMsg = 6;        // die neuesten Zeilen je ChatMsg
-constexpr int      kContentChunk = 1200;        // Bytes je ContentMsg (Stück der Inhalte)
-constexpr int      kContentChunksPerRequest = 16; // so viele Stücke fordert eine ContentRequestMsg höchstens an
+constexpr int      kLogsPerMsg = 36;            // trunks per LogsMsg (17 B per trunk)
+constexpr int      kBilletsPerMsg = 40;         // billets per LogsMsg (18 B per billet)
+constexpr int      kMonstersPerMsg = 64;        // enemies per MonstersMsg (there are no more anyway, kMaxMonsters)
+constexpr int      kMonsterInterval = 3;        // server ticks between MonstersMsg (20 Hz)
+constexpr int      kResourcesTakenPerMsg = 500, kResourcesDamagedPerMsg = 60; // per ResourcesMsg (more: split up)
+constexpr int      kPiecesPerMsg = 140;         // building pieces per BuildingsMsg (more: split into parts)
+constexpr int      kMaxChatBytes = 120;         // UTF-8 per chat line
+constexpr int      kChatLinesPerMsg = 6;        // the newest lines per ChatMsg
+constexpr int      kContentChunk = 1200;        // bytes per ContentMsg (content chunk)
+constexpr int      kContentChunksPerRequest = 16; // a ContentRequestMsg requests at most this many chunks
 
 enum class MessageType : uint8_t {
     // Client -> Server
@@ -91,42 +90,42 @@ enum class MessageType : uint8_t {
 };
 
 // ---------------------------------------------------------------------------
-// Nachrichten
+// Messages
 // ---------------------------------------------------------------------------
 struct ConnectMsg {
     uint16_t    version = kProtocolVersion;
-    uint32_t    nonce = 0; // zufällig pro Verbindungsversuch
+    uint32_t    nonce = 0; // random per connection attempt
     std::string name;
-    std::string playerKey;          // 32 Hex-Ziffern, erkennt den Spieler wieder (Spielstand auf dem Server)
-    bool        wantsSpawn = false; // Entwickleroption --pos/--view
+    std::string playerKey;          // 32 hex digits, recognizes the player again (save state on the server)
+    bool        wantsSpawn = false; // developer option --pos/--view
     float       spawnX = 0, spawnZ = 0, spawnYaw = 0;
-    Race        race = Race::Human;     // gewünschte Rasse, falls der Spieler in dieser Welt neu ist
-    Faction     faction = Faction::Grove; // gewählte Fraktion (gilt bei jedem Betreten)
+    Race        race = Race::Human;     // requested race in case the player is new in this world
+    Faction     faction = Faction::Grove; // chosen faction (applies on every join)
 };
 
-// Aktion des Spielers, die der Server zuverlässig und der Reihe nach ausführt:
-//   Move: Gegenstand von Platz from nach Platz to ziehen (siehe moveItem)
-//   Chop: Axthieb gegen Baum tree (Index in World::trees)
-//   Attack: Hieb gegen den Spieler mit der ID target
-//   DebugNpcs: Debug-Schalter, to = 1 hält alle NPCs an, 0 lässt sie weiterlaufen (gilt für alle Spieler)
-//   DebugTime: Uhrzeit setzen, tree = Anteil am Tag-Nacht-Durchlauf in 1/65535 (gilt für alle Spieler)
-//   DebugMoon: Mondphase setzen, to = Phase in 1/255
-//   DebugClockStop: to = 1 hält die Zeit an, 0 lässt sie weiterlaufen
-//   DebugClouds: Bewölkung festlegen, to = 0..254 (0 klar .. 254 bedeckt), 255 = Wetter wechselt von selbst
-//   DebugCirrus: Menge der Schleierwolken festlegen, to wie bei DebugClouds
-//   DebugWind: Windstärke festlegen, to = 0..254 (0 still .. 254 Sturm), 255 = wechselt mit dem Wetter
-//   Vote: Verteidigung, to = 1 bereit für die nächste Runde, 0 nicht mehr
-//   HitMonster: Hieb gegen den Gegner tree (MonsterView::id)
-//   DebugDefense: Debug, to = 1 nächste Phase sofort, 2 alle Gegner besiegen, 3 Partie neu beginnen, 4 Rohstoffe geben,
-//                 5 Nexus einmauern, 6 Gegner heranholen, 7 eigenes Leben halbieren, 8 zehn Gegner sofort (Tests)
-//   PlaceBed: eigenes Bett bei posX/posZ aufstellen (bzw. dorthin versetzen), Blickrichtung to (1/256 Umdrehung)
-//   MoveNexus: Nexus nach posX/posZ versetzen (nur vor der ersten Runde, einmal)
-//   Gather: Sammelstelle tree mit der Hand aufheben (Ast, Stein); Mine: Hieb mit der Spitzhacke gegen Stelle tree
-//   PickBillet: Holzscheit target des zerhackten Stamms tree aufheben
-//   Craft: Rezept to herstellen (Index in recipes())
-//   Build: Bauteil (to: Art in Bits 0-3, Richtung in 4-5) bei Feld posX/posZ; RemovePiece: Teil tree abreißen
-//   LieDown: ins eigene Bett legen (in Reichweite; aufstehen über die Bewegung, siehe PlayerState::lying)
-//   ChooseFigure: Seitenansicht – mit der Figur to spielen (rules/SideScroller.h, PlayerState::figure)
+// Player action that the server executes reliably and in order:
+//   Move: drag an item from slot from to slot to (see moveItem)
+//   Chop: axe blow against tree tree (index into World::trees)
+//   Attack: blow against the player with ID target
+//   DebugNpcs: debug switch, to = 1 stops all NPCs, 0 lets them continue (applies to all players)
+//   DebugTime: set the time of day, tree = share of the day-night cycle in 1/65535 (applies to all players)
+//   DebugMoon: set the moon phase, to = phase in 1/255
+//   DebugClockStop: to = 1 stops time, 0 lets it continue
+//   DebugClouds: fix the cloud cover, to = 0..254 (0 clear .. 254 overcast), 255 = weather changes by itself
+//   DebugCirrus: fix the amount of cirrus clouds, to as with DebugClouds
+//   DebugWind: fix the wind strength, to = 0..254 (0 calm .. 254 storm), 255 = changes with the weather
+//   Vote: defense, to = 1 ready for the next round, 0 no longer
+//   HitMonster: blow against enemy tree (MonsterView::id)
+//   DebugDefense: debug, to = 1 next phase immediately, 2 defeat all enemies, 3 restart the match, 4 give resources,
+//                 5 wall in the nexus, 6 bring enemies closer, 7 halve own health, 8 ten enemies immediately (tests)
+//   PlaceBed: set up own bed at posX/posZ (or move it there), facing to (1/256 turn)
+//   MoveNexus: move the nexus to posX/posZ (only before the first round, once)
+//   Gather: pick up gathering spot tree by hand (branch, stone); Mine: pickaxe blow against spot tree
+//   PickBillet: pick up billet target of the chopped trunk tree
+//   Craft: craft recipe to (index into recipes())
+//   Build: building piece (to: type in bits 0-3, direction in 4-5) at cell posX/posZ; RemovePiece: tear down piece tree
+//   LieDown: lie down in own bed (within reach; getting up via movement, see PlayerState::lying)
+//   ChooseFigure: side view – play with figure to (rules/SideScroller.h, PlayerState::figure)
 struct InventoryAction {
     enum class Kind : uint8_t {
         Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3, DebugTime = 4, DebugMoon = 5, DebugClockStop = 6,
@@ -135,49 +134,49 @@ struct InventoryAction {
         PickBillet = 20, LieDown = 21, ChooseFigure = 22
     };
     static constexpr uint8_t kLastKind = 22;
-    uint32_t sequence = 0; // fortlaufend pro Verbindung, ab 1
+    uint32_t sequence = 0; // sequential per connection, from 1
     Kind     kind = Kind::Move;
     uint8_t  from = 0, to = 0;
     uint16_t tree = 0;
     uint8_t  target = 0;
-    int16_t  posX = 0, posZ = 0; // Lage in dm (PlaceBed, MoveNexus)
+    int16_t  posX = 0, posZ = 0; // position in dm (PlaceBed, MoveNexus)
 };
 
 struct InputMsg {
-    uint32_t                     clientTimeMs = 0; // kommt im Snapshot zurück -> Ping
-    std::vector<PlayerCommand>   commands;         // älteste zuerst
-    std::vector<InventoryAction> actions;          // unbestätigte Inventar-Aktionen, älteste zuerst
+    uint32_t                     clientTimeMs = 0; // comes back in the snapshot -> ping
+    std::vector<PlayerCommand>   commands;         // oldest first
+    std::vector<InventoryAction> actions;          // unacknowledged inventory actions, oldest first
 };
 
 struct ClientDisconnectMsg {};
 
-// Chat: der Client schickt seine Zeile mit fortlaufender Nummer, bis der Server sie bestätigt (ChatMsg::ackSeq).
-// "/ki TEXT" geht zusätzlich an die KI des Hosts (MCP-Server, tools/mcp) – sehen können sie trotzdem alle
+// Chat: the client sends its line with a sequential number until the server acknowledges it (ChatMsg::ackSeq). "/ki
+// TEXT" also goes to the host's AI (MCP server, tools/mcp) – everyone can still see it
 struct ChatSendMsg {
     uint32_t    seq = 0;
     std::string text;
 };
 
-// Inhalte laden (net/Content.h): der Client fordert die Stücke first .. first + count - 1 an
+// Content download (net/Content.h): the client requests the chunks first .. first + count - 1
 struct ContentRequestMsg {
     uint32_t first = 0;
-    uint8_t  count = 1; // höchstens kContentChunksPerRequest
+    uint8_t  count = 1; // at most kContentChunksPerRequest
 };
 
 struct WelcomeMsg {
     uint8_t     playerId = 0;
     uint32_t    worldSeed = 0;
-    WorldSettings world;            // mit dem Seed: daraus erzeugt der Client dieselbe Welt
+    WorldSettings world;            // with the seed: the client generates the same world from it
     uint32_t    serverTick = 0;
     uint8_t     maxPlayers = 0;
     std::string serverName;
     PlayerState spawn;
-    bool        returning = false; // Spielstand dieses Spielers wurde geladen
-    Race        race = Race::Human; // Rasse in dieser Welt (bei returning die gespeicherte, nicht die gewünschte)
+    bool        returning = false; // this player's save state was loaded
+    Race        race = Race::Human; // race in this world (when returning the saved one, not the requested one)
     Faction     faction = Faction::Grove;
-    std::string project;            // Name des Projekts der Welt (logic/Project.h), nur zur Anzeige
-    uint32_t    contentSize = 0;    // Inhalte (Vorlagen, Karte: net/Content.h) in Bytes; 0 = nichts zu laden
-    uint32_t    contentHash = 0;    // ihre Prüfsumme
+    std::string project;            // name of the world's project (logic/Project.h), for display only
+    uint32_t    contentSize = 0;    // content (templates, map: net/Content.h) in bytes; 0 = nothing to download
+    uint32_t    contentHash = 0;    // its checksum
 };
 
 struct RejectMsg {
@@ -187,63 +186,63 @@ struct RejectMsg {
 struct SnapshotPlayer {
     uint8_t     id = 0;
     PlayerState state;
-    uint8_t     chops = 0;    // zählt die Hiebe (Animation bei den anderen)
-    uint16_t    health = 0;   // Lebenspunkte, 0 = tot
-    uint8_t     lives = 0;    // zählt die Wiederbelebungen (Sprung ins Lager)
-    uint8_t     attacker = kNoAttacker; // ID des Spielers, der zuletzt getroffen hat
+    uint8_t     chops = 0;    // counts the blows (animation for the others)
+    uint16_t    health = 0;   // health points, 0 = dead
+    uint8_t     lives = 0;    // counts the revivals (jump to the camp)
+    uint8_t     attacker = kNoAttacker; // ID of the player who hit last
 };
 
 struct SnapshotMsg {
     uint32_t                    serverTick = 0;
-    uint32_t                    ackSequence = 0;     // letzter verarbeiteter Befehl dieses Clients
+    uint32_t                    ackSequence = 0;     // last processed command of this client
     uint32_t                    echoClientTimeMs = 0;
-    WorldClock                  clock;   // Tageszeit, Mondphase, angehalten (die Uhr führt der Server)
+    WorldClock                  clock;   // time of day, moon phase, stopped (the server runs the clock)
     std::vector<SnapshotPlayer> players;
 };
 
 struct PlayerInfo {
     uint8_t      id = 0;
-    uint8_t      color = 0; // Index in kPlayerColors
+    uint8_t      color = 0; // index into kPlayerColors
     Race         race = Race::Human;
     Faction      faction = Faction::Grove;
-    bool         npc = false; // computergesteuerter Gegner (siehe NpcAi.h)
+    bool         npc = false; // computer-controlled enemy (see NpcAi.h)
     std::string  name;
-    EquipmentIds equipment{}; // angelegte Teile, fürs Aussehen der Figur (und maximales Leben)
+    EquipmentIds equipment{}; // worn pieces, for the figure's look (and maximum health)
 };
 
 struct PlayerListMsg {
     std::vector<PlayerInfo> players;
-    bool                    npcsPaused = false; // Debug-Schalter "NPC anhalten" ist an
+    bool                    npcsPaused = false; // debug switch "stop NPCs" is on
 };
 
 struct ServerDisconnectMsg {
     std::string reason;
 };
 
-// Vollständiges Inventar des empfangenden Spielers
+// Complete inventory of the receiving player
 struct InventoryMsg {
-    uint32_t  ackAction = 0; // letzte verarbeitete InventoryAction (auch abgelehnte zählen)
-    uint32_t  revision = 0;  // zählt jede Änderung auf dem Server
-    uint32_t  grants = 0;    // zählt Änderungen, die nicht vom Spieler kamen (z. B. Holz) – nicht vorhersagbar
+    uint32_t  ackAction = 0; // last processed InventoryAction (rejected ones count too)
+    uint32_t  revision = 0;  // counts every change on the server
+    uint32_t  grants = 0;    // counts changes that did not come from the player (e.g. wood) – not predictable
     Inventory inventory;
 };
 
-// Zustand des Waldes (für alle gleich)
-// Zustand des Waldes für die Bäume first..end-1 (vollständig: was dort nicht als gefällt genannt ist, steht). Sind
-// viele Bäume gefällt, verteilt der Server den Wald auf mehrere Nachrichten mit aneinandergrenzenden Bereichen.
+// State of the forest (the same for everyone)
+// State of the forest for trees first..end-1 (complete: what is not named as felled there is standing). If many trees
+// are felled, the server spreads the forest over several messages with adjoining ranges.
 struct ForestMsg {
     uint32_t                    revision = 0;
-    uint16_t                    treeCount = 0;   // Bäume der Welt (zur Kontrolle)
+    uint16_t                    treeCount = 0;   // trees of the world (as a check)
     uint16_t                    first = 0, end = 0;
-    std::vector<uint16_t>       felled;  // gefällte Bäume im Bereich, aufsteigend
-    std::vector<Forest::Damage> damaged; // angeschlagene Bäume mit Anzahl Hiebe
-    std::vector<Forest::Fall>   falls;   // liegende Bäume mit Fallrichtung und Alter (Animation und Kollision)
-    std::vector<Forest::BilletPile> billets; // zerhackte Stämme mit den Scheiten, die noch liegen
+    std::vector<uint16_t>       felled;  // felled trees in the range, ascending
+    std::vector<Forest::Damage> damaged; // damaged trees with number of blows
+    std::vector<Forest::Fall>   falls;   // lying trees with fall direction and age (animation and collision)
+    std::vector<Forest::BilletPile> billets; // chopped trunks with the billets that are still lying around
 };
 
-// Lage liegender Stämme (Physik, world/LogPhysics.h): bewegte 20/s, alle liegenden 2/s. Der Client gleitet hin
-// (Forest::approachLogPoses). base = Mitte der Schnittfläche gegenüber dem Fußpunkt des Baums in cm, turn = Drehung
-// (Quaternion x, y, z, w mal 32767)
+// Pose of lying trunks (physics, world/LogPhysics.h): moving ones 20/s, all lying ones 2/s. The client glides there
+// (Forest::approachLogPoses). base = center of the cut face relative to the foot point of the tree in cm, turn =
+// rotation (quaternion x, y, z, w times 32767)
 struct LogState {
     uint16_t tree = 0;
     int16_t  base[3] = {};
@@ -252,8 +251,8 @@ struct LogState {
 };
 struct BilletState {
     uint16_t tree = 0;
-    uint8_t  index = 0; // Scheit des Baums (0..kMaxBillets-1)
-    int16_t  base[3] = {}; // Mitte gegenüber dem Fußpunkt des Baums in cm
+    uint8_t  index = 0; // billet of the tree (0..kMaxBillets-1)
+    int16_t  base[3] = {}; // center relative to the foot point of the tree in cm
     int16_t  turn[4] = {};
     bool     moving = false;
 };
@@ -262,52 +261,52 @@ struct LogsMsg {
     std::vector<BilletState> billets;
 };
 
-// Verteidigung: Zustand der Partie (2/s und bei jeder Änderung)
+// Defense: state of the match (2/s and on every change)
 struct DefenseMsg {
     DefenseState         state;
     std::vector<BedView> beds;
 };
 
-// Verteidigung: alle Gegner (kMonsterInterval). Wer fehlt, ist besiegt bzw. verschwunden
+// Defense: all enemies (kMonsterInterval). Whoever is missing has been defeated or is gone
 struct MonstersMsg {
     uint32_t                 serverTick = 0;
     std::vector<MonsterView> monsters;
 };
 
-// Verteidigung: Stand der Sammelstellen first..end-1 (vollständig: was dort nicht als genommen genannt ist, ist da).
-// Wie der Wald – sind viele genommen, verteilt der Server den Stand auf mehrere Nachrichten
+// Defense: state of the gathering spots first..end-1 (complete: what is not named as taken there is present). Like the
+// forest – if many are taken, the server spreads the state over several messages
 struct ResourcesMsg {
     uint32_t                             revision = 0;
-    uint16_t                             nodeCount = 0; // zur Kontrolle (Client erzeugt dieselben Stellen)
+    uint16_t                             nodeCount = 0; // as a check (the client generates the same spots)
     uint16_t                             first = 0, end = 0;
     std::vector<uint16_t>                taken;
     std::vector<ResourceField::Damage>   damaged;
 };
 
-// Verteidigung: alle Bauteile (bei jeder Änderung und alle 2 s). Passen sie nicht in ein Paket, kommen parts Teile mit
-// derselben revision – der Client übernimmt den Stand, wenn alle da sind
+// Defense: all building pieces (on every change and every 2 s). If they do not fit into one packet, parts pieces arrive
+// with the same revision – the client takes over the state once all are here
 struct BuildingsMsg {
     uint32_t           revision = 0;
     uint8_t            part = 0, parts = 1;
     std::vector<Piece> pieces;
 };
 
-// Chat: die neuesten Zeilen (fortlaufende id, der Client zeigt jede einmal) und die zuletzt angekommene eigene Zeile.
-// Der Server schickt sie bei jeder neuen Zeile und, solange gerade gechattet wird, wiederholt (Pakete gehen verloren)
+// Chat: the newest lines (sequential id, the client shows each once) and the own line that arrived last. The server
+// sends them with every new line and, while chatting is going on, repeatedly (packets get lost)
 struct ChatLine {
-    enum class Kind : uint8_t { Player = 0, Ki = 1, System = 2 };
+    enum class Kind : uint8_t { Player = 0, Ai = 1, System = 2 };
     uint32_t    id = 0;
     Kind        kind = Kind::Player;
-    std::string from; // Spielername (bei der KI "KI")
+    std::string from; // player name ("KI" for the AI)
     std::string text;
 };
 struct ChatMsg {
     uint32_t              ackSeq = 0;
-    bool                  kiThinking = false; // die KI arbeitet gerade an einem "/ki"-Wunsch
+    bool                  aiThinking = false; // the AI is currently working on a "/ki" request
     std::vector<ChatLine> lines;
 };
 
-// Stück index der Inhalte (kContentChunk Bytes, das letzte kürzer)
+// Chunk index of the content (kContentChunk bytes, the last one shorter)
 struct ContentMsg {
     uint32_t             index = 0;
     std::vector<uint8_t> bytes;
@@ -321,14 +320,14 @@ using ServerMessage = std::variant<WelcomeMsg, RejectMsg, SnapshotMsg, PlayerLis
 std::vector<uint8_t> encode(const ClientMessage& message);
 std::vector<uint8_t> encode(const ServerMessage& message);
 
-// nullopt bei fremden oder kaputten Paketen
+// nullopt for foreign or broken packets
 std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet);
 std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet);
 
-// Kürzt auf maxBytes, ohne ein UTF-8-Zeichen zu zerschneiden; entfernt Steuerzeichen
+// Truncates to maxBytes without cutting a UTF-8 character; removes control characters
 std::string sanitizeName(std::string_view name, size_t maxBytes = kMaxNameBytes);
 
-// Trikotfarben der Spieler (sRGB)
+// Jersey colors of the players (sRGB)
 constexpr uint32_t kPlayerColors[] = {
     0xE04040, 0x3D7BE0, 0xF0C030, 0x40B860, 0xA050D0, 0xF08030,
     0x30C0C0, 0xE060A0, 0x90C030, 0x8060F0, 0xC08050, 0xF0F0F0,

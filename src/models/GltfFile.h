@@ -8,51 +8,51 @@
 
 #include "math/Math.h"
 
-// Liest Modelle im glTF-2.0-Format (Export aus Blender: "glTF Separate" = .gltf + .bin + Bilder, "glTF Embedded" =
-// .gltf mit eingebetteten Daten, "glTF Binary" = .glb). Eigener kleiner Leser ohne Bibliothek: nur, was Modelle für
-// dieses Spiel brauchen – Dreiecke mit Lage, Normale, Tangente, Texturkoordinaten, Indizes, Knoten-Hierarchie
-// (Verschieben, Drehen, Strecken bzw. Matrix) und je Material Grundfarbe, Rauheit, Metall und die Texturen für
-// Grundfarbe, Normalen und Verdeckung/Rauheit/Metall.
-// Nicht unterstützt (wird übersprungen bzw. gemeldet): Animationen, Skinning, Morph Targets, Sparse Accessors,
-// andere Primitive als Dreiecke, Erweiterungen (z. B. KHR_materials_sheen).
-// Einheiten wie in Blender: 1 = 1 m, Y oben (der Exporter dreht Blenders Z-oben schon um).
+// Reads models in glTF 2.0 format (export from Blender: "glTF Separate" = .gltf + .bin + images, "glTF Embedded" =
+// .gltf with embedded data, "glTF Binary" = .glb). Own small reader without a library: only what models for this game
+// need – triangles with position, normal, tangent, texture coordinates, indices, node hierarchy (translate, rotate,
+// scale or matrix) and per material base color, roughness, metal and the textures for base color, normals and
+// occlusion/roughness/metal.
+// Not supported (skipped or reported): animations, skinning, morph targets, sparse accessors, primitives other than
+// triangles, extensions (e.g. KHR_materials_sheen).
+// Units as in Blender: 1 = 1 m, Y up (the exporter already turns Blender's Z-up around).
 
 struct GltfMaterial {
     std::string name;
-    Vec3        baseColor{1, 1, 1}; // linear (glTF speichert Grundfarben linear)
-    float       roughness = 1;      // 0 glatt .. 1 rau
+    Vec3        baseColor{1, 1, 1}; // linear (glTF stores base colors linearly)
+    float       roughness = 1;      // 0 smooth .. 1 rough
     float       metallic = 0;       // 0 .. 1
-    // Texturen: Index in GltfScene::images, -1 = keine
+    // Textures: index into GltfScene::images, -1 = none
     int         baseColorImage = -1;
-    int         normalImage = -1;            // Normal Map (Tangentenraum, +Y = Bitangente wie in glTF)
-    float       normalScale = 1;             // Stärke der Normal Map
-    int         occlusionImage = -1;         // Verdeckung im Rotkanal
+    int         normalImage = -1;            // normal map (tangent space, +Y = bitangent as in glTF)
+    float       normalScale = 1;             // strength of the normal map
+    int         occlusionImage = -1;         // occlusion in the red channel
     float       occlusionStrength = 1;
-    int         metallicRoughnessImage = -1; // Rauheit im Grün-, Metall im Blaukanal (Faktoren oben multipliziert)
+    int         metallicRoughnessImage = -1; // roughness in the green, metal in the blue channel (factors above multiplied)
 };
 
 struct GltfImage {
     std::string          name;
-    std::vector<uint8_t> encoded; // Dateiinhalt (PNG oder JPG), noch nicht dekodiert
+    std::vector<uint8_t> encoded; // file content (PNG or JPG), not decoded yet
 };
 
-// Ein Teil des Modells mit einem Material, schon in Modellkoordinaten (Knoten-Transformationen angewandt)
+// A part of the model with one material, already in model coordinates (node transforms applied)
 struct GltfPrimitive {
     std::string           nodeName;
     std::vector<Vec3>     positions;
-    std::vector<Vec3>     normals; // leer = keine im File (dann flach aus den Dreiecken rechnen)
-    std::vector<float>    tangents; // 4 je Vertex (xyz Tangente, w = ±1 Richtung der Bitangente), leer = keine
-    std::vector<float>    uvs;     // 2 je Vertex, leer = keine Texturkoordinaten
-    std::vector<uint32_t> indices; // Dreiecksliste
-    int                   material = -1; // Index in GltfScene::materials, -1 = Standardmaterial
+    std::vector<Vec3>     normals; // empty = none in the file (then compute flat from the triangles)
+    std::vector<float>    tangents; // 4 per vertex (xyz tangent, w = ±1 direction of the bitangent), empty = none
+    std::vector<float>    uvs;     // 2 per vertex, empty = no texture coordinates
+    std::vector<uint32_t> indices; // triangle list
+    int                   material = -1; // index into GltfScene::materials, -1 = default material
 };
 
 struct GltfScene {
     std::vector<GltfPrimitive> primitives;
     std::vector<GltfMaterial>  materials;
     std::vector<GltfImage>     images;
-    std::vector<std::string>   warnings; // Übersprungenes (für die Ausgabe)
+    std::vector<std::string>   warnings; // skipped things (for the output)
 };
 
-// Liest .gltf oder .glb samt Puffern und Bildern. Leer bei Fehler; error sagt dann, was nicht stimmt.
+// Reads .gltf or .glb including buffers and images. Empty on error; error then says what is wrong.
 std::optional<GltfScene> loadGltf(const std::filesystem::path& path, std::string& error);

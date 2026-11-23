@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-// Betriebssystem-Hilfen für Spiel und Server (Windows und Linux)
+// Operating system helpers for game and server (Windows and Linux)
 
 struct LocalTime {
     int year = 0, month = 0, day = 0;
@@ -16,38 +16,37 @@ LocalTime localTime();
 
 void sleepMilliseconds(int ms);
 
-// Anmeldename des Benutzers (UTF-8), leer wenn unbekannt
+// Login name of the user (UTF-8), empty if unknown
 std::string systemUserName();
 
-// Ordner für Einstellungen dieses Benutzers: %LOCALAPPDATA% bzw. $XDG_CONFIG_HOME oder ~/.config
+// Folder for this user's settings: %LOCALAPPDATA% or $XDG_CONFIG_HOME or ~/.config
 std::filesystem::path userConfigDir();
 
-// Ordner für Daten dieses Benutzers (z. B. gehostete Welten): %LOCALAPPDATA% bzw. $XDG_DATA_HOME oder
-// ~/.local/share
+// Folder for this user's data (e.g. hosted worlds): %LOCALAPPDATA% or $XDG_DATA_HOME or ~/.local/share
 std::filesystem::path userDataDir();
 
-// Ordner, in dem das laufende Programm liegt (dort sucht das Spiel textures/, models/, sounds/)
+// Folder the running program lives in (the game looks for textures/, models/, sounds/ there)
 std::filesystem::path executableDir();
-// Stattdessen diesen Ordner melden – Android: das Programm ist eine Bibliothek in der App, die Spieldateien werden
-// beim Start aus der APK in den App-Speicher ausgepackt (main.cpp)
+// Report this folder instead – Android: the program is a library inside the app, the game files are unpacked from the
+// APK into the app storage at startup (main.cpp)
 void setExecutableDir(const std::filesystem::path& dir);
 
-// Heimatordner des Benutzers ($HOME bzw. %USERPROFILE%), leer wenn unbekannt
+// Home folder of the user ($HOME or %USERPROFILE%), empty if unknown
 std::filesystem::path homeDir();
 
-// Programm im Suchpfad (PATH) finden; unter Windows auch mit .exe/.cmd. Leer, wenn es keins gibt
+// Find a program in the search path (PATH); on Windows also with .exe/.cmd. Empty if there is none
 std::filesystem::path findProgram(std::string_view name);
 
-// Kindprozess ohne Fenster (z. B. Claude Code für die KI im Chat): Ausgabe und Fehler gehen in outputFile, keine
-// Eingabe. handle: Prozess-ID bzw. Windows-HANDLE, 0 = keiner
+// Child process without a window (e.g. Claude Code for the AI in the chat): output and errors go to outputFile, no
+// input. handle: process ID or Windows HANDLE, 0 = none
 struct ChildProcess {
     intptr_t handle = 0;
 };
 bool startProcess(const std::filesystem::path& program, const std::vector<std::string>& args,
                   const std::filesystem::path& outputFile, ChildProcess& out, std::string& error);
-// Läuft er noch? Ein beendeter wird dabei aufgeräumt (handle = 0)
+// Still running? A finished one is cleaned up (handle = 0)
 bool processRunning(ChildProcess& process);
 void stopProcess(ChildProcess& process);
 
-// Beendet sofort, ohne Destruktoren statischer Objekte (Threads können noch blockieren)
+// Exits immediately, without destructors of static objects (threads may still block)
 [[noreturn]] void exitImmediately(int code);

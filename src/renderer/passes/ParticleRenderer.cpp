@@ -34,7 +34,8 @@ const VkVertexInputAttributeDescription kAttributes[] = {
 } // namespace
 
 void ParticleRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, const TargetFormat& target) {
-    // Schatten nur im Vertex-Shader (ein Wert je Teilchen genügt), der Fragment-Shader ist für alle Modi gleich
+    // Shadows only in the vertex shader (one value per particle is enough), the fragment shader is the same for all
+    // modes
     pipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = shaderFor(target.shadows, kVertSpv, kVertSmSpv, kVertRtSpv),
         .fragmentSpirv = kFragSpv,

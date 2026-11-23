@@ -6,9 +6,9 @@
 
 #include "rules/Equipment.h"
 
-// Herstellen im Verteidigungsmodus (docs/KONZEPT.md): einfache Rezepte überall aus der Tasche, alles Weitere nur an
-// einer Werkbank. Der Server prüft und führt aus (Aktion Craft mit dem Index des Rezepts), der Client zeigt die Liste
-// und was fehlt.
+// Crafting in defense mode (docs/CONCEPT.md): simple recipes anywhere from the bag, everything else only at a
+// workbench. The server checks and executes (action Craft with the index of the recipe), the client shows the list and
+// what is missing.
 struct Ingredient {
     ItemId item = 0;
     int    count = 0;
@@ -17,14 +17,15 @@ struct Ingredient {
 struct Recipe {
     ItemId                    result;
     int                       count;
-    std::array<Ingredient, 3> needs;     // item 0 = unbenutzt
-    bool                      workbench; // nur an einer Werkbank
+    std::array<Ingredient, 3> needs;     // item 0 = unused
+    bool                      workbench; // only at a workbench
 };
 
-constexpr float kWorkbenchReach = 4.0f; // m: so nah muss man an einer Werkbank stehen
+constexpr float kWorkbenchReach = 4.0f; // m: you have to stand this close to a workbench
 
 std::span<const Recipe> recipes();
-// Reicht der Inhalt der Tasche (Ausrüstung zählt nicht mit)?
+// Is the content of the bag enough (equipment does not count)?
 bool canCraft(const Inventory& inv, const Recipe& recipe);
-// Zutaten entfernen und das Ergebnis in die Tasche legen; false (nichts geändert), wenn etwas fehlt oder kein Platz ist
+// Remove the ingredients and put the result into the bag; false (nothing changed) if something is missing or there is
+// no room
 bool craft(Inventory& inv, const Recipe& recipe);

@@ -6,13 +6,13 @@
 #include <type_traits>
 
 static_assert(std::endian::native == std::endian::little, "Protokoll schreibt Little Endian direkt");
-// Größte Nachrichten: volle Spielerliste mit Ausrüstung, Wald
-// je Spieler: id, Farbe, Merkmale (Rasse, Fraktion, NPC in einem Byte), Namenslänge + Name, Ausrüstung
+// Largest messages: full player list with equipment, forest
+// per player: id, color, traits (race, faction, NPC in one byte), name length + name, equipment
 static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount) <= kMaxPacketSize);
-// Snapshot: Kopf, Uhr (Zeit, Mondphase) + je Spieler id, Zustand (8 Floats, Boden, Ausdauer), Hiebe, Leben,
-// Wiederbelebungen, Angreifer
+// Snapshot: header, clock (time, moon phase) + per player id, state (8 floats, ground, stamina), blows, health,
+// revivals, attacker
 static_assert(5 + 12 + 6 + 1 + kMaxPlayers * (1 + 8 * 4 + 1 + 2 + 1 + 2 + 1 + 1) <= kMaxPacketSize);
-static_assert(5 + 64 + 1 + kMaxBeds * 10 <= kMaxPacketSize); // DefenseMsg mit allen Betten
+static_assert(5 + 64 + 1 + kMaxBeds * 10 <= kMaxPacketSize); // DefenseMsg with all beds
 static_assert(5 + 4 + 3 + kPiecesPerMsg * 9 <= kMaxPacketSize);
 static_assert(5 + 4 + 1 + 1 + kChatLinesPerMsg * (4 + 1 + 1 + kMaxNameBytes + 1 + kMaxChatBytes) <= kMaxPacketSize); // ChatMsg
 static_assert(5 + 4 + 2 * 3 + 2 + kResourcesTakenPerMsg * 2 + 1 + kResourcesDamagedPerMsg * 3 <= kMaxPacketSize);
@@ -51,9 +51,9 @@ public:
         f32(s.velForward);
         f32(s.velRight);
         f32(s.velY);
-        u8((s.onGround ? 1 : 0) | (s.lying ? 2 : 0)); // Bits: 1 am Boden, 2 liegt im Bett
+        u8((s.onGround ? 1 : 0) | (s.lying ? 2 : 0)); // bits: 1 on the ground, 2 lying in bed
         u16(s.stamina);
-        u8(s.airTicks); // Seitenansicht (rules/SideScroller.h)
+        u8(s.airTicks); // side view (rules/SideScroller.h)
         u8(s.jumpBuffer);
         u8(s.sideFlags);
         u8(s.powers);
@@ -85,7 +85,7 @@ public:
     uint32_t u32() { return raw<uint32_t>(); }
     float    f32() {
         float v = raw<float>();
-        if (!std::isfinite(v)) ok_ = false; // NaN/Inf hätten in der Simulation nichts verloren
+        if (!std::isfinite(v)) ok_ = false; // NaN/Inf have no business in the simulation
         return ok_ ? v : 0.0f;
     }
     std::string str() {
@@ -147,7 +147,7 @@ private:
     bool                     ok_ = true;
 };
 
-// Prüft Kennung und liefert den Nachrichtentyp
+// Checks the identifier and returns the message type
 std::optional<MessageType> readHeader(Reader& r) {
     if (r.u32() != kProtocolMagic) return std::nullopt;
     uint8_t type = r.u8();
@@ -188,7 +188,7 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                 w.u32(m.clientTimeMs);
                 size_t count = std::min<size_t>(m.commands.size(), kMaxCommandsPerPacket);
                 w.u8((uint8_t)count);
-                for (size_t i = m.commands.size() - count; i < m.commands.size(); ++i) { // die neuesten
+                for (size_t i = m.commands.size() - count; i < m.commands.size(); ++i) { // the newest
                     const PlayerCommand& c = m.commands[i];
                     w.u32(c.sequence);
                     w.f32(c.yaw);
@@ -259,7 +259,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
     case MessageType::Connect: {
         ConnectMsg m;
         m.version = r.u16();
-        if (r.ok() && m.version != kProtocolVersion) return m; // Rest nicht lesen, Server lehnt ab
+        if (r.ok() && m.version != kProtocolVersion) return m; // do not read the rest, the server rejects it
         m.nonce = r.u32();
         m.name = r.str();
         m.playerKey = r.str();
@@ -415,7 +415,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 for (size_t i = 0; i < count; ++i) {
                     w.u8(m.players[i].id);
                     w.u8(m.players[i].color);
-                    // Merkmale: Bits 0-1 Rasse, 2-3 Fraktion, 4 NPC (spart zwei Bytes je Spieler)
+                    // Traits: bits 0-1 race, 2-3 faction, 4 NPC (saves two bytes per player)
                     w.u8((uint8_t)((uint8_t)m.players[i].race | (uint8_t)m.players[i].faction << 2 |
                                    (m.players[i].npc ? 1 << 4 : 0)));
                     w.str(m.players[i].name, kMaxNameBytes);
@@ -534,10 +534,10 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
             } else if constexpr (std::is_same_v<T, ChatMsg>) {
                 Writer w(MessageType::Chat);
                 w.u32(m.ackSeq);
-                w.u8(m.kiThinking ? 1 : 0);
+                w.u8(m.aiThinking ? 1 : 0);
                 const size_t count = std::min<size_t>(m.lines.size(), kChatLinesPerMsg);
                 w.u8((uint8_t)count);
-                for (size_t i = m.lines.size() - count; i < m.lines.size(); ++i) { // die neuesten
+                for (size_t i = m.lines.size() - count; i < m.lines.size(); ++i) { // the newest
                     const ChatLine& l = m.lines[i];
                     w.u32(l.id);
                     w.u8((uint8_t)l.kind);
@@ -640,13 +640,13 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.clock.cirrus = cirrus == 255 ? -1.0f : (float)cirrus / 254.0f;
         const uint8_t wind = r.u8();
         m.clock.wind = wind == 255 ? -1.0f : (float)wind / 254.0f;
-        WorldSettings world; // nur die Uhr-Teile: Wetterart, Tages- und Nachtlänge
+        WorldSettings world; // only the clock parts: weather type, day and night length
         world.weather = r.u8();
         world.dayMinutes = r.u16();
         world.nightMinutes = r.u16();
         world.clamp();
         m.clock.setWorld(world);
-        m.clock.time = std::clamp(time, 0.0f, m.clock.cycleSeconds()); // auch NaN fällt so auf einen gültigen Wert
+        m.clock.time = std::clamp(time, 0.0f, m.clock.cycleSeconds()); // NaN also falls onto a valid value this way
         const float cloudX = r.f32(), cloudZ = r.f32();
         m.clock.cloudX = std::isfinite(cloudX) ? std::clamp(cloudX, -200000.0f, 200000.0f) : 0.0f;
         m.clock.cloudZ = std::isfinite(cloudZ) ? std::clamp(cloudZ, -200000.0f, 200000.0f) : 0.0f;
@@ -782,7 +782,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
     case MessageType::Chat: {
         ChatMsg m;
         m.ackSeq = r.u32();
-        m.kiThinking = r.u8() != 0;
+        m.aiThinking = r.u8() != 0;
         const int count = r.u8();
         if (count > kChatLinesPerMsg) return std::nullopt;
         m.lines.resize((size_t)count);
@@ -868,7 +868,7 @@ std::string sanitizeName(std::string_view name, size_t maxBytes) {
     while (i < name.size()) {
         auto c = (unsigned char)name[i];
         size_t len = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3 : (c >> 3) == 0x1E ? 4 : 0;
-        if (len == 0 || i + len > name.size()) break; // kaputtes UTF-8: Rest verwerfen
+        if (len == 0 || i + len > name.size()) break; // broken UTF-8: discard the rest
         bool valid = true;
         for (size_t k = 1; k < len; ++k)
             if (((unsigned char)name[i + k] >> 6) != 0x2) valid = false;
@@ -877,7 +877,7 @@ std::string sanitizeName(std::string_view name, size_t maxBytes) {
         if (len > 1 || c >= 0x20 && c != 0x7F) out.append(name.substr(i, len));
         i += len;
     }
-    // Leerzeichen am Rand entfernen
+    // Remove spaces at the edges
     while (!out.empty() && out.back() == ' ') out.pop_back();
     size_t first = out.find_first_not_of(' ');
     return first == std::string::npos ? std::string{} : out.substr(first);

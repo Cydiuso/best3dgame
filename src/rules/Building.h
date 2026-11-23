@@ -13,22 +13,22 @@
 class Terrain;
 class World;
 
-// Bausystem der Verteidigung (docs/KONZEPT.md): vorgefertigte Teile auf einem 2-m-Raster, die einrasten. Böden,
-// Palisaden und Werkbänke belegen ein Feld, Wände und Türen eine Feldkante (Drehen in 90°-Schritten). Gebäude lenken
-// die Gegner um; Wände, Türen und Palisaden halten sie auf (Türen nur sie – Spieler gehen hindurch). Der Server
-// entscheidet und verteilt (BuildingsMsg); Bewegung (simulatePlayer) und Platzprüfung rechnen Server und Client gleich.
-constexpr float kGridSize = 2.0f;      // m je Feld
-constexpr int   kMaxPieces = 600;      // je Partie (Leistung, Netz)
+// Building system of the defense (docs/CONCEPT.md): prefabricated pieces on a 2 m grid that snap in. Floors, palisades
+// and workbenches occupy a cell, walls and doors a cell edge (rotation in 90° steps). Buildings divert the enemies;
+// walls, doors and palisades stop them (doors only them – players walk through). The server decides and distributes
+// (BuildingsMsg); movement (simulatePlayer) and placement checks are computed the same by server and client.
+constexpr float kGridSize = 2.0f;      // m per cell
+constexpr int   kMaxPieces = 600;      // per match (performance, network)
 constexpr int   kMaxWorkbenches = 4;
-constexpr float kBuildReach = 6.0f;    // m: so weit vor der Figur wird gebaut bzw. abgerissen
+constexpr float kBuildReach = 6.0f;    // m: building and tearing down happens this far in front of the figure
 
 enum class PieceKind : uint8_t { Floor = 0, WoodWall = 1, StoneWall = 2, Door = 3, Palisade = 4, Workbench = 5 };
 constexpr int kPieceKinds = 6;
 
 struct PieceDef {
     const char*               name;
-    bool                      edge;      // auf einer Feldkante (Wand, Tür) statt auf einem Feld
-    int                       maxHealth; // 0 = unzerstörbar (Boden)
+    bool                      edge;      // on a cell edge (wall, door) instead of on a cell
+    int                       maxHealth; // 0 = indestructible (floor)
     std::array<Ingredient, 2> cost;
 };
 const PieceDef& pieceDef(PieceKind kind);
@@ -36,26 +36,27 @@ const PieceDef& pieceDef(PieceKind kind);
 struct Piece {
     uint16_t  id = 0;
     PieceKind kind = PieceKind::Floor;
-    int16_t   i = 0, j = 0; // Feld (x = i * kGridSize .. +kGridSize, z ebenso) bzw. Kante an seinem Rand
-    uint8_t   dir = 0;      // Kante: 0 = entlang x (bei z = j * kGridSize), 1 = entlang z (bei x = i * kGridSize)
+    int16_t   i = 0, j = 0; // cell (x = i * kGridSize .. +kGridSize, z likewise) or an edge on its border
+    uint8_t   dir = 0;      // edge: 0 = along x (at z = j * kGridSize), 1 = along z (at x = i * kGridSize)
     uint16_t  health = 0;
 };
 
 
-// Mitte des Teils auf dem Gelände; Kasten (false für Böden: die halten nicht auf)
+// Center of the piece on the terrain; box (false for floors: they do not block)
 Vec3 pieceCenter(const Piece& piece, const Terrain& terrain);
 bool pieceBox(const Piece& piece, const Terrain& terrain, BoxCollider& box);
-// Höhe des Teils über dem tiefsten Punkt darunter (Wände reichen auf schrägem Boden bis hinunter)
+// Height of the piece above the lowest point below it (walls reach down on sloped ground)
 void pieceBase(const Piece& piece, const Terrain& terrain, float& low, float& high);
 
-// Teil an der Stelle, auf die man schaut (kBuildReach vor den Füßen, eingerastet); rotation 0..3 (R)
+// Piece at the spot you look at (kBuildReach in front of the feet, snapped); rotation 0..3 (R)
 Piece pieceAt(PieceKind kind, const Vec3& feet, float yaw, int rotation);
-// Darf es dort stehen? Leer = ja, sonst der Grund (für die Oberfläche). people: Füße aller Figuren (nicht einmauern)
+// May it stand there? Empty = yes, otherwise the reason (for the UI). people: feet of all figures (do not wall anyone
+// in)
 std::string placementProblem(const World& world, std::span<const Piece> pieces, const Piece& piece, float nexusX,
                              float nexusZ, std::span<const Vec3> people);
-// Gleicher Platz (Feld bzw. Kante und Ebene: Boden und Aufbau dürfen übereinander)
+// Same spot (cell or edge and layer: floor and structure may be on top of each other)
 bool sameSlot(const Piece& a, const Piece& b);
-// Liegt ein Bauteil zwischen from und to (waagrecht)? Dann trifft kein Hieb hindurch – weder Gegner noch Spieler
+// Is a building piece between from and to (horizontally)? Then no blow passes through – neither enemy nor player
 bool attackBlocked(std::span<const BoxCollider> boxes, const Vec3& from, const Vec3& to);
-// Teil in Reichweite, auf das man schaut; -1 wenn keins
+// Piece within reach that you look at; -1 if none
 int findPiece(std::span<const Piece> pieces, const Terrain& terrain, const Vec3& feet, float yaw);

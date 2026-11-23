@@ -10,18 +10,17 @@
 
 class VulkanContext;
 
-// Zeichnet die Teilchen der Atmosphäre (ParticleData.h) instanziert: ein Viereck je Teilchen, durchscheinend mit
-// vormultipliziertem Alpha – so gehen in einem Draw sowohl abdeckende (Nebel, Blätter) als auch leuchtende
-// (Leuchtkäfer: Alpha 0 = rein additiv) Teilchen. Schreibt keine Tiefe; die Reihenfolge (hinten zuerst) legt
-// Ambience fest. Gezeichnet nach dem Wasser, damit Nebel auch über dem Teich liegt.
+// Draws the particles of the ambience (ParticleData.h) instanced: one quad per particle, translucent with premultiplied
+// alpha – so both covering (fog, leaves) and glowing (fireflies: alpha 0 = purely additive) particles go into one draw.
+// Writes no depth; Ambience determines the order (back to front). Drawn after the water so fog also lies over the pond.
 class ParticleRenderer {
 public:
-    // layout: wie das Wasser (Set 2 = SceneCopy): Nebel liest die Tiefe für weiche Übergänge
+    // layout: like the water (set 2 = SceneCopy): fog reads the depth for soft transitions
     void createPipelines(VkDevice device, VkPipelineLayout layout, const TargetFormat& target);
     void destroyPipelines(VkDevice device);
     void destroy(VkDevice device);
 
-    // Erwartet gesetzte SceneConstants und Frame-Sets (Licht, Schatten)
+    // Expects SceneConstants and frame sets (light, shadows) to be set
     void record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot,
                 std::span<const ParticleInstance> particles);
 

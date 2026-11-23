@@ -1,24 +1,24 @@
-// best3dgame Server-Oberfläche – Backend.
+// best3dgame server interface – backend.
 //
-// Kleiner Node-Server ohne weitere Pakete: startet und stoppt best3dgame_server mit den Optionen aus dem Browser,
-// zeigt dessen Konsole live (Server-Sent Events) und nimmt Konsolenbefehle entgegen. Die Oberfläche selbst ist
-// React (src/), mit "npm run build" nach dist/ gebaut und von hier ausgeliefert.
+// Small Node server without further packages: starts and stops best3dgame_server with the options from the browser,
+// shows its console live (server-sent events) and accepts console commands. The interface itself is
+// React (src/), built into dist/ with "npm run build" and served from here.
 //
-// Aufruf: node server.mjs [--port 8190] [--listen 127.0.0.1] [--server PFAD] [--worlds ORDNER]
+// Usage: node server.mjs [--port 8190] [--listen 127.0.0.1] [--server PATH] [--worlds FOLDER]
 //                         [--password TEXT] [--autostart]
 //
-//   --port       TCP-Port der Oberfläche (Standard 8190; der Spielserver selbst nutzt UDP 8172)
-//   --listen     Adresse, auf der die Oberfläche lauscht. Standard nur dieser Rechner (127.0.0.1).
-//                Andere Adressen (z. B. 0.0.0.0) nur mit --password, sonst könnte jeder den Server steuern.
-//   --server     Pfad zu best3dgame_server[.exe]; Standard: der zuletzt gebaute unter ../../build/
-//   --worlds     Weltordner; Standard wie beim Server: worlds/ neben dem Programm
-//   --password   Passwort (Browser fragt per HTTP-Basic-Anmeldung, Benutzername beliebig).
-//                Alternativ Umgebungsvariable B3D_UI_PASSWORD.
-//   --autostart  Spielserver beim Start mit den zuletzt benutzten Einstellungen starten
+//   --port       TCP port of the interface (default 8190; the game server itself uses UDP 8172)
+//   --listen     address the interface listens on. Default only this machine (127.0.0.1).
+//                Other addresses (e.g. 0.0.0.0) only with --password, otherwise anyone could control the server.
+//   --server     path to best3dgame_server[.exe]; default: the one built last under ../../build/
+//   --worlds     worlds folder; default as for the server: worlds/ next to the program
+//   --password   password (the browser asks via HTTP basic login, any user name).
+//                Alternatively the environment variable B3D_UI_PASSWORD.
+//   --autostart  start the game server at startup with the settings used last
 //
-// Der Spielserver wird über seine Konsole gesteuert (stdin): "quit" beendet ihn sauber, er speichert dabei.
-// Spieler online werden aus seinen Protokollzeilen abgeleitet (siehe parseServerLine) – ändert sich deren Format in
-// src/server/Server.cpp, muss es hier mit angepasst werden.
+// The game server is controlled via its console (stdin): "quit" ends it cleanly, it saves while doing so.
+// Players online are derived from its log lines (see parseServerLine) – if their format changes in
+// src/server/Server.cpp, it must be adjusted here as well.
 
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -34,14 +34,14 @@ const distDir = path.join(here, 'dist');
 const settingsPath = path.join(here, 'settings.json');
 const isWindows = process.platform === 'win32';
 
-// Grenzen wie im C++-Code (src/net/Protocol.h, src/server/WorldStore.h)
+// Limits as in the C++ code (src/net/Protocol.h, src/server/WorldStore.h)
 const kDefaultGamePort = 8172;
 const kMaxPlayers = 32;
 const kMaxWorldNameBytes = 24;
 const kMaxServerNameBytes = 64;
 const kMaxSeed = 0xffffffff;
-// Einstellungen einer neuen Welt: Server-Option --<key> mit Stufe 0..3 bzw. (day, night) Minuten 5..720 in 5er-Schritten
-// (WorldSettings in src/world/WorldSettings.h); gleiche Liste in src/components/ServerForm.jsx (dort mit Namen)
+// Settings of a new world: server option --<key> with level 0..3 or (day, night) minutes 5..720 in steps of 5
+// (WorldSettings in src/world/WorldSettings.h); the same list in src/components/ServerForm.jsx (there with names)
 const kWorldSettings = ['mountains', 'valley-mountains', 'lakes', 'rivers', 'trees', 'weather', 'day', 'night',
     'mode', 'rounds', 'difficulty', 'area', 'prepare'];
 const isMinutes = (key) => key === 'day' || key === 'night';
@@ -49,10 +49,10 @@ const validSetting = (key, v) =>
     Number.isInteger(v) &&
     (isMinutes(key) ? v >= 5 && v <= 720 && v % 5 === 0 : v >= 0 && v <= (key === 'mode' ? 1 : 3));
 const kMaxLogLines = 2000;
-const kStopTimeoutMs = 20000; // so lange darf der Server zum Speichern brauchen, danach wird er hart beendet
+const kStopTimeoutMs = 20000; // the server may take this long to save, then it is killed
 
 // ---------------------------------------------------------------------------
-// Optionen
+// Options
 // ---------------------------------------------------------------------------
 function parseOptions(argv) {
     const options = {
@@ -73,16 +73,16 @@ function parseOptions(argv) {
         else if (a === '--password') options.password = next();
         else if (a === '--autostart') options.autostart = true;
         else if (a === '--help' || a === '-h') {
-            console.log('Aufruf: node server.mjs [--port 8190] [--listen 127.0.0.1] [--server PFAD] [--worlds ORDNER]');
-            console.log('                        [--password TEXT] [--autostart]   (Details: Kopfkommentar in server.mjs)');
+            console.log('Usage: node server.mjs [--port 8190] [--listen 127.0.0.1] [--server PATH] [--worlds FOLDER]');
+            console.log('                        [--password TEXT] [--autostart]   (details: header comment in server.mjs)');
             process.exit(0);
         } else {
-            console.error(`Unbekannte Option ${a} (--help zeigt alle)`);
+            console.error(`Unknown option ${a} (--help shows all)`);
             process.exit(1);
         }
     }
     if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65535) {
-        console.error('Ungültiger --port.');
+        console.error('Invalid --port.');
         process.exit(1);
     }
     return options;
@@ -95,12 +95,12 @@ function isLoopback(address) {
 }
 
 if (!isLoopback(options.listen) && !options.password) {
-    console.error(`Die Oberfläche soll auf ${options.listen} lauschen, also von anderen Rechnern erreichbar sein.`);
-    console.error('Dafür ist ein Passwort nötig: --password TEXT oder Umgebungsvariable B3D_UI_PASSWORD.');
+    console.error(`The interface is to listen on ${options.listen}, i.e. be reachable from other machines.`);
+    console.error('That needs a password: --password TEXT or the environment variable B3D_UI_PASSWORD.');
     process.exit(1);
 }
 
-// Zuletzt gebautes Server-Programm (Release vor Debug), solange keins vorgegeben ist
+// Server program built last (Release before Debug), as long as none is given
 function findServerBinary() {
     if (options.server) return fs.existsSync(options.server) ? options.server : null;
     const exe = isWindows ? 'best3dgame_server.exe' : 'best3dgame_server';
@@ -111,14 +111,14 @@ function findServerBinary() {
     return candidates[0] ?? null;
 }
 
-// Wie der Server selbst: worlds/ neben dem Programm
+// Like the server itself: worlds/ next to the program
 function worldsDir(binary) {
     if (options.worlds) return options.worlds;
     return binary ? path.join(path.dirname(binary), 'worlds') : null;
 }
 
 // ---------------------------------------------------------------------------
-// Welten lesen (Dateiformat: src/server/WorldStore.h, "schlüssel=wert" je Zeile)
+// Reading worlds (file format: src/server/WorldStore.h, "key=value" per line)
 // ---------------------------------------------------------------------------
 async function readKeyValues(file) {
     let text;
@@ -137,8 +137,8 @@ async function readKeyValues(file) {
     return values;
 }
 
-// Wie WorldStore::list, zusätzlich nach "zuletzt gespielt" sortiert (neueste zuerst). Nur auf Anfrage aufrufen:
-// liest jede Spielerdatei.
+// Like WorldStore::list, additionally sorted by "last played" (newest first). Only call on request:
+// reads every player file.
 async function listWorlds(dir) {
     if (!dir) return [];
     let entries;
@@ -158,13 +158,13 @@ async function listWorlds(dir) {
         try {
             files = await fsp.readdir(path.join(dir, entry.name, 'players'));
         } catch {
-            // Welt ohne Spielerordner: noch nie gespielt
+            // world without a players folder: never played
         }
         for (const file of files) {
             if (!file.endsWith('.txt')) continue;
             ++players;
             const player = await readKeyValues(path.join(dir, entry.name, 'players', file));
-            // "JJJJ-MM-TT hh:mm:ss" lässt sich als Text vergleichen
+            // "YYYY-MM-DD hh:mm:ss" can be compared as text
             if (player?.lastSeen && player.lastSeen > lastPlayed) lastPlayed = player.lastSeen;
         }
         const settings = {};
@@ -179,7 +179,7 @@ async function listWorlds(dir) {
     return worlds;
 }
 
-// Wie checkWorldName in src/server/WorldStore.cpp: was unter Windows und Linux gleichermaßen als Ordner geht
+// Like checkWorldName in src/server/WorldStore.cpp: what works as a folder under Windows and Linux alike
 function checkWorldName(name) {
     if (!name) return 'Bitte einen Namen für die Welt eingeben.';
     if (Buffer.byteLength(name, 'utf8') > kMaxWorldNameBytes)
@@ -192,9 +192,9 @@ function checkWorldName(name) {
 }
 
 // ---------------------------------------------------------------------------
-// Einstellungen (zuletzt benutzte Optionen, nur für diese Oberfläche)
+// Settings (options used last, only for this interface)
 // ---------------------------------------------------------------------------
-const defaultSettings = { world: 'standard', port: kDefaultGamePort, maxPlayers: 16, name: '', ki: false };
+const defaultSettings = { world: 'standard', port: kDefaultGamePort, maxPlayers: 16, name: '', ai: false };
 
 function loadSettings() {
     try {
@@ -208,14 +208,14 @@ function saveSettings(settings) {
     try {
         fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n');
     } catch (error) {
-        uiLog(`Einstellungen konnten nicht gespeichert werden: ${error.message}`);
+        uiLog(`Settings could not be saved: ${error.message}`);
     }
 }
 
 let settings = loadSettings();
 
 // ---------------------------------------------------------------------------
-// Protokoll und Live-Verbindungen zum Browser
+// Log and live connections to the browser
 // ---------------------------------------------------------------------------
 const logLines = []; // {id, at, source: 'server' | 'ui', text}
 let nextLogId = 1;
@@ -239,7 +239,7 @@ function uiLog(text) {
 }
 
 // ---------------------------------------------------------------------------
-// Spielserver-Prozess
+// Game server process
 // ---------------------------------------------------------------------------
 const game = {
     child: null,
@@ -247,7 +247,7 @@ const game = {
     startedAt: 0,
     config: null, // {world, newWorld, seed, port, maxPlayers, name}
     commandLine: '',
-    players: new Map(), // Name -> {id, name, address, since}
+    players: new Map(), // name -> {id, name, address, since}
     maxPlayers: 0,
     lastExit: null, // {code, signal, at}
     killTimer: null,
@@ -274,15 +274,15 @@ function publishState() {
     broadcast('state', publicState());
 }
 
-// Zeilen des Servers, aus denen die Spielerliste entsteht (Formate aus src/server/Server.cpp):
-//   [12:00:00] Name (1.2.3.4:5678) ist beigetreten [ID 3] - 2/16 Spieler - Elf, ...
-//   [12:00:00] Name hat den Server verlassen (Grund) - 1/16 Spieler
-//   [12:00:00] "Servername" läuft auf UDP-Port 8172 | Seed 1337 | max. 16 Spieler
+// Lines of the server from which the player list is made (formats from src/server/Server.cpp):
+//   [12:00:00] Name (1.2.3.4:5678) joined [ID 3] - 2/16 players - Elf, ...
+//   [12:00:00] Name left the server (reason) - 1/16 players
+//   [12:00:00] "Server name" running on UDP port 8172 | seed 1337 | max. 16 players
 const kTime = String.raw`^\[\d\d:\d\d:\d\d\] `;
-// Rasse optional: ältere Server schreiben sie noch nicht
-const kJoinLine = new RegExp(kTime + String.raw`(.+) \((.+)\) ist beigetreten \[ID (\d+)\] - \d+\/(\d+) Spieler(?: - ([^,]+),)?`);
-const kLeaveLine = new RegExp(kTime + String.raw`(.+) hat den Server verlassen \(.*\) - \d+\/(\d+) Spieler$`);
-const kReadyLine = new RegExp(kTime + String.raw`".*" läuft auf UDP-Port \d+ \| Seed \d+ \| max\. (\d+) Spieler`);
+// Race optional: older servers do not write it yet
+const kJoinLine = new RegExp(kTime + String.raw`(.+) \((.+)\) joined \[ID (\d+)\] - \d+\/(\d+) players(?: - ([^,]+),)?`);
+const kLeaveLine = new RegExp(kTime + String.raw`(.+) left the server \(.*\) - \d+\/(\d+) players$`);
+const kReadyLine = new RegExp(kTime + String.raw`".*" running on UDP port \d+ \| seed \d+ \| max\. (\d+) players`);
 
 function parseServerLine(text) {
     let m;
@@ -300,7 +300,7 @@ function parseServerLine(text) {
     }
 }
 
-// Ausgabe zeilenweise lesen (Pakete können mitten in einer Zeile enden)
+// Read the output line by line (packets can end in the middle of a line)
 function readLines(stream, onLine) {
     let buffer = '';
     stream.setEncoding('utf8');
@@ -317,8 +317,8 @@ function readLines(stream, onLine) {
     });
 }
 
-// Prüft die Eingaben aus dem Browser und baut daraus die Argumente für best3dgame_server.
-// Wirft Error mit einer Meldung für die Oberfläche.
+// Checks the input from the browser and builds the arguments for best3dgame_server from it.
+// Throws an Error with a message for the interface (German like the rest of the interface).
 async function buildLaunch(input, binary) {
     const dir = worldsDir(binary);
     const worlds = await listWorlds(dir);
@@ -331,7 +331,7 @@ async function buildLaunch(input, binary) {
     if (newWorld) {
         for (const key of kWorldSettings) {
             const level = input.settings?.[key];
-            if (level === undefined) continue; // Standard des Servers
+            if (level === undefined) continue; // default of the server
             if (!validSetting(key, level))
                 throw new Error(isMinutes(key) ? `${key === 'day' ? 'Tag' : 'Nacht'}: 5 bis 720 Minuten in 5er-Schritten.`
                                                : `Ungültige Welteinstellung ${key}.`);
@@ -359,21 +359,21 @@ async function buildLaunch(input, binary) {
     if (/[\x00-\x1f\x7f]/.test(name)) throw new Error('Der Servername enthält Steuerzeichen.');
 
     const worldName = existing?.name ?? world;
-    // Ohne eigenen Weltordner reicht der Name (der Server sucht ihn in worlds/ neben sich), sonst der volle Pfad
+    // Without an own worlds folder the name is enough (the server looks for it in worlds/ next to itself), otherwise the full path
     const worldArg = options.worlds ? path.join(dir, worldName) : worldName;
     const args = ['--world', worldArg, '--port', String(port), '--max-players', String(maxPlayers)];
     if (seed !== null) args.push('--seed', String(seed), ...settingArgs);
-    // Projekt mit den Regeln der Partie (Editor, Bereich "Logik"): nur für neue Welten, leer = das Beispiel
+    // Project with the rules of the match (editor, area "Logik"): only for new worlds, empty = the example
     const project = String(input.project ?? '').trim();
     if (project && seed !== null) {
         if (Buffer.byteLength(project, 'utf8') > 32 || /[\x00-\x1f\x7f/\\:*?"<>|]/.test(project))
             throw new Error('Der Projektname ist zu lang (höchstens 32 Bytes) oder enthält Zeichen, die in Ordnernamen stören.');
-        args.push('--projekt', project);
+        args.push('--project', project);
     }
     if (name) args.push('--name', name);
-    const ki = input.ki === true; // KI im Chat: "/ki ..." startet Claude Code dieses Rechners (tools/mcp)
-    if (ki) args.push('--ki');
-    return { args, config: { world: worldName, newWorld, seed: seed ?? existing.seed, port, maxPlayers, name, ki } };
+    const ai = input.ai === true; // AI in the chat: "/ki ..." starts Claude Code of this machine (tools/mcp)
+    if (ai) args.push('--ai');
+    return { args, config: { world: worldName, newWorld, seed: seed ?? existing.seed, port, maxPlayers, name, ai } };
 }
 
 function quoteArg(arg) {
@@ -395,28 +395,28 @@ async function startGame(input) {
     game.commandLine = [path.basename(binary), ...args].map(quoteArg).join(' ');
     game.players.clear();
     game.maxPlayers = config.maxPlayers;
-    uiLog(`Starte ${game.commandLine}`);
+    uiLog(`Starting ${game.commandLine}`);
 
-    settings = { world: config.world, port: config.port, maxPlayers: config.maxPlayers, name: config.name, ki: config.ki };
+    settings = { world: config.world, port: config.port, maxPlayers: config.maxPlayers, name: config.name, ai: config.ai };
     saveSettings(settings);
 
-    child.stdin.on('error', () => {}); // Server schon weg: Befehl geht ins Leere, exit meldet den Rest
+    child.stdin.on('error', () => {}); // server already gone: the command goes nowhere, exit reports the rest
     const onLine = (text) => {
         addLog('server', text);
         parseServerLine(text);
     };
     readLines(child.stdout, onLine);
     readLines(child.stderr, onLine);
-    child.on('error', (error) => uiLog(`Server konnte nicht gestartet werden: ${error.message}`));
+    child.on('error', (error) => uiLog(`Server could not be started: ${error.message}`));
     child.on('exit', (code, signal) => {
         clearTimeout(game.killTimer);
         game.child = null;
         game.status = 'stopped';
         game.players.clear();
         game.lastExit = { code, signal, at: Date.now() };
-        uiLog(signal ? `Server beendet (Signal ${signal}).` : `Server beendet (Exit-Code ${code}).`);
+        uiLog(signal ? `Server ended (signal ${signal}).` : `Server ended (exit code ${code}).`);
         publishState();
-        broadcast('worlds', null); // Spielstände haben sich geändert: Browser lädt die Liste neu
+        broadcast('worlds', null); // save states have changed: the browser reloads the list
     });
     publishState();
 }
@@ -429,11 +429,11 @@ function sendCommand(line) {
 function stopGame() {
     if (!game.child || game.status === 'stopping') return;
     game.status = 'stopping';
-    uiLog('Beende Server (speichert alle Spielstände) ...');
+    uiLog('Stopping the server (saves all save states) ...');
     sendCommand('quit');
     game.killTimer = setTimeout(() => {
         if (!game.child) return;
-        uiLog(`Server reagiert seit ${kStopTimeoutMs / 1000} s nicht – wird hart beendet.`);
+        uiLog(`Server has not reacted for ${kStopTimeoutMs / 1000} s – killing it.`);
         game.child.kill('SIGKILL');
     }, kStopTimeoutMs);
     publishState();
@@ -447,8 +447,8 @@ function sendJson(res, status, data) {
     res.end(JSON.stringify(data));
 }
 
-// Ohne Passwort nur Anfragen an diesen Rechner: verhindert, dass eine fremde Webseite über einen eigenen
-// DNS-Namen, der auf 127.0.0.1 zeigt, die Oberfläche bedient (DNS-Rebinding)
+// Without a password only requests to this machine: prevents a foreign web page from operating the interface via
+// its own DNS name that points to 127.0.0.1 (DNS rebinding)
 function hostAllowed(req) {
     if (options.password) return true;
     try {
@@ -466,13 +466,13 @@ function authorized(req) {
     const header = req.headers.authorization ?? '';
     if (!header.startsWith('Basic ')) return false;
     const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
-    const given = decoded.slice(decoded.indexOf(':') + 1); // Benutzername ist egal
+    const given = decoded.slice(decoded.indexOf(':') + 1); // the user name does not matter
     const givenHash = crypto.createHash('sha256').update(given).digest();
     return crypto.timingSafeEqual(givenHash, passwordHash);
 }
 
-// Schreibende Anfragen nur als JSON und nur von dieser Seite: eine fremde Webseite kann dann keine Befehle
-// unterschieben (ein Formular darf kein application/json schicken, fetch braucht dafür CORS, das es hier nicht gibt)
+// Writing requests only as JSON and only from this page: a foreign web page then cannot slip in commands
+// (a form may not send application/json, fetch needs CORS for that, which does not exist here)
 function sameOriginJson(req) {
     if (!(req.headers['content-type'] ?? '').startsWith('application/json')) return false;
     const origin = req.headers.origin;
@@ -553,7 +553,7 @@ const kMimeTypes = {
 };
 
 async function serveStatic(res, pathname) {
-    // Pfad nur innerhalb von dist/ auflösen (kein "../")
+    // Resolve the path only within dist/ (no "../")
     const file = path.resolve(distDir, '.' + decodeURIComponent(pathname));
     const inside = file === distDir || file.startsWith(distDir + path.sep);
     let target = inside ? file : null;
@@ -562,7 +562,7 @@ async function serveStatic(res, pathname) {
             if ((await fsp.stat(target)).isDirectory()) target = path.join(target, 'index.html');
             await fsp.access(target);
         } catch {
-            target = path.join(distDir, 'index.html'); // alles Unbekannte zeigt die Oberfläche
+            target = path.join(distDir, 'index.html'); // everything unknown shows the interface
         }
     } else {
         target = path.join(distDir, 'index.html');
@@ -596,35 +596,35 @@ const httpServer = http.createServer(async (req, res) => {
     }
 });
 
-// Verbindungen zum Browser offen halten (Proxys schließen stille Verbindungen sonst nach einer Weile)
+// Keep the connections to the browser open (proxies close silent connections after a while otherwise)
 setInterval(() => {
     for (const res of eventClients) res.write(': ping\n\n');
 }, 25000).unref();
 
 httpServer.on('error', (error) => {
-    console.error(`Oberfläche kann nicht starten: ${error.message}`);
+    console.error(`Interface cannot start: ${error.message}`);
     process.exit(1);
 });
 
 httpServer.listen(options.port, options.listen, async () => {
     const shown = options.listen.includes(':') ? `[${options.listen}]` : options.listen;
-    console.log(`best3dgame Server-Oberfläche: http://${shown === '0.0.0.0' ? 'localhost' : shown}:${options.port}/`);
+    console.log(`best3dgame server interface: http://${shown === '0.0.0.0' ? 'localhost' : shown}:${options.port}/`);
     const binary = findServerBinary();
-    console.log(binary ? `Server-Programm: ${binary}` : 'Server-Programm nicht gefunden – erst bauen oder --server angeben.');
-    if (!fs.existsSync(path.join(distDir, 'index.html'))) console.log('Hinweis: Oberfläche noch nicht gebaut – "npm run build".');
+    console.log(binary ? `Server program: ${binary}` : 'Server program not found – build first or give --server.');
+    if (!fs.existsSync(path.join(distDir, 'index.html'))) console.log('Note: interface not built yet – "npm run build".');
     if (options.autostart) {
         const exists = (await listWorlds(worldsDir(binary))).some((w) => w.name === settings.world);
-        // Neue Welt wie beim Server ohne --seed: 1337, dieselbe Landschaft wie im lokalen Spiel
-        startGame({ ...settings, newWorld: !exists, seed: '1337' }).catch((error) => uiLog(`Autostart fehlgeschlagen: ${error.message}`));
+        // New world as with the server without --seed: 1337, the same landscape as in the local game
+        startGame({ ...settings, newWorld: !exists, seed: '1337' }).catch((error) => uiLog(`Autostart failed: ${error.message}`));
     }
 });
 
-// Strg+C / kill: erst den Spielserver sauber beenden (er speichert), dann selbst
+// Ctrl+C / kill: first end the game server cleanly (it saves), then itself
 let shuttingDown = false;
 function shutdown() {
-    if (shuttingDown || !game.child) process.exit(0); // zweites Strg+C: sofort
+    if (shuttingDown || !game.child) process.exit(0); // second Ctrl+C: right away
     shuttingDown = true;
-    console.log('Beende Spielserver ... (nochmal Strg+C bricht ab)');
+    console.log('Stopping the game server ... (Ctrl+C again aborts)');
     game.child.once('exit', () => process.exit(0));
     stopGame();
 }

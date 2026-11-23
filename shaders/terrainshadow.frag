@@ -1,43 +1,43 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 
-// Gelände-Schattenkarte (src/renderer/lighting/TerrainShadow.h): je Pixel der Karte die Höhe, ab der dort die Sonne
-// (bzw. der Mond) über die Berge kommt, und wie weit der verdeckende Berg entfernt ist (für den weichen Rand).
-// Ein Punkt in Höhe y ist beschienen, wenn für jede waagrechte Strecke t Richtung Sonne gilt:
-//   y + t * Steigung > Gelände(t)      also     y > max über t (Gelände(t) - t * Steigung) = Schattenhöhe
-// Abgetastet wird in wachsenden Schritten (nah fein, fern grob) bis dorthin, wo der Strahl über jedem Gipfel liegt.
-// Kurze Strecken (< kStart) zählen nicht: dort sorgen Shadow Maps bzw. Raytracing und die Normale des Geländes für
-// den Eigenschatten – sonst läge jeder Punkt am Boden schon halb im Schatten seiner eigenen Fläche.
+// Terrain shadow map (src/renderer/lighting/TerrainShadow.h): per pixel of the map the height from which the sun (or
+// moon) comes over the mountains there, and how far away the occluding mountain is (for the soft edge).
+// A point at height y is lit if for every horizontal distance t towards the sun:
+//   y + t * slope > terrain(t)      i.e.     y > max over t (terrain(t) - t * slope) = shadow height
+// Sampled in growing steps (fine near, coarse far) up to where the ray lies above every peak.
+// Short distances (< kStart) do not count: there shadow maps or ray tracing and the normal of the terrain provide the
+// self-shadow – otherwise every point on the ground would already lie half in the shadow of its own surface.
 
 layout(push_constant) uniform Params {
-    vec4 area; // xy = Ecke der Karte (m, kleinstes x/z), z = Kantenlänge eines Pixels (m), w = höchster Gipfel (m)
-    vec4 sun;  // xyz = Richtung zur Lichtquelle (normiert)
+    vec4 area; // xy = corner of the map (m, smallest x/z), z = edge length of a pixel (m), w = highest peak (m)
+    vec4 sun;  // xyz = direction to the light source (normalized)
 } params;
 
 #include "terrain.glsl"
 
-layout(location = 0) out vec4 outColor; // r = Schattenhöhe (m), g = Entfernung des verdeckenden Bergs (m)
+layout(location = 0) out vec4 outColor; // r = shadow height (m), g = distance of the occluding mountain (m)
 
 const int   kSteps = 96;
 const float kStart = 12.0;    // m
-const float kMaxDistance = 16000.0; // m, über die ganze Karte des Geländes hinweg
+const float kMaxDistance = 16000.0; // m, across the whole map of the terrain
 
 void main() {
-    vec2 p = params.area.xy + gl_FragCoord.xy * params.area.z; // Mitte des Pixels
+    vec2 p = params.area.xy + gl_FragCoord.xy * params.area.z; // center of the pixel
     vec3 l = params.sun.xyz;
     float horizontal = length(l.xz);
-    if (l.y <= 0.0) { // Lichtquelle unter dem Horizont: alles im Schatten (sie leuchtet dann ohnehin kaum)
+    if (l.y <= 0.0) { // light source below the horizon: everything in shadow (it hardly shines then anyway)
         outColor = vec4(6e4, 0.0, 0.0, 0.0);
         return;
     }
-    if (horizontal < 1e-4) { // senkrecht von oben: kein Berg wirft Schatten
+    if (horizontal < 1e-4) { // vertically from above: no mountain casts a shadow
         outColor = vec4(-6e4, 0.0, 0.0, 0.0);
         return;
     }
     vec2 dir = l.xz / horizontal;
-    float slope = l.y / horizontal; // Höhengewinn des Strahls je m waagrecht
+    float slope = l.y / horizontal; // height gain of the ray per m horizontally
     float ground = terrainHeight(p);
-    // Weiter als bis dorthin, wo der Strahl vom Boden aus über dem höchsten Gipfel liegt, kann nichts mehr verdecken
+    // Nothing can occlude beyond where the ray from the ground lies above the highest peak
     float reach = clamp((params.area.w - ground) / slope, kStart * 2.0, kMaxDistance);
     float shadowHeight = -6e4, occluder = 0.0;
     float growth = pow(reach / kStart, 1.0 / float(kSteps - 1));

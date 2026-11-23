@@ -1,9 +1,9 @@
-// Logik des Spielmodus auf dem Server (logic/Project.h): lädt das Projekt, übersetzt den Graphen, meldet ihm die
-// Ereignisse der Partie und führt die Knoten aus, die etwas in der Spielwelt tun oder abfragen (LogicFn).
-// Teil der Klasse Server (Server.h); die Bausteine selbst (Gegner, Nexus, Betten) stehen in ServerDefense.cpp.
+// Logic of the game mode on the server (logic/Project.h): loads the project, compiles the graph, reports the events of
+// the match to it and executes the nodes that do or query something in the game world (LogicFn).
+// Part of the class Server (Server.h); the building blocks themselves (enemies, nexus, beds) are in ServerDefense.cpp.
 //
-// Ereignisse werden nur vorgemerkt (fireLogic) und an festen Stellen des Ticks ausgeführt (runLogic) – nie mitten in
-// der Schleife über die Gegner, denn eine Regel darf z. B. alle Gegner entfernen.
+// Events are only queued (fireLogic) and executed at fixed points of the tick (runLogic) – never in the middle of the
+// loop over the enemies, because a rule may e.g. remove all enemies.
 #include "server/Server.h"
 
 #include <algorithm>
@@ -12,7 +12,7 @@
 #include "server/ServerLog.h"
 
 namespace {
-// "{}" im Text durch die Zahl ersetzen (ganze Zahlen ohne Nachkommastellen)
+// Replace "{}" in the text with the number (whole numbers without decimals)
 std::string withNumber(const std::string& text, double number) {
     const size_t at = text.find("{}");
     if (at == std::string::npos) return text;
@@ -26,19 +26,19 @@ void Server::loadProject() {
     serverLog("{}", note);
     std::vector<LogicError> errors;
     LogicProgram program = project_.compile(errors);
-    for (const LogicError& e : errors) serverLog("FEHLER in der Logik (Knoten {}): {}", e.node, e.text);
+    for (const LogicError& e : errors) serverLog("ERROR in the logic (node {}): {}", e.node, e.text);
     if (!errors.empty() || project_.mode.phases.empty()) {
-        // Ein Projekt mit Fehlern darf den Server nicht ohne Regeln lassen: das eingebaute Beispiel läuft immer
-        serverLog("Das Projekt \"{}\" hat Fehler - es gilt das eingebaute Beispiel", project_.name);
+        // A project with errors must not leave the server without rules: the built-in example always runs
+        serverLog("The project \"{}\" has errors - the built-in example applies", project_.name);
         project_ = Project::builtinDefense();
         program = project_.compile(errors);
     }
-    serverLog("Spielmodus \"{}\": {} Knoten -> {} Wörter Bytecode, {} Regeln, {} Vorlagen", project_.mode.name,
+    serverLog("Game mode \"{}\": {} nodes -> {} words of bytecode, {} rules, {} templates", project_.mode.name,
               program.nodeCount, program.code.size(), program.entries.size(), project_.templates.size());
     logic_.load(std::move(program));
     monsterDefs_ = project_.monsterDefs();
     wave_ = templateWave(0);
-    buildContent(); // die Clients bekommen genau diese Vorlagen (und die Karte)
+    buildContent(); // the clients get exactly these templates (and the map)
 }
 
 Server::WaveValues Server::templateWave(int kind) const {
@@ -46,10 +46,10 @@ Server::WaveValues Server::templateWave(int kind) const {
     if (kind < 0 || (size_t)kind >= project_.templates.size()) return w;
     const AssetTemplate& t = project_.templates[(size_t)kind];
     w.kind = (uint8_t)kind;
-    w.health = std::max(1, (int)std::lround(t.value("Leben", 55)));
-    w.damage = (int)std::lround(t.value("Schaden", 7));
-    w.nexusDamage = (int)std::lround(t.value("Schaden am Nexus", 3));
-    w.speed = (float)t.value("Tempo", 0.45);
+    w.health = std::max(1, (int)std::lround(t.value("health", 55)));
+    w.damage = (int)std::lround(t.value("damage", 7));
+    w.nexusDamage = (int)std::lround(t.value("nexus_damage", 3));
+    w.speed = (float)t.value("speed", 0.45);
     return w;
 }
 
@@ -62,10 +62,10 @@ void Server::fireLogic(LogicEvent event, std::initializer_list<double> args) {
 
 void Server::runLogic(double now) {
     logicNow_ = now;
-    // Regeln lösen weitere Ereignisse aus (Phase wechseln -> Phase beginnt); höchstens 64 je Durchgang, falls sich
-    // zwei Regeln gegenseitig auslösen
+    // Rules trigger further events (change phase -> phase begins); at most 64 per pass, in case two rules trigger each
+    // other
     for (size_t i = 0; i < logicQueue_.size() && i < 64; ++i) {
-        const PendingEvent e = logicQueue_[i]; // Kopie: die Knoten hängen neue an
+        const PendingEvent e = logicQueue_[i]; // copy: the nodes append new ones
         logic_.run(e.event, std::span<const double>(e.args, e.count), *this);
     }
     logicQueue_.clear();
@@ -90,7 +90,7 @@ void Server::enterPhase(int phase, float seconds, bool announce) {
     phase = std::clamp(phase, 0, (int)project_.mode.phases.size() - 1);
     const ModePhase& p = project_.mode.phases[(size_t)phase];
     phaseIndex_ = phase;
-    if (p.kind != DefensePhase::Attack) { // ein Kampf wird nicht gespeichert: nach dem Laden gilt die Phase davor
+    if (p.kind != DefensePhase::Attack) { // a fight is not saved: after loading the phase before applies
         resumePhase_ = phase;
         resumeSeconds_ = seconds;
     }
@@ -98,8 +98,8 @@ void Server::enterPhase(int phase, float seconds, bool announce) {
     defense_.secondsLeft = seconds < 0 ? -1.0f : seconds;
     timeUpFired_ = false;
     allReady_ = false;
-    for (Client& c : clients_) c.ready = false; // die Abstimmung beginnt in jeder Phase neu
-    ++defense_.changes;                        // Meldung bei allen
+    for (Client& c : clients_) c.ready = false; // the voting starts anew in every phase
+    ++defense_.changes;                        // message to everyone
     defenseDirty_ = true;
     if (!announce) return;
     serverLog("Phase: {}{}", p.name, seconds < 0 ? std::string() : std::format(" ({:.0f} s)", seconds));
@@ -110,11 +110,11 @@ void Server::enterPhase(int phase, float seconds, bool announce) {
 std::string Server::skipPhase(double now) {
     const DefensePhase kind = defense_.phase;
     if (kind == DefensePhase::Won || kind == DefensePhase::Lost) return {};
-    // Wie die Spieler bzw. die Uhr es täten: in der Vorbereitung "alle bereit", sonst "Zeit um"
+    // As the players or the clock would do it: "all ready" during preparation, otherwise "time up"
     if (kind == DefensePhase::Attack) fireLogic(LogicEvent::PhaseTimeUp, {(double)phaseIndex_});
     else fireLogic(LogicEvent::AllReady);
     runLogic(now);
-    if (defense_.phase == DefensePhase::Attack && kind != DefensePhase::Attack) nextSpawnAt_ = now; // Tests: gleich der erste
+    if (defense_.phase == DefensePhase::Attack && kind != DefensePhase::Attack) nextSpawnAt_ = now; // tests: the first one right away
     return project_.mode.phases[(size_t)phaseIndex_].name;
 }
 
@@ -131,8 +131,8 @@ void Server::updateLogicTimers(double now) {
     }
 }
 
-// Die Knoten, die etwas in der Spielwelt tun oder abfragen. in/out: Anschlüsse in der Reihenfolge des Katalogs
-// (LogicNodes.cpp), ein Ort belegt zwei Werte (x, z)
+// The nodes that do or query something in the game world. in/out: pins in the order of the catalog (LogicNodes.cpp), a
+// place occupies two values (x, z)
 void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) {
     const double now = logicNow_;
     auto player = [&](double id) -> Client* {
@@ -173,7 +173,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::StartTimer: {
         const int name = (int)in[0];
         std::erase_if(timers_, [&](const LogicTimer& t) { return t.name == name; });
-        const float seconds = (float)std::max(in[1], 0.1); // nie öfter als zehnmal je Sekunde
+        const float seconds = (float)std::max(in[1], 0.1); // never more often than ten times per second
         if (timers_.size() < 64) timers_.push_back({name, now + seconds, in[2] != 0 ? seconds : 0.0f});
         break;
     }
@@ -196,7 +196,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         for (Client& c : clients_) {
             if (!c.active || c.npc || !c.life.alive()) continue;
             c.state = bedSpawn(c);
-            ++c.life.lives; // Sprung (nicht interpolieren)
+            ++c.life.lives; // jump (do not interpolate)
         }
         break;
     case LogicFn::HealPlayer:
@@ -232,7 +232,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         waveActive_ = monstersToSpawn_ > 0;
         defense_.enemiesLeft = (uint8_t)std::min(monstersToSpawn_ + waveMonsters(), 255);
         defenseDirty_ = true;
-        serverLog("Runde {} von {}: {} {} ziehen aus dem Dorf bei ({:.0f}, {:.0f}) zum Nexus (Leben {}, Schaden {})",
+        serverLog("Round {} of {}: {} {} march from the village at ({:.0f}, {:.0f}) to the nexus (health {}, damage {})",
                   defense_.round, defense_.rounds, monstersToSpawn_, monsterDefs_[wave_.kind].name, defense_.villageX,
                   defense_.villageZ, wave_.health, wave_.damage);
         break;
@@ -255,7 +255,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         defenseDirty_ = true;
         break;
     }
-    case LogicFn::RemoveAllEnemies: // die Wachen der Karte bleiben stehen
+    case LogicFn::RemoveAllEnemies: // the guards of the map stay
         std::erase_if(monsters_, [](const Monster& m) { return !m.guard; });
         monstersToSpawn_ = 0;
         waveActive_ = false;
@@ -285,12 +285,12 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::SendPlayerToStart:
         if (in[0] >= 0 && (size_t)in[0] < clients_.size() && clients_[(size_t)in[0]].active) {
             Client& c = clients_[(size_t)in[0]];
-            const uint8_t powers = c.state.powers, figure = c.state.figure; // Fähigkeiten nimmt nur "Fähigkeiten nehmen"
+            const uint8_t powers = c.state.powers, figure = c.state.figure; // only "Fähigkeiten nehmen" takes powers
             const int full = maxHealth(c.inventory.equipment());
             c.state = nexusSpawn();
             c.state.powers = powers;
             c.state.figure = figure;
-            if (c.life.alive()) ++c.life.lives; // Sprung (nicht interpolieren)
+            if (c.life.alive()) ++c.life.lives; // jump (do not interpolate)
             else respawn(c.life, full, now);
             c.life.health = full;
             c.fell = c.atGoal = false;

@@ -15,7 +15,7 @@ void addTube(MeshData& mesh, std::span<const Vec3> path, std::span<const float> 
              std::span<const Vec3> side, std::span<const Vec3> colors, int segments) {
     const size_t n = path.size();
     if (n < 2) return;
-    // Querschnitte: Richtung entlang der Kurve, quer (side ohne Anteil entlang der Kurve), dritte Richtung
+    // Cross-sections: direction along the curve, across (side without a component along the curve), third direction
     std::vector<Vec3> across(n), up(n);
     for (size_t i = 0; i < n; ++i) {
         const Vec3 tangent = normalize(path[std::min(i + 1, n - 1)] - path[i > 0 ? i - 1 : 0]);
@@ -38,9 +38,9 @@ void addTube(MeshData& mesh, std::span<const Vec3> path, std::span<const float> 
             const size_t k = i * (size_t)segments + (size_t)j;
             Vec3 normal;
             if (width[i] <= 1e-6f && thickness[i] <= 1e-6f) {
-                normal = normalize(path[i] - path[i == 0 ? 1 : i - 1]); // Spitze: entlang der Kurve nach außen
+                normal = normalize(path[i] - path[i == 0 ? 1 : i - 1]); // tip: outwards along the curve
             } else {
-                // Normale der Ellipse im Querschnitt, leicht entlang der Kurve geneigt, wo sich die Breite ändert
+                // Normal of the ellipse in the cross-section, tilted slightly along the curve where the width changes
                 const float ang = 2.0f * kPi * (float)j / (float)segments;
                 const float w = std::max(width[i], 1e-5f), h = std::max(thickness[i], 1e-5f);
                 normal = normalize(across[i] * (std::cos(ang) / w) + up[i] * (std::sin(ang) / h));
@@ -72,7 +72,7 @@ void orientWinding(MeshData& mesh, size_t firstIndex) {
         const Vertex& b = mesh.vertices[mesh.indices[i + 1]];
         const Vertex& c = mesh.vertices[mesh.indices[i + 2]];
         const Vec3 face = cross(b.position - a.position, c.position - a.position);
-        // Vorderseite (gegen den Uhrzeigersinn im Bild) = Dreiecksnormale nach außen, wie die Vertexnormalen
+        // Front side (counter-clockwise in the picture) = triangle normal pointing outwards, like the vertex normals
         if (dot(face, a.normal + b.normal + c.normal) < 0) std::swap(mesh.indices[i + 1], mesh.indices[i + 2]);
     }
 }
@@ -83,7 +83,7 @@ void flashVertices(MeshData& mesh, size_t first) {
         Vec3& c = mesh.vertices[v].color;
         const float material = std::floor(c.x / 2.0f);
         const Vec3 base{c.x - 2.0f * material, c.y, c.z};
-        // Rot aufblitzen (Farben linear): größtenteils Rot, ein Rest der eigenen Farbe hält die Form lesbar
+        // Flash red (colors linear): mostly red, a remainder of the own color keeps the shape readable
         const Vec3 lit = base * 0.25f + Vec3{0.85f, 0.06f, 0.04f} * 0.75f;
         c = {lit.x + 2.0f * kGlowMaterial, lit.y, lit.z};
     }

@@ -11,34 +11,33 @@
 #include "net/Protocol.h"
 #include "net/Socket.h"
 
-// Verbindung des Spiels zu einem dedizierten Server.
-// Kümmert sich um Verbindungsaufbau (mit Wiederholungen), Zeitüberschreitungen und Ping;
-// alle Nachrichten vom Server werden an das Spiel weitergereicht.
-// Hat die Welt Inhalte (net/Content.h: Karte, Vorlagen), lädt er sie nach dem Welcome in Stücken und reicht das
-// Welcome erst weiter, wenn alles da ist – bis dahin bleibt der Status Connecting (loadProgress nennt den Stand).
+// Connection of the game to a dedicated server.
+// Takes care of connecting (with retries), timeouts and ping; all messages from the server are passed on to the game.
+// If the world has content (net/Content.h: map, templates), it downloads it in chunks after the welcome and passes the
+// welcome on only once everything is here – until then the status stays Connecting (loadProgress reports the progress).
 class NetClient {
 public:
     enum class Status { Idle, Connecting, Connected, Failed };
 
-    // Startet den Verbindungsaufbau. false, wenn schon die Adresse nicht stimmt (Fehlertext in error()).
-    // playerKey: 32 Hex-Ziffern, unter denen der Server den Spielstand ablegt
-    // race: gewünschte Rasse, falls der Spieler in dieser Welt neu ist (sonst gilt die gespeicherte)
-    // faction: gewählte Fraktion (gilt bei jedem Betreten)
+    // Starts connecting. false if the address is already wrong (error text in error()).
+    // playerKey: 32 hex digits under which the server stores the save state
+    // race: requested race in case the player is new in this world (otherwise the saved one applies)
+    // faction: chosen faction (applies on every join)
     bool connect(std::string_view address, std::string_view playerName, std::string_view playerKey, Race race,
                  Faction faction, double now);
-    // Entwickleroption: gewünschter Startpunkt (wird im Connect mitgeschickt)
+    // Developer option: requested start point (sent along with the connect)
     void requestSpawn(float x, float z, float yaw);
-    // Meldet sich beim Server ab
+    // Signs off from the server
     void disconnect();
 
-    // Pakete empfangen, Verbindungsaufbau wiederholen, Zeitüberschreitung prüfen
+    // Receive packets, retry connecting, check for timeouts
     void update(double now, std::vector<ServerMessage>& messages);
 
-    // Schickt alle noch nicht bestätigten Befehle und Inventar-Aktionen
-    // (ältere als Wiederholung, falls Pakete verloren gingen)
+    // Sends all commands and inventory actions not yet acknowledged (older ones as repetition in case packets were
+    // lost)
     void sendInput(const std::deque<PlayerCommand>& pending, const std::deque<InventoryAction>& actions, double now);
 
-    // Chatzeile schicken (der Aufrufer wiederholt sie, bis der Server sie bestätigt)
+    // Send a chat line (the caller repeats it until the server acknowledges it)
     void sendChat(const ChatSendMsg& msg) const {
         if (status_ == Status::Connected) send(msg);
     }
@@ -48,10 +47,10 @@ public:
     const std::string& addressText() const { return addressText_; }
     uint8_t            playerId() const { return playerId_; }
     int                pingMs() const { return (int)(pingMs_ + 0.5f); }
-    // Inhalte der Welt (gepackt, siehe unpackContent) – gültig ab dem Welcome; leer, wenn die Welt keine hat
+    // Content of the world (packed, see unpackContent) – valid from the welcome on; empty if the world has none
     std::span<const uint8_t> content() const { return content_; }
-    double                   contentSeconds() const { return contentSeconds_; } // so lange hat das Laden gedauert
-    // Anteil der geladenen Inhalte 0..1, < 0 = es wird gerade nichts geladen
+    double                   contentSeconds() const { return contentSeconds_; } // this is how long loading took
+    // Share of the downloaded content 0..1, < 0 = nothing is being downloaded
     float loadProgress() const {
         return loading_ ? (float)chunksReceived_ / (float)std::max<size_t>(chunkHave_.size(), 1) : -1.0f;
     }
@@ -59,7 +58,7 @@ public:
 private:
     void fail(std::string reason);
     void send(const ClientMessage& message) const;
-    void requestContent(double now); // fehlende Stücke anfordern (höchstens ein Fenster voll unterwegs)
+    void requestContent(double now); // request missing chunks (at most one window in flight)
 
     UdpSocket   socket_;
     NetAddress  server_;
@@ -73,12 +72,12 @@ private:
     uint8_t     playerId_ = 0;
     float       pingMs_ = 0;
     bool        hasPing_ = false;
-    // Inhalte laden
+    // Content download
     bool                 loading_ = false;
-    WelcomeMsg           pendingWelcome_;  // wartet, bis die Inhalte da sind
+    WelcomeMsg           pendingWelcome_;  // waits until the content is here
     std::vector<uint8_t> content_;
-    std::vector<uint8_t> chunkHave_;       // je Stück: 1 = angekommen
-    std::vector<double>  chunkAskedAt_;    // je Stück: wann zuletzt angefordert
+    std::vector<uint8_t> chunkHave_;       // per chunk: 1 = arrived
+    std::vector<double>  chunkAskedAt_;    // per chunk: when last requested
     size_t               chunksReceived_ = 0, firstMissing_ = 0;
     double               contentStarted_ = 0, contentSeconds_ = 0;
 };

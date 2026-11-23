@@ -11,38 +11,39 @@
 class World;
 struct WorldClock;
 
-// Atmosphäre (reine Optik, nur auf dem Client): Nebelschwaden, fallendes Laub, Vögel, Schmetterlinge, Mücken,
-// Käfer und nachts Leuchtkäfer.
+// Ambience (visuals only, client only): fog banks, falling leaves, birds, butterflies, midges, beetles and fireflies at
+// night.
 //
-// Gleich bei allen Spielern, ohne ein Byte Netzwerk: Alles ist eine feste Funktion aus Ort und gemeinsamer Zeit.
-// Die Welt ist in Zellen geteilt; ob in einer Zelle etwas ist und wo, entscheidet ein Zufallswert aus den
-// Zellkoordinaten, die Bewegung eine Formel über die Serverzeit (Server-Tick, den jeder Client kennt) und die
-// Tageszeit (WorldClock, führt der Server). Was ein Spieler sieht, sieht ein anderer an derselben Stelle genauso.
+// The same for all players, without a single byte of network: everything is a fixed function of place and shared time.
+// The world is divided into cells; whether there is something in a cell and where is decided by a random value from the
+// cell coordinates, the motion by a formula over the server time (server tick, known to every client) and the time of
+// day (WorldClock, run by the server). What one player sees, another sees the same at the same place.
 //
-// Was wann:
-//  - Nebelschwaden: morgens dicht, nachts lockerer, mittags keine; mehr in Senken und am Teich. Treiben mit dem Wind,
-//    starker Wind weht sie fort.
-//  - Laub: Laubbäume in der Nähe lassen ab und zu ein Blatt fallen; es taumelt, treibt mit dem Wind (Richtung und
-//    Stärke zu Beginn des Falls, Wind.h), liegt dann kurz und vergeht (auf dem Teich schwimmt es). Je stärker der
-//    Wind, desto mehr Blätter reißt er ab und desto weiter trägt er sie.
-//  - Aufgewirbeltes Laub: ab mittlerem Wind hebt eine Böe hier und da ein paar Blätter vom Boden, trägt sie kreisend
-//    mit und lässt sie wieder fallen – unter Laubbäumen viel, auf offener Wiese wenig.
-//  - Vögel: tagsüber ab und zu ein Schwarm hoch oben, gelegentlich ein Greifvogel, der kreist.
-//  - Insekten: tagsüber Schmetterlinge über der Wiese und (selten) Käfer am Boden; Mückenschwärme vor allem am Teich.
-//  - Leuchtkäfer: nachts, am Teich mehr.
+// What when:
+//  - Fog banks: dense in the morning, looser at night, none at noon; more in hollows and at the pond. Drift with the
+//  wind, strong wind blows them away.
+//  - Leaves: broadleaf trees nearby drop a leaf now and then; it tumbles, drifts with the wind (direction and strength
+//  at the start of the fall, Wind.h), then lies briefly and fades (on the pond it floats). The stronger the wind, the
+//  more leaves it tears off and the farther it carries them.
+//  - Whirled-up leaves: from medium wind on a gust lifts a few leaves off the ground here and there, carries them along
+//  circling and drops them again – a lot under broadleaf trees, little on open meadows.
+//  - Birds: during the day now and then a flock high up, occasionally a circling bird of prey.
+//  - Insects: during the day butterflies over the meadow and (rarely) beetles on the ground; midge swarms mainly at the
+//  pond.
+//  - Fireflies: at night, more at the pond.
 //
-// Leistung: Pro Frame einige hundert Teilchen auf der CPU (Zellen im Umkreis, Laubbäume bis 40 m), sortiert und in
-// einem Draw gezeichnet. Teuer ist höchstens der Nebel (große, durchscheinende Flächen = Überzeichnen); er wird
-// deshalb nahe der Kamera ausgeblendet und ist mittags ganz aus. Ist Nebel im Bild, zeichnet der Renderer in zwei
-// Durchgängen (wie für die Wasserspiegelung), damit der Nebel die Tiefe lesen kann. Gemessen: <= 0,06 ms.
+// Performance: per frame a few hundred particles on the CPU (cells in the surroundings, broadleaf trees within 40 m),
+// sorted and drawn in one draw. At most the fog is expensive (large translucent surfaces = overdraw); it is therefore
+// faded out near the camera and fully off at noon. If fog is in the picture, the renderer draws in two passes (as for
+// the water reflection), so the fog can read the depth. Measured: <= 0.06 ms.
 class Ambience {
 public:
-    // treeHeights[i] = Höhe von World::trees()[i] in m (aus den Baummodellen)
+    // treeHeights[i] = height of World::trees()[i] in m (from the tree models)
     void reset(const World& world, std::vector<float> treeHeights);
 
-    // Teilchen für dieses Frame, hinten zuerst sortiert. time = gemeinsame Zeit in s (Serverzeit), wind = Wind der
-    // Welt (auch zu früheren Zeiten: ein Blatt fliegt mit dem Wind, der beim Losfliegen wehte),
-    // motions = Bäume, die gefällt werden/sind (die lassen kein Laub fallen)
+    // Particles for this frame, sorted back to front. time = shared time in s (server time), wind = wind of the world
+    // (also at earlier times: a leaf flies with the wind that blew when it took off), motions = trees that are being or
+    // have been felled (they drop no leaves)
     void build(const Vec3& camera, const WorldClock& clock, double time, const WindModel& wind,
                std::span<const TreeMotion> motions, std::vector<ParticleInstance>& out);
 
@@ -55,9 +56,9 @@ private:
     void addFireflies(const Vec3& camera, float amount, double time);
     void addInsects(const Vec3& camera, float hours, float day, double time);
 
-    // Boden unter (x, z): Gelände, über dem Teich die Wasseroberfläche
+    // Ground below (x, z): terrain, above the pond the water surface
     float groundAt(float x, float z) const;
-    // 1 am Teichufer, 0 ab range m Abstand
+    // 1 at the pond shore, 0 from range m distance on
     float nearPond(float x, float z, float range) const;
     void  add(ParticleKind kind, const Vec3& pos, float size, const Vec3& color, float alpha, float angle = 0,
               float phase = 0, float seed = 0);
@@ -65,7 +66,7 @@ private:
     const World*                  world_ = nullptr;
     std::vector<float>            treeHeights_;
     std::vector<ParticleInstance> particles_;
-    std::vector<uint8_t>          treeMoving_; // je Baum: gerade in TreeMotion (kein Laub)
-    std::vector<Vec3>             nearTrees_;  // Bäume nahe der Kamera (x, z; y = 1 Laubbaum, 0,4 Nadelbaum)
-    Vec3                          windDir_{0.85f, 0.0f, 0.53f}; // Wind dieses Frames (ohne kurzes Pendeln)
+    std::vector<uint8_t>          treeMoving_; // per tree: currently in TreeMotion (no leaves)
+    std::vector<Vec3>             nearTrees_;  // trees near the camera (x, z; y = 1 broadleaf, 0.4 conifer)
+    Vec3                          windDir_{0.85f, 0.0f, 0.53f}; // wind of this frame (without the short sway)
 };

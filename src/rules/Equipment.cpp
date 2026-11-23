@@ -10,40 +10,40 @@ using namespace ItemStyle;
 using K = ItemKind;
 using R = Rarity;
 
-// Alle Gegenstände des Spiels. IDs nie umnummerieren: sie gehen so über das Netzwerk.
+// All items of the game. Never renumber IDs: they go over the network this way.
 constexpr ItemDef kItems[] = {
-    // Kopf
+    // Head
     {1, "Lederkappe", K::Head, R::Common, 0x7A5634, 0x5A3E28, kCap, {2, 0, 0, 0}, "Schützt vor Sonne und tiefen Ästen.", ItemMaterial::Leather},
     {2, "Strohhut", K::Head, R::Common, 0xD9BE6A, 0x9A3B2E, kHat, {1, 0, 0, 1}, "Luftig und leicht."},
     {3, "Eisenhelm", K::Head, R::Uncommon, 0x9AA3AD, 0x3A3F46, kHelmet, {6, 0, 0, 0}, "Schwer, aber verlässlich.", ItemMaterial::Metal},
     {4, "Hut des Waldläufers", K::Head, R::Rare, 0x3E6B3A, 0xC9A13A, kHat, {3, 0, 4, 0}, "Riecht nach Tannennadeln."},
     {5, "Goldhelm der Könige", K::Head, R::Epic, 0xE2B43C, 0xC0302A, kHelmet, {9, 3, 0, 3}, "Einst von Herrschern getragen.", ItemMaterial::Metal},
-    // Brust
+    // Chest
     {6, "Leinenhemd", K::Chest, R::Common, 0xC2B494, 0x958766, kTunic, {2, 0, 0, 0}, "Einfach und bequem."},
     {7, "Lederwams", K::Chest, R::Uncommon, 0x8A5A32, 0x5A3A20, kTunic, {5, 0, 1, 0}, "Gegerbtes Leder, gut vernäht.", ItemMaterial::Leather},
     {8, "Kettenhemd", K::Chest, R::Rare, 0x8C949C, 0x5E656D, kArmor, {10, 0, 0, 0}, "Tausende kleiner Eisenringe.", ItemMaterial::Metal},
     {9, "Drachenschuppenpanzer", K::Chest, R::Epic, 0x2F7D5B, 0xD4AF37, kArmor, {16, 4, 0, 4}, "Hart wie Stein, leicht wie Leder.", ItemMaterial::Metal},
-    // Hose
+    // Legs
     {10, "Leinenhose", K::Legs, R::Common, 0x6B5E4A, 0x4A4034, kCloth, {1, 0, 0, 0}, "Hat schon bessere Tage gesehen."},
     {11, "Wanderhose", K::Legs, R::Uncommon, 0x3E5A3A, 0x2C4028, kCloth, {3, 0, 2, 0}, "Für lange Wege durchs Grün."},
     {12, "Eiserne Beinschienen", K::Legs, R::Rare, 0x9AA3AD, 0x5E656D, kPlated, {7, 1, 0, 0}, "Klirren bei jedem Schritt.", ItemMaterial::Metal},
-    // Schuhe
+    // Shoes
     {13, "Lederstiefel", K::Feet, R::Common, 0x5A3E28, 0x3A2818, kBoots, {1, 0, 1, 0}, "Eingelaufen und wasserfest.", ItemMaterial::Leather},
     {14, "Eisenstiefel", K::Feet, R::Uncommon, 0x8C949C, 0x5E656D, kBoots, {4, 0, 0, 0}, "Man hört dich kommen.", ItemMaterial::Metal},
     {15, "Siebenmeilenstiefel", K::Feet, R::Epic, 0x6A2E8C, 0xE0C060, kShoes, {3, 0, 6, 2}, "Jeder Schritt fühlt sich leichter an.", ItemMaterial::Leather},
-    // Handschuhe
+    // Gloves
     {16, "Lederhandschuhe", K::Hands, R::Common, 0x7A5634, 0x5A3E28, 0, {1, 0, 1, 0}, "Gegen Dornen und Blasen.", ItemMaterial::Leather},
     {17, "Panzerhandschuhe", K::Hands, R::Rare, 0x9AA3AD, 0x4A3020, 0, {4, 2, 0, 0}, "Eisenplatten auf festem Leder.", ItemMaterial::Metal},
-    // Ringe
+    // Rings
     {18, "Kupferring", K::Ring, R::Common, 0xC07A45, 0xE09A65, 0, {0, 0, 0, 1}, "Ein schlichter Reif.", ItemMaterial::Metal},
     {19, "Silberring mit Aquamarin", K::Ring, R::Uncommon, 0xC8CED6, 0x5FA8D8, 0, {0, 0, 2, 0}, "Funkelt wie der Teich.", ItemMaterial::Metal},
     {20, "Rubinring", K::Ring, R::Rare, 0xE2B43C, 0xD02040, 0, {0, 4, 0, 0}, "Warm wie Glut.", ItemMaterial::Metal},
     {21, "Smaragdring des Hains", K::Ring, R::Epic, 0x2A2A30, 0x3FAF7A, 0, {0, 0, 2, 5}, "Leise summt der Wald darin.", ItemMaterial::Metal},
-    // Halsketten
+    // Necklaces
     {22, "Wolfszahnkette", K::Necklace, R::Common, 0x6A4A30, 0xEDE6D6, 0, {0, 1, 0, 0}, "Ein Andenken an eine laute Nacht.", ItemMaterial::Leather},
     {23, "Bernsteinkette", K::Necklace, R::Uncommon, 0x8A6A40, 0xF0A030, 0, {0, 0, 0, 2}, "Ein Insekt schläft im Stein.", ItemMaterial::Leather},
     {24, "Mondsteinamulett", K::Necklace, R::Rare, 0xC8CED6, 0xBFD8FF, 0, {0, 0, 2, 2}, "Schimmert auch im Schatten.", ItemMaterial::Metal},
-    // Werkzeug und Material (Farbe = Stiel bzw. Rinde, Zweitfarbe = Axtkopf, Flamme bzw. Schnittfläche)
+    // Tools and material (color = handle or bark, second color = axe head, flame or cut face)
     {kItemAxe, "Holzfälleraxt", K::Tool, R::Common, 0x9A6A3C, 0x9AA3AD, kWoodAxe, {0, 1, 0, 0}, "Scharf genug für jeden Stamm.", ItemMaterial::Metal, 1, 12},
     {kItemWood, "Holz", K::Material, R::Common, 0x6E4A2C, 0xD9B47E, 0, {}, "Frisch geschlagen, riecht nach Harz.", ItemMaterial::Cloth, 50},
     {kItemBattleAxe, "Streitaxt", K::Tool, R::Rare, 0x4A3424, 0x6E767F, kDoubleAxe, {0, 3, 0, 0}, "Für Bäume viel zu schade.", ItemMaterial::Metal, 1, 18},
@@ -98,7 +98,7 @@ EquipmentIds Inventory::equipment() const {
 }
 
 const ItemDef* findItem(ItemId id) {
-    // IDs sind fortlaufend ab 1
+    // IDs are sequential from 1
     if (id == 0 || id > std::size(kItems)) return nullptr;
     return &kItems[id - 1];
 }
@@ -115,7 +115,7 @@ bool slotAccepts(int slot, ItemId item) {
 }
 
 namespace {
-// Würde from auf to gestapelt (statt getauscht)?
+// Would from be stacked onto to (instead of swapped)?
 bool merges(const Inventory& inv, int from, int to) {
     const ItemId item = inv.slots[(size_t)from];
     const ItemDef* def = findItem(item);
@@ -147,13 +147,13 @@ bool moveItem(Inventory& inv, int from, int to) {
 int addItem(Inventory& inv, ItemId item, int count) {
     const ItemDef* def = findItem(item);
     if (!def || count <= 0) return 0;
-    if (const int m = materialIndex(item); m >= 0) { // Beutel: passt immer
+    if (const int m = materialIndex(item); m >= 0) { // bag: always fits
         uint32_t& n = inv.materials[(size_t)m];
         n = (uint32_t)std::min<uint64_t>((uint64_t)n + (uint64_t)count, 999999999u);
         return count;
     }
     int left = count;
-    for (int pass = 0; pass < 2 && left > 0; ++pass) { // erst vorhandene Stapel auffüllen, dann freie Plätze
+    for (int pass = 0; pass < 2 && left > 0; ++pass) { // fill existing stacks first, then free slots
         for (int s = kFirstBagSlot; s < kInventorySlotCount && left > 0; ++s) {
             const ItemId here = inv.slots[(size_t)s];
             if (pass == 0 ? here != item : here != 0) continue;
@@ -225,9 +225,9 @@ int quickMoveTarget(const Inventory& inv, int from) {
     if (isEquipSlot(from)) {
         for (int s = kFirstBagSlot; s < kInventorySlotCount; ++s)
             if (inv.slots[(size_t)s] == 0) return s;
-        return -1; // Tasche voll
+        return -1; // bag full
     }
-    if (def->kind == K::Ring) // freien Ringfinger bevorzugen, sonst den ersten tauschen
+    if (def->kind == K::Ring) // prefer a free ring finger, otherwise swap the first
         return inv.slots[kSlotRing1] == 0 || inv.slots[kSlotRing2] != 0 ? kSlotRing1 : kSlotRing2;
     for (int s = 0; s < kEquipSlotCount; ++s)
         if (slotKind(s) == def->kind) return s;
@@ -243,13 +243,13 @@ ItemStats totalStats(const Inventory& inv) {
 
 Inventory starterInventory() {
     Inventory inv;
-    inv.set(kSlotHead, 1);  // Lederkappe
-    inv.set(kSlotChest, 6); // Leinenhemd
-    inv.set(kSlotLegs, 10); // Leinenhose
-    inv.set(kSlotFeet, 13); // Lederstiefel
+    inv.set(kSlotHead, 1);  // leather cap
+    inv.set(kSlotChest, 6); // linen shirt
+    inv.set(kSlotLegs, 10); // linen trousers
+    inv.set(kSlotFeet, 13); // leather boots
     inv.set(kSlotTool, kItemAxe);
-    // Streitaxt und Fackel vorne in der Tasche = Tasten 1 und 2 der Schnellleiste. Alle anderen Ausrüstungsteile
-    // liegen dahinter (drei Plätze bleiben frei, z. B. für Holz)
+    // Battle axe and torch at the front of the bag = keys 1 and 2 of the quick bar. All other equipment lies behind
+    // them (three slots stay free, e.g. for wood)
     inv.set(kFirstBagSlot, kItemBattleAxe);
     inv.set(kFirstBagSlot + 1, kItemTorch);
     int bag = kFirstBagSlot + 2;

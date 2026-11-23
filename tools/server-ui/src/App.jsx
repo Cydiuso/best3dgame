@@ -1,4 +1,4 @@
-// Hauptseite: Kopfzeile mit Status, links Optionen und Welten, rechts Spieler und Konsole.
+// Main page: header with status, options and worlds on the left, players and console on the right.
 
 import { useCallback, useEffect, useState } from 'react';
 
@@ -16,7 +16,7 @@ const kStatusText = {
 };
 
 export default function App() {
-    const [worlds, setWorlds] = useState(null); // null = noch nicht geladen
+    const [worlds, setWorlds] = useState(null); // null = not loaded yet
     const refreshWorlds = useCallback(() => {
         getJson('/api/worlds')
             .then(setWorlds)
@@ -26,13 +26,13 @@ export default function App() {
     const [form, setForm] = useState(null);
 
     useEffect(() => refreshWorlds(), [refreshWorlds]);
-    // Beim Hochfahren legt der Server eine neue Welt an, beim Beenden speichert er: Liste neu lesen
+    // When starting up the server creates a new world, when ending it saves: read the list again
     const status = state?.status;
     useEffect(() => {
         if (status === 'running' || status === 'stopped') refreshWorlds();
     }, [status, refreshWorlds]);
 
-    // Formular einmal mit den zuletzt benutzten Einstellungen füllen, sobald Zustand und Welten da sind
+    // Fill the form once with the settings used last as soon as state and worlds are there
     useEffect(() => {
         if (form || !state || worlds === null) return;
         const { world, port, maxPlayers, name } = state.settings;

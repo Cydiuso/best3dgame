@@ -12,76 +12,76 @@ class Input;
 class World;
 struct SideRules;
 
-// Die eigene Spielfigur auf dem Client.
-// Simuliert mit festem Takt (kTickRate) und interpoliert fürs Bild dazwischen. Online werden die Befehle
-// aufbewahrt, bis der Server sie bestätigt: kommt ein Snapshot, wird vom Serverzustand aus mit den noch
-// offenen Befehlen neu gerechnet (Client-Side Prediction). Kleine Abweichungen werden weich ausgeglichen.
+// The own player figure on the client.
+// Simulates at a fixed rate (kTickRate) and interpolates for the picture in between. Online the commands are kept until
+// the server acknowledges them: when a snapshot arrives, it recomputes from the server state with the commands still
+// open (client-side prediction). Small deviations are smoothed out.
 class Player {
 public:
-    // Setzt Zustand und Blickrichtung (Spawn, Verbindungsaufbau)
+    // Sets state and view direction (spawn, connecting)
     void reset(const PlayerState& state, bool online);
 
-    // Maus auswerten (jedes Frame, sofort spürbar) und fällige Simulationsschritte ausführen.
-    // Liefert die Anzahl neuer Befehle.
+    // Evaluate the mouse (every frame, immediately noticeable) and run the due simulation steps.
+    // Returns the number of new commands.
     int update(const Input& input, const World& world, float frameTime);
 
-    // Abgleich mit dem Serverzustand nach Befehl ackSequence. teleported: der Server hat die Figur versetzt
-    // (Wiederbelebung im Lager) – dann springen statt gleiten, und es zählt nicht als Vorhersagefehler.
+    // Reconcile with the server state after command ackSequence. teleported: the server has moved the figure (revival
+    // in the camp) – then jump instead of gliding, and it does not count as a prediction error.
     void reconcile(const PlayerState& serverState, uint32_t ackSequence, const World& world, bool teleported = false);
 
-    // Noch nicht vom Server bestätigte Befehle (älteste zuerst)
+    // Commands not yet acknowledged by the server (oldest first)
     const std::deque<PlayerCommand>& pendingCommands() const { return pending_; }
 
     const PlayerState& state() const { return current_; }
-    // Augen der Figur, Blick nach der Maus. Im Bett liegen die Augen am Kopfende auf dem Kissen
+    // Eyes of the figure, view by the mouse. In bed the eyes lie at the head end on the pillow
     Camera             camera() const;
-    // Größte Abweichung zwischen Vorhersage und Server (m) – sollte praktisch 0 sein
+    // Largest deviation between prediction and server (m) – should practically be 0
     float              maxCorrection() const { return maxCorrection_; }
 
-    // Entwickleroption: läuft selbstständig im Kreis und springt ab und zu (Netzwerktests)
+    // Developer option: walks in a circle by itself and jumps now and then (network tests)
     void setBot(bool bot) { bot_ = bot; }
-    // Entwickleroption --walk: läuft stur geradeaus (Kollisionstests)
+    // Developer option --walk: walks stubbornly straight ahead (collision tests)
     void setWalk(bool walk) { walk_ = walk; }
-    // Debug F4: schweben (Noclip) – die Figur selbst fliegt, online wie normales Gehen (kButtonFly)
+    // Debug F4: fly (noclip) – the figure itself flies, online like normal walking (kButtonFly)
     void setFlying(bool flying) { flying_ = flying; }
     bool flying() const { return flying_; }
-    // Tot: keine Bewegung mehr (der Server ignoriert die Tasten dann ebenso)
+    // Dead: no more movement (the server ignores the keys then too)
     void setFrozen(bool frozen) { frozen_ = frozen; }
-    // Hindernisse für die nächsten Simulationsschritte (andere Figuren, liegende Stämme); gelten auch beim Abgleich
-    // furniture: Betten; felled: Forest::felledFlags (gilt bis zum nächsten Aufruf – jedes Frame neu gesetzt)
+    // Obstacles for the next simulation steps (other figures, lying trunks); also apply when reconciling
+    // furniture: beds; felled: Forest::felledFlags (applies until the next call – set anew every frame)
     void setObstacles(std::vector<Vec3> players, std::vector<LogCollider> logs, std::vector<BoxCollider> boxes = {},
                       std::vector<TurnedBox> furniture = {}, std::span<const uint8_t> felled = {}) {
         obstacleFelled_ = felled;
         obstaclePlayers_ = std::move(players);
         obstacleLogs_ = std::move(logs);
-        obstacleBoxes_ = std::move(boxes);         // Bauteile (Verteidigung)
-        obstacleFurniture_ = std::move(furniture); // Betten (Verteidigung)
+        obstacleBoxes_ = std::move(boxes);         // building pieces (defense)
+        obstacleFurniture_ = std::move(furniture); // beds (defense)
     }
-    // Entwickleroption --attack: Blick auf ein Ziel drehen (statt per Maus)
+    // Developer option --attack: turn the view to a target (instead of by mouse)
     void setYaw(float yaw) { yaw_ = yaw; }
 
-    // Spielart Seitenansicht (rules/SideScroller.h; nullptr = frei in 3D): A/D bzw. Pfeiltasten laufen, Leertaste/W
-    // springt, die Maus dreht nicht. Der Zeiger muss gültig bleiben, solange er gesetzt ist
+    // Play style side view (rules/SideScroller.h; nullptr = free in 3D): A/D or arrow keys run, Space/W jumps, the
+    // mouse does not rotate. The pointer must stay valid while it is set
     void setSide(const SideRules* side) { side_ = side; }
-    // Seitenansicht: gewählte Figur sofort vorhersagen, bis der Server sie bestätigt (PlayerState::figure)
+    // Side view: predict the chosen figure right away until the server confirms it (PlayerState::figure)
     void setFigure(uint8_t figure) {
         pendingFigure_ = figure;
         current_.figure = previous_.figure = figure;
     }
 
-    // Rasse der Figur (Tempo, Sprungkraft) – online die, die der Server im Willkommen nennt
+    // Race of the figure (speed, jump power) – online the one the server names in the welcome
     void setRace(Race race) { race_ = race; }
     Race race() const { return race_; }
 
 private:
-    PlayerState               previous_, current_; // letzte zwei Simulationsschritte
-    float                     accumulator_ = 0;    // noch nicht simulierte Zeit
+    PlayerState               previous_, current_; // last two simulation steps
+    float                     accumulator_ = 0;    // time not yet simulated
     float                     yaw_ = 0, pitch_ = 0;
     uint32_t                  nextSequence_ = 1;
     uint32_t                  lastAck_ = 0;
     bool                      online_ = false;
     std::deque<PlayerCommand> pending_;
-    Vec3                      correction_;         // weich abklingender Versatz nach einer Korrektur
+    Vec3                      correction_;         // smoothly decaying offset after a correction
     float                     maxCorrection_ = 0;
     bool                      bot_ = false;
     bool                      frozen_ = false;
@@ -93,10 +93,10 @@ private:
     std::span<const uint8_t>  obstacleFelled_;
     std::vector<TurnedBox>    obstacleFurniture_;
     const SideRules*          side_ = nullptr;
-    uint8_t                   pendingFigure_ = 255; // gewählt, vom Server noch nicht bestätigt
-    uint8_t sideBotButtons() const; // --bot in der Seitenansicht: läuft nach rechts und springt über Lücken und Stufen
+    uint8_t                   pendingFigure_ = 255; // chosen, not yet confirmed by the server
+    uint8_t sideBotButtons() const; // --bot in the side view: runs to the right and jumps over gaps and steps
 public:
-    MoveObstacles             obstacles() const { // Kollision für die Vorhersage (auch Debug-Ansicht)
+    MoveObstacles             obstacles() const { // collision for the prediction (also debug view)
         return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_, .felled = obstacleFelled_,
                 .furniture = obstacleFurniture_, .side = side_};
     }

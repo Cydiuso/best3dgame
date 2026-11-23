@@ -6,23 +6,23 @@
 
 #include "world/WorldSettings.h"
 
-// Tag und Nacht. Die Uhr führt der Server (lokal das Spiel) und schickt sie mit jedem Snapshot; alle sehen also
-// denselben Himmel. Ein Durchlauf: Tag (Sonne geht auf, steht mittags am höchsten, geht unter), dann Nacht – Längen
-// nach den Welteinstellungen (Standard 15 min Tag, 5 min Nacht; die Uhr trägt sie mit, setWorld).
-// Mit jeder Nacht schreitet die Mondphase um ein Zehntel voran. Zum Ausprobieren lässt sich die Zeit anhalten.
+// Day and night. The server runs the clock (locally the game) and sends it with every snapshot; so everyone sees the
+// same sky. One cycle: day (the sun rises, is highest at noon, sets), then night – lengths according to the world
+// settings (default 15 min day, 5 min night; the clock carries them along, setWorld).
+// With every night the moon phase advances by a tenth. For trying things out the time can be stopped.
 constexpr float kMoonStepPerNight = 0.1f;
 
 struct WorldClock {
-    float time = 60.0f;      // s seit Sonnenaufgang, 0..cycleSeconds() (Start: Vormittag)
-    float moonPhase = 0.5f;  // 0 = Neumond, 0,25 = zunehmender Halbmond, 0,5 = Vollmond, 0,75 = abnehmend
-    bool  stopped = false;   // Debug: Zeit angehalten (Sonne und Mond stehen still)
-    float clouds = -1.0f;    // Debug: feste Bewölkung 0..1; < 0 = das Wetter wechselt von selbst (weatherClouds)
-    float cirrus = -1.0f;    // Debug: feste Menge Schleierwolken 0..1; < 0 = wechselt von selbst (weatherCirrus)
-    float wind = -1.0f;      // Debug: feste Windstärke 0..1; < 0 = wechselt mit dem Wetter (weatherWind in Wind.h)
-    // Wie weit der Wind die Wolken getragen hat (m, waagrecht). Führt der Server (advanceClouds in Wind.h): die
-    // Geschwindigkeit hängt an der Windstärke, und eine fest eingestellte kennt nicht jeder Client von Anfang an
+    float time = 60.0f;      // s since sunrise, 0..cycleSeconds() (start: morning)
+    float moonPhase = 0.5f;  // 0 = new moon, 0.25 = waxing half moon, 0.5 = full moon, 0.75 = waning
+    bool  stopped = false;   // debug: time stopped (sun and moon stand still)
+    float clouds = -1.0f;    // debug: fixed cloud cover 0..1; < 0 = the weather changes by itself (weatherClouds)
+    float cirrus = -1.0f;    // debug: fixed amount of cirrus 0..1; < 0 = changes by itself (weatherCirrus)
+    float wind = -1.0f;      // debug: fixed wind strength 0..1; < 0 = changes with the weather (weatherWind in Wind.h)
+    // How far the wind has carried the clouds (m, horizontally). Run by the server (advanceClouds in Wind.h): the speed
+    // depends on the wind strength, and not every client knows a fixed one from the start
     double cloudX = 0, cloudZ = 0;
-    // Aus den Welteinstellungen (setWorld): Wetterart und Stufen für Tages- und Nachtlänge
+    // From the world settings (setWorld): weather type and levels for day and night length
     uint8_t  weather = 0;
     uint16_t dayMinutes = 15, nightMinutes = 5;
 
@@ -31,37 +31,37 @@ struct WorldClock {
         dayMinutes = s.dayMinutes;
         nightMinutes = s.nightMinutes;
     }
-    float daySeconds() const { return (float)dayMinutes * 60.0f; }     // Aufgang bis Untergang
-    float nightSeconds() const { return (float)nightMinutes * 60.0f; } // Untergang bis Aufgang
+    float daySeconds() const { return (float)dayMinutes * 60.0f; }     // sunrise to sunset
+    float nightSeconds() const { return (float)nightMinutes * 60.0f; } // sunset to sunrise
     float cycleSeconds() const { return daySeconds() + nightSeconds(); }
 
-    // Läuft dt Sekunden weiter (außer angehalten); bricht dabei die Nacht an, rückt die Mondphase vor
+    // Runs on by dt seconds (unless stopped); if night falls during this, the moon phase advances
     void advance(float dt);
 
     bool  isNight() const { return time >= daySeconds(); }
-    // Winkel der Sonne auf ihrer Bahn (Bogenmaß): 0 = Aufgang im Osten, π/2 = Mittag, π = Untergang; die Nacht
-    // (π..2π) läuft schneller als der Tag, weil sie kürzer ist
+    // Angle of the sun on its path (radians): 0 = rise in the east, π/2 = noon, π = sunset; the night (π..2π) runs
+    // faster than the day because it is shorter
     float sunAngle() const;
-    // Uhrzeit für Menschen: der Tag reicht von 6 bis 20 Uhr, die Nacht von 20 bis 6 Uhr
+    // Time of day for humans: the day runs from 6 am to 8 pm, the night from 8 pm to 6 am
     float hours() const;
 };
 
-// Uhr zu einer Uhrzeit in Stunden (0..24, z. B. 22,5 = 22:30), z. B. für --time; Tages-/Nachtlänge aus base
+// Clock at a time of day in hours (0..24, e.g. 22.5 = 22:30), e.g. for --time; day/night length from base
 WorldClock  clockAtHours(float hours, float moonPhase, const WorldClock& base = {});
 std::string clockText(const WorldClock& clock);  // "14:30"
 std::string moonPhaseName(float phase);           // "Vollmond", "zunehmend", ...
-float       moonIllumination(float phase);         // beleuchteter Anteil der Scheibe, 0 (Neumond) .. 1 (Vollmond)
+float       moonIllumination(float phase);         // lit share of the disc, 0 (new moon) .. 1 (full moon)
 
-// Wetter: Bewölkung 0 (klar) .. 1 (bedeckt) zur Serverzeit in s (für alle Spieler gleich, ohne Netzwerk). Wechselt
-// in Phasen von etwa einer Viertelstunde zwischen klar, locker und dicht bewölkt. weather = WorldSettings::weather
-// verschiebt das: meist sonnig = selten mehr als locker, meist trüb/stürmisch = oft dicht.
+// Weather: cloud cover 0 (clear) .. 1 (overcast) at server time in s (the same for all players, without network).
+// Changes in phases of about a quarter of an hour between clear, scattered and dense clouds. weather =
+// WorldSettings::weather shifts that: mostly sunny = rarely more than scattered, mostly overcast/stormy = often dense.
 float       weatherClouds(double serverSeconds, uint32_t seed, int weather = 0);
-// Bewölkung, die gerade gilt: die feste aus der Debug-Leiste oder das Wetter
+// Cloud cover that currently applies: the fixed one from the debug panel or the weather
 inline float cloudCover(const WorldClock& clock, double serverSeconds, uint32_t seed) {
     return clock.clouds >= 0.0f ? clock.clouds : weatherClouds(serverSeconds, seed, clock.weather);
 }
-// Schleierwolken (hoch, dünn) 0 (keine) .. 1 (viele), unabhängig von der Bewölkung: wechseln in Phasen von etwa
-// 20 min, etwa ein Drittel der Zeit ist der Himmel dort oben frei
+// Cirrus clouds (high, thin) 0 (none) .. 1 (many), independent of the cloud cover: change in phases of about 20 min,
+// about a third of the time the sky is clear up there
 float       weatherCirrus(double serverSeconds, uint32_t seed, int weather = 0);
 inline float cirrusAmount(const WorldClock& clock, double serverSeconds, uint32_t seed) {
     return clock.cirrus >= 0.0f ? clock.cirrus : weatherCirrus(serverSeconds, seed, clock.weather);

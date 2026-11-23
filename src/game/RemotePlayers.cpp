@@ -13,8 +13,8 @@
 #include "models/PlayerModel.h"
 
 namespace {
-constexpr double kInterpolationDelay = 0.1 * kTickRate; // 100 ms in Ticks
-constexpr size_t kMaxSamples = 40;                       // ~1,3 s bei 30 Hz
+constexpr double kInterpolationDelay = 0.1 * kTickRate; // 100 ms in ticks
+constexpr size_t kMaxSamples = 40;                       // ~1.3 s at 30 Hz
 
 float lerpAngle(float a, float b, float t) { return a + std::remainder(b - a, 2.0f * kPi) * t; }
 
@@ -46,10 +46,10 @@ void RemotePlayers::clear() {
 }
 
 void RemotePlayers::onSnapshot(const SnapshotMsg& snapshot) {
-    if (timeSynced_ && snapshot.serverTick - latestTick_ >= 0x80000000u) return; // veraltet/vertauscht
+    if (timeSynced_ && snapshot.serverTick - latestTick_ >= 0x80000000u) return; // outdated/swapped
     latestTick_ = snapshot.serverTick;
 
-    // Serverzeit nachführen: große Abweichung -> springen, sonst sanft angleichen
+    // Follow the server time: large deviation -> jump, otherwise adjust gently
     double diff = (double)snapshot.serverTick - serverTime_;
     if (!timeSynced_ || std::abs(diff) > kTickRate) serverTime_ = snapshot.serverTick;
     else serverTime_ += diff * 0.1;
@@ -60,14 +60,14 @@ void RemotePlayers::onSnapshot(const SnapshotMsg& snapshot) {
         if (p.id == localId_) continue;
         present.insert(p.id);
         Remote& r = remotes_[p.id];
-        if (r.valid && p.lives != r.lives) r.samples.clear(); // wiederbelebt: nicht quer über die Karte gleiten
+        if (r.valid && p.lives != r.lives) r.samples.clear(); // revived: do not glide across the map
         r.samples.push_back({snapshot.serverTick, p.state});
         if (r.samples.size() > kMaxSamples) r.samples.pop_front();
         if (!r.valid) {
             r.current = p.state;
             r.valid = true;
         } else if (p.chops != r.chops) {
-            // Hieb im Tempo der Ausrüstung abspielen, so wie der Spieler selbst ihn sieht
+            // Play the blow at the speed of the equipment, the way the player sees it themselves
             const PlayerInfo* info = findInfo(roster_, p.id);
             const float seconds = info ? swingSeconds(info->equipment) : kChopInterval;
             r.animation.startChop(kChopInterval / seconds);
@@ -77,7 +77,7 @@ void RemotePlayers::onSnapshot(const SnapshotMsg& snapshot) {
         r.lives = p.lives;
         r.health = p.health;
     }
-    // Wer im Snapshot fehlt, ist nicht mehr da
+    // Whoever is missing in the snapshot is no longer here
     std::erase_if(remotes_, [&](const auto& entry) { return !present.contains(entry.first); });
 }
 
@@ -121,7 +121,7 @@ void RemotePlayers::update(float frameTime) {
         r.flash = std::max(0.0f, r.flash - frameTime);
         if (r.samples.empty()) continue;
 
-        // Die zwei Samples um renderTick suchen; außerhalb davon am Rand festhalten
+        // Find the two samples around renderTick; hold at the edge outside of them
         const Sample* a = &r.samples.front();
         const Sample* b = a;
         for (const Sample& s : r.samples) {
@@ -163,7 +163,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
         const bool torch = info && givesLight(info->equipment[kSlotTool]);
         const size_t first = mesh.vertices.size();
         const uint8_t figure = figureOf(r.current.figure, info ? info->race : Race::Human);
-        if (toon && figure == kFigureSprout) { // Seitenansicht: der Sprößling (wie die eigene Figur)
+        if (toon && figure == kFigureSprout) { // side view: the sprout (like the own figure)
             appendSproutFigure(*toon, r.current.feet, r.current.yaw, r.animation);
             continue;
         }
@@ -175,8 +175,8 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
             .shirtColor = s.color,
             .look = info ? info->color : s.id,
             .equipment = info ? info->equipment : EquipmentIds{},
-            .race = toon ? (Race)figure : info ? info->race : Race::Human, // Seitenansicht: die gewählte Figur
-            .lying = r.current.lying, // im Bett (Richtung des Betts steht dann in yaw)
+            .race = toon ? (Race)figure : info ? info->race : Race::Human, // side view: the chosen figure
+            .lying = r.current.lying, // in bed (the direction of the bed is then in yaw)
         }, torch ? &flame : nullptr);
         if (r.flash > 0) modelkit::flashVertices(mesh, first);
         if (torch && torches) torches->push_back({flame, torchSeed(s.id)});

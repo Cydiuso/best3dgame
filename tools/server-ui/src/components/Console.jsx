@@ -1,12 +1,12 @@
-// Konsole des Servers: Ausgabe live, Befehle wie in der Konsole von best3dgame_server (status, save, kick, help,
-// neustart).
+// Console of the server: output live, commands as in the console of best3dgame_server (status, save, kick, help,
+// restart).
 
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { sendCommand } from '../api.js';
 
-// neustart: nur in Verteidigungswelten (Partie von vorn), sonst meldet der Server einen unbekannten Befehl
-const kQuickCommands = ['status', 'save', 'help', 'neustart'];
+// restart: only in defense worlds (match from the start), otherwise the server reports an unknown command
+const kQuickCommands = ['status', 'save', 'help', 'restart'];
 
 function lineClass(line) {
     if (line.source === 'ui') return 'ui';
@@ -19,10 +19,10 @@ function lineClass(line) {
 export default function Console({ log, running }) {
     const [input, setInput] = useState('');
     const [history, setHistory] = useState([]);
-    const [historyIndex, setHistoryIndex] = useState(-1); // -1 = neue Eingabe
+    const [historyIndex, setHistoryIndex] = useState(-1); // -1 = new input
     const [error, setError] = useState('');
     const outputRef = useRef(null);
-    const stickToBottom = useRef(true); // nur mitscrollen, wenn man nicht gerade weiter oben liest
+    const stickToBottom = useRef(true); // only scroll along when one is not reading further up
 
     useLayoutEffect(() => {
         const el = outputRef.current;

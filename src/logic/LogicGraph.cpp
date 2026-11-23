@@ -24,8 +24,8 @@ std::vector<PinDef> LogicGraph::inputs(const LogicNode& node) const {
     if (!def) return {};
     const LogicVariable* var = variable(node.param);
     const PinType type = var ? var->type : PinType::Number;
-    if (def->kind == NodeKind::SetVariable) return {{"Wert", type}};
-    if (def->kind == NodeKind::ChangeVariable) return {{"Um", PinType::Number, 1}};
+    if (def->kind == NodeKind::SetVariable) return {{"value", "Wert", type}};
+    if (def->kind == NodeKind::ChangeVariable) return {{"by", "Um", PinType::Number, 1}};
     return def->in;
 }
 
@@ -34,7 +34,7 @@ std::vector<PinDef> LogicGraph::outputs(const LogicNode& node) const {
     if (!def) return {};
     if (def->kind == NodeKind::GetVariable) {
         const LogicVariable* var = variable(node.param);
-        return {{"Wert", var ? var->type : PinType::Number}};
+        return {{"value", "Wert", var ? var->type : PinType::Number}};
     }
     return def->out;
 }
@@ -67,14 +67,14 @@ std::string LogicGraph::connect(const LogicLink& link) {
     if (link.exec) {
         if (link.fromPin >= nodeExecOutputs(fromDef->kind).size() || !nodeHasExecIn(toDef->kind))
             return "Hier gibt es keinen Ablauf-Anschluss";
-        disconnectOutput(link.from, link.fromPin, true); // ein Ablauf-Ausgang führt an genau eine Stelle
+        disconnectOutput(link.from, link.fromPin, true); // an exec output leads to exactly one place
     } else {
         const std::vector<PinDef> out = outputs(*from), in = inputs(*to);
         if (link.fromPin >= out.size() || link.toPin >= in.size()) return "Anschluss fehlt";
         if (nodeInputsFixed(toDef->kind)) return "Dieser Wert wird fest im Knoten eingetragen";
         if (out[link.fromPin].type != in[link.toPin].type)
             return std::format("{} passt nicht an {}", pinTypeName(out[link.fromPin].type), pinTypeName(in[link.toPin].type));
-        disconnectInput(link.to, link.toPin, false); // ein Eingang hat genau eine Quelle
+        disconnectInput(link.to, link.toPin, false); // an input has exactly one source
     }
     links.push_back(link);
     return {};
@@ -95,7 +95,7 @@ const LogicLink* LogicGraph::inputLink(uint32_t node, uint8_t pin) const {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Datei
+// File
 // ---------------------------------------------------------------------------------------------------------------------
 std::vector<std::string> splitLine(std::string_view line) {
     std::vector<std::string> words;
@@ -111,7 +111,7 @@ std::vector<std::string> splitLine(std::string_view line) {
                 if (line[i] == '\\' && i + 1 < line.size()) ++i;
                 word += line[i];
             }
-            ++i; // schließendes Anführungszeichen
+            ++i; // closing quote
         } else {
             for (; i < line.size() && line[i] != ' ' && line[i] != '\t' && line[i] != '\r'; ++i) word += line[i];
         }
@@ -142,7 +142,7 @@ std::string colorText(double value) {
 }
 
 bool parseNumberText(std::string_view text, double& value) {
-    if (text.starts_with('#')) { // Farbe: sechs Hex-Ziffern
+    if (text.starts_with('#')) { // color: six hex digits
         if (text.size() != 7) return false;
         uint32_t rgb = 0;
         for (char c : text.substr(1)) {
@@ -154,8 +154,8 @@ bool parseNumberText(std::string_view text, double& value) {
         return true;
     }
     std::string normalized(text);
-    std::replace(normalized.begin(), normalized.end(), ',', '.'); // Komma wie Punkt
-    // strtod statt from_chars: das gibt es für Kommazahlen nicht in jeder Standardbibliothek (wie ServerChat.cpp)
+    std::replace(normalized.begin(), normalized.end(), ',', '.'); // comma like a dot
+    // strtod instead of from_chars: not every standard library has it for floating-point numbers (like ServerChat.cpp)
     char* end = nullptr;
     const double parsed = std::strtod(normalized.c_str(), &end);
     if (normalized.empty() || end != normalized.c_str() + normalized.size() || !std::isfinite(parsed)) return false;
@@ -165,37 +165,37 @@ bool parseNumberText(std::string_view text, double& value) {
 
 namespace {
 const char* showName(LogicVariable::Show show) {
-    return show == LogicVariable::Show::Round ? "runde" : show == LogicVariable::Show::Rounds ? "runden" : "";
+    return show == LogicVariable::Show::Round ? "round" : show == LogicVariable::Show::Rounds ? "rounds" : "";
 }
 
-// Index des Anschlusses mit diesem Namen, -1 = keiner
-int pinIndex(const std::vector<PinDef>& pins, std::string_view name) {
+// Index of the pin with this key, -1 = none
+int pinIndex(const std::vector<PinDef>& pins, std::string_view key) {
     for (size_t i = 0; i < pins.size(); ++i)
-        if (name == pins[i].name) return (int)i;
+        if (key == pins[i].key) return (int)i;
     return -1;
 }
 } // namespace
 
 void LogicGraph::appendText(std::string& out) const {
     for (const LogicVariable& v : variables) {
-        out += std::format("variable {} {} {}", quoteText(v.name), v.type == PinType::Bool ? "wahrheit" : "zahl",
+        out += std::format("variable {} {} {}", quoteText(v.name), v.type == PinType::Bool ? "bool" : "number",
                            numberText(v.value));
-        if (v.saved) out += " gespeichert";
-        if (v.show != LogicVariable::Show::None) out += std::format(" anzeige={}", showName(v.show));
+        if (v.saved) out += " saved";
+        if (v.show != LogicVariable::Show::None) out += std::format(" show={}", showName(v.show));
         out += "\n";
     }
     for (const LogicNode& n : nodes) {
-        out += std::format("knoten {} {} {} {}", n.id, n.type, numberText(std::round(n.x)), numberText(std::round(n.y)));
+        out += std::format("node {} {} {} {}", n.id, n.type, numberText(std::round(n.x)), numberText(std::round(n.y)));
         if (!n.param.empty()) out += " " + quoteText(n.param);
         out += "\n";
         const std::vector<PinDef> pins = inputs(n);
         for (size_t i = 0; i < pins.size() && i < n.values.size(); ++i) {
-            if (inputLink(n.id, (uint8_t)i)) continue; // verbunden: der feste Wert zählt nicht
+            if (inputLink(n.id, (uint8_t)i)) continue; // connected: the fixed value does not count
             const PinValue& v = n.values[i];
             if (pinIsNamed(pins[i].type)) {
-                if (v.text != pins[i].text) out += std::format("wert {} {} {}\n", n.id, quoteText(pins[i].name), quoteText(v.text));
+                if (v.text != pins[i].text) out += std::format("value {} {} {}\n", n.id, quoteText(pins[i].key), quoteText(v.text));
             } else if (v.number != pins[i].value) {
-                out += std::format("wert {} {} {}\n", n.id, quoteText(pins[i].name), numberText(v.number));
+                out += std::format("value {} {} {}\n", n.id, quoteText(pins[i].key), numberText(v.number));
             }
         }
     }
@@ -204,12 +204,13 @@ void LogicGraph::appendText(std::string& out) const {
         const NodeDef* def = from ? findNodeDef(from->type) : nullptr;
         if (!def || !to) continue;
         if (l.exec) {
-            const auto outs = nodeExecOutputs(def->kind);
-            if (l.fromPin < outs.size()) out += std::format("ablauf {} {} {}\n", l.from, quoteText(outs[l.fromPin]), l.to);
+            const auto outs = nodeExecOutputKeys(def->kind);
+            if (l.fromPin < outs.size()) out += std::format("flow {} {} {}\n", l.from, quoteText(outs[l.fromPin]), l.to);
         } else {
             const std::vector<PinDef> outs = outputs(*from), ins = inputs(*to);
             if (l.fromPin < outs.size() && l.toPin < ins.size())
-                out += std::format("daten {} {} {} {}\n", l.from, quoteText(outs[l.fromPin].name), l.to, quoteText(ins[l.toPin].name));
+                out += std::format("data {} {} {} {}\n", l.from, quoteText(outs[l.fromPin].key), l.to,
+                                  quoteText(ins[l.toPin].key));
         }
     }
 }
@@ -218,55 +219,55 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
     auto number = [&](size_t i, double& value) { return i < w.size() && parseNumberText(w[i], value); };
     if (w[0] == "variable") {
         LogicVariable v;
-        if (w.size() < 4 || !number(3, v.value)) return error = "variable NAME zahl|wahrheit STARTWERT", false;
+        if (w.size() < 4 || !number(3, v.value)) return error = "variable NAME number|bool START_VALUE", false;
         v.name = w[1];
-        v.type = w[2] == "wahrheit" ? PinType::Bool : PinType::Number;
+        v.type = w[2] == "bool" ? PinType::Bool : PinType::Number;
         for (size_t i = 4; i < w.size(); ++i) {
-            if (w[i] == "gespeichert") v.saved = true;
-            else if (w[i] == "anzeige=runde") v.show = LogicVariable::Show::Round;
-            else if (w[i] == "anzeige=runden") v.show = LogicVariable::Show::Rounds;
+            if (w[i] == "saved") v.saved = true;
+            else if (w[i] == "show=round") v.show = LogicVariable::Show::Round;
+            else if (w[i] == "show=rounds") v.show = LogicVariable::Show::Rounds;
         }
         variables.push_back(std::move(v));
         return true;
     }
     double a = 0, b = 0;
-    if (w[0] == "knoten") {
+    if (w[0] == "node") {
         double x = 0, y = 0;
-        if (w.size() < 5 || !number(1, a) || !number(3, x) || !number(4, y)) return error = "knoten NR ART X Y", false;
-        if (!findNodeDef(w[2])) return error = std::format("unbekannte Knotenart \"{}\"", w[2]), false;
-        if (find((uint32_t)a)) return error = std::format("Knoten {} gibt es doppelt", a), false;
+        if (w.size() < 5 || !number(1, a) || !number(3, x) || !number(4, y)) return error = "node NO KIND X Y", false;
+        if (!findNodeDef(w[2])) return error = std::format("unknown node kind \"{}\"", w[2]), false;
+        if (find((uint32_t)a)) return error = std::format("node {} exists twice", a), false;
         const uint32_t id = add(w[2], (float)x, (float)y, w.size() > 5 ? w[5] : std::string());
         nodes.back().id = (uint32_t)a;
         (void)id;
         return true;
     }
-    if (w[0] == "wert") {
+    if (w[0] == "value") {
         LogicNode* node = w.size() >= 4 && number(1, a) ? find((uint32_t)a) : nullptr;
-        if (!node) return error = "wert NR ANSCHLUSS WERT: Knoten fehlt", false;
+        if (!node) return error = "value NO PIN VALUE: node missing", false;
         const std::vector<PinDef> pins = inputs(*node);
         const int pin = pinIndex(pins, w[2]);
-        if (pin < 0) return error = std::format("Knoten {} hat keinen Eingang \"{}\"", a, w[2]), false;
+        if (pin < 0) return error = std::format("node {} has no input \"{}\"", a, w[2]), false;
         node->values.resize(pins.size());
         if (pinIsNamed(pins[(size_t)pin].type)) node->values[(size_t)pin].text = w[3];
-        else if (!number(3, node->values[(size_t)pin].number)) return error = "wert: keine Zahl", false;
+        else if (!number(3, node->values[(size_t)pin].number)) return error = "value: not a number", false;
         return true;
     }
-    if (w[0] == "ablauf" || w[0] == "daten") {
-        const bool exec = w[0] == "ablauf";
+    if (w[0] == "flow" || w[0] == "data") {
+        const bool exec = w[0] == "flow";
         const size_t toAt = 3;
         const LogicNode* from = w.size() >= (exec ? 4u : 5u) && number(1, a) ? find((uint32_t)a) : nullptr;
         const LogicNode* to = from && number(toAt, b) ? find((uint32_t)b) : nullptr;
-        if (!from || !to) return error = std::format("{}: Knoten fehlt", w[0]), false;
+        if (!from || !to) return error = std::format("{}: node missing", w[0]), false;
         LogicLink link{.from = from->id, .to = to->id, .exec = exec};
         if (exec) {
-            const auto outs = nodeExecOutputs(findNodeDef(from->type)->kind);
-            const auto it = std::find_if(outs.begin(), outs.end(), [&](const char* name) { return w[2] == name; });
-            if (it == outs.end()) return error = std::format("Knoten {} hat keinen Ablauf-Ausgang \"{}\"", a, w[2]), false;
+            const auto outs = nodeExecOutputKeys(findNodeDef(from->type)->kind);
+            const auto it = std::find_if(outs.begin(), outs.end(), [&](const char* key) { return w[2] == key; });
+            if (it == outs.end()) return error = std::format("node {} has no flow output \"{}\"", a, w[2]), false;
             link.fromPin = (uint8_t)(it - outs.begin());
         } else {
             const int out = pinIndex(outputs(*from), w[2]), in = pinIndex(inputs(*to), w[4]);
-            if (out < 0) return error = std::format("Knoten {} hat keinen Ausgang \"{}\"", a, w[2]), false;
-            if (in < 0) return error = std::format("Knoten {} hat keinen Eingang \"{}\"", b, w[4]), false;
+            if (out < 0) return error = std::format("node {} has no output \"{}\"", a, w[2]), false;
+            if (in < 0) return error = std::format("node {} has no input \"{}\"", b, w[4]), false;
             link.fromPin = (uint8_t)out;
             link.toPin = (uint8_t)in;
         }
@@ -274,5 +275,5 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
             return error = std::format("{} {} -> {}: {}", w[0], a, b, problem), false;
         return true;
     }
-    return error = std::format("unbekannte Zeile \"{}\"", w[0]), false;
+    return error = std::format("unknown line \"{}\"", w[0]), false;
 }

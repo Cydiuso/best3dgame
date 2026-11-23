@@ -6,48 +6,48 @@
 
 #include "math/Math.h"
 
-// Ein fertiger Klang: Mono, 48 kHz (AudioDevice::kSampleRate), Werte etwa -1..1
+// A finished sound: mono, 48 kHz (AudioDevice::kSampleRate), values about -1..1
 struct SoundBuffer {
     std::vector<float> samples;
 };
 
-// Mischt alle gerade klingenden Stimmen zu Stereo.
-// Das Spiel ruft play()/setGain()/... aus dem Spiel-Thread, render() läuft im Audio-Thread. Aufträge landen
-// in einer Warteschlange unter einem Mutex, den render() nur kurz zum Abholen hält – gemischt wird ohne Sperre.
+// Mixes all currently playing voices to stereo.
+// The game calls play()/setGain()/... from the game thread, render() runs in the audio thread. Requests go into a queue
+// under a mutex that render() holds only briefly to collect them – mixing happens without a lock.
 //
-// Räumlicher Klang (positional): leiser mit der Entfernung (ab minDistance halbiert sich die Lautstärke bei
-// doppeltem Abstand, bis maxDistance auf 0), links/rechts nach der Richtung zum Hörer, in der Ferne etwas
-// dumpfer (Tiefpass). Lautstärken werden weich nachgeführt, damit nichts knackt.
+// Positional sound: quieter with distance (from minDistance on the volume halves with every doubling of the distance,
+// down to 0 at maxDistance), left/right by the direction to the listener, somewhat duller in the distance (low-pass).
+// Gains are followed smoothly so nothing clicks.
 //
-// Leistung: pro Stimme und Frame eine lineare Interpolation und ein Tiefpass; 48 Stimmen kosten im Audio-Thread
-// deutlich unter 1 % einer CPU.
+// Performance: per voice and frame one linear interpolation and one low-pass; 48 voices cost well under 1 % of a CPU in
+// the audio thread.
 class Mixer {
 public:
-    using VoiceId = uint32_t; // 0 = keine Stimme
+    using VoiceId = uint32_t; // 0 = no voice
     static constexpr int kMaxVoices = 48;
 
     struct Play {
         float gain = 1.0f;
-        float pitch = 1.0f;        // 2 = eine Oktave höher und doppelt so schnell
-        bool  loop = false;        // läuft bis stop()
-        bool  positional = false;  // sonst mittig, ohne Entfernung (z. B. Oberfläche, eigene Schritte)
-        Vec3  position;            // Weltkoordinaten (m)
-        float minDistance = 2.0f;  // m, bis hierhin volle Lautstärke
-        float maxDistance = 45.0f; // m, ab hier unhörbar
+        float pitch = 1.0f;        // 2 = one octave higher and twice as fast
+        bool  loop = false;        // plays until stop()
+        bool  positional = false;  // otherwise centered, without distance (e.g. UI, own footsteps)
+        Vec3  position;            // world coordinates (m)
+        float minDistance = 2.0f;  // m, full volume up to here
+        float maxDistance = 45.0f; // m, inaudible from here on
     };
 
     Mixer();
 
-    // sound muss so lange leben wie der Mixer (die Klänge liegen in der SoundBank)
+    // sound must live as long as the mixer (the sounds live in the SoundBank)
     VoiceId play(const SoundBuffer* sound, const Play& params);
     void    setGain(VoiceId voice, float gain);
     void    setPosition(VoiceId voice, const Vec3& position);
-    void    stop(VoiceId voice); // blendet kurz aus
-    // Hörer = Kamera; yaw wie Camera::yaw (Bogenmaß, 0 = Blick nach -Z)
+    void    stop(VoiceId voice); // fades out briefly
+    // Listener = camera; yaw as Camera::yaw (radians, 0 = looking along -Z)
     void    setListener(const Vec3& position, float yaw);
     void    setMasterVolume(float volume); // 0..1
 
-    // Audio-Thread: frames Stereo-Frames nach out (verschränkt)
+    // Audio thread: frames stereo frames into out (interleaved)
     void render(float* out, int frames);
 
 private:
@@ -60,25 +60,25 @@ private:
         float              value = 0;
     };
     struct Voice {
-        VoiceId            id = 0; // 0 = frei
+        VoiceId            id = 0; // 0 = free
         const SoundBuffer* sound = nullptr;
         Play               params;
-        double             cursor = 0;     // Position im Klang (Samples, mit Bruchteil wegen pitch)
-        float              gainL = 0, gainR = 0; // aktuelle (weich nachgeführte) Lautstärken
+        double             cursor = 0;     // position in the sound (samples, fractional because of pitch)
+        float              gainL = 0, gainR = 0; // current (smoothly followed) gains
         float              lowpassState = 0;
         bool               stopping = false;
-        bool               fresh = true;   // erster Block: Lautstärke sofort setzen statt einblenden
+        bool               fresh = true;   // first block: set the gain immediately instead of fading in
     };
 
     void apply(const Command& c);
     void targetGains(const Voice& v, float& left, float& right, float& lowpass) const;
 
     std::mutex           mutex_;
-    std::vector<Command> pending_;   // Spiel-Thread schreibt (unter mutex_)
-    std::vector<Command> taken_;     // Audio-Thread arbeitet ab (Kapazität bleibt, kein Anlegen pro Block)
+    std::vector<Command> pending_;   // written by the game thread (under mutex_)
+    std::vector<Command> taken_;     // processed by the audio thread (capacity stays, no allocation per block)
     VoiceId              nextId_ = 1;
 
-    // nur im Audio-Thread
+    // audio thread only
     Voice                voices_[kMaxVoices];
     Vec3                 listener_;
     float                listenerYaw_ = 0;

@@ -4,7 +4,7 @@
 
 #include "math/Math.h"
 
-// Ebenen des Sichtkegels aus viewProj (Vulkan-Clipspace: -w..w in x/y, 0..w in z); Normalen zeigen nach innen
+// Planes of the view frustum from viewProj (Vulkan clip space: -w..w in x/y, 0..w in z); normals point inwards
 struct Frustum {
     float planes[6][4];
 
@@ -37,7 +37,7 @@ struct Frustum {
         return true;
     }
 
-    // Achsenparalleler Quader lo..hi: unsichtbar, wenn seine am weitesten "innen" liegende Ecke hinter einer Ebene ist
+    // Axis-aligned box lo..hi: invisible if its corner lying farthest "inside" is behind a plane
     bool boxVisible(const Vec3& lo, const Vec3& hi) const {
         for (const auto& p : planes) {
             const float x = p[0] >= 0 ? hi.x : lo.x, y = p[1] >= 0 ? hi.y : lo.y, z = p[2] >= 0 ? hi.z : lo.z;

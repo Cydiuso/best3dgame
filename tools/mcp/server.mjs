@@ -1,17 +1,17 @@
 #!/usr/bin/env node
-// MCP-Server für best3dgame: die KI im Spiel-Chat.
+// MCP server for best3dgame: the AI in the game chat.
 //
-// Spieler schreiben im Chat "/ki TEXT" (z. B. "/ki spawn einen Gegner vor mir"). Der Spielserver des Hosts sammelt
-// diese Wünsche; Claude Code (oder ein anderer MCP-Client) holt sie über dieses Programm ab, versteht sie und führt sie
-// mit den Werkzeugen unten aus. Antworten erscheinen im Chat für alle. Kosten entstehen keine zusätzlich: es arbeitet die
-// Claude-Code-Sitzung des Hosts.
+// Players write "/ki TEXT" in the chat (e.g. "/ki spawn einen Gegner vor mir"). The host's game server collects these
+// requests; Claude Code (or another MCP client) fetches them via this program, understands them and carries them out
+// with the tools below. Answers appear in the chat for everyone. There are no extra costs: the host's Claude Code
+// session does the work.
 //
-// Verbindung zum Spielserver: UDP auf 127.0.0.1, derselbe Port wie das Spiel (8172..8191, wird gesucht; fest mit
-// B3D_PORT=8172). Pakete "B3DKI <Nr> <Befehl> <Argumente>", Antwort "B3DKI <Nr> <JSON>" – der Server nimmt sie nur von
-// diesem Rechner an (src/server/ServerChat.cpp).
+// Connection to the game server: UDP on 127.0.0.1, the same port as the game (8172..8191, searched; fixed with
+// B3D_PORT=8172). Packets "B3DAI <no> <command> <arguments>", answer "B3DAI <no> <JSON>" – the server only accepts them
+// from this machine (src/server/ServerChat.cpp).
 //
-// Start: in Claude Code über .mcp.json im Projektordner (oder: claude mcp add best3dgame -- node tools/mcp/server.mjs),
-// dann /spiel-ki. Ohne Pakete, Node 18 oder neuer.
+// Start: in Claude Code via .mcp.json in the project folder (or: claude mcp add best3dgame -- node tools/mcp/server.mjs),
+// then /game-ai. No packages, Node 18 or newer.
 
 import dgram from 'node:dgram';
 import readline from 'node:readline';
@@ -20,16 +20,16 @@ const kPorts = process.env.B3D_PORT ? [Number(process.env.B3D_PORT)] : Array.fro
 const kReplyTimeoutMs = 1500;
 
 // ---------------------------------------------------------------------------
-// Spielserver (UDP)
+// Game server (UDP)
 // ---------------------------------------------------------------------------
 const socket = dgram.createSocket('udp4');
-const waiting = new Map(); // Anfrage-Nr -> {resolve, timer}
+const waiting = new Map(); // request no -> {resolve, timer}
 let nextRequest = 1;
-let serverPort = null; // gefundener Port
+let serverPort = null; // port that was found
 
 socket.on('message', (data) => {
     const text = data.toString('utf8');
-    const match = /^B3DKI (\d+) ([\s\S]*)$/.exec(text);
+    const match = /^B3DAI (\d+) ([\s\S]*)$/.exec(text);
     if (!match) return;
     const entry = waiting.get(Number(match[1]));
     if (!entry) return;
@@ -38,7 +38,7 @@ socket.on('message', (data) => {
     try {
         entry.resolve(JSON.parse(match[2]));
     } catch {
-        entry.resolve({ ok: false, fehler: 'Unverständliche Antwort des Spielservers.' });
+        entry.resolve({ ok: false, error: 'Unreadable answer of the game server.' });
     }
 });
 socket.bind(0, '127.0.0.1');
@@ -51,12 +51,12 @@ function request(port, command, args = '') {
             resolve(null);
         }, kReplyTimeoutMs);
         waiting.set(id, { resolve, timer });
-        const packet = Buffer.from(`B3DKI ${id} ${command}${args ? ' ' + args : ''}`, 'utf8');
+        const packet = Buffer.from(`B3DAI ${id} ${command}${args ? ' ' + args : ''}`, 'utf8');
         socket.send(packet, port, '127.0.0.1');
     });
 }
 
-// Spielserver auf diesem Rechner suchen (der zuerst antwortende Port wird gemerkt)
+// Search the game server on this machine (the port that answers first is remembered)
 async function findServer() {
     const replies = await Promise.all(kPorts.map(async (port) => ({ port, reply: await request(port, 'ping') })));
     const found = replies.find((r) => r.reply?.ok);
@@ -66,148 +66,148 @@ async function findServer() {
 
 async function command(cmd, args = '') {
     if (serverPort === null && !(await findServer()))
-        return { ok: false, fehler: 'Kein Spielserver auf diesem Rechner gefunden (Ports 8172-8191). Läuft das Spiel als Host bzw. best3dgame_server?' };
+        return { ok: false, error: 'No game server found on this machine (ports 8172-8191). Is the game hosting or best3dgame_server running?' };
     let reply = await request(serverPort, cmd, args);
-    if (reply === null && (await findServer())) reply = await request(serverPort, cmd, args); // neu gestartet?
-    return reply ?? { ok: false, fehler: 'Der Spielserver antwortet nicht mehr.' };
+    if (reply === null && (await findServer())) reply = await request(serverPort, cmd, args); // restarted?
+    return reply ?? { ok: false, error: 'The game server does not answer anymore.' };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const oneLine = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
 
 // ---------------------------------------------------------------------------
-// Werkzeuge
+// Tools
 // ---------------------------------------------------------------------------
-const playerIdSchema = { type: 'integer', description: 'spieler_id aus der Nachricht bzw. aus spielzustand' };
+const playerIdSchema = { type: 'integer', description: 'player_id from the message or from game_state' };
 
 const tools = [
     {
-        name: 'warte_auf_ki_nachricht',
+        name: 'wait_for_ai_message',
         description:
-            'Wartet auf neue Chat-Wünsche an die KI ("/ki TEXT" im Spiel) und liefert sie mit Spieler, spieler_id und ' +
-            'Position (x, z in m, blick_grad: 0 = Norden/-z, 90 = Osten/+x). Solange du daran arbeitest, sehen alle ' +
-            'Spieler "KI überlegt ...". Danach immer mit chat_antworten antworten und wieder dieses Werkzeug aufrufen.',
+            'Waits for new chat requests to the AI ("/ki TEXT" in the game) and returns them with player, player_id and ' +
+            'position (x, z in m, yaw_deg: 0 = north/-z, 90 = east/+x). While you work on them, all players see ' +
+            '"KI überlegt ..." (AI is thinking). Afterwards always answer with chat_reply and call this tool again.',
         inputSchema: {
             type: 'object',
-            properties: { timeout_sekunden: { type: 'integer', description: 'höchstens so lange warten (Standard 240)' } },
+            properties: { timeout_seconds: { type: 'integer', description: 'wait at most this long (default 240)' } },
         },
-        run: async ({ timeout_sekunden = 240 }) => {
-            const until = Date.now() + Math.min(Math.max(timeout_sekunden, 1), 3600) * 1000;
+        run: async ({ timeout_seconds = 240 }) => {
+            const until = Date.now() + Math.min(Math.max(timeout_seconds, 1), 3600) * 1000;
             for (;;) {
                 const reply = await command('poll');
                 if (!reply.ok) return reply;
-                if (reply.nachrichten.length > 0) return reply;
-                if (Date.now() >= until) return { ok: true, nachrichten: [], hinweis: 'Noch nichts – einfach erneut aufrufen.' };
+                if (reply.messages.length > 0) return reply;
+                if (Date.now() >= until) return { ok: true, messages: [], note: 'Nothing yet – simply call again.' };
                 await sleep(700);
             }
         },
     },
     {
-        name: 'chat_antworten',
+        name: 'chat_reply',
         description:
-            'Schreibt eine Antwort der KI in den Spiel-Chat (alle sehen sie). Kurz und auf Deutsch, nur Zeichen aus ' +
-            'Latin-1 (keine Emojis). fertig=false lässt "KI überlegt ..." stehen (Zwischenstand).',
+            'Writes an answer of the AI into the game chat (everyone sees it). Short and in the language of the player, ' +
+            'only Latin-1 characters (no emojis). done=false keeps "KI überlegt ..." showing (intermediate state).',
         inputSchema: {
             type: 'object',
-            properties: { text: { type: 'string' }, fertig: { type: 'boolean', description: 'Standard true' } },
+            properties: { text: { type: 'string' }, done: { type: 'boolean', description: 'default true' } },
             required: ['text'],
         },
-        run: ({ text, fertig = true }) => command(fertig ? 'say' : 'sayon', oneLine(text)),
+        run: ({ text, done = true }) => command(done ? 'say' : 'sayon', oneLine(text)),
     },
     {
-        name: 'spielzustand',
-        description: 'Spielmodus, Uhrzeit, alle Spieler mit Position und Leben; im Verteidigungsmodus Phase, Runde, Nexus und Zahl der Gegner.',
+        name: 'game_state',
+        description: 'Game mode, time of day, all players with position and health; in defense mode phase, round, nexus and number of enemies.',
         inputSchema: { type: 'object', properties: {} },
         run: () => command('state'),
     },
     {
-        name: 'gegner_spawnen',
+        name: 'spawn_enemies',
         description:
-            'Nur Spielmodus Verteidigung: Waldwesen vor einem Spieler erscheinen lassen (in Blickrichtung, nebeneinander). ' +
-            'Sie greifen sofort an, auch in der Vorbereitung.',
+            'Defense game mode only: let forest creatures appear in front of a player (in the view direction, side by ' +
+            'side). They attack right away, also during the preparation.',
         inputSchema: {
             type: 'object',
             properties: {
-                spieler_id: playerIdSchema,
-                anzahl: { type: 'integer', description: '1..30, Standard 1' },
-                abstand: { type: 'number', description: 'm vor dem Spieler, 2..60, Standard 6' },
+                player_id: playerIdSchema,
+                count: { type: 'integer', description: '1..30, default 1' },
+                distance: { type: 'number', description: 'm in front of the player, 2..60, default 6' },
             },
-            required: ['spieler_id'],
+            required: ['player_id'],
         },
-        run: ({ spieler_id, anzahl = 1, abstand = 6 }) => command('spawn', `${anzahl} ${spieler_id} ${abstand}`),
+        run: ({ player_id, count = 1, distance = 6 }) => command('spawn', `${count} ${player_id} ${distance}`),
     },
     {
-        name: 'alle_gegner_toeten',
-        description: 'Besiegt alle Gegner: Waldwesen (Verteidigung) bzw. den computergesteuerten Gegner (freies Spiel).',
+        name: 'kill_all_enemies',
+        description: 'Defeats all enemies: forest creatures (defense) or the computer-controlled enemy (free play).',
         inputSchema: { type: 'object', properties: {} },
         run: () => command('killall'),
     },
     {
-        name: 'level_neu_starten',
+        name: 'restart_level',
         description:
-            'Verteidigung: Partie von vorn (Runde 1, Nexus, Bauten und Betten zurückgesetzt). Freies Spiel: alle Spieler ' +
-            'mit vollem Leben zurück in ihr Lager.',
+            'Defense: match from the start (round 1, nexus, buildings and beds reset). Free play: all players back to ' +
+            'their camp with full health.',
         inputSchema: { type: 'object', properties: {} },
         run: () => command('restart'),
     },
     {
-        name: 'naechste_phase',
-        description: 'Nur Verteidigung: in der Vorbereitung den Angriff sofort starten, im Angriff die Runde beenden.',
+        name: 'next_phase',
+        description: 'Defense only: start the attack right away during the preparation, end the round during the attack.',
         inputSchema: { type: 'object', properties: {} },
         run: () => command('phase'),
     },
     {
-        name: 'spieler_heilen',
-        description: 'Volles Leben für einen Spieler (spieler_id) oder alle (ohne spieler_id).',
-        inputSchema: { type: 'object', properties: { spieler_id: playerIdSchema } },
-        run: ({ spieler_id = -1 }) => command('heal', String(spieler_id)),
+        name: 'heal_players',
+        description: 'Full health for one player (player_id) or everyone (without player_id).',
+        inputSchema: { type: 'object', properties: { player_id: playerIdSchema } },
+        run: ({ player_id = -1 }) => command('heal', String(player_id)),
     },
     {
-        name: 'rohstoffe_geben',
-        description: 'Je 50 Holz, Stein, Eisenerz und Gold für einen Spieler (spieler_id) oder alle (ohne spieler_id).',
-        inputSchema: { type: 'object', properties: { spieler_id: playerIdSchema } },
-        run: ({ spieler_id = -1 }) => command('resources', String(spieler_id)),
+        name: 'give_resources',
+        description: '50 each of wood, stone, iron ore and gold for one player (player_id) or everyone (without player_id).',
+        inputSchema: { type: 'object', properties: { player_id: playerIdSchema } },
+        run: ({ player_id = -1 }) => command('resources', String(player_id)),
     },
     {
-        name: 'server_befehle',
+        name: 'server_commands',
         description:
-            'Alle Befehle der Server-API mit Argumenten und Beschreibung: Abfragen (player, players, monsters, defense, ' +
-            'world, time – Leben, Rohstoffe, Uhrzeit, Gegner, ...) und Aktionen (Teleport, Gegenstände geben, Wetter, ' +
-            'Wind, Mond, Speichern, ...). Für alles, wofür es oben kein eigenes Werkzeug gibt.',
+            'All commands of the server API with arguments and description: queries (player, players, monsters, ' +
+            'defense, world, time – health, resources, time of day, enemies, ...) and actions (teleport, give items, ' +
+            'weather, wind, moon, save, ...). For everything that has no own tool above.',
         inputSchema: { type: 'object', properties: {} },
         run: () => command('help'),
     },
     {
-        name: 'server_befehl',
-        description: 'Führt einen Befehl der Server-API aus (Liste: server_befehle), z. B. befehl "teleport", argumente "0 10 -40".',
+        name: 'server_command',
+        description: 'Runs a command of the server API (list: server_commands), e.g. command "teleport", args "0 10 -40".',
         inputSchema: {
             type: 'object',
             properties: {
-                befehl: { type: 'string' },
-                argumente: { type: 'string', description: 'durch Leerzeichen getrennt, wie in server_befehle' },
+                command: { type: 'string' },
+                args: { type: 'string', description: 'separated by spaces, as in server_commands' },
             },
-            required: ['befehl'],
+            required: ['command'],
         },
-        run: ({ befehl, argumente = '' }) => command(oneLine(befehl).split(' ')[0], oneLine(argumente)),
+        run: ({ command: name, args = '' }) => command(oneLine(name).split(' ')[0], oneLine(args)),
     },
     {
-        name: 'uhrzeit_setzen',
-        description: 'Stellt die Uhr der Welt für alle (Stunden 0..24, z. B. 22 = Nacht, 13 = Mittag).',
-        inputSchema: { type: 'object', properties: { stunde: { type: 'number' } }, required: ['stunde'] },
-        run: ({ stunde }) => command('time', String(stunde)),
+        name: 'set_time',
+        description: 'Sets the clock of the world for everyone (hours 0..24, e.g. 22 = night, 13 = noon).',
+        inputSchema: { type: 'object', properties: { hour: { type: 'number' } }, required: ['hour'] },
+        run: ({ hour }) => command('time', String(hour)),
     },
 ];
 
 const kInstructions =
-    'Du bist die KI im Spiel best3dgame (deutschsprachig). Spieler schreiben dir im Chat mit "/ki TEXT". ' +
-    'Arbeite in einer Schleife: warte_auf_ki_nachricht aufrufen; für jede Nachricht den Wunsch mit den Werkzeugen ' +
-    'ausführen ("vor mir" = vor dem Spieler, der geschrieben hat: seine spieler_id); dann mit chat_antworten kurz ' +
-    'antworten, was du getan hast (oder warum es nicht geht); danach wieder warte_auf_ki_nachricht. Bei Fragen ohne ' +
-    'Befehl einfach antworten. Gibt es kein eigenes Werkzeug, in server_befehle nachsehen und server_befehl benutzen. ' +
-    'Nur Werkzeuge dieses Servers benutzen.';
+    'You are the AI in the game best3dgame. Players write to you in the chat with "/ki TEXT". ' +
+    'Work in a loop: call wait_for_ai_message; for every message carry out the request with the tools ' +
+    '("vor mir"/"in front of me" = in front of the player who wrote: their player_id); then answer briefly with ' +
+    'chat_reply in the language of the message what you did (or why it is not possible); then call ' +
+    'wait_for_ai_message again. Simply answer questions without a command. If there is no own tool, look into ' +
+    'server_commands and use server_command. Only use tools of this server.';
 
 // ---------------------------------------------------------------------------
-// MCP über stdio (JSON-RPC 2.0, eine Nachricht je Zeile)
+// MCP over stdio (JSON-RPC 2.0, one message per line)
 // ---------------------------------------------------------------------------
 function reply(id, result) {
     process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n');
@@ -218,7 +218,7 @@ function replyError(id, code, message) {
 
 async function handle(message) {
     const { id, method, params } = message;
-    if (id === undefined) return; // Benachrichtigung (z. B. notifications/initialized)
+    if (id === undefined) return; // notification (e.g. notifications/initialized)
     switch (method) {
     case 'initialize':
         return reply(id, {
@@ -235,7 +235,7 @@ async function handle(message) {
         });
     case 'tools/call': {
         const tool = tools.find((t) => t.name === params?.name);
-        if (!tool) return replyError(id, -32602, `Unbekanntes Werkzeug ${params?.name}`);
+        if (!tool) return replyError(id, -32602, `Unknown tool ${params?.name}`);
         try {
             const result = await tool.run(params.arguments ?? {});
             return reply(id, {
@@ -247,7 +247,7 @@ async function handle(message) {
         }
     }
     default:
-        return replyError(id, -32601, `Unbekannte Methode ${method}`);
+        return replyError(id, -32601, `Unknown method ${method}`);
     }
 }
 
@@ -258,7 +258,7 @@ lines.on('line', (line) => {
     try {
         message = JSON.parse(line);
     } catch {
-        return replyError(null, -32700, 'Kein gültiges JSON');
+        return replyError(null, -32700, 'Not valid JSON');
     }
     handle(message);
 });

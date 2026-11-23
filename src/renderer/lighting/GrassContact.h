@@ -10,38 +10,37 @@
 class VulkanContext;
 class GrassRenderer;
 
-// Kontaktschatten der Grasbüschel auf dem Boden: unter jedem Büschel ist der Boden dunkler (die Halme nehmen ihm
-// Himmelslicht und etwas Sonne). Bildraum-Verfahren (SSAO) treffen die dünnen, locker stehenden Halme kaum und
-// flackerten dort beim Bewegen; diese Karte hängt fest an der Welt und kommt aus denselben Büscheln, die gezeichnet
-// werden – bei allen Spielern gleich.
+// Contact shadows of the grass tufts on the ground: under every tuft the ground is darker (the blades take sky light
+// and some sun from it). Screen-space methods (SSAO) hardly hit the thin, loosely standing blades and flickered there
+// when moving; this map is fixed to the world and comes from the same tufts that are drawn – the same for all players.
 //
-// Ein Bild kSize x kSize (R8) über ±kHalfExtent um die Kamera, von oben: jedes Büschel malt einen weichen Fleck
-// (grasscontact.vert/.frag), Flecken addieren sich (dichte Wiese dunkler als ein einzelnes Büschel, hohe Horste mehr
-// als kurzes Gras). terrain.frag liest sie über Set 0, Binding 3 (FrameLight.grassContact) bis kFadeEnd vor der Kamera.
-// Neu gezeichnet wird nur, wenn die Kamera kRecenterDistance gelaufen ist oder neues Gras geladen wurde.
-// Leistung: einige tausend kleine Vierecke in ein 1-MB-Bild, nur bei Bedarf (gehend etwa alle 0,5 s); terrain.frag
-// liest eine Textur mehr, nur in der Nähe.
+// One image kSize x kSize (R8) over ±kHalfExtent around the camera, from above: every tuft paints a soft patch
+// (grasscontact.vert/.frag), patches add up (dense meadow darker than a single tuft, tall tussocks more than short
+// grass). terrain.frag reads it via set 0, binding 3 (FrameLight.grassContact) up to kFadeEnd in front of the camera.
+// It is only redrawn when the camera has moved kRecenterDistance or new grass was loaded.
+// Performance: a few thousand small quads into a 1 MB image, only when needed (about every 0.5 s while walking);
+// terrain.frag reads one more texture, only nearby.
 class GrassContact {
 public:
     static constexpr uint32_t kSize = 1024;
-    static constexpr float    kHalfExtent = 18.0f;      // m um den Mittelpunkt (~3,5 cm je Pixel)
-    static constexpr float    kRecenterDistance = 2.0f; // m: so weit darf die Kamera vom Mittelpunkt weg
-    // Bis hierhin steht das Gras in voller Dichte (kGrassThinStart), die Karte gilt also wie gezeichnet; terrain.frag
-    // blendet sie bis 15 m aus (die Karte reicht mit kHalfExtent - kRecenterDistance = 16 m in jede Richtung)
+    static constexpr float    kHalfExtent = 18.0f;      // m around the center (~3.5 cm per pixel)
+    static constexpr float    kRecenterDistance = 2.0f; // m: the camera may move this far from the center
+    // Up to here the grass stands at full density (kGrassThinStart), so the map applies as drawn; terrain.frag fades it
+    // out up to 15 m (the map reaches kHalfExtent - kRecenterDistance = 16 m in every direction)
     static constexpr float    kFadeEnd = 15.0f;
 
     void init(const VulkanContext& ctx);
     void destroy(VkDevice device);
 
-    // Neues Gras geladen: beim nächsten update neu zeichnen
+    // New grass loaded: redraw at the next update
     void invalidate() { dirty_ = true; }
 
-    // Je Frame vor dem Zeichnen (außerhalb eines Renderdurchgangs); zeichnet bei Bedarf neu
+    // Per frame before drawing (outside a render pass); redraws if needed
     void update(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, GrassRenderer& grass, const Vec3& camera);
 
     VkImageView view() const { return image_.view(); }
     VkSampler   sampler() const { return sampler_; }
-    // xy = Ecke (m), z = 1 / Kantenlänge (1/m), w = 1: gültig
+    // xy = corner (m), z = 1 / edge length (1/m), w = 1: valid
     void        area(float out[4]) const;
 
 private:
@@ -49,7 +48,7 @@ private:
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline       pipeline_ = VK_NULL_HANDLE;
     AttachmentImage  image_;
-    float            originX_ = 0, originZ_ = 0; // Ecke mit kleinstem x/z (m)
+    float            originX_ = 0, originZ_ = 0; // corner with the smallest x/z (m)
     bool             valid_ = false;
     bool             dirty_ = true;
 };

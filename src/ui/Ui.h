@@ -12,8 +12,8 @@ class Input;
 class Overlay;
 class Window;
 
-// Farben der Oberfläche (sRGB, 0xRRGGBBAA). Stil: dunkles, warmes Braun-Schwarz wie altes Holz/Leder,
-// Ränder in Bronze, Akzent Gold, Text pergamentweiß – kein kaltes Blau, kein Neon.
+// Colors of the UI (sRGB, 0xRRGGBBAA). Style: dark, warm brown-black like old wood/leather, bronze borders, gold
+// accent, parchment-white text – no cold blue, no neon.
 namespace UiColor {
 constexpr uint32_t kPanel = 0x14100CDC;
 constexpr uint32_t kPanelBorder = 0x5A4632FF;
@@ -23,75 +23,75 @@ constexpr uint32_t kAccent = 0xE8BE6AFF;
 constexpr uint32_t kError = 0xE0705EFF;
 constexpr uint32_t kOk = 0x9CCB78FF;
 constexpr uint32_t kButton = 0x2C241CF0;
-constexpr uint32_t kButtonHot = 0x6E4424F8; // gebranntes Bronze-Rot unter der Maus
+constexpr uint32_t kButtonHot = 0x6E4424F8; // burnt bronze red under the mouse
 } // namespace UiColor
 
-// Sehr einfache Sofort-Oberfläche (immediate mode): Widgets werden jedes Frame neu aufgerufen und liefern
-// direkt zurück, ob sie ausgelöst wurden. Bedienung per Maus oder Tastatur
-// (Tab/Pfeile wechseln, Enter löst aus, Tippen schreibt ins gewählte Textfeld, Strg+V fügt ein).
+// Very simple immediate-mode UI: widgets are called anew every frame and return right away whether they were triggered.
+// Operated by mouse or keyboard (Tab/arrows switch, Enter triggers, typing writes into the selected text field, Ctrl+V
+// pastes).
 class Ui {
 public:
     void begin(Overlay& overlay, const Input& input, const Window& window, float scale, float time);
     void end();
 
-    // Testbarkeit (--ui): jedes Widget merkt sich Beschriftung, Wert und Lage. Ein Testskript klickt darüber gezielt
-    // nach Beschriftung, und am Ende stehen die Werte im Log. Einmal je Frame vor allen begin() aufrufen.
+    // Testability (--ui): every widget remembers its label, value and position. A test script clicks on them by label,
+    // and at the end the values are in the log. Call once per frame before all begin().
     struct WidgetInfo {
         std::string label, value;
         float       x = 0, y = 0, w = 0, h = 0;
-        float       backX = -1; // Auswahlzeilen: x-Mitte des "<" (zurück); sonst -1
+        float       backX = -1; // choice rows: x center of the "<" (back); otherwise -1
     };
     void newFrame() {
         lastWidgets_.swap(widgets_);
         widgets_.clear();
     }
-    const std::vector<WidgetInfo>& lastWidgets() const { return lastWidgets_; } // aus dem letzten Frame
+    const std::vector<WidgetInfo>& lastWidgets() const { return lastWidgets_; } // from the last frame
 
     bool button(std::string_view label, float x, float y, float w, float h);
-    // Eintrag im Hauptmenü: großer, linksbündiger Text ohne Kasten; selected = diese Seite ist offen
+    // Entry in the main menu: large, left-aligned text without a box; selected = this page is open
     bool menuItem(std::string_view label, float x, float y, float w, float h, bool selected);
-    // Einstellung als Zeile "Bezeichnung ....... < Wert >"; Klick oder Enter schaltet weiter
-    // Auswahl mit Pfeilen: liefert -1 (Klick auf "<" bzw. Taste links), +1 (Klick sonst, Enter, Taste rechts), 0 nichts.
-    // position/count: Stufe 0..count-1 von count (aufsteigend) – dann zeigen Punkte unter dem Wert, wo man steht und
-    // wie viele Stufen es gibt (bei vielen ein Balken)
-    // valueWidth > 0: feste Breite für den Wert zwischen den Pfeilen (Pixel) – für Zeilen, die nebeneinander ein Raster
-    // bilden sollen, aber mehr Platz für den Wert brauchen als die Vorgabe; 0 = nach Zeilenbreite
+    // Setting as a row "Label ....... < value >"; click or Enter switches on
+    // Choice with arrows: returns -1 (click on "<" or key left), +1 (click elsewhere, Enter, key right), 0 nothing.
+    // position/count: level 0..count-1 of count (ascending) – then dots below the value show where you are and how many
+    // levels there are (a bar when there are many)
+    // valueWidth > 0: fixed width for the value between the arrows (pixels) – for rows that should form a grid side by
+    // side but need more room for the value than the default; 0 = by row width
     int  choice(std::string_view label, std::string_view value, float x, float y, float w, float h, int position = -1,
                 int count = 0, float valueWidth = 0);
-    // Breite einer Pfeil-Schaltfläche von choice (Pixel), für eigene Berechnungen von valueWidth
+    // Width of an arrow button of choice (pixels), for own calculations of valueWidth
     float choiceArrowWidth() const;
-    // An/Aus als Zeile "Bezeichnung ......... [x]": Kästchen rechts (an der Stelle des ">" einer Auswahlzeile).
-    // Klick auf die Zeile, Enter oder Pfeiltaste schaltet um; liefert true, wenn umgeschaltet wurde.
-    // note: kleiner Zusatz links neben dem Kästchen (z. B. eine Anzahl), leer = keiner
+    // On/off as a row "Label ......... [x]": box on the right (at the position of the ">" of a choice row).
+    // A click on the row, Enter or an arrow key toggles; returns true if it was toggled.
+    // note: small addition left of the box (e.g. a count), empty = none
     bool checkbox(std::string_view label, bool checked, float x, float y, float w, float h, std::string_view note = {});
-    // Reiter einer Seite (nebeneinander): ausgewählt in Akzentfarbe mit Strich darunter
+    // Tab of a page (side by side): selected in accent color with a line below
     bool tab(std::string_view label, float x, float y, float w, float h, bool selected);
-    // Auswählbare Karte (Inhalt zeichnet der Aufrufer danach hinein); selected = gerade gewählt
+    // Selectable card (the caller draws the content into it afterwards); selected = currently chosen
     bool card(float x, float y, float w, float h, bool selected);
-    // Schieberegler: oben Name links und Wert (valueText) rechts, darunter die Schiene; h für zwei Zeilen wählen.
-    // Ziehen mit der Maus ändert value (min..max); liefert true, solange sich der Wert dabei ändert.
-    // step > 0: Wert rastet in diesen Schritten ein, Pfeiltasten (mit Fokus) schieben um einen Schritt
+    // Slider: name on the left and value (valueText) on the right at the top, the track below; choose h for two lines.
+    // Dragging with the mouse changes value (min..max); returns true while the value changes doing so.
+    // step > 0: the value snaps to these steps, arrow keys (with focus) move by one step
     bool slider(std::string_view label, float& value, float min, float max, std::string_view valueText, float x,
                 float y, float w, float h, float step = 0);
-    // Liefert true, wenn im Feld Enter gedrückt wurde. labelWidth > 0: feste Breite der Beschriftung (Pixel),
-    // damit untereinander stehende Felder bündig beginnen
+    // Returns true if Enter was pressed in the field. labelWidth > 0: fixed width of the label (pixels), so fields
+    // below each other start flush
     bool textField(std::string_view label, std::string& value, size_t maxBytes, float x, float y, float w, float h,
                    float labelWidth = 0);
 
-    void focus(int index) { focus_ = index; } // -1: nichts gewählt (Tasten gehen an niemanden)
-    // Im letzten Frame hatte ein Textfeld den Fokus (Tastenkürzel dann nicht auslösen)
+    void focus(int index) { focus_ = index; } // -1: nothing selected (keys go to nobody)
+    // A text field had focus in the last frame (do not trigger shortcuts then)
     bool typing() const { return typing_; }
 
-    // Für den Ton: ausgelöste Elemente bzw. Wechsel der Hervorhebung seit dem letzten Aufruf (setzt zurück)
+    // For sound: triggered elements or changes of the highlight since the last call (resets)
     int takeClicks() { return std::exchange(clicks_, 0); }
     int takeHovers() { return std::exchange(hovers_, 0); }
     float scale() const { return scale_; }
 
 private:
     bool hovered(float x, float y, float w, float h) const;
-    bool report(int index, bool hot, bool triggered); // merkt Hervorhebung und Auslösung, liefert triggered
-    // Fokus sichtbar machen bzw. per Enter auslösen nur, wenn gerade mit der Tastatur bedient wird –
-    // sonst sähe der erste Knopf immer wie unter der Maus aus
+    bool report(int index, bool hot, bool triggered); // remembers highlight and triggering, returns triggered
+    // Show focus or trigger with Enter only while the keyboard is being used – otherwise the first button would always
+    // look as if under the mouse
     bool keyboardFocus(int index) const { return keyboardMode_ && focus_ == index; }
     bool takeFocusAndClick(int index, float x, float y, float w, float h);
 
@@ -103,18 +103,18 @@ private:
     int           count_ = 0;
     int           move_ = 0;
     bool          enter_ = false;
-    int           sideways_ = 0; // Pfeiltaste links/rechts in diesem Frame (-1/+1)
+    int           sideways_ = 0; // arrow key left/right in this frame (-1/+1)
     std::vector<WidgetInfo> widgets_, lastWidgets_;
     void record(std::string_view label, std::string_view value, float x, float y, float w, float h, float backX = -1) {
         widgets_.push_back({std::string(label), std::string(value), x, y, w, h, backX});
     }
     bool          typing_ = false, typingNow_ = false;
-    bool          keyboardMode_ = false; // zuletzt Tab/Pfeile benutzt (statt der Maus)
-    int           dragging_ = -1;        // Schieberegler, der gerade gezogen wird
-    int           hot_ = -1, lastHot_ = -1; // hervorgehobenes Element in diesem bzw. im letzten Frame
+    bool          keyboardMode_ = false; // last used Tab/arrows (instead of the mouse)
+    int           dragging_ = -1;        // slider currently being dragged
+    int           hot_ = -1, lastHot_ = -1; // highlighted element in this or the last frame
     int           clicks_ = 0, hovers_ = 0;
     float         lastMouseX_ = -1, lastMouseY_ = -1;
-    // Auswahlzeile, deren Pfeil gerade aufleuchtet (nach dem Schalten): Element, Seite -1/+1, bis time_
+    // Choice row whose arrow is currently lighting up (after switching): element, side -1/+1, until time_
     int           flashIndex_ = -1, flashSide_ = 0;
     float         flashUntil_ = 0;
 };

@@ -14,7 +14,7 @@ const uint32_t kWorldVertSpv[] = {
 const uint32_t kPropsVertSpv[] = {
 #include "props.vert.inc"
 };
-const uint32_t kPropsCasterVertSpv[] = { // ohne Wind, für die Shadow Maps
+const uint32_t kPropsCasterVertSpv[] = { // without wind, for the shadow maps
 #include "props.vert.caster.inc"
 };
 const uint32_t kCharacterFragSpv[] = {
@@ -78,7 +78,7 @@ void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
     characterPipeline_ = createGraphicsPipeline(device, character);
 
     GraphicsPipelineDesc props = character;
-    props.vertexSpirv = kPropsVertSpv; // Wind für Pflanzen
+    props.vertexSpirv = kPropsVertSpv; // wind for plants
     props.coarseShading = true;
     propsPipeline_ = createGraphicsPipeline(device, props);
 
@@ -88,16 +88,16 @@ void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
     toon.cullMode = VK_CULL_MODE_BACK_BIT;
     toonPipeline_ = createGraphicsPipeline(device, toon);
 
-    // Wasser: durchsichtig, schreibt keine Tiefe, liest die Szenenkopie (Set 1)
+    // Water: transparent, writes no depth, reads the scene copy (set 1)
     GraphicsPipelineDesc water = character;
     water.layout = waterLayout;
-    water.vertexSpirv = kWaterVertSpv; // Windwellen heben und senken das Gitter
+    water.vertexSpirv = kWaterVertSpv; // wind waves raise and lower the grid
     water.fragmentSpirv = shaderFor(target.shadows, kWaterFragSpv, kWaterFragSmSpv, kWaterFragRtSpv);
-    water.vertexInput = waterVertexInput(); // dazu die Flusskoordinaten (Flow-Map entlang des Laufs)
+    water.vertexInput = waterVertexInput(); // plus the river coordinates (flow map along the course)
     water.depthWrite = false;
     water.alphaBlend = true;
     waterPipeline_ = createGraphicsPipeline(device, water);
-    GraphicsPipelineDesc waterfall = character; // Standard-Vertexformat, durchsichtig wie das Wasser
+    GraphicsPipelineDesc waterfall = character; // standard vertex format, transparent like the water
     waterfall.layout = waterLayout;
     waterfall.vertexSpirv = kWaterfallVertSpv;
     waterfall.fragmentSpirv = shaderFor(target.shadows, kWaterfallFragSpv, kWaterfallFragSmSpv, kWaterfallFragRtSpv);
@@ -108,7 +108,7 @@ void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
 
 void WorldRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat) {
     const GraphicsPipelineDesc desc{
-        .vertexSpirv = kWorldVertSpv, // nur Tiefe: kein Fragment-Shader
+        .vertexSpirv = kWorldVertSpv, // depth only: no fragment shader
         .layout = layout,
         .target = {.depth = depthFormat},
         .vertexInput = meshVertexInput(),
@@ -169,7 +169,8 @@ const WaterSurface* WorldRenderer::mirrorSurface(const Frustum& frustum, const V
     float bestSize = 0;
     for (const WaterSurface& s : surfaces_) {
         if (!s.flat || s.radius <= 0 || !frustum.sphereVisible(s.center, s.radius)) continue;
-        // Wie groß es im Bild erscheint (grob): Radius durch Abstand zur nächsten Stelle der Kugel
+        // How large it appears in the picture (roughly): radius divided by the distance to the nearest point of the
+        // sphere
         const float size = s.radius / std::max(length(s.center - camera) - s.radius, 1.0f);
         if (size > bestSize) {
             bestSize = size;
@@ -201,7 +202,7 @@ void WorldRenderer::uploadProps(const VulkanContext& ctx, const MeshData& mesh) 
     propTriangles_ = 0;
     if (mesh.indices.empty()) return;
 
-    // Dreiecke nach Zellen sortieren (nach ihrem Schwerpunkt): je Zelle ein zusammenhängender Indexbereich
+    // Sort the triangles into cells (by their centroid): per cell one contiguous index range
     const size_t triangles = mesh.indices.size() / 3;
     const auto cellOf = [&](size_t t) {
         const Vec3 c = (mesh.vertices[mesh.indices[t * 3]].position + mesh.vertices[mesh.indices[t * 3 + 1]].position +
@@ -233,7 +234,7 @@ void WorldRenderer::uploadProps(const VulkanContext& ctx, const MeshData& mesh) 
         }
         cell.indexCount += 3;
     }
-    // Rand: Pflanzen schwingen im Wind über ihre Ruhelage hinaus (props.vert)
+    // Margin: plants swing beyond their rest position in the wind (props.vert)
     for (PropCell& cell : propCells_) {
         cell.lo = cell.lo - Vec3{1.0f, 1.0f, 1.0f};
         cell.hi = cell.hi + Vec3{1.0f, 1.0f, 1.0f};
@@ -248,7 +249,7 @@ void WorldRenderer::recordProps(VkCommandBuffer cmd, const Frustum* frustum, boo
         const VkDeviceSize offset = 0;
         vkCmdBindVertexBuffers(cmd, 0, 1, &props_.vertexBuffer.buffer, &offset);
         vkCmdBindIndexBuffer(cmd, props_.indexBuffer.buffer, 0, VK_INDEX_TYPE_UINT32);
-        // Sichtbare Zellen; im Puffer benachbarte zu einem Draw zusammenfassen
+        // Visible cells; merge neighbors in the buffer into one draw
         uint32_t runFirst = 0, runCount = 0, drawn = 0;
         for (const PropCell& cell : propCells_) {
             const bool visible = !frustum || frustum->boxVisible(cell.lo, cell.hi);

@@ -29,23 +29,23 @@
 #include "world/DayCycle.h"
 
 namespace {
-// Maße der Leisten in Einheiten der Oberfläche (mal s())
+// Dimensions of the panels in UI units (times s())
 constexpr float kToolbarH = 34, kPad = 8, kRowH = 24;
-// Grenzen der ziehbaren Leisten (Einheiten) und kleinste Szene dazwischen
+// Limits of the draggable panels (units) and the smallest scene between them
 constexpr float kMinSideW = 160, kMinBottomH = 90, kMinView = 240;
-constexpr float kGrip = 5; // Pixel um eine Kante, in denen man sie greift
-constexpr float kMinScale = 0.01f; // kleinste Größe eines Objekts (nach oben offen)
-constexpr float kMapSizes[] = {64.0f, 128.0f, 256.0f, 512.0f}; // halbe Kantenlänge (m) einer neuen eigenen Karte
+constexpr float kGrip = 5; // pixels around an edge in which you grab it
+constexpr float kMinScale = 0.01f; // smallest size of an object (open upwards)
+constexpr float kMapSizes[] = {64.0f, 128.0f, 256.0f, 512.0f}; // half edge length (m) of a new custom map
 constexpr const char* kMapSizeNames[] = {"128 m", "256 m", "512 m", "1024 m"};
-constexpr uint32_t kEditorPanel = 0x14100CFF; // wie UiColor::kPanel, deckend (die Szene läuft nur dazwischen)
-constexpr float kGlow = 8.0f; // character.frag Material "Glühen": eigene Farbe, unabhängig vom Licht
+constexpr uint32_t kEditorPanel = 0x14100CFF; // like UiColor::kPanel, opaque (the scene only runs in between)
+constexpr float kGlow = 8.0f; // character.frag material "glow": own color, independent of the light
 
 Vec3 glow(uint32_t rgb) {
     const Vec3 c = linearColorFromHex(rgb);
     return {c.x + 2.0f * kGlow, c.y, c.z};
 }
 
-// Leuchtender Strich (dünnes Prisma), für Markierungen im Viewport
+// Glowing line (thin prism), for markers in the viewport
 void line(MeshData& mesh, const Vec3& a, const Vec3& b, const Vec3& color, float half = 0.03f) {
     const Vec3 d = b - a;
     if (length(d) < 1e-4f) return;
@@ -65,7 +65,7 @@ void line(MeshData& mesh, const Vec3& a, const Vec3& b, const Vec3& color, float
     }
 }
 
-// Kreis, der dem Gelände folgt (Pinsel, Auswahl)
+// Circle that follows the terrain (brush, selection)
 void groundCircle(MeshData& mesh, const Terrain& terrain, const Vec3& center, float radius, const Vec3& color,
                   float lift = 0.15f) {
     const int segments = std::clamp((int)(radius * 4.0f), 16, 64);
@@ -79,7 +79,7 @@ void groundCircle(MeshData& mesh, const Terrain& terrain, const Vec3& center, fl
     }
 }
 
-// Ungefähre Größe eines Objekts für Auswahl und Markierung: Mitte über dem Fußpunkt und Radius (m)
+// Approximate size of an object for selection and marker: center above the foot point and radius (m)
 void entityBounds(const AssetDef* def, const WorldPlacement& p, float variant, Vec3& center, float& radius) {
     float height = 1.6f;
     radius = 0.9f;
@@ -96,7 +96,7 @@ void entityBounds(const AssetDef* def, const WorldPlacement& p, float variant, V
     } else if (def && def->kind == AssetKind::Piece) {
         height = 2.2f;
         radius = 1.5f;
-    } else if (def && def->kind == AssetKind::Village) { // Hütten im Kreis um das Totem
+    } else if (def && def->kind == AssetKind::Village) { // huts in a circle around the totem
         height = 4.0f;
         radius = 12.0f;
     } else if (def && def->kind == AssetKind::Block) {
@@ -127,11 +127,11 @@ float Editor::viewTop() const { return std::round(kToolbarH * s()); }
 float Editor::viewBottom() const { return (float)window_.clientHeight() - std::round(bottomH_ * s()); }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Leisten
+// Panels
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::clampPanels() {
     const float S = s(), W = (float)window_.clientWidth() / S, H = (float)window_.clientHeight() / S;
-    // Erst die Seiten, dann unten; jede Leiste lässt der Szene mindestens kMinView
+    // First the sides, then the bottom; every panel leaves the scene at least kMinView
     rightW_ = std::clamp(rightW_, kMinSideW, std::max(kMinSideW, W - kMinView - kMinSideW));
     leftW_ = std::clamp(leftW_, kMinSideW, std::max(kMinSideW, W - kMinView - rightW_));
     bottomH_ = std::clamp(bottomH_, kMinBottomH, std::max(kMinBottomH, H - kToolbarH - kMinView * 0.5f));
@@ -181,37 +181,37 @@ void Editor::drawSplitters() {
 }
 
 namespace {
-std::filesystem::path panelFile() { return userDataDir() / "editor" / "leisten.txt"; }
+std::filesystem::path panelFile() { return userDataDir() / "editor" / "panels.txt"; }
 } // namespace
 
 void Editor::loadPanels() {
     std::ifstream in(panelFile());
     std::string line;
     while (std::getline(in, line)) {
-        // "SCHLÜSSEL WERT"; der Monitorname darf Leerzeichen enthalten (Linux: Modell laut SDL)
+        // "KEY VALUE"; the monitor name may contain spaces (Linux: model according to SDL)
         const size_t gap = line.find(' ');
         if (gap == std::string::npos) continue;
         const std::string key = line.substr(0, gap), value = line.substr(gap + 1);
         const float number = std::strtof(value.c_str(), nullptr);
-        if (key == "links") leftW_ = number;
-        else if (key == "rechts") rightW_ = number;
-        else if (key == "unten") bottomH_ = number;
-        else if (key == "maximiert") startMaximized_ = number != 0;
+        if (key == "left") leftW_ = number;
+        else if (key == "right") rightW_ = number;
+        else if (key == "bottom") bottomH_ = number;
+        else if (key == "maximized") startMaximized_ = number != 0;
         else if (key == "monitor") startMonitor_ = value;
     }
 }
 
 void Editor::savePanels() const {
-    if (options_.maxFrames > 0) return; // Testläufe ändern keine Einstellungen
+    if (options_.maxFrames > 0) return; // test runs change no settings
     std::error_code ec;
     std::filesystem::create_directories(panelFile().parent_path(), ec);
     std::ofstream out(panelFile());
-    out << std::format("links {:.0f}\nrechts {:.0f}\nunten {:.0f}\nmaximiert {}\nmonitor {}\n", leftW_, rightW_,
+    out << std::format("left {:.0f}\nright {:.0f}\nbottom {:.0f}\nmaximized {}\nmonitor {}\n", leftW_, rightW_,
                        bottomH_, window_.isMaximized() ? 1 : 0, window_.monitorName());
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Szene
+// Scene
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::newCustomScene(const std::string& name, float halfSize) {
     scene_ = Scene::customMap(name, halfSize, 0.0f);
@@ -244,8 +244,8 @@ bool Editor::openScene(const std::string& name, bool adoptProject) {
     const float h = world_->terrain().heightAt(0, 30);
     camera_ = {.position = {0, h + 20, 30}, .yaw = 0, .pitch = radians(-18)};
     changed_ = false;
-    logInfo("Editor: Szene \"{}\" geöffnet ({} Objekte, {})", scene_->name, scene_->entities.size(),
-            scene_->terrainMode == Scene::TerrainMode::Custom ? "eigene Karte" : "Seed-Modus");
+    logInfo("Editor: scene \"{}\" opened ({} objects, {})", scene_->name, scene_->entities.size(),
+            scene_->terrainMode == Scene::TerrainMode::Custom ? "custom map" : "seed mode");
     if (adoptProject) adoptProjectFor(scene_->name);
     return true;
 }
@@ -264,17 +264,17 @@ void Editor::saveScene() {
 }
 
 void Editor::playScene() {
-    // Wie "Play" in Unreal/Unity: speichern, dann das Spiel mit dieser Szene in einem eigenen Fenster starten
-    // (best3dgame --szene NAME, lokal; Figur am Spawnpunkt). Ein noch laufendes Spiel von vorher wird ersetzt
+    // Like "Play" in Unreal/Unity: save, then start the game with this scene in its own window (best3dgame --scene
+    // NAME, locally; figure at the spawn point). A game still running from before is replaced
     if (!scene_) return;
-    // Ist die Szene die Karte des geladenen Projekts, gehört beides zusammen: als Partie mit dessen Regeln und
-    // Spielart spielen (sonst liefe z. B. ein Jump-and-Run-Level ohne Seitenansicht, als Szene allein)
+    // If the scene is the map of the loaded project, both belong together: play as a match with its rules and play
+    // style (otherwise e.g. a jump-and-run level would run without side view, as a scene alone)
     if (!project_.map.empty() && project_.map == scene_->name) {
         playProject();
         return;
     }
     saveScene();
-    if (changed_) return; // Speichern ging nicht (Meldung steht oben)
+    if (changed_) return; // saving did not work (the message is shown at the top)
     stopProcess(playProcess_);
 #ifdef _WIN32
     const std::filesystem::path program = executableDir() / "best3dgame.exe";
@@ -282,8 +282,8 @@ void Editor::playScene() {
     const std::filesystem::path program = executableDir() / "best3dgame";
 #endif
     std::string error;
-    const std::filesystem::path log = userDataDir() / "editor" / "spiel.log"; // Ausgabe des Spiels
-    if (startProcess(program, {"--szene", scene_->name}, log, playProcess_, error)) {
+    const std::filesystem::path log = userDataDir() / "editor" / "play.log"; // output of the game
+    if (startProcess(program, {"--scene", scene_->name}, log, playProcess_, error)) {
         status_ = "Spiel startet: " + scene_->name;
     } else {
         status_ = "Spiel lässt sich nicht starten: " + error;
@@ -307,7 +307,7 @@ void Editor::loadSceneWorld() {
                                                                            : MeshData{});
     renderer_.uploadBuildings({});
     if (!hasTreeData_ || treeSeed_ != scene_->seed) {
-        treeData_ = buildTreeData({}, scene_->seed); // Modelle einmal je Seed
+        treeData_ = buildTreeData({}, scene_->seed); // models once per seed
         treeSeed_ = scene_->seed;
         hasTreeData_ = true;
         treeModelsUploaded_ = false;
@@ -315,7 +315,7 @@ void Editor::loadSceneWorld() {
     uploadTrees();
     grass_.reset(*world_, scene_->seed);
     terrainDirty_ = false;
-    logInfo("Editor: Welt aufgebaut in {:.0f} ms", clock.tick() * 1000.0f);
+    logInfo("Editor: world built in {:.0f} ms", clock.tick() * 1000.0f);
 }
 
 void Editor::uploadTerrain() {
@@ -323,11 +323,11 @@ void Editor::uploadTerrain() {
     std::vector<WaterSurface> surfaces;
     const MeshData water = world_->buildWaterMesh(surfaces);
     renderer_.uploadWorld(world_->buildTerrainData(), world_->buildTerrainShadowMesh(), water, surfaces);
-    grass_.reset(*world_, scene_->seed); // Büschel stehen auf der neuen Höhe
-    uploadTrees();                       // Bäume ebenso
+    grass_.reset(*world_, scene_->seed); // tufts stand at the new height
+    uploadTrees();                       // trees likewise
     terrainDirty_ = false;
     lastTerrainUpload_ = time_;
-    logInfo("Editor: Gelände neu hochgeladen in {:.0f} ms", clock.tick() * 1000.0f);
+    logInfo("Editor: terrain uploaded anew in {:.0f} ms", clock.tick() * 1000.0f);
 }
 
 void Editor::uploadTrees() {
@@ -336,10 +336,10 @@ void Editor::uploadTrees() {
     for (const Tree& t : scene_->trees(terrain))
     {
         trees.push_back(makeTree(terrain, t.type, t.x, t.z, t.scale, t.rotation, t.variant));
-        trees.back().y = t.y; // Höhe aus der Szene (über dem Boden oder frei in der Luft)
+        trees.back().y = t.y; // height from the scene (above the ground or free in the air)
     }
     setTreePlacements(treeData_, trees, scene_->seed);
-    // Modelle nur einmal je Seed; danach ändern sich nur die Aufstellungen (viel schneller, kein neuer Mesh)
+    // Models only once per seed; afterwards only the placements change (much faster, no new mesh)
     if (treeModelsUploaded_) {
         renderer_.updateTreePlacements(treeData_);
     } else {
@@ -358,19 +358,19 @@ void Editor::markChanged(bool trees) {
 // ---------------------------------------------------------------------------------------------------------------------
 bool Editor::overViewport() const {
     const Input& in = window_.input();
-    if (splitHot_ != Split::None || splitDrag_ != Split::None) return false; // gehört der Kante
+    if (splitHot_ != Split::None || splitDrag_ != Split::None) return false; // belongs to the edge
     return in.mouseX() >= viewLeft() && in.mouseX() < viewRight() && in.mouseY() >= viewTop() &&
            in.mouseY() < viewBottom();
 }
 
 bool Editor::cursorRay(Vec3& origin, Vec3& dir) const {
-    // Die Szene liegt nur im Ausschnitt zwischen den Leisten (Renderer::setSceneRect)
+    // The scene only lies in the section between the panels (Renderer::setSceneRect)
     const float W = viewRight() - viewLeft(), H = viewBottom() - viewTop();
     if (W <= 0 || H <= 0) return false;
     const Input& in = window_.input();
     const float nx = 2.0f * (in.mouseX() - viewLeft()) / W - 1.0f, ny = 2.0f * (in.mouseY() - viewTop()) / H - 1.0f;
     const float t = std::tan(radians(camera_.fovYDegrees) * 0.5f);
-    // Achsen wie fpsView: vorwärts, rechts, oben
+    // Axes like fpsView: forward, right, up
     const Vec3 f = forwardFromYawPitch(camera_.yaw, camera_.pitch);
     const Vec3 r{std::cos(camera_.yaw), 0.0f, std::sin(camera_.yaw)};
     const Vec3 u = cross(r, f);
@@ -382,8 +382,8 @@ bool Editor::cursorRay(Vec3& origin, Vec3& dir) const {
 bool Editor::groundUnderCursor(Vec3& out) const {
     float best = 1e9f;
     const bool terrain = terrainUnderCursor(out, best);
-    // Blöcke der Szene: der Strahl trifft einen Kasten (so setzt man etwas auf einen Block bzw. Blöcke aneinander).
-    // Oben getroffen: genau dort; seitlich: eine Spur davor, damit die Nachbarspalte gemeint ist
+    // Blocks of the scene: the ray hits a box (this is how you put something on a block or blocks next to each other).
+    // Hit at the top: exactly there; at the side: a touch in front, so the neighboring column is meant
     Vec3 o, d;
     if (!world_ || !scene_ || !cursorRay(o, d)) return terrain;
     bool hit = terrain;
@@ -420,7 +420,7 @@ bool Editor::terrainUnderCursor(Vec3& out, float& distance) const {
     Vec3 o, d;
     if (!world_ || !cursorRay(o, d)) return false;
     const Terrain& terrain = world_->terrain();
-    // Schritte entlang des Strahls, dann den Übergang halbieren
+    // Steps along the ray, then halve the transition
     float prev = 0, step = 0.5f;
     for (float t = 0.5f; t < 4000.0f; t += step) {
         const Vec3 p = o + d * t;
@@ -452,7 +452,7 @@ uint32_t Editor::pickEntity() const {
         Vec3 c;
         float r;
         entityBounds(def, p, e.variant, c, r);
-        // Strahl gegen Kugel
+        // Ray against sphere
         const Vec3 oc = o - c;
         const float b = dot(oc, d), cc = dot(oc, oc) - r * r, disc = b * b - cc;
         if (disc < 0) continue;
@@ -466,16 +466,16 @@ uint32_t Editor::pickEntity() const {
 }
 
 void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName) {
-    // In die Gruppe des Gewählten setzen, wenn eine Gruppe gewählt ist
+    // Put into the group of the selected one if a group is selected
     uint32_t parent = 0;
     if (const SceneEntity* sel = scene_->find(selected_))
         if (const AssetDef* def = findAsset(sel->asset); def && def->kind == AssetKind::Group) parent = sel->id;
-    // Höhe über dem Gelände: 0 am Boden; auf einem Block (groundUnderCursor trifft auch Blöcke) dessen Oberkante
+    // Height above the terrain: 0 on the ground; on a block (groundUnderCursor also hits blocks) its top edge
     const Terrain& terrain = world_->terrain();
     const AssetDef* placed = findAsset(key);
     Vec3 at{ground.x, std::max(0.0f, ground.y - terrain.heightAt(ground.x, ground.z)), ground.z};
     if (placed && placed->kind == AssetKind::Block) {
-        // Block: ins Raster und auf die Blöcke stapeln, die in dieser Spalte schon stehen
+        // Block: into the grid and stacked on the blocks already standing in this column
         at.x = std::floor(ground.x / kBlockSize) * kBlockSize + kBlockSize * 0.5f;
         at.z = std::round(ground.z / kBlockSize) * kBlockSize;
         at.y = 0;
@@ -486,14 +486,14 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
     const uint32_t id = scene_->add(key, 0, at, 0);
     if (parent) scene_->reparent(id, parent, world_->terrain());
     SceneEntity* e = scene_->find(id);
-    // Bäume: Wuchs je Stelle verschieden (sonst stünde überall derselbe Baum)
+    // Trees: growth different per spot (otherwise the same tree would stand everywhere)
     if (const AssetDef* def = findAsset(key); def && def->kind == AssetKind::Tree) {
         e->variant = std::fmod(std::abs(ground.x * 0.37f + ground.z * 0.61f), 1.0f);
         e->yaw = std::fmod(std::abs(ground.x * 13.1f + ground.z * 7.7f), 360.0f);
     }
     selected_ = id;
     const AssetDef* def = findAsset(key);
-    if (def && def->kind == AssetKind::Enemy) { // Gegner: heißt wie seine Vorlage, schaut zur Kartenmitte
+    if (def && def->kind == AssetKind::Enemy) { // enemy: named like its template, looks towards the map center
         e->templateName = templateName.empty() && !project_.templates.empty() ? project_.templates.front().name : templateName;
         if (!e->templateName.empty()) e->name = e->templateName;
         if (std::hypot(ground.x, ground.z) > 1.0f) e->yaw = std::atan2(-ground.x, ground.z) * 180.0f / kPi;
@@ -525,15 +525,15 @@ void Editor::updateCamera(float dt) {
         window_.setMouseCaptured(false);
     }
     if (looking_) {
-        constexpr float kTurn = 0.0025f; // Bogenmaß je Pixel
+        constexpr float kTurn = 0.0025f; // radians per pixel
         camera_.yaw += in.mouseDeltaX() * kTurn;
         camera_.pitch = std::clamp(camera_.pitch - in.mouseDeltaY() * kTurn, radians(-89), radians(89));
         if (in.wheel() != 0) flySpeed_ = std::clamp(flySpeed_ * std::pow(1.25f, in.wheel()), 1.0f, 600.0f);
-    } else if (in.wheel() != 0 && overViewport()) { // Mausrad: vor/zurück
+    } else if (in.wheel() != 0 && overViewport()) { // mouse wheel: forward/back
         camera_.position = camera_.position + forwardFromYawPitch(camera_.yaw, camera_.pitch) * (in.wheel() * flySpeed_ * 0.4f);
     }
     if (ui_.typing() || in.isKeyHeld(VK_CONTROL)) return;
-    if (!looking_) return; // WASD nur mit gehaltener rechter Taste (sonst sind es Tastenkürzel)
+    if (!looking_) return; // WASD only with the right button held (otherwise they are shortcuts)
     const Vec3 f = forwardFromYawPitch(camera_.yaw, camera_.pitch);
     const Vec3 r{std::cos(camera_.yaw), 0.0f, std::sin(camera_.yaw)};
     Vec3 move{};
@@ -560,7 +560,7 @@ void Editor::sculpt(const Vec3& at, float dt) {
             const float z = -g.halfSize + (float)iz * HeightGrid::kSpacing;
             const float d = std::hypot(x - at.x, z - at.z) / brushRadius_;
             if (d >= 1.0f) continue;
-            const float w = 1.0f - smoothstep(0.0f, 1.0f, d); // weicher Rand
+            const float w = 1.0f - smoothstep(0.0f, 1.0f, d); // soft edge
             float& h = g.at(ix, iz);
             switch (brush_) {
             case Brush::Raise: h += brushStrength_ * w * dt; break;
@@ -583,7 +583,7 @@ void Editor::updateViewport(float dt) {
     Input& in = window_.input();
     if (!scene_ || looking_) return;
     const bool over = overViewport();
-    // Tastenkürzel (nicht beim Tippen)
+    // Shortcuts (not while typing)
     if (!ui_.typing() && gizmoDrag_ == Handle::None) {
         const bool ctrl = in.isKeyHeld(VK_CONTROL);
         if (ctrl && in.wasKeyPressed('S')) saveScene();
@@ -598,7 +598,7 @@ void Editor::updateViewport(float dt) {
         }
         if (!ctrl && in.wasKeyPressed('F')) focusSelected();
         if (in.wasKeyPressed(VK_F1 + 4)) playScene(); // F5
-        // Gizmo wie in Unity/Unreal: W verschieben, E drehen, R skalieren
+        // Gizmo as in Unity/Unreal: W move, E rotate, R scale
         if (!ctrl && gizmoDrag_ == Handle::None) {
             const GizmoMode before = gizmoMode_;
             if (in.wasKeyPressed('W')) gizmoMode_ = GizmoMode::Move;
@@ -622,14 +622,14 @@ void Editor::updateViewport(float dt) {
             }
             sculpt(ground, dt);
         }
-        // Gedrosselt neu hochladen (ganzes Gelände), beim Loslassen sofort
+        // Upload anew throttled (whole terrain), immediately on release
         if (terrainDirty_ && (!in.isMouseDown() || time_ - lastTerrainUpload_ > 0.3)) uploadTerrain();
         return;
     }
 
-    // Gizmo ziehen: läuft weiter, auch wenn die Maus dabei über eine Leiste fährt
+    // Dragging the gizmo: keeps going even if the mouse passes over a panel meanwhile
     if (gizmoDrag_ != Handle::None) {
-        if (in.wasKeyPressed(VK_ESCAPE)) { // abbrechen: zurück auf die Lage beim Greifen
+        if (in.wasKeyPressed(VK_ESCAPE)) { // cancel: back to the pose when grabbing
             if (SceneEntity* e = scene_->find(selected_)) {
                 scene_->setWorldXZ(*e, grabPos_.x, grabPos_.z, world_->terrain());
                 e->position.y = grabHeight_;
@@ -653,20 +653,20 @@ void Editor::updateViewport(float dt) {
         ui_.focus(-1);
         Vec3 ground;
         if (!placing_.empty()) {
-            // Setzen: danach ist das neue Objekt gewählt (mit Gizmo) und die Maus wählt wieder aus;
-            // Shift hält das Asset für weitere
+            // Placing: afterwards the new object is selected (with gizmo) and the mouse selects again;
+            // Shift keeps the asset for more
             if (groundUnderCursor(ground)) placeAsset(placing_, ground, placingTemplate_);
             if (!in.isKeyHeld(VK_SHIFT)) placing_.clear();
         } else if (gizmoHot_ != Handle::None) {
             beginGizmoDrag(gizmoHot_);
         } else {
-            selected_ = pickEntity(); // Klick ins Leere hebt die Wahl auf
+            selected_ = pickEntity(); // a click into empty space clears the selection
         }
     }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Objekte, die kein eigener Renderer zeichnet, und Markierungen
+// Objects no dedicated renderer draws, and markers
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::buildSceneMeshes() {
     meshes_.clear();
@@ -675,16 +675,16 @@ void Editor::buildSceneMeshes() {
     particles_.clear();
     if (!scene_ || !world_) return;
     const Terrain& terrain = world_->terrain();
-    // Dieselben Objekte wie im Spiel (game/SceneObjects); hier jedes Frame neu, weil sie sich beim Bearbeiten ändern
+    // The same objects as in the game (game/SceneObjects); anew every frame here because they change while editing
     appendSceneStatic(*scene_, terrain, renderer_, meshes_);
     appendSceneDynamic(*scene_, terrain, renderer_, time_, {}, meshes_, models_, lights_, particles_);
-    // Gesetzte Gegner mit dem Aussehen ihrer Vorlage (im Spiel stellt sie der Server als Wachen auf)
+    // Placed enemies with the look of their template (in the game the server places them as guards)
     std::vector<MonsterDef> enemyDefs;
-    if (std::ranges::any_of(scene_->entities, [](const SceneEntity& e) { return e.asset == "gegner"; })) {
+    if (std::ranges::any_of(scene_->entities, [](const SceneEntity& e) { return e.asset == "enemy"; })) {
         enemyDefs = sceneEnemyDefs();
         appendSceneEnemies(*scene_, terrain, enemyDefs, (float)time_, camera_.position, meshes_, models_);
     }
-    // Spawnpunkte sieht nur der Editor: Ring, Pfahl, Blickrichtung
+    // Only the editor shows spawn points: ring, pole, view direction
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || def->kind != AssetKind::Spawn) continue;
@@ -692,31 +692,31 @@ void Editor::buildSceneMeshes() {
         const Vec3 c = glow(0x5FB8E8);
         groundCircle(meshes_, terrain, p.position, 0.8f, c);
         line(meshes_, p.position, p.position + Vec3{0, 1.8f, 0}, c);
-        const Vec3 f{std::sin(p.yaw), 0, -std::cos(p.yaw)}; // Blickrichtung beim Start
+        const Vec3 f{std::sin(p.yaw), 0, -std::cos(p.yaw)}; // view direction at the start
         line(meshes_, p.position + Vec3{0, 1.7f, 0}, p.position + Vec3{0, 1.7f, 0} + f * 0.8f, c);
     }
 
-    // Gewähltes Objekt: leuchtender Ring, Gruppen dazu ihre Kinder
+    // Selected object: glowing ring, groups also their children
     if (const SceneEntity* sel = scene_->find(selected_)) {
         const WorldPlacement p = scene_->placement(*sel, terrain);
         Vec3 c;
         float r;
         entityBounds(findAsset(sel->asset), p, sel->variant, c, r);
-        // Ring auf dem Boden unter dem Objekt (auch wenn es in der Luft hängt); die Richtung zeigt das Gizmo "Drehen"
+        // Ring on the ground under the object (even if it hangs in the air); the gizmo "Drehen" shows the direction
         groundCircle(meshes_, terrain, p.position, r, glow(0xE8BE6A));
-        if (sel->asset == "gegner") { // Wache: rot die Aufmerksamkeit (ab da greift sie an), außen der Umkreis, in
-                                      // dem sie Spieler verfolgt
+        if (sel->asset == "enemy") { // guard: red the attention (it attacks from there), outside the radius in
+                                      // which it chases players
             groundCircle(meshes_, terrain, p.position, sceneEnemyDef(*sel, enemyDefs).aggroRange, glow(0xE0483A));
             groundCircle(meshes_, terrain, p.position, kGuardLeash, glow(0x8C7A62));
         }
-        if (p.position.y > terrain.heightAt(p.position.x, p.position.z) + 0.3f) // Lot vom Objekt zum Boden
+        if (p.position.y > terrain.heightAt(p.position.x, p.position.z) + 0.3f) // plumb line from the object to the ground
             line(meshes_, {p.position.x, terrain.heightAt(p.position.x, p.position.z), p.position.z}, p.position,
                  glow(0x8C7A62), 0.02f);
         for (const SceneEntity& e : scene_->entities)
             if (scene_->isAncestor(sel->id, e.id))
                 groundCircle(meshes_, terrain, scene_->placement(e, terrain).position, 0.5f, glow(0xB5AA96));
     }
-    // Pinsel bzw. Ort zum Setzen unter der Maus
+    // Brush or spot to place under the mouse
     Vec3 ground;
     if (!thumbnails() && !looking_ && overViewport() && groundUnderCursor(ground)) {
         if (tool_ == Tool::Sculpt) {
@@ -729,10 +729,10 @@ void Editor::buildSceneMeshes() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Oberfläche
+// UI
 // ---------------------------------------------------------------------------------------------------------------------
 bool Editor::numberField(const char* label, float& value, float x, float y, float w, float h, float labelWidth) {
-    // Zahl als Textfeld: getippt wird in editText_, übernommen mit Enter oder beim Verlassen des Felds
+    // Number as a text field: typing goes into editText_, taken over with Enter or when leaving the field
     const bool editing = editLabel_ == label;
     std::string text = editing ? editText_ : formatNumber(value);
     const std::string shown = text;
@@ -743,7 +743,7 @@ bool Editor::numberField(const char* label, float& value, float x, float y, floa
     }
     if (editLabel_ == label && (enter || (!ui_.typing() && editing))) {
         float parsed = value;
-        std::string normalized = editText_; // Komma wie Punkt
+        std::string normalized = editText_; // comma like a dot
         std::replace(normalized.begin(), normalized.end(), ',', '.');
         const auto [end, ec] = std::from_chars(normalized.data(), normalized.data() + normalized.size(), parsed);
         (void)end;
@@ -767,7 +767,7 @@ void Editor::drawToolbar() {
         x += (w + 6) * S;
         return clicked;
     };
-    // Bereiche: Szene (Karte bauen), Logik (Regeln des Spielmodus als Graph), Vorlagen (Assets mit Eigenschaften)
+    // Areas: scene (build a map), logic (rules of the game mode as a graph), templates (assets with properties)
     static const char* kWorkspaces[] = {"Szene", "Logik", "Vorlagen"};
     for (int i = 0; i < 3; ++i) {
         const float tw = Overlay::textWidth(kWorkspaces[i], S, FontStyle::Bold) + 22 * S;
@@ -782,13 +782,13 @@ void Editor::drawToolbar() {
     if (workspace_ != Workspace::Scene) {
         if (button("Speichern", 90)) saveProject();
         if (button("Spielen (F5)", 110)) playProject();
-        // Projekt wechseln: die eingebauten Beispiele und die eigenen
+        // Switch project: the built-in examples and the own ones
         if (time_ - projectChoicesAt_ > 2.0) {
             projectChoices_ = projectNames();
             projectChoicesAt_ = time_;
         }
         if (std::find(projectChoices_.begin(), projectChoices_.end(), project_.name) == projectChoices_.end())
-            projectChoices_.push_back(project_.name); // neu und noch nie gespeichert
+            projectChoices_.push_back(project_.name); // new and never saved
         const int at = (int)(std::find(projectChoices_.begin(), projectChoices_.end(), project_.name) - projectChoices_.begin());
         if (const int step = ui_.choice("Projekt", project_.name, x, 2 * S, 300 * S, H - 4 * S, at, (int)projectChoices_.size())) {
             const int next = std::clamp(at + step, 0, (int)projectChoices_.size() - 1);
@@ -845,7 +845,7 @@ void Editor::drawToolbar() {
         changed_ = true;
     }
     x += 230 * S;
-    // Rechts: Szenenname und Meldungen
+    // Right: scene name and messages
     std::string title = scene_->name + (changed_ ? " *" : "");
     if (time_ < statusUntil_) title = status_;
     const float tw = Overlay::textWidth(title, S, FontStyle::Bold);
@@ -859,9 +859,9 @@ void Editor::drawSceneTree() {
     overlay_.rect(x + w - std::max(1.0f, S), y, std::max(1.0f, S), h, UiColor::kPanelBorder);
     overlay_.text(x + kPad * S, y + 6 * S, "Szene", UiColor::kAccent, S, true, FontStyle::Bold);
     const float buttonsY = y + h - (kRowH + kPad) * S;
-    // Knöpfe unten: neue Gruppe, löschen
+    // Buttons at the bottom: new group, delete
     if (ui_.button("+ Gruppe", x + kPad * S, buttonsY, (w - 3 * kPad * S) * 0.5f, kRowH * S)) {
-        selected_ = scene_->add("gruppe", 0, {camera_.position.x, 0, camera_.position.z}, 0);
+        selected_ = scene_->add("group", 0, {camera_.position.x, 0, camera_.position.z}, 0);
         markChanged(false);
     }
     if (selected_ && ui_.button("Löschen", x + w * 0.5f + kPad * 0.5f * S, buttonsY, (w - 3 * kPad * S) * 0.5f, kRowH * S)) {
@@ -870,7 +870,7 @@ void Editor::drawSceneTree() {
         markChanged(true);
     }
 
-    // Zeilen (Eltern vor Kindern, eingerückt); Mausrad über der Liste scrollt
+    // Rows (parents before children, indented); the mouse wheel over the list scrolls
     const float listTop = y + 28 * S, listBottom = buttonsY - kPad * S, rowH = 20 * S;
     const std::vector<uint32_t> order = scene_->treeOrder();
     const Input& in = window_.input();
@@ -951,10 +951,10 @@ void Editor::drawInspector() {
     }
     y += rowH + gap;
     const bool enemy = def && def->kind == AssetKind::Enemy;
-    if (enemy) { // Vorlage des Projekts: Werte und Aussehen kommen von dort (Bereich "Vorlagen")
+    if (enemy) { // template of the project: values and look come from there (area "Vorlagen")
         std::vector<std::string> names;
         for (const AssetTemplate& t : project_.templates)
-            if (t.base == "gegner") names.push_back(t.name);
+            if (t.base == "enemy") names.push_back(t.name);
         const auto it = std::find(names.begin(), names.end(), e->templateName);
         const int at = it == names.end() ? -1 : (int)(it - names.begin());
         const std::string shown = at >= 0 ? e->templateName : e->templateName.empty() ? "(erste)" : e->templateName + " ?";
@@ -962,7 +962,7 @@ void Editor::drawInspector() {
         if (step != 0 && !names.empty()) {
             const std::string before = e->templateName;
             e->templateName = names[(size_t)std::clamp(std::max(at, 0) + (at < 0 ? 0 : step), 0, (int)names.size() - 1)];
-            if (e->name == before || e->name == "Gegner") e->name = e->templateName; // solange er nicht eigens benannt ist
+            if (e->name == before || e->name == "Gegner") e->name = e->templateName; // as long as it is not named separately
             changed_ = true;
         }
         y += rowH + gap;
@@ -972,7 +972,7 @@ void Editor::drawInspector() {
         }
     }
 
-    // Elternobjekt: alle, die nicht es selbst oder ein Kind davon sind
+    // Parent: all that are not itself or one of its children
     std::vector<uint32_t> parents{0};
     for (uint32_t id : scene_->treeOrder())
         if (id != e->id && !scene_->isAncestor(e->id, id)) parents.push_back(id);
@@ -995,7 +995,7 @@ void Editor::drawInspector() {
     y += rowH + gap;
     moved |= numberField("Höhe", e->position.y, x, y, w, rowH);
     y += rowH + gap;
-    // Am Boden: Höhe über dem Gelände, folgt beim Formen; aus: feste Höhe, frei in der Luft
+    // On the ground: height above the terrain, follows when shaping; off: fixed height, free in the air
     if (ui_.checkbox("Am Boden", e->grounded, x, y, w, rowH, e->grounded ? "folgt dem Gelände" : "feste Höhe")) {
         scene_->setGrounded(*e, !e->grounded, world_->terrain());
         moved = true;
@@ -1007,9 +1007,9 @@ void Editor::drawInspector() {
         moved = true;
     }
     y += 40 * S + gap;
-    // Größe: Zahlenfeld ohne Obergrenze, darunter ein Regler für den üblichen Bereich bis 3 (steht bei größeren
-    // Werten am Ende und ändert sie erst, wenn man ihn zieht)
-    if (!enemy) { // die Größe eines Gegners bestimmt seine Vorlage
+    // Size: number field without an upper limit, below it a slider for the usual range up to 3 (stands at the end for
+    // larger values and only changes them when dragged)
+    if (!enemy) { // the size of an enemy is determined by its template
         if (numberField("Größe", e->scale, x, y, w, rowH)) {
             e->scale = std::max(e->scale, kMinScale);
             moved = true;
@@ -1025,8 +1025,8 @@ void Editor::drawInspector() {
         y += 40 * S + gap;
     }
     if (moved) {
-        // Während ein Regler gezogen wird, stehen die Bäume über TreeMotion an der neuen Stelle (buildDragMotions);
-        // neu hochgeladen wird beim Loslassen
+        // While a slider is dragged, the trees stand at the new spot via TreeMotion (buildDragMotions); uploading anew
+        // happens on release
         const bool trees = tree || (def && def->kind == AssetKind::Group);
         if (trees && window_.input().isMouseDown()) {
             changed_ = true;
@@ -1035,7 +1035,7 @@ void Editor::drawInspector() {
             markChanged(trees);
         }
     }
-    // Lage in der Welt (zur Orientierung)
+    // Position in the world (for orientation)
     const WorldPlacement p = scene_->placement(*e, world_->terrain());
     overlay_.text(x, y, std::format("Welt: {:.1f}, {:.1f}, {:.1f}", p.position.x, p.position.y, p.position.z),
                   UiColor::kTextDim, S);
@@ -1064,7 +1064,7 @@ void Editor::drawAssets() {
                 h0 = (float)window_.clientHeight() - y0;
     overlay_.rect(x0, y0, w0, h0, kEditorPanel);
     overlay_.rect(x0, y0, w0, std::max(1.0f, S), UiColor::kPanelBorder);
-    // Reiter je Kategorie (Reihenfolge wie im Katalog)
+    // Tabs per category (order as in the catalog)
     std::vector<std::string> categories;
     for (const AssetDef& a : assetCatalog())
         if (std::find(categories.begin(), categories.end(), a.category) == categories.end())
@@ -1079,14 +1079,14 @@ void Editor::drawAssets() {
         }
         x += tw + 4 * S;
     }
-    // Karten der Assets in Zeilen (eine höhere Leiste zeigt mehr davon); Mausrad über den Karten scrollt
+    // Cards of the assets in rows (a taller panel shows more of them); the mouse wheel over the cards scrolls
     const float gridTop = y0 + tabH + 12 * S, gridBottom = y0 + h0 - 6 * S, gap = 6 * S;
     const float cardH = std::min(gridBottom - gridTop, 128 * S), cardW = std::max(104 * S, cardH - 18 * S);
     const int perRow = std::max(1, (int)((w0 - 2 * kPad * S + gap) / (cardW + gap)));
-    // Karten der Kategorie: je Asset eine; für "Gegner" je Gegner-Vorlage des Projekts eine
+    // Cards of the category: one per asset; for "Gegner" one per enemy template of the project
     struct Card {
         const AssetDef*      def;
-        const AssetTemplate* tmpl; // Gegner: seine Vorlage
+        const AssetTemplate* tmpl; // enemy: its template
     };
     std::vector<Card> cards;
     for (const AssetDef& a : assetCatalog()) {
@@ -1096,7 +1096,7 @@ void Editor::drawAssets() {
             continue;
         }
         for (const AssetTemplate& t : project_.templates)
-            if (t.base == "gegner") cards.push_back({&a, &t});
+            if (t.base == "enemy") cards.push_back({&a, &t});
     }
     const int count = (int)cards.size();
     const int rows = (count + perRow - 1) / perRow;
@@ -1111,7 +1111,7 @@ void Editor::drawAssets() {
         ++slot;
         x = x0 + kPad * S + (float)col * (cardW + gap);
         const float cardY = gridTop + (float)row * (cardH + gap) - assetScroll_;
-        if (cardY < gridTop - 1 || cardY + cardH > gridBottom + 1) continue; // nur ganze Karten
+        if (cardY < gridTop - 1 || cardY + cardH > gridBottom + 1) continue; // only whole cards
         const bool armed = placing_ == a.key && (!card.tmpl || placingTemplate_ == card.tmpl->name);
         if (ui_.card(x, cardY, cardW, cardH, armed)) {
             placing_ = armed ? std::string() : std::string(a.key);
@@ -1120,8 +1120,8 @@ void Editor::drawAssets() {
         }
         const size_t index = (size_t)(&a - assetCatalog().data());
         if (card.tmpl) {
-            // Gegner-Vorlage: gezeichnetes Sinnbild in ihren Farben (folgt sofort jeder Änderung an der Vorlage),
-            // bei eigenem Modell steht dessen Datei darüber
+            // Enemy template: drawn icon in its colors (follows every change to the template right away), with a custom
+            // model its file stands above it
             const MonsterDef look = Project::monsterDefsOf({card.tmpl, 1}).front();
             const float pic = std::min(cardW - 8 * S, cardH - 26 * S);
             drawTemplateIcon(x + (cardW - pic) * 0.5f, cardY + 4 * S, pic, look.style);
@@ -1130,7 +1130,7 @@ void Editor::drawAssets() {
             overlay_.textCentered(x + cardW * 0.5f, cardY + cardH - 20 * S, card.tmpl->name,
                                   armed ? UiColor::kAccent : UiColor::kText, S, true, FontStyle::Bold);
         } else if (index < hasThumb_.size() && hasThumb_[index]) {
-            // Vorschaubild oben, Name darunter
+            // Thumbnail at the top, name below it
             const float pic = std::min(cardW - 8 * S, cardH - 26 * S);
             const int perRow = (int)HudRenderer::kImageAtlasSize / kThumbSize;
             const float atlas = (float)HudRenderer::kImageAtlasSize, cell = (float)kThumbSize / atlas;
@@ -1147,28 +1147,28 @@ void Editor::drawAssets() {
     }
 }
 
-// Sinnbild einer Gegner-Vorlage aus Rechtecken: Rumpf, Kopf, Arme und Beine in der Körperfarbe, Bewuchs auf Kopf und
-// Schultern, zwei Augen, Geweih nach seiner Größe. Breite und Größe der Vorlage formen es mit. Ein eigenes Modell
-// (Datei) lässt sich so nicht zeigen – dann ein grauer Klotz
+// Icon of an enemy template made of rectangles: torso, head, arms and legs in the body color, growth on head and
+// shoulders, two eyes, antlers by their size. Width and size of the template shape it too. A custom model (file) cannot
+// be shown this way – then a gray block
 void Editor::drawTemplateIcon(float x, float y, float size, const MonsterStyle& style) {
     auto rgba = [](uint32_t rgb) { return (rgb << 8) | 0xFFu; };
     const bool file = !style.model.empty();
     const uint32_t body = rgba(file ? 0x5A5A60 : style.body), growth = rgba(file ? 0x6E6E76 : style.growth),
                    eyes = rgba(file ? 0xC9C2B0 : style.eyes);
-    const float k = size * (0.70f + 0.15f * std::clamp(style.scale, 0.4f, 2.0f)); // Höhe der Figur
+    const float k = size * (0.70f + 0.15f * std::clamp(style.scale, 0.4f, 2.0f)); // height of the figure
     const float wide = file ? 1.2f : std::clamp(style.width, 0.6f, 1.8f);
     const float cx = x + size * 0.5f, foot = y + size * 0.97f;
-    auto box = [&](float left, float top, float w, float h, uint32_t color) { // Maße in Anteilen der Figurhöhe
+    auto box = [&](float left, float top, float w, float h, uint32_t color) { // dimensions in shares of the figure height
         overlay_.rect(cx + left * k, foot - top * k, w * k, h * k, color);
     };
     const float torso = 0.34f * wide, head = 0.24f;
-    box(-0.15f * wide, 0.16f, 0.11f * wide, 0.16f, body);          // Beine
+    box(-0.15f * wide, 0.16f, 0.11f * wide, 0.16f, body);          // legs
     box(0.04f * wide, 0.16f, 0.11f * wide, 0.16f, body);
-    box(-torso * 0.5f, 0.58f, torso, 0.44f, body);                 // Rumpf
-    box(-torso * 0.5f - 0.09f, 0.56f, 0.08f, 0.36f, body);         // Arme
+    box(-torso * 0.5f, 0.58f, torso, 0.44f, body);                 // torso
+    box(-torso * 0.5f - 0.09f, 0.56f, 0.08f, 0.36f, body);         // arms
     box(torso * 0.5f + 0.01f, 0.56f, 0.08f, 0.36f, body);
-    box(-head * 0.5f, 0.80f, head, 0.22f, body);                   // Kopf
-    box(-torso * 0.5f - 0.10f, 0.62f, torso + 0.20f, 0.07f, growth); // Bewuchs: Schultern, Scheitel
+    box(-head * 0.5f, 0.80f, head, 0.22f, body);                   // head
+    box(-torso * 0.5f - 0.10f, 0.62f, torso + 0.20f, 0.07f, growth); // growth: shoulders, crown
     box(-head * 0.5f - 0.02f, 0.84f, head + 0.04f, 0.06f, growth);
     box(-0.075f, 0.72f, 0.045f, 0.045f, eyes);
     box(0.03f, 0.72f, 0.045f, 0.045f, eyes);
@@ -1194,7 +1194,7 @@ void Editor::drawStartPage() {
     overlay_.text(x0, y0, "best3dgame Editor", UiColor::kAccent, 1.6f * S, true, FontStyle::Title);
     const float colW = (w - 30 * S) * 0.5f, rowH = kRowH * 1.15f * S, gap = 8 * S;
 
-    // Links: neue Szene
+    // Left: new scene
     float x = x0, y = y0 + 50 * S;
     overlay_.text(x, y, "Neue Szene", UiColor::kText, S, true, FontStyle::Bold);
     y += 26 * S;
@@ -1229,7 +1229,7 @@ void Editor::drawStartPage() {
         ui_.focus(-1);
     }
 
-    // Rechts: vorhandene Szenen
+    // Right: existing scenes
     x = x0 + colW + 30 * S;
     y = y0 + 50 * S;
     overlay_.text(x, y, "Szenen öffnen", UiColor::kText, S, true, FontStyle::Bold);
@@ -1248,7 +1248,7 @@ void Editor::drawStartPage() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Vorschaubilder
+// Thumbnails
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::stageThumbnail(int asset) {
     const AssetDef& def = assetCatalog()[(size_t)asset];
@@ -1257,11 +1257,11 @@ void Editor::stageThumbnail(int asset) {
     const uint32_t id = scene_->add(def.key, 0, {0, 0, 0}, def.kind == AssetKind::Piece ? 0.0f : 35.0f);
     SceneEntity& e = *scene_->find(id);
     e.variant = 0.6f;
-    // Fackel nachts (sonst sieht man ihr Licht kaum), alles andere am Nachmittag
+    // Torch at night (otherwise you hardly see its light), everything else in the afternoon
     scene_->hours = def.kind == AssetKind::Light ? 21.5f : 15.0f;
     uploadTrees();
 
-    // Kamera so weit weg, dass das Objekt das Bild gut füllt; schräg von vorn und etwas von oben
+    // Camera so far away that the object fills the image well; obliquely from the front and a bit from above
     const WorldPlacement p = scene_->placement(e, world_->terrain());
     Vec3 center;
     float radius;
@@ -1274,15 +1274,15 @@ void Editor::stageThumbnail(int asset) {
         center = p.position + Vec3{0, h * 0.5f, 0};
         radius = h * 0.55f;
     } else if (def.kind == AssetKind::Resource) {
-        radius = def.sub >= 2 ? 1.2f : 0.6f; // Felsen und Erzadern größer als Äste und Steine
+        radius = def.sub >= 2 ? 1.2f : 0.6f; // rocks and ore veins larger than branches and stones
         center = p.position + Vec3{0, radius * 0.4f, 0};
     } else if (def.kind == AssetKind::Piece) {
         center = pieceCenter(scenePiece((PieceKind)def.sub, p), world_->terrain()) + Vec3{0, 0.3f, 0};
         radius = 2.4f;
-    } else if (def.kind == AssetKind::Banner) { // hoher Mast
+    } else if (def.kind == AssetKind::Banner) { // tall mast
         center = p.position + Vec3{0, 1.7f, 0};
         radius = 2.3f;
-    } else if (def.kind == AssetKind::Village) { // Totem und Hütten bildfüllend
+    } else if (def.kind == AssetKind::Village) { // totem and huts filling the image
         center = p.position + Vec3{0, 1.5f, 0};
         radius = 9.5f;
     } else if (def.kind == AssetKind::Block) {
@@ -1302,7 +1302,7 @@ void Editor::stageThumbnail(int asset) {
 }
 
 void Editor::storeThumbnail(int asset, const std::vector<uint32_t>& rgba, uint32_t w, uint32_t h) {
-    // Quadrat aus der Bildmitte, Kästchenfilter auf kThumbSize² (je Ziel-Pixel der Mittelwert seines Blocks)
+    // Square from the center of the image, box filter to kThumbSize² (per target pixel the mean of its block)
     const uint32_t side = std::min(w, h), x0 = (w - side) / 2, y0 = (h - side) / 2;
     const int perRow = (int)HudRenderer::kImageAtlasSize / kThumbSize;
     const int slotX = (asset % perRow) * kThumbSize, slotY = (asset / perRow) * kThumbSize;
@@ -1327,7 +1327,7 @@ void Editor::storeThumbnail(int asset, const std::vector<uint32_t>& rgba, uint32
 }
 
 uint64_t Editor::thumbKey() const {
-    // FNV-1a über alles, was ein Vorschaubild bestimmt (außer den Modellen selbst: dafür kThumbVersion)
+    // FNV-1a over everything that determines a thumbnail (except the models themselves: kThumbVersion for that)
     uint64_t h = 1469598103934665603ull;
     auto mix = [&](const void* data, size_t size) {
         for (size_t i = 0; i < size; ++i) h = (h ^ ((const uint8_t*)data)[i]) * 1099511628211ull;
@@ -1343,7 +1343,7 @@ uint64_t Editor::thumbKey() const {
 }
 
 namespace {
-std::filesystem::path thumbnailFile() { return userDataDir() / "editor" / "vorschau.bin"; }
+std::filesystem::path thumbnailFile() { return userDataDir() / "editor" / "thumbnails.bin"; }
 constexpr char kThumbMagic[4] = {'B', '3', 'D', 'V'};
 } // namespace
 
@@ -1376,11 +1376,11 @@ void Editor::saveThumbnails() const {
     out.write(reinterpret_cast<const char*>(&count), sizeof count);
     for (bool b : hasThumb_) out.put(b ? 1 : 0);
     out.write(reinterpret_cast<const char*>(thumbAtlas_.data()), (std::streamsize)(thumbAtlas_.size() * 4));
-    if (!out) logInfo("Editor: Vorschaubilder konnten nicht gespeichert werden");
+    if (!out) logInfo("Editor: could not save the thumbnails");
 }
 
 void Editor::drawThumbnailProgress() {
-    // Deckt die Szene ab (die Vorschaubilder werden vor der Oberfläche abgegriffen, man sieht sie also nicht)
+    // Covers the scene (the thumbnails are grabbed before the UI, so you do not see them)
     const float S = s(), W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     overlay_.rect(0, 0, W, H, 0x0B0907FF);
     overlay_.textCentered(W * 0.5f, H * 0.42f, "best3dgame Editor", UiColor::kAccent, 1.6f * S, true, FontStyle::Title);
@@ -1392,12 +1392,12 @@ void Editor::drawThumbnailProgress() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Testskript (--skript): Schritte mit ";" getrennt, einer alle 3 Frames:
-//   setze ASSET X Z          Asset auf den Boden bei (X, Z) setzen (wird gewählt)
-//   setze gegner X Z VORLAGE Gegner dieser Vorlage des Projekts (ohne Namen: die erste)
-//   formen PINSEL X Z RADIUS SEKUNDEN   Pinsel heben|senken|glaetten|ebnen so lange an (X, Z) halten
-//   eltern ID ELTERN         Objekt ID unter ELTERN hängen (0 = oberste Ebene)
-//   drehe ID GRAD, groesse ID FAKTOR, waehle ID, speichern, oeffnen NAME, spielen (wie F5)
+// Test script (--script): steps separated by ";", one every 3 frames:
+//   place ASSET X Z          place the asset on the ground at (X, Z) (gets selected)
+//   place enemy X Z TEMPLATE enemy of this template of the project (without a name: the first)
+//   sculpt BRUSH X Z RADIUS SECONDS   hold the brush raise|lower|smooth|flatten at (X, Z) this long
+//   parent ID PARENT         hang object ID under PARENT (0 = top level)
+//   rotate ID DEG, scale ID FACTOR, height ID M, ground ID 0|1, select ID, save, open NAME, play (like F5)
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::runScript(int frame) {
     const int index = frame / 3;
@@ -1405,89 +1405,91 @@ void Editor::runScript(int frame) {
     std::istringstream in(scriptSteps_[(size_t)index]);
     std::string cmd;
     in >> cmd;
-    logInfo("Editor-Skript: {}", scriptSteps_[(size_t)index]);
-    if (runProjectScript(scriptSteps_[(size_t)index])) return; // Logik und Vorlagen (EditorLogic.cpp)
-    if (cmd == "oeffnen") {
+    logInfo("Editor script: {}", scriptSteps_[(size_t)index]);
+    if (runProjectScript(scriptSteps_[(size_t)index])) return; // logic and templates (EditorLogic.cpp)
+    if (cmd == "open") {
         std::string name;
         std::getline(in >> std::ws, name);
         openScene(name);
         return;
     }
-    if (cmd == "leiste") { // leiste links|rechts|unten MASS (Einheiten der Oberfläche)
+    if (cmd == "panel") { // panel left|right|bottom SIZE (UI units)
         std::string side;
         float value = 0;
         in >> side >> value;
-        (side == "links" ? leftW_ : side == "rechts" ? rightW_ : bottomH_) = value;
+        (side == "left" ? leftW_ : side == "right" ? rightW_ : bottomH_) = value;
         clampPanels();
         return;
     }
-    if (cmd == "kategorie") { // kategorie NAME: Reiter des Asset-Browsers (z. B. Vorlagen)
+    if (cmd == "category") { // category NAME: tab of the asset browser as displayed (e.g. Vorlagen)
         std::getline(in >> std::ws, assetCategory_);
         assetScroll_ = 0;
         return;
     }
     if (!scene_) return;
-    if (cmd == "gizmo") { // gizmo verschieben|drehen|skalieren
+    if (cmd == "gizmo") { // gizmo move|rotate|scale
         std::string mode;
         in >> mode;
-        gizmoMode_ = mode == "drehen" ? GizmoMode::Rotate : mode == "skalieren" ? GizmoMode::Scale : GizmoMode::Move;
+        gizmoMode_ = mode == "rotate" ? GizmoMode::Rotate : mode == "scale" ? GizmoMode::Scale : GizmoMode::Move;
         tool_ = Tool::Select;
         return;
     }
-    if (cmd == "setze") {
+    if (cmd == "place") {
         std::string asset;
         float x = 0, z = 0;
         in >> asset >> x >> z;
-        std::string templateName; // nur Gegner: Rest der Zeile (der Name darf Leerzeichen haben)
+        std::string templateName; // enemies only: rest of the line (the name may contain spaces)
         std::getline(in >> std::ws, templateName);
-        // auf dem Gelände bzw. auf dem obersten Block an dieser Stelle (wie ein Klick von oben)
+        // on the terrain or on the top block at this spot (like a click from above)
         float y = world_->terrain().heightAt(x, z);
         for (const BoxCollider& box : scene_->blocks(world_->terrain()))
             if (x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ) y = std::max(y, box.top);
-        if (!findAsset(asset)) logInfo("Editor-Skript: unbekanntes Asset {}", asset);
+        if (!findAsset(asset)) logInfo("Editor script: unknown asset {}", asset);
         else placeAsset(asset, {x, y, z}, templateName);
-    } else if (cmd == "formen" && scene_->grid) {
+    } else if (cmd == "sculpt" && scene_->grid) {
         std::string brush;
         float x = 0, z = 0, seconds = 1;
         in >> brush >> x >> z >> brushRadius_ >> seconds;
-        brush_ = brush == "senken" ? Brush::Lower : brush == "glaetten" ? Brush::Smooth : brush == "ebnen" ? Brush::Flatten
-                                                                                                          : Brush::Raise;
+        brush_ = brush == "lower"     ? Brush::Lower
+                 : brush == "smooth"  ? Brush::Smooth
+                 : brush == "flatten" ? Brush::Flatten
+                                      : Brush::Raise;
         const Vec3 at{x, world_->terrain().heightAt(x, z), z};
         flattenHeight_ = at.y;
         for (float t = 0; t < seconds; t += 1.0f / 60.0f) sculpt(at, 1.0f / 60.0f);
         uploadTerrain();
-    } else if (cmd == "eltern") {
+    } else if (cmd == "parent") {
         uint32_t id = 0, parent = 0;
         in >> id >> parent;
         if (scene_->reparent(id, parent, world_->terrain())) markChanged(true);
-    } else if (cmd == "hoehe" || cmd == "boden") { // hoehe ID M; boden ID 0|1 (am Boden haften)
+    } else if (cmd == "height" || cmd == "ground") { // height ID M; ground ID 0|1 (stick to the ground)
         uint32_t id = 0;
         float v = 0;
         in >> id >> v;
         if (SceneEntity* e = scene_->find(id)) {
-            if (cmd == "hoehe") e->position.y = v;
+            if (cmd == "height") e->position.y = v;
             else scene_->setGrounded(*e, v != 0, world_->terrain());
             markChanged(true);
         }
-    } else if (cmd == "drehe" || cmd == "groesse") {
+    } else if (cmd == "rotate" || cmd == "scale") {
         uint32_t id = 0;
         float v = 0;
         in >> id >> v;
         if (SceneEntity* e = scene_->find(id)) {
-            (cmd == "drehe" ? e->yaw : e->scale) = v;
+            (cmd == "rotate" ? e->yaw : e->scale) = v;
             markChanged(true);
         }
-    } else if (cmd == "waehle") {
+    } else if (cmd == "select") {
         in >> selected_;
-    } else if (cmd == "speichern") {
+    } else if (cmd == "save") {
         saveScene();
-    } else if (cmd == "spielen") { // wie der Knopf "Spielen (F5)" im Bereich Szene (startet das Spiel als eigenes Programm)
+    } else if (cmd == "play") { // like the button "Spielen (F5)" in the area scene (starts the game as a separate program)
         playScene();
     }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Hauptschleife
+// Main loop
 // ---------------------------------------------------------------------------------------------------------------------
 int Editor::run(const EditorOptions& options) {
     options_ = options;
@@ -1501,12 +1503,13 @@ int Editor::run(const EditorOptions& options) {
         pos = end + 1;
     }
     loadPanels();
-    // Wie zuletzt: auf demselben Monitor, maximiert falls es so beendet wurde (Testläufe immer gleich: 1600 x 900)
+    // As last time: on the same monitor, maximized if it was closed like that (test runs always the same: 1600 x 900)
     if (options.maxFrames > 0) window_.create("best3dgame Editor", 1600, 900);
     else window_.create("best3dgame Editor", 1600, 900, startMonitor_, DisplayMode::Windowed, startMaximized_);
     renderer_.init(window_, {.msaaSamples = 4, .shadows = ShadowMode::Ray, .vsync = options.vsync});
     if (renderer_.integratedGpu()) {
-        // Wie das Spiel beim ersten Start (Game::chooseIntegratedGpuPreset): Raytracing kostet dort ein Vielfaches
+        // Like the game at the first start (Game::chooseIntegratedGpuPreset): ray tracing costs many times as much
+        // there
         renderer_.setLowShadowDetail(true);
         renderer_.setShadowMode(ShadowMode::Map);
         renderer_.setMsaaSamples(1);
@@ -1514,29 +1517,30 @@ int Editor::run(const EditorOptions& options) {
     }
     renderer_.uploadModels(loadImportedModels());
     loadProject(options.project.empty() ? std::string(kDefaultProject) : options.project);
-    if (!options.project.empty()) project_.name = options.project; // neues Projekt: Kopie des Beispiels unter diesem Namen
-    workspace_ = options.workspace == "logik" ? Workspace::Logic
-                 : options.workspace == "vorlagen" ? Workspace::Templates : Workspace::Scene;
+    if (!options.project.empty()) project_.name = options.project; // new project: copy of the example under this name
+    workspace_ = options.workspace == "logic"       ? Workspace::Logic
+                 : options.workspace == "templates" ? Workspace::Templates
+                                                    : Workspace::Scene;
     sceneList_ = listScenes();
-    // Erst die Vorschaubilder (kleine eigene Karte, ein Asset nach dem anderen), dann die gewünschte Szene
+    // First the thumbnails (small custom map, one asset after the other), then the requested scene
     thumbAtlas_.assign((size_t)HudRenderer::kImageAtlasSize * HudRenderer::kImageAtlasSize, 0u);
     hasThumb_.assign(assetCatalog().size(), false);
     const bool cached = !options.rebuildThumbnails && loadThumbnails();
-    if (!cached) { // neu erstellen (erster Start, geänderter Katalog oder --vorschau-neu)
+    if (!cached) { // create anew (first start, changed catalog or --new-thumbnails)
         scene_ = Scene::customMap("Vorschau", 32.0f, 0.0f);
         loadSceneWorld();
         thumbAsset_ = 0;
         thumbFrame_ = 0;
     }
     Clock thumbClock;
-    int startFrame = 0; // Frame, ab dem das Testskript zählt (nach den Vorschaubildern)
+    int startFrame = 0; // frame from which the test script counts (after the thumbnails)
     auto startup = [&] {
         scene_.reset();
         world_.reset();
         camera_ = {};
         renderer_.uploadUiImages(thumbAtlas_);
         if (!cached) saveThumbnails();
-        if (options.maxFrames > 0 && !options.screenshotPath.empty()) { // Testlauf: alle Vorschaubilder ansehen
+        if (options.maxFrames > 0 && !options.screenshotPath.empty()) { // test run: look at all thumbnails
             const uint32_t n = HudRenderer::kImageAtlasSize, rowSize = n * 3;
             std::string file(54 + (size_t)rowSize * n, '\0');
             auto put32 = [&](size_t at, uint32_t v) { std::memcpy(&file[at], &v, 4); };
@@ -1557,13 +1561,13 @@ int Editor::run(const EditorOptions& options) {
                     d[1] = (char)(c >> 8);
                     d[2] = (char)c;
                 }
-            std::ofstream(options.screenshotPath + ".vorschau.bmp", std::ios::binary) << file;
+            std::ofstream(options.screenshotPath + ".thumbnails.bmp", std::ios::binary) << file;
         }
-        logInfo("Editor: {} Vorschaubilder {} in {:.0f} ms", std::count(hasThumb_.begin(), hasThumb_.end(), true),
-                cached ? "geladen" : "erstellt", thumbClock.tick() * 1000.0f);
-        // --projekt ausdrücklich genannt: dabei bleiben, auch wenn die Szene zu einem anderen gehört
+        logInfo("Editor: {} thumbnails {} in {:.0f} ms", std::count(hasThumb_.begin(), hasThumb_.end(), true),
+                cached ? "loaded" : "created", thumbClock.tick() * 1000.0f);
+        // --project named explicitly: stay with it even if the scene belongs to another one
         if (!options.openScene.empty()) openScene(options.openScene, options.project.empty());
-        else if (options.newScene == "eigen") newCustomScene("Testkarte", 128.0f);
+        else if (options.newScene == "custom") newCustomScene("Testkarte", 128.0f);
         else if (options.newScene == "seed") newSeedScene("Testtal", 1337, {});
         if (scene_ && options.hours >= 0) scene_->hours = options.hours;
         if (scene_ && options.camera) camera_ = *options.camera;
@@ -1594,7 +1598,7 @@ int Editor::run(const EditorOptions& options) {
         ui_.newFrame();
         overlay_.clear();
         if (thumbnails()) {
-            // Ein Asset nach dem anderen: aufstellen, ein paar Frames zeichnen, das letzte Bild holen
+            // One asset after the other: set it up, draw a few frames, fetch the last image
             const int count = (int)assetCatalog().size();
             std::vector<uint32_t> rgba;
             uint32_t cw = 0, ch = 0;
@@ -1603,7 +1607,7 @@ int Editor::run(const EditorOptions& options) {
                 ++thumbAsset_;
                 thumbFrame_ = 0;
             }
-            // Gruppen sind unsichtbar; Gegner zeigt der Asset-Browser je Vorlage als Sinnbild (drawTemplateIcon)
+            // Groups are invisible; the asset browser shows enemies per template as an icon (drawTemplateIcon)
             while (thumbAsset_ < count && (assetCatalog()[(size_t)thumbAsset_].kind == AssetKind::Group ||
                                            assetCatalog()[(size_t)thumbAsset_].kind == AssetKind::Enemy))
                 ++thumbAsset_;
@@ -1620,9 +1624,9 @@ int Editor::run(const EditorOptions& options) {
         ui_.begin(overlay_, window_.input(), window_, s(), (float)time_);
         if (thumbnails()) {
             buildSceneMeshes();
-            drawThumbnailProgress(); // liegt nur auf dem Bildschirm, nicht im abgegriffenen Bild
+            drawThumbnailProgress(); // only lies on the screen, not in the grabbed image
         } else if (workspace_ != Workspace::Scene) {
-            // Logik und Vorlagen: ganze Fläche, die Szene ruht
+            // Logic and templates: whole area, the scene rests
             if (workspace_ == Workspace::Logic) drawLogicWorkspace();
             else drawTemplatesWorkspace();
             drawToolbar();
@@ -1639,7 +1643,7 @@ int Editor::run(const EditorOptions& options) {
                 uploadTrees();
             }
             buildDragMotions();
-            drawGizmo(); // vor den Leisten: die decken ab, was aus der Szene ragt
+            drawGizmo(); // before the panels: they cover what sticks out of the scene
             drawToolbar();
             drawSceneTree();
             drawInspector();
@@ -1650,7 +1654,7 @@ int Editor::run(const EditorOptions& options) {
 
         if (!options.screenshotPath.empty() && frames + 1 == options.maxFrames)
             renderer_.requestScreenshot(options.screenshotPath);
-        // Szene nur zwischen den Leisten zeichnen (Vorschaubilder und Startseite: ganzes Fenster)
+        // Draw the scene only between the panels (thumbnails and start page: whole window)
         const bool showScene = scene_ && world_ && (thumbnails() || workspace_ == Workspace::Scene);
         if (scene_ && !thumbnails() && showScene)
             renderer_.setSceneRect((int)viewLeft(), (int)viewTop(), (int)(viewRight() - viewLeft()),
@@ -1661,7 +1665,7 @@ int Editor::run(const EditorOptions& options) {
         if (showScene) {
             if (!thumbnails() && grass_.update(camera_.position)) renderer_.uploadGrass(grass_.data());
             WorldClock clockState = clockAtHours(scene_->hours, 0.5f);
-            clockState.clouds = 0.25f; // ruhiges Licht zum Bauen
+            clockState.clouds = 0.25f; // calm light for building
             clockState.wind = 0.3f;
             const Wind wind = wind_.at(clockState, time_);
             Environment env = environmentAt(clockState);
@@ -1676,7 +1680,8 @@ int Editor::run(const EditorOptions& options) {
             frame.lights = lights_;
             frame.treeMotions = treeMotions_;
         } else if (workspace_ == Workspace::Templates && previewW_ > 0 && !thumbnails()) {
-            // Vorschau der gewählten Vorlage: nur das Modell vor einfarbigem Grund, im Ausschnitt neben den Werten
+            // Preview of the chosen template: only the model in front of a plain background, in the section next to the
+            // values
             renderer_.setSceneRect((int)previewX_, (int)previewY_, (int)previewW_, (int)previewH_);
             frame.camera = previewCamera_;
             frame.environment = environmentAt(clockAtHours(14.5f, 0.5f));
@@ -1692,22 +1697,22 @@ int Editor::run(const EditorOptions& options) {
         if (options.maxFrames > 0 && ++frames >= options.maxFrames) break;
     }
     if (options.maxFrames > 0) {
-        logInfo("{} Frames, {:.2f} ms pro Frame (zweite Hälfte)", frames,
+        logInfo("{} frames, {:.2f} ms per frame (second half)", frames,
                 measuredFrames ? measured / measuredFrames * 1000.0 : 0.0);
         logProjectSummary();
         if (scene_) {
-            logInfo("Szene \"{}\": {} Objekte, {}", scene_->name, scene_->entities.size(),
-                    scene_->terrainMode == Scene::TerrainMode::Custom ? "eigene Karte" : "Seed-Modus");
+            logInfo("Scene \"{}\": {} objects, {}", scene_->name, scene_->entities.size(),
+                    scene_->terrainMode == Scene::TerrainMode::Custom ? "custom map" : "seed mode");
             for (uint32_t id : scene_->treeOrder()) {
                 const SceneEntity* e = scene_->find(id);
                 const WorldPlacement p = scene_->placement(*e, world_->terrain());
-                logInfo("  {}{} [{}{}] #{} bei ({:.1f}, {:.1f}, {:.1f})", std::string((size_t)scene_->depth(id) * 2, ' '),
+                logInfo("  {}{} [{}{}] #{} at ({:.1f}, {:.1f}, {:.1f})", std::string((size_t)scene_->depth(id) * 2, ' '),
                         e->name, e->asset, e->templateName.empty() ? std::string() : " " + e->templateName, e->id,
                         p.position.x, p.position.y, p.position.z);
             }
         }
     }
-    savePanels(); // mit dem Fensterzustand (maximiert, Monitor) für den nächsten Start
+    savePanels(); // with the window state (maximized, monitor) for the next start
     renderer_.destroy();
     window_.destroy();
     return 0;

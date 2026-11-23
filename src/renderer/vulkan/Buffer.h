@@ -16,7 +16,7 @@ struct GpuBuffer {
 GpuBuffer createBuffer(const VulkanContext& ctx, VkDeviceSize size, VkBufferUsageFlags usage,
                        VkMemoryPropertyFlags memoryProperties);
 
-// Buffer im schnellen GPU-Speicher anlegen und die Daten über einen Staging-Buffer hochladen
+// Create a buffer in fast GPU memory and upload the data via a staging buffer
 GpuBuffer createDeviceLocalBuffer(const VulkanContext& ctx, VkBufferUsageFlags usage, std::span<const std::byte> data);
 
 void destroyBuffer(VkDevice device, GpuBuffer& buffer);

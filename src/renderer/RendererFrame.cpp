@@ -6,18 +6,18 @@
 #include "renderer/RendererDetail.h"
 #include "renderer/vulkan/VkCheck.h"
 
-// Aufzeichnung eines Frames: Durchgänge der Szene, Szenenkopie zwischen ihnen, danach Nachbearbeitung und HUD
+// Recording of a frame: passes of the scene, scene copy between them, then post-processing and HUD
 
 using namespace renderer_detail;
 
 void Renderer::beginPass(VkCommandBuffer cmd, const Environment& env, bool first, bool reflections, bool studio) {
     const bool msaa = samples_ != VK_SAMPLE_COUNT_1_BIT;
-    // Nach dem ersten von zwei Durchgängen muss alles erhalten bleiben, was der zweite weiterbenutzt
+    // After the first of two passes everything the second keeps using must be preserved
     const bool keep = first && reflections;
     const VkAttachmentLoadOp load = first ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
 
-    // Mit MSAA: in das Multisample-Ziel zeichnen und am Ende auflösen (mitteln) – ins HDR-Bild, oder nach dem
-    // ersten von zwei Durchgängen in die Szenenkopie (das HDR-Bild bekommt dann der zweite)
+    // With MSAA: draw into the multisample target and resolve (average) at the end – into the HDR image, or after the
+    // first of two passes into the scene copy (the second then gets the HDR image)
     const float clearAlpha = studio ? 0.0f : 1.0f;
     const VkClearValue clearColor{.color = {{env.horizonColor.x, env.horizonColor.y, env.horizonColor.z, clearAlpha}}};
     VkRenderingAttachmentInfo color{
@@ -35,10 +35,10 @@ void Renderer::beginPass(VkCommandBuffer cmd, const Environment& env, bool first
         color.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         color.storeOp = keep ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
     } else if (keep) {
-        // Ohne MSAA: der erste von zwei Durchgängen zeichnet gleich in die Szenenkopie (kein Kopieren danach)
+        // Without MSAA: the first of two passes draws directly into the scene copy (no copy afterwards)
         color.imageView = sceneCopy_.color().view();
     } else if (!first) {
-        // ... und der zweite ins HDR-Bild; sein erster Draw überträgt die Farbe der Kopie in jedes Pixel
+        // ... and the second into the HDR image; its first draw transfers the color of the copy into every pixel
         color.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     }
     VkRenderingAttachmentInfo depth{
@@ -47,18 +47,18 @@ void Renderer::beginPass(VkCommandBuffer cmd, const Environment& env, bool first
         .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
         .loadOp = load,
         .storeOp = keep ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE,
-        .clearValue = {.depthStencil = {.depth = 0.0f}}, // Reversed-Z: 0 = unendlich fern
+        .clearValue = {.depthStencil = {.depth = 0.0f}}, // reversed-Z: 0 = infinitely far
     };
     if (msaa && keep) {
-        // Tiefe lässt sich nicht sinnvoll mitteln: der erste Abtastpunkt genügt (von jeder GPU unterstützt)
+        // Depth cannot be averaged meaningfully: the first sample is enough (supported by every GPU)
         depth.resolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
         depth.resolveImageView = sceneCopy_.depth().view();
         depth.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
     } else if (!msaa && keep) {
         depth.imageView = sceneCopy_.depth().view();
     } else if (!msaa && !first) {
-        // Die Tiefe der Kopie ist zugleich der Tiefenpuffer des zweiten Durchgangs: nur lesend (Wasser, Wolken und
-        // Teilchen schreiben keine Tiefe), die Shader lesen sie währenddessen
+        // The depth of the copy is at the same time the depth buffer of the second pass: read-only (water, clouds and
+        // particles write no depth), the shaders read it meanwhile
         depth.imageView = sceneCopy_.depth().view();
         depth.imageLayout = SceneCopy::kDepthLayout;
         depth.storeOp = VK_ATTACHMENT_STORE_OP_NONE;
@@ -77,13 +77,13 @@ void Renderer::beginPass(VkCommandBuffer cmd, const Environment& env, bool first
 void Renderer::prepareSceneCopy(VkCommandBuffer cmd) {
     const VkPipelineStageFlags2 depthStages =
         VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
-    // Auflösungen schreiben je nach Treiber in einer dieser Stufen
+    // Resolves write in one of these stages depending on the driver
     const VkPipelineStageFlags2 resolveStages = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | depthStages;
     const VkAccessFlags2 resolveWrites =
         VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
 
     if (samples_ != VK_SAMPLE_COUNT_1_BIT) {
-        // Die Auflösung am Ende des ersten Durchgangs hat die Kopie schon geschrieben
+        // The resolve at the end of the first pass has already written the copy
         imageBarrier(cmd, sceneCopy_.color().image(), {
             .from = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             .to = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -101,7 +101,7 @@ void Renderer::prepareSceneCopy(VkCommandBuffer cmd) {
             .dstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
             .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
         });
-        // Der zweite Durchgang lädt MSAA-Farbe und Tiefe wieder
+        // The second pass loads MSAA color and depth again
         imageBarrier(cmd, msaaColor_.image(), {
             .from = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -122,8 +122,8 @@ void Renderer::prepareSceneCopy(VkCommandBuffer cmd) {
         return;
     }
 
-    // Ohne MSAA hat der erste Durchgang gleich in die Kopie gezeichnet: nur noch lesbar machen. Die Tiefe bleibt
-    // dabei Tiefenpuffer des zweiten Durchgangs (nur lesend) – daher auch die Stufen des Tiefentests
+    // Without MSAA the first pass drew directly into the copy: only make it readable. The depth stays the depth buffer
+    // of the second pass (read-only) – hence also the stages of the depth test
     imageBarrier(cmd, sceneCopy_.color().image(), {
         .from = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .to = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -151,11 +151,11 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     VK_CHECK(vkBeginCommandBuffer(cmd, &beginInfo));
     gpuMarkCount_[frameIndex_] = 0;
     if (timestamps_) vkCmdResetQueryPool(cmd, timestamps_, (uint32_t)frameIndex_ * kMaxGpuMarks, kMaxGpuMarks);
-    gpuMark(cmd, "Anfang");
+    gpuMark(cmd, "start");
 
     VkImage image = swapchain_.image(imageIndex);
-    const VkExtent2D extent = sceneExtent_; // Ziele der Szene (setSceneRect)
-    // Studio: keine Wolken (auch kein Wolkenschatten auf der Figur), gelöscht wird mit der Hintergrundfarbe
+    const VkExtent2D extent = sceneExtent_; // targets of the scene (setSceneRect)
+    // Studio: no clouds (also no cloud shadow on the figure), clearing with the background color
     const bool studio = frame.studioBackground.has_value();
     Environment studioEnv = frame.environment;
     if (studio) {
@@ -165,52 +165,53 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     }
     const Environment& env = studioEnv;
 
-    // Gemeinsame Konstanten für Himmel und Welt (gleiches Layout -> einmal setzen)
+    // Shared constants for sky and world (same layout -> set once)
     SceneConstants scene{
         .viewProj = frame.camera.projection(sceneAspect()) * frame.camera.view(),
     };
     toArray(frame.camera.position, frame.time, scene.cameraPosTime);
     toArray(env.horizonColor, frame.camera.zNear, scene.fogColor);
-    toArray(normalize(env.sunDirection), 0.0f, scene.sunDir); // w: siehe unten (Szenenkopie gültig)
+    toArray(normalize(env.sunDirection), 0.0f, scene.sunDir); // w: see below (scene copy valid)
     toArray(env.zenithColor, frame.camera.zFar, scene.zenithColor);
 
-    // Spiegelungen kosten eine Kopie des Bildes; nur machen, wenn der Teich im Sichtkegel liegt. Ohne MSAA wird
-    // aus dem HDR-Bild kopiert.
+    // Reflections cost a copy of the image; only do it if the pond lies in the view frustum. Without MSAA it is copied
+    // from the HDR image.
     const bool msaa = samples_ != VK_SAMPLE_COUNT_1_BIT;
-    // Bei "einfach" und "aus" reicht ein Durchgang (der Wasser-Shader liest die Kopie dann nicht).
-    // Nebelschwaden blenden dort aus, wo sie Boden, Bäume oder Wasser berühren ("Soft Particles"): dafür brauchen sie
-    // die Tiefe des Bildes, also dieselbe Kopie wie die Spiegelung – nur wenn Nebel da ist (morgens, nachts)
+    // With "simple" and "off" one pass is enough (the water shader then does not read the copy).
+    // Fog banks fade out where they touch ground, trees or water ("soft particles"): for that they need the depth of
+    // the image, so the same copy as the reflection – only if there is fog (mornings, nights)
     const bool fog = std::ranges::any_of(frame.particles,
                                          [](const ParticleInstance& p) { return p.kind == (float)ParticleKind::Fog; });
-    // Wolken brauchen die Tiefe ebenfalls (der Strahl endet am Gelände)
+    // Clouds need the depth as well (the ray ends at the terrain)
     const bool clouds = !studio && (env.cloudCover > 0.01f || env.cirrus > 0.01f);
-    // Lichtstrahlen lesen die Tiefe (und das Wolkenbild); nur bei sichtbarer Sonne
+    // Light shafts read the depth (and the cloud image); only with a visible sun
     const bool shafts = !studio && shafts_ != LightShafts::Off && env.sunVisible > 0.01f;
-    // Umgebungsverdeckung liest die Tiefe des Undurchsichtigen
+    // Ambient occlusion reads the depth of the opaque things
     const bool occlusion = !studio && ambientOcclusion_;
     const bool reflections = !studio && ((reflections_ == Reflections::High && world_.waterVisible(Frustum(scene.viewProj))) ||
                                          fog || clouds || shafts || occlusion);
-    scene.sunDir[3] = reflections ? 1.0f : 0.0f; // Kopie in diesem Frame gültig (particle.frag)
+    scene.sunDir[3] = reflections ? 1.0f : 0.0f; // copy valid in this frame (particle.frag)
 
-    // Schattenszene dieses Frames (Figuren bewegen sich) – vor dem Rendern
+    // Shadow scene of this frame (figures move) – before rendering
     treeMotions_.set(trees_.treeCount(), frame.treeMotions);
     trees_.prepareFar(ctx_, frameIndex_, treeMotions_);
-    // Planare Spiegelung: Stufe "hoch", nur wenn das Wasser im Bild ist (sonst kostet sie nichts)
-    // – auf das ebene Gewässer, das im Bild am größten ist (Flüsse fallen ab: dort SSR und Probe)
+    // Planar reflection: level "high", only if the water is in the picture (otherwise it costs nothing)
+    // – onto the flat body of water that is largest in the picture (rivers fall off: SSR and probe there)
     const WaterSurface* mirror = studio || reflections_ != Reflections::High
                                      ? nullptr
                                      : world_.mirrorSurface(Frustum(scene.viewProj), frame.camera.position);
     mirrorThisFrame_ = mirror != nullptr;
     if (mirror) mirrorLevel_ = mirror->level;
-    // Gelände-Schattenkarte: bei Bedarf einen Streifen neu rechnen (vor writeLight: das trägt die fertige Karte ein)
-    // Ohne Schatten (Modus "aus") wird sie nicht gebraucht
+    // Terrain shadow map: recompute one strip if needed (before writeLight: that enters the finished map)
+    // Without shadows (mode "off") it is not needed
     if (!studio && shadowMode_ != ShadowMode::Off)
         terrainShadow_.update(cmd, terrain_.descriptorSet(), frame.camera.position, normalize(env.sunDirection));
-    // Kontaktschatten des Grases: neu zeichnen, wenn die Kamera ein Stück gelaufen ist (vor writeLight: das trägt die Lage ein)
+    // Contact shadows of the grass: redraw when the camera has moved a bit (before writeLight: that enters the
+    // position)
     if (!studio) grassContact_.update(ctx_, cmd, frameIndex_, grass_, frame.camera.position);
-    gpuMark(cmd, "Vorarbeit"); // Geländeschatten, Grasflecken
+    gpuMark(cmd, "prework"); // terrain shadow, grass patches
     writeLight(frame, env, scene.viewProj, clouds, shafts);
-    // Punktlichter den Clustern der Kamera zuordnen (CPU, direkt in den Puffer dieses Frames)
+    // Assign the point lights to the clusters of the camera (CPU, directly into the buffer of this frame)
     clusters_->build(frame.camera, sceneAspect(), frame.studioBackground ? std::span<const PointLight>{}
                                                                                     : frame.lights,
                      lightSlots_[frameIndex_].pointsMapped);
@@ -221,20 +222,21 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         shadow_.build(ctx_, cmd, frameIndex_, frame.dynamicObjects, frame.dynamicShadowIndices, treeMotions_,
                       frame.models, frame.camera.position);
     if (shadowMode_ == ShadowMode::Map) recordShadowMaps(cmd, frame, scene);
-    gpuMark(cmd, "Schatten");
+    gpuMark(cmd, "shadows");
 
-    // Reflection Probe: höchstens eine veraltete Seite pro Frame nachzeichnen
-    // Füllen nach dem Laden in jedem Frame; während sich ein Baum am Teich bewegt nur jedes dritte (spart
-    // zwei Drittel der Kosten, die Spiegelung hinkt höchstens ~0,15 s hinterher)
+    // Reflection probe: redraw at most one outdated face per frame
+    // Filling after loading in every frame; while a tree at the pond moves only every third (saves two thirds of the
+    // cost, the reflection lags at most ~0.15 s behind)
     const bool moving = checkProbeMotions(frame.treeMotions);
     ++probeFrame_;
-    // Nur für die Stufe "einfach": auf "hoch" spiegelt der Teich planar (die Probe wäre erst für weitere Gewässer nötig)
+    // Only for the level "simple": on "high" the pond reflects planarly (the probe would only be needed for further
+    // bodies of water)
     if (!studio && reflections_ == Reflections::Simple && probe_.hasDirtyFace() && (!moving || probeFrame_ % 3 == 0))
         recordProbeFace(cmd, scene, env);
     if (mirrorThisFrame_) recordMirror(cmd, frame, scene);
-    gpuMark(cmd, "Spiegel");
+    gpuMark(cmd, "mirror");
 
-    // HDR-Bild: die Nachbearbeitung des letzten Frames hat es gelesen (Inhalt wird verworfen)
+    // HDR image: the post-processing of the last frame has read it (content is discarded)
     imageBarrier(cmd, hdr_.image(), {
         .from = VK_IMAGE_LAYOUT_UNDEFINED,
         .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -243,8 +245,8 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
     });
-    // Tiefenpuffer und MSAA-Farbziel werden von beiden Frames in Flight benutzt: auf die Schreibzugriffe des
-    // Vorgängers warten (Inhalt wird verworfen, daher UNDEFINED)
+    // Depth buffer and MSAA color target are used by both frames in flight: wait for the write accesses of the
+    // predecessor (content is discarded, hence UNDEFINED)
     if (msaa) {
         imageBarrier(cmd, msaaColor_.image(), {
             .from = VK_IMAGE_LAYOUT_UNDEFINED,
@@ -267,8 +269,8 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
     });
     if (reflections) {
-        // Ziele der Auflösung (MSAA) bzw. des ersten Durchgangs selbst; die Shader des letzten Frames müssen sie
-        // fertig gelesen haben (die Tiefe war dort auch Tiefenpuffer des zweiten Durchgangs)
+        // Targets of the resolve (MSAA) or of the first pass itself; the shaders of the last frame must have finished
+        // reading them (the depth was also the depth buffer of the second pass there)
         imageBarrier(cmd, sceneCopy_.color().image(), {
             .from = VK_IMAGE_LAYOUT_UNDEFINED,
             .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -306,8 +308,8 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
                        &scene);
     bindFrameSets(cmd);
 
-    // Reihenfolge: was viel verdeckt, zuerst (Bäume, Gras) – dann fallen verdeckte Pixel von Gelände und Rinde
-    // schon vor dem Fragment-Shader weg; das spart dort vor allem die Schattenstrahlen. Der Himmel zuletzt (s. u.)
+    // Order: what hides a lot first (trees, grass) – then hidden pixels of terrain and bark drop out before the
+    // fragment shader; this mainly saves the shadow rays there. The sky last (see below)
     if (!studio) {
         if (drawn(kSkipTrees)) trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, frame.camera.position, treeMotions_);
         if (drawn(kSkipFarTrees)) trees_.recordFar(cmd);
@@ -319,7 +321,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     if (drawn(kSkipFigures)) {
         if (frame.dynamicObjects) world_.recordDynamicObjects(cmd);
         if (frame.toonObjects) world_.recordToonObjects(cmd);
-        models_.record(cmd, modelLayout_, true); // bindet Set 2 (Textur); Gelände und Wasser binden ihr eigenes
+        models_.record(cmd, modelLayout_, true); // binds set 2 (texture); terrain and water bind their own
     }
     if (!studio) {
         if (drawn(kSkipGrass)) grass_.record(ctx_, cmd, frameIndex_, frame.camera);
@@ -327,66 +329,66 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         if (drawn(kSkipTerrain))
             terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Main, frame.camera.position, &frustum,
                             frame.camera.zFar);
-        // Himmel nur in die Pixel, die noch frei sind (Tiefentest auf der Fernebene, SkyRenderer). Gelände und Wasser
-        // binden ein eigenes Set 2 – der Himmel braucht nur Set 0/1 und die Konstanten der Szene, die noch gelten
+        // Sky only into the pixels still free (depth test on the far plane, SkyRenderer). Terrain and water bind their
+        // own set 2 – the sky only needs set 0/1 and the constants of the scene, which still apply
         if (drawn(kSkipSky)) sky_.record(cmd);
     }
 
-    // Wasser ist durchsichtig und spiegelt das bisher Gezeichnete: daher nach allem Undurchsichtigen, bei
-    // Spiegelungen in einem zweiten Durchgang (Viewport, Push-Constants und Sets bleiben über ihn hinweg gültig)
+    // Water is transparent and reflects what has been drawn so far: hence after everything opaque, with reflections in
+    // a second pass (viewport, push constants and sets stay valid across it)
     if (reflections) {
         vkCmdEndRendering(cmd);
-        gpuMark(cmd, "Szene");
+        gpuMark(cmd, "scene");
         prepareSceneCopy(cmd);
-        gpuMark(cmd, "Kopie"); // nur noch Layout-Wechsel (ohne MSAA) bzw. nichts
-        // Verdeckung und Wolken zwischen den Durchgängen in ihre kleinen Bilder rechnen (lesen die Tiefe der Kopie)
+        gpuMark(cmd, "copy"); // only layout transitions left (without MSAA) or nothing
+        // Compute occlusion and clouds between the passes into their small images (they read the depth of the copy)
         if (occlusion) {
             ao_.record(cmd, frame.camera, sceneAspect());
-            // Eigenes Layout (Set 0 + PostConstants): danach Sets und Konstanten der Szene neu binden
+            // Own layout (set 0 + PostConstants): rebind the sets and constants of the scene afterwards
             vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                                sizeof scene, &scene);
             bindFrameSets(cmd);
-            gpuMark(cmd, "Verdeckung");
+            gpuMark(cmd, "occlusion");
         }
         if (clouds) {
             clouds_.recordMarch(cmd, cloudLayout_);
-            gpuMark(cmd, "Wolken");
+            gpuMark(cmd, "clouds");
         }
         if (shafts) {
-            lightShafts_.recordMarch(cmd, shaftLayout_, clouds_.current()); // liest das Wolkenbild
-            gpuMark(cmd, "Strahlen");
+            lightShafts_.recordMarch(cmd, shaftLayout_, clouds_.current()); // reads the cloud image
+            gpuMark(cmd, "shafts");
         }
         beginPass(cmd, env, false, true, studio);
-        vkCmdSetViewport(cmd, 0, 1, &viewport); // die kleinen Bilder hatten einen eigenen
+        vkCmdSetViewport(cmd, 0, 1, &viewport); // the small images had their own
         vkCmdSetScissor(cmd, 0, 1, &scissor);
-        // Zuerst das Undurchsichtige samt Verdeckung (nicht auf Wasser, Wolken und Teilchen): ohne MSAA aus der
-        // Szenenkopie ins HDR-Bild übertragen (auch ohne Verdeckung), mit MSAA die Verdeckung aufs Bild gemischt
+        // First the opaque things including occlusion (not on water, clouds and particles): without MSAA transfer from
+        // the scene copy into the HDR image (also without occlusion), with MSAA blend the occlusion onto the image
         if (!msaa) ao_.recordApply(cmd, aoLayout_, true);
         else if (occlusion) ao_.recordApply(cmd, aoLayout_, false);
     }
     VkDescriptorSet copySet = sceneCopy_.descriptorSet();
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
     if (!studio && drawn(kSkipWater)) world_.recordWater(cmd);
-    // Wolken über die Szene legen (vor den Teilchen: Vögel und Nebel liegen davor), danach die Kopie wieder an Set 2
+    // Lay the clouds over the scene (before the particles: birds and fog lie in front), then the copy back into set 2
     if (clouds) {
         clouds_.recordComposite(cmd, cloudLayout_);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
     }
-    // Lichtstrahlen über Szene und Wolken (vor den Teilchen), danach die Kopie wieder an Set 2
+    // Light shafts over scene and clouds (before the particles), then the copy back into set 2
     if (shafts) {
         lightShafts_.recordComposite(cmd, shaftLayout_);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
     }
-    // Atmosphäre: durchscheinend über allem, auch über dem Wasser (Nebel auf dem Teich)
+    // Ambience: translucent over everything, also over the water (fog on the pond)
     if (!studio && drawn(kSkipParticles)) particles_.record(ctx_, cmd, frameIndex_, frame.particles);
     vkCmdEndRendering(cmd);
-    gpuMark(cmd, reflections ? "Wasser+Mischen" : "Szene"); // zweiter Durchgang bzw. der einzige
+    gpuMark(cmd, reflections ? "water+compose" : "scene"); // second pass or the only one
 
     recordPostAndHud(cmd, imageIndex, frame);
-    gpuMark(cmd, "Nachbearb.+HUD");
+    gpuMark(cmd, "post+HUD");
 
     if (!screenshotPath_.empty() && !screenshotBuffer_.buffer) {
-        recordScreenshotCopy(cmd, image); // endet ebenfalls in PRESENT_SRC
+        recordScreenshotCopy(cmd, image); // likewise ends in PRESENT_SRC
     } else {
         imageBarrier(cmd, image, {
             .from = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -403,7 +405,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
 void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const FrameData& frame) {
     const VkExtent2D extent = swapchain_.extent();
     const bool studio = frame.studioBackground.has_value();
-    // Szene fertig (mit MSAA ist die Auflösung ins HDR-Bild am Ende des Durchgangs geschehen) -> lesbar
+    // Scene finished (with MSAA the resolve into the HDR image happened at the end of the pass) -> readable
     const VkPipelineStageFlags2 resolveStages = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT |
                                                 VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
                                                 VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
@@ -418,7 +420,7 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
     const bool bloom = bloom_ && !studio;
     if (bloom) post_.recordBloom(cmd);
 
-    // Swapchain-Bild: wird komplett überschrieben (alter Inhalt verworfen)
+    // Swapchain image: completely overwritten (old content discarded)
     VkImage image = swapchain_.image(imageIndex);
     imageBarrier(cmd, image, {
         .from = VK_IMAGE_LAYOUT_UNDEFINED,
@@ -428,8 +430,8 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
         .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
     });
-    // Die Szene liegt im Rechteck sceneArea (Editor: zwischen den Leisten); füllt sie nicht das ganze Fenster, wird
-    // der Rest dunkel gelöscht (die Oberfläche liegt darüber), sonst schreibt der Abschluss jedes Pixel
+    // The scene lies in the rectangle sceneArea (editor: between the panels); if it does not fill the whole window, the
+    // rest is cleared dark (the UI lies on top), otherwise the final pass writes every pixel
     const VkRect2D area = sceneArea();
     const bool fullWindow = area.extent.width == extent.width && area.extent.height == extent.height;
     const VkRenderingAttachmentInfo color{
@@ -438,7 +440,7 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .loadOp = fullWindow ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_CLEAR,
         .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-        .clearValue = {.color = {{0.0035f, 0.0028f, 0.0021f, 1.0f}}}, // 0x0B0907 in sRGB, wie die Leisten
+        .clearValue = {.color = {{0.0035f, 0.0028f, 0.0021f, 1.0f}}}, // 0x0B0907 in sRGB, like the panels
     };
     const VkRenderingInfo info{
         .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
@@ -453,11 +455,11 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
                                    .maxDepth = 1.0f};
     vkCmdSetViewport(cmd, 0, 1, &sceneViewport);
     vkCmdSetScissor(cmd, 0, 1, &area);
-    // Oberfläche: ganzes Fenster
+    // UI: whole window
     const VkViewport viewport{.width = (float)extent.width, .height = (float)extent.height, .maxDepth = 1.0f};
     const VkRect2D scissor{.extent = extent};
-    // Stimmung der Farbabstimmung nach dem Sonnenstand: Nacht wie die Sterne (Environment::night), Goldstunde, solange
-    // die Sonne tief steht (bis ~20° über dem Horizont), am Tag der Rest
+    // Mood of the color grading by the position of the sun: night like the stars (Environment::night), golden hour
+    // while the sun is low (up to ~20° above the horizon), day the rest
     const Environment& env = frame.environment;
     const float night = std::clamp(env.night, 0.0f, 1.0f);
     const float golden = (1.0f - night) * (1.0f - smoothstep(0.06f, 0.35f, env.sunDisc.y));
@@ -470,14 +472,14 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
         .studio = studio,
         .background = studio ? *frame.studioBackground : Vec3{},
         .aspect = sceneAspect(),
-        // je kleiner gerechnet, desto mehr nachschärfen: 0,25 bei 75 %, 0,4 bei 50 % (nach den angelegten Zielen); bei
-        // 100 % nie – dort ist Strecken nur der kurze Übergang beim Ziehen einer Editor-Leiste
+        // the smaller computed, the more sharpening: 0.25 at 75 %, 0.4 at 50 % (by the created targets); never at 100 %
+        // – there stretching is only the short transition while dragging an editor panel
         .sharpen = sceneExtent_.width < area.extent.width && renderScale_ != 100
                        ? 0.1f + 0.6f * (1.0f - (float)sceneExtent_.width / (float)area.extent.width)
                        : 0.0f,
     });
     if (captureRequested_) {
-        // Bild ohne Oberfläche abgreifen (Editor: Vorschaubilder), dann die Oberfläche darüber weiterzeichnen
+        // Grab the image without UI (editor: thumbnails), then keep drawing the UI on top
         vkCmdEndRendering(cmd);
         recordScreenshotCopy(cmd, image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         VkRenderingAttachmentInfo keep = color;

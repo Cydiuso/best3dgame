@@ -4,32 +4,32 @@
 #include <optional>
 #include <string_view>
 
-// Rassen der Spielfiguren – gemeinsam für Server und Spiel.
+// Races of the player figures – shared by server and game.
 //
-// Die Rasse wird beim ersten Betreten einer Welt gewählt und im Spielstand gespeichert (wie ein Charakter);
-// danach gilt sie in dieser Welt fest. Jede Rasse hat einen kleinen Vorteil. Was die Bewegung betrifft,
-// rechnen Server und Vorhersage mit denselben Werten (simulatePlayer), alles andere entscheidet der Server.
-// Höchstens vier: die Spielerliste packt die Rasse in 2 Bits (Protocol.cpp, PlayerListMsg)
+// The race is chosen when first entering a world and stored in the save state (like a character); after that it is
+// fixed in this world. Every race has a small advantage. As far as movement is concerned, server and prediction compute
+// with the same values (simulatePlayer), everything else is decided by the server.
+// At most four: the player list packs the race into 2 bits (Protocol.cpp, PlayerListMsg)
 enum class Race : uint8_t { Human = 0, Elf = 1, Orc = 2, Moosling = 3 };
 constexpr int kRaceCount = 4;
 
 struct RaceDef {
-    const char* name;      // für die Oberfläche (nur Latin-1)
-    const char* key;       // in Dateien und auf der Befehlszeile
-    const char* advantage; // Vorteil in wenigen Worten
-    float       moveSpeed; // Faktor auf Lauf- und Sprinttempo
-    float       jumpSpeed; // Faktor auf die Absprunggeschwindigkeit (Sprunghöhe wächst mit dem Quadrat)
-    int         chopPower; // Hiebpunkte pro Axthieb, normal kChopPowerNormal (siehe treeToughness)
-    int         bonusWood; // zusätzliches Holz je gefälltem Baum
-    int         staminaRegen; // Ausdauer-Erholung in Zehntelpunkten je Tick (normal kStaminaRegenPerTick = 2)
-    float       eyeHeight;    // m über den Füßen: Kamera der Ich-Perspektive (passend zum Modell, PlayerModel.cpp)
+    const char* name;      // for the UI (Latin-1 only)
+    const char* key;       // in files and on the command line
+    const char* advantage; // advantage in a few words
+    float       moveSpeed; // factor on walking and sprinting speed
+    float       jumpSpeed; // factor on the take-off speed (jump height grows with the square)
+    int         chopPower; // chop points per axe blow, normally kChopPowerNormal (see treeToughness)
+    int         bonusWood; // additional wood per felled tree
+    int         staminaRegen; // stamina regeneration in tenths of a point per tick (normally kStaminaRegenPerTick = 2)
+    float       eyeHeight;    // m above the feet: first-person camera (matching the model, PlayerModel.cpp)
 };
 
-// Ein normaler Axthieb zählt 2 Hiebpunkte – so kann ein Orc-Hieb mit 3 Punkten "anderthalb Hiebe" wert sein,
-// ohne Brüche, und an einem Baum dürfen verschiedene Rassen gemeinsam hacken.
+// A normal axe blow counts 2 chop points – so an orc blow with 3 points can be worth "one and a half blows" without
+// fractions, and different races may chop at one tree together.
 constexpr int kChopPowerNormal = 2;
 
 const RaceDef&      raceDef(Race race);
-// Unbekannte Werte (Netz, Dateien) werden zum Menschen
+// Unknown values (network, files) become human
 Race                raceFromIndex(int index);
-std::optional<Race> raceFromKey(std::string_view key); // "mensch", "elf", "orc", "moosling" (Groß-/Kleinschreibung egal)
+std::optional<Race> raceFromKey(std::string_view key); // "human", "elf", "orc", "mossling" (case does not matter)

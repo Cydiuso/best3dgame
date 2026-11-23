@@ -8,14 +8,14 @@
 
 namespace {
 
-constexpr double kStrengthPeriod = 12.0 * 60.0; // s: so lange dauert eine Phase der Windstärke
-constexpr double kTurnPeriod = 10.0 * 60.0;     // s: langsames Drehen der Richtung (ein Abschnitt)
-constexpr double kSwayPeriod = 30.0;            // s: kurzes Pendeln der Richtung
-constexpr float  kTurnRange = 1.2f;             // Bogenmaß, ±69° um die Hauptrichtung
-constexpr float  kSwayRange = 0.21f;            // Bogenmaß, ±12°
-constexpr int    kDriftSteps = 32;              // Simpson-Schritte je Abschnitt (gerade Zahl)
+constexpr double kStrengthPeriod = 12.0 * 60.0; // s: one phase of the wind strength lasts this long
+constexpr double kTurnPeriod = 10.0 * 60.0;     // s: slow turning of the direction (one section)
+constexpr double kSwayPeriod = 30.0;            // s: short sway of the direction
+constexpr float  kTurnRange = 1.2f;             // radians, ±69° around the main direction
+constexpr float  kSwayRange = 0.21f;            // radians, ±12°
+constexpr int    kDriftSteps = 32;              // Simpson steps per section (even number)
 
-// Zufallswert je Abschnitt, weich übergeblendet (Ableitung an den Grenzen 0: kein Knick)
+// Random value per section, crossfaded smoothly (derivative 0 at the borders: no kink)
 float smoothHash(double t, double period, uint32_t seed) {
     const double cell = std::floor(t / period);
     const float f = (float)(t / period - cell), u = f * f * (3.0f - 2.0f * f);
@@ -24,13 +24,13 @@ float smoothHash(double t, double period, uint32_t seed) {
 }
 
 float windAngle(double t, uint32_t seed, bool slowOnly) {
-    const float main = hashToUnit(0, 0, seed + 555) * 2.0f * kPi; // Hauptrichtung der Welt
+    const float main = hashToUnit(0, 0, seed + 555) * 2.0f * kPi; // main direction of the world
     float angle = main + (smoothHash(t, kTurnPeriod, seed + 556) - 0.5f) * 2.0f * kTurnRange;
     if (!slowOnly) angle += (smoothHash(t, kSwayPeriod, seed + 557) - 0.5f) * 2.0f * kSwayRange;
     return angle;
 }
 
-// Wie hashU in shaders/common.glsl (muss gleich bleiben: Böen auf CPU und GPU an derselben Stelle)
+// Like hashU in shaders/common.glsl (must stay the same: gusts at the same spot on CPU and GPU)
 uint32_t hashU(uint32_t x, uint32_t y) {
     uint32_t h = x * 1597334673u ^ y * 3812015801u;
     h ^= h >> 15;
@@ -41,7 +41,7 @@ uint32_t hashU(uint32_t x, uint32_t y) {
     return h;
 }
 
-// Wertrauschen, wiederholt sich nach period Zellen (Zweierpotenz) – wie gustNoise in common.glsl
+// Value noise, repeats after period cells (power of two) – like gustNoise in common.glsl
 float gustNoise(float x, float y, int period) {
     const float fx = std::floor(x), fy = std::floor(y);
     const int ix = (int)fx, iy = (int)fy;
@@ -63,7 +63,7 @@ double positiveMod(double v, double m) {
 } // namespace
 
 float weatherWind(double serverSeconds, uint32_t seed, int weather) {
-    // Meist eine leichte bis frische Brise (Mitte ~0,3), selten Flaute oder Sturm; "stürmisch": meist kräftig
+    // Mostly a light to fresh breeze (middle ~0.3), rarely calm or storm; "stormy": mostly strong
     const float w = smoothHash(serverSeconds, kStrengthPeriod, seed + 4242);
     if (weather == 3) return std::clamp(0.35f + 0.65f * std::pow(w, 0.8f), 0.0f, 1.0f);
     return std::clamp(0.05f + 0.95f * std::pow(w, 1.8f), 0.0f, 1.0f);
@@ -79,7 +79,7 @@ Vec3 windDirection(double serverSeconds, uint32_t seed, bool slowOnly) {
 }
 
 float windGust(const Wind& wind, float x, float z) {
-    // Das Muster wandert mit dem Wind: an (x, z) liegt jetzt, was um die Verschiebung weiter gegen den Wind lag
+    // The pattern moves with the wind: at (x, z) now lies what lay farther upwind by the offset
     const float px = (x - wind.gustX) / kWindGustCell, pz = (z - wind.gustZ) / kWindGustCell;
     const float n = 0.65f * gustNoise(px, pz, kWindGustCells) +
                     0.35f * gustNoise(px * 2.0f + 0.5f, pz * 2.0f + 0.5f, kWindGustCells * 2);
@@ -101,7 +101,7 @@ void WindModel::reset(uint32_t seed) {
 void WindModel::drift(double t, double& x, double& z) const {
     t = std::max(t, 0.0);
     const size_t segment = (size_t)std::floor(t / kTurnPeriod);
-    // Simpson über [start, end]: Richtung ohne das kurze Pendeln, Geschwindigkeit 1 m/s
+    // Simpson over [start, end]: direction without the short sway, speed 1 m/s
     auto integrate = [&](double start, double end, double& ix, double& iz) {
         const double h = (end - start) / kDriftSteps;
         ix = iz = 0;
@@ -115,7 +115,7 @@ void WindModel::drift(double t, double& x, double& z) const {
         iz *= h / 3.0;
     };
     if (prefix_.empty()) prefix_ = {0.0, 0.0};
-    while (prefix_.size() / 2 <= segment) { // Summen bis zum Beginn dieses Abschnitts nachtragen
+    while (prefix_.size() / 2 <= segment) { // fill in the sums up to the start of this section
         const size_t k = prefix_.size() / 2 - 1;
         double ix, iz;
         integrate(k * kTurnPeriod, (k + 1) * kTurnPeriod, ix, iz);

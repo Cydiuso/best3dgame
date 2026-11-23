@@ -18,13 +18,13 @@ const uint32_t kTerrainShadowFragSpv[] = {
 #include "terrainshadow.frag.inc"
 };
 
-// Muss zu Params in shaders/terrainshadow.frag passen
+// Must match Params in shaders/terrainshadow.frag
 struct Params {
-    float area[4]; // Ecke x, z (m), Kantenlänge eines Pixels (m), höchster Gipfel (m)
-    float sun[4];  // Richtung zur Lichtquelle
+    float area[4]; // corner x, z (m), edge length of a pixel (m), highest peak (m)
+    float sun[4];  // direction to the light source
 };
 
-constexpr VkFormat kFormat = VK_FORMAT_R16G16_SFLOAT; // Höhe bis ±65504 m, im Tal auf ~0,1 m genau
+constexpr VkFormat kFormat = VK_FORMAT_R16G16_SFLOAT; // height up to ±65504 m, accurate to ~0.1 m in the valley
 
 constexpr float kTexel = 2.0f * TerrainShadow::kHalfExtent / (float)TerrainShadow::kSize;
 
@@ -33,7 +33,7 @@ constexpr float kTexel = 2.0f * TerrainShadow::kHalfExtent / (float)TerrainShado
 void TerrainShadow::init(const VulkanContext& ctx, VkDescriptorSetLayout terrainSetLayout,
                          VkDescriptorSetLayout emptySetLayout) {
     VkDevice device = ctx.device();
-    sampler_ = makeSampler(device, VK_FILTER_LINEAR); // Höhen bilinear: weiche, nicht treppige Schattenkanten
+    sampler_ = makeSampler(device, VK_FILTER_LINEAR); // heights bilinear: soft, not jagged shadow edges
     const VkDescriptorSetLayout sets[] = {emptySetLayout, emptySetLayout, terrainSetLayout};
     layout_ = createPipelineLayout(device, sizeof(Params), sets);
     pipeline_ = createGraphicsPipeline(device, {
@@ -45,7 +45,7 @@ void TerrainShadow::init(const VulkanContext& ctx, VkDescriptorSetLayout terrain
     for (AttachmentImage& image : images_)
         image.create(ctx, kFormat, {kSize, kSize}, VK_SAMPLE_COUNT_1_BIT,
                      VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-    // Gleich lesbar: Set 0 verweist immer auf eine der Karten (ungültig, bis die erste gerechnet ist: area().w = 0)
+    // Readable right away: set 0 always points at one of the maps (invalid until the first is computed: area().w = 0)
     ctx.immediateSubmit([&](VkCommandBuffer cmd) {
         for (const AttachmentImage& image : images_)
             transition(cmd, image.image(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -79,11 +79,11 @@ void TerrainShadow::area(float out[4]) const {
 }
 
 void TerrainShadow::update(VkCommandBuffer cmd, VkDescriptorSet terrainSet, const Vec3& camera, const Vec3& light) {
-    if (terrainSet == VK_NULL_HANDLE || maxHeight_ <= 0.0f) return; // noch kein Gelände
+    if (terrainSet == VK_NULL_HANDLE || maxHeight_ <= 0.0f) return; // no terrain yet
     const int back = 1 - front_;
 
-    // Neu rechnen? Sonne gewandert, Kamera aus dem Bereich gelaufen oder neues Gelände (das bricht auch eine laufende
-    // Neuberechnung ab: sie fängt mit dem neuen Gelände von vorn an)
+    // Recompute? Sun moved, camera left the area or new terrain (that also aborts a running recomputation: it starts
+    // over with the new terrain)
     const Map& current = maps_[front_];
     const float centerX = current.originX + kHalfExtent, centerZ = current.originZ + kHalfExtent;
     const bool moved = std::hypot(camera.x - centerX, camera.z - centerZ) > kRecenterDistance;
@@ -97,7 +97,7 @@ void TerrainShadow::update(VkCommandBuffer cmd, VkDescriptorSet terrainSet, cons
         next.light = light;
         next.valid = false;
         nextStrip_ = 0;
-        // Die Karte war lesbar (Frames vorher, evtl. noch in Arbeit auf derselben Queue) -> Zeichenziel
+        // The map was readable (earlier frames, possibly still in progress on the same queue) -> drawing target
         if (!building)
             transition(cmd, images_[back].image(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                        VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, 0,
@@ -106,7 +106,7 @@ void TerrainShadow::update(VkCommandBuffer cmd, VkDescriptorSet terrainSet, cons
         return;
     }
 
-    // Ein Streifen Zeilen; jedes Pixel darin wird geschrieben
+    // One strip of rows; every pixel in it is written
     const Map& next = maps_[back];
     const uint32_t rows = kSize / kStrips;
     const VkRect2D strip{.offset = {0, (int32_t)(rows * (uint32_t)nextStrip_)}, .extent = {kSize, rows}};
@@ -140,7 +140,7 @@ void TerrainShadow::update(VkCommandBuffer cmd, VkDescriptorSet terrainSet, cons
     vkCmdEndRendering(cmd);
 
     if (++nextStrip_ < (int)kStrips) return;
-    // Fertig: lesbar machen (auch für Vertex-Shader: Gras, Bäume, Teilchen) und tauschen
+    // Finished: make readable (also for vertex shaders: grass, trees, particles) and swap
     transition(cmd, images_[back].image(), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,

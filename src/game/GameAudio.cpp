@@ -11,18 +11,18 @@
 
 namespace {
 
-// Lautstärken der Klänge zueinander (vor der Gesamtlautstärke)
+// Volumes of the sounds relative to each other (before the master volume)
 constexpr float kOwnStepGain = 0.08f;
 constexpr float kOtherStepGain = 0.16f;
-constexpr float kWindGain = 0.22f;   // bei einer Brise (Stärke 0,3)
-constexpr float kStormGain = 0.28f;  // Heulen im Sturm
-constexpr float kRustleGain = 0.16f; // Laubrauschen unter vielen Laubbäumen
-constexpr float kCricketGain = 0.13f; // Grillen in einer stillen Nacht
+constexpr float kWindGain = 0.22f;   // in a breeze (strength 0.3)
+constexpr float kStormGain = 0.28f;  // howling in a storm
+constexpr float kRustleGain = 0.16f; // rustling leaves under many broadleaf trees
+constexpr float kCricketGain = 0.13f; // crickets on a still night
 
-constexpr float kWalkStride = 1.45f;    // m zwischen zwei Schritten beim Gehen
-constexpr float kSprintStride = 1.95f;  // m beim Sprinten (längere Schritte, nicht nur schnellere)
-constexpr float kSprintFrom = 5.5f;     // m/s, ab hier gilt es als Sprinten
-constexpr float kOnGroundTolerance = 0.12f; // m über dem Gelände zählt bei anderen noch als "am Boden"
+constexpr float kWalkStride = 1.45f;    // m between two steps when walking
+constexpr float kSprintStride = 1.95f;  // m when sprinting (longer steps, not just faster ones)
+constexpr float kSprintFrom = 5.5f;     // m/s, from here it counts as sprinting
+constexpr float kOnGroundTolerance = 0.12f; // m above the terrain still counts as "on the ground" for others
 
 } // namespace
 
@@ -31,7 +31,7 @@ void GameAudio::init(bool useDevice, std::filesystem::path recordPath, float vol
     bank_.load(executableDir() / "sounds");
     mixer_.setMasterVolume(volume);
     recordPath_ = std::move(recordPath);
-    if (!recordPath_.empty()) ready_ = true; // Mischen übernimmt update() im Spiel-Thread
+    if (!recordPath_.empty()) ready_ = true; // update() takes over the mixing in the game thread
     else if (useDevice)
         ready_ = device_.open([this](float* out, int frames) { mixer_.render(out, frames); });
     if (!ready_) return;
@@ -48,10 +48,10 @@ void GameAudio::shutdown() {
         if (saveWavStereo(recordPath_, AudioDevice::kSampleRate, recorded_)) {
             float peak = 0;
             for (float v : recorded_) peak = std::max(peak, std::abs(v));
-            logInfo("Ton aufgenommen: {} ({:.1f} s, Spitze {:.2f})", recordPath_.string(),
+            logInfo("Sound recorded: {} ({:.1f} s, peak {:.2f})", recordPath_.string(),
                     (double)recorded_.size() / 2.0 / AudioDevice::kSampleRate, peak);
         } else {
-            logInfo("Ton: {} konnte nicht gespeichert werden", recordPath_.string());
+            logInfo("Sound: could not save {}", recordPath_.string());
         }
         recorded_.clear();
     }
@@ -69,7 +69,7 @@ void GameAudio::play(Sound sound, Mixer::Play params, float pitchSpread) {
     std::uniform_int_distribution<int> pick(0, bank_.variants(sound) - 1);
     std::uniform_real_distribution<float> spread(1.0f - pitchSpread, 1.0f + pitchSpread);
     params.pitch *= spread(rng_);
-    // Weit entfernte Klänge gar nicht erst starten
+    // Do not even start sounds far away
     if (params.positional && length(params.position - listener_) > params.maxDistance) return;
     mixer_.play(bank_.get(sound, pick(rng_)), params);
 }
@@ -89,7 +89,7 @@ void GameAudio::update(float dt, const Camera& listener, const World* world, con
     updateWind(dt, world, wind);
     updateAmbience(dt, world, hours);
 
-    // Testaufnahme: so viel mischen, wie seit dem letzten Frame an Zeit vergangen ist
+    // Test recording: mix as much as time has passed since the last frame
     if (!recordPath_.empty()) {
         const float exact = dt * AudioDevice::kSampleRate + recordCarry_;
         const int frames = (int)exact;
@@ -101,14 +101,14 @@ void GameAudio::update(float dt, const Camera& listener, const World* world, con
 }
 
 void GameAudio::updateAmbience(float dt, const World* world, float hours) {
-    // Nacht: nach Sonnenuntergang (20 Uhr) in einer Stunde herein, vor Sonnenaufgang (6 Uhr) wieder hinaus
+    // Night: comes in within an hour after sunset (8 pm), goes out again before sunrise (6 am)
     night_ = std::max(smoothstep(20.0f, 21.0f, hours), 1.0f - smoothstep(5.0f, 6.0f, hours));
-    // Grillen: nachts durchgehend, bei Wind leiser (übertönt bzw. sie verstummen)
+    // Crickets: continuously at night, quieter in wind (drowned out or they fall silent)
     mixer_.setGain(cricketVoice_, world ? kCricketGain * night_ * (1.0f - 0.8f * smoothstep(0.3f, 0.9f, windLevel_)) : 0.0f);
     if (!world) return;
     std::uniform_real_distribution<float> unit(0.0f, 1.0f);
 
-    // Nachts: hin und wieder eine Eule in den Bäumen ringsum, Frösche am Wasser in der Nähe
+    // At night: now and then an owl in the trees around, frogs at the water nearby
     nextOwl_ -= dt;
     if (nextOwl_ <= 0) {
         nextOwl_ = 9.0f + 22.0f * unit(rng_);
@@ -121,7 +121,7 @@ void GameAudio::updateAmbience(float dt, const World* world, float hours) {
     nextFrog_ -= dt;
     if (nextFrog_ <= 0) {
         nextFrog_ = 0.5f + 2.0f * unit(rng_);
-        if (unit(rng_) < night_) { // eine Stelle ringsum: liegt sie im Wasser nah am Ufer, quakt dort einer
+        if (unit(rng_) < night_) { // a spot around: if it lies in the water close to the shore, one croaks there
             const Terrain& terrain = world->terrain();
             const float angle = 2.0f * kPi * unit(rng_), distance = 6.0f + 30.0f * unit(rng_);
             const float x = listener_.x + std::cos(angle) * distance, z = listener_.z + std::sin(angle) * distance;
@@ -130,18 +130,18 @@ void GameAudio::updateAmbience(float dt, const World* world, float hours) {
         }
     }
 
-    // Vögel in den Baumkronen ringsum, mal näher, mal weiter weg – nur am Tag
+    // Birds in the tree crowns around, sometimes nearer, sometimes farther away – only during the day
     nextBird_ -= dt;
     if (nextBird_ <= 0) {
         nextBird_ = 2.5f + 6.0f * unit(rng_);
-        if (unit(rng_) >= night_) { // nachts still, in der Dämmerung seltener
+        if (unit(rng_) >= night_) { // silent at night, rarer at dusk
             const float angle = 2.0f * kPi * unit(rng_), distance = 12.0f + 25.0f * unit(rng_);
             const Vec3 p = listener_ + Vec3{std::cos(angle) * distance, 6.0f + 6.0f * unit(rng_), std::sin(angle) * distance};
             play(Sound::Bird, at(p, 0.25f + 0.2f * unit(rng_), 5.0f, 70.0f), 0.12f);
         }
     }
 
-    // Teich: in der Nähe immer wieder leises Plätschern irgendwo am Ufer
+    // Pond: nearby, again and again a soft splash somewhere at the shore
     const Pond& pond = world->terrain().pond();
     const Vec3 center{pond.centerX, pond.waterLevel, pond.centerZ};
     nextWater_ -= dt;
@@ -155,7 +155,7 @@ void GameAudio::updateAmbience(float dt, const World* world, float hours) {
 }
 
 void GameAudio::updateWind(float dt, const World* world, const Wind& wind) {
-    // Laubbäume ringsum zählen (nah zählt mehr), nur ab und zu – alle Bäume durchgehen kostet etwas
+    // Count the broadleaf trees around (near counts more), only now and then – going through all trees costs something
     nextFoliage_ -= dt;
     if (nextFoliage_ <= 0) {
         nextFoliage_ = 0.5f;
@@ -168,33 +168,33 @@ void GameAudio::updateWind(float dt, const World* world, const Wind& wind) {
             }
         foliage_ = std::min(sum / 6.0f, 1.0f);
     }
-    // Stärke samt Böe am Hörer, weich nachgeführt (Böen schwellen in etwa einer Sekunde an und ab)
+    // Strength including gust at the listener, smoothly followed (gusts swell and fade in about a second)
     const float local = windLocal(wind, listener_.x, listener_.z);
     windLevel_ = windLevel_ < 0 ? local : windLevel_ + (local - windLevel_) * std::min(dt * 1.5f, 1.0f);
     const float w = windLevel_;
-    // Rauschen: bei Flaute leise, bei Brise wie früher, im Sturm lauter (flacht nach oben ab)
+    // Noise: quiet in calm, as before in a breeze, louder in a storm (flattens at the top)
     mixer_.setGain(windVoice_, kWindGain * std::max(0.35f + 2.2f * w - 0.6f * w * w, 0.0f));
     mixer_.setGain(stormVoice_, kStormGain * smoothstep(0.55f, 1.3f, w));
     mixer_.setGain(rustleVoice_, kRustleGain * foliage_ * smoothstep(0.1f, 0.9f, w));
 }
 
 // ---------------------------------------------------------------------------
-// Schritte
+// Footsteps
 // ---------------------------------------------------------------------------
 void GameAudio::walk(Walker& w, const Vec3& feet, bool onGround, float verticalSpeed, float dt, bool own) {
-    if (!w.valid || length(feet - w.feet) > 5.0f) { // erster Blick oder versetzt (Wiederbelebung): nur merken
+    if (!w.valid || length(feet - w.feet) > 5.0f) { // first look or moved (revival): only remember
         w = {.feet = feet, .onGround = onGround, .valid = true};
         return;
     }
     const float moved = std::sqrt((feet.x - w.feet.x) * (feet.x - w.feet.x) + (feet.z - w.feet.z) * (feet.z - w.feet.z));
-    // Tempo geglättet: die Figur rückt nur in Simulationsschritten (60 Hz) vor – bei mehr Bildern pro Sekunde steht
-    // sie zwischendurch scheinbar still. Als Stehen gilt erst eine echte Pause
+    // Speed smoothed: the figure only advances in simulation steps (60 Hz) – at more frames per second it seems to
+    // stand still in between. Only a real pause counts as standing
     if (dt > 0) w.speed += (moved / dt - w.speed) * (1.0f - std::exp(-dt / 0.1f));
     w.still = moved > 1e-4f ? 0.0f : w.still + dt;
     const float speed = w.speed;
     const Mixer::Play params = own ? Mixer::Play{.gain = kOwnStepGain} : at(feet, kOtherStepGain, 1.5f, 20.0f);
 
-    if (w.onGround && !onGround && verticalSpeed > 0.5f) { // Absprung: Abdruck vom Untergrund und Kleidung
+    if (w.onGround && !onGround && verticalSpeed > 0.5f) { // jump-off: push off the ground and clothing
         Mixer::Play p = params;
         p.gain *= 1.3f;
         play(stepSound(feet), p, 0.08f);
@@ -203,11 +203,11 @@ void GameAudio::walk(Walker& w, const Vec3& feet, bool onGround, float verticalS
     }
     if (!onGround) w.fallSpeed = std::max(w.fallSpeed, -verticalSpeed);
     if (!w.onGround && onGround) {
-        // je tiefer der Sturz, desto lauter (ab ~3 m/s deutlich)
+        // the deeper the fall, the louder (clearly from ~3 m/s on)
         Mixer::Play p = params;
         p.gain *= std::clamp(w.fallSpeed / 6.0f, 0.35f, 1.6f) * 2.0f;
         play(Sound::Land, p);
-        p.gain *= 0.8f; // dazu der Untergrund (beide Füße: etwas lauter als ein Schritt)
+        p.gain *= 0.8f; // plus the ground (both feet: a bit louder than a step)
         play(stepSound(feet), p, 0.05f);
         w.distance = 0;
         w.fallSpeed = 0;
@@ -222,13 +222,13 @@ void GameAudio::walk(Walker& w, const Vec3& feet, bool onGround, float verticalS
             play(stepSound(feet), p, 0.1f);
         }
     } else if (onGround && w.still > 0.2f) {
-        w.distance = std::min(w.distance, kWalkStride * 0.6f); // nach dem Stehen kommt der erste Schritt bald
+        w.distance = std::min(w.distance, kWalkStride * 0.6f); // after standing the first step comes soon
     }
     w.feet = feet;
     w.onGround = onGround;
 }
 
-// Schrittklang nach dem Untergrund (world/GroundSurface)
+// Footstep sound by the ground (world/GroundSurface)
 Sound GameAudio::stepSound(const Vec3& feet) const {
     if (!world_) return Sound::Step;
     switch (surfaceAt(*world_, feet)) {
@@ -254,7 +254,7 @@ void GameAudio::trackOwn(const PlayerState& state, bool alive, float dt) {
 }
 
 void GameAudio::trackOthers(const std::vector<RemotePlayers::Shown>& others, const World& world, float dt) {
-    for (auto it = others_.begin(); it != others_.end();) { // verschwundene vergessen
+    for (auto it = others_.begin(); it != others_.end();) { // forget vanished ones
         const bool present = std::ranges::any_of(others, [&](const RemotePlayers::Shown& s) { return s.id == it->first; });
         it = present ? std::next(it) : others_.erase(it);
     }
@@ -264,7 +264,7 @@ void GameAudio::trackOthers(const std::vector<RemotePlayers::Shown>& others, con
             w.valid = false;
             continue;
         }
-        // Andere kennt der Client nur als Position: Bodenkontakt und Steiggeschwindigkeit daraus schätzen
+        // The client only knows others as a position: estimate ground contact and vertical speed from it
         const bool onGround = s.feet.y - world.terrain().heightAt(s.feet.x, s.feet.z) < kOnGroundTolerance;
         const float vertical = w.valid && dt > 0 ? (s.feet.y - w.feet.y) / dt : 0;
         walk(w, s.feet, onGround, vertical, dt, false);
@@ -278,10 +278,10 @@ void GameAudio::resetTracking() {
 }
 
 // ---------------------------------------------------------------------------
-// Ereignisse
+// Events
 // ---------------------------------------------------------------------------
 void GameAudio::swing(const Vec3& position, bool own, float swingSeconds, float delay) {
-    // Schnellere Waffen pfeifen etwas höher
+    // Faster weapons whistle a bit higher
     Mixer::Play p = own ? Mixer::Play{.gain = 0.55f} : at(position, 0.6f, 2.0f, 16.0f);
     p.pitch = std::clamp(0.7f / std::max(swingSeconds, 0.2f), 0.8f, 1.3f);
     if (delay > 0) delayed_.push_back({.wait = delay, .sound = Sound::Swing, .params = p});
@@ -297,7 +297,7 @@ void GameAudio::chopWood(const Vec3& position, float delay) {
 void GameAudio::treeCreak(const Vec3& position) { play(Sound::TreeCreak, at(position, 0.8f, 4.0f, 60.0f)); }
 
 void GameAudio::treeCrash(const Vec3& position, float treeHeight) {
-    // Große Bäume schlagen tiefer und lauter auf
+    // Large trees hit the ground deeper and louder
     Mixer::Play p = at(position, std::clamp(treeHeight / 14.0f, 0.5f, 1.2f), 6.0f, 90.0f);
     p.pitch = std::clamp(14.0f / std::max(treeHeight, 4.0f), 0.8f, 1.25f);
     play(Sound::TreeCrash, p);

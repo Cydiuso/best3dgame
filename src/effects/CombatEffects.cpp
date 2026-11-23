@@ -6,22 +6,22 @@
 #include "world/World.h"
 
 namespace {
-constexpr float  kGravity = 14.0f;      // m/s², Tropfen fallen etwas langsamer als frei (sieht satter aus)
-constexpr float  kDropSeconds = 1.2f;   // Flugzeit höchstens
-constexpr float  kSplatSeconds = 9.0f;  // so lange bleibt ein Fleck liegen
-constexpr size_t kMaxDrops = 420;       // Tropfen und Flecken zusammen, die ältesten fallen weg
+constexpr float  kGravity = 14.0f;      // m/s², drops fall somewhat slower than free fall (looks richer)
+constexpr float  kDropSeconds = 1.2f;   // flight time at most
+constexpr float  kSplatSeconds = 9.0f;  // a stain stays this long
+constexpr size_t kMaxDrops = 420;       // drops and stains together, the oldest drop out
 constexpr size_t kMaxNumbers = 24;
-constexpr float  kHitHeight = 1.25f;    // m über den Füßen: Brust
+constexpr float  kHitHeight = 1.25f;    // m above the feet: chest
 
-// Blut: dunkles, sattes Rot statt Signalrot (Art Design: kräftig, aber nicht grell). Material "glänzend"
-// (siehe character.frag: Rotkanal = Grundfarbe + 2 * Material, kGlossy = 4) – frisches Blut glänzt nass.
+// Blood: dark, rich red instead of signal red (art design: strong but not garish). Material "glossy" (see
+// character.frag: red channel = base color + 2 * material, kGlossy = 4) – fresh blood shines wet.
 Vec3 bloodColor(float shade) {
     Vec3 c = linearColorFromHex(0x7A0E0C) * shade;
     c.x += 2.0f * 4.0f;
     return c;
 }
 
-// Splitter: Holz (hell gesplittert, dazwischen Moosfetzen) bzw. Stein, Material "Stein" (rau, 7)
+// Splinters: wood (light splinters, shreds of moss in between) or stone, material "stone" (rough, 7)
 Vec3 debrisColor(CombatEffects::Material material, float pick) {
     using M = CombatEffects::Material;
     if (material == M::Blood) return bloodColor(1.0f);
@@ -45,10 +45,10 @@ void CombatEffects::impact(const Vec3& at, const Vec3& direction, Material mater
     std::uniform_real_distribution<float> u(-1.0f, 1.0f);
     const Vec3 dir = length(direction) > 1e-3f ? normalize(direction) : Vec3{0, 0, 1};
     const Vec3 side{-dir.z, 0, dir.x};
-    // Blitz: ein großer, sehr kurzer Lichtpunkt genau am Auftreffpunkt (zeigt den Moment)
+    // Flash: a large, very short point of light exactly at the impact point (shows the moment)
     sparks_.push_back({.pos = at, .vel = {}, .life = 0.07f, .maxLife = 0.07f, .size = 0.28f,
                        .color = linearColorFromHex(0xFFE2B0)});
-    // Funken: zurück zum Angreifer und zur Seite gestreut, Stein schlägt viele, Holz und Fleisch wenige
+    // Sparks: scattered back towards the attacker and to the side, stone strikes many, wood and flesh few
     const int sparks = material == Material::Stone ? 14 : 5;
     for (int i = 0; i < sparks; ++i) {
         const float k = u(rng_) * 0.5f + 0.5f;
@@ -58,7 +58,7 @@ void CombatEffects::impact(const Vec3& at, const Vec3& direction, Material mater
                            .color = linearColorFromHex(material == Material::Stone ? 0xFFC873 : 0xFFE8C0)});
     }
     if (sparks_.size() > kMaxSparks) sparks_.erase(sparks_.begin(), sparks_.begin() + (ptrdiff_t)(sparks_.size() - kMaxSparks));
-    // Splitter in Schlagrichtung und nach oben, kleiner als Blutstropfen bleiben sie kurz liegen
+    // Splinters in the hit direction and upwards, smaller than blood drops they stay briefly
     for (int i = 0; i < count; ++i) {
         const float k = u(rng_) * 0.5f + 0.5f;
         drops_.push_back({
@@ -87,16 +87,16 @@ void CombatEffects::hit(const Vec3& feet, const Vec3& direction, int damage, boo
     std::uniform_real_distribution<float> u(-1.0f, 1.0f);
     const Vec3 dir = length(direction) > 1e-3f ? normalize(direction) : Vec3{0, 0, 1};
     const Vec3 side{-dir.z, 0, dir.x};
-    const Vec3 at = feet + Vec3{0, kHitHeight, 0} - dir * 0.15f; // vorne an der Brust, wo die Axt trifft
+    const Vec3 at = feet + Vec3{0, kHitHeight, 0} - dir * 0.15f; // at the front of the chest, where the axe hits
 
-    // Mehr Schaden, mehr Blut; der tödliche Treffer spritzt kräftig
+    // More damage, more blood; the fatal hit splatters strongly
     const int count = std::clamp(6 + damage, 8, 26) + (killed ? 14 : 0);
     for (int i = 0; i < count; ++i) {
         const float k = u(rng_) * 0.5f + 0.5f;
         const float speed = 1.5f + 2.5f * k;
         drops_.push_back({
             .pos = at + Vec3{u(rng_), u(rng_), u(rng_)} * 0.06f,
-            // in Schlagrichtung, weit gefächert, leicht nach oben
+            // in the hit direction, widely fanned, slightly upwards
             .vel = dir * speed + side * (u(rng_) * 1.8f) + Vec3{0, 0.8f + 1.8f * k + u(rng_) * 0.5f, 0},
             .size = Vec3{0.016f, 0.016f, 0.016f} * (0.7f + 0.8f * k), // 2–4 cm
             .yaw = u(rng_) * kPi,
@@ -126,7 +126,7 @@ void CombatEffects::update(float dt) {
         d.pos = d.pos + d.vel * dt;
         const float ground = world_ ? world_->terrain().heightAt(d.pos.x, d.pos.z) : 0.0f;
         if (d.pos.y <= ground + 0.004f) {
-            // Aufprall: flacher Fleck, etwas größer als der Tropfen, zufällig gedreht
+            // Impact: flat stain, somewhat larger than the drop, randomly rotated
             d.splat = true;
             d.pos.y = ground + 0.004f;
             const float spread = 2.5f + 2.5f * u(rng_);
@@ -150,13 +150,13 @@ void CombatEffects::appendBlood(MeshData& mesh) const {
     static const int kFaces[6][4] = {{1, 3, 7, 5}, {0, 4, 6, 2}, {2, 6, 7, 3}, {0, 1, 5, 4}, {4, 5, 7, 6}, {0, 2, 3, 1}};
     static const Vec3 kNormals[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
     for (const Drop& d : drops_) {
-        // Flecken schrumpfen zum Ende hin und werden dabei dunkler (trocknen)
+        // Stains shrink towards the end and get darker (drying)
         const float fade = d.splat ? std::clamp(d.life / 1.5f, 0.0f, 1.0f) : 1.0f;
         if (fade <= 0) continue;
-        // Blut dunkelt am Boden nach, Splitter behalten ihre Farbe
+        // Blood darkens on the ground, splinters keep their color
         Vec3 color = d.color;
         if (d.splat && d.color.x >= 8.0f && d.color.x < 9.0f) color = bloodColor(0.75f);
-        // Fliegende Tropfen in Flugrichtung gestreckt, Flecken flach mit eigener Drehung
+        // Flying drops stretched in the flight direction, stains flat with their own rotation
         const float yaw = d.splat ? d.yaw : std::atan2(d.vel.x, d.vel.z);
         const float c = std::cos(yaw), s = std::sin(yaw);
         const Vec3 size = d.splat ? d.size * Vec3{fade, 1.0f, fade} : Vec3{d.size.x, d.size.y, d.size.z * 2.2f};

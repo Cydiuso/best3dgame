@@ -1,4 +1,4 @@
-// Linux-Fenster über SDL3 (X11 oder Wayland). Windows: Window.cpp
+// Linux window via SDL3 (X11 or Wayland). Windows: Window.cpp
 #include "platform/Window.h"
 
 #include <SDL3/SDL.h>
@@ -12,10 +12,10 @@
 namespace {
 
 void showFatalDialog(const char* message) {
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "best3dgame - Fehler", message, nullptr);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "best3dgame - Error", message, nullptr);
 }
 
-// SDL-Taste -> Windows-Virtual-Key-Code (das erwartet Input), 0 = ignorieren
+// SDL key -> Windows virtual key code (what Input expects), 0 = ignore
 int toVirtualKey(SDL_Keycode key) {
     if (key >= SDLK_A && key <= SDLK_Z) return 'A' + (int)(key - SDLK_A);
     if (key >= SDLK_0 && key <= SDLK_9) return '0' + (int)(key - SDLK_0);
@@ -32,7 +32,7 @@ int toVirtualKey(SDL_Keycode key) {
     case SDLK_LALT:
     case SDLK_RALT: return VK_MENU;
     case SDLK_ESCAPE:
-    case SDLK_AC_BACK: return VK_ESCAPE; // Android: Zurück-Taste bzw. -Geste wie Esc (Pause, Menü zurück)
+    case SDLK_AC_BACK: return VK_ESCAPE; // Android: back button or gesture like Esc (pause, menu back)
     case SDLK_SPACE: return VK_SPACE;
     case SDLK_PAGEUP: return VK_PRIOR;
     case SDLK_PAGEDOWN: return VK_NEXT;
@@ -48,7 +48,7 @@ int toVirtualKey(SDL_Keycode key) {
     }
 }
 
-// Nächstes Zeichen aus UTF-8 lesen (ungültige Bytes werden übersprungen)
+// Read the next character from UTF-8 (invalid bytes are skipped)
 char32_t nextCodepoint(const char*& p) {
     const auto c = (unsigned char)*p++;
     if (c < 0x80) return c;
@@ -68,13 +68,13 @@ char32_t nextCodepoint(const char*& p) {
 
 void Window::create(const char* title, int clientWidth, int clientHeight, const std::string& monitor,
                     DisplayMode mode, bool maximized) {
-    // Unbeschleunigte relative Mausbewegung (wie Raw Input unter Windows)
+    // Unaccelerated relative mouse motion (like raw input on Windows)
     SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "0");
     SDL_SetHint(SDL_HINT_APP_ID, "best3dgame");
-    if (!SDL_Init(SDL_INIT_VIDEO)) fatal("SDL_Init fehlgeschlagen: {}", SDL_GetError());
+    if (!SDL_Init(SDL_INIT_VIDEO)) fatal("SDL_Init failed: {}", SDL_GetError());
     setFatalDialog(&showFatalDialog);
 
-    // Gewünschter Monitor: Fenster mittig darauf anlegen (SDL nimmt diese Lage auch für das Vollbild)
+    // Requested monitor: create the window centered on it (SDL also uses this position for fullscreen)
     SDL_DisplayID display = 0;
     if (!monitor.empty()) {
         int count = 0;
@@ -96,29 +96,29 @@ void Window::create(const char* title, int clientWidth, int clientHeight, const 
                           SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
                               (maximized && mode == DisplayMode::Windowed ? SDL_WINDOW_MAXIMIZED : 0));
     maximized_ = maximized;
-    // Vollbild gleich beim Anlegen: dann geht der Wunsch mitsamt Monitor an den Fenstermanager, bevor das Fenster zum
-    // ersten Mal erscheint (KWin will das so; ein später angefordertes Vollbild landet auf dem Monitor, auf den KWin
-    // das Fenster gesetzt hat – meist der mit der Maus)
+    // Fullscreen right at creation: then the request goes to the window manager together with the monitor before the
+    // window first appears (KWin wants it that way; a fullscreen requested later lands on the monitor KWin put the
+    // window on – usually the one with the mouse)
     if (mode != DisplayMode::Windowed) SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, true);
 #ifdef __ANDROID__
-    // Handy: immer ganzer Bildschirm ohne Status- und Navigationsleiste (der Anzeigemodus bleibt "Fenster", damit
-    // checkFullscreen nichts nachzuholen versucht)
+    // Phone: always the whole screen without status and navigation bar (the display mode stays "window", so
+    // checkFullscreen does not try to catch up on anything)
     SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, true);
 #endif
     window_ = SDL_CreateWindowWithProperties(props);
     SDL_DestroyProperties(props);
-    if (!window_) fatal("Fenster konnte nicht erzeugt werden: {}", SDL_GetError());
+    if (!window_) fatal("Could not create the window: {}", SDL_GetError());
     if (mode != DisplayMode::Windowed) {
         if (mode == DisplayMode::Fullscreen) setExclusiveMode(display ? display : SDL_GetDisplayForWindow(window_));
         displayMode_ = mode;
         fullscreenTries_ = 0;
-        // KDE nimmt das Vollbild in der ersten Sekunde wieder zurück; geprüft wird erst, wenn die Hauptschleife läuft
-        // (nach dem Laden der Welt) – daher länger
+        // KDE takes the fullscreen back within the first second; checking only starts once the main loop runs (after
+        // loading the world) – hence longer
         fullscreenCheckUntil_ = SDL_GetTicks() + 10000;
         fullscreenNextCheck_ = 0;
-        wantedDisplay_ = display; // KWin setzt das Fenster beim ersten Zeigen auf den aktiven Monitor (checkFullscreen)
+        wantedDisplay_ = display; // KWin puts the window on the active monitor when it is first shown (checkFullscreen)
     }
-    // Texteingabe nur bei Bedarf (requestTextInput), sonst schluckt eine Eingabemethode die Tasten
+    // Text input only when needed (requestTextInput), otherwise an input method swallows the keys
     SDL_StopTextInput(window_);
 }
 
@@ -135,7 +135,7 @@ void Window::destroy() {
 }
 
 bool Window::processMessages() {
-    // Hat im letzten Frame ein Textfeld Texteingabe angefordert?
+    // Did a text field request text input in the last frame?
     const bool wantText = textInputRequested_;
     textInputRequested_ = false;
     if (wantText != textInputActive_) {
@@ -151,22 +151,22 @@ bool Window::processMessages() {
     return !closeRequested_;
 }
 
-// Vollbild prüfen: KDE (Wayland) nimmt es kurz nach dem Start wieder zurück – beim ersten Platzieren des Fensters und
-// noch einmal etwa 1 s nach dem Programmstart –, SDL meldet es trotzdem als erfüllt, und das Fenster bliebe klein. Daher
-// nach jedem Wechsel 5 s lang alle 0,25 s die Größe mit dem Monitor vergleichen und notfalls aus- und wieder einschalten
-// (nach Zeit, nicht nach Bildern: in der ersten Sekunde kommen sehr viele schnelle Bilder)
+// Check fullscreen: KDE (Wayland) takes it back shortly after startup – when first placing the window and once more
+// about 1 s after program start –, SDL still reports it as fulfilled, and the window would stay small. Hence after
+// every change compare the size with the monitor every 0.25 s for 5 s and toggle it off and on again if needed (by
+// time, not by frames: very many fast frames arrive in the first second)
 void Window::checkFullscreen() {
     const uint64_t now = SDL_GetTicks(); // ms
     if (displayMode_ == DisplayMode::Windowed || now > fullscreenCheckUntil_ || now < fullscreenNextCheck_) return;
     fullscreenNextCheck_ = now + 250;
     if (fullscreenTries_ >= 5) return;
-    // Falscher Monitor: KWin setzt ein neues Fenster beim ersten Zeigen auf den aktiven Monitor, auch wenn das Vollbild
-    // für einen anderen angefordert war – nach dem Zeigen erneut anfordern, dann verschiebt KWin es
+    // Wrong monitor: KWin puts a new window on the active monitor when it is first shown, even if the fullscreen was
+    // requested for another one – request again after showing, then KWin moves it
     const SDL_DisplayID current = SDL_GetDisplayForWindow(window_);
     if (wantedDisplay_ && current != wantedDisplay_) {
         ++fullscreenTries_;
-        logInfo("Vollbild auf dem falschen Monitor, verschiebe es");
-        // Solange es im Vollbild ist, übergeht KWin einen neuen Monitor: erst aus, Lage auf den Monitor, wieder an
+        logInfo("Fullscreen on the wrong monitor, moving it");
+        // As long as it is fullscreen, KWin ignores a new monitor: first off, position onto the monitor, on again
         SDL_SetWindowFullscreen(window_, false);
         SDL_SyncWindow(window_);
         SDL_SetWindowPosition(window_, (int)SDL_WINDOWPOS_CENTERED_DISPLAY(wantedDisplay_),
@@ -183,7 +183,7 @@ void Window::checkFullscreen() {
     SDL_Rect bounds{};
     if (!SDL_GetDisplayBounds(current, &bounds) || (w >= bounds.w && h >= bounds.h)) return;
     ++fullscreenTries_;
-    logInfo("Vollbild nicht übernommen ({}x{} statt {}x{}), neuer Versuch", w, h, bounds.w, bounds.h);
+    logInfo("Fullscreen not accepted ({}x{} instead of {}x{}), trying again", w, h, bounds.w, bounds.h);
     SDL_SetWindowFullscreen(window_, false);
     SDL_SyncWindow(window_);
     SDL_SetWindowFullscreen(window_, true);
@@ -194,7 +194,7 @@ void Window::checkFullscreen() {
 
 void Window::waitForMessages() const { SDL_WaitEvent(nullptr); }
 
-// Exklusives Vollbild im Modus, den der Desktop auf diesem Monitor hat (gleiche Auflösung und Bildrate)
+// Exclusive fullscreen in the mode the desktop has on this monitor (same resolution and refresh rate)
 void Window::setExclusiveMode(uint32_t display) {
     SDL_DisplayMode exclusive{};
     const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(display);
@@ -206,12 +206,12 @@ void Window::setExclusiveMode(uint32_t display) {
 void Window::setDisplayMode(DisplayMode mode) {
     if (mode == displayMode_ || !window_) return;
     displayMode_ = mode;
-    wantedDisplay_ = 0; // im Menü umgeschaltet: der Monitor, auf dem das Fenster gerade liegt
+    wantedDisplay_ = 0; // switched in the menu: the monitor the window currently sits on
     if (mode == DisplayMode::Windowed) {
         SDL_SetWindowFullscreen(window_, false);
     } else {
-        // Randlos: Vollbild im Desktop-Modus (nullptr) auf dem Monitor, auf dem das Fenster liegt; Vollbild: exklusiv im
-        // Modus des Desktops (gleiche Auflösung, kein Umschalten des Monitors)
+        // Borderless: fullscreen in desktop mode (nullptr) on the monitor the window sits on; fullscreen: exclusive in
+        // the desktop's mode (same resolution, no monitor mode switch)
         if (mode == DisplayMode::Fullscreen) setExclusiveMode(SDL_GetDisplayForWindow(window_));
         else SDL_SetWindowFullscreenMode(window_, nullptr);
         SDL_SetWindowFullscreen(window_, true);
@@ -219,7 +219,7 @@ void Window::setDisplayMode(DisplayMode mode) {
     SDL_SyncWindow(window_);
     resized_ = true;
     fullscreenTries_ = 0;
-    fullscreenCheckUntil_ = SDL_GetTicks() + 5000; // 5 s lang prüfen (checkFullscreen)
+    fullscreenCheckUntil_ = SDL_GetTicks() + 5000; // check for 5 s (checkFullscreen)
     fullscreenNextCheck_ = SDL_GetTicks() + 250;
 }
 
@@ -247,7 +247,7 @@ bool Window::hasFocus() const { return window_ && (SDL_GetWindowFlags(window_) &
 bool Window::isMaximized() const {
     if (!window_) return false;
     const SDL_WindowFlags flags = SDL_GetWindowFlags(window_);
-    if (flags & SDL_WINDOW_MINIMIZED) return maximized_; // so war es vor dem Minimieren
+    if (flags & SDL_WINDOW_MINIMIZED) return maximized_; // as it was before minimizing
     return (flags & SDL_WINDOW_MAXIMIZED) != 0;
 }
 
@@ -256,7 +256,7 @@ void Window::setMouseCaptured(bool captured) {
     if (captured && !hasFocus()) return;
     if (captured == input_.isMouseCaptured()) return;
     input_.setCaptured(captured);
-    SDL_SetWindowRelativeMouseMode(window_, captured); // versteckt den Zeiger und hält ihn im Fenster
+    SDL_SetWindowRelativeMouseMode(window_, captured); // hides the cursor and keeps it inside the window
 }
 
 std::string Window::clipboardText() const {
@@ -273,23 +273,23 @@ void Window::setClipboardText(const std::string& utf8) const { SDL_SetClipboardT
 std::vector<const char*> Window::vulkanInstanceExtensions() const {
     Uint32 count = 0;
     const char* const* names = SDL_Vulkan_GetInstanceExtensions(&count);
-    if (!names) fatal("Vulkan wird von SDL nicht unterstützt: {}", SDL_GetError());
+    if (!names) fatal("Vulkan is not supported by SDL: {}", SDL_GetError());
     return std::vector<const char*>(names, names + count);
 }
 
 VkSurfaceKHR Window::createVulkanSurface(VkInstance instance) const {
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     if (!SDL_Vulkan_CreateSurface(window_, instance, nullptr, &surface))
-        fatal("Vulkan-Surface konnte nicht erzeugt werden: {}", SDL_GetError());
+        fatal("Could not create the Vulkan surface: {}", SDL_GetError());
     return surface;
 }
 
 void Window::handleEvent(const void* e) {
     const SDL_Event& event = *static_cast<const SDL_Event*>(e);
-    // Mauskoordinaten kommen in Fensterpunkten, das Spiel rechnet in Pixeln
+    // Mouse coordinates arrive in window points, the game works in pixels
     const float scale = SDL_GetWindowPixelDensity(window_);
-    // Aus Fingern erzeugte Mausereignisse (SDL_TOUCH_MOUSEID): im Menü tippt man damit wie mit der Maus, im Spiel
-    // (Maus gefangen) übernimmt die Touch-Steuerung die Finger selbst – sonst wäre jedes Antippen ein Axthieb
+    // Mouse events generated from fingers (SDL_TOUCH_MOUSEID): in the menu you tap with them as with the mouse, in the
+    // game (mouse captured) the touch controls handle the fingers themselves – otherwise every tap would be an axe blow
     const bool touchMouse = (event.type == SDL_EVENT_MOUSE_MOTION && event.motion.which == SDL_TOUCH_MOUSEID) ||
                             ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
                              event.button.which == SDL_TOUCH_MOUSEID);
@@ -298,7 +298,7 @@ void Window::handleEvent(const void* e) {
     case SDL_EVENT_FINGER_DOWN:
     case SDL_EVENT_FINGER_MOTION:
     case SDL_EVENT_FINGER_UP: {
-        // x, y kommen als Anteil 0..1 des Fensters
+        // x, y arrive as a fraction 0..1 of the window
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window_, &w, &h);
         input_.onFinger((uint64_t)event.tfinger.fingerID, event.tfinger.x * (float)w, event.tfinger.y * (float)h,
@@ -307,12 +307,12 @@ void Window::handleEvent(const void* e) {
     }
     case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-        closeRequested_ = true; // Fenster erst nach dem Renderer-Cleanup zerstören
+        closeRequested_ = true; // destroy the window only after the renderer cleanup
         break;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
-        // Taste ohne Umschalt-Wirkung: SDL3 liefert sonst bei gehaltenem Shift z. B. 'W' statt 'w' – die Taste ginge
-        // verloren (Shift+W, Sprung beim Sprinten) oder bliebe hängen (W losgelassen, während Shift gedrückt ist)
+        // Key without shift effect: otherwise SDL3 delivers e.g. 'W' instead of 'w' while Shift is held – the key would
+        // get lost (Shift+W, jump while sprinting) or stick (W released while Shift is pressed)
         if (int vk = toVirtualKey(SDL_GetKeyFromScancode(event.key.scancode, SDL_KMOD_NONE, true)))
             input_.onKey(vk, event.type == SDL_EVENT_KEY_DOWN);
         break;
@@ -338,7 +338,7 @@ void Window::handleEvent(const void* e) {
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         setMouseCaptured(false);
-        input_.releaseAllKeys(); // KEY_UP kommt nicht, wenn woanders losgelassen wird
+        input_.releaseAllKeys(); // KEY_UP does not arrive if released elsewhere
         break;
     case SDL_EVENT_WINDOW_RESIZED:
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
@@ -351,7 +351,7 @@ void Window::handleEvent(const void* e) {
     case SDL_EVENT_WINDOW_RESTORED:
     case SDL_EVENT_WINDOW_MAXIMIZED:
     case SDL_EVENT_WINDOW_SHOWN:
-        // Wiederhergestellt aus der Taskleiste kann es maximiert zurückkommen – das sagt dann isMaximized() aus den Flags
+        // Restored from the taskbar it may come back maximized – isMaximized() then tells from the flags
         if (event.type == SDL_EVENT_WINDOW_MAXIMIZED) maximized_ = true;
         else if (event.type == SDL_EVENT_WINDOW_RESTORED && !minimized_) maximized_ = false;
         if (minimized_) resized_ = true;

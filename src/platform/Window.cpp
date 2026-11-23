@@ -1,4 +1,4 @@
-// Win32-Fenster (Linux: WindowSdl.cpp)
+// Win32 window (Linux: WindowSdl.cpp)
 #include "platform/Window.h"
 
 #include <vulkan/vulkan_win32.h>
@@ -36,7 +36,7 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, co
 
     RECT r{0, 0, clientWidth, clientHeight};
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-    // Gewünschter Monitor (Gerätename wie monitorName()): Fenster mittig auf seinen Arbeitsbereich
+    // Requested monitor (device name as monitorName()): window centered on its work area
     int x = CW_USEDEFAULT, y = CW_USEDEFAULT;
     if (!monitor.empty()) {
         struct Search {
@@ -62,20 +62,20 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, co
     }
     CreateWindowExW(0, kClassName, title.c_str(), WS_OVERLAPPEDWINDOW, x, y, r.right - r.left, r.bottom - r.top, nullptr,
                     nullptr, hinstance_, this);
-    if (!hwnd_) fatal("CreateWindow fehlgeschlagen.");
+    if (!hwnd_) fatal("CreateWindow failed.");
 
     const RAWINPUTDEVICE rid{
         .usUsagePage = 0x01, // Generic Desktop
-        .usUsage = 0x02,     // Maus
+        .usUsage = 0x02,     // mouse
         .hwndTarget = hwnd_,
     };
-    if (!RegisterRawInputDevices(&rid, 1, sizeof rid)) fatal("RegisterRawInputDevices fehlgeschlagen.");
+    if (!RegisterRawInputDevices(&rid, 1, sizeof rid)) fatal("RegisterRawInputDevices failed.");
 
-    // Maximiert auf dem Monitor, auf dem es jetzt liegt. Das erste ShowWindow kann Windows durch die Startart des
-    // Aufrufers ersetzen (Verknüpfung "Normal") – dann ein zweites Mal
+    // Maximized on the monitor it now sits on. Windows may replace the first ShowWindow with the caller's start mode
+    // (shortcut "Normal") – then a second time
     ShowWindow(hwnd_, maximized ? SW_SHOWMAXIMIZED : SW_SHOW);
     if (maximized && !IsZoomed(hwnd_)) ShowWindow(hwnd_, SW_MAXIMIZE);
-    setDisplayMode(mode); // auf dem Monitor, auf dem das Fenster jetzt liegt
+    setDisplayMode(mode); // on the monitor the window now sits on
 }
 
 bool Window::isMaximized() const {
@@ -115,7 +115,7 @@ void Window::setDisplayMode(DisplayMode mode) {
         SetWindowPos(hwnd_, HWND_NOTOPMOST, r.left, r.top, r.right - r.left, r.bottom - r.top,
                      SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     } else {
-        // Ohne Rahmen genau über den Bildschirm, auf dem das Fenster gerade liegt
+        // Without a frame exactly over the screen the window currently sits on
         MONITORINFO info{.cbSize = sizeof(MONITORINFO)};
         GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &info);
         const RECT& r = info.rcMonitor;
@@ -210,7 +210,7 @@ void Window::setClipboardText(const std::string& utf8) const {
     const std::wstring wide = widen(utf8.c_str());
     if (!OpenClipboard(hwnd_)) return;
     EmptyClipboard();
-    // Die Zwischenablage übernimmt den Speicher (GlobalAlloc), wir geben ihn danach nicht frei
+    // The clipboard takes ownership of the memory (GlobalAlloc), we do not free it afterwards
     if (HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, (wide.size() + 1) * sizeof(wchar_t))) {
         if (auto* dst = static_cast<wchar_t*>(GlobalLock(mem))) {
             memcpy(dst, wide.c_str(), (wide.size() + 1) * sizeof(wchar_t));
@@ -242,11 +242,11 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             ri.header.dwType == RIM_TYPEMOUSE && !(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {
             input_.onMouseMove((float)ri.data.mouse.lLastX, (float)ri.data.mouse.lLastY);
         }
-        break; // DefWindowProc muss für WM_INPUT trotzdem laufen
+        break; // DefWindowProc must still run for WM_INPUT
     }
     case WM_LBUTTONDOWN:
         input_.onClick((float)(short)LOWORD(lp), (float)(short)HIWORD(lp));
-        if (!input_.isMouseCaptured()) SetCapture(hwnd); // Loslassen auch außerhalb des Fensters mitbekommen
+        if (!input_.isMouseCaptured()) SetCapture(hwnd); // notice the release even outside the window
         return 0;
     case WM_LBUTTONUP:
         input_.onRelease((float)(short)LOWORD(lp), (float)(short)HIWORD(lp));
@@ -268,19 +268,19 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         input_.onKey((int)wp, true);
         return 0;
     case WM_CHAR:
-        if (wp < 0xD800 || wp > 0xDFFF) input_.onChar((char32_t)wp); // Zeichen außerhalb der BMP ignorieren
+        if (wp < 0xD800 || wp > 0xDFFF) input_.onChar((char32_t)wp); // ignore characters outside the BMP
         return 0;
     case WM_KEYUP:
         input_.onKey((int)wp, false);
         return 0;
     case WM_ACTIVATEAPP:
-        // Vollbild verhält sich wie ein exklusiver Modus: beim Wechseln zu einem anderen Programm verkleinern (es liegt
-        // sonst immer im Vordergrund über allem), beim Zurückkehren wiederherstellen
+        // Fullscreen behaves like an exclusive mode: minimize when switching to another program (otherwise it always
+        // stays on top of everything), restore when coming back
         if (displayMode_ == DisplayMode::Fullscreen) ShowWindow(hwnd, wp ? SW_RESTORE : SW_MINIMIZE);
         break;
     case WM_KILLFOCUS:
         setMouseCaptured(false);
-        input_.releaseAllKeys(); // KEYUP kommt nicht, wenn woanders losgelassen wird
+        input_.releaseAllKeys(); // KEYUP does not arrive if released elsewhere
         return 0;
     case WM_SETCURSOR:
         if (input_.isMouseCaptured() && LOWORD(lp) == HTCLIENT) {
@@ -297,7 +297,7 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (input_.isMouseCaptured()) clipCursorToClient();
         return 0;
     case WM_CLOSE:
-        closeRequested_ = true; // Fenster erst nach dem Renderer-Cleanup zerstören
+        closeRequested_ = true; // destroy the window only after the renderer cleanup
         return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);

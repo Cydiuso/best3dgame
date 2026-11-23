@@ -2,9 +2,9 @@
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
 
-// Figuren im Anime-Stil (src/models/SproutModel.cpp, toon.frag). Wie world.vert, nur die Umriss-Hülle (Material
-// kToonOutline im Rotkanal) wird entlang der Normalen nach außen geschoben – um so mehr, je weiter die Kamera weg ist,
-// damit die Linie im Bild etwa gleich breit bleibt (~1,5 Pixel bei 1080 Zeilen).
+// Figures in anime style (src/models/SproutModel.cpp, toon.frag). Like world.vert, only the outline hull (material
+// kToonOutline in the red channel) is pushed outwards along the normal – the more, the farther away the camera is, so
+// the line stays about equally wide in the picture (~1.5 pixels at 1080 rows).
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec3 inColor;
@@ -13,7 +13,7 @@ layout(location = 0) out vec3 vWorld;
 layout(location = 1) out vec3 vNormal;
 layout(location = 2) out vec3 vColor;
 
-const int kToonOutline = 4; // wie toon.frag
+const int kToonOutline = 4; // as in toon.frag
 
 void main() {
     vec3 p = inPosition;

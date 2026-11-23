@@ -1,9 +1,9 @@
-// Chat im Spiel (online): Enter öffnet das Eingabefeld, Enter schickt, Esc bricht ab. Alle auf dem Server sehen jede
-// Zeile; "/ki TEXT" geht zusätzlich an die KI des Hosts (Claude Code mit dem MCP-Server aus tools/mcp), die im Chat
-// antwortet – solange sie an einem Wunsch arbeitet, zeigt der Chat "KI überlegt ...".
+// Chat in the game (online): Enter opens the input field, Enter sends, Esc cancels. Everyone on the server sees every
+// line; "/ki TEXT" additionally goes to the host's AI (Claude Code with the MCP server from tools/mcp), which answers
+// in the chat – while it is working on a request, the chat shows "KI überlegt ...".
 //
-// Netz: eigene Zeilen gehen mit fortlaufender Nummer an den Server und werden wiederholt, bis er sie bestätigt
-// (ChatMsg::ackSeq); der Server schickt die neuesten Zeilen an alle (siehe server/ServerChat.cpp).
+// Network: own lines go to the server with a sequential number and are repeated until it acknowledges them
+// (ChatMsg::ackSeq); the server sends the newest lines to everyone (see server/ServerChat.cpp).
 
 #include <algorithm>
 #include <cmath>
@@ -14,13 +14,13 @@
 #include "platform/Keys.h"
 
 namespace {
-uint32_t withAlpha(uint32_t rgba, float alpha) { // Deckkraft einer Farbe (sRGB 0xRRGGBBAA) mit alpha 0..1 malnehmen
+uint32_t withAlpha(uint32_t rgba, float alpha) { // multiply the opacity of a color (sRGB 0xRRGGBBAA) by alpha 0..1
     return (rgba & 0xFFFFFF00u) | (uint32_t)std::clamp(alpha * (float)(rgba & 0xFF), 0.0f, 255.0f);
 }
-constexpr float kChatResendSeconds = 0.3f; // unbestätigte Zeile so oft erneut schicken
-constexpr float kChatShowSeconds = 14.0f;  // so lange bleibt eine Zeile bei geschlossenem Chat sichtbar
-constexpr size_t kChatKeep = 40;           // Zeilen im Verlauf
-constexpr int    kChatShown = 8;           // Zeilen auf dem Bildschirm
+constexpr float kChatResendSeconds = 0.3f; // send an unacknowledged line again this often
+constexpr float kChatShowSeconds = 14.0f;  // a line stays visible this long with the chat closed
+constexpr size_t kChatKeep = 40;           // lines in the history
+constexpr int    kChatShown = 8;           // lines on the screen
 } // namespace
 
 void Game::openChat() {
@@ -40,7 +40,7 @@ void Game::addChatLocal(ChatLine::Kind kind, std::string from, std::string text)
     if (chatLines_.size() > kChatKeep) chatLines_.erase(chatLines_.begin());
 }
 
-// Liefert true, wenn der Chat in diesem Frame Esc verbraucht hat (dann nicht das Pausemenü öffnen)
+// Returns true if the chat used up Esc in this frame (then do not open the pause menu)
 bool Game::updateChat() {
     const Input& input = window_.input();
     if (!options_.chat.empty() && mode_ == Mode::Online && net_.status() == NetClient::Status::Connected && time_ > 2.0f) {
@@ -49,7 +49,7 @@ bool Game::updateChat() {
         chatSentAt_ = time_;
         options_.chat.clear();
     }
-    // Unbestätigte Zeilen erneut schicken (Pakete können verloren gehen)
+    // Send unacknowledged lines again (packets can get lost)
     if (mode_ == Mode::Online && !chatPending_.empty() && time_ - chatSentAt_ > kChatResendSeconds) {
         for (const auto& [seq, text] : chatPending_) net_.sendChat(ChatSendMsg{seq, text});
         chatSentAt_ = time_;
@@ -59,11 +59,11 @@ bool Game::updateChat() {
         if (input.isMouseCaptured() && !character_.isOpen() && input.wasKeyPressed(VK_RETURN)) openChat();
         return false;
     }
-    if (!input.isMouseCaptured() || character_.isOpen()) { // Menü auf: Eingabe verwerfen
+    if (!input.isMouseCaptured() || character_.isOpen()) { // menu open: discard the input
         closeChat();
         return false;
     }
-    window_.requestTextInput(); // Linux: Texteingabe nur, solange ein Feld offen ist
+    window_.requestTextInput(); // Linux: text input only while a field is open
     if (input.wasKeyPressed(VK_ESCAPE)) {
         closeChat();
         return true;
@@ -88,7 +88,7 @@ bool Game::updateChat() {
             chatPending_.push_back({++chatSeq_, text});
             net_.sendChat(ChatSendMsg{chatSeq_, text});
             chatSentAt_ = time_;
-        } else { // lokales Spiel ohne Server: nur hier zu sehen, eine KI gibt es nur auf einem Server
+        } else { // local game without a server: only visible here, there is an AI only on a server
             addChatLocal(ChatLine::Kind::Player, playerName(ownId()), text);
             if (text.starts_with("/ki"))
                 addChatLocal(ChatLine::Kind::System, "",
@@ -100,9 +100,9 @@ bool Game::updateChat() {
 
 void Game::onChat(const ChatMsg& msg) {
     std::erase_if(chatPending_, [&](const auto& p) { return p.first <= msg.ackSeq; });
-    kiThinking_ = msg.kiThinking;
+    aiThinking_ = msg.aiThinking;
     for (const ChatLine& l : msg.lines) {
-        if (l.id <= lastChatId_) continue; // schon gezeigt (der Server wiederholt die neuesten Zeilen)
+        if (l.id <= lastChatId_) continue; // already shown (the server repeats the newest lines)
         lastChatId_ = l.id;
         logInfo("Chat: {}{}", l.kind == ChatLine::Kind::System ? std::string() : l.from + ": ", l.text);
         addChatLocal(l.kind, l.from, l.text);
@@ -115,11 +115,11 @@ void Game::resetChat() {
     chatPending_.clear();
     chatSeq_ = 0;
     lastChatId_ = 0;
-    kiThinking_ = false;
+    aiThinking_ = false;
 }
 
-// Unten links über den Meldungen: die letzten Zeilen (bei geschlossenem Chat blenden sie nach einer Weile aus), offen
-// darunter das Eingabefeld. Die KI schreibt golden, Hinweise des Servers gedämpft
+// Bottom left above the messages: the last lines (with the chat closed they fade out after a while), when open the
+// input field below them. The AI writes in gold, hints of the server muted
 void Game::drawChat(float s, float bottom) {
     Overlay& o = overlay_;
     const float W = (float)window_.clientWidth();
@@ -132,7 +132,7 @@ void Game::drawChat(float s, float bottom) {
         y -= h;
         o.rect(8 * s, y, width, h, 0x14100CE0);
         o.outline(8 * s, y, width, h, std::max(1.0f, std::round(s)), UiColor::kAccent);
-        // Text rechtsbündig abschneiden, wenn er zu lang ist; blinkender Strich als Schreibmarke
+        // Clip the text right-aligned if it is too long; blinking bar as the cursor
         std::string_view shown = chatInput_;
         const float maxW = width - 2 * pad - 10 * s;
         while (!shown.empty() && Overlay::textWidth(shown, s) > maxW) {
@@ -147,7 +147,7 @@ void Game::drawChat(float s, float bottom) {
         y -= 4 * s;
     }
 
-    // Zeilen (neueste unten), dazu "KI überlegt ..." als letzte Zeile
+    // Lines (newest at the bottom), plus "KI überlegt ..." as the last line
     struct Row {
         std::string name, text;
         uint32_t    nameColor, textColor;
@@ -161,19 +161,19 @@ void Game::drawChat(float s, float bottom) {
         const float alpha = chatOpen_ ? 1.0f : std::clamp((kChatShowSeconds - age) / 1.5f, 0.0f, 1.0f);
         if (alpha <= 0) continue;
         switch (e.kind) {
-        case ChatLine::Kind::Ki: rows.push_back({"KI:", e.text, UiColor::kAccent, 0xF2E2A8FF, alpha}); break;
+        case ChatLine::Kind::Ai: rows.push_back({"KI:", e.text, UiColor::kAccent, 0xF2E2A8FF, alpha}); break;
         case ChatLine::Kind::System: rows.push_back({"", e.text, UiColor::kTextDim, UiColor::kTextDim, alpha}); break;
         default: rows.push_back({e.from + ":", e.text, UiColor::kOk, UiColor::kText, alpha}); break;
         }
     }
-    if (kiThinking_) {
+    if (aiThinking_) {
         const int dots = 1 + (int)std::fmod(time_ * 2.5f, 3.0f);
         rows.push_back({"KI", std::string("überlegt") + std::string((size_t)dots, '.'), UiColor::kAccent,
                         UiColor::kTextDim, 1.0f});
     }
     if (rows.empty()) return;
 
-    // Lange Zeilen umbrechen (an Leerzeichen, notfalls mitten im Wort); Folgezeilen rücken unter den Text ein
+    // Wrap long lines (at spaces, if necessary in the middle of a word); continuation lines indent under the text
     struct Piece {
         size_t      row;
         float       x;
@@ -190,7 +190,7 @@ void Game::drawChat(float s, float bottom) {
         float x = left + nameW;
         bool first = true;
         while (true) {
-            // So viele Bytes, wie in die Zeile passen
+            // As many bytes as fit into the line
             size_t fit = 0;
             for (size_t pos = 0; pos < rest.size();) {
                 nextCodepoint(rest, pos);
@@ -211,7 +211,7 @@ void Game::drawChat(float s, float bottom) {
             first = false;
         }
     }
-    // Höchstens so viele Bildschirmzeilen wie früher Chatzeilen; die ältesten fallen oben weg
+    // At most as many screen lines as there used to be chat lines; the oldest drop out at the top
     const size_t maxPieces = (size_t)kChatShown + 2;
     if (pieces.size() > maxPieces) pieces.erase(pieces.begin(), pieces.end() - (std::ptrdiff_t)maxPieces);
 

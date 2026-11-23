@@ -1,10 +1,10 @@
-# Build-Ausgaben (build.bat legt build/Release und build/Debug an, inkl. generierter Shader-*.inc)
+# Build output (build.bat creates build/Release and build/Debug, including generated shader *.inc)
 /build/
 /out/
 /cmake-build-*/
 CMakeUserPresets.json
 
-# Falls CMake doch einmal im Quellverzeichnis läuft
+# In case CMake runs in the source folder after all
 CMakeCache.txt
 CMakeFiles/
 cmake_install.cmake
@@ -34,7 +34,7 @@ build.ninja
 *.log
 *.tlog
 
-# Editoren / Tools
+# Editors / tools
 .vscode/*
 !.vscode/settings.json
 !.vscode/launch.json
@@ -44,15 +44,15 @@ build.ninja
 .cache/
 .claude/settings.local.json
 
-# Server-Oberfläche (tools/server-ui): Pakete, gebaute Seite, zuletzt benutzte Einstellungen
+# Server interface (tools/server-ui): packages, built page, last used settings
 /tools/server-ui/node_modules/
 /tools/server-ui/dist/
 /tools/server-ui/settings.json
 
-# Testausgaben (--screenshot)
+# Test output (--screenshot)
 *.bmp
 
-# Betriebssystem
+# Operating system
 Thumbs.db
 Desktop.ini
 .DS_Store

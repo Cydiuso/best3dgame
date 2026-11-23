@@ -14,25 +14,25 @@
 namespace fs = std::filesystem;
 
 namespace {
-// Das Beispielprojekt (assets/projekte/verteidigung), von CMake als Zahlenliste eingebettet (cmake/EmbedText.cmake)
+// The example project (assets/projects/verteidigung), embedded by CMake as a list of numbers (cmake/EmbedText.cmake)
 const unsigned char kBuiltinProject[] = {
-#include "projekt.txt.inc"
+#include "project.txt.inc"
 };
 const unsigned char kBuiltinTemplates[] = {
-#include "vorlagen.txt.inc"
+#include "templates.txt.inc"
 };
 const unsigned char kBuiltinMode[] = {
-#include "modus.txt.inc"
+#include "mode.txt.inc"
 };
-// Zweites Beispiel (assets/projekte/sprunglauf): Jump-and-Run in Seitenansicht
+// Second example (assets/projects/sprunglauf): jump-and-run in side view
 const unsigned char kSideProjectText[] = {
-#include "sprunglauf-projekt.txt.inc"
+#include "sprunglauf-project.txt.inc"
 };
 const unsigned char kSideTemplates[] = {
-#include "sprunglauf-vorlagen.txt.inc"
+#include "sprunglauf-templates.txt.inc"
 };
 const unsigned char kSideMode[] = {
-#include "sprunglauf-modus.txt.inc"
+#include "sprunglauf-mode.txt.inc"
 };
 
 fs::path    pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -44,7 +44,7 @@ std::string utf8Of(const fs::path& p) {
 constexpr DefensePhase kPhaseKinds[] = {DefensePhase::Setup, DefensePhase::Prepare, DefensePhase::Attack,
                                         DefensePhase::Won, DefensePhase::Lost};
 
-// Ruft fn(Wörter) je Zeile mit Inhalt; bricht mit Zeilennummer im Fehler ab, wenn fn false liefert
+// Calls fn(words) for each line with content; aborts with the line number in the error if fn returns false
 template <typename Fn>
 bool forEachLine(std::string_view text, std::string_view file, std::string& error, Fn&& fn) {
     int number = 0;
@@ -58,7 +58,7 @@ bool forEachLine(std::string_view text, std::string_view file, std::string& erro
         if (words.empty() || words[0].starts_with('#')) continue;
         std::string problem;
         if (!fn(words, problem)) {
-            error = std::format("{} Zeile {}: {}", file, number, problem);
+            error = std::format("{} line {}: {}", file, number, problem);
             return false;
         }
     }
@@ -66,20 +66,20 @@ bool forEachLine(std::string_view text, std::string_view file, std::string& erro
 }
 
 bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templates, std::string& error) {
-    if (!forEachLine(text, "vorlagen.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
-            if (w[0] == "vorlage" && w.size() >= 3) {
-                if (!findBaseType(w[2])) return problem = std::format("unbekannter Grundtyp \"{}\"", w[2]), false;
+    if (!forEachLine(text, "templates.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
+            if (w[0] == "template" && w.size() >= 3) {
+                if (!findBaseType(w[2])) return problem = std::format("unknown base type \"{}\"", w[2]), false;
                 if (std::ranges::any_of(templates, [&](const AssetTemplate& t) { return t.name == w[1]; }))
-                    return problem = std::format("Vorlage \"{}\" gibt es doppelt", w[1]), false;
+                    return problem = std::format("template \"{}\" exists twice", w[1]), false;
                 templates.push_back({.name = w[1], .base = w[2]});
                 return true;
             }
             double value = 0;
-            if (w[0] == "eigenschaft" && w.size() >= 3 && !templates.empty()) {
-                // Eigenschaften mit Text (Modell): der Grundtyp sagt, welche das sind
+            if (w[0] == "property" && w.size() >= 3 && !templates.empty()) {
+                // Properties with text (model): the base type says which they are
                 const BaseTypeDef* type = findBaseType(templates.back().base);
                 for (const PropertyDef& def : type->properties)
-                    if (def.kind == PropertyKind::Model && w[1] == def.name) {
+                    if (def.kind == PropertyKind::Model && w[1] == def.key) {
                         templates.back().setText(w[1], w[2]);
                         return true;
                     }
@@ -88,7 +88,7 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
                     return true;
                 }
             }
-            return problem = "erwartet: vorlage NAME GRUNDTYP bzw. eigenschaft NAME WERT", false;
+            return problem = "expected: template NAME BASE_TYPE or property NAME VALUE", false;
         }))
         return false;
     for (AssetTemplate& t : templates) t.fillDefaults();
@@ -97,15 +97,15 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
 
 bool parseProject(std::string_view projectText, std::string_view templatesText, std::string_view modeText, Project& p,
                   std::string& error) {
-    if (!forEachLine(projectText, "projekt.txt", error, [&](const std::vector<std::string>& w, std::string&) {
+    if (!forEachLine(projectText, "project.txt", error, [&](const std::vector<std::string>& w, std::string&) {
             if (w[0] == "name" && w.size() > 1) p.name = w[1];
-            else if (w[0] == "karte" && w.size() > 1) p.map = w[1];
+            else if (w[0] == "map" && w.size() > 1) p.map = w[1];
             else parsePlayRulesLine(w, p.play);
-            return true; // Unbekanntes überlesen (neuere Version)
+            return true; // skip unknown things (newer version)
         }))
         return false;
     if (!parseTemplateLines(templatesText, p.templates, error)) return false;
-    return forEachLine(modeText, "modus.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
+    return forEachLine(modeText, "mode.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
         if (w[0] == "name" && w.size() > 1) {
             p.mode.name = w[1];
             return true;
@@ -116,7 +116,7 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                     p.mode.phases.push_back({w[1], kind});
                     return true;
                 }
-            return problem = std::format("unbekannte Art \"{}\" einer Phase", w[2]), false;
+            return problem = std::format("unknown kind \"{}\" of a phase", w[2]), false;
         }
         return p.mode.graph.parseLine(w, problem);
     });
@@ -137,41 +137,41 @@ bool writeAtomic(const fs::path& path, const std::string& text, std::string& err
         std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
         out << text;
         if (!out) {
-            error = std::format("Kann {} nicht schreiben", utf8Of(tmp));
+            error = std::format("Cannot write {}", utf8Of(tmp));
             return false;
         }
     }
     std::error_code ec;
     fs::rename(tmp, path, ec);
-    if (ec) error = std::format("Kann {} nicht ersetzen: {}", utf8Of(path), ec.message());
+    if (ec) error = std::format("Cannot replace {}: {}", utf8Of(path), ec.message());
     return !ec;
 }
 } // namespace
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Vorlagen
+// Templates
 // ---------------------------------------------------------------------------------------------------------------------
 std::span<const BaseTypeDef> baseTypes() {
     static const std::vector<BaseTypeDef> types = {
-        {"gegner", "Gegner",
+        {"enemy", "Gegner",
          {
-             {"Leben", 55, 1, 60000, "", "Lebenspunkte beim Erscheinen"},
-             {"Schaden", 7, 0, 10000, "", "je Hieb gegen Spieler; Bauteile bekommen das Anderthalbfache"},
-             {"Schaden am Nexus", 3, 0, 1000, "", "je Hieb gegen den Nexus"},
-             {"Tempo", 0.45, 0.05, 2, "", "Anteil am Gehtempo der Spieler (1 = 5 m/s)"},
-             {"Hiebpause", 2.0, 1.0, 20, "s", "Zeit zwischen zwei Hieben (das Ausholen dauert 0,95 s)"},
-             {"Reichweite", 2.0, 0.5, 10, "m", "Abstand der Körpermitten, ab dem er trifft"},
-             {"Aufmerksamkeit", 9.0, 0, 200, "m", "Spieler so nah lenken ihn vom Nexus ab"},
-             {"Körperradius", 0.45, 0.2, 3, "m", "Kollision und Treffer"},
-             {"Höhe", 2.1, 0.5, 10, "m", "für Lebensbalken und Namensschild"},
-             // Aussehen (models/MonsterModel, MonsterStyle): rein optisch bis auf die Größe
-             {"Größe", 1.0, 0.4, 3.0, "", "Faktor auf das Modell, auch auf Körperradius und Höhe", PropertyKind::Number, true},
-             {"Breite", 1.0, 0.6, 1.8, "", "unter 1 schmal und drahtig, darüber massig", PropertyKind::Number, true},
-             {"Geweih", 1.0, 0.0, 2.0, "", "0 = keins, 2 = ausladend", PropertyKind::Number, true},
-             {"Farbe Körper", 0x4A3626, 0, 0xFFFFFF, "", "Rinde", PropertyKind::Color, true},
-             {"Farbe Bewuchs", 0x4E6A2A, 0, 0xFFFFFF, "", "Moos auf Schultern und Kopf, Bart", PropertyKind::Color, true},
-             {"Farbe Augen", 0xF2B83E, 0, 0xFFFFFF, "", "Augen und Glut in der Brust (leuchten)", PropertyKind::Color, true},
-             {"Modell", 0, 0, 0, "", "eigenes Modell statt des Waldwesens: .glb aus Blender im Ordner \"modelle\" des Projekts",
+             {"health", "Leben", 55, 1, 60000, "", "Lebenspunkte beim Erscheinen"},
+             {"damage", "Schaden", 7, 0, 10000, "", "je Hieb gegen Spieler; Bauteile bekommen das Anderthalbfache"},
+             {"nexus_damage", "Schaden am Nexus", 3, 0, 1000, "", "je Hieb gegen den Nexus"},
+             {"speed", "Tempo", 0.45, 0.05, 2, "", "Anteil am Gehtempo der Spieler (1 = 5 m/s)"},
+             {"swing_pause", "Hiebpause", 2.0, 1.0, 20, "s", "Zeit zwischen zwei Hieben (das Ausholen dauert 0,95 s)"},
+             {"reach", "Reichweite", 2.0, 0.5, 10, "m", "Abstand der Körpermitten, ab dem er trifft"},
+             {"attention", "Aufmerksamkeit", 9.0, 0, 200, "m", "Spieler so nah lenken ihn vom Nexus ab"},
+             {"body_radius", "Körperradius", 0.45, 0.2, 3, "m", "Kollision und Treffer"},
+             {"height", "Höhe", 2.1, 0.5, 10, "m", "für Lebensbalken und Namensschild"},
+             // Look (models/MonsterModel, MonsterStyle): visual only except for the size
+             {"size", "Größe", 1.0, 0.4, 3.0, "", "Faktor auf das Modell, auch auf Körperradius und Höhe", PropertyKind::Number, true},
+             {"width", "Breite", 1.0, 0.6, 1.8, "", "unter 1 schmal und drahtig, darüber massig", PropertyKind::Number, true},
+             {"antlers", "Geweih", 1.0, 0.0, 2.0, "", "0 = keins, 2 = ausladend", PropertyKind::Number, true},
+             {"body_color", "Farbe Körper", 0x4A3626, 0, 0xFFFFFF, "", "Rinde", PropertyKind::Color, true},
+             {"growth_color", "Farbe Bewuchs", 0x4E6A2A, 0, 0xFFFFFF, "", "Moos auf Schultern und Kopf, Bart", PropertyKind::Color, true},
+             {"eye_color", "Farbe Augen", 0xF2B83E, 0, 0xFFFFFF, "", "Augen und Glut in der Brust (leuchten)", PropertyKind::Color, true},
+             {"model", "Modell", 0, 0, 0, "", "eigenes Modell statt des Waldwesens: .glb aus Blender im Ordner \"models\" des Projekts",
               PropertyKind::Model, true},
          }},
     };
@@ -184,9 +184,18 @@ const BaseTypeDef* findBaseType(std::string_view key) {
     return nullptr;
 }
 
+std::string_view AssetTemplate::keyOf(std::string_view property) const {
+    // A property of the base type may also be named by its displayed name (node "Eigenschaft der Vorlage": "Leben")
+    if (const BaseTypeDef* type = findBaseType(base))
+        for (const PropertyDef& def : type->properties)
+            if (property == def.name) return def.key;
+    return property;
+}
+
 const TemplateProperty* AssetTemplate::find(std::string_view property) const {
+    const std::string_view key = keyOf(property);
     for (const TemplateProperty& p : properties)
-        if (p.name == property) return &p;
+        if (p.name == key) return &p;
     return nullptr;
 }
 
@@ -196,12 +205,13 @@ double AssetTemplate::value(std::string_view property, double fallback) const {
 }
 
 void AssetTemplate::set(std::string_view property, double value) {
+    const std::string_view key = keyOf(property);
     for (TemplateProperty& p : properties)
-        if (p.name == property) {
+        if (p.name == key) {
             p.value = value;
             return;
         }
-    properties.push_back({std::string(property), value});
+    properties.push_back({std::string(key), value});
 }
 
 std::string AssetTemplate::text(std::string_view property) const {
@@ -211,35 +221,36 @@ std::string AssetTemplate::text(std::string_view property) const {
 
 void AssetTemplate::setText(std::string_view property, std::string_view text) {
     set(property, value(property));
+    const std::string_view key = keyOf(property);
     for (TemplateProperty& p : properties)
-        if (p.name == property) p.text = std::string(text);
+        if (p.name == key) p.text = std::string(text);
 }
 
 void AssetTemplate::fillDefaults() {
     const BaseTypeDef* type = findBaseType(base);
     if (!type) return;
-    // Eigenschaften des Grundtyps zuerst und in seiner Reihenfolge, danach die eigenen
+    // Properties of the base type first and in its order, then the custom ones
     std::vector<TemplateProperty> ordered;
     for (const PropertyDef& def : type->properties)
-        ordered.push_back({def.name, std::clamp(value(def.name, def.value), def.min, def.max), text(def.name)});
+        ordered.push_back({def.key, std::clamp(value(def.key, def.value), def.min, def.max), text(def.key)});
     for (const TemplateProperty& p : properties)
-        if (std::none_of(type->properties.begin(), type->properties.end(), [&](const PropertyDef& d) { return p.name == d.name; }))
+        if (std::none_of(type->properties.begin(), type->properties.end(), [&](const PropertyDef& d) { return p.name == d.key; }))
             ordered.push_back(p);
     properties = std::move(ordered);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Spielmodus und Projekt
+// Game mode and project
 // ---------------------------------------------------------------------------------------------------------------------
 const char* phaseKindKey(DefensePhase kind) {
     switch (kind) {
-    case DefensePhase::Setup: return "aufbau";
-    case DefensePhase::Prepare: return "vorbereitung";
-    case DefensePhase::Attack: return "kampf";
-    case DefensePhase::Won: return "gewonnen";
-    case DefensePhase::Lost: return "verloren";
+    case DefensePhase::Setup: return "setup";
+    case DefensePhase::Prepare: return "prepare";
+    case DefensePhase::Attack: return "attack";
+    case DefensePhase::Won: return "won";
+    case DefensePhase::Lost: return "lost";
     }
-    return "aufbau";
+    return "setup";
 }
 
 const char* phaseKindName(DefensePhase kind) {
@@ -256,12 +267,12 @@ const char* phaseKindName(DefensePhase kind) {
 Project Project::builtinDefense() {
     Project p;
     std::string error;
-    auto text = [](const unsigned char* bytes, size_t size) { // ohne die Null am Ende
+    auto text = [](const unsigned char* bytes, size_t size) { // without the terminating null
         return std::string_view((const char*)bytes, size - 1);
     };
     if (!parseProject(text(kBuiltinProject, sizeof(kBuiltinProject)), text(kBuiltinTemplates, sizeof(kBuiltinTemplates)),
                       text(kBuiltinMode, sizeof(kBuiltinMode)), p, error))
-        fatal("Das eingebaute Projekt ist fehlerhaft: {}", error);
+        fatal("The built-in project is broken: {}", error);
     return p;
 }
 
@@ -271,59 +282,59 @@ Project Project::builtinSideScroller() {
     auto text = [](const unsigned char* bytes, size_t size) { return std::string_view((const char*)bytes, size - 1); };
     if (!parseProject(text(kSideProjectText, sizeof(kSideProjectText)), text(kSideTemplates, sizeof(kSideTemplates)),
                       text(kSideMode, sizeof(kSideMode)), p, error))
-        fatal("Das eingebaute Projekt Sprunglauf ist fehlerhaft: {}", error);
+        fatal("The built-in project Sprunglauf is broken: {}", error);
     return p;
 }
 
 Project Project::forName(std::string_view name, std::string& note) {
     const fs::path dir = projectDirFor(name);
     std::error_code ec;
-    if (fs::exists(dir / "projekt.txt", ec)) {
+    if (fs::exists(dir / "project.txt", ec)) {
         std::string error;
         if (std::optional<Project> p = load(dir, error)) {
-            note = std::format("Projekt \"{}\" aus {}", p->name, utf8Of(dir));
+            note = std::format("Project \"{}\" from {}", p->name, utf8Of(dir));
             return std::move(*p);
         }
-        note = std::format("Projekt \"{}\" lässt sich nicht laden ({}) - es gilt das eingebaute Beispiel", name, error);
+        note = std::format("Project \"{}\" cannot be loaded ({}) - the built-in example applies", name, error);
     } else if (name == kSideProject) {
-        note = "Projekt \"Sprunglauf\" (eingebaut)";
+        note = "Project \"Sprunglauf\" (built-in)";
         return builtinSideScroller();
     } else {
-        note = name == kDefaultProject ? std::string("Projekt \"Verteidigung\" (eingebaut)")
-                                       : std::format("Projekt \"{}\" fehlt - es gilt das eingebaute Beispiel", name);
+        note = name == kDefaultProject ? std::string("Project \"Verteidigung\" (built-in)")
+                                       : std::format("Project \"{}\" is missing - the built-in example applies", name);
     }
     return builtinDefense();
 }
 
 std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
     bool ok = false;
-    const std::string projectText = readFile(dir / "projekt.txt", ok);
+    const std::string projectText = readFile(dir / "project.txt", ok);
     if (!ok) {
-        error = std::format("{} fehlt", utf8Of(dir / "projekt.txt"));
+        error = std::format("{} is missing", utf8Of(dir / "project.txt"));
         return std::nullopt;
     }
-    const std::string templatesText = readFile(dir / "vorlagen.txt", ok);
-    const std::string modeText = readFile(dir / "modus.txt", ok);
+    const std::string templatesText = readFile(dir / "templates.txt", ok);
+    const std::string modeText = readFile(dir / "mode.txt", ok);
     Project p;
     if (!parseProject(projectText, templatesText, modeText, p, error)) return std::nullopt;
     return p;
 }
 
 std::string Project::templatesText() const {
-    std::string text = "# best3dgame Vorlagen: Assets mit Eigenschaften (Grundtyp: gegner)\n";
+    std::string text = "# best3dgame templates: assets with properties (base type: enemy)\n";
     for (const AssetTemplate& t : templates) {
-        text += std::format("vorlage {} {}\n", quoteText(t.name), t.base);
+        text += std::format("template {} {}\n", quoteText(t.name), t.base);
         const BaseTypeDef* type = findBaseType(t.base);
         for (const TemplateProperty& p : t.properties) {
-            PropertyKind kind = PropertyKind::Number; // Farben des Grundtyps als "#RRGGBB", Modelle als Text
+            PropertyKind kind = PropertyKind::Number; // colors of the base type as "#RRGGBB", models as text
             if (type)
                 for (const PropertyDef& def : type->properties)
-                    if (p.name == def.name) kind = def.kind;
+                    if (p.name == def.key) kind = def.kind;
             if (kind == PropertyKind::Model) {
-                if (!p.text.empty()) text += std::format("eigenschaft {} {}\n", quoteText(p.name), quoteText(p.text));
+                if (!p.text.empty()) text += std::format("property {} {}\n", quoteText(p.name), quoteText(p.text));
                 continue;
             }
-            text += std::format("eigenschaft {} {}\n", quoteText(p.name),
+            text += std::format("property {} {}\n", quoteText(p.name),
                                 kind == PropertyKind::Color ? colorText(p.value) : numberText(p.value));
         }
     }
@@ -338,17 +349,17 @@ bool Project::parseTemplates(std::string_view text, std::vector<AssetTemplate>& 
 bool Project::save(const fs::path& dir, std::string& error) const {
     std::error_code ec;
     fs::create_directories(dir, ec);
-    std::string modeText = "# best3dgame Spielmodus: Phasen (Art: aufbau, vorbereitung, kampf, gewonnen, verloren), Variablen\n"
-                           "# und die Regeln als Graph (Knoten, feste Werte, Verbindungen) - bearbeiten im Editor unter \"Logik\"\n";
+    std::string modeText = "# best3dgame game mode: phases (kind: setup, prepare, attack, won, lost), variables\n"
+                           "# and the rules as a graph (nodes, fixed values, links) - edit in the editor under \"Logik\"\n";
     modeText += std::format("name {}\n", quoteText(mode.name));
     for (const ModePhase& phase : mode.phases) modeText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
     mode.graph.appendText(modeText);
-    std::string projectText = std::format("# best3dgame Projekt\nname {}\n", quoteText(name));
-    if (!map.empty()) // Karte: eine Szene aus dem Editor (sonst das Tal aus Seed und Einstellungen der Welt)
-        projectText += std::format("karte {}\n", quoteText(map));
-    if (play.sideView) projectText += playRulesText(play); // Spielart Seitenansicht mit ihren Regeln
-    return writeAtomic(dir / "projekt.txt", projectText, error) && writeAtomic(dir / "vorlagen.txt", templatesText(), error) &&
-           writeAtomic(dir / "modus.txt", modeText, error);
+    std::string projectText = std::format("# best3dgame project\nname {}\n", quoteText(name));
+    if (!map.empty()) // map: a scene from the editor (otherwise the valley from seed and world settings)
+        projectText += std::format("map {}\n", quoteText(map));
+    if (play.sideView) projectText += playRulesText(play); // side view play style with its rules
+    return writeAtomic(dir / "project.txt", projectText, error) &&
+           writeAtomic(dir / "templates.txt", templatesText(), error) && writeAtomic(dir / "mode.txt", modeText, error);
 }
 
 LogicContext Project::context() const {
@@ -367,20 +378,20 @@ std::vector<MonsterDef> Project::monsterDefsOf(std::span<const AssetTemplate> te
     };
     for (const AssetTemplate& t : templates) {
         const MonsterStyle basic;
-        const float size = std::clamp((float)t.value("Größe", 1.0), 0.4f, 3.0f); // ein großer Gegner ist auch dicker
+        const float size = std::clamp((float)t.value("size", 1.0), 0.4f, 3.0f); // a large enemy is also thicker
         defs.push_back({.name = t.name,
-                        .radius = (float)t.value("Körperradius", 0.45) * size,
-                        .height = (float)t.value("Höhe", 2.1) * size,
-                        .swingSeconds = (float)t.value("Hiebpause", 2.0),
-                        .reach = (float)t.value("Reichweite", 2.0),
-                        .aggroRange = (float)t.value("Aufmerksamkeit", 9.0),
+                        .radius = (float)t.value("body_radius", 0.45) * size,
+                        .height = (float)t.value("height", 2.1) * size,
+                        .swingSeconds = (float)t.value("swing_pause", 2.0),
+                        .reach = (float)t.value("reach", 2.0),
+                        .aggroRange = (float)t.value("attention", 9.0),
                         .style = {.scale = size,
-                                  .width = std::clamp((float)t.value("Breite", 1.0), 0.6f, 1.8f),
-                                  .antlers = std::clamp((float)t.value("Geweih", 1.0), 0.0f, 2.0f),
-                                  .body = color(t, "Farbe Körper", basic.body),
-                                  .growth = color(t, "Farbe Bewuchs", basic.growth),
-                                  .eyes = color(t, "Farbe Augen", basic.eyes),
-                                  .model = isModelFileName(t.text("Modell")) ? t.text("Modell") : std::string()}});
+                                  .width = std::clamp((float)t.value("width", 1.0), 0.6f, 1.8f),
+                                  .antlers = std::clamp((float)t.value("antlers", 1.0), 0.0f, 2.0f),
+                                  .body = color(t, "body_color", basic.body),
+                                  .growth = color(t, "growth_color", basic.growth),
+                                  .eyes = color(t, "eye_color", basic.eyes),
+                                  .model = isModelFileName(t.text("model")) ? t.text("model") : std::string()}});
     }
     if (defs.empty()) defs.push_back({});
     return defs;
@@ -389,7 +400,7 @@ std::vector<MonsterDef> Project::monsterDefsOf(std::span<const AssetTemplate> te
 std::vector<std::string> Project::modelFilesOf(std::span<const AssetTemplate> templates) {
     std::vector<std::string> files;
     for (const AssetTemplate& t : templates) {
-        const std::string file = t.text("Modell");
+        const std::string file = t.text("model");
         if (isModelFileName(file) && std::find(files.begin(), files.end(), file) == files.end()) files.push_back(file);
     }
     return files;
@@ -410,13 +421,13 @@ int Project::templateIndex(std::string_view templateName) const {
     return -1;
 }
 
-fs::path projectsDir() { return userDataDir() / "best3dgame" / "projekte"; }
+fs::path projectsDir() { return userDataDir() / "best3dgame" / "projects"; }
 
 std::vector<std::string> listProjects() {
     std::vector<std::string> names;
     std::error_code ec;
     for (const fs::directory_entry& d : fs::directory_iterator(projectsDir(), ec))
-        if (d.is_directory() && fs::exists(d.path() / "projekt.txt")) names.push_back(utf8Of(d.path().filename()));
+        if (d.is_directory() && fs::exists(d.path() / "project.txt")) names.push_back(utf8Of(d.path().filename()));
     std::sort(names.begin(), names.end());
     return names;
 }
@@ -424,6 +435,6 @@ std::vector<std::string> listProjects() {
 fs::path projectDirFor(std::string_view name) {
     std::string safe;
     for (char c : name) safe += std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20 ? '_' : c;
-    if (safe.empty() || safe == "." || safe == "..") safe = "Projekt";
+    if (safe.empty() || safe == "." || safe == "..") safe = "Project";
     return projectsDir() / pathOf(safe);
 }

@@ -3,11 +3,11 @@
 #include "common.glsl"
 #include "mirrorclip.glsl"
 
-// Kleinkram der Landschaft (Steine, Farne, Äste, Schilf; src/models/PropModels.cpp): ein festes Mesh in
-// Weltkoordinaten, Material im Rotkanal wie die Figuren (character.frag). Pflanzen schwingen im Wind wie das Gras:
-// Im ganzzahligen Teil des Grünkanals steckt, wie weit diese Ecke bei voller Neigung ausschlägt (je Stufe 5 cm;
-// 0 = fest, z. B. Steine und die Halmbasis). Hier abgezogen, character.frag bekommt die reine Farbe – das muss im
-// Vertex-Shader passieren, entlang eines Halms ändert sich der Wert, interpoliert ergäbe er Unsinn.
+// Small landscape details (stones, ferns, branches, reed; src/models/PropModels.cpp): one fixed mesh in world
+// coordinates, material in the red channel like the figures (character.frag). Plants swing in the wind like the grass:
+// the integer part of the green channel holds how far this vertex deflects at full lean (5 cm per level; 0 = fixed,
+// e.g. stones and the blade base). Subtracted here, character.frag gets the pure color – that must happen in the vertex
+// shader, along a blade the value changes, interpolated it would give nonsense.
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec3 inColor;
@@ -18,18 +18,18 @@ layout(location = 2) out vec3 vColor;
 
 void main() {
     float level = floor(inColor.g * 0.5);
-    float reach = level * 0.05; // m Ausschlag bei voller Neigung
+    float reach = level * 0.05; // m deflection at full lean
     vec3 p = inPosition;
-#ifndef SHADOW_CASTER // Tiefenbild der Sonne: ohne Wind (Schattenwerfer stehen still, wie bei den Bäumen)
+#ifndef SHADOW_CASTER // depth image of the sun: without wind (shadow casters stand still, as with the trees)
     if (reach > 0.0) {
-        // Wie grass.vert: Neigung in Windrichtung nach Stärke und Böe, dazu langsames Schwingen und Zittern
+        // Like grass.vert: lean in the wind direction by strength and gust, plus slow swinging and trembling
         float t = scene.cameraPosTime.w;
         float local = windLocal(p.xz);
         float sway = sin(t * 1.4 + p.x * 0.35 + p.z * 0.22) * 0.6 + sin(t * 2.3 + p.x * 0.9 - p.z * 0.5) * 0.4;
         float flutter = sin(t * 7.0 + dot(p.xz, vec2(3.1, 2.3)) + reach * 9.0);
         float bend = windActive() * min(local * 0.5 + sway * (0.1 + 0.3 * local) + flutter * 0.08 * local, 1.1);
         p.xz += windDir(p.xz) * bend * reach;
-        p.y -= 0.4 * bend * bend * reach; // geneigt reicht die Spitze weniger hoch
+        p.y -= 0.4 * bend * bend * reach; // leaning, the tip reaches less high
     }
 #endif
     vWorld = p;

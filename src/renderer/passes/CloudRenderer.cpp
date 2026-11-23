@@ -29,10 +29,10 @@ const uint32_t kCompositeFragSpv[] = {
 #include "cloudcomposite.frag.inc"
 };
 
-constexpr int kNoiseSize = 128; // Kantenlänge der 3D-Rauschtextur (Texel)
+constexpr int kNoiseSize = 128; // edge length of the 3D noise texture (texels)
 
-// Kachelbares Worley-Rauschen ("Zellen"): Abstand zum nächsten Zufallspunkt, Punkte je Zelle eines Gitters mit
-// cells Zellen je Kante; das Gitter wiederholt sich, also auch die Textur (keine Nähte beim Wiederholen).
+// Tileable Worley noise ("cells"): distance to the nearest random point, points per cell of a grid with cells cells per
+// edge; the grid repeats, so the texture does too (no seams when repeating).
 float worley(float x, float y, float z, int cells, uint32_t seed) {
     const float fx = x * (float)cells, fy = y * (float)cells, fz = z * (float)cells;
     const int ix = (int)std::floor(fx), iy = (int)std::floor(fy), iz = (int)std::floor(fz);
@@ -50,12 +50,12 @@ float worley(float x, float y, float z, int cells, uint32_t seed) {
     return std::sqrt(best);
 }
 
-// Kachelbares Gradientenrauschen (Perlin) -1..1, Gitter mit cells Zellen je Kante, wiederholt sich wie worley()
+// Tileable gradient noise (Perlin) -1..1, grid with cells cells per edge, repeats like worley()
 float perlin(float x, float y, float z, int cells, uint32_t seed) {
     const float fx = x * (float)cells, fy = y * (float)cells, fz = z * (float)cells;
     const int ix = (int)std::floor(fx), iy = (int)std::floor(fy), iz = (int)std::floor(fz);
     const float rx = fx - (float)ix, ry = fy - (float)iy, rz = fz - (float)iz;
-    // Gradient an einer Gitterecke: eine der 12 Kantenrichtungen eines Würfels
+    // Gradient at a grid corner: one of the 12 edge directions of a cube
     auto corner = [&](int dx, int dy, int dz) {
         const int wx = ((ix + dx) % cells + cells) % cells, wy = ((iy + dy) % cells + cells) % cells;
         const int wz = ((iz + dz) % cells + cells) % cells;
@@ -120,8 +120,8 @@ void CloudRenderer::init(const VulkanContext& ctx) {
     nearestSampler_ = makeSampler(device, VK_FILTER_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
     createNoise(ctx);
 
-    // Set 2: 0 = Tiefe der Szene, 1 = 3D-Rauschen, 2 = feines Wolkenbild (beim Mischen gelesen), 3 = feines Bild des
-    // letzten Frames und 4 = Ergebnis der Strahlen (beide beim Hochrechnen gelesen)
+    // Set 2: 0 = depth of the scene, 1 = 3D noise, 2 = fine cloud image (read when blending), 3 = fine image of the
+    // last frame and 4 = result of the rays (both read when upscaling)
     constexpr uint32_t kBindings = 5;
     VkDescriptorSetLayoutBinding bindings[kBindings];
     for (uint32_t i = 0; i < kBindings; ++i)
@@ -163,11 +163,11 @@ void CloudRenderer::init(const VulkanContext& ctx) {
 
 void CloudRenderer::createNoise(const VulkanContext& ctx) {
     VkDevice device = ctx.device();
-    // Zwei Kanäle (Nubis, Schneider/Guerrilla):
-    // R = bauschiges Rauschen: umgekehrtes Worley in drei Größen übereinander (große Ballen, darin kleinere) – frisst
-    //     Details in die Ränder (umgekehrt genommen: fasrige Ränder)
-    // G = Grundform "Perlin-Worley": Perlin-Rauschen, in das Worley-Ballen gedrückt werden – zusammenhängende
-    //     Wolkenkörper mit runden Ausbuchtungen statt einzelner Kugeln
+    // Two channels (Nubis, Schneider/Guerrilla):
+    // R = billowy noise: inverted Worley in three sizes stacked (large billows, smaller ones inside) – eats details
+    // into the edges (taken inverted: wispy edges)
+    // G = base shape "Perlin-Worley": Perlin noise into which Worley billows are pressed – connected cloud bodies with
+    // round bulges instead of single spheres
     const auto start = std::chrono::steady_clock::now();
     std::vector<uint8_t> texels((size_t)kNoiseSize * kNoiseSize * kNoiseSize * 2);
     std::vector<float> shape((size_t)kNoiseSize * kNoiseSize * kNoiseSize);
@@ -190,20 +190,20 @@ void CloudRenderer::createNoise(const VulkanContext& ctx) {
                         const float cells = 0.625f * (1.0f - worley(u, v, w, 4, 61)) +
                                             0.25f * (1.0f - worley(u, v, w, 8, 62)) +
                                             0.125f * (1.0f - worley(u, v, w, 16, 63));
-                        // Remap(perlin, 0, 1, worley, 1): wo Worley-Ballen sind, wird das Perlin-Rauschen angehoben
+                        // Remap(perlin, 0, 1, worley, 1): where Worley billows are, the Perlin noise is raised
                         shape[i] = cells + std::clamp(p, 0.0f, 1.0f) * (1.0f - cells);
                     }
         });
     for (std::thread& t : pool) t.join();
-    // Grundform auf 0..1 strecken, damit die Bedeckung im Shader gleichmäßig wirkt. Unten darf 1 % abgeschnitten
-    // werden (dort ist ohnehin keine Wolke), oben nicht: Flächen mit genau 1 wären innen glatt, ohne Erosion
+    // Stretch the base shape to 0..1 so the cover works evenly in the shader. At the bottom 1 % may be cut off (there
+    // is no cloud there anyway), not at the top: areas with exactly 1 would be smooth inside, without erosion
     std::vector<float> sorted = shape;
     std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 100, sorted.end());
     const float lo = sorted[sorted.size() / 100];
     const float hi = *std::max_element(shape.begin(), shape.end());
     for (size_t i = 0; i < shape.size(); ++i)
         texels[i * 2 + 1] = (uint8_t)(std::clamp((shape[i] - lo) / (hi - lo), 0.0f, 1.0f) * 255.0f + 0.5f);
-    logInfo("Wolkenrauschen in {:.0f} ms ({}³)", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
+    logInfo("Cloud noise in {:.0f} ms ({}³)", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
             kNoiseSize);
 
     const VkImageCreateInfo imageInfo{
@@ -278,8 +278,8 @@ void CloudRenderer::destroy(VkDevice device) {
 }
 
 void CloudRenderer::createTarget(const VulkanContext& ctx, VkExtent2D fullExtent, VkImageView sceneDepth) {
-    // Strahlen in einem Viertel der Kantenlänge, aber höchstens maxMarchWidth_ breit (große Fenster: sonst wüchse die
-    // Rechenzeit mit der Pixelzahl, bei 4K etwa ~3 ms). Das feine Bild ist genau doppelt so groß (2x2 je Strahl).
+    // Rays at a quarter of the edge length, but at most maxMarchWidth_ wide (large windows: otherwise the computation
+    // time would grow with the pixel count, about ~3 ms at 4K). The fine image is exactly twice as large (2x2 per ray).
     const uint32_t div = std::max(kMarchDownscale, (fullExtent.width + maxMarchWidth_ - 1) / maxMarchWidth_);
     marchExtent_ = {std::max(1u, (fullExtent.width + div - 1) / div), std::max(1u, (fullExtent.height + div - 1) / div)};
     extent_ = {marchExtent_.width * 2, marchExtent_.height * 2};
@@ -291,8 +291,8 @@ void CloudRenderer::createTarget(const VulkanContext& ctx, VkExtent2D fullExtent
     }
     march_.create(ctx, VK_FORMAT_R16G16B16A16_SFLOAT, marchExtent_, VK_SAMPLE_COUNT_1_BIT, usage, VK_IMAGE_ASPECT_COLOR_BIT);
     marchFresh_ = true;
-    // Gleich lesbar machen: andere Durchgänge (Lichtstrahlen) binden die Bilder auch in Frames ohne Wolken. Inhalt
-    // bleibt ungültig (fresh_), die Übergänge in recordMarch verwerfen ihn.
+    // Make readable right away: other passes (light shafts) bind the images also in frames without clouds. The content
+    // stays invalid (fresh_), the transitions in recordMarch discard it.
     ctx.immediateSubmit([&](VkCommandBuffer cmd) {
         for (AttachmentImage* image : {&targets_[0], &targets_[1], &march_})
             transition(cmd, image->image(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -351,10 +351,10 @@ void CloudRenderer::destroyPipelines(VkDevice device) {
     marchPipeline_ = resolvePipeline_ = compositePipeline_ = VK_NULL_HANDLE;
 }
 
-// Ein Vollbild-Dreieck mit pipeline in image zeichnen (außerhalb eines Renderdurchgangs); danach ist es lesbar
+// Draw a fullscreen triangle with pipeline into image (outside a render pass); afterwards it is readable
 static void drawFullscreen(VkCommandBuffer cmd, VkPipelineLayout layout, VkPipeline pipeline, VkDescriptorSet set,
                            const AttachmentImage& image, VkExtent2D extent, bool fresh) {
-    // Wer es im letzten Frame gelesen hat, muss fertig sein, bevor es neu beschrieben wird
+    // Whoever read it in the last frame must be finished before it is written anew
     transition(cmd, image.image(), fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -362,7 +362,7 @@ static void drawFullscreen(VkCommandBuffer cmd, VkPipelineLayout layout, VkPipel
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
         .imageView = image.view(),
         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, // jedes Pixel wird geschrieben
+        .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, // every pixel is written
         .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
     };
     const VkRenderingInfo info{
@@ -388,8 +388,8 @@ static void drawFullscreen(VkCommandBuffer cmd, VkPipelineLayout layout, VkPipel
 
 void CloudRenderer::recordMarch(VkCommandBuffer cmd, VkPipelineLayout layout) {
     current_ = 1 - current_;
-    // Nach dem Anlegen hat das Bild des letzten Frames keinen Inhalt: lesbar machen (das Hochrechnen nutzt es dann
-    // nicht, FrameLight.cloudHistory.y = 0, siehe historyReady)
+    // After creation the image of the last frame has no content: make it readable (the upscaling then does not use it,
+    // FrameLight.cloudHistory.y = 0, see historyReady)
     if (fresh_[1 - current_]) {
         transition(cmd, targets_[1 - current_].image(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                    VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,

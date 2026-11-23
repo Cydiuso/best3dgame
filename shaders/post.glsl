@@ -1,5 +1,5 @@
-// Gemeinsames der Nachbearbeitung (post.vert-Shader): Push-Constants = PostConstants in src/renderer/passes/PostShared.h
-// (vier vec4, Bedeutung je Shader dort beschrieben)
+// Shared parts of the post-processing (post.vert shaders): push constants = PostConstants in
+// src/renderer/passes/PostShared.h (four vec4, meaning per shader described there)
 layout(push_constant) uniform PostConstants {
     vec4 a;
     vec4 b;

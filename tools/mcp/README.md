@@ -1,53 +1,54 @@
-# KI im Spiel-Chat (MCP-Server)
+# AI in the game chat (MCP server)
 
-Spieler schreiben im Chat (Enter) `/ki TEXT`, z. B. `/ki spawn zwei Gegner vor mir`, `/ki töte alle`,
-`/ki starte das Level neu`. Alle auf dem Server sehen die Zeile. Die KI des **Hosts** – seine Claude-Code-Sitzung –
-holt den Wunsch über diesen MCP-Server ab, führt ihn aus und antwortet im Chat. Solange sie arbeitet, zeigt der Chat
-bei allen „KI überlegt ...“. Es entstehen keine zusätzlichen Kosten (kein API-Schlüssel, es arbeitet die Sitzung des
-Hosts).
+Players write `/ki TEXT` in the chat (Enter), e.g. `/ki spawn zwei Gegner vor mir`, `/ki töte alle`,
+`/ki starte das Level neu`. Everyone on the server sees the line. The AI of the **host** – their Claude Code session –
+fetches the request via this MCP server, carries it out and answers in the chat (in the language of the request).
+While it works, the chat shows "KI überlegt ..." (AI is thinking) for everyone. There are no extra costs (no API
+key, the host's session does the work).
 
-## Benutzen (Host)
+## Using it (host)
 
-**Am einfachsten aus dem Spiel:** beim Hosten ist „KI im Chat (Claude Code)“ im Pausemenü an (Einstellung bleibt
-gespeichert); dedizierter Server: `--ki` bzw. Kästchen in der Weboberfläche, Konsole `ki an|aus`. Kommt ein `/ki`-Wunsch,
-startet der Server selbst Claude Code ohne Fenster (`claude -p`, `src/server/KiRunner.cpp`) – nur mit diesem MCP-Server
-als Werkzeug, ohne Dateien und Shell. Claude arbeitet die Wünsche ab, antwortet und beendet sich. Nötig: Claude Code
-(angemeldet) und Node.js. Gefunden wird `claude` im PATH, unter `~/.local/bin`, `~/.claude/local` oder in der VS-Code-
-Erweiterung; fest mit `B3D_CLAUDE=/pfad/zu/claude`, Modell mit `B3D_CLAUDE_MODEL=sonnet`. Die Ausgabe steht in
-`ki.log` im Weltordner.
+**Easiest from the game:** when hosting, "KI im Chat (Claude Code)" is on in the pause menu (the setting stays saved);
+dedicated server: `--ai` or the checkbox in the web interface, console `ai on|off`. When a `/ki` request comes in, the
+server starts Claude Code itself without a window (`claude -p`, `src/server/AiRunner.cpp`) – only with this MCP server
+as a tool, without files and shell. Claude works through the requests, answers and exits. Needed: Claude Code (logged
+in) and Node.js. `claude` is found in the PATH, under `~/.local/bin`, `~/.claude/local` or in the VS Code extension;
+fixed with `B3D_CLAUDE=/path/to/claude`, model with `B3D_CLAUDE_MODEL=sonnet`. The output is in `ai.log` in the world
+folder.
 
-**Oder von Hand** in einer offenen Claude-Code-Sitzung (dann bleibt sie dauerhaft verbunden):
+**Or by hand** in an open Claude Code session (then it stays connected permanently):
 
-1. Spiel hosten (Mehrspieler → Spiel hosten, auch das Einzelspiel im Verteidigungsmodus) oder `best3dgame_server`
-   auf diesem Rechner starten.
-2. Im Projektordner `claude` starten. Die `.mcp.json` dort meldet den Server `best3dgame` an (beim ersten Mal
-   bestätigen). Ohne Projektordner: `claude mcp add best3dgame -- node /pfad/zu/tools/mcp/server.mjs`.
-3. `/spiel-ki` eingeben: Claude wartet dann in einer Schleife auf `/ki`-Nachrichten und arbeitet sie ab.
-   Mit Esc unterbrechen.
+1. Host a game (Mehrspieler → Spiel hosten, also the single-player game in defense mode) or start `best3dgame_server`
+   on this machine.
+2. Start `claude` in the project folder. The `.mcp.json` there registers the server `best3dgame` (confirm the first
+   time). Without the project folder: `claude mcp add best3dgame -- node /path/to/tools/mcp/server.mjs`.
+3. Enter `/game-ai`: Claude then waits in a loop for `/ki` messages and works through them.
+   Interrupt with Esc.
 
-Der MCP-Server sucht den Spielserver auf 127.0.0.1, Ports 8172–8191 (fest: Umgebungsvariable `B3D_PORT`).
+The MCP server looks for the game server on 127.0.0.1, ports 8172–8191 (fixed: environment variable `B3D_PORT`).
 
-## Werkzeuge
+## Tools
 
-| Werkzeug | Wirkung |
+| Tool | Effect |
 |---|---|
-| `warte_auf_ki_nachricht` | wartet auf `/ki`-Wünsche (mit Spieler, `spieler_id`, Position, Blickrichtung) |
-| `chat_antworten` | Antwort in den Chat (`fertig: false` lässt „KI überlegt“ stehen) |
-| `spielzustand` | Modus, Uhrzeit, Spieler; Verteidigung: Phase, Runde, Nexus, Gegner |
-| `gegner_spawnen` | Verteidigung: Waldwesen vor einem Spieler (Anzahl, Abstand) |
-| `alle_gegner_toeten` | alle Waldwesen bzw. den NPC besiegen |
-| `level_neu_starten` | Verteidigung von vorn bzw. alle Spieler zurück ins Lager |
-| `naechste_phase` | Verteidigung: Angriff starten bzw. beenden |
-| `spieler_heilen`, `rohstoffe_geben` | für einen Spieler oder alle |
-| `uhrzeit_setzen` | Uhrzeit der Welt (Stunden) |
-| `server_befehle`, `server_befehl` | die ganze Server-API: Liste mit Beschreibungen bzw. einen Befehl ausführen |
+| `wait_for_ai_message` | waits for `/ki` requests (with player, `player_id`, position, view direction) |
+| `chat_reply` | answer into the chat (`done: false` keeps "KI überlegt" showing) |
+| `game_state` | mode, time of day, players; defense: phase, round, nexus, enemies |
+| `spawn_enemies` | defense: forest creatures in front of a player (count, distance) |
+| `kill_all_enemies` | defeat all forest creatures or the NPC |
+| `restart_level` | defense from the start or all players back to the camp |
+| `next_phase` | defense: start or end the attack |
+| `heal_players`, `give_resources` | for one player or everyone |
+| `set_time` | time of day of the world (hours) |
+| `server_commands`, `server_command` | the whole server API: list with descriptions or run one command |
 
-## Technik
+## Technology
 
-Server-API: Admin-Pakete über den UDP-Port des Spiels, `B3DKI <Nr> <Befehl> <Argumente>`, Antwort
-`B3DKI <Nr> <JSON>` (Tabelle `Server::adminCommands` in `src/server/ServerChat.cpp`). Der Server nimmt sie nur von
-diesem Rechner an (127.0.0.1 bzw. ::1). Abfragen: `player ID`, `players`, `monsters`, `guards` (Wachen der Karte, `guards reset` stellt sie neu auf), `defense`, `world`, `time` (ohne Zahl), `billets` (Holzscheite), `state`, `items`.
-`help` listet alle Befehle mit Argumenten und Beschreibung – neue Befehle dort
-eintragen, dann kann die KI (über `server_befehl`) und später ein Mod sie sofort benutzen.
+Server API: admin packets over the UDP port of the game, `B3DAI <no> <command> <arguments>`, answer
+`B3DAI <no> <JSON>` (table `Server::adminCommands` in `src/server/ServerChat.cpp`; JSON keys in English, errors as
+`{"ok":false,"error":...}`). The server only accepts them from this machine (127.0.0.1 or ::1). Queries:
+`player ID`, `players`, `monsters`, `guards` (guards of the map, `guards reset` puts them back), `defense`, `world`,
+`time` (without a number), `billets` (firewood), `state`, `items`. `help` lists all commands with arguments and
+description – enter new commands there, then the AI (via `server_command`) and later a mod can use them right away.
 
-Ausprobieren ohne Claude: `printf 'B3DKI 1 state' | nc -u -w1 127.0.0.1 8172`.
+Trying it without Claude: `printf 'B3DAI 1 state' | nc -u -w1 127.0.0.1 8172`.

@@ -11,47 +11,46 @@
 class VulkanContext;
 struct Camera;
 
-// Sonnenschatten ohne Raytracing: die Szene wird aus Sicht der Sonne als Tiefenbild gezeichnet; ein Punkt liegt im
-// Schatten, wenn dort etwas näher an der Sonne ist (shaders/shadow.glsl, MAP_SHADOWS).
+// Sun shadows without ray tracing: the scene is drawn from the sun's point of view as a depth image; a point lies in
+// shadow if something there is closer to the sun (shaders/shadow.glsl, MAP_SHADOWS).
 //
-// Vier "Kaskaden" (Ebenen eines Bild-Arrays): jede deckt einen Abschnitt des Sichtkegels ab – nah ein kleiner
-// Bereich (scharf), fern ein großer (grob). Die letzte (bis kSplits[3]) ist die Weitsicht: darin steht jeder Baum nur
-// als einfache Form (Kegel bzw. Ellipsoid, treefarshadow.*) – so werfen auch ferne Bäume Schatten, und die Grenze
-// der fein gezeichneten Schatten bei 130 m fällt nicht als Kante auf. Jede Kaskade ist eine Kugel um ihren Abschnitt, auf das Pixelraster
-// eingerastet, damit die Schattenkanten beim Bewegen nicht flimmern. Die nahe Kaskade wird jedes Frame neu
-// gezeichnet, die anderen abwechselnd (Renderer).
+// Four "cascades" (layers of an image array): each covers a section of the view frustum – near a small area (sharp),
+// far a large one (coarse). The last one (up to kSplits[3]) is the far view: in it every tree is only a simple shape
+// (cone or ellipsoid, treefarshadow.*) – so distant trees cast shadows too, and the border of the finely drawn shadows
+// at 130 m does not stand out as an edge. Every cascade is a sphere around its section, snapped to the pixel grid so
+// the shadow edges do not flicker when moving. The near cascade is redrawn every frame, the others alternately
+// (Renderer).
 //
-// Die Bäume stehen darin still (ohne Wind, tree.vert mit -DSHADOW_CASTER) – sonst wanderten die Schattenkanten mit
-// jedem Windstoß um einzelne Pixel und flimmerten.
+// The trees stand still in it (without wind, tree.vert with -DSHADOW_CASTER) – otherwise the shadow edges would move by
+// single pixels with every gust and flicker.
 //
-// Leistung: Ebenen zu 2048² (64 MB bei 32 Bit). Die nahe Kaskade nutzt die ganze Ebene (~1,5 cm pro Pixel), mittlere
-// und ferne nur eine Ecke von 1024² (~10 bzw. ~40 cm), die Weitsicht wieder die ganze (~70 cm; billig, nur ein Draw
-// mit einem Viereck je Baum) – teuer ist das Zeichnen der vielen übereinanderliegenden
-// Laubkarten, und das wächst mit der Pixelzahl. Gezeichnet
-// werden nur Bäume und Figuren (Gelände wirft keine Schatten – Hügel sind über ihre Neigung schon dunkler; das spart
-// den größten Teil der Geometrie).
+// Performance: layers of 2048² (64 MB at 32 bits). The near cascade uses the whole layer (~1.5 cm per pixel), middle
+// and far only a corner of 1024² (~10 or ~40 cm), the far view the whole again (~70 cm; cheap, only one draw with one
+// quad per tree) – expensive is drawing the many overlapping leaf cards, and that grows with the pixel count. Only
+// trees and figures are drawn (terrain casts no shadows – hills are already darker by their slope; this saves most of
+// the geometry).
 class ShadowMaps {
 public:
     static constexpr int      kCascades = 4;
-    static constexpr uint32_t kSize = 2048;                                // Pixel je Kante einer Ebene
-    static constexpr uint32_t kResolution[kCascades] = {2048, 1024, 1024, 2048}; // genutzte Ecke je Kaskade (Pixel)
-    // Stufe "niedrig" (setLowDetail, für schwächere GPUs): alle Kaskaden 1024² – die nahe ~3 cm statt ~1,5 cm pro
-    // Pixel; auf einer Radeon 890M spart das ~3 ms je Frame (das Zeichnen der Laubkarten wächst mit der Pixelzahl)
+    static constexpr uint32_t kSize = 2048;                                // pixels per edge of a layer
+    static constexpr uint32_t kResolution[kCascades] = {2048, 1024, 1024, 2048}; // used corner per cascade (pixels)
+    // Level "low" (setLowDetail, for weaker GPUs): all cascades 1024² – the near one ~3 cm instead of ~1.5 cm per
+    // pixel; on a Radeon 890M this saves ~3 ms per frame (drawing the leaf cards grows with the pixel count)
     static constexpr uint32_t kLowResolution[kCascades] = {1024, 1024, 1024, 1024};
-    static constexpr float    kSplits[kCascades] = {10.0f, 35.0f, 130.0f, 500.0f}; // Ende der Kaskaden (m vor der Kamera)
-    static constexpr int      kSlots = 2;                                  // Frames in Flight (Uniform je Frame)
+    static constexpr float    kSplits[kCascades] = {10.0f, 35.0f, 130.0f, 500.0f}; // end of the cascades (m in front of the camera)
+    static constexpr int      kSlots = 2;                                  // frames in flight (uniform per frame)
 
     void init(const VulkanContext& ctx, VkFormat depthFormat);
     void destroy(VkDevice device);
 
-    // Kaskaden für diesen Frame aus Kamera und Sonnenrichtung berechnen und in den Uniform-Puffer von slot
-    // schreiben. Nur die Kaskaden in redraw (Bit c = Kaskade c) bekommen eine neue Lage – nur sie werden gezeichnet,
-    // die anderen behalten Lage und Bild vom letzten Mal.
+    // Compute the cascades for this frame from camera and sun direction and write them into the uniform buffer of slot.
+    // Only the cascades in redraw (bit c = cascade c) get a new position – only they are drawn, the others keep
+    // position and image from last time.
     void update(int slot, const Camera& camera, float aspect, const Vec3& sunDirection, uint32_t redraw);
 
-    const Mat4& cascade(int c) const { return cascades_[c]; } // Welt -> Tiefenbild der Kaskade c
+    const Mat4& cascade(int c) const { return cascades_[c]; } // world -> depth image of cascade c
 
-    // Genutzte Kantenlänge der Kaskade c in Pixeln (je nach Stufe). Nach einem Wechsel alle Kaskaden neu zeichnen
+    // Used edge length of cascade c in pixels (depending on the level). After a change redraw all cascades
     uint32_t resolution(int c) const { return lowDetail_ ? kLowResolution[c] : kResolution[c]; }
     void     setLowDetail(bool low) { lowDetail_ = low; }
     bool     lowDetail() const { return lowDetail_; }
@@ -77,6 +76,6 @@ private:
     VkDescriptorPool                       pool_ = VK_NULL_HANDLE;
     std::array<Slot, kSlots>               slots_;
     std::array<Mat4, kCascades>            cascades_{};
-    std::array<float, kCascades>           texel_{}; // Kantenlänge eines Pixels in m
+    std::array<float, kCascades>           texel_{}; // edge length of a pixel in m
     bool                                   lowDetail_ = false;
 };

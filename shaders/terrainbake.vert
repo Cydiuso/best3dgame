@@ -1,7 +1,7 @@
 #version 450
 
-// Ein Dreieck über das ganze Zielbild (Backen der Bodentexturen, terrainbake.frag)
-layout(location = 0) out vec2 vUV; // 0..1 über die Kachel
+// One triangle over the whole target image (baking the ground textures, terrainbake.frag)
+layout(location = 0) out vec2 vUV; // 0..1 over the tile
 
 void main() {
     vec2 uv = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);

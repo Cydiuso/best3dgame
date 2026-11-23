@@ -6,15 +6,15 @@
 #include <string>
 #include <string_view>
 
-// Dünne Hülle um Winsock bzw. BSD-Sockets: IPv6- und IPv4-Adressen und ein nicht blockierender UDP-Socket.
+// Thin wrapper around Winsock or BSD sockets: IPv6 and IPv4 addresses and a non-blocking UDP socket.
 //
-// Der Socket ist "Dual-Stack": ein IPv6-Socket, der auch IPv4 spricht. IPv4-Adressen werden dabei intern als
-// IPv4-mapped IPv6 (::ffff:a.b.c.d) geführt, so hat jede Gegenstelle genau eine Darstellung. Gibt es auf dem
-// Rechner gar kein IPv6, fällt der Socket auf reines IPv4 zurück.
+// The socket is "dual-stack": an IPv6 socket that also speaks IPv4. IPv4 addresses are kept internally as IPv4-mapped
+// IPv6 (::ffff:a.b.c.d), so every peer has exactly one representation. If the machine has no IPv6 at all, the socket
+// falls back to plain IPv4.
 
 constexpr uint16_t kDefaultPort = 8172;
 
-// Hält Winsock initialisiert, solange ein Objekt lebt (Linux: nichts zu tun)
+// Keeps Winsock initialized while an object lives (Linux: nothing to do)
 class NetSystem {
 public:
     NetSystem();
@@ -24,26 +24,26 @@ public:
 };
 
 struct NetAddress {
-    std::array<uint8_t, 16> ip{}; // IPv6 in Netzwerk-Byte-Reihenfolge; IPv4 als ::ffff:a.b.c.d
-    uint16_t                port = 0; // Host-Byte-Reihenfolge
+    std::array<uint8_t, 16> ip{}; // IPv6 in network byte order; IPv4 as ::ffff:a.b.c.d
+    uint16_t                port = 0; // host byte order
 
     bool isIPv4() const;
     static NetAddress fromIPv4(const uint8_t bytes[4], uint16_t port);
 
-    // "1.2.3.4:8172" bzw. "[2001:db8::1]:8172"
+    // "1.2.3.4:8172" or "[2001:db8::1]:8172"
     std::string toString() const;
     bool operator==(const NetAddress&) const = default;
 };
 
 // "host", "host:port", "1.2.3.4:5000", "2001:db8::1", "[2001:db8::1]:5000".
-// Löst Namen per DNS auf (blockiert kurz).
+// Resolves names via DNS (blocks briefly).
 bool resolveAddress(std::string_view text, uint16_t defaultPort, NetAddress& out, std::string& error);
 
-// Adressen dieses Rechners, unter denen ihn andere erreichen können (zum Anzeigen beim Hosten).
-// Leer, wenn es keine gibt. Verschickt nichts.
+// Addresses of this machine under which others can reach it (for display when hosting).
+// Empty if there are none. Sends nothing.
 struct LocalAddresses {
-    std::string ipv4; // im lokalen Netz, z. B. "192.168.0.10" (über das Internet nur mit Port-Weiterleitung)
-    std::string ipv6; // öffentlich, z. B. "2001:db8::1" (stabile Adresse, keine wechselnde Privacy-Adresse)
+    std::string ipv4; // in the local network, e.g. "192.168.0.10" (over the internet only with port forwarding)
+    std::string ipv6; // public, e.g. "2001:db8::1" (stable address, not a changing privacy address)
 };
 LocalAddresses localAddresses();
 
@@ -54,27 +54,26 @@ public:
     UdpSocket(const UdpSocket&) = delete;
     UdpSocket& operator=(const UdpSocket&) = delete;
 
-    // port = 0: beliebiger freier Port (Client). Lauscht auf IPv6 und IPv4.
+    // port = 0: any free port (client). Listens on IPv6 and IPv4.
     bool open(uint16_t port, std::string& error);
     void close();
     bool isOpen() const { return socket_ != kInvalid; }
 
-    // local: eigene Absenderadresse (aus receive). Ohne sie wählt das System eine – bei IPv6 oft eine
-    // temporäre Privacy-Adresse, nicht die, an die die Gegenstelle geschrieben hat. Deren Antworten
-    // verwirft der Client bzw. seine Router-Firewall.
+    // local: own sender address (from receive). Without it the system picks one – with IPv6 often a temporary privacy
+    // address, not the one the peer wrote to. The client or its router firewall discards answers from it.
     void send(const NetAddress& to, std::span<const uint8_t> data, const NetAddress* local = nullptr) const;
 
-    // Liefert die Länge des empfangenen Pakets oder -1, wenn gerade nichts anliegt.
-    // local (optional): eigene Adresse, an die das Paket ging (Port 0); alles 0, wenn unbekannt (z. B. IPv4).
+    // Returns the length of the received packet or -1 if nothing is pending.
+    // local (optional): own address the packet went to (port 0); all 0 if unknown (e.g. IPv4).
     int receive(NetAddress& from, std::span<uint8_t> buffer, NetAddress* local = nullptr) const;
 
-    // Wartet höchstens timeoutMs, bis ein Paket anliegt
+    // Waits at most timeoutMs until a packet is pending
     void waitReadable(int timeoutMs) const;
 
 private:
     static constexpr uintptr_t kInvalid = ~(uintptr_t)0;
-    uintptr_t socket_ = kInvalid; // SOCKET bzw. Dateideskriptor
-    bool      ipv6_ = false;      // Dual-Stack-Socket; false = nur IPv4 (kein IPv6 auf diesem Rechner)
-    bool      pktInfo_ = false;   // System meldet die Zieladresse empfangener IPv6-Pakete
-    void*     recvMsg_ = nullptr; // Windows: WSARecvMsg (nur über WSAIoctl erreichbar)
+    uintptr_t socket_ = kInvalid; // SOCKET or file descriptor
+    bool      ipv6_ = false;      // dual-stack socket; false = IPv4 only (no IPv6 on this machine)
+    bool      pktInfo_ = false;   // the system reports the destination address of received IPv6 packets
+    void*     recvMsg_ = nullptr; // Windows: WSARecvMsg (only reachable via WSAIoctl)
 };

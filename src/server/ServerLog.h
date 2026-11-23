@@ -7,15 +7,14 @@
 #include "core/Log.h"
 #include "core/System.h"
 
-// Gemeinsame Hilfen der Server-Dateien (Server.cpp, ServerDefense.cpp)
-
-// Sekunden seit einem festen Zeitpunkt (monoton)
+// Shared helpers of the server files (Server.cpp, ServerDefense.cpp)
+// Seconds since a fixed point in time (monotonic)
 inline double nowSeconds() {
     using namespace std::chrono;
     return duration<double>(steady_clock::now().time_since_epoch()).count();
 }
 
-// Ausgabe mit Uhrzeit
+// Output with time of day
 template <class... Args>
 void serverLog(std::format_string<Args...> fmt, Args&&... args) {
     const LocalTime t = localTime();

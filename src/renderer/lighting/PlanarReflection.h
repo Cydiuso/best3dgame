@@ -7,41 +7,40 @@
 
 class VulkanContext;
 
-// Planare Spiegelung einer Wasserfläche: die Szene wird ein zweites Mal gezeichnet, aus einer Kamera, die an der
-// Wasserfläche gespiegelt unter ihr steht (halbe Auflösung). Alles unter der Fläche schneidet die Clip Distance ab
-// (shaders/mirrorclip.glsl). Das Wasser liest das Bild an seiner eigenen Bildschirmstelle, senkrecht gespiegelt, und
-// verschiebt die Stelle mit den Wellen.
+// Planar reflection of a water surface: the scene is drawn a second time, from a camera that stands mirrored below the
+// water surface (half resolution). The clip distance cuts off everything below the surface (shaders/mirrorclip.glsl).
+// The water reads the image at its own screen position, mirrored vertically, and shifts the position with the waves.
 //
-// Warum nicht nur SSR + Reflection Probe: SSR kennt nur, was im Bild zu sehen ist; die Probe sieht alles nur von einem
-// Punkt über der Teichmitte – Stämme und Kronen von der Seite, die der gespiegelte Strahl trifft, kennt sie nicht
-// (Lücken oder versetzte Geisterbilder). Die planare Spiegelung ist für eine ebene Fläche exakt. Üblich in Spielen für
-// Seen und Meeresspiegel (Unreal "Planar Reflections", BeamNG, postretro); SSR + Probe bleiben der Rückfall für
-// weitere Gewässer und die Stufe "einfach".
+// Why not only SSR + reflection probe: SSR only knows what can be seen in the picture; the probe sees everything only
+// from one point above the pond center – it does not know trunks and crowns from the side the mirrored ray hits (gaps
+// or offset ghost images). The planar reflection is exact for a flat surface. Common in games for lakes and sea level
+// (Unreal "Planar Reflections", BeamNG, postretro); SSR + probe remain the fallback for further bodies of water and the
+// level "simple".
 //
-// Je Frame eine Fläche (eine Höhe): jetzt der Teich, bei mehreren Gewässern die sichtbarste/nächste.
+// One surface (one height) per frame: now the pond, with several bodies of water the most visible/nearest one.
 //
-// Die Spiegelkamera ist eine ganz normale Kamera (gespiegelter Ort, Neigung umgekehrt, gleiche Blickrichtung um die
-// Hochachse): ihr Bild ist genau das Spiegelbild, nur auf dem Kopf. So bleibt der Umlaufsinn der Dreiecke erhalten
-// (Backface-Culling wie im Hauptbild), und das Wasser liest einfach mit umgedrehtem v.
+// The mirror camera is a completely normal camera (mirrored position, inverted pitch, same view direction about the
+// vertical axis): its image is exactly the mirror image, only upside down. This keeps the winding order of the
+// triangles (backface culling as in the main image), and the water simply reads with inverted v.
 //
-// Leistung: zweiter Durchgang mit Bäumen, Gelände, Kleinkram, Figuren und Gras nah am Ufer in 1/4 der Pixel; nur
-// wenn das Wasser im Bild ist.
+// Performance: second pass with trees, terrain, small details, figures and grass near the shore in 1/4 of the pixels;
+// only if the water is in the picture.
 class PlanarReflection {
 public:
-    static constexpr float kGrassDistance = 40.0f; // m: Gras spiegelt sich nur nah am Ufer sichtbar
+    static constexpr float kGrassDistance = 40.0f; // m: grass is only visibly reflected near the shore
 
-    // Bilder in halber Fenstergröße (erneut nach Größen- oder MSAA-Wechsel, vorher destroy)
+    // Images at half the window size (again after a size or MSAA change, destroy first)
     void create(const VulkanContext& ctx, VkFormat colorFormat, VkFormat depthFormat, VkExtent2D windowExtent,
                 VkSampleCountFlagBits samples);
     void destroy(VkDevice device);
 
     VkExtent2D extent() const { return extent_; }
     bool       msaa() const { return samples_ != VK_SAMPLE_COUNT_1_BIT; }
-    const AttachmentImage& color() const { return color_; }          // aufgelöst, vom Wasser gelesen
-    const AttachmentImage& msaaColor() const { return msaaColor_; }  // nur mit MSAA
+    const AttachmentImage& color() const { return color_; }          // resolved, read by the water
+    const AttachmentImage& msaaColor() const { return msaaColor_; }  // only with MSAA
     const AttachmentImage& depth() const { return depth_; }
 
-    // Kamera an der waagrechten Fläche y = height gespiegelt
+    // Camera mirrored at the horizontal surface y = height
     static Camera mirrorCamera(const Camera& camera, float height);
 
 private:

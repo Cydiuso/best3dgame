@@ -4,18 +4,18 @@
 #include <cctype>
 
 namespace {
-// Die Vorteile sind bewusst klein: sie sollen die Wahl spürbar machen, aber keine Rasse überlegen.
+// The advantages are deliberately small: they should make the choice noticeable but no race superior.
 constexpr RaceDef kRaces[kRaceCount] = {
-    {.name = "Mensch", .key = "mensch", .advantage = "+1 Holz je Baum", .moveSpeed = 1.0f, .jumpSpeed = 1.0f,
+    {.name = "Mensch", .key = "human", .advantage = "+1 Holz je Baum", .moveSpeed = 1.0f, .jumpSpeed = 1.0f,
      .chopPower = kChopPowerNormal, .bonusWood = 1, .staminaRegen = 2, .eyeHeight = 1.7f},
-    // 10 % schneller, Sprung ~1,45 m statt ~1,2 m
+    // 10 % faster, jump ~1.45 m instead of ~1.2 m
     {.name = "Elf", .key = "elf", .advantage = "schneller, springt höher", .moveSpeed = 1.1f, .jumpSpeed = 1.1f,
      .chopPower = kChopPowerNormal, .bonusWood = 0, .staminaRegen = 2, .eyeHeight = 1.76f},
-    // 3 statt 2 Hiebpunkte: ein Baum fällt nach etwa zwei Dritteln der Hiebe
+    // 3 instead of 2 chop points: a tree falls after about two thirds of the blows
     {.name = "Orc", .key = "orc", .advantage = "fällt Bäume mit weniger Hieben", .moveSpeed = 1.0f, .jumpSpeed = 1.0f,
      .chopPower = 3, .bonusWood = 0, .staminaRegen = 2, .eyeHeight = 1.7f},
-    // Kleines Waldvolk (~1,15 m, Kapuze aus Moos): Ausdauer kommt anderthalbmal so schnell zurück
-    {.name = "Moosling", .key = "moosling", .advantage = "erholt Ausdauer schneller", .moveSpeed = 1.0f,
+    // Small forest folk (~1.15 m, hood of moss): stamina comes back one and a half times as fast
+    {.name = "Moosling", .key = "mossling", .advantage = "erholt Ausdauer schneller", .moveSpeed = 1.0f,
      .jumpSpeed = 1.0f, .chopPower = kChopPowerNormal, .bonusWood = 0, .staminaRegen = 3, .eyeHeight = 1.04f},
 };
 } // namespace

@@ -3,6 +3,6 @@
 #include <string>
 #include <vector>
 
-// Argumente des Programms als UTF-8 (argv von main ist unter Windows in der ANSI-Codepage,
-// Umlaute in Namen gingen sonst verloren). Element 0 ist der Programmname.
+// Program arguments as UTF-8 (argv of main is in the ANSI code page on Windows, umlauts in names would otherwise be
+// lost). Element 0 is the program name.
 std::vector<std::string> utf8Arguments();

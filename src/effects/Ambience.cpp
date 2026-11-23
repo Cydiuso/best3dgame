@@ -13,12 +13,12 @@ namespace {
 
 constexpr float kTau = 2.0f * kPi;
 
-// Bruchteil 0..1 (in double rechnen: die Serverzeit wird groß)
+// Fraction 0..1 (computed in double: the server time gets large)
 float fraction(double v) { return (float)(v - std::floor(v)); }
 
-// sin(time * rate + phase) bzw. cos(...), ohne Sprung: der Winkel wird in double gerechnet und erst dann auf eine
-// Periode gekürzt. (Die Serverzeit wird groß; in float würde die Bewegung ruckeln, ein fmod auf die Zeit selbst ließe
-// alles einmal pro Periode springen.)
+// sin(time * rate + phase) or cos(...), without a jump: the angle is computed in double and only then reduced to one
+// period. (The server time gets large; in float the motion would stutter, an fmod on the time itself would make
+// everything jump once per period.)
 float wave(double time, float rate, float phase) {
     return (float)std::sin(std::fmod(time * (double)rate, 2.0 * std::numbers::pi) + (double)phase);
 }
@@ -26,10 +26,10 @@ float waveCos(double time, float rate, float phase) {
     return (float)std::cos(std::fmod(time * (double)rate, 2.0 * std::numbers::pi) + (double)phase);
 }
 
-// Zufall je Zelle/Objekt; salt trennt die einzelnen Eigenschaften
+// Random value per cell/object; salt separates the individual properties
 float rnd(int a, int b, uint32_t salt) { return hashToUnit(a, b, salt); }
 
-// Ruft f(ix, iz) für jede Zelle (Kantenlänge cell m) im Quadrat um center auf
+// Calls f(ix, iz) for every cell (edge length cell m) in the square around center
 template <class F>
 void forCells(const Vec3& center, float radius, float cell, F&& f) {
     const int x0 = (int)std::floor((center.x - radius) / cell), x1 = (int)std::floor((center.x + radius) / cell);
@@ -69,15 +69,15 @@ void Ambience::build(const Vec3& camera, const WorldClock& clock, double time, c
     particles_.clear();
     if (!world_) return;
 
-    // Tageszeit: Tag 0..1 (Morgen-/Abenddämmerung weich), Nebel morgens dicht, nachts lockerer, mittags keiner
+    // Time of day: day 0..1 (dawn/dusk soft), fog dense in the morning, looser at night, none at noon
     const float h = clock.hours();
     const float day = smoothstep(5.5f, 7.0f, h) * (1.0f - smoothstep(19.3f, 20.5f, h));
     const float morningFog = smoothstep(4.0f, 5.5f, h) * (1.0f - smoothstep(8.0f, 10.0f, h));
     const float nightFog = std::max(smoothstep(19.5f, 22.0f, h), 1.0f - smoothstep(4.0f, 5.5f, h)) * 0.5f;
     const float dark = std::max(smoothstep(20.3f, 21.5f, h), 1.0f - smoothstep(4.3f, 5.3f, h));
 
-    // Wind: Nebel zieht in seine Richtung (ohne das kurze Pendeln, sonst schwänke er hin und her); starker Wind weht
-    // ihn fort
+    // Wind: fog drifts in its direction (without the short sway, otherwise it would swing back and forth); strong wind
+    // blows it away
     windDir_ = windDirection(time, wind.seed(), true);
     const float blowAway = 1.0f - 0.85f * smoothstep(0.35f, 0.75f, windStrength(clock, time, wind.seed()));
     addFog(camera, std::max(morningFog, nightFog) * blowAway, time);
@@ -87,7 +87,7 @@ void Ambience::build(const Vec3& camera, const WorldClock& clock, double time, c
     addFireflies(camera, dark, time);
     addInsects(camera, h, day, time);
 
-    // Hinten zuerst: durchscheinende Teilchen überdecken sich so richtig
+    // Back to front: translucent particles overlap correctly this way
     std::vector<float> dist(particles_.size());
     for (size_t i = 0; i < particles_.size(); ++i) {
         const Vec3 d = particles_[i].position - camera;
@@ -101,9 +101,9 @@ void Ambience::build(const Vec3& camera, const WorldClock& clock, double time, c
 }
 
 // ---------------------------------------------------------------------------
-// Nebelschwaden: in Zellen zu 14 m höchstens eine; wandert mit dem Wind eine Zelle weit und blendet dabei ein und
-// wieder aus, dann beginnt sie von vorn. Dichter in Senken (tiefer als die Umgebung) und am Teich. Meist Bodennebel,
-// manche Schwaden liegen höher; jede hebt und senkt sich langsam, ihre drei Bäusche liegen ungleich hoch.
+// Fog banks: at most one per 14 m cell; drifts one cell with the wind, fading in and out on the way, then starts over.
+// Denser in hollows (lower than the surroundings) and at the pond. Mostly ground fog, some banks lie higher; each rises
+// and sinks slowly, its three puffs sit at uneven heights.
 // ---------------------------------------------------------------------------
 void Ambience::addFog(const Vec3& camera, float strength, double time) {
     if (strength < 0.02f) return;
@@ -111,7 +111,7 @@ void Ambience::addFog(const Vec3& camera, float strength, double time) {
     const Terrain& terrain = world_->terrain();
     forCells(camera, kRadius, kCell, [&](int ix, int iz) {
         const float chance = rnd(ix, iz, 13);
-        if (chance > strength * 1.5f) return; // höchstmögliche Dichte: spart die Höhenabfragen
+        if (chance > strength * 1.5f) return; // highest possible density: saves the height queries
         const float cx = ((float)ix + rnd(ix, iz, 11)) * kCell, cz = ((float)iz + rnd(ix, iz, 12)) * kCell;
         if (distanceXZ(cx, cz, camera) > kRadius + kCell) return;
         const float ground = terrain.heightAt(cx, cz);
@@ -125,29 +125,29 @@ void Ambience::addFog(const Vec3& camera, float strength, double time) {
         const float s = fraction(time * speed / kCell + rnd(ix, iz, 15));
         const float x = cx + windDir_.x * (s - 0.5f) * kCell, z = cz + windDir_.z * (s - 0.5f) * kCell;
         const float size = 3.5f + 2.5f * rnd(ix, iz, 16);
-        // Höhe: meist tief liegender Bodennebel, ab und zu eine höhere Bank (bis ~4 m über dem Boden); dazu hebt und
-        // senkt sich jede Schwade langsam (eine Minute und mehr pro Atemzug)
+        // Height: mostly low-lying ground fog, now and then a higher bank (up to ~4 m above the ground); in addition
+        // each bank rises and sinks slowly (a minute and more per breath)
         const float layer = rnd(ix, iz, 18);
         const float lift = layer * layer * 4.0f +
                            0.4f * wave(time, 0.08f + 0.06f * rnd(ix, iz, 19), rnd(ix, iz, 20) * kTau);
         const Vec3 pos{x, groundAt(x, z) + size * 0.3f + lift, z};
         const float dist = length(pos - camera);
-        // nah an der Kamera ausblenden: sonst bedeckt eine Schwade den ganzen Bildschirm (teuer, und man steht "in"
-        // einem flachen Bild)
+        // fade out close to the camera: otherwise a bank covers the whole screen (expensive, and you stand "inside" a
+        // flat picture)
         const float alpha = 0.3f * std::min(density, 1.0f) * std::sin(kPi * s) * smoothstep(4.0f, 14.0f, dist) *
                             (1.0f - smoothstep(kRadius - 25.0f, kRadius, dist));
-        // Nur weglassen, was wirklich unsichtbar ist: eine Schwelle bei 1 % ließ nahe, fast ausgeblendete Schwaden
-        // schlagartig verschwinden – auf dunklem Grund sind das nach der sRGB-Umrechnung bis zu 10 Helligkeitsstufen
-        // auf großer Fläche, das sah wie Flackern aus
+        // Only omit what is really invisible: a threshold at 1 % made close, almost faded banks vanish abruptly – on a
+        // dark background that is up to 10 brightness steps over a large area after the sRGB conversion, which looked
+        // like flicker
         if (alpha < 0.0005f) return;
-        // Drei Bäusche, gegeneinander versetzt (quer, längs, in der Höhe): von der Seite gesehen liegen sie
-        // hintereinander und geben der Schwade Tiefe statt einer einzelnen flachen Fläche
+        // Three puffs, offset against each other (across, along, in height): seen from the side they lie one behind the
+        // other and give the bank depth instead of a single flat surface
         const Vec3 across{-windDir_.z, 0.0f, windDir_.x};
         const Vec3 offsets[3] = {{0, 0, 0}, across * (0.7f * size) + windDir_ * (0.3f * size),
                                  across * (-0.6f * size) - windDir_ * (0.5f * size)};
         const float sizes[3] = {1.0f, 0.7f, 0.8f}, alphas[3] = {0.7f, 0.55f, 0.6f};
         for (int k = 0; k < 3; ++k) {
-            // jeder Bausch zufällig etwas höher oder tiefer (-0,15 .. +0,45 der Größe): unregelmäßige Oberkante
+            // each puff randomly a bit higher or lower (-0.15 .. +0.45 of the size): irregular upper edge
             const float rise = (rnd(ix, iz, 21 + (uint32_t)k) * 0.6f - 0.15f) * size;
             add(ParticleKind::Fog, pos + offsets[k] + Vec3{0, rise, 0}, size * sizes[k], {1, 1, 1}, alpha * alphas[k],
                 0, 0, rnd(ix, iz, 17 + (uint32_t)k));
@@ -156,11 +156,12 @@ void Ambience::addFog(const Vec3& camera, float strength, double time) {
 }
 
 // ---------------------------------------------------------------------------
-// Laub: jeder Laubbaum bis 40 m hat 3-4 "Plätze"; jeder lässt alle 9-20 s ein Blatt aus der Krone fallen. Das Blatt
-// sinkt mit 0,6-0,95 m/s, pendelt quer und treibt mit dem Wind, taumelt; am Boden liegt es noch einige Sekunden.
-// Wind: Richtung und Stärke vom Beginn des Falls (ändert sich der Wind, fliegt das Blatt ruhig weiter). Ab einer
-// frischen Brise kommen weitere Plätze mit kürzerem Takt hinzu – im Sturm reißt es viel Laub ab und trägt es weit.
-// Ob ein solcher Platz in einem Durchgang ein Blatt wirft, entscheidet der Wind zu dessen Beginn, also springt nichts.
+// Leaves: every broadleaf tree within 40 m has 3-4 "spots"; each lets a leaf fall from the crown every 9-20 s. The leaf
+// sinks at 0.6-0.95 m/s, sways sideways and drifts with the wind, tumbles; on the ground it stays for a few more
+// seconds.
+// Wind: direction and strength from the start of the fall (if the wind changes, the leaf calmly flies on). From a fresh
+// breeze on, more spots with a shorter cycle join in – in a storm a lot of leaves are torn off and carried far.
+// Whether such a spot drops a leaf in a cycle is decided by the wind at the start of that cycle, so nothing jumps.
 // ---------------------------------------------------------------------------
 void Ambience::addLeaves(const Vec3& camera, const WorldClock& clock, double time, const WindModel& wind,
                          std::span<const TreeMotion> motions) {
@@ -170,39 +171,39 @@ void Ambience::addLeaves(const Vec3& camera, const WorldClock& clock, double tim
         if (m.tree < treeMoving_.size()) treeMoving_[m.tree] = 1;
 
     constexpr float kRange = 40.0f, kLying = 6.0f; // m, s
-    constexpr int   kWindSlots = 6;                // zusätzliche Plätze bei starkem Wind
+    constexpr int   kWindSlots = 6;                // additional spots in strong wind
     nearTrees_.clear();
     for (size_t i = 0; i < trees.size(); ++i) {
         const Tree& tree = trees[i];
         if (treeMoving_[i] || i >= treeHeights_.size()) continue;
         if (distanceXZ(tree.x, tree.z, camera) > kRange) continue;
         const bool broadleaf = tree.type == TreeType::Broadleaf;
-        nearTrees_.push_back({tree.x, broadleaf ? 1.0f : 0.4f, tree.z}); // für addWhirls
+        nearTrees_.push_back({tree.x, broadleaf ? 1.0f : 0.4f, tree.z}); // for addWhirls
         if (!broadleaf) continue;
         const float height = treeHeights_[i];
-        const bool birch = tree.variant < 0.3f; // wie in TreeModels.cpp
+        const bool birch = tree.variant < 0.3f; // as in TreeModels.cpp
         const int slots = height > 9.0f ? 4 : 3;
         for (int k = 0; k < slots + kWindSlots; ++k) {
             const bool windSlot = k >= slots;
             const int id = (int)i * 16 + k;
             const float period = windSlot ? 4.0f + 5.0f * rnd(id, 0, 101) : 9.0f + 11.0f * rnd(id, 0, 101);
             const double cycle = time / period + rnd(id, 0, 102);
-            const int n = (int)std::floor(cycle); // jeder Durchgang ein anderes Blatt
+            const int n = (int)std::floor(cycle); // every cycle a different leaf
             const float tau = fraction(cycle) * period;
 
-            // Wind zu Beginn dieses Durchgangs
+            // Wind at the start of this cycle
             const double begin = time - (double)tau;
             const float strength = windStrength(clock, begin, wind.seed());
-            if (windSlot && strength < 0.3f + 0.1f * (float)(k - slots)) continue; // erst ab 0,3 .. 0,8
+            if (windSlot && strength < 0.3f + 0.1f * (float)(k - slots)) continue; // only from 0.3 .. 0.8
             const Vec3 dir = windDirection(begin, wind.seed());
             const Vec3 across{-dir.z, 0.0f, dir.x};
-            const float drift = 0.3f + 6.0f * strength * strength; // m/s mit dem Wind
-            const float sway = 0.45f * (1.0f + strength);           // m quer pendeln
+            const float drift = 0.3f + 6.0f * strength * strength; // m/s with the wind
+            const float sway = 0.45f * (1.0f + strength);           // m sideways sway
 
             const float angle = rnd(id, n, 201) * kTau, radius = tree.crownRadius * 0.75f * std::sqrt(rnd(id, n, 202));
             const Vec3 start{tree.x + std::cos(angle) * radius, tree.y + height * (0.5f + 0.35f * rnd(id, n, 203)),
                              tree.z + std::sin(angle) * radius};
-            // Wind hält das Blatt länger in der Luft
+            // Wind keeps the leaf in the air longer
             const float speed = (0.6f + 0.35f * rnd(id, n, 204)) * (1.0f - 0.35f * strength);
             const float swing = rnd(id, n, 205) * kTau;
             const float fallTime = std::max(start.y - groundAt(start.x, start.z), 0.5f) / speed;
@@ -211,7 +212,7 @@ void Ambience::addLeaves(const Vec3& camera, const WorldClock& clock, double tim
                        Vec3{0.0f, -speed * t + 0.08f * std::sin(t * 3.8f + swing), 0.0f};
             };
 
-            // Farbe: grün wie der Baum, ein Drittel schon gelb oder braun
+            // Color: green like the tree, a third already yellow or brown
             Vec3 color = birch ? Vec3{0.095f, 0.20f, 0.035f} : Vec3{0.055f, 0.15f, 0.026f};
             const float autumn = rnd(id, n, 206);
             if (autumn < 0.2f) color = {0.32f, 0.25f, 0.04f};
@@ -221,7 +222,7 @@ void Ambience::addLeaves(const Vec3& camera, const WorldClock& clock, double tim
 
             if (tau < fallTime) {
                 Vec3 p = at(tau);
-                // Landestelle unbekannt (Hang): erst am Boden halten, wenn es ihn erreicht
+                // Landing spot unknown (slope): only hold at the ground once it reaches it
                 p.y = std::max(p.y, groundAt(p.x, p.z) + 0.04f);
                 add(ParticleKind::Leaf, p, size, color, 1.0f, 0.9f * std::sin(tau * (1.3f + 2.0f * strength) + swing),
                     fraction(tau * (0.6 + 1.2 * strength) + seed), seed);
@@ -236,16 +237,16 @@ void Ambience::addLeaves(const Vec3& camera, const WorldClock& clock, double tim
 }
 
 // ---------------------------------------------------------------------------
-// Aufgewirbeltes Laub: Zellen zu 7 m bis 30 m um die Kamera, jede mit eigenem Takt (8-11 s). Weht zu Beginn eines
-// Durchgangs an der Zelle eine kräftige Böe (Stärke samt Böe, Wind.h), hebt sie 3-8 Blätter vom Boden: sie steigen
-// kreisend auf (je stärker, desto höher, bis gut 3 m), treiben mit dem Wind und fallen wieder. Unter Laubbäumen
-// häufig, unter Nadelbäumen seltener, auf offener Wiese nur ab und zu (trockene Halme und Blätter).
-// Gleich bei allen: Zelle, Durchgang und Wind zu dessen Beginn legen alles fest.
+// Whirled-up leaves: 7 m cells up to 30 m around the camera, each with its own cycle (8-11 s). If a strong gust blows
+// at the cell at the start of a cycle (strength including gust, Wind.h), it lifts 3-8 leaves off the ground: they rise
+// circling (the stronger, the higher, up to a good 3 m), drift with the wind and fall again. Frequent under broadleaf
+// trees, rarer under conifers, on open meadows only now and then (dry stalks and leaves).
+// The same for everyone: cell, cycle and the wind at its start determine everything.
 // ---------------------------------------------------------------------------
 void Ambience::addWhirls(const Vec3& camera, const WorldClock& clock, double time, const WindModel& wind) {
     constexpr float kCell = 7.0f, kRadius = 30.0f;
-    constexpr float kMinPeriod = 8.0f, kMaxPeriod = 11.0f; // s, länger als Aufwirbeln + Liegen
-    // Kein Wind jetzt und im letzten Durchgang: nichts zu tun (spart die Windberechnung je Zelle)
+    constexpr float kMinPeriod = 8.0f, kMaxPeriod = 11.0f; // s, longer than whirling + lying
+    // No wind now and in the last cycle: nothing to do (saves the wind computation per cell)
     if (std::max(windStrength(clock, time, wind.seed()), windStrength(clock, time - kMaxPeriod, wind.seed())) < 0.28f)
         return;
     const Terrain& terrain = world_->terrain();
@@ -258,33 +259,33 @@ void Ambience::addWhirls(const Vec3& camera, const WorldClock& clock, double tim
         const float cx = ((float)ix + 0.2f + 0.6f * rnd(ix * 7 + n, iz, 403)) * kCell;
         const float cz = ((float)iz + 0.2f + 0.6f * rnd(ix, iz * 7 + n, 404)) * kCell;
         if (distanceXZ(cx, cz, camera) > kRadius) return;
-        if (terrain.heightAt(cx, cz) < water + 0.05f) return; // im Teich liegt kein Laub
+        if (terrain.heightAt(cx, cz) < water + 0.05f) return; // no leaves lie in the pond
 
-        // Laub am Boden: Bäume in der Nähe (Laubbaum zählt voll, Nadelbaum weniger)
+        // Leaves on the ground: trees nearby (broadleaf counts fully, conifer less)
         float litter = 0.15f;
         for (const Vec3& t : nearTrees_)
             if (distanceXZ(t.x, t.z, Vec3{cx, 0, cz}) < 11.0f) litter += 0.3f * t.y;
         litter = std::min(litter, 1.0f);
 
-        const Wind w = wind.at(clock, time - (double)tau); // Wind zu Beginn des Durchgangs
+        const Wind w = wind.at(clock, time - (double)tau); // wind at the start of the cycle
         const float power = windLocal(w, cx, cz);
         const float chance = smoothstep(0.4f, 1.0f, power) * litter;
         if (rnd(ix * 13 + n, iz * 5 - n, 405) > chance) return;
 
         const Vec3 dir = w.direction;
         const int count = 3 + (int)(5.0f * rnd(ix, iz * 3 + n, 406) * std::min(power, 1.0f));
-        const float life = 2.0f + 1.0f * rnd(ix + n, iz, 407) + 0.6f * std::min(power, 1.0f); // s in der Luft
-        const float carry = 1.2f + 3.5f * power;                         // m/s mit dem Wind
-        const float lift = 0.5f + 2.2f * power * (0.5f + 0.5f * rnd(ix, iz + n, 408)); // m höchstens
+        const float life = 2.0f + 1.0f * rnd(ix + n, iz, 407) + 0.6f * std::min(power, 1.0f); // s in the air
+        const float carry = 1.2f + 3.5f * power;                         // m/s with the wind
+        const float lift = 0.5f + 2.2f * power * (0.5f + 0.5f * rnd(ix, iz + n, 408)); // m at most
         const float spin = (rnd(ix - n, iz, 409) < 0.5f ? -1.0f : 1.0f) * (3.5f + 2.5f * rnd(ix, iz - n, 410));
         constexpr float kLying = 1.8f; // s
         for (int j = 0; j < count; ++j) {
             const int id = (ix * 31 + iz) * 8 + j;
-            const float delay = 0.15f * (float)j + 0.2f * rnd(id, n, 411); // nacheinander erfasst
+            const float delay = 0.15f * (float)j + 0.2f * rnd(id, n, 411); // caught one after the other
             const float u = tau - delay;
             const float a0 = rnd(id, n, 412) * kTau, r0 = 0.3f + 1.2f * rnd(id, n, 413);
             const Vec3 start{cx + std::cos(a0) * r0, 0.0f, cz + std::sin(a0) * r0};
-            // Farbe: trockenes Laub, braun bis gelb, wenig grün
+            // Color: dry leaves, brown to yellow, little green
             const float tone = rnd(id, n, 414);
             const Vec3 color = tone < 0.45f ? Vec3{0.16f, 0.085f, 0.03f}
                                : tone < 0.8f ? Vec3{0.28f, 0.20f, 0.05f} : Vec3{0.09f, 0.13f, 0.035f};
@@ -298,7 +299,7 @@ void Ambience::addWhirls(const Vec3& camera, const WorldClock& clock, double tim
                 p.y = groundAt(p.x, p.z) + 0.03f + lift * std::pow(std::sin(kPi * f), 0.7f);
                 return p;
             };
-            if (u < 0.0f) { // liegt noch und wartet auf den Wind (blendet am Anfang des Durchgangs ein)
+            if (u < 0.0f) { // still lying and waiting for the wind (fades in at the start of the cycle)
                 Vec3 p = start;
                 p.y = groundAt(p.x, p.z) + 0.02f;
                 add(ParticleKind::LeafGround, p, size, color * 0.85f, smoothstep(0.0f, 0.3f, tau), seed * kTau, 0, seed);
@@ -316,9 +317,9 @@ void Ambience::addWhirls(const Vec3& camera, const WorldClock& clock, double tim
 }
 
 // ---------------------------------------------------------------------------
-// Vögel: drei "Flugbahnen"; in jedem 45-s-Abschnitt fliegt auf einer Bahn mit etwas Glück ein Schwarm von 3-9
-// Vögeln in lockerer Keilform 70 s lang quer über die Gegend, 30-55 m hoch. Dazu ab und zu ein Greifvogel, der
-// hoch oben kreist und kaum mit den Flügeln schlägt.
+// Birds: three "flight paths"; in each 45 s section, with some luck, a flock of 3-9 birds in a loose wedge flies across
+// the area on one path for 70 s, 30-55 m high. In addition now and then a bird of prey that circles high up and hardly
+// flaps its wings.
 // ---------------------------------------------------------------------------
 void Ambience::addBirds(const Vec3& camera, float day, double time) {
     if (day < 0.05f) return;
@@ -346,7 +347,7 @@ void Ambience::addBirds(const Vec3& camera, float day, double time) {
                 const float wobble = wave(time, 0.7f, (float)b * 1.3f);
                 const Vec3 pos = lead - dir * (std::abs((float)k) * 2.4f + wobble * 0.5f) + side * ((float)k * 2.2f) +
                                  Vec3{0.0f, wave(time, 0.5f, (float)b) * 0.8f, 0.0f};
-                // Abwechselnd schlagen und gleiten
+                // Alternately flap and glide
                 const bool glide = std::sin(tau * 0.35f + (float)b * 0.7f + rnd(lane, slot, 309) * 6.0f) > 0.35f;
                 const float phase = glide ? 0.06f : fraction(tau * 3.2 + b * 0.37);
                 add(ParticleKind::Bird, pos, 0.42f, birdColor, fade, yaw, phase, rnd(b, slot, 310));
@@ -354,7 +355,7 @@ void Ambience::addBirds(const Vec3& camera, float day, double time) {
         }
     }
 
-    // Greifvogel: alle 2 Minuten mit etwas Glück, kreist 100 s lang (Kreis 25-40 m, eine Runde in ~30 s)
+    // Bird of prey: every 2 minutes with some luck, circles for 100 s (circle 25-40 m, one lap in ~30 s)
     constexpr double kRaptorSlot = 120.0;
     const int slot = (int)std::floor(time / kRaptorSlot);
     if (rnd(slot, 0, 320) < 0.5f * day) {
@@ -365,9 +366,9 @@ void Ambience::addBirds(const Vec3& camera, float day, double time) {
             const float theta = tau * kTau / 30.0f + rnd(slot, 0, 324) * kTau;
             const float altitude = world_->terrain().heightAt(center.x, center.z) + 60.0f + 15.0f * std::sin(tau * 0.05f);
             const Vec3 pos{center.x + std::cos(theta) * radius, altitude, center.z + std::sin(theta) * radius};
-            const float yaw = std::atan2(-std::sin(theta), std::cos(theta)); // Flugrichtung = Tangente
+            const float yaw = std::atan2(-std::sin(theta), std::cos(theta)); // flight direction = tangent
             const float fade = smoothstep(5.0f, 9.0f, tau) * smoothstep(105.0f, 101.0f, tau) * day;
-            const bool flap = fraction(tau / 9.0) < 0.12f; // selten ein paar Schläge
+            const bool flap = fraction(tau / 9.0) < 0.12f; // rarely a few flaps
             if (length(pos - camera) < kMaxDistance)
                 add(ParticleKind::Bird, pos, 0.75f, birdColor * 1.4f, fade, yaw, flap ? fraction(tau * 2.5) : 0.04f, 0.5f);
         }
@@ -375,8 +376,8 @@ void Ambience::addBirds(const Vec3& camera, float day, double time) {
 }
 
 // ---------------------------------------------------------------------------
-// Leuchtkäfer: nachts in Zellen zu 7 m kleine Gruppen von 2-4, die langsam umherschweben und einzeln kurz
-// aufleuchten. Am Teich deutlich mehr.
+// Fireflies: at night small groups of 2-4 in 7 m cells that float around slowly and light up briefly one by one.
+// Clearly more at the pond.
 // ---------------------------------------------------------------------------
 void Ambience::addFireflies(const Vec3& camera, float amount, double time) {
     if (amount < 0.02f) return;
@@ -395,7 +396,7 @@ void Ambience::addFireflies(const Vec3& camera, float amount, double time) {
             const Vec3 pos{x, groundAt(x, z) + 0.35f + 1.1f * (0.5f + 0.5f * wave(time, 0.23f, q[5] * kTau)), z};
             const float dist = length(pos - camera);
             if (dist > kRadius) continue;
-            // kurzes Aufleuchten (~0,3-0,8 s) alle 2-5 s, dazwischen ein schwacher Schimmer
+            // short flash (~0.3-0.8 s) every 2-5 s, a faint glimmer in between
             const float period = 2.2f + 2.5f * q[2];
             const float ph = fraction(time / period + q[1]);
             const float blink = smoothstep(0.0f, 0.08f, ph) * (1.0f - smoothstep(0.12f, 0.35f, ph));
@@ -406,14 +407,14 @@ void Ambience::addFireflies(const Vec3& camera, float amount, double time) {
 }
 
 // ---------------------------------------------------------------------------
-// Insekten (eher selten): Schmetterlinge tagsüber über der Wiese, Mückenschwärme (vor allem am Teich, bis in den
-// Abend), Käfer, die am Boden hin und her krabbeln.
+// Insects (rather rare): butterflies over the meadow during the day, swarms of midges (mainly at the pond, into the
+// evening), beetles crawling back and forth on the ground.
 // ---------------------------------------------------------------------------
 void Ambience::addInsects(const Vec3& camera, float hours, float day, double time) {
     const Terrain& terrain = world_->terrain();
 
-    // Schmetterlinge: 9-18 Uhr, in Zellen zu 12 m mit 18 % Wahrscheinlichkeit; gaukeln auf einer Schleifenbahn
-    // knapp über den Grasspitzen (darunter sähe man sie nicht)
+    // Butterflies: 9 am - 6 pm, in 12 m cells with 18 % probability; flutter along a looping path just above the grass
+    // tips (below them you would not see them)
     const float butterflies = smoothstep(8.0f, 9.5f, hours) * (1.0f - smoothstep(17.0f, 18.5f, hours));
     if (butterflies > 0.02f) {
         forCells(camera, 35.0f, 12.0f, [&](int ix, int iz) {
@@ -429,15 +430,16 @@ void Ambience::addInsects(const Vec3& camera, float hours, float day, double tim
             };
             const Vec3 pos = at(time), ahead = at(time + 0.1);
             if (terrain.isUnderWater(pos.x, pos.z) || length(pos - camera) > 35.0f) return;
-            const Vec3 color = q[5] < 0.4f ? Vec3{0.82f, 0.82f, 0.76f}   // Weißling
-                             : q[5] < 0.75f ? Vec3{0.85f, 0.72f, 0.16f}  // Zitronenfalter
-                                            : Vec3{0.62f, 0.24f, 0.06f}; // rotbraun
+            const Vec3 color = q[5] < 0.4f ? Vec3{0.82f, 0.82f, 0.76f}   // cabbage white
+                             : q[5] < 0.75f ? Vec3{0.85f, 0.72f, 0.16f}  // brimstone
+                                            : Vec3{0.62f, 0.24f, 0.06f}; // reddish brown
             const float yaw = std::atan2(ahead.x - pos.x, ahead.z - pos.z);
             add(ParticleKind::Butterfly, pos, 0.05f, color, butterflies, yaw, fraction(time * 6.5 + q[6]), q[6]);
         });
     }
 
-    // Mückenschwärme: 7-22 Uhr; am Teich häufig, sonst selten. Etwa 20 Mücken tanzen um einen Punkt in Kopfhöhe.
+    // Midge swarms: 7 am - 10 pm; frequent at the pond, rare elsewhere. About 20 midges dance around a point at head
+    // height.
     const float gnats = smoothstep(7.0f, 9.0f, hours) * (1.0f - smoothstep(21.0f, 22.5f, hours));
     if (gnats > 0.02f) {
         forCells(camera, 30.0f, 9.0f, [&](int ix, int iz) {
@@ -457,8 +459,8 @@ void Ambience::addInsects(const Vec3& camera, float hours, float day, double tim
         });
     }
 
-    // Käfer: tagsüber, in Zellen zu 4 m mit 3 % Wahrscheinlichkeit, nur nah an der Kamera; krabbeln langsam auf
-    // einer kurzen Strecke hin und her
+    // Beetles: during the day, in 4 m cells with 3 % probability, only close to the camera; crawl slowly back and forth
+    // on a short stretch
     if (day > 0.02f) {
         forCells(camera, 10.0f, 4.0f, [&](int ix, int iz) {
             if (rnd(ix, iz, 701) > 0.03f * day) return;
@@ -466,7 +468,7 @@ void Ambience::addInsects(const Vec3& camera, float hours, float day, double tim
             if (terrain.isUnderWater(bx, bz)) return;
             const float heading = rnd(ix, iz, 704) * kTau, phase = rnd(ix, iz, 705) * kTau;
             const float along = 0.5f * wave(time, 0.09f, phase);
-            const float yaw = waveCos(time, 0.09f, phase) >= 0.0f ? heading : heading + kPi; // schaut in Laufrichtung
+            const float yaw = waveCos(time, 0.09f, phase) >= 0.0f ? heading : heading + kPi; // faces the walking direction
             const float x = bx + std::sin(heading) * along, z = bz + std::cos(heading) * along;
             const Vec3 color = rnd(ix, iz, 706) < 0.5f ? Vec3{0.03f, 0.04f, 0.025f} : Vec3{0.09f, 0.05f, 0.02f};
             add(ParticleKind::Beetle, {x, terrain.heightAt(x, z) + 0.012f, z}, 0.018f, color, day, yaw);

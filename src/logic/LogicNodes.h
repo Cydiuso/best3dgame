@@ -5,101 +5,99 @@
 #include <string_view>
 #include <vector>
 
-// Visuelle Logik: Katalog der Knoten ("Nodes"), aus denen man im Editor Spielregeln zusammensteckt.
+// Visual logic: catalog of the nodes from which game rules are put together in the editor.
 //
-// Leitlinien (damit die Logik im Spiel nichts kostet):
-// - Ein Graph wird beim Laden in flachen Bytecode übersetzt (LogicProgram.h) – zur Laufzeit gibt es keine Knoten,
-//   keine Namen und keine Speicheranforderungen mehr.
-// - Logik läuft nur, wenn etwas passiert (Ereignis-Knoten), nie je Frame, und nur dort, wo die Regeln entschieden
-//   werden (auf dem Server; das Einzelspiel hat seinen Server im Spiel). Der Client und der Renderer führen keine
-//   Logik aus.
-// - Knoten sind große, fertige Bausteine ("Welle starten", "Alle Spieler heilen"). Was je Tick über viele Dinge
-//   läuft (Gegner-KI, Wegfindung, Bewegung, Kampf), bleibt C++ und wird vom Graphen nur angestoßen und eingestellt.
+// Guidelines (so the logic costs nothing in the game):
+// - A graph is compiled into flat bytecode when loading (LogicProgram.h) – at runtime there are no nodes, no names and
+// no memory allocations anymore.
+// - Logic only runs when something happens (event nodes), never per frame, and only where the rules are decided (on the
+// server; the single-player game has its server inside the game). The client and the renderer execute no logic.
+// - Nodes are large, finished building blocks ("start wave", "heal all players"). What runs per tick over many things
+// (enemy AI, pathfinding, movement, combat) stays C++ and is only triggered and configured by the graph.
 //
-// Neue Knoten: Eintrag in LogicNodes.cpp; braucht er die Spielwelt, dazu ein LogicFn bzw. LogicEvent und dessen
-// Umsetzung in server/ServerLogic.cpp.
-
-// Art eines Anschlusses ("Pin"). Verbinden lassen sich nur gleiche Arten.
+// New nodes: an entry in LogicNodes.cpp; if it needs the game world, add a LogicFn or LogicEvent and its implementation
+// in server/ServerLogic.cpp.
+// Type of a pin. Only equal types can be connected.
 enum class PinType : uint8_t {
-    Exec,     // Ablauf: in welcher Reihenfolge Aktionen laufen
-    Number,   // Zahl
-    Bool,     // Wahrheit (wahr/falsch)
-    Text,     // Text (nur fest im Knoten, z. B. der Name eines Zeitgebers oder eine Meldung)
-    Player,   // ein Spieler
-    Enemy,    // ein Gegner
-    Template, // Vorlage (Asset mit Eigenschaften, Project.h)
-    Phase,    // Phase der Partie
-    Item,     // Gegenstand
-    Place,    // Ort auf der Karte (x, z in m)
+    Exec,     // control flow: in which order actions run
+    Number,   // number
+    Bool,     // truth (true/false)
+    Text,     // text (only fixed in the node, e.g. the name of a timer or a message)
+    Player,   // a player
+    Enemy,    // an enemy
+    Template, // template (asset with properties, Project.h)
+    Phase,    // phase of the match
+    Item,     // item
+    Place,    // place on the map (x, z in m)
 };
 const char* pinTypeName(PinType type);
-// Register je Wert (Ort: x und z)
+// Registers per value (place: x and z)
 constexpr int pinSlots(PinType type) { return type == PinType::Exec ? 0 : type == PinType::Place ? 2 : 1; }
-// Wert steht als Text im Knoten (Name), die Zahl dazu ergibt sich erst beim Übersetzen
+// The value is stored as text in the node (name), the number for it only results when compiling
 constexpr bool pinIsNamed(PinType type) {
     return type == PinType::Text || type == PinType::Template || type == PinType::Phase || type == PinType::Item;
 }
-// Diese Arten kann man nicht fest eintragen: der Anschluss muss verbunden sein
+// These types cannot be entered as fixed values: the pin must be connected
 constexpr bool pinNeedsLink(PinType type) {
     return type == PinType::Player || type == PinType::Enemy || type == PinType::Place;
 }
 
 enum class NodeKind : uint8_t {
-    Event,          // Beginn einer Regel: "wenn das passiert" (Eingänge sind Filter, Ausgänge die Angaben dazu)
-    CustomEvent,    // eigenes Ereignis (Name im Knoten), ausgelöst vom Knoten "Eigenes Ereignis auslösen"
-    Action,         // tut etwas, dann geht es am Ablauf-Ausgang weiter
-    Pure,           // rechnet nur (kein Ablauf): wird ausgewertet, wenn eine Aktion den Wert braucht
-    Branch,         // Verzweigung: Wahr / Falsch
-    Sequence,       // Reihenfolge: Dann 1, Dann 2, Dann 3 nacheinander
-    ForEachPlayer,  // Schleife über alle Spieler
-    Repeat,         // Schleife N-mal
-    Trigger,        // eigenes Ereignis auslösen
-    GetVariable,    // Variable lesen (LogicNode::param = Name)
-    SetVariable,    // Variable setzen
-    ChangeVariable, // Zahl-Variable um einen Betrag ändern
+    Event,          // start of a rule: "when this happens" (inputs are filters, outputs the details)
+    CustomEvent,    // custom event (name in the node), triggered by the node "Eigenes Ereignis auslösen"
+    Action,         // does something, then continues at the exec output
+    Pure,           // only computes (no flow): evaluated when an action needs the value
+    Branch,         // branch: true / false
+    Sequence,       // sequence: then 1, then 2, then 3 one after the other
+    ForEachPlayer,  // loop over all players
+    Repeat,         // loop N times
+    Trigger,        // trigger a custom event
+    GetVariable,    // read a variable (LogicNode::param = name)
+    SetVariable,    // set a variable
+    ChangeVariable, // change a number variable by an amount
 };
 
-// Schritte des Bytecodes. Ab Add: reine Rechenschritte (evalLogicOp), die auch der Übersetzer ausrechnet, wenn alle
-// Eingänge feststehen (Konstanten falten).
+// Steps of the bytecode. From Add on: pure computation steps (evalLogicOp) that the compiler also computes when all
+// inputs are fixed (constant folding).
 enum class LogicOp : uint8_t {
     Return,
-    Jump,           // Ziel
-    JumpIfNot,      // Register, Ziel
-    JumpIfNegative, // Register, Ziel
-    Call,           // Ziel (bis Return)
-    Native,         // Funktion der Spielwelt (LogicFn)
+    Jump,           // target
+    JumpIfNot,      // register, target
+    JumpIfNegative, // register, target
+    Call,           // target (until Return)
+    Native,         // function of the game world (LogicFn)
     Move,
     Add, Sub, Mul, Div, Pow, Min, Max, Round, Floor, Ceil, Clamp,
     Greater, Less, GreaterEqual, LessEqual, Equal, NotEqual, And, Or, Not, Select,
-    Distance, // Orte: ax, az, bx, bz
-    Offset,   // Ort, Richtung (Grad, 0 = Norden), Entfernung -> Ort
+    Distance, // places: ax, az, bx, bz
+    Offset,   // place, direction (degrees, 0 = north), distance -> place
     MakePlace, PlaceX, PlaceZ,
 };
-// Rechnet einen reinen Schritt (LogicOp ab Add): in = Eingänge, out = Ergebnis (Offset/MakePlace: zwei Werte)
+// Computes a pure step (LogicOp from Add on): in = inputs, out = result (Offset/MakePlace: two values)
 void evalLogicOp(LogicOp op, const double* in, double* out);
 
-// Ereignisse der Spielwelt. Reihenfolge der Angaben = Ausgänge des Ereignis-Knotens
+// Events of the game world. Order of the details = outputs of the event node
 enum class LogicEvent : uint8_t {
-    MatchStart,     // neue Partie (neue Welt oder neu gestartet)
-    PhaseBegin,     // Phase
-    PhaseTimeUp,    // Phase
-    AllReady,       // alle Spieler haben "bereit" gestimmt
-    PlayerJoined,   // Spieler
-    PlayerDefeated, // Spieler
-    EnemyDefeated,  // Gegner, Spieler (der ihn besiegt hat), Vorlage
-    WaveDefeated,   // kein Gegner lebt mehr und keiner kommt noch
-    NexusHit,       // Leben danach
+    MatchStart,     // new match (new world or restarted)
+    PhaseBegin,     // phase
+    PhaseTimeUp,    // phase
+    AllReady,       // all players voted "ready"
+    PlayerJoined,   // player
+    PlayerDefeated, // player
+    EnemyDefeated,  // enemy, player (who defeated it), template
+    WaveDefeated,   // no enemy is alive anymore and none is still coming
+    NexusHit,       // health afterwards
     NexusDestroyed,
-    Timer,          // Name
-    PlayerFell,     // Spieler (Seitenansicht: unter den Abgrund gefallen)
-    GoalReached,    // Spieler (Seitenansicht: am Nexus angekommen)
-    PickedUp,       // Spieler, Art (Aufsammelbares der Karte berührt)
+    Timer,          // name
+    PlayerFell,     // player (side view: fell below the abyss)
+    GoalReached,    // player (side view: arrived at the nexus)
+    PickedUp,       // player, type (touched a pickup of the map)
     Count,
 };
 
-// Funktionen der Spielwelt (server/ServerLogic.cpp). Eingänge und Ergebnisse wie die Anschlüsse des Knotens
+// Functions of the game world (server/ServerLogic.cpp). Inputs and results as the pins of the node
 enum class LogicFn : uint16_t {
-    NextPlayer, // (vorheriger oder -1) -> nächster Spieler oder -1
+    NextPlayer, // (previous or -1) -> next player or -1
     StartTimer, StopTimer,
     SetPhase, CurrentPhase, PhaseSecondsLeft,
     Announce, LogLine,
@@ -114,33 +112,35 @@ enum class LogicFn : uint16_t {
 };
 
 struct PinDef {
-    const char* name;
+    const char* key;            // in the file (unique within the node)
+    const char* name;           // displayed
     PinType     type;
-    double      value = 0;      // Vorgabe (Zahl, Wahrheit)
-    const char* text = "";      // Vorgabe (Text, Vorlage, Phase, Gegenstand)
+    double      value = 0;      // default (number, truth)
+    const char* text = "";      // default (text, template, phase, item)
 };
 
 struct NodeDef {
-    const char*         key;      // in der Datei, z. B. "gegner.welle_starten"
-    const char*         name;     // angezeigt
-    const char*         category; // Reiter in der Knotenliste
+    const char*         key;      // in the file, e.g. "enemy.start_wave"
+    const char*         name;     // displayed
+    const char*         category; // tab in the node list
     NodeKind            kind;
-    uint16_t            code;     // LogicOp (Pure/Action mit Rechenschritt), LogicFn oder LogicEvent
-    bool                native;   // code ist ein LogicFn
-    std::vector<PinDef> in, out;  // ohne Ablauf-Anschlüsse (die folgen aus kind)
+    uint16_t            code;     // LogicOp (Pure/Action with a computation step), LogicFn or LogicEvent
+    bool                native;   // code is a LogicFn
+    std::vector<PinDef> in, out;  // without exec pins (they follow from kind)
     const char*         help;
 };
 
 std::span<const NodeDef> nodeCatalog();
 const NodeDef*           findNodeDef(std::string_view key);
 
-// Ablauf-Anschlüsse nach Art des Knotens
+// Exec pins by the kind of the node
 constexpr bool nodeHasExecIn(NodeKind kind) {
     return kind != NodeKind::Event && kind != NodeKind::CustomEvent && kind != NodeKind::Pure &&
            kind != NodeKind::GetVariable;
 }
-std::span<const char* const> nodeExecOutputs(NodeKind kind);
-// Eingänge dieses Knotens lassen sich nicht verbinden (Filter eines Ereignisses, Name eines eigenen Ereignisses)
+std::span<const char* const> nodeExecOutputs(NodeKind kind);    // displayed names
+std::span<const char* const> nodeExecOutputKeys(NodeKind kind); // the same in the file
+// Inputs of this node cannot be connected (filter of an event, name of a custom event)
 constexpr bool nodeInputsFixed(NodeKind kind) {
     return kind == NodeKind::Event || kind == NodeKind::CustomEvent || kind == NodeKind::Trigger;
 }

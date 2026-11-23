@@ -14,69 +14,69 @@
 struct SDL_Window;
 #endif
 
-// Anzeigemodus: Fenster, randloses Vollbild (Fenster in Bildschirmgröße, schnelles Wechseln mit Alt+Tab) oder Vollbild
-// (Linux/SDL: exklusiver Anzeigemodus; Windows: randlos und immer im Vordergrund, verkleinert sich beim Wechseln – ein
-// echter exklusiver Modus bräuchte unter Vulkan eine Windows-Erweiterung, die Treiber schalten ein Fenster in
-// Bildschirmgröße aber ohnehin auf direkte Ausgabe)
+// Display mode: window, borderless fullscreen (window at screen size, quick switching with Alt+Tab) or fullscreen
+// (Linux/SDL: exclusive display mode; Windows: borderless and always on top, minimizes when switching – a real
+// exclusive mode would need a Windows extension under Vulkan, but the drivers switch a screen-sized window to direct
+// output anyway)
 enum class DisplayMode : uint8_t { Windowed, Borderless, Fullscreen };
 
-// Spielfenster mit unbeschleunigter Mausbewegung. Das Spiel fängt die Maus selbst (setMouseCaptured),
-// Fokusverlust gibt sie frei. Windows: Win32 + Raw Input (Window.cpp). Linux: SDL3, X11 oder Wayland (WindowSdl.cpp).
-// Alle Texte sind UTF-8. Größen und Mauspositionen sind in Pixeln der Zeichenfläche.
+// Game window with unaccelerated mouse motion. The game captures the mouse itself (setMouseCaptured), losing focus
+// releases it. Windows: Win32 + raw input (Window.cpp). Linux: SDL3, X11 or Wayland (WindowSdl.cpp).
+// All texts are UTF-8. Sizes and mouse positions are in pixels of the drawing surface.
 class Window {
 public:
     Window() = default;
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
 
-    // monitor: auf diesem Monitor öffnen (Name wie monitorName(), leer oder unbekannt = wie es das System will) –
-    // so startet das Spiel dort, wo es beendet wurde. mode: gleich so öffnen. Unter Wayland platziert der
-    // Fenstermanager ein Fenster selbst; den Monitor bekommt nur ein Vollbild, das schon beim Anlegen angefordert wird.
-    // maximized: im Fenstermodus gleich maximiert öffnen (Editor)
+    // monitor: open on this monitor (name as monitorName(), empty or unknown = as the system wants) – so the game
+    // starts where it was closed. mode: open like this right away. Under Wayland the window manager places a window
+    // itself; only a fullscreen requested at creation gets the monitor.
+    // maximized: in windowed mode, open maximized right away (editor)
     void create(const char* title, int clientWidth, int clientHeight, const std::string& monitor = {},
                 DisplayMode mode = DisplayMode::Windowed, bool maximized = false);
     void destroy();
-    // Name des Monitors, auf dem das Fenster gerade liegt (Linux: Anschluss/Modell laut SDL, Windows: Gerätename)
+    // Name of the monitor the window currently sits on (Linux: connector/model according to SDL, Windows: device name)
     std::string monitorName() const;
 
-    // Verarbeitet anstehende Nachrichten und startet einen neuen Eingabe-Frame.
-    // Liefert false, sobald das Fenster geschlossen werden soll.
+    // Processes pending messages and starts a new input frame.
+    // Returns false as soon as the window should close.
     bool processMessages();
     void waitForMessages() const;
 
     void setTitle(const char* title);
     void requestClose() { closeRequested_ = true; }
 
-    // Größe der Zeichenfläche in Pixeln
+    // Size of the drawing surface in pixels
     int clientWidth() const;
     int clientHeight() const;
-    // Fangen klappt nur, wenn das Fenster den Fokus hat
+    // Capturing only works when the window has focus
     void setMouseCaptured(bool captured);
     bool hasFocus() const;
 
-    // Ein Textfeld hat den Fokus: jedes Frame aufrufen, solange getippt werden soll. Nur dann ist die
-    // Texteingabe des Systems aktiv – unter Linux fangen Eingabemethoden (IBus, Fcitx) sonst alle Tasten ab.
+    // A text field has focus: call every frame while typing should be possible. Only then is the system's text input
+    // active – on Linux input methods (IBus, Fcitx) would otherwise grab all keys.
     void requestTextInput() const { textInputRequested_ = true; }
 
-    // Text aus der Zwischenablage (UTF-8), leer wenn keiner da ist
+    // Text from the clipboard (UTF-8), empty if there is none
     std::string clipboardText() const;
     void        setClipboardText(const std::string& utf8) const;
 
     bool isMinimized() const { return minimized_; }
-    // Maximiert – auch wenn es gerade minimiert ist und beim Wiederherstellen maximiert zurückkäme
+    // Maximized – also if it is currently minimized and would come back maximized when restored
     bool isMaximized() const;
 
     void        setDisplayMode(DisplayMode mode);
     DisplayMode displayMode() const { return displayMode_; }
 
-    // true genau einmal nach jeder Größenänderung
+    // true exactly once after each resize
     bool consumeResized() {
         bool r = resized_;
         resized_ = false;
         return r;
     }
 
-    // Vulkan: nötige Instanz-Erweiterungen und Surface für dieses Fenster
+    // Vulkan: required instance extensions and surface for this window
     std::vector<const char*> vulkanInstanceExtensions() const;
     VkSurfaceKHR             createVulkanSurface(VkInstance instance) const;
 
@@ -91,24 +91,24 @@ private:
 
     HWND      hwnd_ = nullptr;
     HINSTANCE hinstance_ = nullptr;
-    RECT      windowedRect_{}; // Lage im Fenstermodus (zum Zurückkehren aus dem Vollbild)
+    RECT      windowedRect_{}; // position in windowed mode (to return from fullscreen)
 #else
     void handleEvent(const void* event); // SDL_Event
-    void checkFullscreen();              // Vollbild übernommen? Sonst erneut anfordern
+    void checkFullscreen();              // fullscreen accepted? Otherwise request it again
     void setExclusiveMode(uint32_t display); // SDL_DisplayID
 
     SDL_Window* window_ = nullptr;
     bool        textInputActive_ = false;
-    bool        maximized_ = false; // zuletzt maximiert (gilt, solange das Fenster minimiert ist)
+    bool        maximized_ = false; // last maximized state (applies while the window is minimized)
 #endif
     mutable bool textInputRequested_ = false;
     bool      closeRequested_ = false;
     bool      minimized_ = false;
     bool      resized_ = false;
     DisplayMode displayMode_ = DisplayMode::Windowed;
-    int       fullscreenTries_ = 0;        // SDL: Versuche, ein nicht übernommenes Vollbild nachzuholen (checkFullscreen)
-    uint64_t  fullscreenCheckUntil_ = 0;   // bis dahin prüfen (ms, SDL_GetTicks)
+    int       fullscreenTries_ = 0;        // SDL: attempts to catch up on a fullscreen that was not accepted (checkFullscreen)
+    uint64_t  fullscreenCheckUntil_ = 0;   // check until then (ms, SDL_GetTicks)
     uint64_t  fullscreenNextCheck_ = 0;
-    uint32_t  wantedDisplay_ = 0;          // SDL: Monitor, auf den das Vollbild beim Start soll (0 = egal)
+    uint32_t  wantedDisplay_ = 0;          // SDL: monitor the fullscreen should go to at startup (0 = any)
     Input     input_;
 };

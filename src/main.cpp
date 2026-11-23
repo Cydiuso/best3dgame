@@ -1,98 +1,103 @@
-// best3dgame – First Person durch eine Graslandschaft mit Bäumen und Teich, allein oder im Mehrspieler.
-// Win32 bzw. Linux (SDL3) + Vulkan 1.3 (Dynamic Rendering, Synchronization2).
+// best3dgame – first person through a grassland with trees and a pond, alone or in multiplayer.
+// Win32 or Linux (SDL3) + Vulkan 1.3 (dynamic rendering, synchronization2).
 //
-// Hauptmenü: "Lokal spielen", "Spiel hosten ..." (Welt wählen oder anlegen) oder Serveradresse + Name eingeben
-// und "Verbinden".
-// Der dedizierte Server ist ein eigenes Programm: best3dgame_server (siehe src/server/main.cpp).
+// Main menu: "Lokal spielen", "Spiel hosten ..." (choose or create a world) or enter server address + name and
+// "Verbinden".
+// The dedicated server is a separate program: best3dgame_server (see src/server/main.cpp).
 //
-// Steuerung: WASD = laufen, Maus = umsehen, Shift = sprinten, Leertaste = springen,
-//            C = Charakter (Ausrüstung und Tasche), Tab = Spielerliste (online), Esc = Pausemenü.
-//            Oben links: FPS und Verbindung.
+// Controls: WASD = walk, mouse = look around, Shift = sprint, Space = jump,
+//           C = character (equipment and bag), Tab = player list (online), Esc = pause menu.
+//           Top left: FPS and connection.
 //
-// Optionen:
-//   --connect HOST[:PORT] direkt mit einem Server verbinden
-//   --host                direkt ein Spiel hosten (Freunde verbinden sich mit dieser Adresse, Port 8172)
-//   --world NAME|PFAD     diese Welt allein spielen (Einzelspieler mit Spielstand), mit --host hosten (Standard
-//                         "gehostet"); im Menü: Einzelspieler bzw. "Spiel hosten ..."
-//   --welt CODE           Welt aus dem Code oben links (SEED-BTSFWW-TAG-NACHT) lokal spielen, ohne Spielstand – F3
-//                         kopiert ihn mit der Kamera (Stellen aus beliebigen Welten nachstellen)
-//   --seed N              Seed, falls die Welt neu angelegt wird (Standard 1337)
-//   --name NAME           Spielername
-//   --race RASSE          mensch, elf, orc, moosling: Rasse für neue Charaktere (sonst die im Hauptmenü gewählte)
-//   --faction NAME        Fraktion: hainbund, eisenwacht, glutklan (sonst die im Hauptmenü gewählte)
-//   --key HEX32           Spielerschlüssel (Spielstand auf dem Server) statt des gespeicherten
+// Options:
+//   --connect HOST[:PORT] connect directly to a server
+//   --host                host a game directly (friends connect to this address, port 8172)
+//                         "hosted"); in the menu: single player or "Spiel hosten ..."
+//   --world-code CODE     play the world from the code at the top left (SEED-BTSFWW-DAY-NIGHT) locally, without save
+//   --world-code CODE           play the world from the code at the top left (SEED-BTSFWW-DAY-NIGHT) locally, without save
+//                         state – F3 copies it together with the camera (reproduce spots from any world)
+//   --seed N              seed in case the world is created anew (default 1337)
+//   --name NAME           player name
+//   --race RACE           human, elf, orc, mossling: race for new characters (otherwise the one chosen in the main
+//   menu)
+//   --faction NAME        faction: grove, iron, ember (otherwise the one chosen in the main menu)
+//   --key HEX32           player key (save state on the server) instead of the saved one
 //
-// Entwickler-Optionen:
-//   --frames N            N Frames rendern und beenden, Fehler auf stderr (startet ohne --menu lokal)
-//   --menu                im Testmodus Menüs zeigen (Hauptmenü bzw. Pausemenü)
-//   --page SEITE          im Hauptmenü diese Seite öffnen: mehrspieler, charakter, optionen; pause bzw.
-//                         pause-optionen spielt lokal mit offenem Pausemenü (bzw. dessen Optionen)
-//   --host-menu           mit der Weltauswahl fürs Hosten starten
-//   --bot                 Figur läuft selbstständig im Kreis und tauscht Ausrüstung (Netzwerktests)
-//   --character           mit offener Charakteransicht starten
-//   --viewer [MODELL]     Modellbetrachter: mensch, elf, orc, moosling, sproessling, eiche, birke, fichte, kiefer, banner
-//   --anim NAME           Animation im Modellbetrachter: stehen, gehen, rennen, springen, hieb, treffer
-//   --studio              Modellbetrachter vor weißem Hintergrund ohne Bedienleisten (nur das Modell)
-//   --zoom F              Modellbetrachter: Abstand (Faktor, < 1 näher; die Anime-Figur zeigt dann das Gesicht);
-//                         --view GIER NEIGUNG gibt dort den Blickwinkel an (0 0 = von vorn)
-//   --chop                ständig mit der Axt zuschlagen (Tests des Bäumefällens)
-//   --lights N            N Testfackeln (schwebende Flammen) im 7-m-Raster um den Startpunkt (Punktlichter messen)
-//   --attack              zum nächsten Gegner drehen und ihn ständig angreifen (Tests des Kampfs)
-//   --collision           Debug: Kollisionsformen zeigen (Stämme, liegende Stämme, Bauteile, Figuren)
-//   --no-ambience         ohne Atmosphäre (Nebel, Laub, Vögel, Insekten) – zum Vergleichen der Leistung
-//   --water-view N        Debug: Wasser zeigt 0 normal, 1 nur Fresnel, 2 Normalen, 3 nur Spiegelung,
-//                         4 SSR-Sicherheit (grün SSR, rot Probe/Himmel)
-//   --no-grass            ohne Gras (Bodentexturen prüfen)
-//   --stop-npcs           Debug-Schalter "NPC anhalten" zu Beginn einschalten (Standard, z. B. falls online aus)
-//   --run-npcs            NPC zu Beginn laufen lassen (sonst steht er still; wie F9)
-//   --walk                stur geradeaus laufen (Tests der Kollision)
-//   --projekt NAME        neue Welten bekommen dieses Projekt (Spielmodus als Graph, Vorlagen; Editor "Logik") statt
-//                         des eingebauten Beispiels "Verteidigung"
-//   --verteidigung        neue Welten (--world, --host) im Spielmodus Verteidigung anlegen; --ready stimmt sofort
-//                         "bereit" (Tests: der Angriff beginnt gleich), --debug-defense N schickt einmal den Debug-
-//                         Befehl N (1 Phase weiter, 2 alle Gegner besiegen, 3 Partie neu); --gather hebt alle
-//                         Sammelstellen in Reichweite auf, --craft N stellt Rezept N her, sobald es geht; --build N
-//                         setzt Bauteil N (0 Boden .. 5 Werkbank) vor die Figur; --debug-defense 4 gibt Rohstoffe;
-//                         --rest legt sich ins eigene Bett, sobald es in Reichweite ist (mit --ready: gleich danach)
-//   --chat TEXT           diese Chatzeile nach dem Verbinden schicken (z. B. "/ki spawn einen Gegner vor mir")
-//   --fly                 schwebend beginnen (wie F4; mit --walk in Blickrichtung fliegen, --view setzt die Neigung)
-//   --equip ID,ID,...     diese Gegenstände anlegen bzw. ablegen (IDs aus src/rules/Equipment.cpp; 28 = Fackel)
-//   --aa 1|2|4            Kantenglättung (MSAA) für diesen Start, 1 = aus
-//   --shadows 0|1|2|3     Schatten für diesen Start: aus, Raytracing, Shadow Maps, Shadow Maps niedrig
-//   --reflections 0|1|2   Wasserspiegelung für diesen Start: aus, einfach (nur Probe), hoch (SSR + Probe)
-//   --cloud-quality 0|1|2 Detailstufe der Wolken für diesen Start: niedrig, mittel, hoch
-//   --shafts 0|1|2        Lichtstrahlen für diesen Start: aus, einfach (Bildraum), hoch (+ volumetrisch)
-//   --mobile 0|1          schlanker Ablauf für Handy-GPUs aus/an (sonst nach GPU; am PC zum Testen: wählt dann auch
-//                         dessen Stufen, 32-Bit-Szene und grobe Schattierung)
-//   --hdr32 0|1           Szene in 64 bzw. 32 Bit je Pixel rechnen (sonst nach GPU: 32 auf Handy-GPUs)
-//   --vrs 0|1             Schattierung je 2x2 Pixel aus/an (sonst nach GPU: an auf Handy-GPUs, wenn sie es können)
-//   --prepass 0|1         Tiefen-Vorabdurchgang fürs Laub aus/an (zum Messen; sonst an)
-//   --shading 0|1         Shaderdetail für diesen Start: einfach (schwache GPUs, Handy), voll
-//   --skip A,B,...      diese Objektarten nicht zeichnen, um ihren Anteil an der GPU-Zeit zu messen: sky, trees,
-//                         far, props, figures, grass, terrain, water, particles (Ausgabe "GPU je Abschnitt")
-//   --fullscreen         Testlauf im randlosen Vollbild statt im 1280x720-Fenster (Leistung in Bildschirmauflösung)
-//   --render-scale P     Renderauflösung für diesen Start: Szene in P % der Fenstergröße (40..100, 0 = automatisch)
-//   --bloom 0|1           Bloom (Helles leuchtet über) für diesen Start aus/an
-//   --ssao 0|1            Umgebungsverdeckung für diesen Start aus/an
-//   --grading 0|1         Farbabstimmung (LUT) für diesen Start aus/an
-//   --post-view 0|1|2     Bild normal, nur Umgebungsverdeckung, nur Bloom (auch Debug-Leiste "Bild")
-//   --grading-export ORDNER  eingebaute Farbtabellen (grading.bmp, grading-goldstunde.bmp, grading-nacht.bmp) als
-//                         Streifen speichern (bearbeiten, in textures/ neben das Programm legen)
-//   --time STUNDEN        mit dieser Uhrzeit beginnen (z. B. 22.5 = 22:30; Tag 6-20 Uhr = 15 min, Nacht 5 min)
-//   --moon PHASE          Mondphase 0..1 (0 Neumond, 0.25 zunehmender Halbmond, 0.5 Vollmond)
-//   --clouds B            Bewölkung 0..1 fest (0 klar, 1 bedeckt), -1 = Wetter wechselt von selbst
-//   --cirrus M            Schleierwolken 0..1 fest (0 keine), -1 = wechseln von selbst
-//   --wind S              Windstärke 0..1 fest (0 still, 0.3 Brise, 1 Sturm), -1 = wechselt mit dem Wetter
-//   --novsync             Bildrate nicht an den Monitor binden (Leistung messen)
-//   --sound               auch im Testmodus Ton ausgeben (Testläufe sind sonst stumm)
-//   --testwelt            lokal: Bäume an festen Stellen um den Teich (placeTestTrees in Trees.cpp)
-//   --cam X Y Z YAW PITCH Bild von dieser Kamera statt von der Figur (Weltkoordinaten in m, Winkel in Grad)
-//   --cam-turn GRAD       die --cam-Kamera dreht sich so viele Grad pro Sekunde (Nachbilder bei Bewegung prüfen)
-//   --audio-out DATEI     Ton als WAV aufnehmen statt ausgeben (Testmodus, prüft die Mischung ohne Lautsprecher)
-//   --screenshot DATEI    letzten Frame als BMP speichern (zusammen mit --frames); rechnet dann mit festen 1/60 s
-//                         je Frame, damit gleiche Befehle gleiche Bilder liefern
-//   --pos X Z             Startposition in Metern (online: Wunsch an den Server)
-//   --view YAW PITCH      Blickrichtung beim Start in Grad
+// Developer options:
+//   --frames N            render N frames and exit, errors on stderr (starts locally without --menu)
+//   --menu                show menus in test mode (main menu or pause menu)
+//   --page PAGE           open this page in the main menu: singleplayer, new-world, multiplayer, character, options
+//                         (options-display/-sound/-controls); pause, pause-options or debug play locally with the
+//                         pause menu (its options, the debug panel) open
+//   --host-menu           start with the world selection for hosting
+//   --bot                 the figure walks in a circle by itself and swaps equipment (network tests)
+//   --character           start with the character view open
+//   --viewer [MODEL]      model viewer: human, elf, orc, mossling, sprout, oak, birch, spruce, pine, banner,
+//                         creature, nexus, bed
+//   --anim NAME           animation in the model viewer: idle, walk, run, jump, strike, hit, die
+//   --studio              model viewer in front of a white background without control panels (only the model)
+//   --zoom F              model viewer: distance (factor, < 1 closer; the anime figure then shows the face);
+//                         --view YAW PITCH gives the view angle there (0 0 = from the front)
+//   --chop                keep striking with the axe (tests of felling trees)
+//   --lights N            N test torches (floating flames) in a 7 m grid around the start point (measure point lights)
+//   --attack              turn to the nearest opponent and keep attacking it (combat tests)
+//   --collision           debug: show collision shapes (trunks, lying trunks, building pieces, figures)
+//   --no-ambience         without ambience (fog, leaves, birds, insects) – for comparing performance
+//   --water-view N        debug: water shows 0 normal, 1 only Fresnel, 2 normals, 3 only reflection,
+//                         4 SSR confidence (green SSR, red probe/sky)
+//   --no-grass            without grass (check ground textures)
+//   --stop-npcs           turn on the debug switch "stop NPCs" at the start (default, e.g. if it is off online)
+//   --run-npcs            let the NPC run at the start (otherwise it stands still; like F9)
+//   --walk                walk stubbornly straight ahead (collision tests)
+//   --project NAME        new worlds get this project (game mode as a graph, templates; editor "Logik") instead of
+//   --defense             create new worlds (--world, --host) in the defense game mode; --ready votes "ready" right
+//   --defense        create new worlds (--world, --host) in the defense game mode; --ready votes "ready" right
+//                         away (tests: the attack begins immediately), --debug-defense N sends the debug command N
+//                         once (1 next phase, 2 defeat all enemies, 3 restart the match); --gather picks up all
+//                         gathering spots within reach, --craft N crafts recipe N as soon as possible; --build N
+//                         places building piece N (0 floor .. 5 workbench) in front of the figure; --debug-defense 4
+//                         gives resources; --rest lies down in the own bed as soon as it is within reach (with
+//                         --ready: right afterwards)
+//   --chat TEXT           send this chat line after connecting (e.g. "/ki spawn einen Gegner vor mir")
+//   --fly                 start flying (like F4; with --walk fly in the view direction, --view sets the pitch)
+//   --equip ID,ID,...     equip or unequip these items (IDs from src/rules/Equipment.cpp; 28 = torch)
+//   --aa 1|2|4            antialiasing (MSAA) for this start, 1 = off
+//   --shadows 0|1|2|3     shadows for this start: off, ray tracing, shadow maps, shadow maps low
+//   --reflections 0|1|2   water reflection for this start: off, simple (probe only), high (SSR + probe)
+//   --cloud-quality 0|1|2 detail level of the clouds for this start: low, medium, high
+//   --shafts 0|1|2        light shafts for this start: off, simple (screen space), high (+ volumetric)
+//   --mobile 0|1          lean path for phone GPUs off/on (otherwise by GPU; on the PC for testing: then also picks
+//                         its levels, 32-bit scene and coarse shading)
+//   --hdr32 0|1           compute the scene in 64 or 32 bits per pixel (otherwise by GPU: 32 on phone GPUs)
+//   --vrs 0|1             shading per 2x2 pixels off/on (otherwise by GPU: on with phone GPUs that support it)
+//   --prepass 0|1         depth prepass for the leaves off/on (for measuring; otherwise on)
+//   --shading 0|1         shader detail for this start: simple (weak GPUs, phone), full
+//   --skip A,B,...        do not draw these object kinds, to measure their share of the GPU time: sky, trees,
+//                         far, props, figures, grass, terrain, water, particles (output "GPU per section")
+//   --fullscreen          test run in borderless fullscreen instead of a 1280x720 window (performance at screen res.)
+//   --render-scale P      render resolution for this start: scene at P % of the window size (40..100, 0 = automatic)
+//   --bloom 0|1           bloom (bright things glow over) off/on for this start
+//   --ssao 0|1            ambient occlusion off/on for this start
+//   --grading 0|1         color grading (LUT) off/on for this start
+//   --post-view 0|1|2     image normal, only ambient occlusion, only bloom (also debug panel "Bild")
+//   --grading-export FOLDER  save the built-in color tables (grading.bmp, grading-golden-hour.bmp, grading-night.bmp)
+//                         as strips (edit them, put them into textures/ next to the program)
+//   --time HOURS          start at this time of day (e.g. 22.5 = 22:30; day 6 am - 8 pm = 15 min, night 5 min)
+//   --moon PHASE          moon phase 0..1 (0 new moon, 0.25 waxing half moon, 0.5 full moon)
+//   --clouds B            cloud cover 0..1 fixed (0 clear, 1 overcast), -1 = weather changes by itself
+//   --cirrus M            cirrus 0..1 fixed (0 none), -1 = change by themselves
+//   --wind S              wind strength 0..1 fixed (0 calm, 0.3 breeze, 1 storm), -1 = changes with the weather
+//   --novsync             do not tie the frame rate to the monitor (measure performance)
+//   --sound               output sound in test mode too (test runs are otherwise silent)
+//   --testworld           locally: trees at fixed spots around the pond (placeTestTrees in Trees.cpp)
+//   --cam X Y Z YAW PITCH picture from this camera instead of from the figure (world coordinates in m, angles in
+//   degrees)
+//   --cam-turn DEG        the --cam camera rotates this many degrees per second (check afterimages during movement)
+//   --audio-out FILE      record the sound as WAV instead of outputting it (test mode, checks the mix without speakers)
+//   --screenshot FILE     save the last frame as BMP (together with --frames); then computes with fixed 1/60 s per
+//                         frame, so the same commands give the same images
+//   --pos X Z             start position in meters (online: a request to the server)
+//   --view YAW PITCH      view direction at the start in degrees
 
 #include <algorithm>
 #include <cstdlib>
@@ -106,15 +111,15 @@
 #include "world/WorldSettings.h"
 
 #ifdef __ANDROID__
-// Android: SDLActivity (Java) ruft SDL_main auf – SDL_main.h benennt main dahin um. Argumente kommen aus dem
-// Intent (android/java/.../B3dActivity.java)
+// Android: SDLActivity (Java) calls SDL_main – SDL_main.h renames main to it. Arguments come from the intent
+// (android/java/.../B3dActivity.java)
 #include <SDL3/SDL_main.h>
 #include "platform/AndroidApp.h"
 #endif
 
 namespace {
 
-// args[0] ist der Programmname, danach die Optionen (oben beschrieben)
+// args[0] is the program name, the options follow (described above)
 int runGame(const std::vector<std::string>& args) {
     GameOptions options;
     const int argc = (int)args.size();
@@ -129,7 +134,7 @@ int runGame(const std::vector<std::string>& args) {
         } else if (strcmp(a, "--bot") == 0) {
             options.bot = true;
         } else if (strcmp(a, "--viewer") == 0) {
-            // optionales Modell dahinter (kein weiterer Schalter)
+            // optional model after it (not another switch)
             options.viewer = i + 1 < argc && arg(i + 1)[0] != '-' ? std::string(arg(++i)) : std::string();
         } else if (strcmp(a, "--zoom") == 0) {
             options.zoom = (float)atof(arg(++i));
@@ -174,14 +179,14 @@ int runGame(const std::vector<std::string>& args) {
             options.host = true;
         } else if (strcmp(a, "--world") == 0) {
             options.hostWorld = arg(++i);
-        } else if (strcmp(a, "--welt") == 0) {
+        } else if (strcmp(a, "--world-code") == 0) {
             options.worldCode = arg(++i);
             if (!parseWorldCode(options.worldCode)) {
-                std::fprintf(stderr, "--welt: ungültiger Code \"%s\" (erwartet SEED-BTSFWW-TAG-NACHT, z. B. 1337-200010-15-5)\n",
+                std::fprintf(stderr, "--world-code: invalid code \"%s\" (expected SEED-BTSFWW-DAY-NIGHT, e.g. 1337-200010-15-5)\n",
                              options.worldCode.c_str());
                 return 1;
             }
-        } else if (strcmp(a, "--szene") == 0) {
+        } else if (strcmp(a, "--scene") == 0) {
             options.sceneName = arg(++i);
         } else if (strcmp(a, "--seed") == 0) {
             options.seed = (uint32_t)strtoul(arg(++i), nullptr, 10);
@@ -203,9 +208,9 @@ int runGame(const std::vector<std::string>& args) {
             options.grass = false;
         } else if (strcmp(a, "--walk") == 0) {
             options.walk = true;
-        } else if (strcmp(a, "--projekt") == 0) {
+        } else if (strcmp(a, "--project") == 0) {
             options.project = arg(++i);
-        } else if (strcmp(a, "--verteidigung") == 0) {
+        } else if (strcmp(a, "--defense") == 0) {
             options.defense = true;
         } else if (strcmp(a, "--ready") == 0) {
             options.ready = true;
@@ -229,20 +234,20 @@ int runGame(const std::vector<std::string>& args) {
             options.fly = true;
         } else if (strcmp(a, "--faction") == 0) {
             options.faction = factionFromKey(arg(++i));
-            if (!options.faction) logInfo("Unbekannte Fraktion \"{}\" - erlaubt: hainbund, eisenwacht, glutklan", arg(i));
+            if (!options.faction) logInfo("Unknown faction \"{}\" - allowed: grove, iron, ember", arg(i));
         } else if (strcmp(a, "--race") == 0) {
             options.race = raceFromKey(arg(++i));
-            if (!options.race) logInfo("Unbekannte Rasse \"{}\" - erlaubt: mensch, elf, orc, moosling", arg(i));
-        } else if (strcmp(a, "--figur") == 0) { // Seitenansicht: Figur gleich wählen (Tests)
+            if (!options.race) logInfo("Unknown race \"{}\" - allowed: human, elf, orc, mossling", arg(i));
+        } else if (strcmp(a, "--figure") == 0) { // side view: choose the figure right away (tests)
             const std::string_view name = arg(++i);
             if (const std::optional<Race> race = raceFromKey(name)) options.figure = (int)*race;
-            else if (name == "sproessling") options.figure = kFigureSprout;
-            else logInfo("Unbekannte Figur \"{}\" - erlaubt: mensch, elf, orc, moosling, sproessling", name);
+            else if (name == "sprout") options.figure = kFigureSprout;
+            else logInfo("Unknown figure \"{}\" - allowed: human, elf, orc, mossling, sprout", name);
         } else if (strcmp(a, "--connect") == 0) {
             options.connectAddress = arg(++i);
         } else if (strcmp(a, "--name") == 0) {
             options.playerName = arg(++i);
-        } else if (strcmp(a, "--testwelt") == 0) {
+        } else if (strcmp(a, "--testworld") == 0) {
             options.testWorld = true;
         } else if (strcmp(a, "--sound") == 0) {
             options.sound = true;
@@ -250,7 +255,7 @@ int runGame(const std::vector<std::string>& args) {
             options.audioOut = arg(++i);
         } else if (strcmp(a, "--novsync") == 0) {
             options.vsync = false;
-        } else if (strcmp(a, "--echtzeit") == 0) {
+        } else if (strcmp(a, "--realtime") == 0) {
             options.realTime = true;
         } else if (strcmp(a, "--shadows") == 0) {
             options.shadows = atoi(arg(++i));
@@ -311,7 +316,7 @@ int runGame(const std::vector<std::string>& args) {
 
 #ifdef __ANDROID__
 int main(int argc, char* argv[]) {
-    prepareAndroidApp(); // Ordner und Spieldateien im App-Speicher
+    prepareAndroidApp(); // folders and game files in the app storage
     return runGame(std::vector<std::string>(argv, argv + argc));
 }
 #else

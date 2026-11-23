@@ -7,26 +7,26 @@
 #include "math/Math.h"
 #include "renderer/MeshData.h"
 
-// Bäume werden instanziert gezeichnet: wenige vorab erzeugte Baummodelle (je Modell zwei Detailstufen aus
-// Rinde und Laub), jeder Baum der Welt ist eine Instanz davon mit eigener Position, Drehung und Größe.
+// Trees are drawn instanced: a few pre-generated tree models (two detail levels of bark and leaves per model), every
+// tree of the world is an instance of one with its own position, rotation and size.
 //
-// Der Stamm ist auf Höhe der Schnittfläche (cutHeight) geteilt: unten der Stumpf (mit Schnittfläche oben), darüber
-// der Rest (mit Schnittfläche unten). Ein stehender Baum zeichnet beides, ein gefällter nur den Stumpf, ein
-// fallender den Stumpf und – um die Schnittfläche gekippt – den Rest mit dem Laub. Ab dem Aufschlag ist der Stamm
-// frei (Physik, world/LogPhysics.h): dann Hauptstamm (trunk) und Äste mit Laub (branches, leaves) getrennt.
+// The trunk is split at the height of the cut face (cutHeight): the stump below (with the cut face on top), the rest
+// above (with the cut face at the bottom). A standing tree draws both, a felled one only the stump, a falling one the
+// stump and – tipped about the cut face – the rest with the leaves. From the impact on the trunk is free (physics,
+// world/LogPhysics.h): then main trunk (trunk) and branches with leaves (branches, leaves) separately.
 //
-// Vertex-Farbe der Modelle (siehe tree.vert, bark.frag, leaves.frag):
-//   Rinde: r = Umfangsperioden K + Anteil am Umfang (0..1), g = Länge entlang des Asts in m,
-//          b = 2 * Rindenart + Verdeckung (0..1)
-//   Schnittfläche: r = Abstand von der Mitte (0..1), g = Radius in m, b = 2 * BarkKind::Cut + 1
-//   Laub:  r, g = Position auf der Karte (-1..1), b = 2 * (kLeafKindBase + Laubart) + Verdeckung
-constexpr int kTreeLodCount = 2;      // 0 = nah (volles Detail), 1 = fern (vereinfacht)
-constexpr int kLeafKindBase = 8;      // Laubarten im Farbkanal ab hier, damit tree.vert sie erkennt
+// Vertex color of the models (see tree.vert, bark.frag, leaves.frag):
+//   bark:  r = circumference periods K + share of the circumference (0..1), g = length along the branch in m,
+//          b = 2 * bark kind + occlusion (0..1)
+//   cut face: r = distance from the center (0..1), g = radius in m, b = 2 * BarkKind::Cut + 1
+//   leaves: r, g = position on the card (-1..1), b = 2 * (kLeafKindBase + leaf kind) + occlusion
+constexpr int kTreeLodCount = 2;      // 0 = near (full detail), 1 = far (simplified)
+constexpr int kLeafKindBase = 8;      // leaf kinds in the color channel from here on, so tree.vert recognizes them
 
 enum class BarkKind : uint8_t { Oak, Birch, Pine, Spruce, Cut };
 enum class LeafKind : uint8_t { Oak, Birch, Spruce, Pine };
 
-// Indexbereich eines Teils (Rinde oder Laub) im gemeinsamen Mesh
+// Index range of a part (bark or leaves) in the shared mesh
 struct TreeMeshRange {
     uint32_t firstIndex = 0;
     uint32_t indexCount = 0;
@@ -34,68 +34,68 @@ struct TreeMeshRange {
 };
 
 struct TreeModelRanges {
-    TreeMeshRange bark[kTreeLodCount];  // ganze Rinde = stump + upper (liegen direkt hintereinander)
-    TreeMeshRange stump[kTreeLodCount]; // Stumpf bis zur Schnittfläche
-    TreeMeshRange upper[kTreeLodCount]; // Rinde darüber = trunk + branches (liegen direkt hintereinander)
-    TreeMeshRange trunk[kTreeLodCount];    // Hauptstamm über der Schnittfläche (gefällt: rollt allein, Physik)
-    TreeMeshRange branches[kTreeLodCount]; // Äste (gefällt: bleiben mit dem Laub liegen)
+    TreeMeshRange bark[kTreeLodCount];  // whole bark = stump + upper (lie directly after each other)
+    TreeMeshRange stump[kTreeLodCount]; // stump up to the cut face
+    TreeMeshRange upper[kTreeLodCount]; // bark above it = trunk + branches (lie directly after each other)
+    TreeMeshRange trunk[kTreeLodCount];    // main trunk above the cut face (felled: rolls alone, physics)
+    TreeMeshRange branches[kTreeLodCount]; // branches (felled: stay lying with the leaves)
     TreeMeshRange leaves[kTreeLodCount];
-    float         height = 10;      // m bei Größe 1
-    float         boundRadius = 6;  // Kugel um (0, height/2, 0), für das Culling
-    float         cutHeight = 0.45f; // m bei Größe 1
-    float         crownRadius = 3;   // m bei Größe 1: größter waagrechter Abstand des Laubs (ferne Bäume als Bild)
-    int           species = 0;       // 0 Eiche, 1 Birke, 2 Fichte, 3 Kiefer (wie leafpattern.glsl)
+    float         height = 10;      // m at size 1
+    float         boundRadius = 6;  // sphere around (0, height/2, 0), for culling
+    float         cutHeight = 0.45f; // m at size 1
+    float         crownRadius = 3;   // m at size 1: largest horizontal extent of the leaves (distant trees as impostors)
+    int           species = 0;       // 0 oak, 1 birch, 2 spruce, 3 pine (as in leafpattern.glsl)
 };
 
-// Ein Baum der Welt
+// A tree of the world
 struct TreePlacement {
     float    x, y, z;
     float    rotation;
     float    scale;
-    float    tint;     // 0..1, Farbvariation des Laubs
+    float    tint;     // 0..1, color variation of the leaves
     uint32_t model;
 };
 
-// Muss zu den Instanz-Eingängen von tree.vert passen
+// Must match the instance inputs of tree.vert
 struct TreeInstance {
     float position[3];
     float rotation;
     float scale;
     float tint;
-    // Gezeichnet wird der Anteil keepFrom..keepTo der Pixel (festes Rastermuster): so blenden die Detailstufen
-    // ineinander über (nah 0..a, fern a..1) und gefällte Bäume aus
+    // The share keepFrom..keepTo of the pixels is drawn (fixed dither pattern): this way the detail levels blend into
+    // each other (near 0..a, far a..1) and felled trees fade out
     float keepFrom, keepTo;
-    // Gefällt: Drehung um die Mitte der Schnittfläche (Quaternion x, y, z, w; Identität = steht) und Versatz dieser
-    // Mitte (m) – fallend nur gekippt, liegend der Stamm, wie ihn die Physik bewegt
+    // Felled: rotation about the center of the cut face (quaternion x, y, z, w; identity = standing) and offset of this
+    // center (m) – falling only tipped, lying the trunk as the physics moves it
     float turn[4];
     float shift[3];
-    float cutHeight; // m bei Größe 1
+    float cutHeight; // m at size 1
 };
-static_assert(sizeof(TreeInstance) == 64, "TreeInstance muss dicht gepackt sein");
+static_assert(sizeof(TreeInstance) == 64, "TreeInstance must be tightly packed");
 
-// Ein Baum, der gerade anders aussieht als "steht einfach da" (Axthieb, Fällen, Stumpf, Nachwachsen)
+// A tree that currently looks different from "just standing there" (axe blow, felling, stump, regrowth)
 struct TreeMotion {
-    uint32_t tree = 0;      // Index in TreeData::trees
-    bool     crown = true;  // Baum über der Schnittfläche zeichnen (false: nur noch der Stumpf)
-    bool     stump = false; // Stumpf eigenständig zeichnen (gefällt, fallend, wackelnd)
-    float    tilt = 0;      // Neigung um die Schnittfläche (Bogenmaß)
-    float    tiltYaw = 0;   // wohin er sich neigt
-    float    fade = 1;      // 1 = sichtbar ... 0 = ausgeblendet (liegender Baum verschwindet)
-    float    grow = 1;      // Größe beim Nachwachsen (Anteil der vollen Größe)
-    // Ab dem Aufschlag: der Stamm liegt, wo die Physik ihn hat (Mitte der Schnittfläche, Drehung gegenüber dem
-    // stehenden Baum); Äste und Laub bleiben gekippt (tilt) liegen
-    bool     crownGone = false; // beim Aufschlag zerfallen: nur noch der Stamm (Äste und Laub nicht mehr zeichnen)
+    uint32_t tree = 0;      // index into TreeData::trees
+    bool     crown = true;  // draw the tree above the cut face (false: only the stump left)
+    bool     stump = false; // draw the stump on its own (felled, falling, wobbling)
+    float    tilt = 0;      // tilt about the cut face (radians)
+    float    tiltYaw = 0;   // where it tilts to
+    float    fade = 1;      // 1 = visible ... 0 = faded out (lying tree disappears)
+    float    grow = 1;      // size while growing back (share of the full size)
+    // From the impact on: the trunk lies where the physics has it (center of the cut face, rotation relative to the
+    // standing tree); branches and leaves stay lying tipped (tilt)
+    bool     crownGone = false; // broke apart at impact: only the trunk left (do not draw branches and leaves anymore)
     bool     freeTrunk = false;
     Vec3     trunkBase{};
     Quat     trunkTurn{};
-    // Editor: Baum wird gerade gezogen – steht hier statt an der hochgeladenen Stelle (Fuß in m, Drehung in Bogenmaß,
-    // Größe). So bewegt er sich jedes Frame flüssig, neu hochgeladen wird erst beim Loslassen
+    // Editor: tree is being dragged right now – stands here instead of at the uploaded spot (foot in m, rotation in
+    // radians, size). This way it moves smoothly every frame, it is only uploaded anew when released
     bool     placed = false;
     Vec3     foot{};
     float    rotation = 0, scale = 1;
 };
 
-// Lage eines Baums in diesem Frame (TreeMotion::placed ersetzt die hochgeladene)
+// Pose of a tree in this frame (TreeMotion::placed replaces the uploaded one)
 inline TreePlacement placedTree(const TreePlacement& t, const TreeMotion* motion) {
     if (!motion || !motion->placed) return t;
     TreePlacement out = t;
@@ -107,7 +107,7 @@ inline TreePlacement placedTree(const TreePlacement& t, const TreeMotion* motion
     return out;
 }
 
-// Zuordnung Baum -> TreeMotion für einen Frame
+// Assignment tree -> TreeMotion for one frame
 class TreeMotionTable {
 public:
     void set(size_t treeCount, std::span<const TreeMotion> motions) {
@@ -127,7 +127,7 @@ private:
 };
 
 struct TreeData {
-    MeshData                     mesh;   // alle Modelle hintereinander
+    MeshData                     mesh;   // all models one after the other
     std::vector<TreeModelRanges> models;
     std::vector<TreePlacement>   trees;
 };

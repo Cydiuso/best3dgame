@@ -16,7 +16,7 @@ const LogicProgram::Variable* LogicProgram::variable(std::string_view name) cons
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Übersetzer
+// Compiler
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
 constexpr uint32_t kNoLabel = 0xFFFFFFFFu;
@@ -50,11 +50,11 @@ private:
         const LogicNode*      node = nullptr;
         const NodeDef*        def = nullptr;
         std::vector<PinDef>   in, out;
-        std::vector<uint16_t> inReg, outReg; // erstes Register je Anschluss
-        std::vector<int>      inFrom;        // Quelle je Eingang (Index in infos_), -1 = fester Wert
-        std::vector<int>      execOut;       // Ziel je Ablauf-Ausgang, -1 = offen
+        std::vector<uint16_t> inReg, outReg; // first register per pin
+        std::vector<int>      inFrom;        // source per input (index into infos_), -1 = fixed value
+        std::vector<int>      execOut;       // target per exec output, -1 = open
         uint32_t              label = kNoLabel;
-        uint16_t              scratch = 0;   // Hilfsregister (Schleifen, Filter)
+        uint16_t              scratch = 0;   // helper registers (loops, filters)
         Fold                  fold = Fold::Unknown;
     };
 
@@ -76,7 +76,7 @@ private:
         return (double)(p_.texts.size() - 1);
     }
 
-    // Variablen belegen die ersten Register (LogicVm erkennt daran, dass eine Variable gesetzt wurde)
+    // Variables occupy the first registers (LogicVm recognizes from this that a variable was set)
     void allocateVariables() {
         for (const LogicVariable& v : g_.variables) {
             if (v.name.empty()) errors_.push_back({0, "Eine Variable hat keinen Namen"});
@@ -109,10 +109,10 @@ private:
             } else if (kind == NodeKind::ChangeVariable && var->type != PinType::Number) {
                 error(info, std::format("\"{}\" ist keine Zahl", node.param));
             }
-            if (kind == NodeKind::GetVariable) { // liest das Register der Variablen direkt, ganz ohne Code
+            if (kind == NodeKind::GetVariable) { // reads the variable's register directly, without any code
                 info.outReg.push_back(var ? var->reg : 0);
             } else {
-                for (const PinDef& pin : info.out) { // Ausgänge liegen nebeneinander (Ergebnis einer Funktion)
+                for (const PinDef& pin : info.out) { // outputs lie next to each other (result of a function)
                     info.outReg.push_back((uint16_t)p_.registers.size());
                     for (int s = 0; s < pinSlots(pin.type); ++s) newRegister();
                 }
@@ -126,14 +126,14 @@ private:
     void resolveLinks() {
         for (const LogicLink& l : g_.links) {
             const auto from = byId_.find(l.from), to = byId_.find(l.to);
-            if (from == byId_.end() || to == byId_.end()) continue; // hängt an einem unbekannten Knoten (schon gemeldet)
+            if (from == byId_.end() || to == byId_.end()) continue; // hangs on an unknown node (already reported)
             Info &a = infos_[(size_t)from->second], &b = infos_[(size_t)to->second];
             if (l.exec) {
                 if (l.fromPin < a.execOut.size() && nodeHasExecIn(b.def->kind)) a.execOut[l.fromPin] = to->second;
                 continue;
             }
             if (l.fromPin >= a.out.size() || l.toPin >= b.in.size()) continue;
-            if (a.out[l.fromPin].type != b.in[l.toPin].type) { // z. B. Art einer Variablen nachträglich geändert
+            if (a.out[l.fromPin].type != b.in[l.toPin].type) { // e.g. type of a variable changed afterwards
                 error(b, std::format("\"{}\": {} passt nicht an {}", b.in[l.toPin].name, pinTypeName(a.out[l.fromPin].type),
                                      pinTypeName(b.in[l.toPin].type)));
                 continue;
@@ -143,10 +143,10 @@ private:
         }
     }
 
-    // Feste Werte unverbundener Eingänge: Namen (Phase, Vorlage, Gegenstand, Text) werden hier zu Zahlen
+    // Fixed values of unconnected inputs: names (phase, template, item, text) become numbers here
     void resolveConstants() {
         for (Info& info : infos_) {
-            const bool filter = info.def->kind == NodeKind::Event; // leer = jede(r)
+            const bool filter = info.def->kind == NodeKind::Event; // empty = any
             for (size_t i = 0; i < info.in.size(); ++i) {
                 if (info.inFrom[i] >= 0) continue;
                 const PinDef& pin = info.in[i];
@@ -184,7 +184,8 @@ private:
         }
     }
 
-    // Reine Rechenknoten, deren Eingänge alle feststehen, rechnet der Übersetzer gleich aus. Findet nebenbei Kreise.
+    // Pure computation nodes whose inputs are all fixed are computed right away by the compiler. Finds cycles along the
+    // way.
     Fold foldState(int index) {
         Info& info = infos_[(size_t)index];
         if (info.def->kind != NodeKind::Pure) return Fold::Dynamic;
@@ -209,7 +210,7 @@ private:
         return infos_[(size_t)index].fold = constantInputs ? Fold::Constant : Fold::Dynamic;
     }
 
-    // Register aller Eingänge in Reihenfolge (ein Ort belegt zwei)
+    // Registers of all inputs in order (a place occupies two)
     std::vector<uint32_t> operands(const Info& info) const {
         std::vector<uint32_t> ops;
         for (size_t i = 0; i < info.in.size(); ++i)
@@ -222,7 +223,7 @@ private:
         p_.code.push_back((uint32_t)op | (uint32_t)ops.size() << 8 | (uint32_t)dst << 16);
         p_.code.insert(p_.code.end(), ops.begin(), ops.end());
     }
-    // Anweisung, deren letzter Operand die Adresse eines Knotens ist (wird am Ende eingetragen); -1 = Adresse 0 (Return)
+    // Instruction whose last operand is the address of a node (filled in at the end); -1 = address 0 (Return)
     void emitTo(LogicOp op, std::vector<uint32_t> ops, int target) {
         ops.push_back(0);
         emit(op, 0, ops);
@@ -248,7 +249,7 @@ private:
         else emit((LogicOp)info.def->code, info.outReg.empty() ? (uint16_t)0 : info.outReg[0], operands(info));
     }
 
-    // Rechenknoten, von denen die Eingänge dieses Knotens abhängen, vorher ausrechnen (jeden einmal)
+    // Compute the computation nodes the inputs of this node depend on beforehand (each once)
     void emitPureInputs(const Info& info, std::set<int>& done) {
         for (int from : info.inFrom) {
             if (from < 0) continue;
@@ -263,7 +264,7 @@ private:
         emitPureInputs(info, done);
     }
 
-    // Am Ablauf-Ausgang weiter: Ende, Sprung zu schon übersetztem Code oder das Ziel gleich anschließend
+    // Continue at the exec output: end, jump to already compiled code or the target right after
     void proceed(int target) {
         if (target < 0) emit(LogicOp::Return, 0, {});
         else if (infos_[(size_t)target].label != kNoLabel) emit(LogicOp::Jump, 0, {infos_[(size_t)target].label});
@@ -274,7 +275,7 @@ private:
         Info& info = infos_[(size_t)index];
         if (info.label != kNoLabel) return;
         info.label = (uint32_t)p_.code.size();
-        const std::vector<int> next = info.execOut; // Kopie: infos_ bleibt, aber so ist es unabhängig von info
+        const std::vector<int> next = info.execOut; // copy: infos_ stays, but this way it is independent of info
         switch (info.def->kind) {
         case NodeKind::CustomEvent: proceed(next[0]); break;
         case NodeKind::Action:
@@ -315,7 +316,7 @@ private:
             break;
         }
         case NodeKind::Repeat: {
-            emitPureInputs(info); // die Anzahl steht vor der Schleife fest
+            emitPureInputs(info); // the count is fixed before the loop
             const uint16_t number = info.outReg[0];
             emit(LogicOp::Move, number, {constant(0)});
             const uint32_t loop = (uint32_t)p_.code.size();
@@ -343,25 +344,25 @@ private:
             proceed(next[0]);
             break;
         }
-        default: emit(LogicOp::Return, 0, {}); break; // Ereignisse und Rechenknoten haben keinen Ablauf-Eingang
+        default: emit(LogicOp::Return, 0, {}); break; // events and computation nodes have no exec input
         }
     }
 
     void emitAll() {
-        emit(LogicOp::Return, 0, {}); // Adresse 0: Ende (Ziel offener Verzweigungen)
+        emit(LogicOp::Return, 0, {}); // address 0: end (target of open branches)
         for (size_t i = 0; i < infos_.size(); ++i) {
-            const Info info = infos_[i]; // Kopie der kleinen Angaben; emitExec ändert nur label anderer Knoten
+            const Info info = infos_[i]; // copy of the small details; emitExec only changes label of other nodes
             if (info.def->kind == NodeKind::CustomEvent && (info.node->values.empty() || info.node->values[0].text.empty()))
                 error(info, "Das eigene Ereignis hat keinen Namen");
             if (info.def->kind != NodeKind::Event) continue;
             LogicProgram::Entry entry{.event = (uint8_t)info.def->code, .pc = (uint32_t)p_.code.size()};
             for (const PinDef& pin : info.out) entry.argCount = (uint8_t)(entry.argCount + pinSlots(pin.type));
             entry.argBase = info.outReg.empty() ? (uint16_t)0 : info.outReg[0];
-            // Filter: nur weiter, wenn die Angabe des Ereignisses dem festen Wert gleicht (-1 = jede)
+            // Filter: only continue if the detail of the event equals the fixed value (-1 = any)
             for (size_t f = 0; f < info.in.size(); ++f) {
                 if (p_.registers[info.inReg[f]] < 0) continue;
                 for (size_t o = 0; o < info.out.size(); ++o) {
-                    if (std::string_view(info.out[o].name) != info.in[f].name) continue;
+                    if (std::string_view(info.out[o].key) != info.in[f].key) continue;
                     emit(LogicOp::Equal, info.scratch, {info.outReg[o], info.inReg[f]});
                     emit(LogicOp::JumpIfNot, 0, {info.scratch, 0});
                 }
@@ -369,7 +370,7 @@ private:
             proceed(info.execOut[0]);
             p_.entries.push_back(entry);
         }
-        while (!pending_.empty()) { // Ziele von Verzweigungen und Aufrufen, die noch nicht übersetzt sind
+        while (!pending_.empty()) { // targets of branches and calls that are not compiled yet
             const int target = pending_.back();
             pending_.pop_back();
             emitExec(target);
@@ -397,12 +398,12 @@ LogicProgram compileLogic(const LogicGraph& graph, const LogicContext& context, 
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Ausführung
+// Execution
 // ---------------------------------------------------------------------------------------------------------------------
 void LogicVm::load(LogicProgram program) {
     program_ = std::move(program);
     registers_ = program_.registers;
-    endVariable_ = (uint16_t)program_.variables.size(); // Variablen belegen die ersten Register
+    endVariable_ = (uint16_t)program_.variables.size(); // variables occupy the first registers
     variablesChanged_ = true;
 }
 
@@ -414,13 +415,13 @@ void LogicVm::resetVariables() {
 void LogicVm::run(LogicEvent event, std::span<const double> args, LogicHost& host) {
     const auto first = std::lower_bound(program_.entries.begin(), program_.entries.end(), (uint8_t)event,
                                         [](const LogicProgram::Entry& e, uint8_t ev) { return e.event < ev; });
-    if (first == program_.entries.end() || first->event != (uint8_t)event) return; // keine Regel dazu: kostet nichts
+    if (first == program_.entries.end() || first->event != (uint8_t)event) return; // no rule for it: costs nothing
     const auto start = std::chrono::steady_clock::now();
     for (auto entry = first; entry != program_.entries.end() && entry->event == (uint8_t)event; ++entry) {
         for (size_t i = 0; i < entry->argCount; ++i) registers_[entry->argBase + i] = i < args.size() ? args[i] : -1;
         if (!execute(entry->pc, host)) {
             if (stats_.aborted++ < 5)
-                logInfo("Logik: eine Regel wurde nach {} Anweisungen abgebrochen (Endlosschleife?)", kLogicBudget);
+                logInfo("Logic: a rule was aborted after {} instructions (endless loop?)", kLogicBudget);
         }
     }
     ++stats_.events;
@@ -458,7 +459,7 @@ bool LogicVm::execute(uint32_t pc, LogicHost& host) {
             if (r[a[0]] < 0) pc = a[1];
             break;
         case LogicOp::Call:
-            if (sp == (int)std::size(stack)) return false; // zu tief verschachtelt
+            if (sp == (int)std::size(stack)) return false; // nested too deeply
             stack[sp++] = pc;
             pc = a[0];
             break;
@@ -469,7 +470,7 @@ bool LogicVm::execute(uint32_t pc, LogicHost& host) {
             for (uint32_t i = 0; i < a[0] >> 16; ++i) r[dst + i] = out[i];
             break;
         }
-        default: { // Rechenschritt
+        default: { // computation step
             double in[4] = {}, out[2] = {};
             for (uint32_t i = 0; i < count && i < 4; ++i) in[i] = r[a[i]];
             evalLogicOp(op, in, out);

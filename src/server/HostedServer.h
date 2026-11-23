@@ -8,9 +8,9 @@
 #include "server/Server.h"
 #include "server/WorldStore.h"
 
-// Server, der im Spiel selbst läuft ("Spiel hosten"): derselbe Server wie best3dgame_server, nur in einem
-// eigenen Thread. Der Host verbindet sich wie jeder andere Spieler über 127.0.0.1 – es gibt also keinen
-// Sonderweg, und alles, was mit dem dedizierten Server geht, geht auch hier.
+// Server that runs inside the game itself ("host game"): the same server as best3dgame_server, only in its own thread.
+// The host connects via 127.0.0.1 like any other player – so there is no special path, and everything that works with
+// the dedicated server works here too.
 class HostedServer {
 public:
     HostedServer() = default;
@@ -18,23 +18,22 @@ public:
     HostedServer& operator=(const HostedServer&) = delete;
     ~HostedServer() { stop(); }
 
-    // Öffnet die Welt (legt sie mit seed und settings an, falls neu), erzeugt das Gelände und öffnet den Port –
-    // blockiert dafür kurz. Erst dann läuft der Server im Hintergrund. false + Fehlertext, z. B. wenn der Port belegt
-    // ist.
-    // project: Projekt für eine neue Welt (leer = das Beispiel); eine vorhandene Welt behält ihres
+    // Opens the world (creates it with seed and settings if new), generates the terrain and opens the port – blocks
+    // briefly for that. Only then does the server run in the background. false + error text, e.g. if the port is taken.
+    // project: project for a new world (empty = the example); an existing world keeps its own
     bool start(const std::filesystem::path& worldDir, uint32_t seed, const WorldSettings& settings,
                const ServerConfig& config, std::string& error, const std::string& project = {});
 
-    // Speichert, meldet alle Spieler ab und wartet auf das Ende des Threads
+    // Saves, signs off all players and waits for the thread to end
     void stop();
 
     bool     isRunning() const { return thread_.joinable(); }
-    // Konsolenbefehl an den Server (thread-sicher), z. B. "ki an"
+    // Console command to the server (thread-safe), e.g. "ai on"
     void     consoleLine(std::string line) {
         if (server_) server_->queueConsoleLine(std::move(line));
     }
     uint16_t port() const { return port_; }
-    // Ordnername der gehosteten Welt (UTF-8), leer, wenn nichts läuft
+    // Folder name of the hosted world (UTF-8), empty if nothing runs
     std::string worldName() const { return isRunning() ? pathToUtf8(store_.dir().filename()) : std::string(); }
 
 private:

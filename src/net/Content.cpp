@@ -3,7 +3,7 @@
 #include <cstring>
 
 namespace {
-constexpr char kMagic[] = "B3DINHALT3"; // Kennung und Version des Blocks
+constexpr char kMagic[] = "B3DCONTENT4"; // identifier and version of the block
 
 void putU32(std::vector<uint8_t>& out, uint32_t v) {
     for (int shift = 0; shift < 32; shift += 8) out.push_back((uint8_t)(v >> shift)); // little endian
@@ -15,7 +15,7 @@ void putPart(std::vector<uint8_t>& out, const Bytes& part) {
     out.insert(out.end(), part.begin(), part.end());
 }
 
-// Liest einen Teil (Länge + Bytes) ab pos; false, wenn der Block zu kurz ist
+// Reads one part (length + bytes) at pos; false if the block is too short
 bool takePart(std::span<const uint8_t> bytes, size_t& pos, std::span<const uint8_t>& part) {
     if (pos + 4 > bytes.size()) return false;
     uint32_t size = 0;
@@ -50,7 +50,7 @@ bool unpackContent(std::span<const uint8_t> bytes, ContentPack& pack) {
     pack.templates.assign(templates.begin(), templates.end());
     pack.scene.assign(scene.begin(), scene.end());
     pack.heights.assign(heights.begin(), heights.end());
-    // Dateien: Anzahl, dann je Datei Name und Inhalt
+    // Files: count, then name and content per file
     pack.files.clear();
     if (pos + 4 > bytes.size()) return false;
     uint32_t count = 0;

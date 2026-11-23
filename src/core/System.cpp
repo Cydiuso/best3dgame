@@ -20,7 +20,7 @@ extern char** environ;
 namespace fs = std::filesystem;
 
 namespace {
-fs::path executableDirOverride; // setExecutableDir; leer = wo das Programm liegt
+fs::path executableDirOverride; // setExecutableDir; empty = where the program lives
 } // namespace
 
 void setExecutableDir(const fs::path& dir) { executableDirOverride = dir; }
@@ -110,8 +110,7 @@ fs::path findProgram(std::string_view name) {
 }
 
 namespace {
-// Ein Argument für die Windows-Befehlszeile (Regeln von CommandLineToArgvW): in Anführungszeichen, Backslashes vor
-// Anführungszeichen verdoppelt
+// One argument for the Windows command line (rules of CommandLineToArgvW): in quotes, backslashes before quotes doubled
 void appendArgument(std::wstring& line, const std::wstring& arg) {
     if (!line.empty()) line += L' ';
     line += L'"';
@@ -143,10 +142,10 @@ bool startProcess(const fs::path& program, const std::vector<std::string>& args,
     if (output == INVALID_HANDLE_VALUE || input == INVALID_HANDLE_VALUE) {
         if (output != INVALID_HANDLE_VALUE) CloseHandle(output);
         if (input != INVALID_HANDLE_VALUE) CloseHandle(input);
-        error = "Ausgabedatei konnte nicht angelegt werden.";
+        error = "Could not create the output file.";
         return false;
     }
-    // .cmd/.bat (z. B. von npm) laufen nur über cmd.exe
+    // .cmd/.bat (e.g. from npm) only run through cmd.exe
     std::wstring line;
     const std::wstring ext = program.extension().wstring();
     const bool script = _wcsicmp(ext.c_str(), L".cmd") == 0 || _wcsicmp(ext.c_str(), L".bat") == 0;
@@ -165,7 +164,7 @@ bool startProcess(const fs::path& program, const std::vector<std::string>& args,
     CloseHandle(output);
     CloseHandle(input);
     if (!ok) {
-        error = std::string("Programm konnte nicht gestartet werden (Fehler ") + std::to_string(GetLastError()) + ").";
+        error = std::string("Could not start the program (error ") + std::to_string(GetLastError()) + ").";
         return false;
     }
     CloseHandle(info.hThread);
@@ -269,14 +268,14 @@ bool startProcess(const fs::path& program, const std::vector<std::string>& args,
     std::vector<char*> argv;
     std::string programName = program.string();
     argv.push_back(programName.data());
-    std::vector<std::string> copies = args; // posix_spawn will char*, nicht const
+    std::vector<std::string> copies = args; // posix_spawn wants char*, not const
     for (std::string& a : copies) argv.push_back(a.data());
     argv.push_back(nullptr);
     pid_t pid = 0;
     const int result = posix_spawn(&pid, programName.c_str(), &actions, nullptr, argv.data(), environ);
     posix_spawn_file_actions_destroy(&actions);
     if (result != 0) {
-        error = std::string("Programm konnte nicht gestartet werden (Fehler ") + std::to_string(result) + ").";
+        error = std::string("Could not start the program (error ") + std::to_string(result) + ").";
         return false;
     }
     out.handle = pid;

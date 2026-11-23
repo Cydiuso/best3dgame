@@ -4,25 +4,24 @@
 #include <cstdint>
 #include <string_view>
 
-// Ausrüstung und Tasche einer Spielfigur – gemeinsam für Spiel und Server.
+// Equipment and bag of a player figure – shared by game and server.
 //
-// Ein Inventar ist eine feste Reihe von Plätzen: zuerst die 9 Ausrüstungsplätze, dann die Tasche.
-// Jeder Platz enthält eine Gegenstands-ID (0 = leer) und eine Menge (stapelbare Gegenstände wie Holz, sonst 1).
-// Der Spieler kann genau eines: einen Gegenstand von einem Platz auf einen anderen ziehen (liegt dort schon
-// etwas, wird getauscht; gleiche stapelbare Gegenstände werden zusammengelegt). Ob das erlaubt ist, prüft
-// moveItem() – der Server wendet damit die Wünsche der Clients an, der Client sagt damit voraus.
-// Neue Gegenstände (z. B. Holz vom Bäumefällen) legt nur der Server mit addItem() in die Tasche.
+// An inventory is a fixed row of slots: first the 9 equipment slots, then the bag. Every slot holds an item ID (0 =
+// empty) and an amount (stackable items like wood, otherwise 1). The player can do exactly one thing: drag an item from
+// one slot to another (if something is already there, they are swapped; equal stackable items are merged). Whether that
+// is allowed is checked by moveItem() – the server uses it to apply the clients' wishes, the client to predict.
+// Only the server puts new items (e.g. wood from felling trees) into the bag with addItem().
 
-using ItemId = uint16_t; // 0 = leer
+using ItemId = uint16_t; // 0 = empty
 
 enum class ItemKind : uint8_t { Head, Necklace, Chest, Hands, Legs, Feet, Ring, Tool, Material };
 
 enum class Rarity : uint8_t { Common, Uncommon, Rare, Epic };
 
-// Oberfläche fürs Aussehen an der Figur (Glanz, Spiegelung)
+// Surface for the look on the figure (gloss, reflection)
 enum class ItemMaterial : uint8_t { Cloth, Leather, Metal };
 
-// Ausrüstungsplätze, Index = Platznummer im Inventar
+// Equipment slots, index = slot number in the inventory
 enum EquipSlot : uint8_t {
     kSlotHead,
     kSlotNecklace,
@@ -32,7 +31,7 @@ enum EquipSlot : uint8_t {
     kSlotFeet,
     kSlotRing1,
     kSlotRing2,
-    kSlotTool, // Werkzeug in der rechten Hand (Axt)
+    kSlotTool, // tool in the right hand (axe)
     kEquipSlotCount,
 };
 
@@ -41,7 +40,7 @@ constexpr int kBagRows = 4;
 constexpr int kBagSlotCount = kBagColumns * kBagRows;
 constexpr int kInventorySlotCount = kEquipSlotCount + kBagSlotCount;
 constexpr int kFirstBagSlot = kEquipSlotCount;
-constexpr int kHotbarSlots = kBagColumns; // Schnellleiste = oberste Reihe der Tasche, Tasten 1..6
+constexpr int kHotbarSlots = kBagColumns; // quick bar = top row of the bag, keys 1..6
 
 struct ItemStats {
     int armor = 0, strength = 0, agility = 0, stamina = 0;
@@ -60,47 +59,47 @@ struct ItemDef {
     std::string_view name;
     ItemKind         kind;
     Rarity           rarity;
-    uint32_t         color;  // sRGB 0xRRGGBB, Hauptfarbe (Modell und Symbol)
-    uint32_t         accent; // sRGB, Zweitfarbe (Edelstein, Beschläge, Hutband)
-    uint8_t          style;  // Formvariante, siehe ItemStyle
+    uint32_t         color;  // sRGB 0xRRGGBB, main color (model and icon)
+    uint32_t         accent; // sRGB, second color (gem, fittings, hat band)
+    uint8_t          style;  // shape variant, see ItemStyle
     ItemStats        stats;
     std::string_view description;
     ItemMaterial     material = ItemMaterial::Cloth;
-    uint16_t         maxStack = 1; // > 1: stapelbar, so viele auf einem Platz
-    uint8_t          damage = 0;   // Waffen (Werkzeugplatz): Schaden je Treffer vor Stärke und Rüstung (Combat.h)
+    uint16_t         maxStack = 1; // > 1: stackable, this many in one slot
+    uint8_t          damage = 0;   // weapons (tool slot): damage per hit before strength and armor (Combat.h)
 };
 
-// Gegenstände, auf die sich das Spiel bezieht
-constexpr ItemId kItemAxe = 25;       // fällt Bäume, taugt auch als Waffe
+// Items the game refers to
+constexpr ItemId kItemAxe = 25;       // fells trees, also works as a weapon
 constexpr ItemId kItemWood = 26;
-constexpr ItemId kItemBattleAxe = 27; // reine Waffe: mehr Schaden, fällt aber keine Bäume
-constexpr ItemId kItemTorch = 28;     // leuchtet in der Hand (Punktlicht, game/TorchFire), schwache Schlagwaffe
-constexpr ItemId kItemGold = 29;      // Verteidigung: von besiegten Gegnern
+constexpr ItemId kItemBattleAxe = 27; // pure weapon: more damage, but fells no trees
+constexpr ItemId kItemTorch = 28;     // glows in the hand (point light, game/TorchFire), weak striking weapon
+constexpr ItemId kItemGold = 29;      // defense: from defeated enemies
 constexpr ItemId kItemStone = 30;
 constexpr ItemId kItemIronOre = 31;
-constexpr ItemId kItemStoneAxe = 32;     // Verteidigung: erstes Werkzeug (Holz + Stein), fällt Bäume
-constexpr ItemId kItemStonePickaxe = 33; // baut Felsen und Erz ab
-constexpr ItemId kItemIronPickaxe = 34;  // doppelt so viel je Hieb
+constexpr ItemId kItemStoneAxe = 32;     // defense: first tool (wood + stone), fells trees
+constexpr ItemId kItemStonePickaxe = 33; // mines rocks and ore
+constexpr ItemId kItemIronPickaxe = 34;  // twice as much per blow
 
-// Formvarianten je Art (für Figur und Symbol)
+// Shape variants per kind (for figure and icon)
 namespace ItemStyle {
-constexpr uint8_t kCap = 0, kHelmet = 1, kHat = 2; // Kopf
-constexpr uint8_t kTunic = 0, kArmor = 1;          // Brust
-constexpr uint8_t kCloth = 0, kPlated = 1;         // Hose
-constexpr uint8_t kShoes = 0, kBoots = 1;          // Schuhe
-constexpr uint8_t kWoodAxe = 0, kDoubleAxe = 1, kTorch = 2; // Werkzeug: Holzfälleraxt, Streitaxt, Fackel
-constexpr uint8_t kStoneAxe = 3, kPickaxe = 4;              // Steinaxt, Spitzhacke (Stein oder Eisen)
-constexpr uint8_t kLogs = 0, kStones = 1, kOre = 2, kNuggets = 3; // Material: Holz, Stein, Erz, Gold
+constexpr uint8_t kCap = 0, kHelmet = 1, kHat = 2; // head
+constexpr uint8_t kTunic = 0, kArmor = 1;          // chest
+constexpr uint8_t kCloth = 0, kPlated = 1;         // legs
+constexpr uint8_t kShoes = 0, kBoots = 1;          // shoes
+constexpr uint8_t kWoodAxe = 0, kDoubleAxe = 1, kTorch = 2; // tool: lumberjack axe, battle axe, torch
+constexpr uint8_t kStoneAxe = 3, kPickaxe = 4;              // stone axe, pickaxe (stone or iron)
+constexpr uint8_t kLogs = 0, kStones = 1, kOre = 2, kNuggets = 3; // material: wood, stone, ore, gold
 } // namespace ItemStyle
 
-using EquipmentIds = std::array<ItemId, kEquipSlotCount>; // nur die angelegten Teile (fürs Aussehen)
+using EquipmentIds = std::array<ItemId, kEquipSlotCount>; // only the worn pieces (for the look)
 
-// Rohstoffe liegen nicht in der Tasche, sondern in einem eigenen Beutel ohne Obergrenze (unten rechts angezeigt).
-// addItem/countItem/removeItems leiten sie dorthin um – Herstellen, Bauen, Fällen und Beute brauchen nichts davon
-// zu wissen. Reihenfolge = Anzeige und Netz
+// Resources do not lie in the bag but in a separate pouch without a limit (shown at the bottom right).
+// addItem/countItem/removeItems redirect them there – crafting, building, felling and loot need not know about it.
+// Order = display and network
 constexpr ItemId kMaterials[] = {kItemWood, kItemStone, kItemIronOre, kItemGold};
 constexpr int    kMaterialCount = (int)std::size(kMaterials);
-constexpr int materialIndex(ItemId item) { // -1: kein Rohstoff
+constexpr int materialIndex(ItemId item) { // -1: not a resource
     for (int i = 0; i < kMaterialCount; ++i)
         if (kMaterials[i] == item) return i;
     return -1;
@@ -108,8 +107,8 @@ constexpr int materialIndex(ItemId item) { // -1: kein Rohstoff
 
 struct Inventory {
     std::array<ItemId, kInventorySlotCount>   slots{};
-    std::array<uint16_t, kInventorySlotCount> counts{}; // Menge je Platz: 0 wenn leer, sonst 1..maxStack
-    std::array<uint32_t, kMaterialCount>      materials{}; // Rohstoffbeutel (Menge je kMaterials)
+    std::array<uint16_t, kInventorySlotCount> counts{}; // amount per slot: 0 if empty, otherwise 1..maxStack
+    std::array<uint32_t, kMaterialCount>      materials{}; // resource pouch (amount per kMaterials)
 
     void         set(int slot, ItemId item, int count = 1);
     int          count(int slot) const { return counts[(size_t)slot]; }
@@ -117,38 +116,38 @@ struct Inventory {
     bool         operator==(const Inventory&) const = default;
 };
 
-// nullptr für 0 und unbekannte IDs
+// nullptr for 0 and unknown IDs
 const ItemDef* findItem(ItemId id);
 
 bool     isEquipSlot(int slot);
-bool     isEquipable(ItemKind kind); // gehört auf einen Ausrüstungsplatz (Holz z. B. nicht)
+bool     isEquipable(ItemKind kind); // belongs on an equipment slot (wood e.g. does not)
 bool     isBagSlot(int slot);
-bool     canChop(ItemId tool); // Bäume fällen: Holzfälleraxt oder Steinaxt
-int      minePower(ItemId tool); // Felsen und Erz abbauen: 0 = geht nicht, sonst Ertrag je Hieb (Spitzhacken)
-bool     givesLight(ItemId tool); // brennt in der Hand (Fackel)
-ItemKind slotKind(int equipSlot); // welche Art auf einen Ausrüstungsplatz gehört
-// Darf item auf diesem Platz liegen? (leer ist überall erlaubt, die Tasche nimmt alles)
+bool     canChop(ItemId tool); // fell trees: lumberjack axe or stone axe
+int      minePower(ItemId tool); // mine rocks and ore: 0 = not possible, otherwise yield per blow (pickaxes)
+bool     givesLight(ItemId tool); // burns in the hand (torch)
+ItemKind slotKind(int equipSlot); // which kind belongs on an equipment slot
+// May item lie in this slot? (empty is allowed everywhere, the bag takes everything)
 bool slotAccepts(int slot, ItemId item);
-// Verschieben bzw. Tauschen, nur wenn beide Gegenstände danach auf erlaubten Plätzen liegen.
-// Gleiche stapelbare Gegenstände werden zusammengelegt, soweit der Stapel Platz hat.
+// Move or swap, only if both items lie in allowed slots afterwards.
+// Equal stackable items are merged as far as the stack has room.
 bool canMoveItem(const Inventory& inv, int from, int to);
 bool moveItem(Inventory& inv, int from, int to);
-// Ziel für "schnell anlegen/ablegen" (Rechtsklick): Tasche -> passender Ausrüstungsplatz,
-// Ausrüstung -> erster freier Taschenplatz. -1, wenn es keins gibt.
+// Target for "quick equip/unequip" (right-click): bag -> fitting equipment slot, equipment -> first free bag slot. -1
+// if there is none.
 int  quickMoveTarget(const Inventory& inv, int from);
 
-// Legt count Stück in die Tasche (erst auf passende Stapel, dann auf freie Plätze). Liefert, wie viele Platz hatten.
+// Puts count pieces into the bag (first onto fitting stacks, then onto free slots). Returns how many had room.
 int addItem(Inventory& inv, ItemId item, int count);
 int countItem(const Inventory& inv, ItemId item);
-// Entfernt count Stück aus der Tasche (hinterste Stapel zuerst); false (und nichts entfernt), wenn es nicht reicht
+// Removes count pieces from the bag (rearmost stacks first); false (and nothing removed) if there are not enough
 bool removeItems(Inventory& inv, ItemId item, int count);
-// Mengen zu den IDs passend machen (leer = 0, sonst 1..maxStack); liefert die Anzahl korrigierter Plätze
+// Make amounts fit the IDs (empty = 0, otherwise 1..maxStack); returns the number of corrected slots
 int fixCounts(Inventory& inv);
-// Rohstoffe aus Taschenplätzen (alte Spielstände) in den Beutel legen; liefert die Anzahl geräumter Plätze
+// Move resources from bag slots (old save states) into the pouch; returns the number of cleared slots
 int moveMaterialsToPouch(Inventory& inv);
 
 ItemStats totalStats(const Inventory& inv);
-// Startausstattung neuer Spielfiguren
+// Starting equipment of new player figures
 Inventory starterInventory();
 
 std::string_view slotName(int equipSlot);

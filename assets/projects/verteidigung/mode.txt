@@ -1,0 +1,220 @@
+# best3dgame game mode: phases (kind: setup, prepare, attack, won, lost), variables
+# and the rules as a graph (nodes, fixed values, links) - edit in the editor under "Logik"
+name "Verteidigung"
+phase "Aufbau" setup
+phase "Vorbereitung" prepare
+phase "Angriff" attack
+phase "Gewonnen" won
+phase "Verloren" lost
+variable "Runde" number 1 saved show=round
+variable "Runden" number 10 saved show=rounds
+
+# --- New match: start values, first phase without a time limit ---
+node 1 event.match_start 40 40
+node 2 variable.set 280 40 "Runde"
+value 2 "value" 1
+node 3 variable.set 520 40 "Runden"
+node 4 match.setting_rounds 280 150
+node 5 nexus.set_health 760 40
+node 6 nexus.movable 1000 40
+node 7 enemy.remove_all 1240 40
+node 8 player.heal_all 1480 40
+node 9 player.all_to_beds 1720 40
+node 10 match.set_phase 1960 40
+value 10 "phase" "Aufbau"
+flow 1 "out" 2
+flow 2 "out" 3
+data 4 "rounds" 3 "value"
+flow 3 "out" 5
+flow 5 "out" 6
+flow 6 "out" 7
+flow 7 "out" 8
+flow 8 "out" 9
+flow 9 "out" 10
+
+# --- Attack begins: everyone ready or preparation time up ---
+node 11 event.all_ready 40 290
+node 12 match.set_phase 320 320
+value 12 "phase" "Angriff"
+value 12 "duration" 600
+node 13 event.phase_time_up 40 370
+value 13 "phase" "Vorbereitung"
+flow 11 "out" 12
+flow 13 "out" 12
+
+# --- Phase attack: place the village, wave by round, difficulty and number of players ---
+node 14 event.phase_begin 40 520
+value 14 "phase" "Angriff"
+node 15 nexus.movable 280 520
+value 15 "allowed" 0
+node 16 enemy.place_village 520 520
+node 17 variable.get 40 660 "Runde"
+node 18 enemy.start_wave 1960 520
+value 18 "template" "Waldwesen"
+node 19 player.all_to_beds 2200 520
+flow 14 "out" 15
+flow 15 "out" 16
+data 17 "value" 16 "index"
+flow 16 "out" 18
+flow 18 "out" 19
+# strength = 1.15 to the power of (round - 1) times difficulty
+node 21 math.sub 280 680
+value 21 "b" 1
+data 17 "value" 21 "a"
+node 22 math.pow 520 680
+value 22 "a" 1.15
+data 21 "result" 22 "b"
+node 23 match.setting_difficulty 520 800
+node 24 math.mul 760 720
+data 22 "result" 24 "a"
+data 23 "factor" 24 "b"
+# count = (2 + 1.5 per round) times difficulty times (1 + 0.5 per further player), 1..120
+node 25 math.mul 520 920
+value 25 "b" 1.5
+data 21 "result" 25 "a"
+node 26 math.add 760 920
+value 26 "b" 2
+data 25 "result" 26 "a"
+node 27 math.mul 1000 920
+data 26 "result" 27 "a"
+data 23 "factor" 27 "b"
+node 28 player.count 280 1040
+node 29 math.sub 520 1040
+value 29 "b" 1
+data 28 "count" 29 "a"
+node 30 math.max 760 1040
+data 29 "result" 30 "a"
+node 31 math.mul 1000 1040
+value 31 "b" 0.5
+data 30 "result" 31 "a"
+node 32 math.add 1240 1040
+value 32 "b" 1
+data 31 "result" 32 "a"
+node 33 math.mul 1240 920
+data 27 "result" 33 "a"
+data 32 "result" 33 "b"
+node 34 math.round 1480 920
+data 33 "result" 34 "number"
+node 35 math.clamp 1720 900
+value 35 "from" 1
+value 35 "to" 120
+data 34 "result" 35 "number"
+data 35 "result" 18 "count"
+# health, damage and speed: values of the template times strength
+node 36 template.property 1000 660
+value 36 "template" "Waldwesen"
+node 37 math.mul 1240 660
+data 36 "value" 37 "a"
+data 24 "result" 37 "b"
+node 38 math.round 1480 660
+data 37 "result" 38 "number"
+data 38 "result" 18 "health"
+node 39 template.property 1000 1160
+value 39 "template" "Waldwesen"
+value 39 "property" "Schaden"
+node 40 math.mul 1240 1160
+data 39 "value" 40 "a"
+data 24 "result" 40 "b"
+node 41 math.round 1480 1160
+data 40 "result" 41 "number"
+data 41 "result" 18 "damage"
+node 42 template.property 1000 1280
+value 42 "template" "Waldwesen"
+value 42 "property" "Schaden am Nexus"
+node 43 math.mul 1240 1280
+data 42 "value" 43 "a"
+data 24 "result" 43 "b"
+node 44 math.round 1480 1280
+data 43 "result" 44 "number"
+node 45 math.max 1720 1280
+value 45 "b" 1
+data 44 "result" 45 "a"
+data 45 "result" 18 "nexus_damage"
+node 46 template.property 1000 1400
+value 46 "template" "Waldwesen"
+value 46 "property" "Tempo"
+node 47 math.mul 1000 1520
+value 47 "b" 0.04
+data 21 "result" 47 "a"
+node 48 math.add 1240 1420
+data 46 "value" 48 "a"
+data 47 "result" 48 "b"
+node 49 math.min 1480 1420
+value 49 "b" 0.9
+data 48 "result" 49 "a"
+data 49 "result" 18 "speed"
+
+# --- Round over: all enemies defeated or time up ---
+node 50 event.phase_time_up 40 1680
+value 50 "phase" "Angriff"
+node 51 event.wave_defeated 40 1780
+node 52 flow.branch 320 1780
+node 53 match.phase 40 1880
+node 54 match.phase_is 180 1900
+value 54 "is" "Angriff"
+data 53 "phase" 54 "phase"
+data 54 "result" 52 "condition"
+node 55 enemy.remove_all 600 1680
+node 56 player.heal_all 840 1680
+node 57 match.log 1080 1680
+value 57 "text" "Runde {} überstanden"
+node 58 variable.get 840 1820 "Runde"
+node 59 flow.branch 1340 1680
+node 60 variable.get 840 1900 "Runden"
+node 61 compare.greater_equal 1080 1840
+node 62 match.log 1600 1640
+value 62 "text" "Alle {} Runden überstanden - die Partie ist gewonnen!"
+node 63 match.set_phase 1860 1640
+value 63 "phase" "Gewonnen"
+node 64 variable.change 1600 1800 "Runde"
+node 65 match.set_phase 1860 1800
+value 65 "phase" "Vorbereitung"
+node 66 match.setting_prepare 1600 1920
+flow 50 "out" 55
+flow 51 "out" 52
+flow 52 "true" 55
+flow 55 "out" 56
+flow 56 "out" 57
+data 58 "value" 57 "number"
+flow 57 "out" 59
+data 58 "value" 61 "a"
+data 60 "value" 61 "b"
+data 61 "result" 59 "condition"
+flow 59 "true" 62
+data 60 "value" 62 "number"
+flow 62 "out" 63
+flow 59 "false" 64
+flow 64 "out" 65
+data 66 "seconds" 65 "duration"
+
+# --- Reward: gold of the template, plus one per two rounds ---
+node 67 event.enemy_defeated 40 2100
+node 68 player.give 1040 2100
+node 69 template.property 320 2200
+value 69 "property" "Gold"
+node 70 variable.get 40 2320 "Runde"
+node 71 math.div 320 2320
+value 71 "b" 2
+node 72 math.floor 560 2320
+node 73 math.add 800 2220
+flow 67 "out" 68
+data 67 "player" 68 "player"
+data 67 "template" 69 "template"
+data 70 "value" 71 "a"
+data 71 "result" 72 "number"
+data 69 "value" 73 "a"
+data 72 "result" 73 "b"
+data 73 "result" 68 "count"
+
+# --- Defeat: the nexus falls ---
+node 74 event.nexus_destroyed 40 2500
+node 75 enemy.remove_all 320 2500
+node 76 match.log 560 2500
+value 76 "text" "Der Nexus ist gefallen - die Partie ist verloren (Runde {})"
+node 77 variable.get 320 2600 "Runde"
+node 78 match.set_phase 820 2500
+value 78 "phase" "Verloren"
+flow 74 "out" 75
+flow 75 "out" 76
+data 77 "value" 76 "number"
+flow 76 "out" 78

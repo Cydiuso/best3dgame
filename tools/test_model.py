@@ -1,5 +1,5 @@
-"""Schreibt ein kleines Testmodell als glTF Binary (.glb): Steingolem aus Quadern, Fußpunkt im Ursprung, Y oben,
-vorn = -z. Zwei Materialien (Stein, glühende Augen). Aufruf: python golem.py ZIEL.glb"""
+"""Writes a small test model as glTF binary (.glb): stone golem made of boxes, foot point at the origin, Y up,
+front = -z. Two materials (stone, glowing eyes). Usage: python tools/test_model.py TARGET.glb"""
 import json
 import struct
 import sys
@@ -7,7 +7,7 @@ import sys
 
 def box(lo, hi):
     (x0, y0, z0), (x1, y1, z1) = lo, hi
-    faces = [  # Normale, vier Ecken gegen den Uhrzeigersinn von außen gesehen
+    faces = [  # normal, four corners counterclockwise seen from outside
         ((1, 0, 0), [(x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1)]),
         ((-1, 0, 0), [(x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)]),
         ((0, 1, 0), [(x0, y1, z1), (x1, y1, z1), (x1, y1, z0), (x0, y1, z0)]),
@@ -35,14 +35,14 @@ def merge(boxes):
 
 
 stone = merge([
-    ((-0.28, 0.0, -0.18), (-0.06, 0.75, 0.18)),   # Beine
+    ((-0.28, 0.0, -0.18), (-0.06, 0.75, 0.18)),   # legs
     ((0.06, 0.0, -0.18), (0.28, 0.75, 0.18)),
-    ((-0.45, 0.7, -0.28), (0.45, 1.55, 0.28)),    # Rumpf
-    ((-0.75, 0.75, -0.16), (-0.47, 1.5, 0.16)),   # Arme
+    ((-0.45, 0.7, -0.28), (0.45, 1.55, 0.28)),    # torso
+    ((-0.75, 0.75, -0.16), (-0.47, 1.5, 0.16)),   # arms
     ((0.47, 0.75, -0.16), (0.75, 1.5, 0.16)),
-    ((-0.82, 0.45, -0.22), (-0.42, 0.8, 0.2)),    # Fäuste
+    ((-0.82, 0.45, -0.22), (-0.42, 0.8, 0.2)),    # fists
     ((0.42, 0.45, -0.22), (0.82, 0.8, 0.2)),
-    ((-0.22, 1.55, -0.24), (0.22, 1.95, 0.18)),   # Kopf
+    ((-0.22, 1.55, -0.24), (0.22, 1.95, 0.18)),   # head
 ])
 eyes = merge([
     ((-0.16, 1.74, -0.26), (-0.05, 1.82, -0.23)),
@@ -78,14 +78,14 @@ while len(binary) % 4:
     binary.append(0)
 
 document = {
-    "asset": {"version": "2.0", "generator": "best3dgame Testmodell"},
+    "asset": {"version": "2.0", "generator": "best3dgame test model"},
     "scene": 0,
     "scenes": [{"nodes": [0]}],
     "nodes": [{"mesh": 0, "name": "Golem"}],
     "meshes": [{"name": "Golem", "primitives": primitives}],
     "materials": [
-        {"name": "Stein", "pbrMetallicRoughness": {"baseColorFactor": [0.32, 0.33, 0.36, 1], "roughnessFactor": 0.9, "metallicFactor": 0}},
-        {"name": "Augen", "pbrMetallicRoughness": {"baseColorFactor": [1.0, 0.45, 0.1, 1], "roughnessFactor": 0.4, "metallicFactor": 0}},
+        {"name": "Stone", "pbrMetallicRoughness": {"baseColorFactor": [0.32, 0.33, 0.36, 1], "roughnessFactor": 0.9, "metallicFactor": 0}},
+        {"name": "Eyes", "pbrMetallicRoughness": {"baseColorFactor": [1.0, 0.45, 0.1, 1], "roughnessFactor": 0.4, "metallicFactor": 0}},
     ],
     "accessors": accessors,
     "bufferViews": views,
@@ -98,4 +98,4 @@ with open(sys.argv[1], "wb") as out:
     out.write(struct.pack("<4sII", b"glTF", 2, total))
     out.write(struct.pack("<I4s", len(text), b"JSON") + text)
     out.write(struct.pack("<I4s", len(binary), b"BIN\0") + bytes(binary))
-print("geschrieben:", sys.argv[1], total, "Bytes")
+print("written:", sys.argv[1], total, "bytes")

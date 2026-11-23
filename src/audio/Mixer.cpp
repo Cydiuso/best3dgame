@@ -5,9 +5,9 @@
 
 namespace {
 
-constexpr float kSmoothing = 0.004f;  // Anteil pro Sample, mit dem Lautstärken nachgeführt werden (~5 ms)
+constexpr float kSmoothing = 0.004f;  // fraction per sample by which gains are followed (~5 ms)
 
-// Weiche Begrenzung: leise Pegel bleiben fast unverändert, laute laufen sanft gegen ±1 statt hart abgeschnitten
+// Soft limiter: quiet levels stay almost unchanged, loud ones run smoothly towards ±1 instead of being clipped hard
 float softClip(float x) {
     x = std::clamp(x, -3.0f, 3.0f);
     return x * (27.0f + x * x) / (27.0f + 9.0f * x * x);
@@ -65,7 +65,7 @@ void Mixer::apply(const Command& c) {
     };
     switch (c.type) {
     case CommandType::Play: {
-        // Freie Stimme, sonst die am weitesten fortgeschrittene nicht-endlose verdrängen (klingt meist schon aus)
+        // A free voice, otherwise evict the most advanced non-looping one (it has usually almost faded out)
         Voice* slot = nullptr;
         for (Voice& v : voices_)
             if (v.id == 0) {
@@ -83,7 +83,7 @@ void Mixer::apply(const Command& c) {
                 }
             }
         }
-        if (!slot) return; // alles Endlosklänge – kommt praktisch nicht vor
+        if (!slot) return; // all loops – practically never happens
         *slot = Voice{.id = c.voice, .sound = c.sound, .params = c.params};
         break;
     }
@@ -109,7 +109,7 @@ void Mixer::apply(const Command& c) {
 void Mixer::targetGains(const Voice& v, float& left, float& right, float& lowpass) const {
     const float gain = v.params.gain * master_;
     if (!v.params.positional) {
-        left = right = gain * 0.7071f; // mittig, gleiche Leistung wie ein ganz zur Seite geschwenkter Klang
+        left = right = gain * 0.7071f; // centered, same power as a sound panned fully to one side
         lowpass = 1.0f;
         return;
     }
@@ -117,22 +117,22 @@ void Mixer::targetGains(const Voice& v, float& left, float& right, float& lowpas
     const float distance = length(d);
     const float minD = v.params.minDistance, maxD = v.params.maxDistance;
     float attenuation = minD / std::max(minD, distance);
-    attenuation *= 1.0f - std::clamp((distance - 0.6f * maxD) / (0.4f * maxD), 0.0f, 1.0f); // weich auf 0
-    // Richtung: rechts = (cos yaw, 0, sin yaw) wie in fpsView. Ganz nah verschwimmt die Richtung.
+    attenuation *= 1.0f - std::clamp((distance - 0.6f * maxD) / (0.4f * maxD), 0.0f, 1.0f); // smoothly to 0
+    // Direction: right = (cos yaw, 0, sin yaw) as in fpsView. Very close by, the direction blurs.
     const float horizontal = std::sqrt(d.x * d.x + d.z * d.z);
     float pan = horizontal > 1e-3f ? (d.x * std::cos(listenerYaw_) + d.z * std::sin(listenerYaw_)) / horizontal : 0;
-    pan *= 0.85f * std::clamp(distance / minD, 0.0f, 1.0f); // nie ganz einseitig: klingt natürlicher
-    const float angle = (pan + 1.0f) * 0.25f * kPi;     // gleiche Leistung beim Schwenken
+    pan *= 0.85f * std::clamp(distance / minD, 0.0f, 1.0f); // never fully one-sided: sounds more natural
+    const float angle = (pan + 1.0f) * 0.25f * kPi;     // constant power when panning
     left = gain * attenuation * std::cos(angle);
     right = gain * attenuation * std::sin(angle);
-    // Luft dämpft hohe Töne: fern dumpfer (Anteil des neuen Samples im einpoligen Tiefpass)
+    // Air damps high frequencies: duller in the distance (share of the new sample in the one-pole low-pass)
     lowpass = 1.0f - 0.8f * std::clamp(distance / maxD, 0.0f, 1.0f);
 }
 
 void Mixer::render(float* out, int frames) {
     {
         std::lock_guard lock(mutex_);
-        taken_.swap(pending_); // beide behalten ihre Kapazität
+        taken_.swap(pending_); // both keep their capacity
     }
     for (const Command& c : taken_) apply(c);
     taken_.clear();
@@ -158,7 +158,7 @@ void Mixer::render(float* out, int frames) {
                 v.cursor -= length - 1;
             }
             if (v.stopping) {
-                targetL = targetR = 0; // weich ausblenden (kSmoothing), dann freigeben
+                targetL = targetR = 0; // fade out smoothly (kSmoothing), then release
                 if (v.gainL + v.gainR < 1e-4f) {
                     v.id = 0;
                     break;

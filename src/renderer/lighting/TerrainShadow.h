@@ -7,50 +7,50 @@
 
 class VulkanContext;
 
-// Gelände-Schattenkarte: Schatten der Berge und Hügel, die Shadow Maps (~500 m) und die Raytracing-Szene (nur das Tal)
-// nicht erfassen. Ohne sie läge ein Tal morgens in voller Sonne, obwohl die Sonne hinter dem Grat steht – und die Luft
-// davor leuchtete bei den Lichtstrahlen auf.
+// Terrain shadow map: shadows of the mountains and hills that the shadow maps (~500 m) and the ray-tracing scene (only
+// the valley) do not capture. Without it a valley would lie in full sun in the morning although the sun is behind the
+// ridge – and the air in front of it would light up with the light shafts.
 //
-// Ein Bild kSize x kSize (RG16F) über ±kHalfExtent um die Kamera: je Pixel die Höhe, ab der die Sonne über die Berge
-// kommt, und die Entfernung des verdeckenden Bergs (shaders/terrainshadow.frag, liest das Gelände aus Set 2 des
-// TerrainRenderer). Gelesen wird es über terrainShade() in common.glsl (Set 0, Binding 2), eingerechnet in
-// sunVisibility() – gilt damit für Gelände, Bäume, Figuren, Wasser und Lichtstrahlen.
+// One image kSize x kSize (RG16F) over ±kHalfExtent around the camera: per pixel the height from which the sun comes
+// over the mountains, and the distance of the occluding mountain (shaders/terrainshadow.frag, reads the terrain from
+// set 2 of the TerrainRenderer). It is read via terrainShade() in common.glsl (set 0, binding 2), included in
+// sunVisibility() – so it applies to terrain, trees, figures, water and light shafts.
 //
-// Neu gerechnet wird, wenn die Sonne um mehr als kRebuildAngle gewandert ist, die Kamera weit vom Mittelpunkt
-// weggelaufen ist oder ein neues Gelände geladen wurde – in kStrips Streifen über ebenso viele Frames (keine Spitzen) in
-// ein zweites Bild; erst wenn es fertig ist, wird getauscht.
-// Leistung: eine volle Karte sind kSize² Pixel x 96 Höhenabfragen; je Frame ein Streifen davon, nur während einer
-// Neuberechnung (bei Tag etwa alle 1-2 s für kStrips Frames). Speicher: 2 x 4 MB.
+// It is recomputed when the sun has moved by more than kRebuildAngle, the camera has moved far from the center or a new
+// terrain was loaded – in kStrips strips over as many frames (no spikes) into a second image; only when it is finished
+// are they swapped.
+// Performance: a full map is kSize² pixels x 96 height lookups; one strip of it per frame, only during a recomputation
+// (during the day about every 1-2 s for kStrips frames). Memory: 2 x 4 MB.
 class TerrainShadow {
 public:
     static constexpr uint32_t kSize = 1024;
-    static constexpr float    kHalfExtent = 4096.0f;            // m um den Mittelpunkt (8 m je Pixel)
-    static constexpr uint32_t kStrips = 16;                     // Streifen je Neuberechnung
-    static constexpr float    kRebuildAngle = 0.0035f;          // Bogenmaß (0,2°)
-    static constexpr float    kRecenterDistance = 1200.0f;      // m: so weit darf die Kamera vom Mittelpunkt weg
-    static constexpr float    kCenterSnap = 256.0f;             // m: Mittelpunkt auf dieses Raster
+    static constexpr float    kHalfExtent = 4096.0f;            // m around the center (8 m per pixel)
+    static constexpr uint32_t kStrips = 16;                     // strips per recomputation
+    static constexpr float    kRebuildAngle = 0.0035f;          // radians (0.2°)
+    static constexpr float    kRecenterDistance = 1200.0f;      // m: the camera may move this far from the center
+    static constexpr float    kCenterSnap = 256.0f;             // m: center onto this grid
 
-    // terrainSetLayout: Set 2 des TerrainRenderer (Höhengitter); emptySetLayout: Platzhalter für Set 0 und 1
+    // terrainSetLayout: set 2 of the TerrainRenderer (height grids); emptySetLayout: placeholder for sets 0 and 1
     void init(const VulkanContext& ctx, VkDescriptorSetLayout terrainSetLayout, VkDescriptorSetLayout emptySetLayout);
     void destroy(VkDevice device);
 
-    // Nach dem Laden eines Geländes: Karte ungültig, neu rechnen. maxHeight = höchster Gipfel (m)
+    // After loading a terrain: map invalid, recompute. maxHeight = highest peak (m)
     void invalidate(float maxHeight);
 
-    // Je Frame vor dem Zeichnen (außerhalb eines Renderdurchgangs): startet bei Bedarf eine Neuberechnung und zeichnet
-    // den nächsten Streifen. light = Richtung zur Lichtquelle (Sonne oder Mond), terrainSet = Set des TerrainRenderer.
+    // Per frame before drawing (outside a render pass): starts a recomputation if needed and draws the next strip.
+    // light = direction to the light source (sun or moon), terrainSet = set of the TerrainRenderer.
     void update(VkCommandBuffer cmd, VkDescriptorSet terrainSet, const Vec3& camera, const Vec3& light);
 
-    // Fertige Karte zum Lesen (Layout SHADER_READ_ONLY_OPTIMAL) und ihre Lage für FrameLight.terrainShadow
+    // Finished map for reading (layout SHADER_READ_ONLY_OPTIMAL) and its position for FrameLight.terrainShadow
     VkImageView view() const { return images_[front_].view(); }
     VkSampler   sampler() const { return sampler_; }
-    // xy = Ecke (m), z = 1 / Kantenlänge (1/m), w = 1: gültig
+    // xy = corner (m), z = 1 / edge length (1/m), w = 1: valid
     void        area(float out[4]) const;
 
 private:
     struct Map {
-        float originX = 0, originZ = 0; // Ecke mit kleinstem x/z (m)
-        Vec3  light{0, 1, 0};           // Lichtrichtung, für die sie gilt
+        float originX = 0, originZ = 0; // corner with the smallest x/z (m)
+        Vec3  light{0, 1, 0};           // light direction it applies to
         bool  valid = false;
     };
 
@@ -59,8 +59,8 @@ private:
     VkPipeline       pipeline_ = VK_NULL_HANDLE;
     AttachmentImage  images_[2];
     Map              maps_[2];
-    int              front_ = 0;          // diese wird gelesen, die andere ggf. gerechnet
-    int              nextStrip_ = -1;     // -1 = keine Neuberechnung im Gang
+    int              front_ = 0;          // this one is read, the other one possibly computed
+    int              nextStrip_ = -1;     // -1 = no recomputation in progress
     float            maxHeight_ = 0;
-    bool             dirty_ = true;       // neues Gelände: unbedingt neu rechnen
+    bool             dirty_ = true;       // new terrain: definitely recompute
 };

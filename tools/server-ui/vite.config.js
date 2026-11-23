@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-// "npm run dev": Oberfläche mit Hot Reload auf Port 8191, die API kommt vom Backend (node server.mjs, Port 8190)
+// "npm run dev": interface with hot reload on port 8191, the API comes from the backend (node server.mjs, port 8190)
 export default defineConfig({
     plugins: [react()],
     server: {

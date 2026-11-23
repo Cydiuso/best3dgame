@@ -42,9 +42,9 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
     const bool hasFragment = !desc.fragmentSpirv.empty();
     VkShaderModule frag = hasFragment ? createShaderModule(device, desc.fragmentSpirv) : VK_NULL_HANDLE;
 
-    // Spezialisierungskonstanten (Shader, die eine nicht deklarieren, ignorieren sie):
-    // 0 = Alpha-to-Coverage aktiv (nur Fragment-Shader), 1 = einfache Schattierung (TargetFormat::simpleShading),
-    // 2 = Variante des Fragment-Shaders (GraphicsPipelineDesc::shaderVariant; VkBool32 und int32_t sind gleich groß)
+    // Specialization constants (shaders that do not declare one ignore them):
+    // 0 = alpha-to-coverage active (fragment shader only), 1 = simple shading (TargetFormat::simpleShading), 2 =
+    // variant of the fragment shader (GraphicsPipelineDesc::shaderVariant; VkBool32 and int32_t have the same size)
     static_assert(sizeof(VkBool32) == sizeof(int32_t));
     const VkBool32 specValues[3] = {desc.alphaToCoverage && desc.target.samples != VK_SAMPLE_COUNT_1_BIT,
                                     desc.target.simpleShading, (VkBool32)desc.shaderVariant};
@@ -60,7 +60,7 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
         .pData = specValues,
     };
     const VkSpecializationInfo vertexSpec{
-        .mapEntryCount = 2, // 1 und 2
+        .mapEntryCount = 2, // 1 and 2
         .pMapEntries = &specEntries[1],
         .dataSize = sizeof specValues,
         .pData = specValues,
@@ -115,8 +115,8 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
         .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
         .depthTestEnable = desc.depthTest ? VK_TRUE : VK_FALSE,
         .depthWriteEnable = desc.depthWrite ? VK_TRUE : VK_FALSE,
-        // Kamera-Bilder: umgekehrte Tiefe (perspectiveVk, 1 = nah), also gewinnt der größere Wert. Reine
-        // Tiefen-Ziele sind die Shadow Maps mit normaler Orthoprojektion (0 = zur Sonne hin): dort der kleinere.
+        // Camera images: reversed depth (perspectiveVk, 1 = near), so the larger value wins. Pure depth targets are the
+        // shadow maps with a normal orthographic projection (0 = towards the sun): the smaller one there.
         .depthCompareOp = desc.depthEqual                            ? VK_COMPARE_OP_EQUAL
                           : desc.target.color == VK_FORMAT_UNDEFINED ? VK_COMPARE_OP_LESS_OR_EQUAL
                                                                      : VK_COMPARE_OP_GREATER_OR_EQUAL,
@@ -160,7 +160,7 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
         .depthAttachmentFormat = desc.target.depth,
     };
 
-    // Schattierungsrate 2x2 fest für diese Pipeline (keine Mischung mit Raten je Dreieck oder Bildbereich)
+    // Shading rate 2x2 fixed for this pipeline (no combination with rates per triangle or image area)
     const VkPipelineFragmentShadingRateStateCreateInfoKHR shadingRate{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_FRAGMENT_SHADING_RATE_STATE_CREATE_INFO_KHR,
         .pNext = &rendering,

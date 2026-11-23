@@ -2,10 +2,10 @@
 #extension GL_GOOGLE_include_directive : require
 #include "post.glsl"
 
-// Bloom, Vergrößern (PostProcess): die kleinere Stufe mit einem 3x3-Zeltfilter weich vergrößern und auf die größere
-// addieren (Mischung vormultipliziert, Alpha 0). So sammelt die größte Stufe den Schein aller Stufen: nah scharf,
-// weit sehr weich.
-// post.a.xy = Größe eines Texels der Quelle (der kleineren Stufe, UV), post.a.z = Gewicht der Quelle
+// Bloom, upsampling (PostProcess): enlarge the smaller level smoothly with a 3x3 tent filter and add it onto the larger
+// one (premultiplied blending, alpha 0). This way the largest level collects the glow of all levels: sharp near, very
+// soft far.
+// post.a.xy = size of a texel of the source (the smaller level, UV), post.a.z = weight of the source
 layout(location = 0) in vec2 vUV;
 layout(location = 0) out vec4 outColor;
 layout(set = 0, binding = 0) uniform sampler2D uSource;

@@ -9,49 +9,48 @@
 #include "rules/Race.h"
 #include "math/Math.h"
 
-// Verhalten der computergesteuerten Gegner (NPC) – gemeinsam für Server und lokales Spiel.
+// Behavior of the computer-controlled enemies (NPC) – shared by server and local game.
 //
-// Ein NPC ist eine Spielfigur wie jede andere: er bewegt sich mit simulatePlayer() (also mit denselben Regeln
-// für Tempo, Ausdauer und Kollision) und greift mit denselben Kampfregeln an (Combat.h). Diese Datei entscheidet
-// nur, welche Tasten er in einem Simulationsschritt "drückt" und wen er angreifen will. Wer die Autorität hat
-// (Server bzw. lokales Spiel), ruft thinkNpc() einmal pro Tick auf und führt das Ergebnis aus.
+// An NPC is a player figure like any other: it moves with simulatePlayer() (so with the same rules for speed, stamina
+// and collision) and attacks with the same combat rules (Combat.h). This file only decides which keys it "presses" in a
+// simulation step and whom it wants to attack. Whoever has the authority (server or local game) calls thinkNpc() once
+// per tick and executes the result.
 //
-// Das Verhalten ist bewusst einfach: auf den nächsten Gegner zulaufen (weit weg: sprinten), in Reichweite
-// zuschlagen. Ohne Gegner geht er zurück in sein Lager. Hängt er an einem Baumstamm fest, weicht er eine Weile
-// seitlich aus.
+// The behavior is deliberately simple: run towards the nearest enemy (far away: sprint), strike within reach. Without
+// an enemy it goes back to its camp. If it gets stuck at a tree trunk, it evades sideways for a while.
 
 struct NpcTarget {
-    uint8_t id;   // Spieler-ID
+    uint8_t id;   // player ID
     Vec3    feet;
 };
 
-// Gedächtnis eines NPC zwischen den Ticks
+// Memory of an NPC between the ticks
 struct NpcBrain {
     Vec3     lastFeet;
-    float    stuckSeconds = 0; // so lange kommt er nicht voran, obwohl er laufen will
-    float    detourSeconds = 0; // > 0: weicht gerade seitlich aus
-    float    detourSide = 1;    // +1 rechts, -1 links herum
-    float    swingCooldown = 0; // s bis zum nächsten Hieb (wie bei Spielern: ein Hieb pro Animation)
+    float    stuckSeconds = 0; // this long it has not made progress although it wants to walk
+    float    detourSeconds = 0; // > 0: currently evading sideways
+    float    detourSide = 1;    // +1 to the right, -1 to the left
+    float    swingCooldown = 0; // s until the next blow (as with players: one blow per animation)
     uint32_t sequence = 0;
 };
 
 struct NpcAction {
     PlayerCommand command;
-    int           attackTarget = -1; // Spieler-ID, die er in diesem Tick angreifen will (-1 = keine)
+    int           attackTarget = -1; // player ID it wants to attack in this tick (-1 = none)
 };
 
-// Der NPC gehört zur Fraktion nach der des Spielers, ist also immer ein Gegner
+// The NPC belongs to the faction after the player's, so it is always an enemy
 Faction     npcFactionAgainst(Faction player);
-// Rasse passend zur Fraktion, damit man die Gegner auch am Aussehen auseinanderhält
+// Race matching the faction, so the enemies can be told apart by their look too
 Race        npcRace(Faction faction);
-std::string npcName(Faction faction); // z. B. "Glutklan-Krieger" (passt in kMaxNameBytes)
+std::string npcName(Faction faction); // e.g. "Glutklan-Krieger" (fits into kMaxNameBytes)
 
-// Verteidigung: einfach auf target zugehen (der Weg kommt aus dem Flussfeld, rules/Pathing.h) – mit derselben
-// Drehgeschwindigkeit und demselben Ausweichen wie thinkNpc. stuckFor: so lange (s) kam er schon nicht voran
+// Defense: simply walk towards target (the way comes from the flow field, rules/Pathing.h) – with the same turn speed
+// and the same evasion as thinkNpc. stuckFor: this long (s) it has already made no progress
 NpcAction steerNpc(NpcBrain& brain, const PlayerState& self, const Vec3& target, float& stuckFor);
 
-// Ein Tick (kTickDt). home = Lager seiner Fraktion. enemies: nur angreifbare Gegner (am Leben, nicht geschützt).
-// swingSeconds = Dauer eines Hiebs mit seiner Ausrüstung (swingSeconds() in Combat.h).
-// paused: Debug-Schalter "NPC anhalten" – er bleibt stehen und greift nicht an.
+// One tick (kTickDt). home = camp of its faction. enemies: only attackable enemies (alive, not protected). swingSeconds
+// = duration of a blow with its equipment (swingSeconds() in Combat.h).
+// paused: debug switch "stop NPCs" – it stands still and does not attack.
 NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, std::span<const NpcTarget> enemies,
                    float swingSeconds, bool paused);

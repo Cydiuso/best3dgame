@@ -7,11 +7,11 @@
 
 class Terrain;
 
-// Bauteile der Verteidigung (rules/Building.h) als Modelle für character.frag: Holzboden aus Bohlen, Holzwand aus
-// senkrechten Stämmen mit Querbalken, Steinwand aus versetzten Quadern, Tür im Rahmen, Palisade aus angespitzten
-// Pfählen, Werkbank. Wände reichen auf schrägem Boden bis zum tiefsten Punkt hinunter. Beschädigte Teile werden dunkler.
+// Building pieces of the defense (rules/Building.h) as models for character.frag: wooden floor made of planks, wooden
+// wall of vertical logs with crossbeams, stone wall of offset blocks, door in a frame, palisade of pointed stakes,
+// workbench. Walls reach down to the lowest point on sloped ground. Damaged pieces get darker.
 void appendPiece(MeshData& mesh, const Piece& piece, const Terrain& terrain);
-// Alle Bauteile in ein Mesh (fest hochgeladen, neu bei jeder Änderung)
+// All building pieces into one mesh (uploaded once, rebuilt on every change)
 MeshData buildPiecesMesh(std::span<const Piece> pieces, const Terrain& terrain);
-// Vorschau beim Bauen: dasselbe Modell, leuchtend grün (geht) bzw. rot (geht nicht)
+// Preview while building: the same model, glowing green (works) or red (does not work)
 void appendPieceGhost(MeshData& mesh, const Piece& piece, const Terrain& terrain, bool ok);

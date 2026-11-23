@@ -35,27 +35,27 @@ void popLastCodepoint(std::string& text) {
     while (!text.empty()) {
         unsigned char c = (unsigned char)text.back();
         text.pop_back();
-        if ((c >> 6) != 0x2) break; // kein Folgebyte -> Zeichenanfang entfernt
+        if ((c >> 6) != 0x2) break; // no continuation byte -> remove the start of the character
     }
 }
 
 namespace {
-// Pixelgenaue Zeilenhöhe der gerasterten Schrift zu einem Maßstab
-// Pixelgenaue Zeilenhöhe der gerasterten Schrift zu einem Maßstab. Große Schrift auf gerade Pixel gerundet:
-// der Unterschied ist nicht zu sehen, spart aber Größen im Atlas
+// Pixel-exact line height of the rasterized font for a scale
+// Pixel-exact line height of the rasterized font for a scale. Large fonts rounded to even pixels: the difference cannot
+// be seen, but it saves sizes in the atlas
 int pixelLineHeight(float scale) {
     const int px = (int)std::lround(Overlay::kLineHeight * scale);
     return px > 24 ? px & ~1 : px;
 }
 
-// Latin-1-Zeichen, das für einen Codepoint gezeichnet wird
+// Latin-1 character that is drawn for a code point
 uint32_t latin1Glyph(char32_t cp) {
-    // typografische Zeichen außerhalb von Latin-1 auf ähnliche abbilden
+    // map typographic characters outside Latin-1 onto similar ones
     switch (cp) {
-    case 0x2013: case 0x2014: case 0x2212: cp = U'-'; break;  // Striche
-    case 0x2018: case 0x2019: case 0x201A: cp = 0x27; break;  // einfache Anführungszeichen
-    case 0x201C: case 0x201D: case 0x201E: cp = U'"'; break;  // doppelte Anführungszeichen
-    case 0x2022: cp = 0xB7; break;                            // Aufzählungspunkt
+    case 0x2013: case 0x2014: case 0x2212: cp = U'-'; break;  // dashes
+    case 0x2018: case 0x2019: case 0x201A: cp = 0x27; break;  // single quotes
+    case 0x201C: case 0x201D: case 0x201E: cp = U'"'; break;  // double quotes
+    case 0x2022: cp = 0xB7; break;                            // bullet
     default: break;
     }
     return (cp >= 0x20 && cp < 0x7F) || (cp >= 0xA0 && cp <= 0xFF) ? (uint32_t)cp : (uint32_t)'?';
@@ -84,7 +84,7 @@ void Overlay::gradientH(float x, float y, float w, float h, uint32_t leftRgba, u
         for (int shift = 0; shift < 32; shift += 8)
             c |= (uint32_t)std::lround(channel(leftRgba, shift) + (channel(rightRgba, shift) - channel(leftRgba, shift)) * t)
                  << shift;
-        // Streifen auf ganze Pixel legen, damit keine Lücken flimmern
+        // Put the strips on whole pixels so no gaps flicker
         const float x0 = std::round(x + stripW * (float)i), x1 = std::round(x + stripW * (float)(i + 1));
         rect(x0, y, x1 - x0, h, c);
     }
@@ -101,7 +101,7 @@ float Overlay::textWidth(std::string_view utf8, float scale, FontStyle style) {
 float Overlay::text(float x, float y, std::string_view utf8, uint32_t rgba, float scale, bool shadow, FontStyle style) {
     FontAtlas& atlas = uiFont();
     FontSize& font = atlas.get(style, pixelLineHeight(scale));
-    // auf ganze Pixel, damit die Zeichen 1:1 aus dem Atlas kommen und scharf bleiben
+    // on whole pixels so the characters come 1:1 from the atlas and stay sharp
     x = std::round(x);
     y = std::round(y);
     const uint32_t alpha = rgba & 0xFF;

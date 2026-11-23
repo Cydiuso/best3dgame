@@ -18,74 +18,74 @@
 #include "rules/Race.h"
 #include "math/Math.h"
 
-// Gespeicherter Stand eines Spielers in einer Welt
+// Saved state of a player in a world
 struct PlayerRecord {
-    std::string name;            // zuletzt benutzter Name (nur zur Information)
-    Race        race = Race::Human; // beim ersten Betreten gewählt, danach fest
-    std::optional<Faction> faction;  // zuletzt gespielte Fraktion (ältere Spielstände: keine)
+    std::string name;            // last used name (for information only)
+    Race        race = Race::Human; // chosen on the first visit, fixed afterwards
+    std::optional<Faction> faction;  // last played faction (older save states: none)
     bool        hasPosition = false;
     Vec3        feet;
     float       yaw = 0;
     Inventory   inventory;
-    double      playSeconds = 0; // gesamte Spielzeit in dieser Welt
-    std::string firstSeen, lastSeen; // Ortszeit "JJJJ-MM-TT hh:mm:ss"
+    double      playSeconds = 0; // total play time in this world
+    std::string firstSeen, lastSeen; // local time "YYYY-MM-DD hh:mm:ss"
 };
 
-// Stand einer Verteidigungspartie (defense.txt). Ein laufender Angriff wird nicht gespeichert: nach dem Laden beginnt
-// die Vorbereitung derselben Runde von vorn
+// State of a defense match (defense.txt). A running attack is not saved: after loading, the preparation of the same
+// round starts over
 struct DefenseRecord {
-    bool         exists = false;              // defense.txt gab es (sonst: neue Partie)
-    DefensePhase phase = DefensePhase::Setup; // Art der Phase: Setup, Prepare, Won oder Lost
-    // Phase des Projekts mit Namen und ihre ganze Dauer (< 0 ohne Zeitlimit); leer bzw. kSecondsUnknown bei
-    // Spielständen von früher (dann zählt phase)
+    bool         exists = false;              // defense.txt existed (otherwise: new match)
+    DefensePhase phase = DefensePhase::Setup; // kind of the phase: Setup, Prepare, Won or Lost
+    // Phase of the project with its name and its whole duration (< 0 without time limit); empty or kSecondsUnknown for
+    // save states from earlier (then phase counts)
     static constexpr float kSecondsUnknown = -2.0f;
     std::string  phaseName;
     float        phaseSeconds = kSecondsUnknown;
     int          round = 1;
-    int          rounds = 0;                  // Runden der Partie (Anzeige), 0 = nicht gespeichert
-    int          nexusAllowed = -1;           // Nexus darf versetzt werden (Logik): 0, 1, -1 = nicht gespeichert
-    // Gespeicherte Variablen der Logik (LogicVariable::saved)
+    int          rounds = 0;                  // rounds of the match (display), 0 = not saved
+    int          nexusAllowed = -1;           // the nexus may be moved (logic): 0, 1, -1 = not saved
+    // Saved variables of the logic (LogicVariable::saved)
     std::vector<std::pair<std::string, double>> variables;
     int          nexusHealth = kNexusHealth;
-    bool         hasNexus = false;  // Lage gespeichert (sonst Standard)
+    bool         hasNexus = false;  // position saved (otherwise default)
     float        nexusX = 0, nexusZ = 0;
-    bool         nexusMoved = false; // vor der ersten Runde schon einmal versetzt
+    bool         nexusMoved = false; // already moved once before the first round
     struct Bed {
-        std::string key; // Spielerschlüssel des Besitzers
+        std::string key; // player key of the owner
         float       x = 0, z = 0, yaw = 0;
     };
     std::vector<Bed> beds;
-    // Besiegte Wachen (Gegner, die die Karte aufstellt): Nummern ihrer Objekte in der Szene
+    // Defeated guards (enemies the map places): numbers of their objects in the scene
     std::vector<uint32_t> guardsDefeated;
 };
 
 struct WorldInfo {
     std::filesystem::path dir;
     uint32_t              seed = 0;
-    WorldSettings         settings;   // Berge, Wasser, Wald, Wetter, Tag/Nacht (world.txt, fehlt = Standard)
+    WorldSettings         settings;   // mountains, water, forest, weather, day/night (world.txt, missing = default)
     std::string           created;
-    std::string           project = "Verteidigung"; // Projekt mit dem Spielmodus (logic/Project.h, world.txt)
+    std::string           project = "Verteidigung"; // project with the game mode (logic/Project.h, world.txt)
     int                   players = 0;
-    std::string           lastPlayed; // jüngstes lastSeen aller Spieler (nur von list()), leer = nie gespielt
+    std::string           lastPlayed; // most recent lastSeen of all players (only from list()), empty = never played
 };
 
-// Weltnamen sind Ordnernamen: so kurz, dass "Spiel von <Name> · <Welt>" in den Servernamen (64 B) passt
+// World names are folder names: short enough that "Spiel von <Name> · <Welt>" fits into the server name (64 B)
 constexpr size_t kMaxWorldNameBytes = 24;
 
-// Eine gespeicherte Welt auf der Festplatte:
+// A saved world on disk:
 //
-//   <Weltordner>/world.txt               Seed, Welteinstellungen und Erstellungsdatum
-//   <Weltordner>/forest.txt              gefällte Bäume und wann sie nachwachsen
-//   <Weltordner>/sky.txt                 Tageszeit und Mondphase
-//   <Weltordner>/defense.txt             Verteidigung: Phase, Runde, Nexus, Betten
-//   <Weltordner>/resources.txt           Verteidigung: genommene Sammelstellen und wann sie nachwachsen
-//   <Weltordner>/buildings.txt           Verteidigung: Bauteile (Art, Feld, Richtung, Haltbarkeit)
-//   <Weltordner>/players/<Schlüssel>.txt ein Spieler (Name, Rasse, Fraktion, Position, Ausrüstung, Tasche,
-//                                        Spielzeit)
-//   <Weltordner>/server.lock             existiert, solange ein Server die Welt benutzt
+//   <world folder>/world.txt               seed, world settings and creation date
+//   <world folder>/forest.txt              felled trees and when they grow back
+//   <world folder>/sky.txt                 time of day and moon phase
+//   <world folder>/defense.txt             defense: phase, round, nexus, beds
+//   <world folder>/resources.txt           defense: taken gathering spots and when they grow back
+//   <world folder>/buildings.txt           defense: building pieces (kind, cell, direction, durability)
+//   <world folder>/players/<key>.txt       one player (name, race, faction, position, equipment, bag,
+//                                          play time)
+//   <world folder>/server.lock             exists while a server uses the world
 //
-// Alle Dateien sind einfacher Text (UTF-8, "schlüssel=wert"). Geschrieben wird erst in eine temporäre Datei,
-// die dann die alte ersetzt – ein Absturz mitten im Speichern hinterlässt also nie eine halbe Datei.
+// All files are plain text (UTF-8, "key=value"). Writing first goes into a temporary file that then replaces the old
+// one – so a crash in the middle of saving never leaves a half file.
 class WorldStore {
 public:
     WorldStore() = default;
@@ -93,12 +93,12 @@ public:
     WorldStore& operator=(const WorldStore&) = delete;
     ~WorldStore() { close(); }
 
-    // Öffnet die Welt im Ordner dir oder legt sie mit newSeed und newSettings an (bei einer vorhandenen Welt gelten
-    // deren gespeicherte). Gibt die Welt für andere Server frei, sobald dieses Objekt zerstört wird. false +
-    // Fehlertext, wenn das nicht geht.
+    // Opens the world in the folder dir or creates it with newSeed and newSettings (for an existing world its saved
+    // ones apply). Releases the world for other servers as soon as this object is destroyed. false + error text if that
+    // does not work.
     bool open(const std::filesystem::path& dir, uint32_t newSeed, const WorldSettings& newSettings,
               std::string& error, const std::string& newProject = {});
-    // Gibt die Welt frei (löscht server.lock)
+    // Releases the world (deletes server.lock)
     void close();
 
     bool                         isNew() const { return isNew_; }
@@ -108,34 +108,34 @@ public:
     const WorldInfo&             info() const { return info_; }
     const std::filesystem::path& dir() const { return info_.dir; }
 
-    // nullopt, wenn der Spieler hier noch nie war. Kaputte Dateien werden beiseitegelegt (*.defekt).
+    // nullopt if the player has never been here. Broken files are put aside (*.defekt).
     std::optional<PlayerRecord> loadPlayer(const std::string& key);
     bool                        savePlayer(const std::string& key, const PlayerRecord& record, std::string& error);
     int                         playerCount() const;
 
-    // Gefällte Bäume. treeCount sichert ab, dass die Datei zur Welt passt (sonst wird sie ignoriert).
+    // Felled trees. treeCount makes sure the file fits the world (otherwise it is ignored).
     std::vector<Forest::FelledTree> loadForest(size_t treeCount) const;
     bool saveForest(const std::vector<Forest::FelledTree>& felled, size_t treeCount, std::string& error) const;
 
-    // Verteidigung: genommene Sammelstellen mit verbleibender Zeit (nodeCount wie beim Wald zur Kontrolle)
+    // Defense: taken gathering spots with the remaining time (nodeCount as a check like for the forest)
     std::vector<ResourceField::Taken> loadResources(size_t nodeCount) const;
     bool saveResources(const std::vector<ResourceField::Taken>& taken, size_t nodeCount, std::string& error) const;
 
-    // Verteidigung: Bauteile (IDs werden beim Laden neu vergeben)
+    // Defense: building pieces (IDs are assigned anew when loading)
     std::vector<Piece> loadBuildings() const;
     bool               saveBuildings(std::span<const Piece> pieces, std::string& error) const;
 
-    // Verteidigung: Stand der Partie (neue Welt: Vorbereitung der ersten Runde)
+    // Defense: state of the match (new world: preparation of the first round)
     DefenseRecord loadDefense() const;
     bool          saveDefense(const DefenseRecord& record, std::string& error) const;
 
-    // Tageszeit und Mondphase (neue Welt: Vormittag, Vollmond)
+    // Time of day and moon phase (new world: morning, full moon)
     WorldClock loadClock() const;
-    bool       hasClock() const; // false = neue Welt, die Uhr wurde noch nie gespeichert
+    bool       hasClock() const; // false = new world, the clock has never been saved
     bool       saveClock(const WorldClock& clock, std::string& error) const;
 
-    // Alle Welten in einem Ordner, nach Namen sortiert (für --list-worlds und die Weltauswahl beim Hosten).
-    // Liest dafür jede Spielerdatei (lastPlayed) – nur beim Öffnen eines Menüs aufrufen, nicht pro Frame.
+    // All worlds in a folder, sorted by name (for --list-worlds and the world selection when hosting).
+    // Reads every player file for that (lastPlayed) – only call when opening a menu, not per frame.
     static std::vector<WorldInfo> list(const std::filesystem::path& worldsDir);
 
 private:
@@ -143,17 +143,17 @@ private:
 
     WorldInfo info_;
     bool      isNew_ = false;
-    intptr_t  lock_ = -1; // HANDLE bzw. Dateideskriptor von server.lock
+    intptr_t  lock_ = -1; // HANDLE or file descriptor of server.lock
 };
 
-// Spielerschlüssel: 32 Hex-Ziffern (klein), vom Spiel einmal zufällig erzeugt
+// Player key: 32 hex digits (lowercase), generated randomly once by the game
 bool        isValidPlayerKey(const std::string& key);
 std::string localTimestamp();
 
-// Prüft einen neuen Weltnamen (wird zum Ordnernamen). Erlaubt ist, was unter Windows und Linux
-// gleichermaßen als Ordner geht. false + Fehlertext für die Oberfläche.
+// Checks a new world name (becomes the folder name). Allowed is what works as a folder on Windows and Linux alike.
+// false + error text for the UI.
 bool checkWorldName(std::string_view name, std::string& error);
 
-// UTF-8 <-> Pfad
+// UTF-8 <-> path
 std::filesystem::path pathFromUtf8(const std::string& utf8);
 std::string           pathToUtf8(const std::filesystem::path& path);

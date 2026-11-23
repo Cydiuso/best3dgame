@@ -1,48 +1,48 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #ifdef RAY_SHADOWS
-#extension GL_EXT_ray_query : require // Schattenstrahlen (shadow.glsl)
+#extension GL_EXT_ray_query : require // shadow rays (shadow.glsl)
 #endif
 #include "common.glsl"
 #include "shadow.glsl"
 
-// Vorhang eines Wasserfalls (Terrain::buildWaterfallMesh), gezeichnet nach dem Wasser (durchsichtig, ohne Tiefe zu
-// schreiben). Wie in vielen Spielen (RiME, "Season"): ein Muster, das mit dem Wasser nach unten zieht, darin Schaum mit
-// harter Kante – passt zum gemalten Stil. Das Muster läuft in "Flugzeit"-Koordinaten: oben fällt das Wasser langsam,
-// unten schnell, Schaumflocken werden so nach unten hin zu langen Strähnen gezogen wie im echten Fall.
+// Curtain of a waterfall (Terrain::buildWaterfallMesh), drawn after the water (transparent, without writing depth). As
+// in many games (RiME, "Season"): a pattern that moves down with the water, foam with a hard edge in it – fits the
+// painted style. The pattern runs in "flight time" coordinates: at the top the water falls slowly, at the bottom fast,
+// so foam flakes are pulled into long strands towards the bottom as in a real fall.
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
-layout(location = 2) in vec3 vColor; // r = gefallene Strecke (m), g = quer -1..1, b = Fallhöhe (m; zweite Schicht negativ)
+layout(location = 2) in vec3 vColor; // r = fallen distance (m), g = across -1..1, b = fall height (m; second layer negative)
 
 layout(location = 0) out vec4 outColor;
 
 void main() {
-    const float kGravity = 9.81, kStart = 1.0; // m/s², Tempo an der Kante (m/s)
+    const float kGravity = 9.81, kStart = 1.0; // m/s², speed at the edge (m/s)
     float t = scene.cameraPosTime.w;
     float drop = max(vColor.r, 0.0);
     float across = vColor.g;
     float height = abs(vColor.b);
     float layer = vColor.b < 0.0 ? 1.0 : 0.0;
 
-    // Flugzeit bis hierher (s): gleich weit auseinanderliegende Werte sind gleich alte Wasserteilchen
+    // Flight time up to here (s): equally spaced values are equally old water particles
     float flight = (sqrt(kStart * kStart + 2.0 * kGravity * drop) - kStart) / kGravity;
     float q = (flight - t * 0.55) * 3.2 + layer * 0.37;
     vec2 p = vec2(across * 5.0 + layer * 0.21, q);
     float blobs = latticeNoise(p) * 0.6 + latticeNoise(p * vec2(2.3, 2.1) + 11.0) * 0.4;
-    float streaks = latticeNoise(vec2(across * 13.0 + layer * 3.0, q * 0.35)); // lange Strähnen quer zum Fall
+    float streaks = latticeNoise(vec2(across * 13.0 + layer * 3.0, q * 0.35)); // long strands across the fall
     float foamNoise = blobs * 0.65 + streaks * 0.35;
 
-    // Unten (letzte 1,5 m) aufgewühlt und weißer; oben an der Kante dunkleres, glattes Wasser
+    // At the bottom (last 1.5 m) churned and whiter; at the top at the edge darker, smooth water
     float bottom = smoothstep(height - 1.5, height, drop);
     float foam = smoothstep(0.5 - 0.25 * bottom, 0.62 - 0.2 * bottom, foamNoise);
     foam = max(foam, smoothstep(0.4, 1.0, drop / max(height, 1.0)) * 0.35);
 
-    // Kanten ausgefranst, oben aus den Steinen heraus, unten unter dem Spiegel weg
+    // Edges frayed, coming out of the stones at the top, going away under the water level at the bottom
     float edge = 1.0 - smoothstep(0.6, 1.0, abs(across) + (blobs - 0.5) * 0.5);
     float lip = smoothstep(0.0, 0.3, drop);
     float below = 1.0 - smoothstep(height - 0.05, height + 0.25, drop);
 
-    // Licht: Schaum ist hell und matt, dünnes Wasser lässt auch von hinten Licht durch (daher nie ganz dunkel)
+    // Light: foam is light and matte, thin water also lets light through from behind (hence never fully dark)
     vec3 n = normalize(vNormal);
     vec3 toCamera = normalize(scene.cameraPosTime.xyz - vWorld);
     if (dot(n, toCamera) < 0.0) n = -n;

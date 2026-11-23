@@ -6,12 +6,12 @@
 #include <vector>
 
 namespace {
-// Scheiben exponentiell zwischen kNear und kFar: Scheibe s beginnt bei kNear * (kFar / kNear)^(s / kSlices)
+// Slices exponential between kNear and kFar: slice s begins at kNear * (kFar / kNear)^(s / kSlices)
 const float kSlicesPerLog = (float)LightClusters::kSlices / std::log(LightClusters::kFar / LightClusters::kNear);
 
 float sliceStart(int s) { return LightClusters::kNear * std::exp((float)s / kSlicesPerLog); }
 
-// Kachelnummer zu einer Bildschirmkoordinate -1..1 (geklemmt)
+// Tile number for a screen coordinate -1..1 (clamped)
 int tileOf(float ndc, int tiles) { return std::clamp((int)std::floor((ndc * 0.5f + 0.5f) * (float)tiles), 0, tiles - 1); }
 } // namespace
 
@@ -20,7 +20,7 @@ int LightClusters::sliceOf(float depth) const {
     return std::min((int)(std::log(depth / kNear) * kSlicesPerLog), kSlices - 1);
 }
 
-// Begrenzungsquader der Cluster im Ansichtsraum (ändern sich nur mit dem Sichtfeld)
+// Bounding boxes of the clusters in view space (only change with the field of view)
 void LightClusters::updateBoxes(float tanX, float tanY) {
     if (tanX == boxesTanX_ && tanY == boxesTanY_) return;
     boxesTanX_ = tanX;
@@ -29,7 +29,7 @@ void LightClusters::updateBoxes(float tanX, float tanY) {
         const float z0 = s == 0 ? 0.0f : sliceStart(s), z1 = sliceStart(s + 1);
         for (int ty = 0; ty < kTilesY; ++ty)
             for (int tx = 0; tx < kTilesX; ++tx) {
-                // Kachelränder als Bildschirmkoordinate -1..1; Punkt im Ansichtsraum = ndc * Tiefe * tan
+                // Tile edges as screen coordinates -1..1; point in view space = ndc * depth * tan
                 const float x0 = (float)tx / kTilesX * 2.0f - 1.0f, x1 = (float)(tx + 1) / kTilesX * 2.0f - 1.0f;
                 const float y0 = (float)ty / kTilesY * 2.0f - 1.0f, y1 = (float)(ty + 1) / kTilesY * 2.0f - 1.0f;
                 Box& b = boxes_[(size_t)((s * kTilesY + ty) * kTilesX + tx)];
@@ -45,7 +45,7 @@ size_t LightClusters::build(const Camera& camera, float aspect, std::span<const 
     const float tanY = std::tan(radians(camera.fovYDegrees) * 0.5f), tanX = tanY * aspect;
     updateBoxes(tanX, tanY);
 
-    // Zu viele Lichter: die nächsten zur Kamera behalten (Lichter in der Liste sind sonst in beliebiger Reihenfolge)
+    // Too many lights: keep the ones nearest to the camera (lights in the list are otherwise in arbitrary order)
     std::vector<const PointLight*> chosen;
     chosen.reserve(lights.size());
     for (const PointLight& l : lights) chosen.push_back(&l);
@@ -65,21 +65,21 @@ size_t LightClusters::build(const Camera& camera, float aspect, std::span<const 
         g[0] = l->position.x, g[1] = l->position.y, g[2] = l->position.z, g[3] = l->radius;
         g[4] = l->color.x, g[5] = l->color.y, g[6] = l->color.z, g[7] = (float)l->shadow;
 
-        // Lage im Ansichtsraum (Kamera blickt entlang -z; depth = Abstand vor der Kamera)
+        // Position in view space (the camera looks along -z; depth = distance in front of the camera)
         const Vec3 c = transformPoint(view, l->position);
         const float depth = -c.z, r = l->radius;
-        if (depth + r < 0.0f || depth - r > kFar) continue; // ganz hinter der Kamera oder zu weit weg
+        if (depth + r < 0.0f || depth - r > kFar) continue; // completely behind the camera or too far away
         const float zMin = std::max(depth - r, kNear * 0.5f), zMax = depth + r;
 
-        // Rechteck auf dem Bildschirm, das die Kugel sicher enthält: der äußerste Punkt ist je Seite der mit dem
-        // kleinsten Abstand (zMin), wenn er auf dieser Seite liegt, sonst der fernste
+        // Rectangle on the screen that surely contains the sphere: the outermost point per side is the one with the
+        // smallest distance (zMin) if it lies on this side, otherwise the farthest
         auto ndcRange = [&](float center, float tanHalf, int tiles, int& t0, int& t1) {
             const float hi = center + r, lo = center - r;
             const float ndcHi = hi / ((hi > 0 ? zMin : zMax) * tanHalf);
             const float ndcLo = lo / ((lo < 0 ? zMin : zMax) * tanHalf);
             t0 = tileOf(ndcLo, tiles);
             t1 = tileOf(ndcHi, tiles);
-            return ndcHi >= -1.0f && ndcLo <= 1.0f; // sonst ganz neben dem Bild
+            return ndcHi >= -1.0f && ndcLo <= 1.0f; // otherwise completely beside the picture
         };
         int tx0, tx1, ty0, ty1;
         if (!ndcRange(c.x, tanX, kTilesX, tx0, tx1) || !ndcRange(c.y, tanY, kTilesY, ty0, ty1)) continue;
@@ -90,7 +90,7 @@ size_t LightClusters::build(const Camera& camera, float aspect, std::span<const 
             for (int ty = ty0; ty <= ty1; ++ty)
                 for (int tx = tx0; tx <= tx1; ++tx) {
                     const size_t ci = (size_t)((s * kTilesY + ty) * kTilesX + tx);
-                    // Kugel gegen Quader: Abstand der Mitte zum nächsten Punkt des Quaders
+                    // Sphere against box: distance of the center to the nearest point of the box
                     const Box& b = boxes_[ci];
                     const float dx = std::max({b.lo.x - center.x, 0.0f, center.x - b.hi.x});
                     const float dy = std::max({b.lo.y - center.y, 0.0f, center.y - b.hi.y});
@@ -104,7 +104,7 @@ size_t LightClusters::build(const Camera& camera, float aspect, std::span<const 
                 }
     }
 
-    // Listen hintereinander in indices; je Cluster Anfang und Anzahl
+    // Lists one after the other in indices; per cluster start and count
     uint32_t next = 0;
     for (size_t ci = 0; ci < (size_t)kClusters; ++ci) {
         uint32_t n = counts_[ci];
@@ -124,6 +124,6 @@ size_t LightClusters::build(const Camera& camera, float aspect, std::span<const 
     gpu.frustum[3] = kNear;
     gpu.counts[0] = (uint32_t)lightCount_;
     gpu.counts[1] = gpu.counts[2] = gpu.counts[3] = 0;
-    // Nur der benutzte Anfang der Indexliste muss zur GPU
+    // Only the used beginning of the index list has to go to the GPU
     return offsetof(GpuPointLights, indices) + next * sizeof(uint32_t);
 }

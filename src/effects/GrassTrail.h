@@ -8,18 +8,18 @@
 
 class Terrain;
 
-// Gras weicht Figuren aus: jede Figur (eigene, andere Spieler, NPCs) hinterlässt eine kurze Spur aus Trittpunkten.
-// Unter den Füßen liegt das Gras ganz zur Seite gedrückt, hinter der Figur richtet es sich in ein paar Sekunden wieder
-// auf. grass.vert biegt jeden Büschel von den Punkten weg (FrameLight.grassBenders).
-// Rein optisch und nur aus den Positionen, die jeder Client ohnehin kennt – bei allen gleich, ohne Netzwerk.
+// Grass gives way to figures: every figure (own, other players, NPCs) leaves a short trail of footprints. Under the
+// feet the grass is pressed fully aside, behind the figure it rises again within a few seconds. grass.vert bends every
+// tuft away from the points (FrameLight.grassBenders).
+// Visuals only and only from the positions every client knows anyway – the same for everyone, without network.
 class GrassTrail {
 public:
     struct Walker {
-        uint32_t id;   // gleichbleibend je Figur (Spur-Zuordnung)
+        uint32_t id;   // constant per figure (trail assignment)
         Vec3     feet; // m
     };
 
-    // Einmal je Frame: aktuelle Figuren, Zeit (s), Kamera (die nächsten Punkte zählen, wenn es zu viele sind)
+    // Once per frame: current figures, time (s), camera (the nearest points count if there are too many)
     void update(std::span<const Walker> walkers, float time, const Vec3& camera, const Terrain& terrain);
     void clear() { trails_.clear(); benders_.clear(); }
 
@@ -35,7 +35,7 @@ private:
         Vec3              feet;
         bool              onGround = false;
         bool              seen = false;
-        std::vector<Step> steps; // älteste zuerst
+        std::vector<Step> steps; // oldest first
     };
     std::vector<Trail>       trails_;
     std::vector<GrassBender> benders_;

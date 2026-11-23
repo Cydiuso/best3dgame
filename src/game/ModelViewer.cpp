@@ -17,20 +17,19 @@
 
 namespace {
 
-constexpr float kTurnSpeed = 0.25f;      // rad/s, selbst kreisende Kamera
-constexpr float kKeyTurnSpeed = 1.6f;    // rad/s mit A/D
-constexpr float kDragTurn = 0.006f;      // rad je Pixel Mausweg
+constexpr float kTurnSpeed = 0.25f;      // rad/s, camera circling by itself
+constexpr float kKeyTurnSpeed = 1.6f;    // rad/s with A/D
+constexpr float kDragTurn = 0.006f;      // rad per pixel of mouse travel
 constexpr float kMinPitch = -1.2f, kMaxPitch = 0.35f;
 
-// Klein und ohne Umlaute vergleichen genügt: die Schlüssel sind ASCII ("eiche", "moosling")
+// Comparing in lowercase is enough: the keys are ASCII ("oak", "mossling")
 bool sameKey(std::string_view a, std::string_view b) {
     return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
                return std::tolower((unsigned char)x) == std::tolower((unsigned char)y);
            });
 }
 
-const char* kAnimationKeys[ModelViewer::kAnimationCount] = {"stehen", "gehen",  "rennen", "springen",
-                                                            "hieb",   "treffer", "sterben"};
+const char* kAnimationKeys[ModelViewer::kAnimationCount] = {"idle", "walk", "run", "jump", "strike", "hit", "die"};
 
 } // namespace
 
@@ -80,7 +79,7 @@ std::optional<Vec3> ModelViewer::studioBackground() const {
 
 void ModelViewer::open(const World& world) {
     world_ = &world;
-    // Lichtung in der Mitte (dort steht auch die Kamera des Hauptmenüs)
+    // Clearing in the middle (the camera of the main menu stands there too)
     ground_ = {0, world.terrain().heightAt(0, 0), 0};
     stage_ = ground_;
     species_.clear();
@@ -100,7 +99,7 @@ bool ModelViewer::select(std::string_view key) {
         race = *r;
         return true;
     }
-    if (sameKey(key, "sproessling") || sameKey(key, "sprout")) {
+    if (sameKey(key, "sprout")) {
         subject = Subject::Sprout;
         return true;
     }
@@ -108,7 +107,7 @@ bool ModelViewer::select(std::string_view key) {
         subject = Subject::Banner;
         return true;
     }
-    if (sameKey(key, "waldwesen")) {
+    if (sameKey(key, "creature")) {
         subject = Subject::Monster;
         return true;
     }
@@ -116,13 +115,15 @@ bool ModelViewer::select(std::string_view key) {
         subject = Subject::Nexus;
         return true;
     }
-    if (sameKey(key, "bett")) {
+    if (sameKey(key, "bed")) {
         subject = Subject::Bed;
         return true;
     }
-    for (size_t i = 0; i < species_.size(); ++i) {
-        // "eiche" passt zu "Eiche"; die Namen der Baumarten haben keine Umlaute
-        if (sameKey(key, species_[i])) {
+    std::string lower(key);
+    for (char& c : lower) c = (char)std::tolower((unsigned char)c);
+    const char* speciesName = treeSpeciesNameForKey(lower);
+    for (size_t i = 0; i < species_.size() && speciesName; ++i) {
+        if (species_[i] == speciesName) {
             subject = Subject::Tree;
             speciesIndex_ = (int)i;
             treeOrdinal_ = 0;
@@ -160,7 +161,7 @@ void ModelViewer::setView(float yaw, float pitch) {
 void ModelViewer::nextItem(int slot) {
     const ItemKind kind = slotKind(slot);
     ItemId& current = equipment[(size_t)slot];
-    // IDs sind fortlaufend ab 1 (Equipment.cpp); nach dem letzten passenden kommt "nichts"
+    // IDs are sequential from 1 (Equipment.cpp); after the last matching one comes "nothing"
     for (ItemId id = (ItemId)(current + 1); findItem(id); ++id)
         if (findItem(id)->kind == kind) {
             current = id;
@@ -175,8 +176,8 @@ void ModelViewer::rankTrees() {
     const std::span<const Tree> trees = world_->trees();
     const std::string& wanted = species_[(size_t)speciesIndex_];
     auto flatDistance = [&](const Tree& t) { return std::hypot(t.x - stage_.x, t.z - stage_.z); };
-    // Bewerten nur die nächsten Kandidaten im Tal (die Welt hat zehntausende Bäume)
-    constexpr float kSearch = 500.0f;     // m um die Lichtung
+    // Only rate the nearest candidates in the valley (the world has tens of thousands of trees)
+    constexpr float kSearch = 500.0f;     // m around the clearing
     constexpr size_t kCandidates = 80;
     std::vector<int> candidates, nearby;
     for (int i = 0; i < (int)trees.size(); ++i) {
@@ -189,7 +190,7 @@ void ModelViewer::rankTrees() {
     std::partial_sort(candidates.begin(), candidates.begin() + (ptrdiff_t)count, candidates.end(),
                       [&](int a, int b) { return flatDistance(trees[(size_t)a]) < flatDistance(trees[(size_t)b]); });
     candidates.resize(count);
-    // Gedränge: Nachbarn im Umkreis der Kameraentfernung (~1,2 Baumhöhen); weniger ist besser, bei Gleichstand näher
+    // Crowding: neighbors within the camera distance (~1.2 tree heights); fewer is better, on a tie closer
     struct Scored {
         int   index;
         int   crowd;
@@ -234,12 +235,12 @@ ModelViewer::Orbit ModelViewer::orbit() const {
     case Subject::Nexus: return {stage_ + Vec3{0, 1.4f, 0}, 7.0f};
     case Subject::Bed: return {stage_ + Vec3{0, 0.45f, 0}, 4.2f};
     case Subject::Sprout: {
-        // Beim Heranzoomen wandert der Blickpunkt von der Körpermitte zum Gesicht
+        // When zooming in, the look-at point moves from the body center to the face
         const float face = 1.0f - smoothstep(0.3f, 0.9f, distanceScale);
         return {stage_ + Vec3{0, 0.8f + 0.58f * face, 0}, 2.2f};
     }
     case Subject::Figure: {
-        // Mitte der Figur, Abstand nach ihrer Größe (Augenhöhe)
+        // Center of the figure, distance by its size (eye height)
         const float eye = raceDef(race).eyeHeight;
         return {stage_ + Vec3{0, eye * 0.55f, 0}, 1.4f + eye * 0.9f};
     }
@@ -248,11 +249,11 @@ ModelViewer::Orbit ModelViewer::orbit() const {
 }
 
 void ModelViewer::update(float dt, const Input& input, bool pointerOverUi) {
-    // Im Studio steht das Modell hoch über der Lichtung: dort wirft kein Baum Schatten darauf (auch nicht per
-    // Raytracing, das alle Bäume kennt) und kein Gelände ist im Bild
+    // In the studio the model stands high above the clearing: no tree casts a shadow on it there (not even via ray
+    // tracing, which knows all trees) and no terrain is in the picture
     stage_ = background == Background::World ? ground_ : ground_ + Vec3{0, 400.0f, 0};
     if (input.wasKeyPressed('H')) showUi = !showUi;
-    // Ziehen mit der Maus dreht – nicht, wenn es über einer Bedienleiste beginnt (dort sind die Knöpfe)
+    // Dragging with the mouse rotates – not if it begins over a control panel (the buttons are there)
     const float mx = input.mouseX(), my = input.mouseY();
     const bool overUi = pointerOverUi;
     if (input.isMouseDown() && lastMouseX_ >= 0) {
@@ -272,20 +273,20 @@ void ModelViewer::update(float dt, const Input& input, bool pointerOverUi) {
     yaw_ = std::remainder(yaw_, 2.0f * kPi);
     pitch_ = std::clamp(pitch_, kMinPitch, kMaxPitch);
 
-    // Animation von Hand gestellt (ohne Bewegung durch die Welt): wie PlayerAnimation::update, nur mit festem Tempo
+    // Animation posed by hand (without movement through the world): like PlayerAnimation::update, only at a fixed speed
     PlayerAnimation& a = anim_;
     a.time = std::fmod(a.time + dt, 1000.0f);
     const bool walking = animation == Animation::Walk || animation == Animation::Run;
     a.move = walking ? 1.0f : 0.0f;
     a.run = animation == Animation::Run ? 1.0f : 0.0f;
     if (walking) {
-        const float speed = animation == Animation::Run ? 9.0f : 5.0f; // m/s wie Sprint/Laufen (PlayerMovement)
-        const float cycle = 2.3f + a.run;                              // m je zwei Schritte
+        const float speed = animation == Animation::Run ? 9.0f : 5.0f; // m/s as sprint/walk (PlayerMovement)
+        const float cycle = 2.3f + a.run;                              // m per two steps
         a.phase = std::remainder(a.phase + speed * dt / cycle * 2.0f * kPi, 2.0f * kPi);
     }
-    // Sprung: alle 1,2 s hoch und wieder runter (Haltung in der Luft weich ein- und ausgeblendet)
+    // Jump: up and down again every 1.2 s (pose in the air faded in and out smoothly)
     a.air = animation == Animation::Jump ? std::max(0.0f, std::sin(a.time * kPi / 1.2f * 2.0f)) : 0.0f;
-    // Hieb und Treffer wiederholen sich mit kurzer Pause
+    // Blow and hit repeat with a short pause
     if (animation == Animation::Chop) {
         if (a.chop < 0 || (a.chop += dt) >= kChopInterval + 0.4f) a.startChop();
     } else {
@@ -314,11 +315,11 @@ void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon, std::vector<Model
         break;
     case Subject::Figure: {
         PlayerAnimation a = anim_;
-        if (a.chop >= kChopInterval) a.chop = -1; // Pause zwischen zwei Hieben
+        if (a.chop >= kChopInterval) a.chop = -1; // pause between two blows
         if (a.hurt >= kHurtSeconds) a.hurt = -1;
         appendPlayerModel(mesh, {
             .feet = stage_ + Vec3{0, a.air * 0.45f, 0},
-            .yaw = 0, // schaut nach -z; die Kamera kreist darum
+            .yaw = 0, // looks along -z; the camera circles around it
             .pitch = 0,
             .animation = a,
             .shirtColor = kPlayerColors[look % kPlayerColorCount],
@@ -332,7 +333,7 @@ void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon, std::vector<Model
         appendCampBanner(mesh, stage_, 0, factionDef(factionFromIndex(look % kFactionCount)).color);
         break;
     case Subject::Monster: {
-        // Hieb, Treffer und Sterben wiederholen sich mit Pause
+        // Blow, hit and dying repeat with a pause
         const float t = anim_.time;
         MonsterPose pose{
             .feet = stage_,
@@ -342,7 +343,7 @@ void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon, std::vector<Model
             .time = t,
             .look = look,
         };
-        if (animation == Animation::Chop) { // abwechselnd Treffer und Hieb ins Leere
+        if (animation == Animation::Chop) { // alternately hit and blow into empty air
             pose.attack = std::fmod(t, kMonsterAttackSeconds + 0.6f);
             pose.missed = (int)(t / (kMonsterAttackSeconds + 0.6f)) % 2 == 1;
         }
@@ -352,16 +353,16 @@ void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon, std::vector<Model
         break;
     }
     case Subject::Nexus:
-        appendNexus(mesh, stage_, 1.0f - (float)(look % 4) / 4.0f, anim_.time); // Farbvariante = Schaden
+        appendNexus(mesh, stage_, 1.0f - (float)(look % 4) / 4.0f, anim_.time); // color variant = damage
         break;
-    case Subject::Bed: { // Decke in der Spielerfarbe, gedämpft wie im Spiel (DefenseView)
+    case Subject::Bed: { // blanket in the player color, muted as in the game (DefenseView)
         const uint32_t blanket = kPlayerColors[look % kPlayerColorCount];
         if (models) models->push_back({.model = ModelId::Bed, .position = stage_, .yaw = 0,
                                        .tint = linearColorFromHex(blanket) * 0.85f});
         else appendBed(mesh, stage_, 0, blanket);
         break;
     }
-    case Subject::Tree: break; // zeichnet der TreeRenderer, die Kamera fliegt hin
+    case Subject::Tree: break; // drawn by the TreeRenderer, the camera flies there
     }
 }
 
@@ -370,14 +371,14 @@ Camera ModelViewer::camera(float aspect, float screenX) const {
     Camera cam;
     cam.yaw = yaw_;
     cam.pitch = pitch_;
-    cam.fovYDegrees = 50.0f; // enger als im Spiel: weniger verzerrt, wie ein Fotoobjektiv
+    cam.fovYDegrees = 50.0f; // narrower than in the game: less distorted, like a photo lens
     const float distance = o.distance * distanceScale;
     cam.position = o.target - forwardFromYawPitch(yaw_, pitch_) * distance;
-    // Seitlich verschieben, damit das Modell bei screenX steht statt in der Bildmitte (wie CharacterScreen::camera)
+    // Shift sideways so the model stands at screenX instead of the center of the picture (like CharacterScreen::camera)
     const float f = 1.0f / std::tan(radians(cam.fovYDegrees) * 0.5f);
     const float lateral = (screenX * 2.0f - 1.0f) * distance * aspect / f;
     cam.position = cam.position - Vec3{std::cos(yaw_), 0, std::sin(yaw_)} * lateral;
-    // nicht unter den Boden
+    // not below the ground
     if (world_) cam.position.y = std::max(cam.position.y, world_->terrain().heightAt(cam.position.x, cam.position.z) + 0.3f);
     return cam;
 }

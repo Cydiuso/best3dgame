@@ -6,15 +6,15 @@
 #include "rules/Combat.h"
 
 namespace {
-constexpr float kTurnSpeed = 7.0f;       // Bogenmaß/s: dreht sich zügig, aber nicht schlagartig
-constexpr float kSprintDistance = 12.0f; // m: weiter weg wird gesprintet (solange die Ausdauer reicht)
-constexpr float kStuckSeconds = 0.35f;   // so lange ohne Fortschritt gilt er als festgefahren
-constexpr float kDetourSeconds = 0.9f;   // so lange weicht er dann aus
-constexpr float kDetourAngle = 1.3f;     // Bogenmaß neben der direkten Richtung
-constexpr float kHomeRadius = 4.0f;      // m: so nah am Banner gilt er als daheim
-constexpr float kFightDistance = 1.6f;   // m: Abstand, den er im Kampf hält (innerhalb der Reichweite)
-constexpr float kTooClose = 1.1f;        // m: noch näher -> ein Stück zurückweichen
-constexpr float kBrakeTime = 0.12f;      // s: so viel Schwung rechnet er beim Anhalten ein (Bremsweg)
+constexpr float kTurnSpeed = 7.0f;       // radians/s: turns briskly but not abruptly
+constexpr float kSprintDistance = 12.0f; // m: farther away it sprints (as long as stamina lasts)
+constexpr float kStuckSeconds = 0.35f;   // this long without progress it counts as stuck
+constexpr float kDetourSeconds = 0.9f;   // this long it then evades
+constexpr float kDetourAngle = 1.3f;     // radians beside the direct direction
+constexpr float kHomeRadius = 4.0f;      // m: this close to the banner it counts as home
+constexpr float kFightDistance = 1.6f;   // m: distance it keeps in combat (within reach)
+constexpr float kTooClose = 1.1f;        // m: even closer -> back off a bit
+constexpr float kBrakeTime = 0.12f;      // s: this much momentum it accounts for when stopping (braking distance)
 } // namespace
 
 Faction npcFactionAgainst(Faction player) { return factionFromIndex(((int)player + 1) % kFactionCount); }
@@ -40,7 +40,7 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
         return action;
     }
 
-    // Ziel: der nächste Gegner (waagrecht gemessen), sonst das eigene Lager
+    // Target: the nearest enemy (measured horizontally), otherwise the own camp
     const NpcTarget* target = nullptr;
     float distance = 1e9f;
     for (const NpcTarget& e : enemies) {
@@ -53,10 +53,10 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
     const Vec3 goal = target ? target->feet : home;
     const Vec3 to{goal.x - self.feet.x, 0, goal.z - self.feet.z};
     if (!target) distance = length(to);
-    const float targetYaw = std::atan2(to.x, -to.z); // Blickrichtung (sin yaw, -cos yaw) zeigt auf das Ziel
+    const float targetYaw = std::atan2(to.x, -to.z); // view direction (sin yaw, -cos yaw) points at the target
 
-    // Festgefahren (z. B. an einem Stamm)? Dann eine Weile seitlich vorbei, beim nächsten Mal andersherum
-    // Mit Bremsweg rechnen, sonst rennt er beim Anhalten in sein Ziel hinein
+    // Stuck (e.g. at a trunk)? Then sideways past it for a while, the other way round next time
+    // Account for the braking distance, otherwise it runs into its target when stopping
     const float brake = self.horizontalSpeed() * kBrakeTime;
     const bool wantsToMove = distance > (target ? kFightDistance + brake : kHomeRadius);
     const float progress = length(Vec3{moved.x, 0, moved.z});
@@ -72,9 +72,9 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
         brain.detourSeconds -= kTickDt;
         wantedYaw += brain.detourSide * kDetourAngle;
     }
-    if (!wantsToMove && !target) return action; // daheim: stehen bleiben, Blick behalten
+    if (!wantsToMove && !target) return action; // home: stand still, keep the view
 
-    // Drehen mit begrenztem Tempo
+    // Turn with limited speed
     const float turn = std::remainder(wantedYaw - self.yaw, 2.0f * kPi);
     const float step = kTurnSpeed * kTickDt;
     action.command.yaw = std::remainder(self.yaw + std::clamp(turn, -step, step), 2.0f * kPi);
@@ -82,12 +82,12 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
     if (target && distance < kTooClose) action.command.buttons |= kButtonBack;
     if (wantsToMove) {
         action.command.buttons |= kButtonForward;
-        if (target && distance > kSprintDistance) action.command.buttons |= kButtonSprint; // heimwärts ohne Eile
+        if (target && distance > kSprintDistance) action.command.buttons |= kButtonSprint; // homewards without hurry
         if (brain.detourSeconds > kDetourSeconds * 0.8f && self.stamina > kJumpStamina * 3)
-            action.command.buttons |= kButtonJump; // über kleine Hindernisse
+            action.command.buttons |= kButtonJump; // over small obstacles
     }
 
-    // Zuschlagen, wenn das Ziel in Reichweite und ungefähr vor ihm steht
+    // Strike when the target is within reach and roughly in front of it
     const float aimError = std::abs(std::remainder(targetYaw - action.command.yaw, 2.0f * kPi));
     if (target && brain.swingCooldown <= 0 && distance <= kAttackReach * 0.95f && aimError < kAttackAim * 0.8f) {
         action.attackTarget = target->id;
@@ -105,7 +105,7 @@ NpcAction steerNpc(NpcBrain& brain, const PlayerState& self, const Vec3& target,
     brain.lastFeet = self.feet;
     const Vec3 to{target.x - self.feet.x, 0, target.z - self.feet.z};
     float wantedYaw = std::atan2(to.x, -to.z);
-    // Festgefahren: eine Weile seitlich vorbei (wie thinkNpc); stuckFor zählt weiter, solange es nicht vorangeht
+    // Stuck: sideways past it for a while (like thinkNpc); stuckFor keeps counting as long as it does not progress
     const float progress = length(Vec3{moved.x, 0, moved.z});
     if (progress < 0.5f * kTickDt) stuckFor += kTickDt;
     else stuckFor = std::max(0.0f, stuckFor - 2.0f * kTickDt);

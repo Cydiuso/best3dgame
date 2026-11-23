@@ -1,4 +1,4 @@
-// Oberfläche des Spiels: Hauptmenü, Verbindungsaufbau, Pausemenü, Charakteransicht und HUD.
+// UI of the game: main menu, connecting, pause menu, character view and HUD.
 
 #include "platform/Keys.h"
 
@@ -17,9 +17,9 @@
 #include "models/TreeModels.h"
 
 namespace {
-constexpr float kNameTagRange = 70.0f; // m, weiter weg verschwindet das Schild im Nebel
+constexpr float kNameTagRange = 70.0f; // m, farther away the tag disappears in the fog
 
-// Panel mit Rahmen, zentriert
+// Panel with frame, centered
 void panel(Overlay& o, float x, float y, float w, float h, float s) {
     o.rect(x, y, w, h, UiColor::kPanel);
     o.outline(x, y, w, h, std::max(1.0f, s), UiColor::kPanelBorder);
@@ -31,20 +31,20 @@ uint32_t withAlpha(uint32_t rgba, float alpha) {
 
 uint32_t rgbToRgba(uint32_t rgb, uint32_t alpha = 0xFF) { return (rgb << 8) | alpha; }
 
-// Text auf maxWidth Pixel kürzen und dann mit "..." enden lassen
+// Shorten text to maxWidth pixels and then end it with "..."
 std::string fitText(std::string text, float maxWidth, float scale) {
     if (Overlay::textWidth(text, scale) <= maxWidth) return text;
     while (!text.empty() && Overlay::textWidth(text + "...", scale) > maxWidth) popLastCodepoint(text);
     return text + "...";
 }
 
-// Hauptmenü
-constexpr uint32_t kSidebar = 0x0E0B08E6; // Leiste links, die Szene schimmert leicht durch
-constexpr float    kPagePadding = 28;     // Innenabstand der Seiten (Pixel bei Maßstab 1)
-constexpr float    kRowHeight = 36;       // Höhe von Knöpfen, Feldern und Einstellungszeilen
-constexpr float    kMessageHeight = 44;   // Meldungsleiste unter der Seite
+// Main menu
+constexpr uint32_t kSidebar = 0x0E0B08E6; // bar on the left, the scene shimmers through slightly
+constexpr float    kPagePadding = 28;     // inner padding of the pages (pixels at scale 1)
+constexpr float    kRowHeight = 36;       // height of buttons, fields and setting rows
+constexpr float    kMessageHeight = 44;   // message bar below the page
 
-// Text an Leerzeichen in Zeilen umbrechen, die höchstens maxWidth Pixel breit sind; liefert die Höhe
+// Wrap text at spaces into lines at most maxWidth pixels wide; returns the height
 float wrappedText(Overlay& o, float x, float y, float maxWidth, std::string_view text, uint32_t color, float scale) {
     const float lineStep = Overlay::lineHeight(scale) * 1.3f;
     float cy = y;
@@ -69,7 +69,7 @@ float wrappedText(Overlay& o, float x, float y, float maxWidth, std::string_view
     return cy - y;
 }
 
-// Panel einer Menüseite mit Überschrift und Trennlinie; liefert die y-Position für den Inhalt
+// Panel of a menu page with a heading and a divider; returns the y position for the content
 float pagePanel(Overlay& o, float x, float y, float w, float h, std::string_view title, float s) {
     panel(o, x, y, w, h, s);
     const float m = kPagePadding * s;
@@ -79,13 +79,13 @@ float pagePanel(Overlay& o, float x, float y, float w, float h, std::string_view
     return lineY + 20 * s;
 }
 
-// Überschrift eines Abschnitts; liefert die y-Position darunter
+// Heading of a section; returns the y position below it
 float sectionTitle(Overlay& o, float x, float y, std::string_view text, float s) {
     o.text(x, y, text, UiColor::kAccent, s, true, FontStyle::Bold);
     return y + Overlay::lineHeight(s) + 8 * s;
 }
 
-// Weltpunkt -> Bildschirmpixel; false, wenn hinter der Kamera
+// World point -> screen pixels; false if behind the camera
 bool project(const Mat4& viewProj, const Vec3& p, float width, float height, float& sx, float& sy) {
     const float* m = viewProj.m;
     float x = m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12];
@@ -93,16 +93,16 @@ bool project(const Mat4& viewProj, const Vec3& p, float width, float height, flo
     float w = m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15];
     if (w < 0.1f) return false;
     sx = (x / w * 0.5f + 0.5f) * width;
-    sy = (y / w * 0.5f + 0.5f) * height; // Vulkan: y zeigt nach unten
+    sy = (y / w * 0.5f + 0.5f) * height; // Vulkan: y points down
     return true;
 }
 } // namespace
 
-// Oberflächengröße: stufenlos mit der Fensterhöhe (720 px = 1) mal der Einstellung "Oberflächengröße" (früher in ganzen
-// Stufen – beim Wechsel ins Vollbild sprang die Oberfläche dann plötzlich um ein Drittel). Die Menüs brauchen eine Fläche
-// von 960 x 540 Einheiten; größer als das Fenster hergibt wird die Oberfläche daher nie (auch nicht in schmalen Fenstern)
-// HUD (beim Spielen dauernd sichtbar: Leben, Schnellleiste, Info, Namen, Meldungen): kleiner als die Menüs, damit
-// es die Szene nicht zustellt. Folgt der Oberflächengröße
+// UI size: continuous with the window height (720 px = 1) times the setting "Oberflächengröße" (formerly in whole steps
+// – when switching to fullscreen the UI then suddenly jumped by a third). The menus need an area of 960 x 540 units; so
+// the UI never gets larger than the window allows (not even in narrow windows)
+// HUD (permanently visible while playing: health, quick bar, info, names, messages): smaller than the menus so it does
+// not clutter the scene. Follows the UI size
 float Game::hudScale() const { return uiScale() * 0.7f; }
 
 float Game::uiScale() const {
@@ -113,30 +113,31 @@ float Game::uiScale() const {
 
 Camera Game::menuCamera() const { return menuSpot_; }
 
-// Sichtweite in m von eye in Richtung yaw (waagerecht), bis das Gelände die Sichtlinie überragt; höchstens maxDistance.
-// Bäume zählen nicht – nur Hügel und Berge sollen den Blick nicht gleich vor der Nase versperren.
+// View distance in m from eye in direction yaw (horizontal) until the terrain rises above the line of sight; at most
+// maxDistance.
+// Trees do not count – only hills and mountains should not block the view right in front of you.
 static float terrainSightDistance(const Terrain& terrain, const Vec3& eye, float yaw, float maxDistance) {
     const Vec3 dir = forwardFromYawPitch(yaw, 0);
-    for (float d = 4.0f; d < maxDistance; d *= 1.15f) // Schritte wachsen mit der Entfernung
+    for (float d = 4.0f; d < maxDistance; d *= 1.15f) // steps grow with the distance
         if (terrain.heightAt(eye.x + dir.x * d, eye.z + dir.z * d) > eye.y) return d;
     return maxDistance;
 }
 
 void Game::pickMenuSpot() {
-    // Zufälliger Ort im Tal: nicht im Teich, nicht am steilen Hang, nicht im Stamm; Blick in die Richtung mit der
-    // weitesten freien Sicht (von 8 zufällig gedrehten). Wer weit sieht, wird genommen, sonst der beste Versuch.
-    constexpr float kRange = 600.0f;       // m um die Mitte (dort liegen Wald, Wiesen und der Teich)
-    constexpr float kGoodSight = 250.0f;   // m, ab hier ist der Blick gut genug
+    // Random place in the valley: not in the pond, not on a steep slope, not inside a trunk; view in the direction with
+    // the widest free view (of 8 randomly rotated). Whoever sees far is taken, otherwise the best attempt.
+    constexpr float kRange = 600.0f;       // m around the center (forest, meadows and the pond lie there)
+    constexpr float kGoodSight = 250.0f;   // m, from here on the view is good enough
     const Terrain& terrain = world_->terrain();
     Camera best;
     float bestSight = -1;
     for (int attempt = 0; attempt < 40 && bestSight < kGoodSight; ++attempt) {
         const Vec3 feet{menuRandom_.range(-kRange, kRange), 0, menuRandom_.range(-kRange, kRange)};
         if (terrain.isUnderWater(feet.x, feet.z) || terrain.normalAt(feet.x, feet.z, 2.0f).y < 0.85f) continue; // ~32°
-        // Bäume in der Nähe: steht die Kamera in einer Krone, Ort verwerfen; sonst merken, wo sie den Blick versperren
-        // (einmal über alle Bäume je Versuch – nur beim Ortswechsel, nicht pro Frame)
+        // Trees nearby: if the camera stands inside a crown, discard the place; otherwise remember where they block the
+        // view (once over all trees per attempt – only when changing the place, not per frame)
         constexpr float kNear = 25.0f; // m
-        std::vector<Vec3> nearTrees;   // x, z, Kronenradius
+        std::vector<Vec3> nearTrees;   // x, z, crown radius
         bool insideCrown = false;
         for (const Tree& t : world_->trees()) {
             const float dx = t.x - feet.x, dz = t.z - feet.z;
@@ -151,7 +152,8 @@ void Game::pickMenuSpot() {
         for (int i = 0; i < 8; ++i) {
             const float yaw = yaw0 + (float)i * (2 * kPi / 8);
             float sight = terrainSightDistance(terrain, eye, yaw, 2000.0f);
-            // Ein naher Baum mitten im Bild (Krone bis ~15° neben der Blickachse) verkürzt die Sicht auf seinen Abstand
+            // A near tree in the middle of the picture (crown up to ~15° beside the view axis) shortens the view to its
+            // distance
             const Vec3 dir = forwardFromYawPitch(yaw, 0);
             for (const Vec3& t : nearTrees) {
                 const float dx = t.x - eye.x, dz = t.y - eye.z;
@@ -162,18 +164,18 @@ void Game::pickMenuSpot() {
             bestSight = sight;
             best.position = eye;
             best.yaw = yaw;
-            best.pitch = -0.04f; // leicht nach unten, damit Boden und Horizont im Bild sind
+            best.pitch = -0.04f; // slightly downwards so ground and horizon are in the picture
         }
     }
-    if (bestSight < 0) best.position = {0, terrain.heightAt(0, 0) + kPlayerEyeHeight + 0.6f, 0}; // Notfall: Lichtung
+    if (bestSight < 0) best.position = {0, terrain.heightAt(0, 0) + kPlayerEyeHeight + 0.6f, 0}; // emergency: clearing
     menuSpot_ = best;
 }
 
 void Game::updateMenuSpot() {
-    // Stillstehende Ansicht, alle kMenuSpotSeconds ein neuer Ort; dazwischen kurz abblenden (verdeckt auch das
-    // Nachladen von Gras und Schatten nach dem Sprung)
+    // Still view, a new place every kMenuSpotSeconds; fade briefly in between (also hides the streaming of grass and
+    // shadows after the jump)
     constexpr float kMenuSpotSeconds = 20.0f, kFade = 0.8f; // s
-    if (menuSpotWorld_ != world_.get()) { // neue Welt (oder Start): sofort ein Ort, ohne Aufblenden
+    if (menuSpotWorld_ != world_.get()) { // new world (or start): a place right away, without fading in
         menuSpotWorld_ = world_.get();
         pickMenuSpot();
         menuSpotSince_ = time_ - kFade;
@@ -185,20 +187,20 @@ void Game::updateMenuSpot() {
     const float dark = std::clamp(std::max(1.0f - t / kFade, 1.0f - (kMenuSpotSeconds - t) / kFade), 0.0f, 1.0f);
     if (dark > 0) {
         const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
-        overlay_.rect(0, 0, W, H, (uint32_t)std::lround(dark * 255.0f)); // Schwarz mit Deckkraft dark
+        overlay_.rect(0, 0, W, H, (uint32_t)std::lround(dark * 255.0f)); // black with opacity dark
     }
 }
 
 // ---------------------------------------------------------------------------
-// Hauptmenü: Leiste links mit Titel und Hauptpunkten, rechts die gewählte Seite (wie in den meisten Spielen).
-// Die Weltauswahl beim Hosten ist eine Unterseite von "Mehrspieler" im selben Rahmen.
+// Main menu: bar on the left with title and main items, the chosen page on the right (as in most games).
+// The world selection for hosting is a subpage of "Mehrspieler" in the same frame.
 // ---------------------------------------------------------------------------
 Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
     const float s = uiScale();
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     Overlay& o = overlay_;
 
-    // Leiste links, ganze Pixel breit (sonst verschwimmt die Kante zur Szene)
+    // Bar on the left, whole pixels wide (otherwise the edge to the scene blurs)
     const float sidebarW = std::round(std::min(std::clamp(W * 0.3f, 320 * s, 440 * s), W * 0.5f));
     o.rect(0, 0, sidebarW, H, kSidebar);
 
@@ -212,8 +214,8 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
     o.rect(x, y, w, std::max(1.0f, s), withAlpha(UiColor::kAccent, 0.35f));
     y = std::max(y + 32 * s, H * 0.3f);
 
-    // Hauptpunkte; der Text steht bündig mit dem Titel, die Hervorhebung reicht bis zum Rand der Leiste
-    // Weltauswahl und "Neue Welt" gehören zu Einzelspieler bzw. (beim Hosten) zu Mehrspieler
+    // Main items; the text is flush with the title, the highlight reaches to the edge of the bar
+    // World selection and "Neue Welt" belong to single player or (when hosting) to multiplayer
     const bool worldsPage = screen_ == Screen::Worlds || screen_ == Screen::NewWorld;
     const bool hostPage = worldsPage && worldsPurpose_ == WorldsPurpose::Host;
     const bool singlePage = worldsPage && worldsPurpose_ == WorldsPurpose::Singleplayer;
@@ -221,7 +223,7 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
         const char* label;
         MenuCommand command;
         bool        selected;
-        float       gapBefore; // Abstand zum vorigen Eintrag (Beenden steht etwas abgesetzt)
+        float       gapBefore; // distance to the previous entry ("Beenden" stands a bit apart)
     };
     const Entry entries[] = {
         {"Einzelspieler", MenuCommand::Singleplayer, singlePage, 0},
@@ -238,7 +240,7 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
         y += itemH + 2 * s;
     }
 
-    // Unten: mit welchem Charakter man gerade unterwegs wäre
+    // At the bottom: which character you would currently be playing
     const RaceDef& race = raceDef(race_);
     const float lh = Overlay::lineHeight(s);
     const float footY = H - pad - 2 * lh - 4 * s;
@@ -248,7 +250,7 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
                UiColor::kTextDim, s);
     }
 
-    // Seitenbereich rechts; unten bleibt Platz für eine Meldung (z. B. "Verbindung getrennt.")
+    // Page area on the right; room for a message stays at the bottom (e.g. "Verbindung getrennt.")
     const float areaX = sidebarW + 48 * s;
     MenuArea area{areaX, top, std::max(200 * s, std::min(W - areaX - pad, 620 * s)), H - 2 * top};
     if (!menuMessage_.empty()) area.h -= kMessageHeight * s + 12 * s;
@@ -261,14 +263,14 @@ void Game::drawMenuMessage(const MenuArea& area) {
     Overlay& o = overlay_;
     panel(o, area.x, y, area.w, h, s);
     const uint32_t color = menuMessageIsError_ ? UiColor::kError : UiColor::kText;
-    o.rect(area.x, y, std::max(2.0f, 3 * s), h, color); // farbiger Rand links: Fehler rot, sonst hell
+    o.rect(area.x, y, std::max(2.0f, 3 * s), h, color); // colored border on the left: errors red, otherwise light
     o.text(area.x + 16 * s, y + (h - Overlay::lineHeight(s)) * 0.5f, fitText(menuMessage_, area.w - 32 * s, s), color,
            s);
 }
 
 void Game::handleMenuCommand(MenuCommand command) {
     auto openPage = [&](MenuPage page) {
-        screen_ = Screen::MainMenu; // auch aus der Weltauswahl heraus
+        screen_ = Screen::MainMenu; // also from within the world selection
         menuPage_ = page;
         menuMessage_.clear();
     };
@@ -296,24 +298,24 @@ void Game::drawMainMenu() {
     ui_.end();
     drawMenuMessage(area);
 
-    // Erst nach ui_.end() handeln: Starten wechselt den Bildschirm
+    // Only act after ui_.end(): starting switches the screen
     if (command != MenuCommand::None) handleMenuCommand(command);
     else if (window_.input().wasKeyPressed(VK_ESCAPE)) menuPage_ = MenuPage::None;
 }
 
 // ---------------------------------------------------------------------------
-// Modellbetrachter: Szene wie im Spiel, rechts eine Bedienleiste (src/game/ModelViewer.h)
+// Model viewer: scene as in the game, a control panel on the right (src/game/ModelViewer.h)
 // ---------------------------------------------------------------------------
 void Game::openViewer() {
     screen_ = Screen::Viewer;
     menuMessage_.clear();
     viewer_.open(*world_);
-    setViewerGrass(false); // Füße und Schuhe frei sichtbar; in der Leiste wieder einschaltbar
+    setViewerGrass(false); // feet and shoes freely visible; can be switched on again in the panel
 }
 
 void Game::setViewerGrass(bool on) {
     viewerGrass_ = on;
-    if (on) grassField_.reset(*world_, worldSeed_); // lädt beim nächsten Frame alles um die Kamera neu
+    if (on) grassField_.reset(*world_, worldSeed_); // reloads everything around the camera in the next frame
     else renderer_.uploadGrass(GrassData{});
 }
 
@@ -336,7 +338,7 @@ void Game::drawViewer() {
     const float row = bh + 4 * s;
     Overlay& o = overlay_;
     ModelViewer& v = viewer_;
-    if (!v.showUi) { // nur das Modell: H holt die Leisten zurück, Esc geht weiter zurück ins Menü
+    if (!v.showUi) { // only the model: H brings back the panels, Esc goes further back into the menu
         ui_.end();
         if (window_.input().wasKeyPressed(VK_ESCAPE)) {
             if (!viewerGrass_) setViewerGrass(true);
@@ -345,11 +347,11 @@ void Game::drawViewer() {
         return;
     }
 
-    // Rechts: was gezeigt wird
+    // Right: what is shown
     const MenuArea a = viewerPanel();
     const float x = a.x + m, w = a.w - 2 * m;
     float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Modelle", s);
-    // Ganzzahliger Index n Werte weiter, ringsum (für die Auswahlzeilen mit Pfeilen)
+    // Integer index n values further, wrapping around (for the choice rows with arrows)
     auto wrap = [](int index, int step, int count) { return ((index + step) % count + count) % count; };
     if (int d = ui_.choice("Modell", ModelViewer::subjectName(v.subject), x, cy, w, bh))
         v.subject = (ModelViewer::Subject)wrap((int)v.subject, d, ModelViewer::kSubjectCount);
@@ -367,11 +369,11 @@ void Game::drawViewer() {
             v.look = (uint8_t)wrap(v.look % kPlayerColorCount, d, kPlayerColorCount);
         cy += row + 8 * s;
         cy = sectionTitle(o, x, cy, "Ausrüstung", s);
-        // Ringe sieht man an der Figur nicht
+        // Rings cannot be seen on the figure
         static constexpr int kShownSlots[] = {kSlotHead, kSlotNecklace, kSlotChest, kSlotHands, kSlotLegs, kSlotFeet,
                                               kSlotTool};
         for (int slot : kShownSlots) {
-            if (cy + bh > a.y + a.h - m) break; // sehr kleines Fenster: lieber abschneiden als überlaufen
+            if (cy + bh > a.y + a.h - m) break; // very small window: better cut off than overflow
             const ItemDef* item = findItem(v.equipment[(size_t)slot]);
             if (ui_.choice(slotName(slot), item ? item->name : "nichts", x, cy, w, bh)) v.nextItem(slot);
             cy += row;
@@ -422,13 +424,13 @@ void Game::drawViewer() {
         cy += row + 8 * s;
         cy += wrappedText(o, x, cy, w,
                           renderer_.hasModel(ModelId::Bed)
-                              ? "Modell aus Blender (models/bett), Decke in der Spielerfarbe."
-                              : "Modelldatei fehlt (models/bett) - gezeigt wird das Ersatzmodell.",
+                              ? "Modell aus Blender (models/bed), Decke in der Spielerfarbe."
+                              : "Modelldatei fehlt (models/bed) - gezeigt wird das Ersatzmodell.",
                           UiColor::kTextDim, s);
         break;
     }
 
-    // Unten links: Ansicht und Zurück
+    // Bottom left: view and back
     const MenuArea b = viewerViewPanel();
     const float vx = b.x + m, vw = b.w - 2 * m;
     panel(o, b.x, b.y, b.w, b.h, s);
@@ -452,7 +454,7 @@ void Game::drawViewer() {
     ui_.end();
 
     if (back || window_.input().wasKeyPressed(VK_ESCAPE)) {
-        if (!viewerGrass_) setViewerGrass(true); // das Menü zeigt die Wiese wieder mit Gras
+        if (!viewerGrass_) setViewerGrass(true); // the menu shows the meadow with grass again
         screen_ = Screen::MainMenu;
     }
 }
@@ -494,14 +496,14 @@ void Game::drawCharacterPage(const MenuArea& a) {
     ui_.textField("Name", nameInput_, kMaxNameBytes, x, cy, w, bh);
     cy += bh + 24 * s;
 
-    // Rasse und Fraktion nebeneinander als Karten: Name und Kurzbeschreibung, die gewählte golden umrandet
+    // Race and faction next to each other as cards: name and short description, the chosen one framed in gold
     const float colGap = 16 * s, colW = (w - colGap) * 0.5f;
     const float nameScale = 1.15f * s, lh = Overlay::lineHeight(s);
     const float cardH = Overlay::lineHeight(nameScale) + lh + 26 * s;
     auto drawCard = [&](float cx, float top, bool selected, const char* name, const char* text, uint32_t swatch) {
         const bool clicked = ui_.card(cx, top, colW, cardH, selected);
         float tx = cx + 14 * s;
-        if (swatch) { // Farbfeld der Fraktion
+        if (swatch) { // color field of the faction
             o.rect(cx + 1 * s, top + 1 * s, std::max(3.0f, 5 * s), cardH - 2 * s, rgbToRgba(swatch));
             tx += 4 * s;
         }
@@ -541,7 +543,7 @@ void Game::drawOptionsPage(const MenuArea& a) {
     Overlay& o = overlay_;
     float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Optionen", s);
 
-    // Reiter: alles auf einer Seite passte nicht mehr ins Panel
+    // Tabs: everything on one page no longer fitted into the panel
     static constexpr const char* kTabs[] = {"Grafik", "Anzeige", "Ton", "Steuerung"};
     constexpr int kTabCount = (int)std::size(kTabs);
     const float tabW = w / (float)kTabCount;
@@ -549,7 +551,7 @@ void Game::drawOptionsPage(const MenuArea& a) {
         if (ui_.tab(kTabs[i], x + (float)i * tabW, cy, tabW, bh, optionsTab_ == i)) optionsTab_ = i;
     cy += bh + 14 * s;
 
-    // Eine Zeile mit Pfeilen: liefert -1/+1 (zurück/vor) oder 0; mit Stufen zeigen Punkte, wo man steht
+    // A row with arrows: returns -1/+1 (back/forward) or 0; with levels, dots show where you are
     auto row = [&](std::string_view label, std::string_view value, Steps steps = {}) {
         const int step = ui_.choice(label, value, x, cy, w, bh, steps.index, steps.count);
         cy += bh + 4 * s;
@@ -569,19 +571,19 @@ void Game::drawOptionsPage(const MenuArea& a) {
         if (int d = row("Wasserspiegelung", reflectionsValue(), optionSteps(Option::Reflections))) cycleReflections(d);
         if (int d = row("Wolken", cloudQualityValue(), optionSteps(Option::Clouds))) cycleCloudQuality(d);
         if (int d = row("Lichtstrahlen", lightShaftsValue(), optionSteps(Option::Shafts))) cycleLightShafts(d);
-        // Nachbearbeitung: drei Schalter in einer Zeile (bei 130 % passt sonst nicht alles ins Panel)
+        // Post-processing: three switches in one row (at 130 % not everything fits into the panel otherwise)
         const float gapX = 6 * s, toggleW = (w - 2 * gapX) / 3;
         if (ui_.checkbox("Leuchten", bloom_, x, cy, toggleW, bh)) togglePostEffect(bloom_);
         if (ui_.checkbox("Verdeckung", ambientOcclusion_, x + toggleW + gapX, cy, toggleW, bh))
             togglePostEffect(ambientOcclusion_);
         if (ui_.checkbox("Farbabstimmung", colorGrading_, x + 2 * (toggleW + gapX), cy, toggleW, bh))
             togglePostEffect(colorGrading_);
-        cy += bh + 4 * s; // (kein Hinweis darunter: bei 130 % ist das Panel hier voll)
+        cy += bh + 4 * s; // (no hint below: at 130 % the panel is full here)
     } else if (optionsTab_ == 1) {
         if (int d = row("Anzeigemodus", displayModeValue(), optionSteps(Option::Display))) cycleDisplayMode(d);
         if (ui_.checkbox("VSync", vsync_, x, cy, w, bh)) toggleVsync();
         cy += bh + 4 * s;
-        // Max. FPS frei eintippen (nur Ziffern; leer = unbegrenzt)
+        // Type Max. FPS freely (digits only; empty = unlimited)
         ui_.textField("Max. FPS (leer = unbegrenzt)", maxFpsInput_, 4, x, cy, w, bh);
         std::erase_if(maxFpsInput_, [](char c) { return c < '0' || c > '9'; });
         if (const int typed = maxFpsInput_.empty() ? 0 : std::atoi(maxFpsInput_.c_str()); typed != maxFps_)
@@ -605,7 +607,7 @@ void Game::drawOptionsPage(const MenuArea& a) {
                         optionSteps(Option::Volume)))
             cycleVolume(d);
     } else {
-        // Steuerung: im Spiel gibt es keine Hinweise mehr, hier steht alles
+        // Controls: there are no more hints in the game, everything is here
         static constexpr std::pair<const char*, const char*> kControls[] = {
             {"W A S D", "Laufen"},
             {"Shift", "Sprinten (kostet Ausdauer)"},
@@ -625,8 +627,8 @@ void Game::drawOptionsPage(const MenuArea& a) {
         };
         const float lh = Overlay::lineHeight(s), keyW = 120 * s;
         for (const auto& [key, action] : kControls) {
-            if (cy + lh > a.y + a.h - m) break; // kleines Fenster: lieber abschneiden als überlaufen
-            if (!*action) { // Abschnitt
+            if (cy + lh > a.y + a.h - m) break; // small window: better cut off than overflow
+            if (!*action) { // section
                 cy += 6 * s;
                 o.text(x, cy, key, UiColor::kAccent, s, true, FontStyle::Bold);
                 cy += lh + 4 * s;
@@ -640,10 +642,10 @@ void Game::drawOptionsPage(const MenuArea& a) {
 }
 
 // ---------------------------------------------------------------------------
-// Weltauswahl (Einzelspieler und Hosten): gespeicherte Welt wählen oder eine neue anlegen
+// World selection (single player and hosting): choose a saved world or create a new one
 // ---------------------------------------------------------------------------
 namespace {
-// Einstellungen einer Welt in einer Zeile, z. B. "Gebirge · Teich · Wald normal · Wechselhaft · Tag 15/Nacht 5 min"
+// Settings of a world in one line, e.g. "Gebirge · Teich · Wald normal · Wechselhaft · Tag 15/Nacht 5 min"
 std::string settingsSummary(const WorldSettings& w) {
     return std::format("{} · Tal: {} · Seen: {} · Flüsse: {} · Wald {} · {} · Tag {} / Nacht {}",
                        mountainsName(w.mountains), valleyMountainsName(w.valleyMountains), lakesName(w.lakes),
@@ -662,13 +664,13 @@ void Game::drawWorldsMenu() {
 
     const float m = kPagePadding * s, x = a.x + m, w = a.w - 2 * m;
     const float bh = kRowHeight * s, gap = 10 * s, rowGap = 6 * s, lh = Overlay::lineHeight(s);
-    const float rowH = bh + lh; // zwei Zeilen: Name und Angaben, darunter die Einstellungen
+    const float rowH = bh + lh; // two lines: name and details, the settings below
     float cy = pagePanel(o, a.x, a.y, a.w, a.h, hosting ? "Spiel hosten" : "Einzelspieler", s);
 
-    // So viele Welten pro Seite, wie über den festen Teil (Hinweis, Knöpfe) passen
+    // As many worlds per page as fit above the fixed part (hint, buttons)
     const float fixedBelow = 1.6f * gap + lh * 1.3f + gap + bh + m;
     const float listTop = cy + lh + 8 * s;
-    const float listSpace = a.y + a.h - fixedBelow - listTop - (bh + gap); // eine Zeile für "Seite x von y"
+    const float listSpace = a.y + a.h - fixedBelow - listTop - (bh + gap); // one line for "Seite x von y"
     const int rowsPerPage = std::clamp((int)((listSpace + rowGap) / (rowH + rowGap)), 1, 6);
 
     const int worldCount = (int)worlds_.size();
@@ -677,7 +679,7 @@ void Game::drawWorldsMenu() {
     const int first = worldsPage_ * rowsPerPage;
     const int rows = std::min(rowsPerPage, worldCount - first);
 
-    // --- gespeicherte Welten (eine Zeile = ein Knopf) ---
+    // --- saved worlds (one row = one button) ---
     cy = sectionTitle(o, x, cy, "Welten", s);
     int chosen = -1;
     if (worldCount == 0) {
@@ -688,7 +690,7 @@ void Game::drawWorldsMenu() {
         const WorldInfo& world = worlds_[(size_t)i];
         if (ui_.button("", x, cy, w, rowH)) chosen = i;
         const std::string last = world.lastPlayed.empty() ? std::string("noch nie gespielt")
-                                                          : "zuletzt " + world.lastPlayed.substr(0, 10); // nur Datum
+                                                          : "zuletzt " + world.lastPlayed.substr(0, 10); // date only
         const std::string info = hosting ? std::format("{} Spieler · {}", world.players, last) : last;
         const float infoW = Overlay::textWidth(info, s);
         const float textY = cy + (rowH - 2 * lh - 4 * s) * 0.5f;
@@ -709,7 +711,7 @@ void Game::drawWorldsMenu() {
         if (ui_.button(">", x + w - bw, cy, bw, bh)) ++worldsPage_;
     }
 
-    // --- unten: Hinweis und Knöpfe ---
+    // --- bottom: hint and buttons ---
     cy = a.y + a.h - m - bh - gap - lh * 1.3f;
     o.text(x, cy,
            fitText(hosting ? "Freunde treten der Welt bei; dein Spielstand darin ist derselbe wie allein."
@@ -723,7 +725,7 @@ void Game::drawWorldsMenu() {
     ui_.end();
     drawMenuMessage(a);
 
-    // Erst nach ui_.end() handeln: Spielen und Hosten wechseln den Bildschirm
+    // Only act after ui_.end(): playing and hosting switch the screen
     if (command != MenuCommand::None) {
         handleMenuCommand(command);
     } else if (back) {
@@ -737,7 +739,7 @@ void Game::drawWorldsMenu() {
     }
 }
 
-// Neue Welt: Name, Seed und Einstellungen; danach gleich spielen bzw. hosten
+// New world: name, seed and settings; then play or host right away
 void Game::drawNewWorldMenu() {
     const float s = uiScale();
     Overlay& o = overlay_;
@@ -750,7 +752,7 @@ void Game::drawNewWorldMenu() {
     const float bh = kRowHeight * s, gap = 10 * s, lh = Overlay::lineHeight(s);
     float cy = pagePanel(o, a.x, a.y, a.w, a.h, "Neue Welt", s);
 
-    // Name und Seed nebeneinander
+    // Name and seed next to each other
     const float nameW = (w - gap) * 0.6f, seedW = w - gap - nameW;
     bool create = ui_.textField("Name", newWorldName_, kMaxWorldNameBytes, x, cy, nameW, bh,
                                 Overlay::textWidth("Name", s) + 14 * s);
@@ -760,8 +762,7 @@ void Game::drawNewWorldMenu() {
     o.text(x + nameW + gap, cy, fitText("leer = zufällig", seedW, s), UiColor::kTextDim, s);
     cy += lh + gap;
 
-    // Einstellungen in zwei Spalten; Pfeile schalten die Stufe (an den Enden bleibt sie stehen), Punkte darunter
-    // zeigen, wo man steht
+    // Settings in two columns; arrows switch the level (it stops at the ends), dots below show where you are
     WorldSettings& n = newWorldSettings_;
     struct Setting {
         const char* label;
@@ -769,7 +770,7 @@ void Game::drawNewWorldMenu() {
         std::string value;
     };
     const float colW = (w - gap) * 0.5f;
-    // Spielmodus; bei Verteidigung dazu Runden, Schwierigkeit, Gebiet und Vorbereitung (docs/KONZEPT.md)
+    // Game mode; with defense also rounds, difficulty, area and preparation (docs/CONCEPT.md)
     cy = sectionTitle(o, x, cy, "Spiel", s);
     {
         const Setting game[] = {
@@ -790,8 +791,8 @@ void Game::drawNewWorldMenu() {
             if (int d = ui_.choice(set.label, set.value, sx, sy, colW, bh, *set.level, levels, valueW))
                 *set.level = (uint8_t)std::clamp(*set.level + d, 0, levels - 1);
         }
-        // Projekt mit den Regeln der Partie (Editor "Logik"): nur zur Wahl, wenn es außer dem Beispiel eines gibt.
-        // Steht auf dem freien sechsten Platz des Rasters (rechts neben "Vorbereitung") – die Seite wird nicht höher
+        // Project with the rules of the match (editor "Logik"): only offered if there is one besides the example.
+        // Sits on the free sixth slot of the grid (right of "Vorbereitung") – the page does not get taller
         if (n.defense() && projectChoices_.size() > 1) {
             const auto it = std::find(projectChoices_.begin(), projectChoices_.end(), newWorldProject_);
             const int at = it == projectChoices_.end() ? 0 : (int)(it - projectChoices_.begin());
@@ -801,7 +802,7 @@ void Game::drawNewWorldMenu() {
         }
         cy += (float)((shown + 1) / 2) * (bh + 4 * s) + gap;
     }
-    // Bringt das Projekt eine Karte mit (Szene aus dem Editor), kommt die Landschaft von dort: nur Wetter und Zeit
+    // If the project brings a map (scene from the editor), the landscape comes from there: only weather and time
     std::string map;
     if (n.defense())
         for (size_t i = 0; i < projectChoices_.size() && i < projectMaps_.size(); ++i)
@@ -816,12 +817,12 @@ void Game::drawNewWorldMenu() {
         {"Wald", &n.trees, treesName(n.trees)},
         {"Wetter", &n.weather, weatherName(n.weather)},
     };
-    // Wertspalte so breit, wie die längste Beschriftung übrig lässt – gleich für alle Zeilen (Raster), lange Werte wie
-    // "Einzelne Berge" passen so ganz hinein
+    // Value column as wide as the longest label leaves – the same for all rows (grid), so long values like "Einzelne
+    // Berge" fit in completely
     float labelW = 0;
     for (const Setting& set : settings) labelW = std::max(labelW, Overlay::textWidth(set.label, s));
     const float valueW = colW - 12 * s - labelW - 16 * s - 2 * ui_.choiceArrowWidth() - 4 * s;
-    const size_t firstShown = map.empty() ? 0 : std::size(settings) - 1; // mit Karte nur das Wetter
+    const size_t firstShown = map.empty() ? 0 : std::size(settings) - 1; // with a map only the weather
     for (size_t i = firstShown; i < std::size(settings); ++i) {
         const Setting& set = settings[i];
         const size_t slot = i - firstShown;
@@ -829,14 +830,14 @@ void Game::drawNewWorldMenu() {
         if (int d = ui_.choice(set.label, set.value, sx, sy, colW, bh, *set.level, WorldSettings::kLevels, valueW))
             *set.level = (uint8_t)std::clamp(*set.level + d, 0, WorldSettings::kLevels - 1);
     }
-    if (!map.empty()) { // an der Stelle der Landschaft: woher sie kommt
+    if (!map.empty()) { // in place of the landscape: where it comes from
         const float ty = cy + bh + 4 * s + (bh - Overlay::lineHeight(s)) * 0.5f;
         o.text(x, ty, std::format("Karte \"{}\" aus dem Projekt", map), UiColor::kAccent, s);
         o.text(x, ty + Overlay::lineHeight(s) + 4 * s, "Gelände, Wald und Gewässer wie im Editor gebaut.",
                UiColor::kTextDim, s);
     }
-    // Tag und Nacht: 5 min bis 12 h in 5-min-Schritten – zu viele für Pfeile, daher Schieberegler (rasten in
-    // 5-min-Schritten ein; mit Fokus schieben die Pfeiltasten um 5 min)
+    // Day and night: 5 min to 12 h in 5 min steps – too many for arrows, hence sliders (snap to 5 min steps; with focus
+    // the arrow keys move by 5 min)
     cy += 3 * (bh + 4 * s);
     const float sliderH = bh + 8 * s;
     for (int i = 0; i < 2; ++i) {
@@ -848,7 +849,7 @@ void Game::drawNewWorldMenu() {
             minutes = (uint16_t)std::lround(value);
     }
 
-    // Unten: anlegen bzw. zurück
+    // Bottom: create or back
     cy = a.y + a.h - m - bh;
     const float half = (w - gap) * 0.5f;
     create |= ui_.button(hosting ? "Erstellen und hosten" : "Erstellen und spielen", x, cy, half, bh);
@@ -867,7 +868,7 @@ void Game::drawNewWorldMenu() {
 }
 
 // ---------------------------------------------------------------------------
-// Verbindungsaufbau
+// Connecting
 // ---------------------------------------------------------------------------
 void Game::drawConnecting() {
     const float s = uiScale();
@@ -881,7 +882,7 @@ void Game::drawConnecting() {
     panel(o, px, py, pw, ph, s);
 
     int dots = (int)(time_ * 3.0f) % 4;
-    // Hat die Welt eine Karte aus dem Editor, lädt sie der Client nach dem Verbinden vom Server
+    // If the world has a map from the editor, the client downloads it from the server after connecting
     const float loaded = net_.loadProgress();
     o.textCentered(W * 0.5f, py + 22 * s,
                    loaded >= 0 ? std::format("Lade die Karte vom Server ... {:.0f} %", loaded * 100.0f)
@@ -895,7 +896,7 @@ void Game::drawConnecting() {
 }
 
 // ---------------------------------------------------------------------------
-// Pausemenü (Spiel läuft weiter, die Maus ist frei)
+// Pause menu (the game keeps running, the mouse is free)
 // ---------------------------------------------------------------------------
 void Game::drawPauseMenu() {
     const float s = uiScale();
@@ -904,7 +905,7 @@ void Game::drawPauseMenu() {
     ui_.begin(o, window_.input(), window_, s, time_);
 
     o.rect(0, 0, W, H, 0x00000068);
-    if (pauseOptions_) { // dieselbe Seite wie im Hauptmenü, darunter "Zurück"
+    if (pauseOptions_) { // the same page as in the main menu, "Zurück" below it
         const float bh = 30 * s, gap = 10 * s;
         const float pw = std::min(W - 32 * s, 640 * s), ph = std::min(H - 32 * s, 640 * s);
         const float px = (W - pw) * 0.5f, py = (H - ph) * 0.5f;
@@ -916,11 +917,11 @@ void Game::drawPauseMenu() {
     }
     const bool online = mode_ == Mode::Online;
     const bool hosting = online && host_.isRunning();
-    // Beim Hosten zwei Zeilen mehr: Adressen für die Freunde (IPv6 ist lang, daher breiter)
+    // When hosting two more rows: addresses for the friends (IPv6 is long, hence wider)
     const float addressLines = hosting ? 2 * (Overlay::lineHeight(s) + 4 * s) : 0;
-    const float kiRow = hosting ? 40 * s : 0; // beim Hosten: Schalter "KI im Chat"
+    const float aiRow = hosting ? 40 * s : 0; // when hosting: switch "KI im Chat"
     const float pw = std::min(W - 32 * s, (hosting ? 480 : 420) * s),
-                ph = (online ? 346 : 332) * s + addressLines + kiRow;
+                ph = (online ? 346 : 332) * s + addressLines + aiRow;
     const float px = (W - pw) * 0.5f, py = (H - ph) * 0.5f;
     panel(o, px, py, pw, ph, s);
 
@@ -958,10 +959,10 @@ void Game::drawPauseMenu() {
     cy += bh + gap;
     bool debug = ui_.button("Debug-Leiste (F2)", x, cy, w, bh);
     cy += bh + gap;
-    if (hosting) { // "/ki" im Chat startet Claude Code dieses Rechners (Abo des Hosts, ohne Zusatzkosten)
-        if (ui_.checkbox("KI im Chat (Claude Code)", kiChat_, x, cy, w, bh)) {
-            kiChat_ = !kiChat_;
-            host_.consoleLine(kiChat_ ? "ki an" : "ki aus");
+    if (hosting) { // "/ki" in the chat starts Claude Code on this machine (the host's subscription, without extra cost)
+        if (ui_.checkbox("KI im Chat (Claude Code)", aiChat_, x, cy, w, bh)) {
+            aiChat_ = !aiChat_;
+            host_.consoleLine(aiChat_ ? "ai on" : "ai off");
             saveSettings();
         }
         cy += bh + gap;
@@ -979,7 +980,7 @@ void Game::drawPauseMenu() {
         pauseOptions_ = true;
         ui_.focus(0);
     }
-    if (debug) debugPanel_ = true; // Maus bleibt frei, statt des Pausemenüs die Leiste rechts
+    if (debug) debugPanel_ = true; // the mouse stays free, the panel on the right instead of the pause menu
     if (leave) leaveSession(host_.isRunning() ? "Hosten beendet, die Welt ist gespeichert."
                             : online          ? "Verbindung getrennt."
                             : localStore_     ? "Spielstand gespeichert."
@@ -989,8 +990,8 @@ void Game::drawPauseMenu() {
 }
 
 // ---------------------------------------------------------------------------
-// Debug-Leiste rechts (F2): klein, damit das Spiel sichtbar bleibt und man die Wirkung sofort sieht.
-// Online gilt alles für alle Spieler (der Server führt Uhr, Mond und NPC-Schalter).
+// Debug panel on the right (F2): small, so the game stays visible and you see the effect right away.
+// Online everything applies to all players (the server runs clock, moon and NPC switch).
 // ---------------------------------------------------------------------------
 void Game::drawDebugPanel() {
     const float s = uiScale() * 0.9f;
@@ -1000,7 +1001,7 @@ void Game::drawDebugPanel() {
 
     const float pw = 270 * s, m = 10 * s, rowH = 24 * s, sliderH = 40 * s, gap = 5 * s;
     const float px = W - pw - 12 * s, py = 56 * s, x = px + m, w = pw - 2 * m;
-    const int defenseRows = defense_.active() ? 4 : 0; // Verteidigung: Phase weiter, alle besiegen, neu, Rohstoffe
+    const int defenseRows = defense_.active() ? 4 : 0; // defense: next phase, defeat all, restart, resources
     const float ph = m + Overlay::lineHeight(s) + 8 * s + 5 * (sliderH + gap) + (float)(8 + defenseRows) * (rowH + gap) +
                      Overlay::lineHeight(s) + m;
     panel(o, px, py, pw, ph, s);
@@ -1021,7 +1022,7 @@ void Game::drawDebugPanel() {
                                         std::format("{} {:.0f} %", moonPhaseName(moon), moon * 100.0f), x, cy, w,
                                         sliderH);
     cy += sliderH + gap;
-    // Wolken: fest einstellen (Schieber) oder das Wetter wechseln lassen
+    // Clouds: set fixed (slider) or let the weather change
     const double serverTime = remotes_.serverSeconds().value_or(time_);
     float clouds = cloudCover(clock_, serverTime, worldSeed_);
     const bool cloudsChanged = ui_.slider("Wolken", clouds, 0.0f, 1.0f,
@@ -1039,13 +1040,13 @@ void Game::drawDebugPanel() {
                                                     clock_.wind < 0 ? " (Wetter)" : ""),
                                         x, cy, w, sliderH);
     cy += sliderH + gap;
-    // Wetter: Wolken und Wind wechseln von selbst bzw. bleiben fest, wie sie gerade sind
+    // Weather: clouds and wind change by themselves or stay fixed as they are right now
     const bool weatherRuns = clock_.clouds < 0 && clock_.cirrus < 0 && clock_.wind < 0;
     const bool weather = ui_.checkbox("Wetter wechselt", weatherRuns, x, cy, w, rowH);
     cy += rowH + gap;
     const bool npcs = ui_.checkbox("NPC angehalten (F9)", npcsPaused_, x, cy, w, rowH);
     cy += rowH + gap;
-    int defenseCommand = 0; // DebugDefense: 1 Phase weiter, 2 alle Gegner besiegen, 3 Partie neu
+    int defenseCommand = 0; // DebugDefense: 1 next phase, 2 defeat all enemies, 3 restart the match
     if (defenseRows > 0) {
         if (ui_.button("Phase weiter", x, cy, w, rowH)) defenseCommand = 1;
         cy += rowH + gap;
@@ -1060,7 +1061,7 @@ void Game::drawDebugPanel() {
     cy += rowH + gap;
     const bool fly = ui_.checkbox("Schweben (F4)", flying(), x, cy, w, rowH);
     cy += rowH + gap;
-    // Atmosphäre (nur bei diesem Spieler; Zahl = Teilchen im Bild, zum Einschätzen der Kosten)
+    // Ambience (only for this player; number = particles in the picture, to estimate the cost)
     const bool ambience = ui_.checkbox("Ambiente", showAmbience_, x, cy, w, rowH,
                                        showAmbience_ ? std::format("{} Teilchen", particles_.size()) : "");
     cy += rowH + gap;
@@ -1069,7 +1070,7 @@ void Game::drawDebugPanel() {
     static constexpr const char* kWaterViews[] = {"normal", "Fresnel", "Normalen", "nur Spiegelung", "SSR/Probe"};
     const int water = ui_.choice("Wasser", kWaterViews[waterView_], x, cy, w, rowH);
     cy += rowH + gap;
-    // Nachbearbeitung einzeln ansehen (wie --post-view)
+    // View the post-processing individually (like --post-view)
     static constexpr const char* kPostViews[] = {"normal", "nur Verdeckung", "nur Bloom"};
     const int picture = ui_.choice("Bild", kPostViews[postView_], x, cy, w, rowH);
     cy += rowH + gap;
@@ -1106,7 +1107,7 @@ void Game::drawDebugPanel() {
 }
 
 // ---------------------------------------------------------------------------
-// Charakteransicht
+// Character view
 // ---------------------------------------------------------------------------
 void Game::drawCharacterScreen() {
     const float s = uiScale();
@@ -1121,23 +1122,23 @@ void Game::drawCharacterScreen() {
     };
     if (mode_ == Mode::Online)
         for (const PlayerInfo& p : remotes_.roster())
-            if (p.id == net_.playerId()) info.name = p.name; // so, wie der Server ihn vergeben hat
+            if (p.id == net_.playerId()) info.name = p.name; // as the server assigned it
     if (character_.draw(overlay_, window_.input(), inventory_, info, s, (float)window_.clientWidth(),
                         (float)window_.clientHeight(), time_))
         closeCharacter();
     if (worldSettings_.defense() && character_.blend() > 0.9f) drawCrafting(s);
 }
 
-// Verteidigung: Rezepte links neben den Ausrüstungsplätzen. Je Rezept Symbol, Name, Zutaten (fehlende rot) und ein
-// Knopf; Werkbank-Rezepte nur an einer Werkbank (kommt mit dem Bausystem)
+// Defense: recipes left of the equipment slots. Per recipe icon, name, ingredients (missing ones red) and a button;
+// workbench recipes only at a workbench (comes with the building system)
 void Game::drawCrafting(float s) {
     Overlay& o = overlay_;
     const float H = (float)window_.clientHeight();
     const float m = 10 * s, lh = Overlay::lineHeight(s), rowH = 2 * lh + 10 * s, gap = 4 * s;
     const float x = 16 * s, w = std::min(320 * s, character_.leftEdge() - 32 * s);
-    if (w < 170 * s) return; // zu schmales Fenster: kein Platz neben der Figur
+    if (w < 170 * s) return; // window too narrow: no room next to the figure
     const auto list = recipes();
-    // An einer Werkbank (wie der Server prüft, Server::nearWorkbench)?
+    // At a workbench (as the server checks, Server::nearWorkbench)?
     bool nearBench = false;
     for (const Piece& p : pieces_)
         if (p.kind == PieceKind::Workbench) {
@@ -1155,7 +1156,7 @@ void Game::drawCrafting(float s) {
     const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px;
     const float buttonW = Overlay::textWidth("Herstellen", s) + 16 * s;
     for (size_t i = 0; i < list.size(); ++i) {
-        if (cy + rowH > y + h - m) break; // sehr kleines Fenster: abschneiden statt überlaufen
+        if (cy + rowH > y + h - m) break; // very small window: cut off instead of overflowing
         const Recipe& r = list[i];
         const ItemDef* result = findItem(r.result);
         if (!result) continue;
@@ -1165,7 +1166,7 @@ void Game::drawCrafting(float s) {
         const float tx = x + m + icon + 8 * s, tw = w - (tx - x) - buttonW - 2 * m;
         const std::string name = std::string(result->name) + (r.workbench ? " · Werkbank" : "");
         o.text(tx, cy + 2 * s, fitText(name, tw, s), ok ? UiColor::kText : UiColor::kTextDim, s);
-        // Zutaten: "3 Holz · 2 Stein", was fehlt rot; Werkbank-Rezepte mit Hinweis
+        // Ingredients: "3 Holz · 2 Stein", what is missing in red; workbench recipes with a hint
         float ix = tx;
         for (const Ingredient& in : r.needs) {
             if (in.item == 0) continue;
@@ -1184,17 +1185,17 @@ void Game::drawCrafting(float s) {
     ui_.end();
 }
 
-// Die eigene Figur sieht man nur in der Charakteransicht (sonst steckt die Kamera im Kopf)
+// The own figure is only visible in the character view (otherwise the camera sits inside the head)
 void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
     ownAnimation_.update(player_.state(), frameTime);
-    // Der Hieb kommt aus der Spiellogik (updateChopping), umgerechnet ins Grundtempo der Animation (kChopInterval) –
-    // so trifft die Axt im Bild genau dann, wenn onChopImpact feuert
+    // The blow comes from the game logic (updateChopping), converted to the base pace of the animation (kChopInterval)
+    // – so the axe hits in the picture exactly when onChopImpact fires
     ownAnimation_.chop = swing_ < 0 ? -1.0f : swing_ * kChopInterval / swingDuration_;
     ownAnimation_.chopConnected = swingConnected_;
     shadowIndices_ = SIZE_MAX;
 
     const uint8_t color = ownColorIndex();
-    // Im Bett: liegend auf der Matratze (Füße und Richtung aus dem Zustand – die Kamera liegt dann am Kopfende)
+    // In bed: lying on the mattress (feet and direction from the state – the camera then lies at the head end)
     const bool lying = player_.state().lying;
     const PlayerPose pose{
         .feet = lying ? player_.state().feet : firstPerson.position - Vec3{0, raceDef(player_.race()).eyeHeight, 0},
@@ -1207,26 +1208,26 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
         .race = player_.race(),
         .lying = lying,
     };
-    // Fackel in der Hand: ihre Flamme leuchtet (andere sehen sie über RemotePlayers genauso)
+    // Torch in the hand: its flame glows (others see it the same way via RemotePlayers)
     const bool torch = !ownDead() && givesLight(pose.equipment[kSlotTool]);
     Vec3 flame;
     if (character_.blend() < 0.3f && !sideView()) {
-        // Ich-Perspektive: nur die Axt in der Hand, ohne Schatten (die eigene Figur sieht man ja auch nicht); liegend
-        // nichts (die Hände liegen neben dem Körper)
+        // First person: only the axe in the hand, without shadow (you do not see the own figure either); lying nothing
+        // (the hands lie next to the body)
         shadowIndices_ = dynamicObjects_.indices.size();
         if (!ownDead() && !lying) appendFirstPersonTool(dynamicObjects_, firstPerson, pose, torch ? &flame : nullptr);
     } else if (const uint8_t figure = figureOf(player_.state().figure, player_.race()); sideView() && figure == kFigureSprout) {
-        appendSproutFigure(toonObjects_, pose.feet, pose.yaw, ownAnimation_); // Sprößling: läuft und springt mit
+        appendSproutFigure(toonObjects_, pose.feet, pose.yaw, ownAnimation_); // sprout: runs and jumps along
     } else {
         PlayerPose shown = pose;
-        if (sideView()) shown.race = (Race)figure; // Seitenansicht: Aussehen der gewählten Figur
+        if (sideView()) shown.race = (Race)figure; // side view: look of the chosen figure
         appendPlayerModel(dynamicObjects_, shown, torch ? &flame : nullptr);
     }
     if (torch) torchFlames_.push_back({flame, torchSeed(ownId())});
 }
 
-// Testfackeln (--lights N): auf Pfählen in einem Raster mit 7 m Abstand um den Startpunkt, Flamme in 1,8 m Höhe.
-// Nur zum Messen und Ansehen; die Pfähle selbst sind nicht da (die Flamme schwebt)
+// Test torches (--lights N): on poles in a grid with 7 m spacing around the start point, flame at 1.8 m height.
+// Only for measuring and looking; the poles themselves are not there (the flame floats)
 void Game::addTestTorches() {
     const int n = options_.testLights;
     if (n <= 0 || !world_) return;
@@ -1241,9 +1242,9 @@ void Game::addTestTorches() {
 }
 
 // ---------------------------------------------------------------------------
-// HUD im Spiel
+// HUD in the game
 // ---------------------------------------------------------------------------
-// Figurenwahl: Überschrift, unter jeder Figur Name und Stärke, die gewählte hervorgehoben; unten die Tasten
+// Figure choice: heading, name and strength under every figure, the chosen one highlighted; the keys at the bottom
 void Game::drawCharacterChoice(float s, const Camera& camera) {
     Overlay& o = overlay_;
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
@@ -1254,14 +1255,14 @@ void Game::drawCharacterChoice(float s, const Camera& camera) {
         if (!project(viewProj, choiceSpot(i) - Vec3{0, 0.25f, 0}, W, H, sx, sy)) continue;
         const bool chosen = i == choice_;
         const SideCharacter& who = sideCharacter((uint8_t)i);
-        // Breite höchstens so, dass fünf Karten nebeneinander passen
+        // Width at most such that five cards fit next to each other
         const float w = std::min(150 * s, W / 5.8f), h = 64 * s, x = std::round(sx - w * 0.5f), y = std::round(sy + 6 * s);
         o.rect(x, y, w, h, chosen ? 0x2A1E10F0 : 0x14100CC8);
         o.outline(x, y, w, h, std::max(1.0f, (chosen ? 2.0f : 1.0f) * s), chosen ? UiColor::kAccent : UiColor::kPanelBorder);
         o.textCentered(sx, y + 5 * s, std::format("{}  {}", i + 1, who.name), chosen ? UiColor::kAccent : UiColor::kText, s,
                        true, FontStyle::Bold);
         o.textCentered(sx, y + 5 * s + Overlay::lineHeight(s), who.strength, UiColor::kTextDim, 0.75f * s);
-        // Kleine Balken: Tempo und Sprunghöhe im Vergleich (Mensch = Mitte)
+        // Small bars: speed and jump height in comparison (human = middle)
         auto bar = [&](float row, const char* label, float factor) {
             const float by = y + h - (row + 1) * 10 * s - 1 * s, bx = x + 50 * s, bw = w - 58 * s;
             o.text(x + 8 * s, by - Overlay::lineHeight(0.65f * s) * 0.5f + 2 * s, label, UiColor::kTextDim, 0.65f * s);
@@ -1277,7 +1278,7 @@ void Game::drawCharacterChoice(float s, const Camera& camera) {
     o.textCentered(W * 0.5f, H - 18 * s - kh + 5 * s, keys, UiColor::kText, 0.85f * s);
 }
 
-// HUD der Seitenansicht: nur, was ein Jump-and-Run braucht – die Fähigkeit, die man gerade hat, und das Ziel
+// HUD of the side view: only what a jump-and-run needs – the power you currently have, and the goal
 void Game::drawSideHud(float s) {
     Overlay& o = overlay_;
     const float W = (float)window_.clientWidth();
@@ -1297,29 +1298,28 @@ void Game::drawHud(const Camera& camera) {
     const float H = (float)window_.clientHeight();
     Overlay& o = overlay_;
     if (inGameView()) {
-        drawNameTags(camera); // im Pausemenü nicht über dem Panel
+        drawNameTags(camera); // not over the panel in the pause menu
         drawDamageNumbers(camera);
     }
 
-    // oben links: Leistung (FPS, 1 % Low = langsamste Frames, Frame-, CPU- und GPU-Zeit, GPU-Auslastung durch unsere
-    // Frames), darunter Spielzeit samt Wetter (damit Bildschirmfotos zeigen, unter welchen Bedingungen etwas auftrat)
-    // und Verbindung
+    // top left: performance (FPS, 1 % low = slowest frames, frame, CPU and GPU time, GPU load by our frames), below it
+    // game time including weather (so screenshots show under which conditions something happened) and connection
     const double skyTime = remotes_.serverSeconds().value_or(time_);
     std::string perf = std::format("{} FPS · 1 % Low {} · {:.1f} ms · CPU {:.1f} ms", fps_.fps(), fps_.lowFps(),
                                    fps_.frameMs(), fps_.cpuMs());
     if (fps_.gpuMs() >= 0) perf += std::format(" · GPU {:.1f} ms ({} %)", fps_.gpuMs(), fps_.gpuLoad());
-    std::ranges::replace(perf, '.', ','); // Dezimalkomma (die Zeile enthält sonst keine Punkte)
+    std::ranges::replace(perf, '.', ','); // decimal comma (the line contains no dots otherwise)
     std::string line1 = std::format("{} · Wolken {:.0f} % · Schleier {:.0f} % · Wind {:.0f} %",
                                     clockText(clock_), cloudCover(clock_, skyTime, worldSeed_) * 100.0f,
                                     cirrusAmount(clock_, skyTime, worldSeed_) * 100.0f,
                                     windStrength(clock_, skyTime, worldSeed_) * 100.0f);
-    // mit dem Weltcode (Seed + Einstellungen, --welt), damit sich jedes Bild nachstellen lässt
+    // with the world code (seed + settings, --world-code), so every picture can be reproduced
     std::string line2 = (mode_ == Mode::Online
                              ? std::format("Online · {} Spieler · {} ms", humanCount(), net_.pingMs())
                              : std::string("Lokal")) +
                         (worldIsTest_ ? std::string(" · Testwelt")
                                       : " · Welt " + worldCode(worldSeed_, worldSettings_));
-    // Debug-Zeilen darunter: angehaltene NPCs, mit F3 die Kamera als Testbefehl
+    // Debug lines below it: stopped NPCs, with F3 the camera as a test command
     std::vector<std::string> debug;
     if (npcsPaused_) debug.push_back("Debug: NPC angehalten");
     if (showCamera_) debug.push_back(cameraCommand() + (worldIsTest_ ? "  (Testwelt)" : ""));
@@ -1332,33 +1332,33 @@ void Game::drawHud(const Camera& camera) {
     o.text(10 * s, 8 * s + 2 * lh, line2, mode_ == Mode::Online ? UiColor::kOk : UiColor::kTextDim, s);
     for (size_t i = 0; i < debug.size(); ++i) o.text(10 * s, 8 * s + (float)(3 + i) * lh, debug[i], UiColor::kAccent, s);
 
-    // Die Steuerung steht unter Optionen im Hauptmenü, das Spiel bleibt frei von Hinweisen
+    // The controls are under Optionen in the main menu, the game stays free of hints
     if (inGameView() && !ownDead() && !sideView()) drawChopTarget(s);
     drawHurtFlash();
 
-    // unten rechts: Rohstoffbeutel, links daneben (Verteidigung) die Aktionsleiste
+    // bottom right: resource pouch, left of it (defense) the action bar
     float noticesBottom = H - 70 * s;
-    if (character_.blend() < 0.5f && !sideView()) { // Seitenansicht: weder Rohstoffe noch Bauen
+    if (character_.blend() < 0.5f && !sideView()) { // side view: neither resources nor building
         const float left = drawMaterials(s);
         if (defense_.active() && !ownDead()) drawActionBar(s, left);
     }
     if (character_.blend() < 0.5f && !(sideView() && choosing_)) noticesBottom = drawVitalsAndHotbar(s);
-    if (sideView() && choosing_) drawCharacterChoice(uiScale(), camera); // wie ein Menü: Maßstab der Menüs
+    if (sideView() && choosing_) drawCharacterChoice(uiScale(), camera); // like a menu: scale of the menus
     else if (sideView()) drawSideHud(s);
     else if (defense_.active() && character_.blend() < 0.5f) drawDefenseHud(s, camera);
     if (character_.blend() < 0.5f && !ownDead() && !sideView()) drawMinimap(s);
-    if (ownDead()) drawDeathScreen(uiScale()); // großer Hinweis, wie ein Menü
+    if (ownDead()) drawDeathScreen(uiScale()); // large hint, like a menu
 
     drawNotices(noticesBottom);
-    touch_.draw(o); // Handy: Stick und Knöpfe (nur im Spiel, wenn schon ein Finger den Schirm berührt hat)
-    if (character_.blend() < 0.5f) // über den Meldungen
+    touch_.draw(o); // phone: stick and buttons (only in the game, once a finger has touched the screen)
+    if (character_.blend() < 0.5f) // above the messages
         drawChat(s, noticesBottom - (Overlay::lineHeight(s) + 6 * s) * (float)notices_.size() - 8 * s);
     if (buildMode_ && inGameView()) drawBuildHud(s);
     if (mode_ == Mode::Online && window_.input().isKeyDown(VK_TAB) && !buildMode_) drawPlayerList();
 }
 
-// Fadenkreuz; zielt es auf einen Gegner in Reichweite: rot mit Namen, auf einen Baum (mit der Holzfälleraxt):
-// Art und wie viele Hiebe noch fehlen. Nach einem eigenen Treffer blitzt kurz ein Trefferzeichen auf.
+// Crosshair; if it aims at an opponent within reach: red with the name, at a tree (with the lumberjack axe): species
+// and how many blows are still missing. After an own hit a hit marker flashes briefly.
 void Game::drawChopTarget(float s) {
     Overlay& o = overlay_;
     const float cx = (float)window_.clientWidth() * 0.5f, cy = (float)window_.clientHeight() * 0.5f;
@@ -1369,7 +1369,7 @@ void Game::drawChopTarget(float s) {
     const uint32_t color = enemy >= 0 ? 0xFF6A58F0 : target >= 0 ? 0xFFFFFFE0 : 0xFFFFFF70;
     o.rect(cx - 1 * s, cy - 5 * s, 2 * s, 10 * s, color);
     o.rect(cx - 5 * s, cy - 1 * s, 10 * s, 2 * s, color);
-    if (time_ - hitAt_ < 0.25f) { // vier kleine Ecken um das Kreuz
+    if (time_ - hitAt_ < 0.25f) { // four small corners around the cross
         const float d = 9 * s, k = 4 * s, t = 2 * s;
         for (float sx : {-1.0f, 1.0f})
             for (float sy : {-1.0f, 1.0f}) {
@@ -1378,7 +1378,7 @@ void Game::drawChopTarget(float s) {
             }
     }
 
-    // Holzscheit vor einem (aufheben) bzw. liegender Stamm (zerhacken)
+    // Billet in front of you (pick up) or lying trunk (chop up)
     if (enemy < 0) {
         int index = 0;
         const int billet = forest_.findBillet(*world_, player_.state().feet, player_.camera().yaw, index);
@@ -1397,7 +1397,7 @@ void Game::drawChopTarget(float s) {
             return;
         }
     }
-    // Verteidigung: Sammelstelle vor einem (Hand bzw. Spitzhacke)
+    // Defense: gathering spot in front of you (hand or pickaxe)
     if (enemy < 0 && !resources_.empty()) {
         const Vec3 feet = player_.state().feet;
         const float yaw = player_.camera().yaw;
@@ -1427,7 +1427,7 @@ void Game::drawChopTarget(float s) {
     }
     if (target < 0) return;
 
-    // In Hiebpunkten rechnen (Orcs hauen kräftiger), dem Spieler aber seine eigenen Hiebe zeigen
+    // Compute in chop points (orcs hit harder), but show the player their own blows
     const Tree& t = world_->trees()[(size_t)target];
     const Race race = player_.race();
     const int toughness = treeToughness(t);
@@ -1448,13 +1448,13 @@ float Game::drawVitalsAndHotbar(float s) {
     Overlay& o = overlay_;
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     const Inventory& inv = inventory_.view();
-    const float px = std::max(1.0f, std::round(3 * s)); // Pixel der Gegenstandssymbole, ganz: scharf
-    const float slot = kItemIconPixels * px + 10 * s;  // Kantenlänge eines Platzes
+    const float px = std::max(1.0f, std::round(3 * s)); // pixels of the item icons, whole: sharp
+    const float slot = kItemIconPixels * px + 10 * s;  // edge length of a slot
     const float gap = 4 * s, handGap = 14 * s;
     const float totalW = slot + handGap + kHotbarSlots * slot + (kHotbarSlots - 1) * gap;
     const float x0 = std::round((W - totalW) * 0.5f), y = std::round(H - slot - 14 * s);
     const float t = std::max(1.0f, s);
-    if (sideView()) { // Seitenansicht: nur das Leben, unten in der Mitte (keine Gegenstände, keine Ausdauer)
+    if (sideView()) { // side view: only the health, at the bottom center (no items, no stamina)
         const float healthH = 16 * s, healthY = H - 14 * s - healthH;
         const int maximum = std::max(1, ownMaxHealth());
         const float health = std::clamp((float)ownHealth_ / (float)maximum, 0.0f, 1.0f);
@@ -1479,7 +1479,7 @@ float Game::drawVitalsAndHotbar(float s) {
                    text, UiColor::kText, 0.8f * s);
         }
     };
-    // Links das Werkzeug in der Hand (golden umrandet), daneben die Plätze 1..6 der obersten Taschenreihe
+    // On the left the tool in the hand (framed in gold), next to it slots 1..6 of the top bag row
     drawSlot(x0, kSlotTool, UiColor::kAccent);
     for (int i = 0; i < kHotbarSlots; ++i) {
         const float x = x0 + slot + handGap + (float)i * (slot + gap);
@@ -1487,7 +1487,7 @@ float Game::drawVitalsAndHotbar(float s) {
         o.text(x + 4 * s, y + 2 * s, std::format("{}", i + 1), UiColor::kTextDim, 0.8f * s);
     }
 
-    // Darüber Leben (rot, mit Zahlen) und Ausdauer (golden) über die ganze Breite
+    // Above it health (red, with numbers) and stamina (golden) over the whole width
     const float healthH = 16 * s, staminaH = 6 * s;
     const float staminaY = y - 8 * s - staminaH, healthY = staminaY - 3 * s - healthH;
     const int maximum = std::max(1, ownMaxHealth());
@@ -1495,7 +1495,7 @@ float Game::drawVitalsAndHotbar(float s) {
     const float stamina = (float)player_.state().stamina / (float)kMaxStamina;
     o.rect(x0 - t, healthY - t, totalW + 2 * t, healthH + staminaH + 3 * s + 2 * t, 0x000000A8);
     o.rect(x0, healthY, totalW * health, healthH, health < 0.3f ? 0xD0382EFF : 0xA8302AFF);
-    o.rect(x0, healthY, totalW * health, std::max(1.0f, 2 * s), 0xE0605080); // Glanzkante oben
+    o.rect(x0, healthY, totalW * health, std::max(1.0f, 2 * s), 0xE0605080); // gloss edge at the top
     o.rect(x0, staminaY, totalW * stamina, staminaH, stamina < 0.15f ? 0x9A7A3AFF : 0xD9A441FF);
     o.textCentered(x0 + totalW * 0.5f, healthY + (healthH - Overlay::lineHeight(0.85f * s)) * 0.5f,
                    std::format("{} / {}", std::max(0, ownHealth_), maximum), UiColor::kText, 0.85f * s, true,
@@ -1526,7 +1526,7 @@ void Game::drawDeathScreen(float s) {
                    UiColor::kTextDim, s);
 }
 
-// Roter Rand nach einem Treffer, blasser Dauerrand bei wenig Leben
+// Red border after a hit, pale permanent border at low health
 void Game::drawHurtFlash() {
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     const float flash = std::clamp(1.0f - (time_ - hurtAt_) / 0.5f, 0.0f, 1.0f);
@@ -1541,7 +1541,7 @@ void Game::drawHurtFlash() {
     overlay_.gradientH(W - w, 0, w, H, edge & 0xFFFFFF00u, edge, 16);
 }
 
-// Schadenszahlen über Getroffenen: springen kurz groß auf, steigen und verblassen (nur eigene Treffer)
+// Damage numbers above the ones hit: pop up large briefly, rise and fade (only own hits)
 void Game::drawDamageNumbers(const Camera& camera) {
     const float s = hudScale();
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
@@ -1550,8 +1550,8 @@ void Game::drawDamageNumbers(const Camera& camera) {
         const float t = n.age / CombatEffects::kNumberSeconds;
         float sx, sy;
         if (!project(viewProj, n.pos + Vec3{0, 0.8f * t, 0}, W, H, sx, sy)) continue;
-        // Die ersten 0,12 s größer – in zwei festen Stufen, nicht stufenlos: jede neue Schriftgröße wird einmal
-        // gerastert und hochgeladen (siehe Font.h), stufenloses Skalieren würde den Schrift-Atlas füllen
+        // Larger for the first 0.12 s – in two fixed steps, not continuously: every new font size is rasterized and
+        // uploaded once (see Font.h), continuous scaling would fill the font atlas
         const float pop = n.age < 0.12f ? 1.5f : 1.0f;
         const float scale = (n.killing ? 2.0f : 1.5f) * s * pop;
         const float alpha = 1.0f - smoothstep(0.6f, 1.0f, t);
@@ -1561,15 +1561,15 @@ void Game::drawDamageNumbers(const Camera& camera) {
     }
 }
 
-// Verteidigung: oben in der Mitte Runde, Phase, Zeit und Gegner bzw. Abstimmung, darunter das Leben des Nexus;
-// Lebensbalken über den Waldwesen in der Nähe; Sieg und Niederlage groß in der Mitte
+// Defense: at the top center round, phase, time and enemies or voting, below it the health of the nexus; health bars
+// above the forest creatures nearby; victory and defeat large in the middle
 void Game::drawDefenseHud(float s, const Camera& camera) {
     Overlay& o = overlay_;
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
     const DefenseState& d = defense_.state();
     const float lh = Overlay::lineHeight(s);
 
-    // Bett: unter dem Fadenkreuz, was geht (hineinlegen) bzw. was gerade passiert (erholen)
+    // Bed: below the crosshair what is possible (lie down) or what is happening right now (recovering)
     if (inGameView() && !ownDead()) {
         if (player_.state().lying)
             o.textCentered(W * 0.5f, H * 0.5f + 36 * s, "Im Bett: du erholst dich schneller · Bewegen: aufstehen",
@@ -1578,7 +1578,7 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
             o.textCentered(W * 0.5f, H * 0.5f + 36 * s, "E: ins Bett legen (erholen)", UiColor::kAccent, s, true);
     }
 
-    // Lebensbalken über den Waldwesen (nur im Spielbild, nicht über Menüs)
+    // Health bars above the forest creatures (only in the game picture, not over menus)
     if (inGameView()) {
         const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
         for (const DefenseView::Shown& m : defense_.shown()) {
@@ -1596,7 +1596,7 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
         }
     }
 
-    // Beschädigte Bauteile in der Nähe: Haltbarkeit als Balken
+    // Damaged building pieces nearby: durability as a bar
     if (inGameView()) {
         const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
         for (const Piece& p : pieces_) {
@@ -1612,7 +1612,7 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
         }
     }
 
-    // Kopfzeile
+    // Header line
     auto clockText = [](float seconds) {
         const int t = (int)std::ceil(std::max(0.0f, seconds));
         return std::format("{}:{:02}", t / 60, t % 60);
@@ -1656,21 +1656,21 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
     cy += Overlay::lineHeight(ts) + 2 * s;
     o.textCentered(W * 0.5f, cy, info, infoColor, s);
     cy += lh + 6 * s;
-    // Nexus: Balken in der Farbe des Kristalls (schwer beschädigt: rot)
+    // Nexus: bar in the color of the crystal (badly damaged: red)
     const float frac = std::clamp((float)d.nexusHealth / (float)kNexusHealth, 0.0f, 1.0f);
     const float bx = px + 12 * s, bw = pw - 24 * s;
     o.rect(bx, cy, bw, barH, 0x000000B0);
     o.rect(bx, cy, bw * frac, barH, frac > 0.35f ? 0x6FD3FFFFu : 0xFF7A4AFFu);
     cy += barH + 3 * s;
     o.textCentered(W * 0.5f, cy, std::format("Nexus {} / {}", d.nexusHealth, kNexusHealth), UiColor::kTextDim, s);
-    // Was vor der Runde noch fehlt bzw. möglich ist (unter dem Kasten)
+    // What is still missing or possible before the round (below the box)
     if (d.phase == DefensePhase::Setup || d.phase == DefensePhase::Prepare) {
         std::string hint;
         if (!defense_.bedOf(ownId())) hint = "B: Bett aufstellen (nötig, um bereit zu sein)";
         if (d.nexusMovable) hint += (hint.empty() ? "" : " · ") + std::string("N: Nexus einmal versetzen");
         if (!hint.empty())
             o.textCentered(W * 0.5f, py + ph + 4 * s, hint, UiColor::kAccent, s, true);
-        // Erste Schritte, solange noch kein Werkzeug da ist: womit man anfängt und wo man herstellt
+        // First steps while no tool is there yet: what to start with and where to craft
         const Inventory& inv = inventory_.view();
         if (countItem(inv, kItemStoneAxe) + countItem(inv, kItemStonePickaxe) + countItem(inv, kItemIronPickaxe) == 0)
             o.textCentered(W * 0.5f, py + ph + 4 * s + (hint.empty() ? 0 : lh + 2 * s),
@@ -1678,7 +1678,7 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
                            UiColor::kText, s, true);
     }
 
-    // Ende der Partie: groß in der Mitte
+    // End of the match: large in the middle
     if (d.phase == DefensePhase::Won || d.phase == DefensePhase::Lost) {
         const float big = uiScale() * 3.0f;
         o.textCentered(W * 0.5f, H * 0.3f, d.phase == DefensePhase::Won ? "Sieg!" : "Der Nexus ist gefallen",
@@ -1686,23 +1686,22 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
     }
 }
 
-// Minimap oben rechts: rund, Norden oben (Einstellung "Minimap dreht sich mit": Blickrichtung oben), die eigene Figur
-// als Pfeil in der Mitte. Andere Spieler in ihrer
-// Farbe (Gegner rot als Raute), im Verteidigungsmodus dazu Waldwesen, Nexus, eigenes Bett, Dorf und die Grenze des
-// Spielergebiets. Nexus, Dorf und Waldwesen außer Reichweite bleiben am Rand stehen (Richtung). Alles aus Rechtecken
-// des Overlays, gut 300 je Frame – keine eigene Textur nötig.
+// Minimap at the top right: round, north up (setting "Minimap dreht sich mit": view direction up), the own figure as an
+// arrow in the middle. Other players in their color (enemies red as a diamond), in defense mode also forest creatures,
+// nexus, own bed, village and the border of the player area. Nexus, village and forest creatures out of range stay at
+// the edge (direction). Everything from rectangles of the overlay, a good 300 per frame – no separate texture needed.
 void Game::drawMinimap(float s) {
-    constexpr float kRange = 140.0f; // m vom Mittelpunkt bis zum Rand
+    constexpr float kRange = 140.0f; // m from the center to the edge
     Overlay& o = overlay_;
     const float W = (float)window_.clientWidth();
-    const float R = std::round(110 * s);                 // Radius in Pixeln
-    const float cx = std::round(W - R - 14 * s), cy = std::round(R + 20 * s); // Mitte (oben Platz für das "N")
-    const float k = R / kRange;                          // Pixel je m
+    const float R = std::round(110 * s);                 // radius in pixels
+    const float cx = std::round(W - R - 14 * s), cy = std::round(R + 20 * s); // center (room for the "N" at the top)
+    const float k = R / kRange;                          // pixels per m
     const PlayerState& self = player_.state();
-    const float yaw = minimapTurns_ ? self.yaw : 0.0f; // Gierwinkel 0 = Blick nach -z = Norden
-    // Oben und rechts der Karte auf dem Boden (wie forwardFromYawPitch / fpsView)
+    const float yaw = minimapTurns_ ? self.yaw : 0.0f; // yaw 0 = looking along -z = north
+    // Up and right of the map on the ground (as in forwardFromYawPitch / fpsView)
     const float fx = std::sin(yaw), fz = -std::cos(yaw), rx = std::cos(yaw), rz = std::sin(yaw);
-    // Welt -> Bildschirm; liefert die Entfernung zur Mitte in Pixeln
+    // World -> screen; returns the distance to the center in pixels
     auto toMap = [&](float x, float z, float& sx, float& sy) {
         const float dx = x - self.feet.x, dz = z - self.feet.z;
         const float right = dx * rx + dz * rz, ahead = dx * fx + dz * fz;
@@ -1710,7 +1709,7 @@ void Game::drawMinimap(float s) {
         sy = cy - ahead * k;
         return std::hypot(right, ahead) * k;
     };
-    // Auf den Rand ziehen, wenn außerhalb (inset Pixel innen)
+    // Pull onto the edge if outside (inset pixels inside)
     auto clampToRim = [&](float& sx, float& sy, float inset) {
         const float dx = sx - cx, dy = sy - cy, d = std::hypot(dx, dy), max = R - inset;
         if (d <= max) return false;
@@ -1718,13 +1717,13 @@ void Game::drawMinimap(float s) {
         sy = cy + dy * max / d;
         return true;
     };
-    // Quadrat mit dunkler Kante, Mitte (x, y), Kantenlänge size
+    // Square with a dark edge, center (x, y), edge length size
     auto dot = [&](float x, float y, float size, uint32_t rgba, uint32_t edge = 0x000000D0) {
         const float e = std::max(1.0f, std::round(s)), h = size * 0.5f;
         o.rect(std::round(x - h) - e, std::round(y - h) - e, std::round(size) + 2 * e, std::round(size) + 2 * e, edge);
         o.rect(std::round(x - h), std::round(y - h), std::round(size), std::round(size), rgba);
     };
-    // Raute aus waagerechten Streifen (Gegner, Nexus)
+    // Diamond made of horizontal strips (enemies, nexus)
     auto diamond = [&](float x, float y, float size, uint32_t rgba) {
         const float h = std::round(size * 0.5f) + 1;
         for (float row = -h; row <= h; row += 1) {
@@ -1737,13 +1736,13 @@ void Game::drawMinimap(float s) {
         }
     };
 
-    // Grund: Kreis aus Pixelzeilen mit geglättetem Rand – das Randpixel jeder Zeile bekommt die Deckkraft nach dem
-    // Anteil, den der Kreis von ihm bedeckt (oben und unten ebenso je Zeile). Gut 3 Rechtecke je Zeile
+    // Ground: circle made of pixel rows with a smoothed edge – the edge pixel of every row gets the opacity by the
+    // share of it the circle covers (top and bottom likewise per row). A good 3 rectangles per row
     constexpr float kGroundAlpha = 200.0f;
     auto ground = [](float coverage) { return 0x14100C00u | (uint32_t)std::clamp(coverage * kGroundAlpha, 0.0f, 255.0f); };
     for (float py = std::floor(cy - R); py < cy + R; py += 1.0f) {
         const float dy = py + 0.5f - cy;
-        const float rowCover = std::clamp(R - std::abs(dy) + 0.5f, 0.0f, 1.0f); // oberste/unterste Zeile: teilweise
+        const float rowCover = std::clamp(R - std::abs(dy) + 0.5f, 0.0f, 1.0f); // top/bottom row: partial
         const float half = std::sqrt(std::max(0.0f, R * R - dy * dy));
         const float left = cx - half, right = cx + half;
         const float inL = std::ceil(left), inR = std::floor(right);
@@ -1752,7 +1751,7 @@ void Game::drawMinimap(float s) {
         o.rect(inR, py, 1, 1, ground(rowCover * (right - inR)));
     }
     const float line = std::max(1.0f, std::round(1.5f * s));
-    // Norden am Rand (dreht sich mit der Blickrichtung)
+    // North at the edge (rotates with the view direction)
     {
         float sx, sy;
         toMap(self.feet.x, self.feet.z - 1000.0f, sx, sy);
@@ -1765,16 +1764,16 @@ void Game::drawMinimap(float s) {
     const bool defense = defense_.active();
     if (defense) {
         const DefenseState& d = defense_.state();
-        // Grenze des Spielergebiets (Kreis um die Weltmitte): Punkte, soweit auf der Karte
+        // Border of the player area (circle around the world center): dots as far as on the map
         const float area = areaRadius(worldSettings_);
-        const int steps = std::clamp((int)(area * 2.0f * kPi / 4.0f), 64, 1024); // alle ~4 m
+        const int steps = std::clamp((int)(area * 2.0f * kPi / 4.0f), 64, 1024); // every ~4 m
         for (int i = 0; i < steps; ++i) {
             const float a = (float)i / (float)steps * 2.0f * kPi;
             float sx, sy;
             if (toMap(std::cos(a) * area, std::sin(a) * area, sx, sy) < R - 2 * s)
                 o.rect(std::round(sx - line * 0.5f), std::round(sy - line * 0.5f), line, line, 0xE0705E90);
         }
-        // Dorf (im Angriff), Bett, Nexus
+        // Village (during the attack), bed, nexus
         float sx, sy;
         if (d.phase == DefensePhase::Attack) {
             toMap(d.villageX, d.villageZ, sx, sy);
@@ -1788,7 +1787,7 @@ void Game::drawMinimap(float s) {
         toMap(d.nexusX, d.nexusZ, sx, sy);
         clampToRim(sx, sy, 7 * s);
         diamond(sx, sy, 12 * s, d.nexusHealth > kNexusHealth * 35 / 100 ? 0x6FD3FFFFu : 0xFF7A4AFFu);
-        // Waldwesen (am Rand: kleiner)
+        // Forest creatures (at the edge: smaller)
         for (const DefenseView::Shown& m : defense_.shown()) {
             if (!m.alive()) continue;
             toMap(m.feet.x, m.feet.z, sx, sy);
@@ -1797,7 +1796,7 @@ void Game::drawMinimap(float s) {
         }
     }
 
-    // Andere Spieler (und NPC) in Reichweite: Verbündete in ihrer Farbe, Gegner als rote Raute
+    // Other players (and NPC) in range: allies in their color, enemies as a red diamond
     for (const RemotePlayers::Shown& p : remotes_.shown()) {
         if (p.health <= 0) continue;
         float sx, sy;
@@ -1806,20 +1805,20 @@ void Game::drawMinimap(float s) {
         else dot(sx, sy, 6 * s, rgbToRgba(p.color, 255), 0xF2EBDDFF);
     }
 
-    // Eigene Figur: Pfeil in Blickrichtung. Das Dreieck wird in Pixelblöcken abgetastet (gedreht lässt es sich nicht
-    // aus waagerechten Streifen bauen): erst die dunkle Kante (etwas größer), dann die Füllung
-    const float view = self.yaw - yaw;                        // Winkel auf der Karte, 0 = nach oben
-    const float ux = std::sin(view), uy = -std::cos(view);    // Spitze
-    const float vx = -uy, vy = ux;                            // quer
+    // Own figure: arrow in the view direction. The triangle is sampled in pixel blocks (rotated it cannot be built from
+    // horizontal strips): first the dark edge (somewhat larger), then the fill
+    const float view = self.yaw - yaw;                        // angle on the map, 0 = up
+    const float ux = std::sin(view), uy = -std::cos(view);    // tip
+    const float vx = -uy, vy = ux;                            // across
     const float tip = 8 * s, px = std::max(1.0f, std::round(s));
     auto arrow = [&](float grow, uint32_t rgba) {
         const float len = tip + grow, extent = std::ceil(len + px);
         auto inside = [&](float x, float y) {
-            const float a = x * ux + y * uy, b = std::abs(x * vx + y * vy); // längs (Spitze +), quer
-            // Spitze bei a = len, Hinterkante bei a = -0.7 len, dort halbe Breite 0.75 len; hinten eingekerbt
+            const float a = x * ux + y * uy, b = std::abs(x * vx + y * vy); // along (tip +), across
+            // Tip at a = len, back edge at a = -0.7 len, half width 0.75 len there; notched at the back
             return a <= len && a >= -0.7f * len && b <= (len - a) * 0.44f && a >= -0.7f * len + b * 0.6f;
         };
-        // Je Bildpixel 4 x 4 Proben: Randpixel bekommen die Deckkraft nach Anteil (geglättet)
+        // 4 x 4 samples per image pixel: edge pixels get the opacity by share (smoothed)
         const float alpha = (float)(rgba & 0xFF);
         for (float y = -extent; y < extent; y += 1.0f)
             for (float x = -extent; x < extent; x += 1.0f) {
@@ -1835,8 +1834,8 @@ void Game::drawMinimap(float s) {
     arrow(0.0f, UiColor::kText);
 }
 
-// Rohstoffbeutel unten rechts: je Rohstoff Symbol und Menge (ohne Obergrenze, nicht in der Tasche). Im freien Spiel
-// nur, was man hat; in der Verteidigung immer alle vier. Liefert die linke Kante des Kastens (W ohne Kasten)
+// Resource pouch at the bottom right: icon and amount per resource (without a limit, not in the bag). In free play only
+// what you have; in the defense always all four. Returns the left edge of the box (W without a box)
 float Game::drawMaterials(float s) {
     Overlay& o = overlay_;
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
@@ -1845,7 +1844,7 @@ float Game::drawMaterials(float s) {
     for (int m = 0; m < kMaterialCount; ++m)
         if (defense_.active() || inv.materials[(size_t)m] > 0) shown.push_back(m);
     if (shown.empty()) return W;
-    const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px; // ganze Pixel: scharf
+    const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px; // whole pixels: sharp
     const float lh = Overlay::lineHeight(s), rowH = icon + 4 * s;
     float textW = Overlay::textWidth("0000", s, FontStyle::Bold);
     for (int m : shown)
@@ -1865,8 +1864,8 @@ float Game::drawMaterials(float s) {
     return x;
 }
 
-// Aktionsleiste der Verteidigung, rechts unten links neben dem Rohstoffbeutel (rightEdge): Symbol, Taste, Name. Was
-// gerade gefragt ist, leuchtet (Bett fehlt, Herstellen möglich, Baumodus an, bereit); was nicht geht, ist blass
+// Action bar of the defense, bottom right left of the resource pouch (rightEdge): icon, key, name. What is asked for
+// right now glows (bed missing, crafting possible, build mode on, ready); what does not work is pale
 void Game::drawActionBar(float s, float rightEdge) {
     Overlay& o = overlay_;
     const float H = (float)window_.clientHeight();
@@ -1901,7 +1900,7 @@ void Game::drawActionBar(float s, float rightEdge) {
     const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px;
     const float box = std::round(icon + 14 * s), gap = std::round(6 * s), small = 0.8f * s;
     const float labelH = Overlay::lineHeight(small);
-    // Breite je Knopf: Kasten oder Beschriftung, was breiter ist
+    // Width per button: box or label, whichever is wider
     std::vector<float> widths;
     float total = 0;
     for (const Button& b : buttons) {
@@ -1922,7 +1921,7 @@ void Game::drawActionBar(float s, float rightEdge) {
         const float alpha = b.look == Look::Off ? 0.35f : 1.0f;
         drawActionIcon(o, b.icon, bx + std::round((box - icon) * 0.5f), y + std::round((box - icon) * 0.5f), px, b.color,
                        b.accent, alpha);
-        // Taste oben links im Kasten, Name darunter
+        // Key at the top left in the box, name below it
         o.rect(bx + t, y + t, Overlay::textWidth(b.key, small, FontStyle::Bold) + 6 * s, labelH, 0x000000A0);
         o.text(bx + t + 3 * s, y + t, b.key, b.look == Look::Off ? UiColor::kTextDim : UiColor::kAccent, small, false,
                FontStyle::Bold);
@@ -1932,7 +1931,7 @@ void Game::drawActionBar(float s, float rightEdge) {
     }
 }
 
-// Baumodus: unten über der Schnellleiste das gewählte Teil, seine Kosten und was dagegen spricht
+// Build mode: at the bottom above the quick bar the chosen piece, its cost and what speaks against it
 void Game::drawBuildHud(float s) {
     Overlay& o = overlay_;
     const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
@@ -1959,9 +1958,9 @@ void Game::drawNameTags(const Camera& camera) {
     const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
 
     for (const RemotePlayers::Shown& p : remotes_.shown()) {
-        if (p.health <= 0) continue; // Tote sind bis zur Wiederbelebung verschwunden
+        if (p.health <= 0) continue; // the dead have disappeared until revival
         Vec3 tag = p.feet + Vec3{0, nameTagHeight(p.race), 0};
-        if (p.lying) // im Bett: über der Brust des Liegenden statt über den Füßen
+        if (p.lying) // in bed: above the chest of the one lying there instead of above the feet
             tag = p.feet + Vec3{std::sin(p.yaw), 0, -std::cos(p.yaw)} * (raceDef(p.race).eyeHeight * 0.6f) + Vec3{0, 0.8f, 0};
         float dist = length(tag - camera.position);
         if (dist > kNameTagRange) continue;
@@ -1971,7 +1970,7 @@ void Game::drawNameTags(const Camera& camera) {
         float alpha = std::clamp((kNameTagRange - dist) / 15.0f, 0.0f, 1.0f);
         float tw = Overlay::textWidth(p.name, s);
         float lh = Overlay::lineHeight(s);
-        // Kante in der Fraktionsfarbe, Gegner mit rötlichem Namen; darunter das Leben
+        // Edge in the faction color, enemies with a reddish name; the health below it
         const bool enemy = canDamage(ownFaction(), p.faction);
         const float bw = std::max(tw, 50 * s) + 10 * s;
         float bx = sx - bw * 0.5f, by = sy - lh - 3 * s;

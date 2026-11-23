@@ -4,14 +4,14 @@
 
 #include "renderer/vulkan/Pipeline.h"
 
-// Himmel als bildschirmfüllendes Dreieck: Farbverlauf Horizont -> Zenit und Sonne.
+// Sky as a screen-filling triangle: gradient horizon -> zenith and sun.
 class SkyRenderer {
 public:
-    // Pipelines hängen vom Ziel ab (z. B. MSAA-Stufe) und werden bei dessen Wechsel neu erzeugt
+    // Pipelines depend on the target (e.g. MSAA level) and are recreated when it changes
     void createPipelines(VkDevice device, VkPipelineLayout sceneLayout, const TargetFormat& target);
     void destroyPipelines(VkDevice device);
 
-    // Erwartet gesetzte SceneConstants
+    // Expects SceneConstants to be set
     void record(VkCommandBuffer cmd) const;
 
 private:

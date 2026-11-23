@@ -1,11 +1,11 @@
-// Editor: Projekt bearbeiten – visuelle Logik des Spielmodus (Arbeitsfläche mit Knoten, die man verbindet) und
-// Vorlagen (Assets mit Eigenschaften). Teil der Klasse Editor (Editor.h); Datenmodell in logic/Project.h.
+// Editor: edit a project – visual logic of the game mode (canvas with nodes you connect) and templates (assets with
+// properties). Part of the class Editor (Editor.h); data model in logic/Project.h.
 //
-// Bedienung der Arbeitsfläche: Knoten links in der Liste anklicken = einfügen. Am Kopf ziehen = verschieben. Von einem
-// Anschluss zu einem anderen ziehen = verbinden (nur gleiche Farbe = gleiche Art), Rechtsklick auf einen Anschluss
-// trennt. Leere Fläche oder rechte Maustaste ziehen = Ausschnitt verschieben, Mausrad = Maßstab. Entf löscht den
-// gewählten Knoten, Strg+D verdoppelt ihn, Strg+S speichert, F5 spielt. Nach jeder Änderung wird der Graph neu
-// übersetzt; Fehler stehen unten und am Knoten (rot).
+// Canvas controls: click a node in the list on the left = insert. Drag at the header = move. Drag from one pin to
+// another = connect (only the same color = the same type), right-click on a pin disconnects. Drag on empty space or
+// with the right mouse button = move the section, mouse wheel = scale. Del deletes the selected node, Ctrl+D duplicates
+// it, Ctrl+S saves, F5 plays. After every change the graph is compiled anew; errors are shown at the bottom and at the
+// node (red).
 #include "editor/Editor.h"
 
 #include <algorithm>
@@ -20,13 +20,13 @@
 #include "platform/Keys.h"
 
 namespace {
-constexpr float kToolbarH = 34, kPad = 8, kRowH = 24; // wie in Editor.cpp
+constexpr float kToolbarH = 34, kPad = 8, kRowH = 24; // as in Editor.cpp
 constexpr uint32_t kEditorPanel = 0x14100CFF;
 constexpr uint32_t kCanvas = 0x0F0C09FF, kGridLine = 0x1C1712FF, kNodeBody = 0x241D16F4, kNodeBorder = 0x4A3A2AFF;
-// Maße eines Knotens in Einheiten der Arbeitsfläche
+// Dimensions of a node in canvas units
 constexpr float kNodeMinW = 170, kHeadH = 22, kPinH = 18, kPinSize = 9, kGridStep = 10;
-constexpr float kZooms[] = {0.4f, 0.55f, 0.7f, 0.85f, 1.0f, 1.25f}; // feste Stufen (je Stufe eine Schriftgröße)
-constexpr float kStatusH = 62; // Leiste unter der Arbeitsfläche (Übersetzung, Fehler)
+constexpr float kZooms[] = {0.4f, 0.55f, 0.7f, 0.85f, 1.0f, 1.25f}; // fixed levels (one font size per level)
+constexpr float kStatusH = 62; // bar below the canvas (compilation, errors)
 
 uint32_t pinColor(PinType type) {
     switch (type) {
@@ -53,16 +53,16 @@ uint32_t categoryColor(std::string_view category) {
     if (category == "Gegner") return 0x7A4A22FF;
     if (category == "Nexus") return 0x2F7A78FF;
     if (category == "Orte") return 0x6E6A2AFF;
-    return 0x4A5A3AFF; // Rechnen, Vergleich
+    return 0x4A5A3AFF; // math, comparison
 }
 
-// Fester Wert eines unverbundenen Eingangs als Text
+// Fixed value of an unconnected input as text
 std::string valueText(const PinDef& pin, const PinValue& value, bool filter) {
     if (pin.type == PinType::Bool) return value.number != 0 ? "ja" : "nein";
     if (pin.type == PinType::Number) return numberText(value.number);
     if (pinNeedsLink(pin.type)) return {};
     if (value.text.empty()) return filter ? "(jede)" : "?";
-    if (pin.type == PinType::Text && codepointCount(value.text) > 18) { // lange Meldungen kürzen
+    if (pin.type == PinType::Text && codepointCount(value.text) > 18) { // shorten long messages
         std::string shortened = value.text;
         while (codepointCount(shortened) > 16) popLastCodepoint(shortened);
         return "\"" + shortened + "...\"";
@@ -70,18 +70,18 @@ std::string valueText(const PinDef& pin, const PinValue& value, bool filter) {
     return pin.type == PinType::Text ? "\"" + value.text + "\"" : value.text;
 }
 
-// Anordnung eines Knotens: links Ablauf-Eingang und Eingänge, rechts Ablauf-Ausgänge und Ausgänge
+// Layout of a node: exec input and inputs on the left, exec outputs and outputs on the right
 struct NodeLayout {
     const LogicNode*             node = nullptr;
     const NodeDef*               def = nullptr;
     std::vector<PinDef>          in, out;
-    std::vector<std::string>     inLabel; // Name, bei unverbundenen Eingängen mit dem festen Wert
+    std::vector<std::string>     inLabel; // name, for unconnected inputs with the fixed value
     std::span<const char* const> execOut;
     int                          execIn = 0;
     std::string                  title;
     float                        w = kNodeMinW, h = 0;
 
-    // Mitte eines Anschlusses relativ zur linken oberen Ecke (Einheiten)
+    // Center of a pin relative to the top left corner (units)
     float pinY(bool output, bool exec, int index) const {
         const int row = output ? (exec ? index : (int)execOut.size() + index) : (exec ? 0 : execIn + index);
         return kHeadH + ((float)row + 0.5f) * kPinH + 3;
@@ -111,7 +111,7 @@ NodeLayout layoutOf(const LogicGraph& graph, const LogicNode& node) {
         l.inLabel.push_back(std::move(label));
     }
     const int rows = std::max(l.execIn + (int)l.in.size(), (int)l.execOut.size() + (int)l.out.size());
-    for (int row = 0; row < rows; ++row) { // Breite: linker und rechter Text einer Zeile nebeneinander
+    for (int row = 0; row < rows; ++row) { // width: left and right text of a row next to each other
         const int inIndex = row - l.execIn, outIndex = row - (int)l.execOut.size();
         float left = 0, right = 0;
         if (inIndex >= 0 && inIndex < (int)l.in.size()) left = Overlay::textWidth(l.inLabel[(size_t)inIndex]);
@@ -125,13 +125,13 @@ NodeLayout layoutOf(const LogicGraph& graph, const LogicNode& node) {
     return l;
 }
 
-// Kurve einer Verbindung aus kleinen Quadraten (das Overlay kennt nur achsparallele Rechtecke)
+// Curve of a link made of small squares (the overlay only knows axis-aligned rectangles)
 void drawCurve(Overlay& o, float x0, float y0, float x1, float y1, float thickness, uint32_t color, float clipX0,
                float clipY0, float clipX1, float clipY1) {
     const float reach = std::max(30.0f, std::abs(x1 - x0) * 0.5f);
     const float cx0 = x0 + reach, cx1 = x1 - reach;
     const float length = std::abs(x1 - x0) + std::abs(y1 - y0) + reach;
-    const int steps = std::clamp((int)(length / std::max(1.5f, thickness * 0.6f)), 8, 6000); // außerhalb: nur gerechnet
+    const int steps = std::clamp((int)(length / std::max(1.5f, thickness * 0.6f)), 8, 6000); // outside: only computed
     for (int i = 0; i <= steps; ++i) {
         const float t = (float)i / (float)steps, u = 1 - t;
         const float x = u * u * u * x0 + 3 * u * u * t * cx0 + 3 * u * t * t * cx1 + t * t * t * x1;
@@ -141,7 +141,7 @@ void drawCurve(Overlay& o, float x0, float y0, float x1, float y1, float thickne
     }
 }
 
-// Text auf mehrere Zeilen umbrechen (an Leerzeichen); liefert die Höhe
+// Wrap text onto several lines (at spaces); returns the height
 float wrappedText(Overlay& o, float x, float y, float width, std::string_view text, uint32_t color, float scale) {
     const float line = Overlay::lineHeight(scale) + 2 * scale;
     float used = 0;
@@ -182,7 +182,7 @@ std::string utf8Of(const std::filesystem::path& p) {
 } // namespace
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Projekt laden, speichern, spielen
+// Load, save, play the project
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::loadProject(const std::string& name) {
     std::string note;
@@ -194,7 +194,7 @@ void Editor::loadProject(const std::string& name) {
     templateSelected_ = 0;
     compileProject();
     reloadProjectModels(true);
-    modelChoicesAt_ = -100; // anderer Ordner: Modelldateien gleich neu lesen
+    modelChoicesAt_ = -100; // another folder: reread the model files right away
 }
 
 std::vector<std::string> Editor::projectNames() const {
@@ -220,9 +220,9 @@ void Editor::adoptProjectFor(const std::string& sceneName) {
 void Editor::reloadProjectModels(bool force) {
     const std::vector<std::string> files = Project::modelFilesOf(project_.templates);
     if (!force && files == projectModelFiles_) return;
-    if (files.empty() && projectModelFiles_.empty()) return; // nichts hochgeladen, nichts zu laden
+    if (files.empty() && projectModelFiles_.empty()) return; // nothing uploaded, nothing to load
     projectModelFiles_ = files;
-    renderer_.uploadModels(loadProjectModels(projectDirFor(project_.name) / "modelle", files), (size_t)ModelId::Count);
+    renderer_.uploadModels(loadProjectModels(projectDirFor(project_.name) / "models", files), (size_t)ModelId::Count);
 }
 
 int Editor::projectModelIndex(const std::string& file) const {
@@ -255,16 +255,16 @@ void Editor::saveProject() {
 }
 
 void Editor::playProject() {
-    // Speichern, dann das Spiel mit einer Testwelt dieses Projekts starten (Einzelspiel mit Server im Spiel – dort
-    // läuft die Logik). Die Testwelt bleibt bestehen; "neustart" bzw. eine neue Welt beginnt die Partie von vorn.
+    // Save, then start the game with a test world of this project (single player with a server inside the game – the
+    // logic runs there). The test world persists; "neustart" or a new world starts the match over.
     saveProject();
     if (projectDirty_) return;
-    // Die Karte des Projekts ist die gerade bearbeitete Szene: ihren Stand mitnehmen
+    // The map of the project is the scene currently being edited: take its state along
     if (scene_ && changed_ && !project_.map.empty() && scene_->name == project_.map) {
         saveScene();
         if (changed_) return;
     }
-    // im Ordner des Nutzers oder als eingebautes Beispiel (listScenes nennt beide)
+    // in the user's folder or as a built-in example (listScenes names both)
     if (const std::vector<std::string> scenes = listScenes();
         !project_.map.empty() && std::find(scenes.begin(), scenes.end(), project_.map) == scenes.end()) {
         status_ = std::format("Die Karte \"{}\" gibt es nicht - im Bereich Szene speichern oder rechts eine andere wählen",
@@ -285,11 +285,11 @@ void Editor::playProject() {
     const std::filesystem::path program = executableDir() / "best3dgame";
 #endif
     std::string error;
-    const std::filesystem::path log = userDataDir() / "editor" / "spiel.log";
-    const std::filesystem::path world = userDataDir() / "best3dgame" / "editor-testwelten" / projectDirFor(project_.name).filename();
+    const std::filesystem::path log = userDataDir() / "editor" / "play.log";
+    const std::filesystem::path world = userDataDir() / "best3dgame" / "editor-testworlds" / projectDirFor(project_.name).filename();
     std::error_code ec;
-    std::filesystem::remove_all(world, ec); // jede Probe beginnt mit einer neuen Partie
-    if (startProcess(program, {"--world", utf8Of(world), "--verteidigung", "--projekt", project_.name}, log, playProcess_, error))
+    std::filesystem::remove_all(world, ec); // every trial starts with a new match
+    if (startProcess(program, {"--world", utf8Of(world), "--defense", "--project", project_.name}, log, playProcess_, error))
         status_ = "Spiel startet mit dem Projekt " + project_.name;
     else status_ = "Spiel lässt sich nicht starten: " + error;
     statusUntil_ = time_ + 4;
@@ -302,7 +302,7 @@ void Editor::renameReferences(PinType type, const std::string& before, const std
         for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i)
             if (pins[i].type == type && node.values[i].text == before) node.values[i].text = after;
     }
-    // Gesetzte Gegner der offenen Szene nennen ihre Vorlage beim Namen
+    // Placed enemies of the open scene name their template
     if (type == PinType::Template && scene_)
         for (SceneEntity& e : scene_->entities)
             if (!before.empty() && e.templateName == before) {
@@ -313,30 +313,30 @@ void Editor::renameReferences(PinType type, const std::string& before, const std
 }
 
 void Editor::logProjectSummary() const {
-    if (!project_.map.empty()) logInfo("Projekt \"{}\": Karte \"{}\"", project_.name, project_.map);
+    if (!project_.map.empty()) logInfo("Project \"{}\": map \"{}\"", project_.name, project_.map);
     if (project_.play.sideView)
-        logInfo("Projekt \"{}\": Spielart Seitenansicht (Lauftempo {} m/s, Sprunghöhe {} m in {} s)", project_.name,
+        logInfo("Project \"{}\": play style side view (run speed {} m/s, jump height {} m in {} s)", project_.name,
                 project_.play.side.runSpeed, project_.play.side.jumpHeight, project_.play.side.jumpSeconds);
-    logInfo("Projekt \"{}\": Spielmodus \"{}\" mit {} Phasen, {} Variablen, {} Knoten, {} Verbindungen -> {} Wörter "
-            "Bytecode, {} Regeln, {} Fehler",
+    logInfo("Project \"{}\": game mode \"{}\" with {} phases, {} variables, {} nodes, {} links -> {} words of "
+            "bytecode, {} rules, {} errors",
             project_.name, project_.mode.name, project_.mode.phases.size(), project_.mode.graph.variables.size(),
             project_.mode.graph.nodes.size(), project_.mode.graph.links.size(), logicProgram_.code.size(),
             logicProgram_.entries.size(), logicErrors_.size());
-    for (const LogicError& e : logicErrors_) logInfo("  Fehler (Knoten {}): {}", e.node, e.text);
+    for (const LogicError& e : logicErrors_) logInfo("  Error (node {}): {}", e.node, e.text);
     for (const AssetTemplate& t : project_.templates) {
         std::string line;
         const BaseTypeDef* type = findBaseType(t.base);
         for (const TemplateProperty& p : t.properties) {
             bool color = false;
             if (type)
-                for (const PropertyDef& d : type->properties) color |= d.kind == PropertyKind::Color && p.name == d.name;
+                for (const PropertyDef& d : type->properties) color |= d.kind == PropertyKind::Color && p.name == d.key;
             line += std::format("{}{} {}", line.empty() ? "" : ", ", p.name, color ? colorText(p.value) : numberText(p.value));
         }
-        logInfo("  Vorlage \"{}\" ({}): {}", t.name, t.base, line);
+        logInfo("  Template \"{}\" ({}): {}", t.name, t.base, line);
     }
 }
 
-// Schritte des Testskripts (--skript) für das Projekt; true, wenn der Schritt hierher gehörte
+// Steps of the test script (--script) for the project; true if the step belonged here
 bool Editor::runProjectScript(const std::string& step) {
     const std::vector<std::string> w = splitLine(step);
     if (w.empty()) return false;
@@ -346,49 +346,49 @@ bool Editor::runProjectScript(const std::string& step) {
         if (i < w.size()) parseNumberText(w[i], value);
         return value;
     };
-    if (w[0] == "bereich" && w.size() > 1) { // bereich szene|logik|vorlagen
-        workspace_ = w[1] == "logik" ? Workspace::Logic : w[1] == "vorlagen" ? Workspace::Templates : Workspace::Scene;
-    } else if (w[0] == "projekt" && w.size() > 1) { // projekt NAME (laden bzw. Kopie unter neuem Namen beginnen)
+    if (w[0] == "workspace" && w.size() > 1) { // workspace scene|logic|templates
+        workspace_ = w[1] == "logic" ? Workspace::Logic : w[1] == "templates" ? Workspace::Templates : Workspace::Scene;
+    } else if (w[0] == "project" && w.size() > 1) { // project NAME (load or begin a copy under a new name)
         loadProject(w[1]);
         project_.name = w[1];
-    } else if (w[0] == "projekt-speichern") {
+    } else if (w[0] == "save-project") {
         saveProject();
-    } else if (w[0] == "spielart" || w[0] == "regel") { // spielart seite|standard; regel NAME WERT (wie projekt.txt)
+    } else if (w[0] == "play" || w[0] == "rule") { // play side|standard; rule KEY VALUE (as in project.txt)
         parsePlayRulesLine(w, project_.play);
         projectDirty_ = true;
-    } else if (w[0] == "karte" && w.size() > 1) { // karte SZENE: Karte des Projekts ("-" = Tal aus Seed)
+    } else if (w[0] == "map" && w.size() > 1) { // map SCENE: map of the project ("-" = valley from seed)
         project_.map = w[1] == "-" ? std::string() : w[1];
         projectDirty_ = true;
-    } else if (w[0] == "knoten" && w.size() >= 4) { // knoten ART X Y [VARIABLE]
+    } else if (w[0] == "node" && w.size() >= 4) { // node KIND X Y [VARIABLE]
         logicSelected_ = graph.add(w[1], (float)number(2), (float)number(3), w.size() > 4 ? w[4] : std::string());
-        if (!logicSelected_) logInfo("Editor-Skript: unbekannte Knotenart {}", w[1]);
+        if (!logicSelected_) logInfo("Editor script: unknown node kind {}", w[1]);
         projectChanged();
-    } else if (w[0] == "wert" || w[0] == "ablauf" || w[0] == "daten") { // wie in modus.txt
+    } else if (w[0] == "value" || w[0] == "flow" || w[0] == "data") { // as in mode.txt
         std::string error;
-        if (!graph.parseLine(w, error)) logInfo("Editor-Skript: {}", error);
+        if (!graph.parseLine(w, error)) logInfo("Editor script: {}", error);
         projectChanged();
-    } else if (w[0] == "knoten-loeschen") {
+    } else if (w[0] == "delete-node") {
         graph.remove((uint32_t)number(1));
         projectChanged();
-    } else if (w[0] == "waehle-knoten") {
+    } else if (w[0] == "select-node") {
         logicSelected_ = (uint32_t)number(1);
         variableSelected_ = -1;
-    } else if (w[0] == "ansicht" && w.size() >= 4) { // ansicht X Y STUFE (linke obere Ecke, Maßstab 0..5)
+    } else if (w[0] == "view" && w.size() >= 4) { // view X Y LEVEL (top left corner, scale 0..5)
         logicX_ = (float)number(1);
         logicY_ = (float)number(2);
         logicZoom_ = std::clamp((int)number(3), 0, (int)std::size(kZooms) - 1);
-    } else if (w[0] == "vorlage" && w.size() > 1) { // vorlage NAME: neue Gegner-Vorlage (bzw. wählen)
+    } else if (w[0] == "template" && w.size() > 1) { // template NAME: new enemy template (or select it)
         templateSelected_ = project_.templateIndex(w[1]);
         if (templateSelected_ < 0) {
-            project_.templates.push_back({.name = w[1], .base = "gegner"});
+            project_.templates.push_back({.name = w[1], .base = "enemy"});
             project_.templates.back().fillDefaults();
             templateSelected_ = (int)project_.templates.size() - 1;
             projectChanged();
         }
-    } else if (w[0] == "eigenschaft" && w.size() >= 4) { // eigenschaft VORLAGE NAME WERT
+    } else if (w[0] == "property" && w.size() >= 4) { // property TEMPLATE KEY VALUE
         const int index = project_.templateIndex(w[1]);
-        if (index < 0) logInfo("Editor-Skript: Vorlage {} fehlt", w[1]);
-        else if (w[2] == "Modell") project_.templates[(size_t)index].setText(w[2], w[3] == "-" ? std::string() : w[3]);
+        if (index < 0) logInfo("Editor script: template {} missing", w[1]);
+        else if (w[2] == "model") project_.templates[(size_t)index].setText(w[2], w[3] == "-" ? std::string() : w[3]);
         else project_.templates[(size_t)index].set(w[2], number(3));
         projectChanged();
         reloadProjectModels();
@@ -399,7 +399,7 @@ bool Editor::runProjectScript(const std::string& step) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Arbeitsfläche der Logik
+// Canvas of the logic
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::drawLogicWorkspace() {
     const float S = s(), W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
@@ -427,7 +427,7 @@ void Editor::duplicateLogicNode() {
     LogicGraph& graph = project_.mode.graph;
     const LogicNode* source = graph.find(logicSelected_);
     if (!source) return;
-    const LogicNode copy = *source; // add() kann den Zeiger ungültig machen
+    const LogicNode copy = *source; // add() can invalidate the pointer
     const uint32_t id = graph.add(copy.type, copy.x + 30, copy.y + 30, copy.param);
     if (!id) return;
     graph.find(id)->values = copy.values;
@@ -442,7 +442,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
     const float mx = in.mouseX(), my = in.mouseY();
     const bool over = mx >= x0 && mx < x1 && my >= y0 && my < y1;
 
-    // Hintergrund mit Raster (alle 100 Einheiten eine Linie)
+    // Background with a grid (a line every 100 units)
     overlay_.rect(x0, y0, x1 - x0, y1 - y0, kCanvas);
     const float cell = 100 * z;
     for (float gx = x0 - std::fmod(logicX_ * z, cell); gx < x1; gx += cell)
@@ -453,7 +453,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
     auto toScreenX = [&](float x) { return x0 + (x - logicX_) * z; };
     auto toScreenY = [&](float y) { return y0 + (y - logicY_) * z; };
 
-    // Anordnung aller Knoten für dieses Frame; Knoten und Anschluss unter der Maus
+    // Layout of all nodes for this frame; node and pin under the mouse
     std::vector<NodeLayout> layouts;
     layouts.reserve(graph.nodes.size());
     for (const LogicNode& node : graph.nodes) layouts.push_back(layoutOf(graph, node));
@@ -473,7 +473,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
             if (!l.def) continue;
             const float nx = toScreenX(l.node->x), ny = toScreenY(l.node->y), grab = 9 * z;
             if (mx < nx - grab || mx > nx + l.w * z + grab || my < ny || my > ny + l.h * z) continue;
-            if (mx >= nx && mx <= nx + l.w * z) hotNode = l.node->id; // spätere liegen oben
+            if (mx >= nx && mx <= nx + l.w * z) hotNode = l.node->id; // later ones lie on top
             auto test = [&](bool output, bool exec, int count) {
                 for (int i = 0; i < count; ++i) {
                     const LogicPin pin{l.node->id, (uint8_t)i, exec, output};
@@ -487,12 +487,12 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
             test(true, true, (int)l.execOut.size());
             test(true, false, (int)l.out.size());
         }
-    // Feste Eingänge (Filter eines Ereignisses) lassen sich nicht verbinden
+    // Fixed inputs (filters of an event) cannot be connected
     if (hotPin.valid() && !hotPin.output && !hotPin.exec)
         if (const NodeLayout* l = layoutFor(hotPin.node); l && nodeInputsFixed(l->def->kind)) hotPin = {};
 
-    // --- Maus ---
-    if (over && in.wheel() != 0 && logicDrag_ == LogicDrag::None) { // Maßstab um die Maus herum
+    // --- Mouse ---
+    if (over && in.wheel() != 0 && logicDrag_ == LogicDrag::None) { // scale around the mouse
         const float gx = logicX_ + (mx - x0) / z, gy = logicY_ + (my - y0) / z;
         logicZoom_ = std::clamp(logicZoom_ + (in.wheel() > 0 ? 1 : -1), 0, (int)std::size(kZooms) - 1);
         const float nz = kZooms[logicZoom_] * S;
@@ -504,7 +504,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
             ui_.focus(-1);
             editLabel_.clear();
             if (hotPin.valid()) {
-                // An einem verbundenen Eingang greift man die bestehende Verbindung (umstecken oder lösen)
+                // At a connected input you grab the existing link (re-plug or detach)
                 linkFrom_ = hotPin;
                 if (!hotPin.output && !hotPin.exec)
                     if (const LogicLink* link = graph.inputLink(hotPin.node, hotPin.pin)) {
@@ -543,7 +543,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         if (LogicNode* node = graph.find(logicSelected_)) {
             node->x += dx / z;
             node->y += dy / z;
-            if (!held) { // beim Loslassen ins Raster
+            if (!held) { // into the grid on release
                 node->x = std::round(node->x / kGridStep) * kGridStep;
                 node->y = std::round(node->y / kGridStep) * kGridStep;
                 projectDirty_ = true;
@@ -563,7 +563,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         }
     }
 
-    // --- Zeichnen: Verbindungen unter den Knoten ---
+    // --- Drawing: links below the nodes ---
     const float lineW = std::max(2.0f, 2.2f * z);
     for (const LogicLink& link : graph.links) {
         const NodeLayout *a = layoutFor(link.from), *b = layoutFor(link.to);
@@ -585,7 +585,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
             else drawCurve(overlay_, mx, my, px, py, lineW, pinColor(type), x0, y0, x1, y1);
         }
 
-    // --- Knoten ---
+    // --- Nodes ---
     const float text = kZooms[logicZoom_] * S, pinHalf = kPinSize * 0.5f * z;
     for (const NodeLayout& l : layouts) {
         const float nx = toScreenX(l.node->x), ny = toScreenY(l.node->y), nw = l.w * z, nh = std::max(l.h, kHeadH) * z;
@@ -606,7 +606,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
                              hotPin.output == pin.output;
             const float half = hot ? pinHalf * 1.4f : pinHalf;
             overlay_.rect(px - half, py - half, 2 * half, 2 * half, pinColor(type));
-            if (type == PinType::Exec) // Ablauf: heller Pfeilkopf statt Punkt
+            if (type == PinType::Exec) // flow: light arrowhead instead of a dot
                 overlay_.rect(px + half, py - half * 0.5f, half * 0.8f, half, pinColor(type));
             if (label.empty()) return;
             const float ty = py - Overlay::lineHeight(text) * 0.5f;
@@ -637,7 +637,7 @@ void Editor::addLogicNode(const NodeDef& def) {
         }
         param = graph.variables[(size_t)std::clamp(variableSelected_, 0, (int)graph.variables.size() - 1)].name;
     }
-    // In die Mitte des sichtbaren Ausschnitts, jeder weitere etwas versetzt
+    // Into the middle of the visible section, every further one a bit offset
     const float viewW = ((float)window_.clientWidth() - (leftW_ + rightW_) * S) / z,
                 viewH = ((float)window_.clientHeight() - (kToolbarH + kStatusH) * S) / z;
     const float shift = (float)(graph.nodes.size() % 6) * 20;
@@ -647,7 +647,7 @@ void Editor::addLogicNode(const NodeDef& def) {
     projectChanged();
 }
 
-// Links: Knotenliste (mit Suche) und darunter die Variablen des Spielmodus
+// Left: node list (with search) and below it the variables of the game mode
 void Editor::drawLogicPalette(float x, float y, float w, float h) {
     const float S = s(), rowH = 19 * S;
     LogicGraph& graph = project_.mode.graph;
@@ -659,7 +659,7 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
 
     const float variablesH = std::min(h * 0.34f, 240 * S);
     const float listTop = y + 28 * S + (kRowH + 6) * S, listBottom = y + h - variablesH - 6 * S;
-    // Zeilen: Überschrift je Kategorie, darunter ihre Knoten
+    // Rows: heading per category, its nodes below it
     struct Row {
         const NodeDef* def;
         const char*    heading;
@@ -691,7 +691,7 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
         }
     }
 
-    // Variablen
+    // Variables
     float vy = y + h - variablesH;
     overlay_.rect(x, vy, w, std::max(1.0f, S), UiColor::kPanelBorder);
     vy += 6 * S;
@@ -723,7 +723,7 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
     }
 }
 
-// Rechts: der gewählte Knoten (feste Werte seiner Eingänge), die gewählte Variable oder der Spielmodus mit seinen Phasen
+// Right: the selected node (fixed values of its inputs), the selected variable or the game mode with its phases
 void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
     const float S = s();
     LogicGraph& graph = project_.mode.graph;
@@ -735,7 +735,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         overlay_.text(x, y, text, UiColor::kAccent, S, true, FontStyle::Bold);
         y += 22 * S;
     };
-    // Auswahl aus einer Liste von Namen (Pfeile); empty: erste Stufe "leer" mit diesem Text
+    // Choice from a list of names (arrows); empty: first level "empty" with this text
     auto pick = [&](const char* label, std::string& value, const std::vector<std::string>& names, const char* empty) {
         std::vector<std::string> options;
         if (empty) options.emplace_back();
@@ -764,7 +764,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             std::vector<std::string> names;
             for (const LogicVariable& v : graph.variables) names.push_back(v.name);
             if (pick("Variable", node->param, names, nullptr)) {
-                // andere Art: Verbindungen an diesem Knoten passen evtl. nicht mehr – der Übersetzer meldet es
+                // another type: links at this node may no longer fit – the compiler reports it
                 projectChanged();
             }
         }
@@ -824,7 +824,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         heading("Variable");
         const std::string before = v.name;
         ui_.textField("Name", v.name, 32, x, y, w, rowH, labelW);
-        if (v.name != before) { // Knoten, die sie benutzen, ziehen mit
+        if (v.name != before) { // nodes that use it follow along
             for (LogicNode& n : graph.nodes)
                 if (n.param == before && findNodeDef(n.type) && findNodeDef(n.type)->category == std::string_view("Variablen"))
                     n.param = v.name;
@@ -861,7 +861,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         }
         y += rowH + 2 * gap;
         const float third = (w - 2 * gap) / 3;
-        const char* kNodes[] = {"variable.lesen", "variable.setzen", "variable.aendern"};
+        const char* kNodes[] = {"variable.get", "variable.set", "variable.change"};
         const char* kLabels[] = {"Lesen", "Setzen", "Ändern"};
         for (int i = 0; i < 3; ++i)
             if (ui_.button(kLabels[i], x + (float)i * (third + gap), y, third, rowH))
@@ -880,13 +880,13 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         return;
     }
 
-    // Nichts gewählt: der Spielmodus
+    // Nothing selected: the game mode
     heading("Spielmodus");
     const std::string modeBefore = project_.mode.name;
     ui_.textField("Name", project_.mode.name, 32, x, y, w, rowH, labelW);
     if (project_.mode.name != modeBefore) projectDirty_ = true;
     y += rowH + 2 * gap;
-    // Karte: eine Szene aus dem Bereich "Szene" – der Server baut daraus die Welt der Partie
+    // Map: a scene from the area "Szene" – the server builds the world of the match from it
     heading("Karte");
     if (time_ - mapChoicesAt_ > 2.0) {
         mapChoices_ = listScenes();
@@ -907,7 +907,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                          : "Die Partie spielt auf dieser Szene: Gelände, Bäume, Sammelstellen und Bauteile wie gesetzt; "
                            "Nexus, Spawnpunkte und Gegnerdörfer (Runde 1 das erste, dann reihum) geben die Orte vor.",
                      UiColor::kTextDim, S * 0.9f) + 2 * gap;
-    // Spielart: frei in 3D (Verteidigung) oder Jump-and-Run in Seitenansicht mit eigenen Regeln für die Bewegung
+    // Play style: free in 3D (defense) or jump-and-run in side view with its own rules for the movement
     heading("Spielart");
     {
         const int at = project_.play.sideView ? 1 : 0;
@@ -922,7 +922,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             y += rowH + gap;
         }
         if (project_.play.sideView && sideRulesOpen_) {
-            // Die Regeln brauchen den Platz: Phasen und Variablen stehen wieder da, wenn man sie schließt
+            // The rules need the room: phases and variables are back when you close them
             for (const SideField& field : sideFields()) {
                 float value = project_.play.side.*field.member;
                 const std::string label = field.unit[0] ? std::format("{} ({})", field.name, field.unit) : std::string(field.name);
@@ -932,7 +932,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                 }
                 const Input& in = window_.input();
                 if (in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH) {
-                    status_ = field.help; // Erklärung oben in der Leiste
+                    status_ = field.help; // explanation at the top of the panel
                     statusUntil_ = time_ + 0.2;
                 }
                 y += rowH + 4 * S;
@@ -983,7 +983,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
     }
 }
 
-// Unten: Ergebnis der Übersetzung; ein Fehler springt beim Anklicken zu seinem Knoten
+// Bottom: result of the compilation; clicking an error jumps to its node
 void Editor::drawLogicStatus(float x, float y, float w, float h) {
     const float S = s();
     overlay_.rect(x, y, w, h, kEditorPanel);
@@ -1020,7 +1020,7 @@ void Editor::drawLogicStatus(float x, float y, float w, float h) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Vorlagen
+// Templates
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::drawTemplatesWorkspace() {
     const float S = s(), W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
@@ -1030,8 +1030,8 @@ void Editor::drawTemplatesWorkspace() {
         if (in.isKeyHeld(VK_CONTROL) && in.wasKeyPressed('S')) saveProject();
         if (in.wasKeyPressed(VK_F1 + 4)) playProject();
     }
-    // Aufteilung rechts der Liste: links die Werte, daneben (wenn Platz ist) Vorschau und Aussehen. Die Vorschau
-    // zeichnet der Renderer – dort bleibt die Fläche der Oberfläche frei
+    // Layout to the right of the list: the values on the left, next to them (if there is room) preview and look. The
+    // renderer draws the preview – the UI area stays free there
     const float x = listW + 24 * S, fieldW = 320 * S;
     const float lookX = x + fieldW + 84 * S, lookW = std::min(W - lookX - 16 * S, 420 * S);
     const bool chosen = templateSelected_ >= 0 && (size_t)templateSelected_ < project_.templates.size();
@@ -1047,12 +1047,12 @@ void Editor::drawTemplatesWorkspace() {
         previewW_ = std::round(lookW);
         previewH_ = std::round(std::clamp(H - previewY_ - (float)(lookRows + 2) * (rowH + gap) - 60 * S, 120 * S, lookW * 1.15f));
     }
-    if (previewW_ > 0) { // Grund um die Vorschau herum
+    if (previewW_ > 0) { // ground around the preview
         overlay_.rect(0, y0, previewX_, H - y0, kCanvas);
         overlay_.rect(previewX_ + previewW_, y0, W - previewX_ - previewW_, H - y0, kCanvas);
         overlay_.rect(previewX_, y0, previewW_, previewY_ - y0, kCanvas);
         overlay_.rect(previewX_, previewY_ + previewH_, previewW_, H - previewY_ - previewH_, kCanvas);
-        const float b = std::max(1.0f, S); // Rahmen
+        const float b = std::max(1.0f, S); // frame
         overlay_.rect(previewX_ - b, previewY_ - b, previewW_ + 2 * b, b, UiColor::kPanelBorder);
         overlay_.rect(previewX_ - b, previewY_ + previewH_, previewW_ + 2 * b, b, UiColor::kPanelBorder);
         overlay_.rect(previewX_ - b, previewY_, b, previewH_, UiColor::kPanelBorder);
@@ -1063,7 +1063,7 @@ void Editor::drawTemplatesWorkspace() {
     overlay_.rect(0, y0, listW, H - y0, kEditorPanel);
     overlay_.rect(listW - std::max(1.0f, S), y0, std::max(1.0f, S), H - y0, UiColor::kPanelBorder);
 
-    // Links: Projekt und Liste der Vorlagen
+    // Left: project and list of the templates
     float y = y0 + 6 * S;
     overlay_.text(kPad * S, y, "Projekt", UiColor::kAccent, S, true, FontStyle::Bold);
     y += 22 * S;
@@ -1093,13 +1093,13 @@ void Editor::drawTemplatesWorkspace() {
         std::string name;
         for (int n = (int)project_.templates.size() + 1; name.empty() || project_.templateIndex(name) >= 0; ++n)
             name = std::format("Gegner {}", n);
-        project_.templates.push_back({.name = name, .base = "gegner"});
+        project_.templates.push_back({.name = name, .base = "enemy"});
         project_.templates.back().fillDefaults();
         templateSelected_ = (int)project_.templates.size() - 1;
         projectChanged();
     }
 
-    // Rechts: Eigenschaften der gewählten Vorlage
+    // Right: properties of the selected template
     if (!chosen) return;
     AssetTemplate& t = project_.templates[(size_t)templateSelected_];
     y = y0 + 16 * S;
@@ -1107,7 +1107,7 @@ void Editor::drawTemplatesWorkspace() {
     y += 32 * S;
     const std::string before = t.name;
     ui_.textField("Name", t.name, 32, x, y, fieldW, rowH, 150 * S);
-    if (t.name != before) { // Knoten, die sie nennen, ziehen mit
+    if (t.name != before) { // nodes that name it follow along
         renameReferences(PinType::Template, before, t.name);
         projectChanged();
     }
@@ -1117,16 +1117,16 @@ void Editor::drawTemplatesWorkspace() {
     auto defOf = [&](const TemplateProperty& p) -> const PropertyDef* {
         if (type)
             for (const PropertyDef& d : type->properties)
-                if (p.name == d.name) return &d;
+                if (p.name == d.key) return &d;
         return nullptr;
     };
-    // Zahl mit Einheit dahinter; die Erklärung erscheint, wenn die Maus auf der Zeile steht (unten gezeichnet)
+    // Number with the unit behind it; the explanation appears when the mouse is on the row (drawn at the bottom)
     const PropertyDef* hint = nullptr;
     float hintX = 0, hintY = 0;
     auto numberRow = [&](TemplateProperty& p, const PropertyDef* def, float rx, float ry, float rw, float labelUnits) {
         float number = (float)p.value;
-        // Beschriftung eindeutig je Vorlage und Eigenschaft (numberField merkt sich das Feld über sie)
-        if (numberField(p.name.c_str(), number, rx, ry, rw, rowH, labelUnits)) {
+        // Label unique per template and property (numberField remembers the field by it)
+        if (numberField(def ? def->name : p.name.c_str(), number, rx, ry, rw, rowH, labelUnits)) {
             p.value = def ? std::clamp((double)number, def->min, def->max) : (double)number;
             projectChanged();
         }
@@ -1142,8 +1142,8 @@ void Editor::drawTemplatesWorkspace() {
     for (size_t i = 0; i < t.properties.size(); ++i) {
         TemplateProperty& p = t.properties[i];
         const PropertyDef* def = defOf(p);
-        if (def && def->look && twoColumns) continue; // steht neben der Vorschau
-        if (!def && !own) { // ab hier die eigenen
+        if (def && def->look && twoColumns) continue; // stands next to the preview
+        if (!def && !own) { // the custom ones from here
             own = true;
             y += gap;
             overlay_.text(x, y, "Eigene Eigenschaften (liest die Logik: Knoten \"Eigenschaft der Vorlage\")", UiColor::kText, S, true,
@@ -1174,16 +1174,16 @@ void Editor::drawTemplatesWorkspace() {
     if (project_.templates.size() > 1 && ui_.button("Vorlage löschen", x, y, 160 * S, rowH)) {
         project_.templates.erase(project_.templates.begin() + templateSelected_);
         templateSelected_ = std::max(0, templateSelected_ - 1);
-        projectChanged(); // Knoten, die sie nennen, zeigen jetzt einen Fehler
+        projectChanged(); // nodes that name it now show an error
         return;
     }
 
-    // Daneben: Vorschau (zeichnet der Renderer, siehe run) und die Eigenschaften fürs Aussehen
+    // Next to it: preview (drawn by the renderer, see run) and the properties for the look
     if (twoColumns) {
         float ly = previewY_ + previewH_ + 2 * gap;
         overlay_.text(lookX, ly, "Aussehen", UiColor::kText, S, true, FontStyle::Bold);
         ly += 24 * S;
-        // Farben, die zum Stil passen (kräftig, nicht grell) – ein Klick übernimmt sie
+        // Colors that fit the style (strong, not garish) – one click takes them over
         static constexpr uint32_t kSwatches[] = {0x4A3626, 0x2B2B30, 0x6B5A4A, 0x7A2E22, 0x4E6A2A, 0x2E4A5A, 0x8A7A3A,
                                                  0xC9C2B0, 0x5A3A6A, 0xF2B83E, 0x6FD8E8, 0xE0483A};
         const float labelW = 110 * S, hexW = labelW + 78 * S;
@@ -1191,8 +1191,8 @@ void Editor::drawTemplatesWorkspace() {
             const PropertyDef* def = defOf(p);
             if (!def || !def->look) continue;
             if (def->kind == PropertyKind::Model) {
-                // Eigenes Modell: eine der .glb-Dateien im Ordner "modelle" des Projekts (leer = das Waldwesen)
-                const std::filesystem::path dir = projectDirFor(project_.name) / "modelle";
+                // Custom model: one of the .glb files in the project's "models" folder (empty = the forest creature)
+                const std::filesystem::path dir = projectDirFor(project_.name) / "models";
                 if (time_ - modelChoicesAt_ > 2.0) {
                     modelChoicesAt_ = time_;
                     modelChoices_.clear();
@@ -1215,7 +1215,7 @@ void Editor::drawTemplatesWorkspace() {
                 }
                 ly += rowH + gap;
                 if (modelChoices_.empty() || (!p.text.empty() && projectModelIndex(p.text) < 0)) {
-                    // Wohin die Dateien gehören (der Pfad auf eigener Zeile: er lässt sich nicht umbrechen)
+                    // Where the files belong (the path on its own line: it cannot be wrapped)
                     const bool missing = !p.text.empty();
                     ly += wrappedText(overlay_, lookX, ly, lookW,
                                       missing ? std::format("{} lässt sich nicht laden. Liegt die Datei in diesem Ordner?", p.text)
@@ -1235,17 +1235,18 @@ void Editor::drawTemplatesWorkspace() {
                 ly += rowH + gap;
                 continue;
             }
-            // Farbe: "#RRGGBB" als Textfeld (getippt wird in editText_ wie bei numberField), Farbfeld, Vorschläge
+            // Color: "#RRGGBB" as a text field (typing goes into editText_ as with numberField), color field,
+            // suggestions
             const uint32_t rgb = (uint32_t)std::clamp(p.value, 0.0, 16777215.0);
-            const bool editing = editLabel_ == p.name;
+            const bool editing = editLabel_ == def->name;
             std::string text = editing ? editText_ : colorText(rgb);
             const std::string shown = text;
-            const bool enter = ui_.textField(p.name, text, 7, lookX, ly, hexW, rowH, labelW);
+            const bool enter = ui_.textField(def->name, text, 7, lookX, ly, hexW, rowH, labelW);
             if (text != shown) {
-                editLabel_ = p.name;
+                editLabel_ = def->name;
                 editText_ = text;
             }
-            if (editLabel_ == p.name && (enter || (!ui_.typing() && editing))) {
+            if (editLabel_ == def->name && (enter || (!ui_.typing() && editing))) {
                 double parsed = 0;
                 const std::string typed = editText_.starts_with('#') ? editText_ : "#" + editText_;
                 editLabel_.clear();
@@ -1280,7 +1281,7 @@ void Editor::drawTemplatesWorkspace() {
             ly += rowH + gap;
         }
 
-        // Modell der Vorschau: geht ein paar Schritte, holt aus und schlägt zu – so sieht man es in Bewegung
+        // Model of the preview: walks a few steps, winds up and strikes – so you see it in motion
         MonsterDef look = Project::monsterDefsOf({&t, 1}).front();
         look.style.modelIndex = look.style.model.empty() ? -1 : projectModelIndex(look.style.model);
         MonsterPose pose;
@@ -1294,7 +1295,7 @@ void Editor::drawTemplatesWorkspace() {
         previewModels_.clear();
         if (pose.style.modelIndex >= 0) previewModels_.push_back(monsterModelInstance(pose));
         else appendMonsterModel(previewMesh_, pose);
-        // Kamera kreist langsam; Abstand so, dass auch breite und große Gegner ins Bild passen
+        // The camera circles slowly; distance so that wide and large enemies fit into the picture too
         const float size = look.style.scale;
         const float reach = std::max(1.0f, 0.6f + 0.4f * look.style.width) * std::max(1.0f, 0.8f + 0.2f * look.style.antlers);
         const float angle = 0.5f + (float)time_ * 0.25f, distance = 4.3f * size * reach * std::max(1.0f, previewH_ / previewW_);
@@ -1307,7 +1308,7 @@ void Editor::drawTemplatesWorkspace() {
         previewCamera_.fovYDegrees = 35.0f;
     }
 
-    // Erklärung zur Zeile unter der Maus (über allem)
+    // Explanation of the row under the mouse (above everything)
     if (hint && hint->help[0]) {
         const std::string help = std::format("{} ({} bis {})", hint->help, numberText(hint->min), numberText(hint->max));
         const std::string_view shownHelp = hint->kind == PropertyKind::Color ? std::string_view(hint->help) : std::string_view(help);

@@ -6,49 +6,49 @@
 #include <optional>
 #include <string>
 
-// Einstellungen beim Anlegen einer Welt (Menü "Neue Welt", Server --mountains ...). Die Standardwerte hier sind die
-// Welt, wie sie vor den Einstellungen war (fehlende Einträge alter Welten); "Neue Welt" schlägt etwas mehr vor. Zusammen mit dem Seed legen sie die
-// Welt fest: Client und Server erzeugen daraus dasselbe Gelände (der Server schickt sie im Welcome mit), gespeichert in
-// world.txt (WorldStore). Landschaft und Wetter sind Stufen 0..kLevels-1, Tag und Nacht Minuten (5-min-Schritte bis
-// 12 h); die Standardwerte ergeben genau die Welt, wie sie vor diesen Einstellungen war – ältere Welten ohne Einträge
-// bleiben also unverändert.
+// Settings when creating a world (menu "Neue Welt", server --mountains ...). The defaults here are the world as it was
+// before the settings existed (missing entries of old worlds); "Neue Welt" suggests somewhat more. Together with the
+// seed they define the world: client and server generate the same terrain from them (the server sends them in the
+// welcome), stored in world.txt (WorldStore). Landscape and weather are levels 0..kLevels-1, day and night minutes (5
+// min steps up to 12 h); the defaults give exactly the world as it was before these settings – older worlds without
+// entries thus stay unchanged.
 struct WorldSettings {
     static constexpr int kLevels = 4;
-    static constexpr int kMinMinutes = 5, kMaxMinutes = 12 * 60, kMinuteStep = 5; // Tages- und Nachtlänge
+    static constexpr int kMinMinutes = 5, kMaxMinutes = 12 * 60, kMinuteStep = 5; // day and night length
 
-    uint8_t mountains = 2;       // Berge ringsum: Hügelland, Mittelgebirge, Gebirge, Hochgebirge
-    uint8_t valleyMountains = 0; // Berge im Tal: keine, Hügel, einzelne Berge, viele Berge
-    uint8_t lakes = 0;           // Seen (zum Teich am Start dazu): keine, wenige, einige, viele
-    uint8_t rivers = 0;          // Flüsse: keine, Bäche, Bäche und Flüsse, dazu ein Strom
-    uint8_t trees = 1;           // Wald: licht, normal, dicht, Urwald
-    uint8_t weather = 0;   // Wetter: wechselhaft, meist sonnig, meist trüb, stürmisch
-    uint16_t dayMinutes = 15;  // Sonnenaufgang bis -untergang
-    uint16_t nightMinutes = 5; // Sonnenuntergang bis -aufgang
-    // Spielmodus (docs/KONZEPT.md): 0 = freies Spiel (Fraktionen, Lager, NPC), 1 = Verteidigung (Nexus, Runden)
+    uint8_t mountains = 2;       // mountains around: hill country, low mountains, mountains, high mountains
+    uint8_t valleyMountains = 0; // mountains in the valley: none, hills, single mountains, many mountains
+    uint8_t lakes = 0;           // lakes (in addition to the pond at the start): none, few, some, many
+    uint8_t rivers = 0;          // rivers: none, brooks, brooks and rivers, plus a stream
+    uint8_t trees = 1;           // forest: sparse, normal, dense, primeval forest
+    uint8_t weather = 0;   // weather: changeable, mostly sunny, mostly overcast, stormy
+    uint16_t dayMinutes = 15;  // sunrise to sunset
+    uint16_t nightMinutes = 5; // sunset to sunrise
+    // Game mode (docs/CONCEPT.md): 0 = free play (factions, camps, NPC), 1 = defense (nexus, rounds)
     uint8_t mode = 0;
-    // Nur Verteidigung, je Stufe 0..kLevels-1 (Werte in rules/Defense.h): Rundenzahl, Schwierigkeit, Größe des
-    // Spielergebiets, Vorbereitungszeit zwischen den Runden
+    // Defense only, per level 0..kLevels-1 (values in rules/Defense.h): number of rounds, difficulty, size of the
+    // player area, preparation time between the rounds
     uint8_t rounds = 1, difficulty = 1, area = 1, prepare = 1;
 
     bool defense() const { return mode == 1; }
 
     bool operator==(const WorldSettings&) const = default;
 
-    // Auf gültige Stufen begrenzen (Dateien, Netzwerk)
+    // Clamp to valid levels (files, network)
     void clamp() {
         for (uint8_t* v : {&mountains, &valleyMountains, &lakes, &rivers, &trees, &weather, &rounds, &difficulty, &area,
                            &prepare})
             if (*v >= kLevels) *v = kLevels - 1;
         if (mode > 1) mode = 1;
-        for (uint16_t* m : {&dayMinutes, &nightMinutes}) // auf 5-min-Schritte runden
+        for (uint16_t* m : {&dayMinutes, &nightMinutes}) // round to 5 min steps
             *m = (uint16_t)(std::clamp((*m + kMinuteStep / 2) / kMinuteStep * kMinuteStep, kMinMinutes, kMaxMinutes));
     }
 };
 
-// Werte der Stufen (Index = Stufe). Mittlere Stufe = bisherige Welt.
-constexpr float kMountainScale[WorldSettings::kLevels] = {0.3f, 0.6f, 1.0f, 1.4f}; // Faktor auf die Berghöhe
+// Values of the levels (index = level). Middle level = previous world.
+constexpr float kMountainScale[WorldSettings::kLevels] = {0.3f, 0.6f, 1.0f, 1.4f}; // factor on the mountain height
 
-// Namen für Menü und Weltenliste
+// Names for the menu and the world list
 inline const char* mountainsName(int level) {
     static const char* names[] = {"Hügelland", "Mittelgebirge", "Gebirge", "Hochgebirge"};
     return names[level % WorldSettings::kLevels];
@@ -90,16 +90,16 @@ inline const char* prepareName(int level) {
     static const char* names[] = {"2 min", "3 min", "4 min", "5 min"};
     return names[level % WorldSettings::kLevels];
 }
-// Dauer für Menschen: "45 min", "2 h", "1 h 30 min"
+// Duration for humans: "45 min", "2 h", "1 h 30 min"
 inline std::string durationText(int minutes) {
     if (minutes < 60) return std::to_string(minutes) + " min";
     if (minutes % 60 == 0) return std::to_string(minutes / 60) + " h";
     return std::to_string(minutes / 60) + " h " + std::to_string(minutes % 60) + " min";
 }
 
-// Welt als kurzer Code "SEED-BTSFWW-TAG-NACHT" (Stufen Berge, Berge im Tal, Seen, Flüsse, Wald, Wetter als Ziffern,
-// Tag und Nacht in Minuten), z. B. "1337-200010-15-5". Steht oben links im Spiel und im F3-Befehl: --welt CODE spielt
-// genau diese Welt nach (ohne Spielstand) – so lässt sich eine Stelle aus jeder Welt nachstellen.
+// World as a short code "SEED-BTSFWW-DAY-NIGHT" (levels mountains, mountains in the valley, lakes, rivers, forest,
+// weather as digits, day and night in minutes), e.g. "1337-200010-15-5". Shown at the top left in the game and in the
+// F3 command: --world-code CODE replays exactly this world (without save state) – so a spot from any world can be reproduced.
 struct WorldCode {
     uint32_t      seed = 0;
     WorldSettings settings;

@@ -7,21 +7,21 @@
 #include "renderer/LightData.h"
 #include "renderer/ParticleData.h"
 
-// Feuer einer Fackel: ein paar züngelnde Flammen, aufsteigende Funken und das flackernde Licht (Punktlicht).
-// Rein optisch und nur aus Lage, Serverzeit und einem Zufallswert je Fackel gerechnet – bei allen Spielern gleich,
-// ohne Netzwerk. Wer eine Fackel trägt, steht in der Ausrüstung (kSlotTool), und die kennt jeder Client.
+// Fire of a torch: a few licking flames, rising sparks and the flickering light (point light).
+// Visuals only, computed only from position, server time and a random value per torch – the same for all players,
+// without network. Who carries a torch is in the equipment (kSlotTool), and every client knows that.
 struct TorchFlame {
-    Vec3  position; // Mitte der Flamme (Weltkoordinaten, aus dem Figurenmodell)
-    float seed;     // 0..1, je Fackel fest (z. B. aus der Spielernummer): Fackeln flackern nicht im Gleichtakt
+    Vec3  position; // center of the flame (world coordinates, from the figure model)
+    float seed;     // 0..1, fixed per torch (e.g. from the player number): torches do not flicker in sync
 };
 
-// Hängt Teilchen und Licht einer Fackel an. time = Serverzeit (s), lean = Wind (Richtung x Stärke, waagerecht):
-// neigt die Flammen.
+// Appends particles and light of a torch. time = server time (s), lean = wind (direction x strength, horizontal): tilts
+// the flames.
 void addTorchFire(const TorchFlame& torch, double time, const Vec3& lean, std::vector<ParticleInstance>& particles,
                   std::vector<PointLight>& lights);
 
-// Helligkeit des Fackellichts (um 1), für Licht und Flammen gleich
+// Brightness of the torch light (around 1), the same for light and flames
 float torchFlicker(double time, float seed);
 
-// Zufallswert einer Fackel aus der Spielernummer: auf allen Clients gleich
+// Random value of a torch from the player number: the same on all clients
 inline float torchSeed(uint8_t playerId) { return (float)((playerId * 37u + 11u) % 101u) / 101.0f; }

@@ -15,7 +15,7 @@
 	"nodes":[
 		{
 			"mesh":0,
-			"name":"BasicBed_Bettdecke",
+			"name":"BasicBed_Blanket",
 			"translation":[
 				0,
 				0.46299999952316284,
@@ -24,11 +24,11 @@
 		},
 		{
 			"mesh":1,
-			"name":"BasicBed_Gestell"
+			"name":"BasicBed_Frame"
 		},
 		{
 			"mesh":2,
-			"name":"BasicBed_Kissen",
+			"name":"BasicBed_Pillow",
 			"translation":[
 				-0.0019956231117248535,
 				0.6062593460083008,
@@ -37,7 +37,7 @@
 		},
 		{
 			"mesh":3,
-			"name":"BasicBed_Matratze"
+			"name":"BasicBed_Mattress"
 		},
 		{
 			"children":[
@@ -51,7 +51,7 @@
 	],
 	"materials":[
 		{
-			"name":"BasicBed_Bettdecke",
+			"name":"BasicBed_Blanket",
 			"normalTexture":{
 				"index":0
 			},
@@ -74,7 +74,7 @@
 			}
 		},
 		{
-			"name":"BasicBed_Gestell",
+			"name":"BasicBed_Frame",
 			"normalTexture":{
 				"index":3
 			},
@@ -91,7 +91,7 @@
 			}
 		},
 		{
-			"name":"BasicBed_Kissen",
+			"name":"BasicBed_Pillow",
 			"normalTexture":{
 				"index":6
 			},
@@ -114,7 +114,7 @@
 			}
 		},
 		{
-			"name":"BasicBed_Stroh",
+			"name":"BasicBed_Straw",
 			"pbrMetallicRoughness":{
 				"baseColorTexture":{
 					"index":9
@@ -126,7 +126,7 @@
 	],
 	"meshes":[
 		{
-			"name":"BasicBed_Bettdecke",
+			"name":"BasicBed_Blanket",
 			"primitives":[
 				{
 					"attributes":{
@@ -141,7 +141,7 @@
 			]
 		},
 		{
-			"name":"BasicBed_Gestell",
+			"name":"BasicBed_Frame",
 			"primitives":[
 				{
 					"attributes":{
@@ -156,7 +156,7 @@
 			]
 		},
 		{
-			"name":"BasicBed_Kissen",
+			"name":"BasicBed_Pillow",
 			"primitives":[
 				{
 					"attributes":{
@@ -171,7 +171,7 @@
 			]
 		},
 		{
-			"name":"BasicBed_Matratze",
+			"name":"BasicBed_Mattress",
 			"primitives":[
 				{
 					"attributes":{
@@ -231,18 +231,18 @@
 	"images":[
 		{
 			"mimeType":"image/png",
-			"name":"BasicBed_Bettdecke_Normal",
-			"uri":"BasicBed_Bettdecke_Normal.png"
+			"name":"BasicBed_Blanket_Normal",
+			"uri":"BasicBed_Blanket_Normal.png"
 		},
 		{
 			"mimeType":"image/png",
-			"name":"BasicBed_Bettdecke_ORM",
-			"uri":"BasicBed_Bettdecke_ORM.png"
+			"name":"BasicBed_Blanket_ORM",
+			"uri":"BasicBed_Blanket_ORM.png"
 		},
 		{
 			"mimeType":"image/png",
-			"name":"BasicBed_Bettdecke_BaseColor",
-			"uri":"BasicBed_Bettdecke_BaseColor.png"
+			"name":"BasicBed_Blanket_BaseColor",
+			"uri":"BasicBed_Blanket_BaseColor.png"
 		},
 		{
 			"mimeType":"image/png",
@@ -261,23 +261,23 @@
 		},
 		{
 			"mimeType":"image/png",
-			"name":"BasicBed_Kissen_Normal",
-			"uri":"BasicBed_Kissen_Normal.png"
+			"name":"BasicBed_Pillow_Normal",
+			"uri":"BasicBed_Pillow_Normal.png"
 		},
 		{
 			"mimeType":"image/png",
-			"name":"BasicBed_Kissen_ORM",
-			"uri":"BasicBed_Kissen_ORM.png"
+			"name":"BasicBed_Pillow_ORM",
+			"uri":"BasicBed_Pillow_ORM.png"
 		},
 		{
 			"mimeType":"image/png",
-			"name":"BasicBed_Kissen_BaseColor",
-			"uri":"BasicBed_Kissen_BaseColor.png"
+			"name":"BasicBed_Pillow_BaseColor",
+			"uri":"BasicBed_Pillow_BaseColor.png"
 		},
 		{
 			"mimeType":"image/png",
-			"name":"BasicBed_Stroh_Palette",
-			"uri":"BasicBed_Stroh_Palette.png"
+			"name":"BasicBed_Straw_Palette",
+			"uri":"BasicBed_Straw_Palette.png"
 		}
 	],
 	"accessors":[

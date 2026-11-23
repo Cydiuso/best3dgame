@@ -8,54 +8,54 @@
 class VulkanContext;
 struct Camera;
 
-// Umgebungsverdeckung im Bildraum (SSAO): dunkelt ab, wo naher Geometrie das Licht von Himmel und Umgebung fehlt –
-// Ecken von Bauteilen, Spalten, der Boden unter Figuren, zwischen Steinen und Wurzeln. Gelände und Stammfüße haben
-// schon eigenen Kontakt (Stammfuß-Raster, Grasmaske), SSAO ergänzt das für alles, was sich bewegt oder gebaut wird.
+// Screen-space ambient occlusion (SSAO): darkens where nearby geometry blocks the light from sky and surroundings –
+// corners of building pieces, gaps, the ground under figures, between stones and roots. Terrain and trunk feet already
+// have their own contact (trunk foot grid, grass mask), SSAO adds that for everything that moves or is built.
 //
-// Ablauf (zwischen den beiden Durchgängen der Szene, liest die Tiefe der Szenenkopie):
-// 1. ssao.frag in halber Auflösung: 12 Proben in der Halbkugel je Pixel, Normale aus der Tiefe
-// 2. ssaoblur.frag: tiefenrichtiges Mittel über 4x4 Pixel (hebt das Muster der Proben auf)
-// 3. ssaoapply.frag zu Beginn des zweiten Durchgangs: tiefenrichtig vergrößert und multiplizierend auf das
-//    Undurchsichtige gelegt – vor Wasser, Wolken und Teilchen. Ab kFadeStart blendet sie aus (in der Ferne zu grob).
+// Flow (between the two passes of the scene, reads the depth of the scene copy):
+// 1. ssao.frag at half resolution: 12 samples in the hemisphere per pixel, normal from the depth
+// 2. ssaoblur.frag: depth-aware average over 4x4 pixels (cancels the pattern of the samples)
+// 3. ssaoapply.frag at the start of the second pass: depth-aware upscaled and multiplied onto the opaque things –
+// before water, clouds and particles. From kFadeStart on it fades out (too coarse in the distance).
 //
-// Leistung: halbe Auflösung, 12 + 4 Tiefenabfragen je kleines Pixel – etwa 0,2–0,4 ms bei 1920x1080 auf der
-// Mittelklasse. Braucht die Szenenkopie, also zwei Durchgänge der Szene (fast immer ohnehin: Wolken, Lichtstrahlen).
+// Performance: half resolution, 12 + 4 depth lookups per small pixel – about 0.2–0.4 ms at 1920x1080 on mid-range
+// hardware. Needs the scene copy, i.e. two passes of the scene (almost always the case anyway: clouds, light shafts).
 class AmbientOcclusion {
 public:
-    static constexpr float kRadius = 0.8f;      // m: so weit reicht die Verdeckung
-    static constexpr float kMaxScreen = 0.06f;  // höchstens dieser Anteil der Bildhöhe (sehr nahe Flächen)
-    static constexpr float kFadeStart = 50.0f;  // m: ab hier blendet sie aus ...
-    static constexpr float kFadeEnd = 90.0f;    // ... und fehlt ab hier
+    static constexpr float kRadius = 0.8f;      // m: the occlusion reaches this far
+    static constexpr float kMaxScreen = 0.06f;  // at most this share of the image height (very close surfaces)
+    static constexpr float kFadeStart = 50.0f;  // m: from here it fades out ...
+    static constexpr float kFadeEnd = 90.0f;    // ... and is gone from here
 
     void init(const VulkanContext& ctx);
     void destroy(VkDevice device);
-    // Set 2 von ssaoapply.frag (Renderer: Layout aus Licht, Schatten und diesem Set)
+    // Set 2 of ssaoapply.frag (Renderer: layout of light, shadows and this set)
     VkDescriptorSetLayout setLayout() const { return setLayout_; }
 
-    // Bilder passend zur Fenstergröße; sceneDepth/sceneColor = Szenenkopie
+    // Images matching the window size; sceneDepth/sceneColor = scene copy
     void createTargets(const VulkanContext& ctx, VkExtent2D extent, VkImageView sceneDepth, VkImageView sceneColor);
     void destroyTargets(VkDevice device);
 
-    // applyLayout: Sets 0/1 wie die Szene, Set 2 = setLayout(); target = HDR-Ziel der Szene (MSAA wie dort)
+    // applyLayout: sets 0/1 like the scene, set 2 = setLayout(); target = HDR target of the scene (MSAA as there)
     void createPipelines(VkDevice device, VkPipelineLayout applyLayout, const TargetFormat& target);
     void destroyPipelines(VkDevice device);
 
-    // Verdeckung rechnen und glätten (außerhalb eines Renderdurchgangs; Szenenkopie lesbar). Setzt eigenen Viewport.
+    // Compute and smooth the occlusion (outside a render pass; scene copy readable). Sets its own viewport.
     void record(VkCommandBuffer cmd, const Camera& camera, float aspect);
-    // Auf das Bild legen (im laufenden zweiten Durchgang, Push-Constants und Sets 0/1 der Szene gebunden)
-    // transfer (ohne MSAA): statt zu mischen die Farbe der Szenenkopie ins Ziel schreiben, mit der Verdeckung
-    // eingerechnet, falls sie in diesem Frame gilt (FrameLight.debug.zw)
+    // Lay it onto the image (in the running second pass, push constants and sets 0/1 of the scene bound)
+    // transfer (without MSAA): instead of blending, write the color of the scene copy into the target, with the
+    // occlusion included if it applies in this frame (FrameLight.debug.zw)
     void recordApply(VkCommandBuffer cmd, VkPipelineLayout applyLayout, bool transfer);
 
 private:
     VkSampler             linearSampler_ = VK_NULL_HANDLE;
     VkSampler             nearestSampler_ = VK_NULL_HANDLE;
-    VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE; // 0 = Eingabe, 1 = Tiefe der Kopie, 2 = Farbe der Kopie
-    VkPipelineLayout      layout_ = VK_NULL_HANDLE;    // Rechnen und Glätten (Set 0 + PostConstants)
+    VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE; // 0 = input, 1 = depth of the copy, 2 = color of the copy
+    VkPipelineLayout      layout_ = VK_NULL_HANDLE;    // compute and smooth (set 0 + PostConstants)
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;
-    VkDescriptorSet       depthSet_ = VK_NULL_HANDLE;  // Eingabe = Tiefe (ssao.frag)
-    VkDescriptorSet       rawSet_ = VK_NULL_HANDLE;    // Eingabe = rohe Verdeckung (ssaoblur.frag)
-    VkDescriptorSet       applySet_ = VK_NULL_HANDLE;  // Eingabe = geglättete Verdeckung (ssaoapply.frag)
+    VkDescriptorSet       depthSet_ = VK_NULL_HANDLE;  // input = depth (ssao.frag)
+    VkDescriptorSet       rawSet_ = VK_NULL_HANDLE;    // input = raw occlusion (ssaoblur.frag)
+    VkDescriptorSet       applySet_ = VK_NULL_HANDLE;  // input = smoothed occlusion (ssaoapply.frag)
     AttachmentImage       raw_;
     AttachmentImage       smooth_;
     VkExtent2D            fullExtent_{};

@@ -5,88 +5,88 @@
 #include <cstdint>
 #include <span>
 
-// Layout mit einem Push-Constant-Bereich für Vertex- und Fragment-Shader und optional einem Descriptor-Set (Set 0)
+// Layout with one push constant range for vertex and fragment shader and optionally one descriptor set (set 0)
 VkPipelineLayout createPipelineLayout(VkDevice device, uint32_t pushConstantBytes,
                                       VkDescriptorSetLayout setLayout = VK_NULL_HANDLE);
-// Wie oben, mit mehreren Descriptor-Sets (Set i = setLayouts[i]; keines darf VK_NULL_HANDLE sein)
+// As above, with several descriptor sets (set i = setLayouts[i]; none may be VK_NULL_HANDLE)
 VkPipelineLayout createPipelineLayout(VkDevice device, uint32_t pushConstantBytes,
                                       std::span<const VkDescriptorSetLayout> setLayouts);
 
-// Aufbau der Vertex-Buffer (leer = kein Vertex-Buffer, Geometrie entsteht im Shader)
+// Layout of the vertex buffers (empty = no vertex buffer, the geometry is created in the shader)
 struct VertexInputDesc {
     std::span<const VkVertexInputBindingDescription>   bindings;
     std::span<const VkVertexInputAttributeDescription> attributes;
 };
 
-// Wie die Sonne Schatten wirft: Shader-Variante (*.inc ohne, *.sm.inc Shadow Maps, *.rt.inc Raytracing)
+// How the sun casts shadows: shader variant (*.inc without, *.sm.inc shadow maps, *.rt.inc ray tracing)
 enum class ShadowMode : uint8_t { Off, Map, Ray };
 
-// Wählt die Shader-Variante passend zum Schattenmodus
+// Picks the shader variant matching the shadow mode
 inline std::span<const uint32_t> shaderFor(ShadowMode mode, std::span<const uint32_t> off,
                                            std::span<const uint32_t> map, std::span<const uint32_t> ray) {
     return mode == ShadowMode::Ray ? ray : mode == ShadowMode::Map ? map : off;
 }
 
-// Formate und Abtastrate des Ziels, in das gezeichnet wird (müssen zum Dynamic Rendering passen)
+// Formats and sample count of the target being drawn into (must match the dynamic rendering)
 struct TargetFormat {
-    VkFormat              color = VK_FORMAT_UNDEFINED; // UNDEFINED = kein Farbziel (nur Tiefe, z. B. Shadow Maps)
-    VkFormat              depth = VK_FORMAT_UNDEFINED; // auch ohne Tiefentest anzugeben
+    VkFormat              color = VK_FORMAT_UNDEFINED; // UNDEFINED = no color target (depth only, e.g. shadow maps)
+    VkFormat              depth = VK_FORMAT_UNDEFINED; // to be given also without a depth test
     VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
     ShadowMode            shadows = ShadowMode::Off;
-    // Shaderdetail "einfach" (schwache GPUs, Handy): Spezialisierungskonstante 1 (kSimpleShading in common.glsl) in
-    // Vertex- und Fragment-Shader – teure Feinheiten fallen beim Anlegen der Pipeline weg, ohne eigene Shader-Varianten
+    // Shader detail "simple" (weak GPUs, phone): specialization constant 1 (kSimpleShading in common.glsl) in vertex
+    // and fragment shader – expensive details drop out when creating the pipeline, without separate shader variants
     bool                  simpleShading = false;
-    // Ausgeschnittenes (Laub) mit Tiefen-Vorabdurchgang zeichnen (GraphicsPipelineDesc::depthEqual, TreeRenderer).
-    // Immer an, außer zum Messen (--prepass 0): Radeon 890M im Vollbild -2 ms, Adreno 750 Bäume 16 -> 7 ms
+    // Draw cutouts (leaves) with a depth prepass (GraphicsPipelineDesc::depthEqual, TreeRenderer).
+    // Always on, except for measuring (--prepass 0): Radeon 890M in fullscreen -2 ms, Adreno 750 trees 16 -> 7 ms
     bool                  depthPrepass = false;
-    // Grobe Schattierung erlaubt (Renderer: Einstellung an und VulkanContext::shadingRateSupported): Pipelines mit
-    // GraphicsPipelineDesc::coarseShading lassen den Fragment-Shader dann je 2x2 Pixel einmal laufen
+    // Coarse shading allowed (Renderer: setting on and VulkanContext::shadingRateSupported): pipelines with
+    // GraphicsPipelineDesc::coarseShading then run the fragment shader once per 2x2 pixels
     bool                  coarseShading = false;
-    // Schlanker Ablauf für Handy-GPUs (Renderer::mobilePath): dort zählen Dreiecke doppelt, daher z. B. echte Bäume nur
-    // bis 70 m (TreeRenderer). Der PC-Ablauf bleibt davon unberührt
+    // Lean path for phone GPUs (Renderer::mobilePath): triangles count double there, hence e.g. real trees only up to
+    // 70 m (TreeRenderer). The PC path stays untouched by this
     bool                  mobile = false;
 };
 
 struct GraphicsPipelineDesc {
-    std::span<const uint32_t> vertexSpirv;   // per glslc -mfmt=num einkompiliert
-    std::span<const uint32_t> fragmentSpirv; // leer = ohne Fragment-Shader (nur Tiefe)
+    std::span<const uint32_t> vertexSpirv;   // compiled in via glslc -mfmt=num
+    std::span<const uint32_t> fragmentSpirv; // empty = without a fragment shader (depth only)
     VkPipelineLayout          layout = VK_NULL_HANDLE;
     TargetFormat              target;
     VertexInputDesc           vertexInput;
     bool                      depthTest = false;
     bool                      depthWrite = false;
-    // Tiefen-Vorabdurchgang für Ausgeschnittenes (Laub): erst nur die Tiefe schreiben (colorWrite = false, billiger
-    // Shader mit discard), dann die Farbe nur dort, wo die Tiefe genau passt (depthEqual, Shader ohne discard).
-    // So läuft der teure Shader je Pixel einmal statt für jede der übereinanderliegenden Karten – mit discard kann
-    // die GPU verdeckte Pixel nicht vorab verwerfen (auf Handy-GPUs gar nicht)
+    // Depth prepass for cutouts (leaves): first only write the depth (colorWrite = false, cheap shader with discard),
+    // then the color only where the depth matches exactly (depthEqual, shader without discard).
+    // This way the expensive shader runs once per pixel instead of for each of the overlapping cards – with discard the
+    // GPU cannot reject hidden pixels early (not at all on phone GPUs)
     bool                      colorWrite = true;
     bool                      depthEqual = false;
-    // Fragment-Shader je 2x2 Pixel einmal (nur wenn target.coarseShading): Dreieckskanten und Tiefentest bleiben in
-    // voller Auflösung, nur Licht und Textur werden gröber gerechnet – auf dichten Handy-Displays kaum zu sehen. Für
-    // Flächen ohne discard (Gelände, Kleinkram) und für das Laub nach dem Tiefen-Vorabdurchgang (der hat die Umrisse
-    // schon in voller Auflösung festgelegt). Gras nur im schlanken Handy-Ablauf (ein Vorabdurchgang lohnte dort nicht)
+    // Fragment shader once per 2x2 pixels (only if target.coarseShading): triangle edges and depth test stay at full
+    // resolution, only light and texture are computed more coarsely – hardly visible on dense phone displays. For
+    // surfaces without discard (terrain, small details) and for the leaves after the depth prepass (which already fixed
+    // the outlines at full resolution). Grass only in the lean phone path (a prepass would not pay off there)
     bool                      coarseShading = false;
     bool                      alphaBlend = false;
-    // Mit alphaBlend: Farbe ist schon mit Alpha multipliziert (Ziel = Farbe + Ziel * (1 - Alpha)). Erlaubt in einem
-    // Draw abdeckende und leuchtende Teile: Alpha 0 addiert die Farbe nur noch (Glühen)
+    // With alphaBlend: the color is already multiplied by alpha (target = color + target * (1 - alpha)). Allows
+    // covering and glowing parts in one draw: alpha 0 only adds the color (glow)
     bool                      premultipliedAlpha = false;
-    // Mit alphaBlend: Alpha ist die Durchlässigkeit (Ziel = Farbe + Ziel * Alpha) – für vorab gerechnete Schichten
-    // wie die Wolken, die das Dahinterliegende abschwächen und eigenes Licht hinzufügen
+    // With alphaBlend: alpha is the transmittance (target = color + target * alpha) – for precomputed layers like the
+    // clouds that attenuate what lies behind and add their own light
     bool                      transmittanceBlend = false;
-    // Bei MSAA: Alpha bestimmt, wie viele Abtastpunkte ein Fragment abdeckt (weiche Kanten bei ausgeschnittener
-    // Geometrie wie Grashalmen). Der Fragment-Shader erfährt über die Spezialisierungskonstante 0, ob das aktiv ist.
+    // With MSAA: alpha determines how many samples a fragment covers (soft edges with cutout geometry like grass
+    // blades). The fragment shader learns via specialization constant 0 whether that is active.
     bool                      alphaToCoverage = false;
-    // Tiefenversatz beim Zeichnen (Shadow Maps: Schattenwerfer etwas von der Sonne weg, gegen Streifen)
+    // Depth bias when drawing (shadow maps: shadow casters a bit away from the sun, against acne)
     float                     depthBiasConstant = 0.0f;
     float                     depthBiasSlope = 0.0f;
-    // Rückseiten weglassen (Gegen den Uhrzeigersinn = Vorderseite). Standard aus: die meisten Meshes sind von beiden
-    // Seiten zu sehen und drehen die Normale im Shader um. Mit Culling: Umrisslinien als "Inverted Hull" (toon.vert)
+    // Omit back faces (counter-clockwise = front). Off by default: most meshes are visible from both sides and flip the
+    // normal in the shader. With culling: outlines as an "inverted hull" (toon.vert)
     VkCullModeFlags           cullMode = VK_CULL_MODE_NONE;
-    // Spezialisierungskonstante 2 von Vertex- und Fragment-Shader (int): Variante desselben Shaders, bei der ganze Zweige beim
-    // Anlegen der Pipeline wegfallen (Gelände: kTerrainZone). Nötig, weil Handy-GPUs Verzweigungen je Pixel oft
-    // "flach" rechnen – beide Seiten immer, auch die teure, die fast nie gilt
+    // Specialization constant 2 of vertex and fragment shader (int): variant of the same shader in which whole branches
+    // drop out when creating the pipeline (terrain: kTerrainZone). Needed because phone GPUs often compute branches per
+    // pixel "flat" – both sides always, also the expensive one that almost never applies
     int32_t                   shaderVariant = 0;
 };
 
-// Dreiecksliste (Culling nach desc.cullMode, sonst keins), Viewport/Scissor dynamisch, Dynamic Rendering
+// Triangle list (culling by desc.cullMode, otherwise none), viewport/scissor dynamic, dynamic rendering
 VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& desc);

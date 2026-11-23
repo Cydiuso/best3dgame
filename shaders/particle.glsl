@@ -1,4 +1,4 @@
-// Arten der Teilchen, muss zu ParticleKind in src/renderer/ParticleData.h passen
+// Kinds of particles, must match ParticleKind in src/renderer/ParticleData.h
 #ifndef PARTICLE_GLSL
 #define PARTICLE_GLSL
 

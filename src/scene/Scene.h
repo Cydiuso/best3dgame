@@ -20,94 +20,95 @@
 class World;
 struct MapPlaces;
 
-// Szene (Map) wie in Unreal/Unity: das Gelände und die von Hand gesetzten Objekte darin – gemeinsamer Code, damit
-// Editor, Spiel und Server dieselbe Datei lesen.
+// Scene (map) as in Unreal/Unity: the terrain and the hand-placed objects in it – shared code, so editor, game and
+// server read the same file.
 //
-// Gelände in zwei Modi:
-// - Eigene Karte: Höhenraster (HeightGrid), im Editor mit dem Pinsel geformt, ohne Wasser und ohne Wald aus dem Seed.
-// - Seed-Modus: das Tal wie bisher aus Seed und Welteinstellungen (Berge, Seen, Flüsse, Wald) – die Objekte kommen
-//   dazu.
+// Terrain in two modes:
+// - Custom map: height grid (HeightGrid), shaped with the brush in the editor, without water and without forest from
+// the seed.
+// - Seed mode: the valley as before from seed and world settings (mountains, lakes, rivers, forest) – the objects come
+// on top.
 //
-// Objekte bilden einen Baum (Szenenbaum): jedes hat ein Elternobjekt (0 = oberste Ebene). Lage x/z und Drehung gelten
-// relativ zum Elternobjekt (Gruppe verschieben/drehen nimmt die Kinder mit); die Höhe ist ein Abstand über dem Boden an
-// der eigenen Stelle – so bleiben Objekte auf dem Gelände stehen, auch wenn man es darunter umformt. Wer nicht am
-// Boden haftet (SceneEntity::grounded), hat eine feste Höhe über dem Elternobjekt (frei in der Luft).
+// Objects form a tree (scene tree): each has a parent (0 = top level). Position x/z and rotation are relative to the
+// parent (moving/rotating a group takes the children along); the height is a distance above the ground at the object's
+// own spot – so objects stay on the terrain even if you reshape it underneath. Whoever does not stick to the ground
+// (SceneEntity::grounded) has a fixed height above the parent (free in the air).
 //
-// Datei: Ordner je Szene (userDataDir()/szenen/NAME) mit szene.txt (Text, eine Zeile je Eintrag, siehe Scene.cpp) und
-// bei eigener Karte hoehen.bin (Höhen als float, little endian).
+// File: one folder per scene (userDataDir()/scenes/NAME) with scene.txt (text, one line per entry, see Scene.cpp) and
+// for a custom map heights.bin (heights as float, little endian).
 //
-// Karte einer Partie: ein Projekt (logic/Project.h, Project::map) nennt eine Szene als Karte. Der Server baut daraus
-// die Welt (makeWorld) und liest, was die Szene der Partie vorgibt: Nexus, Spawnpunkte, Gegnerdörfer (places),
-// Sammelstellen (resources) und Bauteile zu Beginn (pieces). Die Clients bekommen die Szene beim Verbinden vom Server
-// (net/Content.h) und bauen dieselbe Welt – Reihenfolge der Bäume und Sammelstellen muss deshalb überall gleich sein.
-
-// Was ein Objekt ist (bestimmt, wie es gezeichnet und im Spiel benutzt wird)
-// Resource: Sammelstelle (rules/Resources.h, sub = ResourceKind); Piece: Bauteil (rules/Building.h, sub = PieceKind,
-// rastet im Raster kGridSize ein wie beim Bauen im Spiel); Village: Gegnerdorf der Verteidigung (von dort ziehen die
-// Gegner einer Runde los – im Spiel steht das Dorf nur während des Angriffs); Enemy: Gegner aus einer Vorlage des
-// Projekts (logic/Project.h, SceneEntity::templateName) – in der Partie stellt ihn der Server als Wache an diesen
-// Platz (rules/Defense.h); Block: fester Würfel im Raster (sceneBlock) – Boden und Plattformen eines Levels in der
-// Spielart Seitenansicht (rules/SideScroller.h), sub = Aussehen; Pickup: Aufsammelbares (sub = Art), verschwindet bei
-// Berührung und meldet es der Logik
+// Map of a match: a project (logic/Project.h, Project::map) names a scene as its map. The server builds the world from
+// it (makeWorld) and reads what the scene prescribes for the match: nexus, spawn points, enemy villages (places),
+// gathering spots (resources) and building pieces at the start (pieces). The clients get the scene from the server when
+// connecting (net/Content.h) and build the same world – the order of trees and gathering spots must therefore be the
+// same everywhere.
+// What an object is (determines how it is drawn and used in the game)
+// Resource: gathering spot (rules/Resources.h, sub = ResourceKind); Piece: building piece (rules/Building.h, sub =
+// PieceKind, snaps to the kGridSize grid as when building in the game); Village: enemy village of the defense (the
+// enemies of a round set out from there – in the game the village only stands during the attack); Enemy: enemy from a
+// template of the project (logic/Project.h, SceneEntity::templateName) – in the match the server places it as a guard
+// at this spot (rules/Defense.h); Block: solid cube in the grid (sceneBlock) – ground and platforms of a level in the
+// side view play style (rules/SideScroller.h), sub = look; Pickup: collectible (sub = type), disappears on touch and
+// reports it to the logic
 enum class AssetKind : uint8_t {
     Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village, Enemy, Block, Pickup
 };
 
-// Eintrag im Asset-Browser
+// Entry in the asset browser
 struct AssetDef {
-    const char* key;      // in der Datei, z. B. "baum.eiche"
-    const char* name;     // angezeigt
-    const char* category; // Reiter im Asset-Browser
+    const char* key;      // in the file, e.g. "tree.oak"
+    const char* name;     // displayed
+    const char* category; // tab in the asset browser
     AssetKind   kind;
     TreeType    treeType = TreeType::Broadleaf;
-    float       variantMin = 0, variantMax = 1; // Bäume: Bereich der Variante (wählt die Art, siehe treeHeight)
+    float       variantMin = 0, variantMax = 1; // trees: range of the variant (picks the species, see treeHeight)
     ModelId     model = ModelId::Bed;
-    uint8_t     sub = 0; // Art innerhalb von kind (ResourceKind, PieceKind)
+    uint8_t     sub = 0; // type within kind (ResourceKind, PieceKind)
 };
 std::span<const AssetDef> assetCatalog();
 const AssetDef*           findAsset(std::string_view key);
 
 struct SceneEntity {
-    uint32_t    id = 0;     // fest, > 0
-    uint32_t    parent = 0; // 0 = oberste Ebene
+    uint32_t    id = 0;     // fixed, > 0
+    uint32_t    parent = 0; // 0 = top level
     std::string name;
     std::string asset;      // AssetDef::key
-    Vec3        position;   // x, z relativ zum Elternobjekt; y siehe grounded (m)
-    bool        grounded = true; // y = Höhe über dem Boden (folgt dem Gelände); sonst feste Höhe über dem
-                                 // Elternobjekt (oberste Ebene: über y = 0) – frei in der Luft
-    float       yaw = 0;    // Grad um die Hochachse, relativ zum Elternobjekt
+    Vec3        position;   // x, z relative to the parent; y see grounded (m)
+    bool        grounded = true; // y = height above the ground (follows the terrain); otherwise a fixed height above the
+                                 // parent (top level: above y = 0) – free in the air
+    float       yaw = 0;    // degrees about the vertical axis, relative to the parent
     float       scale = 1;
-    float       variant = 0.5f; // 0..1: Wuchs eines Baums innerhalb seiner Art, Farbe eines Lichts ...
-    // AssetKind::Enemy: Name der Vorlage im Projekt (leer bzw. unbekannt = die erste). Die Szene nennt nur den Namen –
-    // Werte und Aussehen kommen aus dem Projekt, das die Szene als Karte benutzt
+    float       variant = 0.5f; // 0..1: growth of a tree within its species, color of a light ...
+    // AssetKind::Enemy: name of the template in the project (empty or unknown = the first one). The scene only names it
+    // – values and look come from the project that uses the scene as its map
     std::string templateName;
 };
 
-// Blöcke: Würfel mit kBlockSize Kante im Raster (x in Schritten von kBlockSize, Unterkante in Schritten von 1 m),
-// quer zur Spielebene kBlockDepth tief – von der Seite sieht man so eine geschlossene Wand
+// Blocks: cubes with kBlockSize edges in the grid (x in steps of kBlockSize, bottom edge in steps of 1 m), kBlockDepth
+// deep across the play plane – seen from the side this gives a closed wall
 constexpr float kBlockSize = 2.0f;  // m
 constexpr float kBlockDepth = 4.0f; // m
-constexpr int   kMaxPickups = 32;   // Aufsammelbares je Karte (Bitmaske im Netz, DefenseState::pickupsTaken)
+constexpr int   kMaxPickups = 32;   // pickups per map (bitmask in the network, DefenseState::pickupsTaken)
 
-// Aufsammelbares auf der Karte
+// Pickup on the map
 struct ScenePickup {
     uint32_t entity = 0;
     uint8_t  kind = 0;  // AssetDef::sub
-    Vec3     position;  // Fußpunkt (es schwebt etwas darüber)
+    Vec3     position;  // foot point (it floats a little above it)
 };
 
-// Ein auf die Karte gesetzter Gegner (Wache), Lage in der Welt
+// An enemy placed on the map (guard), position in the world
 struct PlacedEnemy {
-    uint32_t    entity = 0;   // Nummer des Objekts in der Szene (daran merkt sich der Spielstand die Besiegten)
+    uint32_t    entity = 0;   // number of the object in the scene (the save state remembers the defeated ones by it)
     std::string templateName;
     Vec3        position;
-    float       yaw = 0;      // Bogenmaß, Blickrichtung an seinem Platz
+    float       yaw = 0;      // radians, view direction at its spot
 };
 
-// Lage eines Objekts in der Welt (Elternobjekte eingerechnet)
+// Pose of an object in the world (parents included)
 struct WorldPlacement {
-    Vec3  position; // m, y = Boden + Höhe darüber
-    float yaw = 0;  // Bogenmaß
+    Vec3  position; // m, y = ground + height above it
+    float yaw = 0;  // radians
     float scale = 1;
 };
 
@@ -117,77 +118,77 @@ public:
 
     std::string   name = "Neue Szene";
     TerrainMode   terrainMode = TerrainMode::Custom;
-    uint32_t      seed = 1337;          // Seed-Modus: das Tal; eigene Karte: Baummodelle und Gras
-    WorldSettings settings;             // Seed-Modus
-    std::shared_ptr<HeightGrid> grid;   // eigene Karte
-    float         hours = 13.0f;        // Uhrzeit, mit der die Szene startet (Editor: Licht)
+    uint32_t      seed = 1337;          // seed mode: the valley; custom map: tree models and grass
+    WorldSettings settings;             // seed mode
+    std::shared_ptr<HeightGrid> grid;   // custom map
+    float         hours = 13.0f;        // time of day the scene starts with (editor: light)
     std::vector<SceneEntity> entities;
 
-    // Neue Szene: eigene Karte (halfSize m um den Ursprung, eben auf Höhe base) bzw. Tal aus Seed
+    // New scene: custom map (halfSize m around the origin, flat at height base) or valley from seed
     static Scene customMap(std::string name, float halfSize, float base);
     static Scene seedMap(std::string name, uint32_t seed, const WorldSettings& settings);
 
     SceneEntity*       find(uint32_t id);
     const SceneEntity* find(uint32_t id) const;
     uint32_t           nextId() const;
-    // Neues Objekt (Name aus dem Asset), liefert seine Nummer
+    // New object (name from the asset), returns its number
     uint32_t add(std::string_view asset, uint32_t parent, const Vec3& position, float yaw);
-    // Objekt mit allen Kindern entfernen
+    // Remove an object with all children
     void     remove(uint32_t id);
-    // Kopie (mit Kindern) daneben, liefert die Nummer der Kopie
+    // Copy (with children) next to it, returns the number of the copy
     uint32_t duplicate(uint32_t id);
-    // Elternobjekt wechseln, ohne dass sich die Lage in der Welt ändert; false, wenn es ein eigenes Kind wäre
+    // Change the parent without changing the position in the world; false if it would be one of its own children
     bool     reparent(uint32_t id, uint32_t parent, const class Terrain& terrain);
     bool     isAncestor(uint32_t ancestor, uint32_t id) const;
     int      depth(uint32_t id) const;
-    // Reihenfolge für den Szenenbaum: Eltern vor ihren Kindern
+    // Order for the scene tree: parents before their children
     std::vector<uint32_t> treeOrder() const;
 
     WorldPlacement placement(const SceneEntity& e, const class Terrain& terrain) const;
-    // Weltlage x/z (und Drehung) in Werte relativ zum Elternobjekt umrechnen
+    // Convert a world position x/z (and rotation) into values relative to the parent
     void setWorldXZ(SceneEntity& e, float x, float z, const class Terrain& terrain);
-    // Am Boden haften an/aus, ohne dass sich die Lage in der Welt ändert (rechnet y um)
+    // Toggle sticking to the ground without changing the position in the world (converts y)
     void setGrounded(SceneEntity& e, bool grounded, const class Terrain& terrain);
 
-    // Bäume aus den Objekten (für World im Modus eigene Karte bzw. zusätzlich im Seed-Modus)
+    // Trees from the objects (for World in custom map mode or additionally in seed mode)
     std::vector<Tree> trees(const class Terrain& terrain) const;
-    // Spawnpunkte (Lage in der Welt) – leer: das Spiel nimmt den Ursprung
+    // Spawn points (position in the world) – empty: the game uses the origin
     std::vector<Vec3> spawns(const class Terrain& terrain) const;
 
-    // --- Karte einer Partie ---
-    // Einstellungen der Welt: match (Spielmodus, Runden, Gebiet, Tageslänge ... der Partie) mit der Landschaft dieser
-    // Szene. Eigene Karte: das Spielergebiet höchstens so groß wie die Karte
+    // --- Map of a match ---
+    // World settings: match (game mode, rounds, area, day length ... of the match) with the landscape of this scene.
+    // Custom map: the player area at most as large as the map
     WorldSettings worldSettings(const WorldSettings& match) const;
-    // Welt dieser Szene: Gelände, Bäume (in der Reihenfolge der Objekte) und Orte
+    // World of this scene: terrain, trees (in object order) and places
     std::unique_ptr<World> makeWorld(const WorldSettings& match = {}) const;
     MapPlaces                 places(const class Terrain& terrain) const;
-    std::vector<ResourceNode> resources(const class Terrain& terrain) const; // gesetzte Sammelstellen
-    std::vector<Piece>        pieces(const class Terrain& terrain) const;    // Bauteile zu Beginn (ohne Nummern)
-    std::vector<PlacedEnemy>  enemies(const class Terrain& terrain) const;   // gesetzte Gegner (Wachen)
-    std::vector<BoxCollider>  blocks(const class Terrain& terrain) const;    // Blöcke als Kästen (Kollision)
-    std::vector<ScenePickup>  pickups(const class Terrain& terrain) const;   // Aufsammelbares (höchstens kMaxPickups)
+    std::vector<ResourceNode> resources(const class Terrain& terrain) const; // placed gathering spots
+    std::vector<Piece>        pieces(const class Terrain& terrain) const;    // building pieces at the start (without numbers)
+    std::vector<PlacedEnemy>  enemies(const class Terrain& terrain) const;   // placed enemies (guards)
+    std::vector<BoxCollider>  blocks(const class Terrain& terrain) const;    // blocks as boxes (collision)
+    std::vector<ScenePickup>  pickups(const class Terrain& terrain) const;   // pickups (at most kMaxPickups)
 
-    // Laden/Speichern im Szenenordner; Fehlertext bei Misserfolg
+    // Load/save in the scene folder; error text on failure
     bool save(const std::filesystem::path& dir, std::string& error) const;
     static std::optional<Scene> load(const std::filesystem::path& dir, std::string& error);
-    // Dasselbe ohne Dateien (Übertragung an die Clients): Inhalt von szene.txt und die Höhen wie in hoehen.bin
+    // The same without files (transfer to the clients): content of scene.txt and the heights as in heights.bin
     std::string              text() const;
-    std::span<const uint8_t> heightBytes() const; // leer im Seed-Modus
+    std::span<const uint8_t> heightBytes() const; // empty in seed mode
     static std::optional<Scene> parse(std::string_view text, std::span<const uint8_t> heights, std::string& error);
 };
 
-// Bauteil an einer Objektlage: rastet im 2-m-Raster ein wie beim Bauen im Spiel (Kanten nach der Drehung)
+// Building piece at an object pose: snaps to the 2 m grid as when building in the game (edges by rotation)
 Piece scenePiece(PieceKind kind, const WorldPlacement& placement);
-// Block an einer Objektlage: rastet im Raster ein (siehe kBlockSize)
+// Block at an object pose: snaps to the grid (see kBlockSize)
 BoxCollider sceneBlock(const WorldPlacement& placement);
-// Sammelstelle an einer Objektlage (Größe nach Art und Skalierung)
+// Gathering spot at an object pose (size by type and scale)
 ResourceNode sceneResource(const AssetDef& def, const WorldPlacement& placement);
 
-// Ordner aller Szenen (userDataDir()/szenen) und die Namen darin (alphabetisch) – dazu die eingebauten Beispiele
-// (assets/szenen, ins Programm eingebettet), solange keine Szene gleichen Namens im Ordner liegt
+// Folder of all scenes (userDataDir()/scenes) and the names in it (alphabetical) – plus the built-in examples
+// (assets/scenes, embedded into the program) as long as no scene of the same name lies in the folder
 std::filesystem::path scenesDir();
 std::vector<std::string> listScenes();
-// Szene mit diesem Namen: aus dem Ordner des Nutzers, sonst das eingebaute Beispiel
+// Scene with this name: from the user's folder, otherwise the built-in example
 std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error);
-// Ordner für eine Szene mit diesem Namen (Zeichen, die im Dateinamen stören, werden ersetzt)
+// Folder for a scene with this name (characters that disturb in file names are replaced)
 std::filesystem::path sceneDirFor(std::string_view name);

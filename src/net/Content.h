@@ -5,28 +5,28 @@
 #include <string>
 #include <vector>
 
-// Inhalte der Welt, die ein Client nicht aus dem Seed erzeugen kann: die Vorlagen des Projekts (logic/Project.h) mit
-// ihren Modellen und die Karte (Szene aus dem Editor, scene/Scene.h). Der Server packt sie beim Start einmal zu einem Block; der Client
-// lädt ihn beim Verbinden in Stücken (ContentRequestMsg/ContentMsg, siehe Protocol.h) und baut daraus dieselbe Welt.
-// So braucht kein Mitspieler die Dateien des Projekts – und alle haben genau den Stand des Servers.
+// Content of the world that a client cannot generate from the seed: the templates of the project (logic/Project.h) with
+// their models and the map (scene from the editor, scene/Scene.h). The server packs them into one block once at
+// startup; the client downloads it in chunks when connecting (ContentRequestMsg/ContentMsg, see Protocol.h) and builds
+// the same world from it. So no fellow player needs the project's files – and everyone has exactly the server's state.
 //
-// Die Regeln (der Graph) sind nicht dabei: die Logik läuft nur auf dem Server.
+// The rules (the graph) are not included: the logic runs only on the server.
 struct ContentPack {
-    std::string          templates; // Vorlagen (Text wie vorlagen.txt)
-    std::string          scene;     // Karte (Text wie szene.txt); leer = Tal aus Seed und Einstellungen
-    std::vector<uint8_t> heights;   // Höhen einer eigenen Karte (wie hoehen.bin)
-    // Modelle der Vorlagen (.glb aus dem Ordner "modelle" des Projekts): Dateiname und Inhalt
+    std::string          templates; // templates (text as in templates.txt)
+    std::string          scene;     // map (text as in scene.txt); empty = valley from seed and settings
+    std::vector<uint8_t> heights;   // heights of a custom map (as heights.bin)
+    // Models of the templates (.glb from the project's "models" folder): file name and content
     struct File {
         std::string          name;
         std::vector<uint8_t> bytes;
     };
     std::vector<File>    files;
-    std::string          rules;     // Spielart des Projekts (Text wie in projekt.txt, rules/SideScroller.h playRulesText)
+    std::string          rules;     // play style of the project (text as in project.txt, rules/SideScroller.h playRulesText)
 };
 
-constexpr uint32_t kMaxContentBytes = 16u << 20; // größte Karte: ±1200 m = 3,7 MB Höhen
+constexpr uint32_t kMaxContentBytes = 16u << 20; // largest map: ±1200 m = 3.7 MB of heights
 
 std::vector<uint8_t> packContent(const ContentPack& pack);
 bool                 unpackContent(std::span<const uint8_t> bytes, ContentPack& pack);
-// Prüfsumme über den Block (FNV-1a): der Client merkt daran, ob alle Stücke richtig angekommen sind
+// Checksum over the block (FNV-1a): lets the client tell whether all chunks arrived correctly
 uint32_t contentHash(std::span<const uint8_t> bytes);

@@ -2,12 +2,13 @@
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
 #include "tree.glsl"
-#define LEAF_BAKE // die Muster selbst rechnen statt sie aus dem Atlas zu lesen
+#define LEAF_BAKE // compute the patterns themselves instead of reading them from the atlas
 #include "leafpattern.glsl"
 
-// Backt beim Start das Blattmuster einer Laubart in eine Ebene des Laub-Atlas (src/renderer/passes/PatternAtlas.h).
-// Die Kanten werden als Rampe der Breite kLeafRampUv geschrieben; leafPattern() macht daraus im Spiel wieder eine
-// Kante in Pixelbreite. Aufteilung der Kanäle: siehe uLeafAtlas in leafpattern.glsl.
+// Bakes the leaf pattern of one leaf kind into a layer of the leaf atlas at startup
+// (src/renderer/passes/PatternAtlas.h).
+// The edges are written as a ramp of width kLeafRampUv; leafPattern() turns it back into a pixel-wide edge in the game.
+// Layout of the channels: see uLeafAtlas in leafpattern.glsl.
 layout(location = 0) in vec2 vUV;
 layout(location = 1) flat in int vKind;
 

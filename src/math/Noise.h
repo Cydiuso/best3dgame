@@ -1,11 +1,11 @@
 #pragma once
 
-// Deterministisches Rauschen für die Weltgenerierung (gleiche Ergebnisse bei gleichem Seed).
+// Deterministic noise for world generation (same results for the same seed).
 
 #include <cmath>
 #include <cstdint>
 
-// Gitterpunkt -> Zufallswert 0..1
+// Lattice point -> random value 0..1
 inline float hashToUnit(int32_t x, int32_t y, uint32_t seed = 0) {
     uint32_t h = (uint32_t)x * 0x8da6b343u ^ (uint32_t)y * 0xd8163841u ^ seed * 0xcb1ab31fu;
     h ^= h >> 15;
@@ -16,7 +16,7 @@ inline float hashToUnit(int32_t x, int32_t y, uint32_t seed = 0) {
     return (float)(h & 0xFFFFFFu) / (float)0xFFFFFFu;
 }
 
-// Weiches Wertrauschen 0..1 (Gitterabstand 1)
+// Smooth value noise 0..1 (lattice spacing 1)
 inline float valueNoise(float x, float y, uint32_t seed = 0) {
     float fx = std::floor(x), fy = std::floor(y);
     int32_t ix = (int32_t)fx, iy = (int32_t)fy;
@@ -28,7 +28,7 @@ inline float valueNoise(float x, float y, uint32_t seed = 0) {
     return std::lerp(std::lerp(a, b, u), std::lerp(c, d, u), v);
 }
 
-// Mehrere Oktaven übereinander, Ergebnis 0..1 (meist um 0,5)
+// Several octaves stacked, result 0..1 (mostly around 0.5)
 inline float fbm(float x, float y, int octaves, uint32_t seed = 0) {
     float sum = 0, amp = 0.5f, norm = 0;
     for (int i = 0; i < octaves; ++i) {

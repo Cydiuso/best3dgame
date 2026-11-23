@@ -7,23 +7,22 @@
 
 #include "renderer/ModelData.h"
 
-// Modelle aus Dateien (in Blender gebaut, als glTF exportiert): liegen neben dem Programm unter models/ (Quelle im
-// Projekt: assets/models, CMake kopiert sie). Welche Datei zu welchem ModelId gehört, steht in ImportedModels.cpp.
+// Models from files (built in Blender, exported as glTF): live next to the program under models/ (source in the
+// project: assets/models, CMake copies them). Which file belongs to which ModelId is listed in ImportedModels.cpp.
 //
-// Aus Blender: Datei > Exportieren > glTF 2.0, Format "glTF Separate" (oder .glb), +Y oben, Normalen, UVs und
-// Tangenten an; Maßstab 1 = 1 m, Fußpunkt im Ursprung, Vorderseite nach -Y in Blender (wird -z im Spiel).
-// Jedes Material wird ein Teil mit eigenen Texturen (ModelPart, ein Draw je Teil): Grundfarbe, Normal Map und ORM
-// (Verdeckung/Rauheit/Metall, wie Blender sie backt); größer als 1024² wird beim Laden verkleinert. Grundfarbe,
-// Rauheit und Metall des Materials wirken als Faktoren (wie in glTF), auch ohne Textur. Metall (> 0,5) glänzt wie
-// Metall der Figuren, sonst Licht wie Stoff/Holz (characterlight.glsl). Normal-Map-Stärke und Verdeckungsstärke aus
-// dem Material werden nicht ausgewertet (Blender exportiert 1).
+// From Blender: File > Export > glTF 2.0, format "glTF Separate" (or .glb), +Y up, normals, UVs and tangents on; scale
+// 1 = 1 m, foot point at the origin, front towards -Y in Blender (becomes -z in the game).
+// Every material becomes a part with its own textures (ModelPart, one draw per part): base color, normal map and ORM
+// (occlusion/roughness/metal, as Blender bakes them); larger than 1024² is shrunk when loading. Base color, roughness
+// and metal of the material act as factors (as in glTF), also without a texture. Metal (> 0.5) shines like the metal of
+// the figures, otherwise lit like cloth/wood (characterlight.glsl). Normal map strength and occlusion strength from the
+// material are not evaluated (Blender exports 1).
 //
-// Liefert je ModelId ein ModelData (Reihenfolge = ModelId). Fehlt eine Datei oder ist sie kaputt, bleibt der Eintrag
-// leer – das Spiel zeichnet dann das eingebaute Ersatzmodell (z. B. appendBed); die Ausgabe nennt den Grund.
+// Returns one ModelData per ModelId (order = ModelId). If a file is missing or broken, the entry stays empty – the game
+// then draws the built-in fallback model (e.g. appendBed); the output names the reason.
 std::vector<ModelData> loadImportedModels();
 
-// Modelle eines Projekts (eigene Gegner, logic/Project.h Eigenschaft "Modell"): die Dateien files im Ordner dir, je
-// eine .glb aus Blender wie oben. Ergebnis in derselben Reihenfolge; was fehlt oder kaputt ist, bleibt leer (die
-// Ausgabe nennt den Grund) – dann zeichnet das Spiel das eingebaute Modell. Hochladen mit
-// Renderer::uploadModels(models, (size_t)ModelId::Count)
+// Models of a project (custom enemies, logic/Project.h property "Modell"): the files files in the folder dir, each a
+// .glb from Blender as above. Result in the same order; what is missing or broken stays empty (the output names the
+// reason) – then the game draws the built-in model. Upload with Renderer::uploadModels(models, (size_t)ModelId::Count)
 std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::span<const std::string> files);

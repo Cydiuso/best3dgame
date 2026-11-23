@@ -8,13 +8,13 @@
 class OcclusionMap;
 class Terrain;
 
-constexpr float kGrassChunkSize = 8.0f; // m, Kantenlänge eines Stücks (Einheit fürs Nachladen und Culling)
+constexpr float kGrassChunkSize = 8.0f; // m, edge length of a chunk (unit for streaming and culling)
 
-// Wie dicht Gras an (x, z) wächst, 0 = kahl .. 1 = dicht. occlusion = Verdeckung unter Kronen (1 = frei).
-// Gemeinsame Maske für Gras und Boden: das Gelände bekommt sie je Gitterpunkt mit (Terrain::buildRenderData) und zeigt
-// dort, wo kaum Gras wächst, Erde und Waldboden – so passen kahle Stellen im Gras und im Boden genau zusammen.
-// Zwei Teile: open = Flecken dicht/lückig/kahl (Rauschen), light = genug Licht unter den Kronen (1 = frei);
-// grassCover = open * (0,08 + 0,92 * light)
+// How densely grass grows at (x, z), 0 = bare .. 1 = dense. occlusion = occlusion under crowns (1 = free).
+// Shared mask for grass and ground: the terrain gets it per grid point (Terrain::buildRenderData) and shows earth and
+// forest floor where hardly any grass grows – so bare spots in the grass and in the ground match exactly.
+// Two parts: open = patches dense/patchy/bare (noise), light = enough light under the crowns (1 = free); grassCover =
+// open * (0.08 + 0.92 * light)
 struct GrassMask {
     float open;
     float light;
@@ -22,8 +22,8 @@ struct GrassMask {
 GrassMask grassMask(float x, float z, float occlusion, uint32_t seed);
 float     grassCover(float x, float z, float occlusion, uint32_t seed);
 
-// Grasbüschel eines Stücks (Ecke bei cx * kGrassChunkSize, cz * kGrassChunkSize). Hängt nur von den Koordinaten und
-// dem Seed ab – so lässt sich jedes Stück unabhängig erzeugen, wenn die Kamera in die Nähe kommt (game/GrassField).
-// Lichtere und dichtere Stellen; kein Gras im Wasser, auf dem Uferschlamm, an steilen Hängen und hoch am Berg.
+// Grass tufts of a chunk (corner at cx * kGrassChunkSize, cz * kGrassChunkSize). Depends only on the coordinates and
+// the seed – so every chunk can be generated independently when the camera comes close (game/GrassField).
+// Sparser and denser spots; no grass in the water, on the shore mud, on steep slopes and high on the mountain.
 void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, int cx, int cz, uint32_t seed,
                         std::vector<GrassInstance>& out);

@@ -4,15 +4,15 @@
 #include <cmath>
 #include <vector>
 
-// Selbst geformtes Gelände (Editor, Szene im Modus "eigene Karte"): ein Höhenraster über ±halfSize m um den Ursprung,
-// alle kSpacing m ein Punkt – derselbe Abstand wie das feine Gitter des Gelände-Renderers (Terrain::kDetailSpacing),
-// so landet jeder Punkt genau auf einem gezeichneten. Außerhalb geht es eben weiter (Höhe am Rand).
+// Hand-shaped terrain (editor, scene in "custom map" mode): a height grid over ±halfSize m around the origin, one point
+// every kSpacing m – the same spacing as the fine grid of the terrain renderer (Terrain::kDetailSpacing), so every
+// point lands exactly on a drawn one. Outside it continues flat (height at the edge).
 struct HeightGrid {
-    static constexpr float kSpacing = 2.5f; // m, wie Terrain::kDetailSpacing
+    static constexpr float kSpacing = 2.5f; // m, like Terrain::kDetailSpacing
 
     float              halfSize = 256.0f; // m
-    int                stride = 0;        // Punkte je Kante
-    std::vector<float> heights;           // m, Zeile für Zeile (z, dann x)
+    int                stride = 0;        // points per edge
+    std::vector<float> heights;           // m, row by row (z, then x)
 
     void reset(float half, float base) {
         halfSize = std::clamp(half, 32.0f, 1200.0f);
@@ -22,10 +22,10 @@ struct HeightGrid {
     }
     float& at(int ix, int iz) { return heights[(size_t)iz * (size_t)stride + (size_t)ix]; }
     float  at(int ix, int iz) const { return heights[(size_t)iz * (size_t)stride + (size_t)ix]; }
-    // Gitterpunkt (gebrochen) zu einer Lage in m
+    // Grid point (fractional) for a position in m
     float gridX(float x) const { return (x + halfSize) / kSpacing; }
 
-    // Höhe an (x, z), bilinear zwischen den Punkten
+    // Height at (x, z), bilinear between the points
     float sample(float x, float z) const {
         if (stride < 2) return 0.0f;
         const float gx = std::clamp(gridX(x), 0.0f, (float)(stride - 1));

@@ -10,9 +10,9 @@ OcclusionMap::OcclusionMap(float halfSize, float spacing, std::span<const Occlud
       spacing_(spacing),
       stride_((int)(2.0f * halfSize / spacing) + 1),
       values_((size_t)stride_ * stride_, 1.0f) {
-    // Jede Krone nimmt einen Teil des Lichts weg, überlappende Kronen zusammen mehr (multipliziert): ein frei
-    // stehender Baum gibt nur einen kleinen, hellen Schatten-Kern, unter einer Gruppe wird es weiträumig dunkel.
-    // Wie stark, schwankt je Baum (lichte und dichte Kronen). Zum Rand hin glockenförmig weich auslaufend.
+    // Every crown takes away part of the light, overlapping crowns together more (multiplied): a freestanding tree
+    // gives only a small, bright shadow core, under a group it gets dark over a wide area. How strong varies per tree
+    // (sparse and dense crowns). Fading out softly bell-shaped towards the edge.
     const int cells = stride_ - 1;
     for (const Occluder& o : occluders) {
         const float strength = 0.3f + 0.15f * hashToUnit((int32_t)std::floor(o.x * 10.0f), (int32_t)std::floor(o.z * 10.0f), 77);

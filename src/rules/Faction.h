@@ -8,30 +8,30 @@
 
 class World;
 
-// Fraktionen der Spielfiguren – gemeinsam für Server und Spiel.
+// Factions of the player figures – shared by server and game.
 //
-// Die Fraktion wählt der Spieler im Hauptmenü (Charakter); sie gilt bei jedem Betreten einer Welt neu.
-// Spieler derselben Fraktion können sich nicht verletzen, alle anderen schon (canDamage).
-// Jede Fraktion hat ein Lager mit Banner, an dem ihre Mitglieder neu ins Spiel kommen und nach dem Tod
-// wiederbelebt werden. Die Lager ergeben sich aus der Welt (Seed), Server und Spiel berechnen sie gleich.
+// The player picks the faction in the main menu (character); it applies anew on every join of a world. Players of the
+// same faction cannot hurt each other, all others can (canDamage). Every faction has a camp with a banner where its
+// members enter the game and are revived after death. The camps follow from the world (seed), server and game compute
+// them the same.
 enum class Faction : uint8_t { Grove = 0, Iron = 1, Ember = 2 };
 constexpr int kFactionCount = 3;
 
 struct FactionDef {
-    const char* name;        // für die Oberfläche (nur Latin-1)
-    const char* key;         // in Dateien und auf der Befehlszeile
-    const char* description; // wo das Lager liegt (für die Auswahl im Menü)
-    uint32_t    color;       // sRGB 0xRRGGBB: Banner, Namensschilder
-    float       campAngle;   // Richtung des Lagers vom Weltmittelpunkt (Bogenmaß, 0 = -z, im Uhrzeigersinn)
+    const char* name;        // for the UI (Latin-1 only)
+    const char* key;         // in files and on the command line
+    const char* description; // where the camp lies (for the selection in the menu)
+    uint32_t    color;       // sRGB 0xRRGGBB: banners, name tags
+    float       campAngle;   // direction of the camp from the world center (radians, 0 = -z, clockwise)
 };
 
 const FactionDef&      factionDef(Faction faction);
-// Unbekannte Werte (Netz, Dateien) werden zur ersten Fraktion
+// Unknown values (network, files) become the first faction
 Faction                factionFromIndex(int index);
-std::optional<Faction> factionFromKey(std::string_view key); // "hainbund", "eisenwacht", "glutklan"
+std::optional<Faction> factionFromKey(std::string_view key); // "grove", "iron", "ember"
 
-// Wer wem Schaden zufügen kann: nur Spieler verschiedener Fraktionen
+// Who can damage whom: only players of different factions
 inline bool canDamage(Faction attacker, Faction target) { return attacker != target; }
 
-// Mittelpunkt des Lagers (Banner) auf dem Gelände: auf trockenem Boden, nicht im Teich
+// Center of the camp (banner) on the terrain: on dry ground, not in the pond
 Vec3 factionCamp(const World& world, Faction faction);

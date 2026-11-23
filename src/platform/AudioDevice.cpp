@@ -1,4 +1,4 @@
-// Windows: Tonausgabe über WASAPI (Teil von Windows, keine zusätzliche Bibliothek; braucht ole32).
+// Windows: sound output via WASAPI (part of Windows, no extra library; needs ole32).
 #include "platform/AudioDevice.h"
 
 #include <future>
@@ -11,10 +11,10 @@
 
 namespace {
 
-// KSDATAFORMAT_SUBTYPE_IEEE_FLOAT, hier selbst definiert statt über ksmedia.h (spart dessen GUID-Makros)
+// KSDATAFORMAT_SUBTYPE_IEEE_FLOAT, defined here instead of via ksmedia.h (saves its GUID macros)
 constexpr GUID kSubtypeFloat = {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
 
-constexpr REFERENCE_TIME kBufferDuration = 300000; // 30 ms in 100-ns-Einheiten (Puffer des Systems)
+constexpr REFERENCE_TIME kBufferDuration = 300000; // 30 ms in 100-ns units (system buffer)
 
 template <typename T>
 void release(T*& p) {
@@ -31,7 +31,7 @@ bool AudioDevice::open(Render render) {
     std::future<bool> result = started.get_future();
     running_ = true;
     thread_ = std::thread([this, &started] { run(&started); });
-    open_ = result.get(); // wartet, bis der Thread weiß, ob das Gerät läuft
+    open_ = result.get(); // waits until the thread knows whether the device is running
     if (!open_) {
         running_ = false;
         thread_.join();
@@ -57,8 +57,8 @@ void AudioDevice::run(void* startedPromise) {
     HANDLE               event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     UINT32               bufferFrames = 0;
 
-    // Unser Format: Float-Stereo mit 48 kHz. AUTOCONVERTPCM lässt Windows auf das Format des Geräts umrechnen
-    // (andere Abtastrate, mehr Kanäle), damit hier nur ein Fall zu behandeln ist.
+    // Our format: float stereo at 48 kHz. AUTOCONVERTPCM lets Windows convert to the device's format (other sample
+    // rate, more channels), so only one case has to be handled here.
     WAVEFORMATEXTENSIBLE format{};
     format.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
     format.Format.nChannels = kChannels;
@@ -81,7 +81,7 @@ void AudioDevice::run(void* startedPromise) {
     const bool ready =
         event && ok(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator)),
                     "MMDeviceEnumerator") &&
-        ok(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device), "Standardgeraet") &&
+        ok(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device), "default device") &&
         ok(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&client)),
            "IAudioClient") &&
         ok(client->Initialize(AUDCLNT_SHAREMODE_SHARED,
@@ -92,15 +92,15 @@ void AudioDevice::run(void* startedPromise) {
         ok(client->SetEventHandle(event), "SetEventHandle") &&
         ok(client->GetBufferSize(&bufferFrames), "GetBufferSize") &&
         ok(client->GetService(IID_PPV_ARGS(&renderClient)), "IAudioRenderClient") && ok(client->Start(), "Start");
-    if (!ready) logInfo("Ton: WASAPI {} fehlgeschlagen (0x{:08X}) - ohne Ton", step, (unsigned)hr);
-    else logInfo("Ton: WASAPI");
-    started->set_value(ready); // ab hier ist started ungültig (open() kehrt zurück)
+    if (!ready) logInfo("Sound: WASAPI {} failed (0x{:08X}) - no sound", step, (unsigned)hr);
+    else logInfo("Sound: WASAPI");
+    started->set_value(ready); // from here on started is invalid (open() returns)
 
-    // Das System meldet über das Ereignis, dass Platz im Puffer ist; dann so viel nachfüllen, wie frei ist
+    // The system signals through the event that there is room in the buffer; then refill as much as is free
     while (ready && running_) {
         if (WaitForSingleObject(event, 200) != WAIT_OBJECT_0) continue;
         UINT32 padding = 0;
-        if (FAILED(client->GetCurrentPadding(&padding))) break; // z. B. Kopfhörer abgezogen: ab hier stumm
+        if (FAILED(client->GetCurrentPadding(&padding))) break; // e.g. headphones unplugged: silent from here on
         const UINT32 frames = bufferFrames - padding;
         if (frames == 0) continue;
         BYTE* data = nullptr;

@@ -1,10 +1,9 @@
-// Tonemapping: vom HDR-Zwischenbild (linear, Werte über 1 möglich) auf das, was der Bildschirm zeigen kann.
-// Eingebunden von common.glsl (Welt-Shader) und post.frag (Abschluss des Bildes, dort wird es angewandt).
-
-// Filmische Schulter (im Abschluss des Bildes, post.frag): bis kKnee unverändert, darüber wird
-// Helles weich zusammengedrückt und erreicht Weiß erst im Unendlichen. Sonst schneidet alles über 1 hart ab – der
-// Himmel um die Sonne und sonnige Wolkenränder werden zu Flächen ohne Zeichnung. Je Kanal und nach dem hellsten
-// Kanal halb gemischt: sehr Helles wird etwas blasser (wie auf Film), behält aber seinen Farbton.
+// Tonemapping: from the HDR intermediate image (linear, values above 1 possible) to what the screen can show.
+// Included by common.glsl (world shaders) and post.frag (final stage of the image, it is applied there).
+// Filmic shoulder (in the final stage of the image, post.frag): unchanged up to kKnee, above that bright values are
+// compressed softly and only reach white at infinity. Otherwise everything above 1 is clipped hard – the sky around the
+// sun and sunny cloud edges become areas without detail. Mixed half per channel and half by the brightest channel: very
+// bright things get a bit paler (as on film) but keep their hue.
 const float kKnee = 0.72;
 vec3 shoulder(vec3 x) {
     vec3 over = max(x - kKnee, 0.0);

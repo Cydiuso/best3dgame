@@ -8,7 +8,7 @@ void PlanarReflection::create(const VulkanContext& ctx, VkFormat colorFormat, Vk
                               VkExtent2D windowExtent, VkSampleCountFlagBits samples) {
     extent_ = {std::max(1u, windowExtent.width / 2), std::max(1u, windowExtent.height / 2)};
     samples_ = samples;
-    // Ziel der MSAA-Auflösung bzw. (ohne MSAA) direkt gezeichnet, danach im Wasser gelesen
+    // Target of the MSAA resolve or (without MSAA) drawn directly, read in the water afterwards
     color_.create(ctx, colorFormat, extent_, VK_SAMPLE_COUNT_1_BIT,
                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                   VK_IMAGE_ASPECT_COLOR_BIT);
@@ -20,7 +20,7 @@ void PlanarReflection::create(const VulkanContext& ctx, VkFormat colorFormat, Vk
                   VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT,
                   VK_IMAGE_ASPECT_DEPTH_BIT);
 
-    // Anfangs schwarz und lesbar: der Descriptor des Wassers zeigt immer auf ein gültiges Bild
+    // Black and readable at first: the descriptor of the water always points at a valid image
     ctx.immediateSubmit([&](VkCommandBuffer cmd) {
         const VkImageSubresourceRange range{.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1};
         VkImageMemoryBarrier2 barrier{

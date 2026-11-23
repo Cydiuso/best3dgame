@@ -1,10 +1,10 @@
-// Gemeinsames der Baum-Shader (bark.frag, leaves.frag), nach common.glsl einzubinden.
+// Shared parts of the tree shaders (bark.frag, leaves.frag), include after common.glsl.
 #ifndef TREE_GLSL
 #define TREE_GLSL
 
-// Überblendung zwischen naher und ferner Detailstufe: beide werden im Übergangsbereich gezeichnet und teilen
-// sich die Pixel über ein festes Bildschirmmuster (nahe Stufe 0..a, ferne a..1). Ebenso werden gefällte Bäume
-// ausgeblendet. instance.yz = Anteil der Pixel, der gezeichnet wird (von, bis); false, wenn dieses Pixel nicht dazugehört.
+// Blending between the near and far detail level: both are drawn in the transition range and share the pixels via a
+// fixed screen pattern (near level 0..a, far a..1). Felled trees are faded out the same way. instance.yz = share of the
+// pixels that is drawn (from, to); false if this pixel does not belong to it.
 #ifndef VERTEX_STAGE
 bool lodKeep(vec3 instance) {
     float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -12,7 +12,7 @@ bool lodKeep(vec3 instance) {
 }
 #endif
 
-// Zufallswerte 0..1 für eine Zelle
+// Random values 0..1 for a cell
 vec4 hash4(ivec2 cell, uint salt) {
     uint h1 = hashU(uvec2(cell) + uvec2(salt * 7919u, salt * 104729u));
     uint h2 = hashU(uvec2(h1, salt + 17u));

@@ -7,7 +7,7 @@
 #include "renderer/RendererDetail.h"
 #include "renderer/vulkan/VkCheck.h"
 
-// Screenshot als BMP (Entwicklerwerkzeug, --screenshot)
+// Screenshot as BMP (developer tool, --screenshot)
 
 using namespace renderer_detail;
 
@@ -51,7 +51,7 @@ void Renderer::saveScreenshot() {
 
     const uint8_t* src = nullptr;
     VK_CHECK(vkMapMemory(device, screenshotBuffer_.memory, 0, VK_WHOLE_SIZE, 0, (void**)&src));
-    // Erst als RGBA (Bytes R, G, B, A; Zeilen von oben), wie es das Swapchain-Bild hat (sRGB-kodiert)
+    // First as RGBA (bytes R, G, B, A; rows from the top), as the swapchain image has it (sRGB-encoded)
     std::vector<uint32_t> rgba((size_t)w * h);
     for (size_t i = 0; i < rgba.size(); ++i) {
         const uint8_t* p = src + i * 4;
@@ -61,7 +61,7 @@ void Renderer::saveScreenshot() {
     vkUnmapMemory(device, screenshotBuffer_.memory);
     destroyBuffer(device, screenshotBuffer_);
 
-    if (captureRequested_) { // im Speicher behalten (Editor: Vorschaubilder)
+    if (captureRequested_) { // keep in memory (editor: thumbnails)
         capture_ = rgba;
         captureW_ = w;
         captureH_ = h;
@@ -70,7 +70,7 @@ void Renderer::saveScreenshot() {
     }
     if (screenshotPath_.empty()) return;
 
-    // 24-Bit-BMP, Zeilen von unten nach oben, auf 4 Byte aufgefüllt
+    // 24-bit BMP, rows from bottom to top, padded to 4 bytes
     const uint32_t rowSize = (w * 3 + 3) & ~3u;
     const uint32_t dataSize = rowSize * h;
     std::vector<uint8_t> file(54 + dataSize, 0);
@@ -82,8 +82,8 @@ void Renderer::saveScreenshot() {
     put32(14, 40);
     put32(18, w);
     put32(22, h);
-    file[26] = 1;  // Ebenen
-    file[28] = 24; // Bit pro Pixel
+    file[26] = 1;  // planes
+    file[28] = 24; // bits per pixel
     put32(34, dataSize);
     for (uint32_t y = 0; y < h; ++y) {
         const uint32_t* row = rgba.data() + (size_t)(h - 1 - y) * w;
@@ -95,9 +95,9 @@ void Renderer::saveScreenshot() {
         }
     }
     if (std::ofstream out(screenshotPath_, std::ios::binary); out.write((const char*)file.data(), (std::streamsize)file.size())) {
-        logInfo("Screenshot gespeichert: {}", screenshotPath_);
+        logInfo("Screenshot saved: {}", screenshotPath_);
     } else {
-        logInfo("Screenshot konnte nicht gespeichert werden: {}", screenshotPath_);
+        logInfo("Could not save the screenshot: {}", screenshotPath_);
     }
     screenshotPath_.clear();
 }

@@ -8,39 +8,39 @@
 #include "math/Math.h"
 #include "renderer/MeshData.h"
 
-// Baukasten für prozedurale Modelle (Figuren in PlayerModel.cpp, Anime-Figur in SproutModel.cpp): Rahmen und
-// Drehungen, "Lofts" (Folge elliptischer Querschnitte entlang einer Achse), Ellipsoide, Quader, Röhren entlang
-// Kurven, dazu das Nacharbeiten für gecullte Toon-Meshes (einheitliche Wicklung, Umriss-Hülle).
-// Farben werden fertig kodiert übergeben (Material im Rotkanal, je nach Shader).
+// Construction kit for procedural models (figures in PlayerModel.cpp, anime figure in SproutModel.cpp): frames and
+// rotations, "lofts" (sequence of elliptical cross-sections along an axis), ellipsoids, boxes, tubes along curves, plus
+// post-processing for culled toon meshes (uniform winding, outline hull).
+// Colors are passed fully encoded (material in the red channel, depending on the shader).
 namespace modelkit {
 
 // ---------------------------------------------------------------------------
-// Transformationen
+// Transforms
 // ---------------------------------------------------------------------------
 struct Mat3 {
-    Vec3 x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1}; // Spalten
+    Vec3 x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1}; // columns
 
     Vec3 operator*(const Vec3& v) const { return x * v.x + y * v.y + z * v.z; }
     Mat3 operator*(const Mat3& o) const { return {*this * o.x, *this * o.y, *this * o.z}; }
 };
 
-// Drehung um x: positiver Winkel schwingt das untere Ende eines hängenden Knochens nach vorne (-z)
+// Rotation about x: a positive angle swings the lower end of a hanging bone forwards (-z)
 inline Mat3 rotX(float a) {
     float c = std::cos(a), s = std::sin(a);
     return {{1, 0, 0}, {0, c, s}, {0, -s, c}};
 }
-// Drehung um y wie die Blickrichtung (yaw)
+// Rotation about y like the view direction (yaw)
 inline Mat3 rotY(float a) {
     float c = std::cos(a), s = std::sin(a);
     return {{c, 0, s}, {0, 1, 0}, {-s, 0, c}};
 }
-// Drehung um z: positiver Winkel schwingt das untere Ende nach rechts (+x)
+// Rotation about z: a positive angle swings the lower end to the right (+x)
 inline Mat3 rotZ(float a) {
     float c = std::cos(a), s = std::sin(a);
     return {{c, s, 0}, {-s, c, 0}, {0, 0, 1}};
 }
-// Streckung je Achse (Körperbau der Rassen). Nur mild verwenden: Normalen werden einfach mitgestreckt und
-// neu normiert, das ist bei Faktoren nahe 1 nicht vom exakten Ergebnis zu unterscheiden.
+// Scale per axis (build of the races). Use only mildly: normals are simply scaled along and renormalized, which cannot
+// be told apart from the exact result for factors close to 1.
 inline Mat3 scaled(const Vec3& s) { return {{s.x, 0, 0}, {0, s.y, 0}, {0, 0, s.z}}; }
 
 struct Xform {
@@ -53,14 +53,14 @@ struct Xform {
 };
 
 // ---------------------------------------------------------------------------
-// Geometrie
+// Geometry
 // ---------------------------------------------------------------------------
-// Elliptischer Querschnitt auf Höhe y (Halbachsen rx/rz, Mittelpunkt cx/cz)
+// Elliptical cross-section at height y (half axes rx/rz, center cx/cz)
 struct Ring {
     float y, rx, rz, cx = 0, cz = 0;
 };
 
-// Querschnitt auf beliebiger Höhe, linear zwischen den Nachbarn
+// Cross-section at any height, linear between the neighbors
 inline Ring ringAt(std::span<const Ring> rings, float y) {
     const Ring* lo = &rings.front();
     const Ring* hi = &rings.back();
@@ -77,8 +77,8 @@ inline Ring ringAt(std::span<const Ring> rings, float y) {
     return *lo;
 }
 
-// Röhre durch alle Querschnitte; Normalen aus den Nachbarpunkten, also weich über die ganze Fläche.
-// Querschnitte mit Radius 0 schließen das Ende rund ab.
+// Tube through all cross-sections; normals from the neighboring points, so smooth over the whole surface.
+// Cross-sections with radius 0 close the end roundly.
 inline void addLoft(MeshData& mesh, const Xform& t, std::span<const Ring> rings, std::span<const Vec3> colors, int segments) {
     const int n = (int)rings.size();
     if (n < 2) return;
@@ -102,7 +102,7 @@ inline void addLoft(MeshData& mesh, const Xform& t, std::span<const Ring> rings,
             Vec3 normal = cross(along, around);
             const Vec3 outward = here - Vec3{r.cx, r.y, r.cz};
             if (length(normal) < 1e-7f || length(outward) < 1e-6f) {
-                // Spitze: entlang der Achse nach außen
+                // tip: outwards along the axis
                 float dir = (i == 0 ? rings[0].y - rings[1].y : rings[(size_t)i].y - rings[(size_t)(i - 1)].y) >= 0 ? 1.0f : -1.0f;
                 normal = {0, dir, 0};
             } else if (dot(normal, outward) < 0) {
@@ -126,8 +126,8 @@ inline void addLoft(MeshData& mesh, const Xform& t, std::span<const Ring> rings,
     addLoft(mesh, t, rings, colors, segments);
 }
 
-// Körperteil mit zwei Farbzonen, getrennt bei ySplit (Querschnitte von oben nach unten):
-// oben z. B. Ärmel (um lip dicker, mit sichtbarer Kante), unten Haut
+// Body part with two color zones, separated at ySplit (cross-sections from top to bottom):
+// at the top e.g. a sleeve (thicker by lip, with a visible edge), skin below
 inline void addSplitLoft(MeshData& mesh, const Xform& t, std::span<const Ring> rings, float ySplit, const Vec3& above,
                   const Vec3& below, float lip, int segments = 12) {
     auto thicker = [&](Ring r) {
@@ -152,7 +152,7 @@ inline void addSplitLoft(MeshData& mesh, const Xform& t, std::span<const Ring> r
     addLoft(mesh, t, out, colors, segments);
 }
 
-// Hülle über einem Körperteil zwischen yLow und yHigh, um inflate größer (Ärmel, Hosenbein, Stiefelschaft)
+// Hull over a body part between yLow and yHigh, larger by inflate (sleeve, trouser leg, boot shaft)
 inline void addShell(MeshData& mesh, const Xform& t, std::span<const Ring> body, float yLow, float yHigh, float inflate,
               const Vec3& color, int segments = 12, int steps = 4) {
     std::vector<Ring> shell;
@@ -165,7 +165,7 @@ inline void addShell(MeshData& mesh, const Xform& t, std::span<const Ring> body,
     addLoft(mesh, t, shell, color, segments);
 }
 
-// Ellipsoid (oder ein Teil davon zwischen den Breiten latLow..latHigh, Bogenmaß)
+// Ellipsoid (or a part of it between the latitudes latLow..latHigh, radians)
 inline void addEllipsoid(MeshData& mesh, const Xform& t, const Vec3& center, const Vec3& radii, const Vec3& color,
                   int segments = 12, int stacks = 7, float latLow = -kPi * 0.5f, float latHigh = kPi * 0.5f) {
     std::vector<Ring> rings;
@@ -178,11 +178,11 @@ inline void addEllipsoid(MeshData& mesh, const Xform& t, const Vec3& center, con
     addLoft(mesh, t, rings, color, segments);
 }
 
-// Quader mit flachen Seiten (Kleinteile: Augenbrauen, Schnalle, Nasenschutz)
+// Box with flat sides (small parts: eyebrows, buckle, nose guard)
 inline void addBox(MeshData& mesh, const Xform& t, const Vec3& lo, const Vec3& hi, const Vec3& color) {
     struct Face {
         Vec3 normal;
-        int  corners[4]; // Bits: x = 1, y = 2, z = 4
+        int  corners[4]; // bits: x = 1, y = 2, z = 4
     };
     static const Face kFaces[6] = {
         {{1, 0, 0}, {1, 3, 7, 5}},  {{-1, 0, 0}, {0, 4, 6, 2}}, {{0, 1, 0}, {2, 6, 7, 3}},
@@ -190,7 +190,7 @@ inline void addBox(MeshData& mesh, const Xform& t, const Vec3& lo, const Vec3& h
     };
     for (const Face& f : kFaces) {
         uint32_t base = (uint32_t)mesh.vertices.size();
-        Vec3 n = normalize(t.dir(f.normal)); // gestreckte Rahmen (Rassen) verändern die Länge
+        Vec3 n = normalize(t.dir(f.normal)); // scaled frames (races) change the length
         for (int c : f.corners) {
             Vec3 p{(c & 1) ? hi.x : lo.x, (c & 2) ? hi.y : lo.y, (c & 4) ? hi.z : lo.z};
             mesh.vertices.push_back({t.point(p), n, color});
@@ -199,7 +199,7 @@ inline void addBox(MeshData& mesh, const Xform& t, const Vec3& lo, const Vec3& h
     }
 }
 
-// Körper mit sechs ebenen Seiten aus acht Ecken (Bits: x = 1, y = 2, z = 4 wie bei addBox), z. B. eine Axtklinge
+// Body with six flat sides from eight corners (bits: x = 1, y = 2, z = 4 as with addBox), e.g. an axe blade
 inline void addHexa(MeshData& mesh, const Xform& t, const Vec3 (&c)[8], const Vec3& color) {
     static const int kFaces[6][4] = {{1, 3, 7, 5}, {0, 4, 6, 2}, {2, 6, 7, 3}, {0, 1, 5, 4}, {4, 5, 7, 6}, {0, 2, 3, 1}};
     Vec3 mid{};
@@ -215,7 +215,7 @@ inline void addHexa(MeshData& mesh, const Xform& t, const Vec3 (&c)[8], const Ve
     }
 }
 
-// Rahmen, dessen y-Achse entlang dir zeigt (x möglichst nahe an side)
+// Frame whose y axis points along dir (x as close as possible to side)
 inline Xform frameAlong(const Vec3& origin, const Vec3& dir, const Vec3& side) {
     const Vec3 y = normalize(dir);
     Vec3 x = side - y * dot(side, y);
@@ -223,7 +223,7 @@ inline Xform frameAlong(const Vec3& origin, const Vec3& dir, const Vec3& side) {
     return {{x, y, cross(x, y)}, origin};
 }
 
-// Querschnitte um margin vergrößert und um dy/dz verschoben (Schuhe über dem Fuß usw.)
+// Cross-sections enlarged by margin and shifted by dy/dz (shoes over the foot etc.)
 inline std::vector<Ring> grown(std::span<const Ring> rings, float margin, float lengthScale = 1.0f, float dz = 0.0f) {
     std::vector<Ring> out;
     for (Ring r : rings) {
@@ -237,26 +237,26 @@ inline std::vector<Ring> grown(std::span<const Ring> rings, float margin, float 
 }
 
 // ---------------------------------------------------------------------------
-// Kurven und Röhren (ModelKit.cpp)
+// Curves and tubes (ModelKit.cpp)
 // ---------------------------------------------------------------------------
-// Kubische Bézierkurve mit count Punkten (einschließlich Anfang und Ende)
+// Cubic Bézier curve with count points (including start and end)
 std::vector<Vec3> bezier(const Vec3& p0, const Vec3& p1, const Vec3& p2, const Vec3& p3, int count);
 
-// Röhre entlang path mit elliptischem Querschnitt: Halbachse width[i] quer (Richtung side, senkrecht zur Kurve
-// gemacht), thickness[i] in der dritten Richtung. Breite 0 schließt das Ende spitz. colors: je Punkt.
-// Für Haarsträhnen (flach), Bänder und Blätter (sehr flach) und runde Finger (beide gleich).
+// Tube along path with an elliptical cross-section: half axis width[i] across (direction side, made perpendicular to
+// the curve), thickness[i] in the third direction. Width 0 closes the end pointed. colors: per point.
+// For hair strands (flat), ribbons and leaves (very flat) and round fingers (both equal).
 void addTube(MeshData& mesh, std::span<const Vec3> path, std::span<const float> width, std::span<const float> thickness,
              std::span<const Vec3> side, std::span<const Vec3> colors, int segments);
 
 // ---------------------------------------------------------------------------
-// Nacharbeiten für Meshes mit Rückseiten-Culling (toon.vert/toon.frag)
+// Post-processing for meshes with back-face culling (toon.vert/toon.frag)
 // ---------------------------------------------------------------------------
-// Dreiecke ab firstIndex so wickeln, dass ihre Vorderseite in Richtung der Vertexnormalen zeigt (die Lofts sind je
-// nach Laufrichtung der Querschnitte mal so, mal so gewickelt – ohne Culling war das egal)
+// Wind the triangles from firstIndex so that their front side points in the direction of the vertex normals (depending
+// on the direction of the cross-sections the lofts are wound one way or the other – without culling it did not matter)
 void orientWinding(MeshData& mesh, size_t firstIndex = 0);
-// Umrisslinie als "Inverted Hull": Kopie der Dreiecke ab firstIndex mit umgekehrter Wicklung, Farbe outlineColor(c)
-// je Vertex (c = bisherige Farbe). toon.vert schiebt sie entlang der Normalen nach außen; mit Culling bleibt von der
-// Kopie nur der Rand um die Silhouette sichtbar.
+// Outline as an "inverted hull": copy of the triangles from firstIndex with reversed winding, color outlineColor(c) per
+// vertex (c = previous color). toon.vert pushes them outwards along the normal; with culling only the rim around the
+// silhouette remains visible of the copy.
 template <class ColorFn>
 void appendOutlineHull(MeshData& mesh, size_t firstIndex, ColorFn outlineColor) {
     const size_t indexEnd = mesh.indices.size();
@@ -277,8 +277,8 @@ void appendOutlineHull(MeshData& mesh, size_t firstIndex, ColorFn outlineColor) 
     }
 }
 
-// Treffer-Aufleuchten: alle Vertices ab first kurz im Material "Glühen" (8, character.frag) und rot – leuchtet
-// so auch nachts und im Schatten. Farbe im Rotkanal kodiert wie überall: Farbe + 2 * Material
+// Hit flash: all vertices from first briefly in the material "glow" (8, character.frag) and red – so it also lights up
+// at night and in the shadow. Color encoded in the red channel as everywhere: color + 2 * material
 constexpr float kHitFlashSeconds = 0.1f;
 void flashVertices(MeshData& mesh, size_t first);
 

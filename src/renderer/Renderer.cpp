@@ -23,10 +23,11 @@ using namespace renderer_detail;
 namespace {
 
 const char* shadowModeName(ShadowMode mode) {
-    return mode == ShadowMode::Ray ? "Raytracing" : mode == ShadowMode::Map ? "Shadow Maps" : "aus";
+    return mode == ShadowMode::Ray ? "Raytracing" : mode == ShadowMode::Map ? "Shadow Maps" : "off";
 }
 
-// Farbabstimmung je Stimmung: textures/grading*.png|jpg|bmp neben dem Programm, sonst die eingebaute (ColorGrading.h)
+// Color grading per mood: textures/grading*.png|jpg|bmp next to the program, otherwise the built-in one
+// (ColorGrading.h)
 GradingLut loadGrading(GradingMood mood) {
     const std::filesystem::path dir = executableDir() / "textures";
     for (const char* extension : {".png", ".jpg", ".bmp"}) {
@@ -35,10 +36,10 @@ GradingLut loadGrading(GradingMood mood) {
         if (!std::filesystem::exists(path, ec)) continue;
         GradingLut lut = loadGradingLut(path);
         if (lut.valid()) {
-            logInfo("Farbabstimmung aus {} ({}er-Tabelle)", path.string(), lut.size);
+            logInfo("Color grading from {} ({} table)", path.string(), lut.size);
             return lut;
         }
-        logInfo("Farbabstimmung {} hat nicht das Streifenformat (Breite = Hoehe^2), nehme die eingebaute",
+        logInfo("Color grading {} does not have the strip format (width = height^2), using the built-in one",
                 path.string());
     }
     return buildGradingLut(mood);
@@ -53,13 +54,13 @@ std::array<GradingLut, kGradingMoods> loadGradings() {
 void Renderer::init(const Window& window, const RendererSettings& settings) {
     ctx_.init(window);
     VkDevice device = ctx_.device();
-    terrain_.init(ctx_);     // vor createLayouts (Set-Layout fürs Gelände)
-    clouds_.init(ctx_);      // ebenso (Set-Layout der Wolken)
-    lightShafts_.init(ctx_); // ebenso (Set-Layout der Lichtstrahlen)
-    models_.init(ctx_);      // ebenso (Set-Layout der Modell-Texturen)
-    ao_.init(ctx_);          // ebenso (Set-Layout der Umgebungsverdeckung)
-    post_.init(ctx_, loadGradings()); // vor createTargets
-    sceneCopy_.init(device); // vor createTargets (dort werden die Bilder ins Descriptor-Set geschrieben)
+    terrain_.init(ctx_);     // before createLayouts (set layout for the terrain)
+    clouds_.init(ctx_);      // likewise (set layout of the clouds)
+    lightShafts_.init(ctx_); // likewise (set layout of the light shafts)
+    models_.init(ctx_);      // likewise (set layout of the model textures)
+    ao_.init(ctx_);          // likewise (set layout of the ambient occlusion)
+    post_.init(ctx_, loadGradings()); // before createTargets
+    sceneCopy_.init(device); // before createTargets (the images are written into the descriptor set there)
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(ctx_.physicalDevice(), &props);
@@ -77,8 +78,8 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     simpleShading_ = settings.simpleShading;
     depthPrepass_ = settings.depthPrepass != 0;
     mobilePath_ = settings.mobilePath < 0 ? ctx_.mobileGpu() : settings.mobilePath != 0;
-    // Bildformat der Szene: auf Handy-GPUs 32 statt 64 Bit je Pixel, wenn die GPU darin zeichnen und mischen kann –
-    // jeder Durchgang lädt und speichert dort das ganze Bild (Kacheln), halbe Größe = halbe Speicherlast
+    // Image format of the scene: on phone GPUs 32 instead of 64 bits per pixel if the GPU can draw and blend into it –
+    // every pass loads and stores the whole image (tiles) there, half the size = half the memory load
     hdrFormat_ = kHdrFormat;
     if (settings.compactHdr < 0 ? mobilePath_ : settings.compactHdr != 0) {
         VkFormatProperties format;
@@ -86,12 +87,12 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
         const VkFormatFeatureFlags needed = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
                                             VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
         if ((format.optimalTilingFeatures & needed) == needed) hdrFormat_ = kCompactHdrFormat;
-        logInfo("Bildformat der Szene: {}", hdrFormat_ == kCompactHdrFormat ? "32 Bit (R11G11B10)"
-                                                                            : "64 Bit (die GPU kann nicht in 32 Bit HDR zeichnen)");
+        logInfo("Scene image format: {}", hdrFormat_ == kCompactHdrFormat ? "32 bits (R11G11B10)"
+                                                                            : "64 bits (the GPU cannot draw into 32-bit HDR)");
     }
     coarseShading_ = ctx_.shadingRateSupported() &&
                      (settings.coarseShading < 0 ? mobilePath_ : settings.coarseShading != 0);
-    if (coarseShading_) logInfo("Schattierung: je 2x2 Pixel (Gelaende, Laub, Kleinkram)");
+    if (coarseShading_) logInfo("Shading: per 2x2 pixels (terrain, leaves, props)");
     renderScale_ = settings.renderScale == kAutoRenderScale ? kAutoRenderScale
                                                             : std::clamp(settings.renderScale, kMinRenderScale, 100);
     clouds_.setQuality((int)cloudQuality_);
@@ -108,28 +109,28 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     if (shadowMode_ == ShadowMode::Map) shadowMaps_.init(ctx_, depthFormat_);
     const VkDescriptorSetLayoutCreateInfo emptyInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     VK_CHECK(vkCreateDescriptorSetLayout(device, &emptyInfo, nullptr, &emptySetLayout_));
-    terrainShadow_.init(ctx_, terrain_.setLayout(), emptySetLayout_); // vor createLightResources (Set 0, Binding 2)
-    grassContact_.init(ctx_);                                         // ebenso (Set 0, Binding 3)
-    noiseLattice_.create(ctx_);                                       // ebenso (Set 0, Binding 5)
-    leafAtlas_.create(ctx_, PatternAtlas::Kind::Leaves);              // ebenso (Set 0, Binding 4)
-    grassAtlas_.create(ctx_, PatternAtlas::Kind::Grass);              // ebenso (Set 0, Binding 6)
+    terrainShadow_.init(ctx_, terrain_.setLayout(), emptySetLayout_); // before createLightResources (set 0, binding 2)
+    grassContact_.init(ctx_);                                         // likewise (set 0, binding 3)
+    noiseLattice_.create(ctx_);                                       // likewise (set 0, binding 5)
+    leafAtlas_.create(ctx_, PatternAtlas::Kind::Leaves);              // likewise (set 0, binding 4)
+    grassAtlas_.create(ctx_, PatternAtlas::Kind::Grass);              // likewise (set 0, binding 6)
     createLightResources();
-    // Schattenwerfer: nur die Konstanten und Set 0 – daraus liest das Laub sein Blattmuster (treeshadow.frag)
+    // Shadow casters: only the constants and set 0 – the leaves read their leaf pattern from it (treeshadow.frag)
     casterLayout_ = createPipelineLayout(device, sizeof(SceneConstants), lightLayout_);
     createLayouts();
     hud_.init(ctx_);
     createPipelines();
     createFrameResources();
-    logInfo("Kantenglaettung: {}", samples_ == VK_SAMPLE_COUNT_1_BIT ? std::string("aus") : std::format("{}x MSAA", (int)samples_));
-    logInfo("Schatten: {}{}{}", shadowModeName(shadowMode_),
-            shadowMode_ == ShadowMode::Map && shadowMaps_.lowDetail() ? " (niedrig)" : "",
-            ctx_.rayQuerySupported() ? "" : " (GPU ohne Raytracing)");
+    logInfo("Anti-aliasing: {}", samples_ == VK_SAMPLE_COUNT_1_BIT ? std::string("off") : std::format("{}x MSAA", (int)samples_));
+    logInfo("Shadows: {}{}{}", shadowModeName(shadowMode_),
+            shadowMode_ == ShadowMode::Map && shadowMaps_.lowDetail() ? " (low)" : "",
+            ctx_.rayQuerySupported() ? "" : " (GPU without ray tracing)");
 }
 
 void Renderer::createLayouts() {
     VkDevice device = ctx_.device();
-    // Set 0 = Licht des Frames, Set 1 = Schatten des Modus (ohne Schatten ein leeres Set als Platzhalter), beim
-    // Wasser Set 2 = SceneCopy. Die ersten beiden Sets sehen überall gleich aus, so bleiben sie gebunden gültig.
+    // Set 0 = light of the frame, set 1 = shadows of the mode (without shadows an empty set as a placeholder), for
+    // water set 2 = SceneCopy. The first two sets look the same everywhere, so they stay validly bound.
     VkDescriptorSetLayout shadowSet = shadowMode_ == ShadowMode::Ray   ? shadow_.setLayout()
                                       : shadowMode_ == ShadowMode::Map ? shadowMaps_.setLayout()
                                                                        : emptySetLayout_;
@@ -171,15 +172,15 @@ void Renderer::bindFrameSets(VkCommandBuffer cmd) const {
 
 void Renderer::setReflections(Reflections level) {
     if (level == reflections_) return;
-    vkDeviceWaitIdle(ctx_.device()); // der Wasser-Shader liest die Stufe aus einem Puffer, den die GPU gerade nutzt
+    vkDeviceWaitIdle(ctx_.device()); // the water shader reads the level from a buffer the GPU is currently using
     reflections_ = level;
     probe_.setMode((int)level);
-    if (level != Reflections::Off) probe_.invalidate(); // war bei "aus" nicht aktuell gehalten
+    if (level != Reflections::Off) probe_.invalidate(); // was not kept current while "off"
 }
 
 void Renderer::setCloudQuality(CloudQuality level) {
     if (level == cloudQuality_) return;
-    vkDeviceWaitIdle(ctx_.device()); // das Wolkenbild wird gerade noch gelesen
+    vkDeviceWaitIdle(ctx_.device()); // the cloud image is still being read
     cloudQuality_ = level;
     clouds_.setQuality((int)level);
     if (!swapchainDirty_) {
@@ -200,8 +201,8 @@ ShadowMode Renderer::setShadowMode(ShadowMode mode) {
     shadowMapsFresh_ = true;
     createLayouts();
     createPipelines();
-    probe_.invalidate(); // Schatten gehören auch ins Spiegelbild
-    logInfo("Schatten: {}", shadowModeName(shadowMode_));
+    probe_.invalidate(); // shadows belong into the mirror image too
+    logInfo("Shadows: {}", shadowModeName(shadowMode_));
     return shadowMode_;
 }
 
@@ -223,7 +224,7 @@ int Renderer::setMsaaSamples(int samples) {
         createTargets();
     }
     probe_.setSamples(ctx_, samples_);
-    logInfo("Kantenglaettung: {}", samples_ == VK_SAMPLE_COUNT_1_BIT ? std::string("aus") : std::format("{}x MSAA", (int)samples_));
+    logInfo("Anti-aliasing: {}", samples_ == VK_SAMPLE_COUNT_1_BIT ? std::string("off") : std::format("{}x MSAA", (int)samples_));
     return (int)samples_;
 }
 
@@ -243,14 +244,14 @@ void Renderer::setSimpleShading(bool simple) {
     simpleShading_ = simple;
     destroyPipelines();
     createPipelines();
-    probe_.invalidate(); // das Spiegelbild sieht danach anders aus
-    logInfo("Shaderdetail: {}", simple ? "einfach" : "voll");
+    probe_.invalidate(); // the mirror image looks different afterwards
+    logInfo("Shader detail: {}", simple ? "simple" : "full");
 }
 
 float Renderer::renderScaleFactor() const {
     constexpr float kMin = (float)kMinRenderScale / 100.0f;
     if (renderScale_ != kAutoRenderScale) return std::clamp((float)renderScale_ / 100.0f, kMin, 1.0f);
-    // Automatisch: Pixelzahl ~ Quadrat des Anteils je Kante
+    // Automatic: pixel count ~ square of the share per edge
     const VkExtent2D area = sceneArea().extent;
     const float pixels = std::max(1.0f, (float)area.width * (float)area.height);
     return std::clamp(std::sqrt(kAutoScenePixels / pixels), kMin, 1.0f);
@@ -262,7 +263,7 @@ VkExtent2D Renderer::sceneTargetSize() const {
     const VkExtent2D area = sceneArea().extent;
     const float f = renderScaleFactor();
     if (f >= 1.0f) return area;
-    // gerundet; mindestens ein Pixel (winzige Editor-Leisten)
+    // rounded; at least one pixel (tiny editor panels)
     auto scaled = [&](uint32_t n) { return std::max(1u, (uint32_t)std::lround((float)n * f)); };
     return {scaled(area.width), scaled(area.height)};
 }
@@ -277,7 +278,7 @@ void Renderer::setRenderScale(int percent) {
         createTargets();
     }
     const VkExtent2D size = sceneTargetSize();
-    logInfo("Renderaufloesung: {}{} % ({} x {})", renderScale_ == kAutoRenderScale ? "automatisch, " : "",
+    logInfo("Render resolution: {}{} % ({} x {})", renderScale_ == kAutoRenderScale ? "automatic, " : "",
             effectiveRenderScale(), size.width, size.height);
 }
 
@@ -290,12 +291,13 @@ void Renderer::createTargets() {
     sceneExtent_ = sceneTargetSize();
     sceneSettle_ = 0;
     const VkExtent2D extent = sceneExtent_;
-    // TRANSFER_SRC: ohne MSAA wird die Tiefe für die Wasserspiegelung kopiert. Das MSAA-Farbziel ist nicht
-    // TRANSIENT, weil es über zwei Durchgänge hinweg erhalten bleiben muss.
+    // TRANSFER_SRC: without MSAA the depth is copied for the water reflection. The MSAA color target is not TRANSIENT
+    // because it must be preserved across two passes.
     depth_.create(ctx_, depthFormat_, extent, samples_,
                   VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                   VK_IMAGE_ASPECT_DEPTH_BIT);
-    // HDR-Bild: Ziel der Szene (bzw. ihrer MSAA-Auflösung), Quelle der Kopie (ohne MSAA) und der Nachbearbeitung
+    // HDR image: target of the scene (or of its MSAA resolve), source of the copy (without MSAA) and of the
+    // post-processing
     hdr_.create(ctx_, hdrFormat_, extent, VK_SAMPLE_COUNT_1_BIT,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                 VK_IMAGE_ASPECT_COLOR_BIT);
@@ -343,7 +345,7 @@ void Renderer::createPipelines() {
     clouds_.createPipelines(device, cloudLayout_, target);
     lightShafts_.createPipelines(device, shaftLayout_, target);
     ao_.createPipelines(device, aoLayout_, target);
-    // Nachbearbeitung und HUD zeichnen ins Swapchain-Bild: ohne MSAA und ohne Tiefe
+    // Post-processing and HUD draw into the swapchain image: without MSAA and without depth
     post_.createPipelines(device, swapchain_.format());
     hud_.createPipelines(device, {.color = swapchain_.format()});
     trees_.createShadowPipelines(device, casterLayout_, depthFormat_);
@@ -407,11 +409,12 @@ void Renderer::destroy() {
 
 void Renderer::uploadWorld(const TerrainData& terrain, const MeshData& terrainShadowMesh, const MeshData& water,
                            std::span<const WaterSurface> waterSurfaces) {
-    world_.upload(ctx_, water, waterSurfaces); // wartet auf die GPU – danach darf die Probe ihre Daten ändern
+    world_.upload(ctx_, water, waterSurfaces); // waits for the GPU – after that the probe may change its data
     terrain_.upload(ctx_, terrain);
     terrainShadow_.invalidate(terrain_.maxHeight());
-    // Aufnahmepunkt 2 m über der Mitte des Teichs (etwa Augenhöhe am Ufer); die Kugel für die Parallaxe reicht bis
-    // knapp hinter die Uferbäume. Seen und Flüsse nutzen dieselbe Probe als Rückfall (Himmel und ungefähre Umgebung)
+    // Capture point 2 m above the center of the pond (about eye height at the shore); the sphere for the parallax
+    // reaches just behind the shore trees. Lakes and rivers use the same probe as a fallback (sky and approximate
+    // surroundings)
     if (const WaterSurface pond = world_.pond(); pond.radius > 0)
         probe_.place(pond.center + Vec3{0, 2.0f, 0}, pond.radius + 10.0f);
     if (ctx_.rayQuerySupported()) shadow_.setTerrain(ctx_, terrainShadowMesh);
@@ -446,7 +449,7 @@ void Renderer::setVsync(bool vsync) {
 }
 
 bool Renderer::recreateSwapchain() {
-    if (!swapchain_.recreate()) return false; // Fenster hat keine Fläche
+    if (!swapchain_.recreate()) return false; // window has no area
     destroyTargets();
     createTargets();
     return true;
@@ -481,8 +484,8 @@ void Renderer::createFrameResources() {
         VK_CHECK(vkCreateFence(device, &fenceInfo, nullptr, &f.inFlight));
     }
 
-    // GPU-Zeit je Frame (Leistungsanzeige) und je Abschnitt (gpuMark): bis kMaxGpuMarks Zeitstempel je Slot, nur wenn
-    // die Warteschlange sie kann
+    // GPU time per frame (performance display) and per section (gpuMark): up to kMaxGpuMarks timestamps per slot, only
+    // if the queue supports them
     uint32_t familyCount = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(ctx_.physicalDevice(), &familyCount, nullptr);
     std::vector<VkQueueFamilyProperties> families(familyCount);
@@ -507,7 +510,7 @@ void Renderer::destroyFrameResources() {
         vkDestroySemaphore(device, f.imageAcquired, nullptr);
         f = FrameResources{};
     }
-    vkDestroyCommandPool(device, commandPool_, nullptr); // gibt auch die Command Buffer frei
+    vkDestroyCommandPool(device, commandPool_, nullptr); // also frees the command buffers
     commandPool_ = VK_NULL_HANDLE;
     if (timestamps_) vkDestroyQueryPool(device, timestamps_, nullptr);
     timestamps_ = VK_NULL_HANDLE;
@@ -517,7 +520,7 @@ void Renderer::destroyFrameResources() {
 void Renderer::gpuMark(VkCommandBuffer cmd, const char* name) {
     uint32_t& count = gpuMarkCount_[frameIndex_];
     if (!timestamps_ || count >= kMaxGpuMarks) return;
-    // Nach allem Bisherigen: der Abstand zum vorigen Zeitstempel ist die Zeit dieses Abschnitts
+    // After everything so far: the distance to the previous timestamp is the time of this section
     vkCmdWriteTimestamp2(cmd, count == 0 ? VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                          timestamps_, (uint32_t)frameIndex_ * kMaxGpuMarks + count);
     gpuMarkNames_[frameIndex_][count++] = name;
@@ -545,7 +548,7 @@ void Renderer::readGpuMarks() {
 std::string Renderer::gpuSectionReport() const {
     std::string text;
     for (const GpuSection& s : gpuSections_) {
-        // Mittel über alle gemessenen Frames (auch die, in denen der Abschnitt fehlte – so ergibt die Summe die GPU-Zeit)
+        // Mean over all measured frames (also those in which the section was missing – so the sum gives the GPU time)
         const double avg = s.totalMs / std::max(gpuSectionFrames_, 1);
         text += std::format("{}{} {:.1f}", text.empty() ? "" : " · ", s.name, avg);
     }
@@ -572,7 +575,7 @@ void Renderer::setDrawSkip(std::string_view names) {
         const std::string_view name = names.substr(pos, end - pos);
         const auto it = std::ranges::find(kNames, name, &std::pair<std::string_view, DrawSkip>::first);
         if (it != std::end(kNames)) drawSkip_ |= it->second;
-        else logInfo("--skip: unbekannte Objektart \"{}\"", name);
+        else logInfo("--skip: unknown object kind \"{}\"", name);
         pos = end + 1;
     }
 }
@@ -587,7 +590,7 @@ void Renderer::drawFrame(const FrameData& frame) {
         if (!recreateSwapchain()) return;
         swapchainDirty_ = false;
     }
-    // Szenen-Rechteck hat eine neue Größe: Ziele neu anlegen, sobald sie eine Weile gleich bleibt
+    // The scene rectangle has a new size: create the targets anew as soon as it stays the same for a while
     if (const VkExtent2D wanted = sceneTargetSize();
         wanted.width != sceneExtent_.width || wanted.height != sceneExtent_.height) {
         if (++sceneSettle_ >= kSceneSettleFrames) {
@@ -599,7 +602,7 @@ void Renderer::drawFrame(const FrameData& frame) {
         sceneSettle_ = 0;
     }
 
-    hud_.uploadFont(ctx_); // nur, wenn neue Schriftgrößen gerastert wurden (selten)
+    hud_.uploadFont(ctx_); // only if new font sizes were rasterized (rare)
 
     VkDevice device = ctx_.device();
     FrameResources& f = frames_[frameIndex_];
@@ -608,7 +611,7 @@ void Renderer::drawFrame(const FrameData& frame) {
     const WaitClock::time_point fenceStart = WaitClock::now();
     VK_CHECK(vkWaitForFences(device, 1, &f.inFlight, VK_TRUE, UINT64_MAX));
     waited += WaitClock::now() - fenceStart;
-    // Der Frame dieses Slots ist fertig: seine Zeitstempel lesen (ohne Warten)
+    // The frame of this slot is finished: read its timestamps (without waiting)
     readGpuMarks();
 
     uint32_t imageIndex = 0;
@@ -621,7 +624,7 @@ void Renderer::drawFrame(const FrameData& frame) {
         return;
     }
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) VK_CHECK(r);
-    VK_CHECK(vkResetFences(device, 1, &f.inFlight)); // erst nach erfolgreichem Acquire
+    VK_CHECK(vkResetFences(device, 1, &f.inFlight)); // only after a successful acquire
 
     VK_CHECK(vkResetCommandBuffer(f.cmd, 0));
     recordCommands(f.cmd, imageIndex, frame);
@@ -663,11 +666,11 @@ void Renderer::drawFrame(const FrameData& frame) {
         .pImageIndices = &imageIndex,
     };
     const WaitClock::time_point presentStart = WaitClock::now();
-    r = vkQueuePresentKHR(ctx_.queue(), &present); // kann mit VSync blockieren
+    r = vkQueuePresentKHR(ctx_.queue(), &present); // can block with VSync
     waited += WaitClock::now() - presentStart;
     waitSeconds_ = std::chrono::duration<float>(waited).count();
-    // SUBOPTIMAL heißt sonst: neu anlegen. Dreht das System das Bild ohnehin (Swapchain::rotatedByCompositor), kommt
-    // es bei jedem Bild – neu anlegen würde nichts ändern
+    // SUBOPTIMAL otherwise means: recreate. If the system rotates the image anyway (Swapchain::rotatedByCompositor), it
+    // comes with every image – recreating would change nothing
     const bool suboptimal = r == VK_SUBOPTIMAL_KHR && !swapchain_.rotatedByCompositor();
     if (r == VK_ERROR_OUT_OF_DATE_KHR || suboptimal) swapchainDirty_ = true;
     else if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) VK_CHECK(r);

@@ -23,28 +23,28 @@
 #include "core/Log.h"
 
 namespace {
-// Schriftgröße (Geviert) im Verhältnis zur Zeilenhöhe: so wirkt der Text etwa so groß wie die alte Pixelschrift
+// Font size (em) relative to the line height: this way the text looks about as large as the old pixel font
 constexpr float kEmPerLine = 0.8f;
-constexpr int   kPadding = 1; // Pixel Abstand zwischen den Zeichen im Atlas (lineare Filterung blutet sonst)
+constexpr int   kPadding = 1; // pixels of spacing between the characters in the atlas (linear filtering bleeds otherwise)
 
-// Ein gerastertes Zeichen, wie es die Plattform liefert
+// A rasterized character as the platform delivers it
 struct RasterGlyph {
-    int                  left = 0, top = 0; // Bitmap relativ zum Stift: nach rechts / über der Grundlinie (Pixel)
+    int                  left = 0, top = 0; // bitmap relative to the pen: to the right / above the baseline (pixels)
     int                  w = 0, h = 0;
     int                  advance = 0;
-    std::vector<uint8_t> coverage; // w * h, zeilenweise von oben, 0..255
+    std::vector<uint8_t> coverage; // w * h, row by row from the top, 0..255
 };
 } // namespace
 
 #ifdef _WIN32
 // ---------------------------------------------------------------------------
-// Windows: GDI liefert geglättete Zeichen mit 65 Graustufen (GGO_GRAY8_BITMAP)
+// Windows: GDI delivers smoothed characters with 65 gray levels (GGO_GRAY8_BITMAP)
 // ---------------------------------------------------------------------------
 class FontAtlas::Rasterizer {
 public:
     Rasterizer() {
         dc_ = CreateCompatibleDC(nullptr);
-        if (!dc_) fatal("Schrift konnte nicht erzeugt werden (GDI).");
+        if (!dc_) fatal("Could not create the font (GDI).");
     }
     ~Rasterizer() {
         SelectObject(dc_, GetStockObject(SYSTEM_FONT));
@@ -53,12 +53,12 @@ public:
     }
 
     void setSize(FontStyle style, int emPixels) {
-        // Segoe UI und Georgia gehören seit Windows Vista zum System
+        // Segoe UI and Georgia have been part of the system since Windows Vista
         const bool title = style == FontStyle::Title;
         HFONT font = CreateFontW(-emPixels, 0, 0, 0, style == FontStyle::Regular ? FW_NORMAL : FW_BOLD, FALSE, FALSE,
                                  FALSE, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
                                  VARIABLE_PITCH | (title ? FF_ROMAN : FF_SWISS), title ? L"Georgia" : L"Segoe UI");
-        if (!font) fatal("Schrift konnte nicht erzeugt werden (GDI).");
+        if (!font) fatal("Could not create the font (GDI).");
         SelectObject(dc_, font);
         if (font_) DeleteObject(font_);
         font_ = font;
@@ -74,14 +74,14 @@ public:
         out.top = gm.gmptGlyphOrigin.y;
         out.w = out.h = 0;
         out.coverage.clear();
-        if (bytes == 0) return true; // Leerzeichen: nur Vorschub
+        if (bytes == 0) return true; // space: only advance
 
         std::vector<uint8_t> raw(bytes);
         if (GetGlyphOutlineW(dc_, (UINT)c, GGO_GRAY8_BITMAP, &gm, bytes, raw.data(), &identity) == GDI_ERROR)
             return false;
         out.w = (int)gm.gmBlackBoxX;
         out.h = (int)gm.gmBlackBoxY;
-        const int pitch = (out.w + 3) & ~3; // Zeilen sind auf 4 Byte ausgerichtet
+        const int pitch = (out.w + 3) & ~3; // rows are aligned to 4 bytes
         out.coverage.resize((size_t)out.w * out.h);
         for (int y = 0; y < out.h; ++y)
             for (int x = 0; x < out.w; ++x)
@@ -96,19 +96,19 @@ private:
 
 #else
 // ---------------------------------------------------------------------------
-// Linux: fontconfig sucht die Schriftdatei, FreeType rastert (leichtes Hinting: scharf, aber formtreu).
-// Android: kein fontconfig – die Systemschriften liegen fest in /system/fonts (Roboto, Noto Serif)
+// Linux: fontconfig finds the font file, FreeType rasterizes (light hinting: sharp but true to shape).
+// Android: no fontconfig – the system fonts lie fixed in /system/fonts (Roboto, Noto Serif)
 // ---------------------------------------------------------------------------
 namespace {
 struct FontFile {
     std::string path;
-    int         index = 0;      // Schriftsammlungen (.ttc) enthalten mehrere
-    int         weight = 0;     // variable Schrift (z. B. Roboto ab Android 12) auf diese Stärke stellen, 0 = so lassen
+    int         index = 0;      // font collections (.ttc) contain several
+    int         weight = 0;     // set a variable font (e.g. Roboto from Android 12 on) to this weight, 0 = leave as is
 };
 
 #ifdef __ANDROID__
 FontFile findFontFile(FontStyle style) {
-    // Je Stil Kandidaten, bevorzugt zuerst; variable Schriften bekommen die Stärke über weight
+    // Candidates per style, preferred first; variable fonts get the weight via weight
     struct Candidate { const char* file; int weight; };
     static constexpr Candidate kRegular[] = {{"Roboto-Regular.ttf", 400}, {"RobotoStatic-Regular.ttf", 0},
                                              {"DroidSans.ttf", 0}};
@@ -150,7 +150,7 @@ FontFile findFontFile(FontStyle style) {
 }
 #endif
 
-// Variable Schrift auf eine Stärke (Achse "wght") stellen; andere Achsen bleiben beim Standard
+// Set a variable font to a weight (axis "wght"); other axes stay at the default
 void setFontWeight(FT_Library library, FT_Face face, int weight) {
     if (weight <= 0 || !FT_HAS_MULTIPLE_MASTERS(face)) return;
     FT_MM_Var* mm = nullptr;
@@ -170,7 +170,7 @@ void setFontWeight(FT_Library library, FT_Face face, int weight) {
 class FontAtlas::Rasterizer {
 public:
     Rasterizer() {
-        if (FT_Init_FreeType(&library_) != 0) fatal("FreeType konnte nicht initialisiert werden.");
+        if (FT_Init_FreeType(&library_) != 0) fatal("Could not initialize FreeType.");
     }
     ~Rasterizer() {
         for (FT_Face face : faces_)
@@ -181,7 +181,7 @@ public:
     void setSize(FontStyle style, int emPixels) {
         FT_Face& face = faces_[(size_t)style];
         if (!face) face = openFace(style);
-        if (FT_Set_Pixel_Sizes(face, 0, (FT_UInt)emPixels) != 0) fatal("Schriftgröße {} nicht möglich.", emPixels);
+        if (FT_Set_Pixel_Sizes(face, 0, (FT_UInt)emPixels) != 0) fatal("Font size {} not possible.", emPixels);
         current_ = face;
     }
 
@@ -199,7 +199,7 @@ public:
         for (int y = 0; y < out.h; ++y) {
             const unsigned char* line = bm.buffer + (ptrdiff_t)y * bm.pitch;
             for (int x = 0; x < out.w; ++x) {
-                // Bitmap-Schriften liefern 1 Bit pro Pixel, Vektorschriften 8 Bit
+                // Bitmap fonts deliver 1 bit per pixel, vector fonts 8 bits
                 const bool mono = bm.pixel_mode == FT_PIXEL_MODE_MONO;
                 out.coverage[(size_t)y * out.w + x] = mono ? ((line[x >> 3] & (0x80 >> (x & 7))) ? 255 : 0) : line[x];
             }
@@ -210,18 +210,18 @@ public:
 private:
     FT_Face openFace(FontStyle style) {
         const FontFile file = findFontFile(style);
-        if (file.path.empty()) fatal("Keine Schrift gefunden (Stil {}).", (int)style);
+        if (file.path.empty()) fatal("No font found (style {}).", (int)style);
         FT_Face face = nullptr;
         if (FT_New_Face(library_, file.path.c_str(), file.index, &face) != 0)
-            fatal("Schrift {} konnte nicht geladen werden.", file.path);
+            fatal("Could not load font {}.", file.path);
         setFontWeight(library_, face, file.weight);
-        logInfo("Schrift (Stil {}): {} {} ({})", (int)style, face->family_name ? face->family_name : "?",
+        logInfo("Font (style {}): {} {} ({})", (int)style, face->family_name ? face->family_name : "?",
                 face->style_name ? face->style_name : "", file.path);
         return face;
     }
 
     FT_Library             library_ = nullptr;
-    std::array<FT_Face, 3> faces_{}; // je FontStyle
+    std::array<FT_Face, 3> faces_{}; // per FontStyle
     FT_Face                current_ = nullptr;
 };
 #endif
@@ -230,7 +230,7 @@ private:
 // Atlas
 // ---------------------------------------------------------------------------
 FontAtlas::FontAtlas() : rasterizer_(std::make_unique<Rasterizer>()), pixels_((size_t)kSize * kSize, 0) {
-    // weißer Block für Rechtecke (siehe kWhiteUv), Zeichen beginnen rechts daneben
+    // white block for rectangles (see kWhiteUv), characters start to the right of it
     for (int y = 0; y < 4; ++y) std::memset(&pixels_[(size_t)y * kSize], 255, 4);
     shelfX_ = 4 + kPadding;
     dirtyY0_ = 0;
@@ -239,14 +239,14 @@ FontAtlas::FontAtlas() : rasterizer_(std::make_unique<Rasterizer>()), pixels_((s
 
 void FontAtlas::resetIfFull() {
     if (!full_) return;
-    logInfo("Schrift-Atlas war voll - wird neu aufgebaut.");
+    logInfo("Font atlas was full - rebuilding it.");
     sizes_.clear();
-    std::fill(pixels_.begin() + (ptrdiff_t)kSize * 4, pixels_.end(), (uint8_t)0); // weißer Block bleibt
+    std::fill(pixels_.begin() + (ptrdiff_t)kSize * 4, pixels_.end(), (uint8_t)0); // white block stays
     for (int y = 0; y < 4; ++y) std::memset(&pixels_[(size_t)y * kSize + 4], 0, kSize - 4);
     shelfX_ = 4 + kPadding;
     shelfY_ = shelfH_ = 0;
     full_ = false;
-    dirtyY0_ = 0; // alles neu hochladen (nur einmal, danach wieder nur neue Zeilen)
+    dirtyY0_ = 0; // upload everything anew (only once, afterwards only new rows again)
     dirtyY1_ = kSize;
 }
 
@@ -279,7 +279,7 @@ bool FontAtlas::takeDirtyRows(int& y0, int& y1) {
 }
 
 bool FontAtlas::place(int w, int h, int& x, int& y) {
-    if (shelfX_ + w > kSize) { // Regal voll: darunter ein neues beginnen
+    if (shelfX_ + w > kSize) { // shelf full: start a new one below
         shelfY_ += shelfH_ + kPadding;
         shelfX_ = 0;
         shelfH_ = 0;
@@ -303,8 +303,8 @@ void FontAtlas::prepare(FontSize& size) {
     const int line = size.lineHeight;
     size.emPixels = std::max(4, (int)std::lround(line * kEmPerLine));
     useSize(size.style, size.emPixels);
-    // Grundlinie so legen, dass Großbuchstaben senkrecht in der Zeile mittig stehen
-    // (Knöpfe und Beschriftungen sehen dann ausgewogen aus, egal welche Schrift das System liefert)
+    // Place the baseline so capital letters sit vertically centered in the line (buttons and labels then look balanced,
+    // no matter which font the system delivers)
     RasterGlyph glyph;
     const int capHeight = rasterizer_->render(U'H', glyph) ? glyph.top : (int)std::lround(line * 0.55f);
     size.baseline = (line + capHeight + 1) / 2;
@@ -317,7 +317,7 @@ void FontAtlas::rasterizeGlyph(FontSize& size, uint32_t c) {
     useSize(size.style, size.emPixels);
     RasterGlyph raster;
     if (control || !rasterizer_->render((char32_t)c, raster)) {
-        // Zeichen ohne Glyph in der Schrift zeigen '?'
+        // Characters without a glyph in the font show '?'
         if (c != '?') info = FontAtlas::glyph(size, '?');
         return;
     }
@@ -327,7 +327,7 @@ void FontAtlas::rasterizeGlyph(FontSize& size, uint32_t c) {
     if (raster.w == 0 || raster.h == 0) return;
     int x = 0, y = 0;
     if (!place(raster.w, raster.h, x, y)) {
-        full_ = true; // dieses Zeichen fehlt bis zum nächsten Frame, dann wird der Atlas neu aufgebaut
+        full_ = true; // this character is missing until the next frame, then the atlas is rebuilt
         return;
     }
     for (int row = 0; row < raster.h; ++row)
@@ -346,6 +346,6 @@ void FontAtlas::rasterizeGlyph(FontSize& size, uint32_t c) {
 }
 
 FontAtlas& uiFont() {
-    static FontAtlas atlas; // beim ersten Gebrauch (erst dann wird eine Schrift gesucht)
+    static FontAtlas atlas; // on first use (only then is a font searched)
     return atlas;
 }

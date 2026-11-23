@@ -9,44 +9,42 @@
 
 class Terrain;
 
-// Modelle des Verteidigungsmodus (rein optisch, aus Zustand und Zeit – bei allen Clients gleich):
-// Waldwesen, Nexus und Gegnerdorf. Material wie in character.frag kodiert (Rotkanal), Augen und Kristall leuchten
-// (Material "Glühen").
-
-// Alles, was das Aussehen eines Gegners in einem Frame bestimmt
+// Models of the defense mode (visuals only, from state and time – the same on all clients): forest creature, nexus and
+// enemy village. Material encoded as in character.frag (red channel), eyes and crystal glow (material "glow").
+// Everything that determines the look of an enemy in one frame
 struct MonsterPose {
     MonsterKind kind = MonsterKind::Treant;
     Vec3        feet;
     float       yaw = 0;
-    float       walk = 0;    // Schrittzyklus (Bogenmaß)
-    float       move = 0;    // 0 steht .. 1 geht (geglättet)
-    float       attack = -1; // s seit Beginn eines Hiebs, < 0: keiner
-    bool        missed = false; // Hieb ging ins Leere: der Arm schwingt nach unten durch
-    float       hurt = -1;   // s seit einem Treffer, < 0: keiner
-    float       death = -1;  // s seit dem Tod, < 0: lebt
-    float       time = 0;    // s, Atmen und Wiegen der Zweige
-    uint16_t    look = 0;    // wählt kleine Unterschiede (Größe, Moos, Augenfarbe)
-    MonsterStyle style;      // Aussehen der Gegnerart (Vorlage im Projekt): Größe, Breite, Geweih, Farben
+    float       walk = 0;    // step cycle (radians)
+    float       move = 0;    // 0 standing .. 1 walking (smoothed)
+    float       attack = -1; // s since the start of a blow, < 0: none
+    bool        missed = false; // blow missed: the arm swings down through
+    float       hurt = -1;   // s since a hit, < 0: none
+    float       death = -1;  // s since death, < 0: alive
+    float       time = 0;    // s, breathing and swaying of the twigs
+    uint16_t    look = 0;    // picks small differences (size, moss, eye color)
+    MonsterStyle style;      // look of the enemy kind (template in the project): size, width, antlers, colors
 };
-constexpr float kMonsterAttackSeconds = 1.45f; // Dauer der Hiebanimation (Treffer bei kMonsterStrikeAt, rules/Defense.h)
+constexpr float kMonsterAttackSeconds = 1.45f; // duration of the blow animation (hit at kMonsterStrikeAt, rules/Defense.h)
 
-// Waldwesen: knorriger, vorgebeugter Rumpf aus Rinde, Moos auf Schultern und Kopf, glühende Augen, lange Astarme mit
-// Wurzelkrallen, Beine aus Wurzelbündeln. Etwa 2,1 m groß. pose.style färbt und formt es je Gegnerart um
+// Forest creature: gnarled, stooped torso of bark, moss on shoulders and head, glowing eyes, long branch arms with root
+// claws, legs of root bundles. About 2.1 m tall. pose.style recolors and reshapes it per enemy kind
 void appendMonsterModel(MeshData& mesh, const MonsterPose& pose);
 
-// Gegner mit eigenem Modell aus einer Datei (pose.style.modelIndex >= 0): das Modell ist starr (ohne Skelett), bewegt
-// wird es als Ganzes – es wippt beim Gehen, weicht beim Ausholen zurück und stößt zum Treffer (kMonsterStrikeAt) vor,
-// zuckt bei Treffern und sinkt beim Tod in den Boden
+// Enemy with its own model from a file (pose.style.modelIndex >= 0): the model is rigid (without a skeleton), it is
+// moved as a whole – it bobs when walking, leans back when winding up and lunges forward for the hit
+// (kMonsterStrikeAt), flinches at hits and sinks into the ground at death
 ModelInstance monsterModelInstance(const MonsterPose& pose);
 
-// Nexus: Sockel aus behauenen Steinen, darüber schwebt ein leuchtender Kristall; health = 0..1 (je weniger, desto
-// mehr Risse und desto schwächer das Leuchten)
+// Nexus: base of hewn stones, a glowing crystal floats above it; health = 0..1 (the less, the more cracks and the
+// weaker the glow)
 void appendNexus(MeshData& mesh, const Vec3& base, float health, float time);
 
-// Bett eines Spielers (Spawnpunkt) als Ersatzmodell, falls das Bett aus Blender (models/bett, ImportedModels.h) fehlt:
-// Holzrahmen, Strohsack, Decke in der Spielerfarbe, Kissen. yaw wie die Blickrichtung beim Aufstellen: das Kopfende
-// liegt in dieser Richtung
+// Bed of a player (spawn point) as a fallback model in case the bed from Blender (models/bed, ImportedModels.h) is
+// missing: wooden frame, straw mattress, blanket in the player color, pillow. yaw like the view direction when placing:
+// the head end lies in this direction
 void appendBed(MeshData& mesh, const Vec3& base, float yaw, uint32_t blanket);
 
-// Gegnerdorf hinter der Grenze: Hütten aus Wurzeln und Rinde um einen Totem mit glühenden Augen
+// Enemy village behind the border: huts of roots and bark around a totem with glowing eyes
 void appendVillage(MeshData& mesh, const Terrain& terrain, const Vec3& center, uint32_t seed);

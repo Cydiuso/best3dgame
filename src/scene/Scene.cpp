@@ -15,43 +15,43 @@
 namespace fs = std::filesystem;
 
 namespace {
-// Eingebaute Beispielszene (assets/szenen/sprunglauf: Level des Beispielprojekts "Sprunglauf"), von CMake eingebettet
+// Built-in example scene (assets/scenes/sprunglauf: level of the example project "Sprunglauf"), embedded by CMake
 const unsigned char kBuiltinSideLevel[] = {
-#include "sprunglauf-szene.txt.inc"
+#include "sprunglauf-scene.txt.inc"
 };
 constexpr std::string_view kBuiltinSideLevelName = "Sprunglauf";
 
-// Arten wie in treeHeight/TreeModels: Laubbaum unter Variante 0,3 Birke, sonst Eiche; Nadelbaum unter 0,35 Kiefer
+// Species as in treeHeight/TreeModels: broadleaf below variant 0.3 birch, otherwise oak; conifer below 0.35 pine
 constexpr AssetDef kAssets[] = {
-    {"gruppe", "Gruppe", "Allgemein", AssetKind::Group},
+    {"group", "Gruppe", "Allgemein", AssetKind::Group},
     {"spawn", "Spawnpunkt", "Allgemein", AssetKind::Spawn},
-    {"dorf", "Gegnerdorf", "Allgemein", AssetKind::Village},
-    // Gegner aus einer Vorlage des Projekts: der Asset-Browser zeigt unter "Vorlagen" je Vorlage eine Karte
-    {"gegner", "Gegner", "Vorlagen", AssetKind::Enemy},
-    {"baum.eiche", "Eiche", "Bäume", AssetKind::Tree, TreeType::Broadleaf, 0.3f, 1.0f},
-    {"baum.birke", "Birke", "Bäume", AssetKind::Tree, TreeType::Broadleaf, 0.0f, 0.3f},
-    {"baum.kiefer", "Kiefer", "Bäume", AssetKind::Tree, TreeType::Conifer, 0.0f, 0.35f},
-    {"baum.fichte", "Fichte", "Bäume", AssetKind::Tree, TreeType::Conifer, 0.35f, 1.0f},
-    {"modell.bett", "Bett", "Modelle", AssetKind::Model, TreeType::Broadleaf, 0, 1, ModelId::Bed},
-    {"modell.banner", "Lagerbanner", "Modelle", AssetKind::Banner},
-    {"modell.nexus", "Nexus", "Modelle", AssetKind::Nexus},
-    {"licht.fackel", "Fackel", "Licht", AssetKind::Light},
-    // Sammelstellen (rules/Resources.h ResourceKind: Ast, Stein, Fels, Erzader)
-    {"sammeln.ast", "Äste", "Sammeln", AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
-    {"sammeln.stein", "Steine", "Sammeln", AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
-    {"sammeln.fels", "Fels", "Sammeln", AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
-    {"sammeln.erz", "Erzader", "Sammeln", AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
-    // Bauteile (rules/Building.h PieceKind)
-    {"bau.boden", "Boden", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
-    {"bau.holzwand", "Holzwand", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
-    {"bau.steinwand", "Steinwand", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
-    {"bau.tuer", "Tür", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
-    {"bau.palisade", "Palisade", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 4},
-    {"bau.werkbank", "Werkbank", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 5},
-    // Spielart Seitenansicht (rules/SideScroller.h): Blöcke (sub = Aussehen) und Aufsammelbares (sub = Art)
-    {"block.gras", "Grasblock", "Sprunglauf", AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
-    {"block.stein", "Steinblock", "Sprunglauf", AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
-    {"aufsammeln.feder", "Sprungfeder", "Sprunglauf", AssetKind::Pickup, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
+    {"village", "Gegnerdorf", "Allgemein", AssetKind::Village},
+    // Enemy from a template of the project: the asset browser shows one card per template under "Vorlagen"
+    {"enemy", "Gegner", "Vorlagen", AssetKind::Enemy},
+    {"tree.oak", "Eiche", "Bäume", AssetKind::Tree, TreeType::Broadleaf, 0.3f, 1.0f},
+    {"tree.birch", "Birke", "Bäume", AssetKind::Tree, TreeType::Broadleaf, 0.0f, 0.3f},
+    {"tree.pine", "Kiefer", "Bäume", AssetKind::Tree, TreeType::Conifer, 0.0f, 0.35f},
+    {"tree.spruce", "Fichte", "Bäume", AssetKind::Tree, TreeType::Conifer, 0.35f, 1.0f},
+    {"model.bed", "Bett", "Modelle", AssetKind::Model, TreeType::Broadleaf, 0, 1, ModelId::Bed},
+    {"model.banner", "Lagerbanner", "Modelle", AssetKind::Banner},
+    {"model.nexus", "Nexus", "Modelle", AssetKind::Nexus},
+    {"light.torch", "Fackel", "Licht", AssetKind::Light},
+    // Gathering spots (rules/Resources.h ResourceKind: branch, stone, rock, ore vein)
+    {"gather.branch", "Äste", "Sammeln", AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
+    {"gather.stone", "Steine", "Sammeln", AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
+    {"gather.rock", "Fels", "Sammeln", AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
+    {"gather.ore", "Erzader", "Sammeln", AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
+    // Building pieces (rules/Building.h PieceKind)
+    {"piece.floor", "Boden", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
+    {"piece.woodwall", "Holzwand", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
+    {"piece.stonewall", "Steinwand", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
+    {"piece.door", "Tür", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
+    {"piece.palisade", "Palisade", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 4},
+    {"piece.workbench", "Werkbank", "Bauteile", AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 5},
+    // Play style side view (rules/SideScroller.h): blocks (sub = look) and pickups (sub = type)
+    {"block.grass", "Grasblock", "Sprunglauf", AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
+    {"block.stone", "Steinblock", "Sprunglauf", AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
+    {"pickup.spring", "Sprungfeder", "Sprunglauf", AssetKind::Pickup, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
 };
 
 fs::path pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -60,7 +60,7 @@ std::string utf8Of(const fs::path& p) {
     return std::string(s.begin(), s.end());
 }
 
-// Drehung um die Hochachse wie eine Blickrichtung (yaw 0 = -z, positiv nach rechts, siehe forwardFromYawPitch)
+// Rotation about the vertical axis like a view direction (yaw 0 = -z, positive to the right, see forwardFromYawPitch)
 void rotateYaw(float yaw, float& x, float& z) {
     const float c = std::cos(yaw), s = std::sin(yaw);
     const float rx = c * x - s * z, rz = s * x + c * z;
@@ -128,8 +128,8 @@ void Scene::remove(uint32_t id) {
 uint32_t Scene::duplicate(uint32_t id) {
     const SceneEntity* source = find(id);
     if (!source) return 0;
-    // Alle Objekte des Teilbaums in Baumreihenfolge kopieren, Eltern auf die Kopien umbiegen
-    std::vector<std::pair<uint32_t, uint32_t>> mapping; // alt -> neu
+    // Copy all objects of the subtree in tree order, redirect parents to the copies
+    std::vector<std::pair<uint32_t, uint32_t>> mapping; // old -> new
     std::vector<SceneEntity> copies;
     uint32_t next = nextId();
     for (uint32_t old : treeOrder()) {
@@ -139,7 +139,7 @@ uint32_t Scene::duplicate(uint32_t id) {
         for (const auto& [from, to] : mapping)
             if (c.parent == from) c.parent = to;
         if (old == id) {
-            c.position.x += 2.0f; // etwas daneben, damit man die Kopie sieht
+            c.position.x += 2.0f; // a bit to the side, so you can see the copy
             c.name += " (Kopie)";
         }
         mapping.push_back({old, c.id});
@@ -171,7 +171,7 @@ int Scene::depth(uint32_t id) const {
 std::vector<uint32_t> Scene::treeOrder() const {
     std::vector<uint32_t> order;
     order.reserve(entities.size());
-    // Tiefensuche je Ebene in der Reihenfolge der Liste (fehlende Eltern gelten als oberste Ebene)
+    // Depth-first search per level in list order (missing parents count as the top level)
     auto visit = [&](auto&& self, uint32_t parent) -> void {
         for (const SceneEntity& e : entities) {
             const bool top = e.parent == 0 || !find(e.parent);
@@ -186,7 +186,7 @@ std::vector<uint32_t> Scene::treeOrder() const {
 }
 
 WorldPlacement Scene::placement(const SceneEntity& e, const Terrain& terrain) const {
-    // Kette bis zur obersten Ebene: erst die eigene Lage, dann je Elternobjekt drehen, skalieren, verschieben
+    // Chain up to the top level: first the own pose, then rotate, scale, translate per parent
     float x = e.position.x, z = e.position.z, yaw = radians(e.yaw), scale = e.scale;
     const SceneEntity* p = e.parent ? find(e.parent) : nullptr;
     for (int guard = 0; p && guard < 64; ++guard) {
@@ -210,14 +210,14 @@ void Scene::setGrounded(SceneEntity& e, bool grounded, const Terrain& terrain) {
     const WorldPlacement before = placement(e, terrain);
     e.grounded = grounded;
     e.position.y = 0;
-    const float base = placement(e, terrain).position.y; // Bezug der neuen Art (Boden bzw. Elternobjekt)
+    const float base = placement(e, terrain).position.y; // reference of the new kind (ground or parent)
     e.position.y = before.position.y - base;
-    if (grounded) e.position.y = std::max(e.position.y, 0.0f); // nicht im Boden versenken
+    if (grounded) e.position.y = std::max(e.position.y, 0.0f); // do not sink into the ground
 }
 
 void Scene::setWorldXZ(SceneEntity& e, float x, float z, const Terrain& terrain) {
     if (const SceneEntity* p = e.parent ? find(e.parent) : nullptr) {
-        // in die Koordinaten des Elternobjekts zurückrechnen
+        // convert back into the parent's coordinates
         const WorldPlacement pp = placement(*p, terrain);
         x -= pp.position.x;
         z -= pp.position.z;
@@ -243,7 +243,7 @@ bool Scene::reparent(uint32_t id, uint32_t parent, const Terrain& terrain) {
     setWorldXZ(*e, before.position.x, before.position.z, terrain);
     e->yaw = (before.yaw - parentYaw) * 180.0f / kPi;
     e->scale = before.scale / std::max(parentScale, 1e-4f);
-    if (!e->grounded) { // feste Höhe gilt über dem Elternobjekt: so umrechnen, dass sie in der Welt gleich bleibt
+    if (!e->grounded) { // a fixed height applies above the parent: convert so that it stays the same in the world
         e->position.y = 0;
         e->position.y = before.position.y - placement(*e, terrain).position.y;
     }
@@ -259,9 +259,9 @@ std::vector<Tree> Scene::trees(const Terrain& terrain) const {
         Tree t;
         t.type = def->treeType;
         t.x = p.position.x;
-        t.y = p.position.y - 0.1f; // wie makeTree: Fuß etwas im Boden (frei in der Luft genauso)
+        t.y = p.position.y - 0.1f; // as makeTree: foot slightly in the ground (the same when free in the air)
         t.z = p.position.z;
-        t.scale = std::max(p.scale, 0.01f); // nach oben offen (Editor: Zahlenfeld)
+        t.scale = std::max(p.scale, 0.01f); // open upwards (editor: number field)
         t.rotation = p.yaw;
         t.variant = def->variantMin + (def->variantMax - def->variantMin) * std::clamp(e.variant, 0.0f, 0.999f);
         out.push_back(t);
@@ -277,16 +277,16 @@ std::vector<Vec3> Scene::spawns(const Terrain& terrain) const {
     return out;
 }
 
-// --- Karte einer Partie --------------------------------------------------------------------------------------------
+// --- Map of a match ---------------------------------------------------------------------------------------------
 WorldSettings Scene::worldSettings(const WorldSettings& match) const {
     WorldSettings w = match;
-    if (terrainMode == TerrainMode::Seed) { // die Landschaft bestimmt die Szene; Wetter und Tageslänge die Partie
+    if (terrainMode == TerrainMode::Seed) { // the scene determines the landscape; the match the weather and day length
         w.mountains = settings.mountains;
         w.valleyMountains = settings.valleyMountains;
         w.lakes = settings.lakes;
         w.rivers = settings.rivers;
         w.trees = settings.trees;
-    } else if (grid) { // Spielergebiet nicht größer als die Karte (außerhalb ginge es nur eben weiter)
+    } else if (grid) { // player area not larger than the map (outside it would just continue flat)
         while (w.area > 0 && areaRadius(w) > grid->halfSize) --w.area;
     }
     return w;
@@ -297,7 +297,7 @@ std::unique_ptr<World> Scene::makeWorld(const WorldSettings& match) const {
     std::unique_ptr<World> world = terrainMode == TerrainMode::Custom && grid
                                        ? std::make_unique<World>(seed, grid, std::span<const Tree>{}, w)
                                        : std::make_unique<World>(seed, w);
-    world->addTrees(trees(world->terrain())); // die von Hand gesetzten (Seed-Modus: zum Wald dazu)
+    world->addTrees(trees(world->terrain())); // the hand-placed ones (seed mode: in addition to the forest)
     world->setPlaces(places(world->terrain()));
     return world;
 }
@@ -317,7 +317,7 @@ MapPlaces Scene::places(const Terrain& terrain) const {
 }
 
 ResourceNode sceneResource(const AssetDef& def, const WorldPlacement& p) {
-    static constexpr float kSizes[] = {0.6f, 0.45f, 1.1f, 1.0f}; // m, etwa wie die Sammelstellen aus dem Seed
+    static constexpr float kSizes[] = {0.6f, 0.45f, 1.1f, 1.0f}; // m, about like the gathering spots from the seed
     return {p.position, p.yaw, kSizes[def.sub % 4] * p.scale, (ResourceKind)(def.sub % 4)};
 }
 
@@ -334,7 +334,7 @@ Piece scenePiece(PieceKind kind, const WorldPlacement& p) {
     piece.kind = kind;
     if (pieceDef(kind).edge) {
         const int quarter = ((int)std::lround(p.yaw / (kPi * 0.5f)) % 4 + 4) % 4;
-        piece.dir = (uint8_t)(quarter % 2); // 0: entlang x, 1: entlang z
+        piece.dir = (uint8_t)(quarter % 2); // 0: along x, 1: along z
         if (piece.dir == 0) {
             piece.i = (int16_t)std::floor(p.position.x / kGridSize);
             piece.j = (int16_t)std::lround(p.position.z / kGridSize);
@@ -356,7 +356,7 @@ std::vector<Piece> Scene::pieces(const Terrain& terrain) const {
         const AssetDef* def = findAsset(e.asset);
         if (!def || def->kind != AssetKind::Piece) continue;
         const Piece piece = scenePiece((PieceKind)def->sub, placement(e, terrain));
-        // Zwei Teile am selben Platz (im Editor übereinander gesetzt): nur das erste zählt
+        // Two pieces at the same spot (placed on top of each other in the editor): only the first counts
         const bool edge = pieceDef(piece.kind).edge;
         const bool taken = std::ranges::any_of(out, [&](const Piece& other) {
             return pieceDef(other.kind).edge == edge && other.i == piece.i && other.j == piece.j && (!edge || other.dir == piece.dir);
@@ -370,7 +370,7 @@ BoxCollider sceneBlock(const WorldPlacement& p) {
     BoxCollider box{};
     box.minX = std::floor(p.position.x / kBlockSize) * kBlockSize;
     box.maxX = box.minX + kBlockSize;
-    const float middle = std::round(p.position.z / kBlockSize) * kBlockSize; // um die Spielebene herum
+    const float middle = std::round(p.position.z / kBlockSize) * kBlockSize; // around the play plane
     box.minZ = middle - kBlockDepth * 0.5f;
     box.maxZ = middle + kBlockDepth * 0.5f;
     box.bottom = std::round(p.position.y);
@@ -404,37 +404,39 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
     return out;
 }
 
-// --- Datei ---------------------------------------------------------------------------------------------------------
-// szene.txt, eine Zeile je Eintrag:
-//   szene 1
+// --- File ---------------------------------------------------------------------------------------------------------
+// scene.txt, one line per entry:
+//   scene 1
 //   name TEXT
-//   gelaende eigen HALBE_KANTE        (Höhen in hoehen.bin)   bzw.   gelaende seed SEED B T S F W W
-//   gelaende eigen HALBE_KANTE eben H (ohne hoehen.bin: überall Höhe H – für von Hand geschriebene bzw. erzeugte Szenen)
-//   seed SEED                         (eigene Karte: Baummodelle, Gras)
-//   zeit STUNDEN
-//   objekt ID ELTERN ASSET X Y Z GIER GROESSE VARIANTE NAME...
-//   schwebt ID                        (Objekt haftet nicht am Boden: Y ist eine feste Höhe, SceneEntity::grounded)
-//   vorlage ID NAME...                (Gegner: Name seiner Vorlage im Projekt, SceneEntity::templateName)
+//   terrain custom HALF_EDGE          (heights in heights.bin)   or   terrain seed SEED B T S F W W
+//   terrain custom HALF_EDGE flat H   (without heights.bin: height H everywhere – for hand-written or generated
+//                                     scenes)
+//   seed SEED                         (custom map: tree models, grass)
+//   time HOURS
+//   object ID PARENT ASSET X Y Z YAW SIZE VARIANT NAME...
+//   floating ID                       (object does not stick to the ground: Y is a fixed height,
+//                                     SceneEntity::grounded)
+//   template ID NAME...               (enemy: name of its template in the project, SceneEntity::templateName)
 std::string Scene::text() const {
     std::ostringstream out;
-    out << "szene 1\n";
+    out << "scene 1\n";
     out << "name " << name << "\n";
     if (terrainMode == TerrainMode::Custom && grid) {
-        out << std::format("gelaende eigen {}\n", grid->halfSize);
+        out << std::format("terrain custom {}\n", grid->halfSize);
         out << std::format("seed {}\n", seed);
     } else {
         const WorldSettings& w = settings;
-        out << std::format("gelaende seed {} {} {} {} {} {} {}\n", seed, w.mountains, w.valleyMountains, w.lakes,
+        out << std::format("terrain seed {} {} {} {} {} {} {}\n", seed, w.mountains, w.valleyMountains, w.lakes,
                            w.rivers, w.trees, w.weather);
     }
-    out << std::format("zeit {}\n", hours);
+    out << std::format("time {}\n", hours);
     for (const SceneEntity& e : entities)
-        out << std::format("objekt {} {} {} {} {} {} {} {} {} {}\n", e.id, e.parent, e.asset, e.position.x,
+        out << std::format("object {} {} {} {} {} {} {} {} {} {}\n", e.id, e.parent, e.asset, e.position.x,
                            e.position.y, e.position.z, e.yaw, e.scale, e.variant, e.name);
     for (const SceneEntity& e : entities)
-        if (!e.grounded) out << std::format("schwebt {}\n", e.id);
+        if (!e.grounded) out << std::format("floating {}\n", e.id);
     for (const SceneEntity& e : entities)
-        if (!e.templateName.empty()) out << std::format("vorlage {} {}\n", e.id, e.templateName);
+        if (!e.templateName.empty()) out << std::format("template {} {}\n", e.id, e.templateName);
     return out.str();
 }
 
@@ -453,19 +455,19 @@ bool Scene::save(const fs::path& dir, std::string& error) const {
             std::ofstream file(tmp, std::ios::binary | std::ios::trunc);
             file.write(data, (std::streamsize)size);
             if (!file) {
-                error = std::format("Kann {} nicht schreiben", utf8Of(tmp));
+                error = std::format("Cannot write {}", utf8Of(tmp));
                 return false;
             }
         }
-        fs::rename(tmp, path, ec); // ersetzt die alte Datei in einem Schritt
-        if (ec) error = std::format("Kann {} nicht ersetzen: {}", utf8Of(path), ec.message());
+        fs::rename(tmp, path, ec); // replaces the old file in one step
+        if (ec) error = std::format("Cannot replace {}: {}", utf8Of(path), ec.message());
         return !ec;
     };
     const std::span<const uint8_t> heights = heightBytes();
-    if (!heights.empty() && !writeAtomic(dir / "hoehen.bin", reinterpret_cast<const char*>(heights.data()), heights.size()))
+    if (!heights.empty() && !writeAtomic(dir / "heights.bin", reinterpret_cast<const char*>(heights.data()), heights.size()))
         return false;
     const std::string content = text();
-    return writeAtomic(dir / "szene.txt", content.data(), content.size());
+    return writeAtomic(dir / "scene.txt", content.data(), content.size());
 }
 
 std::optional<Scene> Scene::load(const fs::path& dir, std::string& error) {
@@ -478,11 +480,11 @@ std::optional<Scene> Scene::load(const fs::path& dir, std::string& error) {
         return true;
     };
     std::string content, heights;
-    if (!readAll(dir / "szene.txt", content)) {
-        error = std::format("{} fehlt", utf8Of(dir / "szene.txt"));
+    if (!readAll(dir / "scene.txt", content)) {
+        error = std::format("{} is missing", utf8Of(dir / "scene.txt"));
         return std::nullopt;
     }
-    readAll(dir / "hoehen.bin", heights); // fehlt im Seed-Modus
+    readAll(dir / "heights.bin", heights); // missing in seed mode
     std::optional<Scene> scene =
         parse(content, {reinterpret_cast<const uint8_t*>(heights.data()), heights.size()}, error);
     if (!scene && !error.empty()) error = std::format("{}: {}", utf8Of(dir), error);
@@ -493,7 +495,7 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
     std::istringstream in{std::string(text)};
     Scene s;
     float halfSize = -1, flatHeight = 0;
-    bool flat = false; // "eben": die Karte kommt ohne Höhendaten aus
+    bool flat = false; // "flat": the map gets by without height data
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -502,13 +504,13 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
         ls >> key;
         if (key == "name") {
             std::getline(ls >> std::ws, s.name);
-        } else if (key == "gelaende") {
+        } else if (key == "terrain") {
             std::string mode;
             ls >> mode;
-            if (mode == "eigen") {
+            if (mode == "custom") {
                 s.terrainMode = TerrainMode::Custom;
                 ls >> halfSize;
-                if (std::string word; ls >> word && word == "eben") {
+                if (std::string word; ls >> word && word == "flat") {
                     flat = true;
                     ls >> flatHeight;
                 }
@@ -526,20 +528,20 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             }
         } else if (key == "seed") {
             ls >> s.seed;
-        } else if (key == "zeit") {
+        } else if (key == "time") {
             ls >> s.hours;
-        } else if (key == "objekt") {
+        } else if (key == "object") {
             SceneEntity e;
             ls >> e.id >> e.parent >> e.asset >> e.position.x >> e.position.y >> e.position.z >> e.yaw >> e.scale >>
                 e.variant;
             std::getline(ls >> std::ws, e.name);
             if (ls.fail() && e.name.empty()) e.name = e.asset;
             if (e.id != 0 && !s.find(e.id)) s.entities.push_back(e);
-        } else if (key == "schwebt") {
+        } else if (key == "floating") {
             uint32_t id = 0;
             ls >> id;
             if (SceneEntity* e = s.find(id)) e->grounded = false;
-        } else if (key == "vorlage") {
+        } else if (key == "template") {
             uint32_t id = 0;
             ls >> id;
             if (SceneEntity* e = s.find(id)) std::getline(ls >> std::ws, e->templateName);
@@ -550,33 +552,33 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
         s.grid->reset(halfSize > 0 ? halfSize : 256.0f, flat && std::isfinite(flatHeight) ? flatHeight : 0.0f);
         const size_t bytes = s.grid->heights.size() * sizeof(float);
         if (heights.size() < bytes && !flat) {
-            error = "hoehen.bin fehlt oder ist zu kurz (passt nicht zur Kartengröße)";
+            error = "heights.bin is missing or too short (does not fit the map size)";
             return std::nullopt;
         }
         if (heights.size() >= bytes) std::memcpy(s.grid->heights.data(), heights.data(), bytes);
-        for (float& h : s.grid->heights) // kaputte Datei bzw. Übertragung: keine NaN ins Gelände
+        for (float& h : s.grid->heights) // broken file or transfer: no NaN into the terrain
             if (!std::isfinite(h)) h = 0.0f;
     }
     return s;
 }
 
-fs::path scenesDir() { return userDataDir() / "szenen"; }
+fs::path scenesDir() { return userDataDir() / "scenes"; }
 
 std::vector<std::string> listScenes() {
     std::vector<std::string> names;
     std::error_code ec;
     for (const fs::directory_entry& d : fs::directory_iterator(scenesDir(), ec))
-        if (d.is_directory() && fs::exists(d.path() / "szene.txt")) names.push_back(utf8Of(d.path().filename()));
+        if (d.is_directory() && fs::exists(d.path() / "scene.txt")) names.push_back(utf8Of(d.path().filename()));
     if (std::find(names.begin(), names.end(), kBuiltinSideLevelName) == names.end())
-        names.emplace_back(kBuiltinSideLevelName); // eingebautes Beispiel
+        names.emplace_back(kBuiltinSideLevelName); // built-in example
     std::sort(names.begin(), names.end());
     return names;
 }
 
 std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error) {
     std::error_code ec;
-    if (name == kBuiltinSideLevelName && !fs::exists(sceneDirFor(name) / "szene.txt", ec)) {
-        // ohne die Null am Ende; eine ebene Karte braucht keine Höhendaten
+    if (name == kBuiltinSideLevelName && !fs::exists(sceneDirFor(name) / "scene.txt", ec)) {
+        // without the terminating null; a flat map needs no height data
         return Scene::parse({(const char*)kBuiltinSideLevel, sizeof(kBuiltinSideLevel) - 1}, {}, error);
     }
     return Scene::load(sceneDirFor(name), error);
@@ -585,6 +587,6 @@ std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error) {
 fs::path sceneDirFor(std::string_view name) {
     std::string safe;
     for (char c : name) safe += std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20 ? '_' : c;
-    if (safe.empty() || safe == "." || safe == "..") safe = "Szene";
+    if (safe.empty() || safe == "." || safe == "..") safe = "Scene";
     return scenesDir() / pathOf(safe);
 }

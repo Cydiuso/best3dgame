@@ -9,7 +9,7 @@
 #include "world/World.h"
 
 namespace {
-constexpr double kDelayTicks = 6.0; // so weit in der Vergangenheit zeigen (100 ms, gut zwei MonstersMsg)
+constexpr double kDelayTicks = 6.0; // show this far in the past (100 ms, a good two MonstersMsg)
 
 void appendMeshCopy(MeshData& to, const MeshData& from) {
     const uint32_t base = (uint32_t)to.vertices.size();
@@ -45,7 +45,7 @@ void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& not
     if (changed || !hasState_) {
         switch (s.phase) {
         case DefensePhase::Setup:
-            if (changed && state_.phase == DefensePhase::Setup) break; // nur der Nexus wurde versetzt
+            if (changed && state_.phase == DefensePhase::Setup) break; // only the nexus was moved
             notices.push_back(std::format("Vorbereitung: stell dein Bett auf (B), sammelt und baut, dann stimmt ab "
                                           "(V). {} Runden.", s.rounds));
             if (s.nexusMovable) notices.push_back("Vor der ersten Runde könnt ihr den Nexus einmal versetzen (N).");
@@ -75,7 +75,7 @@ void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& not
 }
 
 void DefenseView::onMonsters(const MonstersMsg& msg) {
-    if (msg.serverTick < latestTick_ && latestTick_ - msg.serverTick < 0x80000000u) return; // veraltet
+    if (msg.serverTick < latestTick_ && latestTick_ - msg.serverTick < 0x80000000u) return; // outdated
     latestTick_ = msg.serverTick;
     for (auto& [id, m] : monsters_) m.seen = false;
     for (const MonsterView& v : msg.monsters) {
@@ -92,7 +92,7 @@ void DefenseView::onMonsters(const MonstersMsg& msg) {
         m.maxHealth = v.maxHealth;
         m.moving = v.moving;
         m.pose.missed = v.missed;
-        // Ereignisse: Treffer und Tod am Leben, Hieb am Zähler
+        // Events: hit and death from the health, blow from the counter
         if (v.health < m.health) {
             events_.push_back({v.health == 0 ? Event::Kind::Died : Event::Kind::Hurt, v.id, v.feet, m.health - v.health});
             if (v.health == 0) m.pose.death = 0;
@@ -109,7 +109,7 @@ void DefenseView::onMonsters(const MonstersMsg& msg) {
         m.samples.push_back({msg.serverTick, v.feet, v.yaw});
         while (m.samples.size() > 8) m.samples.pop_front();
     }
-    std::erase_if(monsters_, [](const auto& entry) { return !entry.second.seen; }); // besiegt und verschwunden
+    std::erase_if(monsters_, [](const auto& entry) { return !entry.second.seen; }); // defeated and gone
 }
 
 void DefenseView::predictHit(uint16_t id) {
@@ -117,7 +117,7 @@ void DefenseView::predictHit(uint16_t id) {
     if (it == monsters_.end()) return;
     it->second.flash = modelkit::kHitFlashSeconds;
     it->second.pose.hurt = 0;
-    it->second.predicted = 0.8f; // länger als Ping plus Interpolation
+    it->second.predicted = 0.8f; // longer than ping plus interpolation
 }
 
 void DefenseView::update(float dt, std::optional<double> serverSeconds) {
@@ -128,7 +128,7 @@ void DefenseView::update(float dt, std::optional<double> serverSeconds) {
     shown_.clear();
     for (auto& [id, m] : monsters_) {
         if (m.samples.empty()) continue;
-        // Zwischen den beiden Proben um renderTick_ interpolieren (sonst die nächstgelegene)
+        // Interpolate between the two samples around renderTick_ (otherwise the nearest)
         Vec3 feet = m.samples.back().feet;
         float yaw = m.samples.back().yaw;
         for (size_t i = 0; i + 1 < m.samples.size(); ++i) {
@@ -146,7 +146,7 @@ void DefenseView::update(float dt, std::optional<double> serverSeconds) {
                 break;
             }
         }
-        // Animation: Schrittzyklus aus der zurückgelegten Strecke, Hieb, Treffer und Tod laufen in Sekunden
+        // Animation: step cycle from the distance covered, blow, hit and death run in seconds
         const float moved = length(Vec3{feet.x - m.lastFeet.x, 0, feet.z - m.lastFeet.z});
         m.lastFeet = feet;
         const float speed = dt > 0 ? moved / dt : 0.0f;
@@ -172,12 +172,12 @@ void DefenseView::appendMeshes(MeshData& mesh, std::vector<ModelInstance>* model
     if (!hasState_) return;
     appendNexus(mesh, nexus(world), (float)state_.nexusHealth / (float)kNexusHealth, time);
     for (const BedView& b : beds_) {
-        uint32_t blanket = 0x7A6A58; // Besitzer nicht da: ungefärbte Wolle
+        uint32_t blanket = 0x7A6A58; // owner not here: undyed wool
         for (const PlayerInfo& p : roster)
             if (p.id == b.owner) blanket = kPlayerColors[p.color % kPlayerColorCount];
-        if (models) { // Modell aus der Datei; Decke wie beim Ersatzmodell etwas gedämpft (0,85)
+        if (models) { // model from the file; blanket somewhat muted as with the fallback model (0.85)
             models->push_back({.model = ModelId::Bed,
-                               .position = {b.x, bedGroundHeight(world, b.x, b.z, b.yaw), b.z}, // wie Kollision
+                               .position = {b.x, bedGroundHeight(world, b.x, b.z, b.yaw), b.z}, // like the collision
                                .yaw = b.yaw,
                                .tint = linearColorFromHex(blanket) * 0.85f});
         } else {
@@ -188,7 +188,7 @@ void DefenseView::appendMeshes(MeshData& mesh, std::vector<ModelInstance>* model
         if (m.samples.empty() || length(m.pose.feet - eye) > kFigureRange) continue;
         const size_t first = mesh.vertices.size();
         if (!defs.empty()) m.pose.style = defs[std::min((size_t)m.kind, defs.size() - 1)].style;
-        if (m.pose.style.modelIndex >= 0) { // eigenes Modell aus dem Projekt
+        if (m.pose.style.modelIndex >= 0) { // own model from the project
             figures.push_back(monsterModelInstance(m.pose));
             continue;
         }
@@ -196,7 +196,7 @@ void DefenseView::appendMeshes(MeshData& mesh, std::vector<ModelInstance>* model
         if (m.flash > 0) modelkit::flashVertices(mesh, first);
     }
     if (state_.phase != DefensePhase::Attack) return;
-    if (state_.villageX != villageX_ || state_.villageZ != villageZ_) { // neues Dorf: einmal bauen
+    if (state_.villageX != villageX_ || state_.villageZ != villageZ_) { // new village: build once
         village_ = {};
         villageX_ = state_.villageX;
         villageZ_ = state_.villageZ;

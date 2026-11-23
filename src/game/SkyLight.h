@@ -4,16 +4,16 @@
 #include "world/DayCycle.h"
 #include "world/Wind.h"
 
-// Himmel und Licht zur Uhrzeit: Lage von Sonne und Mond, Farbe des Lichts, Himmels- und Nebelfarben.
+// Sky and light at the time of day: position of sun and moon, color of the light, sky and fog colors.
 //
-// Die Sonne läuft auf einem schrägen Bogen von Osten (+x) über den Mittag (~55° hoch, Richtung -z) nach Westen; der
-// Mond steht ihr genau gegenüber. Hauptlichtquelle (Licht und Schatten) ist die Sonne, solange sie über dem Horizont
-// steht, sonst der Mond – an der Grenze sind beide fast dunkel, der Wechsel springt also nicht.
-// Farben: Mittag wie früher der feste Sommernachmittag; Morgen/Abend warm, Nacht dunkelblau. Mondlicht kühl und
-// schwach, je nach Phase (Neumond: nur noch Sternenlicht).
+// The sun runs on an inclined arc from the east (+x) over noon (~55° high, direction -z) to the west; the moon stands
+// exactly opposite it. The main light source (light and shadows) is the sun while it is above the horizon, otherwise
+// the moon – at the border both are almost dark, so the switch does not jump.
+// Colors: noon like the former fixed summer afternoon; morning/evening warm, night dark blue. Moonlight cool and weak,
+// depending on the phase (new moon: only starlight left).
 Environment environmentAt(const WorldClock& clock);
 
-// Wolken und Wind eintragen: Bedeckung (cloudCover in DayCycle.h), wie weit der Wind die Wolken getragen hat und der
-// Wind für Bäume und Gras (Wind.h, aus der Serverzeit, also bei allen gleich). Bedeckter Himmel dämpft die Sonne und
-// macht Himmel und Licht grauer.
+// Enter clouds and wind: cover (cloudCover in DayCycle.h), how far the wind has carried the clouds and the wind for
+// trees and grass (Wind.h, from the server time, so the same for everyone). An overcast sky mutes the sun and makes sky
+// and light grayer.
 void applyClouds(Environment& env, float cover, const Wind& wind);

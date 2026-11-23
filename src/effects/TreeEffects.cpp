@@ -9,15 +9,15 @@
 
 namespace {
 constexpr float kGravity = 9.81f;
-constexpr float kShakeStiffness = 140.0f; // 1/s² – Wackeln nach einem Treffer
+constexpr float kShakeStiffness = 140.0f; // 1/s² – wobble after a hit
 constexpr float kShakeDamping = 7.0f;     // 1/s
-constexpr float kShakeKick = 0.14f;       // rad/s pro Treffer
-constexpr float kFadeSeconds = 1.5f;      // Ausblenden, nachdem er kLogSeconds gelegen hat
+constexpr float kShakeKick = 0.14f;       // rad/s per hit
+constexpr float kFadeSeconds = 1.5f;      // fade out after it has lain for kLogSeconds
 constexpr float kGrowSeconds = 6.0f;
 constexpr float kChipLife = 1.6f;
-constexpr uint32_t kBilletBark = 0x5A4030, kBilletWood = 0xD9B47E; // Rinde außen, helle Stirnseiten
+constexpr uint32_t kBilletBark = 0x5A4030, kBilletWood = 0xD9B47E; // bark outside, light end faces
 
-constexpr float kClearFadeSeconds = 0.3f; // zerhackter Stamm: so schnell ausblenden
+constexpr float kClearFadeSeconds = 0.3f; // chopped trunk: fade out this fast
 
 Vec3 rotateAround(const Vec3& v, const Vec3& k, float angle) {
     const float c = std::cos(angle), s = std::sin(angle);
@@ -49,7 +49,7 @@ void TreeEffects::hit(int tree, float fromYaw) {
         a.speed += kShakeKick;
     }
 
-    // Späne fliegen von der Trefferstelle zum Spieler hin
+    // Chips fly from the hit spot towards the player
     const Tree& t = world_->trees()[(size_t)tree];
     const Vec3 toTree{std::sin(fromYaw), 0, -std::cos(fromYaw)};
     spawnChips(Vec3{t.x, t.y + 1.05f, t.z} - toTree * (t.trunkRadius * 1.05f), toTree * -1.0f, 9);
@@ -84,11 +84,11 @@ void TreeEffects::fell(int tree, float fallYaw, float landing, float elapsed) {
     if (a.phase == Phase::Waiting || a.phase == Phase::Falling || a.phase == Phase::Lying || a.phase == Phase::Felled)
         return;
     if (a.phase == Phase::Standing) active_.push_back(tree);
-    a.yaw = fallYaw; // vom Spieler weg, also auch die Richtung, in die er beim Treffer wackelt
+    a.yaw = fallYaw; // away from the player, i.e. also the direction it wobbles in when hit
     a.target = landing;
-    a.timer = elapsed; // Zeit seit dem Fällen
-    a.phase = elapsed < 0 ? Phase::Waiting : Phase::Falling; // wartend wackelt er weiter, bis die Axt trifft
-    // Wer erst dazukommt, wenn der Baum schon (fast) liegt, hört weder Knarzen noch Aufprall
+    a.timer = elapsed; // time since felling
+    a.phase = elapsed < 0 ? Phase::Waiting : Phase::Falling; // while waiting it keeps wobbling until the axe hits
+    // Whoever only arrives when the tree is (almost) down hears neither creaking nor impact
     a.audible = elapsed < 1.0f;
     if (a.phase == Phase::Falling && a.audible) emitSound(SoundEvent::Kind::Creak, tree);
 }
@@ -98,7 +98,7 @@ void TreeEffects::emitSound(SoundEvent::Kind kind, int tree) {
     const Anim& a = anims_[(size_t)tree];
     const float height = (size_t)tree < heights_.size() ? heights_[(size_t)tree] : 10.0f;
     Vec3 position{t.x, t.y + 1.0f, t.z};
-    // Die Krone schlägt etwa auf halber bis zwei Drittel Höhe in Fallrichtung auf (yaw 0 = Richtung -Z)
+    // The crown hits the ground at about half to two thirds of the height in the fall direction (yaw 0 = direction -Z)
     if (kind == SoundEvent::Kind::Crash)
         position = Vec3{t.x + std::sin(a.yaw) * height * 0.6f, t.y + 0.5f, t.z - std::cos(a.yaw) * height * 0.6f};
     soundEvents_.push_back({.kind = kind, .position = position, .height = height});
@@ -108,10 +108,10 @@ void TreeEffects::clearLog(int tree, const Forest& forest) {
     if (!world_ || tree < 0 || tree >= (int)anims_.size()) return;
     Anim& a = anims_[(size_t)tree];
     if (a.phase != Phase::Lying) return;
-    a.timer = std::max(a.timer, (float)kLogSeconds + kFadeSeconds - kClearFadeSeconds); // gleich ausblenden
+    a.timer = std::max(a.timer, (float)kLogSeconds + kFadeSeconds - kClearFadeSeconds); // fade out right away
 
-    // Die Scheite selbst fallen mit der Physik (Forest::billetStart, world/LogPhysics); hier nur Späne, wo sie
-    // aus dem Stamm springen
+    // The billets themselves fall with the physics (Forest::billetStart, world/LogPhysics); here only chips where they
+    // jump out of the trunk
     const Tree& t = world_->trees()[(size_t)tree];
     std::uniform_real_distribution<float> u(-1.0f, 1.0f);
     for (int i = 0; i < billetCount(t); ++i) {
@@ -128,13 +128,13 @@ void TreeEffects::sync(const Forest& forest) {
         float yaw = 0, landing = 0;
         double since = 0;
         if (felled && a.phase == Phase::Lying && a.timer < (float)kLogSeconds && !forest.fallOf((int)i, 0, yaw, landing, since))
-            clearLog((int)i, forest); // Stamm wurde zerhackt (gefällt, aber ohne Fall)
+            clearLog((int)i, forest); // trunk was chopped up (felled, but without a fall)
         const bool shownFelled =
             a.phase == Phase::Waiting || a.phase == Phase::Falling || a.phase == Phase::Lying || a.phase == Phase::Felled;
         if (felled == shownFelled) continue;
         if (a.phase == Phase::Standing) active_.push_back((int)i);
         a = {};
-        a.phase = felled ? Phase::Felled : Phase::Growing; // ohne Fall-Ereignis (z. B. vor dem Beitritt gefällt)
+        a.phase = felled ? Phase::Felled : Phase::Growing; // without a fall event (e.g. felled before joining)
     }
 }
 
@@ -166,11 +166,11 @@ void TreeEffects::update(float dt) {
             }
             [[fallthrough]];
         case Phase::Falling: {
-            // Dieselbe Kurve wie für die Kollision (Forest.h): der Stamm liegt dort, wo man an ihm hängen bleibt
+            // The same curve as for the collision (Forest.h): the trunk lies where you get stuck on it
             a.timer = std::max(a.timer, 0.0f) + dt;
             bool landed = false, impact = false;
             a.tilt = fallTilt(world_->trees()[(size_t)tree], a.target, a.timer, &landed, nullptr, &impact);
-            if (impact && !a.crownGone) { // Aufschlag: die Krone zerfällt (Scheite daraus rechnet die Physik)
+            if (impact && !a.crownGone) { // impact: the crown breaks apart (the physics computes billets from it)
                 a.crownGone = true;
                 breakCrown(tree);
                 if (a.audible) emitSound(SoundEvent::Kind::Crash, tree);
@@ -199,7 +199,7 @@ void TreeEffects::update(float dt) {
         return true;
     });
 
-    // Späne: Wurfparabel, bleiben am Boden liegen und verschwinden
+    // Chips: throw parabola, stay on the ground and disappear
     for (Chip& c : chips_) {
         c.life -= dt;
         c.age += dt;
@@ -244,7 +244,7 @@ void TreeEffects::rebuildMotions() {
 }
 
 void TreeEffects::breakCrown(int tree) {
-    // Laub und Rinde stieben dort auf, wo die Krone aufschlägt (Landewinkel, obere Hälfte des Baums)
+    // Leaves and bark burst up where the crown hits (landing angle, upper half of the tree)
     const Anim& a = anims_[(size_t)tree];
     const Tree& t = world_->trees()[(size_t)tree];
     const float H = treeHeight(t);
@@ -286,11 +286,11 @@ void TreeEffects::attachTrunks(const Forest& forest) {
 }
 
 void TreeEffects::appendChips(MeshData& mesh) const {
-    // Klötzchen (Späne) und Scheite: Quader mit eigener Größe, Stirnseiten (x) ggf. heller
+    // Blocks (chips) and billets: boxes with their own size, end faces (x) lighter if needed
     static const int kFaces[6][4] = {{1, 3, 7, 5}, {0, 4, 6, 2}, {2, 6, 7, 3}, {0, 1, 5, 4}, {4, 5, 7, 6}, {0, 2, 3, 1}};
     static const Vec3 kNormals[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
     for (const Chip& c : chips_) {
-        if (c.until >= 0 && c.age >= c.until) continue; // Scheit liegt: ab jetzt zeichnet ihn appendBillets
+        if (c.until >= 0 && c.age >= c.until) continue; // billet lies: from now on appendBillets draws it
         const float size = c.until >= 0 ? 1.0f : std::clamp(c.life / 0.3f, 0.0f, 1.0f);
         if (size <= 0) continue;
         const Vec3& kHalf = c.half;
@@ -322,7 +322,7 @@ void TreeEffects::appendBillets(MeshData& mesh, const Forest& forest, double now
         const Vec3 half = billetHalf(t);
         for (int i = 0; i < kMaxBillets; ++i) {
             if (!(p.mask & (1u << i)) || hidden(p.tree, i)) continue;
-            // Wo die Physik ihn hat (auch im Flug, gedreht); sonst dort, wo er gleich entsteht
+            // Where the physics has it (also in flight, rotated); otherwise where it is about to appear
             LogPose pose;
             if (!forest.billetPose(p.tree, i, pose)) {
                 const BilletStart s = forest.billetStart(*world_, p.tree, i);

@@ -6,78 +6,78 @@
 #include "rules/Equipment.h"
 #include "math/Math.h"
 
-// Kampfregeln – gemeinsam für Server und Spiel.
+// Combat rules – shared by server and game.
 //
-// Leben (Lebenspunkte) entscheidet allein der Server; der Client zeigt sie nur an. Der Schaden eines Treffers
-// hängt von der Waffe in der Hand (ItemDef::damage, ohne Waffe die Faust), der Stärke des Angreifers und der
-// Rüstung des Getroffenen ab. Geschick verkürzt die Zeit zwischen zwei Hieben, Ausdauer (Wert der Ausrüstung)
-// erhöht das maximale Leben. Wer auf 0 fällt, ist tot und wird nach kRespawnSeconds im Lager seiner Fraktion
-// wiederbelebt. Nach kRegenDelay Sekunden ohne Treffer heilt das Leben langsam von selbst.
+// Health (health points) is decided by the server alone; the client only displays it. The damage of a hit depends on
+// the weapon in the hand (ItemDef::damage, the fist without a weapon), the attacker's strength and the armor of the one
+// hit. Dexterity shortens the time between two blows, stamina (equipment stat) raises the maximum health. Whoever drops
+// to 0 is dead and is revived after kRespawnSeconds in the camp of their faction. After kRegenDelay seconds without a
+// hit, health slowly heals by itself.
 
-constexpr int   kBaseHealth = 100;       // Lebenspunkte ohne Ausrüstung
-constexpr int   kHealthPerStamina = 10;  // je Punkt "Ausdauer" der Ausrüstung
-constexpr int   kFistDamage = 4;         // ohne Waffe
-constexpr float kDamagePerStrength = 0.06f; // +6 % Schaden je Punkt Stärke
-constexpr float kArmorHalf = 40.0f;      // so viel Rüstung halbiert den Schaden
-constexpr float kAttackReach = 2.6f;     // m zwischen den Körpermitten (so weit reicht die Axt im Bild)
-constexpr float kAttackAim = 0.7f;       // Bogenmaß: so weit darf das Ziel neben der Blickrichtung stehen
-constexpr float kMinSwingSeconds = 0.4f; // schneller geht kein Hieb, egal wie viel Geschick
-constexpr float kSpeedPerAgility = 0.03f; // +3 % Angriffstempo je Punkt Geschick
+constexpr int   kBaseHealth = 100;       // health points without equipment
+constexpr int   kHealthPerStamina = 10;  // per point of "stamina" of the equipment
+constexpr int   kFistDamage = 4;         // without a weapon
+constexpr float kDamagePerStrength = 0.06f; // +6 % damage per point of strength
+constexpr float kArmorHalf = 40.0f;      // this much armor halves the damage
+constexpr float kAttackReach = 2.6f;     // m between the body centers (the axe reaches this far in the picture)
+constexpr float kAttackAim = 0.7f;       // radians: the target may stand this far beside the view direction
+constexpr float kMinSwingSeconds = 0.4f; // no blow is faster than this, no matter how much dexterity
+constexpr float kSpeedPerAgility = 0.03f; // +3 % attack speed per point of dexterity
 constexpr float kRespawnSeconds = 5.0f;
-constexpr float kRegenDelay = 8.0f;      // s ohne Treffer, bis das Leben heilt
-constexpr float kRegenPerSecond = 3.0f;  // Lebenspunkte pro Sekunde
-constexpr float kRestRegenPerSecond = 10.0f; // im Bett (Verteidigung): sofort und schneller
-constexpr float kSpawnProtection = 5.0f; // s unverwundbar nach der Wiederbelebung (gegen Angriffe im Lager)
-constexpr uint8_t kNoAttacker = 255;     // "von niemandem getroffen" (statt einer Spieler-ID)
-constexpr uint8_t kMonsterAttacker = 254; // Verteidigung: von einem Gegner (Waldwesen) getroffen
+constexpr float kRegenDelay = 8.0f;      // s without a hit until health heals
+constexpr float kRegenPerSecond = 3.0f;  // health points per second
+constexpr float kRestRegenPerSecond = 10.0f; // in bed (defense): immediately and faster
+constexpr float kSpawnProtection = 5.0f; // s invulnerable after revival (against attacks in the camp)
+constexpr uint8_t kNoAttacker = 255;     // "hit by nobody" (instead of a player ID)
+constexpr uint8_t kMonsterAttacker = 254; // defense: hit by an enemy (forest creature)
 
-// Lebenszustand einer Figur bei der Autorität (Server bzw. lokales Spiel); die Clients sehen davon nur Leben,
-// Wiederbelebungen und den letzten Angreifer (Snapshot)
+// Life state of a figure at the authority (server or local game); the clients only see health, revivals and the last
+// attacker of it (snapshot)
 struct Vitality {
     int     health = kBaseHealth;
-    float   regen = 0;            // angesammelte Heilung unter einem ganzen Punkt
-    double  lastHurtAt = -100;    // s, Zeitpunkt des letzten Treffers (Heilung setzt danach aus)
-    double  respawnAt = 0;        // s, tot: Zeitpunkt der Wiederbelebung
-    uint8_t lives = 0;            // zählt die Wiederbelebungen
+    float   regen = 0;            // accumulated healing below one whole point
+    double  lastHurtAt = -100;    // s, time of the last hit (healing pauses after it)
+    double  respawnAt = 0;        // s, dead: time of revival
+    uint8_t lives = 0;            // counts the revivals
     uint8_t lastAttacker = kNoAttacker;
-    double  protectedUntil = 0;   // s, bis dahin prallen Treffer ab (frisch wiederbelebt)
+    double  protectedUntil = 0;   // s, until then hits bounce off (freshly revived)
 
     bool alive() const { return health > 0; }
-    // Darf gerade angegriffen werden (lebt und ist nicht mehr geschützt)? Auch NPCs wählen nur solche Ziele.
+    // May be attacked right now (alive and no longer protected)? NPCs also only pick such targets.
     bool vulnerable(double now) const { return alive() && now >= protectedUntil; }
 };
 
-// Treffer anwenden (Schaden nach Rüstung); liefert true, wenn das Ziel damit stirbt
+// Apply a hit (damage after armor); returns true if the target dies from it
 bool applyHit(Vitality& target, int damage, uint8_t attackerId, double now);
-// Ein Tick (dt s): Heilung bis maxHealth. Liefert true, wenn ein Toter jetzt wiederbelebt werden soll –
-// dann die Figur ins Lager setzen und respawn() aufrufen. resting: liegt im Bett – heilt sofort mit kRestRegenPerSecond
+// One tick (dt s): healing up to maxHealth. Returns true if a dead one should be revived now – then put the figure into
+// the camp and call respawn(). resting: lies in bed – heals immediately with kRestRegenPerSecond
 bool updateVitality(Vitality& v, int maxHealth, double now, float dt, bool resting = false);
 void respawn(Vitality& v, int maxHealth, double now);
 
-// Stärke, Geschick usw. der angelegten Teile (auch für andere Spieler, deren Ausrüstung man kennt)
+// Strength, dexterity etc. of the worn pieces (also for other players whose equipment is known)
 ItemStats equipmentStats(const EquipmentIds& equipment);
 
 int   maxHealth(const EquipmentIds& equipment);
-// Dauer eines Hiebs (s) – gilt für Bäume und Gegner, bestimmt auch das Tempo der Animation
+// Duration of a blow (s) – applies to trees and enemies, also determines the speed of the animation
 float swingSeconds(const EquipmentIds& equipment);
-// Schaden eines Treffers vor der Rüstung des Ziels
+// Damage of a hit before the target's armor
 int   attackDamage(const EquipmentIds& attacker);
-// Schaden nach Abzug der Rüstung (mindestens 1)
+// Damage after subtracting the armor (at least 1)
 int   damageAfterArmor(int damage, int armor);
 
-// Rückstoß nach einem Treffer (nur computergesteuerte Figuren: Waldwesen und NPC – Spieler sagt der Client voraus):
-// Anfangstempo kKnockbackSpeed vom Angreifer weg, klingt mit kKnockbackDecay je s ab – zusammen gut 0,5 m.
-// Die Bewegung danach (simulatePlayer) schiebt aus Wänden und Figuren wieder heraus
+// Knockback after a hit (only computer-controlled figures: forest creatures and NPC – the client predicts players):
+// initial speed kKnockbackSpeed away from the attacker, decays by kKnockbackDecay per s – a good 0.5 m in total. The
+// movement afterwards (simulatePlayer) pushes out of walls and figures again
 constexpr float kKnockbackSpeed = 4.5f; // m/s
 constexpr float kKnockbackDecay = 9.0f; // 1/s
-Vec3 knockbackFrom(const Vec3& attackerFeet, const Vec3& targetFeet); // Anfangsgeschwindigkeit (waagrecht)
-// Einen Schritt dt weiterschieben und abklingen lassen
+Vec3 knockbackFrom(const Vec3& attackerFeet, const Vec3& targetFeet); // initial velocity (horizontal)
+// Push one step dt further and let it decay
 void applyKnockback(Vec3& feet, Vec3& velocity, float dt);
 
-// Steht das Ziel nah genug für einen Treffer? tolerance = zusätzliche Reichweite (m) für die Autorität,
-// weil der Angreifer sein Ziel etwas in der Vergangenheit sieht (Interpolation, Ping)
+// Is the target close enough for a hit? tolerance = additional reach (m) for the authority, because the attacker sees
+// its target somewhat in the past (interpolation, ping)
 bool inAttackRange(const Vec3& attackerFeet, const Vec3& targetFeet, float tolerance);
 
-// Ziel für einen Hieb: der Gegner, der am genauesten in Blickrichtung (yaw) in Reichweite steht.
-// candidates: Positionen (Füße) möglicher Ziele; liefert den Index oder -1.
+// Target for a blow: the enemy within reach that stands most exactly in the view direction (yaw). candidates: positions
+// (feet) of possible targets; returns the index or -1.
 int findAttackTarget(const Vec3& feet, float yaw, std::span<const Vec3> candidates);

@@ -1,6 +1,6 @@
 #pragma once
 
-// Kleine Helfer, die sich die Dateien des Renderers teilen (Renderer*.cpp) – nicht für andere Teile gedacht.
+// Small helpers shared by the files of the renderer (Renderer*.cpp) – not meant for other parts.
 
 #include <vulkan/vulkan.h>
 
@@ -16,7 +16,7 @@ struct ImageTransition {
     VkPipelineStageFlags2 dstStage;
     VkAccessFlags2        dstAccess;
     VkImageAspectFlags    aspect = VK_IMAGE_ASPECT_COLOR_BIT;
-    uint32_t              layer = 0; // Ebene (Würfelseite der Reflection Probe)
+    uint32_t              layer = 0; // layer (cube face of the reflection probe)
 };
 
 inline void imageBarrier(VkCommandBuffer cmd, VkImage image, const ImageTransition& t) {

@@ -39,7 +39,7 @@ World::World(uint32_t seed, std::shared_ptr<const HeightGrid> grid, std::span<co
 
 void World::addTrees(std::span<const Tree> trees) {
     trees_.reserve(trees_.size() + trees.size());
-    for (const Tree& t : trees) { // Höhe wie gegeben (Szene: auch frei in der Luft)
+    for (const Tree& t : trees) { // height as given (scene: also free in the air)
         trees_.push_back(makeTree(terrain_, t.type, t.x, t.z, t.scale, t.rotation, t.variant));
         trees_.back().y = t.y;
     }
@@ -48,8 +48,8 @@ void World::addTrees(std::span<const Tree> trees) {
     buildTreeGrid();
 }
 
-// Kollision am echten Stamm des Modells (Mitte und Dicke inkl. Wurzelansatz, gedreht und skaliert wie im Shader
-// tree.vert); Äste und Krone haben keine
+// Collision at the real trunk of the model (center and thickness including the root flare, rotated and scaled as in the
+// shader tree.vert); branches and crown have none
 void World::fitTrunks() {
     trunkPaths_ = treeTrunkPaths(seed_);
     const std::vector<TrunkShape> shapes = treeTrunkShapes(seed_);
@@ -80,7 +80,7 @@ void World::buildTreeGrid() {
         const int cz = std::clamp((int)std::floor((z + Terrain::kDetailHalfSize) / kGridCell), 0, gridSide_ - 1);
         return (size_t)cz * gridSide_ + cx;
     };
-    // Zählen, Anfänge aufsummieren, einsortieren (eine zusammenhängende Liste statt vieler kleiner)
+    // Count, sum up the starts, sort in (one contiguous list instead of many small ones)
     gridStart_.assign((size_t)gridSide_ * gridSide_ + 1, 0);
     for (const Tree& t : trees_) ++gridStart_[cellOf(t.x, t.z) + 1];
     for (size_t i = 1; i < gridStart_.size(); ++i) gridStart_[i] += gridStart_[i - 1];
@@ -90,13 +90,13 @@ void World::buildTreeGrid() {
 }
 
 namespace {
-// Höhe der Schnittfläche eines Stumpfs (m, Welt) – wie TreeEffects/Forest (Fallachse)
+// Height of the cut face of a stump (m, world) – like TreeEffects/Forest (fall axis)
 float stumpTop(const Tree& t) { return t.y + kStumpHeight * t.scale; }
 } // namespace
 
 template <typename Fn>
 void World::forTreesNear(const Vec3& position, Fn&& fn) const {
-    // Nur die Zellen um die Position (Stämme sind dünn: die Nachbarzellen genügen)
+    // Only the cells around the position (trunks are thin: the neighboring cells are enough)
     const int cx = (int)std::floor((position.x + Terrain::kDetailHalfSize) / kGridCell);
     const int cz = (int)std::floor((position.z + Terrain::kDetailHalfSize) / kGridCell);
     for (int z = std::max(cz - 1, 0); z <= std::min(cz + 1, gridSide_ - 1); ++z)
@@ -108,7 +108,7 @@ void World::forTreesNear(const Vec3& position, Fn&& fn) const {
 void World::resolveCollision(Vec3& position, float radius, std::span<const uint8_t> felled, float stepUp) const {
     forTreesNear(position, [&](uint32_t i) {
         const Tree& t = trees_[i];
-        if (i < felled.size() && felled[i] && position.y >= stumpTop(t) - stepUp) return; // über den Stumpf
+        if (i < felled.size() && felled[i] && position.y >= stumpTop(t) - stepUp) return; // over the stump
         pushOutOfTree(t, position, radius);
     });
 }
@@ -138,7 +138,7 @@ void World::pushOutOfTree(const Tree& t, Vec3& position, float radius) {
 
 TerrainData World::buildTerrainData() const {
     TerrainData data = terrain_.buildRenderData(occlusion_);
-    // Stammfüße: je Zelle bis zu zwei Stämme; stehen mehr darin (selten, dichte Gruppen), bleiben die dicksten
+    // Trunk feet: up to two trunks per cell; if more stand in it (rare, dense groups), the thickest stay
     const float cell = TerrainData::kTrunkCell, half = Terrain::kDetailHalfSize;
     data.trunkSide = (int)(2.0f * half / cell);
     data.trunkCells.assign((size_t)data.trunkSide * data.trunkSide * 2, 0u);
@@ -159,7 +159,7 @@ TerrainData World::buildTerrainData() const {
         }
         *target = packed;
     }
-    if (dropped > 0) logInfo("Stammfuesse: {} Baeume ohne Platz im Raster (nur ohne Abdunklung am Boden)", dropped);
+    if (dropped > 0) logInfo("Trunk feet: {} trees without room in the grid (only without darkening on the ground)", dropped);
     return data;
 }
 

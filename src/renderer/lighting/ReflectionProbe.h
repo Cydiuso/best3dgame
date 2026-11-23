@@ -10,45 +10,46 @@
 
 class VulkanContext;
 
-// Rundumbild der Umgebung des Teichs als Würfeltextur ("Reflection Probe"): sechs Bilder (je 90° Blickwinkel:
-// +X, -X, +Y, -Y, +Z, -Z) aus einem Punkt über der Teichmitte. Das Wasser liest daraus seine Spiegelung überall
-// dort, wo die Spiegelung im Bildraum (SSR) nichts findet – etwa weil ein Blatt im Vordergrund die Uferbäume
-// verdeckt. So entstehen keine Löcher mit nacktem Himmel.
+// All-round image of the surroundings of the pond as a cube texture ("reflection probe"): six images (90° field of view
+// each: +X, -X, +Y, -Y, +Z, -Z) from a point above the pond center. The water reads its reflection from it wherever the
+// screen-space reflection (SSR) finds nothing – for example because a leaf in the foreground hides the shore trees. So
+// no holes with bare sky appear.
 //
-// Zu jedem Pixel wird auch die Tiefe aufbewahrt (zweite Würfeltextur). So weiß das Wasser, wie weit jedes Ding vom
-// Aufnahmepunkt entfernt ist, und kann den gespiegelten Strahl durch die Probe verfolgen – Bäume landen im
-// Spiegelbild an ihrer wirklichen Stelle, egal ob nah am Ufer oder weit dahinter.
+// For every pixel the depth is kept too (second cube texture). So the water knows how far every thing is from the
+// capture point and can trace the mirrored ray through the probe – trees land in the mirror image at their real spot,
+// no matter whether close to the shore or far behind it.
 //
-// Gezeichnet wird mit denselben Pipelines wie das Hauptbild (gleiches Format, gleiche MSAA-Stufe; mit MSAA in ein
-// kleines Multisample-Ziel und dann in die Würfelseite aufgelöst). Höchstens eine Seite pro Frame, und nur, wenn
-// etwas veraltet ist (neue Welt, andere Einstellungen, ein Baum am Teich bewegt sich).
+// Drawing uses the same pipelines as the main image (same format, same MSAA level; with MSAA into a small multisample
+// target and then resolved into the cube face). At most one face per frame, and only if something is outdated (new
+// world, other settings, a tree at the pond moves).
 //
-// Leistung: 6 × 512² Pixel (Farbe 6 MB + Tiefe 6 MB); eine Seite kostet etwa so viel wie ein kleines Bild ohne Figuren.
+// Performance: 6 × 512² pixels (color 6 MB + depth 6 MB); one face costs about as much as a small image without
+// figures.
 class ReflectionProbe {
 public:
-    // Pixel pro Würfelseite. 512: mit 256 hatte das Spiegelbild am fernen Ufer treppige Kanten (die Tiefe der Probe
-    // wird ungefiltert gelesen). Kostet ~12 MB statt ~3 MB und je neu gezeichneter Seite viermal so viele Pixel
+    // Pixels per cube face. 512: with 256 the mirror image at the far shore had jagged edges (the depth of the probe is
+    // read unfiltered). Costs ~12 MB instead of ~3 MB and four times as many pixels per redrawn face
     static constexpr uint32_t kSize = 512;
     static constexpr int      kFaces = 6;
 
     void init(const VulkanContext& ctx, VkFormat colorFormat, VkFormat depthFormat, VkSampleCountFlagBits samples);
     void destroy(VkDevice device);
-    // Neue MSAA-Stufe: Zeichenziele neu anlegen (wartet nicht – der Renderer hat vorher auf die GPU gewartet)
+    // New MSAA level: recreate the drawing targets (does not wait – the renderer has waited for the GPU before)
     void setSamples(const VulkanContext& ctx, VkSampleCountFlagBits samples);
 
-    // Aufnahmepunkt und Radius der Kugel, an der das Wasser seine Blickrichtung ausrichtet (Parallaxe). Nur
-    // aufrufen, wenn die GPU nichts mehr liest (z. B. nach dem Hochladen einer Welt).
+    // Capture point and radius of the sphere at which the water aligns its view direction (parallax). Only call when
+    // the GPU reads nothing anymore (e.g. after uploading a world).
     void place(const Vec3& center, float radius);
-    void invalidate() { dirtyFaces_ = (1u << kFaces) - 1; } // alle Seiten neu zeichnen
-    void invalidateNext() { dirtyFaces_ |= 1u << nextFace_; } // die nächste Seite der Reihe nach neu zeichnen
-    // Stufe der Wasserspiegelung für den Shader (Reflections in Renderer.h als Zahl). Nur aufrufen, wenn die GPU
-    // nichts mehr liest.
+    void invalidate() { dirtyFaces_ = (1u << kFaces) - 1; } // redraw all faces
+    void invalidateNext() { dirtyFaces_ |= 1u << nextFace_; } // redraw the next face in turn
+    // Level of the water reflection for the shader (Reflections in Renderer.h as a number). Only call when the GPU
+    // reads nothing anymore.
     void setMode(int mode);
     bool hasDirtyFace() const { return dirtyFaces_ != 0 && placed_; }
-    int  takeDirtyFace(); // nächste veraltete Seite, gilt danach als aktuell
+    int  takeDirtyFace(); // next outdated face, counts as current afterwards
 
     Mat4  faceViewProj(int face) const;
-    Vec3  faceForward(int face) const; // Blickrichtung der Seite
+    Vec3  faceForward(int face) const; // view direction of the face
     Vec3  center() const { return center_; }
     float radius() const { return radius_; }
 
@@ -58,13 +59,13 @@ public:
     VkImage     depthCubeImage() const { return depthCube_.image; }
     VkImageView depthFaceView(int face) const { return depthCube_.faceViews[face]; }
     VkImageView depthCubeView() const { return depthCube_.cubeView; }
-    // Uniform: vec4(Mitte xyz, Radius), vec4(Nah-, Fernebene der Seiten in m, Spiegelungsstufe, 0) – water.frag
+    // Uniform: vec4(center xyz, radius), vec4(near, far plane of the faces in m, reflection level, 0) – water.frag
     VkBuffer    dataBuffer() const { return data_.buffer; }
-    const AttachmentImage& msaaColor() const { return msaaColor_; } // nur mit MSAA
-    const AttachmentImage& msaaDepth() const { return msaaDepth_; } // nur mit MSAA
+    const AttachmentImage& msaaColor() const { return msaaColor_; } // only with MSAA
+    const AttachmentImage& msaaDepth() const { return msaaDepth_; } // only with MSAA
 
 private:
-    struct Cube { // Bild mit 6 Ebenen: als Würfel lesbar, je Seite als 2D-Ziel beschreibbar
+    struct Cube { // image with 6 layers: readable as a cube, writable per face as a 2D target
         VkImage        image = VK_NULL_HANDLE;
         VkDeviceMemory memory = VK_NULL_HANDLE;
         VkImageView    cubeView = VK_NULL_HANDLE;
@@ -86,6 +87,6 @@ private:
     float           radius_ = 1;
     int             mode_ = 2;
     uint32_t        dirtyFaces_ = 0;
-    int             nextFace_ = 0; // reihum, damit bei Dauer-Aktualisierung jede Seite drankommt
+    int             nextFace_ = 0; // in turn, so with continuous updating every face gets its turn
     bool            placed_ = false;
 };

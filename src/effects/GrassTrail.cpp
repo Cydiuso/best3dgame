@@ -6,10 +6,10 @@
 #include "world/Terrain.h"
 
 namespace {
-constexpr float kStepSpacing = 0.5f; // m zwischen zwei Trittpunkten
-constexpr float kPressed = 0.6f;     // s: so lange bleibt das Gras ganz niedergedrückt
-constexpr float kRecovered = 3.5f;   // s: danach steht es wieder
-constexpr float kRange = 45.0f;      // m: weiter weg sieht man das Biegen nicht
+constexpr float kStepSpacing = 0.5f; // m between two footprints
+constexpr float kPressed = 0.6f;     // s: the grass stays fully pressed down this long
+constexpr float kRecovered = 3.5f;   // s: after that it stands again
+constexpr float kRange = 45.0f;      // m: farther away the bending cannot be seen
 } // namespace
 
 void GrassTrail::update(std::span<const Walker> walkers, float time, const Vec3& camera, const Terrain& terrain) {
@@ -23,17 +23,17 @@ void GrassTrail::update(std::span<const Walker> walkers, float time, const Vec3&
         Trail& t = *it;
         t.seen = true;
         t.feet = w.feet;
-        // Im Sprung drückt niemand Gras nieder
+        // Nobody presses grass down while jumping
         t.onGround = w.feet.y - terrain.heightAt(w.feet.x, w.feet.z) < 0.25f;
         if (t.onGround && (t.steps.empty() || length(w.feet - t.steps.back().position) >= kStepSpacing))
             t.steps.push_back({w.feet, time});
     }
-    // Aufgerichtetes Gras vergessen, ebenso Figuren, die weg sind (deren Spur wächst noch aus)
+    // Forget grass that has risen again, likewise figures that are gone (their trail still grows out)
     for (Trail& t : trails_)
         std::erase_if(t.steps, [&](const Step& s) { return time - s.time > kRecovered || time < s.time; });
     std::erase_if(trails_, [](const Trail& t) { return !t.seen && t.steps.empty(); });
 
-    // Punkte für den Shader: wo die Figuren gerade stehen (voll), dahinter die Spur, die nachlässt
+    // Points for the shader: where the figures stand right now (full), behind them the trail that fades
     benders_.clear();
     for (const Trail& t : trails_) {
         if (t.seen && t.onGround) benders_.push_back({t.feet, 1.0f});
@@ -43,7 +43,7 @@ void GrassTrail::update(std::span<const Walker> walkers, float time, const Vec3&
         }
     }
     std::erase_if(benders_, [&](const GrassBender& b) { return length(b.position - camera) > kRange; });
-    if (benders_.size() > (size_t)kMaxGrassBenders) { // zu viele: die stärksten (frischesten) nah der Kamera
+    if (benders_.size() > (size_t)kMaxGrassBenders) { // too many: the strongest (freshest) near the camera
         std::ranges::sort(benders_, {}, [&](const GrassBender& b) {
             return length(b.position - camera) * (2.0f - b.strength);
         });

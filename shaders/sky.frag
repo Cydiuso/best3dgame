@@ -5,10 +5,10 @@
 layout(location = 0) in vec3 vFarPoint;
 layout(location = 0) out vec4 outColor;
 
-// Sterne: je Himmelszelle höchstens einer, an zufälliger Stelle und zufällig hell; funkeln leicht
+// Stars: at most one per sky cell, at a random spot and randomly bright; twinkle slightly
 float stars(vec3 dir) {
     if (dir.y < 0.0) return 0.0;
-    // Richtung auf eine Fläche über dem Betrachter abbilden (zum Horizont hin gestaucht, dort ist eh Dunst)
+    // Map a direction onto a plane above the viewer (compressed towards the horizon, there is haze there anyway)
     vec2 p = dir.xz / (dir.y + 0.25) * 90.0;
     vec2 cell = floor(p);
     float h = hash12(cell);
@@ -19,14 +19,14 @@ float stars(vec3 dir) {
     return smoothstep(0.12, 0.0, d) * (h - 0.93) / 0.07 * twinkle * smoothstep(0.0, 0.25, dir.y);
 }
 
-// Mondscheibe mit Phase: beleuchtet ist die Seite zur Sonne; zunehmend rechts, abnehmend links (von uns aus).
-// Die Grenze (Terminator) ist eine Ellipse, die mit der Phase über die Scheibe wandert.
+// Moon disc with phase: the side towards the sun is lit; waxing on the right, waning on the left (as seen from us).
+// The border (terminator) is an ellipse that moves over the disc with the phase.
 vec3 moonDisc(vec3 dir) {
-    const float kRadius = 0.022; // Bogenmaß, etwas größer als in echt (wirkt am Bildschirm sonst winzig)
+    const float kRadius = 0.022; // radians, somewhat larger than in reality (otherwise it looks tiny on the screen)
     vec3 m = light.moon.xyz;
     float c = dot(dir, m);
     if (c < cos(kRadius * 1.3)) return vec3(0.0);
-    // Ebene Koordinaten auf der Scheibe (-1..1): rechts = waagrecht, oben = nach oben
+    // Plane coordinates on the disc (-1..1): right = horizontal, up = upwards
     vec3 right = normalize(cross(m, vec3(0.0, 1.0, 0.0)));
     vec3 up = cross(right, m);
     vec2 q = vec2(dot(dir, right), dot(dir, up)) / kRadius;
@@ -34,9 +34,9 @@ vec3 moonDisc(vec3 dir) {
     float disc = smoothstep(1.0, 0.92, r);
     float w = sqrt(max(1.0 - q.y * q.y, 0.0));
     float phase = light.moon.w;
-    float edge = w * cos(6.2831853 * phase); // Terminator
+    float edge = w * cos(6.2831853 * phase); // terminator
     float lit = phase < 0.5 ? smoothstep(edge - 0.08, edge + 0.08, q.x) : smoothstep(-edge + 0.08, -edge - 0.08, q.x);
-    // Flecken ("Meere") und ein Hauch Erdschein auf der dunklen Seite
+    // Spots ("maria") and a hint of earthshine on the dark side
     float maria = 0.7 + 0.3 * valueNoise(q * 2.3 + 7.0);
     vec3 surface = vec3(0.92, 0.9, 0.84) * maria;
     return (surface * lit * 0.85 + vec3(0.025, 0.03, 0.045)) * disc;
@@ -47,11 +47,11 @@ void main() {
     vec3 col = skyColor(dir);
     float night = light.ambientSky.a;
     col += vec3(0.85, 0.9, 1.0) * stars(dir) * night * 0.9;
-    // Sonnenscheibe (abends rötlicher)
+    // Sun disc (more reddish in the evening)
     float s = dot(dir, light.sunDisc.xyz);
     vec3 sunColor = mix(vec3(1.0, 0.45, 0.2), vec3(1.0, 0.87, 0.68), smoothstep(0.0, 0.3, light.sunDisc.y));
     col += sunColor * smoothstep(0.9994, 0.9997, s) * 4.0 * light.sunDisc.w;
-    // Mond: deckt Sterne und Himmel ab, wo er steht
+    // Moon: covers stars and sky where it stands
     vec3 moon = moonDisc(dir);
     float moonMask = smoothstep(0.0, 0.01, max(moon.r, moon.g));
     col = mix(col, col * 0.3 + moon, moonMask * light.moonVisible.x);

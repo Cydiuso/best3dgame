@@ -53,7 +53,7 @@ void PatternAtlas::create(const VulkanContext& ctx, Kind kind) {
     VkDevice device = ctx.device();
     size_ = kind == Kind::Leaves ? kLeafSize : kGrassSize;
     layers_ = kind == Kind::Leaves ? kLeafLayers : kGrassLayers;
-    mipLevels_ = (uint32_t)std::bit_width(size_); // bis 1x1
+    mipLevels_ = (uint32_t)std::bit_width(size_); // down to 1x1
     const VkImageCreateInfo info{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .imageType = VK_IMAGE_TYPE_2D,
@@ -87,8 +87,8 @@ void PatternAtlas::create(const VulkanContext& ctx, Kind kind) {
     };
     VK_CHECK(vkCreateImageView(device, &view, nullptr, &view_));
 
-    // Der Shader wählt die Mipmap selbst (textureLod nach der Pixelgröße), daher ohne anisotrope Filterung.
-    // Am Kartenrand ist das Muster leer: dort nicht auf die andere Seite übergreifen
+    // The shader picks the mipmap itself (textureLod by the pixel size), hence without anisotropic filtering.
+    // At the card edge the pattern is empty: do not wrap over to the other side there
     const VkSamplerCreateInfo samplerInfo{
         .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
         .magFilter = VK_FILTER_LINEAR,
@@ -103,13 +103,13 @@ void PatternAtlas::create(const VulkanContext& ctx, Kind kind) {
 
     bake(ctx, kind);
     const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-    logInfo("{}-Atlas in {:.0f} ms gebacken ({} Ebenen, {}²)", kind == Kind::Leaves ? "Laub" : "Gras", ms, layers_,
+    logInfo("{} atlas baked in {:.0f} ms ({} layers, {}²)", kind == Kind::Leaves ? "Leaf" : "Grass", ms, layers_,
             size_);
 }
 
 void PatternAtlas::bake(const VulkanContext& ctx, Kind kind) {
     VkDevice device = ctx.device();
-    const VkPipelineLayout layout = createPipelineLayout(device, 4); // Konstanten braucht der Back-Shader nicht (Mindestgröße)
+    const VkPipelineLayout layout = createPipelineLayout(device, 4); // the bake shader needs no constants (minimum size)
     const VkPipeline pipeline = createGraphicsPipeline(device, {
         .vertexSpirv = kBakeVertSpv,
         .fragmentSpirv = kind == Kind::Leaves ? std::span<const uint32_t>(kLeafFragSpv)
@@ -117,7 +117,7 @@ void PatternAtlas::bake(const VulkanContext& ctx, Kind kind) {
         .layout = layout,
         .target = {.color = kFormat},
     });
-    // Je Ebene eine Ansicht der obersten Mipmap als Zeichenziel
+    // Per layer a view of the top mipmap as a drawing target
     std::vector<VkImageView> layerViews;
     for (uint32_t layer = 0; layer < layers_; ++layer) {
         const VkImageViewCreateInfo view{
@@ -156,11 +156,11 @@ void PatternAtlas::bake(const VulkanContext& ctx, Kind kind) {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
             vkCmdSetViewport(cmd, 0, 1, &viewport);
             vkCmdSetScissor(cmd, 0, 1, &scissor);
-            vkCmdDraw(cmd, 3, 1, 0, layer); // Instanznummer = Ebene (atlasbake.vert)
+            vkCmdDraw(cmd, 3, 1, 0, layer); // instance number = layer (atlasbake.vert)
             vkCmdEndRendering(cmd);
         }
 
-        // Mipmaps: jede Stufe aus der vorigen halbiert
+        // Mipmaps: every level halved from the previous one
         barrier(cmd, image_, layers_, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 0, 1,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                 VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
@@ -180,7 +180,7 @@ void PatternAtlas::bake(const VulkanContext& ctx, Kind kind) {
                     VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
                     VK_ACCESS_2_TRANSFER_READ_BIT);
         }
-        // Gelesen wird auch im Vertex-Shader (Laub mit Raytracing: Sonne je Ecke, tree.vert)
+        // Also read in the vertex shader (leaves with ray tracing: sun per vertex, tree.vert)
         barrier(cmd, image_, layers_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0,
                 mipLevels_, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
                 VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,

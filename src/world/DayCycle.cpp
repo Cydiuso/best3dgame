@@ -21,7 +21,7 @@ float WorldClock::sunAngle() const {
 }
 
 float WorldClock::hours() const {
-    constexpr float kDayHours = 14.0f; // 6 bis 20 Uhr
+    constexpr float kDayHours = 14.0f; // 6 am to 8 pm
     if (!isNight()) return 6.0f + kDayHours * time / daySeconds();
     return std::fmod(20.0f + (24.0f - kDayHours) * (time - daySeconds()) / nightSeconds(), 24.0f);
 }
@@ -52,29 +52,29 @@ std::string moonPhaseName(float phase) {
 float moonIllumination(float phase) { return 0.5f - 0.5f * std::cos(2.0f * kPi * phase); }
 
 float weatherCirrus(double serverSeconds, uint32_t seed, int weather) {
-    // Wie weatherClouds, aber eigener Takt (20 min) und eigene Zufallswerte: Schleier und Haufenwolken wechseln
-    // unabhängig voneinander
+    // Like weatherClouds, but its own cycle (20 min) and its own random values: cirrus and cumulus change independently
+    // of each other
     constexpr double kPeriod = 20.0 * 60.0;
     const double t = serverSeconds / kPeriod;
     const double cell = std::floor(t);
     const float f = (float)(t - cell), u = f * f * (3.0f - 2.0f * f);
     const float a = hashToUnit((int32_t)cell, 0, seed + 991), b = hashToUnit((int32_t)cell + 1, 0, seed + 991);
     const float w = a + (b - a) * u;
-    // Unter 0,35 keine Schleier (etwa ein Drittel der Zeit), darüber zunehmend mehr; trüb: mehr Schleier
+    // Below 0.35 no cirrus (about a third of the time), above that increasingly more; overcast: more cirrus
     const float bias = weather == 2 || weather == 3 ? 0.2f : 0.0f;
     return std::clamp((w + bias - 0.35f) / 0.6f, 0.0f, 1.0f);
 }
 
 float weatherClouds(double serverSeconds, uint32_t seed, int weather) {
-    // Glattes Rauschen über die Zeit: alle 15 min ein neuer Zufallswert, dazwischen weich übergeblendet
+    // Smooth noise over time: a new random value every 15 min, crossfaded smoothly in between
     constexpr double kPeriod = 15.0 * 60.0;
     const double t = serverSeconds / kPeriod;
     const double cell = std::floor(t);
     const float f = (float)(t - cell), u = f * f * (3.0f - 2.0f * f);
     const float a = hashToUnit((int32_t)cell, 0, seed + 777), b = hashToUnit((int32_t)cell + 1, 0, seed + 777);
     const float w = a + (b - a) * u;
-    // Verteilung: oft locker, manchmal klar, manchmal dicht (wechselhaft). Meist sonnig: klar bis locker;
-    // meist trüb: locker bis bedeckt; stürmisch: wie trüb, dazu kräftiger Wind (weatherWind)
+    // Distribution: often scattered, sometimes clear, sometimes dense (changeable). Mostly sunny: clear to scattered;
+    // mostly overcast: scattered to overcast; stormy: like overcast, plus strong wind (weatherWind)
     switch (weather) {
     case 1:  return std::clamp(w * 0.55f - 0.05f, 0.0f, 1.0f);
     case 2:  return std::clamp(0.45f + w * 0.6f, 0.0f, 1.0f);

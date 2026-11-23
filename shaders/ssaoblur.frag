@@ -2,12 +2,13 @@
 #extension GL_GOOGLE_include_directive : require
 #include "post.glsl"
 
-// Glättet die Umgebungsverdeckung (AmbientOcclusion) über 4x4 Pixel – genau eine Periode des Musters in ssao.frag, das
-// sich so aufhebt. Tiefenrichtig: nur Nachbarn in ähnlichem Abstand zählen, Kanten (Stamm vor Wiese) bleiben scharf.
-// post.b.xy = Texel des Bilds (UV)
+// Smooths the ambient occlusion (AmbientOcclusion) over 4x4 pixels – exactly one period of the pattern in ssao.frag,
+// which cancels out this way. Depth-aware: only neighbors at a similar distance count, edges (trunk in front of meadow)
+// stay sharp.
+// post.b.xy = texel of the image (UV)
 layout(location = 0) in vec2 vUV;
 layout(location = 0) out vec4 outColor;
-layout(set = 0, binding = 0) uniform sampler2D uOcclusion; // r Verdeckung, g Abstand (m)
+layout(set = 0, binding = 0) uniform sampler2D uOcclusion; // r occlusion, g distance (m)
 
 void main() {
     vec2 center = textureLod(uOcclusion, vUV, 0.0).rg;

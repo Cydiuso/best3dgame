@@ -1,19 +1,19 @@
-# Android-APK (aus CMakeLists.txt eingebunden, nur beim Bauen für Android): Ziel "apk" packt libmain.so (das Spiel),
-# libSDL3.so, SDLs Java-Klassen mit unserer B3dActivity und die Spieldateien (Bodentexturen, Modelle) zu
-# best3dgame.apk im Build-Ordner. Ohne Gradle: javac/jar/keytool aus einem JDK, d8/aapt/aapt2/zipalign/apksigner aus
-# den Android-Build-Tools – die Schritte stehen in BuildApk.cmake. Aufruf: build-android.bat bzw. build-android.sh
+# Android APK (included from CMakeLists.txt, only when building for Android): the target "apk" packs libmain.so (the
+# game), libSDL3.so, the Java classes of SDL with our B3dActivity and the game files (ground textures, models) into
+# best3dgame.apk in the build folder. Without Gradle: javac/jar/keytool from a JDK, d8/aapt/aapt2/zipalign/apksigner
+# from the Android build tools – the steps are in BuildApk.cmake. Usage: build-android.bat or build-android.sh
 
-set(ANDROID_SDK "" CACHE PATH "Android SDK (leer: zwei Ebenen über dem NDK)")
+set(ANDROID_SDK "" CACHE PATH "Android SDK (empty: two levels above the NDK)")
 if(NOT ANDROID_SDK)
-  # NDK liegt im SDK unter ndk/VERSION (so legt sdkmanager es an)
+  # The NDK lies in the SDK under ndk/VERSION (that is how sdkmanager sets it up)
   set(ndk_dir "${ANDROID_NDK}")
   if(NOT ndk_dir)
     set(ndk_dir "${CMAKE_ANDROID_NDK}")
   endif()
   get_filename_component(ANDROID_SDK "${ndk_dir}/../.." ABSOLUTE)
 endif()
-set(ANDROID_BUILD_TOOLS "36.0.0" CACHE STRING "Version der Android-Build-Tools im SDK")
-set(ANDROID_COMPILE_PLATFORM "android-36" CACHE STRING "android.jar, gegen das die Java-Klassen übersetzt werden")
+set(ANDROID_BUILD_TOOLS "36.0.0" CACHE STRING "Version of the Android build tools in the SDK")
+set(ANDROID_COMPILE_PLATFORM "android-36" CACHE STRING "android.jar the Java classes are compiled against")
 
 find_package(Java 11 REQUIRED COMPONENTS Development)
 get_filename_component(JAVA_BIN_DIR "${Java_JAVAC_EXECUTABLE}" DIRECTORY)
@@ -40,6 +40,6 @@ add_custom_target(apk ALL
     -DWORK=${CMAKE_BINARY_DIR}/apk
     -DOUT=${CMAKE_BINARY_DIR}/best3dgame.apk
     -P ${CMAKE_SOURCE_DIR}/android/BuildApk.cmake
-  COMMENT "APK packen: best3dgame.apk"
+  COMMENT "Packing the APK: best3dgame.apk"
   VERBATIM)
 add_dependencies(apk best3dgame SDL3-shared)

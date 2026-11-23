@@ -20,7 +20,7 @@ GpuBuffer createBuffer(const VulkanContext& ctx, VkDeviceSize size, VkBufferUsag
 
     VkMemoryRequirements req;
     vkGetBufferMemoryRequirements(device, b.buffer, &req);
-    // Buffer, deren GPU-Adresse gebraucht wird (Raytracing), brauchen dafür eigens markierten Speicher
+    // Buffers whose GPU address is needed (ray tracing) need specially flagged memory for that
     const VkMemoryAllocateFlagsInfo flagsInfo{
         .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO,
         .flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT,
@@ -54,7 +54,7 @@ GpuBuffer createDeviceLocalBuffer(const VulkanContext& ctx, VkBufferUsageFlags u
         const VkBufferCopy region{.size = size};
         vkCmdCopyBuffer(cmd, staging.buffer, target.buffer, 1, &region);
 
-        // Kopie muss fertig und sichtbar sein, bevor Vertex/Index-Daten gelesen werden
+        // The copy must be finished and visible before vertex/index data is read
         const VkMemoryBarrier2 barrier{
             .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
             .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,

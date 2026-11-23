@@ -24,13 +24,13 @@
 #include "models/ImportedModels.h"
 #include "models/PropModels.h"
 #include "rules/Crafting.h"
-#include "models/TreeModels.h" // auch treeSpeciesName
+#include "models/TreeModels.h" // also treeSpeciesName
 #include "platform/Clock.h"
 #include "renderer/ColorGrading.h"
 
 namespace {
-// Einstellungen neuer Welten von der Befehlszeile (--world/--host): wie "Neue Welt", mit --verteidigung im Spielmodus
-// Verteidigung
+// Settings of new worlds from the command line (--world/--host): like "Neue Welt", with --defense in the defense
+// game mode
 WorldSettings cliWorldSettings(const GameOptions& options) {
     WorldSettings s;
     if (options.defense) {
@@ -42,8 +42,8 @@ WorldSettings cliWorldSettings(const GameOptions& options) {
 }
 
 
-// Schattenmodus in settings.txt bzw. --shadows: 0 = aus, 1 = Raytracing (so schon vor den Shadow Maps), 2 = Shadow Maps,
-// 3 = Shadow Maps niedrig (kleinere Kaskaden, ferne seltener neu)
+// Shadow mode in settings.txt or --shadows: 0 = off, 1 = ray tracing (like this already before the shadow maps), 2 =
+// shadow maps, 3 = shadow maps low (smaller cascades, distant ones redrawn less often)
 ShadowMode shadowModeFromSetting(int value) {
     return value == 0 ? ShadowMode::Off : value == 2 || value == 3 ? ShadowMode::Map : ShadowMode::Ray;
 }
@@ -51,16 +51,16 @@ bool shadowLowFromSetting(int value) { return value == 3; }
 int shadowModeSetting(ShadowMode mode, bool low) {
     return mode == ShadowMode::Off ? 0 : mode == ShadowMode::Map ? (low ? 3 : 2) : 1;
 }
-// Stufen der Optionszeile "Schatten", aufsteigend nach Kosten
+// Levels of the option row "Schatten", ascending by cost
 enum ShadowLevel : int { kShadowsOff, kShadowMapsLow, kShadowMaps, kShadowsRay };
-constexpr float    kMaxFrameTime = 0.1f; // größere Sprünge (Debugger, Fenster ziehen) abschneiden
-constexpr uint32_t kLocalSeed = 1337;    // Welt im lokalen Spiel (und Standard des Servers)
+constexpr float    kMaxFrameTime = 0.1f; // cut off larger jumps (debugger, dragging the window)
+constexpr uint32_t kLocalSeed = 1337;    // world in the local game (and default of the server)
 
 std::filesystem::path settingsPath() {
     return userConfigDir() / "best3dgame" / "settings.txt";
 }
 
-// 128 Zufallsbits als 32 Hex-Ziffern
+// 128 random bits as 32 hex digits
 std::string newPlayerKey() {
     std::random_device rd;
     std::string key;
@@ -77,12 +77,12 @@ std::string systemPlayerName() {
     return result.empty() ? "Spieler" : result;
 }
 
-// ---- Welten zum Hosten ----
-constexpr const char* kDefaultHostWorld = "gehostet"; // für --host ohne --world (so hieß früher die einzige Welt)
+// ---- Worlds for hosting ----
+constexpr const char* kDefaultHostWorld = "hosted"; // for --host without --world (that is what the only world used to be called)
 
 std::filesystem::path hostedWorldsDir() { return userDataDir() / "best3dgame" / "worlds"; }
 
-// Name -> Ordner unter hostedWorldsDir(); Pfade (mit \ / :) gelten so, wie sie dastehen (wie beim Server)
+// Name -> folder under hostedWorldsDir(); paths (with \ / :) apply as they stand (as with the server)
 std::filesystem::path hostWorldPath(const std::string& world) {
     if (world.find_first_of("\\/:") != std::string::npos) return pathFromUtf8(world);
     return hostedWorldsDir() / pathFromUtf8(world);
@@ -90,7 +90,7 @@ std::filesystem::path hostWorldPath(const std::string& world) {
 
 std::string worldDisplayName(std::filesystem::path dir) {
     dir = dir.lexically_normal();
-    if (dir.filename().empty()) dir = dir.parent_path(); // abschließendes "/"
+    if (dir.filename().empty()) dir = dir.parent_path(); // trailing "/"
     return pathToUtf8(dir.filename());
 }
 
@@ -100,7 +100,7 @@ std::string_view trimmed(std::string_view text) {
     return text;
 }
 
-// Seed für eine neue Welt: leer = zufällig, sonst eine Zahl 0..2^32-1
+// Seed for a new world: empty = random, otherwise a number 0..2^32-1
 bool parseSeed(std::string_view text, uint32_t& seed) {
     text = trimmed(text);
     if (text.empty()) {
@@ -113,8 +113,8 @@ bool parseSeed(std::string_view text, uint32_t& seed) {
 } // namespace
 
 namespace {
-// Nächster Wert einer Auswahlliste (aufsteigend) in Richtung step (+1/-1); an den Enden bleibt er stehen (die Punkte
-// unter der Auswahl zeigen das Ende); unbekannter Wert -> erster
+// Next value of a choice list (ascending) in direction step (+1/-1); it stops at the ends (the dots below the choice
+// show the end); unknown value -> first
 template <typename T>
 T stepIn(T value, const std::vector<T>& list, int step) {
     const int n = (int)list.size();
@@ -128,18 +128,18 @@ Game::Steps positionIn(T value, const std::vector<T>& list) {
     return {it == list.end() ? -1 : (int)(it - list.begin()), (int)list.size()};
 }
 
-// Stufen der Optionen, aufsteigend (links = weniger, rechts = mehr)
+// Levels of the options, ascending (left = less, right = more)
 const std::vector<Reflections>  kReflectionSteps = {Reflections::Off, Reflections::Simple, Reflections::High};
 const std::vector<CloudQuality> kCloudSteps = {CloudQuality::Low, CloudQuality::Medium, CloudQuality::High};
 const std::vector<LightShafts>  kShaftSteps = {LightShafts::Off, LightShafts::Simple, LightShafts::High};
-// Renderauflösung in Prozent der Fenstergröße, vorn "automatisch" (Renderer::kAutoRenderScale = 0)
+// Render resolution in percent of the window size, "automatic" first (Renderer::kAutoRenderScale = 0)
 const std::vector<int>          kRenderScaleSteps = {Renderer::kAutoRenderScale, 40, 50, 60, 70, 80, 90, 100};
-// Renderauflösung auf die nächste Stufe (Datei, Kommandozeile)
+// Render resolution to the nearest level (file, command line)
 int snapRenderScale(int percent) {
     return percent == Renderer::kAutoRenderScale ? percent : std::clamp((percent + 5) / 10 * 10, 40, 100);
 }
 const std::vector<DisplayMode>  kDisplaySteps = {DisplayMode::Windowed, DisplayMode::Borderless, DisplayMode::Fullscreen};
-const std::vector<int>          kBackgroundFpsSteps = {10, 30, 60, 0}; // 0 = wie Max. FPS
+const std::vector<int>          kBackgroundFpsSteps = {10, 30, 60, 0}; // 0 = like Max. FPS
 } // namespace
 
 int Game::run(const GameOptions& options) {
@@ -156,7 +156,7 @@ int Game::run(const GameOptions& options) {
         pos = end + 1;
     }
     if (!options.playerName.empty()) nameInput_ = sanitizeName(options.playerName);
-    // Testläufe speichern nichts; ohne --key bekäme jeder Client sonst denselben Schlüssel aus den Einstellungen
+    // Test runs save nothing; without --key every client would otherwise get the same key from the settings
     if (!options.playerKey.empty()) playerKey_ = options.playerKey;
     else if (options.maxFrames > 0) playerKey_ = newPlayerKey();
     if (!options.connectAddress.empty()) addressInput_ = options.connectAddress;
@@ -170,10 +170,10 @@ int Game::run(const GameOptions& options) {
     showCollision_ = options.collision;
     waterView_ = std::clamp(options.waterView, 0, 4);
     renderer_.setWaterView(waterView_);
-    // Auf dem Monitor und im Anzeigemodus vom letzten Mal öffnen (Testläufe im Fenster, wie es das System will).
-    // Unter Wayland/KDE wird das Vollbild kurz nach dem Start zurückgenommen – Window prüft und fordert es erneut an
+    // Open on the monitor and in the display mode of last time (test runs in a window, as the system wants).
+    // Under Wayland/KDE the fullscreen is taken back shortly after the start – Window checks and requests it again
     if (options.maxFrames == 0) window_.create("best3dgame", 1280, 720, monitor_, displayMode_);
-    // Testlauf im Vollbild (--fullscreen): Leistung in der Auflösung des Bildschirms messen
+    // Test run in fullscreen (--fullscreen): measure performance at the resolution of the screen
     else if (options.fullscreen) window_.create("best3dgame", 1280, 720, monitor_, DisplayMode::Borderless);
     else window_.create("best3dgame", 1280, 720);
     if (options.msaa > 0) msaa_ = options.msaa;
@@ -199,7 +199,7 @@ int Game::run(const GameOptions& options) {
     if (!options.drawSkip.empty()) renderer_.setDrawSkip(options.drawSkip);
     postView_ = std::clamp(options.postView, 0, 2);
     renderer_.setPostView(postView_);
-    if (!options.gradingExport.empty()) { // je Stimmung grading*.bmp in den Ordner (wie textures/ sie erwartet)
+    if (!options.gradingExport.empty()) { // per mood grading*.bmp into the folder (as textures/ expects them)
         const std::filesystem::path dir = pathFromUtf8(options.gradingExport);
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
@@ -207,68 +207,68 @@ int Game::run(const GameOptions& options) {
             const auto mood = (GradingMood)i;
             const std::filesystem::path path = dir / (std::string(gradingFileStem(mood)) + ".bmp");
             const bool saved = saveGradingLutBmp(buildGradingLut(mood), path);
-            logInfo("Farbtabelle {}gespeichert: {}", saved ? "" : "NICHT ", pathToUtf8(path));
+            logInfo("Color table {}saved: {}", saved ? "" : "NOT ", pathToUtf8(path));
         }
     }
     msaa_ = renderer_.msaaSamples();
-    // Vor dem Hochladen der Welt: ein Wechsel der Stufen baut dann nur Pipelines und Ziele neu
+    // Before uploading the world: a change of the levels then only rebuilds pipelines and targets
     if (!graphicsSaved_ && renderer_.integratedGpu()) chooseIntegratedGpuPreset();
-    // Einstellungen von vor dem Shaderdetail: auf integrierten GPUs gleich "einfach" (dort der größte Gewinn)
+    // Settings from before the shader detail: "simple" right away on integrated GPUs (the largest gain there)
     else if (!shadingSaved_ && renderer_.integratedGpu() && options.shading < 0) {
         simpleShading_ = true;
         renderer_.setSimpleShading(true);
         saveSettings();
     }
     if (renderer_.mobilePath() && !mobilePresetSaved_) chooseMobileGpuPreset();
-    renderer_.uploadModels(loadImportedModels()); // Modelle aus Blender (models/ neben dem Programm)
-    // Hintergrund fürs Menü und lokales Spiel (--szene lädt gleich die Szene: das Tal wäre umsonst)
+    renderer_.uploadModels(loadImportedModels()); // models from Blender (models/ next to the program)
+    // Background for the menu and the local game (--scene loads the scene right away: the valley would be wasted)
     if (options.sceneName.empty()) loadWorld(kLocalSeed, {}, options.testWorld);
-    // Testläufe zeigen im Menü immer dieselben Orte (Vorher/Nachher vergleichbar), sonst jedes Mal andere
+    // Test runs always show the same places in the menu (before/after comparable), otherwise different ones each time
     if (options.maxFrames == 0) menuRandom_ = Random(std::random_device{}());
-    // Testläufe sind stumm (laufen nebenher), außer mit --sound; --audio-out nimmt stattdessen auf
+    // Test runs are silent (they run alongside), except with --sound; --audio-out records instead
     audio_.init(options.maxFrames == 0 || options.sound, options.audioOut, (float)volume_ / 100.0f);
 
     Clock clock;
     int frames = 0;
-    double measuredTime = 0; // Testmodus: Zeit der zweiten Hälfte der Frames (nach dem Einschwingen)
+    double measuredTime = 0; // test mode: time of the second half of the frames (after settling)
     int measuredFrames = 0;
-    double longestFrame = 0; // längster Frame darin (Ruckler, z. B. beim Nachladen)
-    double measuredGpu = 0;  // GPU-Zeit darin (ms, Zeitstempel), falls messbar
+    double longestFrame = 0; // longest frame in it (stutters, e.g. while streaming)
+    double measuredGpu = 0;  // GPU time in it (ms, timestamps), if measurable
     int gpuFrames = 0;
 
-    if (options.menuPage == "mehrspieler") menuPage_ = MenuPage::Multiplayer;
-    else if (options.menuPage == "charakter") menuPage_ = MenuPage::Character;
-    else if (options.menuPage.starts_with("optionen")) { // auch optionen-anzeige, optionen-steuerung (Reiter)
+    if (options.menuPage == "multiplayer") menuPage_ = MenuPage::Multiplayer;
+    else if (options.menuPage == "character") menuPage_ = MenuPage::Character;
+    else if (options.menuPage.starts_with("options")) { // also options-display, options-sound, options-controls (tabs)
         menuPage_ = MenuPage::Options;
-        optionsTab_ = options.menuPage == "optionen-anzeige" ? 1
-                      : options.menuPage == "optionen-ton"     ? 2
-                      : options.menuPage == "optionen-steuerung" ? 3
+        optionsTab_ = options.menuPage == "options-display"    ? 1
+                      : options.menuPage == "options-sound"    ? 2
+                      : options.menuPage == "options-controls" ? 3
                                                                : 0;
     }
-    else if (options.menuPage == "pause-optionen") openPauseOptions_ = true;
+    else if (options.menuPage == "pause-options") openPauseOptions_ = true;
     else if (options.menuPage == "debug") openDebugPanel_ = true;
-    else if (options.menuPage != "pause" && options.menuPage != "einzelspieler" && options.menuPage != "neue-welt" &&
+    else if (options.menuPage != "pause" && options.menuPage != "singleplayer" && options.menuPage != "new-world" &&
              !options.menuPage.empty())
-        logInfo("Unbekannte Seite \"{}\" - erlaubt: einzelspieler, neue-welt, mehrspieler, charakter, "
-                "optionen(-anzeige/-steuerung), pause, pause-optionen, debug", options.menuPage);
-    // Tageszeit: --time/--moon für Testläufe, sonst Vormittag bei Vollmond
+        logInfo("Unknown page \"{}\" - allowed: singleplayer, new-world, multiplayer, character, "
+                "options(-display/-sound/-controls), pause, pause-options, debug", options.menuPage);
+    // Time of day: --time/--moon for test runs, otherwise morning at full moon
     applyClockOptions(clock_);
     localClock_ = clock_;
     clockPending_ = options.timeHours >= 0 || options.moonPhase >= 0 || options.clouds >= -1 || options.cirrus >= -1 ||
                     options.wind >= -1;
-    // lokal spielen, Pausemenü bzw. Debug-Leiste offen (mit --menu)
+    // play locally, pause menu or debug panel open (with --menu)
     const bool pausePage = options.menuPage.starts_with("pause") || options.menuPage == "debug";
 
-    // Startbildschirm: Testläufe ohne --menu spielen direkt lokal (wie früher)
+    // Start screen: test runs without --menu play locally right away (as before)
     if (options.hostMenu) openWorlds(WorldsPurpose::Host);
-    else if (options.menuPage == "einzelspieler") openWorlds(WorldsPurpose::Singleplayer);
-    else if (options.menuPage == "neue-welt") {
+    else if (options.menuPage == "singleplayer") openWorlds(WorldsPurpose::Singleplayer);
+    else if (options.menuPage == "new-world") {
         openWorlds(WorldsPurpose::Singleplayer);
         openNewWorld();
     } else if (options.host)
         startHosting(hostWorldPath(options.hostWorld.empty() ? kDefaultHostWorld : options.hostWorld),
                      options.seed.value_or(kLocalSeed), cliWorldSettings(options));
-    else if (!options.hostWorld.empty() && options.connectAddress.empty()) { // --world ohne --host: Einzelspieler
+    else if (!options.hostWorld.empty() && options.connectAddress.empty()) { // --world without --host: single player
         const std::filesystem::path dir = hostWorldPath(options.hostWorld);
         startLocal(&dir, options.seed.value_or(kLocalSeed), cliWorldSettings(options));
     }
@@ -277,10 +277,10 @@ int Game::run(const GameOptions& options) {
     else if (options.viewer) {
         openViewer();
         if (!options.viewer->empty() && !viewer_.select(*options.viewer))
-            logInfo("Unbekanntes Modell \"{}\" - erlaubt: mensch, elf, orc, moosling, sproessling, eiche, birke, fichte, kiefer, "
-                    "banner", *options.viewer);
+            logInfo("Unknown model \"{}\" - allowed: human, elf, orc, mossling, sprout, oak, birch, spruce, pine, "
+                    "banner, creature, nexus, bed", *options.viewer);
         if (options.zoom > 0) viewer_.distanceScale = options.zoom;
-        // --view: Blickwinkel auf das Modell (0 = von vorn, Grad), sonst kreist die Kamera
+        // --view: view angle on the model (0 = from the front, degrees), otherwise the camera circles
         if (options.yawDegrees != 0 || options.pitchDegrees != 0)
             viewer_.setView(kPi + radians(options.yawDegrees), radians(options.pitchDegrees));
         if (options.studio) {
@@ -288,31 +288,31 @@ int Game::run(const GameOptions& options) {
             viewer_.showUi = false;
         }
         if (!options.animation.empty() && !viewer_.setAnimation(options.animation))
-            logInfo("Unbekannte Animation \"{}\" - erlaubt: stehen, gehen, rennen, springen, hieb, treffer",
+            logInfo("Unknown animation \"{}\" - allowed: idle, walk, run, jump, strike, hit, die",
                     options.animation);
     } else if (options.maxFrames > 0 && (!options.showMenu || pausePage)) startLocal();
 
     while (window_.processMessages()) {
         const bool minimized = window_.isMinimized();
         if (minimized && net_.status() == NetClient::Status::Idle) {
-            window_.waitForMessages(); // nichts zu tun
+            window_.waitForMessages(); // nothing to do
             clock.tick();
             continue;
         }
-        if (minimized) sleepMilliseconds(5); // online weiterlaufen, damit die Verbindung bestehen bleibt, aber nicht zeichnen
+        if (minimized) sleepMilliseconds(5); // keep running online so the connection stays, but do not draw
         if (window_.consumeResized()) renderer_.onWindowResized();
 
         float frameTime = clock.tick();
         const auto frameStart = std::chrono::steady_clock::now();
-        // Testbild (--screenshot): feste 1/60 s je Frame, damit Wind, Gras und Uhr bei gleichem Befehl immer gleich
-        // stehen und sich Vorher/Nachher Pixel für Pixel vergleichen lassen. Gemessen wird weiter die echte Zeit.
-        // Lokal läuft dann auch die Spielzeit (Fällen, Stämme, Physik) in festen Schritten; online nicht (das Netz
-        // braucht die echte Zeit)
+        // Test image (--screenshot): fixed 1/60 s per frame, so wind, grass and clock always stand the same with the
+        // same command and before/after can be compared pixel by pixel. The real time is still measured.
+        // Locally the game time (felling, trunks, physics) then also runs in fixed steps; not online (the network needs
+        // the real time)
         const bool fixedStep = options.maxFrames > 0 && !options.screenshotPath.empty() && !options.realTime;
         const float dt = fixedStep ? 1.0f / 60.0f : std::min(frameTime, kMaxFrameTime);
         now_ += fixedStep && mode_ == Mode::Local ? dt : frameTime;
         time_ += dt;
-        // CPU-Zeit = Frame-Zeit ohne das Warten auf GPU und Anzeige im letzten drawFrame
+        // CPU time = frame time without the waiting for GPU and display in the last drawFrame
         fps_.addFrame(frameTime, std::max(frameTime - renderer_.lastWaitSeconds() - limiterWait_, 0.0f),
                       renderer_.gpuMilliseconds());
         if (options.maxFrames > 0 && frames == options.maxFrames / 2) renderer_.resetGpuSections();
@@ -332,7 +332,7 @@ int Game::run(const GameOptions& options) {
         dynamicObjects_.clear();
         toonObjects_.clear();
         modelInstances_.clear();
-        // Betten als Modell aus der Datei, solange es geladen ist (sonst das eingebaute Ersatzmodell)
+        // Beds as the model from the file while it is loaded (otherwise the built-in fallback model)
         std::vector<ModelInstance>* bedModels = renderer_.hasModel(ModelId::Bed) ? &modelInstances_ : nullptr;
         if (uiScreen_ != screen_) {
             ui_.focus(0);
@@ -340,20 +340,20 @@ int Game::run(const GameOptions& options) {
         }
 
         updateNetwork(now_);
-        clock_.advance(dt); // zwischen zwei Snapshots weiterlaufen lassen (online stellt sie der Server)
+        clock_.advance(dt); // let it run on between two snapshots (online the server sets it)
         sendClockDebug();
-        // Gemeinsame Zeit (Wolken, Wind, Atmosphäre: alle sehen dasselbe); lokal vor dem ersten Snapshot die eigene Zeit
+        // Shared time (clouds, wind, ambience: everyone sees the same); locally before the first snapshot the own time
         const double serverTime = remotes_.serverSeconds().value_or(time_);
-        advanceClouds(clock_, serverTime, worldSeed_, dt); // wie der Server, bis der nächste Snapshot sie stellt
+        advanceClouds(clock_, serverTime, worldSeed_, dt); // like the server, until the next snapshot sets it
         const Wind wind = wind_.at(clock_, serverTime);
 
         if (screen_ == Screen::MainMenu || screen_ == Screen::Worlds || screen_ == Screen::NewWorld ||
             screen_ == Screen::Connecting)
-            updateMenuSpot(); // vor den Menüs: die Abblende liegt unter der Oberfläche
+            updateMenuSpot(); // before the menus: the fade lies below the UI
         Camera camera = menuCamera();
         torchFlames_.clear();
         lights_.clear();
-        // Handy: Stick und Knöpfe werden zu Tasten und Maus, bevor das Spiel die Eingaben liest
+        // Phone: stick and buttons become keys and mouse before the game reads the input
         const bool touchPlaying = screen_ == Screen::Playing && window_.input().isMouseCaptured() &&
                                   !character_.isOpen() && !chatOpen_ && !debugPanel_;
         touch_.update(window_.input(), (float)window_.clientWidth(), (float)window_.clientHeight(), hudScale(),
@@ -373,14 +373,14 @@ int Game::run(const GameOptions& options) {
             break;
         case Screen::Viewer: {
             drawViewer();
-            // Ziehen, das in einer Bedienleiste beginnt, dreht nicht die Kamera
+            // Dragging that begins in a control panel does not rotate the camera
             const Input& input = window_.input();
             auto over = [&](const MenuArea& r) {
                 return input.mouseX() >= r.x && input.mouseX() < r.x + r.w && input.mouseY() >= r.y &&
                        input.mouseY() < r.y + r.h;
             };
             viewer_.update(dt, input, viewer_.showUi && (over(viewerPanel()) || over(viewerViewPanel())));
-            // Modell mittig zwischen den beiden Bedienleisten
+            // Model centered between the two control panels
             const float W = (float)std::max(1, window_.clientWidth());
             const MenuArea left = viewerViewPanel();
             const float gapCenter = (left.x + left.w + viewerPanel().x) * 0.5f;
@@ -391,30 +391,30 @@ int Game::run(const GameOptions& options) {
         case Screen::Playing: {
             updatePlaying(dt, now_);
             Camera firstPerson = viewCamera();
-            if (!character_.isOpen()) applyShake(firstPerson); // auch die Axt vor der Kamera wackelt mit
+            if (!character_.isOpen()) applyShake(firstPerson); // the axe in front of the camera shakes along too
             const float eyeHeight = raceDef(player_.race()).eyeHeight;
             camera = character_.camera(firstPerson, firstPerson.position - Vec3{0, eyeHeight, 0},
                                        firstPerson.yaw, eyeHeight / kPlayerEyeHeight, *world_,
                                        (float)window_.clientWidth() / (float)std::max(1, window_.clientHeight()));
             if (sideView()) camera = choosing_ ? choiceCamera() : sideCamera(firstPerson, dt);
-            if (options_.freeCamera) { // Testansicht von beliebiger Stelle, auf Wunsch sich drehend
+            if (options_.freeCamera) { // test view from any spot, rotating on request
                 options_.freeCamera->yaw += options_.cameraTurn * dt;
                 camera = *options_.freeCamera;
             }
-            // Gras weicht allen Figuren aus: der eigenen und allen anderen (Spieler, NPCs) – bei allen gleich
+            // Grass gives way to all figures: the own one and all others (players, NPCs) – the same for everyone
             walkers_.clear();
             walkers_.push_back({0xFFFFFFFFu, firstPerson.position - Vec3{0, eyeHeight, 0}});
             for (const RemotePlayers::Shown& p : remotes_.shown()) walkers_.push_back({p.id, p.feet});
             for (const DefenseView::Shown& m : defense_.shown()) walkers_.push_back({0x10000u + m.id, m.feet});
             grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
-            if (!worldSettings_.defense()) appendMesh(dynamicObjects_, camps_); // Verteidigung: Nexus statt Lager
+            if (!worldSettings_.defense()) appendMesh(dynamicObjects_, camps_); // defense: nexus instead of camp
             defense_.appendMeshes(dynamicObjects_, bedModels, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
                                   modelInstances_, camera.position);
-            if (buildMode_) { // Vorschau des Bauteils (grün: geht, rot: geht nicht)
+            if (buildMode_) { // preview of the building piece (green: works, red: does not)
                 const Piece piece = buildCandidate();
                 appendPieceGhost(dynamicObjects_, piece, world_->terrain(), buildProblem(piece).empty());
             }
-            // Sammelstellen in der Nähe (kleine bis 60 m, Felsen bis 140 m); genommene fehlen
+            // Gathering spots nearby (small ones up to 60 m, rocks up to 140 m); taken ones are missing
             for (size_t i = 0; i < resources_.size(); ++i) {
                 const ResourceNode& n = resources_[i];
                 const float range = needsPickaxe(n.kind) ? 140.0f : 60.0f;
@@ -428,42 +428,42 @@ int Game::run(const GameOptions& options) {
                                   [&](int tree, int index) { return inventory_.pendingBillet(tree, index); });
             combatFx_.appendBlood(dynamicObjects_);
             if (showCollision_) {
-                std::vector<CollisionFigure> figures; // die eigene nicht: die Kamera steckt darin
+                std::vector<CollisionFigure> figures; // not the own one: the camera sits inside it
                 for (const RemotePlayers::Shown& p : remotes_.shown()) figures.push_back({p.feet, kPlayerRadius});
                 for (const DefenseView::Shown& m : defense_.shown())
                     if (m.alive()) figures.push_back({m.feet, monsterDefOf(m.kind).radius});
                 appendCollisionDebug(dynamicObjects_, *world_, camera.position, player_.obstacles(), figures);
             }
-            // Atmosphäre aus der Serverzeit (alle sehen dasselbe)
+            // Ambience from the server time (everyone sees the same)
             if (showAmbience_)
                 ambience_.build(camera.position, clock_, serverTime, wind_, treeFx_.motions(), particles_);
             else particles_.clear();
-            combatFx_.appendParticles(particles_); // Aufprall: Blitz und Funken
-            if (choosing_) appendChoiceModels(); // Figurenwahl: alle vier statt der eigenen
-            else appendOwnModel(firstPerson, dt); // zuletzt: die Axt vor der Kamera wirft keinen Schatten
-            // Fackeln: Flammen (Teilchen) und Licht, aus der Serverzeit – bei allen gleich
+            combatFx_.appendParticles(particles_); // impact: flash and sparks
+            if (choosing_) appendChoiceModels(); // figure choice: all five instead of the own one
+            else appendOwnModel(firstPerson, dt); // last: the axe in front of the camera casts no shadow
+            // Torches: flames (particles) and light, from the server time – the same for everyone
             addTestTorches();
             for (const TorchFlame& torch : torchFlames_)
                 addTorchFire(torch, serverTime, wind.direction * wind.strength, particles_, lights_);
-            if (scene_) // Szene: Nexus, Modelle, Fackeln (das Unbewegte liegt fest im GPU-Speicher)
+            if (scene_) // scene: nexus, models, torches (the static things lie fixed in GPU memory)
             {
                 appendSceneDynamic(*scene_, world_->terrain(), renderer_, serverTime, wind.direction * wind.strength,
                                    dynamicObjects_, modelInstances_, lights_, particles_, sceneMatch_);
-                // Gesetzte Gegner: in der Partie kommen sie als Wachen vom Server, sonst stehen sie nur da
+                // Placed enemies: in the match they come from the server as guards, otherwise they just stand there
                 if (!sceneMatch_)
                     appendSceneEnemies(*scene_, world_->terrain(), {}, time_, camera.position, dynamicObjects_,
                                        modelInstances_);
-                else // Aufsammelbares: was gerade daliegt (der Server führt Buch)
+                else // pickups: what currently lies there (the server keeps track)
                     for (size_t i = 0; i < scenePickups_.size(); ++i)
                         if (!(defense_.state().pickupsTaken >> i & 1u))
                             appendPickup(dynamicObjects_, scenePickups_[i].position, scenePickups_[i].kind, time_);
             }
             drawHud(camera);
             if (character_.isOpen()) drawCharacterScreen();
-            // Testläufe ohne --menu zeigen das Spiel (headless lässt sich die Maus nicht fangen)
+            // Test runs without --menu show the game (headless the mouse cannot be captured)
             else if (debugPanel_) drawDebugPanel();
             else if (!window_.input().isMouseCaptured() && (options_.maxFrames == 0 || options_.showMenu))
-                drawPauseMenu(); // kann die Sitzung beenden
+                drawPauseMenu(); // can end the session
             break;
         }
         }
@@ -472,7 +472,7 @@ int Game::run(const GameOptions& options) {
         if (!options.screenshotPath.empty() && frames + 1 == options.maxFrames)
             renderer_.requestScreenshot(options.screenshotPath);
         const bool playing = screen_ == Screen::Playing;
-        // Ton: Klicks der Oberfläche, dann Hörer und Atmosphäre (Hörer = Kamera, auch im Menü)
+        // Sound: UI clicks, then listener and ambience (listener = camera, also in the menu)
         for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();
         if (ui_.takeHovers() > 0) audio_.uiHover();
         audio_.update(dt, camera, world_.get(), wind, clock_.hours());
@@ -512,15 +512,15 @@ int Game::run(const GameOptions& options) {
                 if (const ItemDef* def = findItem(id)) worn += std::format("{}{}", worn.empty() ? "" : ", ", def->name);
             return worn.empty() ? std::string("nichts") : worn;
         };
-        logInfo("Ausruestung: {}", describe(inventory_.view().equipment()));
-        // Atmosphäre im letzten Frame, je Art (in der Reihenfolge von ParticleKind) – zum Prüfen ohne Bild
+        logInfo("Equipment: {}", describe(inventory_.view().equipment()));
+        // Ambience in the last frame, per kind (in the order of ParticleKind) – for checking without a picture
         int kinds[9] = {};
         for (const ParticleInstance& p : particles_) ++kinds[std::clamp((int)p.kind, 0, 8)];
-        logInfo("Ambiente: Nebel {}, Laub {} (+{} am Boden), Voegel {}, Leuchtkaefer {}, Muecken {}, Schmetterlinge {}, "
-                "Kaefer {}, Flammen {}", kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], kinds[6], kinds[7],
+        logInfo("Ambience: fog {}, leaves {} (+{} on the ground), birds {}, fireflies {}, midges {}, butterflies {}, "
+                "beetles {}, flames {}", kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], kinds[6], kinds[7],
                 kinds[8]);
-        logInfo("Punktlichter: {}", lights_.size());
-        logInfo("Leben {} von {}, Ausdauer {:.1f}, Wiederbelebungen {}, Fraktion {}", ownHealth_, ownMaxHealth(),
+        logInfo("Point lights: {}", lights_.size());
+        logInfo("Health {} of {}, stamina {:.1f}, revivals {}, faction {}", ownHealth_, ownMaxHealth(),
                 player_.state().stamina / 10.0f, ownLives_, factionDef(ownFaction()).name);
         std::vector<LogCollider> logs;
         forest_.logs(*world_, now_, logs);
@@ -529,52 +529,52 @@ int Game::run(const GameOptions& options) {
         for (const RemotePlayers::Shown& p : remotes_.shown())
             if (p.health > 0) nearest = std::min(nearest, length(Vec3{p.feet.x - player_.state().feet.x, 0,
                                                                        p.feet.z - player_.state().feet.z}));
-        logInfo("Liegende Stämme: {}, Position ({:.2f}, {:.2f}, {:.2f}), nächste Figur {}", logs.size(),
+        logInfo("Lying trunks: {}, position ({:.2f}, {:.2f}, {:.2f}), nearest figure {}", logs.size(),
                 player_.state().feet.x, player_.state().feet.y, player_.state().feet.z,
                 nearest < 1e8f ? std::format("{:.2f} m", nearest) : std::string("-"));
         for (const PlayerInfo& p : remotes_.roster())
             if (p.npc)
                 for (const RemotePlayers::Shown& shown : remotes_.shown())
                     if (shown.id == p.id)
-                        logInfo("NPC {}: Leben {} von {}, {:.0f} m entfernt{}", p.name, shown.health, shown.maxHealth,
-                                length(shown.feet - player_.state().feet), npcsPaused_ ? " (angehalten)" : "");
+                        logInfo("NPC {}: health {} of {}, {:.0f} m away{}", p.name, shown.health, shown.maxHealth,
+                                length(shown.feet - player_.state().feet), npcsPaused_ ? " (stopped)" : "");
         if (sideView())
-            logInfo("Seitenansicht: Figur bei x {:.1f}, Höhe {:.1f}, {}, Fähigkeiten {}, aufgesammelt (Bits) {}",
-                    player_.state().feet.x, player_.state().feet.y, player_.state().onGround ? "steht" : "in der Luft",
+            logInfo("Side view: figure at x {:.1f}, height {:.1f}, {}, powers {}, picked up (bits) {}",
+                    player_.state().feet.x, player_.state().feet.y, player_.state().onGround ? "standing" : "in the air",
                     player_.state().powers, defense_.state().pickupsTaken);
-        if (defense_.active()) { // Verteidigung: Stand der Partie und wo die Gegner sind
+        if (defense_.active()) { // Defense: state of the match and where the enemies are
             const DefenseState& d = defense_.state();
-            logInfo("Verteidigung: {}, Runde {} von {}, Nexus {} Leben, {} Gegner uebrig, Gold {}, Holz {}, Stein {}, "
-                    "Erz {}",
+            logInfo("Defense: {}, round {} of {}, nexus {} health, {} enemies left, gold {}, wood {}, stone {}, "
+                    "ore {}",
                     defensePhaseName(d.phase), d.round, d.rounds, d.nexusHealth, d.enemiesLeft,
                     countItem(inventory_.view(), kItemGold), countItem(inventory_.view(), kItemWood),
                     countItem(inventory_.view(), kItemStone), countItem(inventory_.view(), kItemIronOre));
             if (const BedView* bed = defense_.bedOf(ownId()))
-                logInfo("Bett bei ({:.1f}, {:.1f}), {:.1f} m entfernt, {}", bed->x, bed->z,
+                logInfo("Bed at ({:.1f}, {:.1f}), {:.1f} m away, {}", bed->x, bed->z,
                         std::hypot(bed->x - player_.state().feet.x, bed->z - player_.state().feet.z),
-                        player_.state().lying ? "liegt darin" : "steht nicht darin");
+                        player_.state().lying ? "lying in it" : "not lying in it");
             for (const DefenseView::Shown& m : defense_.shown())
-                logInfo("  {} {}: Leben {} von {} bei ({:.1f}, {:.1f}), {:.1f} m entfernt", monsterDefOf(m.kind).name, m.id,
+                logInfo("  {} {}: health {} of {} at ({:.1f}, {:.1f}), {:.1f} m away", monsterDefOf(m.kind).name, m.id,
                         m.health, m.maxHealth, m.feet.x, m.feet.z, length(m.feet - player_.state().feet));
         }
-        logInfo("Baeume gefaellt: {}, Holz in der Tasche: {}, gerade fallend: {}", treesFelled_,
+        logInfo("Trees felled: {}, wood in the bag: {}, currently falling: {}", treesFelled_,
                 countItem(inventory_.view(), kItemWood), treeFx_.fallingCount());
-        // Liegende Stämme (Physik): unteres Ende, wie weit vom Stumpf, Neigung der Längsachse
+        // Lying trunks (physics): lower end, how far from the stump, tilt of the long axis
         std::vector<uint16_t> lying;
         forest_.lyingLogs(now_, lying);
         for (uint16_t tree : lying) {
             LogPose pose;
             const Tree& t = world_->trees()[tree];
             if (!forest_.logPose(tree, pose)) {
-                logInfo("  Stamm {}: liegt (noch ohne Lage aus der Physik)", tree);
+                logInfo("  Trunk {}: lying (no pose from the physics yet)", tree);
                 continue;
             }
             const Vec3 axis = rotate(pose.turn, {0, 1, 0});
-            logInfo("  Stamm {}: unteres Ende bei ({:.2f}, {:.2f}, {:.2f}), {:.1f} m vom Stumpf, Achse {:.0f} Grad "
-                    "ueber waagrecht", tree, pose.base.x, pose.base.y, pose.base.z,
+            logInfo("  Trunk {}: lower end at ({:.2f}, {:.2f}, {:.2f}), {:.1f} m from the stump, axis {:.0f} degrees "
+                    "above horizontal", tree, pose.base.x, pose.base.y, pose.base.z,
                     std::hypot(pose.base.x - t.x, pose.base.z - t.z), std::asin(std::clamp(axis.y, -1.0f, 1.0f)) * 180.0f / kPi);
         }
-        // Holzscheite (Physik): wo sie liegen, 8/9 = aus der Krone
+        // Firewood billets (physics): where they lie, 8/9 = from the crown
         std::vector<Forest::BilletPile> piles;
         forest_.piles(piles);
         for (const Forest::BilletPile& p : piles)
@@ -583,18 +583,18 @@ int Game::run(const GameOptions& options) {
                 LogPose pose;
                 const bool known = forest_.billetPose(p.tree, i, pose);
                 const float ground = known ? world_->terrain().heightAt(pose.base.x, pose.base.z) : 0.0f;
-                logInfo("  Scheit {}/{}: {}", p.tree, i,
-                        known ? std::format("bei ({:.2f}, {:.2f}, {:.2f}), {:.2f} m ueber dem Boden", pose.base.x,
+                logInfo("  Billet {}/{}: {}", p.tree, i,
+                        known ? std::format("at ({:.2f}, {:.2f}, {:.2f}), {:.2f} m above the ground", pose.base.x,
                                             pose.base.y, pose.base.z, pose.base.y - ground)
-                              : std::string("noch ohne Lage"));
+                              : std::string("no pose yet"));
             }
         for (const PlayerInfo& p : remotes_.roster())
             if (p.id != net_.playerId())
-                logInfo("  {} ({}) traegt: {}", p.name, raceDef(p.race).name, describe(p.equipment));
+                logInfo("  {} ({}) wears: {}", p.name, raceDef(p.race).name, describe(p.equipment));
     }
     if (mode_ == Mode::Online) {
         if (isHeadless())
-            logInfo("Groesste Korrektur der Vorhersage: {:.4f} m, Inventar-Fehlvorhersagen {}, offen {}, Ping {} ms",
+            logInfo("Largest prediction correction: {:.4f} m, inventory mispredictions {}, open {}, ping {} ms",
                     player_.maxCorrection(), inventory_.mispredictions(), inventory_.pendingActions().size(),
                     net_.pingMs());
         net_.disconnect();
@@ -602,32 +602,32 @@ int Game::run(const GameOptions& options) {
     saveLocal();
     localStore_.reset();
     host_.stop();
-    if (const std::string m = window_.monitorName(); !m.empty()) monitor_ = m; // dort beim nächsten Mal öffnen
+    if (const std::string m = window_.monitorName(); !m.empty()) monitor_ = m; // open there next time
     saveSettings();
     audio_.shutdown();
 
     int validationErrors = renderer_.validationErrorCount();
     if (isHeadless()) {
-        logInfo("Echte Baeume im letzten Bild: {}", renderer_.treeReport());
-        logInfo("GPU je Abschnitt (ms, zweite Hälfte): {}", renderer_.gpuSectionReport());
+        logInfo("Real trees in the last image: {}", renderer_.treeReport());
+        logInfo("GPU per section (ms, second half): {}", renderer_.gpuSectionReport());
     }
     renderer_.destroy();
     window_.destroy();
 
     if (isHeadless())
-        logInfo("{} Frames, {} Validation-Fehler, {:.2f} ms pro Frame (zweite Hälfte, längster {:.1f} ms), GPU {:.2f} ms",
+        logInfo("{} frames, {} validation errors, {:.2f} ms per frame (second half, longest {:.1f} ms), GPU {:.2f} ms",
                 frames, validationErrors, measuredFrames ? measuredTime * 1000.0 / measuredFrames : 0.0,
                 longestFrame * 1000.0, gpuFrames ? measuredGpu / gpuFrames : -1.0);
     return validationErrors > 0 ? 2 : 0;
 }
 
 // ---------------------------------------------------------------------------
-// Sitzungen
+// Sessions
 // ---------------------------------------------------------------------------
 void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayout) {
     if (world_ && !scene_ && worldSeed_ == seed && worldSettings_ == settings && worldIsTest_ == testLayout) return;
     Clock loadClock;
-    if (scene_) renderer_.uploadBuildings({}); // Objekte der zuletzt gespielten Szene
+    if (scene_) renderer_.uploadBuildings({}); // objects of the scene played last
     scene_.reset();
     sceneMatch_ = false;
     sceneStatic_ = {};
@@ -638,12 +638,12 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     worldSeed_ = seed;
     worldSettings_ = settings;
     worldIsTest_ = testLayout;
-    finishWorldLoad(loadClock, testLayout ? "Testwelt" : "Welt");
+    finishWorldLoad(loadClock, testLayout ? "Test world" : "World");
 }
 
 void Game::loadScene(Scene scene, const WorldSettings& match) {
     Clock loadClock;
-    world_ = scene.makeWorld(match); // dieselbe Welt wie auf dem Server (Bäume, Orte)
+    world_ = scene.makeWorld(match); // the same world as on the server (trees, places)
     worldSeed_ = scene.seed;
     worldSettings_ = world_->settings();
     worldIsTest_ = false;
@@ -652,22 +652,22 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     sceneBlocks_ = scene_->blocks(world_->terrain());
     scenePickups_ = scene_->pickups(world_->terrain());
     pieceBoxes_ = sceneBlocks_;
-    finishWorldLoad(loadClock, sceneMatch_ ? "Karte" : "Szene");
-    // Unbewegte Objekte der Szene einmal als festes Mesh (wie die Bauteile der Verteidigung)
+    finishWorldLoad(loadClock, sceneMatch_ ? "Map" : "Scene");
+    // Static objects of the scene once as a fixed mesh (like the building pieces of the defense)
     sceneStatic_ = {};
     appendSceneStatic(*scene_, world_->terrain(), renderer_, sceneStatic_, sceneMatch_);
     uploadBuildingMesh();
 }
 
 void Game::loadProjectModels(const ContentPack& pack) {
-    // Welche Dateien die Vorlagen nennen; ihr Inhalt kommt vom Server und wird zum Laden in einen eigenen Ordner
-    // gelegt (der glTF-Leser liest Dateien). Namen sind geprüft (isModelFileName): nur Dateinamen, kein Pfad
+    // Which files the templates name; their content comes from the server and is put into a separate folder for loading
+    // (the glTF reader reads files). Names are checked (isModelFileName): only file names, no path
     std::vector<std::string> files;
     for (const MonsterDef& def : monsterDefs_)
         if (!def.style.model.empty() && std::find(files.begin(), files.end(), def.style.model) == files.end())
             files.push_back(def.style.model);
-    if (files.empty() && projectModelCount_ == 0) return; // nichts zu tun (das Hochladen wartet auf die GPU)
-    const std::filesystem::path dir = userDataDir() / "best3dgame" / "cache" / "modelle";
+    if (files.empty() && projectModelCount_ == 0) return; // nothing to do (uploading waits for the GPU)
+    const std::filesystem::path dir = userDataDir() / "best3dgame" / "cache" / "models";
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     for (const std::string& name : files)
@@ -686,9 +686,9 @@ void Game::loadProjectModels(const ContentPack& pack) {
                 def.style.modelIndex = (int)((size_t)ModelId::Count + i);
 }
 
-// --- Figurenwahl der Seitenansicht ---
+// --- Figure choice of the side view ---
 Vec3 Game::choiceSpot(int index) const {
-    constexpr float kGap = 2.1f; // m zwischen zwei Figuren
+    constexpr float kGap = 2.1f; // m between two figures
     const PlayerState& s = player_.state();
     return {s.feet.x + ((float)index - (float)(kSideFigures - 1) * 0.5f) * kGap, s.feet.y, playRules_.side.laneZ};
 }
@@ -704,8 +704,8 @@ Camera Game::choiceCamera() const {
 }
 
 void Game::updateCharacterChoice() {
-    // --race (Tests) bzw. Testläufe ohne Menü: gleich bestätigen, sonst stünde der Testläufer still. Mit --ui bleibt
-    // die Wahl offen (dann wählt das Skript mit key right/enter)
+    // --race (tests) or test runs without a menu: confirm right away, otherwise the test runner would stand still. With
+    // --ui the choice stays open (then the script chooses with key right/enter)
     if (choosing_ && options_.maxFrames > 0 && options_.uiScript.empty()) {
         if (options_.figure >= 0) choice_ = options_.figure;
         else if (options_.race) choice_ = (int)*options_.race;
@@ -723,7 +723,7 @@ void Game::updateCharacterChoice() {
             choice_ = (choice_ + step + kSideFigures) % kSideFigures;
             choiceSince_ = time_;
         }
-        // Enter öffnet den Chat: los geht es mit Springen (Leertaste, W, Pfeil hoch)
+        // Enter opens the chat: jumping starts it (Space, W, arrow up)
         if (input.wasKeyPressed(VK_SPACE) || input.wasKeyPressed('W') || input.wasKeyPressed(VK_UP)) {
             choosing_ = false;
             choicePending_ = true;
@@ -731,9 +731,9 @@ void Game::updateCharacterChoice() {
     }
     if (choicePending_ && (mode_ != Mode::Online || inventory_.chooseFigure((uint8_t)choice_))) {
         choicePending_ = false;
-        player_.setFigure((uint8_t)choice_); // die Vorhersage rechnet gleich mit der neuen Figur (der Server ebenso)
+        player_.setFigure((uint8_t)choice_); // the prediction computes with the new figure right away (the server likewise)
         sideCamValid_ = false;
-        logInfo("Figur gewählt: {} ({})", sideCharacter((uint8_t)choice_).name, sideCharacter((uint8_t)choice_).strength);
+        logInfo("Figure chosen: {} ({})", sideCharacter((uint8_t)choice_).name, sideCharacter((uint8_t)choice_).strength);
     }
 }
 
@@ -743,14 +743,14 @@ void Game::appendChoiceModels() {
         PlayerAnimation animation;
         animation.time = time_ + (float)i * 0.7f;
         Vec3 feet = choiceSpot(i);
-        if (chosen) { // die gewählte hüpft einmal, wenn man zu ihr wechselt, und dreht sich halb zur Seite
+        if (chosen) { // the chosen one hops once when you switch to it and turns halfway to the side
             const float t = time_ - choiceSince_;
             if (t < 0.45f) {
                 feet.y += 4.0f * t * (0.45f - t) * 2.2f;
                 animation.air = 1;
             }
         }
-        const float yaw = chosen ? kPi * 0.82f : kPi; // Blick zur Kamera (+z)
+        const float yaw = chosen ? kPi * 0.82f : kPi; // view towards the camera (+z)
         if (i == kFigureSprout) {
             appendSproutFigure(toonObjects_, feet, yaw, animation);
         } else {
@@ -764,12 +764,12 @@ void Game::appendChoiceModels() {
             };
             appendPlayerModel(dynamicObjects_, pose);
         }
-        // Leuchtende Scheibe unter der gewählten Figur (Material "Glühen" von character.frag)
+        // Glowing disc under the chosen figure (material "glow" of character.frag)
         if (chosen) {
             Vec3 glow = linearColorFromHex(0xE6B414) * 0.7f;
             glow.x += 16.0f;
             const Vec3 base = choiceSpot(i);
-            for (int k = 0; k < 3; ++k) { // drei flache, gegeneinander gedrehte Quader: fast rund
+            for (int k = 0; k < 3; ++k) { // three flat boxes rotated against each other: almost round
                 const float a = (float)k * kPi / 3.0f, c = std::cos(a), s = std::sin(a);
                 const float half = 0.62f, depth = 0.3f;
                 const uint32_t first = (uint32_t)dynamicObjects_.vertices.size();
@@ -784,13 +784,13 @@ void Game::appendChoiceModels() {
     }
 }
 
-// Kamera der Seitenansicht: schaut quer auf die Spielebene. Waagrecht folgt sie der Figur mit Vorausblick in
-// Laufrichtung (weich, damit Wenden das Bild nicht reißt); senkrecht folgt sie der Plattform, auf der man steht – im
-// Sprung bleibt sie ruhig und zieht erst nach, wenn die Figur das Fenster nach oben oder unten verlässt
+// Camera of the side view: looks across onto the play plane. Horizontally it follows the figure with lookahead in the
+// running direction (smooth, so turning does not tear the picture); vertically it follows the platform you stand on –
+// during a jump it stays calm and only catches up when the figure leaves the window at the top or bottom
 Camera Game::sideCamera(const Camera& firstPerson, float dt) {
-    constexpr float kDistance = 26.0f, kFov = 30.0f; // sichtbar: knapp 14 m hoch, bei 16:9 knapp 25 m breit
-    constexpr float kLead = 3.0f;                    // m Vorausblick
-    constexpr float kAbove = 4.5f, kBelow = 1.0f;    // m: so weit darf die Figur im Sprung über/unter der Bezugshöhe sein
+    constexpr float kDistance = 26.0f, kFov = 30.0f; // visible: just under 14 m high, just under 25 m wide at 16:9
+    constexpr float kLead = 3.0f;                    // m lookahead
+    constexpr float kAbove = 4.5f, kBelow = 1.0f;    // m: the figure may be this far above/below the reference height during a jump
     const PlayerState& s = player_.state();
     const Vec3 feet = firstPerson.position - Vec3{0, raceDef(player_.race()).eyeHeight, 0};
     const float facing = s.yaw >= 0 ? 1.0f : -1.0f;
@@ -802,8 +802,8 @@ Camera Game::sideCamera(const Camera& firstPerson, float dt) {
     sideLead_ += (facing * kLead - sideLead_) * (1.0f - std::exp(-2.0f * dt));
     const float target = std::clamp(s.onGround ? feet.y : sideCamY_, feet.y - kAbove, feet.y + kBelow);
     sideCamY_ += (target - sideCamY_) * (1.0f - std::exp(-(s.onGround ? 5.0f : 14.0f) * dt));
-    // An den Enden des Levels bleibt die Kamera stehen (dahinter ist nichts zu sehen): Bildmitte höchstens bis eine
-    // halbe Bildbreite vor den äußersten Block
+    // At the ends of the level the camera stops (there is nothing to see beyond): image center at most up to half an
+    // image width before the outermost block
     float x = feet.x + sideLead_;
     if (!sceneBlocks_.empty()) {
         float left = sceneBlocks_.front().minX, right = sceneBlocks_.front().maxX;
@@ -817,7 +817,7 @@ Camera Game::sideCamera(const Camera& firstPerson, float dt) {
     }
     Camera c;
     c.position = {x, sideCamY_ + 3.5f, playRules_.side.laneZ + kDistance};
-    c.yaw = 0;                // Blick nach -z: +x liegt rechts im Bild
+    c.yaw = 0;                // looking along -z: +x lies to the right in the picture
     c.pitch = radians(-2.0f);
     c.fovYDegrees = kFov;
     return c;
@@ -840,50 +840,50 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     ambience_.reset(*world_, heights);
     treeFx_.reset(*world_, std::move(heights));
     combatFx_.reset(*world_);
-    // Verteidigung: Sammelstellen (sonst leer) – auf einer Karte dazu bzw. nur die dort gesetzten, wie beim Server
+    // Defense: gathering spots (otherwise empty) – on a map in addition, or only those placed there, as at the server
     resources_ = generateResources(*world_, scene_ ? scene_->resources(world_->terrain()) : std::vector<ResourceNode>{});
     resourceField_.reset(resources_.size());
     if (!resources_.empty()) {
         int kinds[4] = {};
         for (const ResourceNode& n : resources_) ++kinds[(int)n.kind];
-        logInfo("Sammelstellen: {} (Äste {}, Steine {}, Felsen {}, Erzadern {})", resources_.size(), kinds[0], kinds[1],
+        logInfo("Gathering spots: {} (branches {}, stones {}, rocks {}, ore veins {})", resources_.size(), kinds[0], kinds[1],
                 kinds[2], kinds[3]);
     }
     std::vector<WaterSurface> waterSurfaces;
     MeshData water = world_->buildWaterMesh(waterSurfaces);
-    // Gewässer mit Lage (für Tests: --cam gezielt dorthin)
+    // Bodies of water with position (for tests: aim --cam at them)
     for (const Lake& l : world_->terrain().water().lakes())
-        if (!l.source) // Quelltöpfe und Bergseen nennt die Zeile ihres Flusses
-            logInfo("See bei ({:.0f}, {:.0f}), Radius {:.0f} m, Spiegel {:.1f} m, Tiefe {:.0f} m", l.x, l.z, l.radius,
+        if (!l.source) // spring pools and mountain lakes are named by the line of their river
+            logInfo("Lake at ({:.0f}, {:.0f}), radius {:.0f} m, water level {:.1f} m, depth {:.0f} m", l.x, l.z, l.radius,
                     l.level, l.depth);
     for (const River& r : world_->terrain().water().rivers()) {
         static const char* kSourceNames[] = {"Quelltopf", "Felsquelle", "Bergsee", "Wasserfall"};
-        logInfo("Fluss {:.0f} m breit von ({:.0f}, {:.0f}) nach ({:.0f}, {:.0f}), {} Knoten, Quelle: {} bei ({:.0f}, {:.0f}), "
-                "Radius {:.0f} m",
+        logInfo("River {:.0f} m wide from ({:.0f}, {:.0f}) to ({:.0f}, {:.0f}), {} nodes, source: {} at ({:.0f}, {:.0f}), "
+                "radius {:.0f} m",
                 r.nodes.back().width, r.nodes.front().x, r.nodes.front().z, r.nodes.back().x, r.nodes.back().z,
                 r.nodes.size(), kSourceNames[(int)r.source], r.sourceX, r.sourceZ, r.sourceRadius);
     }
-    if (waterSurfaces.size() > 1) logInfo("Wasser: {} Dreiecke", water.triangleCount());
+    if (waterSurfaces.size() > 1) logInfo("Water: {} triangles", water.triangleCount());
     renderer_.uploadWorld(terrain, terrainShadow, water, waterSurfaces);
     renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
     renderer_.uploadTrees(trees);
-    // Kleinkram aus Seed und Gelände (eigene Karten bekommen keinen: dort steht nur, was gesetzt ist)
+    // Small details from seed and terrain (custom maps get none: only what is placed stands there)
     const bool customMap = scene_ && scene_->terrainMode == Scene::TerrainMode::Custom;
     const MeshData props = customMap ? MeshData{} : buildProps(*world_, seed);
     renderer_.uploadProps(props);
     grassField_.reset(*world_, seed);
     buildCamps();
-    logInfo("{} (Seed {}): {} Baeume ({} Modelle, {} Dreiecke), Kleinkram {} Dreiecke, Gelaende bis {:.0f} km, "
-            "geladen in {:.0f} ms",
+    logInfo("{} (seed {}): {} trees ({} models, {} triangles), props {} triangles, terrain up to {:.0f} km, "
+            "loaded in {:.0f} ms",
             label, seed, world_->trees().size(), trees.models.size(), trees.mesh.triangleCount(),
             props.triangleCount(), Terrain::kHalfSize / 1000.0f, loadClock.tick() * 1000.0f);
 }
 
 void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew, const WorldSettings& settings) {
     menuMessage_.clear();
-    playRules_ = {}; // Spielart kommt erst mit den Inhalten eines Servers
+    playRules_ = {}; // the play style only comes with the content of a server
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
-    // Gespeicherte Welt öffnen (sperrt sie: solange spielt sie niemand sonst, auch kein Server)
+    // Open a saved world (locks it: meanwhile nobody else plays it, not even a server)
     localStore_.reset();
     uint32_t seed = kLocalSeed;
     WorldSettings worldSettings;
@@ -898,39 +898,39 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         }
         seed = store->seed();
         worldSettings = store->settings();
-        if (worldSettings.defense()) { // Verteidigung gibt es nur auf dem Server: einen im Spiel starten
-            store.reset();             // gibt die Welt für ihn frei
+        if (worldSettings.defense()) { // defense only exists on the server: start one inside the game
+            store.reset();             // releases the world for it
             startHosting(*worldDir, seed, worldSettings, true);
             return;
         }
         record = store->loadPlayer(playerKey_);
         localStore_ = std::move(store);
-    } else if (auto code = parseWorldCode(options_.worldCode)) { // --welt
+    } else if (auto code = parseWorldCode(options_.worldCode)) { // --world-code
         seed = code->seed;
         worldSettings = code->settings;
     }
     std::optional<Scene> scene;
-    if (!worldDir && !options_.sceneName.empty()) { // --szene: aus dem Editor
+    if (!worldDir && !options_.sceneName.empty()) { // --scene: from the editor
         std::string error;
         scene = loadSceneNamed(options_.sceneName, error);
         if (!scene) {
             menuMessage_ = std::format("Die Szene \"{}\" lässt sich nicht öffnen: {}", options_.sceneName, error);
             menuMessageIsError_ = true;
             logInfo("{}", menuMessage_);
-            if (!world_) loadWorld(kLocalSeed, {}, options_.testWorld); // Menü braucht einen Hintergrund
+            if (!world_) loadWorld(kLocalSeed, {}, options_.testWorld); // the menu needs a background
             return;
         }
         worldSettings = scene->terrainMode == Scene::TerrainMode::Seed ? scene->settings : WorldSettings{};
         const float hours = scene->hours;
-        loadScene(std::move(*scene), WorldSettings{.weather = worldSettings.weather}); // allein: das Wetter der Szene
-        localClock_ = clockAtHours(hours, 0.5f); // Uhrzeit der Szene; --time usw. gelten darüber
+        loadScene(std::move(*scene), WorldSettings{.weather = worldSettings.weather}); // alone: the weather of the scene
+        localClock_ = clockAtHours(hours, 0.5f); // time of day of the scene; --time etc. apply on top
         applyClockOptions(localClock_);
     } else {
         loadWorld(seed, worldSettings, options_.testWorld);
     }
 
-    // Startpunkt: --pos, sonst die gespeicherte Position (bei gleicher Fraktion, wie online), sonst das Lager
-    // (Szene: ihr Spawnpunkt, sonst die Mitte)
+    // Start point: --pos, otherwise the saved position (with the same faction, as online), otherwise the camp (scene:
+    // its spawn point, otherwise the middle)
     PlayerState spawn = scene_ ? spawnPlayerState(*world_, 0, 0, 0) : campStart(faction_);
     Vec3 sceneFeet;
     float sceneYaw = 0;
@@ -945,7 +945,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         spawn = spawnPlayerState(*world_, p.x, p.z, record->yaw);
     }
     player_.reset(spawn, false);
-    // Die Rasse gehört zum Spielstand (wie online): wer schon in dieser Welt war, bleibt, was er war
+    // The race belongs to the save state (as online): whoever has been in this world before stays what they were
     player_.setRace(record ? record->race : race_);
     inventory_.reset(record ? record->inventory : starterInventory(), false);
     localEarlierPlay_ = record ? record->playSeconds : 0.0;
@@ -955,12 +955,12 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     remotes_.clear();
     notices_.clear();
     forest_.reset(world_->trees().size());
-    if (localStore_) // gefällte Bäume wachsen dort weiter nach, wo sie beim letzten Mal standen
+    if (localStore_) // felled trees keep growing back where they stood last time
         for (const Forest::FelledTree& f : localStore_->loadForest(world_->trees().size()))
             forest_.restoreFelled(f.tree, f.regrowIn, now_);
     treeFx_.clear();
     forestShown_ = forest_.revision();
-    // Uhr: gespeicherte Tageszeit und Wetter der Welt; Testoptionen (--time ...) gelten darüber
+    // Clock: saved time of day and weather of the world; test options (--time ...) apply on top
     if (localStore_) {
         localClock_ = localStore_->loadClock();
         applyClockOptions(localClock_);
@@ -973,24 +973,24 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     audio_.resetTracking();
     player_.setFlying(options_.fly);
     shake_ = 0;
-    ownHealth_ = ownMaxHealth(); // genauer Stand kommt mit dem ersten (lokalen) Snapshot
+    ownHealth_ = ownMaxHealth(); // the exact state comes with the first (local) snapshot
     hasCombatState_ = false;
     hurtAt_ = hitAt_ = -100;
     lastHealth_.clear();
     startLocalNpc();
     screen_ = Screen::Playing;
     playingSince_ = localSavedAt_ = time_;
-    if (localStore_ && !record) saveLocal(); // neue Welt bzw. neu in dieser Welt: gleich anlegen
-    if (!options_.showMenu) window_.setMouseCaptured(true); // --menu: Testläufe zeigen das Pausemenü
+    if (localStore_ && !record) saveLocal(); // new world or new in this world: create right away
+    if (!options_.showMenu) window_.setMouseCaptured(true); // --menu: test runs show the pause menu
     if (options_.character) openCharacter();
     const std::string title = localStore_ ? std::format("best3dgame  —  {}", worldDisplayName(localStore_->dir()))
                               : scene_    ? std::format("best3dgame  —  Szene {}", scene_->name)
                                           : std::string("best3dgame  —  Lokales Spiel");
     window_.setTitle(title.c_str());
     if (localStore_)
-        logInfo("Einzelspieler-Welt \"{}\" (Seed {}): {}", worldDisplayName(localStore_->dir()), seed,
-                record ? std::format("Spielstand geladen, Position ({:.0f}, {:.0f})", spawn.feet.x, spawn.feet.z)
-                       : std::string("neu in dieser Welt"));
+        logInfo("Single-player world \"{}\" (seed {}): {}", worldDisplayName(localStore_->dir()), seed,
+                record ? std::format("save state loaded, position ({:.0f}, {:.0f})", spawn.feet.x, spawn.feet.z)
+                       : std::string("new in this world"));
 }
 
 void Game::applyClockOptions(WorldClock& clock) const {
@@ -1022,7 +1022,7 @@ void Game::saveLocal() {
     bool ok = localStore_->savePlayer(playerKey_, record, error);
     ok = ok && localStore_->saveForest(forest_.felledTrees(now_), world_->trees().size(), error);
     ok = ok && localStore_->saveClock(localClock_, error);
-    if (!ok) logInfo("FEHLER beim Speichern der Welt: {}", error);
+    if (!ok) logInfo("ERROR saving the world: {}", error);
     localSavedAt_ = time_;
 }
 
@@ -1046,10 +1046,10 @@ void Game::openWorlds(WorldsPurpose purpose) {
     menuMessage_.clear();
     worldsPurpose_ = purpose;
     worlds_ = WorldStore::list(hostedWorldsDir());
-    // Zuletzt gespielte zuerst (Zeitstempel sind als Text sortierbar), nie gespielte danach nach Namen
+    // Last played first (timestamps are sortable as text), never played ones afterwards by name
     std::ranges::stable_sort(worlds_, std::ranges::greater{}, &WorldInfo::lastPlayed);
     worldsPage_ = 0;
-    screen_ = Screen::Worlds; // Fokus springt auf die erste Zeile: die zuletzt gespielte Welt
+    screen_ = Screen::Worlds; // focus jumps to the first row: the last played world
 }
 
 void Game::openNewWorld() {
@@ -1057,13 +1057,13 @@ void Game::openNewWorld() {
     newWorldName_.clear();
     newWorldSeed_.clear();
     newWorldSettings_ = {};
-    newWorldSettings_.lakes = 1;  // neue Welten: ein paar Seen und Bäche (der Standard von WorldSettings ist die alte
-    newWorldSettings_.rivers = 1; // Welt ohne, für Welten, die vor diesen Einstellungen angelegt wurden)
-    // Projekte zur Wahl (Verteidigung): das eingebaute Beispiel und die aus dem Editor
-    projectChoices_ = {std::string(kDefaultProject), std::string(kSideProject)}; // die eingebauten Beispiele
+    newWorldSettings_.lakes = 1;  // new worlds: a few lakes and brooks (the default of WorldSettings is the old
+    newWorldSettings_.rivers = 1; // world without, for worlds created before these settings)
+    // Projects to choose from (defense): the built-in example and those from the editor
+    projectChoices_ = {std::string(kDefaultProject), std::string(kSideProject)}; // the built-in examples
     for (const std::string& name : listProjects())
         if (name != kDefaultProject && name != kSideProject) projectChoices_.push_back(name);
-    projectMaps_.clear(); // bringt ein Projekt seine Karte mit, zeigt die Seite keine Landschaft zur Wahl
+    projectMaps_.clear(); // if a project brings its own map, the page shows no landscape to choose
     for (const std::string& name : projectChoices_) {
         std::string note;
         projectMaps_.push_back(Project::forName(name, note).map);
@@ -1100,7 +1100,7 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
     menuMessage_.clear();
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
 
-    // Name (≤ 20 B) und Welt (≤ 24 B) passen zusammen in die 64 B für den Servernamen
+    // Name (≤ 20 B) and world (≤ 24 B) fit together into the 64 B for the server name
     ServerConfig config{
         .port = kDefaultPort,
         .maxPlayers = solo ? 1 : 8,
@@ -1108,10 +1108,10 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
                      : std::format("Spiel von {} · {}", nameInput_, worldDisplayName(worldDir)),
         .shutdownMessage = "Der Host hat das Spiel beendet.",
         .consoleHelp = false,
-        .ki = kiChat_,
+        .ai = aiChat_,
     };
-    // Gefällte Bäume und die Spielstände der Freunde bleiben in der Welt gespeichert. Ist der Port belegt (z. B. läuft
-    // schon ein Server), die nächsten der freigegebenen Ports versuchen
+    // Felled trees and the save states of the friends stay saved in the world. If the port is taken (e.g. a server is
+    // already running), try the next of the released ports
     std::string error;
     bool started = false;
     for (int i = 0; i < 20 && !started; ++i) {
@@ -1125,7 +1125,7 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
     }
     hostSolo_ = solo;
     hostAddresses_ = solo ? LocalAddresses{} : localAddresses();
-    logInfo("Welt \"{}\" {} auf Port {} | Heimnetz {} | IPv6 {}", host_.worldName(), solo ? "als Einzelspiel" : "gehostet",
+    logInfo("World \"{}\" {} on port {} | home network {} | IPv6 {}", host_.worldName(), solo ? "as a single-player game" : "hosted",
             host_.port(),
             hostAddresses_.ipv4.empty() ? "-" : hostAddresses_.ipv4,
             hostAddresses_.ipv6.empty() ? "-" : hostAddresses_.ipv6);
@@ -1133,10 +1133,10 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
 }
 
 void Game::leaveSession(std::string message, bool isError) {
-    saveLocal(); // Einzelspieler: Spielstand sichern und die Welt freigeben
+    saveLocal(); // single player: secure the save state and release the world
     localStore_.reset();
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
-    host_.stop(); // nach dem Abmelden: speichert und schickt die übrigen Spieler mit einer Meldung weg
+    host_.stop(); // after signing off: saves and sends the remaining players away with a message
     hostSolo_ = false;
     defense_.clear();
     resetChat();
@@ -1165,7 +1165,7 @@ void Game::updateNetwork(double now) {
 
     for (ServerMessage& message : messages) {
         if (auto* welcome = std::get_if<WelcomeMsg>(&message)) {
-            // Inhalte vom Server (net/Content.h): Vorlagen des Projekts und, falls es eine hat, die Karte
+            // Content from the server (net/Content.h): templates of the project and, if it has one, the map
             ContentPack pack;
             std::optional<Scene> map;
             std::string problem;
@@ -1175,7 +1175,7 @@ void Game::updateNetwork(double now) {
                 if (!map && problem.empty()) problem = "die Karte ist unlesbar";
             }
             if (!problem.empty()) {
-                logInfo("Inhalte des Servers nicht lesbar: {}", problem);
+                logInfo("Content of the server not readable: {}", problem);
                 leaveSession(std::format("Die Inhalte des Servers lassen sich nicht lesen ({}).", problem), true);
                 return;
             }
@@ -1184,15 +1184,15 @@ void Game::updateNetwork(double now) {
             if (Project::parseTemplates(pack.templates, templates, problem) && !templates.empty())
                 monsterDefs_ = Project::monsterDefsOf(templates);
             loadProjectModels(pack);
-            playRules_ = parsePlayRules(pack.rules); // Spielart des Projekts (Seitenansicht: Jump-and-Run)
+            playRules_ = parsePlayRules(pack.rules); // play style of the project (side view: jump-and-run)
             sideCamValid_ = false;
-            // Seitenansicht: erst die Figur wählen (vorgewählt die bisherige)
+            // Side view: choose the figure first (the previous one preselected)
             choosing_ = playRules_.sideView;
             choice_ = figureOf(welcome->spawn.figure, welcome->race);
             choiceSince_ = time_;
             choicePending_ = false;
             if (map) {
-                logInfo("Karte \"{}\" vom Server geladen ({:.1f} KB in {:.1f} s)", map->name,
+                logInfo("Map \"{}\" loaded from the server ({:.1f} KB in {:.1f} s)", map->name,
                         (double)net_.content().size() / 1024.0, net_.contentSeconds());
                 loadScene(std::move(*map), welcome->world);
             } else {
@@ -1203,17 +1203,17 @@ void Game::updateNetwork(double now) {
             player_.reset(spawn, true);
             audio_.resetTracking();
             player_.setFlying(options_.fly);
-            player_.setRace(welcome->race); // bei bekannten Spielern die aus dem Spielstand
+            player_.setRace(welcome->race); // for known players the one from the save state
             onlineFaction_ = welcome->faction;
-            ownHealth_ = kBaseHealth; // genauer Wert kommt mit dem ersten Snapshot
+            ownHealth_ = kBaseHealth; // the exact value comes with the first snapshot
             combatFx_.clear();
             shake_ = 0;
             hasCombatState_ = false;
             hurtAt_ = hitAt_ = -100;
             lastHealth_.clear();
-            inventory_.reset({}, true); // Inhalt kommt gleich vom Server
+            inventory_.reset({}, true); // content comes from the server shortly
             equipApplied_ = false;
-            forest_.reset(world_->trees().size()); // Zustand kommt gleich vom Server
+            forest_.reset(world_->trees().size()); // state comes from the server shortly
             treeFx_.clear();
             forestShown_ = forest_.revision();
             swing_ = -1;
@@ -1250,7 +1250,7 @@ void Game::updateNetwork(double now) {
                 notify(std::format("Verbunden mit {}", serverName_), UiColor::kOk);
             }
             const RaceDef& race = raceDef(welcome->race);
-            if (welcome->world.defense()) { // Verteidigung: die Meldungen zur Partie kommen mit der ersten DefenseMsg
+            if (welcome->world.defense()) { // defense: the messages about the match come with the first DefenseMsg
             } else if (!welcome->returning)
                 notify(std::format("Neu in dieser Welt als {} ({}) – der Server speichert deinen Spielstand.", race.name,
                                    race.advantage));
@@ -1261,17 +1261,17 @@ void Game::updateNetwork(double now) {
             else
                 notify("Willkommen zurück! Dein Spielstand wurde geladen.");
             if (!welcome->world.defense()) notify(std::format("Du kämpfst für {}.", factionDef(welcome->faction).name));
-            logInfo("Verbunden mit \"{}\" ({}), Spieler-ID {}, {} bei ({:.2f}, {:.2f})", serverName_,
-                    net_.addressText(), welcome->playerId, welcome->returning ? "Spielstand geladen" : "neu",
+            logInfo("Connected to \"{}\" ({}), player ID {}, {} at ({:.2f}, {:.2f})", serverName_,
+                    net_.addressText(), welcome->playerId, welcome->returning ? "save state loaded" : "new",
                     welcome->spawn.feet.x, welcome->spawn.feet.z);
         } else if (auto* snapshot = std::get_if<SnapshotMsg>(&message)) {
             if (screen_ != Screen::Playing) continue;
-            if (now_ >= clockHoldUntil_) clock_ = snapshot->clock; // die Uhr führt der Server
+            if (now_ >= clockHoldUntil_) clock_ = snapshot->clock; // the server runs the clock
             remotes_.onSnapshot(*snapshot);
             for (const SnapshotPlayer& p : snapshot->players)
                 if (p.id == net_.playerId())
                     player_.reconcile(p.state, snapshot->ackSequence, *world_, hasCombatState_ && p.lives != ownLives_);
-            onCombatSnapshot(*snapshot); // erst danach: vergleicht mit ownLives_
+            onCombatSnapshot(*snapshot); // only afterwards: compares with ownLives_
         } else if (auto* list = std::get_if<PlayerListMsg>(&message)) {
             std::vector<std::string> events;
             npcsPaused_ = list->npcsPaused;
@@ -1280,12 +1280,12 @@ void Game::updateNetwork(double now) {
         } else if (auto* inventory = std::get_if<InventoryMsg>(&message)) {
             if (screen_ != Screen::Playing) continue;
             const bool known = inventory_.hasServerState();
-            // Rohstoffe, die der Server gegeben hat (Holz, Stein, Erz, Gold), als Meldung
+            // Resources the server has given (wood, stone, ore, gold) as a message
             static constexpr ItemId kTracked[] = {kItemWood, kItemStone, kItemIronOre, kItemGold};
             int before[std::size(kTracked)];
             for (size_t i = 0; i < std::size(kTracked); ++i) before[i] = countItem(inventory_.view(), kTracked[i]);
             inventory_.onServerInventory(*inventory);
-            if (!equipApplied_) applyEquipOption(); // online erst, wenn der Server die Tasche geschickt hat
+            if (!equipApplied_) applyEquipOption(); // online only once the server has sent the bag
             for (size_t i = 0; i < std::size(kTracked); ++i) {
                 const int after = countItem(inventory_.view(), kTracked[i]);
                 if (known && after > before[i])
@@ -1302,8 +1302,8 @@ void Game::updateNetwork(double now) {
             const uint8_t changes = defense_.state().changes;
             std::vector<std::string> events;
             defense_.onDefense(*defense, events);
-            if (sideView()) events.clear(); // die Hinweise gelten der Verteidigung (Bett, Abstimmung, Nexus)
-            if (defense->state.changes != changes) ready_ = false; // neue Phase: der Server hat die Stimmen gelöscht
+            if (sideView()) events.clear(); // the hints concern the defense (bed, voting, nexus)
+            if (defense->state.changes != changes) ready_ = false; // new phase: the server has cleared the votes
             for (std::string& e : events) notify(std::move(e), UiColor::kAccent);
         } else if (auto* monsters = std::get_if<MonstersMsg>(&message)) {
             if (screen_ == Screen::Playing) defense_.onMonsters(*monsters);
@@ -1318,7 +1318,7 @@ void Game::updateNetwork(double now) {
     }
 
     if (net_.status() == NetClient::Status::Failed) {
-        logInfo("Netzwerk: {}", net_.error());
+        logInfo("Network: {}", net_.error());
         leaveSession(net_.error(), true);
     }
 }
@@ -1326,10 +1326,10 @@ void Game::updateNetwork(double now) {
 void Game::updatePlaying(float dt, double now) {
     const Input& input = window_.input();
     const bool captured = input.isMouseCaptured();
-    const bool chatTookEsc = updateChat(); // Enter: Chat (im Textmodus sieht das Spiel keine anderen Tasten)
+    const bool chatTookEsc = updateChat(); // Enter: chat (in text mode the game sees no other keys)
 
-    // C öffnet/schließt die Charakteransicht. Esc schließt sie (bzw. legt einen gehaltenen Gegenstand
-    // zurück), sonst wechselt Esc zwischen Spiel und Pausemenü. Fokusverlust gibt die Maus ebenfalls frei.
+    // C opens/closes the character view. Esc closes it (or puts a held item back), otherwise Esc switches between game
+    // and pause menu. Losing focus also releases the mouse.
     if (character_.isOpen()) {
         if (input.wasKeyPressed(VK_ESCAPE)) {
             if (character_.isHolding()) character_.cancelHold();
@@ -1337,26 +1337,26 @@ void Game::updatePlaying(float dt, double now) {
         } else if (input.wasKeyPressed('C')) {
             closeCharacter();
         }
-    } else if (input.wasKeyPressed('C') && sideView()) { // Seitenansicht: C wechselt die Figur (es gibt keine Tasche)
+    } else if (input.wasKeyPressed('C') && sideView()) { // side view: C changes the figure (there is no bag)
         choosing_ = !choosing_ && !ownDead();
         choice_ = figureOf(player_.state().figure, player_.race());
         choiceSince_ = time_;
     } else if (input.wasKeyPressed('C')) {
         openCharacter();
     } else if (!chatTookEsc && input.wasKeyPressed(VK_ESCAPE)) {
-        if (!captured && debugPanel_) toggleDebugPanel(); // Debug-Leiste zu, weiterspielen
-        else if (!captured && pauseOptions_) pauseOptions_ = false; // zurück ins Pausemenü
+        if (!captured && debugPanel_) toggleDebugPanel(); // debug panel closed, keep playing
+        else if (!captured && pauseOptions_) pauseOptions_ = false; // back to the pause menu
         else window_.setMouseCaptured(!captured);
     }
-    // Schnellleiste: Tasten 1..6 (auch bei offener Charakteransicht, nicht im Pausemenü)
+    // Quick bar: keys 1..6 (also with the character view open, not in the pause menu)
     if (captured || character_.isOpen())
         for (int i = 0; i < kHotbarSlots; ++i)
             if (input.wasKeyPressed('1' + i)) useHotbar(i);
-    if (input.wasKeyPressed(VK_F1 + 8)) toggleNpcs(); // F9: Debug, wie der Knopf im Pausemenü
+    if (input.wasKeyPressed(VK_F1 + 8)) toggleNpcs(); // F9: debug, like the button in the pause menu
     if (input.wasKeyPressed(VK_F1 + 1) && !character_.isOpen()) toggleDebugPanel(); // F2
     if (input.wasKeyPressed(VK_F1 + 2)) toggleCameraInfo(); // F3
     if (input.wasKeyPressed(VK_F1 + 3)) toggleFlying(); // F4
-    // --time/--moon online: wie die Schieberegler im Debug-Menü beim Server einstellen (einmal, sobald verbunden)
+    // --time/--moon online: set them at the server like the sliders in the debug menu (once, as soon as connected)
     if (clockPending_ && mode_ == Mode::Online && inventory_.hasServerState()) {
         clockPending_ = false;
         const WorldClock wanted = clockAtHours(options_.timeHours >= 0 ? options_.timeHours : clock_.hours(),
@@ -1371,18 +1371,18 @@ void Game::updatePlaying(float dt, double now) {
         if (npcsPaused_ != (npcsPending_ == 1)) toggleNpcs();
         npcsPending_ = -1;
     }
-    player_.setFrozen(ownDead() || (sideView() && choosing_)); // Figurenwahl: still stehen
+    player_.setFrozen(ownDead() || (sideView() && choosing_)); // figure choice: stand still
     character_.update(dt);
     if (options_.bot) updateBotInventory();
     updateChopping(dt);
     updateBillets();
-    if (mode_ == Mode::Local) forest_.update(now); // Nachwachsen
+    if (mode_ == Mode::Local) forest_.update(now); // regrowth
     if (forest_.revision() != forestShown_) {
         treeFx_.sync(forest_);
         forestShown_ = forest_.revision();
     }
-    // Gefällte Stämme: lokal rechnet das Spiel die Physik (feste 60-Hz-Schritte wie der Server), online gleiten sie
-    // zur Lage, die der Server schickt (LogsMsg)
+    // Felled trunks: locally the game computes the physics (fixed 60 Hz steps like the server), online they glide to
+    // the pose the server sends (LogsMsg)
     if (mode_ == Mode::Local) {
         logPhysicsTime_ = std::min(logPhysicsTime_ + dt, 0.25f);
         if (logPhysicsTime_ >= kTickDt) {
@@ -1392,7 +1392,7 @@ void Game::updatePlaying(float dt, double now) {
                 logPhysicsTime_ -= kTickDt;
                 logPhysics_.step(*world_, forest_, now_, kTickDt, pieceBoxes_, rocks);
             }
-            // Von Stämmen umgestoßene Bäume fallen
+            // Trees knocked over by trunks fall
             std::vector<uint16_t> knocked;
             forest_.takeKnocked(knocked);
             for (uint16_t tree : knocked) {
@@ -1411,10 +1411,10 @@ void Game::updatePlaying(float dt, double now) {
         else audio_.treeCrash(e.position, e.height);
     }
     combatFx_.update(dt);
-    shake_ = std::max(0.0f, shake_ - dt * 1.8f); // nach gut einer halben Sekunde ist es vorbei
-    viewKick_ = std::max(0.0f, viewKick_ - dt * 7.0f); // nach einer Siebtelsekunde
+    shake_ = std::max(0.0f, shake_ - dt * 1.8f); // over after a good half second
+    viewKick_ = std::max(0.0f, viewKick_ - dt * 7.0f); // after a seventh of a second
 
-    // --attack: zum nächsten Gegner drehen, damit Kampftests ohne Maus treffen
+    // --attack: turn to the nearest opponent so combat tests hit without a mouse
     if (options_.autoAttack) {
         float best = 1e9f;
         for (const RemotePlayers::Shown& p : remotes_.shown()) {
@@ -1431,23 +1431,23 @@ void Game::updatePlaying(float dt, double now) {
         }
     }
 
-    // Hindernisse: lebende andere Figuren (so, wie man sie sieht) und liegende Stämme
+    // Obstacles: living other figures (as you see them) and lying trunks
     {
         std::vector<Vec3> others;
         for (const RemotePlayers::Shown& p : remotes_.shown())
             if (p.health > 0) others.push_back(p.feet);
-        for (const DefenseView::Shown& m : defense_.shown()) // Waldwesen (wie auf dem Server, siehe obstaclesFor)
+        for (const DefenseView::Shown& m : defense_.shown()) // forest creatures (as on the server, see obstaclesFor)
             if (m.alive()) others.push_back(m.feet);
         std::vector<LogCollider> logs;
         forest_.logs(*world_, now_, logs);
         appendRockColliders(resources_, resourceField_, now_, logs);
-        // Betten wie auf dem Server (bedsChanged): Richtung kommt schon gerundet über das Netz
+        // Beds as on the server (bedsChanged): the direction already comes rounded over the network
         std::vector<TurnedBox> beds;
         for (const BedView& bed : defense_.beds()) appendBedColliders(*world_, bed, beds);
         player_.setObstacles(std::move(others), std::move(logs), pieceBoxes_, std::move(beds), forest_.felledFlags());
         player_.setSide(sideView() ? &playRules_.side : nullptr);
         if (sideView()) updateCharacterChoice();
-        // Seitenansicht: der Nexus (das Ziel) steht auf den Blöcken an seinem Platz
+        // Side view: the nexus (the goal) stands on the blocks at its spot
         if (sideView() && defense_.active())
             defense_.setNexusHeight(standHeight(pieceBoxes_, world_->terrain(), defense_.state().nexusX,
                                                 playRules_.side.laneZ,
@@ -1455,15 +1455,15 @@ void Game::updatePlaying(float dt, double now) {
         else defense_.setNexusHeight(std::nullopt);
     }
 
-    // Auch pausiert weitersimulieren (ohne Eingaben): online läuft die Welt ja weiter
+    // Keep simulating while paused too (without input): online the world keeps running after all
     int steps = player_.update(input, *world_, dt);
     if (mode_ == Mode::Online && steps > 0) net_.sendInput(player_.pendingCommands(), inventory_.pendingActions(), now);
-    if (mode_ == Mode::Local) updateLocalWorld(dt); // NPC und Kampf (online macht das der Server)
+    if (mode_ == Mode::Local) updateLocalWorld(dt); // NPC and combat (online the server does that)
     remotes_.update(dt);
     if (defense_.active()) updateDefense(dt);
 
-    // Ton: Schritte (eigene und andere), Hiebe der anderen
-    // Schwimmend keine Schritte (onGround bleibt im Wasser wahr: Animation wie beim Gehen)
+    // Sound: footsteps (own and others), blows of the others
+    // No footsteps while swimming (onGround stays true in the water: animation as when walking)
     PlayerState heard = player_.state();
     if (world_ && isSwimming(heard, *world_, player_.race())) heard.onGround = false;
     audio_.trackOwn(heard, !ownDead(), dt);
@@ -1472,7 +1472,7 @@ void Game::updatePlaying(float dt, double now) {
         if (const RemotePlayers::Shown* p = remotes_.find(swing.id))
             audio_.swing(p->feet + Vec3{0, 1.3f, 0}, false, swing.seconds);
 
-    // Pausemenü beginnt jedes Mal mit "Weiterspielen"
+    // The pause menu starts with "Weiterspielen" every time
     if (openDebugPanel_ && !window_.input().isMouseCaptured()) { // --page debug
         openDebugPanel_ = false;
         debugPanel_ = true;
@@ -1486,19 +1486,19 @@ void Game::updatePlaying(float dt, double now) {
 }
 
 // ---------------------------------------------------------------------------
-// Bäumefällen
+// Felling trees
 // ---------------------------------------------------------------------------
 void Game::updateChopping(float dt) {
     const Input& input = window_.input();
-    // schwebend: nur zuschauen; Seitenansicht: man springt auf Gegner, es gibt keinen Hieb
+    // flying: only watch; side view: you jump on enemies, there is no blow
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !flying() && !sideView();
-    if (input.wasMouseClicked() && inGame && !buildMode_) chopHeld_ = true; // Klick, der die Maus erst einfängt, zählt nicht
+    if (input.wasMouseClicked() && inGame && !buildMode_) chopHeld_ = true; // the click that captures the mouse first does not count
     if (!input.isMouseDown() || !inGame) chopHeld_ = false;
 
     if (hitStop_ > 0) {
-        hitStop_ -= dt; // Hitstop: der Hieb steht kurz still (Ende verschiebt sich mit)
+        hitStop_ -= dt; // hitstop: the blow stands still briefly (the end shifts along)
     } else if (swing_ >= 0) {
-        // Der Hieb läuft im Tempo der Ausrüstung: Treffer und Ende verschieben sich mit
+        // The blow runs at the speed of the equipment: hit and end shift along
         const float before = swing_, impact = kChopImpact * swingDuration_ / kChopInterval;
         swing_ += dt;
         if (before < impact && swing_ >= impact) onChopImpact();
@@ -1527,8 +1527,8 @@ int Game::findEnemy() const {
 }
 
 void Game::onBuildings(const BuildingsMsg& msg) {
-    if (msg.revision == piecesRevision_) return; // schon übernommen (der Server wiederholt alle 2 s)
-    if (msg.revision != incomingRevision_) {     // neuer Stand: Teile sammeln
+    if (msg.revision == piecesRevision_) return; // already taken over (the server repeats every 2 s)
+    if (msg.revision != incomingRevision_) {     // new state: collect parts
         incomingRevision_ = msg.revision;
         incomingParts_ = 0;
         piecesIncoming_.clear();
@@ -1537,8 +1537,8 @@ void Game::onBuildings(const BuildingsMsg& msg) {
     incomingParts_ |= 1u << msg.part;
     piecesIncoming_.insert(piecesIncoming_.end(), msg.pieces.begin(), msg.pieces.end());
     if (incomingParts_ != (msg.parts >= 32 ? 0xFFFFFFFFu : (1u << msg.parts) - 1u)) return;
-    // Nur neu hochladen (wartet auf die GPU), wenn sich Teile oder ihre sichtbare Abnutzung (vier Stufen) geändert
-    // haben – im Kampf ändert jeder Hieb die Haltbarkeit
+    // Only upload anew (waits for the GPU) if pieces or their visible wear (four levels) changed – during a fight every
+    // blow changes the durability
     auto look = [](const Piece& p) {
         const int max = pieceDef(p.kind).maxHealth;
         return std::tuple(p.id, p.kind, p.i, p.j, p.dir, max > 0 ? p.health * 4 / (max + 1) : 0);
@@ -1554,7 +1554,7 @@ void Game::onBuildings(const BuildingsMsg& msg) {
         BoxCollider box{};
         if (pieceBox(p, world_->terrain(), box)) pieceBoxes_.push_back(box);
     }
-    pieceBoxes_.insert(pieceBoxes_.end(), sceneBlocks_.begin(), sceneBlocks_.end()); // wie auf dem Server
+    pieceBoxes_.insert(pieceBoxes_.end(), sceneBlocks_.begin(), sceneBlocks_.end()); // as on the server
     uploadBuildingMesh();
 }
 
@@ -1577,7 +1577,7 @@ std::string Game::buildProblem(const Piece& piece) const {
     return problem;
 }
 
-// G: Baumodus an/aus; darin Tab: nächstes Teil, R: drehen, Linksklick: bauen, Rechtsklick: abreißen
+// G: build mode on/off; in it Tab: next piece, R: rotate, left click: build, right click: tear down
 void Game::updateBuilding() {
     const Input& input = window_.input();
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView();
@@ -1611,7 +1611,7 @@ int Game::findMonster() const {
     std::vector<Vec3> positions;
     std::vector<uint16_t> ids;
     for (const DefenseView::Shown& m : defense_.shown()) {
-        if (!m.alive() || attackBlocked(pieceBoxes_, player_.state().feet, m.feet)) continue; // nicht durch Wände
+        if (!m.alive() || attackBlocked(pieceBoxes_, player_.state().feet, m.feet)) continue; // not through walls
         positions.push_back(m.feet);
         ids.push_back(m.id);
     }
@@ -1619,14 +1619,14 @@ int Game::findMonster() const {
     return i < 0 ? -1 : ids[(size_t)i];
 }
 
-// Verteidigung: V stimmt "bereit" (bzw. nimmt es zurück), Gegner-Ereignisse werden zu Ton und Effekten
+// Defense: V votes "ready" (or takes it back), enemy events become sound and effects
 void Game::updateDefense(float dt) {
     defense_.update(dt, remotes_.serverSeconds());
     const DefensePhase phase = defense_.state().phase;
     const bool voting = phase == DefensePhase::Setup || phase == DefensePhase::Prepare;
-    if (!defenseOptionsSent_ && inventory_.hasServerState()) { // --ready, --debug-defense (Tests)
+    if (!defenseOptionsSent_ && inventory_.hasServerState()) { // --ready, --debug-defense (tests)
         defenseOptionsSent_ = true;
-        if (options_.ready && voting) { // Bett gleich hier (ein Stück weiter, falls der Platz nicht passt), dann bereit
+        if (options_.ready && voting) { // bed right here (a bit farther if the spot does not fit), then ready
             const PlayerState& s = player_.state();
             for (float a = 0; a < 6.3f && !defense_.bedOf(ownId()); a += 0.7f) {
                 const float x = s.feet.x + std::sin(a) * kBedDistance, z = s.feet.z - std::cos(a) * kBedDistance;
@@ -1646,14 +1646,14 @@ void Game::updateDefense(float dt) {
     const bool over = phase == DefensePhase::Won || phase == DefensePhase::Lost;
     updateBuilding();
     if (options_.build >= 0 && options_.build < kPieceKinds && inventory_.hasServerState() && piecesRevision_ > 0 &&
-        countItem(inventory_.view(), kItemWood) >= 6) { // --build (Tests): sobald Rohstoffe da sind
+        countItem(inventory_.view(), kItemWood) >= 6) { // --build (tests): as soon as resources are there
         const Piece piece = pieceAt((PieceKind)options_.build, player_.state().feet, player_.camera().yaw, 0);
         const std::string problem = buildProblem(piece);
-        if (!problem.empty()) logInfo("Bauen nicht möglich: {}", problem);
+        if (!problem.empty()) logInfo("Building not possible: {}", problem);
         else inventory_.build((uint8_t)piece.kind, piece.i, piece.j, piece.dir);
         options_.build = -1;
     }
-    // --gather / --craft (Tests): alles in Reichweite aufheben bzw. ein Rezept herstellen, sobald es geht
+    // --gather / --craft (tests): pick up everything within reach or craft a recipe as soon as possible
     if (options_.gather && time_ - lastAutoGather_ > 0.3f) {
         const Vec3 feet = player_.state().feet;
         for (size_t i = 0; i < resources_.size(); ++i) {
@@ -1667,14 +1667,14 @@ void Game::updateDefense(float dt) {
     if (options_.craft >= 0 && (size_t)options_.craft < recipes().size() &&
         canCraft(inventory_.view(), recipes()[(size_t)options_.craft]) && inventory_.craftRecipe((uint8_t)options_.craft))
         options_.craft = -1;
-    // E: Holzscheit (updateBillets), sonst Ast oder Stein vor einem aufheben – sonst, am eigenen Bett, sich
-    // hineinlegen (der Server prüft genauso)
+    // E: billet (updateBillets), otherwise pick up a branch or stone in front of you – otherwise, at the own bed, lie
+    // down in it (the server checks the same way)
     if (inGame && !over && !billetTaken_ && input.wasKeyPressed('E')) {
         const int node = findResource(resources_, resourceField_, player_.state().feet, player_.camera().yaw, true, now_);
         if (node >= 0) inventory_.gather((uint16_t)node, false);
         else if (nearOwnBed()) inventory_.lieDown();
     }
-    if (options_.rest && nearOwnBed() && inventory_.lieDown()) options_.rest = false; // --rest (Tests)
+    if (options_.rest && nearOwnBed() && inventory_.lieDown()) options_.rest = false; // --rest (tests)
     if (voting && inGame && input.wasKeyPressed('V')) {
         if (!ready_ && !hasBed) notify("Stell zuerst dein Bett auf (B) – dort beginnst du jede Runde.", UiColor::kError);
         else if (inventory_.vote(!ready_)) {
@@ -1682,7 +1682,7 @@ void Game::updateDefense(float dt) {
             notify(ready_ ? "Du bist bereit für die nächste Runde." : "Du bist nicht mehr bereit.", UiColor::kTextDim);
         }
     }
-    // B: Bett 2 m vor der Figur aufstellen bzw. dorthin versetzen (der Server prüft den Platz genauso)
+    // B: set up the bed 2 m in front of the figure or move it there (the server checks the spot the same way)
     const PlayerState& self = player_.state();
     const float yaw = player_.camera().yaw;
     if (inGame && !over && input.wasKeyPressed('B')) {
@@ -1692,7 +1692,7 @@ void Game::updateDefense(float dt) {
         if (!problem.empty()) notify(std::format("Hier kann kein Bett stehen: {}.", problem), UiColor::kError);
         else if (inventory_.placeBed(x, z, yaw)) notify(hasBed ? "Bett versetzt." : "Bett aufgestellt.", UiColor::kOk);
     }
-    // N (zweimal): Nexus 3 m vor die Figur versetzen – nur vor der ersten Runde und nur einmal
+    // N (twice): move the nexus 3 m in front of the figure – only before the first round and only once
     if (inGame && defense_.state().nexusMovable && input.wasKeyPressed('N')) {
         const float x = self.feet.x + std::sin(yaw) * 3.0f, z = self.feet.z - std::cos(yaw) * 3.0f;
         const std::string problem = nexusSpotProblem(*world_, x, z, defense_.beds());
@@ -1711,11 +1711,11 @@ void Game::updateDefense(float dt) {
         switch (e.kind) {
         case DefenseView::Event::Kind::Hurt:
         case DefenseView::Event::Kind::Died: {
-            // Eigener Treffer, wenn der Hieb gerade auf dieses Wesen ging (sonst ein Mitspieler)
+            // Own hit if the blow was just going at this creature (otherwise a teammate)
             const bool mine = swingVictim_ == 1000 + (int)e.id;
             const bool died = e.kind == DefenseView::Event::Kind::Died;
             if (predictedVictim_ == 1000 + (int)e.id && time_ - predictedAt_ < 1.0f) {
-                combatFx_.number(e.at, e.damage, died); // Blut, Ton und Aufleuchten kamen schon beim Auftreffen
+                combatFx_.number(e.at, e.damage, died); // blood, sound and flash already came at the impact
                 predictedVictim_ = -1;
             } else {
                 const Vec3 from = player_.state().feet;
@@ -1727,14 +1727,14 @@ void Game::updateDefense(float dt) {
             break;
         }
         case DefenseView::Event::Kind::Swing:
-            audio_.swing(at, false, 0.6f, kMonsterStrikeAt - 0.22f); // pfeift beim Zuschlagen, nicht beim Ausholen
+            audio_.swing(at, false, 0.6f, kMonsterStrikeAt - 0.22f); // whistles when striking, not when winding up
             break;
         }
     }
     (void)dt;
 }
 
-// Entwickleroption --equip: wie Rechtsklick, also anlegen bzw. ablegen; online als gewöhnliche Aktion an den Server
+// Developer option --equip: like right-click, i.e. equip or unequip; online as a normal action to the server
 void Game::applyEquipOption() {
     equipApplied_ = true;
     for (int id : options_.equip) {
@@ -1751,7 +1751,7 @@ void Game::useHotbar(int index) {
     const int slot = kFirstBagSlot + index;
     const ItemDef* item = findItem(inv.slots[(size_t)slot]);
     if (!item) return;
-    const int target = quickMoveTarget(inv, slot); // passender Ausrüstungsplatz, liegt dort etwas: tauschen
+    const int target = quickMoveTarget(inv, slot); // fitting equipment slot, if something lies there: swap
     if (target < 0) {
         notify(std::format("{} lässt sich nicht anlegen.", item->name), UiColor::kTextDim);
         return;
@@ -1774,7 +1774,7 @@ bool Game::nearOwnBed() const {
 }
 
 std::string Game::playerName(uint8_t id) const {
-    if (id == kMonsterAttacker) return "einem Gegner"; // welche Art, steht nicht im Netz
+    if (id == kMonsterAttacker) return "einem Gegner"; // which kind, not in the network
     for (const PlayerInfo& p : remotes_.roster())
         if (p.id == id) return p.name;
     return std::format("Spieler {}", id + 1);
@@ -1788,9 +1788,9 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
         lastHealth_[p.id] = p.health;
         const bool me = p.id == ownId();
 
-        // Treffer-Feedback (reine Optik, bei allen Clients gleich, weil alle dasselbe Leben sehen)
+        // Hit feedback (visuals only, the same on all clients because everyone sees the same health)
         if (damage > 0 && !me && predictedVictim_ == (int)p.id && time_ - predictedAt_ < 1.0f) {
-            // eigener, schon beim Auftreffen gezeigter Treffer: nur noch die Zahl (und ggf. der Tod)
+            // own hit already shown at impact: only the number (and possibly the death)
             predictedVictim_ = -1;
             const RemotePlayers::Shown* victim = remotes_.find(p.id);
             combatFx_.number(victim ? victim->feet : p.state.feet, damage, p.health == 0);
@@ -1803,11 +1803,11 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
             if (died) audio_.death(victimAt, me);
             if (me) {
                 ownAnimation_.startHurt();
-                if (screenShake_) // je mehr Schaden im Verhältnis zum Leben, desto stärker
+                if (screenShake_) // the more damage relative to the health, the stronger
                     shake_ = std::min(1.0f, shake_ + 0.35f + 1.2f * (float)damage / (float)std::max(1, ownMaxHealth()));
             } else {
                 const RemotePlayers::Shown* victim = remotes_.find(p.id);
-                const Vec3 at = victim ? victim->feet : p.state.feet; // dort, wo man ihn gerade sieht
+                const Vec3 at = victim ? victim->feet : p.state.feet; // where you see them right now
                 const RemotePlayers::Shown* attacker = remotes_.find(p.attacker);
                 const Vec3 from = mine ? player_.state().feet : attacker ? attacker->feet : at;
                 combatFx_.hit(at, Vec3{at.x - from.x, 0, at.z - from.z}, damage, p.health == 0, mine);
@@ -1818,8 +1818,8 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
 
         if (died) {
             const std::string killer = p.attacker == kNoAttacker ? std::string("?") : playerName(p.attacker);
-            if (p.attacker == kMonsterAttacker) logInfo("Kampf: {} wurde von einem Gegner besiegt", playerName(p.id));
-            else logInfo("Kampf: {} hat {} besiegt", killer, playerName(p.id));
+            if (p.attacker == kMonsterAttacker) logInfo("Combat: {} was defeated by an enemy", playerName(p.id));
+            else logInfo("Combat: {} defeated {}", killer, playerName(p.id));
             if (me)
                 notify(std::format("Du wurdest von {} besiegt.", killer), UiColor::kError);
             else if (p.attacker == ownId())
@@ -1836,7 +1836,8 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
             hurtAt_ = time_;
             swing_ = -1;
         }
-        // Wiederbelebt (vorher tot; die Verteidigung setzt Lebende zu Rundenbeginn auch ans Bett – ohne Meldung)
+        // Revived (dead before; the defense also puts living players at the bed at the start of a round – without a
+        // message)
         if (hasCombatState_ && p.lives != ownLives_ && ownHealth_ <= 0)
             notify(worldSettings_.defense()
                        ? std::string(defense_.bedOf(ownId()) ? "Du bist an deinem Bett wieder zu dir gekommen."
@@ -1849,32 +1850,32 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
 }
 
 // ---------------------------------------------------------------------------
-// Lokales Spiel: NPC und Kampf (dieselben Regeln wie auf dem Server, siehe Server::updateNpc/handleAttack)
+// Local game: NPC and combat (the same rules as on the server, see Server::updateNpc/handleAttack)
 // ---------------------------------------------------------------------------
 PlayerState Game::campStart(Faction faction) const {
     const Vec3 camp = factionCamp(*world_, faction);
-    const float yaw = std::atan2(-camp.x, camp.z); // zur Weltmitte
-    const Vec3 p = camp + Vec3{std::sin(yaw), 0, -std::cos(yaw)} * 3.0f; // 3 m vor dem Banner
+    const float yaw = std::atan2(-camp.x, camp.z); // towards the world center
+    const Vec3 p = camp + Vec3{std::sin(yaw), 0, -std::cos(yaw)} * 3.0f; // 3 m in front of the banner
     return spawnPlayerState(*world_, p.x, p.z, yaw);
 }
 
 void Game::toggleDebugPanel() {
     debugPanel_ = !debugPanel_;
-    window_.setMouseCaptured(!debugPanel_); // offen: Maus für die Schieberegler frei, das Spiel läuft weiter
+    window_.setMouseCaptured(!debugPanel_); // open: mouse free for the sliders, the game keeps running
     ui_.focus(-1);
 }
 
 void Game::toggleCameraInfo() {
     showCamera_ = !showCamera_;
-    // mit der Welt, damit sich die Stelle in jeder Welt nachstellen lässt
-    const std::string command = (worldIsTest_ ? std::string("--testwelt ")
-                                              : "--welt " + worldCode(worldSeed_, worldSettings_) + " ") +
+    // with the world, so the spot can be reproduced in every world
+    const std::string command = (worldIsTest_ ? std::string("--testworld ")
+                                              : "--world-code " + worldCode(worldSeed_, worldSettings_) + " ") +
                                 cameraCommand();
     if (showCamera_) {
         window_.setClipboardText(command);
         notify("Kamera kopiert: " + command, UiColor::kAccent);
     }
-    logInfo("Kamera: {}", command);
+    logInfo("Camera: {}", command);
 }
 
 void Game::setClockTime(float time) {
@@ -1884,7 +1885,7 @@ void Game::setClockTime(float time) {
         return;
     }
     pendingTime_ = clock_.time;
-    clockHoldUntil_ = now_ + 1.0; // bis der Server den neuen Wert schickt, nicht zurückspringen
+    clockHoldUntil_ = now_ + 1.0; // do not jump back until the server sends the new value
 }
 
 void Game::setMoonPhase(float phase) {
@@ -1939,7 +1940,7 @@ void Game::toggleClockStopped() {
 }
 
 void Game::sendClockDebug() {
-    if (mode_ != Mode::Online || now_ - lastClockSend_ < 0.1) return; // beim Ziehen nicht jedes Frame
+    if (mode_ != Mode::Online || now_ - lastClockSend_ < 0.1) return; // not every frame while dragging
     if (pendingTime_ >= 0 && inventory_.debugTime((uint16_t)std::lround(pendingTime_ / clock_.cycleSeconds() * 65535.0f))) {
         pendingTime_ = -1;
         lastClockSend_ = now_;
@@ -1990,9 +1991,9 @@ void Game::sendLocalPlayerList() {
 }
 
 void Game::updateLocalWorld(float dt) {
-    constexpr float kAutosaveSeconds = 60.0f; // wie der Server
+    constexpr float kAutosaveSeconds = 60.0f; // like the server
     if (localStore_ && time_ - localSavedAt_ >= kAutosaveSeconds) saveLocal();
-    localAccumulator_ = std::min(localAccumulator_ + dt, 8 * kTickDt); // nach Hängern nicht ewig nachholen
+    localAccumulator_ = std::min(localAccumulator_ + dt, 8 * kTickDt); // do not catch up forever after hitches
     while (localAccumulator_ >= kTickDt) {
         localAccumulator_ -= kTickDt;
         tickLocalWorld();
@@ -2012,7 +2013,7 @@ void Game::tickLocalWorld() {
     updateLocalLife(me, true);
     updateLocalLife(npc, false);
 
-    // NPC: denken, laufen, zuschlagen
+    // NPC: think, walk, strike
     std::vector<NpcTarget> enemies;
     if (me.life.vulnerable(now_) && canDamage(npc.faction, me.faction))
         enemies.push_back({kLocalSelfId, player_.state().feet});
@@ -2031,7 +2032,7 @@ void Game::tickLocalWorld() {
     simulatePlayer(npc.state, action.command, *world_, npc.race, obstacles);
     if (action.attackTarget == kLocalSelfId) localHit(npc, kLocalNpcId, me, kLocalSelfId);
 
-    // Wie online mit 30 Hz: Snapshot an Anzeige und Kampfmeldungen
+    // As online at 30 Hz: snapshot to display and combat messages
     if (localTick_ % kSnapshotInterval != 0) return;
     SnapshotMsg snapshot{.serverTick = localTick_, .clock = localClock_};
     snapshot.players.push_back({.id = kLocalSelfId, .state = player_.state(), .chops = me.chops,
@@ -2048,12 +2049,12 @@ void Game::localHit(LocalFighter& attacker, uint8_t attackerId, LocalFighter& ta
     if (!attacker.life.alive() || !target.life.alive() || !canDamage(attacker.faction, target.faction)) return;
     const Vec3 from = attackerId == kLocalSelfId ? player_.state().feet : attacker.state.feet;
     const Vec3 to = targetId == kLocalSelfId ? player_.state().feet : target.state.feet;
-    // Der Spieler zielt auf die etwas verzögert gezeigte Figur (Interpolation): etwas Spielraum wie online
+    // The player aims at the figure shown somewhat delayed (interpolation): some slack as online
     if (!inAttackRange(from, to, attackerId == kLocalSelfId ? 0.75f : 0.0f) || attacker.swingCredit < 1.0f) return;
     attacker.swingCredit -= 1.0f;
     ++attacker.chops;
     const int damage = damageAfterArmor(attackDamage(attacker.equipment), equipmentStats(target.equipment).armor);
-    if (targetId != kLocalSelfId) target.knock = knockbackFrom(from, to); // nur der NPC (siehe Combat.h)
+    if (targetId != kLocalSelfId) target.knock = knockbackFrom(from, to); // only the NPC (see Combat.h)
     applyHit(target.life, damage, attackerId, now_);
 }
 
@@ -2073,7 +2074,7 @@ void Game::toggleNpcs() {
     if (mode_ == Mode::Local) {
         npcsPaused_ = pause;
         sendLocalPlayerList();
-    } else if (!inventory_.debugNpcs(pause)) { // online gilt der Schalter, sobald der Server ihn bestätigt
+    } else if (!inventory_.debugNpcs(pause)) { // online the switch applies as soon as the server confirms it
         return;
     }
     notify(pause ? "Debug: NPC angehalten" : "Debug: NPC läuft weiter", UiColor::kAccent);
@@ -2081,7 +2082,7 @@ void Game::toggleNpcs() {
 
 void Game::buildCamps() {
     camps_.clear();
-    if (scene_) return; // Szenen haben nur, was im Editor gesetzt ist
+    if (scene_) return; // scenes only have what is placed in the editor
     for (int i = 0; i < kFactionCount; ++i) {
         const Faction faction = factionFromIndex(i);
         const Vec3 camp = factionCamp(*world_, faction);
@@ -2098,27 +2099,27 @@ void Game::startSwing() {
     audio_.swing(player_.state().feet, true, swingDuration_);
 }
 
-// Im Moment, in dem die Axt im Bild auftrifft: was jetzt in Reichweite vor einem steht, wird getroffen (wer während des
-// Ausholens noch einen Schritt herangeht, trifft also). Gegner gehen vor Bäumen; die Aktion geht jetzt an den Server
+// At the moment the axe hits in the picture: whatever stands within reach in front of you now is hit (whoever steps
+// closer while winding up thus hits). Opponents come before trees; the action now goes to the server
 void Game::chooseSwingTarget() {
     if (const int enemy = findEnemy(); enemy >= 0) {
         if (mode_ == Mode::Local) localHit(localSelf_, kLocalSelfId, localNpc_, (uint8_t)enemy);
         if (mode_ == Mode::Local || inventory_.attack((uint8_t)enemy)) swingVictim_ = enemy;
         return;
     }
-    if (const int monster = findMonster(); monster >= 0) { // Verteidigung: Waldwesen
+    if (const int monster = findMonster(); monster >= 0) { // defense: forest creatures
         if (inventory_.hitMonster((uint16_t)monster)) swingVictim_ = 1000 + monster;
         return;
     }
-    if (minePower(inventory_.view().slots[kSlotTool]) > 0) { // Spitzhacke: Felsen und Erz
+    if (minePower(inventory_.view().slots[kSlotTool]) > 0) { // pickaxe: rocks and ore
         const int node = findResource(resources_, resourceField_, player_.state().feet, player_.camera().yaw, false, now_);
         if (node >= 0 && inventory_.gather((uint16_t)node, true)) swingResource_ = node;
         return;
     }
-    if (!canChop(inventory_.view().slots[kSlotTool])) return; // Streitaxt oder Faust: nur in die Luft
+    if (!canChop(inventory_.view().slots[kSlotTool])) return; // battle axe or fist: only into the air
     const PlayerState& s = player_.state();
     swingTarget_ = forest_.findTarget(*world_, s.feet, player_.camera().yaw);
-    if (swingTarget_ < 0) { // kein stehender Baum: vielleicht ein liegender Stamm zum Zerhacken
+    if (swingTarget_ < 0) { // no standing tree: maybe a lying trunk to chop up
         const int log = forest_.findLog(*world_, s.feet, player_.camera().yaw, now_);
         if (log >= 0 && (mode_ != Mode::Online || inventory_.chop(log))) swingLog_ = log;
         return;
@@ -2132,9 +2133,9 @@ void Game::chooseSwingTarget() {
     lastChopAt_ = now_;
 }
 
-// Wo man die Axt im Bild auftreffen sieht, in der Entfernung des Ziels (m, waagrecht bis zu seiner Oberfläche): die
-// Klinge liegt in der Trefferpose (kViewStruck in PlayerModel.cpp) am Fadenkreuz, im Kamerasystem etwa in Richtung
-// (0,02; -0,02; 1 vorwärts). Blitz und Funken dort – sonst sitzen sie neben der Axt
+// Where you see the axe hit in the picture, at the distance of the target (m, horizontally up to its surface): in the
+// hit pose (kViewStruck in PlayerModel.cpp) the blade lies at the crosshair, in the camera system roughly in the
+// direction (0.02; -0.02; 1 forwards). Flash and sparks there – otherwise they sit beside the axe
 Vec3 Game::axeImpactPoint(float depth) const {
     const Camera c = viewCamera();
     const Vec3 forward = forwardFromYawPitch(c.yaw, c.pitch);
@@ -2143,7 +2144,7 @@ Vec3 Game::axeImpactPoint(float depth) const {
     return c.position + (forward + right * 0.02f - up * 0.02f) * std::clamp(depth, 0.7f, 2.5f);
 }
 
-// Die Axt trifft etwas: kurz anhalten und die Kamera rucken lassen – gegen Figuren stärker als gegen Holz und Stein
+// The axe hits something: stop briefly and jolt the camera – stronger against figures than against wood and stone
 void Game::connectSwing(float stopSeconds, float kick) {
     swingConnected_ = true;
     hitStop_ = stopSeconds;
@@ -2153,9 +2154,9 @@ void Game::connectSwing(float stopSeconds, float kick) {
 void Game::onChopImpact() {
     chooseSwingTarget();
     if (swingVictim_ >= 0) {
-        // Treffer: Optik jetzt, im Moment des Auftreffens – die Antwort des Servers kommt erst nach Ping und
-        // Interpolation und bringt nur noch die Schadenszahl
-        hitAt_ = time_; // Trefferzeichen am Fadenkreuz
+        // Hit: visuals now, at the moment of impact – the server's answer only comes after ping and interpolation and
+        // only brings the damage number
+        hitAt_ = time_; // hit marker at the crosshair
         connectSwing(0.07f, 1.0f);
         Vec3 at;
         bool known = false;
@@ -2173,16 +2174,16 @@ void Game::onChopImpact() {
         if (known) {
             const Vec3 from = player_.state().feet;
             const Vec3 dir{at.x - from.x, 0, at.z - from.z};
-            // Waldwesen sind aus Holz und Moos: Splitter statt Blut. Zahl später (vom Server)
+            // Forest creatures are made of wood and moss: splinters instead of blood. Number later (from the server)
             const auto material = swingVictim_ >= 1000 ? CombatEffects::Material::Wood : CombatEffects::Material::Blood;
             combatFx_.hit(at, dir, 6, false, false, material);
-            combatFx_.impact(axeImpactPoint(length(dir) - 0.4f), dir, material, 0); // Blitz und Funken
+            combatFx_.impact(axeImpactPoint(length(dir) - 0.4f), dir, material, 0); // flash and sparks
             audio_.hit(at + Vec3{0, 1.2f, 0}, false);
             predictedVictim_ = swingVictim_;
             predictedAt_ = time_;
         }
     }
-    if (swingResource_ >= 0 && (size_t)swingResource_ < resources_.size()) { // Spitzhacke trifft Stein
+    if (swingResource_ >= 0 && (size_t)swingResource_ < resources_.size()) { // pickaxe hits stone
         hitAt_ = time_;
         connectSwing(0.05f, 0.6f);
         {
@@ -2193,7 +2194,7 @@ void Game::onChopImpact() {
         audio_.chopWood(resources_[(size_t)swingResource_].pos + Vec3{0, 0.6f, 0});
         swingResource_ = -1;
     }
-    if (swingLog_ >= 0) { // liegender Stamm: Späne an der getroffenen Stelle, nach kLogChops Hieben zerhackt
+    if (swingLog_ >= 0) { // lying trunk: chips at the hit spot, chopped up after kLogChops blows
         const int tree = std::exchange(swingLog_, -1);
         LogCollider log;
         if (!forest_.logCapsule(*world_, tree, now_, log)) return;
@@ -2207,16 +2208,16 @@ void Game::onChopImpact() {
         treeFx_.hitLog(at, yaw);
         combatFx_.impact(at, Vec3{std::sin(yaw), 0, -std::cos(yaw)}, CombatEffects::Material::Wood, 5);
         audio_.chopWood(at);
-        if (mode_ == Mode::Online || !forest_.chopLog(*world_, tree, now_)) return; // online: der Server
+        if (mode_ == Mode::Online || !forest_.chopLog(*world_, tree, now_)) return; // online: the server
         notify("Stamm zerhackt – E: Holzscheite aufheben", UiColor::kOk);
         return;
     }
-    if (swingTarget_ < 0) return; // ins Leere
+    if (swingTarget_ < 0) return; // into empty air
     const int tree = swingTarget_;
     const Tree& t = world_->trees()[(size_t)tree];
     connectSwing(0.05f, 0.6f);
     const Vec3 feet = player_.state().feet;
-    const float yaw = std::atan2(t.x - feet.x, -(t.z - feet.z)); // vom Spieler zum Baum
+    const float yaw = std::atan2(t.x - feet.x, -(t.z - feet.z)); // from the player to the tree
     treeFx_.hit(tree, yaw);
     {
         const Vec3 dir{std::sin(yaw), 0, -std::cos(yaw)};
@@ -2224,7 +2225,7 @@ void Game::onChopImpact() {
         combatFx_.impact(axeImpactPoint(depth), dir, CombatEffects::Material::Wood, 5);
     }
     audio_.chopWood(Vec3{t.x, t.y + 1.2f, t.z});
-    if (mode_ == Mode::Online || !forest_.chop(*world_, tree, now_, yaw, player_.race())) return; // online: der Server
+    if (mode_ == Mode::Online || !forest_.chop(*world_, tree, now_, yaw, player_.race())) return; // online: the server
 
     float fallYaw = 0, landing = 0;
     double since = 0;
@@ -2234,7 +2235,7 @@ void Game::onChopImpact() {
     woodNotice(t, inventory_.grant(kItemWood, wood), wood);
 }
 
-// E: Holzscheit vor einem aufheben (beide Spielarten); --gather hebt alle in Reichweite auf
+// E: pick up a billet in front of you (both play styles); --gather picks up all within reach
 void Game::updateBillets() {
     billetTaken_ = false;
     const Input& input = window_.input();
@@ -2249,7 +2250,7 @@ void Game::updateBillets() {
     } else {
         inventory_.grant(kItemWood, kWoodPerBillet);
     }
-    forest_.takeBillet(tree, index); // sofort weg (online bestätigt der Server)
+    forest_.takeBillet(tree, index); // gone right away (online the server confirms)
     billetTaken_ = true;
     lastAutoGather_ = time_;
     audio_.chopWood(forest_.billetSpotOf(*world_, tree, index).pos, 0.0f);
@@ -2288,14 +2289,14 @@ void Game::onLogs(const LogsMsg& msg) {
 }
 
 void Game::onForest(const ForestMsg& msg) {
-    if (msg.treeCount != forest_.size()) return; // andere Welt (sollte nicht vorkommen)
-    // Neu gefällte Bäume (die hier noch stehen) merken, dann den Serverstand übernehmen – erst danach sind
-    // Fallrichtung, Landewinkel und Alter bekannt (auch für Stämme, die schon vor dem Beitritt fielen)
+    if (msg.treeCount != forest_.size()) return; // another world (should not happen)
+    // Remember newly felled trees (that still stand here), then take over the server state – only afterwards are fall
+    // direction, landing angle and age known (also for trunks that fell before joining)
     std::vector<uint16_t> newFalls;
     for (const Forest::Fall& f : msg.falls)
         if (forest_.standing(f.tree)) newFalls.push_back(f.tree);
-    // Ton: Hiebe der anderen (mehr Hiebpunkte oder neu gefällt). Die Nachricht kommt etwa beim Ausholen –
-    // der Klang folgt, wenn die Axt in ihrer Animation trifft. Eigene Hiebe klingen schon in onChopImpact.
+    // Sound: blows of the others (more chop points or newly felled). The message arrives at about the wind-up – the
+    // sound follows when the axe hits in its animation. Own blows already sound in onChopImpact.
     auto ownChop = [&](int tree) { return tree == lastChopTree_ && now_ - lastChopAt_ < 1.5; };
     auto chopSound = [&](int tree) {
         const Tree& t = world_->trees()[(size_t)tree];
@@ -2311,17 +2312,17 @@ void Game::onForest(const ForestMsg& msg) {
         float fallYaw = 0, landing = 0;
         double since = 0;
         if (!forest_.fallOf(tree, now_, fallYaw, landing, since)) continue;
-        // Den eigenen Baum erst fallen lassen, wenn die Axt trifft
+        // Only let the own tree fall when the axe hits
         float elapsed = (float)since;
         const float impact = kChopImpact * swingDuration_ / kChopInterval;
         if (tree == swingTarget_ && swing_ >= 0 && swing_ < impact) elapsed = std::min(elapsed, swing_ - impact);
         treeFx_.fell(tree, fallYaw, landing, elapsed);
-        if (tree == lastChopTree_ && now_ - lastChopAt_ < 3.0) { // den haben wir gefällt
+        if (tree == lastChopTree_ && now_ - lastChopAt_ < 3.0) { // we felled that one
             ++treesFelled_;
             const Tree& t = world_->trees()[tree];
             Inventory test = inventory_.view();
             const int wood = woodFromTree(t, player_.race()), fits = addItem(test, kItemWood, wood);
-            if (fits < wood) woodNotice(t, fits, wood); // sonst meldet das Inventar "+N Holz"
+            if (fits < wood) woodNotice(t, fits, wood); // otherwise the inventory reports "+N wood"
         }
     }
 }
@@ -2336,7 +2337,7 @@ void Game::closeCharacter() {
     window_.setMouseCaptured(true);
 }
 
-// --bot: regelmäßig etwas an- oder ablegen (testet Vorhersage und Aussehen bei den anderen)
+// --bot: regularly equip or unequip something (tests prediction and the look for the others)
 void Game::updateBotInventory() {
     if (time_ < nextBotMove_) return;
     nextBotMove_ = time_ + 0.7f;
@@ -2357,7 +2358,7 @@ uint8_t Game::ownColorIndex() const {
 }
 
 // ---------------------------------------------------------------------------
-// Einstellungen (letzter Server, Name, Spielerschlüssel, Kantenglättung)
+// Settings (last server, name, player key, antialiasing)
 // ---------------------------------------------------------------------------
 void Game::loadSettings() {
     std::ifstream in(settingsPath());
@@ -2388,7 +2389,7 @@ void Game::loadSettings() {
         else if (line.starts_with("faction=")) faction_ = factionFromKey(line.substr(8)).value_or(Faction::Grove);
         else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
         else if (line.starts_with("minimapturn=")) minimapTurns_ = line.substr(12) != "0";
-        else if (line.starts_with("kichat=")) kiChat_ = line.substr(7) != "0";
+        else if (line.starts_with("aichat=")) aiChat_ = line.substr(7) != "0";
         else if (line.starts_with("volume=")) volume_ = std::clamp(atoi(line.c_str() + 7), 0, 100);
         else if (line.starts_with("monitor=")) monitor_ = line.substr(8);
         else if (line.starts_with("display=")) displayMode_ = (DisplayMode)std::clamp(atoi(line.c_str() + 8), 0, 2);
@@ -2399,7 +2400,7 @@ void Game::loadSettings() {
             uiScalePercent_ = std::clamp(atoi(line.c_str() + 8), kMinUiScale, kMaxUiScale);
     }
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
-    // Einmal erzeugt, bleibt der Schlüssel: Server erkennen den Spieler daran wieder, auch nach Namensänderung
+    // Once generated, the key stays: servers recognize the player by it, even after a name change
     if (!isPlayerKey(playerKey_)) {
         playerKey_ = newPlayerKey();
         saveSettings();
@@ -2407,7 +2408,7 @@ void Game::loadSettings() {
 }
 
 void Game::saveSettings() const {
-    if (options_.maxFrames > 0) return; // Testläufe sollen nichts verstellen
+    if (options_.maxFrames > 0) return; // test runs should not change anything
     std::error_code ec;
     const auto path = settingsPath();
     std::filesystem::create_directories(path.parent_path(), ec);
@@ -2419,7 +2420,8 @@ void Game::saveSettings() const {
         << "\nbloom=" << (bloom_ ? 1 : 0) << "\nssao=" << (ambientOcclusion_ ? 1 : 0)
         << "\ngrading=" << (colorGrading_ ? 1 : 0)
         << "\nrace=" << raceDef(race_).key
-        << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0) << "\nminimapturn=" << (minimapTurns_ ? 1 : 0) << "\nkichat=" << (kiChat_ ? 1 : 0)
+        << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0)
+        << "\nminimapturn=" << (minimapTurns_ ? 1 : 0) << "\naichat=" << (aiChat_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\ndisplay=" << (int)displayMode_ << "\nvsync=" << (vsync_ ? 1 : 0)
         << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\nuiscale=" << uiScalePercent_
         << "\nmonitor=" << monitor_ << "\n";
@@ -2478,21 +2480,21 @@ void Game::toggleFlying() {
 }
 
 void Game::cycleVolume(int step) {
-    volume_ = std::clamp((volume_ / 10 + step) * 10, 0, 100); // Zehnerschritte, an den Enden stehen bleiben
+    volume_ = std::clamp((volume_ / 10 + step) * 10, 0, 100); // steps of ten, stop at the ends
     audio_.setVolume((float)volume_ / 100.0f);
     saveSettings();
 }
 
 void Game::applyShake(Camera& camera) const {
-    // Kameraruck nach einem eigenen Treffer: kurz nach links unten, mit dem Schwung der Axt (Bogenmaß)
+    // Camera jolt after an own hit: briefly to the bottom left, with the momentum of the axe (radians)
     const float kick = viewKick_ * viewKick_;
     camera.pitch -= kick * 0.035f;
     camera.yaw -= kick * 0.018f;
     if (shake_ <= 0) return;
-    // Stärke wächst mit dem Quadrat: kleine Werte kaum spürbar, große deutlich. Mehrere unrunde Frequenzen
-    // statt Zufall, damit es ruhig zittert statt zu springen.
+    // The strength grows with the square: small values barely noticeable, large ones clearly. Several odd frequencies
+    // instead of randomness, so it trembles calmly instead of jumping.
     const float a = shake_ * shake_, t = time_;
-    camera.yaw += a * 0.022f * (std::sin(t * 31.0f) + 0.5f * std::sin(t * 53.7f + 1.3f)); // Bogenmaß
+    camera.yaw += a * 0.022f * (std::sin(t * 31.0f) + 0.5f * std::sin(t * 53.7f + 1.3f)); // radians
     camera.pitch += a * 0.018f * (std::sin(t * 37.3f + 2.1f) + 0.5f * std::sin(t * 61.1f));
     camera.position = camera.position + Vec3{std::sin(t * 43.0f + 0.7f), std::sin(t * 47.0f), 0} * (a * 0.03f); // m
 }
@@ -2527,15 +2529,14 @@ void Game::cycleRenderScale(int step) {
 }
 
 void Game::cycleShading(int step) {
-    simpleShading_ = step < 0; // zwei Stufen: links einfach, rechts voll (an den Enden stehen bleiben)
+    simpleShading_ = step < 0; // two levels: simple on the left, full on the right (stop at the ends)
     renderer_.setSimpleShading(simpleShading_);
     saveSettings();
 }
 
 void Game::chooseIntegratedGpuPreset() {
-    // Gemessen auf einer Radeon 890M (1280 x 720, Tal mittags): Raytracing-Schatten kosten dort ~80 ms je Frame,
-    // Shadow Maps ~11 ms (auf "niedrig" ~5 ms), Spiegelung "hoch" ~8 ms, 4x MSAA ~6 ms. Was auf der Kommandozeile
-    // steht, bleibt.
+    // Measured on a Radeon 890M (1280 x 720, valley at noon): ray-traced shadows cost ~80 ms per frame there, shadow
+    // maps ~11 ms (~5 ms on "low"), reflection "high" ~8 ms, 4x MSAA ~6 ms. What is on the command line stays.
     if (options_.shadows < 0) {
         shadowsLow_ = true;
         renderer_.setLowShadowDetail(true);
@@ -2554,18 +2555,17 @@ void Game::chooseIntegratedGpuPreset() {
         simpleShading_ = true;
         renderer_.setSimpleShading(true);
     }
-    if (options_.renderScale < 0) { // automatisch: auch im Vollbild auf großen Laptop-Displays gleich schnell
+    if (options_.renderScale < 0) { // automatic: equally fast even in fullscreen on large laptop displays
         renderScale_ = Renderer::kAutoRenderScale;
         renderer_.setRenderScale(renderScale_);
     }
-    logInfo("Integrierte GPU, erster Start: sparsame Grafikstufen gewählt (Optionen > Grafik)");
+    logInfo("Integrated GPU, first start: economical graphics levels chosen (Optionen > Grafik)");
     saveSettings();
 }
 
 void Game::chooseMobileGpuPreset() {
-    // Gemessen auf einer Adreno 750 (3120 x 1440): Umgebungsverdeckung ~5 ms, Lichtstrahlen ~2,5 ms je Frame – auf
-    // Handy-GPUs kostet jeder bildfüllende Durchgang das Laden und Speichern des ganzen Bildes. Was auf der
-    // Kommandozeile steht, bleibt.
+    // Measured on an Adreno 750 (3120 x 1440): ambient occlusion ~5 ms, light shafts ~2.5 ms per frame – on phone GPUs
+    // every screen-filling pass costs loading and storing the whole image. What is on the command line stays.
     if (options_.shadows < 0) {
         shadowsLow_ = true;
         renderer_.setLowShadowDetail(true);
@@ -2593,7 +2593,7 @@ void Game::chooseMobileGpuPreset() {
         renderer_.setLightShafts(shafts_);
     }
     mobilePresetSaved_ = true;
-    logInfo("Handy-GPU: schlanke Grafikstufen gewählt (ohne Umgebungsverdeckung und Lichtstrahlen; Optionen > Grafik)");
+    logInfo("Phone GPU: lean graphics levels chosen (without ambient occlusion and light shafts; Optionen > Grafik)");
     saveSettings();
 }
 
@@ -2649,19 +2649,19 @@ void Game::runUiScript(int frame) {
     if (frame < uiNextStepFrame_) return;
     const std::string step = uiSteps_.front();
     uiSteps_.erase(uiSteps_.begin());
-    uiNextStepFrame_ = frame + 6; // das Menü braucht ein, zwei Frames, bis es den Klick zeigt
+    uiNextStepFrame_ = frame + 6; // the menu needs one or two frames until it shows the click
     const size_t space = step.find(' ');
     const std::string verb = step.substr(0, space), arg = space == std::string::npos ? "" : step.substr(space + 1);
-    logInfo("UI-Skript: {}", step);
+    logInfo("UI script: {}", step);
 
-    // Widget nach Beschriftung im zuletzt gezeichneten Frame: genau, sonst der erste, der so beginnt
+    // Widget by label in the frame drawn last: exact, otherwise the first that begins like that
     auto find = [&]() -> const Ui::WidgetInfo* {
         const auto& all = ui_.lastWidgets();
         for (const auto& w : all) if (w.label == arg) return &w;
         for (const auto& w : all) if (w.label.starts_with(arg)) return &w;
         std::string labels;
         for (const auto& w : all) labels += (labels.empty() ? "" : ", ") + w.label;
-        logInfo("UI-Skript: \"{}\" nicht gefunden – da sind: {}", arg, labels);
+        logInfo("UI script: \"{}\" not found – present are: {}", arg, labels);
         return nullptr;
     };
     auto click = [&](float x, float y) {
@@ -2676,13 +2676,13 @@ void Game::runUiScript(int frame) {
         if (const Ui::WidgetInfo* w = find()) {
             const float y = w->y + w->h * 0.5f;
             if (verb == "click") click(w->x + w->w * 0.5f, y);
-            else if (verb == "next") click(w->x + w->w - w->h * 0.45f, y); // Mitte des ">"-Knopfs
+            else if (verb == "next") click(w->x + w->w - w->h * 0.45f, y); // center of the ">" button
             else if (w->backX >= 0) click(w->backX, y);
-            else logInfo("UI-Skript: \"{}\" hat keinen Pfeil zurück", arg);
+            else logInfo("UI script: \"{}\" has no back arrow", arg);
         }
     } else if (verb == "type") {
         for (size_t pos = 0; pos < arg.size();) input.onChar(nextCodepoint(arg, pos));
-    } else if (verb == "clear") { // Strg+Rücktaste leert das Textfeld mit dem Fokus
+    } else if (verb == "clear") { // Ctrl+Backspace empties the text field with focus
         input.onKey(VK_CONTROL, true);
         tap(VK_BACK);
         uiReleaseCtrl_ = true;
@@ -2693,11 +2693,11 @@ void Game::runUiScript(int frame) {
         bool known = false;
         for (const auto& [name, key] : kKeys)
             if (arg == name) tap(key), known = true;
-        if (!known) logInfo("UI-Skript: unbekannte Taste \"{}\"", arg);
+        if (!known) logInfo("UI script: unknown key \"{}\"", arg);
     } else if (verb == "wait") {
         uiNextStepFrame_ = frame + std::max(1, std::atoi(arg.c_str()));
     } else {
-        logInfo("UI-Skript: unbekannter Schritt \"{}\"", step);
+        logInfo("UI script: unknown step \"{}\"", step);
     }
 }
 
@@ -2709,13 +2709,13 @@ void Game::logUiWidgets() const {
 void Game::limitFrameRate(std::chrono::steady_clock::time_point frameStart) {
     using Clock = std::chrono::steady_clock;
     limiterWait_ = 0;
-    if (options_.maxFrames > 0) return; // Testläufe messen ungebremst
-    // Im Hintergrund (ohne Fokus) eigene Grenze: spart Strom und Wärme, solange niemand hinschaut
+    if (options_.maxFrames > 0) return; // test runs measure unthrottled
+    // In the background (without focus) a separate limit: saves power and heat while nobody is watching
     const int fps = !window_.hasFocus() && backgroundFps_ > 0 ? backgroundFps_ : maxFps_;
     if (fps <= 0) return;
     const Clock::time_point deadline = frameStart + std::chrono::nanoseconds(1'000'000'000LL / fps);
     const Clock::time_point start = Clock::now();
-    // Grob schlafen (Schlafen ist auf manchen Systemen nur auf ~1 ms genau), den Rest kurz aktiv warten
+    // Sleep coarsely (sleeping is only accurate to ~1 ms on some systems), wait actively for the rest briefly
     while (deadline - Clock::now() > std::chrono::milliseconds(2)) sleepMilliseconds(1);
     while (Clock::now() < deadline) std::this_thread::yield();
     limiterWait_ = std::chrono::duration<float>(Clock::now() - start).count();
@@ -2752,7 +2752,7 @@ std::vector<int> Game::shadowSteps() const {
 }
 
 int Game::shadowLevel() const {
-    switch (renderer_.shadowMode()) { // was tatsächlich gilt (ohne Raytracing-GPU werden es Shadow Maps)
+    switch (renderer_.shadowMode()) { // what actually applies (without a ray-tracing GPU it becomes shadow maps)
     case ShadowMode::Ray: return kShadowsRay;
     case ShadowMode::Map: return renderer_.lowShadowDetail() ? kShadowMapsLow : kShadowMaps;
     default: return kShadowsOff;

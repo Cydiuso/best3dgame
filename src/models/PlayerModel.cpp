@@ -1,7 +1,7 @@
 #include "models/PlayerModel.h"
 
 #include "models/ModelKit.h"
-#include "world/Forest.h" // Zeitablauf des Axthiebs
+#include "world/Forest.h" // timing of the axe blow
 
 #include <algorithm>
 #include <array>
@@ -9,23 +9,22 @@
 #include <span>
 #include <vector>
 
-// Aufbau einer Figur
+// Structure of a figure
 // -----------------
-// Ein kleines Skelett (Becken -> Brustkorb -> Kopf, Schultern -> Ober-/Unterarm -> Hand,
-// Hüfte -> Ober-/Unterschenkel -> Fuß) wird jedes Frame aus der Animation gestellt. Jedes Körperteil
-// ist ein "Loft": eine Folge elliptischer Querschnitte entlang des Knochens, mit weichen Normalen.
-// Kleidung liegt als etwas größere Hülle darüber (Ärmel, Rock, Stiefelschaft), offene Enden sehen
-// dabei wie echte Ärmel- oder Schaftöffnungen aus.
+// A small skeleton (pelvis -> chest -> head, shoulders -> upper/lower arm -> hand, hip -> thigh/shin -> foot) is posed
+// from the animation every frame. Every body part is a "loft": a sequence of elliptical cross-sections along the bone,
+// with smooth normals. Clothing lies over it as a somewhat larger hull (sleeves, skirt, boot shaft), open ends look
+// like real sleeve or shaft openings.
 //
-// Koordinaten im Körpersystem: x = rechts, y = oben, z = hinten (die Figur schaut nach -z), Meter.
-// Die Augen liegen auf ~1,70 m (Mensch), passend zur Kamerahöhe RaceDef::eyeHeight.
+// Coordinates in the body system: x = right, y = up, z = back (the figure looks along -z), meters.
+// The eyes are at ~1.70 m (human), matching the camera height RaceDef::eyeHeight.
 
 namespace {
 
 using namespace modelkit;
 
 // ---------------------------------------------------------------------------
-// Material (für character.frag im Rotkanal kodiert: rot = Grundfarbe + 2 * Material)
+// Material (encoded in the red channel for character.frag: red = base color + 2 * material)
 // ---------------------------------------------------------------------------
 enum Material { kCloth = 0, kSkin = 1, kMetal = 2, kLeather = 3, kGlossy = 4, kHair = 5 };
 
@@ -43,46 +42,46 @@ Material materialOf(const ItemDef& item) {
     }
 }
 
-// Haut-, Haar- und Augenfarben (sRGB) je Rasse, über PlayerPose::look gewählt
+// Skin, hair and eye colors (sRGB) per race, chosen via PlayerPose::look
 constexpr uint32_t kHumanSkin[] = {0xF2CBA8, 0xE3B08A, 0xC98F66, 0x9E6B47, 0x6F4A32};
 constexpr uint32_t kHumanHair[] = {0x2B1E16, 0x5A3A22, 0x8A5A2B, 0xC9A060, 0x161616, 0x7A3A1E};
 constexpr uint32_t kHumanIris[] = {0x4A3020, 0x3A6EA5, 0x4F7A4A};
-// Elfen: helle, leicht kühle Haut; Platin, Gold, Silber, Kupfer, Schwarzblau; grüne, violette, blaue Augen
+// Elves: light, slightly cool skin; platinum, gold, silver, copper, blue-black; green, violet, blue eyes
 constexpr uint32_t kElfSkin[] = {0xF4DEC8, 0xEBCFB2, 0xDDBB98, 0xC9A27F};
 constexpr uint32_t kElfHair[] = {0xE6DCC0, 0xD4AE58, 0xBCC0C6, 0x8A4426, 0x262838};
 constexpr uint32_t kElfIris[] = {0x3E8A5C, 0x6A5A9E, 0x5A8EC4};
-// Orcs: gedämpftes Oliv- bis Moosgrün (kein Giftgrün), dunkles Haar, Bernstein- bis rotbraune Augen
+// Orcs: muted olive to moss green (no poison green), dark hair, amber to reddish-brown eyes
 constexpr uint32_t kOrcSkin[] = {0x6F8A48, 0x5E7A3F, 0x7E8E52, 0x4F6838, 0x8A9858};
 constexpr uint32_t kOrcHair[] = {0x161616, 0x2A1E16, 0x4A4640};
 constexpr uint32_t kOrcIris[] = {0xC08A28, 0x9A3A22, 0xB2A040};
 constexpr uint32_t kTusk = 0xE6DCC2;
-constexpr uint32_t kOrcLips = 0x4E5232; // dunkler als die Haut, Rosa wirkt auf Grün fremd
-// Mooslinge: Haut wie Rinde (warme, gedeckte Braun- und Graubrauntöne), "Haar" ist die Kapuze aus Moos (tiefes
-// Wald- bis Olivgrün, kein helles Blattgrün), Augen bernstein bis goldgrün
+constexpr uint32_t kOrcLips = 0x4E5232; // darker than the skin, pink looks alien on green
+// Mooslings: skin like bark (warm, muted browns and grayish browns), the "hair" is the hood of moss (deep forest to
+// olive green, no light leaf green), eyes amber to golden green
 constexpr uint32_t kMooslingSkin[] = {0xA27C54, 0x96704A, 0xAC8860, 0x8C6A4A, 0xB08A5E};
 constexpr uint32_t kMooslingMoss[] = {0x4A6230, 0x3E5A2C, 0x58682F, 0x40552E};
 constexpr uint32_t kMooslingIris[] = {0xC88A2A, 0xB8A23A, 0x9A6A24};
-constexpr uint32_t kMooslingTwig = 0x4A3826; // Zweige auf der Kapuze: dunkler als die Haut
+constexpr uint32_t kMooslingTwig = 0x4A3826; // twigs on the hood: darker than the skin
 constexpr uint32_t kMooslingLips = 0x4A3426;
 
-// Aussehen einer Rasse: Farbpaletten und Körperbau
+// Look of a race: color palettes and build
 struct RaceLook {
     std::span<const uint32_t> skin, hair, iris;
-    Vec3  bodyScale; // ganze Figur: x = Breite, y = Höhe, z = Tiefe (Augenhöhe der Kamera: RaceDef::eyeHeight)
-    Vec3  headScale; // nur der Kopf (Orcs: breiter Kiefer)
-    float hunch;     // Oberkörper zusätzlich nach vorne geneigt (Bogenmaß), der Kopf schaut trotzdem geradeaus
-    float legLength = 1; // Faktor auf die Länge von Ober- und Unterschenkel (kurze, stämmige Beine), Füße bleiben
-    float armLength = 1; // dasselbe für Ober- und Unterarm, Hände bleiben
-    float eyeSize = 1;   // Augen größer (kleine Völker: freundlicher, lesbarer Blick auch aus der Ferne)
+    Vec3  bodyScale; // whole figure: x = width, y = height, z = depth (eye height of the camera: RaceDef::eyeHeight)
+    Vec3  headScale; // only the head (orcs: wide jaw)
+    float hunch;     // upper body additionally tilted forwards (radians), the head still looks straight ahead
+    float legLength = 1; // factor on the length of thigh and shin (short, stocky legs), feet stay
+    float armLength = 1; // the same for upper and lower arm, hands stay
+    float eyeSize = 1;   // eyes larger (small peoples: friendlier, readable look even from afar)
 };
 
 const RaceLook& lookOf(Race race) {
     static const RaceLook kHuman{kHumanSkin, kHumanHair, kHumanIris, {1, 1, 1}, {1, 1, 1}, 0.0f};
     static const RaceLook kElf{kElfSkin, kElfHair, kElfIris, {0.92f, 1.04f, 0.92f}, {0.96f, 1.02f, 0.98f}, -0.02f};
     static const RaceLook kOrc{kOrcSkin, kOrcHair, kOrcIris, {1.14f, 1.02f, 1.12f}, {1.1f, 0.98f, 1.04f}, 0.09f};
-    // Mooslinge: klein und gedrungen, kurze Beine und Arme, großer runder Kopf mit großen Augen.
-    // Augen auf ~1,04 m (RaceDef::eyeHeight): Becken (0,11 + 0,82 * 0,62) + 0,635 bis zum Hals, mal 0,7,
-    // dazu Augen 0,135 * 0,7 * 1,5
+    // Mooslings: small and stocky, short legs and arms, large round head with large eyes.
+    // Eyes at ~1.04 m (RaceDef::eyeHeight): pelvis (0.11 + 0.82 * 0.62) + 0.635 to the neck, times 0.7, plus eyes 0.135
+    // * 0.7 * 1.5
     static const RaceLook kMoosling{kMooslingSkin, kMooslingMoss, kMooslingIris, {0.8f, 0.7f, 0.8f},
                                     {1.55f, 1.5f, 1.45f}, 0.04f, 0.62f, 0.78f, 1.35f};
     switch (race) {
@@ -100,7 +99,7 @@ constexpr uint32_t kLips = 0xA85A55;
 constexpr uint32_t kEyeWhite = 0xEEEAE4;
 constexpr uint32_t kBuckle = 0xC9A13A;
 
-// Axt im eigenen System: Griff (rechte Hand) im Ursprung, Stiel entlang +y bis zum Kopf, Schneide nach -z
+// Axe in its own system: grip (right hand) at the origin, handle along +y to the head, edge towards -z
 void addAxe(MeshData& mesh, const Xform& t, const ItemDef& axe) {
     const Vec3 wood = paint(axe.color, kLeather, 0.95f);
     constexpr Ring kHandle[] = {
@@ -108,11 +107,11 @@ void addAxe(MeshData& mesh, const Xform& t, const ItemDef& axe) {
         {0.25f, 0.013f, 0.018f},    {0.52f, 0.014f, 0.019f},  {0.62f, 0.015f, 0.02f},    {0.63f, 0.0f, 0.0f},
     };
     addLoft(mesh, t, kHandle, wood, 10);
-    // Lederwicklung am Griff
+    // leather wrapping at the grip
     constexpr Ring kWrap[] = {{-0.09f, 0.0205f, 0.026f}, {0.03f, 0.018f, 0.023f}};
     addLoft(mesh, t, kWrap, paint(0x4A3020, kLeather), 10);
 
-    // Steinaxt: Kopf aus mattem Stein mit Lederbindung statt Eisen
+    // Stone axe: head of matte stone with leather binding instead of iron
     const bool stone = axe.style == ItemStyle::kStoneAxe;
     const Vec3 iron = stone ? paint(axe.accent, kCloth, 0.9f) : paint(axe.accent, kMetal, 0.75f);
     const Vec3 edge = stone ? paint(0xA8A49C, kCloth) : paint(0xE4E8EC, kMetal);
@@ -120,11 +119,11 @@ void addAxe(MeshData& mesh, const Xform& t, const ItemDef& axe) {
         constexpr Ring kLashing[] = {{0.5f, 0.022f, 0.028f}, {0.67f, 0.022f, 0.028f}};
         addLoft(mesh, t, kLashing, paint(0x5A3E28, kLeather), 8);
     }
-    addBox(mesh, t, {-0.021f, 0.53f, -0.032f}, {0.021f, 0.645f, 0.032f}, iron); // Öhr um den Stiel
-    // Klinge: wird zur Schneide hin dünner und breiter. side = -1: Schneide nach -z, +1: nach +z
-    // (die Streitaxt hat zwei, etwas größere Klingen statt Klinge und Nacken)
+    addBox(mesh, t, {-0.021f, 0.53f, -0.032f}, {0.021f, 0.645f, 0.032f}, iron); // eye around the handle
+    // Blade: gets thinner and wider towards the edge. side = -1: edge towards -z, +1: towards +z (the battle axe has
+    // two somewhat larger blades instead of blade and poll)
     const bool doubleAxe = axe.style == ItemStyle::kDoubleAxe;
-    const float flare = doubleAxe ? 0.035f : 0.0f; // m, so viel höher reicht die Schneide
+    const float flare = doubleAxe ? 0.035f : 0.0f; // m, the edge reaches this much higher
     auto addBlade = [&](float side) {
         const float z0 = 0.032f * side, z1 = 0.135f * side, z2 = 0.15f * side;
         const float lo = 0.48f - flare, hi = 0.69f + flare;
@@ -138,18 +137,18 @@ void addAxe(MeshData& mesh, const Xform& t, const ItemDef& axe) {
     };
     addBlade(-1.0f);
     if (doubleAxe) addBlade(1.0f);
-    else addBox(mesh, t, {-0.017f, 0.545f, 0.032f}, {0.017f, 0.63f, 0.058f}, iron); // Nacken
+    else addBox(mesh, t, {-0.017f, 0.545f, 0.032f}, {0.017f, 0.63f, 0.058f}, iron); // poll
 }
 
-// Fackel im eigenen System: Griff im Ursprung, Stiel entlang +y, oben ein Bund aus pechgetränktem Leinen mit
-// Eisenring. Die Flamme (Teilchen und Licht, game/TorchFire) sitzt bei kTorchFlame
+// Torch in its own system: grip at the origin, handle along +y, at the top a bundle of pitch-soaked linen with an iron
+// ring. The flame (particles and light, game/TorchFire) sits at kTorchFlame
 constexpr Vec3 kTorchFlame{0, 0.6f, 0};
 void addTorch(MeshData& mesh, const Xform& t, const ItemDef& torch) {
     constexpr Ring kHandle[] = {
         {-0.16f, 0.0f, 0.0f}, {-0.155f, 0.015f, 0.015f}, {0.0f, 0.017f, 0.017f}, {0.42f, 0.021f, 0.021f}, {0.43f, 0.0f, 0.0f},
     };
     addLoft(mesh, t, kHandle, paint(torch.color, kLeather, 0.95f), 8);
-    // Bund: wulstig gewickelt (drei Lagen), oben verkohlt
+    // Bundle: wound bulgingly (three layers), charred at the top
     constexpr Ring kWrap[] = {
         {0.40f, 0.024f, 0.024f}, {0.415f, 0.038f, 0.036f}, {0.45f, 0.034f, 0.033f}, {0.475f, 0.041f, 0.039f},
         {0.51f, 0.036f, 0.035f}, {0.535f, 0.039f, 0.038f}, {0.565f, 0.03f, 0.03f},  {0.58f, 0.0f, 0.0f},
@@ -161,8 +160,8 @@ void addTorch(MeshData& mesh, const Xform& t, const ItemDef& torch) {
     addLoft(mesh, t, kBand, paint(0x5A5F66, kMetal), 10);
 }
 
-// Spitzhacke im eigenen System wie die Axt: Stiel entlang +y, oben quer ein gebogener Kopf mit zwei Spitzen (nach -z
-// spitz, nach +z eine breitere Hacke). Stein oder Eisen je nach Gegenstand
+// Pickaxe in its own system like the axe: handle along +y, at the top a curved head across it with two points (pointed
+// towards -z, a wider adze towards +z). Stone or iron depending on the item
 void addPickaxe(MeshData& mesh, const Xform& t, const ItemDef& pick) {
     constexpr Ring kHandle[] = {
         {-0.125f, 0.0f, 0.0f}, {-0.12f, 0.017f, 0.022f}, {-0.095f, 0.019f, 0.025f}, {0.6f, 0.015f, 0.02f},
@@ -173,10 +172,10 @@ void addPickaxe(MeshData& mesh, const Xform& t, const ItemDef& pick) {
     addLoft(mesh, t, kWrap, paint(0x4A3020, kLeather), 10);
     const bool metal = pick.material == ItemMaterial::Metal;
     const Vec3 head = metal ? paint(pick.accent, kMetal, 0.75f) : paint(pick.accent, kCloth, 0.9f);
-    // Kopf in fünf Gliedern entlang z, nach außen dünner und etwas nach unten gebogen
+    // Head in five segments along z, thinner towards the outside and bent down a little
     const float zs[] = {-0.2f, -0.11f, 0.0f, 0.1f, 0.17f};
-    const float hs[] = {0.004f, 0.022f, 0.034f, 0.026f, 0.012f}; // halbe Höhe
-    const float ws[] = {0.003f, 0.016f, 0.022f, 0.02f, 0.03f};   // halbe Breite (Hacke vorn breiter)
+    const float hs[] = {0.004f, 0.022f, 0.034f, 0.026f, 0.012f}; // half height
+    const float ws[] = {0.003f, 0.016f, 0.022f, 0.02f, 0.03f};   // half width (adze wider at the front)
     for (int i = 0; i + 1 < 5; ++i) {
         const float y0 = 0.6f - 0.25f * zs[i] * zs[i], y1 = 0.6f - 0.25f * zs[i + 1] * zs[i + 1];
         const Vec3 c[8] = {{-ws[i], y0 - hs[i], zs[i]},         {ws[i], y0 - hs[i], zs[i]},
@@ -191,7 +190,7 @@ void addPickaxe(MeshData& mesh, const Xform& t, const ItemDef& pick) {
     }
 }
 
-// Werkzeug in der Hand: Axt, Spitzhacke oder Fackel (dann liefert flame die Lage der Flamme)
+// Tool in the hand: axe, pickaxe or torch (then flame returns the position of the flame)
 void addTool(MeshData& mesh, const Xform& t, const ItemDef& tool, Vec3* flame) {
     if (tool.style == ItemStyle::kPickaxe) {
         addPickaxe(mesh, t, tool);
@@ -206,9 +205,9 @@ void addTool(MeshData& mesh, const Xform& t, const ItemDef& tool, Vec3* flame) {
 }
 
 // ---------------------------------------------------------------------------
-// Körperformen (Querschnitte im jeweiligen Gelenksystem)
+// Body shapes (cross-sections in the respective joint system)
 // ---------------------------------------------------------------------------
-constexpr float kHipHeight = 0.93f;  // Beckenmitte über dem Boden
+constexpr float kHipHeight = 0.93f;  // center of the pelvis above the ground
 constexpr float kThighLength = 0.42f;
 constexpr float kShinLength = 0.40f;
 constexpr float kUpperArmLength = 0.28f;
@@ -219,14 +218,14 @@ constexpr Ring kPelvis[] = {
     {-0.04f, 0.16f, 0.102f, 0, 0.005f}, {0.04f, 0.162f, 0.102f}, {0.12f, 0.148f, 0.095f, 0, -0.005f},
     {0.17f, 0.14f, 0.09f, 0, -0.005f},
 };
-// Brustkorb, Ursprung 0,12 m über dem Becken
+// Chest, origin 0.12 m above the pelvis
 constexpr Ring kTorso[] = {
     {-0.03f, 0.142f, 0.092f, 0, -0.005f}, {0.05f, 0.148f, 0.097f, 0, -0.008f}, {0.15f, 0.163f, 0.106f, 0, -0.014f},
     {0.25f, 0.178f, 0.112f, 0, -0.018f},  {0.33f, 0.19f, 0.108f, 0, -0.014f},  {0.40f, 0.192f, 0.094f, 0, -0.004f},
     {0.445f, 0.15f, 0.072f},               {0.47f, 0.07f, 0.052f, 0, 0.005f},   {0.475f, 0.0f, 0.0f, 0, 0.005f},
 };
 constexpr Ring kNeck[] = {{0.42f, 0.06f, 0.058f, 0, 0.008f}, {0.48f, 0.054f, 0.055f, 0, 0.01f}, {0.54f, 0.05f, 0.052f, 0, 0.012f}};
-// Kopf, Ursprung unter dem Kinn
+// Head, origin below the chin
 constexpr Ring kHead[] = {
     {0.000f, 0.000f, 0.000f, 0, -0.030f}, {0.010f, 0.040f, 0.050f, 0, -0.030f}, {0.035f, 0.068f, 0.085f, 0, -0.010f},
     {0.075f, 0.084f, 0.100f, 0, 0.000f},  {0.125f, 0.091f, 0.106f, 0, 0.004f},  {0.175f, 0.093f, 0.108f, 0, 0.008f},
@@ -237,7 +236,7 @@ constexpr Ring kNose[] = {
     {0.150f, 0.010f, 0.010f, 0, -0.098f}, {0.120f, 0.013f, 0.014f, 0, -0.106f}, {0.098f, 0.018f, 0.016f, 0, -0.112f},
     {0.088f, 0.016f, 0.012f, 0, -0.108f}, {0.084f, 0.0f, 0.0f, 0, -0.104f},
 };
-// Orcs: breitere, flachere Nase
+// Orcs: wider, flatter nose
 constexpr Ring kOrcNose[] = {
     {0.150f, 0.012f, 0.010f, 0, -0.097f}, {0.122f, 0.018f, 0.013f, 0, -0.103f}, {0.100f, 0.027f, 0.016f, 0, -0.108f},
     {0.088f, 0.024f, 0.012f, 0, -0.104f}, {0.083f, 0.0f, 0.0f, 0, -0.100f},
@@ -250,7 +249,7 @@ constexpr Ring kForearm[] = {
     {0.03f, 0.0f, 0.0f},  {0.02f, 0.04f, 0.042f}, {-0.05f, 0.043f, 0.045f, 0, 0.004f}, {-0.13f, 0.037f, 0.038f},
     {-0.22f, 0.028f, 0.026f}, {-0.255f, 0.027f, 0.024f}, {-0.265f, 0.0f, 0.0f},
 };
-// Hand: Handfläche zum Körper (x = Dicke, z = Breite)
+// Hand: palm towards the body (x = thickness, z = width)
 constexpr Ring kHand[] = {
     {0.01f, 0.022f, 0.03f},  {-0.02f, 0.024f, 0.042f, 0, -0.004f}, {-0.07f, 0.022f, 0.046f, 0, -0.006f},
     {-0.11f, 0.018f, 0.042f, 0, -0.006f}, {-0.15f, 0.013f, 0.03f, 0, -0.004f}, {-0.165f, 0.0f, 0.0f, 0, -0.002f},
@@ -263,7 +262,7 @@ constexpr Ring kShin[] = {
     {0.04f, 0.0f, 0.0f}, {0.03f, 0.05f, 0.052f}, {-0.04f, 0.05f, 0.055f, 0, 0.006f}, {-0.12f, 0.052f, 0.058f, 0, 0.012f},
     {-0.24f, 0.04f, 0.044f, 0, 0.006f}, {-0.36f, 0.031f, 0.033f}, {-0.40f, 0.032f, 0.034f}, {-0.41f, 0.0f, 0.0f},
 };
-// Fuß: y zeigt nach vorne, z nach oben (Ursprung im Knöchel)
+// Foot: y points forwards, z up (origin at the ankle)
 constexpr Ring kFoot[] = {
     {-0.075f, 0.0f, 0.0f, 0, -0.02f},   {-0.07f, 0.03f, 0.03f, 0, -0.025f}, {-0.045f, 0.04f, 0.042f, 0, -0.015f},
     {0.0f, 0.044f, 0.045f, 0, -0.01f},  {0.06f, 0.046f, 0.032f, 0, -0.022f}, {0.12f, 0.044f, 0.024f, 0, -0.03f},
@@ -271,7 +270,7 @@ constexpr Ring kFoot[] = {
 };
 
 
-// Vorderfläche des Brustkorbs (für die Halskette)
+// Front surface of the chest (for the necklace)
 Vec3 torsoSurfaceFront(float y, float x, float lift) {
     Ring r = ringAt(kTorso, y);
     float u = std::clamp(x / std::max(r.rx, 1e-3f), -0.98f, 0.98f);
@@ -279,17 +278,17 @@ Vec3 torsoSurfaceFront(float y, float x, float lift) {
 }
 
 // ---------------------------------------------------------------------------
-// Gesicht und Haare je Rasse (im Kopfsystem: Ursprung unter dem Kinn, Augen auf 0,135 m)
+// Face and hair per race (in the head system: origin below the chin, eyes at 0.135 m)
 // ---------------------------------------------------------------------------
-// Augenbraue und Ohr einer Gesichtshälfte (sign: -1 links, +1 rechts)
+// Eyebrow and ear of one half of the face (sign: -1 left, +1 right)
 void addFaceSides(MeshData& mesh, const Xform& head, Race race, float sign, const Vec3& skin, const Vec3& hair) {
     const float x = 0.036f * sign;
     switch (race) {
     case Race::Elf: {
-        // Feine Brauen, nach außen ansteigend
+        // Fine brows, rising towards the outside
         const Xform brow = head.child({x, 0.16f, -0.099f}, rotZ(0.2f * sign));
         addBox(mesh, brow, {-0.021f, -0.0025f, -0.004f}, {0.021f, 0.0025f, 0.004f}, hair);
-        // Lange, flache Spitzohren: schräg nach außen, oben und hinten
+        // Long, flat pointed ears: slanting outwards, up and back
         const Xform ear = head.child({0.088f * sign, 0.118f, 0.014f}, rotZ(-0.6f * sign) * rotX(0.5f));
         constexpr Ring kElfEar[] = {{-0.022f, 0.0f, 0.0f},    {-0.012f, 0.008f, 0.02f}, {0.02f, 0.009f, 0.024f},
                                     {0.06f, 0.006f, 0.014f},  {0.088f, 0.003f, 0.005f}, {0.096f, 0.0f, 0.0f}};
@@ -297,11 +296,11 @@ void addFaceSides(MeshData& mesh, const Xform& head, Race race, float sign, cons
         break;
     }
     case Race::Orc: {
-        // Schwerer Brauenwulst, innen tiefer (grimmiger Blick), darauf kurze, dichte Brauen
+        // Heavy brow ridge, lower on the inside (grim look), short, dense brows on it
         const Xform brow = head.child({x, 0.155f, -0.097f}, rotZ(0.3f * sign));
         addEllipsoid(mesh, brow, {0, 0, 0}, {0.03f, 0.011f, 0.014f}, skin, 10, 5);
         addBox(mesh, brow, {-0.024f, 0.006f, -0.012f}, {0.024f, 0.012f, -0.002f}, hair);
-        // Kleine Spitzohren, weit abstehend
+        // Small pointed ears, sticking out far
         const Xform ear = head.child({0.09f * sign, 0.12f, 0.01f}, rotZ(-1.0f * sign) * rotX(0.35f));
         constexpr Ring kOrcEar[] = {{-0.018f, 0.0f, 0.0f}, {-0.008f, 0.01f, 0.022f}, {0.02f, 0.009f, 0.02f},
                                     {0.045f, 0.004f, 0.007f}, {0.052f, 0.0f, 0.0f}};
@@ -309,34 +308,34 @@ void addFaceSides(MeshData& mesh, const Xform& head, Race race, float sign, cons
         break;
     }
     case Race::Moosling: {
-        // Kurzer, kräftiger Brauenwulst aus Rinde, außen etwas höher (wacher, offener Blick; keine Haare)
+        // Short, strong brow ridge of bark, a bit higher on the outside (alert, open look; no hair)
         const Xform brow = head.child({x, 0.158f, -0.095f}, rotZ(0.1f * sign));
         addEllipsoid(mesh, brow, {0, 0, 0}, {0.022f, 0.007f, 0.011f}, paint(kMooslingTwig, kSkin), 8, 4);
-        // Runde Ohren, seitlich aus der Kapuze heraus, wie kleine Baumpilze
+        // Round ears, sticking out sideways from the hood, like small bracket fungi
         const Xform ear = head.child({0.094f * sign, 0.12f, 0.012f}, rotZ(-1.25f * sign));
         addEllipsoid(mesh, ear, {0, 0.012f, 0}, {0.026f, 0.016f, 0.02f}, skin, 10, 5);
         break;
     }
-    default: // Mensch
+    default: // human
         addBox(mesh, head, {x - 0.022f, 0.156f, -0.104f}, {x + 0.022f, 0.164f, -0.094f}, hair);
         addEllipsoid(mesh, head, {0.091f * sign, 0.125f, 0.008f}, {0.012f, 0.028f, 0.02f}, skin, 8, 4);
     }
 }
 
-// Haare je Rasse; unter Kopfbedeckungen nur, was darunter hervorschauen würde
+// Hair per race; under headwear only what would peek out from below
 void addHair(MeshData& mesh, const Xform& head, Race race, const ItemDef* headItem, const Vec3& hair) {
     if (race == Race::Moosling) {
-        if (headItem) return; // Mütze, Hut und Helm sitzen direkt auf dem Kopf
-        // Kapuze aus Moos: umschließt Stirn, Scheitel, Seiten bis unter die Ohren und den Hinterkopf, das Gesicht bleibt
-        // frei (stark nach hinten gekippt: vorne endet sie über den Brauen, hinten reicht sie in den Nacken); hinten
-        // fällt sie als weicher Zipfel herab
+        if (headItem) return; // cap, hat and helmet sit directly on the head
+        // Hood of moss: encloses forehead, crown, sides down to below the ears and the back of the head, the face stays
+        // free (tilted strongly backwards: at the front it ends above the brows, at the back it reaches the neck); at
+        // the back it falls down as a soft tip
         const Xform hood = head.child({0, 0.16f, 0.03f}, rotX(0.75f));
         addEllipsoid(mesh, hood, {0, 0, 0}, {0.118f, 0.168f, 0.148f}, hair, 20, 9, -0.55f);
         constexpr Ring kHoodTail[] = {{0.17f, 0.0f, 0.0f, 0, 0.085f},     {0.15f, 0.06f, 0.035f, 0, 0.098f},
                                       {0.07f, 0.055f, 0.03f, 0, 0.112f},   {-0.01f, 0.038f, 0.022f, 0, 0.122f},
                                       {-0.05f, 0.0f, 0.0f, 0, 0.126f}};
         addLoft(mesh, head, kHoodTail, hair, 12);
-        // Zwei verzweigte Zweige, schräg nach hinten außen (Geweih aus Holz statt Blättern)
+        // Two branching twigs, slanting backwards and outwards (antlers of wood instead of leaves)
         const Vec3 twig = paint(kMooslingTwig, kLeather);
         constexpr Ring kBranch[] = {{-0.01f, 0.0f, 0.0f}, {0.0f, 0.011f, 0.011f}, {0.06f, 0.008f, 0.008f},
                                     {0.11f, 0.005f, 0.005f}, {0.125f, 0.0f, 0.0f}};
@@ -352,11 +351,11 @@ void addHair(MeshData& mesh, const Xform& head, Race race, const ItemDef* headIt
         return;
     }
     if (race == Race::Orc) {
-        if (headItem) return; // Kamm und Zopf würden durch Mütze, Hut und Helm stechen
-        // Irokesenkamm von der Stirn bis in den Nacken, Seiten kahl
+        if (headItem) return; // crest and braid would poke through cap, hat and helmet
+        // Mohawk crest from the forehead to the neck, sides bald
         const Xform crest = head.child({0, 0.15f, 0.012f}, rotX(0.15f));
         addEllipsoid(mesh, crest, {0, 0.112f, 0}, {0.02f, 0.05f, 0.118f}, hair, 10, 6);
-        // kurzer Zopf am Hinterkopf
+        // short braid at the back of the head
         constexpr Ring kTail[] = {{0.17f, 0.0f, 0.0f, 0, 0.1f},          {0.16f, 0.022f, 0.022f, 0, 0.108f},
                                   {0.1f, 0.018f, 0.016f, 0, 0.12f},       {0.03f, 0.012f, 0.01f, 0, 0.124f},
                                   {0.0f, 0.0f, 0.0f, 0, 0.122f}};
@@ -364,15 +363,15 @@ void addHair(MeshData& mesh, const Xform& head, Race race, const ItemDef* headIt
         return;
     }
     if (!headItem || headItem->style != ItemStyle::kHelmet) {
-        // Kappe über dem Hinterkopf, vorne bis zum Haaransatz (gekippt); Elfen mit tieferem Ansatz
-        // (nach vorne gekippt muss die Kappe etwas größer sein, sonst schaut an der Stirn Haut durch)
+        // Cap over the back of the head, at the front up to the hairline (tilted); elves with a lower hairline (tilted
+        // forwards, the cap must be somewhat larger, otherwise skin shows through at the forehead)
         const bool elf = race == Race::Elf;
         const Xform cap = head.child({0, 0.15f, 0.01f}, rotX(elf ? 0.22f : 0.45f));
         const Vec3 radii = elf ? Vec3{0.104f, 0.146f, 0.122f} : Vec3{0.099f, 0.142f, 0.118f};
         addEllipsoid(mesh, cap, {0, 0, 0}, radii, hair, 18, 8, -0.08f);
     }
     if (race == Race::Elf) {
-        // Langes Haar über den Rücken, schaut auch unter Helm und Hut hervor
+        // Long hair over the back, also peeks out from under helmet and hat
         constexpr Ring kLongHair[] = {{0.21f, 0.0f, 0.0f, 0, 0.06f},       {0.2f, 0.07f, 0.04f, 0, 0.065f},
                                       {0.1f, 0.096f, 0.058f, 0, 0.072f},   {0.0f, 0.09f, 0.052f, 0, 0.082f},
                                       {-0.1f, 0.078f, 0.038f, 0, 0.092f},  {-0.17f, 0.058f, 0.022f, 0, 0.096f},
@@ -382,7 +381,7 @@ void addHair(MeshData& mesh, const Xform& head, Race race, const ItemDef* headIt
 }
 
 // ---------------------------------------------------------------------------
-// Pose aus der Animation
+// Pose from the animation
 // ---------------------------------------------------------------------------
 struct LegPose {
     float thigh, knee, foot, spread;
@@ -392,10 +391,10 @@ struct ArmPose {
 };
 struct BodyPose {
     float   bob, pelvisTwist, pelvisRoll, lean, chestTwist, breath, neckPitch, headPitch;
-    LegPose legs[2];  // 0 = links, 1 = rechts
+    LegPose legs[2];  // 0 = left, 1 = right
     ArmPose arms[2];
-    float   axeTurn, axeTilt; // Axt in der rechten Hand: Drehung um den Stiel, Neigung nach vorne
-    float   torchTilt;        // Fackel: Neigung in der Hand (Bogenmaß um x; -π/2 = aufrecht bei waagerechtem Unterarm)
+    float   axeTurn, axeTilt; // axe in the right hand: rotation about the handle, tilt forwards
+    float   torchTilt;        // torch: tilt in the hand (radians about x; -π/2 = upright with a horizontal forearm)
 };
 
 float mix(float a, float b, float t) { return a + (b - a) * t; }
@@ -403,19 +402,19 @@ ArmPose mix(const ArmPose& a, const ArmPose& b, float t) {
     return {mix(a.swing, b.swing, t), mix(a.roll, b.roll, t), mix(a.elbow, b.elbow, t)};
 }
 
-// Axthieb: ausholen (rechter Arm hoch über die Schulter, Oberkörper nach rechts gedreht), dann schräg nach
-// vorne unten durchziehen. weight = wie stark die Hiebpose gilt, strike = 0 ausgeholt .. 1 trifft (dort ist die Axt
-// genau bei kChopImpact). Nach Nahkampf-Leitfäden (Vorspannung, Aufprall, Nachlauf): erst ein Stück weiter zurück
-// (Spannung), dann beschleunigt bis zum Auftreffen – nicht vorher abbremsen, sonst sieht man keinen Aufprall. Danach
-// prallt die Axt bei einem Treffer kurz zurück (connected; dazu hält das Spiel sie einen Moment an, Hitstop), ins
-// Leere schwingt sie weiter durch.
+// Axe blow: wind up (right arm high over the shoulder, upper body turned to the right), then pull through diagonally
+// forwards and down. weight = how strongly the blow pose applies, strike = 0 wound up .. 1 hits (there the axe is
+// exactly at kChopImpact). After melee guides (anticipation, impact, follow-through): first a bit further back
+// (tension), then accelerating until the impact – do not slow down before it, otherwise no impact is visible.
+// Afterwards the axe briefly bounces back on a hit (connected; the game also holds it for a moment, hitstop), into
+// empty air it swings on through.
 struct ChopPhase {
     float weight, strike;
 };
 ChopPhase chopPhase(float t, bool connected) {
     if (t < 0) return {0, 0};
-    constexpr float kStrikeTime = 0.13f; // s vom Ausholen bis zum Auftreffen
-    constexpr float kCoil = 0.15f;       // so weit über die ausgeholte Pose hinaus zurück
+    constexpr float kStrikeTime = 0.13f; // s from wind-up to impact
+    constexpr float kCoil = 0.15f;       // this far back beyond the wound-up pose
     const float weight = smoothstep(0.0f, 0.12f, t) * (1.0f - smoothstep(kChopInterval - 0.24f, kChopInterval, t));
     const float start = kChopImpact - kStrikeTime;
     float strike;
@@ -423,11 +422,11 @@ ChopPhase chopPhase(float t, bool connected) {
         strike = -kCoil * smoothstep(0.04f, start, t);
     } else if (t < kChopImpact) {
         const float x = (t - start) / kStrikeTime;
-        strike = -kCoil + (1.0f + kCoil) * x * x; // beschleunigt
+        strike = -kCoil + (1.0f + kCoil) * x * x; // accelerating
     } else {
         const float after = t - kChopImpact;
-        strike = connected ? 1.0f - 0.08f * std::sin(kPi * std::min(after / 0.16f, 1.0f)) // abprallen
-                           : 1.0f + 0.3f * smoothstep(0.0f, 0.12f, after);                 // durchschwingen
+        strike = connected ? 1.0f - 0.08f * std::sin(kPi * std::min(after / 0.16f, 1.0f)) // bounce off
+                           : 1.0f + 0.3f * smoothstep(0.0f, 0.12f, after);                 // swing through
     }
     return {weight, strike};
 }
@@ -439,7 +438,7 @@ BodyPose solvePose(const PlayerPose& pose) {
     const float p = a.phase;
     BodyPose b{};
 
-    // Becken: im Gehen höchster Punkt beim Durchschwingen, beim Rennen tiefster
+    // Pelvis: when walking highest point during the swing, when running lowest
     b.bob = m * (0.012f + 0.03f * r) * std::cos(2.0f * p) * (1.0f - 2.0f * r) - 0.025f * m * r - 0.04f * a.air;
     b.pelvisTwist = 0.11f * std::sin(p) * m;
     b.pelvisRoll = 0.035f * std::cos(p) * m * (1.0f - r);
@@ -455,13 +454,13 @@ BodyPose solvePose(const PlayerPose& pose) {
         leg.thigh = std::sin(legPhase) * (0.42f + 0.3f * r) * m;
         float lift = std::max(0.0f, std::cos(legPhase + 0.3f));
         leg.knee = m * (0.1f + (0.8f + 0.6f * r) * lift * lift);
-        // in der Luft: ein Bein vorne angezogen, das andere hängt locker
+        // in the air: one leg pulled up in front, the other hangs loosely
         leg.thigh += (side == 0 ? 0.75f : 0.2f) * a.air - leg.thigh * a.air;
         leg.knee += (side == 0 ? 1.2f : 0.55f) * a.air - leg.knee * a.air;
         leg.foot = std::clamp(-(leg.thigh - leg.knee) * 0.8f - 0.25f * lift * m, -0.6f, 0.6f);
         leg.spread = 0.03f;
 
-        // Arme gegengleich zu den Beinen
+        // Arms opposite to the legs
         const float armPhase = p + (side == 0 ? kPi : 0.0f);
         ArmPose& arm = b.arms[side];
         const float sign = side == 0 ? -1.0f : 1.0f;
@@ -473,11 +472,11 @@ BodyPose solvePose(const PlayerPose& pose) {
         arm.elbow += (0.5f - arm.elbow) * a.air;
     }
 
-    // Axt: hängt in der rechten Hand, Schneide nach vorne; beim Hieb dreht sie sich in die Schlagrichtung
+    // Axe: hangs in the right hand, edge forwards; during the blow it turns into the hit direction
     b.axeTurn = 0;
-    b.axeTilt = 0.75f; // schräg nach vorne, sonst schleift der Kopf am Boden
-    // Fackel: Unterarm nach vorne angewinkelt, die Flamme vor der Schulter über Kopfhöhe des Arms; beim Gehen
-    // pendelt sie nur wenig (man trägt sie ruhig)
+    b.axeTilt = 0.75f; // slanted forwards, otherwise the head drags on the ground
+    // Torch: forearm bent forwards, the flame in front of the shoulder above head height of the arm; when walking it
+    // sways only a little (it is carried calmly)
     const ItemDef* held = findItem(pose.equipment[kSlotTool]);
     const bool torch = held && held->style == ItemStyle::kTorch;
     b.torchTilt = -kPi * 0.5f - 0.25f;
@@ -498,10 +497,10 @@ BodyPose solvePose(const PlayerPose& pose) {
         b.neckPitch = mix(b.neckPitch, mix(-0.05f, 0.25f, s), w);
         b.axeTurn = mix(0.0f, mix(1.25f, 1.0f, s), w);
         b.axeTilt = mix(0.75f, mix(0.6f, 0.15f, s), w);
-        b.torchTilt = mix(b.torchTilt, mix(-kPi + 0.6f, -kPi + 0.15f, s), w); // geschwungen wie eine Keule
+        b.torchTilt = mix(b.torchTilt, mix(-kPi + 0.6f, -kPi + 0.15f, s), w); // swung like a club
     }
 
-    // Getroffen: Oberkörper und Kopf zucken kurz zurück und drehen leicht weg (Kurve 0 -> 1 -> 0)
+    // Hit: upper body and head flinch back briefly and turn away slightly (curve 0 -> 1 -> 0)
     if (a.hurt >= 0) {
         const float k = std::sin(kPi * std::clamp(a.hurt / kHurtSeconds, 0.0f, 1.0f));
         b.lean += 0.2f * k;
@@ -531,22 +530,22 @@ void PlayerAnimation::update(const PlayerState& state, float frameTime) {
     if (chop >= 0 && (chop += dt * chopSpeed) >= kChopInterval) chop = -1;
     if (hurt >= 0 && (hurt += dt) >= kHurtSeconds) hurt = -1;
 
-    // Schrittlänge wächst mit dem Tempo; rückwärts laufen spielt den Zyklus rückwärts
+    // The step length grows with the speed; walking backwards plays the cycle backwards
     if (state.onGround) {
-        const float cycle = 2.3f + 1.0f * run; // Meter pro zwei Schritte
+        const float cycle = 2.3f + 1.0f * run; // meters per two steps
         const float direction = state.velForward < -0.3f && -state.velForward > std::abs(state.velRight) ? -1.0f : 1.0f;
         phase = std::remainder(phase + direction * speed * dt / cycle * 2.0f * kPi, 2.0f * kPi);
     }
 }
 
 // ---------------------------------------------------------------------------
-// Figur
+// Figure
 // ---------------------------------------------------------------------------
 void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame) {
     const RaceLook& look = lookOf(pose.race);
     BodyPose b = solvePose(pose);
-    b.lean -= look.hunch;               // Oberkörper vor (negativ = nach vorne) ...
-    b.neckPitch += look.hunch * 0.8f;   // ... der Kopf hebt sich wieder, der Blick bleibt geradeaus
+    b.lean -= look.hunch;               // upper body forwards (negative = forwards) ...
+    b.neckPitch += look.hunch * 0.8f;   // ... the head rises again, the gaze stays straight ahead
     const ItemDef* head = worn(pose, kSlotHead);
     const ItemDef* necklace = worn(pose, kSlotNecklace);
     const ItemDef* chest = worn(pose, kSlotChest);
@@ -561,48 +560,48 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame)
     auto itemColor = [](const ItemDef* item, float shade = 1.0f) { return paint(item->color, materialOf(*item), shade); };
     auto itemAccent = [](const ItemDef* item, Material m) { return paint(item->accent, m); };
 
-    // --- Skelett ---
-    // Liegend: die ganze Figur um die Füße gekippt – rotX(π/2) legt sie auf den Rücken (Gesicht nach oben, Kopf nach
-    // +z), rotY(π) dreht den Kopf nach vorn (-z), also in Richtung yaw; etwas weniger als flach, damit der Kopf auf dem
-    // Kissen liegt (kLyingTilt), und um kLyingLift angehoben (der Rücken liegt auf der Matratze)
+    // --- Skeleton ---
+    // Lying: the whole figure tipped about the feet – rotX(π/2) lays it on its back (face up, head towards +z), rotY(π)
+    // turns the head forwards (-z), i.e. in direction yaw; a bit less than flat so the head lies on the pillow
+    // (kLyingTilt), and raised by kLyingLift (the back lies on the mattress)
     const Mat3 turn = pose.lying ? rotY(pose.yaw) * rotY(kPi) * rotX(kPi * 0.5f - kLyingTilt) : rotY(pose.yaw);
     const Xform body{turn * scaled(look.bodyScale), pose.feet + Vec3{0, pose.lying ? kLyingLift : 0.0f, 0}};
-    // Kürzere Beine (Rasse): das Becken sinkt um das, was Ober- und Unterschenkel kürzer sind
+    // Shorter legs (race): the pelvis sinks by what thigh and shin are shorter
     const float hipHeight = kHipHeight - (kThighLength + kShinLength) * (1.0f - look.legLength);
     const Xform pelvis = body.child({0, hipHeight + b.bob, 0}, rotY(b.pelvisTwist) * rotZ(b.pelvisRoll));
     const Xform chestFrame = pelvis.child({0, 0.12f, 0}, rotX(b.lean) * rotY(b.chestTwist - b.pelvisTwist * 0.5f));
     const Xform neckFrame = chestFrame.child({0, 0.42f, 0.008f}, rotX(b.neckPitch));
     const Xform headFrame = neckFrame.child({0, 0.095f, 0.004f}, rotX(b.headPitch) * scaled(look.headScale));
 
-    // --- Rumpf ---
-    // Hemd in Spielerfarbe, ohne Brustteil; sonst das Brustteil
+    // --- Torso ---
+    // Shirt in the player color, without a chest piece; otherwise the chest piece
     const Vec3 torsoColor = chest ? itemColor(chest) : paint(pose.shirtColor, kCloth);
     std::vector<Ring> torso(std::begin(kTorso), std::end(kTorso));
-    for (Ring& r : torso) r.rz *= 1.0f + 0.015f * b.breath; // Atmen
+    for (Ring& r : torso) r.rz *= 1.0f + 0.015f * b.breath; // breathing
     addLoft(mesh, chestFrame, torso, torsoColor, 16);
 
     const Vec3 pantsColor = legs ? itemColor(legs) : paint(kUnderwear, kCloth);
     addLoft(mesh, pelvis, kPelvis, pantsColor, 16);
 
     if (chest) {
-        // Rock/Saum über dem Becken, darüber der Gürtel in Spielerfarbe mit Schnalle
+        // Skirt/hem over the pelvis, above it the belt in the player color with a buckle
         const bool armor = chest->style == ItemStyle::kArmor;
-        // leicht ausgestellt, damit die Oberschenkel nicht seitlich durchstechen
+        // slightly flared so the thighs do not poke through sideways
         const Ring skirt[] = {{0.13f, 0.166f, 0.112f, 0, -0.005f}, {0.06f, 0.178f, 0.12f}, {0.0f, 0.192f, 0.126f},
                               {-0.06f, 0.206f, 0.132f}, {-0.105f, 0.214f, 0.136f}};
         addLoft(mesh, pelvis, skirt, itemColor(chest, armor ? 0.85f : 0.92f), 20);
-        // Gürtel knapp über dem Rock (Rock auf dieser Höhe: rx 0,17-0,18, rz 0,116-0,12)
+        // Belt just above the skirt (skirt at this height: rx 0.17-0.18, rz 0.116-0.12)
         const Ring belt[] = {{0.112f, 0.18f, 0.124f, 0, -0.003f}, {0.072f, 0.188f, 0.128f, 0, -0.002f}};
         addLoft(mesh, pelvis, belt, paint(pose.shirtColor, kLeather, 0.85f), 20);
         addBox(mesh, pelvis, {-0.026f, 0.07f, -0.14f}, {0.026f, 0.114f, -0.126f}, paint(kBuckle, kMetal));
     }
 
-    // Halskette: Perlen entlang einer Kurve auf der Brust, Anhänger in der Zweitfarbe
+    // Necklace: beads along a curve on the chest, pendant in the second color
     if (necklace) {
         const Vec3 chain = itemColor(necklace, 0.9f);
         constexpr int kBeads = 9;
         for (int i = 0; i <= kBeads * 2; ++i) {
-            float t = (float)i / (float)(kBeads * 2) * 2.0f - 1.0f; // -1..1 von Schulter zu Schulter
+            float t = (float)i / (float)(kBeads * 2) * 2.0f - 1.0f; // -1..1 from shoulder to shoulder
             float x = t * 0.075f;
             float y = 0.445f - 0.1f * (1.0f - t * t);
             Vec3 at = torsoSurfaceFront(y, x, 0.004f);
@@ -612,10 +611,10 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame)
         addEllipsoid(mesh, chestFrame, pendant, {0.016f, 0.024f, 0.009f}, itemAccent(necklace, kGlossy), 10, 5);
     }
 
-    // --- Hals und Kopf ---
+    // --- Neck and head ---
     addLoft(mesh, chestFrame, kNeck, skin, 12);
     addLoft(mesh, headFrame, kHead, skin, 18);
-    if (pose.race == Race::Moosling) // kleine runde Knubbelnase wie ein Astknoten
+    if (pose.race == Race::Moosling) // small round knobby nose like a branch knot
         addEllipsoid(mesh, headFrame, {0, 0.1f, -0.104f}, {0.017f, 0.014f, 0.014f}, paint(skinTone, kSkin, 0.82f), 10, 5);
     else
         addLoft(mesh, headFrame, pose.race == Race::Orc ? std::span<const Ring>(kOrcNose) : std::span<const Ring>(kNose),
@@ -631,7 +630,7 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame)
         addFaceSides(mesh, headFrame, pose.race, sign, skin, hair);
     }
     if (pose.race == Race::Moosling) {
-        // Breiter, leicht lächelnder Mund: zwei Hälften, die Mundwinkel nach oben
+        // Wide, slightly smiling mouth: two halves, the corners of the mouth upwards
         for (int side = -1; side <= 1; side += 2) {
             const Xform half = headFrame.child({0.014f * (float)side, 0.064f, -0.095f}, rotZ(-0.3f * (float)side));
             addEllipsoid(mesh, half, {0, 0, 0}, {0.016f, 0.0045f, 0.006f}, paint(kMooslingLips, kSkin), 10, 3);
@@ -641,7 +640,7 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame)
                      paint(pose.race == Race::Orc ? kOrcLips : kLips, kSkin), 10, 3);
     }
     if (pose.race == Race::Orc) {
-        // Hauer: aus dem Unterkiefer neben den Lippen nach oben, Spitzen leicht nach vorne und außen
+        // Tusks: from the lower jaw next to the lips upwards, tips slightly forwards and outwards
         for (int side = -1; side <= 1; side += 2) {
             const Xform tusk = headFrame.child({0.031f * (float)side, 0.046f, -0.09f}, rotZ(-0.22f * (float)side) * rotX(-0.25f));
             constexpr Ring kTuskShape[] = {{-0.005f, 0.0f, 0.0f}, {0.0f, 0.0085f, 0.0085f}, {0.022f, 0.0065f, 0.0065f},
@@ -652,7 +651,7 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame)
 
     addHair(mesh, headFrame, pose.race, head, hair);
 
-    // Kopfbedeckung
+    // Headwear
     if (head) {
         const Vec3 c = itemColor(head);
         const Material accentMaterial = head->material == ItemMaterial::Metal ? kMetal : kCloth;
@@ -662,13 +661,13 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame)
             const Xform visor = headFrame.child({0, 0.2f, -0.12f}, rotX(-0.25f));
             addEllipsoid(mesh, visor, {0, 0, -0.03f}, {0.085f, 0.01f, 0.06f}, itemAccent(head, kLeather), 14, 4);
         } else if (head->style == ItemStyle::kHat) {
-            addEllipsoid(mesh, headFrame, {0, 0.215f, 0.01f}, {0.27f, 0.012f, 0.28f}, c, 24, 4); // Krempe
+            addEllipsoid(mesh, headFrame, {0, 0.215f, 0.01f}, {0.27f, 0.012f, 0.28f}, c, 24, 4); // brim
             const Ring crown[] = {{0.21f, 0.108f, 0.118f, 0, 0.01f}, {0.30f, 0.102f, 0.11f, 0, 0.014f},
                                   {0.335f, 0.088f, 0.095f, 0, 0.016f}, {0.345f, 0.0f, 0.0f, 0, 0.016f}};
             addLoft(mesh, headFrame, crown, c, 18);
             const Ring band[] = {{0.222f, 0.111f, 0.121f, 0, 0.01f}, {0.252f, 0.109f, 0.118f, 0, 0.011f}};
             addLoft(mesh, headFrame, band, itemAccent(head, kCloth), 18);
-        } else { // Helm mit Gesichtsöffnung, Wangen- und Nasenschutz, Kamm
+        } else { // helmet with face opening, cheek and nose guard, crest
             const Xform shellFrame = headFrame.child({0, 0.15f, 0.008f}, rotX(0.5f));
             addEllipsoid(mesh, shellFrame, {0, 0, 0}, {0.108f, 0.155f, 0.126f}, c, 20, 9, -0.35f);
             for (int side = -1; side <= 1; side += 2) {
@@ -681,24 +680,24 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame)
         }
     }
 
-    // --- Arme ---
+    // --- Arms ---
     for (int side = 0; side < 2; ++side) {
         const float sign = side == 0 ? -1.0f : 1.0f;
         const ArmPose& a = b.arms[side];
-        // Gelenke im Abstand der (je Rasse gekürzten) Knochen; gezeichnet wird in einem entlang des Knochens
-        // gestauchten Rahmen (upperArm, lowerArm), die Hand selbst bleibt unverändert
+        // Joints at the distance of the bones (shortened per race); drawn in a frame compressed along the bone
+        // (upperArm, lowerArm), the hand itself stays unchanged
         const Mat3 armSquash = scaled({1, look.armLength, 1});
         const Xform shoulder = chestFrame.child({0.185f * sign, 0.405f, 0}, rotZ(a.roll) * rotX(a.swing));
         const Xform forearm = shoulder.child({0, -kUpperArmLength * look.armLength, 0}, rotX(a.elbow));
         const Xform hand = forearm.child({0, -kForearmLength * look.armLength, 0}, rotX(0.08f) * rotZ(-0.04f * sign));
         const Xform upperArm = shoulder.child({}, armSquash), lowerArm = forearm.child({}, armSquash);
 
-        // Kurzer Ärmel (Hemd in Spielerfarbe) oder langer Ärmel bis kurz vor das Handgelenk (Brustteil)
+        // Short sleeve (shirt in the player color) or long sleeve to just before the wrist (chest piece)
         if (chest) {
             const Vec3 sleeve = itemColor(chest, 0.9f);
             addLoft(mesh, upperArm, grown(kUpperArm, 0.006f), sleeve, 12);
             addSplitLoft(mesh, lowerArm, kForearm, -0.2f, itemColor(chest, 0.86f), skin, 0.007f);
-            if (chest->style == ItemStyle::kArmor) // Schulterplatte
+            if (chest->style == ItemStyle::kArmor) // shoulder plate
                 addEllipsoid(mesh, upperArm, {0.012f * sign, 0.01f, 0}, {0.085f, 0.075f, 0.088f},
                              itemAccent(chest, kMetal), 14, 6, -0.25f);
         } else {
@@ -706,15 +705,15 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame)
             addLoft(mesh, lowerArm, kForearm, skin, 12);
         }
 
-        // Hand mit Daumen, ggf. Handschuh mit Stulpe
+        // Hand with thumb, possibly a glove with a cuff
         const Vec3 handColor = hands ? itemColor(hands) : skin;
         addLoft(mesh, hand, hands ? grown(kHand, 0.004f) : std::vector<Ring>(std::begin(kHand), std::end(kHand)), handColor, 10);
         const Xform thumb = hand.child({0.006f * sign, -0.035f, -0.04f}, rotX(0.5f));
         addEllipsoid(mesh, thumb, {0, -0.025f, 0}, {0.012f, 0.032f, 0.012f}, handColor, 8, 4);
         if (hands) addShell(mesh, lowerArm, kForearm, -0.255f, -0.19f, 0.012f, itemAccent(hands, materialOf(*hands)), 12, 2);
 
-        // Axt in der rechten Hand: Stiel setzt den Arm fort (Kopf nach unten), Schneide zuerst nach vorne.
-        // Fackel: quer zur Hand nach oben (torchTilt)
+        // Axe in the right hand: the handle continues the arm (head down), edge forwards first.
+        // Torch: across the hand upwards (torchTilt)
         if (const ItemDef* tool = worn(pose, kSlotTool); tool && side == 1) {
             const bool torch = tool->style == ItemStyle::kTorch;
             const Mat3 hold = torch ? rotX(b.torchTilt) : rotX(b.axeTilt) * rotY(b.axeTurn) * rotZ(kPi);
@@ -722,25 +721,25 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame)
         }
     }
 
-    // --- Beine ---
+    // --- Legs ---
     for (int side = 0; side < 2; ++side) {
         const float sign = side == 0 ? -1.0f : 1.0f;
         const LegPose& l = b.legs[side];
-        // wie die Arme: Gelenke im gekürzten Abstand, gezeichnet gestaucht (upperLeg, lowerLeg), Füße unverändert
+        // like the arms: joints at the shortened distance, drawn compressed (upperLeg, lowerLeg), feet unchanged
         const Mat3 legSquash = scaled({1, look.legLength, 1});
         const Xform thighJoint = pelvis.child({0.09f * sign, -0.06f, 0}, rotZ(l.spread * sign) * rotX(l.thigh));
         const Xform shinJoint = thighJoint.child({0, -kThighLength * look.legLength, 0}, rotX(-l.knee));
         const Xform ankle = shinJoint.child({0, -kShinLength * look.legLength, 0}, rotZ(-l.spread * sign) * rotX(l.foot));
-        const Xform foot = ankle.child({}, rotX(-kPi * 0.5f)); // Fuß-Loft: y nach vorne, z nach oben
+        const Xform foot = ankle.child({}, rotX(-kPi * 0.5f)); // foot loft: y forwards, z up
         const Xform thigh = thighJoint.child({}, legSquash), shin = shinJoint.child({}, legSquash);
 
         if (legs) {
             addLoft(mesh, thigh, kThigh, pantsColor, 12);
             addLoft(mesh, shin, kShin, pantsColor, 12);
-            if (legs->style == ItemStyle::kPlated) // Kniekachel
+            if (legs->style == ItemStyle::kPlated) // kneecap
                 addEllipsoid(mesh, shin, {0, 0.0f, -0.05f}, {0.055f, 0.06f, 0.03f}, itemAccent(legs, kMetal), 12, 5);
         } else {
-            addSplitLoft(mesh, thigh, kThigh, -0.1f, pantsColor, skin, 0.004f); // Unterhose
+            addSplitLoft(mesh, thigh, kThigh, -0.1f, pantsColor, skin, 0.004f); // underpants
             addLoft(mesh, shin, kShin, skin, 12);
         }
 
@@ -764,31 +763,30 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame)
 }
 
 // ---------------------------------------------------------------------------
-// Ich-Perspektive
+// First person
 // ---------------------------------------------------------------------------
 namespace {
-// Lage der Axt vor der Kamera (Kamerasystem: x rechts, y oben, z nach hinten)
+// Position of the axe in front of the camera (camera system: x right, y up, z backwards)
 struct ViewAxe {
-    Vec3 grip, handle, blade; // Griffpunkt, Richtung zum Kopf, Richtung der Schneide
+    Vec3 grip, handle, blade; // grip point, direction to the head, direction of the edge
 };
 ViewAxe mix(const ViewAxe& a, const ViewAxe& b, float t) {
     return {a.grip + (b.grip - a.grip) * t, a.handle + (b.handle - a.handle) * t, a.blade + (b.blade - a.blade) * t};
 }
-// In Ruhe wie in den meisten Ich-Perspektive-Spielen mit Handwaffen: rechts unten in der Faust, der Stiel fast
-// senkrecht, oben leicht nach vorn und nach rechts geneigt (der Kopf liegt immer etwas rechts von der Hand), der Kopf
-// oben. Die Schneide zeigt nach vorn, vom
-// Spieler weg zum Ziel (man sieht auf den Nacken der Axt, nicht auf ihre flache Seite)
+// At rest as in most first-person games with hand weapons: bottom right in the fist, the handle almost vertical, tilted
+// slightly forwards and to the right at the top (the head always lies somewhat right of the hand), the head at the top.
+// The edge points forwards, away from the player towards the target (you see the poll of the axe, not its flat side)
 constexpr ViewAxe kViewRest{{0.28f, -0.36f, -0.55f}, {0.12f, 0.94f, -0.33f}, {-0.1f, 0.3f, -1.0f}};
-// Hieb über Kopf: die Hand kommt von rechts oben über dem Kopf (ausgeholt, der Axtkopf hinten über der Schulter, die
-// Schneide nach vorn oben) und geht schräg nach vorn unten Richtung Ziel. Beim Auftreffen sind die Arme nach vorn
-// gestreckt, die Faust knapp unter der Bildmitte; der Kopf ist weiter weg auf Zielhöhe, im Bild also über der Faust am
-// Fadenkreuz (nur ein kurzes Stück Stiel dazwischen). Die Schneide steckt nach unten vorn im
-// Ziel – man sieht auf den Nacken der Axt. Wie in Ruhe liegt der Kopf immer etwas rechts von der Hand.
-// Game::axeImpactPoint nimmt die Stelle des Kopfes für Blitz und Funken
+// Overhead blow: the hand comes from the top right above the head (wound up, the axe head behind over the shoulder, the
+// edge forwards and up) and goes diagonally forwards and down towards the target. At the impact the arms are stretched
+// forwards, the fist just below the center of the picture; the head is farther away at target height, so in the picture
+// above the fist at the crosshair (only a short piece of handle in between). The edge sticks forwards and down in the
+// target – you see the poll of the axe. As at rest the head always lies somewhat right of the hand.
+// Game::axeImpactPoint takes the position of the head for flash and sparks
 constexpr ViewAxe kViewRaised{{0.3f, 0.12f, -0.32f}, {0.15f, 0.6f, 0.8f}, {0.0f, 0.8f, -0.6f}};
 constexpr ViewAxe kViewStruck{{-0.02f, -0.2f, -0.5f}, {0.08f, 0.35f, -0.93f}, {-0.2f, -0.9f, -0.37f}};
-// Fackel in Ruhe: rechts unten, fast aufrecht und leicht nach vorn geneigt, die Flamme am rechten Bildrand
-// unterhalb der Mitte (blendet nicht, beleuchtet aber den Weg vor einem)
+// Torch at rest: bottom right, almost upright and tilted slightly forwards, the flame at the right edge of the picture
+// below the center (does not dazzle but lights the way ahead)
 constexpr ViewAxe kViewTorch{{0.3f, -0.42f, -0.5f}, {-0.08f, 0.93f, -0.36f}, {-0.2f, 0.0f, -1.0f}};
 } // namespace
 
@@ -797,13 +795,13 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
     if (!tool) return;
     const PlayerAnimation& a = pose.animation;
 
-    // Kamerasystem in Weltkoordinaten
+    // Camera system in world coordinates
     const Vec3 forward = forwardFromYawPitch(camera.yaw, camera.pitch);
     const Vec3 right{std::cos(camera.yaw), 0, std::sin(camera.yaw)};
     const Vec3 up = cross(right, forward);
     const Xform cam{{right, up, -forward}, camera.position};
 
-    // Hieb: ausholen, dann von rechts oben nach links unten durch die Bildmitte; beim Laufen leicht wippen
+    // Blow: wind up, then from top right to bottom left through the center of the picture; bob slightly when walking
     const ViewAxe rest = tool->style == ItemStyle::kTorch ? kViewTorch : kViewRest;
     ViewAxe v = rest;
     const ChopPhase c = chopPhase(a.chop, a.chopConnected);
@@ -812,14 +810,14 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
     v.grip = v.grip + Vec3{std::sin(a.phase) * 0.012f, -std::abs(std::cos(a.phase)) * 0.018f, 0} * walk +
              Vec3{0, std::sin(a.time * 1.7f) * 0.003f, 0};
 
-    // Axt: y entlang des Stiels, -z = Schneide
+    // Axe: y along the handle, -z = edge
     const Vec3 handle = normalize(v.handle);
     const Vec3 bladeDir = normalize(v.blade - handle * dot(v.blade, handle));
     const Vec3 axeX = cross(handle, -bladeDir);
     const Xform axe{cam.r * Mat3{axeX, handle, -bladeDir}, cam.point(v.grip)};
     addTool(mesh, axe, *tool, torchFlame);
 
-    // Hand um den Griff, Unterarm nach rechts unten aus dem Bild
+    // Hand around the grip, forearm out of the picture towards the bottom right
     const ItemDef* hands = worn(pose, kSlotHands);
     const ItemDef* chest = worn(pose, kSlotChest);
     const Vec3 skin = paint(skinToneOf(pose), kSkin);
@@ -841,38 +839,38 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
 }
 
 // ---------------------------------------------------------------------------
-// Lagerbanner
+// Camp banner
 // ---------------------------------------------------------------------------
 void appendCampBanner(MeshData& mesh, const Vec3& base, float faceYaw, uint32_t color) {
     const Xform t{rotY(faceYaw), base};
     const Vec3 wood = paint(0x5E4128, kCloth);
     const Vec3 cloth = paint(color, kCloth);
-    const Vec3 dark = paint(color, kCloth, 0.55f); // Saum und Rückseite des Musters
+    const Vec3 dark = paint(color, kCloth, 0.55f); // hem and back of the pattern
     const Vec3 gold = paint(0xC9A13A, kMetal);
     const Vec3 stone = paint(0x7C7A70, kCloth);
 
-    // Steinkreis um den Fuß der Stange
+    // Stone circle around the foot of the pole
     for (int i = 0; i < 7; ++i) {
         const float a = (float)i / 7.0f * 2.0f * kPi + 0.3f;
         const float r = 0.16f + 0.03f * (float)(i % 3);
         addEllipsoid(mesh, t, {std::cos(a) * 0.55f, 0.03f, std::sin(a) * 0.55f}, {r, r * 0.6f, r * 0.85f}, stone, 8, 4);
     }
-    // Stange mit Querholz und goldener Spitze (3,4 m: über den Köpfen von weitem zu sehen)
+    // Pole with crossbar and golden tip (3.4 m: visible from afar above the heads)
     constexpr Ring kPole[] = {{-0.05f, 0.0f, 0.0f}, {0.0f, 0.065f, 0.065f}, {3.3f, 0.045f, 0.045f}, {3.4f, 0.0f, 0.0f}};
     addLoft(mesh, t, kPole, wood, 8);
     addBox(mesh, t, {-0.6f, 3.0f, -0.035f}, {0.6f, 3.08f, 0.035f}, wood);
     addEllipsoid(mesh, t, {0, 3.45f, 0}, {0.07f, 0.1f, 0.07f}, gold, 8, 5);
 
-    // Tuch mit Schwalbenschwanz unten, goldenem Saum und einer Raute als Zeichen
+    // Cloth with a swallowtail at the bottom, golden hem and a diamond as a sign
     addBox(mesh, t, {-0.5f, 1.75f, 0.045f}, {0.5f, 3.0f, 0.065f}, cloth);
     const Vec3 tail[8] = {{-0.5f, 1.3f, 0.045f}, {0.5f, 1.3f, 0.045f}, {-0.5f, 1.75f, 0.045f}, {0.5f, 1.75f, 0.045f},
                           {-0.5f, 1.3f, 0.065f}, {0.5f, 1.3f, 0.065f}, {-0.5f, 1.75f, 0.065f}, {0.5f, 1.75f, 0.065f}};
     Vec3 left[8], right[8];
     for (int k = 0; k < 8; ++k) {
         left[k] = right[k] = tail[k];
-        left[k].x = (k & 1) ? 0.0f : -0.5f;  // linke Hälfte: 0..-0,5 m
-        right[k].x = (k & 1) ? 0.5f : 0.0f;  // rechte Hälfte
-        if (!(k & 2)) {                      // untere Ecken: Spitzen außen, Einschnitt in der Mitte
+        left[k].x = (k & 1) ? 0.0f : -0.5f;  // left half: 0..-0.5 m
+        right[k].x = (k & 1) ? 0.5f : 0.0f;  // right half
+        if (!(k & 2)) {                      // lower corners: tips outside, notch in the middle
             left[k].y = (k & 1) ? 1.55f : 1.3f;
             right[k].y = (k & 1) ? 1.3f : 1.55f;
         }
@@ -881,7 +879,7 @@ void appendCampBanner(MeshData& mesh, const Vec3& base, float faceYaw, uint32_t 
     addHexa(mesh, t, right, cloth);
     addBox(mesh, t, {-0.52f, 2.9f, 0.04f}, {0.52f, 2.96f, 0.07f}, gold);
     addBox(mesh, t, {-0.42f, 1.85f, 0.068f}, {0.42f, 1.89f, 0.072f}, dark);
-    for (float side : {-1.0f, 1.0f}) { // Raute auf beiden Seiten
+    for (float side : {-1.0f, 1.0f}) { // diamond on both sides
         const float z0 = side < 0 ? 0.04f : 0.066f, z1 = side < 0 ? 0.044f : 0.071f;
         const Vec3 diamond[8] = {{0, 2.12f, z0}, {0.17f, 2.4f, z0}, {-0.17f, 2.4f, z0}, {0, 2.68f, z0},
                                  {0, 2.12f, z1}, {0.17f, 2.4f, z1}, {-0.17f, 2.4f, z1}, {0, 2.68f, z1}};

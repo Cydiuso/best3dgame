@@ -1,4 +1,4 @@
-// Android: Ordner und Spieldateien vorbereiten (AndroidApp.h). Nur im Android-Build (CMakeLists.txt)
+// Android: prepare folders and game files (AndroidApp.h). Android build only (CMakeLists.txt)
 #include "platform/AndroidApp.h"
 
 #include <SDL3/SDL.h>
@@ -16,7 +16,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// Datei aus der APK (Pfad relativ zu assets/) – SDL liest relative Pfade auf Android aus den Assets
+// File from the APK (path relative to assets/) – on Android SDL reads relative paths from the assets
 std::string readAsset(const std::string& path) {
     size_t size = 0;
     void* data = SDL_LoadFile(path.c_str(), &size);
@@ -39,52 +39,53 @@ bool writeFile(const fs::path& path, const std::string& bytes) {
     return (bool)out;
 }
 
-// Spieldateien auspacken, wenn die Liste in der APK anders ist als die zuletzt ausgepackte (neue Version installiert)
+// Unpack the game files when the list in the APK differs from the one unpacked last (new version installed)
 void unpackAssets(const fs::path& gameDir) {
-    const std::string listing = readAsset("dateien.txt");
+    const std::string listing = readAsset("files.txt");
     if (listing.empty()) {
-        logInfo("Android: keine Spieldateien in der APK (dateien.txt fehlt)");
+        logInfo("Android: no game files in the APK (files.txt missing)");
         return;
     }
-    const fs::path listPath = gameDir / "dateien.txt";
-    if (readFile(listPath) == listing) return; // schon ausgepackt
-    logInfo("Android: packe Spieldateien aus nach {}", gameDir.string());
+    const fs::path listPath = gameDir / "files.txt";
+    if (readFile(listPath) == listing) return; // already unpacked
+    logInfo("Android: unpacking game files to {}", gameDir.string());
     std::istringstream lines(listing);
     int count = 0, failed = 0;
     for (std::string line; std::getline(lines, line);) {
-        if (!line.empty() && line.back() == '\r') line.pop_back(); // unter Windows gebaut: CRLF
-        const size_t space = line.find(' '); // "GRÖSSE PFAD"
+        if (!line.empty() && line.back() == '\r') line.pop_back(); // built on Windows: CRLF
+        const size_t space = line.find(' '); // "SIZE PATH"
         if (space == std::string::npos) continue;
         const std::string path = line.substr(space + 1);
         const std::string bytes = readAsset(path);
         if (bytes.empty() || !writeFile(gameDir / path, bytes)) {
-            logInfo("Android: {} konnte nicht ausgepackt werden", path);
+            logInfo("Android: could not unpack {}", path);
             ++failed;
             continue;
         }
         ++count;
     }
-    // Liste zuletzt und nur, wenn alles geklappt hat: sonst (Fehler, App mittendrin beendet) beim nächsten Start
-    // erneut auspacken
+    // Write the list last and only if everything worked: otherwise (error, app closed midway) unpack again on the next
+    // start
     if (failed == 0) writeFile(listPath, listing);
-    logInfo("Android: {} Dateien ausgepackt, {} Fehler", count, failed);
+    logInfo("Android: {} files unpacked, {} errors", count, failed);
 }
 
 } // namespace
 
 void prepareAndroidApp() {
-    // Nur quer (beide Richtungen): SDL setzt die Ausrichtung sonst nach dem Fenster selbst und überginge das Manifest
+    // Landscape only (both directions): otherwise SDL sets the orientation from the window itself and would override
+    // the manifest
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
-    // Zurück-Geste/-Taste ans Spiel (wie Esc: Pause, Menü zurück) statt die App zu schließen
+    // Back gesture/button goes to the game (like Esc: pause, menu back) instead of closing the app
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
     const char* internal = SDL_GetAndroidInternalStoragePath(); // /data/user/0/<Paket>/files
-    if (!internal) fatal("Android: kein App-Speicher ({})", SDL_GetError());
+    if (!internal) fatal("Android: no app storage ({})", SDL_GetError());
     const fs::path base(internal);
-    // core/System liest diese Variablen (wie unter Linux): Einstellungen, Welten, Szenen landen im App-Speicher
+    // core/System reads these variables (as on Linux): settings, worlds, scenes end up in the app storage
     setenv("HOME", base.c_str(), 1);
     setenv("XDG_CONFIG_HOME", (base / "einstellungen").c_str(), 1);
     setenv("XDG_DATA_HOME", (base / "daten").c_str(), 1);
-    const fs::path gameDir = base / "spiel";
+    const fs::path gameDir = base / "game";
     unpackAssets(gameDir);
     setExecutableDir(gameDir);
 }

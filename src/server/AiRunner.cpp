@@ -1,4 +1,4 @@
-#include "server/KiRunner.h"
+#include "server/AiRunner.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -30,7 +30,7 @@ fs::path findClaude() {
     for (const fs::path& p : {home / ".local" / "bin" / (std::string("claude") + kExe),
                               home / ".claude" / "local" / (std::string("claude") + kExe)})
         if (isFile(p)) return p;
-    // Erweiterung "Claude Code" von VS Code und Verwandten: neueste Version
+    // Extension "Claude Code" of VS Code and relatives: newest version
     std::vector<fs::path> found;
     for (const char* editor : {".vscode", ".vscode-oss", ".vscode-insiders", ".cursor", ".windsurf"}) {
         std::error_code ec;
@@ -48,7 +48,7 @@ fs::path findClaude() {
 fs::path findScript() {
     const fs::path exe = executableDir();
     if (fs::path p = exe / "mcp" / "server.mjs"; isFile(p)) return p;
-    for (fs::path dir = exe; !dir.empty() && dir != dir.root_path(); dir = dir.parent_path()) // im Quellbaum
+    for (fs::path dir = exe; !dir.empty() && dir != dir.root_path(); dir = dir.parent_path()) // in the source tree
         if (fs::path p = dir / "tools" / "mcp" / "server.mjs"; isFile(p)) return p;
     return {};
 }
@@ -64,7 +64,7 @@ std::string jsonString(const std::string& s) {
 
 } // namespace
 
-bool KiRunner::start(uint16_t port, const fs::path& logFile, std::string& error) {
+bool AiRunner::start(uint16_t port, const fs::path& logFile, std::string& error) {
     if (running()) return true;
     const fs::path claude = findClaude();
     if (claude.empty()) {
@@ -81,16 +81,15 @@ bool KiRunner::start(uint16_t port, const fs::path& logFile, std::string& error)
         error = "MCP-Server (mcp/server.mjs) nicht gefunden.";
         return false;
     }
-    // Nur der MCP-Server des Spiels, keine eingebauten Werkzeuge (Dateien, Shell): Claude kann nur das Spiel steuern
+    // Only the game's MCP server, no built-in tools (files, shell): Claude can only control the game
     const std::string config = std::format(
         "{{\"mcpServers\":{{\"best3dgame\":{{\"command\":{},\"args\":[{}],\"env\":{{\"B3D_PORT\":\"{}\"}}}}}}}}",
         jsonString(pathToUtf8(node)), jsonString(pathToUtf8(script)), port);
     const std::string prompt =
-        "Im Spiel best3dgame warten Chat-Wünsche an dich (\"/ki ...\"). Rufe warte_auf_ki_nachricht mit "
-        "timeout_sekunden 3 auf, führe jeden Wunsch mit den Werkzeugen aus (fehlt eins: server_befehle und server_befehl) "
-        "und antworte jedem Spieler kurz auf Deutsch "
-        "mit chat_antworten. Wiederhole das, bis warte_auf_ki_nachricht keine Nachrichten mehr liefert; dann bist du "
-        "fertig.";
+        "In the game best3dgame chat requests to you are waiting (\"/ki ...\"). Call wait_for_ai_message with "
+        "timeout_seconds 3, carry out every request with the tools (if one is missing: server_commands and "
+        "server_command) and answer every player briefly in the language of their message with chat_reply. Repeat "
+        "that until wait_for_ai_message returns no more messages; then you are done.";
     std::vector<std::string> args = {"-p", prompt, "--mcp-config", config, "--strict-mcp-config", "--tools", "",
                                      "--allowedTools", "mcp__best3dgame", "--no-session-persistence"};
     if (const char* model = std::getenv("B3D_CLAUDE_MODEL"); model && *model) {

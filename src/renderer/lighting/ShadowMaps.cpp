@@ -10,16 +10,16 @@
 
 namespace {
 
-// Muss zu ShadowCascades in shaders/shadow.glsl passen
+// Must match ShadowCascades in shaders/shadow.glsl
 struct Uniforms {
     float cascade[ShadowMaps::kCascades][16];
-    float texel[ShadowMaps::kCascades];   // Pixelgröße der Kaskaden in m
-    float uvScale[ShadowMaps::kCascades]; // genutzter Anteil der Ebene je Kaskade (Ecke bei 0,0)
-    float info[4];                        // x = 1 / Größe der Ebene in Pixeln
+    float texel[ShadowMaps::kCascades];   // pixel size of the cascades in m
+    float uvScale[ShadowMaps::kCascades]; // used share of the layer per cascade (corner at 0,0)
+    float info[4];                        // x = 1 / size of the layer in pixels
 };
 
-// So weit über die Kugel einer Kaskade hinaus (Richtung Sonne) werden Schattenwerfer erfasst: hohe Bäume außerhalb
-// des Bildes werfen ihren Schatten trotzdem hinein (m)
+// Shadow casters are captured this far beyond the sphere of a cascade (towards the sun): tall trees outside the picture
+// still cast their shadow into it (m)
 constexpr float kCasterReach = 120.0f;
 
 } // namespace
@@ -60,15 +60,15 @@ void ShadowMaps::init(const VulkanContext& ctx, VkFormat depthFormat) {
         .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT, .levelCount = 1, .layerCount = kCascades},
     };
     VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &arrayView_));
-    for (int c = 0; c < kCascades; ++c) { // je Kaskade eine Ansicht als Zeichenziel
+    for (int c = 0; c < kCascades; ++c) { // per cascade a view as a drawing target
         viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
         viewInfo.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT, .levelCount = 1,
                                      .baseArrayLayer = (uint32_t)c, .layerCount = 1};
         VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &layerViews_[c]));
     }
 
-    // Vergleichs-Sampler: liefert direkt "Punkt näher an der Sonne als das Tiefenbild" (1) bzw. nicht (0), mit
-    // linearer Filterung gemittelt über 2x2 Pixel (weiche Kante) – falls das Format das kann
+    // Comparison sampler: returns directly "point closer to the sun than the depth image" (1) or not (0), averaged over
+    // 2x2 pixels with linear filtering (soft edge) – if the format can do that
     VkFormatProperties props;
     vkGetPhysicalDeviceFormatProperties(ctx.physicalDevice(), depthFormat, &props);
     const bool linear = props.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
@@ -86,7 +86,7 @@ void ShadowMaps::init(const VulkanContext& ctx, VkFormat depthFormat) {
     };
     VK_CHECK(vkCreateSampler(device, &samplerInfo, nullptr, &sampler_));
 
-    // Anfangs alles "unendlich fern" (= überall Sonne), lesbar im Shader
+    // At first everything "infinitely far" (= sun everywhere), readable in the shader
     ctx.immediateSubmit([&](VkCommandBuffer cmd) {
         const VkImageSubresourceRange all{.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT, .levelCount = 1,
                                           .layerCount = kCascades};
@@ -105,7 +105,7 @@ void ShadowMaps::init(const VulkanContext& ctx, VkFormat depthFormat) {
         VkDependencyInfo dep{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
                              .pImageMemoryBarriers = &barrier};
         vkCmdPipelineBarrier2(cmd, &dep);
-        // Nicht "far" nennen: unter Windows ist far ein (leeres) Makro aus windef.h
+        // Do not call it "far": on Windows far is an (empty) macro from windef.h
         const VkClearDepthStencilValue farthest{.depth = 1.0f};
         vkCmdClearDepthStencilImage(cmd, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &farthest, 1, &all);
         barrier.srcStageMask = VK_PIPELINE_STAGE_2_CLEAR_BIT;
@@ -117,8 +117,8 @@ void ShadowMaps::init(const VulkanContext& ctx, VkFormat depthFormat) {
         vkCmdPipelineBarrier2(cmd, &dep);
     });
 
-    // Set 0 der Welt-Shader mit Shadow Maps: Binding 0 = Tiefenbilder, 1 = Kaskaden (Laub und Gras lesen schon im
-    // Vertex-Shader)
+    // Set 0 of the world shaders with shadow maps: binding 0 = depth images, 1 = cascades (leaves and grass already
+    // read in the vertex shader)
     const VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     const VkDescriptorSetLayoutBinding bindings[] = {
         {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
@@ -147,7 +147,7 @@ void ShadowMaps::init(const VulkanContext& ctx, VkFormat depthFormat) {
         slot.uniforms = createBuffer(ctx, sizeof(Uniforms), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         VK_CHECK(vkMapMemory(device, slot.uniforms.memory, 0, VK_WHOLE_SIZE, 0, &slot.mapped));
-        memset(slot.mapped, 0, sizeof(Uniforms)); // Nullmatrizen: alles liegt außerhalb -> volle Sonne
+        memset(slot.mapped, 0, sizeof(Uniforms)); // null matrices: everything lies outside -> full sun
 
         const VkDescriptorSetAllocateInfo alloc{
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
@@ -200,39 +200,39 @@ void ShadowMaps::destroy(VkDevice device) {
 
 void ShadowMaps::update(int slot, const Camera& camera, float aspect, const Vec3& sunDirection, uint32_t redraw) {
     const Vec3 l = normalize(sunDirection);
-    // Achsen des Tiefenbilds: quer zur Sonne (bei Sonne fast im Zenit eine andere Hilfsachse)
+    // Axes of the depth image: across the sun (with the sun almost at the zenith another helper axis)
     const Vec3 helper = std::abs(l.y) > 0.99f ? Vec3{1, 0, 0} : Vec3{0, 1, 0};
     const Vec3 right = normalize(cross(helper, l));
     const Vec3 up = cross(l, right);
 
     const Vec3 forward = forwardFromYawPitch(camera.yaw, camera.pitch);
     const float tanY = std::tan(radians(camera.fovYDegrees) * 0.5f), tanX = tanY * aspect;
-    const float k = tanX * tanX + tanY * tanY; // (Abstand der Ecke von der Achse / Tiefe)²
+    const float k = tanX * tanX + tanY * tanY; // (distance of the corner from the axis / depth)²
 
     float nearDist = camera.zNear;
     for (int c = 0; c < kCascades; ++c) {
         const float farDist = kSplits[c];
-        if (!(redraw & (1u << c))) { // bleibt, wie sie zuletzt gezeichnet wurde
+        if (!(redraw & (1u << c))) { // stays as it was last drawn
             nearDist = farDist;
             continue;
         }
-        // Kleinste Kugel um den Abschnitt nearDist..farDist des Sichtkegels: Mitte auf der Blickachse. Der Radius
-        // hängt nicht von der Blickrichtung ab – beim Umsehen ändert sich die Größe des Bildes also nicht.
+        // Smallest sphere around the section nearDist..farDist of the view frustum: center on the view axis. The radius
+        // does not depend on the view direction – so the size of the image does not change when looking around.
         const float centerDist = std::min(farDist, 0.5f * (nearDist + farDist) * (1.0f + k));
         float radius = std::sqrt(std::max((farDist - centerDist) * (farDist - centerDist) + farDist * farDist * k,
                                           (centerDist - nearDist) * (centerDist - nearDist) + nearDist * nearDist * k));
-        radius = std::ceil(radius * 2.0f) * 0.5f; // auf 0,5 m gerundet, damit sich das Raster nicht verschiebt
+        radius = std::ceil(radius * 2.0f) * 0.5f; // rounded to 0.5 m so the grid does not shift
         const Vec3 center = camera.position + forward * centerDist;
 
-        // Mitte auf ganze Pixel einrasten: Kanten bleiben beim Bewegen an derselben Stelle (kein Flimmern)
+        // Snap the center to whole pixels: edges stay at the same spot when moving (no flicker)
         const float texel = 2.0f * radius / (float)resolution(c);
         const float cx = std::floor(dot(right, center) / texel) * texel;
         const float cy = std::floor(dot(up, center) / texel) * texel;
         const float cz = dot(l, center);
-        // Tiefe: 0 = kCasterReach jenseits der Kugel Richtung Sonne, 1 = Rückseite der Kugel
+        // Depth: 0 = kCasterReach beyond the sphere towards the sun, 1 = back side of the sphere
         const float zNear = cz + radius + kCasterReach, range = 2.0f * radius + kCasterReach;
 
-        Mat4& m = cascades_[c]; // m[spalte * 4 + zeile]
+        Mat4& m = cascades_[c]; // m[column * 4 + row]
         const Vec3 rows[3] = {right * (1.0f / radius), up * (1.0f / radius), l * (-1.0f / range)};
         const float offsets[3] = {-cx / radius, -cy / radius, zNear / range};
         for (int r = 0; r < 3; ++r) {
@@ -251,7 +251,7 @@ void ShadowMaps::update(int slot, const Camera& camera, float aspect, const Vec3
     for (int c = 0; c < kCascades; ++c) {
         memcpy(u.cascade[c], cascades_[c].m, sizeof u.cascade[c]);
         u.texel[c] = texel_[c];
-        u.uvScale[c] = (float)resolution(c) / (float)kSize; // gilt, weil ein Stufenwechsel alle neu zeichnet
+        u.uvScale[c] = (float)resolution(c) / (float)kSize; // applies, because a level change redraws all
     }
     u.info[0] = 1.0f / (float)kSize;
     memcpy(slots_[slot].mapped, &u, sizeof u);

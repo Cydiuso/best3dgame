@@ -15,10 +15,10 @@ constexpr PieceDef kPieces[kPieceKinds] = {
     {.name = "Palisade", .edge = false, .maxHealth = 100, .cost = {{{kItemWood, 3}}}},
     {.name = "Werkbank", .edge = false, .maxHealth = 200, .cost = {{{kItemWood, 6}, {kItemStone, 3}}}},
 };
-constexpr float kWallHalf = 0.15f;   // halbe Dicke einer Wand (m)
-constexpr float kWallHeight = 2.6f;  // über dem höchsten Punkt darunter (m)
+constexpr float kWallHalf = 0.15f;   // half the thickness of a wall (m)
+constexpr float kWallHeight = 2.6f;  // above the highest point below (m)
 
-bool layerOf(PieceKind kind) { return kind != PieceKind::Floor; } // Böden unten, alles andere darüber
+bool layerOf(PieceKind kind) { return kind != PieceKind::Floor; } // floors at the bottom, everything else above
 } // namespace
 
 const PieceDef& pieceDef(PieceKind kind) { return kPieces[std::min((size_t)kind, (size_t)kPieceKinds - 1)]; }
@@ -72,7 +72,7 @@ bool pieceBox(const Piece& p, const Terrain& terrain, BoxCollider& box) {
         box = {x0 + 0.2f, z0 + 0.2f, x0 + kGridSize - 0.2f, z0 + kGridSize - 0.2f, box.bottom, high + 1.7f, false, p.id};
         return true;
     }
-    // Werkbank: 1,6 x 0,8 m, quer je nach Drehung
+    // Workbench: 1.6 x 0.8 m, crosswise depending on rotation
     const float cx = x0 + kGridSize * 0.5f, cz = z0 + kGridSize * 0.5f;
     const float hx = p.dir % 2 == 0 ? 0.8f : 0.4f, hz = p.dir % 2 == 0 ? 0.4f : 0.8f;
     box = {cx - hx, cz - hz, cx + hx, cz + hz, box.bottom, high + 1.0f, false, p.id};
@@ -81,11 +81,11 @@ bool pieceBox(const Piece& p, const Terrain& terrain, BoxCollider& box) {
 
 Piece pieceAt(PieceKind kind, const Vec3& feet, float yaw, int rotation) {
     const float sx = std::sin(yaw), cz = -std::cos(yaw);
-    const float tx = feet.x + sx * 3.0f, tz = feet.z + cz * 3.0f; // 3 m vor der Figur
+    const float tx = feet.x + sx * 3.0f, tz = feet.z + cz * 3.0f; // 3 m in front of the figure
     Piece p;
     p.kind = kind;
     if (pieceDef(kind).edge) {
-        // Von selbst quer zum Blick (die Wand steht vor einem), R dreht um 90°
+        // By itself across the view (the wall stands in front of you), R rotates by 90°
         const bool alongX = (std::abs(cz) >= std::abs(sx)) != (rotation % 2 == 1);
         p.dir = alongX ? 0 : 1;
         p.i = (int16_t)(alongX ? std::floor(tx / kGridSize) : std::lround(tx / kGridSize));
@@ -115,14 +115,14 @@ std::string placementProblem(const World& world, std::span<const Piece> pieces, 
     pieceBase(piece, terrain, low, high);
     if (high - low > 1.6f) return "zu steil";
     if (std::hypot(c.x - nexusX, c.z - nexusZ) < kNexusRadius + 1.5f) return "zu nah am Nexus";
-    // Bäume: entlang der Wand bzw. in der Mitte des Felds kein Stamm
+    // Trees: no trunk along the wall or in the middle of the cell
     const bool edge = pieceDef(piece.kind).edge;
     for (float t : {-0.8f, 0.0f, 0.8f}) {
-        if (!edge && t != 0.0f) continue; // Feld: nur die Mitte (mit größerem Radius)
+        if (!edge && t != 0.0f) continue; // cell: only the middle (with a larger radius)
         Vec3 sample = c;
         if (edge) (piece.dir == 0 ? sample.x : sample.z) += t;
         Vec3 pushed = sample;
-        world.resolveCollision(pushed, edge ? 0.3f : 0.7f); // schiebt aus einem Stamm heraus
+        world.resolveCollision(pushed, edge ? 0.3f : 0.7f); // pushes out of a trunk
         if (std::hypot(pushed.x - sample.x, pushed.z - sample.z) > 0.01f) return "ein Baum steht im Weg";
     }
     int count = 0, benches = 0;
@@ -144,7 +144,7 @@ std::string placementProblem(const World& world, std::span<const Piece> pieces, 
 bool attackBlocked(std::span<const BoxCollider> boxes, const Vec3& from, const Vec3& to) {
     const float dx = to.x - from.x, dz = to.z - from.z;
     for (const BoxCollider& box : boxes) {
-        // Strecke gegen Rechteck (Slab-Verfahren in x und z)
+        // Segment against rectangle (slab method in x and z)
         float t0 = 0.0f, t1 = 1.0f;
         auto slab = [&](float start, float d, float lo, float hi) {
             if (std::abs(d) < 1e-6f) return start >= lo && start <= hi;

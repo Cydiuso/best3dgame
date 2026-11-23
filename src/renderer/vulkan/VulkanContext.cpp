@@ -38,7 +38,7 @@ uint32_t VulkanContext::findMemoryType(uint32_t typeBits, VkMemoryPropertyFlags 
     vkGetPhysicalDeviceMemoryProperties(gpu_, &mem);
     for (uint32_t i = 0; i < mem.memoryTypeCount; ++i)
         if ((typeBits & (1u << i)) && (mem.memoryTypes[i].propertyFlags & properties) == properties) return i;
-    fatal("Kein passender GPU-Speichertyp gefunden.");
+    fatal("No suitable GPU memory type found.");
 }
 
 void VulkanContext::immediateSubmit(const std::function<void(VkCommandBuffer)>& record) const {
@@ -114,7 +114,7 @@ void VulkanContext::createInstance(const Window& window) {
         layers.push_back("VK_LAYER_KHRONOS_validation");
         exts.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     } else {
-        logInfo("Hinweis: VK_LAYER_KHRONOS_validation nicht gefunden, ohne Validation.");
+        logInfo("Note: VK_LAYER_KHRONOS_validation not found, without validation.");
     }
 #endif
 
@@ -127,7 +127,7 @@ void VulkanContext::createInstance(const Window& window) {
         .ppEnabledExtensionNames = exts.data(),
     };
     VkResult r = vkCreateInstance(&ci, nullptr, &instance_);
-    if (r == VK_ERROR_INCOMPATIBLE_DRIVER) fatal("Kein Vulkan-1.3-faehiger Treiber gefunden.");
+    if (r == VK_ERROR_INCOMPATIBLE_DRIVER) fatal("No Vulkan 1.3 capable driver found.");
     VK_CHECK(r);
 
     if (validation) {
@@ -153,7 +153,7 @@ void VulkanContext::createSurface(const Window& window) {
 void VulkanContext::pickPhysicalDevice() {
     uint32_t n = 0;
     vkEnumeratePhysicalDevices(instance_, &n, nullptr);
-    if (n == 0) fatal("Keine Vulkan-GPU gefunden.");
+    if (n == 0) fatal("No Vulkan GPU found.");
     std::vector<VkPhysicalDevice> gpus(n);
     vkEnumeratePhysicalDevices(instance_, &n, gpus.data());
 
@@ -176,7 +176,8 @@ void VulkanContext::pickPhysicalDevice() {
         VkPhysicalDeviceFeatures2 f2{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f13};
         vkGetPhysicalDeviceFeatures2(gpu, &f2);
         if (!f13.dynamicRendering || !f13.synchronization2) continue;
-        // Clip Distance: planare Wasserspiegelung schneidet alles unter der Wasserfläche ab (auf Desktop-GPUs immer da)
+        // Clip distance: the planar water reflection cuts off everything below the water surface (always present on
+        // desktop GPUs)
         if (!f2.features.shaderClipDistance) continue;
 
         uint32_t qCount = 0;
@@ -200,18 +201,19 @@ void VulkanContext::pickPhysicalDevice() {
             queueFamily_ = (uint32_t)family;
         }
     }
-    if (!gpu_) fatal("Keine GPU mit Vulkan 1.3 (Dynamic Rendering, Synchronization2, Clip Distance) und Swapchain gefunden.");
+    if (!gpu_) fatal("No GPU with Vulkan 1.3 (dynamic rendering, synchronization2, clip distance) and swapchain found.");
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(gpu_, &props);
     integrated_ = props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
     mobile_ = props.vendorID == 0x5143 || props.vendorID == 0x13B5 || props.vendorID == 0x1010; // Qualcomm, ARM, ImgTec
-    // Anisotrope Filterung (Bodentexturen schräg gesehen scharf statt verwaschen) – fast überall vorhanden, optional
+    // Anisotropic filtering (ground textures sharp instead of blurry at grazing angles) – present almost everywhere,
+    // optional
     VkPhysicalDeviceFeatures baseFeatures;
     vkGetPhysicalDeviceFeatures(gpu_, &baseFeatures);
     if (baseFeatures.samplerAnisotropy) maxAnisotropy_ = std::min(props.limits.maxSamplerAnisotropy, 8.0f);
 
-    // Raytracing (Ray Queries) ist optional
+    // Ray tracing (ray queries) is optional
     uint32_t extCount = 0;
     vkEnumerateDeviceExtensionProperties(gpu_, nullptr, &extCount, nullptr);
     std::vector<VkExtensionProperties> exts(extCount);
@@ -229,7 +231,7 @@ void VulkanContext::pickPhysicalDevice() {
         vkGetPhysicalDeviceFeatures2(gpu_, &f2);
         rayQuery_ = rq.rayQuery && as.accelerationStructure && f12.bufferDeviceAddress;
     }
-    // Schattierungsrate je Pipeline ist optional
+    // Shading rate per pipeline is optional
     if (has(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME)) {
         VkPhysicalDeviceFragmentShadingRateFeaturesKHR fsr{
             .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
@@ -237,8 +239,8 @@ void VulkanContext::pickPhysicalDevice() {
         vkGetPhysicalDeviceFeatures2(gpu_, &f2);
         shadingRate_ = fsr.pipelineFragmentShadingRate;
     }
-    logInfo("GPU: {}{}{}{}{}", props.deviceName, integrated_ ? " (integriert)" : "", mobile_ ? " (Handy-GPU)" : "",
-            rayQuery_ ? " (Raytracing verfuegbar)" : "", shadingRate_ ? " (Schattierungsrate waehlbar)" : "");
+    logInfo("GPU: {}{}{}{}{}", props.deviceName, integrated_ ? " (integrated)" : "", mobile_ ? " (phone GPU)" : "",
+            rayQuery_ ? " (ray tracing available)" : "", shadingRate_ ? " (shading rate selectable)" : "");
 }
 
 void VulkanContext::createDevice() {
@@ -250,7 +252,7 @@ void VulkanContext::createDevice() {
         .pQueuePriorities = &priority,
     };
 
-    // Raytracing-Features nur anhängen, wenn vorhanden
+    // Only append ray-tracing features if present
     VkPhysicalDeviceRayQueryFeaturesKHR rq{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR,
         .rayQuery = VK_TRUE,
@@ -268,7 +270,7 @@ void VulkanContext::createDevice() {
     VkPhysicalDeviceVulkan13Features f13{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
         .pNext = &f12,
-        .shaderDemoteToHelperInvocation = VK_TRUE, // discard in Shadern für Vulkan 1.3 (Raytracing-Varianten)
+        .shaderDemoteToHelperInvocation = VK_TRUE, // discard in shaders for Vulkan 1.3 (ray-tracing variants)
         .synchronization2 = VK_TRUE,
         .dynamicRendering = VK_TRUE,
     };

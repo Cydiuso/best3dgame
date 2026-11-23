@@ -15,20 +15,20 @@ using UiColor::kButtonHot;
 constexpr uint32_t kField = 0x0B0907F0;
 constexpr uint32_t kFieldBorder = 0x5A4A38FF;
 constexpr uint32_t kFieldBorderFocus = 0xD9A85AFF;
-constexpr uint32_t kRowHot = 0xFFE6B414;      // Hervorhebung von Menüeinträgen und Zeilen (warmes Licht)
-constexpr uint32_t kStepDot = 0x8C7A62FF;     // Stufen-Punkte, die nicht gewählt sind (auch auf hervorgehobener Zeile sichtbar)
-constexpr uint32_t kArrowBox = 0x7A6650FF;    // Rand der Pfeil-Knöpfe
+constexpr uint32_t kRowHot = 0xFFE6B414;      // highlight of menu entries and rows (warm light)
+constexpr uint32_t kStepDot = 0x8C7A62FF;     // level dots that are not selected (visible on a highlighted row too)
+constexpr uint32_t kArrowBox = 0x7A6650FF;    // border of the arrow buttons
 constexpr uint32_t kCard = 0x1C1712E0;
-constexpr uint32_t kCardSelected = 0x3A2A18F0; // warm getönt, passend zur Akzentfarbe
+constexpr uint32_t kCardSelected = 0x3A2A18F0; // warm tint, matching the accent color
 } // namespace
 
 namespace {
-// Wert auf maxWidth Pixel kürzen (fett), dann mit "..." enden lassen
+// Shorten a value to maxWidth pixels (bold), then end it with "..."
 std::string fitValue(std::string_view value, float maxWidth, float s) {
     std::string text(value);
     if (Overlay::textWidth(text, s, FontStyle::Bold) <= maxWidth) return text;
     while (!text.empty() && Overlay::textWidth(text + "...", s, FontStyle::Bold) > maxWidth) {
-        // letztes UTF-8-Zeichen entfernen (Folgebytes 10xxxxxx mitnehmen)
+        // remove the last UTF-8 character (take the continuation bytes 10xxxxxx along)
         while (!text.empty() && ((unsigned char)text.back() & 0xC0) == 0x80) text.pop_back();
         if (!text.empty()) text.pop_back();
     }
@@ -43,7 +43,7 @@ void Ui::begin(Overlay& overlay, const Input& input, const Window& window, float
     scale_ = scale;
     time_ = time;
     count_ = 0;
-    // Hervorhebung ist auf ein anderes Element gewandert (Maus oder Tastatur): einmal leise ticken
+    // The highlight moved to another element (mouse or keyboard): tick quietly once
     if (hot_ >= 0 && hot_ != lastHot_) ++hovers_;
     lastHot_ = hot_;
     hot_ = -1;
@@ -66,7 +66,7 @@ void Ui::end() {
     typing_ = typingNow_;
     typingNow_ = false;
     if (count_ == 0) return;
-    if (focus_ < 0 && move_ == 0) return; // nichts gewählt (Editor: Klick in die Szene) bleibt so
+    if (focus_ < 0 && move_ == 0) return; // nothing selected (editor: click into the scene) stays that way
     focus_ = ((focus_ + move_) % count_ + count_) % count_;
 }
 
@@ -101,36 +101,36 @@ bool Ui::button(std::string_view label, float x, float y, float w, float h) {
     if (focused) overlay_->outline(x, y, w, h, std::max(1.0f, scale_), kFieldBorderFocus);
     overlay_->textCentered(x + w * 0.5f, y + (h - Overlay::lineHeight(scale_)) * 0.5f, label, UiColor::kText, scale_,
                            true, FontStyle::Bold);
-    return report(index, hot, clicked || (focus_ == index && enter_)); // Enter auch ohne sichtbaren Fokus
+    return report(index, hot, clicked || (focus_ == index && enter_)); // Enter even without visible focus
 }
 
 bool Ui::menuItem(std::string_view label, float x, float y, float w, float h, bool selected) {
     const int index = count_++;
-    record(label, selected ? "gewählt" : "", x, y, w, h);
+    record(label, selected ? "selected" : "", x, y, w, h);
     const bool clicked = takeFocusAndClick(index, x, y, w, h);
     const bool focused = keyboardFocus(index);
     const bool hot = focused || hovered(x, y, w, h);
     const float s = scale_;
 
-    // Hervorhebung: Balken links in Akzentfarbe, Text rückt ein Stück ein
-    if (hot) overlay_->rect(x, y, w, h, kRowHot); // flach, keine Verläufe im Menü
+    // Highlight: bar on the left in accent color, the text moves in a little
+    if (hot) overlay_->rect(x, y, w, h, kRowHot); // flat, no gradients in the menu
     if (hot || selected) overlay_->rect(x, y + h * 0.2f, std::max(2.0f, 3 * s), h * 0.6f, UiColor::kAccent);
     const float textScale = 1.5f * s;
     const float indent = (hot || selected ? 18 : 12) * s;
     const uint32_t color = selected ? UiColor::kAccent : hot ? UiColor::kText : UiColor::kTextDim;
     overlay_->text(x + indent, y + (h - Overlay::lineHeight(textScale)) * 0.5f, label, color, textScale, true,
                    FontStyle::Bold);
-    return report(index, hot, clicked || (focus_ == index && enter_)); // Enter auch ohne sichtbaren Fokus
+    return report(index, hot, clicked || (focus_ == index && enter_)); // Enter even without visible focus
 }
 
 bool Ui::tab(std::string_view label, float x, float y, float w, float h, bool selected) {
     const int index = count_++;
-    record(label, selected ? "gewählt" : "", x, y, w, h);
+    record(label, selected ? "selected" : "", x, y, w, h);
     const bool clicked = takeFocusAndClick(index, x, y, w, h);
     const bool focused = keyboardFocus(index);
     const bool hot = focused || hovered(x, y, w, h);
     const float s = scale_;
-    if (hot) overlay_->rect(x, y, w, h, kRowHot); // flach, keine Verläufe im Menü
+    if (hot) overlay_->rect(x, y, w, h, kRowHot); // flat, no gradients in the menu
     const float line = std::max(2.0f, 2 * s);
     overlay_->rect(x, y + h - line, w, line, selected ? UiColor::kAccent : kFieldBorder);
     const uint32_t color = selected ? UiColor::kAccent : hot ? UiColor::kText : UiColor::kTextDim;
@@ -148,7 +148,7 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
     const bool focused = keyboardFocus(index);
     const bool hot = focused || hovered(x, y, w, h);
     const bool steps = count > 1 && position >= 0;
-    // Mit Stufenanzeige steht der Text etwas höher, darunter die Punkte
+    // With a level display the text sits somewhat higher, the dots below it
     const float s = scale_, textY = y + (h - Overlay::lineHeight(s)) * 0.5f - (steps ? 3 * s : 0);
 
     overlay_->rect(x, y, w, h, kField);
@@ -156,22 +156,22 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
     overlay_->outline(x, y, w, h, std::max(1.0f, s), focused ? kFieldBorderFocus : kFieldBorder);
     overlay_->text(x + 12 * s, textY, label, hot ? UiColor::kText : UiColor::kTextDim, s);
 
-    // Rechts der Wert zwischen zwei Pfeil-Knöpfen "<" (zurück) und ">" (vor). Die Knöpfe sind eigene Flächen: unter
-    // der Maus heller, gedrückt gefüllt, nach dem Schalten (auch per Taste) blitzt der benutzte kurz auf – so sieht man,
-    // wohin man klickt. Ein Klick auf den Rest der Zeile schaltet weiter wie ">".
-    // Die Knöpfe stehen an festen Stellen (feste Breite für den Wert, nur von der Zeilenbreite abhängig): untereinander
-    // liegende Zeilen bilden ein Raster, und die Pfeile springen nicht, wenn der Wert länger oder kürzer wird
+    // On the right the value between two arrow buttons "<" (back) and ">" (forward). The buttons are separate areas:
+    // lighter under the mouse, filled when pressed, after switching (also by key) the used one flashes briefly – so you
+    // can see where you click. A click on the rest of the row switches on like ">".
+    // The buttons sit at fixed positions (fixed width for the value, depending only on the row width): rows below each
+    // other form a grid, and the arrows do not jump when the value gets longer or shorter
     const float arrowW = Overlay::textWidth(">", s, FontStyle::Bold);
     const float pad = 4 * s, boxW = arrowW + 18 * s, boxH = h - 2 * pad;
     const float rightBoxX = x + w - pad - boxW;
-    // Platz für den Wert zwischen den Knöpfen; nur wenn die Beschriftung sonst hineinragt (schmale Leisten) schmaler
+    // Room for the value between the buttons; narrower only if the label would otherwise reach into it (narrow panels)
     const float labelRoom = w - 12 * s - Overlay::textWidth(label, s) - 10 * s - 2 * boxW - pad;
     const float areaW = valueWidth > 0 ? valueWidth
                                        : std::max(std::min(std::clamp(w * 0.4f - 18 * s, 80 * s, 190 * s), labelRoom), 50 * s);
     const float leftBoxX = rightBoxX - areaW - boxW;
-    const std::string shown = fitValue(value, areaW - 8 * s, s);    // zu lang: gekürzt
+    const std::string shown = fitValue(value, areaW - 8 * s, s);    // too long: shortened
     const float valueW = Overlay::textWidth(shown, s, FontStyle::Bold);
-    const float valueRight = leftBoxX + boxW + (areaW + valueW) * 0.5f; // mittig zwischen den Knöpfen
+    const float valueRight = leftBoxX + boxW + (areaW + valueW) * 0.5f; // centered between the buttons
     const float boxY = y + pad;
     const float mx = input_->mouseX(), my = input_->mouseY();
     auto inside = [&](float bx) { return mx >= bx && mx < bx + boxW && my >= boxY && my < boxY + boxH; };
@@ -184,7 +184,7 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
         uint32_t fill = 0, ink = hot ? UiColor::kText : UiColor::kTextDim;
         if (pressed || lit) {
             fill = UiColor::kAccent;
-            ink = 0x16110CFF; // dunkel auf Akzent
+            ink = 0x16110CFF; // dark on accent
         } else if (over) {
             fill = kButtonHot;
             ink = UiColor::kAccent;
@@ -199,8 +199,8 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
     record(label, value, x, y, w, h, leftBoxX + boxW * 0.5f);
 
     if (steps) {
-        // Unter dem Wert: ein Punkt je Stufe (die aktuelle hell und größer) – so sieht man sofort, ob es noch
-        // höher oder tiefer geht. Bei mehr als 12 Stufen ein schmaler Balken mit Marke statt der Punkte.
+        // Below the value: one dot per level (the current one bright and larger) – so you see right away whether it
+        // goes higher or lower. With more than 12 levels a narrow bar with a marker instead of the dots.
         const float centerX = valueRight - valueW * 0.5f, dotY = y + h - 8 * s;
         const int at = std::min(position, count - 1);
         if (count <= 12) {
@@ -222,14 +222,14 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
 
     int step = 0;
     if (clicked) {
-        // Zurück nur über dem "<"-Knopf (etwas großzügiger: bis an den Wert heran), sonst vor
+        // Back only over the "<" button (a bit generous: up to the value), otherwise forward
         step = mx >= leftBoxX - 4 * s && mx < leftBoxX + boxW + 4 * s && my >= y && my < y + h ? -1 : 1;
-    } else if (focus_ == index && enter_) { // Enter auch ohne sichtbaren Fokus
+    } else if (focus_ == index && enter_) { // Enter even without visible focus
         step = 1;
     } else if (focused && sideways_ != 0) {
         step = sideways_;
     }
-    if (step != 0) { // benutzten Pfeil kurz aufleuchten lassen
+    if (step != 0) { // let the used arrow light up briefly
         flashIndex_ = index;
         flashSide_ = step;
         flashUntil_ = time_ + 0.15f;
@@ -250,8 +250,8 @@ bool Ui::checkbox(std::string_view label, bool checked, float x, float y, float 
     overlay_->outline(x, y, w, h, std::max(1.0f, s), focused ? kFieldBorderFocus : kFieldBorder);
     overlay_->text(x + 12 * s, textY, label, hot ? UiColor::kText : UiColor::kTextDim, s);
 
-    // Kästchen rechts, quadratisch; angehakt mit gefülltem Kern in Akzentfarbe. Unter der Maus heller Rand, gedrückt
-    // und kurz nach dem Umschalten gefüllt (wie die Pfeile der Auswahlzeilen)
+    // Box on the right, square; checked with a filled core in accent color. Lighter border under the mouse, filled when
+    // pressed and shortly after toggling (like the arrows of the choice rows)
     const float box = std::min(h - 12 * s, 18 * s), boxX = x + w - 10 * s - box, boxY = y + (h - box) * 0.5f;
     const bool pressed = hovered(x, y, w, h) && input_->isMouseDown();
     const bool lit = flashIndex_ == index && time_ < flashUntil_;
@@ -281,7 +281,7 @@ bool Ui::slider(std::string_view label, float& value, float min, float max, std:
     const int index = count_++;
     record(label, valueText, x, y, w, h);
     const float s = scale_, textY = y + 3 * s;
-    // Oben Name und Wert, darunter die Schiene über die ganze Breite (passt auch in schmale Leisten)
+    // Name and value at the top, below them the track across the whole width (also fits into narrow panels)
     const float trackX = x + 12 * s, trackW = w - 24 * s, trackY = y + h - 10 * s;
     if (takeFocusAndClick(index, x, y, w, h)) dragging_ = index;
     if (!input_->isMouseDown() && dragging_ == index) dragging_ = -1;
@@ -294,7 +294,7 @@ bool Ui::slider(std::string_view label, float& value, float min, float max, std:
         value = next;
     }
     const bool focused = keyboardFocus(index);
-    if (focused && step > 0 && sideways_ != 0) { // Pfeiltasten: einen Schritt weiter
+    if (focused && step > 0 && sideways_ != 0) { // arrow keys: one step further
         const float next = std::clamp(value + step * (float)sideways_, min, max);
         changed = next != value;
         value = next;
@@ -328,7 +328,7 @@ bool Ui::card(float x, float y, float w, float h, bool selected) {
     if (hot && !selected) overlay_->rect(x, y, w, h, kRowHot);
     const uint32_t border = selected ? UiColor::kAccent : focused ? kFieldBorderFocus : kFieldBorder;
     overlay_->outline(x, y, w, h, selected ? 2 * t : t, border);
-    return report(index, hot, clicked || (focus_ == index && enter_)); // Enter auch ohne sichtbaren Fokus
+    return report(index, hot, clicked || (focus_ == index && enter_)); // Enter even without visible focus
 }
 
 bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, float x, float y, float w, float h,
@@ -359,11 +359,11 @@ bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, 
             }
         } else {
             for (char c : typed)
-                if ((unsigned char)c >= 0x20 && value.size() < maxBytes) value += c; // Einfügen (meist ASCII)
+                if ((unsigned char)c >= 0x20 && value.size() < maxBytes) value += c; // paste (mostly ASCII)
         }
     }
 
-    // Beschriftung links, Feld rechts
+    // Label on the left, field on the right
     const float s = scale_;
     const float labelW = labelWidth > 0 ? labelWidth : Overlay::textWidth(label, s) + 12 * s;
     const float textY = y + (h - Overlay::lineHeight(s)) * 0.5f;
@@ -372,7 +372,7 @@ bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, 
     overlay_->rect(fx, y, fw, h, kField);
     overlay_->outline(fx, y, fw, h, std::max(1.0f, s), focused ? kFieldBorderFocus : kFieldBorder);
 
-    // Text rechtsbündig abschneiden, wenn er zu lang ist
+    // Clip the text right-aligned if it is too long
     std::string_view shown = value;
     const float maxTextW = fw - 16 * s;
     while (!shown.empty() && Overlay::textWidth(shown, s) > maxTextW) {

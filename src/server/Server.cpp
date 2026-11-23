@@ -16,14 +16,14 @@
 
 namespace {
 
-constexpr double kClientTimeout = 10.0; // s ohne Paket -> Verbindung gilt als verloren
-constexpr float  kMaxCredit = 12.0f;    // höchstens so viele Befehle auf Vorrat (200 ms)
-constexpr int    kPlayerListInterval = kTickRate; // jede Sekunde
-constexpr int    kAutosaveInterval = 60 * kTickRate; // jede Minute
-constexpr float  kChopTolerance = 0.75f; // m mehr Reichweite als beim Client (Verzögerung, Interpolation)
-constexpr float  kAttackTolerance = 1.5f; // m, ebenso für Angriffe (das Ziel bewegt sich ja auch)
+constexpr double kClientTimeout = 10.0; // s without a packet -> the connection counts as lost
+constexpr float  kMaxCredit = 12.0f;    // at most this many commands in stock (200 ms)
+constexpr int    kPlayerListInterval = kTickRate; // every second
+constexpr int    kAutosaveInterval = 60 * kTickRate; // every minute
+constexpr float  kChopTolerance = 0.75f; // m more reach than at the client (delay, interpolation)
+constexpr float  kAttackTolerance = 1.5f; // m, likewise for attacks (the target moves too)
 
-// Karte der Welt: die Szene, die ihr Projekt nennt (nur Verteidigung – nur dort gelten Projekte)
+// Map of the world: the scene its project names (defense only – projects only apply there)
 std::optional<Scene> loadMap(const WorldStore& store) {
     if (!store.settings().defense()) return std::nullopt;
     std::string note;
@@ -32,12 +32,12 @@ std::optional<Scene> loadMap(const WorldStore& store) {
     std::string error;
     std::optional<Scene> scene = loadSceneNamed(project.map, error);
     if (!scene)
-        serverLog("FEHLER: Die Karte \"{}\" des Projekts \"{}\" lässt sich nicht laden ({}) - es gilt das Tal aus dem Seed",
+        serverLog("ERROR: the map \"{}\" of the project \"{}\" cannot be loaded ({}) - the valley from the seed applies",
                   project.map, project.name, error);
     return scene;
 }
 
-// Welt aus der Karte bzw. aus Seed und Einstellungen der Welt
+// World from the map or from seed and settings of the world
 World makeWorld(const WorldStore& store, const std::optional<Scene>& scene) {
     if (scene) return std::move(*scene->makeWorld(store.settings()));
     return World(store.seed(), store.settings());
@@ -52,7 +52,7 @@ Server::Server(const ServerConfig& config, WorldStore& store)
       world_(makeWorld(store, scene_)),
       clients_((size_t)std::clamp(config.maxPlayers, 1, kMaxPlayers)),
       rng_((uint64_t)std::chrono::steady_clock::now().time_since_epoch().count()) {
-    kiAuto_ = config.ki;
+    aiAuto_ = config.ai;
     config_.maxPlayers = (int)clients_.size();
     forest_.reset(world_.trees().size());
 }
@@ -67,56 +67,56 @@ bool Server::open(std::string& error) { return socket_.isOpen() || socket_.open(
 int Server::run() {
     std::string error;
     if (!open(error)) {
-        logInfo("FEHLER: {}", error);
+        logInfo("ERROR: {}", error);
         return 1;
     }
-    // Format wird von tools/server-ui/server.mjs gelesen ("Server bereit") – bei Änderungen dort anpassen
-    serverLog("\"{}\" läuft auf UDP-Port {} | Seed {} | max. {} Spieler", config_.name, config_.port, world_.seed(),
+    // Format is read by tools/server-ui/server.mjs ("Server bereit") – adjust there when changing it
+    serverLog("\"{}\" running on UDP port {} | seed {} | max. {} players", config_.name, config_.port, world_.seed(),
               config_.maxPlayers);
-    serverLog("Welt: {} ({} Spieler gespeichert)", pathToUtf8(store_.dir()), store_.playerCount());
+    serverLog("World: {} ({} players saved)", pathToUtf8(store_.dir()), store_.playerCount());
     if (scene_) {
         const MapPlaces& places = world_.places();
-        serverLog("Karte: Szene \"{}\" ({}), {} Objekte: {} Bäume, {} Spawnpunkte, {} Gegnerdörfer, Nexus {}",
+        serverLog("Map: scene \"{}\" ({}), {} objects: {} trees, {} spawn points, {} enemy villages, nexus {}",
                   scene_->name,
                   scene_->terrainMode == Scene::TerrainMode::Custom
-                      ? std::format("eigene Karte ±{:.0f} m, Gebiet {:.0f} m", scene_->grid->halfSize,
+                      ? std::format("custom map ±{:.0f} m, area {:.0f} m", scene_->grid->halfSize,
                                     areaRadius(world_.settings()))
-                      : std::string("Tal aus ihrem Seed"),
+                      : std::string("valley from its seed"),
                   scene_->entities.size(), world_.trees().size(), places.spawns.size(), places.villages.size(),
-                  places.nexus ? std::format("bei ({:.0f}, {:.0f})", places.nexus->x, places.nexus->z)
-                               : std::string("nicht gesetzt"));
+                  places.nexus ? std::format("at ({:.0f}, {:.0f})", places.nexus->x, places.nexus->z)
+                               : std::string("not set"));
     }
     loadForest(nowSeconds());
     const bool newClock = !store_.hasClock();
     clock_ = store_.loadClock();
-    if (scene_ && newClock) clock_ = clockAtHours(scene_->hours, clock_.moonPhase, clock_); // neue Welt: Uhrzeit der Szene
+    if (scene_ && newClock) clock_ = clockAtHours(scene_->hours, clock_.moonPhase, clock_); // new world: time of day of the scene
     if (defenseMode()) loadDefense();
     if (config_.consoleHelp)
-        serverLog("Befehle: status, save, kick <id|name>, quit{}   (Strg+C beendet ebenfalls)",
-                  defenseMode() ? ", neustart (Verteidigung von vorn)" : "");
+        serverLog("Commands: status, save, kick <id|name>, quit{}   (Ctrl+C quits as well)",
+                  defenseMode() ? ", restart (defense from the start)" : "");
 
     double nextTick = nowSeconds();
     while (!stop_) {
         double now = nowSeconds();
         int waitMs = (int)((nextTick - now) * 1000.0);
-        if (waitMs > 0) socket_.waitReadable(waitMs); // wacht bei eingehenden Paketen sofort auf
+        if (waitMs > 0) socket_.waitReadable(waitMs); // wakes up immediately on incoming packets
 
         now = nowSeconds();
         receivePackets(now);
         executeConsoleCommands();
 
-        if (now - nextTick > 0.25) nextTick = now; // hinterher (z. B. angehalten): nicht nachholen
+        if (now - nextTick > 0.25) nextTick = now; // behind (e.g. stopped): do not catch up
         while (now >= nextTick) {
             tick(now);
             nextTick += kTickDt;
         }
     }
 
-    serverLog("Server wird beendet.");
+    serverLog("Server shutting down.");
     if (defenseMode()) {
         const LogicVm::Stats& stats = logic_.stats();
-        serverLog("Logik: {} Ereignisse, {} Anweisungen, {:.3f} ms insgesamt{}", stats.events, stats.instructions,
-                  stats.seconds * 1000.0, stats.aborted ? std::format(", {} abgebrochen", stats.aborted) : std::string());
+        serverLog("Logic: {} events, {} instructions, {:.3f} ms in total{}", stats.events, stats.instructions,
+                  stats.seconds * 1000.0, stats.aborted ? std::format(", {} aborted", stats.aborted) : std::string());
     }
     saveForest(nowSeconds());
     saveClock();
@@ -125,9 +125,9 @@ int Server::run() {
     for (Client& c : clients_) {
         if (!c.active) continue;
         saved += c.npc ? 0 : 1;
-        dropClient(c, config_.shutdownMessage, true); // speichert
+        dropClient(c, config_.shutdownMessage, true); // saves
     }
-    serverLog("{} Spielstände gespeichert in {}", saved, pathToUtf8(store_.dir()));
+    serverLog("{} save states saved in {}", saved, pathToUtf8(store_.dir()));
     return 0;
 }
 
@@ -135,7 +135,7 @@ void Server::receivePackets(double now) {
     uint8_t buffer[2048];
     NetAddress from, local;
     for (int n; (n = socket_.receive(from, buffer, &local)) >= 0;) {
-        if (handleAdminPacket(from, local, std::span(buffer, (size_t)n), now)) continue; // KI des Hosts (ServerChat.cpp)
+        if (handleAdminPacket(from, local, std::span(buffer, (size_t)n), now)) continue; // host's AI (ServerChat.cpp)
         auto message = decodeClientMessage(std::span(buffer, (size_t)n));
         if (!message) continue;
 
@@ -146,7 +146,7 @@ void Server::receivePackets(double now) {
 
         Client* client = findClient(from);
         if (!client) {
-            // z. B. nach einem Neustart des Servers: Client sofort informieren statt ihn warten zu lassen
+            // e.g. after a server restart: inform the client right away instead of letting it wait
             if (std::holds_alternative<InputMsg>(*message))
                 send(from, local, ServerDisconnectMsg{"Nicht (mehr) mit dem Server verbunden."});
             continue;
@@ -161,7 +161,7 @@ void Server::receivePackets(double now) {
         } else if (auto* request = std::get_if<ContentRequestMsg>(&*message)) {
             sendContent(*client, *request);
         } else if (std::holds_alternative<ClientDisconnectMsg>(*message)) {
-            dropClient(*client, "hat das Spiel verlassen", false);
+            dropClient(*client, "left the game", false);
         }
     }
 }
@@ -179,27 +179,27 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     }
 
     if (Client* existing = findClient(from)) {
-        if (existing->nonce == msg.nonce) { // Welcome ging verloren -> erneut schicken
+        if (existing->nonce == msg.nonce) { // welcome got lost -> send again
             existing->lastHeard = now;
             existing->localAddress = local;
             send(*existing, welcomeFor(*existing, (uint8_t)(existing - clients_.data())));
             return;
         }
-        dropClient(*existing, "hat sich neu verbunden", false); // neuer Versuch von derselben Adresse
+        dropClient(*existing, "reconnected", false); // new attempt from the same address
     }
-    // Derselbe Spieler ist schon da (anderer Rechner oder alte Verbindung nach Absturz): die alte ersetzen
+    // The same player is already here (another machine or an old connection after a crash): replace the old one
     for (Client& other : clients_)
         if (other.active && other.key == msg.playerKey)
             dropClient(other, "Mit diesem Spieler hat sich jemand an anderer Stelle angemeldet.", true);
 
     auto slot = std::ranges::find_if(clients_, [](const Client& c) { return !c.active; });
-    if (slot == clients_.end()) { // ein Mensch geht vor: der NPC macht Platz
+    if (slot == clients_.end()) { // a human goes first: the NPC makes room
         slot = std::ranges::find_if(clients_, [](const Client& c) { return c.npc; });
         if (slot != clients_.end()) dropClient(*slot, "Platz für einen Spieler", false);
     }
     if (slot == clients_.end()) {
         send(from, local, RejectMsg{std::format("Der Server ist voll ({}/{} Spieler).", config_.maxPlayers, config_.maxPlayers)});
-        serverLog("Verbindung von {} abgelehnt: Server voll", from.toString());
+        serverLog("Connection from {} rejected: server full", from.toString());
         return;
     }
 
@@ -207,12 +207,12 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     std::string name = sanitizeName(msg.name);
     if (name.empty()) name = std::format("Spieler {}", id + 1);
 
-    // Spielstand laden (falls der Spieler schon einmal hier war)
+    // Load the save state (if the player has been here before)
     const std::optional<PlayerRecord> record = store_.loadPlayer(msg.playerKey);
 
-    // Verteidigung: alle Spieler gehören zu einer Fraktion (Koop)
+    // Defense: all players belong to one faction (co-op)
     const Faction faction = defenseMode() ? Faction::Grove : msg.faction;
-    // Startpunkt: gespeicherte Position (nur bei gleicher Fraktion), sonst das Lager der Fraktion bzw. der Nexus
+    // Start point: saved position (only with the same faction), otherwise the camp of the faction or the nexus
     PlayerState spawn;
     const bool sameFaction = record && record->faction == faction;
     if (msg.wantsSpawn || (record && record->hasPosition && sameFaction)) {
@@ -227,7 +227,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     }
 
     Client& c = *slot;
-    c = Client{}; // vor freeColor/uniqueName noch inaktiv, zählt also nicht mit
+    c = Client{}; // still inactive before freeColor/uniqueName, so it does not count
     c.color = freeColor();
     c.name = uniqueName(name);
     c.active = true;
@@ -236,11 +236,11 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     c.nonce = msg.nonce;
     c.state = spawn;
     c.credit = 4;
-    // Verteidigung: man beginnt ohne Ausrüstung (docs/KONZEPT.md) – erst sammeln, dann herstellen
+    // Defense: you start without equipment (docs/CONCEPT.md) – gather first, then craft
     c.inventory = record ? record->inventory : defenseMode() ? Inventory{} : starterInventory();
     c.inventoryDirty = true;
     c.key = msg.playerKey;
-    // Die Rasse gehört zum Spielstand: wer schon einmal hier war, bleibt, was er war
+    // The race belongs to the save state: whoever has been here before stays what they were
     c.race = record ? record->race : msg.race;
     c.faction = faction;
     c.life.health = maxHealth(c.inventory.equipment());
@@ -248,18 +248,18 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     c.earlierPlaySeconds = record ? record->playSeconds : 0.0;
     c.firstSeen = record && !record->firstSeen.empty() ? record->firstSeen : localTimestamp();
     c.lastHeard = c.joinedAt = now;
-    if (!record) savePlayer(c, now); // neuer Spieler: gleich anlegen
+    if (!record) savePlayer(c, now); // new player: create right away
     playerListDirty_ = true;
-    forestDirty_ = true; // damit der Neue den Wald gleich richtig sieht
+    forestDirty_ = true; // so the newcomer sees the forest correctly right away
 
     send(c, welcomeFor(c, id));
     if (defenseMode()) fireLogic(LogicEvent::PlayerJoined, {(double)id});
-    // Format wird von tools/server-ui/server.mjs gelesen (Spielerliste, Rasse) – bei Änderungen dort anpassen
-    serverLog("{} ({}) ist beigetreten [ID {}] - {}/{} Spieler - {}, {}", c.name, from.toString(), id, activeCount(),
+    // Format is read by tools/server-ui/server.mjs (player list, race) – adjust there when changing it
+    serverLog("{} ({}) joined [ID {}] - {}/{} players - {}, {}", c.name, from.toString(), id, activeCount(),
               config_.maxPlayers, raceDef(c.race).name,
-              record ? std::format("Spielstand geladen, Position ({:.0f}, {:.0f})", c.state.feet.x, c.state.feet.z)
-                     : std::string("neu in dieser Welt"));
-    serverLog("{} kämpft für {}", c.name, factionDef(c.faction).name);
+              record ? std::format("save state loaded, position ({:.0f}, {:.0f})", c.state.feet.x, c.state.feet.z)
+                     : std::string("new in this world"));
+    serverLog("{} fights for {}", c.name, factionDef(c.faction).name);
 }
 
 PlayerState Server::campSpawn(Faction faction) {
@@ -267,7 +267,7 @@ PlayerState Server::campSpawn(Faction faction) {
     const float angle = rng_.range(0.0f, 2.0f * kPi), radius = rng_.range(2.0f, 6.0f);
     Vec3 p{camp.x + std::cos(angle) * radius, 0, camp.z + std::sin(angle) * radius};
     world_.resolveCollision(p, 0.5f);
-    // Blick vom Lager zur Weltmitte (dort ist am meisten los)
+    // View from the camp towards the world center (that is where most happens)
     const float yaw = std::atan2(-camp.x, camp.z);
     return spawnPlayerState(world_, p.x, p.z, yaw);
 }
@@ -275,7 +275,7 @@ PlayerState Server::campSpawn(Faction faction) {
 WelcomeMsg Server::welcomeFor(const Client& client, uint8_t id) const {
     return WelcomeMsg{
         .playerId = id,
-        .worldSeed = world_.seed(),     // mit Karte: deren Seed und Landschaft
+        .worldSeed = world_.seed(),     // with a map: its seed and landscape
         .world = world_.settings(),
         .serverTick = tick_,
         .maxPlayers = (uint8_t)config_.maxPlayers,
@@ -299,17 +299,17 @@ void Server::buildContent() {
         const std::span<const uint8_t> heights = scene_->heightBytes();
         pack.heights.assign(heights.begin(), heights.end());
     }
-    // Eigene Modelle der Vorlagen (Ordner "modelle" des Projekts). Zu große oder fehlende bleiben weg – die Clients
-    // zeichnen dann das eingebaute Modell
-    const std::filesystem::path modelDir = projectDirFor(store_.project()) / "modelle";
+    // Custom models of the templates (folder "models" of the project). Ones that are too large or missing are left out
+    // – the clients then draw the built-in model
+    const std::filesystem::path modelDir = projectDirFor(store_.project()) / "models";
     size_t room = kMaxContentBytes - std::min<size_t>(kMaxContentBytes, pack.heights.size() + pack.scene.size() + (1u << 20));
     for (const std::string& name : Project::modelFilesOf(project_.templates)) {
         std::ifstream in(modelDir / std::filesystem::path(std::u8string(name.begin(), name.end())), std::ios::binary);
         std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         if (!in || bytes.empty()) {
-            serverLog("FEHLER: Modell \"{}\" fehlt in {} - es gilt das eingebaute Modell", name, pathToUtf8(modelDir));
+            serverLog("ERROR: model \"{}\" missing in {} - the built-in model applies", name, pathToUtf8(modelDir));
         } else if (bytes.size() > kMaxModelFileBytes || bytes.size() > room) {
-            serverLog("FEHLER: Modell \"{}\" ist mit {:.1f} MB zu groß (höchstens {} MB) - es gilt das eingebaute Modell",
+            serverLog("ERROR: model \"{}\" is too large at {:.1f} MB (at most {} MB) - the built-in model applies",
                       name, (double)bytes.size() / (1024.0 * 1024.0), kMaxModelFileBytes >> 20);
         } else {
             room -= bytes.size();
@@ -318,13 +318,13 @@ void Server::buildContent() {
     }
     content_ = packContent(pack);
     contentHash_ = contentHash(content_);
-    serverLog("Inhalte für die Clients: {} Vorlagen{}{}, {:.1f} KB", project_.templates.size(),
-              pack.files.empty() ? std::string() : std::format(", {} Modelle", pack.files.size()),
-              scene_ ? std::format(" und die Karte \"{}\"", scene_->name) : std::string(), (double)content_.size() / 1024.0);
+    serverLog("Content for the clients: {} templates{}{}, {:.1f} KB", project_.templates.size(),
+              pack.files.empty() ? std::string() : std::format(", {} models", pack.files.size()),
+              scene_ ? std::format(" and the map \"{}\"", scene_->name) : std::string(), (double)content_.size() / 1024.0);
 }
 
 void Server::sendContent(const Client& client, const ContentRequestMsg& request) const {
-    // Nur was angefordert ist (höchstens kContentChunksPerRequest je Paket, das prüft schon das Protokoll)
+    // Only what is requested (at most kContentChunksPerRequest per packet, the protocol already checks that)
     for (uint32_t index = request.first; index < request.first + request.count; ++index) {
         const size_t offset = (size_t)index * kContentChunk;
         if (offset >= content_.size()) break;
@@ -339,13 +339,13 @@ void Server::handleInput(Client& client, const InputMsg& msg, double now) {
         client.lastClientTimeAt = now;
     }
 
-    // Jeder Befehl ist genau ein Tick. Bereits bekannte überspringen, neue der Reihe nach simulieren.
-    // Was über das Guthaben hinausgeht, wartet: der Client schickt unbestätigte Befehle ohnehin erneut.
-    const MoveObstacles obstacles = obstaclesFor(client); // die anderen stehen während dieser Befehle still
+    // Every command is exactly one tick. Skip already known ones, simulate new ones in order.
+    // What exceeds the budget waits: the client sends unacknowledged commands again anyway.
+    const MoveObstacles obstacles = obstaclesFor(client); // the others stand still during these commands
     for (PlayerCommand cmd : msg.commands) {
-        if (cmd.sequence == 0 || cmd.sequence - client.lastSequence - 1 >= 0x80000000u) continue; // alt
+        if (cmd.sequence == 0 || cmd.sequence - client.lastSequence - 1 >= 0x80000000u) continue; // old
         if (client.credit < 1.0f) break;
-        if (client.life.health <= 0) cmd.buttons = 0; // Tote bewegen sich nicht (der Client sagt das genauso voraus)
+        if (client.life.health <= 0) cmd.buttons = 0; // the dead do not move (the client predicts that the same way)
         simulatePlayer(client.state, cmd, world_, client.race, obstacles);
         client.lastSequence = cmd.sequence;
         client.credit -= 1.0f;
@@ -355,11 +355,11 @@ void Server::handleInput(Client& client, const InputMsg& msg, double now) {
 }
 
 void Server::handleInventoryActions(Client& client, const std::vector<InventoryAction>& actions, double now) {
-    // Streng der Reihe nach; Wiederholungen bereits verarbeiteter Aktionen überspringen
+    // Strictly in order; skip repetitions of already processed actions
     for (const InventoryAction& a : actions) {
         if (a.sequence != client.lastAction + 1) continue;
         client.lastAction = a.sequence;
-        client.inventoryDirty = true; // bestätigen, auch wenn die Aktion ungültig war
+        client.inventoryDirty = true; // acknowledge even if the action was invalid
 
         if (a.kind == InventoryAction::Kind::Chop) {
             handleChop(client, a.tree, now);
@@ -394,10 +394,10 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             continue;
         }
         if (a.kind == InventoryAction::Kind::ChooseFigure) {
-            // Nur in der Seitenansicht; die Figur geht mit dem Zustand an alle (Snapshot), die Rasse bleibt
+            // Only in side view; the figure goes to everyone with the state (snapshot), the race stays
             if (sideRules() && a.to < kSideFigures && client.state.figure != a.to) {
                 client.state.figure = a.to;
-                serverLog("{} spielt jetzt als {}", client.name, sideCharacter(a.to).name);
+                serverLog("{} now plays as {}", client.name, sideCharacter(a.to).name);
             }
             continue;
         }
@@ -422,47 +422,47 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             if (defenseMode()) handleMoveNexus(client, a.posX * 0.1f, a.posZ * 0.1f);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::DebugTime) { // Debug-Menü: Uhrzeit, gilt für alle
+        if (a.kind == InventoryAction::Kind::DebugTime) { // debug menu: time of day, applies to everyone
             clock_.time = (float)a.tree / 65535.0f * clock_.cycleSeconds();
             if (clock_.time >= clock_.cycleSeconds()) clock_.time = 0;
-            serverLog("{} stellt die Uhr auf {}", client.name, clockText(clock_));
+            serverLog("{} sets the clock to {}", client.name, clockText(clock_));
             continue;
         }
         if (a.kind == InventoryAction::Kind::DebugClockStop) {
             if (clock_.stopped != (a.to != 0)) {
                 clock_.stopped = a.to != 0;
-                serverLog("{} hat die Zeit {}", client.name, clock_.stopped ? "angehalten" : "weiterlaufen lassen");
+                serverLog("{} {} the time", client.name, clock_.stopped ? "stopped" : "resumed");
             }
             continue;
         }
         if (a.kind == InventoryAction::Kind::DebugClouds) {
             clock_.clouds = a.to == 255 ? -1.0f : (float)a.to / 254.0f;
-            if (clock_.clouds < 0) serverLog("{} lässt das Wetter wieder wechseln", client.name);
-            else serverLog("{} stellt die Bewölkung auf {:.0f} %", client.name, clock_.clouds * 100.0f);
+            if (clock_.clouds < 0) serverLog("{} lets the weather change again", client.name);
+            else serverLog("{} sets the cloud cover to {:.0f} %", client.name, clock_.clouds * 100.0f);
             continue;
         }
         if (a.kind == InventoryAction::Kind::DebugCirrus) {
             clock_.cirrus = a.to == 255 ? -1.0f : (float)a.to / 254.0f;
-            if (clock_.cirrus < 0) serverLog("{} lässt die Schleierwolken wieder wechseln", client.name);
-            else serverLog("{} stellt die Schleierwolken auf {:.0f} %", client.name, clock_.cirrus * 100.0f);
+            if (clock_.cirrus < 0) serverLog("{} lets the cirrus clouds change again", client.name);
+            else serverLog("{} sets the cirrus clouds to {:.0f} %", client.name, clock_.cirrus * 100.0f);
             continue;
         }
         if (a.kind == InventoryAction::Kind::DebugWind) {
             clock_.wind = a.to == 255 ? -1.0f : (float)a.to / 254.0f;
-            if (clock_.wind < 0) serverLog("{} lässt den Wind wieder mit dem Wetter wechseln", client.name);
-            else serverLog("{} stellt den Wind auf {:.0f} %", client.name, clock_.wind * 100.0f);
+            if (clock_.wind < 0) serverLog("{} lets the wind change with the weather again", client.name);
+            else serverLog("{} sets the wind to {:.0f} %", client.name, clock_.wind * 100.0f);
             continue;
         }
         if (a.kind == InventoryAction::Kind::DebugMoon) {
             clock_.moonPhase = std::min((float)a.to / 255.0f, 0.999f);
-            serverLog("{} stellt den Mond auf {}", client.name, moonPhaseName(clock_.moonPhase));
+            serverLog("{} sets the moon to {}", client.name, moonPhaseName(clock_.moonPhase));
             continue;
         }
         if (a.kind == InventoryAction::Kind::DebugNpcs) {
             if (npcsPaused_ != (a.to != 0)) {
                 npcsPaused_ = a.to != 0;
-                playerListDirty_ = true; // alle Clients zeigen den Schalter an
-                serverLog("{} hat die NPCs {}", client.name, npcsPaused_ ? "angehalten" : "weiterlaufen lassen");
+                playerListDirty_ = true; // all clients show the switch
+                serverLog("{} {} the NPCs", client.name, npcsPaused_ ? "stopped" : "resumed");
             }
             continue;
         }
@@ -470,16 +470,16 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
         if (!moveItem(client.inventory, a.from, a.to)) continue;
         ++client.inventoryRevision;
         if (client.inventory.equipment() != before) {
-            playerListDirty_ = true; // Aussehen hat sich geändert
-            client.life.health = std::min(client.life.health, maxHealth(client.inventory.equipment())); // Ausdauer abgelegt
+            playerListDirty_ = true; // look has changed
+            client.life.health = std::min(client.life.health, maxHealth(client.inventory.equipment())); // stamina removed
         }
     }
 }
 
 void Server::handleChop(Client& client, int tree, double now) {
-    // Nur mit Axt in der Hand, nah genug an einem stehenden Baum und nicht schneller als die Animation
+    // Only with an axe in the hand, close enough to a standing tree and not faster than the animation
     if (client.life.health <= 0 || !canChop(client.inventory.slots[kSlotTool])) return;
-    if (!forest_.standing(tree)) { // liegender Stamm: zerhacken
+    if (!forest_.standing(tree)) { // lying trunk: chop up
         if (tree < 0 || tree >= (int)forest_.size() ||
             forest_.logDistance(world_, tree, client.state.feet, now) > kChopReach + kChopTolerance)
             return;
@@ -488,7 +488,7 @@ void Server::handleChop(Client& client, int tree, double now) {
         ++client.chops;
         forestDirty_ = true;
         if (forest_.chopLog(world_, tree, now))
-            serverLog("{} hat einen Stamm zerhackt (#{}) - {} Holzscheite liegen", client.name, tree,
+            serverLog("{} chopped up a trunk (#{}) - {} billets lie there", client.name, tree,
                       billetCount(world_.trees()[(size_t)tree]));
         return;
     }
@@ -499,7 +499,7 @@ void Server::handleChop(Client& client, int tree, double now) {
     ++client.chops;
     forestDirty_ = true;
 
-    // Fallrichtung: vom Spieler weg
+    // Fall direction: away from the player
     const float fallYaw = std::atan2(t.x - client.state.feet.x, -(t.z - client.state.feet.z));
     if (!forest_.chop(world_, tree, now, fallYaw, client.race)) return;
 
@@ -509,11 +509,11 @@ void Server::handleChop(Client& client, int tree, double now) {
         ++client.inventoryRevision;
         ++client.inventoryGrants;
     }
-    serverLog("{} hat einen Baum gefällt (#{}) und {} Holz bekommen{}", client.name, tree, added,
-              added < wood ? " - Tasche voll" : "");
+    serverLog("{} felled a tree (#{}) and got {} wood{}", client.name, tree, added,
+              added < wood ? " - bag full" : "");
 }
 
-// Holzscheit aufheben: liegt es noch und ist der Spieler nah genug (etwas mehr Spielraum wegen der Verzögerung)?
+// Pick up a billet: is it still there and is the player close enough (a bit more slack because of the delay)?
 void Server::handlePickBillet(Client& client, int tree, int index) {
     if (client.life.health <= 0 || tree < 0 || tree >= (int)forest_.size() || index < 0 || index >= kMaxBillets) return;
     if (!(forest_.billets(tree) & (1u << index))) return;
@@ -529,30 +529,30 @@ void Server::handlePickBillet(Client& client, int tree, int index) {
 }
 
 void Server::handleAttack(Client& attacker, int targetId, double now) {
-    // Lebendig, nicht schneller als die Animation, gegen einen lebenden Gegner einer anderen Fraktion in Reichweite
+    // Alive, not faster than the animation, against a living opponent of another faction within reach
     if (attacker.life.health <= 0 || targetId < 0 || targetId >= (int)clients_.size()) return;
     Client& target = clients_[(size_t)targetId];
     if (!target.active || &target == &attacker || target.life.health <= 0) return;
     if (!canDamage(attacker.faction, target.faction)) return;
-    // Der Angreifer sieht das Ziel etwas in der Vergangenheit (Interpolation, Ping): daher etwas Spielraum
+    // The attacker sees the target somewhat in the past (interpolation, ping): hence some slack
     if (!inAttackRange(attacker.state.feet, target.state.feet, kAttackTolerance)) return;
     if (attacker.swingCredit < 1.0f) return;
     attacker.swingCredit -= 1.0f;
-    ++attacker.chops; // Animation bei den anderen
+    ++attacker.chops; // animation for the others
 
     const int armor = equipmentStats(target.inventory.equipment()).armor;
     const int damage = damageAfterArmor(attackDamage(attacker.inventory.equipment()), armor);
     if (target.npc) target.knock = knockbackFrom(attacker.state.feet, target.state.feet);
-    if (target.life.vulnerable(now)) wakeUp(target); // ein Treffer weckt
+    if (target.life.vulnerable(now)) wakeUp(target); // a hit wakes up
     if (!applyHit(target.life, damage, (uint8_t)(&attacker - clients_.data()), now)) return;
-    serverLog("{} ({}) hat {} ({}) besiegt", attacker.name, factionDef(attacker.faction).name, target.name,
+    serverLog("{} ({}) defeated {} ({})", attacker.name, factionDef(attacker.faction).name, target.name,
               factionDef(target.faction).name);
 }
 
 void Server::updateLife(Client& c, double now) {
     const int maximum = maxHealth(c.inventory.equipment());
-    if (!updateVitality(c.life, maximum, now, kTickDt, c.state.lying)) return; // im Bett heilt es schneller
-    // Wiederbelebung im Lager (Verteidigung: am Nexus) mit vollem Leben und voller Ausdauer
+    if (!updateVitality(c.life, maximum, now, kTickDt, c.state.lying)) return; // in bed it heals faster
+    // Revival in the camp (defense: at the nexus) with full health and full stamina
     c.state = defenseMode() ? bedSpawn(c) : campSpawn(c.faction);
     respawn(c.life, maximum, now);
 }
@@ -565,13 +565,13 @@ void Server::updateNpc(double now) {
         if (c.npc) npc = &c;
         else if (!firstHuman) firstHuman = &c;
     }
-    if (!firstHuman) { // niemand da, gegen den er kämpfen könnte
-        if (npc) dropClient(*npc, "keine Spieler mehr da", false);
+    if (!firstHuman) { // nobody there it could fight against
+        if (npc) dropClient(*npc, "no players left", false);
         return;
     }
-    // Er gehört zur Fraktion nach der des ersten Spielers – also zu einer gegnerischen
+    // It belongs to the faction after that of the first player – so to an opposing one
     if (!npc) npc = spawnNpc(npcFactionAgainst(firstHuman->faction), now);
-    if (!npc) return; // Server voll
+    if (!npc) return; // server full
 
     std::vector<NpcTarget> enemies;
     for (size_t i = 0; i < clients_.size(); ++i) {
@@ -586,13 +586,13 @@ void Server::updateNpc(double now) {
     if (dead) action.command.buttons = 0;
     applyKnockback(npc->state.feet, npc->knock, kTickDt);
     simulatePlayer(npc->state, action.command, world_, npc->race, obstaclesFor(*npc));
-    if (action.attackTarget >= 0) handleAttack(*npc, action.attackTarget, now); // dieselben Regeln wie für Spieler
+    if (action.attackTarget >= 0) handleAttack(*npc, action.attackTarget, now); // the same rules as for players
 }
 
 MoveObstacles Server::obstaclesFor(const Client& self) {
     otherPlayers_.clear();
     for (const Client& c : clients_)
-        if (c.active && &c != &self && c.life.alive()) otherPlayers_.push_back(c.state.feet); // Tote liegen nicht im Weg
+        if (c.active && &c != &self && c.life.alive()) otherPlayers_.push_back(c.state.feet); // the dead are not in the way
     for (const Monster& m : monsters_)
         if (m.life.alive()) otherPlayers_.push_back(m.state.feet);
     return {.players = otherPlayers_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
@@ -602,13 +602,13 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
 Server::Client* Server::spawnNpc(Faction faction, double now) {
     auto slot = std::ranges::find_if(clients_, [](const Client& c) { return !c.active; });
     if (slot == clients_.end()) return nullptr;
-    Client& c = *slot; // vor freeColor/uniqueName noch inaktiv
+    Client& c = *slot; // still inactive before freeColor/uniqueName
     c = Client{};
     c.color = freeColor();
     c.name = uniqueName(npcName(faction));
     c.active = true;
     c.npc = true;
-    // Rasse passend zur Fraktion, damit man die Gegner auch am Aussehen auseinanderhält
+    // Race matching the faction, so the enemies can be told apart by their look too
     c.race = npcRace(faction);
     c.faction = faction;
     c.inventory = starterInventory();
@@ -617,27 +617,27 @@ Server::Client* Server::spawnNpc(Faction faction, double now) {
     c.brain.lastFeet = c.state.feet;
     c.lastHeard = c.joinedAt = now;
     playerListDirty_ = true;
-    serverLog("NPC {} ({}) erscheint im Lager seiner Fraktion", c.name, factionDef(faction).name);
+    serverLog("NPC {} ({}) appears in the camp of its faction", c.name, factionDef(faction).name);
     return &c;
 }
 
 void Server::loadForest(double now) {
     const auto felled = store_.loadForest(world_.trees().size());
     for (const Forest::FelledTree& f : felled) forest_.restoreFelled(f.tree, f.regrowIn, now);
-    if (!felled.empty()) serverLog("Wald: {} gefällte Bäume geladen", felled.size());
+    if (!felled.empty()) serverLog("Forest: {} felled trees loaded", felled.size());
 }
 
 bool Server::saveForest(double now) {
     std::string error;
     if (store_.saveForest(forest_.felledTrees(now), world_.trees().size(), error)) return true;
-    serverLog("FEHLER beim Speichern des Waldes: {}", error);
+    serverLog("ERROR saving the forest: {}", error);
     return false;
 }
 
 bool Server::saveClock() {
     std::string error;
     if (store_.saveClock(clock_, error)) return true;
-    serverLog("FEHLER beim Speichern der Tageszeit: {}", error);
+    serverLog("ERROR saving the time of day: {}", error);
     return false;
 }
 
@@ -649,8 +649,8 @@ void Server::sendForest(double now) {
     std::vector<Forest::BilletPile> billets;
     forest_.exportState(now, felled, damaged, falls, billets);
 
-    // In Bereiche aufteilen, die je in ein Paket passen (meist genügt einer für alle Bäume): einen Bereich so weit
-    // ausdehnen, bis eine der Listen voll wäre, dann beim nächsten Baum den neuen beginnen
+    // Split into ranges that each fit into one packet (usually one is enough for all trees): extend a range until one
+    // of the lists would be full, then start the new one at the next tree
     const uint16_t count = (uint16_t)forest_.size();
     size_t f = 0, d = 0, l = 0, b = 0;
     uint16_t first = 0;
@@ -664,7 +664,7 @@ void Server::sendForest(double now) {
         take(damaged, d, msg.damaged, kForestDamagedPerMsg, [](const Forest::Damage& x) { return x.tree; });
         take(falls, l, msg.falls, kForestFallsPerMsg, [](const Forest::Fall& x) { return x.tree; });
         take(billets, b, msg.billets, kForestBilletsPerMsg, [](const Forest::BilletPile& x) { return x.tree; });
-        // Was hinter dem (evtl. verkürzten) Ende liegt, gehört in die nächste Nachricht
+        // What lies behind the (possibly shortened) end belongs in the next message
         auto trim = [&](auto& list, size_t& at, auto treeOf) {
             while (!list.empty() && treeOf(list.back()) >= msg.end) {
                 list.pop_back();
@@ -684,42 +684,42 @@ void Server::sendForest(double now) {
 void Server::tick(double now) {
     ++tick_;
     clock_.advance(kTickDt);
-    advanceClouds(clock_, (double)tick_ / kTickRate, world_.seed(), kTickDt); // Wolken ziehen mit dem Wind
-    // Gefällte Stämme: ab dem Aufschlag rechnet Jolt (prallen auf, rollen, stoßen an Bäume, Felsen und Bauteile)
+    advanceClouds(clock_, (double)tick_ / kTickRate, world_.seed(), kTickDt); // clouds move with the wind
+    // Felled trunks: from the impact on Jolt computes (bounce, roll, bump into trees, rocks and building pieces)
     rocks_.clear();
-    appendRockColliders(resources_, resourceField_, now, rocks_); // Felsen und Erzadern (Verteidigung)
+    appendRockColliders(resources_, resourceField_, now, rocks_); // rocks and ore veins (defense)
     const uint32_t forestBefore = forest_.revision();
     logPhysics_.step(world_, forest_, now, kTickDt, boxes_, rocks_);
-    if (forest_.revision() != forestBefore) forestDirty_ = true; // Krone zerfallen, Bäume umgestoßen
-    forest_.takeKnocked(knocked_); // gehen mit der ForestMsg raus (Fall)
+    if (forest_.revision() != forestBefore) forestDirty_ = true; // crown broken apart, trees knocked over
+    forest_.takeKnocked(knocked_); // go out with the ForestMsg (fall)
     forest_.logs(world_, now, logs_);
     logs_.insert(logs_.end(), rocks_.begin(), rocks_.end());
 
-    if (defenseMode()) updateDefense(now); // Verteidigung: Waldwesen statt des NPC
+    if (defenseMode()) updateDefense(now); // defense: forest creatures instead of the NPC
     else updateNpc(now);
     for (Client& c : clients_) {
         if (!c.active) continue;
-        if (c.npc) { // keine Verbindung: nur Hiebe und Leben
+        if (c.npc) { // no connection: only blows and health
             c.swingCredit = std::min(c.swingCredit + kTickDt / (swingSeconds(c.inventory.equipment()) * 0.85f), 2.0f);
             updateLife(c, now);
             continue;
         }
         c.credit = std::min(c.credit + 1.0f, kMaxCredit);
-        // Guthaben für Hiebe wächst mit dem Tempo der Ausrüstung (etwas Spielraum für schwankende Pakete)
+        // The budget for blows grows with the speed of the equipment (some slack for fluctuating packets)
         c.swingCredit = std::min(c.swingCredit + kTickDt / (swingSeconds(c.inventory.equipment()) * 0.85f), 2.0f);
         updateLife(c, now);
         if (now - c.lastHeard > kClientTimeout) dropClient(c, "Zeitüberschreitung", true);
     }
-    if (tick_ % kTickRate == 0 && forest_.update(now)) forestDirty_ = true; // Nachwachsen
+    if (tick_ % kTickRate == 0 && forest_.update(now)) forestDirty_ = true; // regrowth
 
-    // Inventar: sofort nach Änderungen, sonst jede Sekunde zur Sicherheit (Pakete können verloren gehen)
+    // Inventory: immediately after changes, otherwise every second to be safe (packets can get lost)
     for (Client& c : clients_)
         if (c.active && !c.npc && (c.inventoryDirty || tick_ % kPlayerListInterval == kPlayerListInterval / 2))
             sendInventory(c);
 
     if (tick_ % kSnapshotInterval == 0) sendSnapshots(now);
     sendChat(now);
-    updateKi(now);
+    updateAi(now);
     if (tick_ % kAutosaveInterval == 0) {
         saveAll(now);
         saveForest(now);
@@ -728,7 +728,7 @@ void Server::tick(double now) {
     }
     if (playerListDirty_ || tick_ % kPlayerListInterval == 0) sendPlayerList();
     if (forestDirty_ || tick_ % kPlayerListInterval == kPlayerListInterval / 4) sendForest(now);
-    // Stämme: bewegte 20/s, alle liegenden 2/s (Pakete können verloren gehen; ein schlafender ändert sich nicht)
+    // Trunks: moving ones 20/s, all lying ones 2/s (packets can get lost; a sleeping one does not change)
     if (!logPhysics_.empty()) {
         if (tick_ % 30 == 7) sendLogs(true, now);
         else if (tick_ % 3 == 0) sendLogs(false, now);
@@ -736,7 +736,7 @@ void Server::tick(double now) {
 }
 
 void Server::sendLogs(bool all, double now) {
-    // Was: bewegte (20/s) bzw. alle (2/s, Pakete können verloren gehen; ein schlafender ändert sich nicht)
+    // What: moving ones (20/s) or all (2/s, packets can get lost; a sleeping one does not change)
     std::vector<uint16_t> movingLogs;
     std::vector<std::pair<uint16_t, int>> movingBillets;
     logPhysics_.movingLogs(movingLogs);
@@ -755,7 +755,7 @@ void Server::sendLogs(bool all, double now) {
     }
     if (logScratch_.empty() && billets.empty()) return;
 
-    // Lage gegenüber dem Fußpunkt des Baums in cm, Drehung mal 32767
+    // Position relative to the foot point of the tree in cm, rotation times 32767
     auto pack = [&](uint16_t tree, const LogPose& pose, int16_t base[3], int16_t turn[4]) {
         const Tree& t = world_.trees()[tree];
         const Vec3 d = pose.base - Vec3{t.x, t.y, t.z};
@@ -806,7 +806,7 @@ void Server::sendSnapshots(double now) {
     for (const Client& c : clients_) {
         if (!c.active || c.npc) continue;
         snapshot.ackSequence = c.lastSequence;
-        // Haltezeit auf dem Server herausrechnen, damit der Client die reine Laufzeit misst
+        // Subtract the hold time on the server, so the client measures the pure round trip
         snapshot.echoClientTimeMs =
             c.lastClientTimeAt > 0 ? c.lastClientTimeMs + (uint32_t)((now - c.lastClientTimeAt) * 1000.0) : 0;
         send(c, snapshot);
@@ -837,21 +837,21 @@ void Server::sendInventory(Client& client) {
 
 void Server::dropClient(Client& client, const std::string& reason, bool notify) {
     if (!client.active) return;
-    if (client.npc) { // nichts zu speichern, niemand zu benachrichtigen
+    if (client.npc) { // nothing to save, nobody to notify
         client.active = false;
         playerListDirty_ = true;
-        serverLog("NPC {} verschwindet ({})", client.name, reason);
+        serverLog("NPC {} disappears ({})", client.name, reason);
         return;
     }
     savePlayer(client, nowSeconds());
     if (notify) {
-        // Nachricht ist unzuverlässig, daher mehrfach
+        // The message is unreliable, hence several times
         for (int i = 0; i < 3; ++i) send(client, ServerDisconnectMsg{reason});
     }
     client.active = false;
     playerListDirty_ = true;
-    // Format wird von tools/server-ui/server.mjs gelesen (Spielerliste) – bei Änderungen dort anpassen
-    serverLog("{} hat den Server verlassen ({}) - {}/{} Spieler", client.name, reason, activeCount(),
+    // Format is read by tools/server-ui/server.mjs (player list) – adjust there when changing it
+    serverLog("{} left the server ({}) - {}/{} players", client.name, reason, activeCount(),
               config_.maxPlayers);
 }
 
@@ -870,7 +870,7 @@ bool Server::savePlayer(const Client& client, double now) {
     };
     std::string error;
     if (store_.savePlayer(client.key, record, error)) return true;
-    serverLog("FEHLER beim Speichern von {}: {}", client.name, error);
+    serverLog("ERROR saving {}: {}", client.name, error);
     return false;
 }
 
@@ -896,30 +896,30 @@ void Server::executeConsoleCommands() {
 
         if (command == "quit" || command == "exit" || command == "stop") {
             stop_ = true;
-        } else if (command == "ki") { // KI im Chat (Claude Code) an- bzw. ausschalten
+        } else if (command == "ai") { // switch the AI in the chat (Claude Code) on or off
             std::string value;
             in >> value;
-            if (value == "an" || value == "on" || value == "1") kiAuto_ = true;
-            else if (value == "aus" || value == "off" || value == "0") {
-                kiAuto_ = false;
-                kiRunner_.stop();
+            if (value == "on" || value == "1") aiAuto_ = true;
+            else if (value == "off" || value == "0") {
+                aiAuto_ = false;
+                aiRunner_.stop();
             }
-            serverLog("KI im Chat (Claude Code): {}", kiAuto_ ? "an" : "aus");
+            serverLog("AI in the chat (Claude Code): {}", aiAuto_ ? "on" : "off");
         } else if (command == "save") {
             saveForest(nowSeconds());
             int saved = saveAll(nowSeconds());
-            serverLog("{} Spielstände gespeichert in {}", saved, pathToUtf8(store_.dir()));
+            serverLog("{} save states saved in {}", saved, pathToUtf8(store_.dir()));
         } else if (command == "status" || command == "list") {
-            serverLog("{} | Port {} | Seed {} | {}/{} Spieler", config_.name, config_.port, world_.seed(),
+            serverLog("{} | port {} | seed {} | {}/{} players", config_.name, config_.port, world_.seed(),
                       activeCount(), config_.maxPlayers);
-            serverLog("Welt: {} | angelegt {} | {} Spieler gespeichert | {} von {} Bäumen gefällt",
+            serverLog("World: {} | created {} | {} players saved | {} of {} trees felled",
                       pathToUtf8(store_.dir()), store_.info().created, store_.playerCount(),
                       forest_.felledTrees(nowSeconds()).size(), forest_.size());
             double now = nowSeconds();
             for (size_t i = 0; i < clients_.size(); ++i) {
                 const Client& c = clients_[i];
                 if (!c.active) continue;
-                logInfo("  [{}] {:<20} {:<7} {:<10} {:<21} Position ({:.0f}, {:.0f})  Leben {}  seit {:.0f} s", i,
+                logInfo("  [{}] {:<20} {:<7} {:<10} {:<21} position ({:.0f}, {:.0f})  health {}  for {:.0f} s", i,
                         c.name, raceDef(c.race).name, factionDef(c.faction).name, c.address.toString(),
                         c.state.feet.x, c.state.feet.z, c.life.health, now - c.joinedAt);
             }
@@ -932,13 +932,13 @@ void Server::executeConsoleCommands() {
                 if (c.active && (c.name == who || std::to_string(i) == who)) target = &c;
             }
             if (target) dropClient(*target, "Vom Server entfernt", true);
-            else serverLog("Kein Spieler \"{}\" gefunden.", who);
-        } else if (command == "neustart" && defenseMode()) {
-            resetDefense(nowSeconds()); // Verteidigung: neue Partie (Runde 1, Nexus heil)
+            else serverLog("No player \"{}\" found.", who);
+        } else if (command == "restart" && defenseMode()) {
+            resetDefense(nowSeconds()); // defense: new match (round 1, nexus intact)
         } else if (command == "help" || command == "?") {
-            serverLog("Befehle: status, save, kick <id|name>, quit{}", defenseMode() ? ", neustart" : "");
+            serverLog("Commands: status, save, kick <id|name>, quit{}", defenseMode() ? ", restart" : "");
         } else {
-            serverLog("Unbekannter Befehl \"{}\" - help zeigt alle Befehle.", command);
+            serverLog("Unknown command \"{}\" - help shows all commands.", command);
         }
     }
 }
@@ -950,7 +950,7 @@ Server::Client* Server::findClient(const NetAddress& address) {
 }
 
 int Server::activeCount() const {
-    return (int)std::ranges::count_if(clients_, [](const Client& c) { return c.active && !c.npc; }); // nur Menschen
+    return (int)std::ranges::count_if(clients_, [](const Client& c) { return c.active && !c.npc; }); // humans only
 }
 
 std::string Server::uniqueName(std::string wanted) const {
@@ -958,7 +958,7 @@ std::string Server::uniqueName(std::string wanted) const {
         return std::ranges::any_of(clients_, [&](const Client& c) { return c.active && c.name == n; });
     };
     if (!taken(wanted)) return wanted;
-    wanted = sanitizeName(wanted, kMaxNameBytes - 5); // Platz für " (NN)"
+    wanted = sanitizeName(wanted, kMaxNameBytes - 5); // room for " (NN)"
     for (int i = 2;; ++i) {
         std::string candidate = sanitizeName(std::format("{} ({})", wanted, i));
         if (!taken(candidate)) return candidate;

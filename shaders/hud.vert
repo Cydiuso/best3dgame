@@ -1,15 +1,15 @@
 #version 450
 
-// 2D-Oberfläche: ein Rechteck pro Instanz (siehe HudRenderer.cpp)
+// 2D UI: one rectangle per instance (see HudRenderer.cpp)
 layout(push_constant) uniform PC {
-    vec2  screen;     // Swapchain-Größe in Pixeln
+    vec2  screen;     // swapchain size in pixels
     float srgbTarget;
     float pad;
 } pc;
 
-layout(location = 0) in vec4 inRect;  // x, y, w, h in Pixeln
-layout(location = 1) in vec4 inUv;    // u0, v0, u1, v1 im Schrift-Atlas (Rechtecke: weißer Block)
-layout(location = 2) in vec4 inColor; // sRGB + Alpha
+layout(location = 0) in vec4 inRect;  // x, y, w, h in pixels
+layout(location = 1) in vec4 inUv;    // u0, v0, u1, v1 in the font atlas (rectangles: white block)
+layout(location = 2) in vec4 inColor; // sRGB + alpha
 
 layout(location = 0) out vec2 vUv;
 layout(location = 1) flat out vec4 vColor;

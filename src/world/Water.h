@@ -6,83 +6,85 @@
 
 #include "world/WorldSettings.h"
 
-// Seen und Flüsse im Tal (zusätzlich zum Teich am Start, der in Terrain bleibt). Werden aus Seed und Welteinstellungen
-// erzeugt – auf Client und Server gleich – und graben sich ins Gelände (Terrain::heightAt ruft carve auf).
+// Lakes and rivers in the valley (in addition to the pond at the start, which stays in Terrain). Generated from seed
+// and world settings – the same on client and server – and dig themselves into the terrain (Terrain::heightAt calls
+// carve).
 //
-// Seen: Mulde mit unregelmäßigem Ufer; der Wasserspiegel liegt knapp unter dem niedrigsten Punkt des Rands, das
-// Umland wird zum Ufer hin eingeebnet. Zum Rand flach (Waten), zur Mitte tief.
-// Flüsse: Linienzug von Knoten (alle ~8 m) vom Talrand zu einem See oder quer durchs Tal; der Lauf sucht sich
-// tieferes Gelände und schlängelt sich (Rauschen). Der Wasserspiegel fällt vom Ursprung zur Mündung nie an – wo das
-// Gelände ansteigt, gräbt sich das Bett ein (Böschung), wo es tiefer liegt, wird ein Damm aufgeschüttet.
-// Bäche (1-3 m breit, flach), Flüsse (6-12 m) und ein Strom (25-40 m).
+// Lakes: hollow with an irregular shore; the water level lies just below the lowest point of the rim, the surroundings
+// are leveled towards the shore. Flat towards the rim (wading), deep towards the center.
+// Rivers: polyline of nodes (every ~8 m) from the valley rim to a lake or across the valley; the course seeks lower
+// terrain and meanders (noise). The water level never rises from the source to the mouth – where the terrain rises, the
+// bed digs in (bank), where it lies lower, a dam is piled up.
+// Brooks (1-3 m wide, shallow), rivers (6-12 m) and one stream (25-40 m).
 //
-// Abfragen über ein Raster (32-m-Zellen über das feine Gelände-Gebiet), damit heightAt schnell bleibt.
+// Queries via a grid (32 m cells over the fine terrain area), so heightAt stays fast.
 struct Lake {
     float    x = 0, z = 0;
-    float    radius = 0;  // mittlerer Radius (m)
-    float    level = 0;   // Wasserspiegel (m)
-    float    depth = 0;   // größte Tiefe unter dem Spiegel (m)
-    uint32_t shape = 0;   // Zufall für die Uferform
-    bool     source = false; // Quelltopf oder Bergsee am Anfang eines Flusses (kein Ziel für andere Flüsse)
+    float    radius = 0;  // mean radius (m)
+    float    level = 0;   // water level (m)
+    float    depth = 0;   // greatest depth below the water level (m)
+    uint32_t shape = 0;   // random value for the shore shape
+    bool     source = false; // spring pool or mountain lake at the beginning of a river (not a target for other rivers)
 
-    float radiusAt(float angle) const; // Uferlinie in Richtung angle (Bogenmaß)
+    float radiusAt(float angle) const; // shore line in direction angle (radians)
     float maxRadius() const { return radius * 1.3f; }
-    float shoreBand() const;           // Breite des eingeebneten Ufers außerhalb der Uferlinie (m)
+    float shoreBand() const;           // width of the leveled shore outside the shore line (m)
 };
 
-// Halbe Breite des Flussbetts mindestens so groß, dass das Gelände-Raster (Terrain::kDetailSpacing, 2,5 m) die Rinne
-// abbildet – sonst spannt sich das gezeichnete Gelände über einen schmalen Bach, und sein Wasser schaut nur fleckweise
-// heraus. Schmale Bäche bekommen so ein flaches, breiteres Bett (das Wasser darin ist entsprechend breit)
+// Half width of the river bed at least large enough that the terrain grid (Terrain::kDetailSpacing, 2.5 m) represents
+// the channel – otherwise the drawn terrain spans over a narrow brook, and its water only peeks out in patches. Narrow
+// brooks thus get a flat, wider bed (the water in it is correspondingly wide)
 constexpr float kMinBedHalf = 2.6f; // m
 inline float bedHalfWidth(float width) { return width * 0.5f > kMinBedHalf ? width * 0.5f : kMinBedHalf; }
 
 struct RiverNode {
     float x = 0, z = 0;
-    float width = 0; // m, Wasserfläche
-    float level = 0; // Wasserspiegel (m), fällt entlang des Laufs
+    float width = 0; // m, water surface
+    float level = 0; // water level (m), falls along the course
 };
 
-// Woher ein Fluss kommt (aus dem Gelände gewählt, siehe WaterSystem::build): Flüsse entspringen nicht mitten am Hang,
-// sondern am Fuß der Berge oder in einem See darüber
+// Where a river comes from (chosen from the terrain, see WaterSystem::build): rivers do not spring in the middle of a
+// slope but at the foot of the mountains or in a lake above
 enum class RiverSource : uint8_t {
-    Spring,    // Quelltopf am Fuß des Hangs, Steine dahinter
-    Cave,      // Quelle aus einer Felsöffnung im Hang, Quelltopf davor
-    Tarn,      // Bergsee, der Fluss ist sein Abfluss
-    Waterfall, // Wasser tritt oben an einer Felswand aus und fällt in den Quelltopf an ihrem Fuß
+    Spring,    // spring pool at the foot of the slope, stones behind it
+    Cave,      // spring from a rock opening in the slope, spring pool in front of it
+    Tarn,      // mountain lake, the river is its outflow
+    Waterfall, // water emerges at the top of a rock wall and falls into the spring pool at its foot
 };
 
-// Wasserfall an der Quelle eines Flusses (RiverSource::Waterfall). Vor der Wand ist eine Nische bis auf den Rand des
-// Topfs ausgehoben (WaterSystem::carve): die Wand fällt dort fast senkrecht ab, der Vorhang (Terrain::buildWaterfallMesh,
-// waterfall.frag) davor
+// Waterfall at the source of a river (RiverSource::Waterfall). In front of the wall a niche is dug out down to the rim
+// of the pool (WaterSystem::carve): the wall drops almost vertically there, the curtain (Terrain::buildWaterfallMesh,
+// waterfall.frag) in front of it
 struct Waterfall {
-    float x = 0, z = 0;       // Fuß der Wand, Mitte (m)
-    float dirX = 0, dirZ = 1; // von der Wand zum Topf (normiert)
-    float width = 0;          // Breite des Vorhangs oben (m)
-    float top = 0;            // Höhe der Kante (m)
-    float bottom = 0;         // Spiegel des Topfs (m)
-    float reach = 0;          // so weit (m) vor der Wand ist die Nische ausgehoben
-    float halfWidth = 0;      // halbe Breite der Nische (m)
+    float x = 0, z = 0;       // foot of the wall, center (m)
+    float dirX = 0, dirZ = 1; // from the wall to the pool (normalized)
+    float width = 0;          // width of the curtain at the top (m)
+    float top = 0;            // height of the edge (m)
+    float bottom = 0;         // water level of the pool (m)
+    float reach = 0;          // the niche is dug out this far (m) in front of the wall
+    float halfWidth = 0;      // half width of the niche (m)
 };
 
 struct River {
-    std::vector<RiverNode> nodes; // vom Ursprung zur Mündung
+    std::vector<RiverNode> nodes; // from the source to the mouth
     RiverSource source = RiverSource::Spring;
-    float sourceX = 0, sourceZ = 0;       // Mitte des Quelltopfs bzw. Sees (m)
-    float sourceDirX = 0, sourceDirZ = 1; // Fließrichtung dort (normiert): Steine und Felsöffnung liegen dahinter
-    float sourceRadius = 0;               // Radius des Quelltopfs bzw. Sees (m)
-    float depth = 0;              // Tiefe in der Mitte (m)
-    // Bezugspunkt der Wellenphasen (water.frag): Mitte des Sees bzw. Ursprung des Flusses, in den er mündet – so
-    // laufen die Wellen an der Mündung ohne Naht in die andere Wasserfläche über
+    float sourceX = 0, sourceZ = 0;       // center of the spring pool or lake (m)
+    float sourceDirX = 0, sourceDirZ = 1; // flow direction there (normalized): stones and rock opening lie behind it
+    float sourceRadius = 0;               // radius of the spring pool or lake (m)
+    float depth = 0;              // depth in the middle (m)
+    // Reference point of the wave phases (water.frag): center of the lake or origin of the river it flows into – so the
+    // waves at the mouth flow over into the other water surface without a seam
     float originX = 0, originZ = 0;
-    float bankReach() const;      // so weit (m, von der Mitte) formt der Fluss das Gelände
+    float bankReach() const;      // the river shapes the terrain this far (m, from the center)
 };
 
 class WaterSystem {
 public:
-    // So weit (m) vor dem Seeufer gehen Flüsse in den See über: Spiegel sinkt auf den des Sees, Strömung kommt zur Ruhe
+    // This far (m) before the lake shore rivers pass into the lake: the water level sinks to that of the lake, the
+    // current comes to rest
     static constexpr float kMouthCalm = 25.0f;
-    // ground: Geländehöhe ohne Gewässer (Hügel und Berge). halfSize: Gebiet, in dem Gewässer liegen dürfen (m).
-    // Ohne Seen und Flüsse in den Einstellungen bleibt alles leer (dann ändert sich am Gelände nichts).
+    // ground: terrain height without water (hills and mountains). halfSize: area in which bodies of water may lie (m).
+    // Without lakes and rivers in the settings everything stays empty (then nothing changes in the terrain).
     void build(uint32_t seed, const WorldSettings& settings, float halfSize,
                const std::function<float(float, float)>& ground);
 
@@ -91,44 +93,46 @@ public:
     const std::vector<River>& rivers() const { return rivers_; }
     const std::vector<Waterfall>& waterfalls() const { return waterfalls_; }
 
-    // Gelände h an (x, z) mit Seen und Flussbetten
+    // Terrain h at (x, z) with lakes and river beds
     float carve(float x, float z, float h) const;
-    // Wasserspiegel an (x, z), wenn die Stelle in einem See oder Fluss liegt (Wasser steht dort, wo das Gelände
-    // tiefer ist); sonst kNoWater
+    // Water level at (x, z) if the spot lies in a lake or river (the water stands where the terrain is lower);
+    // otherwise kNoWater
     static constexpr float kNoWater = -1.0e9f;
     float levelAt(float x, float z) const;
-    // Abstand zum nächsten Ufer (m): außerhalb positiv, im Wasser negativ; weit weg von allem ein großer Wert
+    // Distance to the nearest shore (m): positive outside, negative in the water; a large value far away from
+    // everything
     float shoreDistance(float x, float z) const;
-    // Liegt (x, z) in einem See oder in einem Fluss, der Vorrang vor self hat (das Mündungsziel, siehe outranks)? Mündungen und
-    // Kreuzungen: dort zeichnet nur das größere Gewässer Wasser
-    // lakes: Seen mitzählen; margin: so weit (m) über das Flussbett hinaus zählt es noch (negativ: erst innerhalb)
+    // Does (x, z) lie in a lake or in a river that has priority over self (the mouth target, see outranks)? Mouths and
+    // crossings: only the larger body of water draws water there
+    // lakes: count lakes too; margin: it still counts this far (m) beyond the river bed (negative: only inside)
     bool insideOtherWater(float x, float z, const River* self, bool lakes = true, float margin = -0.5f) const;
-    // Abstand (m) zum Ufer des nächsten Sees (darin negativ) und dessen Spiegel; ohne See in der Nähe ein großer Wert
+    // Distance (m) to the shore of the nearest lake (negative inside) and its water level; a large value without a lake
+    // nearby
     float lakeShore(float x, float z, float& level) const;
-    // Fließrichtung (normiert, x/z) und Geschwindigkeit (m/s) an (x, z); 0 außerhalb von Flüssen
+    // Flow direction (normalized, x/z) and speed (m/s) at (x, z); 0 outside of rivers
     void flowAt(float x, float z, float& dirX, float& dirZ, float& speed) const;
 
 private:
     struct Segment {
-        uint16_t river, node; // Strecke node -> node + 1
+        uint16_t river, node; // segment node -> node + 1
     };
     struct Cell {
         std::vector<uint16_t> lakes;
         std::vector<Segment>  segments;
         std::vector<uint16_t> falls;
     };
-    // Nächste Stelle auf einem Fluss: Abstand zur Mittellinie, Breite und Spiegel dort, Richtung
+    // Nearest spot on a river: distance to the center line, width and water level there, direction
     struct RiverHit {
         float distance = 1.0e9f, width = 0, level = 0, dirX = 0, dirZ = 0;
         const River* river = nullptr;
     };
     RiverHit nearestRiver(float x, float z) const;
-    static constexpr int kMaxRivers = 8; // höchstens so viele Flüsse je Welt (build erzeugt bis zu 6)
-    int      nearestPerRiver(float x, float z, RiverHit* hits) const; // je Fluss die nächste Stelle, liefert die Anzahl
-    bool     outranks(const River& a, const River& b) const; // a zeichnet an Mündungen das Wasser, nicht b
+    static constexpr int kMaxRivers = 8; // at most this many rivers per world (build generates up to 6)
+    int      nearestPerRiver(float x, float z, RiverHit* hits) const; // the nearest spot per river, returns the count
+    bool     outranks(const River& a, const River& b) const; // a draws the water at mouths, not b
     bool     nearOtherRiver(float x, float z, const River* self, float margin) const;
     const Cell* cellAt(float x, float z) const;
-    float       carveRivers(const Cell& cell, float x, float z, float h, bool nearLake) const; // Betten, Böschung, Damm
+    float       carveRivers(const Cell& cell, float x, float z, float h, bool nearLake) const; // beds, bank, dam
     void        buildGrid();
 
     std::vector<Lake>  lakes_;

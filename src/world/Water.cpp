@@ -9,13 +9,13 @@
 #include "math/Random.h"
 
 namespace {
-constexpr float kRiverStep = 8.0f;    // m zwischen zwei Knoten
-constexpr float kLakeReach = 30.0f;  // m vom Ufer: so nah an einem See mündet ein Lauf dort
-constexpr float kJoinReach = 60.0f;   // m: so nah an einem Fluss steuert ein Lauf auf die Mündung zu
-constexpr float kCoreClear = 230.0f;  // m um den Startpunkt: dort keine Seen und Flüsse (Lager, Teich)
-constexpr float kGridMargin = 20.0f;  // m: so weit über ihren Einfluss hinaus kennt das Raster die Gewässer
+constexpr float kRiverStep = 8.0f;    // m between two nodes
+constexpr float kLakeReach = 30.0f;  // m from the shore: a course this close to a lake flows into it
+constexpr float kJoinReach = 60.0f;   // m: a course this close to a river heads for the mouth
+constexpr float kCoreClear = 230.0f;  // m around the start point: no lakes and rivers there (camps, pond)
+constexpr float kGridMargin = 20.0f;  // m: the grid knows the bodies of water this far beyond their influence
 
-// Art eines Flusses: Breite und Tiefe (m)
+// Kind of a river: width and depth (m)
 struct RiverKind {
     float minWidth, maxWidth, minDepth, maxDepth;
 };
@@ -44,18 +44,18 @@ float River::bankReach() const {
     return bedHalfWidth(widest) + 3.0f + std::min(20.0f, widest * 0.8f + 6.0f);
 }
 
-// Ein See im Gelände h: Umland zum Ufer hin einebnen, Mulde graben. nearLake: (x, z) liegt im See oder im
-// eingeebneten Uferstreifen
+// A lake in the terrain h: level the surroundings towards the shore, dig the hollow. nearLake: (x, z) lies in the lake
+// or in the leveled shore strip
 static float carveLake(const Lake& l, float x, float z, float h, bool& nearLake) {
     const float dx = x - l.x, dz = z - l.z, d = std::sqrt(dx * dx + dz * dz);
     const float band = l.shoreBand();
     if (d > l.maxRadius() + band) return h;
     const float r = l.radiusAt(std::atan2(dz, dx));
     if (d < r + band) nearLake = true;
-    // Umland zum Ufer hin auf die Höhe des Rands einebnen (nur absenken: der Rand ist der tiefste Punkt)
+    // Level the surroundings towards the shore to the height of the rim (only lower: the rim is the lowest point)
     const float rim = l.level + 0.45f;
     if (h > rim) h = lerpf(h, rim, smoothstep(r + band, r + 2.0f, d));
-    // Mulde: am Ufer flach (Waten), nach innen über einen Schelf zur vollen Tiefe
+    // Hollow: flat at the shore (wading), inwards over a shelf to the full depth
     if (d < r + 1.5f) {
         const float shelf = std::clamp(r * 0.3f, 4.0f, 45.0f);
         const float t = std::clamp((r + 1.5f - d) / shelf, 0.0f, 1.0f);
@@ -65,7 +65,7 @@ static float carveLake(const Lake& l, float x, float z, float h, bool& nearLake)
     return h;
 }
 
-// Abstand (m) zum Ufer des nächsten Sees aus lakes (darin negativ) und dessen Spiegel
+// Distance (m) to the shore of the nearest lake from lakes (negative inside) and its water level
 static float lakeShoreOf(const std::vector<Lake>& lakes, float x, float z, float& level) {
     float best = 1.0e9f;
     for (const Lake& l : lakes) {
@@ -79,15 +79,16 @@ static float lakeShoreOf(const std::vector<Lake>& lakes, float x, float z, float
     return best;
 }
 
-// Wand eines Wasserfalls im Gelände h (natural: Gelände ohne Gewässer). Hinter der Wand bleibt der Hang – Topf und
-// Fluss davor ebnen sonst ihr Umland ein und nähmen der Wand die Höhe; zur Seite und nach hinten läuft das aus. Davor
-// eine Nische bis auf den Rand des Topfs. Die Wand fällt so über knapp zwei Meter ab (das Gelände-Raster hat 2,5 m –
-// steiler geht es ohnehin nicht), die Kante liegt auf Waterfall::top. Muss nach allen anderen Gewässern kommen
+// Wall of a waterfall in the terrain h (natural: terrain without water). Behind the wall the slope stays – pool and
+// river in front would otherwise level their surroundings and take the height from the wall; towards the side and the
+// back it fades out. In front of it a niche down to the rim of the pool. The wall thus drops over just under two meters
+// (the terrain grid has 2.5 m – it cannot get steeper anyway), the edge lies on Waterfall::top. Must come after all
+// other bodies of water
 static float carveFall(const Waterfall& f, float x, float z, float h, float natural) {
-    constexpr float kWallSide = 5.0f, kWallBack = 14.0f; // m über die Nische hinaus bzw. hinter der Wand
+    constexpr float kWallSide = 5.0f, kWallBack = 14.0f; // m beyond the niche or behind the wall
     const float dx = x - f.x, dz = z - f.z;
-    const float s = dx * f.dirX + dz * f.dirZ;             // vor der Wand positiv (m)
-    const float t = std::abs(dz * f.dirX - dx * f.dirZ);   // seitlich (m)
+    const float s = dx * f.dirX + dz * f.dirZ;             // positive in front of the wall (m)
+    const float t = std::abs(dz * f.dirX - dx * f.dirZ);   // sideways (m)
     if (s < -kWallBack || s > f.reach + 3.0f || t > f.halfWidth + kWallSide) return h;
     const float behind = smoothstep(-0.3f, -1.0f, s) * smoothstep(f.halfWidth + kWallSide, f.halfWidth + 1.0f, t) *
                          smoothstep(-kWallBack, -kWallBack + 4.0f, s);
@@ -98,19 +99,19 @@ static float carveFall(const Waterfall& f, float x, float z, float h, float natu
 }
 
 // ---------------------------------------------------------------------------
-// Erzeugen
+// Generation
 // ---------------------------------------------------------------------------
 namespace {
-// Grobe Route eines Flusses über das Gelände, bevor der Lauf Schritt für Schritt gelegt wird: Dijkstra auf einem Raster
-// von kRouteCell m. Jeder Meter kostet umso mehr, je höher das Gelände über dem Ziel liegt – so führt die Route um Berge
-// und Massive der Heightmap herum durch die Täler (der schrittweise Lauf sieht nur 8 m weit: einmal im Massiv, ist
-// ringsum alles hoch, und er grübe sich geradeaus eine Schlucht hindurch). Um den Startpunkt (kCoreClear) bleibt sie fern.
+// Coarse route of a river over the terrain before the course is laid step by step: Dijkstra on a grid of kRouteCell m.
+// Every meter costs more the higher the terrain lies above the target – so the route leads around mountains and massifs
+// of the heightmap through the valleys (the step-by-step course only sees 8 m ahead: once inside a massif, everything
+// around is high, and it would dig a gorge straight through). It keeps away from the start point (kCoreClear).
 constexpr float kRouteCell = 16.0f;  // m
-constexpr float kRouteClimb = 6.0f;  // m über dem Ziel, die einen Meter Weg doppelt so teuer machen
+constexpr float kRouteClimb = 6.0f;  // m above the target that make one meter of way twice as expensive
 
 struct RouteGrid {
     int                n = 0;
-    float              origin = 0; // m, Ecke mit kleinstem x/z
+    float              origin = 0; // m, corner with the smallest x/z
     std::vector<float> height;
     float at(int i, int j) const { return height[(size_t)j * (size_t)n + (size_t)i]; }
 };
@@ -176,14 +177,14 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
     halfSize_ = halfSize;
     Random rng(((uint64_t)seed << 16) ^ 0x5EE5u);
 
-    // --- Seen: einer groß (120-220 m Radius), die übrigen gemischt (30-160 m) ---
+    // --- Lakes: one large (120-220 m radius), the rest mixed (30-160 m) ---
     static constexpr int kLakeCount[] = {0, 2, 4, 7};
     const int lakeCount = kLakeCount[std::min<int>(settings.lakes, 3)];
     for (int i = 0; i < lakeCount; ++i) {
         const float radius = i == 0 ? rng.range(120.0f, 220.0f) : std::exp(rng.range(std::log(30.0f), std::log(160.0f)));
         for (int attempt = 0; attempt < 80; ++attempt) {
             Lake lake;
-            lake.radius = radius * (attempt > 40 ? 0.7f : 1.0f); // findet sich kein Platz: etwas kleiner versuchen
+            lake.radius = radius * (attempt > 40 ? 0.7f : 1.0f); // if no spot is found: try somewhat smaller
             lake.shape = (uint32_t)(rng.next() & 0xFFFF);
             const float reach = lake.maxRadius() + lake.shoreBand();
             const float maxDist = halfSize - 80.0f - reach;
@@ -197,8 +198,8 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                 free &= std::hypot(lake.x - other.x, lake.z - other.z) >
                         lake.maxRadius() + other.maxRadius() + std::max(lake.shoreBand(), other.shoreBand()) + 40.0f;
             if (!free) continue;
-            // Nur in einer Senke oder auf flachem Land, nicht an einem Berg: Rand und Mitte dürfen nicht zu weit
-            // auseinanderliegen. Der Spiegel liegt knapp unter dem tiefsten Punkt des Rands.
+            // Only in a hollow or on flat land, not on a mountain: rim and center must not lie too far apart. The water
+            // level lies just below the lowest point of the rim.
             float lowest = 1.0e9f, highest = -1.0e9f;
             for (int k = 0; k < 16; ++k) {
                 const float a = (float)k / 16.0f * 2.0f * kPi, r = lake.radiusAt(a) * 1.1f;
@@ -216,14 +217,15 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
         }
     }
 
-    // --- Flüsse: vom Talrand zu einem See, zu einem anderen Fluss oder quer durchs Tal ---
+    // --- Rivers: from the valley rim to a lake, to another river or across the valley ---
     std::vector<RiverKind> kinds;
     if (settings.rivers >= 3) kinds.push_back(kGreatRiver);
     if (settings.rivers >= 2) kinds.insert(kinds.end(), {kRiver, kRiver});
     if (settings.rivers >= 1) kinds.insert(kinds.end(), {kStream, kStream, kStream});
-    const float edge = halfSize - 100.0f; // Quellen und Ziele am Rand liegen so weit draußen
-    // Seen im Tal; dahinter kommen die Quelltöpfe und Bergseen der Flüsse (Lake::source) – Ziel eines Flusses ist nur
-    // einer der Seen im Tal. Platz vorab, Zeiger auf Seen (targetLake) bleiben so gültig
+    const float edge = halfSize - 100.0f; // sources and targets at the rim lie this far out
+    // Lakes in the valley; behind them come the spring pools and mountain lakes of the rivers (Lake::source) – the
+    // target of a river is only one of the lakes in the valley. Reserve room in advance, so pointers to lakes
+    // (targetLake) stay valid
     const size_t valleyLakes = lakes_.size();
     lakes_.reserve(valleyLakes + kinds.size());
     const RouteGrid routeGrid = kinds.empty() ? RouteGrid{} : makeRouteGrid(halfSize, ground);
@@ -233,8 +235,8 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
         River river;
         river.depth = rng.range(kind.minDepth, kind.maxDepth);
 
-        // Ziel: meist ein See, ein Bach mündet gern in einen Fluss, sonst die andere Seite des Tals (unterwegs kann er
-        // auch in einen anderen Fluss münden, siehe unten)
+        // Target: mostly a lake, a brook likes to flow into a river, otherwise the other side of the valley (on the way
+        // it can also flow into another river, see below)
         const float sourceAngle = rng.range(0.0f, 2.0f * kPi);
         const Lake* targetLake = nullptr;
         const River* targetRiver = nullptr;
@@ -252,14 +254,14 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             tz = n.z;
         }
 
-        // Verlässt er das Tal am Rand: durch den tiefsten Einschnitt in der Nähe (±0,6 rad) – sonst grübe er sich
-        // durch das Randgebirge eine Schlucht hinaus
+        // If it leaves the valley at the rim: through the lowest notch nearby (±0.6 rad) – otherwise it would dig a
+        // gorge out through the rim mountains
         if (!targetLake && !targetRiver) {
             const float aim = std::atan2(tz, tx);
             float lowest = 1.0e9f;
             for (float d = -0.6f; d <= 0.6f; d += 0.03f) {
                 const float ex = std::cos(aim + d) * edge, ez = std::sin(aim + d) * edge;
-                const float h = ground(ex, ez) + std::abs(d) * 20.0f; // bei gleicher Höhe lieber die gewünschte Richtung
+                const float h = ground(ex, ez) + std::abs(d) * 20.0f; // at the same height prefer the requested direction
                 if (h < lowest) {
                     lowest = h;
                     tx = ex;
@@ -268,18 +270,18 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             }
         }
 
-        // Lauf: Schritt für Schritt Richtung Ziel, dabei unter ein paar Richtungen die tiefste wählen (Wasser sucht
-        // sich das Tal) und vom Rauschen schlängeln lassen; um den Startpunkt herum ausweichen
+        // Course: step by step towards the target, picking the lowest of a few directions (water seeks the valley) and
+        // meandering by noise; avoid the start point
         float x = std::cos(sourceAngle) * edge, z = std::sin(sourceAngle) * edge;
         std::vector<std::pair<float, float>> path{{x, z}};
-        // Grobe Route ums Gebirge herum (siehe planRoute); der Lauf zielt je Schritt auf einen Punkt ~50 m voraus
+        // Coarse route around the mountains (see planRoute); per step the course aims at a point ~50 m ahead
         const float routeRef = targetLake ? targetLake->level : ground(tx, tz);
         const std::vector<std::pair<float, float>> route =
             planRoute(routeGrid, x, z, tx, tz, routeRef, kCoreClear + 60.0f);
         size_t routeAt = 0;
         auto routeAim = [&](float& ax, float& az) {
             if (route.empty()) return false;
-            // nächster Routenpunkt, nur vorwärts (die Route läuft nicht zurück)
+            // next route point, only forwards (the route does not run back)
             for (size_t k = routeAt; k < route.size() && k < routeAt + 12; ++k)
                 if (std::hypot(route[k].first - x, route[k].second - z) <
                     std::hypot(route[routeAt].first - x, route[routeAt].second - z))
@@ -291,8 +293,8 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
         };
         float heading = std::atan2(tz - z, tx - x);
         bool arrived = false;
-        const RiverNode* joinAim = nullptr; // Mündungsziel an einem anderen Fluss (spitzer Winkel, siehe unten)
-        bool intoLake = false; // nahe an einem See: mündet dort (siehe unten)
+        const RiverNode* joinAim = nullptr; // mouth target at another river (acute angle, see below)
+        bool intoLake = false; // close to a lake: flows into it there (see below)
         for (int step = 0; step < 700 && !arrived; ++step) {
             float aimX = tx, aimZ = tz;
             if (!intoLake) routeAim(aimX, aimZ);
@@ -300,29 +302,30 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             const float travelled = (float)step * kRiverStep;
             wanted += (fbm(travelled * 0.004f, (float)index * 7.3f, 2, seed + 900) - 0.5f) * 1.6f;
             const float fromCenter = std::hypot(x, z);
-            if (fromCenter < kCoreClear + 60.0f) { // vom Start weg biegen
+            if (fromCenter < kCoreClear + 60.0f) { // bend away from the start
                 const float away = std::atan2(z, x);
                 float diff = std::remainder(away - wanted, 2.0f * kPi);
                 wanted += diff * (1.0f - fromCenter / (kCoreClear + 60.0f));
             }
-            // Nahe an einem vorhandenen Fluss: spitz einmünden wie in der Natur, nicht im rechten Winkel – auf eine Stelle
-            // gut 30 m flussab zielen, so schwenkt der Lauf in die Fließrichtung des Hauptflusses ein
+            // Close to an existing river: join at an acute angle as in nature, not at a right angle – aim at a spot a
+            // good 30 m downstream, so the course swings into the flow direction of the main river
             if (step >= 8 && !joinAim && !intoLake) {
                 float joinDistance = kJoinReach;
                 for (const River& other : rivers_)
                     for (size_t n = 0; n < other.nodes.size(); ++n)
                         if (const float d = std::hypot(x - other.nodes[n].x, z - other.nodes[n].z); d < joinDistance) {
                             joinDistance = d;
-                            // Winkel nach Größe (Génevaux et al. 2013): ähnlich große Flüsse treffen sich spitz,
-                            // ein kleiner Bach mündet stumpfer – weiter bzw. näher flussab zielen (je Knoten ~8 m)
+                            // Angle by size (Génevaux et al. 2013): rivers of similar size meet at an acute angle, a
+                            // small brook joins more bluntly – aim farther or closer downstream (~8 m per node)
                             const float ratio = std::min(1.0f, width / std::max(other.nodes[n].width, 0.5f));
                             const size_t ahead = 2 + (size_t)std::lround(ratio * 5.0f);
                             joinAim = &other.nodes[std::min(n + ahead, other.nodes.size() - 1)];
                         }
             }
-            // Nahe an einem See (auch einem, der nicht das Ziel war): er mündet dort. Sonst liefe er am Ufer vorbei –
-            // mit eigenem, oft viel tieferem Spiegel, der das Seeufer wegschneidet, und das Wassernetz legt Flussband
-            // und Seefläche am Ufer auf Seehöhe (WaterSystem::kMouthCalm), sie stünden dort als Wand in der Luft
+            // Close to a lake (also one that was not the target): it flows into it there. Otherwise it would run past
+            // the shore – with its own, often much lower water level that cuts away the lake shore, and the water mesh
+            // puts river band and lake surface at lake height at the shore (WaterSystem::kMouthCalm), they would stand
+            // there as a wall in the air
             if (!joinAim && !intoLake && step >= 8)
                 for (size_t l = 0; l < valleyLakes; ++l) {
                     const Lake& lake = lakes_[l];
@@ -340,25 +343,28 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                         break;
                     }
                 }
-            if (joinAim) wanted = std::atan2(joinAim->z - z, joinAim->x - x); // fest, sonst liefe er ihm nach
-            // Am Hang folgt das Wasser der Falllinie (steilster Abstieg), je steiler, desto mehr – schräg über einen Hang
-            // gelegt bräuchte es auf der Talseite einen Damm, und die Rinne schnitte als gerade Kerbe durch den Berg
+            if (joinAim) wanted = std::atan2(joinAim->z - z, joinAim->x - x); // fixed, otherwise it would follow it
+            // On a slope the water follows the fall line (steepest descent), the steeper the more – laid obliquely
+            // across a slope it would need a dam on the valley side, and the channel would cut through the mountain as
+            // a straight notch
             {
                 const float gx = (ground(x + 4.0f, z) - ground(x - 4.0f, z)) / 8.0f;
                 const float gz = (ground(x, z + 4.0f) - ground(x, z - 4.0f)) / 8.0f;
                 const float steep = std::hypot(gx, gz);
-                const float toTarget = std::atan2(aimZ - z, aimX - x); // Richtung der Route
-                // Nur, wo es zum Ziel ohnehin bergab geht: ein Strom, der das Tal auf der anderen Seite verlässt, steigt
-                // dort zum Rand hinauf (gräbt sich eine Schlucht) – die Falllinie zöge ihn sonst immer wieder zurück
+                const float toTarget = std::atan2(aimZ - z, aimX - x); // direction of the route
+                // Only where it goes downhill towards the target anyway: a stream that leaves the valley on the other
+                // side climbs up to the rim there (digs a gorge) – the fall line would otherwise pull it back again and
+                // again
                 const bool descending = gx * std::cos(toTarget) + gz * std::sin(toTarget) < 0.0f;
                 if (!joinAim && descending && steep > 0.05f) {
-                    // höchstens ~63° neben der Richtung zum Ziel: in einer Mulde kreiste der Lauf sonst um ihren Grund
+                    // at most ~63° beside the direction to the target: in a hollow the course would otherwise circle
+                    // around its bottom
                     const float downhill =
                         toTarget + std::clamp(std::remainder(std::atan2(-gz, -gx) - toTarget, 2.0f * kPi), -1.1f, 1.1f);
                     wanted += std::remainder(downhill - wanted, 2.0f * kPi) * smoothstep(0.05f, 0.25f, steep);
                 }
             }
-            // Nicht schlagartig wenden: höchstens 0,5 rad je Schritt
+            // Do not turn abruptly: at most 0.5 rad per step
             heading += std::clamp(std::remainder(wanted - heading, 2.0f * kPi), -0.5f, 0.5f);
             float best = 1.0e9f, bestAngle = heading;
             for (float offset : {-0.5f, -0.25f, 0.0f, 0.25f, 0.5f}) {
@@ -375,9 +381,9 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             x += std::cos(heading) * kRiverStep;
             z += std::sin(heading) * kRiverStep;
             path.push_back({x, z});
-            // Trifft der Lauf auf einen schon vorhandenen Fluss, mündet er dort (Zufluss) – Flüsse kreuzen sich nicht.
-            // Erzeugt wird vom größten zum kleinsten, so münden Bäche in Flüsse und Flüsse in den Strom. Erst nach ein
-            // paar Schritten (die Quellen liegen alle am Talrand, teils nah beieinander)
+            // If the course meets an already existing river, it flows into it there (tributary) – rivers do not cross.
+            // Generation goes from the largest to the smallest, so brooks flow into rivers and rivers into the stream.
+            // Only after a few steps (the sources all lie at the valley rim, some close together)
             if (step >= 8) {
                 for (const River& other : rivers_) {
                     for (const RiverNode& n : other.nodes)
@@ -398,14 +404,14 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                 for (const RiverNode& n : targetRiver->nodes)
                     arrived |= std::hypot(x - n.x, z - n.z) < n.width * 0.5f;
             } else {
-                // Am Talrand: angekommen, auch wenn er das Ziel nicht genau trifft (am Ende der Route) – sonst kreiste er
-                // dort, wo das Gelände ringsum ansteigt
+                // At the valley rim: arrived, even if it does not hit the target exactly (at the end of the route) –
+                // otherwise it would circle where the terrain rises all around
                 const bool routeEnd = !route.empty() && routeAt + 2 >= route.size();
                 arrived = std::hypot(tx - x, tz - z) < (routeEnd ? 3.0f * kRouteCell : kRiverStep * 1.5f);
             }
         }
         if (path.size() < 8) continue;
-        // Knicke glätten (zweimal Mittel der Nachbarn, Enden bleiben)
+        // Smooth kinks (twice the mean of the neighbors, the ends stay)
         for (int pass = 0; pass < 2; ++pass) {
             std::vector<std::pair<float, float>> smooth = path;
             for (size_t i = 1; i + 1 < path.size(); ++i) {
@@ -415,27 +421,27 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             path = std::move(smooth);
         }
 
-        // --- Quelle (RiverSource): Der Lauf beginnt am Talrand, oft hoch am Hang – dort entspringt aber kein Fluss aus
-        // dem Nichts. Er beginnt am Fuß des Hangs in einem Quelltopf (mit Steinen oder einer Felsöffnung dahinter) oder
-        // als Abfluss eines kleinen Bergsees auf einer flachen Stelle darüber. Fuß: erster Knoten, ab dem das Gelände
-        // über zwei Knoten flacher als kFootSlope fällt
+        // --- Source (RiverSource): the course begins at the valley rim, often high on the slope – but no river springs
+        // from nothing there. It begins at the foot of the slope in a spring pool (with stones or a rock opening behind
+        // it) or as the outflow of a small mountain lake on a flat spot above. Foot: first node from which the terrain
+        // falls flatter than kFootSlope over two nodes
         constexpr float kFootSlope = 0.18f;
         size_t foot = 0;
         while (foot + 2 < path.size() &&
                ground(path[foot].first, path[foot].second) - ground(path[foot + 2].first, path[foot + 2].second) >
                    kFootSlope * 2.0f * kRiverStep)
             ++foot;
-        foot = std::min(foot, path.size() - 8); // genug Lauf bleibt
-        const float sourcePick = hashToUnit((int32_t)index, 1, seed + 91); // eigener Zufall (siehe Becken unten)
-        // Felsöffnung und Wasserfall nur in einem Hang und nicht für den Strom (so breit sähe es nach Tunnel bzw.
-        // Staumauer aus)
+        foot = std::min(foot, path.size() - 8); // enough course remains
+        const float sourcePick = hashToUnit((int32_t)index, 1, seed + 91); // own random value (see pools below)
+        // Rock opening and waterfall only on a slope and not for the stream (that wide it would look like a tunnel or a
+        // dam)
         river.source = RiverSource::Spring;
         if (foot >= 2 && width < kGreatRiver.minWidth) {
             if (sourcePick < 0.3f) river.source = RiverSource::Cave;
             else if (sourcePick < 0.6f) river.source = RiverSource::Waterfall;
         }
-        // See bei (x, z) mit Radius radius: Spiegel knapp unter dem tiefsten Punkt des Rands (wie die Seen im Tal);
-        // flatness: so viel darf der Rand höher liegen (m), sonst kein Platz; frei von anderen Seen
+        // Lake at (x, z) with radius radius: water level just below the lowest point of the rim (like the lakes in the
+        // valley); flatness: the rim may lie this much higher (m), otherwise no room; free of other lakes
         auto sourceLakeAt = [&](float x, float z, float radius, float flatness, Lake& lake) {
             lake = {};
             lake.x = x;
@@ -466,7 +472,7 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
         bool havePool = false;
         const float footGround = ground(path[foot].first, path[foot].second);
         if (sourcePick >= 0.7f && width < kGreatRiver.minWidth) {
-            // Bergsee: die höchste flache Stelle am Hang darüber (mindestens 15 m über dem Fuß)
+            // Mountain lake: the highest flat spot on the slope above (at least 15 m above the foot)
             const float radius = std::max(9.0f + 7.0f * hashToUnit((int32_t)index, 3, seed + 95), width * 1.5f);
             for (size_t i = 0; i < foot && !havePool; ++i)
                 if (ground(path[i].first, path[i].second) > footGround + 15.0f &&
@@ -476,17 +482,17 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                     river.source = RiverSource::Tarn;
                 }
         }
-        // Wasserfall: Die Wand liegt am Hang über dem Fuß, wo das Gelände height m höher liegt (entlang des Laufs
-        // hinauf, in Achtelschritten zwischen den Knoten); der Topf direkt davor, so trifft der Vorhang ins Wasser. Der
-        // Topf liegt dort am Hang – sein Spiegel richtet sich nach dem Rand talab, bergauf schneiden ihn Topf und Nische
-        // in den Hang. Zu niedrig (unter 5 m): doch ein Quelltopf
+        // Waterfall: the wall lies on the slope above the foot where the terrain lies height m higher (up along the
+        // course, in eighth steps between the nodes); the pool directly in front of it, so the curtain hits the water.
+        // The pool lies there on the slope – its water level follows the rim downhill, uphill pool and niche cut it
+        // into the slope. Too low (below 5 m): a spring pool after all
         Waterfall fall;
         if (!havePool && river.source == RiverSource::Waterfall) {
             const float height = 7.0f + 11.0f * hashToUnit((int32_t)index, 5, seed + 99); // m
             const float radius = std::max(3.5f + 1.5f * hashToUnit((int32_t)index, 4, seed + 97), width * 0.9f);
-            const float toPool = radius * 0.6f + 0.5f; // Wand bis Mitte des Topfs (m)
-            // Kandidaten für die Wand vom Fuß den Lauf hinauf; je Kandidat der Topf davor und die Fallhöhe bis zu
-            // dessen Spiegel. Die erste, die hoch genug ist; sonst die höchste ab 6 m
+            const float toPool = radius * 0.6f + 0.5f; // wall to the center of the pool (m)
+            // Candidates for the wall from the foot up the course; per candidate the pool in front of it and the fall
+            // height down to its water level. The first that is high enough; otherwise the highest from 6 m
             Waterfall best;
             Lake bestPool;
             size_t bestNode = 0;
@@ -525,10 +531,11 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                 river.source = RiverSource::Spring;
             }
         }
-        // Der Strom kommt aus einem See am Fuß der Berge (Quellsee), so breit fließt nichts aus einem Topf
+        // The stream comes from a lake at the foot of the mountains (source lake), nothing that wide flows out of a
+        // pool
         if (width >= kGreatRiver.minWidth) river.source = RiverSource::Tarn;
-        // Felsquelle: der Topf liegt noch im Hang (zwei Knoten über dem Fuß) – er schneidet sich dort eine Nische, in
-        // deren Rückwand das Felstor sitzt
+        // Rock spring: the pool still lies in the slope (two nodes above the foot) – it cuts itself a niche there in
+        // whose back wall the rock gate sits
         if (!havePool && river.source == RiverSource::Cave) {
             const float radius = std::max(3.5f + 1.5f * hashToUnit((int32_t)index, 4, seed + 97), width * 0.9f);
             for (size_t i = foot >= 2 ? foot - 2 : 0; i < foot + 4 && i + 8 < path.size() && !havePool; ++i)
@@ -537,12 +544,12 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                     poolNode = i;
                 }
         }
-        if (!havePool) { // Quelltopf am Fuß, etwa so breit wie der Fluss; liegt der Rand zu schräg, ein Stück weiter talab
+        if (!havePool) { // spring pool at the foot, about as wide as the river; if the rim lies too slanted, a bit farther downhill
             const float radius = river.source == RiverSource::Tarn
                                      ? width * 1.2f
                                      : std::max(3.0f + 1.5f * hashToUnit((int32_t)index, 4, seed + 97), width * 0.9f);
-            // Einen großen See bis ins Tal suchen (der Strom fließt dann aus einem See im Tal wie die Rhône aus dem
-            // Genfersee), einen Topf nur kurz unterhalb des Fußes
+            // Look for a large lake as far as the valley (the stream then flows out of a lake in the valley like the
+            // Rhône out of Lake Geneva), a pool only shortly below the foot
             const size_t search = river.source == RiverSource::Tarn ? path.size() : 12;
             for (size_t i = foot; i < foot + search && i + 8 < path.size() && !havePool; ++i)
                 if (sourceLake(i, radius, (river.source == RiverSource::Tarn ? 10.0f : 6.0f) + 0.1f * radius, pool)) {
@@ -553,7 +560,8 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
         if (havePool) {
             lakes_.push_back(pool);
             if (river.source == RiverSource::Waterfall) waterfalls_.push_back(fall);
-            // Der Lauf beginnt einen Knoten vor dem Ufer (im See verwirft ihn das Wassernetz, so bleibt keine Lücke)
+            // The course begins one node in front of the shore (in the lake the water mesh discards it, so no gap
+            // remains)
             size_t first = poolNode;
             while (first + 8 < path.size() &&
                    std::hypot(path[first + 1].first - pool.x, path[first + 1].second - pool.z) < pool.maxRadius() + 0.5f)
@@ -565,7 +573,7 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             river.sourceDirX = dx / len;
             river.sourceDirZ = dz / len;
             river.sourceRadius = pool.radius;
-        } else { // kein Platz für einen Topf (selten): Quelle am Anfang des Laufs
+        } else { // no room for a pool (rare): source at the beginning of the course
             river.source = RiverSource::Spring;
             const float dx = path[1].first - path[0].first, dz = path[1].second - path[0].second;
             const float len = std::max(std::hypot(dx, dz), 1e-3f);
@@ -575,11 +583,11 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             river.sourceDirZ = dz / len;
         }
 
-        // Spiegel: folgt dem tiefsten Gelände in der Umgebung, fällt aber nie an
+        // Water level: follows the lowest terrain in the surroundings, but never rises
         const size_t count = path.size();
         std::vector<float> lowGround(count);
-        // Gelände mit den Seen (die ebnen ihr Ufer ein): sonst bliebe der Spiegel am Seeufer auf der Höhe des rohen
-        // Geländes stehen, und der Damm, der ihn hält, zöge sich als Wall bis in den See
+        // Terrain with the lakes (they level their shores): otherwise the water level at the lake shore would stay at
+        // the height of the raw terrain, and the dam holding it would stretch as a wall into the lake
         for (size_t i = 0; i < count; ++i) {
             const float px = path[i].first, pz = path[i].second;
             float h = ground(px, pz);
@@ -588,39 +596,39 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             lowGround[i] = h;
         }
         river.nodes.resize(count);
-        // Gewünschter Spiegel je Knoten: knapp unter dem Gelände dort (der Fluss liegt flach eingeschnitten). Nur das
-        // Gelände am Knoten zählt – ein Fenster über Nachbarknoten legte den Spiegel am Hang um das ganze Gefälle darin
-        // tiefer, der Fluss läge dann in einem meterhohen Graben
+        // Desired water level per node: just below the terrain there (the river lies cut in shallowly). Only the
+        // terrain at the node counts – a window over neighboring nodes would put the water level on a slope lower by
+        // the whole drop in it, the river would then lie in a trench meters deep
         std::vector<float> wantedLevel(count);
-        float level = havePool ? pool.level : 1.0e9f; // aus einem Topf oder See: dessen Spiegel ist der Abfluss
+        float level = havePool ? pool.level : 1.0e9f; // out of a pool or lake: its water level is the outflow
         for (size_t i = 0; i < count; ++i) {
             const float low = lowGround[i];
             RiverNode& n = river.nodes[i];
             n.x = path[i].first;
             n.z = path[i].second;
-            n.width = width * lerpf(0.6f, 1.0f, (float)i / (float)(count - 1)); // wächst flussab
+            n.width = width * lerpf(0.6f, 1.0f, (float)i / (float)(count - 1)); // grows downstream
             const float bank = 0.25f + n.width * 0.03f;
-            // Im Quelltopf bzw. See liegt der Fluss auf dessen Spiegel (sein Grund ist dort ausgehoben, der Fluss
-            // läge sonst tiefer als das Wasser, aus dem er kommt)
+            // In the spring pool or lake the river lies on its water level (its bottom is dug out there, the river
+            // would otherwise lie lower than the water it comes from)
             const bool inPool = havePool && std::hypot(n.x - pool.x, n.z - pool.z) < pool.maxRadius() + 1.0f;
             level = std::min(level - 0.01f, inPool ? pool.level : low - bank);
             wantedLevel[i] = level;
         }
-        // Stufen und Becken (step-pool, Peytavie et al. 2019 "Procedural Riverscapes"): am Hang ist der Spiegel nicht
-        // gleichmäßig schräg, sondern liegt in flachen Becken, die sich in den Hang schneiden (höchstens kMaxPoolCut
-        // tiefer als der gewünschte Spiegel); zwischen zwei Becken fällt das Wasser als Kaskade (Weißwasser im
-        // Wassernetz nach Gefälle). Becken sind zufällig 2-4 Knoten lang; wo der Hang so steil ist, dass nicht einmal
-        // zwei Knoten in ein Becken passen, rauscht das Wasser durchgehend als Kaskade hinab
+        // Steps and pools (step-pool, Peytavie et al. 2019 "Procedural Riverscapes"): on a slope the water level is not
+        // evenly slanted but lies in flat pools that cut into the slope (at most kMaxPoolCut lower than the desired
+        // water level); between two pools the water falls as a cascade (white water in the water mesh by gradient).
+        // Pools are randomly 2-4 nodes long; where the slope is so steep that not even two nodes fit into a pool, the
+        // water rushes down as a continuous cascade
         constexpr float kMaxPoolCut = 2.0f; // m
         for (size_t a = 0; a < count;) {
-            // 2-4 Knoten; eigener Zufall, der von build bleibt so für die übrigen Flüsse gleich
+            // 2-4 nodes; own random value, the one of build stays the same for the remaining rivers this way
             const size_t longest = 2 + (size_t)(hashToUnit((int32_t)index, (int32_t)a, seed + 77) * 2.99f);
             size_t b = a;
             while (b + 1 < count && b + 1 - a < longest && wantedLevel[a] - wantedLevel[b + 1] <= kMaxPoolCut) ++b;
-            for (size_t i = a; i <= b; ++i) river.nodes[i].level = wantedLevel[b]; // Becken: Spiegel des tiefsten Knotens
+            for (size_t i = a; i <= b; ++i) river.nodes[i].level = wantedLevel[b]; // pool: water level of the lowest node
             a = b + 1;
         }
-        // Mündung: nicht unter den Spiegel des Sees bzw. Flusses, in den er fließt (bleibt dabei fallend)
+        // Mouth: not below the water level of the lake or river it flows into (stays falling while doing so)
         float floor = -1.0e9f;
         if (targetLake && arrived) floor = targetLake->level;
         if (targetRiver && arrived) {
@@ -632,7 +640,7 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                 }
         }
         for (RiverNode& n : river.nodes) n.level = std::max(n.level, floor);
-        // Nächste Stelle auf der Mittellinie des Hauptflusses: Abstand (m), Spiegel und Breite dort
+        // Nearest spot on the center line of the main river: distance (m), water level and width there
         struct MainHit {
             float distance = 1.0e9f, level = 0, width = 0;
         };
@@ -647,21 +655,21 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             }
             return hit;
         };
-        // Mündung in einen Fluss: Wo sich die Wasserbänder beider Flüsse überdecken (je Bett + 1,5 m, siehe
-        // Terrain::buildWaterMesh), liegt der Zufluss genau auf dem Spiegel des Hauptflusses – sonst stünde seine
-        // Fläche dort sichtbar über der des Hauptflusses, mit harter Kante, wo sie verworfen wird. Auf den kMouthCalm m
-        // davor legt er sich allmählich darauf
+        // Mouth into a river: where the water bands of both rivers overlap (each bed + 1.5 m, see
+        // Terrain::buildWaterMesh), the tributary lies exactly on the water level of the main river – otherwise its
+        // surface would stand visibly above that of the main river there, with a hard edge where it is discarded. Over
+        // the kMouthCalm m before that it gradually settles onto it
         if (targetRiver && arrived) {
-            const float overlap = bedHalfWidth(river.nodes.back().width) + 1.5f + 1.0f; // Rand des Zuflussbands + Luft
-            float fromEnd = 0, entry = -1.0f; // entry: Strecke vom Ende, ab der sich die Bänder nicht mehr berühren
+            const float overlap = bedHalfWidth(river.nodes.back().width) + 1.5f + 1.0f; // edge of the tributary band + air
+            float fromEnd = 0, entry = -1.0f; // entry: distance from the end from which the bands no longer touch
             for (size_t i = river.nodes.size(); i-- > 0;) {
                 if (i + 1 < river.nodes.size())
                     fromEnd += std::hypot(river.nodes[i + 1].x - river.nodes[i].x, river.nodes[i + 1].z - river.nodes[i].z);
                 RiverNode& n = river.nodes[i];
                 if (entry < 0) {
                     const MainHit hit = nearestOnMain(n);
-                    // im Band des Hauptflusses auf dessen Spiegel daneben (auch der erste Knoten außerhalb: die Strecke
-                    // dazwischen liegt dann ganz auf dem Spiegel)
+                    // in the band of the main river on its water level next to it (also the first node outside: the
+                    // stretch in between then lies fully on the water level)
                     n.level = std::max(hit.level, floor);
                     if (hit.distance >= bedHalfWidth(hit.width) + 1.5f + overlap) entry = fromEnd;
                     continue;
@@ -670,8 +678,8 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                 n.level = floor + (n.level - floor) * smoothstep(0.0f, kMouthCalm, fromEnd - entry);
             }
         }
-        // Im Böschungsbereich des Hauptflusses darf der Spiegel nie über dessen Böschung liegen: die senkt das Gelände
-        // dort ab, und der Rand des Wasserbands (reicht über das Bett hinaus) stünde sonst frei in der Luft
+        // In the bank area of the main river the water level must never lie above its bank: the bank lowers the terrain
+        // there, and the edge of the water band (reaches beyond the bed) would otherwise stand free in the air
         if (targetRiver && arrived) {
             const float reach = targetRiver->bankReach();
             for (RiverNode& n : river.nodes) {
@@ -681,12 +689,12 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                 const float bank = mainLevel + 0.25f + std::max(0.0f, best - bedHalfWidth(mainWidth)) * 0.55f;
                 n.level = std::min(n.level, bank - 0.15f);
             }
-            for (size_t i = 1; i < river.nodes.size(); ++i) // fällt weiter nie an
+            for (size_t i = 1; i < river.nodes.size(); ++i) // still never rises
                 river.nodes[i].level = std::max(std::min(river.nodes[i].level, river.nodes[i - 1].level), floor);
         }
-        // Mündung in einen See: auf den letzten kMouthCalm m legt sich der Spiegel auf den des Sees (in den Daten, nicht
-        // nur im Wassernetz – sonst läge das Bett im Gelände höher als das Wasser). Fällt weiter nie an: Spiegel und
-        // Abstand nehmen beide zum See hin ab
+        // Mouth into a lake: over the last kMouthCalm m the water level settles onto that of the lake (in the data, not
+        // only in the water mesh – otherwise the bed in the terrain would lie higher than the water). Still never
+        // rises: water level and distance both decrease towards the lake
         for (RiverNode& n : river.nodes) {
             float lakeLevel = kNoWater;
             const float shore = lakeShoreOf(lakes_, n.x, n.z, lakeLevel);
@@ -702,8 +710,8 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
             river.originX = targetRiver->originX;
             river.originZ = targetRiver->originZ;
         }
-        // Nach der Mündung führt der Hauptfluss mehr Wasser und wird breiter (Breite ~ Wurzel des Abflusses, Abflüsse
-        // addieren sich: w² = w1² + w2²)
+        // After the mouth the main river carries more water and gets wider (width ~ square root of the discharge,
+        // discharges add up: w² = w1² + w2²)
         if (targetRiver && arrived) {
             River& main = rivers_[(size_t)(targetRiver - rivers_.data())];
             const RiverNode& end = river.nodes.back();
@@ -715,7 +723,7 @@ void WaterSystem::build(uint32_t seed, const WorldSettings& settings, float half
                     join = n;
                 }
             for (size_t n = join; n < main.nodes.size(); ++n) {
-                const float grow = std::min(1.0f, (float)(n - join) / 3.0f); // über drei Knoten
+                const float grow = std::min(1.0f, (float)(n - join) / 3.0f); // over three nodes
                 main.nodes[n].width = std::sqrt(main.nodes[n].width * main.nodes[n].width + grow * end.width * end.width);
             }
         }
@@ -757,7 +765,7 @@ void WaterSystem::buildGrid() {
 }
 
 // ---------------------------------------------------------------------------
-// Abfragen
+// Queries
 // ---------------------------------------------------------------------------
 const WaterSystem::Cell* WaterSystem::cellAt(float x, float z) const {
     if (cells_.empty()) return nullptr;
@@ -777,7 +785,7 @@ WaterSystem::RiverHit WaterSystem::nearestRiver(float x, float z) const {
         const float t = len2 > 0 ? std::clamp(((x - a.x) * ex + (z - a.z) * ez) / len2, 0.0f, 1.0f) : 0.0f;
         const float px = a.x + ex * t, pz = a.z + ez * t;
         const float d = std::hypot(x - px, z - pz);
-        // Am breitesten Teil zählt der Rand: verglichen wird der Abstand zum Ufer, nicht zur Mitte
+        // At the widest part the edge counts: compared is the distance to the shore, not to the center
         const float width = lerpf(a.width, b.width, t);
         if (d - width * 0.5f < hit.distance - hit.width * 0.5f) {
             const float len = std::sqrt(len2);
@@ -826,8 +834,8 @@ float WaterSystem::carve(float x, float z, float h) const {
 
 float WaterSystem::carveRivers(const Cell& cell, float x, float z, float h, bool nearLake) const {
     if (cell.segments.empty()) return h;
-    // Jeder Fluss in Reichweite senkt das Gelände ab (das Kleinste gilt – an Mündungen braucht der Hauptfluss sein Bett
-    // auch dort, wo der Zufluss näher ist); den Damm setzt nur der nächste
+    // Every river within reach lowers the terrain (the smallest applies – at mouths the main river needs its bed also
+    // where the tributary is closer); only the nearest one sets the dam
     RiverHit hits[kMaxRivers];
     const int count = nearestPerRiver(x, z, hits);
     const RiverHit* nearest = nullptr;
@@ -838,18 +846,18 @@ float WaterSystem::carveRivers(const Cell& cell, float x, float z, float h, bool
         if (hit.distance >= reach) continue;
         if (!nearest || hit.distance - half < nearest->distance - bedHalfWidth(nearest->width)) nearest = &hit;
         if (hit.distance < half) {
-            // Bett: in der Mitte am tiefsten (Parabel), am Rand auf Höhe des Spiegels
+            // Bed: deepest in the middle (parabola), at the water level at the edge
             const float u = hit.distance / half;
             lowest = std::min(lowest, L - hit.river->depth * (1.0f - u * u));
         } else {
-            // Böschung: steigt vom Wasser an; weiter draußen wieder ins Gelände übergehen
+            // Bank: rises from the water; farther out it blends back into the terrain
             const float bank = L + 0.25f + (hit.distance - half) * 0.55f;
             lowest = std::min(lowest, lerpf(std::min(h, bank), h, smoothstep(reach * 0.75f, reach, hit.distance)));
         }
     }
     h = lowest;
-    // Damm, wo das Gelände tiefer liegt als der Spiegel (sonst liefe das Wasser aus) – nicht am See und nicht im oder
-    // am Wasser eines anderen Flusses (Mündung): dort stünde er als Wall im Wasser
+    // Dam where the terrain lies lower than the water level (otherwise the water would run out) – not at the lake and
+    // not in or at the water of another river (mouth): there it would stand as a wall in the water
     if (nearest) {
         const float half = bedHalfWidth(nearest->width);
         if (nearest->distance >= half && nearest->distance < half + 2.5f && !nearLake &&
@@ -907,8 +915,8 @@ float WaterSystem::shoreDistance(float x, float z) const {
     return best;
 }
 
-// Liegt (x, z) im Wasser eines anderen Flusses als self oder höchstens margin m daneben (gleich welcher größer ist)?
-// An Mündungen soll der Damm des einen nicht das Bett des anderen absperren
+// Does (x, z) lie in the water of a river other than self or at most margin m next to it (no matter which is larger)?
+// At mouths the dam of one should not block the bed of the other
 bool WaterSystem::nearOtherRiver(float x, float z, const River* self, float margin) const {
     const Cell* cell = cellAt(x, z);
     if (!cell) return false;
@@ -924,9 +932,9 @@ bool WaterSystem::nearOtherRiver(float x, float z, const River* self, float marg
     return false;
 }
 
-// Wo ein Fluss in einen anderen mündet, zeichnet nur einer Wasser: der zuerst erzeugte. Erzeugt wird vom größten zum
-// kleinsten, und Zuflüsse münden nur in schon vorhandene Flüsse – das Ziel hat also immer Vorrang (nach der Breite am
-// Ende zu gehen ginge schief: ein Fluss ist an der Mündung oft breiter als das Stück des Hauptflusses dort)
+// Where one river flows into another, only one draws water: the one generated first. Generation goes from the largest
+// to the smallest, and tributaries only flow into rivers that already exist – so the target always has priority (going
+// by the width at the end would go wrong: a river is often wider at the mouth than the stretch of the main river there)
 bool WaterSystem::outranks(const River& a, const River& b) const { return &a < &b; }
 
 bool WaterSystem::insideOtherWater(float x, float z, const River* self, bool lakes, float margin) const {
@@ -956,7 +964,7 @@ void WaterSystem::flowAt(float x, float z, float& dirX, float& dirZ, float& spee
     if (!hit.river || hit.distance > bedHalfWidth(hit.width) + 1.0f) return;
     dirX = hit.dirX;
     dirZ = hit.dirZ;
-    // Schneller, wo der Spiegel stärker fällt; Bäche plätschern, große Flüsse ziehen gemächlich
+    // Faster where the water level falls more; brooks babble, large rivers move leisurely
     const River& r = *hit.river;
     const float drop = (r.nodes.front().level - r.nodes.back().level) / ((float)r.nodes.size() * kRiverStep);
     speed = std::clamp(0.4f + drop * 60.0f, 0.4f, 2.5f);

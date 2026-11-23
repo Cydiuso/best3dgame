@@ -30,7 +30,7 @@ const uint32_t kFragSmSpv[] = {
 #include "grass.frag.sm.inc"
 };
 
-constexpr uint32_t kVerticesPerTuft = 18; // 3 Sprites à 2 Dreiecke
+constexpr uint32_t kVerticesPerTuft = 18; // 3 sprites of 2 triangles each
 
 const VkVertexInputBindingDescription kBindings[] = {
     {.binding = 0, .stride = (uint32_t)sizeof(GrassInstance), .inputRate = VK_VERTEX_INPUT_RATE_INSTANCE},
@@ -51,8 +51,8 @@ void GrassRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
         .vertexInput = {kBindings, kAttributes},
         .depthTest = true,
         .depthWrite = true,
-        // Im schlanken Ablauf für Handy-GPUs auch das Gras je 2x2 Pixel: die Halmkanten werden dabei 2 Pixel grob
-        // (das Ausschneiden läuft mit), auf dichten Handy-Displays kaum zu sehen – am PC bleibt das Gras fein
+        // In the lean path for phone GPUs the grass too per 2x2 pixels: the blade edges get 2 pixels coarse (the cutout
+        // runs along), hardly visible on dense phone displays – on the PC the grass stays fine
         .coarseShading = target.mobile,
         .alphaToCoverage = true,
     });
@@ -85,7 +85,7 @@ void GrassRenderer::drawTufts(const VulkanContext& ctx, VkCommandBuffer cmd, int
     uploadSlot(ctx, frameSlot);
     const VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &slotBuffer_[frameSlot], &offset);
-    // Benachbarte Stücke liegen im Puffer hintereinander -> zu einem Draw zusammenfassen
+    // Adjacent chunks lie one after the other in the buffer -> merge into one draw
     uint32_t runFirst = 0, runCount = 0;
     for (const GrassChunk& c : data_.chunks) {
         if (c.maxX < minX || c.minX > maxX || c.maxZ < minZ || c.minZ > maxZ) continue;
@@ -113,7 +113,7 @@ void GrassRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
     const Vec3 forward = forwardFromYawPitch(camera.yaw, 0.0f);
     const float maxDistSq = maxDistance * maxDistance;
 
-    // Benachbarte sichtbare Chunks liegen im Buffer hintereinander -> zu einem Draw zusammenfassen
+    // Adjacent visible chunks lie one after the other in the buffer -> merge into one draw
     uint32_t runFirst = 0, runCount = 0;
     lastTufts_ = 0;
     auto flush = [&] {
@@ -123,12 +123,12 @@ void GrassRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
     };
 
     for (const GrassChunk& c : data_.chunks) {
-        // Abstand der Kamera zum Rechteck
+        // Distance of the camera to the rectangle
         float dx = std::max({c.minX - camX, 0.0f, camX - c.maxX});
         float dz = std::max({c.minZ - camZ, 0.0f, camZ - c.maxZ});
         bool visible = dx * dx + dz * dz <= maxDistSq;
 
-        // Komplett hinter der Kamera?
+        // Completely behind the camera?
         if (visible) {
             float cx = (c.minX + c.maxX) * 0.5f - camX, cz = (c.minZ + c.maxZ) * 0.5f - camZ;
             float halfDiagonal = 0.5f * std::hypot(c.maxX - c.minX, c.maxZ - c.minZ);
@@ -139,8 +139,8 @@ void GrassRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
             flush();
             continue;
         }
-        // Ausdünnen (GrassData.h): die Büschel liegen nach Rang sortiert, also nur den vorderen Teil zeichnen –
-        // alle, die an der nächsten Stelle des Stücks noch stehen (grass.vert blendet sie je nach Ort einzeln aus)
+        // Thinning (GrassData.h): the tufts lie sorted by rank, so only draw the front part – all that still stand at
+        // the nearest spot of the chunk (grass.vert fades them out one by one depending on the place)
         const float keep = grassKeep(std::sqrt(dx * dx + dz * dz)) * 255.0f / (1.0f - kGrassRankFade);
         const GrassInstance* first = data_.instances.data() + c.firstInstance;
         const uint32_t count = (uint32_t)(std::partition_point(first, first + c.instanceCount,
@@ -152,7 +152,7 @@ void GrassRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
             runFirst = c.firstInstance;
             runCount = count;
         }
-        if (count < c.instanceCount) flush(); // Lücke im Puffer: das nächste Stück beginnt einen neuen Draw
+        if (count < c.instanceCount) flush(); // gap in the buffer: the next chunk starts a new draw
     }
     flush();
 }

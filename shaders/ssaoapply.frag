@@ -2,20 +2,21 @@
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
 
-// Legt die Umgebungsverdeckung (AmbientOcclusion) auf das Undurchsichtige – im zweiten Durchgang vor Wasser, Wolken
-// und Teilchen, die sie so nicht abbekommen. Mit MSAA wird multiplizierend gemischt (vormultipliziert: Farbe 0,
-// Alpha = 1 - Verdeckung -> Ziel * Verdeckung). Ohne MSAA (light.debug.z) steht das Undurchsichtige in der
-// Szenenkopie und das Ziel ist noch leer: dann schreibt dieser Durchgang die Farbe der Kopie mal Verdeckung in jedes
-// Pixel (ohne Mischen; ist die Verdeckung aus – light.debug.w = 0 – nur die Farbe). Das kleine Bild wird tiefenrichtig vergrößert (wie die Wolken). Wo die Sonne
-// voll scheint, etwas schwächer: Verdeckung betrifft das Licht von Himmel und Umgebung, nicht die direkte Sonne.
-// Set 2: 0 = geglättete Verdeckung (r, g = Abstand), 1 = Tiefe der Szenenkopie, 2 = Farbe der Szenenkopie
+// Lays the ambient occlusion (AmbientOcclusion) onto the opaque things – in the second pass before water, clouds and
+// particles, which thus do not get it. With MSAA it is blended multiplicatively (premultiplied: color 0, alpha = 1 -
+// occlusion -> target * occlusion). Without MSAA (light.debug.z) the opaque things are in the scene copy and the target
+// is still empty: then this pass writes the color of the copy times occlusion into every pixel (without blending; if
+// the occlusion is off – light.debug.w = 0 – only the color). The small image is enlarged depth-aware (like the
+// clouds). Somewhat weaker where the sun shines fully: occlusion concerns the light from sky and surroundings, not the
+// direct sun.
+// Set 2: 0 = smoothed occlusion (r, g = distance), 1 = depth of the scene copy, 2 = color of the scene copy
 layout(location = 0) in vec2 vUV;
 layout(location = 0) out vec4 outColor;
 layout(set = 2, binding = 0) uniform sampler2D uOcclusion;
 layout(set = 2, binding = 1) uniform sampler2D uSceneDepth;
 layout(set = 2, binding = 2) uniform sampler2D uSceneColor;
 
-const float kStrength = 0.6; // Gras und Laub bilden überall kleine Ecken: stärker dunkelte es den ganzen Wald ab
+const float kStrength = 0.6; // grass and leaves form small corners everywhere: stronger, it would darken the whole forest
 
 float viewDepth(float d) {
     float n = scene.fogColor.a, f = scene.zenithColor.a;
@@ -25,7 +26,7 @@ float viewDepth(float d) {
 void main() {
     bool transfer = light.debug.z > 0.5;
     float depth = textureLod(uSceneDepth, vUV, 0.0).r;
-    if (depth <= 0.0 || light.debug.w < 0.5) { // Himmel bzw. keine Verdeckung
+    if (depth <= 0.0 || light.debug.w < 0.5) { // sky or no occlusion
         if (!transfer) discard;
         outColor = vec4(textureLod(uSceneColor, vUV, 0.0).rgb, 1.0);
         return;
@@ -47,7 +48,7 @@ void main() {
     vec3 color = textureLod(uSceneColor, vUV, 0.0).rgb;
     float lit = smoothstep(0.3, 1.0, dot(color, vec3(0.2126, 0.7152, 0.0722)));
     ao = mix(1.0, ao, kStrength * (1.0 - 0.35 * lit));
-    if (light.debug.y > 0.5 && light.debug.y < 1.5) { // Ansicht "nur Umgebungsverdeckung"
+    if (light.debug.y > 0.5 && light.debug.y < 1.5) { // view "only ambient occlusion"
         outColor = vec4(vec3(ao), 1.0);
         return;
     }

@@ -15,13 +15,13 @@
 
 class World;
 
-// Ton im Spiel: übersetzt Ereignisse in Klänge, erzeugt Schritte und Atmosphäre (Wind, Vögel, Teich).
-// Wind: drei Schleifen (Rauschen, Heulen bei Sturm, Laubrauschen bei Laubbäumen in der Nähe), laut nach Stärke und
-// Böe am Hörer (Wind.h) – eine Böe, die man durchs Gras ziehen sieht, hört man, wenn sie ankommt.
-// Reine Akustik auf dem Client: ausgelöst wird nur aus dem, was jeder Client ohnehin kennt (Snapshots,
-// ForestMsg, eigene Eingaben) – alle Spieler hören also dieselben Ereignisse, ohne zusätzlichen Netzwerkverkehr.
+// Sound in the game: translates events into sounds, generates footsteps and ambience (wind, birds, pond).
+// Wind: three loops (noise, howling in a storm, rustling leaves with broadleaf trees nearby), loud by strength and gust
+// at the listener (Wind.h) – a gust you see moving through the grass is heard when it arrives.
+// Pure acoustics on the client: triggered only from what every client knows anyway (snapshots, ForestMsg, own input) –
+// so all players hear the same events without additional network traffic.
 //
-// Eigene Klänge (Schritte, Schwung, eigene Treffer) klingen mittig, alles andere räumlich vom Ort des Ereignisses.
+// Own sounds (footsteps, swing, own hits) sound centered, everything else positional from the place of the event.
 class GameAudio {
 public:
     GameAudio() = default;
@@ -29,21 +29,21 @@ public:
     GameAudio& operator=(const GameAudio&) = delete;
     ~GameAudio() { shutdown(); }
 
-    // useDevice = false: kein Gerät öffnen (Testmodus). recordPath nicht leer: die Mischung stattdessen im
-    // Spiel-Thread erzeugen und beim Beenden als WAV speichern (prüfen ohne Lautsprecher).
+    // useDevice = false: do not open a device (test mode). recordPath not empty: generate the mix in the game thread
+    // instead and save it as WAV when exiting (checking without speakers).
     void init(bool useDevice, std::filesystem::path recordPath, float volume);
     void shutdown();
     void setVolume(float volume); // 0..1
 
-    // Jedes Frame: Hörer (Kamera), verzögerte Klänge, Atmosphäre. world = nullptr: keine Welt geladen
-    // hours: Tageszeit (0..24) für die Atmosphäre – Vögel am Tag, Grillen, Eule und Frösche nachts
+    // Every frame: listener (camera), delayed sounds, ambience. world = nullptr: no world loaded
+    // hours: time of day (0..24) for the ambience – birds during the day, crickets, owl and frogs at night
     void update(float dt, const Camera& listener, const World* world, const Wind& wind, float hours);
-    // Schritte, Sprünge und Landungen der eigenen Figur bzw. der anderen (aus Bewegung und Bodenkontakt)
+    // Footsteps, jumps and landings of the own figure or of the others (from movement and ground contact)
     void trackOwn(const PlayerState& state, bool alive, float dt);
     void trackOthers(const std::vector<RemotePlayers::Shown>& others, const World& world, float dt);
-    void resetTracking(); // neue Sitzung: keine Sprünge aus alten Positionen ableiten
+    void resetTracking(); // new session: do not derive jumps from old positions
 
-    // Ereignisse. at = Ort in der Welt (m); own = vom eigenen Spieler (mittig, etwas lauter)
+    // Events. at = place in the world (m); own = from the own player (centered, a bit louder)
     void swing(const Vec3& at, bool own, float swingSeconds, float delay = 0);
     void chopWood(const Vec3& at, float delay = 0);
     void treeCreak(const Vec3& at);
@@ -59,14 +59,14 @@ private:
         Sound          sound;
         Mixer::Play    params;
     };
-    // Schritt-Zähler einer Figur
+    // Step counter of a figure
     struct Walker {
         Vec3  feet;
-        float distance = 0;   // m seit dem letzten Schritt
+        float distance = 0;   // m since the last step
         bool  onGround = true;
-        float fallSpeed = 0;  // größte Fallgeschwindigkeit in der Luft (m/s, positiv)
-        float speed = 0;      // m/s waagrecht, geglättet
-        float still = 0;      // s ohne Bewegung
+        float fallSpeed = 0;  // largest fall speed in the air (m/s, positive)
+        float speed = 0;      // m/s horizontal, smoothed
+        float still = 0;      // s without movement
         bool  valid = false;
     };
 
@@ -82,22 +82,22 @@ private:
     AudioDevice          device_;
     bool                 ready_ = false;
     std::mt19937         rng_{777};
-    const World*         world_ = nullptr; // aus update (Untergrund der Schritte)
+    const World*         world_ = nullptr; // from update (ground of the footsteps)
     std::vector<Delayed> delayed_;
     Vec3                 listener_;
-    // Atmosphäre
+    // Ambience
     Mixer::VoiceId       windVoice_ = 0, stormVoice_ = 0, rustleVoice_ = 0, cricketVoice_ = 0;
-    float                night_ = 0;               // 0 Tag .. 1 Nacht (aus der Tageszeit)
+    float                night_ = 0;               // 0 day .. 1 night (from the time of day)
     float                nextOwl_ = 6, nextFrog_ = 1;
-    float                windLevel_ = -1;  // geglättete Stärke am Hörer (< 0: noch keine)
-    float                foliage_ = 0;     // Laubbäume ringsum 0..1
-    float                nextFoliage_ = 0; // s bis zum nächsten Zählen
+    float                windLevel_ = -1;  // smoothed strength at the listener (< 0: none yet)
+    float                foliage_ = 0;     // broadleaf trees around 0..1
+    float                nextFoliage_ = 0; // s until the next count
     float                nextBird_ = 3, nextWater_ = 0;
-    // Schritte
+    // Footsteps
     Walker               own_;
     std::map<uint8_t, Walker> others_;
-    // Testaufnahme
+    // Test recording
     std::filesystem::path recordPath_;
     std::vector<float>    recorded_;
-    float                 recordCarry_ = 0; // Bruchteil eines Frames, der noch fehlt
+    float                 recordCarry_ = 0; // fraction of a frame still missing
 };

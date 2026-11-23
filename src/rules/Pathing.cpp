@@ -9,10 +9,10 @@
 
 namespace {
 constexpr float kUnreachable = 1e9f;
-constexpr int   kMaxCells = 400;       // Felder je Seite höchstens (800 m)
-constexpr float kSteepNormalY = 0.72f; // steiler: unpassierbar (wie PlayerMovement, gut 40°)
+constexpr int   kMaxCells = 400;       // cells per side at most (800 m)
+constexpr float kSteepNormalY = 0.72f; // steeper: impassable (like PlayerMovement, a good 40°)
 
-// Kosten, ein Bauteil zu durchbrechen (in Feldern Umweg): je haltbarer, desto lieber außen herum
+// Cost of breaking through a building piece (in cells of detour): the more durable, the more it prefers to go around
 float breakCost(uint16_t health) { return 3.0f + (float)health / 15.0f; }
 } // namespace
 
@@ -27,7 +27,7 @@ void FlowField::build(const World& world, std::span<const Piece> pieces, const V
         lo_j = std::min(lo_j, p.j - m);
         hi_j = std::max(hi_j, p.j + m);
     }
-    // Höchstens kMaxCells je Seite, um den Nexus herum (weit verstreute Bauten liegen dann zum Teil draußen)
+    // At most kMaxCells per side, around the nexus (widely scattered buildings then lie partly outside)
     const int ni = (int)std::floor(nexus.x / kGridSize), nj = (int)std::floor(nexus.z / kGridSize);
     lo_i = std::max(lo_i, ni - kMaxCells / 2);
     hi_i = std::min(hi_i, ni + kMaxCells / 2);
@@ -61,7 +61,7 @@ void FlowField::build(const World& world, std::span<const Piece> pieces, const V
         else edgeZ_[k] = p.id;
     }
 
-    // Dijkstra vom Nexus aus: Felder, deren Mitte nahe am Nexus liegt, kosten 0
+    // Dijkstra from the nexus: cells whose center lies close to the nexus cost 0
     dist_.assign(n, kUnreachable);
     using Entry = std::pair<float, int>;
     std::priority_queue<Entry, std::vector<Entry>, std::greater<>> open;
@@ -83,7 +83,7 @@ void FlowField::build(const World& world, std::span<const Piece> pieces, const V
                 if (di == 0 && dj == 0) continue;
                 const int ai = bi + di, aj = bj + dj;
                 if (!inGrid(ai, aj)) continue;
-                // Der Gegner geht von a nach b (zum Nexus hin)
+                // The enemy goes from a to b (towards the nexus)
                 const float step = stepCost(ai, aj, bi, bj, nullptr);
                 if (step >= kUnreachable) continue;
                 const size_t ka = (size_t)index(ai, aj);
@@ -98,7 +98,7 @@ void FlowField::build(const World& world, std::span<const Piece> pieces, const V
 float FlowField::stepCost(int ai, int aj, int bi, int bj, uint16_t* piece) const {
     if (steep_[(size_t)index(bi, bj)] || steep_[(size_t)index(ai, aj)]) return kUnreachable;
     if (ai != bi && aj != bj) {
-        // Schräg nur, wenn beide geraden Wege frei sind (nicht an einer Wandecke vorbei)
+        // Diagonally only if both straight ways are free (not past a wall corner)
         uint16_t p1 = 0, p2 = 0;
         if (stepCost(ai, aj, bi, aj, &p1) >= kUnreachable || stepCost(ai, aj, ai, bj, &p2) >= kUnreachable || p1 || p2)
             return kUnreachable;
@@ -110,8 +110,8 @@ float FlowField::stepCost(int ai, int aj, int bi, int bj, uint16_t* piece) const
         return 1.414f;
     }
     uint16_t blocker = 0;
-    if (ai != bi) blocker = edgeZ_[(size_t)index(std::max(ai, bi), aj)]; // Kante zwischen den Spalten
-    else blocker = edgeX_[(size_t)index(ai, std::max(aj, bj))];         // Kante zwischen den Zeilen
+    if (ai != bi) blocker = edgeZ_[(size_t)index(std::max(ai, bi), aj)]; // edge between the columns
+    else blocker = edgeX_[(size_t)index(ai, std::max(aj, bj))];         // edge between the rows
     if (!blocker) blocker = cellPiece_[(size_t)index(bi, bj)];
     if (piece) *piece = blocker;
     return 1.0f + (blocker ? breakCost(pieceHealth_[blocker]) : 0.0f);
@@ -130,7 +130,7 @@ void FlowField::steer(const Vec3& p, Vec3& target, uint16_t& blockingPiece) cons
     blockingPiece = 0;
     target = nexus_;
     const int ci = (int)std::floor(p.x / kGridSize), cj = (int)std::floor(p.z / kGridSize);
-    if (!inGrid(ci, cj)) return; // außerhalb: geradeaus zum Nexus (bzw. zum Feld)
+    if (!inGrid(ci, cj)) return; // outside: straight to the nexus (or to the field)
     const float here = dist_[(size_t)index(ci, cj)];
     if (here <= 0.0f || here >= kUnreachable) return;
     float best = kUnreachable;

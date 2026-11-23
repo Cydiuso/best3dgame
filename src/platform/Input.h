@@ -5,55 +5,55 @@
 #include <string>
 #include <vector>
 
-// Ein Finger auf dem Touchscreen (Handy) in Pixeln. began/ended: in diesem Frame aufgesetzt bzw. abgehoben
-// (ein abgehobener Finger steht genau noch ein Frame in der Liste)
+// A finger on the touchscreen (phone) in pixels. began/ended: touched down or lifted in this frame (a lifted finger
+// stays in the list for exactly one more frame)
 struct Touch {
     uint64_t id = 0;
     float    x = 0, y = 0;
     bool     began = false, ended = false;
 };
 
-// Tastatur-, Maus- und Touchzustand. Wird vom Fenster befüllt, vom Spiel gelesen.
-// Spiel-Eingaben (isKeyDown, Mausbewegung) zählen nur, solange die Maus gefangen ist (Spiel aktiv).
-// Menü-Eingaben (wasKeyPressed, Klicks, Text) gelten immer.
+// Keyboard, mouse and touch state. Filled by the window, read by the game.
+// Game input (isKeyDown, mouse motion) only counts while the mouse is captured (game active). Menu input
+// (wasKeyPressed, clicks, text) always applies.
 class Input {
 public:
-    // Windows Virtual-Key-Code, z. B. 'W', VK_SPACE, VK_SHIFT
+    // Windows virtual key code, e.g. 'W', VK_SPACE, VK_SHIFT
     bool isKeyDown(int virtualKey) const { return captured_ && passes(virtualKey) && keys_[virtualKey & 0xFF]; }
     bool isMouseCaptured() const { return captured_; }
 
-    // Mausbewegung im aktuellen Frame (Raw Input, unbeschleunigt)
+    // Mouse motion in the current frame (raw input, unaccelerated)
     float mouseDeltaX() const { return frameDx_; }
     float mouseDeltaY() const { return frameDy_; }
 
-    // --- Menüs ---
-    // Taste wurde in diesem Frame gedrückt (inkl. Tastenwiederholung)
+    // --- Menus ---
+    // Key was pressed in this frame (including key repeat)
     bool wasKeyPressed(int virtualKey) const { return passes(virtualKey) && framePressed_[virtualKey & 0xFF]; }
-    bool isKeyHeld(int virtualKey) const { return passes(virtualKey) && keys_[virtualKey & 0xFF]; } // auch ohne Fang
-    bool wasMouseClicked() const { return !textMode_ && frameClicked_; }   // linke Taste gedrückt
-    bool wasMouseReleased() const { return frameReleased_; }               // linke Taste losgelassen
-    bool isMouseDown() const { return !textMode_ && mouseDown_; }          // linke Taste gehalten
+    bool isKeyHeld(int virtualKey) const { return passes(virtualKey) && keys_[virtualKey & 0xFF]; } // also without capture
+    bool wasMouseClicked() const { return !textMode_ && frameClicked_; }   // left button pressed
+    bool wasMouseReleased() const { return frameReleased_; }               // left button released
+    bool isMouseDown() const { return !textMode_ && mouseDown_; }          // left button held
     bool wasRightClicked() const { return !textMode_ && frameRightClicked_; }
-    bool isRightMouseDown() const { return !textMode_ && rightDown_; }     // rechte Taste gehalten (Editor-Kamera)
-    // Mausrad im aktuellen Frame: Rasten (positiv = vom Nutzer weg gedreht)
+    bool isRightMouseDown() const { return !textMode_ && rightDown_; }     // right button held (editor camera)
+    // Mouse wheel in the current frame: notches (positive = rotated away from the user)
     float wheel() const { return frameWheel_; }
 
-    // Textmodus (Chat im Spiel): Tasten und Klicks gehen nur an das Eingabefeld – das Spiel sieht nur Enter, Esc und
-    // die Rücktaste (sonst liefe man beim Tippen von "W" los). Getippter Text kommt über typedText
+    // Text mode (chat in the game): keys and clicks only go to the input field – the game only sees Enter, Esc and
+    // Backspace (otherwise typing "W" would make you walk). Typed text arrives through typedText
     void setTextMode(bool on) { textMode_ = on; }
     bool textMode() const { return textMode_; }
-    float mouseX() const { return mouseX_; } // Pixel im Fenster
+    float mouseX() const { return mouseX_; } // pixels in the window
     float mouseY() const { return mouseY_; }
-    // In diesem Frame getippter Text (UTF-8, ohne Steuerzeichen)
+    // Text typed in this frame (UTF-8, without control characters)
     const std::string& typedText() const { return frameText_; }
 
-    // --- Touch (Handy) ---
-    // Finger dieses Frames. In Menüs tippt man wie mit der Maus (SDL macht aus dem ersten Finger Mausklicks); im Spiel
-    // wertet game/TouchControls sie aus und speist daraus Tasten, Blick und Klick ein (inject*)
+    // --- Touch (phone) ---
+    // Fingers of this frame. In menus you tap as with the mouse (SDL turns the first finger into mouse clicks); in the
+    // game game/TouchControls evaluates them and injects keys, look and click from them (inject*)
     const std::vector<Touch>& touches() const { return frameTouches_; }
-    bool                      touchUsed() const { return touchUsed_; } // je ein Finger gesehen (Handy, Tablet)
+    bool                      touchUsed() const { return touchUsed_; } // one finger seen each (phone, tablet)
 
-    // Wie gedrückte bzw. losgelassene Tasten, Mausbewegung (in Mauszählern) und linke Maustaste – von TouchControls
+    // Like pressed or released keys, mouse motion (in mouse counts) and the left mouse button – from TouchControls
     void injectKey(int virtualKey, bool down) {
         const int k = virtualKey & 0xFF;
         if (down && !keys_[k]) framePressed_[k] = true;
@@ -72,10 +72,10 @@ public:
 
     bool passes(int virtualKey) const {
         const int k = virtualKey & 0xFF;
-        return !textMode_ || k == 0x0D || k == 0x1B || k == 0x08 || k == 0x11; // Enter, Esc, Rücktaste, Strg
+        return !textMode_ || k == 0x0D || k == 0x1B || k == 0x08 || k == 0x11; // Enter, Esc, Backspace, Ctrl
     }
 
-    // --- vom Fenster aufgerufen ---
+    // --- called by the window ---
     void beginFrame() {
         frameDx_ = pendingDx_;
         frameDy_ = pendingDy_;
@@ -90,7 +90,7 @@ public:
         pendingWheel_ = 0;
         frameText_.swap(pendingText_);
         pendingText_.clear();
-        // Finger: alle aktuellen (auch in diesem Frame abgehobene), danach Abgehobene entfernen und "neu" zurücksetzen
+        // Fingers: all current ones (including those lifted in this frame), then remove the lifted ones and reset "new"
         frameTouches_ = pendingTouches_;
         std::erase_if(pendingTouches_, [](const Touch& t) { return t.ended; });
         for (Touch& t : pendingTouches_) t.began = false;

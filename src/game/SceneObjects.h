@@ -13,35 +13,34 @@
 class Renderer;
 class Terrain;
 
-// Objekte einer Szene, die kein eigener Renderer zeichnet (Bäume stehen in der World) – gemeinsam für Editor und Spiel
-// (best3dgame --szene), damit beide dasselbe zeigen.
+// Objects of a scene that no dedicated renderer draws (trees stand in the World) – shared by editor and game
+// (best3dgame --scene), so both show the same.
 //
-// Aufgeteilt nach Kosten: das Unbewegte (Lagerbanner, Sammelstellen, Bauteile, Ersatzbett) einmal bauen und fest
-// hochladen; das Bewegte (Nexus mit Kristall, Fackeln mit Flamme und Licht, Modelle aus Dateien) jedes Frame.
-
-// Unbewegtes in mesh anhängen. match: die Szene ist die Karte einer Partie auf dem Server – Sammelstellen, Bauteile,
-// Nexus und Gegnerdorf kommen dann von dort (veränderlicher Zustand) und werden hier ausgelassen
+// Split by cost: the static things (camp banner, gathering spots, building pieces, fallback bed) are built once and
+// uploaded fixed; the moving things (nexus with crystal, torches with flame and light, models from files) every frame.
+// Append the static things to mesh. match: the scene is the map of a match on the server – gathering spots, building
+// pieces, nexus and enemy village then come from there (changing state) and are left out here
 void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh,
                        bool match = false);
 
-// Bewegtes dieses Frames: time = Spielzeit (s, Flackern und Kristall), wind = Richtung * Stärke (Flammen)
+// Moving things of this frame: time = game time (s, flicker and crystal), wind = direction * strength (flames)
 void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, double time,
                         const Vec3& wind, MeshData& mesh, std::vector<ModelInstance>& models,
                         std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match = false);
 
-// Aufsammelbares (AssetKind::Pickup, kind = AssetDef::sub; 0 = Sprungfeder): schwebt, dreht sich und leuchtet. In der
-// Partie zeichnet das Spiel nur, was gerade daliegt (DefenseState::pickupsTaken)
+// Pickups (AssetKind::Pickup, kind = AssetDef::sub; 0 = jump spring): float, rotate and glow. In the match the game
+// only draws what currently lies there (DefenseState::pickupsTaken)
 void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time);
 
-// Gesetzte Gegner (AssetKind::Enemy) als stehende Figuren – nur zum Ansehen (Editor, Szene allein): in einer Partie
-// stellt sie der Server als Wachen auf, dann kommen sie wie alle Gegner von dort. defs: Gegnerarten des Projekts
-// (MonsterDef::name = Vorlage; leer = das Waldwesen). eye: Kamera – jede Figur ist ein eigenes Mesh je Frame, weiter
-// als kFigureRange entfernte werden ausgelassen
-constexpr float kFigureRange = 250.0f; // m, wie die Modelle aus Dateien (ModelRenderer)
+// Placed enemies (AssetKind::Enemy) as standing figures – only for viewing (editor, scene alone): in a match the server
+// places them as guards, then they come from there like all enemies. defs: enemy kinds of the project (MonsterDef::name
+// = template; empty = the forest creature). eye: camera – every figure is its own mesh per frame, those farther away
+// than kFigureRange are left out
+constexpr float kFigureRange = 250.0f; // m, like the models from files (ModelRenderer)
 void appendSceneEnemies(const Scene& scene, const Terrain& terrain, std::span<const MonsterDef> defs, float time,
                         const Vec3& eye, MeshData& mesh, std::vector<ModelInstance>& models);
-// Gegnerart eines gesetzten Gegners: die Vorlage mit seinem Namen, sonst die erste (ohne defs: das Waldwesen)
+// Enemy kind of a placed enemy: the template with its name, otherwise the first (without defs: the forest creature)
 const MonsterDef& sceneEnemyDef(const SceneEntity& entity, std::span<const MonsterDef> defs);
 
-// Startpunkt der Szene: erster Spawnpunkt (Lage und Blickrichtung in Bogenmaß); false = keiner gesetzt
+// Start point of the scene: first spawn point (position and view direction in radians); false = none placed
 bool sceneSpawn(const Scene& scene, const Terrain& terrain, Vec3& feet, float& yaw);

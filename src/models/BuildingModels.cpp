@@ -19,7 +19,7 @@ Vec3 paint(uint32_t srgb, int material, float shade = 1.0f) {
     return c;
 }
 
-// Pfahl bzw. Stamm von unten nach oben (achteckig), oben optional angespitzt
+// Post or log from bottom to top (octagonal), optionally pointed at the top
 void addPost(MeshData& mesh, const Vec3& bottom, const Vec3& top, float radius, const Vec3& color, bool sharp) {
     const Xform t = frameAlong(bottom, top - bottom, Vec3{1, 0, 0});
     const float len = length(top - bottom);
@@ -29,7 +29,7 @@ void addPost(MeshData& mesh, const Vec3& bottom, const Vec3& top, float radius, 
     addLoft(mesh, t, rings, color, 7);
 }
 
-// Grundfarben je Zustand: beschädigt dunkler (wie angekohlt bzw. verwittert)
+// Base colors per state: damaged darker (as if charred or weathered)
 float wear(const Piece& p) {
     const int max = pieceDef(p.kind).maxHealth;
     return max > 0 ? 0.55f + 0.45f * (float)p.health / (float)max : 1.0f;
@@ -40,7 +40,7 @@ void addPieceGeometry(MeshData& mesh, const Piece& p, const Terrain& terrain, bo
     pieceBase(p, terrain, low, high);
     const float x0 = p.i * kGridSize, z0 = p.j * kGridSize;
     const float shade = wear(p);
-    // Vorschau: alles in derselben Leuchtfarbe
+    // Preview: everything in the same glow color
     auto col = [&](uint32_t srgb, int material, float s = 1.0f) {
         if (!ghost) return paint(srgb, material, s * shade);
         Vec3 c = linearColorFromHex(ok ? 0x5FE07A : 0xF05A4A) * 0.55f;
@@ -50,7 +50,7 @@ void addPieceGeometry(MeshData& mesh, const Piece& p, const Terrain& terrain, bo
     const uint32_t seed = (uint32_t)(p.i * 7919 + p.j * 104729 + (int)p.kind * 13 + p.dir);
     switch (p.kind) {
     case PieceKind::Floor: {
-        // Fünf Bohlen quer, Oberfläche knapp über dem höchsten Punkt; Rahmen reicht hinunter
+        // Five planks across, surface just above the highest point; the frame reaches down
         const float top = high + 0.12f;
         for (int k = 0; k < 5; ++k) {
             const float a = x0 + 0.02f + (float)k * 0.4f, b = a + 0.37f;
@@ -62,19 +62,19 @@ void addPieceGeometry(MeshData& mesh, const Piece& p, const Terrain& terrain, bo
     case PieceKind::WoodWall:
     case PieceKind::Door: {
         const bool alongX = p.dir == 0;
-        auto at = [&](float t, float y, float off) { // t entlang der Wand 0..2, off quer
+        auto at = [&](float t, float y, float off) { // t along the wall 0..2, off across
             return alongX ? Vec3{x0 + t, y, z0 + off} : Vec3{x0 + off, y, z0 + t};
         };
         const float top = high + 2.6f;
         if (p.kind == PieceKind::WoodWall) {
-            for (int k = 0; k < 7; ++k) { // senkrechte Stämme
+            for (int k = 0; k < 7; ++k) { // vertical logs
                 const float t = 0.15f + (float)k * 0.284f;
                 const float h = top + 0.1f * hashToUnit(k, (int)seed, 5);
                 addPost(mesh, at(t, low - 0.4f, 0), at(t, h, 0), 0.14f, col(k % 2 ? 0x6E4E30 : 0x7A5636, kCloth), true);
             }
-            for (float y : {low + 0.6f, top - 0.6f}) // Querbalken
+            for (float y : {low + 0.6f, top - 0.6f}) // crossbeams
                 addPost(mesh, at(0.0f, y, 0.16f), at(2.0f, y, 0.16f), 0.07f, col(0x5A3E26, kCloth), false);
-        } else { // Tür: Pfosten, Sturz, Bohlentür mit Eisenbändern
+        } else { // door: posts, lintel, plank door with iron bands
             for (float t : {0.08f, 1.92f})
                 addPost(mesh, at(t, low - 0.4f, 0), at(t, top, 0), 0.12f, col(0x5A3E26, kCloth), false);
             addPost(mesh, at(0.0f, top - 0.1f, 0), at(2.0f, top - 0.1f, 0), 0.12f, col(0x5A3E26, kCloth), false);
@@ -90,7 +90,7 @@ void addPieceGeometry(MeshData& mesh, const Piece& p, const Terrain& terrain, bo
         break;
     }
     case PieceKind::StoneWall: {
-        // Drei bis vier Lagen Quader, versetzt; leicht verschiedene Grautöne
+        // Three to four layers of blocks, offset; slightly different shades of gray
         const bool alongX = p.dir == 0;
         const float top = high + 2.6f;
         const int rows = 5;
@@ -110,7 +110,7 @@ void addPieceGeometry(MeshData& mesh, const Piece& p, const Terrain& terrain, bo
         break;
     }
     case PieceKind::Palisade: {
-        // Zwei Reihen angespitzter Pfähle, nach außen (alle Richtungen gleich) geneigt
+        // Two rows of pointed stakes, tilted outwards (the same in all directions)
         for (int k = 0; k < 5; ++k)
             for (int row = 0; row < 2; ++row) {
                 const float t = 0.25f + (float)k * 0.375f, off = 0.6f + 0.8f * (float)row;
@@ -125,14 +125,14 @@ void addPieceGeometry(MeshData& mesh, const Piece& p, const Terrain& terrain, bo
     case PieceKind::Workbench: {
         const float cx = x0 + kGridSize * 0.5f, cz = z0 + kGridSize * 0.5f;
         const Xform t{rotY((float)p.dir * kPi * 0.5f), {cx, high, cz}};
-        addBox(mesh, t, {-0.8f, 0.82f, -0.4f}, {0.8f, 0.92f, 0.4f}, col(0x8A6440, kCloth)); // Platte
+        addBox(mesh, t, {-0.8f, 0.82f, -0.4f}, {0.8f, 0.92f, 0.4f}, col(0x8A6440, kCloth)); // top
         for (float sx : {-0.7f, 0.7f})
             for (float sz : {-0.3f, 0.3f})
                 addBox(mesh, t, {sx - 0.05f, low - high - 0.2f, sz - 0.05f}, {sx + 0.05f, 0.82f, sz + 0.05f},
                        col(0x5A3E26, kCloth));
-        addBox(mesh, t, {-0.7f, 0.3f, -0.3f}, {0.7f, 0.36f, 0.3f}, col(0x6E4E30, kCloth)); // Ablage
-        addBox(mesh, t, {-0.5f, 0.92f, -0.2f}, {-0.1f, 1.02f, 0.1f}, col(0x8C877E, kStone)); // Schleifstein
-        addBox(mesh, t, {0.2f, 0.92f, 0.05f}, {0.6f, 0.95f, 0.12f}, col(0x9AA3AD, kMetal));  // Säge
+        addBox(mesh, t, {-0.7f, 0.3f, -0.3f}, {0.7f, 0.36f, 0.3f}, col(0x6E4E30, kCloth)); // shelf
+        addBox(mesh, t, {-0.5f, 0.92f, -0.2f}, {-0.1f, 1.02f, 0.1f}, col(0x8C877E, kStone)); // grindstone
+        addBox(mesh, t, {0.2f, 0.92f, 0.05f}, {0.6f, 0.95f, 0.12f}, col(0x9AA3AD, kMetal));  // saw
         break;
     }
     }

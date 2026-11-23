@@ -1,5 +1,5 @@
-// Szenen-Editor: best3dgame_editor [--szene NAME | --neu eigen|seed] [--frames N --screenshot DATEI] [--skript "..."]
-//                                  [--cam X Y Z GIER NEIGUNG] [--time STUNDEN] [--novsync] [--vorschau-neu]
+// Scene editor: best3dgame_editor [--scene NAME | --new eigen|seed] [--frames N --screenshot FILE] [--script "..."]
+//                                 [--cam X Y Z YAW PITCH] [--time HOURS] [--novsync] [--new-thumbnails]
 #include <cstdlib>
 #include <cstring>
 
@@ -16,14 +16,14 @@ int main() {
         const char* a = args[i].c_str();
         if (std::strcmp(a, "--frames") == 0) options.maxFrames = std::atoi(arg(++i));
         else if (std::strcmp(a, "--screenshot") == 0) options.screenshotPath = arg(++i);
-        else if (std::strcmp(a, "--szene") == 0) options.openScene = arg(++i);
-        else if (std::strcmp(a, "--neu") == 0) options.newScene = arg(++i);
-        else if (std::strcmp(a, "--skript") == 0) options.script = arg(++i);
-        else if (std::strcmp(a, "--projekt") == 0) options.project = arg(++i);
-        else if (std::strcmp(a, "--bereich") == 0) options.workspace = arg(++i);
+        else if (std::strcmp(a, "--scene") == 0) options.openScene = arg(++i);
+        else if (std::strcmp(a, "--new") == 0) options.newScene = arg(++i);
+        else if (std::strcmp(a, "--script") == 0) options.script = arg(++i);
+        else if (std::strcmp(a, "--project") == 0) options.project = arg(++i);
+        else if (std::strcmp(a, "--workspace") == 0) options.workspace = arg(++i);
         else if (std::strcmp(a, "--time") == 0) options.hours = (float)std::atof(arg(++i));
         else if (std::strcmp(a, "--novsync") == 0) options.vsync = false;
-        else if (std::strcmp(a, "--vorschau-neu") == 0) options.rebuildThumbnails = true;
+        else if (std::strcmp(a, "--new-thumbnails") == 0) options.rebuildThumbnails = true;
         else if (std::strcmp(a, "--cam") == 0) {
             Camera c;
             c.position = {(float)std::atof(arg(i + 1)), (float)std::atof(arg(i + 2)), (float)std::atof(arg(i + 3))};
@@ -31,7 +31,7 @@ int main() {
             c.pitch = radians((float)std::atof(arg(i + 5)));
             options.camera = c;
             i += 5;
-        } else logInfo("Unbekanntes Argument {}", a);
+        } else logInfo("Unknown argument {}", a);
     }
     Editor editor;
     return editor.run(options);

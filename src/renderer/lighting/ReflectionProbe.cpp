@@ -7,11 +7,11 @@
 
 namespace {
 
-constexpr float kNear = 0.1f, kFar = 6000.0f; // m: auch die Berge spiegeln sich im Teich
+constexpr float kNear = 0.1f, kFar = 6000.0f; // m: the mountains are reflected in the pond too
 
-// Blickrichtung, rechts und oben je Würfelseite – so, wie die GPU eine Richtung einer Seite und einem Pixel
-// zuordnet (Vulkan-Spezifikation, "Cube Map Face Selection"). Dadurch landet jedes Bild genau dort, wo der Shader
-// später mit textureLod(samplerCube, richtung) nachschlägt.
+// View direction, right and up per cube face – the way the GPU assigns a direction to a face and a pixel (Vulkan
+// specification, "Cube Map Face Selection"). This way every image lands exactly where the shader later looks it up with
+// textureLod(samplerCube, direction).
 struct FaceBasis {
     Vec3 forward, right, up;
 };
@@ -24,7 +24,7 @@ constexpr FaceBasis kFaceBasis[ReflectionProbe::kFaces] = {
     {{0, 0, -1}, {-1, 0, 0}, {0, 1, 0}}, // -Z
 };
 
-// Neues Bild mit 6 Ebenen erst leeren, dann für den Shader lesbar machen (clear füllt alle Ebenen)
+// First clear a new image with 6 layers, then make it readable for the shader (clear fills all layers)
 template <typename Clear>
 void clearToShaderRead(VkCommandBuffer cmd, VkImage image, VkImageAspectFlags aspect, Clear clear) {
     const VkImageSubresourceRange all{.aspectMask = aspect, .levelCount = 1, .layerCount = ReflectionProbe::kFaces};
@@ -92,7 +92,7 @@ ReflectionProbe::Cube ReflectionProbe::createCube(const VulkanContext& ctx, VkFo
         .subresourceRange = {.aspectMask = aspect, .levelCount = 1, .layerCount = kFaces},
     };
     VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &cube.cubeView));
-    for (int f = 0; f < kFaces; ++f) { // je Seite eine 2D-Ansicht als Zeichenziel
+    for (int f = 0; f < kFaces; ++f) { // per face a 2D view as a drawing target
         viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
         viewInfo.subresourceRange = {.aspectMask = aspect, .levelCount = 1, .baseArrayLayer = (uint32_t)f,
                                      .layerCount = 1};
@@ -118,14 +118,14 @@ void ReflectionProbe::init(const VulkanContext& ctx, VkFormat colorFormat, VkFor
     color_ = createCube(ctx, colorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     depthCube_ = createCube(ctx, depthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
 
-    // Bis die Seiten gezeichnet sind (die ersten Frames): neutrales Dunstgrau in unendlicher Ferne (Tiefe 1),
-    // lesbar im Shader
+    // Until the faces are drawn (the first frames): neutral haze gray at infinite distance (depth 1), readable in the
+    // shader
     ctx.immediateSubmit([&](VkCommandBuffer cmd) {
         const VkClearColorValue haze{.float32 = {0.45f, 0.48f, 0.42f, 1.0f}};
         clearToShaderRead(cmd, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, [&](const VkImageSubresourceRange& all) {
             vkCmdClearColorImage(cmd, color_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &haze, 1, &all);
         });
-        // Reversed-Z: 0 = fern. Nicht "far" nennen: unter Windows ein (leeres) Makro aus windef.h
+        // reversed-Z: 0 = far. Do not call it "far": an (empty) macro from windef.h on Windows
         const VkClearDepthStencilValue farthest{.depth = 0.0f};
         clearToShaderRead(cmd, depthCube_.image, VK_IMAGE_ASPECT_DEPTH_BIT, [&](const VkImageSubresourceRange& all) {
             vkCmdClearDepthStencilImage(cmd, depthCube_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &farthest, 1, &all);
@@ -142,7 +142,7 @@ void ReflectionProbe::init(const VulkanContext& ctx, VkFormat colorFormat, VkFor
 }
 
 void ReflectionProbe::createTargets(const VulkanContext& ctx, VkSampleCountFlagBits samples) {
-    // Ohne MSAA wird direkt in die Würfelseiten gezeichnet, mit MSAA hierhin und dann aufgelöst
+    // Without MSAA it draws directly into the cube faces, with MSAA here and then resolved
     if (samples == VK_SAMPLE_COUNT_1_BIT) return;
     const VkExtent2D extent{kSize, kSize};
     msaaDepth_.create(ctx, depthFormat_, extent, samples, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
@@ -197,7 +197,7 @@ int ReflectionProbe::takeDirtyFace() {
 Vec3 ReflectionProbe::faceForward(int face) const { return kFaceBasis[face].forward; }
 
 Mat4 ReflectionProbe::faceViewProj(int face) const {
-    // Ansichtsmatrix aus den drei Achsen der Seite (Kamera schaut im Ansichtsraum nach -Z, wie fpsView)
+    // View matrix from the three axes of the face (the camera looks along -Z in view space, like fpsView)
     const FaceBasis& b = kFaceBasis[face];
     Mat4 view;
     const Vec3 rows[3] = {b.right, b.up, -b.forward};

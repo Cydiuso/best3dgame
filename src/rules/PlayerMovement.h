@@ -9,130 +9,130 @@
 class World;
 struct SideRules;
 
-// Bewegung der Spielfigur als deterministische Funktion von Zustand + Eingabe.
-// Client (Vorhersage) und Server (Autorität) führen exakt denselben Code mit festem Zeitschritt aus,
-// dadurch stimmen beide Ergebnisse überein und der Client muss nur selten korrigiert werden.
+// Movement of the player figure as a deterministic function of state + input.
+// Client (prediction) and server (authority) run exactly the same code with a fixed time step, so both results match
+// and the client only rarely has to be corrected.
 
-constexpr int   kTickRate = 60;                    // Simulationsschritte pro Sekunde
+constexpr int   kTickRate = 60;                    // simulation steps per second
 constexpr float kTickDt = 1.0f / (float)kTickRate; // s
-constexpr float kPlayerEyeHeight = 1.7f;           // m, Mensch; je Rasse RaceDef::eyeHeight
-constexpr float kPlayerMaxPitch = 1.55f;           // knapp unter 90°
+constexpr float kPlayerEyeHeight = 1.7f;           // m, human; per race RaceDef::eyeHeight
+constexpr float kPlayerMaxPitch = 1.55f;           // just below 90°
 
-// Ausdauer in Zehntelpunkten (1000 = 100,0): ganze Zahlen, damit Server und Vorhersage bit-genau gleich rechnen.
-// Sprinten und Springen kosten Ausdauer, sonst kommt sie von selbst wieder.
+// Stamina in tenths of a point (1000 = 100.0): whole numbers, so server and prediction compute bit-exactly the same.
+// Sprinting and jumping cost stamina, otherwise it comes back by itself.
 constexpr int kMaxStamina = 1000;
-constexpr int kSprintStaminaPerTick = 2;  // 12 Punkte/s -> gut 8 s Sprint aus vollem Vorrat
-constexpr int kStaminaRegenPerTick = 2;   // 12 Punkte/s (je Rasse RaceDef::staminaRegen)
-constexpr int kJumpStamina = 120;         // 12 Punkte pro Sprung
-constexpr int kSprintStartStamina = 150;  // erst ab 15 Punkten wieder lossprinten (sonst flackert es bei 0)
+constexpr int kSprintStaminaPerTick = 2;  // 12 points/s -> a good 8 s of sprint from a full reserve
+constexpr int kStaminaRegenPerTick = 2;   // 12 points/s (per race RaceDef::staminaRegen)
+constexpr int kJumpStamina = 120;         // 12 points per jump
+constexpr int kSprintStartStamina = 150;  // start sprinting again only from 15 points (otherwise it flickers at 0)
 
-// Liegende Figur (im Bett, PlayerState::lying) fürs Bild und die Kamera: Körperachse so weit über den Füßen (m), der
-// Oberkörper um so viel angehoben (Bogenmaß) – der Kopf liegt auf dem Kissen statt darin
+// Lying figure (in bed, PlayerState::lying) for the picture and the camera: body axis this far above the feet (m), the
+// upper body raised by this much (radians) – the head lies on the pillow instead of in it
 constexpr float kLyingLift = 0.08f;
 constexpr float kLyingTilt = 0.1f;
 
-// Tasten eines Simulationsschritts
+// Keys of a simulation step
 enum PlayerButton : uint8_t {
     kButtonForward = 1 << 0,
     kButtonBack    = 1 << 1,
     kButtonLeft    = 1 << 2,
     kButtonRight   = 1 << 3,
     kButtonSprint  = 1 << 4,
-    kButtonJump    = 1 << 5, // beim Schweben: steigen
-    kButtonFly     = 1 << 6, // Debug F4: schweben (Noclip) – frei in Blickrichtung, ohne Schwerkraft und Kollision
-    kButtonDown    = 1 << 7, // beim Schweben: sinken
+    kButtonJump    = 1 << 5, // when flying: rise
+    kButtonFly     = 1 << 6, // debug F4: fly (noclip) – freely in the view direction, without gravity and collision
+    kButtonDown    = 1 << 7, // when flying: sink
 };
 
-// Bewegliche Hindernisse eines Simulationsschritts (zusätzlich zu Gelände und Baumstämmen der Welt).
-// Server und Vorhersage müssen dieselben übergeben, sonst weicht die Vorhersage ab: der Server nimmt die aktuellen
-// Positionen, der Client die gezeigten – an anderen Figuren kann es daher kleine Korrekturen geben.
-constexpr float kPlayerRadius = 0.35f; // m, Kollisionsradius einer Figur (Spieler, NPC)
+// Moving obstacles of a simulation step (in addition to the terrain and tree trunks of the world).
+// Server and prediction must pass the same ones, otherwise the prediction deviates: the server takes the current
+// positions, the client the displayed ones – so there can be small corrections at other figures.
+constexpr float kPlayerRadius = 0.35f; // m, collision radius of a figure (player, NPC)
 
-struct LogCollider {        // liegender (oder schräg liegender) Baumstamm bzw. seine Krone als Kapsel
-    Vec3  a, b;             // Mittellinie (m)
+struct LogCollider {        // lying (or obliquely lying) tree trunk or its crown as a capsule
+    Vec3  a, b;             // center line (m)
     float radius;           // m
-    bool  walkable = true;  // Stamm: niedrige übersteigen, oben laufen. Krone (false): Astwerk, man kommt nicht durch
+    bool  walkable = true;  // trunk: step over low ones, walk on top. Crown (false): branches, you cannot get through
 };
-// Bauteil, das die Bewegung aufhält (Verteidigung, rules/Building.h): achsparalleler Kasten, weil nur in 90°-Schritten
-// gedreht wird
+// Building piece that stops the movement (defense, rules/Building.h): axis-aligned box, because it is only rotated in
+// 90° steps
 struct BoxCollider {
     float    minX, minZ, maxX, maxZ; // m
     float    bottom, top;            // m
-    bool     door = false;           // Spieler gehen hindurch, Gegner nicht
-    uint16_t piece = 0;              // Teil, zu dem der Kasten gehört (Gegner greifen es an)
+    bool     door = false;           // players walk through, enemies do not
+    uint16_t piece = 0;              // piece the box belongs to (enemies attack it)
 };
 
-// Möbel wie das Bett (rules/Defense.h bedColliders): beliebig um die Hochachse gedrehter Kasten. Hält die Bewegung
-// auf; oben kann man stehen (hinaufspringen – höher als ein Schritt)
+// Furniture like the bed (rules/Defense.h bedColliders): box rotated arbitrarily about the vertical axis. Stops the
+// movement; you can stand on top (jump up – higher than a step)
 struct TurnedBox {
-    float x = 0, z = 0;                // Mitte (m)
-    float halfWidth = 0, halfLength = 0; // halbe Ausdehnung quer (lokal x) und längs (lokal z), m
-    float yaw = 0;                     // Drehung wie die Blickrichtung (lokal -z zeigt dorthin), Bogenmaß
+    float x = 0, z = 0;                // center (m)
+    float halfWidth = 0, halfLength = 0; // half extent across (local x) and along (local z), m
+    float yaw = 0;                     // rotation like the view direction (local -z points there), radians
     float bottom = 0, top = 0;         // m
 };
 
 struct MoveObstacles {
-    std::span<const Vec3>        players; // Füße anderer Figuren (Figuren schieben sich nicht durcheinander)
-    std::span<const Vec3>        crowd;   // Füße weiterer Figuren mit eigenem Abstand (Gegner untereinander, breiter)
-    float crowdDistance = 0.0f;           // m zwischen den Mitten zur crowd
-    std::span<const LogCollider> logs;    // gefällte Stämme: blockieren, niedrige lassen sich übersteigen,
-                                          // auf allen kann man stehen
-    std::span<const BoxCollider> boxes;   // Bauteile (Wände, Türen, Palisaden, Werkbänke)
-    std::span<const uint8_t>     felled;  // je Baum 1 = gefällt (Forest::felledFlags): nur der Stumpf hält auf
-    std::span<const TurnedBox>   furniture; // Betten (nur für Spieler; Gegner gehen hindurch, ihr Wegfinder kennt sie nicht)
-    bool throughDoors = true;             // Türen lassen durch (Spieler ja, Gegner nein)
-    bool roamFree = false;                // darf das Spielergebiet verlassen (Gegner im Verteidigungsmodus)
-    float speedFactor = 1.0f;             // Faktor aufs Tempo (Gegner: in den ersten Runden gemächlich)
-    // Spielart Seitenansicht (rules/SideScroller.h): gesetzt = Jump-and-Run-Bewegung in der Ebene z = laneZ, die
-    // Kästen (boxes) sind dann Blöcke, auf denen man steht; andere Figuren schieben nicht (man springt auf Gegner)
+    std::span<const Vec3>        players; // feet of other figures (figures do not push through each other)
+    std::span<const Vec3>        crowd;   // feet of further figures with their own distance (enemies among themselves, wider)
+    float crowdDistance = 0.0f;           // m between the centers to the crowd
+    std::span<const LogCollider> logs;    // felled trunks: block, low ones can be stepped over,
+                                          // you can stand on all of them
+    std::span<const BoxCollider> boxes;   // building pieces (walls, doors, palisades, workbenches)
+    std::span<const uint8_t>     felled;  // per tree 1 = felled (Forest::felledFlags): only the stump blocks
+    std::span<const TurnedBox>   furniture; // beds (only for players; enemies walk through, their pathfinder does not know them)
+    bool throughDoors = true;             // doors let through (players yes, enemies no)
+    bool roamFree = false;                // may leave the player area (enemies in defense mode)
+    float speedFactor = 1.0f;             // factor on the speed (enemies: leisurely in the first rounds)
+    // Play style side view (rules/SideScroller.h): set = jump-and-run movement in the plane z = laneZ, the boxes are
+    // then blocks you stand on; other figures do not push (you jump on enemies)
     const SideRules* side = nullptr;
 };
 
-// Eingabe für genau einen Simulationsschritt (kTickDt)
+// Input for exactly one simulation step (kTickDt)
 struct PlayerCommand {
-    uint32_t sequence = 0; // fortlaufend pro Verbindung, 0 = ungültig
+    uint32_t sequence = 0; // sequential per connection, 0 = invalid
     float    yaw = 0, pitch = 0;
     uint8_t  buttons = 0;
 };
 
 struct PlayerState {
-    Vec3  feet;                // Position der Füße
-    float yaw = 0, pitch = 0;  // Blickrichtung (Bogenmaß)
+    Vec3  feet;                // position of the feet
+    float yaw = 0, pitch = 0;  // view direction (radians)
     float velForward = 0, velRight = 0, velY = 0;
     bool  onGround = true;
-    uint16_t stamina = kMaxStamina; // Zehntelpunkte
-    // Liegt im Bett (Verteidigung): legt nur der Server fest (Aktion LieDown), dann liegt die Figur still, yaw ist die
-    // Richtung des Betts (Kopfende), feet der Fußpunkt auf der Matratze. Laufen oder Springen: aufstehen, neben das Bett
+    uint16_t stamina = kMaxStamina; // tenths of a point
+    // Lies in bed (defense): only the server decides (action LieDown), then the figure lies still, yaw is the direction
+    // of the bed (head end), feet the foot point on the mattress. Walking or jumping: get up, next to the bed
     bool  lying = false;
-    // Seitenansicht (rules/SideScroller.h): Zähler in Ticks für die Nachsicht beim Springen, Merker und Fähigkeiten.
-    // Gehören zum Zustand, damit Vorhersage und Server genau gleich rechnen (gehen mit dem Snapshot)
-    uint8_t airTicks = 0;      // Ticks seit dem letzten Bodenkontakt (Kojotenzeit), 255 = länger
-    uint8_t jumpBuffer = 255;  // Ticks seit dem Druck auf "Springen" (Sprungpuffer), 255 = keiner offen
+    // Side view (rules/SideScroller.h): counters in ticks for the jump leniency, flags and powers.
+    // Part of the state, so prediction and server compute exactly the same (go with the snapshot)
+    uint8_t airTicks = 0;      // ticks since the last ground contact (coyote time), 255 = longer
+    uint8_t jumpBuffer = 255;  // ticks since pressing "jump" (jump buffer), 255 = none open
     uint8_t sideFlags = 0;     // SideFlag
-    uint8_t powers = 0;        // SidePower – vergibt der Server (Logik)
-    uint8_t figure = 255;      // gewählte Figur (SideScroller.h kSideFigures; 255 = keine, dann wie die Rasse)
+    uint8_t powers = 0;        // SidePower – granted by the server (logic)
+    uint8_t figure = 255;      // chosen figure (SideScroller.h kSideFigures; 255 = none, then like the race)
 
     float horizontalSpeed() const;
 };
 
 enum SideFlag : uint8_t {
-    kSideJumpHeld  = 1 << 0, // "Springen" war im letzten Tick gedrückt (erkennt den neuen Druck)
-    kSideRising    = 1 << 1, // steigt aus einem Sprung: Loslassen der Taste kappt den Aufstieg
-    kSideAirJumped = 1 << 2, // der zweite Sprung in der Luft ist verbraucht (kPowerDoubleJump)
+    kSideJumpHeld  = 1 << 0, // "jump" was pressed in the last tick (detects the new press)
+    kSideRising    = 1 << 1, // rising from a jump: releasing the key cuts the rise
+    kSideAirJumped = 1 << 2, // the second jump in the air is used up (kPowerDoubleJump)
 };
 
-// Steht auf dem Gelände bei (x, z)
+// Stands on the terrain at (x, z)
 PlayerState spawnPlayerState(const World& world, float x, float z, float yaw, float pitch = 0);
 
-// Schwimmt die Figur gerade (Wasser an dieser Stelle tiefer als Brusthöhe, Füße darunter)? Aus Lage und Welt, also
-// auf jedem Client gleich (Animation, Ton) – kein eigenes Feld im Netz
+// Is the figure swimming right now (water at this spot deeper than chest height, feet below it)? From position and
+// world, so the same on every client (animation, sound) – no field of its own in the network
 bool isSwimming(const PlayerState& state, const World& world, Race race);
 
-// Aus dem Bett aufstehen: neben das Bett (aus obstacles.furniture), auf die Seite, zu der viewYaw schaut. Macht
-// simulatePlayer selbst, sobald man läuft; der Server auch, wenn man getroffen wird oder das Bett versetzt
+// Get up from bed: next to the bed (from obstacles.furniture), on the side viewYaw looks towards. simulatePlayer does
+// it itself as soon as you walk; the server too if you get hit or the bed is moved
 void standUpFromBed(PlayerState& state, float viewYaw, const World& world, const MoveObstacles& obstacles);
 
-// Ein Schritt: Mausblick übernehmen, laufen/sprinten, springen, Schwerkraft, Kollision mit Bäumen.
-// race bestimmt Tempo und Sprungkraft (RaceDef) – Server und Vorhersage müssen dieselbe Rasse übergeben.
+// One step: take over the mouse look, walk/sprint, jump, gravity, collision with trees.
+// race determines speed and jump power (RaceDef) – server and prediction must pass the same race.
 void simulatePlayer(PlayerState& state, const PlayerCommand& command, const World& world, Race race,
                     const MoveObstacles& obstacles = {}, float dt = kTickDt);

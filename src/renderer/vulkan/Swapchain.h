@@ -8,31 +8,31 @@
 class VulkanContext;
 class Window;
 
-// Swapchain mit Image-Views und einem "Rendern fertig"-Semaphor pro Bild.
-// Das Farbformat wird einmal gewählt und bleibt bei Neuerzeugung gleich (Pipelines hängen davon ab).
+// Swapchain with image views and one "rendering finished" semaphore per image.
+// The color format is chosen once and stays the same when recreating (pipelines depend on it).
 class Swapchain {
 public:
     Swapchain() = default;
     Swapchain(const Swapchain&) = delete;
     Swapchain& operator=(const Swapchain&) = delete;
 
-    // Liefert false, wenn das Fenster gerade keine Fläche hat; dann später recreate() aufrufen.
-    // vsync = false: Bilder sofort zeigen (zum Messen der Bildrate), falls möglich
+    // Returns false if the window currently has no area; then call recreate() later.
+    // vsync = false: present images immediately (for measuring the frame rate), if possible
     bool init(const VulkanContext& ctx, const Window& window, bool vsync = true);
     void destroy();
 
-    // Wartet auf die GPU und erzeugt die Swapchain neu (z. B. nach Größenänderung).
+    // Waits for the GPU and recreates the swapchain (e.g. after a resize).
     bool recreate();
-    // VSync an/aus; gilt ab dem nächsten recreate()
+    // VSync on/off; applies from the next recreate()
     void setVsync(bool vsync) { choosePresentMode(vsync); }
 
     VkSwapchainKHR handle() const { return swapchain_; }
     VkFormat       format() const { return format_.format; }
     VkExtent2D     extent() const { return extent_; }
-    // Bilder lassen sich kopieren (TRANSFER_SRC): Screenshots, Spiegelungen im Wasser ohne MSAA
+    // Images can be copied (TRANSFER_SRC): screenshots, reflections in the water without MSAA
     bool           canCopyFrom() const { return canCopyFrom_; }
-    // Das System dreht das Bild beim Anzeigen (Android: Spiel quer, Display hochkant). Dann meldet jedes Present
-    // VK_SUBOPTIMAL_KHR – das ist erwartet und kein Grund, die Swapchain neu anzulegen
+    // The system rotates the image when presenting (Android: game landscape, display portrait). Then every present
+    // reports VK_SUBOPTIMAL_KHR – that is expected and no reason to recreate the swapchain
     bool           rotatedByCompositor() const { return rotatedByCompositor_; }
     float          aspectRatio() const { return (float)extent_.width / (float)extent_.height; }
 

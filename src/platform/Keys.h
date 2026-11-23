@@ -1,7 +1,7 @@
 #pragma once
 
-// Tastencodes für Input (isKeyDown, wasKeyPressed, ...): Windows-Virtual-Key-Codes, z. B. 'W', VK_SPACE, VK_SHIFT.
-// Unter Windows kommen sie aus <windows.h>, sonst übersetzt das Fenster seine Tasten in dieselben Werte.
+// Key codes for Input (isKeyDown, wasKeyPressed, ...): Windows virtual key codes, e.g. 'W', VK_SPACE, VK_SHIFT. On
+// Windows they come from <windows.h>, otherwise the window translates its keys into the same values.
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -24,7 +24,7 @@ enum : int {
     VK_DOWN = 0x28,
     VK_INSERT = 0x2D,
     VK_DELETE = 0x2E,
-    // '0'..'9' und 'A'..'Z' wie ASCII
+    // '0'..'9' and 'A'..'Z' as in ASCII
     VK_F1 = 0x70, // F1..F12 = 0x70..0x7B
 };
 #endif

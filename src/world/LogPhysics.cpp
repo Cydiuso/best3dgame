@@ -30,7 +30,7 @@
 
 namespace {
 
-// --- Jolt einmal je Prozess anmelden (Spiel und gehosteter Server teilen nur diese unveränderliche Typentabelle) ---
+// --- Register Jolt once per process (game and hosted server share only this immutable type table) ---
 void initJolt() {
     static std::once_flag once;
     std::call_once(once, [] {
@@ -40,7 +40,8 @@ void initJolt() {
     });
 }
 
-// Ebenen: feste Umgebung (Gelände, Bäume, Bauteile) und bewegte Teile (Stämme, Scheite). Feste stoßen nie aneinander
+// Layers: fixed surroundings (terrain, trees, building pieces) and moving parts (trunks, billets). Fixed ones never
+// collide with each other
 namespace Layers {
 constexpr JPH::ObjectLayer kStatic = 0;
 constexpr JPH::ObjectLayer kMoving = 1;
@@ -78,22 +79,22 @@ Vec3      fromJolt(JPH::Vec3Arg v) { return {v.GetX(), v.GetY(), v.GetZ()}; }
 JPH::Quat toJolt(const Quat& q) { return {q.x, q.y, q.z, q.w}; }
 Quat      fromJolt(JPH::QuatArg q) { return {q.GetX(), q.GetY(), q.GetZ(), q.GetW()}; }
 
-constexpr int   kAreaSamples = 64;     // Punkte je Kante des Höhenfelds (Vielfaches der Blockgröße 2)
-constexpr float kWoodDensity = 650.0f; // kg/m³, frisches Nadel- und Laubholz
+constexpr int   kAreaSamples = 64;     // points per edge of the height field (multiple of the block size 2)
+constexpr float kWoodDensity = 650.0f; // kg/m³, fresh softwood and hardwood
 
-// Kennung im UserData der Körper: Art (oben) und Baum (unten) – so erkennt der Kontakt, wer wen trifft
-constexpr uint64_t kTagTree = 1ull << 32; // stehender Baum
-constexpr uint64_t kTagLog = 2ull << 32;  // liegender (rollender) Stamm
+// Identifier in the UserData of the bodies: kind (top) and tree (bottom) – this lets the contact tell who hits whom
+constexpr uint64_t kTagTree = 1ull << 32; // standing tree
+constexpr uint64_t kTagLog = 2ull << 32;  // lying (rolling) trunk
 uint64_t tagKind(const JPH::Body& b) { return b.GetUserData() & ~0xFFFFFFFFull; }
 uint16_t tagTree(const JPH::Body& b) { return (uint16_t)(b.GetUserData() & 0xFFFF); }
 
-// Stöße rollender Stämme an stehende Bäume sammeln (während Update; der Job-Ablauf ist einfädig)
+// Collect impacts of rolling trunks on standing trees (during Update; the job flow is single-threaded)
 class HitListener final : public JPH::ContactListener {
 public:
     struct Hit {
         uint16_t log, tree;
         float    energy; // J
-        Vec3     velocity; // des Stamms an der Stoßstelle (m/s)
+        Vec3     velocity; // of the trunk at the point of impact (m/s)
     };
     std::vector<Hit> hits;
 
@@ -101,14 +102,14 @@ public:
                         JPH::ContactSettings&) override {
         const JPH::Body* log = &a;
         const JPH::Body* tree = &b;
-        JPH::Vec3 normal = manifold.mWorldSpaceNormal; // von Körper 1 zu Körper 2
+        JPH::Vec3 normal = manifold.mWorldSpaceNormal; // from body 1 to body 2
         if (tagKind(a) != kTagLog) {
             std::swap(log, tree);
             normal = -normal;
         }
         if (tagKind(*log) != kTagLog || tagKind(*tree) != kTagTree || manifold.mRelativeContactPointsOn1.empty()) return;
         const JPH::Vec3 velocity = log->GetPointVelocity(manifold.GetWorldSpaceContactPointOn1(0));
-        const float approach = velocity.Dot(normal); // Tempo auf den Baum zu
+        const float approach = velocity.Dot(normal); // speed towards the tree
         if (approach < kMinHitSpeed) return;
         const float mass = 1.0f / std::max(log->GetMotionPropertiesUnchecked()->GetInverseMass(), 1e-6f);
         hits.push_back({tagTree(*log), tagTree(*tree), 0.5f * mass * approach * approach,
@@ -116,7 +117,7 @@ public:
     }
 };
 
-// Drehung, die die Hochachse auf dir legt (dir normiert)
+// Rotation that puts the vertical axis onto dir (dir normalized)
 Quat upTo(const Vec3& dir) {
     const Vec3 k = cross(Vec3{0, 1, 0}, dir);
     const float s = length(k);
@@ -124,8 +125,8 @@ Quat upTo(const Vec3& dir) {
     return dir.y < 0 ? quatFromAxisAngle({1, 0, 0}, kPi) : Quat{};
 }
 
-// Stamm als Kette von (verjüngten) Kapseln entlang der Punkte (Koordinaten des Körpers) – folgt krummen Stämmen.
-// Auf dem Heap: Jolt zählt Verweise auf Settings und gibt sie selbst frei (nie auf den Stack legen)
+// Trunk as a chain of (tapered) capsules along the points (body coordinates) – follows crooked trunks.
+// On the heap: Jolt counts references to settings and frees them itself (never put them on the stack)
 JPH::ShapeSettings::ShapeResult trunkShape(const std::vector<TrunkPoint>& path, float density, float topLimit) {
     JPH::Ref<JPH::StaticCompoundShapeSettings> compound = new JPH::StaticCompoundShapeSettings();
     for (size_t k = 0; k + 1 < path.size(); ++k) {
@@ -138,9 +139,9 @@ JPH::ShapeSettings::ShapeResult trunkShape(const std::vector<TrunkPoint>& path, 
         const float ra = std::max(a.radius, 0.03f), rb = std::max(b.radius, 0.03f);
         const float half = len * 0.5f;
         JPH::Ref<JPH::ConvexShapeSettings> part;
-        // Verjüngt nur, wenn die Kugeln nicht ineinander stecken (sonst gerade Kapsel mit mittlerem Radius)
+        // Tapered only if the spheres do not overlap (otherwise a straight capsule with the mean radius)
         if (std::abs(ra - rb) > 0.005f && std::abs(ra - rb) < len * 0.9f)
-            part = new JPH::TaperedCapsuleShapeSettings(half, rb, ra); // oben = b, unten = a
+            part = new JPH::TaperedCapsuleShapeSettings(half, rb, ra); // top = b, bottom = a
         else
             part = new JPH::CapsuleShapeSettings(half, (ra + rb) * 0.5f);
         part->SetDensity(density);
@@ -160,22 +161,22 @@ struct LogPhysics::Impl {
     JPH::PhysicsSystem           system;
     HitListener                  listener;
 
-    // Umgebung: Höhenfeld und feste Hindernisse darin
+    // Surroundings: height field and fixed obstacles in it
     struct Area {
         float                    centerX = 0, centerZ = 0;
         JPH::BodyID              ground;
-        std::vector<int>         trees;      // Bäume im Feld
-        std::vector<uint8_t>     treeFelled; // ihr Zustand, als die Körper angelegt wurden
+        std::vector<int>         trees;      // trees in the field
+        std::vector<uint8_t>     treeFelled; // their state when the bodies were created
         std::vector<JPH::BodyID> treeBodies;
-        std::vector<JPH::BodyID> extras;     // Bauteile und Felsen
+        std::vector<JPH::BodyID> extras;     // building pieces and rocks
         uint64_t                 extrasHash = 0;
     };
-    // Alles Bewegte eines gefällten Baums: der Stamm, solange er liegt, und seine Scheite (Krone, Zerhacken)
+    // Everything moving of a felled tree: the trunk while it lies, and its billets (crown, chopping)
     struct Pile {
         Area        area;
         JPH::BodyID log;
         JPH::BodyID billets[kMaxBillets];
-        std::vector<uint16_t> hit; // Bäume, die der Stamm schon gestoßen hat (jeden nur einmal)
+        std::vector<uint16_t> hit; // trees the trunk has already pushed (each only once)
     };
     std::unordered_map<uint16_t, Pile> piles;
     std::vector<uint16_t>              lying;
@@ -205,9 +206,9 @@ struct LogPhysics::Impl {
     }
     Vec3 centerOfMass(JPH::BodyID id) { return fromJolt(JPH::Vec3(bodies().GetCenterOfMassPosition(id))); }
 
-    // Fester Körper für Baum i: stehend der krumme Stamm (bis kTrunkColliderHeight), gefällt der Stumpf. Der eigene Stumpf
-    // eines Stamms liegt etwas tiefer: dessen unteres Ende liegt beim Aufschlag noch auf der Schnittfläche und soll
-    // sanft abrutschen, statt herausgestoßen zu werden
+    // Fixed body for tree i: standing the crooked trunk (up to kTrunkColliderHeight), felled the stump. A trunk's own
+    // stump lies somewhat lower: its lower end still lies on the cut face at impact and should slide off gently instead
+    // of being pushed out
     JPH::BodyID treeBody(const World& world, int i, bool felled, int ownTree) {
         const Tree& t = world.trees()[(size_t)i];
         const float r = std::max(t.trunkRadius, 0.05f);
@@ -292,7 +293,7 @@ struct LogPhysics::Impl {
         destroyArea(a);
         a.centerX = x;
         a.centerZ = z;
-        // Höhenfeld aus dem Gelände (dieselbe Höhe, auf der die Figuren gehen)
+        // Height field from the terrain (the same height the figures walk on)
         const float step = kAreaSize / (float)(kAreaSamples - 1);
         const float x0 = x - kAreaSize * 0.5f, z0 = z - kAreaSize * 0.5f;
         std::vector<float> samples((size_t)kAreaSamples * kAreaSamples);
@@ -303,7 +304,7 @@ struct LogPhysics::Impl {
         JPH::Ref<JPH::HeightFieldShapeSettings> ground = new JPH::HeightFieldShapeSettings(
             samples.data(), JPH::Vec3(x0, 0, z0), JPH::Vec3(step, 1, step), kAreaSamples);
         const JPH::ShapeSettings::ShapeResult shape = ground->Create();
-        if (shape.HasError()) logInfo("Physik: Höhenfeld fehlerhaft: {}", shape.GetError().c_str());
+        if (shape.HasError()) logInfo("Physics: height field broken: {}", shape.GetError().c_str());
         else a.ground = addStatic(shape.Get(), {});
 
         const std::span<const Tree> trees = world.trees();
@@ -318,17 +319,17 @@ struct LogPhysics::Impl {
         buildExtras(a, boxes, rocks);
     }
 
-    // Stamm ab dem Aufschlag: Lage und Drehgeschwindigkeit der Fallkurve übernehmen
+    // Trunk from impact on: take over pose and angular velocity of the fall curve
     JPH::BodyID addLog(const World& world, const Forest& forest, uint16_t tree, double now) {
         const Tree& t = world.trees()[tree];
         float yaw = 0, landing = 0;
         double seconds = 0;
         if (!forest.fallOf(tree, now, yaw, landing, seconds)) return JPH::BodyID();
-        // Krumm wie im Modell: Kette von Kapseln ab der Schnittfläche (Ursprung des Körpers)
+        // Crooked as in the model: chain of capsules from the cut face (origin of the body)
         logLocalPath(world, t, path);
         const JPH::ShapeSettings::ShapeResult result = trunkShape(path, kWoodDensity, 1e9f);
         if (result.HasError()) {
-            logInfo("Physik: Stamm {} fehlerhaft: {}", tree, result.GetError().c_str());
+            logInfo("Physics: trunk {} broken: {}", tree, result.GetError().c_str());
             return JPH::BodyID();
         }
         const float impact = forest.impactSeconds(tree);
@@ -340,18 +341,19 @@ struct LogPhysics::Impl {
         settings.mFriction = 0.7f;
         settings.mRestitution = 0.15f;
         settings.mLinearDamping = 0.05f;
-        settings.mAngularDamping = 0.25f; // Ersatz für Rollwiderstand (Rinde, Aststummel, Unebenheiten)
-        settings.mMotionQuality = JPH::EMotionQuality::LinearCast; // schnell fallend nicht durchs Gelände
+        settings.mAngularDamping = 0.25f; // substitute for rolling resistance (bark, branch stubs, unevenness)
+        settings.mMotionQuality = JPH::EMotionQuality::LinearCast; // not through the terrain when falling fast
         settings.mUserData = kTagLog | tree;
         const JPH::BodyID id = bodies().CreateAndAddBody(settings, JPH::EActivation::Activate);
-        // Drehung um die Schnittfläche wie die Kurve: ω quer zur Fallrichtung; der Schwerpunkt bewegt sich dabei mit
+        // Rotation about the cut face like the curve: ω across the fall direction; the center of mass moves along with
+        // it
         const Vec3 dir{std::sin(yaw), 0, -std::cos(yaw)};
         const Vec3 omega = Vec3{dir.z, 0, -dir.x} * speed;
         bodies().SetLinearAndAngularVelocity(id, toJolt(cross(omega, centerOfMass(id) - pivot)), toJolt(omega));
         return id;
     }
 
-    // Scheit: kleiner Quader, entsteht mit Lage und Schwung aus Forest::billetStart
+    // Billet: small box, appears with position and momentum from Forest::billetStart
     JPH::BodyID addBillet(const World& world, const Forest& forest, uint16_t tree, int index) {
         const Tree& t = world.trees()[tree];
         const BilletStart start = forest.billetStart(world, tree, index);
@@ -364,9 +366,9 @@ struct LogPhysics::Impl {
         settings.mFriction = 0.8f;
         settings.mRestitution = 0.25f;
         settings.mAngularDamping = 0.3f;
-        settings.mMotionQuality = JPH::EMotionQuality::LinearCast; // klein und schnell: nicht durchs Gelände
+        settings.mMotionQuality = JPH::EMotionQuality::LinearCast; // small and fast: not through the terrain
         const JPH::BodyID id = bodies().CreateAndAddBody(settings, JPH::EActivation::Activate);
-        // Etwas Drall, je Scheit verschieden (aus Baum und Nummer – überall gleich)
+        // Some spin, different per billet (from tree and number – the same everywhere)
         const Vec3 spin{hashToUnit(tree, index, 921) - 0.5f, hashToUnit(tree, index, 922) - 0.5f,
                         hashToUnit(tree, index, 923) - 0.5f};
         bodies().SetLinearAndAngularVelocity(id, toJolt(start.velocity), toJolt(spin * 8.0f));
@@ -379,7 +381,7 @@ struct LogPhysics::Impl {
         destroyArea(p.area);
     }
 
-    // Wo das Feld liegen soll: um den Stamm, sonst um das erste Scheit
+    // Where the field should lie: around the trunk, otherwise around the first billet
     bool pileCenter(const Pile& p, Vec3& out) {
         if (!p.log.IsInvalid()) {
             out = centerOfMass(p.log);
@@ -425,9 +427,9 @@ void LogPhysics::movingBillets(std::vector<std::pair<uint16_t, int>>& out) const
 void LogPhysics::step(const World& world, Forest& forest, double now, float dt, std::span<const BoxCollider> boxes,
                       std::span<const LogCollider> rocks) {
     Impl& m = *impl_;
-    // Fallende Bäume treffen stehende (Zeitpunkte aus der Fallkurve, Forest::planFallHits)
+    // Falling trees hit standing ones (times from the fall curve, Forest::planFallHits)
     forest.applyFallHits(world, now);
-    // Was gibt es? Liegende Stämme und Scheite; alles andere entfernen
+    // What is there? Lying trunks and billets; remove everything else
     forest.lyingLogs(now, m.lying);
     forest.piles(m.billetPiles);
     auto lyingHas = [&](uint16_t tree) { return std::binary_search(m.lying.begin(), m.lying.end(), tree); };
@@ -441,7 +443,7 @@ void LogPhysics::step(const World& world, Forest& forest, double now, float dt, 
         if (!lyingHas(it->first)) m.remove(p.log);
         const uint16_t mask = billetsOf(it->first);
         for (int i = 0; i < kMaxBillets; ++i)
-            if (!(mask & (1u << i))) m.remove(p.billets[i]); // aufgehoben oder verschwunden
+            if (!(mask & (1u << i))) m.remove(p.billets[i]); // picked up or gone
         Vec3 unused;
         if (!m.pileCenter(p, unused)) {
             m.removePile(p);
@@ -451,7 +453,7 @@ void LogPhysics::step(const World& world, Forest& forest, double now, float dt, 
         }
     }
 
-    // Neu: Stamm ab dem Aufschlag (dabei zerfällt die Krone in Scheite), Scheite vom Zerhacken
+    // New: trunk from impact on (the crown breaks into billets), billets from chopping
     for (uint16_t tree : m.lying) {
         auto [it, added] = m.piles.try_emplace(tree);
         Impl::Pile& p = it->second;
@@ -478,8 +480,8 @@ void LogPhysics::step(const World& world, Forest& forest, double now, float dt, 
     }
     if (m.piles.empty()) return;
 
-    // Umgebung aktuell halten: Stamm (oder Scheit) am Rand -> Feld neu um ihn; Baum daneben gefällt, Bauteil gebaut
-    // oder zerstört
+    // Keep the surroundings current: trunk (or billet) at the edge -> new field around it; tree next to it felled,
+    // building piece built or destroyed
     const std::span<const uint8_t> felled = forest.felledFlags();
     for (auto& [tree, p] : m.piles) {
         Vec3 center;
@@ -502,7 +504,7 @@ void LogPhysics::step(const World& world, Forest& forest, double now, float dt, 
             m.buildExtras(p.area, boxes, rocks);
             changed = true;
         }
-        if (changed) { // liegt vielleicht nicht mehr auf
+        if (changed) { // may no longer be resting on it
             if (!p.log.IsInvalid()) m.bodies().ActivateBody(p.log);
             for (const JPH::BodyID& id : p.billets)
                 if (!id.IsInvalid()) m.bodies().ActivateBody(id);
@@ -512,20 +514,20 @@ void LogPhysics::step(const World& world, Forest& forest, double now, float dt, 
     m.listener.hits.clear();
     m.system.Update(dt, 1, &m.temp, &m.jobs);
 
-    // Rollende Stämme, die einen stehenden Baum mit Wucht treffen: Hiebpunkte nach der Energie, evtl. fällt er
+    // Rolling trunks that hit a standing tree with force: chop points by the energy, it may fall
     for (const HitListener::Hit& h : m.listener.hits) {
         auto it = m.piles.find(h.log);
-        if (it == m.piles.end() || forest.fallHits(h.log, h.tree)) continue; // im Fall schon getroffen
+        if (it == m.piles.end() || forest.fallHits(h.log, h.tree)) continue; // already hit during the fall
         std::vector<uint16_t>& hit = it->second.hit;
         if (std::find(hit.begin(), hit.end(), h.tree) != hit.end()) continue;
         hit.push_back(h.tree);
         const int damage = (int)std::lround(h.energy / kJoulesPerChopPoint);
         const float yaw = std::atan2(h.velocity.x, -h.velocity.z);
         if (forest.hitTree(world, h.tree, damage, yaw, now))
-            logInfo("Physik: rollender Stamm {} fällt Baum {} ({:.0f} J)", h.log, h.tree, h.energy);
+            logInfo("Physics: rolling trunk {} fells tree {} ({:.0f} J)", h.log, h.tree, h.energy);
     }
 
-    // Lagen eintragen; fällt etwas doch durchs Gelände (sollte nicht), zurück darauf setzen
+    // Enter the poses; if something falls through the terrain after all (should not happen), put it back on top
     auto readPose = [&](JPH::BodyID id, float lift) {
         JPH::RVec3 position;
         JPH::Quat rotation;

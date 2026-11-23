@@ -1,0 +1,13 @@
+Ground textures from ambientCG (https://ambientcg.com), license CC0 1.0 (public domain, no attribution needed).
+Per material color (Color), normal (NormalGL) and height (Displacement), 1K, saved anew as JPG (quality 90).
+
+meadow  Grass004   https://ambientcg.com/view?id=Grass004
+dirt    Ground106  https://ambientcg.com/view?id=Ground106
+forest  Ground023  https://ambientcg.com/view?id=Ground023
+rock    Rock051    https://ambientcg.com/view?id=Rock051
+scree   Gravel023  https://ambientcg.com/view?id=Gravel023
+snow    Snow010A   https://ambientcg.com/view?id=Snow010A
+mud     Ground048  https://ambientcg.com/view?id=Ground048
+
+If a file is missing, the game bakes the material itself (shaders/terrainbake.frag).
+Custom textures: same names, square (brought to 1024²), normals in OpenGL format (+Y up).

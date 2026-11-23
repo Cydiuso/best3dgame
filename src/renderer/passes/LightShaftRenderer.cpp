@@ -77,9 +77,9 @@ void LightShaftRenderer::init(const VulkanContext& ctx) {
     linearSampler_ = makeSampler(device, VK_FILTER_LINEAR);
     nearestSampler_ = makeSampler(device, VK_FILTER_NEAREST);
 
-    // Set 2: 0 = Tiefe der Szene, 1 = Wolkenbild (Durchlässigkeit), 2 = Licht der Strahlen (roh, liest das Glätten),
-    // 3 = geglättetes Licht (liest das Mischen), 4 = Rauschen der Wolkenform (Sonne hinter Wolke?), 5 = Himmelsmaske,
-    // 6 = Farbe der Szenenkopie (wie hell das Ziel schon ist, beim Mischen)
+    // Set 2: 0 = depth of the scene, 1 = cloud image (transmittance), 2 = light of the shafts (raw, read by the
+    // smoothing), 3 = smoothed light (read by the blending), 4 = noise of the cloud shape (sun behind a cloud?), 5 =
+    // sky mask, 6 = color of the scene copy (how bright the target already is, when blending)
     constexpr uint32_t kBindings = 7;
     VkDescriptorSetLayoutBinding bindings[kBindings];
     for (uint32_t i = 0; i < kBindings; ++i)
@@ -133,7 +133,7 @@ void LightShaftRenderer::createTarget(const VulkanContext& ctx, VkExtent2D fullE
                       VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     mask_.create(ctx, VK_FORMAT_R16_SFLOAT, extent_, VK_SAMPLE_COUNT_1_BIT,
                  VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-    // Gleich lesbar machen: auch in Frames ohne Strahlen ist das Set gültig gebunden
+    // Make readable right away: the set is validly bound in frames without shafts too
     ctx.immediateSubmit([&](VkCommandBuffer cmd) {
         for (AttachmentImage* image : {&mask_, &raw_, &smooth_})
             transition(cmd, image->image(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -185,8 +185,8 @@ void LightShaftRenderer::createPipelines(VkDevice device, VkPipelineLayout layou
         .layout = layout,
         .target = {.color = VK_FORMAT_R16G16B16A16_SFLOAT},
     });
-    // Addiert (vormultipliziert mit Alpha 0); wie stark, regelt der Shader nach der Helligkeit des Ziels – wirkt wie
-    // Aufhellen, sonst wäre die Gegend um die Sonne eine weiße Fläche ohne Wolkenzeichnung
+    // Added (premultiplied with alpha 0); how strongly is set by the shader by the brightness of the target – works
+    // like a screen blend, otherwise the area around the sun would be a white surface without cloud detail
     compositePipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kFullscreenVertSpv,
         .fragmentSpirv = kCompositeFragSpv,
@@ -207,7 +207,7 @@ void LightShaftRenderer::destroyPipelines(VkDevice device) {
 
 void LightShaftRenderer::drawSmall(VkCommandBuffer cmd, VkPipelineLayout layout, const AttachmentImage& image,
                                    VkPipeline pipeline) {
-    // Wer das Bild im letzten Frame bzw. eben noch las, muss fertig sein
+    // Whoever read the image in the last frame or just now must be finished
     transition(cmd, image.image(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -215,7 +215,7 @@ void LightShaftRenderer::drawSmall(VkCommandBuffer cmd, VkPipelineLayout layout,
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
         .imageView = image.view(),
         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, // jedes Pixel wird geschrieben
+        .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, // every pixel is written
         .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
     };
     const VkRenderingInfo info{

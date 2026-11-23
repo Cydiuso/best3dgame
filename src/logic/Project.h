@@ -12,74 +12,75 @@
 #include "rules/Defense.h"
 #include "rules/SideScroller.h"
 
-// Projekt: was man im Editor ohne C++ entwickelt – Vorlagen (Assets mit Eigenschaften) und ein Spielmodus aus Phasen,
-// Variablen und Regeln (visuelle Logik, LogicGraph.h). Gemeinsamer Code: Editor, Spiel und Server lesen dieselben
-// Dateien.
+// Project: what is developed in the editor without C++ – templates (assets with properties) and a game mode made of
+// phases, variables and rules (visual logic, LogicGraph.h). Shared code: editor, game and server read the same files.
 //
-// Ordner je Projekt (userDataDir()/best3dgame/projekte/NAME):
-//   projekt.txt             Name des Projekts, Karte ("karte NAME": Szene aus dem Editor, scene/Scene.h), Spielart
-//                           ("spielart seite" + "regel NAME WERT": Jump-and-Run in Seitenansicht, rules/SideScroller.h)
-//   vorlagen.txt            Vorlagen: "vorlage NAME GRUNDTYP", darunter je Eigenschaft "eigenschaft NAME WERT"
-//   modelle/DATEI.glb       eigene Modelle der Vorlagen (Eigenschaft "Modell", aus Blender als glTF Binary)
-//   modus.txt               Spielmodus: Phasen ("phase NAME ART"), Variablen, Knoten und Verbindungen
+// Folder per project (userDataDir()/best3dgame/projects/NAME):
+//   project.txt             name of the project, map ("map NAME": scene from the editor, scene/Scene.h), play style
+//                           ("play side" + "rule NAME VALUE": jump-and-run in side view, rules/SideScroller.h)
+//   templates.txt           templates: "template NAME BASETYPE", below it per property "property KEY VALUE"
+//   models/FILE.glb         custom models of the templates (property "model", from Blender as glTF binary)
+//   mode.txt                game mode: phases ("phase NAME KIND"), variables, nodes and links
 //
-// Das Beispielprojekt "Verteidigung" (assets/projekte/verteidigung) ist ins Programm eingebettet: der bisher fest in
-// C++ geschriebene Spielmodus (docs/KONZEPT.md) als Graph. Liegt im Ordner des Nutzers ein Projekt gleichen Namens,
-// gilt dieses (so bearbeitet man das Beispiel: der Editor speichert seine Kopie dorthin).
+// The example project "Verteidigung" (assets/projects/verteidigung) is embedded into the program: the game mode that
+// used to be hard-coded in C++ (docs/CONCEPT.md) as a graph. If a project of the same name lies in the user's folder,
+// that one applies (that is how you edit the example: the editor saves its copy there).
 //
-// Stand: ein Projekt hat genau einen Spielmodus; er baut auf den Bausteinen der Verteidigung auf (Nexus, Betten,
-// Gegner mit Wegfindung, Bauen, Sammeln). Weitere Bausteine und Grundtypen kommen als Knoten bzw. Vorlagen dazu.
-
-// --- Vorlagen ---
-// Eine Eigenschaft, die der Grundtyp kennt (die Engine benutzt sie); eigene Eigenschaften kann jede Vorlage dazu
-// haben – die liest nur die Logik (Knoten "Eigenschaft der Vorlage")
-// Color: Farbe 0xRRGGBB (Datei: "#RRGGBB", Editor: Farbfeld); Model: Name einer Modelldatei im Ordner "modelle"
-// des Projekts (Text statt Zahl, TemplateProperty::text)
+// Status: a project has exactly one game mode; it builds on the building blocks of the defense (nexus, beds, enemies
+// with pathfinding, building, gathering). More building blocks and base types come as nodes or templates.
+// --- Templates ---
+// A property the base type knows (the engine uses it); every template can have custom properties in addition – only the
+// logic reads those (node "Eigenschaft der Vorlage")
+// Color: color 0xRRGGBB (file: "#RRGGBB", editor: color field); Model: name of a model file in the project's "models"
+// folder (text instead of a number, TemplateProperty::text)
 enum class PropertyKind : uint8_t { Number, Color, Model };
 struct PropertyDef {
-    const char*  name;
-    double       value;    // Vorgabe
+    const char*  key;      // in the file, e.g. "health"
+    const char*  name;     // displayed
+    double       value;    // default
     double       min, max;
-    const char*  unit;     // für die Anzeige, z. B. "m"
+    const char*  unit;     // for display, e.g. "m"
     const char*  help;
     PropertyKind kind = PropertyKind::Number;
-    bool         look = false; // gehört zum Aussehen (der Editor zeigt diese neben der Vorschau)
+    bool         look = false; // belongs to the look (the editor shows these next to the preview)
 };
 struct BaseTypeDef {
-    const char*              key;  // in der Datei
-    const char*              name; // angezeigt
+    const char*              key;  // in the file
+    const char*              name; // displayed
     std::vector<PropertyDef> properties;
 };
 std::span<const BaseTypeDef> baseTypes();
 const BaseTypeDef*           findBaseType(std::string_view key);
 
 struct TemplateProperty {
-    std::string name;
+    std::string name; // PropertyDef::key for those of the base type, otherwise as typed
     double      value = 0;
-    std::string text; // nur Eigenschaften mit Text (PropertyKind::Model)
+    std::string text; // only properties with text (PropertyKind::Model)
 };
 struct AssetTemplate {
     std::string                   name;
-    std::string                   base = "gegner"; // BaseTypeDef::key
-    std::vector<TemplateProperty> properties;      // die des Grundtyps (alle) und eigene
+    std::string                   base = "enemy"; // BaseTypeDef::key
+    std::vector<TemplateProperty> properties;      // those of the base type (all) and custom ones
 
+    // Key of a property: that of the base type if it is named by its displayed name, otherwise unchanged
+    std::string_view        keyOf(std::string_view property) const;
     const TemplateProperty* find(std::string_view property) const;
     double value(std::string_view property, double fallback = 0) const;
-    void   set(std::string_view property, double value); // legt sie an, falls neu
-    std::string text(std::string_view property) const;   // Text einer Eigenschaft (leer, wenn es sie nicht gibt)
+    void   set(std::string_view property, double value); // creates it if new
+    std::string text(std::string_view property) const;   // text of a property (empty if it does not exist)
     void   setText(std::string_view property, std::string_view text);
-    void   fillDefaults();                               // fehlende Eigenschaften des Grundtyps ergänzen
+    void   fillDefaults();                               // add missing properties of the base type
 };
 
-// --- Spielmodus ---
-// Phase einer Partie. Die Art bestimmt, was die Engine in ihr erlaubt und wie das HUD sie zeigt (DefensePhase:
-// Aufbau = ohne Zeitdruck, Nexus versetzbar; Vorbereitung; Kampf = nicht abreißen; Gewonnen/Verloren = Partie vorbei)
+// --- Game mode ---
+// Phase of a match. The kind determines what the engine allows in it and how the HUD shows it (DefensePhase: setup = no
+// time pressure, nexus can be moved; prepare; attack = no tearing down; won/lost = match over)
 struct ModePhase {
     std::string  name;
     DefensePhase kind = DefensePhase::Setup;
 };
-const char* phaseKindKey(DefensePhase kind);  // in der Datei: aufbau, vorbereitung, kampf, gewonnen, verloren
-const char* phaseKindName(DefensePhase kind); // angezeigt
+const char* phaseKindKey(DefensePhase kind);  // in the file: setup, prepare, attack, won, lost
+const char* phaseKindName(DefensePhase kind); // displayed
 
 struct GameMode {
     std::string            name = "Spielmodus";
@@ -89,45 +90,46 @@ struct GameMode {
 
 struct Project {
     std::string                name = "Projekt";
-    // Karte der Partie: Name einer Szene (scenesDir()/NAME). Leer = das Tal aus Seed und Einstellungen der Welt
+    // Map of the match: name of a scene (scenesDir()/NAME). Empty = the valley from seed and world settings
     std::string                map;
-    // Spielart: wie sich die Figuren bewegen und wie die Kamera schaut (Standard: frei in 3D, Blick aus den Augen;
-    // Seitenansicht: Jump-and-Run). Geht mit den Inhalten an die Clients (net/Content.h)
+    // Play style: how the figures move and how the camera looks (default: free in 3D, first-person view; side view:
+    // jump-and-run). Goes to the clients with the content (net/Content.h)
     PlayRules                  play;
     std::vector<AssetTemplate> templates;
     GameMode                   mode;
 
-    // Die eingebetteten Beispielprojekte: "Verteidigung" und "Sprunglauf" (Jump-and-Run in Seitenansicht mit eigener
-    // Karte, assets/projekte/sprunglauf + assets/szenen/sprunglauf)
+    // The embedded example projects: "Verteidigung" and "Sprunglauf" (jump-and-run in side view with its own map,
+    // assets/projects/sprunglauf + assets/scenes/sprunglauf)
     static Project builtinDefense();
     static Project builtinSideScroller();
-    // Projekt dieses Namens: aus dem Ordner des Nutzers, sonst das eingebettete Beispiel dieses Namens bzw.
-    // "Verteidigung" (Meldung in note)
+    // Project of this name: from the user's folder, otherwise the embedded example of this name or "Verteidigung"
+    // (message in note)
     static Project forName(std::string_view name, std::string& note);
     static std::optional<Project> load(const std::filesystem::path& dir, std::string& error);
     bool save(const std::filesystem::path& dir, std::string& error) const;
-    // Die Vorlagen als Text (Inhalt von vorlagen.txt) – so schickt sie der Server den Clients (net/Content.h)
+    // The templates as text (content of templates.txt) – this is how the server sends them to the clients
+    // (net/Content.h)
     std::string templatesText() const;
     static bool parseTemplates(std::string_view text, std::vector<AssetTemplate>& templates, std::string& error);
 
-    // Für den Übersetzer: Namen der Phasen, Vorlagen und Gegenstände
+    // For the compiler: names of the phases, templates and items
     LogicContext context() const;
-    // Übersetztes Programm des Spielmodus
+    // Compiled program of the game mode
     LogicProgram compile(std::vector<LogicError>& errors) const { return compileLogic(mode.graph, context(), errors); }
-    // Gegnerarten: je Vorlage vom Grundtyp "gegner" eine (Index = MonsterKind = Wert eines Vorlage-Anschlusses)
+    // Enemy kinds: one per template of base type "enemy" (index = MonsterKind = value of a template pin)
     std::vector<MonsterDef> monsterDefs() const { return monsterDefsOf(templates); }
     static std::vector<MonsterDef> monsterDefsOf(std::span<const AssetTemplate> templates);
-    // Modelldateien, die die Vorlagen nennen (jede einmal, in der Reihenfolge der Vorlagen)
+    // Model files the templates name (each once, in template order)
     static std::vector<std::string> modelFilesOf(std::span<const AssetTemplate> templates);
-    int templateIndex(std::string_view name) const; // -1 = gibt es nicht
+    int templateIndex(std::string_view name) const; // -1 = does not exist
 };
 
 inline constexpr std::string_view kDefaultProject = "Verteidigung";
 inline constexpr std::string_view kSideProject = "Sprunglauf";
 
 std::filesystem::path    projectsDir(); // userDataDir()/best3dgame/projekte
-std::vector<std::string> listProjects(); // Namen der Projekte des Nutzers (alphabetisch)
+std::vector<std::string> listProjects(); // names of the user's projects (alphabetical)
 std::filesystem::path    projectDirFor(std::string_view name);
-// Gültiger Name einer Modelldatei: nur ein Dateiname (kein Pfad) mit der Endung .glb
+// Valid name of a model file: only a file name (no path) with the extension .glb
 bool isModelFileName(std::string_view name);
-constexpr size_t kMaxModelFileBytes = 6u << 20; // größer wird ein Modell nicht an die Clients verschickt
+constexpr size_t kMaxModelFileBytes = 6u << 20; // a model larger than this is not sent to the clients

@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-// Kleiner deterministischer Zufallsgenerator (SplitMix64)
+// Small deterministic random generator (SplitMix64)
 class Random {
 public:
     explicit Random(uint64_t seed) : state_(seed) {}

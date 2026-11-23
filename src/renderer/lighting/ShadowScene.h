@@ -12,41 +12,41 @@
 
 class VulkanContext;
 
-// Szene für Raytracing-Schatten (shaders/shadow.glsl): Beschleunigungsstrukturen, gegen die die Fragment-Shader
-// per Ray Query einen Strahl zur Sonne schießen.
-//   - je Baummodell eine BLAS aus Rinde (undurchsichtig) und Laub (Karten; der Shader prüft an der Trefferstelle
-//     das Blattmuster, damit Licht durch die Lücken fällt) – nahe Detailstufe – und eine für den Stumpf allein
-//   - eine BLAS für das Gelände
-//   - eine BLAS für die Spielerfiguren, jedes Frame neu
-//   - je Modell aus einer Datei (ModelRenderer, z. B. das Bett) eine feste BLAS
-//   - darüber eine TLAS mit Gelände, allen Bäumen (als Instanzen ihres Modells), den Figuren und den aufgestellten
-//     Modellen, jedes Frame neu
-// Die Bäume wiegen sich im Wind nur im Bild, die Schattengeometrie steht still. Fallende Bäume kippen auch im
-// Schatten, gefällte werfen nur noch den Schatten ihres Stumpfs.
-// Je Frame in Flight gibt es eigene TLAS, Figuren-BLAS und Descriptor-Set.
+// Scene for ray-traced shadows (shaders/shadow.glsl): acceleration structures against which the fragment shaders shoot
+// a ray to the sun via ray query.
+//   - per tree model one BLAS of bark (opaque) and leaves (cards; at the hit point the shader checks the leaf pattern
+//   so light falls through the gaps) – near detail level – and one for the stump alone
+//   - one BLAS for the terrain
+//   - one BLAS for the player figures, rebuilt every frame
+//   - per model from a file (ModelRenderer, e.g. the bed) a fixed BLAS
+//   - on top a TLAS with terrain, all trees (as instances of their model), the figures and the placed models, rebuilt
+//   every frame
+// The trees only sway in the wind in the picture, the shadow geometry stands still. Falling trees tip in the shadow
+// too, felled ones only cast the shadow of their stump.
+// Per frame in flight there are separate TLAS, figure BLAS and descriptor set.
 class ShadowScene {
 public:
-    static constexpr int kSlots = 2; // = Frames in Flight des Renderers
+    static constexpr int kSlots = 2; // = frames in flight of the renderer
 
-    void init(const VulkanContext& ctx); // nur, wenn ctx.rayQuerySupported()
+    void init(const VulkanContext& ctx); // only if ctx.rayQuerySupported()
     void destroy(VkDevice device);
 
-    // Set 0 der Szenen-Pipelines: TLAS, Baum-Vertices, Baum-Indizes
+    // Set 0 of the scene pipelines: TLAS, tree vertices, tree indices
     VkDescriptorSetLayout setLayout() const { return setLayout_; }
 
-    // Statische Geometrie ersetzen (wartet auf die GPU)
+    // Replace the static geometry (waits for the GPU)
     void setTerrain(const VulkanContext& ctx, const MeshData& terrain);
     void setTrees(const VulkanContext& ctx, const TreeData& trees);
-    // Nur die Aufstellungen (gleiche Modelle): die TLAS entsteht jedes Frame neu daraus
+    // Only the placements (same models): the TLAS arises anew from them every frame
     void setTreePlacements(std::span<const TreePlacement> trees) { trees_.assign(trees.begin(), trees.end()); }
-    // Index = ModelId; ersetzt die Modelle ab first, die davor bleiben (wie ModelRenderer::upload)
+    // Index = ModelId; replaces the models from first on, the ones before stay (like ModelRenderer::upload)
     void setModels(const VulkanContext& ctx, std::span<const ModelData> models, size_t first = 0);
 
-    // Baut Figuren-BLAS und TLAS für diesen Frame; vor vkCmdBeginRendering aufzeichnen. Der Slot muss frei sein
-    // (Fence des Frames abgewartet).
-    // Von dynamicObjects werfen nur die ersten shadowIndexCount Indizes Schatten (dahinter z. B. die Axt vor der
-    // eigenen Kamera). Bäume nur bis kTreeRange um camera: weiter weg wirft ein Baum nur noch Pixel-Schatten, und
-    // zehntausende Instanzen kosteten beim Bauen jedes Frames viele Millisekunden. Modelle ebenso nur bis kTreeRange.
+    // Builds figure BLAS and TLAS for this frame; record before vkCmdBeginRendering. The slot must be free (fence of
+    // the frame waited for).
+    // Of dynamicObjects only the first shadowIndexCount indices cast shadows (behind them e.g. the axe in front of the
+    // own camera). Trees only within kTreeRange around camera: farther away a tree only casts pixel shadows, and tens
+    // of thousands of instances cost many milliseconds per frame when building. Models likewise only within kTreeRange.
     static constexpr float kTreeRange = 300.0f;
     void build(const VulkanContext& ctx, VkCommandBuffer cmd, int slot, const MeshData* dynamicObjects,
                size_t shadowIndexCount, const TreeMotionTable& motions, std::span<const ModelInstance> models,
@@ -62,13 +62,13 @@ private:
     };
     struct Slot {
         AccelStruct tlas;
-        uint32_t    tlasInstances = 0; // wofür die TLAS angelegt ist
-        GpuBuffer   instances;         // VkAccelerationStructureInstanceKHR, für die CPU sichtbar
+        uint32_t    tlasInstances = 0; // what the TLAS is created for
+        GpuBuffer   instances;         // VkAccelerationStructureInstanceKHR, visible to the CPU
         void*       instancesMapped = nullptr;
         GpuBuffer   tlasScratch;
 
         AccelStruct dynamicBlas;
-        GpuBuffer   dynamicVertices, dynamicIndices; // für die CPU sichtbar
+        GpuBuffer   dynamicVertices, dynamicIndices; // visible to the CPU
         void*       verticesMapped = nullptr;
         void*       indicesMapped = nullptr;
         GpuBuffer   dynamicScratch;
@@ -79,7 +79,7 @@ private:
 
     AccelStruct createAccelStruct(const VulkanContext& ctx, VkAccelerationStructureTypeKHR type, VkDeviceSize size);
     void        destroyAccelStruct(VkDevice device, AccelStruct& as);
-    // Baut eine BLAS sofort (beim Laden)
+    // Builds a BLAS immediately (when loading)
     AccelStruct buildStaticBlas(const VulkanContext& ctx, const std::vector<VkAccelerationStructureGeometryKHR>& geometries,
                                 const std::vector<uint32_t>& primitiveCounts);
     void        buildDynamicBlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const MeshData& mesh,
@@ -100,20 +100,20 @@ private:
 
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;
-    GpuBuffer             dummy_; // Platzhalter, solange keine Bäume geladen sind
+    GpuBuffer             dummy_; // placeholder while no trees are loaded
 
     GpuBuffer   terrainVertices_, terrainIndices_;
     AccelStruct terrainBlas_;
 
     GpuBuffer                treeVertices_, treeIndices_;
-    std::vector<AccelStruct> treeBlas_;          // je Modell
-    std::vector<AccelStruct> stumpBlas_;         // je Modell
-    std::vector<AccelStruct> trunkBlas_;         // je Modell: Hauptstamm über der Schnittfläche (Krone zerfallen)
-    std::vector<float>       cutHeights_;        // je Modell
-    std::vector<uint32_t>    leafFirstTriangle_; // je Modell, für den Shader (Instanz-Index)
+    std::vector<AccelStruct> treeBlas_;          // per model
+    std::vector<AccelStruct> stumpBlas_;         // per model
+    std::vector<AccelStruct> trunkBlas_;         // per model: main trunk above the cut face (crown broken apart)
+    std::vector<float>       cutHeights_;        // per model
+    std::vector<uint32_t>    leafFirstTriangle_; // per model, for the shader (instance index)
     std::vector<TreePlacement> trees_;
 
-    // Modelle aus Dateien: je ModelId Lage-Puffer, Indizes und BLAS (leer = nicht geladen)
+    // Models from files: per ModelId position buffer, indices and BLAS (empty = not loaded)
     struct ModelBlas {
         GpuBuffer   vertices, indices;
         AccelStruct blas;

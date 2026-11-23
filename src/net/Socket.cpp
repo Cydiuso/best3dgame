@@ -23,7 +23,7 @@
 #include <fstream>
 #include <sstream>
 
-// Winsock-Namen auf BSD-Sockets abbilden
+// Map Winsock names to BSD sockets
 using SOCKET = int;
 constexpr SOCKET INVALID_SOCKET = -1;
 constexpr int    SOCKET_ERROR = -1;
@@ -42,7 +42,7 @@ static int  WSAGetLastError() { return errno; }
 #ifdef _WIN32
 NetSystem::NetSystem() {
     WSADATA data;
-    if (WSAStartup(MAKEWORD(2, 2), &data) != 0) fatal("WSAStartup fehlgeschlagen.");
+    if (WSAStartup(MAKEWORD(2, 2), &data) != 0) fatal("WSAStartup failed.");
 }
 
 NetSystem::~NetSystem() { WSACleanup(); }
@@ -74,8 +74,8 @@ NetAddress fromSockaddr(const sockaddr_storage& storage) {
     return a;
 }
 
-// Ziel für einen Socket der Familie ipv6 ? AF_INET6 : AF_INET. Liefert 0, wenn die Adresse nicht passt
-// (IPv6-Ziel, aber der Socket kann nur IPv4).
+// Destination for a socket of family ipv6 ? AF_INET6 : AF_INET. Returns 0 if the address does not fit (IPv6
+// destination, but the socket can only do IPv4).
 AddressLength toSockaddr(const NetAddress& a, bool ipv6, sockaddr_storage& storage) {
     storage = {};
     if (ipv6) {
@@ -107,10 +107,10 @@ std::string ipText(int family, const void* addr) {
     return text;
 }
 
-// Öffentliche IPv6-Unicast-Adresse (2000::/3), keine privaten (fc00::/7) oder Link-lokalen
+// Public IPv6 unicast address (2000::/3), no private (fc00::/7) or link-local ones
 bool isGlobalIPv6(const uint8_t* bytes) { return (bytes[0] & 0xE0) == 0x20; }
 
-// Quelladresse, die das System für Pakete ins Internet nehmen würde (UDP-connect verschickt nichts)
+// Source address the system would use for packets to the internet (UDP connect sends nothing)
 bool outgoingAddress(int family, sockaddr_storage& local) {
     SOCKET s = ::socket(family, SOCK_DGRAM, IPPROTO_UDP);
     if (s == INVALID_SOCKET) return false;
@@ -138,9 +138,9 @@ bool outgoingAddress(int family, sockaddr_storage& local) {
     return ok;
 }
 
-// Stabile öffentliche IPv6-Adresse der Schnittstelle, über die das Internet erreicht wird.
-// Für ausgehende Verbindungen nimmt das System meist eine "Privacy"-Adresse, die alle paar Stunden wechselt –
-// Freunde und Router-Freigaben brauchen aber die feste.
+// Stable public IPv6 address of the interface through which the internet is reached.
+// For outgoing connections the system usually uses a "privacy" address that changes every few hours – but friends and
+// router port forwardings need the fixed one.
 std::string publicIPv6() {
     sockaddr_storage local{};
     if (!outgoingAddress(AF_INET6, local)) return {};
@@ -148,8 +148,8 @@ std::string publicIPv6() {
     if (!isGlobalIPv6(source)) return {};
 
 #ifdef _WIN32
-    // Windows sagt nicht direkt, welche Adresse temporär ist. Es nimmt aber die temporäre als Quelladresse;
-    // gibt es auf derselben Schnittstelle noch eine andere öffentliche Adresse, ist das die feste.
+    // Windows does not say directly which address is temporary. But it uses the temporary one as the source address; if
+    // the same interface has another public address, that is the fixed one.
     ULONG size = 16 * 1024;
     std::vector<uint8_t> buffer;
     ULONG result = ERROR_BUFFER_OVERFLOW;
@@ -174,7 +174,7 @@ std::string publicIPv6() {
     }
     return ipText(AF_INET6, source);
 #else
-    // /proc/net/if_inet6: Adresse (32 Hex-Ziffern), Index, Präfixlänge, Bereich, Flags, Schnittstelle
+    // /proc/net/if_inet6: address (32 hex digits), index, prefix length, scope, flags, interface
     constexpr unsigned kTemporary = 0x01, kDadFailed = 0x08, kDeprecated = 0x20, kTentative = 0x40;
     struct Entry {
         std::array<uint8_t, 16> bytes;
@@ -220,7 +220,7 @@ std::string NetAddress::toString() const {
 }
 
 bool resolveAddress(std::string_view text, uint16_t defaultPort, NetAddress& out, std::string& error) {
-    // Leerzeichen am Rand ignorieren
+    // Ignore spaces at the edges
     while (!text.empty() && text.front() == ' ') text.remove_prefix(1);
     while (!text.empty() && text.back() == ' ') text.remove_suffix(1);
     if (text.empty()) {
@@ -228,7 +228,7 @@ bool resolveAddress(std::string_view text, uint16_t defaultPort, NetAddress& out
         return false;
     }
 
-    // Host und Port trennen: "[v6]:port", "v6" (mehrere Doppelpunkte, ohne Port), "host:port", "host"
+    // Split host and port: "[v6]:port", "v6" (several colons, without port), "host:port", "host"
     std::string_view host = text, portText;
     if (text.front() == '[') {
         size_t close = text.find(']');
@@ -253,7 +253,8 @@ bool resolveAddress(std::string_view text, uint16_t defaultPort, NetAddress& out
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_DGRAM;
-    // Erst als Zahlenadresse, sonst per DNS – dann nur Adressfamilien, die dieser Rechner auch nach außen hat
+    // First as a numeric address, otherwise via DNS – then only address families this machine also has towards the
+    // outside
     addrinfo* result = nullptr;
     hints.ai_flags = AI_NUMERICHOST;
     if (getaddrinfo(hostName.c_str(), nullptr, &hints, &result) != 0 || !result) {
@@ -285,7 +286,7 @@ LocalAddresses localAddresses() {
 
 bool UdpSocket::open(uint16_t port, std::string& error) {
     close();
-    // Bevorzugt ein IPv6-Socket, der IPv4 mit erledigt; ohne IPv6 auf dem Rechner reines IPv4
+    // Prefer an IPv6 socket that handles IPv4 too; without IPv6 on the machine plain IPv4
     bool ipv6 = true;
     SOCKET s = ::socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
     if (s != INVALID_SOCKET) {
@@ -336,7 +337,7 @@ bool UdpSocket::open(uint16_t port, std::string& error) {
     u_long nonBlocking = 1;
     ioctlsocket(s, FIONBIO, &nonBlocking);
 
-    // Windows meldet ICMP "Port unerreichbar" sonst als Fehler beim nächsten recvfrom
+    // Otherwise Windows reports ICMP "port unreachable" as an error on the next recvfrom
     BOOL reportReset = FALSE;
     DWORD bytes = 0;
     WSAIoctl(s, SIO_UDP_CONNRESET, &reportReset, sizeof reportReset, nullptr, 0, &bytes, nullptr, nullptr);
@@ -348,7 +349,7 @@ bool UdpSocket::open(uint16_t port, std::string& error) {
     int bufferSize = 1 << 20;
     setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&bufferSize), sizeof bufferSize);
 
-    // Zieladresse empfangener IPv6-Pakete mitliefern lassen, damit Antworten von genau dieser Adresse kommen
+    // Have the destination address of received IPv6 packets delivered, so answers come from exactly this address
     pktInfo_ = false;
     recvMsg_ = nullptr;
     if (ipv6) {
@@ -383,9 +384,9 @@ void UdpSocket::send(const NetAddress& to, std::span<const uint8_t> data, const 
     if (socket_ == kInvalid) return;
     sockaddr_storage addr{};
     const AddressLength addrLen = toSockaddr(to, ipv6_, addr);
-    if (addrLen == 0) return; // IPv6-Ziel, aber dieser Rechner hat kein IPv6
+    if (addrLen == 0) return; // IPv6 destination, but this machine has no IPv6
 
-    // Mit fester Absenderadresse (nur IPv6; IPv4-Rechner haben praktisch nie mehrere Adressen)
+    // With a fixed sender address (IPv6 only; IPv4 machines practically never have several addresses)
     static constexpr std::array<uint8_t, 16> kUnknown{};
     if (local && pktInfo_ && !to.isIPv4() && !local->isIPv4() && local->ip != kUnknown) {
 #ifdef _WIN32
@@ -425,7 +426,7 @@ void UdpSocket::send(const NetAddress& to, std::span<const uint8_t> data, const 
         std::memcpy(CMSG_DATA(cmsg), &info, sizeof info);
         if (sendmsg((SOCKET)socket_, &msg, MSG_NOSIGNAL) >= 0) return;
 #endif
-        // Adresse inzwischen weg o. Ä.: dann eben mit der vom System gewählten
+        // Address gone in the meantime or similar: then just with the one the system chooses
     }
 
 #ifdef _WIN32
@@ -458,7 +459,7 @@ int UdpSocket::receive(NetAddress& from, std::span<uint8_t> buffer, NetAddress* 
                 SOCKET_ERROR) {
                 n = SOCKET_ERROR;
             } else {
-                if (msg.dwFlags & MSG_TRUNC) continue; // zu großes Paket überspringen
+                if (msg.dwFlags & MSG_TRUNC) continue; // skip a packet that is too large
                 n = (int)received;
                 for (WSACMSGHDR* c = WSA_CMSG_FIRSTHDR(&msg); c && local; c = WSA_CMSG_NXTHDR(&msg, c)) {
                     if (c->cmsg_level != IPPROTO_IPV6 || c->cmsg_type != IPV6_PKTINFO) continue;
@@ -474,8 +475,8 @@ int UdpSocket::receive(NetAddress& from, std::span<uint8_t> buffer, NetAddress* 
         }
         if (n == SOCKET_ERROR) {
             int code = WSAGetLastError();
-            if (code == WSAEMSGSIZE || code == WSAECONNRESET) continue; // zu großes/abgewiesenes Paket überspringen
-            return -1;                                                   // WSAEWOULDBLOCK: nichts da
+            if (code == WSAEMSGSIZE || code == WSAECONNRESET) continue; // skip a packet that is too large/rejected
+            return -1;                                                   // WSAEWOULDBLOCK: nothing there
         }
 #else
         iovec iov{buffer.data(), buffer.size()};
@@ -487,13 +488,13 @@ int UdpSocket::receive(NetAddress& from, std::span<uint8_t> buffer, NetAddress* 
         msg.msg_iovlen = 1;
         msg.msg_control = control;
         msg.msg_controllen = sizeof control;
-        // MSG_TRUNC: liefert die echte Länge, so lassen sich zu große Pakete erkennen und überspringen
+        // MSG_TRUNC: returns the real length, so packets that are too large can be detected and skipped
         ssize_t n = recvmsg((SOCKET)socket_, &msg, MSG_TRUNC);
         if (n < 0) {
-            if (errno == EINTR || errno == ECONNREFUSED) continue; // abgewiesenes Paket überspringen
-            return -1;                                              // EAGAIN: nichts da
+            if (errno == EINTR || errno == ECONNREFUSED) continue; // skip a rejected packet
+            return -1;                                              // EAGAIN: nothing there
         }
-        if ((size_t)n > buffer.size()) continue; // zu großes Paket überspringen
+        if ((size_t)n > buffer.size()) continue; // skip a packet that is too large
         for (cmsghdr* c = CMSG_FIRSTHDR(&msg); c && local; c = CMSG_NXTHDR(&msg, c)) {
             if (c->cmsg_level != IPPROTO_IPV6 || c->cmsg_type != IPV6_PKTINFO) continue;
             in6_pktinfo info;
@@ -512,5 +513,5 @@ void UdpSocket::waitReadable(int timeoutMs) const {
     FD_ZERO(&set);
     FD_SET((SOCKET)socket_, &set);
     timeval tv{.tv_sec = timeoutMs / 1000, .tv_usec = (timeoutMs % 1000) * 1000};
-    select((int)socket_ + 1, &set, nullptr, nullptr, &tv); // erster Parameter wird unter Windows ignoriert
+    select((int)socket_ + 1, &set, nullptr, nullptr, &tv); // first parameter is ignored on Windows
 }

@@ -6,17 +6,17 @@
 #include <functional>
 #include <vector>
 
-// Leistungsanzeige: mittelt Bildrate und Zeiten über ein festes Intervall, damit die Anzeige ruhig bleibt.
-// Dazu "1 % Low": die Bildrate der langsamsten 1 % der Frames der letzten kHistory Frames (Mittel ihrer Frame-Zeiten) –
-// zeigt Ruckler, die im Durchschnitt untergehen.
+// Performance display: averages frame rate and times over a fixed interval so the display stays calm.
+// Plus "1 % low": the frame rate of the slowest 1 % of the frames of the last kHistory frames (mean of their frame
+// times) – shows stutters that get lost in the average.
 class FpsCounter {
 public:
-    static constexpr int kHistory = 1000; // Frames (bei 120 FPS gut 8 s)
+    static constexpr int kHistory = 1000; // frames (a good 8 s at 120 FPS)
 
     explicit FpsCounter(float intervalSeconds = 0.5f) : interval_(intervalSeconds) {}
 
-    // seconds = ganze Frame-Zeit, cpuSeconds = davon CPU-Arbeit (ohne Warten auf GPU/Anzeige),
-    // gpuMs = GPU-Zeit (< 0: unbekannt)
+    // seconds = whole frame time, cpuSeconds = CPU work of it (without waiting for GPU/display), gpuMs = GPU time (< 0:
+    // unknown)
     void addFrame(float seconds, float cpuSeconds = 0, float gpuMs = -1) {
         history_[next_] = seconds;
         next_ = (next_ + 1) % kHistory;
@@ -42,10 +42,10 @@ public:
 
     int   fps() const { return fps_; }
     int   lowFps() const { return lowFps_; }       // 1 % Low
-    float frameMs() const { return frameMs_; }     // mittlere Frame-Zeit
+    float frameMs() const { return frameMs_; }     // mean frame time
     float cpuMs() const { return cpuMs_; }
-    float gpuMs() const { return gpuMs_; }         // < 0: nicht messbar
-    // Anteil der Frame-Zeit, in dem die GPU an unseren Frames arbeitet (0..100 %; nahe 100 = GPU begrenzt)
+    float gpuMs() const { return gpuMs_; }         // < 0: not measurable
+    // Share of the frame time in which the GPU works on our frames (0..100 %; close to 100 = GPU bound)
     int   gpuLoad() const { return gpuMs_ < 0 || frameMs_ <= 0 ? -1 : (int)std::lround(std::min(gpuMs_ / frameMs_, 1.0f) * 100.0f); }
 
 private:

@@ -1,8 +1,8 @@
-// Zugriff auf das Backend (server.mjs). Schreibende Anfragen immer als JSON – das Backend lehnt andere ab.
+// Access to the backend (server.mjs). Writing requests always as JSON – the backend rejects others.
 
 import { useEffect, useState } from 'react';
 
-const kMaxLogLines = 2000; // wie im Backend
+const kMaxLogLines = 2000; // as in the backend
 
 async function parse(res) {
     const data = await res.json().catch(() => ({}));
@@ -26,8 +26,8 @@ export async function postJson(path, body = {}) {
 
 export const sendCommand = (line) => postJson('/api/command', { line });
 
-// Live-Zustand und Konsole über Server-Sent Events. Nach einem Verbindungsabbruch verbindet sich der Browser
-// selbst neu und bekommt mit "init" wieder den vollständigen Stand.
+// Live state and console via server-sent events. After a lost connection the browser reconnects by itself
+// and gets the complete state again with "init".
 export function useServerEvents(onWorldsChanged) {
     const [state, setState] = useState(null);
     const [log, setLog] = useState([]);
@@ -54,7 +54,7 @@ export function useServerEvents(onWorldsChanged) {
     return { state, log, connected };
 }
 
-// Aktuelle Zeit, jede Sekunde neu (für Laufzeiten)
+// Current time, new every second (for running times)
 export function useNow() {
     const [now, setNow] = useState(Date.now());
     useEffect(() => {

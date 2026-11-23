@@ -1,11 +1,12 @@
-// best3dgame_server – dedizierter Server für best3dgame.
+// best3dgame_server – dedicated server for best3dgame.
 //
-// Aufruf: best3dgame_server[.exe] [--world NAME] [--port 8172] [--seed 1337] [--max-players 16] [--name "Mein Server"] [--ki]
+// Usage: best3dgame_server[.exe] [--world NAME] [--port 8172] [--seed 1337] [--max-players 16] [--name "My server"]
+// [--ai]
 //
-// Eine Welt ist ein Ordner mit Seed und Spielständen (Ausrüstung, Tasche, Position). Ohne Pfadangabe liegt
-// sie unter worlds/NAME neben dem Programm; gibt es sie noch nicht, wird sie mit --seed angelegt.
-// Im Spiel unter "Mit Server verbinden" die Adresse dieses Rechners eintragen (z. B. 192.168.0.10:8172).
-// Konsolenbefehle: status, save, kick <id|name>, quit
+// A world is a folder with seed and save states (equipment, bag, position). Without a path it lies under worlds/NAME
+// next to the program; if it does not exist yet, it is created with --seed.
+// In the game, enter the address of this machine under "Mit Server verbinden" (e.g. 192.168.0.10:8172).
+// Console commands: status, save, kick <id|name>, quit
 
 #ifdef _WIN32
 #include <windows.h>
@@ -34,7 +35,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr uint32_t kDefaultSeed = 1337; // wie im lokalen Spiel
+constexpr uint32_t kDefaultSeed = 1337; // as in the local game
 constexpr const char* kDefaultWorld = "standard";
 
 Server* g_server = nullptr;
@@ -43,13 +44,13 @@ Server* g_server = nullptr;
 BOOL WINAPI onConsoleCtrl(DWORD type) {
     if (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT || type == CTRL_CLOSE_EVENT) {
         if (g_server) g_server->requestStop();
-        if (type == CTRL_CLOSE_EVENT) Sleep(1500); // dem Server Zeit zum Speichern und Abmelden geben
+        if (type == CTRL_CLOSE_EVENT) Sleep(1500); // give the server time to save and sign off
         return TRUE;
     }
     return FALSE;
 }
 #else
-// Strg+C, kill, Terminal geschlossen: sauber speichern und beenden (requestStop setzt nur ein Flag)
+// Ctrl+C, kill, terminal closed: save cleanly and exit (requestStop only sets a flag)
 void onSignal(int) {
     if (g_server) g_server->requestStop();
 }
@@ -57,50 +58,50 @@ void onSignal(int) {
 
 fs::path worldsDir() { return executableDir() / "worlds"; }
 
-// Name -> worlds/Name neben dem Programm; Pfade (mit \ oder /) gelten so, wie sie dastehen
+// Name -> worlds/Name next to the program; paths (with \ or /) apply as they stand
 fs::path worldPath(const std::string& world) {
     if (world.find_first_of("\\/:") != std::string::npos) return pathFromUtf8(world);
     return worldsDir() / pathFromUtf8(world);
 }
 
 void printUsage() {
-    logInfo("Aufruf: best3dgame_server [--world NAME] [--port N] [--seed N] [--max-players N] [--name TEXT]");
-    logInfo("  --world        Welt laden oder anlegen: Name (unter {}) oder Pfad (Standard \"{}\")",
+    logInfo("Usage: best3dgame_server [--world NAME] [--port N] [--seed N] [--max-players N] [--name TEXT]");
+    logInfo("  --world        load or create a world: name (under {}) or path (default \"{}\")",
             pathToUtf8(worldsDir()), kDefaultWorld);
-    logInfo("  --seed         Seed für eine neue Welt (Standard {})", kDefaultSeed);
-    logInfo("  Einstellungen einer neuen Welt, Stufe 0..3 bzw. Minuten (Standard in Klammern):");
-    logInfo("  --mountains    Berge: Hügelland, Mittelgebirge, (Gebirge), Hochgebirge");
-    logInfo("  --valley-mountains  Berge im Tal: (keine), Hügel, einzelne Berge, viele Berge");
-    logInfo("  --lakes        Seen: (keine), wenige, einige, viele");
-    logInfo("  --rivers       Flüsse: (keine), Bäche, Bäche und Flüsse, dazu ein großer Strom");
-    logInfo("  --trees        Wald: licht, (normal), dicht, Urwald");
-    logInfo("  --weather      Wetter: (wechselhaft), meist sonnig, meist trüb, stürmisch");
-    logInfo("  --day MIN      Tageslänge in Minuten, 5..720 in 5er-Schritten (15)");
-    logInfo("  --night MIN    Nachtlänge in Minuten, ebenso (5)");
-    logInfo("  --mode         Spielmodus: (0 freies Spiel), 1 Verteidigung (docs/KONZEPT.md); dazu Stufen 0..3:");
-    logInfo("  --projekt      Projekt mit den Regeln der Partie (Editor, Bereich Logik); Standard: das Beispiel Verteidigung");
-    logInfo("  --rounds       Runden: 5, (10), 15, 20      --difficulty  leicht, (normal), schwer, sehr schwer");
-    logInfo("  --area         Gebiet: klein, (mittel), groß, riesig   --prepare  Vorbereitung 2, (3), 4, 5 min");
-    logInfo("  --port         UDP-Port (Standard {})", kDefaultPort);
-    logInfo("  --max-players  1..{} (Standard 16)", kMaxPlayers);
-    logInfo("  --name         Name des Servers");
-    logInfo("  --ki           KI im Chat: \"/ki ...\" startet Claude Code dieses Rechners (tools/mcp; Konsole: ki an|aus)");
-    logInfo("  --list-worlds  vorhandene Welten anzeigen");
+    logInfo("  --seed         seed for a new world (default {})", kDefaultSeed);
+    logInfo("  Settings of a new world, level 0..3 or minutes (default in parentheses):");
+    logInfo("  --mountains    mountains: hill country, low mountains, (mountains), high mountains");
+    logInfo("  --valley-mountains  mountains in the valley: (none), hills, single mountains, many mountains");
+    logInfo("  --lakes        lakes: (none), few, some, many");
+    logInfo("  --rivers       rivers: (none), brooks, brooks and rivers, plus a large stream");
+    logInfo("  --trees        forest: sparse, (normal), dense, primeval");
+    logInfo("  --weather      weather: (changeable), mostly sunny, mostly overcast, stormy");
+    logInfo("  --day MIN      day length in minutes, 5..720 in steps of 5 (15)");
+    logInfo("  --night MIN    night length in minutes, likewise (5)");
+    logInfo("  --mode         game mode: (0 free play), 1 defense (docs/CONCEPT.md); plus levels 0..3:");
+    logInfo("  --project      project with the rules of the match (editor, area logic); default: the example Verteidigung");
+    logInfo("  --rounds       rounds: 5, (10), 15, 20      --difficulty  easy, (normal), hard, very hard");
+    logInfo("  --area         area: small, (medium), large, huge   --prepare  preparation 2, (3), 4, 5 min");
+    logInfo("  --port         UDP port (default {})", kDefaultPort);
+    logInfo("  --max-players  1..{} (default 16)", kMaxPlayers);
+    logInfo("  --name         name of the server");
+    logInfo("  --ai           AI in the chat: \"/ki ...\" starts Claude Code on this machine (tools/mcp; console: ai on|off)");
+    logInfo("  --list-worlds  list the existing worlds");
 }
 
 void listWorlds() {
     std::vector<WorldInfo> worlds = WorldStore::list(worldsDir());
     if (worlds.empty()) {
-        logInfo("Keine Welten in {}.", pathToUtf8(worldsDir()));
+        logInfo("No worlds in {}.", pathToUtf8(worldsDir()));
         return;
     }
-    logInfo("Welten in {}:", pathToUtf8(worldsDir()));
+    logInfo("Worlds in {}:", pathToUtf8(worldsDir()));
     for (const WorldInfo& w : worlds)
-        logInfo("  {:<20} Seed {:<11} {} Spieler   angelegt {}   zuletzt gespielt {}   {}, {}, Wald {}, {}",
-                pathToUtf8(w.dir.filename()), w.seed, w.players, w.created, w.lastPlayed.empty() ? "nie" : w.lastPlayed,
-                mountainsName(w.settings.mountains), std::string("Seen ") + lakesName(w.settings.lakes),
+        logInfo("  {:<20} seed {:<11} {} players   created {}   last played {}   {}, {}, forest {}, {}",
+                pathToUtf8(w.dir.filename()), w.seed, w.players, w.created, w.lastPlayed.empty() ? "never" : w.lastPlayed,
+                mountainsName(w.settings.mountains), std::string("lakes ") + lakesName(w.settings.lakes),
                 treesName(w.settings.trees),
-                w.settings.defense() ? std::format("{}, Verteidigung {}, {}", weatherName(w.settings.weather),
+                w.settings.defense() ? std::format("{}, defense {}, {}", weatherName(w.settings.weather),
                                                    roundsName(w.settings.rounds), difficultyName(w.settings.difficulty))
                                      : std::string(weatherName(w.settings.weather)));
 }
@@ -112,7 +113,7 @@ int main() {
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
 #endif
-    setHeadless(true); // Fehler nur in der Konsole, keine MessageBox
+    setHeadless(true); // errors only in the console, no MessageBox
 
     ServerConfig config;
     std::string world = kDefaultWorld;
@@ -129,20 +130,20 @@ int main() {
     const std::vector<std::string> args = utf8Arguments();
     const int argc = (int)args.size();
     auto arg = [&](int i) { return i < argc ? args[i].c_str() : ""; };
-    std::string project; // --projekt NAME: neue Welten bekommen dieses Projekt (Spielmodus als Graph)
+    std::string project; // --project NAME: new worlds get this project (game mode as a graph)
     for (int i = 1; i < argc; ++i) {
         const char* a = args[i].c_str();
         if (strcmp(a, "--port") == 0) {
             int port = atoi(arg(++i));
             if (port <= 0 || port > 65535) {
-                logInfo("Ungültiger Port.");
+                logInfo("Invalid port.");
                 return 1;
             }
             config.port = (uint16_t)port;
         } else if (strcmp(a, "--world") == 0) {
             world = arg(++i);
             if (world.empty()) {
-                logInfo("--world braucht einen Namen oder Pfad.");
+                logInfo("--world needs a name or path.");
                 return 1;
             }
         } else if (strcmp(a, "--seed") == 0) {
@@ -151,7 +152,7 @@ int main() {
                    o != std::end(settingOptions)) {
             const int level = atoi(arg(++i));
             if (level < 0 || level >= WorldSettings::kLevels) {
-                logInfo("{} braucht eine Stufe 0..{}.", a, WorldSettings::kLevels - 1);
+                logInfo("{} needs a level 0..{}.", a, WorldSettings::kLevels - 1);
                 return 1;
             }
             *o->second = (uint8_t)level;
@@ -160,7 +161,7 @@ int main() {
             const int minutes = atoi(arg(++i));
             if (minutes < WorldSettings::kMinMinutes || minutes > WorldSettings::kMaxMinutes ||
                 minutes % WorldSettings::kMinuteStep != 0) {
-                logInfo("{} braucht Minuten von {} bis {} in {}er-Schritten.", a, WorldSettings::kMinMinutes,
+                logInfo("{} needs minutes from {} to {} in steps of {}.", a, WorldSettings::kMinMinutes,
                         WorldSettings::kMaxMinutes, WorldSettings::kMinuteStep);
                 return 1;
             }
@@ -168,10 +169,10 @@ int main() {
             settingsGiven = true;
         } else if (strcmp(a, "--max-players") == 0) {
             config.maxPlayers = atoi(arg(++i));
-        } else if (strcmp(a, "--projekt") == 0) {
+        } else if (strcmp(a, "--project") == 0) {
             project = arg(++i);
-        } else if (strcmp(a, "--ki") == 0) {
-            config.ki = true;
+        } else if (strcmp(a, "--ai") == 0) {
+            config.ai = true;
         } else if (strcmp(a, "--name") == 0) {
             config.name = arg(++i);
         } else if (strcmp(a, "--list-worlds") == 0) {
@@ -181,7 +182,7 @@ int main() {
             printUsage();
             return 0;
         } else {
-            logInfo("Unbekannte Option {}", a);
+            logInfo("Unknown option {}", a);
             printUsage();
             return 1;
         }
@@ -190,24 +191,24 @@ int main() {
     WorldStore store;
     std::string error;
     if (!store.open(worldPath(world), seed.value_or(kDefaultSeed), settings, error, project)) {
-        logInfo("FEHLER: {}", error);
+        logInfo("ERROR: {}", error);
         return 1;
     }
     if (store.isNew()) {
-        logInfo("Neue Welt \"{}\" angelegt (Seed {}).", world, store.seed());
+        logInfo("New world \"{}\" created (seed {}).", world, store.seed());
     } else {
-        logInfo("Welt \"{}\" geladen (Seed {}, angelegt {}, {} Spieler).", world, store.seed(), store.info().created,
+        logInfo("World \"{}\" loaded (seed {}, created {}, {} players).", world, store.seed(), store.info().created,
                 store.info().players);
         if (settingsGiven && !(settings == store.settings()))
-            logInfo("Hinweis: die Welteinstellungen gelten nur für neue Welten, \"{}\" behält ihre gespeicherten.", world);
+            logInfo("Note: the world settings only apply to new worlds, \"{}\" keeps its saved ones.", world);
         if (seed && *seed != store.seed())
-            logInfo("Hinweis: --seed {} wird ignoriert, die Welt hat bereits Seed {}. Für eine neue Welt einen "
-                    "anderen Namen mit --world angeben.",
+            logInfo("Note: --seed {} is ignored, the world already has seed {}. For a new world specify a "
+                    "different name with --world.",
                     *seed, store.seed());
     }
 
     NetSystem net;
-    logInfo("Erzeuge Gelände ...");
+    logInfo("Generating terrain ...");
     Server server(config, store);
     g_server = &server;
 #ifdef _WIN32
@@ -220,7 +221,7 @@ int main() {
     signal(SIGPIPE, SIG_IGN);
 #endif
 
-    // Konsoleneingaben in einem eigenen Thread lesen, die Hauptschleife darf nicht blockieren
+    // Read console input in its own thread, the main loop must not block
     std::thread([&server] {
         std::string line;
         while (std::getline(std::cin, line)) server.queueConsoleLine(line);
@@ -228,8 +229,8 @@ int main() {
 
     int result = server.run();
     g_server = nullptr;
-    // Direkt beenden: der Eingabe-Thread hängt noch in getline und hält eine Referenz auf den Server.
-    // Gespeichert ist bereits alles; server.lock freigeben, dann hart beenden.
+    // Exit directly: the input thread still hangs in getline and holds a reference to the server.
+    // Everything is already saved; release server.lock, then exit hard.
     store.close();
     exitImmediately(result);
 }

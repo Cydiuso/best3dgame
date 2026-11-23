@@ -4,7 +4,7 @@
 #include <windows.h>
 #endif
 #ifdef __ANDROID__
-#include <android/log.h> // Android hat keine Konsole: Ausgaben ins Systemprotokoll (adb logcat -s best3dgame)
+#include <android/log.h> // Android has no console: output goes to the system log (adb logcat -s best3dgame)
 #endif
 
 #include <cstdio>
@@ -28,15 +28,15 @@ void logMessage(std::string_view message) {
 }
 
 void fatalMessage(std::string_view message) {
-    const std::string text(message); // nullterminiert für die Betriebssystem-Aufrufe
+    const std::string text(message); // null-terminated for the operating system calls
 #ifdef __ANDROID__
-    __android_log_print(ANDROID_LOG_ERROR, "best3dgame", "FEHLER: %s", text.c_str());
+    __android_log_print(ANDROID_LOG_ERROR, "best3dgame", "ERROR: %s", text.c_str());
 #else
-    fprintf(stderr, "FEHLER: %s\n", text.c_str());
+    fprintf(stderr, "ERROR: %s\n", text.c_str());
 #endif
     if (!g_headless) {
 #ifdef _WIN32
-        MessageBoxA(nullptr, text.c_str(), "best3dgame - Fehler", MB_ICONERROR | MB_OK);
+        MessageBoxA(nullptr, text.c_str(), "best3dgame - Error", MB_ICONERROR | MB_OK);
 #else
         if (g_fatalDialog) g_fatalDialog(text.c_str());
 #endif

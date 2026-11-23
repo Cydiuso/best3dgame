@@ -4,10 +4,9 @@
 
 #include "renderer/vulkan/VkCheck.h"
 
-// Gemeinsames der Nachbearbeitung (PostProcess, AmbientOcclusion): Push-Constants und kleine Vulkan-Helfer für
-// Vollbild-Durchgänge in eigene Bilder.
-
-// Muss zu PostConstants in shaders/post.glsl passen (vier vec4); Bedeutung je Shader steht dort im Kopfkommentar
+// Shared parts of the post-processing (PostProcess, AmbientOcclusion): push constants and small Vulkan helpers for
+// fullscreen passes into own images.
+// Must match PostConstants in shaders/post.glsl (four vec4); the meaning per shader is in the header comment there
 struct PostConstants {
     float a[4] = {};
     float b[4] = {};
@@ -41,7 +40,7 @@ inline void transition(VkCommandBuffer cmd, VkImage image, VkImageLayout from, V
     vkCmdPipelineBarrier2(cmd, &dep);
 }
 
-// Gelesenes Bild (Shader) wieder zum Zeichenziel machen bzw. nach dem Zeichnen lesbar
+// Make a read image (shader) a drawing target again, or readable after drawing
 inline void readToTarget(VkCommandBuffer cmd, VkImage image) {
     transition(cmd, image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
@@ -69,7 +68,7 @@ inline VkSampler makeSampler(VkDevice device, VkFilter filter) {
     return sampler;
 }
 
-// Set-Layout mit count Bildern (Binding 0..count-1, Fragment-Shader)
+// Set layout with count images (binding 0..count-1, fragment shader)
 inline VkDescriptorSetLayout makeImageSetLayout(VkDevice device, uint32_t count) {
     VkDescriptorSetLayoutBinding bindings[8];
     for (uint32_t i = 0; i < count; ++i)
@@ -87,7 +86,7 @@ inline VkDescriptorSetLayout makeImageSetLayout(VkDevice device, uint32_t count)
     return layout;
 }
 
-// Ein Bild ins Set schreiben (lesbar im Layout SHADER_READ_ONLY_OPTIMAL; die Tiefe der Szenenkopie liegt in
+// Write an image into the set (readable in the layout SHADER_READ_ONLY_OPTIMAL; the depth of the scene copy lies in
 // SceneCopy::kDepthLayout)
 inline void writeImage(VkDevice device, VkDescriptorSet set, uint32_t binding, VkSampler sampler, VkImageView view,
                        VkImageLayout layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
@@ -103,8 +102,8 @@ inline void writeImage(VkDevice device, VkDescriptorSet set, uint32_t binding, V
     vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
 }
 
-// Vollbild-Dreieck in ein Bild zeichnen (außerhalb eines Renderdurchgangs). Das Bild muss Zeichenziel sein;
-// load = LOAD behält den Inhalt (zum Addieren), sonst wird jedes Pixel neu geschrieben
+// Draw a fullscreen triangle into an image (outside a render pass). The image must be a drawing target; load = LOAD
+// keeps the content (for adding), otherwise every pixel is written anew
 inline void drawInto(VkCommandBuffer cmd, VkImageView view, VkExtent2D extent, VkAttachmentLoadOp load,
                      VkPipeline pipeline, VkPipelineLayout layout, VkDescriptorSet set, const PostConstants& constants) {
     const VkRenderingAttachmentInfo color{
@@ -128,7 +127,7 @@ inline void drawInto(VkCommandBuffer cmd, VkImageView view, VkExtent2D extent, V
     vkCmdSetScissor(cmd, 0, 1, &scissor);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
-    // Stufen wie in createPipelineLayout (Vertex und Fragment)
+    // stages as in createPipelineLayout (vertex and fragment)
     vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof constants,
                        &constants);
     vkCmdDraw(cmd, 3, 1, 0, 0);

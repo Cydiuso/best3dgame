@@ -20,7 +20,7 @@ VkDeviceAddress bufferAddress(VkDevice device, const GpuBuffer& b) {
     return vkGetBufferDeviceAddress(device, &info);
 }
 
-// stride: Abstand der Vertices in Byte (die Lage steht jeweils vorn: Vertex bzw. ModelVertex)
+// stride: distance of the vertices in bytes (the position always comes first: Vertex or ModelVertex)
 VkAccelerationStructureGeometryKHR triangles(VkDeviceAddress vertices, uint32_t vertexCount, VkDeviceAddress indices,
                                              bool opaque, VkDeviceSize stride = sizeof(Vertex)) {
     return {
@@ -35,12 +35,12 @@ VkAccelerationStructureGeometryKHR triangles(VkDeviceAddress vertices, uint32_t 
                          .indexType = VK_INDEX_TYPE_UINT32,
                          .indexData = {.deviceAddress = indices},
                      }},
-        // Laub ist nicht undurchsichtig: der Shader entscheidet je Treffer (Blatt oder Lücke)
+        // Leaves are not opaque: the shader decides per hit (leaf or gap)
         .flags = (VkGeometryFlagsKHR)(opaque ? VK_GEOMETRY_OPAQUE_BIT_KHR : VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR),
     };
 }
 
-// Abhängigkeit: Bau der Beschleunigungsstruktur -> Lesen (im nächsten Bau oder im Fragment-Shader)
+// Dependency: building the acceleration structure -> reading (in the next build or in the fragment shader)
 void accelBarrier(VkCommandBuffer cmd, VkPipelineStageFlags2 dstStage) {
     const VkMemoryBarrier2 barrier{
         .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
@@ -53,7 +53,7 @@ void accelBarrier(VkCommandBuffer cmd, VkPipelineStageFlags2 dstStage) {
     vkCmdPipelineBarrier2(cmd, &dep);
 }
 
-// Für die CPU sichtbarer Buffer, der bei Bedarf (verdoppelnd) wächst
+// Buffer visible to the CPU that grows (doubling) when needed
 void ensureHostBuffer(const VulkanContext& ctx, GpuBuffer& b, void*& mapped, VkDeviceSize size, VkBufferUsageFlags usage) {
     if (b.size >= size) return;
     VkDevice device = ctx.device();
@@ -87,7 +87,7 @@ void ShadowScene::init(const VulkanContext& ctx) {
     cmdBuild_ = (PFN_vkCmdBuildAccelerationStructuresKHR)vkGetDeviceProcAddr(device, "vkCmdBuildAccelerationStructuresKHR");
     asAddress_ = (PFN_vkGetAccelerationStructureDeviceAddressKHR)vkGetDeviceProcAddr(device, "vkGetAccelerationStructureDeviceAddressKHR");
     if (!createAs_ || !destroyAs_ || !buildSizes_ || !cmdBuild_ || !asAddress_)
-        fatal("Raytracing-Funktionen konnten nicht geladen werden.");
+        fatal("Could not load the ray-tracing functions.");
 
     VkPhysicalDeviceAccelerationStructurePropertiesKHR asProps{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR};
@@ -260,7 +260,7 @@ void ShadowScene::setTrees(const VulkanContext& ctx, const TreeData& trees) {
     for (Slot& s : slots_) s.descriptorsDirty = true;
     if (trees.mesh.indices.empty()) return;
 
-    // Auch als Storage-Buffer: der Schattenstrahl liest an Laubtreffern die Kartenkoordinaten
+    // Also as a storage buffer: at leaf hits the shadow ray reads the card coordinates
     treeVertices_ = createDeviceLocalBuffer(ctx, kBuildInput | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                                             std::as_bytes(std::span(trees.mesh.vertices)));
     treeIndices_ = createDeviceLocalBuffer(ctx, kBuildInput | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
@@ -289,7 +289,7 @@ void ShadowScene::setTrees(const VulkanContext& ctx, const TreeData& trees) {
         stumpBlas_.push_back(stump.indexCount ? buildStaticBlas(ctx, {triangles(vertices, vertexCount, indices + stump.firstIndex * 4ull, true)},
                                                                 {stump.indexCount / 3})
                                               : AccelStruct{});
-        // Gefällt, Krone zerfallen: nur der Stamm (frei liegend wie die Physik ihn hat)
+        // Felled, crown broken apart: only the trunk (lying free where the physics has it)
         const TreeMeshRange& trunk = m.trunk[0];
         trunkBlas_.push_back(trunk.indexCount ? buildStaticBlas(ctx, {triangles(vertices, vertexCount, indices + trunk.firstIndex * 4ull, true)},
                                                                 {trunk.indexCount / 3})
@@ -323,7 +323,8 @@ void ShadowScene::setModels(const VulkanContext& ctx, std::span<const ModelData>
         const ModelData& data = models[i];
         if (data.empty()) continue;
         ModelBlas& m = models_[first + i];
-        // Die Vertices samt Farbe usw. hochladen: die BLAS liest nur die Lage vorn (Abstand = sizeof(ModelVertex))
+        // Upload the vertices including color etc.: the BLAS only reads the position at the front (stride =
+        // sizeof(ModelVertex))
         m.vertices = createDeviceLocalBuffer(ctx, kBuildInput, std::as_bytes(std::span(data.vertices)));
         m.indices = createDeviceLocalBuffer(ctx, kBuildInput, std::as_bytes(std::span(data.indices)));
         m.blas = buildStaticBlas(ctx,
@@ -358,7 +359,7 @@ void ShadowScene::buildDynamicBlas(const VulkanContext& ctx, VkCommandBuffer cmd
     VkAccelerationStructureBuildSizesInfoKHR sizes{.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
     buildSizes_(device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, &count, &sizes);
 
-    if (s.dynamicBlas.capacity < sizes.accelerationStructureSize) { // wächst verdoppelnd (Slot ist frei)
+    if (s.dynamicBlas.capacity < sizes.accelerationStructureSize) { // grows doubling (the slot is free)
         destroyAccelStruct(device, s.dynamicBlas);
         VkDeviceSize capacity = 256 * 1024;
         while (capacity < sizes.accelerationStructureSize) capacity *= 2;
@@ -378,10 +379,10 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
                             const TreeMotionTable& motions, std::span<const ModelInstance> models) {
     VkDevice device = ctx.device();
 
-    // Instanzen: Gelände, Bäume (fallende zusätzlich mit Stumpf), Figuren, aufgestellte Modelle. Die TLAS wird nur
-    // neu angelegt, wenn sie zu klein wird – Platz für Modelle in 16er-Schritten, damit nicht jedes neue Bett das tut
+    // Instances: terrain, trees (falling ones additionally with the stump), figures, placed models. The TLAS is only
+    // recreated when it becomes too small – room for models in steps of 16, so not every new bed does that
     const uint32_t modelRoom = ((uint32_t)models.size() + 15) / 16 * 16;
-    const uint32_t capacity = 2 * (uint32_t)trees_.size() + 2 + modelRoom; // je Baum höchstens zwei (Stumpf und Rest)
+    const uint32_t capacity = 2 * (uint32_t)trees_.size() + 2 + modelRoom; // at most two per tree (stump and rest)
     ensureHostBuffer(ctx, s.instances, s.instancesMapped, capacity * sizeof(VkAccelerationStructureInstanceKHR),
                      kBuildInput);
     auto* out = static_cast<VkAccelerationStructureInstanceKHR*>(s.instancesMapped);
@@ -403,7 +404,7 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
         const TreePlacement t = placedTree(trees_[i], motion);
         const float dx = t.x - camera.x, dz = t.z - camera.z;
         if (dx * dx + dz * dz > kTreeRange * kTreeRange) continue;
-        // wie tree.vert: erst skalieren, dann um die Hochachse drehen, dann verschieben
+        // like tree.vert: first scale, then rotate about the vertical axis, then translate
         auto placement = [&](float scale) {
             const float c = std::cos(t.rotation) * scale, sn = std::sin(t.rotation) * scale;
             return VkTransformMatrixKHR{{{c, 0, -sn, t.x}, {0, scale, 0, t.y}, {sn, 0, c, t.z}}};
@@ -417,7 +418,7 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
 
         const float scale = t.scale * motion->grow;
         const float pivot = cutHeights_[t.model] * scale;
-        // Um die Mitte der Schnittfläche drehen und verschieben (wie tree.vert): R * (p - pivot) + pivot + shift
+        // Rotate about the center of the cut face and translate (like tree.vert): R * (p - pivot) + pivot + shift
         auto turned = [&](const Quat& q, const Vec3& shift) {
             const VkTransformMatrixKHR m = placement(scale);
             const Vec3 ex = rotate(q, {1, 0, 0}), ey = rotate(q, {0, 1, 0}), ez = rotate(q, {0, 0, 1});
@@ -436,7 +437,7 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
             const Vec3 dir{std::sin(motion->tiltYaw), 0, -std::cos(motion->tiltYaw)};
             crown = quatFromAxisAngle(Vec3{dir.z, 0, -dir.x}, motion->tilt);
         }
-        if (motion->crownGone && trunkBlas_[t.model].handle) { // Krone zerfallen: nur der Stamm
+        if (motion->crownGone && trunkBlas_[t.model].handle) { // crown broken apart: only the trunk
             const Vec3 base{t.x, t.y + pivot, t.z};
             if (motion->freeTrunk) add(turned(motion->trunkTurn, motion->trunkBase - base), 0, trunkBlas_[t.model].address);
             else add(turned(crown, {}), 0, trunkBlas_[t.model].address);
@@ -450,7 +451,7 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
         if (id >= models_.size() || !models_[id].blas.handle) continue;
         const float dx = inst.position.x - camera.x, dz = inst.position.z - camera.z;
         if (dx * dx + dz * dz > kTreeRange * kTreeRange) continue;
-        // wie model.vert: um die Hochachse drehen (x' = c x - s z, z' = s x + c z), dann verschieben
+        // like model.vert: rotate about the vertical axis (x' = c x - s z, z' = s x + c z), then translate
         const float k = inst.scale, c = std::cos(inst.yaw) * k, sn = std::sin(inst.yaw) * k;
         add(VkTransformMatrixKHR{{{c, 0, -sn, inst.position.x}, {0, k, 0, inst.position.y}, {sn, 0, c, inst.position.z}}},
             0, models_[id].blas.address);
@@ -473,7 +474,7 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
         .pGeometries = &geometry,
     };
 
-    // Die TLAS wird für die größtmögliche Zahl Instanzen angelegt und nur bei Bedarf neu erzeugt
+    // The TLAS is created for the largest possible number of instances and only recreated when needed
     if (!s.tlas.handle || s.tlasInstances < capacity) {
         VkAccelerationStructureBuildSizesInfoKHR sizes{.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
         buildSizes_(device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, &capacity, &sizes);

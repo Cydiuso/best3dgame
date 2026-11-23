@@ -11,13 +11,13 @@
 #include "math/Math.h"
 #include "renderer/MeshData.h"
 
-// Teich: Mulde im Gelände, Ufer leicht unregelmäßig
+// Pond: hollow in the terrain, shore slightly irregular
 struct Pond {
     float centerX = 0, centerZ = 0;
-    float radius = 0;     // mittlerer Radius der Mulde
-    float waterLevel = 0; // Höhe der Wasseroberfläche
+    float radius = 0;     // mean radius of the hollow
+    float waterLevel = 0; // height of the water surface
 
-    // Radius in Richtung angle (Bogenmaß), sorgt für eine natürliche Uferform
+    // Radius in direction angle (radians), gives a natural shore shape
     float radiusAt(float angle) const;
     float maxRadius() const { return radius * 1.22f; }
     float distanceTo(float x, float z) const;
@@ -25,19 +25,20 @@ struct Pond {
 
 struct TerrainData;
 
-// Hügelige Graslandschaft mit Teich in einem Tal, ringsum Berge (Heightmap). Die Höhe ist eine Funktion, damit Spieler,
-// Server und Darstellung dieselbe nutzen.
+// Hilly grassland with a pond in a valley, mountains all around (Heightmap). The height is a function, so players,
+// server and display use the same.
 class Terrain {
 public:
-    static constexpr float kHalfSize = Heightmap::kHalfExtent; // Gelände reicht von -8192 bis +8192 m
-    // Feines Gitter um das Tal (Darstellung aus der Nähe, Abdunklung unter Bäumen, Schattenszene): bis ±1280 m,
-    // alle 2,5 m ein Punkt. Weiter draußen genügt das grobe Gitter der Heightmap.
+    static constexpr float kHalfSize = Heightmap::kHalfExtent; // terrain reaches from -8192 to +8192 m
+    // Fine grid around the valley (display from close by, darkening under trees, shadow scene): up to ±1280 m, one
+    // point every 2.5 m. Farther out the coarse grid of the heightmap is enough.
     static constexpr float kDetailHalfSize = 1280.0f;
     static constexpr float kDetailSpacing = 2.5f;
 
     explicit Terrain(uint32_t seed, const WorldSettings& settings = {});
-    // Eigene Karte (Szene, Editor): Höhen aus grid statt aus dem Seed – ohne Berge ringsum, Teich, Seen und Flüsse.
-    // grid bleibt geteilt: formt der Editor es um, gilt die neue Höhe sofort (danach neu hochladen)
+    // Custom map (scene, editor): heights from grid instead of from the seed – without mountains around, pond, lakes
+    // and rivers.
+    // grid stays shared: if the editor reshapes it, the new height applies immediately (upload again afterwards)
     Terrain(uint32_t seed, std::shared_ptr<const HeightGrid> grid);
     bool custom() const { return custom_ != nullptr; }
 
@@ -45,34 +46,34 @@ public:
     Vec3  normalAt(float x, float z, float eps = 0.5f) const;
 
     const Pond& pond() const { return pond_; }
-    const WaterSystem& water() const { return water_; } // Seen und Flüsse (ohne den Teich)
-    // Wasserspiegel an (x, z), wenn dort ein Gewässer ist (Teich, See, Fluss; das Wasser steht, wo das Gelände tiefer
-    // liegt), sonst WaterSystem::kNoWater
+    const WaterSystem& water() const { return water_; } // lakes and rivers (without the pond)
+    // Water level at (x, z) if there is a body of water there (pond, lake, river; the water stands where the terrain
+    // lies lower), otherwise WaterSystem::kNoWater
     float waterLevelAt(float x, float z) const;
     bool  isUnderWater(float x, float z) const { return heightAt(x, z) < waterLevelAt(x, z); }
-    // Abstand zum nächsten Ufer (m, im Wasser negativ; weit weg von allem ein großer Wert)
+    // Distance to the nearest shore (m, negative in the water; a large value far away from everything)
     float shoreDistance(float x, float z) const;
 
-    // Höhen und Bodeninfos für den Gelände-Renderer; occlusion muss auf dem feinen Gitter liegen
+    // Heights and ground info for the terrain renderer; occlusion must lie on the fine grid
     // (kDetailHalfSize/kDetailSpacing)
     TerrainData buildRenderData(const OcclusionMap& occlusion) const;
-    // Grobes Mesh des Tals für die Raytracing-Schattenszene (Hügel werfen Schatten)
+    // Coarse mesh of the valley for the ray-tracing shadow scene (hills cast shadows)
     MeshData buildShadowMesh() const;
-    // Wasser aller Gewässer in einem Mesh (Teich, Seen, Flüsse); surfaces bekommt je Gewässer Kugel und Spiegel,
-    // der Teich zuerst
+    // Water of all bodies of water in one mesh (pond, lakes, rivers); surfaces gets sphere and water level per body of
+    // water, the pond first
     MeshData buildWaterMesh(std::vector<WaterSurface>& surfaces) const;
-    // Vorhänge der Wasserfälle (WaterSystem::waterfalls): je Fall zwei leicht versetzte Schichten entlang der
-    // Wurfparabel von der Kante bis knapp unter den Spiegel des Topfs. Farbe: r = gefallene Strecke (m), g = quer zur
-    // Mitte (-1..1), b = Fallhöhe (m; zweite Schicht negativ) – waterfall.vert/.frag
+    // Curtains of the waterfalls (WaterSystem::waterfalls): per fall two slightly offset layers along the throw
+    // parabola from the edge to just below the water level of the pool. Color: r = fallen distance (m), g = across from
+    // the center (-1..1), b = fall height (m; second layer negative) – waterfall.vert/.frag
     MeshData buildWaterfallMesh() const;
 
 private:
-    float baseHeight(float x, float z) const; // Hügel ohne Teich und Berge
+    float baseHeight(float x, float z) const; // hills without pond and mountains
 
     uint32_t  seed_;
-    std::shared_ptr<const HeightGrid> custom_; // eigene Karte, sonst leer
+    std::shared_ptr<const HeightGrid> custom_; // custom map, otherwise empty
     Heightmap   heightmap_;
     Pond        pond_;
     WaterSystem water_;
-    float     pondGround_ = 0; // Geländehöhe rund um den Teich (eingeebnet)
+    float     pondGround_ = 0; // terrain height around the pond (leveled)
 };

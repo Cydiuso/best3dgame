@@ -25,7 +25,7 @@ std::vector<std::string> utf8Arguments() {
 #include <fstream>
 #include <iterator>
 
-// Linux: Argumente sind bereits UTF-8; /proc/self/cmdline enthält sie durch Nullbytes getrennt
+// Linux: arguments are already UTF-8; /proc/self/cmdline holds them separated by null bytes
 std::vector<std::string> utf8Arguments() {
     std::vector<std::string> args;
     std::ifstream in("/proc/self/cmdline", std::ios::binary);

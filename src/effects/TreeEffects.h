@@ -13,78 +13,78 @@
 class Forest;
 class World;
 
-// Wie das Fällen aussieht (nur auf dem Client): ein Treffer lässt den Baum kurz wackeln und Späne fliegen,
-// ein gefällter Baum kippt um die Schnittfläche (Fallkurve aus Forest.h, also genau dort, wo auch seine Kollision
-// ist), bleibt kLogSeconds liegen und verschwindet dann – zurück bleibt der Stumpf. Wächst ein Baum nach, wächst er
-// sichtbar aus dem Boden.
-// Was gefällt ist, bestimmt Forest; sync() gleicht die Darstellung daran an.
+// What felling looks like (client only): a hit makes the tree wobble briefly and chips fly, a felled tree tips over
+// around the cut face (fall curve from Forest.h, i.e. exactly where its collision is), lies for kLogSeconds and then
+// disappears – the stump remains. If a tree grows back, it visibly grows out of the ground.
+// What is felled is decided by Forest; sync() aligns the display with it.
 class TreeEffects {
 public:
-    // Für den Ton: Baum beginnt zu fallen (knarzt) bzw. schlägt auf
+    // For sound: tree starts to fall (creaks) or hits the ground
     struct SoundEvent {
         enum class Kind : uint8_t { Creak, Crash } kind;
-        Vec3  position; // Stammfuß bzw. Stelle, an der die Krone aufschlägt (m)
-        float height;   // Baumhöhe (m)
+        Vec3  position; // trunk foot or spot where the crown hits (m)
+        float height;   // tree height (m)
     };
 
-    // Nach dem Laden einer Welt; heights = Höhe jedes Baums in m (gleiche Reihenfolge wie World::trees)
+    // After loading a world; heights = height of every tree in m (same order as World::trees)
     void reset(const World& world, std::vector<float> heights);
-    // Neue Sitzung: alle Bäume stehen, keine Animationen
+    // New session: all trees stand, no animations
     void clear();
 
-    // Axthieb trifft (fromYaw = Blickrichtung des Spielers)
+    // Axe blow hits (fromYaw = view direction of the player)
     void hit(int tree, float fromYaw);
-    // Baum fällt in Richtung fallYaw und schlägt bei landing auf (Forest::fallOf). elapsed = Sekunden seit dem
-    // Fällen; negativ: erst so viel später (damit er erst fällt, wenn die eigene Axt trifft)
+    // Tree falls in direction fallYaw and hits the ground at landing (Forest::fallOf). elapsed = seconds since felling;
+    // negative: only that much later (so it only falls when the own axe hits)
     void fell(int tree, float fallYaw, float landing, float elapsed);
-    // Axthieb auf den liegenden Stamm an der Stelle at (Späne zum Spieler hin, Blickrichtung fromYaw)
+    // Axe blow on the lying trunk at spot at (chips towards the player, view direction fromYaw)
     void hitLog(const Vec3& at, float fromYaw);
-    // Liegender Stamm wurde zerhackt: er verschwindet sofort, Holzscheite fliegen heraus und bleiben kurz liegen
+    // Lying trunk was chopped up: it disappears immediately, firewood billets fly out and stay briefly
     void clearLog(int tree, const Forest& forest);
-    // Darstellung an den Zustand anpassen: gefällte ohne Animation (z. B. nach dem Beitritt) sofort als Stumpf,
-    // nachgewachsene wachsen
+    // Align the display with the state: felled ones without animation (e.g. after joining) immediately as a stump,
+    // regrown ones grow
     void sync(const Forest& forest);
 
     void update(float dt);
 
-    // Bäume, die gerade anders aussehen (für FrameData::treeMotions)
+    // Trees that currently look different (for FrameData::treeMotions)
     const std::vector<TreeMotion>& motions() const { return motions_; }
-    // Nach update: wo der Stamm frei liegt (Physik bzw. Server), ihn dort zeichnen – Äste und Laub bleiben gekippt
+    // After update: where the trunk lies free (physics or server), draw it there – branches and leaves stay tipped
     void attachTrunks(const Forest& forest);
-    // Holzspäne als kleine Klötzchen
+    // Wood chips as small blocks
     void appendChips(MeshData& mesh) const;
-    // Liegende Holzscheite (Forest: welche noch da sind) bis 60 m um around; hidden: schon aufgehoben (Vorhersage)
+    // Lying firewood billets (Forest: which are still there) within 60 m around around; hidden: already picked up
+    // (prediction)
     void appendBillets(MeshData& mesh, const Forest& forest, double now, const Vec3& around,
                        const std::function<bool(int, int)>& hidden) const;
-    // Gerade fallende Bäume (für Tests)
+    // Trees currently falling (for tests)
     int fallingCount() const;
-    // Seit dem letzten Aufruf entstandene Ton-Ereignisse (leert die Liste)
+    // Sound events created since the last call (clears the list)
     std::vector<SoundEvent> takeSoundEvents() { return std::exchange(soundEvents_, {}); }
 
 private:
     enum class Phase : uint8_t { Standing, Shaking, Waiting, Falling, Lying, Felled, Growing };
     struct Anim {
         Phase phase = Phase::Standing;
-        float tilt = 0, speed = 0; // Neigung und Winkelgeschwindigkeit
-        float yaw = 0;             // Richtung
-        float target = 0;          // Neigung, bei der er den Boden berührt
+        float tilt = 0, speed = 0; // tilt and angular velocity
+        float yaw = 0;             // direction
+        float target = 0;          // tilt at which it touches the ground
         float timer = 0;
         int   bounces = 0;
-        bool  crownGone = false;   // beim Aufschlag zerfallen (nur noch der Stamm)
-        bool  audible = false; // Fall wurde von Anfang an miterlebt (nicht erst beim Beitritt) -> Aufprall hören
+        bool  crownGone = false;   // broke apart at impact (only the trunk left)
+        bool  audible = false; // fall was witnessed from the start (not only on joining) -> hear the impact
     };
     struct Chip {
         Vec3  pos, vel, axis;
         float angle, spin, life;
         Vec3  color;
         bool  resting;
-        Vec3  half{0.0175f, 0.006f, 0.011f}; // halbe Kantenlängen (m): Span 3,5 x 1,2 x 2,2 cm, Scheit größer
-        Vec3  endColor{-1, 0, 0};            // Stirnseiten (x), < 0: wie color (Scheite: helles Holz, Rinde außen)
-        float until = -1;                    // > 0: nach so vielen s nicht mehr zeichnen (fliegender Scheit landet)
+        Vec3  half{0.0175f, 0.006f, 0.011f}; // half edge lengths (m): chip 3.5 x 1.2 x 2.2 cm, billet larger
+        Vec3  endColor{-1, 0, 0};            // end faces (x), < 0: like color (billets: light wood, bark outside)
+        float until = -1;                    // > 0: stop drawing after this many s (flying billet lands)
         float age = 0;
     };
     void spawnChips(const Vec3& at, const Vec3& toward, int count);
-    void breakCrown(int tree); // Laub und Rinde stieben auf, wo die Krone aufschlägt
+    void breakCrown(int tree); // leaves and bark burst up where the crown hits
 
     void  rebuildMotions();
     void  emitSound(SoundEvent::Kind kind, int tree);
@@ -92,7 +92,7 @@ private:
     const World*       world_ = nullptr;
     std::vector<float> heights_;
     std::vector<Anim>  anims_;
-    std::vector<int>   active_; // Bäume mit Phase != Standing
+    std::vector<int>   active_; // trees with phase != Standing
     std::vector<TreeMotion> motions_;
     std::vector<Chip>  chips_;
     std::vector<SoundEvent> soundEvents_;

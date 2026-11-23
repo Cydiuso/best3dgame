@@ -11,9 +11,9 @@ int64_t keyOf(int cx, int cz) { return ((int64_t)cx << 32) | (uint32_t)cz; }
 int     keyX(int64_t key) { return (int)(key >> 32); }
 int     keyZ(int64_t key) { return (int)(uint32_t)key; }
 
-constexpr float kShowRadius = kGrassDrawDistance + 6.0f; // m: Stücke, deren Mitte so nah ist, werden gezeigt
-constexpr float kLoadRadius = kShowRadius + 16.0f;       // m: so weit wird vorab erzeugt
-constexpr float kForgetRadius = kLoadRadius + 40.0f;     // m: weiter weg wird vergessen
+constexpr float kShowRadius = kGrassDrawDistance + 6.0f; // m: chunks whose center is this close are shown
+constexpr float kLoadRadius = kShowRadius + 16.0f;       // m: generated this far in advance
+constexpr float kForgetRadius = kLoadRadius + 40.0f;     // m: forgotten farther away
 } // namespace
 
 void GrassField::reset(const World& world, uint32_t seed) {
@@ -31,7 +31,7 @@ bool GrassField::update(const Vec3& camera) {
         return std::hypot(((float)cx + 0.5f) * c - camera.x, ((float)cz + 0.5f) * c - camera.z);
     };
 
-    // Fehlende Stücke im Ladekreis, die nächsten zuerst; nur ein paar pro Frame
+    // Missing chunks in the loading circle, the nearest first; only a few per frame
     const int x0 = (int)std::floor((camera.x - kLoadRadius) / c), x1 = (int)std::floor((camera.x + kLoadRadius) / c);
     const int z0 = (int)std::floor((camera.z - kLoadRadius) / c), z1 = (int)std::floor((camera.z + kLoadRadius) / c);
     std::vector<std::pair<float, int64_t>> missing;
@@ -44,7 +44,7 @@ bool GrassField::update(const Vec3& camera) {
             else if (d <= kShowRadius) wanted.push_back(keyOf(cx, cz));
         }
     std::ranges::sort(missing);
-    // Was schon deutlich im Bild liegt, sofort (nach dem Laden, nach einem Sprung); den Rand nach und nach
+    // What already lies clearly in the picture right away (after loading, after a jump); the edge bit by bit
     for (size_t i = 0; i < missing.size() && (i < (size_t)kChunksPerFrame || missing[i].first < kShowRadius - 15.0f); ++i) {
         const int64_t key = missing[i].second;
         std::vector<GrassInstance>& instances = cache_[key];
@@ -52,7 +52,7 @@ bool GrassField::update(const Vec3& camera) {
         if (missing[i].first <= kShowRadius) wanted.push_back(key);
     }
 
-    // Weit entfernte Stücke vergessen
+    // Forget far-away chunks
     std::erase_if(cache_, [&](const auto& entry) { return centerDistance(keyX(entry.first), keyZ(entry.first)) > kForgetRadius; });
 
     std::ranges::sort(wanted);

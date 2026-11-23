@@ -13,14 +13,14 @@
 
 namespace {
 
-// Fehler beim Lesen: wird nur innerhalb dieser Datei geworfen und in loadGltf zur Fehlermeldung (kein Absturz bei
-// kaputten Dateien – das Spiel nimmt dann das eingebaute Ersatzmodell)
+// Error while reading: only thrown inside this file and turned into the error message in loadGltf (no crash on broken
+// files – the game then takes the built-in fallback model)
 struct GltfError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
 // ---------------------------------------------------------------------------
-// JSON (nur so viel, wie glTF braucht: Objekte, Listen, Zahlen, Text, true/false/null)
+// JSON (only as much as glTF needs: objects, lists, numbers, text, true/false/null)
 // ---------------------------------------------------------------------------
 struct Json {
     enum class Type { Null, Bool, Number, String, Array, Object };
@@ -29,9 +29,9 @@ struct Json {
     double                                   number = 0;
     std::string                              text;
     std::vector<Json>                        items;   // Array
-    std::vector<std::pair<std::string, Json>> members; // Object (Reihenfolge wie in der Datei)
+    std::vector<std::pair<std::string, Json>> members; // object (order as in the file)
 
-    // Fehlende Schlüssel und Indizes liefern null – so lassen sich optionale Felder ohne Prüfung lesen
+    // Missing keys and indices return null – so optional fields can be read without checks
     const Json& operator[](std::string_view key) const {
         for (const auto& [k, v] : members)
             if (k == key) return v;
@@ -57,13 +57,13 @@ public:
     Json parseDocument() {
         Json value = parseValue();
         skipSpace();
-        if (pos_ != s_.size()) fail("Zeichen nach dem Ende");
+        if (pos_ != s_.size()) fail("characters after the end");
         return value;
     }
 
 private:
     [[noreturn]] void fail(const char* what) const {
-        throw GltfError(std::format("JSON-Fehler an Stelle {}: {}", pos_, what));
+        throw GltfError(std::format("JSON error at position {}: {}", pos_, what));
     }
     void skipSpace() {
         while (pos_ < s_.size() && (s_[pos_] == ' ' || s_[pos_] == '\t' || s_[pos_] == '\n' || s_[pos_] == '\r'))
@@ -74,7 +74,7 @@ private:
         return pos_ < s_.size() ? s_[pos_] : '\0';
     }
     void expect(char c) {
-        if (peek() != c) fail("unerwartetes Zeichen");
+        if (peek() != c) fail("unexpected character");
         ++pos_;
     }
     bool consumeWord(std::string_view word) {
@@ -94,7 +94,7 @@ private:
                 return v;
             }
             while (true) {
-                if (peek() != '"') fail("Schlüssel erwartet");
+                if (peek() != '"') fail("key expected");
                 std::string key = parseString();
                 expect(':');
                 v.members.emplace_back(std::move(key), parseValue());
@@ -134,28 +134,28 @@ private:
     double parseNumber() {
         const size_t start = pos_;
         while (pos_ < s_.size() && std::strchr("+-0123456789.eE", s_[pos_])) ++pos_;
-        if (pos_ == start) fail("Wert erwartet");
-        // strtod braucht eine nullterminierte Zeichenkette; Zahlen sind kurz
+        if (pos_ == start) fail("value expected");
+        // strtod needs a null-terminated string; numbers are short
         const std::string digits(s_.substr(start, pos_ - start));
         char* end = nullptr;
         const double value = std::strtod(digits.c_str(), &end);
-        if (end != digits.c_str() + digits.size()) fail("ungültige Zahl");
+        if (end != digits.c_str() + digits.size()) fail("invalid number");
         return value;
     }
 
-    // Text in Anführungszeichen; \uXXXX wird als UTF-8 abgelegt (Ersatzpaare für Zeichen über 0xFFFF)
+    // Text in quotes; \uXXXX is stored as UTF-8 (surrogate pairs for characters above 0xFFFF)
     std::string parseString() {
         expect('"');
         std::string out;
         while (true) {
-            if (pos_ >= s_.size()) fail("Text nicht beendet");
+            if (pos_ >= s_.size()) fail("unterminated text");
             const char c = s_[pos_++];
             if (c == '"') break;
             if (c != '\\') {
                 out += c;
                 continue;
             }
-            if (pos_ >= s_.size()) fail("Text nicht beendet");
+            if (pos_ >= s_.size()) fail("unterminated text");
             const char e = s_[pos_++];
             switch (e) {
             case 'n': out += '\n'; break;
@@ -165,7 +165,7 @@ private:
             case 'f': out += '\f'; break;
             case 'u': {
                 uint32_t code = parseHex4();
-                if (code >= 0xD800 && code < 0xDC00 && consumeWord("\\u")) // Ersatzpaar
+                if (code >= 0xD800 && code < 0xDC00 && consumeWord("\\u")) // surrogate pair
                     code = 0x10000 + ((code - 0xD800) << 10) + (parseHex4() - 0xDC00);
                 appendUtf8(out, code);
                 break;
@@ -176,7 +176,7 @@ private:
         return out;
     }
     uint32_t parseHex4() {
-        if (pos_ + 4 > s_.size()) fail("\\u unvollständig");
+        if (pos_ + 4 > s_.size()) fail("incomplete \\u");
         uint32_t v = 0;
         for (int i = 0; i < 4; ++i) {
             const char h = s_[pos_++];
@@ -209,11 +209,11 @@ private:
 };
 
 // ---------------------------------------------------------------------------
-// Dateien und eingebettete Daten
+// Files and embedded data
 // ---------------------------------------------------------------------------
 std::vector<uint8_t> readFile(const std::filesystem::path& path) {
     std::ifstream file(path, std::ios::binary);
-    if (!file) throw GltfError(std::format("Datei fehlt: {}", path.string()));
+    if (!file) throw GltfError(std::format("file missing: {}", path.string()));
     return std::vector<uint8_t>((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 }
 
@@ -224,7 +224,7 @@ std::vector<uint8_t> decodeBase64(std::string_view text) {
         if (c >= '0' && c <= '9') return c - '0' + 52;
         if (c == '+') return 62;
         if (c == '/') return 63;
-        return -1; // '=' und Zeilenumbrüche
+        return -1; // '=' and line breaks
     };
     std::vector<uint8_t> out;
     out.reserve(text.size() * 3 / 4);
@@ -243,8 +243,8 @@ std::vector<uint8_t> decodeBase64(std::string_view text) {
     return out;
 }
 
-// Relativer Verweis aus der Datei (URI): "data:...;base64,..." eingebettet, sonst Dateiname neben der .gltf
-// (Leerzeichen u. Ä. sind dort als %20 kodiert)
+// Relative reference from the file (URI): "data:...;base64,..." embedded, otherwise a file name next to the .gltf
+// (spaces and the like are encoded as %20 there)
 std::vector<uint8_t> loadUri(const std::string& uri, const std::filesystem::path& dir) {
     if (uri.starts_with("data:")) {
         const size_t comma = uri.find(',');
@@ -271,7 +271,7 @@ uint32_t read32(const std::vector<uint8_t>& b, size_t at) {
 }
 
 // ---------------------------------------------------------------------------
-// Matrizen der Knoten (spaltenweise wie Math.h und glTF)
+// Matrices of the nodes (column-major like Math.h and glTF)
 // ---------------------------------------------------------------------------
 Mat4 identity() {
     Mat4 m;
@@ -279,7 +279,7 @@ Mat4 identity() {
     return m;
 }
 
-// Lokale Transformation eines Knotens: entweder "matrix" oder T * R * S
+// Local transform of a node: either "matrix" or T * R * S
 Mat4 nodeMatrix(const Json& node) {
     Mat4 m = identity();
     if (node.has("matrix")) {
@@ -291,7 +291,7 @@ Mat4 nodeMatrix(const Json& node) {
     const Json& s = node["scale"];
     const float x = (float)r[0].num(0), y = (float)r[1].num(0), z = (float)r[2].num(0), w = (float)r[3].num(1);
     const float sx = (float)s[0].num(1), sy = (float)s[1].num(1), sz = (float)s[2].num(1);
-    // Drehung aus dem Quaternion (x, y, z, w), jede Spalte mit ihrer Streckung
+    // Rotation from the quaternion (x, y, z, w), every column with its scale
     m.m[0] = (1 - 2 * (y * y + z * z)) * sx;
     m.m[1] = (2 * (x * y + w * z)) * sx;
     m.m[2] = (2 * (x * z - w * y)) * sx;
@@ -308,7 +308,7 @@ Mat4 nodeMatrix(const Json& node) {
 }
 
 // ---------------------------------------------------------------------------
-// Leser für ein ganzes Modell
+// Reader for a whole model
 // ---------------------------------------------------------------------------
 class GltfReader {
 public:
@@ -316,13 +316,13 @@ public:
 
     GltfScene read() {
         loadDocument();
-        for (const Json& e : doc_["extensionsUsed"].items) scene_.warnings.push_back("Erweiterung " + e.str() + " wird ignoriert");
-        if (doc_["animations"].size() > 0) scene_.warnings.push_back("Animationen werden ignoriert");
-        if (doc_["skins"].size() > 0) scene_.warnings.push_back("Skinning wird ignoriert");
+        for (const Json& e : doc_["extensionsUsed"].items) scene_.warnings.push_back("extension " + e.str() + " is ignored");
+        if (doc_["animations"].size() > 0) scene_.warnings.push_back("animations are ignored");
+        if (doc_["skins"].size() > 0) scene_.warnings.push_back("skinning is ignored");
         readMaterials();
         readImages();
 
-        // Knoten der gewählten Szene samt Kindern; ohne Szenen alle Knoten ohne Eltern
+        // Nodes of the chosen scene including children; without scenes all nodes without parents
         std::vector<size_t> roots;
         const Json& scenes = doc_["scenes"];
         if (scenes.size() > 0) {
@@ -336,7 +336,7 @@ public:
                 if (!child[i]) roots.push_back(i);
         }
         for (size_t root : roots) visitNode(root, identity(), 0);
-        if (scene_.primitives.empty()) throw GltfError("keine Dreiecke im Modell");
+        if (scene_.primitives.empty()) throw GltfError("no triangles in the model");
         return std::move(scene_);
     }
 
@@ -344,7 +344,8 @@ private:
     void loadDocument() {
         std::vector<uint8_t> file = readFile(path_);
         std::string json;
-        // .glb: Kopf (12 Byte), dann Blöcke aus Länge, Art und Inhalt – erst JSON, dann optional die Binärdaten
+        // .glb: header (12 bytes), then chunks of length, type and content – first JSON, then optionally the binary
+        // data
         if (file.size() >= 12 && read32(file, 0) == 0x46546C67u) { // "glTF"
             size_t at = 12;
             while (at + 8 <= file.size()) {
@@ -360,27 +361,27 @@ private:
         }
         doc_ = JsonParser(json).parseDocument();
         const std::string version = doc_["asset"]["version"].str();
-        if (!version.starts_with("2.")) throw GltfError(std::format("glTF-Version {} wird nicht unterstützt (nur 2.x)", version));
-        // Puffer: Datei, eingebettet oder (nur .glb, ohne uri) der Binärblock
+        if (!version.starts_with("2.")) throw GltfError(std::format("glTF version {} is not supported (only 2.x)", version));
+        // Buffers: file, embedded or (only .glb, without uri) the binary chunk
         for (const Json& b : doc_["buffers"].items) {
             if (b.has("uri")) buffers_.push_back(loadUri(b["uri"].str(), path_.parent_path()));
             else buffers_.push_back(glbBinary_);
-            if (buffers_.back().size() < (size_t)b["byteLength"].num(0)) throw GltfError("Puffer kürzer als angegeben");
+            if (buffers_.back().size() < (size_t)b["byteLength"].num(0)) throw GltfError("buffer shorter than stated");
         }
     }
 
-    // Bytes einer bufferView
+    // Bytes of a bufferView
     std::pair<const uint8_t*, size_t> bufferView(size_t index) const {
         const Json& view = doc_["bufferViews"][index];
         const size_t buffer = (size_t)view["buffer"].integer(-1);
         if (buffer >= buffers_.size()) throw GltfError("bufferView ohne Puffer");
         const size_t offset = (size_t)view["byteOffset"].num(0), length = (size_t)view["byteLength"].num(0);
-        if (offset + length > buffers_[buffer].size()) throw GltfError("bufferView außerhalb des Puffers");
+        if (offset + length > buffers_[buffer].size()) throw GltfError("bufferView outside the buffer");
         return {buffers_[buffer].data() + offset, length};
     }
 
-    // Werte eines Accessors als float, components je Element (VEC2 = 2, VEC3 = 3). Gleitkomma oder normierte
-    // Ganzzahlen (manche Exporter speichern Texturkoordinaten so)
+    // Values of an accessor as float, components per element (VEC2 = 2, VEC3 = 3). Floating point or normalized
+    // integers (some exporters store texture coordinates that way)
     std::vector<float> readFloats(size_t accessor, int components) const {
         const Json& a = doc_["accessors"][accessor];
         const int type = a["componentType"].integer(0);
@@ -390,16 +391,16 @@ private:
         for (auto [name, n] : kTypes)
             if (a["type"].str() == name) have = n;
         if (have != components) throw GltfError(std::format("Accessor {}: {} statt {} Werte je Element", accessor, have, components));
-        if (a.has("sparse")) throw GltfError("Sparse Accessors werden nicht unterstützt");
+        if (a.has("sparse")) throw GltfError("sparse accessors are not supported");
         std::vector<float> out(count * (size_t)components, 0.0f);
-        if (!a.has("bufferView")) return out; // laut glTF: nur Nullen
+        if (!a.has("bufferView")) return out; // per glTF: only zeros
         const size_t componentSize = type == 5126 ? 4 : type == 5123 || type == 5122 ? 2 : type == 5121 || type == 5120 ? 1 : 0;
-        if (componentSize == 0) throw GltfError(std::format("Accessor {}: Datentyp {} nicht unterstützt", accessor, type));
+        if (componentSize == 0) throw GltfError(std::format("accessor {}: data type {} not supported", accessor, type));
         auto [data, length] = bufferView((size_t)a["bufferView"].integer(0));
         const size_t offset = (size_t)a["byteOffset"].num(0);
         const size_t elementSize = componentSize * (size_t)components;
         const size_t stride = (size_t)doc_["bufferViews"][(size_t)a["bufferView"].integer(0)]["byteStride"].num((double)elementSize);
-        if (count > 0 && offset + (count - 1) * stride + elementSize > length) throw GltfError("Accessor außerhalb der bufferView");
+        if (count > 0 && offset + (count - 1) * stride + elementSize > length) throw GltfError("accessor outside the bufferView");
         for (size_t i = 0; i < count; ++i)
             for (int c = 0; c < components; ++c) {
                 const uint8_t* p = data + offset + i * stride + (size_t)c * componentSize;
@@ -421,10 +422,10 @@ private:
         const int type = a["componentType"].integer(0);
         const size_t count = (size_t)a["count"].num(0);
         const size_t size = type == 5125 ? 4 : type == 5123 ? 2 : type == 5121 ? 1 : 0;
-        if (size == 0) throw GltfError("Indizes mit unbekanntem Datentyp");
+        if (size == 0) throw GltfError("indices with unknown data type");
         auto [data, length] = bufferView((size_t)a["bufferView"].integer(0));
         const size_t offset = (size_t)a["byteOffset"].num(0);
-        if (offset + count * size > length) throw GltfError("Indizes außerhalb der bufferView");
+        if (offset + count * size > length) throw GltfError("indices outside the bufferView");
         std::vector<uint32_t> out(count);
         for (size_t i = 0; i < count; ++i) {
             const uint8_t* p = data + offset + i * size;
@@ -444,11 +445,11 @@ private:
             mat.baseColor = {(float)c[0].num(1), (float)c[1].num(1), (float)c[2].num(1)};
             mat.roughness = (float)pbr["roughnessFactor"].num(1);
             mat.metallic = (float)pbr["metallicFactor"].num(1);
-            // Bild hinter einer Texturangabe ({"index": n, "texCoord": ...}), -1 = keine
+            // Image behind a texture entry ({"index": n, "texCoord": ...}), -1 = none
             auto image = [&](const Json& t) {
                 if (t.type == Json::Type::Null) return -1;
                 if (t["texCoord"].integer(0) != 0)
-                    scene_.warnings.push_back(mat.name + ": Textur nutzt nicht TEXCOORD_0 (wird trotzdem damit gelesen)");
+                    scene_.warnings.push_back(mat.name + ": texture does not use TEXCOORD_0 (read with it anyway)");
                 return doc_["textures"][(size_t)t["index"].integer(-1)]["source"].integer(-1);
             };
             mat.baseColorImage = image(pbr["baseColorTexture"]);
@@ -476,7 +477,7 @@ private:
     }
 
     void visitNode(size_t index, const Mat4& parent, int depth) {
-        if (depth > 64) throw GltfError("Knoten verweisen im Kreis");
+        if (depth > 64) throw GltfError("nodes refer to each other in a cycle");
         const Json& node = doc_["nodes"][index];
         const Mat4 world = parent * nodeMatrix(node);
         if (node.has("mesh")) addMesh(node, world);
@@ -485,8 +486,8 @@ private:
 
     void addMesh(const Json& node, const Mat4& m) {
         const Json& mesh = doc_["meshes"][(size_t)node["mesh"].integer(0)];
-        // Normalen: mit der Inversen-Transponierten der 3x3-Matrix (Spalten a, b, c -> b x c, c x a, a x b, durch die
-        // Determinante); bei negativer Determinante (gespiegelt) dreht sich zudem die Wicklung der Dreiecke um
+        // Normals: with the inverse transpose of the 3x3 matrix (columns a, b, c -> b x c, c x a, a x b, divided by the
+        // determinant); with a negative determinant (mirrored) the winding of the triangles flips as well
         const Vec3 a{m.m[0], m.m[1], m.m[2]}, b{m.m[4], m.m[5], m.m[6]}, c{m.m[8], m.m[9], m.m[10]};
         const float det = dot(a, cross(b, c));
         const Vec3 na = cross(b, c), nb = cross(c, a), nc = cross(a, b);
@@ -494,7 +495,7 @@ private:
 
         for (const Json& prim : mesh["primitives"].items) {
             if (prim["mode"].integer(4) != 4) {
-                scene_.warnings.push_back(node["name"].str() + ": nur Dreiecke werden gelesen");
+                scene_.warnings.push_back(node["name"].str() + ": only triangles are read");
                 continue;
             }
             const Json& attributes = prim["attributes"];
@@ -509,16 +510,16 @@ private:
                 out.positions[i] = transformPoint(m, {p[i * 3], p[i * 3 + 1], p[i * 3 + 2]});
             if (attributes.has("NORMAL")) {
                 const std::vector<float> n = readFloats((size_t)attributes["NORMAL"].integer(0), 3);
-                if (n.size() != p.size()) throw GltfError("Normalen passen nicht zu den Positionen");
+                if (n.size() != p.size()) throw GltfError("normals do not match the positions");
                 out.normals.resize(vertexCount);
                 for (size_t i = 0; i < vertexCount; ++i)
                     out.normals[i] = normalize((na * n[i * 3] + nb * n[i * 3 + 1] + nc * n[i * 3 + 2]) * sign);
             }
             if (attributes.has("TANGENT")) {
-                // Tangenten liegen in der Fläche: sie drehen und strecken sich mit der Matrix selbst (nicht mit der
-                // Inversen wie die Normalen); gespiegelt kehrt sich die Bitangente um (w)
+                // Tangents lie in the surface: they rotate and scale with the matrix itself (not with the inverse like
+                // the normals); mirrored, the bitangent flips (w)
                 const std::vector<float> t = readFloats((size_t)attributes["TANGENT"].integer(0), 4);
-                if (t.size() != vertexCount * 4) throw GltfError("Tangenten passen nicht zu den Positionen");
+                if (t.size() != vertexCount * 4) throw GltfError("tangents do not match the positions");
                 out.tangents.resize(vertexCount * 4);
                 for (size_t i = 0; i < vertexCount; ++i) {
                     const Vec3 d = normalize(a * t[i * 4] + b * t[i * 4 + 1] + c * t[i * 4 + 2]);
@@ -530,7 +531,7 @@ private:
             }
             if (attributes.has("TEXCOORD_0")) {
                 out.uvs = readFloats((size_t)attributes["TEXCOORD_0"].integer(0), 2);
-                if (out.uvs.size() != vertexCount * 2) throw GltfError("Texturkoordinaten passen nicht zu den Positionen");
+                if (out.uvs.size() != vertexCount * 2) throw GltfError("texture coordinates do not match the positions");
             }
             if (prim.has("indices")) {
                 out.indices = readIndices((size_t)prim["indices"].integer(0));
@@ -539,7 +540,7 @@ private:
                 for (size_t i = 0; i < vertexCount; ++i) out.indices[i] = (uint32_t)i;
             }
             for (uint32_t i : out.indices)
-                if (i >= vertexCount) throw GltfError("Index außerhalb der Vertices");
+                if (i >= vertexCount) throw GltfError("index outside the vertices");
             out.indices.resize(out.indices.size() / 3 * 3);
             if (det < 0)
                 for (size_t t = 0; t < out.indices.size(); t += 3) std::swap(out.indices[t + 1], out.indices[t + 2]);
@@ -559,7 +560,7 @@ private:
 std::optional<GltfScene> loadGltf(const std::filesystem::path& path, std::string& error) {
     try {
         return GltfReader(path).read();
-    } catch (const std::exception& e) { // GltfError, aber auch z. B. std::bad_alloc bei unsinnigen Größen
+    } catch (const std::exception& e) { // GltfError, but also e.g. std::bad_alloc for nonsensical sizes
         error = e.what();
         return std::nullopt;
     }

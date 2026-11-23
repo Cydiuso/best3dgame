@@ -23,7 +23,7 @@ VkSampler createSampler(VkDevice device, VkFilter filter) {
     return sampler;
 }
 
-// Bringt ein frisch erzeugtes Bild auf einen festen Inhalt und ins Layout zum Lesen (Tiefe: SceneCopy::kDepthLayout)
+// Brings a freshly created image to a fixed content and into the layout for reading (depth: SceneCopy::kDepthLayout)
 void clearToShaderRead(VkCommandBuffer cmd, VkImage image, VkImageAspectFlags aspect) {
     const VkImageSubresourceRange range{.aspectMask = aspect, .levelCount = 1, .layerCount = 1};
     VkImageMemoryBarrier2 barrier{
@@ -46,7 +46,7 @@ void clearToShaderRead(VkCommandBuffer cmd, VkImage image, VkImageAspectFlags as
     vkCmdPipelineBarrier2(cmd, &dep);
 
     if (aspect == VK_IMAGE_ASPECT_DEPTH_BIT) {
-        // Reversed-Z, überall Himmel: der Shader findet keinen Treffer. Nicht "far" nennen: unter Windows ein Makro
+        // reversed-Z, sky everywhere: the shader finds no hit. Do not call it "far": a macro on Windows
         const VkClearDepthStencilValue farthest{.depth = 0.0f};
         vkCmdClearDepthStencilImage(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &farthest, 1, &range);
     } else {
@@ -113,7 +113,7 @@ void SceneCopy::init(VkDevice device) {
 
 void SceneCopy::destroy(VkDevice device) {
     destroyImages(device);
-    vkDestroyDescriptorPool(device, pool_, nullptr); // gibt auch das Set frei
+    vkDestroyDescriptorPool(device, pool_, nullptr); // also frees the set
     vkDestroyDescriptorSetLayout(device, setLayout_, nullptr);
     vkDestroySampler(device, linearSampler_, nullptr);
     vkDestroySampler(device, nearestSampler_, nullptr);
@@ -124,7 +124,7 @@ void SceneCopy::destroy(VkDevice device) {
 }
 
 void SceneCopy::createImages(const VulkanContext& ctx, VkFormat colorFormat, VkFormat depthFormat, VkExtent2D extent) {
-    // Ziel des ersten Durchgangs bzw. einer MSAA-Auflösung (Attachment), danach im Shader gelesen
+    // Target of the first pass or of an MSAA resolve (attachment), read in the shader afterwards
     color_.create(ctx, colorFormat, extent, VK_SAMPLE_COUNT_1_BIT,
                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                   VK_IMAGE_ASPECT_COLOR_BIT);
@@ -162,7 +162,7 @@ void SceneCopy::setProbe(VkDevice device, VkImageView cubeView, VkImageView dept
         .imageView = cubeView,
         .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
     };
-    const VkDescriptorImageInfo depthInfo{ // Tiefe nicht filtern (Mittel aus Baum und Himmel wäre ein Ort im Nichts)
+    const VkDescriptorImageInfo depthInfo{ // do not filter the depth (an average of tree and sky would be a place in nowhere)
         .sampler = nearestSampler_,
         .imageView = depthCubeView,
         .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -181,7 +181,7 @@ void SceneCopy::setProbe(VkDevice device, VkImageView cubeView, VkImageView dept
 
 void SceneCopy::setPlanar(VkDevice device, VkImageView view) {
     const VkDescriptorImageInfo info{
-        .sampler = linearSampler_, // Wellen verschieben die Leseposition weich
+        .sampler = linearSampler_, // waves shift the read position smoothly
         .imageView = view,
         .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
     };

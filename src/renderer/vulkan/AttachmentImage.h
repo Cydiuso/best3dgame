@@ -4,13 +4,13 @@
 
 class VulkanContext;
 
-// Bild in Fenstergröße, in das nur gezeichnet wird: Tiefenpuffer oder MSAA-Farbziel.
-// Wird mit der Swapchain (und beim Wechsel der MSAA-Stufe) neu erzeugt.
+// Window-sized image that is only drawn into: depth buffer or MSAA color target.
+// Recreated with the swapchain (and when the MSAA level changes).
 class AttachmentImage {
 public:
     static VkFormat chooseDepthFormat(VkPhysicalDevice gpu);
 
-    // usage: z. B. DEPTH_STENCIL_ATTACHMENT oder COLOR_ATTACHMENT | TRANSIENT_ATTACHMENT
+    // usage: e.g. DEPTH_STENCIL_ATTACHMENT or COLOR_ATTACHMENT | TRANSIENT_ATTACHMENT
     void create(const VulkanContext& ctx, VkFormat format, VkExtent2D extent, VkSampleCountFlagBits samples,
                 VkImageUsageFlags usage, VkImageAspectFlags aspect);
     void destroy(VkDevice device);

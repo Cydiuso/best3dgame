@@ -1,21 +1,23 @@
 # best3dgame
 
-First-Person-Spiel durch eine Graslandschaft mit Wald und Teich – allein oder im Mehrspieler über einen
-dedizierten Server. Bäume lassen sich mit der Axt fällen, das Holz landet in der Tasche, Ausrüstung wird in
-der Charakteransicht angelegt.
+First-person game through a grassland with forest and pond – alone or in multiplayer via a dedicated server. Trees can
+be felled with the axe, the wood lands in the bag, equipment is put on in the character view.
 
-Eigene Engine in C++20 mit **Vulkan 1.3** (Dynamic Rendering, Synchronization2); Sonnenschatten per
-**Raytracing** (Ray Queries, falls die GPU es kann) oder **Shadow Maps**. Läuft unter **Windows** und **Linux** (X11 und Wayland).
+Own engine in C++20 with **Vulkan 1.3** (dynamic rendering, synchronization2); sun shadows via **ray tracing** (ray
+queries, if the GPU can do it) or **shadow maps**. Runs under **Windows** and **Linux** (X11 and Wayland).
 
-## Bauen
+The game's interface is German for now (it will become multilingual later); this README names the menu entries as
+they appear in the game.
+
+## Building
 
 ### Linux
 
-Pakete (Arch/CachyOS):
+Packages (Arch/CachyOS):
 
 ```sh
 sudo pacman -S --needed base-devel cmake ninja vulkan-headers vulkan-icd-loader shaderc sdl3 freetype2 fontconfig
-# optional für Debug-Builds mit Validation:
+# optional for debug builds with validation:
 sudo pacman -S --needed vulkan-validation-layers
 ```
 
@@ -28,7 +30,7 @@ Debian/Ubuntu: `build-essential cmake ninja-build libvulkan-dev glslc libsdl3-de
 
 ### Windows
 
-Voraussetzungen: Visual Studio 2022 (C++-Workload, enthält CMake und Ninja) und das
+Requirements: Visual Studio 2022 (C++ workload, contains CMake and Ninja) and the
 [Vulkan SDK](https://vulkan.lunarg.com/).
 
 ```bat
@@ -36,405 +38,413 @@ build.bat             :: Release -> build\Release\
 build.bat Debug       :: Debug   -> build\Debug\
 ```
 
-Die Shader werden beim Bauen mit `glslc` übersetzt und direkt in das Programm einkompiliert – es gibt keine
-Dateien, die neben der ausführbaren Datei liegen müssen.
+The shaders are compiled with `glslc` while building and compiled directly into the program – there are no files that
+have to lie next to the executable.
 
-## Spielen
+## Playing
 
 ```sh
 ./build/linux-Release/best3dgame          # Windows: build\Release\best3dgame.exe
 ```
 
-Das Hauptmenü hat links die Punkte **Einzelspieler** (Welt wählen oder neu anlegen), **Mehrspieler** (Serveradresse
-eingeben und **Verbinden** oder **Spiel hosten ...**), **Charakter** (Name und Rasse), **Optionen** (Kantenglättung, Schatten, Wasserspiegelung, Wolken, Lichtstrahlen, Lautstärke), **Modelle**
-(Modellbetrachter: Figuren jeder Rasse mit Animationen und Ausrüstung, Baumarten, Lagerbanner, Waldwesen, Nexus; Maus
-ziehen dreht) und
-**Beenden**.
+The main menu has on the left the entries **Einzelspieler** (single player: choose or create a world),
+**Mehrspieler** (multiplayer: enter a server address and **Verbinden**, or **Spiel hosten ...**), **Charakter** (name
+and race), **Optionen** (anti-aliasing, shadows, water reflection, clouds, light shafts, volume), **Modelle** (model
+viewer: figures of every race with animations and equipment, tree species, camp banner, forest creature, nexus;
+dragging the mouse rotates) and **Beenden** (quit).
 
-### Welten
+### Worlds
 
-**Einzelspieler** zeigt deine Welten (die zuletzt gespielte oben); jede ist ein eigener Spielstand mit gefällten
-Bäumen, Tageszeit und deiner Figur (Position, Ausrüstung, Tasche). Gespeichert wird jede Minute und beim Verlassen.
-**Neue Welt ...** legt eine an: Name, Seed (leer = zufällige Landschaft, gleicher Seed und gleiche Einstellungen =
-gleiche Welt) und
+**Einzelspieler** shows your worlds (the one played last at the top); each is its own save state with felled trees,
+time of day and your figure (position, equipment, bag). It saves every minute and when leaving.
+**Neue Welt ...** creates one: name, seed (empty = random landscape, same seed and same settings = same world) and
 
-| Einstellung | Stufen                                                   |
-|-------------|----------------------------------------------------------|
-| Berge       | Hügelland, Mittelgebirge, **Gebirge**, Hochgebirge       |
-| Berge im Tal | **keine**, Hügel, einzelne Berge, viele Berge (Massive mit Nebengipfeln) |
-| Seen        | **keine**, wenige, einige, viele (einer groß bis ~450 m, die übrigen gemischt; der Teich am Start bleibt immer) |
-| Flüsse      | **keine**, Bäche, Bäche und Flüsse („Bäche, Flüsse“), dazu ein großer Strom („Mit Strom“) (vom Talrand in Seen, andere Flüsse oder quer durchs Tal) |
-| Wald        | licht, **normal**, dicht, Urwald (kostet etwas Leistung) |
-| Wetter      | **wechselhaft**, meist sonnig, meist trüb, stürmisch     |
-| Tag / Nacht | 5 min bis 12 h in 5-min-Schritten (Schieberegler); **15** min Tag, **5** min Nacht |
+| Setting (in the game)  | Levels                                                   |
+|------------------------|----------------------------------------------------------|
+| Mountains (Berge)      | hill country, low mountains, **mountains**, high mountains |
+| Mountains in the valley (Berge im Tal) | **none**, hills, single mountains, many mountains (massifs with side peaks) |
+| Lakes (Seen)           | **none**, few, some, many (one large up to ~450 m, the others mixed; the pond at the start always stays) |
+| Rivers (Flüsse)        | **none**, brooks, brooks and rivers ("Bäche, Flüsse"), plus a large stream ("Mit Strom") (from the valley edge into lakes, other rivers or across the valley) |
+| Forest (Wald)          | sparse, **normal**, dense, primeval forest (costs some performance) |
+| Weather (Wetter)       | **changeable**, mostly sunny, mostly overcast, stormy    |
+| Day / night (Tag / Nacht) | 5 min to 12 h in 5 min steps (slider); **15** min day, **5** min night |
 
-Fett ist der Standard (so sah jede Welt vor diesen Einstellungen aus); „Neue Welt“ schlägt wenige Seen und Bäche
-vor. Einstellungen gelten nur beim Anlegen. Im tiefen Wasser schwimmt man (halbes Tempo, mit Shift schneller auf
-Kosten der Ausdauer, kein Springen); an flachen Ufern watet man hinaus, steile Böschungen sind wie an Land zu steil.
-Dieselben Welten stehen unter **Mehrspieler → Spiel hosten ...** – eine Einzelspieler-Welt lässt sich also mit
-Freunden weiterspielen, dein Spielstand darin bleibt derselbe.
+Bold is the default (that is what every world looked like before these settings); "Neue Welt" suggests few lakes and
+brooks. Settings only apply when creating. In deep water you swim (half speed, faster with Shift at the cost of
+stamina, no jumping); at flat shores you wade out, steep banks are too steep just like on land.
+The same worlds are listed under **Mehrspieler → Spiel hosten ...** – so a single-player world can be continued with
+friends, your save state in it stays the same.
 
-### Verteidigung
+### Defense
 
-Beim Anlegen einer Welt wählt **Spielmodus** zwischen dem freien Spiel und **Verteidigung** (Konzept:
-[docs/KONZEPT.md](docs/KONZEPT.md)): Alle Spieler verteidigen gemeinsam einen **Nexus** (100 Leben) gegen Wellen von
-**Waldwesen**. Dazu kommen
+When creating a world, **Spielmodus** (game mode) chooses between free play and **Verteidigung** (defense, concept:
+[docs/CONCEPT.md](docs/CONCEPT.md)): all players defend a **nexus** (100 health) together against waves of
+**forest creatures** (Waldwesen). On top of that come
 
-| Einstellung   | Stufen                                         |
-|---------------|------------------------------------------------|
-| Runden        | 5, **10**, 15, 20                              |
-| Schwierigkeit | leicht, **normal**, schwer, sehr schwer        |
-| Gebiet        | klein (150 m), **mittel** (250 m), groß (400 m), riesig (600 m) Radius um die Mitte – eine unsichtbare Grenze |
-| Vorbereitung  | 2, **3**, 4, 5 min zwischen den Runden         |
+| Setting                     | Levels                                         |
+|-----------------------------|------------------------------------------------|
+| Rounds (Runden)             | 5, **10**, 15, 20                              |
+| Difficulty (Schwierigkeit)  | easy, **normal**, hard, very hard              |
+| Area (Gebiet)               | small (150 m), **medium** (250 m), large (400 m), huge (600 m) radius around the center – an invisible border |
+| Preparation (Vorbereitung)  | 2, **3**, 4, 5 min between the rounds          |
 
-Man beginnt ohne Ausrüstung. Mit **E** hebt man Äste (Holz) und lose Steine auf; daraus entstehen im Charakterfenster
-(**C**, links „Herstellen“) die ersten Werkzeuge: **Steinaxt** (3 Holz, 2 Stein – fällt Bäume) und **Steinspitzhacke**
-(3 Holz, 3 Stein – baut Felsen und rostrote **Erzadern** ab, mehrere Hiebe je Stelle), dazu Fackeln. Eisenwerkzeuge,
-Rüstung und die Streitaxt gibt es an einer Werkbank (Eisenerz, teils Gold). Was abgebaut ist, wächst nach einigen
-Minuten nach.
+You start without equipment. With **E** you pick up branches (wood) and loose stones; from them the first tools are
+made in the character window (**C**, "Herstellen" on the left): **stone axe** (3 wood, 2 stone – fells trees) and
+**stone pickaxe** (3 wood, 3 stone – mines rocks and rust-red **ore veins**, several blows per spot), plus torches. Iron
+tools, armor and the battle axe are made at a workbench (iron ore, partly gold). What has been mined grows back after a
+few minutes.
 
-**G** schaltet den **Baumodus**: Teile rasten auf einem 2-m-Raster ein, eine Vorschau zeigt grün (geht) bzw. rot
-(geht nicht – der Grund steht unten). **Tab** wählt das Teil, **R** dreht, Linksklick baut, Rechtsklick reißt ab (nicht
-im Angriff, halbe Kosten zurück):
+**G** switches the **building mode**: pieces snap onto a 2 m grid, a preview shows green (works) or red (does not work
+– the reason stands at the bottom). **Tab** chooses the piece, **R** rotates, left click builds, right click tears
+down (not during the attack, half the cost back):
 
-| Teil      | Kosten          | Haltbarkeit | Wirkung                                    |
-|-----------|-----------------|-------------|--------------------------------------------|
-| Holzboden | 2 Holz          | –           | Boden fürs Lager                           |
-| Holzwand  | 4 Holz          | 150         | hält auf                                   |
-| Steinwand | 6 Stein         | 400         | hält lange auf                             |
-| Tür       | 4 Holz          | 120         | Spieler gehen hindurch, Gegner nicht       |
-| Palisade  | 3 Holz          | 100         | angespitzte Pfähle auf einem Feld          |
-| Werkbank  | 6 Holz, 3 Stein | 200         | Eisenwerkzeuge, Rüstung (höchstens vier)   |
+| Piece       | Cost            | Durability  | Effect                                     |
+|-------------|-----------------|-------------|--------------------------------------------|
+| Wood floor  | 2 wood          | –           | floor for the camp                         |
+| Wood wall   | 4 wood          | 150         | holds them up                              |
+| Stone wall  | 6 stone         | 400         | holds them up for a long time              |
+| Door        | 4 wood          | 120         | players go through, enemies do not         |
+| Palisade    | 3 wood          | 100         | sharpened stakes on a field                |
+| Workbench   | 6 wood, 3 stone | 200         | iron tools, armor (at most four)           |
 
-Vor der ersten Runde ist Zeit ohne Limit. Jeder stellt mit **B** sein **Bett** auf (2 m vor sich; erneut drücken
-versetzt es) – dort beginnt man jede Runde und wacht nach dem Tod auf. **N** (zweimal) versetzt den Nexus vor die
-eigene Figur, das geht nur vor der ersten Runde und nur einmal. **V** stimmt „bereit“ (erst mit Bett) – sind alle
-bereit, beginnt der Angriff (später auch nach Ablauf der Vorbereitung). Die Waldwesen kommen aus einem Dorf hinter der Grenze, greifen Spieler in ihrer Nähe an und
-ziehen sonst zum Nexus – um Mauern herum, wenn es einen Weg gibt; ist der Nexus eingemauert, schlagen sie sich durch
-die schwächste Stelle. Durch Wände trifft kein Hieb, weder von ihnen noch von Spielern. Eine Runde endet, wenn alle besiegt sind oder nach 10 Minuten (übrige verschwinden); danach
-sind alle geheilt. Jede Runde bringt mehr Gegner mit mehr Leben und Schaden, und sie werden schneller (anfangs
-gemächlich). Besiegte Waldwesen lassen Gold fallen. Wer fällt, steht nach 10 s am Bett wieder auf. Übersteht der
-Nexus alle Runden, ist die Partie gewonnen; fällt er, ist sie verloren. Oben in der Mitte stehen Runde, Phase, Zeit,
-Gegner bzw. Abstimmung und das Leben des Nexus. Im Einzelspiel läuft eine Verteidigungswelt über einen Server im Spiel
-(wie „Spiel hosten“, nur für dich).
+Before the first round there is time without a limit. Everyone places their **bed** with **B** (2 m in front of them;
+pressing again moves it) – there you begin every round and wake up after death. **N** (twice) moves the nexus in
+front of your own figure, that only works before the first round and only once. **V** votes "ready" (only with a bed)
+– when everyone is ready, the attack begins (later also when the preparation runs out). The forest creatures come from
+a village behind the border, attack players near them and otherwise march to the nexus – around walls if there is a
+way; if the nexus is walled in, they fight their way through the weakest spot. No blow goes through walls, neither
+theirs nor the players'. A round ends when all are defeated or after 10 minutes (the remaining ones disappear);
+afterwards everyone is healed. Every round brings more enemies with more health and damage, and they get faster
+(leisurely at first). Defeated forest creatures drop gold. Whoever falls gets up again at their bed after 10 s. If the
+nexus survives all rounds, the match is won; if it falls, it is lost. At the top center stand round, phase, time,
+enemies or the vote and the health of the nexus. In single player a defense world runs via a server inside the game
+(like "Spiel hosten", only for you).
 
-### Ton
+### Sound
 
-Alle Klänge (Axt, fallende Bäume, Kampf, Schritte, Wind, Vögel, Teich, Menü) werden beim Start prozedural erzeugt –
-es gibt keine Sounddateien. Wer eigene Aufnahmen möchte, legt WAV-Dateien (PCM oder Float, Mono oder Stereo) in
-einen Ordner `sounds/` neben dem Programm; eine Datei ersetzt die gleichnamige Abwandlung, z. B. `axt_holz_1.wav`
-bis `axt_holz_4.wav`, `schritt_1.wav` … `schritt_6.wav` oder `wind.wav` (`sturm.wav`, `laubrauschen.wav` für starken Wind und Laub). Die Namen stehen in `src/audio/SoundBank.cpp`.
-Windows gibt den Ton über WASAPI aus, Linux über SDL3 (PipeWire/PulseAudio).
+All sounds (axe, falling trees, combat, footsteps, wind, birds, pond, menu) are generated procedurally at startup –
+there are no sound files. Whoever wants their own recordings puts WAV files (PCM or float, mono or stereo) into a
+folder `sounds/` next to the program; a file replaces the variant of the same name, e.g. `axe_wood_1.wav` to
+`axe_wood_4.wav`, `step_1.wav` … `step_6.wav` or `wind.wav` (`storm.wav`, `leaves_rustle.wav` for strong wind and
+leaves). The names are in `src/audio/SoundBank.cpp`. Windows outputs the sound via WASAPI, Linux via SDL3
+(PipeWire/PulseAudio).
 
-Die Bodentexturen liegen in `textures/terrain/` neben dem Programm (Fotoscans von [ambientCG](https://ambientcg.com),
-CC0, Liste in `assets/terrain/QUELLEN.txt`). Eigene Bilder mit gleichem Namen (1024², Normalen im OpenGL-Format)
-ersetzen sie; fehlt eine Datei, erzeugt das Spiel das Material selbst.
+The ground textures lie in `textures/terrain/` next to the program (photo scans from [ambientCG](https://ambientcg.com),
+CC0, list in `assets/terrain/SOURCES.txt`). Own images with the same name (1024², normals in OpenGL format) replace
+them; if a file is missing, the game generates the material itself.
 
-### Rassen
+### Races
 
-Unter **Charakter** im Hauptmenü wählst du die Rasse per Klick auf ihre Karte:
+Under **Charakter** in the main menu you choose the race by clicking its card:
 
-| Rasse  | Aussehen                                                     | Vorteil                                         |
-|--------|--------------------------------------------------------------|-------------------------------------------------|
-| Mensch | die bekannte Figur                                           | +1 Holz je gefälltem Baum                       |
-| Elf    | schlank, etwas größer, lange Spitzohren, langes Haar         | 10 % schneller, springt höher                   |
-| Orc    | breit, leicht gebeugt, grüne Haut, Hauer, Irokesenkamm       | kräftigere Hiebe: Bäume fallen nach ⅔ der Hiebe |
-| Moosling | klein (~1,15 m), großer Kopf, Rindenhaut, Kapuze aus Moos mit Zweigen | Ausdauer kommt 1,5-mal so schnell zurück |
+| Race     | Look                                                         | Advantage                                       |
+|----------|--------------------------------------------------------------|-------------------------------------------------|
+| Human (Mensch) | the familiar figure                                    | +1 wood per felled tree                         |
+| Elf      | slim, somewhat taller, long pointed ears, long hair          | 10 % faster, jumps higher                       |
+| Orc      | broad, slightly bent, green skin, tusks, mohawk              | stronger blows: trees fall after ⅔ of the blows |
+| Mossling (Moosling) | small (~1.15 m), large head, bark skin, hood of moss with twigs | stamina comes back 1.5 times as fast |
 
-Die Rasse wird beim **ersten Betreten einer Welt** im Spielstand gespeichert (allein wie auf einem Server) und bleibt dort fest – wer in einer Welt schon einmal war, behält seine Rasse, auch wenn im Menü inzwischen
-eine andere eingestellt ist. Spielstände von vor den Rassen sind Menschen.
+The race is stored in the save state when **entering a world for the first time** (alone as on a server) and stays
+fixed there – whoever has been in a world before keeps their race, even if another one is set in the menu by now.
+Save states from before the races are humans.
 
-### Fraktionen und Kampf
+### Factions and combat
 
-Unter **Charakter** wählst du neben der Rasse eine **Fraktion**: Hainbund (Lager im Norden), Eisenwacht
-(Südosten) oder Glutklan (Südwesten). Jedes Lager hat ein Banner in der Fraktionsfarbe. Dort beginnst du und dort
-wirst du nach dem Tod wiederbelebt (nach 5 s). Die Fraktion gilt bei jedem Betreten einer Welt neu.
+Under **Charakter** you choose a **faction** next to the race: Hainbund (camp in the north), Eisenwacht (southeast) or
+Glutklan (southwest). Every camp has a banner in the faction color. There you start and there you are revived after
+death (after 5 s). The faction applies anew every time you enter a world.
 
-- Spieler **anderer** Fraktionen kannst du angreifen (Linksklick, wenn das Fadenkreuz rot wird), Spieler der
-  eigenen Fraktion nicht. Gegner haben rötliche Namen; unter jedem Namen steht das Leben.
-- **Leben**: 100 + 10 je Punkt *Ausdauer* der Ausrüstung. Nach 8 s ohne Treffer heilt es langsam.
-- **Schaden**: Waffe in der Hand (Faust 4, Holzfälleraxt 12, Streitaxt 18) × (1 + 6 % je Punkt *Stärke*),
-  geteilt durch die Rüstung des Ziels (40 Rüstung halbiert den Schaden).
-- **Angriffstempo**: +3 % je Punkt *Geschick*.
-- **Ausdauer** (goldener Balken): Sprinten und Springen kosten sie, sonst lädt sie sich auf.
-- **Schnellleiste**: die oberste Reihe der Tasche, Tasten **1–6** legen den Gegenstand an (die Streitaxt liegt
-  am Anfang auf 1). Bäume fällt nur die Holzfälleraxt.
+- You can attack players of **other** factions (left click when the crosshair turns red), players of your own
+  faction not. Enemies have reddish names; below every name stands the health.
+- **Health**: 100 + 10 per point of *stamina* of the equipment. After 8 s without a hit it heals slowly.
+- **Damage**: weapon in the hand (fist 4, lumberjack axe 12, battle axe 18) × (1 + 6 % per point of *strength*),
+  divided by the armor of the target (40 armor halves the damage).
+- **Attack speed**: +3 % per point of *agility*.
+- **Stamina** (golden bar): sprinting and jumping cost it, otherwise it recharges.
+- **Hotbar**: the top row of the bag, keys **1–6** equip the item (the battle axe lies on 1 at the start). Only the
+  lumberjack axe fells trees.
 
-Leben und Treffer entscheidet allein der Server (im lokalen Spiel das Spiel selbst, mit denselben Regeln).
-Nach der Wiederbelebung bist du 5 s unverwundbar.
+Health and hits are decided by the server alone (in the local game by the game itself, with the same rules).
+After being revived you are invulnerable for 5 s.
 
-Treffer sieht man: Blut spritzt in Schlagrichtung und bleibt eine Weile am Boden liegen, der Getroffene zuckt
-zurück, über eigenen Treffern steigen Schadenszahlen auf (golden beim tödlichen), und wer getroffen wird, dem wackelt
-kurz das Bild (unter **Optionen** abschaltbar).
+Hits are visible: blood splashes in the direction of the blow and stays on the ground for a while, the one who is hit
+flinches back, damage numbers rise above your own hits (golden for the lethal one), and whoever gets hit sees the
+picture shake briefly (can be turned off under **Optionen**).
 
-### Kollision und gefällte Bäume
+### Collision and felled trees
 
-Figuren (Spieler und NPC) können nicht durcheinander hindurchlaufen. Ein gefällter Baum kippt um seinen Stumpf,
-schlägt auf dem Gelände auf, federt kurz zurück und bleibt dann **60 s liegen** – als echtes Hindernis: über den
-Stamm vor der Krone steigt man (dünne) oder springt man (dicke), oben auf ihm kann man laufen; durch das Astwerk
-der Krone kommt man nicht hindurch, man muss außen herum. Wer im Weg steht, wenn der Baum aufschlägt, wird
-beiseitegeschoben. Danach verschwindet der Stamm, der Stumpf bleibt, bis der Baum nachwächst.
+Figures (players and NPC) cannot walk through each other. A felled tree tips over around its stump, hits the
+terrain, bounces back briefly and then **lies for 60 s** – as a real obstacle: over the trunk in front of the crown
+you step (thin ones) or jump (thick ones), you can walk on top of it; you cannot get through the branches of the crown,
+you have to go around. Whoever stands in the way when the tree hits gets pushed aside. Afterwards the trunk
+disappears, the stump stays until the tree grows back.
 
-### NPC-Gegner
+### NPC enemies
 
-Sobald jemand spielt, erscheint im Lager einer **gegnerischen Fraktion** ein computergesteuerter Krieger
-(z. B. „Eisenwacht-Krieger“). Er läuft zum nächsten Gegner, schlägt in Reichweite zu und kehrt ohne Ziel in sein
-Lager zurück. Er hat dieselbe Startausrüstung und dieselben Regeln wie ein Spieler, stirbt also auch und wird
-in seinem Lager wiederbelebt. Lokal und online gibt es je einen; online verschwindet er, wenn niemand mehr da ist.
+As soon as someone plays, a computer-controlled warrior appears in the camp of an **enemy faction** (e.g.
+"Eisenwacht-Krieger"). It walks to the nearest enemy, strikes within reach and returns to its camp without a target.
+It has the same starting equipment and the same rules as a player, so it also dies and is revived in its camp.
+Locally and online there is one each; online it disappears when nobody is there anymore.
 
-**Debug:** Vorerst steht der NPC anfangs still (lokal und auf jedem Server). In der Debug-Leiste (oder mit **F9**)
-lässt er sich weiterlaufen lassen und wieder anhalten. Online gilt der Schalter für alle Spieler; oben links steht
-„Debug: NPC angehalten“, solange er still steht.
+**Debug:** for now the NPC stands still at first (locally and on every server). In the debug panel (or with **F9**)
+it can be set walking and stopped again. Online the switch applies to all players; at the top left stands
+"Debug: NPC angehalten" as long as it stands still.
 
-### Die Welt
+### The world
 
-Ein bewaldetes Tal von gut 2 × 2 km mit dem Teich in der Mitte, ringsum Berge bis knapp 2 km hoch – Grate,
-Schneefelder, Wälder an den unteren Hängen –, sichtbar bis zum Horizont (etwa 8 km). Alles entsteht aus dem Seed;
-Spiel und Server rechnen dasselbe. Steile Hänge (über ~42°) kommt man nicht hinauf, an flacheren Stellen schon.
-Über dem Tal ziehen Wolken; die Bewölkung wechselt etwa alle Viertelstunde zwischen klar und bedeckt (für alle
-Spieler gleich), Wolken werfen Schatten. Haufenwolken hängen an den Bergen, hoch darüber ziehen Schleierwolken (eigenes Wetter: wechseln etwa alle 20 min,
-manchmal ist der Himmel dort oben frei).
+A forested valley of a good 2 × 2 km with the pond in the middle, mountains up to almost 2 km high all around – ridges,
+snowfields, forests on the lower slopes –, visible up to the horizon (about 8 km). Everything comes from the seed;
+game and server compute the same. You cannot get up steep slopes (above ~42°), at flatter spots you can.
+Clouds move over the valley; the cloud cover changes about every quarter of an hour between clear and overcast (the
+same for all players), clouds cast shadows. Cumulus clouds hang at the mountains, high above them cirrus clouds move
+(their own weather: they change about every 20 min, sometimes the sky up there is clear).
 
-Wind: eine gemeinsame Windrichtung für Wolken, Bäume, Gras, Nebel und Laub. Die Stärke wechselt etwa alle 12 min
-(meist eine Brise, selten Flaute oder Sturm), die Richtung dreht langsam und pendelt leicht. Die Wolken ziehen
-je nach Stärke mit 3 m/s (Flaute) bis 25 m/s (Sturm) – ganz stehen sie nie. Böen ziehen als Flecken
-über das Land: Gras und Bäume beugen sich nacheinander, fallendes Laub treibt mit, ab mittlerem Wind wirbeln Böen
-Blätter vom Boden auf, starker Wind weht den Nebel fort; auf dem Teich laufen Wellen in Windrichtung (bei Flaute
-spiegelglatt, im Sturm leicht kabbelig). Durch flaches Wasser sieht man den Grund, von den Wellen verzerrt; am Ufer
-läuft das Wasser weich aus, der Boden knapp darüber ist nass und glänzt. Der Ton folgt dem Wind am Hörer (Rauschen, Heulen im
-Sturm, Laubrauschen unter Laubbäumen). Alles aus Serverzeit und Seed, also bei allen Spielern gleich; die Stärke lässt
-sich in der Debug-Leiste (F2) oder mit `--wind` festlegen (online stellt sie der Server für alle ein).
+Wind: one shared wind direction for clouds, trees, grass, fog and leaves. The strength changes about every 12 min
+(mostly a breeze, rarely calm or storm), the direction turns slowly and swings slightly. The clouds move with 3 m/s
+(calm) to 25 m/s (storm) depending on the strength – they never stand completely still. Gusts move over the land as
+patches: grass and trees bend one after the other, falling leaves drift along, from medium wind on gusts whirl leaves
+up from the ground, strong wind blows the fog away; on the pond waves run in the wind direction (mirror-smooth when
+calm, slightly choppy in a storm). Through shallow water you see the ground, distorted by the waves; at the shore the
+water runs out softly, the ground just above it is wet and shiny. The sound follows the wind at the listener (rustling,
+howling in a storm, leaves rustling under broadleaf trees). Everything from server time and seed, so the same for all
+players; the strength can be fixed in the debug panel (F2) or with `--wind` (online the server sets it for everyone).
 
-### Tag und Nacht
+### Day and night
 
-Die Sonne wandert: ein Durchlauf dauert 20 Minuten (15 min Tag von 6 bis 20 Uhr, 5 min Nacht). Morgens und
-abends färben sich Himmel und Licht warm, nachts leuchten Sterne und der Mond – sein Licht wirft schwache, kühle
-Schatten und hängt von der Phase ab, die mit jeder Nacht um ein Zehntel weiterrückt. Die Uhr führt der Server und
-speichert sie mit der Welt (`sky.txt`); alle Spieler sehen denselben Himmel.
+The sun moves: one cycle takes 20 minutes (15 min day from 6 am to 8 pm, 5 min night). In the morning and evening sky
+and light turn warm, at night stars and the moon shine – its light casts weak, cool shadows and depends on the phase,
+which moves on by a tenth every night. The server keeps the clock and saves it with the world (`sky.txt`); all players
+see the same sky.
 
-**Atmosphäre:** Morgens und nachts ziehen Nebelschwaden durch Senken und über den Teich, von Laubbäumen fallen
-Blätter, tagsüber fliegen Vogelschwärme vorbei, über der Wiese gaukeln Schmetterlinge, am Teich tanzen Mücken,
-nachts leuchten Glühwürmchen. Alles ergibt sich aus Ort und Serverzeit – andere Spieler sehen dasselbe, ohne dass
-dafür etwas übertragen wird.
+**Atmosphere:** in the morning and at night fog drifts through hollows and over the pond, leaves fall from broadleaf
+trees, flocks of birds fly by during the day, butterflies flutter over the meadow, midges dance at the pond, fireflies
+glow at night. Everything follows from place and server time – other players see the same without anything being
+transmitted for it.
 
-**Debug-Leiste (F2):** schmal am rechten Rand, das Spiel läuft sichtbar weiter. Darin Uhrzeit, Mondphase und
-Bewölkung als Schieberegler, Wetter fest oder wechselnd, Zeit anhalten (alles online für alle Spieler), NPC anhalten
-(F9), Kamera-Koordinaten (F3, kopiert sie samt Weltcode als Startbefehl) und
-Schweben (F4: die Figur fliegt durch Gelände und Bäume, auch online sichtbar; ausgeschaltet fällt sie dort zu Boden) und Ambiente an/aus (mit der Zahl der Teilchen im Bild).
-F2 oder Esc schließt sie wieder. Oben links steht der Weltcode (Seed und Einstellungen, z. B. `1337-200010-15-5`):
-`best3dgame --welt CODE` spielt genau diese Welt nach, ohne Spielstand – damit lassen sich Fehler an einer Stelle
-melden und nachstellen.
+**Debug panel (F2):** narrow at the right edge, the game visibly keeps running. In it time of day, moon phase and cloud
+cover as sliders, weather fixed or changing, stopping the clock (all online for all players), stopping the NPC (F9),
+camera coordinates (F3, copies them together with the world code as a start command), floating (F4: the figure flies
+through terrain and trees, also visible online; switched off it falls to the ground there) and ambience on/off (with
+the number of particles in the picture). F2 or Esc closes it again. At the top left stands the world code (seed and
+settings, e.g. `1337-200010-15-5`): `best3dgame --world-code CODE` replays exactly this world, without a save state –
+that way bugs at one spot can be reported and reproduced.
 
-## Eigene Spielmodi ohne Programmieren
+## Own game modes without programming
 
-Im Editor (`best3dgame_editor`) entwickelt man ein **Projekt**: die Regeln einer Partie und die Dinge darin – ohne C++.
-Oben links wechselt man zwischen den Bereichen:
+In the editor (`best3dgame_editor`) you develop a **project**: the rules of a match and the things in it – without
+C++. At the top left you switch between the workspaces:
 
-- **Logik** – die Regeln als Graph aus **Knoten**, die man verbindet (wie Blueprints in Unreal). Eine Regel beginnt an
-  einem *Ereignis* (rot: "Phase beginnt", "Gegner wurde besiegt", "Zeitgeber läuft ab" ...), der weiße Ablauf führt
-  durch *Aktionen* ("Welle starten", "Gegenstand geben", "Phase wechseln"), farbige Leitungen liefern Werte
-  (grün = Zahl, gold = Vorlage ...). Knoten links anklicken fügt sie ein; von Anschluss zu Anschluss ziehen verbindet,
-  Rechtsklick trennt; feste Werte trägt man rechts ein. Dazu gehören **Variablen** (z. B. die Runde) und die
-  **Phasen** der Partie. Fehler stehen sofort unten und rot am Knoten.
-- **Vorlagen** – Assets mit **Eigenschaften**: ein Gegner mit so und so viel Leben, Schaden, Tempo, Reichweite. Eigene
-  Eigenschaften (z. B. "Gold") kann die Logik lesen. Dazu das **Aussehen**: Größe, Breite, Geweih und drei Farben
-  (Körper, Bewuchs, Augen) – die Vorschau daneben zeigt den Gegner sofort, wie er im Spiel geht und zuschlägt. Wer ein
-  eigenes Modell hat, legt es als `.glb` (Blender: glTF Binary, 1 = 1 m, Fußpunkt im Ursprung) in den Ordner `modelle`
-  des Projekts und wählt es unter "Modell"; es bewegt sich als Ganzes (noch ohne Skelett-Animation).
-- **Szene** – Karten bauen (Gelände, Bäume, Objekte). Unter *Logik* (nichts angeklickt, rechts "Karte") wählt man eine
-  Szene als **Karte des Projekts**: Die Partie spielt dann dort statt im Tal aus dem Seed – mit dem Gelände, den Bäumen,
-  Sammelstellen und Bauteilen wie gesetzt. Der *Nexus* steht, wo man ihn hinstellt, Spieler starten an den
-  *Spawnpunkten*, und die Gegner ziehen aus den gesetzten *Gegnerdörfern* los (Runde 1 aus dem ersten, dann reihum).
-  Im Asset-Browser stehen unter **Vorlagen** die Gegner des Projekts: anklicken und in die Szene setzen. So ein Gegner
-  ist eine **Wache** – er zieht nicht zum Nexus, sondern bleibt an seinem Platz, greift an, wer ihm zu nahe kommt
-  (roter Kreis = "Aufmerksamkeit" der Vorlage), verfolgt bis 30 m um seinen Platz und geht dann zurück und erholt sich.
-  Wachen zählen nicht zur Welle, bleiben über die Runden stehen und sind nach einer Niederlage erst in der nächsten
-  Partie wieder da (oder früher über den Knoten "Wachen neu aufstellen"). Höchstens 30 je Karte.
+- **Logik** (logic) – the rules as a graph of **nodes** that you connect (like Blueprints in Unreal). A rule begins at
+  an *event* (red: "Phase beginnt", "Gegner wurde besiegt", "Zeitgeber läuft ab" ...), the white flow leads through
+  *actions* ("Welle starten", "Gegenstand geben", "Phase wechseln"), colored wires deliver values (green = number,
+  gold = template ...). Clicking nodes on the left inserts them; dragging from pin to pin connects, right click
+  disconnects; fixed values are entered on the right. Part of it are **variables** (e.g. the round) and the **phases**
+  of the match. Errors appear right away at the bottom and in red at the node.
+- **Vorlagen** (templates) – assets with **properties**: an enemy with so and so much health, damage, speed, reach.
+  The logic can read custom properties (e.g. "Gold"). Plus the **look**: size, width, antlers and three colors (body,
+  growth, eyes) – the preview next to it shows the enemy right away, as it walks and strikes in the game. Whoever has
+  their own model puts it as a `.glb` (Blender: glTF binary, 1 = 1 m, foot point at the origin) into the folder
+  `models` of the project and chooses it under "Modell"; it moves as a whole (still without skeleton animation).
+- **Szene** (scene) – building maps (terrain, trees, objects). Under *Logik* (nothing selected, "Karte" on the right)
+  you choose a scene as the **map of the project**: the match then plays there instead of in the valley from the seed
+  – with the terrain, the trees, gathering spots and building pieces as placed. The *nexus* stands where you put it,
+  players start at the *spawn points*, and the enemies set out from the placed *enemy villages* (round 1 from the first,
+  then in turn). In the asset browser the enemies of the project stand under **Vorlagen**: click them and place them in
+  the scene. Such an enemy is a **guard** – it does not march to the nexus but stays at its spot, attacks whoever comes
+  too close (red circle = "Aufmerksamkeit" (attention) of the template), pursues up to 30 m around its spot and then
+  goes back and recovers. Guards do not count towards the wave, stay standing over the rounds and after a defeat are
+  only back in the next match (or earlier via the node "Wachen neu aufstellen"). At most 30 per map.
 
-**Jump-and-Run:** Ein Projekt kann statt der freien 3D-Ansicht die **Spielart Seitenansicht** wählen (*Logik*, nichts
-angeklickt, rechts "Spielart") – laufen und springen in einer Ebene, die Kamera schaut von der Seite, wie in alten
-2D-Spielen. Gesteuert wird mit A/D oder den Pfeiltasten, gesprungen mit Leertaste oder W: kurz tippen = kleiner Hüpfer,
-halten = volle Höhe. Die Bewegung ist nachsichtig gebaut, wie man es von guten Plattformern kennt: kurz nach einer
-Kante geht der Sprung noch ("Kojotenzeit"), kurz vor der Landung gedrückt zählt er auch, und wer eine Ecke nur
-streift, rutscht vorbei. Lauftempo, Sprunghöhe, Sprungdauer und die übrigen Werte stellt man unter "Regeln der
-Bewegung" ein. Das Level baut man in der *Szene* aus **Blöcken** (Reiter "Sprunglauf": Grasblock, Steinblock – 2 m
-groß, sie rasten ein und stapeln sich), dazu Spawnpunkt, Gegner aus den Vorlagen (sie laufen Streife; von oben
-draufspringen besiegt sie, sonst tun sie weh), die **Sprungfeder** zum Aufsammeln und der Nexus als Ziel. Was beim
-Abstürzen, Aufsammeln oder im Ziel passiert, bestimmt die Logik (Ereignisse "Spieler ist abgestürzt", "Spieler sammelt
-etwas auf", "Spieler erreicht den Nexus"). Das mitgelieferte Projekt **Sprunglauf** zeigt alles an einem fertigen Level:
-unter *Neue Welt* im Modus Verteidigung das Projekt "Sprunglauf" wählen (oder `--verteidigung --projekt Sprunglauf`).
-Zu Beginn wählt man seine **Figur** – Mensch (ausgewogen), Elf (springt am höchsten), Orc (am schnellsten, springt
-flach), Moosling (wendig, sinkt langsam) oder den Sprößling (flink und leichtfüßig); **C** wechselt sie später.
+**Jump and run:** instead of the free 3D view a project can choose the **play style side view** (*Logik*, nothing
+selected, "Spielart" on the right) – running and jumping in a plane, the camera looks from the side, as in old 2D
+games. You steer with A/D or the arrow keys, jump with Space or W: a short tap = a small hop, holding = full height.
+The movement is built forgiving, as known from good platformers: shortly after an edge the jump still works ("coyote
+time"), pressed shortly before landing it counts too, and whoever only grazes a corner slides past. Run speed, jump
+height, jump duration and the other values are set under "Regeln der Bewegung". You build the level in the *Szene* from
+**blocks** (tab "Sprunglauf": grass block, stone block – 2 m large, they snap in and stack), plus spawn point, enemies
+from the templates (they patrol; jumping on them from above defeats them, otherwise they hurt), the **jump spring** to
+pick up and the nexus as the goal. What happens when falling off, picking up or at the goal is decided by the logic
+(events "Spieler ist abgestürzt", "Spieler sammelt etwas auf", "Spieler erreicht den Nexus"). The included project
+**Sprunglauf** shows everything in a finished level: under *Neue Welt* in the mode Verteidigung choose the project
+"Sprunglauf" (or `--defense --project Sprunglauf`). At the beginning you choose your **figure** – human (balanced), elf
+(jumps highest), orc (fastest, jumps flat), mossling (agile, sinks slowly) or the sprout (nimble and light-footed);
+**C** changes it later.
 
-**Speichern** legt das Projekt unter `projekte/NAME` im Benutzerordner ab, **Spielen (F5)** startet eine Testwelt damit.
-Beim Anlegen einer Welt im Modus Verteidigung wählt man das **Projekt** (bzw. `--projekt NAME`); der mitgelieferte
-Modus *Verteidigung* ist selbst so ein Projekt und dient als Beispiel – im Editor öffnen, ändern, speichern.
+**Speichern** (save) puts the project under `projects/NAME` in the user folder, **Spielen (F5)** starts a test world
+with it. When creating a world in the mode Verteidigung you choose the **project** (or `--project NAME`); the included
+mode *Verteidigung* is itself such a project and serves as an example – open it in the editor, change it, save it.
 
-Die Regeln kosten im Spiel praktisch nichts: Der Graph wird beim Laden in ein kleines Programm übersetzt, das nur auf
-dem Server läuft und nur, wenn ein Ereignis eintritt (eine Runde mit allem Drum und Dran: rund 100 Anweisungen, unter
-0,2 ms insgesamt). Was ständig rechnen muss – Gegner, Wegfindung, Kampf –, bleibt fester Teil des Spiels und wird von
-den Knoten nur angestoßen. Noch offen: eigenes HUD, weitere Arten von Vorlagen (Bauteile, Gegenstände).
+In the game the rules cost practically nothing: the graph is compiled into a small program when loading, which only
+runs on the server and only when an event occurs (a round with everything that belongs to it: around 100
+instructions, below 0.2 ms in total). What has to compute all the time – enemies, pathfinding, combat – stays a fixed
+part of the game and is only triggered by the nodes. Still open: own HUD, more kinds of templates (building pieces,
+items).
 
-Mitspieler brauchen die Dateien nicht: Wer sich verbindet, lädt Karte und Vorlagen vom Server (auch die größte Karte in
-wenigen Sekunden). Nur der Rechner, auf dem der Server läuft, braucht den Projektordner (`projekte/NAME`) und die Szene
-(`szenen/NAME`).
+Fellow players do not need the files: whoever connects loads map and templates from the server (even the largest map
+in a few seconds). Only the machine the server runs on needs the project folder (`projects/NAME`) and the scene
+(`scenes/NAME`).
 
-## Mit Freunden spielen
+## Playing with friends
 
-**Spiel hosten** startet einen Server direkt im Spiel, du spielst selbst mit. Vorher wählst du eine gespeicherte
-Welt (dieselben wie unter Einzelspieler, siehe [Welten](#welten)) oder legst eine neue an. Das Pausemenü (Esc) zeigt die
-Adressen, die deine Freunde unter „Server“ eintragen:
+**Spiel hosten** starts a server directly in the game, you play along yourself. Beforehand you choose a saved world
+(the same as under Einzelspieler, see [Worlds](#worlds)) or create a new one. The pause menu (Esc) shows the addresses
+your friends enter under "Server":
 
-- **Internet (IPv6)**, z. B. `[2001:db8::1]:8172` – der einfachste Weg über das Internet, ohne NAT und
-  Port-Weiterleitung. Dafür brauchen beide Seiten IPv6 (prüfen auf test-ipv6.com), und der Host muss eingehende
-  Verbindungen erlauben: im Router (FritzBox: „Freigaben → IPv6“ für diesen Rechner, UDP 8172) und in der
-  Firewall des Rechners (z. B. `sudo ufw allow 8172/udp`, Windows fragt beim ersten Hosten selbst).
-- **Heimnetz (IPv4)**, z. B. `192.168.0.10:8172` – im selben Netz klappt das sofort. Über das Internet nur mit
-  Port-Weiterleitung von **UDP 8172** im Router und der öffentlichen IPv4 (geht nicht bei DS-Lite/CGNAT).
-- Ohne beides: ein VPN wie Tailscale, dann die Tailscale-Adresse des Hosts eintragen.
-- Die Adresseingabe versteht `host`, `host:port`, `1.2.3.4:8172`, `2001:db8::1` und `[2001:db8::1]:8172`.
-  Ohne Port gilt 8172.
-- Jede Welt bleibt erhalten (gefällte Bäume, Spielstände der Freunde), ein Ordner pro Welt:
-  `~/.local/share/best3dgame/worlds/NAME` bzw. `%LOCALAPPDATA%\best3dgame\worlds\NAME`.
-  Löschen oder Umbenennen geht dort direkt im Dateimanager (nicht, während die Welt gehostet wird).
-- Beendet der Host, wird gespeichert und alle anderen landen mit einer Meldung im Hauptmenü.
-- Für Spiele ohne Host-Rechner, der dauerhaft läuft, gibt es den eigenen Server (unten).
+- **Internet (IPv6)**, e.g. `[2001:db8::1]:8172` – the simplest way over the internet, without NAT and port
+  forwarding. For it both sides need IPv6 (check on test-ipv6.com), and the host must allow incoming connections: in
+  the router (FritzBox: "Freigaben → IPv6" for this machine, UDP 8172) and in the firewall of the machine (e.g.
+  `sudo ufw allow 8172/udp`, Windows asks by itself the first time you host).
+- **Home network (IPv4)**, e.g. `192.168.0.10:8172` – in the same network that works right away. Over the internet only
+  with port forwarding of **UDP 8172** in the router and the public IPv4 (does not work with DS-Lite/CGNAT).
+- Without both: a VPN like Tailscale, then enter the Tailscale address of the host.
+- The address input understands `host`, `host:port`, `1.2.3.4:8172`, `2001:db8::1` and `[2001:db8::1]:8172`.
+  Without a port 8172 applies.
+- Every world is kept (felled trees, save states of the friends), one folder per world:
+  `~/.local/share/best3dgame/worlds/NAME` or `%LOCALAPPDATA%\best3dgame\worlds\NAME`.
+  Deleting or renaming works there directly in the file manager (not while the world is being hosted).
+- When the host ends, it saves and all others land in the main menu with a message.
+- For games without a host machine that runs permanently there is the own server (below).
 
-| Taste            | Aktion                                       |
+| Key              | Action                                       |
 |------------------|----------------------------------------------|
-| W A S D          | laufen                                       |
-| Maus             | umsehen                                      |
-| Shift            | sprinten (kostet Ausdauer)                   |
-| Leertaste        | springen (kostet Ausdauer)                   |
-| Linksklick       | angreifen bzw. Baum fällen (gehalten: immer wieder) |
-| 1 – 6            | Schnellleiste: Gegenstand anlegen            |
-| F2               | Debug-Leiste (Uhrzeit, Mond, Wolken, NPC)    |
-| F3 / F4 / F9     | Debug: Koordinaten / Schweben / NPC anhalten |
-| C                | Charakter: Ausrüstung und Tasche             |
-| Tab              | Spielerliste (online)                        |
-| Esc              | Pausemenü                                    |
+| W A S D          | walk                                         |
+| Mouse            | look around                                  |
+| Shift            | sprint (costs stamina)                       |
+| Space            | jump (costs stamina)                         |
+| Left click       | attack or fell a tree (held: again and again) |
+| 1 – 6            | hotbar: equip the item                       |
+| F2               | debug panel (time of day, moon, clouds, NPC) |
+| F3 / F4 / F9     | debug: coordinates / floating / stop the NPC |
+| C                | character: equipment and bag                 |
+| Tab              | player list (online)                         |
+| Esc              | pause menu                                   |
 
-Das Pausemenü öffnet unter **Optionen** dieselbe Seite wie das Hauptmenü: Kantenglättung (MSAA), Schatten
-(Raytracing mit passender GPU, sonst Shadow Maps, oder aus),
-Wasserspiegelung (hoch: mit Figuren; einfach: nur Umgebung, etwas schneller; aus: nur Himmel), Wolken (hoch:
-schärfer und detailreicher; niedrig: schneller, vor allem bei großen Fenstern), Lichtstrahlen (einfach: Strahlen durch
-Wolkenlücken und an Bäumen vorbei, wenn die Sonne im Bild steht; hoch: zusätzlich Lichtschächte im Wald aus jeder
-Richtung, teurer – vor allem mit Raytracing-Schatten), Bildschirmwackeln und Lautstärke. Einstellungen, Name und
-Spielerschlüssel liegen unter `~/.config/best3dgame/settings.txt` bzw. `%LOCALAPPDATA%\best3dgame\settings.txt`.
+Under **Optionen** the pause menu opens the same page as the main menu: anti-aliasing (MSAA), shadows (ray tracing
+with a suitable GPU, otherwise shadow maps, or off), water reflection (high: with figures; simple: only surroundings,
+somewhat faster; off: only sky), clouds (high: sharper and more detailed; low: faster, especially with large windows),
+light shafts (simple: shafts through gaps in the clouds and past trees when the sun is in the picture; high:
+additionally shafts of light in the forest from every direction, more expensive – especially with ray-traced shadows),
+screen shake and volume. Settings, name and player key lie under `~/.config/best3dgame/settings.txt` or
+`%LOCALAPPDATA%\best3dgame\settings.txt`.
 
-### Chat und KI
+### Chat and AI
 
-Im Mehrspielerspiel (auch beim Hosten) öffnet **Enter** den Chat; alle auf dem Server sehen die Zeilen. Mit
-`/ki TEXT` spricht man die KI an, z. B. `/ki spawn zwei Gegner vor mir`, `/ki töte alle`, `/ki starte das Level neu`.
-Die KI ist Claude Code auf dem Rechner des Hosts (keine Zusatzkosten): beim Hosten startet der Server es selbst, sobald
-jemand `/ki` schreibt (Pausemenü: „KI im Chat“; dedizierter Server: `--ki`). Nötig sind ein angemeldetes Claude Code und
-Node.js – Einzelheiten in [tools/mcp/README.md](tools/mcp/README.md). Solange sie an einem Wunsch arbeitet, zeigt der
-Chat „KI überlegt ...“.
+In the multiplayer game (also when hosting) **Enter** opens the chat; everyone on the server sees the lines. With
+`/ki TEXT` you address the AI, e.g. `/ki spawn zwei Gegner vor mir`, `/ki töte alle`, `/ki starte das Level neu` (it
+answers in the language you write in). The AI is Claude Code on the host's machine (no extra cost): when hosting the
+server starts it by itself as soon as someone writes `/ki` (pause menu: "KI im Chat"; dedicated server: `--ai`).
+Needed are a logged-in Claude Code and Node.js – details in [tools/mcp/README.md](tools/mcp/README.md). While it works
+on a request, the chat shows "KI überlegt ..." (AI is thinking).
 
-## Eigener Server
+## Own server
 
 ```sh
-./build/linux-Release/best3dgame_server [--world NAME] [--port 8172] [--seed 1337] [--max-players 16] [--name "Mein Server"]
+./build/linux-Release/best3dgame_server [--world NAME] [--port 8172] [--seed 1337] [--max-players 16] [--name "My server"]
 ```
 
-- Eine neue Welt lässt sich mit `--mountains`, `--valley-mountains`, `--lakes`, `--rivers`, `--trees`, `--weather` (je
-  Stufe 0–3 wie in der Tabelle unter
-  [Welten](#welten)) und `--day`, `--night` (Minuten, 5–720 in 5er-Schritten) einstellen, z. B.
-  `--mountains 3 --lakes 2 --rivers 3 --day 60` für Hochgebirge mit Seen, Strom und einstündigem Tag.
+- A new world can be set up with `--mountains`, `--valley-mountains`, `--lakes`, `--rivers`, `--trees`, `--weather`
+  (each level 0–3 as in the table under [Worlds](#worlds)) and `--day`, `--night` (minutes, 5–720 in steps of 5), e.g.
+  `--mountains 3 --lakes 2 --rivers 3 --day 60` for high mountains with lakes, a stream and a day of one hour.
+- Worlds lie under `worlds/NAME` next to the server program (or a path with `--world`).
+  A world contains the seed, felled trees and the save states (position, equipment, bag) as text files.
+- Console commands: `status`, `save`, `kick <id|name>`, `quit`, `ai on|off`, in defense worlds `restart`. Ctrl+C saves
+  and ends as well.
+- Open port **8172/UDP** in the firewall. In the game enter e.g. `192.168.0.10:8172`.
+- `--list-worlds` shows the existing worlds.
 
-- Welten liegen unter `worlds/NAME` neben dem Server-Programm (oder ein Pfad bei `--world`).
-  Eine Welt enthält Seed, gefällte Bäume und die Spielstände (Position, Ausrüstung, Tasche) als Textdateien.
-- Konsolenbefehle: `status`, `save`, `kick <id|name>`, `quit`. Strg+C speichert und beendet ebenfalls.
-- Port **8172/UDP** in der Firewall freigeben. Im Spiel z. B. `192.168.0.10:8172` eintragen.
-- `--list-worlds` zeigt die vorhandenen Welten.
+### Controlling the server in the browser
 
-### Server im Browser steuern
-
-`tools/server-ui` ist eine Web-Oberfläche (Node.js ≥ 20.19 + React) für den eigenen Server: Welt wählen oder neu
-anlegen, Port, Spielerzahl und Name einstellen, starten und stoppen, Spieler online sehen und entfernen, Konsole
-live mitlesen und Befehle eingeben.
+`tools/server-ui` is a web interface (Node.js ≥ 20.19 + React) for the own server: choose or create a world, set port,
+number of players and name, start and stop, see and remove players online, read the console live and enter commands.
 
 ```sh
 cd tools/server-ui
-npm install          # einmalig
-npm run build        # Oberfläche bauen (nach Änderungen an src/)
+npm install          # once
+npm run build        # build the interface (after changes to src/)
 npm start            # -> http://127.0.0.1:8190/
 ```
 
-- Benutzt den zuletzt gebauten `best3dgame_server` unter `build/`; anderer Pfad mit `npm start -- --server PFAD`.
-- Stoppen schickt dem Server `quit`, er speichert also wie gewohnt. Strg+C in der Oberfläche beendet auch ihn sauber.
-- Standardmäßig nur auf diesem Rechner erreichbar. Von anderen Rechnern aus:
-  `npm start -- --listen 0.0.0.0 --password GEHEIM` (Browser fragt nach dem Passwort, Benutzername beliebig).
-  Das Passwort geht ohne HTTPS unverschlüsselt durchs Netz – nur im Heimnetz oder über ein VPN nutzen.
-- `--autostart` startet den Server gleich mit den zuletzt benutzten Einstellungen (z. B. als Dienst).
-- Entwickeln mit Hot Reload: `npm start` und zusätzlich `npm run dev` (-> http://localhost:8191/).
+- Uses the `best3dgame_server` built last under `build/`; another path with `npm start -- --server PATH`.
+- Stopping sends `quit` to the server, so it saves as usual. Ctrl+C in the interface ends it cleanly too.
+- By default only reachable on this machine. From other machines:
+  `npm start -- --listen 0.0.0.0 --password SECRET` (the browser asks for the password, any user name).
+  Without HTTPS the password goes through the network unencrypted – only use it in the home network or via a VPN.
+- `--autostart` starts the server right away with the settings used last (e.g. as a service).
+- Developing with hot reload: `npm start` and additionally `npm run dev` (-> http://localhost:8191/).
 
-## Entwickler-Optionen
+## Developer options
 
 ```text
---connect HOST[:PORT]   direkt verbinden          --name NAME          Spielername
---host                  direkt ein Spiel hosten   --world NAME|PFAD    Welt allein spielen, mit --host hosten
---seed N                Seed für neue Welt        --host-menu          mit der Weltauswahl (Hosten) starten
---race RASSE            mensch/elf/orc/moosling   --page SEITE          Hauptmenü-Seite (einzelspieler, neue-welt,
-                                                  mehrspieler, charakter, optionen)
-                                                  bzw. lokal mit Pausemenü (pause, pause-optionen) oder
-                                                  Debug-Leiste (debug)
---faction NAME          hainbund|eisenwacht|glutklan  --attack      zum Gegner drehen, ständig angreifen
---run-npcs              NPC laufen lassen (steht sonst still)   --stop-npcs   NPC anhalten (falls online an)
---walk                  stur geradeaus laufen
---viewer [MODELL]       Modellbetrachter (mensch, elf, orc, moosling, sproessling, eiche, birke, fichte, kiefer, banner,
-                        waldwesen, nexus)
---anim NAME             Animation dort: stehen, gehen, rennen, springen, hieb, treffer, sterben
---verteidigung          neue Welten (--world, --host) im Spielmodus Verteidigung
---ready                 Verteidigung: gleich "bereit" stimmen   --debug-defense N   1 Phase weiter, 2 alle besiegen, 3 neu
---gather                Verteidigung: alles in Reichweite aufheben   --craft N   Rezept N herstellen, sobald es geht
---build N               Verteidigung: Bauteil N (0 Boden, 1 Holzwand, 2 Steinwand, 3 Tür, 4 Palisade, 5 Werkbank)
-                        vor die Figur setzen; --debug-defense 4 gibt je 50 Holz, Stein, Erz und Gold
---studio                dort nur das Modell vor Weiß (ohne Welt und Leisten); --zoom F näher/weiter
---frames N              N Frames rendern, beenden (Testmodus, Fehler auf stderr, Exit-Code 2 bei Validation-Fehlern)
---screenshot DATEI      letzten Frame als BMP     --menu               im Testmodus Menüs zeigen
---bot                   Figur läuft selbst        --chop               ständig Axthiebe
---character             Charakteransicht offen    --equip ID,ID,...    Gegenstände an-/ablegen
---aa 1|2|4              MSAA                      --shadows 0|1|2      Schatten aus/Raytracing/Shadow Maps
---reflections 0|1|2     Wasserspiegelung aus/einfach/hoch    --no-ambience   ohne Nebel, Laub, Vögel, Insekten
---time STUNDEN          Uhrzeit (z. B. 22.5)      --moon PHASE         Mondphase 0..1 (0.5 Vollmond)
---clouds B              Bewölkung 0..1 fest, -1 = Wetter wechselt
---cloud-quality 0|1|2   Wolken niedrig/mittel/hoch
---shafts 0|1|2          Lichtstrahlen aus/einfach/hoch
---cirrus M              Schleierwolken 0..1 fest, -1 = wechseln von selbst
---wind S                Windstärke 0..1 fest (0 still, 0.3 Brise, 1 Sturm), -1 = wechselt mit dem Wetter
-                        (online: beim Server einstellen, wie mit der Debug-Leiste)
---novsync               Bildrate nicht begrenzen  --key HEX32          Spielerschlüssel
---pos X Z               Startposition             --view YAW PITCH     Blickrichtung
---sound                 Ton auch im Testmodus     --audio-out DATEI    Ton als WAV aufnehmen statt ausgeben
---testwelt              lokal: Bäume an festen Stellen (Tests)   --cam X Y Z YAW PITCH   freie Kamera (Tests)
+--connect HOST[:PORT]   connect directly           --name NAME          player name
+--host                  host a game directly       --world NAME|PATH    play a world alone, host it with --host
+--seed N                seed for a new world       --host-menu          start with the world selection (hosting)
+--race RACE             human/elf/orc/mossling     --page PAGE          main menu page (singleplayer, new-world,
+                                                   multiplayer, character, options)
+                                                   or locally with the pause menu (pause, pause-options) or the
+                                                   debug panel (debug)
+--faction NAME          grove|iron|ember           --attack             turn to the enemy, attack all the time
+--run-npcs              let the NPC walk (otherwise it stands still)   --stop-npcs   stop the NPC (if on online)
+--walk                  walk stubbornly straight ahead
+--viewer [MODEL]        model viewer (human, elf, orc, mossling, sprout, oak, birch, spruce, pine, banner,
+                        creature, nexus, bed)
+--anim NAME             animation there: idle, walk, run, jump, strike, hit, die
+--defense               new worlds (--world, --host) in the game mode defense
+--project NAME          new worlds get this project (game mode as a graph, templates) instead of "Verteidigung"
+--ready                 defense: vote "ready" right away   --debug-defense N   1 next phase, 2 defeat all, 3 restart
+--gather                defense: pick up everything within reach   --craft N   craft recipe N as soon as possible
+--build N               defense: place building piece N (0 floor, 1 wood wall, 2 stone wall, 3 door, 4 palisade,
+                        5 workbench) in front of the figure; --debug-defense 4 gives 50 each of wood, stone, ore, gold
+--figure NAME           side view: figure human/elf/orc/mossling/sprout   --realtime   real time per frame (online tests)
+--studio                there only the model in front of white (without world and panels); --zoom F closer/further
+--frames N              render N frames, exit (test mode, errors on stderr, exit code 2 on validation errors)
+--screenshot FILE       last frame as BMP          --menu               show menus in test mode
+--bot                   the figure walks by itself --chop               axe blows all the time
+--character             character view open        --equip ID,ID,...    equip/unequip items
+--aa 1|2|4              MSAA                       --shadows 0|1|2      shadows off/ray tracing/shadow maps
+--reflections 0|1|2     water reflection off/simple/high    --no-ambience   without fog, leaves, birds, insects
+--time HOURS            time of day (e.g. 22.5)    --moon PHASE         moon phase 0..1 (0.5 full moon)
+--clouds B              cloud cover 0..1 fixed, -1 = weather changes
+--cloud-quality 0|1|2   clouds low/medium/high
+--shafts 0|1|2          light shafts off/simple/high
+--cirrus M              cirrus clouds 0..1 fixed, -1 = change by themselves
+--wind S                wind strength 0..1 fixed (0 calm, 0.3 breeze, 1 storm), -1 = changes with the weather
+                        (online: set it at the server, like with the debug panel)
+--novsync               do not limit the frame rate  --key HEX32        player key
+--pos X Z               start position             --view YAW PITCH     view direction
+--sound                 sound in test mode too     --audio-out FILE     record the sound as WAV instead of outputting it
+--testworld             locally: trees at fixed spots (tests)   --cam X Y Z YAW PITCH   free camera (tests)
+--world-code CODE       play the world of this code (top left in the game) without a save state
+--scene NAME            play a scene from the editor locally
 ```
 
-Beispiel für einen schnellen Netzwerktest:
+Example of a quick network test:
 
 ```sh
-./build/linux-Release/best3dgame_server --world /tmp/testwelt --port 27999 &
+./build/linux-Release/best3dgame_server --world /tmp/testworld --port 27999 &
 ./build/linux-Release/best3dgame --connect 127.0.0.1:27999 --bot --frames 400
 ```
 
-## Projektaufbau
+## Project structure
 
 ```text
-src/core/       Logging, Kommandozeile, Betriebssystem-Hilfen (System.h)
-src/math/       Vektoren/Matrizen, Rauschen, Zufall
-src/platform/   Fenster, Eingabe und Tonausgabe: Window.cpp/AudioDevice.cpp (Win32/WASAPI), *Sdl.cpp (Linux/SDL3)
-src/audio/      Mischpult (räumlicher Klang), prozedurale Klänge, WAV-Dateien
-src/net/        UDP-Sockets, Protokoll, Client-Verbindung
-src/world/      Welt aus dem Seed (Gelände, Berge, Bäume, Gras), Bäumefällen, Tageszeit } gemeinsam mit
-src/rules/      Spielregeln: Bewegung, Kampf, Ausrüstung, Fraktionen, Rassen, NPC-KI    } dem Server
-src/game/       Spiel: Hauptschleife, Menüs, Spieler, Vorhersage, Ton-Ereignisse
-src/ui/         Oberflächen-Bausteine, Charakteransicht, Gegenstandssymbole
-src/models/     prozedurale Modelle (Figuren, Bäume)
-src/effects/    rein optische Effekte (Kampf, fallende Bäume)
-src/renderer/   Vulkan-Renderer: vulkan/ (Grundlagen), passes/ (Gelände, Bäume, Gras, Himmel, Wolken, Figuren, HUD),
-                lighting/ (Schatten per Raytracing oder Shadow Maps, Wasserspiegelung), overlay/ (2D-Text)
-src/server/     dedizierter Server und Speichern der Welten
-shaders/        GLSL-Shader (werden in das Programm einkompiliert)
+src/core/       logging, command line, operating system helpers (System.h)
+src/math/       vectors/matrices, noise, random
+src/platform/   window, input and sound output: Window.cpp/AudioDevice.cpp (Win32/WASAPI), *Sdl.cpp (Linux/SDL3)
+src/audio/      mixer (spatial sound), procedural sounds, WAV files
+src/net/        UDP sockets, protocol, client connection, content transfer (maps, templates)
+src/world/      world from the seed (terrain, mountains, trees, grass, water), felling trees, time of day } shared with
+src/rules/      game rules: movement, combat, equipment, factions, races, NPC AI, defense, side view    } the server
+src/logic/      visual logic and projects (templates, game mode as a graph)                              }
+src/scene/      scenes/maps of the editor                                                                }
+src/game/       game: main loop, menus, player, prediction, sound events
+src/ui/         interface building blocks, character view, item icons
+src/models/     procedural models (figures, trees), models from Blender (glTF)
+src/effects/    purely visual effects (combat, falling trees, torches, ambience)
+src/renderer/   Vulkan renderer: vulkan/ (basics), passes/ (terrain, trees, grass, sky, clouds, figures, HUD),
+                lighting/ (shadows via ray tracing or shadow maps, water reflection), overlay/ (2D text)
+src/editor/     scene and logic editor (best3dgame_editor)
+src/server/     dedicated server and saving of the worlds
+shaders/        GLSL shaders (compiled into the program)
 ```
 
-Mehr Details zur Architektur und zu den Regeln für Änderungen stehen in [CLAUDE.md](CLAUDE.md).
+More details on the architecture and on the rules for changes are in [CLAUDE.md](CLAUDE.md).

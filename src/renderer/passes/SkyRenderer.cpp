@@ -17,9 +17,9 @@ void SkyRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayout,
         .fragmentSpirv = kFragSpv,
         .layout = sceneLayout,
         .target = target,
-        // Liegt auf der Fernebene (Tiefe 0, Reversed-Z) und besteht den Test "größer oder gleich" nur dort, wo noch nichts
-        // gezeichnet ist: als Letztes gezeichnet rechnet der Himmel nur die Pixel, in denen er zu sehen ist (auf
-        // Handy-GPUs spart das einen ganzen Bildschirm voll Shader)
+        // Lies on the far plane (depth 0, reversed-Z) and passes the test "greater or equal" only where nothing has
+        // been drawn yet: drawn last, the sky only computes the pixels in which it can be seen (on phone GPUs this
+        // saves a whole screen full of shader work)
         .depthTest = true,
     });
 }
@@ -31,5 +31,5 @@ void SkyRenderer::destroyPipelines(VkDevice device) {
 
 void SkyRenderer::record(VkCommandBuffer cmd) const {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-    vkCmdDraw(cmd, 3, 1, 0, 0); // Dreieck wird im Vertex-Shader erzeugt
+    vkCmdDraw(cmd, 3, 1, 0, 0); // the triangle is generated in the vertex shader
 }

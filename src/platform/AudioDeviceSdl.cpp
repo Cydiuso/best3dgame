@@ -8,27 +8,27 @@ bool AudioDevice::open(Render render) {
     close();
     render_ = std::move(render);
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-        logInfo("Ton: SDL-Audio nicht verfuegbar ({}) - ohne Ton", SDL_GetError());
+        logInfo("Sound: SDL audio not available ({}) - no sound", SDL_GetError());
         return false;
     }
-    // Kleine Blöcke: Hiebe und Schritte sollen ohne merkliche Verzögerung zu hören sein (512 Frames ~ 11 ms)
+    // Small blocks: blows and footsteps should be heard without noticeable delay (512 frames ~ 11 ms)
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
     const SDL_AudioSpec spec{.format = SDL_AUDIO_F32, .channels = kChannels, .freq = kSampleRate};
     stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, &AudioDevice::callback, this);
     if (!stream_) {
-        logInfo("Ton: kein Ausgabegeraet ({}) - ohne Ton", SDL_GetError());
+        logInfo("Sound: no output device ({}) - no sound", SDL_GetError());
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
         return false;
     }
     SDL_ResumeAudioStreamDevice(stream_);
     open_ = true;
-    logInfo("Ton: {}", SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "SDL");
+    logInfo("Sound: {}", SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "SDL");
     return true;
 }
 
 void AudioDevice::close() {
     if (!open_) return;
-    SDL_DestroyAudioStream(stream_); // hält das Gerät an und wartet auf einen laufenden Rückruf
+    SDL_DestroyAudioStream(stream_); // stops the device and waits for a running callback
     stream_ = nullptr;
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
     open_ = false;

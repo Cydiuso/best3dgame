@@ -14,7 +14,7 @@ namespace {
 constexpr Vec3 kUp{0, 1, 0};
 
 // ---------------------------------------------------------------------------
-// Hilfen
+// Helpers
 // ---------------------------------------------------------------------------
 Vec3 randomUnit(Random& rng) {
     float z = rng.range(-1.0f, 1.0f), a = rng.range(0.0f, 2.0f * kPi);
@@ -27,7 +27,7 @@ Vec3 perpendicular(const Vec3& d) {
     return normalize(cross(t, d));
 }
 
-// Richtung, die um angle von dir abweicht; azimuth wählt, wohin (rund um dir)
+// Direction that deviates from dir by angle; azimuth picks where (around dir)
 Vec3 deflect(const Vec3& dir, float angle, float azimuth) {
     Vec3 a = perpendicular(dir), b = cross(dir, a);
     return normalize(dir * std::cos(angle) + (a * std::cos(azimuth) + b * std::sin(azimuth)) * std::sin(angle));
@@ -36,21 +36,21 @@ Vec3 deflect(const Vec3& dir, float angle, float azimuth) {
 Vec3 horizontal(const Vec3& v) { return normalize(Vec3{v.x, 0, v.z}); }
 
 // ---------------------------------------------------------------------------
-// Skelett: Äste als Punktfolgen, Laub als Karten
+// Skeleton: branches as point sequences, leaves as cards
 // ---------------------------------------------------------------------------
 struct Node {
     Vec3  pos;
     float radius;
-    float v; // Länge vom Stammfuß aus (m), für die Rindenstruktur
+    float v; // length from the trunk foot (m), for the bark structure
 };
 
 struct Branch {
     std::vector<Node> nodes;
-    int               level = 0; // 0 = Stamm
+    int               level = 0; // 0 = trunk
 };
 
 struct Card {
-    Vec3     center, u, v; // u, v = halbe Kanten; u zeigt bei Nadeln vom Ast zur Spitze
+    Vec3     center, u, v; // u, v = half edges; for needles u points from the branch to the tip
     LeafKind kind;
 };
 
@@ -58,11 +58,11 @@ struct Skeleton {
     std::vector<Branch> branches;
     std::vector<Card>   cards[kTreeLodCount];
     BarkKind            bark = BarkKind::Oak;
-    // Krone für Verdeckung und Laubnormalen: Ellipsoid (aus den Karten) oder Kegel (Fichte)
+    // Crown for occlusion and leaf normals: ellipsoid (from the cards) or cone (spruce)
     bool  cone = false;
     float coneBase = 0, coneTop = 0, coneRadius = 0;
-    // Ferne Detailstufe: Zweige (Astebene 2) dünner als dieser Radius (m) fallen weg. Bei der Fichte alle – sie liegen
-    // dort unter den Nadelkarten und waren fast 90 % der Dreiecke des fernen Baums
+    // Far detail level: twigs (branch level 2) thinner than this radius (m) are dropped. For the spruce all of them –
+    // they lie under the needle cards there and were almost 90 % of the triangles of the far tree
     float farTwigRadius = 0.03f;
     Vec3  crownCenter, crownRadius{1, 1, 1};
 };
@@ -82,7 +82,7 @@ BranchPoint pointOn(const std::vector<Node>& n, float t) {
             std::lerp(a.v, b.v, k)};
 }
 
-// Schließt einen Ast mit einer kurzen Spitze ab (sonst sähe man in das offene Rohr)
+// Closes a branch with a short tip (otherwise you would look into the open tube)
 void closeTip(Branch& b) {
     const Node& last = b.nodes.back();
     const Node& prev = b.nodes[b.nodes.size() - 2];
@@ -91,7 +91,7 @@ void closeTip(Branch& b) {
     b.nodes.push_back({last.pos + d * extra, 0.002f, last.v + extra});
 }
 
-// Büschel aus mehreren Karten in verschiedenen Lagen; für die ferne Stufe zwei große gekreuzte Karten
+// Cluster of several cards in different positions; for the far level two large crossed cards
 void addCluster(Skeleton& sk, Random& rng, const Vec3& center, const Vec3& outward, float size, int cards,
                 LeafKind kind, float lod1Chance) {
     for (int i = 0; i < cards; ++i) {
@@ -116,7 +116,7 @@ void addCluster(Skeleton& sk, Random& rng, const Vec3& center, const Vec3& outwa
 }
 
 // ---------------------------------------------------------------------------
-// Laubbäume: rekursives Wachstum (Stamm -> Hauptäste -> Äste -> Zweige)
+// Broadleaf trees: recursive growth (trunk -> main branches -> branches -> twigs)
 // ---------------------------------------------------------------------------
 struct Deciduous {
     float    trunkLength = 4.5f, trunkRadius = 0.3f, lean = 0.04f, trunkTip = 0.35f;
@@ -130,7 +130,7 @@ struct Deciduous {
     float    clusterSize = 1.15f;
     int      clusterCards = 7;
     float    lod1Chance = 1.0f;
-    bool     leaderCluster = false; // Laub auch an der Stammspitze (durchgehender Stamm)
+    bool     leaderCluster = false; // leaves also at the trunk tip (continuous trunk)
     LeafKind leaf = LeafKind::Oak;
     int      segments[4] = {10, 6, 4, 3};
 };
@@ -159,7 +159,7 @@ void grow(Skeleton& sk, Random& rng, const Deciduous& p, Vec3 pos, Vec3 dir, flo
         for (int k = 0; k < n; ++k) {
             float t = start + (1.0f - start) * (((float)k + rng.range(0.2f, 0.9f)) / (float)n);
             BranchPoint at = pointOn(b.nodes, t);
-            azimuth += 2.39996f + rng.range(-0.3f, 0.3f); // Goldener Winkel: Äste verteilen sich rundum
+            azimuth += 2.39996f + rng.range(-0.3f, 0.3f); // golden angle: branches spread all around
             Vec3 cdir = deflect(at.dir, p.childAngle[level] * rng.range(0.8f, 1.2f), azimuth);
             float clen = length * p.childLength[level] * (1.0f - p.apical * (t - start)) * rng.range(0.8f, 1.15f);
             float crad = at.radius * p.childRadius * rng.range(0.85f, 1.1f);
@@ -167,7 +167,7 @@ void grow(Skeleton& sk, Random& rng, const Deciduous& p, Vec3 pos, Vec3 dir, flo
         }
     }
 
-    // Laub an den äußeren Zweigen
+    // Leaves on the outer twigs
     const Vec3 tipPos = b.nodes.back().pos;
     const Vec3 outward = horizontal(tipPos + d * 0.01f);
     if (level == 3) {
@@ -219,9 +219,9 @@ Skeleton makeBirch(Random& rng) {
     p.childLength[2] = 0.6f;
     p.childRadius = 0.55f;
     p.gnarl[0] = 0.03f;
-    p.gravity = 0.6f; // hängende Zweige
+    p.gravity = 0.6f; // hanging twigs
     p.upward = 0.05f;
-    p.apical = 0.75f; // oben kürzere Äste: schmale Krone
+    p.apical = 0.75f; // shorter branches at the top: narrow crown
     p.clusterSize = 0.85f;
     p.leaderCluster = true;
     p.leaf = LeafKind::Birch;
@@ -230,7 +230,7 @@ Skeleton makeBirch(Random& rng) {
 }
 
 // ---------------------------------------------------------------------------
-// Nadelbäume
+// Conifers
 // ---------------------------------------------------------------------------
 Branch straightTrunk(Random& rng, float height, float radius, float curve) {
     Branch trunk;
@@ -267,7 +267,7 @@ Skeleton makeSpruce(Random& rng) {
     float phase = rng.range(0.0f, 2.0f * kPi);
     int whorl = 0;
     for (float y = base; y < H - 0.35f; y += 0.32f * rng.range(0.85f, 1.15f), ++whorl) {
-        const float rel = (H - y) / (H - base); // 1 unten, 0 oben
+        const float rel = (H - y) / (H - base); // 1 at the bottom, 0 at the top
         const int n = rel > 0.15f ? 5 + (int)(rng.uniform() * 3.0f) : 4;
         phase += 0.6f;
         float trunkRadius = 0, trunkV = 0;
@@ -275,7 +275,7 @@ Skeleton makeSpruce(Random& rng) {
         for (int k = 0; k < n; ++k) {
             const float az = phase + (float)k * 2.0f * kPi / (float)n + rng.range(-0.25f, 0.25f);
             const float L = (0.35f + 2.9f * std::pow(rel, 0.9f)) * rng.range(0.85f, 1.1f);
-            const float droop = 0.05f + 0.4f * rel; // untere Äste hängen stärker
+            const float droop = 0.05f + 0.4f * rel; // lower branches hang more
             Vec3 d = normalize(Vec3{std::cos(az), 0.25f - 0.45f * rel, std::sin(az)});
 
             Branch b;
@@ -291,7 +291,7 @@ Skeleton makeSpruce(Random& rng) {
                 b.nodes.push_back({pos, std::max(r0 * (1.0f - 0.2f * i), 0.005f), v});
             }
 
-            // Nadelkarten entlang des Asts, flach mit leichter Neigung, bei langen Ästen eine zweite steilere
+            // Needle cards along the branch, flat with a slight tilt, a second steeper one on long branches
             const int m = std::max(1, (int)std::round(L / 0.75f));
             for (int i = 0; i < m; ++i) {
                 BranchPoint at = pointOn(b.nodes, ((float)i + 0.5f) / (float)m);
@@ -310,7 +310,7 @@ Skeleton makeSpruce(Random& rng) {
                     }
                 }
             }
-            // Ferne Stufe: eine Karte über den ganzen Ast, nur für jeden zweiten Ast (dafür breiter)
+            // Far level: one card over the whole branch, only for every second branch (wider instead)
             {
                 BranchPoint at = pointOn(b.nodes, 0.55f);
                 Vec3 side = normalize(cross(kUp, at.dir));
@@ -318,7 +318,7 @@ Skeleton makeSpruce(Random& rng) {
                 Vec3 across = side * std::cos(0.25f) + lift * std::sin(0.25f);
                 const float halfWid = 0.65f + 0.35f * rel;
                 sk.cards[1].push_back({at.pos, at.dir * (L * 0.6f + 0.2f), across * halfWid, LeafKind::Spruce});
-                if (k % 2 == (whorl & 1) && L > 0.8f) { // schräg gekreuzt, damit der Baum von der Seite dicht wirkt
+                if (k % 2 == (whorl & 1) && L > 0.8f) { // crossed diagonally so the tree looks dense from the side
                     Vec3 steep = side * std::cos(1.1f) + lift * std::sin(1.1f);
                     sk.cards[1].push_back({at.pos, at.dir * (L * 0.55f + 0.2f), steep * halfWid * 0.6f, LeafKind::Spruce});
                 }
@@ -327,7 +327,7 @@ Skeleton makeSpruce(Random& rng) {
         }
     }
 
-    // Spitze: zwei gekreuzte aufrechte Karten
+    // Tip: two crossed upright cards
     const Vec3 top = trunkAt(trunk, H - 0.45f);
     for (int lod = 0; lod < kTreeLodCount; ++lod) {
         sk.cards[lod].push_back({top, kUp * 0.6f, Vec3{0.3f, 0, 0}, LeafKind::Spruce});
@@ -373,7 +373,7 @@ Skeleton makePine(Random& rng) {
                 v += L / 5.0f;
                 b.nodes.push_back({pos, std::max(r0 * (1.0f - 0.15f * i), 0.008f), v});
             }
-            // Seitenzweige mit Nadelbüscheln
+            // Side twigs with needle clusters
             const int subs = 2 + (int)(rng.uniform() * 2.0f);
             for (int s = 0; s < subs; ++s) {
                 BranchPoint at = pointOn(b.nodes, rng.range(0.4f, 0.9f));
@@ -401,7 +401,7 @@ Skeleton makePine(Random& rng) {
     const Vec3 top = trunk.nodes.back().pos;
     addCluster(sk, rng, top, kUp, 1.1f, 5, LeafKind::Pine, 1.0f);
 
-    // Abgestorbene Aststummel unterhalb der Krone
+    // Dead branch stubs below the crown
     const int stubs = 6 + (int)(rng.uniform() * 5.0f);
     for (int i = 0; i < stubs; ++i) {
         float y = rng.range(2.5f, crownStart - 0.3f);
@@ -420,7 +420,7 @@ Skeleton makePine(Random& rng) {
 }
 
 // ---------------------------------------------------------------------------
-// Mesh-Erzeugung
+// Mesh generation
 // ---------------------------------------------------------------------------
 void fitCrown(Skeleton& sk) {
     if (sk.cards[0].empty()) return;
@@ -434,7 +434,7 @@ void fitCrown(Skeleton& sk) {
     sk.crownRadius = {std::max(r.x, 0.8f), std::max(r.y, 0.8f), std::max(r.z, 0.8f)};
 }
 
-// 0 = tief in der Krone (dunkel), 1 = außen
+// 0 = deep in the crown (dark), 1 = outside
 float crownExposure(const Skeleton& sk, const Vec3& p) {
     if (sk.cone) {
         float h = (p.y - sk.coneBase) / (sk.coneTop - sk.coneBase);
@@ -456,26 +456,26 @@ Vec3 crownOutward(const Skeleton& sk, const Vec3& p) {
     return normalize(Vec3{d.x / sk.crownRadius.x, d.y / sk.crownRadius.y, d.z / sk.crownRadius.z});
 }
 
-// Seiten pro Ring nach Detailstufe und Astebene (0 = Ast weglassen)
+// Sides per ring by detail level and branch level (0 = omit the branch)
 constexpr int kSides[kTreeLodCount][4] = {{10, 7, 5, 3}, {6, 4, 3, 0}};
-constexpr float kFurrowSpacing = 0.12f; // m zwischen zwei Rindenfurchen
+constexpr float kFurrowSpacing = 0.12f; // m between two bark furrows
 
-// Hängt die Ringe eines Asts an mesh.vertices und die Dreiecke an indices. Beim Stamm (splitNode >= 0) gehen die
-// Abschnitte unterhalb des Knotens splitNode stattdessen nach lowerIndices, und *splitRing ist der erste Vertex des
-// Rings an diesem Knoten (für die Schnittflächen).
+// Appends the rings of a branch to mesh.vertices and the triangles to indices. For the trunk (splitNode >= 0) the
+// sections below node splitNode go to lowerIndices instead, and *splitRing is the first vertex of the ring at this node
+// (for the cut faces).
 void emitBranch(MeshData& mesh, std::vector<uint32_t>& indices, const Skeleton& sk, const Branch& b, int lod,
                 int splitNode = -1, std::vector<uint32_t>* lowerIndices = nullptr, uint32_t* splitRing = nullptr) {
     const int sides = kSides[lod][b.level];
     if (sides == 0) return;
     if (lod == 1 && b.level == 2 && b.nodes.front().radius < sk.farTwigRadius) return;
-    // Ferne Detailstufe: Äste nur mit jedem zweiten Ring (ab 45 m sieht man die Biegung dazwischen nicht; halbiert
-    // ihre Dreiecke). Der Stamm behält alle – an seinen Ringen hängen Schnittfläche und Wurzelansatz
+    // Far detail level: branches only with every second ring (from 45 m on the bend in between cannot be seen; halves
+    // their triangles). The trunk keeps all – cut face and root flare hang on its rings
     std::vector<size_t> rings;
     const size_t step = lod == 1 && b.level > 0 && b.nodes.size() > 3 ? 2 : 1;
     for (size_t i = 0; i < b.nodes.size(); i += step) rings.push_back(i);
     if (rings.back() != b.nodes.size() - 1) rings.push_back(b.nodes.size() - 1);
 
-    // Umfangsperioden: ganzzahlig, damit die Rinde an der Naht nahtlos ist
+    // Periods around the circumference: whole numbers so the bark is seamless at the seam
     const float K = std::max(1.0f, std::round(2.0f * kPi * b.nodes.front().radius / kFurrowSpacing));
     const float barkCode = 2.0f * (float)sk.bark;
     const size_t n = rings.size();
@@ -486,17 +486,17 @@ void emitBranch(MeshData& mesh, std::vector<uint32_t>& indices, const Skeleton& 
     for (size_t i = 0; i < n; ++i) {
         const Node& node = b.nodes[rings[i]];
         Vec3 t = normalize(b.nodes[rings[std::min(i + 1, n - 1)]].pos - b.nodes[rings[i > 0 ? i - 1 : 0]].pos);
-        // Rahmen mitführen (parallel transport), damit sich die Ringe nicht verdrehen
+        // Carry the frame along (parallel transport) so the rings do not twist
         a = i == 0 ? perpendicular(t) : normalize(a - t * dot(a, t));
         Vec3 bb = cross(t, a);
-        float h = node.pos.y + 0.4f; // Höhe über dem Stammfuß (nur beim Stamm sinnvoll)
+        float h = node.pos.y + 0.4f; // height above the trunk foot (only meaningful for the trunk)
         float exposure = crownExposure(sk, node.pos);
         if (b.level == 0) exposure = std::min(exposure, 0.55f + 0.45f * smoothstep(0.0f, 1.8f, h));
         for (int j = 0; j <= sides; ++j) {
             float th = 2.0f * kPi * (float)j / (float)sides;
             Vec3 dir = a * std::cos(th) + bb * std::sin(th);
             float r = node.radius;
-            if (b.level == 0) { // Wurzelansatz: unten breiter, mit Wurzelrippen
+            if (b.level == 0) { // root flare: wider at the bottom, with root ribs
                 float flare = std::exp(-std::max(h - 0.2f, 0.0f) * 2.2f);
                 r *= 1.0f + flare * (0.35f + 0.3f * std::sin(5.0f * th + flarePhase));
             }
@@ -515,8 +515,8 @@ void emitBranch(MeshData& mesh, std::vector<uint32_t>& indices, const Skeleton& 
     }
 }
 
-// Schnittfläche: Fächer aus den Vertices eines Stammrings (ring = erster Vertex, sides + 1 Stück, der letzte
-// doppelt), Normale nach oben (Stumpf) oder unten (gefällter Stamm)
+// Cut face: fan from the vertices of a trunk ring (ring = first vertex, sides + 1 pieces, the last one twice), normal
+// up (stump) or down (felled trunk)
 void emitCutFace(MeshData& mesh, std::vector<uint32_t>& indices, uint32_t ring, int sides, bool up) {
     Vec3 center{};
     for (int j = 0; j < sides; ++j) center = center + mesh.vertices[ring + (uint32_t)j].position;
@@ -539,7 +539,7 @@ void emitCutFace(MeshData& mesh, std::vector<uint32_t>& indices, uint32_t ring, 
     }
 }
 
-// Fügt in den Stamm einen Knoten genau auf Höhe der Schnittfläche ein; liefert seinen Index
+// Inserts a node into the trunk exactly at the height of the cut face; returns its index
 int splitTrunk(Branch& trunk, float cutHeight) {
     std::vector<Node>& n = trunk.nodes;
     for (size_t i = 0; i + 1 < n.size(); ++i) {
@@ -578,9 +578,9 @@ TreeModelRanges emitModel(MeshData& mesh, Skeleton& sk) {
         if (b.level == 0) splitNode = splitTrunk(b, kStumpHeight);
 
     for (int lod = 0; lod < kTreeLodCount; ++lod) {
-        // Erst alle Vertices; Dreiecke getrennt sammeln, damit Stumpf und Rest direkt hintereinander liegen
-        // Hauptstamm über der Schnittfläche und Äste getrennt: ein gefällter Stamm rollt allein (Physik), die Äste
-        // bleiben mit dem Laub liegen (TreeData.h)
+        // First all vertices; collect triangles separately so stump and rest lie directly after each other
+        // Main trunk above the cut face and branches separately: a felled trunk rolls alone (physics), the branches
+        // stay lying with the leaves (TreeData.h)
         std::vector<uint32_t> lower, trunkUpper, branches;
         uint32_t splitRing = 0;
         for (const Branch& b : sk.branches) {
@@ -625,7 +625,7 @@ void measure(const MeshData& mesh, size_t firstVertex, TreeModelRanges& ranges) 
 
 enum class Species { Oak, Birch, Spruce, Pine };
 
-// Reihenfolge der Modelle; die Zuordnung in buildTreeData verlässt sich darauf
+// Order of the models; the assignment in buildTreeData relies on it
 constexpr Species kModels[] = {Species::Oak,    Species::Oak,    Species::Oak,  Species::Birch, Species::Birch,
                                Species::Spruce, Species::Spruce, Species::Spruce, Species::Pine, Species::Pine};
 constexpr uint32_t kFirstOak = 0, kOakCount = 3, kFirstBirch = 3, kBirchCount = 2;
@@ -658,7 +658,7 @@ Skeleton growModel(uint32_t seed, size_t i) {
     return makeOak(rng);
 }
 
-// Radius des Stamms bei Höhe h über dem Stammfuß wie in emitBranch: Wurzelansatz mit mittlerer Rippenhöhe
+// Radius of the trunk at height h above the trunk foot as in emitBranch: root flare with mean rib height
 float flaredRadius(float radius, float h) { return radius * (1.0f + std::exp(-std::max(h - 0.2f, 0.0f) * 2.2f) * 0.35f); }
 } // namespace
 
@@ -673,7 +673,7 @@ std::vector<TrunkShape> treeTrunkShapes(uint32_t seed) {
             shapes.push_back({});
             continue;
         }
-        // Mitte und Radius je Höhe zwischen Boden (Modell-y 0,1: Bäume stehen 0,1 m tief) und Kopfhöhe 1,9 m
+        // Center and radius per height between the ground (model y 0.1: trees stand 0.1 m deep) and head height 1.9 m
         struct Slice {
             float x, z, r;
         };
@@ -712,12 +712,12 @@ std::vector<std::vector<TrunkPoint>> treeTrunkPaths(uint32_t seed) {
         std::vector<TrunkPoint>& out = paths.emplace_back();
         for (const Branch& b : sk.branches) {
             if (b.level != 0) continue;
-            // Entlang der Knoten gehen und etwa alle kTrunkPathStep m einen Punkt setzen (Knoten liegen dichter)
+            // Walk along the nodes and set a point about every kTrunkPathStep m (nodes lie denser)
             float sinceLast = 1e9f;
             for (size_t k = 0; k < b.nodes.size(); ++k) {
                 const Node& n = b.nodes[k];
                 if (n.radius < kTrunkPathMinRadius) {
-                    if (!out.empty() && k > 0) out.push_back({n.pos, kTrunkPathMinRadius}); // Spitze des festen Teils
+                    if (!out.empty() && k > 0) out.push_back({n.pos, kTrunkPathMinRadius}); // tip of the rigid part
                     break;
                 }
                 if (k > 0) sinceLast += length(n.pos - b.nodes[k - 1].pos);
@@ -735,14 +735,28 @@ std::vector<std::vector<TrunkPoint>> treeTrunkPaths(uint32_t seed) {
 
 uint32_t treeModelIndex(const Tree& tree) { return modelFor(tree); }
 
+namespace {
+struct SpeciesName {
+    Species     species;
+    const char* key;  // command line (--viewer oak)
+    const char* name; // displayed
+};
+constexpr SpeciesName kSpeciesNames[] = {{Species::Oak, "oak", "Eiche"},
+                                         {Species::Birch, "birch", "Birke"},
+                                         {Species::Spruce, "spruce", "Fichte"},
+                                         {Species::Pine, "pine", "Kiefer"}};
+} // namespace
+
 const char* treeSpeciesName(const Tree& tree) {
-    switch (kModels[modelFor(tree)]) {
-    case Species::Oak: return "Eiche";
-    case Species::Birch: return "Birke";
-    case Species::Spruce: return "Fichte";
-    case Species::Pine: return "Kiefer";
-    }
+    for (const SpeciesName& s : kSpeciesNames)
+        if (s.species == kModels[modelFor(tree)]) return s.name;
     return "Baum";
+}
+
+const char* treeSpeciesNameForKey(std::string_view key) {
+    for (const SpeciesName& s : kSpeciesNames)
+        if (key == s.key) return s.name;
+    return nullptr;
 }
 
 TreeData buildTreeData(std::span<const Tree> trees, uint32_t seed) {
@@ -752,7 +766,7 @@ TreeData buildTreeData(std::span<const Tree> trees, uint32_t seed) {
         const size_t firstVertex = data.mesh.vertices.size();
         TreeModelRanges ranges = emitModel(data.mesh, sk);
         measure(data.mesh, firstVertex, ranges);
-        ranges.species = (int)kModels[i]; // Reihenfolge von Species = Arten in leafpattern.glsl
+        ranges.species = (int)kModels[i]; // order of Species = species in leafpattern.glsl
         data.models.push_back(ranges);
     }
 

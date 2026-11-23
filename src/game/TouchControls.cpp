@@ -7,23 +7,23 @@
 #include "ui/Ui.h"
 
 namespace {
-// Drehung beim Wischen: ein Wisch über die ganze Bildschirmhöhe dreht so weit (Bogenmaß) – unabhängig von der
-// Auflösung des Handys
+// Rotation when swiping: a swipe over the whole screen height rotates this far (radians) – independent of the
+// resolution of the phone
 constexpr float kLookRadiansPerHeight = 2.4f;
-constexpr float kRadiansPerMouseCount = 0.002f; // wie kMouseSens in Player.cpp: Input rechnet in Mauszählern
-constexpr float kStickDeadZone = 0.3f;          // Anteil des Radius ohne Bewegung (ruhiger Daumen)
-constexpr float kStickDiagonal = 0.38f;         // ~sin 22,5°: ab hier zählt die Nebenrichtung (acht Richtungen)
-constexpr float kSprintBeyond = 1.25f;          // so weit über den Ring hinaus gezogen = sprinten
-constexpr float kButtonGrab = 1.2f;             // Knöpfe reagieren etwas außerhalb ihres Kreises (dicke Daumen)
-constexpr float kStickZone = 0.45f;             // linker Anteil der Breite, in dem ein Daumen den Stick greift
+constexpr float kRadiansPerMouseCount = 0.002f; // like kMouseSens in Player.cpp: Input computes in mouse counts
+constexpr float kStickDeadZone = 0.3f;          // share of the radius without movement (calm thumb)
+constexpr float kStickDiagonal = 0.38f;         // ~sin 22.5°: from here the secondary direction counts (eight directions)
+constexpr float kSprintBeyond = 1.25f;          // pulled this far beyond the ring = sprint
+constexpr float kButtonGrab = 1.2f;             // buttons react a bit outside their circle (thick thumbs)
+constexpr float kStickZone = 0.45f;             // left share of the width in which a thumb grabs the stick
 
-// Farben: dunkle, halb durchsichtige Flächen mit Bronze-Rand wie die übrige Oberfläche (UiColor), gedrückt heller
+// Colors: dark, semi-transparent areas with a bronze border like the rest of the UI (UiColor), lighter when pressed
 constexpr uint32_t kFill = 0x14100C70;
-constexpr uint32_t kFillPressed = 0x6E4424B0; // UiColor::kButtonHot, durchsichtiger
-constexpr uint32_t kRim = 0x5A4632C0;         // UiColor::kPanelBorder, durchsichtiger
-constexpr uint32_t kKnob = 0xF2EBDD90;        // UiColor::kText, durchsichtig
+constexpr uint32_t kFillPressed = 0x6E4424B0; // UiColor::kButtonHot, more transparent
+constexpr uint32_t kRim = 0x5A4632C0;         // UiColor::kPanelBorder, more transparent
+constexpr uint32_t kKnob = 0xF2EBDD90;        // UiColor::kText, transparent
 
-// Kreis bzw. Ring aus waagerechten Streifen (die Oberfläche kennt nur Rechtecke)
+// Circle or ring made of horizontal strips (the UI only knows rectangles)
 void disc(Overlay& o, float cx, float cy, float r, uint32_t rgba) {
     const int strips = std::max(12, (int)(r / 2.0f));
     const float h = 2.0f * r / (float)strips;
@@ -57,7 +57,7 @@ void TouchControls::layout(float width, float height, float s) {
     stickRadius_ = 80 * s;
     stickHomeX_ = 200 * s;
     stickHomeY_ = height - 190 * s;
-    // Rechte Hand: der große Angriffsknopf unter dem Daumen, die anderen im Bogen darum
+    // Right hand: the large attack button under the thumb, the others in an arc around it
     buttons_ = {{
         {Control::Attack, width - 140 * s, height - 170 * s, 66 * s, "Angriff", 0},
         {Control::Jump, width - 285 * s, height - 105 * s, 46 * s, "Springen", 0x20},
@@ -82,7 +82,7 @@ TouchControls::Control TouchControls::controlAt(float x, float y) const {
         const float dx = x - b.x, dy = y - b.y, grab = b.r * kButtonGrab;
         if (dx * dx + dy * dy <= grab * grab) return b.control;
     }
-    // Linke Seite: Stick (ein zweiter Finger dort dreht die Kamera), sonst Kamera
+    // Left side: stick (a second finger there rotates the camera), otherwise camera
     if (x < width_ * kStickZone && !held(Control::Stick)) return Control::Stick;
     return Control::Look;
 }
@@ -106,19 +106,19 @@ void TouchControls::update(Input& input, float width, float height, float scale,
         return;
     }
     layout(width, height, scale);
-    // Eben ins Spiel gewechselt: ein Antippen im Menü hat die Maustaste evtl. gedrückt hinterlassen (das Loslassen
-    // kam schon im Spiel und wurde nicht weitergegeben) – sonst gäbe der erste Angriff keinen Klick
+    // Just switched into the game: a tap in the menu may have left the mouse button pressed (the release already came
+    // in the game and was not passed on) – otherwise the first attack would give no click
     if (!wasActive) input.injectMouseButton(false);
 
-    // Finger zuordnen: beim Aufsetzen entscheidet die Stelle, was er bis zum Abheben steuert. Finger, die schon vor dem
-    // Spiel lagen (Antippen von "Weiterspielen"), bleiben unbeachtet
+    // Assign fingers: when touching down, the spot decides what it controls until lifted. Fingers that were already
+    // down before the game (tapping "Weiterspielen") are ignored
     const float lookScale = kLookRadiansPerHeight / std::max(height, 1.0f) / kRadiansPerMouseCount;
     for (const Touch& t : input.touches()) {
         auto it = std::ranges::find(fingers_, t.id, &Finger::id);
         if (it == fingers_.end()) {
             if (!t.began) continue;
             const Control c = controlAt(t.x, t.y);
-            if (c == Control::Stick) { // Stick entsteht unter dem Daumen, ganz auf dem Bildschirm
+            if (c == Control::Stick) { // the stick appears under the thumb, fully on the screen
                 stickX_ = std::clamp(t.x, stickRadius_ * 1.2f, width * kStickZone);
                 stickY_ = std::clamp(t.y, height * 0.3f, height - stickRadius_ * 1.2f);
             }
@@ -126,7 +126,7 @@ void TouchControls::update(Input& input, float width, float height, float scale,
             it = fingers_.end() - 1;
         }
         Finger& f = *it;
-        // Kamera: Wischen (auch mit dem Daumen auf dem Angriffsknopf, wie in Shootern)
+        // Camera: swiping (also with the thumb on the attack button, as in shooters)
         if (f.control == Control::Look || f.control == Control::Attack)
             input.injectLook((t.x - f.lastX) * lookScale, (t.y - f.lastY) * lookScale);
         if (f.control == Control::Stick) {
@@ -140,14 +140,14 @@ void TouchControls::update(Input& input, float width, float height, float scale,
         f.lastX = t.x;
         f.lastY = t.y;
     }
-    // Gewünschte Tasten: Stickrichtung in acht Richtungen, Knöpfe solange ein Finger darauf liegt – auch ein Finger,
-    // der in diesem Frame schon wieder abgehoben hat (kurzes Tippen bei wenigen Bildern pro Sekunde): der Knopf gilt
-    // dann für genau ein Frame als gedrückt
+    // Requested keys: stick direction in eight directions, buttons while a finger lies on them – also a finger that has
+    // already lifted again in this frame (short tap at few frames per second): the button then counts as pressed for
+    // exactly one frame
     std::array<bool, kKeys.size()> want{};
     const float length = std::sqrt(knobX_ * knobX_ + knobY_ * knobY_);
     if (length > stickRadius_ * kStickDeadZone) {
         const float nx = knobX_ / length, ny = knobY_ / length;
-        want[0] = ny < -kStickDiagonal; // W: nach oben
+        want[0] = ny < -kStickDiagonal; // W: up
         want[1] = nx < -kStickDiagonal; // A
         want[2] = ny > kStickDiagonal;  // S
         want[3] = nx > kStickDiagonal;  // D
@@ -164,12 +164,12 @@ void TouchControls::update(Input& input, float width, float height, float scale,
     if (attack != sentMouse_) input.injectMouseButton(attack);
     sentMouse_ = attack;
 
-    // Abgehobene und verschwundene Finger (z. B. Systemgeste) für das nächste Frame entfernen
+    // Remove lifted and vanished fingers (e.g. system gesture) for the next frame
     std::erase_if(fingers_, [&](const Finger& f) {
         const auto t = std::ranges::find(input.touches(), f.id, &Touch::id);
         return t == input.touches().end() || t->ended;
     });
-    if (!held(Control::Stick)) { // Knauf zurück in die Mitte (wird erst im nächsten Frame zu "keine Richtung")
+    if (!held(Control::Stick)) { // knob back to the center (only becomes "no direction" in the next frame)
         knobX_ = knobY_ = 0;
         sprinting_ = false;
     }
@@ -178,7 +178,7 @@ void TouchControls::update(Input& input, float width, float height, float scale,
 void TouchControls::draw(Overlay& o) const {
     if (!active_) return;
     const float s = scale_;
-    // Stick: ruht unten links, liegt ein Daumen darauf, dort, wo er aufgesetzt hat
+    // Stick: rests at the bottom left, if a thumb lies on it, where it touched down
     const bool stick = held(Control::Stick);
     const float cx = stick ? stickX_ : stickHomeX_, cy = stick ? stickY_ : stickHomeY_;
     disc(o, cx, cy, stickRadius_, kFill);

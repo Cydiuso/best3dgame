@@ -2,7 +2,7 @@
   "name": "best3dgame-server-ui",
   "private": true,
   "version": "1.0.0",
-  "description": "Browser-Oberfläche für best3dgame_server (Node + React)",
+  "description": "Browser interface for best3dgame_server (Node + React)",
   "type": "module",
   "scripts": {
     "dev": "vite",

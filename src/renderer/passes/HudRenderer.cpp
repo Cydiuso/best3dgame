@@ -21,10 +21,10 @@ const uint32_t kFragSpv[] = {
 #include "hud.frag.inc"
 };
 
-// muss zum push_constant-Block in hud.vert/.frag passen
+// must match the push_constant block in hud.vert/.frag
 struct PushConstants {
     float screen[2];
-    float srgbTarget; // 1 = Ziel speichert sRGB, Farben vorher linearisieren
+    float srgbTarget; // 1 = the target stores sRGB, linearize colors beforehand
     float pad_;
 };
 
@@ -37,7 +37,7 @@ const VkVertexInputAttributeDescription kAttributes[] = {
     {.location = 2, .binding = 0, .format = VK_FORMAT_R8G8B8A8_UNORM, .offset = (uint32_t)offsetof(HudRenderer::Instance, color)},
 };
 
-// Bild im GPU-Speicher mit Sicht (für Schrift- und Bild-Atlas)
+// Image in GPU memory with a view (for font and image atlas)
 void createImage(const VulkanContext& ctx, VkFormat format, uint32_t size, VkImage& image, VkDeviceMemory& memory,
                  VkImageView& view) {
     VkDevice device = ctx.device();
@@ -74,7 +74,7 @@ void createImage(const VulkanContext& ctx, VkFormat format, uint32_t size, VkIma
     VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &view));
 }
 
-// Ganzes Bild aus einem Puffer hochladen und lesbar machen (vorher undefiniert oder schon lesbar)
+// Upload a whole image from a buffer and make it readable (undefined or already readable before)
 void uploadWholeImage(const VulkanContext& ctx, VkImage image, uint32_t size, const void* data, VkDeviceSize bytes,
                       bool wasReadable) {
     VkDevice device = ctx.device();
@@ -128,16 +128,16 @@ void HudRenderer::init(const VulkanContext& ctx) {
     VkDevice device = ctx.device();
     constexpr uint32_t kSize = FontAtlas::kSize;
 
-    // Atlas: eine Graustufe pro Texel (Abdeckung)
+    // Atlas: one gray level per texel (coverage)
     createImage(ctx, VK_FORMAT_R8_UNORM, kSize, atlas_, atlasMemory_, atlasView_);
-    // Bild-Atlas (Farbbilder, z. B. Vorschaubilder im Editor): anfangs durchsichtig
+    // Image atlas (color images, e.g. thumbnails in the editor): transparent at first
     createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, kImageAtlasSize, images_, imagesMemory_, imagesView_);
     {
         const std::vector<uint32_t> clear((size_t)kImageAtlasSize * kImageAtlasSize, 0u);
         uploadWholeImage(ctx, images_, kImageAtlasSize, clear.data(), clear.size() * 4, false);
     }
 
-    // Zeichen werden pixelgenau gesetzt, Filterung ist dann gleichgültig; linear glättet, falls doch einmal nicht
+    // Characters are placed pixel-exactly, filtering then does not matter; linear smooths if it ever does not fit
     const VkSamplerCreateInfo samplerInfo{
         .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
         .magFilter = VK_FILTER_LINEAR,
@@ -150,7 +150,7 @@ void HudRenderer::init(const VulkanContext& ctx) {
     };
     VK_CHECK(vkCreateSampler(device, &samplerInfo, nullptr, &sampler_));
 
-    // Set 0, Binding 0: der Schrift-Atlas, Binding 1: der Bild-Atlas (siehe hud.frag)
+    // Set 0, binding 0: the font atlas, binding 1: the image atlas (see hud.frag)
     const VkDescriptorSetLayoutBinding bindings[2] = {
         {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
@@ -195,14 +195,14 @@ void HudRenderer::init(const VulkanContext& ctx) {
     vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
 
     layout_ = createPipelineLayout(device, sizeof(PushConstants), setLayout_);
-    uploadFont(ctx); // weißer Block für Rechtecke, damit der Atlas nie undefiniert gelesen wird
+    uploadFont(ctx); // white block for rectangles, so the atlas is never read undefined
 }
 
 void HudRenderer::uploadFont(const VulkanContext& ctx) {
     int y0 = 0, y1 = 0;
     if (!uiFont().takeDirtyRows(y0, y1)) return;
     VkDevice device = ctx.device();
-    VK_CHECK(vkDeviceWaitIdle(device)); // Frames in Flight lesen den Atlas noch
+    VK_CHECK(vkDeviceWaitIdle(device)); // frames in flight still read the atlas
 
     const uint32_t     width = FontAtlas::kSize;
     const VkDeviceSize bytes = (VkDeviceSize)width * (uint32_t)(y1 - y0);
@@ -216,8 +216,8 @@ void HudRenderer::uploadFont(const VulkanContext& ctx) {
     const VkImageSubresourceRange range{.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1};
     const bool first = !atlasInitialized_;
     ctx.immediateSubmit([&](VkCommandBuffer cmd) {
-        // Beim ersten Mal ist der Inhalt undefiniert: alles hochladen ist dann nicht nötig, der Rest bleibt
-        // ungelesen, solange keine Zeichen dort liegen
+        // The first time the content is undefined: uploading everything is not needed then, the rest stays unread as
+        // long as no characters lie there
         const VkImageMemoryBarrier2 toTransfer{
             .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
             .srcStageMask = first ? VK_PIPELINE_STAGE_2_NONE : VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
@@ -262,7 +262,7 @@ void HudRenderer::uploadFont(const VulkanContext& ctx) {
 
 void HudRenderer::uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba) {
     if (rgba.size() != (size_t)kImageAtlasSize * kImageAtlasSize) return;
-    VK_CHECK(vkDeviceWaitIdle(ctx.device())); // Frames in Flight lesen den Atlas noch
+    VK_CHECK(vkDeviceWaitIdle(ctx.device())); // frames in flight still read the atlas
     uploadWholeImage(ctx, images_, kImageAtlasSize, rgba.data(), rgba.size_bytes(), true);
 }
 
@@ -312,7 +312,7 @@ void HudRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fram
                          const Overlay& overlay) {
     instances_.clear();
     for (const OverlayQuad& q : overlay.quads()) {
-        // 0xRRGGBBAA -> Bytes R, G, B, A im Speicher
+        // 0xRRGGBBAA -> bytes R, G, B, A in memory
         const uint32_t color = ((q.color >> 24) & 0xFF) | ((q.color >> 8) & 0xFF00) | ((q.color << 8) & 0xFF0000) |
                                ((q.color & 0xFF) << 24);
         instances_.push_back({.rect = {q.x, q.y, q.w, q.h}, .uv = {q.u0, q.v0, q.u1, q.v1}, .color = color});

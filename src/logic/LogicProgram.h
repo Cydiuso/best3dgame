@@ -9,38 +9,38 @@
 
 #include "logic/LogicGraph.h"
 
-// Übersetzte Logik: aus dem Graphen wird beim Laden ein flaches Programm, das im Spiel ohne Knoten, Namen und
-// Speicheranforderungen läuft (Vorbild: Blueprint-Compiler der Unreal Engine – Graph -> Anweisungen -> Bytecode –
-// mit Registern statt Stapel wie Lua 5).
+// Compiled logic: when loading, the graph becomes a flat program that runs in the game without nodes, names and memory
+// allocations (model: the Blueprint compiler of the Unreal Engine – graph -> statements -> bytecode – with registers
+// instead of a stack like Lua 5).
 //
-// Aufbau: alle Werte liegen in einem festen Feld aus Registern (double): Variablen, die Ausgänge jedes Knotens und
-// die festen Werte unverbundener Eingänge (Konstanten). Der Code ist eine Folge von 32-Bit-Wörtern, je Anweisung
-// ein Kopf (Schritt | Anzahl Operanden << 8 | Zielregister << 16) und die Operanden (Register bzw. Sprungziele).
-// Jede Regel beginnt an einem Ereignis-Knoten (Einsprung je Ereignis, Filter als erste Anweisungen) und endet mit
-// Return. Reine Rechenknoten ohne veränderliche Eingänge rechnet schon der Übersetzer aus.
+// Structure: all values live in a fixed array of registers (double): variables, the outputs of every node and the fixed
+// values of unconnected inputs (constants). The code is a sequence of 32-bit words, per instruction a header (step |
+// number of operands << 8 | target register << 16) and the operands (registers or jump targets). Every rule starts at
+// an event node (entry per event, filters as the first instructions) and ends with Return. Pure computation nodes
+// without changing inputs are already computed by the compiler.
 //
-// Kosten zur Laufzeit: ein Ereignis sucht seine Einsprünge (kurze sortierte Liste) und führt ein paar Dutzend
-// Anweisungen aus – Mikrosekunden, und nur wenn etwas passiert (LogicVm::stats() zählt mit, der Server nennt die
-// Summe beim Beenden). Ein Ereignis darf höchstens kLogicBudget Anweisungen laufen (Schutz vor Endlosschleifen).
+// Runtime cost: an event looks up its entries (short sorted list) and executes a few dozen instructions – microseconds,
+// and only when something happens (LogicVm::stats() counts along, the server reports the total when shutting down). An
+// event may run at most kLogicBudget instructions (protection against endless loops).
 
 constexpr int kLogicBudget = 20000;
 
-// Was der Übersetzer über das Projekt wissen muss, um Namen in Zahlen zu wandeln
+// What the compiler needs to know about the project to turn names into numbers
 struct LogicContext {
-    std::vector<std::string> phases;    // Phasen des Spielmodus (Index = Wert)
-    std::vector<std::string> templates; // Vorlagen des Projekts (Index = Wert)
-    std::vector<std::pair<std::string, int>> items; // Gegenstände: Name und Nummer (rules/Equipment.h)
+    std::vector<std::string> phases;    // phases of the game mode (index = value)
+    std::vector<std::string> templates; // templates of the project (index = value)
+    std::vector<std::pair<std::string, int>> items; // items: name and number (rules/Equipment.h)
 };
 
 struct LogicError {
-    uint32_t    node = 0; // 0 = betrifft keinen einzelnen Knoten
+    uint32_t    node = 0; // 0 = does not concern a single node
     std::string text;
 };
 
 struct LogicProgram {
-    struct Entry { // Einsprung einer Regel
+    struct Entry { // entry of a rule
         uint8_t  event = 0;    // LogicEvent
-        uint8_t  argCount = 0; // Register der Angaben des Ereignisses
+        uint8_t  argCount = 0; // registers of the event's details
         uint16_t argBase = 0;
         uint32_t pc = 0;
     };
@@ -52,23 +52,23 @@ struct LogicProgram {
         LogicVariable::Show show = LogicVariable::Show::None;
     };
     std::vector<uint32_t>    code;
-    std::vector<double>      registers; // Startwerte
-    std::vector<Entry>       entries;   // nach Ereignis sortiert
+    std::vector<double>      registers; // start values
+    std::vector<Entry>       entries;   // sorted by event
     std::vector<Variable>    variables;
-    std::vector<std::string> texts;     // Texte der Knoten (Index = Wert eines Text-Anschlusses)
+    std::vector<std::string> texts;     // texts of the nodes (index = value of a text pin)
     int                      nodeCount = 0;
 
     const Variable* variable(std::string_view name) const;
 };
 
-// Übersetzt den Graphen. Bei Fehlern (errors nicht leer) ist das Programm leer – es läuft dann keine Regel.
+// Compiles the graph. On errors (errors not empty) the program is empty – then no rule runs.
 LogicProgram compileLogic(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors);
 
-// Die Spielwelt, wie sie die Logik sieht: führt die Knoten aus, die etwas im Spiel tun oder abfragen
+// The game world as the logic sees it: executes the nodes that do or query something in the game
 class LogicHost {
 public:
     virtual ~LogicHost() = default;
-    // in: Eingänge des Knotens (Ort = zwei Werte), out: seine Ausgänge. texts: LogicProgram::texts
+    // in: inputs of the node (place = two values), out: its outputs. texts: LogicProgram::texts
     virtual void logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) = 0;
 };
 
@@ -77,18 +77,18 @@ public:
     struct Stats {
         uint64_t events = 0, instructions = 0;
         double   seconds = 0;
-        int      aborted = 0; // Ereignisse, die am Budget endeten
+        int      aborted = 0; // events that ended at the budget
     };
 
     void load(LogicProgram program);
-    void resetVariables(); // alle Register auf die Startwerte
-    // Führt alle Regeln zu diesem Ereignis aus
+    void resetVariables(); // all registers to the start values
+    // Executes all rules for this event
     void run(LogicEvent event, std::span<const double> args, LogicHost& host);
 
     const LogicProgram& program() const { return program_; }
     double value(const LogicProgram::Variable& v) const { return registers_[v.reg]; }
     void   setValue(const LogicProgram::Variable& v, double value) { registers_[v.reg] = value; }
-    // Seit dem letzten Aufruf wurde eine Variable gesetzt (für Anzeige und Speichern)
+    // A variable was set since the last call (for display and saving)
     bool takeVariablesChanged() { return std::exchange(variablesChanged_, false); }
     const Stats& stats() const { return stats_; }
 

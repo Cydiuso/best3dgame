@@ -11,14 +11,14 @@
 namespace {
 
 constexpr SoundDef kSounds[] = {
-    {"axt_holz", 4}, {"schwung", 3},  {"baum_knarzen", 2}, {"baum_aufprall", 2}, {"schritt", 6},
-    {"sprung", 2},   {"landung", 2},  {"treffer", 4},      {"tod", 2},           {"ui_klick", 1},
-    {"ui_hover", 1}, {"vogel", 6},    {"wasser", 5},       {"wind", 1},
-    {"sturm", 1},    {"laubrauschen", 1}, {"grillen", 1}, {"eule", 3}, {"frosch", 4},
-    {"schritt_laub", 6}, {"schritt_erde", 6}, {"schritt_geroell", 6}, {"schritt_fels", 6}, {"schritt_schnee", 6},
-    {"schritt_schlamm", 4}, {"schritt_wasser", 5}, {"schritt_holz", 5},
+    {"axe_wood", 4}, {"swing", 3},  {"tree_creak", 2}, {"tree_impact", 2}, {"step", 6},
+    {"jump", 2},   {"landing", 2},  {"hit", 4},      {"death", 2},           {"ui_click", 1},
+    {"ui_hover", 1}, {"bird", 6},    {"water", 5},       {"wind", 1},
+    {"storm", 1},    {"leaves_rustle", 1}, {"crickets", 1}, {"owl", 3}, {"frog", 4},
+    {"step_leaves", 6}, {"step_dirt", 6}, {"step_gravel", 6}, {"step_rock", 6}, {"step_snow", 6},
+    {"step_mud", 4}, {"step_water", 5}, {"step_wood", 5},
 };
-static_assert(std::size(kSounds) == (size_t)Sound::Count, "kSounds muss zu enum Sound passen");
+static_assert(std::size(kSounds) == (size_t)Sound::Count, "kSounds must match enum Sound");
 
 } // namespace
 
@@ -41,15 +41,15 @@ void SoundBank::load(const std::filesystem::path& overrideDir) {
             if (std::filesystem::exists(file, ec) && loadWavMono(file, AudioDevice::kSampleRate, out)) {
                 ++fromFiles;
             } else {
-                if (std::filesystem::exists(file, ec)) logInfo("Ton: {} nicht lesbar (PCM/Float-WAV erwartet)", name);
+                if (std::filesystem::exists(file, ec)) logInfo("Sound: {} not readable (PCM/float WAV expected)", name);
                 out = synthesizeSound(sound, v);
             }
             samples += out.size();
         }
     }
-    logInfo("Ton: Klaenge erzeugt in {:.0f} ms ({:.1f} MB){}", clock.tick() * 1000.0f,
+    logInfo("Sound: sounds generated in {:.0f} ms ({:.1f} MB){}", clock.tick() * 1000.0f,
             (double)(samples * sizeof(float)) / (1024.0 * 1024.0),
-            fromFiles ? std::format(", {} aus WAV-Dateien", fromFiles) : std::string());
+            fromFiles ? std::format(", {} from WAV files", fromFiles) : std::string());
 }
 
 const SoundBuffer* SoundBank::get(Sound sound, int variant) const {

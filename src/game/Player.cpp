@@ -10,13 +10,13 @@
 #include "rules/SideScroller.h"
 
 namespace {
-constexpr float  kMouseSens = 0.002f;    // rad pro Mauszähler
-constexpr int    kMaxStepsPerFrame = 8;  // nach Hängern nicht ewig nachholen
+constexpr float  kMouseSens = 0.002f;    // rad per mouse count
+constexpr int    kMaxStepsPerFrame = 8;  // do not catch up forever after hitches
 constexpr size_t kMaxPending = 3 * kTickRate;
 constexpr float  kCorrectionDecay = 12.0f; // 1/s
-constexpr float  kSnapDistance = 3.0f;     // größere Korrekturen springen sofort
+constexpr float  kSnapDistance = 3.0f;     // larger corrections jump immediately
 
-// a liegt nach b (mit Überlauf)
+// a comes after b (with wraparound)
 bool sequenceAfter(uint32_t a, uint32_t b) { return a != b && a - b < 0x80000000u; }
 
 uint8_t buttonsFrom(const Input& input, bool flying) {
@@ -31,7 +31,7 @@ uint8_t buttonsFrom(const Input& input, bool flying) {
     return b;
 }
 
-// Seitenansicht: links/rechts und springen – mehr Tasten braucht ein Jump-and-Run nicht
+// Side view: left/right and jump – a jump-and-run needs no more keys
 uint8_t sideButtonsFrom(const Input& input) {
     uint8_t b = 0;
     if (input.isKeyDown('A') || input.isKeyDown(VK_LEFT)) b |= kButtonLeft;
@@ -43,13 +43,13 @@ uint8_t sideButtonsFrom(const Input& input) {
 Vec3 lerp(const Vec3& a, const Vec3& b, float t) { return a + (b - a) * t; }
 } // namespace
 
-// Testläufer für die Seitenansicht (--bot): läuft nach rechts. Er springt, wenn vor ihm der Boden endet, ein Block im
-// Weg steht oder eine andere Figur (Gegner) nah vor ihm ist, und hält die Taste, solange er steigt (volle Höhe).
-// So lässt sich prüfen, ob ein Level zu schaffen ist
+// Test runner for the side view (--bot): runs to the right. It jumps when the ground ends in front of it, a block is in
+// the way or another figure (enemy) is close in front of it, and holds the key while rising (full height).
+// This way you can check whether a level can be completed
 uint8_t Player::sideBotButtons() const {
     uint8_t b = kButtonRight;
     const Vec3& feet = current_.feet;
-    // Was liegt ein Stück voraus: eine Stufe bzw. Wand in Körperhöhe, oder kein Boden (tiefer als drop unter den Füßen)
+    // What lies a bit ahead: a step or wall at body height, or no ground (deeper than drop below the feet)
     auto blocked = [&](float ahead, float drop) {
         const float x = feet.x + ahead;
         float below = -1e9f;
@@ -62,18 +62,18 @@ uint8_t Player::sideBotButtons() const {
         return wall || below < feet.y - drop;
     };
     if (!current_.onGround) {
-        if (current_.velY > 0) return (uint8_t)(b | kButtonJump); // im Aufstieg halten: volle Höhe
-        // Am Scheitel mit Doppelsprung: noch einmal, wenn vorn eine Wand steht oder unten nichts trägt (neuer Druck:
-        // erst einen Tick loslassen)
+        if (current_.velY > 0) return (uint8_t)(b | kButtonJump); // hold while rising: full height
+        // At the apex with double jump: once more if there is a wall in front or nothing below carries (new press:
+        // release for one tick first)
         const bool can = (current_.powers & kPowerDoubleJump) && !(current_.sideFlags & kSideAirJumped);
         if (can && (blocked(0.9f, 5.0f) || blocked(2.5f, 5.0f)) && !(current_.sideFlags & kSideJumpHeld))
             return (uint8_t)(b | kButtonJump);
         return b;
     }
-    if (nextSequence_ % 2 == 0) return b; // Taste zwischendurch loslassen: jeder Sprung braucht einen neuen Druck
-    // Lücke erst kurz vor der Kante (sonst reicht der Sprung kurzer Springer nicht hinüber), Stufen schon etwas früher
+    if (nextSequence_ % 2 == 0) return b; // release the key in between: every jump needs a new press
+    // Gap only shortly before the edge (otherwise the jump of short jumpers does not reach across), steps a bit earlier
     bool jump = blocked(0.9f, 0.6f) || blocked(1.6f, 1e9f);
-    for (const Vec3& other : obstaclePlayers_) // Gegner voraus: darüber (oder darauf)
+    for (const Vec3& other : obstaclePlayers_) // enemy ahead: over it (or onto it)
         if (other.x > feet.x && other.x - feet.x < 3.2f && std::abs(other.y - feet.y) < 1.5f) jump = true;
     return jump ? (uint8_t)(b | kButtonJump) : b;
 }
@@ -92,7 +92,7 @@ void Player::reset(const PlayerState& state, bool online) {
 }
 
 int Player::update(const Input& input, const World& world, float frameTime) {
-    // Umsehen (in der Seitenansicht bestimmt die Laufrichtung den Blick, siehe unten)
+    // Looking around (in the side view the running direction determines the view, see below)
     const bool side = side_ && !flying_;
     if (!side) {
         yaw_ += input.mouseDeltaX() * kMouseSens + (bot_ ? 0.6f * frameTime : 0.0f);
@@ -120,7 +120,7 @@ int Player::update(const Input& input, const World& world, float frameTime) {
                           (nextSequence_ % 150 < 3 ? kButtonJump : 0);
         }
         if (walk_ && !side) cmd.buttons = kButtonForward;
-        if (flying_) cmd.buttons |= kButtonFly; // auch mit --walk/--bot (Tests)
+        if (flying_) cmd.buttons |= kButtonFly; // also with --walk/--bot (tests)
         if (frozen_) cmd.buttons = 0;
         previous_ = current_;
         simulatePlayer(current_, cmd, world, race_, obstacles());
@@ -130,7 +130,7 @@ int Player::update(const Input& input, const World& world, float frameTime) {
         }
         ++steps;
     }
-    if (side) { // Blick wie die Figur (nach links oder rechts)
+    if (side) { // view like the figure (to the left or right)
         yaw_ = current_.yaw;
         pitch_ = 0;
     }
@@ -139,12 +139,12 @@ int Player::update(const Input& input, const World& world, float frameTime) {
 
 void Player::reconcile(const PlayerState& serverState, uint32_t ackSequence, const World& world, bool teleported) {
     if (!online_) return;
-    if (lastAck_ != 0 && !sequenceAfter(ackSequence, lastAck_) && ackSequence != lastAck_) return; // veraltet
+    if (lastAck_ != 0 && !sequenceAfter(ackSequence, lastAck_) && ackSequence != lastAck_) return; // outdated
     lastAck_ = ackSequence;
 
     while (!pending_.empty() && !sequenceAfter(pending_.front().sequence, ackSequence)) pending_.pop_front();
 
-    // Vom bestätigten Zustand aus alle offenen Befehle erneut anwenden (eine eben gewählte Figur gilt schon)
+    // Re-apply all open commands from the acknowledged state (a just-chosen figure already applies)
     PlayerState state = serverState, before = serverState;
     if (pendingFigure_ != 255) {
         if (serverState.figure == pendingFigure_) pendingFigure_ = 255;
@@ -155,11 +155,11 @@ void Player::reconcile(const PlayerState& serverState, uint32_t ackSequence, con
         simulatePlayer(state, cmd, world, race_, obstacles());
     }
 
-    // Ins Bett legt erst der Server (Aktion LieDown) – das sagt die Vorhersage nicht voraus: wie eine Wiederbelebung
-    // springen, und es ist kein Vorhersagefehler
+    // Only the server puts you into bed (action LieDown) – the prediction does not predict that: jump like a revival,
+    // and it is no prediction error
     if (state.lying != current_.lying) {
         teleported = true;
-        if (state.lying) { // eben hingelegt: Blick zum Fußende (sonst schaute man womöglich aufs Kopfteil)
+        if (state.lying) { // just lay down: view towards the foot end (otherwise you might look at the headboard)
             yaw_ = std::remainder(state.yaw + kPi, 2.0f * kPi);
             pitch_ = 0;
         }
@@ -178,9 +178,9 @@ Camera Player::camera() const {
     Camera cam;
     const float eye = raceDef(race_).eyeHeight;
     cam.position = lerp(previous_.feet, current_.feet, t) + correction_ + Vec3{0, eye, 0};
-    if (current_.lying) { // liegend wie die Figur (PlayerModel): Kopf in Richtung des Betts, Oberkörper angehoben
+    if (current_.lying) { // lying like the figure (PlayerModel): head towards the bed, upper body raised
         const Vec3 headward{std::sin(current_.yaw), 0, -std::cos(current_.yaw)};
-        const float up = eye * std::sin(kLyingTilt) + kLyingLift + 0.12f; // + Augen über der Körperachse
+        const float up = eye * std::sin(kLyingTilt) + kLyingLift + 0.12f; // + eyes above the body axis
         cam.position = current_.feet + correction_ + headward * (eye * std::cos(kLyingTilt)) + Vec3{0, up, 0};
     }
     cam.yaw = yaw_;

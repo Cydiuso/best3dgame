@@ -2,10 +2,11 @@
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
 
-// Glättet das kleine Bild der Lichtstrahlen (src/renderer/passes/LightShaftRenderer.h). lightshafts.frag versetzt die
-// Schritte je Pixel nach einem festen 4x4-Muster; gemittelt über 5x5 Pixel mit den Gewichten 1/2, 1, 1, 1, 1/2 je Achse
-// zählt jede Stelle des Musters gleich viel – das Muster verschwindet ganz, die Körnung mit ihm. Ohne Rücksicht auf die
-// Tiefe: was von ihr abhängt (Luft vor der Fläche, Länge des Lichtwegs), kommt erst beim Mischen je Bildpixel dazu.
+// Smooths the small image of the light shafts (src/renderer/passes/LightShaftRenderer.h). lightshafts.frag offsets the
+// steps per pixel by a fixed 4x4 pattern; averaged over 5x5 pixels with the weights 1/2, 1, 1, 1, 1/2 per axis every
+// spot of the pattern counts equally – the pattern disappears completely, and the grain with it. Without regard to the
+// depth: what depends on it (air in front of the surface, length of the light path) is only added when blending per
+// image pixel.
 layout(location = 0) in vec2 vUV;
 layout(location = 0) out vec4 outColor;
 

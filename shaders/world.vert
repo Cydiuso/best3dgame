@@ -2,7 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
 
-// Vertex-Format aus src/renderer/vulkan/Mesh.h; alle Welt-Meshes liegen schon in Weltkoordinaten
+// Vertex format from src/renderer/vulkan/Mesh.h; all world meshes already lie in world coordinates
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec3 inColor;

@@ -7,9 +7,9 @@
 
 class Window;
 
-// Instanz (+ Validation im Debug-Build), Surface, GPU-Auswahl und logisches Device mit einer Queue.
-// Voraussetzung: Vulkan 1.3 mit Dynamic Rendering und Synchronization2. Kann die GPU Ray Queries
-// (VK_KHR_ray_query + VK_KHR_acceleration_structure), werden sie mit aktiviert (für Raytracing-Schatten).
+// Instance (+ validation in the debug build), surface, GPU selection and logical device with one queue.
+// Requirement: Vulkan 1.3 with dynamic rendering and synchronization2. If the GPU can do ray queries (VK_KHR_ray_query
+// + VK_KHR_acceleration_structure), they are enabled too (for ray-traced shadows).
 class VulkanContext {
 public:
     VulkanContext() = default;
@@ -27,20 +27,20 @@ public:
     uint32_t         queueFamily() const { return queueFamily_; }
     int              validationErrorCount() const { return validationErrors_; }
     bool             rayQuerySupported() const { return rayQuery_; }
-    // Grafik im Prozessor (teilt sich Speicher und Strom mit der CPU): das Spiel wählt dann sparsamere Stufen
+    // Graphics in the processor (shares memory and power with the CPU): the game then picks more economical levels
     bool             integratedGpu() const { return integrated_; }
-    // Handy-GPU, die das Bild kachelweise rechnet (Qualcomm Adreno, ARM Mali, Imagination PowerVR): das Spiel wählt
-    // dort eigene Stufen (Game::chooseMobileGpuPreset) – jeder bildfüllende Durchgang und jedes Pixel kostet mehr
+    // Phone GPU that computes the image tile by tile (Qualcomm Adreno, ARM Mali, Imagination PowerVR): the game picks
+    // its own levels there (Game::chooseMobileGpuPreset) – every screen-filling pass and every pixel costs more
     bool             mobileGpu() const { return mobile_; }
-    // VK_KHR_fragment_shading_rate (je Pipeline): der Fragment-Shader kann für 2x2 Pixel einmal laufen, während Kanten
-    // und Tiefe in voller Auflösung bleiben (GraphicsPipelineDesc::coarseShading)
+    // VK_KHR_fragment_shading_rate (per pipeline): the fragment shader can run once for 2x2 pixels while edges and
+    // depth stay at full resolution (GraphicsPipelineDesc::coarseShading)
     bool             shadingRateSupported() const { return shadingRate_; }
-    float           maxAnisotropy() const { return maxAnisotropy_; } // 1 = anisotrope Filterung nicht verfügbar
+    float           maxAnisotropy() const { return maxAnisotropy_; } // 1 = anisotropic filtering not available
 
-    // Speichertyp mit den gewünschten Eigenschaften (z. B. DEVICE_LOCAL) suchen
+    // Find a memory type with the requested properties (e.g. DEVICE_LOCAL)
     uint32_t findMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties) const;
 
-    // Befehle aufzeichnen, abschicken und auf das Ende warten (für Uploads beim Laden)
+    // Record commands, submit them and wait for the end (for uploads when loading)
     void immediateSubmit(const std::function<void(VkCommandBuffer)>& record) const;
 
 private:

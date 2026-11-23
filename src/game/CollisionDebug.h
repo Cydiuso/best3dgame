@@ -8,10 +8,10 @@
 
 class World;
 
-// Debug-Ansicht der Kollision (Debug-Leiste "Kollision zeigen", --collision): zeichnet die Formen, mit denen
-// simulatePlayer rechnet, als leuchtende Drahtgitter in die Szene – Baumstämme (Zylinder, nur der Hauptstamm),
-// liegende Stämme und Kronen (Kapseln), Bauteile (Kästen) und Figuren (Kreise mit ihrem Radius).
-// Nur für die Umgebung der Kamera; kostet Geometrie in jedem Frame, daher nur zum Untersuchen gedacht.
+// Debug view of the collision (debug panel "Kollision zeigen", --collision): draws the shapes simulatePlayer computes
+// with as glowing wireframes into the scene – tree trunks (cylinders, only the main trunk), lying trunks and crowns
+// (capsules), building pieces (boxes) and figures (circles with their radius).
+// Only for the surroundings of the camera; costs geometry every frame, hence only meant for investigating.
 struct CollisionFigure {
     Vec3  feet;
     float radius; // m

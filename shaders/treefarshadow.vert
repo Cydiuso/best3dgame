@@ -3,31 +3,31 @@
 #define VERTEX_STAGE
 #include "common.glsl"
 
-// Bäume als einfache Formen ins Tiefenbild der Weitsicht-Kaskade (src/renderer/lighting/ShadowMaps.h): je Baum ein
-// Viereck quer zur Sonne durch die Mitte des Baums, so groß wie dessen Umriss aus Sicht der Sonne. Ob ein Punkt
-// darauf wirklich Schatten wirft, entscheidet treefarshadow.frag mit der Form des Baums (Kegel bzw. Ellipsoid).
-// Eingänge wie treefar.vert (dieselben Daten, TreeRenderer::FarTree).
-layout(location = 0) in vec4 inPosHeight; // xyz = Fußpunkt (m), w = Höhe (m)
-layout(location = 1) in vec4 inParams;    // x = halbe Breite (m), y = Art (0 Eiche, 1 Birke, 2 Fichte, 3 Kiefer)
-layout(location = 2) in uint inHidden;    // 1 = gerade nicht zeichnen (gefällt, fällt, wächst nach)
+// Trees as simple shapes into the depth image of the far-view cascade (src/renderer/lighting/ShadowMaps.h): per tree
+// one quad across the sun through the middle of the tree, as large as its outline from the sun's point of view. Whether
+// a point on it really casts a shadow is decided by treefarshadow.frag with the shape of the tree (cone or ellipsoid).
+// Inputs as in treefar.vert (the same data, TreeRenderer::FarTree).
+layout(location = 0) in vec4 inPosHeight; // xyz = foot point (m), w = height (m)
+layout(location = 1) in vec4 inParams;    // x = half width (m), y = species (0 oak, 1 birch, 2 spruce, 3 pine)
+layout(location = 2) in uint inHidden;    // 1 = do not draw right now (felled, falling, growing back)
 
-layout(location = 0) out vec3 vLocal;      // Punkt auf dem Viereck relativ zum Fußpunkt (m)
-layout(location = 1) flat out vec3 vShape; // x = Höhe (m), y = halbe Breite (m), z = Art
+layout(location = 0) out vec3 vLocal;      // point on the quad relative to the foot point (m)
+layout(location = 1) flat out vec3 vShape; // x = height (m), y = half width (m), z = species
 
 const vec2 kCorners[6] = vec2[6](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
 
 void main() {
     if (inHidden != 0u) {
-        gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // außerhalb: wird verworfen
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // outside: gets discarded
         return;
     }
     float height = inPosHeight.w, halfWidth = inParams.x;
     vec3 l = scene.sunDir.xyz;
-    // Achsen des Vierecks quer zur Sonne (steht sie fast im Zenit, eine andere Hilfsachse)
+    // Axes of the quad across the sun (if it stands almost at the zenith, another helper axis)
     vec3 helper = abs(l.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
     vec3 right = normalize(cross(helper, l));
     vec3 up = cross(l, right);
-    // Umriss des Baums (Zylinder: Höhe x Breite) aus Sicht der Sonne, etwas Rand
+    // Outline of the tree (cylinder: height x width) from the sun's point of view, some margin
     float extentRight = halfWidth * 1.05;
     float extentUp = (0.5 * height * abs(up.y) + halfWidth * sqrt(max(1.0 - up.y * up.y, 0.0))) * 1.05;
 

@@ -1,10 +1,10 @@
-package org.best3dgame.spiel;
+package org.best3dgame.game;
 
 import org.libsdl.app.SDLActivity;
 
-// Einstieg der App: SDLActivity (SDL3) lädt libSDL3.so und libmain.so (das Spiel) und ruft dort SDL_main auf.
-// Argumente wie am PC kommen aus dem Intent-Extra "args" (durch Leerzeichen getrennt), z. B. zum Testen:
-//   adb shell am start -n org.best3dgame.spiel/.B3dActivity --es args "--frames 300 --time 13"
+// Entry of the app: SDLActivity (SDL3) loads libSDL3.so and libmain.so (the game) and calls SDL_main there.
+// Arguments as on the PC come from the intent extra "args" (separated by spaces), e.g. for testing:
+//   adb shell am start -n org.best3dgame.game/.B3dActivity --es args "--frames 300 --time 13"
 public class B3dActivity extends SDLActivity {
     @Override
     protected String[] getArguments() {

@@ -2,11 +2,11 @@
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
 
-// Vorhang eines Wasserfalls (Terrain::buildWaterfallMesh): Weltkoordinaten entlang der Wurfparabel. Hier nur ein leichtes
-// Flattern nach vorn und hinten (der Vorhang ist kein starres Blech), unten stärker.
+// Curtain of a waterfall (Terrain::buildWaterfallMesh): world coordinates along the throw parabola. Here only a slight
+// flutter forwards and backwards (the curtain is not rigid sheet metal), stronger at the bottom.
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
-layout(location = 2) in vec3 inColor; // r = gefallene Strecke (m), g = quer -1..1, b = Fallhöhe (m; zweite Schicht negativ)
+layout(location = 2) in vec3 inColor; // r = fallen distance (m), g = across -1..1, b = fall height (m; second layer negative)
 
 layout(location = 0) out vec3 vWorld;
 layout(location = 1) out vec3 vNormal;

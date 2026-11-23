@@ -5,8 +5,8 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_PNG
-#define STBI_ONLY_BMP // Farbtabelle (textures/grading.bmp, so schreibt sie --grading-export)
-#define STBI_NO_STDIO // Datei selbst lesen: Pfade unter Windows sind UTF-16, stbi_load nimmt nur char*
+#define STBI_ONLY_BMP // color table (textures/grading.bmp, as --grading-export writes it)
+#define STBI_NO_STDIO // read the file itself: paths on Windows are UTF-16, stbi_load only takes char*
 #include <stb/stb_image.h>
 
 ImageFile decodeImageFile(std::span<const uint8_t> encoded, int channels) {

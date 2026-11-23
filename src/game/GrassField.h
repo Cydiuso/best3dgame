@@ -9,18 +9,18 @@
 
 class World;
 
-// Gras um die Kamera (nur auf dem Client): Das Tal ist zu groß, um alles Gras vorab zu erzeugen (Millionen Büschel),
-// also wird es in Stücken zu kGrassChunkSize m (world/Grass.h) nachgeladen, wenn die Kamera in die Nähe kommt, und
-// wieder vergessen, wenn sie sich entfernt. Jedes Stück ergibt sich nur aus seinen Koordinaten und dem Seed – ein
-// erneut erzeugtes Stück sieht genauso aus wie vorher (und bei jedem Spieler gleich).
+// Grass around the camera (client only): the valley is too large to generate all grass in advance (millions of tufts),
+// so it is streamed in chunks of kGrassChunkSize m (world/Grass.h) when the camera comes close and forgotten again when
+// it moves away. Every chunk follows only from its coordinates and the seed – a regenerated chunk looks exactly as
+// before (and the same for every player).
 //
-// Leistung: Erzeugen kostet (Geländehöhe je Büschel), daher höchstens kChunksPerFrame Stücke pro Frame, die nächsten
-// zuerst; der Ring reicht etwas über die Sichtweite hinaus, damit neue Stücke fertig sind, bevor man sie sieht.
+// Performance: generating costs (terrain height per tuft), hence at most kChunksPerFrame chunks per frame, the nearest
+// first; the ring reaches somewhat beyond the view distance so new chunks are ready before you see them.
 class GrassField {
 public:
     void reset(const World& world, uint32_t seed);
 
-    // Stücke um die Kamera nachladen; true, wenn sich die Büschel geändert haben (dann data() neu übergeben)
+    // Stream chunks around the camera; true if the tufts changed (then pass data() again)
     bool update(const Vec3& camera);
     const GrassData& data() const { return data_; }
 
@@ -29,7 +29,7 @@ private:
 
     const World*                                              world_ = nullptr;
     uint32_t                                                  seed_ = 0;
-    std::unordered_map<int64_t, std::vector<GrassInstance>>   cache_; // Schlüssel: Stück-Koordinaten
-    std::vector<int64_t>                                      shown_; // Stücke in data_, sortiert
+    std::unordered_map<int64_t, std::vector<GrassInstance>>   cache_; // key: chunk coordinates
+    std::vector<int64_t>                                      shown_; // chunks in data_, sorted
     GrassData                                                 data_;
 };

@@ -11,93 +11,95 @@
 
 class VulkanContext;
 
-// Wofür die Bäume gezeichnet werden. Jeder Durchgang hat einen eigenen Instanz-Buffer, damit spätere Durchgänge
-// desselben Frames ihn nicht überschreiben (je Durchgang höchstens ein Aufruf pro Frame).
-// Die Weitsicht-Kaskade der Shadow Maps zeichnet keine echten Bäume (recordFarShadow), daher nur drei Shadow-Durchgänge.
-// Mirror: planare Spiegelung (wie Main, aus der gespiegelten Kamera)
+// What the trees are drawn for. Every pass has its own instance buffer so later passes of the same frame do not
+// overwrite it (at most one call per pass per frame).
+// The far-view cascade of the shadow maps draws no real trees (recordFarShadow), hence only three shadow passes.
+// Mirror: planar reflection (like Main, from the mirrored camera)
 enum class TreePass : uint8_t { Main, Probe, Mirror, Shadow0, Shadow1, Shadow2, Count };
 
-// Zeichnet die Bäume instanziert: pro Frame werden die sichtbaren Bäume bestimmt (Sichtkegel, Entfernung),
-// einer Detailstufe zugeordnet (im Übergangsbereich beiden, mit Überblendung) und je Modell, Stufe und Teil
-// (ganzer Baum, gekippter Baum über dem Stumpf, Stumpf allein) mit einem Aufruf gezeichnet – erst das Laub,
-// dann die Rinde. Gesucht wird nur in den Rasterzellen (kCell) um die Kamera: das Tal hat zehntausende Bäume.
+// Draws the trees instanced: per frame the visible trees are determined (frustum, distance), assigned to a detail level
+// (both in the transition range, with blending) and drawn with one call per model, level and part (whole tree, tipped
+// tree above the stump, stump alone) – first the leaves, then the bark. The search only covers the grid cells (kCell)
+// around the camera: the valley has tens of thousands of trees.
 //
-// Ferne Bäume (ab kFarStart, bis über das Tal hinaus) sind nur noch ein Bild: ein aufrechtes Viereck mit Umriss
-// (treefar.vert/.frag). Alle Bäume liegen dafür fest im GPU-Speicher, ein Draw für alle; der Shader verwirft nahe,
-// und je Frame kommt nur ein Byte je Baum dazu (gefällt/fällt/wächst: nicht als Bild zeichnen). Zwischen
-// kFarStart und kMaxDistance blenden echter Baum und Bild mit einem Rastermuster ineinander über.
+// Distant trees (from kFarStart, out beyond the valley) are only an impostor: an upright quad with an outline
+// (treefar.vert/.frag). For this all trees lie fixed in GPU memory, one draw for all; the shader discards near ones,
+// and per frame only one byte per tree is added (felled/falling/growing: do not draw as an impostor). Between kFarStart
+// and kMaxDistance real tree and impostor blend into each other with a dither pattern.
 class TreeRenderer {
 public:
-    static constexpr float kLodDistance = 45.0f;  // m, Mitte des Übergangs nah -> fern
-    static constexpr float kLodBand = 8.0f;       // m, Breite des Übergangs
-    // Shaderdetail "einfach": die volle Stufe nur bis 28 m. Ein naher Baum hat 5 000-12 000 Dreiecke, ein ferner
-    // 1 300-2 500 – die ~37 nahen Bäume im Wald waren 300 000 der 500 000 Baumdreiecke
+    static constexpr float kLodDistance = 45.0f;  // m, middle of the transition near -> far
+    static constexpr float kLodBand = 8.0f;       // m, width of the transition
+    // Shader detail "simple": the full level only up to 28 m. A near tree has 5 000-12 000 triangles, a far one 1 300-2
+    // 500 – the ~37 near trees in the forest were 300 000 of the 500 000 tree triangles
     static constexpr float kSimpleLodDistance = 28.0f;
-    static constexpr float kMaxDistance = 340.0f; // m, so weit echte Bäume (davor ab kFarStart ausgeblendet)
-    static constexpr float kFarStart = 300.0f;    // m, ab hier ferne Bäume als Bild (treefar.vert)
-    // Shaderdetail "einfach" (TargetFormat::simpleShading): Bild schon ab 120 m. Echte Bäume kosten auf Handy-GPUs vor
-    // allem Geometrie (Adreno 750: ~18 ms bis 300 m im Wald, fast unabhängig von der Auflösung); treefar.vert ebenso
+    static constexpr float kMaxDistance = 340.0f; // m, real trees this far (faded out from kFarStart before that)
+    static constexpr float kFarStart = 300.0f;    // m, from here distant trees as impostors (treefar.vert)
+    // Shader detail "simple" (TargetFormat::simpleShading): impostors already from 120 m. On phone GPUs real trees
+    // mainly cost geometry (Adreno 750: ~18 ms up to 300 m in the forest, almost independent of the resolution);
+    // treefar.vert likewise
     static constexpr float kSimpleFarStart = 120.0f;
     static constexpr float kSimpleMaxDistance = 160.0f;
-    // Schlanker Ablauf für Handy-GPUs (TargetFormat::mobile): Bild schon ab 70 m (treefar.vert kTreeVariant 1) – halbiert
-    // dort die Baumdreiecke noch einmal
+    // Lean path for phone GPUs (TargetFormat::mobile): impostors already from 70 m (treefar.vert kTreeVariant 1) –
+    // halves the tree triangles there once more
     static constexpr float kMobileFarStart = 70.0f;
     static constexpr float kMobileMaxDistance = 100.0f;
-    static constexpr float kCell = 64.0f;         // m, Rasterzelle für die Suche
+    static constexpr float kCell = 64.0f;         // m, grid cell for the search
 
-    // Pipelines hängen vom Ziel ab (z. B. MSAA-Stufe) und werden bei dessen Wechsel neu erzeugt.
-    // Mit MSAA bekommt das Laub per Alpha-to-Coverage weiche Kanten.
+    // Pipelines depend on the target (e.g. MSAA level) and are recreated when it changes.
+    // With MSAA the leaves get soft edges via alpha-to-coverage.
     void createPipelines(VkDevice device, VkPipelineLayout sceneLayout, const TargetFormat& target);
-    // Einmal je Frame vor recordFar/recordFarShadow: welche Bäume gerade bewegt werden (die nicht als Bild/Form)
+    // Once per frame before recordFar/recordFarShadow: which trees are currently moving (those not as impostor/shape)
     void prepareFar(const VulkanContext& ctx, int frameSlot, const TreeMotionTable& motions);
-    // Ferne Bäume als Bild (ein Draw für alle). Erwartet gesetzte SceneConstants und Sets 0/1.
+    // Distant trees as impostors (one draw for all). Expects SceneConstants and sets 0/1 to be set.
     void recordFar(VkCommandBuffer cmd) const;
-    // Alle Bäume als einfache Formen ins Tiefenbild der Weitsicht-Kaskade (treefarshadow.*, ein Draw)
+    // All trees as simple shapes into the depth image of the far-view cascade (treefarshadow.*, one draw)
     void recordFarShadow(VkCommandBuffer cmd) const;
-    // Nur Tiefe für die Shadow Maps (ohne Farbziel, ohne MSAA, mit Tiefenversatz); layout ohne Descriptor-Sets
+    // Depth only for the shadow maps (without color target, without MSAA, with depth bias); layout without descriptor
+    // sets
     void createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat);
     void destroyPipelines(VkDevice device);
-    void destroy(VkDevice device); // alles, auch die Modelle
+    void destroy(VkDevice device); // everything, including the models
 
-    // Ersetzt Modelle und Bäume (wartet vorher auf die GPU)
+    // Replaces models and trees (waits for the GPU first)
     void upload(const VulkanContext& ctx, const TreeData& data);
-    // Nur die Aufstellungen neu (gleiche Modelle wie beim letzten upload): Raster und ferne Bäume, ohne den Mesh
+    // Only the placements anew (the same models as at the last upload): grid and distant trees, without the mesh
     void setPlacements(const VulkanContext& ctx, std::span<const TreePlacement> trees);
 
     size_t treeCount() const { return trees_.size(); }
 
-    // Erwartet gesetzte SceneConstants. motions: Bäume, die gerade gefällt werden, gefällt sind oder nachwachsen.
-    // cameraPosition wählt die Detailstufe (für Schatten die der Spielkamera, damit sie zum Bild passen).
-    // Shadow-Durchgänge zeichnen mit den Tiefen-Pipelines.
+    // Expects SceneConstants to be set. motions: trees currently being felled, felled or growing back.
+    // cameraPosition picks the detail level (for shadows that of the game camera, so they match the picture).
+    // Shadow passes draw with the depth pipelines.
     void record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Mat4& viewProj,
                 const Vec3& cameraPosition, const TreeMotionTable& motions, TreePass pass = TreePass::Main,
                 float maxDistance = kMaxDistance);
-    // Fußpunkt eines Baums (m), z. B. um zu prüfen, ob ein bewegter Baum am Teich steht
+    // Foot point of a tree (m), e.g. to check whether a moving tree stands at the pond
     Vec3 treePosition(size_t tree) const { return {trees_[tree].x, trees_[tree].y, trees_[tree].z}; }
 
-    // Zuletzt gezeichnete Bäume je Stufe (für Statistiken)
+    // Trees last drawn per level (for statistics)
     int lastDrawn(int lod) const { return drawn_[lod]; }
-    // Dreiecke aller echten Bäume im Hauptbild des letzten Frames (Laub und Rinde)
+    // Triangles of all real trees in the main image of the last frame (leaves and bark)
     int lastTriangles() const { return triangles_; }
 
 private:
-    struct FarTree { // muss zu den Eingängen von treefar.vert passen
+    struct FarTree { // must match the inputs of treefar.vert
         float x, y, z, height;
         float halfWidth, species, tint, unused;
     };
     struct Cell {
-        uint32_t first = 0, count = 0; // Bäume cellTrees_[first .. first+count)
-        float    lo = 0, hi = 0;       // Höhe min/max (Fuß bis Wipfel), für den Sichtkegel-Test
+        uint32_t first = 0, count = 0; // trees cellTrees_[first .. first+count)
+        float    lo = 0, hi = 0;       // height min/max (foot to top), for the frustum test
     };
 
-    float      farStart_ = kFarStart;  // je nach Shaderdetail (createPipelines)
+    float      farStart_ = kFarStart;  // depending on the shader detail (createPipelines)
     float      lodDistance_ = kLodDistance;
     float      farEnd_ = kMaxDistance;
     VkPipeline farPipeline_ = VK_NULL_HANDLE;
     VkPipeline farShadowPipeline_ = VK_NULL_HANDLE;
     GpuBuffer  farTrees_;
     DynamicBuffer farHidden_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
-    VkBuffer   farHiddenFrame_ = VK_NULL_HANDLE; // von prepareFar für diesen Frame
+    VkBuffer   farHiddenFrame_ = VK_NULL_HANDLE; // from prepareFar for this frame
     std::vector<uint8_t> hiddenScratch_;
     int                   gridSide_ = 0;
     float                 gridHalf_ = 0;
@@ -106,9 +108,9 @@ private:
 
     VkPipeline barkPipeline_ = VK_NULL_HANDLE;
     VkPipeline leafPipeline_ = VK_NULL_HANDLE;
-    // Mit TargetFormat::depthPrepass, ohne MSAA: Tiefen-Vorabdurchgang (treedepth.frag), danach Laub und Rinde nur noch dort, wo die Tiefe passt
-    // (GraphicsPipelineDesc::depthEqual, Shader ohne discard). Sonst bleibt es beim Ausschneiden per
-    // Alpha-to-Coverage in einem Durchgang (die Pipelines hier sind dann leer)
+    // With TargetFormat::depthPrepass, without MSAA: depth prepass (treedepth.frag), afterwards leaves and bark only
+    // where the depth matches (GraphicsPipelineDesc::depthEqual, shaders without discard). Otherwise it stays with the
+    // cutout via alpha-to-coverage in one pass (the pipelines here are then empty)
     VkPipeline depthPipeline_ = VK_NULL_HANDLE;
     VkPipeline barkAfterPipeline_ = VK_NULL_HANDLE;
     VkPipeline leafAfterPipeline_ = VK_NULL_HANDLE;
@@ -118,9 +120,9 @@ private:
 
     std::vector<TreeModelRanges>           models_;
     std::vector<TreePlacement>             trees_;
-    std::vector<std::vector<TreeInstance>> buckets_;   // je Modell, Stufe und Teil, wiederverwendet
-    std::vector<TreeInstance>              instances_; // alle Eimer hintereinander
-    std::vector<uint32_t>                  firstInstance_; // je Eimer: erste Instanz in instances_
+    std::vector<std::vector<TreeInstance>> buckets_;   // per model, level and part, reused
+    std::vector<TreeInstance>              instances_; // all buckets one after the other
+    std::vector<uint32_t>                  firstInstance_; // per bucket: first instance in instances_
     DynamicBuffer instanceBuffers_[(size_t)TreePass::Count] = {
         DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
         DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},

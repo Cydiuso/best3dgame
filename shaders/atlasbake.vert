@@ -1,9 +1,9 @@
 #version 450
 
-// Ein Dreieck über das ganze Zielbild (Backen der Muster-Atlanten: leafbake.frag, grassbake.frag,
-// src/renderer/passes/PatternAtlas.h). Die Ebene (Laubart bzw. Spielart des Grases) kommt als Instanznummer
-// (vkCmdDraw mit firstInstance = Ebene)
-layout(location = 0) out vec2 vUV; // 0..1 über die Karte
+// One triangle over the whole target image (baking the pattern atlases: leafbake.frag, grassbake.frag,
+// src/renderer/passes/PatternAtlas.h). The layer (leaf kind or grass variety) comes as the instance number (vkCmdDraw
+// with firstInstance = layer)
+layout(location = 0) out vec2 vUV; // 0..1 over the card
 layout(location = 1) flat out int vKind;
 
 void main() {

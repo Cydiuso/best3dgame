@@ -9,38 +9,39 @@
 
 class World;
 
-// Wegfindung der Gegner im Verteidigungsmodus: ein Flussfeld (Dijkstra vom Nexus aus) auf dem 2-m-Raster der Bauteile.
-// Jedes Feld kennt die Kosten bis zum Nexus; ein Gegner geht zum günstigsten Nachbarn. Bauteile sind nicht
-// unpassierbar, sondern teuer (nach Haltbarkeit): gibt es einen Weg außen herum, nehmen die Gegner ihn; ist der Nexus
-// eingemauert, führt der günstigste Weg durch die schwächste Stelle – liegt dort ein Teil im Weg, greifen sie es an
-// (docs/KONZEPT.md, Punkt B). Steile Hänge sind unpassierbar. Außerhalb des Felds (weit weg von Nexus und Bauten)
-// gehen sie geradeaus auf den Nexus zu.
+// Pathfinding of the enemies in defense mode: a flow field (Dijkstra from the nexus) on the 2 m grid of the building
+// pieces. Every cell knows the cost to the nexus; an enemy goes to the cheapest neighbor. Building pieces are not
+// impassable but expensive (by durability): if there is a way around, the enemies take it; if the nexus is walled in,
+// the cheapest way leads through the weakest spot – if a piece is in the way there, they attack it (docs/CONCEPT.md,
+// point B). Steep slopes are impassable. Outside the field (far from nexus and buildings) they walk straight towards
+// the nexus.
 class FlowField {
 public:
-    // Neu berechnen (nach jeder Änderung der Bauteile bzw. des Nexus). Das Feld deckt Nexus und alle Bauteile ab,
-    // dazu margin m Rand
+    // Recompute (after every change of the building pieces or the nexus). The field covers the nexus and all building
+    // pieces, plus margin m of border
     void build(const World& world, std::span<const Piece> pieces, const Vec3& nexus, float margin = 50.0f);
 
-    // Nächstes Ziel von p aus Richtung Nexus (Mitte des nächsten Felds bzw. der Nexus selbst) und das Bauteil, das
-    // diesen Schritt versperrt (0 = keins)
+    // Next target from p towards the nexus (center of the next cell or the nexus itself) and the building piece that
+    // blocks this step (0 = none)
     void steer(const Vec3& p, Vec3& target, uint16_t& blockingPiece) const;
     bool covers(float x, float z) const;
-    // Kosten von p bis zum Nexus (Felder; groß = kein Weg ohne Zerstörung)
+    // Cost from p to the nexus (cells; large = no way without destruction)
     float cost(const Vec3& p) const;
     int  cellCount() const { return width_ * height_; }
 
 private:
     int  index(int ci, int cj) const { return (cj - j0_) * width_ + (ci - i0_); }
     bool inGrid(int ci, int cj) const { return ci >= i0_ && cj >= j0_ && ci < i0_ + width_ && cj < j0_ + height_; }
-    // Kosten, um von Feld a in den Nachbarn b zu kommen (Bauteile auf der Kante bzw. im Feld), und welches Teil dort
+    // Cost to get from cell a into the neighbor b (building pieces on the edge or in the cell), and which piece is
+    // there
     float stepCost(int ai, int aj, int bi, int bj, uint16_t* piece) const;
 
-    int                   i0_ = 0, j0_ = 0, width_ = 0, height_ = 0; // Feldindizes wie Piece::i/j
+    int                   i0_ = 0, j0_ = 0, width_ = 0, height_ = 0; // cell indices like Piece::i/j
     Vec3                  nexus_;
-    std::vector<float>    dist_;     // Kosten bis zum Nexus (Felder), 1e9 = unerreichbar
-    std::vector<uint8_t>  steep_;    // 1 = zu steil
-    std::vector<uint16_t> cellPiece_;  // Palisade/Werkbank im Feld (Teil-ID, 0 = frei)
-    std::vector<uint16_t> edgeX_;      // Wand/Tür auf der Kante entlang x am unteren Rand des Felds (zwischen j-1 und j)
-    std::vector<uint16_t> edgeZ_;      // Wand/Tür auf der Kante entlang z am linken Rand des Felds (zwischen i-1 und i)
-    std::vector<uint16_t> pieceHealth_; // Haltbarkeit je Teil-ID (für die Kosten)
+    std::vector<float>    dist_;     // cost to the nexus (cells), 1e9 = unreachable
+    std::vector<uint8_t>  steep_;    // 1 = too steep
+    std::vector<uint16_t> cellPiece_;  // palisade/workbench in the cell (piece ID, 0 = free)
+    std::vector<uint16_t> edgeX_;      // wall/door on the edge along x at the lower border of the cell (between j-1 and j)
+    std::vector<uint16_t> edgeZ_;      // wall/door on the edge along z at the left border of the cell (between i-1 and i)
+    std::vector<uint16_t> pieceHealth_; // durability per piece ID (for the cost)
 };

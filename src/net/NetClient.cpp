@@ -7,12 +7,12 @@
 #include "net/Content.h"
 
 namespace {
-constexpr double kConnectRetry = 0.5;   // s zwischen Connect-Versuchen
-constexpr double kConnectTimeout = 6.0; // s bis zur Aufgabe
-constexpr double kServerTimeout = 6.0;  // s ohne Paket -> Verbindung verloren
-constexpr double kContentRetry = 0.4;   // s, bis ein angefordertes Stück der Inhalte erneut angefordert wird
-constexpr int    kContentWindow = 32;   // so viele Stücke höchstens gleichzeitig unterwegs (38 KB: passt in den
-                                        // Empfangspuffer; das Tempo folgt damit der Laufzeit der Verbindung)
+constexpr double kConnectRetry = 0.5;   // s between connect attempts
+constexpr double kConnectTimeout = 6.0; // s until giving up
+constexpr double kServerTimeout = 6.0;  // s without a packet -> connection lost
+constexpr double kContentRetry = 0.4;   // s until a requested content chunk is requested again
+constexpr int    kContentWindow = 32;   // at most this many chunks in flight at once (38 KB: fits into the
+                                        // receive buffer; the pace thus follows the round-trip time of the connection)
 
 uint32_t timeMs(double now) { return (uint32_t)(uint64_t)(now * 1000.0); }
 } // namespace
@@ -59,7 +59,7 @@ void NetClient::requestSpawn(float x, float z, float yaw) {
 
 void NetClient::disconnect() {
     if (status_ == Status::Connecting || status_ == Status::Connected) {
-        for (int i = 0; i < 2; ++i) send(ClientDisconnectMsg{}); // unzuverlässig, daher doppelt
+        for (int i = 0; i < 2; ++i) send(ClientDisconnectMsg{}); // unreliable, hence twice
     }
     socket_.close();
     if (status_ != Status::Failed) status_ = Status::Idle;
@@ -79,19 +79,19 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
     uint8_t buffer[2048];
     NetAddress from;
     for (int n; (n = socket_.receive(from, buffer)) >= 0;) {
-        if (!(from == server_)) continue; // fremde Absender ignorieren
+        if (!(from == server_)) continue; // ignore foreign senders
         auto message = decodeServerMessage(std::span(buffer, (size_t)n));
         if (!message) continue;
         lastReceived_ = now;
 
         if (auto* welcome = std::get_if<WelcomeMsg>(&*message)) {
-            if (status_ != Status::Connecting || loading_) continue; // Wiederholung
+            if (status_ != Status::Connecting || loading_) continue; // repetition
             playerId_ = welcome->playerId;
             if (welcome->contentSize > kMaxContentBytes) {
                 fail("Die Inhalte des Servers sind zu groß.");
                 return;
             }
-            if (welcome->contentSize > 0) { // erst die Inhalte laden (Karte, Vorlagen), dann geht es weiter
+            if (welcome->contentSize > 0) { // first load the content (map, templates), then continue
                 loading_ = true;
                 pendingWelcome_ = std::move(*welcome);
                 content_.assign(pendingWelcome_.contentSize, 0);
@@ -107,7 +107,7 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
         } else if (auto* part = std::get_if<ContentMsg>(&*message)) {
             const size_t offset = (size_t)part->index * kContentChunk;
             if (!loading_ || part->index >= chunkHave_.size() || chunkHave_[part->index]) continue;
-            // jedes Stück ist voll bis auf das letzte
+            // every chunk is full except the last one
             if (part->bytes.size() != std::min<size_t>(kContentChunk, content_.size() - offset)) continue;
             std::copy(part->bytes.begin(), part->bytes.end(), content_.begin() + (ptrdiff_t)offset);
             chunkHave_[part->index] = 1;
@@ -127,7 +127,7 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
                 hasPing_ = true;
             }
         } else if (status_ != Status::Connected) {
-            continue; // Spielerliste o. ä. vor dem Welcome
+            continue; // player list or similar before the welcome
         }
         messages.push_back(std::move(*message));
     }
@@ -162,7 +162,7 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
 
 void NetClient::requestContent(double now) {
     while (firstMissing_ < chunkHave_.size() && chunkHave_[firstMissing_]) ++firstMissing_;
-    // Was gerade unterwegs ist (angefordert, noch nicht da, noch nicht überfällig), zählt zum Fenster
+    // What is currently in flight (requested, not yet here, not yet overdue) counts towards the window
     int flying = 0;
     for (size_t i = firstMissing_; i < chunkHave_.size(); ++i)
         if (!chunkHave_[i] && now - chunkAskedAt_[i] < kContentRetry) ++flying;
@@ -171,7 +171,7 @@ void NetClient::requestContent(double now) {
             ++i;
             continue;
         }
-        // Folge fehlender Stücke in einer Anfrage
+        // Run of missing chunks in one request
         ContentRequestMsg request{.first = (uint32_t)i, .count = 0};
         while (i < chunkHave_.size() && request.count < kContentChunksPerRequest && flying < kContentWindow &&
                !chunkHave_[i] && now - chunkAskedAt_[i] >= kContentRetry) {

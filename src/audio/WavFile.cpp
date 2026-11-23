@@ -28,7 +28,7 @@ bool loadWavMono(const std::filesystem::path& path, int sampleRate, std::vector<
     if (file.size() < 12 || memcmp(file.data(), "RIFF", 4) != 0 || memcmp(file.data() + 8, "WAVE", 4) != 0)
         return false;
 
-    // Blöcke ("chunks") durchgehen: "fmt " beschreibt das Format, "data" enthält die Samples
+    // Walk the chunks: "fmt " describes the format, "data" holds the samples
     uint16_t format = 0, channels = 0, bits = 0;
     uint32_t rate = 0;
     const uint8_t* data = nullptr;
@@ -42,12 +42,12 @@ bool loadWavMono(const std::filesystem::path& path, int sampleRate, std::vector<
             channels = read16(body + 2);
             rate = read32(body + 4);
             bits = read16(body + 14);
-            if (format == 0xFFFE && size >= 26) format = read16(body + 24); // WAVE_FORMAT_EXTENSIBLE: Untertyp
+            if (format == 0xFFFE && size >= 26) format = read16(body + 24); // WAVE_FORMAT_EXTENSIBLE: subtype
         } else if (memcmp(&file[at], "data", 4) == 0) {
             data = body;
             dataSize = size;
         }
-        at += 8 + size + (size & 1); // Blöcke sind auf gerade Längen aufgefüllt
+        at += 8 + size + (size & 1); // chunks are padded to even lengths
     }
     const bool pcm = format == 1 && (bits == 16 || bits == 24 || bits == 32);
     const bool ieee = format == 3 && bits == 32;
@@ -69,7 +69,7 @@ bool loadWavMono(const std::filesystem::path& path, int sampleRate, std::vector<
     for (size_t f = 0; f < frames; ++f)
         mono[f] = channels == 1 ? sampleAt(f) : 0.5f * (sampleAt(2 * f) + sampleAt(2 * f + 1));
 
-    // Auf die Abtastrate des Spiels umrechnen (linear – für kurze Effekte ausreichend)
+    // Convert to the sample rate of the game (linear – good enough for short effects)
     const double step = (double)rate / sampleRate;
     const size_t outFrames = frames > 1 ? (size_t)((double)(frames - 1) / step) + 1 : frames;
     out.resize(outFrames);
@@ -90,11 +90,11 @@ bool saveWavStereo(const std::filesystem::path& path, int sampleRate, const std:
     file.insert(file.end(), {'W', 'A', 'V', 'E', 'f', 'm', 't', ' '});
     put32(file, 16);
     put16(file, 1); // PCM
-    put16(file, 2); // Kanäle
+    put16(file, 2); // channels
     put32(file, (uint32_t)sampleRate);
     put32(file, (uint32_t)sampleRate * 4);
-    put16(file, 4);  // Bytes pro Frame
-    put16(file, 16); // Bit pro Sample
+    put16(file, 4);  // bytes per frame
+    put16(file, 16); // bits per sample
     file.insert(file.end(), {'d', 'a', 't', 'a'});
     put32(file, dataSize);
     for (float v : interleaved) put16(file, (uint16_t)(int16_t)std::clamp(v * 32767.0f, -32768.0f, 32767.0f));

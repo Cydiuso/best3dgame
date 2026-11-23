@@ -7,58 +7,59 @@
 
 class VulkanContext;
 
-// Volumetrische Wolken (Schicht kCloudBottom..kCloudTop in common.glsl), Aufbau nach Nubis (Schneider, Guerrilla):
+// Volumetric clouds (layer kCloudBottom..kCloudTop in common.glsl), structure after Nubis (Schneider, Guerrilla):
 //
-// 1. clouds.frag rechnet sie in ein kleines Bild (Viertel der Kantenlänge): je Pixel ein Strahl durch die Schicht
-//    (Raymarching), Dichte aus einer 3D-Rauschtextur und der großräumigen Bedeckung (cloudWeather), Licht mit
-//    Schritten Richtung Sonne. Der Strahl endet am Gelände (Tiefe aus SceneCopy) – Berge stehen so vor oder in den
-//    Wolken. Ergebnis: Farbe (schon mit Deckkraft multipliziert) und Durchlässigkeit.
-// 2. cloudresolve.frag rechnet daraus ein Bild in halber Kantenlänge hoch (zeitliches Hochrechnen): jedes Frame zielt
-//    der Strahl eines kleinen Pixels auf ein anderes der vier feinen Pixel darin; die übrigen drei kommen aus dem
-//    Bild des letzten Frames, an die Stelle verschoben, an der die Wolke damals war (Reprojektion mit
-//    FrameLight.cloudPrevViewProj), und werden auf die Werte der Nachbarn begrenzt (kein Nachziehen). Nebenbei mitteln
-//    sich so viele Frames: die Schritte des Strahls liegen jedes Frame etwas anders, ihr Rauschen verschwindet.
-//    Dafür zwei feine Bilder im Wechsel: eins wird geschrieben, das andere (letztes Frame) gelesen.
-// 3. cloudcomposite.frag legt das feine Bild im zweiten Durchgang über die Szene. Beim Vergrößern zählen von den vier
-//    nächsten Wolken-Pixeln die mit passender Tiefe mehr – sonst gäbe es an Bergkanten einen Saum.
+// 1. clouds.frag computes them into a small image (a quarter of the edge length): per pixel one ray through the layer
+// (raymarching), density from a 3D noise texture and the large-scale cover (cloudWeather), light with steps towards the
+// sun. The ray ends at the terrain (depth from SceneCopy) – so mountains stand in front of or inside the clouds.
+// Result: color (already multiplied by opacity) and transmittance.
+// 2. cloudresolve.frag upscales it into an image at half the edge length (temporal upscaling): every frame the ray of a
+// small pixel aims at a different one of the four fine pixels in it; the other three come from the image of the last
+// frame, shifted to the spot where the cloud was then (reprojection with FrameLight.cloudPrevViewProj), and are clamped
+// to the values of the neighbors (no ghosting). Along the way many frames are averaged this way: the steps of the ray
+// lie somewhat differently every frame, their noise disappears. For this two fine images alternate: one is written, the
+// other (last frame) read.
+// 3. cloudcomposite.frag lays the fine image over the scene in the second pass. When enlarging, of the four nearest
+// cloud pixels those with a matching depth count more – otherwise there would be a fringe at mountain edges.
 //
-// Leistung: Strahlen nur für 1/16 der Pixel (höchstens 320/480/800 je Zeile nach Detailstufe), Schritte adaptiv (grob durch leeren Himmel), leere Stellen (keine Bedeckung) werden
-// werden übersprungen, dichte brechen früh ab. Das Hochrechnen kostet wenig. Ohne Wolken (Bedeckung 0) entfällt alles.
+// Performance: rays only for 1/16 of the pixels (at most 320/480/800 per row by detail level), steps adaptive (coarse
+// through empty sky), empty spots (no cover) are skipped, dense ones terminate early. The upscaling costs little.
+// Without clouds (cover 0) everything is skipped.
 class CloudRenderer {
 public:
-    static constexpr uint32_t kMarchDownscale = 4; // Strahlen: Viertel der Kantenlänge (hochgerechnet: halbe) ...
+    static constexpr uint32_t kMarchDownscale = 4; // rays: a quarter of the edge length (upscaled: half) ...
 
-    // Detailstufe 0..2 (CloudQuality): ... aber höchstens so viele Strahlen je Zeile (Leistung bei großen Fenstern).
-    // Gilt ab dem nächsten createTarget.
+    // Detail level 0..2 (CloudQuality): ... but at most this many rays per row (performance with large windows).
+    // Applies from the next createTarget.
     void setQuality(int level) { maxMarchWidth_ = level == 0 ? 320u : level == 1 ? 480u : 800u; }
 
-    void init(const VulkanContext& ctx); // Rauschtextur, Sampler, Descriptor-Set
+    void init(const VulkanContext& ctx); // noise texture, sampler, descriptor set
     void destroy(VkDevice device);
     VkDescriptorSetLayout setLayout() const { return setLayout_; }
 
-    // Wolkenbild passend zur Fenstergröße; sceneDepth = Tiefe der Szenenkopie (für beide Schritte)
+    // Cloud image matching the window size; sceneDepth = depth of the scene copy (for both steps)
     void createTarget(const VulkanContext& ctx, VkExtent2D fullExtent, VkImageView sceneDepth);
     void destroyTarget(VkDevice device);
 
-    // layout: Sets 0/1 wie die Szene, Set 2 = setLayout(); target = Ziel des Hauptbilds (fürs Mischen)
+    // layout: sets 0/1 like the scene, set 2 = setLayout(); target = target of the main image (for blending)
     void createPipelines(VkDevice device, VkPipelineLayout layout, const TargetFormat& target);
     void destroyPipelines(VkDevice device);
 
-    // Gibt es ein Wolkenbild vom letzten Frame, an das dieses anknüpfen kann? (nicht nach Größenänderung)
-    // Die beiden feinen Wolkenbilder (Lichtstrahlen lesen die Durchlässigkeit) und welches zuletzt geschrieben wurde
+    // Is there a cloud image from the last frame this one can continue from? (not after a resize)
+    // The two fine cloud images (light shafts read the transmittance) and which one was written last
     VkImageView imageView(int k) const { return targets_[k].view(); }
     int         current() const { return current_; }
-    // 3D-Rauschen der Wolkenform mit seinem Sampler (wiederholend) – die Lichtstrahlen fragen damit ab, ob die Sonne in
-    // einer Wolke steckt
+    // 3D noise of the cloud shape with its sampler (repeating) – the light shafts use it to check whether the sun is
+    // inside a cloud
     VkImageView noiseView() const { return noiseView_; }
     VkSampler   noiseSampler() const { return repeatSampler_; }
 
-    bool historyReady() const { return !fresh_[current_]; } // das zuletzt geschriebene liest das nächste Frame
+    bool historyReady() const { return !fresh_[current_]; } // the one written last is read by the next frame
 
-    // Wolken rechnen und hochrechnen: außerhalb eines Renderdurchgangs, die Szenenkopie muss lesbar sein. Setzt den
-    // Viewport auf das kleine Bild – danach den des Hauptbilds wieder setzen.
+    // Compute and upscale the clouds: outside a render pass, the scene copy must be readable. Sets the viewport to the
+    // small image – set that of the main image again afterwards.
     void recordMarch(VkCommandBuffer cmd, VkPipelineLayout layout);
-    // Über das Hauptbild legen (im laufenden zweiten Durchgang)
+    // Lay over the main image (in the running second pass)
     void recordComposite(VkCommandBuffer cmd, VkPipelineLayout layout);
 
 private:
@@ -67,18 +68,18 @@ private:
     VkImage               noiseImage_ = VK_NULL_HANDLE;
     VkDeviceMemory        noiseMemory_ = VK_NULL_HANDLE;
     VkImageView           noiseView_ = VK_NULL_HANDLE;
-    VkSampler             repeatSampler_ = VK_NULL_HANDLE; // Rauschen: wiederholt sich
-    VkSampler             clampSampler_ = VK_NULL_HANDLE;  // Wolkenbild: linear
-    VkSampler             nearestSampler_ = VK_NULL_HANDLE; // Tiefe: nicht filtern
+    VkSampler             repeatSampler_ = VK_NULL_HANDLE; // noise: repeats
+    VkSampler             clampSampler_ = VK_NULL_HANDLE;  // cloud image: linear
+    VkSampler             nearestSampler_ = VK_NULL_HANDLE; // depth: do not filter
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;
-    // Feine Bilder im Wechsel; Set k: Bild k wird geschrieben und gemischt, Bild 1-k ist das vom letzten Frame
+    // Fine images alternating; set k: image k is written and blended, image 1-k is the one from the last frame
     VkDescriptorSet       sets_[2] = {};
     AttachmentImage       targets_[2];
-    AttachmentImage       march_; // Ergebnis der Strahlen (klein)
+    AttachmentImage       march_; // result of the rays (small)
     int                   current_ = 0;
     VkExtent2D            extent_{}, marchExtent_{};
-    bool                  fresh_[2] = {true, true}; // noch nie beschrieben (Layout UNDEFINED)
+    bool                  fresh_[2] = {true, true}; // never written yet (layout UNDEFINED)
     bool                  marchFresh_ = true;
     uint32_t              maxMarchWidth_ = 480;
     VkPipeline            marchPipeline_ = VK_NULL_HANDLE;

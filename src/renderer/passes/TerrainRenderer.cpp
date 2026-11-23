@@ -27,11 +27,11 @@ const uint32_t kFragSmSpv[] = {
 };
 
 constexpr float kWorldHalf = 0.5f * TerrainRenderer::kLeafSize * (float)(1 << (TerrainRenderer::kLevels - 1)); // 8192 m
-static_assert(kWorldHalf == Heightmap::kHalfExtent, "Quadtree muss die Heightmap genau abdecken");
+static_assert(kWorldHalf == Heightmap::kHalfExtent, "the quadtree must cover the heightmap exactly");
 
 int nodesPerSide(int level) { return (int)(kWorldHalf * 2.0f / TerrainRenderer::kLeafSize) >> level; }
 
-// Abstand von p zum Quader lo..hi (0, wenn innen)
+// Distance from p to the box lo..hi (0 if inside)
 float distanceToBox(const Vec3& p, const Vec3& lo, const Vec3& hi) {
     const float dx = std::max({lo.x - p.x, 0.0f, p.x - hi.x});
     const float dy = std::max({lo.y - p.y, 0.0f, p.y - hi.y});
@@ -44,8 +44,8 @@ float distanceToBox(const Vec3& p, const Vec3& lo, const Vec3& hi) {
 void TerrainRenderer::init(const VulkanContext& ctx) {
     VkDevice device = ctx.device();
     textures_.create(ctx);
-    // Set 2 (shaders/terrain.glsl, nur gelesen): feine Höhen, feine Bodeninfos, grobe Höhen, feine und grobe Normalen,
-    // Mulden/Grate, Stammfüße; dazu die Bodentexturen (Farbe + Höhe, Normale)
+    // Set 2 (shaders/terrain.glsl, read only): fine heights, fine ground info, coarse heights, fine and coarse normals,
+    // hollows/ridges, trunk feet; plus the ground textures (color + height, normal)
     VkDescriptorSetLayoutBinding bindings[kBuffers + 2];
     for (uint32_t i = 0; i < kBuffers + 2; ++i)
         bindings[i] = {.binding = i,
@@ -112,7 +112,7 @@ void TerrainRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, 
     lodRange_ = target.mobile ? kMobileLodRange : kLodRange;
     const int32_t mobileBit = target.mobile ? 2 : 0; // terrain.vert
     GraphicsPipelineDesc desc{
-        .vertexSpirv = kVertSpv, // Schatten erst im Fragment-Shader
+        .vertexSpirv = kVertSpv, // shadows only in the fragment shader
         .fragmentSpirv = shaderFor(target.shadows, kFragSpv, kFragSmSpv, kFragRtSpv),
         .layout = layout,
         .target = target,
@@ -123,7 +123,7 @@ void TerrainRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, 
         .shaderVariant = mobileBit,
     };
     pipeline_ = createGraphicsPipeline(device, desc);
-    desc.shaderVariant = mobileBit | 1; // Bit 0 = kTerrainZone: Talstück
+    desc.shaderVariant = mobileBit | 1; // bit 0 = kTerrainZone: valley patch
     valleyPipeline_ = createGraphicsPipeline(device, desc);
 }
 
@@ -139,7 +139,7 @@ void TerrainRenderer::upload(const VulkanContext& ctx, const TerrainData& data) 
     for (GpuBuffer& b : data_) destroyBuffer(device, b);
     for (GpuBuffer* b : {&patchVertices_, &patchIndices_}) destroyBuffer(device, *b);
 
-    // Reihenfolge = Bindings in terrain.glsl
+    // Order = bindings in terrain.glsl
     const std::span<const std::byte> contents[kBuffers] = {
         std::as_bytes(std::span(data.detailHeights)), std::as_bytes(std::span(data.detailInfo)),
         std::as_bytes(std::span(data.coarseHeights)), std::as_bytes(std::span(data.detailNormals)),
@@ -155,7 +155,7 @@ void TerrainRenderer::upload(const VulkanContext& ctx, const TerrainData& data) 
     }
     vkUpdateDescriptorSets(device, kBuffers, writes, 0, nullptr);
 
-    // Gitterstück: (kPatch+1)² Punkte mit ganzzahligen Koordinaten 0..kPatch
+    // Grid patch: (kPatch+1)² points with integer coordinates 0..kPatch
     std::vector<float> grid;
     grid.reserve((size_t)(kPatch + 1) * (kPatch + 1) * 2);
     for (int z = 0; z <= kPatch; ++z)
@@ -171,8 +171,8 @@ void TerrainRenderer::upload(const VulkanContext& ctx, const TerrainData& data) 
     patchIndices_ = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, std::as_bytes(std::span(indices)));
     patchIndexCount_ = (uint32_t)indices.size();
 
-    // Höhe min/max je kleinstem Knoten aus beiden Gittern (bilinear liegt nie außerhalb der Gitterpunkte), dann
-    // nach oben zusammenfassen. 1 m Rand für die feinen Abweichungen.
+    // Height min/max per smallest node from both grids (bilinear never lies outside the grid points), then combine
+    // upwards. 1 m margin for the fine deviations.
     const int leaves = nodesPerSide(0);
     minMax_[0].assign((size_t)leaves * leaves, {1e9f, -1e9f});
     auto widen = [](Range& r, float h) {
@@ -188,7 +188,7 @@ void TerrainRenderer::upload(const VulkanContext& ctx, const TerrainData& data) 
             for (int z = iz * perLeaf; z <= (iz + 1) * perLeaf; ++z)
                 for (int x = ix * perLeaf; x <= (ix + 1) * perLeaf; ++x)
                     widen(r, data.coarseHeights[(size_t)std::min(z, coarse - 1) * coarse + std::min(x, coarse - 1)]);
-            // Liegt der Knoten im feinen Gitter, auch dessen Punkte
+            // If the node lies in the fine grid, its points too
             const float x0 = -kWorldHalf + (float)ix * kLeafSize, z0 = -kWorldHalf + (float)iz * kLeafSize;
             const int dx0 = (int)std::floor((x0 + Terrain::kDetailHalfSize) / Terrain::kDetailSpacing);
             const int dz0 = (int)std::floor((z0 + Terrain::kDetailHalfSize) / Terrain::kDetailSpacing);
@@ -217,7 +217,7 @@ TerrainRenderer::Range TerrainRenderer::minMax(int level, int ix, int iz) const 
     return minMax_[level][(size_t)iz * nodesPerSide(level) + ix];
 }
 
-// CDLOD-Auswahl. Liefert false, wenn der Knoten zu weit für seine Stufe ist (dann zeichnet ihn die Stufe darüber).
+// CDLOD selection. Returns false if the node is too far for its level (then the level above draws it).
 void TerrainRenderer::select(int level, int ix, int iz, const Vec3& camera, const Frustum* frustum, float maxDistance) {
     const float size = kLeafSize * (float)(1 << level);
     const Range r = minMax(level, ix, iz);
@@ -227,9 +227,9 @@ void TerrainRenderer::select(int level, int ix, int iz, const Vec3& camera, cons
     if (dist > maxDistance) return;
     if (frustum && !frustum->boxVisible(lo, hi)) return;
 
-    // Liegt der Knoten ganz außerhalb des Bereichs der feineren Stufe, wird er in dieser gezeichnet. Sonst seine
-    // vier Kinder – jedes in der feineren Stufe, auch wenn es selbst schon außerhalb liegt: es ist dann ganz auf
-    // das Raster dieser Stufe "gemorpht" und passt zum Nachbarn.
+    // If the node lies completely outside the range of the finer level, it is drawn in this one. Otherwise its four
+    // children – each in the finer level, even if it already lies outside itself: it is then fully "morphed" onto the
+    // grid of this level and matches the neighbor.
     if (level == 0 || dist > rangeOf(level - 1)) {
         (r.hi <= kValleyTop ? valleyNodes_ : nodes_).push_back({lo.x, lo.z, size, (float)level});
         return;
@@ -243,7 +243,7 @@ void TerrainRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, VkPi
     nodes_.clear();
     valleyNodes_.clear();
     select(kLevels - 1, 0, 0, camera, frustum, maxDistance);
-    // Ein Puffer für beide Gruppen: erst die Talstücke, dann die mit Bergen
+    // One buffer for both groups: first the valley patches, then those with mountains
     const uint32_t valleyCount = (uint32_t)valleyNodes_.size();
     nodes_.insert(nodes_.begin(), valleyNodes_.begin(), valleyNodes_.end());
     if (pass == TerrainPass::Main) lastNodes_ = (int)nodes_.size();

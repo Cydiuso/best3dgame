@@ -1,703 +1,775 @@
-# CLAUDE.md – Leitfaden für best3dgame
+# CLAUDE.md – guide for best3dgame
 
-Eigene Engine in C++20 + Vulkan 1.3, Spiel und dedizierter Server, Windows und Linux.
-Code, Kommentare, Logs und Oberfläche sind **auf Deutsch**. Für Nutzer siehe [README.md](README.md).
+Own engine in C++20 + Vulkan 1.3, game and dedicated server, Windows and Linux.
+Source code, comments, logs, file formats, command line, server API and documentation are **in English**. The user
+interface (everything the player sees: menus, HUD, chat messages of the game) is German for now – the game becomes
+multilingual later. For users see [README.md](README.md).
 
-## Projektregeln (immer einhalten)
+## Project rules (always follow)
 
-1. **Multiplayer in jedem Feature.** Alles, was den Spielzustand ändert, muss online funktionieren:
-   der Server ist autoritativ, der Client sagt voraus und gleicht ab. Ein Feature ist erst fertig, wenn es
-   lokal *und* mit `best3dgame_server` läuft (Protokoll, Server-Logik, Speichern im `WorldStore`).
-   Reine Optik (Partikel, Animation) darf clientseitig bleiben, muss aber bei allen Spielern gleich aussehen.
-2. **Windows und Linux müssen beide funktionieren.** Bevorzugt Standard-C++ und Funktionen, die es auf
-   beiden Plattformen gibt (`std::filesystem`, `std::chrono`, `std::thread`, Vulkan ohne Plattform-Extensions).
-   Plattformcode nur, wo es nicht anders geht – dann gekapselt (`core/System`, `platform/Window*`,
-   `net/Socket`) und mit `#ifdef _WIN32` beide Zweige vollständig. Keine neuen Abhängigkeiten ohne Rückfrage;
-   unter Linux gibt es bisher nur SDL3, FreeType, fontconfig; dazu stb_image (third_party/stb, eine Header-Datei,
-   gemeinfrei) zum Lesen von Bilddateien und Jolt Physics (MIT, per CMake FetchContent v5.5.0 geladen, in b3d_common:
-   Physik gefällter Stämme, world/LogPhysics).
-3. **Verständlich für Menschen.** Klare Namen, kurze Funktionen, Kommentare erklären das *Warum* und Einheiten
-   (m, s, Bogenmaß). Kein Trick-Code ohne Erklärung. Stil der vorhandenen Dateien übernehmen.
-4. **Performance muss immer gut sein.** Ziel: deutlich unter 16 ms pro Frame auch auf Mittelklasse-GPUs,
-   Server-Tick (60 Hz) ohne Spitzen, Pakete ≤ `kMaxPacketSize` (1400 B).
-   **Warnen**, bevor etwas eingebaut wird, das spürbar Leistung kosten kann (z. B. pro Frame neu erzeugte
-   Geometrie, viele Draw Calls, große Allokationen im Frame, Overdraw, O(n²) über Spieler/Bäume,
-   mehr Netzwerkverkehr), und Alternativen nennen. Nach Änderungen am Renderer mit `--frames` messen.
-5. **Stimmiges optisches Design.** Neue Inhalte müssen zum Rest passen: Farben, Licht, Nebel, Proportionen,
-   UI-Farben aus `UiColor` (src/ui/Ui.h).
-6. **Art Design:** stilisiert, comichaft, ein bisschen wie Diablo 3 – aber etwas ernster. Kräftige, aber nicht
-   grelle Farben, klare Silhouetten, handgemalt wirkende Flächen statt Fotorealismus, leicht übertriebene
-   Proportionen bei Ausrüstung, satte Schatten. Kein Kitsch, kein Neon. Die Farben dürfen kräftig, abwechslungsreich
-   und phantasievoll sein (Palette etwa wie Valheim: goldene Lichter, blaugrüne Schatten, blauer Dunst in der Ferne,
-   violette Abende, tiefblaue Nächte – über die Farbabstimmung je Tageszeit, ColorGrading).
-7. **Die Oberfläche ist skalierbar.** Alle Maße der UI in Einheiten von `uiScale()` (stufenlos: Fensterhöhe / 720 mal
-   Einstellung "Oberflächengröße" 50–130 %, nie größer als das Layout ins Fenster passt – 960 x 540 Einheiten). Neue
-   Seiten bei 50 % und 130 % prüfen (`--ui "next Oberflächengröße; ..."`), nichts darf über Panels laufen; keine
-   festen Pixelgrößen, keine Annahme ganzzahliger Maßstäbe.
-8. **Server-API für alles.** Was der Server kann (Spielmechanik, Debug-Funktion, Einstellung) und was er weiß (Leben,
-   Rohstoffe, Uhrzeit, Gegner, Partie ...), bekommt nach Möglichkeit einen Befehl bzw. eine Abfrage in der Server-API (Tabelle `Server::adminCommands` in src/server/ServerChat.cpp, mit Argumenten und
-   Beschreibung). So kann ihn die KI im Chat (tools/mcp, Werkzeug `server_befehl`) und später ein Mod benutzen.
+1. **Multiplayer in every feature.** Everything that changes the game state must work online:
+   the server is authoritative, the client predicts and reconciles. A feature is only done when it runs
+   locally *and* with `best3dgame_server` (protocol, server logic, saving in the `WorldStore`).
+   Pure visuals (particles, animation) may stay client-side but must look the same for all players.
+2. **Windows and Linux must both work.** Prefer standard C++ and functions that exist on both platforms
+   (`std::filesystem`, `std::chrono`, `std::thread`, Vulkan without platform extensions).
+   Platform code only where there is no other way – then encapsulated (`core/System`, `platform/Window*`,
+   `net/Socket`) and with `#ifdef _WIN32` both branches complete. No new dependencies without asking;
+   under Linux there are so far only SDL3, FreeType, fontconfig; plus stb_image (third_party/stb, one header file,
+   public domain) for reading image files and Jolt Physics (MIT, loaded via CMake FetchContent v5.5.0, in b3d_common:
+   physics of felled trunks, world/LogPhysics).
+3. **Understandable for humans.** Clear names, short functions, comments explain the *why* and units
+   (m, s, radians). No trick code without explanation. Follow the style of the existing files. Everything in the
+   source is English; texts the player sees stay German (until the game is multilingual).
+4. **Performance must always be good.** Goal: well below 16 ms per frame also on mid-range GPUs,
+   server tick (60 Hz) without spikes, packets ≤ `kMaxPacketSize` (1400 B).
+   **Warn** before building in something that can noticeably cost performance (e.g. geometry built anew per frame,
+   many draw calls, large allocations in the frame, overdraw, O(n²) over players/trees, more network traffic), and
+   name alternatives. Measure with `--frames` after changes to the renderer.
+5. **Consistent visual design.** New content must fit the rest: colors, light, fog, proportions,
+   UI colors from `UiColor` (src/ui/Ui.h).
+6. **Art design:** stylized, comic-like, a bit like Diablo 3 – but somewhat more serious. Strong but not garish
+   colors, clear silhouettes, surfaces that look hand-painted instead of photorealism, slightly exaggerated
+   proportions of equipment, rich shadows. No kitsch, no neon. The colors may be strong, varied and imaginative
+   (palette roughly like Valheim: golden lights, blue-green shadows, blue haze in the distance, violet evenings,
+   deep blue nights – via the color grading per time of day, ColorGrading).
+7. **The interface is scalable.** All UI dimensions in units of `uiScale()` (continuous: window height / 720 times
+   the setting "Oberflächengröße" 50–130 %, never larger than the layout fits into the window – 960 x 540 units). Check
+   new pages at 50 % and 130 % (`--ui "next Oberflächengröße; ..."`), nothing may run over panels; no fixed pixel
+   sizes, no assumption of integer scales.
+8. **Server API for everything.** What the server can do (game mechanic, debug function, setting) and what it knows
+   (health, resources, time of day, enemies, match ...) gets a command or a query in the server API where possible
+   (table `Server::adminCommands` in src/server/ServerChat.cpp, with arguments and description). That way the AI in
+   the chat (tools/mcp, tool `server_command`) and later a mod can use it.
 
-## Bauen und testen
+## Building and testing
 
 ```sh
-./build.sh                 # Linux Release -> build/linux-Release/  (build.bat unter Windows)
-./build.sh Debug           # mit Vulkan-Validation, falls installiert
-build-android.bat          # Android-APK bauen, aufs Handy installieren und starten (./build-android.sh; android/README.md)
+./build.sh                 # Linux Release -> build/linux-Release/  (build.bat under Windows)
+./build.sh Debug           # with Vulkan validation, if installed
+build-android.bat          # build the Android APK, install it on the phone and start it (./build-android.sh; android/README.md)
 ```
 
-Automatische Tests gibt es nicht; geprüft wird mit dem Testmodus (läuft headless ohne Eingabe):
+There are no automatic tests; checking is done with the test mode (runs headless without input):
 
 ```sh
 B=build/linux-Release
-$B/best3dgame --frames 200 --screenshot /tmp/shot.bmp      # lokal; Exit 2 = Validation-Fehler
+$B/best3dgame --frames 200 --screenshot /tmp/shot.bmp      # local; exit 2 = validation errors
 $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
-$B/best3dgame --frames 60 --menu --page charakter --screenshot /tmp/seite.bmp  # auch mehrspieler, optionen
-                                                                    # (Reiter: optionen-anzeige, optionen-steuerung)
-$B/best3dgame --frames 60 --menu --page pause-optionen --screenshot /tmp/p.bmp # lokal, Pausemenü (auch: pause,
-                                                                                # debug = Debug-Leiste rechts)
-# Tageszeit: --time STUNDEN (z. B. 22.5), --moon PHASE (0..1), --clouds B (0..1 fest, -1 = Wetter wechselt),
-# --cirrus M (Schleierwolken 0..1 fest, -1 = wechseln), --wind S (Windstärke 0..1 fest, 1 = Sturm, -1 = Wetter); mit
-# --connect stellt es der Server für alle ein
-# Berge und Weitsicht: freie Kamera über dem Tal, z. B. Blick über Wald zu den Bergen bzw. am Bergfuß
-$B/best3dgame --frames 120 --novsync --stop-npcs --time 13 --clouds 0.5 --cam 0 60 200 0 8 --screenshot /tmp/tal.bmp
-$B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 2 --screenshot /tmp/fuss.bmp
-# Grafikstufen für einen Lauf: --aa 1|2|4, --shadows 0|1|2|3 (aus/Raytracing/Shadow Maps/Shadow Maps niedrig),
-# --render-scale P (Renderauflösung 40..100 %, 0 = automatisch: Szene ~0,75 MPixel, wird hochgerechnet + geschärft),
-# --reflections 0|1|2 (Wasserspiegelung aus/einfach/hoch), --cloud-quality 0|1|2 (Wolken niedrig/mittel/hoch),
-# --shafts 0|1|2 (Lichtstrahlen aus/einfach/hoch; morgens --time 8 gegen die Sonne schauen)
-# Nachbearbeitung: --bloom 0|1, --ssao 0|1 (Umgebungsverdeckung), --grading 0|1 (Farbabstimmung/LUT); einzeln ansehen
-# mit --post-view 1 (nur Verdeckung) bzw. 2 (nur Bloom), auch Debug-Leiste "Bild". Bloom nachts an Testfackeln:
+$B/best3dgame --frames 60 --menu --page character --screenshot /tmp/page.bmp  # also multiplayer, options
+                                                                    # (tabs: options-display, options-sound, options-controls)
+$B/best3dgame --frames 60 --menu --page pause-options --screenshot /tmp/p.bmp # local, pause menu (also: pause,
+                                                                               # debug = debug panel on the right)
+# Time of day: --time HOURS (e.g. 22.5), --moon PHASE (0..1), --clouds B (0..1 fixed, -1 = weather changes),
+# --cirrus M (cirrus clouds 0..1 fixed, -1 = change), --wind S (wind strength 0..1 fixed, 1 = storm, -1 = weather); with
+# --connect the server sets it for everyone
+# Mountains and far view: free camera above the valley, e.g. view across the forest to the mountains or at the foot
+$B/best3dgame --frames 120 --novsync --stop-npcs --time 13 --clouds 0.5 --cam 0 60 200 0 8 --screenshot /tmp/valley.bmp
+$B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 2 --screenshot /tmp/foot.bmp
+# Graphics levels for one run: --aa 1|2|4, --shadows 0|1|2|3 (off/ray tracing/shadow maps/shadow maps low),
+# --render-scale P (render resolution 40..100 %, 0 = automatic: scene ~0.75 MPixel, upscaled + sharpened),
+# --reflections 0|1|2 (water reflection off/simple/high), --cloud-quality 0|1|2 (clouds low/medium/high),
+# --shafts 0|1|2 (light shafts off/simple/high; in the morning --time 8 look against the sun)
+# Post-processing: --bloom 0|1, --ssao 0|1 (ambient occlusion), --grading 0|1 (color grading/LUT); look at them one by
+# one with --post-view 1 (only occlusion) or 2 (only bloom), also debug panel "Bild". Bloom at night at test torches:
 $B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -5 --lights 16 --screenshot /tmp/b.bmp
-# Farbtabellen bearbeiten: --grading-export ORDNER schreibt die eingebauten je Stimmung als Streifen (1024x32:
-# grading.bmp = Tag, grading-goldstunde.bmp, grading-nacht.bmp); im Bildprogramm mit einem Spielbild zusammen abstimmen,
-# als textures/<gleicher Name>.png|.bmp neben das Programm legen; das Log nennt beim Start, welche Tabellen gelten.
-# Stimmungen über den Tag vergleichen: --time 6.8 (Morgen), 13, 19.3 (Abend, --view -80 3 gegen die Sonne), 22.5
-$B/best3dgame_server --world /tmp/testwelt --port 27999 &  # Netzwerktest
-$B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # meldet Vorhersage-Korrekturen und Ping
-# Kampf: zwei Fraktionen nebeneinander, einer greift an (Server meldet "... hat ... besiegt")
-$B/best3dgame --connect 127.0.0.1:27999 --faction hainbund --pos 0 0 --frames 1500 &
-$B/best3dgame --connect 127.0.0.1:27999 --faction eisenwacht --pos 1.2 0 --view -90 0 --attack --frames 1300
-# Stammphysik: Baum 1916 am Hang fällen (fällt entlang der Höhenlinie, rollt ~11 m hinab, ab Frame ~800 still); die
-# Ausgabe nennt je liegendem Stamm unteres Ende, Abstand zum Stumpf, Neigung, und jedes Scheit mit Lage und Höhe über
-# dem Boden (8/9 = aus der Krone). Scheite vom Zerhacken: Baum 501 (--pos -11.76 -8.4 --view -90 5 --chop, Frame 700).
-# Bäume fällen Bäume (Testwelt): --testwelt --pos 28.8 5 --view 90 5 --chop (Fichte fällt zwei Kiefern um, Ausgabe
-# "Baum 8 trifft beim Fallen Baum ..."), --pos 28.8 16 (Birke bleibt an der Eiche hängen); am Hang (Baum 1916) stößt
-# der rollende Stamm Baum 2057 um ("Physik: rollender Stamm ... fällt Baum ...").
-# Lokal mit --screenshot läuft auch die
-# Spielzeit in festen 1/60 s (reproduzierbar); online echte Zeit (--frames 5500 ohne --novsync o. ä.)
+# Editing color tables: --grading-export FOLDER writes the built-in ones per mood as strips (1024x32:
+# grading.bmp = day, grading-golden-hour.bmp, grading-night.bmp); tune them in an image editor together with a game
+# image, put them as textures/<same name>.png|.bmp next to the program; the log names at startup which tables apply.
+# Compare moods over the day: --time 6.8 (morning), 13, 19.3 (evening, --view -80 3 against the sun), 22.5
+$B/best3dgame_server --world /tmp/testworld --port 27999 &  # network test
+$B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # reports prediction corrections and ping
+# Combat: two factions next to each other, one attacks (server reports "... defeated ...")
+$B/best3dgame --connect 127.0.0.1:27999 --faction grove --pos 0 0 --frames 1500 &
+$B/best3dgame --connect 127.0.0.1:27999 --faction iron --pos 1.2 0 --view -90 0 --attack --frames 1300
+# Trunk physics: fell tree 1916 on the slope (falls along the contour line, rolls ~11 m down, still from frame ~800);
+# the output names per lying trunk the lower end, distance to the stump, tilt, and every billet with position and
+# height above the ground (8/9 = from the crown). Billets from chopping up: tree 501 (--pos -11.76 -8.4 --view -90 5
+# --chop, frame 700).
+# Trees fell trees (test world): --testworld --pos 28.8 5 --view 90 5 --chop (a spruce knocks over two pines, output
+# "Tree 8 hits tree ... while falling"), --pos 28.8 16 (a birch gets stuck at the oak); on the slope (tree 1916) the
+# rolling trunk knocks over tree 2057 ("Physics: rolling trunk ... fells tree ...").
+# Locally with --screenshot the game time also runs in fixed 1/60 s (reproducible); online real time (--frames 5500
+# without --novsync or similar)
 $B/best3dgame --pos 83.66 -1095.6 --view 60 0 --chop --stop-npcs --frames 700 --novsync --time 13 \
-  --cam 96 137 -1074 -30 -14 --screenshot /tmp/stamm.bmp
-# Kollision: Baum 501 fällen, zweiter Spieler läuft auf den Stamm zu (bleibt bei z ≈ -6,3 an der Krone hängen)
+  --cam 96 137 -1074 -30 -14 --screenshot /tmp/trunk.bmp
+# Collision: fell tree 501, a second player walks towards the trunk (gets stuck at the crown at z ≈ -6.3)
 $B/best3dgame --connect 127.0.0.1:27999 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --frames 1500 &
 sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk --frames 700
-# Verteidigung (docs/KONZEPT.md): --verteidigung legt neue Welten in diesem Modus an, --ready stimmt sofort "bereit"
-# (Angriff beginnt), --debug-defense 1|2|3 (Phase weiter, alle Gegner besiegen, Partie neu); die Ausgabe am Ende nennt
-# Phase, Runde, Nexus, Gold/Holz/Stein/Erz und jedes Waldwesen. --gather hebt alles in Reichweite auf, --craft N stellt
-# Rezept N her (mit --key über mehrere Läufe sammeln), --build N setzt Bauteil N vor die Figur, --debug-defense 4 gibt
-# Rohstoffe (auch Debug-Leiste F2). Bauen und dagegen laufen: --debug-defense 4 --build 1 --pos 10 -55 --view 0 -5 --walk
-# Mehrere Befehle: --debug-defense 5,1,6 mauert den Nexus ein (5), startet den Angriff (1) und holt die Gegner auf 40 m
-# heran (6) – die Ausgabe nennt zerstörte Bauteile und das Leben des Nexus (Wegfindung prüfen, ~90 s Echtzeit);
-# --debug-defense 1,8 ruft zehn Gegner 40 m vor den Nexus (Verteilung und Kollision der Gruppe prüfen);
-# 7 halbiert das eigene Leben (Heilung prüfen). Im Bett liegen: --rest legt sich ins eigene Bett, sobald es in Reichweite
-# ist (mit --ready gleich danach); die Ausgabe nennt "Bett bei ..., liegt darin" und das Leben, z. B.
-# --world H --verteidigung --ready --rest --debug-defense 7 --frames 480 (im Bett wieder voll, ohne --rest noch ~50) Kampf gegen die erste Welle (Dorf liegt bei Seed 1337 um (-292, -39)):
-XDG_DATA_HOME=/tmp/b3d $B/best3dgame --world V --verteidigung --ready --pos -245 -36 --view -90 0 --attack --frames 2500 --novsync
-$B/best3dgame_server --world /tmp/vwelt --port 27999 --mode 1 &   # dedizierter Server im Verteidigungsmodus
-# Chat und KI (tools/mcp): --chat TEXT schickt nach dem Verbinden eine Chatzeile, empfangene stehen als "Chat: ..." in
-# der Ausgabe. Admin-Befehle direkt: printf 'B3DKI 1 state' | nc -u -w1 127.0.0.1 27999 (auch spawn/killall/say ...)
+# Defense (docs/CONCEPT.md): --defense creates new worlds in this mode, --ready votes "ready" right away (the attack
+# begins), --debug-defense 1|2|3 (next phase, defeat all enemies, restart the match); the output at the end names
+# phase, round, nexus, gold/wood/stone/ore and every forest creature. --gather picks up everything within reach,
+# --craft N crafts recipe N (collect over several runs with --key), --build N places building piece N in front of the
+# figure, --debug-defense 4 gives resources (also debug panel F2). Build and walk against it:
+# --debug-defense 4 --build 1 --pos 10 -55 --view 0 -5 --walk
+# Several commands: --debug-defense 5,1,6 walls in the nexus (5), starts the attack (1) and brings the enemies to 40 m
+# (6) – the output names destroyed building pieces and the health of the nexus (check pathfinding, ~90 s real time);
+# --debug-defense 1,8 summons ten enemies 40 m in front of the nexus (check spreading and collision of the group);
+# 7 halves the own health (check healing). Lying in bed: --rest lies down in the own bed as soon as it is within reach
+# (with --ready right afterwards); the output names "Bed at ..., lying in it" and the health, e.g.
+# --world H --defense --ready --rest --debug-defense 7 --frames 480 (full again in bed, ~50 without --rest)
+# Fight against the first wave (the village lies around (-292, -39) at seed 1337):
+XDG_DATA_HOME=/tmp/b3d $B/best3dgame --world V --defense --ready --pos -245 -36 --view -90 0 --attack --frames 2500 --novsync
+$B/best3dgame_server --world /tmp/vworld --port 27999 --mode 1 &   # dedicated server in defense mode
+# Chat and AI (tools/mcp): --chat TEXT sends a chat line after connecting, received ones stand as "Chat: ..." in the
+# output. Admin commands directly: printf 'B3DAI 1 state' | nc -u -w1 127.0.0.1 27999 (also spawn/killall/say ...)
 $B/best3dgame --connect 127.0.0.1:27999 --chat "/ki spawn zwei Gegner vor mir" --frames 900
-# NPC: steht vorerst anfangs still (Debug-Schalter, F9); --run-npcs lässt ihn laufen, dann kommt er nach ~20 s aus dem
-# gegnerischen Lager. Ausgabe am Ende nennt sein Leben (lokal genauso ohne --connect)
-$B/best3dgame --frames 3000 --attack --run-npcs   # gegen den NPC kämpfen
-# Testwelt mit bekannten Positionen (nur lokal): Bäume fest um den Teich (Tabelle placeTestTrees in Trees.cpp),
-# Teich Mitte (4, -32), Radius ~13 m. --cam X Y Z YAW PITCH zeigt das Bild von einer freien Kamera (m, Grad;
-# Boden dort bei y ~ -1,5) – z. B. Wasserspiegelung mit Eichenkrone im Vordergrund:
-$B/best3dgame --testwelt --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/teich.bmp
-# Modelle einzeln ansehen (Modellbetrachter, auch im Hauptmenü unter "Modelle"): Figur je Rasse mit Animation,
-# Baumart (frei stehender echter Baum der Welt), Lagerbanner oder Bett (--viewer bett) – neue Modelle dort prüfen
-$B/best3dgame --frames 40 --novsync --time 14 --viewer moosling --anim hieb --screenshot /tmp/modell.bmp
-# nur das Modell vor Weiß (--studio), Blickwinkel --view GIER NEIGUNG (0 0 = von vorn), --zoom < 1 näher (Gesicht)
-$B/best3dgame --frames 20 --novsync --time 13 --viewer sproessling --studio --view 15 -2 --zoom 0.22 --screenshot /tmp/g.bmp
-# Wasser untersuchen: --water-view 1|2|3|4 zeigt auf dem Teich nur Fresnel (grau), Normalen (Farbe), nur die Spiegelung
-# bzw. woher sie kommt (grün SSR bzw. planar, rot Probe/Himmel)
-# (auch Debug-Leiste "Wasser"), z. B. --pos 4 -20.3 --view 0 -8 --water-view 1
-# Boden ohne Gras ansehen (Bodentexturen): --no-grass, z. B. Waldboden und Wiese am Lager
-$B/best3dgame --frames 60 --novsync --stop-npcs --time 15 --pos -16 37 --view 0 -25 --no-grass --screenshot /tmp/boden.bmp
-# Atmosphäre: die Ausgabe am Ende zählt die Teilchen je Art ("Ambiente: Nebel ..., Laub ..."); --no-ambience schaltet
-# sie ab (Leistung vergleichen). Nebel morgens/nachts (--time 6), Leuchtkäfer nachts (--time 23)
-# Fackeln und Punktlichter: --equip 28 legt die Fackel an (auch online), --lights N stellt N Testfackeln im 7-m-Raster
-# um den Startpunkt (Leistung messen: 0/16/64/256); Ausgabe nennt "Punktlichter: N"
+# NPC: stands still at first for now (debug switch, F9); --run-npcs lets it walk, then it comes out of the enemy camp
+# after ~20 s. The output at the end names its health (locally the same without --connect)
+$B/best3dgame --frames 3000 --attack --run-npcs   # fight against the NPC
+# Test world with known positions (local only): trees fixed around the pond (table placeTestTrees in Trees.cpp),
+# pond center (4, -32), radius ~13 m. --cam X Y Z YAW PITCH shows the picture of a free camera (m, degrees;
+# ground there at y ~ -1.5) – e.g. water reflection with an oak crown in the foreground:
+$B/best3dgame --testworld --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/pond.bmp
+# View models one by one (model viewer, also in the main menu under "Modelle"): figure per race with animation, tree
+# species (a free-standing real tree of the world), camp banner or bed (--viewer bed) – check new models there
+$B/best3dgame --frames 40 --novsync --time 14 --viewer mossling --anim strike --screenshot /tmp/model.bmp
+# only the model in front of white (--studio), view angle --view YAW PITCH (0 0 = from the front), --zoom < 1 closer (face)
+$B/best3dgame --frames 20 --novsync --time 13 --viewer sprout --studio --view 15 -2 --zoom 0.22 --screenshot /tmp/g.bmp
+# Examining water: --water-view 1|2|3|4 shows on the pond only Fresnel (gray), normals (color), only the reflection
+# or where it comes from (green SSR or planar, red probe/sky)
+# (also debug panel "Wasser"), e.g. --pos 4 -20.3 --view 0 -8 --water-view 1
+# Looking at the ground without grass (ground textures): --no-grass, e.g. forest floor and meadow at the camp
+$B/best3dgame --frames 60 --novsync --stop-npcs --time 15 --pos -16 37 --view 0 -25 --no-grass --screenshot /tmp/ground.bmp
+# Atmosphere: the output at the end counts the particles per kind ("Ambience: fog ..., leaves ..."); --no-ambience
+# turns them off (compare performance). Fog in the morning/at night (--time 6), fireflies at night (--time 23)
+# Torches and point lights: --equip 28 equips the torch (also online), --lights N places N test torches in a 7 m grid
+# around the start point (measure performance: 0/16/64/256); the output names "Point lights: N"
 $B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -12 --equip 28 --screenshot /tmp/f.bmp
-# Ton: Testläufe sind stumm; --audio-out nimmt die Mischung als WAV auf (prüfen ohne Lautsprecher),
-# --sound gibt sie wirklich aus. Ausgabe nennt Länge und Spitzenpegel (< 1 = nichts übersteuert)
-$B/best3dgame --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --audio-out /tmp/ton.wav
-# Welten (Einzelspieler und Hosten): Testläufe immer mit XDG_DATA_HOME in einen Testordner, sonst landen Testwelten bei
-# den echten. Testläufe haben je Lauf einen neuen Spielerschlüssel – zum Weiterspielen --key 32HEX angeben.
-# Seiten: --page einzelspieler | neue-welt; --world NAME spielt eine Welt allein (legt sie mit --seed an, falls neu)
+# Sound: test runs are silent; --audio-out records the mix as WAV (check without speakers),
+# --sound really outputs it. The output names length and peak level (< 1 = nothing clips)
+$B/best3dgame --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --audio-out /tmp/sound.wav
+# Worlds (single player and hosting): test runs always with XDG_DATA_HOME into a test folder, otherwise test worlds end
+# up with the real ones. Test runs have a new player key per run – to continue playing give --key 32HEX.
+# Pages: --page singleplayer | new-world; --world NAME plays a world alone (creates it with --seed if new)
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --frames 400 --menu --ui "click Einzelspieler; click Neue Welt ...; click Name; \
   type Bergsee; next Berge; next Wasser; click Erstellen und spielen"
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --frames 60 --world Bergsee --key 0123456789abcdef0123456789abcdef
-# Gewässer: die Ausgabe beim Laden nennt jeden See und Fluss mit Lage ("See bei (454, -614), Radius 214 m ...") – damit
-# --cam/--pos gezielt setzen. Beliebige Welt ohne Spielstand: --welt CODE (oben links im Spiel als "Welt SEED-BTSFWW-
-# TAG-NACHT": Seed, Stufen Berge/Berge im Tal/Seen/Flüsse/Wald/Wetter, Minuten), z. B. --welt 1337-223310-15-5. Ohne --screenshot laufen Frames in
-# Echtzeit (Wege mit --walk dann kürzer) – Bewegung immer mit --screenshot messen
-# Gehostetes Spiel (Server im Spiel), Welt in einen Testordner statt ins Benutzerverzeichnis:
+# Waters: the output when loading names every lake and river with its position ("Lake at (454, -614), radius 214 m
+# ...") – use it to set --cam/--pos deliberately. Any world without a save state: --world-code CODE (at the top left in
+# the game as "Welt SEED-BTSFWW-DAY-NIGHT": seed, levels mountains/mountains in the valley/lakes/rivers/forest/weather,
+# minutes), e.g. --world-code 1337-223310-15-5. Without --screenshot frames run in real time (paths with --walk are
+# shorter then) – always measure movement with --screenshot
+# Hosted game (server inside the game), world into a test folder instead of the user folder:
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --host --frames 1500 &
 $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 ```
 
-Editor (Szenen in einen Testordner: XDG_DATA_HOME): --neu eigen|seed legt eine Szene an, --szene NAME öffnet,
---skript "setze ASSET X Z; setze gegner X Z VORLAGE; kategorie REITER; formen heben|senken|glaetten|ebnen X Z RADIUS S; eltern ID ELTERN; drehe ID GRAD;
-groesse ID F; hoehe ID M; boden ID 0|1; waehle ID; gizmo verschieben|drehen|skalieren; leiste links|rechts|unten MASS; speichern;
-spielen" bearbeitet (spielen = F5: startet das Spiel als eigenes Fenster, Ausgabe in editor/spiel.log – danach beenden;
-ist die Szene die Karte des geladenen Projekts, als Partie mit dessen Spielart, sonst als Szene allein; beim Öffnen
-einer Szene lädt der Editor das Projekt, dessen Karte sie ist) (je Schritt 3 Frames); die Ausgabe listet am Ende den Szenenbaum.
+Editor (scenes into a test folder: XDG_DATA_HOME): --new custom|seed creates a scene, --scene NAME opens one,
+--script "place ASSET X Z; place enemy X Z TEMPLATE; category TAB; sculpt raise|lower|smooth|flatten X Z RADIUS S;
+parent ID PARENT; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID; gizmo move|rotate|scale;
+panel left|right|bottom SIZE; save; play" edits it (play = F5: starts the game as a separate window, output in
+editor/play.log – end it afterwards; if the scene is the map of the loaded project, as a match with its play style,
+otherwise as a scene alone; when opening a scene the editor loads the project whose map it is) (3 frames per step);
+the output lists the scene tree at the end. `category` takes the tab name as displayed (e.g. "Vorlagen").
 ```sh
-XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --neu eigen --frames 90 --novsync --cam 0 22 45 0 -20 \
-  --skript "formen heben 0 -10 25 6; setze baum.eiche -8 -4; setze licht.fackel 2 16; speichern" --screenshot /tmp/e.bmp
-XDG_DATA_HOME=/tmp/ed $B/best3dgame --szene Testkarte --frames 60 --novsync --cam 0 32 28 0 -32 --screenshot /tmp/s.bmp
+XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --new custom --frames 90 --novsync --cam 0 22 45 0 -20 \
+  --script "sculpt raise 0 -10 25 6; place tree.oak -8 -4; place light.torch 2 16; save" --screenshot /tmp/e.bmp
+XDG_DATA_HOME=/tmp/ed $B/best3dgame --scene Testkarte --frames 60 --novsync --cam 0 32 28 0 -32 --screenshot /tmp/s.bmp
 ```
 
-Projekt (visuelle Logik und Vorlagen, src/logic): Editor mit `--bereich logik|vorlagen` und `--projekt NAME` (lädt es
-bzw. beginnt eine Kopie des Beispiels unter diesem Namen). Skriptschritte: `bereich szene|logik|vorlagen`, `projekt NAME`,
-`knoten ART X Y [VARIABLE]` (neue Knoten zählen ab der höchsten Nummer + 1, im Beispiel ab 79), `wert NR "ANSCHLUSS" WERT`,
-`ablauf VON "AUSGANG" NACH`, `daten VON "AUSGANG" NACH "EINGANG"` (wie in modus.txt), `knoten-loeschen NR`,
-`waehle-knoten NR`, `ansicht X Y STUFE`, `vorlage NAME` (anlegen bzw. wählen), `eigenschaft VORLAGE NAME WERT` (Farben
-als `#RRGGBB`, `Modell DATEI.glb` bzw. `-`), `karte SZENE` (Karte des Projekts, `-` = Tal aus Seed), `projekt-speichern`. Die Ausgabe
-nennt am Ende Knoten, Bytecode, Regeln, Fehler und alle Vorlagen. Ein Skript braucht 3 Frames je Schritt (--frames reichlich
-wählen, sonst fehlt das Speichern). Projekte liegen in userDataDir()/best3dgame/projekte – Testprojekte danach löschen.
+Project (visual logic and templates, src/logic): editor with `--workspace logic|templates` and `--project NAME` (loads
+it or begins a copy of the example under this name). Script steps: `workspace scene|logic|templates`, `project NAME`,
+`node KIND X Y [VARIABLE]` (new nodes count from the highest number + 1, in the example from 79),
+`value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in mode.txt; pins by their key,
+e.g. `template`, `b`, `out`), `delete-node NO`, `select-node NO`, `view X Y LEVEL`, `template NAME` (create or select),
+`property TEMPLATE KEY VALUE` (keys of the base type: health, damage, nexus_damage, speed, swing_pause, reach,
+attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; the displayed German
+name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`), `map SCENE` (map of the project, `-` = valley from
+seed), `play side|standard`, `rule KEY VALUE`, `save-project`. The output names nodes, bytecode, rules, errors and all
+templates at the end. A script needs 3 frames per step (choose --frames generously, otherwise the saving is missing).
+Projects lie in userDataDir()/best3dgame/projects – delete test projects afterwards.
 ```sh
-$B/best3dgame_editor --bereich logik --frames 60 --novsync --skript 'projekt Probe; vorlage Brocken; eigenschaft Brocken \
-  Leben 200; wert 18 Vorlage Brocken; wert 36 Vorlage Brocken; wert 26 B 5; projekt-speichern' --screenshot /tmp/l.bmp
-$B/best3dgame --world /tmp/w --verteidigung --projekt Probe --debug-defense 1 --frames 600 --novsync  # "5 Brocken ... Leben 200"
+$B/best3dgame_editor --workspace logic --frames 60 --novsync --script 'project Probe; template Brocken; property Brocken \
+  health 200; value 18 template Brocken; value 36 template Brocken; value 26 b 5; save-project' --screenshot /tmp/l.bmp
+$B/best3dgame --world /tmp/w --defense --project Probe --debug-defense 1 --frames 600 --novsync  # "5 Brocken ... health 200"
 ```
-Der Server nennt beim Laden das Projekt und die Größe des Programms, bei Fehlern im Graphen jeden Fehler (dann gilt das
-eingebaute Beispiel) und beim Beenden "Logik: N Ereignisse, M Anweisungen, x ms insgesamt". Admin-Befehle `logic`
-(Projekt, Karte, Phasen, Variablen, Aufwand) und `variable NAME WERT`.
+The server names the project and the size of the program when loading, on errors in the graph every error (then the
+built-in example applies) and when ending "Logic: N events, M instructions, x ms in total". Admin commands `logic`
+(project, map, phases, variables, effort) and `variable NAME VALUE`.
 
-Aussehen der Gegner (Vorlage: Größe, Breite, Geweih, Farben, eigenes Modell): `--bereich vorlagen` zeigt rechts die
-Vorschau der gewählten Vorlage (echter Renderer, Studio) – Bild mit `--screenshot`. Ein Testmodell schreibt
-`python tools/testmodell.py ORDNER/best3dgame/projekte/NAME/modelle/golem.glb` (Golem aus Quadern, 8 KB). Im Spiel nennt
-die Ausgabe am Ende jeden Gegner mit dem Namen seiner Vorlage; der Server "Inhalte für die Clients: N Vorlagen, M
-Modelle"; ein Client ohne die Dateien lädt das Modell vom Server (Ordner cache/modelle).
+Look of the enemies (template: size, width, antlers, colors, custom model): `--workspace templates` shows the preview of
+the selected template on the right (real renderer, studio) – image with `--screenshot`. A test model is written by
+`python tools/test_model.py FOLDER/best3dgame/projects/NAME/models/golem.glb` (golem made of boxes, 8 KB). In the game
+the output at the end names every enemy with the name of its template; the server "Content for the clients: N
+templates, M models"; a client without the files loads the model from the server (folder cache/models).
 ```sh
-$B/best3dgame_editor --bereich vorlagen --frames 160 --novsync --skript 'projekt Probe; vorlage Brocken; eigenschaft \
-  Brocken Größe 1.6; eigenschaft Brocken "Farbe Körper" #2B2B30; eigenschaft Brocken Geweih 0; vorlage Golem; eigenschaft \
-  Golem Modell golem.glb; wert 18 Vorlage Golem; wert 36 Vorlage Golem; projekt-speichern' --screenshot /tmp/v.bmp
-$B/best3dgame --world /tmp/w --verteidigung --projekt Probe --debug-defense 1,6 --frames 470 --cam -5 4 -74 -49 -10 \
-  --time 13 --screenshot /tmp/g.bmp   # 6 holt das Dorf auf 40 m heran: die Gegner laufen durchs Bild
-```
-
-Wachen (Gegner aus einer Vorlage auf die Karte gesetzt): `setze gegner X Z VORLAGE` (Projekt vorher mit `projekt NAME`
-laden bzw. anlegen; `kategorie Vorlagen` zeigt die Karten der Vorlagen im Asset-Browser), Szene als Karte des Projekts.
-Der Server nennt "N Wachen aus der Karte aufgestellt (M besiegt)", die Ausgabe des Spiels am Ende jede Wache mit Leben und
-Platz ("0 Gegner uebrig": sie zählen nicht zur Welle). Kampf: neben die Wache stellen und `--attack`; besiegte stehen in
-defense.txt (`guardsDefeated=`). Server-API: `guards` (Liste), `guards reset`, `monsters` nennt "wache".
-```sh
-$B/best3dgame_editor --neu eigen --frames 400 --novsync --cam 0 18 34 0 -24 --skript 'projekt Wacht; vorlage Brocken; \
-  eigenschaft Brocken Leben 120; setze modell.nexus 0 0; setze spawn 4 4; setze dorf 90 0; setze gegner 14 -6 Brocken; \
-  kategorie Vorlagen; waehle 4; speichern; bereich logik; karte Testkarte; projekt-speichern; bereich szene' --screenshot /tmp/w.bmp
-$B/best3dgame --world /tmp/w --verteidigung --projekt Wacht --frames 5000 --novsync --pos 9 -5 --view 100 0 --attack \
-  --screenshot /tmp/k.bmp   # "... hat ein Brocken besiegt"; ohne --attack und weiter weg bleibt die Wache stehen
+$B/best3dgame_editor --workspace templates --frames 160 --novsync --script 'project Probe; template Brocken; property \
+  Brocken size 1.6; property Brocken body_color #2B2B30; property Brocken antlers 0; template Golem; property \
+  Golem model golem.glb; value 18 template Golem; value 36 template Golem; save-project' --screenshot /tmp/v.bmp
+$B/best3dgame --world /tmp/w --defense --project Probe --debug-defense 1,6 --frames 470 --cam -5 4 -74 -49 -10 \
+  --time 13 --screenshot /tmp/g.bmp   # 6 brings the village to 40 m: the enemies walk through the picture
 ```
 
-Jump-and-Run (Spielart Seitenansicht, rules/SideScroller.h): das eingebaute Beispielprojekt "Sprunglauf" bringt sein
-Level mit (Szene "Sprunglauf", erzeugt von `python tools/sprunglauf_level.py` nach assets/szenen/sprunglauf – danach
-neu bauen, die Szene ist eingebettet). `--bot` läuft dort nach rechts und springt über Lücken, Stufen und Gegner (mit
-Doppelsprung auch über die hohe Wand): schafft er das Ziel, ist das Level spielbar. Der Server rechnet in Echtzeit –
-Bewegung online deshalb mit `--echtzeit` prüfen (echte Zeit je Frame auch mit --screenshot, ohne --novsync), sonst läuft
-der Client dem Server davon und die Vorhersage wird korrigiert. Die Ausgabe nennt "Seitenansicht: Figur bei x ..., Höhe
-..., Fähigkeiten, aufgesammelt", der Server "... ist auf ein Wurzelwicht gesprungen", "Chat: ... Ziel erreicht!".
-Absturz prüfen: `B3DKI 1 teleport 0 -53 0` (in die Grube) setzt die Figur über die Regel zurück an den Start.
-Figurenwahl (beim Betreten, C wechselt): Testläufe überspringen sie und nehmen `--figur mensch|elf|orc|moosling|sproessling`
-(bzw. --race); mit `--ui` bleibt sie offen (`--ui "wait 4; key left"` zeigt den Sprößling gewählt, `key up` bestätigt).
-Die Ausgabe nennt "Figur gewählt: ...", der Server "... spielt jetzt als ...".
-Eigenes Level im Editor: Reiter "Sprunglauf" (Grasblock, Steinblock, Sprungfeder; `setze block.gras X Z` stapelt in
-der Spalte, alles andere landet auf dem obersten Block), Projekt mit `spielart seite` und `regel NAME WERT`.
+Guards (enemies of a template placed on the map): `place enemy X Z TEMPLATE` (load or create the project before with
+`project NAME`; `category Vorlagen` shows the cards of the templates in the asset browser), scene as the map of the
+project. The server names "Defense: N guards placed from the map (M defeated)", the output of the game at the end every
+guard with health and spot ("0 enemies left": they do not count towards the wave). Combat: stand next to the guard and
+`--attack`; defeated ones stand in defense.txt (`guardsDefeated=`). Server API: `guards` (list), `guards reset`,
+`monsters` names "guard".
 ```sh
-$B/best3dgame --world /tmp/j --verteidigung --projekt Sprunglauf --bot --echtzeit --frames 1700 --screenshot /tmp/j.bmp
-$B/best3dgame_editor --projekt Sprunglauf --szene Sprunglauf --frames 200 --novsync --cam -60 12 34 0 -8 \
-  --skript 'kategorie Sprunglauf' --screenshot /tmp/e.bmp
-$B/best3dgame_editor --neu eigen --frames 300 --novsync --skript 'projekt MeinLauf; spielart seite; setze block.gras \
-  -1 0; setze block.gras 1 0; setze block.gras 3 0; setze spawn -1 0; setze gegner 3 0 Waldwesen; setze modell.nexus \
-  1 0; speichern; bereich logik; karte Testkarte; projekt-speichern'
+$B/best3dgame_editor --new custom --frames 400 --novsync --cam 0 18 34 0 -24 --script 'project Wacht; template Brocken; \
+  property Brocken health 120; place model.nexus 0 0; place spawn 4 4; place village 90 0; place enemy 14 -6 Brocken; \
+  category Vorlagen; select 4; save; workspace logic; map Testkarte; save-project; workspace scene' --screenshot /tmp/w.bmp
+$B/best3dgame --world /tmp/w --defense --project Wacht --frames 5000 --novsync --pos 9 -5 --view 100 0 --attack \
+  --screenshot /tmp/k.bmp   # "... defeated a Brocken"; without --attack and further away the guard stays put
 ```
 
-Karte im Projekt (Szene als Welt der Partie): Szene bauen und speichern, im Projekt als Karte setzen, Welt mit dem Projekt
-anlegen. Der Server nennt "Karte: Szene ... N Bäume, Spawnpunkte, Gegnerdörfer, Nexus", "Inhalte für die Clients: ... KB"
-und "Bauteile aus der Karte"; der Client "Karte ... vom Server geladen (KB in s)" – er braucht die Dateien nicht (Probe:
-Client mit anderem Datenordner). Unter Windows ersetzt `LOCALAPPDATA=ORDNER` das XDG_DATA_HOME der Beispiele (nur für
-Spiel, Server und Editor setzen, nicht für die ganze Shell – sonst richten sich auch andere Programme dort ein).
+Jump and run (play style side view, rules/SideScroller.h): the built-in example project "Sprunglauf" brings its level
+(scene "Sprunglauf", generated by `python tools/jump_level.py` into assets/scenes/sprunglauf – rebuild afterwards, the
+scene is embedded). `--bot` runs to the right there and jumps over gaps, steps and enemies (with the double jump also
+over the high wall): if it reaches the goal, the level is playable. The server computes in real time – therefore check
+movement online with `--realtime` (real time per frame also with --screenshot, without --novsync), otherwise the
+client runs away from the server and the prediction gets corrected. The output names "Side view: figure at x ...,
+height ..., powers, picked up", the server "... jumped on a Wurzelwicht", "Chat: ... Ziel erreicht!".
+Check falling off: `B3DAI 1 teleport 0 -53 0` (into the pit) puts the figure back at the start via the rule.
+Figure choice (when entering, C changes it): test runs skip it and take `--figure human|elf|orc|mossling|sprout`
+(or --race); with `--ui` it stays open (`--ui "wait 4; key left"` shows the sprout chosen, `key up` confirms).
+The output names "Figure chosen: ...", the server "... now plays as ...".
+Own level in the editor: tab "Sprunglauf" (grass block, stone block, jump spring; `place block.grass X Z` stacks in the
+column, everything else lands on the top block), project with `play side` and `rule KEY VALUE`.
 ```sh
-XDG_DATA_HOME=/tmp/k $B/best3dgame_editor --neu eigen --frames 1000 --novsync --skript "formen heben 40 -40 25 6; \
-  setze modell.nexus 0 0; setze spawn 6 6; setze dorf 90 0; setze dorf -90 20; setze baum.eiche -8 -4; setze sammeln.fels \
-  10 4; setze bau.holzwand 5 0; speichern; bereich logik; projekt Arena; karte Testkarte; projekt-speichern"
-XDG_DATA_HOME=/tmp/k $B/best3dgame --world /tmp/k/w --verteidigung --projekt Arena --debug-defense 1 --frames 900 --novsync
-XDG_DATA_HOME=/tmp/k $B/best3dgame_server --world /tmp/k/w2 --port 8180 --mode 1 --projekt Arena &
-XDG_DATA_HOME=/tmp/leer $B/best3dgame --connect 127.0.0.1:8180 --frames 700   # lädt Karte und Vorlagen vom Server
+$B/best3dgame --world /tmp/j --defense --project Sprunglauf --bot --realtime --frames 1700 --screenshot /tmp/j.bmp
+$B/best3dgame_editor --project Sprunglauf --scene Sprunglauf --frames 200 --novsync --cam -60 12 34 0 -8 \
+  --script 'category Sprunglauf' --screenshot /tmp/e.bmp
+$B/best3dgame_editor --new custom --frames 300 --novsync --script 'project MeinLauf; play side; place block.grass \
+  -1 0; place block.grass 1 0; place block.grass 3 0; place spawn -1 0; place enemy 3 0 Waldwesen; place model.nexus \
+  1 0; save; workspace logic; map Testkarte; save-project'
 ```
 
-- Die Ausgabe nennt ms pro Frame (zweite Hälfte) und die GPU-Zeit (Zeitstempel) – vor/nach einer Änderung
-  vergleichen. "GPU je Abschnitt" teilt sie auf (Schatten, Szene, Kopie, Wolken, ...; Zeitstempel nur zwischen
-  Renderdurchgängen). --skip sky,trees,far,props,figures,grass,terrain,water,particles lässt Objektarten weg (Anteil
-  messen; gilt auch in den Shadow Maps – Abschnitt "Schatten"); "Echte Baeume im letzten Bild" nennt Anzahl und Dreiecke (auch Gelände-Knoten, Grasbüschel, Kleinkram);
-  --fullscreen misst im randlosen Vollbild statt im 1280x720-Fenster; bei --render-scale 40 gegen 100 zeigt sich, ob etwas an Pixeln oder an Geometrie hängt. --shading 0|1:
-  Shaderdetail einfach/voll (Spezialisierungskonstante kSimpleShading; Gelände mit eigenem kompaktem Pfad
-  simpleTerrain – große Shader mit Arrays je Material werden auf Handy-GPUs ~5x langsamer; Bäume ab 120 m als Bild). Auf einer integrierten GPU ohne gespeicherte Grafikstufen (also auch in jedem Testlauf) wählt das Spiel
-  sparsame Stufen (Game::chooseIntegratedGpuPreset: Shadow Maps niedrig, Spiegelung einfach, Wolken niedrig, ohne
-  MSAA, Renderauflösung automatisch) – für Vergleiche mit anderen Rechnern die Stufen ausdrücklich angeben. Testläufe zeigen ein 1280x720-Fenster; dort begrenzt oft die CPU, für den Renderer zählt die GPU-Zeit.
-- Auf dem Handy messen: `adb shell am start -n org.best3dgame.spiel/.B3dActivity --es args "--frames 300 --novsync
-  --stop-npcs --time 13 --pos -16 37 --view 0 -5 --render-scale 100"`, Ergebnis mit `adb logcat -d -s best3dgame`
-  (Zeilen "GPU je Abschnitt", "Frames,"). Zwischen Läufen die App beenden und ~30 s warten (Drosselung).
-- Testläufe übernehmen die gespeicherten Grafikstufen des Nutzers (settings.txt) – für Vergleiche Shaderdetail,
-  Schatten und Renderauflösung immer ausdrücklich angeben (--shading, --shadows, --render-scale).
-  Weitere Schalter zum Messen: --prepass 0|1 (Tiefen-Vorabdurchgang der Bäume), --vrs 0|1, --hdr32 0|1, --mobile 0|1.
-- Optionslisten in Schleifen nicht als `$o` an das Spiel geben: das Bash-Werkzeug läuft unter zsh, dort wird nicht an
-  Leerzeichen zerlegt ("--ssao 0" käme als ein unbekanntes Argument an) – solche Schleifen in `bash -c` schreiben.
-- **Gezielt testen nur reproduzierbar:** Soll etwas Bestimmtes geprüft werden (z. B. ein Grafikfehler an einer
-  Stelle), keine zufälligen oder geratenen Positionen im Zufallswald durchprobieren. Die nötige Szene in der Testwelt
-  aufbauen (`--testwelt`, Tabelle `placeTestTrees` in src/world/Trees.cpp, bei Bedarf erweitern) und mit
-  `--cam X Y Z YAW PITCH` gezielt hinschauen. Vorher/Nachher mit denselben Befehlen vergleichen.
-  Kollision ansehen: `--collision` (Debug-Leiste "Kollision zeigen") zeichnet Stämme (Zylinder am Hauptstamm des Modells,
-  treeTrunkShapes), liegende Stämme, Bauteile und Figuren leuchtend in die Szene.
-  Im Spiel: **F2** Debug-Leiste rechts (Uhrzeit, Mond, Wolken, NPC, Kamera, Schweben – neue Debug-Werkzeuge dort
-  einordnen), **F4** schweben/Noclip (WASD, Leertaste/Q hoch/runter, Shift schnell; die Figur selbst fliegt, auch online – kButtonFly in simulatePlayer; Test: `--fly`, mit `--walk` in Blickrichtung), **F3** zeigt die Kamera als
-  `--welt CODE --cam ...`-Befehl, kopiert ihn und schreibt ihn in die Ausgabe – so kann ein Nutzer eine Stelle exakt weitergeben.
-- Nachbilder und Unruhe bei Bewegung (zeitliche Effekte wie die Wolken): `--cam ... --cam-turn GRAD` dreht die freie
-  Kamera gleichmäßig (Grad pro Sekunde); das Bild am Ende mit dem Standbild beim Endwinkel vergleichen.
-- Screenshots (BMP) ansehen, um Optik zu prüfen (z. B. mit Python/PIL nach PNG wandeln). Läufe mit `--screenshot`
-  rechnen mit festen 1/60 s je Frame: gleicher Befehl = pixelgleiches Bild (Wind, Gras, Uhr). Unruhe/Flackern messen:
-  drei Bilder mit leicht versetzter `--time` (z. B. 17.000/17.002/17.004), Maß |c - 2b + a| je Pixel.
-- Server mit SIGINT/SIGTERM beenden, nicht mit `pkill -f` (trifft sonst die eigene Shell).
-- Menüs per Skript bedienen (`--ui`): Schritte mit `;` getrennt, je einer alle 6 Frames – `click`, `next`, `prev`
-  (Pfeile einer Auswahlzeile) mit der Beschriftung wie angezeigt, `type TEXT`, `clear`, `key left|right|up|down|enter|
-  esc|tab`, `wait N`. Am Ende stehen alle Widgets mit Wert im Log (`UI: Beschriftung = Wert`), Einstellungen werden
-  in Testläufen nicht gespeichert:
-  `$B/best3dgame --frames 80 --menu --page optionen --ui "prev Wolken; click Anzeige; click Max. FPS; type 90"`
-- Echte Tastatur, Maus im Spiel (Steuerung) und Fensterverhalten lassen sich im Testmodus nicht prüfen – nach
-  Änderungen daran den Nutzer bitten.
+Map in the project (scene as the world of the match): build and save a scene, set it as the map in the project, create
+a world with the project. The server names "Map: scene ... N trees, spawn points, enemy villages, nexus", "Content for
+the clients: ... KB" and "building pieces from the map"; the client "Map ... loaded from the server (KB in s)" – it does
+not need the files (test: a client with another data folder). Under Windows `LOCALAPPDATA=FOLDER` replaces the
+XDG_DATA_HOME of the examples (only set it for the game, server and editor, not for the whole shell – otherwise other
+programs set themselves up there too).
+```sh
+XDG_DATA_HOME=/tmp/k $B/best3dgame_editor --new custom --frames 1000 --novsync --script "sculpt raise 40 -40 25 6; \
+  place model.nexus 0 0; place spawn 6 6; place village 90 0; place village -90 20; place tree.oak -8 -4; \
+  place gather.rock 10 4; place piece.woodwall 5 0; save; workspace logic; project Arena; map Testkarte; save-project"
+XDG_DATA_HOME=/tmp/k $B/best3dgame --world /tmp/k/w --defense --project Arena --debug-defense 1 --frames 900 --novsync
+XDG_DATA_HOME=/tmp/k $B/best3dgame_server --world /tmp/k/w2 --port 8180 --mode 1 --project Arena &
+XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   # loads map and templates from the server
+```
 
-## Architektur
+- The output names ms per frame (second half) and the GPU time (timestamps) – compare before/after a change.
+  "GPU per section" splits it up (shadows, scene, copy, clouds, ...; timestamps only between render passes).
+  --skip sky,trees,far,props,figures,grass,terrain,water,particles leaves out object kinds (measure the share; also
+  applies in the shadow maps – section "shadows"); "Real trees in the last image" names count and triangles (also
+  terrain nodes, grass tufts, props); --fullscreen measures in borderless fullscreen instead of the 1280x720 window;
+  with --render-scale 40 against 100 it shows whether something depends on pixels or on geometry. --shading 0|1:
+  shader detail simple/full (specialization constant kSimpleShading; terrain with its own compact path simpleTerrain
+  – large shaders with arrays per material become ~5x slower on phone GPUs; trees from 120 m as an image). On an
+  integrated GPU without saved graphics levels (so also in every test run) the game chooses economical levels
+  (Game::chooseIntegratedGpuPreset: shadow maps low, reflection simple, clouds low, without MSAA, render resolution
+  automatic) – for comparisons with other machines give the levels explicitly. Test runs show a 1280x720 window; there
+  the CPU often limits, for the renderer the GPU time counts.
+- Measuring on the phone: `adb shell am start -n org.best3dgame.game/.B3dActivity --es args "--frames 300 --novsync
+  --stop-npcs --time 13 --pos -16 37 --view 0 -5 --render-scale 100"`, result with `adb logcat -d -s best3dgame`
+  (lines "GPU per section", "frames,"). Between runs end the app and wait ~30 s (throttling).
+- Test runs take over the saved graphics levels of the user (settings.txt) – for comparisons always give shader
+  detail, shadows and render resolution explicitly (--shading, --shadows, --render-scale).
+  More switches for measuring: --prepass 0|1 (depth prepass of the trees), --vrs 0|1, --hdr32 0|1, --mobile 0|1.
+- Do not pass option lists in loops as `$o` to the game: the Bash tool runs under zsh, which does not split at spaces
+  there ("--ssao 0" would arrive as one unknown argument) – write such loops in `bash -c`.
+- **Targeted testing only reproducibly:** if something specific is to be checked (e.g. a graphics bug at one spot), do
+  not try random or guessed positions in the random forest. Build the needed scene in the test world (`--testworld`,
+  table `placeTestTrees` in src/world/Trees.cpp, extend it if needed) and look there deliberately with
+  `--cam X Y Z YAW PITCH`. Compare before/after with the same commands.
+  Looking at collision: `--collision` (debug panel "Kollision zeigen") draws trunks (cylinders at the main trunk of
+  the model, treeTrunkShapes), lying trunks, building pieces and figures glowing into the scene.
+  In the game: **F2** debug panel on the right (time of day, moon, clouds, NPC, camera, floating – put new debug tools
+  there), **F4** floating/noclip (WASD, Space/Q up/down, Shift fast; the figure itself flies, also online – kButtonFly
+  in simulatePlayer; test: `--fly`, with `--walk` in the view direction), **F3** shows the camera as a
+  `--world-code CODE --cam ...` command, copies it and writes it into the output – that way a user can pass on a spot
+  exactly.
+- Afterimages and unrest during movement (temporal effects like the clouds): `--cam ... --cam-turn DEG` turns the free
+  camera evenly (degrees per second); compare the picture at the end with the still image at the final angle.
+- Look at screenshots (BMP) to check visuals (e.g. convert them to PNG with Python/PIL). Runs with `--screenshot`
+  compute with fixed 1/60 s per frame: the same command = a pixel-identical image (wind, grass, clock). Measuring
+  unrest/flicker: three images with slightly shifted `--time` (e.g. 17.000/17.002/17.004), measure |c - 2b + a| per
+  pixel.
+- End the server with SIGINT/SIGTERM, not with `pkill -f` (it hits the own shell otherwise).
+- Operating menus by script (`--ui`): steps separated by `;`, one every 6 frames – `click`, `next`, `prev`
+  (arrows of a choice row) with the label as displayed (German), `type TEXT`, `clear`, `key left|right|up|down|enter|
+  esc|tab`, `wait N`. At the end all widgets with their value stand in the log (`UI: label = value`), settings are not
+  saved in test runs:
+  `$B/best3dgame --frames 80 --menu --page options --ui "prev Wolken; click Anzeige; click Max. FPS; type 90"`
+- A real keyboard, the mouse in the game (controls) and window behavior cannot be checked in test mode – ask the user
+  after changes to them.
+
+## Architecture
 
 ```text
-src/core/      Log (logInfo/fatal mit std::format), CommandLine (UTF-8-Argumente), System (Zeit, Pfade, Benutzer)
-src/math/      Math.h (Vec3, Mat4, ...), Noise.h, Random.h – deterministisch, auf Client und Server gleich
-src/platform/  Window.h: eine Schnittstelle; Window.cpp = Win32 + Raw Input, WindowSdl.cpp = SDL3 (Linux)
-               Input.h: Tastenzustand mit Windows-VK-Codes; Keys.h liefert VK_* auch unter Linux
-               AudioDevice.h: Tonausgabe 48 kHz Stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
-src/audio/     Mixer (Stimmen, räumlich: Entfernung/Richtung/Dumpfheit; Audio-Thread), SoundBank + SoundSynth
-               (alle Klänge prozedural, sounds/*.wav neben dem Programm ersetzt sie), WavFile
-src/net/       Socket (UDP, nicht blockierend), Protocol (Nachrichten + Serialisierung), NetClient, Content (Inhalte,
-               die nicht aus dem Seed kommen: Vorlagen des Projekts, ihre Modelldateien und die Karte als ein Block –
-               ContentPack; das
-               Welcome nennt Größe und Prüfsumme, der NetClient lädt ihn in Stücken zu 1200 B, bevor er das Welcome
-               weiterreicht: ContentRequest/Content, Fenster von 32 Stücken, Fehlendes nach 0,4 s erneut; größte
-               Karte ±1200 m = 3,6 MB, lokal ~1,6 s)
---- gemeinsam (b3d_common, auch im Server) ---
-src/world/     World/Terrain/Trees/Grass (aus Seed erzeugt), OcclusionMap, Forest (Bäumefällen in Hiebpunkten, liegenden Stamm mit kLogChops Hieben zerhacken -> Holzscheite (bis 10 je Baum: 0..7 vom Zerhacken, 8..9 aus der Krone; Bitmaske 16 Bit in ForestMsg::billets; Startpunkt Forest::billetStart überall gleich, dann Physik; aufheben mit E, Aktion PickBillet; geben das meiste Holz, Fällen nur 1),
-               Fallphysik fallTilt bis zum ersten Aufschlag (Forest::impactSeconds); dort zerfällt die Krone (TreeEffects
-               breakCrown: Laub und Rinde stieben auf; 1-2 Scheite, spawnCrownBillets) und world/LogPhysics übernimmt:
-               der Stamm allein als Jolt-Körper, eine Kette verjüngter Kapseln entlang seiner krummen Mittellinie
-               (World::trunkPath aus dem Baumskelett, logLocalPath) – prallt auf, rollt, stößt an Bäume (ebenso krumm),
-               Stümpfe, Felsen, Bauteile; Scheite sind Quader. Bäume fällen Bäume: beim Fällen plant die Autorität
-               (Forest::planFallHits) die Treffer der Fallkurve auf Nachbarstämme (bis kTrunkColliderHeight),
-               Hiebpunkte aus ½Iω² (kJoulesPerChopPoint); reicht es, kippt der Nachbar mit (Domino, hitTree), sonst
-               bleibt der Stamm dort hängen (Landewinkel = Fall::hang im Netz, die Physik übernimmt); rollende
-               Stämme stoßen über einen Jolt-ContactListener ab kMinHitSpeed (½mv²). Umgebung je Baum: Höhenfeld 64 m aus Terrain::heightAt +
-               Bäume/Stümpfe/Felsen/Bauteile darin, neu beim Hinausrollen. Rechnet nur die Autorität (Server-Tick, lokal
-               Game in 60-Hz-Schritten), Lagen in Forest (LogPose: Mitte der Schnittfläche bzw. des Scheits + Drehung);
-               Clients bekommen sie per LogsMsg (bewegte 20/s, alle 2/s; 17 B je Stamm, 18 B je Scheit) und gleiten hin;
-               liegende Stämme -> MoveObstacles (logs(): dieselben Kapselstücke) für simulatePlayer),
-               Heightmap (Tal ±1 km mit Bergen bis 8 km: Formel aus Grat- und erodiertem Rauschen, beim Laden in ein
-               8-m-Gitter gerechnet; der Kern bis 250 m ist unverändert das alte Gelände mit Teich),
-               Water (WaterSystem: Seen und Flüsse aus Seed + Einstellungen, graben sich ins Gelände – carve in
-               Terrain::heightAt, Abfragen über 32-m-Raster; Terrain::waterLevelAt/shoreDistance gelten auch für den
-               Teich; Flüsse mit fallendem Spiegel, Bett und Böschung; Lauf folgt einer groben Route (planRoute: Dijkstra auf 16-m-Raster, Meter teurer je höher über dem Ziel – um Berge und Heightmap-Massive herum statt als Schlucht hindurch; Ziele am Talrand im tiefsten Einschnitt); am Hang folgt der Lauf der Falllinie (nur wo es zum Ziel bergab geht, höchstens ~63° daneben), der Spiegel liegt knapp unter dem Gelände am Knoten, in Becken und Stufen (step-pool nach Peytavie 2019: Becken 2-4 Knoten, höchstens kMaxPoolCut in den Hang geschnitten, dazwischen Kaskaden mit Weißwasser); Quellen (RiverSource, aus dem Gelände gewählt: Fuß des Hangs = erster Knoten flacher als 18 %): Quelltopf (kleiner Lake mit source = true, kein Ziel anderer Flüsse, Wassernetz nur 1 m übers Ufer), Felsquelle (Topf im Hang, Felstor mit dunkler Öffnung), Bergsee (flache Stelle ≥ 15 m über dem Fuß; der Strom fließt aus einem Quellsee im Tal), Wasserfall (Waterfall: Wand am Hang, Topf davor; carveFall hält den Hang hinter der Wand und hebt davor eine Nische aus – nach allen anderen Gewässern; Vorhang Terrain::buildWaterfallMesh + waterfall.vert/.frag, Muster in Flugzeit-Koordinaten; Weißwasser im Topf radial über extra4); Felsen dazu in PropModels addSourceRocks, große Blöcke addBoulder (fein unterteilt, zerklüftet); Flussnetz nie über WaterSystem::levelAt (Biegungen an Stufen); erzeugt vom größten zum kleinsten; ein Lauf, der einem See nahe kommt (kLakeReach), mündet dort; ein Lauf, der einen
-               vorhandenen Fluss erreicht, mündet dort spitz (Winkel nach Größenverhältnis) – Flüsse kreuzen sich nie, der
-               Hauptfluss wird danach breiter (w² = w1² + w2²), das Mündungsziel zeichnet das Wasser (outranks); jedes Flussbett
-               in Reichweite senkt das Gelände (Minimum), den Damm setzt nur der nächste;
-               Flussbett mindestens kMinBedHalf breit (2,6 m > Gelände-Raster 2,5 m, sonst verschwinden Bäche fleckweise
-               unter dem gezeichneten Gelände); Zuflüsse liegen, wo sich die Wasserbänder überdecken, genau auf dem Spiegel des Hauptflusses (davor 25 m Übergang) und bleiben in dessen
-               Böschungsbereich unter der Böschung (sonst schwebt der Rand ihres Wasserbands); Wassernetz aller Gewässer + WaterSurface je
-               Gewässer in Terrain::buildWaterMesh, Strömung in der Vertex-Normale -> water.frag Flow-Map; an Mündungen in Seen
-               (wie UE-Water-Übergangsmaterialien) senkt sich der Spiegel schon in den Flussdaten auf 25 m auf Seehöhe
-               (kMouthCalm), die Strömung läuft aus, gleiche Wellenphasen (River::originX/Z), planare Spiegelung weich
-               überblendet; wo die Seefläche liegt, verwirft water.frag das Flussband (normal.y = 0 – Wasser schreibt
-               keine Tiefe, zwei Flächen übereinander gäben Kanten); Flow-Map entlang des Flusses: zweiter
-               Vertex-Strom nur fürs Wasser (MeshData::extra4, waterVertexInput, location 3: Strecke entlang, quer, Tempo
-               – Mitte schnell, Ufer langsam –, Weißwasser); water.frag legt darin längs gestreckte Muster mit zwei Phasen
-               an (riverGradient), Spiegelung nur aus der groben Schicht; normal.y 1..2 = Unruhe (Biegungen, Gefälle);
-               Stromschnellen nach Gefälle als Weißwasser),
-               WorldSettings (Welteinstellungen beim Anlegen: Berge, Berge im Tal (Heightmap-Massive), Seen, Flüsse,
-               Wald, Wetterart je Stufe 0..3,
-               Tages-/Nachtlänge in Minuten 5..720; Standard = bisherige Welt; in world.txt, im Welcome an die Clients; die Uhr trägt
-               Wetterart und Längen im Snapshot mit),
-               DayCycle (WorldClock: Tageszeit, Mondphase, feste Bewölkung/Windstärke; führt der Server; Wetter aus der
-               Serverzeit), Wind (Stärke, Richtung, Böenmuster aus Serverzeit + Seed; Wolkenverschiebung führt der Server in der Uhr; windGust gleich
-               in common.glsl – tree.vert/grass.vert, water.vert/water.frag (waterwaves.glsl), Ambience,
-               GameAudio und Wolken nutzen denselben Wind)
-               Spieler bleiben in ±1200 m (World::kPlayerLimit); Hänge über ~42° sind nicht begehbar (PlayerMovement);
-               ab Brusttiefe schwimmt man (isSwimming, aus Lage + Welt – kein Netzfeld; onGround bleibt wahr)
-src/logic/     Visuelle Logik und Projekte – was man im Editor ohne C++ entwickelt (gemeinsam, b3d_common). Project:
-               Vorlagen (AssetTemplate: Assets mit Eigenschaften; Grundtyp "gegner" mit Leben, Schaden, Tempo, ... in
-               baseTypes(), dazu eigene Eigenschaften, die nur die Logik liest; Aussehen als Eigenschaften mit
-               PropertyDef::look: Größe (auch Körperradius und Höhe), Breite, Geweih, Farben (PropertyKind::Color,
-               Datei "#RRGGBB") und Modell (PropertyKind::Model: Text, .glb im Ordner modelle des Projekts) ->
-               MonsterStyle in MonsterDef, rules/Defense.h), ein Spielmodus (GameMode: Phasen mit
-               Art = DefensePhase, Variablen, Regeln als Graph) und die Karte (Project::map = Name einer Szene,
-               scene/Scene.h; leer = Tal aus Seed und Einstellungen der Welt). LogicNodes: Katalog der Knoten (Ereignisse, Ablauf,
-               Variablen, Partie, Spieler, Gegner, Nexus, Rechnen, Vergleich, Orte) – große fertige Bausteine wie in
-               Overwatch Workshop/Halo Forge, nicht "Code als Kästchen". LogicGraph: Knoten, Verbindungen, Variablen
-               und das Dateiformat (Anschlüsse mit Namen). LogicProgram: Übersetzer und Ausführung – der Graph wird
-               beim Laden in flachen Register-Bytecode übersetzt (wie Blueprints: Graph -> Anweisungen -> Bytecode;
-               Konstanten gefaltet, Rechenknoten bei Bedarf vor der Aktion, Verzweigungen als Sprünge, Schleifen und
-               Reihenfolgen als Aufrufe), LogicVm führt ihn je Ereignis aus (höchstens kLogicBudget Anweisungen).
-               Leistung: Logik läuft nur bei einem Ereignis und nur auf dem Server (ServerLogic.cpp) – nie je Frame,
-               nie im Client oder Renderer; was je Tick über viele Dinge läuft (KI, Wegfindung, Kampf), bleibt C++ und
-               wird vom Graphen angestoßen (Knoten = LogicFn). Neue Knoten: Eintrag in LogicNodes.cpp, bei Bedarf
-               LogicFn/LogicEvent + Umsetzung in ServerLogic.cpp; nichts anbieten, das je Frame laufen müsste.
-               Dateien: userDataDir()/best3dgame/projekte/NAME/{projekt.txt, vorlagen.txt, modus.txt}; das Beispiel
-               "Verteidigung" (assets/projekte/verteidigung = der frühere C++-Ablauf als Graph) ist eingebettet
-               (cmake/EmbedText.cmake) und gilt, solange kein Projekt gleichen Namens im Ordner des Nutzers liegt;
-               ebenso das zweite Beispiel "Sprunglauf" (assets/projekte/sprunglauf: Jump-and-Run in Seitenansicht,
-               Project::play = Spielart, rules/SideScroller.h; geht als ContentPack::rules an die Clients).
-               Welt -> Projekt: world.txt "project" (WorldStore::project, --projekt, "Neue Welt" – bringt das Projekt
-               eine Karte mit, zeigt die Seite statt der Landschaft nur Wetter und Zeit). Clients brauchen die Dateien
-               nicht: Vorlagen und Karte lädt jeder beim Verbinden vom Server (net/Content, Game::monsterDefs_); die
-               Regeln bleiben auf dem Server. Offen: HUD aus dem Projekt, Grundtypen für
-               Bauteile/Sammelstellen/Gegenstände, eigene Graphen je Vorlage, Skelett-Animation für eigene Modelle
-               (bisher starr), eigenes Verhalten je Vorlage (bisher: Welle zieht zum Nexus, gesetzte Gegner sind
-               Wachen), Szene im Projektordner (bisher nur der Name: der Server braucht projekte/NAME und szenen/KARTE).
-src/rules/     SideScroller (Spielart "Seitenansicht": Jump-and-Run wie in 2D-Spielen. PlayRules/SideRules = Regeln der
-               Bewegung, je Projekt einstellbar – projekt.txt "spielart seite", "regel NAME WERT", Tabelle sideFields();
-               simulatePlayer rechnet damit, sobald MoveObstacles::side gesetzt ist (PlayerMovement.cpp sideStep): nur
-               in der Ebene z = laneZ, Tasten links/rechts/springen; festes Beschleunigen und Bremsen, Sprung aus Höhe
-               und Dauer, variable Höhe (Loslassen kappt), halbe Schwerkraft am Scheitel, stärkere im Fallen,
-               Kojotenzeit, Sprungpuffer, Ecken-Korrektur und Hinaufheben an Kanten; Kästen (BoxCollider = Blöcke der
-               Karte) trägt man von oben, andere Figuren schieben nicht. Zähler und Merker dafür stehen in PlayerState
-               (airTicks, jumpBuffer, sideFlags, powers – gehen mit dem Snapshot, sonst wiche die Vorhersage ab).
-               Server (ServerDefense.cpp updateSideGame/updateSideMonster): Gegner laufen Streife (kehren an Kanten und
-               Wänden um), von oben besiegt man sie und federt ab, sonst treffen sie bei Berührung; Aufsammelbares
-               (Scene::pickups, DefenseState::pickupsTaken, kommt nach kPickupSeconds wieder); der Nexus ist das Ziel.
-               Was daraus folgt, regelt der Graph: Ereignisse "Spieler ist abgestürzt" (unter SideRules::abyss),
-               "Spieler erreicht den Nexus", "Spieler sammelt etwas auf"; Knoten "Spieler an den Start setzen",
-               "Fähigkeit geben/nehmen" (kPowerDoubleJump), "Spieler Schaden zufügen". Client: Game::sideView() –
-               Tasten A/D bzw. Pfeile und Leertaste/W (Player::setSide), Kamera von der Seite mit Vorausblick und
-               ruhiger Höhe (Game::sideCamera), eigene Figur im Bild, HUD nur Leben/Fähigkeit/Ziel (drawSideHud).
-               Figuren: sideCharacter (Faktoren auf Tempo, Sprunghöhe, Fallschwere, Steuerung), 0..3 wie die Rassen,
-               4 = Sprößling (models/SproutModel: Cel-Shading in FrameData::toonObjects, je Frame neu gebaut in der
-               Haltung aus PlayerAnimation – sproutPoseFrom, Gelenke an Schulter/Ellbogen/Hüfte/Knie). Gewählt in
-               Game::updateCharacterChoice (Figurenwahl am Start, C), Aktion ChooseFigure -> PlayerState::figure (geht
-               mit dem Snapshot; Player::setFigure sagt sie bis zur Bestätigung voraus); die Rasse bleibt unberührt),
-               Defense (Bausteine des Spielmodus Verteidigung, docs/KONZEPT.md – der Ablauf selbst (Phasen, Runden, Wellen,
-               Belohnung, Sieg/Niederlage) steht als Graph im Projekt, src/logic; Arten der Phasen
-               Setup/Prepare/Attack/Won/Lost, Nexus, Gegnerdorf hinter der Grenze, Spielergebiet – clampToArea in simulatePlayer,
-               Gegner mit MoveObstacles::roamFree/speedFactor, Hieb mit Ausholen: Treffer erst nach kMonsterStrikeAt in der beim Ausholen festen Richtung (ausweichen); Zustand DefenseState -> DefenseMsg (mit Betten BedView),
-               Gegner MonsterView -> MonstersMsg; Wachen = Gegner, die die Karte an einen Platz stellt
-               (Server::placeGuards aus Scene::enemies, Monster::guard): bewachen ihn statt zum Nexus zu ziehen
-               (Aufmerksamkeit der Vorlage, Verfolgung bis kGuardLeash um den Platz, wer sie schlägt doppelt so weit;
-               zurück am Platz ruhen sie – restGuard: nichts zu simulieren, Erholung), zählen nicht zur Welle
-               (waveMonsters), höchstens kMaxGuards; besiegte in defense.txt (guardsDefeated), neue Partie bzw. Knoten
-               "Wachen neu aufstellen" stellt alle wieder hin; ruhen alle, geht die MonstersMsg nur 2-mal je s raus;
-               bedSpotProblem/nexusSpotProblem prüfen Plätze auf Client und Server
-               gleich; Betten je Spielerschlüssel in defense.txt; Bett als Hindernis: appendBedColliders -> gedrehte
-               Kästen MoveObstacles::furniture, nur für Spieler, oben begehbar; im Bett liegen: Aktion LieDown (E),
-               PlayerState::lying – simulatePlayer hält still, Laufen/Springen = standUpFromBed, ein Treffer weckt
-               (Server wakeUp), Heilung kRestRegenPerSecond sofort; Bettrichtung überall bedYawStep wie im Netz),
-               Resources (Sammelstellen aus Seed + Gelände: Äste,
-               Steine mit der Hand, Felsen und Erzadern mit der Spitzhacke; ResourceField wie Forest, ResourcesMsg,
-               resources.txt; Client zeichnet nur nahe Stellen jedes Frame, appendResourceNode), Crafting (Rezepte,
-               Hand oder Werkbank; Aktion Craft = Index, neue Rezepte hinten anhängen), Building (Bausystem: Teile auf
-               2-m-Raster, Feld oder Kante; placementProblem auf Client und Server gleich; Wände/Türen/Palisaden/
-               Werkbank als BoxCollider in MoveObstacles::boxes – Türen lassen nur Spieler durch (throughDoors);
-               BuildingsMsg in Teilen, buildings.txt; Modelle models/BuildingModels, ein festes Mesh wie der
-               Kleinkram, neu bei jeder Änderung; im Kampf ändert sich nur die Haltbarkeit – der Client lädt dann nur bei
-               sichtbarer Abnutzung neu; attackBlocked: kein Hieb durch Bauteile), Pathing (FlowField: Dijkstra vom
-               Nexus auf dem 2-m-Raster, Bauteile kosten nach Haltbarkeit statt zu sperren – außen herum oder durch die
-               schwächste Stelle; Server: steerNpc folgt dem Feld, Bauteil im nächsten Schritt bzw. nach 4 s ohne
-               Fortschritt zum Ziel wird angegriffen),
-               PlayerMovement (deterministische Bewegung inkl. Ausdauer), Combat (Leben, Schaden, Angriffstempo –
-               entscheidet der Server), Equipment (Gegenstände), Faction (Fraktionen, Lager),
-               Race (Mensch/Elf/Orc/Moosling: Werte und Augenhöhe in RaceDef, Aussehen in PlayerModel.cpp,
-               im Spielstand gespeichert; höchstens 4, im Netz 2 Bits),
-               NpcAi (Gegner-KI; Server: NPC belegt einen Spielerplatz, lokal: Game::tickLocalWorld)
---- nur Spiel ---
-src/game/      Game (Hauptschleife, Bildschirme), GameUi.cpp (Menüs, HUD, Debug-Leiste), Player, PlayerInventory (Vorhersage),
-               TouchControls (Handy: Stick links, Wischen rechts, Knöpfe -> als Tasten/Maus in Input eingespeist;
-               Finger kommen über WindowSdl, android/README.md),
-               SkyLight (Uhr -> Environment: Sonne/Mond, Licht- und Himmelsfarben, Wolken, Bodennebel; Dunst und
-               Bodennebel rechnet fogAmount in common.glsl, Dunstfarbe zur Sonne hin wärmer: fogColorToward),
-               GrassField (Gras in 8-m-Stücken um die Kamera nachladen – das Tal ist zu groß für alles auf einmal;
-               Büschelarten kurz/mittel/hohe Horste/Blumen nach Rauschmasken in world/Grass.cpp, GrassKind; dünnt
-               von 15 bis 75 m büschelweise aus (fester Rang, GrassData.h grassKeep), der Boden wird im selben Maß zur
-               Grasnarbe (terrain.frag); Dichte nach
-               grassMask – dieselbe Maske bekommt das Gelände je Gitterpunkt: Waldboden/Erde genau dort, wo Gras fehlt),
-               RemotePlayers (Interpolation), DefenseView (Verteidigung: Partie und Waldwesen vom Server, interpoliert,
-               Animation; HUD drawDefenseHud, V stimmt bereit), Rohstoffbeutel (Inventory::materials ohne Obergrenze, nicht in der Tasche – addItem/countItem/removeItems leiten Holz, Stein, Erz, Gold dorthin; unten rechts drawMaterials), Aktionsleiste der Verteidigung (drawActionBar, Symbole drawActionIcon), Minimap (GameUi drawMinimap: Norden oben, Option "Minimap dreht sich mit"; Spieler, Waldwesen, Nexus, Bett, Dorf, Gebietsgrenze aus Overlay-Rechtecken), GameAudio (Ereignisse -> Klänge; nur aus Daten, die jeder Client kennt; Schritte nach Untergrund: world/GroundSurface surfaceAt – Gras, Laub, Erde, Geröll, Fels, Schnee, Schlamm, Wasser, Holz; Atmosphäre nach Tageszeit: Vögel am Tag, nachts Grillen-Schleife, Eule, Frösche am Wasser),
-               ModelViewer (Hauptmenü "Modelle", --viewer: Figuren/Bäume/Banner einzeln mit dem echten Renderer)
-src/ui/        Ui (Immediate-Mode-Widgets, UiColor; focus(-1) = nichts gewählt, typing()), CharacterScreen, ItemIcons
-src/scene/     Scene (gemeinsam, b3d_common): Szene/Map wie in Unreal/Unity – Gelände als eigene Karte (HeightGrid,
-               world/HeightGrid.h, 2,5-m-Raster wie das feine Gelände-Gitter; Terrain/World haben dafür eigene
-               Konstruktoren: ohne Berge ringsum, Teich, Gewässer und Seed-Wald) oder Seed-Modus (Tal wie bisher), dazu
-               gesetzte Objekte im Szenenbaum (Eltern, Lage x/z + Drehung relativ, Höhe über dem Boden). Asset-Katalog
-               assetCatalog(): Bäume je Art, Modelle (Bett, Lagerbanner, Nexus), Fackel, Spawnpunkt, Gegnerdorf,
-               Gegner (AssetKind::Enemy: nennt eine Vorlage des Projekts beim Namen, SceneEntity::templateName, Zeile
-               "vorlage ID NAME" – Werte und Aussehen kommen aus dem Projekt; Editor und Szene allein zeigen ihn als
-               stehende Figur, game/SceneObjects appendSceneEnemies, in der Partie ist er eine Wache des Servers),
-               Gruppe, Sammelstellen (rules/Resources), Bauteile (rules/Building, rasten im 2-m-Raster ein), Blöcke
-               (AssetKind::Block: Würfel 2 m im Raster, sceneBlock/Scene::blocks -> BoxCollider bei Server und Client;
-               Level der Seitenansicht), Aufsammelbares (AssetKind::Pickup, Scene::pickups). Eingebaute Beispielszene
-               "Sprunglauf" (assets/szenen, eingebettet; loadSceneNamed/listScenes kennen sie, solange keine gleichen
-               Namens im Ordner liegt); "gelaende eigen KANTE eben H" = ebene Karte ohne hoehen.bin. Datei:
-               userDataDir()/szenen/NAME/szene.txt (+ hoehen.bin). Spiel: best3dgame --szene NAME (lokal, Game::loadScene;
-               Bäume in der World, übrige Objekte aus game/SceneObjects – gemeinsam mit dem Editor: Unbewegtes fest
-               hochgeladen, Nexus/Fackeln/Modelle je Frame; Start am ersten Spawnpunkt). Editor "Spielen (F5)" speichert und
-               startet das Spiel so (Ausgabe in editor/spiel.log).
-               Karte einer Partie (Verteidigung): nennt das Projekt der Welt eine Szene (Project::map), baut der Server
-               daraus die Welt (Server::scene_, Scene::makeWorld: eigene Karte bzw. Tal aus dem Seed der Szene +
-               gesetzte Bäume; Einstellungen der Partie aus world.txt, Gebiet höchstens so groß wie die Karte) und
-               liest, was sie der Partie vorgibt: Nexus, Spawnpunkte, Gegnerdörfer (World::places = MapPlaces –
-               defaultNexus/villageFor in rules/Defense, Runde 1 das erste Dorf, dann reihum; nexusSpawn), Wachen
-               (Scene::enemies -> Server::placeGuards),
-               Sammelstellen (Scene::resources -> generateResources(world, placed); eigene Karte: nur diese) und
-               Bauteile zu Beginn (Scene::pieces, nur in einer neuen Welt; danach buildings.txt). Neue Welt: Uhrzeit
-               der Szene. Die Clients laden die Szene beim Verbinden vom Server (net/Content) und bauen mit demselben
-               Code dieselbe Welt – Reihenfolge der Bäume und Sammelstellen (Nummern im Netz) daher nur in Scene
-               festlegen. Im Bild lässt der Client dann aus, was Zustand der Partie ist (appendSceneStatic/Dynamic
-               mit match: Nexus, Sammelstellen, Bauteile, Dorf und gesetzte Gegner kommen vom Server); Unbewegtes der Szene und Bauteile
-               teilen sich ein Mesh (Game::uploadBuildingMesh). Fehlt die Szene: Meldung, es gilt das Tal aus dem Seed
-src/editor/    Editor (Programm best3dgame_editor): Bereiche oben links – "Szene" (wie folgt), "Logik" und "Vorlagen"
-               (EditorLogic.cpp: Arbeitsfläche mit Knoten aus dem Katalog, Anschlüsse per Ziehen verbinden – Farbe =
-               Art, Rechtsklick trennt –, feste Werte im Inspektor rechts, Variablen und Phasen des Spielmodus,
-               Fehler der Übersetzung unten und rot am Knoten; Vorlagen mit Eigenschaften – links die Werte, daneben
-               "Aussehen" (Farbfelder mit Vorschlägen, Modell aus dem Ordner modelle) und die Vorschau: der echte
-               Renderer zeichnet das Modell im Studio in einen Ausschnitt (setSceneRect, previewMesh_/previewModels_),
-               es geht und schlägt zu; die Erklärung einer Eigenschaft erscheint unter der Maus; Speichern ins Projekt,
-               "Spielen (F5)" startet eine neue Testwelt mit dem Projekt). Szene: Werkzeugleiste, Szenenbaum, Inspektor, Asset-Browser (Reiter
-               "Vorlagen": je Gegner-Vorlage des Projekts eine Karte mit Sinnbild in ihren Farben, drawTemplateIcon –
-               gesetzt wird ein Gegner dieser Vorlage, im Bild mit ihrem Aussehen; gewählt zeigt er rot seine
-               Aufmerksamkeit und außen kGuardLeash, im Inspektor wechselt man die Vorlage; Leisten an der
-               Kante ziehbar, Maße in userDataDir()/editor/leisten.txt – dort beim Beenden auch "maximiert" und "monitor", der
-               nächste Start öffnet so (Testläufe nicht); die Szene wird nur dazwischen gerechnet:
-               Renderer::setSceneRect – alle Szenen-Ziele in dieser Größe, neu angelegt erst nach 8 Frames gleicher
-               Größe, bis dahin gestreckt), Gizmo am gewählten Objekt (EditorGizmo.cpp: im Bildraum übers Overlay gezeichnet, W/E/R
-               verschieben/drehen/skalieren, Shift rastet ein, Esc beim Ziehen bricht ab; gezogene Bäume stehen per TreeMotion::placed an der neuen Stelle, der
-               Wald wird erst beim Loslassen neu aufgestellt – nur die Lagen: Renderer::updateTreePlacements), Viewport mit
-               Flugkamera (RMB + WASD/Q/E), Wählen/Ziehen, Setzen per Klick, Geländepinsel (heben, senken, glätten,
-               ebnen; lädt das Gelände gedrosselt ganz neu hoch, ~65 ms). Vorschaubilder im Asset-Browser: jedes Asset einzeln auf
-               einer kleinen Karte mit dem echten Renderer abgebildet (Renderer::requestCapture/takeCapture: abgegriffen
-               vor dem HUD, auf dem Bildschirm liegt ein Ladebild darüber; ~3 s), gespeichert in
-               userDataDir()/editor/vorschau.bin – neu nur bei geändertem Katalog, Editor::kThumbVersion (nach
-               geänderten Modellen erhöhen) oder --vorschau-neu; 128² in den Bild-Atlas der Oberfläche (HudRenderer Binding 1, Renderer::uploadUiImages,
-               Overlay::image: u ab 2 = Bild-Atlas); Testlauf mit --screenshot schreibt ihn als DATEI.vorschau.bmp. Spiel und Editor teilen alles außer main
-               (CMake-Bibliothek b3d_client)
-src/models/    PlayerModel/TreeModels (prozedurale Meshes), MonsterModel (Waldwesen mit Animation, Nexus, Gegnerdorf; Augen
-               und Kristall im Material "Glühen" 8 von character.frag; je Gegnerart umgefärbt und umgeformt über
-               MonsterPose::style = MonsterStyle der Vorlage – Rinde/Moos in Abstufungen der zwei Grundfarben,
-               Augenfarbe wandert je Einzelwesen im Farbton; Gegner mit eigenem Modell: monsterModelInstance, das
-               starre Modell wippt, stößt beim Hieb vor und sinkt beim Tod), PropModels (Kleinkram: Steine, Farne, Äste, Schilf am Teich – aus
-               Seed und Gelände, ein festes Mesh bis 180 m um den Start; props.vert mit Wind + character.frag Material
-               Pflanze/Stein, Steine am Teich nass; Shadow Maps ohne Wind, nicht in der Raytracing-Szene), ModelKit (gemeinsame Bauteile: Lofts, Röhren entlang Kurven,
-               Wicklung und Umriss-Hülle für gecullte Toon-Meshes), SproutModel (Anime-Figur nach Konzeptbild, nur im
-               Modellbetrachter; toon.vert/toon.frag: Cel-Shading mit Umrisslinie, FrameData::toonObjects),
-               ImportedModels (Modelle aus Blender als glTF: Quelle assets/models, CMake kopiert nach models/ neben dem
-               Programm; Tabelle kSources ordnet Datei und ModelId zu; GltfFile = eigener Leser für .gltf/.glb ohne
-               Bibliothek; fehlt die Datei, zeichnet das Spiel das Ersatzmodell, z. B. appendBed). Modelle eines
-               Projekts (eigene Gegner): loadProjectModels, hochgeladen hinter die festen
-               (Renderer::uploadModels(models, ModelId::Count) – die davor bleiben), Index = ModelId::Count + Nummer;
-               höchstens 6 MB je .glb, beim Client aus den Inhalten des Servers (Game::loadProjectModels). Bett: models/bett,
-               Decke (Material, dessen Name auf "Bettdecke" endet) in der Spielerfarbe über ModelInstance::tint;
-               je Material ein Teil (ModelPart, ein Draw je Teil) mit Texturen Grundfarbe, Normal Map und ORM
-               (Blender-Bake; Faktoren des Materials eingerechnet), beim Laden auf höchstens 1024² verkleinert. Ändern
-               sich die Maße eines Modells, auch die Kollision anpassen (Bett: kBed* in rules/Defense.h)
-src/effects/   TorchFire (Flamme, Funken und Punktlicht einer Fackel aus Lage + Serverzeit; wer eine Fackel trägt, steht in
-               der Ausrüstung), CombatEffects, TreeEffects, GrassTrail (Gras weicht allen Figuren aus: Trittspur, richtet
-               sich in ~3,5 s auf; FrameLight.grassBenders -> grass.vert), Ambience (Nebel, Laub, Vögel, Insekten, Leuchtkäfer: Teilchen aus
-               Weltzellen + Serverzeit, daher bei allen gleich ohne Netzwerk) – rein optisch, clientseitig
-src/renderer/  Renderer (2 Frames in Flight; aufgeteilt: Renderer.cpp Aufbau/Einstellungen, RendererFrame.cpp Ablauf
-               eines Frames, RendererLight.cpp FrameLight, RendererViews.cpp Shadow Maps/Probe/Spiegel,
-               RendererScreenshot.cpp; gemeinsame Helfer RendererDetail.h), Camera, Frustum, SceneConstants, *Data,
-               ColorGrading (Farbtabelle 32³: eingebaut aus Reglern oder textures/grading.* neben dem Programm)
-               Tiefe ist umgekehrt (Reversed-Z: 1 = nah, 0 = fern, Tiefentest "größer"; perspectiveVk, viewDepth() in
-               den Shadern), Sichtweite 20 km; Shadow Maps behalten die normale Tiefe
-  vulkan/      VulkanContext, Swapchain, Pipeline (shaderFor: Schatten-Variante), Buffer, DynamicBuffer, Mesh, ...
-  passes/      *Renderer je Objektart (Himmel, Welt/Wasser/Figuren, Bäume, Gras, Teilchen, HUD); ModelRenderer: Modelle
-               aus Dateien (ModelData.h) fest im GPU-Speicher mit Texturen (Set 2: Grundfarbe, Normal Map, ORM), je
-               Aufstellung eine Instanz mit Lage, Drehung, Farbe und Größe (ModelInstance::scale, auch in der
-               Raytracing-Szene)
-               (FrameData::models, ein Draw je Modell, bis 250 m), Licht wie die Figuren (characterlight.glsl, model.frag),
-               Schatten in allen drei Modi (feste BLAS je Modell in ShadowScene); ParticleRenderer:
-               ein instanzierter Draw, vormultipliziertes Alpha, Nebel liest die Tiefe aus SceneCopy (Soft Particles)
-               Handy-GPUs (kachelbasiert, Adreno/Mali): discard schaltet das frühe Verwerfen ab, Verzweigungen je
-               Pixel werden oft "flach" gerechnet (beide Seiten immer), jedes Dreieck läuft zweimal durch den
-               Vertex-Shader, und das Gerät drosselt warm um ~20 % (Messläufe: Pause dazwischen, sonst driften sie).
-               Daher: Gelände-Knoten ganz unter 30 m mit einer Shader-Variante ohne Gebirgs-Zweig
-               (GraphicsPipelineDesc::shaderVariant = Spezialisierungskonstante 2, terrain.frag kTerrainZone); Kleinkram
-               beim Hochladen nach 32-m-Zellen sortiert und je Durchgang nur die Zellen im Sichtkegel gezeichnet
-               (WorldRenderer::recordProps); mit Shaderdetail "einfach" volle Baumstufe nur bis 28 m
+src/core/      Log (logInfo/fatal with std::format), CommandLine (UTF-8 arguments), System (time, paths, user)
+src/math/      Math.h (Vec3, Mat4, ...), Noise.h, Random.h – deterministic, the same on client and server
+src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSdl.cpp = SDL3 (Linux)
+               Input.h: key state with Windows VK codes; Keys.h provides VK_* under Linux too
+               AudioDevice.h: sound output 48 kHz stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
+src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread), SoundBank + SoundSynth
+               (all sounds procedural, sounds/*.wav next to the program replaces them), WavFile
+src/net/       Socket (UDP, non-blocking), Protocol (messages + serialization), NetClient, Content (content that
+               does not come from the seed: templates of the project, their model files and the map as one block –
+               ContentPack; the Welcome names size and checksum, the NetClient loads it in pieces of 1200 B before it
+               passes the Welcome on: ContentRequest/Content, window of 32 pieces, missing ones again after 0.4 s;
+               largest map ±1200 m = 3.6 MB, locally ~1.6 s)
+--- shared (b3d_common, also in the server) ---
+src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap, Forest (felling trees in chop points,
+               chopping up a lying trunk with kLogChops blows -> firewood billets (up to 10 per tree: 0..7 from
+               chopping up, 8..9 from the crown; bit mask 16 bits in ForestMsg::billets; start point
+               Forest::billetStart the same everywhere, then physics; picked up with E, action PickBillet; they give
+               most of the wood, felling only 1),
+               falling physics fallTilt up to the first impact (Forest::impactSeconds); there the crown breaks
+               apart (TreeEffects breakCrown: leaves and bark fly up; 1-2 billets, spawnCrownBillets) and
+               world/LogPhysics takes over: the trunk alone as a Jolt body, a chain of tapered capsules along its
+               crooked center line (World::trunkPath from the tree skeleton, logLocalPath) – bounces, rolls, bumps
+               into trees (just as crooked), stumps, rocks, building pieces; billets are boxes. Trees fell trees:
+               when felling, the authority plans (Forest::planFallHits) the hits of the falling curve on neighbor
+               trunks (up to kTrunkColliderHeight), chop points from ½Iω² (kJoulesPerChopPoint); if it is enough, the
+               neighbor tips over too (domino, hitTree), otherwise the trunk gets stuck there (landing angle =
+               Fall::hang in the network, the physics takes over); rolling trunks knock things over via a Jolt
+               ContactListener from kMinHitSpeed (½mv²). Surroundings per tree: height field 64 m from
+               Terrain::heightAt + trees/stumps/rocks/building pieces in it, anew when rolling out. Only the authority
+               computes (server tick, locally Game in 60 Hz steps), poses in Forest (LogPose: center of the cut face or
+               of the billet + rotation); clients get them via LogsMsg (moving ones 20/s, all 2/s; 17 B per trunk, 18 B
+               per billet) and glide there; lying trunks -> MoveObstacles (logs(): the same capsule pieces) for
+               simulatePlayer),
+               Heightmap (valley ±1 km with mountains up to 8 km: formula from ridge and eroded noise, computed into an
+               8 m grid when loading; the core up to 250 m is the old terrain with the pond, unchanged),
+               Water (WaterSystem: lakes and rivers from seed + settings, dig themselves into the terrain – carve in
+               Terrain::heightAt, queries via a 32 m grid; Terrain::waterLevelAt/shoreDistance also apply to the pond;
+               rivers with a falling surface, bed and bank; the course follows a rough route (planRoute: Dijkstra on a
+               16 m grid, meters more expensive the higher above the target – around mountains and heightmap massifs
+               instead of through them as a gorge; targets at the valley edge in the deepest notch); on the slope the
+               course follows the fall line (only where it goes downhill to the target, at most ~63° beside it), the
+               surface lies just below the terrain at the node, in pools and steps (step-pool after Peytavie 2019:
+               pools 2-4 nodes, cut into the slope at most kMaxPoolCut, cascades with white water in between); sources
+               (RiverSource, chosen from the terrain: foot of the slope = first node flatter than 18 %): spring pot
+               (small Lake with source = true, no target of other rivers, water mesh only 1 m above the shore), rock
+               spring (pot in the slope, rock gate with a dark opening), mountain lake (flat spot ≥ 15 m above the
+               foot; the stream flows out of a source lake in the valley), waterfall (Waterfall: wall on the slope, pot
+               in front of it; carveFall keeps the slope behind the wall and digs a niche in front of it – after all
+               other waters; curtain Terrain::buildWaterfallMesh + waterfall.vert/.frag, pattern in time-of-flight
+               coordinates; white water in the pot radially via extra4); rocks for it in PropModels addSourceRocks,
+               large boulders addBoulder (finely subdivided, jagged); river mesh never via WaterSystem::levelAt (bends
+               at steps); generated from the largest to the smallest; a course that comes close to a lake
+               (kLakeReach) flows into it; a course that reaches an existing river flows into it at an acute angle
+               (angle by size ratio) – rivers never cross, the main river gets wider afterwards (w² = w1² + w2²), the
+               mouth target draws the water (outranks); every river bed within reach lowers the terrain (minimum), only
+               the nearest sets the dam; river bed at least kMinBedHalf wide (2.6 m > terrain grid 2.5 m, otherwise
+               brooks disappear patchily under the drawn terrain); tributaries lie, where the water bands overlap,
+               exactly on the surface of the main river (25 m transition before) and stay below the bank within its
+               bank range (otherwise the edge of their water band floats); water mesh of all waters + WaterSurface
+               per water in Terrain::buildWaterMesh, flow in the vertex normal -> water.frag flow map; at mouths into
+               lakes (like UE water transition materials) the surface already sinks to lake level over 25 m in the
+               river data (kMouthCalm), the flow runs out, equal wave phases (River::originX/Z), planar reflection
+               blended softly; where the lake surface lies, water.frag discards the river band (normal.y = 0 – water
+               writes no depth, two surfaces on top of each other would give edges); flow map along the river: a
+               second vertex stream only for the water (MeshData::extra4, waterVertexInput, location 3: distance
+               along, across, speed – center fast, banks slow –, white water); water.frag lays out patterns stretched
+               lengthwise with two phases in it (riverGradient), reflection only from the coarse layer;
+               normal.y 1..2 = unrest (bends, slope); rapids by slope as white water),
+               WorldSettings (world settings when creating: mountains, mountains in the valley (heightmap massifs),
+               lakes, rivers, forest, weather kind per level 0..3, day/night length in minutes 5..720; default = the
+               previous world; in world.txt, in the Welcome to the clients; the clock carries weather kind and lengths
+               in the snapshot),
+               DayCycle (WorldClock: time of day, moon phase, fixed cloud cover/wind strength; the server keeps it;
+               weather from the server time), Wind (strength, direction, gust pattern from server time + seed; the
+               server keeps the cloud shift in the clock; windGust the same in common.glsl – tree.vert/grass.vert,
+               water.vert/water.frag (waterwaves.glsl), Ambience, GameAudio and clouds use the same wind)
+               Players stay within ±1200 m (World::kPlayerLimit); slopes above ~42° cannot be walked (PlayerMovement);
+               from chest depth one swims (isSwimming, from position + world – no network field; onGround stays true)
+src/logic/     Visual logic and projects – what is developed in the editor without C++ (shared, b3d_common). Project:
+               templates (AssetTemplate: assets with properties; base type "enemy" with health, damage, speed, ... in
+               baseTypes(), plus custom properties only the logic reads; look as properties with PropertyDef::look:
+               size (also body radius and height), width, antlers, colors (PropertyKind::Color, file "#RRGGBB") and
+               model (PropertyKind::Model: text, .glb in the folder models of the project) -> MonsterStyle in
+               MonsterDef, rules/Defense.h; properties of the base type are stored by their key, PropertyDef::key,
+               and displayed with their German name), a game mode (GameMode: phases with kind = DefensePhase,
+               variables, rules as a graph) and the map (Project::map = name of a scene, scene/Scene.h; empty = valley
+               from the seed and settings of the world). LogicNodes: catalog of the nodes (events, flow, variables,
+               match, players, enemies, nexus, math, comparison, places) – large finished building blocks as in
+               Overwatch Workshop/Halo Forge, not "code as boxes"; nodes and pins have a key for the file (NodeDef::key,
+               PinDef::key, nodeExecOutputKeys) and a displayed name. LogicGraph: nodes, links, variables and the file
+               format (pins by key). LogicProgram: compiler and execution – the graph is compiled into flat register
+               bytecode when loading (like Blueprints: graph -> instructions -> bytecode; constants folded, math nodes
+               before the action when needed, branches as jumps, loops and sequences as calls), LogicVm runs it per
+               event (at most kLogicBudget instructions).
+               Performance: logic only runs on an event and only on the server (ServerLogic.cpp) – never per frame,
+               never in the client or renderer; what runs per tick over many things (AI, pathfinding, combat) stays C++
+               and is triggered by the graph (node = LogicFn). New nodes: entry in LogicNodes.cpp, if needed LogicFn/
+               LogicEvent + implementation in ServerLogic.cpp; offer nothing that would have to run per frame.
+               Files: userDataDir()/best3dgame/projects/NAME/{project.txt, templates.txt, mode.txt}; the example
+               "Verteidigung" (assets/projects/verteidigung = the former C++ flow as a graph) is embedded
+               (cmake/EmbedText.cmake) and applies as long as no project of the same name lies in the user's folder;
+               likewise the second example "Sprunglauf" (assets/projects/sprunglauf: jump and run in side view,
+               Project::play = play style, rules/SideScroller.h; goes to the clients as ContentPack::rules).
+               World -> project: world.txt "project" (WorldStore::project, --project, "Neue Welt" – if the project
+               brings a map, the page shows only weather and time instead of the landscape). Clients do not need the
+               files: everyone loads templates and map from the server when connecting (net/Content,
+               Game::monsterDefs_); the rules stay on the server. Open: HUD from the project, base types for
+               building pieces/gathering spots/items, own graphs per template, skeleton animation for custom models
+               (rigid so far), own behavior per template (so far: the wave marches to the nexus, placed enemies are
+               guards), scene in the project folder (so far only the name: the server needs projects/NAME and
+               scenes/MAP); items are named in the logic by their displayed name.
+src/rules/     SideScroller (play style "side view": jump and run as in 2D games. PlayRules/SideRules = rules of the
+               movement, adjustable per project – project.txt "play side", "rule KEY VALUE", table sideFields();
+               simulatePlayer computes with them as soon as MoveObstacles::side is set (PlayerMovement.cpp sideStep):
+               only in the plane z = laneZ, keys left/right/jump; fixed acceleration and braking, jump from height and
+               duration, variable height (releasing cuts it), half gravity at the apex, stronger when falling, coyote
+               time, jump buffer, corner correction and lifting up at edges; boxes (BoxCollider = blocks of the map)
+               carry you from above, other figures do not push. Counters and flags for it are in PlayerState
+               (airTicks, jumpBuffer, sideFlags, powers – they go with the snapshot, otherwise the prediction would
+               deviate). Server (ServerDefense.cpp updateSideGame/updateSideMonster): enemies patrol (turn around at
+               edges and walls), from above you defeat them and bounce off, otherwise they hit on contact; pickups
+               (Scene::pickups, DefenseState::pickupsTaken, come back after kPickupSeconds); the nexus is the goal.
+               What follows from it is up to the graph: events "Spieler ist abgestürzt" (event.player_fell, below
+               SideRules::abyss), "Spieler erreicht den Nexus" (event.goal_reached), "Spieler sammelt etwas auf"
+               (event.picked_up); nodes "Spieler an den Start setzen" (player.to_start), "Fähigkeit geben/nehmen"
+               (kPowerDoubleJump), "Spieler Schaden zufügen" (player.hurt). Client: Game::sideView() – keys A/D or
+               arrows and Space/W (Player::setSide), camera from the side with look-ahead and calm height
+               (Game::sideCamera), own figure in the picture, HUD only health/power/goal (drawSideHud).
+               Figures: sideCharacter (factors on speed, jump height, fall gravity, control), 0..3 like the races,
+               4 = sprout (models/SproutModel: cel shading in FrameData::toonObjects, built anew per frame in the pose
+               from PlayerAnimation – sproutPoseFrom, joints at shoulder/elbow/hip/knee). Chosen in
+               Game::updateCharacterChoice (figure choice at the start, C), action ChooseFigure -> PlayerState::figure
+               (goes with the snapshot; Player::setFigure predicts it until confirmed); the race stays untouched),
+               Defense (building blocks of the game mode defense, docs/CONCEPT.md – the flow itself (phases, rounds,
+               waves, reward, victory/defeat) stands as a graph in the project, src/logic; kinds of the phases
+               Setup/Prepare/Attack/Won/Lost, nexus, enemy village behind the border, player area – clampToArea in
+               simulatePlayer, enemies with MoveObstacles::roamFree/speedFactor, blow with wind-up: the hit only after
+               kMonsterStrikeAt in the direction fixed at the wind-up (dodge); state DefenseState -> DefenseMsg (with
+               beds BedView), enemies MonsterView -> MonstersMsg; guards = enemies the map puts at a spot
+               (Server::placeGuards from Scene::enemies, Monster::guard): they guard it instead of marching to the
+               nexus (attention of the template, pursuit up to kGuardLeash around the spot, whoever hits them twice as
+               far; back at the spot they rest – restGuard: nothing to simulate, recovery), do not count towards the
+               wave (waveMonsters), at most kMaxGuards; defeated ones in defense.txt (guardsDefeated), a new match or
+               the node "Wachen neu aufstellen" (enemy.reset_guards) puts all back; if all rest, the MonstersMsg goes
+               out only 2 times per s; bedSpotProblem/nexusSpotProblem check spots on client and server the same way;
+               beds per player key in defense.txt; bed as an obstacle: appendBedColliders -> rotated boxes
+               MoveObstacles::furniture, only for players, walkable on top; lying in bed: action LieDown (E),
+               PlayerState::lying – simulatePlayer keeps still, walking/jumping = standUpFromBed, a hit wakes up
+               (server wakeUp), healing kRestRegenPerSecond right away; bed direction everywhere bedYawStep as in the
+               network),
+               Resources (gathering spots from seed + terrain: branches, stones by hand, rocks and ore veins with the
+               pickaxe; ResourceField like Forest, ResourcesMsg, resources.txt; the client only draws nearby spots
+               every frame, appendResourceNode), Crafting (recipes, by hand or at the workbench; action Craft = index,
+               append new recipes at the end), Building (building system: pieces on a 2 m grid, field or edge;
+               placementProblem the same on client and server; walls/doors/palisades/workbench as BoxCollider in
+               MoveObstacles::boxes – doors only let players through (throughDoors); BuildingsMsg in parts,
+               buildings.txt; models models/BuildingModels, one fixed mesh like the props, anew on every change; in
+               combat only the durability changes – the client then only reloads on visible wear; attackBlocked: no
+               blow through building pieces), Pathing (FlowField: Dijkstra from the nexus on the 2 m grid, building
+               pieces cost by durability instead of blocking – around them or through the weakest spot; server:
+               steerNpc follows the field, a building piece in the next step or after 4 s without progress towards the
+               goal gets attacked),
+               PlayerMovement (deterministic movement including stamina), Combat (health, damage, attack speed – the
+               server decides), Equipment (items), Faction (factions, camps; keys grove/iron/ember),
+               Race (human/elf/orc/mossling: values and eye height in RaceDef, look in PlayerModel.cpp, stored in the
+               save state by key; at most 4, 2 bits in the network),
+               NpcAi (enemy AI; server: the NPC takes a player slot, locally: Game::tickLocalWorld)
+--- game only ---
+src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), Player, PlayerInventory (prediction),
+               TouchControls (phone: stick on the left, swiping on the right, buttons -> fed into Input as keys/mouse;
+               fingers come via WindowSdl, android/README.md),
+               SkyLight (clock -> Environment: sun/moon, light and sky colors, clouds, ground fog; haze and ground fog
+               are computed by fogAmount in common.glsl, haze color warmer towards the sun: fogColorToward),
+               GrassField (grass in 8 m pieces reloaded around the camera – the valley is too large for everything at
+               once; tuft kinds short/medium/tall bunches/flowers by noise masks in world/Grass.cpp, GrassKind; thins
+               out tuft by tuft from 15 to 75 m (fixed rank, GrassData.h grassKeep), the ground becomes turf to the
+               same degree (terrain.frag); density by grassMask – the terrain gets the same mask per grid point: forest
+               floor/dirt exactly where grass is missing),
+               RemotePlayers (interpolation), DefenseView (defense: match and forest creatures from the server,
+               interpolated, animation; HUD drawDefenseHud, V votes ready), resource pouch (Inventory::materials without
+               a limit, not in the bag – addItem/countItem/removeItems route wood, stone, ore, gold there; bottom right
+               drawMaterials), action bar of the defense (drawActionBar, icons drawActionIcon), minimap (GameUi
+               drawMinimap: north up, option "Minimap dreht sich mit"; players, forest creatures, nexus, bed, village,
+               area border from overlay rectangles), GameAudio (events -> sounds; only from data every client knows;
+               footsteps by ground: world/GroundSurface surfaceAt – grass, leaves, dirt, scree, rock, snow, mud, water,
+               wood; atmosphere by time of day: birds by day, at night a cricket loop, owl, frogs at the water),
+               ModelViewer (main menu "Modelle", --viewer: figures/trees/banner one by one with the real renderer)
+src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected, typing()), CharacterScreen, ItemIcons
+src/scene/     Scene (shared, b3d_common): scene/map as in Unreal/Unity – terrain as its own map (HeightGrid,
+               world/HeightGrid.h, 2.5 m grid like the fine terrain grid; Terrain/World have their own constructors for
+               it: without mountains around, pond, waters and seed forest) or seed mode (valley as before), plus placed
+               objects in the scene tree (parent, position x/z + rotation relative, height above the ground). Asset
+               catalog assetCatalog(): trees per species (tree.oak, tree.birch, tree.pine, tree.spruce), models
+               (model.bed, model.banner, model.nexus), torch (light.torch), spawn point (spawn), enemy village
+               (village), enemy (AssetKind::Enemy, key "enemy": names a template of the project by name,
+               SceneEntity::templateName, line "template ID NAME" – values and look come from the project; editor and
+               scene alone show it as a standing figure, game/SceneObjects appendSceneEnemies, in the match it is a
+               guard of the server), group, gathering spots (gather.*, rules/Resources), building pieces (piece.*,
+               rules/Building, snap into the 2 m grid), blocks (AssetKind::Block, block.grass/block.stone: cubes of
+               2 m in the grid, sceneBlock/Scene::blocks -> BoxCollider at server and client; level of the side view),
+               pickups (AssetKind::Pickup, pickup.spring, Scene::pickups). Built-in example scene "Sprunglauf"
+               (assets/scenes, embedded; loadSceneNamed/listScenes know it as long as none of the same name lies in
+               the folder); "terrain custom EDGE flat H" = flat map without heights.bin. File:
+               userDataDir()/scenes/NAME/scene.txt (+ heights.bin). Game: best3dgame --scene NAME (locally,
+               Game::loadScene; trees in the World, the other objects from game/SceneObjects – shared with the editor:
+               the unmoving uploaded once, nexus/torches/models per frame; start at the first spawn point). The editor's
+               "Spielen (F5)" saves and starts the game like that (output in editor/play.log).
+               Map of a match (defense): if the project of the world names a scene (Project::map), the server builds
+               the world from it (Server::scene_, Scene::makeWorld: own map or valley from the seed of the scene + placed
+               trees; settings of the match from world.txt, area at most as large as the map) and reads what it
+               prescribes for the match: nexus, spawn points, enemy villages (World::places = MapPlaces –
+               defaultNexus/villageFor in rules/Defense, round 1 the first village, then in turn; nexusSpawn), guards
+               (Scene::enemies -> Server::placeGuards), gathering spots (Scene::resources -> generateResources(world,
+               placed); own map: only these) and building pieces at the start (Scene::pieces, only in a new world;
+               afterwards buildings.txt). New world: time of day of the scene. The clients load the scene from the
+               server when connecting (net/Content) and build the same world with the same code – therefore only fix
+               the order of trees and gathering spots (numbers in the network) in Scene. In the picture the client
+               then leaves out what is state of the match (appendSceneStatic/Dynamic with match: nexus, gathering
+               spots, building pieces, village and placed enemies come from the server); the unmoving of the scene and
+               building pieces share one mesh (Game::uploadBuildingMesh). If the scene is missing: message, the valley
+               from the seed applies
+src/editor/    Editor (program best3dgame_editor): workspaces at the top left – "Szene" (as follows), "Logik" and
+               "Vorlagen" (EditorLogic.cpp: canvas with nodes from the catalog, connect pins by dragging – color =
+               kind, right click disconnects –, fixed values in the inspector on the right, variables and phases of the
+               game mode, compile errors at the bottom and red at the node; templates with properties – the values on
+               the left, next to them "Aussehen" (color fields with suggestions, model from the folder models) and the
+               preview: the real renderer draws the model in the studio into a section (setSceneRect,
+               previewMesh_/previewModels_), it walks and strikes; the explanation of a property appears under the
+               mouse; saving into the project, "Spielen (F5)" starts a new test world with the project). Scene:
+               toolbar, scene tree, inspector, asset browser (tab "Vorlagen": per enemy template of the project a card
+               with an icon in its colors, drawTemplateIcon – an enemy of this template gets placed, in the picture with
+               its look; selected it shows its attention in red and kGuardLeash outside, in the inspector you change
+               the template; panels draggable at the edge, dimensions in userDataDir()/editor/panels.txt – there also
+               "maximized" and "monitor" when ending, the next start opens like that (not test runs); the scene is only
+               computed in between: Renderer::setSceneRect – all scene targets in this size, created anew only after 8
+               frames of the same size, stretched until then), gizmo at the selected object (EditorGizmo.cpp: drawn in
+               screen space via the overlay, W/E/R move/rotate/scale, Shift snaps, Esc while dragging aborts; dragged
+               trees stand at the new spot via TreeMotion::placed, the forest is only set up anew when releasing – only
+               the positions: Renderer::updateTreePlacements), viewport with fly camera (RMB + WASD/Q/E),
+               selecting/dragging, placing by click, terrain brush (raise, lower, smooth, flatten; uploads the terrain
+               completely anew, throttled, ~65 ms). Thumbnails in the asset browser: every asset on its own on a small
+               card pictured with the real renderer (Renderer::requestCapture/takeCapture: grabbed before the HUD, a
+               loading image lies above it on the screen; ~3 s), saved in userDataDir()/editor/thumbnails.bin – anew
+               only with a changed catalog, Editor::kThumbVersion (increase after changed models) or --new-thumbnails;
+               128² into the image atlas of the interface (HudRenderer binding 1, Renderer::uploadUiImages,
+               Overlay::image: u from 2 = image atlas); a test run with --screenshot writes it as FILE.thumbnails.bmp.
+               Game and editor share everything except main (CMake library b3d_client)
+src/models/    PlayerModel/TreeModels (procedural meshes), MonsterModel (forest creature with animation, nexus, enemy
+               village; eyes and crystal in the material "glow" 8 of character.frag; recolored and reshaped per enemy
+               kind via MonsterPose::style = MonsterStyle of the template – bark/moss in shades of the two base colors,
+               the eye color wanders in hue per individual; enemies with a custom model: monsterModelInstance, the rigid
+               model bobs, lunges at the blow and sinks at death), PropModels (props: stones, ferns, branches, reeds at
+               the pond – from seed and terrain, one fixed mesh up to 180 m around the start; props.vert with wind +
+               character.frag material plant/stone, stones at the pond wet; shadow maps without wind, not in the
+               ray-tracing scene), ModelKit (shared parts: lofts, tubes along curves, winding and outline hull for
+               culled toon meshes), SproutModel (anime figure after a concept image, only in the model viewer;
+               toon.vert/toon.frag: cel shading with outline, FrameData::toonObjects),
+               ImportedModels (models from Blender as glTF: source assets/models, CMake copies to models/ next to the
+               program; table kSources assigns file and ModelId; GltfFile = own reader for .gltf/.glb without a
+               library; if the file is missing, the game draws the fallback model, e.g. appendBed). Models of a project
+               (custom enemies): loadProjectModels, uploaded behind the fixed ones (Renderer::uploadModels(models,
+               ModelId::Count) – the ones before stay), index = ModelId::Count + number; at most 6 MB per .glb, at the
+               client from the content of the server (Game::loadProjectModels). Bed: models/bed, blanket (material
+               whose name ends in "Blanket") in the player color via ModelInstance::tint (name the materials in Blender
+               in English too: Blanket, Frame, Pillow, Mattress, Straw); one part per material (ModelPart, one draw per
+               part) with textures base color, normal map and ORM (Blender bake; factors of the material included),
+               reduced to at most 1024² when loading. If the dimensions of a model change, adjust the collision too
+               (bed: kBed* in rules/Defense.h)
+src/effects/   TorchFire (flame, sparks and point light of a torch from position + server time; who carries a torch
+               stands in the equipment), CombatEffects, TreeEffects, GrassTrail (grass gives way to all figures: trail,
+               straightens up in ~3.5 s; FrameLight.grassBenders -> grass.vert), Ambience (fog, leaves, birds, insects,
+               fireflies: particles from world cells + server time, therefore the same for everyone without network) –
+               purely visual, client-side
+src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settings, RendererFrame.cpp flow of a frame,
+               RendererLight.cpp FrameLight, RendererViews.cpp shadow maps/probe/mirror, RendererScreenshot.cpp;
+               shared helpers RendererDetail.h), Camera, Frustum, SceneConstants, *Data,
+               ColorGrading (color table 32³: built in from sliders or textures/grading.* next to the program)
+               Depth is reversed (reversed Z: 1 = near, 0 = far, depth test "greater"; perspectiveVk, viewDepth() in
+               the shaders), view distance 20 km; shadow maps keep the normal depth
+  vulkan/      VulkanContext, Swapchain, Pipeline (shaderFor: shadow variant), Buffer, DynamicBuffer, Mesh, ...
+  passes/      *Renderer per object kind (sky, world/water/figures, trees, grass, particles, HUD); ModelRenderer: models
+               from files (ModelData.h) fixed in GPU memory with textures (set 2: base color, normal map, ORM), per
+               placement an instance with position, rotation, color and size (ModelInstance::scale, also in the
+               ray-tracing scene)
+               (FrameData::models, one draw per model, up to 250 m), light like the figures (characterlight.glsl,
+               model.frag), shadows in all three modes (fixed BLAS per model in ShadowScene); ParticleRenderer:
+               one instanced draw, premultiplied alpha, fog reads the depth from SceneCopy (soft particles)
+               Phone GPUs (tile-based, Adreno/Mali): discard turns off early rejection, branches per pixel are often
+               computed "flat" (both sides always), every triangle runs through the vertex shader twice, and the device
+               throttles by ~20 % when warm (measuring runs: pause in between, otherwise they drift).
+               Therefore: terrain nodes completely below 30 m with a shader variant without the mountain branch
+               (GraphicsPipelineDesc::shaderVariant = specialization constant 2, terrain.frag kTerrainZone); props
+               sorted into 32 m cells when uploading and per pass only the cells in the view cone drawn
+               (WorldRenderer::recordProps); with shader detail "simple" the full tree level only up to 28 m
                (kSimpleLodDistance).
-               Schlanker Ablauf für Handy-GPUs (Renderer::mobilePath, TargetFormat::mobile; nach der GPU – Adreno, Mali,
-               PowerVR –, am PC zum Testen mit --mobile 1; der PC-Ablauf bleibt unberührt): eigene Voreinstellung
-               einmalig (Game::chooseMobileGpuPreset, Marke "mobilepreset" in den Einstellungen: ohne
-               Umgebungsverdeckung und Lichtstrahlen, sonst wie integrierte GPUs, aber volle Auflösung); Szene in 32
-               statt 64 Bit (Renderer::kCompactHdrFormat, --hdr32; ohne Alpha, falls die GPU darin zeichnen kann);
-               Schattierung je 2x2 Pixel (VK_KHR_fragment_shading_rate je Pipeline, GraphicsPipelineDesc::
-               coarseShading, --vrs: Gelände, Kleinkram, Gras, Laub und Rinde nach dem Vorabdurchgang – Kanten und
-               Tiefe bleiben fein); Gelände-Stufen mit halber Reichweite (kMobileLodRange, terrain.vert
-               kTerrainVariant Bit 1); echte Bäume nur bis 70 m (kMobileFarStart, treefar.vert kTreeVariant);
-               Schattenkaskaden abwechselnd je Frame (nahe nur jedes zweite). Adreno 750, 3120 x 1440, Wald: 54 -> 19 ms.
-               TerrainRenderer: CDLOD-Quadtree bis zum Horizont, Höhen liest terrain.vert aus zwei Storage-Buffern
-               (Set 2, shaders/terrain.glsl), Morphen gegen Risse; Normale je Pixel aus Normalen-Gittern. Kontakt ohne
-               Bildraum-Verfahren: Stammfuß-Raster (TerrainData::trunkCells, trunkFootOcclusion) und Grasmaske dunkeln nur das
-               indirekte Licht ab (lighting(..., indirect) in common.glsl), ebenso Stammfuß (bark.frag) und Halmwurzeln.
-               Unter jedem Grasbüschel: lighting/GrassContact (Karte 1024² R8 über ±18 m um die Kamera, je Büschel ein
-               weicher Fleck – grasscontact.vert/.frag, addiert; neu gezeichnet nach 2 m Weg oder neuem Gras; Set 0
-               Binding 3, FrameLight.grassContact), terrain.frag nimmt dort bis 15 m Himmelslicht und Sonne (Gras wirft
-               keine Schatten in Shadow Maps/RT-Szene). SSAO trifft dünne Halme kaum und flackerte dort.
-               TerrainTextures: Bodenmaterialien (Wiese, Erde, Waldboden, Fels, Geröll, Schnee, Schlamm) aus
-               textures/terrain/*.jpg neben dem Programm (Quelle assets/terrain, ambientCG CC0, siehe QUELLEN.txt; CMake
-               kopiert sie), fehlende werden gebacken (terrainbake.frag); Textur-Arrays 1024² mit Mipmaps; terrain.frag
-               legt fest, wo welches liegt (großräumige Farbe), die Kacheln liefern nur das Detail, Übergänge nach Höhe.
-               PatternAtlas: Blattmuster der Laubkarten (leafpattern.glsl) und Halmmuster der Grasbüschel
-               (grasspattern.glsl), beide prozedural, einmal beim Start in Textur-Arrays gebacken (atlasbake.vert +
-               leafbake.frag: 4 Laubarten x 1024², Set 0 Binding 4; grassbake.frag: 4 Büschelarten x 8 Spielarten x
-               256², Binding 6; RGBA8 mit Mipmaps, Kanten als Rampe wie ein Abstandsfeld, daher auch nah scharf);
-               leaves.frag, treeshadow.frag, treedepth.frag, grass.frag und der Schattenstrahl lesen nur die Textur
-               (das Muster je Pixel zu rechnen kostete auf einer Radeon 890M ~6 von 15 ms). Schattenwerfer binden dafür
-               Set 0 (casterLayout_). Bäume im Bild ohne MSAA mit Tiefen-Vorabdurchgang (treedepth.frag schreibt nur
-               Tiefe, danach Laub und Rinde mit Tiefentest "gleich" und ohne discard: GraphicsPipelineDesc::depthEqual,
-               kAfterPrepass; --prepass 0 schaltet ihn zum Messen ab). Ferne Baumstufe (ab 45 m): Äste mit halb so vielen Ringen, Zweige
-               der Fichte ganz weg (Skeleton::farTwigRadius). Im Bild werden die Bäume von vorn nach hinten gezeichnet
-               (nahe Kronen verdecken die dahinter schon beim Tiefentest).
-               NoiseLattice: Zufallswerte des Wertrauschens als Textur (2048² R8, Set 0 Binding 5); latticeNoise() /
-               latticeFbm() in common.glsl lesen die vier Ecken einer Zelle mit einem textureGather – gleiches Muster
-               wie valueNoise, ohne Integer-Hashes (Gelände, Wasser, Dunst, Wolkenschatten, Teilchen). valueNoise bleibt
-               für Back-Shader ohne Set 0 und für alles, was genau zum C++-Code passen muss (Wind).
-               TreeRenderer: Suche im 64-m-Raster, Teile Stumpf/Stamm/Äste/Laub (TreeModelRanges; gefällt je Teil
-               Drehung + Versatz um die Schnittfläche, TreeInstance turn/shift), ab 300 m Bäume nur als Bild
-               (treefar.*, alle Bäume fest im GPU-Speicher). CloudRenderer: volumetrische Wolken nach Nubis (Guerrilla):
-               Haufenwolken 900–3800 m (Berge ragen hinein, über den Bergen mehr), Perlin-Worley-Grundform mit Erosion,
-               adaptive Schritte; bis halb bedeckt lockere, weiße Schönwetterwolken, erst bei viel Bedeckung hohe, dunkle Türme (cloudHeaviness); Strahlen in 1/4 Auflösung (höchstens 480 breit), zeitlich auf 1/2 hochgerechnet
-               (cloudresolve.frag, Reprojektion mit FrameLight.cloudPrevViewProj, Catmull-Rom, Varianz-Begrenzung);
-               Detailstufe CloudQuality (Optionen "Wolken", --cloud-quality); tiefenrichtig ins Bild gemischt
-               (cloudcomposite.frag), dort auch die Schleierwolken in 9 km in voller Auflösung (cloudshared.glsl);
-               Wolkenschatten über sunVisibility() (common.glsl cloudShade). LightShaftRenderer: Lichtstrahlen (Optionen
-               "Lichtstrahlen", --shafts 0|1|2): Bildraum Richtung Sonne aus Himmel x Wolken-Durchlässigkeit, auf "hoch"
-               zusätzlich volumetrisch (sunVisibility je Schritt, lightshafts.frag in allen drei Schattenvarianten; aus, wenn
-               eine Wolke vor der Sonne steht); festes 4x4-Muster der Schritte, im kleinen Bild geglättet (lightshaftblur.frag)
-  lighting/    TerrainShadow: Gelände-Schattenkarte (Schatten der Berge – Shadow Maps reichen ~500 m, die RT-Szene nur
-               übers Tal): 1024² RG16F über ±4 km um die Kamera, je Pixel die Höhe, ab der die Sonne über die Berge
-               kommt (terrainshadow.frag läuft mit terrainHeight Richtung Sonne), plus Entfernung des Bergs für den
-               Halbschatten; neu gerechnet in 16 Streifen über 16 Frames (ins zweite Bild, dann getauscht), wenn die
-               Sonne > 0,2° gewandert, die Kamera > 1,2 km gelaufen oder ein neues Gelände geladen ist (~0,08 ms je
-               Streifen auf einer RTX 5080). Lesen: terrainShade() in common.glsl (Set 0 Binding 2, FrameLight.terrainShadow),
-               in sunVisibility() eingerechnet – auch Lichtstrahlen, Wasser, ferne Bäume (treefar.vert, bark.frag fern);
-               im Schattenmodus "aus" nicht gerechnet. Morgens liegt so das Tal im Schatten des Grats, abends glühen
-               nur die Gipfel. Test: --welt 1137344796-201110-15-5 --cam -29.81 90 42.59 86.7 -12 --time 7.2|7.6|8.6|18.8
-  lighting/    LightClusters: Punktlichter (FrameData::lights, PointLight in LightData.h) per Clustered Forward Shading –
-               16 x 9 Kacheln x 24 exponentielle Tiefenscheiben (0,5–300 m), Zuordnung auf dem CPU (nach Persson/Avalanche),
-               Set 0 Binding 1; Shader: pointLighting() + addLocalLight() in common.glsl (Fackelschein wird nachts nicht
-               entfärbt). Noch ohne Schatten für Punktlichter (PointLight::shadow ist dafür vorgesehen: Räume, Höhlen)
-               ShadowScene (BLAS/TLAS, Raytracing-Schatten), ShadowMaps (3 Kaskaden bis ~130 m + Weitsicht bis
-               ~500 m mit Bäumen als Kegel/Ellipsoid, treefarshadow.*; ohne Raytracing),
-               Wasser: feines Gitter (0,2 m), water.vert hebt es mit Windwellen (waterwaves.glsl, bewusst schwach: Teich);
-               Ufer weich über Tiefe (Gitter, Vertexfarbe r = Tiefe in m); mit gültiger SceneCopy (scene.sunDir.w) Lichtbrechung
-               (Grund aus der Kopie, Versatz nach Normale, Vordergrund-Schutz) und Trübung nach Wasserdicke, sonst Alpha;
-               nasser Uferstreifen im Gelände (terrain.frag, FrameLight.pond);
-               Spiegelung auf "hoch": PlanarReflection (Szene aus der an der Wasserfläche gespiegelten Kamera, halbe
-               Auflösung, recordMirror; unter der Fläche schneidet gl_ClipDistance ab: mirrorclip.glsl in den
-               Vertex-Shadern, scene.sunDir.w = -2, FrameLight.mirror; je Frame eine Ebene – bei mehreren Gewässern
-               die wichtigste). SSR aus SceneCopy + ReflectionProbe (Würfeltextur mit Tiefe am Teich, Strahl wird
-               durch sie verfolgt) bleiben Rückfall bzw. Stufe "einfach"; Stufen Reflections::High/Simple/Off (Optionen)
-  overlay/     Overlay (2D-Text/Rechtecke), Font (Systemschrift in einen Atlas gerastert: FreeType/fontconfig bzw. GDI)
-src/server/    Server (60-Hz-Tick, Snapshots 30 Hz; ServerDefense.cpp: Bausteine der Verteidigung – Abstimmung, Gegner-KI
-               mit thinkNpc und simulatePlayer, Kampf gegen Spieler und Nexus; ServerLogic.cpp: lädt das Projekt der
-               Welt (seine Karte schon der Konstruktor: Server::scene_ vor world_; buildContent packt Vorlagen und
-               Karte für die Clients), meldet der Logik die Ereignisse (fireLogic merkt vor, runLogic führt an festen Stellen des Ticks
-               aus – nie in der Schleife über die Gegner) und setzt die Knoten um (logicCall); Phase, Variablen und
-               Nexus gespeichert in defense.txt, ein Kampf nicht (nach dem Laden gilt die Phase davor). Die
-               Verteidigung gibt es nur auf dem Server: das Einzelspiel startet dafür einen Server im Spiel, Game::startHosting
-               mit solo), WorldStore (Textdateien, atomares Speichern, Sperre; auch der
-               Spielstand im Einzelspieler: Game::startLocal/saveLocal, gleiche Welten wie beim Hosten),
-               HostedServer ("Spiel hosten": Server in eigenem Thread im Spiel, Host verbindet über 127.0.0.1),
-               ServerChat.cpp (Chat: ChatSendMsg/ChatMsg, die neuesten Zeilen an alle; "/ki"-Warteschlange und
-               Admin-Befehle für tools/mcp, "KI überlegt" im ChatMsg; KiRunner startet bei "/ki" Claude Code ohne
-               Fenster mit nur diesem MCP-Server – ServerConfig::ki, Pausemenü beim Hosten, --ki, Konsole "ki an|aus";
-               Kindprozesse über core/System startProcess)
-shaders/       GLSL; common.glsl (Push-Constants = SceneConstants.h, Set 0 = FrameLight: Licht des Frames),
-               shadow.glsl (Set 1: -DRAY_SHADOWS bzw. -DMAP_SHADOWS), water.frag Set 2 = SceneCopy
-tools/mcp/     MCP-Server (Node, ohne Pakete) für die KI im Spiel-Chat: "/ki TEXT" der Spieler -> Server-Warteschlange ->
-               Claude Code des Hosts (.mcp.json, Befehl /spiel-ki) -> Werkzeuge (Gegner spawnen, alle töten, Partie neu, ...)
-               über Admin-Pakete "B3DKI ..." auf dem Spielport, nur von Loopback (server/ServerChat.cpp); README dort
-tools/server-ui/  Web-Oberfläche für best3dgame_server: server.mjs (Node, ohne Pakete; startet den Server, steuert ihn
-               über seine Konsole, liest Spieler aus seinen Logzeilen), src/ (React, Vite). Nicht Teil des CMake-Builds.
+               Lean path for phone GPUs (Renderer::mobilePath, TargetFormat::mobile; by GPU – Adreno, Mali, PowerVR –,
+               on the PC for testing with --mobile 1; the PC path stays untouched): own preset once
+               (Game::chooseMobileGpuPreset, mark "mobilepreset" in the settings: without ambient occlusion and light
+               shafts, otherwise like integrated GPUs, but full resolution); scene in 32 instead of 64 bits
+               (Renderer::kCompactHdrFormat, --hdr32; without alpha if the GPU can draw into it); shading per 2x2
+               pixels (VK_KHR_fragment_shading_rate per pipeline, GraphicsPipelineDesc::coarseShading, --vrs: terrain,
+               props, grass, leaves and bark after the prepass – edges and depth stay fine); terrain levels with half
+               the range (kMobileLodRange, terrain.vert kTerrainVariant bit 1); real trees only up to 70 m
+               (kMobileFarStart, treefar.vert kTreeVariant); shadow cascades alternating per frame (near only every
+               second). Adreno 750, 3120 x 1440, forest: 54 -> 19 ms.
+               TerrainRenderer: CDLOD quadtree up to the horizon, terrain.vert reads heights from two storage buffers
+               (set 2, shaders/terrain.glsl), morphing against cracks; normal per pixel from normal grids. Contact
+               without screen-space methods: trunk foot grid (TerrainData::trunkCells, trunkFootOcclusion) and grass
+               mask only darken the indirect light (lighting(..., indirect) in common.glsl), likewise the trunk foot
+               (bark.frag) and blade roots.
+               Below every grass tuft: lighting/GrassContact (map 1024² R8 over ±18 m around the camera, a soft spot
+               per tuft – grasscontact.vert/.frag, added; redrawn after 2 m of travel or new grass; set 0 binding 3,
+               FrameLight.grassContact), terrain.frag takes sky light and sun there up to 15 m (grass casts no shadows
+               in shadow maps/RT scene). SSAO hardly hits thin blades and flickered there.
+               TerrainTextures: ground materials (meadow, dirt, forest floor, rock, scree, snow, mud) from
+               textures/terrain/*.jpg next to the program (source assets/terrain, ambientCG CC0, see SOURCES.txt; CMake
+               copies them), missing ones are baked (terrainbake.frag); texture arrays 1024² with mipmaps;
+               terrain.frag decides where which lies (large-scale color), the tiles only provide the detail, transitions
+               by height.
+               PatternAtlas: leaf patterns of the leaf cards (leafpattern.glsl) and blade patterns of the grass tufts
+               (grasspattern.glsl), both procedural, baked into texture arrays once at startup (atlasbake.vert +
+               leafbake.frag: 4 leaf kinds x 1024², set 0 binding 4; grassbake.frag: 4 tuft kinds x 8 variants x
+               256², binding 6; RGBA8 with mipmaps, edges as a ramp like a distance field, therefore sharp up close
+               too); leaves.frag, treeshadow.frag, treedepth.frag, grass.frag and the shadow ray only read the texture
+               (computing the pattern per pixel cost ~6 of 15 ms on a Radeon 890M). Shadow casters bind set 0 for it
+               (casterLayout_). Trees in the picture without MSAA with a depth prepass (treedepth.frag writes only
+               depth, then leaves and bark with depth test "equal" and without discard: GraphicsPipelineDesc::
+               depthEqual, kAfterPrepass; --prepass 0 turns it off for measuring). Far tree level (from 45 m): branches
+               with half as many rings, twigs of the spruce gone completely (Skeleton::farTwigRadius). In the picture
+               the trees are drawn from front to back (near crowns already hide the ones behind in the depth test).
+               NoiseLattice: random values of the value noise as a texture (2048² R8, set 0 binding 5); latticeNoise()
+               / latticeFbm() in common.glsl read the four corners of a cell with one textureGather – the same pattern
+               as valueNoise, without integer hashes (terrain, water, haze, cloud shadows, particles). valueNoise stays
+               for bake shaders without set 0 and for everything that must match the C++ code exactly (wind).
+               TreeRenderer: search in a 64 m grid, parts stump/trunk/branches/leaves (TreeModelRanges; felled: per
+               part rotation + offset around the cut face, TreeInstance turn/shift), from 300 m trees only as an image
+               (treefar.*, all trees fixed in GPU memory). CloudRenderer: volumetric clouds after Nubis (Guerrilla):
+               cumulus 900–3800 m (mountains reach into them, more above the mountains), Perlin-Worley base shape
+               with erosion, adaptive steps; up to half overcast loose, white fair-weather clouds, only with a lot of
+               cover high, dark towers (cloudHeaviness); rays in 1/4 resolution (at most 480 wide), temporally upscaled
+               to 1/2 (cloudresolve.frag, reprojection with FrameLight.cloudPrevViewProj, Catmull-Rom, variance
+               clamping); detail level CloudQuality (options "Wolken", --cloud-quality); mixed into the picture with
+               correct depth (cloudcomposite.frag), there also the cirrus clouds at 9 km in full resolution
+               (cloudshared.glsl); cloud shadows via sunVisibility() (common.glsl cloudShade). LightShaftRenderer:
+               light shafts (options "Lichtstrahlen", --shafts 0|1|2): screen space towards the sun from sky x cloud
+               transmittance, on "high" additionally volumetric (sunVisibility per step, lightshafts.frag in all three
+               shadow variants; off when a cloud stands in front of the sun); fixed 4x4 pattern of the steps, smoothed
+               in the small image (lightshaftblur.frag)
+  lighting/    TerrainShadow: terrain shadow map (shadows of the mountains – shadow maps reach ~500 m, the RT scene only
+               over the valley): 1024² RG16F over ±4 km around the camera, per pixel the height from which the sun comes
+               over the mountains (terrainshadow.frag marches with terrainHeight towards the sun), plus the distance of
+               the mountain for the penumbra; recomputed in 16 strips over 16 frames (into the second image, then
+               swapped) when the sun has moved > 0.2°, the camera walked > 1.2 km or a new terrain is loaded (~0.08 ms
+               per strip on an RTX 5080). Reading: terrainShade() in common.glsl (set 0 binding 2,
+               FrameLight.terrainShadow), included in sunVisibility() – also light shafts, water, far trees
+               (treefar.vert, bark.frag far); not computed in shadow mode "off". That way the valley lies in the shadow
+               of the ridge in the morning, in the evening only the peaks glow. Test:
+               --world-code 1137344796-201110-15-5 --cam -29.81 90 42.59 86.7 -12 --time 7.2|7.6|8.6|18.8
+  lighting/    LightClusters: point lights (FrameData::lights, PointLight in LightData.h) via clustered forward
+               shading – 16 x 9 tiles x 24 exponential depth slices (0.5–300 m), assignment on the CPU (after
+               Persson/Avalanche), set 0 binding 1; shaders: pointLighting() + addLocalLight() in common.glsl (torch
+               light is not desaturated at night). Still without shadows for point lights (PointLight::shadow is meant
+               for it: rooms, caves)
+               ShadowScene (BLAS/TLAS, ray-traced shadows), ShadowMaps (3 cascades up to ~130 m + far view up to
+               ~500 m with trees as cone/ellipsoid, treefarshadow.*; without ray tracing),
+               Water: fine grid (0.2 m), water.vert lifts it with wind waves (waterwaves.glsl, deliberately weak: pond);
+               shore soft via depth (grid, vertex color r = depth in m); with a valid SceneCopy (scene.sunDir.w)
+               refraction (ground from the copy, offset by normal, foreground protection) and turbidity by water
+               thickness, otherwise alpha; wet shore strip in the terrain (terrain.frag, FrameLight.pond);
+               reflection on "high": PlanarReflection (scene from the camera mirrored at the water surface, half
+               resolution, recordMirror; below the surface gl_ClipDistance cuts off: mirrorclip.glsl in the vertex
+               shaders, scene.sunDir.w = -2, FrameLight.mirror; one plane per frame – with several waters the most
+               important one). SSR from SceneCopy + ReflectionProbe (cube texture with depth at the pond, the ray is
+               traced through it) stay as fallback or level "simple"; levels Reflections::High/Simple/Off (options)
+  overlay/     Overlay (2D text/rectangles), Font (system font rasterized into an atlas: FreeType/fontconfig or GDI)
+src/server/    Server (60 Hz tick, snapshots 30 Hz; ServerDefense.cpp: building blocks of the defense – voting, enemy AI
+               with thinkNpc and simulatePlayer, combat against players and nexus; ServerLogic.cpp: loads the project
+               of the world (its map already the constructor: Server::scene_ before world_; buildContent packs
+               templates and map for the clients), reports the events to the logic (fireLogic queues, runLogic runs at
+               fixed spots of the tick – never in the loop over the enemies) and implements the nodes (logicCall);
+               phase, variables and nexus saved in defense.txt, a fight not (after loading the phase before applies).
+               The defense only exists on the server: the single-player game starts a server inside the game for it,
+               Game::startHosting with solo), WorldStore (text files, atomic saving, lock; also the save state in
+               single player: Game::startLocal/saveLocal, the same worlds as when hosting),
+               HostedServer ("Spiel hosten": server in its own thread in the game, the host connects via 127.0.0.1),
+               ServerChat.cpp (chat: ChatSendMsg/ChatMsg, the newest lines to everyone; "/ki" queue and admin commands
+               for tools/mcp, "KI überlegt" (AI is thinking) in the ChatMsg; AiRunner starts Claude Code without a
+               window with only this MCP server on "/ki" – ServerConfig::ai, pause menu when hosting, --ai, console
+               "ai on|off"; child processes via core/System startProcess)
+shaders/       GLSL; common.glsl (push constants = SceneConstants.h, set 0 = FrameLight: light of the frame),
+               shadow.glsl (set 1: -DRAY_SHADOWS or -DMAP_SHADOWS), water.frag set 2 = SceneCopy
+tools/mcp/     MCP server (Node, without packages) for the AI in the game chat: "/ki TEXT" of the players -> server queue ->
+               Claude Code of the host (.mcp.json, command /game-ai) -> tools (spawn enemies, kill all, restart the
+               match, ...) via admin packets "B3DAI ..." on the game port, only from loopback (server/ServerChat.cpp);
+               README there
+tools/server-ui/  Web interface for best3dgame_server: server.mjs (Node, without packages; starts the server, controls it
+               via its console, reads players from its log lines), src/ (React, Vite). Not part of the CMake build.
 ```
 
-`b3d_common` (CMake) enthält alles, was Spiel **und** Server brauchen – dort kein Vulkan, kein Fenster.
-`b3d_server` (Server, WorldStore, HostedServer) wird von `best3dgame_server` und vom Spiel gelinkt.
-Gehostet läuft der Server in einem zweiten Thread: Server-Code darf keinen globalen Zustand mit dem Spiel teilen.
+`b3d_common` (CMake) contains everything game **and** server need – no Vulkan, no window there.
+`b3d_server` (Server, WorldStore, HostedServer) is linked by `best3dgame_server` and by the game.
+When hosted the server runs in a second thread: server code must not share global state with the game.
 
-### Netzwerkmodell (Details: Kopfkommentar in src/net/Protocol.h)
+### Network model (details: header comment in src/net/Protocol.h)
 
-- UDP, eigene Nachrichten, `kProtocolVersion` bei jeder Formatänderung erhöhen. Standard-Port 8172 (der Nutzer
-  hat nur 8172–8191 zur Verfügung). Dual-Stack-Socket: IPv6 und IPv4, IPv4 intern als `::ffff:a.b.c.d`.
-- Client schickt Befehle (`PlayerCommand`, 60/s) inkl. aller unbestätigten; Server simuliert mit
-  **demselben** `simulatePlayer()` und schickt Snapshots. Client gleicht ab und simuliert offene Befehle neu.
-- Aktionen (Gegenstand verschieben, Axthieb) laufen als `InventoryAction` mit Sequenznummer, werden bis zur
-  Bestätigung wiederholt; der Server schickt den vollständigen Zustand zurück. Keine Zuverlässigkeitsschicht.
-- Neue Spielmechanik daher so bauen: Regeln in gemeinsamem Code (`src/rules`, `src/world`, Teil von `b3d_common`), Server
-  führt aus und verteilt, Client sagt voraus (falls nötig) und zeigt an; lokales Spiel nutzt dieselben Regeln.
-- Welt kommt komplett aus dem Seed (`World`), übertragen wird nur der veränderliche Zustand (z. B. `ForestMsg`).
-  Ausnahme: Welten mit Projekt – Vorlagen und Karte (Szene) lädt der Client einmal beim Verbinden (`net/Content`).
+- UDP, own messages, increase `kProtocolVersion` on every format change. Default port 8172 (the user only has
+  8172–8191 available). Dual-stack socket: IPv6 and IPv4, IPv4 internally as `::ffff:a.b.c.d`.
+- The client sends commands (`PlayerCommand`, 60/s) including all unconfirmed ones; the server simulates with the
+  **same** `simulatePlayer()` and sends snapshots. The client reconciles and simulates open commands anew.
+- Actions (move an item, axe blow) run as `InventoryAction` with a sequence number, are repeated until confirmed; the
+  server sends the complete state back. No reliability layer.
+- Therefore build new game mechanics like this: rules in shared code (`src/rules`, `src/world`, part of `b3d_common`),
+  the server executes and distributes, the client predicts (if needed) and shows; the local game uses the same rules.
+- The world comes completely from the seed (`World`), only the changing state is transmitted (e.g. `ForestMsg`).
+  Exception: worlds with a project – templates and map (scene) the client loads once when connecting (`net/Content`).
 
 ### Renderer
 
-- Vulkan 1.3 ohne Renderpässe (Dynamic Rendering), Synchronization2. MSAA 1/2/4. sRGB-Swapchain, Farben linear.
-  Die Szene geht in ein HDR-Zwischenbild (`Renderer::kHdrFormat` = RGBA16F, linear; ebenso Szenenkopie, Spiegel,
-  Probe). Jeder Welt-Shader macht am Ende nur die Farbabstimmung (`grade()` = `gradeLinear` in common.glsl: Sättigung,
-  nachts blasser außer im Fackelschein); vormultiplizierte Farben (Wolken) über `gradePremultiplied`. Selbstleuchtendes
-  (Flammen, Leuchtkäfer) ohne `grade`, darf über 1 gehen. Danach passes/PostProcess: Bloom (Mip-Kette,
-  bloomdown/bloomup.frag, Schwelle 1,0) und Abschluss post.frag ins sRGB-Swapchain-Bild: Schulter ab 0,72
-  (tonemap.glsl), Farbabstimmung aus drei Tabellen (ColorGrading: Tag, Goldstunde, Nacht – nach Sonnenstand gemischt,
-  Regler je Stimmung in ColorGrading.cpp kLooks), ganz leichte Vignette, Dithering; das HUD kommt danach und bleibt unberührt.
-  Modellbetrachter: Hintergrund mit Alpha 0 geleert, bleibt roh. passes/AmbientOcclusion (SSAO, halbe Auflösung aus der
-  Tiefe der Szenenkopie, zwischen den beiden Durchgängen; im zweiten zuerst multiplizierend aufs Undurchsichtige, vor
-  Wasser/Wolken/Teilchen; Laub und Gras erkennt sie an der Tiefe und nimmt sich dort zurück; jedes Ding gilt als
-  höchstens 15 cm dick – sonst gäben Blattkarten dunkle Ränder, die beim Springen als Streifen durch Kronen ziehen;
-  prüfen: drei Bilder mit --cam ... 2.50/2.53/2.56 ... --wind 0, Unruhe |c - 2b + a| mit und ohne --ssao). NaN/Unendlich aus einem
-  Shader fielen im alten 8-Bit-Bild nicht auf, jetzt gäben sie schwarze bzw. von Bloom verschmierte helle Flecken
-  (post.frag/bloomdown.frag fangen sie ab; Ursache trotzdem beheben: kein `normalize(0)`, `mod(x, 0)`, `pow(<0, y)`).
-  Lichtstrahlen werden addiert, gedämpft nach der Helligkeit der Szene (wirkt wie Aufhellen, auch über 1).
-- Zwei Durchgänge der Szene (sobald Wolken, Verdeckung, Nebel, Lichtstrahlen oder Wasser die Szenenkopie brauchen):
-  ohne MSAA zeichnet der erste gleich in die Szenenkopie (lighting/SceneCopy, kein Kopieren), der zweite ins
-  HDR-Bild – sein erster Draw überträgt die Farbe samt Umgebungsverdeckung (ssaoapply.frag, FrameLight.debug.zw), die
-  Tiefe der Kopie ist dabei nur lesend zugleich Tiefenpuffer und Textur (SceneCopy::kDepthLayout; wer sie in ein
-  Descriptor-Set schreibt, muss dieses Layout angeben). Im zweiten Durchgang darf daher nichts Tiefe schreiben. Mit
-  MSAA wird wie bisher in die Kopie aufgelöst und die Verdeckung aufs Bild gemischt.
-- Shader werden per CMake zu `<name>.inc` (SPIR-V als Zahlenliste) übersetzt und per `#include` eingebettet.
-  Neue Shader in `SHADERS` (und ggf. `RAY_SHADOW_SHADERS`) in CMakeLists.txt eintragen.
-- Schatten: ShadowMode Ray (Ray Query, optional), Map (Shadow Maps, überall) oder Off. Shader mit Schatten gibt es
-  in drei Varianten (`*.inc`, `*.sm.inc` mit -DMAP_SHADOWS, `*.rt.inc` mit -DRAY_SHADOWS; Auswahl per `shaderFor`),
-  `sunVisibility()` in shadow.glsl ist die gemeinsame Schnittstelle. Es muss in allen drei Modi gut aussehen.
-- Push-Constant-Layouts in C++ und GLSL müssen exakt übereinstimmen (Kommentare weisen darauf hin).
+- Vulkan 1.3 without render passes (dynamic rendering), synchronization2. MSAA 1/2/4. sRGB swapchain, colors linear.
+  The scene goes into an HDR intermediate image (`Renderer::kHdrFormat` = RGBA16F, linear; likewise scene copy,
+  mirror, probe). Every world shader only does the color grading at the end (`grade()` = `gradeLinear` in
+  common.glsl: saturation, paler at night except in torch light); premultiplied colors (clouds) via
+  `gradePremultiplied`. Self-luminous things (flames, fireflies) without `grade`, may go above 1. Afterwards
+  passes/PostProcess: bloom (mip chain, bloomdown/bloomup.frag, threshold 1.0) and the final post.frag into the sRGB
+  swapchain image: shoulder from 0.72 (tonemap.glsl), color grading from three tables (ColorGrading: day, golden hour,
+  night – mixed by the sun position, sliders per mood in ColorGrading.cpp kLooks), very light vignette, dithering;
+  the HUD comes afterwards and stays untouched. Model viewer: background cleared with alpha 0, stays raw.
+  passes/AmbientOcclusion (SSAO, half resolution from the depth of the scene copy, between the two passes; in the
+  second first multiplied onto the opaque, before water/clouds/particles; it recognizes leaves and grass by the depth
+  and holds back there; every thing counts as at most 15 cm thick – otherwise leaf cards would give dark edges that
+  move through crowns as stripes when jumping; check: three images with --cam ... 2.50/2.53/2.56 ... --wind 0, unrest
+  |c - 2b + a| with and without --ssao). NaN/infinity from a shader did not stand out in the old 8-bit image, now they
+  would give black or bloom-smeared bright spots (post.frag/bloomdown.frag catch them; fix the cause anyway: no
+  `normalize(0)`, `mod(x, 0)`, `pow(<0, y)`). Light shafts are added, damped by the brightness of the scene (acts like
+  brightening, also above 1).
+- Two passes of the scene (as soon as clouds, occlusion, fog, light shafts or water need the scene copy): without MSAA
+  the first draws directly into the scene copy (lighting/SceneCopy, no copying), the second into the HDR image – its
+  first draw transfers the color including ambient occlusion (ssaoapply.frag, FrameLight.debug.zw), the depth of the
+  copy is at the same time depth buffer (read only) and texture (SceneCopy::kDepthLayout; whoever writes it into a
+  descriptor set must give this layout). Therefore nothing may write depth in the second pass. With MSAA it is resolved
+  into the copy as before and the occlusion is mixed onto the image.
+- Shaders are compiled by CMake into `<name>.inc` (SPIR-V as a list of numbers) and embedded via `#include`.
+  Enter new shaders in `SHADERS` (and if needed `RAY_SHADOW_SHADERS`) in CMakeLists.txt.
+- Shadows: ShadowMode Ray (ray query, optional), Map (shadow maps, everywhere) or Off. Shaders with shadows exist in
+  three variants (`*.inc`, `*.sm.inc` with -DMAP_SHADOWS, `*.rt.inc` with -DRAY_SHADOWS; selection via `shaderFor`),
+  `sunVisibility()` in shadow.glsl is the shared interface. It must look good in all three modes.
+- Push constant layouts in C++ and GLSL must match exactly (comments point it out).
 
-## Konventionen
+## Conventions
 
-- C++20, `#pragma once`, 4 Leerzeichen, ~120 Zeichen pro Zeile, Klassen `PascalCase`, Methoden `camelCase`,
-  Member mit `_`-Suffix, Konstanten `kName`. Designated Initializers für Vulkan-Structs.
-- UI-Bausteine (src/ui/Ui.h): wenige feste Stufen -> `choice` mit `position`/`count` (Pfeil-Knöpfe an festen Stellen,
-  Punkte zeigen die Stufe; Listen aufsteigend, an den Enden stehen bleiben); An/Aus -> `checkbox`; viele Werte (z. B.
-  Minuten) -> `slider` mit `step`.
-- Fehler: `fatal("...")` für Unrecoverables (zeigt Dialog, beendet), sonst `logInfo`.
-- Texte sind UTF-8 (Quellen werden mit `/utf-8` bzw. `-finput-charset=UTF-8` übersetzt).
-  Die HUD-Schrift kann nur Latin-1 (0x20–0xFF) – keine anderen Zeichen in der Oberfläche verwenden.
-  Schriftstile: `FontStyle::Regular` (Text), `Bold` (Knöpfe, Abschnitte), `Title` (Serifen, große Titel).
-- Neue Quelldateien in CMakeLists.txt eintragen (`COMMON_SOURCES` oder `SOURCES`).
-- Plattformcode: `#ifdef _WIN32 ... #else ... #endif`, beide Zweige vollständig halten.
-- Linux-Eigenheit: SDL-Texteingabe nur bei fokussiertem Textfeld (`Window::requestTextInput`), sonst
-  schlucken Eingabemethoden wie IBus die Tasten.
-- `index.html` ist ein alter three.js-Prototyp und nicht Teil des Builds.
-- `tools/server-ui`: Neue Server-Optionen oder Konsolenbefehle auch dort anbieten (`buildLaunch` in server.mjs,
-  `ServerForm.jsx`). Die Logzeilen "ist beigetreten", "hat den Server verlassen" und "läuft auf UDP-Port" in
-  Server.cpp werden dort gelesen – Format nur zusammen ändern. Prüfen: `npm run build && npm start`.
+- C++20, `#pragma once`, 4 spaces, ~120 characters per line, classes `PascalCase`, methods `camelCase`,
+  members with `_` suffix, constants `kName`. Designated initializers for Vulkan structs.
+- Language: identifiers, comments, log messages, file formats (keywords and keys), command line flags, editor script
+  steps, console commands and the server API are English. Texts the player sees (menus, HUD, chat messages of the
+  game, UI labels such as the asset categories or the names of nodes and properties in the editor) stay German; where
+  the same thing has both, it gets an English key for files and a German name for display (NodeDef/PinDef/
+  PropertyDef/SideField key + name, asset keys, race/faction keys).
+- UI building blocks (src/ui/Ui.h): a few fixed levels -> `choice` with `position`/`count` (arrow buttons at fixed
+  spots, dots show the level; lists ascending, stop at the ends); on/off -> `checkbox`; many values (e.g. minutes) ->
+  `slider` with `step`.
+- Errors: `fatal("...")` for unrecoverables (shows a dialog, exits), otherwise `logInfo`.
+- Texts are UTF-8 (sources are compiled with `/utf-8` or `-finput-charset=UTF-8`).
+  The HUD font can only do Latin-1 (0x20–0xFF) – use no other characters in the interface.
+  Font styles: `FontStyle::Regular` (text), `Bold` (buttons, sections), `Title` (serif, large titles).
+- Enter new source files in CMakeLists.txt (`COMMON_SOURCES` or `SOURCES`).
+- Platform code: `#ifdef _WIN32 ... #else ... #endif`, keep both branches complete.
+- Linux peculiarity: SDL text input only with a focused text field (`Window::requestTextInput`), otherwise input
+  methods like IBus swallow the keys.
+- `index.html` is an old three.js prototype and not part of the build.
+- `tools/server-ui`: offer new server options or console commands there too (`buildLaunch` in server.mjs,
+  `ServerForm.jsx`). The log lines "joined", "left the server" and "running on UDP port" in Server.cpp are read
+  there – only change their format together. Check: `npm run build && npm start`.

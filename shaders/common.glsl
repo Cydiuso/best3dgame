@@ -1,77 +1,77 @@
-// Gemeinsamer Code der Welt-Shader (per #include eingebunden).
-// Mit -DRAY_SHADOWS übersetzt entsteht die Variante mit Raytracing-Schatten, mit -DMAP_SHADOWS die mit Shadow Maps
-// (siehe shadow.glsl). (Für Raytracing muss GL_EXT_ray_query in der Hauptdatei vor dem #include stehen.)
+// Shared code of the world shaders (included via #include).
+// Compiled with -DRAY_SHADOWS it becomes the variant with ray-traced shadows, with -DMAP_SHADOWS the one with shadow
+// maps (see shadow.glsl). (For ray tracing GL_EXT_ray_query must be in the main file before the #include.)
 #if defined(RAY_SHADOWS) || defined(MAP_SHADOWS)
-const bool kSunShadows = true; // sunVisibility() liefert echte Schatten
+const bool kSunShadows = true; // sunVisibility() returns real shadows
 #else
 const bool kSunShadows = false;
 #endif
 
-// Shaderdetail "einfach" (Renderer::setSimpleShading, TargetFormat::simpleShading): wird beim Anlegen der Pipeline
-// gesetzt. Teure Feinheiten (viele Rauschschichten, zusätzliche Texturzugriffe) fallen dann weg – für schwache GPUs
-// und Handys, deren Pixel-Shader sonst den Großteil der Frame-Zeit kosten
+// Shader detail "simple" (Renderer::setSimpleShading, TargetFormat::simpleShading): set when creating the pipeline.
+// Expensive details (many noise layers, extra texture accesses) then drop out – for weak GPUs and phones whose pixel
+// shaders otherwise cost most of the frame time
 layout(constant_id = 1) const bool kSimpleShading = false;
 
-// muss zu SceneConstants in src/renderer/SceneConstants.h passen
+// must match SceneConstants in src/renderer/SceneConstants.h
 layout(push_constant) uniform Scene {
     mat4 viewProj;
-    vec4 cameraPosTime; // xyz = Kamera, w = Zeit in s
-    vec4 fogColor;      // rgb = Horizont-/Nebelfarbe (linear), a = Nahebene der Kamera (m)
-    vec4 sunDir;        // xyz = Richtung zur Sonne (normiert), w = 1: Szenenkopie (Tiefe) in diesem Frame gültig,
-                        // -1: Reflection Probe wird gezeichnet (ohne Wind), -2: planare Spiegelung (mirrorclip.glsl)
-    vec4 zenithColor;   // rgb = Himmelsfarbe oben (linear), a = Fernebene der Kamera (m)
+    vec4 cameraPosTime; // xyz = camera, w = time in s
+    vec4 fogColor;      // rgb = horizon/fog color (linear), a = near plane of the camera (m)
+    vec4 sunDir;        // xyz = direction to the sun (normalized), w = 1: scene copy (depth) valid in this frame,
+                        // -1: the reflection probe is being drawn (without wind), -2: planar reflection
+                        // (mirrorclip.glsl)
+    vec4 zenithColor;   // rgb = sky color at the top (linear), a = far plane of the camera (m)
 } scene;
-// scene.sunDir ist die Hauptlichtquelle: tagsüber die Sonne, nachts der Mond (auch für die Schatten)
-
-// Licht dieses Frames (Tageszeit), muss zu FrameLightData in src/renderer/Renderer.cpp passen
+// scene.sunDir is the main light source: the sun during the day, the moon at night (also for the shadows)
+// Light of this frame (time of day), must match FrameLightData in src/renderer/Renderer.cpp
 layout(set = 0, binding = 0) uniform FrameLight {
-    vec4 keyColor;      // rgb = Farbe und Stärke der Hauptlichtquelle (Mittagssonne ~ 1, 0.87, 0.68)
-    vec4 ambientSky;    // rgb = Himmelslicht von oben, a = Nacht 0..1 (Sterne)
-    vec4 ambientGround; // rgb = vom Boden zurückgeworfenes Licht
-    vec4 sunDisc;       // xyz = Richtung zur Sonne, w = Sichtbarkeit der Scheibe
-    vec4 moon;          // xyz = Richtung zum Mond, w = Phase (0 Neumond, 0.5 Vollmond)
-    vec4 moonVisible;   // x = Sichtbarkeit der Mondscheibe
-    vec4 clouds;        // x = Bedeckung 0..1, yz = Verschiebung durch den Wind (m), w = Schleierwolken 0..1
-    mat4 cloudPrevViewProj; // Kamera des letzten Frames (clouds.frag: zeitliche Glättung)
-    vec4 cloudHistory;  // x = Frame-Zähler 0..63, y = 1: Wolkenbild des letzten Frames gültig, zw = Wind seither (m)
-    vec4 cloudQuality;  // Detailstufe der Wolken: x = volle Proben je Strahl, y = Schritte des Lichtwegs, z = Faktor feine Schrittweite
-    vec4 shafts;        // Lichtstrahlen: x = 0 aus / 1 Bildraum / 2 + volumetrisch, y = 1: Wolkenbild gültig, z = Stärke
-    vec4 wind;          // xy = Richtung, wohin er weht (x, z der Welt), z = Stärke 0..1, w = Böenmuster verschoben x (m)
-    vec4 windGust;      // x = Böenmuster verschoben z (m), y = Bodennebel 0..1 (morgens dicht, SkyLight.cpp)
-    vec4 pond;          // xz = Mitte des Teichs, y = Wasserspiegel (m), w = Radius (0 = kein Teich)
-    vec4 debug;         // x = Wasser-Ansicht: 0 normal, 1 Fresnel, 2 Normalen, 3 nur Spiegelung, 4 SSR-Sicherheit;
-                        // y = Bildansicht (Renderer::setPostView): 1 = nur Umgebungsverdeckung;
-                        // z = 1: ssaoapply.frag überträgt die Szenenkopie (ohne MSAA), w = 1: Verdeckung gilt
-    vec4 mirror;        // planare Spiegelung: x = Höhe der Wasserfläche (m), y = 1: Spiegelbild in diesem Frame gültig
-    vec4 grassBendArea; // Gras weicht aus: Rechteck um alle Punkte (min x, min z, max x, max z; m), leer = keine
-    vec4 terrainShadow; // Gelände-Schattenkarte (terrainShade): xy = Ecke (m), z = 1 / Kantenlänge (1/m), w = 1: gültig
-    vec4 grassContact;  // Kontaktschatten des Grases (terrain.frag): xy = Ecke (m), z = 1 / Kantenlänge (1/m), w = 1: gültig
-    vec4 grassBenders[64]; // xyz Fußpunkt (m), w Stärke 0..1 (unbenutzte: 0); kMaxGrassBenders in GrassData.h
+    vec4 keyColor;      // rgb = color and strength of the main light source (noon sun ~ 1, 0.87, 0.68)
+    vec4 ambientSky;    // rgb = sky light from above, a = night 0..1 (stars)
+    vec4 ambientGround; // rgb = light reflected from the ground
+    vec4 sunDisc;       // xyz = direction to the sun, w = visibility of the disc
+    vec4 moon;          // xyz = direction to the moon, w = phase (0 new moon, 0.5 full moon)
+    vec4 moonVisible;   // x = visibility of the moon disc
+    vec4 clouds;        // x = cover 0..1, yz = offset by the wind (m), w = cirrus 0..1
+    mat4 cloudPrevViewProj; // camera of the last frame (clouds.frag: temporal smoothing)
+    vec4 cloudHistory;  // x = frame counter 0..63, y = 1: cloud image of the last frame valid, zw = wind since then (m)
+    vec4 cloudQuality;  // detail level of the clouds: x = full samples per ray, y = steps of the light path, z = factor fine step size
+    vec4 shafts;        // light shafts: x = 0 off / 1 screen space / 2 + volumetric, y = 1: cloud image valid, z = strength
+    vec4 wind;          // xy = direction it blows to (x, z of the world), z = strength 0..1, w = gust pattern offset x (m)
+    vec4 windGust;      // x = gust pattern offset z (m), y = ground fog 0..1 (dense in the morning, SkyLight.cpp)
+    vec4 pond;          // xz = center of the pond, y = water level (m), w = radius (0 = no pond)
+    vec4 debug;         // x = water view: 0 normal, 1 Fresnel, 2 normals, 3 only reflection, 4 SSR confidence;
+                        // y = image view (Renderer::setPostView): 1 = only ambient occlusion;
+                        // z = 1: ssaoapply.frag transfers the scene copy (without MSAA), w = 1: occlusion applies
+    vec4 mirror;        // planar reflection: x = height of the water surface (m), y = 1: mirror image valid in this frame
+    vec4 grassBendArea; // grass gives way: rectangle around all points (min x, min z, max x, max z; m), empty = none
+    vec4 terrainShadow; // terrain shadow map (terrainShade): xy = corner (m), z = 1 / edge length (1/m), w = 1: valid
+    vec4 grassContact;  // contact shadows of the grass (terrain.frag): xy = corner (m), z = 1 / edge length (1/m), w = 1: valid
+    vec4 grassBenders[64]; // xyz foot point (m), w strength 0..1 (unused: 0); kMaxGrassBenders in GrassData.h
 } light;
 
-// Punktlichter nach Clustern (Clustered Forward, src/renderer/lighting/LightClusters.h). Muss zu GpuPointLights
-// passen. Je Cluster (Kachel des Bildes x Tiefenscheibe) eine Liste der Lichter, die ihn erreichen.
+// Point lights by clusters (clustered forward, src/renderer/lighting/LightClusters.h). Must match GpuPointLights. Per
+// cluster (tile of the image x depth slice) a list of the lights that reach it.
 const int kLightTilesX = 16, kLightTilesY = 9, kLightSlices = 24, kMaxPointLights = 256;
 const float kLightFar = 300.0; // m, LightClusters::kFar
 struct PointLightData {
-    vec4 posRadius;   // xyz Lage (m), w Reichweite (m)
-    vec4 colorShadow; // rgb Farbe x Stärke (linear), a Schatten-Index (-1 = keiner; für später)
+    vec4 posRadius;   // xyz position (m), w range (m)
+    vec4 colorShadow; // rgb color x strength (linear), a shadow index (-1 = none; for later)
 };
 layout(set = 0, binding = 1, std430) readonly buffer PointLights {
-    mat4 view;     // Kamera, für die die Cluster gelten
-    vec4 frustum;  // x, y = tan(halbes Sichtfeld) waagerecht, senkrecht; z = Scheiben je ln(Tiefe); w = Nahgrenze (m)
-    uvec4 counts;  // x = Anzahl Lichter
+    mat4 view;     // camera the clusters apply to
+    vec4 frustum;  // x, y = tan(half field of view) horizontal, vertical; z = slices per ln(depth); w = near limit (m)
+    uvec4 counts;  // x = number of lights
     PointLightData lights[kMaxPointLights];
-    uint clusters[kLightTilesX * kLightTilesY * kLightSlices]; // Bits 0-23 erster Index, 24-31 Anzahl
+    uint clusters[kLightTilesX * kLightTilesY * kLightSlices]; // bits 0-23 first index, 24-31 count
     uint indices[];
 } pointLights;
 
-// Gelände-Schattenkarte (src/renderer/lighting/TerrainShadow.h): r = Höhe, ab der die Sonne über die Berge kommt (m),
-// g = Entfernung des verdeckenden Bergs (m)
+// Terrain shadow map (src/renderer/lighting/TerrainShadow.h): r = height from which the sun comes over the mountains
+// (m), g = distance of the occluding mountain (m)
 layout(set = 0, binding = 2) uniform sampler2D uTerrainShadow;
 
 // ---------------------------------------------------------------------------
-// Rauschen
+// Noise
 // ---------------------------------------------------------------------------
 uint hashU(uvec2 p) {
     uint h = p.x * 1597334673u ^ p.y * 3812015801u;
@@ -83,12 +83,12 @@ uint hashU(uvec2 p) {
     return h;
 }
 
-// Zufallswert 0..1 pro ganzzahliger Zelle
+// Random value 0..1 per integer cell
 float hash12(vec2 p) {
     return float(hashU(uvec2(ivec2(floor(p))))) * (1.0 / 4294967295.0);
 }
 
-// Weiches Wertrauschen 0..1
+// Smooth value noise 0..1
 float valueNoise(vec2 p) {
     vec2 i = floor(p);
     vec2 f = fract(p);
@@ -110,10 +110,10 @@ float fbm(vec2 p) {
     return sum / 0.9375;
 }
 
-// Dasselbe Wertrauschen aus der Textur (src/renderer/passes/NoiseLattice.h): je Gitterzelle steht dort der Wert von
-// hash12, die vier Ecken kommen mit einem Zugriff. Gleiches Muster wie valueNoise (auf 8 Bit gerundet), aber ohne die
-// vier Integer-Hashes – für alles, was je Pixel oft rauscht (Gelände, Wasser, Wolkenschatten, Dunst). Nur in
-// Pipelines mit Set 0 (FrameLight); Back-Shader und was genau zum C++-Code passen muss (Wind) nehmen valueNoise.
+// The same value noise from the texture (src/renderer/passes/NoiseLattice.h): per grid cell it holds the value of
+// hash12, the four corners come with one access. The same pattern as valueNoise (rounded to 8 bits), but without the
+// four integer hashes – for everything that is noised often per pixel (terrain, water, cloud shadows, haze). Only in
+// pipelines with set 0 (FrameLight); bake shaders and whatever must match the C++ code exactly (wind) use valueNoise.
 layout(set = 0, binding = 5) uniform sampler2D uNoiseLattice;
 const float kNoiseLatticeSize = 2048.0; // NoiseLattice::kSize
 
@@ -121,7 +121,7 @@ float latticeNoise(vec2 p) {
     vec2 i = floor(p);
     vec2 f = p - i;
     vec2 u = f * f * (3.0 - 2.0 * f);
-    // Punkt zwischen den vier Texeln der Zelle: textureGather liefert (0,1), (1,1), (1,0), (0,0)
+    // Point between the four texels of the cell: textureGather returns (0,1), (1,1), (1,0), (0,0)
     vec4 g = textureGather(uNoiseLattice, (i + 1.0) / kNoiseLatticeSize);
     return mix(mix(g.w, g.z, u.x), mix(g.x, g.y, u.x), u.y);
 }
@@ -137,13 +137,13 @@ float latticeFbm(vec2 p) {
 }
 
 // ---------------------------------------------------------------------------
-// Wind (src/world/Wind.h): Richtung und Stärke des Frames, Böen als Flecken, die mit dem Wind übers Land ziehen.
-// gustNoise/windGust rechnen genau wie in Wind.cpp (gleicher Hash) – der Ton hört die Böe, die das Gras zeigt.
+// Wind (src/world/Wind.h): direction and strength of the frame, gusts as patches that move over the land with the wind.
+// gustNoise/windGust compute exactly as in Wind.cpp (same hash) – the sound hears the gust the grass shows.
 // ---------------------------------------------------------------------------
-const float kWindGustCell = 32.0; // m, wie in Wind.h
+const float kWindGustCell = 32.0; // m, as in Wind.h
 const int   kWindGustCells = 64;
 
-// Wertrauschen, wiederholt sich nach period Zellen (Zweierpotenz): das Muster lässt sich so nahtlos verschieben
+// Value noise, repeats after period cells (power of two): this way the pattern can be shifted seamlessly
 float gustNoise(vec2 p, int period) {
     vec2 i = floor(p), f = p - i;
     vec2 u = f * f * (3.0 - 2.0 * f);
@@ -156,22 +156,22 @@ float gustNoise(vec2 p, int period) {
     return mix(mix(a, b, u.x), mix(d0, d1, u.x), u.y);
 }
 
-// Böe an xz: 0 (zwischen den Böen) .. 1 (mitten in einer Böe)
+// Gust at xz: 0 (between the gusts) .. 1 (in the middle of a gust)
 float windGust(vec2 xz) {
     vec2 p = (xz - vec2(light.wind.w, light.windGust.x)) / kWindGustCell;
     float n = 0.65 * gustNoise(p, kWindGustCells) + 0.35 * gustNoise(p * 2.0 + 0.5, kWindGustCells * 2);
     return smoothstep(0.35, 0.75, n);
 }
 
-// Stärke vor Ort samt Böe (0..~1,4), wie windLocal in Wind.h
+// Local strength including gust (0..~1.4), like windLocal in Wind.h
 float windLocal(vec2 xz) { return light.wind.z * (0.55 + 0.9 * windGust(xz)); }
 
-// 0, während die Reflection Probe gezeichnet wird: dort stehen Bäume und Gras still (ihre Seiten werden nur ab und zu
-// neu gezeichnet – mit Wind spränge das Spiegelbild von Lage zu Lage), sonst 1
-float windActive() { return scene.sunDir.w < -0.5 && scene.sunDir.w > -1.5 ? 0.0 : 1.0; } // Probe: ohne Wind
+// 0 while the reflection probe is being drawn: trees and grass stand still there (its faces are only redrawn now and
+// then – with wind the mirror image would jump from pose to pose), otherwise 1
+float windActive() { return scene.sunDir.w < -0.5 && scene.sunDir.w > -1.5 ? 0.0 : 1.0; } // probe: without wind
 
-// Richtung vor Ort: die des Frames, um bis zu ±10° verdreht (Flecken von gut 100 m, wandern mit den Böen; 16
-// Zellen zu 128 m = dieselbe Wiederholung wie das Böenmuster) – nicht alles neigt sich exakt parallel
+// Local direction: that of the frame, twisted by up to ±10° (patches of a good 100 m, moving with the gusts; 16 cells
+// of 128 m = the same repetition as the gust pattern) – not everything leans exactly parallel
 vec2 windDir(vec2 xz) {
     float turn = (gustNoise((xz - vec2(light.wind.w, light.windGust.x)) / 128.0 + 7.5, 16) - 0.5) * 0.35;
     float c = cos(turn), s = sin(turn);
@@ -179,26 +179,27 @@ vec2 windDir(vec2 xz) {
 }
 
 // ---------------------------------------------------------------------------
-// Himmel, Nebel, Licht
+// Sky, fog, light
 // ---------------------------------------------------------------------------
-// Farbe der Hauptlichtquelle: warme Sonne, abends rötlich, nachts kühles Mondlicht (src/game/SkyLight.cpp).
-// Umlicht bewusst schwach, damit Schatten satt bleiben (Art Design: eher Gemälde als Sommerprospekt).
+// Color of the main light source: warm sun, reddish in the evening, cool moonlight at night (src/game/SkyLight.cpp).
+// Ambient light deliberately weak so shadows stay rich (art design: more painting than summer brochure).
 #define kSunColor (light.keyColor.rgb)
 
-// Umlicht aus der Richtung der Normale: oben Himmel (kühl), unten von der Wiese zurückgeworfen (warm, dunkel)
+// Ambient light from the direction of the normal: sky at the top (cool), reflected from the meadow at the bottom (warm,
+// dark)
 vec3 ambientLight(vec3 n) {
     return mix(light.ambientGround.rgb, light.ambientSky.rgb, n.y * 0.5 + 0.5);
 }
 
 #include "tonemap.glsl"
 
-// Gemeinsame Farbabstimmung für alles, was die Welt zeichnet (Himmel, Gelände, Bäume, Figuren):
-// nimmt tagsüber nur wenig Sättigung heraus (die Farbtabellen in post.frag machen die Farben kräftig und lenken sie;
-// sehr Kräftiges soll dabei nicht ins Grelle kippen). Farben linear.
-// Nachts zusätzlich blasser und leicht bläulich – so sieht das Auge im Dunkeln (Farben verschwinden zuerst). Nicht im
-// Schein einer Fackel: dort sieht das Auge wieder Farben, das warme Licht soll warm bleiben (gLocalLightShare).
-// Linear (darf auf addiertes oder vormultipliziertes Licht).
-float gLocalLightShare = 0.0; // Anteil der Punktlichter an der Helligkeit dieses Pixels (addLocalLight), 0..1
+// Shared color grading for everything the world draws (sky, terrain, trees, figures): during the day only removes a
+// little saturation (the color tables in post.frag make the colors strong and steer them; very strong colors should not
+// tip into garish). Colors linear.
+// At night additionally paler and slightly bluish – that is how the eye sees in the dark (colors disappear first). Not
+// in the glow of a torch: there the eye sees colors again, the warm light should stay warm (gLocalLightShare).
+// Linear (may be applied to added or premultiplied light).
+float gLocalLightShare = 0.0; // share of the point lights in the brightness of this pixel (addLocalLight), 0..1
 vec3 gradeLinear(vec3 col) {
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
     float night = light.ambientSky.a * (1.0 - gLocalLightShare);
@@ -206,23 +207,23 @@ vec3 gradeLinear(vec3 col) {
     return max(mix(grey, col, mix(0.95, 0.45, night)), 0.0);
 }
 
-// Letzte Farbstufe jedes Welt-Shaders: nur die Abstimmung. Das Bild ist ein HDR-Zwischenbild (RGBA16F, Werte über 1
-// bleiben erhalten); die Schulter (tonemap.glsl), Bloom, LUT und Vignette kommen danach in einem Durchgang über das
-// ganze Bild (post.frag, PostProcess)
+// Last color stage of every world shader: only the grading. The image is an HDR intermediate image (RGBA16F, values
+// above 1 are preserved); the shoulder (tonemap.glsl), bloom, LUT and vignette come afterwards in one pass over the
+// whole image (post.frag, PostProcess)
 vec3 grade(vec3 col) { return gradeLinear(col); }
 
-// Für vormultiplizierte Farbe (Wolken: Licht schon mal Deckung): abgestimmt wird die Farbe selbst, nicht das Produkt
+// For premultiplied color (clouds: light already times cover): the color itself is graded, not the product
 vec3 gradePremultiplied(vec3 col, float coverage) {
     return coverage > 1e-4 ? grade(col / coverage) * coverage : vec3(0.0);
 }
 
-// Himmelsfarbe in Blickrichtung (ohne Sonnenscheibe)
+// Sky color in the view direction (without the sun disc)
 vec3 skyColor(vec3 dir) {
     dir = normalize(dir);
     vec3 col = mix(scene.fogColor.rgb, scene.zenithColor.rgb, pow(clamp(dir.y, 0.0, 1.0), 0.45));
-    // unter dem Horizont etwas dunkler (sieht man nur jenseits des Geländes, dort ist eh Nebel)
+    // somewhat darker below the horizon (only seen beyond the terrain, there is fog there anyway)
     col = mix(col, scene.fogColor.rgb * 0.85, clamp(-dir.y * 4.0, 0.0, 1.0));
-    // Lichthof um die Sonne (abends größer und wärmer) und ein kleiner, kühler um den Mond
+    // Halo around the sun (larger and warmer in the evening) and a small, cool one around the moon
     float s = max(dot(dir, light.sunDisc.xyz), 0.0);
     col += vec3(1.0, 0.85, 0.6) * (pow(s, 8.0) * 0.20 + pow(s, 64.0) * 0.35) * light.sunDisc.w;
     float m = max(dot(dir, light.moon.xyz), 0.0);
@@ -231,36 +232,36 @@ vec3 skyColor(vec3 dir) {
     return col;
 }
 
-// Dichte einer Nebelschicht, die nach oben exponentiell dünner wird, über die Strecke cam -> p integriert (exakt).
-// density: je m auf Höhe 0, falloff: 1 / Skalenhöhe (m). Ergebnis: optische Dicke (Dunst = 1 - exp(-Ergebnis))
+// Density of a fog layer that gets exponentially thinner upwards, integrated over the segment cam -> p (exact).
+// density: per m at height 0, falloff: 1 / scale height (m). Result: optical depth (haze = 1 - exp(-result))
 float layerDepth(vec3 cam, vec3 p, float density, float falloff) {
     float d = length(p - cam);
     float camDensity = density * exp(-cam.y * falloff);
     float k = (p.y - cam.y) * falloff;
-    float alongRay = abs(k) > 1e-3 ? (1.0 - exp(-k)) / k : 1.0; // mittlere Dichte entlang der Strecke
+    float alongRay = abs(k) > 1e-3 ? (1.0 - exp(-k)) / k : 1.0; // mean density along the segment
     return d * camDensity * alongRay;
 }
 
-// Luftperspektive: Anteil Dunst zwischen Kamera und worldPos (0..1). Zwei Schichten:
-// - Dunst: auf km-Entfernung deutlich, in Talhöhe dichter als oben (Gipfel bleiben klarer)
-// - Bodennebel: nur in den untersten Dutzend Metern (Skalenhöhe 40 m), morgens dicht, tagsüber ein Hauch
-//   (light.windGust.y) – Talboden und Wiesen in einigen hundert Metern verschwimmen, Baumkronen und Hänge darüber
-//   bleiben klar. Fleckig (feuchte Senken, klarere Stellen), nach dem Ort des Ziels; ersetzt einen gleichmäßigen
-//   Nahdunst, der als grauer Schleier über allem lag.
+// Aerial perspective: share of haze between camera and worldPos (0..1). Two layers:
+// - haze: clear at km distances, denser at valley height than above (peaks stay clearer)
+// - ground fog: only in the lowest dozen meters (scale height 40 m), dense in the morning, a trace during the day
+// (light.windGust.y) – valley floor and meadows blur at a few hundred meters, tree crowns and slopes above stay clear.
+// Patchy (moist hollows, clearer spots), by the place of the target; replaces a uniform near haze that lay over
+// everything as a gray veil.
 float fogAmount(vec3 worldPos) {
     vec3 cam = scene.cameraPosTime.xyz;
-    const float kDensity = 1.0 / 6000.0; // je m in Talhöhe: nach 4 km ~49 % Dunst, nach 8 km ~74 %
-    const float kFalloff = 1.0 / 800.0;  // alle 800 m höher nur noch gut ein Drittel so dicht
+    const float kDensity = 1.0 / 6000.0; // per m at valley height: ~49 % haze after 4 km, ~74 % after 8 km
+    const float kFalloff = 1.0 / 800.0;  // every 800 m higher only a good third as dense
     float haze = layerDepth(vec3(cam.x, max(cam.y, 0.0), cam.z), worldPos, kDensity, kFalloff);
-    // Bodennebel: tagsüber ~7 % auf 500 m Talboden, morgens ~25 %; fleckig 0,3..1,7-fach
+    // Ground fog: ~7 % over 500 m of valley floor during the day, ~25 % in the morning; patchy 0.3..1.7 times
     float patches = mix(0.3, 1.7, latticeNoise(worldPos.xz / 350.0 + 17.0));
     float groundDensity = mix(1.0 / 9000.0, 1.0 / 1800.0, light.windGust.y) * patches;
     float ground = layerDepth(cam, worldPos, groundDensity, 1.0 / 40.0);
     return clamp(1.0 - exp(-haze - min(ground, 3.0)), 0.0, 1.0);
 }
 
-// Farbe des Dunsts in Blickrichtung: zur Sonne hin heller und wärmer (Licht wird im Dunst nach vorn gestreut) – mit
-// demselben Lichthof wie der Himmel (skyColor), sonst sähe man am Horizont eine Kante zwischen Gelände und Himmel
+// Color of the haze in the view direction: lighter and warmer towards the sun (light is scattered forwards in the haze)
+// – with the same halo as the sky (skyColor), otherwise an edge between terrain and sky would show at the horizon
 vec3 fogColorToward(vec3 dir) {
     float s = max(dot(normalize(dir), light.sunDisc.xyz), 0.0);
     return scene.fogColor.rgb + vec3(1.0, 0.85, 0.6) * pow(s, 8.0) * 0.20 * light.sunDisc.w;
@@ -271,63 +272,64 @@ vec3 applyFog(vec3 col, vec3 worldPos) {
 }
 
 // ---------------------------------------------------------------------------
-// Wolken (Schicht kCloudBottom..kCloudTop m; gezeichnet in clouds.frag)
+// Clouds (layer kCloudBottom..kCloudTop m; drawn in clouds.frag)
 // ---------------------------------------------------------------------------
-// Unterseite tief genug, dass Berge in die Wolken ragen; oben Platz für aufgetürmte Haufenwolken
+// Bottom low enough that mountains reach into the clouds; room at the top for towering cumulus clouds
 const float kCloudBottom = 900.0, kCloudTop = 3800.0;
 
-// Welches der vier Pixel eines 2x2-Blocks im feinen Wolkenbild in diesem Frame neu gerechnet wird (0/1 je Achse);
-// Reihenfolge diagonal, damit sich Lücken schnell füllen (clouds.frag, cloudresolve.frag)
+// Which of the four pixels of a 2x2 block in the fine cloud image is recomputed in this frame (0/1 per axis); diagonal
+// order so gaps fill quickly (clouds.frag, cloudresolve.frag)
 vec2 cloudSubPixel() {
     int k = int(light.cloudHistory.x) & 3;
     return vec2(k == 1 || k == 2 ? 1.0 : 0.0, k == 1 || k == 3 ? 1.0 : 0.0);
 }
 
-// Wo Wolken sind (0..1), großräumig: wandert mit dem Wind, Menge nach der Bedeckung (light.clouds.x). Gemeinsam für
-// die Wolken selbst und ihre Schatten am Boden, damit beide zusammenpassen.
-// Über den Bergen (ab ~1,5 km vom Talkern, Heightmap) bilden sich etwas mehr Wolken: dort steigt die Luft an den Hängen auf.
-// Die Berge ziehen nicht mit dem Wind – daher ohne Windverschiebung.
+// Where clouds are (0..1), large-scale: moves with the wind, amount by the cover (light.clouds.x). Shared by the clouds
+// themselves and their shadows on the ground, so both match.
+// Over the mountains (from ~1.5 km from the valley core, heightmap) somewhat more clouds form: the air rises at the
+// slopes there.
+// The mountains do not move with the wind – hence without the wind offset.
 float cloudWeather(vec2 xz) {
-    // Feste Verschiebung: legt das Tal zu Beginn in eine Gegend mit durchschnittlicher Bedeckung (ohne sie läge es in
-    // einem tiefen Loch des Rauschens und bliebe die ersten Minuten frei, bis der Wind es weiterschiebt)
+    // Fixed offset: puts the valley into an area with average cover at the start (without it, it would lie in a deep
+    // hole of the noise and stay free for the first minutes until the wind pushes it on)
     vec2 p = (xz + light.clouds.yz + vec2(18000.0, 12000.0)) / 7000.0;
-    // Großräumig (~7 km) dichtere und lockere Gegenden, darin einzelne Wolken (~1,5 km), die über alles ziehen – auch
-    // über das Tal, nicht nur an den Bergen
+    // Large-scale (~7 km) denser and looser areas, single clouds (~1.5 km) in them that move over everything – also
+    // over the valley, not only at the mountains
     float n = latticeNoise(p) * 0.4 + latticeNoise(p * 2.3 + 7.0) * 0.25 + latticeNoise(p * 4.7 + 3.0) * 0.35;
     float cover = light.clouds.x;
     float mountains = smoothstep(1200.0, 3500.0, length(xz)) * 0.05 * smoothstep(0.05, 0.4, cover);
-    // Schwelle nach der Verteilung von n (Median ~0,49, 10 %/90 % bei ~0,32/0,66): so bekommt bei Bedeckung c etwa der
-    // Anteil c des Himmels Wolken; bei 1 geschlossen
+    // Threshold by the distribution of n (median ~0.49, 10 %/90 % at ~0.32/0.66): so with cover c about the share c of
+    // the sky gets clouds; closed at 1
     float lo = 0.68 - 0.4 * cover - 0.2 * smoothstep(0.7, 1.0, cover);
     return smoothstep(lo, lo + 0.12 + 0.2 * cover, n + mountains) * smoothstep(0.0, 0.08, cover);
 }
 
-// Schatten der Berge am Punkt p: 1 = frei, 0 = ein Berg steht zwischen p und Sonne (bzw. Mond). Für große Entfernungen
-// (Gebirge, Hügel ab ~12 m), die Shadow Maps und Raytracing-Szene nicht erfassen. Der Rand wird mit der Entfernung des
-// Bergs weicher (Halbschatten: die Sonnenscheibe ist ~0,5° groß, dazu die Auflösung der Karte); zum Rand der Karte hin
-// blendet er aus. sunVisibility (shadow.glsl) rechnet ihn ein.
+// Shadow of the mountains at point p: 1 = free, 0 = a mountain stands between p and the sun (or moon). For large
+// distances (mountains, hills from ~12 m) that shadow maps and the ray-tracing scene do not capture. The edge gets
+// softer with the distance of the mountain (penumbra: the sun disc is ~0.5° large, plus the resolution of the map); it
+// fades out towards the edge of the map. sunVisibility (shadow.glsl) includes it.
 float terrainShade(vec3 p) {
     vec4 area = light.terrainShadow;
     if (area.w < 0.5) return 1.0;
     vec2 uv = (p.xz - area.xy) * area.z;
-    float inside = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)); // Abstand zum Rand (Anteil der Karte)
+    float inside = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)); // distance to the edge (share of the map)
     if (inside <= 0.0) return 1.0;
     vec2 s = textureLod(uTerrainShadow, uv, 0.0).rg;
-    float width = 2.0 + s.y * 0.012; // m: halbe Breite des Halbschattens
+    float width = 2.0 + s.y * 0.012; // m: half width of the penumbra
     float lit = smoothstep(-width, width, p.y - s.x + 0.5);
     return mix(1.0, lit, smoothstep(0.0, 0.04, inside));
 }
 
-// Wolkenschatten am Punkt p: 1 = frei, kleiner = eine Wolke steht zwischen p und Sonne (bzw. Mond). Weich und
-// großflächig – nur aus der Bedeckungskarte, nicht aus jeder Wolkenfaser.
+// Cloud shadow at point p: 1 = free, smaller = a cloud stands between p and the sun (or moon). Soft and large-scale –
+// only from the cover map, not from every cloud fiber.
 float cloudShade(vec3 p) {
     if (light.clouds.x <= 0.01) return 1.0;
     vec3 l = scene.sunDir.xyz;
     float t = (0.5 * (kCloudBottom + kCloudTop) - p.y) / max(l.y, 0.08);
     vec2 xz = p.xz + l.xz * t;
     if (kSimpleShading) {
-        // Einfach: nur die größte Schicht von cloudWeather (Flecken ~7 km) – die Schatten wandern weiter mit dem Wind
-        // und folgen der Bedeckung, nur ohne die einzelnen Wolken darin
+        // Simple: only the largest layer of cloudWeather (patches ~7 km) – the shadows still move with the wind and
+        // follow the cover, only without the single clouds in it
         float n = latticeNoise((xz + light.clouds.yz + vec2(18000.0, 12000.0)) / 7000.0);
         float lo = 0.68 - 0.4 * light.clouds.x;
         return 1.0 - 0.7 * smoothstep(0.15, 0.7, smoothstep(lo - 0.15, lo + 0.1, n) * smoothstep(0.0, 0.08, light.clouds.x));
@@ -336,43 +338,44 @@ float cloudShade(vec3 p) {
     return 1.0 - 0.7 * smoothstep(0.15, 0.7, w);
 }
 
-// Letzter Schritt jedes Welt-Shaders: Nebel, dann Farbabstimmung
+// Last step of every world shader: fog, then color grading
 vec3 finalColor(vec3 col, vec3 worldPos) {
     return grade(applyFog(col, worldPos));
 }
 
-// Anteil der Grasbüschel, der in der Entfernung d (m, zur Kamera) noch steht – wie grassKeep in
-// src/renderer/GrassData.h (kGrassThinStart/kGrassThinEnd). Gras dünnt aus, der Boden übernimmt (terrain.frag).
+// Share of the grass tufts still standing at distance d (m, to the camera) – like grassKeep in src/renderer/GrassData.h
+// (kGrassThinStart/kGrassThinEnd). Grass thins out, the ground takes over (terrain.frag).
 float grassKeep(float d) { return 1.0 - smoothstep(15.0, 75.0, d); }
 
-// Grundfarbe der Wiese: große Flecken aus saftigem, trockenem und dunklem Gras.
-// Boden und Gras-Sprites nutzen dieselbe Funktion, damit sie zusammenpassen.
+// Base color of the meadow: large patches of lush, dry and dark grass.
+// Ground and grass sprites use the same function so they match.
 vec3 grassAlbedo(vec2 p) {
-    const vec3 lush = vec3(0.088, 0.190, 0.045); // nicht zu reines Grün: etwas Gelb und Grau darin
+    const vec3 lush = vec3(0.088, 0.190, 0.045); // not too pure a green: some yellow and gray in it
     const vec3 dry  = vec3(0.270, 0.250, 0.085);
     const vec3 dark = vec3(0.042, 0.115, 0.032);
-    // einfach: je eine Rauschschicht statt vier (gleiche Fleckengröße, nur glattere Ränder)
+    // simple: one noise layer instead of four (same patch size, only smoother edges)
     float a = kSimpleShading ? latticeNoise(p * 0.015) : latticeFbm(p * 0.015);
     float b = kSimpleShading ? latticeNoise(p * 0.09 + 31.0) : latticeFbm(p * 0.09 + 31.0);
     vec3 albedo = mix(lush, dry, smoothstep(0.50, 0.72, a));
     return mix(albedo, dark, smoothstep(0.45, 0.75, b) * 0.55);
 }
 
-// Sonne + Himmelslicht von oben / Bodenlicht von unten; ao = Verdeckung (1 = frei),
-// sunVisible = Anteil des Sonnenlichts, der ankommt (Schatten, 1 = volle Sonne)
-// indirect = Verdeckung nur des Umgebungslichts (Kontakt: Stammfuß, Boden zwischen Gras, Wurzeln der Halme), lässt die
-// Sonne unberührt
+// Sun + sky light from above / ground light from below; ao = occlusion (1 = free), sunVisible = share of the sunlight
+// that arrives (shadow, 1 = full sun)
+// indirect = occlusion of the ambient light only (contact: trunk foot, ground between grass, roots of the blades),
+// leaves the sun untouched
 vec3 lighting(vec3 albedo, vec3 n, float ao, float sunVisible, float indirect) {
     float sun = max(dot(n, scene.sunDir.xyz), 0.0) * sunVisible;
     vec3 ambient = ambientLight(n);
-    // ohne Schatten ersetzt ao auch den fehlenden Schatten (unter Baumkronen), mit nur die feinen Ritzen
+    // without shadows ao also replaces the missing shadow (under tree crowns), with them only the fine crevices
     return albedo * (ambient * ao * indirect + kSunColor * 1.3 * sun * mix(kSunShadows ? 0.85 : 0.5, 1.0, ao));
 }
 vec3 lighting(vec3 albedo, vec3 n, float ao, float sunVisible) { return lighting(albedo, n, ao, sunVisible, 1.0); }
 
-// Ein Punktlicht an world mit Normale n. Abfall nach dem Abstandsquadrat (+1 m², damit es dicht an der Flamme nicht
-// unendlich hell wird), zur Reichweite hin weich auf 0 (wie in UE4: (1 - (d/r)^4)^2).
-// wrap > 0: Licht läuft weicher um die Form (Laub, Gras, Haut); through: Anteil, der von hinten durchscheint
+// A point light at world with normal n. Falloff by the square of the distance (+1 m², so it does not get infinitely
+// bright close to the flame), softly to 0 towards the range (as in UE4: (1 - (d/r)^4)^2).
+// wrap > 0: light wraps more softly around the shape (leaves, grass, skin); through: share that shines through from
+// behind
 vec3 pointLightAt(PointLightData p, vec3 world, vec3 n, float wrap, float through) {
     vec3 toLight = p.posRadius.xyz - world;
     float d2 = dot(toLight, toLight), r2 = p.posRadius.w * p.posRadius.w;
@@ -384,21 +387,21 @@ vec3 pointLightAt(PointLightData p, vec3 world, vec3 n, float wrap, float throug
     return p.colorShadow.rgb * (attenuation * facing);
 }
 
-// Addiert das Licht der Punktlichter (schon mit der Grundfarbe multipliziert) und merkt sich seinen Anteil an der
-// Helligkeit – davon hängt ab, wie stark die nächtliche Entfärbung greift (gradeLinear)
+// Adds the light of the point lights (already multiplied by the base color) and remembers its share of the brightness –
+// how strongly the nightly desaturation applies depends on it (gradeLinear)
 vec3 addLocalLight(vec3 col, vec3 added) {
     float a = dot(added, vec3(0.2126, 0.7152, 0.0722)), b = dot(col, vec3(0.2126, 0.7152, 0.0722));
     gLocalLightShare = clamp(a / max(a + b, 1e-5), 0.0, 1.0);
     return col + added;
 }
 
-// Summe der Punktlichter an world (zum Multiplizieren mit der Grundfarbe). Liegt der Punkt im Bild der Kamera, nur die
-// Lichter seines Clusters; sonst (Spiegel-Probe, andere Kamera) alle – selten und dann eben langsamer.
+// Sum of the point lights at world (for multiplying with the base color). If the point lies in the image of the camera,
+// only the lights of its cluster; otherwise (mirror, probe, other camera) all – rare and then just slower.
 vec3 pointLighting(vec3 world, vec3 n, float wrap, float through) {
     uint count = pointLights.counts.x;
     if (count == 0u) return vec3(0.0);
     vec3 v = (pointLights.view * vec4(world, 1.0)).xyz;
-    float depth = -v.z; // Abstand vor der Kamera (m)
+    float depth = -v.z; // distance in front of the camera (m)
     vec2 ndc = v.xy / (max(depth, 1e-4) * pointLights.frustum.xy);
     vec3 sum = vec3(0.0);
     if (depth > 0.0 && abs(ndc.x) <= 1.0 && abs(ndc.y) <= 1.0) {

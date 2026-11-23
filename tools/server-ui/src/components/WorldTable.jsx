@@ -1,5 +1,5 @@
-// Gespeicherte Welten im Weltordner des Servers; ein Klick wählt die Welt für den nächsten Start, "Neue Welt" öffnet
-// das Anlegen im Formular.
+// Saved worlds in the worlds folder of the server; a click selects the world for the next start, "Neue Welt" opens
+// creating one in the form.
 
 import { modeName } from './ServerForm.jsx';
 

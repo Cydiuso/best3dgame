@@ -64,8 +64,8 @@ PostProcess::Lut PostProcess::createLut(const VulkanContext& ctx, const GradingL
     VkDevice device = ctx.device();
     Lut out;
     const uint32_t size = (uint32_t)lut.size;
-    // UNORM statt SRGB: die Tabelle enthält sRGB-Werte und soll auch zwischen ihnen in sRGB gefiltert werden (so, wie
-    // Bildprogramme Farben mischen); post.frag wandelt selbst um
+    // UNORM instead of SRGB: the table holds sRGB values and should also be filtered between them in sRGB (the way
+    // image editors mix colors); post.frag converts by itself
     const VkImageCreateInfo info{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .imageType = VK_IMAGE_TYPE_3D,
@@ -149,23 +149,23 @@ void PostProcess::createTargets(const VulkanContext& ctx, VkExtent2D extent, VkI
         levels_[k].create(ctx, kBloomFormat, size, VK_SAMPLE_COUNT_1_BIT,
                           VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     }
-    // Gleich lesbar machen: der Abschluss liest Stufe 0 auch in Frames ohne Bloom (dann mit Stärke 0)
+    // Make readable right away: the final pass reads level 0 also in frames without bloom (then with strength 0)
     ctx.immediateSubmit([&](VkCommandBuffer cmd) {
         for (const AttachmentImage& level : levels_)
             transition(cmd, level.image(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                        VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     });
-    // Alle Sets bekommen alle Bindings (gültig, auch wenn ein Shader nur Binding 0 liest)
+    // All sets get all bindings (valid, even if a shader only reads binding 0)
     auto fill = [&](VkDescriptorSet set, VkSampler sampler, VkImageView source) {
         writeImage(device, set, 0, sampler, source);
         writeImage(device, set, 1, linearSampler_, levels_[0].view());
         for (uint32_t i = 0; i < kGradingMoods; ++i) writeImage(device, set, 2 + i, linearSampler_, luts_[i].view);
     };
-    // Linear: bei gleicher Größe trifft jedes Fensterpixel genau die Mitte seines Szenenpixels (wie nearest), bei
-    // kleinerer Renderauflösung bzw. gestrecktem Editor-Bild wird weich hochgerechnet
+    // Linear: at the same size every window pixel hits exactly the center of its scene pixel (like nearest), at a lower
+    // render resolution or a stretched editor image it is upscaled smoothly
     fill(compositeSet_, linearSampler_, hdrView);
-    fill(sourceSets_[0], linearSampler_, hdrView); // die 13 Abtastungen liegen zwischen den Pixeln
+    fill(sourceSets_[0], linearSampler_, hdrView); // the 13 samples lie between the pixels
     for (int k = 0; k < kLevels; ++k) fill(sourceSets_[k + 1], linearSampler_, levels_[k].view());
 }
 
@@ -180,7 +180,7 @@ void PostProcess::createPipelines(VkDevice device, VkFormat outputFormat) {
         .layout = layout_,
         .target = {.color = kBloomFormat},
     });
-    // Addieren (vormultipliziert mit Alpha 0): die kleinere Stufe kommt auf das, was die größere schon hat
+    // Add (premultiplied with alpha 0): the smaller level goes on top of what the larger one already has
     upPipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kPostVertSpv,
         .fragmentSpirv = kBloomUpFragSpv,
@@ -203,7 +203,7 @@ void PostProcess::destroyPipelines(VkDevice device) {
 }
 
 void PostProcess::recordBloom(VkCommandBuffer cmd) {
-    // Verkleinern: HDR-Bild -> Stufe 0 -> Stufe 1 -> ...
+    // Downsample: HDR image -> level 0 -> level 1 -> ...
     VkExtent2D sourceExtent = extent_;
     for (int k = 0; k < kLevels; ++k) {
         PostConstants c;
@@ -218,7 +218,7 @@ void PostProcess::recordBloom(VkCommandBuffer cmd) {
         targetToRead(cmd, levels_[k].image());
         sourceExtent = levelExtent_[k];
     }
-    // Vergrößern: Stufe k + 1 weich auf Stufe k addieren, bis Stufe 0 den Schein aller Stufen hat
+    // Upsample: add level k + 1 smoothly onto level k until level 0 has the glow of all levels
     for (int k = kLevels - 2; k >= 0; --k) {
         PostConstants c;
         c.a[0] = 1.0f / (float)levelExtent_[k + 1].width;
@@ -233,7 +233,7 @@ void PostProcess::recordBloom(VkCommandBuffer cmd) {
 
 void PostProcess::recordComposite(VkCommandBuffer cmd, const CompositeSettings& s) {
     PostConstants c;
-    // Stufe 0 enthält die Summe aller kLevels Stufen: durch ihre Zahl teilen, damit die Stärke ein Anteil bleibt
+    // Level 0 holds the sum of all kLevels levels: divide by their count so the strength stays a share
     c.a[0] = s.bloom && !s.studio ? kBloomStrength / (float)kLevels : 0.0f;
     c.a[1] = s.studio ? 0.0f : kVignette;
     c.a[2] = s.grading ? 1.0f : 0.0f;
@@ -245,7 +245,7 @@ void PostProcess::recordComposite(VkCommandBuffer cmd, const CompositeSettings& 
     c.c[0] = s.aspect;
     c.c[1] = s.golden;
     c.c[2] = s.night;
-    // Abstand zum Nachbarpixel im Szenenbild (UV), für das Nachschärfen
+    // Distance to the neighboring pixel in the scene image (UV), for the sharpening
     c.d[0] = 1.0f / (float)std::max(1u, extent_.width);
     c.d[1] = 1.0f / (float)std::max(1u, extent_.height);
     c.d[2] = s.sharpen;

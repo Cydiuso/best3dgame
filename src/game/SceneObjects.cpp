@@ -14,14 +14,14 @@
 #include "world/Terrain.h"
 
 namespace {
-constexpr float kTorchHeight = 1.6f; // m: Pfahl der Fackel bei Größe 1
+constexpr float kTorchHeight = 1.6f; // m: pole of the torch at size 1
 
-// Senkrechter, vierkantiger Pfahl (Fackel)
+// Vertical, four-sided pole (torch)
 void appendPole(MeshData& mesh, const Vec3& base, float height, float half, const Vec3& color) {
     const uint32_t first = (uint32_t)mesh.vertices.size();
     const Vec3 normals[4] = {{1, 0, 0}, {0, 0, 1}, {-1, 0, 0}, {0, 0, -1}};
     for (int side = 0; side < 4; ++side) {
-        const Vec3 n = normals[side], t{-n.z, 0, n.x}; // t: entlang der Seite
+        const Vec3 n = normals[side], t{-n.z, 0, n.x}; // t: along the side
         const Vec3 c = base + n * half;
         for (const Vec3& corner : {c - t * half, c + t * half, c + t * half + Vec3{0, height, 0}, c - t * half + Vec3{0, height, 0}})
             mesh.vertices.push_back({corner, n, color});
@@ -29,7 +29,7 @@ void appendPole(MeshData& mesh, const Vec3& base, float height, float half, cons
         mesh.indices.insert(mesh.indices.end(), {v, v + 2, v + 1, v, v + 3, v + 2});
     }
 }
-// Farbe mit Material für character.frag (Rotkanal = Grundfarbe + 2 * Material, wie in models/BuildingModels.cpp)
+// Color with material for character.frag (red channel = base color + 2 * material, as in models/BuildingModels.cpp)
 constexpr int kMetal = 2, kStone = 7, kGlow = 8;
 Vec3 paint(uint32_t srgb, int material, float shade = 1.0f) {
     Vec3 c = linearColorFromHex(srgb) * shade;
@@ -37,10 +37,10 @@ Vec3 paint(uint32_t srgb, int material, float shade = 1.0f) {
     return c;
 }
 
-// Block eines Levels (scene/Scene.h sceneBlock): Erde bzw. Stein mit einer Deckschicht (Gras bzw. helle Platten), die
-// vorn und hinten etwas übersteht. open: kein Block direkt darüber – nur dann gibt es die Deckschicht. Jeder Block ist
-// eine Spur heller oder dunkler als der Nachbar (aus seiner Lage), damit die Fläche gemalt statt gekachelt wirkt.
-// Die Farben sind hell gewählt: die Kamera der Seitenansicht schaut auf die Seite, die meist im Schatten liegt
+// Block of a level (scene/Scene.h sceneBlock): earth or stone with a top layer (grass or light slabs) that overhangs a
+// little at the front and back. open: no block directly above – only then is there the top layer. Every block is a
+// touch lighter or darker than its neighbor (from its position), so the surface looks painted instead of tiled.
+// The colors are chosen light: the camera of the side view looks at the side that mostly lies in shadow
 void appendBlock(MeshData& mesh, const BoxCollider& box, int look, bool open) {
     using namespace modelkit;
     const int cell = (int)std::lround(box.minX * 0.5f) * 7 + (int)std::lround(box.bottom) * 13;
@@ -57,7 +57,7 @@ void appendBlock(MeshData& mesh, const BoxCollider& box, int look, bool open) {
 
 void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time) {
     using namespace modelkit;
-    (void)kind; // bisher nur die Sprungfeder: eine Spiralfeder aus vier Scheiben mit leuchtender Kappe
+    (void)kind; // only the jump spring so far: a coil spring of four discs with a glowing cap
     const float bob = 0.12f * std::sin(time * 2.4f + position.x);
     const Xform t{rotY(time * 1.6f), position + Vec3{0, 0.55f + bob, 0}};
     for (int k = 0; k < 4; ++k) {
@@ -72,7 +72,7 @@ void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time) {
 void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh,
                        bool match) {
     std::vector<Piece> pieces;
-    const std::vector<BoxCollider> blocks = scene.blocks(terrain); // für "liegt ein Block darüber?"
+    const std::vector<BoxCollider> blocks = scene.blocks(terrain); // for "is there a block above?"
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def) continue;
@@ -88,7 +88,7 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
             break;
         }
         case AssetKind::Model:
-            if (!renderer.hasModel(def->model)) appendBed(mesh, p.position, p.yaw, 0x8E2E22); // Ersatzmodell
+            if (!renderer.hasModel(def->model)) appendBed(mesh, p.position, p.yaw, 0x8E2E22); // fallback model
             break;
         case AssetKind::Banner: appendCampBanner(mesh, p.position, p.yaw, 0xB8402C); break;
         case AssetKind::Resource:
@@ -97,13 +97,13 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
         case AssetKind::Piece:
             if (!match) pieces.push_back(scenePiece((PieceKind)def->sub, p));
             break;
-        case AssetKind::Village: // nur zum Ansehen (Editor, Szene allein): in der Partie steht es nur im Angriff
+        case AssetKind::Village: // only for viewing (editor, scene alone): in the match it only stands during the attack
             if (!match) appendVillage(mesh, terrain, p.position, scene.seed + e.id);
             break;
         case AssetKind::Light:
             appendPole(mesh, p.position, kTorchHeight * p.scale, 0.05f * p.scale, linearColorFromHex(0x4A3220));
             break;
-        default: break; // Bäume: World; Nexus und Modelle: bewegt; Gruppen und Spawnpunkte: unsichtbar
+        default: break; // trees: World; nexus and models: moving; groups and spawn points: invisible
         }
     }
     for (const Piece& piece : pieces) appendPiece(mesh, piece, terrain);
@@ -128,7 +128,7 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
         case AssetKind::Pickup:
             if (!match) appendPickup(mesh, scene.placement(e, terrain).position, def->sub, (float)time);
             break;
-        case AssetKind::Light: { // Flamme und Licht wie eine getragene Fackel
+        case AssetKind::Light: { // flame and light like a carried torch
             const WorldPlacement p = scene.placement(e, terrain);
             const Vec3 flame = p.position + Vec3{0, kTorchHeight * p.scale + 0.12f, 0};
             addTorchFire({flame, std::fmod(e.variant * 7.3f, 1.0f)}, time, wind, particles, lights);

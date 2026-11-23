@@ -3,26 +3,26 @@
 #include <cstdint>
 #include <vector>
 
-// Gelände für den Renderer (Terrain::buildRenderData): zwei Höhengitter, die der Vertex-Shader selbst ausliest, und
-// dazu je ein Gitter mit Normalen für die Beleuchtung je Pixel (terrain.frag) – so bleibt die Form der Hänge auch dort
-// sichtbar, wo die Eckpunkte weit auseinanderliegen. Normale gepackt: x und z als 2 x 16 Bit (snorm, unpackSnorm2x16),
-// y = sqrt(1 - x² - z²) (zeigt immer nach oben).
-// Reine CPU-Daten ohne Vulkan (die Welt-Erzeugung liegt in b3d_common).
+// Terrain for the renderer (Terrain::buildRenderData): two height grids that the vertex shader reads itself, plus a
+// grid of normals each for the per-pixel lighting (terrain.frag) – so the shape of the slopes stays visible even where
+// the vertices lie far apart. Normal packed: x and z as 2 x 16 bits (snorm, unpackSnorm2x16), y = sqrt(1 - x² - z²)
+// (always points up).
+// Pure CPU data without Vulkan (the world generation lives in b3d_common).
 struct TerrainData {
-    // Feines Gitter um das Tal: Terrain::kDetailHalfSize, Abstand Terrain::kDetailSpacing
-    int                   detailStride = 0;  // Punkte je Kante
-    std::vector<float>    detailHeights;     // m, Zeile für Zeile (z, dann x)
-    std::vector<uint32_t> detailInfo;        // Bits 0-7: Verdeckung unter Bäumen (255 = frei), 8-15: Uferschlamm, 16-23/24-31: Grasmaske open/light (grassMask)
-    std::vector<uint32_t> detailNormals;     // gepackte Normale je Punkt
-    // Grobes Gitter über die ganze Welt: Heightmap::kCells Punkte, Abstand Heightmap::kSpacing
+    // Fine grid around the valley: Terrain::kDetailHalfSize, spacing Terrain::kDetailSpacing
+    int                   detailStride = 0;  // points per edge
+    std::vector<float>    detailHeights;     // m, row by row (z, then x)
+    std::vector<uint32_t> detailInfo;        // bits 0-7: occlusion under trees (255 = free), 8-15: shore mud, 16-23/24-31: grass mask open/light (grassMask)
+    std::vector<uint32_t> detailNormals;     // packed normal per point
+    // Coarse grid over the whole world: Heightmap::kCells points, spacing Heightmap::kSpacing
     int                   coarseCells = 0;
     std::vector<float>    coarseHeights;     // m
-    std::vector<uint32_t> coarseNormals;     // gepackte Normale je Punkt
-    // Mulde/Grat je Punkt (0..255, 128 = eben, mehr = Mulde), vier Punkte je uint (Byte i = Punkt 4k+i)
+    std::vector<uint32_t> coarseNormals;     // packed normal per point
+    // Hollow/ridge per point (0..255, 128 = flat, more = hollow), four points per uint (byte i = point 4k+i)
     std::vector<uint32_t> coarseCavity;
-    // Stammfüße für die Abdunklung am Boden (terrain.frag): Raster aus kTrunkCell-m-Zellen über das feine Gebiet, je
-    // Zelle zwei Plätze (uint): Bits 0-7 / 8-15 Lage in der Zelle x / z (0..255 = 0..kTrunkCell m), 16-23 Stammradius
-    // (je 5 mm, 0 = leer). Zeile für Zeile (z, dann x)
+    // Trunk feet for the darkening on the ground (terrain.frag): grid of kTrunkCell m cells over the fine area, two
+    // slots per cell (uint): bits 0-7 / 8-15 position in the cell x / z (0..255 = 0..kTrunkCell m), 16-23 trunk radius
+    // (5 mm each, 0 = empty). Row by row (z, then x)
     static constexpr float kTrunkCell = 4.0f;
     int                   trunkSide = 0;
     std::vector<uint32_t> trunkCells;

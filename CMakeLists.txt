@@ -12,13 +12,13 @@ endif()
 # Windows: Vulkan SDK + MSVC (build.bat). Linux: build.sh, Pakete siehe dort.
 find_package(Vulkan REQUIRED)
 if(NOT Vulkan_GLSLC_EXECUTABLE)
-  message(FATAL_ERROR "glslc nicht gefunden - ist das Vulkan SDK (Windows) bzw. shaderc (Linux) installiert?")
+  message(FATAL_ERROR "glslc not found - is the Vulkan SDK (Windows) or shaderc (Linux) installed?")
 endif()
 
 if(ANDROID)
-  # Android (android/, build-android.bat): Fenster, Ton und Touch über SDL3, Schrift über FreeType – dieselben
-  # Bibliotheken wie unter Linux, hier aus dem Quelltext gebaut (feste Versionen, beim ersten Konfigurieren geladen).
-  # Kein fontconfig: die Systemschriften liegen fest in /system/fonts (Font.cpp)
+  # Android (android/, build-android.bat): window, sound and touch via SDL3, font via FreeType – the same
+  # libraries as under Linux, built here from source (fixed versions, downloaded when configuring the first time).
+  # No fontconfig: the system fonts lie fixed in /system/fonts (Font.cpp)
   include(FetchContent)
   set(SDL_SHARED ON CACHE BOOL "" FORCE)
   set(SDL_STATIC OFF CACHE BOOL "" FORCE)
@@ -36,13 +36,13 @@ if(ANDROID)
     GIT_SHALLOW    TRUE)
   FetchContent_MakeAvailable(SDL3 freetype)
 elseif(NOT WIN32)
-  # Fenster und Eingabe über SDL3 (X11/Wayland), Schrift über FreeType + fontconfig
+  # Window and input via SDL3 (X11/Wayland), font via FreeType + fontconfig
   find_package(SDL3 REQUIRED CONFIG)
   find_package(Freetype REQUIRED)
   find_package(Fontconfig REQUIRED)
 endif()
 
-# --- Shader -> SPIR-V als Zahlenliste (<name>.inc), wird direkt in die exe einkompiliert ---
+# --- Shaders -> SPIR-V as a list of numbers (<name>.inc), compiled directly into the exe ---
 set(SHADERS
   sky.vert     sky.frag
   terrainbake.vert  terrainbake.frag
@@ -60,13 +60,13 @@ set(SHADERS
   post.vert  post.frag  bloomdown.frag  bloomup.frag  ssao.frag  ssaoblur.frag  ssaoapply.frag  terrainshadow.frag
   grasscontact.vert  grasscontact.frag
 )
-# Diese gibt es zusätzlich mit Raytracing-Schatten (-DRAY_SHADOWS, <name>.rt.inc) und mit Shadow Maps
+# These also exist with ray-traced shadows (-DRAY_SHADOWS, <name>.rt.inc) and with shadow maps
 # (-DMAP_SHADOWS, <name>.sm.inc)
 set(RAY_SHADOW_SHADERS terrain.frag water.frag waterfall.frag character.frag toon.frag model.frag bark.frag leaves.frag grass.vert
   grass.frag tree.vert particle.vert lightshafts.frag)
-# Vertex-Shader für die Shadow Maps (ohne Wind, -DSHADOW_CASTER, *.vert.caster.inc)
+# Vertex shaders for the shadow maps (without wind, -DSHADOW_CASTER, *.vert.caster.inc)
 set(CASTER_SHADERS tree.vert props.vert)
-# per #include eingebundene Dateien (Änderung -> alle Shader neu bauen)
+# Files pulled in via #include (change -> rebuild all shaders)
 set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/common.glsl
   ${CMAKE_SOURCE_DIR}/shaders/tree.glsl
@@ -125,9 +125,9 @@ foreach(shader ${CASTER_SHADERS})
 endforeach()
 
 # --- Physik: Jolt Physics (MIT-Lizenz, github.com/jrouwe/JoltPhysics) ---
-# Wird beim ersten Konfigurieren heruntergeladen (feste Version). Offline: -DFETCHCONTENT_SOURCE_DIR_JOLTPHYSICS=<Ordner>
-# mit einem entpackten Stand derselben Version. Plattformübergreifend deterministisch: Server unter Linux und Windows
-# rechnen gleich (der Server ist ohnehin die Autorität, src/world/LogPhysics.h).
+# Downloaded when configuring the first time (fixed version). Offline: -DFETCHCONTENT_SOURCE_DIR_JOLTPHYSICS=<folder>
+# with an unpacked copy of the same version. Deterministic across platforms: servers under Linux and Windows
+# compute the same (the server is the authority anyway, src/world/LogPhysics.h).
 include(FetchContent)
 set(DOUBLE_PRECISION OFF CACHE BOOL "" FORCE)
 set(CROSS_PLATFORM_DETERMINISTIC ON CACHE BOOL "" FORCE)
@@ -146,16 +146,16 @@ FetchContent_Declare(JoltPhysics
   SOURCE_SUBDIR  Build)
 FetchContent_MakeAvailable(JoltPhysics)
 
-# --- Gemeinsamer Code von Spiel und Server (Welt, Bewegung, Netzwerk; ohne Vulkan) ---
+# --- Code shared by game and server (world, movement, network; without Vulkan) ---
 set(COMMON_SOURCES
-  src/scene/Scene.cpp # Szenen/Maps des Editors (Editor, Spiel, Server)
+  src/scene/Scene.cpp # scenes/maps of the editor (editor, game, server)
   src/scene/Scene.h
   src/world/HeightGrid.h
   src/world/GroundSurface.cpp
   src/world/GroundSurface.h
   src/world/LogPhysics.cpp
   src/world/LogPhysics.h
-  src/models/TreeModels.cpp # Baummodelle; der Server braucht daraus die Stämme (Kollision)
+  src/models/TreeModels.cpp # tree models; the server needs the trunks from them (collision)
   src/models/TreeModels.h
   src/core/CommandLine.cpp
   src/core/CommandLine.h
@@ -217,7 +217,7 @@ set(COMMON_SOURCES
   src/net/Socket.cpp
   src/net/Socket.h
 
-  # Visuelle Logik und Projekte (Vorlagen, Spielmodus als Graph): Editor, Spiel und Server
+  # Visual logic and projects (templates, game mode as a graph): editor, game and server
   src/logic/LogicNodes.cpp
   src/logic/LogicNodes.h
   src/logic/LogicGraph.cpp
@@ -228,19 +228,19 @@ set(COMMON_SOURCES
   src/logic/Project.h
 )
 
-# --- Beispielprojekt (assets/projekte/verteidigung) als Zahlenliste ins Programm (logic/Project.cpp) ---
+# --- Example projects (assets/projects) as lists of numbers into the program (logic/Project.cpp, scene/Scene.cpp) ---
 set(EMBED_OUT ${CMAKE_BINARY_DIR}/embedded)
 file(MAKE_DIRECTORY ${EMBED_OUT})
 set(EMBED_INCS)
-# Quelle unter assets | Name der eingebetteten Datei: Beispiel "Verteidigung", Beispiel "Sprunglauf" mit seiner Karte
+# Source under assets | name of the embedded file: example "Verteidigung", example "Sprunglauf" with its map
 set(EMBED_FILES
-  "projekte/verteidigung/projekt.txt|projekt.txt"
-  "projekte/verteidigung/vorlagen.txt|vorlagen.txt"
-  "projekte/verteidigung/modus.txt|modus.txt"
-  "projekte/sprunglauf/projekt.txt|sprunglauf-projekt.txt"
-  "projekte/sprunglauf/vorlagen.txt|sprunglauf-vorlagen.txt"
-  "projekte/sprunglauf/modus.txt|sprunglauf-modus.txt"
-  "szenen/sprunglauf/szene.txt|sprunglauf-szene.txt")
+  "projects/verteidigung/project.txt|project.txt"
+  "projects/verteidigung/templates.txt|templates.txt"
+  "projects/verteidigung/mode.txt|mode.txt"
+  "projects/sprunglauf/project.txt|sprunglauf-project.txt"
+  "projects/sprunglauf/templates.txt|sprunglauf-templates.txt"
+  "projects/sprunglauf/mode.txt|sprunglauf-mode.txt"
+  "scenes/sprunglauf/scene.txt|sprunglauf-scene.txt")
 foreach(entry ${EMBED_FILES})
   string(REPLACE "|" ";" parts "${entry}")
   list(GET parts 0 relative)
@@ -251,7 +251,7 @@ foreach(entry ${EMBED_FILES})
     OUTPUT ${out}
     COMMAND ${CMAKE_COMMAND} -DIN=${src} -DOUT=${out} -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
     DEPENDS ${src} ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
-    COMMENT "Projekt einbetten: ${file}")
+    COMMENT "Embedding project file: ${file}")
   list(APPEND EMBED_INCS ${out})
 endforeach()
 
@@ -277,7 +277,7 @@ elseif(ANDROID)
   target_link_libraries(b3d_common PUBLIC log) # core/Log schreibt ins Systemprotokoll (logcat)
 endif()
 
-# --- Server-Logik: im dedizierten Server und im Spiel ("Spiel hosten") ---
+# --- Server logic: in the dedicated server and in the game ("Spiel hosten") ---
 set(SERVER_SOURCES
   src/server/HostedServer.cpp
   src/server/HostedServer.h
@@ -285,7 +285,7 @@ set(SERVER_SOURCES
   src/server/ServerDefense.cpp
   src/server/ServerLogic.cpp
   src/server/ServerChat.cpp
-  src/server/KiRunner.cpp
+  src/server/AiRunner.cpp
   src/server/Server.h
   src/server/WorldStore.cpp
   src/server/WorldStore.h
@@ -295,18 +295,18 @@ add_library(b3d_server STATIC ${SERVER_SOURCES})
 apply_project_options(b3d_server)
 target_link_libraries(b3d_server PUBLIC b3d_common Threads::Threads)
 
-# --- Dedizierter Server (Konsolenprogramm, keine GPU nötig) ---
-if(NOT ANDROID) # auf dem Handy nur das Spiel (es kann trotzdem selbst hosten)
+# --- Dedicated server (console program, no GPU needed) ---
+if(NOT ANDROID) # on the phone only the game (it can still host itself)
 add_executable(best3dgame_server src/server/main.cpp)
 apply_project_options(best3dgame_server)
 target_link_libraries(best3dgame_server PRIVATE b3d_server)
-# MCP-Server für die KI im Chat (tools/mcp) neben die Programme: KiRunner startet ihn von dort (mcp/server.mjs)
+# MCP server for the AI in the chat (tools/mcp) next to the programs: AiRunner starts it from there (mcp/server.mjs)
 add_custom_command(TARGET best3dgame_server POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/tools/mcp/server.mjs
           $<TARGET_FILE_DIR:best3dgame_server>/mcp/server.mjs)
 endif()
 
-# --- Spiel ---
+# --- Game ---
 set(SOURCES
   src/main.cpp
 
@@ -464,17 +464,17 @@ else()
   list(APPEND SOURCES src/platform/WindowSdl.cpp src/platform/AudioDeviceSdl.cpp)
 endif()
 
-# Alles außer main als Bibliothek: das Spiel und der Editor (best3dgame_editor) nutzen denselben Renderer
+# Everything except main as a library: the game and the editor (best3dgame_editor) use the same renderer
 list(REMOVE_ITEM SOURCES src/main.cpp)
 add_library(b3d_client STATIC ${SOURCES} ${SHADER_INCS})
 apply_project_options(b3d_client)
 target_include_directories(b3d_client PUBLIC ${SHADER_OUT})
-# stb_image (Bilddateien lesen, gemeinfrei, eine Header-Datei): als SYSTEM, damit seine Warnungen nicht stören
+# stb_image (reads image files, public domain, one header file): as SYSTEM so that its warnings do not disturb
 target_include_directories(b3d_client SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party)
 target_link_libraries(b3d_client PUBLIC b3d_server Vulkan::Vulkan)
 if(WIN32)
   target_compile_definitions(b3d_client PUBLIC VK_USE_PLATFORM_WIN32_KHR)
-  target_link_libraries(b3d_client PUBLIC ole32) # COM für WASAPI (Ton)
+  target_link_libraries(b3d_client PUBLIC ole32) # COM for WASAPI (sound)
 elseif(ANDROID)
   target_link_libraries(b3d_client PUBLIC SDL3::SDL3 freetype android log)
 else()
@@ -482,14 +482,14 @@ else()
 endif()
 
 if(ANDROID)
-  # Auf Android ist das Spiel eine Bibliothek libmain.so: SDLActivity (Java) lädt sie und ruft SDL_main auf.
-  # Die APK baut das Ziel "apk" (android/BuildApk.cmake: javac, d8, aapt2, apksigner – ohne Gradle)
+  # On Android the game is a library libmain.so: SDLActivity (Java) loads it and calls SDL_main.
+  # The target "apk" builds the APK (android/BuildApk.cmake: javac, d8, aapt2, apksigner – without Gradle)
   add_library(best3dgame SHARED src/main.cpp src/platform/AndroidApp.cpp src/platform/AndroidApp.h)
   set_target_properties(best3dgame PROPERTIES OUTPUT_NAME main)
   apply_project_options(best3dgame)
   target_link_libraries(best3dgame PRIVATE b3d_client)
   include(android/AndroidApk.cmake)
-  return() # Editor und Dateien neben dem Programm gibt es auf dem Handy nicht
+  return() # the editor and files next to the program do not exist on the phone
 endif()
 
 add_executable(best3dgame src/main.cpp)
@@ -502,7 +502,7 @@ add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp
 apply_project_options(best3dgame_editor)
 target_link_libraries(best3dgame_editor PRIVATE b3d_client)
 
-# Bodentexturen (assets/terrain, ambientCG) und Modelle aus Blender (glTF, models/ImportedModels.h) neben die Programme
+# Ground textures (assets/terrain, ambientCG) and models from Blender (glTF, models/ImportedModels.h) next to the programs
 foreach(target best3dgame best3dgame_editor)
   add_custom_command(TARGET ${target} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/terrain
@@ -512,7 +512,7 @@ foreach(target best3dgame best3dgame_editor)
 endforeach()
 
 if(MSVC)
-  # Debug: Konsolenfenster (für Validation-Ausgaben). Release: reines Fenster.
+  # Debug: console window (for validation output). Release: plain window.
   foreach(target best3dgame best3dgame_editor)
     target_link_options(${target} PRIVATE
       "$<$<CONFIG:Release>:/SUBSYSTEM:WINDOWS>"

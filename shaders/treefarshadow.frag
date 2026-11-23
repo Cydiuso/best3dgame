@@ -2,41 +2,41 @@
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
 
-// Schatten eines fernen Baums als einfache Form (treefarshadow.vert): der Strahl durch diesen Punkt des Vierecks in
-// Sonnenrichtung trifft den Baum oder nicht. Die Formen passen zum Umriss der fernen Bäume (treefar.frag):
-// Nadelbaum = Kegel ab 12 % Höhe, Laubbaum = Ellipsoid um 62 % Höhe; dazu der Stamm. Exakt gerechnet statt als
-// flaches Bild: so stimmt der Schatten bei jedem Sonnenstand (mittags rund unter dem Baum, abends lang).
-// Schreibt nur Tiefe (die des Vierecks in der Mitte des Baums: Laub auf der Sonnenseite bleibt hell).
+// Shadow of a distant tree as a simple shape (treefarshadow.vert): the ray through this point of the quad in the sun
+// direction hits the tree or not. The shapes match the outline of the distant trees (treefar.frag): conifer = cone from
+// 12 % height, broadleaf tree = ellipsoid around 62 % height; plus the trunk. Computed exactly instead of as a flat
+// image: so the shadow is right at every sun position (round under the tree at noon, long in the evening).
+// Writes only depth (that of the quad in the middle of the tree: leaves on the sun side stay bright).
 layout(location = 0) in vec3 vLocal;
 layout(location = 1) flat in vec3 vShape;
 
-// Trifft die Gerade o + t·d (beide Richtungen) den Kegel mit Spitze bei y = height und Grundfläche bei y = baseY
-// (Radius baseRadius)? Jede Gerade durch den Kegel schneidet seinen Mantel – die Grundfläche muss nicht geprüft werden.
+// Does the line o + t·d (both directions) hit the cone with the tip at y = height and the base at y = baseY (radius
+// baseRadius)? Every line through the cone intersects its surface – the base need not be checked.
 bool hitCone(vec3 o, vec3 d, float height, float baseY, float baseRadius) {
-    vec3 v = o - vec3(0.0, height, 0.0); // relativ zur Spitze
+    vec3 v = o - vec3(0.0, height, 0.0); // relative to the tip
     float depth = height - baseY;
-    float k = (baseRadius * baseRadius) / (depth * depth); // tan² des halben Öffnungswinkels
+    float k = (baseRadius * baseRadius) / (depth * depth); // tan² of the half opening angle
     float a = d.x * d.x + d.z * d.z - k * d.y * d.y;
     float b = 2.0 * (v.x * d.x + v.z * d.z - k * v.y * d.y);
     float c = v.x * v.x + v.z * v.z - k * v.y * v.y;
     float disc = b * b - 4.0 * a * c;
     if (disc < 0.0 || abs(a) < 1e-6) return false;
     float root = sqrt(disc);
-    // Schnittpunkt nur zwischen Grundfläche und Spitze (sonst der gespiegelte Kegel darüber)
+    // Intersection only between base and tip (otherwise the mirrored cone above)
     float y1 = v.y + d.y * (-b - root) / (2.0 * a);
     float y2 = v.y + d.y * (-b + root) / (2.0 * a);
     return (y1 >= -depth && y1 <= 0.0) || (y2 >= -depth && y2 <= 0.0);
 }
 
-// Trifft die Gerade das Ellipsoid (Mitte center, Halbachsen radii)?
+// Does the line hit the ellipsoid (center center, half axes radii)?
 bool hitEllipsoid(vec3 o, vec3 d, vec3 center, vec3 radii) {
     vec3 q = (o - center) / radii, e = d / radii;
     vec3 closest = q - e * (dot(q, e) / dot(e, e));
     return dot(closest, closest) < 1.0;
 }
 
-// Trifft die Gerade den senkrechten Stamm (Radius radius, vom Boden bis top)? Genügend genau: Höhe an der Stelle,
-// wo die Gerade der Stammachse am nächsten kommt.
+// Does the line hit the vertical trunk (radius radius, from the ground to top)? Accurate enough: height at the spot
+// where the line comes closest to the trunk axis.
 bool hitTrunk(vec3 o, vec3 d, float radius, float top) {
     float flat2 = dot(d.xz, d.xz);
     float t = flat2 > 1e-6 ? -dot(o.xz, d.xz) / flat2 : 0.0;
@@ -44,11 +44,11 @@ bool hitTrunk(vec3 o, vec3 d, float radius, float top) {
     return dot(p.xz, p.xz) < radius * radius && p.y >= 0.0 && p.y <= top;
 }
 
-// Die Formen sind kleiner als der Umriss der Krone: deren Rand ist lückig, dort fällt viel Licht durch (abgeglichen
-// mit den Raytracing-Schatten der echten Bäume: gleich viel verschattete Fläche)
-const float kConeScale = 0.6;     // Grundradius des Kegels / halbe Breite des Baums
-const float kCrownScaleXZ = 0.55; // waagrechter Radius des Ellipsoids / halbe Breite
-const float kCrownScaleY = 0.25;  // senkrechter Radius / Höhe
+// The shapes are smaller than the outline of the crown: its edge is patchy, a lot of light falls through there
+// (calibrated against the ray-traced shadows of the real trees: the same shaded area)
+const float kConeScale = 0.6;     // base radius of the cone / half width of the tree
+const float kCrownScaleXZ = 0.55; // horizontal radius of the ellipsoid / half width
+const float kCrownScaleY = 0.25;  // vertical radius / height
 
 void main() {
     vec3 d = scene.sunDir.xyz;

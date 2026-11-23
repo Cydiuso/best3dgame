@@ -48,121 +48,121 @@
 #include "server/HostedServer.h"
 
 struct GameOptions {
-    int         maxFrames = 0;    // > 0: nach so vielen Frames beenden (Testmodus)
-    std::string screenshotPath;   // Bild des letzten Frames speichern (nur mit maxFrames)
-    bool        hasSpawn = false; // --pos angegeben
+    int         maxFrames = 0;    // > 0: exit after this many frames (test mode)
+    std::string screenshotPath;   // save the image of the last frame (only with maxFrames)
+    bool        hasSpawn = false; // --pos given
     float       spawnX = 0, spawnZ = 0;
-    float       yawDegrees = 0, pitchDegrees = 0; // Blickrichtung beim Start
-    std::string connectAddress;   // --connect: direkt mit diesem Server verbinden
-    bool        host = false;     // --host: direkt ein Spiel hosten
-    std::string hostWorld;        // --world: diese Welt hosten (Name oder Pfad), leer = "gehostet"
-    std::string worldCode;        // --welt: Welt aus Seed + Einstellungen (worldCode), lokal ohne Spielstand
-    std::string sceneName;        // --szene: Szene aus dem Editor spielen (userDataDir()/szenen/NAME), lokal
-    std::optional<uint32_t> seed; // --seed: Seed, falls die Welt neu angelegt wird
-    bool        hostMenu = false; // --host-menu: im Testmodus die Weltauswahl zeigen
+    float       yawDegrees = 0, pitchDegrees = 0; // view direction at the start
+    std::string connectAddress;   // --connect: connect directly to this server
+    bool        host = false;     // --host: host a game directly
+    std::string hostWorld;        // --world: host this world (name or path), empty = "hosted"
+    std::string worldCode;        // --world-code: world from seed + settings (worldCode), locally without save state
+    std::string sceneName;        // --scene: play a scene from the editor (userDataDir()/scenes/NAME), locally
+    std::optional<uint32_t> seed; // --seed: seed in case the world is created anew
+    bool        hostMenu = false; // --host-menu: show the world selection in test mode
     std::string playerName;       // --name
-    std::string playerKey;        // --key: Spielerschlüssel statt des gespeicherten (Tests mit mehreren Clients)
-    bool        showMenu = false; // --menu: im Testmodus im Hauptmenü bleiben
-    std::string uiScript;         // --ui: Menü per Skript bedienen (Testläufe, siehe runUiScript)
-    std::string menuPage;         // --page: diese Hauptmenü-Seite öffnen (mehrspieler, charakter, optionen) bzw.
-                                  // lokal spielen mit offenem Pausemenü (pause, pause-optionen)
-    bool        bot = false;      // --bot: Figur läuft selbstständig und tauscht Ausrüstung (Netzwerktests)
-    bool        character = false; // --character: mit offener Charakteransicht starten
-    std::vector<int> equip;        // --equip: diese Gegenstände (IDs) lokal gleich anlegen
-    int         msaa = 0;          // --aa 1|2|4: Kantenglättung statt der gespeicherten (0 = gespeicherte)
-    int         shadows = -1;      // --shadows 0|1|2|3: aus/Raytracing/Shadow Maps/Shadow Maps niedrig statt gespeichert
-    int         reflections = -1;  // --reflections 0|1|2: Wasserspiegelung aus/einfach/hoch statt der gespeicherten
-    int         cloudQuality = -1; // --cloud-quality 0|1|2: Wolken niedrig/mittel/hoch statt der gespeicherten
-    int         shafts = -1;       // --shafts 0|1|2: Lichtstrahlen aus/einfach/hoch statt der gespeicherten
-    bool        fullscreen = false; // --fullscreen: Testlauf im randlosen Vollbild (Leistung in Bildschirmauflösung)
-    std::string drawSkip;          // --skip sky,trees,...: Objektarten nicht zeichnen (GPU-Anteil messen, Renderer)
-    int         mobilePath = -1;   // --mobile 0|1: schlanker Handy-Ablauf aus/an statt nach GPU (Test am PC)
-    int         compactHdr = -1;   // --hdr32 0|1: Szene in 64/32 Bit je Pixel statt nach GPU (Handy-GPU: 32)
-    int         coarse = -1;       // --vrs 0|1: Schattierung je 2x2 Pixel aus/an statt nach GPU (Handy-GPU: an)
-    int         prepass = -1;      // --prepass 0|1: Tiefen-Vorabdurchgang fürs Laub aus/an (Messen; sonst an)
-    int         shading = -1;      // --shading 0|1: Shaderdetail einfach/voll statt des gespeicherten
-    int         renderScale = -1;  // --render-scale PROZENT: Renderauflösung 40..100, 0 = automatisch (-1 = gespeicherte)
-    int         bloom = -1;        // --bloom 0|1: Bloom aus/an statt der gespeicherten Einstellung
-    int         ssao = -1;         // --ssao 0|1: Umgebungsverdeckung aus/an statt der gespeicherten
-    int         grading = -1;      // --grading 0|1: Farbabstimmung aus/an statt der gespeicherten
-    int         postView = 0;      // --post-view 0|1|2: Bild normal / nur Umgebungsverdeckung / nur Bloom
-    std::string gradingExport;     // --grading-export ORDNER: Farbtabellen je Stimmung als Streifen speichern
-    bool        vsync = true;      // --novsync: Bildrate nicht begrenzen (Leistung messen)
-    bool        realTime = false;  // --echtzeit: auch mit --screenshot echte Zeit je Frame statt fester 1/60 s (online
-                                   // rechnet der Server in Echtzeit: Bewegung dort nur so prüfen)
-    bool        autoChop = false;  // --chop: ständig mit der Axt zuschlagen (Tests)
-    bool        autoAttack = false; // --attack: Gegner in Reichweite ständig angreifen (Tests)
-    int         testLights = 0;     // --lights N: N Testfackeln auf Pfählen rund um die Figur (Leistung messen)
-    int         npcs = -1;          // --stop-npcs (1) / --run-npcs (0): Debug-Schalter "NPC anhalten" zu Beginn so
-                                    // setzen; -1 = wie er ist (Standard: angehalten)
-    bool        collision = false;  // --collision: Kollisionsformen zeigen (Debug-Leiste "Kollision zeigen")
-    bool        ambience = true;    // --no-ambience: Atmosphäre aus (Debug-Leiste "Ambiente")
-    int         waterView = 0;      // --water-view 0..3: Wasser normal / Fresnel / Normalen / nur Spiegelung
-    bool        grass = true;       // --no-grass: kein Gras (Bodentexturen prüfen)
-    bool        walk = false;       // --walk: stur geradeaus laufen (Kollisionstests)
-    bool        fly = false;        // --fly: schwebend beginnen (F4)
-    bool        defense = false;    // --verteidigung: neue Welten im Spielmodus Verteidigung
-    std::string project;            // --projekt NAME: neue Welten mit diesem Projekt (logic/Project.h) statt des Beispiels
-    bool        ready = false;      // --ready: in der Verteidigung gleich "bereit" stimmen
-    bool        rest = false;       // --rest: ins eigene Bett legen, sobald es in Reichweite ist (Tests)
-    std::vector<int> debugDefense;  // --debug-defense N[,N...]: diese Debug-Befehle der Reihe nach an den Server
-    bool        gather = false;     // --gather: alle Sammelstellen in Reichweite aufheben (Tests)
-    std::string chat;               // --chat TEXT: diese Chatzeile nach dem Verbinden schicken (Tests, z. B. "/ki ...")
-    int         craft = -1;         // --craft N: Rezept N herstellen, sobald es geht (Tests)
-    int         build = -1;         // --build N: einmal Bauteil N vor die Figur setzen (Tests)
-    std::optional<Race> race;      // --race: Rasse für neue Charaktere statt der gespeicherten
-    int         figure = -1;       // --figur: Seitenansicht, gleich mit dieser Figur los (0..4, rules/SideScroller.h)
-    std::optional<Faction> faction; // --faction: Fraktion statt der gespeicherten
-    bool        sound = false;      // --sound: auch im Testmodus Ton ausgeben (sonst stumm)
-    std::string audioOut;           // --audio-out: Ton nicht ausgeben, sondern als WAV-Datei aufnehmen (Tests)
-    bool        testWorld = false;  // --testwelt: lokal Bäume an festen Stellen (placeTestTrees) statt Zufallswald
-    std::optional<Camera> freeCamera; // --cam: im Spiel von hier aus zeichnen statt aus Sicht der Figur (Tests)
-    float       cameraTurn = 0;    // --cam-turn: die freie Kamera dreht sich so schnell (Bogenmaß pro s)
-    float       timeHours = -1;    // --time: lokal mit dieser Uhrzeit beginnen (Stunden, z. B. 22.5)
-    float       moonPhase = -1;    // --moon: Mondphase 0..1 (0 Neumond, 0.5 Vollmond)
-    float       clouds = -2;       // --clouds: Bewölkung 0..1 fest, -1 = Wetter wechselt; -2 = nicht angegeben
-    float       cirrus = -2;       // --cirrus: Schleierwolken 0..1 fest, -1 = wechseln von selbst; -2 = nicht angegeben
-    float       wind = -2;         // --wind: Windstärke 0..1 fest, -1 = wechselt mit dem Wetter; -2 = nicht angegeben
-    std::optional<std::string> viewer; // --viewer [MODELL]: mit dem Modellbetrachter starten (leer = wie zuletzt)
-    std::string animation;          // --anim: Animation im Modellbetrachter (stehen, gehen, rennen, ...)
-    bool        studio = false;     // --studio: Modellbetrachter vor weißem Hintergrund, ohne Bedienleisten
-    float       zoom = 0;           // --zoom: Abstand im Modellbetrachter (Faktor, < 1 näher); 0 = Standard
+    std::string playerKey;        // --key: player key instead of the saved one (tests with several clients)
+    bool        showMenu = false; // --menu: stay in the main menu in test mode
+    std::string uiScript;         // --ui: operate the menu by script (test runs, see runUiScript)
+    std::string menuPage;         // --page: open this main menu page (mehrspieler, charakter, optionen) or
+                                  // play locally with the pause menu open (pause, pause-optionen)
+    bool        bot = false;      // --bot: the figure walks by itself and swaps equipment (network tests)
+    bool        character = false; // --character: start with the character view open
+    std::vector<int> equip;        // --equip: equip these items (IDs) locally right away
+    int         msaa = 0;          // --aa 1|2|4: antialiasing instead of the saved one (0 = saved)
+    int         shadows = -1;      // --shadows 0|1|2|3: off/ray tracing/shadow maps/shadow maps low instead of saved
+    int         reflections = -1;  // --reflections 0|1|2: water reflection off/simple/high instead of the saved one
+    int         cloudQuality = -1; // --cloud-quality 0|1|2: clouds low/medium/high instead of the saved one
+    int         shafts = -1;       // --shafts 0|1|2: light shafts off/simple/high instead of the saved one
+    bool        fullscreen = false; // --fullscreen: test run in borderless fullscreen (performance at screen resolution)
+    std::string drawSkip;          // --skip sky,trees,...: do not draw these object kinds (measure the GPU share, Renderer)
+    int         mobilePath = -1;   // --mobile 0|1: lean phone path off/on instead of by GPU (test on the PC)
+    int         compactHdr = -1;   // --hdr32 0|1: scene in 64/32 bits per pixel instead of by GPU (phone GPU: 32)
+    int         coarse = -1;       // --vrs 0|1: shading per 2x2 pixels off/on instead of by GPU (phone GPU: on)
+    int         prepass = -1;      // --prepass 0|1: depth prepass for the leaves off/on (measuring; otherwise on)
+    int         shading = -1;      // --shading 0|1: shader detail simple/full instead of the saved one
+    int         renderScale = -1;  // --render-scale PERCENT: render resolution 40..100, 0 = automatic (-1 = saved)
+    int         bloom = -1;        // --bloom 0|1: bloom off/on instead of the saved setting
+    int         ssao = -1;         // --ssao 0|1: ambient occlusion off/on instead of the saved one
+    int         grading = -1;      // --grading 0|1: color grading off/on instead of the saved one
+    int         postView = 0;      // --post-view 0|1|2: image normal / only ambient occlusion / only bloom
+    std::string gradingExport;     // --grading-export FOLDER: save the color tables per mood as strips
+    bool        vsync = true;      // --novsync: do not limit the frame rate (measure performance)
+    bool        realTime = false;  // --realtime: real time per frame even with --screenshot instead of fixed 1/60 s (online
+                                   // the server computes in real time: only check movement there this way)
+    bool        autoChop = false;  // --chop: keep striking with the axe (tests)
+    bool        autoAttack = false; // --attack: keep attacking opponents within reach (tests)
+    int         testLights = 0;     // --lights N: N test torches on poles around the figure (measure performance)
+    int         npcs = -1;          // --stop-npcs (1) / --run-npcs (0): set the debug switch "stop NPCs" like this at the start;
+                                    // -1 = as it is (default: stopped)
+    bool        collision = false;  // --collision: show collision shapes (debug panel "Kollision zeigen")
+    bool        ambience = true;    // --no-ambience: ambience off (debug panel "Ambiente")
+    int         waterView = 0;      // --water-view 0..3: water normal / Fresnel / normals / only reflection
+    bool        grass = true;       // --no-grass: no grass (check ground textures)
+    bool        walk = false;       // --walk: walk stubbornly straight ahead (collision tests)
+    bool        fly = false;        // --fly: start flying (F4)
+    bool        defense = false;    // --defense: new worlds in the defense game mode
+    std::string project;            // --project NAME: new worlds with this project (logic/Project.h) instead of the example
+    bool        ready = false;      // --ready: vote "ready" right away in the defense
+    bool        rest = false;       // --rest: lie down in the own bed as soon as it is within reach (tests)
+    std::vector<int> debugDefense;  // --debug-defense N[,N...]: these debug commands one after the other to the server
+    bool        gather = false;     // --gather: pick up all gathering spots within reach (tests)
+    std::string chat;               // --chat TEXT: send this chat line after connecting (tests, e.g. "/ki ...")
+    int         craft = -1;         // --craft N: craft recipe N as soon as possible (tests)
+    int         build = -1;         // --build N: place building piece N in front of the figure once (tests)
+    std::optional<Race> race;      // --race: race for new characters instead of the saved one
+    int         figure = -1;       // --figure: side view, start right away with this figure (0..4, rules/SideScroller.h)
+    std::optional<Faction> faction; // --faction: faction instead of the saved one
+    bool        sound = false;      // --sound: output sound in test mode too (otherwise silent)
+    std::string audioOut;           // --audio-out: do not output sound but record it as a WAV file (tests)
+    bool        testWorld = false;  // --testworld: locally trees at fixed spots (placeTestTrees) instead of a random forest
+    std::optional<Camera> freeCamera; // --cam: in the game draw from here instead of from the figure's view (tests)
+    float       cameraTurn = 0;    // --cam-turn: the free camera rotates this fast (radians per s)
+    float       timeHours = -1;    // --time: start locally at this time of day (hours, e.g. 22.5)
+    float       moonPhase = -1;    // --moon: moon phase 0..1 (0 new moon, 0.5 full moon)
+    float       clouds = -2;       // --clouds: cloud cover 0..1 fixed, -1 = weather changes; -2 = not given
+    float       cirrus = -2;       // --cirrus: cirrus 0..1 fixed, -1 = change by themselves; -2 = not given
+    float       wind = -2;         // --wind: wind strength 0..1 fixed, -1 = changes with the weather; -2 = not given
+    std::optional<std::string> viewer; // --viewer [MODEL]: start with the model viewer (empty = as last time)
+    std::string animation;          // --anim: animation in the model viewer (idle, walk, run, ...)
+    bool        studio = false;     // --studio: model viewer in front of a white background, without control panels
+    float       zoom = 0;           // --zoom: distance in the model viewer (factor, < 1 closer); 0 = default
 };
 
-// Hauptschleife: Eingabe -> Netzwerk -> Update -> Rendern.
-// Bildschirme: Hauptmenü (lokal spielen / Spiel hosten / mit Server verbinden), Weltauswahl fürs Hosten,
-// Verbindungsaufbau, Spiel (mit Pausemenü und Charakteransicht).
+// Main loop: input -> network -> update -> render.
+// Screens: main menu (play locally / host game / connect to server), world selection for hosting, connecting, game
+// (with pause menu and character view).
 class Game {
 public:
-    // Liefert den Exit-Code des Programms
+    // Returns the exit code of the program
     int run(const GameOptions& options);
 
 private:
     enum class Screen { MainMenu, Worlds, NewWorld, Connecting, Playing, Viewer };
-    // Wofür die Weltauswahl gerade gezeigt wird: Einzelspieler (lokal mit Spielstand) oder Spiel hosten. Beide nutzen
-    // dieselben Welten (hostedWorldsDir in Game.cpp) – eine Einzelspieler-Welt lässt sich also auch hosten.
+    // What the world selection is currently shown for: single player (local with save state) or hosting. Both use the
+    // same worlds (hostedWorldsDir in Game.cpp) – so a single-player world can also be hosted.
     enum class WorldsPurpose { Singleplayer, Host };
     enum class Mode { Local, Online };
-    // Seite rechts neben der Leiste im Hauptmenü
+    // Page to the right of the bar in the main menu
     enum class MenuPage { None, Multiplayer, Character, Options };
-    // Was in der Leiste des Hauptmenüs ausgelöst wurde
+    // What was triggered in the bar of the main menu
     enum class MenuCommand { None, Singleplayer, Multiplayer, Character, Options, Models, Quit };
     struct MenuArea {
-        float x, y, w, h; // Bereich für die Seite (Pixel)
+        float x, y, w, h; // area for the page (pixels)
     };
 
-    // Lokales Spiel: das Spiel selbst ist die Autorität für Kampf und NPC – wie online der Server. Es erzeugt
-    // dieselben Snapshots, sodass Anzeige, Tod und Wiederbelebung denselben Weg nehmen wie online.
+    // Local game: the game itself is the authority for combat and NPC – like the server online. It generates the same
+    // snapshots, so display, death and revival take the same path as online.
     struct LocalFighter {
-        PlayerState state; // nur NPC (die eigene Figur simuliert player_)
+        PlayerState state; // NPC only (player_ simulates the own figure)
         Faction     faction = Faction::Grove;
         Race        race = Race::Human;
         EquipmentIds equipment{};
         Vitality    life;
-        uint8_t     chops = 0;       // zählt die Hiebe (Animation)
-        float       swingCredit = 2; // Hiebe auf Vorrat, wie auf dem Server
+        uint8_t     chops = 0;       // counts the blows (animation)
+        float       swingCredit = 2; // blows in stock, as on the server
         NpcBrain    brain;
-        Vec3        knock;           // nur NPC: Rückstoß nach einem Treffer (m/s)
+        Vec3        knock;           // NPC only: knockback after a hit (m/s)
     };
     static constexpr uint8_t kLocalSelfId = 0, kLocalNpcId = 1;
 
@@ -172,31 +172,32 @@ private:
         uint32_t    color;
     };
 
-    // Sitzungen
-    // testLayout: Testwelt (nur lokal, --testwelt)
+    // Sessions
+    // testLayout: test world (local only, --testworld)
     void loadWorld(uint32_t seed, const WorldSettings& settings = {}, bool testLayout = false);
-    // Szene aus dem Editor (--szene): Gelände (eigene Karte oder Seed-Tal), Bäume, Objekte darin
-    // match: Einstellungen der Partie, wenn die Szene die Karte einer Welt auf dem Server ist (sonst allein gespielt)
+    // Scene from the editor (--scene): terrain (custom map or seed valley), trees, objects in it
+    // match: settings of the match if the scene is the map of a world on the server (otherwise played alone)
     void loadScene(Scene scene, const WorldSettings& match = {});
-    void uploadBuildingMesh(); // Unbewegtes der Szene und die Bauteile der Verteidigung als ein festes Mesh
-    // Eigene Modelle der Vorlagen aus den Inhalten des Servers laden (.glb) und den Gegnerarten zuordnen
+    void uploadBuildingMesh(); // static things of the scene and the building pieces of the defense as one fixed mesh
+    // Load the custom models of the templates from the server's content (.glb) and assign them to the enemy kinds
     // (MonsterStyle::modelIndex)
     void loadProjectModels(const struct ContentPack& pack);
-    size_t projectModelCount_ = 0; // so viele Projektmodelle sind gerade hochgeladen
-    void finishWorldLoad(Clock& loadClock, const char* label); // gemeinsamer Rest: hochladen, Gras, Effekte
-    // Lokal spielen: mit worldDir in dieser gespeicherten Welt (legt sie mit seedIfNew/settings an, falls neu; lädt
-    // und speichert Wald, Uhr und die eigene Figur), ohne in einer Welt ohne Spielstand (Testläufe)
+    size_t projectModelCount_ = 0; // this many project models are currently uploaded
+    void finishWorldLoad(Clock& loadClock, const char* label); // shared rest: upload, grass, effects
+    // Play locally: with worldDir in this saved world (creates it with seedIfNew/settings if new; loads and saves
+    // forest, clock and the own figure), without it in a world without save state (test runs)
     void startLocal(const std::filesystem::path* worldDir = nullptr, uint32_t seedIfNew = 0,
                     const WorldSettings& settings = {});
-    void saveLocal(); // Spielstand der lokalen Welt schreiben (nichts ohne Spielstand)
+    void saveLocal(); // write the save state of the local world (nothing without save state)
     void applyClockOptions(WorldClock& clock) const; // --time, --moon, --clouds, --cirrus, --wind
     void startOnline(const std::string& address);
-    void openWorlds(WorldsPurpose purpose); // Weltauswahl zeigen (liest die gespeicherten Welten)
-    void openNewWorld();                    // Seite "Neue Welt" mit Standardwerten
-    void playWorld(const WorldInfo& world); // gewählte Welt spielen bzw. hosten (je nach worldsPurpose_)
-    void createWorld();                     // Welt aus den Eingaben von "Neue Welt" anlegen und spielen/hosten
-    // Server im Spiel mit dieser Welt starten (legt sie mit seedIfNew und settings an, falls neu) und selbst beitreten
-    // solo: Einzelspiel im Verteidigungsmodus (der Modus läuft nur auf dem Server; ohne Hinweise aufs Hosten)
+    void openWorlds(WorldsPurpose purpose); // show the world selection (reads the saved worlds)
+    void openNewWorld();                    // page "Neue Welt" with default values
+    void playWorld(const WorldInfo& world); // play or host the chosen world (depending on worldsPurpose_)
+    void createWorld();                     // create a world from the inputs of "Neue Welt" and play/host it
+    // Start a server inside the game with this world (creates it with seedIfNew and settings if new) and join it
+    // yourself
+    // solo: single player in defense mode (the mode only runs on the server; without hints about hosting)
     void startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNew, const WorldSettings& settings = {},
                       bool solo = false);
     void leaveSession(std::string message, bool isError);
@@ -206,78 +207,79 @@ private:
     void openCharacter();
     void closeCharacter();
     void updateBotInventory();
-    // Linksklick (gehalten: immer wieder) schwingt die Waffe: gegen einen Gegner in Reichweite, sonst gegen
-    // einen Baum (nur mit der Holzfälleraxt)
+    // Left click (held: again and again) swings the weapon: against an opponent within reach, otherwise against a tree
+    // (only with the lumberjack axe)
     void updateChopping(float dt);
     void startSwing();
     void onChopImpact();
-    int  findEnemy() const; // Spieler-ID des Gegners vor einem in Reichweite, -1 wenn keiner
-    int  findMonster() const; // Verteidigung: ID des Waldwesens vor einem in Reichweite, -1 wenn keins
-    void updateDefense(float dt); // Verteidigung: Abstimmung (V), Gegner, Effekte
+    int  findEnemy() const; // player ID of the opponent in front of you within reach, -1 if none
+    int  findMonster() const; // defense: ID of the forest creature in front of you within reach, -1 if none
+    void updateDefense(float dt); // defense: voting (V), enemies, effects
     void drawDefenseHud(float s, const Camera& camera);
-    bool nearOwnBed() const; // Verteidigung: eigenes Bett in Reichweite (kBedReach), man könnte sich hineinlegen
+    bool nearOwnBed() const; // defense: own bed within reach (kBedReach), you could lie down in it
     void drawMinimap(float s);
     // Chat (GameChat.cpp)
     struct ChatEntry {
         ChatLine::Kind kind;
         std::string    from, text;
-        float          at; // time_ beim Eintreffen (Ausblenden)
+        float          at; // time_ on arrival (fading out)
     };
     void openChat();
     void closeChat();
     void resetChat();
-    bool updateChat(); // true: Esc ging an den Chat
+    bool updateChat(); // true: Esc went to the chat
     void onChat(const ChatMsg& msg);
     void addChatLocal(ChatLine::Kind kind, std::string from, std::string text);
     void drawChat(float s, float bottom);
     bool                                        chatOpen_ = false;
     std::string                                 chatInput_;
     std::vector<ChatEntry>                      chatLines_;
-    std::vector<std::pair<uint32_t, std::string>> chatPending_; // unbestätigt (Nummer, Text)
+    std::vector<std::pair<uint32_t, std::string>> chatPending_; // unacknowledged (number, text)
     uint32_t                                    chatSeq_ = 0, lastChatId_ = 0;
     float                                       chatSentAt_ = -100;
-    bool                                        kiThinking_ = false;
-    float drawMaterials(float s);                   // Rohstoffbeutel unten rechts; liefert seine linke Kante
-    void drawActionBar(float s, float rightEdge);   // Verteidigung: Aktionen mit Symbol und Taste
-    void drawCrafting(float s); // Verteidigung: Rezepte links neben der Charakteransicht
+    bool                                        aiThinking_ = false;
+    float drawMaterials(float s);                   // resource pouch at the bottom right; returns its left edge
+    void drawActionBar(float s, float rightEdge);   // defense: actions with icon and key
+    void drawCrafting(float s); // defense: recipes left of the character view
     void onBuildings(const BuildingsMsg& msg);
-    void updateBuilding();       // Baumodus: Teil wählen, drehen, bauen, abreißen
-    Piece buildCandidate() const; // Teil an der Stelle, auf die man schaut
-    std::string buildProblem(const Piece& piece) const; // leer = darf gebaut werden (wie der Server prüft)
+    void updateBuilding();       // build mode: choose a piece, rotate, build, tear down
+    Piece buildCandidate() const; // piece at the spot you look at
+    std::string buildProblem(const Piece& piece) const; // empty = may be built (as the server checks)
     void drawBuildHud(float s);
-    // Schnellleiste: Taste 1..6 legt den Gegenstand aus der obersten Taschenreihe an (bzw. tauscht ihn)
+    // Quick bar: key 1..6 equips the item from the top bag row (or swaps it)
     void useHotbar(int index);
-    // Leben, Tod und Wiederbelebung aus dem Snapshot (eigene Figur und Meldungen über besiegte Spieler)
+    // Health, death and revival from the snapshot (own figure and messages about defeated players)
     void onCombatSnapshot(const SnapshotMsg& snapshot);
     uint8_t ownId() const { return mode_ == Mode::Online ? net_.playerId() : kLocalSelfId; }
-    // Lokales Spiel: NPC und Kampf mit festem Takt (kTickRate) simulieren
+    // Local game: simulate NPC and combat at a fixed rate (kTickRate)
     void startLocalNpc();
     void updateLocalWorld(float dt);
     void tickLocalWorld();
     void localHit(LocalFighter& attacker, uint8_t attackerId, LocalFighter& target, uint8_t targetId);
     void updateLocalLife(LocalFighter& fighter, bool self);
-    PlayerState campStart(Faction faction) const; // Startpunkt im Lager, Blick zur Weltmitte
-    void sendLocalPlayerList(); // Spielerliste (ich + NPC) an RemotePlayers, wie sie online der Server schickt
-    // Debug-Schalter: NPC anhalten bzw. weiterlaufen lassen (online für alle, über den Server)
+    PlayerState campStart(Faction faction) const; // start point in the camp, view towards the world center
+    void sendLocalPlayerList(); // player list (me + NPC) to RemotePlayers, as the server sends it online
+    // Debug switch: stop or resume NPCs (online for everyone, via the server)
     void toggleNpcs();
-    void toggleCameraInfo(); // F3: Kamera als --cam-Befehl zeigen, kopieren, ausgeben
-    // Debug: Uhrzeit (s im Durchlauf) bzw. Mondphase setzen – lokal sofort, online beim Server (gilt für alle)
+    void toggleCameraInfo(); // F3: show the camera as a --cam command, copy it, print it
+    // Debug: set the time of day (s in the cycle) or the moon phase – locally right away, online at the server (applies
+    // to everyone)
     void setClockTime(float time);
     void setMoonPhase(float phase);
-    void setClouds(float clouds); // 0..1 fest, < 0 = Wetter wechselt (online: beim Server)
-    void setCirrus(float cirrus); // Schleierwolken 0..1 fest, < 0 = wechseln von selbst (online: beim Server)
-    void setWind(float wind);     // Windstärke 0..1 fest, < 0 = wechselt mit dem Wetter (online: beim Server)
+    void setClouds(float clouds); // 0..1 fixed, < 0 = weather changes (online: at the server)
+    void setCirrus(float cirrus); // cirrus 0..1 fixed, < 0 = change by themselves (online: at the server)
+    void setWind(float wind);     // wind strength 0..1 fixed, < 0 = changes with the weather (online: at the server)
     void toggleClockStopped();
-    void sendClockDebug(); // gesammelte Änderungen der Schieberegler an den Server (höchstens 10/s)
-    // F3: Kamera als Testbefehl (--cam X Y Z YAW PITCH), damit sich eine Stelle exakt nachstellen lässt
+    void sendClockDebug(); // collected changes of the sliders to the server (at most 10/s)
+    // F3: camera as a test command (--cam X Y Z YAW PITCH), so a spot can be reproduced exactly
     std::string cameraCommand() const;
-    // F4: schweben (Debug, Noclip). Die Figur selbst fliegt (simulatePlayer mit kButtonFly) – online sehen es alle,
-    // und beim Ausschalten steht man dort, wo man hingeschwebt ist (fällt zum Boden).
+    // F4: fly (debug, noclip). The figure itself flies (simulatePlayer with kButtonFly) – online everyone sees it, and
+    // when switching off you stand where you flew to (falls to the ground).
     void   toggleFlying();
     bool   flying() const { return player_.flying(); }
     Camera viewCamera() const { return player_.camera(); }
     bool    ownDead() const { return ownHealth_ <= 0; }
-    // Spielansicht ohne Menü davor (headless lässt sich die Maus nicht fangen: Testläufe ohne --menu zählen dazu)
+    // Game view without a menu in front (headless the mouse cannot be captured: test runs without --menu count as this)
     bool    inGameView() const {
         return !character_.isOpen() &&
                (window_.input().isMouseCaptured() || (options_.maxFrames > 0 && !options_.showMenu));
@@ -285,21 +287,21 @@ private:
     int     ownMaxHealth() const;
     Faction ownFaction() const { return mode_ == Mode::Online ? onlineFaction_ : faction_; }
     std::string playerName(uint8_t id) const;
-    int         humanCount() const; // Spieler ohne NPCs
-    void buildCamps(); // Lagerbanner der Fraktionen (einmal pro Welt)
+    int         humanCount() const; // players without NPCs
+    void buildCamps(); // camp banners of the factions (once per world)
     void onForest(const ForestMsg& msg);
-    void onLogs(const LogsMsg& msg); // Lage der Stämme vom Server (Physik)
+    void onLogs(const LogsMsg& msg); // poses of the trunks from the server (physics)
     void updateBillets();
     void woodNotice(const Tree& tree, int added, int wood);
-    uint8_t  ownColorIndex() const; // Index in kPlayerColors
+    uint8_t  ownColorIndex() const; // index into kPlayerColors
 
-    // Oberfläche (GameUi.cpp)
+    // UI (GameUi.cpp)
     float  uiScale() const;
-    float  hudScale() const; // kleiner als uiScale: HUD beim Spielen
+    float  hudScale() const; // smaller than uiScale: HUD while playing
     Camera menuCamera() const;
-    void   pickMenuSpot();   // zufälliger Ort im Tal für den Menühintergrund
-    void   updateMenuSpot(); // wechselt den Ort von Zeit zu Zeit, mit Abblende
-    // Hauptmenü wie üblich in Spielen: Leiste links (Titel, Hauptpunkte), rechts die gewählte Seite
+    void   pickMenuSpot();   // random place in the valley for the menu background
+    void   updateMenuSpot(); // changes the place from time to time, with a fade
+    // Main menu as usual in games: bar on the left (title, main items), the chosen page on the right
     MenuArea drawMenuFrame(MenuCommand& command);
     void     handleMenuCommand(MenuCommand command);
     void     drawMainMenu();
@@ -307,38 +309,38 @@ private:
     void     drawCharacterPage(const MenuArea& area);
     void     drawOptionsPage(const MenuArea& area);
     void     openViewer();
-    void     drawViewer(); // Bedienleiste des Modellbetrachters (rechts)
-    MenuArea viewerPanel() const;     // rechts: Modell und seine Einstellungen
-    MenuArea viewerViewPanel() const; // unten links: Uhrzeit, Kamera, Gras, Zurück
+    void     drawViewer(); // control panel of the model viewer (right)
+    MenuArea viewerPanel() const;     // right: model and its settings
+    MenuArea viewerViewPanel() const; // bottom left: time of day, camera, grass, back
     void     setViewerGrass(bool on);
-    void     drawWorldsMenu();   // Weltauswahl (Einzelspieler bzw. "Spiel hosten" unter "Mehrspieler")
-    void     drawNewWorldMenu(); // Neue Welt: Name, Seed und Welteinstellungen
+    void     drawWorldsMenu();   // world selection (single player or "Spiel hosten" under "Mehrspieler")
+    void     drawNewWorldMenu(); // new world: name, seed and world settings
     void     drawMenuMessage(const MenuArea& area);
     void   drawConnecting();
     void   drawPauseMenu();
-    void   drawDebugPanel(); // schmale Debug-Leiste am rechten Rand (F2), das Spiel bleibt sichtbar
+    void   drawDebugPanel(); // narrow debug panel at the right edge (F2), the game stays visible
     void   toggleDebugPanel();
     void   drawCharacterScreen();
     void   appendOwnModel(const Camera& firstPerson, float frameTime);
-    void   addTestTorches(); // --lights: Fackeln auf Pfählen in einem Raster um den Startpunkt
+    void   addTestTorches(); // --lights: torches on poles in a grid around the start point
     void   applyEquipOption(); // --equip
     void   drawHud(const Camera& camera);
     void   connectSwing(float stopSeconds, float kick);
     Vec3   axeImpactPoint(float depth) const;
     void   chooseSwingTarget();
     void   drawChopTarget(float s);
-    // Leben, Ausdauer und Schnellleiste unten in der Mitte; liefert die Oberkante (für Meldungen darüber)
+    // Health, stamina and quick bar at the bottom center; returns the top edge (for messages above it)
     float  drawVitalsAndHotbar(float s);
     void   drawDeathScreen(float s);
     void   drawHurtFlash();
     void   drawDamageNumbers(const Camera& camera);
-    // Bildschirmwackeln: verschiebt die Ich-Kamera um ein paar Millimeter bzw. Zehntelgrad (Stärke shake_)
+    // Screen shake: shifts the first-person camera by a few millimeters or tenths of a degree (strength shake_)
     void   applyShake(Camera& camera) const;
     void   drawNameTags(const Camera& camera);
     void   drawPlayerList();
-    void   drawNotices(float bottom); // Meldungen links, die unterste endet über bottom
+    void   drawNotices(float bottom); // messages on the left, the lowest ends above bottom
 
-    // Stufe einer Option für die Punkte unter der Auswahlzeile (Ui::choice): index von count, aufsteigend
+    // Level of an option for the dots below the choice row (Ui::choice): index of count, ascending
 public:
     struct Steps {
         int index = -1, count = 0;
@@ -347,119 +349,119 @@ private:
     enum class Option { Msaa, Shadows, Reflections, Clouds, Shafts, RenderScale, Shading, Display, BackgroundFps, UiScale,
                         Volume };
     Steps optionSteps(Option option) const;
-    std::vector<int>        msaaSteps() const;   // 1, 2, 4 (soweit die GPU es kann)
-    // Stufen der Schatten (ShadowLevel in Game.cpp): aus, Shadow Maps niedrig, Shadow Maps, Raytracing (falls die GPU
-    // es kann); shadowLevel = die gerade gültige
+    std::vector<int>        msaaSteps() const;   // 1, 2, 4 (as far as the GPU can)
+    // Levels of the shadows (ShadowLevel in Game.cpp): off, shadow maps low, shadow maps, ray tracing (if the GPU can
+    // do it); shadowLevel = the one currently in effect
     std::vector<int> shadowSteps() const;
     int              shadowLevel() const;
-    void cycleMsaa(int step = 1); // Kantenglättung: aus -> 2x -> 4x (soweit die GPU es kann)
+    void cycleMsaa(int step = 1); // antialiasing: off -> 2x -> 4x (as far as the GPU can)
     std::string msaaValue() const;
-    void cycleShadows(int step = 1); // Schatten: aus -> Shadow Maps -> Raytracing (falls die GPU es kann)
+    void cycleShadows(int step = 1); // shadows: off -> shadow maps -> ray tracing (if the GPU can do it)
     std::string shadowsValue() const;
-    void cycleReflections(int step = 1); // Wasserspiegelung: aus -> einfach -> hoch
+    void cycleReflections(int step = 1); // water reflection: off -> simple -> high
     std::string reflectionsValue() const;
-    void cycleCloudQuality(int step = 1); // Wolken: niedrig -> mittel -> hoch
+    void cycleCloudQuality(int step = 1); // clouds: low -> medium -> high
     std::string cloudQualityValue() const;
-    void cycleLightShafts(int step = 1); // Lichtstrahlen: aus -> einfach -> hoch
-    void cycleRenderScale(int step = 1); // Renderauflösung in festen Stufen (kRenderScaleSteps)
-    void cycleShading(int step = 1);     // Shaderdetail: einfach -> voll
-    // Erster Start auf einer integrierten GPU (keine Grafik-Einstellungen gespeichert): sparsame Stufen wählen
+    void cycleLightShafts(int step = 1); // light shafts: off -> simple -> high
+    void cycleRenderScale(int step = 1); // render resolution in fixed steps (kRenderScaleSteps)
+    void cycleShading(int step = 1);     // shader detail: simple -> full
+    // First start on an integrated GPU (no graphics settings saved): choose economical levels
     void chooseIntegratedGpuPreset();
-    // Handy-GPU, einmalig (auch wenn schon Stufen gespeichert sind: Marke "mobilepreset" in den Einstellungen): der
-    // schlanke Ablauf – ohne Umgebungsverdeckung und Lichtstrahlen (je ein bildfüllender Durchgang mehr), sonst wie
-    // die sparsamen Stufen integrierter GPUs, aber in voller Auflösung
+    // Phone GPU, once (even if levels are already saved: marker "mobilepreset" in the settings): the lean path –
+    // without ambient occlusion and light shafts (one more screen-filling pass each), otherwise like the economical
+    // levels of integrated GPUs, but at full resolution
     void chooseMobileGpuPreset();
-    // Anzeige: Fenster -> randlos -> Vollbild; VSync; Bildrate-Grenzen (im Vordergrund und ohne Fokus)
+    // Display: window -> borderless -> fullscreen; VSync; frame rate limits (in the foreground and without focus)
     void        cycleDisplayMode(int step = 1);
     std::string displayModeValue() const;
     void        toggleVsync();
-    // Bloom, Umgebungsverdeckung oder Farbabstimmung (setting = bloom_ usw.) umschalten, an den Renderer geben, speichern
+    // Toggle bloom, ambient occlusion or color grading (setting = bloom_ etc.), pass it to the renderer, save
     void        togglePostEffect(bool& setting);
-    void        setMaxFps(int fps); // 0 = unbegrenzt
-    void        cycleUiScale(int step); // Oberflächengröße in 10-%-Schritten
+    void        setMaxFps(int fps); // 0 = unlimited
+    void        cycleUiScale(int step); // UI size in steps of 10 %
     void        cycleBackgroundFps(int step = 1);
-    // Wartet am Ende eines Frames, bis die Bildrate-Grenze erreicht ist (frameStart = Beginn des Frames)
+    // Waits at the end of a frame until the frame rate limit is reached (frameStart = start of the frame)
     void        limitFrameRate(std::chrono::steady_clock::time_point frameStart);
-    // --ui: Menü per Skript bedienen. Schritte mit ";" getrennt, je einer alle paar Frames:
-    //   click BESCHRIFTUNG | next BESCHRIFTUNG | prev BESCHRIFTUNG (Pfeile ">"/"<" einer Auswahlzeile) |
-    //   type TEXT | clear (Textfeld leeren) | key left/right/up/down/enter/esc/tab | wait FRAMES
-    // Beschriftung wie angezeigt (sonst der erste Eintrag, der so beginnt). Am Ende stehen alle Werte im Log.
+    // --ui: operate the menu by script. Steps separated by ";", one every few frames:
+    //   click LABEL | next LABEL | prev LABEL (arrows ">"/"<" of a choice row) |
+    //   type TEXT | clear (empty a text field) | key left/right/up/down/enter/esc/tab | wait FRAMES
+    // Label as displayed (otherwise the first entry starting like that). At the end all values are in the log.
     void        runUiScript(int frame);
     void        logUiWidgets() const;
     std::string lightShaftsValue() const;
-    void chooseRace(Race race); // Rasse für neue Charaktere
+    void chooseRace(Race race); // race for new characters
     void chooseFaction(Faction faction);
     void toggleScreenShake();
-    void cycleVolume(int step = 1); // Lautstärke in Zehnerschritten 0..100 %
+    void cycleVolume(int step = 1); // volume in steps of ten 0..100 %
 
     void loadSettings();
     void saveSettings() const;
 
-    NetSystem              netSystem_; // Winsock, vor allen Sockets
-    HostedServer           host_;      // läuft nur, solange dieser Spieler hostet
-    bool                   hostSolo_ = false; // host_ ist das Einzelspiel einer Verteidigungswelt
-    DefenseView            defense_;   // Verteidigung: Partie und Gegner vom Server
-    // Gegnerarten aus den Vorlagen des Projekts (logic/Project.h; Index = MonsterKind). Vorerst liest der Client das
-    // Projekt selbst von der Platte – beim Hosten und im Einzelspiel dasselbe wie der Server
+    NetSystem              netSystem_; // Winsock, before all sockets
+    HostedServer           host_;      // only runs while this player hosts
+    bool                   hostSolo_ = false; // host_ is the single-player game of a defense world
+    DefenseView            defense_;   // defense: match and enemies from the server
+    // Enemy kinds from the templates of the project (logic/Project.h; index = MonsterKind). For now the client reads
+    // the project itself from disk – when hosting and in single player the same as the server
     std::vector<MonsterDef> monsterDefs_{MonsterDef{}};
     const MonsterDef& monsterDefOf(MonsterKind kind) const {
         return monsterDefs_[std::min((size_t)kind, monsterDefs_.size() - 1)];
     }
-    std::vector<ResourceNode> resources_; // Verteidigung: Sammelstellen (aus der Welt, wie beim Server)
-    ResourceField          resourceField_; // ... und welche gerade genommen sind (vom Server)
-    int                    swingResource_ = -1; // Sammelstelle, gegen die der laufende Hieb geht
-    // Bausystem (Verteidigung): Stand vom Server (BuildingsMsg, ggf. in Teilen), Kollision, Baumodus (G)
+    std::vector<ResourceNode> resources_; // defense: gathering spots (from the world, as at the server)
+    ResourceField          resourceField_; // ... and which are currently taken (from the server)
+    int                    swingResource_ = -1; // gathering spot the current blow goes against
+    // Building system (defense): state from the server (BuildingsMsg, possibly in parts), collision, build mode (G)
     std::vector<Piece>       pieces_;
     std::vector<BoxCollider> pieceBoxes_;
     uint32_t                 piecesRevision_ = 0;
-    std::vector<Piece>       piecesIncoming_;      // Teile einer neuen revision, bis alle da sind
+    std::vector<Piece>       piecesIncoming_;      // parts of a new revision until all are here
     uint32_t                 incomingRevision_ = 0, incomingParts_ = 0;
     bool                     buildMode_ = false;
     int                      buildKind_ = (int)PieceKind::WoodWall;
     int                      buildRotation_ = 0;
-    bool                   ready_ = false; // Verteidigung: selbst "bereit" gestimmt
-    bool                   defenseOptionsSent_ = false; // --ready / --debug-defense schon geschickt
-    float                  nexusConfirmAt_ = -100;      // time_ des ersten N (Nexus versetzen braucht ein zweites)
-    float                  lastAutoGather_ = -100;      // --gather: höchstens alle 0,3 s
-    LocalAddresses         hostAddresses_; // Adressen, mit denen sich Freunde verbinden (beim Hosten)
+    bool                   ready_ = false; // defense: voted "ready" yourself
+    bool                   defenseOptionsSent_ = false; // --ready / --debug-defense already sent
+    float                  nexusConfirmAt_ = -100;      // time_ of the first N (moving the nexus needs a second one)
+    float                  lastAutoGather_ = -100;      // --gather: at most every 0.3 s
+    LocalAddresses         hostAddresses_; // addresses friends connect with (when hosting)
     Window                 window_;
     Renderer               renderer_;
     std::unique_ptr<World> world_;
     uint32_t               worldSeed_ = 0;
     WorldSettings          worldSettings_;
-    WindModel              wind_;      // Wind aus Serverzeit und Seed (Wind.h)
+    WindModel              wind_;      // wind from server time and seed (Wind.h)
     bool                   worldIsTest_ = false;
-    // Spielart des Projekts der Welt (kommt mit den Inhalten vom Server): Seitenansicht = Jump-and-Run mit eigener
-    // Bewegung (rules/SideScroller.h), Kamera von der Seite, eigene Figur im Bild, anderes HUD
+    // Play style of the world's project (comes with the content from the server): side view = jump-and-run with its own
+    // movement (rules/SideScroller.h), camera from the side, own figure in the picture, different HUD
     PlayRules              playRules_;
     bool                   sideView() const { return playRules_.sideView; }
     Camera                 sideCamera(const Camera& firstPerson, float dt);
     void                   drawSideHud(float s);
-    // Figurenwahl der Seitenansicht: beim Betreten (und mit C) stehen die vier Figuren am Start nebeneinander, A/D
-    // bzw. Pfeile oder 1-4 wählen, Leertaste (bzw. W, Pfeil hoch) bestätigt. Solange steht die eigene Figur still
+    // Figure choice of the side view: on entering (and with C) the five figures stand next to each other at the start,
+    // A/D or arrows or 1-5 choose, Space (or W, arrow up) confirms. Meanwhile the own figure stands still
     bool                   choosing_ = false;
-    int                    choice_ = 0;           // Figur (rules/SideScroller.h), die gerade gezeigt wird
-    float                  choiceSince_ = 0;      // time_ beim letzten Wechsel (kleiner Hüpfer der gewählten)
-    bool                   choicePending_ = false; // gewählt, die Aktion wartet noch auf den Serverzustand
+    int                    choice_ = 0;           // figure (rules/SideScroller.h) currently shown
+    float                  choiceSince_ = 0;      // time_ at the last change (small hop of the chosen one)
+    bool                   choicePending_ = false; // chosen, the action is still waiting for the server state
     void                   updateCharacterChoice();
-    Vec3                   choiceSpot(int index) const; // Fußpunkt der Figur index in der Reihe
+    Vec3                   choiceSpot(int index) const; // foot point of figure index in the row
     Camera                 choiceCamera() const;
     void                   appendChoiceModels();
     void                   drawCharacterChoice(float s, const Camera& camera);
-    float                  sideLead_ = 0, sideCamY_ = 0; // Vorausblick (m, weich) und Höhe, der die Kamera folgt
+    float                  sideLead_ = 0, sideCamY_ = 0; // lookahead (m, smooth) and height the camera follows
     bool                   sideCamValid_ = false;
-    std::vector<BoxCollider> sceneBlocks_;  // Blöcke der Szene (Kollision; stehen mit in pieceBoxes_)
-    std::vector<ScenePickup> scenePickups_; // Aufsammelbares der Szene (Nummer = Bit in DefenseState::pickupsTaken)
-    std::optional<Scene>   scene_; // gespielte Szene (--szene) bzw. Karte der Welt vom Server, sonst leer
-    bool                   sceneMatch_ = false; // die Szene ist die Karte einer Partie auf dem Server: Nexus,
-                                                // Sammelstellen und Bauteile kommen von dort
-    MeshData               sceneStatic_;        // Unbewegtes der Szene (bleibt, wenn sich die Bauteile ändern)
+    std::vector<BoxCollider> sceneBlocks_;  // blocks of the scene (collision; are part of pieceBoxes_)
+    std::vector<ScenePickup> scenePickups_; // pickups of the scene (number = bit in DefenseState::pickupsTaken)
+    std::optional<Scene>   scene_; // played scene (--scene) or map of the world from the server, otherwise empty
+    bool                   sceneMatch_ = false; // the scene is the map of a match on the server: nexus,
+                                                // gathering spots and building pieces come from there
+    MeshData               sceneStatic_;        // static things of the scene (stay when the building pieces change)
     Player                 player_;
     PlayerInventory        inventory_;
     CharacterScreen        character_;
-    TouchControls          touch_; // Handy: Stick links, Kamera rechts, Knöpfe (wird zu Tasten und Maus)
+    TouchControls          touch_; // phone: stick left, camera right, buttons (becomes keys and mouse)
     ModelViewer            viewer_;
-    bool                   viewerGrass_ = true; // Gras im Modellbetrachter (aus: Füße und Schuhe frei sichtbar)
+    bool                   viewerGrass_ = true; // grass in the model viewer (off: feet and shoes freely visible)
     RemotePlayers          remotes_;
     NetClient              net_;
     FpsCounter             fps_;
@@ -467,151 +469,151 @@ private:
     Ui                     ui_;
     GameAudio              audio_;
     MeshData               dynamicObjects_;
-    MeshData               toonObjects_; // Figuren im Anime-Stil (toon.frag), nur im Modellbetrachter
-    std::vector<ModelInstance> modelInstances_; // Modelle aus Dateien in diesem Frame (Betten), jedes Frame neu
+    MeshData               toonObjects_; // figures in anime style (toon.frag)
+    std::vector<ModelInstance> modelInstances_; // models from files in this frame (beds), anew every frame
     GameOptions            options_;
 
     Screen              screen_ = Screen::MainMenu;
-    Screen              uiScreen_ = Screen::Playing; // für welchen Bildschirm der UI-Fokus gilt
+    Screen              uiScreen_ = Screen::Playing; // for which screen the UI focus applies
     Mode                mode_ = Mode::Local;
     MenuPage            menuPage_ = MenuPage::None;
-    double              now_ = 0;  // Sekunden seit Start, ungekürzt (Zeitbasis fürs Netzwerk)
-    float               time_ = 0; // Spielzeit (Animationen, Oberfläche)
+    double              now_ = 0;  // seconds since start, unshortened (time base for the network)
+    float               time_ = 0; // game time (animations, UI)
     float               playingSince_ = 0;
-    // Menühintergrund: stillstehende Kamera an zufälligem Ort; außer in Testläufen bei jedem Start andere Orte
+    // Menu background: still camera at a random place; except in test runs different places at every start
     Camera              menuSpot_;
-    float               menuSpotSince_ = 0;          // time_ des letzten Ortswechsels
-    const World*        menuSpotWorld_ = nullptr;    // für welche Welt der Ort gewählt wurde
+    float               menuSpotSince_ = 0;          // time_ of the last change of place
+    const World*        menuSpotWorld_ = nullptr;    // for which world the place was chosen
     Random              menuRandom_{1};
     bool                pauseShown_ = false;
-    bool                pauseOptions_ = false; // im Pausemenü ist die Seite "Optionen" offen
-    bool                debugPanel_ = false;   // Debug-Leiste offen (Maus frei, kein Pausemenü)
-    // Tag und Nacht: clock_ ist die angezeigte Uhr (läuft jedes Frame weiter, online vom Snapshot gestellt),
-    // localClock_ führt im lokalen Spiel die Zeit (wie online der Server)
+    bool                pauseOptions_ = false; // the page "Optionen" is open in the pause menu
+    bool                debugPanel_ = false;   // debug panel open (mouse free, no pause menu)
+    // Day and night: clock_ is the displayed clock (runs on every frame, set by the snapshot online), localClock_ runs
+    // the time in the local game (like the server online)
     WorldClock          clock_;
     WorldClock          localClock_;
-    double              clockHoldUntil_ = 0; // bis dahin Snapshots die Uhr nicht stellen lassen (Schieberegler)
-    float               pendingTime_ = -1, pendingMoon_ = -1; // noch nicht gesendete Debug-Werte
-    float               pendingClouds_ = -2;                  // < -1: nichts zu senden
-    float               pendingCirrus_ = -2;                  // ebenso
-    float               pendingWind_ = -2;                    // ebenso
-    int                 pendingStop_ = -1;                     // ... Zeit anhalten (1) / laufen lassen (0)
+    double              clockHoldUntil_ = 0; // do not let snapshots set the clock until then (sliders)
+    float               pendingTime_ = -1, pendingMoon_ = -1; // debug values not sent yet
+    float               pendingClouds_ = -2;                  // < -1: nothing to send
+    float               pendingCirrus_ = -2;                  // likewise
+    float               pendingWind_ = -2;                    // likewise
+    int                 pendingStop_ = -1;                     // ... stop time (1) / let it run (0)
     double              lastClockSend_ = 0;
-    bool                clockPending_ = false; // --time/--moon online noch an den Server schicken
-    bool                openPauseOptions_ = false; // --page pause-optionen: beim ersten Pausemenü gleich öffnen
+    bool                clockPending_ = false; // --time/--moon still to be sent to the server online
+    bool                openPauseOptions_ = false; // --page pause-optionen: open it right away at the first pause menu
     bool                openDebugPanel_ = false;   // --page debug
-    PlayerAnimation     ownAnimation_; // eigene Figur (nur in der Charakteransicht zu sehen)
-    size_t              shadowIndices_ = SIZE_MAX; // so viele Indizes von dynamicObjects_ werfen Schatten
-    // Bäumefällen
-    Forest              forest_;      // lokal die Autorität, online eine Kopie vom Server
-    LogPhysics          logPhysics_;  // nur lokal: Physik gefällter Stämme (online rechnet der Server)
-    float               logPhysicsTime_ = 0; // s, noch nicht gerechnete Zeit (feste Schritte kTickDt)
+    PlayerAnimation     ownAnimation_; // own figure (only visible in the character view)
+    size_t              shadowIndices_ = SIZE_MAX; // this many indices of dynamicObjects_ cast shadows
+    // Felling trees
+    Forest              forest_;      // the authority locally, a copy from the server online
+    LogPhysics          logPhysics_;  // local only: physics of felled trunks (online the server computes)
+    float               logPhysicsTime_ = 0; // s, time not yet computed (fixed steps kTickDt)
     TreeEffects         treeFx_;
-    GrassField          grassField_;             // Gras um die Kamera (wird nachgeladen)
-    Ambience            ambience_;               // Nebel, Laub, Vögel, Insekten (reine Optik, Ambience.h)
-    std::vector<ParticleInstance> particles_;    // Teilchen dieses Frames
-    bool                          equipApplied_ = false; // --equip schon angewendet (online nach der ersten Tasche)
-    GrassTrail                    grassTrail_;   // Gras weicht Figuren aus (rein optisch)
-    std::vector<GrassTrail::Walker> walkers_;    // Figuren dieses Frames für grassTrail_
-    std::vector<TorchFlame>       torchFlames_;  // Fackeln dieses Frames (eigene, andere Spieler, Testfackeln)
-    std::vector<PointLight>       lights_;       // Punktlichter dieses Frames (aus den Fackeln)
-    bool                showAmbience_ = true;     // Debug-Leiste: Atmosphäre zeigen
-    bool                showCollision_ = false;   // Debug-Leiste: Kollisionsformen zeigen (game/CollisionDebug)
-    int                 waterView_ = 0;           // Debug-Leiste "Wasser": Ansicht (Renderer::setWaterView)
-    int                 postView_ = 0;            // Debug-Leiste "Bild": normal / Verdeckung / Bloom (setPostView)
-    uint32_t            forestShown_ = 0; // forest_.revision(), mit dem treeFx_ zuletzt abgeglichen wurde
-    float               swing_ = -1;  // s seit Beginn des eigenen Axthiebs, < 0: keiner
+    GrassField          grassField_;             // grass around the camera (streamed)
+    Ambience            ambience_;               // fog, leaves, birds, insects (visuals only, Ambience.h)
+    std::vector<ParticleInstance> particles_;    // particles of this frame
+    bool                          equipApplied_ = false; // --equip already applied (online after the first bag)
+    GrassTrail                    grassTrail_;   // grass gives way to figures (visuals only)
+    std::vector<GrassTrail::Walker> walkers_;    // figures of this frame for grassTrail_
+    std::vector<TorchFlame>       torchFlames_;  // torches of this frame (own, other players, test torches)
+    std::vector<PointLight>       lights_;       // point lights of this frame (from the torches)
+    bool                showAmbience_ = true;     // debug panel: show ambience
+    bool                showCollision_ = false;   // debug panel: show collision shapes (game/CollisionDebug)
+    int                 waterView_ = 0;           // debug panel "Wasser": view (Renderer::setWaterView)
+    int                 postView_ = 0;            // debug panel "Bild": normal / occlusion / bloom (setPostView)
+    uint32_t            forestShown_ = 0; // forest_.revision() treeFx_ was last synchronized with
+    float               swing_ = -1;  // s since the start of the own axe blow, < 0: none
     int                 swingTarget_ = -1;
     int                 swingLog_ = -1;
-    bool                billetTaken_ = false; // in diesem Frame ein Scheit aufgehoben (E nicht noch fürs Sammeln)      // liegender Stamm, den der Hieb trifft (Index des Baums)
-    bool                chopHeld_ = false; // Linksklick im Spiel gedrückt und noch gehalten
-    int                 lastChopTree_ = -1; // online: zuletzt angeschlagener Baum (für "gefällt"-Meldung)
+    bool                billetTaken_ = false; // picked up a billet in this frame (E not also for gathering)      // lying trunk the blow hits (index of the tree)
+    bool                chopHeld_ = false; // left click in the game pressed and still held
+    int                 lastChopTree_ = -1; // online: last damaged tree (for the "felled" message)
     double              lastChopAt_ = -100;
     int                 treesFelled_ = 0;
     float               nextBotMove_ = 0;
     std::string         addressInput_ = "127.0.0.1";
     std::string         nameInput_;
-    std::string         playerKey_; // erkennt diesen Spieler auf Servern wieder (Spielstand)
-    int                 msaa_ = 4;  // gewünschte Kantenglättung (Abtastpunkte pro Pixel: 1, 2, 4)
-    ShadowMode          shadows_ = ShadowMode::Ray; // gewünscht; ohne Raytracing-GPU werden es Shadow Maps
-    bool                shadowsLow_ = false;        // Shadow Maps auf "niedrig" (kleinere Kaskaden)
-    Reflections         reflections_ = Reflections::High; // gewünschte Stufe der Wasserspiegelung
-    CloudQuality        cloudQuality_ = CloudQuality::Medium; // Detailstufe der Wolken
-    LightShafts         shafts_ = LightShafts::Simple;        // Lichtstrahlen durch Bäume und Wolken
-    int                 renderScale_ = 100;   // Renderauflösung: Szene in Prozent der Fenstergröße
-    bool                simpleShading_ = false; // Shaderdetail "einfach" (Renderer::setSimpleShading)
-    bool                mobilePresetSaved_ = false; // Einstellungsdatei: Handy-Voreinstellung schon angewandt
-    bool                shadingSaved_ = false;  // Einstellungsdatei enthielt schon das Shaderdetail
-    bool                graphicsSaved_ = false; // Einstellungsdatei enthielt schon Grafikstufen (kein erster Start)
-    bool                bloom_ = true;            // Nachbearbeitung: Helles leuchtet über
-    bool                ambientOcclusion_ = true; // Umgebungsverdeckung (SSAO)
-    bool                colorGrading_ = true;     // Farbabstimmung (LUT)
+    std::string         playerKey_; // recognizes this player again on servers (save state)
+    int                 msaa_ = 4;  // requested antialiasing (samples per pixel: 1, 2, 4)
+    ShadowMode          shadows_ = ShadowMode::Ray; // requested; without a ray-tracing GPU it becomes shadow maps
+    bool                shadowsLow_ = false;        // shadow maps on "low" (smaller cascades)
+    Reflections         reflections_ = Reflections::High; // requested level of the water reflection
+    CloudQuality        cloudQuality_ = CloudQuality::Medium; // detail level of the clouds
+    LightShafts         shafts_ = LightShafts::Simple;        // light shafts through trees and clouds
+    int                 renderScale_ = 100;   // render resolution: scene in percent of the window size
+    bool                simpleShading_ = false; // shader detail "simple" (Renderer::setSimpleShading)
+    bool                mobilePresetSaved_ = false; // settings file: phone preset already applied
+    bool                shadingSaved_ = false;  // settings file already contained the shader detail
+    bool                graphicsSaved_ = false; // settings file already contained graphics levels (not the first start)
+    bool                bloom_ = true;            // post-processing: bright things glow over
+    bool                ambientOcclusion_ = true; // ambient occlusion (SSAO)
+    bool                colorGrading_ = true;     // color grading (LUT)
     DisplayMode         displayMode_ = DisplayMode::Windowed;
-    std::string         monitor_;                 // Monitor, auf dem das Spiel zuletzt lief (Window::monitorName)
+    std::string         monitor_;                 // monitor the game last ran on (Window::monitorName)
     bool                vsync_ = true;
-    int                 maxFps_ = 0;          // 0 = unbegrenzt
-    int                 optionsTab_ = 0;      // Optionen: 0 Grafik, 1 Anzeige, 2 Ton, 3 Steuerung
-    static constexpr int kMinUiScale = 50, kMaxUiScale = 130; // %; mehr passt nicht (uiScale)
-    int                 uiScalePercent_ = 100; // Oberflächengröße (Einstellung), mal der Größe aus der Fensterhöhe
-    std::string         maxFpsInput_;          // Eingabefeld "Max. FPS" (frei eintippen)
-    std::vector<std::string> uiSteps_;         // --ui, noch auszuführende Schritte
-    int                 uiNextStepFrame_ = 10; // erst, wenn Welt und Menü stehen
+    int                 maxFps_ = 0;          // 0 = unlimited
+    int                 optionsTab_ = 0;      // options: 0 graphics, 1 display, 2 sound, 3 controls
+    static constexpr int kMinUiScale = 50, kMaxUiScale = 130; // %; more does not fit (uiScale)
+    int                 uiScalePercent_ = 100; // UI size (setting), times the size from the window height
+    std::string         maxFpsInput_;          // input field "Max. FPS" (typed freely)
+    std::vector<std::string> uiSteps_;         // --ui, steps still to be executed
+    int                 uiNextStepFrame_ = 10; // only once world and menu stand
     bool                uiReleaseCtrl_ = false;
-    int                 backgroundFps_ = 30;  // ohne Fokus (im Hintergrund); 0 = wie im Vordergrund
-    float               limiterWait_ = 0;     // s, im letzten Frame von limitFrameRate gewartet (nicht CPU-Arbeit)
-    // Rasse für neue Charaktere: lokal immer diese, online nur in Welten, in denen der Spieler neu ist
-    // (sonst die aus dem Spielstand, siehe player_.race())
+    int                 backgroundFps_ = 30;  // without focus (in the background); 0 = as in the foreground
+    float               limiterWait_ = 0;     // s, waited by limitFrameRate in the last frame (not CPU work)
+    // Race for new characters: locally always this one, online only in worlds in which the player is new (otherwise the
+    // one from the save state, see player_.race())
     Race                race_ = Race::Human;
-    Faction             faction_ = Faction::Grove; // im Menü gewählt; online bestätigt sie der Server
+    Faction             faction_ = Faction::Grove; // chosen in the menu; online the server confirms it
     Faction             onlineFaction_ = Faction::Grove;
-    // Kampf
+    // Combat
     int                 ownHealth_ = kBaseHealth;
     uint8_t             ownLives_ = 0;
-    bool                hasCombatState_ = false; // schon ein Snapshot mit der eigenen Figur gekommen
-    float               deadSince_ = 0;          // time_ beim Tod
+    bool                hasCombatState_ = false; // a snapshot with the own figure has arrived already
+    float               deadSince_ = 0;          // time_ at death
     std::string         killedBy_;
-    float               hurtAt_ = -100;          // time_ des letzten Treffers (roter Rand)
-    float               hitAt_ = -100;           // time_ des letzten eigenen Treffers (Trefferzeichen)
-    std::map<uint8_t, int> lastHealth_;          // Leben aller Spieler im letzten Snapshot (für "besiegt")
-    float               swingDuration_ = kChopInterval; // s, Dauer des laufenden Hiebs
-    int                 swingVictim_ = -1;       // Spieler-ID, die der laufende Hieb treffen soll
-    // Treffer-Gefühl (Ich-Perspektive): beim Auftreffen hält die Axt kurz an (Hitstop), die Kamera ruckt in
-    // Schlagrichtung; Aufleuchten, Ton und Blut kommen im selben Moment (vorhergesagt, der Server bestätigt nur)
-    bool                swingConnected_ = false; // der laufende Hieb hat getroffen (Axt prallt ab)
-    float               hitStop_ = 0;            // s, so lange steht der Hieb noch still
-    float               viewKick_ = 0;           // 0..1, Kameraruck nach einem Treffer (klingt schnell ab)
-    int                 predictedVictim_ = -1;   // wie swingVictim_: zuletzt vorhergesagter Treffer
-    float               predictedAt_ = -100;     // time_ dazu
-    MeshData            camps_;                  // Lagerbanner, werden jedes Frame zu dynamicObjects_ kopiert
-    bool                npcsPaused_ = true;      // Debug-Schalter, anfangs an (online: Stand vom Server)
-    bool                showCamera_ = true;      // F3: Kamera-Koordinaten oben links zeigen (vorerst immer an,
-                                                 // damit Screenshots die Stelle gleich mitliefern)
-    CombatEffects       combatFx_;               // Blut und Schadenszahlen
-    float               shake_ = 0;              // Wackeln 0..1, klingt ab
-    bool                screenShake_ = true;     // Einstellung (manche vertragen es nicht)
-    bool                minimapTurns_ = false;
-    bool                kiChat_ = true;          // Einstellung: beim Hosten startet "/ki" im Chat Claude Code (KiRunner)   // Einstellung: Minimap dreht sich mit (sonst Norden oben)
-    int                 volume_ = 70;            // Gesamtlautstärke in Prozent
-    int                 npcsPending_ = -1; // --stop-npcs/--run-npcs: Schalter so setzen, sobald es geht
-    LocalFighter        localSelf_, localNpc_;   // nur im lokalen Spiel
-    float               localAccumulator_ = 0;   // noch nicht simulierte Zeit (s)
+    float               hurtAt_ = -100;          // time_ of the last hit (red border)
+    float               hitAt_ = -100;           // time_ of the last own hit (hit marker)
+    std::map<uint8_t, int> lastHealth_;          // health of all players in the last snapshot (for "defeated")
+    float               swingDuration_ = kChopInterval; // s, duration of the current blow
+    int                 swingVictim_ = -1;       // player ID the current blow should hit
+    // Hit feel (first person): at the impact the axe stops briefly (hitstop), the camera jolts in the hit direction;
+    // flash, sound and blood come at the same moment (predicted, the server only confirms)
+    bool                swingConnected_ = false; // the current blow has hit (the axe bounces off)
+    float               hitStop_ = 0;            // s, the blow still stands still this long
+    float               viewKick_ = 0;           // 0..1, camera jolt after a hit (decays quickly)
+    int                 predictedVictim_ = -1;   // like swingVictim_: last predicted hit
+    float               predictedAt_ = -100;     // time_ of it
+    MeshData            camps_;                  // camp banners, copied into dynamicObjects_ every frame
+    bool                npcsPaused_ = true;      // debug switch, initially on (online: state from the server)
+    bool                showCamera_ = true;      // F3: show the camera coordinates at the top left (always on for now,
+                                                 // so screenshots deliver the spot right away)
+    CombatEffects       combatFx_;               // blood and damage numbers
+    float               shake_ = 0;              // shake 0..1, decays
+    bool                screenShake_ = true;     // setting (some people cannot stand it)
+    bool                minimapTurns_ = false;   // setting: the minimap rotates along (otherwise north up)
+    bool                aiChat_ = true;          // setting: when hosting, "/ki" in the chat starts Claude Code (AiRunner)
+    int                 volume_ = 70;            // master volume in percent
+    int                 npcsPending_ = -1; // --stop-npcs/--run-npcs: set the switch like this as soon as possible
+    LocalFighter        localSelf_, localNpc_;   // only in the local game
+    float               localAccumulator_ = 0;   // time not yet simulated (s)
     uint32_t            localTick_ = 0;
-    // Weltauswahl (Einzelspieler und Hosten) und neue Welt
+    // World selection (single player and hosting) and new world
     WorldsPurpose       worldsPurpose_ = WorldsPurpose::Singleplayer;
-    std::vector<WorldInfo> worlds_; // zuletzt gespielte zuerst
+    std::vector<WorldInfo> worlds_; // last played first
     int                 worldsPage_ = 0;
     std::string         newWorldName_;
-    std::string         newWorldSeed_; // leer = zufällig
+    std::string         newWorldSeed_; // empty = random
     WorldSettings       newWorldSettings_;
-    // Projekt für neue Welten (logic/Project.h; --projekt bzw. Auswahl unter "Neue Welt"), leer = das Beispiel
+    // Project for new worlds (logic/Project.h; --project or the choice under "Neue Welt"), empty = the example
     std::string              newWorldProject_;
     std::vector<std::string> projectChoices_;
-    std::vector<std::string> projectMaps_; // je Projekt seine Karte (Szene), leer = Tal aus Seed und Einstellungen
-    // Spielstand der lokalen Welt (nur Einzelspieler in einer gespeicherten Welt; sperrt sie für Server)
+    std::vector<std::string> projectMaps_; // per project its map (scene), empty = valley from seed and settings
+    // Save state of the local world (only single player in a saved world; locks it for servers)
     std::unique_ptr<WorldStore> localStore_;
-    double              localEarlierPlay_ = 0;  // s Spielzeit aus früheren Sitzungen
+    double              localEarlierPlay_ = 0;  // s of play time from earlier sessions
     std::string         localFirstSeen_;
-    float               localSavedAt_ = 0;      // time_ des letzten Speicherns (alle kAutosaveSeconds)
+    float               localSavedAt_ = 0;      // time_ of the last save (every kAutosaveSeconds)
     std::string         menuMessage_;
     bool                menuMessageIsError_ = false;
     std::string         serverName_;

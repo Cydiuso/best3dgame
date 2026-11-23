@@ -1,4 +1,4 @@
-// Spieler online (aus dem Protokoll des Servers abgeleitet) mit "Entfernen" (Konsolenbefehl kick <id>).
+// Players online (derived from the log of the server) with "Entfernen" (console command kick <id>).
 
 import { useState } from 'react';
 

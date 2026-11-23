@@ -7,52 +7,52 @@
 
 #include <algorithm>
 
-// Gras dünnt mit der Entfernung aus, statt an einer Linie zu enden: jeder Büschel hat einen festen Rang 0..1 (das
-// Drehungs-Byte, die Büschel eines Stücks liegen danach sortiert), und in der Entfernung d zur Kamera bleiben nur die
-// mit Rang < grassKeep(d). Die übrigen bleiben voll groß (grass.vert). Ferne Stücke zeichnen so nur den vorderen Teil
-// ihrer Büschel – das spart echte Vertex-Arbeit. Den Rest übernimmt der Boden: terrain.frag färbt die Wiese im selben
-// Maß wie Gras ein (gleiche Kurve grassKeep in common.glsl).
-constexpr float kGrassThinStart = 15.0f; // m: bis hier volle Dichte
-constexpr float kGrassThinEnd = 75.0f;   // m: hier ist kein Büschel mehr übrig
+// Grass thins out with distance instead of ending at a line: every tuft has a fixed rank 0..1 (the rotation byte, the
+// tufts of a chunk are sorted by it), and at distance d to the camera only those with rank < grassKeep(d) remain. The
+// rest stay full size (grass.vert). Distant chunks thus only draw the front part of their tufts – this saves real
+// vertex work. The ground takes over the rest: terrain.frag colors the meadow to the same degree as grass (same curve
+// grassKeep in common.glsl).
+constexpr float kGrassThinStart = 15.0f; // m: full density up to here
+constexpr float kGrassThinEnd = 75.0f;   // m: no tuft is left here
 constexpr float kGrassDrawDistance = kGrassThinEnd + 1.0f;
-// Ein Büschel verschwindet nicht schlagartig, sondern schrumpft, während grassKeep um so viel unter seinen Rang fällt
-// (Rang = Byte / 255 * (1 - kGrassRankFade): bei voller Dichte steht auch der letzte ganz)
+// A tuft does not vanish abruptly but shrinks while grassKeep falls this much below its rank (rank = byte / 255 * (1 -
+// kGrassRankFade): at full density even the last one stands fully)
 constexpr float kGrassRankFade = 0.08f;
 
-// Anteil der Büschel, der in der Entfernung d (m) noch steht. Wie grassKeep in shaders/common.glsl. Die Shader nehmen
-// die Entfernung im Raum, GrassRenderer die waagrechte (nie größer: es wird höchstens zu viel gezeichnet, nie zu wenig).
+// Share of the tufts still standing at distance d (m). Like grassKeep in shaders/common.glsl. The shaders take the
+// distance in space, GrassRenderer the horizontal one (never larger: at most too much is drawn, never too little).
 inline float grassKeep(float d) {
     const float t = std::clamp((d - kGrassThinStart) / (kGrassThinEnd - kGrassThinStart), 0.0f, 1.0f);
     return 1.0f - t * t * (3.0f - 2.0f * t);
 }
 
-// Eine Stelle, an der Gras zur Seite gedrückt wird (effects/GrassTrail: Figuren und ihre Spur). strength 1 = ganz
-// niedergedrückt .. 0 = steht wieder. Höchstens kMaxGrassBenders je Frame (FrameLight.grassBenders in common.glsl).
+// A spot where grass is pushed aside (effects/GrassTrail: figures and their trail). strength 1 = fully pressed down ..
+// 0 = standing again. At most kMaxGrassBenders per frame (FrameLight.grassBenders in common.glsl).
 struct GrassBender {
-    Vec3  position; // m, Fußpunkt
+    Vec3  position; // m, foot point
     float strength;
 };
 constexpr int kMaxGrassBenders = 64;
 
-// Ein Grasbüschel = 3 gekreuzte Sprites. Muss zu den Eingängen von grass.vert passen.
+// One grass tuft = 3 crossed sprites. Must match the inputs of grass.vert.
 struct GrassInstance {
-    Vec3    position;  // Fußpunkt auf dem Boden
-    uint8_t rotation;  // 0..255: Rang beim Ausdünnen (grassKeep), daraus mit dem Ort auch die Drehung
-    uint8_t scale;     // 0..255 -> Größe 0,6..1,4
-    uint8_t occlusion; // 0..255 -> Verdeckung 0..1 (1 = frei)
-    uint8_t tint;      // Bits 0-5: Helligkeitsvariation (0..63), Bits 6-7: GrassKind
+    Vec3    position;  // foot point on the ground
+    uint8_t rotation;  // 0..255: rank when thinning (grassKeep), together with the place also the rotation
+    uint8_t scale;     // 0..255 -> size 0.6..1.4
+    uint8_t occlusion; // 0..255 -> occlusion 0..1 (1 = free)
+    uint8_t tint;      // bits 0-5: brightness variation (0..63), bits 6-7: GrassKind
 };
 
-// Art eines Büschels (grass.vert, grass.frag: Höhe, Breite, Halme, Farbe)
+// Kind of a tuft (grass.vert, grass.frag: height, width, blades, color)
 enum class GrassKind : uint8_t {
-    Short = 0,  // kurzes Bodengras: niedrig, bildet die Grundfläche
-    Medium = 1, // mittlere Büschel
-    Tall = 2,   // hohe Horste, graugrün, in Gruppen
-    Flower = 3, // Halme mit kleinen Blüten, in Flecken
+    Short = 0,  // short ground grass: low, forms the base surface
+    Medium = 1, // medium tufts
+    Tall = 2,   // tall tussocks, gray-green, in groups
+    Flower = 3, // blades with small flowers, in patches
 };
-static_assert(sizeof(GrassInstance) == 16, "GrassInstance muss dicht gepackt sein");
+static_assert(sizeof(GrassInstance) == 16, "GrassInstance must be tightly packed");
 
-// Zusammenhängender Block von Büscheln in einem Rechteck; Einheit fürs Culling
+// Contiguous block of tufts in a rectangle; unit for culling
 struct GrassChunk {
     float    minX, minZ, maxX, maxZ;
     uint32_t firstInstance;
@@ -60,6 +60,6 @@ struct GrassChunk {
 };
 
 struct GrassData {
-    std::vector<GrassInstance> instances; // nach Chunks sortiert
+    std::vector<GrassInstance> instances; // sorted by chunks
     std::vector<GrassChunk>    chunks;
 };

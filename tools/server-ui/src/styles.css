@@ -1,5 +1,5 @@
-/* Farben wie im Spiel (UiColor in src/game/Ui.h): dunkle Panels, warmes Akzentgelb, gedämpftes Blau für Fokus.
-   Die Oberfläche ist bewusst dunkel – passend zu den Menüs im Spiel. */
+/* Colors as in the game (UiColor in src/ui/Ui.h): dark panels, warm accent yellow, muted blue for focus.
+   The interface is deliberately dark – matching the menus in the game. */
 :root {
     --bg: #0a0d13;
     --bg-glow: #14202a;
@@ -57,7 +57,7 @@ code {
     gap: 16px;
 }
 
-/* ---- Kopfzeile ---- */
+/* ---- Header ---- */
 .header {
     display: flex;
     flex-wrap: wrap;
@@ -137,7 +137,7 @@ code {
     color: var(--text);
 }
 
-/* ---- Raster ---- */
+/* ---- Grid ---- */
 .layout {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
@@ -203,7 +203,7 @@ code {
     color: var(--error);
 }
 
-/* ---- Formular ---- */
+/* ---- Form ---- */
 fieldset {
     border: 0;
     margin: 0;
@@ -274,7 +274,7 @@ select:disabled {
     overflow-wrap: anywhere;
 }
 
-/* ---- Knöpfe ---- */
+/* ---- Buttons ---- */
 button {
     padding: 8px 16px;
     border-radius: var(--radius);
@@ -323,7 +323,7 @@ button.small {
     margin-top: 14px;
 }
 
-/* ---- Welten ---- */
+/* ---- Worlds ---- */
 .table-wrap {
     overflow-x: auto;
 }
@@ -374,7 +374,7 @@ button.small {
     font-size: 12px;
 }
 
-/* ---- Spieler ---- */
+/* ---- Players ---- */
 .players {
     list-style: none;
     margin: 0;
@@ -420,7 +420,7 @@ button.small {
     white-space: nowrap;
 }
 
-/* ---- Konsole ---- */
+/* ---- Console ---- */
 .quick {
     display: flex;
     gap: 6px;
@@ -471,7 +471,7 @@ button.small {
     font-size: 13px;
 }
 
-/* ---- Fußzeile ---- */
+/* ---- Footer ---- */
 .footer {
     display: flex;
     flex-wrap: wrap;
@@ -481,7 +481,7 @@ button.small {
     overflow-wrap: anywhere;
 }
 
-/* Mehrere Felder nebeneinander, die bei wenig Platz umbrechen (Welteinstellungen) */
+/* Several fields side by side that wrap when space is short (world settings) */
 .row.wrap {
     flex-wrap: wrap;
 }
@@ -490,7 +490,7 @@ button.small {
     flex: 1 1 30%;
 }
 
-/* Spielmodus beim Anlegen einer Welt: zwei Knöpfe, der gewählte hervorgehoben */
+/* Game mode when creating a world: two buttons, the chosen one highlighted */
 .segments {
     display: flex;
     gap: 0;
@@ -516,7 +516,7 @@ button.small {
     font-weight: 600;
 }
 
-/* Überschrift einer Gruppe von Einstellungen */
+/* Heading of a group of settings */
 .group {
     margin: 4px 0 8px;
     font-size: 13px;
@@ -531,7 +531,7 @@ button.small {
     gap: 6px;
 }
 
-/* An/Aus-Schalter mit Text daneben */
+/* On/off switch with text next to it */
 .check {
     display: flex;
     align-items: center;

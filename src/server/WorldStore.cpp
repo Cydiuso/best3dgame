@@ -27,12 +27,12 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr int kWorldFileVersion = 1;
-// 2: Werkzeugplatz (Axt) als 9. Ausrüstungsplatz, Mengen als "id*menge"
+// 2: tool slot (axe) as the 9th equipment slot, amounts as "id*amount"
 constexpr int kPlayerFileVersion = 2;
 
 using KeyValues = std::map<std::string, std::string>;
 
-// "schlüssel=wert" je Zeile, # leitet Kommentare ein
+// "key=value" per line, # starts comments
 bool readKeyValues(const fs::path& path, KeyValues& out) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return false;
@@ -46,7 +46,7 @@ bool readKeyValues(const fs::path& path, KeyValues& out) {
     return true;
 }
 
-// Erst vollständig in eine temporäre Datei schreiben, dann die alte in einem Schritt ersetzen
+// First write completely into a temporary file, then replace the old one in one step
 bool writeFileAtomic(const fs::path& path, const std::string& content, std::string& error) {
     fs::path tmp = path;
     tmp += ".tmp";
@@ -65,7 +65,7 @@ bool writeFileAtomic(const fs::path& path, const std::string& content, std::stri
         return false;
     }
 #else
-    // Erst auf die Platte bringen, dann per rename() in einem Schritt ersetzen
+    // First get it onto the disk, then replace in one step via rename()
     if (int fd = ::open(tmp.c_str(), O_RDONLY | O_CLOEXEC); fd >= 0) {
         fsync(fd);
         ::close(fd);
@@ -87,7 +87,7 @@ bool parseNumber(std::string_view text, T& value) {
     return ec == std::errc{} && end == text.data() + text.size();
 }
 
-// Welteinstellungen aus world.txt; fehlende Einträge (ältere Welten) bleiben beim Standard
+// World settings from world.txt; missing entries (older worlds) stay at the default
 WorldSettings readSettings(KeyValues& v) {
     WorldSettings s;
     const std::pair<const char*, uint8_t*> keys[] = {
@@ -99,7 +99,7 @@ WorldSettings readSettings(KeyValues& v) {
         unsigned level = 0;
         if (parseNumber(v[key], level)) *value = (uint8_t)std::min(level, 255u);
     }
-    // Kurz gab es Tag/Nacht als Stufen 0..3 ("day", "night"): umrechnen
+    // For a short time day/night existed as levels 0..3 ("day", "night"): convert
     unsigned minutes = 0;
     constexpr uint16_t kOldDay[] = {10, 15, 30, 60}, kOldNight[] = {2, 5, 10, 15};
     if (parseNumber(v["day"], minutes) && minutes < 4) s.dayMinutes = kOldDay[minutes];
@@ -110,7 +110,7 @@ WorldSettings readSettings(KeyValues& v) {
     return s;
 }
 
-// Unbekannte Gegenstände entfernen, Ausrüstung auf falschen Plätzen in die Tasche räumen, Mengen prüfen
+// Remove unknown items, move equipment in wrong slots into the bag, check amounts
 int repairInventory(Inventory& inv) {
     int repaired = 0;
     for (int slot = 0; slot < kInventorySlotCount; ++slot) {
@@ -119,7 +119,7 @@ int repairInventory(Inventory& inv) {
             ++repaired;
         }
     }
-    repaired += moveMaterialsToPouch(inv); // ältere Spielstände: Holz usw. lag noch in der Tasche
+    repaired += moveMaterialsToPouch(inv); // older save states: wood etc. still lay in the bag
     repaired += fixCounts(inv);
     for (int slot = 0; slot < kEquipSlotCount; ++slot) {
         const ItemId item = inv.slots[(size_t)slot];
@@ -133,7 +133,7 @@ int repairInventory(Inventory& inv) {
     return repaired;
 }
 
-// Jeder Spieler hat eine Axt: wer vor den Äxten hier war, bekommt eine (in die Hand, sonst in die Tasche)
+// Every player has an axe: whoever was here before the axes gets one (into the hand, otherwise into the bag)
 bool grantAxe(Inventory& inv) {
     if (countItem(inv, kItemAxe) > 0) return false;
     if (inv.slots[kSlotTool] == 0) inv.set(kSlotTool, kItemAxe);
@@ -141,7 +141,7 @@ bool grantAxe(Inventory& inv) {
     return true;
 }
 
-// Ebenso eine Fackel für alle, die vor den Fackeln hier waren (in die Tasche)
+// Likewise a torch for everyone who was here before the torches (into the bag)
 bool grantTorch(Inventory& inv) {
     if (countItem(inv, kItemTorch) > 0) return false;
     return addItem(inv, kItemTorch, 1) > 0;
@@ -150,7 +150,7 @@ bool grantTorch(Inventory& inv) {
 } // namespace
 
 // ---------------------------------------------------------------------------
-// Hilfen
+// Helpers
 // ---------------------------------------------------------------------------
 bool isValidPlayerKey(const std::string& key) {
     return key.size() == 32 && std::ranges::all_of(key, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
@@ -170,7 +170,7 @@ bool checkWorldName(std::string_view name, std::string& error) {
         error = std::format("Der Weltname ist zu lang (höchstens {} Zeichen).", kMaxWorldNameBytes);
         return false;
     }
-    // In Windows-Dateinamen verboten (unter Linux nur / – aber Welten sollen sich zwischen beiden kopieren lassen)
+    // Forbidden in Windows file names (on Linux only / – but worlds should be copyable between both)
     constexpr std::string_view kForbidden = "\\/:*?\"<>|";
     for (char c : name) {
         if ((unsigned char)c < 0x20 || c == 0x7F || kForbidden.find(c) != std::string_view::npos) {
@@ -178,12 +178,12 @@ bool checkWorldName(std::string_view name, std::string& error) {
             return false;
         }
     }
-    // Windows schneidet Punkt und Leerzeichen am Ende ab; ".name" ist unter Linux ein versteckter Ordner
+    // Windows cuts off a dot and spaces at the end; ".name" is a hidden folder on Linux
     if (name.front() == ' ' || name.front() == '.' || name.back() == ' ' || name.back() == '.') {
         error = "Der Weltname darf nicht mit Punkt oder Leerzeichen beginnen oder enden.";
         return false;
     }
-    // Gerätenamen, die Windows nicht als Ordner zulässt (auch mit Endung, z. B. "con.welt")
+    // Device names Windows does not allow as folders (also with an extension, e.g. "con.welt")
     std::string base(name.substr(0, name.find('.')));
     for (char& c : base) c = (char)std::toupper((unsigned char)c);
     static constexpr std::string_view kReserved[] = {"CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4",
@@ -206,15 +206,15 @@ std::string pathToUtf8(const fs::path& path) {
 }
 
 // ---------------------------------------------------------------------------
-// Welt
+// World
 // ---------------------------------------------------------------------------
 void WorldStore::close() {
 #ifdef _WIN32
-    if (lock_ != -1) CloseHandle((HANDLE)lock_); // löscht server.lock (FILE_FLAG_DELETE_ON_CLOSE)
+    if (lock_ != -1) CloseHandle((HANDLE)lock_); // deletes server.lock (FILE_FLAG_DELETE_ON_CLOSE)
 #else
     if (lock_ != -1) {
         std::error_code ec;
-        fs::remove(info_.dir / "server.lock", ec); // vor dem Freigeben, solange die Sperre noch gilt
+        fs::remove(info_.dir / "server.lock", ec); // before releasing, while the lock still applies
         ::close((int)lock_);
     }
 #endif
@@ -233,7 +233,7 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings
         return false;
     }
 
-    // Nur ein Server pro Welt, sonst überschreiben sie sich gegenseitig die Spielstände
+    // Only one server per world, otherwise they overwrite each other's save states
     const fs::path lockPath = info_.dir / "server.lock";
 #ifdef _WIN32
     HANDLE lock = CreateFileW(lockPath.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
@@ -246,7 +246,7 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings
     }
     lock_ = (intptr_t)lock;
 #else
-    // flock: die Sperre verschwindet mit dem Prozess, auch nach einem Absturz
+    // flock: the lock disappears with the process, even after a crash
     int lock = ::open(lockPath.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     if (lock < 0) {
         error = std::format("Kann {} nicht anlegen ({}).", pathToUtf8(lockPath), std::generic_category().message(errno));
@@ -280,10 +280,10 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings
         isNew_ = true;
         const WorldSettings& s = info_.settings;
         std::string content = std::format(
-            "# best3dgame Welt. Einstellungen je Stufe 0..3: Berge (Hügelland .. Hochgebirge), Berge im Tal (keine, "
-            "Hügel, einzelne, viele), Seen (keine .. viele), Flüsse (keine, Bäche, Bäche und Flüsse, mit Strom), Wald "
-            "(licht .. Urwald), Wetter (wechselhaft, meist sonnig, meist trüb, stürmisch); Tag und Nacht in Minuten "
-            "(5..720); Spielmodus (0 frei, 1 Verteidigung) mit Runden, Schwierigkeit, Gebiet, Vorbereitung je 0..3\n"
+            "# best3dgame world. Settings per level 0..3: mountains (hill country .. high mountains), mountains in the valley (none, "
+            "hills, single, many), lakes (none .. many), rivers (none, brooks, brooks and rivers, with stream), forest "
+            "(sparse .. primeval), weather (changeable, mostly sunny, mostly overcast, stormy); day and night in minutes "
+            "(5..720); game mode (0 free, 1 defense) with rounds, difficulty, area, preparation each 0..3\n"
             "version={}\nseed={}\nmountains={}\nvalleyMountains={}\nlakes={}\nrivers={}\ntrees={}\n"
             "weather={}\ndayMinutes={}\nnightMinutes={}\nmode={}\nrounds={}\ndifficulty={}\narea={}\nprepare={}\n"
             "project={}\ncreated={}\n",
@@ -318,7 +318,7 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
     int version = 1;
     if (v.contains("version")) ok &= parseNumber(v["version"], version);
     r.name = v["name"];
-    // Spielstände von vor den Rassen haben keinen Eintrag: das waren Menschen
+    // Save states from before the races have no entry: those were humans
     if (v.contains("race")) {
         const std::optional<Race> race = raceFromKey(v["race"]);
         ok &= race.has_value();
@@ -341,7 +341,7 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
         r.hasPosition = ok && std::isfinite(r.feet.x) && std::isfinite(r.feet.z) && std::isfinite(r.yaw);
     }
 
-    // Je Platz "id" oder "id*menge"; Version 1 hatte noch keinen Werkzeugplatz (8 Ausrüstungsplätze)
+    // Per slot "id" or "id*amount"; version 1 had no tool slot yet (8 equipment slots)
     std::istringstream items(v["inventory"]);
     std::vector<std::pair<ItemId, int>> overflow;
     int slot = 0;
@@ -356,9 +356,9 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
             break;
         }
         if (slot < kInventorySlotCount) r.inventory.set(slot, id, count);
-        else if (id != 0) overflow.push_back({id, count}); // Tasche war früher größer
+        else if (id != 0) overflow.push_back({id, count}); // the bag used to be larger
     }
-    if (v.contains("materials")) { // Rohstoffbeutel: Mengen in der Reihenfolge von kMaterials
+    if (v.contains("materials")) { // resource pouch: amounts in the order of kMaterials
         std::istringstream in(v["materials"]);
         for (uint32_t& amount : r.inventory.materials) {
             std::string token;
@@ -372,22 +372,22 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
     }
 
     if (!ok || !hasInventory) {
-        // Nicht überschreiben, sondern beiseitelegen: vielleicht lässt sich von Hand noch etwas retten
+        // Do not overwrite but put aside: maybe something can still be rescued by hand
         fs::path broken = path;
         broken += ".defekt";
         std::error_code ec;
         fs::rename(path, broken, ec);
-        logInfo("WARNUNG: Spielstand {} ist beschädigt und wurde nach {} verschoben. Der Spieler beginnt neu.",
+        logInfo("WARNING: save state {} is broken and was moved to {}. The player starts over.",
                 pathToUtf8(path), pathToUtf8(broken.filename()));
         return std::nullopt;
     }
     if (int moved = moveMaterialsToPouch(r.inventory); moved > 0)
-        logInfo("{}: Rohstoffe von {} Taschenplätzen in den Rohstoffbeutel gelegt.", r.name, moved);
+        logInfo("{}: resources from {} bag slots moved into the resource pouch.", r.name, moved);
     if (int repaired = repairInventory(r.inventory); repaired > 0)
-        logInfo("WARNUNG: {} unbekannte oder falsch abgelegte Gegenstände im Spielstand von {} korrigiert.", repaired,
+        logInfo("WARNING: {} unknown or misplaced items corrected in the save state of {}.", repaired,
                 r.name);
-    if (grantAxe(r.inventory)) logInfo("{} bekommt eine Holzfälleraxt.", r.name);
-    if (grantTorch(r.inventory)) logInfo("{} bekommt eine Fackel.", r.name);
+    if (grantAxe(r.inventory)) logInfo("{} gets a lumberjack axe.", r.name);
+    if (grantTorch(r.inventory)) logInfo("{} gets a torch.", r.name);
     return r;
 }
 
@@ -403,7 +403,7 @@ bool WorldStore::savePlayer(const std::string& key, const PlayerRecord& r, std::
         if (r.inventory.count(slot) > 1) items += std::format("*{}", r.inventory.count(slot));
     }
 
-    // Zahlen im kürzesten exakten Format ({}), damit beim Laden genau derselbe Wert herauskommt
+    // Numbers in the shortest exact format ({}), so exactly the same value comes out when loading
     std::string content = std::format("# best3dgame Spielstand\nversion={}\nname={}\nrace={}\n", kPlayerFileVersion,
                                       r.name, raceDef(r.race).key);
     if (r.faction) content += std::format("faction={}\n", factionDef(*r.faction).key);
@@ -424,11 +424,11 @@ std::vector<Forest::FelledTree> WorldStore::loadForest(size_t treeCount) const {
     if (!readKeyValues(path, v)) return felled;
     size_t count = 0;
     if (!parseNumber(v["trees"], count) || count != treeCount) {
-        logInfo("WARNUNG: {} passt nicht zu dieser Welt ({} statt {} Bäume) und wird ignoriert.", pathToUtf8(path),
+        logInfo("WARNING: {} does not fit this world ({} instead of {} trees) and is ignored.", pathToUtf8(path),
                 count, treeCount);
         return felled;
     }
-    std::istringstream in(v["felled"]); // "baum:sekunden" bis zum Nachwachsen
+    std::istringstream in(v["felled"]); // "tree:seconds" until regrowth
     for (std::string token; in >> token;) {
         const size_t colon = token.find(':');
         int tree = 0;
@@ -447,8 +447,8 @@ std::vector<ResourceField::Taken> WorldStore::loadResources(size_t nodeCount) co
     const fs::path path = info_.dir / "resources.txt";
     if (!readKeyValues(path, v)) return taken;
     size_t count = 0;
-    if (!parseNumber(v["nodes"], count) || count != nodeCount) return taken; // andere Welt bzw. Regeln: alles da
-    std::istringstream in(v["taken"]); // "stelle:sekunden" bis zum Nachwachsen
+    if (!parseNumber(v["nodes"], count) || count != nodeCount) return taken; // another world or other rules: everything is there
+    std::istringstream in(v["taken"]); // "spot:seconds" until regrowth
     for (std::string token; in >> token;) {
         const size_t colon = token.find(':');
         int node = 0;
@@ -467,7 +467,7 @@ bool WorldStore::saveResources(const std::vector<ResourceField::Taken>& taken, s
     for (const ResourceField::Taken& t : taken)
         list += std::format("{}{}:{:.0f}", list.empty() ? "" : " ", t.node, t.regrowIn);
     return writeFileAtomic(info_.dir / "resources.txt",
-                           std::format("# best3dgame Sammelstellen: genommene (Stelle:Sekunden bis zum Nachwachsen)\n"
+                           std::format("# best3dgame gathering spots: taken ones (spot:seconds until regrowth)\n"
                                        "nodes={}\ntaken={}\n",
                                        nodeCount, list),
                            error);
@@ -477,7 +477,7 @@ std::vector<Piece> WorldStore::loadBuildings() const {
     std::vector<Piece> pieces;
     KeyValues v;
     if (!readKeyValues(info_.dir / "buildings.txt", v)) return pieces;
-    std::istringstream in(v["pieces"]); // "art,i,j,richtung,haltbarkeit" je Teil
+    std::istringstream in(v["pieces"]); // "kind,i,j,direction,durability" per piece
     for (std::string token; in >> token && pieces.size() < (size_t)kMaxPieces;) {
         int kind = 0, i = 0, j = 0, dir = 0, health = 0;
         if (std::sscanf(token.c_str(), "%d,%d,%d,%d,%d", &kind, &i, &j, &dir, &health) != 5) continue;
@@ -509,14 +509,14 @@ bool WorldStore::saveForest(const std::vector<Forest::FelledTree>& felled, size_
     std::string list;
     for (const Forest::FelledTree& f : felled) list += std::format("{}{}:{:.0f}", list.empty() ? "" : " ", f.tree, f.regrowIn);
     return writeFileAtomic(info_.dir / "forest.txt",
-                           std::format("# best3dgame Wald: gefällte Bäume (Baum:Sekunden bis zum Nachwachsen)\n"
+                           std::format("# best3dgame forest: felled trees (tree:seconds until regrowth)\n"
                                        "trees={}\nfelled={}\n",
                                        treeCount, list),
                            error);
 }
 
 namespace {
-// Betten als Zeilen "bedN=Schlüssel,x,z,Blickrichtung"
+// Beds as lines "bedN=key,x,z,direction"
 std::string bedLines(const std::vector<DefenseRecord::Bed>& beds) {
     std::string out;
     for (size_t i = 0; i < beds.size() && i < (size_t)kMaxBeds; ++i)
@@ -536,13 +536,13 @@ DefenseRecord WorldStore::loadDefense() const {
     unsigned rounds = 0, allowed = 0;
     if (parseNumber(v["rounds"], rounds)) d.rounds = (int)std::min(rounds, 255u);
     if (parseNumber(v["nexusAllowed"], allowed)) d.nexusAllowed = allowed != 0;
-    for (const auto& [key, value] : v) { // Variablen der Logik: var.NAME=Wert
+    for (const auto& [key, value] : v) { // variables of the logic: var.NAME=value
         double number = 0;
         if (key.starts_with("var.") && parseNumber(value, number)) d.variables.emplace_back(key.substr(4), number);
     }
     unsigned phase = 0, round = 1, health = kNexusHealth;
     if (parseNumber(v["phase"], phase) && phase <= (unsigned)DefensePhase::Lost) d.phase = (DefensePhase)phase;
-    if (d.phase == DefensePhase::Attack) d.phase = DefensePhase::Prepare; // Angriff beginnt neu (siehe DefenseRecord)
+    if (d.phase == DefensePhase::Attack) d.phase = DefensePhase::Prepare; // the attack starts anew (see DefenseRecord)
     if (parseNumber(v["round"], round)) d.round = (int)std::clamp(round, 1u, 255u);
     if (parseNumber(v["nexusHealth"], health)) d.nexusHealth = (int)std::min<unsigned>(health, kNexusHealth);
     float x = 0, z = 0;
@@ -552,7 +552,7 @@ DefenseRecord WorldStore::loadDefense() const {
         d.nexusZ = z;
     }
     d.nexusMoved = v["nexusMoved"] == "1";
-    // Betten: bed0, bed1, ... = Schlüssel,x,z,Blickrichtung
+    // Beds: bed0, bed1, ... = key,x,z,direction
     for (int i = 0; i < kMaxBeds; ++i) {
         const std::string line = v[std::format("bed{}", i)];
         if (line.empty()) break;
@@ -562,7 +562,7 @@ DefenseRecord WorldStore::loadDefense() const {
         bed.key = key;
         if (isValidPlayerKey(bed.key) && std::abs(bed.x) < 2000 && std::abs(bed.z) < 2000) d.beds.push_back(bed);
     }
-    // Besiegte Wachen: guardsDefeated=3,17,21 (Objektnummern der Szene)
+    // Defeated guards: guardsDefeated=3,17,21 (object numbers of the scene)
     std::istringstream guards(v["guardsDefeated"]);
     for (std::string word; std::getline(guards, word, ',');) {
         unsigned id = 0;
@@ -574,13 +574,13 @@ DefenseRecord WorldStore::loadDefense() const {
 bool WorldStore::saveDefense(const DefenseRecord& d, std::string& error) const {
     std::string variables;
     for (const auto& [name, value] : d.variables) variables += std::format("var.{}={}\n", name, value);
-    std::string guards; // besiegte Wachen der Karte (Zeile fehlt, solange alle stehen)
+    std::string guards; // defeated guards of the map (line missing while all stand)
     for (uint32_t id : d.guardsDefeated) guards += std::format("{}{}", guards.empty() ? "guardsDefeated=" : ",", id);
     if (!guards.empty()) guards += "\n";
     return writeFileAtomic(info_.dir / "defense.txt",
-                           std::format("# best3dgame Partie: Art der Phase (0 Aufbau, 1 Vorbereitung, 3 gewonnen, 4 verloren) "
-                                       "und ihr Name im Projekt mit Dauer (-1 ohne Zeitlimit), Anzeige Runde/Runden, Leben "
-                                       "und Lage des Nexus, Variablen der Logik (var.NAME)\n"
+                           std::format("# best3dgame match: kind of the phase (0 setup, 1 prepare, 3 won, 4 lost) "
+                                       "and its name in the project with duration (-1 without time limit), display round/rounds, health "
+                                       "and position of the nexus, variables of the logic (var.NAME)\n"
                                        "phase={}\nphaseName={}\nphaseSeconds={:.0f}\nround={}\nrounds={}\nnexusHealth={}\n"
                                        "nexusX={:.2f}\nnexusZ={:.2f}\nnexusMoved={}\nnexusAllowed={}\n{}{}{}",
                                        (int)d.phase, d.phaseName, d.phaseSeconds, d.round, d.rounds, d.nexusHealth,
@@ -596,7 +596,7 @@ bool WorldStore::hasClock() const {
 
 WorldClock WorldStore::loadClock() const {
     WorldClock clock;
-    clock.setWorld(info_.settings); // Tages-/Nachtlänge und Wetterart der Welt
+    clock.setWorld(info_.settings); // day/night length and weather type of the world
     KeyValues v;
     if (!readKeyValues(info_.dir / "sky.txt", v)) return clock;
     float time = clock.time, moon = clock.moonPhase;
@@ -616,7 +616,7 @@ bool WorldStore::saveClock(const WorldClock& clock, std::string& error) const {
     return writeFileAtomic(info_.dir / "sky.txt",
                            std::format("# best3dgame Himmel: Sekunden seit Sonnenaufgang (Durchlauf {:.0f} s), "
                                        "Mondphase (0 Neumond, 0.5 Vollmond), angehalten (Debug), feste Bewoelkung 0..1 "
-                                       "(Debug, -1 = Wetter wechselt), feste Menge Schleierwolken 0..1 und Windstaerke 0..1 (ebenso)\n"
+                                       "(debug, -1 = weather changes), fixed amount of cirrus 0..1 and wind strength 0..1 (likewise)\n"
                                        "time={:.1f}\nmoon={:.3f}\nstopped={}\nclouds={:.2f}\ncirrus={:.2f}\nwind={:.2f}\n",
                                        clock.cycleSeconds(), clock.time, clock.moonPhase, clock.stopped ? 1 : 0,
                                        clock.clouds < 0 ? -1.0f : clock.clouds, clock.cirrus < 0 ? -1.0f : clock.cirrus,
@@ -638,7 +638,7 @@ std::vector<WorldInfo> WorldStore::list(const fs::path& worldsDir) {
         for (const auto& p : fs::directory_iterator(entry.path() / "players", ec)) {
             if (p.path().extension() != ".txt") continue;
             ++info.players;
-            // "JJJJ-MM-TT hh:mm:ss" lässt sich als Text vergleichen
+            // "YYYY-MM-DD hh:mm:ss" can be compared as text
             KeyValues player;
             if (readKeyValues(p.path(), player) && player["lastSeen"] > info.lastPlayed)
                 info.lastPlayed = player["lastSeen"];

@@ -6,9 +6,9 @@
 #include "world/World.h"
 
 namespace {
-constexpr float kRange = 35.0f;      // m um die Kamera
-constexpr float kLine = 0.018f;      // m, halbe Strichstärke
-constexpr float kGlowMaterial = 8.0f; // character.frag "Glühen": eigene Farbe, unabhängig vom Licht
+constexpr float kRange = 35.0f;      // m around the camera
+constexpr float kLine = 0.018f;      // m, half line width
+constexpr float kGlowMaterial = 8.0f; // character.frag "glow": own color, independent of the light
 constexpr int   kCircleSegments = 20;
 
 Vec3 glow(uint32_t rgb) {
@@ -16,7 +16,7 @@ Vec3 glow(uint32_t rgb) {
     return {c.x + 2.0f * kGlowMaterial, c.y, c.z};
 }
 
-// Strich von a nach b als dünnes, vierkantiges Prisma
+// Line from a to b as a thin, four-sided prism
 void line(MeshData& mesh, const Vec3& a, const Vec3& b, const Vec3& color) {
     const Vec3 d = b - a;
     if (length(d) < 1e-4f) return;
@@ -44,7 +44,7 @@ void circle(MeshData& mesh, const Vec3& center, float radius, const Vec3& color)
     }
 }
 
-// Senkrechter Zylinder: Ringe unten und oben, vier Kanten
+// Vertical cylinder: rings at the bottom and top, four edges
 void cylinder(MeshData& mesh, const Vec3& foot, float radius, float height, const Vec3& color) {
     circle(mesh, foot, radius, color);
     circle(mesh, foot + Vec3{0, height, 0}, radius, color);
@@ -66,11 +66,11 @@ void box(MeshData& mesh, const BoxCollider& b, const Vec3& color) {
     }
 }
 
-// Kapsel (liegender Stamm): Mittellinie, dazu Ringe quer im Abstand von etwa 1 m und vier Längsstriche
+// Capsule (lying trunk): center line, plus rings across at about 1 m spacing and four lengthwise lines
 void capsule(MeshData& mesh, const LogCollider& log, const Vec3& color) {
     const Vec3 d = log.b - log.a;
     const float len = length(d);
-    if (len < 1e-3f) { // Kuppel (Fels): waagrechte Ringe über der Mitte bis zur Kuppe
+    if (len < 1e-3f) { // dome (rock): horizontal rings above the center up to the top
         for (const float h : {0.0f, 0.4f, 0.7f, 0.9f})
             circle(mesh, log.a + Vec3{0, h * log.radius, 0}, log.radius * std::sqrt(1.0f - h * h), color);
         return;
@@ -103,8 +103,8 @@ void appendCollisionDebug(MeshData& mesh, const World& world, const Vec3& around
                           std::span<const CollisionFigure> figures) {
     const Vec3 trunkColor = glow(0x40E0F0), logColor = glow(0xF0D040), crownColor = glow(0xF07030);
     const Vec3 boxColor = glow(0xF0A040), doorColor = glow(0x70F070), figureColor = glow(0xF060E0);
-    // Stämme: Zylinder vom Boden bis über Kopfhöhe (die Kollision gilt in jeder Höhe)
-    // Gefällte nur bis zur Schnittfläche (darüber kann man auf den Stumpf steigen)
+    // Trunks: cylinder from the ground to above head height (the collision applies at every height)
+    // Felled ones only up to the cut face (above it you can step onto the stump)
     const std::span<const Tree> trees = world.trees();
     for (size_t i = 0; i < trees.size(); ++i) {
         const Tree& t = trees[i];

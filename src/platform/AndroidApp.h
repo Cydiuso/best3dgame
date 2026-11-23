@@ -1,9 +1,9 @@
 #pragma once
 
-// Nur Android (main.cpp ruft es vor dem Spiel auf): Auf dem Handy ist das Spiel eine Bibliothek in der App, es gibt
-// keinen Programmordner und kein $HOME. Hier werden
-//   - Einstellungen und Welten in den App-Speicher gelegt ($HOME, $XDG_CONFIG_HOME, $XDG_DATA_HOME, core/System),
-//   - die Spieldateien aus der APK (assets/: Bodentexturen, Modelle) dorthin ausgepackt – nur wenn sich ihre Liste
-//     (assets/dateien.txt, android/BuildApk.cmake) seit dem letzten Mal geändert hat – und als Programmordner
-//     gemeldet (setExecutableDir), damit das Spiel sie wie am PC findet.
+// Android only (main.cpp calls it before the game): on the phone the game is a library inside the app, there is no
+// program folder and no $HOME. Here
+//   - settings and worlds are put into the app storage ($HOME, $XDG_CONFIG_HOME, $XDG_DATA_HOME, core/System),
+//   - the game files from the APK (assets/: ground textures, models) are unpacked there – only if their list
+//   (assets/files.txt, android/BuildApk.cmake) changed since last time – and reported as the program folder
+//   (setExecutableDir), so the game finds them as on the PC.
 void prepareAndroidApp();

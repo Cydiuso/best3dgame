@@ -24,13 +24,13 @@ const uint32_t kModelFragSmSpv[] = {
 #include "model.frag.sm.inc"
 };
 
-constexpr uint32_t kMaxModels = 16; // Modelle
-constexpr uint32_t kMaxParts = 64;  // Teile aller Modelle zusammen = Descriptor-Sets im Pool
+constexpr uint32_t kMaxModels = 16; // models
+constexpr uint32_t kMaxParts = 64;  // parts of all models together = descriptor sets in the pool
 
-// Instanz für model.vert (Binding 1, je Instanz)
+// Instance for model.vert (binding 1, per instance)
 struct GpuModelInstance {
-    float placement[4]; // xyz Fußpunkt (m), w Drehung (Bogenmaß)
-    float tint[4];      // rgb Farbe (linear), a Größe
+    float placement[4]; // xyz foot point (m), w rotation (radians)
+    float tint[4];      // rgb color (linear), a size
 };
 
 VertexInputDesc modelVertexInput() {
@@ -139,13 +139,13 @@ void ModelRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, co
 
 void ModelRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat) {
     shadowPipeline_ = createGraphicsPipeline(device, {
-        .vertexSpirv = kModelVertSpv, // nur Tiefe: kein Fragment-Shader
+        .vertexSpirv = kModelVertSpv, // depth only: no fragment shader
         .layout = layout,
         .target = {.depth = depthFormat},
         .vertexInput = modelVertexInput(),
         .depthTest = true,
         .depthWrite = true,
-        .depthBiasConstant = 1.5f, // wie die Figuren (WorldRenderer)
+        .depthBiasConstant = 1.5f, // like the figures (WorldRenderer)
         .depthBiasSlope = 2.0f,
     });
 }
@@ -169,8 +169,8 @@ void ModelRenderer::destroyModels(VkDevice device, size_t first) {
             }
     }
     models_.resize(std::min(first, models_.size()));
-    if (pool_) vkResetDescriptorPool(device, pool_, 0); // gibt alle Sets frei
-    for (GpuModel& m : models_) // die der bleibenden Modelle neu anlegen (ihre Texturen stehen noch)
+    if (pool_) vkResetDescriptorPool(device, pool_, 0); // frees all sets
+    for (GpuModel& m : models_) // recreate those of the remaining models (their textures still stand)
         for (GpuPart& part : m.parts) part.set = createSet(device, part.textures);
 }
 
@@ -178,7 +178,7 @@ void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> 
     VkDevice device = ctx.device();
     vkDeviceWaitIdle(device);
     destroyModels(device, first);
-    first = models_.size(); // weniger als first vorhanden: direkt dahinter
+    first = models_.size(); // fewer than first present: right behind them
     uint32_t partsLeft = kMaxParts;
     for (const GpuModel& kept : models_) partsLeft -= std::min(partsLeft, (uint32_t)kept.parts.size());
     models_.resize(std::min<size_t>(first + models.size(), kMaxModels));
@@ -187,7 +187,7 @@ void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> 
         GpuModel& m = models_[i];
         if (data.empty()) continue;
         if (data.parts.size() > partsLeft) {
-            logInfo("Modelle: mehr als {} Teile zusammen - Modell {} wird nicht gezeichnet", kMaxParts, i);
+            logInfo("Models: more than {} parts in total - model {} is not drawn", kMaxParts, i);
             continue;
         }
         partsLeft -= (uint32_t)data.parts.size();
@@ -202,8 +202,8 @@ void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> 
             GpuPart& part = m.parts[p];
             part.firstIndex = source.firstIndex;
             part.indexCount = source.indexCount;
-            // Grundfarbe sRGB (gelesen wird linear), Normalen und ORM sind Zahlen, keine Farben: UNORM.
-            // Ersatz ohne Bild: weiß, flache Normale (0, 0, 1), keine Verdeckung / ganz rau / kein Metall
+            // Base color sRGB (read linearly), normals and ORM are numbers, not colors: UNORM.
+            // Fallback without an image: white, flat normal (0, 0, 1), no occlusion / fully rough / no metal
             static const uint8_t kWhite[4] = {255, 255, 255, 255}, kFlat[4] = {128, 128, 255, 255},
                                  kOrm[4] = {255, 255, 0, 255};
             part.textures[0] = createTexture(ctx, source.baseColor, VK_FORMAT_R8G8B8A8_SRGB, kWhite);
@@ -244,7 +244,7 @@ VkDescriptorSet ModelRenderer::createSet(VkDevice device, const GpuTexture (&tex
     return set;
 }
 
-// Mipmaps: jede Stufe halb so groß, auf der GPU gefiltert
+// Mipmaps: every level half the size, filtered on the GPU
 ModelRenderer::GpuTexture ModelRenderer::createTexture(const VulkanContext& ctx, const ModelTexture& data,
                                                        VkFormat format, const uint8_t (&fallback)[4]) {
     VkDevice device = ctx.device();
@@ -302,7 +302,7 @@ ModelRenderer::GpuTexture ModelRenderer::createTexture(const VulkanContext& ctx,
             .imageExtent = {width, height, 1},
         };
         vkCmdCopyBufferToImage(cmd, staging.buffer, texture.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
-        // Mipmaps: jede Stufe aus der vorigen (lineare Filterung; bei sRGB rechnet die GPU linear)
+        // Mipmaps: every level from the previous one (linear filtering; with sRGB the GPU computes linearly)
         for (uint32_t mip = 1; mip < mips; ++mip) {
             imageBarrier(cmd, texture.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                          mip - 1, 1, VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT,
@@ -318,7 +318,7 @@ ModelRenderer::GpuTexture ModelRenderer::createTexture(const VulkanContext& ctx,
             vkCmdBlitImage(cmd, texture.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, texture.image,
                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
         }
-        // Alle Stufen außer der letzten liegen jetzt als Quelle vor, die letzte noch als Ziel
+        // All levels except the last now lie as a source, the last still as a target
         if (mips > 1)
             imageBarrier(cmd, texture.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                          0, mips - 1, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
@@ -334,7 +334,7 @@ ModelRenderer::GpuTexture ModelRenderer::createTexture(const VulkanContext& ctx,
 
 void ModelRenderer::prepare(const VulkanContext& ctx, int frameSlot, std::span<const ModelInstance> instances,
                             const Frustum& frustum, const Vec3& camera) {
-    // Je Modell zusammenhängend: erst die im Bild, dann die übrigen in Reichweite (werfen trotzdem Schatten)
+    // Contiguous per model: first those in the picture, then the rest within reach (they still cast shadows)
     std::vector<GpuModelInstance> gpu;
     for (size_t id = 0; id < models_.size(); ++id) {
         GpuModel& m = models_[id];
@@ -344,7 +344,7 @@ void ModelRenderer::prepare(const VulkanContext& ctx, int frameSlot, std::span<c
         std::vector<GpuModelInstance> hidden;
         for (const ModelInstance& inst : instances) {
             if ((size_t)inst.model != id) continue;
-            // Kugel um das gedrehte Modell: Mitte mitdrehen (wie model.vert)
+            // Sphere around the rotated model: rotate the center along (as in model.vert)
             const float c = std::cos(inst.yaw), s = std::sin(inst.yaw);
             const Vec3 center = inst.position + Vec3{c * m.center.x - s * m.center.z, m.center.y,
                                                      s * m.center.x + c * m.center.z} * inst.scale;
@@ -391,6 +391,6 @@ void ModelRenderer::recordShadow(VkCommandBuffer cmd) const {
     for (const GpuModel& m : models_) {
         if (m.instanceCount == 0) continue;
         bindBuffers(cmd, m);
-        vkCmdDrawIndexed(cmd, m.indexCount, m.instanceCount, 0, 0, m.firstInstance); // Tiefe braucht keine Texturen
+        vkCmdDrawIndexed(cmd, m.indexCount, m.instanceCount, 0, 0, m.firstInstance); // depth needs no textures
     }
 }

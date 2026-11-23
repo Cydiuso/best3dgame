@@ -7,46 +7,46 @@
 
 #include "audio/Mixer.h"
 
-// Alle Klänge des Spiels
+// All sounds of the game
 enum class Sound : uint8_t {
-    AxeWood,   // Axt trifft Holz
-    Swing,     // Waffe schwingt durch die Luft
-    TreeCreak, // Stamm knarzt und bricht, Baum beginnt zu fallen
-    TreeCrash, // Baum schlägt auf
-    Step,      // Schritt im Gras
+    AxeWood,   // axe hits wood
+    Swing,     // weapon swings through the air
+    TreeCreak, // trunk creaks and breaks, tree starts to fall
+    TreeCrash, // tree hits the ground
+    Step,      // footstep in grass
     Jump,
     Land,
-    Hit,       // Treffer an einer Figur
-    Death,     // Figur bricht zusammen
+    Hit,       // hit on a figure
+    Death,     // figure collapses
     UiClick,
     UiHover,
-    Bird,      // Vogelruf (Atmosphäre)
-    WaterLap,  // Plätschern am Teich
-    Wind,      // Endlosschleife (Atmosphäre), Lautstärke nach der Windstärke
-    Storm,     // Endlosschleife: Heulen bei starkem Wind
-    Rustle,    // Endlosschleife: Laubrauschen der Bäume ringsum im Wind
-    Crickets,  // Endlosschleife: Grillen zirpen (nachts), Lautstärke nach der Tageszeit
-    Owl,       // Eulenruf aus den Bäumen (nachts)
-    Frog,      // Froschquaken am Wasser (nachts)
-    // Schritte je Untergrund (world/GroundSurface.h; Step = Gras)
+    Bird,      // bird call (ambience)
+    WaterLap,  // splashing at the pond
+    Wind,      // loop (ambience), volume by wind strength
+    Storm,     // loop: howling in strong wind
+    Rustle,    // loop: rustling leaves of the surrounding trees in the wind
+    Crickets,  // loop: crickets chirping (at night), volume by time of day
+    Owl,       // owl call from the trees (at night)
+    Frog,      // frog croaking at the water (at night)
+    // Footsteps per ground type (world/GroundSurface.h; Step = grass)
     StepLeaves, StepDirt, StepGravel, StepRock, StepSnow, StepMud, StepWater, StepWood,
     Count
 };
 
 struct SoundDef {
-    const char* file;     // Dateiname ohne Endung für eigene WAVs ("<file>_<n>.wav" bzw. "<file>.wav")
-    int         variants; // so viele Abwandlungen, damit Wiederholungen nicht mechanisch klingen
+    const char* file;     // file name without extension for custom WAVs ("<file>_<n>.wav" or "<file>.wav")
+    int         variants; // this many variations so repetitions do not sound mechanical
 };
 const SoundDef& soundDef(Sound sound);
 
-// Hält alle Klänge im Speicher (Mono, 48 kHz, Float; zusammen gut 9 MB, davon über die Hälfte die Windschleifen).
-// Standard: beim Start prozedural erzeugt (SoundSynth.cpp). Liegt im Ordner sounds/ neben dem Programm eine WAV-
-// Datei mit passendem Namen, ersetzt sie die jeweilige Abwandlung (z. B. sounds/axt_holz_2.wav).
+// Keeps all sounds in memory (mono, 48 kHz, float; together a good 9 MB, more than half of it the wind loops). Default:
+// generated procedurally at startup (SoundSynth.cpp). If the folder sounds/ next to the program holds a WAV file with a
+// matching name, it replaces that variation (e.g. sounds/axt_holz_2.wav).
 class SoundBank {
 public:
     void load(const std::filesystem::path& overrideDir);
 
-    // Abwandlung variant (wird auf die vorhandene Anzahl begrenzt)
+    // Variation variant (clamped to the available count)
     const SoundBuffer* get(Sound sound, int variant = 0) const;
     int                variants(Sound sound) const { return (int)sounds_[(size_t)sound].size(); }
 
@@ -54,5 +54,5 @@ private:
     std::array<std::vector<SoundBuffer>, (size_t)Sound::Count> sounds_;
 };
 
-// Prozeduraler Klang (SoundSynth.cpp); variant wählt die Abwandlung (deterministisch)
+// Procedural sound (SoundSynth.cpp); variant picks the variation (deterministic)
 std::vector<float> synthesizeSound(Sound sound, int variant);

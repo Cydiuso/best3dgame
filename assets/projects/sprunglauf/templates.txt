@@ -1,0 +1,19 @@
+# best3dgame templates of the example "Sprunglauf": one enemy. In side view it patrols (back and forth up to the
+# edge or wall); whoever touches it loses "damage" health, whoever jumps on it from above defeats it.
+# speed is a factor on the run speed of the play style.
+template "Wurzelwicht" enemy
+property "health" 10
+property "damage" 34
+property "nexus_damage" 0
+property "speed" 0.3
+property "swing_pause" 2
+property "reach" 2
+property "attention" 9
+property "body_radius" 0.45
+property "height" 2.1
+property "size" 0.6
+property "width" 1.4
+property "antlers" 0.5
+property "body_color" #5A3A6A
+property "growth_color" #8A7A3A
+property "eye_color" #6FD8E8

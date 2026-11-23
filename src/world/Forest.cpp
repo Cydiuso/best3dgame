@@ -8,14 +8,14 @@
 #include "world/World.h"
 
 namespace {
-constexpr double kRecentFallSeconds = kLogSeconds; // so lange wird die Fallrichtung mitgeschickt
+constexpr double kRecentFallSeconds = kLogSeconds; // the fall direction is sent along this long
 constexpr size_t kMaxDamaged = 64, kMaxFalls = 48;
 constexpr float  kGravity = 9.81f;
-constexpr float  kFallStep = 1.0f / 240.0f; // s, fester Schritt der Fallkurve (überall gleich)
-constexpr float  kLogLength = 0.75f;        // fester Stamm als Anteil der Baumhöhe (darüber die nachgiebige Krone)
-constexpr float  kLogRadius = 0.85f;        // mittlerer Radius als Anteil des Stammfußes (verjüngt sich)
+constexpr float  kFallStep = 1.0f / 240.0f; // s, fixed step of the fall curve (the same everywhere)
+constexpr float  kLogLength = 0.75f;        // rigid trunk as a share of the tree height (the yielding crown above it)
+constexpr float  kLogRadius = 0.85f;        // mean radius as a share of the trunk foot (tapers)
 
-// Punkt der Strecke a..b, der waagrecht am nächsten an p liegt
+// Point of the segment a..b that is horizontally closest to p
 Vec3 closestOnSegmentXZ(const LogCollider& s, const Vec3& p) {
     const float dx = s.b.x - s.a.x, dz = s.b.z - s.a.z;
     const float lenSq = std::max(dx * dx + dz * dz, 1e-6f);
@@ -23,7 +23,7 @@ Vec3 closestOnSegmentXZ(const LogCollider& s, const Vec3& p) {
     return s.a + (s.b - s.a) * k;
 }
 
-// Kleinster Abstand² zweier Strecken p1..q1 und p2..q2 (nach Ericson, Real-Time Collision Detection 5.1.9)
+// Smallest distance² of two segments p1..q1 and p2..q2 (after Ericson, Real-Time Collision Detection 5.1.9)
 float segmentDistanceSq(const Vec3& p1, const Vec3& q1, const Vec3& p2, const Vec3& q2) {
     const Vec3 d1 = q1 - p1, d2 = q2 - p2, r = p1 - p2;
     const float a = dot(d1, d1), e = dot(d2, d2), f = dot(d2, r);
@@ -52,8 +52,8 @@ float segmentDistanceSq(const Vec3& p1, const Vec3& q1, const Vec3& p2, const Ve
     return dot(d, d);
 }
 
-// Zeit seit dem Fällen, bis die Fallkurve (vor dem Aufschlag) die Neigung tilt erreicht, und die Winkelgeschwindigkeit
-// dort – dieselben Schritte wie fallTilt
+// Time since felling until the fall curve (before impact) reaches the tilt tilt, and the angular velocity there – the
+// same steps as fallTilt
 float curveTimeAt(const Tree& tree, float tilt, float& speedOut) {
     const float L = std::max(treeHeight(tree), 2.0f);
     float at = 0.02f, speed = 0.08f, seconds = 0;
@@ -68,7 +68,7 @@ float curveTimeAt(const Tree& tree, float tilt, float& speedOut) {
 } // namespace
 
 int hitsToFell(const Tree& tree) {
-    // Laubbäume haben dickere Stämme (siehe trunkRadius in Trees.cpp)
+    // Broadleaf trees have thicker trunks (see trunkRadius in Trees.cpp)
     const float size = tree.scale * (tree.type == TreeType::Broadleaf ? 1.15f : 1.0f);
     return std::clamp((int)std::lround(size * 6.0f - 1.0f), 4, 9);
 }
@@ -77,7 +77,7 @@ int treeToughness(const Tree& tree) { return hitsToFell(tree) * kChopPowerNormal
 
 int hitsLeft(const Tree& tree, int damage, Race race) {
     const int power = raceDef(race).chopPower;
-    return std::max(0, (treeToughness(tree) - damage + power - 1) / power); // aufgerundet
+    return std::max(0, (treeToughness(tree) - damage + power - 1) / power); // rounded up
 }
 
 int woodFromTree(const Tree&, Race race) { return 1 + raceDef(race).bonusWood; }
@@ -97,7 +97,7 @@ Vec3 billetHalf(const Tree& t) {
 BilletSpot billetSpot(const World& world, int tree, float yaw, float originX, float originZ, int index) {
     const Tree& t = world.trees()[(size_t)tree];
     const int count = billetCount(t);
-    // Gleichmäßig entlang des (liegenden) festen Stamms, etwas gestreut, zu beiden Seiten daneben
+    // Evenly along the (lying) rigid trunk, somewhat scattered, on both sides next to it
     const float length = kLogLength * treeHeight(t);
     const float along = length * (0.12f + 0.8f * ((float)index + 0.5f + 0.6f * (hashToUnit(tree, index, 911) - 0.5f)) /
                                               (float)count);
@@ -117,7 +117,7 @@ Vec3 logPivot(const Tree& t) { return {t.x, t.y + kStumpHeight * t.scale, t.z}; 
 Quat tiltTurn(float tilt, float yaw) {
     if (tilt == 0.0f) return {};
     const Vec3 dir{std::sin(yaw), 0, -std::cos(yaw)};
-    return quatFromAxisAngle(Vec3{dir.z, 0, -dir.x}, tilt); // Achse = cross(oben, dir): oben kippt Richtung dir
+    return quatFromAxisAngle(Vec3{dir.z, 0, -dir.x}, tilt); // axis = cross(up, dir): up tips towards dir
 }
 
 float chopDistance(const Tree& tree, const Vec3& feet) {
@@ -129,7 +129,7 @@ float landingTilt(const World& world, const Tree& t, float yaw) {
     const float H = treeHeight(t);
     const Vec3 dir{std::sin(yaw), 0, -std::cos(yaw)};
     const Vec3 pivot{t.x, t.y + kStumpHeight * t.scale, t.z};
-    // Erster Winkel, bei dem Stamm oder Krone den Boden berühren (die Krone stützt ihn etwas ab)
+    // First angle at which trunk or crown touch the ground (the crown props it up a little)
     struct Probe {
         float along, clearance;
     };
@@ -144,8 +144,8 @@ float landingTilt(const World& world, const Tree& t, float yaw) {
 }
 
 float fallTilt(const Tree& tree, float landing, float seconds, bool* landed, float* speedOut, bool* impact) {
-    // Starrer Stab, der um seinen Fuß kippt: θ'' = 3g / (2L) · sin θ. Fester Zeitschritt ab dem Fällen, damit
-    // jeder, der dieselbe Zeit einsetzt, genau dieselbe Neigung bekommt.
+    // Rigid rod tipping about its foot: θ'' = 3g / (2L) · sin θ. Fixed time step from felling, so everyone using the
+    // same time gets exactly the same tilt.
     const float L = std::max(treeHeight(tree), 2.0f);
     float tilt = 0.02f, speed = 0.08f;
     int bounces = 0;
@@ -154,7 +154,7 @@ float fallTilt(const Tree& tree, float landing, float seconds, bool* landed, flo
         speed += 1.5f * kGravity / L * std::sin(std::max(tilt, 0.01f)) * kFallStep;
         tilt += speed * kFallStep;
         if (tilt < landing) continue;
-        tilt = landing; // aufschlagen und etwas zurückfedern
+        tilt = landing; // hit the ground and bounce back a little
         if (impact) *impact = true;
         speed = -speed * 0.22f;
         if (++bounces >= 2 || std::abs(speed) < 0.1f) {
@@ -186,7 +186,7 @@ int Forest::findTarget(const World& world, const Vec3& feet, float yaw) const {
         if (dist > kChopReach) continue;
         const Vec3 to{t.x - feet.x, 0, t.z - feet.z};
         const float centerDist = std::max(length(to), 1e-3f);
-        // Winkel zwischen Blick und Stamm, abzüglich der halben Stammbreite (dicke Stämme trifft man leichter)
+        // Angle between view and trunk, minus half the trunk width (thick trunks are easier to hit)
         const float angle = std::acos(std::clamp(dot(forward, to * (1.0f / centerDist)), -1.0f, 1.0f)) -
                             std::atan2(t.trunkRadius, centerDist);
         if (angle < kChopAim && angle < bestAngle) {
@@ -213,13 +213,13 @@ void logLocalPath(const World& world, const Tree& t, std::vector<TrunkPoint>& ou
         const TrunkPoint& a = path[k];
         const TrunkPoint& b = path[k + 1];
         if (b.pos.y <= pivot.y) continue;
-        if (out.empty()) { // erster Punkt genau auf der Schnittfläche
+        if (out.empty()) { // first point exactly on the cut face
             const float s = std::clamp((pivot.y - a.pos.y) / std::max(b.pos.y - a.pos.y, 1e-4f), 0.0f, 1.0f);
             out.push_back({a.pos + (b.pos - a.pos) * s - pivot, a.radius + (b.radius - a.radius) * s});
         }
         out.push_back({b.pos - pivot, b.radius});
     }
-    if (out.size() < 2) { // kein Modellstamm (sollte nicht vorkommen): gerade wie früher
+    if (out.size() < 2) { // no model trunk (should not happen): straight as before
         const LogShape s = logShape(t);
         out = {{{0, 0, 0}, s.bottomRadius}, {{0, s.length, 0}, s.topRadius}};
     }
@@ -227,7 +227,7 @@ void logLocalPath(const World& world, const Tree& t, std::vector<TrunkPoint>& ou
 
 LogPose Forest::poseOrCurve(const World& world, int tree) const {
     const Life& life = trees_[(size_t)tree];
-    // Frei: wo die Physik ihn hat; sonst (Client, bevor die erste Lage ankommt) am Landewinkel
+    // Free: where the physics has it; otherwise (client, before the first pose arrives) at the landing angle
     return life.hasPose ? life.pose : LogPose{logPivot(world.trees()[(size_t)tree]), tiltTurn(life.landing, life.fallYaw)};
 }
 
@@ -274,14 +274,14 @@ void Forest::setLogPose(int tree, const LogPose& pose) {
 void Forest::setLogPoseTarget(const World& world, int tree, const LogPose& pose, double now) {
     if (!valid(tree) || !trees_[(size_t)tree].felled || !trees_[(size_t)tree].hasFall) return;
     Life& life = trees_[(size_t)tree];
-    // Erste Lage: von dort, wo die Fallkurve den Stamm gerade zeigt, hingleiten (kein Sprung)
+    // First pose: glide there from where the fall curve currently shows the trunk (no jump)
     if (!life.hasPose) life.pose = curvePose(world, tree, now);
     life.target = pose;
     life.hasPose = true;
 }
 
 void Forest::approachLogPoses(float dt) {
-    // Etwa 1/12 s hinter dem Server her: weich genug für 20 Pakete/s, ohne merklich nachzuhinken
+    // About 1/12 s behind the server: smooth enough for 20 packets/s without lagging noticeably
     const float k = 1.0f - std::exp(-dt * 12.0f);
     for (Life& life : trees_) {
         if (life.hasPose) {
@@ -312,11 +312,11 @@ Vec3 Forest::billetOrigin(const World& world, int tree) const {
 
 BilletSpot Forest::billetSpotOf(const World& world, int tree, int index) const {
     LogPose pose;
-    if (!billetPose(tree, index, pose)) { // noch keine Lage: wo er entsteht, auf dem Boden darunter
+    if (!billetPose(tree, index, pose)) { // no pose yet: where it appears, on the ground below
         const BilletStart s = billetStart(world, tree, index);
         pose = {{s.pos.x, world.terrain().heightAt(s.pos.x, s.pos.z), s.pos.z}, s.turn};
     } else {
-        pose.base.y -= billetHalf(world.trees()[(size_t)tree]).y; // Lage = Mitte, der Platz liegt am Boden
+        pose.base.y -= billetHalf(world.trees()[(size_t)tree]).y; // pose = center, the spot lies on the ground
     }
     const Vec3 along = rotate(pose.turn, {1, 0, 0});
     return {pose.base, std::atan2(along.z, along.x)};
@@ -327,9 +327,9 @@ BilletStart Forest::billetStart(const World& world, int tree, int index) const {
     const Tree& t = world.trees()[(size_t)tree];
     const Vec3 half = billetHalf(t);
     const Vec3 up{0, 1, 0};
-    auto aroundY = [](float yaw) { return quatFromAxisAngle({0, 1, 0}, -yaw); }; // wie die Drehung im Renderer
+    auto aroundY = [](float yaw) { return quatFromAxisAngle({0, 1, 0}, -yaw); }; // like the rotation in the renderer
     if (index >= kCrownBilletFirst) {
-        // Aus der Krone: wo sie beim Aufschlag liegt (Landewinkel), etwas versetzt, fallen auf den Boden
+        // From the crown: where it lies at impact (landing angle), somewhat offset, fall onto the ground
         const int k = index - kCrownBilletFirst;
         const float H = treeHeight(t);
         const Vec3 across{std::cos(life.fallYaw), 0, std::sin(life.fallYaw)};
@@ -338,7 +338,7 @@ BilletStart Forest::billetStart(const World& world, int tree, int index) const {
                          across * side + up * 0.6f;
         return {pos, up * 1.2f + across * (side * 1.6f), aroundY(life.fallYaw + (hashToUnit(tree, index, 913) - 0.5f) * 2.4f)};
     }
-    // Vom Zerhacken: aus dem Stamm über ihm, zu beiden Seiten hinaus (dort, wo der Stamm beim Zerhacken lag)
+    // From chopping: out of the trunk above it, out to both sides (where the trunk lay when chopped)
     const BilletSpot ground = billetSpot(world, tree, life.billetYaw, t.x + life.billetDX, t.z + life.billetDZ, index);
     const Vec3 dir{std::sin(life.billetYaw), 0, -std::cos(life.billetYaw)};
     const Vec3 origin{t.x + life.billetDX, 0, t.z + life.billetDZ};
@@ -349,7 +349,7 @@ BilletStart Forest::billetStart(const World& world, int tree, int index) const {
     Vec3 out = ground.pos - pos;
     out.y = 0;
     const float dist = std::max(length(out), 0.1f);
-    // Flugbahn ungefähr auf den alten Platz zu (0,6 s), danach rollen und kippen sie, wie sie fallen
+    // Trajectory roughly towards the old spot (0.6 s), after that they roll and tip as they fall
     return {pos, out * (1.0f / dist) * (dist / 0.6f) + up * 2.6f, aroundY(ground.yaw)};
 }
 
@@ -371,7 +371,7 @@ void Forest::setBilletPose(int tree, int index, const LogPose& pose) {
 void Forest::setBilletPoseTarget(int tree, int index, const LogPose& pose) {
     if (!valid(tree) || index < 0 || index >= kMaxBillets) return;
     Life& life = trees_[(size_t)tree];
-    if (!(life.billetPosed & (1u << index))) life.billetPose[index] = pose; // erste Lage: gleich dort
+    if (!(life.billetPosed & (1u << index))) life.billetPose[index] = pose; // first pose: right there
     life.billetTarget[index] = pose;
     life.billetPosed = (uint16_t)(life.billetPosed | (1u << index));
 }
@@ -396,7 +396,7 @@ int Forest::findLog(const World& world, const Vec3& feet, float yaw, double now)
     for (size_t i = 0; i < trees_.size(); ++i) {
         parts.clear();
         if (!trees_[i].felled || !logSegments(world, (int)i, now, parts)) continue;
-        // Nächster Punkt der (krummen) Mittellinie, waagrecht; Abstand bis zur Oberfläche wie bei stehenden Stämmen
+        // Nearest point of the (crooked) center line, horizontally; distance to the surface as with standing trunks
         LogCollider log{};
         Vec3 p{};
         float bestDist = 1e9f;
@@ -414,8 +414,8 @@ int Forest::findLog(const World& world, const Vec3& feet, float yaw, double now)
         if (centerDist - log.radius > kChopReach || std::abs(p.y - feet.y) > 2.0f) continue;
         const float angle = std::acos(std::clamp(dot(forward, to * (1.0f / centerDist)), -1.0f, 1.0f)) -
                             std::atan2(log.radius, centerDist);
-        // Der Stamm ist lang: zählt, ob der Blick irgendwo auf ihn zeigt – grob über den Winkel zum nächsten Punkt
-        // und zur Länge, die vor dem Spieler liegt
+        // The trunk is long: what counts is whether the view points at it anywhere – roughly via the angle to the
+        // nearest point and the length that lies in front of the player
         if (angle < kChopAim + 0.5f && angle < bestAngle) {
             bestAngle = angle;
             best = (int)i;
@@ -440,18 +440,18 @@ bool Forest::chopLog(const World& world, int tree, double now) {
     Life& life = trees_[(size_t)tree];
     ++revision_;
     if (++life.logChops < kLogChops) return false;
-    // Scheite dort, wo der Stamm jetzt liegt (er kann weggerollt sein): unteres Ende und waagrechte Richtung
+    // Billets where the trunk lies now (it may have rolled away): lower end and horizontal direction
     LogCollider log;
     logCapsule(world, tree, now, log);
     const Tree& t = world.trees()[(size_t)tree];
     life.billetYaw = fallYawFromByte(fallYawToByte(std::atan2(log.b.x - log.a.x, -(log.b.z - log.a.z))));
-    // Wie im Netz gerundet (BilletPile::dx, dz), damit Server und Clients die Scheite an derselben Stelle haben
+    // Rounded as in the network (BilletPile::dx, dz), so server and clients have the billets at the same spot
     life.billetDX = std::round((log.a.x - t.x) / kBilletOriginStep) * kBilletOriginStep;
     life.billetDZ = std::round((log.a.z - t.z) / kBilletOriginStep) * kBilletOriginStep;
-    life.hasFall = false; // zerhackt: kein liegender Stamm mehr, der Stumpf bleibt bis zum Nachwachsen
+    life.hasFall = false; // chopped: no lying trunk anymore, the stump stays until regrowth
     life.hasPose = false;
     life.logChops = 0;
-    life.billets = (uint16_t)(life.billets | ((1u << billetCount(world.trees()[(size_t)tree])) - 1u)); // Krone bleibt
+    life.billets = (uint16_t)(life.billets | ((1u << billetCount(world.trees()[(size_t)tree])) - 1u)); // crown stays
     life.billetsSince = now;
     return true;
 }
@@ -461,7 +461,7 @@ void Forest::piles(std::vector<BilletPile>& out) const {
     for (size_t i = 0; i < trees_.size(); ++i) {
         const Life& life = trees_[i];
         if (life.billets == 0) continue;
-        // Ursprung gegenüber dem Fußpunkt des Baums (ohne World: aus dem gespeicherten Abstand)
+        // Origin relative to the foot point of the tree (without World: from the stored offset)
         out.push_back({(uint16_t)i, fallYawToByte(life.billetYaw), life.billets,
                        (int16_t)std::lround(life.billetDX / kBilletOriginStep),
                        (int16_t)std::lround(life.billetDZ / kBilletOriginStep)});
@@ -476,14 +476,14 @@ int Forest::findBillet(const World& world, const Vec3& feet, float yaw, int& ind
         const Life& life = trees_[i];
         if (life.billets == 0) continue;
         const Tree& t = world.trees()[i];
-        if (std::abs(t.x - feet.x) > 20.0f || std::abs(t.z - feet.z) > 20.0f) continue; // Scheite liegen am Stamm
+        if (std::abs(t.x - feet.x) > 20.0f || std::abs(t.z - feet.z) > 20.0f) continue; // billets lie at the trunk
         for (int k = 0; k < kMaxBillets; ++k) {
             if (!(life.billets & (1u << k))) continue;
             const BilletSpot s = billetSpotOf(world, (int)i, k);
             const Vec3 to{s.pos.x - feet.x, 0, s.pos.z - feet.z};
             const float dist = length(to);
             if (dist > kBilletReach || std::abs(s.pos.y - feet.y) > 2.0f) continue;
-            // Bevorzugt, was vor einem liegt; ganz nah zählt jede Richtung
+            // Prefer what lies in front of you; very close, every direction counts
             const float facing = dist < 0.8f ? 1.0f : dot(forward, to * (1.0f / dist));
             if (facing < 0.3f) continue;
             const float score = dist * (2.0f - facing);
@@ -535,7 +535,7 @@ bool Forest::hitTree(const World& world, int tree, int damage, float pushYaw, do
     life.since = now;
     ++revision_;
     if (life.damage < treeToughness(world.trees()[(size_t)tree])) return false;
-    // Umgestoßen: beginnt mit etwas Schwung (ein Stück in seiner Fallkurve), nicht aus dem Stand
+    // Knocked over: starts with some momentum (a bit into its fall curve), not from standstill
     fell(world, tree, pushYaw, now - kKnockHeadStart);
     knocked_.push_back((uint16_t)tree);
     return true;
@@ -548,7 +548,7 @@ bool Forest::applyFallHits(const World& world, double now) {
         while (life.felled && life.hasFall && life.hitsApplied < life.hitCount &&
                now - life.since >= life.hits[life.hitsApplied].at) {
             const Life::FallHit hit = life.hits[life.hitsApplied++];
-            hitTree(world, hit.tree, hit.damage, hit.yaw, now); // kann falling_ verlängern (Domino)
+            hitTree(world, hit.tree, hit.damage, hit.yaw, now); // can extend falling_ (domino)
             changed = true;
         }
         if (!life.felled || !life.hasFall || life.hitsApplied >= life.hitCount)
@@ -575,13 +575,13 @@ void Forest::planFallHits(const World& world, int tree) {
     const Vec3 across{std::cos(life.fallYaw), 0, std::sin(life.fallYaw)};
     std::vector<TrunkPoint> local;
     logLocalPath(world, t, local);
-    // Trägheitsmoment um die Schnittfläche (kg m²) – Energie des Stoßes = ½ I ω²
+    // Moment of inertia about the cut face (kg m²) – energy of the impact = ½ I ω²
     float inertia = 0, reach = 0;
     for (size_t k = 0; k + 1 < local.size(); ++k) {
         const float len = length(local[k + 1].pos - local[k].pos);
         const float r = (local[k].radius + local[k + 1].radius) * 0.5f;
         const Vec3 mid = (local[k].pos + local[k + 1].pos) * 0.5f;
-        inertia += 650.0f * kPi * r * r * len * dot(mid, mid); // 650 kg/m³ wie in der Physik
+        inertia += 650.0f * kPi * r * r * len * dot(mid, mid); // 650 kg/m³ as in the physics
         reach = std::max(reach, length(local[k + 1].pos));
     }
 
@@ -600,7 +600,7 @@ void Forest::planFallHits(const World& world, int tree) {
         const float ox = n.trunkX - pivot.x, oz = n.trunkZ - pivot.z;
         const float along = ox * dir.x + oz * dir.z, side = ox * across.x + oz * across.z;
         if (along < -1.0f || along > reach + 1.0f || std::abs(side) > 3.0f) continue;
-        // Sein Stamm bis kTrunkColliderHeight (wie der Körper in der Physik)
+        // Its trunk up to kTrunkColliderHeight (like the body in the physics)
         world.trunkPath(n, other);
         size_t count = 0;
         float spread = 0;
@@ -615,7 +615,7 @@ void Forest::planFallHits(const World& world, int tree) {
             for (size_t j = 0; j + 1 < local.size(); ++j) {
                 const float rj = std::max(local[j].radius, local[j + 1].radius);
                 const Vec3 near = closestOnSegmentXZ({moved[j], moved[j + 1], 0}, center);
-                if (std::hypot(near.x - center.x, near.z - center.z) > spread + rj) continue; // weit daneben
+                if (std::hypot(near.x - center.x, near.z - center.z) > spread + rj) continue; // far off
                 for (size_t k = 0; k < count; ++k) {
                     const float r = rj + std::max(other[k].radius, other[k + 1].radius);
                     if (segmentDistanceSq(moved[j], moved[j + 1], other[k].pos, other[k + 1].pos) < r * r) return true;
@@ -623,7 +623,7 @@ void Forest::planFallHits(const World& world, int tree) {
             }
             return false;
         };
-        if (touches(0.03f)) continue; // zusammengewachsen: berühren sich schon im Stehen
+        if (touches(0.03f)) continue; // grown together: already touching while standing
         for (float tilt = 0.03f; tilt <= life.landing; tilt += 0.005f)
             if (touches(tilt)) {
                 contacts.push_back({tilt, (int)i, along, side});
@@ -632,18 +632,18 @@ void Forest::planFallHits(const World& world, int tree) {
     }
     std::sort(contacts.begin(), contacts.end(), [](const Contact& a, const Contact& b) { return a.tilt < b.tilt; });
 
-    // Der Reihe nach: wer davon fällt, gibt den Weg frei; am ersten, der stehen bleibt, bleibt der Stamm hängen
+    // In order: whoever falls from it clears the way; the trunk gets stuck at the first one that stays standing
     for (const Contact& c : contacts) {
         if (life.hitCount >= kMaxFallHits) break;
         float speed = 0;
         const float at = curveTimeAt(t, c.tilt, speed);
         const int damage = (int)std::lround(0.5f * inertia * speed * speed / kJoulesPerChopPoint);
         const bool fells = trees_[(size_t)c.tree].damage + damage >= treeToughness(trees[(size_t)c.tree]);
-        // Seitlich getroffen: etwas zur Seite gestoßen
+        // Hit from the side: pushed aside a little
         const float push = std::clamp(0.8f * std::atan2(c.side, std::max(c.along, 0.5f)), -0.5f, 0.5f);
         life.hits[life.hitCount++] = {(uint16_t)c.tree, at, damage, life.fallYaw + push};
-        logInfo("Baum {} trifft beim Fallen Baum {} nach {:.2f} s ({:.0f} J, {} Hiebpunkte): {}", tree, c.tree, at,
-                0.5f * inertia * speed * speed, damage, fells ? "fällt mit" : "bleibt hängen");
+        logInfo("Tree {} hits tree {} while falling after {:.2f} s ({:.0f} J, {} chop points): {}", tree, c.tree, at,
+                0.5f * inertia * speed * speed, damage, fells ? "falls too" : "gets stuck");
         if (!fells) {
             life.hang = (uint8_t)std::clamp((int)(c.tilt / kHangStep), 1, 255);
             life.landing = (float)life.hang * kHangStep;
@@ -657,7 +657,7 @@ void Forest::planFallHits(const World& world, int tree) {
 void Forest::startFall(const World& world, int tree, float fallYaw, double since, uint8_t hang) {
     Life& life = trees_[(size_t)tree];
     const Tree& t = world.trees()[(size_t)tree];
-    // Wie im Netz gerundet, damit Server und Clients denselben Stamm an derselben Stelle haben
+    // Rounded as in the network, so server and clients have the same trunk at the same spot
     life.fallYaw = fallYawFromByte(fallYawToByte(fallYaw));
     life.hang = hang;
     life.landing = hang > 0 ? (float)hang * kHangStep : landingTilt(world, t, life.fallYaw);
@@ -671,7 +671,7 @@ void Forest::startFall(const World& world, int tree, float fallYaw, double since
 void Forest::fallTimes(const World& world, int tree) {
     Life& life = trees_[(size_t)tree];
     const Tree& t = world.trees()[(size_t)tree];
-    // Dauer bis zum ersten Aufschlag (ab da ist der Stamm frei) und bis die Krone liegt: die Fallkurve abtasten
+    // Duration until the first impact (from then on the trunk is free) and until the crown lies: sample the fall curve
     life.fallSeconds = 0;
     life.impactSeconds = 0;
     for (bool landed = false; !landed && life.fallSeconds < 6.0f;) {
@@ -679,7 +679,7 @@ void Forest::fallTimes(const World& world, int tree) {
         bool impact = false;
         fallTilt(t, life.landing, life.fallSeconds, &landed, nullptr, &impact);
         if (impact && life.impactSeconds == 0) {
-            // genauer: in 1/240 s zurück bis vor den Aufschlag
+            // more precisely: back in 1/240 s until before the impact
             float s = life.fallSeconds;
             while (s > 0 && (fallTilt(t, life.landing, s - 1.0f / 240.0f, nullptr, nullptr, &impact), impact)) s -= 1.0f / 240.0f;
             life.impactSeconds = s;
@@ -699,7 +699,7 @@ bool Forest::fallOf(int tree, double now, float& yaw, float& landing, double& se
 
 void Forest::logs(const World& world, double now, std::vector<LogCollider>& out) const {
     out.clear();
-    // Nur der feste Stamm, als Kette von Kapseln entlang seiner krummen Mittellinie (die Krone ist zerfallen)
+    // Only the rigid trunk, as a chain of capsules along its crooked center line (the crown has broken apart)
     for (size_t i = 0; i < trees_.size(); ++i)
         if (trees_[i].felled) logSegments(world, (int)i, now, out);
 }
@@ -737,7 +737,7 @@ void Forest::restoreFelled(int tree, double regrowIn, double now) {
     life = {};
     life.felled = true;
     felledFlags_[(size_t)tree] = 1;
-    // vor so langer Zeit gefällt, dass er in regrowIn nachwächst; lange genug her, dass er nicht mehr umfällt
+    // felled so long ago that it regrows in regrowIn; long enough ago that it no longer falls
     life.since = now - (kRegrowSeconds - std::clamp(regrowIn, 0.0, kRegrowSeconds)) - kRecentFallSeconds;
     ++revision_;
 }
@@ -771,17 +771,17 @@ void Forest::applyRemote(const World& world, double now, size_t first, size_t en
                          std::span<const Damage> damaged, std::span<const Fall> falls,
                          std::span<const BilletPile> billets) {
     end = std::min(end, trees_.size());
-    size_t next = 0; // felled ist aufsteigend: gemeinsam mit i durchlaufen
+    size_t next = 0; // felled is ascending: walk through it together with i
     for (size_t i = first; i < end; ++i) {
         while (next < felled.size() && felled[next] < i) ++next;
         const bool isFelled = next < felled.size() && felled[next] == i;
-        if (!isFelled) trees_[i] = {}; // steht (wieder): Fall vergessen
+        if (!isFelled) trees_[i] = {}; // standing (again): forget the fall
         trees_[i].felled = isFelled;
         trees_[i].damage = 0;
     }
     for (const Damage& d : damaged)
         if (valid(d.tree) && !trees_[d.tree].felled) trees_[d.tree].damage = d.damage;
-    // Zerhackte Stämme: der Server schickt für jeden liegenden Stamm einen Fall mit – fehlt er, ist der Stamm weg
+    // Chopped trunks: the server sends a fall along for every lying trunk – if it is missing, the trunk is gone
     std::vector<bool> inFalls(end > first ? end - first : 0, false);
     for (const Fall& f : falls)
         if (f.tree >= first && f.tree < end) inFalls[f.tree - first] = true;
@@ -790,7 +790,7 @@ void Forest::applyRemote(const World& world, double now, size_t first, size_t en
             trees_[i].hasFall = false;
             trees_[i].hasPose = false;
         }
-    // Scheite: Stand des Servers; neu aufgetauchte gelten ab jetzt (fliegen erst noch, siehe kBilletFlight)
+    // Billets: state of the server; newly appeared ones apply from now on (still flying, see kBilletFlight)
     std::vector<uint16_t> masks(end > first ? end - first : 0, 0);
     for (const BilletPile& p : billets)
         if (p.tree >= first && p.tree < end) {
@@ -803,9 +803,9 @@ void Forest::applyRemote(const World& world, double now, size_t first, size_t en
         }
     for (size_t i = first; i < end; ++i) {
         trees_[i].billets = masks[i - first];
-        trees_[i].billetPosed = (uint16_t)(trees_[i].billetPosed & trees_[i].billets); // aufgehobene vergessen
+        trees_[i].billetPosed = (uint16_t)(trees_[i].billetPosed & trees_[i].billets); // forget picked-up ones
     }
-    // Neue Fälle übernehmen (bekannte nicht: die Zeit läuft hier schon mit, jede Nachricht hat eigene Laufzeit)
+    // Take over new falls (not known ones: the time already runs here, every message has its own delay)
     for (const Fall& f : falls)
         if (valid(f.tree) && trees_[f.tree].felled && !trees_[f.tree].hasFall)
             startFall(world, f.tree, fallYawFromByte(f.direction), now - f.age * 0.25, f.hang);

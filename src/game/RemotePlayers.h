@@ -14,58 +14,57 @@
 #include "net/Protocol.h"
 #include "renderer/MeshData.h"
 
-// Die anderen Spieler auf dem Server, wie dieser Client sie sieht.
-// Snapshots kommen mit ~30 Hz und unregelmäßig an. Gezeichnet wird daher leicht in der Vergangenheit
-// (kInterpolationDelay) und zwischen zwei bekannten Zuständen interpoliert – das sieht flüssig aus,
-// auch wenn einzelne Pakete fehlen.
+// The other players on the server as this client sees them.
+// Snapshots arrive at ~30 Hz and irregularly. Drawing therefore happens slightly in the past (kInterpolationDelay),
+// interpolated between two known states – this looks smooth even if single packets are missing.
 class RemotePlayers {
 public:
     struct Shown {
         uint8_t     id;
         std::string name;
         uint32_t    color; // sRGB 0xRRGGBB
-        Vec3        feet;  // interpolierte Position
+        Vec3        feet;  // interpolated position
         Faction     faction;
         Race        race;
-        int         health, maxHealth; // Lebenspunkte (vom Server), 0 = tot
-        bool        lying = false;     // liegt im Bett (Kopf in Richtung yaw)
+        int         health, maxHealth; // health points (from the server), 0 = dead
+        bool        lying = false;     // lies in bed (head towards yaw)
         float       yaw = 0;
     };
 
-    // Ein anderer Spieler hat zum Hieb ausgeholt (für den Ton)
+    // Another player wound up for a blow (for the sound)
     struct Swing {
         uint8_t id;
-        float   seconds; // Dauer des Hiebs (Tempo der Ausrüstung)
+        float   seconds; // duration of the blow (speed of the equipment)
     };
 
     void clear();
     void setLocalId(uint8_t id) { localId_ = id; }
 
     void onSnapshot(const SnapshotMsg& snapshot);
-    // Geschätzte Serverzeit in s (aus dem Server-Tick); gleich bei allen Clients. nullopt vor dem ersten Snapshot
+    // Estimated server time in s (from the server tick); the same on all clients. nullopt before the first snapshot
     std::optional<double> serverSeconds() const {
         return timeSynced_ ? std::optional<double>(serverTime_ / kTickRate) : std::nullopt;
     }
-    // Getroffen: Figur zuckt kurz zurück (reine Optik)
+    // Hit: the figure flinches back briefly (visuals only)
     void startHurt(uint8_t id);
-    // Angezeigte (interpolierte) Position eines Spielers; nullptr, wenn er gerade nicht zu sehen ist
+    // Displayed (interpolated) position of a player; nullptr if they cannot be seen right now
     const Shown* find(uint8_t id) const;
-    // Liefert Beitritte/Abgänge als Meldungstexte
+    // Returns joins/leaves as message texts
     void onPlayerList(const PlayerListMsg& list, std::vector<std::string>& events);
 
-    // Zeit voranschreiben, Zustände interpolieren, Animation
+    // Advance time, interpolate states, animation
     void update(float frameTime);
 
-    // Figuren der lebenden Spieler (Tote verschwinden bis zur Wiederbelebung)
-    // Figuren an mesh; wer eine Fackel trägt, landet mit der Lage der Flamme in torches (falls angegeben)
-    // toon: Seitenansicht – dort zeigt jeder die gewählte Figur (PlayerState::figure); der Sprößling kommt in dieses
-    // Mesh (Cel-Shading). nullptr = Rasse wie gespeichert
+    // Figures of the living players (the dead disappear until revival)
+    // Figures into mesh; whoever carries a torch ends up in torches with the position of the flame (if given)
+    // toon: side view – there everyone shows the chosen figure (PlayerState::figure); the sprout goes into this mesh
+    // (cel shading). nullptr = race as saved
     void appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches = nullptr, MeshData* toon = nullptr) const;
 
     const std::vector<Shown>&      shown() const { return shown_; }
-    // Seit dem letzten Aufruf begonnene Hiebe (leert die Liste)
+    // Blows begun since the last call (clears the list)
     std::vector<Swing>             takeSwings() { return std::exchange(swings_, {}); }
-    const std::vector<PlayerInfo>& roster() const { return roster_; } // alle inkl. eigenem Spieler
+    const std::vector<PlayerInfo>& roster() const { return roster_; } // all including the own player
 
 private:
     struct Sample {
@@ -77,17 +76,17 @@ private:
         PlayerState        current;
         PlayerAnimation    animation;
         bool               valid = false;
-        uint8_t            chops = 0; // zuletzt gesehener Hiebzähler (neuer Wert -> Hieb abspielen)
-        uint8_t            lives = 0; // Wiederbelebungen: neuer Wert -> ins Lager springen statt gleiten
+        uint8_t            chops = 0; // last seen blow counter (new value -> play the blow)
+        uint8_t            lives = 0; // revivals: new value -> jump to the camp instead of gliding
         int                health = 0;
-        float              flash = 0; // s: leuchtet nach einem Treffer noch so lange auf
+        float              flash = 0; // s: still glows this long after a hit
     };
 
     uint8_t                   localId_ = 255;
     std::map<uint8_t, Remote> remotes_;
     std::vector<PlayerInfo>   roster_;
     bool                      hasRoster_ = false;
-    double                    serverTime_ = 0; // geschätzter aktueller Server-Tick
+    double                    serverTime_ = 0; // estimated current server tick
     bool                      timeSynced_ = false;
     uint32_t                  latestTick_ = 0;
     std::vector<Shown>        shown_;

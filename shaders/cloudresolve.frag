@@ -2,14 +2,14 @@
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
 
-// Zeitliches Hochrechnen der Wolken (src/renderer/passes/CloudRenderer.h): aus dem kleinen Bild der Strahlen
-// (clouds.frag, ein Pixel je 2x2 hier) und dem feinen Bild des letzten Frames wird das feine Bild dieses Frames.
-// Das eine Pixel je 2x2, auf das der Strahl dieses Frame gezielt hat, wird mit seinem alten Wert gemischt (glättet das
-// Rauschen der Schritte); die anderen drei übernehmen den alten Wert. Der alte Wert wird an der Stelle gelesen, an der
-// die Wolke im letzten Frame war (Kamera und Wind seither), und auf die Werte der Strahlen ringsum begrenzt – so zieht
-// nichts nach, wenn sich etwas ändert (Berg schiebt sich davor, Kamera dreht schnell).
-// "Ringsum" zählen nur Strahlen, die in ähnlicher Tiefe endeten wie dieses Pixel: an einer Bergkante sehen die Strahlen,
-// die am Hang enden, weniger Wolke als der freie Himmel daneben (sonst gäbe es dort einen hellen Saum).
+// Temporal upscaling of the clouds (src/renderer/passes/CloudRenderer.h): from the small image of the rays
+// (clouds.frag, one pixel per 2x2 here) and the fine image of the last frame the fine image of this frame is made.
+// The one pixel per 2x2 the ray aimed at this frame is mixed with its old value (smooths the noise of the steps); the
+// other three take over the old value. The old value is read at the spot where the cloud was in the last frame (camera
+// and wind since then), and clamped to the values of the surrounding rays – so nothing ghosts when something changes (a
+// mountain moves in front, the camera turns fast).
+// "Surrounding" only counts rays that ended at a similar depth as this pixel: at a mountain edge the rays ending at the
+// slope see less cloud than the free sky next to them (otherwise there would be a bright fringe there).
 layout(location = 0) in vec2 vUV;
 layout(location = 1) in vec3 vFarPoint;
 layout(location = 2) flat in vec3 vForward;
@@ -18,15 +18,15 @@ layout(location = 0) out vec4 outColor;
 
 layout(set = 2, binding = 0) uniform sampler2D uSceneDepth;
 layout(set = 2, binding = 1) uniform sampler3D uNoise;
-layout(set = 2, binding = 3) uniform sampler2D uHistory; // feines Bild des letzten Frames
-layout(set = 2, binding = 4) uniform sampler2D uMarch;   // Ergebnis der Strahlen (klein)
+layout(set = 2, binding = 3) uniform sampler2D uHistory; // fine image of the last frame
+layout(set = 2, binding = 4) uniform sampler2D uMarch;   // result of the rays (small)
 
 #include "cloudshared.glsl"
 
-const float kNewWeight = 0.15; // Anteil des neuen Strahls (jedes Pixel bekommt alle vier Frames einen): mittelt ~12
+const float kNewWeight = 0.15; // share of the new ray (every pixel gets one every four frames): averages ~12
 
-// Entfernung, mit der der alte Wert gesucht wird: Eintritt in die Wolkenschicht (dahinter liegen die sichtbaren
-// Wolken meist bald). Drehen der Kamera hängt nicht davon ab, nur Verschieben – und die Wolken sind weit weg.
+// Distance with which the old value is searched: entry into the cloud layer (the visible clouds mostly lie soon behind
+// it). Turning the camera does not depend on it, only moving – and the clouds are far away.
 float reprojectDistance(vec3 cam, vec3 dir) {
     if (cam.y > kCloudBottom && cam.y < kCloudTop) return 800.0;
     float plane = cam.y < kCloudBottom ? kCloudBottom : kCloudTop;
@@ -34,8 +34,8 @@ float reprojectDistance(vec3 cam, vec3 dir) {
     return t > 0.0 ? min(t + 400.0, 30000.0) : 2000.0;
 }
 
-// Altes Bild scharf lesen (Catmull-Rom über 9 bilineare Zugriffe): die Wolken ziehen jedes Frame ein Stück mit dem Wind,
-// bilinear nachgelesen verschwämmen sie dabei mit der Zeit
+// Read the old image sharply (Catmull-Rom over 9 bilinear accesses): the clouds move a bit with the wind every frame,
+// read bilinearly they would blur over time
 vec4 sampleSharp(sampler2D tex, vec2 uv) {
     vec2 size = vec2(textureSize(tex, 0));
     vec2 pos = uv * size;
@@ -55,7 +55,7 @@ vec4 sampleSharp(sampler2D tex, vec2 uv) {
     return max(c, vec4(0.0));
 }
 
-float linearDepth(float depth) { // Reversed-Z, wie water.frag (0 = Himmel -> Fernebene)
+float linearDepth(float depth) { // reversed-Z, like water.frag (0 = sky -> far plane)
     float n = scene.fogColor.a, f = scene.zenithColor.a;
     return n * f / (depth * (f - n) + n);
 }
@@ -66,8 +66,8 @@ void main() {
     ivec2 marchSize = textureSize(uMarch, 0);
     vec3 cam = scene.cameraPosTime.xyz;
     vec3 dir = normalize(vFarPoint - cam);
-    // Etwas Näheres als die Wolken davor (Baum, Hang): keine Wolke, und nichts aus dem letzten Frame übernehmen – sonst
-    // zögen beim Bewegen Wolken über den Baum
+    // Something nearer than the clouds in front (tree, slope): no cloud, and take over nothing from the last frame –
+    // otherwise clouds would move across the tree while moving
     float depth = textureLod(uSceneDepth, vUV, 0.0).r;
     float here = linearDepth(depth);
     if (cloudsHidden(depth, here, cam, dir, vForward)) {
@@ -75,13 +75,14 @@ void main() {
         return;
     }
 
-    // Die Strahlen ringsum (3x3 im kleinen Bild), soweit sie in ähnlicher Tiefe endeten und nichts davor stand:
-    // - "upscaled": weich vergrößerter Wert für dieses Pixel (Gewichte wie bilinear)
-    // - Mittelwert ± 1,25 Standardabweichungen der Nachbarn: dorthin werden der neue Strahl und der alte Wert begrenzt.
-    //   (Nicht kleinster/größter Wert: einzelne verrauschte Strahlen zögen den Bereich jedes Frame anders auf, das alte
-    //   Bild flackerte mit. Und einzelne Ausreißer – ein Strahl hat eine dünne Stelle verfehlt oder anders getroffen als
-    //   alle Nachbarn – blieben als dunkle oder helle Flecken stehen.)
-    vec2 inCoarse = (vec2(fine & 1) + 0.5) * 0.5; // Mitte dieses Pixels im kleinen Pixel, 0..1
+    // The surrounding rays (3x3 in the small image), as far as they ended at a similar depth and nothing stood in
+    // front:
+    // - "upscaled": smoothly enlarged value for this pixel (weights like bilinear)
+    // - mean ± 1.25 standard deviations of the neighbors: the new ray and the old value are clamped to that.
+    //   (Not min/max: single noisy rays would stretch the range differently every frame, the old image would flicker
+    //   along. And single outliers – a ray missed a thin spot or hit differently than all neighbors – would stay as
+    //   dark or bright spots.)
+    vec2 inCoarse = (vec2(fine & 1) + 0.5) * 0.5; // center of this pixel in the small pixel, 0..1
     vec4 fresh = vec4(0.0), upscaled = vec4(0.0), sum = vec4(0.0), sumSq = vec4(0.0);
     float upWeight = 0.0, count = 0.0;
     bool freshValid = false;
@@ -89,9 +90,9 @@ void main() {
         for (int x = -1; x <= 1; ++x) {
             ivec2 at = clamp(coarse + ivec2(x, y), ivec2(0), marchSize - 1);
             vec4 c = texelFetch(uMarch, at, 0);
-            if (c.a > 1.001) continue; // dort stand etwas vor der Wolkenschicht (kCloudHidden)
+            if (c.a > 1.001) continue; // something stood in front of the cloud layer there (kCloudHidden)
             float there = linearDepth(textureLod(uSceneDepth, (vec2(at) + 0.5) / vec2(marchSize), 0.0).r);
-            if (abs(here - there) > 0.25 * min(here, there)) continue; // endete woanders (Hang gegen Himmel)
+            if (abs(here - there) > 0.25 * min(here, there)) continue; // ended elsewhere (slope against sky)
             vec2 d = abs(vec2(x, y) + 0.5 - inCoarse);
             float w = max(0.0, 1.0 - d.x) * max(0.0, 1.0 - d.y);
             upscaled += w * c;
@@ -105,7 +106,7 @@ void main() {
                 count += 1.0;
             }
         }
-    if (count == 0.0) { // kein vergleichbarer Nachbar (schmaler Spalt zwischen Ästen): nur der eigene Strahl, falls da
+    if (count == 0.0) { // no comparable neighbor (narrow gap between branches): only the own ray, if present
         outColor = freshValid ? fresh : vec4(0.0, 0.0, 0.0, 1.0);
         return;
     }
@@ -117,9 +118,10 @@ void main() {
 
     bool valid = light.cloudHistory.y > 0.5;
     vec4 history = vec4(0.0);
-    float motion = 0.0; // wie weit sich die Stelle seit dem letzten Frame im Bild bewegt hat (feine Pixel)
+    float motion = 0.0; // how far the spot has moved in the image since the last frame (fine pixels)
     if (valid) {
-        // Die Wolken sind seither mit dem Wind gezogen: derselbe Wolkenteil lag damals um die Verschiebung versetzt
+        // The clouds have moved with the wind since then: the same part of the cloud was offset by the displacement
+        // back then
         vec3 p = cam + dir * reprojectDistance(cam, dir) + vec3(light.cloudHistory.z, 0.0, light.cloudHistory.w);
         vec4 clip = light.cloudPrevViewProj * vec4(p, 1.0);
         vec2 uv = clip.xy / max(clip.w, 1e-4) * 0.5 + 0.5;
@@ -127,20 +129,21 @@ void main() {
         motion = length((uv - vUV) * vec2(textureSize(uHistory, 0)));
         if (valid) {
             history = sampleSharp(uHistory, uv);
-            // Im letzten Frame stand hier (oder gleich daneben) etwas davor: das alte Bild weiß nichts über die Wolke.
-            // Schon eine Durchlässigkeit knapp über 1 heißt, dass ein markiertes Pixel mit eingeflossen ist.
+            // In the last frame something stood in front here (or right next to it): the old image knows nothing about
+            // the cloud.
+            // Even a transmittance just above 1 means a marked pixel has flowed in.
             valid = history.a <= 1.001;
             history = clamp(history, lo, hi);
         }
     }
 
-    // Bewegt sich das Bild (Kamera dreht, läuft), wird das alte Bild jedes Frame verschoben nachgelesen und dabei
-    // weicher; dann zählt das Neue mehr – etwas unruhiger, aber scharf. Im Stand bleibt es ruhig.
+    // If the image moves (camera turns, walks), the old image is read shifted every frame and gets softer; then the new
+    // counts more – somewhat more restless, but sharp. Standing still it stays calm.
     float moving = smoothstep(0.2, 2.5, motion);
-    bool marched = freshValid && all(equal(vec2(fine & 1), cloudSubPixel())); // auf dieses Pixel zielte der Strahl
+    bool marched = freshValid && all(equal(vec2(fine & 1), cloudSubPixel())); // the ray aimed at this pixel
     if (marched)
         outColor = valid ? mix(history, fresh, mix(kNewWeight, 0.7, moving)) : fresh;
     else
-        outColor = valid ? mix(history, upscaled, 0.6 * moving) : upscaled; // ohne alten Wert: weich vergrößert
-    outColor = clamp(outColor, vec4(0.0), vec4(vec3(1e4), 1.0)); // Durchlässigkeit > 1 hellte das Bild auf
+        outColor = valid ? mix(history, upscaled, 0.6 * moving) : upscaled; // without an old value: smoothly enlarged
+    outColor = clamp(outColor, vec4(0.0), vec4(vec3(1e4), 1.0)); // transmittance > 1 brightened the image
 }

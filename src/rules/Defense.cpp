@@ -11,7 +11,7 @@ namespace {
 constexpr int   kRounds[WorldSettings::kLevels] = {5, 10, 15, 20};
 constexpr float kPrepareMinutes[WorldSettings::kLevels] = {2, 3, 4, 5};
 constexpr float kAreaRadius[WorldSettings::kLevels] = {150, 250, 400, 600};      // m
-constexpr float kDifficulty[WorldSettings::kLevels] = {0.75f, 1.0f, 1.3f, 1.6f}; // Faktor auf Anzahl, Leben, Schaden
+constexpr float kDifficulty[WorldSettings::kLevels] = {0.75f, 1.0f, 1.3f, 1.6f}; // factor on count, health, damage
 } // namespace
 
 int   roundCount(const WorldSettings& s) { return kRounds[s.rounds % WorldSettings::kLevels]; }
@@ -34,7 +34,7 @@ float difficultyFactor(const WorldSettings& s) { return kDifficulty[s.difficulty
 Vec3 defaultNexus(const World& world) {
     const MapPlaces& places = world.places();
     if (places.nexus) return *places.nexus;
-    if (world.terrain().custom()) { // eigene Karte ohne Nexus: am ersten Spawnpunkt, sonst in der Mitte
+    if (world.terrain().custom()) { // custom map without a nexus: at the first spawn point, otherwise in the middle
         const float x = places.spawns.empty() ? 0.0f : places.spawns.front().x;
         const float z = places.spawns.empty() ? 0.0f : places.spawns.front().z;
         return {x, world.terrain().heightAt(x, z), z};
@@ -43,13 +43,13 @@ Vec3 defaultNexus(const World& world) {
 }
 
 Vec3 villageFor(const World& world, uint32_t seed, int round) {
-    // Karte mit gesetzten Gegnerdörfern: Runde 1 das erste, danach reihum
+    // Map with placed enemy villages: round 1 the first, then in turn
     if (const std::vector<Vec3>& villages = world.places().villages; !villages.empty())
         return villages[(size_t)(std::max(round, 1) - 1) % villages.size()];
     const float angle = hashToUnit(round, 7, seed + 4242) * 2.0f * kPi;
     const float start = areaRadius(world.settings()) + kVillageBeyond;
     const Terrain& terrain = world.terrain();
-    // Hinaus, bis der Platz trocken und nicht zu steil ist (an einem See vorbei); im Zweifel der erste
+    // Outwards until the spot is dry and not too steep (past a lake); when in doubt the first
     float x = std::sin(angle) * start, z = -std::cos(angle) * start;
     for (float d = start; d < start + 120.0f; d += 6.0f) {
         const float px = std::sin(angle) * d, pz = -std::cos(angle) * d;
@@ -74,7 +74,7 @@ void clampToArea(const WorldSettings& s, float& x, float& z) {
 }
 
 namespace {
-// Fester, trockener, nicht zu steiler Boden ohne Baum
+// Solid, dry, not too steep ground without a tree
 std::string groundProblem(const World& world, float x, float z) {
     const Terrain& terrain = world.terrain();
     if (!insideArea(world.settings(), x, z)) return "außerhalb des Gebiets";
@@ -97,7 +97,7 @@ std::string bedSpotProblem(const World& world, float x, float z, float nexusX, f
 }
 
 float bedYawStep(float yaw) {
-    // wie im Netz (Protocol.cpp DefenseMsg): ganze 1/256-Umdrehungen, -128..127
+    // as in the network (Protocol.cpp DefenseMsg): whole 1/256 turns, -128..127
     const int step = (int)std::lround(std::remainder(yaw, 2.0f * kPi) / (2.0f * kPi) * 256.0f) & 0xFF;
     return (float)(int8_t)step / 256.0f * 2.0f * kPi;
 }
@@ -107,17 +107,17 @@ float bedGroundHeight(const World& world, float x, float z, float yaw) {
     const float c = std::cos(yaw), s = std::sin(yaw);
     float lowest = terrain.heightAt(x, z);
     for (float lx : {-kBedLegX, kBedLegX})
-        for (float lz : {-kBedLegZ, kBedLegZ}) // gedreht wie model.vert
+        for (float lz : {-kBedLegZ, kBedLegZ}) // rotated like model.vert
             lowest = std::min(lowest, terrain.heightAt(x + c * lx - s * lz, z + s * lx + c * lz));
     return lowest;
 }
 
 void appendBedColliders(const World& world, const BedView& bed, std::vector<TurnedBox>& out) {
     const float ground = bedGroundHeight(world, bed.x, bed.z, bed.yaw);
-    // Unterkante unter dem Boden: am Hang steht man bergseitig höher als der tiefste Fuß
+    // bottom edge below the ground: on a slope you stand higher on the uphill side than the lowest foot
     out.push_back({.x = bed.x, .z = bed.z, .halfWidth = kBedHalfWidth, .halfLength = kBedHalfLength, .yaw = bed.yaw,
                    .bottom = ground - 1.0f, .top = ground + kBedTop});
-    // Kopfteil: dünner, höherer Kasten am Ende -z (lokal); Mitte gedreht wie in fromBox (PlayerMovement.cpp)
+    // Headboard: thinner, higher box at the -z end (local); center rotated as in fromBox (PlayerMovement.cpp)
     const float lz = -kBedHalfLength + kHeadboardDepth * 0.5f;
     out.push_back({.x = bed.x - std::sin(bed.yaw) * lz, .z = bed.z + std::cos(bed.yaw) * lz,
                    .halfWidth = kBedHalfWidth, .halfLength = kHeadboardDepth * 0.5f, .yaw = bed.yaw,

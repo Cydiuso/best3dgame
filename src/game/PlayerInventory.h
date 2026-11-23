@@ -6,56 +6,55 @@
 #include "rules/Equipment.h"
 #include "net/Protocol.h"
 
-// Ausrüstung und Tasche der eigenen Figur auf dem Client.
-// Lokal wird direkt verschoben. Online gehört das Inventar dem Server: jede Aktion wird sofort
-// vorhergesagt (view() zeigt sie also ohne Verzögerung) und bis zur Bestätigung mitgeschickt.
-// Kommt der Serverstand, werden die noch offenen Aktionen darauf erneut angewendet – wie bei der Bewegung.
+// Equipment and bag of the own figure on the client.
+// Locally it moves directly. Online the inventory belongs to the server: every action is predicted right away (so
+// view() shows it without delay) and sent along until acknowledged.
+// When the server state arrives, the still open actions are applied to it again – as with the movement.
 class PlayerInventory {
 public:
     void reset(const Inventory& inventory, bool online);
 
-    // Inhalt inklusive noch unbestätigter Aktionen
+    // Content including not yet acknowledged actions
     const Inventory& view() const { return predicted_; }
 
-    // Verschiebt bzw. tauscht; false, wenn das nicht erlaubt ist (oder zu viele Aktionen offen sind)
+    // Moves or swaps; false if that is not allowed (or too many actions are open)
     bool move(int from, int to);
-    // Online: Axthieb gegen einen Baum an den Server schicken (das Ergebnis kommt mit Inventory/Forest zurück).
-    // Wie viele davon für einen Baum noch unbestätigt sind, liefert pendingChops.
+    // Online: send an axe blow against a tree to the server (the result comes back with Inventory/Forest).
+    // pendingChops returns how many of them are still unacknowledged for a tree.
     bool chop(int tree);
     int  pendingChops(int tree) const;
-    // Online: Hieb gegen den Spieler mit dieser ID (Schaden entscheidet der Server)
+    // Online: blow against the player with this ID (the server decides the damage)
     bool attack(uint8_t playerId);
-    // Online: Debug-Schalter "NPC anhalten" an den Server schicken
+    // Online: send the debug switch "stop NPCs" to the server
     bool debugNpcs(bool paused);
-    bool debugTime(uint16_t fraction); // Uhrzeit setzen: Anteil am Tag-Nacht-Durchlauf in 1/65535
-    bool debugMoon(uint8_t phase);     // Mondphase in 1/255
-    bool debugClouds(uint8_t clouds);  // Bewölkung in 1/254, 255 = Wetter wechselt
-    bool debugCirrus(uint8_t cirrus);  // Schleierwolken in 1/254, 255 = wechseln von selbst
-    bool debugWind(uint8_t wind);      // Windstärke in 1/254, 255 = wechselt mit dem Wetter
+    bool debugTime(uint16_t fraction); // set the time of day: share of the day-night cycle in 1/65535
+    bool debugMoon(uint8_t phase);     // moon phase in 1/255
+    bool debugClouds(uint8_t clouds);  // cloud cover in 1/254, 255 = weather changes
+    bool debugCirrus(uint8_t cirrus);  // cirrus in 1/254, 255 = change by themselves
+    bool debugWind(uint8_t wind);      // wind strength in 1/254, 255 = changes with the weather
     bool debugClockStop(bool stopped);
-    // Verteidigung: bereit für die nächste Runde, Hieb gegen einen Gegner, Debug (1 Phase weiter, 2 alle besiegen,
-    // 3 neu beginnen)
+    // Defense: ready for the next round, blow against an enemy, debug (1 next phase, 2 defeat all, 3 restart)
     bool vote(bool ready);
     bool hitMonster(uint16_t id);
     bool debugDefense(uint8_t what);
-    bool placeBed(float x, float z, float yaw); // eigenes Bett aufstellen bzw. versetzen
-    bool lieDown();                             // ins eigene Bett legen (aufstehen: einfach loslaufen)
-    bool chooseFigure(uint8_t figure);          // Seitenansicht: mit dieser Figur spielen
-    bool moveNexus(float x, float z);           // Nexus versetzen (vor der ersten Runde, einmal)
-    bool pickBillet(int tree, int index);       // Holzscheit aufheben (online; lokal macht es das Spiel selbst)
-    bool pendingBillet(int tree, int index) const; // schon aufgehoben, Server hat es noch nicht bestätigt
-    bool gather(uint16_t node, bool mine);      // Sammelstelle aufheben (Hand) bzw. mit der Spitzhacke abbauen
-    bool craftRecipe(uint8_t index);            // Rezept herstellen (Index in recipes())
-    bool build(uint8_t kind, int i, int j, int dir); // Bauteil (rules/Building.h) auf Feld bzw. Kante i/j
+    bool placeBed(float x, float z, float yaw); // set up or move the own bed
+    bool lieDown();                             // lie down in the own bed (getting up: just start walking)
+    bool chooseFigure(uint8_t figure);          // side view: play with this figure
+    bool moveNexus(float x, float z);           // move the nexus (before the first round, once)
+    bool pickBillet(int tree, int index);       // pick up a billet (online; locally the game does it itself)
+    bool pendingBillet(int tree, int index) const; // already picked up, the server has not confirmed it yet
+    bool gather(uint16_t node, bool mine);      // pick up a gathering spot (hand) or mine it with the pickaxe
+    bool craftRecipe(uint8_t index);            // craft a recipe (index into recipes())
+    bool build(uint8_t kind, int i, int j, int dir); // building piece (rules/Building.h) on cell or edge i/j
     bool removePiece(uint16_t id);
-    // Lokales Spiel: Gegenstände bekommen (z. B. Holz vom Fällen); liefert, wie viele in die Tasche passten
+    // Local game: receive items (e.g. wood from felling); returns how many fitted into the bag
     int grant(ItemId item, int count);
 
     void onServerInventory(const InventoryMsg& msg);
 
-    // Noch nicht bestätigte Aktionen, älteste zuerst
+    // Not yet acknowledged actions, oldest first
     const std::deque<InventoryAction>& pendingActions() const { return pending_; }
-    // Wie oft die Vorhersage vom Server abwich (sollte 0 sein)
+    // How often the prediction deviated from the server (should be 0)
     int  mispredictions() const { return mispredictions_; }
     bool hasServerState() const { return !online_ || hasServerState_; }
 

@@ -3,20 +3,20 @@
 #include <span>
 #include <vector>
 
-// Etwas, das den Boden darunter abdunkelt (z. B. Baumkrone)
+// Something that darkens the ground below it (e.g. tree crown)
 struct Occluder {
     float x, z, radius;
 };
 
-// Gitter mit Umgebungsverdeckung über dem Gelände (1 = frei, kleiner = dunkler).
-// Wird vom Gelände-Mesh und vom Gras gemeinsam benutzt.
+// Grid with ambient occlusion over the terrain (1 = free, smaller = darker).
+// Used jointly by the terrain mesh and the grass.
 class OcclusionMap {
 public:
     OcclusionMap(float halfSize, float spacing, std::span<const Occluder> occluders);
 
     int   stride() const { return stride_; }
     float at(int ix, int iz) const { return values_[(size_t)iz * stride_ + ix]; }
-    float sample(float x, float z) const; // bilinear interpoliert
+    float sample(float x, float z) const; // bilinearly interpolated
 
 private:
     float              halfSize_;

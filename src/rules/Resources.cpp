@@ -9,9 +9,9 @@
 #include "world/World.h"
 
 namespace {
-constexpr float kCell = 6.0f;          // m: je Zelle höchstens eine Sammelstelle
-constexpr double kTaken = 1e300;       // Client: genommen (die genaue Zeit kennt nur der Server)
-constexpr int   kMinVeins = 12;        // so viele Erzadern mindestens (sonst gäbe es kein Eisen)
+constexpr float kCell = 6.0f;          // m: at most one gathering spot per cell
+constexpr double kTaken = 1e300;       // client: taken (only the server knows the exact time)
+constexpr int   kMinVeins = 12;        // at least this many ore veins (otherwise there would be no iron)
 } // namespace
 
 ItemId resourceItem(ResourceKind kind) {
@@ -33,7 +33,7 @@ int resourceHits(ResourceKind kind) {
 }
 
 float resourceRegrow(ResourceKind kind) {
-    return kind == ResourceKind::Stick || kind == ResourceKind::Pebble ? 300.0f : 900.0f; // 5 bzw. 15 min
+    return kind == ResourceKind::Stick || kind == ResourceKind::Pebble ? 300.0f : 900.0f; // 5 or 15 min
 }
 
 bool needsPickaxe(ResourceKind kind) { return kind == ResourceKind::Rock || kind == ResourceKind::IronVein; }
@@ -49,7 +49,7 @@ const char* resourceName(ResourceKind kind) {
 }
 
 namespace {
-// Sammelstellen aus Seed und Gelände im Spielergebiet
+// Gathering spots from seed and terrain in the player area
 std::vector<ResourceNode> seedResources(const World& world) {
     std::vector<ResourceNode> nodes;
     const WorldSettings& settings = world.settings();
@@ -65,26 +65,26 @@ std::vector<ResourceNode> seedResources(const World& world) {
             if (!insideArea(settings, x, z) || std::hypot(x - nexus.x, z - nexus.z) < 8.0f) continue;
             if (terrain.isUnderWater(x, z) || terrain.shoreDistance(x, z) < 1.5f) continue;
             const float up = terrain.normalAt(x, z, 1.0f).y;
-            // Felsen gehäuft in Flecken (und eher an Hängen), Erz in selteneren Flecken mitten darin
+            // Rocks clustered in patches (and rather on slopes), ore in rarer patches in their middle
             const float rockPatch = valueNoise(x * 0.02f, z * 0.02f, seed + 31) + (1.0f - up) * 1.5f;
             const float orePatch = valueNoise(x * 0.015f + 50.0f, z * 0.015f, seed + 37);
-            const float forest = 1.0f - std::clamp(world.occlusion().sample(x, z), 0.0f, 1.0f); // unter Kronen
+            const float forest = 1.0f - std::clamp(world.occlusion().sample(x, z), 0.0f, 1.0f); // under crowns
             const float roll = hashToUnit(cx, cz, seed + 3);
             ResourceKind kind;
             if (rockPatch > 0.7f && roll < 0.16f) kind = orePatch > 0.68f ? ResourceKind::IronVein : ResourceKind::Rock;
             else if (roll < 0.05f + 0.12f * forest) kind = ResourceKind::Stick;
             else if (roll > 0.9f) kind = ResourceKind::Pebble;
             else continue;
-            if (!needsPickaxe(kind) && up < 0.8f) continue; // auf steilem Hang rollt nichts liegen
+            if (!needsPickaxe(kind) && up < 0.8f) continue; // nothing stays lying on a steep slope
             const float size = needsPickaxe(kind) ? 0.8f + 0.6f * hashToUnit(cx, cz, seed + 4)
                                                   : 0.5f + 0.5f * hashToUnit(cx, cz, seed + 4);
             Vec3 p{x, 0, z};
-            world.resolveCollision(p, needsPickaxe(kind) ? size + 0.4f : 0.3f); // nicht in einem Baum
+            world.resolveCollision(p, needsPickaxe(kind) ? size + 0.4f : 0.3f); // not inside a tree
             if (std::abs(p.x - x) + std::abs(p.z - z) > 0.01f) continue;
             nodes.push_back({{x, terrain.heightAt(x, z), z}, hashToUnit(cx, cz, seed + 5) * 2.0f * kPi, size, kind});
             if (nodes.size() >= std::numeric_limits<uint16_t>::max()) return nodes;
         }
-    // Ohne genug Erz gäbe es kein Eisen: die Felsen mit dem höchsten Erzrauschen werden zu Adern
+    // Without enough ore there would be no iron: the rocks with the highest ore noise become veins
     int veins = (int)std::ranges::count_if(nodes, [](const ResourceNode& n) { return n.kind == ResourceKind::IronVein; });
     for (ResourceNode& n : nodes) {
         if (veins >= kMinVeins) break;
@@ -100,7 +100,7 @@ std::vector<ResourceNode> seedResources(const World& world) {
 std::vector<ResourceNode> generateResources(const World& world, std::span<const ResourceNode> placed) {
     std::vector<ResourceNode> nodes;
     if (!world.settings().defense()) return nodes;
-    if (!world.terrain().custom()) nodes = seedResources(world); // eigene Karte: nur, was gesetzt ist
+    if (!world.terrain().custom()) nodes = seedResources(world); // custom map: only what is placed
     const size_t room = std::numeric_limits<uint16_t>::max() - std::min<size_t>(nodes.size(), 65535);
     nodes.insert(nodes.end(), placed.begin(), placed.begin() + (ptrdiff_t)std::min(placed.size(), room));
     return nodes;
@@ -121,12 +121,13 @@ int ResourceField::harvest(const ResourceNode& node, int index, int power, doubl
     const int maxHits = resourceHits(node.kind);
     const int hits = std::min(power, maxHits - hits_[(size_t)index]);
     hits_[(size_t)index] = (uint8_t)(hits_[(size_t)index] + hits);
-    if (hits_[(size_t)index] >= maxHits) { // erschöpft: wächst nach
+    if (hits_[(size_t)index] >= maxHits) { // exhausted: grows back
         availableAt_[(size_t)index] = now + resourceRegrow(node.kind);
         hits_[(size_t)index] = 0;
     }
     ++revision_;
-    // Äste geben 1-2 Holz, lose Steine 1-2 Stein (aus der Lage, bei allen gleich), Felsen und Erz 1 je Hieb
+    // Branches give 1-2 wood, loose stones 1-2 stone (from the position, the same for everyone), rocks and ore 1 per
+    // blow
     if (!needsPickaxe(node.kind)) return 1 + (int)(hashToUnit((int)(node.pos.x * 10), (int)(node.pos.z * 10), 9) * 2.0f);
     return hits;
 }
@@ -187,12 +188,12 @@ int findResource(std::span<const ResourceNode> nodes, const ResourceField& field
         const ResourceNode& n = nodes[i];
         if (needsPickaxe(n.kind) == hand || !field.available((int)i, now)) continue;
         const Vec3 d{n.pos.x - feet.x, 0, n.pos.z - feet.z};
-        const float dist = length(d) - (needsPickaxe(n.kind) ? n.size * 0.6f : 0.0f); // bis zur Oberfläche des Felsens
+        const float dist = length(d) - (needsPickaxe(n.kind) ? n.size * 0.6f : 0.0f); // up to the surface of the rock
         if (dist > kGatherReach || std::abs(n.pos.y - feet.y) > 2.0f) continue;
-        // Vor einem liegen (wie beim Baum): in einem Kegel von gut 60° beiderseits
+        // Lying in front of you (as with the tree): in a cone of a good 60° on either side
         const float facing = dist > 0.3f ? dot(d, forward) / std::max(length(d), 1e-3f) : 1.0f;
         if (facing < 0.45f) continue;
-        const float score = dist - facing; // nah und gerade vor einem
+        const float score = dist - facing; // close and right in front of you
         if (score < bestScore) {
             bestScore = score;
             best = (int)i;
@@ -206,8 +207,8 @@ void appendRockColliders(std::span<const ResourceNode> nodes, const ResourceFiel
     for (size_t i = 0; i < nodes.size(); ++i) {
         const ResourceNode& n = nodes[i];
         if (!needsPickaxe(n.kind) || !field.available((int)i, now)) continue;
-        // Wie gezeichnet: kleiner, je mehr abgebaut ist (appendResourceNode); waagrecht ~0,9 x Größe, Oberkante
-        // ~0,55 x Größe über dem Fußpunkt – als Kugel, deren Kuppe dort liegt (Mitte unter dem Boden)
+        // As drawn: smaller the more has been mined (appendResourceNode); horizontally ~0.9 x size, top edge ~0.55 x
+        // size above the foot point – as a sphere whose top lies there (center below the ground)
         const float size = n.size * (1.0f - 0.45f * (float)field.hits((int)i) / (float)resourceHits(n.kind));
         const float radius = 0.9f * size, top = n.pos.y + 0.55f * size;
         const Vec3 center{n.pos.x, top - radius, n.pos.z};

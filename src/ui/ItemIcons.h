@@ -6,16 +6,16 @@
 
 class Overlay;
 
-// Zeichnet das Symbol eines Gegenstands als 12x12-Pixelbild (Kantenlänge 12 * pixel).
-// alpha 0..1 für halb durchsichtige Darstellung (z. B. gerade gezogen).
+// Draws the icon of an item as a 12x12 pixel image (edge length 12 * pixel).
+// alpha 0..1 for a semi-transparent display (e.g. currently dragged).
 void drawItemIcon(Overlay& overlay, const ItemDef& item, float x, float y, float pixel, float alpha = 1.0f);
 
-// Umriss einer Gegenstandsart in einer Farbe (leere Ausrüstungsplätze)
+// Outline of an item type in one color (empty equipment slots)
 void drawItemSilhouette(Overlay& overlay, ItemKind kind, float x, float y, float pixel, uint32_t rgba);
 
 constexpr int kItemIconPixels = 12;
 
-// Symbole der Aktionsleiste (Verteidigung) im selben Pixelstil: Hauptfarbe color, Zweitfarbe accent
+// Icons of the action bar (defense) in the same pixel style: main color color, second color accent
 enum class ActionIcon { Gather, Craft, Build, Bed, Nexus, Ready };
 void drawActionIcon(Overlay& overlay, ActionIcon icon, float x, float y, float pixel, uint32_t color, uint32_t accent,
                     float alpha = 1.0f);

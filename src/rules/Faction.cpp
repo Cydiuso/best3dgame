@@ -7,18 +7,18 @@
 #include "world/World.h"
 
 namespace {
-// Drei Lager im gleichen Abstand um die Mitte, mit kräftigen, aber gedeckten Bannerfarben
+// Three camps at equal distance around the center, with strong but muted banner colors
 constexpr FactionDef kFactions[kFactionCount] = {
-    {.name = "Hainbund", .key = "hainbund", .description = "Lager im Norden",
+    {.name = "Hainbund", .key = "grove", .description = "Lager im Norden",
      .color = 0x4E8A46, .campAngle = 0.0f},
-    {.name = "Eisenwacht", .key = "eisenwacht", .description = "Lager im Südosten",
+    {.name = "Eisenwacht", .key = "iron", .description = "Lager im Südosten",
      .color = 0x4F6F9A, .campAngle = 2.0f * kPi / 3.0f},
-    {.name = "Glutklan", .key = "glutklan", .description = "Lager im Südwesten",
+    {.name = "Glutklan", .key = "ember", .description = "Lager im Südwesten",
      .color = 0xB5532E, .campAngle = 4.0f * kPi / 3.0f},
 };
 
-constexpr float kCampDistance = 70.0f; // m vom Weltmittelpunkt (die Spieler bleiben in ±160 m)
-constexpr float kPondMargin = 6.0f;    // m Abstand zum Teichufer
+constexpr float kCampDistance = 70.0f; // m from the world center (the players stay within ±160 m)
+constexpr float kPondMargin = 6.0f;    // m distance to the pond shore
 } // namespace
 
 const FactionDef& factionDef(Faction faction) { return kFactions[(size_t)factionFromIndex((int)faction)]; }
@@ -41,8 +41,8 @@ std::optional<Faction> factionFromKey(std::string_view key) {
 Vec3 factionCamp(const World& world, Faction faction) {
     const FactionDef& def = factionDef(faction);
     const Terrain& terrain = world.terrain();
-    // Vom Wunschabstand nach innen gehen, bis der Platz trocken ist und nicht am Teich liegt
-    // (kommt nur vor, wenn der Teich in dieser Welt genau in der Richtung des Lagers liegt)
+    // Go inwards from the desired distance until the spot is dry and not at the pond (only happens if the pond lies
+    // exactly in the direction of the camp in this world)
     float x = 0, z = 0;
     for (float distance = kCampDistance; distance >= 20.0f; distance -= 5.0f) {
         x = std::sin(def.campAngle) * distance;
@@ -51,7 +51,7 @@ Vec3 factionCamp(const World& world, Faction faction) {
         if (!terrain.isUnderWater(x, z) && pond.distanceTo(x, z) > pond.maxRadius() + kPondMargin) break;
     }
     Vec3 p{x, 0, z};
-    world.resolveCollision(p, 0.6f); // nicht in einen Baumstamm
+    world.resolveCollision(p, 0.6f); // not into a tree trunk
     p.y = terrain.heightAt(p.x, p.z);
     return p;
 }

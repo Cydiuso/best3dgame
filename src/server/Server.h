@@ -28,129 +28,129 @@
 #include "net/Protocol.h"
 #include "net/Socket.h"
 #include "scene/Scene.h"
-#include "server/KiRunner.h"
+#include "server/AiRunner.h"
 #include "server/WorldStore.h"
 
 struct ServerConfig {
     uint16_t    port = kDefaultPort;
     int         maxPlayers = 16;
     std::string name = "best3dgame Server";
-    // Grund, den die Spieler sehen, wenn der Server beendet wird
+    // Reason the players see when the server is shut down
     std::string shutdownMessage = "Der Server wurde beendet.";
-    bool        consoleHelp = true; // Konsolenbefehle beim Start anzeigen (nicht im Spiel gehostet)
-    bool        ki = false;         // KI im Chat: bei "/ki" Claude Code selbst starten (KiRunner); Konsole "ki an|aus"
+    bool        consoleHelp = true; // show console commands at startup (not when hosted in the game)
+    bool        ai = false;         // AI in the chat: start Claude Code itself on "/ki" (AiRunner); console "ai on|off"
 };
 
-// Dedizierter Server: nimmt Verbindungen an, simuliert alle Spieler autoritativ mit 60 Hz
-// und verteilt Snapshots an alle Clients. Die Welt (Seed) und die Spielstände kommen aus dem WorldStore;
-// gespeichert wird beim Verlassen eines Spielers, jede Minute und beim Beenden.
-// Solange Spieler da sind, läuft ein NPC-Gegner mit: er belegt einen freien Spielerplatz (Client::npc) und ist
-// für die Clients ein Spieler wie jeder andere, nur ohne Verbindung und Spielstand.
+// Dedicated server: accepts connections, simulates all players authoritatively at 60 Hz and distributes snapshots to
+// all clients. The world (seed) and the save states come from the WorldStore; saving happens when a player leaves,
+// every minute and on shutdown.
+// While players are present, an NPC opponent runs along: it occupies a free player slot (Client::npc) and is a player
+// like any other for the clients, only without a connection and save state.
 class Server : private LogicHost {
 public:
     Server(const ServerConfig& config, WorldStore& store);
 
-    // Öffnet den UDP-Port. Optional vor run(), um Fehler (Port belegt) sofort zu erfahren.
+    // Opens the UDP port. Optionally before run(), to learn about errors (port taken) right away.
     bool open(std::string& error);
 
-    // Läuft, bis requestStop() aufgerufen oder "quit" eingegeben wird. Liefert den Exit-Code.
-    // Öffnet den Port selbst, falls open() noch nicht aufgerufen wurde.
+    // Runs until requestStop() is called or "quit" is entered. Returns the exit code.
+    // Opens the port itself if open() has not been called yet.
     int run();
 
-    // Thread-sicher (z. B. aus dem Strg+C-Handler)
+    // Thread-safe (e.g. from the Ctrl+C handler)
     void requestStop() { stop_ = true; }
 
-    // Thread-sicher: Zeile von der Konsole, wird im nächsten Tick ausgeführt
+    // Thread-safe: line from the console, executed in the next tick
     void queueConsoleLine(std::string line);
 
 private:
     struct Client {
         bool        active = false;
-        bool        npc = false;        // computergesteuert: keine Verbindung, kein Spielstand
-        NpcBrain    brain;              // nur NPC
+        bool        npc = false;        // computer-controlled: no connection, no save state
+        NpcBrain    brain;              // NPC only
         NetAddress  address;
-        NetAddress  localAddress;       // eigene Adresse, an die der Client schreibt (Absender der Antworten)
+        NetAddress  localAddress;       // own address the client writes to (sender of the answers)
         uint32_t    nonce = 0;
         std::string name;
         uint8_t     color = 0;
-        Race        race = Race::Human; // aus dem Spielstand, sonst wie gewünscht (ConnectMsg)
-        Faction     faction = Faction::Grove; // wie im Menü gewählt (ConnectMsg)
+        Race        race = Race::Human; // from the save state, otherwise as requested (ConnectMsg)
+        Faction     faction = Faction::Grove; // as chosen in the menu (ConnectMsg)
         PlayerState state;
-        Vec3        knock;              // nur NPC: Rückstoß nach einem Treffer (m/s, klingt ab)
-        uint32_t    lastSequence = 0;   // zuletzt simulierter Befehl
-        float       credit = 0;         // wie viele Befehle gerade simuliert werden dürfen (gegen Speedhacks)
+        Vec3        knock;              // NPC only: knockback after a hit (m/s, decays)
+        uint32_t    lastSequence = 0;   // last simulated command
+        float       credit = 0;         // how many commands may be simulated right now (against speed hacks)
         uint32_t    lastClientTimeMs = 0;
         double      lastClientTimeAt = 0;
-        double      lastHeard = 0;      // Zeitpunkt des letzten Pakets
+        double      lastHeard = 0;      // time of the last packet
         double      joinedAt = 0;
         Inventory   inventory;
-        uint32_t    lastAction = 0;     // zuletzt verarbeitete Aktion
-        uint32_t    lastChatSeq = 0;    // zuletzt angekommene Chatzeile
+        uint32_t    lastAction = 0;     // last processed action
+        uint32_t    lastChatSeq = 0;    // last arrived chat line
         uint32_t    inventoryRevision = 0;
-        uint32_t    inventoryGrants = 0; // Änderungen durch den Server (Holz)
-        bool        inventoryDirty = false; // Inventory-Nachricht im nächsten Tick schicken
-        float       swingCredit = 2;    // Hiebe (Baum oder Gegner) auf Vorrat, gegen zu schnelles Zuschlagen
-        uint8_t     chops = 0;          // zählt die Hiebe, geht mit dem Snapshot raus (Animation)
-        // Kampf (siehe Combat.h)
+        uint32_t    inventoryGrants = 0; // changes by the server (wood)
+        bool        inventoryDirty = false; // send the inventory message in the next tick
+        float       swingCredit = 2;    // blows (tree or enemy) in stock, against striking too fast
+        uint8_t     chops = 0;          // counts the blows, goes out with the snapshot (animation)
+        // Combat (see Combat.h)
         Vitality    life;
-        // Spielstand
-        std::string key;                // Spielerschlüssel (Dateiname des Spielstands)
-        bool        returning = false;  // Spielstand wurde geladen
+        // Save state
+        std::string key;                // player key (file name of the save state)
+        bool        returning = false;  // save state was loaded
         double      earlierPlaySeconds = 0;
         std::string firstSeen;
-        bool        ready = false;      // Verteidigung: bereit für die nächste Runde
-        // Seitenansicht (ServerDefense.cpp updateSideGame): Ereignisse nur einmal melden; Ablauf der Fähigkeiten
+        bool        ready = false;      // defense: ready for the next round
+        // Side view (ServerDefense.cpp updateSideGame): report events only once; expiry of the powers
         bool        fell = false, atGoal = false;
-        double      powersUntil = 0;    // > 0: dann verfallen die Fähigkeiten (PlayerState::powers)
+        double      powersUntil = 0;    // > 0: then the powers expire (PlayerState::powers)
     };
 
-    // Verteidigung: ein Gegner (keine Verbindung, kein Spielerplatz). Bewegt sich mit simulatePlayer, entscheidet mit
-    // thinkNpc (Ziel: Spieler in der Nähe, sonst der Nexus)
+    // Defense: an enemy (no connection, no player slot). Moves with simulatePlayer, decides with thinkNpc (target:
+    // players nearby, otherwise the nexus)
     struct Monster {
         uint16_t    id = 0;
         MonsterKind kind = MonsterKind::Treant;
         PlayerState state;
         Vitality    life;
         int         maxHealth = 1, damage = 1, nexusDamage = 1;
-        float       speed = 1;      // Faktor aufs Gehtempo (Wave::speed)
-        float       stuckFor = 0;   // s ohne Fortschritt zum Ziel (dann das nächste Bauteil angreifen)
-        float       progressRef = 1e9f; // Abstand bzw. Wegkosten zum Ziel beim letzten Fortschritt
+        float       speed = 1;      // factor on the walking speed (Wave::speed)
+        float       stuckFor = 0;   // s without progress towards the target (then attack the next building piece)
+        float       progressRef = 1e9f; // distance or path cost to the target at the last progress
         NpcBrain    brain;
-        uint8_t     swings = 0;     // zählt die Hiebe (Animation bei den Clients)
-        double      removeAt = 0;   // besiegt: dann verschwinden (Sterbeanimation bei den Clients)
+        uint8_t     swings = 0;     // counts the blows (animation at the clients)
+        double      removeAt = 0;   // defeated: then disappear (death animation at the clients)
         bool        moving = false;
-        Vec3        knock;          // Rückstoß nach einem Treffer (m/s, klingt ab)
-        // Laufender Hieb (kMonsterStrikeAt): Ziel und Richtung stehen beim Ausholen fest, getroffen wird am Ende
-        float       strikeIn = -1;  // s bis zum Treffer, < 0: kein Hieb
-        float       strikeYaw = 0;  // Bogenmaß, Richtung des Hiebs
+        Vec3        knock;          // knockback after a hit (m/s, decays)
+        // Current blow (kMonsterStrikeAt): target and direction are fixed when winding up, the hit lands at the end
+        float       strikeIn = -1;  // s until the hit, < 0: no blow
+        float       strikeYaw = 0;  // radians, direction of the blow
         int         strikePlayer = -1;
         uint16_t    strikePiece = 0;
         bool        strikeNexus = false;
-        bool        missed = false; // letzter Hieb ging ins Leere (Clients: Arm schwingt durch)
-        // Wache (rules/Defense.h): von der Karte an einen Platz gestellt, bewacht ihn statt zum Nexus zu ziehen
+        bool        missed = false; // last blow missed (clients: arm swings through)
+        // Guard (rules/Defense.h): put at a spot by the map, guards it instead of marching to the nexus
         bool        guard = false;
-        uint32_t    entity = 0;     // ihr Objekt in der Szene (Spielstand: besiegte Wachen)
-        Vec3        home;           // ihr Platz
-        float       homeYaw = 0;    // Bogenmaß, Blick an ihrem Platz
-        // Seitenansicht: läuft Streife
-        float       patrolDir = -1; // -1 nach links, +1 nach rechts
-        int         turnWait = 0;   // Ticks, in denen er nicht schon wieder umkehrt
+        uint32_t    entity = 0;     // its object in the scene (save state: defeated guards)
+        Vec3        home;           // its spot
+        float       homeYaw = 0;    // radians, view at its spot
+        // Side view: patrols
+        float       patrolDir = -1; // -1 to the left, +1 to the right
+        int         turnWait = 0;   // ticks in which it does not turn around again
     };
-    void finishStrike(Monster& m, double now); // Hieb trifft (oder geht ins Leere)
-    const MonsterDef& defOf(const Monster& m) const { // Werte seiner Vorlage
+    void finishStrike(Monster& m, double now); // blow hits (or misses)
+    const MonsterDef& defOf(const Monster& m) const { // values of its template
         return monsterDefs_[std::min((size_t)m.kind, monsterDefs_.size() - 1)];
     }
-    static constexpr float kMonsterGap = 0.35f; // m Luft zwischen zwei Gegnern (zum Körperradius dazu)
+    static constexpr float kMonsterGap = 0.35f; // m of air between two enemies (in addition to the body radius)
     bool nearBox(const Vec3& p, float distance) const;
-    void spawnMonsterAt(float x, float z, double now); // mit den Werten von wave_
+    void spawnMonsterAt(float x, float z, double now); // with the values of wave_
 
-    // --- Logik des Spielmodus (ServerLogic.cpp): der Ablauf der Partie kommt als Graph aus dem Projekt ---
-    // Werte, mit denen Gegner gerade erscheinen (Knoten "Welle starten"; sonst die der Vorlage)
+    // --- Logic of the game mode (ServerLogic.cpp): the flow of the match comes as a graph from the project ---
+    // Values with which enemies currently appear (node "Welle starten"; otherwise those of the template)
     struct WaveValues {
-        uint8_t kind = 0;        // Vorlage
+        uint8_t kind = 0;        // template
         int     health = 55, damage = 7, nexusDamage = 3;
-        float   speed = 0.45f;   // Faktor aufs Gehtempo der Spieler
-        float   interval = 1.5f; // s zwischen zwei Gegnern aus dem Dorf
+        float   speed = 0.45f;   // factor on the walking speed of the players
+        float   interval = 1.5f; // s between two enemies from the village
     };
     struct PendingEvent {
         LogicEvent event = LogicEvent::Count;
@@ -158,43 +158,43 @@ private:
         double     args[3] = {};
     };
     struct LogicTimer {
-        int    name = 0;     // Index des Namens in LogicProgram::texts
-        double at = 0;       // Serverzeit, zu der er abläuft
-        float  interval = 0; // > 0: wiederholt sich
+        int    name = 0;     // index of the name in LogicProgram::texts
+        double at = 0;       // server time at which it expires
+        float  interval = 0; // > 0: repeats
     };
-    void        loadProject();                 // Projekt der Welt laden und seinen Graphen übersetzen
-    WaveValues  templateWave(int kind) const;  // Werte einer Vorlage
-    void        fireLogic(LogicEvent event, std::initializer_list<double> args = {}); // Ereignis vormerken
-    void        runLogic(double now);          // vorgemerkte Ereignisse ausführen (nie in der Schleife über Gegner)
+    void        loadProject();                 // load the project of the world and compile its graph
+    WaveValues  templateWave(int kind) const;  // values of a template
+    void        fireLogic(LogicEvent event, std::initializer_list<double> args = {}); // queue an event
+    void        runLogic(double now);          // execute queued events (never inside the loop over enemies)
     void        logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override;
-    void        enterPhase(int phase, float seconds, bool announce); // announce: Ereignis "Phase beginnt", speichern
-    std::string skipPhase(double now);         // Debug/API: als wären alle bereit bzw. die Zeit um; Name der neuen Phase
+    void        enterPhase(int phase, float seconds, bool announce); // announce: event "Phase beginnt", save
+    std::string skipPhase(double now);         // debug/API: as if everyone were ready or the time were up; name of the new phase
     void        updateLogicTimers(double now);
-    void        syncShownVariables();          // Variablen mit Anzeige -> DefenseState (Runde, Runden)
-    // Inhalte für die Clients (net/Content.h): Vorlagen des Projekts und die Karte, einmal gepackt
+    void        syncShownVariables();          // variables with display -> DefenseState (round, rounds)
+    // Content for the clients (net/Content.h): templates of the project and the map, packed once
     void        buildContent();
     void        sendContent(const Client& client, const ContentRequestMsg& request) const;
     std::vector<uint8_t>      content_;
     uint32_t                  contentHash_ = 0;
     Project                   project_;
     LogicVm                   logic_;
-    std::vector<MonsterDef>   monsterDefs_;    // je Vorlage (Index = MonsterKind)
+    std::vector<MonsterDef>   monsterDefs_;    // per template (index = MonsterKind)
     std::vector<PendingEvent> logicQueue_;
     std::vector<LogicTimer>   timers_;
-    double                    logicNow_ = 0;   // Zeit des laufenden Ticks (für die Knoten)
-    int                       phaseIndex_ = 0; // Phase des Projekts (ModePhase)
-    int                       resumePhase_ = 0; // damit geht es nach dem Laden weiter (ein Kampf wird nicht gespeichert)
+    double                    logicNow_ = 0;   // time of the current tick (for the nodes)
+    int                       phaseIndex_ = 0; // phase of the project (ModePhase)
+    int                       resumePhase_ = 0; // it continues with this after loading (a fight is not saved)
     float                     resumeSeconds_ = -1;
-    bool                      allReady_ = false;    // "alle bereit" schon gemeldet
-    bool                      timeUpFired_ = false; // "Zeit um" schon gemeldet
-    bool                      waveActive_ = false;  // eine Welle läuft ("alle Gegner besiegt" steht noch aus)
-    bool                      nexusAllowed_ = true; // Logik erlaubt das Versetzen des Nexus
-    bool                      defenseSave_ = false; // nach den Regeln speichern
+    bool                      allReady_ = false;    // "all ready" already reported
+    bool                      timeUpFired_ = false; // "time up" already reported
+    bool                      waveActive_ = false;  // a wave is running ("all enemies defeated" is still pending)
+    bool                      nexusAllowed_ = true; // the logic allows moving the nexus
+    bool                      defenseSave_ = false; // save after the rules
 
-    // Chat und KI (ServerChat.cpp): Zeilen der Spieler an alle; "/ki TEXT" kommt zusätzlich in kiQueue_, die der
-    // MCP-Server des Hosts (tools/mcp) über Admin-Pakete abholt. Admin-Pakete beginnen mit "B3DKI " und werden nur von
-    // diesem Rechner angenommen (127.0.0.1 bzw. ::1) – andere Spieler können so keine Befehle schicken
-    struct KiRequest {
+    // Chat and AI (ServerChat.cpp): lines of the players to everyone; "/ki TEXT" additionally goes into aiQueue_, which
+    // the host's MCP server (tools/mcp) fetches via admin packets. Admin packets start with "B3DAI " and are only
+    // accepted from this machine (127.0.0.1 or ::1) – so other players cannot send commands
+    struct AiRequest {
         uint32_t    id;
         uint8_t     player;
         std::string name, text;
@@ -204,27 +204,27 @@ private:
     void sendChat(double now);
     bool handleAdminPacket(const NetAddress& from, const NetAddress& local, std::span<const uint8_t> packet, double now);
     std::string adminCommand(const std::string& command, std::string args, double now);
-    struct AdminCommand; // Server-API (ServerChat.cpp): Name, Argumente, Beschreibung, Ausführung
+    struct AdminCommand; // server API (ServerChat.cpp): name, arguments, description, execution
     static const std::vector<AdminCommand>& adminCommands();
-    std::string kiSay(std::string text, bool goesOn, double now);
+    std::string aiSay(std::string text, bool goesOn, double now);
     std::string playerJson(const Client& c, double now) const;
     std::string adminStateJson() const;
     Client*     clientById(int id);
-    std::vector<ChatLine>  chat_;              // die letzten Zeilen
+    std::vector<ChatLine>  chat_;              // the last lines
     uint32_t               nextChatId_ = 1;
-    double                 chatActiveUntil_ = 0; // bis dahin wird der Chat wiederholt verschickt
+    double                 chatActiveUntil_ = 0; // the chat is sent repeatedly until then
     bool                   chatDirty_ = false;
-    std::deque<KiRequest>  kiQueue_;
-    uint32_t               nextKiId_ = 1;
-    double                 kiThinkingUntil_ = 0; // die KI arbeitet an einem Wunsch ("KI überlegt" im Chat)
-    bool                   kiThinkingSent_ = false;
-    double                 kiPolledAt_ = -100;
-    void                   updateKi(double now); // Claude Code starten, wenn Wünsche warten (KiRunner)
-    KiRunner               kiRunner_;
-    bool                   kiAuto_ = false;      // ServerConfig::ki, umschaltbar mit "ki an|aus"
-    bool                   kiWasRunning_ = false;
-    double                 kiStartedAt_ = -100, kiRetryAt_ = 0;  // zuletzt hat der MCP-Server nachgefragt (sonst: Hinweis im Chat) // ein Bauteil näher als distance (waagrecht)
-    Vec3 spreadOut(const Monster& m, const Vec3& next, double now) const; // Gruppe verteilen (Wegziel anpassen)
+    std::deque<AiRequest>  aiQueue_;
+    uint32_t               nextAiId_ = 1;
+    double                 aiThinkingUntil_ = 0; // the AI is working on a request ("KI überlegt" in the chat)
+    bool                   aiThinkingSent_ = false;
+    double                 aiPolledAt_ = -100;
+    void                   updateAi(double now); // start Claude Code when requests are waiting (AiRunner)
+    AiRunner               aiRunner_;
+    bool                   aiAuto_ = false;      // ServerConfig::ai, switchable with "ai on|off"
+    bool                   aiWasRunning_ = false;
+    double                 aiStartedAt_ = -100, aiRetryAt_ = 0;  // the MCP server asked last at this time (otherwise: hint in the chat) // a building piece closer than distance (horizontally)
+    Vec3 spreadOut(const Monster& m, const Vec3& next, double now) const; // spread the group (adjust the path target)
 
     void receivePackets(double now);
     void handleConnect(const NetAddress& from, const NetAddress& local, const ConnectMsg& msg, double now);
@@ -233,12 +233,12 @@ private:
     void handlePickBillet(Client& client, int tree, int index);
     void handleChop(Client& client, int tree, double now);
     void handleAttack(Client& attacker, int target, double now);
-    void updateLife(Client& client, double now); // Heilung und Wiederbelebung
-    void updateNpc(double now);                   // NPC anlegen/entfernen und einen Tick lang steuern
+    void updateLife(Client& client, double now); // healing and revival
+    void updateNpc(double now);                   // create/remove the NPC and steer it for one tick
     Client* spawnNpc(Faction faction, double now);
-    // Hindernisse für die Bewegung von self: die anderen lebenden Figuren und die liegenden Stämme
+    // Obstacles for the movement of self: the other living figures and the lying trunks
     MoveObstacles obstaclesFor(const Client& self);
-    // Startpunkt im Lager der Fraktion (zufällig verteilt, damit nicht alle aufeinander stehen)
+    // Start point in the camp of the faction (randomly spread, so not everyone stands on top of each other)
     PlayerState campSpawn(Faction faction);
     void sendForest(double now);
     void loadForest(double now);
@@ -250,50 +250,50 @@ private:
     void sendInventory(Client& client);
     void dropClient(Client& client, const std::string& reason, bool notify);
     bool savePlayer(const Client& client, double now);
-    int  saveAll(double now); // liefert die Anzahl gespeicherter Spieler
+    int  saveAll(double now); // returns the number of saved players
     void executeConsoleCommands();
 
-    // --- Verteidigung (ServerDefense.cpp) ---
+    // --- Defense (ServerDefense.cpp) ---
     bool        defenseMode() const { return world_.settings().defense(); }
     void        loadDefense();
     void        saveDefense();
-    void        resetDefense(double now);        // neue Partie: Runde 1, Nexus heil
-    void        updateDefense(double now);       // ein Tick: Abstimmung, Phasen, Gegner
+    void        resetDefense(double now);        // new match: round 1, nexus intact
+    void        updateDefense(double now);       // one tick: voting, phases, enemies
     void        updateMonsters(double now);
     void        spawnMonster(double now);
-    void        placeGuards();                   // Wachen der Karte aufstellen (alle bis auf die besiegten)
-    void        restGuard(Monster& m);           // Wache ruht an ihrem Platz (nichts zu simulieren)
-    void        defeatMonster(Monster& m, double now); // besiegt: liegt noch kCorpseSeconds da; Wachen merken
-    int         waveMonsters() const;            // lebende Gegner ohne die Wachen (was zur Welle zählt)
-    int         guardCount() const;              // lebende Wachen
-    // --- Spielart Seitenansicht (rules/SideScroller.h; Regeln des Projekts, sonst nullptr) ---
+    void        placeGuards();                   // place the guards of the map (all except the defeated ones)
+    void        restGuard(Monster& m);           // guard rests at its spot (nothing to simulate)
+    void        defeatMonster(Monster& m, double now); // defeated: still lies there for kCorpseSeconds; remember guards
+    int         waveMonsters() const;            // living enemies without the guards (what counts towards the wave)
+    int         guardCount() const;              // living guards
+    // --- Play style side view (rules/SideScroller.h; rules of the project, otherwise nullptr) ---
     const SideRules* sideRules() const { return defenseMode() && project_.play.sideView ? &project_.play.side : nullptr; }
-    void        updateSideGame(double now);      // Absturz, Ziel, Aufsammelbares, Berührung mit Gegnern
-    void        updateSideMonster(Monster& m, double now); // Streife
-    float       sideStandHeight(float x, float maxY) const; // Oberkante der Blöcke bei x (für Start, Gegner, Ziel)
+    void        updateSideGame(double now);      // fall, goal, pickups, touching enemies
+    void        updateSideMonster(Monster& m, double now); // patrol
+    float       sideStandHeight(float x, float maxY) const; // top edge of the blocks at x (for start, enemies, goal)
     void        handleVote(Client& client, bool ready);
     void        handleHitMonster(Client& client, int id, double now);
     void        handleDebugDefense(Client& client, int what, double now);
     void        sendDefense();
     void        sendMonsters();
-    PlayerState nexusSpawn();                    // Start und Wiederbelebung am Nexus (ohne Bett)
-    PlayerState bedSpawn(const Client& client);  // am eigenen Bett, ohne Bett am Nexus
+    PlayerState nexusSpawn();                    // start and revival at the nexus (without a bed)
+    PlayerState bedSpawn(const Client& client);  // at the own bed, without a bed at the nexus
     void        handlePlaceBed(Client& client, float x, float z, float yaw);
-    void        handleLieDown(Client& client);   // ins eigene Bett legen (aufstehen: Bewegung, simulatePlayer)
-    void        bedsChanged();                   // Kollision der Betten neu (bedBoxes_)
-    void        wakeUp(Client& client);          // liegt im Bett: aufstehen (Treffer, Bett versetzt)
+    void        handleLieDown(Client& client);   // lie down in the own bed (getting up: movement, simulatePlayer)
+    void        bedsChanged();                   // rebuild the collision of the beds (bedBoxes_)
+    void        wakeUp(Client& client);          // lies in bed: get up (hit, bed moved)
     void        handleMoveNexus(Client& client, float x, float z);
-    void        handleGather(Client& client, int node, bool mine, double now); // Hand bzw. Spitzhacke
+    void        handleGather(Client& client, int node, bool mine, double now); // hand or pickaxe
     void        handleCraft(Client& client, int recipe);
     bool        nearWorkbench(const Client& client) const;
     void        sendResources(double now);
     void        handleBuild(Client& client, PieceKind kind, int i, int j, int dir);
     void        handleRemovePiece(Client& client, int id);
-    void        buildingsChanged();              // Kollision neu, verschicken, speichern
+    void        buildingsChanged();              // rebuild collision, send, save
     void        sendBuildings();
-    void        rebuildFlow();                   // Flussfeld neu (Bauteile oder Nexus geändert)
-    bool        hitPiece(uint16_t id, int damage); // Gegner schlägt ein Bauteil; true, wenn es dabei zerfällt
-    std::vector<BedView> bedViews() const;       // Betten mit den IDs ihrer Besitzer (wer nicht da ist: 255)
+    void        rebuildFlow();                   // rebuild the flow field (building pieces or nexus changed)
+    bool        hitPiece(uint16_t id, int damage); // enemy strikes a building piece; true if it breaks from it
+    std::vector<BedView> bedViews() const;       // beds with the IDs of their owners (whoever is not here: 255)
     int         readyCount() const;
 
     Client*     findClient(const NetAddress& address);
@@ -305,60 +305,60 @@ private:
     void send(const NetAddress& to, const NetAddress& local, const ServerMessage& message) const;
     void send(const Client& client, const ServerMessage& message) const;
     void sendToAll(const ServerMessage& message) const;
-    void sendLogs(bool all, double now); // Lage der Stämme: bewegte bzw. alle liegenden (LogsMsg)
+    void sendLogs(bool all, double now); // poses of the trunks: moving ones or all lying ones (LogsMsg)
 
     ServerConfig        config_;
     WorldStore&         store_;
-    // Karte der Welt: die Szene, die das Projekt der Welt nennt (Project::map, nur Verteidigung); leer = das Tal aus
-    // Seed und Einstellungen. Steht vor world_, die daraus gebaut wird
+    // Map of the world: the scene the project of the world names (Project::map, defense only); empty = the valley from
+    // seed and settings. Comes before world_, which is built from it
     std::optional<Scene> scene_;
     World               world_;
     UdpSocket           socket_;
-    std::vector<Client> clients_; // Index = Spieler-ID
+    std::vector<Client> clients_; // index = player ID
     uint32_t            tick_ = 0;
     bool                playerListDirty_ = false;
     Forest              forest_;
     bool                forestDirty_ = true;
     Random              rng_;
-    bool                npcsPaused_ = true; // Debug-Schalter der Spieler: NPC steht still (anfangs an, F9)
-    WorldClock          clock_;             // Tageszeit und Mondphase (gespeichert in sky.txt)
-    std::vector<LogCollider> logs_;          // liegende Stämme, einmal pro Tick aus forest_ (dazu die Felsen)
-    std::vector<LogCollider> rocks_;         // Felsen und Erzadern (Kapseln), einmal pro Tick
-    LogPhysics          logPhysics_;         // Physik gefällter Stämme (Jolt)
-    std::vector<uint16_t> knocked_;          // nur geleert: umgestoßene Bäume gehen als Fall in der ForestMsg raus
+    bool                npcsPaused_ = true; // debug switch of the players: NPC stands still (initially on, F9)
+    WorldClock          clock_;             // time of day and moon phase (saved in sky.txt)
+    std::vector<LogCollider> logs_;          // lying trunks, once per tick from forest_ (plus the rocks)
+    std::vector<LogCollider> rocks_;         // rocks and ore veins (capsules), once per tick
+    LogPhysics          logPhysics_;         // physics of felled trunks (Jolt)
+    std::vector<uint16_t> knocked_;          // only cleared: knocked-over trees go out as a fall in the ForestMsg
     std::vector<uint16_t> logScratch_;
-    std::vector<Vec3>   otherPlayers_;       // Zwischenspeicher für obstaclesFor
-    // Verteidigung
+    std::vector<Vec3>   otherPlayers_;       // buffer for obstaclesFor
+    // Defense
     DefenseState         defense_;
     bool                 nexusMoved_ = false;
     struct Bed {
         float x = 0, z = 0, yaw = 0;
     };
-    std::map<std::string, Bed> beds_; // je Spielerschlüssel
-    std::vector<TurnedBox> bedBoxes_; // Kollision der Betten (nur für Spieler; Richtung wie im Netz, bedYawStep)
+    std::map<std::string, Bed> beds_; // per player key
+    std::vector<TurnedBox> bedBoxes_; // collision of the beds (only for players; direction as in the network, bedYawStep)
     bool                 defenseDirty_ = true;
     std::vector<Monster> monsters_;
     uint16_t             nextMonsterId_ = 1;
     int                  monstersToSpawn_ = 0;
     double               nextSpawnAt_ = 0;
     WaveValues           wave_{};
-    bool                 monstersShown_ = false; // zuletzt geschickte MonstersMsg war nicht leer
-    bool                 monstersQuiet_ = false; // alle Gegner sind ruhende Wachen: MonstersMsg nur zweimal je s
-    std::vector<PlacedEnemy> mapGuards_;         // Gegner, die die Karte aufstellt (höchstens kMaxGuards)
-    std::set<uint32_t>   guardsDefeated_;        // davon besiegt (Objektnummern), gespeichert in defense.txt
-    std::vector<BoxCollider> blockBoxes_;        // Blöcke der Karte (fest; stehen mit in boxes_)
-    std::vector<ScenePickup> pickups_;           // Aufsammelbares der Karte
-    std::vector<double>  pickupBackAt_;          // je Nummer: 0 = liegt da, sonst Zeit, zu der es wiederkommt
-    std::vector<ResourceNode> resources_;        // Sammelstellen (aus der Welt)
+    bool                 monstersShown_ = false; // last sent MonstersMsg was not empty
+    bool                 monstersQuiet_ = false; // all enemies are resting guards: MonstersMsg only twice per s
+    std::vector<PlacedEnemy> mapGuards_;         // enemies the map places (at most kMaxGuards)
+    std::set<uint32_t>   guardsDefeated_;        // of them defeated (object numbers), saved in defense.txt
+    std::vector<BoxCollider> blockBoxes_;        // blocks of the map (fixed; are part of boxes_)
+    std::vector<ScenePickup> pickups_;           // pickups of the map
+    std::vector<double>  pickupBackAt_;          // per number: 0 = lies there, otherwise the time it comes back
+    std::vector<ResourceNode> resources_;        // gathering spots (from the world)
     ResourceField        resourceField_;
     bool                 resourcesDirty_ = true;
-    std::vector<Piece>   pieces_;                // Bauteile
-    std::vector<BoxCollider> boxes_;             // ihre Kästen (Bewegung)
+    std::vector<Piece>   pieces_;                // building pieces
+    std::vector<BoxCollider> boxes_;             // their boxes (movement)
     uint16_t             nextPieceId_ = 1;
     uint32_t             buildingsRevision_ = 1;
     bool                 buildingsDirty_ = true;
-    bool                 buildingsSave_ = false;  // Haltbarkeit geändert: beim nächsten Speichern mitschreiben
-    FlowField            flow_;                   // Wege der Gegner zum Nexus (um die Bauteile herum)
+    bool                 buildingsSave_ = false;  // durability changed: write it with the next save
+    FlowField            flow_;                   // paths of the enemies to the nexus (around the building pieces)
 
     std::atomic<bool>        stop_{false};
     std::mutex               consoleMutex_;

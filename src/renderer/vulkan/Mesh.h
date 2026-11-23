@@ -10,17 +10,17 @@
 
 class VulkanContext;
 
-// Mesh im GPU-Speicher
+// Mesh in GPU memory
 struct GpuMesh {
     GpuBuffer vertexBuffer;
     GpuBuffer indexBuffer;
-    GpuBuffer extraBuffer; // MeshData::extra4 (nur Wasser), Binding 1
+    GpuBuffer extraBuffer; // MeshData::extra4 (water only), binding 1
     uint32_t  indexCount = 0;
 };
 
-// Vertex-Input-Beschreibung für Pipelines, die Meshes zeichnen
+// Vertex input description for pipelines that draw meshes
 VertexInputDesc meshVertexInput();
-// Dazu ein zweiter Strom mit 4 Werten je Vertex (location 3) – Wasser: Flusskoordinaten
+// Plus a second stream with 4 values per vertex (location 3) – water: river coordinates
 VertexInputDesc waterVertexInput();
 
 GpuMesh uploadMesh(const VulkanContext& ctx, const MeshData& data);

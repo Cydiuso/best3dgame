@@ -16,7 +16,7 @@ namespace {
 const uint32_t kPostVertSpv[] = {
 #include "post.vert.inc"
 };
-const uint32_t kFullscreenVertSpv[] = { // mit den Szenen-Konstanten (Sets 0/1 der Szene)
+const uint32_t kFullscreenVertSpv[] = { // with the scene constants (sets 0/1 of the scene)
 #include "clouds.vert.inc"
 };
 const uint32_t kSsaoFragSpv[] = {
@@ -29,7 +29,7 @@ const uint32_t kApplyFragSpv[] = {
 #include "ssaoapply.frag.inc"
 };
 
-// r = Verdeckung, g = Abstand (m): Half-Float reicht (bis 65504 m, ausgeblendet wird ab 90 m)
+// r = occlusion, g = distance (m): half float is enough (up to 65504 m, fading out starts at 90 m)
 constexpr VkFormat kFormat = VK_FORMAT_R16G16_SFLOAT;
 
 } // namespace
@@ -89,7 +89,7 @@ void AmbientOcclusion::createTargets(const VulkanContext& ctx, VkExtent2D extent
                        VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     });
-    // Tiefe nie filtern (nicht jedes Format kann das, und gemittelte Tiefen gibt es nicht)
+    // Never filter depth (not every format can do that, and averaged depths do not exist)
     const struct {
         VkDescriptorSet set;
         VkImageView     input;
@@ -120,8 +120,8 @@ void AmbientOcclusion::createPipelines(VkDevice device, VkPipelineLayout applyLa
         .layout = layout_,
         .target = {.color = kFormat},
     });
-    // Multiplizieren über die vormultiplizierte Mischung: Farbe 0, Alpha = 1 - Verdeckung -> Ziel * Verdeckung.
-    // Ohne Tiefentest (Vollbild), mit dem Tiefenformat des laufenden Durchgangs
+    // Multiply via the premultiplied blend: color 0, alpha = 1 - occlusion -> target * occlusion.
+    // Without depth test (fullscreen), with the depth format of the current pass
     applyPipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kFullscreenVertSpv,
         .fragmentSpirv = kApplyFragSpv,
@@ -130,8 +130,8 @@ void AmbientOcclusion::createPipelines(VkDevice device, VkPipelineLayout applyLa
         .alphaBlend = true,
         .premultipliedAlpha = true,
     });
-    // Ohne MSAA: derselbe Shader überträgt die Farbe der Szenenkopie ins HDR-Bild und rechnet die Verdeckung gleich
-    // ein (FrameLight.debug.z) – ohne Mischen, jedes Pixel wird geschrieben
+    // Without MSAA: the same shader transfers the color of the scene copy into the HDR image and includes the occlusion
+    // right away (FrameLight.debug.z) – without blending, every pixel is written
     transferPipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kFullscreenVertSpv,
         .fragmentSpirv = kApplyFragSpv,

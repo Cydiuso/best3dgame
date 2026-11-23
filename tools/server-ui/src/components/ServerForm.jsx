@@ -1,4 +1,4 @@
-// Optionen von best3dgame_server (siehe src/server/main.cpp) und Start/Stopp.
+// Options of best3dgame_server (see src/server/main.cpp) and start/stop.
 
 import { useState } from 'react';
 
@@ -6,9 +6,9 @@ import { postJson, sendCommand } from '../api.js';
 
 const kNewWorld = '__neu__';
 
-// Einstellungen einer neuen Welt (WorldSettings in src/world/WorldSettings.h, Server-Optionen --mountains ...): Stufen
-// 0..3 bzw. Minuten (Tag, Nacht: 5..720 in 5er-Schritten), Standard wie die bisherige Welt. Gleiche Liste in server.mjs
-// (kWorldSettings) zum Prüfen.
+// Settings of a new world (WorldSettings in src/world/WorldSettings.h, server options --mountains ...): levels
+// 0..3 or minutes (day, night: 5..720 in steps of 5), default like the previous world. The same list in server.mjs
+// (kWorldSettings) for checking.
 const kWorldSettings = [
     { key: 'mountains', label: 'Berge', levels: ['Hügelland', 'Mittelgebirge', 'Gebirge', 'Hochgebirge'], standard: 2 },
     { key: 'valley-mountains', label: 'Berge im Tal', levels: ['Keine', 'Hügel', 'Einzelne Berge', 'Viele Berge'], standard: 0 },
@@ -18,8 +18,8 @@ const kWorldSettings = [
     { key: 'weather', label: 'Wetter', levels: ['Wechselhaft', 'Meist sonnig', 'Meist trüb', 'Stürmisch'], standard: 0 },
     { key: 'day', label: 'Tag (min)', minutes: true, standard: 15 },
     { key: 'night', label: 'Nacht (min)', minutes: true, standard: 5 },
-    // Spielmodus (oben im Formular als Umschalter); Verteidigung (docs/KONZEPT.md): Runden, Schwierigkeit, Gebiet,
-    // Vorbereitung gelten nur dort (defense)
+    // Game mode (switch at the top of the form); defense (docs/CONCEPT.md): rounds, difficulty, area,
+    // preparation only apply there (defense)
     { key: 'mode', label: 'Spielmodus', levels: ['Freies Spiel', 'Verteidigung'], standard: 0, mode: true },
     { key: 'rounds', label: 'Runden', levels: ['5', '10', '15', '20'], standard: 1, defense: true },
     { key: 'difficulty', label: 'Schwierigkeit', levels: ['Leicht', 'Normal', 'Schwer', 'Sehr schwer'], standard: 1, defense: true },
@@ -32,7 +32,7 @@ const kDefenseSettings = kWorldSettings.filter((s) => s.defense);
 const isDefense = (settings) => (settings?.mode ?? 0) === 1;
 const settingOf = (form, s) => form.settings?.[s.key] ?? s.standard;
 const valueName = (s, v) => (s.minutes ? `${v} min` : s.levels[v]);
-// "Gebirge · Teich · Wald Normal · ..." für die Beschreibung einer vorhandenen Welt (Verteidigung: dazu deren Werte)
+// "Gebirge · Teich · Wald Normal · ..." for the description of an existing world (defense: plus its values)
 const describeSettings = (settings) =>
     kTerrainSettings.map((s) => (s.key === 'trees' ? 'Wald ' : s.key === 'day' ? 'Tag ' : s.key === 'night' ? 'Nacht ' : '') +
         valueName(s, settings?.[s.key] ?? s.standard)).join(' · ');
@@ -40,7 +40,7 @@ const describeDefense = (settings) =>
     kDefenseSettings.map((s) => `${s.label} ${valueName(s, settings?.[s.key] ?? s.standard)}`).join(' · ');
 export const modeName = (settings) => kModeSetting.levels[settings?.mode ?? 0];
 
-// So würde der Server aufgerufen – zur Orientierung, gestartet wird mit den geprüften Werten des Backends
+// This is how the server would be called – for orientation, the start uses the checked values of the backend
 function previewCommand(form) {
     const args = ['best3dgame_server', '--world', form.world || 'NAME', '--port', form.port, '--max-players', form.maxPlayers];
     if (form.newWorld) {
@@ -48,9 +48,9 @@ function previewCommand(form) {
         for (const s of kWorldSettings)
             if (!s.defense || isDefense(form.settings)) args.push(`--${s.key}`, settingOf(form, s));
     }
-    if (form.newWorld && isDefense(form.settings) && (form.project ?? '').trim()) args.push('--projekt', form.project.trim());
+    if (form.newWorld && isDefense(form.settings) && (form.project ?? '').trim()) args.push('--project', form.project.trim());
     if (form.name.trim()) args.push('--name', form.name.trim());
-    if (form.ki) args.push('--ki');
+    if (form.ai) args.push('--ai');
     return args.map((a) => (/[\s"]/.test(String(a)) ? `"${a}"` : a)).join(' ');
 }
 
@@ -72,7 +72,7 @@ export default function ServerForm({ form, setForm, worlds, state }) {
         setError('');
         try {
             const result = await postJson('/api/start', form);
-            // Die neue Welt existiert jetzt: beim nächsten Start ganz normal auswählen
+            // The new world exists now: select it quite normally at the next start
             setForm((f) => ({ ...f, world: result.config.world, newWorld: false, seed: '', settings: {} }));
         } catch (err) {
             setError(err.message);
@@ -83,7 +83,7 @@ export default function ServerForm({ form, setForm, worlds, state }) {
 
     const stop = () => postJson('/api/stop').catch((err) => setError(err.message));
     const save = () => sendCommand('save').catch((err) => setError(err.message));
-    // Eine Auswahlzeile bzw. Minutenfeld einer Welteinstellung
+    // A choice row or minutes field of a world setting
     const settingField = (s) => (
         <label key={s.key} className="field">
             <span>{s.label}</span>
@@ -243,7 +243,7 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                         />
                     </label>
                     <label className="check">
-                        <input type="checkbox" checked={!!form.ki} onChange={(e) => update({ ki: e.target.checked })} />
+                        <input type="checkbox" checked={!!form.ai} onChange={(e) => update({ ai: e.target.checked })} />
                         <span>KI im Chat: „/ki …“ startet Claude Code auf diesem Rechner (ohne Zusatzkosten)</span>
                     </label>
                 </fieldset>

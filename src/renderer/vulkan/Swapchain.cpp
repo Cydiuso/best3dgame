@@ -17,8 +17,8 @@ bool Swapchain::init(const VulkanContext& ctx, const Window& window, bool vsync)
 }
 
 void Swapchain::choosePresentMode(bool vsync) {
-    // VSync: FIFO (immer vorhanden). Ohne: sofort zeigen (IMMEDIATE, kann reißen), sonst MAILBOX (ohne Reißen, das
-    // neueste fertige Bild gewinnt)
+    // VSync: FIFO (always present). Without: present immediately (IMMEDIATE, can tear), otherwise MAILBOX (without
+    // tearing, the newest finished image wins)
     presentMode_ = VK_PRESENT_MODE_FIFO_KHR;
     if (vsync) return;
     uint32_t n = 0;
@@ -45,7 +45,7 @@ bool Swapchain::recreate() {
 void Swapchain::chooseFormat() {
     uint32_t n = 0;
     vkGetPhysicalDeviceSurfaceFormatsKHR(ctx_->physicalDevice(), ctx_->surface(), &n, nullptr);
-    if (n == 0) fatal("Surface hat keine Formate.");
+    if (n == 0) fatal("Surface has no formats.");
     std::vector<VkSurfaceFormatKHR> formats(n);
     vkGetPhysicalDeviceSurfaceFormatsKHR(ctx_->physicalDevice(), ctx_->surface(), &n, formats.data());
 
@@ -73,14 +73,15 @@ bool Swapchain::create() {
 
     VkExtent2D ext = caps.currentExtent;
     if (ext.width == UINT32_MAX) {
-        // z. B. Wayland: die Größe bestimmt die Swapchain, also die Fenstergröße nehmen
+        // e.g. Wayland: the swapchain determines the size, so take the window size
         ext.width  = std::clamp((uint32_t)std::max(0, window_->clientWidth()), caps.minImageExtent.width, caps.maxImageExtent.width);
         ext.height = std::clamp((uint32_t)std::max(0, window_->clientHeight()), caps.minImageExtent.height, caps.maxImageExtent.height);
     }
-    // Steht das Display gedreht zum Fenster (Android: Telefon hochkant gebaut, Spiel quer), meldet currentTransform
-    // eine Drehung um 90°/270°. Statt selbst gedreht zu zeichnen ("pre-rotation") zeichnen wir in Fensterlage und
-    // lassen das System drehen – einfacher, kostet etwas Leistung beim Anzeigen. Ob currentExtent dabei in Display- oder
-    // Fensterlage kommt, hängt vom Gerät ab: maßgeblich ist, wie das Fenster liegt (quer oder hochkant)
+    // If the display is rotated relative to the window (Android: phone built portrait, game landscape),
+    // currentTransform reports a rotation by 90°/270°. Instead of drawing rotated ourselves ("pre-rotation") we draw in
+    // window orientation and let the system rotate – simpler, costs a little performance when presenting. Whether
+    // currentExtent then comes in display or window orientation depends on the device: what matters is how the window
+    // lies (landscape or portrait)
     VkSurfaceTransformFlagBitsKHR transform = caps.currentTransform;
     rotatedByCompositor_ = false;
     if ((caps.currentTransform & (VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR)) &&
@@ -91,9 +92,9 @@ bool Swapchain::create() {
         rotatedByCompositor_ = true;
     }
     if (ext.width == 0 || ext.height == 0) return false;
-    logInfo("Swapchain: {} x {} (Display meldet {} x {}, Drehung {:#x}, Fenster {} x {}){}", ext.width, ext.height,
+    logInfo("Swapchain: {} x {} (display reports {} x {}, rotation {:#x}, window {} x {}){}", ext.width, ext.height,
             caps.currentExtent.width, caps.currentExtent.height, (uint32_t)caps.currentTransform,
-            window_->clientWidth(), window_->clientHeight(), rotatedByCompositor_ ? ", vom System gedreht" : "");
+            window_->clientWidth(), window_->clientHeight(), rotatedByCompositor_ ? ", rotated by the system" : "");
 
     uint32_t imageCount = caps.minImageCount + 1;
     if (caps.maxImageCount > 0) imageCount = std::min(imageCount, caps.maxImageCount);
@@ -118,13 +119,13 @@ bool Swapchain::create() {
         .imageColorSpace = format_.colorSpace,
         .imageExtent = ext,
         .imageArrayLayers = 1,
-        // TRANSFER_SRC für Screenshots und die Szenenkopie (Wasserspiegelung ohne MSAA)
+        // TRANSFER_SRC for screenshots and the scene copy (water reflection without MSAA)
         .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
                       (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT),
         .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .preTransform = transform,
         .compositeAlpha = alpha,
-        .presentMode = presentMode_, // Standard FIFO: VSync, immer verfügbar
+        .presentMode = presentMode_, // default FIFO: VSync, always available
         .clipped = VK_TRUE,
         .oldSwapchain = old,
     };

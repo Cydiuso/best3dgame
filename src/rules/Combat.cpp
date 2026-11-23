@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "world/Forest.h" // kChopInterval: Grunddauer eines Hiebs
+#include "world/Forest.h" // kChopInterval: base duration of a blow
 
 ItemStats equipmentStats(const EquipmentIds& equipment) {
     ItemStats total;
@@ -29,7 +29,7 @@ int attackDamage(const EquipmentIds& attacker) {
 }
 
 int damageAfterArmor(int damage, int armor) {
-    // Rüstung wirkt mit abnehmendem Nutzen: 40 halbiert, 80 drittelt – nie ganz unverwundbar
+    // Armor works with diminishing returns: 40 halves, 80 thirds – never fully invulnerable
     const float factor = kArmorHalf / (kArmorHalf + (float)std::max(0, armor));
     return std::max(1, (int)std::lround((float)damage * factor));
 }
@@ -47,7 +47,7 @@ bool applyHit(Vitality& target, int damage, uint8_t attackerId, double now) {
 
 bool updateVitality(Vitality& v, int maxHealth, double now, float dt, bool resting) {
     if (!v.alive()) return now >= v.respawnAt;
-    v.health = std::min(v.health, maxHealth); // Ausrüstung mit Ausdauer abgelegt
+    v.health = std::min(v.health, maxHealth); // equipment with stamina removed
     if (v.health >= maxHealth || (!resting && now - v.lastHurtAt < kRegenDelay)) return false;
     v.regen += (resting ? kRestRegenPerSecond : kRegenPerSecond) * dt;
     const int whole = (int)v.regen;
@@ -92,11 +92,11 @@ int findAttackTarget(const Vec3& feet, float yaw, std::span<const Vec3> candidat
     float bestAngle = kAttackAim;
     for (size_t i = 0; i < candidates.size(); ++i) {
         Vec3 d = candidates[i] - feet;
-        if (std::abs(d.y) > 2.0f) continue; // weit darüber oder darunter
+        if (std::abs(d.y) > 2.0f) continue; // far above or below
         d.y = 0;
         const float dist = length(d);
         if (dist > kAttackReach) continue;
-        // Ganz nah zählt jede Richtung vor dem Spieler, sonst der Winkel zur Blickrichtung
+        // Very close, every direction in front of the player counts, otherwise the angle to the view direction
         const float angle = dist < 0.3f ? 0.0f : std::acos(std::clamp(dot(d, forward) / dist, -1.0f, 1.0f));
         if (angle <= bestAngle) {
             bestAngle = angle;

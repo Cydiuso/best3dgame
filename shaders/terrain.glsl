@@ -1,6 +1,6 @@
-// Geländegitter im GPU-Speicher (src/renderer/TerrainData.h, Set 2 von TerrainRenderer) und ihr Auslesen –
-// gemeinsam für terrain.vert (Höhe) und terrain.frag (Normale je Pixel). Nach common.glsl einzubinden.
-// Konstanten müssen zu Terrain.h / Heightmap.h passen.
+// Terrain grids in GPU memory (src/renderer/TerrainData.h, set 2 of TerrainRenderer) and reading them – shared by
+// terrain.vert (height) and terrain.frag (normal per pixel). Include after common.glsl.
+// Constants must match Terrain.h / Heightmap.h.
 #ifndef TERRAIN_GLSL
 #define TERRAIN_GLSL
 
@@ -9,7 +9,7 @@ layout(set = 2, binding = 1) readonly buffer DetailInfo { uint detailInfo[]; };
 layout(set = 2, binding = 2) readonly buffer CoarseHeights { float coarseHeights[]; };
 layout(set = 2, binding = 3) readonly buffer DetailNormals { uint detailNormals[]; };
 layout(set = 2, binding = 4) readonly buffer CoarseNormals { uint coarseNormals[]; };
-layout(set = 2, binding = 5) readonly buffer CoarseCavity { uint coarseCavity[]; }; // 4 Bytes je uint
+layout(set = 2, binding = 5) readonly buffer CoarseCavity { uint coarseCavity[]; }; // 4 bytes per uint
 layout(set = 2, binding = 6) readonly buffer TrunkCells { uvec2 trunkCells[]; };     // TerrainData::trunkCells
 
 const float kDetailHalf = 1280.0, kDetailSpacing = 2.5;
@@ -19,8 +19,8 @@ const int kCoarseCells = 2048;
 const float kTrunkCell = 4.0; // TerrainData::kTrunkCell
 const int kTrunkSide = 640;   // 2 * kDetailHalf / kTrunkCell
 
-// Verdeckung des Umgebungslichts durch nahe Stämme (1 = frei): direkt am Fuß fällt kaum Himmelslicht hin, das
-// verankert den Stamm im Boden. Klingt auf etwa 1 m ab (dicke Stämme etwas weiter). Liest die 3 x 3 Zellen um p.
+// Occlusion of the ambient light by nearby trunks (1 = free): directly at the foot hardly any sky light falls in, which
+// anchors the trunk in the ground. Decays over about 1 m (thick trunks a bit farther). Reads the 3 x 3 cells around p.
 float trunkFootOcclusion(vec2 p) {
     ivec2 c = ivec2(floor((p + kDetailHalf) / kTrunkCell));
     float visible = 1.0;
@@ -34,7 +34,7 @@ float trunkFootOcclusion(vec2 p) {
                 float radius = float((t >> 16) & 255u) * 0.005; // m
                 if (radius <= 0.0) continue;
                 vec2 foot = (vec2(q) + vec2(float(t & 255u), float((t >> 8) & 255u)) / 255.0) * kTrunkCell - kDetailHalf;
-                float gap = max(distance(p, foot) - radius, 0.0); // m bis zur Rinde
+                float gap = max(distance(p, foot) - radius, 0.0); // m to the bark
                 visible *= 1.0 - 0.6 * exp(-gap / (0.3 + radius));
             }
         }
@@ -50,7 +50,7 @@ float coarseAt(ivec2 i) {
     return coarseHeights[i.y * kCoarseCells + i.x];
 }
 
-// Bilinear aus dem feinen bzw. groben Gitter (g = Gitterkoordinate)
+// Bilinear from the fine or coarse grid (g = grid coordinate)
 float detailBilinear(vec2 g) {
     ivec2 i = ivec2(floor(g));
     vec2 t = g - vec2(i);
@@ -62,7 +62,7 @@ float coarseBilinear(vec2 g) {
     return mix(mix(coarseAt(i), coarseAt(i + ivec2(1, 0)), t.x), mix(coarseAt(i + ivec2(0, 1)), coarseAt(i + ivec2(1, 1)), t.x), t.y);
 }
 
-// Anteil des feinen Gitters: 1 im Tal, zum Rand des feinen Gebiets hin weich 0
+// Share of the fine grid: 1 in the valley, softly 0 towards the edge of the fine area
 float detailWeight(vec2 p) {
     float edge = max(abs(p.x), abs(p.y));
     return 1.0 - smoothstep(kDetailHalf - 80.0, kDetailHalf - 8.0, edge);
@@ -75,7 +75,7 @@ float terrainHeight(vec2 p) {
     return mix(coarse, detailBilinear((p + kDetailHalf) / kDetailSpacing), w);
 }
 
-// Gepackte Normale (TerrainData): x und z als snorm16, y aus der Länge
+// Packed normal (TerrainData): x and z as snorm16, y from the length
 vec3 unpackTerrainNormal(uint v) {
     vec2 xz = unpackSnorm2x16(v);
     return vec3(xz.x, sqrt(max(1.0 - dot(xz, xz), 0.0)), xz.y);
@@ -89,7 +89,7 @@ vec3 coarseNormalAt(ivec2 i) {
     return unpackTerrainNormal(coarseNormals[i.y * kCoarseCells + i.x]);
 }
 
-// Normale bei p (m), bilinear aus den Gitterpunkten (nicht normiert)
+// Normal at p (m), bilinear from the grid points (not normalized)
 vec3 terrainNormal(vec2 p) {
     vec2 g = (p + kCoarseHalf) / kCoarseSpacing;
     ivec2 i = ivec2(floor(g));
@@ -106,7 +106,7 @@ vec3 terrainNormal(vec2 p) {
     return mix(coarse, detail, w);
 }
 
-// Mulde (> 0) bzw. Grat (< 0) bei p, etwa -1..1, bilinear aus dem groben Gitter
+// Hollow (> 0) or ridge (< 0) at p, about -1..1, bilinear from the coarse grid
 float cavityAt(ivec2 i) {
     i = clamp(i, ivec2(0), ivec2(kCoarseCells - 1));
     int k = i.y * kCoarseCells + i.x;

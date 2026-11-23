@@ -4,18 +4,19 @@
 #include "models/PlayerModel.h" // PlayerAnimation
 #include "renderer/MeshData.h"
 
-// Figur im Anime-Stil nach dem Konzeptbild des Nutzers ("Sprössling"): Mädchen mit wuscheligem braunem Haar,
-// grünem Stirnband mit zwei Blättern, offener brauner Jacke mit grüner Kapuze und Blattflicken, cremefarbenem Shirt,
-// brauner kurzer Hose mit grünem Gürtel, fingerlosen Handschuhen und grün-braunen Sneakern.
-// Farben aus der Palette des Bilds (#99AF5D, #634334, #76503D, #EDDCC9). Eigene Proportionen (~1,52 m, großer Kopf,
-// lange Beine), nicht an die Spielfiguren angepasst. Hoch aufgelöst (viele Querschnitte) – für den Modellbetrachter
-// gedacht, nicht für viele Figuren gleichzeitig.
+// Figure in anime style after the user's concept image ("Sprössling"): girl with fluffy brown hair, green headband with
+// two leaves, open brown jacket with a green hood and leaf patches, cream shirt, short brown trousers with a green
+// belt, fingerless gloves and green-brown sneakers.
+// Colors from the palette of the image (#99AF5D, #634334, #76503D, #EDDCC9). Own proportions (~1.52 m, large head, long
+// legs), not adapted to the player figures. High resolution (many cross-sections) – meant for the model viewer, not for
+// many figures at once.
 //
-// Gezeichnet mit toon.vert/toon.frag (Cel-Shading, Material im Rotkanal) und Rückseiten-Culling; das Mesh enthält
-// seine Umriss-Hülle schon. Steht bei feet und schaut bei yaw = 0 nach -z.
-// Haltung: Winkel in Bogenmaß um die Querachse, positiv = nach vorn. Index 0 = rechte Seite der Figur (-x), 1 = linke.
-// Beine schwingen in der Hüfte, Knie beugen nach hinten; Arme schwingen in der Schulter, Ellbogen beugen nach vorn;
-// lean neigt den ganzen Körper um die Füße nach vorn, lift hebt ihn an (m). Alles 0 = die Pose des Konzeptbilds
+// Drawn with toon.vert/toon.frag (cel shading, material in the red channel) and back-face culling; the mesh already
+// contains its outline hull. Stands at feet and looks along -z at yaw = 0.
+// Pose: angles in radians about the transverse axis, positive = forwards. Index 0 = right side of the figure (-x), 1 =
+// left.
+// Legs swing at the hip, knees bend backwards; arms swing at the shoulder, elbows bend forwards; lean tilts the whole
+// body forwards about the feet, lift raises it (m). All 0 = the pose of the concept image
 struct SproutPose {
     float leg[2] = {0, 0}, knee[2] = {0, 0};
     float arm[2] = {0, 0}, elbow[2] = {0, 0};
@@ -23,10 +24,10 @@ struct SproutPose {
 };
 void appendSproutModel(MeshData& mesh, const Vec3& feet, float yaw, const SproutPose& pose = {});
 
-// Haltung aus der Animation einer Spielfigur (Schrittzyklus, Laufen, Sprung – PlayerModel.h): Beine und Arme
-// schwingen gegengleich, im Sprung zieht sie ein Knie an und hebt die Arme
+// Pose from the animation of a player figure (step cycle, running, jump – PlayerModel.h): legs and arms swing opposite
+// to each other, in a jump it pulls up one knee and raises the arms
 SproutPose sproutPoseFrom(const PlayerAnimation& animation);
 
-// Als Spielfigur (Seitenansicht): je Frame neu gebaut in der Haltung der Animation (viele Querschnitte – kostet etwas
-// CPU je Sprößling im Bild)
+// As a player figure (side view): rebuilt every frame in the pose of the animation (many cross-sections – costs some
+// CPU per sprout in the picture)
 void appendSproutFigure(MeshData& toon, const Vec3& feet, float yaw, const PlayerAnimation& animation);

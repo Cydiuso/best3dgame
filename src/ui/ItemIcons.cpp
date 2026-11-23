@@ -7,8 +7,8 @@
 
 namespace {
 
-// Zeichen: '#' Hauptfarbe, 'x' Hauptfarbe dunkel, '-' Hauptfarbe hell,
-//          '+' Zweitfarbe, '*' Zweitfarbe hell, '.' durchsichtig
+// Characters: '#' main color, 'x' main color dark, '-' main color light,
+//          '+' second color, '*' second color light, '.' transparent
 using Bitmap = const char* [kItemIconPixels];
 
 constexpr Bitmap kCap = {
@@ -95,8 +95,7 @@ constexpr Bitmap kNuggetPile = {
     "..##.##x.##.", ".#*#x...#*#x", ".###x...###x", "..xx.....xx.", "............", "............",
 };
 
-// Aktionen: Hand (aufheben), Amboss mit Hammer (herstellen), Hammer über Mauer (bauen), Bett, Kristall (Nexus),
-// Fahne (bereit)
+// Actions: hand (pick up), anvil with hammer (craft), hammer over wall (build), bed, crystal (nexus), flag (ready)
 constexpr Bitmap kHand = {
     "....#.#.....", "...##.#.#...", "...##.#.#.#.", "...##.#.#.#.", ".#.########.", ".##-#######.",
     "..#-#######.", "..########..", "...######...", "....xxxx....", "....++++....", "....++++....",
@@ -150,7 +149,7 @@ uint32_t mix(uint32_t rgb, uint32_t target, float t) {
     return out;
 }
 
-// Gleiche Zeichen einer Zeile zu einem Rechteck zusammenfassen
+// Merge equal characters of a row into a rectangle
 template <class ColorOf>
 void drawBitmap(Overlay& o, const Bitmap& bitmap, float x, float y, float pixel, ColorOf colorOf) {
     for (int row = 0; row < kItemIconPixels; ++row) {

@@ -4,10 +4,10 @@
 #include <string_view>
 #include <utility>
 
-// Fehler nur auf stderr statt MessageBox (für automatische Testläufe)
+// Errors only on stderr instead of a MessageBox (for automated test runs)
 void setHeadless(bool headless);
 bool isHeadless();
-// Linux: Dialog für fatale Fehler (das Spiel setzt ihn, der Server nicht). Windows nimmt immer eine MessageBox.
+// Linux: dialog for fatal errors (the game sets it, the server does not). Windows always uses a MessageBox.
 void setFatalDialog(void (*show)(const char* message));
 
 void logMessage(std::string_view message);
@@ -19,7 +19,7 @@ void logInfo(std::format_string<Args...> fmt, Args&&... args) {
     logMessage(std::format(fmt, std::forward<Args>(args)...));
 }
 
-// Zeigt den Fehler an und beendet das Programm.
+// Shows the error and exits the program.
 template <class... Args>
 [[noreturn]] void fatal(std::format_string<Args...> fmt, Args&&... args) {
     fatalMessage(std::format(fmt, std::forward<Args>(args)...));

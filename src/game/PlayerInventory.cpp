@@ -3,7 +3,7 @@
 #include <cmath>
 
 namespace {
-// a liegt nach b (mit Überlauf)
+// a comes after b (with wraparound)
 bool after(uint32_t a, uint32_t b) { return a != b && a - b < 0x80000000u; }
 } // namespace
 
@@ -172,7 +172,7 @@ bool PlayerInventory::debugClockStop(bool stopped) {
 }
 
 int PlayerInventory::grant(ItemId item, int count) {
-    if (online_) return 0; // online verteilt der Server
+    if (online_) return 0; // online the server distributes
     const int added = addItem(predicted_, item, count);
     confirmed_ = predicted_;
     return added;
@@ -188,11 +188,11 @@ void PlayerInventory::onServerInventory(const InventoryMsg& msg) {
     if (!online_) return;
     const bool first = !hasServerState_;
     if (!first) {
-        // vertauschte oder doppelte Pakete
+        // swapped or duplicate packets
         if (after(ack_, msg.ackAction)) return;
         if (ack_ == msg.ackAction && !after(msg.revision, revision_) && msg.revision != revision_) return;
     }
-    const bool granted = msg.grants != grants_; // z. B. Holz bekommen: das sagt der Client nicht voraus
+    const bool granted = msg.grants != grants_; // e.g. wood received: the client does not predict that
     ack_ = msg.ackAction;
     revision_ = msg.revision;
     grants_ = msg.grants;
@@ -200,7 +200,7 @@ void PlayerInventory::onServerInventory(const InventoryMsg& msg) {
 
     while (!pending_.empty() && !after(pending_.front().sequence, ack_)) pending_.pop_front();
 
-    // Vom Serverstand aus die offenen Aktionen erneut anwenden
+    // Re-apply the open actions from the server state
     Inventory state = msg.inventory;
     for (const InventoryAction& a : pending_)
         if (a.kind == InventoryAction::Kind::Move) moveItem(state, a.from, a.to);

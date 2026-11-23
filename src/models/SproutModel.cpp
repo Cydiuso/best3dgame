@@ -7,17 +7,17 @@
 #include "math/Random.h"
 #include "models/ModelKit.h"
 
-// Aufbau (Körpersystem wie PlayerModel: x = rechts, y = oben, z = hinten, die Figur schaut nach -z; Meter):
-// Rumpf, Hals und Kopf als Lofts entlang y; Arme und Beine als Lofts entlang ihrer Knochen; Haare, Bänder und Blätter
-// als Röhren entlang Bézierkurven. Augen, Wimpern, Mund und Wangenröte sind auf die Kopfoberfläche "gemalt": flache
-// Flächen, die der Form des Kopfes folgen und knapp darüber liegen (Decals). Alles außer den Decals bekommt eine
-// Umriss-Hülle (toon.vert), wie die Tuschelinie einer Zeichnung.
+// Structure (body system as in PlayerModel: x = right, y = up, z = back, the figure looks along -z; meters): torso,
+// neck and head as lofts along y; arms and legs as lofts along their bones; hair, ribbons and leaves as tubes along
+// Bézier curves. Eyes, eyelashes, mouth and blush are "painted" onto the head surface: flat surfaces that follow the
+// shape of the head and lie just above it (decals). Everything except the decals gets an outline hull (toon.vert), like
+// the ink line of a drawing.
 
 namespace {
 
 using namespace modelkit;
 
-// Material im Rotkanal, wie toon.frag
+// Material in the red channel, as in toon.frag
 enum ToonMaterial { kCloth = 0, kSkin = 1, kHair = 2, kFlat = 3, kOutline = 4, kGloss = 5 };
 
 Vec3 toon(uint32_t srgb, ToonMaterial material) {
@@ -26,22 +26,22 @@ Vec3 toon(uint32_t srgb, ToonMaterial material) {
     return c;
 }
 
-// Palette des Konzeptbilds
+// Palette of the concept image
 constexpr uint32_t kGreen = 0x99AF5D;
 constexpr uint32_t kDarkBrown = 0x634334;
 constexpr uint32_t kBrown = 0x76503D;
 constexpr uint32_t kCream = 0xEDDCC9;
-// aus der Zeichnung selbst
+// from the drawing itself
 constexpr uint32_t kSkinTone = 0xF6DBC8;
 constexpr uint32_t kBlush = 0xF2B9AA;
 constexpr uint32_t kHairRoot = 0x5A3A2A, kHairMid = 0x8D6045, kHairTip = 0xA87B57, kHairOlive = 0x8E8450;
-constexpr uint32_t kDarkGreen = 0x6F8640; // Blattadern, Säume, Innenseite der Kapuze
-constexpr uint32_t kLine = 0x3A2419;      // Wimpern, Pupillenrand
+constexpr uint32_t kDarkGreen = 0x6F8640; // leaf veins, hems, inside of the hood
+constexpr uint32_t kLine = 0x3A2419;      // eyelashes, pupil rim
 constexpr uint32_t kIris = 0x857A3A, kIrisDark = 0x5C5224, kIrisLight = 0xBDB063, kPupil = 0x33290F;
 constexpr uint32_t kMouth = 0x8E3B3A, kTongue = 0xE0807A;
 constexpr uint32_t kEyeWhite = 0xFBF6F0;
 
-// Umrisslinie: dunkles Braun, leicht in Richtung der Flächenfarbe (wie farbige Tuschelinien)
+// Outline: dark brown, slightly towards the surface color (like colored ink lines)
 Vec3 outlineOf(Vec3 color) {
     const int material = (int)std::floor(color.x * 0.5f);
     const Vec3 albedo{color.x - 2.0f * (float)material, color.y, color.z};
@@ -57,33 +57,33 @@ Vec3 mixColor(uint32_t a, uint32_t b, float t, ToonMaterial m) {
 }
 
 // ---------------------------------------------------------------------------
-// Fläche eines Lofts von vorne: dorthin werden Decals projiziert
+// Surface of a loft from the front: decals are projected onto it
 // ---------------------------------------------------------------------------
 struct LoftSurface {
     std::span<const Ring> rings;
     Xform                 frame;
-    float                 inflate = 0; // m nach außen (z. B. Jacke über dem Rumpf)
+    float                 inflate = 0; // m outwards (e.g. jacket over the torso)
 
-    // Punkt der Vorderseite (kleinstes z) über (x, y) im Loftsystem
+    // Point of the front side (smallest z) above (x, y) in the loft system
     Vec3 local(float x, float y) const {
         const Ring r = ringAt(rings, y);
         const float rx = r.rx + inflate, rz = r.rz + inflate;
         const float u = std::clamp((x - r.cx) / std::max(rx, 1e-4f), -0.985f, 0.985f);
         return {x, y, r.cz - rz * std::sqrt(1.0f - u * u)};
     }
-    // Weltpunkt lift m über der Fläche und die Normale dort
+    // World point lift m above the surface and the normal there
     void at(float x, float y, float lift, Vec3& point, Vec3& normal) const {
         const float e = 0.0015f;
         const Vec3 p = local(x, y);
         const Vec3 dx = local(x + e, y) - local(x - e, y), dy = local(x, y + e) - local(x, y - e);
-        Vec3 n = normalize(cross(dy, dx)); // zeigt nach vorn (-z)
+        Vec3 n = normalize(cross(dy, dx)); // points forwards (-z)
         if (n.z > 0) n = -n;
         point = frame.point(p + n * lift);
         normal = normalize(frame.dir(n));
     }
 };
 
-// Ausgefüllte Ellipse (Mitte c, Halbachsen r, gedreht um rot) auf der Fläche, in Ringen unterteilt (folgt der Wölbung)
+// Filled ellipse (center c, half axes r, rotated by rot) on the surface, subdivided in rings (follows the curvature)
 void addEllipseDecal(MeshData& mesh, const LoftSurface& s, float cx, float cy, float rx, float ry, float rot, float lift,
                      const Vec3& color, int segments = 28, int rings = 4) {
     const uint32_t base = (uint32_t)mesh.vertices.size();
@@ -113,7 +113,7 @@ void addEllipseDecal(MeshData& mesh, const LoftSurface& s, float cx, float cy, f
         }
 }
 
-// Band entlang einer Linie (2D im Loftsystem) mit Breite je Punkt (Wimpern, Brauen, Mundlinie)
+// Ribbon along a line (2D in the loft system) with a width per point (eyelashes, brows, mouth line)
 void addBandDecal(MeshData& mesh, const LoftSurface& s, std::span<const float> xs, std::span<const float> ys,
                   std::span<const float> widths, float lift, const Vec3& color) {
     const size_t n = xs.size();
@@ -122,7 +122,7 @@ void addBandDecal(MeshData& mesh, const LoftSurface& s, std::span<const float> x
         const size_t i0 = i > 0 ? i - 1 : 0, i1 = std::min(i + 1, n - 1);
         float tx = xs[i1] - xs[i0], ty = ys[i1] - ys[i0];
         const float len = std::max(std::hypot(tx, ty), 1e-6f);
-        const float nx = -ty / len, ny = tx / len; // quer zur Linie
+        const float nx = -ty / len, ny = tx / len; // across the line
         for (float side : {-1.0f, 1.0f}) {
             Vec3 p, nn;
             s.at(xs[i] + nx * widths[i] * 0.5f * side, ys[i] + ny * widths[i] * 0.5f * side, lift, p, nn);
@@ -135,7 +135,7 @@ void addBandDecal(MeshData& mesh, const LoftSurface& s, std::span<const float> x
     }
 }
 
-// Ausgefüllte Form aus Umrisspunkten (2D, gegen den Uhrzeigersinn), als Fächer um ihren Mittelpunkt mit Zwischenringen
+// Filled shape from outline points (2D, counter-clockwise), as a fan around its center with intermediate rings
 void addShapeDecal(MeshData& mesh, const LoftSurface& s, std::span<const float> xs, std::span<const float> ys, float lift,
                    const Vec3& color, int rings = 3) {
     const size_t n = xs.size();
@@ -165,9 +165,9 @@ void addShapeDecal(MeshData& mesh, const LoftSurface& s, std::span<const float> 
 }
 
 // ---------------------------------------------------------------------------
-// Teile
+// Parts
 // ---------------------------------------------------------------------------
-// Offene Hülle um einen Loft (Jacke): vorne zwischen den Winkeln -π/2 ± gap[i] offen, außen und innen (zweiseitig)
+// Open hull around a loft (jacket): open at the front between the angles -π/2 ± gap[i], outside and inside (two-sided)
 void addOpenShell(MeshData& mesh, const Xform& t, std::span<const Ring> rings, std::span<const float> gap,
                   const Vec3& outer, const Vec3& inner, float thickness, int segments) {
     for (int side = 0; side < 2; ++side) {
@@ -202,7 +202,7 @@ void addOpenShell(MeshData& mesh, const Xform& t, std::span<const Ring> rings, s
     }
 }
 
-// Zweiseitige Hülle (offene Röhre, z. B. Ärmel, Hosenbein): außen die Farbe, innen etwas dunkler
+// Two-sided hull (open tube, e.g. sleeve, trouser leg): the color outside, somewhat darker inside
 void addSleeve(MeshData& mesh, const Xform& t, std::span<const Ring> rings, const Vec3& outer, const Vec3& inner,
                int segments) {
     addLoft(mesh, t, rings, outer, segments);
@@ -216,8 +216,8 @@ void addSleeve(MeshData& mesh, const Xform& t, std::span<const Ring> rings, cons
     for (uint32_t v = vbase; v < mesh.vertices.size(); ++v) mesh.vertices[v].normal = -mesh.vertices[v].normal;
 }
 
-// Flaches Blatt: von base in Richtung dir, Blattfläche quer dazu entlang across; leicht gewölbt (bend: Spitze
-// biegt in Richtung bendDir). Mit Mittelrippe.
+// Flat leaf: from base in direction dir, leaf surface across it along across; slightly curved (bend: the tip bends
+// towards bendDir). With a midrib.
 void addLeaf(MeshData& mesh, const Vec3& base, const Vec3& dir, const Vec3& across, const Vec3& bendDir, float length,
              float width, float bend, const Vec3& color, const Vec3& rib) {
     const int n = 14;
@@ -229,7 +229,7 @@ void addLeaf(MeshData& mesh, const Vec3& base, const Vec3& dir, const Vec3& acro
     std::vector<float> rw(n), rth(n);
     for (int i = 0; i < n; ++i) {
         const float t = (float)i / (float)(n - 1);
-        // Blattform: schmaler Stiel, breit im ersten Drittel bis zur Mitte, lange Spitze
+        // Leaf shape: narrow stalk, wide from the first third to the middle, long tip
         w[(size_t)i] = width * std::pow(std::sin(kPi * std::pow(t, 0.75f)), 0.85f);
         th[(size_t)i] = 0.0022f + 0.0015f * (1.0f - t);
         rw[(size_t)i] = t < 0.92f ? 0.0018f * (1.0f - t) + 0.0006f : 0.0f;
@@ -241,7 +241,7 @@ void addLeaf(MeshData& mesh, const Vec3& base, const Vec3& dir, const Vec3& acro
     addTube(mesh, path, rw, rth, side, ribColors, 6);
 }
 
-// Haarsträhne: von der Wurzel über zwei Stützpunkte zur Spitze, flach (quer zu side), zur Spitze dünner
+// Hair strand: from the root over two support points to the tip, flat (across side), thinner towards the tip
 void addStrand(MeshData& mesh, const Vec3& root, const Vec3& c1, const Vec3& c2, const Vec3& tip, const Vec3& side,
                float width, float thick, uint32_t tipColor) {
     const int n = 16;
@@ -250,7 +250,8 @@ void addStrand(MeshData& mesh, const Vec3& root, const Vec3& c1, const Vec3& c2,
     std::vector<Vec3> sides(n, side), colors(n);
     for (int i = 0; i < n; ++i) {
         const float t = (float)i / (float)(n - 1);
-        // Büschel statt Stachel: an der Wurzel etwas schmaler, lange voll breit, erst im letzten Drittel spitz
+        // Tuft instead of spike: somewhat narrower at the root, full width for a long stretch, pointed only in the last
+        // third
         w[(size_t)i] = width * std::min(1.0f, 0.7f + t * 2.0f) * (1.0f - std::pow(t, 2.4f));
         th[(size_t)i] = thick * (1.0f - std::pow(t, 1.6f));
         colors[(size_t)i] = t < 0.45f ? mixColor(kHairRoot, kHairMid, t / 0.45f, kHair)
@@ -261,7 +262,7 @@ void addStrand(MeshData& mesh, const Vec3& root, const Vec3& c1, const Vec3& c2,
 }
 
 // ---------------------------------------------------------------------------
-// Maße
+// Dimensions
 // ---------------------------------------------------------------------------
 constexpr Ring kTorso[] = {
     {0.700f, 0.000f, 0.000f, 0, 0.000f}, {0.706f, 0.070f, 0.055f, 0, 0.000f}, {0.740f, 0.118f, 0.082f, 0, 0.004f},
@@ -270,7 +271,7 @@ constexpr Ring kTorso[] = {
     {1.140f, 0.126f, 0.076f, 0, -0.002f}, {1.175f, 0.110f, 0.064f, 0, 0.002f},  {1.200f, 0.070f, 0.050f, 0, 0.004f},
     {1.215f, 0.035f, 0.035f, 0, 0.005f}, {1.220f, 0.000f, 0.000f, 0, 0.005f},
 };
-// Kopf, Ursprung unter dem Kinn: großer runder Oberkopf, breite Wangen, spitzes Kinn
+// Head, origin below the chin: large round upper head, wide cheeks, pointed chin
 constexpr Ring kHead[] = {
     {0.000f, 0.000f, 0.000f, 0, -0.060f}, {0.006f, 0.013f, 0.011f, 0, -0.058f}, {0.020f, 0.031f, 0.029f, 0, -0.049f},
     {0.040f, 0.051f, 0.050f, 0, -0.035f}, {0.065f, 0.067f, 0.069f, 0, -0.021f}, {0.090f, 0.077f, 0.083f, 0, -0.011f},
@@ -278,19 +279,19 @@ constexpr Ring kHead[] = {
     {0.205f, 0.077f, 0.091f, 0, 0.008f},  {0.228f, 0.057f, 0.069f, 0, 0.010f},  {0.243f, 0.029f, 0.037f, 0, 0.011f},
     {0.249f, 0.000f, 0.000f, 0, 0.011f},
 };
-constexpr float kHeadBase = 1.272f; // m: Kinn über dem Boden
+constexpr float kHeadBase = 1.272f; // m: chin above the ground
 
 // ---------------------------------------------------------------------------
-// Gesicht
+// Face
 // ---------------------------------------------------------------------------
 void addFace(MeshData& mesh, const Xform& head) {
     const LoftSurface face{kHead, head};
     for (int s = -1; s <= 1; s += 2) {
         const float sign = (float)s;
-        const float ex = 0.0355f * sign, ey = 0.104f; // Augenmitte
-        // Weiß, leicht schräg (außen etwas höher)
+        const float ex = 0.0355f * sign, ey = 0.104f; // center of the eye
+        // White, slightly slanted (a bit higher on the outside)
         addEllipseDecal(mesh, face, ex, ey, 0.0175f, 0.0205f, 0.08f * sign, 0.0006f, toon(kEyeWhite, kFlat));
-        // Iris: oben dunkler (Schatten des Lids), unten heller; Pupille; zwei Lichtpunkte
+        // Iris: darker at the top (shadow of the lid), lighter at the bottom; pupil; two highlights
         addEllipseDecal(mesh, face, ex - 0.001f * sign, ey - 0.0015f, 0.0142f, 0.0188f, 0.0f, 0.0010f, toon(kIrisDark, kFlat));
         addEllipseDecal(mesh, face, ex - 0.001f * sign, ey - 0.0042f, 0.0126f, 0.0145f, 0.0f, 0.0012f, toon(kIris, kFlat));
         addEllipseDecal(mesh, face, ex - 0.001f * sign, ey - 0.0085f, 0.0095f, 0.0075f, 0.0f, 0.0014f, toon(kIrisLight, kFlat));
@@ -298,10 +299,10 @@ void addFace(MeshData& mesh, const Xform& head) {
         addEllipseDecal(mesh, face, ex + 0.0045f * sign, ey + 0.0072f, 0.0042f, 0.0048f, 0.0f, 0.0019f, toon(0xFFFFFF, kFlat));
         addEllipseDecal(mesh, face, ex - 0.0055f * sign, ey - 0.0095f, 0.0019f, 0.0019f, 0.0f, 0.0019f, toon(0xFFFFFF, kFlat));
 
-        // Obere Wimpernlinie: dicker Bogen über dem Auge, außen mit Schwung nach unten
+        // Upper lash line: thick arc above the eye, swinging down on the outside
         std::vector<float> xs, ys, ws;
         for (int i = 0; i <= 14; ++i) {
-            const float a = kPi * (0.04f + 0.9f * (float)i / 14.0f); // außen -> innen
+            const float a = kPi * (0.04f + 0.9f * (float)i / 14.0f); // outside -> inside
             const float ang = s > 0 ? a : kPi - a;
             xs.push_back(ex + std::cos(ang) * 0.0188f);
             ys.push_back(ey + std::sin(ang) * 0.0215f + 0.001f);
@@ -312,7 +313,7 @@ void addFace(MeshData& mesh, const Xform& head) {
         ys.insert(ys.begin(), ey - 0.0005f);
         ws.insert(ws.begin(), 0.0010f);
         addBandDecal(mesh, face, xs, ys, ws, 0.0021f, toon(kLine, kFlat));
-        // Untere Wimpern: kurzer, dünner Strich außen
+        // Lower lashes: short, thin stroke on the outside
         xs.clear();
         ys.clear();
         ws.clear();
@@ -324,7 +325,7 @@ void addFace(MeshData& mesh, const Xform& head) {
             ws.push_back(0.0011f * (1.0f - (float)i / 7.0f));
         }
         addBandDecal(mesh, face, xs, ys, ws, 0.0021f, toon(0x6B4432, kFlat));
-        // Augenbraue: dünner Bogen (meist unter dem Pony)
+        // Eyebrow: thin arc (mostly under the bangs)
         xs.clear();
         ys.clear();
         ws.clear();
@@ -335,19 +336,19 @@ void addFace(MeshData& mesh, const Xform& head) {
             ws.push_back(0.0018f * (1.0f - 0.6f * t));
         }
         addBandDecal(mesh, face, xs, ys, ws, 0.0008f, toon(0x6B4432, kFlat));
-        // Wangenröte
+        // Blush
         addEllipseDecal(mesh, face, 0.049f * sign, 0.074f, 0.0145f, 0.0068f, 0.0f, 0.0005f, toon(kBlush, kFlat), 24, 3);
     }
-    // Nase: nur ein kleiner Schatten
+    // Nose: only a small shadow
     addEllipseDecal(mesh, face, 0.0f, 0.071f, 0.0028f, 0.0018f, 0.0f, 0.0006f, toon(0xE6B39D, kFlat), 12, 2);
-    // Offener, fröhlicher Mund: oben gerade mit angehobenen Winkeln, unten rund; Zunge
+    // Open, cheerful mouth: straight at the top with raised corners, round at the bottom; tongue
     std::vector<float> mx, my;
-    for (int i = 0; i <= 16; ++i) { // untere Rundung von rechts nach links
+    for (int i = 0; i <= 16; ++i) { // lower curve from right to left
         const float a = -kPi * (float)i / 16.0f;
         mx.push_back(std::cos(a) * 0.0155f);
         my.push_back(0.0465f + std::sin(a) * 0.0145f);
     }
-    for (int i = 1; i < 8; ++i) { // Oberkante von links nach rechts, Mitte etwas tiefer
+    for (int i = 1; i < 8; ++i) { // upper edge from left to right, middle a bit lower
         const float t = (float)i / 8.0f;
         mx.push_back(-0.0155f + 0.031f * t);
         my.push_back(0.0475f - 0.0016f * std::sin(kPi * t));
@@ -357,13 +358,13 @@ void addFace(MeshData& mesh, const Xform& head) {
 }
 
 // ---------------------------------------------------------------------------
-// Haare und Stirnband
+// Hair and headband
 // ---------------------------------------------------------------------------
-// Haarkappe im Kopfsystem: Ellipsoid etwas größer als der Oberkopf
+// Hair cap in the head system: ellipsoid somewhat larger than the upper head
 const Vec3 kScalpCenter{0, 0.148f, 0.006f};
 const Vec3 kScalpRadii{0.097f, 0.112f, 0.108f};
 
-// Punkt auf der Kappe: azimut 0 = vorn (-z), π/2 = rechts (+x); elev 0 = Äquator, π/2 = Scheitel
+// Point on the cap: azimuth 0 = front (-z), π/2 = right (+x); elev 0 = equator, π/2 = crown
 Vec3 scalp(float azimut, float elev, float grow = 1.0f) {
     return kScalpCenter + Vec3{kScalpRadii.x * std::cos(elev) * std::sin(azimut), kScalpRadii.y * std::sin(elev),
                                -kScalpRadii.z * std::cos(elev) * std::cos(azimut)} *
@@ -379,15 +380,15 @@ void addHair(MeshData& mesh, const Xform& head) {
     auto tipColor = [&]() { return rng.uniform() < 0.35f ? kHairOlive : kHairTip; };
     const LoftSurface face{kHead, head};
 
-    // Kappe (dunkel: Lücken zwischen Strähnen wirken wie Tiefe)
+    // Cap (dark: gaps between strands look like depth)
     addEllipsoid(mesh, head.child(kScalpCenter, rotX(0.38f)), {0, 0, 0}, kScalpRadii * 0.99f, toon(kHairRoot, kHair), 32,
                  14, -0.42f);
 
-    // Pony: Strähnen von oben vorn über die Stirn, stehen etwas ab (Volumen), verschieden lang, teils überkreuzt;
-    // eine fällt zwischen die Augen
+    // Bangs: strands from the top front over the forehead, sticking out a little (volume), of different lengths, partly
+    // crossing; one falls between the eyes
     constexpr int kBangs = 9;
     for (int i = 0; i < kBangs; ++i) {
-        const float u = ((float)i + 0.5f) / (float)kBangs * 2.0f - 1.0f; // -1..1 links..rechts
+        const float u = ((float)i + 0.5f) / (float)kBangs * 2.0f - 1.0f; // -1..1 left..right
         const float az = u * 1.0f + jitter(0.06f);
         const Vec3 root = scalp(az, 0.92f + rng.uniform() * 0.2f);
         const float tipX = u * 0.078f + jitter(0.016f);
@@ -399,7 +400,7 @@ void addHair(MeshData& mesh, const Xform& head) {
         addStrand(mesh, H(root), H(c1), H(c2), H(tip), D({1, 0, 0}), 0.024f + rng.uniform() * 0.008f, 0.009f,
                   tipColor());
     }
-    // Seitensträhnen vor den Ohren bis über das Kinn, leicht gewellt, Spitzen nach innen bzw. außen
+    // Side strands in front of the ears down past the chin, slightly wavy, tips inwards or outwards
     for (int s = -1; s <= 1; s += 2) {
         const float sign = (float)s;
         for (int k = 0; k < 3; ++k) {
@@ -412,9 +413,9 @@ void addHair(MeshData& mesh, const Xform& head) {
             addStrand(mesh, H(root), H(c1), H(c2), H(tip), D({0, 0, 1}), 0.026f, 0.01f, tipColor());
         }
     }
-    // Seiten und Hinterkopf in mehreren Lagen: breit und wuschelig, Spitzen nach außen und oben geschnippt.
-    // Die oberen Lagen stehen weiter ab (Volumen auf Augenhöhe wie im Bild), die unteren reichen in den Nacken
-    // Oberste Lage beginnt am Scheitel und legt sich über den Hinterkopf (sonst bliebe dort ein Knubbel)
+    // Sides and back of the head in several layers: wide and fluffy, tips flicked outwards and up.
+    // The upper layers stick out farther (volume at eye height as in the picture), the lower ones reach the neck
+    // The top layer starts at the crown and lies over the back of the head (otherwise a knob would remain there)
     for (int row = 0; row < 4; ++row) {
         const int count = 15 - row * 2;
         for (int i = 0; i < count; ++i) {
@@ -422,25 +423,25 @@ void addHair(MeshData& mesh, const Xform& head) {
             const float elev = 0.12f + 0.34f * (float)row + rng.uniform() * 0.08f;
             const Vec3 out = horizontal(az);
             const Vec3 root = scalp(az, elev, 0.98f);
-            const float reach = 0.125f + 0.012f * (float)row + rng.uniform() * 0.035f; // m von der Kopfachse
+            const float reach = 0.125f + 0.012f * (float)row + rng.uniform() * 0.035f; // m from the head axis
             const float tipY = -0.035f + 0.035f * (float)row + rng.uniform() * 0.04f;
             const float flick = 0.012f + rng.uniform() * 0.025f;
             const Vec3 c1 = root + out * (0.05f + 0.01f * (float)row) + Vec3{0, 0.01f, 0};
             const Vec3 c2 = Vec3{0, tipY + 0.045f, 0.012f} + out * (reach - flick * 0.5f);
             const Vec3 tip = Vec3{0, tipY + flick * 0.7f, 0.012f} + out * (reach + flick * 0.4f) +
                              cross(Vec3{0, 1, 0}, out) * jitter(0.02f);
-            const Vec3 side = cross(Vec3{0, 1, 0}, out); // quer um den Kopf
+            const Vec3 side = cross(Vec3{0, 1, 0}, out); // across around the head
             addStrand(mesh, H(root), H(c1), H(c2), H(tip), D(side), 0.042f + rng.uniform() * 0.014f, 0.013f, tipColor());
         }
     }
-    // Abstehende Strähne oben ("Antenne")
+    // Strand sticking up at the top ("antenna")
     const Vec3 ahogeRoot = scalp(0.3f, 1.35f, 0.98f);
     addStrand(mesh, H(ahogeRoot), H(ahogeRoot + Vec3{0, 0.045f, -0.01f}), H(ahogeRoot + Vec3{0.03f, 0.065f, -0.03f}),
               H(ahogeRoot + Vec3{0.04f, 0.05f, -0.05f}), D({0, 0, 1}), 0.008f, 0.004f, kHairMid);
 }
 
 void addHeadband(MeshData& mesh, const Xform& head) {
-    // Band in einer leicht nach vorn gekippten Ebene über den Kopf, von Ohr zu Ohr, auf dem Haar
+    // Band in a plane tilted slightly forwards over the head, from ear to ear, on the hair
     constexpr int n = 28;
     const float tilt = 0.22f; // rad
     const Vec3 center{0, 0.146f, 0.004f};
@@ -462,7 +463,7 @@ void addHeadband(MeshData& mesh, const Xform& head) {
     }
     addTube(mesh, path, w, th, side, colors, 14);
 
-    // Zwei große Blätter oben wie Ohren, zwei kleine seitlich
+    // Two large leaves at the top like ears, two small ones at the sides
     const Vec3 green = toon(kGreen, kCloth), rib = toon(kDarkGreen, kCloth);
     struct LeafSpot {
         float a, length, width, out;
@@ -479,15 +480,15 @@ void addHeadband(MeshData& mesh, const Xform& head) {
     }
 }
 
-// Rahmen eines Gliedes: wie parent, aber um pivot (Koordinaten von parent) um die Querachse gedreht (positiv = nach
-// vorn, -z). So schwingt alles, was mit diesem Rahmen gebaut wird, um das Gelenk
+// Frame of a limb: like parent, but rotated about the transverse axis around pivot (coordinates of parent) (positive =
+// forwards, -z). Everything built with this frame thus swings about the joint
 Xform jointAt(const Xform& parent, const Vec3& pivot, float angle) {
-    const Mat3 turn = rotX(angle); // ModelKit: positiv schwingt ein hängender Knochen nach vorn
+    const Mat3 turn = rotX(angle); // ModelKit: positive swings a hanging bone forwards
     return {parent.r * turn, parent.point(pivot) - parent.r * (turn * pivot)};
 }
 
 // ---------------------------------------------------------------------------
-// Arme und Hände
+// Arms and hands
 // ---------------------------------------------------------------------------
 void addArm(MeshData& mesh, const Xform& torso, float sign, float swing, float bend) {
     const Vec3 skin = toon(kSkinTone, kSkin), jacket = toon(kDarkBrown, kCloth), lining = toon(kBrown, kCloth);
@@ -498,7 +499,7 @@ void addArm(MeshData& mesh, const Xform& torso, float sign, float swing, float b
     const Vec3 lowerDir = normalize(Vec3{0.1f * sign, -1.0f, -0.16f});
     const Vec3 wrist = elbow + lowerDir * 0.222f;
     const Vec3 handDir = normalize(Vec3{0.03f * sign, -1.0f, -0.08f});
-    // Oberarm schwingt in der Schulter, Unterarm und Hand dazu im Ellbogen
+    // The upper arm swings at the shoulder, forearm and hand in addition at the elbow
     const Xform body = jointAt(torso, shoulder, swing), lower = jointAt(body, elbow, bend);
 
     const Xform upperArm = frameAlong(body.point(shoulder), body.dir(upperDir), body.dir({1, 0, 0}));
@@ -512,31 +513,31 @@ void addArm(MeshData& mesh, const Xform& torso, float sign, float swing, float b
     addLoft(mesh, upperArm, kUpper, skin, 28);
     addLoft(mesh, forearm, kLower, skin, 28);
 
-    // Kurzer, weiter Ärmel der Jacke mit grünem Saum
+    // Short, wide sleeve of the jacket with a green hem
     constexpr Ring kSleeve[] = {{-0.035f, 0.044f, 0.047f}, {0.03f, 0.047f, 0.048f}, {0.10f, 0.051f, 0.051f},
                                 {0.150f, 0.055f, 0.055f}};
     addSleeve(mesh, upperArm, kSleeve, jacket, lining, 32);
     constexpr Ring kHem[] = {{0.140f, 0.056f, 0.056f}, {0.158f, 0.059f, 0.059f}};
     addSleeve(mesh, upperArm, kHem, green, toon(kDarkGreen, kCloth), 32);
     addEllipsoid(mesh, torso.child({0.142f * sign, 1.152f, 0.004f}), {0, 0, 0}, {0.046f, 0.036f, 0.048f}, jacket, 24, 10);
-    // Blattflicken außen am Ärmel
+    // Leaf patch on the outside of the sleeve
     const Vec3 outward = body.dir(normalize(Vec3{sign, 0, 0.1f}));
     addLeaf(mesh, upperArm.point({0.052f * sign, 0.03f, 0}) + outward * 0.01f, upperArm.dir({0, 1, 0}),
             body.dir({0, 0, -1}), outward, 0.07f, 0.02f, 0.006f, green, toon(kDarkGreen, kCloth));
 
-    // Hand: Handfläche zum Oberschenkel, Finger leicht gekrümmt; fingerloser Handschuh mit Stulpe
+    // Hand: palm towards the thigh, fingers slightly curled; fingerless glove with a cuff
     const Xform hand = frameAlong(lower.point(wrist), lower.dir(handDir), lower.dir({1, 0, 0}));
     constexpr Ring kPalm[] = {{-0.01f, 0.0f, 0.0f},      {0.0f, 0.016f, 0.02f},   {0.02f, 0.012f, 0.029f},
                               {0.055f, 0.0115f, 0.031f}, {0.078f, 0.011f, 0.03f}, {0.088f, 0.0f, 0.0f}};
     addLoft(mesh, hand, grown(kPalm, 0.0015f), glove, 24);
     constexpr Ring kCuff[] = {{-0.012f, 0.021f, 0.024f}, {0.012f, 0.021f, 0.025f}};
     addSleeve(mesh, hand, kCuff, toon(kBrown, kCloth), glove, 24);
-    // Finger: Länge je Finger (Zeige- bis kleiner Finger), am Ansatz im Handschuh
+    // Fingers: length per finger (index to little finger), at the base inside the glove
     const float fingerZ[4] = {-0.021f, -0.007f, 0.007f, 0.02f};
     const float fingerLen[4] = {0.052f, 0.058f, 0.055f, 0.044f};
     for (int f = 0; f < 4; ++f) {
         const Vec3 start = hand.point({0, 0.076f, fingerZ[f]});
-        const Vec3 d0 = hand.dir({0, 1, 0}), curl = hand.dir({-sign * 1.0f, 0, 0}); // zur Handfläche hin
+        const Vec3 d0 = hand.dir({0, 1, 0}), curl = hand.dir({-sign * 1.0f, 0, 0}); // towards the palm
         const float len = fingerLen[f];
         const std::vector<Vec3> path = bezier(start, start + d0 * (len * 0.4f), start + d0 * (len * 0.75f) + curl * (len * 0.2f),
                                               start + d0 * (len * 0.85f) + curl * (len * 0.45f), 10);
@@ -552,7 +553,7 @@ void addArm(MeshData& mesh, const Xform& torso, float sign, float swing, float b
         th[8] *= 0.75f;
         addTube(mesh, path, r, th, sides, colors, 12);
     }
-    // Daumen: nach vorn unten, zur Handfläche gedreht
+    // Thumb: forwards and down, turned towards the palm
     {
         const Vec3 start = hand.point({-sign * 0.006f, 0.022f, -0.026f});
         const Vec3 d = normalize(hand.dir({-sign * 0.35f, 1.0f, -0.55f}));
@@ -570,7 +571,7 @@ void addArm(MeshData& mesh, const Xform& torso, float sign, float swing, float b
 }
 
 // ---------------------------------------------------------------------------
-// Beine und Schuhe
+// Legs and shoes
 // ---------------------------------------------------------------------------
 void addLeg(MeshData& mesh, const Xform& torso, float sign, float swing, float bend) {
     const Vec3 skin = toon(kSkinTone, kSkin), shorts = toon(kDarkBrown, kCloth), green = toon(kGreen, kCloth);
@@ -578,7 +579,7 @@ void addLeg(MeshData& mesh, const Xform& torso, float sign, float swing, float b
     const Vec3 hip{0.07f * sign, 0.775f, 0.004f};
     const Vec3 knee{0.068f * sign, 0.425f, -0.004f};
     const Vec3 ankle{0.064f * sign, 0.078f, 0.012f};
-    // Oberschenkel schwingt in der Hüfte, Unterschenkel und Schuh dazu im Knie (nach hinten gebeugt)
+    // The thigh swings at the hip, shin and shoe in addition at the knee (bent backwards)
     const Xform body = jointAt(torso, hip, swing), foot = jointAt(body, knee, -bend);
     const Xform thigh = frameAlong(body.point(hip), body.dir(knee - hip), body.dir({1, 0, 0}));
     const Xform shin = frameAlong(foot.point(knee), foot.dir(ankle - knee), foot.dir({1, 0, 0}));
@@ -594,7 +595,7 @@ void addLeg(MeshData& mesh, const Xform& torso, float sign, float swing, float b
     addLoft(mesh, shin, kShin, skin, 32);
     addEllipsoid(mesh, body.child(knee), {0, 0, 0}, {0.042f, 0.046f, 0.044f}, skin, 24, 10);
 
-    // Hosenbein: weit, kurz, mit grünem Blattflicken außen
+    // Trouser leg: wide, short, with a green leaf patch on the outside
     constexpr Ring kLeg[] = {{-0.06f, 0.084f, 0.085f}, {0.02f, 0.083f, 0.084f}, {0.09f, 0.086f, 0.087f},
                              {0.13f, 0.089f, 0.09f}};
     addSleeve(mesh, thigh, kLeg, shorts, brown, 36);
@@ -602,7 +603,7 @@ void addLeg(MeshData& mesh, const Xform& torso, float sign, float swing, float b
     addLeaf(mesh, thigh.point({0.088f * sign, 0.11f, 0}) + outward * 0.004f, body.dir({0, 1, 0.1f}),
             body.dir({0, 0, -1}), outward, 0.085f, 0.026f, 0.008f, green, toon(kDarkGreen, kCloth));
 
-    // Stulpe über dem Knöchel: gerafft (wellige Querschnitte), oben braun umgeschlagen, darunter grün
+    // Cuff above the ankle: gathered (wavy cross-sections), turned down brown at the top, green below
     std::vector<Ring> warmer;
     std::vector<Vec3> warmerColors;
     for (int i = 0; i <= 12; ++i) {
@@ -614,8 +615,8 @@ void addLeg(MeshData& mesh, const Xform& torso, float sign, float swing, float b
     }
     addLoft(mesh, shin, warmer, warmerColors, 32);
 
-    // Sneaker: klobig, Sohle cremefarben, Kappe und Ferse braun, Schnürung
-    const Xform shoe = foot.child({ankle.x, 0, ankle.z + 0.005f}, rotY(0.1f * sign) * rotX(-kPi * 0.5f)); // y vorn, z oben
+    // Sneaker: chunky, cream sole, toe cap and heel brown, laces
+    const Xform shoe = foot.child({ankle.x, 0, ankle.z + 0.005f}, rotY(0.1f * sign) * rotX(-kPi * 0.5f)); // y forwards, z up
     constexpr Ring kUpperShoe[] = {
         {-0.088f, 0.0f, 0.0f, 0, 0.052f},   {-0.084f, 0.03f, 0.036f, 0, 0.052f}, {-0.06f, 0.043f, 0.05f, 0, 0.056f},
         {-0.02f, 0.047f, 0.056f, 0, 0.056f}, {0.03f, 0.049f, 0.046f, 0, 0.046f}, {0.08f, 0.049f, 0.037f, 0, 0.037f},
@@ -628,7 +629,7 @@ void addLeg(MeshData& mesh, const Xform& torso, float sign, float swing, float b
         r.cz = 0.0125f;
     }
     addLoft(mesh, shoe, sole, cream, 32);
-    // Kappe vorne und Fersenkappe in Braun (etwas größer, nur der jeweilige Abschnitt)
+    // Toe cap at the front and heel counter in brown (somewhat larger, only the respective section)
     std::vector<Ring> toe, heel;
     for (const Ring& r : kUpperShoe) {
         Ring g = r;
@@ -647,7 +648,7 @@ void addLeg(MeshData& mesh, const Xform& torso, float sign, float swing, float b
     heel.back().rx += 0.0025f;
     heel.back().rz += 0.0025f;
     addLoft(mesh, shoe, heel, brown, 32);
-    // Schaft oben (High-Top) und Schnürung
+    // Shaft at the top (high-top) and laces
     constexpr Ring kCollar[] = {{0.07f, 0.0f, 0.0f}, {0.075f, 0.037f, 0.04f}, {0.115f, 0.035f, 0.037f}};
     addLoft(mesh, foot.child({ankle.x, 0, ankle.z}), kCollar, dark, 28);
     for (int k = 0; k < 4; ++k) {
@@ -659,7 +660,7 @@ void addLeg(MeshData& mesh, const Xform& torso, float sign, float swing, float b
 }
 
 // ---------------------------------------------------------------------------
-// Rumpf: Shirt, Jacke, Kapuze, Hose, Gürtel
+// Torso: shirt, jacket, hood, trousers, belt
 // ---------------------------------------------------------------------------
 void addTorso(MeshData& mesh, const Xform& body) {
     const Vec3 cream = toon(kCream, kCloth), skin = toon(kSkinTone, kSkin), green = toon(kGreen, kCloth);
@@ -670,19 +671,19 @@ void addTorso(MeshData& mesh, const Xform& body) {
     constexpr Ring kNeck[] = {{1.16f, 0.034f, 0.033f, 0, 0.006f}, {1.24f, 0.031f, 0.030f, 0, 0.008f},
                               {1.30f, 0.030f, 0.030f, 0, 0.010f}};
     addLoft(mesh, body, kNeck, skin, 28);
-    // V-Ausschnitt: Haut auf der Vorderseite des Shirts
+    // V-neck: skin on the front of the shirt
     const LoftSurface chest{kTorso, body};
     const float vx[] = {-0.038f, 0.0f, 0.038f, 0.02f, -0.02f};
     const float vy[] = {1.205f, 1.135f, 1.205f, 1.214f, 1.214f};
     addShapeDecal(mesh, chest, vx, vy, 0.0008f, skin, 4);
 
-    // Hose: über dem Becken bis zur Taille
+    // Trousers: over the pelvis up to the waist
     constexpr Ring kShorts[] = {{0.695f, 0.0f, 0.0f, 0, 0.0f},    {0.700f, 0.075f, 0.06f, 0, 0.0f},
                                 {0.735f, 0.125f, 0.088f, 0, 0.004f}, {0.800f, 0.140f, 0.095f, 0, 0.006f},
                                 {0.860f, 0.131f, 0.090f, 0, 0.004f}, {0.925f, 0.112f, 0.081f, 0, 0.0f},
                                 {0.950f, 0.110f, 0.080f, 0, -0.001f}};
     addLoft(mesh, body, kShorts, shorts, 48);
-    // Gürtel mit Schnalle
+    // Belt with buckle
     constexpr Ring kBelt[] = {{0.912f, 0.118f, 0.087f, 0, 0.0f}, {0.948f, 0.115f, 0.086f, 0, -0.001f}};
     addLoft(mesh, body, kBelt, green, 48);
     const Xform buckle = body.child({0.0f, 0.93f, -0.087f - 0.002f});
@@ -690,7 +691,7 @@ void addTorso(MeshData& mesh, const Xform& body) {
     addBox(mesh, buckle, {-0.024f, 0.011f, -0.004f}, {0.024f, 0.017f, 0.002f}, toon(0x7E9246, kGloss));
     addBox(mesh, buckle, {-0.024f, -0.017f, -0.004f}, {-0.018f, 0.017f, 0.002f}, toon(0x7E9246, kGloss));
     addBox(mesh, buckle, {0.018f, -0.017f, -0.004f}, {0.024f, 0.017f, 0.002f}, toon(0x7E9246, kGloss));
-    // Große Blätter an den Hüften, vom Gürtel herab
+    // Large leaves at the hips, hanging from the belt
     for (int s = -1; s <= 1; s += 2) {
         const float sign = (float)s;
         const Vec3 base = body.point({0.112f * sign, 0.935f, -0.03f});
@@ -698,21 +699,22 @@ void addTorso(MeshData& mesh, const Xform& body) {
                 body.dir({sign, 0, -0.4f}), 0.17f, 0.045f, 0.03f, green, darkGreen);
     }
 
-    // Jacke: kurz (endet über dem Gürtel), vorne offen – oben schmal um den Hals, nach unten weiter offen
+    // Jacket: short (ends above the belt), open at the front – narrow around the neck at the top, more open towards the
+    // bottom
     std::vector<Ring> jacketRings;
     std::vector<float> gap;
     for (int i = 0; i <= 16; ++i) {
         const float y = 0.985f + (1.205f - 0.985f) * (float)i / 16.0f;
         Ring r = ringAt(kTorso, y);
-        const float infl = 0.012f + 0.005f * (1.0f - (float)i / 16.0f); // unten etwas weiter
+        const float infl = 0.012f + 0.005f * (1.0f - (float)i / 16.0f); // a bit wider at the bottom
         r.rx += infl;
         r.rz += infl;
-        if (y > 1.16f) r.rx = std::max(r.rx, 0.128f - (y - 1.16f) * 1.4f); // Schultern: Ärmel setzen an
+        if (y > 1.16f) r.rx = std::max(r.rx, 0.128f - (y - 1.16f) * 1.4f); // shoulders: sleeves attach
         jacketRings.push_back(r);
         gap.push_back(0.62f - 0.32f * (float)i / 16.0f);
     }
     addOpenShell(mesh, body, jacketRings, gap, jacket, lining, 0.004f, 56);
-    // Grüner Saum unten und an der Öffnung
+    // Green hem at the bottom and at the opening
     {
         Ring lo = jacketRings[0], hi = jacketRings[1];
         lo.rx += 0.003f;
@@ -724,7 +726,7 @@ void addTorso(MeshData& mesh, const Xform& body) {
         const float hemGap[] = {gap[0] - 0.02f, gap[0] - 0.02f};
         addOpenShell(mesh, body, hem, hemGap, green, darkGreen, 0.004f, 56);
     }
-    // Grüne Blattflicken vorne auf der Jacke
+    // Green leaf patches on the front of the jacket
     for (int s = -1; s <= 1; s += 2) {
         const float sign = (float)s;
         const LoftSurface jacketFront{jacketRings, body, 0.0015f};
@@ -737,15 +739,15 @@ void addTorso(MeshData& mesh, const Xform& body) {
                 n, 0.05f, 0.016f, 0.004f, green, darkGreen);
     }
 
-    // Kapuze: dicker grüner Kragen um den Hals (vorn links über hinten nach vorn rechts), hinten höher und dicker;
-    // dahinter der zusammengefallene Kapuzenbeutel
+    // Hood: thick green collar around the neck (front left over the back to front right), higher and thicker at the
+    // back; behind it the collapsed hood bag
     constexpr int n = 28;
     std::vector<Vec3> path, side, colors(n, green);
     std::vector<float> w, th;
     for (int i = 0; i < n; ++i) {
         const float t = (float)i / (float)(n - 1);
-        const float phi = -0.28f * kPi - 1.44f * kPi * t; // 0 = vorn, ±π = hinten
-        const float back = 0.5f - 0.5f * std::cos(phi);   // 0 vorn .. 1 hinten
+        const float phi = -0.28f * kPi - 1.44f * kPi * t; // 0 = front, ±π = back
+        const float back = 0.5f - 0.5f * std::cos(phi);   // 0 front .. 1 back
         path.push_back(body.point({std::sin(phi) * 0.098f, 1.178f + 0.03f * back, -std::cos(phi) * 0.088f + 0.012f}));
         side.push_back(body.dir({0, 1, 0}));
         const float ends = std::sin(kPi * t);
@@ -763,7 +765,7 @@ void addTorso(MeshData& mesh, const Xform& body) {
 void appendSproutModel(MeshData& mesh, const Vec3& feet, float yaw, const SproutPose& pose) {
     const size_t firstIndex = mesh.indices.size();
     const Xform body{rotY(yaw) * rotX(-pose.lean), feet + Vec3{0, pose.lift, 0}};
-    // Kopf leicht geneigt (freundlich)
+    // Head tilted slightly (friendly)
     const Xform head = body.child({0, kHeadBase, -0.006f}, rotZ(0.05f) * rotX(-0.04f));
 
     addTorso(mesh, body);
@@ -773,16 +775,16 @@ void appendSproutModel(MeshData& mesh, const Vec3& feet, float yaw, const Sprout
         addLeg(mesh, body, sign, pose.leg[side], pose.knee[side]);
     }
     addLoft(mesh, head, kHead, toon(kSkinTone, kSkin), 48);
-    for (int s = -1; s <= 1; s += 2) // Ohren (meist unter dem Haar)
+    for (int s = -1; s <= 1; s += 2) // ears (mostly under the hair)
         addEllipsoid(mesh, head, {0.083f * (float)s, 0.098f, 0.014f}, {0.011f, 0.021f, 0.015f}, toon(kSkinTone, kSkin), 16, 8);
     addHair(mesh, head);
     addHeadband(mesh, head);
 
-    // Einheitlich wickeln (Culling), dann die Umriss-Hülle für alles bis hierher
+    // Wind uniformly (culling), then the outline hull for everything up to here
     orientWinding(mesh, firstIndex);
     appendOutlineHull(mesh, firstIndex, outlineOf);
 
-    // Aufgemaltes zuletzt: ohne Umriss
+    // Painted-on parts last: without outline
     const size_t decals = mesh.indices.size();
     addFace(mesh, head);
     orientWinding(mesh, decals);
@@ -790,16 +792,16 @@ void appendSproutModel(MeshData& mesh, const Vec3& feet, float yaw, const Sprout
 
 SproutPose sproutPoseFrom(const PlayerAnimation& a) {
     SproutPose p;
-    const float ground = a.move * (1.0f - a.air); // läuft am Boden
+    const float ground = a.move * (1.0f - a.air); // runs on the ground
     for (int side = 0; side < 2; ++side) {
-        const float s = std::sin(a.phase + (side == 0 ? 0.0f : kPi)); // die Beine gegengleich
-        const float lift = std::max(0.0f, std::cos(a.phase + (side == 0 ? 0.0f : kPi))); // Bein schwingt gerade vor
+        const float s = std::sin(a.phase + (side == 0 ? 0.0f : kPi)); // the legs opposite to each other
+        const float lift = std::max(0.0f, std::cos(a.phase + (side == 0 ? 0.0f : kPi))); // leg is swinging forwards
         p.leg[side] = 0.55f * s * ground;
         p.knee[side] = (0.15f + 0.85f * lift) * ground;
-        p.arm[side] = -0.5f * s * ground;       // Arme gegen die Beine
-        p.elbow[side] = 0.25f + 0.45f * ground; // beim Laufen angewinkelt
+        p.arm[side] = -0.5f * s * ground;       // arms against the legs
+        p.elbow[side] = 0.25f + 0.45f * ground; // bent when running
     }
-    // Sprung: das vordere Knie hoch, das andere Bein gestreckt nach hinten, Arme seitlich hoch
+    // Jump: the front knee up, the other leg stretched backwards, arms up to the sides
     p.leg[0] += 0.9f * a.air;
     p.knee[0] += 1.2f * a.air;
     p.leg[1] -= 0.35f * a.air;
@@ -809,7 +811,7 @@ SproutPose sproutPoseFrom(const PlayerAnimation& a) {
     p.elbow[0] += 0.3f * a.air;
     p.lean = 0.14f * ground + 0.06f * a.air;
     p.lift = std::abs(std::sin(a.phase)) * 0.04f * ground;
-    // Atmen im Stehen
+    // Breathing while standing
     p.arm[0] += 0.03f * std::sin(a.time * 1.7f) * (1.0f - a.move);
     p.arm[1] += 0.03f * std::sin(a.time * 1.7f + 0.6f) * (1.0f - a.move);
     return p;
