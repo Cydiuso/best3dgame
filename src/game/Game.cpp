@@ -2693,9 +2693,8 @@ void Game::runUiScript(int frame) {
         if (const Ui::WidgetInfo* w = find()) {
             const float y = w->y + w->h * 0.5f;
             if (verb == "click") click(w->x + w->w * 0.5f, y);
-            else if (verb == "next") click(w->x + w->w - w->h * 0.45f, y); // center of the ">" button
-            else if (w->backX >= 0) click(w->backX, y);
-            else logInfo("UI script: \"{}\" has no back arrow", arg);
+            else if (const float arrowX = verb == "next" ? w->nextX : w->backX; arrowX >= 0) click(arrowX, y);
+            else logInfo("UI script: \"{}\" has no arrows", arg);
         }
     } else if (verb == "type") {
         for (size_t pos = 0; pos < arg.size();) input.onChar(nextCodepoint(arg, pos));

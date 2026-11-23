@@ -39,7 +39,7 @@ public:
     struct WidgetInfo {
         std::string label, value;
         float       x = 0, y = 0, w = 0, h = 0;
-        float       backX = -1; // choice rows: x center of the "<" (back); otherwise -1
+        float       backX = -1, nextX = -1; // choice rows: x center of the "<" (back) and ">" (forward); otherwise -1
     };
     void newFrame() {
         lastWidgets_.swap(widgets_);
@@ -50,8 +50,9 @@ public:
     bool button(std::string_view label, float x, float y, float w, float h);
     // Entry in the main menu: large, left-aligned text without a box; selected = this page is open
     bool menuItem(std::string_view label, float x, float y, float w, float h, bool selected);
-    // Setting as a row "Label ....... < value >"; click or Enter switches on
-    // Choice with arrows: returns -1 (click on "<" or key left), +1 (click elsewhere, Enter, key right), 0 nothing.
+    // Setting as a row "Label ....... < value >". Choice with arrows: returns -1 (click on "<" or key left), +1 (click
+    // on ">", Enter, key right), 0 nothing. Only the two arrow buttons react to the mouse – a click on the rest of the
+    // row selects it for the keyboard and changes nothing.
     // position/count: level 0..count-1 of count (ascending) – then dots below the value show where you are and how many
     // levels there are (a bar when there are many)
     // valueWidth > 0: fixed width for the value between the arrows (pixels) – for rows that should form a grid side by
@@ -105,8 +106,9 @@ private:
     bool          enter_ = false;
     int           sideways_ = 0; // arrow key left/right in this frame (-1/+1)
     std::vector<WidgetInfo> widgets_, lastWidgets_;
-    void record(std::string_view label, std::string_view value, float x, float y, float w, float h, float backX = -1) {
-        widgets_.push_back({std::string(label), std::string(value), x, y, w, h, backX});
+    void record(std::string_view label, std::string_view value, float x, float y, float w, float h, float backX = -1,
+                float nextX = -1) {
+        widgets_.push_back({std::string(label), std::string(value), x, y, w, h, backX, nextX});
     }
     bool          typing_ = false, typingNow_ = false;
     bool          keyboardMode_ = false; // last used Tab/arrows (instead of the mouse)

@@ -158,25 +158,27 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
 
     // On the right the value between two arrow buttons "<" (back) and ">" (forward). The buttons are separate areas:
     // lighter under the mouse, filled when pressed, after switching (also by key) the used one flashes briefly – so you
-    // can see where you click. A click on the rest of the row switches on like ">".
+    // can see where you click. Only the buttons switch; a click on the rest of the row just selects it for the keys.
     // The buttons sit at fixed positions (fixed width for the value, depending only on the row width): rows below each
     // other form a grid, and the arrows do not jump when the value gets longer or shorter
     const float arrowW = Overlay::textWidth(">", s, FontStyle::Bold);
     const float pad = 4 * s, boxW = arrowW + 18 * s, boxH = h - 2 * pad;
-    const float rightBoxX = x + w - pad - boxW;
+    const float labelW = Overlay::textWidth(label, s);
     // Room for the value between the buttons; narrower only if the label would otherwise reach into it (narrow panels)
-    const float labelRoom = w - 12 * s - Overlay::textWidth(label, s) - 10 * s - 2 * boxW - pad;
+    const float labelRoom = w - 12 * s - labelW - 10 * s - 2 * boxW - pad;
     const float areaW = valueWidth > 0 ? valueWidth
                                        : std::max(std::min(std::clamp(w * 0.4f - 18 * s, 80 * s, 190 * s), labelRoom), 50 * s);
+    const float rightBoxX = x + w - pad - boxW;
     const float leftBoxX = rightBoxX - areaW - boxW;
     const std::string shown = fitValue(value, areaW - 8 * s, s);    // too long: shortened
     const float valueW = Overlay::textWidth(shown, s, FontStyle::Bold);
     const float valueRight = leftBoxX + boxW + (areaW + valueW) * 0.5f; // centered between the buttons
-    const float boxY = y + pad;
+    const float boxY = y + pad, arrowY = y + (h - Overlay::lineHeight(s)) * 0.5f;
     const float mx = input_->mouseX(), my = input_->mouseY();
-    auto inside = [&](float bx) { return mx >= bx && mx < bx + boxW && my >= boxY && my < boxY + boxH; };
-    const bool overLeft = hovered(x, y, w, h) && inside(leftBoxX);
-    const bool overRight = hovered(x, y, w, h) && inside(rightBoxX);
+    // Clickable is the button plus the thin margin around it (up to the edge of the row), nothing else
+    auto inside = [&](float bx) { return mx >= bx - pad && mx < bx + boxW + pad && my >= y && my < y + h; };
+    const bool overLeft = inside(leftBoxX);
+    const bool overRight = inside(rightBoxX);
     const bool flashing = flashIndex_ == index && time_ < flashUntil_;
     auto arrowButton = [&](float bx, const char* glyph, bool over, int side) {
         const bool lit = flashing && flashSide_ == side;
@@ -191,12 +193,13 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
         }
         if (fill) overlay_->rect(bx, boxY, boxW, boxH, fill);
         overlay_->outline(bx, boxY, boxW, boxH, std::max(1.0f, s), over || lit ? kFieldBorderFocus : kArrowBox);
-        overlay_->text(bx + (boxW - arrowW) * 0.5f, textY, glyph, ink, s, true, FontStyle::Bold);
+        // The arrow in the middle of its button – not at the height of the value, which moves up for the level dots
+        overlay_->text(bx + (boxW - arrowW) * 0.5f, arrowY, glyph, ink, s, true, FontStyle::Bold);
     };
     arrowButton(leftBoxX, "<", overLeft, -1);
     arrowButton(rightBoxX, ">", overRight, 1);
     overlay_->text(valueRight - valueW, textY, shown, UiColor::kText, s, true, FontStyle::Bold);
-    record(label, value, x, y, w, h, leftBoxX + boxW * 0.5f);
+    record(label, value, x, y, w, h, leftBoxX + boxW * 0.5f, rightBoxX + boxW * 0.5f);
 
     if (steps) {
         // Below the value: one dot per level (the current one bright and larger) – so you see right away whether it
@@ -221,9 +224,8 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
     }
 
     int step = 0;
-    if (clicked) {
-        // Back only over the "<" button (a bit generous: up to the value), otherwise forward
-        step = mx >= leftBoxX - 4 * s && mx < leftBoxX + boxW + 4 * s && my >= y && my < y + h ? -1 : 1;
+    if (clicked && (overLeft || overRight)) {
+        step = overLeft ? -1 : 1;
     } else if (focus_ == index && enter_) { // Enter even without visible focus
         step = 1;
     } else if (focused && sideways_ != 0) {
