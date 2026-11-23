@@ -1,9 +1,9 @@
 # CLAUDE.md – guide for best3dgame
 
 Own engine in C++20 + Vulkan 1.3, game and dedicated server, Windows and Linux.
-Source code, comments, logs, file formats, command line, server API and documentation are **in English**. The user
-interface (everything the player sees: menus, HUD, chat messages of the game) is German for now – the game becomes
-multilingual later. For users see [README.md](README.md).
+Source code, comments, logs, file formats, command line, server API, documentation and commit messages are
+**in English**. The user interface (everything the player sees: menus, HUD, chat messages of the game) is German for
+now – the game becomes multilingual later. For users see [README.md](README.md).
 
 ## Project rules (always follow)
 
@@ -758,6 +758,7 @@ When hosted the server runs in a second thread: server code must not share globa
   game, UI labels such as the asset categories or the names of nodes and properties in the editor) stay German; where
   the same thing has both, it gets an English key for files and a German name for display (NodeDef/PinDef/
   PropertyDef/SideField key + name, asset keys, race/faction keys).
+- Commit messages in English (older commits up to 2e078b5 are German).
 - UI building blocks (src/ui/Ui.h): a few fixed levels -> `choice` with `position`/`count` (arrow buttons at fixed
   spots, dots show the level; lists ascending, stop at the ends); on/off -> `checkbox`; many values (e.g. minutes) ->
   `slider` with `step`.
