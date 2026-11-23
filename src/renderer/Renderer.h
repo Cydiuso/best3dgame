@@ -21,6 +21,8 @@
 #include "renderer/passes/HudRenderer.h"
 #include "renderer/passes/AmbientOcclusion.h"
 #include "renderer/passes/PostProcess.h"
+#include "renderer/passes/OutlineRenderer.h"
+#include "renderer/OutlineData.h"
 #include "renderer/passes/ModelRenderer.h"
 #include "renderer/vulkan/Mesh.h"
 #include "renderer/overlay/Overlay.h"
@@ -135,6 +137,7 @@ struct FrameData {
     std::span<const ParticleInstance> particles; // ambience (fog, leaves, birds, ...), back to front
     std::span<const PointLight> lights;          // point lights (torches ...), clustered forward (LightClusters)
     std::span<const GrassBender> grassBenders;   // the grass gives way here (figures, effects/GrassTrail)
+    const OutlineData* outline = nullptr;        // objects with an outline (editor: the selection), OutlineData.h
     const Overlay*   overlay = nullptr;          // 2D UI (menus, HUD)
 };
 
@@ -316,6 +319,8 @@ private:
     void createCloudTargets(); // cloud and shaft images matching the window (shafts read the cloud images)
     // Draw the depth images of the sun (shadow maps; before probe and main image). scene: constants of the main image
     void recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene);
+    // Mask of the objects with an outline (FrameData::outline), from the camera of the picture
+    void recordOutlineMask(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene);
     // Draw one outdated face of the reflection probe (before the main image). frame: constants of the main image
     void recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame, const Environment& env);
     void recordMirror(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene);
@@ -411,6 +416,8 @@ private:
     HudRenderer      hud_;
     AmbientOcclusion ao_;
     PostProcess      post_;
+    OutlineRenderer  outline_;
+    bool             outlineThisFrame_ = false; // the mask was drawn: lay the outline over the image
 
     VkCommandPool    commandPool_ = VK_NULL_HANDLE;
     FrameResources   frames_[kFramesInFlight];

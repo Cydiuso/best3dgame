@@ -7,6 +7,7 @@
 
 #include "renderer/vulkan/DynamicBuffer.h"
 #include "renderer/Frustum.h"
+#include "renderer/OutlineData.h"
 #include "renderer/vulkan/Mesh.h"
 #include "renderer/vulkan/Pipeline.h"
 
@@ -48,6 +49,8 @@ public:
     // only the first indexCount indices (behind them e.g. the axe in front of the own camera)
     void uploadDynamicObjects(const VulkanContext& ctx, int frameSlot, const MeshData& mesh);
     void recordDynamicObjects(VkCommandBuffer cmd, bool shadow = false, size_t indexCount = SIZE_MAX) const;
+    // Only these triangles of the moving things, depth only (mask of the outline, OutlineRenderer)
+    void recordDynamicRanges(VkCommandBuffer cmd, std::span<const OutlineData::Range> ranges) const;
 
     // Figures in anime style (cel shading, outlines; material in the red channel, see toon.frag): as above, but with
     // back-face culling – the outline is a copy pushed outwards and wound the other way (toon.vert).

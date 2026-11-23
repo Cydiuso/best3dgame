@@ -69,14 +69,40 @@ void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time) {
     addBox(mesh, t, {-0.34f, 0.68f, -0.34f}, {0.34f, 0.8f, 0.34f}, glow);
 }
 
+namespace {
+// Notes for parts what an object added to the mesh and the models since begin was created
+struct PartNote {
+    SceneParts*                       parts;
+    uint32_t                          entity;
+    const MeshData&                   mesh;
+    const std::vector<ModelInstance>* models;
+    size_t                            firstIndex, firstModel;
+
+    PartNote(SceneParts* parts, uint32_t entity, const MeshData& mesh, const std::vector<ModelInstance>* models = nullptr)
+        : parts(parts), entity(entity), mesh(mesh), models(models), firstIndex(mesh.indices.size()),
+          firstModel(models ? models->size() : 0) {}
+    ~PartNote() {
+        if (!parts) return;
+        if (mesh.indices.size() > firstIndex)
+            parts->triangles.push_back({entity, (uint32_t)firstIndex, (uint32_t)(mesh.indices.size() - firstIndex)});
+        for (size_t i = firstModel; models && i < models->size(); ++i) parts->models.push_back({entity, (uint32_t)i});
+    }
+};
+} // namespace
+
 void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh,
-                       bool match) {
-    std::vector<Piece> pieces;
+                       bool match, SceneParts* parts) {
+    struct PlacedPiece {
+        Piece    piece;
+        uint32_t entity;
+    };
+    std::vector<PlacedPiece> pieces;
     const std::vector<BoxCollider> blocks = scene.blocks(terrain); // for "is there a block above?"
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def) continue;
         const WorldPlacement p = scene.placement(e, terrain);
+        const PartNote note(parts, e.id, mesh);
         switch (def->kind) {
         case AssetKind::Block: {
             const BoxCollider box = sceneBlock(p);
@@ -95,7 +121,7 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
             if (!match) appendResourceNode(mesh, sceneResource(*def, p), (int)e.id, 0);
             break;
         case AssetKind::Piece:
-            if (!match) pieces.push_back(scenePiece((PieceKind)def->sub, p));
+            if (!match) pieces.push_back({scenePiece((PieceKind)def->sub, p), e.id});
             break;
         case AssetKind::Village: // only for viewing (editor, scene alone): in the match it only stands during the attack
             if (!match) appendVillage(mesh, terrain, p.position, scene.seed + e.id);
@@ -106,15 +132,20 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
         default: break; // trees: World; nexus and models: moving; groups and spawn points: invisible
         }
     }
-    for (const Piece& piece : pieces) appendPiece(mesh, piece, terrain);
+    for (const PlacedPiece& placed : pieces) {
+        const PartNote note(parts, placed.entity, mesh);
+        appendPiece(mesh, placed.piece, terrain);
+    }
 }
 
 void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, double time,
                         const Vec3& wind, MeshData& mesh, std::vector<ModelInstance>& models,
-                        std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match) {
+                        std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match,
+                        SceneParts* parts) {
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def) continue;
+        const PartNote note(parts, e.id, mesh, &models);
         switch (def->kind) {
         case AssetKind::Nexus:
             if (!match) appendNexus(mesh, scene.placement(e, terrain).position, 1.0f, (float)time);
@@ -147,12 +178,13 @@ const MonsterDef& sceneEnemyDef(const SceneEntity& entity, std::span<const Monst
 }
 
 void appendSceneEnemies(const Scene& scene, const Terrain& terrain, std::span<const MonsterDef> defs, float time,
-                        const Vec3& eye, MeshData& mesh, std::vector<ModelInstance>& models) {
+                        const Vec3& eye, MeshData& mesh, std::vector<ModelInstance>& models, SceneParts* parts) {
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || def->kind != AssetKind::Enemy) continue;
         const WorldPlacement p = scene.placement(e, terrain);
         if (length(p.position - eye) > kFigureRange) continue;
+        const PartNote note(parts, e.id, mesh, &models);
         MonsterPose pose;
         pose.style = sceneEnemyDef(e, defs).style;
         pose.feet = p.position;

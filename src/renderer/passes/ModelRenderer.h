@@ -48,6 +48,9 @@ public:
     // visibleOnly: only those in the view frustum of the main image (otherwise all within reach: reflection)
     void record(VkCommandBuffer cmd, VkPipelineLayout layout, bool visibleOnly) const;
     void recordShadow(VkCommandBuffer cmd) const; // depth image of the sun
+    // Mask of the outline (OutlineRenderer): these instances once more, depth only – upload, then draw
+    void prepareOutline(const VulkanContext& ctx, int frameSlot, std::span<const ModelInstance> instances);
+    void recordOutline(VkCommandBuffer cmd) const;
 
 private:
     struct GpuTexture {
@@ -87,4 +90,11 @@ private:
     std::vector<GpuModel> models_;
     DynamicBuffer         instances_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
     VkBuffer              instanceBuffer_ = VK_NULL_HANDLE; // of this frame
+    // Instances of the outline: per model (index as models_) first and count in their own buffer
+    struct OutlineRange {
+        uint32_t first = 0, count = 0;
+    };
+    std::vector<OutlineRange> outlineRanges_;
+    DynamicBuffer             outlineInstances_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
+    VkBuffer                  outlineBuffer_ = VK_NULL_HANDLE; // of this frame
 };

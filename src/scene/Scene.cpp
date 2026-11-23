@@ -201,19 +201,41 @@ WorldPlacement Scene::placement(const SceneEntity& e, const Terrain& terrain) co
         p = p->parent ? find(p->parent) : nullptr;
     }
     float y = e.position.y;
-    if (e.grounded) y += terrain.heightAt(x, z);
-    else if (const SceneEntity* parent = e.parent ? find(e.parent) : nullptr) y += placement(*parent, terrain).position.y;
+    if (e.grounded) {
+        // On the ground at its own spot – plus the heights of the parents above it that stick to the ground themselves:
+        // lifting a group lifts everything in it, and every object still follows the terrain below it
+        y += terrain.heightAt(x, z);
+        const SceneEntity* above = e.parent ? find(e.parent) : nullptr;
+        for (int guard = 0; above && above->grounded && guard < 64; ++guard) {
+            y += above->position.y;
+            above = above->parent ? find(above->parent) : nullptr;
+        }
+    } else if (const SceneEntity* parent = e.parent ? find(e.parent) : nullptr) {
+        y += placement(*parent, terrain).position.y;
+    }
     return {{x, y, z}, yaw, scale};
 }
 
-void Scene::setGrounded(SceneEntity& e, bool grounded, const Terrain& terrain) {
-    if (e.grounded == grounded) return;
-    const WorldPlacement before = placement(e, terrain);
-    e.grounded = grounded;
-    e.position.y = 0;
-    const float base = placement(e, terrain).position.y; // reference of the new kind (ground or parent)
-    e.position.y = before.position.y - base;
-    if (grounded) e.position.y = std::max(e.position.y, 0.0f); // do not sink into the ground
+int Scene::setGrounded(SceneEntity& e, bool grounded, const Terrain& terrain) {
+    int changed = 0;
+    if (e.grounded != grounded) { // the object itself stays where it is in the world: convert its height
+        const float worldY = placement(e, terrain).position.y;
+        e.grounded = grounded;
+        e.position.y = 0;
+        const float base = placement(e, terrain).position.y; // reference of the new kind (ground or parent)
+        e.position.y = worldY - base;
+        if (grounded) e.position.y = std::max(e.position.y, 0.0f); // do not sink into the ground
+        ++changed;
+    }
+    // Everything below it in the tree takes the kind over and keeps its height as a number: what was 2 m above the
+    // ground is now 2 m above the group (and the other way round). So a group taken off the ground gets back the shape
+    // it was built in, whatever the terrain below it looks like – and switching back and forth loses nothing
+    for (SceneEntity& o : entities)
+        if (o.grounded != grounded && isAncestor(e.id, o.id)) {
+            o.grounded = grounded;
+            ++changed;
+        }
+    return changed;
 }
 
 void Scene::setWorldXZ(SceneEntity& e, float x, float z, const Terrain& terrain) {
@@ -244,10 +266,10 @@ bool Scene::reparent(uint32_t id, uint32_t parent, const Terrain& terrain) {
     setWorldXZ(*e, before.position.x, before.position.z, terrain);
     e->yaw = (before.yaw - parentYaw) * 180.0f / kPi;
     e->scale = before.scale / std::max(parentScale, 1e-4f);
-    if (!e->grounded) { // a fixed height applies above the parent: convert so that it stays the same in the world
-        e->position.y = 0;
-        e->position.y = before.position.y - placement(*e, terrain).position.y;
-    }
+    // The height counts from the parent (fixed height) or includes its lift (on the ground): convert so that it stays
+    // the same in the world
+    e->position.y = 0;
+    e->position.y = before.position.y - placement(*e, terrain).position.y;
     return true;
 }
 

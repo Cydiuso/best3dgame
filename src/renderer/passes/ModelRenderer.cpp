@@ -394,3 +394,34 @@ void ModelRenderer::recordShadow(VkCommandBuffer cmd) const {
         vkCmdDrawIndexed(cmd, m.indexCount, m.instanceCount, 0, 0, m.firstInstance); // depth needs no textures
     }
 }
+
+void ModelRenderer::prepareOutline(const VulkanContext& ctx, int frameSlot, std::span<const ModelInstance> instances) {
+    outlineBuffer_ = VK_NULL_HANDLE;
+    outlineRanges_.assign(models_.size(), {});
+    if (instances.empty()) return;
+    std::vector<GpuModelInstance> gpu; // contiguous per model, like prepare
+    for (size_t id = 0; id < models_.size(); ++id) {
+        outlineRanges_[id].first = (uint32_t)gpu.size();
+        if (models_[id].indexCount == 0) continue;
+        for (const ModelInstance& inst : instances)
+            if ((size_t)inst.model == id)
+                gpu.push_back({{inst.position.x, inst.position.y, inst.position.z, inst.yaw},
+                               {inst.tint.x, inst.tint.y, inst.tint.z, inst.scale}});
+        outlineRanges_[id].count = (uint32_t)gpu.size() - outlineRanges_[id].first;
+    }
+    if (!gpu.empty()) outlineBuffer_ = outlineInstances_.upload(ctx, frameSlot, std::as_bytes(std::span(gpu)));
+}
+
+void ModelRenderer::recordOutline(VkCommandBuffer cmd) const {
+    if (!outlineBuffer_) return;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadowPipeline_);
+    for (size_t id = 0; id < models_.size() && id < outlineRanges_.size(); ++id) {
+        const OutlineRange& range = outlineRanges_[id];
+        if (range.count == 0) continue;
+        const VkBuffer buffers[2] = {models_[id].vertices.buffer, outlineBuffer_};
+        const VkDeviceSize offsets[2] = {0, 0};
+        vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
+        vkCmdBindIndexBuffer(cmd, models_[id].indices.buffer, 0, VK_INDEX_TYPE_UINT32);
+        vkCmdDrawIndexed(cmd, models_[id].indexCount, range.count, 0, 0, range.first);
+    }
+}

@@ -528,7 +528,10 @@ src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected
 src/scene/     Scene (shared, b3d_common): scene/map as in Unreal/Unity – terrain as its own map (HeightGrid,
                world/HeightGrid.h, 2.5 m grid like the fine terrain grid; Terrain/World have their own constructors for
                it: without mountains around, pond, waters and seed forest) or seed mode (valley as before), plus placed
-               objects in the scene tree (parent, position x/z + rotation relative, height above the ground). Asset
+               objects in the scene tree (parent, position x/z + rotation relative, height above the ground – the
+               heights of grounded parents add up, so lifting a group lifts everything in it; not grounded = fixed height
+               above the parent; Scene::setGrounded passes the kind on to everything below the object, which keeps its
+               height as a number: a group off the ground has the shape it was built in, whatever the terrain). Asset
                catalog assetCatalog(): trees per species (tree.oak, tree.birch, tree.pine, tree.spruce), models
                (model.bed, model.banner, model.nexus), torch (light.torch), spawn point (spawn), enemy village
                (village), enemy (AssetKind::Enemy, key "enemy": names a template of the project by name,
@@ -600,7 +603,9 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                frames of the same size, stretched until then), gizmo at the selected object (EditorGizmo.cpp: drawn in
                screen space via the overlay, W/E/R move/rotate/scale, Shift snaps, Esc while dragging aborts; dragged
                trees stand at the new spot via TreeMotion::placed, the forest is only set up anew when releasing – only
-               the positions: Renderer::updateTreePlacements), viewport with fly camera (RMB + WASD/Q/E),
+               the positions: Renderer::updateTreePlacements), viewport with fly camera (RMB + WASD/Q/E; no collision:
+               it flies through ground and objects), outline around the selection and everything below it in the tree
+               (Editor::buildOutline -> FrameData::outline; SceneParts tells which object produced which triangles),
                selecting/dragging, placing by click, terrain brush (raise, lower, smooth, flatten; uploads the terrain
                completely anew, throttled, ~65 ms). Thumbnails in the asset browser (EditorThumbnails.cpp): every
                asset on its own on a small map pictured with the real renderer (Renderer::requestCapture/takeCapture:
@@ -791,6 +796,11 @@ When hosted the server runs in a second thread: server code must not share globa
   swapchain image: shoulder from 0.72 (tonemap.glsl), color grading from three tables (ColorGrading: day, golden hour,
   night – mixed by the sun position, sliders per mood in ColorGrading.cpp kLooks), very light vignette, dithering;
   the HUD comes afterwards and stays untouched. Model viewer: background cleared with alpha 0, stays raw.
+  passes/OutlineRenderer (editor: outline of the selection, FrameData::outline = OutlineData.h): the chosen objects are
+  drawn once more from the camera into a depth image of their own with the depth-only pipelines of the shadow maps
+  (Renderer::recordOutlineMask; trees TreePass::Outline, parts of the dynamic mesh, models), outline.frag colors the
+  pixels next to that mask over the finished image, before the HUD – also where something stands in front. A new kind of
+  object that can be selected needs its draw in recordOutlineMask.
   passes/AmbientOcclusion (SSAO, half resolution from the depth of the scene copy, between the two passes; in the
   second first multiplied onto the opaque, before water/clouds/particles; it recognizes leaves and grass by the depth
   and holds back there; every thing counts as at most 15 cm thick – otherwise leaf cards would give dark edges that

@@ -312,9 +312,13 @@ void Editor::drawInspector() {
     y += rowH + gap;
     moved |= numberField(tr("Height"), e->position.y, x, y, w, rowH);
     y += rowH + gap;
-    // On the ground: height above the terrain, follows when shaping; off: fixed height, free in the air
+    // On the ground: height above the terrain, follows when shaping; off: fixed height, free in the air. Applies to
+    // everything below the object in the tree as well (a group passes it on, like position, rotation and size)
     if (ui_.checkbox(tr("On the ground"), e->grounded, x, y, w, rowH, e->grounded ? tr("follows the terrain") : tr("fixed height"))) {
-        scene_->setGrounded(*e, !e->grounded, world_->terrain());
+        const int count = scene_->setGrounded(*e, !e->grounded, world_->terrain());
+        if (count > 1)
+            say(e->grounded ? trf("{} and the {} objects in it now follow the terrain", e->name, count - 1)
+                            : trf("{} and the {} objects in it now keep a fixed height", e->name, count - 1));
         moved = true;
     }
     y += rowH + gap;

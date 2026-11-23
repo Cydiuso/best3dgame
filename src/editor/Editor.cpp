@@ -314,16 +314,20 @@ bool Editor::terrainUnderCursor(Vec3& out, float& distance) const {
     Vec3 o, d;
     if (!world_ || !cursorRay(o, d)) return false;
     const Terrain& terrain = world_->terrain();
-    // Steps along the ray, then halve the transition
+    // Steps along the ray until it changes the side of the ground, then halve the transition. The camera may be below
+    // the ground (it has no collision): then the hit is where the ray comes out of it
+    auto below = [&](float t) {
+        const Vec3 p = o + d * t;
+        return p.y <= terrain.heightAt(p.x, p.z);
+    };
+    const bool startsBelow = below(0);
     float prev = 0, step = 0.5f;
     for (float t = 0.5f; t < 4000.0f; t += step) {
-        const Vec3 p = o + d * t;
-        if (p.y <= terrain.heightAt(p.x, p.z)) {
+        if (below(t) != startsBelow) {
             float a = prev, b = t;
             for (int i = 0; i < 20; ++i) {
                 const float m = 0.5f * (a + b);
-                const Vec3 q = o + d * m;
-                (q.y <= terrain.heightAt(q.x, q.z) ? b : a) = m;
+                (below(m) != startsBelow ? b : a) = m;
             }
             out = o + d * b;
             distance = b;
@@ -439,9 +443,9 @@ void Editor::updateCamera(float dt) {
     if (in.isKeyHeld('E')) move.y += 1.0f;
     if (in.isKeyHeld('Q')) move.y -= 1.0f;
     const float speed = flySpeed_ * (in.isKeyHeld(VK_SHIFT) ? 4.0f : 1.0f);
+    // No collision at all: the camera flies through the ground, blocks and everything else (as in other editors) –
+    // into a cave or a building, or below the map to look at it from underneath
     if (length(move) > 0) camera_.position = camera_.position + normalize(move) * (speed * dt);
-    if (world_) camera_.position.y = std::max(camera_.position.y, world_->terrain().heightAt(camera_.position.x,
-                                                                                               camera_.position.z) + 0.3f);
 }
 
 void Editor::sculpt(const Vec3& at, float dt) {
@@ -569,13 +573,15 @@ void Editor::buildSceneMeshes() {
     if (!scene_ || !world_) return;
     const Terrain& terrain = world_->terrain();
     // The same objects as in the game (game/SceneObjects); anew every frame here because they change while editing
-    appendSceneStatic(*scene_, terrain, renderer_, meshes_);
-    appendSceneDynamic(*scene_, terrain, renderer_, time_, {}, meshes_, models_, lights_, particles_);
+    sceneParts_.triangles.clear();
+    sceneParts_.models.clear();
+    appendSceneStatic(*scene_, terrain, renderer_, meshes_, false, &sceneParts_);
+    appendSceneDynamic(*scene_, terrain, renderer_, time_, {}, meshes_, models_, lights_, particles_, false, &sceneParts_);
     // Placed enemies with the look of their template (in the game the server places them as guards)
     std::vector<MonsterDef> enemyDefs;
     if (std::ranges::any_of(scene_->entities, [](const SceneEntity& e) { return e.asset == "enemy"; })) {
         enemyDefs = sceneEnemyDefs();
-        appendSceneEnemies(*scene_, terrain, enemyDefs, (float)time_, camera_.position, meshes_, models_);
+        appendSceneEnemies(*scene_, terrain, enemyDefs, (float)time_, camera_.position, meshes_, models_, &sceneParts_);
     }
     // Only the editor shows spawn points: ring, pole, view direction
     for (const SceneEntity& e : scene_->entities) {
@@ -589,6 +595,7 @@ void Editor::buildSceneMeshes() {
         line(meshes_, p.position + Vec3{0, 1.7f, 0}, p.position + Vec3{0, 1.7f, 0} + f * 0.8f, c);
     }
 
+    buildOutline();
     // Selected object: glowing ring, groups also their children
     if (const SceneEntity* sel = scene_->find(selected_)) {
         const WorldPlacement p = scene_->placement(*sel, terrain);
@@ -619,6 +626,32 @@ void Editor::buildSceneMeshes() {
             groundCircle(meshes_, terrain, ground, 0.7f, glow(0x9CCB78));
         }
     }
+}
+
+// Outline of the selection in the picture: the selected object and everything below it in the tree – their triangles
+// and models as buildSceneMeshes has just created them (sceneParts_), their trees by number
+void Editor::buildOutline() {
+    outlineTrees_.clear();
+    outlineRanges_.clear();
+    outlineModels_.clear();
+    outline_ = {};
+    if (!scene_ || !world_ || !scene_->find(selected_)) return;
+    auto chosen = [&](uint32_t id) { return id == selected_ || scene_->isAncestor(selected_, id); };
+    for (const SceneParts::Triangles& t : sceneParts_.triangles)
+        if (chosen(t.entity)) outlineRanges_.push_back({t.firstIndex, t.indexCount});
+    for (const SceneParts::Model& m : sceneParts_.models)
+        if (chosen(m.entity) && m.instance < models_.size()) outlineModels_.push_back(models_[m.instance]);
+    uint32_t tree = (uint32_t)world_->trees().size(); // scene trees follow those of the world (uploadTrees)
+    for (const SceneEntity& e : scene_->entities) {
+        const AssetDef* def = findAsset(e.asset);
+        if (!def || def->kind != AssetKind::Tree) continue;
+        if (chosen(e.id)) outlineTrees_.push_back(tree);
+        ++tree;
+    }
+    outline_.trees = outlineTrees_;
+    outline_.meshRanges = outlineRanges_;
+    outline_.models = outlineModels_;
+    outline_.width = std::max(2.0f, 2.2f * s());
 }
 
 std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
@@ -945,6 +978,7 @@ int Editor::run(const EditorOptions& options) {
             frame.particles = particles_;
             frame.lights = lights_;
             frame.treeMotions = treeMotions_;
+            if (!thumbnails() && !outline_.empty()) frame.outline = &outline_;
         } else if (!optionsOpen_ && page_ == Page::Editor && workspace_ == Workspace::Templates && previewW_ > 0) {
             // Preview of the chosen template: only the model in front of a plain background, in the section next to the
             // values

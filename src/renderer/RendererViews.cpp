@@ -128,6 +128,65 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
     }
 }
 
+// The chosen objects once more from the camera of the picture, depth only: with the pipelines of the shadow maps (set 0
+// for the leaf pattern as there). Trees stand still in them (no wind) – the outline does not sway with the crown.
+void Renderer::recordOutlineMask(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene) {
+    const OutlineData& outline = *frame.outline;
+    models_.prepareOutline(ctx_, frameIndex_, outline.models);
+    const VkPipelineStageFlags2 depthStages =
+        VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+    const VkExtent2D extent = outline_.extent();
+    // The final pass of the last frame may still be reading – wait for that; old content is discarded
+    imageBarrier(cmd, outline_.maskImage(), {
+        .from = VK_IMAGE_LAYOUT_UNDEFINED,
+        .to = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .srcStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .srcAccess = 0,
+        .dstStage = depthStages,
+        .dstAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+    });
+    const VkRenderingAttachmentInfo depth{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = outline_.maskView(),
+        .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .clearValue = {.depthStencil = {.depth = 1.0f}}, // 1 = nothing drawn here (outline.frag)
+    };
+    const VkRenderingInfo renderingInfo{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+        .renderArea = {.offset = {0, 0}, .extent = extent},
+        .layerCount = 1,
+        .pDepthAttachment = &depth,
+    };
+    vkCmdBeginRendering(cmd, &renderingInfo);
+    const VkViewport viewport{.width = (float)extent.width, .height = (float)extent.height, .maxDepth = 1.0f};
+    const VkRect2D scissor{.extent = extent};
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
+    vkCmdPushConstants(cmd, casterLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof scene,
+                       &scene);
+    VkDescriptorSet light = lightSlots_[frameIndex_].set;
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, casterLayout_, 0, 1, &light, 0, nullptr);
+    // Real trees however far away (in the picture they are an image from 300 m on, the mask needs their shape)
+    if (!outline.trees.empty())
+        trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, frame.camera.position, treeMotions_, TreePass::Outline,
+                      1.0e6f, outline.trees);
+    if (frame.dynamicObjects) world_.recordDynamicRanges(cmd, outline.meshRanges);
+    models_.recordOutline(cmd);
+    vkCmdEndRendering(cmd);
+    imageBarrier(cmd, outline_.maskImage(), {
+        .from = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .to = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        .srcStage = depthStages,
+        .srcAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        .dstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .dstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+        .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
+    });
+}
+
 void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame, const Environment& env) {
     const int face = probe_.takeDirtyFace();
     const bool msaa = samples_ != VK_SAMPLE_COUNT_1_BIT;

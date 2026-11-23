@@ -59,6 +59,7 @@ set(SHADERS
   lightshafts.frag    lightshaftmask.frag lightshaftblur.frag lightshaftcomposite.frag
   post.vert  post.frag  bloomdown.frag  bloomup.frag  ssao.frag  ssaoblur.frag  ssaoapply.frag  terrainshadow.frag
   grasscontact.vert  grasscontact.frag
+  outline.frag
 )
 # These also exist with ray-traced shadows (-DRAY_SHADOWS, <name>.rt.inc) and with shadow maps
 # (-DMAP_SHADOWS, <name>.sm.inc)
@@ -370,6 +371,9 @@ set(SOURCES
   src/renderer/passes/PostProcess.h
   src/renderer/passes/AmbientOcclusion.cpp
   src/renderer/passes/AmbientOcclusion.h
+  src/renderer/passes/OutlineRenderer.cpp
+  src/renderer/passes/OutlineRenderer.h
+  src/renderer/OutlineData.h
   src/renderer/passes/PostShared.h
   src/renderer/ColorGrading.cpp
   src/renderer/ColorGrading.h

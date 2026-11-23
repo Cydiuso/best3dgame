@@ -60,6 +60,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     models_.init(ctx_);      // likewise (set layout of the model textures)
     ao_.init(ctx_);          // likewise (set layout of the ambient occlusion)
     post_.init(ctx_, loadGradings()); // before createTargets
+    outline_.init(ctx_);              // likewise
     sceneCopy_.init(device); // before createTargets (the images are written into the descriptor set there)
 
     VkPhysicalDeviceProperties props;
@@ -310,6 +311,7 @@ void Renderer::createTargets() {
     createCloudTargets();
     ao_.createTargets(ctx_, extent, sceneCopy_.depth().view(), sceneCopy_.color().view());
     post_.createTargets(ctx_, extent, hdr_.view());
+    outline_.createTarget(ctx_, depthFormat_, extent);
 }
 
 void Renderer::createCloudTargets() {
@@ -325,6 +327,7 @@ void Renderer::destroyTargets() {
     msaaColor_.destroy(ctx_.device());
     ao_.destroyTargets(ctx_.device());
     post_.destroyTargets(ctx_.device());
+    outline_.destroyTarget(ctx_.device());
     sceneCopy_.destroyImages(ctx_.device());
     planar_.destroy(ctx_.device());
     clouds_.destroyTarget(ctx_.device());
@@ -347,6 +350,7 @@ void Renderer::createPipelines() {
     ao_.createPipelines(device, aoLayout_, target);
     // Post-processing and HUD draw into the swapchain image: without MSAA and without depth
     post_.createPipelines(device, swapchain_.format());
+    outline_.createPipelines(device, swapchain_.format());
     hud_.createPipelines(device, {.color = swapchain_.format()});
     trees_.createShadowPipelines(device, casterLayout_, depthFormat_);
     world_.createShadowPipelines(device, casterLayout_, depthFormat_);
@@ -366,6 +370,7 @@ void Renderer::destroyPipelines() {
     lightShafts_.destroyPipelines(device);
     ao_.destroyPipelines(device);
     post_.destroyPipelines(device);
+    outline_.destroyPipelines(device);
     hud_.destroyPipelines(device);
 }
 
@@ -382,6 +387,7 @@ void Renderer::destroy() {
         lightShafts_.destroy(device);
         ao_.destroy(device);
         post_.destroy(device);
+        outline_.destroy(device);
         trees_.destroy(device);
         world_.destroy(device);
         models_.destroy(device);

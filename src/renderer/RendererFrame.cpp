@@ -223,6 +223,8 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
                       frame.models, frame.camera.position);
     if (shadowMode_ == ShadowMode::Map) recordShadowMaps(cmd, frame, scene);
     gpuMark(cmd, "shadows");
+    outlineThisFrame_ = frame.outline && !frame.outline->empty() && !studio;
+    if (outlineThisFrame_) recordOutlineMask(cmd, frame, scene);
 
     // Reflection probe: redraw at most one outdated face per frame
     // Filling after loading in every frame; while a tree at the pond moves only every third (saves two thirds of the
@@ -478,6 +480,8 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
                        ? 0.1f + 0.6f * (1.0f - (float)sceneExtent_.width / (float)area.extent.width)
                        : 0.0f,
     });
+    // Outline of chosen objects over the finished image (still in the rectangle of the scene)
+    if (outlineThisFrame_) outline_.record(cmd, area.extent, frame.outline->color, frame.outline->width);
     if (captureRequested_) {
         // Grab the image without UI (editor: thumbnails), then keep drawing the UI on top
         vkCmdEndRendering(cmd);

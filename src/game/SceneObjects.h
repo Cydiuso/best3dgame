@@ -18,15 +18,30 @@ class Terrain;
 //
 // Split by cost: the static things (camp banner, gathering spots, building pieces, fallback bed) are built once and
 // uploaded fixed; the moving things (nexus with crystal, torches with flame and light, models from files) every frame.
+//
+// parts (optional): which object of the scene produced which triangles and model placements – the editor draws the
+// outline of the selection from it.
+struct SceneParts {
+    struct Triangles {
+        uint32_t entity = 0, firstIndex = 0, indexCount = 0; // in the mesh passed along
+    };
+    struct Model {
+        uint32_t entity = 0, instance = 0; // index in the models passed along
+    };
+    std::vector<Triangles> triangles;
+    std::vector<Model>     models;
+};
+
 // Append the static things to mesh. match: the scene is the map of a match on the server – gathering spots, building
 // pieces, nexus and enemy village then come from there (changing state) and are left out here
 void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh,
-                       bool match = false);
+                       bool match = false, SceneParts* parts = nullptr);
 
 // Moving things of this frame: time = game time (s, flicker and crystal), wind = direction * strength (flames)
 void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, double time,
                         const Vec3& wind, MeshData& mesh, std::vector<ModelInstance>& models,
-                        std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match = false);
+                        std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match = false,
+                        SceneParts* parts = nullptr);
 
 // Pickups (AssetKind::Pickup, kind = AssetDef::sub; 0 = jump spring): float, rotate and glow. In the match the game
 // only draws what currently lies there (DefenseState::pickupsTaken)
@@ -38,7 +53,8 @@ void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time);
 // than kFigureRange are left out
 constexpr float kFigureRange = 250.0f; // m, like the models from files (ModelRenderer)
 void appendSceneEnemies(const Scene& scene, const Terrain& terrain, std::span<const MonsterDef> defs, float time,
-                        const Vec3& eye, MeshData& mesh, std::vector<ModelInstance>& models);
+                        const Vec3& eye, MeshData& mesh, std::vector<ModelInstance>& models,
+                        SceneParts* parts = nullptr);
 // Enemy kind of a placed enemy: the template with its name, otherwise the first (without defs: the forest creature)
 const MonsterDef& sceneEnemyDef(const SceneEntity& entity, std::span<const MonsterDef> defs);
 

@@ -11,6 +11,7 @@
 #include "editor/EditorIcons.h"
 #include "editor/EditorTheme.h"
 #include "game/GrassField.h"
+#include "game/SceneObjects.h"
 #include "logic/Project.h"
 #include "platform/Clock.h"
 #include "platform/Window.h"
@@ -207,6 +208,13 @@ private:
     void     focusSelected();
     // Approximate size of an object for selection and marker: center above the foot point and radius (m)
     static void entityBounds(const AssetDef* def, const WorldPlacement& p, float variant, Vec3& center, float& radius);
+    // Outline of the selection in the picture (renderer/OutlineData.h): built with the meshes of the frame
+    void     buildOutline();
+    SceneParts                      sceneParts_;    // which object produced which part of meshes_/models_
+    std::vector<uint32_t>           outlineTrees_;
+    std::vector<OutlineData::Range> outlineRanges_;
+    std::vector<ModelInstance>      outlineModels_;
+    OutlineData                     outline_;
     void     runScript(int frame);
 
     // --- Thumbnails of the assets (EditorThumbnails.cpp): every asset on its own on a small map, pictured with the

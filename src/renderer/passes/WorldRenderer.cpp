@@ -292,6 +292,17 @@ void WorldRenderer::recordDynamicObjects(VkCommandBuffer cmd, bool shadow, size_
     vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
 }
 
+void WorldRenderer::recordDynamicRanges(VkCommandBuffer cmd, std::span<const OutlineData::Range> ranges) const {
+    if (dynamicIndexCount_ == 0 || ranges.empty()) return;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, characterShadowPipeline_);
+    const VkDeviceSize offset = 0;
+    vkCmdBindVertexBuffers(cmd, 0, 1, &dynamicVertexBuffer_, &offset);
+    vkCmdBindIndexBuffer(cmd, dynamicIndexBuffer_, 0, VK_INDEX_TYPE_UINT32);
+    for (const OutlineData::Range& r : ranges)
+        if (r.indexCount > 0 && r.firstIndex + r.indexCount <= dynamicIndexCount_)
+            vkCmdDrawIndexed(cmd, r.indexCount, 1, r.firstIndex, 0, 0);
+}
+
 void WorldRenderer::uploadToonObjects(const VulkanContext& ctx, int frameSlot, const MeshData& mesh) {
     toonIndexCount_ = (uint32_t)mesh.indices.size();
     if (mesh.indices.empty()) return;

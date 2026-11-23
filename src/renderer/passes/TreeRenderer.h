@@ -15,7 +15,8 @@ class VulkanContext;
 // overwrite it (at most one call per pass per frame).
 // The far-view cascade of the shadow maps draws no real trees (recordFarShadow), hence only three shadow passes.
 // Mirror: planar reflection (like Main, from the mirrored camera)
-enum class TreePass : uint8_t { Main, Probe, Mirror, Shadow0, Shadow1, Shadow2, Count };
+// Outline: only chosen trees, depth only, from the camera (mask of OutlineRenderer)
+enum class TreePass : uint8_t { Main, Probe, Mirror, Shadow0, Shadow1, Shadow2, Outline, Count };
 
 // Draws the trees instanced: per frame the visible trees are determined (frustum, distance), assigned to a detail level
 // (both in the transition range, with blending) and drawn with one call per model, level and part (whole tree, tipped
@@ -71,9 +72,10 @@ public:
     // Expects SceneConstants to be set. motions: trees currently being felled, felled or growing back.
     // cameraPosition picks the detail level (for shadows that of the game camera, so they match the picture).
     // Shadow passes draw with the depth pipelines.
+    // only: with TreePass::Outline the trees to draw (numbers as uploaded) – all others are left out
     void record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Mat4& viewProj,
                 const Vec3& cameraPosition, const TreeMotionTable& motions, TreePass pass = TreePass::Main,
-                float maxDistance = kMaxDistance);
+                float maxDistance = kMaxDistance, std::span<const uint32_t> only = {});
     // Foot point of a tree (m), e.g. to check whether a moving tree stands at the pond
     Vec3 treePosition(size_t tree) const { return {trees_[tree].x, trees_[tree].y, trees_[tree].z}; }
 
@@ -126,7 +128,8 @@ private:
     DynamicBuffer instanceBuffers_[(size_t)TreePass::Count] = {
         DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
         DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
-        DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}};
+        DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
+        DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}};
     int                                    drawn_[kTreeLodCount] = {};
     int                                    triangles_ = 0;
 };

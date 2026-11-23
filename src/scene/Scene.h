@@ -31,7 +31,8 @@ struct MapPlaces;
 //
 // Objects form a tree (scene tree): each has a parent (0 = top level). Position x/z and rotation are relative to the
 // parent (moving/rotating a group takes the children along); the height is a distance above the ground at the object's
-// own spot – so objects stay on the terrain even if you reshape it underneath. Whoever does not stick to the ground
+// own spot – so objects stay on the terrain even if you reshape it underneath – plus the heights of its parents that
+// stick to the ground too (lifting a group lifts everything in it). Whoever does not stick to the ground
 // (SceneEntity::grounded) has a fixed height above the parent (free in the air).
 //
 // File: one folder per scene (userDataDir()/scenes/NAME) with scene.txt (text, one line per entry, see Scene.cpp) and
@@ -74,8 +75,8 @@ struct SceneEntity {
     std::string name;
     std::string asset;      // AssetDef::key
     Vec3        position;   // x, z relative to the parent; y see grounded (m)
-    bool        grounded = true; // y = height above the ground (follows the terrain); otherwise a fixed height above the
-                                 // parent (top level: above y = 0) – free in the air
+    bool        grounded = true; // y = height above the ground (follows the terrain; grounded parents lift it by their
+                                 // height); otherwise a fixed height above the parent (top level: above y = 0)
     float       yaw = 0;    // degrees about the vertical axis, relative to the parent
     float       scale = 1;
     float       variant = 0.5f; // 0..1: growth of a tree within its species, color of a light ...
@@ -148,8 +149,10 @@ public:
     WorldPlacement placement(const SceneEntity& e, const class Terrain& terrain) const;
     // Convert a world position x/z (and rotation) into values relative to the parent
     void setWorldXZ(SceneEntity& e, float x, float z, const class Terrain& terrain);
-    // Toggle sticking to the ground without changing the position in the world (converts y)
-    void setGrounded(SceneEntity& e, bool grounded, const class Terrain& terrain);
+    // Toggle sticking to the ground: the object stays where it is in the world (converts y); everything below it in
+    // the tree takes the kind over and keeps its height as a number (above the ground <-> above the group) – a group
+    // off the ground has the shape it was built in, independent of the terrain. Returns how many objects changed
+    int  setGrounded(SceneEntity& e, bool grounded, const class Terrain& terrain);
 
     // Trees from the objects (for World in custom map mode or additionally in seed mode)
     std::vector<Tree> trees(const class Terrain& terrain) const;

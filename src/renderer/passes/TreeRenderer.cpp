@@ -297,7 +297,7 @@ void TreeRenderer::recordFarShadow(VkCommandBuffer cmd) const {
 
 void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Mat4& viewProj,
                           const Vec3& cameraPosition, const TreeMotionTable& motions, TreePass pass,
-                          float maxDistance) {
+                          float maxDistance, std::span<const uint32_t> only) {
     const bool shadow = pass >= TreePass::Shadow0;
     if (pass == TreePass::Main) drawn_[0] = drawn_[1] = triangles_ = 0;
     // In the main image and mirror the real trees end where the impostor takes over (shader detail "simple": closer)
@@ -362,6 +362,10 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
         }
         if (motion->stump) add(kStumpOnly, {}, {}, 1.0f);
     };
+    if (pass == TreePass::Outline) { // only the chosen ones, wherever they stand
+        for (uint32_t tree : only)
+            if (tree < trees_.size()) visit(tree);
+    } else {
     for (int cz = cz0; cz <= cz1; ++cz)
     for (int cx = cx0; cx <= cx1; ++cx) {
     const Cell& cell = cells_[(size_t)cz * gridSide_ + cx];
@@ -379,6 +383,7 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
     }
     for (const TreeMotion& motion : motions.all())
         if (motion.placed && motion.tree < trees_.size()) visit(motion.tree);
+    }
 
     // In the picture front to back: near crowns hide the ones behind, whose pixels then already drop out at the depth
     // test (leaf cards lie on top of each other many times – in fullscreen the largest part of the tree cost)
