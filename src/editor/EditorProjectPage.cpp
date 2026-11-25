@@ -101,43 +101,44 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                               "places."),
                      th().textDim, S * 0.9f) + 3 * gap;
 
-    // Play style: free in 3D (defense) or jump-and-run in side view with its own rules for the movement
-    heading(tr("Play style"));
-    const int at = project_.play.sideView ? 1 : 0;
-    if (const int step = ui_.choice(tr("View"), at ? tr("Side") : tr("Free (3D)"), x, y, w, rowH, at, 2)) {
-        project_.play.sideView = std::clamp(at + step, 0, 1) == 1;
-        projectDirty_ = true;
-    }
-    y += rowH + gap;
+    // Character and camera of every match (runes of these kinds; a map can name its own, the logic switches them)
+    heading(tr("Character and camera"));
+    auto styleRow = [&](std::string_view label, std::string& value, RuneKind kind, const char* standard) {
+        const float openW = Overlay::textWidth(tr("Open"), S, FontStyle::Bold) + 20 * S;
+        const bool exists = project_.findRune(value) != nullptr;
+        float rowY = y;
+        if (runeChoice(label, value, kind, standard, x, rowY, exists ? w - openW - gap : w)) projectChanged();
+        if (exists && ui_.button(tr("Open"), x + w - openW, y, openW, rowH)) openRune(value);
+        y = rowY;
+    };
+    styleRow(tr("Character"), project_.characterRune, RuneKind::Character, tr("Standard: free").c_str());
+    styleRow(tr("Camera"), project_.cameraRune, RuneKind::Camera, tr("Standard: first person").c_str());
+    const PlayStyles styles = project_.playStyles({}, {});
+    const CharacterStyle& character = styles.character(0);
     y += wrappedText(overlay_, x, y, w,
-                     project_.play.sideView
-                         ? tr("Jump and run as in 2D games: running and jumping in one plane, camera from the side. "
-                              "You build the level in the scene from blocks (tab Jump and run); enemies patrol, the "
-                              "nexus is the goal.")
-                         : tr("The figures move freely, you see through their eyes."),
+                     trf("{}, {}. A scene can bring its own (inspector of the scene), the logic switches them per player "
+                         "(\"Set character\", \"Set camera\").",
+                         character.movement == Movement::Side ? tr("Jump and run") : tr("Free (3D)"),
+                         tr(cameraViewName(styles.camera(0).view))),
                      th().textDim, S * 0.9f) + gap;
-    if (!project_.play.sideView) return y;
-    if (ui_.button(sideRulesOpen_ ? tr("Close the rules") : tr("Rules of the movement ..."), x, y, w, rowH))
-        sideRulesOpen_ = !sideRulesOpen_;
-    y += rowH + gap;
-    if (!sideRulesOpen_) return y;
-    const Input& in = window_.input();
-    for (const SideField& field : sideFields()) {
-        float value = project_.play.side.*field.member;
-        const std::string label = field.unit[0] ? std::format("{} ({})", tr(field.name), field.unit) : tr(field.name);
-        if (numberField(label.c_str(), value, x, y, w, rowH, 150)) {
-            project_.play.side.*field.member = std::clamp(value, field.min, field.max);
-            projectDirty_ = true;
+    const float half = (w - gap) * 0.5f;
+    if (ui_.button(tr("+ Character"), x, y, half, rowH)) {
+        runeFolder_.clear();
+        newRuneEntry(false, RuneKind::Character);
+        if (project_.findRune(runeChosen_)) {
+            project_.characterRune = runeChosen_;
+            openRune(runeChosen_);
         }
-        if (in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH)
-            hint_ = tr(field.help); // explanation in the status bar (drawProjectWorkspace sets it first)
-        y += rowH + 4 * S;
     }
-    y += wrappedText(overlay_, x, y, w,
-                     tr("Jump height and jump duration give gravity and take-off speed. Blocks are 2 m in size: "
-                        "3.1 m jump height clears one step, not two."),
-                     th().textDim, S * 0.9f);
-    return y;
+    if (ui_.button(tr("+ Camera"), x + half + gap, y, half, rowH)) {
+        runeFolder_.clear();
+        newRuneEntry(false, RuneKind::Camera);
+        if (project_.findRune(runeChosen_)) {
+            project_.cameraRune = runeChosen_;
+            openRune(runeChosen_);
+        }
+    }
+    return y + rowH;
 }
 
 float Editor::drawGameModeColumn(float x, float y, float w) {
@@ -234,7 +235,7 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
     // Add: one of the runes not in it yet, or a new one
     std::vector<std::string> candidates;
     for (const Rune& rune : project_.runes)
-        if (!project_.runsInProject(rune.path)) candidates.push_back(rune.path);
+        if (rune.kind == RuneKind::Logic && !project_.runsInProject(rune.path)) candidates.push_back(rune.path);
     if (std::find(candidates.begin(), candidates.end(), runeToAdd_) == candidates.end())
         runeToAdd_ = candidates.empty() ? std::string() : candidates.front();
     if (!candidates.empty()) {

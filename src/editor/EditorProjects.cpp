@@ -56,7 +56,7 @@ void Editor::refreshProjects() {
         ProjectEntry e;
         e.name = name;
         e.map = p.map;
-        e.sideView = p.play.sideView;
+        e.sideView = p.playStyles({}, {}).character(0).movement == Movement::Side;
         e.templates = (int)p.templates.size();
         for (const Rune& rune : p.runes) e.nodes += (int)rune.graph.nodes.size();
         e.example = std::find(own.begin(), own.end(), name) == own.end();

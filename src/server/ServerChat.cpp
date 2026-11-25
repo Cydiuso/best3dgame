@@ -385,6 +385,57 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (c->npc) c->brain.lastFeet = c->state.feet;
              return ok();
          }},
+        {"character", "PLAYER_ID [NAME]",
+         "Character of a player (rune of the kind Character: movement, figure) – without NAME the list of the "
+         "characters and who plays which",
+         [](Server& s, std::string& args, double) {
+             int player = -1;
+             if (!number(args, player)) {
+                 std::string list, players;
+                 for (const CharacterStyle& c : s.styles_.characters)
+                     list += std::format("{}{{\"name\":{},\"movement\":{}}}", list.empty() ? "" : ",", jsonString(c.name),
+                                         jsonString(movementKey(c.movement)));
+                 for (size_t i = 0; i < s.clients_.size(); ++i)
+                     if (s.clients_[i].active)
+                         players += std::format("{}{{\"id\":{},\"character\":{},\"camera\":{}}}", players.empty() ? "" : ",",
+                                                i, jsonString(s.styles_.character(s.clients_[i].character).name),
+                                                jsonString(s.styles_.camera(s.clients_[i].camera).name));
+                 return ok(std::format("\"characters\":[{}],\"players\":[{}]", list, players));
+             }
+             Client* c = s.clientById(player);
+             if (!c) return fail("This player does not exist.");
+             while (!args.empty() && args.front() == ' ') args.erase(0, 1);
+             if (!s.setCharacter(*c, args)) return fail("There is no character of that name (command character).");
+             return ok();
+         }},
+        {"camera", "PLAYER_ID NAME", "Camera of a player (rune of the kind Camera: first person, third person, side)",
+         [](Server& s, std::string& args, double) {
+             int player = -1;
+             if (!number(args, player)) return fail("Specify PLAYER_ID NAME.");
+             Client* c = s.clientById(player);
+             if (!c) return fail("This player does not exist.");
+             while (!args.empty() && args.front() == ' ') args.erase(0, 1);
+             if (!s.setCamera(*c, args)) {
+                 std::string names;
+                 for (const CameraStyle& cam : s.styles_.cameras) names += (names.empty() ? "" : ", ") + cam.name;
+                 return fail("There is no camera of that name (cameras: " + names + ").");
+             }
+             return ok();
+         }},
+        {"signal", "PLAYER_ID NAME [NUMBER]",
+         "Send a signal to the camera graph of a player (like the node \"Signal to the camera\": e.g. a shake)",
+         [](Server& s, std::string& args, double) {
+             int player = -1;
+             if (!number(args, player)) return fail("Specify PLAYER_ID NAME [NUMBER].");
+             Client* c = s.clientById(player);
+             if (!c) return fail("This player does not exist.");
+             while (!args.empty() && args.front() == ' ') args.erase(0, 1);
+             const size_t space = args.find(' ');
+             double strength = 1;
+             if (space != std::string::npos) parse(std::string_view(args).substr(space + 1), strength);
+             s.sendSignal(*c, args.substr(0, space), (float)strength);
+             return ok();
+         }},
         {"tostart", "PLAYER_ID", "Defense: player with full health to the start point of the map (like the node)",
          [](Server& s, std::string& args, double now) {
              int player = -1;

@@ -300,7 +300,7 @@ WelcomeMsg Server::welcomeFor(const Client& client, uint8_t id) const {
 void Server::buildContent() {
     ContentPack pack;
     pack.templates = project_.templatesText();
-    pack.rules = playRulesText(project_.play);
+    pack.rules = playStylesText(styles_); // characters and cameras of the match
     if (scene_) {
         pack.scene = scene_->text();
         const std::span<const uint8_t> heights = scene_->heightBytes();
@@ -348,6 +348,7 @@ void Server::handleInput(Client& client, const InputMsg& msg, double now) {
 
     // Every command is exactly one tick. Skip already known ones, simulate new ones in order.
     // What exceeds the budget waits: the client sends unacknowledged commands again anyway.
+    applyStyle(client); // (a spawn may have replaced the state since the tick)
     const MoveObstacles obstacles = obstaclesFor(client); // the others stand still during these commands
     for (PlayerCommand cmd : msg.commands) {
         if (cmd.sequence == 0 || cmd.sequence - client.lastSequence - 1 >= 0x80000000u) continue; // old
@@ -401,8 +402,10 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             continue;
         }
         if (a.kind == InventoryAction::Kind::ChooseFigure) {
-            // Only in side view; the figure goes to everyone with the state (snapshot), the race stays
-            if (sideRules() && a.to < kSideFigures && client.state.figure != a.to) {
+            // Only if the character lets the player choose; the figure goes to everyone with the state (snapshot),
+            // the race stays
+            if (styles_.character(client.character).figure == kFigureChoice && a.to < kSideFigures &&
+                client.state.figure != a.to) {
                 client.state.figure = a.to;
                 serverLog("{} now plays as {}", client.name, sideCharacter(a.to).name);
             }
@@ -592,6 +595,7 @@ void Server::updateNpc(double now) {
                  swingSeconds(npc->inventory.equipment()), npcsPaused_ || dead);
     if (dead) action.command.buttons = 0;
     applyKnockback(npc->state.feet, npc->knock, kTickDt);
+    applyStyle(*npc);
     simulatePlayer(npc->state, action.command, world_, npc->race, obstaclesFor(*npc));
     if (action.attackTarget >= 0) handleAttack(*npc, action.attackTarget, now); // the same rules as for players
 }
@@ -602,8 +606,10 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
         if (c.active && &c != &self && c.life.alive()) otherPlayers_.push_back(c.state.feet); // the dead are not in the way
     for (const Monster& m : monsters_)
         if (m.life.alive()) otherPlayers_.push_back(m.state.feet);
+    const CharacterStyle& character = styles_.character(self.character); // the player's own movement
     return {.players = otherPlayers_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
-            .furniture = bedBoxes_, .shapes = shapes_, .side = sideRules()};
+            .furniture = bedBoxes_, .shapes = shapes_, .speedFactor = character.speed, .jumpFactor = character.jump,
+            .side = sideOf(self)};
 }
 
 Server::Client* Server::spawnNpc(Faction faction, double now) {
@@ -690,6 +696,8 @@ void Server::sendForest(double now) {
 
 void Server::tick(double now) {
     ++tick_;
+    for (Client& c : clients_)
+        if (c.active) applyStyle(c);
     clock_.advance(kTickDt);
     advanceClouds(clock_, (double)tick_ / kTickRate, world_.seed(), kTickDt); // clouds move with the wind
     // Felled trunks: from the impact on Jolt computes (bounce, roll, bump into trees, rocks and building pieces)
@@ -799,6 +807,20 @@ void Server::sendLogs(bool all, double now) {
 }
 
 void Server::sendSnapshots(double now) {
+    for (Client& c : clients_) // a spawn in this tick replaced the state: character and camera go along anyway
+        if (c.active) applyStyle(c);
+    // Signals of the rules (camera graph of a client): the open ones with every snapshot, each five times
+    for (Client& c : clients_) {
+        if (!c.active || c.signals.empty()) continue;
+        SignalMsg msg;
+        for (Client::Signal& s : c.signals) {
+            if ((int)msg.signals.size() == kSignalsPerMsg) break; // the rest with the next snapshot
+            msg.signals.push_back(s.signal);
+            --s.sendsLeft;
+        }
+        send(c, msg);
+        std::erase_if(c.signals, [](const Client::Signal& s) { return s.sendsLeft <= 0; });
+    }
     SnapshotMsg snapshot{.serverTick = tick_, .clock = clock_};
     for (size_t i = 0; i < clients_.size(); ++i)
         if (const Client& c = clients_[i]; c.active)

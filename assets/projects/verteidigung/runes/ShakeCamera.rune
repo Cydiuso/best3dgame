@@ -1,0 +1,74 @@
+# best3dgame rune (camera; edit it in the editor: asset browser, tab Runes)
+# First person, and the picture shakes when the rules send the signal "shake" (number = how strong; GameMode: the
+# nexus is hit). The strength lives in the variable Shake and fades out; two noise curves move the camera sideways and
+# up, a third one tilts it.
+rune 1 camera
+view first
+distance 0
+height 0
+lead 0
+fov 0
+variable "Shake" number 0
+
+# --- A signal "shake" arrives: remember its strength (the stronger of the old and the new one) ---
+node 1 camera.signal 40 40
+value 1 "name" "shake"
+node 2 variable.get 40 190 "Shake"
+node 3 math.max 300 150
+node 4 variable.set 560 40 "Shake"
+flow 1 "out" 4
+data 2 "value" 3 "a"
+data 1 "number" 3 "b"
+data 3 "result" 4 "value"
+
+# --- Every frame: let the strength fade, then the camera of the view moved by the noise ---
+node 10 camera.frame 40 340
+node 11 variable.get 40 490 "Shake"
+node 12 math.approach 300 460
+value 12 "target" 0
+value 12 "rate" 5
+node 13 variable.set 560 340 "Shake"
+flow 10 "out" 13
+data 11 "value" 12 "current"
+data 10 "seconds" 12 "seconds"
+data 12 "result" 13 "value"
+node 14 camera.view 40 700
+node 15 math.mul 300 640
+value 15 "b" 22
+data 10 "time" 15 "a"
+node 16 math.noise 540 600
+value 16 "seed" 1
+node 17 math.noise 540 700
+value 17 "seed" 2
+node 18 math.noise 540 800
+value 18 "seed" 3
+data 15 "result" 16 "x"
+data 15 "result" 17 "x"
+data 15 "result" 18 "x"
+node 20 math.mul 540 920
+value 20 "b" 0.06
+data 11 "value" 20 "a"
+node 21 math.mul 780 600
+node 22 math.mul 780 700
+node 23 math.mul 780 800
+node 24 math.mul 1020 860
+value 24 "b" 20
+data 16 "result" 21 "a"
+data 20 "result" 21 "b"
+data 17 "result" 22 "a"
+data 20 "result" 22 "b"
+data 18 "result" 23 "a"
+data 20 "result" 23 "b"
+data 23 "result" 24 "a"
+node 26 vector.offset 1020 620
+data 14 "position" 26 "point"
+data 14 "yaw" 26 "yaw"
+data 14 "pitch" 26 "pitch"
+data 21 "result" 26 "right"
+data 22 "result" 26 "up"
+node 27 camera.set 1300 340
+flow 13 "out" 27
+data 26 "point" 27 "position"
+data 14 "yaw" 27 "yaw"
+data 14 "pitch" 27 "pitch"
+data 24 "result" 27 "roll"

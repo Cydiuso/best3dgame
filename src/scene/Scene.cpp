@@ -527,6 +527,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   seed SEED                         (custom map: tree models, grass)
 //   time HOURS
 //   rune PATH                         (rune of the scene in the project: folder/name, logic/Project.h)
+//   character PATH, camera PATH       (character and camera of a match on this map: runes of these kinds)
 //   object ID PARENT ASSET X Y Z YAW SIZE VARIANT NAME...
 //   floating ID                       (object does not stick to the ground: Y is a fixed height,
 //                                     SceneEntity::grounded)
@@ -548,6 +549,8 @@ std::string Scene::text() const {
     }
     out << std::format("time {}\n", hours);
     if (!rune.empty()) out << "rune " << rune << "\n";
+    if (!character.empty()) out << "character " << character << "\n";
+    if (!camera.empty()) out << "camera " << camera << "\n";
     for (const SceneEntity& e : entities)
         out << std::format("object {} {} {} {} {} {} {} {} {} {}\n", e.id, e.parent, e.asset, e.position.x,
                            e.position.y, e.position.z, e.yaw, e.scale, e.variant, e.name);
@@ -658,6 +661,10 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             ls >> s.hours;
         } else if (key == "rune") {
             std::getline(ls >> std::ws, s.rune);
+        } else if (key == "character") {
+            std::getline(ls >> std::ws, s.character);
+        } else if (key == "camera") {
+            std::getline(ls >> std::ws, s.camera);
         } else if (key == "object") {
             SceneEntity e;
             ls >> e.id >> e.parent >> e.asset >> e.position.x >> e.position.y >> e.position.z >> e.yaw >> e.scale >>

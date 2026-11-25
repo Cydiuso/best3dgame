@@ -12,9 +12,9 @@ class Terrain;
 struct BoxCollider;
 
 // Play style "side view" (jump-and-run as in old 2D games): the figures only move in a vertical plane (x to the right,
-// y up, z fixed = laneZ), the camera looks from the side. A project chooses the play style (logic/Project.h,
-// project.txt "play side"); server and clients compute with the same rules (simulatePlayer gets them via
-// MoveObstacles::side), the clients download them with the content from the server (net/Content.h).
+// y up, z fixed = laneZ), the camera looks from the side. A character rune chooses it (rules/PlayStyle.h
+// CharacterStyle); server and clients compute with the same rules (simulatePlayer gets them via MoveObstacles::side),
+// the clients download them with the content from the server (net/Content.h).
 //
 // The movement follows what has proven itself in good 2D platformers (among others Maddy Thorson, "Celeste &
 // Forgiveness"; GMTK "Platformer Toolkit"):
@@ -58,16 +58,14 @@ struct SideField {
 };
 std::span<const SideField> sideFields();
 
-// Play style of a project
+// Play style of older projects (project.txt "play side|standard", "rule KEY VALUE"): loading makes it runes of the
+// kinds Character and Camera (rules/PlayStyle.h, logic/Project.cpp migratePlayStyle)
 struct PlayRules {
     bool      sideView = false;
     SideRules side;
 };
-// As text (lines in project.txt, also sent to the clients this way): "play side|standard", "rule KEY VALUE"
-std::string playRulesText(const PlayRules& rules);
 // Take over one line (already split into words); false = does not belong to the rules
 bool      parsePlayRulesLine(const std::vector<std::string>& words, PlayRules& rules);
-PlayRules parsePlayRules(std::string_view text);
 
 // Figures of the side view: selectable as in classic jump-and-runs, each plays differently (factors on the rules of the
 // project). 0..3 look like the races (rules/Race.h, PlayerModel), 4 is the sprout from the model viewer

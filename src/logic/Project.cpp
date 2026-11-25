@@ -25,6 +25,9 @@ const unsigned char kBuiltinTemplates[] = {
 const unsigned char kBuiltinRune[] = { // runes/GameMode.rune: the rules of the game mode
 #include "gamemode.rune.inc"
 };
+const unsigned char kBuiltinCamera[] = { // runes/ShakeCamera.rune: first person, shakes on the signal "shake"
+#include "shakecamera.rune.inc"
+};
 // Second example (assets/projects/sprunglauf): jump-and-run in side view
 const unsigned char kSideProjectText[] = {
 #include "sprunglauf-project.txt.inc"
@@ -34,6 +37,12 @@ const unsigned char kSideTemplates[] = {
 };
 const unsigned char kSideRune[] = {
 #include "sprunglauf-gamemode.rune.inc"
+};
+const unsigned char kSideCharacter[] = { // runes/Character.rune: jump and run, the figure chosen by the player
+#include "sprunglauf-character.rune.inc"
+};
+const unsigned char kSideCamera[] = { // runes/SideCamera.rune: from the side
+#include "sprunglauf-sidecamera.rune.inc"
 };
 constexpr std::string_view kExampleRune = "GameMode"; // path of the rune of both examples
 
@@ -110,20 +119,35 @@ bool parsePhaseLine(const std::vector<std::string>& w, Project& p, std::string& 
 
 bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::string& error) {
     return forEachLine(text, file, error, [&](const std::vector<std::string>& w, std::string& problem) {
-        return w[0] == "rune" || rune.graph.parseLine(w, problem); // "rune 1": version
+        if (w[0] == "rune") { // "rune 1 KIND": version and kind (without: logic)
+            rune.kind = w.size() > 2 && w[2] == "character" ? RuneKind::Character
+                        : w.size() > 2 && w[2] == "camera"  ? RuneKind::Camera
+                                                            : RuneKind::Logic;
+            if (rune.kind == RuneKind::Camera) rune.camera.resetFor(CameraView::FirstPerson);
+            return true;
+        }
+        if (rune.kind == RuneKind::Character) return parseCharacterLine(w, rune.character) || true; // newer: skip
+        if (rune.kind == RuneKind::Camera) { // the values of the view, otherwise a line of its graph
+            for (const char* key : {"view", "distance", "height", "lead", "fov"})
+                if (w[0] == key) return parseCameraLine(w, rune.camera) || true;
+        }
+        return rune.graph.parseLine(w, problem);
     });
 }
 
 // legacyGraph: the graph of an older mode.txt (empty if there was none) – the caller makes it a rune
+// legacyPlay: the play style of an older project.txt ("play side", "rule KEY VALUE") – the caller makes it runes
 bool parseProject(std::string_view projectText, std::string_view templatesText, std::string_view modeText, Project& p,
-                  LogicGraph& legacyGraph, std::string& error) {
+                  LogicGraph& legacyGraph, PlayRules& legacyPlay, std::string& error) {
     if (!forEachLine(projectText, "project.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
             if (w[0] == "name" && w.size() > 1) p.name = w[1];
             else if (w[0] == "map" && w.size() > 1) p.map = w[1];
             else if (w[0] == "mode" && w.size() > 1) p.mode.name = w[1];
             else if (w[0] == "phase" && w.size() >= 3) return parsePhaseLine(w, p, problem);
             else if (w[0] == "rune" && w.size() > 1) p.projectRunes.push_back(w[1]);
-            else parsePlayRulesLine(w, p.play);
+            else if (w[0] == "character" && w.size() > 1) p.characterRune = w[1];
+            else if (w[0] == "camera" && w.size() > 1) p.cameraRune = w[1];
+            else parsePlayRulesLine(w, legacyPlay);
             return true; // skip unknown things (newer version)
         }))
         return false;
@@ -138,16 +162,41 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
     });
 }
 
-// An example: project.txt, templates.txt and its rune "GameMode"
-Project parseExample(std::string_view projectText, std::string_view templatesText, std::string_view runeText,
-                     std::string_view name) {
+// An older project with "play side": its rules become the character rune "Character" and the camera rune "SideCamera"
+void migratePlayStyle(Project& p, const PlayRules& legacyPlay) {
+    if (!legacyPlay.sideView || !p.characterRune.empty()) return;
+    auto freePath = [&](std::string base) {
+        std::string path = base;
+        for (int n = 2; p.findRune(path); ++n) path = std::format("{} {}", base, n);
+        return path;
+    };
+    Rune character{.path = freePath("Character"), .kind = RuneKind::Character};
+    character.character.movement = Movement::Side;
+    character.character.figure = kFigureChoice;
+    character.character.side = legacyPlay.side;
+    p.characterRune = character.path;
+    p.runes.push_back(std::move(character));
+    Rune camera{.path = freePath("SideCamera"), .kind = RuneKind::Camera};
+    camera.camera.resetFor(CameraView::Side);
+    p.cameraRune = camera.path;
+    p.runes.push_back(std::move(camera));
+}
+
+// An example: project.txt, templates.txt and its runes (file name and text)
+Project parseExample(std::string_view projectText, std::string_view templatesText,
+                     std::initializer_list<std::pair<std::string_view, std::string_view>> runeFiles, std::string_view name) {
     Project p;
     std::string error;
     LogicGraph none;
-    Rune rune{.path = std::string(kExampleRune)};
-    if (!parseProject(projectText, templatesText, {}, p, none, error) || !parseRune(runeText, "GameMode.rune", rune, error))
+    PlayRules play;
+    if (!parseProject(projectText, templatesText, {}, p, none, play, error))
         fatal("The built-in project {} is broken: {}", name, error);
-    p.runes.push_back(std::move(rune));
+    for (const auto& [path, text] : runeFiles) {
+        Rune rune{.path = std::string(path)};
+        if (!parseRune(text, path, rune, error)) fatal("The built-in project {} is broken: {}", name, error);
+        p.runes.push_back(std::move(rune));
+    }
+    migratePlayStyle(p, play);
     p.sortRunes();
     return p;
 }
@@ -302,12 +351,17 @@ std::string_view embedded(const unsigned char* bytes, size_t size) { // without 
 
 Project Project::builtinDefense() {
     return parseExample(embedded(kBuiltinProject, sizeof(kBuiltinProject)), embedded(kBuiltinTemplates, sizeof(kBuiltinTemplates)),
-                        embedded(kBuiltinRune, sizeof(kBuiltinRune)), kDefaultProject);
+                        {{kExampleRune, embedded(kBuiltinRune, sizeof(kBuiltinRune))},
+                         {"ShakeCamera", embedded(kBuiltinCamera, sizeof(kBuiltinCamera))}},
+                        kDefaultProject);
 }
 
 Project Project::builtinSideScroller() {
     return parseExample(embedded(kSideProjectText, sizeof(kSideProjectText)), embedded(kSideTemplates, sizeof(kSideTemplates)),
-                        embedded(kSideRune, sizeof(kSideRune)), kSideProject);
+                        {{kExampleRune, embedded(kSideRune, sizeof(kSideRune))},
+                         {"Character", embedded(kSideCharacter, sizeof(kSideCharacter))},
+                         {"SideCamera", embedded(kSideCamera, sizeof(kSideCamera))}},
+                        kSideProject);
 }
 
 Project Project::forName(std::string_view name, std::string& note) {
@@ -341,7 +395,8 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
     const std::string modeText = readFile(dir / "mode.txt", ok); // older projects (see below)
     Project p;
     LogicGraph legacyGraph;
-    if (!parseProject(projectText, templatesText, modeText, p, legacyGraph, error)) return std::nullopt;
+    PlayRules legacyPlay;
+    if (!parseProject(projectText, templatesText, modeText, p, legacyGraph, legacyPlay, error)) return std::nullopt;
     // Runes: every file NAME.rune below runes/, every directory a folder
     std::error_code ec;
     const fs::path runesDir = dir / "runes";
@@ -366,8 +421,66 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
         p.runes.push_back({.path = path, .graph = std::move(legacyGraph)});
         p.projectRunes.insert(p.projectRunes.begin(), path);
     }
+    migratePlayStyle(p, legacyPlay);
     p.sortRunes();
     return p;
+}
+
+std::string_view runeKindKey(RuneKind kind) {
+    switch (kind) {
+    case RuneKind::Character: return "character";
+    case RuneKind::Camera: return "camera";
+    case RuneKind::Logic: break;
+    }
+    return "logic";
+}
+
+const char* runeKindName(RuneKind kind) {
+    switch (kind) {
+    case RuneKind::Character: return trKey("Character");
+    case RuneKind::Camera: return trKey("Camera");
+    case RuneKind::Logic: break;
+    }
+    return trKey("Logic");
+}
+
+std::vector<std::string> Project::runesOfKind(RuneKind kind) const {
+    std::vector<std::string> paths;
+    for (const Rune& r : runes)
+        if (r.kind == kind) paths.push_back(r.path);
+    return paths;
+}
+
+PlayStyles Project::playStyles(std::string_view mapCharacter, std::string_view mapCamera) const {
+    PlayStyles styles;
+    styles.characters.clear();
+    styles.cameras.clear();
+    auto rune = [&](std::string_view path, RuneKind kind) -> const Rune* {
+        const Rune* r = findRune(path);
+        return r && r->kind == kind ? r : nullptr;
+    };
+    // The default first: the map's, otherwise the project's, otherwise free movement / first person
+    const Rune* character = rune(mapCharacter, RuneKind::Character);
+    if (!character) character = rune(characterRune, RuneKind::Character);
+    styles.characters.push_back(character ? character->character : CharacterStyle{});
+    styles.characters.back().name = character ? character->path : std::string();
+    const Rune* camera = rune(mapCamera, RuneKind::Camera);
+    if (!camera) camera = rune(cameraRune, RuneKind::Camera);
+    styles.cameras.push_back(camera ? camera->camera : CameraStyle{});
+    styles.cameras.back().name = camera ? camera->path : std::string();
+    // Then all of them, so the logic can switch to any (the default once more: by its name)
+    for (const Rune& r : runes) {
+        if (r.kind == RuneKind::Character && styles.characters.size() < 250) {
+            styles.characters.push_back(r.character);
+            styles.characters.back().name = r.path;
+        } else if (r.kind == RuneKind::Camera && styles.cameras.size() < 250) {
+            styles.cameras.push_back(r.camera);
+            styles.cameras.back().name = r.path;
+            styles.cameras.back().graph = r.graph; // what it does per frame goes to the clients with it
+        }
+    }
+    if (camera) styles.cameras.front().graph = camera->graph;
+    return styles;
 }
 
 bool Project::runsInProject(std::string_view path) const {
@@ -380,8 +493,11 @@ void Project::setRunsInProject(std::string_view path, bool runs) {
 }
 
 std::vector<std::string> Project::matchRunes(std::string_view mapRune) const {
-    std::vector<std::string> paths = projectRunes;
-    if (!mapRune.empty() && !runsInProject(mapRune)) paths.emplace_back(mapRune);
+    std::vector<std::string> paths;
+    for (const std::string& path : projectRunes) // (a character or camera named here by mistake does not run)
+        if (const Rune* r = findRune(path); !r || r->kind == RuneKind::Logic) paths.push_back(path);
+    if (const Rune* r = findRune(mapRune); !mapRune.empty() && !runsInProject(mapRune) && (!r || r->kind == RuneKind::Logic))
+        paths.emplace_back(mapRune);
     return paths;
 }
 
@@ -458,7 +574,8 @@ bool Project::save(const fs::path& dir, std::string& error) const {
     std::string projectText = std::format("# best3dgame project\nname {}\n", quoteText(name));
     if (!map.empty()) // map: a scene from the editor (otherwise the valley from seed and world settings)
         projectText += std::format("map {}\n", quoteText(map));
-    if (play.sideView) projectText += playRulesText(play); // side view play style with its rules
+    if (!characterRune.empty()) projectText += std::format("character {}\n", quoteText(characterRune));
+    if (!cameraRune.empty()) projectText += std::format("camera {}\n", quoteText(cameraRune));
     projectText += "# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs\n";
     projectText += std::format("mode {}\n", quoteText(mode.name));
     for (const ModePhase& phase : mode.phases) projectText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
@@ -471,8 +588,11 @@ bool Project::save(const fs::path& dir, std::string& error) const {
     for (const std::string& folder : runeFolders) fs::create_directories(runesDir / pathOf(folder), ec);
     std::vector<fs::path> written;
     for (const Rune& rune : runes) {
-        std::string text = "# best3dgame rune: a graph of visual logic (edit it in the editor: asset browser, tab Runes)\nrune 1\n";
-        rune.graph.appendText(text);
+        std::string text = std::format("# best3dgame rune ({}; edit it in the editor: asset browser, tab Runes)\nrune 1 {}\n",
+                                       runeKindKey(rune.kind), runeKindKey(rune.kind));
+        if (rune.kind == RuneKind::Character) appendCharacterText(rune.character, text);
+        else if (rune.kind == RuneKind::Camera) appendCameraText(rune.camera, text); // (its graph follows below)
+        if (rune.kind != RuneKind::Character) rune.graph.appendText(text);
         const fs::path file = runesDir / pathOf(rune.path + ".rune");
         fs::create_directories(file.parent_path(), ec);
         if (!writeAtomic(file, text, error)) return false;

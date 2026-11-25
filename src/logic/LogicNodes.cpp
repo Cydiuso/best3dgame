@@ -17,6 +17,7 @@ const char* pinTypeName(PinType type) {
     case PinType::Phase: return trKey("Phase");
     case PinType::Item: return trKey("Item");
     case PinType::Place: return trKey("Place");
+    case PinType::Vector: return trKey("Vector");
     }
     return "";
 }
@@ -61,7 +62,74 @@ void evalLogicOp(LogicOp op, const double* in, double* out) {
         break;
     case LogicOp::PlaceX: out[0] = in[0]; break;
     case LogicOp::PlaceZ: out[0] = in[1]; break;
+    case LogicOp::Sin: out[0] = std::sin(in[0] * kDegrees); break;
+    case LogicOp::Cos: out[0] = std::cos(in[0] * kDegrees); break;
+    case LogicOp::Abs: out[0] = std::abs(in[0]); break;
+    case LogicOp::Mod: out[0] = in[1] != 0 ? in[0] - std::floor(in[0] / in[1]) * in[1] : 0; break; // never negative
+    case LogicOp::Lerp: out[0] = in[0] + (in[1] - in[0]) * in[2]; break;
+    case LogicOp::Noise: { // value noise: random values at the whole numbers, blended softly in between
+        auto random = [&](double cell) {
+            uint64_t h = (uint64_t)(int64_t)cell * 0x9E3779B97F4A7C15ull + (uint64_t)(int64_t)in[1] * 0xC2B2AE3D27D4EB4Full;
+            h ^= h >> 29;
+            h *= 0xBF58476D1CE4E5B9ull;
+            h ^= h >> 32;
+            return (double)(h & 0xFFFFFF) / (double)0x7FFFFF - 1.0; // -1..1
+        };
+        const double cell = std::floor(in[0]), t = in[0] - cell, soft = t * t * (3.0 - 2.0 * t);
+        out[0] = std::isfinite(in[0]) ? random(cell) + (random(cell + 1.0) - random(cell)) * soft : 0;
+        break;
+    }
+    case LogicOp::Approach: // exponential: the same course at every frame rate
+        out[0] = in[0] + (in[1] - in[0]) * (1.0 - std::exp(-std::max(in[2], 0.0) * std::max(in[3], 0.0)));
+        break;
+    case LogicOp::MakeVector: out[0] = in[0], out[1] = in[1], out[2] = in[2]; break;
+    case LogicOp::VectorX: out[0] = in[0]; break;
+    case LogicOp::VectorY: out[0] = in[1]; break;
+    case LogicOp::VectorZ: out[0] = in[2]; break;
+    case LogicOp::VectorAdd: out[0] = in[0] + in[3], out[1] = in[1] + in[4], out[2] = in[2] + in[5]; break;
+    case LogicOp::VectorSub: out[0] = in[0] - in[3], out[1] = in[1] - in[4], out[2] = in[2] - in[5]; break;
+    case LogicOp::VectorScale: out[0] = in[0] * in[3], out[1] = in[1] * in[3], out[2] = in[2] * in[3]; break;
+    case LogicOp::VectorLength: out[0] = std::sqrt(in[0] * in[0] + in[1] * in[1] + in[2] * in[2]); break;
+    case LogicOp::VectorLerp:
+        for (int i = 0; i < 3; ++i) out[i] = in[i] + (in[3 + i] - in[i]) * in[6];
+        break;
+    case LogicOp::VectorOffset: { // axes as the camera has them (math/Math.h fpsView): forward, right, up
+        const double yaw = in[3] * kDegrees, pitch = in[4] * kDegrees;
+        const double f[3] = {std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch)};
+        const double r[3] = {std::cos(yaw), 0.0, std::sin(yaw)};
+        const double u[3] = {r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]};
+        for (int i = 0; i < 3; ++i) out[i] = in[i] + f[i] * in[5] + r[i] * in[6] + u[i] * in[7];
+        break;
+    }
+    case LogicOp::Direction: {
+        const double yaw = in[0] * kDegrees, pitch = in[1] * kDegrees;
+        out[0] = std::sin(yaw) * std::cos(pitch), out[1] = std::sin(pitch), out[2] = -std::cos(yaw) * std::cos(pitch);
+        break;
+    }
+    case LogicOp::Angles: {
+        const double x = in[3] - in[0], y = in[4] - in[1], z = in[5] - in[2], flat = std::hypot(x, z);
+        out[0] = flat > 1e-9 ? std::atan2(x, -z) / kDegrees : 0; // 0 = north (-z), clockwise
+        out[1] = std::atan2(y, flat) / kDegrees;
+        out[2] = std::sqrt(x * x + y * y + z * z);
+        break;
+    }
     default: out[0] = 0; break;
+    }
+}
+
+int logicOpOutputs(LogicOp op) {
+    switch (op) {
+    case LogicOp::Offset:
+    case LogicOp::MakePlace: return 2;
+    case LogicOp::MakeVector:
+    case LogicOp::VectorAdd:
+    case LogicOp::VectorSub:
+    case LogicOp::VectorScale:
+    case LogicOp::VectorLerp:
+    case LogicOp::VectorOffset:
+    case LogicOp::Direction:
+    case LogicOp::Angles: return 3;
+    default: return 1;
     }
 }
 
@@ -234,6 +302,18 @@ std::vector<NodeDef> buildCatalog() {
               {{"health", "Health", T::Number}}, ""),
         value("player.place", "Place of the player", "Players", LogicFn::PlayerPlace, {{"player", "Player", T::Player}},
               {{"place", "Place", T::Place}}, ""),
+        action("player.camera_signal", "Signal to the camera", "Players", LogicFn::SendCameraSignal,
+               {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"number", "Number", T::Number, 1}}, {},
+               "Tells the camera of this player that something happened: in the graph of their camera rune the event "
+               "\"Signal arrives\" with this name runs (e.g. shake after a hit, number = how strong)."),
+        action("player.set_character", "Set character", "Players", LogicFn::SetCharacter,
+               {{"player", "Player", T::Player}, {"character", "Character", T::Text}}, {},
+               "From now on the player moves and looks like this character (a rune of the kind Character): e.g. jump "
+               "and run in a section of the map. Switching to jump and run puts the figure into its play plane."),
+        action("player.set_camera", "Set camera", "Players", LogicFn::SetCamera,
+               {{"player", "Player", T::Player}, {"camera", "Camera", T::Text}}, {},
+               "From now on the player sees the game through this camera (a rune of the kind Camera): first person, "
+               "third person or from the side."),
 
         // ----------------------------------------------------------------------------------------------- Enemies
         action("enemy.start_wave", "Start wave", "Enemies", LogicFn::StartWave,
@@ -306,6 +386,21 @@ std::vector<NodeDef> buildCatalog() {
               {result}, "A different number between From and To every time."),
         math("math.select", "Select", "Math", LogicOp::Select,
              {{"condition", "Condition", T::Bool}, {"if_true", "If true", T::Number, 1}, {"otherwise", "Otherwise", T::Number}}, {result}, ""),
+        math("math.sin", "Sine", "Math", LogicOp::Sin, {{"degrees", "Degrees", T::Number}}, {result}, "Angle in degrees."),
+        math("math.cos", "Cosine", "Math", LogicOp::Cos, {{"degrees", "Degrees", T::Number}}, {result}, "Angle in degrees."),
+        math("math.abs", "Amount", "Math", LogicOp::Abs, {{"number", "Number", T::Number}}, {result}, "Without the sign."),
+        math("math.mod", "Remainder of A / B", "Math", LogicOp::Mod, {a, {"b", "B", T::Number, 1}}, {result},
+             "E.g. a time that starts over every B seconds."),
+        math("math.lerp", "Blend", "Math", LogicOp::Lerp, {a, {"b", "B", T::Number, 1}, {"share", "Share", T::Number, 0.5}}, {result},
+             "Between A (share 0) and B (share 1)."),
+        math("math.noise", "Noise", "Math", LogicOp::Noise, {{"x", "x", T::Number}, {"seed", "Seed", T::Number}}, {result},
+             "Smooth random curve between -1 and 1: feed it the time times a pace (e.g. for shaking). Another seed "
+             "gives another curve."),
+        math("math.approach", "Approach", "Math", LogicOp::Approach,
+             {{"current", "Current", T::Number}, {"target", "Target", T::Number}, {"rate", "Rate", T::Number, 5}, {"seconds", "Seconds", T::Number}},
+             {result},
+             "Moves Current a share of the way to Target: soft following or fading out. Rate = how fast (per second), "
+             "Seconds = the time since the last frame."),
 
         // -------------------------------------------------------------------------------------------- Comparison
         math("compare.greater", "A > B", "Comparison", LogicOp::Greater, {a, b}, {truth}, ""),
@@ -328,13 +423,90 @@ std::vector<NodeDef> buildCatalog() {
              {{"place", "Place", T::Place}}, "Fixed place on the map (m)."),
         math("place.x", "x of a place", "Places", LogicOp::PlaceX, {{"place", "Place", T::Place}}, {{"x", "x", T::Number}}, ""),
         math("place.z", "z of a place", "Places", LogicOp::PlaceZ, {{"place", "Place", T::Place}}, {{"z", "z", T::Number}}, ""),
+
+        // ------------------------------------------------------------------------------------------------ Vectors
+        math("vector.make", "Vector from x, y, z", "Vectors", LogicOp::MakeVector,
+             {{"x", "x", T::Number}, {"y", "y", T::Number}, {"z", "z", T::Number}}, {{"vector", "Vector", T::Vector}},
+             "A point or a direction in space (m; y = up)."),
+        math("vector.x", "x of a vector", "Vectors", LogicOp::VectorX, {{"vector", "Vector", T::Vector}}, {{"x", "x", T::Number}}, ""),
+        math("vector.y", "y of a vector", "Vectors", LogicOp::VectorY, {{"vector", "Vector", T::Vector}}, {{"y", "y", T::Number}}, ""),
+        math("vector.z", "z of a vector", "Vectors", LogicOp::VectorZ, {{"vector", "Vector", T::Vector}}, {{"z", "z", T::Number}}, ""),
+        math("vector.add", "Vector A + B", "Vectors", LogicOp::VectorAdd, {{"a", "A", T::Vector}, {"b", "B", T::Vector}},
+             {{"vector", "Vector", T::Vector}}, ""),
+        math("vector.sub", "Vector A - B", "Vectors", LogicOp::VectorSub, {{"a", "A", T::Vector}, {"b", "B", T::Vector}},
+             {{"vector", "Vector", T::Vector}}, "The way from B to A."),
+        math("vector.scale", "Vector x number", "Vectors", LogicOp::VectorScale,
+             {{"vector", "Vector", T::Vector}, {"factor", "Factor", T::Number, 1}}, {{"vector", "Vector", T::Vector}}, ""),
+        math("vector.length", "Length of a vector", "Vectors", LogicOp::VectorLength, {{"vector", "Vector", T::Vector}},
+             {{"meters", "Meters", T::Number}}, ""),
+        math("vector.lerp", "Blend vectors", "Vectors", LogicOp::VectorLerp,
+             {{"a", "A", T::Vector}, {"b", "B", T::Vector}, {"share", "Share", T::Number, 0.5}}, {{"vector", "Vector", T::Vector}},
+             "Between A (share 0) and B (share 1)."),
+        math("vector.offset", "Move along the axes", "Vectors", LogicOp::VectorOffset,
+             {{"point", "Point", T::Vector}, {"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number},
+              {"forward", "Forward", T::Number}, {"right", "Right", T::Number}, {"up", "Up", T::Number}},
+             {{"point", "Point", T::Vector}},
+             "Moves the point along the axes of a view direction (yaw and pitch in degrees): e.g. 5 m back and 2 m up "
+             "from the eyes of the figure. Yaw 0 and pitch 0 = the axes of the world (forward = north)."),
+        math("vector.direction", "Direction from angles", "Vectors", LogicOp::Direction,
+             {{"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number}}, {{"vector", "Vector", T::Vector}},
+             "Vector of length 1. Yaw: 0 = north, 90 = east; pitch: up positive."),
+        math("vector.angles", "Angles to a point", "Vectors", LogicOp::Angles, {{"from", "From", T::Vector}, {"to", "To", T::Vector}},
+             {{"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number}, {"meters", "Meters", T::Number}},
+             "The direction in which To lies seen from From - a camera at From with these angles looks at To."),
+
+        // ------------------------------------------------------------------------------------------------- Camera
+        event("camera.frame", "Every frame", LogicEvent::CameraFrame, {},
+              {{"seconds", "Seconds", T::Number}, {"time", "Time", T::Number}},
+              "Runs before every picture. Seconds = time since the last frame, Time = seconds since the start. Compute "
+              "the camera here and end with \"Set camera\"."),
+        event("camera.signal", "Signal arrives", LogicEvent::CameraSignal, {{"name", "Name", T::Text}},
+              {{"name", "Name", T::Text}, {"number", "Number", T::Number}},
+              "The rules of the match sent this player a signal (node \"Signal to the camera\"; name empty = any). "
+              "Remember it in a variable, e.g. the strength of a shake."),
+        value("camera.view", "Camera of the view", "Camera", LogicFn::CameraOfView, {},
+              {{"position", "Position", T::Vector}, {"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number}, {"fov", "View angle", T::Number}},
+              "The camera the view of this rune gives (first person, third person, from the side): change it a bit "
+              "instead of computing everything yourself."),
+        value("camera.figure_position", "Position of the figure", "Camera", LogicFn::FigurePosition, {},
+              {{"feet", "Feet", T::Vector}, {"eyes", "Eyes", T::Vector}}, "Where the own figure stands (m)."),
+        value("camera.figure_view", "View of the figure", "Camera", LogicFn::FigureView, {},
+              {{"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number}},
+              "Where the player looks (mouse), in degrees: yaw 0 = north, 90 = east; pitch up positive."),
+        value("camera.figure_motion", "Movement of the figure", "Camera", LogicFn::FigureMotion, {},
+              {{"velocity", "Velocity", T::Vector}, {"speed", "Speed", T::Number}, {"on_ground", "On the ground", T::Bool}},
+              "Velocity in m/s (speed: on the ground plane)."),
+        value("camera.figure_health", "Health of the figure", "Camera", LogicFn::FigureHealth, {},
+              {{"health", "Health", T::Number}, {"share", "Share", T::Number}}, "Share: 1 = full, 0 = defeated."),
+        action("camera.set", "Set camera", "Camera", LogicFn::SetCameraPose,
+               {{"position", "Position", T::Vector}, {"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number},
+                {"roll", "Roll", T::Number}, {"fov", "View angle", T::Number}}, {},
+               "The picture of this frame is seen from here. Angles in degrees; roll tilts the picture sideways; view "
+               "angle 0 = unchanged."),
     };
+}
+
+// Where each node works: the camera nodes only in a camera rune; flow, variables and math in both; everything else
+// asks or changes the match (server)
+void assignDomains(std::vector<NodeDef>& catalog) {
+    for (NodeDef& def : catalog) {
+        const std::string_view key = def.key, category = def.category;
+        if (key.starts_with("camera.")) def.domain = NodeDomain::Camera;
+        else if (key == "flow.for_each_player" || key == "flow.start_timer" || key == "flow.stop_timer") def.domain = NodeDomain::Match;
+        else if (key == "event.custom" || category == "Flow" || category == "Variables" || category == "Math" ||
+                 category == "Comparison" || category == "Vectors")
+            def.domain = NodeDomain::Both;
+    }
 }
 // lang-table-end
 } // namespace
 
 std::span<const NodeDef> nodeCatalog() {
-    static const std::vector<NodeDef> catalog = buildCatalog();
+    static const std::vector<NodeDef> catalog = [] {
+        std::vector<NodeDef> all = buildCatalog();
+        assignDomains(all);
+        return all;
+    }();
     return catalog;
 }
 

@@ -17,6 +17,7 @@
 #include "rules/Faction.h"
 #include "world/Forest.h"
 #include "world/LogPhysics.h"
+#include "game/CameraGraph.h"
 #include "game/DefenseView.h"
 #include "rules/Building.h"
 #include "rules/Resources.h"
@@ -435,9 +436,25 @@ private:
     bool                   worldIsTest_ = false;
     // Play style of the world's project (comes with the content from the server): side view = jump-and-run with its own
     // movement (rules/SideScroller.h), camera from the side, own figure in the picture, different HUD
-    PlayRules              playRules_;
-    bool                   sideView() const { return playRules_.sideView; }
-    Camera                 sideCamera(const Camera& firstPerson, float dt);
+    // Characters and cameras of the match (rules/PlayStyle.h, from the content of the server); the own state names
+    // which ones the player has (the logic switches them)
+    PlayStyles             playStyles_;
+    const CharacterStyle&  ownCharacter() const { return playStyles_.character(player_.state().character); }
+    const CameraStyle&     ownCamera() const { return playStyles_.camera(player_.state().camera); }
+    bool                   sideView() const { return ownCharacter().movement == Movement::Side; } // jump and run
+    // The own figure is in the picture: not in first person – unless the graph of the camera moved it away from the eyes
+    bool                   ownBodyShown() const {
+        return sideView() || ownCamera().view != CameraView::FirstPerson || cameraAway_;
+    }
+    bool                   cameraAway_ = false;
+    Camera                 sideCamera(const Camera& firstPerson, const CameraStyle& style, float dt);
+    Camera                 thirdPersonCamera(const Camera& firstPerson, const CameraStyle& style) const;
+    // Graphs of the camera runes (game/CameraGraph.h): the one of the own camera runs before every picture and may
+    // set the camera itself; signals of the rules arrive via SignalMsg (each number once)
+    CameraGraphs           cameraGraphs_;
+    uint16_t               lastSignal_ = 0;
+    bool                   anySignal_ = false;
+    void                   onSignals(const SignalMsg& msg);
     void                   drawSideHud(float s);
     // Figure choice of the side view: on entering (and with C) the five figures stand next to each other at the start,
     // A/D or arrows or 1-5 choose, Space (or W, arrow up) confirms. Meanwhile the own figure stands still
@@ -452,6 +469,7 @@ private:
     void                   drawCharacterChoice(float s, const Camera& camera);
     float                  sideLead_ = 0, sideCamY_ = 0; // lookahead (m, smooth) and height the camera follows
     bool                   sideCamValid_ = false;
+    bool                   wasSideView_ = false; // the own character played jump and run in the last frame
     std::vector<BoxCollider> sceneBlocks_;  // blocks of the scene (collision; are part of pieceBoxes_)
     std::vector<ShapeCollider> sceneShapes_; // shapes of the scene with collision (as on the server)
     std::vector<ScenePickup> scenePickups_; // pickups of the scene (number = bit in DefenseState::pickupsTaken)

@@ -537,7 +537,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
 
     // Jumping and gravity
     if (s.onGround && (cmd.buttons & kButtonJump) && s.stamina >= kJumpStamina) {
-        s.velY = kJumpSpeed * traits.jumpSpeed;
+        s.velY = kJumpSpeed * traits.jumpSpeed * std::sqrt(std::max(obstacles.jumpFactor, 0.0f)); // height ~ v²
         s.onGround = false;
         s.stamina = (uint16_t)(s.stamina - kJumpStamina);
     }

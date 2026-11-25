@@ -100,6 +100,7 @@ struct MoveObstacles {
     bool throughDoors = true;             // doors let through (players yes, enemies no)
     bool roamFree = false;                // may leave the player area (enemies in defense mode)
     float speedFactor = 1.0f;             // factor on the speed (enemies: leisurely in the first rounds)
+    float jumpFactor = 1.0f;              // factor on the jump height (free movement: character of the player)
     // Play style side view (rules/SideScroller.h): set = jump-and-run movement in the plane z = laneZ, the boxes are
     // then blocks you stand on; other figures do not push (you jump on enemies)
     const SideRules* side = nullptr;
@@ -128,6 +129,9 @@ struct PlayerState {
     uint8_t sideFlags = 0;     // SideFlag
     uint8_t powers = 0;        // SidePower – granted by the server (logic)
     uint8_t figure = 255;      // chosen figure (SideScroller.h kSideFigures; 255 = none, then like the race)
+    // How the player plays (rules/PlayStyle.h): number of the character and of the camera among the PlayStyles of the
+    // match (0 = the default). Only the server changes them (logic); the movement depends on the character
+    uint8_t character = 0, camera = 0;
 
     float horizontalSpeed() const;
 };

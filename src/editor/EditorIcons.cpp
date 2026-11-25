@@ -57,6 +57,12 @@ const char kScene[] = {
 const char kTemplate[] = {
 #include "icon-template.svg.inc"
 };
+const char kCharacter[] = {
+#include "icon-character.svg.inc"
+};
+const char kCamera[] = {
+#include "icon-camera.svg.inc"
+};
 
 struct Source {
     const char* name; // for the log
@@ -79,6 +85,8 @@ constexpr std::array<Source, (size_t)Icon::Count> kSources = {{
     {"rune", kRune},
     {"scene", kScene},
     {"template", kTemplate},
+    {"character", kCharacter},
+    {"camera", kCamera},
 }};
 
 // Place in the image atlas: the strip below the thumbnails (from kIconStripTop), one cell per icon – first all small,

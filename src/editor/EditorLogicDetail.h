@@ -35,6 +35,7 @@ inline uint32_t pinColor(const EditorTheme& theme, PinType type) {
     case PinType::Phase: return 0x7FC8BEFF;
     case PinType::Item: return 0xB0A0E0FF;
     case PinType::Place: return 0xE6D27AFF;
+    case PinType::Vector: return 0x5FD0D8FF;
     }
     return 0xFFFFFFFF;
 }
@@ -48,6 +49,8 @@ inline uint32_t categoryColor(std::string_view category) {
     if (category == "Enemies") return 0x7A4A22FF;
     if (category == "Nexus") return 0x2F7A78FF;
     if (category == "Places") return 0x6E6A2AFF;
+    if (category == "Vectors") return 0x2A6E78FF;
+    if (category == "Camera") return 0x6A4A8AFF;
     return 0x4A5A3AFF; // math, comparison
 }
 

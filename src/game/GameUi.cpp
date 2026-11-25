@@ -1227,16 +1227,16 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
     // Torch in the hand: its flame glows (others see it the same way via RemotePlayers)
     const bool torch = !ownDead() && givesLight(pose.equipment[kSlotTool]);
     Vec3 flame;
-    if (character_.blend() < 0.3f && !sideView()) {
+    if (character_.blend() < 0.3f && !ownBodyShown()) {
         // First person: only the axe in the hand, without shadow (you do not see the own figure either); lying nothing
         // (the hands lie next to the body)
         shadowIndices_ = dynamicObjects_.indices.size();
         if (!ownDead() && !lying) appendFirstPersonTool(dynamicObjects_, firstPerson, pose, torch ? &flame : nullptr);
-    } else if (const uint8_t figure = figureOf(player_.state().figure, player_.race()); sideView() && figure == kFigureSprout) {
+    } else if (const uint8_t figure = figureOf(player_.state().figure, player_.race()); figure == kFigureSprout) {
         appendSproutFigure(toonObjects_, pose.feet, pose.yaw, ownAnimation_); // sprout: runs and jumps along
     } else {
         PlayerPose shown = pose;
-        if (sideView()) shown.race = (Race)figure; // side view: look of the chosen figure
+        shown.race = (Race)figure; // the figure of the character (otherwise that of the race)
         appendPlayerModel(dynamicObjects_, shown, torch ? &flame : nullptr);
     }
     if (torch) torchFlames_.push_back({flame, torchSeed(ownId())});

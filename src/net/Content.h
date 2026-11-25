@@ -21,7 +21,7 @@ struct ContentPack {
         std::vector<uint8_t> bytes;
     };
     std::vector<File>    files;
-    std::string          rules;     // play style of the project (text as in project.txt, rules/SideScroller.h playRulesText)
+    std::string          rules;     // characters and cameras of the match (rules/PlayStyle.h playStylesText)
 };
 
 constexpr uint32_t kMaxContentBytes = 16u << 20; // largest map: ±1200 m = 3.7 MB of heights

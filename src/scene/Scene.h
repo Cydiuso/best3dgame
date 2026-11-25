@@ -160,6 +160,8 @@ public:
     // Rune of the scene (logic/Project.h Rune::path in the project that uses the scene as its map; empty = none): the
     // server runs it next to the game mode
     std::string   rune;
+    // Character and camera of a match on this map (runes of these kinds, rules/PlayStyle.h); empty = the project's
+    std::string   character, camera;
     std::vector<SceneEntity> entities;
 
     // New scene: custom map (halfSize m around the origin, flat at height base) or valley from seed

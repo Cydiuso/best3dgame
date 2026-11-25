@@ -294,7 +294,7 @@ void Editor::drawInspector() {
         // Rune of the scene: its logic runs next to the game mode when the scene is the map of a match
         {
             std::vector<std::string> runes{std::string()};
-            for (const Rune& rune : project_.runes) runes.push_back(rune.path);
+            for (const std::string& path : project_.runesOfKind(RuneKind::Logic)) runes.push_back(path);
             const auto at = std::ranges::find(runes, scene_->rune);
             const int index = at == runes.end() ? 0 : (int)(at - runes.begin());
             const std::string shown = scene_->rune.empty() ? tr("(none)") : at == runes.end() ? scene_->rune + " ?" : scene_->rune;
@@ -309,6 +309,11 @@ void Editor::drawInspector() {
                 y += 20 * S;
             }
         }
+        // Character and camera of a match on this map (empty: those of the project)
+        if (runeChoice(tr("Character"), scene_->character, RuneKind::Character, tr("of the project").c_str(), x, y, w))
+            changed_ = true;
+        if (runeChoice(tr("Camera"), scene_->camera, RuneKind::Camera, tr("of the project").c_str(), x, y, w))
+            changed_ = true;
         y += 2 * gap;
         heading(tr("Controls"));
         const char* help[] = {trKey("Right mouse button + WASD/Q/E: fly"), trKey("Mouse wheel: forward/back, with RMB speed"),

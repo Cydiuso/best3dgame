@@ -46,7 +46,10 @@ std::vector<Editor::NodeSuggestion> Editor::nodeSuggestions() const {
     std::vector<NodeSuggestion> list;
     const LogicGraph& graph = logicGraph();
     const PinType     type = logicPinType(suggestFrom_);
+    const Rune* shown = project_.findRune(runeOpen_);
+    const NodeDomain side = shown ? shown->side() : NodeDomain::Match;
     for (const NodeDef& def : nodeCatalog()) {
+        if (!nodeFits(def, side)) continue; // a camera rune has other nodes than the rules of a match
         const bool usesVariable = def.kind == NodeKind::GetVariable || def.kind == NodeKind::SetVariable ||
                                   def.kind == NodeKind::ChangeVariable;
         const size_t variants = usesVariable ? graph.variables.size() : 1;

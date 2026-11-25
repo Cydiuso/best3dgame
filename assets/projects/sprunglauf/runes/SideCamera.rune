@@ -1,0 +1,8 @@
+# best3dgame rune (camera; edit it in the editor: asset browser, tab Runes)
+# From the side onto the play plane: follows the figure with a lead in the running direction
+rune 1 camera
+view side
+distance 26
+height 1
+lead 3
+fov 30

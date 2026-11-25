@@ -1,0 +1,329 @@
+// Character and camera runes in the editor – see Editor.h and rules/PlayStyle.h.
+//
+// A rune of the kind Character says how a player moves and looks (free in 3D or jump and run, figure, speed and the
+// rules of the jump): its tab shows the values as a form (no canvas), next to it where the rune is used – as the
+// default of the project, as the one of the open scene (for when it is the map), and that the logic switches to it
+// with "Set character". A rune of the kind Camera has the canvas like a rule rune, with the nodes of the camera
+// (NodeDomain::Camera: "Every frame", "Camera of the view", the figure, "Set camera"); its view and values (first
+// person, third person, from the side) are in the inspector while no node is selected (drawCameraInspector). The
+// project page and the inspector of the scene choose them (runeChoice).
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+#include "core/Log.h"
+#include "core/Text.h"
+#include "editor/Editor.h"
+#include "editor/EditorLayout.h"
+
+namespace {
+// Figures to choose from, in this order
+constexpr uint8_t kFigureChoices[] = {kNoFigure, kFigureChoice, 0, 1, 2, 3, 4};
+} // namespace
+
+Icon Editor::runeIcon(RuneKind kind) {
+    switch (kind) {
+    case RuneKind::Character: return Icon::Character;
+    case RuneKind::Camera: return Icon::Camera;
+    case RuneKind::Logic: break;
+    }
+    return Icon::Rune;
+}
+
+bool Editor::runeChoice(std::string_view label, std::string& value, RuneKind kind, const char* empty, float x, float& y,
+                        float w) {
+    const std::string before = value;
+    pickName(label, value, project_.runesOfKind(kind), empty, x, y, w);
+    return value != before;
+}
+
+// The project and the scene name runes by their path; a renamed or deleted rune takes these references along
+void Editor::renameRuneReferences(const std::string& before, const std::string& after) {
+    auto follow = [&](std::string& path, bool scene) {
+        if (path != before) return;
+        path = after;
+        (scene ? changed_ : projectDirty_) = true;
+    };
+    follow(project_.characterRune, false);
+    follow(project_.cameraRune, false);
+    if (scene_) {
+        follow(scene_->rune, true);
+        follow(scene_->character, true);
+        follow(scene_->camera, true);
+    }
+    // Nodes "Set character" / "Set camera" name them in their pin
+    for (Rune& rune : project_.runes)
+        for (LogicNode& node : rune.graph.nodes) {
+            const std::vector<PinDef> pins = rune.graph.inputs(node);
+            for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i)
+                if ((std::string_view(pins[i].key) == "character" || std::string_view(pins[i].key) == "camera") &&
+                    node.values[i].text == before)
+                    node.values[i].text = after;
+        }
+}
+
+void Editor::drawStyleWorkspace() {
+    Rune* rune = project_.findRune(runeOpen_);
+    if (!rune) return;
+    const float S = s(), W = (float)window_.clientWidth(), top = contentTop(), bottom = contentBottom();
+    panelGround(0, top, W, bottom - top);
+    const float pageTop = top + std::round(kHeaderH * S);
+    const Input& in = window_.input();
+    if (in.mouseY() >= pageTop && in.mouseY() < bottom && in.wheel() != 0) styleScroll_ -= in.wheel() * 48 * S;
+    styleScroll_ = std::clamp(styleScroll_, 0.0f, std::max(0.0f, styleHeight_ - (bottom - pageTop)));
+
+    const float margin = 16 * S, gap = 28 * S;
+    const float colW = std::floor(std::min(440 * S, (W - 2 * margin - gap) / 2));
+    const float x0 = std::round((W - 2 * colW - gap) * 0.5f), x1 = x0 + colW + gap;
+    const float y0 = pageTop + 12 * S - styleScroll_;
+    const float rowH = kRowH * S, rowGap = 6 * S, labelW = 60 * S;
+    float y = y0;
+    auto heading = [&](float hx, float& hy, std::string_view text) {
+        overlay_.text(hx, hy, text, th().accent, S, true, FontStyle::Bold);
+        hy += 22 * S;
+    };
+    auto note = [&](float nx, float& ny, std::string_view text) {
+        ny += wrappedText(overlay_, nx, ny, colW, text, th().textDim, S * 0.9f) + rowGap;
+    };
+    // Number fields of a table (StyleField or SideField); the explanation of the row under the mouse in the status bar
+    auto fields = [&](auto table, auto& style) {
+        for (const auto& field : table) {
+            float value = style.*field.member;
+            const std::string label = field.unit[0] ? std::format("{} ({})", tr(field.name), field.unit) : tr(field.name);
+            if (numberField(label, value, x0, y, colW, rowH, 170)) {
+                style.*field.member = std::clamp(value, field.min, field.max);
+                projectChanged();
+            }
+            if (in.mouseX() >= x0 && in.mouseX() < x0 + colW && in.mouseY() >= y && in.mouseY() < y + rowH) hint_ = tr(field.help);
+            y += rowH + 4 * S;
+        }
+    };
+
+    // Left: name and the values
+    heading(x0, y, tr(runeKindName(rune->kind)));
+    const std::string path = rune->path;
+    std::string name = rune->name();
+    ui_.textField(tr("Name"), name, 40, x0, y, colW, rowH, labelW);
+    if (name != rune->name()) renameRune(path, name); // only valid and free names take
+    y += rowH + rowGap;
+    rune = project_.findRune(runeOpen_); // (renaming changed the path)
+    if (!rune) return;
+    overlay_.text(x0, y, fitText(trf("Folder: {}", rune->folder().empty() ? tr("(top level)") : rune->folder()), colW, S),
+                  th().textDim, S);
+    y += 30 * S;
+    if (rune->kind == RuneKind::Character) {
+        CharacterStyle& c = rune->character;
+        heading(x0, y, tr("Movement"));
+        const int side = c.movement == Movement::Side ? 1 : 0;
+        if (const int step = ui_.choice(tr("Movement"), side ? tr("Jump and run") : tr("Free (3D)"), x0, y, colW, rowH, side, 2)) {
+            c.movement = std::clamp(side + step, 0, 1) ? Movement::Side : Movement::Free;
+            projectChanged();
+        }
+        y += rowH + rowGap;
+        note(x0, y, c.movement == Movement::Side
+                        ? tr("Running and jumping in one plane (z = play plane), keys left/right and jump, as in 2D games. "
+                             "The camera of the player should then look from the side.")
+                        : tr("Walking, sprinting, jumping and swimming freely in 3D; the mouse turns the view."));
+        heading(x0, y, tr("Figure"));
+        const auto at = std::ranges::find(kFigureChoices, c.figure);
+        const int index = at == std::end(kFigureChoices) ? 0 : (int)(at - std::begin(kFigureChoices));
+        if (const int step = ui_.choice(tr("Model"), tr(figureName(c.figure)), x0, y, colW, rowH, index, (int)std::size(kFigureChoices))) {
+            c.figure = kFigureChoices[std::clamp(index + step, 0, (int)std::size(kFigureChoices) - 1)];
+            projectChanged();
+        }
+        y += rowH + rowGap;
+        note(x0, y, c.figure == kFigureChoice ? tr("At the start every player chooses one of the five figures (C changes it).")
+                    : c.figure == kNoFigure   ? tr("Every player looks like their race.")
+                                              : tr("Every player with this character looks like this figure; in jump and run "
+                                                   "it also plays like it (speed, jump height, falling)."));
+        heading(x0, y, c.movement == Movement::Side ? tr("Rules of the jump and run") : tr("Values"));
+        if (c.movement == Movement::Side) {
+            fields(sideFields(), c.side);
+            note(x0, y, tr("Jump height and jump duration give gravity and take-off speed. Blocks are 2 m in size: "
+                           "3.1 m jump height clears one step, not two."));
+        } else {
+            fields(characterFields(), c);
+        }
+    }
+    float lowest = y;
+
+    // Right: where it is used
+    y = y0;
+    const bool character = true; // (a camera has the canvas: drawCameraInspector)
+    heading(x1, y, tr("Used by"));
+    std::string& projectRef = character ? project_.characterRune : project_.cameraRune;
+    const bool ofProject = projectRef == rune->path;
+    if (ui_.checkbox(character ? tr("Character of the project") : tr("Camera of the project"), ofProject, x1, y, colW, rowH)) {
+        projectRef = ofProject ? std::string() : rune->path;
+        projectChanged();
+    }
+    y += rowH + rowGap;
+    if (scene_) {
+        std::string& sceneRef = character ? scene_->character : scene_->camera;
+        const bool ofScene = sceneRef == rune->path;
+        if (ui_.checkbox(trf("In the scene {}", scene_->name), ofScene, x1, y, colW, rowH)) {
+            sceneRef = ofScene ? std::string() : rune->path;
+            changed_ = true;
+        }
+        y += rowH + rowGap;
+    }
+    y += rowGap;
+    const float textW = colW;
+    y += wrappedText(overlay_, x1, y, textW,
+                     character ? tr("A match starts with the character of its map, otherwise with that of the project. "
+                                    "The logic gives a player another one with the node \"Set character\" - e.g. jump "
+                                    "and run in a section of the map (event \"Player enters a volume\").")
+                               : tr("A match starts with the camera of its map, otherwise with that of the project. The "
+                                    "logic gives a player another one with the node \"Set camera\"."),
+                     th().textDim, S * 0.9f) + 2 * rowGap;
+    if (ui_.button(tr("Project settings"), x1, y, colW, rowH)) openTab(Workspace::Project);
+    y += rowH;
+    lowest = std::max(lowest, y);
+    styleHeight_ = lowest + styleScroll_ + 12 * S - pageTop;
+    panelHeader(0, top, W, trf("{} {}", tr(runeKindName(rune->kind)), rune->path)); // above what scrolled under it
+    if (hint_.empty()) hint_ = tr("Changes apply in the next match  ·  mouse wheel: scroll  ·  F5: play the project");
+    figures_.clear();
+}
+
+// Inspector of a camera rune while no node is selected: its name, the view with its values (the camera the graph gets
+// as "Camera of the view" – and the picture as long as the graph sets none), where it is used
+void Editor::drawCameraInspector(float x, float& y, float w) {
+    Rune* rune = project_.findRune(runeOpen_);
+    if (!rune) return;
+    const float S = s(), rowH = kRowH * S, gap = 6 * S, labelW = 96 * S;
+    const Input& in = window_.input();
+    auto heading = [&](std::string_view text) {
+        overlay_.text(x, y, text, th().accent, S, true, FontStyle::Bold);
+        y += 22 * S;
+    };
+    heading(tr("Camera"));
+    const std::string path = rune->path;
+    std::string name = rune->name();
+    ui_.textField(tr("Name"), name, 40, x, y, w, rowH, labelW);
+    if (name != rune->name()) renameRune(path, name); // only valid and free names take
+    y += rowH + gap;
+    rune = project_.findRune(runeOpen_); // (renaming changed the path)
+    if (!rune) return;
+    CameraStyle& c = rune->camera;
+    heading(tr("View"));
+    const int view = (int)c.view;
+    if (const int step = ui_.choice(tr("View"), tr(cameraViewName(c.view)), x, y, w, rowH, view, 3)) {
+        c.resetFor((CameraView)std::clamp(view + step, 0, 2)); // the values that fit the new view
+        projectChanged();
+    }
+    y += rowH + gap;
+    for (const auto& field : cameraFields(c.view)) {
+        float value = c.*field.member;
+        const std::string label = field.unit[0] ? std::format("{} ({})", tr(field.name), field.unit) : tr(field.name);
+        if (numberField(label, value, x, y, w, rowH, 130)) {
+            c.*field.member = std::clamp(value, field.min, field.max);
+            projectChanged();
+        }
+        if (in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH) hint_ = tr(field.help);
+        y += rowH + 4 * S;
+    }
+    y += wrappedText(overlay_, x, y, w,
+                     rune->graph.nodes.empty()
+                         ? tr("Without nodes the picture is this view. For a camera of your own start with \"Every "
+                              "frame\", take \"Camera of the view\" or the figure, and end with \"Set camera\": "
+                              "position, angles and view angle are free (shake, zoom, rails, a view from above).")
+                         : tr("The graph runs before every picture and sets the camera; \"Camera of the view\" gives it "
+                              "this view to build on."),
+                     th().textDim, S * 0.9f) + 2 * gap;
+    heading(tr("Used by"));
+    const bool ofProject = project_.cameraRune == rune->path;
+    if (ui_.checkbox(tr("Camera of the project"), ofProject, x, y, w, rowH)) {
+        project_.cameraRune = ofProject ? std::string() : rune->path;
+        projectChanged();
+    }
+    y += rowH + gap;
+    if (scene_) {
+        const bool ofScene = scene_->camera == rune->path;
+        if (ui_.checkbox(fitText(trf("In the scene {}", scene_->name), w - 40 * S, S), ofScene, x, y, w, rowH)) {
+            scene_->camera = ofScene ? std::string() : rune->path;
+            changed_ = true;
+        }
+        y += rowH + gap;
+    }
+    y += wrappedText(overlay_, x, y, w,
+                     tr("A match starts with the camera of its map, otherwise with that of the project. The logic gives a "
+                        "player another one with the node \"Set camera\"."),
+                     th().textDim, S * 0.9f) + gap;
+    if (ui_.button(tr("Project settings"), x, y, w, rowH)) openTab(Workspace::Project);
+    y += rowH;
+}
+
+// Script steps (--script): character-rune PATH / camera-rune PATH (create if new, open its tab), style PATH LINE ...
+// (one line as in the rune file, e.g. "style Character movement side", "style Cam view third", "style Cam distance 6"),
+// project-character PATH|-, project-camera PATH|-, scene-character PATH|-, scene-camera PATH|-; for older scripts
+// play side|standard (the project's character plays jump and run or freely) and rule KEY VALUE (a rule of it)
+bool Editor::runStyleScript(const std::vector<std::string>& w) {
+    auto split = [](const std::string& path, std::string& folder, std::string& name) {
+        const size_t slash = path.rfind('/');
+        folder = slash == std::string::npos ? std::string() : path.substr(0, slash);
+        name = slash == std::string::npos ? path : path.substr(slash + 1);
+    };
+    auto ensure = [&](const std::string& path, RuneKind kind) -> Rune* {
+        std::string folder, name;
+        split(path, folder, name);
+        if (!project_.findRune(path)) createRune(folder, name, kind);
+        Rune* rune = project_.findRune(path);
+        return rune && rune->kind == kind ? rune : nullptr;
+    };
+    auto reference = [&](const std::string& word) { return word == "-" ? std::string() : word; };
+    if ((w[0] == "character-rune" || w[0] == "camera-rune") && w.size() > 1) {
+        if (ensure(w[1], w[0] == "character-rune" ? RuneKind::Character : RuneKind::Camera)) openRune(w[1]);
+        else logInfo("Editor script: {} exists with another kind", w[1]);
+    } else if (w[0] == "style" && w.size() > 3) {
+        Rune* rune = project_.findRune(w[1]);
+        const std::vector<std::string> line(w.begin() + 2, w.end());
+        bool ok = false;
+        if (rune && rune->kind == RuneKind::Character) ok = parseCharacterLine(line, rune->character);
+        if (rune && rune->kind == RuneKind::Camera) {
+            if (line[0] == "view") { // a new view brings its values (as in the editor)
+                CameraStyle view;
+                parseCameraLine(line, view);
+                rune->camera.resetFor(view.view);
+                ok = true;
+            } else {
+                ok = parseCameraLine(line, rune->camera);
+            }
+        }
+        if (!ok) logInfo("Editor script: style {} - no character or camera rune, or an unknown value", w[1]);
+        projectChanged();
+    } else if (w[0] == "project-character" && w.size() > 1) {
+        project_.characterRune = reference(w[1]);
+        projectChanged();
+    } else if (w[0] == "project-camera" && w.size() > 1) {
+        project_.cameraRune = reference(w[1]);
+        projectChanged();
+    } else if ((w[0] == "scene-character" || w[0] == "scene-camera") && w.size() > 1 && scene_) {
+        (w[0] == "scene-character" ? scene_->character : scene_->camera) = reference(w[1]);
+        changed_ = true;
+    } else if (w[0] == "play" && w.size() > 1) {
+        // The project's character (created as "Character" if it has none) plays jump and run or freely; jump and run
+        // brings the camera "SideCamera" along
+        const bool side = w[1] == "side";
+        if (project_.characterRune.empty() || !project_.findRune(project_.characterRune)) {
+            if (!side) return true; // free without a rune is the standard anyway
+            project_.characterRune = "Character";
+        }
+        if (Rune* character = ensure(project_.characterRune, RuneKind::Character)) {
+            character->character.movement = side ? Movement::Side : Movement::Free;
+            if (side && character->character.figure == kNoFigure) character->character.figure = kFigureChoice;
+        }
+        if (side && project_.cameraRune.empty()) {
+            project_.cameraRune = "SideCamera";
+            if (Rune* camera = ensure(project_.cameraRune, RuneKind::Camera)) camera->camera.resetFor(CameraView::Side);
+        }
+        projectChanged();
+    } else if (w[0] == "rule" && w.size() > 2) {
+        if (Rune* character = project_.findRune(project_.characterRune); character && character->kind == RuneKind::Character)
+            parseCharacterLine(w, character->character);
+        else logInfo("Editor script: rule - the project has no character (play side first)");
+        projectChanged();
+    } else {
+        return false;
+    }
+    return true;
+}

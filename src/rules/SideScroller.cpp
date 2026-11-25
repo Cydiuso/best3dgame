@@ -26,6 +26,8 @@ std::span<const SideField> sideFields() {
         {"coyote_time", trKey("Coyote time"), &SideRules::coyoteSeconds, 0.0f, 0.4f, "s", trKey("For this long after an edge the jump still works.")},
         {"jump_buffer", trKey("Jump buffer"), &SideRules::bufferSeconds, 0.0f, 0.4f, "s",
          trKey("Pressed shortly before landing: the jump follows on touchdown.")},
+        {"lane_z", trKey("Play plane"), &SideRules::laneZ, -1200.0f, 1200.0f, "m",
+         trKey("z of the plane the jump and run is played in: switching to this character puts the figure there.")},
         {"abyss", trKey("Abyss"), &SideRules::abyss, -100.0f, 100.0f, "m", trKey("Whoever falls deeper has fallen off (event of the logic).")},
     };
     return fields;
@@ -44,13 +46,6 @@ const SideCharacter& sideCharacter(uint8_t figure) {
 
 uint8_t figureOf(uint8_t figure, Race race) { return figure < kSideFigures ? figure : (uint8_t)raceFromIndex((int)race); }
 
-std::string playRulesText(const PlayRules& rules) {
-    std::string out = std::format("play {}\n", rules.sideView ? "side" : "standard");
-    if (!rules.sideView) return out;
-    for (const SideField& f : sideFields()) out += std::format("rule {} {}\n", f.key, rules.side.*f.member);
-    return out;
-}
-
 bool parsePlayRulesLine(const std::vector<std::string>& w, PlayRules& rules) {
     if (w.size() >= 2 && w[0] == "play") {
         rules.sideView = w[1] == "side";
@@ -66,18 +61,6 @@ bool parsePlayRulesLine(const std::vector<std::string>& w, PlayRules& rules) {
         return true; // unknown rule of a newer version: skip
     }
     return false;
-}
-
-PlayRules parsePlayRules(std::string_view text) {
-    PlayRules rules;
-    std::istringstream in{std::string(text)};
-    for (std::string line; std::getline(in, line);) {
-        std::istringstream ls(line);
-        std::vector<std::string> words;
-        for (std::string word; ls >> word;) words.push_back(word);
-        parsePlayRulesLine(words, rules);
-    }
-    return rules;
 }
 
 float standHeight(std::span<const BoxCollider> boxes, const Terrain& terrain, float x, float z, float maxY) {

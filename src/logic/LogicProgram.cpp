@@ -21,13 +21,13 @@ const LogicProgram::Variable* LogicProgram::variable(std::string_view name) cons
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
 constexpr uint32_t kNoLabel = 0xFFFFFFFFu;
-constexpr int      kMaxNativeInputs = 16, kMaxNativeOutputs = 4;
+constexpr int      kMaxNativeInputs = 16, kMaxNativeOutputs = 8;
 
 class Compiler {
 public:
     Compiler(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors,
-             std::vector<std::string> texts)
-        : g_(graph), ctx_(context), errors_(errors) {
+             std::vector<std::string> texts, NodeDomain side)
+        : g_(graph), ctx_(context), errors_(errors), side_(side) {
         p_.texts = std::move(texts); // texts of programs compiled before: the same numbers in all of them
     }
 
@@ -99,6 +99,10 @@ private:
                 errors_.push_back({node.id, packText("Unknown node kind \"{}\"", node.type)});
                 continue;
             }
+            if (!nodeFits(*info.def, side_))
+                errors_.push_back({node.id, side_ == NodeDomain::Camera
+                                                ? trKey("This node only works in the rules of a match, not in a camera")
+                                                : trKey("This node only works in the graph of a camera rune")});
             info.in = g_.inputs(node);
             info.out = g_.outputs(node);
             info.inFrom.assign(info.in.size(), -1);
@@ -203,7 +207,7 @@ private:
         for (int from : info.inFrom)
             if (from >= 0 && foldState(from) != Fold::Constant) constantInputs = false;
         if (constantInputs) {
-            double in[kMaxNativeInputs] = {}, out[2] = {};
+            double in[kMaxNativeInputs] = {}, out[kLogicOpOutputs] = {};
             const std::vector<uint32_t> ops = operands(info);
             for (size_t i = 0; i < ops.size() && i < (size_t)kMaxNativeInputs; ++i) in[i] = p_.registers[ops[i]];
             evalLogicOp((LogicOp)info.def->code, in, out);
@@ -387,6 +391,7 @@ private:
     const LogicGraph&       g_;
     const LogicContext&     ctx_;
     std::vector<LogicError>& errors_;
+    NodeDomain              side_;
     LogicProgram            p_;
     std::vector<Info>       infos_;
     std::map<uint32_t, int> byId_;
@@ -397,9 +402,9 @@ private:
 } // namespace
 
 LogicProgram compileLogic(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors,
-                          std::vector<std::string> texts) {
+                          std::vector<std::string> texts, NodeDomain side) {
     errors.clear();
-    return Compiler(graph, context, errors, std::move(texts)).run();
+    return Compiler(graph, context, errors, std::move(texts), side).run();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -476,11 +481,11 @@ bool LogicVm::execute(uint32_t pc, LogicHost& host) {
             break;
         }
         default: { // computation step
-            double in[4] = {}, out[2] = {};
-            for (uint32_t i = 0; i < count && i < 4; ++i) in[i] = r[a[i]];
+            double in[kLogicOpInputs] = {}, out[kLogicOpOutputs] = {};
+            for (uint32_t i = 0; i < count && i < (uint32_t)kLogicOpInputs; ++i) in[i] = r[a[i]];
             evalLogicOp(op, in, out);
             r[dst] = out[0];
-            if (op == LogicOp::Offset || op == LogicOp::MakePlace) r[dst + 1] = out[1];
+            for (int i = 1, n = logicOpOutputs(op); i < n; ++i) r[dst + i] = out[i]; // place, vector
             if (dst < endVariable_) variablesChanged_ = true;
             break;
         }

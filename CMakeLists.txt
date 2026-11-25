@@ -188,6 +188,8 @@ set(COMMON_SOURCES
   src/rules/Defense.cpp
   src/rules/SideScroller.cpp
   src/rules/SideScroller.h
+  src/rules/PlayStyle.cpp
+  src/rules/PlayStyle.h
   src/rules/Resources.cpp
   src/rules/Crafting.cpp
   src/rules/Building.cpp
@@ -241,9 +243,12 @@ set(EMBED_FILES
   "projects/verteidigung/project.txt|project.txt"
   "projects/verteidigung/templates.txt|templates.txt"
   "projects/verteidigung/runes/GameMode.rune|gamemode.rune"
+  "projects/verteidigung/runes/ShakeCamera.rune|shakecamera.rune"
   "projects/sprunglauf/project.txt|sprunglauf-project.txt"
   "projects/sprunglauf/templates.txt|sprunglauf-templates.txt"
   "projects/sprunglauf/runes/GameMode.rune|sprunglauf-gamemode.rune"
+  "projects/sprunglauf/runes/Character.rune|sprunglauf-character.rune"
+  "projects/sprunglauf/runes/SideCamera.rune|sprunglauf-sidecamera.rune"
   "scenes/sprunglauf/scene.txt|sprunglauf-scene.txt"
   "lang/de.txt|lang-de.txt")
 foreach(entry ${EMBED_FILES})
@@ -262,7 +267,7 @@ endforeach()
 
 # Icons of the editor (assets/icons/NAME.svg, src/editor/EditorIcons.cpp) the same way
 set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
-    options quit rune scene template)
+    options quit rune scene template character camera)
 set(EDITOR_ICON_INCS)
 foreach(name ${EDITOR_ICONS})
   set(src ${CMAKE_SOURCE_DIR}/assets/icons/${name}.svg)
@@ -460,6 +465,8 @@ set(SOURCES
   src/models/ImportedModels.cpp
   src/models/ImportedModels.h
   src/models/PlayerModel.h
+  src/game/CameraGraph.cpp
+  src/game/CameraGraph.h
   src/game/RemotePlayers.cpp
   src/game/DefenseView.cpp
   src/game/RemotePlayers.h
@@ -524,7 +531,7 @@ add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp
                src/editor/EditorChrome.cpp src/editor/EditorLayout.h src/editor/EditorTheme.cpp src/editor/EditorTheme.h
                src/editor/EditorMenu.cpp src/editor/EditorProjects.cpp src/editor/EditorScenePanels.cpp src/editor/EditorThumbnails.cpp
                src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp
-               src/editor/EditorLogicSuggest.cpp src/editor/EditorRunes.cpp src/editor/EditorTabs.cpp
+               src/editor/EditorLogicSuggest.cpp src/editor/EditorRunes.cpp src/editor/EditorTabs.cpp src/editor/EditorStyleRunes.cpp
                src/editor/EditorProjectPage.cpp src/editor/EditorLogicDetail.h src/editor/EditorSelection.cpp src/editor/EditorIcons.cpp src/editor/EditorIcons.h src/editor/SvgIcon.cpp src/editor/SvgIcon.h
                ${EDITOR_ICON_INCS})
 target_include_directories(best3dgame_editor PRIVATE ${EMBED_OUT})

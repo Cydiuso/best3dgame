@@ -246,7 +246,7 @@ dragged with the mouse. The **options** set the colors (four themes), the langua
 the font, and how elaborately the scene is drawn in the editor (shadows, antialiasing, resolution ... – lower levels
 keep a large scene fluid while building; the game has its own options). The tabs:
 
-- **Projekt** (project) – the project as a whole: name, **map**, **play style**, the **game mode** with its **phases**,
+- **Projekt** (project) – the project as a whole: name, **map**, **character and camera**, the **game mode** with its **phases**,
   the **runes** every match runs (in this order) and the **templates**.
 - **Runen** (runes) – all rules live in runes: graphs of **nodes** that you connect (like Blueprints in Unreal). A
   project can have any number of them, in folders (asset browser of the scene, tab *Runen*: "+ Ordner", "+ Rune",
@@ -275,12 +275,23 @@ keep a large scene fluid while building; the game has its own options). The tabs
   goes back and recovers. Guards do not count towards the wave, stay standing over the rounds and after a defeat are
   only back in the next match (or earlier via the node "Wachen neu aufstellen"). At most 30 per map.
 
-**Jump and run:** instead of the free 3D view a project can choose the **play style side view** (page *Projekt*,
-"Spielart") – running and jumping in a plane, the camera looks from the side, as in old 2D
+**Characters and cameras:** how a player moves and what they see are runes too. A **character** (*Charakter*) says
+how the figure moves – freely in 3D or as jump and run – which **figure** (model) it is, and how fast it walks and how
+high it jumps; a **camera** (*Kamera*) shows the game in first person, from behind (third person) or from the side –
+and beyond that it is free: a camera rune has its own graph that runs before every picture ("Jedes Bild") and sets
+position, angles (also roll) and view angle with "Kamera setzen", from the figure, the time, its own variables and
+signals of the rules ("Signal an die Kamera"). That is how a project builds its own camera shake, a zoom, a view from
+above or a camera on rails; the example *Verteidigung* shakes when the nexus is hit (rune *ShakeCamera*). The
+project names the default ones (page *Projekt*), a scene can bring its own, and the logic switches them per player
+during the match ("Charakter setzen", "Kamera setzen") – e.g. first person in the valley, and in a section of the map
+(event "Spieler betritt ein Volumen") jump and run from the side.
+
+**Jump and run:** instead of the free 3D view a character can play **jump and run** (character with movement
+"Sprunglauf", camera "Von der Seite") – running and jumping in a plane, the camera looks from the side, as in old 2D
 games. You steer with A/D or the arrow keys, jump with Space or W: a short tap = a small hop, holding = full height.
 The movement is built forgiving, as known from good platformers: shortly after an edge the jump still works ("coyote
 time"), pressed shortly before landing it counts too, and whoever only grazes a corner slides past. Run speed, jump
-height, jump duration and the other values are set under "Regeln der Bewegung". You build the level in the *Szene* from
+height, jump duration and the other values are set in the character ("Regeln des Sprunglaufs"). You build the level in the *Szene* from
 **blocks** (tab "Sprunglauf": grass block, stone block – 2 m large, they snap in and stack), plus spawn point, enemies
 from the templates (they patrol; jumping on them from above defeats them, otherwise they hurt), the **jump spring** to
 pick up and the nexus as the goal. What happens when falling off, picking up or at the goal is decided by the logic

@@ -71,6 +71,13 @@ void Server::loadProject() {
     }
     serverLog("Game mode \"{}\": {} phases, {} runes, {} templates", project_.mode.name, project_.mode.phases.size(),
               programs.size(), project_.templates.size());
+    // Characters and cameras: the map's or the project's as the default, then all of them (the logic switches)
+    styles_ = project_.playStyles(scene_ ? scene_->character : std::string(), scene_ ? scene_->camera : std::string());
+    for (Client& c : clients_) c.character = c.camera = 0;
+    serverLog("Character \"{}\" ({}), camera \"{}\" ({}); {} characters, {} cameras to switch to",
+              styles_.character(0).name.empty() ? "standard" : styles_.character(0).name,
+              movementKey(styles_.character(0).movement), styles_.camera(0).name.empty() ? "standard" : styles_.camera(0).name,
+              cameraViewKey(styles_.camera(0).view), styles_.characters.size() - 1, styles_.cameras.size() - 1);
     logics_.assign(programs.size(), LogicVm());
     for (size_t i = 0; i < programs.size(); ++i) logics_[i].load(std::move(programs[i]));
     monsterDefs_ = project_.monsterDefs();
@@ -88,6 +95,46 @@ Server::WaveValues Server::templateWave(int kind) const {
     w.nexusDamage = (int)std::lround(t.value("nexus_damage", 3));
     w.speed = (float)t.value("speed", 0.45);
     return w;
+}
+
+void Server::applyStyle(Client& c) {
+    c.state.character = c.character;
+    c.state.camera = c.camera;
+    const uint8_t figure = styles_.character(c.character).figure;
+    if (figure < kSideFigures) c.state.figure = figure; // the character prescribes the figure
+    else if (figure == kNoFigure) c.state.figure = kNoFigure; // the look of the race
+}
+
+bool Server::setCharacter(Client& c, std::string_view name) {
+    const int index = styles_.characterIndex(name);
+    if (index < 0) return false;
+    if (c.character != (uint8_t)index) {
+        c.character = (uint8_t)index;
+        const CharacterStyle& style = styles_.character(c.character);
+        if (style.movement == Movement::Side) { // into the play plane, standing on what is below
+            c.state.feet.z = style.side.laneZ;
+            c.state.yaw = c.state.yaw >= 0 ? kPi * 0.5f : -kPi * 0.5f;
+            c.state.pitch = 0;
+        }
+        c.state.velForward = c.state.velRight = 0;
+        ++c.life.lives; // a jump for the others (do not interpolate)
+        serverLog("{} now plays the character {}", c.name, name);
+    }
+    applyStyle(c);
+    return true;
+}
+
+bool Server::setCamera(Client& c, std::string_view name) {
+    const int index = styles_.cameraIndex(name);
+    if (index < 0) return false;
+    c.camera = (uint8_t)index;
+    applyStyle(c);
+    return true;
+}
+
+void Server::sendSignal(Client& c, std::string_view name, float number) {
+    if (c.npc || c.signals.size() >= 32) return; // (a rule that sends without end: the newest are dropped)
+    c.signals.push_back({{.id = c.nextSignal++, .name = std::string(name.substr(0, kMaxSignalNameBytes)), .number = number}, 5});
 }
 
 void Server::fireLogic(LogicEvent event, std::initializer_list<double> args) {
@@ -327,7 +374,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
             Client& c = clients_[(size_t)in[0]];
             const uint8_t powers = c.state.powers, figure = c.state.figure; // only "Fähigkeiten nehmen" takes powers
             const int full = maxHealth(c.inventory.equipment());
-            c.state = nexusSpawn();
+            c.state = nexusSpawn(&c);
             c.state.powers = powers;
             c.state.figure = figure;
             if (c.life.alive()) ++c.life.lives; // jump (do not interpolate)
@@ -335,6 +382,17 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
             c.life.health = full;
             c.fell = c.atGoal = false;
         }
+        break;
+    case LogicFn::SendCameraSignal:
+        if (Client* c = player(in[0])) sendSignal(*c, text(in[1]), (float)in[2]);
+        break;
+    case LogicFn::SetCharacter:
+        if (Client* c = player(in[0]); c && !setCharacter(*c, text(in[1])))
+            serverLog("Logic: there is no character \"{}\" (rune of the kind Character)", text(in[1]));
+        break;
+    case LogicFn::SetCamera:
+        if (Client* c = player(in[0]); c && !setCamera(*c, text(in[1])))
+            serverLog("Logic: there is no camera \"{}\" (rune of the kind Camera)", text(in[1]));
         break;
     case LogicFn::GivePower:
         if (Client* c = player(in[0])) {

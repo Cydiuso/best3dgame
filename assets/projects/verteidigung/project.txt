@@ -8,3 +8,5 @@ phase "Angriff" attack
 phase "Gewonnen" won
 phase "Verloren" lost
 rune "GameMode"
+# The camera: first person that shakes when the nexus is hit (its graph; the rules send the signal "shake")
+camera "ShakeCamera"

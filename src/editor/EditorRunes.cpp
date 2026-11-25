@@ -43,7 +43,7 @@ void Editor::setRunsInProject(const std::string& path, bool runs) {
              : trf("Rune {} no longer runs in every match", path));
 }
 
-bool Editor::createRune(const std::string& folder, const std::string& name) {
+bool Editor::createRune(const std::string& folder, const std::string& name, RuneKind kind) {
     if (!isRuneName(name)) {
         say(tr("Not a valid name (no / \\ : * ? \" < > |)"));
         return false;
@@ -53,7 +53,9 @@ bool Editor::createRune(const std::string& folder, const std::string& name) {
         say(trf("\"{}\" exists already", path));
         return false;
     }
-    project_.runes.push_back({.path = path});
+    Rune rune{.path = path, .kind = kind};
+    if (kind == RuneKind::Camera) rune.camera.resetFor(CameraView::ThirdPerson);
+    project_.runes.push_back(std::move(rune));
     project_.sortRunes();
     projectChanged();
     say(trf("Rune {} created - double click opens it", path));
@@ -81,6 +83,7 @@ void Editor::deleteRune(const std::string& path) {
     std::erase(project_.projectRunes, path);
     closeTabsOf(Workspace::Logic, path);
     if (scene_ && scene_->rune == path) assignRune({});
+    renameRuneReferences(path, {}); // character, camera of project and scene; nodes
     if (runeChosen_ == path) runeChosen_.clear();
     projectChanged();
 }
@@ -97,14 +100,17 @@ void Editor::deleteRuneFolder(const std::string& folder) {
     projectDirty_ = true;
 }
 
-void Editor::newRuneEntry(bool folder) {
-    const std::string base = folder ? tr("New folder") : tr("New rune");
+void Editor::newRuneEntry(bool folder, RuneKind kind) {
+    const std::string base = folder                        ? tr("New folder")
+                             : kind == RuneKind::Character ? tr("New character")
+                             : kind == RuneKind::Camera    ? tr("New camera")
+                                                           : tr("New rune");
     std::string name = base;
     for (int n = 2; project_.findRune(runePath(runeFolder_, name)) ||
                     std::ranges::find(project_.runeFolders, runePath(runeFolder_, name)) != project_.runeFolders.end();
          ++n)
         name = std::format("{} {}", base, n);
-    if (folder ? !createRuneFolder(runeFolder_, name) : !createRune(runeFolder_, name)) return;
+    if (folder ? !createRuneFolder(runeFolder_, name) : !createRune(runeFolder_, name, kind)) return;
     select(0);
     runeChosen_ = runePath(runeFolder_, name) + (folder ? std::string(kFolderMark) : std::string());
 }
@@ -131,6 +137,7 @@ bool Editor::renameRuneFolder(const std::string& folder, const std::string& name
                 changed_ = true;
             }
             renameTabs(Workspace::Logic, r.path, *to);
+            renameRuneReferences(r.path, *to);
             r.path = *to;
         }
     for (std::string& path : project_.projectRunes)
@@ -149,6 +156,7 @@ bool Editor::renameRune(const std::string& path, const std::string& name) {
     if (renamed == path || project_.findRune(renamed)) return false;
     rune->path = renamed;
     renameTabs(Workspace::Logic, path, renamed);
+    renameRuneReferences(path, renamed);
     std::ranges::replace(project_.projectRunes, path, renamed);
     if (runeChosen_ == path) runeChosen_ = renamed;
     if (scene_ && scene_->rune == path) { // the open scene names it: take the new name along
@@ -213,16 +221,19 @@ void Editor::drawRuneBrowser(float x0, float y0, float w0, float y1) {
     // manager)
     if (button(tr("+ Folder"))) newRuneEntry(true);
     if (button(tr("+ Rune"), true)) newRuneEntry(false);
+    if (button(tr("+ Character"))) newRuneEntry(false, RuneKind::Character);
+    if (button(tr("+ Camera"))) newRuneEntry(false, RuneKind::Camera);
     // Cards: the folders of this folder, then its runes (alphabetical)
     struct Card {
         std::string path;
         bool        folder;
+        RuneKind    kind = RuneKind::Logic;
     };
     std::vector<Card> cards;
     for (const std::string& f : project_.runeFolders)
         if (inFolder(f, runeFolder_)) cards.push_back({f, true});
     for (const Rune& r : project_.runes)
-        if (inFolder(r.path, runeFolder_)) cards.push_back({r.path, false});
+        if (inFolder(r.path, runeFolder_)) cards.push_back({r.path, false, r.kind});
     const float gridTop = y + rowH + 2 * gap, gridBottom = y1 - gap;
     const float cardH = std::min(gridBottom - gridTop, 112 * S), cardW = std::max(104 * S, cardH - 8 * S);
     if (cardH < 40 * S) return; // the area is too low for cards
@@ -247,8 +258,11 @@ void Editor::drawRuneBrowser(float x0, float y0, float w0, float y1) {
         if (cy < gridTop - 1 || cy + cardH > gridBottom + 1) continue; // only whole cards
         const std::string key = card.folder ? card.path + std::string(kFolderMark) : card.path;
         const bool selected = runeChosen_ == key;
-        const bool used = !card.folder && scene_ && scene_->rune == card.path;
-        const bool inProject = !card.folder && project_.runsInProject(card.path);
+        // Where it is used: by the open scene (rune, character, camera), by the project (runs, default)
+        const bool used = !card.folder && scene_ &&
+                          (scene_->rune == card.path || scene_->character == card.path || scene_->camera == card.path);
+        const bool inProject = !card.folder && (project_.runsInProject(card.path) || project_.characterRune == card.path ||
+                                                project_.cameraRune == card.path);
         if (ui_.card(cx, cy, cardW, cardH, selected)) {
             const bool twice = runeClicked_ == key && time_ - runeClickAt_ < kDoubleClick;
             select(0); // the inspector shows the card (like the details of an asset)
@@ -264,7 +278,7 @@ void Editor::drawRuneBrowser(float x0, float y0, float w0, float y1) {
             }
         }
         const std::string name = card.path.substr(card.path.rfind('/') == std::string::npos ? 0 : card.path.rfind('/') + 1);
-        iconCentered(card.folder ? Icon::Folder : Icon::Rune, cx + cardW * 0.5f, cy + (cardH - 22 * S) * 0.5f,
+        iconCentered(card.folder ? Icon::Folder : runeIcon(card.kind), cx + cardW * 0.5f, cy + (cardH - 22 * S) * 0.5f,
                      card.folder ? th().textDim : used || inProject ? th().accent : th().text, true);
         overlay_.textCentered(cx + cardW * 0.5f, cy + cardH - 20 * S, fitText(name, cardW - 8 * S, S, FontStyle::Bold),
                               th().text, S, true, FontStyle::Bold);
@@ -315,17 +329,49 @@ void Editor::drawRuneInspector(float x, float& y, float w) {
     }
     Rune* rune = project_.findRune(chosen);
     if (!rune) return;
-    heading(tr("Rune"));
+    heading(tr(runeKindName(rune->kind)));
     std::string name = rune->name();
     ui_.textField(tr("Name"), name, 40, x, y, w, rowH, labelW);
     if (name != rune->name()) renameRune(chosen, name); // only valid and free names take
+    rune = project_.findRune(runeChosen_);
+    if (!rune) return;
     y += rowH + gap;
     overlay_.text(x, y, fitText(trf("Folder: {}", rune->folder().empty() ? tr("(top level)") : rune->folder()), w, S),
                   th().textDim, S);
     y += 20 * S;
+    const std::string path = rune->path; // (renaming changes it)
+    if (rune->kind != RuneKind::Logic) { // character or camera: default of the project, of the scene
+        overlay_.text(x, y, fitText(rune->kind == RuneKind::Character
+                                        ? (rune->character.movement == Movement::Side ? tr("Jump and run") : tr("Free (3D)"))
+                                        : tr(cameraViewName(rune->camera.view)), w, S),
+                      th().textDim, S);
+        y += 26 * S;
+        if (ui_.button(tr("Open (double click)"), x, y, w, rowH, true)) openRune(path);
+        y += rowH + gap;
+        std::string& projectRef = rune->kind == RuneKind::Character ? project_.characterRune : project_.cameraRune;
+        const bool ofProject = projectRef == path;
+        if (ui_.checkbox(rune->kind == RuneKind::Character ? tr("Character of the project") : tr("Camera of the project"),
+                         ofProject, x, y, w, rowH)) {
+            projectRef = ofProject ? std::string() : path;
+            projectChanged();
+        }
+        y += rowH + gap;
+        if (scene_) {
+            std::string& sceneRef = rune->kind == RuneKind::Character ? scene_->character : scene_->camera;
+            const bool ofScene = sceneRef == path;
+            if (ui_.checkbox(trf("In the scene {}", scene_->name), ofScene, x, y, w, rowH)) {
+                sceneRef = ofScene ? std::string() : path;
+                changed_ = true;
+            }
+            y += rowH + gap;
+        }
+        if (ui_.button(tr("Delete"), x, y, w, rowH) && confirmed("delete-rune " + path, trf("Delete the rune {}? Click again", path)))
+            deleteRune(path);
+        y += rowH + gap;
+        return;
+    }
     overlay_.text(x, y, fitText(trn("{} node", "{} nodes", (long long)rune->graph.nodes.size()), w, S), th().textDim, S);
     y += 26 * S;
-    const std::string path = rune->path; // (renaming changes it)
     if (ui_.button(tr("Open (double click)"), x, y, w, rowH, true)) openRune(path);
     y += rowH + gap;
     const bool inProject = project_.runsInProject(path);
@@ -351,6 +397,7 @@ bool Editor::runRuneScript(const std::vector<std::string>& w) {
         folder = slash == std::string::npos ? std::string() : path.substr(0, slash);
         name = slash == std::string::npos ? path : path.substr(slash + 1);
     };
+    if (runStyleScript(w)) return true; // character and camera runes (EditorStyleRunes.cpp)
     std::string folder, name;
     if (w[0] == "rune" && w.size() > 1) {
         split(w[1], folder, name);

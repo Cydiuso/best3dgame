@@ -1,0 +1,106 @@
+#pragma once
+
+#include <cstdint>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "logic/LogicGraph.h"
+#include "rules/SideScroller.h"
+
+// How a player plays: the character (movement and figure) and the camera. Both come from runes of the project
+// (logic/Project.h, Rune of the kind Character or Camera): the project names one of each as the default, a scene can
+// name its own for when it is the map, and the logic switches them per player during the match (nodes "Set character",
+// "Set camera") – e.g. first person in the valley, then jump and run in a section of the map.
+//
+// The server packs every character and camera of the match into the content (net/Content.h); the player state only
+// carries the numbers (PlayerState::character, ::camera), so prediction and server move with the same rules. The camera
+// is drawn by the client alone (Game).
+//
+// A camera is free: its rune has a view with a few values for the usual cases (first person, third person, from the
+// side) and a graph of visual logic that runs before every picture and sets position, angles and view angle as it
+// likes – from the figure, the time, signals of the match (game/CameraGraph.h; e.g. shaking after a hit, a camera on
+// rails, a view from above).
+
+// --- Character ---
+enum class Movement : uint8_t {
+    Free, // walking freely in 3D (stamina, sprinting, swimming – rules/PlayerMovement)
+    Side, // jump and run in the plane z = laneZ (rules/SideScroller.h)
+};
+// Figure of the character (PlayerState::figure): fixed 0..kSideFigures-1, or one of these
+constexpr uint8_t kFigureChoice = 254; // the player chooses at the start (figure choice of the side view)
+// kNoFigure (255): the look of the player's race
+
+struct CharacterStyle {
+    std::string name;                // path of the rune (the logic names it so)
+    Movement    movement = Movement::Free;
+    uint8_t     figure = kNoFigure;  // kFigureChoice, kNoFigure or a fixed figure
+    float       speed = 1.0f;        // factor on the walking speed (free movement)
+    float       jump = 1.0f;         // factor on the jump height (free movement)
+    SideRules   side;                // rules of the jump and run (movement Side)
+    const SideRules* sideRules() const { return movement == Movement::Side ? &side : nullptr; }
+};
+
+// --- Camera ---
+enum class CameraView : uint8_t {
+    FirstPerson, // through the eyes of the figure
+    ThirdPerson, // behind and above the figure, it turns with the view
+    Side,        // from the side onto the play plane, follows with a lead in the running direction
+};
+struct CameraStyle {
+    std::string name;
+    CameraView  view = CameraView::FirstPerson;
+    float       distance = 4.5f; // m from the figure (third person: behind it; side: in front of the plane)
+    float       height = 1.0f;   // m above the head (third person) or above the feet of the figure (side: + 2.5 m)
+    float       fov = 0;         // degrees of the vertical view angle; 0 = as in the options of the game
+    float       lead = 3.0f;     // m ahead in the running direction (side)
+    // Graph of the camera rune (nodes of NodeDomain::Camera): runs per frame on the client and may set the camera
+    // itself; empty = the view above alone
+    LogicGraph  graph;
+    void        resetFor(CameraView view); // the values that fit this view
+};
+
+// Adjustable values (editor: number fields; file: "KEY VALUE")
+template <typename Style> struct StyleField {
+    const char*  key;
+    const char*  name;  // displayed
+    float Style::* member;
+    float        min, max;
+    const char*  unit;
+    const char*  help;
+};
+std::span<const StyleField<CharacterStyle>> characterFields(); // free movement
+std::span<const StyleField<CameraStyle>>    cameraFields(CameraView view); // those this view uses
+
+// Keys of the figures in files: "choice", "race", "human", "elf", "orc", "mossling", "sprout"
+std::string_view figureKey(uint8_t figure);
+uint8_t          figureFromKey(std::string_view key);
+const char*      figureName(uint8_t figure);   // displayed (English, translate with tr)
+std::string_view movementKey(Movement movement); // "free", "side"
+std::string_view cameraViewKey(CameraView view); // "first", "third", "side"
+const char*      cameraViewName(CameraView view); // displayed
+
+// As lines (rune files and content): "movement side", "figure choice", "speed 1", "jump 1", "rule KEY VALUE" /
+// "view third", "distance 4.5", "height 1", "fov 0", "lead 3", then the lines of the camera's graph (LogicGraph).
+// Parse functions: false = the line is not theirs (parseCameraLine: also the lines of the graph)
+void appendCharacterText(const CharacterStyle& style, std::string& out);
+void appendCameraText(const CameraStyle& style, std::string& out);
+bool parseCharacterLine(const std::vector<std::string>& words, CharacterStyle& style);
+bool parseCameraLine(const std::vector<std::string>& words, CameraStyle& style);
+
+// Characters and cameras of a match; the first of each is the default (the map's, otherwise the project's, otherwise
+// free movement in first person). Index = PlayerState::character / ::camera
+struct PlayStyles {
+    std::vector<CharacterStyle> characters{CharacterStyle{}};
+    std::vector<CameraStyle>    cameras{CameraStyle{}};
+
+    const CharacterStyle& character(uint8_t index) const { return index < characters.size() ? characters[index] : characters[0]; }
+    const CameraStyle&    camera(uint8_t index) const { return index < cameras.size() ? cameras[index] : cameras[0]; }
+    int  characterIndex(std::string_view name) const; // -1 = none of that name
+    int  cameraIndex(std::string_view name) const;
+    bool anySide() const; // a character plays jump and run
+};
+// As text for the content: blocks "character NAME" / "camera NAME", each followed by its lines
+std::string playStylesText(const PlayStyles& styles);
+PlayStyles  parsePlayStyles(std::string_view text);

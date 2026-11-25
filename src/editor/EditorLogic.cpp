@@ -267,9 +267,20 @@ void Editor::renameReferences(PinType type, const std::string& before, const std
 
 void Editor::logProjectSummary() const {
     if (!project_.map.empty()) logInfo("Project \"{}\": map \"{}\"", project_.name, project_.map);
-    if (project_.play.sideView)
-        logInfo("Project \"{}\": play style side view (run speed {} m/s, jump height {} m in {} s)", project_.name,
-                project_.play.side.runSpeed, project_.play.side.jumpHeight, project_.play.side.jumpSeconds);
+    {
+        const PlayStyles styles = project_.playStyles(scene_ ? scene_->character : std::string(), scene_ ? scene_->camera : std::string());
+        const CharacterStyle& c = styles.character(0);
+        logInfo("Project \"{}\": character \"{}\" ({}{}), camera \"{}\" ({}{}){}", project_.name, project_.characterRune,
+                movementKey(c.movement),
+                c.movement == Movement::Side ? std::format(", run speed {} m/s, jump height {} m in {} s", c.side.runSpeed,
+                                                           c.side.jumpHeight, c.side.jumpSeconds)
+                                             : std::format(", speed x{}, jump x{}", c.speed, c.jump),
+                project_.cameraRune, cameraViewKey(styles.camera(0).view),
+                styles.camera(0).view == CameraView::FirstPerson ? std::string() : std::format(", {} m", styles.camera(0).distance),
+                scene_ && (!scene_->character.empty() || !scene_->camera.empty())
+                    ? std::format(" - the scene: character \"{}\", camera \"{}\"", scene_->character, scene_->camera)
+                    : std::string());
+    }
     std::string projectRunes;
     for (const std::string& path : project_.projectRunes) projectRunes += std::format("{}\"{}\"", projectRunes.empty() ? "" : ", ", path);
     logInfo("Project \"{}\": game mode \"{}\" with {} phases, runes of every match: {}{}", project_.name, project_.mode.name,
@@ -324,9 +335,6 @@ bool Editor::runProjectScript(const std::string& step) {
         project_.name = w[1];
     } else if (w[0] == "save-project") {
         saveProject();
-    } else if (w[0] == "play" || w[0] == "rule") { // play side|standard; rule KEY VALUE (as in project.txt)
-        parsePlayRulesLine(w, project_.play);
-        projectDirty_ = true;
     } else if (w[0] == "map" && w.size() > 1) { // map SCENE: map of the project ("-" = valley from seed)
         project_.map = w[1] == "-" ? std::string() : w[1];
         projectDirty_ = true;
@@ -386,6 +394,11 @@ bool Editor::runProjectScript(const std::string& step) {
 // Canvas of the logic
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::drawLogicWorkspace() {
+    // A character: a form instead of the canvas (EditorStyleRunes.cpp); a camera has the canvas with its own nodes
+    if (const Rune* rune = project_.findRune(runeOpen_); rune && rune->kind == RuneKind::Character) {
+        drawStyleWorkspace();
+        return;
+    }
     const float S = s(), W = (float)window_.clientWidth();
     const float top = contentTop(), bottom = contentBottom(), unitsW = W / S, unitsH = (bottom - top) / S;
     const bool problems = !logicErrors_.empty(); // the list of the errors only takes room while there are any
@@ -681,11 +694,21 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
         const char*    heading;
     };
     std::vector<Row> rows;
-    const char* category = "";
-    for (const NodeDef& def : nodeCatalog()) {
-        if (!containsIgnoreCase(tr(def.name), nodeSearch_) && !containsIgnoreCase(tr(def.category), nodeSearch_)) continue;
-        if (std::string_view(category) != def.category) rows.push_back({nullptr, category = def.category});
-        rows.push_back({&def, nullptr});
+    const Rune* shown = project_.findRune(runeOpen_);
+    const NodeDomain side = shown ? shown->side() : NodeDomain::Match; // a camera rune has other nodes than the rules
+    // By category, in the order the catalog first names each (the events of the camera stand at its end in the table)
+    std::vector<std::string_view> categories;
+    for (const NodeDef& def : nodeCatalog())
+        if (std::ranges::find(categories, std::string_view(def.category)) == categories.end()) categories.push_back(def.category);
+    for (const std::string_view category : categories) {
+        bool headed = false;
+        for (const NodeDef& def : nodeCatalog()) {
+            if (category != def.category || !nodeFits(def, side)) continue;
+            if (!containsIgnoreCase(tr(def.name), nodeSearch_) && !containsIgnoreCase(tr(def.category), nodeSearch_)) continue;
+            if (!headed) rows.push_back({nullptr, def.category});
+            headed = true;
+            rows.push_back({&def, nullptr});
+        }
     }
     const bool overList = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w - line && in.mouseY() >= listTop &&
                           in.mouseY() < listBottom;
@@ -814,6 +837,12 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                     projectChanged();
                 }
                 y += rowH + gap;
+            } else if (pin.type == PinType::Text &&
+                       (std::string_view(pin.key) == "character" || std::string_view(pin.key) == "camera")) {
+                // A character or camera rune of the project: chosen from the list
+                if (runeChoice(tr(pin.name), value.text, std::string_view(pin.key) == "character" ? RuneKind::Character : RuneKind::Camera,
+                               nullptr, x, y, w))
+                    projectChanged();
             } else if (pin.type == PinType::Text && std::string_view(pin.key) == "volume") {
                 // Name of a volume of the map: chosen from the list instead of typed
                 if (volumePicker(node->id, (int)i, tr(pin.name), value.text, filter, x, y, w, rowH, labelW)) projectChanged();
@@ -907,6 +936,10 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
 
     // Nothing selected: the rune – its name, where it runs
     Rune* rune = project_.findRune(runeOpen_);
+    if (rune && rune->kind == RuneKind::Camera) { // a camera: its view and values (EditorStyleRunes.cpp)
+        drawCameraInspector(x, y, w);
+        return;
+    }
     if (!rune) {
         y += wrappedText(overlay_, x, y, w, tr("No rune open: double click one in the asset browser (tab Runes)."),
                          th().textDim, S * 0.9f);

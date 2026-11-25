@@ -164,7 +164,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
         const bool torch = info && givesLight(info->equipment[kSlotTool]);
         const size_t first = mesh.vertices.size();
         const uint8_t figure = figureOf(r.current.figure, info ? info->race : Race::Human);
-        if (toon && figure == kFigureSprout) { // side view: the sprout (like the own figure)
+        if (toon && figure == kFigureSprout) { // the sprout (like the own figure)
             appendSproutFigure(*toon, r.current.feet, r.current.yaw, r.animation);
             continue;
         }
@@ -176,7 +176,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
             .shirtColor = s.color,
             .look = info ? info->color : s.id,
             .equipment = info ? info->equipment : EquipmentIds{},
-            .race = toon ? (Race)figure : info ? info->race : Race::Human, // side view: the chosen figure
+            .race = (Race)figure, // the figure of the character (otherwise that of the race)
             .lying = r.current.lying, // in bed (the direction of the bed is then in yaw)
         }, torch ? &flame : nullptr);
         if (r.flash > 0) modelkit::flashVertices(mesh, first);

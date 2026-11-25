@@ -431,13 +431,25 @@ private:
     LogicGraph&       logicGraph();          // the graph the active tab shows (an empty one without a rune tab)
     const LogicGraph& logicGraph() const;
     void openRune(const std::string& path);  // in its tab
-    bool createRune(const std::string& folder, const std::string& name);   // false + message if not possible
+    // false + message if not possible
+    bool createRune(const std::string& folder, const std::string& name, RuneKind kind = RuneKind::Logic);
     bool createRuneFolder(const std::string& folder, const std::string& name);
     void deleteRune(const std::string& path);
     void deleteRuneFolder(const std::string& folder);   // with all runes in it
     bool renameRune(const std::string& path, const std::string& name);
     bool renameRuneFolder(const std::string& folder, const std::string& name); // with everything in it
-    void newRuneEntry(bool folder); // "+ Folder"/"+ Rune": a free name in the folder shown, chosen for renaming
+    // "+ Folder"/"+ Rune"/...: a free name in the folder shown, chosen for renaming
+    void newRuneEntry(bool folder, RuneKind kind = RuneKind::Logic);
+    // --- Character and camera runes (EditorStyleRunes.cpp): their tab is a form with the values ---
+    static Icon runeIcon(RuneKind kind);
+    // Choice among the runes of a kind (empty: first level with this text); true = changed
+    bool runeChoice(std::string_view label, std::string& value, RuneKind kind, const char* empty, float x, float& y,
+                    float w);
+    void renameRuneReferences(const std::string& before, const std::string& after); // project, scene, nodes
+    void drawStyleWorkspace();                       // tab of a character rune
+    void drawCameraInspector(float x, float& y, float w); // a camera rune, no node selected
+    bool runStyleScript(const std::vector<std::string>& words);
+    float styleScroll_ = 0, styleHeight_ = 0;
     void assignRune(const std::string& path);           // rune of the open scene (empty = none)
     void drawRuneBrowser(float x0, float y0, float w0, float y1); // tab "Runes" of the asset browser
     void drawRuneInspector(float x, float& y, float w);          // the chosen card in the inspector

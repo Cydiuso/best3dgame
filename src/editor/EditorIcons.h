@@ -22,13 +22,16 @@ enum class Icon {
     Rune,     // a rune (graph of visual logic, logic/Project.h)
     Scene,    // a scene (map)
     Template, // a template (asset with properties)
+    Character, // a rune of the kind Character (movement and figure)
+    Camera,   // a rune of the kind Camera
     Count
 };
 
 inline constexpr float kIconSize = 16;      // edge of an icon in UI units (the drawings fill a 24 x 24 grid)
 inline constexpr float kIconLargeSize = 40; // the same drawings large, e.g. on the cards of the asset browser
 // Pixel row of the image atlas (HudRenderer::kImageAtlasSize) from which the icons lie; above it the thumbnails
-inline constexpr int kIconStripTop = 896;
+// (from 768: six rows of thumbnails = 48 assets above it, four rows of icon cells = 32 icons twice)
+inline constexpr int kIconStripTop = 768;
 
 // The drawing of an icon (read once)
 const SvgIcon& editorIcon(Icon which);

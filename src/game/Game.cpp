@@ -397,7 +397,36 @@ int Game::run(const GameOptions& options) {
             camera = character_.camera(firstPerson, firstPerson.position - Vec3{0, eyeHeight, 0},
                                        firstPerson.yaw, eyeHeight / kPlayerEyeHeight, *world_,
                                        (float)window_.clientWidth() / (float)std::max(1, window_.clientHeight()));
-            if (sideView()) camera = choosing_ ? choiceCamera() : sideCamera(firstPerson, dt);
+            // The camera of the player (rune of the kind Camera; the logic may switch it during the match)
+            if (const CameraStyle& view = ownCamera(); choosing_) {
+                camera = choiceCamera();
+            } else if (view.view == CameraView::Side) {
+                camera = sideCamera(firstPerson, view, dt);
+            } else {
+                if (view.view == CameraView::ThirdPerson && !character_.isOpen()) camera = thirdPersonCamera(firstPerson, view);
+                if (view.fov > 0 && !character_.isOpen()) camera.fovYDegrees = view.fov;
+            }
+            // The graph of the camera rune: gets this camera and the figure and may set its own (shake, rails, ...)
+            if (const uint8_t own = player_.state().camera; !choosing_ && !character_.isOpen() && cameraGraphs_.hasGraph(own)) {
+                const PlayerState& s = player_.state();
+                const Vec3 ahead = forwardFromYawPitch(s.yaw, 0), right{std::cos(s.yaw), 0, std::sin(s.yaw)};
+                const CameraGraphs::Frame frame{
+                    .view = camera,
+                    .feet = firstPerson.position - Vec3{0, eyeHeight, 0},
+                    .eyes = firstPerson.position,
+                    .yaw = firstPerson.yaw,
+                    .pitch = firstPerson.pitch,
+                    .velocity = ahead * s.velForward + right * s.velRight + Vec3{0, s.velY, 0},
+                    .speed = s.horizontalSpeed(),
+                    .onGround = s.onGround,
+                    .health = ownHealth_,
+                    .maxHealth = maxHealth(inventory_.view().equipment()),
+                    .seconds = dt,
+                    .time = time_,
+                };
+                cameraGraphs_.run(own, frame, camera);
+            }
+            cameraAway_ = length(camera.position - firstPerson.position) > 0.6f && !character_.isOpen();
             if (options_.freeCamera) { // test view from any spot, rotating on request
                 options_.freeCamera->yaw += options_.cameraTurn * dt;
                 camera = *options_.freeCamera;
@@ -423,7 +452,7 @@ int Game::run(const GameOptions& options) {
                 if (d.x * d.x + d.z * d.z > range * range || !resourceField_.available((int)i, now_)) continue;
                 appendResourceNode(dynamicObjects_, n, (int)i, resourceField_.hits((int)i));
             }
-            remotes_.appendMeshes(dynamicObjects_, &torchFlames_, sideView() ? &toonObjects_ : nullptr);
+            remotes_.appendMeshes(dynamicObjects_, &torchFlames_, &toonObjects_);
             treeFx_.appendChips(dynamicObjects_);
             treeFx_.appendBillets(dynamicObjects_, forest_, now_, camera.position,
                                   [&](int tree, int index) { return inventory_.pendingBillet(tree, index); });
@@ -594,6 +623,10 @@ int Game::run(const GameOptions& options) {
             if (p.id != net_.playerId())
                 logInfo("  {} ({}) wears: {}", p.name, raceDef(p.race).name, describe(p.equipment));
     }
+    if (const LogicVm::Stats graph = cameraGraphs_.stats(); isHeadless() && graph.events > 0)
+        logInfo("Camera graph: {} runs, {:.1f} instructions and {:.2f} microseconds per run{}", graph.events,
+                (double)graph.instructions / (double)graph.events, graph.seconds * 1e6 / (double)graph.events,
+                graph.aborted ? " - ABORTED runs (endless loop?)" : "");
     if (mode_ == Mode::Online) {
         if (isHeadless())
             logInfo("Largest prediction correction: {:.4f} m, inventory mispredictions {}, open {}, ping {} ms",
@@ -694,7 +727,7 @@ void Game::loadProjectModels(const ContentPack& pack) {
 Vec3 Game::choiceSpot(int index) const {
     constexpr float kGap = 2.1f; // m between two figures
     const PlayerState& s = player_.state();
-    return {s.feet.x + ((float)index - (float)(kSideFigures - 1) * 0.5f) * kGap, s.feet.y, playRules_.side.laneZ};
+    return {s.feet.x + ((float)index - (float)(kSideFigures - 1) * 0.5f) * kGap, s.feet.y, ownCharacter().side.laneZ};
 }
 
 Camera Game::choiceCamera() const {
@@ -791,9 +824,11 @@ void Game::appendChoiceModels() {
 // Camera of the side view: looks across onto the play plane. Horizontally it follows the figure with lookahead in the
 // running direction (smooth, so turning does not tear the picture); vertically it follows the platform you stand on –
 // during a jump it stays calm and only catches up when the figure leaves the window at the top or bottom
-Camera Game::sideCamera(const Camera& firstPerson, float dt) {
-    constexpr float kDistance = 26.0f, kFov = 30.0f; // visible: just under 14 m high, just under 25 m wide at 16:9
-    constexpr float kLead = 3.0f;                    // m lookahead
+// Values from the camera rune (rules/PlayStyle.h): distance, height, lead, view angle (default 26 m, 1 m, 3 m, 30°:
+// visible just under 14 m high, just under 25 m wide at 16:9)
+Camera Game::sideCamera(const Camera& firstPerson, const CameraStyle& style, float dt) {
+    const float kDistance = style.distance, kFov = style.fov > 0 ? style.fov : 30.0f;
+    const float kLead = style.lead;
     constexpr float kAbove = 4.5f, kBelow = 1.0f;    // m: the figure may be this far above/below the reference height during a jump
     const PlayerState& s = player_.state();
     const Vec3 feet = firstPerson.position - Vec3{0, raceDef(player_.race()).eyeHeight, 0};
@@ -820,10 +855,33 @@ Camera Game::sideCamera(const Camera& firstPerson, float dt) {
         x = right - left > 2.0f * half ? std::clamp(x, left + half, right - half) : (left + right) * 0.5f;
     }
     Camera c;
-    c.position = {x, sideCamY_ + 3.5f, playRules_.side.laneZ + kDistance};
+    const float plane = sideView() ? ownCharacter().side.laneZ : feet.z; // a free figure: its own plane
+    c.position = {x, sideCamY_ + 2.5f + style.height, plane + kDistance};
     c.yaw = 0;                // looking along -z: +x lies to the right in the picture
     c.pitch = radians(-2.0f);
     c.fovYDegrees = kFov;
+    return c;
+}
+
+// Signals of the rules of the match (node "Signal to the camera"): the server repeats each in several messages, every
+// number counts once (ascending per connection)
+void Game::onSignals(const SignalMsg& msg) {
+    for (const SignalMsg::Signal& s : msg.signals) {
+        if (anySignal_ && (int16_t)(s.id - lastSignal_) <= 0) continue; // already seen
+        anySignal_ = true;
+        lastSignal_ = s.id;
+        cameraGraphs_.signal(player_.state().camera, s.name, s.number);
+    }
+}
+
+// Third person: behind the figure along the view direction, a bit above the head; the figure stays in the middle of the
+// picture (aiming like in first person). Never below the terrain (it does not avoid trees and buildings yet)
+Camera Game::thirdPersonCamera(const Camera& firstPerson, const CameraStyle& style) const {
+    const Vec3 forward = forwardFromYawPitch(firstPerson.yaw, firstPerson.pitch);
+    const Vec3 pivot = firstPerson.position + Vec3{0, style.height, 0};
+    Camera c = firstPerson;
+    c.position = pivot - forward * style.distance;
+    c.position.y = std::max(c.position.y, world_->terrain().heightAt(c.position.x, c.position.z) + 0.4f);
     return c;
 }
 
@@ -885,7 +943,8 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
 
 void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew, const WorldSettings& settings) {
     menuMessage_.clear();
-    playRules_ = {}; // the play style only comes with the content of a server
+    playStyles_ = {}; // characters and cameras only come with the content of a server
+    cameraGraphs_.clear();
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Open a saved world (locks it: meanwhile nobody else plays it, not even a server)
     localStore_.reset();
@@ -1188,10 +1247,13 @@ void Game::updateNetwork(double now) {
             if (Project::parseTemplates(pack.templates, templates, problem) && !templates.empty())
                 monsterDefs_ = Project::monsterDefsOf(templates);
             loadProjectModels(pack);
-            playRules_ = parsePlayRules(pack.rules); // play style of the project (side view: jump-and-run)
+            playStyles_ = parsePlayStyles(pack.rules); // characters and cameras of the match (rules/PlayStyle.h)
+            cameraGraphs_.load(playStyles_);
+            anySignal_ = false;
             sideCamValid_ = false;
-            // Side view: choose the figure first (the previous one preselected)
-            choosing_ = playRules_.sideView;
+            // A character that lets the player choose (side view): choose the figure first (the previous one preselected)
+            const CharacterStyle& start = playStyles_.character(welcome->spawn.character);
+            choosing_ = start.movement == Movement::Side && start.figure == kFigureChoice;
             choice_ = figureOf(welcome->spawn.figure, welcome->race);
             choiceSince_ = time_;
             choicePending_ = false;
@@ -1313,6 +1375,8 @@ void Game::updateNetwork(double now) {
             if (screen_ == Screen::Playing) defense_.onMonsters(*monsters);
         } else if (auto* chat = std::get_if<ChatMsg>(&message)) {
             if (screen_ == Screen::Playing) onChat(*chat);
+        } else if (auto* signals = std::get_if<SignalMsg>(&message)) {
+            if (screen_ == Screen::Playing) onSignals(*signals);
         } else if (auto* buildings = std::get_if<BuildingsMsg>(&message)) {
             if (screen_ == Screen::Playing) onBuildings(*buildings);
         } else if (auto* res = std::get_if<ResourcesMsg>(&message)) {
@@ -1450,12 +1514,16 @@ void Game::updatePlaying(float dt, double now) {
         for (const BedView& bed : defense_.beds()) appendBedColliders(*world_, bed, beds);
         player_.setObstacles(std::move(others), std::move(logs), pieceBoxes_, std::move(beds), forest_.felledFlags(),
                              sceneShapes_);
-        player_.setSide(sideView() ? &playRules_.side : nullptr);
+        player_.setStyle(ownCharacter());
+        if (const bool side = sideView(); side != wasSideView_) { // the logic switched: the side camera starts anew
+            wasSideView_ = side;
+            sideCamValid_ = false;
+        }
         if (sideView()) updateCharacterChoice();
         // Side view: the nexus (the goal) stands on the blocks at its spot
         if (sideView() && defense_.active())
             defense_.setNexusHeight(standHeight(pieceBoxes_, world_->terrain(), defense_.state().nexusX,
-                                                playRules_.side.laneZ,
+                                                ownCharacter().side.laneZ,
                                                 world_->places().nexus ? world_->places().nexus->y + 1.0f : 1e9f));
         else defense_.setNexusHeight(std::nullopt);
     }

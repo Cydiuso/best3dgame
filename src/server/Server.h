@@ -102,6 +102,16 @@ private:
         bool        ready = false;      // defense: ready for the next round
         // Side view (ServerDefense.cpp updateSideGame): report events only once; expiry of the powers
         bool        fell = false, atGoal = false;
+        // Character and camera (numbers among styles_; the logic switches them). Copied into state every tick, so
+        // spawning anew (state = ...) keeps them (applyStyle)
+        uint8_t     character = 0, camera = 0;
+        // Signals of the rules to the runes of this client (SignalMsg): each goes out with several snapshots
+        struct Signal {
+            SignalMsg::Signal signal;
+            int               sendsLeft = 0;
+        };
+        std::vector<Signal> signals;
+        uint16_t    nextSignal = 1;
         uint64_t    inVolumes = 0;      // volumes of the map the player stands in (bit = index in volumes_)
         double      powersUntil = 0;    // > 0: then the powers expire (PlayerState::powers)
     };
@@ -273,19 +283,33 @@ private:
     void        defeatMonster(Monster& m, double now); // defeated: still lies there for kCorpseSeconds; remember guards
     int         waveMonsters() const;            // living enemies without the guards (what counts towards the wave)
     int         guardCount() const;              // living guards
-    // --- Play style side view (rules/SideScroller.h; rules of the project, otherwise nullptr) ---
-    const SideRules* sideRules() const { return defenseMode() && project_.play.sideView ? &project_.play.side : nullptr; }
+    // --- Characters and cameras (rules/PlayStyle.h): the default of the match and every rune of these kinds ---
+    PlayStyles  styles_;
+    // Side view of the match (jump and run of the default character, rules/SideScroller.h, otherwise nullptr): spawn
+    // points, patrolling enemies. Every player moves by their own character (sideOf)
+    const SideRules* sideRules() const { return defenseMode() ? styles_.character(0).sideRules() : nullptr; }
+    const SideRules* sideOf(const Client& c) const {
+        return defenseMode() ? styles_.character(c.character).sideRules() : nullptr;
+    }
+    void        applyStyle(Client& c);           // character and camera into the state; a fixed figure too
+    // The logic: give a player another character or camera (by the name of the rune; false = no such one)
+    bool        setCharacter(Client& c, std::string_view name);
+    bool        setCamera(Client& c, std::string_view name);
+    void        sendSignal(Client& c, std::string_view name, float number); // to the camera graph of this client
     void        updateSideGame(double now);      // fall, goal, pickups, touching enemies
     void        updateVolumes();                 // volumes of the map: who walked in or out (events of the logic)
     bool        inVolume(const Client& c, const SceneVolume& v) const;
     void        updateSideMonster(Monster& m, double now); // patrol
-    float       sideStandHeight(float x, float maxY) const; // top edge of the blocks at x (for start, enemies, goal)
+    // Top edge of the blocks at x in the play plane z (default: that of the match) – for start, enemies, goal
+    float       sideStandHeight(float x, float maxY, const SideRules* side = nullptr) const;
     void        handleVote(Client& client, bool ready);
     void        handleHitMonster(Client& client, int id, double now);
     void        handleDebugDefense(Client& client, int what, double now);
     void        sendDefense();
     void        sendMonsters();
-    PlayerState nexusSpawn();                    // start and revival at the nexus (without a bed)
+    // Start and revival at the nexus (without a bed); who: the player's own character decides (jump and run: in its
+    // plane on the blocks), without one the default of the match
+    PlayerState nexusSpawn(const Client* who = nullptr);
     PlayerState bedSpawn(const Client& client);  // at the own bed, without a bed at the nexus
     void        handlePlaceBed(Client& client, float x, float z, float yaw);
     void        handleLieDown(Client& client);   // lie down in the own bed (getting up: movement, simulatePlayer)

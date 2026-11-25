@@ -58,6 +58,8 @@ public:
         u8(s.sideFlags);
         u8(s.powers);
         u8(s.figure);
+        u8(s.character);
+        u8(s.camera);
     }
 
     std::vector<uint8_t> take() { return std::move(data_); }
@@ -126,6 +128,8 @@ public:
         s.sideFlags = u8();
         s.powers = u8();
         s.figure = u8();
+        s.character = u8();
+        s.camera = u8();
         return s;
     }
 
@@ -531,6 +535,16 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8(v.swings);
                 }
                 return w.take();
+            } else if constexpr (std::is_same_v<T, SignalMsg>) {
+                Writer w(MessageType::Signal);
+                const size_t count = std::min<size_t>(m.signals.size(), kSignalsPerMsg);
+                w.u8((uint8_t)count);
+                for (size_t i = 0; i < count; ++i) {
+                    w.u16(m.signals[i].id);
+                    w.str(m.signals[i].name, kMaxSignalNameBytes);
+                    w.f32(m.signals[i].number);
+                }
+                return w.take();
             } else if constexpr (std::is_same_v<T, ChatMsg>) {
                 Writer w(MessageType::Chat);
                 w.u32(m.ackSeq);
@@ -776,6 +790,18 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             b.x = r.f32();
             b.z = r.f32();
             b.yaw = (float)(int8_t)r.u8() / 256.0f * 2.0f * kPi;
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Signal: {
+        SignalMsg m;
+        const int count = r.u8();
+        if (count > kSignalsPerMsg) return std::nullopt;
+        m.signals.resize((size_t)count);
+        for (SignalMsg::Signal& s : m.signals) {
+            s.id = r.u16();
+            s.name = r.str();
+            s.number = r.f32();
         }
         return finish<ServerMessage>(r, std::move(m));
     }

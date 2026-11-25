@@ -1,0 +1,205 @@
+#include "rules/PlayStyle.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <format>
+
+#include "core/Text.h"
+#include "logic/LogicGraph.h"
+
+namespace {
+constexpr std::string_view kFigureKeys[kSideFigures] = {"human", "elf", "orc", "mossling", "sprout"};
+
+bool parseNumber(const std::string& word, float& value, float min, float max) {
+    char* end = nullptr; // strtof instead of from_chars: libc++ (Android) cannot do that for floating-point numbers yet
+    const float v = std::strtof(word.c_str(), &end);
+    if (end == word.c_str() || !std::isfinite(v)) return false;
+    value = std::clamp(v, min, max);
+    return true;
+}
+} // namespace
+
+void CameraStyle::resetFor(CameraView v) {
+    view = v;
+    fov = 0;
+    switch (v) {
+    case CameraView::FirstPerson: distance = 0, height = 0, lead = 0; break;
+    case CameraView::ThirdPerson: distance = 4.5f, height = 0.6f, lead = 0; break;
+    case CameraView::Side: distance = 26.0f, height = 1.0f, lead = 3.0f, fov = 30.0f; break;
+    }
+}
+
+std::span<const StyleField<CharacterStyle>> characterFields() {
+    static const StyleField<CharacterStyle> fields[] = {
+        {"speed", trKey("Walking speed"), &CharacterStyle::speed, 0.2f, 4.0f, "x",
+         trKey("Factor on walking, sprinting and swimming speed.")},
+        {"jump", trKey("Jump height##factor"), &CharacterStyle::jump, 0.0f, 6.0f, "x",
+         trKey("Factor on the jump height (1 = about 1.2 m, 0 = no jumping).")},
+    };
+    return fields;
+}
+
+std::span<const StyleField<CameraStyle>> cameraFields(CameraView view) {
+    static const StyleField<CameraStyle> third[] = {
+        {"distance", trKey("Distance"), &CameraStyle::distance, 1.0f, 30.0f, "m", trKey("How far behind the figure the camera is.")},
+        {"height", trKey("Height##camera"), &CameraStyle::height, -1.0f, 10.0f, "m", trKey("How far above the head.")},
+        {"fov", trKey("View angle"), &CameraStyle::fov, 0.0f, 110.0f, "°", trKey("Vertical, in degrees; 0 = as in the options of the game.")},
+    };
+    static const StyleField<CameraStyle> side[] = {
+        {"distance", trKey("Distance"), &CameraStyle::distance, 5.0f, 80.0f, "m", trKey("How far in front of the play plane the camera is.")},
+        {"height", trKey("Height##camera"), &CameraStyle::height, -5.0f, 15.0f, "m", trKey("Image center above the figure.")},
+        {"lead", trKey("Lead"), &CameraStyle::lead, 0.0f, 10.0f, "m", trKey("How far it looks ahead in the running direction.")},
+        {"fov", trKey("View angle"), &CameraStyle::fov, 0.0f, 110.0f, "°", trKey("Vertical, in degrees; 0 = as in the options of the game.")},
+    };
+    static const StyleField<CameraStyle> first[] = {
+        {"fov", trKey("View angle"), &CameraStyle::fov, 0.0f, 110.0f, "°", trKey("Vertical, in degrees; 0 = as in the options of the game.")},
+    };
+    switch (view) {
+    case CameraView::ThirdPerson: return third;
+    case CameraView::Side: return side;
+    case CameraView::FirstPerson: break;
+    }
+    return first;
+}
+
+std::string_view figureKey(uint8_t figure) {
+    if (figure == kFigureChoice) return "choice";
+    return figure < kSideFigures ? kFigureKeys[figure] : "race";
+}
+
+uint8_t figureFromKey(std::string_view key) {
+    if (key == "choice") return kFigureChoice;
+    for (uint8_t i = 0; i < kSideFigures; ++i)
+        if (key == kFigureKeys[i]) return i;
+    return kNoFigure;
+}
+
+const char* figureName(uint8_t figure) {
+    if (figure == kFigureChoice) return trKey("Chosen by the player");
+    if (figure < kSideFigures) return sideCharacter(figure).name;
+    return trKey("Look of the race");
+}
+
+std::string_view movementKey(Movement movement) { return movement == Movement::Side ? "side" : "free"; }
+
+std::string_view cameraViewKey(CameraView view) {
+    switch (view) {
+    case CameraView::ThirdPerson: return "third";
+    case CameraView::Side: return "side";
+    case CameraView::FirstPerson: break;
+    }
+    return "first";
+}
+
+const char* cameraViewName(CameraView view) {
+    switch (view) {
+    case CameraView::ThirdPerson: return trKey("Third person");
+    case CameraView::Side: return trKey("From the side");
+    case CameraView::FirstPerson: break;
+    }
+    return trKey("First person");
+}
+
+void appendCharacterText(const CharacterStyle& style, std::string& out) {
+    out += std::format("movement {}\nfigure {}\n", movementKey(style.movement), figureKey(style.figure));
+    for (const auto& f : characterFields()) out += std::format("{} {}\n", f.key, numberText(style.*f.member));
+    if (style.movement == Movement::Side)
+        for (const SideField& f : sideFields()) out += std::format("rule {} {}\n", f.key, numberText(style.side.*f.member));
+}
+
+void appendCameraText(const CameraStyle& style, std::string& out) {
+    out += std::format("view {}\n", cameraViewKey(style.view));
+    for (const auto& f : cameraFields(CameraView::Side)) // all values (the side view uses every one of them)
+        out += std::format("{} {}\n", f.key, numberText(style.*f.member));
+    style.graph.appendText(out);
+}
+
+bool parseCharacterLine(const std::vector<std::string>& w, CharacterStyle& style) {
+    if (w.size() < 2) return false;
+    if (w[0] == "movement") {
+        style.movement = w[1] == "side" ? Movement::Side : Movement::Free;
+        return true;
+    }
+    if (w[0] == "figure") {
+        style.figure = figureFromKey(w[1]);
+        return true;
+    }
+    if (w[0] == "rule" && w.size() >= 3) {
+        for (const SideField& f : sideFields())
+            if (w[1] == f.key) parseNumber(w[2], style.side.*f.member, f.min, f.max);
+        return true; // unknown rule of a newer version: skip
+    }
+    for (const auto& f : characterFields())
+        if (w[0] == f.key) return parseNumber(w[1], style.*f.member, f.min, f.max), true;
+    return false;
+}
+
+bool parseCameraLine(const std::vector<std::string>& w, CameraStyle& style) {
+    if (w.size() < 2) return false;
+    if (w[0] == "view") {
+        style.view = w[1] == "third" ? CameraView::ThirdPerson : w[1] == "side" ? CameraView::Side : CameraView::FirstPerson;
+        return true;
+    }
+    for (const auto& f : cameraFields(CameraView::Side))
+        if (w[0] == f.key) return parseNumber(w[1], style.*f.member, f.min, f.max), true;
+    std::string problem; // a line of the graph ("variable", "node", "value", "flow", "data")
+    return style.graph.parseLine(w, problem);
+}
+
+int PlayStyles::characterIndex(std::string_view name) const {
+    for (size_t i = 0; i < characters.size(); ++i)
+        if (characters[i].name == name) return (int)i;
+    return -1;
+}
+
+int PlayStyles::cameraIndex(std::string_view name) const {
+    for (size_t i = 0; i < cameras.size(); ++i)
+        if (cameras[i].name == name) return (int)i;
+    return -1;
+}
+
+bool PlayStyles::anySide() const {
+    return std::ranges::any_of(characters, [](const CharacterStyle& c) { return c.movement == Movement::Side; });
+}
+
+std::string playStylesText(const PlayStyles& styles) {
+    std::string out;
+    for (const CharacterStyle& c : styles.characters) {
+        out += std::format("character {}\n", quoteText(c.name));
+        appendCharacterText(c, out);
+    }
+    for (const CameraStyle& c : styles.cameras) {
+        out += std::format("camera {}\n", quoteText(c.name));
+        appendCameraText(c, out);
+    }
+    return out;
+}
+
+PlayStyles parsePlayStyles(std::string_view text) {
+    PlayStyles styles;
+    styles.characters.clear();
+    styles.cameras.clear();
+    enum class Block { None, Character, Camera } block = Block::None;
+    for (size_t pos = 0; pos < text.size();) {
+        size_t end = text.find('\n', pos);
+        if (end == std::string_view::npos) end = text.size();
+        const std::vector<std::string> w = splitLine(text.substr(pos, end - pos));
+        pos = end + 1;
+        if (w.empty()) continue;
+        if (w[0] == "character" && w.size() > 1 && styles.characters.size() < 250) {
+            styles.characters.push_back({.name = w[1]});
+            block = Block::Character;
+        } else if (w[0] == "camera" && w.size() > 1 && styles.cameras.size() < 250) {
+            styles.cameras.push_back({.name = w[1]});
+            block = Block::Camera;
+        } else if (block == Block::Character) {
+            parseCharacterLine(w, styles.characters.back());
+        } else if (block == Block::Camera) {
+            parseCameraLine(w, styles.cameras.back());
+        }
+    }
+    if (styles.characters.empty()) styles.characters.emplace_back();
+    if (styles.cameras.empty()) styles.cameras.emplace_back();
+    return styles;
+}

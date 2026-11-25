@@ -130,7 +130,7 @@ void Editor::drawTabs(float x, float right) {
         if (selected) overlay_.rect(x, top + H - line, w, line, th().accent);
         const Icon kind = tab.kind == Workspace::Scene     ? Icon::Scene
                           : tab.kind == Workspace::Project ? Icon::Project
-                          : tab.kind == Workspace::Logic   ? Icon::Rune
+                          : tab.kind == Workspace::Logic   ? (project_.findRune(tab.name) ? runeIcon(project_.findRune(tab.name)->kind) : Icon::Rune)
                                                            : Icon::Template;
         const uint32_t color = selected ? th().text : hot ? th().text : th().textDim;
         iconCentered(kind, x + padL + iconW * 0.5f, top + H * 0.5f, selected ? th().accent : color);

@@ -213,3 +213,12 @@ flow 74 "out" 75
 flow 75 "out" 76
 data 77 "value" 76 "number"
 flow 76 "out" 78
+
+# --- The nexus is hit: the cameras of all players shake (camera rune "ShakeCamera", event "Signal arrives") ---
+node 79 event.nexus_hit 40 2780
+node 80 flow.for_each_player 300 2780
+node 81 player.camera_signal 560 2780
+value 81 "name" "shake"
+flow 79 "out" 80
+flow 80 "loop" 81
+data 80 "player" 81 "player"

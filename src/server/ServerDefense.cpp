@@ -15,13 +15,13 @@ constexpr int   kDefenseInterval = 30;  // ticks between two DefenseMsg without 
 constexpr float kHitTolerance = 1.5f;   // m more reach than at the client (as with attacks on players)
 } // namespace
 
-PlayerState Server::nexusSpawn() {
+PlayerState Server::nexusSpawn(const Client* who) {
     // Map with spawn points: at one of them (random, somewhat spread), view as placed
     if (const std::vector<MapPlaces::Spawn>& spawns = world_.places().spawns; !spawns.empty()) {
         const MapPlaces::Spawn& s = spawns[std::min((size_t)(rng_.uniform() * (float)spawns.size()), spawns.size() - 1)];
-        if (const SideRules* side = sideRules()) { // side view: exactly there, on the block below, view to the right
+        if (const SideRules* side = who ? sideOf(*who) : sideRules()) { // side view: there, on the block below, view right
             PlayerState state = spawnPlayerState(world_, s.x, side->laneZ, kPi * 0.5f);
-            state.feet.y = sideStandHeight(s.x, s.y + 1.0f);
+            state.feet.y = sideStandHeight(s.x, s.y + 1.0f, side);
             return state;
         }
         const float around = rng_.range(0.0f, 2.0f * kPi), away = rng_.range(0.0f, 1.2f);
@@ -39,7 +39,7 @@ PlayerState Server::nexusSpawn() {
 
 PlayerState Server::bedSpawn(const Client& client) {
     const auto it = beds_.find(client.key);
-    if (it == beds_.end()) return nexusSpawn();
+    if (it == beds_.end()) return nexusSpawn(&client);
     // Next to the bed (the head end points in the bed's view direction), view like the bed; outside its collision
     const Bed& bed = it->second;
     const float side = kBedHalfWidth + 0.5f;
@@ -571,8 +571,8 @@ void Server::restGuard(Monster& m) {
     m.life.health = std::min(m.maxHealth, m.life.health + whole);
 }
 
-float Server::sideStandHeight(float x, float maxY) const {
-    const SideRules* side = sideRules();
+float Server::sideStandHeight(float x, float maxY, const SideRules* side) const {
+    if (!side) side = sideRules();
     return standHeight(boxes_, world_.terrain(), x, side ? side->laneZ : 0.0f, maxY);
 }
 
@@ -641,8 +641,8 @@ void Server::updateVolumes() {
     }
 }
 
+// Runs while any character of the match plays jump and run; each player by their own character
 void Server::updateSideGame(double now) {
-    const SideRules& side = *sideRules();
     const float goalY = sideStandHeight(defense_.nexusX, world_.places().nexus ? world_.places().nexus->y + 1.0f : 1e9f);
     for (size_t i = 0; i < pickups_.size(); ++i) // pickup comes back
         if (pickupBackAt_[i] != 0 && now >= pickupBackAt_[i]) {
@@ -657,7 +657,9 @@ void Server::updateSideGame(double now) {
             c.state.powers = 0;
             c.powersUntil = 0;
         }
-        if (!c.life.alive()) continue;
+        const SideRules* own = sideOf(c);
+        if (!c.life.alive() || !own) continue;
+        const SideRules& side = *own;
         const Vec3& feet = c.state.feet;
         // Fall and goal: report once, only again after leaving
         const bool fell = feet.y < side.abyss;
@@ -984,7 +986,7 @@ void Server::updateDefense(double now) {
     runLogic(now);
     // Enemies of a wave and ones summoned by the AI (chat "/ki") run in every phase
     if (!monsters_.empty() || monstersToSpawn_ > 0) updateMonsters(now);
-    if (sideRules()) updateSideGame(now);
+    if (defenseMode() && styles_.anySide()) updateSideGame(now);
     if (!volumes_.empty()) updateVolumes();
     if (waveActive_ && monstersToSpawn_ == 0 && defense_.enemiesLeft == 0) {
         waveActive_ = false;

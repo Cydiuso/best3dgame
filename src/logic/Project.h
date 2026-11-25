@@ -10,6 +10,7 @@
 #include "logic/LogicGraph.h"
 #include "logic/LogicProgram.h"
 #include "rules/Defense.h"
+#include "rules/PlayStyle.h"
 #include "rules/SideScroller.h"
 
 // Project: what is developed in the editor without C++ – templates (assets with properties), the phases of the game
@@ -17,14 +18,14 @@
 // read the same files.
 //
 // Folder per project (userDataDir()/best3dgame/projects/NAME):
-//   project.txt             name of the project, map ("map NAME": scene from the editor, scene/Scene.h), play style
-//                           ("play side" + "rule NAME VALUE": jump-and-run in side view, rules/SideScroller.h), game
-//                           mode ("mode NAME", "phase NAME KIND") and the runes every match runs ("rune PATH", in order)
+//   project.txt             name of the project, map ("map NAME": scene from the editor, scene/Scene.h), game mode
+//                           ("mode NAME", "phase NAME KIND"), the runes every match runs ("rune PATH", in order) and
+//                           the default character and camera ("character PATH", "camera PATH": runes of these kinds)
 //   templates.txt           templates: "template NAME BASETYPE", below it per property "property KEY VALUE"
 //   models/FILE.glb         custom models of the templates (property "model", from Blender as glTF binary)
 //   runes/FOLDER/NAME.rune  runes (Rune), the folders as directories (also empty ones)
 // Older projects had the graph of the game mode in mode.txt: loading makes it a rune of the project (saving removes
-// the file).
+// the file); their play style ("play side", "rule KEY VALUE") becomes the runes "Character" and "SideCamera".
 //
 // The example project "Verteidigung" (assets/projects/verteidigung) is embedded into the program: the game mode that
 // used to be hard-coded in C++ (docs/CONCEPT.md) as a graph. If a project of the same name lies in the user's folder,
@@ -92,14 +93,27 @@ struct GameMode {
     std::vector<ModePhase> phases;
 };
 
-// Rune: a graph of visual logic – nodes, links and its own variables. The project names the runes every match runs
-// (Project::projectRunes, e.g. the rules of the game mode), a scene one more as its own (Scene::rune, like the level
-// blueprint of Unreal) for when it is the map. The server runs each as a program of its own and reports every event to
-// all of them. Runes lie in folders (the asset browser of the editor shows them like files). File:
-// projects/NAME/runes/FOLDER/NAME.rune ("rune 1", then the lines of the graph)
+// Rune: what the editor develops instead of C++, in folders (the asset browser shows them like files). Three kinds:
+// - Logic: a graph of visual logic – nodes, links and its own variables. The project names the runes every match runs
+//   (Project::projectRunes, e.g. the rules of the game mode), a scene one more as its own (Scene::rune, like the level
+//   blueprint of Unreal) for when it is the map. The server runs each as a program of its own and reports every event
+//   to all of them.
+// - Character: how a player moves and looks (rules/PlayStyle.h CharacterStyle: free or jump and run, figure, speed).
+// - Camera: how the picture follows the player (CameraStyle: first person, third person, from the side).
+// The project names a default character and camera, a scene can name its own for when it is the map, the logic switches
+// them per player ("Set character", "Set camera"). File: projects/NAME/runes/FOLDER/NAME.rune ("rune 1 KIND", then the
+// lines of the graph or of the style)
+enum class RuneKind : uint8_t { Logic, Character, Camera };
+std::string_view runeKindKey(RuneKind kind); // in the file: "logic", "character", "camera"
+const char*      runeKindName(RuneKind kind); // displayed
 struct Rune {
-    std::string path;  // "folder/subfolder/name" ('/' between the parts; without folder only the name)
-    LogicGraph  graph;
+    std::string    path;  // "folder/subfolder/name" ('/' between the parts; without folder only the name)
+    RuneKind       kind = RuneKind::Logic;
+    LogicGraph     graph;     // kind Logic: the rules; kind Camera: what the camera does per frame (NodeDomain::Camera)
+    CharacterStyle character; // kind Character (name = path when the server packs it)
+    CameraStyle    camera;    // kind Camera: the view and its values (its graph is the one above)
+    // Which nodes its graph may use
+    NodeDomain side() const { return kind == RuneKind::Camera ? NodeDomain::Camera : NodeDomain::Match; }
     std::string name() const;   // last part of the path
     std::string folder() const; // path without the name (empty = top level)
 };
@@ -112,14 +126,13 @@ struct Project {
     std::string                name = "Project";
     // Map of the match: name of a scene (scenesDir()/NAME). Empty = the valley from seed and world settings
     std::string                map;
-    // Play style: how the figures move and how the camera looks (default: free in 3D, first-person view; side view:
-    // jump-and-run). Goes to the clients with the content (net/Content.h)
-    PlayRules                  play;
+    // Default character and camera of a match (paths of runes of these kinds; empty = free movement, first person)
+    std::string                characterRune, cameraRune;
     std::vector<AssetTemplate> templates;
     GameMode                   mode;
     std::vector<Rune>          runes;        // sorted by path
     std::vector<std::string>   runeFolders;  // all folders (also empty ones), paths as Rune::path, sorted
-    std::vector<std::string>   projectRunes; // paths of the runes every match runs, in this order
+    std::vector<std::string>   projectRunes; // paths of the logic runes every match runs, in this order
 
     Rune*       findRune(std::string_view path);
     const Rune* findRune(std::string_view path) const;
@@ -129,10 +142,14 @@ struct Project {
     // The runes of a match in order: those of the project, then the rune of the map unless it is one of them (paths;
     // a path without a rune stays in the list – the server reports it)
     std::vector<std::string> matchRunes(std::string_view mapRune) const;
+    // Characters and cameras of a match: first the default (that of the map if it names one, otherwise the project's),
+    // then every rune of the kind (rules/PlayStyle.h; the server sends them to the clients)
+    PlayStyles playStyles(std::string_view mapCharacter, std::string_view mapCamera) const;
+    std::vector<std::string> runesOfKind(RuneKind kind) const; // paths
     // Compiled program of a rune; texts: those of the programs compiled before (LogicProgram::texts), so all programs
     // of a match know a timer or volume name by the same number
     LogicProgram compileRune(const Rune& rune, std::vector<LogicError>& errors, std::vector<std::string> texts = {}) const {
-        return compileLogic(rune.graph, context(), errors, std::move(texts));
+        return compileLogic(rune.graph, context(), errors, std::move(texts), rune.side());
     }
 
     // The embedded example projects: "Verteidigung" and "Sprunglauf" (jump-and-run in side view with its own map,
