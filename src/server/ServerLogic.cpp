@@ -35,7 +35,30 @@ void Server::loadProject() {
     }
     serverLog("Game mode \"{}\": {} nodes -> {} words of bytecode, {} rules, {} templates", project_.mode.name,
               program.nodeCount, program.code.size(), program.entries.size(), project_.templates.size());
+    // Rune of the map: compiled with the texts of the game mode, so both know a timer or volume by the same number
+    LogicProgram runeProgram;
+    runePath_.clear();
+    if (scene_ && !scene_->rune.empty()) {
+        if (const Rune* rune = project_.findRune(scene_->rune)) {
+            runeProgram = project_.compileRune(*rune, errors, program.texts);
+            for (const LogicError& e : errors)
+                serverLog("ERROR in the rune \"{}\" (node {}): {}", rune->path, e.node, plainText(e.text));
+            if (errors.empty()) {
+                program.texts = runeProgram.texts; // all texts of both (those of the game mode keep their numbers)
+                runePath_ = rune->path;
+                serverLog("Rune \"{}\" of the map: {} nodes -> {} words of bytecode, {} rules", rune->path,
+                          runeProgram.nodeCount, runeProgram.code.size(), runeProgram.entries.size());
+            } else {
+                serverLog("The rune \"{}\" has errors - it does not run", rune->path);
+                runeProgram = {};
+            }
+        } else {
+            serverLog("The map names the rune \"{}\" - the project \"{}\" has none of that name", scene_->rune,
+                      project_.name);
+        }
+    }
     logic_.load(std::move(program));
+    runeLogic_.load(std::move(runeProgram));
     monsterDefs_ = project_.monsterDefs();
     wave_ = templateWave(0);
     buildContent(); // the clients get exactly these templates (and the map)
@@ -66,10 +89,12 @@ void Server::runLogic(double now) {
     // other
     for (size_t i = 0; i < logicQueue_.size() && i < 64; ++i) {
         const PendingEvent e = logicQueue_[i]; // copy: the nodes append new ones
-        logic_.run(e.event, std::span<const double>(e.args, e.count), *this);
+        for (LogicVm* vm : logics()) vm->run(e.event, std::span<const double>(e.args, e.count), *this);
     }
     logicQueue_.clear();
-    if (logic_.takeVariablesChanged()) syncShownVariables();
+    bool changed = false;
+    for (LogicVm* vm : logics()) changed |= vm->takeVariablesChanged();
+    if (changed) syncShownVariables();
     if (defenseSave_) {
         defenseSave_ = false;
         saveDefense();
@@ -77,9 +102,10 @@ void Server::runLogic(double now) {
 }
 
 void Server::syncShownVariables() {
-    for (const LogicProgram::Variable& v : logic_.program().variables) {
+    for (LogicVm* vm : logics())
+    for (const LogicProgram::Variable& v : vm->program().variables) {
         if (v.show == LogicVariable::Show::None) continue;
-        const uint8_t value = (uint8_t)std::clamp(logic_.value(v), 0.0, 255.0);
+        const uint8_t value = (uint8_t)std::clamp(vm->value(v), 0.0, 255.0);
         uint8_t& shown = v.show == LogicVariable::Show::Round ? defense_.round : defense_.rounds;
         if (shown != value) defenseDirty_ = true;
         shown = value;

@@ -25,8 +25,11 @@ constexpr int      kMaxNativeInputs = 16, kMaxNativeOutputs = 4;
 
 class Compiler {
 public:
-    Compiler(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors)
-        : g_(graph), ctx_(context), errors_(errors) {}
+    Compiler(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors,
+             std::vector<std::string> texts)
+        : g_(graph), ctx_(context), errors_(errors) {
+        p_.texts = std::move(texts); // texts of programs compiled before: the same numbers in all of them
+    }
 
     LogicProgram run() {
         allocateVariables();
@@ -393,9 +396,10 @@ private:
 };
 } // namespace
 
-LogicProgram compileLogic(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors) {
+LogicProgram compileLogic(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors,
+                          std::vector<std::string> texts) {
     errors.clear();
-    return Compiler(graph, context, errors).run();
+    return Compiler(graph, context, errors, std::move(texts)).run();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

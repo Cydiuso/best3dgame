@@ -62,7 +62,10 @@ struct LogicProgram {
 };
 
 // Compiles the graph. On errors (errors not empty) the program is empty – then no rule runs.
-LogicProgram compileLogic(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors);
+// texts: the texts of programs compiled before (they keep their numbers, new ones are appended) – several programs
+// running side by side (game mode and the rune of the map) so name a timer or a volume with the same number
+LogicProgram compileLogic(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors,
+                          std::vector<std::string> texts = {});
 
 // The game world as the logic sees it: executes the nodes that do or query something in the game
 class LogicHost {

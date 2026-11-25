@@ -256,9 +256,10 @@ private:
     // strip of the image atlas below the thumbnails, tinted when drawn (colors of the theme) ---
     bool  rasterizeIcons();                   // true = the atlas has changed (upload it)
     float iconSize() const { return (float)iconPx_; } // edge of an icon in pixels
-    void  icon(Icon which, float x, float y, uint32_t color); // x, y = top left
-    void  iconCentered(Icon which, float centerX, float centerY, uint32_t color);
-    int   iconPx_ = 0;                        // size the atlas holds them in (0 = not yet)
+    // x, y = top left; large: the size kIconLargeSize (cards)
+    void  icon(Icon which, float x, float y, uint32_t color, bool large = false);
+    void  iconCentered(Icon which, float centerX, float centerY, uint32_t color, bool large = false);
+    int   iconPx_ = 0, iconLargePx_ = 0;      // sizes the atlas holds them in (0 = not yet)
 
     // --- Gizmo at the selected object (EditorGizmo.cpp), drawn in screen space over the scene (always visible, the
     // same size at every distance): move (arrows x/y/z, square in the middle = free on the ground), rotate (ring around
@@ -385,6 +386,28 @@ private:
     std::string              mapVolumesOf_;
     double                   mapVolumesAt_ = -100;
     PinType logicPinType(const LogicPin& pin) const;
+    // --- Runes (EditorRunes.cpp): further graphs of visual logic next to the game mode (logic/Project.h Rune), in
+    // folders. The asset browser of the scene shows them in the tab "Runes" (folders, new rune, open, give it to the
+    // scene); the workspace Logic edits either the game mode or one rune (runeOpen_) ---
+    LogicGraph&       logicGraph();          // the graph the workspace Logic shows
+    const LogicGraph& logicGraph() const;
+    void openRune(const std::string& path);  // show it in the workspace Logic (empty = the game mode)
+    bool createRune(const std::string& folder, const std::string& name);   // false + message if not possible
+    bool createRuneFolder(const std::string& folder, const std::string& name);
+    void deleteRune(const std::string& path);
+    void deleteRuneFolder(const std::string& folder);   // with all runes in it
+    bool renameRune(const std::string& path, const std::string& name);
+    bool renameRuneFolder(const std::string& folder, const std::string& name); // with everything in it
+    void newRuneEntry(bool folder); // "+ Folder"/"+ Rune": a free name in the folder shown, chosen for renaming
+    void assignRune(const std::string& path);           // rune of the open scene (empty = none)
+    void drawRuneBrowser(float x0, float y0, float w0, float y1); // tab "Runes" of the asset browser
+    void drawRuneInspector(float x, float& y, float w);          // the chosen card in the inspector
+    bool runRuneScript(const std::vector<std::string>& words);
+    std::string runeOpen_;                   // path of the rune in the workspace Logic (empty = game mode)
+    std::string runeFolder_;                 // folder the tab "Runes" shows (empty = top level)
+    std::string runeChosen_;                 // card selected there: path of a rune, or a folder with a '/' at the end
+    double      runeClickAt_ = -10;          // last click on a card (double click opens)
+    std::string runeClicked_;
     void    openNodeSuggestions(const LogicPin& from, float canvasX, float canvasY);
     std::vector<NodeSuggestion> nodeSuggestions() const; // for suggestFrom_, narrowed by suggestSearch_
     void    suggestionRect(size_t count, float& x, float& y, float& w, float& h) const;

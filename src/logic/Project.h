@@ -21,6 +21,7 @@
 //   templates.txt           templates: "template NAME BASETYPE", below it per property "property KEY VALUE"
 //   models/FILE.glb         custom models of the templates (property "model", from Blender as glTF binary)
 //   mode.txt                game mode: phases ("phase NAME KIND"), variables, nodes and links
+//   runes/FOLDER/NAME.rune  runes: further graphs (Rune), the folders as directories (also empty ones)
 //
 // The example project "Verteidigung" (assets/projects/verteidigung) is embedded into the program: the game mode that
 // used to be hard-coded in C++ (docs/CONCEPT.md) as a graph. If a project of the same name lies in the user's folder,
@@ -88,6 +89,21 @@ struct GameMode {
     LogicGraph             graph;
 };
 
+// Rune: a graph of visual logic of its own beside the game mode – the same nodes, its own variables. A scene names one
+// as its rune (Scene::rune, like the level blueprint of Unreal): when the scene is the map of a match, the server runs
+// it next to the game mode and reports every event to both. Runes lie in folders (the asset browser of the editor shows
+// them like files). File: projects/NAME/runes/FOLDER/NAME.rune – the lines of the graph as in mode.txt
+struct Rune {
+    std::string path;  // "folder/subfolder/name" ('/' between the parts; without folder only the name)
+    LogicGraph  graph;
+    std::string name() const;   // last part of the path
+    std::string folder() const; // path without the name (empty = top level)
+};
+// Valid name of a rune or folder: not empty, no '/', '\\', ':', '*', '?', '"', '<', '>', '|', not "." or ".."
+bool isRuneName(std::string_view name);
+// Folder and name to a path ("a/b" + "c" -> "a/b/c")
+std::string runePath(std::string_view folder, std::string_view name);
+
 struct Project {
     std::string                name = "Project";
     // Map of the match: name of a scene (scenesDir()/NAME). Empty = the valley from seed and world settings
@@ -97,6 +113,16 @@ struct Project {
     PlayRules                  play;
     std::vector<AssetTemplate> templates;
     GameMode                   mode;
+    std::vector<Rune>          runes;       // sorted by path
+    std::vector<std::string>   runeFolders; // all folders (also empty ones), paths as Rune::path, sorted
+
+    Rune*       findRune(std::string_view path);
+    const Rune* findRune(std::string_view path) const;
+    void        sortRunes();
+    // Compiled program of a rune; texts: those of the game mode (LogicProgram::texts), so both use the same numbers
+    LogicProgram compileRune(const Rune& rune, std::vector<LogicError>& errors, std::vector<std::string> texts = {}) const {
+        return compileLogic(rune.graph, context(), errors, std::move(texts));
+    }
 
     // The embedded example projects: "Verteidigung" and "Sprunglauf" (jump-and-run in side view with its own map,
     // assets/projects/sprunglauf + assets/scenes/sprunglauf)

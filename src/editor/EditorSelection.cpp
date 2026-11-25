@@ -8,6 +8,7 @@ void Editor::select(uint32_t id) {
     selected_ = id;
     alsoSelected_.clear();
     clearPart();
+    if (id) runeChosen_.clear(); // an object instead of a card of the tab "Runes" in the inspector
 }
 
 // Shift + click: a further object joins the selection and becomes the one the inspector shows; a selected one leaves it

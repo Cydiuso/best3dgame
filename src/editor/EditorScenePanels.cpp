@@ -272,6 +272,10 @@ void Editor::drawInspector() {
     }
 
     SceneEntity* e = scene_->find(selected_);
+    if (!e && !runeChosen_.empty() && assetCategory_ == "Runes") { // a card of the tab "Runes" is chosen
+        drawRuneInspector(x, y, w);
+        return;
+    }
     if (!e) {
         // Nothing selected: what belongs to the scene as a whole
         heading(tr("Scene"));
@@ -286,7 +290,26 @@ void Editor::drawInspector() {
             scene_->hours = hours;
             changed_ = true;
         }
-        y += 40 * S + 3 * gap;
+        y += 40 * S + gap;
+        // Rune of the scene: its logic runs next to the game mode when the scene is the map of a match
+        {
+            std::vector<std::string> runes{std::string()};
+            for (const Rune& rune : project_.runes) runes.push_back(rune.path);
+            const auto at = std::ranges::find(runes, scene_->rune);
+            const int index = at == runes.end() ? 0 : (int)(at - runes.begin());
+            const std::string shown = scene_->rune.empty() ? tr("(none)") : at == runes.end() ? scene_->rune + " ?" : scene_->rune;
+            if (const int step = ui_.choice(tr("Rune"), shown, x, y, w, rowH, index, (int)runes.size()))
+                assignRune(runes[(size_t)std::clamp(index + step, 0, (int)runes.size() - 1)]);
+            y += rowH + gap;
+            if (!scene_->rune.empty() && at != runes.end() && ui_.button(tr("Open the rune"), x, y, w, rowH))
+                openRune(scene_->rune);
+            if (!scene_->rune.empty() && at != runes.end()) y += rowH + gap;
+            if (at == runes.end()) {
+                overlay_.text(x, y, fitText(tr("Not a rune of this project"), w, S * 0.9f), th().error, S * 0.9f);
+                y += 20 * S;
+            }
+        }
+        y += 2 * gap;
         heading(tr("Controls"));
         const char* help[] = {trKey("Right mouse button + WASD/Q/E: fly"), trKey("Mouse wheel: forward/back, with RMB speed"),
                               trKey("Left: select, drag at the gizmo"), trKey("Shift + click: select several"),
@@ -528,15 +551,34 @@ void Editor::drawAssets() {
     for (const AssetDef& a : assetCatalog())
         if (std::find(categories.begin(), categories.end(), a.category) == categories.end())
             categories.push_back(a.category);
+    categories.push_back("Runes"); // graphs of the project in folders (EditorRunes.cpp), not objects of the scene
     float x = x0 + kPad * S;
-    for (const std::string& c : categories) { // c: English key of the catalog
-        const float tw = Overlay::textWidth(tr(c), S, FontStyle::Bold) + 20 * S;
-        if (x + tw > x0 + w0) break; // a very narrow scene: the rest does not fit
-        if (ui_.tab(tr(c), x, y0 + line, tw, tabH - line, c == assetCategory_)) {
-            assetCategory_ = c;
+    float allTabs = 0;
+    for (const std::string& c : categories) allTabs += Overlay::textWidth(tr(c), S, FontStyle::Bold) + 24 * S;
+    if (x + allTabs > x0 + w0) {
+        // Not all tabs fit (narrow scene, large interface): one choice row with arrows instead, so every category stays
+        // reachable
+        const auto at = std::ranges::find(categories, assetCategory_);
+        const int index = at == categories.end() ? 0 : (int)(at - categories.begin());
+        const float rowW = std::min(w0 - 2 * kPad * S, 360 * S);
+        if (const int step = ui_.choice(tr("Category"), tr(categories[(size_t)index]), x, y0 + line + 1 * S, rowW,
+                                        tabH - line - 2 * S, index, (int)categories.size())) {
+            assetCategory_ = categories[(size_t)std::clamp(index + step, 0, (int)categories.size() - 1)];
             assetScroll_ = 0;
         }
-        x += tw + 4 * S;
+    } else {
+        for (const std::string& c : categories) { // c: English key of the catalog
+            const float tw = Overlay::textWidth(tr(c), S, FontStyle::Bold) + 20 * S;
+            if (ui_.tab(tr(c), x, y0 + line, tw, tabH - line, c == assetCategory_)) {
+                assetCategory_ = c;
+                assetScroll_ = 0;
+            }
+            x += tw + 4 * S;
+        }
+    }
+    if (assetCategory_ == "Runes") {
+        drawRuneBrowser(x0, y0 + tabH + line, w0, y0 + h0);
+        return;
     }
     // Cards of the assets in rows (a taller panel shows more of them); the mouse wheel over the cards scrolls
     const float gridTop = y0 + tabH + 8 * S, gridBottom = y0 + h0 - 6 * S, gap = 6 * S;

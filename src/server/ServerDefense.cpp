@@ -337,22 +337,23 @@ void Server::loadDefense() {
     placeGuards();
     if (!record.exists) {
         // New world: the rule "Neue Partie beginnt" sets start values and the first phase
-        logic_.resetVariables();
+        for (LogicVm* vm : logics()) vm->resetVariables();
         fireLogic(LogicEvent::MatchStart);
         runLogic(now);
     } else {
         // Saved match: variables, nexus and the phase in which it continues (without "Phase beginnt")
         const std::vector<ModePhase>& phases = project_.mode.phases;
-        for (const LogicProgram::Variable& v : logic_.program().variables) {
-            const auto it = std::ranges::find_if(record.variables, [&](const auto& saved) { return saved.first == v.name; });
-            if (it != record.variables.end()) {
-                if (v.saved) logic_.setValue(v, it->second);
-            } else if (v.show == LogicVariable::Show::Round) { // save state from earlier: only the display was in it
-                logic_.setValue(v, record.round);
-            } else if (v.show == LogicVariable::Show::Rounds) {
-                logic_.setValue(v, record.rounds > 0 ? record.rounds : roundCount(world_.settings()));
+        for (LogicVm* vm : logics()) // game mode and rune of the map: variables by name
+            for (const LogicProgram::Variable& v : vm->program().variables) {
+                const auto it = std::ranges::find_if(record.variables, [&](const auto& saved) { return saved.first == v.name; });
+                if (it != record.variables.end()) {
+                    if (v.saved) vm->setValue(v, it->second);
+                } else if (v.show == LogicVariable::Show::Round) { // save state from earlier: only the display was in it
+                    vm->setValue(v, record.round);
+                } else if (v.show == LogicVariable::Show::Rounds) {
+                    vm->setValue(v, record.rounds > 0 ? record.rounds : roundCount(world_.settings()));
+                }
             }
-        }
         defense_.nexusHealth = (uint16_t)std::clamp(record.nexusHealth, 0, kNexusHealth);
         nexusAllowed_ = record.nexusAllowed >= 0 ? record.nexusAllowed != 0 : record.phase == DefensePhase::Setup;
         defense_.nexusMovable = nexusAllowed_ && !nexusMoved_;
@@ -386,8 +387,9 @@ void Server::saveDefense() {
         .nexusZ = defense_.nexusZ,
         .nexusMoved = nexusMoved_,
     };
-    for (const LogicProgram::Variable& v : logic_.program().variables)
-        if (v.saved) record.variables.emplace_back(v.name, logic_.value(v));
+    for (LogicVm* vm : logics())
+        for (const LogicProgram::Variable& v : vm->program().variables)
+            if (v.saved) record.variables.emplace_back(v.name, vm->value(v));
     for (const auto& [key, bed] : beds_) record.beds.push_back({key, bed.x, bed.z, bed.yaw});
     record.guardsDefeated.assign(guardsDefeated_.begin(), guardsDefeated_.end());
     std::string error;
@@ -409,7 +411,7 @@ void Server::resetDefense(double now) {
     defense_.enemiesLeft = 0;
     timers_.clear();
     logicQueue_.clear();
-    logic_.resetVariables();
+    for (LogicVm* vm : logics()) vm->resetVariables();
     fireLogic(LogicEvent::MatchStart);
     runLogic(now);
     defenseDirty_ = true;

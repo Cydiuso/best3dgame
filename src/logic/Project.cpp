@@ -318,7 +318,69 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
     const std::string modeText = readFile(dir / "mode.txt", ok);
     Project p;
     if (!parseProject(projectText, templatesText, modeText, p, error)) return std::nullopt;
+    // Runes: every file NAME.rune below runes/, every directory a folder
+    std::error_code ec;
+    const fs::path runesDir = dir / "runes";
+    for (fs::recursive_directory_iterator it(runesDir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::string relative = utf8Of(it->path().lexically_relative(runesDir));
+        std::replace(relative.begin(), relative.end(), '\\', '/');
+        if (it->is_directory(ec)) {
+            p.runeFolders.push_back(relative);
+            continue;
+        }
+        if (it->path().extension() != ".rune") continue;
+        Rune rune;
+        rune.path = relative.substr(0, relative.size() - 5); // without ".rune"
+        const std::string text = readFile(it->path(), ok);
+        if (!forEachLine(text, relative, error, [&](const std::vector<std::string>& w, std::string& problem) {
+                return w[0] == "rune" || rune.graph.parseLine(w, problem); // "rune 1": version
+            }))
+            return std::nullopt;
+        p.runes.push_back(std::move(rune));
+    }
+    p.sortRunes();
     return p;
+}
+
+std::string Rune::name() const {
+    const size_t slash = path.rfind('/');
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+std::string Rune::folder() const {
+    const size_t slash = path.rfind('/');
+    return slash == std::string::npos ? std::string() : path.substr(0, slash);
+}
+
+bool isRuneName(std::string_view name) {
+    if (name.empty() || name == "." || name == ".." || name.size() > 60) return false;
+    for (char c : name)
+        if (std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20) return false;
+    return name.front() != ' ' && name.back() != ' ' && name.back() != '.';
+}
+
+std::string runePath(std::string_view folder, std::string_view name) {
+    return folder.empty() ? std::string(name) : std::string(folder) + "/" + std::string(name);
+}
+
+Rune* Project::findRune(std::string_view path) {
+    for (Rune& r : runes)
+        if (r.path == path) return &r;
+    return nullptr;
+}
+const Rune* Project::findRune(std::string_view path) const { return const_cast<Project*>(this)->findRune(path); }
+
+void Project::sortRunes() {
+    std::sort(runes.begin(), runes.end(), [](const Rune& a, const Rune& b) { return a.path < b.path; });
+    // Every folder of a rune is a folder, and so is every folder above a folder
+    std::vector<std::string> all = runeFolders;
+    for (const Rune& r : runes)
+        if (!r.folder().empty()) all.push_back(r.folder());
+    for (size_t i = 0; i < all.size(); ++i)
+        for (size_t slash = all[i].find('/'); slash != std::string::npos; slash = all[i].find('/', slash + 1))
+            all.push_back(all[i].substr(0, slash));
+    std::sort(all.begin(), all.end());
+    all.erase(std::unique(all.begin(), all.end()), all.end());
+    runeFolders = std::move(all);
 }
 
 std::string Project::templatesText() const {
@@ -359,8 +421,33 @@ bool Project::save(const fs::path& dir, std::string& error) const {
     if (!map.empty()) // map: a scene from the editor (otherwise the valley from seed and world settings)
         projectText += std::format("map {}\n", quoteText(map));
     if (play.sideView) projectText += playRulesText(play); // side view play style with its rules
-    return writeAtomic(dir / "project.txt", projectText, error) &&
-           writeAtomic(dir / "templates.txt", templatesText(), error) && writeAtomic(dir / "mode.txt", modeText, error);
+    if (!writeAtomic(dir / "project.txt", projectText, error) || !writeAtomic(dir / "templates.txt", templatesText(), error) ||
+        !writeAtomic(dir / "mode.txt", modeText, error))
+        return false;
+    // Runes: folders as directories, every rune a file; what no longer exists (deleted, renamed) goes away
+    const fs::path runesDir = dir / "runes";
+    for (const std::string& folder : runeFolders) fs::create_directories(runesDir / pathOf(folder), ec);
+    std::vector<fs::path> written;
+    for (const Rune& rune : runes) {
+        std::string text = "# best3dgame rune: a graph of visual logic (edit it in the editor under \"Logic\")\nrune 1\n";
+        rune.graph.appendText(text);
+        const fs::path file = runesDir / pathOf(rune.path + ".rune");
+        fs::create_directories(file.parent_path(), ec);
+        if (!writeAtomic(file, text, error)) return false;
+        written.push_back(file.lexically_normal());
+    }
+    std::vector<fs::path> stale;
+    for (fs::recursive_directory_iterator it(runesDir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::string relative = utf8Of(it->path().lexically_relative(runesDir));
+        std::replace(relative.begin(), relative.end(), '\\', '/');
+        const bool folder = it->is_directory(ec);
+        if (folder ? std::find(runeFolders.begin(), runeFolders.end(), relative) == runeFolders.end()
+                   : it->path().extension() == ".rune" &&
+                         std::find(written.begin(), written.end(), it->path().lexically_normal()) == written.end())
+            stale.push_back(it->path());
+    }
+    for (const fs::path& path : stale) fs::remove_all(path, ec); // (a stale folder takes its contents along)
+    return true;
 }
 
 LogicContext Project::context() const {

@@ -42,6 +42,9 @@ void Editor::loadProject(const std::string& name) {
     logicSelected_ = 0;
     variableSelected_ = -1;
     templateSelected_ = 0;
+    runeOpen_.clear();
+    runeFolder_.clear();
+    runeChosen_.clear();
     compileProject();
     reloadProjectModels(true);
     modelChoicesAt_ = -100; // another folder: reread the model files right away
@@ -81,6 +84,11 @@ int Editor::projectModelIndex(const std::string& file) const {
 }
 
 void Editor::compileProject() {
+    // The graph shown: a rune or the game mode
+    if (const Rune* rune = project_.findRune(runeOpen_)) {
+        logicProgram_ = project_.compileRune(*rune, logicErrors_);
+        return;
+    }
     logicProgram_ = project_.compile(logicErrors_);
     if (project_.mode.phases.empty()) logicErrors_.push_back({0, trKey("The game mode needs at least one phase")});
 }
@@ -227,11 +235,15 @@ bool Editor::volumePicker(uint32_t node, int pin, std::string_view label, std::s
 }
 
 void Editor::renameReferences(PinType type, const std::string& before, const std::string& after) {
-    for (LogicNode& node : project_.mode.graph.nodes) {
-        const std::vector<PinDef> pins = project_.mode.graph.inputs(node);
-        for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i)
-            if (pins[i].type == type && node.values[i].text == before) node.values[i].text = after;
-    }
+    // In the game mode and in every rune (they share phases, templates and items)
+    std::vector<LogicGraph*> graphs{&project_.mode.graph};
+    for (Rune& rune : project_.runes) graphs.push_back(&rune.graph);
+    for (LogicGraph* graph : graphs)
+        for (LogicNode& node : graph->nodes) {
+            const std::vector<PinDef> pins = graph->inputs(node);
+            for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i)
+                if (pins[i].type == type && node.values[i].text == before) node.values[i].text = after;
+        }
     // Placed enemies of the open scene name their template
     if (type == PinType::Template && scene_)
         for (SceneEntity& e : scene_->entities)
@@ -253,6 +265,17 @@ void Editor::logProjectSummary() const {
             project_.mode.graph.nodes.size(), project_.mode.graph.links.size(), logicProgram_.code.size(),
             logicProgram_.entries.size(), logicErrors_.size());
     for (const LogicError& e : logicErrors_) logInfo("  Error (node {}): {}", e.node, plainText(e.text));
+    // Runes: folders and graphs; which one the workspace shows and which one the open scene uses
+    logInfo("Project \"{}\": {} runes in {} folders{}{}", project_.name, project_.runes.size(), project_.runeFolders.size(),
+            runeOpen_.empty() ? std::string() : std::format(", shown: \"{}\"", runeOpen_),
+            scene_ && !scene_->rune.empty() ? std::format(", rune of the scene: \"{}\"", scene_->rune) : std::string());
+    for (const std::string& folder : project_.runeFolders) logInfo("  Folder \"{}\"", folder);
+    for (const Rune& rune : project_.runes) {
+        std::vector<LogicError> errors;
+        const LogicProgram program = project_.compileRune(rune, errors);
+        logInfo("  Rune \"{}\": {} nodes, {} variables -> {} rules, {} errors", rune.path, rune.graph.nodes.size(),
+                rune.graph.variables.size(), program.entries.size(), errors.size());
+    }
     for (const AssetTemplate& t : project_.templates) {
         std::string line;
         const BaseTypeDef* type = findBaseType(t.base);
@@ -270,7 +293,8 @@ void Editor::logProjectSummary() const {
 bool Editor::runProjectScript(const std::string& step) {
     const std::vector<std::string> w = splitLine(step);
     if (w.empty()) return false;
-    LogicGraph& graph = project_.mode.graph;
+    if (runRuneScript(w)) return true; // runes (EditorRunes.cpp)
+    LogicGraph& graph = logicGraph();
     auto number = [&](size_t i) {
         double value = 0;
         if (i < w.size()) parseNumberText(w[i], value);
@@ -365,7 +389,7 @@ void Editor::drawLogicWorkspace() {
     updateNodeSuggestions(); // an open list of suggestions takes the input of this frame
     if (!ui_.typing()) {
         if (in.wasKeyPressed(VK_DELETE) && logicSelected_) {
-            project_.mode.graph.remove(logicSelected_);
+            logicGraph().remove(logicSelected_);
             logicSelected_ = 0;
             projectChanged();
         }
@@ -385,14 +409,14 @@ void Editor::drawLogicWorkspace() {
                        (long long)logicErrors_.size());
         figuresColor_ = th().error;
     } else {
-        figures_ = trf("Logic in order: {} nodes, {} words of bytecode, {} rules", project_.mode.graph.nodes.size(),
+        figures_ = trf("Logic in order: {} nodes, {} words of bytecode, {} rules", logicGraph().nodes.size(),
                        logicProgram_.code.size(), logicProgram_.entries.size());
         figuresColor_ = th().ok;
     }
 }
 
 void Editor::duplicateLogicNode() {
-    LogicGraph& graph = project_.mode.graph;
+    LogicGraph& graph = logicGraph();
     const LogicNode* source = graph.find(logicSelected_);
     if (!source) return;
     const LogicNode copy = *source; // add() can invalidate the pointer
@@ -405,7 +429,7 @@ void Editor::duplicateLogicNode() {
 
 void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
     const float S = s(), z = kZooms[logicZoom_] * S;
-    LogicGraph& graph = project_.mode.graph;
+    LogicGraph& graph = logicGraph();
     Input& in = window_.input();
     const float mx = in.mouseX(), my = in.mouseY();
     const bool over = !dividerBusy() && mx >= x0 && mx < x1 && my >= y0 && my < y1;
@@ -599,7 +623,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
 
 void Editor::addLogicNode(const NodeDef& def) {
     const float S = s(), z = kZooms[logicZoom_] * S;
-    LogicGraph& graph = project_.mode.graph;
+    LogicGraph& graph = logicGraph();
     std::string param;
     const bool usesVariable = def.kind == NodeKind::GetVariable || def.kind == NodeKind::SetVariable ||
                               def.kind == NodeKind::ChangeVariable;
@@ -622,12 +646,25 @@ void Editor::addLogicNode(const NodeDef& def) {
 // Left: node list (with search) and below it the variables of the game mode
 void Editor::drawLogicPalette(float x, float y, float w, float h) {
     const float S = s(), rowH = 19 * S;
-    LogicGraph& graph = project_.mode.graph;
+    LogicGraph& graph = logicGraph();
     const Input& in = window_.input();
     const float line = std::max(1.0f, std::round(S));
     panelGround(x, y, w, h);
     overlay_.rect(x + w - line, y, line, h, th().border);
-    const float headBottom = panelHeader(x, y, w - line, tr("Nodes"));
+    float headBottom = panelHeader(x, y, w - line, tr("Nodes"));
+    // Which graph the workspace shows: the game mode or a rune of the project (asset browser of the scene: tab Runes)
+    {
+        std::vector<std::string> graphs{std::string()};
+        for (const Rune& rune : project_.runes) graphs.push_back(rune.path);
+        const auto at = std::ranges::find(graphs, runeOpen_);
+        const int index = at == graphs.end() ? 0 : (int)(at - graphs.begin());
+        const std::string shown = runeOpen_.empty() ? tr("Game mode") : runeOpen_.substr(runeOpen_.rfind('/') + 1);
+        const float labelW = Overlay::textWidth(tr("Graph"), S) + 12 * S;
+        if (const int step = ui_.choice(tr("Graph"), fitText(shown, w - 2 * kPad * S - labelW - 2 * ui_.choiceArrowWidth(), S),
+                                        x + kPad * S, headBottom + 6 * S, w - 2 * kPad * S, kRowH * S, index, (int)graphs.size()))
+            openRune(graphs[(size_t)std::clamp(index + step, 0, (int)graphs.size() - 1)]);
+        headBottom += (kRowH + 6) * S;
+    }
     const float searchW = Overlay::textWidth(tr("Search"), S) + 12 * S;
     ui_.textField(tr("Search"), nodeSearch_, 24, x + kPad * S, headBottom + 6 * S, w - 2 * kPad * S, kRowH * S, searchW);
 
@@ -700,7 +737,7 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
 // Right: the selected node (fixed values of its inputs), the selected variable or the game mode with its phases
 void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
     const float S = s();
-    LogicGraph& graph = project_.mode.graph;
+    LogicGraph& graph = logicGraph();
     const float line = std::max(1.0f, std::round(S));
     panelGround(x0, y0, w0, h0);
     overlay_.rect(x0, y0, line, h0, th().border);
@@ -863,6 +900,33 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         return;
     }
 
+    // Nothing selected, a rune shown: its name, where it is used
+    if (Rune* rune = project_.findRune(runeOpen_)) {
+        heading(tr("Rune"));
+        std::string name = rune->name();
+        const std::string path = rune->path;
+        ui_.textField(tr("Name"), name, 40, x, y, w, rowH, labelW);
+        if (name != rune->name()) renameRune(path, name); // only valid and free names take
+        y += rowH + gap;
+        overlay_.text(x, y, fitText(trf("Folder: {}", rune->folder().empty() ? tr("(top level)") : rune->folder()), w, S),
+                      th().textDim, S);
+        y += 22 * S;
+        y += wrappedText(overlay_, x, y, w,
+                         tr("A rune is a graph of its own with the same nodes and its own variables. A scene that uses it "
+                            "runs it next to the game mode when it is the map of a match: every event reaches both."),
+                         th().textDim, S * 0.9f) + gap;
+        if (scene_) {
+            const bool used = scene_->rune == runeOpen_;
+            overlay_.text(x, y, fitText(used ? trf("Used by the scene {}", scene_->name) : trf("Not used by the scene {}", scene_->name), w, S),
+                          used ? th().ok : th().textDim, S);
+            y += 22 * S;
+            if (ui_.button(used ? tr("Remove from the scene") : tr("Use in the open scene"), x, y, w, rowH))
+                assignRune(used ? std::string() : runeOpen_);
+            y += rowH + gap;
+        }
+        if (ui_.button(tr("Back to the game mode"), x, y, w, rowH)) openRune({});
+        return;
+    }
     // Nothing selected: the game mode
     heading(tr("Game mode"));
     const std::string modeBefore = project_.mode.name;
@@ -986,7 +1050,7 @@ void Editor::drawLogicStatus(float x, float y, float w, float h) {
         overlay_.text(x + kPad * S + 14 * S, ry + 1 * S,
                       fitText(e.node ? trf("Node {}: {}", e.node, trText(e.text)) : trText(e.text), w - 2 * kPad * S - 14 * S, S), th().text, S);
         if (hot && in.wasMouseClicked() && e.node) {
-            if (const LogicNode* node = project_.mode.graph.find(e.node)) {
+            if (const LogicNode* node = logicGraph().find(e.node)) {
                 logicSelected_ = e.node;
                 logicX_ = node->x - 200;
                 logicY_ = node->y - 150;

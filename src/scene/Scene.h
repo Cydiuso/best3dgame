@@ -157,6 +157,9 @@ public:
     WorldSettings settings;             // seed mode
     std::shared_ptr<HeightGrid> grid;   // custom map
     float         hours = 13.0f;        // time of day the scene starts with (editor: light)
+    // Rune of the scene (logic/Project.h Rune::path in the project that uses the scene as its map; empty = none): the
+    // server runs it next to the game mode
+    std::string   rune;
     std::vector<SceneEntity> entities;
 
     // New scene: custom map (halfSize m around the origin, flat at height base) or valley from seed

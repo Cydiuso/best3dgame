@@ -48,6 +48,9 @@ const char kOptions[] = {
 const char kQuit[] = {
 #include "icon-quit.svg.inc"
 };
+const char kRune[] = {
+#include "icon-rune.svg.inc"
+};
 
 struct Source {
     const char* name; // for the log
@@ -67,16 +70,20 @@ constexpr std::array<Source, (size_t)Icon::Count> kSources = {{
     {"folder", kFolder},
     {"options", kOptions},
     {"quit", kQuit},
+    {"rune", kRune},
 }};
 
-// Place in the image atlas: the strip below the thumbnails (from kIconStripTop), one cell per icon. An icon is at
-// most kIconCell - 2 pixels large, so a transparent border stays around it
+// Place in the image atlas: the strip below the thumbnails (from kIconStripTop), one cell per icon – first all small,
+// then all large. An icon is at most kIconCell - 2 pixels large, so a transparent border stays around it
 constexpr int kIconCell = 64;
 constexpr int kIconsPerRow = (int)HudRenderer::kImageAtlasSize / kIconCell;
+static_assert(2 * (int)Icon::Count <= kIconsPerRow * (((int)HudRenderer::kImageAtlasSize - kIconStripTop) / kIconCell),
+              "the strip of the atlas holds every icon twice (small and large)");
 
-void cellOf(Icon which, int& x, int& y) {
-    x = ((int)which % kIconsPerRow) * kIconCell;
-    y = kIconStripTop + ((int)which / kIconsPerRow) * kIconCell;
+void cellOf(Icon which, bool large, int& x, int& y) {
+    const int index = (int)which + (large ? (int)Icon::Count : 0);
+    x = (index % kIconsPerRow) * kIconCell;
+    y = kIconStripTop + (index / kIconsPerRow) * kIconCell;
 }
 
 } // namespace
@@ -97,13 +104,17 @@ const SvgIcon& editorIcon(Icon which) {
 // alpha (the overlay multiplies the tint onto it). Only does something when the size has changed – the window was
 // resized or the option "Interface size" set; true = the atlas must be uploaded
 bool Editor::rasterizeIcons() {
-    const int size = std::clamp((int)std::lround(kIconSize * s()), 8, kIconCell - 2);
-    if (size == iconPx_ || thumbAtlas_.empty()) return false;
-    iconPx_ = size;
+    const int smallPx = std::clamp((int)std::lround(kIconSize * s()), 8, kIconCell - 2);
+    if (smallPx == iconPx_ || thumbAtlas_.empty()) return false;
+    iconPx_ = smallPx;
+    iconLargePx_ = std::clamp((int)std::lround(kIconLargeSize * s()), 8, kIconCell - 2);
     const size_t stride = HudRenderer::kImageAtlasSize;
-    for (int i = 0; i < (int)Icon::Count; ++i) {
+    for (int k = 0; k < 2 * (int)Icon::Count; ++k) {
+        const int i = k % (int)Icon::Count;
+        const bool large = k >= (int)Icon::Count;
+        const int size = large ? iconLargePx_ : iconPx_;
         int cellX, cellY;
-        cellOf((Icon)i, cellX, cellY);
+        cellOf((Icon)i, large, cellX, cellY);
         // White also where nothing is covered: the texture filter would otherwise mix black into the edges
         for (int y = 0; y < kIconCell; ++y)
             std::fill_n(&thumbAtlas_[(size_t)(cellY + y) * stride + (size_t)cellX], kIconCell, 0x00FFFFFFu);
@@ -117,15 +128,16 @@ bool Editor::rasterizeIcons() {
 }
 
 // Drawn pixel for pixel as rasterized (at whole pixels), therefore sharp
-void Editor::icon(Icon which, float x, float y, uint32_t color) {
+void Editor::icon(Icon which, float x, float y, uint32_t color, bool large) {
     if (iconPx_ <= 0) return;
     int cellX, cellY;
-    cellOf(which, cellX, cellY);
-    const float atlas = (float)HudRenderer::kImageAtlasSize, size = (float)iconPx_;
+    cellOf(which, large, cellX, cellY);
+    const float atlas = (float)HudRenderer::kImageAtlasSize, size = (float)(large ? iconLargePx_ : iconPx_);
     const float u = (float)(cellX + 1) / atlas, v = (float)(cellY + 1) / atlas;
     overlay_.image(std::round(x), std::round(y), size, size, u, v, u + size / atlas, v + size / atlas, color);
 }
 
-void Editor::iconCentered(Icon which, float centerX, float centerY, uint32_t color) {
-    icon(which, centerX - iconSize() * 0.5f, centerY - iconSize() * 0.5f, color);
+void Editor::iconCentered(Icon which, float centerX, float centerY, uint32_t color, bool large) {
+    const float size = (float)(large ? iconLargePx_ : iconPx_);
+    icon(which, centerX - size * 0.5f, centerY - size * 0.5f, color, large);
 }

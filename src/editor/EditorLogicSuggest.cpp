@@ -21,7 +21,7 @@ constexpr int   kListRows = 12;                                // rows visible a
 
 PinType Editor::logicPinType(const LogicPin& pin) const {
     if (pin.exec) return PinType::Exec;
-    const LogicGraph&   graph = project_.mode.graph;
+    const LogicGraph&   graph = logicGraph();
     const LogicNode*    node = graph.find(pin.node);
     std::vector<PinDef> pins;
     if (node) pins = pin.output ? graph.outputs(*node) : graph.inputs(*node);
@@ -29,7 +29,7 @@ PinType Editor::logicPinType(const LogicPin& pin) const {
 }
 
 void Editor::openNodeSuggestions(const LogicPin& from, float canvasX, float canvasY) {
-    if (!project_.mode.graph.find(from.node)) return;
+    if (!logicGraph().find(from.node)) return;
     suggestOpen_ = true;
     suggestFrom_ = from;
     suggestX_ = canvasX;
@@ -44,7 +44,7 @@ void Editor::openNodeSuggestions(const LogicPin& from, float canvasX, float canv
 // starts at an output, an output for one that starts at an input. Variable nodes once per variable of that type
 std::vector<Editor::NodeSuggestion> Editor::nodeSuggestions() const {
     std::vector<NodeSuggestion> list;
-    const LogicGraph& graph = project_.mode.graph;
+    const LogicGraph& graph = logicGraph();
     const PinType     type = logicPinType(suggestFrom_);
     for (const NodeDef& def : nodeCatalog()) {
         const bool usesVariable = def.kind == NodeKind::GetVariable || def.kind == NodeKind::SetVariable ||
@@ -91,7 +91,7 @@ void Editor::suggestionRect(size_t count, float& x, float& y, float& w, float& h
 // First thing in the workspace: the open list takes mouse and keys, then hides them from everything below it
 void Editor::updateNodeSuggestions() {
     if (!suggestOpen_) return;
-    if (!project_.mode.graph.find(suggestFrom_.node)) { // the node is gone (deleted by script, another project)
+    if (!logicGraph().find(suggestFrom_.node)) { // the node is gone (deleted by script, another project)
         suggestOpen_ = false;
         return;
     }
@@ -144,7 +144,7 @@ void Editor::updateNodeSuggestions() {
 
 // The node goes where the link was dropped – so that the pin it is connected at lies under that spot
 void Editor::insertSuggestedNode(const NodeSuggestion& choice) {
-    LogicGraph&    graph = project_.mode.graph;
+    LogicGraph&    graph = logicGraph();
     const uint32_t id = graph.add(choice.def->key, suggestX_, suggestY_, choice.param);
     if (!id) return;
     const bool       input = suggestFrom_.output; // the new node is connected at an input
@@ -206,7 +206,7 @@ void Editor::drawNodeSuggestions() {
 // an output or input, "out"/"true"/... for an exec output, "in" for the exec input); "suggest-pick TEXT" chooses the
 // first row that contains TEXT (or whose node has this key, e.g. player.defeat)
 bool Editor::runSuggestScript(const std::vector<std::string>& w) {
-    LogicGraph& graph = project_.mode.graph;
+    LogicGraph& graph = logicGraph();
     if (w[0] == "suggest" && w.size() >= 5) {
         const uint32_t   id = (uint32_t)std::atoi(w[1].c_str());
         const LogicNode* node = graph.find(id);

@@ -200,7 +200,11 @@ it or begins a copy of the example under this name). Script steps: `workspace sc
 `node KIND X Y [VARIABLE]` (new nodes count from the highest number + 1, in the example from 79),
 `value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in mode.txt; pins by their key,
 e.g. `template`, `b`, `out`), `suggest NO PIN X Y` (drop a link from this pin on the canvas: opens the list of fitting
-nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `volume-list NO` (opens the list of the volumes of the map at the pin "Volume"), `view X Y LEVEL`, `template NAME` (create or select),
+nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `volume-list NO` (opens the list of the volumes of the map at the pin "Volume"), runes: `rune PATH`
+(create if new and show it in the workspace; nodes, values and links then go into it), `game-mode` (show the game mode
+again), `rune-folder PATH`, `scene-rune PATH|-` (rune of the open scene), `delete-rune PATH`, `rune-browse [FOLDER]`
+(asset browser, tab Runes), `rune-choose PATH` (folder with '/' at the end), `rune-new folder|rune`, `rune-rename PATH
+NAME`; `view X Y LEVEL`, `template NAME` (create or select),
 `property TEMPLATE KEY VALUE` (keys of the base type: health, damage, nexus_damage, speed, swing_pause, reach,
 attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`), `map SCENE` (map of the project, `-` = valley from
@@ -441,7 +445,15 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                never in the client or renderer; what runs per tick over many things (AI, pathfinding, combat) stays C++
                and is triggered by the graph (node = LogicFn). New nodes: entry in LogicNodes.cpp, if needed LogicFn/
                LogicEvent + implementation in ServerLogic.cpp; offer nothing that would have to run per frame.
-               Files: userDataDir()/best3dgame/projects/NAME/{project.txt, templates.txt, mode.txt}; the example
+               Runes (Rune in Project.h): further graphs next to the game mode – the same nodes, own variables –, in
+               folders (projects/NAME/runes/FOLDER/NAME.rune, folders as directories, also empty ones;
+               Project::runes/runeFolders, sortRunes; saving removes files and folders that no longer exist). A scene
+               names one as its rune (Scene::rune, line "rune PATH", like the level blueprint of Unreal); when the scene
+               is the map of a match the server compiles it with the texts of the game mode (compileLogic texts: the
+               same numbers for timer and volume names in both programs) and runs it as a second LogicVm
+               (Server::runeLogic_, logics()): every event goes to both, variables of both are saved and in the API
+               `logic`/`variable`; log "Rune ... of the map". The rune stays on the server like the game mode.
+               Files: userDataDir()/best3dgame/projects/NAME/{project.txt, templates.txt, mode.txt, runes/}; the example
                "Verteidigung" (assets/projects/verteidigung = the former C++ flow as a graph) is embedded
                (cmake/EmbedText.cmake) and applies as long as no project of the same name lies in the user's folder;
                likewise the second example "Sprunglauf" (assets/projects/sprunglauf: jump and run in side view,
@@ -609,6 +621,14 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                CMake (EDITOR_ICONS) and read by an own small reader (SvgIcon.h: path, line, circle, rect ...; no
                library). They are rasterized in the pixel size of the interface (kIconSize units; anew when it
                changes) into the strip of the image atlas below the thumbnails – do not build symbols from rectangles.
+               Runes (EditorRunes.cpp): the asset browser has the tab "Runes" (after the categories of the catalog;
+               when the tabs do not fit, a choice row "Category" replaces them): the folder shown with "Up", "+ Folder"
+               and "+ Rune" (free name, chosen right away), cards for folders and runes (large icons: Editor::icon
+               large, kIconLargeSize; the rune of the open scene in the accent color); a click chooses a card and the
+               inspector shows it (rename, open, use in this scene, delete – drawRuneInspector), a double click opens
+               it. The workspace Logic shows the game mode or one rune (Editor::runeOpen_, logicGraph(); choice "Graph"
+               above the node list; nothing selected: name and use of the rune); the inspector of the scene (nothing
+               selected) chooses its rune.
                Workspaces: "Scene" (EditorScenePanels.cpp, as follows; the strip above the scene names the scene –
                a click opens the list of the scenes: open, new, "use as the map of the project"; without a scene the
                list is shown), "Logic" and "Templates" (EditorLogic.cpp, shared helpers EditorLogicDetail.h: canvas with nodes from the catalog, connect pins by dragging – color =

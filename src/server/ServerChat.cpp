@@ -495,20 +495,21 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              return ok(std::format("\"shapes\":[{}]", list));
          }},
         {"logic", "",
-         "Logic of the game mode (project from the editor): project, map (scene, empty = valley from the seed), play "
-         "style, phases, variables with values, effort so far",
+         "Logic of the game mode (project from the editor): project, map (scene, empty = valley from the seed), rune of "
+         "the map, play style, phases, variables (game mode and rune) with values, effort so far",
          [](Server& s, std::string&, double) {
              if (!s.defenseMode()) return fail("Only in the defense game mode.");
              std::string variables, phases;
-             for (const LogicProgram::Variable& v : s.logic_.program().variables)
-                 variables += std::format("{}{}:{}", variables.empty() ? "" : ",", jsonString(v.name), s.logic_.value(v));
+             for (LogicVm* vm : s.logics())
+                 for (const LogicProgram::Variable& v : vm->program().variables)
+                     variables += std::format("{}{}:{}", variables.empty() ? "" : ",", jsonString(v.name), vm->value(v));
              for (const ModePhase& p : s.project_.mode.phases)
                  phases += std::format("{}{}", phases.empty() ? "" : ",", jsonString(p.name));
              const LogicVm::Stats& stats = s.logic_.stats();
-             return ok(std::format("\"project\":{},\"map\":{},\"play\":{},\"game_mode\":{},\"phase\":{},\"phases\":[{}],"
+             return ok(std::format("\"project\":{},\"map\":{},\"rune\":{},\"play\":{},\"game_mode\":{},\"phase\":{},\"phases\":[{}],"
                                    "\"variables\":{{{}}},\"events\":{},\"instructions\":{},\"milliseconds\":{:.3f}",
                                    jsonString(s.project_.name), jsonString(s.scene_ ? s.scene_->name : std::string()),
-                                   jsonString(s.sideRules() ? "side" : "standard"),
+                                   jsonString(s.runePath_), jsonString(s.sideRules() ? "side" : "standard"),
                                    jsonString(s.project_.mode.name),
                                    jsonString(s.project_.mode.phases[(size_t)s.phaseIndex_].name), phases, variables,
                                    stats.events, stats.instructions, stats.seconds * 1000.0));
@@ -523,9 +524,13 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  return fail("Expected: NAME VALUE (VALUE is a number; truth: 0 or 1).");
              std::string name = args.substr(0, split);
              while (!name.empty() && name.back() == ' ') name.pop_back();
-             const LogicProgram::Variable* variable = s.logic_.program().variable(name);
-             if (!variable) return fail("This variable does not exist (names: command logic).");
-             s.logic_.setValue(*variable, value);
+             bool found = false;
+             for (LogicVm* vm : s.logics())
+                 if (const LogicProgram::Variable* variable = vm->program().variable(name)) {
+                     vm->setValue(*variable, value);
+                     found = true;
+                 }
+             if (!found) return fail("This variable does not exist (names: command logic).");
              s.syncShownVariables();
              s.saveDefense();
              serverLog("API: Variable {} = {}", name, value);
