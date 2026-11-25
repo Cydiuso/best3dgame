@@ -167,7 +167,10 @@ bool parseNumberText(std::string_view text, double& value) {
 
 namespace {
 const char* showName(LogicVariable::Show show) {
-    return show == LogicVariable::Show::Round ? "round" : show == LogicVariable::Show::Rounds ? "rounds" : "";
+    return show == LogicVariable::Show::Round    ? "round"
+           : show == LogicVariable::Show::Rounds ? "rounds"
+           : show == LogicVariable::Show::Hud    ? "hud"
+                                                 : "";
 }
 
 // Index of the pin with this key, -1 = none
@@ -228,6 +231,7 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
             if (w[i] == "saved") v.saved = true;
             else if (w[i] == "show=round") v.show = LogicVariable::Show::Round;
             else if (w[i] == "show=rounds") v.show = LogicVariable::Show::Rounds;
+            else if (w[i] == "show=hud") v.show = LogicVariable::Show::Hud;
         }
         variables.push_back(std::move(v));
         return true;

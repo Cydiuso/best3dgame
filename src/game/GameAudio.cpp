@@ -311,5 +311,16 @@ void GameAudio::death(const Vec3& position, bool own) {
     play(Sound::Death, own ? Mixer::Play{.gain = 0.8f} : at(position, 0.85f, 3.0f, 30.0f));
 }
 
+bool GameAudio::named(std::string_view file, float gain, const Vec3* position) {
+    for (int i = 0; i < (int)Sound::Count; ++i) {
+        const Sound sound = (Sound)i;
+        if (file != soundDef(sound).file) continue;
+        if (sound == Sound::Wind || sound == Sound::Storm || sound == Sound::Rustle || sound == Sound::Crickets) return false; // loops
+        play(sound, position ? at(*position, gain, 3.0f, 45.0f) : Mixer::Play{.gain = gain});
+        return true;
+    }
+    return false;
+}
+
 void GameAudio::uiClick() { play(Sound::UiClick, {.gain = 0.8f}, 0.03f); }
 void GameAudio::uiHover() { play(Sound::UiHover, {.gain = 0.6f}, 0.03f); }

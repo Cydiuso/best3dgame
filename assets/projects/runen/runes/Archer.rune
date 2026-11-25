@@ -1,0 +1,60 @@
+# best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
+# Behavior of the enemies whose template names this rune: twice per second each decides anew. Nobody near: as usual.
+# A player closer than 7 m: run away from them. Otherwise stay and shoot every 2.5 s (it remembers when next).
+rune 1
+node 1 event.enemy_thinks 40 40
+node 2 enemy.place 40 220
+node 3 player.nearest 300 220
+value 3 "radius" 28
+node 4 flow.branch 300 40
+node 5 enemy.as_usual 560 140
+node 6 player.place 560 320
+node 7 place.distance 820 320
+node 8 compare.less 1080 320
+value 8 "b" 7
+node 9 flow.branch 560 40
+node 10 enemy.flee 820 40
+value 10 "distance" 14
+node 11 enemy.hold 820 160
+node 12 enemy.remembered 1080 480
+value 12 "name" "next"
+node 13 match.time 1080 600
+node 14 compare.greater_equal 1340 520
+node 15 flow.branch 1080 160
+node 16 enemy.shoot 1340 160
+value 16 "name" "pfeil"
+value 16 "speed" 16
+value 16 "damage" 8
+node 17 math.add 1340 700
+value 17 "b" 2.5
+node 18 enemy.remember 1600 160
+value 18 "name" "next"
+data 1 "enemy" 2 "enemy"
+data 2 "place" 3 "place"
+data 3 "found" 4 "condition"
+data 1 "enemy" 5 "enemy"
+data 3 "player" 6 "player"
+data 2 "place" 7 "a"
+data 6 "place" 7 "b"
+data 7 "meters" 8 "a"
+data 8 "result" 9 "condition"
+data 1 "enemy" 10 "enemy"
+data 6 "place" 10 "place"
+data 1 "enemy" 11 "enemy"
+data 1 "enemy" 12 "enemy"
+data 13 "seconds" 14 "a"
+data 12 "value" 14 "b"
+data 14 "result" 15 "condition"
+data 1 "enemy" 16 "enemy"
+data 3 "player" 16 "player"
+data 13 "seconds" 17 "a"
+data 1 "enemy" 18 "enemy"
+data 17 "result" 18 "value"
+flow 1 "out" 4
+flow 4 "false" 5
+flow 4 "true" 9
+flow 9 "true" 10
+flow 9 "false" 11
+flow 11 "out" 15
+flow 15 "true" 16
+flow 16 "out" 18

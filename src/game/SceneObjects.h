@@ -37,6 +37,12 @@ struct SceneParts {
 void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh,
                        bool match = false, SceneParts* parts = nullptr);
 
+// Live objects of a match (scene/LiveObjects.h: what the logic moves, turns and hides): their blocks, shapes and
+// fallback models as they stand right now – every frame, because they move. The fixed mesh leaves them out
+// (SceneEntity::moves), hidden ones are not drawn. indices: into Scene::entities (LiveObject::members)
+void appendSceneLive(const Scene& scene, const Terrain& terrain, const Renderer& renderer, std::span<const size_t> indices,
+                     MeshData& mesh);
+
 // Moving things of this frame: time = game time (s, flicker and crystal), wind = direction * strength (flames)
 void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, double time,
                         const Vec3& wind, MeshData& mesh, std::vector<ModelInstance>& models,

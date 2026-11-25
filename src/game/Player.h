@@ -66,11 +66,17 @@ public:
     // Play style side view (rules/SideScroller.h; nullptr = free in 3D): A/D or arrow keys run, Space/W jumps, the
     // mouse does not rotate. The pointer must stay valid while it is set
     // Movement of the own character (rules/PlayStyle.h): jump and run or free with factors on speed and jump
+    // The style must stay valid while it is set (Game::playStyles_)
     void setStyle(const CharacterStyle& style) {
         side_ = style.sideRules();
         speedFactor_ = style.speed;
         jumpFactor_ = style.jump;
+        actions_ = &style.actions; // its own keys (PlayerCommand::actions)
     }
+    // Graph of the own character (rules/CharacterGraph.h): runs in every predicted step, as on the server
+    void setScript(MoveScript* script) { script_ = script; }
+    // Developer option --act N: presses action N of the character once per second (tests)
+    void setTestAction(int index) { testAction_ = index; }
     // Side view: predict the chosen figure right away until the server confirms it (PlayerState::figure)
     void setFigure(uint8_t figure) {
         pendingFigure_ = figure;
@@ -103,13 +109,16 @@ private:
     std::span<const ShapeCollider> obstacleShapes_;
     const SideRules*          side_ = nullptr;
     float                     speedFactor_ = 1.0f, jumpFactor_ = 1.0f;
+    const std::vector<CharacterAction>* actions_ = nullptr;
+    MoveScript*               script_ = nullptr;
+    int                       testAction_ = -1;
     uint8_t                   pendingFigure_ = 255; // chosen, not yet confirmed by the server
     uint8_t sideBotButtons() const; // --bot in the side view: runs to the right and jumps over gaps and steps
 public:
     MoveObstacles             obstacles() const { // collision for the prediction (also debug view)
         return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_, .felled = obstacleFelled_,
                 .furniture = obstacleFurniture_, .shapes = obstacleShapes_, .speedFactor = speedFactor_,
-                .jumpFactor = jumpFactor_, .side = side_};
+                .jumpFactor = jumpFactor_, .side = side_, .script = script_};
     }
 private:
     Race                      race_ = Race::Human;

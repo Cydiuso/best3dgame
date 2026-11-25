@@ -27,9 +27,14 @@ void Server::loadProject() {
     // The runes of the match, each compiled with the texts of those before it, so all know a timer or volume name by
     // the same number. A rune of the project with errors must not leave the server without rules: then the built-in
     // example applies; a rune of the map with errors only does not run
+    // Live objects of the map (scene/LiveObjects.h): found first, because each can have a rune of its own
+    live_.clear();
+    if (scene_) live_.load(*scene_, world_.terrain());
     std::vector<LogicProgram> programs;
+    std::vector<LogicScope> scopes;
     auto compileAll = [&]() {
         programs.clear();
+        scopes.clear();
         logicRunes_.clear();
         mapRune_.clear();
         std::vector<std::string> texts;
@@ -59,6 +64,64 @@ void Server::loadProject() {
             if (ofMap) mapRune_ = path;
             logicRunes_.push_back(path);
             programs.push_back(std::move(program));
+            scopes.push_back({});
+        }
+        // Runes that belong to something: the behavior of the enemies of templates (property "behavior") and the runes
+        // of single objects of the map. With errors or missing they only do not run
+        auto compileOwned = [&](const std::string& path, std::string_view owner) -> std::optional<LogicProgram> {
+            const Rune* rune = project_.findRune(path);
+            if (!rune || rune->kind != RuneKind::Logic) {
+                serverLog("{} names the rune \"{}\" - the project \"{}\" has no logic rune of that name", owner, path, project_.name);
+                return std::nullopt;
+            }
+            std::vector<LogicError> errors;
+            LogicProgram program = project_.compileRune(*rune, errors, texts);
+            for (const LogicError& e : errors)
+                serverLog("ERROR in the rune \"{}\" (node {}): {}", path, e.node, plainText(e.text));
+            if (!errors.empty()) {
+                serverLog("The rune \"{}\" has errors - it does not run", path);
+                return std::nullopt;
+            }
+            texts = program.texts;
+            return program;
+        };
+        for (const std::string& path : project_.behaviorRunes()) {
+            LogicScope scope;
+            std::string names;
+            for (size_t t = 0; t < project_.templates.size() && t < 64; ++t)
+                if (project_.templates[t].text("behavior") == path) {
+                    scope.templates |= 1ull << t;
+                    names += (names.empty() ? "" : ", ") + project_.templates[t].name;
+                }
+            if (std::find(logicRunes_.begin(), logicRunes_.end(), path) != logicRunes_.end()) continue; // runs anyway
+            if (std::optional<LogicProgram> program = compileOwned(path, "A template")) {
+                serverLog("Rune \"{}\" as the behavior of {}: {} nodes -> {} words of bytecode, {} rules", path, names,
+                          program->nodeCount, program->code.size(), program->entries.size());
+                logicRunes_.push_back(path);
+                programs.push_back(std::move(*program));
+                scopes.push_back(scope);
+            }
+        }
+        std::vector<std::pair<std::string, LogicProgram>> ofObjects; // compiled once per rune, one program per object
+        for (size_t i = 0; i < live_.objects().size(); ++i) {
+            const LiveObject& o = live_.objects()[i];
+            if (o.rune.empty()) continue;
+            auto known = std::ranges::find_if(ofObjects, [&](const auto& entry) { return entry.first == o.rune; });
+            if (known == ofObjects.end()) {
+                std::optional<LogicProgram> program = compileOwned(o.rune, std::format("The object \"{}\" of the map", o.name));
+                if (!program) {
+                    ofObjects.emplace_back(o.rune, LogicProgram{}); // (do not report it once per object)
+                    continue;
+                }
+                serverLog("Rune \"{}\" of objects of the map: {} nodes -> {} words of bytecode, {} rules", o.rune,
+                          program->nodeCount, program->code.size(), program->entries.size());
+                ofObjects.emplace_back(o.rune, std::move(*program));
+                known = ofObjects.end() - 1;
+            }
+            if (known->second.code.empty()) continue;
+            logicRunes_.push_back(std::format("{} @ {}", o.rune, o.name));
+            programs.push_back(known->second);
+            scopes.push_back({.object = (int)i});
         }
         for (LogicProgram& program : programs) program.texts = texts;
         logicTexts_ = std::move(texts);
@@ -78,8 +141,16 @@ void Server::loadProject() {
               styles_.character(0).name.empty() ? "standard" : styles_.character(0).name,
               movementKey(styles_.character(0).movement), styles_.camera(0).name.empty() ? "standard" : styles_.camera(0).name,
               cameraViewKey(styles_.camera(0).view), styles_.characters.size() - 1, styles_.cameras.size() - 1);
+    std::vector<std::string> report;
+    characterGraphs_.load(styles_, &report); // what a character does per step (rules/CharacterGraph.h)
+    for (const std::string& line : report) serverLog("{}", line);
+    if (!styles_.hud.name.empty())
+        serverLog("HUD \"{}\": {} nodes{}", styles_.hud.name, styles_.hud.graph.nodes.size(),
+                  styles_.hud.builtin ? "" : ", without the built-in HUD");
     logics_.assign(programs.size(), LogicVm());
     for (size_t i = 0; i < programs.size(); ++i) logics_[i].load(std::move(programs[i]));
+    logicScopes_ = std::move(scopes);
+    for (Client& c : clients_) c.hudDirty = true;
     monsterDefs_ = project_.monsterDefs();
     wave_ = templateWave(0);
     buildContent(); // the clients get exactly these templates (and the map)
@@ -148,14 +219,28 @@ void Server::runLogic(double now) {
     logicNow_ = now;
     // Rules trigger further events (change phase -> phase begins); at most 64 per pass, in case two rules trigger each
     // other
-    for (size_t i = 0; i < logicQueue_.size() && i < 64; ++i) {
+    // (frequent events of many enemies in one tick: up to 256, still microseconds)
+    for (size_t i = 0; i < logicQueue_.size() && i < 256; ++i) {
         const PendingEvent e = logicQueue_[i]; // copy: the nodes append new ones
-        for (LogicVm& vm : logics_) vm.run(e.event, std::span<const double>(e.args, e.count), *this);
+        for (size_t v = 0; v < logics_.size(); ++v) {
+            // Who hears it: the rune of one object only the events of that object, a behavior rune only those of the
+            // enemies of its templates, the timer of an object rune only that rune
+            const LogicScope& scope = logicScopes_[v];
+            if (e.only >= 0 && e.only != (int)v) continue;
+            if (e.object >= 0 && scope.object >= 0 && scope.object != e.object) continue;
+            if (e.templateKind >= 0 && scope.templates != 0 && !((scope.templates >> e.templateKind) & 1)) continue;
+            logicRunning_ = (int)v;
+            logics_[v].run(e.event, std::span<const double>(e.args, e.count), *this);
+        }
+        logicRunning_ = -1;
     }
     logicQueue_.clear();
     bool changed = false;
     for (LogicVm& vm : logics_) changed |= vm.takeVariablesChanged();
-    if (changed) syncShownVariables();
+    if (changed) {
+        syncShownVariables();
+        for (Client& c : clients_) c.hudDirty = true; // variables shown "for a HUD rune" go to the clients
+    }
     if (defenseSave_) {
         defenseSave_ = false;
         saveDefense();
@@ -213,6 +298,7 @@ void Server::updateLogicTimers(double now) {
             continue;
         }
         fireLogic(LogicEvent::Timer, {(double)t.name});
+        logicQueue_.back().only = t.owner;
         if (t.interval > 0) t.at = now + t.interval, ++i;
         else timers_.erase(timers_.begin() + (std::ptrdiff_t)i);
     }
@@ -258,13 +344,19 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
             }
         break;
     case LogicFn::StartTimer: {
+        // The timer of an object rune is that object's alone (ten doors with the same rune: ten timers)
         const int name = (int)in[0];
-        std::erase_if(timers_, [&](const LogicTimer& t) { return t.name == name; });
+        const int owner = logicRunning_ >= 0 && logicScopes_[(size_t)logicRunning_].object >= 0 ? logicRunning_ : -1;
+        std::erase_if(timers_, [&](const LogicTimer& t) { return t.name == name && t.owner == owner; });
         const float seconds = (float)std::max(in[1], 0.1); // never more often than ten times per second
-        if (timers_.size() < 64) timers_.push_back({name, now + seconds, in[2] != 0 ? seconds : 0.0f});
+        if (timers_.size() < 256) timers_.push_back({name, now + seconds, in[2] != 0 ? seconds : 0.0f, owner});
         break;
     }
-    case LogicFn::StopTimer: std::erase_if(timers_, [&](const LogicTimer& t) { return t.name == (int)in[0]; }); break;
+    case LogicFn::StopTimer: {
+        const int owner = logicRunning_ >= 0 && logicScopes_[(size_t)logicRunning_].object >= 0 ? logicRunning_ : -1;
+        std::erase_if(timers_, [&](const LogicTimer& t) { return t.name == (int)in[0] && t.owner == owner; });
+        break;
+    }
     case LogicFn::SetPhase: enterPhase((int)in[0], (float)in[1], true); break;
     case LogicFn::CurrentPhase: out[0] = phaseIndex_; break;
     case LogicFn::PhaseSecondsLeft: out[0] = defense_.secondsLeft; break;
@@ -339,6 +431,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         spawnMonsterAt((float)in[1], (float)in[2], now);
         wave_ = keep;
         out[0] = monsters_.back().id;
+        monsters_.back().orderPlace = monsters_.back().state.feet;
         defenseDirty_ = true;
         break;
     }
@@ -444,6 +537,6 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
             }
         }
         break;
-    case LogicFn::Count: break;
+    default: logicCallMore(fn, in, out, texts); break; // objects, behavior, abilities, world (ServerRunes.cpp)
     }
 }

@@ -12,9 +12,12 @@
 // no memory allocations anymore.
 // - The rules of a match only run when something happens (event nodes), never per frame, and only where the rules are
 // decided (on the server; the single-player game has its server inside the game).
-// - One exception runs per frame, on the client: the graph of a camera rune (NodeDomain::Camera, game/CameraGraph.h) –
-// one small program for the own camera, a few dozen instructions (microseconds). It only reads what the client knows
-// anyway and only sets the camera; it decides nothing about the game.
+// - Three small exceptions run more often, each one program of a few dozen instructions (microseconds):
+//   the graph of a camera rune (NodeDomain::Camera, game/CameraGraph.h) and that of a HUD rune (NodeDomain::Hud,
+//   game/HudGraph.h) per frame on the client – they only read what the client knows anyway and only set the camera or
+//   draw the HUD, they decide nothing about the game; and the graph of a character rune (NodeDomain::Character,
+//   rules/CharacterGraph.h) per simulation step of a player, on the server and in the prediction of the client with
+//   the same code and the same state (its variables travel in PlayerState::memory).
 // - Nodes are large, finished building blocks ("start wave", "heal all players"). What runs per tick over many things
 // (enemy AI, pathfinding, movement, combat) stays C++ and is only triggered and configured by the graph.
 //
@@ -47,9 +50,11 @@ constexpr bool pinIsNamed(PinType type) {
 constexpr bool pinNeedsLink(PinType type) {
     return type == PinType::Player || type == PinType::Enemy || type == PinType::Place || type == PinType::Vector;
 }
-// Where a node works: in the rules of a match (server), in the graph of a camera rune (client, per frame) or in both
-// (math, flow, variables). The compiler refuses nodes of the other side
-enum class NodeDomain : uint8_t { Match, Camera, Both };
+// Where a node works: in the rules of a match (server), in the graph of a camera rune (client, per frame), of a
+// character rune (per simulation step, server and prediction), of a HUD rune (client, per frame) or in all of them
+// (math, flow, variables). The compiler refuses nodes of another side
+enum class NodeDomain : uint8_t { Match, Camera, Character, Hud, Any };
+const char* nodeDomainError(NodeDomain side); // text of the error for a node that does not belong on this side
 
 enum class NodeKind : uint8_t {
     Event,          // start of a rule: "when this happens" (inputs are filters, outputs the details)
@@ -116,7 +121,26 @@ enum class LogicEvent : uint8_t {
     VolumeLeft,     // player, volume
     // Graph of a camera rune (client):
     CameraFrame,    // seconds since the last frame, time (s)
-    CameraSignal,   // name, number (sent by the rules of the match: node "Signal to the camera")
+    CameraSignal,   // name, number (sent by the rules of the match: node "Signal to the camera"; also the HUD graph)
+    // Rules of a match, continued:
+    PlayerAction,   // player, name (an action of the character: its key was pressed)
+    DayBegins,      // the sun rises
+    NightBegins,    // the sun sets
+    EnemySpawned,   // enemy, template
+    EnemySeesPlayer, // enemy, player, template (a player came within its attention)
+    EnemyLosesPlayer, // enemy, template (nobody within its attention any more)
+    EnemyHit,       // enemy, player, template, health (what it has left)
+    EnemyThinks,    // enemy, template (twice per second per enemy, only if a rule asks for it)
+    EnemyArrived,   // enemy, template (reached the place of its order)
+    ObjectUsed,     // player, object (name of the object in the scene: the player pressed "use" at it)
+    ObjectTouched,  // player, object (the player stands on it or in it)
+    ObjectArrived,  // object (a movement of the logic is finished)
+    ProjectileLanded, // player (who shot, -1 = an enemy), name, place
+    // Graph of a character rune (per simulation step):
+    CharacterStep,  // seconds of the step
+    CharacterAction, // name (an action of the character was pressed in this step)
+    // Graph of a HUD rune (client):
+    HudFrame,       // seconds since the last frame, time (s)
     Count,
 };
 
@@ -143,6 +167,28 @@ enum class LogicFn : uint16_t {
     FigureMotion,     // -> velocity, speed, on the ground
     FigureHealth,     // -> health, share 0..1
     SetCameraPose,    // position, yaw, pitch, roll, view angle
+    // Rules of a match, continued (server/ServerLogic.cpp):
+    MatchTime,        // -> seconds the server runs
+    SetTimeOfDay, TimeOfDay, SetClouds, SetWind, StopClock,
+    PlaySound,        // player, name, volume
+    PlaySoundAt,      // place, name, volume (everyone hears it from there)
+    PlayerValue, SetPlayerValue, ChangePlayerValue, // values of a player by name (resources, cooldowns, score)
+    PlayerPosition, PlayerView, TeleportPlayer, PushPlayer,
+    ItemCount, TakeItem,
+    ShootProjectile,  // player, name, speed, damage, range
+    HurtEnemy, HurtEnemiesAround, EnemyHealth, NearestEnemy, NearestPlayer, RemoveEnemy,
+    // Orders for an enemy (what it does until the next order; the movement itself stays C++)
+    EnemyGoTo, EnemyPursue, EnemyFlee, EnemyToNexus, EnemyHold, EnemyAsUsual,
+    EnemyShoot,       // enemy, player, name, speed, damage
+    EnemySetSpeed, EnemyRemember, EnemyRemembered,
+    // Objects of the map the logic moves (server/ServerObjects.cpp)
+    ObjectMove, ObjectTurn, ObjectShow, ObjectPosition,
+    // Graph of a character rune (rules/CharacterGraph.cpp):
+    CharInput, CharActionHeld, CharMotion, CharView, CharStamina,
+    CharSetSpeed, CharSetJump, CharSetGravity, CharJump, CharPush, CharUseStamina,
+    // Graph of a HUD rune (game/HudGraph.cpp):
+    HudHealth, HudStamina, HudValue, HudMatch, HudItemCount, HudScreen,
+    HudText, HudBar, HudBox,
     Count,
 };
 
@@ -167,7 +213,7 @@ struct NodeDef {
 };
 // The node can be used in a graph of this side (Match or Camera)
 constexpr bool nodeFits(const NodeDef& def, NodeDomain side) {
-    return def.domain == NodeDomain::Both || def.domain == side;
+    return def.domain == NodeDomain::Any || def.domain == side;
 }
 
 std::span<const NodeDef> nodeCatalog();

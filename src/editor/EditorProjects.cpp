@@ -132,7 +132,9 @@ void Editor::createProject() {
             say(trf("A project named {} exists already", name));
             return;
         }
-    Project p = newProjectBase_ == 1 ? Project::builtinSideScroller() : Project::builtinDefense();
+    Project p = newProjectBase_ == 1   ? Project::builtinSideScroller()
+                : newProjectBase_ == 2 ? Project::builtinRunes()
+                                       : Project::builtinDefense();
     p.name = name;
     std::string error;
     // The example brings its map: the new project gets a copy of its own, otherwise both would edit the same scene
@@ -221,9 +223,9 @@ void Editor::drawProjectsPage() {
         float cy = section(tr("New project"), headH + 3 * (rh + rg));
         ui_.textField(tr("Name"), newProjectName_, 40, sx + 12 * S, cy, inner, rh, 84 * S);
         cy += rh + rg;
-        static const char* kBases[] = {trKey("Defense"), trKey("Jump and run")}; // the two built-in examples
-        if (const int step = ui_.choice(tr("Start from"), tr(kBases[newProjectBase_]), sx + 12 * S, cy, inner, rh, newProjectBase_, 2))
-            newProjectBase_ = std::clamp(newProjectBase_ + step, 0, 1);
+        static const char* kBases[] = {trKey("Defense"), trKey("Jump and run"), trKey("Runes")}; // the built-in examples
+        if (const int step = ui_.choice(tr("Start from"), tr(kBases[newProjectBase_]), sx + 12 * S, cy, inner, rh, newProjectBase_, 3))
+            newProjectBase_ = std::clamp(newProjectBase_ + step, 0, 2);
         cy += rh + rg;
         if (ui_.button(tr("Create project"), sx + 12 * S, cy, inner, rh, true)) createProject();
     }
@@ -237,7 +239,7 @@ void Editor::drawProjectsPage() {
         cy += rh;
         if (!e.example) {
             // A changed example goes back to the built-in one, another project is gone
-            const bool builtIn = e.name == kDefaultProject || e.name == kSideProject;
+            const bool builtIn = isBuiltinProject(e.name);
             if (ui_.button(builtIn ? tr("Reset to the example") : tr("Delete project"), sx + 12 * S, cy, inner, rh) &&
                 confirmed("delete-project " + e.name, trf("Click again to delete the files of the project {} for good", e.name))) {
                 // Only a folder directly below the projects folder that holds a project

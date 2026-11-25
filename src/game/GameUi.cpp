@@ -1352,17 +1352,38 @@ void Game::drawHud(const Camera& camera) {
     if (inGameView() && !ownDead() && !sideView()) drawChopTarget(s);
     drawHurtFlash();
 
+    // The HUD of the project (rune of the kind HUD): its graph draws texts, bars and boxes; it may replace the
+    // built-in HUD below
+    const bool builtin = hudGraph_.builtin();
+    if (hudGraph_.active() && inGameView() && character_.blend() < 0.5f && !choosing_) {
+        const DefenseState& match = defense_.state();
+        hudGraph_.draw({.health = ownHealth_,
+                        .maxHealth = maxHealth(inventory_.view().equipment()),
+                        .stamina = (float)player_.state().stamina / (float)kMaxStamina,
+                        .secondsLeft = defense_.active() ? match.secondsLeft : -1.0f,
+                        .enemies = match.enemiesLeft,
+                        .nexus = match.nexusHealth,
+                        .round = match.round,
+                        .inventory = &inventory_.view(),
+                        .width = (float)window_.clientWidth(),
+                        .height = H,
+                        .scale = s,
+                        .seconds = frameSeconds_,
+                        .time = time_},
+                       o);
+    }
     // bottom right: resource pouch, left of it (defense) the action bar
     float noticesBottom = H - 70 * s;
-    if (character_.blend() < 0.5f && !sideView()) { // side view: neither resources nor building
+    if (builtin && character_.blend() < 0.5f && !sideView()) { // side view: neither resources nor building
         const float left = drawMaterials(s);
         if (defense_.active() && !ownDead()) drawActionBar(s, left);
     }
-    if (character_.blend() < 0.5f && !(sideView() && choosing_)) noticesBottom = drawVitalsAndHotbar(s);
+    if (builtin && character_.blend() < 0.5f && !(sideView() && choosing_)) noticesBottom = drawVitalsAndHotbar(s);
     if (sideView() && choosing_) drawCharacterChoice(uiScale(), camera); // like a menu: scale of the menus
+    else if (!builtin) {} // (the HUD rune draws what the project wants to show)
     else if (sideView()) drawSideHud(s);
     else if (defense_.active() && character_.blend() < 0.5f) drawDefenseHud(s, camera);
-    if (character_.blend() < 0.5f && !ownDead() && !sideView()) drawMinimap(s);
+    if (builtin && character_.blend() < 0.5f && !ownDead() && !sideView()) drawMinimap(s);
     if (ownDead()) drawDeathScreen(uiScale()); // large hint, like a menu
 
     drawNotices(noticesBottom);

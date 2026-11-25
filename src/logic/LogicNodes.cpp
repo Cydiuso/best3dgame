@@ -22,6 +22,15 @@ const char* pinTypeName(PinType type) {
     return "";
 }
 
+const char* nodeDomainError(NodeDomain side) {
+    switch (side) {
+    case NodeDomain::Camera: return trKey("This node does not work in the graph of a camera rune");
+    case NodeDomain::Character: return trKey("This node does not work in the graph of a character rune");
+    case NodeDomain::Hud: return trKey("This node does not work in the graph of a HUD rune");
+    default: return trKey("This node does not work in the rules of a match");
+    }
+}
+
 void evalLogicOp(LogicOp op, const double* in, double* out) {
     constexpr double kDegrees = 3.14159265358979323846 / 180.0;
     switch (op) {
@@ -368,6 +377,178 @@ std::vector<NodeDef> buildCatalog() {
                "Whether the players may move the nexus (once per match)."),
         value("nexus.place", "Place of the nexus", "Nexus", LogicFn::NexusPlace, {}, {{"place", "Place", T::Place}}, ""),
 
+        // -------------------------------------------------------------------------------- Events: actions, day, night
+        event("event.player_action", "Player triggers an action", LogicEvent::PlayerAction, {{"name", "Name", T::Text}},
+              {{"player", "Player", T::Player}, {"name", "Name", T::Text}},
+              "A player pressed the key of an action of their character (rune of the kind Character, list \"Actions\"; "
+              "name empty = any). Abilities start here: heal, shoot, place something."),
+        event("event.day_begins", "Day begins", LogicEvent::DayBegins, {}, {}, "The sun rises."),
+        event("event.night_begins", "Night begins", LogicEvent::NightBegins, {}, {}, "The sun sets."),
+        event("event.projectile_landed", "Projectile lands", LogicEvent::ProjectileLanded, {{"name", "Name", T::Text}},
+              {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"place", "Place", T::Place}},
+              "A projectile (\"Shoot projectile\") hit something or reached the end of its range. Player = who shot it "
+              "(none for an enemy)."),
+
+        // ------------------------------------------------------------------------------------ Events: behavior of enemies
+        event("event.enemy_spawned", "Enemy appears", LogicEvent::EnemySpawned, {{"template", "Template", T::Template}},
+              {{"enemy", "Enemy", T::Enemy}, {"template", "Template", T::Template}},
+              "An enemy is new in the match (wave, guard of the map or \"Spawn enemy\"). Give it its first order here."),
+        event("event.enemy_sees", "Enemy notices a player", LogicEvent::EnemySeesPlayer, {{"template", "Template", T::Template}},
+              {{"enemy", "Enemy", T::Enemy}, {"player", "Player", T::Player}, {"template", "Template", T::Template}},
+              "A player came within the attention of the enemy (property of its template) while it noticed nobody."),
+        event("event.enemy_loses", "Enemy loses the players", LogicEvent::EnemyLosesPlayer, {{"template", "Template", T::Template}},
+              {{"enemy", "Enemy", T::Enemy}, {"template", "Template", T::Template}},
+              "No player is within the attention of the enemy any more."),
+        event("event.enemy_hit", "Enemy is hit", LogicEvent::EnemyHit, {{"template", "Template", T::Template}},
+              {{"enemy", "Enemy", T::Enemy}, {"player", "Player", T::Player}, {"template", "Template", T::Template},
+               {"health", "Health", T::Number}},
+              "An enemy lost health and lives on; health = what it has left (e.g. flee below 20)."),
+        event("event.enemy_thinks", "Enemy thinks", LogicEvent::EnemyThinks, {{"template", "Template", T::Template}},
+              {{"enemy", "Enemy", T::Enemy}, {"template", "Template", T::Template}},
+              "Twice per second for every living enemy: decide here what it does next (an order). Choose a template, "
+              "otherwise it runs for all enemies."),
+        event("event.enemy_arrived", "Enemy arrives", LogicEvent::EnemyArrived, {{"template", "Template", T::Template}},
+              {{"enemy", "Enemy", T::Enemy}, {"template", "Template", T::Template}},
+              "The enemy reached the place of its order \"go to a place\" or fled far enough."),
+
+        // ------------------------------------------------------------------------------------------ Events: objects
+        event("event.object_used", "Player uses an object", LogicEvent::ObjectUsed, {{"object", "Object", T::Text}},
+              {{"player", "Player", T::Player}, {"object", "Object", T::Text}},
+              "A player pressed E at an object of the map that can be used (inspector of the object). Object = its "
+              "name; empty = any, in the rune of an object: this one."),
+        event("event.object_touched", "Player touches an object", LogicEvent::ObjectTouched, {{"object", "Object", T::Text}},
+              {{"player", "Player", T::Player}, {"object", "Object", T::Text}},
+              "A player stepped onto or into a live object of the map (pressure plate, trap). Once per touch."),
+        event("event.object_arrived", "Object arrives", LogicEvent::ObjectArrived, {{"object", "Object", T::Text}},
+              {{"object", "Object", T::Text}}, "A movement or turn started by the logic is finished."),
+
+        // ----------------------------------------------------------------------------------------------- World
+        value("world.time", "Time of day", "World", LogicFn::TimeOfDay, {},
+              {{"hours", "Hours", T::Number}, {"night", "Night", T::Bool}}, "0..24, e.g. 13.5 = half past one."),
+        action("world.set_time", "Set time of day", "World", LogicFn::SetTimeOfDay, {{"hours", "Hours", T::Number, 12}}, {},
+               "For everyone, 0..24."),
+        action("world.stop_clock", "Stop the clock", "World", LogicFn::StopClock, {{"stopped", "Stopped", T::Bool, 1}}, {},
+               "The time of day stands still (or runs again)."),
+        action("world.set_clouds", "Set cloud cover", "World", LogicFn::SetClouds, {{"cover", "Cover", T::Number, 0.5}}, {},
+               "0 = clear .. 1 = overcast; -1 = the weather changes by itself again."),
+        action("world.set_wind", "Set wind", "World", LogicFn::SetWind, {{"strength", "Strength", T::Number, 0.5}}, {},
+               "0 = calm .. 1 = storm; -1 = with the weather."),
+        action("sound.play", "Play sound", "World", LogicFn::PlaySound,
+               {{"player", "Player", T::Player}, {"sound", "Sound", T::Text, 0, "hit"}, {"loudness", "Loudness", T::Number, 1}}, {},
+               "Only this player hears it. Sound = its file name without the ending, e.g. hit, death, jump, landing, "
+               "swing, axe_wood, tree_impact, owl, bird, frog, ui_click."),
+        action("sound.play_at", "Play sound at a place", "World", LogicFn::PlaySoundAt,
+               {{"place", "Place", T::Place}, {"sound", "Sound", T::Text, 0, "hit"}, {"loudness", "Loudness", T::Number, 1}}, {},
+               "Everyone hears it from this place (quieter with the distance)."),
+        value("match.time", "Running time", "Match", LogicFn::MatchTime, {}, {{"seconds", "Seconds", T::Number}},
+              "Seconds the server has been running. Remember it in a value and compare later: that is a cooldown."),
+
+        // ------------------------------------------------------------------------------- Players: values, abilities
+        value("player.value", "Value of the player", "Players", LogicFn::PlayerValue,
+              {{"player", "Player", T::Player}, {"name", "Name", T::Text}}, {{"value", "Value", T::Number}},
+              "A number the rules keep per player under this name (0 until set): a resource, a score, the time of a "
+              "cooldown. A HUD rune shows it with \"Value of the match\"."),
+        action("player.set_value", "Set value of the player", "Players", LogicFn::SetPlayerValue,
+               {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"value", "Value", T::Number}}, {}, ""),
+        action("player.change_value", "Change value of the player", "Players", LogicFn::ChangePlayerValue,
+               {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"amount", "Amount", T::Number, 1}},
+               {{"value", "Value", T::Number}}, "Adds the amount (negative: subtracts). Value = what it is afterwards."),
+        value("player.position", "Position of the player", "Players", LogicFn::PlayerPosition, {{"player", "Player", T::Player}},
+              {{"feet", "Feet", T::Vector}, {"eyes", "Eyes", T::Vector}}, ""),
+        value("player.view", "View of the player", "Players", LogicFn::PlayerView, {{"player", "Player", T::Player}},
+              {{"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number}},
+              "Where the player looks, in degrees: yaw 0 = north, 90 = east; pitch up positive."),
+        action("player.teleport", "Move player to a point", "Players", LogicFn::TeleportPlayer,
+               {{"player", "Player", T::Player}, {"position", "Position", T::Vector}}, {},
+               "Puts the feet of the player at this point at once (a portal)."),
+        action("player.push", "Push player", "Players", LogicFn::PushPlayer,
+               {{"player", "Player", T::Player}, {"forward", "Forward", T::Number}, {"right", "Right", T::Number}, {"up", "Up", T::Number, 8}},
+               {},
+               "Adds speed in m/s along the view of the player: a jump pad (up 12), a knockback (forward -8), a dash "
+               "(forward 14). The movement of the character slows it down again."),
+        value("player.item_count", "Number of items", "Players", LogicFn::ItemCount,
+              {{"player", "Player", T::Player}, {"item", "Item", T::Item, 0, "Gold"}}, {{"count", "Count", T::Number}},
+              "How many of this item the player carries."),
+        action("player.take_item", "Take item", "Players", LogicFn::TakeItem,
+               {{"player", "Player", T::Player}, {"item", "Item", T::Item, 0, "Gold"}, {"count", "Count", T::Number, 1}},
+               {{"taken", "Taken", T::Bool}},
+               "Removes this many if the player has them (a price, a potion that is used up). Taken tells whether."),
+        action("player.shoot", "Shoot projectile", "Players", LogicFn::ShootProjectile,
+               {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"speed", "Speed", T::Number, 25},
+                {"damage", "Damage", T::Number, 20}, {"range", "Range", T::Number, 40}},
+               {},
+               "A glowing projectile flies from the eyes of the player along their view (speed in m/s, range in m). It "
+               "hurts the first enemy it meets; where it ends, \"Projectile lands\" runs with this name."),
+        value("player.nearest", "Nearest player", "Players", LogicFn::NearestPlayer,
+              {{"place", "Place", T::Place}, {"radius", "Radius", T::Number, 20}},
+              {{"player", "Player", T::Player}, {"found", "Found", T::Bool}}, "The living player nearest to the place within the radius (m)."),
+
+        // ------------------------------------------------------------------------------------- Enemies: abilities
+        action("enemy.hurt", "Hurt enemy", "Enemies", LogicFn::HurtEnemy,
+               {{"enemy", "Enemy", T::Enemy}, {"damage", "Damage", T::Number, 10}}, {},
+               "Takes health from the enemy; at 0 it is defeated (\"Enemy was defeated\" then runs without a player)."),
+        action("enemy.hurt_around", "Hurt enemies around a place", "Enemies", LogicFn::HurtEnemiesAround,
+               {{"place", "Place", T::Place}, {"radius", "Radius", T::Number, 4}, {"damage", "Damage", T::Number, 20}},
+               {{"count", "Count", T::Number}}, "All enemies within the radius (m) lose health: an explosion, a trap. Count = how many."),
+        value("enemy.health", "Health of the enemy", "Enemies", LogicFn::EnemyHealth, {{"enemy", "Enemy", T::Enemy}},
+              {{"health", "Health", T::Number}, {"share", "Share", T::Number}}, "Share: 1 = full, 0 = defeated."),
+        value("enemy.nearest", "Nearest enemy", "Enemies", LogicFn::NearestEnemy,
+              {{"place", "Place", T::Place}, {"radius", "Radius", T::Number, 20}},
+              {{"enemy", "Enemy", T::Enemy}, {"found", "Found", T::Bool}}, "The living enemy nearest to the place within the radius (m)."),
+        action("enemy.remove", "Remove enemy", "Enemies", LogicFn::RemoveEnemy, {{"enemy", "Enemy", T::Enemy}}, {},
+               "It disappears at once, without reward and without the event of a defeat."),
+
+        // ----------------------------------------------------------------------------------------------- Behavior
+        action("enemy.go_to", "Order: go to a place", "Behavior", LogicFn::EnemyGoTo,
+               {{"enemy", "Enemy", T::Enemy}, {"place", "Place", T::Place}}, {},
+               "The enemy walks there and stays; then \"Enemy arrives\" runs. An order applies until the next one. On the "
+               "way it fights whoever comes within its reach."),
+        action("enemy.pursue", "Order: pursue a player", "Behavior", LogicFn::EnemyPursue,
+               {{"enemy", "Enemy", T::Enemy}, {"player", "Player", T::Player}}, {},
+               "The enemy follows this player and attacks them, however far they run."),
+        action("enemy.flee", "Order: flee from a place", "Behavior", LogicFn::EnemyFlee,
+               {{"enemy", "Enemy", T::Enemy}, {"place", "Place", T::Place}, {"distance", "Distance##length", T::Number, 25}}, {},
+               "The enemy runs away from the place without fighting until it is this far away (m); then \"Enemy "
+               "arrives\" runs."),
+        action("enemy.to_nexus", "Order: march to the nexus", "Behavior", LogicFn::EnemyToNexus, {{"enemy", "Enemy", T::Enemy}}, {},
+               "Like the enemies of a wave: along the paths to the nexus, through building pieces in the way."),
+        action("enemy.hold", "Order: stay", "Behavior", LogicFn::EnemyHold, {{"enemy", "Enemy", T::Enemy}}, {},
+               "The enemy stands still and only strikes at who comes within its reach."),
+        action("enemy.as_usual", "Order: as usual", "Behavior", LogicFn::EnemyAsUsual, {{"enemy", "Enemy", T::Enemy}}, {},
+               "No order any more: a guard guards its spot, the others march to the nexus and attack players nearby."),
+        action("enemy.shoot", "Enemy shoots at a player", "Behavior", LogicFn::EnemyShoot,
+               {{"enemy", "Enemy", T::Enemy}, {"player", "Player", T::Player}, {"name", "Name", T::Text},
+                {"speed", "Speed", T::Number, 14}, {"damage", "Damage", T::Number, 8}},
+               {},
+               "A projectile flies from the enemy to where the player stands now (stepping aside dodges it). Where it "
+               "ends, \"Projectile lands\" runs with this name."),
+        action("enemy.set_speed", "Set speed of the enemy", "Behavior", LogicFn::EnemySetSpeed,
+               {{"enemy", "Enemy", T::Enemy}, {"factor", "Factor", T::Number, 1}}, {},
+               "Factor on the speed of its template (2 = twice as fast)."),
+        action("enemy.remember", "Enemy remembers", "Behavior", LogicFn::EnemyRemember,
+               {{"enemy", "Enemy", T::Enemy}, {"name", "Name", T::Text}, {"value", "Value", T::Number}}, {},
+               "Keeps a number per enemy under this name (up to four names): its state, a time, a counter."),
+        value("enemy.remembered", "What the enemy remembers", "Behavior", LogicFn::EnemyRemembered,
+              {{"enemy", "Enemy", T::Enemy}, {"name", "Name", T::Text}}, {{"value", "Value", T::Number}}, "0 until it remembers something."),
+
+        // ------------------------------------------------------------------------------------------------ Objects
+        action("object.move", "Move object", "Objects", LogicFn::ObjectMove,
+               {{"object", "Object", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number, 3}, {"z", "z", T::Number},
+                {"seconds", "Seconds", T::Number, 2}},
+               {},
+               "Moves a live object of the map (with everything below it in the scene tree) evenly to this offset from "
+               "its place in the scene (m; y = up): a door, a lift, a platform. 0 0 0 = back. Players standing on it ride "
+               "along. Object = its name; empty in the rune of an object: this one."),
+        action("object.turn", "Turn object", "Objects", LogicFn::ObjectTurn,
+               {{"object", "Object", T::Text}, {"degrees", "Degrees", T::Number, 90}, {"seconds", "Seconds", T::Number, 1}}, {},
+               "Turns it around the vertical axis to this angle, counted from how it stands in the scene."),
+        action("object.show", "Show or hide object", "Objects", LogicFn::ObjectShow,
+               {{"object", "Object", T::Text}, {"visible", "Visible", T::Bool, 1}}, {},
+               "Hidden it is not drawn and nobody collides with it: a wall that vanishes, a bridge that appears."),
+        value("object.position", "State of the object", "Objects", LogicFn::ObjectPosition, {{"object", "Object", T::Text}},
+              {{"position", "Position", T::Vector}, {"moving", "Moving", T::Bool}, {"visible", "Visible", T::Bool}},
+              "Where it is now (m), whether a movement is running and whether it is shown."),
+
         // ---------------------------------------------------------------------------------------------- Math
         math("math.add", "A + B", "Math", LogicOp::Add, {a, b}, {result}, ""),
         math("math.sub", "A - B", "Math", LogicOp::Sub, {a, b}, {result}, ""),
@@ -483,19 +664,94 @@ std::vector<NodeDef> buildCatalog() {
                 {"roll", "Roll", T::Number}, {"fov", "View angle", T::Number}}, {},
                "The picture of this frame is seen from here. Angles in degrees; roll tilts the picture sideways; view "
                "angle 0 = unchanged."),
+
+        // ---------------------------------------------------------------------------------------------- Character
+        event("character.step", "Every step", LogicEvent::CharacterStep, {}, {{"seconds", "Seconds", T::Number}},
+              "Runs for every simulation step of a player with this character (60 per second), on the server and in the "
+              "prediction of the client. Keep it small. The variables of this rune belong to each player (at most four "
+              "numbers)."),
+        event("character.action", "Action pressed", LogicEvent::CharacterAction, {{"name", "Name", T::Text}},
+              {{"name", "Name", T::Text}},
+              "The key of an action of this character was pressed in this step (list \"Actions\" in the inspector; "
+              "name empty = any)."),
+        value("character.input", "Input", "Character", LogicFn::CharInput, {},
+              {{"forward", "Forward", T::Number}, {"right", "Right", T::Number}, {"jump", "Jump##key", T::Bool}, {"sprint", "Sprint##key", T::Bool}},
+              "The keys of the player in this step: forward and right from -1 to 1."),
+        value("character.action_held", "Action is held", "Character", LogicFn::CharActionHeld, {{"name", "Name", T::Text}},
+              {{"result", "Result", T::Bool}}, "Whether the key of this action is down right now."),
+        value("character.motion", "Movement", "Character", LogicFn::CharMotion, {},
+              {{"forward", "Forward", T::Number}, {"right", "Right", T::Number}, {"up", "Up", T::Number}, {"speed", "Speed", T::Number},
+               {"on_ground", "On the ground", T::Bool}, {"air", "Seconds in the air", T::Number}},
+              "Speed in m/s along the view of the figure, and how long it has been off the ground."),
+        value("character.view", "View", "Character", LogicFn::CharView, {},
+              {{"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number}}, "In degrees: yaw 0 = north, 90 = east; pitch up positive."),
+        value("character.stamina", "Stamina", "Character", LogicFn::CharStamina, {}, {{"points", "Points", T::Number}}, "0..100."),
+        action("character.set_speed", "Speed in this step", "Character", LogicFn::CharSetSpeed, {{"factor", "Factor", T::Number, 1.5}}, {},
+               "Factor on the walking speed for this step (set it every step while it should apply: a sprint, a slow field)."),
+        action("character.set_jump", "Jump height in this step", "Character", LogicFn::CharSetJump, {{"factor", "Factor", T::Number, 1.5}}, {},
+               "Factor on the height of a jump that starts in this step."),
+        action("character.set_gravity", "Gravity in this step", "Character", LogicFn::CharSetGravity, {{"factor", "Factor", T::Number, 0.3}}, {},
+               "Factor on the gravity for this step (gliding: 0.3 while falling)."),
+        action("character.jump", "Jump now", "Character", LogicFn::CharJump, {{"factor", "Factor", T::Number, 1}}, {},
+               "The figure takes off in this step, also in the air (double jump). Factor on the height."),
+        action("character.push", "Push", "Character", LogicFn::CharPush,
+               {{"forward", "Forward", T::Number, 12}, {"right", "Right", T::Number}, {"up", "Up", T::Number}}, {},
+               "Adds speed in m/s along the view (a dash: forward 12). The movement slows it down again."),
+        action("character.use_stamina", "Use stamina", "Character", LogicFn::CharUseStamina, {{"points", "Points", T::Number, 10}},
+               {{"enough", "Enough", T::Bool}}, "Takes this many points if the figure has them; Enough tells whether."),
+
+        // ---------------------------------------------------------------------------------------------------- HUD
+        event("hud.frame", "Draw the HUD", LogicEvent::HudFrame, {},
+              {{"seconds", "Seconds", T::Number}, {"time", "Time", T::Number}},
+              "Runs for every picture. Draw here what the player should see: texts, bars, boxes."),
+        event("hud.signal", "Signal arrives", LogicEvent::CameraSignal, {{"name", "Name", T::Text}},
+              {{"name", "Name", T::Text}, {"number", "Number", T::Number}},
+              "The rules of the match sent this player a signal (node \"Signal to the camera\"; name empty = any). "
+              "Remember it in a variable, e.g. the strength of a shake."),
+        value("hud.health", "Own health", "HUD", LogicFn::HudHealth, {},
+              {{"health", "Health", T::Number}, {"max", "Maximum", T::Number}, {"share", "Share", T::Number}}, "Share: 1 = full, 0 = defeated."),
+        value("hud.stamina", "Own stamina", "HUD", LogicFn::HudStamina, {}, {{"share", "Share", T::Number}}, "1 = full."),
+        value("hud.value", "Value of the match", "HUD", LogicFn::HudValue, {{"name", "Name", T::Text}}, {{"value", "Value", T::Number}},
+              "A value of the own player (\"Set value of the player\") or a variable of the rules that is shown \"for a "
+              "HUD rune\", by its name."),
+        value("hud.match", "State of the match", "HUD", LogicFn::HudMatch, {},
+              {{"seconds", "Seconds left", T::Number}, {"enemies", "Enemies", T::Number}, {"nexus", "Nexus", T::Number}, {"round", "Round", T::Number}},
+              "Time left of the phase (-1 = no limit), enemies left, health of the nexus, round."),
+        value("hud.item_count", "Own items", "HUD", LogicFn::HudItemCount, {{"item", "Item", T::Item, 0, "Gold"}},
+              {{"count", "Count", T::Number}}, "How many of this item the own player carries."),
+        value("hud.screen", "Size of the screen", "HUD", LogicFn::HudScreen, {},
+              {{"width", "Width", T::Number}, {"height", "Height", T::Number}},
+              "In the units of the interface (the height is 720 at the size 100 %)."),
+        action("hud.text", "Draw text", "HUD", LogicFn::HudText,
+               {{"text", "Text", T::Text}, {"number", "Number", T::Number}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16},
+                {"anchor", "Anchor", T::Number, 7}, {"size", "Size", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"}},
+               {},
+               "{} in the text is replaced by the number. x and y count from the anchor into the screen, in units of "
+               "the interface. Anchor like the number pad: 7 = top left, 8 = top center, 9 = top right, 5 = center, "
+               "1 = bottom left, 3 = bottom right."),
+        action("hud.bar", "Draw bar", "HUD", LogicFn::HudBar,
+               {{"share", "Share", T::Number, 1}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16}, {"width", "Width", T::Number, 160},
+                {"height", "Height", T::Number, 12}, {"anchor", "Anchor", T::Number, 7}, {"color", "Color", T::Text, 0, "d04040"}},
+               {}, "A bar filled to this share (0..1), on a dark ground. Anchor like the number pad (7 = top left)."),
+        action("hud.box", "Draw box", "HUD", LogicFn::HudBox,
+               {{"x", "x", T::Number, 8}, {"y", "y", T::Number, 8}, {"width", "Width", T::Number, 200}, {"height", "Height", T::Number, 60},
+                {"anchor", "Anchor", T::Number, 7}, {"color", "Color", T::Text, 0, "101418"}, {"opacity", "Opacity", T::Number, 0.6}},
+               {}, "A filled rectangle as the ground for texts and bars. Draw it first."),
     };
 }
 
-// Where each node works: the camera nodes only in a camera rune; flow, variables and math in both; everything else
-// asks or changes the match (server)
+// Where each node works: the camera, character and HUD nodes only in a rune of that kind; flow, variables and math
+// in all of them; everything else asks or changes the match (server)
 void assignDomains(std::vector<NodeDef>& catalog) {
     for (NodeDef& def : catalog) {
         const std::string_view key = def.key, category = def.category;
         if (key.starts_with("camera.")) def.domain = NodeDomain::Camera;
+        else if (key.starts_with("character.")) def.domain = NodeDomain::Character;
+        else if (key.starts_with("hud.")) def.domain = NodeDomain::Hud;
         else if (key == "flow.for_each_player" || key == "flow.start_timer" || key == "flow.stop_timer") def.domain = NodeDomain::Match;
         else if (key == "event.custom" || category == "Flow" || category == "Variables" || category == "Math" ||
-                 category == "Comparison" || category == "Vectors")
-            def.domain = NodeDomain::Both;
+                 category == "Comparison" || category == "Vectors" || category == "Places")
+            def.domain = NodeDomain::Any;
     }
 }
 // lang-table-end

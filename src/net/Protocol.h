@@ -44,7 +44,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 47; // 47: signals of the rules to the camera graph of a client (SignalMsg), camera graphs in the content; 46: characters and cameras from runes (content: play styles; PlayerState::character, ::camera); 45: shapes in the scene of the content (assets "shape.*", lines "shape" and "ghost": collision of the players); 44: volumes in the scene of the content (asset "volume", line "box"); 43: texts of the server for the players are English packed texts the client translates (core/Text.h: reject and disconnect reasons, system lines in the chat); 42: English file formats in the content (scene, templates, play rules), keys of race and faction; 41: figure choice in side view (action ChooseFigure, PlayerState::figure); 40: play style side view (PlayerState: airTicks, jumpBuffer, sideFlags, powers; content with play style; DefenseState::pickupsTaken); 39: content with model files, look of the enemies in the templates (colors, size, model); 38: content from the server (welcome: size and checksum; ContentRequest, Content – map and templates of the project); 37: project of the world in the welcome (game mode as a graph, enemy templates); 36: rivers follow a coarse route around mountains (different terrain); 35: trees fell trees (Fall::hang: trunk hangs on a tree); 34: firewood billets with physics (poses in LogsMsg, 10 per tree: crown breaks apart), crooked trunks; 33: physics of felled trunks (LogsMsg, billets with origin in ForestMsg); 32: lying in bed (action LieDown = 21, PlayerState::lying); 31: firewood billets (ForestMsg::billets, action PickBillet); 30: an enemy's blow missed (MonsterView::missed); 29: chat (ChatSend, Chat); 28: material bag in the inventory (InventoryMsg); 27: building system (BuildingsMsg, actions Build/RemovePiece); 26: resources and crafting (ResourcesMsg, actions Gather/Mine/Craft, new tools); 25: beds, moving the nexus (actions with position, beds in DefenseMsg); 24: defense (welcome: game mode; DefenseMsg, MonstersMsg, actions Vote/HitMonster); 23: springs (spring pool, rock spring, mountain lake, waterfall); 22: rivers on slopes (fall line, pools and steps); 21: rivers flow into nearby lakes (different terrain); 20: flying (kButtonFly, kButtonDown in the command); 19: lakes, rivers, mountains in the valley (welcome); 18: day/night length in minutes (u16); 17: world settings (welcome: mountains, water, forest, ...; clock: weather type, day/night length); 16: new mountain shapes (heightmap: collision far out differs); 15: item torch (ID 28); before that 14: wind strength and cloud offset in the clock (snapshot), DebugWind
+constexpr uint16_t kProtocolVersion = 48; // 48: runes for characters (PlayerCommand::actions, PlayerState::memory, ::actionsHeld), live objects (ObjectsMsg, action UseObject), projectiles (ProjectilesMsg), values for a HUD rune (HudMsg), sounds as signals; 47: signals of the rules to the camera graph of a client (SignalMsg), camera graphs in the content; 46: characters and cameras from runes (content: play styles; PlayerState::character, ::camera); 45: shapes in the scene of the content (assets "shape.*", lines "shape" and "ghost": collision of the players); 44: volumes in the scene of the content (asset "volume", line "box"); 43: texts of the server for the players are English packed texts the client translates (core/Text.h: reject and disconnect reasons, system lines in the chat); 42: English file formats in the content (scene, templates, play rules), keys of race and faction; 41: figure choice in side view (action ChooseFigure, PlayerState::figure); 40: play style side view (PlayerState: airTicks, jumpBuffer, sideFlags, powers; content with play style; DefenseState::pickupsTaken); 39: content with model files, look of the enemies in the templates (colors, size, model); 38: content from the server (welcome: size and checksum; ContentRequest, Content – map and templates of the project); 37: project of the world in the welcome (game mode as a graph, enemy templates); 36: rivers follow a coarse route around mountains (different terrain); 35: trees fell trees (Fall::hang: trunk hangs on a tree); 34: firewood billets with physics (poses in LogsMsg, 10 per tree: crown breaks apart), crooked trunks; 33: physics of felled trunks (LogsMsg, billets with origin in ForestMsg); 32: lying in bed (action LieDown = 21, PlayerState::lying); 31: firewood billets (ForestMsg::billets, action PickBillet); 30: an enemy's blow missed (MonsterView::missed); 29: chat (ChatSend, Chat); 28: material bag in the inventory (InventoryMsg); 27: building system (BuildingsMsg, actions Build/RemovePiece); 26: resources and crafting (ResourcesMsg, actions Gather/Mine/Craft, new tools); 25: beds, moving the nexus (actions with position, beds in DefenseMsg); 24: defense (welcome: game mode; DefenseMsg, MonstersMsg, actions Vote/HitMonster); 23: springs (spring pool, rock spring, mountain lake, waterfall); 22: rivers on slopes (fall line, pools and steps); 21: rivers flow into nearby lakes (different terrain); 20: flying (kButtonFly, kButtonDown in the command); 19: lakes, rivers, mountains in the valley (welcome); 18: day/night length in minutes (u16); 17: world settings (welcome: mountains, water, forest, ...; clock: weather type, day/night length); 16: new mountain shapes (heightmap: collision far out differs); 15: item torch (ID 28); before that 14: wind strength and cloud offset in the clock (snapshot), DebugWind
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -88,6 +88,9 @@ enum class MessageType : uint8_t {
     Logs = 22,
     Content = 23,
     Signal = 24,
+    Objects = 25,
+    Projectiles = 26,
+    Hud = 27,
 };
 
 // ---------------------------------------------------------------------------
@@ -127,14 +130,15 @@ struct ConnectMsg {
 //   Build: building piece (to: type in bits 0-3, direction in 4-5) at cell posX/posZ; RemovePiece: tear down piece tree
 //   LieDown: lie down in own bed (within reach; getting up via movement, see PlayerState::lying)
 //   ChooseFigure: side view – play with figure to (rules/SideScroller.h, PlayerState::figure)
+//   UseObject: "use" (E) at the live object tree of the map (scene/LiveObjects.h; the logic decides what happens)
 struct InventoryAction {
     enum class Kind : uint8_t {
         Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3, DebugTime = 4, DebugMoon = 5, DebugClockStop = 6,
         DebugClouds = 7, DebugCirrus = 8, DebugWind = 9, Vote = 10, HitMonster = 11, DebugDefense = 12,
         PlaceBed = 13, MoveNexus = 14, Gather = 15, Mine = 16, Craft = 17, Build = 18, RemovePiece = 19,
-        PickBillet = 20, LieDown = 21, ChooseFigure = 22
+        PickBillet = 20, LieDown = 21, ChooseFigure = 22, UseObject = 23
     };
-    static constexpr uint8_t kLastKind = 22;
+    static constexpr uint8_t kLastKind = 23;
     uint32_t sequence = 0; // sequential per connection, from 1
     Kind     kind = Kind::Move;
     uint8_t  from = 0, to = 0;
@@ -307,17 +311,56 @@ struct ChatMsg {
     std::vector<ChatLine> lines;
 };
 
-// Signals of the rules of the match to the runes of this client (so far: the graph of its camera, event "Signal
-// arrives"). Without a reliability layer: the server sends each signal in several messages, the client takes every
-// number once (numbers ascending per connection)
+// Signals of the rules of the match to this client: to the graphs of its camera and HUD runes (event "Signal
+// arrives"), or a sound to play (name = the sound, number = loudness; at a place: from there). Without a reliability
+// layer: the server sends each signal in several messages, the client takes every number once (numbers ascending per
+// connection)
 constexpr int kSignalsPerMsg = 8, kMaxSignalNameBytes = 32;
 struct SignalMsg {
+    enum class Kind : uint8_t { Runes = 0, Sound = 1, SoundAt = 2 };
     struct Signal {
         uint16_t    id = 0;
         std::string name;
         float       number = 0;
+        Kind        kind = Kind::Runes;
+        Vec3        at; // Kind::SoundAt
     };
     std::vector<Signal> signals;
+};
+
+// Live objects of the map (scene/LiveObjects.h): the state of all of them, in their order – 20/s while one moves,
+// otherwise 1/s and on every change. The client glides there
+constexpr int kMaxObjectsPerMsg = 64;
+struct ObjectsMsg {
+    struct Object {
+        Vec3  offset;      // m from its place in the scene
+        float turn = 0;    // degrees
+        Vec3  velocity;    // m/s (the client moves on with it until the next message)
+        bool  hidden = false;
+    };
+    std::vector<Object> objects;
+};
+
+// Projectiles of the logic ("Shoot projectile", "Enemy shoots"): all that fly right now, with every snapshot while
+// there are any (and once more when the last one is gone). The client moves them on with their velocity
+constexpr int kMaxProjectiles = 32;
+struct ProjectilesMsg {
+    struct Projectile {
+        uint16_t id = 0;
+        Vec3     position, velocity;
+    };
+    std::vector<Projectile> projectiles;
+};
+
+// Values for the HUD rune of this client: its own values of the rules ("Set value of the player") and the variables
+// of the rules shown "for a HUD rune", by name. On every change (at most 10/s) and every 2 s
+constexpr int kMaxHudValues = 32, kMaxHudNameBytes = 24;
+struct HudMsg {
+    struct Value {
+        std::string name;
+        float       value = 0;
+    };
+    std::vector<Value> values;
 };
 
 // Chunk index of the content (kContentChunk bytes, the last one shorter)
@@ -329,7 +372,7 @@ struct ContentMsg {
 using ClientMessage = std::variant<ConnectMsg, InputMsg, ClientDisconnectMsg, ChatSendMsg, ContentRequestMsg>;
 using ServerMessage = std::variant<WelcomeMsg, RejectMsg, SnapshotMsg, PlayerListMsg, ServerDisconnectMsg, InventoryMsg,
                                    ForestMsg, DefenseMsg, MonstersMsg, ResourcesMsg, BuildingsMsg, ChatMsg, LogsMsg,
-                                   ContentMsg, SignalMsg>;
+                                   ContentMsg, SignalMsg, ObjectsMsg, ProjectilesMsg, HudMsg>;
 
 std::vector<uint8_t> encode(const ClientMessage& message);
 std::vector<uint8_t> encode(const ServerMessage& message);

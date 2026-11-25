@@ -100,9 +100,7 @@ private:
                 continue;
             }
             if (!nodeFits(*info.def, side_))
-                errors_.push_back({node.id, side_ == NodeDomain::Camera
-                                                ? trKey("This node only works in the rules of a match, not in a camera")
-                                                : trKey("This node only works in the graph of a camera rune")});
+                errors_.push_back({node.id, nodeDomainError(side_)});
             info.in = g_.inputs(node);
             info.out = g_.outputs(node);
             info.inFrom.assign(info.in.size(), -1);

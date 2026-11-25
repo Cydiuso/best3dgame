@@ -1,0 +1,42 @@
+scene 1
+name Runen
+terrain custom 80 flat 0
+seed 2024
+time 14
+object 1 0 spawn 0 0 24 0 1 0.5 Start
+object 2 0 model.nexus -30 0 30 0 1 0.5 Nexus
+object 3 0 shape.box 0 0 8 0 1 0.5 Tor
+object 4 0 shape.box -7 0 8 0 1 0.5 Mauer links
+object 5 0 shape.box 7 0 8 0 1 0.5 Mauer rechts
+object 6 0 shape.box 12 0 18 0 1 0.5 Lift
+object 7 0 shape.box 17.5 0 18 0 1 0.5 Turm
+object 8 0 shape.box -10 0 18 0 1 0.5 Falle
+object 9 0 shape.sphere -5 0 21 0 1 0.5 Sonnenuhr
+object 10 0 enemy 0 0 -14 180 1 0.5 Bogenwicht
+object 11 0 light.torch 3 0 10 0 1 0.5 Fackel
+object 12 0 light.torch -3 0 10 0 1 0.5 Fackel
+box 3 4 3.2 0.6
+box 4 10 3.6 0.9
+box 5 10 3.6 0.9
+box 6 4 0.4 4
+box 7 7 6 4
+box 8 3 0.25 3
+box 9 1.4 1.4 1.4
+shape 3 1 8 1 1 1 1
+shape 4 0 8 1 1 1 1
+shape 5 0 8 1 1 1 1
+shape 6 1 8 1 1 1 1
+shape 7 0 8 1 1 1 1
+shape 8 1 8 1 1 1 1
+shape 9 0 8 1 1 1 1
+live 3
+usable 3
+logic 3 Objects/Door
+live 6
+logic 6 Objects/Lift
+live 8
+logic 8 Objects/Trap
+live 9
+usable 9
+logic 9 Objects/Sundial
+template 10 Bogenwicht

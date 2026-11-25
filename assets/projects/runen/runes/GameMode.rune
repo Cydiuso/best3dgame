@@ -1,0 +1,90 @@
+# best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
+# The rules of the example "Runen": the abilities behind the keys of the character, what the HUD counts, day and night
+rune 1
+variable "Besiegt" number 0 show=hud
+
+# --- New match ---
+node 1 event.match_start 40 40
+node 2 match.set_phase 300 40
+value 2 "phase" "Erkunden"
+node 3 enemy.reset_guards 560 40
+flow 1 "out" 2
+flow 2 "out" 3
+
+# --- Fireball (key F): a projectile along the view; where it lands, everything around it gets hurt ---
+node 10 event.player_action 40 200
+value 10 "name" "Feuerball"
+node 11 player.shoot 300 200
+value 11 "name" "feuer"
+value 11 "speed" 26
+value 11 "damage" 25
+value 11 "range" 45
+node 12 sound.play 560 200
+value 12 "sound" "swing"
+value 12 "loudness" 0.9
+data 10 "player" 11 "player"
+data 10 "player" 12 "player"
+flow 10 "out" 11
+flow 11 "out" 12
+node 13 event.projectile_landed 40 360
+value 13 "name" "feuer"
+node 14 enemy.hurt_around 300 360
+value 14 "radius" 3.5
+value 14 "damage" 15
+node 15 sound.play_at 560 360
+value 15 "sound" "tree_impact"
+value 15 "loudness" 0.8
+data 13 "place" 14 "place"
+data 13 "place" 15 "place"
+flow 13 "out" 14
+flow 14 "out" 15
+
+# --- Heal (key R): full health, and the HUD counts it per player ---
+node 20 event.player_action 40 520
+value 20 "name" "Heilen"
+node 21 player.heal 300 520
+node 22 player.change_value 560 520
+value 22 "name" "Heilungen"
+value 22 "amount" 1
+node 23 sound.play 820 520
+value 23 "sound" "ui_click"
+value 23 "loudness" 1
+data 20 "player" 21 "player"
+data 20 "player" 22 "player"
+data 20 "player" 23 "player"
+flow 20 "out" 21
+flow 21 "out" 22
+flow 22 "out" 23
+
+# --- Counting: every defeated enemy; after a while the guards stand again ---
+node 30 event.enemy_defeated 40 680
+node 31 variable.change 300 680 "Besiegt"
+value 31 "by" 1
+node 32 match.announce 560 680
+value 32 "text" "Bogenwicht besiegt! In 20 Sekunden steht er wieder."
+node 33 flow.start_timer 820 680
+value 33 "name" "Wachen"
+value 33 "seconds" 20
+flow 30 "out" 31
+flow 31 "out" 32
+flow 32 "out" 33
+node 34 event.timer 40 820
+value 34 "name" "Wachen"
+node 35 enemy.reset_guards 300 820
+flow 34 "out" 35
+
+# --- Defeated players start anew ---
+node 40 event.player_defeated 40 960
+node 41 player.to_start 300 960
+data 40 "player" 41 "player"
+flow 40 "out" 41
+
+# --- Mood: the rules hear day and night ---
+node 50 event.night_begins 40 1100
+node 51 match.announce 300 1100
+value 51 "text" "Es wird Nacht."
+flow 50 "out" 51
+node 52 event.day_begins 40 1220
+node 53 match.announce 300 1220
+value 53 "text" "Die Sonne geht auf."
+flow 52 "out" 53

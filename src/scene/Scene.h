@@ -105,6 +105,17 @@ struct SceneEntity {
     uint8_t     look = 0;
     int         steps = 8;
     float       corners[4] = {1, 1, 1, 1};
+    // Live object: the logic of the match can move, turn, hide and show it (with everything below it in the tree) –
+    // a door, a lift, a platform, a trap (scene/LiveObjects.h). usable: players can press "use" (E) at it. rune: path
+    // of a logic rune of the project that belongs to this object alone (its own program and variables; "this object" in
+    // its nodes); naming one makes the object live
+    bool        live = false;
+    bool        usable = false;
+    std::string rune;
+    // Only while a match runs (not in the file): the object or one above it is live (LiveObjects::load) – its
+    // colliders and picture are then rebuilt as it moves, the fixed parts of the scene leave it out; hidden by the logic
+    bool        moves = false;
+    bool        hidden = false;
     bool        hasSize() const; // volume or shape: the editor offers handles at its sides and corners
 };
 
@@ -209,6 +220,7 @@ public:
     std::vector<Piece>        pieces(const class Terrain& terrain) const;    // building pieces at the start (without numbers)
     std::vector<PlacedEnemy>  enemies(const class Terrain& terrain) const;   // placed enemies (guards)
     // Blocks as boxes; solidOnly: only those with collision (SceneEntity::solid)
+    // (blocks and shapes of live objects are left out while a match runs: scene/LiveObjects.h has them)
     std::vector<BoxCollider>  blocks(const class Terrain& terrain, bool solidOnly = false) const;
     std::vector<ShapeCollider> shapes(const class Terrain& terrain) const;   // shapes with collision
     std::vector<ScenePickup>  pickups(const class Terrain& terrain) const;   // pickups (at most kMaxPickups)

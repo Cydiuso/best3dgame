@@ -171,10 +171,10 @@ std::string Server::adminStateJson() const {
         const Client& c = clients_[i];
         if (!c.active) continue;
         players += std::format(
-            "{}{{\"id\":{},\"name\":{},\"npc\":{},\"faction\":{},\"health\":{},\"x\":{:.1f},\"z\":{:.1f},"
+            "{}{{\"id\":{},\"name\":{},\"npc\":{},\"faction\":{},\"health\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},"
             "\"yaw_deg\":{:.0f}}}",
             players.empty() ? "" : ",", i, jsonString(c.name), c.npc ? "true" : "false",
-            jsonString(factionDef(c.faction).key), c.life.health, c.state.feet.x, c.state.feet.z,
+            jsonString(factionDef(c.faction).key), c.life.health, c.state.feet.x, c.state.feet.y, c.state.feet.z,
             c.state.yaw * 180.0f / kPi);
     }
     std::string fields = std::format("\"mode\":{},\"clock\":{},\"players\":[{}]",
@@ -371,7 +371,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  list += std::format("{}{{\"id\":{},\"name\":{}}}", list.empty() ? "" : ",", id, jsonString(def->name));
              return ok(std::format("\"items\":[{}]", list));
          }},
-        {"teleport", "PLAYER_ID X Z", "Move a player to a spot (m, onto the ground)",
+        {"teleport", "PLAYER_ID X Z [Y]", "Move a player to a spot (m; onto the ground, or to the height Y: onto a platform)",
          [](Server& s, std::string& args, double) {
              int player = -1;
              float x = 0, z = 0;
@@ -381,6 +381,10 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              x = std::clamp(x, -World::kPlayerLimit, World::kPlayerLimit);
              z = std::clamp(z, -World::kPlayerLimit, World::kPlayerLimit);
              c->state = spawnPlayerState(s.world_, x, z, c->state.yaw);
+             if (float y = 0; number(args, y)) { // in the air above something: falls onto it
+                 c->state.feet.y = std::max(c->state.feet.y, y);
+                 c->state.onGround = false;
+             }
              ++c->life.lives; // the client jumps instead of gliding
              if (c->npc) c->brain.lastFeet = c->state.feet;
              return ok();
@@ -478,13 +482,15 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
         {"monsters", "",
          "Defense: all enemies with template, health, position, whether they walk and whether they are a guard of the map",
          [](Server& s, std::string&, double) {
+             static const char* const kOrders[] = {"usual", "goto", "pursue", "flee", "nexus", "hold"}; // Monster::Order
              std::string list;
              for (const Monster& m : s.monsters_)
                  list += std::format("{}{{\"id\":{},\"template\":{},\"health\":{},\"max_health\":{},\"alive\":{},"
-                                     "\"x\":{:.1f},\"z\":{:.1f},\"moving\":{},\"damage\":{},\"guard\":{}}}",
+                                     "\"x\":{:.1f},\"z\":{:.1f},\"moving\":{},\"damage\":{},\"guard\":{},\"order\":{}}}",
                                      list.empty() ? "" : ",", m.id, jsonString(s.defOf(m).name), m.life.health,
                                      m.maxHealth, m.life.alive() ? "true" : "false", m.state.feet.x, m.state.feet.z,
-                                     m.moving ? "true" : "false", m.damage, m.guard ? "true" : "false");
+                                     m.moving ? "true" : "false", m.damage, m.guard ? "true" : "false",
+                                     jsonString(kOrders[(size_t)m.order]));
              return ok(std::format("\"enemies\":[{}]", list));
          }},
         {"guards", "[reset]",
@@ -512,6 +518,158 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                                      alive ? "true" : "false", alive ? m->life.health : 0, alive ? m->id : 0);
              }
              return ok(std::format("\"guards\":[{}],\"alive\":{}", list, s.guardCount()));
+         }},
+        {"objects", "",
+         "Live objects of the map (what the logic moves, turns and hides): number, name, offset from its place in the "
+         "scene, turn, whether it moves, is hidden or can be used, its rune",
+         [](Server& s, std::string&, double) {
+             std::string list;
+             for (size_t i = 0; i < s.live_.objects().size(); ++i) {
+                 const LiveObject& o = s.live_.objects()[i];
+                 const ObjectMotion& m = s.motions_[i];
+                 list += std::format("{}{{\"object\":{},\"name\":{},\"x\":{:.2f},\"y\":{:.2f},\"z\":{:.2f},\"turn\":{:.0f},"
+                                     "\"moving\":{},\"hidden\":{},\"usable\":{},\"rune\":{},\"at\":[{:.1f},{:.1f},{:.1f}]}}",
+                                     list.empty() ? "" : ",", i, jsonString(o.name), o.offset.x, o.offset.y, o.offset.z, o.turn,
+                                     m.end > 0 || m.turnEnd > 0 ? "true" : "false", s.live_.hiddenNow((int)i) ? "true" : "false",
+                                     o.usable ? "true" : "false", jsonString(o.rune), o.center.x, o.center.y, o.center.z);
+             }
+             return ok(std::format("\"objects\":[{}]", list));
+         }},
+        {"object", "NUMBER move X Y Z [SECONDS] | turn DEGREES [SECONDS] | show 0|1 | use PLAYER_ID",
+         "A live object of the map (number from the command objects): move it to an offset from its place in the scene, "
+         "turn it, hide or show it - or let a player use it (as with E: the event \"Player uses an object\")",
+         [](Server& s, std::string& args, double now) {
+             int index = -1;
+             if (!number(args, index) || index < 0 || (size_t)index >= s.live_.objects().size())
+                 return fail("There is no live object of that number (command objects).");
+             LiveObject& o = s.live_.objects()[(size_t)index];
+             ObjectMotion& m = s.motions_[(size_t)index];
+             const std::string what = nextWord(args);
+             if (what == "move") {
+                 Vec3 to;
+                 float seconds = 0;
+                 if (!number(args, to.x) || !number(args, to.y) || !number(args, to.z)) return fail("Specify X Y Z [SECONDS].");
+                 number(args, seconds);
+                 m.from = o.offset;
+                 m.to = to;
+                 m.start = now;
+                 m.end = now + std::max((double)seconds, 1e-4);
+             } else if (what == "turn") {
+                 float degrees = 0, seconds = 0;
+                 if (!number(args, degrees)) return fail("Specify DEGREES [SECONDS].");
+                 number(args, seconds);
+                 m.turnFrom = o.turn;
+                 m.turnTo = degrees;
+                 m.turnStart = now;
+                 m.turnEnd = now + std::max((double)seconds, 1e-4);
+             } else if (what == "show") {
+                 if (s.live_.set(*s.scene_, index, o.offset, o.turn, nextWord(args) == "0")) s.objectsChanged();
+             } else if (what == "use") {
+                 int player = -1;
+                 if (!number(args, player) || !s.clientById(player)) return fail("This player does not exist.");
+                 s.fireObjectLogic(LogicEvent::ObjectUsed, index, {(double)player, s.logicTextOf(o.name)});
+             } else {
+                 return fail("Specify move, turn, show or use.");
+             }
+             return ok();
+         }},
+        {"action", "PLAYER_ID NAME",
+         "As if the player had pressed the key of this action of their character: the event \"Player triggers an "
+         "action\" of the rules (abilities)",
+         [](Server& s, std::string& args, double) {
+             int player = -1;
+             if (!number(args, player) || !s.clientById(player)) return fail("This player does not exist.");
+             while (!args.empty() && args.front() == ' ') args.erase(0, 1);
+             if (args.empty()) {
+                 std::string names;
+                 for (const CharacterAction& a : s.styles_.character(s.clientById(player)->character).actions)
+                     names += std::format("{}{}", names.empty() ? "" : ",", jsonString(a.name));
+                 return ok(std::format("\"actions\":[{}]", names));
+             }
+             s.fireLogic(LogicEvent::PlayerAction, {(double)player, s.logicTextOf(args)});
+             return ok();
+         }},
+        {"value", "PLAYER_ID [NAME [NUMBER]]",
+         "Values the rules keep per player (nodes \"Value of the player\"; a HUD rune shows them): all of them, one, or "
+         "set one",
+         [](Server& s, std::string& args, double) {
+             int player = -1;
+             Client* c = number(args, player) ? s.clientById(player) : nullptr;
+             if (!c) return fail("This player does not exist.");
+             const std::string name = nextWord(args);
+             double value = 0;
+             if (!name.empty() && number(args, value)) {
+                 if (double* slot = s.playerValue(*c, name, true)) {
+                     *slot = value;
+                     c->hudDirty = true;
+                 }
+             }
+             std::string list;
+             for (const auto& [key, amount] : c->values)
+                 if (name.empty() || key == name)
+                     list += std::format("{}{{\"name\":{},\"value\":{}}}", list.empty() ? "" : ",", jsonString(key), amount);
+             return ok(std::format("\"values\":[{}]", list));
+         }},
+        {"order", "ENEMY_ID usual|hold|nexus|goto X Z|flee X Z [DISTANCE]|pursue PLAYER_ID",
+         "Give an enemy an order as the behavior nodes do (enemy ids: command monsters); it applies until the next one",
+         [](Server& s, std::string& args, double) {
+             int id = -1;
+             Monster* m = number(args, id) ? s.monsterById(id) : nullptr;
+             if (!m) return fail("There is no enemy of that id (command monsters).");
+             const std::string what = nextWord(args);
+             float x = 0, z = 0, distance = 20;
+             m->orderDone = false;
+             m->orderPlace = m->state.feet;
+             if (what == "usual") m->order = Monster::Order::None;
+             else if (what == "hold") m->order = Monster::Order::Hold;
+             else if (what == "nexus") m->order = Monster::Order::ToNexus;
+             else if ((what == "goto" || what == "flee") && number(args, x) && number(args, z)) {
+                 number(args, distance);
+                 m->order = what == "goto" ? Monster::Order::GoTo : Monster::Order::Flee;
+                 m->orderPlace = {x, 0, z};
+                 m->orderDistance = distance;
+             } else if (int player = -1; what == "pursue" && number(args, player) && s.clientById(player)) {
+                 m->order = Monster::Order::Pursue;
+                 m->orderPlayer = player;
+             } else {
+                 return fail("Specify usual, hold, nexus, goto X Z, flee X Z [DISTANCE] or pursue PLAYER_ID.");
+             }
+             return ok();
+         }},
+        {"shoot", "PLAYER_ID [SPEED DAMAGE RANGE]",
+         "A projectile from the eyes of the player along their view (like the node \"Shoot projectile\"); without a "
+         "player the list of those flying",
+         [](Server& s, std::string& args, double) {
+             int player = -1;
+             if (!number(args, player)) {
+                 std::string list;
+                 for (const Projectile& p : s.projectiles_)
+                     list += std::format("{}{{\"id\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},\"left\":{:.1f}}}", list.empty() ? "" : ",",
+                                         p.id, p.position.x, p.position.y, p.position.z, p.left);
+                 return ok(std::format("\"projectiles\":[{}]", list));
+             }
+             const Client* c = s.clientById(player);
+             if (!c) return fail("This player does not exist.");
+             float speed = 25, damage = 20, range = 40;
+             number(args, speed), number(args, damage), number(args, range);
+             const float sy = std::sin(c->state.yaw), cy = std::cos(c->state.yaw), sp = std::sin(c->state.pitch), cp = std::cos(c->state.pitch);
+             const Vec3 direction{sy * cp, sp, -cy * cp};
+             s.shoot(c->state.feet + Vec3{0, raceDef(c->race).eyeHeight - 0.15f, 0} + direction * 0.6f, direction, speed, (int)damage,
+                     range, player, -2);
+             return ok(std::format("\"projectiles\":{}", s.projectiles_.size()));
+         }},
+        {"sound", "PLAYER_ID NAME [LOUDNESS]",
+         "Play a sound for a player (like the node \"Play sound\": hit, death, jump, landing, swing, owl, bird, ...)",
+         [](Server& s, std::string& args, double) {
+             int player = -1;
+             Client* c = number(args, player) ? s.clientById(player) : nullptr;
+             if (!c) return fail("This player does not exist.");
+             const std::string name = nextWord(args);
+             float loudness = 1;
+             number(args, loudness);
+             if (name.empty()) return fail("Specify PLAYER_ID NAME [LOUDNESS].");
+             s.sendSound(*c, name, loudness, nullptr);
+             return ok();
          }},
         {"volumes", "",
          "Volumes of the map (invisible boxes the logic of the project asks about): object number, name, center, "

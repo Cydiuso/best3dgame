@@ -390,6 +390,7 @@ int Game::run(const GameOptions& options) {
             break;
         }
         case Screen::Playing: {
+            frameSeconds_ = dt;
             updatePlaying(dt, now_);
             Camera firstPerson = viewCamera();
             if (!character_.isOpen()) applyShake(firstPerson); // the axe in front of the camera shakes along too
@@ -475,10 +476,16 @@ int Game::run(const GameOptions& options) {
             addTestTorches();
             for (const TorchFlame& torch : torchFlames_)
                 addTorchFire(torch, serverTime, wind.direction * wind.strength, particles_, lights_);
+            // Projectiles of the logic: a ball of fire that lights its surroundings (flame leaning against the flight)
+            for (const ProjectilesMsg::Projectile& p : projectiles_)
+                addTorchFire({p.position, (float)(p.id % 16) / 16.0f}, serverTime, p.velocity * -0.06f, particles_, lights_);
             if (scene_) // scene: nexus, models, torches (the static things lie fixed in GPU memory)
             {
                 appendSceneDynamic(*scene_, world_->terrain(), renderer_, serverTime, wind.direction * wind.strength,
                                    dynamicObjects_, modelInstances_, lights_, particles_, sceneMatch_);
+                // Live objects: their parts where they are right now (a few boxes per object, built anew per frame)
+                for (const LiveObject& object : live_.objects())
+                    appendSceneLive(*scene_, world_->terrain(), renderer_, object.members, dynamicObjects_);
                 // Placed enemies: in the match they come from the server as guards, otherwise they just stand there
                 if (!sceneMatch_)
                     appendSceneEnemies(*scene_, world_->terrain(), {}, time_, camera.position, dynamicObjects_,
@@ -627,6 +634,19 @@ int Game::run(const GameOptions& options) {
         logInfo("Camera graph: {} runs, {:.1f} instructions and {:.2f} microseconds per run{}", graph.events,
                 (double)graph.instructions / (double)graph.events, graph.seconds * 1e6 / (double)graph.events,
                 graph.aborted ? " - ABORTED runs (endless loop?)" : "");
+    auto runeCost = [&](const char* what, const LogicVm::Stats& graph) {
+        if (isHeadless() && graph.events > 0)
+            logInfo("{}: {} runs, {:.1f} instructions and {:.2f} microseconds per run{}", what, graph.events,
+                    (double)graph.instructions / (double)graph.events, graph.seconds * 1e6 / (double)graph.events,
+                    graph.aborted ? " - ABORTED runs (endless loop?)" : "");
+    };
+    runeCost("Character graph", characterGraphs_.stats());
+    runeCost("HUD graph", hudGraph_.stats());
+    if (isHeadless() && hudGraph_.active()) logInfo("HUD graph: {} texts, bars and boxes in the last frame", hudGraph_.drawn());
+    if (isHeadless() && !live_.empty())
+        for (const LiveObject& object : live_.objects())
+            logInfo("Object \"{}\": offset ({:.2f}, {:.2f}, {:.2f}), turn {:.0f}{}", object.name, object.offset.x, object.offset.y,
+                    object.offset.z, object.turn, object.hidden ? ", hidden" : "");
     if (mode_ == Mode::Online) {
         if (isHeadless())
             logInfo("Largest prediction correction: {:.4f} m, inventory mispredictions {}, open {}, ping {} ms",
@@ -670,6 +690,10 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     sceneShapes_.clear();
     scenePickups_.clear();
     pieceBoxes_.clear();
+    live_.clear();
+    liveTargets_.clear();
+    allShapes_.clear();
+    projectiles_.clear();
     world_ = std::make_unique<World>(seed, settings, testLayout);
     worldSeed_ = seed;
     worldSettings_ = settings;
@@ -685,8 +709,16 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     worldIsTest_ = false;
     sceneMatch_ = match.defense();
     scene_ = std::move(scene);
+    // Live objects of a match (what the logic moves): found first, the fixed parts below then leave them out
+    live_.clear();
+    projectiles_.clear();
+    if (sceneMatch_) live_.load(*scene_, world_->terrain());
+    liveTargets_.assign(live_.objects().size(), ObjectsMsg::Object{});
     sceneBlocks_ = scene_->blocks(world_->terrain(), true);
     sceneShapes_ = scene_->shapes(world_->terrain());
+    allShapes_ = sceneShapes_;
+    allShapes_.insert(allShapes_.end(), live_.shapes.begin(), live_.shapes.end());
+    if (!live_.empty()) logInfo("Map: {} live objects", live_.objects().size());
     scenePickups_ = scene_->pickups(world_->terrain());
     pieceBoxes_ = sceneBlocks_;
     finishWorldLoad(loadClock, sceneMatch_ ? "Map" : "Scene");
@@ -870,8 +902,58 @@ void Game::onSignals(const SignalMsg& msg) {
         if (anySignal_ && (int16_t)(s.id - lastSignal_) <= 0) continue; // already seen
         anySignal_ = true;
         lastSignal_ = s.id;
-        cameraGraphs_.signal(player_.state().camera, s.name, s.number);
+        if (s.kind == SignalMsg::Kind::Runes) { // to the graphs of the own camera and of the HUD
+            cameraGraphs_.signal(player_.state().camera, s.name, s.number);
+            hudGraph_.signal(s.name, s.number);
+        } else if (!audio_.named(s.name, s.number, s.kind == SignalMsg::Kind::SoundAt ? &s.at : nullptr)) {
+            logInfo("The rules play the sound \"{}\", which does not exist", s.name);
+        } else if (isHeadless()) {
+            logInfo("Sound of the rules: {}", s.name);
+        }
     }
+}
+
+void Game::onObjects(const ObjectsMsg& msg) {
+    if (msg.objects.size() != live_.objects().size()) return; // (another map than ours: cannot be)
+    liveTargets_ = msg.objects;
+}
+
+// Every frame: the live objects glide to where the server has them (moved on with their velocity since the message),
+// and their colliders follow – only when something changed
+void Game::updateLiveObjects(float dt) {
+    if (live_.empty() || !scene_) return;
+    bool changed = false;
+    const float follow = 1.0f - std::exp(-20.0f * dt);
+    for (size_t i = 0; i < live_.objects().size() && i < liveTargets_.size(); ++i) {
+        ObjectsMsg::Object& target = liveTargets_[i];
+        LiveObject& object = live_.objects()[i];
+        target.offset = target.offset + target.velocity * dt;
+        Vec3 offset = object.offset + (target.offset - object.offset) * follow;
+        float turn = object.turn + (target.turn - object.turn) * follow;
+        if (length(target.offset - offset) < 0.002f) offset = target.offset; // arrived: stand exactly
+        if (std::abs(target.turn - turn) < 0.05f) turn = target.turn;
+        const bool velocityChanged = length(object.velocity - target.velocity) > 1e-5f;
+        object.velocity = target.velocity;
+        changed |= live_.set(*scene_, (int)i, offset, turn, target.hidden) || velocityChanged;
+    }
+    if (!changed) return;
+    live_.rebuild(*scene_, world_->terrain());
+    allShapes_ = sceneShapes_;
+    allShapes_.insert(allShapes_.end(), live_.shapes.begin(), live_.shapes.end());
+}
+
+int Game::usableObject() const {
+    constexpr float kReach = 2.5f; // m from the edge of the object (the server allows a bit more)
+    const Vec3 body = player_.state().feet + Vec3{0, 0.9f, 0};
+    int best = -1;
+    float bestDistance = 1e9f;
+    for (size_t i = 0; i < live_.objects().size(); ++i) {
+        const LiveObject& object = live_.objects()[i];
+        if (!object.usable || live_.hiddenNow((int)i)) continue;
+        const float distance = length(body - object.center) - object.radius;
+        if (distance < kReach && distance < bestDistance) best = (int)i, bestDistance = distance;
+    }
+    return best;
 }
 
 // Third person: behind the figure along the view direction, a bit above the head; the figure stays in the middle of the
@@ -945,6 +1027,8 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     menuMessage_.clear();
     playStyles_ = {}; // characters and cameras only come with the content of a server
     cameraGraphs_.clear();
+    characterGraphs_.clear();
+    hudGraph_.clear();
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Open a saved world (locks it: meanwhile nobody else plays it, not even a server)
     localStore_.reset();
@@ -1123,9 +1207,9 @@ void Game::openNewWorld() {
     newWorldSettings_.lakes = 1;  // new worlds: a few lakes and brooks (the default of WorldSettings is the old
     newWorldSettings_.rivers = 1; // world without, for worlds created before these settings)
     // Projects to choose from (defense): the built-in example and those from the editor
-    projectChoices_ = {std::string(kDefaultProject), std::string(kSideProject)}; // the built-in examples
+    projectChoices_.assign(std::begin(kBuiltinProjects), std::end(kBuiltinProjects)); // the built-in examples
     for (const std::string& name : listProjects())
-        if (name != kDefaultProject && name != kSideProject) projectChoices_.push_back(name);
+        if (!isBuiltinProject(name)) projectChoices_.push_back(name);
     projectMaps_.clear(); // if a project brings its own map, the page shows no landscape to choose
     for (const std::string& name : projectChoices_) {
         std::string note;
@@ -1249,6 +1333,12 @@ void Game::updateNetwork(double now) {
             loadProjectModels(pack);
             playStyles_ = parsePlayStyles(pack.rules); // characters and cameras of the match (rules/PlayStyle.h)
             cameraGraphs_.load(playStyles_);
+            std::vector<std::string> report;
+            characterGraphs_.load(playStyles_, &report);
+            for (const std::string& line : report) logInfo("{}", line);
+            hudGraph_.load(playStyles_.hud);
+            player_.setScript(&characterGraphs_);
+            player_.setTestAction(options_.act);
             anySignal_ = false;
             sideCamValid_ = false;
             // A character that lets the player choose (side view): choose the figure first (the previous one preselected)
@@ -1377,6 +1467,12 @@ void Game::updateNetwork(double now) {
             if (screen_ == Screen::Playing) onChat(*chat);
         } else if (auto* signals = std::get_if<SignalMsg>(&message)) {
             if (screen_ == Screen::Playing) onSignals(*signals);
+        } else if (auto* objects = std::get_if<ObjectsMsg>(&message)) {
+            if (screen_ == Screen::Playing) onObjects(*objects);
+        } else if (auto* shots = std::get_if<ProjectilesMsg>(&message)) {
+            if (screen_ == Screen::Playing) projectiles_ = shots->projectiles;
+        } else if (auto* hud = std::get_if<HudMsg>(&message)) {
+            if (screen_ == Screen::Playing) hudGraph_.setValues(*hud);
         } else if (auto* buildings = std::get_if<BuildingsMsg>(&message)) {
             if (screen_ == Screen::Playing) onBuildings(*buildings);
         } else if (auto* res = std::get_if<ResourcesMsg>(&message)) {
@@ -1512,8 +1608,13 @@ void Game::updatePlaying(float dt, double now) {
         // Beds as on the server (bedsChanged): the direction already comes rounded over the network
         std::vector<TurnedBox> beds;
         for (const BedView& bed : defense_.beds()) appendBedColliders(*world_, bed, beds);
-        player_.setObstacles(std::move(others), std::move(logs), pieceBoxes_, std::move(beds), forest_.felledFlags(),
-                             sceneShapes_);
+        // What the logic moves (lifts, doors, platforms): where it is now, with its colliders
+        updateLiveObjects(dt);
+        for (ProjectilesMsg::Projectile& p : projectiles_) p.position = p.position + p.velocity * dt;
+        std::vector<BoxCollider> boxes = pieceBoxes_;
+        boxes.insert(boxes.end(), live_.boxes.begin(), live_.boxes.end());
+        player_.setObstacles(std::move(others), std::move(logs), std::move(boxes), std::move(beds), forest_.felledFlags(),
+                             allShapes_);
         player_.setStyle(ownCharacter());
         if (const bool side = sideView(); side != wasSideView_) { // the logic switched: the side camera starts anew
             wasSideView_ = side;
@@ -1746,6 +1847,7 @@ void Game::updateDefense(float dt) {
     if (inGame && !over && !billetTaken_ && input.wasKeyPressed('E')) {
         const int node = findResource(resources_, resourceField_, player_.state().feet, player_.camera().yaw, true, now_);
         if (node >= 0) inventory_.gather((uint16_t)node, false);
+        else if (const int object = usableObject(); object >= 0) inventory_.useObject((uint16_t)object); // a lever, a door
         else if (nearOwnBed()) inventory_.lieDown();
     }
     if (options_.rest && nearOwnBed() && inventory_.lieDown()) options_.rest = false; // --rest (tests)

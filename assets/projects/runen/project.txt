@@ -1,0 +1,13 @@
+# best3dgame project (example): what runes can do beyond the rules of a match – on a small map of its own.
+# A door and a sundial to use (E), a lift, a trap, an enemy that keeps its distance and shoots, a character with its
+# own keys (Q: dash, F: fireball, R: heal; a second jump in the air), a camera behind the figure and a HUD of its own.
+# Every piece is a rune (editor: asset browser, tab Runes); the map is the scene "Runen" (assets/scenes/runen).
+name "Runen"
+map "Runen"
+character "Hero"
+camera "ChaseCamera"
+hud "Hud"
+# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
+mode "Runen"
+phase "Erkunden" attack
+rune "GameMode"

@@ -1,0 +1,8 @@
+# best3dgame rune (camera; edit it in the editor: asset browser, tab Runes)
+# Behind the figure, so the dash and the second jump can be seen
+rune 1 camera
+view third
+distance 5
+height 0.8
+lead 0
+fov 0

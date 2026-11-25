@@ -168,7 +168,7 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
     const std::vector<BoxCollider> blocks = scene.blocks(terrain); // for "is there a block above?"
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
-        if (!def) continue;
+        if (!def || e.moves) continue; // (live objects of a match: appendSceneLive, every frame)
         const WorldPlacement p = scene.placement(e, terrain);
         const PartNote note(parts, e.id, mesh);
         switch (def->kind) {
@@ -207,13 +207,35 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
     }
 }
 
+void appendSceneLive(const Scene& scene, const Terrain& terrain, const Renderer& renderer, std::span<const size_t> indices,
+                     MeshData& mesh) {
+    for (size_t index : indices) {
+        const SceneEntity& e = scene.entities[index];
+        const AssetDef* def = findAsset(e.asset);
+        if (!def || e.hidden) continue;
+        const WorldPlacement p = scene.placement(e, terrain);
+        switch (def->kind) {
+        case AssetKind::Block: appendBlock(mesh, sceneBlock(p), def->sub, true); break;
+        case AssetKind::Shape: appendShape(mesh, e, (ShapeKind)def->sub, p); break;
+        case AssetKind::Model:
+            if (!renderer.hasModel(def->model)) appendBed(mesh, p.position, p.yaw, 0x8E2E22);
+            break;
+        case AssetKind::Banner: appendCampBanner(mesh, p.position, p.yaw, 0xB8402C); break;
+        case AssetKind::Light:
+            appendPole(mesh, p.position, kTorchHeight * p.scale, 0.05f * p.scale, linearColorFromHex(0x4A3220));
+            break;
+        default: break; // models, torches, pickups: appendSceneDynamic draws them where they are now
+        }
+    }
+}
+
 void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, double time,
                         const Vec3& wind, MeshData& mesh, std::vector<ModelInstance>& models,
                         std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match,
                         SceneParts* parts) {
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
-        if (!def) continue;
+        if (!def || e.hidden) continue;
         const PartNote note(parts, e.id, mesh, &models);
         switch (def->kind) {
         case AssetKind::Nexus:

@@ -51,7 +51,7 @@ void Editor::loadProject(const std::string& name) {
 }
 
 std::vector<std::string> Editor::projectNames() const {
-    std::vector<std::string> names{std::string(kDefaultProject), std::string(kSideProject)};
+    std::vector<std::string> names(std::begin(kBuiltinProjects), std::end(kBuiltinProjects));
     for (const std::string& name : listProjects())
         if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
     return names;
@@ -380,7 +380,7 @@ bool Editor::runProjectScript(const std::string& step) {
     } else if (w[0] == "property" && w.size() >= 4) { // property TEMPLATE KEY VALUE
         const int index = project_.templateIndex(w[1]);
         if (index < 0) logInfo("Editor script: template {} missing", w[1]);
-        else if (w[2] == "model") project_.templates[(size_t)index].setText(w[2], w[3] == "-" ? std::string() : w[3]);
+        else if (w[2] == "model" || w[2] == "behavior") project_.templates[(size_t)index].setText(w[2], w[3] == "-" ? std::string() : w[3]);
         else project_.templates[(size_t)index].set(w[2], number(3));
         projectChanged();
         reloadProjectModels();
@@ -394,8 +394,9 @@ bool Editor::runProjectScript(const std::string& step) {
 // Canvas of the logic
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::drawLogicWorkspace() {
-    // A character: a form instead of the canvas (EditorStyleRunes.cpp); a camera has the canvas with its own nodes
-    if (const Rune* rune = project_.findRune(runeOpen_); rune && rune->kind == RuneKind::Character) {
+    // A character: its values as a form (EditorStyleRunes.cpp) or, on request, its graph; cameras and HUDs have the
+    // canvas with their own nodes
+    if (const Rune* rune = project_.findRune(runeOpen_); rune && rune->kind == RuneKind::Character && !styleGraph_) {
         drawStyleWorkspace();
         return;
     }
@@ -843,6 +844,16 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                 if (runeChoice(tr(pin.name), value.text, std::string_view(pin.key) == "character" ? RuneKind::Character : RuneKind::Camera,
                                nullptr, x, y, w))
                     projectChanged();
+            } else if (pin.type == PinType::Text && std::string_view(pin.key) == "object") {
+                // Name of a live object of the open scene: chosen from the list (empty: any, or the object of the rune)
+                std::vector<std::string> names;
+                if (scene_)
+                    for (const SceneEntity& e : scene_->entities)
+                        if ((e.live || !e.rune.empty()) && std::ranges::find(names, e.name) == names.end()) names.push_back(e.name);
+                if (!value.text.empty() && std::ranges::find(names, value.text) == names.end()) names.push_back(value.text);
+                const std::string before = value.text;
+                pickName(tr(pin.name), value.text, names, filter ? tr("(any / this object)").c_str() : tr("(this object)").c_str(), x, y, w);
+                if (value.text != before) projectChanged();
             } else if (pin.type == PinType::Text && std::string_view(pin.key) == "volume") {
                 // Name of a volume of the map: chosen from the list instead of typed
                 if (volumePicker(node->id, (int)i, tr(pin.name), value.text, filter, x, y, w, rowH, labelW)) projectChanged();
@@ -908,9 +919,10 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             projectChanged();
         }
         y += rowH + gap;
-        static const char* kShow[] = {trKey("not shown"), trKey("as the round"), trKey("as the number of rounds")};
-        if (const int step = ui_.choice(tr("In the HUD"), tr(kShow[(int)v.show]), x, y, w, rowH, (int)v.show, 3)) {
-            v.show = (LogicVariable::Show)std::clamp((int)v.show + step, 0, 2);
+        static const char* kShow[] = {trKey("not shown"), trKey("as the round"), trKey("as the number of rounds"),
+                                      trKey("for a HUD rune")};
+        if (const int step = ui_.choice(tr("In the HUD"), tr(kShow[(int)v.show]), x, y, w, rowH, (int)v.show, 4)) {
+            v.show = (LogicVariable::Show)std::clamp((int)v.show + step, 0, 3);
             projectChanged();
         }
         y += rowH + 2 * gap;
@@ -938,6 +950,14 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
     Rune* rune = project_.findRune(runeOpen_);
     if (rune && rune->kind == RuneKind::Camera) { // a camera: its view and values (EditorStyleRunes.cpp)
         drawCameraInspector(x, y, w);
+        return;
+    }
+    if (rune && rune->kind == RuneKind::Character) {
+        drawCharacterInspector(x, y, w);
+        return;
+    }
+    if (rune && rune->kind == RuneKind::Hud) {
+        drawHudInspector(x, y, w);
         return;
     }
     if (!rune) {
@@ -1134,6 +1154,18 @@ void Editor::drawTemplatesWorkspace() {
             overlay_.text(x, y, tr("Custom properties (read by the logic)"), th().text, S, true,
                           FontStyle::Bold);
             y += 24 * S;
+        }
+        if (def && def->kind == PropertyKind::Rune) {
+            // The behavior of these enemies: a logic rune of the project (empty = as usual)
+            float rowY = y;
+            if (runeChoice(tr(def->name), p.text, RuneKind::Logic, tr("(as usual)").c_str(), x, rowY, fieldW + 60 * S)) projectChanged();
+            if (in.mouseX() >= x && in.mouseX() < x + fieldW + 60 * S && in.mouseY() >= y && in.mouseY() < rowY) {
+                hint = def;
+                hintX = x;
+                hintY = rowY;
+            }
+            y = rowY;
+            continue;
         }
         numberRow(p, def, x, y, fieldW, 150);
         if (!def && ui_.button("x", x + fieldW + 8 * S, y, 24 * S, rowH)) removeProperty = (int)i;

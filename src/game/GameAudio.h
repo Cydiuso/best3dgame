@@ -50,6 +50,9 @@ public:
     void treeCrash(const Vec3& at, float treeHeight);
     void hit(const Vec3& at, bool own);
     void death(const Vec3& at, bool own);
+    // A sound by its file name ("hit", "owl": SoundDef::file) – what the rules of a match play (node "Play sound");
+    // at: from this place, otherwise right at the listener. false = no sound of that name
+    bool named(std::string_view file, float gain, const Vec3* at = nullptr);
     void uiClick();
     void uiHover();
 

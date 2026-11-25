@@ -1,0 +1,24 @@
+# best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
+# A stone to use: E turns day into night and back (time of day for everyone), with a sound
+rune 1
+node 1 event.object_used 40 40
+node 2 world.time 40 200
+node 3 flow.branch 300 40
+node 4 world.set_time 560 40
+value 4 "hours" 12.5
+node 5 sound.play 820 40
+value 5 "sound" "bird"
+value 5 "loudness" 1
+node 6 world.set_time 560 180
+value 6 "hours" 22.5
+node 7 sound.play 820 180
+value 7 "sound" "owl"
+value 7 "loudness" 1
+data 2 "night" 3 "condition"
+data 1 "player" 5 "player"
+data 1 "player" 7 "player"
+flow 1 "out" 3
+flow 3 "true" 4
+flow 4 "out" 5
+flow 3 "false" 6
+flow 6 "out" 7

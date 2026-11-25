@@ -51,6 +51,11 @@ inline uint32_t categoryColor(std::string_view category) {
     if (category == "Places") return 0x6E6A2AFF;
     if (category == "Vectors") return 0x2A6E78FF;
     if (category == "Camera") return 0x6A4A8AFF;
+    if (category == "World") return 0x3E6E8AFF;
+    if (category == "Objects") return 0x8A6A2AFF;
+    if (category == "Behavior") return 0x8A3A3AFF;
+    if (category == "Character") return 0x3A7A5AFF;
+    if (category == "HUD") return 0x7A5A8AFF;
     return 0x4A5A3AFF; // math, comparison
 }
 

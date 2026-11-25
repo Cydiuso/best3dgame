@@ -1,0 +1,71 @@
+# best3dgame rune (character; edit it in the editor: asset browser, tab Runes)
+# Free movement with own keys. Its graph runs in every simulation step of a player (server and prediction):
+# Q pushes forward for some stamina, and jump pressed again in the air jumps once more.
+rune 1 character
+movement free
+figure race
+speed 1
+jump 1
+action "Dash" q
+action "Feuerball" f
+action "Heilen" r
+variable "Used" number 0
+variable "WasJump" bool 0
+
+# --- Dash: the key was pressed -> if there is stamina for it, a push forward ---
+node 1 character.action 40 40
+value 1 "name" "Dash"
+node 2 character.use_stamina 300 40
+value 2 "points" 25
+node 3 flow.branch 560 40
+node 4 character.push 820 40
+value 4 "forward" 13
+value 4 "right" 0
+value 4 "up" 0
+flow 1 "out" 2
+flow 2 "out" 3
+data 2 "enough" 3 "condition"
+flow 3 "true" 4
+
+# --- Every step: jump pressed anew in the air and not used yet -> jump once more; on the ground it is free again ---
+node 10 character.step 40 260
+node 11 character.input 40 420
+node 12 character.motion 40 580
+node 13 variable.get 300 760 "WasJump"
+node 14 variable.get 300 860 "Used"
+node 15 compare.not 560 760
+node 16 compare.not 560 660
+node 17 compare.less 560 860
+value 17 "b" 1
+node 18 compare.and 820 700
+node 19 compare.and 820 820
+node 20 compare.and 1080 760
+node 21 flow.sequence 300 260
+node 22 flow.branch 560 200
+node 23 character.jump 820 200
+value 23 "factor" 1
+node 24 variable.set 1080 200 "Used"
+value 24 "value" 1
+node 25 flow.branch 560 340
+node 26 variable.set 820 340 "Used"
+value 26 "value" 0
+node 27 variable.set 560 480 "WasJump"
+data 13 "value" 15 "a"
+data 12 "on_ground" 16 "a"
+data 14 "value" 17 "a"
+data 11 "jump" 18 "a"
+data 15 "result" 18 "b"
+data 16 "result" 19 "a"
+data 17 "result" 19 "b"
+data 18 "result" 20 "a"
+data 19 "result" 20 "b"
+data 20 "result" 22 "condition"
+data 12 "on_ground" 25 "condition"
+data 11 "jump" 27 "value"
+flow 10 "out" 21
+flow 21 "then1" 22
+flow 22 "true" 23
+flow 23 "out" 24
+flow 21 "then2" 25
+flow 25 "true" 26
+flow 21 "then3" 27

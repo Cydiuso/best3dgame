@@ -1,0 +1,600 @@
+// What runes do on the server beyond the flow of the match (ServerLogic.cpp): live objects of the map (doors, lifts,
+// platforms the logic moves – each can have a rune of its own), the behavior of enemies (orders), abilities
+// (projectiles, pushes, values per player), sounds, time of day and weather. Part of the class Server (Server.h).
+//
+// Performance: rules still only run on an event. What runs per tick here is C++ and small: moving a handful of live
+// objects (and rebuilding their few colliders while they move), flying projectiles (at most kMaxProjectiles), and –
+// only if a rule asks for it – "who touches which object" (a sphere test per player and object) and the event "Enemy
+// thinks" twice per second per enemy.
+#include "server/Server.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "server/ServerLog.h"
+
+namespace {
+constexpr float  kUseReach = 3.5f;        // m from the edge of an object within which "use" counts (the client: 2.5)
+constexpr float  kProjectileRadius = 0.3f; // m
+constexpr double kDegrees = 180.0 / 3.14159265358979323846;
+
+Vec3 lerpVec(const Vec3& a, const Vec3& b, float t) { return a + (b - a) * t; }
+} // namespace
+
+double Server::logicTextOf(std::string_view text) const {
+    const auto it = std::find(logicTexts_.begin(), logicTexts_.end(), text);
+    return it == logicTexts_.end() ? -2.0 : (double)(it - logicTexts_.begin());
+}
+
+bool Server::logicWants(LogicEvent event) const {
+    for (const LogicVm& vm : logics_)
+        for (const LogicProgram::Entry& entry : vm.program().entries)
+            if (entry.event == (uint8_t)event) return true;
+    return false;
+}
+
+void Server::fireEnemyLogic(LogicEvent event, const Monster& m, std::initializer_list<double> args) {
+    fireLogic(event, args);
+    logicQueue_.back().templateKind = (int)m.kind;
+}
+
+void Server::fireObjectLogic(LogicEvent event, int object, std::initializer_list<double> args) {
+    fireLogic(event, args);
+    logicQueue_.back().object = object;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Live objects
+// ---------------------------------------------------------------------------------------------------------------------
+void Server::loadObjects() {
+    fixedShapes_ = scene_ ? scene_->shapes(world_.terrain()) : std::vector<ShapeCollider>{};
+    motions_.assign(live_.objects().size(), ObjectMotion());
+    shapes_ = fixedShapes_;
+    shapes_.insert(shapes_.end(), live_.shapes.begin(), live_.shapes.end());
+    wantsTouch_ = logicWants(LogicEvent::ObjectTouched);
+    wantsThink_ = logicWants(LogicEvent::EnemyThinks);
+    wasNight_ = clock_.isNight();
+    if (live_.empty()) return;
+    int withRune = 0, usable = 0;
+    for (const LiveObject& o : live_.objects()) {
+        withRune += !o.rune.empty();
+        usable += o.usable;
+    }
+    serverLog("Map: {} live objects ({} with a rune, {} usable), {} of their parts collide", live_.objects().size(),
+              withRune, usable, live_.boxes.size() + live_.shapes.size());
+}
+
+void Server::mergeBoxes() {
+    boxes_.clear();
+    for (const Piece& p : pieces_) {
+        BoxCollider box{};
+        if (pieceBox(p, world_.terrain(), box)) boxes_.push_back(box);
+    }
+    boxes_.insert(boxes_.end(), blockBoxes_.begin(), blockBoxes_.end()); // blocks of the map
+    boxes_.insert(boxes_.end(), live_.boxes.begin(), live_.boxes.end()); // blocks the logic moves
+}
+
+void Server::objectsChanged() {
+    live_.rebuild(*scene_, world_.terrain());
+    mergeBoxes(); // (the paths of the enemies do not know live blocks: only building pieces count there)
+    shapes_ = fixedShapes_;
+    shapes_.insert(shapes_.end(), live_.shapes.begin(), live_.shapes.end());
+    if (!volumes_.empty()) volumes_ = scene_->volumes(world_.terrain()); // a volume may ride along
+    objectsDirty_ = true;
+}
+
+void Server::updateObjects(double now) {
+    if (live_.empty()) return;
+    bool changed = false, moving = false;
+    for (size_t i = 0; i < motions_.size(); ++i) {
+        ObjectMotion& m = motions_[i];
+        LiveObject& o = live_.objects()[i];
+        if (m.end <= 0 && m.turnEnd <= 0) continue;
+        Vec3 offset = o.offset;
+        float turn = o.turn;
+        Vec3 velocity{};
+        bool arrived = false;
+        if (m.end > 0) {
+            const double length = m.end - m.start;
+            const float t = length > 1e-6 ? (float)std::clamp((now - m.start) / length, 0.0, 1.0) : 1.0f;
+            offset = lerpVec(m.from, m.to, t);
+            if (t >= 1.0f) {
+                m.end = 0;
+                arrived = true;
+            } else {
+                velocity = (m.to - m.from) * (float)(1.0 / length);
+            }
+        }
+        if (m.turnEnd > 0) {
+            const double length = m.turnEnd - m.turnStart;
+            const float t = length > 1e-6 ? (float)std::clamp((now - m.turnStart) / length, 0.0, 1.0) : 1.0f;
+            turn = m.turnFrom + (m.turnTo - m.turnFrom) * t;
+            if (t >= 1.0f) {
+                m.turnEnd = 0;
+                arrived = true;
+            }
+        }
+        const bool velocityChanged = length(o.velocity - velocity) > 1e-5f;
+        o.velocity = velocity;
+        changed |= live_.set(*scene_, (int)i, offset, turn, o.hidden) || velocityChanged;
+        moving |= m.end > 0 || m.turnEnd > 0;
+        if (arrived && m.end <= 0 && m.turnEnd <= 0) fireObjectLogic(LogicEvent::ObjectArrived, (int)i, {logicTextOf(o.name)});
+    }
+    objectsMoving_ = moving;
+    if (changed) objectsChanged();
+
+    // Who touches which object (only if a rule asks): standing on or leaning against one of its parts
+    if (!wantsTouch_) return;
+    for (size_t id = 0; id < clients_.size(); ++id) {
+        Client& c = clients_[id];
+        if (!c.active || c.npc) continue;
+        if (!c.life.alive()) {
+            c.touching = 0;
+            continue;
+        }
+        const Vec3& feet = c.state.feet;
+        constexpr float kNear = kPlayerRadius + 0.08f; // m beside a part
+        uint64_t touching = 0;
+        for (size_t i = 0; i < live_.objects().size(); ++i) {
+            const LiveObject& o = live_.objects()[i];
+            if (length(feet + Vec3{0, 0.9f, 0} - o.center) > o.radius + 1.5f) continue;
+            bool touch = false;
+            for (size_t b = o.firstBox; b < o.firstBox + o.boxCount && !touch; ++b) {
+                const BoxCollider& box = live_.boxes[b];
+                touch = feet.x > box.minX - kNear && feet.x < box.maxX + kNear && feet.z > box.minZ - kNear &&
+                        feet.z < box.maxZ + kNear && feet.y < box.top + 0.2f && feet.y + 1.8f > box.bottom;
+            }
+            for (size_t s = o.firstShape; s < o.firstShape + o.shapeCount && !touch; ++s) {
+                const ShapeCollider& shape = live_.shapes[s];
+                float x = feet.x - shape.x, z = feet.z - shape.z;
+                const float sn = std::sin(-shape.yaw), cs = std::cos(-shape.yaw); // into the axes of the shape
+                const float lx = x * cs - z * sn, lz = x * sn + z * cs;
+                const float top = std::max({shape.top[0], shape.top[1], shape.top[2], shape.top[3]});
+                touch = std::abs(lx) < shape.halfWidth + kNear && std::abs(lz) < shape.halfLength + kNear &&
+                        feet.y < top + 0.2f && feet.y + 1.8f > shape.bottom;
+            }
+            if (touch) touching |= 1ull << i;
+        }
+        const uint64_t fresh = touching & ~c.touching;
+        c.touching = touching;
+        for (size_t i = 0; fresh != 0 && i < live_.objects().size(); ++i)
+            if (fresh & (1ull << i))
+                fireObjectLogic(LogicEvent::ObjectTouched, (int)i, {(double)id, logicTextOf(live_.objects()[i].name)});
+    }
+}
+
+void Server::sendObjects() {
+    objectsDirty_ = false;
+    ObjectsMsg msg;
+    for (const LiveObject& o : live_.objects())
+        msg.objects.push_back({.offset = o.offset, .turn = o.turn, .velocity = o.velocity, .hidden = o.hidden});
+    sendToAll(msg);
+}
+
+int Server::objectByText(double text) const {
+    const int index = (int)text;
+    const std::string_view name = index >= 0 && (size_t)index < logicTexts_.size() ? std::string_view(logicTexts_[(size_t)index]) : "";
+    if (name.empty()) // "this object": the one the running rune belongs to
+        return logicRunning_ >= 0 && (size_t)logicRunning_ < logicScopes_.size() ? logicScopes_[(size_t)logicRunning_].object : -1;
+    return live_.find(name);
+}
+
+void Server::handleUseObject(Client& client, int object) {
+    if (object < 0 || (size_t)object >= live_.objects().size() || !client.life.alive()) return;
+    const LiveObject& o = live_.objects()[(size_t)object];
+    if (!o.usable || live_.hiddenNow(object)) return;
+    if (length(client.state.feet + Vec3{0, 0.9f, 0} - o.center) > o.radius + kUseReach) return; // too far away
+    fireObjectLogic(LogicEvent::ObjectUsed, object, {(double)(&client - clients_.data()), logicTextOf(o.name)});
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Projectiles
+// ---------------------------------------------------------------------------------------------------------------------
+void Server::shoot(const Vec3& from, const Vec3& direction, float speed, int damage, float range, int player, int name) {
+    const float len = length(direction);
+    if (len < 1e-4f || projectiles_.size() >= (size_t)kMaxProjectiles) return;
+    Projectile p;
+    p.id = nextProjectile_++;
+    if (nextProjectile_ == 0) nextProjectile_ = 1;
+    p.position = from;
+    p.velocity = direction * (std::clamp(speed, 1.0f, 80.0f) / len);
+    p.left = std::clamp(range, 1.0f, 300.0f);
+    p.damage = std::clamp(damage, 0, 100000);
+    p.player = player;
+    p.name = name;
+    projectiles_.push_back(p);
+}
+
+void Server::updateProjectiles(double now) {
+    for (Projectile& p : projectiles_) {
+        const float speed = length(p.velocity), path = std::min(speed * kTickDt, p.left);
+        const int steps = std::max(1, (int)std::ceil(path / 0.4f)); // in small pieces, so nothing thin is skipped
+        const Vec3 step = p.velocity * (path / std::max(speed, 1e-4f) / (float)steps);
+        bool ended = false;
+        for (int k = 0; k < steps && !ended; ++k) {
+            p.position = p.position + step;
+            const Vec3& at = p.position;
+            if (at.y < world_.terrain().heightAt(at.x, at.z)) ended = true;
+            for (const BoxCollider& box : boxes_)
+                ended |= at.x > box.minX && at.x < box.maxX && at.z > box.minZ && at.z < box.maxZ && at.y > box.bottom && at.y < box.top;
+            for (const ShapeCollider& shape : shapes_) {
+                if (std::abs(at.x - shape.x) > shape.halfWidth + shape.halfLength || std::abs(at.z - shape.z) > shape.halfWidth + shape.halfLength)
+                    continue;
+                const float sn = std::sin(-shape.yaw), cs = std::cos(-shape.yaw);
+                const float x = at.x - shape.x, z = at.z - shape.z, lx = x * cs - z * sn, lz = x * sn + z * cs;
+                ended |= std::abs(lx) < shape.halfWidth && std::abs(lz) < shape.halfLength && at.y > shape.bottom &&
+                         at.y < shapeTopAt(shape, lx, lz);
+            }
+            if (ended) break;
+            if (p.player >= 0) { // a player shot: the first enemy in the way
+                for (Monster& m : monsters_) {
+                    if (!m.life.alive()) continue;
+                    const MonsterDef& def = defOf(m);
+                    if (std::hypot(at.x - m.state.feet.x, at.z - m.state.feet.z) > def.radius + kProjectileRadius ||
+                        at.y < m.state.feet.y || at.y > m.state.feet.y + def.height)
+                        continue;
+                    damageMonster(m, p.damage, p.player, now);
+                    ended = true;
+                    break;
+                }
+            } else { // an enemy shot: the first player in the way
+                for (size_t id = 0; id < clients_.size(); ++id) {
+                    Client& c = clients_[id];
+                    if (!c.active || c.npc || !c.life.vulnerable(now)) continue;
+                    if (std::hypot(at.x - c.state.feet.x, at.z - c.state.feet.z) > kPlayerRadius + kProjectileRadius ||
+                        at.y < c.state.feet.y || at.y > c.state.feet.y + 1.9f)
+                        continue;
+                    wakeUp(c);
+                    const int armor = equipmentStats(c.inventory.equipment()).armor;
+                    if (applyHit(c.life, damageAfterArmor(p.damage, armor), kMonsterAttacker, now)) {
+                        c.life.respawnAt = now + kDefenseRespawnSeconds;
+                        fireLogic(LogicEvent::PlayerDefeated, {(double)id});
+                    }
+                    ended = true;
+                    break;
+                }
+            }
+        }
+        p.left -= path;
+        if (ended || p.left <= 0.001f) {
+            fireLogic(LogicEvent::ProjectileLanded, {(double)p.player, (double)p.name, p.position.x, p.position.z});
+            p.left = -1; // gone
+        }
+    }
+    std::erase_if(projectiles_, [](const Projectile& p) { return p.left < 0; });
+}
+
+void Server::sendProjectiles() {
+    ProjectilesMsg msg;
+    for (const Projectile& p : projectiles_) msg.projectiles.push_back({p.id, p.position, p.velocity});
+    projectilesShown_ = !projectiles_.empty();
+    sendToAll(msg);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Enemies
+// ---------------------------------------------------------------------------------------------------------------------
+Server::Monster* Server::monsterById(double id) {
+    for (Monster& m : monsters_)
+        if (m.id == (uint16_t)id && id >= 1) return &m;
+    return nullptr;
+}
+
+bool Server::damageMonster(Monster& m, int damage, int player, double now) {
+    if (!m.life.alive() || damage <= 0) return false;
+    m.life.health = std::max(0, m.life.health - damage);
+    if (player >= 0) m.life.lastAttacker = (uint8_t)player;
+    m.life.lastHurtAt = now; // guards notice and keep chasing their attacker afterwards (rules/Defense.h)
+    if (m.life.alive()) {
+        fireEnemyLogic(LogicEvent::EnemyHit, m, {(double)m.id, (double)player, (double)m.kind, (double)m.life.health});
+        return false;
+    }
+    defeatMonster(m, now);
+    // Reward and everything else is handled by the graph (event "Enemy was defeated")
+    fireEnemyLogic(LogicEvent::EnemyDefeated, m, {(double)m.id, (double)player, (double)m.kind});
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Players: values, HUD, sounds
+// ---------------------------------------------------------------------------------------------------------------------
+double* Server::playerValue(Client& c, const std::string& name, bool create) {
+    for (auto& [key, value] : c.values)
+        if (key == name) return &value;
+    if (!create || name.empty() || c.values.size() >= 24) return nullptr;
+    c.values.emplace_back(name.substr(0, kMaxHudNameBytes), 0.0);
+    return &c.values.back().second;
+}
+
+void Server::sendHud(Client& c, double now) {
+    c.hudDirty = false;
+    c.hudSentAt = now;
+    HudMsg msg;
+    for (const auto& [name, value] : c.values)
+        if (msg.values.size() < (size_t)kMaxHudValues) msg.values.push_back({name, (float)value});
+    for (const LogicVm& vm : logics_)
+        for (const LogicProgram::Variable& v : vm.program().variables)
+            if (v.show == LogicVariable::Show::Hud && msg.values.size() < (size_t)kMaxHudValues)
+                msg.values.push_back({v.name.substr(0, kMaxHudNameBytes), (float)vm.value(v)});
+    if (!msg.values.empty()) send(c, msg);
+}
+
+void Server::sendSound(Client& c, std::string_view name, float loudness, const Vec3* at) {
+    if (c.npc || c.signals.size() >= 32) return;
+    SignalMsg::Signal signal{.id = c.nextSignal++, .name = std::string(name.substr(0, kMaxSignalNameBytes)),
+                             .number = std::clamp(loudness, 0.0f, 2.0f),
+                             .kind = at ? SignalMsg::Kind::SoundAt : SignalMsg::Kind::Sound};
+    if (at) signal.at = *at;
+    c.signals.push_back({signal, 5});
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The nodes
+// ---------------------------------------------------------------------------------------------------------------------
+void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) {
+    const double now = logicNow_;
+    auto player = [&](double id) -> Client* {
+        const int i = (int)id;
+        return id >= 0 && (size_t)i < clients_.size() && clients_[(size_t)i].active && !clients_[(size_t)i].npc
+                   ? &clients_[(size_t)i] : nullptr;
+    };
+    auto text = [&](double index) -> const std::string& {
+        static const std::string empty;
+        return index >= 0 && (size_t)index < texts.size() ? texts[(size_t)index] : empty;
+    };
+    auto finite = [](double value, double low, double high) {
+        return std::isfinite(value) ? (float)std::clamp(value, low, high) : 0.0f;
+    };
+    auto object = [&](double name) { // live object of this name (or of the running rune) with its motion
+        const int index = objectByText(name);
+        if (index < 0) serverLog("Logic: there is no live object \"{}\" on the map", text(name));
+        return index;
+    };
+
+    switch (fn) {
+    // --- World ---
+    case LogicFn::MatchTime: out[0] = now; break;
+    case LogicFn::TimeOfDay:
+        out[0] = clock_.hours();
+        out[1] = clock_.isNight() ? 1 : 0;
+        break;
+    case LogicFn::SetTimeOfDay:
+        clock_ = clockAtHours(finite(std::fmod(std::fmod(in[0], 24.0) + 24.0, 24.0), 0.0, 24.0), clock_.moonPhase, clock_);
+        break;
+    case LogicFn::StopClock: clock_.stopped = in[0] != 0; break;
+    case LogicFn::SetClouds: clock_.clouds = in[0] < 0 ? -1.0f : finite(in[0], 0.0, 1.0); break;
+    case LogicFn::SetWind: clock_.wind = in[0] < 0 ? -1.0f : finite(in[0], 0.0, 1.0); break;
+    case LogicFn::PlaySound:
+        if (Client* c = player(in[0])) sendSound(*c, text(in[1]), finite(in[2], 0.0, 2.0), nullptr);
+        break;
+    case LogicFn::PlaySoundAt: {
+        const float x = finite(in[0], -1e5, 1e5), z = finite(in[1], -1e5, 1e5);
+        const Vec3 at{x, world_.terrain().heightAt(x, z) + 1.0f, z};
+        for (Client& c : clients_)
+            if (c.active && !c.npc) sendSound(c, text(in[2]), finite(in[3], 0.0, 2.0), &at);
+        break;
+    }
+
+    // --- Players ---
+    case LogicFn::PlayerValue:
+        out[0] = 0;
+        if (Client* c = player(in[0]))
+            if (const double* value = playerValue(*c, text(in[1]), false)) out[0] = *value;
+        break;
+    case LogicFn::SetPlayerValue:
+    case LogicFn::ChangePlayerValue:
+        out[0] = 0;
+        if (Client* c = player(in[0]))
+            if (double* value = playerValue(*c, text(in[1]), true)) {
+                const double next = fn == LogicFn::SetPlayerValue ? in[2] : *value + in[2];
+                if (std::isfinite(next) && next != *value) {
+                    *value = next;
+                    c->hudDirty = true;
+                }
+                out[0] = *value;
+            }
+        break;
+    case LogicFn::PlayerPosition:
+        if (const Client* c = player(in[0])) {
+            const Vec3 feet = c->state.feet, eyes = feet + Vec3{0, raceDef(c->race).eyeHeight, 0};
+            out[0] = feet.x, out[1] = feet.y, out[2] = feet.z;
+            out[3] = eyes.x, out[4] = eyes.y, out[5] = eyes.z;
+        }
+        break;
+    case LogicFn::PlayerView:
+        if (const Client* c = player(in[0])) {
+            out[0] = c->state.yaw * kDegrees;
+            out[1] = c->state.pitch * kDegrees;
+        }
+        break;
+    case LogicFn::TeleportPlayer:
+        if (Client* c = player(in[0])) {
+            const float limit = World::kPlayerLimit;
+            c->state.feet = {finite(in[1], -limit, limit), finite(in[2], -500.0, 9000.0), finite(in[3], -limit, limit)};
+            c->state.velForward = c->state.velRight = c->state.velY = 0;
+            c->state.onGround = false; // falls onto what is below (or stands on it in the next step)
+            c->state.lying = false;
+            ++c->life.lives; // the client jumps instead of gliding
+        }
+        break;
+    case LogicFn::PushPlayer:
+        if (Client* c = player(in[0]); c && c->life.alive()) {
+            c->state.velForward = finite(c->state.velForward + in[1], -60.0, 60.0);
+            c->state.velRight = finite(c->state.velRight + in[2], -60.0, 60.0);
+            if (in[3] != 0) {
+                c->state.velY = finite(c->state.velY + in[3], -60.0, 60.0);
+                if (c->state.velY > 0) c->state.onGround = false;
+                c->state.sideFlags &= (uint8_t)~kSideRising; // (side view: releasing the jump key does not cut it)
+            }
+        }
+        break;
+    case LogicFn::ItemCount:
+        out[0] = 0;
+        if (const Client* c = player(in[0]); c && findItem((ItemId)in[1])) out[0] = countItem(c->inventory, (ItemId)in[1]);
+        break;
+    case LogicFn::TakeItem:
+        out[0] = 0;
+        if (Client* c = player(in[0]); c && findItem((ItemId)in[1]) && in[2] >= 1) {
+            if (removeItems(c->inventory, (ItemId)in[1], (int)std::min(in[2], 9999.0))) {
+                out[0] = 1;
+                ++c->inventoryRevision;
+                ++c->inventoryGrants;
+                c->inventoryDirty = true;
+            }
+        }
+        break;
+    case LogicFn::ShootProjectile:
+        if (const Client* c = player(in[0]); c && c->life.alive()) {
+            const float sy = std::sin(c->state.yaw), cy = std::cos(c->state.yaw), sp = std::sin(c->state.pitch), cp = std::cos(c->state.pitch);
+            const Vec3 direction{sy * cp, sp, -cy * cp};
+            const Vec3 eyes = c->state.feet + Vec3{0, raceDef(c->race).eyeHeight - 0.15f, 0};
+            shoot(eyes + direction * 0.6f, direction, finite(in[2], 1.0, 80.0), (int)finite(in[3], 0.0, 100000.0),
+                  finite(in[4], 1.0, 300.0), (int)in[0], (int)in[1]);
+        }
+        break;
+    case LogicFn::NearestPlayer: {
+        out[0] = -1, out[1] = 0;
+        float best = finite(in[2], 0.0, 1e5);
+        for (size_t i = 0; i < clients_.size(); ++i) {
+            const Client& c = clients_[i];
+            if (!c.active || c.npc || !c.life.alive()) continue;
+            const float d = (float)std::hypot(c.state.feet.x - in[0], c.state.feet.z - in[1]);
+            if (d <= best) best = d, out[0] = (double)i, out[1] = 1;
+        }
+        break;
+    }
+
+    // --- Enemies ---
+    case LogicFn::HurtEnemy:
+        if (Monster* m = monsterById(in[0])) damageMonster(*m, (int)finite(in[1], 0.0, 100000.0), -1, now);
+        break;
+    case LogicFn::HurtEnemiesAround: {
+        out[0] = 0;
+        const float radius = finite(in[2], 0.0, 500.0);
+        for (Monster& m : monsters_) {
+            if (!m.life.alive() || std::hypot(m.state.feet.x - in[0], m.state.feet.z - in[1]) > radius + defOf(m).radius) continue;
+            damageMonster(m, (int)finite(in[3], 0.0, 100000.0), -1, now);
+            out[0] += 1;
+        }
+        break;
+    }
+    case LogicFn::EnemyHealth:
+        out[0] = out[1] = 0;
+        if (const Monster* m = monsterById(in[0])) {
+            out[0] = std::max(0, m->life.health);
+            out[1] = std::clamp((double)m->life.health / (double)std::max(m->maxHealth, 1), 0.0, 1.0);
+        }
+        break;
+    case LogicFn::NearestEnemy: {
+        out[0] = -1, out[1] = 0;
+        float best = finite(in[2], 0.0, 1e5);
+        for (const Monster& m : monsters_) {
+            if (!m.life.alive()) continue;
+            const float d = (float)std::hypot(m.state.feet.x - in[0], m.state.feet.z - in[1]);
+            if (d <= best) best = d, out[0] = m.id, out[1] = 1;
+        }
+        break;
+    }
+    case LogicFn::RemoveEnemy:
+        if (Monster* m = monsterById(in[0])) {
+            m->life.health = 0;
+            m->removeAt = now; // gone with the next tick of the enemies (no reward, no event)
+            defenseDirty_ = true;
+        }
+        break;
+    case LogicFn::EnemyGoTo:
+    case LogicFn::EnemyFlee:
+        if (Monster* m = monsterById(in[0])) {
+            m->order = fn == LogicFn::EnemyGoTo ? Monster::Order::GoTo : Monster::Order::Flee;
+            m->orderPlace = {finite(in[1], -1e5, 1e5), 0, finite(in[2], -1e5, 1e5)};
+            m->orderDistance = fn == LogicFn::EnemyFlee ? finite(in[3], 1.0, 500.0) : 0.0f;
+            m->orderDone = false;
+        }
+        break;
+    case LogicFn::EnemyPursue:
+        if (Monster* m = monsterById(in[0]); m && player(in[1])) {
+            m->order = Monster::Order::Pursue;
+            m->orderPlayer = (int)in[1];
+        }
+        break;
+    case LogicFn::EnemyToNexus:
+    case LogicFn::EnemyHold:
+    case LogicFn::EnemyAsUsual:
+        if (Monster* m = monsterById(in[0])) {
+            m->order = fn == LogicFn::EnemyToNexus ? Monster::Order::ToNexus
+                       : fn == LogicFn::EnemyHold  ? Monster::Order::Hold
+                                                   : Monster::Order::None;
+            m->orderPlace = m->state.feet;
+            m->progressRef = 1e9f;
+            m->stuckFor = 0;
+        }
+        break;
+    case LogicFn::EnemyShoot:
+        if (const Monster* m = monsterById(in[0]); m && m->life.alive())
+            if (const Client* c = player(in[1]); c && c->life.alive()) {
+                const Vec3 from = m->state.feet + Vec3{0, defOf(*m).height * 0.7f, 0};
+                const Vec3 to = c->state.feet + Vec3{0, 1.1f, 0};
+                const Vec3 direction = to - from;
+                shoot(from + direction * (0.7f / std::max(length(direction), 0.7f)), direction, finite(in[3], 1.0, 80.0),
+                      (int)finite(in[4], 0.0, 100000.0), length(direction) + 6.0f, -1, (int)in[2]);
+            }
+        break;
+    case LogicFn::EnemySetSpeed:
+        if (Monster* m = monsterById(in[0])) m->speedFactor = finite(in[1], 0.0, 5.0);
+        break;
+    case LogicFn::EnemyRemember:
+        if (Monster* m = monsterById(in[0])) {
+            Monster::Memory* slot = nullptr;
+            for (Monster::Memory& mem : m->memory)
+                if (mem.name == (int)in[1] || (!slot && mem.name < 0)) {
+                    slot = &mem;
+                    if (mem.name == (int)in[1]) break;
+                }
+            if (slot) *slot = {(int)in[1], std::isfinite(in[2]) ? in[2] : 0.0};
+        }
+        break;
+    case LogicFn::EnemyRemembered:
+        out[0] = 0;
+        if (const Monster* m = monsterById(in[0]))
+            for (const Monster::Memory& mem : m->memory)
+                if (mem.name == (int)in[1]) out[0] = mem.value;
+        break;
+
+    // --- Objects ---
+    case LogicFn::ObjectMove:
+        if (const int index = object(in[0]); index >= 0) {
+            ObjectMotion& m = motions_[(size_t)index];
+            m.from = live_.objects()[(size_t)index].offset;
+            m.to = {finite(in[1], -4000.0, 4000.0), finite(in[2], -4000.0, 4000.0), finite(in[3], -4000.0, 4000.0)};
+            m.start = now;
+            m.end = now + std::max((double)finite(in[4], 0.0, 3600.0), 1e-4); // (0 s: there in the next tick)
+        }
+        break;
+    case LogicFn::ObjectTurn:
+        if (const int index = object(in[0]); index >= 0) {
+            ObjectMotion& m = motions_[(size_t)index];
+            m.turnFrom = live_.objects()[(size_t)index].turn;
+            m.turnTo = finite(in[1], -36000.0, 36000.0);
+            m.turnStart = now;
+            m.turnEnd = now + std::max((double)finite(in[2], 0.0, 3600.0), 1e-4);
+        }
+        break;
+    case LogicFn::ObjectShow:
+        if (const int index = object(in[0]); index >= 0) {
+            LiveObject& o = live_.objects()[(size_t)index];
+            if (live_.set(*scene_, index, o.offset, o.turn, in[1] == 0)) objectsChanged();
+        }
+        break;
+    case LogicFn::ObjectPosition:
+        out[0] = out[1] = out[2] = out[3] = out[4] = 0;
+        if (const int index = objectByText(in[0]); index >= 0) {
+            const LiveObject& o = live_.objects()[(size_t)index];
+            const WorldPlacement p = scene_->placement(scene_->entities[o.at], world_.terrain());
+            out[0] = p.position.x, out[1] = p.position.y, out[2] = p.position.z;
+            out[3] = motions_[(size_t)index].end > 0 || motions_[(size_t)index].turnEnd > 0 ? 1 : 0;
+            out[4] = live_.hiddenNow(index) ? 0 : 1;
+        }
+        break;
+    default: break; // nodes of the camera, character and HUD runes: the compiler refuses those in the rules
+    }
+}

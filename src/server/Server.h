@@ -15,6 +15,7 @@
 #include "core/Text.h"
 #include "rules/Combat.h"
 #include "rules/Building.h"
+#include "rules/CharacterGraph.h"
 #include "rules/Crafting.h"
 #include "rules/Pathing.h"
 #include "rules/Defense.h"
@@ -28,6 +29,7 @@
 #include "math/Random.h"
 #include "net/Protocol.h"
 #include "net/Socket.h"
+#include "scene/LiveObjects.h"
 #include "scene/Scene.h"
 #include "server/AiRunner.h"
 #include "server/WorldStore.h"
@@ -113,6 +115,12 @@ private:
         std::vector<Signal> signals;
         uint16_t    nextSignal = 1;
         uint64_t    inVolumes = 0;      // volumes of the map the player stands in (bit = index in volumes_)
+        uint64_t    touching = 0;       // live objects of the map the player touches (bit = index in live_)
+        // Values the rules keep per player under a name (nodes "Value of the player": resources, score, cooldowns).
+        // They go to the HUD rune of this client (HudMsg)
+        std::vector<std::pair<std::string, double>> values;
+        bool        hudDirty = true;
+        double      hudSentAt = -100;
         double      powersUntil = 0;    // > 0: then the powers expire (PlayerState::powers)
     };
 
@@ -147,6 +155,21 @@ private:
         // Side view: patrols
         float       patrolDir = -1; // -1 to the left, +1 to the right
         int         turnWait = 0;   // ticks in which it does not turn around again
+        // Behavior from the logic (ServerRunes.cpp): an order applies until the next one; None = as usual (a guard
+        // guards its spot, the others march to the nexus). The movement itself stays here in C++
+        enum class Order : uint8_t { None, GoTo, Pursue, Flee, ToNexus, Hold };
+        Order       order = Order::None;
+        Vec3        orderPlace;         // GoTo: there; Flee: away from there; Hold: its spot
+        float       orderDistance = 0;  // Flee: this far away is far enough
+        int         orderPlayer = -1;   // Pursue
+        bool        orderDone = false;  // "Enemy arrives" already reported
+        bool        sees = false;       // a player within its attention (events "notices" / "loses")
+        float       thinkIn = 0;        // s until the next event "Enemy thinks"
+        float       speedFactor = 1;    // set by the logic, on the speed of its template
+        struct Memory {                 // what the logic lets it remember (name = number among the texts)
+            int    name = -1;
+            double value = 0;
+        } memory[4];
     };
     void finishStrike(Monster& m, double now); // blow hits (or misses)
     const MonsterDef& defOf(const Monster& m) const { // values of its template
@@ -167,16 +190,79 @@ private:
     struct PendingEvent {
         LogicEvent event = LogicEvent::Count;
         uint8_t    count = 0;
-        double     args[3] = {};
+        double     args[4] = {};
+        // Who hears it (LogicScope): -1 = everyone. only: just this program (the timer of an object rune);
+        // templateKind: an event of an enemy of this template; object: an event of this live object
+        int        only = -1, templateKind = -1, object = -1;
     };
     struct LogicTimer {
         int    name = 0;     // index of the name in LogicProgram::texts
         double at = 0;       // server time at which it expires
         float  interval = 0; // > 0: repeats
+        int    owner = -1;   // program of an object rune that started it (only it hears it); -1 = all
+    };
+    // Which events a program hears beyond those for everyone: the rune of one object of the map only hears the
+    // events of that object, the behavior rune of templates only those of their enemies
+    struct LogicScope {
+        int      object = -1;   // live object it belongs to (index in live_), -1 = none
+        uint64_t templates = 0; // templates whose behavior it is (bit = MonsterKind), 0 = none
     };
     void        loadProject();                 // load the project of the world and compile its graph
     WaveValues  templateWave(int kind) const;  // values of a template
     void        fireLogic(LogicEvent event, std::initializer_list<double> args = {}); // queue an event
+    void        fireEnemyLogic(LogicEvent event, const Monster& m, std::initializer_list<double> args); // of an enemy
+    void        fireObjectLogic(LogicEvent event, int object, std::initializer_list<double> args);     // of a live object
+    double      logicTextOf(std::string_view text) const; // number of a text among the programs, -2 = no node names it
+    bool        logicWants(LogicEvent event) const;       // some program has a rule for it
+    void        logicCallMore(LogicFn fn, const double* in, double* out, std::span<const std::string> texts);
+
+    // --- What runes do beyond the rules of the match (ServerRunes.cpp) ---
+    // Live objects of the map: the logic moves, turns, hides them (scene/LiveObjects.h)
+    struct ObjectMotion {
+        Vec3   from, to;                   // offset (m)
+        double start = 0, end = 0;         // server time; end <= start: no movement
+        float  turnFrom = 0, turnTo = 0;   // degrees
+        double turnStart = 0, turnEnd = 0;
+    };
+    void        loadObjects();                      // after the scene and the project: live objects and their runes
+    void        updateObjects(double now);          // one tick: move, who touches what
+    void        objectsChanged();                   // colliders, volumes; send
+    void        sendObjects();
+    int         objectByText(double text) const;    // live object named by a text pin ("" = that of the running rune)
+    void        handleUseObject(Client& client, int object);
+    void        mergeBoxes();                       // boxes_ = building pieces + blocks of the map + live blocks
+    LiveObjects               live_;
+    std::vector<ObjectMotion> motions_;            // per live object
+    std::vector<ShapeCollider> fixedShapes_;       // shapes of the map that never move (shapes_ = these + live ones)
+    bool                      objectsDirty_ = false;
+    bool                      objectsMoving_ = false;
+    // Projectiles ("Shoot projectile", "Enemy shoots"): fly straight, hurt the first they meet
+    struct Projectile {
+        uint16_t id = 0;
+        Vec3     position, velocity;
+        float    left = 0;       // m of its range
+        int      damage = 0;
+        int      player = -1;    // who shot (hurts enemies); -1: an enemy shot (hurts players)
+        int      name = -2;      // number of its name among the texts (event "Projectile lands")
+    };
+    void        shoot(const Vec3& from, const Vec3& direction, float speed, int damage, float range, int player, int name);
+    void        updateProjectiles(double now);
+    void        sendProjectiles();
+    std::vector<Projectile>   projectiles_;
+    uint16_t                  nextProjectile_ = 1;
+    bool                      projectilesShown_ = false;
+    // Hurt an enemy (blow, projectile, logic): events "Enemy is hit" / "Enemy was defeated". player: -1 = nobody
+    bool        damageMonster(Monster& m, int damage, int player, double now);
+    Monster*    monsterById(double id);
+    // Values of a player by name, and what goes to the HUD rune of a client
+    double*     playerValue(Client& c, const std::string& name, bool create);
+    void        sendHud(Client& c, double now);
+    void        sendSound(Client& c, std::string_view name, float loudness, const Vec3* at);
+    bool                      wasNight_ = false;   // events "Day begins" / "Night begins"
+    CharacterGraphs           characterGraphs_;    // graphs of the character runes (rules/CharacterGraph.h)
+    std::vector<LogicScope>   logicScopes_;        // per program
+    int                       logicRunning_ = -1;  // program that runs right now (nodes "this object", timers)
+    bool                      wantsThink_ = false, wantsTouch_ = false; // a rule asks for these frequent events
     void        runLogic(double now);          // execute queued events (never inside the loop over enemies)
     void        logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override;
     void        enterPhase(int phase, float seconds, bool announce); // announce: event "Phase beginnt", save

@@ -353,7 +353,15 @@ void Server::handleInput(Client& client, const InputMsg& msg, double now) {
     for (PlayerCommand cmd : msg.commands) {
         if (cmd.sequence == 0 || cmd.sequence - client.lastSequence - 1 >= 0x80000000u) continue; // old
         if (client.credit < 1.0f) break;
-        if (client.life.health <= 0) cmd.buttons = 0; // the dead do not move (the client predicts that the same way)
+        if (client.life.health <= 0) cmd.buttons = cmd.actions = 0; // the dead do not move (the client predicts that the same way)
+        // Actions of the character whose key went down in this step: the rules of the match hear of them (the graph
+        // of the character itself runs inside simulatePlayer)
+        if (const uint8_t pressed = (uint8_t)(cmd.actions & ~client.state.actionsHeld)) {
+            const CharacterStyle& character = styles_.character(client.character);
+            for (size_t a = 0; a < character.actions.size(); ++a)
+                if (pressed & (1u << a))
+                    fireLogic(LogicEvent::PlayerAction, {(double)(&client - clients_.data()), logicTextOf(character.actions[a].name)});
+        }
         simulatePlayer(client.state, cmd, world_, client.race, obstacles);
         client.lastSequence = cmd.sequence;
         client.credit -= 1.0f;
@@ -395,6 +403,10 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
         }
         if (a.kind == InventoryAction::Kind::PickBillet) {
             handlePickBillet(client, a.tree, a.target);
+            continue;
+        }
+        if (a.kind == InventoryAction::Kind::UseObject) {
+            if (defenseMode()) handleUseObject(client, a.tree);
             continue;
         }
         if (a.kind == InventoryAction::Kind::LieDown) {
@@ -609,7 +621,7 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
     const CharacterStyle& character = styles_.character(self.character); // the player's own movement
     return {.players = otherPlayers_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
             .furniture = bedBoxes_, .shapes = shapes_, .speedFactor = character.speed, .jumpFactor = character.jump,
-            .side = sideOf(self)};
+            .side = sideOf(self), .script = self.npc ? nullptr : &characterGraphs_};
 }
 
 Server::Client* Server::spawnNpc(Faction faction, double now) {

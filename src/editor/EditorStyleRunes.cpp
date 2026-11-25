@@ -19,12 +19,16 @@
 namespace {
 // Figures to choose from, in this order
 constexpr uint8_t kFigureChoices[] = {kNoFigure, kFigureChoice, 0, 1, 2, 3, 4};
+
+// Name of a key for display: letters and digits as they are, the others translated
+std::string keyLabel(const char* name) { return name[0] && !name[1] ? std::string(name) : tr(name); }
 } // namespace
 
 Icon Editor::runeIcon(RuneKind kind) {
     switch (kind) {
     case RuneKind::Character: return Icon::Character;
     case RuneKind::Camera: return Icon::Camera;
+    case RuneKind::Hud: return Icon::Hud;
     case RuneKind::Logic: break;
     }
     return Icon::Rune;
@@ -46,10 +50,17 @@ void Editor::renameRuneReferences(const std::string& before, const std::string& 
     };
     follow(project_.characterRune, false);
     follow(project_.cameraRune, false);
+    follow(project_.hudRune, false);
+    for (AssetTemplate& t : project_.templates) // the behavior of the enemies of a template
+        if (t.text("behavior") == before) {
+            t.setText("behavior", after);
+            projectDirty_ = true;
+        }
     if (scene_) {
         follow(scene_->rune, true);
         follow(scene_->character, true);
         follow(scene_->camera, true);
+        for (SceneEntity& e : scene_->entities) follow(e.rune, true); // runes of single objects
     }
     // Nodes "Set character" / "Set camera" name them in their pin
     for (Rune& rune : project_.runes)
@@ -144,6 +155,51 @@ void Editor::drawStyleWorkspace() {
         } else {
             fields(characterFields(), c);
         }
+        // Own keys: the graph of the character and the rules of the match hear of them by their name
+        y += rowGap;
+        heading(x0, y, tr("Actions"));
+        int removeAction = -1;
+        for (size_t i = 0; i < c.actions.size(); ++i) {
+            CharacterAction& action = c.actions[i];
+            const float removeW = 26 * S, keyW = 150 * S, nameW = colW - keyW - removeW - 2 * rowGap;
+            const std::string before = action.name;
+            ui_.textField("", action.name, 24, x0, y, nameW, rowH, 0);
+            if (action.name != before) projectChanged();
+            const std::span<const ActionKey> keys = actionKeys();
+            int key = 0;
+            for (size_t k = 0; k < keys.size(); ++k)
+                if (action.key == keys[k].key) key = (int)k;
+            if (const int step = ui_.choice("", keyLabel(keys[(size_t)key].name), x0 + nameW + rowGap, y, keyW, rowH, key,
+                                            (int)keys.size())) {
+                action.key = keys[(size_t)std::clamp(key + step, 0, (int)keys.size() - 1)].key;
+                projectChanged();
+            }
+            if (ui_.button("x", x0 + colW - removeW, y, removeW, rowH)) removeAction = (int)i;
+            y += rowH + 4 * S;
+        }
+        if (removeAction >= 0) {
+            c.actions.erase(c.actions.begin() + removeAction);
+            projectChanged();
+        }
+        if (c.actions.size() < (size_t)kMaxCharacterActions && ui_.button(tr("+ Action"), x0, y, colW, rowH)) {
+            std::string fresh = tr("Action");
+            for (int n = 2; c.actionIndex(fresh) >= 0; ++n) fresh = std::format("{} {}", tr("Action"), n);
+            c.actions.push_back({fresh, "q"});
+            projectChanged();
+        }
+        y += rowH + rowGap;
+        note(x0, y, tr("An action is a key of this character with a name. The graph of the character reacts to it at "
+                       "once (\"Action pressed\": a dash, a double jump), the rules of the match hear it as \"Player "
+                       "triggers an action\" (heal, shoot). Keys the game uses itself (E, C, V, B, Tab) are better left free."));
+        heading(x0, y, tr("Graph"));
+        if (ui_.button(rune->graph.nodes.empty() ? tr("Open the graph") : trn("Open the graph ({} node)", "Open the graph ({} nodes)",
+                                                                              (int)rune->graph.nodes.size()),
+                       x0, y, colW, rowH, true))
+            styleGraph_ = true;
+        y += rowH + rowGap;
+        note(x0, y, tr("The graph runs in every simulation step of a player with this character and changes how it moves: "
+                       "speed, gravity and jump height of the step, a push, a jump in the air. Without nodes the values "
+                       "above apply alone."));
     }
     float lowest = y;
 
@@ -253,7 +309,74 @@ void Editor::drawCameraInspector(float x, float& y, float w) {
     y += rowH;
 }
 
-// Script steps (--script): character-rune PATH / camera-rune PATH (create if new, open its tab), style PATH LINE ...
+// Inspector of a character rune that shows its graph, while no node is selected: back to its values, its actions
+void Editor::drawCharacterInspector(float x, float& y, float w) {
+    Rune* rune = project_.findRune(runeOpen_);
+    if (!rune) return;
+    const float S = s(), rowH = kRowH * S, gap = 6 * S;
+    overlay_.text(x, y, tr("Character"), th().accent, S, true, FontStyle::Bold);
+    y += 22 * S;
+    overlay_.text(x, y, fitText(rune->path, w, S), th().text, S);
+    y += 24 * S;
+    if (ui_.button(tr("Values of the character"), x, y, w, rowH, true)) styleGraph_ = false;
+    y += rowH + 2 * gap;
+    y += wrappedText(overlay_, x, y, w,
+                     tr("The graph runs in every simulation step of a player with this character (60 per second), on "
+                        "the server and in the prediction of the client. Start with \"Every step\" or \"Action "
+                        "pressed\". Its variables belong to each player: at most four numbers."),
+                     th().textDim, S * 0.9f) + 2 * gap;
+    overlay_.text(x, y, tr("Actions"), th().accent, S, true, FontStyle::Bold);
+    y += 22 * S;
+    if (rune->character.actions.empty()) {
+        y += wrappedText(overlay_, x, y, w, tr("None yet: add them under the values of the character."), th().textDim, S * 0.9f) + gap;
+    }
+    for (const CharacterAction& action : rune->character.actions) {
+        overlay_.text(x, y, fitText(std::format("{}  ·  {}", action.name, keyLabel(actionKeyName(action.key))), w, S), th().text, S);
+        y += 20 * S;
+    }
+}
+
+// Inspector of a HUD rune while no node is selected: its name, whether the built-in HUD stays, where it is used
+void Editor::drawHudInspector(float x, float& y, float w) {
+    Rune* rune = project_.findRune(runeOpen_);
+    if (!rune) return;
+    const float S = s(), rowH = kRowH * S, gap = 6 * S, labelW = 96 * S;
+    overlay_.text(x, y, tr("HUD"), th().accent, S, true, FontStyle::Bold);
+    y += 22 * S;
+    const std::string path = rune->path;
+    std::string name = rune->name();
+    ui_.textField(tr("Name"), name, 40, x, y, w, rowH, labelW);
+    if (name != rune->name()) renameRune(path, name);
+    y += rowH + gap;
+    rune = project_.findRune(runeOpen_); // (renaming changed the path)
+    if (!rune) return;
+    if (ui_.checkbox(tr("Built-in HUD too"), rune->hud.builtin, x, y, w, rowH)) {
+        rune->hud.builtin = !rune->hud.builtin;
+        projectChanged();
+    }
+    y += rowH + gap;
+    const bool ofProject = project_.hudRune == rune->path;
+    if (ui_.checkbox(tr("HUD of the project"), ofProject, x, y, w, rowH)) {
+        project_.hudRune = ofProject ? std::string() : rune->path;
+        projectChanged();
+    }
+    y += rowH + 2 * gap;
+    y += wrappedText(overlay_, x, y, w,
+                     tr("The graph runs for every picture at each player: start with \"Draw the HUD\" and draw texts, "
+                        "bars and boxes. Positions count in units of the interface from an anchor (7 = top left, 5 = "
+                        "center, 3 = bottom right), so it fits every window. Values come from the own figure and from the "
+                        "rules (\"Value of the match\")."),
+                     th().textDim, S * 0.9f) + gap;
+    y += wrappedText(overlay_, x, y, w,
+                     rune->hud.builtin ? tr("The health bar, the action bar and the map of the game stay.")
+                                       : tr("Only what this graph draws is shown (plus messages and chat)."),
+                     th().textDim, S * 0.9f) + 2 * gap;
+    if (ui_.button(tr("Project settings"), x, y, w, rowH)) openTab(Workspace::Project);
+    y += rowH;
+}
+
+// Script steps (--script): character-rune PATH / camera-rune PATH / hud-rune PATH (create if new, open its tab),
+// style-graph 0|1 (the tab of a character shows its graph), project-hud PATH|-, style PATH LINE ...
 // (one line as in the rune file, e.g. "style Character movement side", "style Cam view third", "style Cam distance 6"),
 // project-character PATH|-, project-camera PATH|-, scene-character PATH|-, scene-camera PATH|-; for older scripts
 // play side|standard (the project's character plays jump and run or freely) and rule KEY VALUE (a rule of it)
@@ -271,14 +394,23 @@ bool Editor::runStyleScript(const std::vector<std::string>& w) {
         return rune && rune->kind == kind ? rune : nullptr;
     };
     auto reference = [&](const std::string& word) { return word == "-" ? std::string() : word; };
-    if ((w[0] == "character-rune" || w[0] == "camera-rune") && w.size() > 1) {
-        if (ensure(w[1], w[0] == "character-rune" ? RuneKind::Character : RuneKind::Camera)) openRune(w[1]);
+    if ((w[0] == "character-rune" || w[0] == "camera-rune" || w[0] == "hud-rune") && w.size() > 1) {
+        const RuneKind kind = w[0] == "character-rune" ? RuneKind::Character : w[0] == "camera-rune" ? RuneKind::Camera : RuneKind::Hud;
+        if (ensure(w[1], kind)) openRune(w[1]);
         else logInfo("Editor script: {} exists with another kind", w[1]);
+        styleGraph_ = false;
+    } else if (w[0] == "style-graph" && w.size() > 1) {
+        styleGraph_ = w[1] != "0";
+    } else if (w[0] == "project-hud" && w.size() > 1) {
+        project_.hudRune = reference(w[1]);
+        projectChanged();
     } else if (w[0] == "style" && w.size() > 3) {
         Rune* rune = project_.findRune(w[1]);
         const std::vector<std::string> line(w.begin() + 2, w.end());
         bool ok = false;
-        if (rune && rune->kind == RuneKind::Character) ok = parseCharacterLine(line, rune->character);
+        const bool graphLine = line[0] == "node" || line[0] == "value" || line[0] == "flow" || line[0] == "data" || line[0] == "variable";
+        if (rune && rune->kind == RuneKind::Character && !graphLine) ok = parseCharacterLine(line, rune->character);
+        if (rune && rune->kind == RuneKind::Hud && line[0] == "builtin") ok = parseHudLine(line, rune->hud);
         if (rune && rune->kind == RuneKind::Camera) {
             if (line[0] == "view") { // a new view brings its values (as in the editor)
                 CameraStyle view;

@@ -17,6 +17,7 @@ constexpr int   kTickRate = 60;                    // simulation steps per secon
 constexpr float kTickDt = 1.0f / (float)kTickRate; // s
 constexpr float kPlayerEyeHeight = 1.7f;           // m, human; per race RaceDef::eyeHeight
 constexpr float kPlayerMaxPitch = 1.55f;           // just below 90°
+constexpr int   kCharacterMemory = 4;              // PlayerState::memory: variables of a character graph
 
 // Stamina in tenths of a point (1000 = 100.0): whole numbers, so server and prediction compute bit-exactly the same.
 // Sprinting and jumping cost stamina, otherwise it comes back by itself.
@@ -43,6 +44,22 @@ enum PlayerButton : uint8_t {
     kButtonDown    = 1 << 7, // when flying: sink
 };
 
+// What the graph of a character rune may change about one simulation step (rules/CharacterGraph.h)
+struct StepTuning {
+    float speed = 1.0f;   // factor on the walking speed
+    float jump = 1.0f;    // factor on the height of a jump that starts in this step
+    float gravity = 1.0f; // factor on the gravity
+    float jumpNow = 0.0f; // > 0: take off in this step, also in the air (factor on the height)
+};
+struct PlayerState;
+struct PlayerCommand;
+// The graph of the player's character: runs at the start of every step (server and prediction, the same code and state)
+class MoveScript {
+public:
+    virtual ~MoveScript() = default;
+    virtual void step(PlayerState& state, const PlayerCommand& command, StepTuning& tuning, float dt) = 0;
+};
+
 // Moving obstacles of a simulation step (in addition to the terrain and tree trunks of the world).
 // Server and prediction must pass the same ones, otherwise the prediction deviates: the server takes the current
 // positions, the client the displayed ones – so there can be small corrections at other figures.
@@ -60,6 +77,7 @@ struct BoxCollider {
     float    bottom, top;            // m
     bool     door = false;           // players walk through, enemies do not
     uint16_t piece = 0;              // piece the box belongs to (enemies attack it)
+    Vec3     velocity{};             // m/s: a block the logic moves (scene/LiveObjects.h) carries who stands on it
 };
 
 // Furniture like the bed (rules/Defense.h bedColliders): box rotated arbitrarily about the vertical axis. Stops the
@@ -83,6 +101,7 @@ struct ShapeCollider {
     // the same ones, game/SceneObjects)
     float top[4] = {};
     float radius = 0;                    // > 0: a sphere of this radius around (x, bottom + radius, z) instead of the box
+    Vec3  velocity{};                    // m/s: a shape the logic moves (scene/LiveObjects.h) carries who stands on it
 };
 // Height of the top face at the local point (lx, lz) – the same two triangles as ShapeCollider::top
 float shapeTopAt(const ShapeCollider& shape, float lx, float lz);
@@ -104,6 +123,8 @@ struct MoveObstacles {
     // Play style side view (rules/SideScroller.h): set = jump-and-run movement in the plane z = laneZ, the boxes are
     // then blocks you stand on; other figures do not push (you jump on enemies)
     const SideRules* side = nullptr;
+    // Graph of the player's character (nullptr = none; enemies and the NPC have none)
+    MoveScript* script = nullptr;
 };
 
 // Input for exactly one simulation step (kTickDt)
@@ -111,6 +132,7 @@ struct PlayerCommand {
     uint32_t sequence = 0; // sequential per connection, 0 = invalid
     float    yaw = 0, pitch = 0;
     uint8_t  buttons = 0;
+    uint8_t  actions = 0; // actions of the character held in this step (bit = index in CharacterStyle::actions)
 };
 
 struct PlayerState {
@@ -132,6 +154,10 @@ struct PlayerState {
     // How the player plays (rules/PlayStyle.h): number of the character and of the camera among the PlayStyles of the
     // match (0 = the default). Only the server changes them (logic); the movement depends on the character
     uint8_t character = 0, camera = 0;
+    // Graph of the character rune: its variables (the first kCharacterMemory numbers of the rune) and the actions held
+    // in the last step (a new press = held now and not then). Part of the state like the counters above
+    float   memory[4] = {};
+    uint8_t actionsHeld = 0;
 
     float horizontalSpeed() const;
 };

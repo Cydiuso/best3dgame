@@ -209,7 +209,11 @@ every match of the project or not), `rune-folder PATH`, `scene-rune PATH|-` (run
 NAME`; characters and cameras (rules/PlayStyle.h): `character-rune PATH` / `camera-rune PATH` (create if new, open its
 tab), `style PATH LINE` (a line as in the rune file: `style Lauf movement side`, `style Lauf figure sprout`, `style Lauf
 rule jump_height 4`, `style Cam view third|side|first`, `style Cam distance 6`), `project-character PATH|-`,
-`project-camera PATH|-`, `scene-character PATH|-`, `scene-camera PATH|-`; `view X Y LEVEL`, `template NAME` (create or select; in a template tab: open its tab),
+`project-camera PATH|-`, `scene-character PATH|-`, `scene-camera PATH|-`; `style PATH action NAME KEY` (an own key of a
+character: q f r t g x z 1..4 shift ctrl alt mouse-left mouse-right), `style-graph 0|1` (the tab of a character shows
+its graph instead of its values; nodes go into it like into any rune), `hud-rune PATH`, `style PATH builtin 0|1`,
+`project-hud PATH|-`; objects of the scene for the logic: `live ID 0|1`, `usable ID 0|1`, `object-rune ID PATH|-`;
+`property TEMPLATE behavior PATH|-` (behavior rune of its enemies); `view X Y LEVEL`, `template NAME` (create or select; in a template tab: open its tab),
 `property TEMPLATE KEY VALUE` (keys of the base type: health, damage, nexus_damage, speed, swing_pause, reach,
 attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`), `map SCENE` (map of the project, `-` = valley from
@@ -282,6 +286,27 @@ PLAYER_ID NAME [NUMBER]` -> event "Signal arrives" (camera.signal). The example 
 and run. Test: server with `--project Sprunglauf`, in the editor `project-character -; camera-rune Behind; style
 Behind view third; project-camera Behind; save-project` (start free, third person), then `B3DAI 1 character 0
 Character` and `B3DAI 1 camera 0 SideCamera`.
+
+Runes beyond the rules (third built-in example "Runen", assets/projects/runen + assets/scenes/runen; a new project
+starts from it with `new-project NAME runes`): a door and a sundial to use (E), a lift, a trap (live objects with their
+own runes), an enemy with the behavior rune "Archer" (keeps its distance, shoots), the character "Hero" with own keys
+(Q dash, F fireball, R heal) and a graph (dash, a second jump in the air), the camera "ChaseCamera" and the HUD rune
+"Hud". The server names every rune when loading ("Rune ... as the behavior of ...", "Rune ... of objects of the map",
+"Character ...: graph with N nodes", "HUD ...", "Map: N live objects"), the game at the end "Character graph: N runs,
+x instructions and y microseconds per run", "HUD graph: ...", and per live object "Object "Tor": offset (...)".
+`--act N` presses action N of the own character once per second (tests the graph of the character and the rules).
+Server API for it: `objects` (live objects with number and state), `object NUMBER move X Y Z [SECONDS] | turn DEG
+[SECONDS] | show 0|1 | use PLAYER_ID`, `action PLAYER_ID NAME` (as if the key was pressed: event "Player triggers an
+action"), `value PLAYER_ID [NAME [NUMBER]]`, `order ENEMY_ID usual|hold|nexus|goto X Z|flee X Z [D]|pursue PLAYER_ID`
+(`monsters` names the order), `shoot PLAYER_ID [SPEED DAMAGE RANGE]` (without arguments: the projectiles flying),
+`sound PLAYER_ID NAME`, `teleport PLAYER_ID X Z [Y]` (Y: onto a platform; `state` names y too).
+```sh
+$B/best3dgame --world /tmp/r --defense --project Runen --frames 700 --novsync --time 14 --screenshot /tmp/r.bmp
+$B/best3dgame_server --world /tmp/rs --port 8185 --mode 1 --project Runen &
+$B/best3dgame --connect 127.0.0.1:8185 --frames 1300 --realtime --act 0 &   # then e.g.:
+# B3DAI 1 object 0 use 0 (door opens, "Sound of the rules: tree_creak"), action 0 Feuerball, teleport 0 12 18 1
+# (rides the lift: state shows y up to 6), teleport 0 -10 18 (trap: health 85), object 3 use 0 (night, chat line)
+```
 ```sh
 $B/best3dgame --world /tmp/j --defense --project Sprunglauf --bot --realtime --frames 1700 --screenshot /tmp/j.bmp
 $B/best3dgame_editor --project Sprunglauf --scene Sprunglauf --frames 200 --novsync --cam -60 12 34 0 -8 \
@@ -467,11 +492,13 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                per frame; what runs per tick over many things (AI, pathfinding, combat) stays C++ and is triggered by
                the graph (node = LogicFn). New nodes: entry in LogicNodes.cpp, if needed LogicFn/LogicEvent +
                implementation in ServerLogic.cpp; offer nothing there that would have to run per frame.
-               Two sides (NodeDomain, assignDomains in LogicNodes.cpp): Match = rules on the server, Camera = the graph
-               of a camera rune on the client, Both = flow, variables, math, comparison, vectors; compileLogic(...,
-               side) refuses nodes of the other side, the editor only offers the fitting ones. The camera side is the
-               one exception that runs per frame: one small program for the own camera (~15 instructions, a few
-               microseconds; game/CameraGraph.h). PinType::Vector (x, y, z – three registers, pinSlots); math for it:
+               Four sides (NodeDomain, assignDomains in LogicNodes.cpp): Match = rules on the server, Camera = the
+               graph of a camera rune (client, per frame), Character = the graph of a character rune (per simulation
+               step of a player, server and prediction), Hud = the graph of a HUD rune (client, per frame), Any = flow,
+               variables, math, comparison, vectors, places; compileLogic(..., side) refuses nodes of another side
+               (nodeDomainError), the editor only offers the fitting ones. Camera, character and HUD are the exceptions
+               that run more often than on an event: each one small program (~10-20 instructions, a few microseconds;
+               game/CameraGraph.h, rules/CharacterGraph.h, game/HudGraph.h) – new nodes for them must stay that cheap. PinType::Vector (x, y, z – three registers, pinSlots); math for it:
                sine/cosine, remainder, blend, noise (smooth random curve), approach (frame-rate independent following),
                vectors (make/split, add, scale, blend, "Move along the axes" of a view direction, direction from
                angles, angles to a point); evalLogicOp with up to kLogicOpInputs/kLogicOpOutputs values.
@@ -493,6 +520,20 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                (cmake/EmbedText.cmake) and applies as long as no project of the same name lies in the user's folder;
                likewise the second example "Sprunglauf" (assets/projects/sprunglauf: jump and run in side view –
                its runes "Character" and "SideCamera", rules/PlayStyle.h; they go to the clients as ContentPack::rules).
+               Runes that belong to something (server/ServerRunes.cpp, Server::LogicScope): the rune of one object
+               of the map (SceneEntity::rune, scene line "logic ID PATH": one program per object with its own
+               variables and timers; it only hears the object events of its own object, an empty pin "Object" means it;
+               "New match begins" runs for it at every start of the map because objects are not saved) and the
+               behavior rune of templates (property "behavior", PropertyKind::Rune: it only hears the enemy events of
+               their enemies). Enemy events: appears, notices a player, loses the players, is hit, thinks (twice per s
+               per enemy, only fired if a rule asks: wantsThink_), arrives; orders (Monster::Order: go to, pursue,
+               flee, to the nexus, stay, as usual – the movement stays C++ in updateMonsters), "Enemy shoots",
+               remember/remembered (four numbers per enemy). Abilities: event "Player triggers an action" (a key of
+               the character), values per player by name (Client::values -> HudMsg), push, teleport, item count/take,
+               projectiles (Server::Projectile: straight, hurt the first enemy or player, event "Projectile lands";
+               ProjectilesMsg, the client draws them as flames), hurt enemies (around a place). World: time of day,
+               clock, clouds, wind, events day/night begins, "Play sound" (SignalMsg::Kind::Sound, GameAudio::named:
+               the built-in sounds by file name; no music and no sounds of a project yet).
                Characters and cameras: runes of the kinds Character/Camera (RuneKind; file "rune 1 character" with
                lines "movement side", "figure choice", "speed", "jump", "rule KEY VALUE" / "rune 1 camera" with "view
                third", "distance", "height", "lead", "fov"). Project::characterRune/cameraRune = the default (project.txt
@@ -502,14 +543,23 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                World -> project: world.txt "project" (WorldStore::project, --project, "New world" – if the project
                brings a map, the page shows only weather and time instead of the landscape). Clients do not need the
                files: everyone loads templates and map from the server when connecting (net/Content,
-               Game::monsterDefs_); the rules stay on the server. Open: HUD from the project, base types for
-               building pieces/gathering spots/items, own graphs per template, skeleton animation for custom models
-               (rigid so far), own behavior per template (so far: the wave marches to the nexus, placed enemies are
-               guards), scene in the project folder (so far only the name: the server needs projects/NAME and
+               Game::monsterDefs_); the rules stay on the server. Open: base types for building pieces/gathering
+               spots/items (own items of a project: so far values per player stand in for them), skeleton animation
+               for custom models (rigid so far), behavior in the side view (enemies only patrol there), sounds and
+               music of a project, switching the HUD per player, scene in the project folder (so far only the name: the server needs projects/NAME and
                scenes/MAP); items are named in the logic by their displayed name.
 src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free or jump and run, figure, factors on
-               speed and jump, SideRules; CameraStyle = first person, third person, from the side with distance,
-               height, lead, view angle; PlayStyles = the table of a match, text for the content. PlayerState::character
+               speed and jump, SideRules, own keys (CharacterAction: name + key, "action NAME KEY"; they travel as
+               PlayerCommand::actions) and a graph; CameraStyle = first person, third person, from the side with
+               distance, height, lead, view angle and a graph; HudStyle = the HUD rune of the project (graph, built-in
+               HUD on/off); PlayStyles = the table of a match, text for the content.
+               CharacterGraph (CharacterGraphs, a MoveScript: simulatePlayer calls MoveObstacles::script at the start
+               of every step – events "Every step" and "Action pressed", nodes read keys, movement, stamina and tune
+               the step (StepTuning: speed, jump, gravity, jump now) or push. Server and prediction run the same
+               program on the same state: the variables of the rune are PlayerState::memory (at most
+               kCharacterMemory numbers, in the snapshot only those not 0), "pressed" compares with
+               PlayerState::actionsHeld, a random number follows from the number of the command. One instance per
+               thread: Server::characterGraphs_, Game::characterGraphs_.) PlayerState::character
                and ::camera are the numbers in it – they go with the snapshot, the server keeps them per client
                (Server::Client::character, applyStyle copies them into the state every tick and before the snapshot,
                since a spawn replaces the state); obstaclesFor gives simulatePlayer the player's own side rules,
@@ -605,9 +655,23 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                area border from overlay rectangles), GameAudio (events -> sounds; only from data every client knows;
                footsteps by ground: world/GroundSurface surfaceAt – grass, leaves, dirt, scree, rock, snow, mud, water,
                wood; atmosphere by time of day: birds by day, at night a cricket loop, owl, frogs at the water),
-               ModelViewer (main menu "Models", --viewer: figures/trees/banner one by one with the real renderer)
+               ModelViewer (main menu "Models", --viewer: figures/trees/banner one by one with the real renderer),
+               HudGraph (the graph of the HUD rune per frame in Game::drawHud: texts, bars, boxes into the overlay,
+               positions in units of the interface from an anchor 1..9 as on the number pad; values of the rules by
+               name from HudMsg; HudStyle::builtin off hides the built-in HUD – vitals, action bar, minimap)
 src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected, typing()), CharacterScreen, ItemIcons
-src/scene/     Scene (shared, b3d_common): scene/map as in Unreal/Unity – terrain as its own map (HeightGrid,
+src/scene/     LiveObjects (what the logic of a match moves, turns, hides: SceneEntity::live/usable/rune, scene lines
+               "live ID", "usable ID", "logic ID PATH"; an object takes everything below it in the tree along. Shared:
+               the server decides the state – offset from the place in the scene, turn, hidden – and sends it
+               (ObjectsMsg: 20/s while one moves, otherwise 1/s and on a change), both apply it to their copy of the
+               scene and collide with the same boxes/shapes (LiveObjects::boxes/shapes with their velocity:
+               rideAlong in PlayerMovement.cpp carries who stands on them; free movement stands on shapes, the side
+               view on blocks). The fixed parts leave live objects out (SceneEntity::moves; Scene::blocks/shapes,
+               appendSceneStatic), the client draws them per frame (appendSceneLive – geometry built anew per frame,
+               so keep live objects few and small). Events "Player uses an object" (E, action UseObject, within
+               reach), "Player touches an object" (only computed if a rule asks: wantsTouch_), "Object arrives";
+               not saved: every start of the map begins with the objects as built. At most kMaxLiveObjects (64).)
+               Scene (shared, b3d_common): scene/map as in Unreal/Unity – terrain as its own map (HeightGrid,
                world/HeightGrid.h, 2.5 m grid like the fine terrain grid; Terrain/World have their own constructors for
                it: without mountains around, pond, waters and seed forest) or seed mode (valley as before), plus placed
                objects in the scene tree (parent, position x/z + rotation relative, height above the ground – the

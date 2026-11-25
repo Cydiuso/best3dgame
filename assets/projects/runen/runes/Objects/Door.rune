@@ -1,0 +1,49 @@
+# best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
+# A door to use: E slides it up, E again (or 6 s) lets it down. Belongs to an object of the scene (inspector: Rune)
+rune 1
+variable "Open" bool 0
+node 1 event.object_used 40 40
+node 2 variable.get 40 200 "Open"
+node 3 flow.branch 300 40
+node 4 object.move 560 140
+value 4 "x" 0
+value 4 "y" 3.3
+value 4 "z" 0
+value 4 "seconds" 1.2
+node 5 variable.set 820 140 "Open"
+value 5 "value" 1
+node 6 sound.play 1080 140
+value 6 "sound" "tree_creak"
+value 6 "loudness" 0.7
+node 7 flow.start_timer 1340 140
+value 7 "name" "close"
+value 7 "seconds" 6
+node 8 flow.trigger 560 40
+value 8 "name" "close"
+node 9 event.custom 40 360
+value 9 "name" "close"
+node 10 object.move 300 360
+value 10 "x" 0
+value 10 "y" 0
+value 10 "z" 0
+value 10 "seconds" 1.2
+node 11 variable.set 560 360 "Open"
+value 11 "value" 0
+node 12 flow.stop_timer 820 360
+value 12 "name" "close"
+node 13 event.timer 40 520
+value 13 "name" "close"
+node 14 flow.trigger 300 520
+value 14 "name" "close"
+data 2 "value" 3 "condition"
+data 1 "player" 6 "player"
+flow 1 "out" 3
+flow 3 "false" 4
+flow 4 "out" 5
+flow 5 "out" 6
+flow 6 "out" 7
+flow 3 "true" 8
+flow 9 "out" 10
+flow 10 "out" 11
+flow 11 "out" 12
+flow 13 "out" 14

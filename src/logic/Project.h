@@ -38,7 +38,9 @@
 // logic reads those (node "Eigenschaft der Vorlage")
 // Color: color 0xRRGGBB (file: "#RRGGBB", editor: color field); Model: name of a model file in the project's "models"
 // folder (text instead of a number, TemplateProperty::text)
-enum class PropertyKind : uint8_t { Number, Color, Model };
+// Rune: path of a logic rune of the project (text too) – the behavior of the enemies of a template
+enum class PropertyKind : uint8_t { Number, Color, Model, Rune };
+constexpr bool propertyHasText(PropertyKind kind) { return kind == PropertyKind::Model || kind == PropertyKind::Rune; }
 struct PropertyDef {
     const char*  key;      // in the file, e.g. "health"
     const char*  name;     // displayed
@@ -93,27 +95,41 @@ struct GameMode {
     std::vector<ModePhase> phases;
 };
 
-// Rune: what the editor develops instead of C++, in folders (the asset browser shows them like files). Three kinds:
+// Rune: what the editor develops instead of C++, in folders (the asset browser shows them like files). Four kinds:
 // - Logic: a graph of visual logic – nodes, links and its own variables. The project names the runes every match runs
 //   (Project::projectRunes, e.g. the rules of the game mode), a scene one more as its own (Scene::rune, like the level
 //   blueprint of Unreal) for when it is the map. The server runs each as a program of its own and reports every event
 //   to all of them.
-// - Character: how a player moves and looks (rules/PlayStyle.h CharacterStyle: free or jump and run, figure, speed).
-// - Camera: how the picture follows the player (CameraStyle: first person, third person, from the side).
+//   A logic rune can also belong to one object of a scene (SceneEntity::rune: a door, a lift, a trap – one program
+//   per object with its own variables) or to the enemies of a template (property "behavior": what they do).
+// - Character: how a player moves and looks (rules/PlayStyle.h CharacterStyle: free or jump and run, figure, speed,
+//   its own keys) – and a graph that runs per simulation step (rules/CharacterGraph.h).
+// - Camera: how the picture follows the player (CameraStyle: first person, third person, from the side) – and a graph
+//   that runs per frame (game/CameraGraph.h).
+// - Hud: what the player sees on top of the picture – a graph that draws per frame (game/HudGraph.h).
 // The project names a default character and camera, a scene can name its own for when it is the map, the logic switches
 // them per player ("Set character", "Set camera"). File: projects/NAME/runes/FOLDER/NAME.rune ("rune 1 KIND", then the
 // lines of the graph or of the style)
-enum class RuneKind : uint8_t { Logic, Character, Camera };
-std::string_view runeKindKey(RuneKind kind); // in the file: "logic", "character", "camera"
+enum class RuneKind : uint8_t { Logic, Character, Camera, Hud };
+std::string_view runeKindKey(RuneKind kind); // in the file: "logic", "character", "camera", "hud"
 const char*      runeKindName(RuneKind kind); // displayed
 struct Rune {
     std::string    path;  // "folder/subfolder/name" ('/' between the parts; without folder only the name)
     RuneKind       kind = RuneKind::Logic;
-    LogicGraph     graph;     // kind Logic: the rules; kind Camera: what the camera does per frame (NodeDomain::Camera)
+    // The graph of the rune. Logic: the rules; Camera: what the camera does per frame; Character: what the character
+    // does per simulation step; Hud: what is drawn per frame (the graphs inside the styles below stay empty here –
+    // Project::playStyles fills them for the match)
+    LogicGraph     graph;
     CharacterStyle character; // kind Character (name = path when the server packs it)
-    CameraStyle    camera;    // kind Camera: the view and its values (its graph is the one above)
+    CameraStyle    camera;    // kind Camera: the view and its values
+    HudStyle       hud;       // kind Hud
     // Which nodes its graph may use
-    NodeDomain side() const { return kind == RuneKind::Camera ? NodeDomain::Camera : NodeDomain::Match; }
+    NodeDomain side() const {
+        return kind == RuneKind::Camera      ? NodeDomain::Camera
+               : kind == RuneKind::Character ? NodeDomain::Character
+               : kind == RuneKind::Hud       ? NodeDomain::Hud
+                                             : NodeDomain::Match;
+    }
     std::string name() const;   // last part of the path
     std::string folder() const; // path without the name (empty = top level)
 };
@@ -128,6 +144,7 @@ struct Project {
     std::string                map;
     // Default character and camera of a match (paths of runes of these kinds; empty = free movement, first person)
     std::string                characterRune, cameraRune;
+    std::string                hudRune; // HUD of a match (path of a rune of the kind Hud; empty = the built-in one alone)
     std::vector<AssetTemplate> templates;
     GameMode                   mode;
     std::vector<Rune>          runes;        // sorted by path
@@ -151,11 +168,16 @@ struct Project {
     LogicProgram compileRune(const Rune& rune, std::vector<LogicError>& errors, std::vector<std::string> texts = {}) const {
         return compileLogic(rune.graph, context(), errors, std::move(texts), rune.side());
     }
+    // Paths of the logic runes the templates name as the behavior of their enemies (each once)
+    std::vector<std::string> behaviorRunes() const;
 
     // The embedded example projects: "Verteidigung" and "Sprunglauf" (jump-and-run in side view with its own map,
     // assets/projects/sprunglauf + assets/scenes/sprunglauf)
     static Project builtinDefense();
     static Project builtinSideScroller();
+    // Third example "Runen" (assets/projects/runen + assets/scenes/runen): what runes do beyond the rules – objects
+    // of the map with their own runes, behavior of enemies, a character with a graph and own keys, a HUD rune
+    static Project builtinRunes();
     // Project of this name: from the user's folder, otherwise the embedded example of this name or "Verteidigung"
     // (message in note)
     static Project forName(std::string_view name, std::string& note);
@@ -168,6 +190,7 @@ struct Project {
 
     // For the compiler: names of the phases, templates and items
     LogicContext context() const;
+    static std::vector<std::pair<std::string, int>> itemNames(); // items by name (LogicContext::items)
     // Enemy kinds: one per template of base type "enemy" (index = MonsterKind = value of a template pin)
     std::vector<MonsterDef> monsterDefs() const { return monsterDefsOf(templates); }
     static std::vector<MonsterDef> monsterDefsOf(std::span<const AssetTemplate> templates);
@@ -178,6 +201,14 @@ struct Project {
 
 inline constexpr std::string_view kDefaultProject = "Verteidigung";
 inline constexpr std::string_view kSideProject = "Sprunglauf";
+inline constexpr std::string_view kRunesProject = "Runen";
+// Names of the built-in examples (they apply as long as no project of the same name lies in the user's folder)
+inline constexpr std::string_view kBuiltinProjects[] = {kDefaultProject, kSideProject, kRunesProject};
+constexpr bool isBuiltinProject(std::string_view name) {
+    for (std::string_view builtin : kBuiltinProjects)
+        if (name == builtin) return true;
+    return false;
+}
 
 std::filesystem::path    projectsDir(); // userDataDir()/best3dgame/projekte
 std::vector<std::string> listProjects(); // names of the user's projects (alphabetical)

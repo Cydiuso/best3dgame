@@ -21,6 +21,11 @@ const unsigned char kBuiltinSideLevel[] = {
 #include "sprunglauf-scene.txt.inc"
 };
 constexpr std::string_view kBuiltinSideLevelName = "Sprunglauf";
+// The map of the example project "Runen" (assets/scenes/runen): a door, a lift, a trap – live objects with runes
+const unsigned char kBuiltinRunesMap[] = {
+#include "runen-scene.txt.inc"
+};
+constexpr std::string_view kBuiltinRunesMapName = "Runen";
 
 // Species as in treeHeight/TreeModels: broadleaf below variant 0.3 birch, otherwise oak; conifer below 0.35 pine
 constexpr AssetDef kAssets[] = {
@@ -428,7 +433,8 @@ BoxCollider sceneBlock(const WorldPlacement& p) {
 std::vector<BoxCollider> Scene::blocks(const Terrain& terrain, bool solidOnly) const {
     std::vector<BoxCollider> out;
     for (const SceneEntity& e : entities)
-        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Block && (e.solid || !solidOnly))
+        if (const AssetDef* def = findAsset(e.asset);
+            def && def->kind == AssetKind::Block && (e.solid || !solidOnly) && !e.moves)
             out.push_back(sceneBlock(placement(e, terrain)));
     return out;
 }
@@ -476,7 +482,7 @@ void sceneShape(const SceneEntity& e, ShapeKind kind, const WorldPlacement& p, s
 std::vector<ShapeCollider> Scene::shapes(const Terrain& terrain) const {
     std::vector<ShapeCollider> out;
     for (const SceneEntity& e : entities)
-        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Shape && e.solid)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Shape && e.solid && !e.moves)
             sceneShape(e, (ShapeKind)def->sub, placement(e, terrain), out);
     return out;
 }
@@ -492,6 +498,10 @@ std::vector<SceneVolume> Scene::volumes(const Terrain& terrain) const {
     for (const SceneEntity& e : entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || def->kind != AssetKind::Volume || out.size() >= (size_t)kMaxVolumes) continue;
+        if (e.hidden) { // hidden by the logic: nobody is in it (it keeps its place in the list: one bit per volume)
+            out.push_back({e.id, e.name, {0, -1e9f, 0}, {}, 0});
+            continue;
+        }
         const WorldPlacement p = placement(e, terrain);
         const Vec3 half = e.size * (0.5f * p.scale);
         out.push_back({e.id, e.name, p.position + Vec3{0, half.y, 0}, half, p.yaw});
@@ -535,6 +545,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   box ID WIDTH HEIGHT DEPTH         (volume and shape: its size in m, SceneEntity::size)
 //   shape ID LOOK STEPS C0 C1 C2 C3   (shape: look, steps of stairs, heights of the top face at the corners 0..1)
 //   ghost ID                          (shape or block without collision, SceneEntity::solid)
+//   live ID, usable ID, logic ID PATH (live object: the logic moves it; players can use it; its own rune)
 std::string Scene::text() const {
     std::ostringstream out;
     out << "scene 1\n";
@@ -564,6 +575,11 @@ std::string Scene::text() const {
                                e.corners[2], e.corners[3]);
     for (const SceneEntity& e : entities)
         if (!e.solid) out << std::format("ghost {}\n", e.id);
+    for (const SceneEntity& e : entities) {
+        if (e.live || !e.rune.empty()) out << std::format("live {}\n", e.id);
+        if (e.usable) out << std::format("usable {}\n", e.id);
+        if (!e.rune.empty()) out << std::format("logic {} {}\n", e.id, e.rune);
+    }
     for (const SceneEntity& e : entities)
         if (!e.templateName.empty()) out << std::format("template {} {}\n", e.id, e.templateName);
     return out.str();
@@ -694,6 +710,17 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             uint32_t id = 0;
             ls >> id;
             if (SceneEntity* e = s.find(id)) e->solid = false;
+        } else if (key == "live" || key == "usable") {
+            uint32_t id = 0;
+            ls >> id;
+            if (SceneEntity* e = s.find(id)) (key == "live" ? e->live : e->usable) = true;
+        } else if (key == "logic") {
+            uint32_t id = 0;
+            ls >> id;
+            if (SceneEntity* e = s.find(id)) {
+                std::getline(ls >> std::ws, e->rune);
+                e->live = true;
+            }
         } else if (key == "box") {
             uint32_t id = 0;
             Vec3 size;
@@ -725,8 +752,8 @@ std::vector<std::string> listScenes() {
     std::error_code ec;
     for (const fs::directory_entry& d : fs::directory_iterator(scenesDir(), ec))
         if (d.is_directory() && fs::exists(d.path() / "scene.txt")) names.push_back(utf8Of(d.path().filename()));
-    if (std::find(names.begin(), names.end(), kBuiltinSideLevelName) == names.end())
-        names.emplace_back(kBuiltinSideLevelName); // built-in example
+    for (std::string_view builtin : {kBuiltinSideLevelName, kBuiltinRunesMapName}) // built-in examples
+        if (std::find(names.begin(), names.end(), builtin) == names.end()) names.emplace_back(builtin);
     std::sort(names.begin(), names.end());
     return names;
 }
@@ -737,6 +764,8 @@ std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error) {
         // without the terminating null; a flat map needs no height data
         return Scene::parse({(const char*)kBuiltinSideLevel, sizeof(kBuiltinSideLevel) - 1}, {}, error);
     }
+    if (name == kBuiltinRunesMapName && !fs::exists(sceneDirFor(name) / "scene.txt", ec))
+        return Scene::parse({(const char*)kBuiltinRunesMap, sizeof(kBuiltinRunesMap) - 1}, {}, error);
     return Scene::load(sceneDirFor(name), error);
 }
 

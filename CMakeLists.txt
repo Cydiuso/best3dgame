@@ -151,6 +151,8 @@ FetchContent_MakeAvailable(JoltPhysics)
 set(COMMON_SOURCES
   src/scene/Scene.cpp # scenes/maps of the editor (editor, game, server)
   src/scene/Scene.h
+  src/scene/LiveObjects.cpp # what the logic of a match moves (doors, lifts)
+  src/scene/LiveObjects.h
   src/world/HeightGrid.h
   src/world/GroundSurface.cpp
   src/world/GroundSurface.h
@@ -190,6 +192,8 @@ set(COMMON_SOURCES
   src/rules/SideScroller.h
   src/rules/PlayStyle.cpp
   src/rules/PlayStyle.h
+  src/rules/CharacterGraph.cpp # graph of a character rune per simulation step
+  src/rules/CharacterGraph.h
   src/rules/Resources.cpp
   src/rules/Crafting.cpp
   src/rules/Building.cpp
@@ -250,6 +254,18 @@ set(EMBED_FILES
   "projects/sprunglauf/runes/Character.rune|sprunglauf-character.rune"
   "projects/sprunglauf/runes/SideCamera.rune|sprunglauf-sidecamera.rune"
   "scenes/sprunglauf/scene.txt|sprunglauf-scene.txt"
+  "projects/runen/project.txt|runen-project.txt"
+  "projects/runen/templates.txt|runen-templates.txt"
+  "projects/runen/runes/GameMode.rune|runen-gamemode.rune"
+  "projects/runen/runes/Hero.rune|runen-hero.rune"
+  "projects/runen/runes/ChaseCamera.rune|runen-chasecamera.rune"
+  "projects/runen/runes/Hud.rune|runen-hud.rune"
+  "projects/runen/runes/Archer.rune|runen-archer.rune"
+  "projects/runen/runes/Objects/Door.rune|runen-door.rune"
+  "projects/runen/runes/Objects/Lift.rune|runen-lift.rune"
+  "projects/runen/runes/Objects/Trap.rune|runen-trap.rune"
+  "projects/runen/runes/Objects/Sundial.rune|runen-sundial.rune"
+  "scenes/runen/scene.txt|runen-scene.txt"
   "lang/de.txt|lang-de.txt")
 foreach(entry ${EMBED_FILES})
   string(REPLACE "|" ";" parts "${entry}")
@@ -267,7 +283,7 @@ endforeach()
 
 # Icons of the editor (assets/icons/NAME.svg, src/editor/EditorIcons.cpp) the same way
 set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
-    options quit rune scene template character camera)
+    options quit rune scene template character camera hud)
 set(EDITOR_ICON_INCS)
 foreach(name ${EDITOR_ICONS})
   set(src ${CMAKE_SOURCE_DIR}/assets/icons/${name}.svg)
@@ -309,6 +325,7 @@ set(SERVER_SOURCES
   src/server/Server.cpp
   src/server/ServerDefense.cpp
   src/server/ServerLogic.cpp
+  src/server/ServerRunes.cpp
   src/server/ServerChat.cpp
   src/server/AiRunner.cpp
   src/server/Server.h
@@ -467,6 +484,8 @@ set(SOURCES
   src/models/PlayerModel.h
   src/game/CameraGraph.cpp
   src/game/CameraGraph.h
+  src/game/HudGraph.cpp
+  src/game/HudGraph.h
   src/game/RemotePlayers.cpp
   src/game/DefenseView.cpp
   src/game/RemotePlayers.h

@@ -1,0 +1,15 @@
+# best3dgame templates of the example "Runen": one enemy whose behavior is the rune "Archer" – it keeps its distance,
+# shoots at the nearest player and runs away from who comes close.
+template "Bogenwicht" enemy
+property "health" 70
+property "damage" 6
+property "nexus_damage" 0
+property "speed" 0.55
+property "attention" 28
+property "behavior" "Archer"
+property "size" 0.9
+property "width" 0.8
+property "antlers" 0.4
+property "body_color" #3A3A46
+property "growth_color" #6A4A8A
+property "eye_color" #6FD8E8

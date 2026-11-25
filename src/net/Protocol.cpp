@@ -22,6 +22,10 @@ static_assert(5 + 4 + 2 * 3 + 2 + kForestFelledPerMsg * 2 + 1 + kForestDamagedPe
               kMaxPacketSize);
 
 static_assert(5 + 4 + 2 + kContentChunk <= kMaxPacketSize); // ContentMsg
+static_assert(5 + 1 + kMaxObjectsPerMsg * (7 * 4 + 1) <= kMaxPacketSize * 2);  // ObjectsMsg (64 objects: two packets' worth)
+static_assert(5 + 1 + kMaxProjectiles * (2 + 6 * 4) <= kMaxPacketSize);        // ProjectilesMsg
+static_assert(5 + 1 + kMaxHudValues * (1 + kMaxHudNameBytes + 4) <= kMaxPacketSize); // HudMsg
+static_assert(5 + 1 + kSignalsPerMsg * (2 + 1 + kMaxSignalNameBytes + 4 + 1 + 12) <= kMaxPacketSize); // SignalMsg
 
 namespace {
 
@@ -60,6 +64,13 @@ public:
         u8(s.figure);
         u8(s.character);
         u8(s.camera);
+        u8(s.actionsHeld);
+        uint8_t used = 0; // variables of the character graph: only those that are not 0
+        for (int i = 0; i < kCharacterMemory; ++i)
+            if (s.memory[i] != 0) used |= (uint8_t)(1u << i);
+        u8(used);
+        for (int i = 0; i < kCharacterMemory; ++i)
+            if (used & (1u << i)) f32(s.memory[i]);
     }
 
     std::vector<uint8_t> take() { return std::move(data_); }
@@ -130,6 +141,10 @@ public:
         s.figure = u8();
         s.character = u8();
         s.camera = u8();
+        s.actionsHeld = u8();
+        const uint8_t used = u8();
+        for (int i = 0; i < kCharacterMemory; ++i)
+            if (used & (1u << i)) s.memory[i] = f32();
         return s;
     }
 
@@ -198,6 +213,7 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                     w.f32(c.yaw);
                     w.f32(c.pitch);
                     w.u8(c.buttons);
+                    w.u8(c.actions);
                 }
                 size_t actions = std::min<size_t>(m.actions.size(), kMaxInventoryActions);
                 w.u8((uint8_t)actions);
@@ -286,6 +302,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
             c.yaw = r.f32();
             c.pitch = r.f32();
             c.buttons = r.u8();
+            c.actions = r.u8();
         }
         int actions = r.u8();
         if (actions > kMaxInventoryActions) return std::nullopt;
@@ -543,6 +560,40 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u16(m.signals[i].id);
                     w.str(m.signals[i].name, kMaxSignalNameBytes);
                     w.f32(m.signals[i].number);
+                    w.u8((uint8_t)m.signals[i].kind);
+                    w.f32(m.signals[i].at.x);
+                    w.f32(m.signals[i].at.y);
+                    w.f32(m.signals[i].at.z);
+                }
+                return w.take();
+            } else if constexpr (std::is_same_v<T, ObjectsMsg>) {
+                Writer w(MessageType::Objects);
+                const size_t count = std::min<size_t>(m.objects.size(), kMaxObjectsPerMsg);
+                w.u8((uint8_t)count);
+                for (size_t i = 0; i < count; ++i) {
+                    const ObjectsMsg::Object& o = m.objects[i];
+                    for (const Vec3& v : {o.offset, o.velocity}) w.f32(v.x), w.f32(v.y), w.f32(v.z);
+                    w.f32(o.turn);
+                    w.u8(o.hidden ? 1 : 0);
+                }
+                return w.take();
+            } else if constexpr (std::is_same_v<T, ProjectilesMsg>) {
+                Writer w(MessageType::Projectiles);
+                const size_t count = std::min<size_t>(m.projectiles.size(), kMaxProjectiles);
+                w.u8((uint8_t)count);
+                for (size_t i = 0; i < count; ++i) {
+                    const ProjectilesMsg::Projectile& p = m.projectiles[i];
+                    w.u16(p.id);
+                    for (const Vec3& v : {p.position, p.velocity}) w.f32(v.x), w.f32(v.y), w.f32(v.z);
+                }
+                return w.take();
+            } else if constexpr (std::is_same_v<T, HudMsg>) {
+                Writer w(MessageType::Hud);
+                const size_t count = std::min<size_t>(m.values.size(), kMaxHudValues);
+                w.u8((uint8_t)count);
+                for (size_t i = 0; i < count; ++i) {
+                    w.str(m.values[i].name, kMaxHudNameBytes);
+                    w.f32(m.values[i].value);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, ChatMsg>) {
@@ -802,6 +853,44 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             s.id = r.u16();
             s.name = r.str();
             s.number = r.f32();
+            const uint8_t kind = r.u8();
+            if (kind > (uint8_t)SignalMsg::Kind::SoundAt) return std::nullopt;
+            s.kind = (SignalMsg::Kind)kind;
+            s.at.x = r.f32(), s.at.y = r.f32(), s.at.z = r.f32();
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Objects: {
+        ObjectsMsg m;
+        const int count = r.u8();
+        if (count > kMaxObjectsPerMsg) return std::nullopt;
+        m.objects.resize((size_t)count);
+        for (ObjectsMsg::Object& o : m.objects) {
+            for (Vec3* v : {&o.offset, &o.velocity}) v->x = r.f32(), v->y = r.f32(), v->z = r.f32();
+            o.turn = r.f32();
+            o.hidden = r.u8() != 0;
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Projectiles: {
+        ProjectilesMsg m;
+        const int count = r.u8();
+        if (count > kMaxProjectiles) return std::nullopt;
+        m.projectiles.resize((size_t)count);
+        for (ProjectilesMsg::Projectile& p : m.projectiles) {
+            p.id = r.u16();
+            for (Vec3* v : {&p.position, &p.velocity}) v->x = r.f32(), v->y = r.f32(), v->z = r.f32();
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Hud: {
+        HudMsg m;
+        const int count = r.u8();
+        if (count > kMaxHudValues) return std::nullopt;
+        m.values.resize((size_t)count);
+        for (HudMsg::Value& v : m.values) {
+            v.name = r.str();
+            v.value = r.f32();
         }
         return finish<ServerMessage>(r, std::move(m));
     }

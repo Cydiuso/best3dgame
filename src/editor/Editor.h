@@ -189,7 +189,7 @@ private:
     int                       projectSelected_ = 0;
     float                     projectScroll_ = 0, sceneListScroll_ = 0;
     std::string               newProjectName_;
-    int                       newProjectBase_ = 0;  // 0 = defense example, 1 = jump and run example
+    int                       newProjectBase_ = 0;  // 0 = defense example, 1 = jump and run example, 2 = runes example
     std::string               lastProject_;         // opened last (= recent_.front()): listed first
     bool                      scenesOpen_ = false;  // workspace Scene shows the list of the scenes
     bool                      newSceneAsMap_ = true;
@@ -446,8 +446,11 @@ private:
     bool runeChoice(std::string_view label, std::string& value, RuneKind kind, const char* empty, float x, float& y,
                     float w);
     void renameRuneReferences(const std::string& before, const std::string& after); // project, scene, nodes
-    void drawStyleWorkspace();                       // tab of a character rune
+    void drawStyleWorkspace();                       // tab of a character rune: its values (styleGraph_: its canvas)
     void drawCameraInspector(float x, float& y, float w); // a camera rune, no node selected
+    void drawCharacterInspector(float x, float& y, float w); // a character rune showing its graph, no node selected
+    void drawHudInspector(float x, float& y, float w);       // a HUD rune, no node selected
+    bool styleGraph_ = false; // the tab of a character rune shows its graph instead of its values
     bool runStyleScript(const std::vector<std::string>& words);
     float styleScroll_ = 0, styleHeight_ = 0;
     void assignRune(const std::string& path);           // rune of the open scene (empty = none)

@@ -3,6 +3,7 @@
 #include "platform/Keys.h" // VK_SHIFT, VK_SPACE
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 
 #include "world/World.h"
@@ -38,6 +39,17 @@ uint8_t sideButtonsFrom(const Input& input) {
     if (input.isKeyDown('D') || input.isKeyDown(VK_RIGHT)) b |= kButtonRight;
     if (input.isKeyDown(VK_SPACE) || input.isKeyDown('W') || input.isKeyDown(VK_UP)) b |= kButtonJump;
     return b;
+}
+
+// The key of an action of the character (rules/PlayStyle.h actionKeys) is down
+bool actionKeyDown(const Input& input, std::string_view key) {
+    if (key.size() == 1) return input.isKeyDown(std::toupper((unsigned char)key[0]));
+    if (key == "shift") return input.isKeyDown(VK_SHIFT);
+    if (key == "ctrl") return input.isKeyDown(VK_CONTROL);
+    if (key == "alt") return input.isKeyDown(VK_MENU);
+    if (key == "mouse-left") return input.isMouseCaptured() && input.isMouseDown();
+    if (key == "mouse-right") return input.isMouseCaptured() && input.isRightMouseDown();
+    return false;
 }
 
 Vec3 lerp(const Vec3& a, const Vec3& b, float t) { return a + (b - a) * t; }
@@ -121,7 +133,10 @@ int Player::update(const Input& input, const World& world, float frameTime) {
         }
         if (walk_ && !side) cmd.buttons = kButtonForward;
         if (flying_) cmd.buttons |= kButtonFly; // also with --walk/--bot (tests)
-        if (frozen_) cmd.buttons = 0;
+        for (size_t a = 0; actions_ && a < actions_->size() && a < 8; ++a) // the own keys of the character
+            if (actionKeyDown(input, (*actions_)[a].key)) cmd.actions |= (uint8_t)(1u << a);
+        if (testAction_ >= 0 && testAction_ < 8 && nextSequence_ % kTickRate < 3) cmd.actions |= (uint8_t)(1u << testAction_);
+        if (frozen_) cmd.buttons = cmd.actions = 0;
         previous_ = current_;
         simulatePlayer(current_, cmd, world, race_, obstacles());
         if (online_) {

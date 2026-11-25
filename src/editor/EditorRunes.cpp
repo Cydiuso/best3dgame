@@ -104,6 +104,7 @@ void Editor::newRuneEntry(bool folder, RuneKind kind) {
     const std::string base = folder                        ? tr("New folder")
                              : kind == RuneKind::Character ? tr("New character")
                              : kind == RuneKind::Camera    ? tr("New camera")
+                             : kind == RuneKind::Hud       ? tr("New HUD")
                                                            : tr("New rune");
     std::string name = base;
     for (int n = 2; project_.findRune(runePath(runeFolder_, name)) ||
@@ -223,6 +224,7 @@ void Editor::drawRuneBrowser(float x0, float y0, float w0, float y1) {
     if (button(tr("+ Rune"), true)) newRuneEntry(false);
     if (button(tr("+ Character"))) newRuneEntry(false, RuneKind::Character);
     if (button(tr("+ Camera"))) newRuneEntry(false, RuneKind::Camera);
+    if (button(tr("+ HUD"))) newRuneEntry(false, RuneKind::Hud);
     // Cards: the folders of this folder, then its runes (alphabetical)
     struct Card {
         std::string path;
@@ -340,6 +342,20 @@ void Editor::drawRuneInspector(float x, float& y, float w) {
                   th().textDim, S);
     y += 20 * S;
     const std::string path = rune->path; // (renaming changes it)
+    if (rune->kind == RuneKind::Hud) { // the HUD of the project
+        if (ui_.button(tr("Open (double click)"), x, y, w, rowH, true)) openRune(path);
+        y += rowH + gap;
+        const bool ofProject = project_.hudRune == path;
+        if (ui_.checkbox(tr("HUD of the project"), ofProject, x, y, w, rowH)) {
+            project_.hudRune = ofProject ? std::string() : path;
+            projectChanged();
+        }
+        y += rowH + gap;
+        if (ui_.button(tr("Delete"), x, y, w, rowH) && confirmed("delete-rune " + path, trf("Delete the rune {}? Click again", path)))
+            deleteRune(path);
+        y += rowH + gap;
+        return;
+    }
     if (rune->kind != RuneKind::Logic) { // character or camera: default of the project, of the scene
         overlay_.text(x, y, fitText(rune->kind == RuneKind::Character
                                         ? (rune->character.movement == Movement::Side ? tr("Jump and run") : tr("Free (3D)"))

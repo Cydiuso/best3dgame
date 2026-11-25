@@ -148,12 +148,7 @@ bool Server::nearWorkbench(const Client& client) const {
 }
 
 void Server::buildingsChanged() {
-    boxes_.clear();
-    for (const Piece& p : pieces_) {
-        BoxCollider box{};
-        if (pieceBox(p, world_.terrain(), box)) boxes_.push_back(box);
-    }
-    boxes_.insert(boxes_.end(), blockBoxes_.begin(), blockBoxes_.end()); // blocks of the map
+    mergeBoxes();
     ++buildingsRevision_;
     buildingsDirty_ = true;
     rebuildFlow();
@@ -289,7 +284,7 @@ void Server::loadDefense() {
     loadProject();
     // Blocks and pickups of the map (fixed; the clients read the same from the scene)
     blockBoxes_ = scene_ ? scene_->blocks(world_.terrain(), true) : std::vector<BoxCollider>{};
-    shapes_ = scene_ ? scene_->shapes(world_.terrain()) : std::vector<ShapeCollider>{};
+    loadObjects(); // shapes that stand and the live objects the logic moves (ServerRunes.cpp)
     if (!shapes_.empty()) serverLog("Map: {} shape parts with collision", shapes_.size());
     pickups_ = scene_ ? scene_->pickups(world_.terrain()) : std::vector<ScenePickup>{};
     pickupBackAt_.assign(pickups_.size(), 0.0);
@@ -341,9 +336,17 @@ void Server::loadDefense() {
         fireLogic(LogicEvent::MatchStart);
         runLogic(now);
     } else {
+        // (the objects of the map are not saved: they stand as built, and their runes begin anew)
+        for (size_t v = 0; v < logics_.size(); ++v)
+            if (logicScopes_[v].object >= 0) {
+                fireLogic(LogicEvent::MatchStart);
+                logicQueue_.back().only = (int)v;
+            }
         // Saved match: variables, nexus and the phase in which it continues (without "Phase beginnt")
         const std::vector<ModePhase>& phases = project_.mode.phases;
-        for (LogicVm& vm : logics_) // every rune of the match: variables by name
+        for (size_t index = 0; index < logics_.size(); ++index) { // every rune of the match: variables by name
+            LogicVm& vm = logics_[index];
+            if (logicScopes_[index].object >= 0) continue;
             for (const LogicProgram::Variable& v : vm.program().variables) {
                 const auto it = std::ranges::find_if(record.variables, [&](const auto& saved) { return saved.first == v.name; });
                 if (it != record.variables.end()) {
@@ -354,6 +357,7 @@ void Server::loadDefense() {
                     vm.setValue(v, record.rounds > 0 ? record.rounds : roundCount(world_.settings()));
                 }
             }
+        }
         defense_.nexusHealth = (uint16_t)std::clamp(record.nexusHealth, 0, kNexusHealth);
         nexusAllowed_ = record.nexusAllowed >= 0 ? record.nexusAllowed != 0 : record.phase == DefensePhase::Setup;
         defense_.nexusMovable = nexusAllowed_ && !nexusMoved_;
@@ -387,9 +391,11 @@ void Server::saveDefense() {
         .nexusZ = defense_.nexusZ,
         .nexusMoved = nexusMoved_,
     };
-    for (LogicVm& vm : logics_)
-        for (const LogicProgram::Variable& v : vm.program().variables)
-            if (v.saved) record.variables.emplace_back(v.name, vm.value(v));
+    for (size_t index = 0; index < logics_.size(); ++index) {
+        if (logicScopes_[index].object >= 0) continue; // (runes of objects begin anew with the map)
+        for (const LogicProgram::Variable& v : logics_[index].program().variables)
+            if (v.saved) record.variables.emplace_back(v.name, logics_[index].value(v));
+    }
     for (const auto& [key, bed] : beds_) record.beds.push_back({key, bed.x, bed.z, bed.yaw});
     record.guardsDefeated.assign(guardsDefeated_.begin(), guardsDefeated_.end());
     std::string error;
@@ -411,6 +417,17 @@ void Server::resetDefense(double now) {
     defense_.enemiesLeft = 0;
     timers_.clear();
     logicQueue_.clear();
+    projectiles_.clear();
+    for (size_t i = 0; i < live_.objects().size(); ++i) { // the objects of the map stand as built again
+        motions_[i] = {};
+        live_.objects()[i].velocity = {};
+        live_.set(*scene_, (int)i, {}, 0, false);
+    }
+    if (!live_.empty()) objectsChanged();
+    for (Client& c : clients_) {
+        c.values.clear();
+        c.hudDirty = true;
+    }
     for (LogicVm& vm : logics_) vm.resetVariables();
     fireLogic(LogicEvent::MatchStart);
     runLogic(now);
@@ -509,7 +526,9 @@ void Server::spawnMonsterAt(float x, float z, double now) {
     m.nexusDamage = wave_.nexusDamage;
     m.speed = wave_.speed;
     m.brain.lastFeet = m.state.feet;
+    m.thinkIn = rng_.range(0.0f, 0.5f); // not all in the same tick
     monsters_.push_back(m);
+    fireEnemyLogic(LogicEvent::EnemySpawned, m, {(double)m.id, (double)m.kind});
     (void)now;
 }
 
@@ -542,7 +561,9 @@ void Server::placeGuards() {
         m.entity = e.entity;
         m.home = m.state.feet;
         m.homeYaw = e.yaw;
+        m.thinkIn = rng_.range(0.0f, 0.5f);
         monsters_.push_back(m);
+        fireEnemyLogic(LogicEvent::EnemySpawned, m, {(double)m.id, (double)m.kind});
         ++placed;
     }
     if (!mapGuards_.empty())
@@ -691,7 +712,7 @@ void Server::updateSideGame(double now) {
                 c.state.onGround = false;
                 c.state.sideFlags = (uint8_t)((c.state.sideFlags | kSideRising) & ~kSideAirJumped);
                 serverLog("{} jumped on a {}", c.name, def.name);
-                fireLogic(LogicEvent::EnemyDefeated, {(double)m.id, (double)id, (double)m.kind});
+                fireEnemyLogic(LogicEvent::EnemyDefeated, m, {(double)m.id, (double)id, (double)m.kind});
             } else if (c.life.vulnerable(now)) {
                 const float away = feet.x >= mf.x ? 1.0f : -1.0f;
                 c.state.velForward = away * 6.0f * facing; // knockback away from the enemy (velForward counts in the view direction)
@@ -738,15 +759,9 @@ void Server::handleHitMonster(Client& client, int id, double now) {
     client.swingCredit -= 1.0f;
     ++client.chops; // animation for the others
     const int damage = damageAfterArmor(attackDamage(client.inventory.equipment()), 0);
-    m.life.health = std::max(0, m.life.health - damage);
-    m.life.lastAttacker = (uint8_t)(&client - clients_.data());
-    m.life.lastHurtAt = now; // guards notice and keep chasing their attacker afterwards (rules/Defense.h)
     m.knock = knockbackFrom(client.state.feet, m.state.feet);
-    if (m.life.alive()) return;
-    defeatMonster(m, now);
-    serverLog("{} defeated a {}", client.name, defOf(m).name);
-    // Reward and everything else is handled by the graph (event "Gegner wurde besiegt")
-    fireLogic(LogicEvent::EnemyDefeated, {(double)m.id, (double)(&client - clients_.data()), (double)m.kind});
+    // Reward and everything else is handled by the graph (events "Enemy is hit", "Enemy was defeated")
+    if (damageMonster(m, damage, (int)(&client - clients_.data()), now)) serverLog("{} defeated a {}", client.name, defOf(m).name);
     runLogic(now);
 }
 
@@ -807,20 +822,47 @@ void Server::updateMonsters(double now) {
             continue;
         }
         const MonsterDef& def = defOf(m);
+        // An order of the logic (ServerRunes.cpp) replaces the usual behavior; a guard with an order is no guard
+        const Monster::Order order = m.order;
+        const bool guard = m.guard && order == Monster::Order::None;
+        const bool placeOrder = order == Monster::Order::GoTo || order == Monster::Order::Hold || order == Monster::Order::Flee;
         // Targets: players nearby (a threat), otherwise the nexus. Guards: only whoever stays within the radius of
         // their spot; whoever just hit them is noticed and chased twice as far
-        const float keen = m.guard && now - m.life.lastHurtAt < 5.0 ? 2.0f : 1.0f;
+        const float keen = guard && now - m.life.lastHurtAt < 5.0 ? 2.0f : 1.0f;
         std::vector<NpcTarget> enemies;
         for (size_t i = 0; i < clients_.size(); ++i) {
             const Client& c = clients_[i];
             if (!c.active || c.npc || !c.life.vulnerable(now)) continue;
             if (length(Vec3{c.state.feet.x - m.state.feet.x, 0, c.state.feet.z - m.state.feet.z}) >= def.aggroRange * keen)
                 continue;
-            if (m.guard && std::hypot(c.state.feet.x - m.home.x, c.state.feet.z - m.home.z) > kGuardLeash * keen) continue;
+            if (guard && std::hypot(c.state.feet.x - m.home.x, c.state.feet.z - m.home.z) > kGuardLeash * keen) continue;
             enemies.push_back({(uint8_t)i, c.state.feet});
         }
-        const float toHome = m.guard ? std::hypot(m.home.x - m.state.feet.x, m.home.z - m.state.feet.z) : 0.0f;
-        if (m.guard && enemies.empty() && m.strikeIn < 0 && toHome < 0.6f && length(m.knock) < 0.1f) {
+        // What the behavior of the project hears: who it notices, and a regular moment to decide
+        if (const bool sees = !enemies.empty(); sees != m.sees) {
+            m.sees = sees;
+            if (sees) fireEnemyLogic(LogicEvent::EnemySeesPlayer, m, {(double)m.id, (double)enemies.front().id, (double)m.kind});
+            else fireEnemyLogic(LogicEvent::EnemyLosesPlayer, m, {(double)m.id, (double)m.kind});
+        }
+        if (wantsThink_ && (m.thinkIn -= kTickDt) <= 0) {
+            m.thinkIn = 0.5f;
+            fireEnemyLogic(LogicEvent::EnemyThinks, m, {(double)m.id, (double)m.kind});
+        }
+        // The order decides whom it fights: its prey however far away; on the way to a place only who is within reach
+        if (order == Monster::Order::Pursue) {
+            const Client* prey = m.orderPlayer >= 0 && (size_t)m.orderPlayer < clients_.size() ? &clients_[(size_t)m.orderPlayer] : nullptr;
+            enemies.clear();
+            if (!prey || !prey->active || !prey->life.alive()) m.order = Monster::Order::None; // gone: as usual again
+            else if (prey->life.vulnerable(now)) enemies.push_back({(uint8_t)m.orderPlayer, prey->state.feet});
+        } else if (order == Monster::Order::Flee) {
+            enemies.clear();
+        } else if (placeOrder) {
+            std::erase_if(enemies, [&](const NpcTarget& e) {
+                return std::hypot(e.feet.x - m.state.feet.x, e.feet.z - m.state.feet.z) > def.reach + 1.0f;
+            });
+        }
+        const float toHome = guard ? std::hypot(m.home.x - m.state.feet.x, m.home.z - m.state.feet.z) : 0.0f;
+        if (guard && enemies.empty() && m.strikeIn < 0 && toHome < 0.6f && length(m.knock) < 0.1f) {
             restGuard(m);
             continue;
         }
@@ -830,11 +872,37 @@ void Server::updateMonsters(double now) {
         NpcAction action;
         uint16_t pieceTarget = 0;
         const float toNexus = length(Vec3{nexus.x - m.state.feet.x, 0, nexus.z - m.state.feet.z});
-        const bool atNexus = !m.guard && toNexus <= kNexusRadius + def.reach + 0.9f;
+        const bool atNexus = !guard && !placeOrder && order != Monster::Order::Pursue &&
+                             toNexus <= kNexusRadius + def.reach + 0.9f;
         uint16_t blocker = 0;
-        if (!enemies.empty() || atNexus) {
+        if (placeOrder && enemies.empty()) {
+            // To the place of the order (fleeing: away from it), then stay there
+            Vec3 target = m.orderPlace;
+            bool there = false;
+            if (order == Monster::Order::Flee) {
+                Vec3 away{m.state.feet.x - m.orderPlace.x, 0, m.state.feet.z - m.orderPlace.z};
+                const float distance = length(away);
+                there = distance >= m.orderDistance;
+                if (distance < 0.01f) away = {1, 0, 0};
+                target = m.state.feet + away * (8.0f / std::max(distance, 0.01f));
+            } else {
+                there = std::hypot(target.x - m.state.feet.x, target.z - m.state.feet.z) < 0.7f;
+            }
+            if (there) {
+                action = thinkNpc(m.brain, m.state, m.state.feet, {}, def.swingSeconds, false); // stands
+                if (!m.orderDone && order != Monster::Order::Hold) {
+                    m.orderDone = true;
+                    fireEnemyLogic(LogicEvent::EnemyArrived, m, {(double)m.id, (double)m.kind});
+                }
+            } else {
+                float unused = 0;
+                action = steerNpc(m.brain, m.state, target, unused);
+            }
+            m.stuckFor = 0; // (an order to a place does not tear down buildings in the way)
+            m.progressRef = 1e9f;
+        } else if (!enemies.empty() || atNexus) {
             action = thinkNpc(m.brain, m.state, nexus, enemies, def.swingSeconds, false);
-        } else if (m.guard) { // nobody left: straight back to their spot (the flow field leads to the nexus)
+        } else if (guard) { // nobody left: straight back to their spot (the flow field leads to the nexus)
             float unused = 0;
             action = steerNpc(m.brain, m.state, m.home, unused);
         } else {
@@ -878,20 +946,23 @@ void Server::updateMonsters(double now) {
         const Vec3 before = m.state.feet;
         simulatePlayer(m.state, action.command, world_, Race::Human,
                        {.players = others, .crowd = crowd, .crowdDistance = 2.0f * def.radius + kMonsterGap,
-                        .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(), .throughDoors = false, .roamFree = true, .speedFactor = m.speed});
+                        .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(), .throughDoors = false, .roamFree = true,
+                        .speedFactor = m.speed * m.speedFactor});
         const float moved = length(Vec3{m.state.feet.x - before.x, 0, m.state.feet.z - before.z});
         m.moving = moved > 0.3f * kTickDt;
         // Progress towards the target: for a player the distance, otherwise the path cost in the flow field (detours
         // around buildings count as progress). If that does not drop by at least 0.5 for 4 s, it is stuck (sliding
         // along a wall thus does not count) – then it attacks the next building piece above
-        float progress = m.guard ? 1e9f : flow_.cost(m.state.feet);
+        float progress = guard ? 1e9f : flow_.cost(m.state.feet);
         if (!enemies.empty() || progress >= 1e8f) {
             progress = 1e9f;
             for (const NpcTarget& e : enemies)
                 progress = std::min(progress, length(Vec3{e.feet.x - m.state.feet.x, 0, e.feet.z - m.state.feet.z}));
-            if (enemies.empty()) progress = m.guard ? toHome : toNexus;
+            if (enemies.empty()) progress = guard ? toHome : toNexus;
         }
-        if (atNexus || progress < m.progressRef - 0.5f) {
+        if (placeOrder) {
+            m.stuckFor = 0;
+        } else if (atNexus || progress < m.progressRef - 0.5f) {
             m.progressRef = progress;
             if (pieceTarget == 0) m.stuckFor = 0;
         } else {
@@ -983,7 +1054,13 @@ void Server::updateDefense(double now) {
         fireLogic(LogicEvent::PhaseTimeUp, {(double)phaseIndex_});
     }
     if (!timers_.empty()) updateLogicTimers(now);
+    if (const bool night = clock_.isNight(); night != wasNight_) {
+        wasNight_ = night;
+        fireLogic(night ? LogicEvent::NightBegins : LogicEvent::DayBegins);
+    }
     runLogic(now);
+    updateObjects(now); // what the logic moves: before the players walk in this tick
+    if (!projectiles_.empty()) updateProjectiles(now);
     // Enemies of a wave and ones summoned by the AI (chat "/ki") run in every phase
     if (!monsters_.empty() || monstersToSpawn_ > 0) updateMonsters(now);
     if (defenseMode() && styles_.anySide()) updateSideGame(now);
@@ -997,6 +1074,11 @@ void Server::updateDefense(double now) {
     if (resourcesDirty_ || tick_ % kTickRate == kTickRate / 3) sendResources(now);
     if (buildingsDirty_ || tick_ % (2 * kTickRate) == kTickRate / 2) sendBuildings();
     if (defenseDirty_ || tick_ % kDefenseInterval == 0) sendDefense();
+    // Live objects: 20/s while one moves, at once after a change that is none (hidden), otherwise every second
+    if (!live_.empty() && ((objectsDirty_ && (!objectsMoving_ || tick_ % 3 == 0)) || tick_ % kTickRate == 11)) sendObjects();
+    if (tick_ % kSnapshotInterval == 0 && (!projectiles_.empty() || projectilesShown_)) sendProjectiles();
+    for (Client& c : clients_) // values for the HUD rune: after a change (at most 10/s) and every 2 s
+        if (c.active && !c.npc && ((c.hudDirty && now - c.hudSentAt >= 0.1) || now - c.hudSentAt >= 2.0)) sendHud(c, now);
     // Enemies 20 times per s; if only resting guards stand around, twice per s (30 guards would otherwise be ~8 KB/s
     // per player)
     const int monsterInterval = monstersQuiet_ && !monsters_.empty() ? kTickRate / 2 : kMonsterInterval;

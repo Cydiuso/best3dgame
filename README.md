@@ -281,8 +281,17 @@ high it jumps; a **camera** (*Kamera*) shows the game in first person, from behi
 and beyond that it is free: a camera rune has its own graph that runs before every picture ("Jedes Bild") and sets
 position, angles (also roll) and view angle with "Kamera setzen", from the figure, the time, its own variables and
 signals of the rules ("Signal an die Kamera"). That is how a project builds its own camera shake, a zoom, a view from
-above or a camera on rails; the example *Verteidigung* shakes when the nexus is hit (rune *ShakeCamera*). The
-project names the default ones (page *Projekt*), a scene can bring its own, and the logic switches them per player
+above or a camera on rails; the example *Verteidigung* shakes when the nexus is hit (rune *ShakeCamera*).
+More kinds of runes make a game of your own without C++: a **character** has its own keys
+("Aktionen") and a graph that runs in every step ("Jeder Schritt": a dash, a second jump in the air, gliding); a
+**HUD** rune draws texts, bars and boxes for every picture ("HUD zeichnen") from the own figure and from values of the
+rules; an object of a scene can be **live** (inspector: "Bewegliches Objekt") – the logic moves, turns and hides it
+("Objekt bewegen": doors, lifts, platforms that carry the players), and with a rune of its own it does so by itself;
+a template names a rune as the **behavior** of its enemies ("Gegner überlegt" and orders: go to a place, pursue, flee,
+stay, shoot); and the rules have nodes for abilities ("Spieler löst eine Aktion aus", projectiles, values per player),
+for sounds and for the time of day and the weather. The third built-in example *Runen* shows all of it on a small
+map: a door and a sundial to use with E, a lift, a trap, an archer that keeps its distance, Q/F/R as dash, fireball
+and heal. The project names the default ones (page *Projekt*), a scene can bring its own, and the logic switches them per player
 during the match ("Charakter setzen", "Kamera setzen") – e.g. first person in the valley, and in a section of the map
 (event "Spieler betritt ein Volumen") jump and run from the side.
 

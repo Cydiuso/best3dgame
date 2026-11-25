@@ -1,0 +1,31 @@
+# best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
+# A trap: who steps on the plate gets hurt and thrown up, the plate is gone for 3 s
+rune 1
+node 1 event.object_touched 40 40
+node 2 player.hurt 300 40
+value 2 "damage" 15
+node 3 player.push 560 40
+value 3 "forward" -4
+value 3 "right" 0
+value 3 "up" 7
+node 4 sound.play 820 40
+value 4 "sound" "hit"
+value 4 "loudness" 1
+node 5 object.show 1080 40
+value 5 "visible" 0
+node 6 flow.start_timer 1340 40
+value 6 "name" "back"
+value 6 "seconds" 3
+node 7 event.timer 40 200
+value 7 "name" "back"
+node 8 object.show 300 200
+value 8 "visible" 1
+data 1 "player" 2 "player"
+data 1 "player" 3 "player"
+data 1 "player" 4 "player"
+flow 1 "out" 2
+flow 2 "out" 3
+flow 3 "out" 4
+flow 4 "out" 5
+flow 5 "out" 6
+flow 7 "out" 8

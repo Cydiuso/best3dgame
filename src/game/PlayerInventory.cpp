@@ -71,6 +71,12 @@ bool PlayerInventory::lieDown() {
     return true;
 }
 
+bool PlayerInventory::useObject(uint16_t object) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::UseObject, .tree = object});
+    return true;
+}
+
 bool PlayerInventory::chooseFigure(uint8_t figure) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
     pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::ChooseFigure, .to = figure});

@@ -34,7 +34,9 @@ struct LogicLink {
 
 // Variable of the game mode (visible to all rules)
 struct LogicVariable {
-    enum class Show : uint8_t { None, Round, Rounds }; // display in the HUD: current round or rounds of the match
+    // Display in the HUD: current round or rounds of the match (built-in HUD); Hud = the value goes to the clients,
+    // where the graph of a HUD rune reads it by its name (node "Value of the match")
+    enum class Show : uint8_t { None, Round, Rounds, Hud };
     std::string name;
     PinType     type = PinType::Number; // number or truth
     double      value = 0;              // start value

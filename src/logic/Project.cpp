@@ -44,7 +44,41 @@ const unsigned char kSideCharacter[] = { // runes/Character.rune: jump and run, 
 const unsigned char kSideCamera[] = { // runes/SideCamera.rune: from the side
 #include "sprunglauf-sidecamera.rune.inc"
 };
-constexpr std::string_view kExampleRune = "GameMode"; // path of the rune of both examples
+// Third example (assets/projects/runen): objects with runes, behavior, a character with a graph, a HUD
+const unsigned char kRunesProject_[] = {
+#include "runen-project.txt.inc"
+};
+const unsigned char kRunesTemplates[] = {
+#include "runen-templates.txt.inc"
+};
+const unsigned char kRunesGameMode[] = {
+#include "runen-gamemode.rune.inc"
+};
+const unsigned char kRunesHero[] = {
+#include "runen-hero.rune.inc"
+};
+const unsigned char kRunesChaseCamera[] = {
+#include "runen-chasecamera.rune.inc"
+};
+const unsigned char kRunesHud[] = {
+#include "runen-hud.rune.inc"
+};
+const unsigned char kRunesArcher[] = {
+#include "runen-archer.rune.inc"
+};
+const unsigned char kRunesDoor[] = {
+#include "runen-door.rune.inc"
+};
+const unsigned char kRunesLift[] = {
+#include "runen-lift.rune.inc"
+};
+const unsigned char kRunesTrap[] = {
+#include "runen-trap.rune.inc"
+};
+const unsigned char kRunesSundial[] = {
+#include "runen-sundial.rune.inc"
+};
+constexpr std::string_view kExampleRune = "GameMode"; // path of the rules rune of the examples
 
 fs::path    pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
 std::string utf8Of(const fs::path& p) {
@@ -90,7 +124,7 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
                 // Properties with text (model): the base type says which they are
                 const BaseTypeDef* type = findBaseType(templates.back().base);
                 for (const PropertyDef& def : type->properties)
-                    if (def.kind == PropertyKind::Model && w[1] == def.key) {
+                    if (propertyHasText(def.kind) && w[1] == def.key) {
                         templates.back().setText(w[1], w[2]);
                         return true;
                     }
@@ -122,15 +156,21 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
         if (w[0] == "rune") { // "rune 1 KIND": version and kind (without: logic)
             rune.kind = w.size() > 2 && w[2] == "character" ? RuneKind::Character
                         : w.size() > 2 && w[2] == "camera"  ? RuneKind::Camera
+                        : w.size() > 2 && w[2] == "hud"     ? RuneKind::Hud
                                                             : RuneKind::Logic;
             if (rune.kind == RuneKind::Camera) rune.camera.resetFor(CameraView::FirstPerson);
             return true;
         }
-        if (rune.kind == RuneKind::Character) return parseCharacterLine(w, rune.character) || true; // newer: skip
-        if (rune.kind == RuneKind::Camera) { // the values of the view, otherwise a line of its graph
+        // The values of the kind, otherwise a line of the rune's graph
+        if (rune.kind == RuneKind::Character) {
+            for (const char* key : {"movement", "figure", "rule", "action", "speed", "jump"})
+                if (w[0] == key) return parseCharacterLine(w, rune.character) || true;
+        }
+        if (rune.kind == RuneKind::Camera) {
             for (const char* key : {"view", "distance", "height", "lead", "fov"})
                 if (w[0] == key) return parseCameraLine(w, rune.camera) || true;
         }
+        if (rune.kind == RuneKind::Hud && w[0] == "builtin") return parseHudLine(w, rune.hud) || true;
         return rune.graph.parseLine(w, problem);
     });
 }
@@ -147,6 +187,7 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             else if (w[0] == "rune" && w.size() > 1) p.projectRunes.push_back(w[1]);
             else if (w[0] == "character" && w.size() > 1) p.characterRune = w[1];
             else if (w[0] == "camera" && w.size() > 1) p.cameraRune = w[1];
+            else if (w[0] == "hud" && w.size() > 1) p.hudRune = w[1];
             else parsePlayRulesLine(w, legacyPlay);
             return true; // skip unknown things (newer version)
         }))
@@ -243,6 +284,10 @@ std::span<const BaseTypeDef> baseTypes() {
              {"attention", trKey("Attention"), 9.0, 0, 200, "m", trKey("Players this close distract it from the nexus")},
              {"body_radius", trKey("Body radius"), 0.45, 0.2, 3, "m", trKey("Collision and hits")},
              {"height", trKey("Height"), 2.1, 0.5, 10, "m", trKey("for the health bar and name tag")},
+             {"behavior", trKey("Behavior"), 0, 0, 0, "",
+              trKey("a rune with the rules of these enemies (events \"Enemy thinks\", \"Enemy notices a player\" and orders); "
+                    "it only hears of the enemies of templates that name it. Empty = as usual: to the nexus, or guard the spot"),
+              PropertyKind::Rune},
              // Look (models/MonsterModel, MonsterStyle): visual only except for the size
              {"size", trKey("Size"), 1.0, 0.4, 3.0, "", trKey("Factor on the model, also on body radius and height"), PropertyKind::Number, true},
              {"width", trKey("Width"), 1.0, 0.6, 1.8, "", trKey("below 1 slim and wiry, above it bulky"), PropertyKind::Number, true},
@@ -364,6 +409,23 @@ Project Project::builtinSideScroller() {
                         kSideProject);
 }
 
+Project Project::builtinRunes() {
+    auto text = [](const unsigned char* data, size_t size) { return embedded(data, size); };
+    Project p = parseExample(text(kRunesProject_, sizeof(kRunesProject_)), text(kRunesTemplates, sizeof(kRunesTemplates)),
+                             {{kExampleRune, text(kRunesGameMode, sizeof(kRunesGameMode))},
+                              {"Hero", text(kRunesHero, sizeof(kRunesHero))},
+                              {"ChaseCamera", text(kRunesChaseCamera, sizeof(kRunesChaseCamera))},
+                              {"Hud", text(kRunesHud, sizeof(kRunesHud))},
+                              {"Archer", text(kRunesArcher, sizeof(kRunesArcher))},
+                              {"Objects/Door", text(kRunesDoor, sizeof(kRunesDoor))},
+                              {"Objects/Lift", text(kRunesLift, sizeof(kRunesLift))},
+                              {"Objects/Trap", text(kRunesTrap, sizeof(kRunesTrap))},
+                              {"Objects/Sundial", text(kRunesSundial, sizeof(kRunesSundial))}},
+                             kRunesProject);
+    p.runeFolders = {"Objects"};
+    return p;
+}
+
 Project Project::forName(std::string_view name, std::string& note) {
     const fs::path dir = projectDirFor(name);
     std::error_code ec;
@@ -377,6 +439,9 @@ Project Project::forName(std::string_view name, std::string& note) {
     } else if (name == kSideProject) {
         note = "Project \"Sprunglauf\" (built-in)";
         return builtinSideScroller();
+    } else if (name == kRunesProject) {
+        note = "Project \"Runen\" (built-in)";
+        return builtinRunes();
     } else {
         note = name == kDefaultProject ? std::string("Project \"Verteidigung\" (built-in)")
                                        : std::format("Project \"{}\" is missing - the built-in example applies", name);
@@ -430,6 +495,7 @@ std::string_view runeKindKey(RuneKind kind) {
     switch (kind) {
     case RuneKind::Character: return "character";
     case RuneKind::Camera: return "camera";
+    case RuneKind::Hud: return "hud";
     case RuneKind::Logic: break;
     }
     return "logic";
@@ -439,6 +505,7 @@ const char* runeKindName(RuneKind kind) {
     switch (kind) {
     case RuneKind::Character: return trKey("Character");
     case RuneKind::Camera: return trKey("Camera");
+    case RuneKind::Hud: return trKey("HUD");
     case RuneKind::Logic: break;
     }
     return trKey("Logic");
@@ -464,6 +531,7 @@ PlayStyles Project::playStyles(std::string_view mapCharacter, std::string_view m
     if (!character) character = rune(characterRune, RuneKind::Character);
     styles.characters.push_back(character ? character->character : CharacterStyle{});
     styles.characters.back().name = character ? character->path : std::string();
+    if (character) styles.characters.back().graph = character->graph;
     const Rune* camera = rune(mapCamera, RuneKind::Camera);
     if (!camera) camera = rune(cameraRune, RuneKind::Camera);
     styles.cameras.push_back(camera ? camera->camera : CameraStyle{});
@@ -473,6 +541,7 @@ PlayStyles Project::playStyles(std::string_view mapCharacter, std::string_view m
         if (r.kind == RuneKind::Character && styles.characters.size() < 250) {
             styles.characters.push_back(r.character);
             styles.characters.back().name = r.path;
+            styles.characters.back().graph = r.graph; // what it does per step goes to the clients with it
         } else if (r.kind == RuneKind::Camera && styles.cameras.size() < 250) {
             styles.cameras.push_back(r.camera);
             styles.cameras.back().name = r.path;
@@ -480,6 +549,11 @@ PlayStyles Project::playStyles(std::string_view mapCharacter, std::string_view m
         }
     }
     if (camera) styles.cameras.front().graph = camera->graph;
+    if (const Rune* hud = rune(hudRune, RuneKind::Hud)) {
+        styles.hud = hud->hud;
+        styles.hud.name = hud->path;
+        styles.hud.graph = hud->graph;
+    }
     return styles;
 }
 
@@ -552,7 +626,7 @@ std::string Project::templatesText() const {
             if (type)
                 for (const PropertyDef& def : type->properties)
                     if (p.name == def.key) kind = def.kind;
-            if (kind == PropertyKind::Model) {
+            if (propertyHasText(kind)) {
                 if (!p.text.empty()) text += std::format("property {} {}\n", quoteText(p.name), quoteText(p.text));
                 continue;
             }
@@ -576,6 +650,7 @@ bool Project::save(const fs::path& dir, std::string& error) const {
         projectText += std::format("map {}\n", quoteText(map));
     if (!characterRune.empty()) projectText += std::format("character {}\n", quoteText(characterRune));
     if (!cameraRune.empty()) projectText += std::format("camera {}\n", quoteText(cameraRune));
+    if (!hudRune.empty()) projectText += std::format("hud {}\n", quoteText(hudRune));
     projectText += "# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs\n";
     projectText += std::format("mode {}\n", quoteText(mode.name));
     for (const ModePhase& phase : mode.phases) projectText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
@@ -591,8 +666,9 @@ bool Project::save(const fs::path& dir, std::string& error) const {
         std::string text = std::format("# best3dgame rune ({}; edit it in the editor: asset browser, tab Runes)\nrune 1 {}\n",
                                        runeKindKey(rune.kind), runeKindKey(rune.kind));
         if (rune.kind == RuneKind::Character) appendCharacterText(rune.character, text);
-        else if (rune.kind == RuneKind::Camera) appendCameraText(rune.camera, text); // (its graph follows below)
-        if (rune.kind != RuneKind::Character) rune.graph.appendText(text);
+        else if (rune.kind == RuneKind::Camera) appendCameraText(rune.camera, text);
+        else if (rune.kind == RuneKind::Hud) appendHudText(rune.hud, text);
+        rune.graph.appendText(text); // (the graphs inside the styles are empty in a rune: this is it)
         const fs::path file = runesDir / pathOf(rune.path + ".rune");
         fs::create_directories(file.parent_path(), ec);
         if (!writeAtomic(file, text, error)) return false;
@@ -612,13 +688,28 @@ bool Project::save(const fs::path& dir, std::string& error) const {
     return true;
 }
 
+std::vector<std::pair<std::string, int>> Project::itemNames() {
+    std::vector<std::pair<std::string, int>> items;
+    for (int id = 1; id < 256; ++id)
+        if (const ItemDef* item = findItem((ItemId)id)) items.emplace_back(std::string(item->name), id);
+    return items;
+}
+
 LogicContext Project::context() const {
     LogicContext c;
     for (const ModePhase& phase : mode.phases) c.phases.push_back(phase.name);
     for (const AssetTemplate& t : templates) c.templates.push_back(t.name);
-    for (int id = 1; id < 256; ++id)
-        if (const ItemDef* item = findItem((ItemId)id)) c.items.emplace_back(std::string(item->name), id);
+    c.items = itemNames();
     return c;
+}
+
+std::vector<std::string> Project::behaviorRunes() const {
+    std::vector<std::string> paths;
+    for (const AssetTemplate& t : templates) {
+        const std::string path = t.text("behavior");
+        if (!path.empty() && std::find(paths.begin(), paths.end(), path) == paths.end()) paths.push_back(path);
+    }
+    return paths;
 }
 
 std::vector<MonsterDef> Project::monsterDefsOf(std::span<const AssetTemplate> templates) {

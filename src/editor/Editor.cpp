@@ -934,7 +934,7 @@ void Editor::runScript(int frame) {
             openProject(name);
         } else {
             newProjectName_ = name;
-            newProjectBase_ = base == "side" ? 1 : 0;
+            newProjectBase_ = base == "side" ? 1 : base == "runes" ? 2 : 0;
             refreshProjects();
             createProject();
         }
@@ -1004,6 +1004,25 @@ void Editor::runScript(int frame) {
         in >> id >> size.x >> size.y >> size.z;
         if (SceneEntity* e = scene_->find(id); e && !in.fail()) {
             e->size = {std::max(size.x, 0.1f), std::max(size.y, 0.1f), std::max(size.z, 0.1f)};
+            markChanged(false);
+        }
+    } else if (cmd == "live" || cmd == "usable") { // live ID 0|1, usable ID 0|1 (live object of the logic)
+        uint32_t id = 0;
+        int on = 1;
+        in >> id >> on;
+        if (SceneEntity* e = scene_->find(id); e && !in.fail()) {
+            if (cmd == "live") e->live = on != 0;
+            else e->usable = on != 0, e->live |= on != 0;
+            markChanged(false);
+        }
+    } else if (cmd == "object-rune") { // object-rune ID PATH|- (its own rune; makes it live)
+        uint32_t id = 0;
+        std::string path;
+        in >> id;
+        std::getline(in >> std::ws, path);
+        if (SceneEntity* e = scene_->find(id); e && !path.empty()) {
+            e->rune = path == "-" ? std::string() : path;
+            e->live |= !e->rune.empty();
             markChanged(false);
         }
     } else if (cmd == "solid" || cmd == "look" || cmd == "steps" || cmd == "corners") {

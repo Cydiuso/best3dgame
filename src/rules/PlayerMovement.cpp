@@ -234,6 +234,40 @@ float groundHeight(const World& world, const Vec3& feet, const MoveObstacles& ob
     return ground;
 }
 
+// Standing on something the logic moves (a lift, a platform): it carries the figure along – before the step, so the
+// usual collision then finds the feet on it again. Free movement stands on shapes, the side view on boxes
+void rideAlong(PlayerState& s, const MoveObstacles& obstacles, float dt) {
+    if (!s.onGround) return;
+    constexpr float kOnTop = 0.25f; // m between the feet and the top face that still counts as standing on it
+    if (obstacles.side) {
+        for (const BoxCollider& box : obstacles.boxes) {
+            if (box.velocity.x == 0 && box.velocity.y == 0) continue;
+            if (s.feet.x + kRadius <= box.minX || s.feet.x - kRadius >= box.maxX || std::abs(s.feet.y - box.top) > kOnTop) continue;
+            if (obstacles.side->laneZ < box.minZ || obstacles.side->laneZ > box.maxZ) continue;
+            s.feet.x += box.velocity.x * dt;
+            s.feet.y += box.velocity.y * dt;
+            return;
+        }
+        return;
+    }
+    for (const ShapeCollider& shape : obstacles.shapes) {
+        if (shape.velocity.x == 0 && shape.velocity.y == 0 && shape.velocity.z == 0) continue;
+        if (!nearShape(shape, s.feet)) continue;
+        float top = -1e9f;
+        if (shape.radius > 0) {
+            const float dist = std::hypot(s.feet.x - shape.x, s.feet.z - shape.z);
+            if (dist < shape.radius) top = sphereTop(shape, dist);
+        } else {
+            float lx, lz;
+            toShape(shape, s.feet.x, s.feet.z, lx, lz);
+            if (std::abs(lx) <= shape.halfWidth && std::abs(lz) <= shape.halfLength) top = shapeTopAt(shape, lx, lz);
+        }
+        if (std::abs(s.feet.y - top) > kOnTop) continue;
+        s.feet = s.feet + shape.velocity * dt;
+        return;
+    }
+}
+
 float axis(uint8_t buttons, uint8_t positive, uint8_t negative) {
     return ((buttons & positive) ? 1.0f : 0.0f) - ((buttons & negative) ? 1.0f : 0.0f);
 }
@@ -327,7 +361,7 @@ static void flyStep(PlayerState& s, const PlayerCommand& cmd, Race race, float d
 // the terrain. First move horizontally and push out, then vertically – so you do not get stuck at any seam between two
 // blocks. View direction (yaw) is +x or -x, velForward the speed in the view direction
 static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race,
-                     const MoveObstacles& obstacles, float dt) {
+                     const MoveObstacles& obstacles, const StepTuning& tune, float dt) {
     constexpr float kSkin = 0.01f;        // m of slack, so "exactly on top" does not count as "inside"
     constexpr float kLedgeLift = 0.35f;   // m: this little below an edge you are lifted up
     constexpr float kCornerNudge = 0.3f;  // m: this little overlap at the head is corrected sideways
@@ -346,7 +380,7 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     float facing = s.yaw >= 0 ? 1.0f : -1.0f;
     float velX = facing * s.velForward;
     if (dir != 0) facing = dir;
-    const float target = dir * r.runSpeed * who.speed * obstacles.speedFactor;
+    const float target = dir * r.runSpeed * who.speed * obstacles.speedFactor * tune.speed;
     float rate = (dir == 0 || velX * dir < 0 ? r.groundBrake : r.groundAccel) * (s.onGround ? 1.0f : r.airControl) * who.control;
     velX += std::clamp(target - velX, -rate * dt, rate * dt);
     const float beforeX = s.feet.x;
@@ -391,8 +425,14 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     const int coyote = (int)std::lround(r.coyoteSeconds * (float)kTickRate);
     const int buffer = (int)std::lround(r.bufferSeconds * (float)kTickRate);
     // height times who.height at the same gravity: take-off faster by its square root
-    const float jumpSpeed = r.jumpSpeed() * std::sqrt(who.height);
-    if (s.jumpBuffer <= buffer && s.airTicks <= coyote) {
+    const float jumpSpeed = r.jumpSpeed() * std::sqrt(who.height * std::max(tune.jump, 0.0f));
+    if (tune.jumpNow > 0) { // the graph of the character: take off now, also in the air
+        s.velY = r.jumpSpeed() * std::sqrt(who.height * tune.jumpNow);
+        s.onGround = false;
+        s.sideFlags |= kSideRising;
+        s.jumpBuffer = 255;
+        s.airTicks = (uint8_t)std::min(255, coyote + 1);
+    } else if (s.jumpBuffer <= buffer && s.airTicks <= coyote) {
         s.velY = jumpSpeed;
         s.onGround = false;
         s.sideFlags |= kSideRising;
@@ -410,7 +450,7 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     }
     if (s.velY <= 0) s.sideFlags &= (uint8_t)~kSideRising;
     // Gravity: half at the apex (key held), stronger when falling; fall limit
-    float gravity = r.gravity();
+    float gravity = r.gravity() * std::max(tune.gravity, 0.0f);
     if (held && !s.onGround && std::abs(s.velY) < kApexSpeed) gravity *= 0.5f;
     else if (s.velY < 0) gravity *= std::max(1.0f, r.fallGravity * who.fall);
     s.velY = std::max(s.velY - gravity * dt, -r.maxFall);
@@ -450,8 +490,14 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
 
 void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race,
                     const MoveObstacles& obstacles, float dt) {
+    // The graph of the character first: it may push, jump and tune this step. Its "pressed" compares with the actions
+    // held in the step before, so those are part of the state
+    StepTuning tune;
+    if (!s.lying && !(cmd.buttons & kButtonFly)) rideAlong(s, obstacles, dt);
+    if (obstacles.script && !s.lying && !(cmd.buttons & kButtonFly)) obstacles.script->step(s, cmd, tune, dt);
+    s.actionsHeld = cmd.actions;
     if (obstacles.side && !s.lying && !(cmd.buttons & kButtonFly)) {
-        sideStep(s, cmd, world, race, obstacles, dt);
+        sideStep(s, cmd, world, race, obstacles, tune, dt);
         return;
     }
     const Terrain& terrain = world.terrain();
@@ -490,14 +536,15 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     const bool moving = fwd != 0 || right != 0;
     // Swimming: no stamina comes back while moving, fast swimming (Shift) uses it like sprinting
     const bool wantsSprint = (cmd.buttons & kButtonSprint) && moving;
-    const float normalSpeed = (swimming ? kSwimSpeed : kWalkSpeed) * traits.moveSpeed * obstacles.speedFactor;
+    const float speedFactor = obstacles.speedFactor * std::clamp(tune.speed, 0.0f, 10.0f);
+    const float normalSpeed = (swimming ? kSwimSpeed : kWalkSpeed) * traits.moveSpeed * speedFactor;
     const bool alreadyFast = s.horizontalSpeed() > normalSpeed * 1.05f;
     const bool sprinting = wantsSprint && s.stamina > 0 && (alreadyFast || s.stamina >= kSprintStartStamina);
     if (sprinting) s.stamina = (uint16_t)std::max(0, (int)s.stamina - kSprintStaminaPerTick);
     else if (!(swimming && moving)) s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + traits.staminaRegen);
 
-    float speed = (sprinting ? kSprintSpeed : kWalkSpeed) * traits.moveSpeed * obstacles.speedFactor;
-    if (swimming) speed = (sprinting ? kSwimFastSpeed : kSwimSpeed) * traits.moveSpeed * obstacles.speedFactor;
+    float speed = (sprinting ? kSprintSpeed : kWalkSpeed) * traits.moveSpeed * speedFactor;
+    if (swimming) speed = (sprinting ? kSwimFastSpeed : kSwimSpeed) * traits.moveSpeed * speedFactor;
     else if (s.onGround && terrain.isUnderWater(s.feet.x, s.feet.z)) speed *= kWaterSlow;
     float len = std::sqrt(fwd * fwd + right * right);
     if (len > 0) {
@@ -531,17 +578,22 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
         if (floatAt != WaterSystem::kNoWater) s.feet.y += (floatAt - s.feet.y) * (1.0f - std::exp(-kFloatRate * dt));
         s.velY = 0;
         s.onGround = true;
+        s.airTicks = 0;
         s.feet.y = std::max(s.feet.y, groundHeight(world, s.feet, obstacles));
         return;
     }
 
     // Jumping and gravity
-    if (s.onGround && (cmd.buttons & kButtonJump) && s.stamina >= kJumpStamina) {
-        s.velY = kJumpSpeed * traits.jumpSpeed * std::sqrt(std::max(obstacles.jumpFactor, 0.0f)); // height ~ v²
+    const float jumpFactor = std::max(obstacles.jumpFactor, 0.0f);
+    if (tune.jumpNow > 0) { // the graph of the character: take off now, also in the air (it pays for it itself)
+        s.velY = kJumpSpeed * traits.jumpSpeed * std::sqrt(jumpFactor * tune.jumpNow);
+        s.onGround = false;
+    } else if (s.onGround && (cmd.buttons & kButtonJump) && s.stamina >= kJumpStamina) {
+        s.velY = kJumpSpeed * traits.jumpSpeed * std::sqrt(jumpFactor * std::max(tune.jump, 0.0f)); // height ~ v²
         s.onGround = false;
         s.stamina = (uint16_t)(s.stamina - kJumpStamina);
     }
-    s.velY -= kGravity * dt;
+    s.velY -= kGravity * std::clamp(tune.gravity, 0.0f, 10.0f) * dt;
     s.feet.y += s.velY * dt;
 
     float ground = groundHeight(world, s.feet, obstacles);
@@ -555,4 +607,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     } else {
         s.onGround = false;
     }
+    // Ticks off the ground (the graph of a character asks for them; the side view counts them itself)
+    if (s.onGround) s.airTicks = 0;
+    else if (s.airTicks < 255) ++s.airTicks;
 }

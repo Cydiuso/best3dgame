@@ -18,6 +18,9 @@
 #include "world/Forest.h"
 #include "world/LogPhysics.h"
 #include "game/CameraGraph.h"
+#include "game/HudGraph.h"
+#include "rules/CharacterGraph.h"
+#include "scene/LiveObjects.h"
 #include "game/DefenseView.h"
 #include "rules/Building.h"
 #include "rules/Resources.h"
@@ -114,6 +117,7 @@ struct GameOptions {
     int         craft = -1;         // --craft N: craft recipe N as soon as possible (tests)
     int         build = -1;         // --build N: place building piece N in front of the figure once (tests)
     std::optional<Race> race;      // --race: race for new characters instead of the saved one
+    int         act = -1;          // --act N: press action N of the own character once per second (tests of runes)
     int         figure = -1;       // --figure: side view, start right away with this figure (0..4, rules/SideScroller.h)
     std::optional<Faction> faction; // --faction: faction instead of the saved one
     bool        sound = false;      // --sound: output sound in test mode too (otherwise silent)
@@ -455,6 +459,21 @@ private:
     uint16_t               lastSignal_ = 0;
     bool                   anySignal_ = false;
     void                   onSignals(const SignalMsg& msg);
+    // Graphs of the character runes (rules/CharacterGraph.h): the one of the own character runs in every predicted
+    // step, exactly as on the server; and the graph of the HUD rune of the project (game/HudGraph.h), per frame
+    CharacterGraphs        characterGraphs_;
+    HudGraph               hudGraph_;
+    float                  frameSeconds_ = 0; // of the frame being drawn (the HUD graph asks for it)
+    // Live objects of the map (scene/LiveObjects.h): the server sends where each is (ObjectsMsg), the picture glides
+    // there; their colliders take part in the prediction like the fixed ones
+    LiveObjects            live_;
+    std::vector<ObjectsMsg::Object> liveTargets_; // per object: where the server has it (moved on with its velocity)
+    std::vector<ShapeCollider> allShapes_;        // sceneShapes_ + those of the live objects
+    void                   onObjects(const ObjectsMsg& msg);
+    void                   updateLiveObjects(float dt);
+    int                    usableObject() const;  // live object within reach that can be used (E), -1 = none
+    // Projectiles of the logic (ProjectilesMsg): fly on with their velocity between two messages
+    std::vector<ProjectilesMsg::Projectile> projectiles_;
     void                   drawSideHud(float s);
     // Figure choice of the side view: on entering (and with C) the five figures stand next to each other at the start,
     // A/D or arrows or 1-5 choose, Space (or W, arrow up) confirms. Meanwhile the own figure stands still

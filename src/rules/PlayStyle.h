@@ -32,6 +32,22 @@ enum class Movement : uint8_t {
 constexpr uint8_t kFigureChoice = 254; // the player chooses at the start (figure choice of the side view)
 // kNoFigure (255): the look of the player's race
 
+// An action of a character: a name the logic knows and the key that triggers it. The key goes to the server with
+// every command (PlayerCommand::actions, bit = index here), so the graph of the character (per step, predicted) and the
+// rules of the match (event "Player triggers an action") both see it
+constexpr int kMaxCharacterActions = 8;
+struct CharacterAction {
+    std::string name;
+    std::string key = "q"; // actionKeys()
+};
+// Keys an action can have: key in the file ("q", "shift", "mouse-right") and the displayed name
+struct ActionKey {
+    const char* key;
+    const char* name;
+};
+std::span<const ActionKey> actionKeys();
+const char*                actionKeyName(std::string_view key); // displayed ("" = unknown)
+
 struct CharacterStyle {
     std::string name;                // path of the rune (the logic names it so)
     Movement    movement = Movement::Free;
@@ -39,7 +55,12 @@ struct CharacterStyle {
     float       speed = 1.0f;        // factor on the walking speed (free movement)
     float       jump = 1.0f;         // factor on the jump height (free movement)
     SideRules   side;                // rules of the jump and run (movement Side)
+    std::vector<CharacterAction> actions; // own keys of this character (at most kMaxCharacterActions)
+    // Graph of the character rune (nodes of NodeDomain::Character): runs for every simulation step of a player with
+    // this character, on the server and in the prediction (rules/CharacterGraph.h); empty = the values above alone
+    LogicGraph  graph;
     const SideRules* sideRules() const { return movement == Movement::Side ? &side : nullptr; }
+    int actionIndex(std::string_view name) const; // -1 = none of that name
 };
 
 // --- Camera ---
@@ -59,6 +80,15 @@ struct CameraStyle {
     // itself; empty = the view above alone
     LogicGraph  graph;
     void        resetFor(CameraView view); // the values that fit this view
+};
+
+// --- HUD ---
+// What the player sees on top of the picture: the graph of a HUD rune (nodes of NodeDomain::Hud) draws texts, bars and
+// boxes for every picture on the client (game/HudGraph.h), from the own figure, values the rules publish and signals
+struct HudStyle {
+    std::string name;           // path of the rune; empty = none (the built-in HUD alone)
+    bool        builtin = true; // the built-in HUD of the game is drawn too
+    LogicGraph  graph;
 };
 
 // Adjustable values (editor: number fields; file: "KEY VALUE")
@@ -81,19 +111,22 @@ std::string_view movementKey(Movement movement); // "free", "side"
 std::string_view cameraViewKey(CameraView view); // "first", "third", "side"
 const char*      cameraViewName(CameraView view); // displayed
 
-// As lines (rune files and content): "movement side", "figure choice", "speed 1", "jump 1", "rule KEY VALUE" /
-// "view third", "distance 4.5", "height 1", "fov 0", "lead 3", then the lines of the camera's graph (LogicGraph).
-// Parse functions: false = the line is not theirs (parseCameraLine: also the lines of the graph)
+// As lines (rune files and content): "movement side", "figure choice", "speed 1", "jump 1", "rule KEY VALUE", "action
+// NAME KEY" / "view third", "distance 4.5", "height 1", "fov 0", "lead 3" / "builtin 1", each followed by the lines of
+// the rune's graph (LogicGraph). Parse functions: false = the line is not theirs (also not one of the graph)
 void appendCharacterText(const CharacterStyle& style, std::string& out);
 void appendCameraText(const CameraStyle& style, std::string& out);
+void appendHudText(const HudStyle& style, std::string& out);
 bool parseCharacterLine(const std::vector<std::string>& words, CharacterStyle& style);
 bool parseCameraLine(const std::vector<std::string>& words, CameraStyle& style);
+bool parseHudLine(const std::vector<std::string>& words, HudStyle& style);
 
 // Characters and cameras of a match; the first of each is the default (the map's, otherwise the project's, otherwise
 // free movement in first person). Index = PlayerState::character / ::camera
 struct PlayStyles {
     std::vector<CharacterStyle> characters{CharacterStyle{}};
     std::vector<CameraStyle>    cameras{CameraStyle{}};
+    HudStyle                    hud; // the HUD rune of the project
 
     const CharacterStyle& character(uint8_t index) const { return index < characters.size() ? characters[index] : characters[0]; }
     const CameraStyle&    camera(uint8_t index) const { return index < cameras.size() ? cameras[index] : cameras[0]; }
@@ -101,6 +134,6 @@ struct PlayStyles {
     int  cameraIndex(std::string_view name) const;
     bool anySide() const; // a character plays jump and run
 };
-// As text for the content: blocks "character NAME" / "camera NAME", each followed by its lines
+// As text for the content: blocks "character NAME" / "camera NAME" / "hud NAME", each followed by its lines
 std::string playStylesText(const PlayStyles& styles);
 PlayStyles  parsePlayStyles(std::string_view text);

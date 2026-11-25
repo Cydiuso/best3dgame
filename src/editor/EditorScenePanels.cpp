@@ -457,6 +457,36 @@ void Editor::drawInspector() {
         }
         y += rowH + gap;
     }
+    if (def && (shape || def->kind == AssetKind::Volume || def->kind == AssetKind::Block || def->kind == AssetKind::Group || def->kind == AssetKind::Model ||
+                def->kind == AssetKind::Light || def->kind == AssetKind::Banner)) {
+        // Live object: the logic of the match can move, turn and hide it (with everything below it in the tree); with
+        // a rune of its own it does so by itself (a door, a lift, a trap)
+        y += gap;
+        overlay_.text(x, y, tr("Logic"), th().accent, S, true, FontStyle::Bold);
+        y += 22 * S;
+        const bool live = e->live || !e->rune.empty();
+        if (ui_.checkbox(tr("Live object"), live, x, y, w, rowH, live ? tr("the logic moves it") : tr("stands still"))) {
+            e->live = !live;
+            if (!e->live) e->rune.clear(), e->usable = false;
+            moved = true;
+        }
+        y += rowH + gap;
+        if (live) {
+            if (ui_.checkbox(tr("Can be used (E)"), e->usable, x, y, w, rowH)) {
+                e->usable = !e->usable;
+                moved = true;
+            }
+            y += rowH + gap;
+            const std::string before = e->rune;
+            runeChoice(tr("Rune"), e->rune, RuneKind::Logic, tr("(none)").c_str(), x, y, w);
+            if (e->rune != before) moved = true;
+            y += wrappedText(overlay_, x, y, w,
+                             tr("The logic names it by the name above (\"Move object\", \"Player uses an object\"). Its "
+                                "own rune runs once per object, with its own variables; an empty object pin there means "
+                                "this object."),
+                             th().textDim, S * 0.9f) + gap;
+        }
+    }
     if (shape) {
         static const char* kLooks[(int)ShapeLook::Count] = {trKey("Stone"), trKey("Wood"), trKey("Grass"), trKey("Sand")};
         const int look = std::clamp((int)e->look, 0, (int)ShapeLook::Count - 1);
