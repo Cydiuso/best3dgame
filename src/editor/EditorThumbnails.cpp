@@ -25,7 +25,7 @@ void Editor::stageThumbnail(int asset) {
     const WorldPlacement p = scene_->placement(e, world_->terrain());
     Vec3 center;
     float radius;
-    entityBounds(&def, p, e.variant, center, radius);
+    entityBounds(e, p, center, radius);
     if (def.kind == AssetKind::Tree) {
         Tree t;
         t.type = def.treeType;

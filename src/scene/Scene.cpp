@@ -55,6 +55,11 @@ constexpr AssetDef kAssets[] = {
     {"block.grass", trKey("Grass block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
     {"block.stone", trKey("Stone block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
     {"pickup.spring", trKey("Jump spring"), trKey("Jump and run"), AssetKind::Pickup, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
+    // Shapes (ShapeKind): bodies of any size for building a level, with collision
+    {"shape.box", trKey("Box"), trKey("Shapes"), AssetKind::Shape, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
+    {"shape.wedge", trKey("Wedge"), trKey("Shapes"), AssetKind::Shape, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
+    {"shape.stairs", trKey("Stairs"), trKey("Shapes"), AssetKind::Shape, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
+    {"shape.sphere", trKey("Sphere"), trKey("Shapes"), AssetKind::Shape, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
 };
 
 fs::path pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -78,6 +83,11 @@ const AssetDef* findAsset(std::string_view key) {
     for (const AssetDef& a : kAssets)
         if (key == a.key) return &a;
     return nullptr;
+}
+
+bool SceneEntity::hasSize() const {
+    const AssetDef* def = findAsset(asset);
+    return def && (def->kind == AssetKind::Volume || def->kind == AssetKind::Shape);
 }
 
 Scene Scene::customMap(std::string name, float halfSize, float base) {
@@ -121,6 +131,17 @@ uint32_t Scene::add(std::string_view asset, uint32_t parent, const Vec3& positio
     if (const size_t context = e.name.find("##"); context != std::string::npos) e.name.resize(context); // "Volume##box"
     e.position = position;
     e.yaw = yaw;
+    if (def && def->kind == AssetKind::Shape) { // sizes to start with (m): a cube of 2 m, ramp and stairs 4 m deep
+        switch ((ShapeKind)def->sub) {
+        case ShapeKind::Box: e.size = {2, 2, 2}; break;
+        case ShapeKind::Wedge:
+            e.size = {2, 2, 4};
+            e.corners[0] = e.corners[1] = 0; // low at the front, high at the back
+            break;
+        case ShapeKind::Stairs: e.size = {2, 2, 4}; break; // 8 steps of 25 cm: walkable without jumping
+        case ShapeKind::Sphere: e.size = {2, 2, 2}; break;
+        }
+    }
     entities.push_back(e);
     return e.id;
 }
@@ -404,11 +425,59 @@ BoxCollider sceneBlock(const WorldPlacement& p) {
     return box;
 }
 
-std::vector<BoxCollider> Scene::blocks(const Terrain& terrain) const {
+std::vector<BoxCollider> Scene::blocks(const Terrain& terrain, bool solidOnly) const {
     std::vector<BoxCollider> out;
     for (const SceneEntity& e : entities)
-        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Block)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Block && (e.solid || !solidOnly))
             out.push_back(sceneBlock(placement(e, terrain)));
+    return out;
+}
+
+void sceneShape(const SceneEntity& e, ShapeKind kind, const WorldPlacement& p, std::vector<ShapeCollider>& out) {
+    const Vec3 size = e.size * p.scale;
+    ShapeCollider base;
+    base.x = p.position.x;
+    base.z = p.position.z;
+    base.halfWidth = size.x * 0.5f;
+    base.halfLength = size.z * 0.5f;
+    base.yaw = p.yaw;
+    base.bottom = p.position.y;
+    switch (kind) {
+    case ShapeKind::Sphere:
+        base.radius = std::max(size.x * 0.5f, 0.05f);
+        base.halfWidth = base.halfLength = base.radius;
+        for (float& t : base.top) t = base.bottom + 2.0f * base.radius;
+        out.push_back(base);
+        break;
+    case ShapeKind::Stairs: {
+        // One box per step from the front (local -z, lowest) to the back (highest), each from the bottom up
+        const int steps = std::clamp(e.steps, kMinSteps, kMaxSteps);
+        const float depth = size.z / (float)steps;
+        for (int k = 0; k < steps; ++k) {
+            ShapeCollider step = base;
+            float dx = 0, dz = -base.halfLength + depth * ((float)k + 0.5f);
+            rotateYaw(p.yaw, dx, dz);
+            step.x += dx;
+            step.z += dz;
+            step.halfLength = depth * 0.5f;
+            for (float& t : step.top) t = base.bottom + size.y * (float)(k + 1) / (float)steps;
+            out.push_back(step);
+        }
+        break;
+    }
+    case ShapeKind::Box:
+    case ShapeKind::Wedge:
+        for (int i = 0; i < 4; ++i) base.top[i] = base.bottom + size.y * std::clamp(e.corners[i], 0.0f, 1.0f);
+        out.push_back(base);
+        break;
+    }
+}
+
+std::vector<ShapeCollider> Scene::shapes(const Terrain& terrain) const {
+    std::vector<ShapeCollider> out;
+    for (const SceneEntity& e : entities)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Shape && e.solid)
+            sceneShape(e, (ShapeKind)def->sub, placement(e, terrain), out);
     return out;
 }
 
@@ -461,7 +530,9 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   floating ID                       (object does not stick to the ground: Y is a fixed height,
 //                                     SceneEntity::grounded)
 //   template ID NAME...               (enemy: name of its template in the project, SceneEntity::templateName)
-//   box ID WIDTH HEIGHT DEPTH         (volume: its size in m, SceneEntity::size)
+//   box ID WIDTH HEIGHT DEPTH         (volume and shape: its size in m, SceneEntity::size)
+//   shape ID LOOK STEPS C0 C1 C2 C3   (shape: look, steps of stairs, heights of the top face at the corners 0..1)
+//   ghost ID                          (shape or block without collision, SceneEntity::solid)
 std::string Scene::text() const {
     std::ostringstream out;
     out << "scene 1\n";
@@ -481,8 +552,13 @@ std::string Scene::text() const {
     for (const SceneEntity& e : entities)
         if (!e.grounded) out << std::format("floating {}\n", e.id);
     for (const SceneEntity& e : entities)
-        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Volume)
-            out << std::format("box {} {} {} {}\n", e.id, e.size.x, e.size.y, e.size.z);
+        if (e.hasSize()) out << std::format("box {} {} {} {}\n", e.id, e.size.x, e.size.y, e.size.z);
+    for (const SceneEntity& e : entities)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Shape)
+            out << std::format("shape {} {} {} {} {} {} {}\n", e.id, (int)e.look, e.steps, e.corners[0], e.corners[1],
+                               e.corners[2], e.corners[3]);
+    for (const SceneEntity& e : entities)
+        if (!e.solid) out << std::format("ghost {}\n", e.id);
     for (const SceneEntity& e : entities)
         if (!e.templateName.empty()) out << std::format("template {} {}\n", e.id, e.templateName);
     return out.str();
@@ -593,6 +669,20 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             uint32_t id = 0;
             ls >> id;
             if (SceneEntity* e = s.find(id)) std::getline(ls >> std::ws, e->templateName);
+        } else if (key == "shape") {
+            uint32_t id = 0;
+            int look = 0, steps = 8;
+            float c[4] = {1, 1, 1, 1};
+            ls >> id >> look >> steps >> c[0] >> c[1] >> c[2] >> c[3];
+            if (SceneEntity* e = s.find(id); e && !ls.fail()) {
+                e->look = (uint8_t)std::clamp(look, 0, (int)ShapeLook::Count - 1);
+                e->steps = std::clamp(steps, kMinSteps, kMaxSteps);
+                for (int i = 0; i < 4; ++i) e->corners[i] = std::isfinite(c[i]) ? std::clamp(c[i], 0.0f, 1.0f) : 1.0f;
+            }
+        } else if (key == "ghost") {
+            uint32_t id = 0;
+            ls >> id;
+            if (SceneEntity* e = s.find(id)) e->solid = false;
         } else if (key == "box") {
             uint32_t id = 0;
             Vec3 size;

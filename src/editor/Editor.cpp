@@ -72,13 +72,65 @@ void groundCircle(MeshData& mesh, const Terrain& terrain, const Vec3& center, fl
     }
 }
 
+// Ray o + d * t against a box rotated about the vertical axis (center, half extents along its own axes, yaw as
+// SceneVolume): where the ray enters (t, m) and through which of its axes (0 x, 1 y, 2 z); false = misses
+bool rayTurnedBox(const Vec3& o, const Vec3& d, const Vec3& center, const Vec3& half, float yaw, float& t, int& axis) {
+    const float c = std::cos(-yaw), s = std::sin(-yaw); // ray into the axes of the box
+    const Vec3 rel = o - center;
+    const float origin[3] = {c * rel.x - s * rel.z, rel.y, s * rel.x + c * rel.z};
+    const float dir[3] = {c * d.x - s * d.z, d.y, s * d.x + c * d.z};
+    const float h[3] = {half.x, half.y, half.z};
+    float t0 = 0, t1 = 1e9f;
+    axis = -1;
+    for (int a = 0; a < 3; ++a) {
+        if (std::abs(dir[a]) < 1e-6f) {
+            if (std::abs(origin[a]) > h[a]) return false; // parallel and beside the box
+            continue;
+        }
+        const float ta = (-h[a] - origin[a]) / dir[a], tb = (h[a] - origin[a]) / dir[a];
+        if (std::min(ta, tb) > t0) {
+            t0 = std::min(ta, tb);
+            axis = a;
+        }
+        t1 = std::min(t1, std::max(ta, tb));
+        if (t0 > t1) return false;
+    }
+    t = t0;
+    return true;
+}
+
+// Bounding box of a shape or volume in the world: center, half extents, yaw
+void sizedBox(const SceneEntity& e, const WorldPlacement& p, Vec3& center, Vec3& half) {
+    half = e.size * (0.5f * p.scale);
+    center = p.position + Vec3{0, half.y, 0};
+}
+
+// Ring lying in the plane of a surface (normal n) around center – marker where something is placed
+void surfaceRing(MeshData& mesh, const Vec3& center, const Vec3& n, float radius, const Vec3& color) {
+    const Vec3 u = normalize(cross(std::abs(n.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, n)), v = cross(n, u);
+    const Vec3 lifted = center + n * 0.06f; // a touch above it, so the surface does not cover it
+    Vec3 prev;
+    for (int i = 0; i <= 32; ++i) {
+        const float a = 2.0f * kPi * (float)i / 32.0f;
+        const Vec3 p = lifted + (u * std::cos(a) + v * std::sin(a)) * radius;
+        if (i > 0) line(mesh, prev, p, color);
+        prev = p;
+    }
+}
+
 } // namespace
 
 // Approximate size of an object for selection and marker: center above the foot point and radius (m)
-void Editor::entityBounds(const AssetDef* def, const WorldPlacement& p, float variant, Vec3& center, float& radius) {
+void Editor::entityBounds(const SceneEntity& e, const WorldPlacement& p, Vec3& center, float& radius) {
+    const AssetDef* def = findAsset(e.asset);
+    const float variant = e.variant;
     float height = 1.6f;
     radius = 0.9f;
-    if (def && def->kind == AssetKind::Tree) {
+    if (e.hasSize()) { // volumes and shapes: their box
+        const Vec3 size = e.size * p.scale;
+        height = size.y;
+        radius = 0.5f * length(size);
+    } else if (def && def->kind == AssetKind::Tree) {
         Tree t;
         t.type = def->treeType;
         t.scale = p.scale;
@@ -273,39 +325,88 @@ bool Editor::cursorRay(Vec3& origin, Vec3& dir) const {
     return true;
 }
 
-bool Editor::groundUnderCursor(Vec3& out) const {
+// Where an object lands under the mouse: the nearest of terrain and the surfaces of the objects of the scene (their
+// triangles as the frame draws them – boxes, shapes, building pieces, nexus, ...). On a wall or underside too: the
+// object then sticks in it at that height
+bool Editor::groundUnderCursor(Vec3& out, Vec3* normal, bool skipSelection) const {
     float best = 1e9f;
-    const bool terrain = terrainUnderCursor(out, best);
-    // Blocks of the scene: the ray hits a box (this is how you put something on a block or blocks next to each other).
-    // Hit at the top: exactly there; at the side: a touch in front, so the neighboring column is meant
+    bool hit = terrainUnderCursor(out, best);
+    Vec3 n{0, 1, 0};
+    if (hit) n = world_->terrain().normalAt(out.x, out.z);
     Vec3 o, d;
-    if (!world_ || !scene_ || !cursorRay(o, d)) return terrain;
-    bool hit = terrain;
-    for (const BoxCollider& box : scene_->blocks(world_->terrain())) {
-        const float lo[3] = {box.minX, box.bottom, box.minZ}, hi[3] = {box.maxX, box.top, box.maxZ};
-        const float from[3] = {o.x, o.y, o.z}, dir[3] = {d.x, d.y, d.z};
-        float enter = 0.0f, leave = best;
-        int axis = -1;
-        for (int k = 0; k < 3 && enter <= leave; ++k) {
-            if (std::abs(dir[k]) < 1e-6f) {
-                if (from[k] < lo[k] || from[k] > hi[k]) enter = leave + 1.0f;
-                continue;
-            }
-            float a = (lo[k] - from[k]) / dir[k], b = (hi[k] - from[k]) / dir[k];
-            if (a > b) std::swap(a, b);
-            if (a > enter) {
-                enter = a;
-                axis = k;
-            }
-            leave = std::min(leave, b);
-        }
-        if (enter > leave || axis < 0 || enter >= best) continue;
-        best = enter;
+    float t = 0;
+    Vec3 surface;
+    if (world_ && scene_ && cursorRay(o, d) && sceneHit(o, d, best, skipSelection, t, surface)) {
         hit = true;
-        out = o + d * enter;
-        if (axis == 0) out.x += d.x > 0 ? -0.02f : 0.02f;
-        else if (axis == 2) out.z += d.z > 0 ? -0.02f : 0.02f;
-        else if (d.y < 0) out.y = box.top;
+        out = o + d * t;
+        n = surface;
+        // Also on a wall or underside: the object sits right there (its foot point on the surface, it sticks in the
+        // wall). A touch in front of it, so that a block placed at the side of a block means the neighboring column
+        out = out + surface * 0.02f;
+    }
+    if (normal) *normal = n;
+    return hit;
+}
+
+// The surface straight below a point: an object of the scene or the terrain (n: its normal)
+Vec3 Editor::surfaceBelow(const Vec3& from, bool skipSelection, Vec3* n) const {
+    const Terrain& terrain = world_->terrain();
+    const float ground = terrain.heightAt(from.x, from.z);
+    float t = 0;
+    Vec3 surface;
+    if (from.y > ground && sceneHit(from, {0, -1, 0}, from.y - ground, skipSelection, t, surface)) {
+        if (n) *n = surface;
+        return from - Vec3{0, t, 0};
+    }
+    if (n) *n = terrain.normalAt(from.x, from.z);
+    return {from.x, ground, from.z};
+}
+
+// Nearest hit of the ray o + d * t (t < maxT) with the triangles of the objects of the scene – meshes_ as the last frame
+// built it, by object (sceneParts_; markers of the editor are not among them). skipSelection: not the selected objects
+// and what is below them (when dragging them). Objects whose bounds the ray misses are skipped
+bool Editor::sceneHit(const Vec3& o, const Vec3& d, float maxT, bool skipSelection, float& t, Vec3& normal) const {
+    if (!scene_ || !world_) return false;
+    const Terrain& terrain = world_->terrain();
+    bool hit = false;
+    t = maxT;
+    for (const SceneParts::Triangles& part : sceneParts_.triangles) {
+        if (skipSelection && selectionCovers(part.entity)) continue;
+        if (const SceneEntity* e = scene_->find(part.entity)) {
+            Vec3 c;
+            float r;
+            entityBounds(*e, scene_->placement(*e, terrain), c, r);
+            r = r * 1.5f + 1.0f; // the bounds are only approximate
+            const Vec3 oc = o - c;
+            const float b = dot(oc, d), cc = dot(oc, oc) - r * r;
+            if (cc > 0 && (b > 0 || b * b < cc)) continue; // misses the sphere
+        }
+        const uint32_t last = std::min<uint32_t>(part.firstIndex + part.indexCount, (uint32_t)meshes_.indices.size());
+        for (uint32_t i = part.firstIndex; i + 2 < last; i += 3) {
+            const Vec3& a = meshes_.vertices[meshes_.indices[i]].position;
+            const Vec3 e1 = meshes_.vertices[meshes_.indices[i + 1]].position - a;
+            const Vec3 e2 = meshes_.vertices[meshes_.indices[i + 2]].position - a;
+            // Möller–Trumbore, both sides
+            const Vec3 p = cross(d, e2);
+            const float det = dot(e1, p);
+            if (std::abs(det) < 1e-9f) continue;
+            const float inv = 1.0f / det;
+            const Vec3 s = o - a;
+            const float u = dot(s, p) * inv;
+            if (u < 0 || u > 1) continue;
+            const Vec3 q = cross(s, e1);
+            const float v = dot(d, q) * inv;
+            if (v < 0 || u + v > 1) continue;
+            const float at = dot(e2, q) * inv;
+            if (at <= 1e-4f || at >= t) continue;
+            Vec3 nn = cross(e1, e2);
+            if (length(nn) < 1e-9f) continue;
+            nn = normalize(nn);
+            if (dot(nn, d) > 0) nn = -nn; // towards the viewer
+            t = at;
+            normal = nn;
+            hit = true;
+        }
     }
     return hit;
 }
@@ -349,23 +450,10 @@ uint32_t Editor::pickEntity() const {
     uint32_t bestVolume = 0;
     float bestVolumeT = 1e9f;
     for (const SceneVolume& v : scene_->volumes(world_->terrain())) {
-        const float c = std::cos(-v.yaw), s = std::sin(-v.yaw); // ray into the axes of the box
-        const Vec3 rel = o - v.center;
-        const float origin[3] = {c * rel.x - s * rel.z, rel.y, s * rel.x + c * rel.z};
-        const float dir[3] = {c * d.x - s * d.z, d.y, s * d.x + c * d.z};
-        const float half[3] = {v.half.x, v.half.y, v.half.z};
-        float t0 = 0, t1 = 1e9f;
-        for (int a = 0; a < 3 && t0 <= t1; ++a) {
-            if (std::abs(dir[a]) < 1e-6f) {
-                if (std::abs(origin[a]) > half[a]) t1 = -1; // parallel and beside the box
-                continue;
-            }
-            const float ta = (-half[a] - origin[a]) / dir[a], tb = (half[a] - origin[a]) / dir[a];
-            t0 = std::max(t0, std::min(ta, tb));
-            t1 = std::min(t1, std::max(ta, tb));
-        }
-        if (t0 <= t1 && t0 < bestVolumeT) {
-            bestVolumeT = t0;
+        float t = 0;
+        int axis = 0;
+        if (rayTurnedBox(o, d, v.center, v.half, v.yaw, t, axis) && t < bestVolumeT) {
+            bestVolumeT = t;
             bestVolume = v.entity;
         }
     }
@@ -373,9 +461,20 @@ uint32_t Editor::pickEntity() const {
         const AssetDef* def = findAsset(e.asset);
         if (def && def->kind == AssetKind::Volume) continue; // above
         const WorldPlacement p = scene_->placement(e, world_->terrain());
+        if (def && def->kind == AssetKind::Shape) { // a body of any size: its box instead of a sphere around it
+            Vec3 center, half;
+            sizedBox(e, p, center, half);
+            float t = 0;
+            int axis = 0;
+            if (rayTurnedBox(o, d, center, half, p.yaw, t, axis) && t < bestT) {
+                bestT = t;
+                best = e.id;
+            }
+            continue;
+        }
         Vec3 c;
         float r;
-        entityBounds(def, p, e.variant, c, r);
+        entityBounds(e, p, c, r);
         // Ray against sphere
         const Vec3 oc = o - c;
         const float b = dot(oc, d), cc = dot(oc, oc) - r * r, disc = b * b - cc;
@@ -387,6 +486,42 @@ uint32_t Editor::pickEntity() const {
         }
     }
     return best ? best : bestVolume;
+}
+
+// Side or corner of the selected volume or shape under the mouse: a corner if the mouse is near one that faces the
+// camera, otherwise the side of its box the ray enters through
+bool Editor::pickPart(Handle& kind, int& index) const {
+    const SceneEntity* e = scene_ && alsoSelected_.empty() ? scene_->find(selected_) : nullptr;
+    SizeBox b;
+    Vec3 o, d;
+    if (!e || !sizeBoxOf(*e, b) || !cursorRay(o, d)) return false;
+    const Input& in = window_.input();
+    auto faceShown = [&](int f) { return dot(b.normal(f), camera_.position - b.face(f)) > 0; };
+    float bestCorner = 12 * s();
+    index = -1;
+    for (int k = 0; k < 8 && !b.sphere; ++k) {
+        float x, y;
+        if (!(faceShown(k & 1 ? 0 : 1) || faceShown(k & 2 ? 2 : 3) || faceShown(k & 4 ? 4 : 5)) || !project(b.corner(k), x, y))
+            continue;
+        const float dist = std::hypot(in.mouseX() - x, in.mouseY() - y);
+        if (dist < bestCorner) {
+            bestCorner = dist;
+            index = k;
+        }
+    }
+    if (index >= 0) {
+        kind = Handle::Corner;
+        return true;
+    }
+    const Vec3 center = b.foot + Vec3{0, b.size.y * 0.5f, 0};
+    float t = 0;
+    int axis = -1;
+    if (!rayTurnedBox(o, d, center, b.size * 0.5f, b.yaw, t, axis) || axis < 0) return false;
+    const Vec3 rel = o + d * t - center;
+    const float along = axis == 0 ? dot(rel, b.ax) : axis == 1 ? rel.y : dot(rel, b.az);
+    kind = Handle::Face;
+    index = axis * 2 + (along >= 0 ? 0 : 1);
+    return true;
 }
 
 void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName) {
@@ -432,7 +567,7 @@ void Editor::focusSelected() {
     const WorldPlacement p = scene_->placement(*e, world_->terrain());
     Vec3 c;
     float r;
-    entityBounds(findAsset(e->asset), p, e->variant, c, r);
+    entityBounds(*e, p, c, r);
     const float distance = std::max(6.0f, r * 5.0f);
     const Vec3 f = forwardFromYawPitch(camera_.yaw, camera_.pitch);
     camera_.position = c - f * distance;
@@ -525,6 +660,7 @@ void Editor::updateViewport(float dt) {
         if (in.wasKeyPressed(VK_ESCAPE)) {
             if (!placing_.empty()) placing_.clear();
             else if (tool_ == Tool::Sculpt) tool_ = Tool::Select;
+            else if (partActive()) clearPart(); // back to the whole object
             else select(0);
         }
     }
@@ -563,7 +699,7 @@ void Editor::updateViewport(float dt) {
         }
         return;
     }
-    gizmoHot_ = over && placing_.empty() ? gizmoHandleAt(gizmoFrame()) : Handle::None;
+    gizmoHot_ = over && placing_.empty() ? gizmoHandleAt(gizmoFrame(), &gizmoHotPart_) : Handle::None;
     if (over && in.wasMouseClicked()) {
         ui_.focus(-1);
         Vec3 ground;
@@ -578,8 +714,19 @@ void Editor::updateViewport(float dt) {
             // Shift (or Ctrl): the object joins the selection or leaves it; otherwise only it is selected – a click
             // into empty space clears the selection
             const uint32_t hit = pickEntity();
-            if (in.isKeyHeld(VK_SHIFT) || in.isKeyHeld(VK_CONTROL)) toggleSelected(hit);
-            else select(hit);
+            const bool adding = in.isKeyHeld(VK_SHIFT) || in.isKeyHeld(VK_CONTROL);
+            Handle kind = Handle::None;
+            int index = -1;
+            if (!adding && hit != 0 && hit == selected_ && alsoSelected_.empty() && pickPart(kind, index)) {
+                // A second click on the selected volume or shape: its side or corner there (the gizmo moves to it)
+                part_ = kind;
+                partIndex_ = index;
+                partOwner_ = selected_;
+            } else if (adding) {
+                toggleSelected(hit);
+            } else {
+                select(hit);
+            }
         }
     }
 }
@@ -633,6 +780,21 @@ void Editor::buildSceneMeshes() {
     }
 
     buildOutline();
+    // Chosen side or corner of the selection: its edges (side) or a small cross (corner) glow light blue (the outline
+    // of the selection is orange)
+    if (SizeBox b; partActive() && sizeBoxOf(*scene_->find(selected_), b)) {
+        const Vec3 mark = glow(0x8FDCFF);
+        if (part_ == Handle::Face) {
+            const int axis = partIndex_ / 2, bit = 1 << axis, want = partIndex_ % 2 == 0 ? bit : 0;
+            for (int k = 0; k < 8; ++k)
+                for (int other : {1, 2, 4})
+                    if (other != bit && (k & bit) == want && !(k & other))
+                        line(meshes_, b.corner(k), b.corner(k | other), mark, 0.06f);
+        } else {
+            const Vec3 c = b.corner(partIndex_);
+            for (const Vec3& a : {b.ax, Vec3{0, 1, 0}, b.az}) line(meshes_, c - a * 0.25f, c + a * 0.25f, mark, 0.06f);
+        }
+    }
     // Selected objects: glowing ring, groups also their children
     for (uint32_t id : selection()) {
         const SceneEntity* sel = scene_->find(id);
@@ -640,27 +802,24 @@ void Editor::buildSceneMeshes() {
         const WorldPlacement p = scene_->placement(*sel, terrain);
         Vec3 c;
         float r;
-        entityBounds(findAsset(sel->asset), p, sel->variant, c, r);
-        // Ring on the ground under the object (even if it hangs in the air); the gizmo "Drehen" shows the direction
-        groundCircle(meshes_, terrain, p.position, r, glow(0xE8BE6A));
+        entityBounds(*sel, p, c, r);
+        // (the outline shows the selection; no ring on the ground)
         if (sel->asset == "enemy") { // guard: red the attention (it attacks from there), outside the radius in
                                       // which it chases players
             groundCircle(meshes_, terrain, p.position, sceneEnemyDef(*sel, enemyDefs).aggroRange, glow(0xE0483A));
             groundCircle(meshes_, terrain, p.position, kGuardLeash, glow(0x8C7A62));
         }
     }
-    if (selected_)
-        for (const SceneEntity& e : scene_->entities)
-            if (!isSelected(e.id) && selectionCovers(e.id))
-                groundCircle(meshes_, terrain, scene_->placement(e, terrain).position, 0.5f, glow(0xB5AA96));
     // Brush or spot to place under the mouse
-    Vec3 ground;
-    if (!thumbnails() && !looking_ && overViewport() && groundUnderCursor(ground)) {
+    Vec3 ground, surface;
+    if (!thumbnails() && !looking_ && overViewport() && groundUnderCursor(ground, &surface)) {
         if (tool_ == Tool::Sculpt) {
             groundCircle(meshes_, terrain, ground, brushRadius_, glow(0xE8BE6A));
             groundCircle(meshes_, terrain, ground, brushRadius_ * 0.5f, glow(0x8C7A62));
         } else if (!placing_.empty()) {
-            groundCircle(meshes_, terrain, ground, 0.7f, glow(0x9CCB78));
+            // Where it lands: a ring lying on that surface (terrain, a box, a ramp, a roof ...) and a short pin
+            surfaceRing(meshes_, ground, surface, 0.7f, glow(0x9CCB78));
+            line(meshes_, ground, ground + surface * 0.6f, glow(0x9CCB78));
         }
     }
 }
@@ -704,7 +863,10 @@ std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
 //   sculpt BRUSH X Z RADIUS SECONDS   hold the brush raise|lower|smooth|flatten at (X, Z) this long
 //   parent ID PARENT         hang object ID under PARENT (0 = top level)
 //   rotate ID DEG, scale ID FACTOR, height ID M, ground ID 0|1, save, open NAME, play (like F5)
-//   box ID WIDTH HEIGHT DEPTH  size of a volume in m (place volume X Z puts one there)
+//   box ID WIDTH HEIGHT DEPTH  size of a volume or shape in m (place volume X Z puts one there)
+//   solid ID 0|1, look ID N, steps ID N, corners ID A B C D   values of a shape (collision also for blocks)
+//   resize ID SIDE M [both], corner ID K DX DY DZ [both]      like dragging the handles of the gizmo (R)
+//   part ID side|corner N [ARROW M]  choose a side/corner (click on the selected object), drag an arrow of its gizmo
 //   select ID [ID ...]       select these objects (the first is the one the inspector shows)
 //   group, duplicate, delete the selection: into a new group, Ctrl+D, Del
 //   size NAME UNITS (area, sizeName; panel left|right|bottom UNITS = the three of the scene), theme KEY,
@@ -807,12 +969,10 @@ void Editor::runScript(int frame) {
         in >> asset >> x >> z;
         std::string templateName; // enemies only: rest of the line (the name may contain spaces)
         std::getline(in >> std::ws, templateName);
-        // on the terrain or on the top block at this spot (like a click from above)
-        float y = world_->terrain().heightAt(x, z);
-        for (const BoxCollider& box : scene_->blocks(world_->terrain()))
-            if (x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ) y = std::max(y, box.top);
+        // on the terrain or on the top object at this spot (like a click from above)
+        const Vec3 at = surfaceBelow({x, world_->terrain().heightAt(x, z) + 1000.0f, z}, false);
         if (!findAsset(asset)) logInfo("Editor script: unknown asset {}", asset);
-        else placeAsset(asset, {x, y, z}, templateName);
+        else placeAsset(asset, at, templateName);
     } else if (cmd == "sculpt" && scene_->grid) {
         std::string brush;
         float x = 0, z = 0, seconds = 1;
@@ -844,6 +1004,72 @@ void Editor::runScript(int frame) {
         in >> id >> size.x >> size.y >> size.z;
         if (SceneEntity* e = scene_->find(id); e && !in.fail()) {
             e->size = {std::max(size.x, 0.1f), std::max(size.y, 0.1f), std::max(size.z, 0.1f)};
+            markChanged(false);
+        }
+    } else if (cmd == "solid" || cmd == "look" || cmd == "steps" || cmd == "corners") {
+        // solid ID 0|1 (collision), look ID N (ShapeLook), steps ID N (stairs), corners ID A B C D (top face, 0..1)
+        uint32_t id = 0;
+        float v[4] = {1, 1, 1, 1};
+        in >> id >> v[0];
+        if (cmd == "corners") in >> v[1] >> v[2] >> v[3];
+        if (SceneEntity* e = scene_->find(id); e && !in.fail()) {
+            if (cmd == "solid") e->solid = v[0] != 0;
+            else if (cmd == "look") e->look = (uint8_t)std::clamp((int)v[0], 0, (int)ShapeLook::Count - 1);
+            else if (cmd == "steps") e->steps = std::clamp((int)v[0], kMinSteps, kMaxSteps);
+            else
+                for (int i = 0; i < 4; ++i) e->corners[i] = std::clamp(v[i], 0.0f, 1.0f);
+            markChanged(false);
+        }
+    } else if (cmd == "resize" || cmd == "corner") {
+        // As dragging the handles of the gizmo (R): resize ID SIDE METERS [both] – SIDE +x -x +y -y +z -z, the side moves
+        // outwards by METERS; corner ID K DX DY DZ [both] – corner K (bits +x 1, +y 2, +z 4) moves by DX/DY/DZ m along the
+        // axes of the object
+        uint32_t id = 0;
+        std::string side, both;
+        float grow[3] = {0, 0, 0}, sign[3] = {1, 1, 1};
+        in >> id;
+        if (cmd == "resize") {
+            float meters = 0;
+            in >> side >> meters >> both;
+            const int axis = side.size() == 2 ? (side[1] == 'x' ? 0 : side[1] == 'y' ? 1 : 2) : 0;
+            sign[axis] = side[0] == '-' ? -1.0f : 1.0f;
+            grow[axis] = meters;
+        } else {
+            int k = 0;
+            float move[3] = {};
+            in >> k >> move[0] >> move[1] >> move[2] >> both;
+            for (int axis = 0; axis < 3; ++axis) {
+                sign[axis] = (k & (1 << axis)) ? 1.0f : -1.0f;
+                grow[axis] = move[axis] * sign[axis];
+            }
+        }
+        const bool fromMiddle = both == "both";
+        if (fromMiddle)
+            for (float& g : grow) g *= 2.0f;
+        select(id);
+        tool_ = Tool::Select;
+        gizmoMode_ = GizmoMode::Scale;
+        if (const SceneEntity* e = scene_->find(id); e && sizeBox(grabBox_)) {
+            grabs_ = {Grab{id, grabBox_.foot, e->position.y, e->yaw, e->scale, e->size}};
+            applySizeGrowth(grow, sign, fromMiddle, false);
+            markChanged(false);
+        }
+    } else if (cmd == "part") {
+        // part ID side|corner N [ARROW METERS]: choose a side (0..5: +x -x +y -y +z -z) or corner (bits +x 1, +y 2, +z 4)
+        // of a volume or shape as with a click on it; with ARROW METERS also drag that arrow of its gizmo outwards
+        uint32_t id = 0;
+        std::string kind;
+        int number = 0, arrow = -1;
+        float meters = 0;
+        in >> id >> kind >> number >> arrow >> meters;
+        select(id);
+        tool_ = Tool::Select;
+        part_ = kind == "corner" ? Handle::Corner : Handle::Face;
+        partIndex_ = std::clamp(number, 0, kind == "corner" ? 7 : 5);
+        partOwner_ = id;
+        if (const SceneEntity* e = scene_->find(id); e && arrow >= 0 && sizeBoxOf(*e, grabBox_)) {
+            grabs_ = {Grab{id, grabBox_.foot, e->position.y, e->yaw, e->scale, e->size}};
+            applyPartMove(arrow, meters, false, false);
             markChanged(false);
         }
     } else if (cmd == "rotate" || cmd == "scale") {

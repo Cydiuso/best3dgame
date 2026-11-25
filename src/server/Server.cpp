@@ -597,7 +597,7 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
     for (const Monster& m : monsters_)
         if (m.life.alive()) otherPlayers_.push_back(m.state.feet);
     return {.players = otherPlayers_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
-            .furniture = bedBoxes_, .side = sideRules()};
+            .furniture = bedBoxes_, .shapes = shapes_, .side = sideRules()};
 }
 
 Server::Client* Server::spawnNpc(Faction faction, double now) {

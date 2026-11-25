@@ -50,7 +50,9 @@ public:
     // Obstacles for the next simulation steps (other figures, lying trunks); also apply when reconciling
     // furniture: beds; felled: Forest::felledFlags (applies until the next call – set anew every frame)
     void setObstacles(std::vector<Vec3> players, std::vector<LogCollider> logs, std::vector<BoxCollider> boxes = {},
-                      std::vector<TurnedBox> furniture = {}, std::span<const uint8_t> felled = {}) {
+                      std::vector<TurnedBox> furniture = {}, std::span<const uint8_t> felled = {},
+                      std::span<const ShapeCollider> shapes = {}) {
+        obstacleShapes_ = shapes;                  // shapes of the scene (fixed while it is loaded)
         obstacleFelled_ = felled;
         obstaclePlayers_ = std::move(players);
         obstacleLogs_ = std::move(logs);
@@ -92,13 +94,14 @@ private:
     std::vector<BoxCollider>  obstacleBoxes_;
     std::span<const uint8_t>  obstacleFelled_;
     std::vector<TurnedBox>    obstacleFurniture_;
+    std::span<const ShapeCollider> obstacleShapes_;
     const SideRules*          side_ = nullptr;
     uint8_t                   pendingFigure_ = 255; // chosen, not yet confirmed by the server
     uint8_t sideBotButtons() const; // --bot in the side view: runs to the right and jumps over gaps and steps
 public:
     MoveObstacles             obstacles() const { // collision for the prediction (also debug view)
         return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_, .felled = obstacleFelled_,
-                .furniture = obstacleFurniture_, .side = side_};
+                .furniture = obstacleFurniture_, .shapes = obstacleShapes_, .side = side_};
     }
 private:
     Race                      race_ = Race::Human;

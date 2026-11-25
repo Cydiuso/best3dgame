@@ -634,6 +634,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     sceneMatch_ = false;
     sceneStatic_ = {};
     sceneBlocks_.clear();
+    sceneShapes_.clear();
     scenePickups_.clear();
     pieceBoxes_.clear();
     world_ = std::make_unique<World>(seed, settings, testLayout);
@@ -651,7 +652,8 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     worldIsTest_ = false;
     sceneMatch_ = match.defense();
     scene_ = std::move(scene);
-    sceneBlocks_ = scene_->blocks(world_->terrain());
+    sceneBlocks_ = scene_->blocks(world_->terrain(), true);
+    sceneShapes_ = scene_->shapes(world_->terrain());
     scenePickups_ = scene_->pickups(world_->terrain());
     pieceBoxes_ = sceneBlocks_;
     finishWorldLoad(loadClock, sceneMatch_ ? "Map" : "Scene");
@@ -1446,7 +1448,8 @@ void Game::updatePlaying(float dt, double now) {
         // Beds as on the server (bedsChanged): the direction already comes rounded over the network
         std::vector<TurnedBox> beds;
         for (const BedView& bed : defense_.beds()) appendBedColliders(*world_, bed, beds);
-        player_.setObstacles(std::move(others), std::move(logs), pieceBoxes_, std::move(beds), forest_.felledFlags());
+        player_.setObstacles(std::move(others), std::move(logs), pieceBoxes_, std::move(beds), forest_.felledFlags(),
+                             sceneShapes_);
         player_.setSide(sideView() ? &playRules_.side : nullptr);
         if (sideView()) updateCharacterChoice();
         // Side view: the nexus (the goal) stands on the blocks at its spot

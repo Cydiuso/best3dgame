@@ -197,7 +197,11 @@ private:
     // --- Viewport ---
     bool     overViewport() const;
     bool     cursorRay(Vec3& origin, Vec3& dir) const;
-    bool     groundUnderCursor(Vec3& out) const;  // terrain or a block of the scene (the nearer hit)
+    // Spot under the mouse where something lands: terrain or any object of the scene (normal: of that surface).
+    // skipSelection: the selected objects do not count (dragging them)
+    bool     groundUnderCursor(Vec3& out, Vec3* normal = nullptr, bool skipSelection = false) const;
+    Vec3     surfaceBelow(const Vec3& from, bool skipSelection, Vec3* normal = nullptr) const;
+    bool     sceneHit(const Vec3& o, const Vec3& d, float maxT, bool skipSelection, float& t, Vec3& normal) const;
     bool     terrainUnderCursor(Vec3& out, float& distance) const;
     uint32_t pickEntity() const;
     // templateName: template of an enemy (asset "enemy")
@@ -207,7 +211,7 @@ private:
     void     drawTemplateIcon(float x, float y, float size, const MonsterStyle& style); // card in the asset browser
     void     focusSelected();
     // Approximate size of an object for selection and marker: center above the foot point and radius (m)
-    static void entityBounds(const AssetDef* def, const WorldPlacement& p, float variant, Vec3& center, float& radius);
+    static void entityBounds(const SceneEntity& e, const WorldPlacement& p, Vec3& center, float& radius);
     // Outline of the selection in the picture (renderer/OutlineData.h): built with the meshes of the frame
     void     buildOutline();
     SceneParts                      sceneParts_;    // which object produced which part of meshes_/models_
@@ -259,8 +263,46 @@ private:
     // --- Gizmo at the selected object (EditorGizmo.cpp), drawn in screen space over the scene (always visible, the
     // same size at every distance): move (arrows x/y/z, square in the middle = free on the ground), rotate (ring around
     // the vertical axis), scale (uniform, cubes at the axes). W/E/R switch, Shift snaps (1 m, 15°, 0.1).
+    // Objects with a size (volumes, shapes) show instead of the scale axes handles at their sides and corners, as
+    // Unity's BoxBoundsHandle and the corner mode of Unreal's CubeGrid: a side moves alone (the opposite one stays, Alt:
+    // both), a corner moves its three sides; Ctrl at a top corner of a box raises or lowers only that corner (slanted
+    // top, ramp).
     enum class GizmoMode { Move, Rotate, Scale };
-    enum class Handle { None, X, Y, Z, Ground, Ring, Scale };
+    enum class Handle { None, X, Y, Z, Ground, Ring, Scale, Face, Corner, Part };
+    // Box of the selected object with a size, in the world (sizeBox): foot point, size (m), axes along its width and
+    // depth; top corners at their height (a slanted box)
+    struct SizeBox {
+        Vec3  foot, size, ax, az;
+        float yaw = 0, scale = 1;    // radians, factor of the parents times its own (world size = size * scale)
+        float top[4] = {};           // m: top face at the corners (order of SceneEntity::corners)
+        bool  slants = false;        // box or wedge: Ctrl moves a top corner alone
+        bool  sphere = false;        // only the sides (all three sizes stay equal)
+        Vec3  face(int f) const;     // middle of side f (0/1 +x/-x, 2/3 +y/-y, 4/5 +z/-z)
+        Vec3  corner(int k) const;   // corner k (bits: +x = 1, +y = 2, +z = 4)
+        Vec3  normal(int f) const;
+    };
+    bool       sizeBox(SizeBox& box) const;          // false: nothing with a size alone selected, or not Scale
+    bool       sizeBoxOf(const SceneEntity& e, SizeBox& box) const;
+    // Side or corner of the selected volume or shape, chosen by clicking on it once it is selected (part_ = Face or
+    // Corner, partIndex_ as SizeBox::face/corner). It lights up, and the gizmo sits at it with arrows along the axes of
+    // the object (Handle::Part, gizmoHotPart_ = arrow): a side has one arrow along its normal, a corner three – the
+    // height arrow of a top corner of a box or wedge raises only that corner. Esc: back to the whole object
+    Handle     part_ = Handle::None;
+    int        partIndex_ = -1;
+    uint32_t   partOwner_ = 0;
+    bool       partActive() const;
+    bool       pickPart(Handle& kind, int& index) const;              // part of the selected object under the mouse
+    Vec3       partPoint(const SizeBox& b) const;                     // where its gizmo sits
+    int        partArrows(const SizeBox& b, Vec3 dirs[3], int axes[3]) const; // outward directions, axis of the object
+    void       updatePartDrag(const Vec3& o, const Vec3& d, bool snap);
+    void       applyPartMove(int arrow, float moved, bool both, bool snap);
+    void       clearPart() { part_ = Handle::None; partIndex_ = -1; partOwner_ = 0; }
+    bool       cornerSlants(int corner) const;       // Ctrl at this corner of the selection slants the top
+    int        gizmoHotPart_ = -1, gizmoDragPart_ = -1; // side or corner under the mouse / being dragged
+    SizeBox    grabBox_;                             // box when grabbing a side or corner
+    Vec3       grabPoint_;                           // corner: where the mouse ray met the plane of the screen
+    void       updateSizeDrag(const Vec3& o, const Vec3& d, bool snap);
+    void       applySizeGrowth(const float grow[3], const float sign[3], bool both, bool snap);
     struct GizmoFrame {          // position of the gizmo in this frame
         bool  valid = false;
         Vec3  pivot;             // foot point of the object (world)
@@ -269,7 +311,7 @@ private:
     };
     GizmoFrame gizmoFrame() const;
     bool       project(const Vec3& p, float& x, float& y) const; // world -> pixels in the window (false: behind the camera)
-    Handle     gizmoHandleAt(const GizmoFrame& g) const;          // handle under the mouse
+    Handle     gizmoHandleAt(const GizmoFrame& g, int* part = nullptr) const; // handle under the mouse (part: side/corner)
     void       beginGizmoDrag(Handle handle);
     void       updateGizmoDrag();                                  // while the mouse is pressed
     void       drawGizmo();
@@ -282,6 +324,8 @@ private:
         uint32_t id = 0;
         Vec3     world;
         float    height = 0, yaw = 0, scale = 1;
+        Vec3     size;                // volumes and shapes
+        float    corners[4] = {};
     };
     std::vector<Grab> grabs_; // all objects the drag moves (selectionRoots)
     void       restoreGrabs(); // back to these poses (Esc)
@@ -331,6 +375,15 @@ private:
         uint8_t        pin = 0; // the pin of the new node the link ends at
         std::string    label;
     };
+    // Pin "Volume" (events and value about volumes): list of the volumes of the map, the selected one first
+    std::vector<std::string> volumeNames(std::string& selectedName);
+    bool volumePicker(uint32_t node, int pin, std::string_view label, std::string& value, bool anyAllowed, float x,
+                      float& y, float w, float rowH, float labelW);
+    uint32_t                 volumeListNode_ = 0;   // open list: node and pin (0 = none open)
+    int                      volumeListPin_ = -1;
+    std::vector<std::string> mapVolumes_;           // volumes of the map file (when it is not the open scene)
+    std::string              mapVolumesOf_;
+    double                   mapVolumesAt_ = -100;
     PinType logicPinType(const LogicPin& pin) const;
     void    openNodeSuggestions(const LogicPin& from, float canvasX, float canvasY);
     std::vector<NodeSuggestion> nodeSuggestions() const; // for suggestFrom_, narrowed by suggestSearch_
@@ -465,6 +518,7 @@ private:
     float         treeScroll_ = 0;
     float         assetScroll_ = 0; // asset browser: cards in rows, the mouse wheel scrolls
 
+    float         inspectorScroll_ = 0, inspectorHeight_ = 0; // pixels: scrolled, height of its content last frame
     // Inspector: number currently being typed
     std::string   editLabel_, editText_;
 

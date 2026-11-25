@@ -43,6 +43,10 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
                         std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match = false,
                         SceneParts* parts = nullptr);
 
+// Shape (AssetKind::Shape): box with a slanting top, wedge, stairs or sphere in its look – the same parts as its
+// collision (sceneShape)
+void appendShape(MeshData& mesh, const SceneEntity& entity, ShapeKind kind, const WorldPlacement& placement);
+
 // Pickups (AssetKind::Pickup, kind = AssetDef::sub; 0 = jump spring): float, rotate and glow. In the match the game
 // only draws what currently lies there (DefenseState::pickupsTaken)
 void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time);

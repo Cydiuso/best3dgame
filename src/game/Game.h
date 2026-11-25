@@ -453,6 +453,7 @@ private:
     float                  sideLead_ = 0, sideCamY_ = 0; // lookahead (m, smooth) and height the camera follows
     bool                   sideCamValid_ = false;
     std::vector<BoxCollider> sceneBlocks_;  // blocks of the scene (collision; are part of pieceBoxes_)
+    std::vector<ShapeCollider> sceneShapes_; // shapes of the scene with collision (as on the server)
     std::vector<ScenePickup> scenePickups_; // pickups of the scene (number = bit in DefenseState::pickupsTaken)
     std::optional<Scene>   scene_; // played scene (--scene) or map of the world from the server, otherwise empty
     bool                   sceneMatch_ = false; // the scene is the map of a match on the server: nexus,

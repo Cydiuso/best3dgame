@@ -53,9 +53,19 @@ struct MapPlaces;
 // reports it to the logic
 // Volume: invisible box (SceneEntity::size) the logic of the project asks about by the name of the object – "player
 // enters the volume" (logic/LogicNodes.h; the server watches them, SceneVolume)
+// Shape: simple solid body of any size (sub = ShapeKind; SceneEntity::size, look, corners, steps, solid) – for
+// building levels without models, like the blockout brushes of other editors; collision for players
+// (rules/PlayerMovement.h ShapeCollider, Scene::shapes)
 enum class AssetKind : uint8_t {
-    Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village, Enemy, Block, Pickup, Volume
+    Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village, Enemy, Block, Pickup, Volume, Shape
 };
+
+// Kinds of shapes (AssetDef::sub). A wedge is a box whose two front corners lie at the bottom (SceneEntity::corners):
+// the same body – every box can be slanted by its corners
+enum class ShapeKind : uint8_t { Box, Wedge, Stairs, Sphere };
+// Looks of a shape (SceneEntity::look)
+enum class ShapeLook : uint8_t { Stone, Wood, Grass, Sand, Count };
+constexpr int kMinSteps = 2, kMaxSteps = 40; // stairs
 
 // Entry in the asset browser
 struct AssetDef {
@@ -85,8 +95,17 @@ struct SceneEntity {
     // AssetKind::Enemy: name of the template in the project (empty or unknown = the first one). The scene only names it
     // – values and look come from the project that uses the scene as its map
     std::string templateName;
-    // AssetKind::Volume: width (x), height and depth (z) of the box in m, times scale. It stands on its foot point
+    // AssetKind::Volume and Shape: width (x), height and depth (z) of the box in m, times scale. It stands on its foot
+    // point (sphere: diameter = width, all three the same)
     Vec3        size{4.0f, 3.0f, 4.0f};
+    // Shapes and blocks: collision for players (off: only to look at, you walk through)
+    bool        solid = true;
+    // Shapes: look (ShapeLook), number of steps (stairs) and the height of the top face at its corners as a share of the
+    // height 0..1 – corners (-x,-z), (+x,-z), (+x,+z), (-x,+z), local -z = front (a wedge: 0 0 1 1)
+    uint8_t     look = 0;
+    int         steps = 8;
+    float       corners[4] = {1, 1, 1, 1};
+    bool        hasSize() const; // volume or shape: the editor offers handles at its sides and corners
 };
 
 // Blocks: cubes with kBlockSize edges in the grid (x in steps of kBlockSize, bottom edge in steps of 1 m), kBlockDepth
@@ -184,7 +203,9 @@ public:
     std::vector<ResourceNode> resources(const class Terrain& terrain) const; // placed gathering spots
     std::vector<Piece>        pieces(const class Terrain& terrain) const;    // building pieces at the start (without numbers)
     std::vector<PlacedEnemy>  enemies(const class Terrain& terrain) const;   // placed enemies (guards)
-    std::vector<BoxCollider>  blocks(const class Terrain& terrain) const;    // blocks as boxes (collision)
+    // Blocks as boxes; solidOnly: only those with collision (SceneEntity::solid)
+    std::vector<BoxCollider>  blocks(const class Terrain& terrain, bool solidOnly = false) const;
+    std::vector<ShapeCollider> shapes(const class Terrain& terrain) const;   // shapes with collision
     std::vector<ScenePickup>  pickups(const class Terrain& terrain) const;   // pickups (at most kMaxPickups)
     std::vector<SceneVolume>  volumes(const class Terrain& terrain) const;   // volumes (at most kMaxVolumes)
 
@@ -201,6 +222,9 @@ public:
 Piece scenePiece(PieceKind kind, const WorldPlacement& placement);
 // Block at an object pose: snaps to the grid (see kBlockSize)
 BoxCollider sceneBlock(const WorldPlacement& placement);
+// Parts of a shape in the world: one box (sloping top) or sphere; stairs one box per step. Drawn (game/SceneObjects)
+// and collided with (Scene::shapes) from the same numbers
+void sceneShape(const SceneEntity& e, ShapeKind kind, const WorldPlacement& placement, std::vector<ShapeCollider>& out);
 // Gathering spot at an object pose (size by type and scale)
 ResourceNode sceneResource(const AssetDef& def, const WorldPlacement& placement);
 

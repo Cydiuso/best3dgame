@@ -7,11 +7,13 @@
 void Editor::select(uint32_t id) {
     selected_ = id;
     alsoSelected_.clear();
+    clearPart();
 }
 
 // Shift + click: a further object joins the selection and becomes the one the inspector shows; a selected one leaves it
 void Editor::toggleSelected(uint32_t id) {
     if (id == 0) return;
+    clearPart();
     if (id == selected_) {
         selected_ = alsoSelected_.empty() ? 0 : alsoSelected_.back();
         if (!alsoSelected_.empty()) alsoSelected_.pop_back();

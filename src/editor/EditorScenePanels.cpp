@@ -51,6 +51,19 @@ void Editor::drawSceneWorkspace(float dt) {
 
     if (!placing_.empty()) hint_ = tr("Click into the scene to place it  ·  Shift: several in a row  ·  Esc: cancel");
     else if (tool_ == Tool::Sculpt) hint_ = tr("Paint with the left button  ·  right button + WASD: fly  ·  Esc: back to selecting");
+    else if (partActive())
+        hint_ = part_ == Handle::Face
+                    ? tr("Side chosen: drag the arrow to move it  ·  Alt: both opposite sides  ·  Shift: snap  ·  click "
+                         "another side or corner  ·  Esc: the whole object")
+                    : tr("Corner chosen: drag an arrow  ·  the height arrow of a top corner of a box raises only it  ·  "
+                         "Shift: snap  ·  Esc: the whole object");
+    else if (const Handle h = gizmoDrag_ != Handle::None ? gizmoDrag_ : gizmoHot_; h == Handle::Face)
+        hint_ = tr("Side: drag to move it  ·  Alt: both opposite sides  ·  Shift: 0.5 m steps  ·  Esc: cancel");
+    else if (h == Handle::Corner)
+        hint_ = cornerSlants(gizmoDrag_ != Handle::None ? gizmoDragPart_ : gizmoHotPart_)
+                    ? tr("Corner: drag to resize  ·  Ctrl: raise or lower only this corner (slanted top)  ·  Alt: from the "
+                         "middle  ·  Shift: snap")
+                    : tr("Corner: drag to resize  ·  Alt: from the middle  ·  Shift: 0.5 m steps  ·  Esc: cancel");
     else
         hint_ = tr("Right button + WASD/Q/E: fly  ·  click: select (Shift: several)  ·  W/E/R: move, rotate, scale "
                    "(Shift snaps)  ·  Del: delete  ·  Ctrl+D: duplicate  ·  F: look at it");
@@ -221,6 +234,23 @@ void Editor::drawInspector() {
     overlay_.rect(x0, y0, line, h0, th().border);
     const float x = x0 + line + kPad * S, w = w0 - line - 2 * kPad * S, rowH = kRowH * S, gap = 6 * S;
     float y = panelHeader(x0 + line, y0, w0 - line, tr("Inspector")) + 8 * S;
+    // Longer than the area (e.g. a shape with all its values): the mouse wheel scrolls. The title strip is drawn once
+    // more at the end, above what has scrolled under it; the status bar covers the bottom
+    const float top = y;
+    const Input& in = window_.input();
+    if (!dividerBusy() && !looking_ && in.mouseX() >= x0 && in.mouseY() >= y0 && in.mouseY() < y0 + h0 && in.wheel() != 0)
+        inspectorScroll_ -= in.wheel() * 48 * S;
+    inspectorScroll_ = std::clamp(inspectorScroll_, 0.0f, std::max(0.0f, inspectorHeight_ - (contentBottom() - top - 8 * S)));
+    y -= inspectorScroll_;
+    struct Finish { // on every way out: remember the height, cover the strip
+        Editor& editor;
+        const float& y;
+        float top, scroll, x0, y0, w0, line;
+        ~Finish() {
+            editor.inspectorHeight_ = y + scroll - top;
+            editor.panelHeader(x0 + line, y0, w0 - line, tr("Inspector"));
+        }
+    } finish{*this, y, top, inspectorScroll_, x0, y0, w0, line};
     auto heading = [&](std::string_view text) {
         overlay_.text(x, y, text, th().accent, S, true, FontStyle::Bold);
         y += 22 * S;
@@ -261,6 +291,7 @@ void Editor::drawInspector() {
         const char* help[] = {trKey("Right mouse button + WASD/Q/E: fly"), trKey("Mouse wheel: forward/back, with RMB speed"),
                               trKey("Left: select, drag at the gizmo"), trKey("Shift + click: select several"),
                               trKey("W/E/R: move/rotate/scale"),
+                              trKey("R at a volume or shape: drag sides and corners"),
                               trKey("(Shift while dragging: snap)"), trKey("Choose an asset below, click into the scene"),
                               trKey("(Shift: place several)"), trKey("Del deletes, Ctrl+D duplicates"),
                               trKey("F: look at it, Ctrl+S: save"), trKey("F5: play the scene")};
@@ -367,22 +398,84 @@ void Editor::drawInspector() {
         if (ui_.slider("", e->scale, 0.1f, 3.0f, "", x, y, w, 20 * S, 0.05f)) moved = true;
         y += 20 * S + gap;
     }
-    if (def && def->kind == AssetKind::Volume) {
-        // Box of the volume: width (x), height, depth (z) in m – it stands on its foot point, "Size" scales all three
+    const bool shape = def && def->kind == AssetKind::Shape;
+    const ShapeKind shapeKind = shape ? (ShapeKind)def->sub : ShapeKind::Box;
+    if (e->hasSize()) {
+        // Box of the volume or shape: width (x), height, depth (z) in m – it stands on its foot point, "Size" scales all
+        // three. A sphere has one diameter
         static const char* kAxes[3] = {trKey("Width"), trKey("Height##box"), trKey("Depth")};
         float* values[3] = {&e->size.x, &e->size.y, &e->size.z};
-        for (int i = 0; i < 3; ++i) {
-            if (numberField(tr(kAxes[i]), *values[i], x, y, w, rowH)) {
+        for (int i = 0; i < (shapeKind == ShapeKind::Sphere ? 1 : 3); ++i) {
+            if (numberField(shapeKind == ShapeKind::Sphere ? tr("Diameter") : tr(kAxes[i]), *values[i], x, y, w, rowH)) {
                 *values[i] = std::clamp(*values[i], 0.1f, 4000.0f);
+                if (shapeKind == ShapeKind::Sphere) e->size = {e->size.x, e->size.x, e->size.x};
+                moved = true;
+            }
+            y += rowH + gap;
+        }
+        if (!shape)
+            y += wrappedText(overlay_, x, y, w,
+                             tr("Invisible in the game. The logic asks about it by the name above: events \"Player "
+                                "enters a volume\" and \"Player leaves a volume\", value \"Player is in the volume\"."),
+                             th().textDim, S * 0.9f) + gap;
+    }
+    if (shape || (def && def->kind == AssetKind::Block)) {
+        // Collision: players stand on it and cannot walk through it – off, it is only to look at
+        if (ui_.checkbox(tr("Collision"), e->solid, x, y, w, rowH, e->solid ? tr("solid") : tr("walk through"))) {
+            e->solid = !e->solid;
+            for (uint32_t id : alsoSelected_)
+                if (SceneEntity* other = scene_->find(id)) other->solid = e->solid;
+            moved = true;
+        }
+        y += rowH + gap;
+    }
+    if (shape) {
+        static const char* kLooks[(int)ShapeLook::Count] = {trKey("Stone"), trKey("Wood"), trKey("Grass"), trKey("Sand")};
+        const int look = std::clamp((int)e->look, 0, (int)ShapeLook::Count - 1);
+        if (const int lookStep = ui_.choice(tr("Look"), tr(kLooks[look]), x, y, w, rowH, look, (int)ShapeLook::Count)) {
+            e->look = (uint8_t)std::clamp(look + lookStep, 0, (int)ShapeLook::Count - 1);
+            moved = true;
+        }
+        y += rowH + gap;
+        if (shapeKind == ShapeKind::Stairs) {
+            float steps = (float)e->steps;
+            const float rise = e->size.y * e->scale / (float)std::max(e->steps, 1);
+            if (ui_.slider(tr("Steps"), steps, (float)kMinSteps, (float)kMaxSteps, trf("{} ({:.2f} m each)", e->steps, rise),
+                           x, y, w, 40 * S, 1.0f)) {
+                e->steps = std::clamp((int)std::lround(steps), kMinSteps, kMaxSteps);
+                moved = true;
+            }
+            y += 40 * S + gap;
+        }
+        if (shapeKind == ShapeKind::Box || shapeKind == ShapeKind::Wedge) {
+            // Height of the top face at the corners (share of the height): slants the top – a ramp, a wedge, a roof
+            heading(tr("Top corners"));
+            static const char* kCorners[4] = {trKey("Front left"), trKey("Front right"), trKey("Back right"),
+                                              trKey("Back left")};
+            for (int i = 0; i < 4; ++i) {
+                float percent = e->corners[i] * 100.0f;
+                if (ui_.slider(tr(kCorners[i]), percent, 0.0f, 100.0f, std::format("{:.0f} %", percent), x, y, w, 40 * S, 5.0f)) {
+                    e->corners[i] = std::clamp(percent / 100.0f, 0.0f, 1.0f);
+                    moved = true;
+                }
+                y += 40 * S + gap;
+            }
+            if (ui_.button(tr("Flat top"), x, y, w, rowH)) {
+                std::fill(std::begin(e->corners), std::end(e->corners), 1.0f);
                 moved = true;
             }
             y += rowH + gap;
         }
         y += wrappedText(overlay_, x, y, w,
-                         tr("Invisible in the game. The logic asks about it by the name above: events \"Player enters a "
-                            "volume\" and \"Player leaves a volume\", value \"Player is in the volume\"."),
+                         tr("R (scale): drag the squares at its sides and corners. Ctrl at a golden corner raises or "
+                            "lowers only that one. Front = the side the gizmo \"Rotate\" points to."),
                          th().textDim, S * 0.9f) + gap;
     }
+    if (e->hasSize())
+        y += wrappedText(overlay_, x, y, w,
+                         tr("Click the selected object once more: that side or corner lights up and gets arrows to move "
+                            "it. Esc: the whole object again."),
+                         th().textDim, S * 0.9f) + gap;
     if (tree || (def && def->kind == AssetKind::Light)) {
         if (ui_.slider(tree ? tr("Growth") : tr("Flicker"), e->variant, 0.0f, 1.0f, std::format("{:.2f}", e->variant), x, y, w,
                        40 * S, 0.01f))

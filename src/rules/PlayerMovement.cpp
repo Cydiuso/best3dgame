@@ -76,6 +76,27 @@ bool overBox(const TurnedBox& box, const Vec3& feet) {
     return std::abs(lx) <= box.halfWidth && std::abs(lz) <= box.halfLength;
 }
 
+// Shapes of the map: the point (x, z) in the frame of the shape (as toBox) and a quick test whether it is near at all
+void toShape(const ShapeCollider& s, float x, float z, float& lx, float& lz) {
+    const float c = std::cos(s.yaw), sn = std::sin(s.yaw), dx = x - s.x, dz = z - s.z;
+    lx = c * dx + sn * dz;
+    lz = -sn * dx + c * dz;
+}
+void fromShape(const ShapeCollider& s, float lx, float lz, float& x, float& z) {
+    const float c = std::cos(s.yaw), sn = std::sin(s.yaw);
+    x = s.x + c * lx - sn * lz;
+    z = s.z + sn * lx + c * lz;
+}
+bool nearShape(const ShapeCollider& s, const Vec3& feet) {
+    const float reach = (s.radius > 0 ? s.radius : std::sqrt(s.halfWidth * s.halfWidth + s.halfLength * s.halfLength)) + kRadius;
+    return std::abs(feet.x - s.x) < reach && std::abs(feet.z - s.z) < reach;
+}
+// Surface of a sphere above the horizontal distance d from its axis (the equator beyond the radius)
+float sphereTop(const ShapeCollider& s, float d) {
+    const float center = s.bottom + s.radius;
+    return d < s.radius ? center + std::sqrt(s.radius * s.radius - d * d) : center;
+}
+
 // Push out of other figures and trunks (horizontally only). Trunks whose top edge lies at most kStepUp above the feet
 // do not block: you step onto them (see groundHeight).
 void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles) {
@@ -134,6 +155,38 @@ void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles) {
         }
         fromBox(box, lx, lz, feet.x, feet.z);
     }
+    // Shapes of the map: like the furniture, but whoever is at most kStepUp below the top face at the nearest spot
+    // walks onto it (steps of stairs, ramps); spheres like an upright cylinder up to their surface
+    for (const ShapeCollider& shape : obstacles.shapes) {
+        if (!nearShape(shape, feet) || feet.y + kBodyHeight <= shape.bottom) continue;
+        if (shape.radius > 0) {
+            const float dx = feet.x - shape.x, dz = feet.z - shape.z, dist = std::sqrt(dx * dx + dz * dz);
+            const float minDist = shape.radius + kRadius;
+            if (dist >= minDist || feet.y >= sphereTop(shape, dist) - kStepUp) continue;
+            if (dist < 1e-4f) feet.x = shape.x + minDist;
+            else {
+                feet.x = shape.x + dx / dist * minDist;
+                feet.z = shape.z + dz / dist * minDist;
+            }
+            continue;
+        }
+        float lx, lz;
+        toShape(shape, feet.x, feet.z, lx, lz);
+        const float cx = std::clamp(lx, -shape.halfWidth, shape.halfWidth);
+        const float cz = std::clamp(lz, -shape.halfLength, shape.halfLength);
+        const float dx = lx - cx, dz = lz - cz, distSq = dx * dx + dz * dz;
+        if (distSq >= kRadius * kRadius || feet.y >= shapeTopAt(shape, cx, cz) - kStepUp) continue;
+        if (distSq > 1e-8f) {
+            const float dist = std::sqrt(distSq);
+            lx = cx + dx / dist * kRadius;
+            lz = cz + dz / dist * kRadius;
+        } else { // inside (e.g. a slope too steep to walk up): out to the nearest side
+            const float side = shape.halfWidth - std::abs(lx), end = shape.halfLength - std::abs(lz);
+            if (side <= end) lx = (lx < 0 ? -1.0f : 1.0f) * (shape.halfWidth + kRadius);
+            else lz = (lz < 0 ? -1.0f : 1.0f) * (shape.halfLength + kRadius);
+        }
+        fromShape(shape, lx, lz, feet.x, feet.z);
+    }
     for (const LogCollider& log : obstacles.logs) {
         float dist = 0;
         const Vec3 p = closestOnLog(log, feet.x, feet.z, dist);
@@ -164,6 +217,20 @@ float groundHeight(const World& world, const Vec3& feet, const MoveObstacles& ob
     // Standing on furniture (jumped up); from the side resolveObstacles pushes out
     for (const TurnedBox& box : obstacles.furniture)
         if (feet.y >= box.top - kStepUp && overBox(box, feet)) ground = std::max(ground, box.top);
+    // Standing on shapes: the top face below the feet (slanted on ramps), the surface of a sphere
+    for (const ShapeCollider& shape : obstacles.shapes) {
+        if (!nearShape(shape, feet)) continue;
+        float top = -1e9f;
+        if (shape.radius > 0) {
+            const float dist = std::hypot(feet.x - shape.x, feet.z - shape.z);
+            if (dist < shape.radius) top = sphereTop(shape, dist);
+        } else {
+            float lx, lz;
+            toShape(shape, feet.x, feet.z, lx, lz);
+            if (std::abs(lx) <= shape.halfWidth && std::abs(lz) <= shape.halfLength) top = shapeTopAt(shape, lx, lz);
+        }
+        if (feet.y >= top - kStepUp) ground = std::max(ground, top);
+    }
     return ground;
 }
 
@@ -191,6 +258,15 @@ void standUpFromBed(PlayerState& s, float viewYaw, const World& world, const Mov
         return;
     }
     // Bed no longer there: simply get up where you are (then falls to the ground)
+}
+
+float shapeTopAt(const ShapeCollider& s, float lx, float lz) {
+    // u, v: 0..1 across the footprint; the diagonal from corner 0 to corner 2 (u = v) splits the two triangles
+    const float u = s.halfWidth > 0 ? std::clamp((lx + s.halfWidth) / (2.0f * s.halfWidth), 0.0f, 1.0f) : 0.5f;
+    const float v = s.halfLength > 0 ? std::clamp((lz + s.halfLength) / (2.0f * s.halfLength), 0.0f, 1.0f) : 0.5f;
+    const float* h = s.top;
+    if (u >= v) return h[0] + (h[1] - h[0]) * u + (h[2] - h[1]) * v; // triangle 0-1-2
+    return h[0] + (h[3] - h[0]) * v + (h[2] - h[3]) * u;             // triangle 0-2-3
 }
 
 float PlayerState::horizontalSpeed() const { return std::sqrt(velForward * velForward + velRight * velRight); }

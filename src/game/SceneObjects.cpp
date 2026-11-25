@@ -53,7 +53,75 @@ void appendBlock(MeshData& mesh, const BoxCollider& box, int look, bool open) {
     addBox(mesh, Xform{}, {box.minX, box.top - cap, box.minZ - 0.08f}, {box.maxX, box.top, box.maxZ + 0.08f},
            paint(stone ? 0xC2BBAC : 0x4F8A2C, kStone, shade));
 }
+// Colors of the looks of a shape (ShapeLook): sides and top face, material for character.frag
+struct ShapePaint {
+    uint32_t side, top;
+    int      material;
+};
+constexpr ShapePaint kShapePaints[(int)ShapeLook::Count] = {
+    {0x8E8A82, 0xA29D92, kStone}, // stone
+    {0x7E5A38, 0x92683F, 0},      // wood (material "cloth" like the planks of the building pieces)
+    {0xA06C40, 0x4F8A2C, kStone}, // earth with grass on top, like the blocks
+    {0xC2AE84, 0xD3C298, kStone}, // sand
+};
+
+// One flat triangle, wound so that its normal points away from inside (degenerate ones of a wedge are left out:
+// normalize(0) would give NaN in the picture)
+void addFlatTriangle(MeshData& mesh, Vec3 a, Vec3 b, Vec3 c, const Vec3& inside, const Vec3& side, const Vec3& top) {
+    Vec3 n = cross(b - a, c - a);
+    if (length(n) < 1e-6f) return;
+    n = normalize(n);
+    if (dot(n, (a + b + c) * (1.0f / 3.0f) - inside) < 0) {
+        std::swap(b, c);
+        n = -n;
+    }
+    const Vec3 color = n.y > 0.5f ? top : side;
+    const uint32_t base = (uint32_t)mesh.vertices.size();
+    for (const Vec3& p : {a, b, c}) mesh.vertices.push_back({p, n, color});
+    mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2});
+}
+
+// Part of a shape (scene/Scene.h sceneShape): sphere, or box with its top face as the two triangles of the collision
+void appendShapePart(MeshData& mesh, const ShapeCollider& s, int look, float shade) {
+    const ShapePaint& paintOf = kShapePaints[std::clamp(look, 0, (int)ShapeLook::Count - 1)];
+    const Vec3 side = paint(paintOf.side, paintOf.material, shade), top = paint(paintOf.top, paintOf.material, shade);
+    if (s.radius > 0) {
+        const int segments = std::clamp((int)(s.radius * 10.0f), 16, 40); // finer when large: a round silhouette
+        modelkit::addEllipsoid(mesh, modelkit::Xform{}, {s.x, s.bottom + s.radius, s.z}, {s.radius, s.radius, s.radius},
+                               look == (int)ShapeLook::Grass ? top : side, segments, segments / 2);
+        return;
+    }
+    const float c = std::cos(s.yaw), sn = std::sin(s.yaw);
+    const float lx[4] = {-s.halfWidth, s.halfWidth, s.halfWidth, -s.halfWidth};
+    const float lz[4] = {-s.halfLength, -s.halfLength, s.halfLength, s.halfLength};
+    Vec3 low[4], high[4];
+    float sumTop = 0;
+    for (int i = 0; i < 4; ++i) { // rotated like rotateYaw in Scene.cpp
+        const float x = s.x + c * lx[i] - sn * lz[i], z = s.z + sn * lx[i] + c * lz[i];
+        low[i] = {x, s.bottom, z};
+        high[i] = {x, std::max(s.top[i], s.bottom), z};
+        sumTop += high[i].y;
+    }
+    const Vec3 inside{s.x, (s.bottom + sumTop * 0.25f) * 0.5f, s.z};
+    addFlatTriangle(mesh, low[0], low[1], low[2], inside, side, top); // bottom
+    addFlatTriangle(mesh, low[0], low[2], low[3], inside, side, top);
+    addFlatTriangle(mesh, high[0], high[1], high[2], inside, side, top); // top: diagonal 0-2 as shapeTopAt
+    addFlatTriangle(mesh, high[0], high[2], high[3], inside, side, top);
+    for (int i = 0; i < 4; ++i) { // sides
+        const int j = (i + 1) % 4;
+        addFlatTriangle(mesh, low[i], low[j], high[j], inside, side, top);
+        addFlatTriangle(mesh, low[i], high[j], high[i], inside, side, top);
+    }
+}
 } // namespace
+
+void appendShape(MeshData& mesh, const SceneEntity& entity, ShapeKind kind, const WorldPlacement& placement) {
+    std::vector<ShapeCollider> parts;
+    sceneShape(entity, kind, placement, parts);
+    // Every shape a touch lighter or darker than its neighbor (from its number): painted rather than uniform
+    const float shade = 0.92f + 0.04f * (float)(entity.id % 4);
+    for (const ShapeCollider& part : parts) appendShapePart(mesh, part, entity.look, shade);
+}
 
 void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time) {
     using namespace modelkit;
@@ -113,6 +181,7 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
             appendBlock(mesh, box, def->sub, open);
             break;
         }
+        case AssetKind::Shape: appendShape(mesh, e, (ShapeKind)def->sub, p); break;
         case AssetKind::Model:
             if (!renderer.hasModel(def->model)) appendBed(mesh, p.position, p.yaw, 0x8E2E22); // fallback model
             break;

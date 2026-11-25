@@ -170,7 +170,11 @@ Editor (scenes into a test folder: XDG_DATA_HOME): without arguments it starts w
 --workspace W / --script go straight into a project (the example "Verteidigung" if none is named).
 --script "place ASSET X Z; place enemy X Z TEMPLATE; category TAB; sculpt raise|lower|smooth|flatten X Z RADIUS S;
 parent ID PARENT; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID [ID ...]; group; duplicate; delete;
-box ID WIDTH HEIGHT DEPTH (size of a volume); gizmo move|rotate|scale;
+box ID WIDTH HEIGHT DEPTH (size of a volume or shape); solid ID 0|1 (collision of a shape or block); look ID N;
+steps ID N; corners ID A B C D (top face of a box, 0..1); resize ID SIDE M [both] (SIDE +x -x +y -y +z -z) and
+corner ID K DX DY DZ [both] (like dragging the side/corner handles); part ID side|corner N [ARROW M] (choose a side
+0..5 = +x -x +y -y +z -z or corner of a volume/shape as with a second click on it, optionally drag arrow ARROW of its
+gizmo M m outwards); gizmo move|rotate|scale; `place` lands on the top object at that spot (like a click from above);
 panel left|right|bottom SIZE; save; play" edits it (play = F5: starts the game as a separate window, output in
 editor/play.log – end it afterwards; if the scene is the map of the loaded project, as a match with its play style,
 otherwise as a scene alone; when opening a scene by --scene or `open` the editor loads the project whose map it is)
@@ -196,7 +200,7 @@ it or begins a copy of the example under this name). Script steps: `workspace sc
 `node KIND X Y [VARIABLE]` (new nodes count from the highest number + 1, in the example from 79),
 `value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in mode.txt; pins by their key,
 e.g. `template`, `b`, `out`), `suggest NO PIN X Y` (drop a link from this pin on the canvas: opens the list of fitting
-nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `view X Y LEVEL`, `template NAME` (create or select),
+nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `volume-list NO` (opens the list of the volumes of the map at the pin "Volume"), `view X Y LEVEL`, `template NAME` (create or select),
 `property TEMPLATE KEY VALUE` (keys of the base type: health, damage, nexus_damage, speed, swing_pause, reach,
 attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`), `map SCENE` (map of the project, `-` = valley from
@@ -548,7 +552,17 @@ src/scene/     Scene (shared, b3d_common): scene/map as in Unreal/Unity – terr
                SceneVolume with contains(); the logic names a volume by the name of its object: the server
                (ServerDefense.cpp updateVolumes, one bit per player and volume, at most kMaxVolumes) reports
                event.volume_entered / event.volume_left, node player.in_volume asks; e.g. with player.defeat a zone in
-               which players die. Only the editor draws their edges; server API `volumes`). Built-in example scene "Sprunglauf"
+               which players die. Only the editor draws their edges; server API `volumes`; in the logic inspector the pin
+               "Volume" is a list of the volumes of the map, the one selected in the scene first: Editor::volumePicker),
+               shapes (AssetKind::Shape, tab "Shapes": shape.box/wedge/stairs/sphere, ShapeKind = sub; blockout bodies of
+               any size: SceneEntity::size, look (ShapeLook), steps, corners = height of the top face at its four corners
+               as a share 0..1 – a wedge is a box with the front corners at 0 –, solid; file lines "box", "shape ID LOOK
+               STEPS C0..C3", "ghost ID" = without collision, also for blocks. sceneShape gives the parts (stairs one per
+               step) as rules/PlayerMovement ShapeCollider: drawn by game/SceneObjects appendShape (top face as the same
+               two triangles 0-1-2/0-2-3 as shapeTopAt) and collided with via MoveObstacles::shapes – only players (like
+               the beds; enemies and their pathfinder do not know them yet, nor does the side view): low edges up to
+               kStepUp and gentle slopes are walked onto, you stand on top; Scene::shapes on server (Server::shapes_,
+               log "N shape parts with collision", server API `shapes`) and client (Game::sceneShapes_)). Built-in example scene "Sprunglauf"
                (assets/scenes, embedded; loadSceneNamed/listScenes know it as long as none of the same name lies in
                the folder); "terrain custom EDGE flat H" = flat map without heights.bin. File:
                userDataDir()/scenes/NAME/scene.txt (+ heights.bin). Game: best3dgame --scene NAME (locally,
@@ -610,7 +624,19 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                its look; selected it shows its attention in red and kGuardLeash outside, in the inspector you change
                the template; the scene is only computed in between: Renderer::setSceneRect – all scene targets in this size, created anew only after 8
                frames of the same size, stretched until then), gizmo at the selected object (EditorGizmo.cpp: drawn in
-               screen space via the overlay, W/E/R move/rotate/scale, Shift snaps, Esc while dragging aborts; dragged
+               screen space via the overlay, W/E/R move/rotate/scale, Shift snaps, Esc while dragging aborts; at a volume
+               or shape alone "Scale" shows squares at its sides and corners instead of the axes (as Unity's
+               BoxBoundsHandle / the corner mode of Unreal's CubeGrid; Editor::sizeBox, updateSizeDrag ->
+               applySizeGrowth): a side moves alone, the opposite one stays, Alt = both; a corner follows the mouse in
+               the screen plane and moves its three sides; Ctrl at a golden top corner of a box/wedge raises only that
+               corner (SceneEntity::corners); a second click on the selected volume/shape chooses the side or corner
+               there (Editor::part_, pickPart): it glows light blue and the gizmo sits at it with arrows along the axes
+               of the object (Handle::Part, applyPartMove – a side one arrow, a corner three; the height arrow of a top
+               corner of a box/wedge raises only it), Esc goes back to the whole object; the inspector scrolls with the
+               mouse wheel when it is longer; placing and moving on the ground land on any object of the scene, not only
+               on the terrain (groundUnderCursor: ray against the triangles of meshes_ by object, sceneParts_, the
+               selection left out when dragging it; on a wall the object sits at that height, sticking in it), the marker lies on that
+               surface; no ring on the ground under the selection (the outline shows it); dragged
                trees stand at the new spot via TreeMotion::placed, the forest is only set up anew when releasing – only
                the positions: Renderer::updateTreePlacements), viewport with fly camera (RMB + WASD/Q/E; no collision:
                it flies through ground and objects), selection of one or several objects (EditorSelection.cpp: Shift + click

@@ -481,6 +481,19 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              }
              return ok(std::format("\"volumes\":[{}]", list));
          }},
+        {"shapes", "",
+         "Shapes of the map with collision (box, wedge, stairs = one part per step, sphere): center, footprint, "
+         "rotation, bottom and the top face at its four corners (m)",
+         [](Server& s, std::string&, double) {
+             std::string list;
+             for (const ShapeCollider& p : s.shapes_)
+                 list += std::format("{}{{\"x\":{:.2f},\"z\":{:.2f},\"width\":{:.2f},\"depth\":{:.2f},\"yaw\":{:.0f},"
+                                     "\"bottom\":{:.2f},\"top\":[{:.2f},{:.2f},{:.2f},{:.2f}],\"sphere\":{}}}",
+                                     list.empty() ? "" : ",", p.x, p.z, p.halfWidth * 2, p.halfLength * 2,
+                                     p.yaw * 180.0f / 3.14159265f, p.bottom, p.top[0], p.top[1], p.top[2], p.top[3],
+                                     p.radius > 0 ? "true" : "false");
+             return ok(std::format("\"shapes\":[{}]", list));
+         }},
         {"logic", "",
          "Logic of the game mode (project from the editor): project, map (scene, empty = valley from the seed), play "
          "style, phases, variables with values, effort so far",

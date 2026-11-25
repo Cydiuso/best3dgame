@@ -288,7 +288,9 @@ void Server::sendResources(double now) {
 void Server::loadDefense() {
     loadProject();
     // Blocks and pickups of the map (fixed; the clients read the same from the scene)
-    blockBoxes_ = scene_ ? scene_->blocks(world_.terrain()) : std::vector<BoxCollider>{};
+    blockBoxes_ = scene_ ? scene_->blocks(world_.terrain(), true) : std::vector<BoxCollider>{};
+    shapes_ = scene_ ? scene_->shapes(world_.terrain()) : std::vector<ShapeCollider>{};
+    if (!shapes_.empty()) serverLog("Map: {} shape parts with collision", shapes_.size());
     pickups_ = scene_ ? scene_->pickups(world_.terrain()) : std::vector<ScenePickup>{};
     pickupBackAt_.assign(pickups_.size(), 0.0);
     volumes_ = scene_ ? scene_->volumes(world_.terrain()) : std::vector<SceneVolume>{};

@@ -56,7 +56,127 @@ bool ringAngle(const Vec3& pivot, const Vec3& o, const Vec3& d, float& angle) {
 
 float snapTo(float v, float step) { return std::round(v / step) * step; }
 
+// Size handles: sides and corners of a box with a size (volume, shape)
+constexpr float kSidePixels = 6;      // half edge of the square at the middle of a side (units)
+constexpr float kCornerPixels = 4.5f; // half edge of the square at a corner
+constexpr uint32_t kColorCorner = 0xF2E6CCFF, kColorSlant = 0xE8BE6AFF;
+constexpr float kMinSize = 0.1f; // m
+// Top corner (order of SceneEntity::corners) of corner k (bits +x = 1, +y = 2, +z = 4)
+int topCornerOf(int k) {
+    const bool px = k & 1, pz = k & 4;
+    return pz ? (px ? 2 : 3) : (px ? 1 : 0);
+}
+float component(const Vec3& v, int axis) { return axis == 0 ? v.x : axis == 1 ? v.y : v.z; }
+void setComponent(Vec3& v, int axis, float value) { (axis == 0 ? v.x : axis == 1 ? v.y : v.z) = value; }
+
 } // namespace
+
+Vec3 Editor::SizeBox::normal(int f) const {
+    const float sign = f % 2 == 0 ? 1.0f : -1.0f;
+    const int axis = f / 2;
+    return (axis == 0 ? ax : axis == 1 ? Vec3{0, 1, 0} : az) * sign;
+}
+Vec3 Editor::SizeBox::face(int f) const {
+    const Vec3 center = foot + Vec3{0, size.y * 0.5f, 0};
+    Vec3 p = center + normal(f) * (component(size, f / 2) * 0.5f);
+    if (f == 2) p.y = (top[0] + top[1] + top[2] + top[3]) * 0.25f; // a slanted top: its middle
+    return p;
+}
+Vec3 Editor::SizeBox::corner(int k) const {
+    const float sx = k & 1 ? 0.5f : -0.5f, sz = k & 4 ? 0.5f : -0.5f;
+    Vec3 p = foot + ax * (sx * size.x) + az * (sz * size.z);
+    p.y = k & 2 ? top[topCornerOf(k)] : foot.y;
+    return p;
+}
+
+bool Editor::sizeBox(SizeBox& b) const {
+    if (gizmoMode_ != GizmoMode::Scale || !alsoSelected_.empty() || !scene_ || !world_ || tool_ != Tool::Select ||
+        partActive())
+        return false;
+    const SceneEntity* e = scene_->find(selected_);
+    return e && sizeBoxOf(*e, b);
+}
+
+bool Editor::sizeBoxOf(const SceneEntity& entity, SizeBox& b) const {
+    if (!entity.hasSize() || !scene_ || !world_) return false;
+    const SceneEntity* e = &entity;
+    const AssetDef* def = findAsset(e->asset);
+    const WorldPlacement p = scene_->placement(*e, world_->terrain());
+    b.foot = p.position;
+    b.scale = p.scale;
+    b.size = e->size * p.scale;
+    b.yaw = p.yaw;
+    // Axes of the box in the world: rotated like SceneVolume::contains and sceneShape
+    b.ax = {std::cos(p.yaw), 0, std::sin(p.yaw)};
+    b.az = {-std::sin(p.yaw), 0, std::cos(p.yaw)};
+    const bool shape = def->kind == AssetKind::Shape;
+    b.sphere = shape && (ShapeKind)def->sub == ShapeKind::Sphere;
+    b.slants = shape && ((ShapeKind)def->sub == ShapeKind::Box || (ShapeKind)def->sub == ShapeKind::Wedge);
+    for (int i = 0; i < 4; ++i) b.top[i] = b.foot.y + b.size.y * (b.slants ? std::clamp(e->corners[i], 0.0f, 1.0f) : 1.0f);
+    return true;
+}
+
+bool Editor::partActive() const {
+    return part_ != Handle::None && partIndex_ >= 0 && partOwner_ == selected_ && alsoSelected_.empty() && scene_ &&
+           scene_->find(selected_) && tool_ == Tool::Select;
+}
+
+Vec3 Editor::partPoint(const SizeBox& b) const { return part_ == Handle::Face ? b.face(partIndex_) : b.corner(partIndex_); }
+
+int Editor::partArrows(const SizeBox& b, Vec3 dirs[3], int axes[3]) const {
+    if (part_ == Handle::Face) {
+        dirs[0] = b.normal(partIndex_);
+        axes[0] = partIndex_ / 2;
+        return 1;
+    }
+    const int k = partIndex_; // outwards from the box at this corner
+    dirs[0] = b.ax * (k & 1 ? 1.0f : -1.0f);
+    dirs[1] = Vec3{0, k & 2 ? 1.0f : -1.0f, 0};
+    dirs[2] = b.az * (k & 4 ? 1.0f : -1.0f);
+    for (int i = 0; i < 3; ++i) axes[i] = i;
+    return 3;
+}
+
+// Dragging an arrow of the gizmo at a chosen side or corner: the movement along the arrow (outwards = larger)
+void Editor::updatePartDrag(const Vec3& o, const Vec3& d, bool snap) {
+    SceneEntity* e = scene_->find(selected_);
+    const SizeBox& b = grabBox_;
+    Vec3 dirs[3];
+    int axes[3];
+    const int count = partArrows(b, dirs, axes);
+    if (!e || gizmoDragPart_ < 0 || gizmoDragPart_ >= count) return;
+    float v = 0;
+    if (!closestOnAxis(partPoint(b), dirs[gizmoDragPart_], o, d, v)) return;
+    applyPartMove(gizmoDragPart_, v - grabValue_, window_.input().isKeyHeld(VK_MENU), snap);
+}
+
+// Arrow `arrow` of the chosen side or corner moved by `moved` m outwards (from grabBox_ and grabs_)
+void Editor::applyPartMove(int arrow, float moved, bool both, bool snap) {
+    SceneEntity* e = scene_->find(selected_);
+    const SizeBox& b = grabBox_;
+    Vec3 dirs[3];
+    int axes[3];
+    if (!e || arrow < 0 || arrow >= partArrows(b, dirs, axes)) return;
+    const int axis = axes[arrow];
+    float grow[3] = {0, 0, 0}, sign[3] = {1, 1, 1};
+    if (part_ == Handle::Corner && axis == 1 && (partIndex_ & 2) && b.slants && b.size.y > 1e-3f) {
+        // Height arrow of a top corner of a box or wedge: only this corner, between the bottom and the top
+        const int i = topCornerOf(partIndex_);
+        float height = b.top[i] - b.foot.y + moved;
+        if (snap) height = snapTo(height, 0.25f);
+        e->corners[i] = std::clamp(height / b.size.y, 0.0f, 1.0f);
+        changed_ = true;
+        return;
+    }
+    sign[axis] = part_ == Handle::Face ? (partIndex_ % 2 == 0 ? 1.0f : -1.0f) : ((partIndex_ >> axis) & 1 ? 1.0f : -1.0f);
+    grow[axis] = moved * (both ? 2.0f : 1.0f);
+    applySizeGrowth(grow, sign, both, snap);
+}
+
+bool Editor::cornerSlants(int corner) const {
+    SizeBox b;
+    return corner >= 0 && (corner & 2) && sizeBox(b) && b.slants;
+}
 
 bool Editor::project(const Vec3& p, float& x, float& y) const {
     const float W = viewRight() - viewLeft(), H = viewBottom() - viewTop();
@@ -77,6 +197,7 @@ Editor::GizmoFrame Editor::gizmoFrame() const {
     const SceneEntity* e = scene_ && world_ && tool_ == Tool::Select ? scene_->find(selected_) : nullptr;
     if (!e) return g;
     g.pivot = scene_->placement(*e, world_->terrain()).position;
+    if (SizeBox b; partActive() && sizeBoxOf(*e, b)) g.pivot = partPoint(b); // at the chosen side or corner
     // Axis length in m that is kGizmoPixels long in the picture
     const float H = viewBottom() - viewTop();
     const float distance = std::max(0.5f, length(g.pivot - camera_.position));
@@ -85,14 +206,58 @@ Editor::GizmoFrame Editor::gizmoFrame() const {
     return g;
 }
 
-Editor::Handle Editor::gizmoHandleAt(const GizmoFrame& g) const {
+Editor::Handle Editor::gizmoHandleAt(const GizmoFrame& g, int* part) const {
     if (!g.valid) return Handle::None;
     const Input& in = window_.input();
     const float mx = in.mouseX(), my = in.mouseY(), grab = kGrabPixels * s();
-    // Center first (lies on all axes)
+    if (SizeBox b; partActive() && sizeBoxOf(*scene_->find(selected_), b)) {
+        Vec3 dirs[3];
+        int axes[3];
+        const int count = partArrows(b, dirs, axes);
+        Handle best = Handle::None;
+        float bestDistance = grab;
+        for (int i = 0; i < count; ++i) {
+            float x, y;
+            if (!project(g.pivot + dirs[i] * g.length, x, y)) continue;
+            const float dist = segmentDistance(mx, my, g.cx, g.cy, x, y);
+            if (dist < bestDistance) {
+                bestDistance = dist;
+                best = Handle::Part;
+                if (part) *part = i;
+            }
+        }
+        return best;
+    }
+    // Center first (lies on all axes). With side handles in the middle of the box: the foot point is the bottom side
+    SizeBox b;
+    const bool sized = sizeBox(b);
+    float cx = g.cx, cy = g.cy;
+    if (sized && !project(b.foot + Vec3{0, b.size.y * 0.5f, 0}, cx, cy)) cx = cy = -1e6f;
     const float center = 9 * s();
-    if (gizmoMode_ != GizmoMode::Rotate && std::abs(mx - g.cx) <= center && std::abs(my - g.cy) <= center)
+    if (gizmoMode_ != GizmoMode::Rotate && std::abs(mx - cx) <= center && std::abs(my - cy) <= center)
         return gizmoMode_ == GizmoMode::Move ? Handle::Ground : Handle::Scale;
+    if (sized) {
+        // Sides and corners facing the camera: the nearest square under the mouse
+        Handle best = Handle::None;
+        float bestDistance = 1e9f;
+        auto faceShown = [&](int f) { return dot(b.normal(f), camera_.position - b.face(f)) > 0; };
+        auto consider = [&](const Vec3& at, float half, Handle handle, int index) {
+            float x, y;
+            if (!project(at, x, y)) return;
+            const float d = std::max(std::abs(mx - x), std::abs(my - y));
+            if (d <= half + 3 * s() && d < bestDistance) {
+                bestDistance = d;
+                best = handle;
+                if (part) *part = index;
+            }
+        };
+        for (int f = 0; f < 6; ++f)
+            if (faceShown(f)) consider(b.face(f), kSidePixels * s(), Handle::Face, f);
+        for (int k = 0; k < 8 && !b.sphere; ++k) // a corner is shown with one of its three sides
+            if (faceShown(k & 1 ? 0 : 1) || faceShown(k & 2 ? 2 : 3) || faceShown(k & 4 ? 4 : 5))
+                consider(b.corner(k), kCornerPixels * s(), Handle::Corner, k);
+        return best;
+    }
     if (gizmoMode_ == GizmoMode::Rotate) {
         float best = grab, px = 0, py = 0;
         bool hit = false;
@@ -134,18 +299,49 @@ void Editor::beginGizmoDrag(Handle handle) {
     grabs_.clear();
     for (uint32_t id : selectionRoots()) {
         const SceneEntity* o = scene_->find(id);
-        grabs_.push_back({id, scene_->placement(*o, world_->terrain()).position, o->position.y, o->yaw, o->scale});
+        Grab grab{id, scene_->placement(*o, world_->terrain()).position, o->position.y, o->yaw, o->scale, o->size};
+        std::copy(std::begin(o->corners), std::end(o->corners), grab.corners);
+        grabs_.push_back(grab);
     }
     Vec3 o, d;
     if (!cursorRay(o, d)) return;
     bool ok = true;
     switch (handle) {
+    case Handle::Part: {
+        Vec3 dirs[3];
+        int axes[3];
+        ok = sizeBoxOf(*e, grabBox_) && gizmoHotPart_ >= 0 && gizmoHotPart_ < partArrows(grabBox_, dirs, axes);
+        gizmoDragPart_ = gizmoHotPart_;
+        if (ok) ok = closestOnAxis(partPoint(grabBox_), dirs[gizmoDragPart_], o, d, grabValue_);
+        break;
+    }
+    case Handle::Face:
+    case Handle::Corner: {
+        ok = sizeBox(grabBox_) && gizmoHotPart_ >= 0;
+        gizmoDragPart_ = gizmoHotPart_;
+        if (!ok) break;
+        if (handle == Handle::Face) {
+            ok = closestOnAxis(grabBox_.face(gizmoDragPart_), grabBox_.normal(gizmoDragPart_), o, d, grabValue_);
+            break;
+        }
+        // Corner: it follows the mouse in the plane of the screen through it; Ctrl at a top corner: only up and down
+        const Vec3 at = grabBox_.corner(gizmoDragPart_);
+        if (window_.input().isKeyHeld(VK_CONTROL) && cornerSlants(gizmoDragPart_)) {
+            ok = closestOnAxis(at, {0, 1, 0}, o, d, grabValue_);
+            break;
+        }
+        const Vec3 f = forwardFromYawPitch(camera_.yaw, camera_.pitch);
+        const float facing = dot(d, f);
+        ok = std::abs(facing) > 1e-4f;
+        if (ok) grabPoint_ = o + d * (dot(at - o, f) / facing);
+        break;
+    }
     case Handle::X: ok = closestOnAxis(grabPos_, {1, 0, 0}, o, d, grabValue_); break;
     case Handle::Y: ok = closestOnAxis(grabPos_, {0, 1, 0}, o, d, grabValue_); break;
     case Handle::Z: ok = closestOnAxis(grabPos_, {0, 0, 1}, o, d, grabValue_); break;
     case Handle::Ground: {
         Vec3 ground;
-        ok = groundUnderCursor(ground);
+        ok = groundUnderCursor(ground, nullptr, true); // on other objects too, never on itself
         grabOffset_ = grabPos_ - ground;
         break;
     }
@@ -156,7 +352,7 @@ void Editor::beginGizmoDrag(Handle handle) {
         grabValue_ = std::max(4.0f, std::hypot(in.mouseX() - g.cx, in.mouseY() - g.cy));
         break;
     }
-    case Handle::None: ok = false; break;
+    default: ok = false; break;
     }
     if (ok) gizmoDrag_ = handle;
 }
@@ -168,7 +364,85 @@ void Editor::restoreGrabs() {
             o->position.y = g.height;
             o->yaw = g.yaw;
             o->scale = g.scale;
+            o->size = g.size;
+            std::copy(std::begin(g.corners), std::end(g.corners), o->corners);
         }
+}
+
+// Dragging a side or corner of a box with a size. Sizes in m in the world (grabBox_); the change goes back into the
+// object as its size (divided by the factor of the parents) and a shift of its foot point, so that what is not dragged
+// stays where it is
+void Editor::updateSizeDrag(const Vec3& o, const Vec3& d, bool snap) {
+    SceneEntity* e = scene_->find(selected_);
+    const SizeBox& b = grabBox_;
+    if (!e || grabs_.empty()) return;
+    const Input& in = window_.input();
+    const bool both = in.isKeyHeld(VK_MENU); // Alt: from the middle (the opposite side moves the other way)
+    float grow[3] = {0, 0, 0};                // m per axis the box gets larger
+    float sign[3] = {1, 1, 1};                // which side of the axis moves
+    if (gizmoDrag_ == Handle::Face) {
+        const int f = gizmoDragPart_, axis = f / 2;
+        float v = 0;
+        if (!closestOnAxis(b.face(f), b.normal(f), o, d, v)) return;
+        grow[axis] = (v - grabValue_) * (both ? 2.0f : 1.0f);
+        sign[axis] = f % 2 == 0 ? 1.0f : -1.0f;
+    } else if (in.isKeyHeld(VK_CONTROL) && cornerSlants(gizmoDragPart_)) {
+        // Slant: only this corner of the top face, between the bottom and the top of the box
+        float v = 0;
+        if (!closestOnAxis(b.corner(gizmoDragPart_), {0, 1, 0}, o, d, v) || b.size.y < 1e-3f) return;
+        const int i = topCornerOf(gizmoDragPart_);
+        float height = b.top[i] - b.foot.y + (v - grabValue_);
+        if (snap) height = snapTo(height, 0.25f);
+        e->corners[i] = std::clamp(height / b.size.y, 0.0f, 1.0f);
+        changed_ = true;
+        return;
+    } else {
+        const Vec3 f = forwardFromYawPitch(camera_.yaw, camera_.pitch);
+        const float facing = dot(d, f);
+        if (std::abs(facing) < 1e-4f) return;
+        const Vec3 move = o + d * (dot(grabPoint_ - o, f) / facing) - grabPoint_;
+        const float along[3] = {dot(move, b.ax), move.y, dot(move, b.az)};
+        for (int axis = 0; axis < 3; ++axis) {
+            sign[axis] = (gizmoDragPart_ & (1 << axis)) ? 1.0f : -1.0f;
+            grow[axis] = along[axis] * sign[axis] * (both ? 2.0f : 1.0f);
+        }
+    }
+    applySizeGrowth(grow, sign, both, snap);
+}
+
+// grow: m per axis (width, height, depth in the world) the box gets larger, sign: which side of the axis moves (+1 the
+// positive one); both: both sides of the axis (the middle stays). From grabBox_ and the pose when grabbing (grabs_)
+void Editor::applySizeGrowth(const float grow[3], const float sign[3], bool both, bool snap) {
+    SceneEntity* e = scene_->find(selected_);
+    const SizeBox& b = grabBox_;
+    if (!e || grabs_.empty()) return;
+    Vec3 size = b.size, shift{};
+    int dragged = 0; // axis of the largest change (a sphere takes it for all three)
+    for (int axis = 0; axis < 3; ++axis) {
+        const float before = component(b.size, axis);
+        if (grow[axis] == 0) continue;
+        float after = std::max(before + grow[axis], kMinSize);
+        if (snap) after = std::max(snapTo(after, 0.5f), kMinSize);
+        const float change = after - before;
+        setComponent(size, axis, after);
+        if (std::abs(grow[axis]) > std::abs(grow[dragged])) dragged = axis;
+        // The side that is not dragged stays: the middle goes half the change towards the dragged one (both sides: it
+        // stays). The box stands on its foot point – the bottom side moves the foot point itself
+        if (axis == 1) {
+            if (both) shift.y -= change * 0.5f;
+            else if (sign[1] < 0) shift.y -= change;
+        } else if (!both) {
+            shift = shift + (axis == 0 ? b.ax : b.az) * (sign[axis] * change * 0.5f);
+        }
+    }
+    if (b.sphere) { // stays round: all three take the dragged one
+        const float diameter = component(size, dragged);
+        size = {diameter, diameter, diameter};
+    }
+    e->size = size * (1.0f / std::max(b.scale, 1e-4f));
+    scene_->setWorldXZ(*e, b.foot.x + shift.x, b.foot.z + shift.z, world_->terrain());
+    e->position.y = grabs_.front().height + shift.y;
+    changed_ = true;
 }
 
 // The handle gives a change measured at the object the gizmo sits at (shift, lift, turn, factor); it is applied to
@@ -184,6 +458,14 @@ void Editor::updateGizmoDrag() {
     const Terrain& terrain = world_->terrain();
     Vec3 o, d;
     if (!cursorRay(o, d)) return;
+    if (gizmoDrag_ == Handle::Face || gizmoDrag_ == Handle::Corner) {
+        updateSizeDrag(o, d, snap);
+        return;
+    }
+    if (gizmoDrag_ == Handle::Part) {
+        updatePartDrag(o, d, snap);
+        return;
+    }
     float v = 0;
     float shiftX = 0, shiftZ = 0, lift = 0, turn = 0, factor = 1; // m, m, m, degrees, times
     switch (gizmoDrag_) {
@@ -204,7 +486,7 @@ void Editor::updateGizmoDrag() {
         break;
     case Handle::Ground: {
         Vec3 ground;
-        if (!groundUnderCursor(ground)) return;
+        if (!groundUnderCursor(ground, nullptr, true)) return;
         Vec3 to = ground + grabOffset_;
         if (snap) to = {snapTo(to.x, 1.0f), to.y, snapTo(to.z, 1.0f)};
         shiftX = to.x - grabPos_.x;
@@ -227,7 +509,7 @@ void Editor::updateGizmoDrag() {
         factor = scale / std::max(grabScale_, 1e-4f);
         break;
     }
-    case Handle::None: break;
+    default: break;
     }
     const float c = std::cos(radians(turn)), sn = std::sin(radians(turn)); // as Scene rotates children about a parent
     for (const Grab& g : grabs_) {
@@ -300,7 +582,55 @@ void Editor::drawGizmo() {
     const Vec3 axes[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
     const Handle handles[3] = {Handle::X, Handle::Y, Handle::Z};
     const uint32_t colors[3] = {kColorX, kColorY, kColorZ};
-    for (int i = 0; i < 3; ++i) {
+    if (SizeBox part; partActive() && sizeBoxOf(*scene_->find(selected_), part)) {
+        // Arrows at the chosen side or corner, along the axes of the object, in the color of their axis
+        Vec3 dirs[3];
+        int which[3];
+        const int count = partArrows(part, dirs, which);
+        for (int i = 0; i < count; ++i) {
+            float x, y;
+            if (!project(g.pivot + dirs[i] * g.length, x, y)) continue;
+            const bool lit = gizmoDrag_ == Handle::Part ? gizmoDragPart_ == i
+                                                         : gizmoDrag_ == Handle::None && gizmoHot_ == Handle::Part && gizmoHotPart_ == i;
+            const uint32_t c = lit ? kColorHot : colors[which[i]];
+            drawLine(overlay_, g.cx, g.cy, x, y, t, c);
+            const float dx = x - g.cx, dy = y - g.cy, len = std::hypot(dx, dy);
+            if (len < 1) continue;
+            const float ux = dx / len, uy = dy / len, head = 11 * S;
+            for (float side : {-1.0f, 1.0f}) {
+                const float hx = -ux * 0.9f + -uy * 0.45f * side, hy = -uy * 0.9f + ux * 0.45f * side;
+                drawLine(overlay_, x, y, x + hx * head, y + hy * head, t, c);
+            }
+        }
+        overlay_.rect(g.cx - 4 * S, g.cy - 4 * S, 8 * S, 8 * S, kColorHot);
+        return;
+    }
+    SizeBox box;
+    const bool sized = sizeBox(box);
+    if (sized) {
+        // Squares at the sides (color of their axis) and corners facing the camera; the one under the mouse or being
+        // dragged lights up. Top corners that Ctrl slants are golden
+        const bool dragging = gizmoDrag_ == Handle::Face || gizmoDrag_ == Handle::Corner;
+        auto lit = [&](Handle h, int part) {
+            return dragging ? gizmoDrag_ == h && gizmoDragPart_ == part
+                            : gizmoDrag_ == Handle::None && gizmoHot_ == h && gizmoHotPart_ == part;
+        };
+        auto faceShown = [&](int f) { return dot(box.normal(f), camera_.position - box.face(f)) > 0; };
+        auto square = [&](const Vec3& at, float half, uint32_t fill) {
+            float x, y;
+            if (!project(at, x, y)) return;
+            overlay_.rect(x - half - S, y - half - S, 2 * (half + S), 2 * (half + S), 0x1A1712E6); // dark rim
+            overlay_.rect(x - half, y - half, 2 * half, 2 * half, fill);
+        };
+        for (int k = 0; k < 8 && !box.sphere; ++k)
+            if (faceShown(k & 1 ? 0 : 1) || faceShown(k & 2 ? 2 : 3) || faceShown(k & 4 ? 4 : 5))
+                square(box.corner(k), kCornerPixels * S,
+                       lit(Handle::Corner, k) ? kColorHot : (box.slants && (k & 2)) ? kColorSlant : kColorCorner);
+        for (int f = 0; f < 6; ++f)
+            if (faceShown(f) || lit(Handle::Face, f))
+                square(box.face(f), kSidePixels * S, lit(Handle::Face, f) ? kColorHot : colors[f / 2]);
+    }
+    for (int i = 0; i < 3 && !sized; ++i) {
         float x, y;
         if (!project(g.pivot + axes[i] * g.length, x, y)) continue;
         const uint32_t c = color(gizmoMode_ == GizmoMode::Scale ? Handle::Scale : handles[i], colors[i]);
@@ -321,5 +651,7 @@ void Editor::drawGizmo() {
     // Center: move freely on the ground or scale uniformly
     const Handle centerHandle = gizmoMode_ == GizmoMode::Move ? Handle::Ground : Handle::Scale;
     const uint32_t c = color(centerHandle, 0xF2E6CCFF);
-    overlay_.outline(g.cx - 7 * S, g.cy - 7 * S, 14 * S, 14 * S, std::max(1.5f, 2 * S), c);
+    float cx = g.cx, cy = g.cy;
+    if (sized && !project(box.foot + Vec3{0, box.size.y * 0.5f, 0}, cx, cy)) return;
+    overlay_.outline(cx - 7 * S, cy - 7 * S, 14 * S, 14 * S, std::max(1.5f, 2 * S), c);
 }

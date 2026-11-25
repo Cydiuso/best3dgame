@@ -71,6 +71,22 @@ struct TurnedBox {
     float bottom = 0, top = 0;         // m
 };
 
+// Shape of a map (scene/Scene.h, assets "shape.*"): a box rotated about the vertical axis whose top face may slant –
+// it has its own height at each of the four corners (ramp, wedge; stairs are one box per step) – or a sphere. Stops
+// players; low edges (up to kStepUp) and gentle slopes are walked onto, you can stand on top
+struct ShapeCollider {
+    float x = 0, z = 0;                  // center of the footprint (m)
+    float halfWidth = 0, halfLength = 0; // half extent along local x and local z (m)
+    float yaw = 0;                       // rotation like TurnedBox (local -z = front), radians
+    float bottom = 0;                    // m
+    // Top face at the corners (-x,-z), (+x,-z), (+x,+z), (-x,+z) in m: two triangles 0-1-2 and 0-2-3 (the editor draws
+    // the same ones, game/SceneObjects)
+    float top[4] = {};
+    float radius = 0;                    // > 0: a sphere of this radius around (x, bottom + radius, z) instead of the box
+};
+// Height of the top face at the local point (lx, lz) – the same two triangles as ShapeCollider::top
+float shapeTopAt(const ShapeCollider& shape, float lx, float lz);
+
 struct MoveObstacles {
     std::span<const Vec3>        players; // feet of other figures (figures do not push through each other)
     std::span<const Vec3>        crowd;   // feet of further figures with their own distance (enemies among themselves, wider)
@@ -80,6 +96,7 @@ struct MoveObstacles {
     std::span<const BoxCollider> boxes;   // building pieces (walls, doors, palisades, workbenches)
     std::span<const uint8_t>     felled;  // per tree 1 = felled (Forest::felledFlags): only the stump blocks
     std::span<const TurnedBox>   furniture; // beds (only for players; enemies walk through, their pathfinder does not know them)
+    std::span<const ShapeCollider> shapes;  // shapes of the map with collision (only for players, like the beds)
     bool throughDoors = true;             // doors let through (players yes, enemies no)
     bool roamFree = false;                // may leave the player area (enemies in defense mode)
     float speedFactor = 1.0f;             // factor on the speed (enemies: leisurely in the first rounds)
