@@ -239,17 +239,25 @@ In the editor (`best3dgame_editor`) you develop a **project**: the rules of a ma
 C++. It starts with the **project selection**: open one of your projects or an example, or create a new one from an
 example. With a project open, the button **Project: NAME** at the left of the title bar opens the project menu (save,
 play, project selection, the projects opened last, the folder of the project, options, quit); the bar below holds the
-workspaces, **Save** (everything that has changes, Ctrl+S) and **Play (F5)**. Every edge between two areas can be
+**tabs**, **Save** (everything that has changes, Ctrl+S) and **Play (F5)**. As in Unreal or Visual Studio every
+document opens in a tab: the scene and the project are always there, runes and templates join them when you open them
+(double click in the asset browser or a click on the page *Projekt*) and close with the cross. Every edge between two areas can be
 dragged with the mouse. The **options** set the colors (four themes), the language, the size of the interface and of
 the font, and how elaborately the scene is drawn in the editor (shadows, antialiasing, resolution ... – lower levels
-keep a large scene fluid while building; the game has its own options). The workspaces:
+keep a large scene fluid while building; the game has its own options). The tabs:
 
-- **Logik** (logic) – the rules as a graph of **nodes** that you connect (like Blueprints in Unreal). A rule begins at
+- **Projekt** (project) – the project as a whole: name, **map**, **play style**, the **game mode** with its **phases**,
+  the **runes** every match runs (in this order) and the **templates**.
+- **Runen** (runes) – all rules live in runes: graphs of **nodes** that you connect (like Blueprints in Unreal). A
+  project can have any number of them, in folders (asset browser of the scene, tab *Runen*: "+ Ordner", "+ Rune",
+  rename and delete in the inspector). The project names the runes every match runs – the examples have the rune
+  *GameMode* with the rules of their game mode –, a scene can add one more of its own for when it is the map (like the
+  level blueprint of Unreal). Every event reaches all of them. A rule begins at
   an *event* (red: "Phase beginnt", "Gegner wurde besiegt", "Zeitgeber läuft ab" ...), the white flow leads through
   *actions* ("Welle starten", "Gegenstand geben", "Phase wechseln"), colored wires deliver values (green = number,
   gold = template ...). Clicking nodes on the left inserts them; dragging from pin to pin connects, right click
-  disconnects; fixed values are entered on the right. Part of it are **variables** (e.g. the round) and the **phases**
-  of the match. Errors appear right away at the bottom and in red at the node.
+  disconnects; fixed values are entered on the right. Every rune has its own **variables** (e.g. the round). Errors
+  appear right away at the bottom and in red at the node.
 - **Vorlagen** (templates) – assets with **properties**: an enemy with so and so much health, damage, speed, reach.
   The logic can read custom properties (e.g. "Gold"). Plus the **look**: size, width, antlers and three colors (body,
   growth, eyes) – the preview next to it shows the enemy right away, as it walks and strikes in the game. Whoever has
@@ -257,7 +265,7 @@ keep a large scene fluid while building; the game has its own options). The work
   `models` of the project and chooses it under "Modell"; it moves as a whole (still without skeleton animation).
 - **Szene** (scene) – building maps (terrain, trees, objects). The button "Szene: NAME" above the picture leads to
   the list of the scenes (open another one, create a new one). One scene is the **map of the project** ("Als Karte
-  verwenden" above the picture, or under *Logik*, nothing selected, "Karte" on the right): the match then plays there
+  verwenden" above the picture, or on the page *Projekt* under "Karte"): the match then plays there
   instead of in the valley from the seed
   – with the terrain, the trees, gathering spots and building pieces as placed. The *nexus* stands where you put it,
   players start at the *spawn points*, and the enemies set out from the placed *enemy villages* (round 1 from the first,
@@ -267,8 +275,8 @@ keep a large scene fluid while building; the game has its own options). The work
   goes back and recovers. Guards do not count towards the wave, stay standing over the rounds and after a defeat are
   only back in the next match (or earlier via the node "Wachen neu aufstellen"). At most 30 per map.
 
-**Jump and run:** instead of the free 3D view a project can choose the **play style side view** (*Logik*, nothing
-selected, "Spielart" on the right) – running and jumping in a plane, the camera looks from the side, as in old 2D
+**Jump and run:** instead of the free 3D view a project can choose the **play style side view** (page *Projekt*,
+"Spielart") – running and jumping in a plane, the camera looks from the side, as in old 2D
 games. You steer with A/D or the arrow keys, jump with Space or W: a short tap = a small hop, holding = full height.
 The movement is built forgiving, as known from good platformers: shortly after an edge the jump still works ("coyote
 time"), pressed shortly before landing it counts too, and whoever only grazes a corner slides past. Run speed, jump

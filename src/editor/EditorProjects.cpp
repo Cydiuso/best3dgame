@@ -58,11 +58,11 @@ void Editor::refreshProjects() {
         e.map = p.map;
         e.sideView = p.play.sideView;
         e.templates = (int)p.templates.size();
-        e.nodes = (int)p.mode.graph.nodes.size();
+        for (const Rune& rune : p.runes) e.nodes += (int)rune.graph.nodes.size();
         e.example = std::find(own.begin(), own.end(), name) == own.end();
         if (!e.example) {
             std::error_code ec;
-            for (const char* file : {"project.txt", "templates.txt", "mode.txt"}) {
+            for (const char* file : {"project.txt", "templates.txt"}) {
                 const auto time = std::filesystem::last_write_time(projectDirFor(name) / file, ec);
                 if (!ec) e.time = std::max(e.time, time);
             }
@@ -86,7 +86,8 @@ void Editor::openProject(const std::string& name) {
         loadProject(name);
         project_.name = name; // a name without files: a copy of the example under this name
         page_ = Page::Editor;
-        workspace_ = Workspace::Scene;
+        tabs_.resize(2); // the tabs of the project before go
+        enterTab(0);
         scenesOpen_ = false;
         scene_.reset();
         world_.reset();

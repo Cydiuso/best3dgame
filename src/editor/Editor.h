@@ -34,7 +34,8 @@ struct EditorOptions {
     std::string script;             // --script "...": editing steps for tests (see Editor::runScript)
     // Without one of --scene, --new, --project, --workspace or --script the editor starts with the project selection
     std::string project;            // --project NAME: edit this project (otherwise the example "Verteidigung")
-    std::string workspace;          // --workspace scene|logic|templates: start with it
+    std::string workspace;          // --workspace scene|project|logic|templates: start with this tab (logic: the first
+                                    // rune of the project, templates: the first template)
     std::string theme;              // --theme KEY: colors (EditorTheme.h; test runs use the default without it)
     std::optional<Camera> camera;   // --cam X Y Z YAW PITCH
     float       hours = -1;         // --time
@@ -50,9 +51,9 @@ struct EditorOptions {
 //
 // Window with an open project, from top to bottom:
 //   title bar      program, "Project: NAME" ("*" = unsaved), theme, language, window buttons
-//   main bar       back to the projects | workspaces Scene, Logic, Templates | Save (everything), Play (F5)
-//   workspace      the areas of the workspace; every edge between two areas can be dragged (divider), the sizes are
-//                  remembered per workspace
+//   main bar       tabs: the scene, the project and every rune or template opened | Save (everything), Play (F5)
+//   workspace      what the active tab shows, in areas; every edge between two areas can be dragged (divider), the
+//                  sizes are remembered per kind of tab
 //   status bar     messages, otherwise a hint what the mouse and keys do here; on the right figures of the workspace
 // (EditorChrome.cpp)
 //
@@ -65,8 +66,9 @@ struct EditorOptions {
 // painting with the left button raises/lowers/smooths/levels (custom map). Del deletes, Ctrl+D duplicates, F brings the
 // camera to the object, Esc cancels.
 //
-// Workspace "Logic" = rules of the game mode as a graph of nodes you connect; "Templates" = assets with properties
-// (e.g. an enemy with this much health) – see EditorLogic.cpp.
+// Tab "Project" (EditorProjectPage.cpp): map, play style, game mode with its phases, the runes every match runs and the
+// templates. A rune tab = a graph of nodes you connect; a template tab = an asset with properties (e.g. an enemy with
+// this much health) – see EditorLogic.cpp. Tabs: EditorTabs.cpp.
 //
 // Performance: after painting the terrain is uploaded completely anew (~1 million grid points, throttled to at most
 // every 0.3 s) – later only the painted section. Trees: only the placements change, the models stay.
@@ -107,7 +109,7 @@ private:
 
     // --- Frame of the window (EditorChrome.cpp) ---
     void drawTitleBar();            // own title bar with the window buttons (the window has no system frame)
-    void drawMainBar();             // projects, workspaces, save, play
+    void drawMainBar();             // tabs, save, play
     void drawStatusBar();
     void applyTheme(std::string_view key);
     const EditorTheme& th() const { return *theme_; }
@@ -335,8 +337,41 @@ private:
     std::vector<TreeMotion> treeMotions_;
     bool       treesPending_ = false; // slider in the inspector dragged: upload the trees on release
 
+    // --- Tabs (EditorTabs.cpp): the documents of the main bar – the scene and the project always, runes and templates
+    // once opened (double click in the asset browser, lists on the page Project); they can be closed. The active tab
+    // decides the workspace: Logic shows its rune, Templates its template ---
+    enum class Workspace { Scene, Project, Logic, Templates };
+    struct DocTab {
+        Workspace   kind = Workspace::Scene;
+        std::string name;                 // rune: its path; template: its name
+        float       viewX = 0, viewY = 0; // rune: section of the canvas, kept while another tab is shown
+        int         zoom = 3;
+    };
+    void openTab(Workspace kind, const std::string& name = {}); // the tab of it (new if not open yet) becomes active
+    void activateTab(size_t index);
+    void closeTab(size_t index);           // the scene and the project stay
+    void enterTab(size_t index);           // take over what the tab shows (activateTab without keeping the old view)
+    void renameTabs(Workspace kind, const std::string& before, const std::string& after);
+    void closeTabsOf(Workspace kind, const std::string& name);
+    void keepValidTabs();                  // after loading another project: tabs of what it does not have go
+    std::string tabLabel(const DocTab& tab) const;
+    void drawTabs(float x, float right);   // in the main bar
+    bool runTabScript(const std::vector<std::string>& words);
+    std::vector<DocTab> tabs_{{.kind = Workspace::Scene}, {.kind = Workspace::Project}};
+    size_t              activeTab_ = 0;
+
+    // --- Page of the project (EditorProjectPage.cpp): map, play style, game mode, its runes, templates ---
+    void drawProjectWorkspace();
+    float drawProjectColumn(float x, float y, float w);   // name, map, play style (returns the y below it)
+    float drawGameModeColumn(float x, float y, float w);  // game mode and its phases
+    float drawProjectRunesColumn(float x, float y, float w); // runes of the project, templates
+    std::string runeToAdd_;                // choice "Add" in the list of the runes of the project
+    float projectPageScroll_ = 0, projectPageHeight_ = 0; // the page scrolls when it is longer than the window
+    // Choice from a list of names (arrows) at y, which moves below it; empty: first level "empty" with this text
+    bool pickName(std::string_view label, std::string& value, const std::vector<std::string>& names, const char* empty,
+                  float x, float& y, float w);
+
     // --- Project: visual logic and templates (EditorLogic.cpp) ---
-    enum class Workspace { Scene, Logic, Templates };
     enum class LogicDrag { None, Pan, Node, Link };
     struct LogicPin { // one pin of a node
         uint32_t node = 0;
@@ -354,7 +389,11 @@ private:
     double                   projectChoicesAt_ = -100;
     void saveProject();
     void playProject();          // save and try it in the game (F5): test world with this project
-    void compileProject();       // compile like the game: errors for the display
+    void compileProject();       // compile like the game: errors for the display (rune shown) and for playing (all)
+    // Problems that stop a match of the project: no phase, or a rune of the match missing or with errors. Per rune of
+    // the match (project, then the map's): path and errors (-1 = it does not exist)
+    std::vector<std::pair<std::string, int>> matchRuneErrors_;
+    bool projectPlayable() const;
     void projectChanged();       // unsaved + compile anew
     void renameReferences(PinType type, const std::string& before, const std::string& after);
     void logProjectSummary() const;
@@ -386,12 +425,12 @@ private:
     std::string              mapVolumesOf_;
     double                   mapVolumesAt_ = -100;
     PinType logicPinType(const LogicPin& pin) const;
-    // --- Runes (EditorRunes.cpp): further graphs of visual logic next to the game mode (logic/Project.h Rune), in
-    // folders. The asset browser of the scene shows them in the tab "Runes" (folders, new rune, open, give it to the
-    // scene); the workspace Logic edits either the game mode or one rune (runeOpen_) ---
-    LogicGraph&       logicGraph();          // the graph the workspace Logic shows
+    // --- Runes (EditorRunes.cpp): graphs of visual logic (logic/Project.h Rune), in folders. The asset browser of the
+    // scene shows them in the tab "Runes" (folders, new rune, open, run in the project, give it to the scene); a rune
+    // opens in a tab of its own (runeOpen_ = the rune of the active tab) ---
+    LogicGraph&       logicGraph();          // the graph the active tab shows (an empty one without a rune tab)
     const LogicGraph& logicGraph() const;
-    void openRune(const std::string& path);  // show it in the workspace Logic (empty = the game mode)
+    void openRune(const std::string& path);  // in its tab
     bool createRune(const std::string& folder, const std::string& name);   // false + message if not possible
     bool createRuneFolder(const std::string& folder, const std::string& name);
     void deleteRune(const std::string& path);
@@ -403,10 +442,12 @@ private:
     void drawRuneBrowser(float x0, float y0, float w0, float y1); // tab "Runes" of the asset browser
     void drawRuneInspector(float x, float& y, float w);          // the chosen card in the inspector
     bool runRuneScript(const std::vector<std::string>& words);
-    std::string runeOpen_;                   // path of the rune in the workspace Logic (empty = game mode)
+    void setRunsInProject(const std::string& path, bool runs);
+    std::string runeOpen_;                   // path of the rune of the active tab (empty = none)
+    LogicGraph  noGraph_;                    // logicGraph() without a rune
     std::string runeFolder_;                 // folder the tab "Runes" shows (empty = top level)
     std::string runeChosen_;                 // card selected there: path of a rune, or a folder with a '/' at the end
-    double      runeClickAt_ = -10;          // last click on a card (double click opens)
+    double      runeClickAt_ = -10;          // last click on a card of the asset browser (double click opens: runes, folders, templates)
     std::string runeClicked_;
     void    openNodeSuggestions(const LogicPin& from, float canvasX, float canvasY);
     std::vector<NodeSuggestion> nodeSuggestions() const; // for suggestFrom_, narrowed by suggestSearch_

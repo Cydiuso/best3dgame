@@ -1,5 +1,5 @@
 # best3dgame templates: assets with properties (base type: enemy)
-# The engine uses the properties of the base type; "Gold" is a custom one - only the logic reads it (mode.txt)
+# The engine uses the properties of the base type; "Gold" is a custom one - only the logic reads it (runes/GameMode.rune)
 # Look: size (factor, also on body radius and height), width, antlers (0 = none) and colors as #RRGGBB
 template "Waldwesen" enemy
 property "health" 55

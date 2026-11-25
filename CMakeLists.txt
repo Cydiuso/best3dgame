@@ -240,10 +240,10 @@ set(EMBED_INCS)
 set(EMBED_FILES
   "projects/verteidigung/project.txt|project.txt"
   "projects/verteidigung/templates.txt|templates.txt"
-  "projects/verteidigung/mode.txt|mode.txt"
+  "projects/verteidigung/runes/GameMode.rune|gamemode.rune"
   "projects/sprunglauf/project.txt|sprunglauf-project.txt"
   "projects/sprunglauf/templates.txt|sprunglauf-templates.txt"
-  "projects/sprunglauf/mode.txt|sprunglauf-mode.txt"
+  "projects/sprunglauf/runes/GameMode.rune|sprunglauf-gamemode.rune"
   "scenes/sprunglauf/scene.txt|sprunglauf-scene.txt"
   "lang/de.txt|lang-de.txt")
 foreach(entry ${EMBED_FILES})
@@ -262,7 +262,7 @@ endforeach()
 
 # Icons of the editor (assets/icons/NAME.svg, src/editor/EditorIcons.cpp) the same way
 set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
-    options quit rune)
+    options quit rune scene template)
 set(EDITOR_ICON_INCS)
 foreach(name ${EDITOR_ICONS})
   set(src ${CMAKE_SOURCE_DIR}/assets/icons/${name}.svg)
@@ -524,7 +524,8 @@ add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp
                src/editor/EditorChrome.cpp src/editor/EditorLayout.h src/editor/EditorTheme.cpp src/editor/EditorTheme.h
                src/editor/EditorMenu.cpp src/editor/EditorProjects.cpp src/editor/EditorScenePanels.cpp src/editor/EditorThumbnails.cpp
                src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp
-               src/editor/EditorLogicSuggest.cpp src/editor/EditorRunes.cpp src/editor/EditorLogicDetail.h src/editor/EditorSelection.cpp src/editor/EditorIcons.cpp src/editor/EditorIcons.h src/editor/SvgIcon.cpp src/editor/SvgIcon.h
+               src/editor/EditorLogicSuggest.cpp src/editor/EditorRunes.cpp src/editor/EditorTabs.cpp
+               src/editor/EditorProjectPage.cpp src/editor/EditorLogicDetail.h src/editor/EditorSelection.cpp src/editor/EditorIcons.cpp src/editor/EditorIcons.h src/editor/SvgIcon.cpp src/editor/SvgIcon.h
                ${EDITOR_ICON_INCS})
 target_include_directories(best3dgame_editor PRIVATE ${EMBED_OUT})
 apply_project_options(best3dgame_editor)

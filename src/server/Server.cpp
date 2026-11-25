@@ -115,11 +115,13 @@ int Server::run() {
 
     serverLog("Server shutting down.");
     if (defenseMode()) {
-        LogicVm::Stats stats = logic_.stats(); // game mode and rune of the map together
-        stats.events += runeLogic_.stats().events;
-        stats.instructions += runeLogic_.stats().instructions;
-        stats.seconds += runeLogic_.stats().seconds;
-        stats.aborted += runeLogic_.stats().aborted;
+        LogicVm::Stats stats; // all runes of the match together
+        for (const LogicVm& vm : logics_) {
+            stats.events = std::max(stats.events, vm.stats().events); // every event reaches all of them
+            stats.instructions += vm.stats().instructions;
+            stats.seconds += vm.stats().seconds;
+            stats.aborted += vm.stats().aborted;
+        }
         serverLog("Logic: {} events, {} instructions, {:.3f} ms in total{}", stats.events, stats.instructions,
                   stats.seconds * 1000.0, stats.aborted ? std::format(", {} aborted", stats.aborted) : std::string());
     }

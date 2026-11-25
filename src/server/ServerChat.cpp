@@ -495,21 +495,31 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              return ok(std::format("\"shapes\":[{}]", list));
          }},
         {"logic", "",
-         "Logic of the game mode (project from the editor): project, map (scene, empty = valley from the seed), rune of "
-         "the map, play style, phases, variables (game mode and rune) with values, effort so far",
+         "Logic of the match (project from the editor): project, map (scene, empty = valley from the seed), the runes "
+         "running (those of the project, then the one of the map), play style, phases, variables of all runes with "
+         "values, effort so far",
          [](Server& s, std::string&, double) {
              if (!s.defenseMode()) return fail("Only in the defense game mode.");
              std::string variables, phases;
-             for (LogicVm* vm : s.logics())
-                 for (const LogicProgram::Variable& v : vm->program().variables)
-                     variables += std::format("{}{}:{}", variables.empty() ? "" : ",", jsonString(v.name), vm->value(v));
+             for (LogicVm& vm : s.logics_)
+                 for (const LogicProgram::Variable& v : vm.program().variables)
+                     variables += std::format("{}{}:{}", variables.empty() ? "" : ",", jsonString(v.name), vm.value(v));
              for (const ModePhase& p : s.project_.mode.phases)
                  phases += std::format("{}{}", phases.empty() ? "" : ",", jsonString(p.name));
-             const LogicVm::Stats& stats = s.logic_.stats();
-             return ok(std::format("\"project\":{},\"map\":{},\"rune\":{},\"play\":{},\"game_mode\":{},\"phase\":{},\"phases\":[{}],"
+             std::string runes;
+             for (const std::string& path : s.logicRunes_)
+                 runes += std::format("{}{}", runes.empty() ? "" : ",", jsonString(path));
+             LogicVm::Stats stats;
+             for (const LogicVm& vm : s.logics_) {
+                 stats.events = std::max(stats.events, vm.stats().events);
+                 stats.instructions += vm.stats().instructions;
+                 stats.seconds += vm.stats().seconds;
+             }
+             return ok(std::format("\"project\":{},\"map\":{},\"runes\":[{}],\"map_rune\":{},\"play\":{},\"game_mode\":{},"
+                                   "\"phase\":{},\"phases\":[{}],"
                                    "\"variables\":{{{}}},\"events\":{},\"instructions\":{},\"milliseconds\":{:.3f}",
                                    jsonString(s.project_.name), jsonString(s.scene_ ? s.scene_->name : std::string()),
-                                   jsonString(s.runePath_), jsonString(s.sideRules() ? "side" : "standard"),
+                                   runes, jsonString(s.mapRune_), jsonString(s.sideRules() ? "side" : "standard"),
                                    jsonString(s.project_.mode.name),
                                    jsonString(s.project_.mode.phases[(size_t)s.phaseIndex_].name), phases, variables,
                                    stats.events, stats.instructions, stats.seconds * 1000.0));
@@ -525,9 +535,9 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              std::string name = args.substr(0, split);
              while (!name.empty() && name.back() == ' ') name.pop_back();
              bool found = false;
-             for (LogicVm* vm : s.logics())
-                 if (const LogicProgram::Variable* variable = vm->program().variable(name)) {
-                     vm->setValue(*variable, value);
+             for (LogicVm& vm : s.logics_)
+                 if (const LogicProgram::Variable* variable = vm.program().variable(name)) {
+                     vm.setValue(*variable, value);
                      found = true;
                  }
              if (!found) return fail("This variable does not exist (names: command logic).");

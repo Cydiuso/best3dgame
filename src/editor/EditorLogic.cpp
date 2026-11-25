@@ -1,5 +1,6 @@
-// Editor: edit a project – visual logic of the game mode (canvas with nodes you connect) and templates (assets with
-// properties). Part of the class Editor (Editor.h); data model in logic/Project.h.
+// Editor: edit a project – runes (visual logic: canvas with nodes you connect, one rune per tab) and templates (assets
+// with properties, one per tab). Part of the class Editor (Editor.h); data model in logic/Project.h. The page of the
+// project (map, play style, phases, which runes run) is EditorProjectPage.cpp.
 //
 // Canvas controls: click a node in the list on the left = insert. Drag at the header = move. Drag from one pin to
 // another = connect (only the same color = the same type), right-click on a pin disconnects. Drag on empty space or
@@ -42,10 +43,9 @@ void Editor::loadProject(const std::string& name) {
     logicSelected_ = 0;
     variableSelected_ = -1;
     templateSelected_ = 0;
-    runeOpen_.clear();
     runeFolder_.clear();
     runeChosen_.clear();
-    compileProject();
+    keepValidTabs(); // a rune or template of the same name in the new project stays open (compiles)
     reloadProjectModels(true);
     modelChoicesAt_ = -100; // another folder: reread the model files right away
 }
@@ -84,13 +84,22 @@ int Editor::projectModelIndex(const std::string& file) const {
 }
 
 void Editor::compileProject() {
-    // The graph shown: a rune or the game mode
-    if (const Rune* rune = project_.findRune(runeOpen_)) {
-        logicProgram_ = project_.compileRune(*rune, logicErrors_);
-        return;
+    // The rune shown: its errors at the canvas
+    logicProgram_ = {};
+    logicErrors_.clear();
+    if (const Rune* rune = project_.findRune(runeOpen_)) logicProgram_ = project_.compileRune(*rune, logicErrors_);
+    // Every rune of a match (the project's, then the one of the map if the open scene is it): whether it can be played
+    matchRuneErrors_.clear();
+    for (const std::string& path : project_.matchRunes(sceneIsMap() ? scene_->rune : std::string())) {
+        std::vector<LogicError> errors;
+        if (const Rune* rune = project_.findRune(path)) project_.compileRune(*rune, errors);
+        matchRuneErrors_.emplace_back(path, project_.findRune(path) ? (int)errors.size() : -1);
     }
-    logicProgram_ = project_.compile(logicErrors_);
-    if (project_.mode.phases.empty()) logicErrors_.push_back({0, trKey("The game mode needs at least one phase")});
+}
+
+bool Editor::projectPlayable() const {
+    if (project_.mode.phases.empty()) return false;
+    return std::ranges::all_of(matchRuneErrors_, [](const auto& rune) { return rune.second == 0; });
 }
 
 void Editor::projectChanged() {
@@ -123,15 +132,17 @@ void Editor::playProject() {
     // in the user's folder or as a built-in example (listScenes names both)
     if (const std::vector<std::string> scenes = listScenes();
         !project_.map.empty() && std::find(scenes.begin(), scenes.end(), project_.map) == scenes.end()) {
-        status_ = trf("The map \"{}\" does not exist - save it in the workspace Scene or choose another one in the inspector of the logic",
+        status_ = trf("The map \"{}\" does not exist - save it in the tab Scene or choose another one on the page Project",
                               project_.map);
         statusUntil_ = time_ + 6;
         logInfo("Editor: {}", status_);
         return;
     }
-    if (!logicErrors_.empty()) {
-        status_ = tr("The logic has errors - fix them first (list below)");
-        statusUntil_ = time_ + 4;
+    compileProject();
+    if (!projectPlayable()) {
+        status_ = tr("A rune of the match has errors or there is no phase - see the page Project");
+        statusUntil_ = time_ + 5;
+        openTab(Workspace::Project);
         return;
     }
     stopProcess(playProcess_);
@@ -236,7 +247,7 @@ bool Editor::volumePicker(uint32_t node, int pin, std::string_view label, std::s
 
 void Editor::renameReferences(PinType type, const std::string& before, const std::string& after) {
     // In the game mode and in every rune (they share phases, templates and items)
-    std::vector<LogicGraph*> graphs{&project_.mode.graph};
+    std::vector<LogicGraph*> graphs;
     for (Rune& rune : project_.runes) graphs.push_back(&rune.graph);
     for (LogicGraph* graph : graphs)
         for (LogicNode& node : graph->nodes) {
@@ -259,15 +270,23 @@ void Editor::logProjectSummary() const {
     if (project_.play.sideView)
         logInfo("Project \"{}\": play style side view (run speed {} m/s, jump height {} m in {} s)", project_.name,
                 project_.play.side.runSpeed, project_.play.side.jumpHeight, project_.play.side.jumpSeconds);
-    logInfo("Project \"{}\": game mode \"{}\" with {} phases, {} variables, {} nodes, {} links -> {} words of "
-            "bytecode, {} rules, {} errors",
-            project_.name, project_.mode.name, project_.mode.phases.size(), project_.mode.graph.variables.size(),
-            project_.mode.graph.nodes.size(), project_.mode.graph.links.size(), logicProgram_.code.size(),
-            logicProgram_.entries.size(), logicErrors_.size());
-    for (const LogicError& e : logicErrors_) logInfo("  Error (node {}): {}", e.node, plainText(e.text));
+    std::string projectRunes;
+    for (const std::string& path : project_.projectRunes) projectRunes += std::format("{}\"{}\"", projectRunes.empty() ? "" : ", ", path);
+    logInfo("Project \"{}\": game mode \"{}\" with {} phases, runes of every match: {}{}", project_.name, project_.mode.name,
+            project_.mode.phases.size(), projectRunes.empty() ? std::string("none") : projectRunes,
+            projectPlayable() ? "" : " - NOT playable");
+    std::string tabs;
+    for (size_t i = 0; i < tabs_.size(); ++i)
+        tabs += std::format("{}{}{}", tabs.empty() ? "" : ", ", i == activeTab_ ? "*" : "", tabLabel(tabs_[i]));
+    logInfo("Editor tabs: {}", tabs);
+    if (const Rune* shown = project_.findRune(runeOpen_)) {
+        logInfo("Rune \"{}\" shown: {} variables, {} nodes, {} links -> {} words of bytecode, {} rules, {} errors",
+                shown->path, shown->graph.variables.size(), shown->graph.nodes.size(), shown->graph.links.size(),
+                logicProgram_.code.size(), logicProgram_.entries.size(), logicErrors_.size());
+        for (const LogicError& e : logicErrors_) logInfo("  Error (node {}): {}", e.node, plainText(e.text));
+    }
     // Runes: folders and graphs; which one the workspace shows and which one the open scene uses
-    logInfo("Project \"{}\": {} runes in {} folders{}{}", project_.name, project_.runes.size(), project_.runeFolders.size(),
-            runeOpen_.empty() ? std::string() : std::format(", shown: \"{}\"", runeOpen_),
+    logInfo("Project \"{}\": {} runes in {} folders{}", project_.name, project_.runes.size(), project_.runeFolders.size(),
             scene_ && !scene_->rune.empty() ? std::format(", rune of the scene: \"{}\"", scene_->rune) : std::string());
     for (const std::string& folder : project_.runeFolders) logInfo("  Folder \"{}\"", folder);
     for (const Rune& rune : project_.runes) {
@@ -293,16 +312,14 @@ void Editor::logProjectSummary() const {
 bool Editor::runProjectScript(const std::string& step) {
     const std::vector<std::string> w = splitLine(step);
     if (w.empty()) return false;
-    if (runRuneScript(w)) return true; // runes (EditorRunes.cpp)
+    if (runRuneScript(w) || runTabScript(w)) return true; // runes (EditorRunes.cpp), tabs (EditorTabs.cpp)
     LogicGraph& graph = logicGraph();
     auto number = [&](size_t i) {
         double value = 0;
         if (i < w.size()) parseNumberText(w[i], value);
         return value;
     };
-    if (w[0] == "workspace" && w.size() > 1) { // workspace scene|logic|templates
-        workspace_ = w[1] == "logic" ? Workspace::Logic : w[1] == "templates" ? Workspace::Templates : Workspace::Scene;
-    } else if (w[0] == "project" && w.size() > 1) { // project NAME (load or begin a copy under a new name)
+    if (w[0] == "project" && w.size() > 1) { // project NAME (load or begin a copy under a new name)
         loadProject(w[1]);
         project_.name = w[1];
     } else if (w[0] == "save-project") {
@@ -317,7 +334,7 @@ bool Editor::runProjectScript(const std::string& step) {
         logicSelected_ = graph.add(w[1], (float)number(2), (float)number(3), w.size() > 4 ? w[4] : std::string());
         if (!logicSelected_) logInfo("Editor script: unknown node kind {}", w[1]);
         projectChanged();
-    } else if (w[0] == "value" || w[0] == "flow" || w[0] == "data") { // as in mode.txt
+    } else if (w[0] == "value" || w[0] == "flow" || w[0] == "data") { // as in a .rune file
         std::string error;
         if (!graph.parseLine(w, error)) logInfo("Editor script: {}", error);
         projectChanged();
@@ -351,6 +368,7 @@ bool Editor::runProjectScript(const std::string& step) {
             templateSelected_ = (int)project_.templates.size() - 1;
             projectChanged();
         }
+        if (workspace_ == Workspace::Templates) openTab(Workspace::Templates, w[1]); // the tab shows it
     } else if (w[0] == "property" && w.size() >= 4) { // property TEMPLATE KEY VALUE
         const int index = project_.templateIndex(w[1]);
         if (index < 0) logInfo("Editor script: template {} missing", w[1]);
@@ -651,20 +669,7 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
     const float line = std::max(1.0f, std::round(S));
     panelGround(x, y, w, h);
     overlay_.rect(x + w - line, y, line, h, th().border);
-    float headBottom = panelHeader(x, y, w - line, tr("Nodes"));
-    // Which graph the workspace shows: the game mode or a rune of the project (asset browser of the scene: tab Runes)
-    {
-        std::vector<std::string> graphs{std::string()};
-        for (const Rune& rune : project_.runes) graphs.push_back(rune.path);
-        const auto at = std::ranges::find(graphs, runeOpen_);
-        const int index = at == graphs.end() ? 0 : (int)(at - graphs.begin());
-        const std::string shown = runeOpen_.empty() ? tr("Game mode") : runeOpen_.substr(runeOpen_.rfind('/') + 1);
-        const float labelW = Overlay::textWidth(tr("Graph"), S) + 12 * S;
-        if (const int step = ui_.choice(tr("Graph"), fitText(shown, w - 2 * kPad * S - labelW - 2 * ui_.choiceArrowWidth(), S),
-                                        x + kPad * S, headBottom + 6 * S, w - 2 * kPad * S, kRowH * S, index, (int)graphs.size()))
-            openRune(graphs[(size_t)std::clamp(index + step, 0, (int)graphs.size() - 1)]);
-        headBottom += (kRowH + 6) * S;
-    }
+    const float headBottom = panelHeader(x, y, w - line, tr("Nodes"));
     const float searchW = Overlay::textWidth(tr("Search"), S) + 12 * S;
     ui_.textField(tr("Search"), nodeSearch_, 24, x + kPad * S, headBottom + 6 * S, w - 2 * kPad * S, kRowH * S, searchW);
 
@@ -900,136 +905,42 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         return;
     }
 
-    // Nothing selected, a rune shown: its name, where it is used
-    if (Rune* rune = project_.findRune(runeOpen_)) {
-        heading(tr("Rune"));
-        std::string name = rune->name();
-        const std::string path = rune->path;
-        ui_.textField(tr("Name"), name, 40, x, y, w, rowH, labelW);
-        if (name != rune->name()) renameRune(path, name); // only valid and free names take
-        y += rowH + gap;
-        overlay_.text(x, y, fitText(trf("Folder: {}", rune->folder().empty() ? tr("(top level)") : rune->folder()), w, S),
-                      th().textDim, S);
-        y += 22 * S;
-        y += wrappedText(overlay_, x, y, w,
-                         tr("A rune is a graph of its own with the same nodes and its own variables. A scene that uses it "
-                            "runs it next to the game mode when it is the map of a match: every event reaches both."),
-                         th().textDim, S * 0.9f) + gap;
-        if (scene_) {
-            const bool used = scene_->rune == runeOpen_;
-            overlay_.text(x, y, fitText(used ? trf("Used by the scene {}", scene_->name) : trf("Not used by the scene {}", scene_->name), w, S),
-                          used ? th().ok : th().textDim, S);
-            y += 22 * S;
-            if (ui_.button(used ? tr("Remove from the scene") : tr("Use in the open scene"), x, y, w, rowH))
-                assignRune(used ? std::string() : runeOpen_);
-            y += rowH + gap;
-        }
-        if (ui_.button(tr("Back to the game mode"), x, y, w, rowH)) openRune({});
+    // Nothing selected: the rune – its name, where it runs
+    Rune* rune = project_.findRune(runeOpen_);
+    if (!rune) {
+        y += wrappedText(overlay_, x, y, w, tr("No rune open: double click one in the asset browser (tab Runes)."),
+                         th().textDim, S * 0.9f);
         return;
     }
-    // Nothing selected: the game mode
-    heading(tr("Game mode"));
-    const std::string modeBefore = project_.mode.name;
-    ui_.textField(tr("Name"), project_.mode.name, 32, x, y, w, rowH, labelW);
-    if (project_.mode.name != modeBefore) projectDirty_ = true;
-    y += rowH + 2 * gap;
-    // Map: a scene from the area "Scene" – the server builds the world of the match from it
-    heading(tr("Map"));
-    if (time_ - mapChoicesAt_ > 2.0) {
-        mapChoices_ = listScenes();
-        mapChoicesAt_ = time_;
-    }
-    if (pick(tr("Scene"), project_.map, mapChoices_, tr("Valley from seed").c_str())) projectDirty_ = true;
-    if (scene_ && !changed_ && project_.map != scene_->name &&
-        std::find(mapChoices_.begin(), mapChoices_.end(), scene_->name) != mapChoices_.end()) {
-        if (ui_.button(trf("Take the open scene ({})", scene_->name), x, y, w, rowH)) {
-            project_.map = scene_->name;
-            projectDirty_ = true;
-        }
-        y += rowH + gap;
-    }
+    heading(tr("Rune"));
+    std::string name = rune->name();
+    const std::string path = rune->path;
+    ui_.textField(tr("Name"), name, 40, x, y, w, rowH, labelW);
+    if (name != rune->name()) renameRune(path, name); // only valid and free names take
+    y += rowH + gap;
+    overlay_.text(x, y, fitText(trf("Folder: {}", rune->folder().empty() ? tr("(top level)") : rune->folder()), w, S),
+                  th().textDim, S);
+    y += 22 * S;
     y += wrappedText(overlay_, x, y, w,
-                     project_.map.empty()
-                         ? tr("Without a map the match plays in the valley of the world (seed and settings under \"New world\").")
-                         : tr("The match plays on this scene: terrain, trees, gathering spots and building pieces as "
-                              "placed; nexus, spawn points and enemy villages (round 1 the first, then in turn) set the "
-                              "places."),
-                     th().textDim, S * 0.9f) + 2 * gap;
-    // Play style: free in 3D (defense) or jump-and-run in side view with its own rules for the movement
-    heading(tr("Play style"));
-    {
-        const int at = project_.play.sideView ? 1 : 0;
-        if (const int step = ui_.choice(tr("View"), at ? tr("Side") : tr("Free (3D)"), x, y, w, rowH, at, 2)) {
-            project_.play.sideView = std::clamp(at + step, 0, 1) == 1;
-            projectDirty_ = true;
-        }
-        y += rowH + gap;
-        if (project_.play.sideView) {
-            if (ui_.button(sideRulesOpen_ ? tr("Close the rules") : tr("Rules of the movement ..."), x, y, w, rowH))
-                sideRulesOpen_ = !sideRulesOpen_;
-            y += rowH + gap;
-        }
-        if (project_.play.sideView && sideRulesOpen_) {
-            // The rules need the room: phases and variables are back when you close them
-            std::string fieldHelp;
-            for (const SideField& field : sideFields()) {
-                float value = project_.play.side.*field.member;
-                const std::string label = field.unit[0] ? std::format("{} ({})", tr(field.name), field.unit) : tr(field.name);
-                if (numberField(label.c_str(), value, x, y, w, rowH, 150)) {
-                    project_.play.side.*field.member = std::clamp(value, field.min, field.max);
-                    projectDirty_ = true;
-                }
-                const Input& in = window_.input();
-                if (in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH) {
-                    fieldHelp = tr(field.help); // explanation in the status bar
-                }
-                y += rowH + 4 * S;
-            }
-            y += wrappedText(overlay_, x, y, w,
-                             tr("Jump height and jump duration give gravity and take-off speed. Blocks are 2 m in size: "
-                                "3.1 m jump height clears one step, not two."),
-                             th().textDim, S * 0.9f);
-            if (!fieldHelp.empty()) hint_ = fieldHelp;
-            return;
-        }
-        y += wrappedText(overlay_, x, y, w,
-                         project_.play.sideView
-                             ? tr("Jump and run as in 2D games: running and jumping in one plane, camera from the side. "
-                                  "You build the level in the scene from blocks (tab Jump and run); enemies patrol, the "
-                                  "nexus is the goal.")
-                             : tr("The figures move freely, you see through their eyes."),
-                         th().textDim, S * 0.9f) + 2 * gap;
-    }
-    heading(tr("Phases"));
-    y += wrappedText(overlay_, x, y, w, tr("The kind decides what is allowed in the phase and how the HUD shows it."),
+                     tr("A rune is a graph of visual logic: nodes, links and its own variables. The project runs its "
+                        "runes in every match, a scene can add one of its own for when it is the map; every event "
+                        "reaches all of them."),
                      th().textDim, S * 0.9f) + gap;
-    static constexpr DefensePhase kKinds[] = {DefensePhase::Setup, DefensePhase::Prepare, DefensePhase::Attack,
-                                              DefensePhase::Won, DefensePhase::Lost};
-    int removePhase = -1;
-    for (size_t i = 0; i < project_.mode.phases.size(); ++i) {
-        ModePhase& phase = project_.mode.phases[i];
-        const std::string before = phase.name;
-        ui_.textField(trf("Phase {}", i + 1), phase.name, 24, x, y, w - 28 * S, rowH, 60 * S);
-        if (phase.name != before) {
-            renameReferences(PinType::Phase, before, phase.name);
-            projectChanged();
-        }
-        if (ui_.button("x", x + w - 24 * S, y, 24 * S, rowH)) removePhase = (int)i;
-        y += rowH + 2 * S;
-        if (const int step = ui_.choice(tr("Kind"), tr(phaseKindName(phase.kind)), x, y, w, rowH, (int)phase.kind, 5)) {
-            phase.kind = kKinds[std::clamp((int)phase.kind + step, 0, 4)];
-            projectChanged();
-        }
+    const std::string current = project_.findRune(runeOpen_) ? runeOpen_ : path; // (renaming changes it)
+    const bool inProject = project_.runsInProject(current);
+    if (ui_.checkbox(tr("Runs in every match of the project"), inProject, x, y, w, rowH))
+        setRunsInProject(current, !inProject);
+    y += rowH + gap;
+    if (scene_) {
+        const bool used = scene_->rune == current;
+        overlay_.text(x, y, fitText(used ? trf("Used by the scene {}", scene_->name) : trf("Not used by the scene {}", scene_->name), w, S),
+                      used ? th().ok : th().textDim, S);
+        y += 22 * S;
+        if (ui_.button(used ? tr("Remove from the scene") : tr("Use in the open scene"), x, y, w, rowH))
+            assignRune(used ? std::string() : current);
         y += rowH + gap;
     }
-    if (removePhase >= 0 && project_.mode.phases.size() > 1) {
-        project_.mode.phases.erase(project_.mode.phases.begin() + removePhase);
-        projectChanged();
-    }
-    if (project_.mode.phases.size() < 12 && ui_.button(tr("+ Phase"), x, y, w, rowH)) {
-        project_.mode.phases.push_back({trf("Phase {}", project_.mode.phases.size() + 1), DefensePhase::Prepare});
-        projectChanged();
-    }
+    if (ui_.button(tr("Project settings"), x, y, w, rowH)) openTab(Workspace::Project);
 }
 
 // Bottom, only while the logic has errors: their list; clicking one jumps to its node
@@ -1067,6 +978,9 @@ void Editor::drawTemplatesWorkspace() {
     const float top = contentTop(), H = contentBottom(), rowH = kRowH * S, gap = 6 * S;
     const float line = std::max(1.0f, std::round(S)), unitsW = W / S;
     const Input& in = window_.input();
+    // The template of the active tab (its name may have changed in another way, e.g. by a script)
+    if (activeTab_ < tabs_.size() && tabs_[activeTab_].kind == Workspace::Templates)
+        templateSelected_ = project_.templateIndex(tabs_[activeTab_].name);
     // Three areas side by side: list of the templates | values | look with the preview (if there is room). The edges
     // between them can be dragged. The renderer draws the preview – the UI area stays free there
     divider(TemplatesList, true, std::round(size_[TemplatesList] * S), top, H, 1, 170, unitsW - 620);
@@ -1102,20 +1016,14 @@ void Editor::drawTemplatesWorkspace() {
     } else {
         overlay_.rect(0, y0, W, H - y0, th().panel);
     }
-    panelHeader(0, top, listW - line, tr("Project"));
+    panelHeader(0, top, listW - line, tr("Templates"));
     panelHeader(listW, top, valuesEnd - listW - line, tr("Properties"));
     panelHeader(valuesEnd, top, W - valuesEnd, tr("Look"));
     overlay_.rect(listW - line, top, line, H - top, th().border);
     overlay_.rect(valuesEnd - line, top, line, H - top, th().border);
 
-    // Left: project and list of the templates
+    // Left: list of the templates (a click opens one in its tab)
     float y = y0 + 8 * S;
-    const std::string nameBefore = project_.name;
-    ui_.textField(tr("Name"), project_.name, 32, kPad * S, y, listW - 2 * kPad * S, rowH, 50 * S);
-    if (project_.name != nameBefore) projectDirty_ = true;
-    y += rowH + 2 * gap;
-    overlay_.text(kPad * S, y, tr("Templates"), th().accent, S, true, FontStyle::Bold);
-    y += 24 * S;
     for (size_t i = 0; i < project_.templates.size(); ++i, y += 22 * S) {
         const bool selected = (int)i == templateSelected_;
         const bool hot = !dividerBusy() && in.mouseX() >= 0 && in.mouseX() < listW - 2 * S && in.mouseY() >= y && in.mouseY() < y + 22 * S;
@@ -1126,9 +1034,8 @@ void Editor::drawTemplatesWorkspace() {
         const std::string kind = itemType ? tr(itemType->name) : "?";
         overlay_.text(listW - kPad * S - Overlay::textWidth(kind, S * 0.9f), y + 4 * S, kind, th().textDim, S * 0.9f);
         if (hot && in.wasMouseClicked()) {
-            templateSelected_ = (int)i;
-            ui_.focus(-1);
-            editLabel_.clear();
+            openTab(Workspace::Templates, project_.templates[i].name);
+            return;
         }
     }
     y += gap;
@@ -1138,8 +1045,9 @@ void Editor::drawTemplatesWorkspace() {
             name = trf("Enemy {}", n);
         project_.templates.push_back({.name = name, .base = "enemy"});
         project_.templates.back().fillDefaults();
-        templateSelected_ = (int)project_.templates.size() - 1;
         projectChanged();
+        openTab(Workspace::Templates, name);
+        return;
     }
 
     // Right: properties of the selected template
@@ -1150,8 +1058,9 @@ void Editor::drawTemplatesWorkspace() {
     y += 32 * S;
     const std::string before = t.name;
     ui_.textField(tr("Name"), t.name, 32, x, y, fieldW, rowH, 150 * S);
-    if (t.name != before) { // nodes that name it follow along
+    if (t.name != before) { // nodes that name it follow along, and its tab
         renameReferences(PinType::Template, before, t.name);
+        renameTabs(Workspace::Templates, before, t.name);
         projectChanged();
     }
     y += rowH + 2 * gap;

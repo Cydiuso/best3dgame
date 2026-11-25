@@ -1,2 +1,10 @@
 # best3dgame project (example): the game mode defense from docs/CONCEPT.md
 name "Verteidigung"
+# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
+mode "Verteidigung"
+phase "Aufbau" setup
+phase "Vorbereitung" prepare
+phase "Angriff" attack
+phase "Gewonnen" won
+phase "Verloren" lost
+rune "GameMode"

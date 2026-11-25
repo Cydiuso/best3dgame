@@ -1158,9 +1158,7 @@ int Editor::run(const EditorOptions& options) {
             loadProject(o.project.empty() ? std::string(kDefaultProject) : o.project);
             if (!o.project.empty()) project_.name = o.project; // new project: copy of the example under this name
             page_ = Page::Editor;
-            workspace_ = o.workspace == "logic"       ? Workspace::Logic
-                         : o.workspace == "templates" ? Workspace::Templates
-                                                      : Workspace::Scene;
+            if (!o.workspace.empty()) runTabScript({"workspace", o.workspace});
             // --project named explicitly: stay with it even if the scene belongs to another one
             if (!o.openScene.empty()) openScene(o.openScene, o.project.empty());
             else if (o.newScene == "custom") newCustomScene("Testkarte", 128.0f);
@@ -1222,6 +1220,7 @@ int Editor::run(const EditorOptions& options) {
             }
             if (workspace_ == Workspace::Logic) drawLogicWorkspace();
             else if (workspace_ == Workspace::Templates) drawTemplatesWorkspace();
+            else if (workspace_ == Workspace::Project) drawProjectWorkspace();
             else drawSceneWorkspace(dt);
             drawMainBar();
             drawStatusBar();

@@ -195,21 +195,23 @@ XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --new custom --frames 90 --novsync --
 XDG_DATA_HOME=/tmp/ed $B/best3dgame --scene Testkarte --frames 60 --novsync --cam 0 32 28 0 -32 --screenshot /tmp/s.bmp
 ```
 
-Project (visual logic and templates, src/logic): editor with `--workspace logic|templates` and `--project NAME` (loads
-it or begins a copy of the example under this name). Script steps: `workspace scene|logic|templates`, `project NAME`,
-`node KIND X Y [VARIABLE]` (new nodes count from the highest number + 1, in the example from 79),
-`value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in mode.txt; pins by their key,
+Project (visual logic and templates, src/logic): editor with `--workspace project|logic|templates` and `--project NAME`
+(loads it or begins a copy of the example under this name). Script steps: `workspace scene|project|logic|templates`
+(opens that tab: logic = the first rune of the project, templates = the template chosen last), `close-tab`, `project
+NAME`, `node KIND X Y [VARIABLE]` (into the rune of the active tab; new nodes count from the highest number + 1, in the
+rune GameMode of the example from 79),
+`value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in a .rune file; pins by their key,
 e.g. `template`, `b`, `out`), `suggest NO PIN X Y` (drop a link from this pin on the canvas: opens the list of fitting
 nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `volume-list NO` (opens the list of the volumes of the map at the pin "Volume"), runes: `rune PATH`
-(create if new and show it in the workspace; nodes, values and links then go into it), `game-mode` (show the game mode
-again), `rune-folder PATH`, `scene-rune PATH|-` (rune of the open scene), `delete-rune PATH`, `rune-browse [FOLDER]`
+(create if new and open it in its tab; nodes, values and links then go into it), `project-rune PATH 0|1` (runs in
+every match of the project or not), `rune-folder PATH`, `scene-rune PATH|-` (rune of the open scene), `delete-rune PATH`, `rune-browse [FOLDER]`
 (asset browser, tab Runes), `rune-choose PATH` (folder with '/' at the end), `rune-new folder|rune`, `rune-rename PATH
-NAME`; `view X Y LEVEL`, `template NAME` (create or select),
+NAME`; `view X Y LEVEL`, `template NAME` (create or select; in a template tab: open its tab),
 `property TEMPLATE KEY VALUE` (keys of the base type: health, damage, nexus_damage, speed, swing_pause, reach,
 attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`), `map SCENE` (map of the project, `-` = valley from
-seed), `play side|standard`, `rule KEY VALUE`, `save-project`. The output names nodes, bytecode, rules, errors and all
-templates at the end. A script needs 3 frames per step (choose --frames generously, otherwise the saving is missing).
+seed), `play side|standard`, `rule KEY VALUE`, `save-project`. The output names at the end the runes of every match, the
+tabs (`*` = active), the rune shown with nodes, bytecode, rules and errors, every rune, and all templates. A script needs 3 frames per step (choose --frames generously, otherwise the saving is missing).
 Projects lie in userDataDir()/best3dgame/projects – delete test projects afterwards.
 ```sh
 $B/best3dgame_editor --workspace logic --frames 60 --novsync --script 'project Probe; template Brocken; property Brocken \
@@ -431,8 +433,8 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                size (also body radius and height), width, antlers, colors (PropertyKind::Color, file "#RRGGBB") and
                model (PropertyKind::Model: text, .glb in the folder models of the project) -> MonsterStyle in
                MonsterDef, rules/Defense.h; properties of the base type are stored by their key, PropertyDef::key,
-               and displayed with their translated name), a game mode (GameMode: phases with kind = DefensePhase,
-               variables, rules as a graph) and the map (Project::map = name of a scene, scene/Scene.h; empty = valley
+               and displayed with their translated name), a game mode (GameMode: name and phases with kind =
+               DefensePhase), runes (graphs with variables and rules, see below) and the map (Project::map = name of a scene, scene/Scene.h; empty = valley
                from the seed and settings of the world). LogicNodes: catalog of the nodes (events, flow, variables,
                match, players, enemies, nexus, math, comparison, places) – large finished building blocks as in
                Overwatch Workshop/Halo Forge, not "code as boxes"; nodes and pins have a key for the file (NodeDef::key,
@@ -445,15 +447,20 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                never in the client or renderer; what runs per tick over many things (AI, pathfinding, combat) stays C++
                and is triggered by the graph (node = LogicFn). New nodes: entry in LogicNodes.cpp, if needed LogicFn/
                LogicEvent + implementation in ServerLogic.cpp; offer nothing that would have to run per frame.
-               Runes (Rune in Project.h): further graphs next to the game mode – the same nodes, own variables –, in
-               folders (projects/NAME/runes/FOLDER/NAME.rune, folders as directories, also empty ones;
-               Project::runes/runeFolders, sortRunes; saving removes files and folders that no longer exist). A scene
-               names one as its rune (Scene::rune, line "rune PATH", like the level blueprint of Unreal); when the scene
-               is the map of a match the server compiles it with the texts of the game mode (compileLogic texts: the
-               same numbers for timer and volume names in both programs) and runs it as a second LogicVm
-               (Server::runeLogic_, logics()): every event goes to both, variables of both are saved and in the API
-               `logic`/`variable`; log "Rune ... of the map". The rune stays on the server like the game mode.
-               Files: userDataDir()/best3dgame/projects/NAME/{project.txt, templates.txt, mode.txt, runes/}; the example
+               Runes (Rune in Project.h): all visual logic lives in runes – graphs with nodes, links and their own
+               variables, in folders (projects/NAME/runes/FOLDER/NAME.rune, folders as directories, also empty ones;
+               Project::runes/runeFolders, sortRunes; saving removes files and folders that no longer exist). The
+               project names the runes every match runs (Project::projectRunes, project.txt "rune PATH" in order; the
+               examples: "GameMode" = the rules of their game mode), a scene one more as its own (Scene::rune, line
+               "rune PATH", like the level blueprint of Unreal) for when it is the map (Project::matchRunes). The
+               server compiles them one after the other, each with the texts of those before (compileLogic texts: the
+               same numbers for timer and volume names in all programs, Server::logicTexts_), and runs one LogicVm per
+               rune (Server::logics_, logicRunes_): every event goes to all, variables of all are saved and in the API
+               `logic` ("runes", "map_rune")/`variable`; log "Rune ... [of the map]". A rune of the project with errors
+               or missing: the built-in example applies; the rune of the map with errors only does not run. Runes stay
+               on the server. Older projects had the graph in mode.txt: Project::load makes it the rune "GameMode" of
+               the project, saving removes mode.txt (phases and game mode name are in project.txt now).
+               Files: userDataDir()/best3dgame/projects/NAME/{project.txt, templates.txt, runes/}; the example
                "Verteidigung" (assets/projects/verteidigung = the former C++ flow as a graph) is embedded
                (cmake/EmbedText.cmake) and applies as long as no project of the same name lies in the user's folder;
                likewise the second example "Sprunglauf" (assets/projects/sprunglauf: jump and run in side view,
@@ -603,10 +610,10 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                left the button "Project: NAME", "*" = unsaved – it opens the project menu, EditorMenu.cpp: save, play,
                project selection, projects opened last, folder of the project, options, quit; while the menu is open
                Input::swallowFrame hides mouse and keys from everything below, so updateMenu runs first in the frame
-               and drawMenu last), main bar (workspaces "Scene"/"Logic"/"Templates", "Save" = scene and project
+               and drawMenu last), main bar (tabs – EditorTabs.cpp –, "Save" = scene and project
                (saveAll, Ctrl+S), "Play (F5)" = play()), the workspace between contentTop() and contentBottom(), status bar (say() = message,
                hint_ = what mouse and keys do here, figures_ on the right). Areas have a title strip (panelHeader); every
-               edge between two areas is a divider() the user drags – sizes per workspace in size_[] (Editor::Size),
+               edge between two areas is a divider() the user drags – sizes per kind of tab in size_[] (Editor::Size),
                saved by name in userDataDir()/editor/panels.txt together with the options, the projects opened last,
                "maximized" and "monitor" (not in test runs). Options (EditorMenu.cpp drawOptionsPage, a page of its own
                with the scene running next to it): theme, language, interface size (factor on s()), font size
@@ -624,17 +631,25 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                Runes (EditorRunes.cpp): the asset browser has the tab "Runes" (after the categories of the catalog;
                when the tabs do not fit, a choice row "Category" replaces them): the folder shown with "Up", "+ Folder"
                and "+ Rune" (free name, chosen right away), cards for folders and runes (large icons: Editor::icon
-               large, kIconLargeSize; the rune of the open scene in the accent color); a click chooses a card and the
-               inspector shows it (rename, open, use in this scene, delete – drawRuneInspector), a double click opens
-               it. The workspace Logic shows the game mode or one rune (Editor::runeOpen_, logicGraph(); choice "Graph"
-               above the node list; nothing selected: name and use of the rune); the inspector of the scene (nothing
-               selected) chooses its rune.
+               large, kIconLargeSize; runes of the project or of the open scene in the accent color, labeled); a click
+               chooses a card and the inspector shows it (rename, open, runs in every match of the project, use in this
+               scene, delete – drawRuneInspector), a double click opens it (a template card too: its tab). The inspector
+               of the scene (nothing selected) chooses its rune.
+               Tabs (EditorTabs.cpp, Editor::DocTab, tabs_/activeTab_): documents in the main bar as in Unreal or
+               Visual Studio – "Scene" and "Project" always, every rune and template opened behind them with a cross to
+               close; the kind of the active tab is the workspace (workspace_: Scene, Project, Logic = its rune
+               runeOpen_, Templates = its template); a rune tab keeps the section of its canvas. Page Project
+               (EditorProjectPage.cpp, three columns, scrolls as a whole): name, map, play style with the rules of the
+               side view; game mode name and phases; runes of the project (state of their compilation, add, remove,
+               new; the rune of the map if the open scene is it) and templates – a click opens them in a tab.
+               Editor::compileProject compiles the rune shown (errors at the canvas) and every rune of a match
+               (matchRuneErrors_, projectPlayable: F5 only plays without errors).
                Workspaces: "Scene" (EditorScenePanels.cpp, as follows; the strip above the scene names the scene –
                a click opens the list of the scenes: open, new, "use as the map of the project"; without a scene the
-               list is shown), "Logic" and "Templates" (EditorLogic.cpp, shared helpers EditorLogicDetail.h: canvas with nodes from the catalog, connect pins by dragging – color =
+               list is shown), rune and template tabs (EditorLogic.cpp, shared helpers EditorLogicDetail.h: canvas with nodes from the catalog, connect pins by dragging – color =
                kind, right click disconnects; a link dropped on empty canvas opens a list of the nodes with a fitting
-               pin, the chosen one is inserted there and connected: EditorLogicSuggest.cpp –, fixed values in the inspector on the right, variables and phases of the
-               game mode, compile errors red at the node and as a list below the canvas while there are any; templates with properties – the values on
+               pin, the chosen one is inserted there and connected: EditorLogicSuggest.cpp –, fixed values in the inspector on the right (nothing selected: name and use of
+               the rune), variables of the rune on the left, compile errors red at the node and as a list below the canvas while there are any; templates with properties – the values on
                the left, next to them "Look" (color fields with suggestions, model from the folder models) and the
                preview: the real renderer draws the model in the studio into a section (setSceneRect,
                previewMesh_/previewModels_), it walks and strikes; the explanation of a property appears under the

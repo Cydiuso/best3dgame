@@ -311,22 +311,10 @@ void Editor::drawMainBar() {
 
     // (the name of the project and the way to the other projects: menu in the title bar)
 
-    // Workspaces: scene (build the map), logic (rules of the game mode as a graph), templates (assets with properties)
-    static const char* kWorkspaces[] = {trKey("Scene"), trKey("Logic"), trKey("Templates")};
-    for (int i = 0; i < 3; ++i) {
-        const float tw = Overlay::textWidth(tr(kWorkspaces[i]), S, FontStyle::Bold) + 26 * S;
-        if (ui_.tab(tr(kWorkspaces[i]), x, top + 3 * S, tw, H - 3 * S - line, (int)workspace_ == i)) {
-            workspace_ = (Workspace)i;
-            scenesOpen_ = false;
-            ui_.focus(-1);
-            editLabel_.clear();
-        }
-        x += tw + 2 * S;
-    }
-
-    // Right: play, left of it save (a dot marks unsaved changes)
+    // Right: play, left of it save (a dot marks unsaved changes); the tabs take the room before them (EditorTabs.cpp)
     const std::string playLabel = tr("Play (F5)"), saveLabel = tr("Save");
     float rx = W - kPad * S - width(playLabel);
+    drawTabs(x, rx - width(saveLabel) - 18 * S);
     if (ui_.button(playLabel, rx, y, width(playLabel), h, true)) play();
     rx -= width(saveLabel) + 6 * S;
     if (ui_.button(saveLabel, rx, y, width(saveLabel), h)) saveAll();

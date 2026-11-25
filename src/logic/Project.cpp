@@ -22,8 +22,8 @@ const unsigned char kBuiltinProject[] = {
 const unsigned char kBuiltinTemplates[] = {
 #include "templates.txt.inc"
 };
-const unsigned char kBuiltinMode[] = {
-#include "mode.txt.inc"
+const unsigned char kBuiltinRune[] = { // runes/GameMode.rune: the rules of the game mode
+#include "gamemode.rune.inc"
 };
 // Second example (assets/projects/sprunglauf): jump-and-run in side view
 const unsigned char kSideProjectText[] = {
@@ -32,9 +32,10 @@ const unsigned char kSideProjectText[] = {
 const unsigned char kSideTemplates[] = {
 #include "sprunglauf-templates.txt.inc"
 };
-const unsigned char kSideMode[] = {
-#include "sprunglauf-mode.txt.inc"
+const unsigned char kSideRune[] = {
+#include "sprunglauf-gamemode.rune.inc"
 };
+constexpr std::string_view kExampleRune = "GameMode"; // path of the rune of both examples
 
 fs::path    pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
 std::string utf8Of(const fs::path& p) {
@@ -96,11 +97,32 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
     return true;
 }
 
+// "phase NAME KIND" (project.txt, formerly mode.txt)
+bool parsePhaseLine(const std::vector<std::string>& w, Project& p, std::string& problem) {
+    for (DefensePhase kind : kPhaseKinds)
+        if (w[2] == phaseKindKey(kind)) {
+            p.mode.phases.push_back({w[1], kind});
+            return true;
+        }
+    problem = std::format("unknown kind \"{}\" of a phase", w[2]);
+    return false;
+}
+
+bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::string& error) {
+    return forEachLine(text, file, error, [&](const std::vector<std::string>& w, std::string& problem) {
+        return w[0] == "rune" || rune.graph.parseLine(w, problem); // "rune 1": version
+    });
+}
+
+// legacyGraph: the graph of an older mode.txt (empty if there was none) – the caller makes it a rune
 bool parseProject(std::string_view projectText, std::string_view templatesText, std::string_view modeText, Project& p,
-                  std::string& error) {
-    if (!forEachLine(projectText, "project.txt", error, [&](const std::vector<std::string>& w, std::string&) {
+                  LogicGraph& legacyGraph, std::string& error) {
+    if (!forEachLine(projectText, "project.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
             if (w[0] == "name" && w.size() > 1) p.name = w[1];
             else if (w[0] == "map" && w.size() > 1) p.map = w[1];
+            else if (w[0] == "mode" && w.size() > 1) p.mode.name = w[1];
+            else if (w[0] == "phase" && w.size() >= 3) return parsePhaseLine(w, p, problem);
+            else if (w[0] == "rune" && w.size() > 1) p.projectRunes.push_back(w[1]);
             else parsePlayRulesLine(w, p.play);
             return true; // skip unknown things (newer version)
         }))
@@ -111,16 +133,23 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             p.mode.name = w[1];
             return true;
         }
-        if (w[0] == "phase" && w.size() >= 3) {
-            for (DefensePhase kind : kPhaseKinds)
-                if (w[2] == phaseKindKey(kind)) {
-                    p.mode.phases.push_back({w[1], kind});
-                    return true;
-                }
-            return problem = std::format("unknown kind \"{}\" of a phase", w[2]), false;
-        }
-        return p.mode.graph.parseLine(w, problem);
+        if (w[0] == "phase" && w.size() >= 3) return parsePhaseLine(w, p, problem);
+        return legacyGraph.parseLine(w, problem);
     });
+}
+
+// An example: project.txt, templates.txt and its rune "GameMode"
+Project parseExample(std::string_view projectText, std::string_view templatesText, std::string_view runeText,
+                     std::string_view name) {
+    Project p;
+    std::string error;
+    LogicGraph none;
+    Rune rune{.path = std::string(kExampleRune)};
+    if (!parseProject(projectText, templatesText, {}, p, none, error) || !parseRune(runeText, "GameMode.rune", rune, error))
+        fatal("The built-in project {} is broken: {}", name, error);
+    p.runes.push_back(std::move(rune));
+    p.sortRunes();
+    return p;
 }
 
 std::string readFile(const fs::path& path, bool& ok) {
@@ -265,26 +294,20 @@ const char* phaseKindName(DefensePhase kind) {
     return "";
 }
 
+namespace {
+std::string_view embedded(const unsigned char* bytes, size_t size) { // without the terminating null
+    return std::string_view((const char*)bytes, size - 1);
+}
+} // namespace
+
 Project Project::builtinDefense() {
-    Project p;
-    std::string error;
-    auto text = [](const unsigned char* bytes, size_t size) { // without the terminating null
-        return std::string_view((const char*)bytes, size - 1);
-    };
-    if (!parseProject(text(kBuiltinProject, sizeof(kBuiltinProject)), text(kBuiltinTemplates, sizeof(kBuiltinTemplates)),
-                      text(kBuiltinMode, sizeof(kBuiltinMode)), p, error))
-        fatal("The built-in project is broken: {}", error);
-    return p;
+    return parseExample(embedded(kBuiltinProject, sizeof(kBuiltinProject)), embedded(kBuiltinTemplates, sizeof(kBuiltinTemplates)),
+                        embedded(kBuiltinRune, sizeof(kBuiltinRune)), kDefaultProject);
 }
 
 Project Project::builtinSideScroller() {
-    Project p;
-    std::string error;
-    auto text = [](const unsigned char* bytes, size_t size) { return std::string_view((const char*)bytes, size - 1); };
-    if (!parseProject(text(kSideProjectText, sizeof(kSideProjectText)), text(kSideTemplates, sizeof(kSideTemplates)),
-                      text(kSideMode, sizeof(kSideMode)), p, error))
-        fatal("The built-in project Sprunglauf is broken: {}", error);
-    return p;
+    return parseExample(embedded(kSideProjectText, sizeof(kSideProjectText)), embedded(kSideTemplates, sizeof(kSideTemplates)),
+                        embedded(kSideRune, sizeof(kSideRune)), kSideProject);
 }
 
 Project Project::forName(std::string_view name, std::string& note) {
@@ -315,9 +338,10 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
         return std::nullopt;
     }
     const std::string templatesText = readFile(dir / "templates.txt", ok);
-    const std::string modeText = readFile(dir / "mode.txt", ok);
+    const std::string modeText = readFile(dir / "mode.txt", ok); // older projects (see below)
     Project p;
-    if (!parseProject(projectText, templatesText, modeText, p, error)) return std::nullopt;
+    LogicGraph legacyGraph;
+    if (!parseProject(projectText, templatesText, modeText, p, legacyGraph, error)) return std::nullopt;
     // Runes: every file NAME.rune below runes/, every directory a folder
     std::error_code ec;
     const fs::path runesDir = dir / "runes";
@@ -331,15 +355,34 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
         if (it->path().extension() != ".rune") continue;
         Rune rune;
         rune.path = relative.substr(0, relative.size() - 5); // without ".rune"
-        const std::string text = readFile(it->path(), ok);
-        if (!forEachLine(text, relative, error, [&](const std::vector<std::string>& w, std::string& problem) {
-                return w[0] == "rune" || rune.graph.parseLine(w, problem); // "rune 1": version
-            }))
-            return std::nullopt;
+        if (!parseRune(readFile(it->path(), ok), relative, rune, error)) return std::nullopt;
         p.runes.push_back(std::move(rune));
+    }
+    // An older project: the graph of mode.txt becomes the rune "GameMode" of the project
+    if (!legacyGraph.nodes.empty() || !legacyGraph.variables.empty()) {
+        const std::string base = "GameMode";
+        std::string path = base;
+        for (int n = 2; p.findRune(path); ++n) path = std::format("{} {}", base, n);
+        p.runes.push_back({.path = path, .graph = std::move(legacyGraph)});
+        p.projectRunes.insert(p.projectRunes.begin(), path);
     }
     p.sortRunes();
     return p;
+}
+
+bool Project::runsInProject(std::string_view path) const {
+    return std::find(projectRunes.begin(), projectRunes.end(), path) != projectRunes.end();
+}
+
+void Project::setRunsInProject(std::string_view path, bool runs) {
+    std::erase(projectRunes, std::string(path));
+    if (runs) projectRunes.emplace_back(path);
+}
+
+std::vector<std::string> Project::matchRunes(std::string_view mapRune) const {
+    std::vector<std::string> paths = projectRunes;
+    if (!mapRune.empty() && !runsInProject(mapRune)) paths.emplace_back(mapRune);
+    return paths;
 }
 
 std::string Rune::name() const {
@@ -412,24 +455,23 @@ bool Project::parseTemplates(std::string_view text, std::vector<AssetTemplate>& 
 bool Project::save(const fs::path& dir, std::string& error) const {
     std::error_code ec;
     fs::create_directories(dir, ec);
-    std::string modeText = "# best3dgame game mode: phases (kind: setup, prepare, attack, won, lost), variables\n"
-                           "# and the rules as a graph (nodes, fixed values, links) - edit in the editor under \"Logik\"\n";
-    modeText += std::format("name {}\n", quoteText(mode.name));
-    for (const ModePhase& phase : mode.phases) modeText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
-    mode.graph.appendText(modeText);
     std::string projectText = std::format("# best3dgame project\nname {}\n", quoteText(name));
     if (!map.empty()) // map: a scene from the editor (otherwise the valley from seed and world settings)
         projectText += std::format("map {}\n", quoteText(map));
     if (play.sideView) projectText += playRulesText(play); // side view play style with its rules
-    if (!writeAtomic(dir / "project.txt", projectText, error) || !writeAtomic(dir / "templates.txt", templatesText(), error) ||
-        !writeAtomic(dir / "mode.txt", modeText, error))
+    projectText += "# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs\n";
+    projectText += std::format("mode {}\n", quoteText(mode.name));
+    for (const ModePhase& phase : mode.phases) projectText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
+    for (const std::string& rune : projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
+    if (!writeAtomic(dir / "project.txt", projectText, error) || !writeAtomic(dir / "templates.txt", templatesText(), error))
         return false;
+    fs::remove(dir / "mode.txt", ec); // older projects: the graph is a rune now
     // Runes: folders as directories, every rune a file; what no longer exists (deleted, renamed) goes away
     const fs::path runesDir = dir / "runes";
     for (const std::string& folder : runeFolders) fs::create_directories(runesDir / pathOf(folder), ec);
     std::vector<fs::path> written;
     for (const Rune& rune : runes) {
-        std::string text = "# best3dgame rune: a graph of visual logic (edit it in the editor under \"Logic\")\nrune 1\n";
+        std::string text = "# best3dgame rune: a graph of visual logic (edit it in the editor: asset browser, tab Runes)\nrune 1\n";
         rune.graph.appendText(text);
         const fs::path file = runesDir / pathOf(rune.path + ".rune");
         fs::create_directories(file.parent_path(), ec);

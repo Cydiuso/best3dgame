@@ -1,11 +1,6 @@
-# best3dgame game mode: phases (kind: setup, prepare, attack, won, lost), variables
-# and the rules as a graph (nodes, fixed values, links) - edit in the editor under "Logik"
-name "Verteidigung"
-phase "Aufbau" setup
-phase "Vorbereitung" prepare
-phase "Angriff" attack
-phase "Gewonnen" won
-phase "Verloren" lost
+# best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
+# The rules of the game mode; project.txt names this rune, so every match of the project runs it
+rune 1
 variable "Runde" number 1 saved show=round
 variable "Runden" number 10 saved show=rounds
 

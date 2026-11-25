@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <atomic>
 #include <deque>
 #include <span>
@@ -180,12 +179,12 @@ private:
     std::vector<uint8_t>      content_;
     uint32_t                  contentHash_ = 0;
     Project                   project_;
-    LogicVm                   logic_;
-    // Rune of the map (Scene::rune, logic/Project.h Rune): a second program next to the game mode, with the same texts
-    // (numbers of timer and volume names); every event goes to both. Empty when the map names none
-    LogicVm                   runeLogic_;
-    std::string               runePath_;
-    std::array<LogicVm*, 2>   logics() { return {&logic_, &runeLogic_}; }
+    // Programs of the match (logic/Project.h Rune): the runes of the project in their order, then the rune of the map
+    // (Scene::rune). All have the same texts (numbers of timer and volume names); every event goes to all of them
+    std::vector<LogicVm>      logics_;
+    std::vector<std::string>  logicRunes_;     // path of the rune of each program
+    std::vector<std::string>  logicTexts_;     // the texts all of them share
+    std::string               mapRune_;        // rune of the map (empty = none, or it did not compile)
     std::vector<MonsterDef>   monsterDefs_;    // per template (index = MonsterKind)
     std::vector<PendingEvent> logicQueue_;
     std::vector<LogicTimer>   timers_;

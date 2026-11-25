@@ -49,7 +49,7 @@
 //   --stop-npcs           turn on the debug switch "stop NPCs" at the start (default, e.g. if it is off online)
 //   --run-npcs            let the NPC run at the start (otherwise it stands still; like F9)
 //   --walk                walk stubbornly straight ahead (collision tests)
-//   --project NAME        new worlds get this project (game mode as a graph, templates; editor "Logik") instead of
+//   --project NAME        new worlds get this project (game mode, runes, templates; from the editor) instead of
 //   --defense             create new worlds (--world, --host) in the defense game mode; --ready votes "ready" right
 //   --defense        create new worlds (--world, --host) in the defense game mode; --ready votes "ready" right
 //                         away (tests: the attack begins immediately), --debug-defense N sends the debug command N

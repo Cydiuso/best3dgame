@@ -806,7 +806,7 @@ void Game::drawNewWorldMenu() {
             if (int d = ui_.choice(set.label, set.value, sx, sy, colW, bh, *set.level, levels, valueW))
                 *set.level = (uint8_t)std::clamp(*set.level + d, 0, levels - 1);
         }
-        // Project with the rules of the match (editor "Logik"): only offered if there is one besides the example.
+        // Project with the rules of the match (editor: runes, page Project): only offered if there is one besides the example.
         // Sits on the free sixth slot of the grid (right of "Preparation") – the page does not get taller
         if (n.defense() && projectChoices_.size() > 1) {
             const auto it = std::find(projectChoices_.begin(), projectChoices_.end(), newWorldProject_);

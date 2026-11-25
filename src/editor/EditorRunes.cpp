@@ -1,9 +1,9 @@
 // Runes in the editor – see Editor.h and logic/Project.h (Rune).
 //
-// A rune is a graph of visual logic of its own, like the game mode, and a scene names one as its rune (as the level
-// blueprint of Unreal). The asset browser of the workspace Scene shows the runes of the project like files in folders
-// (tab "Runes"): new folder, new rune, open (double click), give it to the scene, delete. The workspace Logic edits the
-// game mode or one rune (choice at the top of the node list).
+// A rune is a graph of visual logic: the project names the runes every match runs (e.g. the rules of its game mode),
+// a scene names one more as its own (as the level blueprint of Unreal). The asset browser of the tab Scene shows the
+// runes of the project like files in folders (tab "Runes"): new folder, new rune, open (double click: in a tab of its
+// own), run it in the project, give it to the scene, delete.
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -27,19 +27,20 @@ bool inFolder(std::string_view path, std::string_view folder) { // directly in i
 
 LogicGraph& Editor::logicGraph() {
     if (Rune* rune = project_.findRune(runeOpen_)) return rune->graph;
-    return project_.mode.graph;
+    noGraph_ = {}; // nothing open: an empty graph, what lands in it goes nowhere
+    return noGraph_;
 }
 const LogicGraph& Editor::logicGraph() const { return const_cast<Editor*>(this)->logicGraph(); }
 
 void Editor::openRune(const std::string& path) {
-    runeOpen_ = project_.findRune(path) ? path : std::string();
-    logicSelected_ = 0;
-    variableSelected_ = -1;
-    volumeListNode_ = 0;
-    suggestOpen_ = false;
-    logicX_ = logicY_ = 0;
-    workspace_ = Workspace::Logic;
-    compileProject();
+    if (project_.findRune(path)) openTab(Workspace::Logic, path);
+}
+
+void Editor::setRunsInProject(const std::string& path, bool runs) {
+    project_.setRunsInProject(path, runs);
+    projectChanged();
+    say(runs ? trf("Rune {} runs in every match of the project", path)
+             : trf("Rune {} no longer runs in every match", path));
 }
 
 bool Editor::createRune(const std::string& folder, const std::string& name) {
@@ -77,7 +78,8 @@ bool Editor::createRuneFolder(const std::string& folder, const std::string& name
 
 void Editor::deleteRune(const std::string& path) {
     std::erase_if(project_.runes, [&](const Rune& r) { return r.path == path; });
-    if (runeOpen_ == path) openRune({});
+    std::erase(project_.projectRunes, path);
+    closeTabsOf(Workspace::Logic, path);
     if (scene_ && scene_->rune == path) assignRune({});
     if (runeChosen_ == path) runeChosen_.clear();
     projectChanged();
@@ -128,9 +130,11 @@ bool Editor::renameRuneFolder(const std::string& folder, const std::string& name
                 scene_->rune = *to;
                 changed_ = true;
             }
-            if (runeOpen_ == r.path) runeOpen_ = *to;
+            renameTabs(Workspace::Logic, r.path, *to);
             r.path = *to;
         }
+    for (std::string& path : project_.projectRunes)
+        if (auto to = moved(path)) path = *to;
     if (auto to = moved(runeFolder_)) runeFolder_ = *to;
     if (runeChosen_ == folder + std::string(kFolderMark)) runeChosen_ = renamed + std::string(kFolderMark);
     project_.sortRunes();
@@ -144,7 +148,8 @@ bool Editor::renameRune(const std::string& path, const std::string& name) {
     const std::string renamed = runePath(rune->folder(), name);
     if (renamed == path || project_.findRune(renamed)) return false;
     rune->path = renamed;
-    if (runeOpen_ == path) runeOpen_ = renamed;
+    renameTabs(Workspace::Logic, path, renamed);
+    std::ranges::replace(project_.projectRunes, path, renamed);
     if (runeChosen_ == path) runeChosen_ = renamed;
     if (scene_ && scene_->rune == path) { // the open scene names it: take the new name along
         scene_->rune = renamed;
@@ -163,8 +168,8 @@ void Editor::assignRune(const std::string& path) {
 }
 
 // Tab "Runes" of the asset browser: a strip with the folder shown (Up), name field and the buttons, below it the folders
-// and runes of this folder as cards. A click selects a card, a double click opens it (folder: go in; rune: workspace
-// Logic). What does not fit into one row of the strip continues in a second one
+// and runes of this folder as cards. A click selects a card, a double click opens it (folder: go in; rune: its tab).
+// What does not fit into one row of the strip continues in a second one
 void Editor::drawRuneBrowser(float x0, float y0, float w0, float y1) {
     const float S = s(), rowH = kRowH * S, gap = 6 * S, pad = kPad * S;
     const Input& in = window_.input();
@@ -243,6 +248,7 @@ void Editor::drawRuneBrowser(float x0, float y0, float w0, float y1) {
         const std::string key = card.folder ? card.path + std::string(kFolderMark) : card.path;
         const bool selected = runeChosen_ == key;
         const bool used = !card.folder && scene_ && scene_->rune == card.path;
+        const bool inProject = !card.folder && project_.runsInProject(card.path);
         if (ui_.card(cx, cy, cardW, cardH, selected)) {
             const bool twice = runeClicked_ == key && time_ - runeClickAt_ < kDoubleClick;
             select(0); // the inspector shows the card (like the details of an asset)
@@ -259,17 +265,21 @@ void Editor::drawRuneBrowser(float x0, float y0, float w0, float y1) {
         }
         const std::string name = card.path.substr(card.path.rfind('/') == std::string::npos ? 0 : card.path.rfind('/') + 1);
         iconCentered(card.folder ? Icon::Folder : Icon::Rune, cx + cardW * 0.5f, cy + (cardH - 22 * S) * 0.5f,
-                     card.folder ? th().textDim : used ? th().accent : th().text, true);
+                     card.folder ? th().textDim : used || inProject ? th().accent : th().text, true);
         overlay_.textCentered(cx + cardW * 0.5f, cy + cardH - 20 * S, fitText(name, cardW - 8 * S, S, FontStyle::Bold),
                               th().text, S, true, FontStyle::Bold);
-        if (used && cardH >= 96 * S) // the rune of the open scene (otherwise only its icon is in the accent color)
-            overlay_.textCentered(cx + cardW * 0.5f, cy + 4 * S, tr("Scene"), th().accent, S * 0.85f, true, FontStyle::Bold);
+        // Where it runs: in the project, in the open scene (a low card: only the icon in the accent color)
+        if ((used || inProject) && cardH >= 96 * S)
+            overlay_.textCentered(cx + cardW * 0.5f, cy + 4 * S,
+                                  fitText(used && inProject ? tr("Project, scene") : used ? tr("Scene") : tr("Project"),
+                                          cardW - 8 * S, S * 0.85f, FontStyle::Bold),
+                                  th().accent, S * 0.85f, true, FontStyle::Bold);
         if (selected) overlay_.outline(cx, cy, cardW, cardH, std::max(2.0f, 2 * S), th().accent);
     }
 }
 
-// Script steps for runes (--script): rune PATH (create if new, open in the workspace Logic), rune-folder PATH,
-// game-mode (the workspace Logic shows the game mode), scene-rune PATH|- (rune of the open scene), delete-rune PATH,
+// Script steps for runes (--script): rune PATH (create if new, open in its tab), rune-folder PATH,
+// project-rune PATH 0|1 (runs in every match of the project), scene-rune PATH|- (rune of the open scene), delete-rune PATH,
 // rune-browse [FOLDER] (asset browser: tab Runes in this folder), rune-choose PATH (select a card; folder with '/'),
 // rune-new folder|rune (the buttons "+ Folder"/"+ Rune"), rune-rename PATH NAME
 // Inspector while a card of the tab "Runes" is chosen: name (rename), folder, open, use in the scene, delete
@@ -318,6 +328,9 @@ void Editor::drawRuneInspector(float x, float& y, float w) {
     const std::string path = rune->path; // (renaming changes it)
     if (ui_.button(tr("Open (double click)"), x, y, w, rowH, true)) openRune(path);
     y += rowH + gap;
+    const bool inProject = project_.runsInProject(path);
+    if (ui_.checkbox(tr("Runs in every match of the project"), inProject, x, y, w, rowH)) setRunsInProject(path, !inProject);
+    y += rowH + gap;
     if (scene_) {
         const bool used = scene_->rune == path;
         if (ui_.button(used ? tr("Remove from the scene") : tr("Use in this scene"), x, y, w, rowH))
@@ -328,7 +341,7 @@ void Editor::drawRuneInspector(float x, float& y, float w) {
         deleteRune(path);
     y += rowH + gap;
     y += wrappedText(overlay_, x, y, w,
-                     tr("The scene that uses a rune runs it next to the game mode when it is the map of a match."),
+                     tr("A match runs the runes of the project and the rune of its map (the scene that uses it)."),
                      th().textDim, S * 0.9f) + gap;
 }
 
@@ -346,14 +359,14 @@ bool Editor::runRuneScript(const std::vector<std::string>& w) {
     } else if (w[0] == "rune-folder" && w.size() > 1) {
         split(w[1], folder, name);
         createRuneFolder(folder, name);
-    } else if (w[0] == "game-mode") {
-        openRune({});
+    } else if (w[0] == "project-rune" && w.size() > 2) {
+        setRunsInProject(w[1], w[2] != "0");
     } else if (w[0] == "scene-rune" && w.size() > 1) {
         assignRune(w[1] == "-" ? std::string() : w[1]);
     } else if (w[0] == "delete-rune" && w.size() > 1) {
         deleteRune(w[1]);
     } else if (w[0] == "rune-browse") {
-        workspace_ = Workspace::Scene;
+        openTab(Workspace::Scene);
         assetCategory_ = "Runes";
         runeFolder_ = w.size() > 1 ? w[1] : std::string();
         assetScroll_ = 0;

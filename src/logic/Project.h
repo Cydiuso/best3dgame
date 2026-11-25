@@ -12,23 +12,26 @@
 #include "rules/Defense.h"
 #include "rules/SideScroller.h"
 
-// Project: what is developed in the editor without C++ – templates (assets with properties) and a game mode made of
-// phases, variables and rules (visual logic, LogicGraph.h). Shared code: editor, game and server read the same files.
+// Project: what is developed in the editor without C++ – templates (assets with properties), the phases of the game
+// mode and runes: graphs of visual logic (LogicGraph.h) with variables and rules. Shared code: editor, game and server
+// read the same files.
 //
 // Folder per project (userDataDir()/best3dgame/projects/NAME):
 //   project.txt             name of the project, map ("map NAME": scene from the editor, scene/Scene.h), play style
-//                           ("play side" + "rule NAME VALUE": jump-and-run in side view, rules/SideScroller.h)
+//                           ("play side" + "rule NAME VALUE": jump-and-run in side view, rules/SideScroller.h), game
+//                           mode ("mode NAME", "phase NAME KIND") and the runes every match runs ("rune PATH", in order)
 //   templates.txt           templates: "template NAME BASETYPE", below it per property "property KEY VALUE"
 //   models/FILE.glb         custom models of the templates (property "model", from Blender as glTF binary)
-//   mode.txt                game mode: phases ("phase NAME KIND"), variables, nodes and links
-//   runes/FOLDER/NAME.rune  runes: further graphs (Rune), the folders as directories (also empty ones)
+//   runes/FOLDER/NAME.rune  runes (Rune), the folders as directories (also empty ones)
+// Older projects had the graph of the game mode in mode.txt: loading makes it a rune of the project (saving removes
+// the file).
 //
 // The example project "Verteidigung" (assets/projects/verteidigung) is embedded into the program: the game mode that
 // used to be hard-coded in C++ (docs/CONCEPT.md) as a graph. If a project of the same name lies in the user's folder,
 // that one applies (that is how you edit the example: the editor saves its copy there).
 //
-// Status: a project has exactly one game mode; it builds on the building blocks of the defense (nexus, beds, enemies
-// with pathfinding, building, gathering). More building blocks and base types come as nodes or templates.
+// Status: a project has exactly one game mode (its phases); it builds on the building blocks of the defense (nexus,
+// beds, enemies with pathfinding, building, gathering). More building blocks and base types come as nodes or templates.
 // --- Templates ---
 // A property the base type knows (the engine uses it); every template can have custom properties in addition – only the
 // logic reads those (node "Eigenschaft der Vorlage")
@@ -83,16 +86,17 @@ struct ModePhase {
 const char* phaseKindKey(DefensePhase kind);  // in the file: setup, prepare, attack, won, lost
 const char* phaseKindName(DefensePhase kind); // displayed
 
+// The game mode: its name and phases. Its rules are runes (Project::projectRunes)
 struct GameMode {
     std::string            name = "Game mode";
     std::vector<ModePhase> phases;
-    LogicGraph             graph;
 };
 
-// Rune: a graph of visual logic of its own beside the game mode – the same nodes, its own variables. A scene names one
-// as its rune (Scene::rune, like the level blueprint of Unreal): when the scene is the map of a match, the server runs
-// it next to the game mode and reports every event to both. Runes lie in folders (the asset browser of the editor shows
-// them like files). File: projects/NAME/runes/FOLDER/NAME.rune – the lines of the graph as in mode.txt
+// Rune: a graph of visual logic – nodes, links and its own variables. The project names the runes every match runs
+// (Project::projectRunes, e.g. the rules of the game mode), a scene one more as its own (Scene::rune, like the level
+// blueprint of Unreal) for when it is the map. The server runs each as a program of its own and reports every event to
+// all of them. Runes lie in folders (the asset browser of the editor shows them like files). File:
+// projects/NAME/runes/FOLDER/NAME.rune ("rune 1", then the lines of the graph)
 struct Rune {
     std::string path;  // "folder/subfolder/name" ('/' between the parts; without folder only the name)
     LogicGraph  graph;
@@ -113,13 +117,20 @@ struct Project {
     PlayRules                  play;
     std::vector<AssetTemplate> templates;
     GameMode                   mode;
-    std::vector<Rune>          runes;       // sorted by path
-    std::vector<std::string>   runeFolders; // all folders (also empty ones), paths as Rune::path, sorted
+    std::vector<Rune>          runes;        // sorted by path
+    std::vector<std::string>   runeFolders;  // all folders (also empty ones), paths as Rune::path, sorted
+    std::vector<std::string>   projectRunes; // paths of the runes every match runs, in this order
 
     Rune*       findRune(std::string_view path);
     const Rune* findRune(std::string_view path) const;
     void        sortRunes();
-    // Compiled program of a rune; texts: those of the game mode (LogicProgram::texts), so both use the same numbers
+    bool        runsInProject(std::string_view path) const; // among projectRunes
+    void        setRunsInProject(std::string_view path, bool runs);
+    // The runes of a match in order: those of the project, then the rune of the map unless it is one of them (paths;
+    // a path without a rune stays in the list – the server reports it)
+    std::vector<std::string> matchRunes(std::string_view mapRune) const;
+    // Compiled program of a rune; texts: those of the programs compiled before (LogicProgram::texts), so all programs
+    // of a match know a timer or volume name by the same number
     LogicProgram compileRune(const Rune& rune, std::vector<LogicError>& errors, std::vector<std::string> texts = {}) const {
         return compileLogic(rune.graph, context(), errors, std::move(texts));
     }
@@ -140,8 +151,6 @@ struct Project {
 
     // For the compiler: names of the phases, templates and items
     LogicContext context() const;
-    // Compiled program of the game mode
-    LogicProgram compile(std::vector<LogicError>& errors) const { return compileLogic(mode.graph, context(), errors); }
     // Enemy kinds: one per template of base type "enemy" (index = MonsterKind = value of a template pin)
     std::vector<MonsterDef> monsterDefs() const { return monsterDefsOf(templates); }
     static std::vector<MonsterDef> monsterDefsOf(std::span<const AssetTemplate> templates);

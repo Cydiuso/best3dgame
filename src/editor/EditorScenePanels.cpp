@@ -615,6 +615,16 @@ void Editor::drawAssets() {
         if (cardY < gridTop - 1 || cardY + cardH > gridBottom + 1) continue; // only whole cards
         const bool armed = placing_ == a.key && (!card.tmpl || placingTemplate_ == card.tmpl->name);
         if (ui_.card(x, cardY, cardW, cardH, armed)) {
+            // A template: a double click opens it in its tab (the first click armed it, the second takes that back)
+            const std::string key = card.tmpl ? "template:" + card.tmpl->name : std::string();
+            if (card.tmpl && runeClicked_ == key && time_ - runeClickAt_ < 0.45) {
+                placing_.clear();
+                runeClicked_.clear();
+                openTab(Workspace::Templates, card.tmpl->name);
+                return;
+            }
+            runeClicked_ = key;
+            runeClickAt_ = time_;
             placing_ = armed ? std::string() : std::string(a.key);
             placingTemplate_ = card.tmpl ? card.tmpl->name : std::string();
             tool_ = Tool::Select;

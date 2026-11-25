@@ -1,9 +1,6 @@
-# best3dgame game mode of the example "Sprunglauf": a level from left to right, the goal is the nexus.
-# Rules as a graph - edit in the editor under "Logik".
-name "Sprunglauf"
-phase "Lauf" attack
-phase "Geschafft" won
-
+# best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
+# The rules of the game mode; project.txt names this rune, so every match of the project runs it
+rune 1
 # --- New match: it starts right away ---
 node 1 event.match_start 40 40
 node 2 enemy.reset_guards 300 40
