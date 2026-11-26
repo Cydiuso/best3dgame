@@ -441,11 +441,14 @@ void Editor::drawInspector() {
             }
             y += rowH + gap;
         }
-        if (!shape)
+        if (!shape) {
             y += wrappedText(overlay_, x, y, w,
                              tr("Invisible in the game. The logic asks about it by the name above: events \"Player "
                                 "enters a volume\" and \"Player leaves a volume\", value \"Player is in the volume\"."),
                              th().textDim, S * 0.9f) + gap;
+            drawRuneUses("volume", e->name, {}, x, y, w); // where the logic uses it: a click opens the rune there
+            if (workspace_ != Workspace::Scene) return;
+        }
     }
     if (shape || (def && def->kind == AssetKind::Block)) {
         // Collision: players stand on it and cannot walk through it – off, it is only to look at
@@ -485,6 +488,8 @@ void Editor::drawInspector() {
                                 "own rune runs once per object, with its own variables; an empty object pin there means "
                                 "this object."),
                              th().textDim, S * 0.9f) + gap;
+            drawRuneUses("object", e->name, e->rune, x, y, w);
+            if (workspace_ != Workspace::Scene) return;
         }
     }
     if (shape) {

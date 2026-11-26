@@ -8,6 +8,7 @@
 #include <cmath>
 #include <format>
 #include <optional>
+#include <utility>
 
 #include "core/Log.h"
 #include "core/Text.h"
@@ -34,6 +35,65 @@ const LogicGraph& Editor::logicGraph() const { return const_cast<Editor*>(this)-
 
 void Editor::openRune(const std::string& path) {
     if (project_.findRune(path)) openTab(Workspace::Logic, path);
+}
+
+void Editor::openRuneAt(const std::string& path, uint32_t node) {
+    const Rune* rune = project_.findRune(path);
+    if (!rune) return;
+    openTab(Workspace::Logic, path);
+    if (const LogicNode* n = rune->graph.find(node)) { // the node a bit in from the top left corner, selected
+        logicSelected_ = node;
+        variableSelected_ = -1;
+        logicX_ = n->x - 200;
+        logicY_ = n->y - 150;
+    }
+}
+
+void Editor::drawRuneUses(std::string_view pinKey, const std::string& name, const std::string& ownRune, float x, float& y,
+                          float w) {
+    struct Use {
+        std::string path;
+        uint32_t    node = 0;
+        std::string label;
+    };
+    std::vector<Use> uses;
+    if (!ownRune.empty() && project_.findRune(ownRune)) uses.push_back({ownRune, 0, trf("{} (its own rune)", ownRune)});
+    if (!name.empty())
+        for (const Rune& rune : project_.runes)
+            for (const LogicNode& node : rune.graph.nodes) {
+                const NodeDef* def = findNodeDef(node.type);
+                if (!def) continue;
+                const std::vector<PinDef> pins = rune.graph.inputs(node);
+                for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i) {
+                    if (pinKey != pins[i].key) continue;
+                    // its name, or the filter of an event left empty: that rule runs for every one, this one too
+                    const bool any = def->kind == NodeKind::Event && node.values[i].text.empty();
+                    if (node.values[i].text == name || any)
+                        uses.push_back({rune.path, node.id,
+                                        std::format("{}: {}{}", rune.path, tr(def->name), any ? " " + tr("(any)") : "")});
+                }
+            }
+    const float S = s(), rowH = kRowH * S, gap = 4 * S;
+    overlay_.text(x, y, tr("Used in runes"), th().accent, S, true, FontStyle::Bold);
+    y += 22 * S;
+    if (uses.empty()) {
+        y += wrappedText(overlay_, x, y, w,
+                         tr("No rune names it yet. Choose its name in a node of a rune (e.g. at the pin \"Volume\" of "
+                            "\"Player enters a volume\")."),
+                         th().textDim, S * 0.9f) + gap;
+        return;
+    }
+    const int scripted = std::exchange(gotoRuneUse_, -1);
+    for (size_t i = 0; i < uses.size(); ++i) {
+        const Use& use = uses[i];
+        if (ui_.button(fitText(use.label, w - 16 * S, S, FontStyle::Bold), x, y, w, rowH) || scripted == (int)i) {
+            if (use.node) openRuneAt(use.path, use.node);
+            else openRune(use.path);
+            return; // another tab is shown now
+        }
+        y += rowH + gap;
+    }
+    if (hint_.empty()) hint_ = tr("Click: open the rune at this node");
 }
 
 void Editor::setRunsInProject(const std::string& path, bool runs) {

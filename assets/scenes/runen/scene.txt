@@ -15,6 +15,15 @@ object 9 0 shape.sphere -5 0 21 0 1 0.5 Sonnenuhr
 object 10 0 enemy 0 0 -14 180 1 0.5 Bogenwicht
 object 11 0 light.torch 3 0 10 0 1 0.5 Fackel
 object 12 0 light.torch -3 0 10 0 1 0.5 Fackel
+object 13 0 volume 40 0 20 0 1 0.5 Draufsicht
+object 14 0 shape.box 40 0 20 0 1 0.5 Boden Draufsicht
+object 15 0 volume -40 0 20 0 1 0.5 Ich-Sicht
+object 16 0 shape.box -40 0 20 0 1 0.5 Boden Ich-Sicht
+object 17 0 volume 40 0 -30 0 1 0.5 Rundflug
+object 18 0 shape.box 40 0 -30 0 1 0.5 Boden Rundflug
+object 19 0 light.torch 46.5 0 26.5 0 1 0.5 Fackel Draufsicht
+object 20 0 light.torch -33.5 0 26.5 0 1 0.5 Fackel Ich-Sicht
+object 21 0 light.torch 46.5 0 -23.5 0 1 0.5 Fackel Rundflug
 box 3 4 3.2 0.6
 box 4 10 3.6 0.9
 box 5 10 3.6 0.9
@@ -22,6 +31,12 @@ box 6 4 0.4 4
 box 7 7 6 4
 box 8 3 0.25 3
 box 9 1.4 1.4 1.4
+box 13 12 4 12
+box 14 12 0.06 12
+box 15 12 4 12
+box 16 12 0.06 12
+box 17 12 4 12
+box 18 12 0.06 12
 shape 3 1 8 1 1 1 1
 shape 4 0 8 1 1 1 1
 shape 5 0 8 1 1 1 1
@@ -29,6 +44,12 @@ shape 6 1 8 1 1 1 1
 shape 7 0 8 1 1 1 1
 shape 8 1 8 1 1 1 1
 shape 9 0 8 1 1 1 1
+shape 14 3 8 1 1 1 1
+shape 16 1 8 1 1 1 1
+shape 18 0 8 1 1 1 1
+ghost 14
+ghost 16
+ghost 18
 live 3
 usable 3
 logic 3 Objects/Door

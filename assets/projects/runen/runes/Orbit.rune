@@ -1,0 +1,31 @@
+# best3dgame rune (camera; edit it in the editor: asset browser, tab Runes)
+# A camera flight: it circles the figure (25 degrees per second, 9 m away, 3 m up) and always looks at its eyes.
+# The area "Rundflug" of the map switches to it
+rune 1 camera
+view first
+distance 0
+height 0
+lead 0
+fov 0
+node 1 camera.frame 40 40
+node 2 camera.figure_position 40 220
+node 3 math.mul 300 380
+value 3 "b" 25
+node 4 vector.offset 560 220
+value 4 "pitch" 0
+value 4 "forward" -9
+value 4 "right" 0
+value 4 "up" 3
+node 5 vector.angles 820 300
+node 6 camera.set 1080 40
+value 6 "roll" 0
+value 6 "fov" 0
+data 1 "time" 3 "a"
+data 2 "eyes" 4 "point"
+data 3 "result" 4 "yaw"
+data 4 "point" 5 "from"
+data 2 "eyes" 5 "to"
+data 4 "point" 6 "position"
+data 5 "yaw" 6 "yaw"
+data 5 "pitch" 6 "pitch"
+flow 1 "out" 6

@@ -86,8 +86,7 @@ void Editor::openProject(const std::string& name) {
         loadProject(name);
         project_.name = name; // a name without files: a copy of the example under this name
         page_ = Page::Editor;
-        tabs_.resize(2); // the tabs of the project before go
-        enterTab(0);
+        resetTabs(); // the tabs of the project before go
         scenesOpen_ = false;
         scene_.reset();
         world_.reset();

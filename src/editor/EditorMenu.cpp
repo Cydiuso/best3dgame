@@ -1,4 +1,4 @@
-// Menu of the title bar ("Project: NAME") and the options of the editor – see Editor.h.
+// Menu of the title bar ("Project") and the options of the editor – see Editor.h.
 #include <algorithm>
 #include <cmath>
 #include <format>

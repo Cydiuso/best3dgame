@@ -197,7 +197,8 @@ XDG_DATA_HOME=/tmp/ed $B/best3dgame --scene Testkarte --frames 60 --novsync --ca
 
 Project (visual logic and templates, src/logic): editor with `--workspace project|logic|templates` and `--project NAME`
 (loads it or begins a copy of the example under this name). Script steps: `workspace scene|project|logic|templates`
-(opens that tab: logic = the first rune of the project, templates = the template chosen last), `close-tab`, `project
+(opens that tab: logic = the first rune of the project, templates = the template chosen last), `close-tab`, `move-tab
+POSITION` (the active tab to this place; 1 = right after the project), `project
 NAME`, `node KIND X Y [VARIABLE]` (into the rune of the active tab; new nodes count from the highest number + 1, in the
 rune GameMode of the example from 82),
 `value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in a .rune file; pins by their key,
@@ -213,7 +214,8 @@ rule jump_height 4`, `style Cam view third|side|first`, `style Cam distance 6`),
 character: q f r t g x z 1..4 shift ctrl alt mouse-left mouse-right), `style-graph 0|1` (the tab of a character shows
 its graph instead of its values; nodes go into it like into any rune), `hud-rune PATH`, `style PATH builtin 0|1`,
 `project-hud PATH|-`; objects of the scene for the logic: `live ID 0|1`, `usable ID 0|1`, `object-rune ID PATH|-`;
-`property TEMPLATE behavior PATH|-` (behavior rune of its enemies); `view X Y LEVEL`, `template NAME` (create or select; in a template tab: open its tab),
+`property TEMPLATE behavior PATH|-` (behavior rune of its enemies); `goto-rune N` (inspector of a selected volume or
+live object, list "Used in runes": like a click on entry N – opens the rune at that node, Editor::drawRuneUses); `view X Y LEVEL`, `template NAME` (create or select; in a template tab: open its tab),
 `property TEMPLATE KEY VALUE` (keys of the base type: health, damage, nexus_damage, speed, swing_pause, reach,
 attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`), `map SCENE` (map of the project, `-` = valley from
@@ -291,7 +293,15 @@ Runes beyond the rules (third built-in example "Runen", assets/projects/runen + 
 starts from it with `new-project NAME runes`): a door and a sundial to use (E), a lift, a trap (live objects with their
 own runes), an enemy with the behavior rune "Archer" (keeps its distance, shoots), the character "Hero" with own keys
 (Q dash, F fireball, R heal) and a graph (dash, a second jump in the air), the camera "ChaseCamera" and the HUD rune
-"Hud". The server names every rune when loading ("Rune ... as the behavior of ...", "Rune ... of objects of the map",
+"Hud". Three areas of the map (volumes with a floor plate) switch the camera while a player stands in them (rules in
+its GameMode: "Player enters a volume" -> "Set camera", leaving or being defeated -> "ChaseCamera"): "Draufsicht" at
+(40, 20) = TopDown (18 m above the feet, straight down, turns with the view), "Ich-Sicht" at (-40, 20) = Eyes (first
+person), "Rundflug" at (40, -30) = Orbit (circles the figure). The character "Hero" has endless stamina (character
+value "stamina 0" = factor on what sprinting, jumping and "Use stamina" cost). **Use this example for tests of runes and
+the editor.** Note: a project of the same name in the user's folder hides a built-in example – the editor's F5 only
+saves a project that changed, so playing an unchanged example leaves no copy (older copies: move them away).
+Test: `B3DAI 1 teleport 0 40 20` (about 5 s after the client started, before it has not joined), `character` names
+the camera of every player. The server names every rune when loading ("Rune ... as the behavior of ...", "Rune ... of objects of the map",
 "Character ...: graph with N nodes", "HUD ...", "Map: N live objects"), the game at the end "Character graph: N runs,
 x instructions and y microseconds per run", "HUD graph: ...", and per live object "Object "Tor": offset (...)".
 `--act N` presses action N of the own character once per second (tests the graph of the character and the rules).
@@ -756,8 +766,9 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                scene, delete – drawRuneInspector), a double click opens it (a template card too: its tab). The inspector
                of the scene (nothing selected) chooses its rune.
                Tabs (EditorTabs.cpp, Editor::DocTab, tabs_/activeTab_): documents in the main bar as in Unreal or
-               Visual Studio – "Scene" and "Project" always, every rune and template opened behind them with a cross to
-               close; the kind of the active tab is the workspace (workspace_: Scene, Project, Logic = its rune
+               Visual Studio – "Project" always first and only as its icon (its name under the mouse; the button of
+               the title bar only says "Project", the window title names it), "Scene" always, every rune and template
+               opened with a cross to close; all but the project can be dragged to another place (tabDrag_, moveTab); the kind of the active tab is the workspace (workspace_: Scene, Project, Logic = its rune
                runeOpen_, Templates = its template); a rune tab keeps the section of its canvas. Page Project
                (EditorProjectPage.cpp, three columns, scrolls as a whole): name, map, character and camera
                (choice, open, new; EditorStyleRunes.cpp: the tab of a character is a form – movement, figure, values –

@@ -54,6 +54,7 @@ struct CharacterStyle {
     uint8_t     figure = kNoFigure;  // kFigureChoice, kNoFigure or a fixed figure
     float       speed = 1.0f;        // factor on the walking speed (free movement)
     float       jump = 1.0f;         // factor on the jump height (free movement)
+    float       stamina = 1.0f;      // factor on what sprinting, jumping and "Use stamina" cost; 0 = endless
     SideRules   side;                // rules of the jump and run (movement Side)
     std::vector<CharacterAction> actions; // own keys of this character (at most kMaxCharacterActions)
     // Graph of the character rune (nodes of NodeDomain::Character): runs for every simulation step of a player with

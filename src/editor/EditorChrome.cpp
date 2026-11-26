@@ -232,16 +232,15 @@ void Editor::drawTitleBar() {
     overlay_.rect(0, H - line, W, line, th().border); // sets the bar off from the main bar
     const float textY = (H - Overlay::lineHeight(S)) * 0.5f;
 
-    // What is being edited: the project, named as such – the only place its name stands ("*" = something of it is
-    // unsaved, scene or project). The scene is named where it is edited ("Scene: NAME" above the picture): a project
-    // and its map often have the same name, side by side nobody could tell which is which. Also the window's title for
-    // the taskbar
-    std::string document = tr("Project");
-    if (page_ == Page::Editor)
-        document = trf("Project: {}", project_.name) + (projectDirty_ || (scene_ && changed_) ? " *" : "");
-    if (document != windowDocument_) {
-        windowDocument_ = document;
-        window_.setTitle(page_ == Page::Editor ? (document + " - best3dgame Editor").c_str() : "best3dgame Editor");
+    // The menu of the project: only "Project" ("*" = something of it is unsaved, scene or project) – names can be long
+    // and would push the bar apart. The name stands in the window's title for the taskbar, on the page Project and
+    // under the mouse at the project tab. The scene is named where it is edited ("Scene: NAME" above the picture)
+    const bool unsaved = page_ == Page::Editor && (projectDirty_ || (scene_ && changed_));
+    const std::string document = tr("Project") + (unsaved ? " *" : "");
+    if (const std::string title = page_ == Page::Editor ? trf("Project: {}", project_.name) + (unsaved ? " *" : "") : std::string();
+        title != windowDocument_) {
+        windowDocument_ = title;
+        window_.setTitle(page_ == Page::Editor ? (title + " - best3dgame Editor").c_str() : "best3dgame Editor");
     }
     constexpr int kButtons = 3;
     const float buttonW = std::round(kTitleButtonW * S), buttonsX = W - kButtons * buttonW;

@@ -60,6 +60,15 @@ const unsigned char kRunesHero[] = {
 const unsigned char kRunesChaseCamera[] = {
 #include "runen-chasecamera.rune.inc"
 };
+const unsigned char kRunesEyes[] = {
+#include "runen-eyes.rune.inc"
+};
+const unsigned char kRunesOrbit[] = {
+#include "runen-orbit.rune.inc"
+};
+const unsigned char kRunesTopDown[] = {
+#include "runen-topdown.rune.inc"
+};
 const unsigned char kRunesHud[] = {
 #include "runen-hud.rune.inc"
 };
@@ -163,7 +172,7 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
         }
         // The values of the kind, otherwise a line of the rune's graph
         if (rune.kind == RuneKind::Character) {
-            for (const char* key : {"movement", "figure", "rule", "action", "speed", "jump"})
+            for (const char* key : {"movement", "figure", "rule", "action", "speed", "jump", "stamina"})
                 if (w[0] == key) return parseCharacterLine(w, rune.character) || true;
         }
         if (rune.kind == RuneKind::Camera) {
@@ -415,6 +424,9 @@ Project Project::builtinRunes() {
                              {{kExampleRune, text(kRunesGameMode, sizeof(kRunesGameMode))},
                               {"Hero", text(kRunesHero, sizeof(kRunesHero))},
                               {"ChaseCamera", text(kRunesChaseCamera, sizeof(kRunesChaseCamera))},
+                              {"TopDown", text(kRunesTopDown, sizeof(kRunesTopDown))},
+                              {"Eyes", text(kRunesEyes, sizeof(kRunesEyes))},
+                              {"Orbit", text(kRunesOrbit, sizeof(kRunesOrbit))},
                               {"Hud", text(kRunesHud, sizeof(kRunesHud))},
                               {"Archer", text(kRunesArcher, sizeof(kRunesArcher))},
                               {"Objects/Door", text(kRunesDoor, sizeof(kRunesDoor))},

@@ -620,7 +620,7 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
         if (m.life.alive()) otherPlayers_.push_back(m.state.feet);
     const CharacterStyle& character = styles_.character(self.character); // the player's own movement
     return {.players = otherPlayers_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
-            .furniture = bedBoxes_, .shapes = shapes_, .speedFactor = character.speed, .jumpFactor = character.jump,
+            .furniture = bedBoxes_, .shapes = shapes_, .speedFactor = character.speed, .jumpFactor = character.jump, .staminaFactor = character.stamina,
             .side = sideOf(self), .script = self.npc ? nullptr : &characterGraphs_};
 }
 

@@ -1,0 +1,27 @@
+# best3dgame rune (camera; edit it in the editor: asset browser, tab Runes)
+# From above: every picture the camera stands 18 m above the feet of the figure and looks straight down; the top of
+# the picture is where the figure looks (the mouse turns the map). Try it: server API "camera 0 TopDown", or the
+# node "Set camera" in a rule, or choose it as the camera of the project
+rune 1 camera
+view first
+distance 0
+height 0
+lead 0
+fov 50
+node 1 camera.frame 40 40
+node 2 camera.figure_position 40 200
+node 3 camera.figure_view 40 340
+node 4 vector.offset 300 200
+value 4 "yaw" 0
+value 4 "pitch" 0
+value 4 "forward" 0
+value 4 "right" 0
+value 4 "up" 18
+node 5 camera.set 560 40
+value 5 "pitch" -89
+value 5 "roll" 0
+value 5 "fov" 50
+data 2 "feet" 4 "point"
+data 4 "point" 5 "position"
+data 3 "yaw" 5 "yaw"
+flow 1 "out" 5

@@ -1,11 +1,13 @@
 // Tabs of the editor – see Editor.h (DocTab).
 //
-// The main bar shows the open documents as tabs, as in the editors of Unreal or Visual Studio: the scene and the project
-// always (first and second, they cannot be closed), behind them every rune and template opened – a double click on its
-// card in the asset browser or a click in the lists of the page Project. The active tab decides what the workspace
-// shows; a rune tab keeps the section of its canvas while another one is active.
+// The main bar shows the open documents as tabs, as in the editors of Unreal or Visual Studio: the project always first
+// and only as its icon, the scene always, behind them every rune and template opened – a double click on its card in
+// the asset browser or a click in the lists of the page Project. Project and scene cannot be closed. Every tab but the
+// project can be dragged to another place (it moves as soon as the mouse passes the middle of a neighbor). The active
+// tab decides what the workspace shows; a rune tab keeps the section of its canvas while another one is active.
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include "core/Text.h"
 #include "editor/Editor.h"
@@ -58,8 +60,26 @@ void Editor::enterTab(size_t index) {
     compileProject();
 }
 
+void Editor::resetTabs() {
+    tabs_ = {{.kind = Workspace::Project}, {.kind = Workspace::Scene}};
+    tabDrag_ = -1;
+    tabDragging_ = false;
+    enterTab(1);
+}
+
+void Editor::moveTab(size_t from, size_t to) {
+    if (from == 0 || to == 0 || from >= tabs_.size() || to >= tabs_.size() || from == to) return; // the project stays first
+    const DocTab moved = tabs_[from];
+    tabs_.erase(tabs_.begin() + (std::ptrdiff_t)from);
+    tabs_.insert(tabs_.begin() + (std::ptrdiff_t)to, moved);
+    // The active tab stays the same document wherever it lands
+    if (activeTab_ == from) activeTab_ = to;
+    else if (from < activeTab_ && to >= activeTab_) --activeTab_;
+    else if (from > activeTab_ && to <= activeTab_) ++activeTab_;
+}
+
 void Editor::closeTab(size_t index) {
-    if (index < 2 || index >= tabs_.size()) return; // scene and project stay
+    if (index >= tabs_.size() || !tabClosable(tabs_[index])) return; // scene and project stay
     const bool wasActive = index == activeTab_;
     tabs_.erase(tabs_.begin() + (std::ptrdiff_t)index);
     if (activeTab_ > index) --activeTab_;
@@ -73,7 +93,7 @@ void Editor::renameTabs(Workspace kind, const std::string& before, const std::st
 }
 
 void Editor::closeTabsOf(Workspace kind, const std::string& name) {
-    for (size_t i = tabs_.size(); i-- > 2;)
+    for (size_t i = tabs_.size(); i-- > 0;)
         if (tabs_[i].kind == kind && tabs_[i].name == name) closeTab(i);
 }
 
@@ -86,7 +106,11 @@ void Editor::keepValidTabs() {
     });
     size_t index = 0; // the same tab as before if it is still there, otherwise the scene
     for (size_t i = 0; i < tabs_.size(); ++i)
+        if (tabs_[i].kind == Workspace::Scene) index = i;
+    for (size_t i = 0; i < tabs_.size(); ++i)
         if (tabs_[i].kind == active && tabs_[i].name == activeName) index = i;
+    tabDrag_ = -1;
+    tabDragging_ = false;
     enterTab(index);
 }
 
@@ -100,30 +124,64 @@ std::string Editor::tabLabel(const DocTab& tab) const {
     return {};
 }
 
-// Tabs from x to right (pixels) in the main bar: icon, name, a cross to close behind it. Too many for the room: all
-// get narrower (the names shortened), down to a minimum – what does not fit then stays hidden at the end
+// Tabs from x to right (pixels) in the main bar: icon, name, a cross to close behind it; the project only as its icon.
+// Too many for the room: all get narrower (the names shortened), down to a minimum – what does not fit then stays hidden
+// at the end. A tab held with the mouse moves along when it passes the middle of a neighbor
 void Editor::drawTabs(float x, float right) {
     const float S = s(), top = titleBottom() + 3 * S, H = contentTop() - top - std::max(1.0f, std::round(S));
     const float iconW = kIconSize * S, closeW = 18 * S, padL = 10 * S, gap = 2 * S;
     const Input& in = window_.input();
+    auto iconOnly = [](const DocTab& tab) { return tab.kind == Workspace::Project; };
     std::vector<float> widths;
     float total = 0;
-    for (size_t i = 0; i < tabs_.size(); ++i) {
-        const float w = padL + iconW + 6 * S + Overlay::textWidth(tabLabel(tabs_[i]), S, FontStyle::Bold) +
-                        (i >= 2 ? closeW + 4 * S : padL);
+    for (const DocTab& tab : tabs_) {
+        const float w = iconOnly(tab) ? 2 * padL + iconW
+                                      : padL + iconW + 6 * S + Overlay::textWidth(tabLabel(tab), S, FontStyle::Bold) +
+                                            (tabClosable(tab) ? closeW + 4 * S : padL);
         widths.push_back(w);
         total += w + gap;
     }
     if (total > right - x) { // narrower: every tab gets at most an equal share, short ones keep their width
         const float share = std::max(70 * S, (right - x) / (float)tabs_.size() - gap);
-        for (float& w : widths) w = std::min(w, share);
+        for (size_t i = 0; i < widths.size(); ++i)
+            if (!iconOnly(tabs_[i])) widths[i] = std::min(widths[i], share);
     }
+
+    // Dragging: released ends it; moved a few pixels starts it; while it runs the held tab swaps with a neighbor as soon
+    // as the mouse passes the middle of that neighbor (positions of this frame)
+    if (tabDrag_ >= 0 && (!in.isMouseDown() || (size_t)tabDrag_ >= tabs_.size())) {
+        tabDrag_ = -1;
+        tabDragging_ = false;
+    }
+    if (tabDrag_ >= 0 && !tabDragging_ && std::abs(in.mouseX() - tabDragX_) > 6 * S) tabDragging_ = true;
+    if (tabDragging_) {
+        float left = x;
+        std::vector<float> middles;
+        for (float w : widths) {
+            middles.push_back(left + w * 0.5f);
+            left += w + gap;
+        }
+        const size_t held = (size_t)tabDrag_;
+        if (held + 1 < tabs_.size() && in.mouseX() > middles[held + 1]) {
+            moveTab(held, held + 1);
+            ++tabDrag_;
+            return; // drawn again in the next frame
+        }
+        if (held > 1 && in.mouseX() < middles[held - 1]) {
+            moveTab(held, held - 1);
+            --tabDrag_;
+            return;
+        }
+    }
+
     for (size_t i = 0; i < tabs_.size(); ++i) {
         const float w = widths[i];
         if (x + w > right) break;
         const DocTab& tab = tabs_[i];
         const bool selected = i == activeTab_;
-        const bool hot = in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= top && in.mouseY() < top + H;
+        const bool held = tabDragging_ && (int)i == tabDrag_;
+        const bool hot = held || (tabDrag_ < 0 && in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= top &&
+                                  in.mouseY() < top + H);
         if (selected) overlay_.rect(x, top, w, H, th().panel);
         else if (hot) overlay_.rect(x, top, w, H, th().hover);
         const float line = std::max(2.0f, 2 * S);
@@ -133,10 +191,21 @@ void Editor::drawTabs(float x, float right) {
                           : tab.kind == Workspace::Logic   ? (project_.findRune(tab.name) ? runeIcon(project_.findRune(tab.name)->kind) : Icon::Rune)
                                                            : Icon::Template;
         const uint32_t color = selected ? th().text : hot ? th().text : th().textDim;
+        if (iconOnly(tab)) { // the project: only its icon; its name under the mouse
+            iconCentered(kind, x + w * 0.5f, top + H * 0.5f, selected ? th().accent : color);
+            if (hot) hint_ = trf("Project: {}", project_.name);
+            if (hot && in.wasMouseClicked()) {
+                activateTab(i);
+                return;
+            }
+            x += w + gap;
+            continue;
+        }
         iconCentered(kind, x + padL + iconW * 0.5f, top + H * 0.5f, selected ? th().accent : color);
-        const bool  closable = i >= 2;
+        const bool  closable = tabClosable(tab);
         const float textX = x + padL + iconW + 6 * S;
-        const float textW = x + w - (closable ? closeW + 4 * S : padL) - textX;
+        // (+ 1 pixel: the width above is the text's own width, rounding must not shorten it to "...")
+        const float textW = x + w - (closable ? closeW + 4 * S : padL) - textX + 1.0f;
         overlay_.text(textX, top + (H - Overlay::lineHeight(S)) * 0.5f, fitText(tabLabel(tab), textW, S, FontStyle::Bold),
                       color, S, true, FontStyle::Bold);
         const float closeX = x + w - closeW - 2 * S;
@@ -146,8 +215,14 @@ void Editor::drawTabs(float x, float right) {
             iconCentered(Icon::Close, closeX + closeW * 0.5f, top + H * 0.5f, overClose ? th().text : th().textDim);
         }
         if (hot && in.wasMouseClicked()) {
-            if (overClose) closeTab(i);
-            else activateTab(i);
+            if (overClose) {
+                closeTab(i);
+            } else { // shown at once, and held: dragging moves it
+                activateTab(i);
+                tabDrag_ = (int)i;
+                tabDragX_ = in.mouseX();
+                tabDragging_ = false;
+            }
             return; // the tabs may have changed
         }
         x += w + gap;
@@ -155,7 +230,7 @@ void Editor::drawTabs(float x, float right) {
 }
 
 // Script steps for the tabs (--script): workspace scene|project|logic|templates (logic: the first rune of the project,
-// templates: the template chosen last or the first), close-tab (the active one)
+// templates: the template chosen last or the first), close-tab (the active one), move-tab POSITION (the active one)
 bool Editor::runTabScript(const std::vector<std::string>& w) {
     if (w[0] == "workspace" && w.size() > 1) {
         if (w[1] == "logic") {
@@ -173,6 +248,9 @@ bool Editor::runTabScript(const std::vector<std::string>& w) {
         }
     } else if (w[0] == "close-tab") {
         closeTab(activeTab_);
+    } else if (w[0] == "move-tab" && w.size() > 1) { // move-tab POSITION: the active tab to this place (1 = after the project)
+        const int to = std::atoi(w[1].c_str());
+        if (to >= 1) moveTab(activeTab_, std::min((size_t)to, tabs_.size() - 1));
     } else {
         return false;
     }

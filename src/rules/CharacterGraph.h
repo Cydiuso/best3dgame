@@ -41,6 +41,7 @@ private:
         std::vector<const LogicProgram::Variable*> memory;
         std::vector<double>                        actionText;
         std::vector<std::string>                   actionNames;
+        float                                      staminaFactor = 1; // CharacterStyle::stamina ("Use stamina")
     };
     std::vector<Character> characters_;
     // While a graph runs

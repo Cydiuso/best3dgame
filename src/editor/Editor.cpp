@@ -1025,6 +1025,10 @@ void Editor::runScript(int frame) {
             e->live |= !e->rune.empty();
             markChanged(false);
         }
+    } else if (cmd == "goto-rune") { // goto-rune N: like a click on the N-th entry of "Used in runes" (0 = first)
+        int index = 0;
+        in >> index;
+        gotoRuneUse_ = index;
     } else if (cmd == "solid" || cmd == "look" || cmd == "steps" || cmd == "corners") {
         // solid ID 0|1 (collision), look ID N (ShapeLook), steps ID N (stairs), corners ID A B C D (top face, 0..1)
         uint32_t id = 0;

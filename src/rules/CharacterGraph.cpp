@@ -19,6 +19,7 @@ void CharacterGraphs::load(const PlayStyles& styles, std::vector<std::string>* r
     characters_.assign(styles.characters.size(), Character());
     for (size_t i = 0; i < styles.characters.size(); ++i) {
         const CharacterStyle& style = styles.characters[i];
+        characters_[i].staminaFactor = style.stamina;
         if (style.graph.nodes.empty()) continue;
         std::vector<LogicError> errors;
         LogicProgram program = compileLogic(style.graph, {}, errors, {}, NodeDomain::Character);
@@ -130,7 +131,7 @@ void CharacterGraphs::logicCall(LogicFn fn, const double* in, double* out, std::
         }
         break;
     case LogicFn::CharUseStamina: {
-        const int cost = (int)std::lround(number(in[0], 0.0, 100.0) * 10.0f);
+        const int cost = (int)std::lround(number(in[0], 0.0, 100.0) * 10.0f * std::max(running_->staminaFactor, 0.0f));
         out[0] = s.stamina >= cost ? 1 : 0;
         if (out[0] != 0) s.stamina = (uint16_t)(s.stamina - cost);
         break;

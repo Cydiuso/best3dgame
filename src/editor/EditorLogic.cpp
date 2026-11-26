@@ -122,8 +122,12 @@ void Editor::saveProject() {
 void Editor::playProject() {
     // Save, then start the game with a test world of this project (single player with a server inside the game – the
     // logic runs there). The test world persists; "neustart" or a new world starts the match over.
-    saveProject();
-    if (projectDirty_) return;
+    // Save what changed. An unchanged built-in example is not saved: a copy in the user's folder would hide every later
+    // version of the example (the game loads the built-in one by its name)
+    if (projectDirty_) {
+        saveProject();
+        if (projectDirty_) return;
+    }
     // The map of the project is the scene currently being edited: take its state along
     if (scene_ && changed_ && !project_.map.empty() && scene_->name == project_.map) {
         saveScene();

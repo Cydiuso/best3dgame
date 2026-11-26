@@ -71,6 +71,7 @@ public:
         side_ = style.sideRules();
         speedFactor_ = style.speed;
         jumpFactor_ = style.jump;
+        staminaFactor_ = style.stamina;
         actions_ = &style.actions; // its own keys (PlayerCommand::actions)
     }
     // Graph of the own character (rules/CharacterGraph.h): runs in every predicted step, as on the server
@@ -108,7 +109,7 @@ private:
     std::vector<TurnedBox>    obstacleFurniture_;
     std::span<const ShapeCollider> obstacleShapes_;
     const SideRules*          side_ = nullptr;
-    float                     speedFactor_ = 1.0f, jumpFactor_ = 1.0f;
+    float                     speedFactor_ = 1.0f, jumpFactor_ = 1.0f, staminaFactor_ = 1.0f;
     const std::vector<CharacterAction>* actions_ = nullptr;
     MoveScript*               script_ = nullptr;
     int                       testAction_ = -1;
@@ -118,7 +119,7 @@ public:
     MoveObstacles             obstacles() const { // collision for the prediction (also debug view)
         return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_, .felled = obstacleFelled_,
                 .furniture = obstacleFurniture_, .shapes = obstacleShapes_, .speedFactor = speedFactor_,
-                .jumpFactor = jumpFactor_, .side = side_, .script = script_};
+                .jumpFactor = jumpFactor_, .staminaFactor = staminaFactor_, .side = side_, .script = script_};
     }
 private:
     Race                      race_ = Race::Human;

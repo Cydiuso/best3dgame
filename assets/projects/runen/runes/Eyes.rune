@@ -1,0 +1,8 @@
+# best3dgame rune (camera; edit it in the editor: asset browser, tab Runes)
+# Through the eyes of the figure – the area "Ich-Sicht" of the map switches to it
+rune 1 camera
+view first
+distance 0
+height 0
+lead 0
+fov 0

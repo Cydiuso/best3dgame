@@ -120,6 +120,7 @@ struct MoveObstacles {
     bool roamFree = false;                // may leave the player area (enemies in defense mode)
     float speedFactor = 1.0f;             // factor on the speed (enemies: leisurely in the first rounds)
     float jumpFactor = 1.0f;              // factor on the jump height (free movement: character of the player)
+    float staminaFactor = 1.0f;           // factor on what sprinting and jumping cost (character; 0 = endless stamina)
     // Play style side view (rules/SideScroller.h): set = jump-and-run movement in the plane z = laneZ, the boxes are
     // then blocks you stand on; other figures do not push (you jump on enemies)
     const SideRules* side = nullptr;

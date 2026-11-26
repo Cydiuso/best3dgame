@@ -73,11 +73,15 @@ value 34 "name" "Wachen"
 node 35 enemy.reset_guards 300 820
 flow 34 "out" 35
 
-# --- Defeated players start anew ---
+# --- Defeated players start anew (with the usual camera: leaving an area does not count when defeated) ---
 node 40 event.player_defeated 40 960
 node 41 player.to_start 300 960
+node 42 player.set_camera 560 960
+value 42 "camera" "ChaseCamera"
 data 40 "player" 41 "player"
+data 40 "player" 42 "player"
 flow 40 "out" 41
+flow 41 "out" 42
 
 # --- Mood: the rules hear day and night ---
 node 50 event.night_begins 40 1100
@@ -88,3 +92,29 @@ node 52 event.day_begins 40 1220
 node 53 match.announce 300 1220
 value 53 "text" "Die Sonne geht auf."
 flow 52 "out" 53
+
+# --- Camera areas of the map (volumes): inside one the player sees through its camera, leaving any area brings back the
+# camera of the project ---
+node 60 event.volume_entered 40 1360
+value 60 "volume" "Draufsicht"
+node 61 player.set_camera 300 1360
+value 61 "camera" "TopDown"
+data 60 "player" 61 "player"
+flow 60 "out" 61
+node 62 event.volume_entered 40 1480
+value 62 "volume" "Ich-Sicht"
+node 63 player.set_camera 300 1480
+value 63 "camera" "Eyes"
+data 62 "player" 63 "player"
+flow 62 "out" 63
+node 64 event.volume_entered 40 1600
+value 64 "volume" "Rundflug"
+node 65 player.set_camera 300 1600
+value 65 "camera" "Orbit"
+data 64 "player" 65 "player"
+flow 64 "out" 65
+node 66 event.volume_left 40 1720
+node 67 player.set_camera 300 1720
+value 67 "camera" "ChaseCamera"
+data 66 "player" 67 "player"
+flow 66 "out" 67

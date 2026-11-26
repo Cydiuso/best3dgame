@@ -337,9 +337,10 @@ private:
     std::vector<TreeMotion> treeMotions_;
     bool       treesPending_ = false; // slider in the inspector dragged: upload the trees on release
 
-    // --- Tabs (EditorTabs.cpp): the documents of the main bar – the scene and the project always, runes and templates
-    // once opened (double click in the asset browser, lists on the page Project); they can be closed. The active tab
-    // decides the workspace: Logic shows its rune, Templates its template ---
+    // --- Tabs (EditorTabs.cpp): the documents of the main bar – the project always first (only its icon), the scene
+    // always, runes and templates once opened (double click in the asset browser, lists on the page Project); those can
+    // be closed. All but the project can be dragged to another place. The active tab decides the workspace: Logic
+    // shows its rune, Templates its template ---
     enum class Workspace { Scene, Project, Logic, Templates };
     struct DocTab {
         Workspace   kind = Workspace::Scene;
@@ -350,6 +351,9 @@ private:
     void openTab(Workspace kind, const std::string& name = {}); // the tab of it (new if not open yet) becomes active
     void activateTab(size_t index);
     void closeTab(size_t index);           // the scene and the project stay
+    static bool tabClosable(const DocTab& tab) { return tab.kind == Workspace::Logic || tab.kind == Workspace::Templates; }
+    void moveTab(size_t from, size_t to);  // to another place in the bar (the project stays first)
+    void resetTabs();                      // only the project and the scene, the scene active
     void enterTab(size_t index);           // take over what the tab shows (activateTab without keeping the old view)
     void renameTabs(Workspace kind, const std::string& before, const std::string& after);
     void closeTabsOf(Workspace kind, const std::string& name);
@@ -357,8 +361,12 @@ private:
     std::string tabLabel(const DocTab& tab) const;
     void drawTabs(float x, float right);   // in the main bar
     bool runTabScript(const std::vector<std::string>& words);
-    std::vector<DocTab> tabs_{{.kind = Workspace::Scene}, {.kind = Workspace::Project}};
-    size_t              activeTab_ = 0;
+    std::vector<DocTab> tabs_{{.kind = Workspace::Project}, {.kind = Workspace::Scene}};
+    size_t              activeTab_ = 1;
+    // Dragging a tab: the one held (index, -1 = none), where the mouse grabbed it and whether it moved far enough
+    int                 tabDrag_ = -1;
+    float               tabDragX_ = 0;
+    bool                tabDragging_ = false;
 
     // --- Page of the project (EditorProjectPage.cpp): map, play style, game mode, its runes, templates ---
     void drawProjectWorkspace();
@@ -450,6 +458,11 @@ private:
     void drawCameraInspector(float x, float& y, float w); // a camera rune, no node selected
     void drawCharacterInspector(float x, float& y, float w); // a character rune showing its graph, no node selected
     void drawHudInspector(float x, float& y, float w);       // a HUD rune, no node selected
+    // The nodes of all runes whose pin pinKey ("volume", "object") names this thing of the scene, as buttons that open
+    // the rune at the node (inspector of a volume or live object); ownRune: the rune of the object itself, listed first
+    void drawRuneUses(std::string_view pinKey, const std::string& name, const std::string& ownRune, float x, float& y, float w);
+    void openRuneAt(const std::string& path, uint32_t node); // open the rune, select the node and show it
+    int  gotoRuneUse_ = -1; // script step goto-rune N: click entry N of "Used in runes" in the next frame
     bool styleGraph_ = false; // the tab of a character rune shows its graph instead of its values
     bool runStyleScript(const std::vector<std::string>& words);
     float styleScroll_ = 0, styleHeight_ = 0;

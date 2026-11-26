@@ -1,11 +1,12 @@
 # best3dgame rune (character; edit it in the editor: asset browser, tab Runes)
-# Free movement with own keys. Its graph runs in every simulation step of a player (server and prediction):
+# Free movement with own keys and endless stamina (stamina 0: sprinting, jumping and the dash cost nothing). Its graph runs in every simulation step of a player (server and prediction):
 # Q pushes forward for some stamina, and jump pressed again in the air jumps once more.
 rune 1 character
 movement free
 figure race
 speed 1
 jump 1
+stamina 0
 action "Dash" q
 action "Feuerball" f
 action "Heilen" r

@@ -540,7 +540,11 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     const float normalSpeed = (swimming ? kSwimSpeed : kWalkSpeed) * traits.moveSpeed * speedFactor;
     const bool alreadyFast = s.horizontalSpeed() > normalSpeed * 1.05f;
     const bool sprinting = wantsSprint && s.stamina > 0 && (alreadyFast || s.stamina >= kSprintStartStamina);
-    if (sprinting) s.stamina = (uint16_t)std::max(0, (int)s.stamina - kSprintStaminaPerTick);
+    // What sprinting and jumping cost: the character of the player may make it cheaper or free (staminaFactor)
+    const float staminaFactor = std::max(obstacles.staminaFactor, 0.0f);
+    const int   sprintCost = (int)std::lround((float)kSprintStaminaPerTick * staminaFactor);
+    const int   jumpCost = (int)std::lround((float)kJumpStamina * staminaFactor);
+    if (sprinting) s.stamina = (uint16_t)std::max(0, (int)s.stamina - sprintCost);
     else if (!(swimming && moving)) s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + traits.staminaRegen);
 
     float speed = (sprinting ? kSprintSpeed : kWalkSpeed) * traits.moveSpeed * speedFactor;
@@ -588,10 +592,10 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     if (tune.jumpNow > 0) { // the graph of the character: take off now, also in the air (it pays for it itself)
         s.velY = kJumpSpeed * traits.jumpSpeed * std::sqrt(jumpFactor * tune.jumpNow);
         s.onGround = false;
-    } else if (s.onGround && (cmd.buttons & kButtonJump) && s.stamina >= kJumpStamina) {
+    } else if (s.onGround && (cmd.buttons & kButtonJump) && s.stamina >= jumpCost) {
         s.velY = kJumpSpeed * traits.jumpSpeed * std::sqrt(jumpFactor * std::max(tune.jump, 0.0f)); // height ~ v²
         s.onGround = false;
-        s.stamina = (uint16_t)(s.stamina - kJumpStamina);
+        s.stamina = (uint16_t)(s.stamina - jumpCost);
     }
     s.velY -= kGravity * std::clamp(tune.gravity, 0.0f, 10.0f) * dt;
     s.feet.y += s.velY * dt;
