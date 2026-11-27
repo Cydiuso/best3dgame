@@ -933,6 +933,21 @@ private:
     bool          changed_ = false;  // unsaved
     std::string   status_;           // message in the status bar (say)
     ChildProcess  playProcess_;      // started game (play, F5)
+    // How "Play" starts the game (chosen at the arrow next to the button; the choice is what F5 does, saved with the
+    // options as "play-mode"): a window, the screen in full, or a match of the project online with a local server
+    // and two players (each a window). The editor rests while a game it started has the focus (Editor::run)
+    enum class PlayMode { Window, Fullscreen, TwoPlayers, Count };
+    static const char* playModeName(PlayMode mode); // displayed (English)
+    static const char* playModeKey(PlayMode mode);  // in the settings, script step play-mode
+    void playMenu();                                 // the list at the arrow
+    std::vector<std::string> playArguments() const; // what the mode adds to the command line of the game
+    void stopPlaying();                              // end everything a former "Play" started
+    bool playing();                                  // a game started here still runs
+    PlayMode     playMode_ = PlayMode::Window;
+    static constexpr int kPlayServerPort = 8191; // (the last of the ports 8172-8191 the game may use)
+    ChildProcess playServer_, playSecond_;           // online test: the local server, the second player
+    bool         resting_ = false;                   // the game has the focus: the editor draws only a few pictures
+    double       playCheckAt_ = -10;
     double        statusUntil_ = 0;
     float         treeScroll_ = 0;
     float         assetScroll_ = 0; // asset browser: cards in rows, the mouse wheel scrolls

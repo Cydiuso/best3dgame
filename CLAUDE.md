@@ -186,8 +186,10 @@ corner ID K DX DY DZ [both] (like dragging the side/corner handles); part ID sid
 gizmo M m outwards); gizmo move|rotate|scale; `place` lands on the top object at that spot (like a click from above);
 panel left|right|bottom SIZE; save; play" edits it (play = F5: starts the game as a separate window, output in
 editor/play.log – end it afterwards; if the scene is the map of the loaded project, as a match with its character and camera,
-otherwise as a scene alone; when opening a scene by --scene or `open` the editor loads the project whose map it is)
-(3 frames per step); the output lists the scene tree at the end. `browse FOLDER` shows a folder of the asset browser
+otherwise as a scene alone; when opening a scene by --scene or `open` the editor loads the project whose map it is;
+`play-mode window|fullscreen|two-players` chooses how – two-players starts best3dgame_server on port 8191 with
+`--exit-when-empty` and two clients, output in editor/play-server.log, play.log, play-2.log; a hidden test run of the
+editor starts the games with --hidden --frames 900) (3 frames per step); the output lists the scene tree at the end. `browse FOLDER` shows a folder of the asset browser
 (`category` means the same; a project that does not list its assets yet gets those of the engine in the folders
 "General", "Trees", "Models", "Light", "Gather", "Building pieces", "Jump and run", "Shapes" and its templates in
 "Templates" – named in the chosen language). Asset browser: `asset-folder PATH`, `asset-choose PATH` (folder with '/' at
@@ -811,7 +813,9 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                redo, play, project selection, projects opened last, folder of the project, options, quit; while the menu is open
                Input::swallowFrame hides mouse and keys from everything below, so updateMenu runs first in the frame
                and drawMenu last), main bar (tabs – EditorTabs.cpp –, "Save" = scene and project
-               (saveAll, Ctrl+S), "Play (F5)" = play()), the workspace between contentTop() and contentBottom(), status bar (say() = message,
+               (saveAll, Ctrl+S), "Play (F5)" = play(); the arrow beside it chooses how the game starts – Editor::PlayMode: a
+               window, full screen, or online with a local server and two players – and that choice is what F5 does
+               (saved as "play-mode"); while a game it started has the focus the editor draws ~15 pictures per s), the workspace between contentTop() and contentBottom(), status bar (say() = message,
                hint_ = what mouse and keys do here, figures_ on the right). Areas have a title strip (panelHeader); every
                edge between two areas is a divider() the user drags – sizes per kind of tab in size_[] (Editor::Size),
                saved by name in userDataDir()/editor/panels.txt together with the options, the projects opened last,

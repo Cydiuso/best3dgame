@@ -173,6 +173,8 @@ int main() {
             project = arg(++i);
         } else if (strcmp(a, "--ai") == 0) {
             config.ai = true;
+        } else if (strcmp(a, "--exit-when-empty") == 0) { // end when the last player has left (editor: online test)
+            config.exitWhenEmpty = true;
         } else if (strcmp(a, "--name") == 0) {
             config.name = arg(++i);
         } else if (strcmp(a, "--list-worlds") == 0) {

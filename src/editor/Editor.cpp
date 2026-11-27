@@ -2,6 +2,8 @@
 #include "editor/EditorLayout.h"
 
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
@@ -223,7 +225,7 @@ void Editor::playScene() {
     }
     saveScene();
     if (changed_) return; // saving did not work (the message is shown at the top)
-    stopProcess(playProcess_);
+    stopPlaying();
 #ifdef _WIN32
     const std::filesystem::path program = executableDir() / "best3dgame.exe";
 #else
@@ -231,8 +233,13 @@ void Editor::playScene() {
 #endif
     std::string error;
     const std::filesystem::path log = userDataDir() / "editor" / "play.log"; // output of the game
-    if (startProcess(program, {"--scene", scene_->name, "--project", project_.name}, log, playProcess_, error)) {
-        status_ = tr("The game is starting: ") + scene_->name;
+    std::vector<std::string> args{"--scene", scene_->name, "--project", project_.name};
+    for (std::string& a : playArguments()) args.push_back(std::move(a));
+    if (startProcess(program, args, log, playProcess_, error)) {
+        // (a scene alone is no match: there is no server for it – online needs the scene as the map of the project)
+        status_ = playMode_ == PlayMode::TwoPlayers
+                      ? trf("{} plays alone in a window - online only plays the map of the project", scene_->name)
+                      : tr("The game is starting: ") + scene_->name;
     } else {
         status_ = tr("The game cannot be started: ") + error;
     }
@@ -1248,6 +1255,11 @@ void Editor::runScript(int frame) {
         saveScene();
     } else if (cmd == "play") { // like the button "Play (F5)" in the area scene (starts the game as a separate program)
         playScene();
+    } else if (cmd == "play-mode") { // play-mode window|fullscreen|two-players: what Play / F5 starts
+        std::string mode;
+        in >> mode;
+        for (int i = 0; i < (int)PlayMode::Count; ++i)
+            if (mode == playModeKey((PlayMode)i)) playMode_ = (PlayMode)i;
     }
 }
 
@@ -1473,7 +1485,17 @@ int Editor::run(const EditorOptions& options) {
         }
         renderer_.drawFrame(frame);
         if (testRun && !busy && ++frames >= options.maxFrames) break;
+        // While a game started here is being played (its window has the focus, not one of the editor) the editor
+        // rests: about 15 pictures per second instead of all the monitor allows – GPU and CPU belong to the game.
+        // Asked twice per second (whether the game still runs is a system call)
+        if (!testRun && time_ - playCheckAt_ > 0.5) {
+            playCheckAt_ = time_;
+            resting_ = playing() && !window_->hasFocus() &&
+                       std::ranges::none_of(tabWindows_, [](const auto& tab) { return tab->window.hasFocus(); });
+        }
+        if (resting_) std::this_thread::sleep_for(std::chrono::milliseconds(60));
     }
+    if (!playing()) stopProcess(playServer_); // (players still running keep their server)
     if (testRun) {
         if (!options.screenshotPath.empty()) writeThumbnailSheet(options.screenshotPath + ".thumbnails.bmp");
         logUntranslatedTexts();

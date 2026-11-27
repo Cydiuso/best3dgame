@@ -157,20 +157,45 @@ void Editor::playProject() {
         openTab(Workspace::Project);
         return;
     }
-    stopProcess(playProcess_);
+    stopPlaying();
 #ifdef _WIN32
     const std::filesystem::path program = executableDir() / "best3dgame.exe";
+    const std::filesystem::path server = executableDir() / "best3dgame_server.exe";
 #else
     const std::filesystem::path program = executableDir() / "best3dgame";
+    const std::filesystem::path server = executableDir() / "best3dgame_server";
 #endif
     std::string error;
-    const std::filesystem::path log = userDataDir() / "editor" / "play.log";
+    const std::filesystem::path logs = userDataDir() / "editor";
     const std::filesystem::path world = userDataDir() / "best3dgame" / "editor-testworlds" / projectDirFor(project_.name).filename();
     std::error_code ec;
     std::filesystem::remove_all(world, ec); // every trial starts with a new match
-    if (startProcess(program, {"--world", utf8Of(world), "--defense", "--project", project_.name}, log, playProcess_, error))
-        status_ = tr("The game is starting with the project ") + project_.name;
-    else status_ = tr("The game cannot be started: ") + error;
+    if (playMode_ == PlayMode::TwoPlayers) {
+        // A server on this machine (as best3dgame_server would run it) and two players connecting to it, each a window
+        // of its own – what the others see, the prediction, the content loaded from the server
+        const std::string port = std::to_string(kPlayServerPort), address = "127.0.0.1:" + port;
+        bool started = startProcess(server, {"--world", utf8Of(world), "--port", port, "--mode", "1", "--project", project_.name,
+                                             "--exit-when-empty"},
+                                    logs / "play-server.log", playServer_, error);
+        auto player = [&](const std::string& name) {
+            std::vector<std::string> args{"--connect", address, "--name", name};
+            for (std::string& a : playArguments()) args.push_back(std::move(a));
+            return args;
+        };
+        started = started && startProcess(program, player(tr("Player 1")), logs / "play.log", playProcess_, error);
+        started = started && startProcess(program, player(tr("Player 2")), logs / "play-2.log", playSecond_, error);
+        if (started) status_ = trf("Server and two players are starting with the project {}", project_.name);
+        else {
+            stopPlaying();
+            status_ = tr("The game cannot be started: ") + error;
+        }
+    } else {
+        std::vector<std::string> args{"--world", utf8Of(world), "--defense", "--project", project_.name};
+        for (std::string& a : playArguments()) args.push_back(std::move(a));
+        if (startProcess(program, args, logs / "play.log", playProcess_, error))
+            status_ = tr("The game is starting with the project ") + project_.name;
+        else status_ = tr("The game cannot be started: ") + error;
+    }
     statusUntil_ = time_ + 4;
     logInfo("Editor: {}", status_);
 }

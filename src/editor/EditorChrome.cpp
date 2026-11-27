@@ -158,9 +158,13 @@ void Editor::loadSettings() {
         else if (key == "interface-size") uiScalePercent_ = std::clamp((int)number, kMinUiScale, kMaxUiScale);
         else if (key == "font-size") fontPercent_ = std::clamp((int)number, 80, 125);
         else if (key == "open-last") openLastAtStart_ = number != 0;
-        else if (key == "asset-sort")
+        else if (key == "play-mode") {
+            for (int i = 0; i < (int)PlayMode::Count; ++i)
+                if (value == playModeKey((PlayMode)i)) playMode_ = (PlayMode)i;
+        } else if (key == "asset-sort") {
             for (int i = 0; i < (int)AssetSort::Count; ++i)
                 if (value == assetSortKey((AssetSort)i)) assetSort_ = (AssetSort)i;
+        }
         for (int i = 0; i < kGfxCount; ++i)
             if (key == gfxName((Gfx)i)) gfx_[i] = (int)number;
     }
@@ -184,6 +188,7 @@ void Editor::saveSettings() const {
     if (!themeKey_.empty()) out << "theme " << themeKey_ << "\n";
     out << std::format("interface-size {}\nfont-size {}\nopen-last {}\nasset-sort {}\n", uiScalePercent_, fontPercent_,
                        openLastAtStart_ ? 1 : 0, assetSortKey(assetSort_));
+    out << "play-mode " << playModeKey(playMode_) << "\n";
     for (int i = 0; i < kGfxCount; ++i)
         if (gfx_[i] >= 0) out << std::format("{} {}\n", gfxName((Gfx)i), gfx_[i]);
     for (const std::string& name : recent_) out << "recent " << name << "\n";
@@ -335,10 +340,18 @@ void Editor::drawMainBar() {
     // (the name of the project and the way to the other projects: menu in the title bar)
 
     // Right: play, left of it save (a dot marks unsaved changes); the tabs take the room before them (EditorTabs.cpp)
+    // ... "Play" with an arrow beside it: how it starts the game (and so what F5 does)
     const std::string playLabel = tr("Play (F5)"), saveLabel = tr("Save");
-    float rx = W - 4 * S - width(playLabel);
+    const float arrowW = std::round(iconSize() + 8 * S), joint = std::max(1.0f, std::round(S));
+    float rx = W - 4 * S - arrowW - joint - width(playLabel);
     drawTabs(x, rx - width(saveLabel) - 12 * S);
     if (ui_->button(playLabel, rx, y, width(playLabel), h, true)) play();
+    const float ax = rx + width(playLabel) + joint;
+    if (ui_->button("", ax, y, arrowW, h, true)) playMenu();
+    iconCentered(Icon::ChevronDown, ax + arrowW * 0.5f, y + h * 0.5f, th().ui.onAccent);
+    if (window_->input().mouseX() >= ax && window_->input().mouseX() < ax + arrowW && window_->input().mouseY() >= y &&
+        window_->input().mouseY() < y + h)
+        hint_ = trf("How the game starts: {}", tr(playModeName(playMode_)));
     rx -= width(saveLabel) + 4 * S;
     if (ui_->button(saveLabel, rx, y, width(saveLabel), h)) saveAll();
     if (projectDirty_ || (scene_ && changed_)) {
@@ -375,6 +388,57 @@ void Editor::saveAll() {
     }
     if (scene) saveScene();
     if (project && !(scene && changed_)) saveProject(); // after a failed scene its message stays
+}
+
+const char* Editor::playModeName(PlayMode mode) {
+    static const char* const kNames[(int)PlayMode::Count] = {trKey("In a window"), trKey("Full screen"),
+                                                             trKey("Online with two players")};
+    return kNames[(int)mode];
+}
+
+const char* Editor::playModeKey(PlayMode mode) {
+    static const char* const kKeys[(int)PlayMode::Count] = {"window", "fullscreen", "two-players"};
+    return kKeys[(int)mode];
+}
+
+void Editor::playMenu() {
+    std::vector<PopupItem> items;
+    items.push_back({.label = tr("Start the game")});
+    for (int i = 0; i < (int)PlayMode::Count; ++i)
+        items.push_back({.label = tr(playModeName((PlayMode)i)), .key = i == (int)playMode_ ? "F5" : "", .run = [this, i] {
+                             playMode_ = (PlayMode)i; // the choice is what F5 does from now on
+                             saveSettings();
+                             play();
+                         }});
+    if (playing()) {
+        items.push_back({.separator = true});
+        items.push_back({.label = tr("End the game"), .run = [this] {
+                             stopPlaying();
+                             say(tr("The game was ended"));
+                         }});
+    }
+    openPopup(std::move(items));
+}
+
+std::vector<std::string> Editor::playArguments() const {
+    std::vector<std::string> args;
+    if (playMode_ == PlayMode::Fullscreen) args.push_back("--fullscreen");
+    // A hidden test run of the editor starts hidden test runs of the game (their output: editor/play*.log)
+    if (options_.hidden && options_.maxFrames > 0) args.insert(args.end(), {"--hidden", "--frames", "900"});
+    return args;
+}
+
+void Editor::stopPlaying() {
+    stopProcess(playProcess_);
+    stopProcess(playSecond_);
+    stopProcess(playServer_);
+}
+
+bool Editor::playing() {
+    const bool first = processRunning(playProcess_), second = processRunning(playSecond_);
+    // The online test is over when both players have left: its server goes too
+    if (!first && !second && processRunning(playServer_)) stopProcess(playServer_);
+    return first || second;
 }
 
 void Editor::play() {

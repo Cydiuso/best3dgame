@@ -239,7 +239,10 @@ In the editor (`best3dgame_editor`) you develop a **project**: the rules of a ma
 C++. It starts with the **project selection**: open one of your projects or an example, or create a new one from an
 example. With a project open, the button **Project: NAME** at the left of the title bar opens the project menu (save,
 play, project selection, the projects opened last, the folder of the project, options, quit); the bar below holds the
-**tabs**, **Save** (everything that has changes, Ctrl+S) and **Play (F5)**. As in Unreal or Visual Studio every
+**tabs**, **Save** (everything that has changes, Ctrl+S) and **Play (F5)**. The arrow beside Play chooses how the game
+starts – in a window, in full screen, or online with two players (a server on this machine and two game windows, to
+try what other players see); the choice is also what F5 does from then on. While you play, the editor rests in the
+background. As in Unreal or Visual Studio every
 document opens in a tab: the scene and the project are always there, runes and templates join them when you open them
 (double click in the asset browser or a click on the page *Projekt*) and close with the cross. A rune can have a
 **window of its own** – right click on its tab, or drag the tab down out of the bar –, e.g. on a second screen next

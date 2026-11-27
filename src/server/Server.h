@@ -42,6 +42,8 @@ struct ServerConfig {
     std::string shutdownMessage = trKey("The server was shut down.");
     bool        consoleHelp = true; // show console commands at startup (not when hosted in the game)
     bool        ai = false;         // AI in the chat: start Claude Code itself on "/ki" (AiRunner); console "ai on|off"
+    bool        exitWhenEmpty = false; // end (saving) when the last player has left (--exit-when-empty: the editor's
+                                       // online test, so no server is left behind)
 };
 
 // Dedicated server: accepts connections, simulates all players authoritatively at 60 Hz and distributes snapshots to

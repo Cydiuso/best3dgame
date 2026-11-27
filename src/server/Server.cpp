@@ -900,6 +900,10 @@ void Server::dropClient(Client& client, const std::string& reason, bool notify) 
     // Format is read by tools/server-ui/server.mjs (player list) – adjust there when changing it
     serverLog("{} left the server ({}) - {}/{} players", client.name, plainText(reason), activeCount(),
               config_.maxPlayers);
+    if (config_.exitWhenEmpty && activeCount() == 0) {
+        serverLog("The last player has left - the server ends (--exit-when-empty)");
+        stop_ = true;
+    }
 }
 
 bool Server::savePlayer(const Client& client, double now) {
