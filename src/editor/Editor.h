@@ -733,6 +733,10 @@ private:
         float rowY(int k, float rowH, float headingH) const; // a row of the part above the values
     };
     DropLayout dropLayout(const std::vector<size_t>& shown) const;
+    struct DropSearchBox {
+        float x = 0, y = 0, w = 0, h = 0, textX = 0, textY = 0, room = 0;
+    };
+    DropSearchBox dropSearchBox(const DropLayout& l) const;
     void dropSearchChanged();
     void chooseDropItem(const DropItem& item);
     void noteDropUsed(const std::string& value);
@@ -742,6 +746,7 @@ private:
     const Window*         dropWindow_ = nullptr;
     float                 dropRect_[4] = {};   // the field it belongs to
     std::string           dropSearch_;
+    TextEdit              dropEdit_;          // caret and selection of the search field
     int                   dropIndex_ = -1;    // entry of dropVisible() the keys point at
     float                 dropScroll_ = 0, dropMouseX_ = 0, dropMouseY_ = 0;
     std::string           dropChosenId_, dropChosen_; // chosen in updateDropList, handed out by dropField

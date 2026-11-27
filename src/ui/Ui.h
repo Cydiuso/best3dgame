@@ -8,6 +8,8 @@
 #include <string_view>
 #include <utility>
 
+#include "ui/TextEdit.h"
+
 class Input;
 class Overlay;
 class Window;
@@ -141,15 +143,10 @@ private:
         widgets_.push_back({std::string(label), std::string(value), x, y, w, h, backX, nextX});
     }
     bool          typing_ = false, typingNow_ = false;
-    // The text field with the keyboard: which one (index, -1 = none), caret and the other end of the selection (bytes
-    // into its value; equal = nothing selected), how far its text is scrolled (pixels), the mouse held since a click
-    // into it (dragging selects), the last click for the double click
+    // The text field with the keyboard: which one (index, -1 = none) and its caret and selection (ui/TextEdit.h)
     int           textOwner_ = -1;
-    size_t        caret_ = 0, anchor_ = 0;
-    float         textScroll_ = 0;
-    bool          textDrag_ = false, selectAllNext_ = false;
-    int           lastTextClick_ = -1;
-    float         lastTextClickAt_ = -10;
+    TextEdit      text_;
+    bool          selectAllNext_ = false;
     bool          keyboardMode_ = false; // last used Tab/arrows (instead of the mouse)
     int           dragging_ = -1;        // slider currently being dragged
     int           hot_ = -1, lastHot_ = -1; // highlighted element in this or the last frame

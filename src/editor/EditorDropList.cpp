@@ -2,9 +2,9 @@
 //
 // Behaves like the <select> of a web page or the combo box of other editors: the field shows the value and an arrow,
 // a click opens the list right below it, over the panels (nothing is pushed aside). On top a search field that has the
-// keyboard at once – typing narrows the list –, below it the actions (commands such as "Pick in the scene"), then
+// keyboard at once – a real text field (ui/TextEdit: caret, selection, Ctrl+A/C/X/V, mouse), typing narrows the list –, below it the actions (commands such as "Pick in the scene"), then
 // "Recently used" (the values last chosen in lists of the same kind, kept with the settings) and then all values; the
-// value that applies has a check mark and is under the keys at first. Up/down, Page up/down, Home/End and Enter
+// value that applies has a check mark and is under the keys at first. Up/down, Page up/down and Enter
 // choose with the keys, the wheel scrolls the values, Esc, Tab, a right click or a click beside the list closes it
 // without a change. While searching only the actions and the values that fit are shown.
 #include <algorithm>
@@ -84,6 +84,20 @@ float Editor::DropLayout::rowY(int k, float rowH, float headingH) const {
     return topY + (float)k * rowH + (k >= actions ? headingH : 0);
 }
 
+// The search field at the top of the list and where its text stands (pixels)
+Editor::DropSearchBox Editor::dropSearchBox(const DropLayout& l) const {
+    const float S = s();
+    DropSearchBox b;
+    b.x = l.x + kDropPad * S;
+    b.y = l.y + kDropPad * S;
+    b.w = l.w - 2 * kDropPad * S;
+    b.h = kDropHeadH * S - kDropPad * S;
+    b.textX = b.x + 10 * S + iconSize();
+    b.textY = b.y + (b.h - Overlay::lineHeight(S)) * 0.5f;
+    b.room = std::max(1.0f, b.w - 20 * S - iconSize());
+    return b;
+}
+
 void Editor::noteDropUsed(const std::string& value) {
     if (dropUsedKey_.empty()) return;
     std::vector<std::string>& used = dropUsed_[dropUsedKey_];
@@ -108,6 +122,7 @@ bool Editor::dropField(const std::string& id, std::string_view shown, const std:
         dropMouseX_ = in.mouseX(); // (the row under the mouse takes the keys only once the mouse moves)
         dropMouseY_ = in.mouseY();
         dropIndex_ = -1;
+        dropEdit_ = TextEdit();
         ui_->focus(-1);
         open = true;
     }
@@ -182,13 +197,15 @@ void Editor::updateDropList() {
     }
     Input& in = window_->input();
     const float S = s(), rowH = kDropRowH * S;
-    if (std::ranges::any_of(dropItems_, [](const DropItem& i) { return !i.action; })) { // typing goes into the search
+    if (std::ranges::any_of(dropItems_, [](const DropItem& i) { return !i.action; })) {
+        // The search field has the keyboard: a real text field (caret, selection, clipboard, mouse – ui/TextEdit)
         window_->requestTextInput();
-        if (!in.typedText().empty() || (in.wasKeyPressed(VK_BACK) && !dropSearch_.empty())) {
-            if (in.typedText().empty()) popLastCodepoint(dropSearch_);
-            else dropSearch_ += in.typedText();
-            dropSearchChanged();
-        }
+        const DropSearchBox box = dropSearchBox(dropLayout(dropVisible()));
+        const bool overBox = in.mouseX() >= box.x && in.mouseX() < box.x + box.w && in.mouseY() >= box.y &&
+                             in.mouseY() < box.y + box.h;
+        const std::string before = dropSearch_;
+        dropEdit_.edit(dropSearch_, 80, in, *window_, box.textX, S, overBox && in.wasMouseClicked(), (float)time_);
+        if (dropSearch_ != before) dropSearchChanged();
     }
     const std::vector<size_t> shown = dropVisible();
     const int count = (int)shown.size();
@@ -209,14 +226,13 @@ void Editor::updateDropList() {
             }
         dropIndex_ = at;
     };
+    // (Home, End and left/right belong to the search field, as in the search box of a web page)
     const bool keyed = in.wasKeyPressed(VK_DOWN) || in.wasKeyPressed(VK_UP) || in.wasKeyPressed(VK_NEXT) ||
-                       in.wasKeyPressed(VK_PRIOR) || in.wasKeyPressed(VK_HOME) || in.wasKeyPressed(VK_END);
+                       in.wasKeyPressed(VK_PRIOR);
     if (in.wasKeyPressed(VK_DOWN)) step(1);
     if (in.wasKeyPressed(VK_UP)) step(-1);
     if (in.wasKeyPressed(VK_NEXT)) step(kDropRows - 1);
     if (in.wasKeyPressed(VK_PRIOR)) step(-(kDropRows - 1));
-    if (in.wasKeyPressed(VK_HOME) && dropSearch_.empty()) step(-count);
-    if (in.wasKeyPressed(VK_END) && dropSearch_.empty()) step(count);
     if (keyed && dropIndex_ >= l.top) {
         const float top = (float)(dropIndex_ - l.top) * rowH;
         dropScroll_ = std::clamp(dropScroll_, top - (float)(kDropRows - 1) * rowH, top);
@@ -258,15 +274,15 @@ void Editor::drawDropList() {
     overlay_->outline(x, l.y, w, l.h, line, th().ui.fieldBorder);
     const float iconX = x + 6 * S + iconSize() * 0.5f, textX = x + 12 * S + iconSize();
 
-    // Search field
+    // Search field (it has the keyboard: caret and selection as in every text field)
     if (l.values > 0) {
-        const float fx = x + kDropPad * S, fy = l.y + kDropPad * S, fw = w - 2 * kDropPad * S, fh = kDropHeadH * S - kDropPad * S;
-        overlay_->rect(fx, fy, fw, fh, th().ui.field);
-        overlay_->outline(fx, fy, fw, fh, line, th().ui.fieldBorderFocus);
-        iconCentered(Icon::Search, fx + 4 * S + iconSize() * 0.5f, fy + fh * 0.5f, th().textDim);
-        const float ty = fy + (fh - Overlay::lineHeight(S)) * 0.5f, tx = fx + 10 * S + iconSize();
-        if (dropSearch_.empty()) overlay_->text(tx, ty, fitText(tr("Search"), fw - 20 * S - iconSize(), S), th().textDim, S, false);
-        else overlay_->text(tx, ty, fitText(dropSearch_ + "_", fw - 20 * S - iconSize(), S), th().text, S, false);
+        const DropSearchBox b = dropSearchBox(l);
+        overlay_->rect(b.x, b.y, b.w, b.h, th().ui.field);
+        overlay_->outline(b.x, b.y, b.w, b.h, line, th().ui.fieldBorderFocus);
+        iconCentered(Icon::Search, b.x + 4 * S + iconSize() * 0.5f, b.y + b.h * 0.5f, th().textDim);
+        if (dropSearch_.empty()) overlay_->text(b.textX, b.textY, fitText(tr("Search"), b.room, S), th().textDim, S, false);
+        dropEdit_.draw(*overlay_, dropSearch_, b.textX, b.textY, b.room, S, true, (float)time_, th().text,
+                       (th().accent & 0xFFFFFF00u) | 0x70);
     }
 
     auto row = [&](int k, float top) {
@@ -323,6 +339,7 @@ bool Editor::runDropScript(const std::vector<std::string>& w) {
         logInfo("Editor script: {} - no list is open", w[0]);
     } else if (w[0] == "drop-search") {
         dropSearch_ = text;
+        dropEdit_.start(dropSearch_, 1e6f, s(), false); // (the caret at its end, as after typing)
         dropSearchChanged();
     } else if (w[0] == "drop-close") {
         dropId_.clear();

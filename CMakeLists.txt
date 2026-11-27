@@ -506,6 +506,7 @@ set(SOURCES
   src/game/CollisionDebug.h
   src/effects/TreeEffects.h
   src/ui/Ui.cpp
+  src/ui/TextEdit.cpp
   src/ui/Ui.h
 
   src/net/NetClient.cpp

@@ -740,8 +740,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                name from HudMsg; HudStyle::builtin off hides the built-in HUD – vitals, action bar, minimap)
 src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected, typing(); textField with caret and
                selection: arrow keys, Home/End, Ctrl = by words, Shift selects, click/drag/double click, Ctrl+A/C/X/V,
-               long text scrolls with the caret – state of the one field with the keyboard in Ui: textOwner_, caret_,
-               anchor_; focusNextText for renaming in place), CharacterScreen, ItemIcons
+               long text scrolls with the caret – state of the one field with the keyboard in Ui: textOwner_ and text_;
+               focusNextText for renaming in place), TextEdit (the editing of one line itself: caret, selection,
+               clipboard, mouse, scrolling, drawing – Ui::textField uses it, and so does a field that must read the
+               keys before the widgets, e.g. the search of the editor's drop-down list), CharacterScreen, ItemIcons
 src/scene/     LiveObjects (what the logic of a match moves, turns, hides: SceneEntity::live/usable/rune, scene lines
                "live ID", "usable ID", "logic ID PATH"; an object takes everything below it in the tree along. Shared:
                the server decides the state – offset from the place in the scene, turn, hidden – and sends it
