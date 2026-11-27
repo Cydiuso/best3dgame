@@ -123,7 +123,7 @@ void Game::resetChat() {
 // input field below them. The AI writes in gold, hints of the server muted
 void Game::drawChat(float s, float bottom) {
     Overlay& o = overlay_;
-    const float W = (float)window_.clientWidth();
+    const float W = (float)viewWidth();
     const float lh = Overlay::lineHeight(s), pad = 6 * s;
     const float width = std::min(W * 0.42f, 520 * s);
     float y = bottom;

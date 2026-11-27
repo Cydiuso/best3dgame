@@ -143,7 +143,42 @@ const std::vector<DisplayMode>  kDisplaySteps = {DisplayMode::Windowed, DisplayM
 const std::vector<int>          kBackgroundFpsSteps = {10, 30, 60, 0}; // 0 = like Max. FPS
 } // namespace
 
+Game::Game() : ownWindow_(std::make_unique<Window>()), ownRenderer_(std::make_unique<Renderer>()),
+               window_(*ownWindow_), renderer_(*ownRenderer_) {}
+
+Game::Game(Window& window, Renderer& renderer) : window_(window), renderer_(renderer), embedded_(true) {}
+
+Game::~Game() = default;
+
+void Game::quitGame() {
+    if (embedded_) quit_ = true;
+    else window_.requestClose();
+}
+
 int Game::run(const GameOptions& options) {
+    if (!begin(options)) return 1;
+    while (window_.processMessages()) {
+        const auto frameStart = std::chrono::steady_clock::now();
+        FrameData frame;
+        bool draw = false;
+        const bool more = frameUpdate(frame, draw);
+        if (draw) renderer_.drawFrame(frame);
+        if (!more) break;
+        limitFrameRate(frameStart);
+    }
+    return end();
+}
+
+// Inside the editor: the section of the editor's window is the game's screen; leaving the session ends the game
+bool Game::frame(const View& view, FrameData& out) {
+    view_ = {view.x, view.y, std::max(view.w, 1), std::max(view.h, 1)};
+    bool draw = false;
+    const bool more = frameUpdate(out, draw);
+    if (!draw) out = FrameData{.camera = out.camera, .overlay = &overlay_};
+    return more && !quit_ && screen_ == Screen::Playing;
+}
+
+bool Game::begin(const GameOptions& options) {
     options_ = options;
     newWorldProject_ = options.project;
     loadSettings();
@@ -171,72 +206,68 @@ int Game::run(const GameOptions& options) {
     showCollision_ = options.collision;
     waterView_ = std::clamp(options.waterView, 0, 4);
     renderer_.setWaterView(waterView_);
-    // Open on the monitor and in the display mode of last time (test runs in a window, as the system wants).
-    // Under Wayland/KDE the fullscreen is taken back shortly after the start – Window checks and requests it again
-    window_.setHidden(options.hidden && options.maxFrames > 0);
-    if (options.maxFrames == 0) window_.create("best3dgame", 1280, 720, monitor_, displayMode_);
-    // Test run in fullscreen (--fullscreen): measure performance at the resolution of the screen
-    else if (options.fullscreen) window_.create("best3dgame", 1280, 720, monitor_, DisplayMode::Borderless);
-    else window_.create("best3dgame", 1280, 720);
-    if (options.msaa > 0) msaa_ = options.msaa;
-    if (options.shadows >= 0) {
-        shadows_ = shadowModeFromSetting(options.shadows);
-        shadowsLow_ = shadowLowFromSetting(options.shadows);
-    }
-    if (options.reflections >= 0) reflections_ = (Reflections)std::clamp(options.reflections, 0, 2);
-    if (options.cloudQuality >= 0) cloudQuality_ = (CloudQuality)std::clamp(options.cloudQuality, 0, 2);
-    if (options.shafts >= 0) shafts_ = (LightShafts)std::clamp(options.shafts, 0, 2);
-    if (options.renderScale >= 0) renderScale_ = snapRenderScale(options.renderScale);
-    if (options.shading >= 0) simpleShading_ = options.shading == 0;
-    if (options.bloom >= 0) bloom_ = options.bloom != 0;
-    if (options.ssao >= 0) ambientOcclusion_ = options.ssao != 0;
-    if (options.grading >= 0) colorGrading_ = options.grading != 0;
-    renderer_.init(window_, {.msaaSamples = msaa_, .shadows = shadows_, .lowShadowDetail = shadowsLow_,
-                             .reflections = reflections_,
-                             .clouds = cloudQuality_, .shafts = shafts_, .bloom = bloom_,
-                             .ambientOcclusion = ambientOcclusion_, .colorGrading = colorGrading_,
-                             .renderScale = renderScale_, .simpleShading = simpleShading_,
-                             .mobilePath = options.mobilePath, .compactHdr = options.compactHdr, .coarseShading = options.coarse, .depthPrepass = options.prepass,
-                             .vsync = options.vsync && vsync_});
-    if (!options.drawSkip.empty()) renderer_.setDrawSkip(options.drawSkip);
-    postView_ = std::clamp(options.postView, 0, 2);
-    renderer_.setPostView(postView_);
-    if (!options.gradingExport.empty()) { // per mood grading*.bmp into the folder (as textures/ expects them)
-        const std::filesystem::path dir = pathFromUtf8(options.gradingExport);
-        std::error_code ec;
-        std::filesystem::create_directories(dir, ec);
-        for (int i = 0; i < kGradingMoods; ++i) {
-            const auto mood = (GradingMood)i;
-            const std::filesystem::path path = dir / (std::string(gradingFileStem(mood)) + ".bmp");
-            const bool saved = saveGradingLutBmp(buildGradingLut(mood), path);
-            logInfo("Color table {}saved: {}", saved ? "" : "NOT ", pathToUtf8(path));
+    // Inside the editor its window and renderer are there already, with the editor's graphics levels
+    if (!embedded_) {
+        // Open on the monitor and in the display mode of last time (test runs in a window, as the system wants).
+        // Under Wayland/KDE the fullscreen is taken back shortly after the start – Window checks and requests it again
+        window_.setHidden(options.hidden && options.maxFrames > 0);
+        if (options.maxFrames == 0) window_.create("best3dgame", 1280, 720, monitor_, displayMode_);
+        // Test run in fullscreen (--fullscreen): measure performance at the resolution of the screen
+        else if (options.fullscreen) window_.create("best3dgame", 1280, 720, monitor_, DisplayMode::Borderless);
+        else window_.create("best3dgame", 1280, 720);
+        if (options.msaa > 0) msaa_ = options.msaa;
+        if (options.shadows >= 0) {
+            shadows_ = shadowModeFromSetting(options.shadows);
+            shadowsLow_ = shadowLowFromSetting(options.shadows);
         }
+        if (options.reflections >= 0) reflections_ = (Reflections)std::clamp(options.reflections, 0, 2);
+        if (options.cloudQuality >= 0) cloudQuality_ = (CloudQuality)std::clamp(options.cloudQuality, 0, 2);
+        if (options.shafts >= 0) shafts_ = (LightShafts)std::clamp(options.shafts, 0, 2);
+        if (options.renderScale >= 0) renderScale_ = snapRenderScale(options.renderScale);
+        if (options.shading >= 0) simpleShading_ = options.shading == 0;
+        if (options.bloom >= 0) bloom_ = options.bloom != 0;
+        if (options.ssao >= 0) ambientOcclusion_ = options.ssao != 0;
+        if (options.grading >= 0) colorGrading_ = options.grading != 0;
+        renderer_.init(window_, {.msaaSamples = msaa_, .shadows = shadows_, .lowShadowDetail = shadowsLow_,
+                                 .reflections = reflections_,
+                                 .clouds = cloudQuality_, .shafts = shafts_, .bloom = bloom_,
+                                 .ambientOcclusion = ambientOcclusion_, .colorGrading = colorGrading_,
+                                 .renderScale = renderScale_, .simpleShading = simpleShading_,
+                                 .mobilePath = options.mobilePath, .compactHdr = options.compactHdr, .coarseShading = options.coarse, .depthPrepass = options.prepass,
+                                 .vsync = options.vsync && vsync_});
+        if (!options.drawSkip.empty()) renderer_.setDrawSkip(options.drawSkip);
+        postView_ = std::clamp(options.postView, 0, 2);
+        renderer_.setPostView(postView_);
+        if (!options.gradingExport.empty()) { // per mood grading*.bmp into the folder (as textures/ expects them)
+            const std::filesystem::path dir = pathFromUtf8(options.gradingExport);
+            std::error_code ec;
+            std::filesystem::create_directories(dir, ec);
+            for (int i = 0; i < kGradingMoods; ++i) {
+                const auto mood = (GradingMood)i;
+                const std::filesystem::path path = dir / (std::string(gradingFileStem(mood)) + ".bmp");
+                const bool saved = saveGradingLutBmp(buildGradingLut(mood), path);
+                logInfo("Color table {}saved: {}", saved ? "" : "NOT ", pathToUtf8(path));
+            }
+        }
+        msaa_ = renderer_.msaaSamples();
+        // Before uploading the world: a change of the levels then only rebuilds pipelines and targets
+        if (!graphicsSaved_ && renderer_.integratedGpu()) chooseIntegratedGpuPreset();
+        // Settings from before the shader detail: "simple" right away on integrated GPUs (the largest gain there)
+        else if (!shadingSaved_ && renderer_.integratedGpu() && options.shading < 0) {
+            simpleShading_ = true;
+            renderer_.setSimpleShading(true);
+            saveSettings();
+        }
+        if (renderer_.mobilePath() && !mobilePresetSaved_) chooseMobileGpuPreset();
     }
-    msaa_ = renderer_.msaaSamples();
-    // Before uploading the world: a change of the levels then only rebuilds pipelines and targets
-    if (!graphicsSaved_ && renderer_.integratedGpu()) chooseIntegratedGpuPreset();
-    // Settings from before the shader detail: "simple" right away on integrated GPUs (the largest gain there)
-    else if (!shadingSaved_ && renderer_.integratedGpu() && options.shading < 0) {
-        simpleShading_ = true;
-        renderer_.setSimpleShading(true);
-        saveSettings();
-    }
-    if (renderer_.mobilePath() && !mobilePresetSaved_) chooseMobileGpuPreset();
     renderer_.uploadModels(loadImportedModels()); // models from Blender (models/ next to the program)
     // Background for the menu and the local game (--scene loads the scene right away: the valley would be wasted)
-    if (options.sceneName.empty()) loadWorld(kLocalSeed, {}, options.testWorld);
+    if (options.sceneName.empty() && !embedded_) loadWorld(kLocalSeed, {}, options.testWorld);
     // Test runs always show the same places in the menu (before/after comparable), otherwise different ones each time
     if (options.maxFrames == 0) menuRandom_ = Random(std::random_device{}());
     // Test runs are silent (they run alongside), except with --sound; --audio-out records instead
     audio_.init(options.maxFrames == 0 || options.sound, options.audioOut, (float)volume_ / 100.0f);
 
-    Clock clock;
-    int frames = 0;
-    double measuredTime = 0; // test mode: time of the second half of the frames (after settling)
-    int measuredFrames = 0;
-    double longestFrame = 0; // longest frame in it (stutters, e.g. while streaming)
-    double measuredGpu = 0;  // GPU time in it (ms, timestamps), if measurable
-    int gpuFrames = 0;
 
     if (options.menuPage == "multiplayer") menuPage_ = MenuPage::Multiplayer;
     else if (options.menuPage == "character") menuPage_ = MenuPage::Character;
@@ -293,270 +324,275 @@ int Game::run(const GameOptions& options) {
             logInfo("Unknown animation \"{}\" - allowed: idle, walk, run, jump, strike, hit, die",
                     options.animation);
     } else if (options.maxFrames > 0 && (!options.showMenu || pausePage)) startLocal();
+    loopClock_ = Clock();
+    return true;
+}
 
-    while (window_.processMessages()) {
-        const bool minimized = window_.isMinimized();
-        if (minimized && net_.status() == NetClient::Status::Idle) {
-            window_.waitForMessages(); // nothing to do
-            clock.tick();
-            continue;
-        }
-        if (minimized) sleepMilliseconds(5); // keep running online so the connection stays, but do not draw
-        if (window_.consumeResized()) renderer_.onWindowResized();
+bool Game::frameUpdate(FrameData& out, bool& draw) {
+    draw = false;
+    const bool minimized = !embedded_ && window_.isMinimized(); // (the editor does not call while minimized)
+    if (minimized && net_.status() == NetClient::Status::Idle) {
+        window_.waitForMessages(); // nothing to do
+        loopClock_.tick();
+        return true;
+    }
+    if (minimized) sleepMilliseconds(5); // keep running online so the connection stays, but do not draw
+    if (!embedded_ && window_.consumeResized()) renderer_.onWindowResized();
 
-        float frameTime = clock.tick();
-        const auto frameStart = std::chrono::steady_clock::now();
-        // Test image (--screenshot): fixed 1/60 s per frame, so wind, grass and clock always stand the same with the
-        // same command and before/after can be compared pixel by pixel. The real time is still measured.
-        // Locally the game time (felling, trunks, physics) then also runs in fixed steps; not online (the network needs
-        // the real time)
-        const bool fixedStep = options.maxFrames > 0 && !options.screenshotPath.empty() && !options.realTime;
-        const float dt = fixedStep ? 1.0f / 60.0f : std::min(frameTime, kMaxFrameTime);
-        now_ += fixedStep && mode_ == Mode::Local ? dt : frameTime;
-        time_ += dt;
-        // CPU time = frame time without the waiting for GPU and display in the last drawFrame
-        fps_.addFrame(frameTime, std::max(frameTime - renderer_.lastWaitSeconds() - limiterWait_, 0.0f),
-                      renderer_.gpuMilliseconds());
-        if (options.maxFrames > 0 && frames == options.maxFrames / 2) renderer_.resetGpuSections();
-        if (options.maxFrames > 0 && frames >= options.maxFrames / 2) {
-            measuredTime += frameTime;
-            ++measuredFrames;
-            longestFrame = std::max(longestFrame, (double)frameTime);
-            if (renderer_.gpuMilliseconds() >= 0) {
-                measuredGpu += renderer_.gpuMilliseconds();
-                ++gpuFrames;
-            }
+    float frameTime = loopClock_.tick();
+    // Test image (--screenshot): fixed 1/60 s per frame, so wind, grass and clock always stand the same with the
+    // same command and before/after can be compared pixel by pixel. The real time is still measured.
+    // Locally the game time (felling, trunks, physics) then also runs in fixed steps; not online (the network needs
+    // the real time)
+    const bool fixedStep = options_.maxFrames > 0 && !options_.screenshotPath.empty() && !options_.realTime;
+    const float dt = fixedStep ? 1.0f / 60.0f : std::min(frameTime, kMaxFrameTime);
+    now_ += fixedStep && mode_ == Mode::Local ? dt : frameTime;
+    time_ += dt;
+    // CPU time = frame time without the waiting for GPU and display in the last drawFrame
+    fps_.addFrame(frameTime, std::max(frameTime - renderer_.lastWaitSeconds() - limiterWait_, 0.0f),
+                  renderer_.gpuMilliseconds());
+    if (options_.maxFrames > 0 && frames_ == options_.maxFrames / 2) renderer_.resetGpuSections();
+    if (options_.maxFrames > 0 && frames_ >= options_.maxFrames / 2) {
+        measuredTime_ += frameTime;
+        ++measuredFrames_;
+        longestFrame_ = std::max(longestFrame_, (double)frameTime);
+        if (renderer_.gpuMilliseconds() >= 0) {
+            measuredGpu_ += renderer_.gpuMilliseconds();
+            ++gpuFrames_;
         }
-
-        ui_.newFrame();
-        if (!uiSteps_.empty()) runUiScript(frames);
-        overlay_.clear();
-        dynamicObjects_.clear();
-        toonObjects_.clear();
-        modelInstances_.clear();
-        // Beds as the model from the file while it is loaded (otherwise the built-in fallback model)
-        std::vector<ModelInstance>* bedModels = renderer_.hasModel(ModelId::Bed) ? &modelInstances_ : nullptr;
-        if (uiScreen_ != screen_) {
-            ui_.focus(0);
-            uiScreen_ = screen_;
-        }
-
-        updateNetwork(now_);
-        clock_.advance(dt); // let it run on between two snapshots (online the server sets it)
-        sendClockDebug();
-        // Shared time (clouds, wind, ambience: everyone sees the same); locally before the first snapshot the own time
-        const double serverTime = remotes_.serverSeconds().value_or(time_);
-        advanceClouds(clock_, serverTime, worldSeed_, dt); // like the server, until the next snapshot sets it
-        const Wind wind = wind_.at(clock_, serverTime);
-
-        if (screen_ == Screen::MainMenu || screen_ == Screen::Worlds || screen_ == Screen::NewWorld ||
-            screen_ == Screen::Connecting)
-            updateMenuSpot(); // before the menus: the fade lies below the UI
-        Camera camera = menuCamera();
-        torchFlames_.clear();
-        lights_.clear();
-        // Phone: stick and buttons become keys and mouse before the game reads the input
-        const bool touchPlaying = screen_ == Screen::Playing && window_.input().isMouseCaptured() &&
-                                  !character_.isOpen() && !chatOpen_ && !debugPanel_;
-        touch_.update(window_.input(), bindings_, (float)window_.clientWidth(), (float)window_.clientHeight(), hudScale(),
-                      touchPlaying);
-        for (const InputCode code : options_.hold) { // --hold (tests): as if the player kept them down while playing
-            Input& input = window_.input();
-            if (screen_ != Screen::Playing || !input.isMouseCaptured() || input.isCodeHeld(code)) continue;
-            if (input::isPad(code)) input.onPadButton(code, true);
-            else if (code == input::kMouseLeft) input.injectMouseButton(true);
-            else if (code != input::kMouseRight) input.onKey(code, true);
-        }
-        bindings_.newFrame();
-        padMenuKeys();
-        updateBindCapture();
-        switch (screen_) {
-        case Screen::MainMenu:
-            drawMainMenu();
-            break;
-        case Screen::Worlds:
-            drawWorldsMenu();
-            break;
-        case Screen::NewWorld:
-            drawNewWorldMenu();
-            break;
-        case Screen::Connecting:
-            drawConnecting();
-            break;
-        case Screen::Viewer: {
-            drawViewer();
-            // Dragging that begins in a control panel does not rotate the camera
-            const Input& input = window_.input();
-            auto over = [&](const MenuArea& r) {
-                return input.mouseX() >= r.x && input.mouseX() < r.x + r.w && input.mouseY() >= r.y &&
-                       input.mouseY() < r.y + r.h;
-            };
-            viewer_.update(dt, input, viewer_.showUi && (over(viewerPanel()) || over(viewerViewPanel())));
-            // Model centered between the two control panels
-            const float W = (float)std::max(1, window_.clientWidth());
-            const MenuArea left = viewerViewPanel();
-            const float gapCenter = (left.x + left.w + viewerPanel().x) * 0.5f;
-            camera = viewer_.camera(W / (float)std::max(1, window_.clientHeight()), gapCenter / W);
-            viewer_.appendMeshes(dynamicObjects_, toonObjects_, bedModels);
-            break;
-        }
-        case Screen::Playing: {
-            frameSeconds_ = dt;
-            updatePlaying(dt, now_);
-            Camera firstPerson = viewCamera();
-            if (!character_.isOpen()) applyShake(firstPerson); // the axe in front of the camera shakes along too
-            const float eyeHeight = raceDef(player_.race()).eyeHeight;
-            camera = character_.camera(firstPerson, firstPerson.position - Vec3{0, eyeHeight, 0},
-                                       firstPerson.yaw, eyeHeight / kPlayerEyeHeight, *world_,
-                                       (float)window_.clientWidth() / (float)std::max(1, window_.clientHeight()));
-            // The camera of the player (rune of the kind Camera; the logic may switch it during the match)
-            if (const CameraStyle& view = ownCamera(); choosing_) {
-                camera = choiceCamera();
-            } else if (view.view == CameraView::Side) {
-                camera = sideCamera(firstPerson, view, dt);
-            } else {
-                if (view.view == CameraView::ThirdPerson && !character_.isOpen()) camera = thirdPersonCamera(firstPerson, view);
-                if (view.fov > 0 && !character_.isOpen()) camera.fovYDegrees = view.fov;
-            }
-            // The graph of the camera rune: gets this camera and the figure and may set its own (shake, rails, ...)
-            if (const uint8_t own = player_.state().camera; !choosing_ && !character_.isOpen() && cameraGraphs_.hasGraph(own)) {
-                const PlayerState& s = player_.state();
-                const Vec3 ahead = forwardFromYawPitch(s.yaw, 0), right{std::cos(s.yaw), 0, std::sin(s.yaw)};
-                const CameraGraphs::Frame frame{
-                    .view = camera,
-                    .feet = firstPerson.position - Vec3{0, eyeHeight, 0},
-                    .eyes = firstPerson.position,
-                    .yaw = firstPerson.yaw,
-                    .pitch = firstPerson.pitch,
-                    .velocity = ahead * s.velForward + right * s.velRight + Vec3{0, s.velY, 0},
-                    .speed = s.horizontalSpeed(),
-                    .onGround = s.onGround,
-                    .health = ownHealth_,
-                    .maxHealth = maxHealth(inventory_.view().equipment()),
-                    .seconds = dt,
-                    .time = time_,
-                    .actions = ownCharacter().actions,
-                    .actionsHeld = ownActionsHeld(),
-                };
-                cameraGraphs_.run(own, frame, camera);
-            }
-            cameraAway_ = length(camera.position - firstPerson.position) > 0.6f && !character_.isOpen();
-            if (options_.freeCamera) { // test view from any spot, rotating on request
-                options_.freeCamera->yaw += options_.cameraTurn * dt;
-                camera = *options_.freeCamera;
-            }
-            // Grass gives way to all figures: the own one and all others (players, NPCs) – the same for everyone
-            walkers_.clear();
-            walkers_.push_back({0xFFFFFFFFu, firstPerson.position - Vec3{0, eyeHeight, 0}});
-            for (const RemotePlayers::Shown& p : remotes_.shown()) walkers_.push_back({p.id, p.feet});
-            for (const DefenseView::Shown& m : defense_.shown()) walkers_.push_back({0x10000u + m.id, m.feet});
-            grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
-            if (!worldSettings_.defense()) appendMesh(dynamicObjects_, camps_); // defense: nexus instead of camp
-            defense_.appendMeshes(dynamicObjects_, bedModels, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
-                                  modelInstances_, camera.position);
-            if (buildMode_) { // preview of the building piece (green: works, red: does not)
-                const Piece piece = buildCandidate();
-                appendPieceGhost(dynamicObjects_, piece, world_->terrain(), buildProblem(piece).empty());
-            }
-            // Gathering spots nearby (small ones up to 60 m, rocks up to 140 m); taken ones are missing
-            for (size_t i = 0; i < resources_.size(); ++i) {
-                const ResourceNode& n = resources_[i];
-                const float range = needsPickaxe(n.kind) ? 140.0f : 60.0f;
-                const Vec3 d = n.pos - camera.position;
-                if (d.x * d.x + d.z * d.z > range * range || !resourceField_.available((int)i, now_)) continue;
-                appendResourceNode(dynamicObjects_, n, (int)i, resourceField_.hits((int)i));
-            }
-            remotes_.appendMeshes(dynamicObjects_, &torchFlames_, &toonObjects_);
-            treeFx_.appendChips(dynamicObjects_);
-            treeFx_.appendBillets(dynamicObjects_, forest_, now_, camera.position,
-                                  [&](int tree, int index) { return inventory_.pendingBillet(tree, index); });
-            combatFx_.appendBlood(dynamicObjects_);
-            if (showCollision_) {
-                std::vector<CollisionFigure> figures; // not the own one: the camera sits inside it
-                for (const RemotePlayers::Shown& p : remotes_.shown()) figures.push_back({p.feet, kPlayerRadius});
-                for (const DefenseView::Shown& m : defense_.shown())
-                    if (m.alive()) figures.push_back({m.feet, monsterDefOf(m.kind).radius});
-                appendCollisionDebug(dynamicObjects_, *world_, camera.position, player_.obstacles(), figures);
-            }
-            // Ambience from the server time (everyone sees the same)
-            if (showAmbience_)
-                ambience_.build(camera.position, clock_, serverTime, wind_, treeFx_.motions(), particles_);
-            else particles_.clear();
-            combatFx_.appendParticles(particles_); // impact: flash and sparks
-            if (choosing_) appendChoiceModels(); // figure choice: all five instead of the own one
-            else appendOwnModel(firstPerson, dt); // last: the axe in front of the camera casts no shadow
-            // Torches: flames (particles) and light, from the server time – the same for everyone
-            addTestTorches();
-            for (const TorchFlame& torch : torchFlames_)
-                addTorchFire(torch, serverTime, wind.direction * wind.strength, particles_, lights_);
-            // Projectiles of the logic: a ball of fire that lights its surroundings (flame leaning against the flight)
-            for (const ProjectilesMsg::Projectile& p : projectiles_)
-                addTorchFire({p.position, (float)(p.id % 16) / 16.0f}, serverTime, p.velocity * -0.06f, particles_, lights_);
-            if (scene_) // scene: nexus, models, torches (the static things lie fixed in GPU memory)
-            {
-                appendSceneDynamic(*scene_, world_->terrain(), renderer_, serverTime, wind.direction * wind.strength,
-                                   dynamicObjects_, modelInstances_, lights_, particles_, sceneMatch_, nullptr,
-                                   projectModelFiles_);
-                // Live objects: their parts where they are right now (a few boxes per object, built anew per frame)
-                for (const LiveObject& object : live_.objects())
-                    appendSceneLive(*scene_, world_->terrain(), renderer_, object.members, dynamicObjects_);
-                // Placed enemies: in the match they come from the server as guards, otherwise they just stand there
-                if (!sceneMatch_)
-                    appendSceneEnemies(*scene_, world_->terrain(), {}, time_, camera.position, dynamicObjects_,
-                                       modelInstances_);
-                else // pickups: what currently lies there (the server keeps track)
-                    for (size_t i = 0; i < scenePickups_.size(); ++i)
-                        if (!(defense_.state().pickupsTaken >> i & 1u))
-                            appendPickup(dynamicObjects_, scenePickups_[i].position, scenePickups_[i].kind, time_);
-            }
-            drawHud(camera);
-            if (character_.isOpen()) drawCharacterScreen();
-            // Test runs without --menu show the game (headless the mouse cannot be captured)
-            else if (debugPanel_) drawDebugPanel();
-            else if (!window_.input().isMouseCaptured() && (options_.maxFrames == 0 || options_.showMenu))
-                drawPauseMenu(); // can end the session
-            break;
-        }
-        }
-
-        if (minimized) continue;
-        if (!options.screenshotPath.empty() && frames + 1 == options.maxFrames)
-            renderer_.requestScreenshot(options.screenshotPath);
-        const bool playing = screen_ == Screen::Playing;
-        // Sound: UI clicks, then listener and ambience (listener = camera, also in the menu)
-        for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();
-        if (ui_.takeHovers() > 0) audio_.uiHover();
-        audio_.update(dt, camera, world_.get(), wind, clock_.hours());
-
-        const bool grass = options_.grass && (screen_ != Screen::Viewer || viewerGrass_);
-        if (world_ && grass && grassField_.update(camera.position)) renderer_.uploadGrass(grassField_.data());
-        Environment environment = environmentAt(clock_);
-        applyClouds(environment, cloudCover(clock_, serverTime, worldSeed_), wind);
-        environment.cirrus = cirrusAmount(clock_, serverTime, worldSeed_);
-        renderer_.drawFrame({
-            .camera = camera,
-            .environment = environment,
-            .time = time_,
-            .dynamicObjects = &dynamicObjects_,
-            .dynamicShadowIndices = playing ? shadowIndices_ : SIZE_MAX,
-            .toonObjects = toonObjects_.indices.empty() ? nullptr : &toonObjects_,
-            .models = modelInstances_,
-            .studioBackground = screen_ == Screen::Viewer ? viewer_.studioBackground() : std::nullopt,
-            .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
-            .particles = playing ? std::span<const ParticleInstance>(particles_) : std::span<const ParticleInstance>(),
-            .lights = playing ? std::span<const PointLight>(lights_) : std::span<const PointLight>(),
-            .grassBenders = playing ? grassTrail_.benders() : std::span<const GrassBender>(),
-            .overlay = &overlay_,
-        });
-
-        if (options.maxFrames > 0 && ++frames >= options.maxFrames) {
-            if (!options.uiScript.empty()) logUiWidgets();
-            logUntranslatedTexts();
-            break;
-        }
-        limitFrameRate(frameStart);
     }
 
+    ui_.newFrame();
+    if (!uiSteps_.empty()) runUiScript(frames_);
+    overlay_.clear();
+    dynamicObjects_.clear();
+    toonObjects_.clear();
+    modelInstances_.clear();
+    // Beds as the model from the file while it is loaded (otherwise the built-in fallback model)
+    std::vector<ModelInstance>* bedModels = renderer_.hasModel(ModelId::Bed) ? &modelInstances_ : nullptr;
+    if (uiScreen_ != screen_) {
+        ui_.focus(0);
+        uiScreen_ = screen_;
+    }
+
+    updateNetwork(now_);
+    clock_.advance(dt); // let it run on between two snapshots (online the server sets it)
+    sendClockDebug();
+    // Shared time (clouds, wind, ambience: everyone sees the same); locally before the first snapshot the own time
+    const double serverTime = remotes_.serverSeconds().value_or(time_);
+    advanceClouds(clock_, serverTime, worldSeed_, dt); // like the server, until the next snapshot sets it
+    const Wind wind = wind_.at(clock_, serverTime);
+
+    if (screen_ == Screen::MainMenu || screen_ == Screen::Worlds || screen_ == Screen::NewWorld ||
+        screen_ == Screen::Connecting)
+        updateMenuSpot(); // before the menus: the fade lies below the UI
+    Camera camera = menuCamera();
+    torchFlames_.clear();
+    lights_.clear();
+    // Phone: stick and buttons become keys and mouse before the game reads the input
+    const bool touchPlaying = screen_ == Screen::Playing && window_.input().isMouseCaptured() &&
+                              !character_.isOpen() && !chatOpen_ && !debugPanel_;
+    touch_.update(window_.input(), bindings_, (float)viewWidth(), (float)viewHeight(), hudScale(),
+                  touchPlaying);
+    for (const InputCode code : options_.hold) { // --hold (tests): as if the player kept them down while playing
+        Input& input = window_.input();
+        if (screen_ != Screen::Playing || !input.isMouseCaptured() || input.isCodeHeld(code)) continue;
+        if (input::isPad(code)) input.onPadButton(code, true);
+        else if (code == input::kMouseLeft) input.injectMouseButton(true);
+        else if (code != input::kMouseRight) input.onKey(code, true);
+    }
+    bindings_.newFrame();
+    padMenuKeys();
+    updateBindCapture();
+    switch (screen_) {
+    case Screen::MainMenu:
+        drawMainMenu();
+        break;
+    case Screen::Worlds:
+        drawWorldsMenu();
+        break;
+    case Screen::NewWorld:
+        drawNewWorldMenu();
+        break;
+    case Screen::Connecting:
+        drawConnecting();
+        break;
+    case Screen::Viewer: {
+        drawViewer();
+        // Dragging that begins in a control panel does not rotate the camera
+        const Input& input = window_.input();
+        auto over = [&](const MenuArea& r) {
+            return input.mouseX() >= r.x && input.mouseX() < r.x + r.w && input.mouseY() >= r.y &&
+                   input.mouseY() < r.y + r.h;
+        };
+        viewer_.update(dt, input, viewer_.showUi && (over(viewerPanel()) || over(viewerViewPanel())));
+        // Model centered between the two control panels
+        const float W = (float)std::max(1, viewWidth());
+        const MenuArea left = viewerViewPanel();
+        const float gapCenter = (left.x + left.w + viewerPanel().x) * 0.5f;
+        camera = viewer_.camera(W / (float)std::max(1, viewHeight()), gapCenter / W);
+        viewer_.appendMeshes(dynamicObjects_, toonObjects_, bedModels);
+        break;
+    }
+    case Screen::Playing: {
+        frameSeconds_ = dt;
+        updatePlaying(dt, now_);
+        Camera firstPerson = viewCamera();
+        if (!character_.isOpen()) applyShake(firstPerson); // the axe in front of the camera shakes along too
+        const float eyeHeight = raceDef(player_.race()).eyeHeight;
+        camera = character_.camera(firstPerson, firstPerson.position - Vec3{0, eyeHeight, 0},
+                                   firstPerson.yaw, eyeHeight / kPlayerEyeHeight, *world_,
+                                   (float)viewWidth() / (float)std::max(1, viewHeight()));
+        // The camera of the player (rune of the kind Camera; the logic may switch it during the match)
+        if (const CameraStyle& view = ownCamera(); choosing_) {
+            camera = choiceCamera();
+        } else if (view.view == CameraView::Side) {
+            camera = sideCamera(firstPerson, view, dt);
+        } else {
+            if (view.view == CameraView::ThirdPerson && !character_.isOpen()) camera = thirdPersonCamera(firstPerson, view);
+            if (view.fov > 0 && !character_.isOpen()) camera.fovYDegrees = view.fov;
+        }
+        // The graph of the camera rune: gets this camera and the figure and may set its own (shake, rails, ...)
+        if (const uint8_t own = player_.state().camera; !choosing_ && !character_.isOpen() && cameraGraphs_.hasGraph(own)) {
+            const PlayerState& s = player_.state();
+            const Vec3 ahead = forwardFromYawPitch(s.yaw, 0), right{std::cos(s.yaw), 0, std::sin(s.yaw)};
+            const CameraGraphs::Frame frame{
+                .view = camera,
+                .feet = firstPerson.position - Vec3{0, eyeHeight, 0},
+                .eyes = firstPerson.position,
+                .yaw = firstPerson.yaw,
+                .pitch = firstPerson.pitch,
+                .velocity = ahead * s.velForward + right * s.velRight + Vec3{0, s.velY, 0},
+                .speed = s.horizontalSpeed(),
+                .onGround = s.onGround,
+                .health = ownHealth_,
+                .maxHealth = maxHealth(inventory_.view().equipment()),
+                .seconds = dt,
+                .time = time_,
+                .actions = ownCharacter().actions,
+                .actionsHeld = ownActionsHeld(),
+            };
+            cameraGraphs_.run(own, frame, camera);
+        }
+        cameraAway_ = length(camera.position - firstPerson.position) > 0.6f && !character_.isOpen();
+        if (options_.freeCamera) { // test view from any spot, rotating on request
+            options_.freeCamera->yaw += options_.cameraTurn * dt;
+            camera = *options_.freeCamera;
+        }
+        // Grass gives way to all figures: the own one and all others (players, NPCs) – the same for everyone
+        walkers_.clear();
+        walkers_.push_back({0xFFFFFFFFu, firstPerson.position - Vec3{0, eyeHeight, 0}});
+        for (const RemotePlayers::Shown& p : remotes_.shown()) walkers_.push_back({p.id, p.feet});
+        for (const DefenseView::Shown& m : defense_.shown()) walkers_.push_back({0x10000u + m.id, m.feet});
+        grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
+        if (!worldSettings_.defense()) appendMesh(dynamicObjects_, camps_); // defense: nexus instead of camp
+        defense_.appendMeshes(dynamicObjects_, bedModels, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
+                              modelInstances_, camera.position);
+        if (buildMode_) { // preview of the building piece (green: works, red: does not)
+            const Piece piece = buildCandidate();
+            appendPieceGhost(dynamicObjects_, piece, world_->terrain(), buildProblem(piece).empty());
+        }
+        // Gathering spots nearby (small ones up to 60 m, rocks up to 140 m); taken ones are missing
+        for (size_t i = 0; i < resources_.size(); ++i) {
+            const ResourceNode& n = resources_[i];
+            const float range = needsPickaxe(n.kind) ? 140.0f : 60.0f;
+            const Vec3 d = n.pos - camera.position;
+            if (d.x * d.x + d.z * d.z > range * range || !resourceField_.available((int)i, now_)) continue;
+            appendResourceNode(dynamicObjects_, n, (int)i, resourceField_.hits((int)i));
+        }
+        remotes_.appendMeshes(dynamicObjects_, &torchFlames_, &toonObjects_);
+        treeFx_.appendChips(dynamicObjects_);
+        treeFx_.appendBillets(dynamicObjects_, forest_, now_, camera.position,
+                              [&](int tree, int index) { return inventory_.pendingBillet(tree, index); });
+        combatFx_.appendBlood(dynamicObjects_);
+        if (showCollision_) {
+            std::vector<CollisionFigure> figures; // not the own one: the camera sits inside it
+            for (const RemotePlayers::Shown& p : remotes_.shown()) figures.push_back({p.feet, kPlayerRadius});
+            for (const DefenseView::Shown& m : defense_.shown())
+                if (m.alive()) figures.push_back({m.feet, monsterDefOf(m.kind).radius});
+            appendCollisionDebug(dynamicObjects_, *world_, camera.position, player_.obstacles(), figures);
+        }
+        // Ambience from the server time (everyone sees the same)
+        if (showAmbience_)
+            ambience_.build(camera.position, clock_, serverTime, wind_, treeFx_.motions(), particles_);
+        else particles_.clear();
+        combatFx_.appendParticles(particles_); // impact: flash and sparks
+        if (choosing_) appendChoiceModels(); // figure choice: all five instead of the own one
+        else appendOwnModel(firstPerson, dt); // last: the axe in front of the camera casts no shadow
+        // Torches: flames (particles) and light, from the server time – the same for everyone
+        addTestTorches();
+        for (const TorchFlame& torch : torchFlames_)
+            addTorchFire(torch, serverTime, wind.direction * wind.strength, particles_, lights_);
+        // Projectiles of the logic: a ball of fire that lights its surroundings (flame leaning against the flight)
+        for (const ProjectilesMsg::Projectile& p : projectiles_)
+            addTorchFire({p.position, (float)(p.id % 16) / 16.0f}, serverTime, p.velocity * -0.06f, particles_, lights_);
+        if (scene_) // scene: nexus, models, torches (the static things lie fixed in GPU memory)
+        {
+            appendSceneDynamic(*scene_, world_->terrain(), renderer_, serverTime, wind.direction * wind.strength,
+                               dynamicObjects_, modelInstances_, lights_, particles_, sceneMatch_, nullptr,
+                               projectModelFiles_);
+            // Live objects: their parts where they are right now (a few boxes per object, built anew per frame)
+            for (const LiveObject& object : live_.objects())
+                appendSceneLive(*scene_, world_->terrain(), renderer_, object.members, dynamicObjects_);
+            // Placed enemies: in the match they come from the server as guards, otherwise they just stand there
+            if (!sceneMatch_)
+                appendSceneEnemies(*scene_, world_->terrain(), {}, time_, camera.position, dynamicObjects_,
+                                   modelInstances_);
+            else // pickups: what currently lies there (the server keeps track)
+                for (size_t i = 0; i < scenePickups_.size(); ++i)
+                    if (!(defense_.state().pickupsTaken >> i & 1u))
+                        appendPickup(dynamicObjects_, scenePickups_[i].position, scenePickups_[i].kind, time_);
+        }
+        drawHud(camera);
+        if (character_.isOpen()) drawCharacterScreen();
+        // Test runs without --menu show the game (headless the mouse cannot be captured)
+        else if (debugPanel_) drawDebugPanel();
+        else if (!window_.input().isMouseCaptured() && (options_.maxFrames == 0 || options_.showMenu))
+            drawPauseMenu(); // can end the session
+        break;
+    }
+    }
+
+    if (minimized) return true;
+    if (!options_.screenshotPath.empty() && frames_ + 1 == options_.maxFrames)
+        renderer_.requestScreenshot(options_.screenshotPath);
+    const bool playing = screen_ == Screen::Playing;
+    // Sound: UI clicks, then listener and ambience (listener = camera, also in the menu)
+    for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();
+    if (ui_.takeHovers() > 0) audio_.uiHover();
+    audio_.update(dt, camera, world_.get(), wind, clock_.hours());
+
+    const bool grass = options_.grass && (screen_ != Screen::Viewer || viewerGrass_);
+    if (world_ && grass && grassField_.update(camera.position)) renderer_.uploadGrass(grassField_.data());
+    Environment environment = environmentAt(clock_);
+    applyClouds(environment, cloudCover(clock_, serverTime, worldSeed_), wind);
+    environment.cirrus = cirrusAmount(clock_, serverTime, worldSeed_);
+    draw = true;
+    out = FrameData{
+        .camera = camera,
+        .environment = environment,
+        .time = time_,
+        .dynamicObjects = &dynamicObjects_,
+        .dynamicShadowIndices = playing ? shadowIndices_ : SIZE_MAX,
+        .toonObjects = toonObjects_.indices.empty() ? nullptr : &toonObjects_,
+        .models = modelInstances_,
+        .studioBackground = screen_ == Screen::Viewer ? viewer_.studioBackground() : std::nullopt,
+        .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
+        .particles = playing ? std::span<const ParticleInstance>(particles_) : std::span<const ParticleInstance>(),
+        .lights = playing ? std::span<const PointLight>(lights_) : std::span<const PointLight>(),
+        .grassBenders = playing ? grassTrail_.benders() : std::span<const GrassBender>(),
+        .overlay = &overlay_,
+    };
+
+    if (options_.maxFrames > 0 && ++frames_ >= options_.maxFrames) {
+        if (!options_.uiScript.empty()) logUiWidgets();
+        logUntranslatedTexts();
+        return false;
+    }
+    return true;
+}
+
+int Game::end() {
     if (isHeadless() && screen_ == Screen::Playing) {
         auto describe = [](const EquipmentIds& equipment) {
             std::string worn;
@@ -671,7 +707,7 @@ int Game::run(const GameOptions& options) {
     saveLocal();
     localStore_.reset();
     host_.stop();
-    if (const std::string m = window_.monitorName(); !m.empty()) monitor_ = m; // open there next time
+    if (const std::string m = window_.monitorName(); !m.empty() && !embedded_) monitor_ = m; // open there next time
     saveSettings();
     audio_.shutdown();
 
@@ -680,13 +716,15 @@ int Game::run(const GameOptions& options) {
         logInfo("Real trees in the last image: {}", renderer_.treeReport());
         logInfo("GPU per section (ms, second half): {}", renderer_.gpuSectionReport());
     }
-    renderer_.destroy();
-    window_.destroy();
+    if (!embedded_) { // (the editor keeps its window and renderer)
+        renderer_.destroy();
+        window_.destroy();
+    }
 
     if (isHeadless())
         logInfo("{} frames, {} validation errors, {:.2f} ms per frame (second half, longest {:.1f} ms), GPU {:.2f} ms",
-                frames, validationErrors, measuredFrames ? measuredTime * 1000.0 / measuredFrames : 0.0,
-                longestFrame * 1000.0, gpuFrames ? measuredGpu / gpuFrames : -1.0);
+                frames_, validationErrors, measuredFrames_ ? measuredTime_ * 1000.0 / measuredFrames_ : 0.0,
+                longestFrame_ * 1000.0, gpuFrames_ ? measuredGpu_ / gpuFrames_ : -1.0);
     return validationErrors > 0 ? 2 : 0;
 }
 
@@ -913,7 +951,7 @@ Camera Game::sideCamera(const Camera& firstPerson, const CameraStyle& style, flo
             left = std::min(left, box.minX);
             right = std::max(right, box.maxX);
         }
-        const float aspect = (float)window_.clientWidth() / (float)std::max(1, window_.clientHeight());
+        const float aspect = (float)viewWidth() / (float)std::max(1, viewHeight());
         const float half = kDistance * std::tan(radians(kFov) * 0.5f) * aspect;
         x = right - left > 2.0f * half ? std::clamp(x, left + half, right - half) : (left + right) * 0.5f;
     }
@@ -2615,7 +2653,7 @@ void Game::loadSettings() {
         else if (line.starts_with("language=")) language_ = line.substr(9);
         else if (line.starts_with("bind=")) bindings_.loadLine(std::string_view(line).substr(5));
     }
-    chooseStartLanguage(options_.language, language_, options_.maxFrames > 0);
+    if (!embedded_) chooseStartLanguage(options_.language, language_, options_.maxFrames > 0); // (the editor's stays)
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Once generated, the key stays: servers recognize the player by it, even after a name change
     if (!isPlayerKey(playerKey_)) {

@@ -107,7 +107,7 @@ bool project(const Mat4& viewProj, const Vec3& p, float width, float height, flo
 float Game::hudScale() const { return uiScale() * 0.7f; }
 
 float Game::uiScale() const {
-    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float W = (float)viewWidth(), H = (float)viewHeight();
     const float wanted = H / 720.0f * (float)uiScalePercent_ / 100.0f;
     return std::max(0.5f, std::min({wanted, H / 540.0f, W / 960.0f}));
 }
@@ -187,7 +187,7 @@ void Game::updateMenuSpot() {
     const float t = time_ - menuSpotSince_;
     const float dark = std::clamp(std::max(1.0f - t / kFade, 1.0f - (kMenuSpotSeconds - t) / kFade), 0.0f, 1.0f);
     if (dark > 0) {
-        const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+        const float W = (float)viewWidth(), H = (float)viewHeight();
         overlay_.rect(0, 0, W, H, (uint32_t)std::lround(dark * 255.0f)); // black with opacity dark
     }
 }
@@ -198,7 +198,7 @@ void Game::updateMenuSpot() {
 // ---------------------------------------------------------------------------
 Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
     const float s = uiScale();
-    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float W = (float)viewWidth(), H = (float)viewHeight();
     Overlay& o = overlay_;
 
     // Bar on the left, whole pixels wide (otherwise the edge to the scene blurs)
@@ -282,7 +282,7 @@ void Game::handleMenuCommand(MenuCommand command) {
     case MenuCommand::Character: openPage(MenuPage::Character); break;
     case MenuCommand::Options: openPage(MenuPage::Options); break;
     case MenuCommand::Models: openViewer(); break;
-    case MenuCommand::Quit: window_.requestClose(); break;
+    case MenuCommand::Quit: quitGame(); break;
     }
 }
 
@@ -321,13 +321,13 @@ void Game::setViewerGrass(bool on) {
 }
 
 Game::MenuArea Game::viewerPanel() const {
-    const float s = uiScale(), W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float s = uiScale(), W = (float)viewWidth(), H = (float)viewHeight();
     const float pad = 20 * s, w = std::min(380 * s, W * 0.42f);
     return {W - w - pad, pad, w, H - 2 * pad};
 }
 
 Game::MenuArea Game::viewerViewPanel() const {
-    const float s = uiScale(), W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float s = uiScale(), W = (float)viewWidth(), H = (float)viewHeight();
     const float pad = 20 * s, w = std::min(340 * s, W * 0.4f);
     const float h = kPagePadding * s * 2 + kRowHeight * s * 6 + 5 * 4 * s + Overlay::lineHeight(s) + 4 * s;
     return {pad, H - pad - h, w, h};
@@ -952,7 +952,7 @@ void Game::drawNewWorldMenu() {
 // ---------------------------------------------------------------------------
 void Game::drawConnecting() {
     const float s = uiScale();
-    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float W = (float)viewWidth(), H = (float)viewHeight();
     Overlay& o = overlay_;
     ui_.begin(o, window_.input(), window_, s, time_);
 
@@ -980,7 +980,7 @@ void Game::drawConnecting() {
 // ---------------------------------------------------------------------------
 void Game::drawPauseMenu() {
     const float s = uiScale();
-    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float W = (float)viewWidth(), H = (float)viewHeight();
     Overlay& o = overlay_;
     ui_.begin(o, window_.input(), window_, s, time_);
 
@@ -1066,7 +1066,7 @@ void Game::drawPauseMenu() {
                             : localStore_     ? tr("Save state saved.")
                                               : "",
                             false);
-    if (quit) window_.requestClose();
+    if (quit) quitGame();
 }
 
 // ---------------------------------------------------------------------------
@@ -1075,7 +1075,7 @@ void Game::drawPauseMenu() {
 // ---------------------------------------------------------------------------
 void Game::drawDebugPanel() {
     const float s = uiScale() * 0.9f;
-    const float W = (float)window_.clientWidth();
+    const float W = (float)viewWidth();
     Overlay& o = overlay_;
     ui_.begin(o, window_.input(), window_, s, time_);
 
@@ -1204,8 +1204,8 @@ void Game::drawCharacterScreen() {
     if (mode_ == Mode::Online)
         for (const PlayerInfo& p : remotes_.roster())
             if (p.id == net_.playerId()) info.name = p.name; // as the server assigned it
-    if (character_.draw(overlay_, window_.input(), inventory_, info, s, (float)window_.clientWidth(),
-                        (float)window_.clientHeight(), time_))
+    if (character_.draw(overlay_, window_.input(), inventory_, info, s, (float)viewWidth(),
+                        (float)viewHeight(), time_))
         closeCharacter();
     if (worldSettings_.defense() && character_.blend() > 0.9f) drawCrafting(s);
 }
@@ -1214,7 +1214,7 @@ void Game::drawCharacterScreen() {
 // workbench recipes only at a workbench (comes with the building system)
 void Game::drawCrafting(float s) {
     Overlay& o = overlay_;
-    const float H = (float)window_.clientHeight();
+    const float H = (float)viewHeight();
     const float m = 10 * s, lh = Overlay::lineHeight(s), rowH = 2 * lh + 10 * s, gap = 4 * s;
     const float x = 16 * s, w = std::min(320 * s, character_.leftEdge() - 32 * s);
     if (w < 170 * s) return; // window too narrow: no room next to the figure
@@ -1328,7 +1328,7 @@ void Game::addTestTorches() {
 // Figure choice: heading, name and strength under every figure, the chosen one highlighted; the keys at the bottom
 void Game::drawCharacterChoice(float s, const Camera& camera) {
     Overlay& o = overlay_;
-    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float W = (float)viewWidth(), H = (float)viewHeight();
     const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
     o.textCentered(W * 0.5f, 24 * s, tr("Choose your figure"), UiColor::kAccent, 1.6f * s, true, FontStyle::Title);
     for (int i = 0; i < kSideFigures; ++i) {
@@ -1363,7 +1363,7 @@ void Game::drawCharacterChoice(float s, const Camera& camera) {
 // HUD of the side view: only what a jump-and-run needs – the power you currently have, and the goal
 void Game::drawSideHud(float s) {
     Overlay& o = overlay_;
-    const float W = (float)window_.clientWidth();
+    const float W = (float)viewWidth();
     if (player_.state().powers & kPowerDoubleJump) {
         const std::string text = tr("Double jump");
         const float w = Overlay::textWidth(text, s, FontStyle::Bold) + 24 * s;
@@ -1377,7 +1377,7 @@ void Game::drawSideHud(float s) {
 
 void Game::drawHud(const Camera& camera) {
     const float s = hudScale();
-    const float H = (float)window_.clientHeight();
+    const float H = (float)viewHeight();
     Overlay& o = overlay_;
     if (inGameView()) {
         drawNameTags(camera); // not over the panel in the pause menu
@@ -1431,7 +1431,7 @@ void Game::drawHud(const Camera& camera) {
                         .nexus = match.nexusHealth,
                         .round = match.round,
                         .inventory = &inventory_.view(),
-                        .width = (float)window_.clientWidth(),
+                        .width = (float)viewWidth(),
                         .height = H,
                         .scale = s,
                         .seconds = frameSeconds_,
@@ -1466,7 +1466,7 @@ void Game::drawHud(const Camera& camera) {
 // and how many blows are still missing. After an own hit a hit marker flashes briefly.
 void Game::drawChopTarget(float s) {
     Overlay& o = overlay_;
-    const float cx = (float)window_.clientWidth() * 0.5f, cy = (float)window_.clientHeight() * 0.5f;
+    const float cx = (float)viewWidth() * 0.5f, cy = (float)viewHeight() * 0.5f;
     const float lh = Overlay::lineHeight(s);
     const int enemy = findEnemy();
     const bool axe = canChop(inventory_.view().slots[kSlotTool]);
@@ -1551,7 +1551,7 @@ void Game::drawChopTarget(float s) {
 
 float Game::drawVitalsAndHotbar(float s) {
     Overlay& o = overlay_;
-    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float W = (float)viewWidth(), H = (float)viewHeight();
     const Inventory& inv = inventory_.view();
     const float px = std::max(1.0f, std::round(3 * s)); // pixels of the item icons, whole: sharp
     const float slot = kItemIconPixels * px + 10 * s;  // edge length of a slot
@@ -1611,7 +1611,7 @@ float Game::drawVitalsAndHotbar(float s) {
 
 void Game::drawDeathScreen(float s) {
     Overlay& o = overlay_;
-    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float W = (float)viewWidth(), H = (float)viewHeight();
     o.rect(0, 0, W, H, 0x24060490);
     const bool defense = worldSettings_.defense();
     const float left = std::max(0.0f, (defense ? kDefenseRespawnSeconds : kRespawnSeconds) - (time_ - deadSince_));
@@ -1634,7 +1634,7 @@ void Game::drawDeathScreen(float s) {
 
 // Red border after a hit, pale permanent border at low health
 void Game::drawHurtFlash() {
-    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float W = (float)viewWidth(), H = (float)viewHeight();
     const float flash = std::clamp(1.0f - (time_ - hurtAt_) / 0.5f, 0.0f, 1.0f);
     const float low = ownDead() ? 0.0f
                                 : std::clamp(1.0f - (float)ownHealth_ / (0.3f * (float)std::max(1, ownMaxHealth())),
@@ -1650,7 +1650,7 @@ void Game::drawHurtFlash() {
 // Damage numbers above the ones hit: pop up large briefly, rise and fade (only own hits)
 void Game::drawDamageNumbers(const Camera& camera) {
     const float s = hudScale();
-    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float W = (float)viewWidth(), H = (float)viewHeight();
     const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
     for (const CombatEffects::Number& n : combatFx_.numbers()) {
         const float t = n.age / CombatEffects::kNumberSeconds;
@@ -1671,7 +1671,7 @@ void Game::drawDamageNumbers(const Camera& camera) {
 // above the forest creatures nearby; victory and defeat large in the middle
 void Game::drawDefenseHud(float s, const Camera& camera) {
     Overlay& o = overlay_;
-    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float W = (float)viewWidth(), H = (float)viewHeight();
     const DefenseState& d = defense_.state();
     const float lh = Overlay::lineHeight(s);
 
@@ -1799,7 +1799,7 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
 void Game::drawMinimap(float s) {
     constexpr float kRange = 140.0f; // m from the center to the edge
     Overlay& o = overlay_;
-    const float W = (float)window_.clientWidth();
+    const float W = (float)viewWidth();
     const float R = std::round(110 * s);                 // radius in pixels
     const float cx = std::round(W - R - 14 * s), cy = std::round(R + 20 * s); // center (room for the "N" at the top)
     const float k = R / kRange;                          // pixels per m
@@ -1944,7 +1944,7 @@ void Game::drawMinimap(float s) {
 // what you have; in the defense always all four. Returns the left edge of the box (W without a box)
 float Game::drawMaterials(float s) {
     Overlay& o = overlay_;
-    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float W = (float)viewWidth(), H = (float)viewHeight();
     const Inventory& inv = inventory_.view();
     std::vector<int> shown;
     for (int m = 0; m < kMaterialCount; ++m)
@@ -1974,7 +1974,7 @@ float Game::drawMaterials(float s) {
 // right now glows (bed missing, crafting possible, build mode on, ready); what does not work is pale
 void Game::drawActionBar(float s, float rightEdge) {
     Overlay& o = overlay_;
-    const float H = (float)window_.clientHeight();
+    const float H = (float)viewHeight();
     const DefenseState& d = defense_.state();
     const bool over = d.phase == DefensePhase::Won || d.phase == DefensePhase::Lost;
     const bool voting = d.phase == DefensePhase::Setup || d.phase == DefensePhase::Prepare;
@@ -2042,7 +2042,7 @@ void Game::drawActionBar(float s, float rightEdge) {
 // Build mode: at the bottom above the quick bar the chosen piece, its cost and what speaks against it
 void Game::drawBuildHud(float s) {
     Overlay& o = overlay_;
-    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float W = (float)viewWidth(), H = (float)viewHeight();
     const Piece piece = buildCandidate();
     const PieceDef& def = pieceDef(piece.kind);
     std::string cost;
@@ -2065,7 +2065,7 @@ void Game::drawBuildHud(float s) {
 
 void Game::drawNameTags(const Camera& camera) {
     const float s = hudScale();
-    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float W = (float)viewWidth(), H = (float)viewHeight();
     const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
 
     for (const RemotePlayers::Shown& p : remotes_.shown()) {
@@ -2098,7 +2098,7 @@ void Game::drawNameTags(const Camera& camera) {
 
 void Game::drawPlayerList() {
     const float s = hudScale();
-    const float W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
+    const float W = (float)viewWidth(), H = (float)viewHeight();
     const auto& roster = remotes_.roster();
     const float lh = Overlay::lineHeight(s), rowH = lh + 8 * s;
     const float pw = std::min(W - 32 * s, 420 * s);

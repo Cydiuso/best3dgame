@@ -144,10 +144,51 @@ struct GameOptions {
 // (with pause menu and character view).
 class Game {
 public:
+    // The program best3dgame: the game with a window and a renderer of its own
+    Game();
+    // Inside the editor ("Play in the editor"): the editor's window and renderer, the editor drives the frames
+    Game(Window& window, Renderer& renderer);
+    ~Game();
+    Game(const Game&) = delete;
+    Game& operator=(const Game&) = delete;
+
     // Returns the exit code of the program
     int run(const GameOptions& options);
 
+    // --- Inside the editor: begin, then one frame per frame of the editor, then end ---
+    // Section of the window the game is shown in (pixels): the picture, the HUD and the mouse count from its corner
+    struct View {
+        int x = 0, y = 0, w = 1, h = 1;
+    };
+    bool begin(const GameOptions& options); // starts what the options say (embedded: a session right away)
+    // One frame: updates and fills out what the renderer shall draw (the HUD in out.overlay, from 0, 0 of the
+    // section; the editor moves it there). false = the game has ended (left the session, "Quit")
+    bool frame(const View& view, FrameData& out);
+    int  end(); // saves, leaves the session; returns the exit code (validation errors)
+
 private:
+    // Own window and renderer (the program) or those of the editor; declared first: everything below may use them
+    std::unique_ptr<Window>   ownWindow_;
+    std::unique_ptr<Renderer> ownRenderer_;
+    Window&                   window_;
+    Renderer&                 renderer_;
+    const bool                embedded_ = false; // inside the editor
+    View                      view_;             // embedded: the section of the window
+    bool                      quit_ = false;     // embedded: "Quit" / leaving the session ends the game
+    int  viewWidth() const { return embedded_ ? view_.w : window_.clientWidth(); }
+    int  viewHeight() const { return embedded_ ? view_.h : window_.clientHeight(); }
+    void quitGame(); // the program closes its window, the editor ends the game
+    // State of the main loop between two frames
+    Clock  loopClock_;
+    int    frames_ = 0;
+    double measuredTime_ = 0;   // test mode: time of the second half of the frames (after settling)
+    int    measuredFrames_ = 0;
+    double longestFrame_ = 0;   // longest frame in it (stutters, e.g. while streaming)
+    double measuredGpu_ = 0;    // GPU time in it (ms, timestamps), if measurable
+    int    gpuFrames_ = 0;
+    // The body of a frame: fills out (draw = there is a picture); false = stop (test run done)
+    bool   frameUpdate(FrameData& out, bool& draw);
+
     enum class Screen { MainMenu, Worlds, NewWorld, Connecting, Playing, Viewer };
     // What the world selection is currently shown for: single player (local with save state) or hosting. Both use the
     // same worlds (hostedWorldsDir in Game.cpp) – so a single-player world can also be hosted.
@@ -437,8 +478,6 @@ private:
     float                  nexusConfirmAt_ = -100;      // time_ of the first N (moving the nexus needs a second one)
     float                  lastAutoGather_ = -100;      // --gather: at most every 0.3 s
     LocalAddresses         hostAddresses_; // addresses friends connect with (when hosting)
-    Window                 window_;
-    Renderer               renderer_;
     std::unique_ptr<World> world_;
     uint32_t               worldSeed_ = 0;
     WorldSettings          worldSettings_;
