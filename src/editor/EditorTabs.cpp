@@ -4,7 +4,8 @@
 // and only as its icon, the scene always, behind them every rune and template opened – a double click on its card in
 // the asset browser or a click in the lists of the page Project. Project and scene cannot be closed. Every tab but the
 // project can be dragged to another place (it moves as soon as the mouse passes the middle of a neighbor). The active
-// tab decides what the workspace shows; a rune tab keeps the section of its canvas while another one is active.
+// tab decides what the workspace shows; a rune tab keeps the section of its canvas while another one is active, and a
+// rune opened again shows the spot it was left at (runeViews_, kept with the settings).
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -24,8 +25,36 @@ void Editor::openTab(Workspace kind, const std::string& name) {
             activateTab(i);
             return;
         }
-    tabs_.push_back({.kind = kind, .name = name});
+    DocTab tab{.kind = kind, .name = name};
+    if (const auto kept = runeViews_.find(project_.name + '\t' + name); kind == Workspace::Logic && kept != runeViews_.end())
+        tab.viewX = kept->second.x, tab.viewY = kept->second.y, tab.zoom = kept->second.zoom; // where it was left
+    tabs_.push_back(tab);
     activateTab(tabs_.size() - 1);
+}
+
+void Editor::keepRuneView(const std::string& rune, float x, float y, int zoom) {
+    if (!project_.findRune(rune)) return; // (a tab of another project on its way out)
+    runeViews_[project_.name + '\t' + rune] = {x, y, zoom};
+}
+
+void Editor::keepOpenRuneViews(std::map<std::string, RuneView>& into) const {
+    auto keep = [&](const std::string& rune, float x, float y, int zoom) {
+        if (project_.findRune(rune)) into[project_.name + '\t' + rune] = {x, y, zoom};
+    };
+    // While a tab window is drawn its set is in the members and the main window's waits in its LogicView
+    const LogicView* mainWaits = drawingWindow_ ? &drawingWindow_->view : nullptr;
+    for (size_t i = 0; i < tabs_.size(); ++i) {
+        const DocTab& tab = tabs_[i];
+        if (tab.kind != Workspace::Logic) continue;
+        const bool active = i == activeTab_ && (mainWaits ? mainWaits->workspace : workspace_) == Workspace::Logic;
+        if (!active) keep(tab.name, tab.viewX, tab.viewY, tab.zoom);
+        else if (mainWaits) keep(tab.name, mainWaits->x, mainWaits->y, mainWaits->zoom);
+        else keep(tab.name, logicX_, logicY_, logicZoom_);
+    }
+    for (const auto& window : tabWindows_) {
+        if (window.get() == drawingWindow_) keep(window->rune, logicX_, logicY_, logicZoom_);
+        else keep(window->rune, window->view.x, window->view.y, window->view.zoom);
+    }
 }
 
 void Editor::activateTab(size_t index) {
@@ -40,6 +69,7 @@ void Editor::activateTab(size_t index) {
         leaving.viewX = logicX_;
         leaving.viewY = logicY_;
         leaving.zoom = logicZoom_;
+        keepRuneView(leaving.name, logicX_, logicY_, logicZoom_);
     }
     enterTab(index);
 }
@@ -89,6 +119,11 @@ void Editor::moveTab(size_t from, size_t to) {
 void Editor::closeTab(size_t index) {
     if (index >= tabs_.size() || !tabClosable(tabs_[index])) return; // scene and project stay
     const bool wasActive = index == activeTab_;
+    if (const DocTab& tab = tabs_[index]; tab.kind == Workspace::Logic) { // where it was left, for opening it again
+        const MainViewScope main(*this);
+        if (wasActive && workspace_ == Workspace::Logic) keepRuneView(tab.name, logicX_, logicY_, logicZoom_);
+        else keepRuneView(tab.name, tab.viewX, tab.viewY, tab.zoom);
+    }
     tabs_.erase(tabs_.begin() + (std::ptrdiff_t)index);
     if (activeTab_ > index) --activeTab_;
     if (wasActive) enterTab(std::min(index, tabs_.size() - 1)); // the neighbor (the closed one keeps nothing)
@@ -97,6 +132,12 @@ void Editor::closeTab(size_t index) {
 void Editor::renameTabs(Workspace kind, const std::string& before, const std::string& after) {
     for (DocTab& tab : tabs_)
         if (tab.kind == kind && tab.name == before) tab.name = after;
+    if (kind == Workspace::Logic) // the spot it was left at goes with it
+        if (const auto kept = runeViews_.find(project_.name + '\t' + before); kept != runeViews_.end()) {
+            const RuneView view = kept->second;
+            runeViews_.erase(kept);
+            runeViews_[project_.name + '\t' + after] = view;
+        }
     if (kind == Workspace::Logic && runeOpen_ == before) runeOpen_ = after;
     if (kind == Workspace::Logic) // tab windows that show it (and the rune of whatever set waits in them)
         for (auto& window : tabWindows_) {

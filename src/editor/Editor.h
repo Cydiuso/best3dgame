@@ -381,6 +381,16 @@ private:
         float       viewX = 0, viewY = 0; // rune: section of the canvas, kept while another tab is shown
         int         zoom = 8; // level of kZooms (EditorLogicDetail.h)
     };
+    // Where the canvas of a rune was left (section and zoom), per project and rune: a rune opened again – tab closed,
+    // another project, a new start – shows the same spot. Kept with the settings ("rune-view PROJECT<tab>RUNE<tab>X Y
+    // ZOOM"); taken when a rune tab is left, closed or its window closes, when another project loads and when saving
+    struct RuneView {
+        float x = 0, y = 0;
+        int   zoom = 8;
+    };
+    std::map<std::string, RuneView> runeViews_; // key: project + '\t' + path of the rune
+    void keepRuneView(const std::string& rune, float x, float y, int zoom);
+    void keepOpenRuneViews(std::map<std::string, RuneView>& into) const; // of the rune tabs and tab windows open now
     void openTab(Workspace kind, const std::string& name = {}); // the tab of it (new if not open yet) becomes active
     void activateTab(size_t index);
     void closeTab(size_t index);           // the scene and the project stay

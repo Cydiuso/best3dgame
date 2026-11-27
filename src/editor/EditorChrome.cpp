@@ -1,6 +1,7 @@
 // Frame of the editor window: title bar, main bar, status bar, the draggable edges between areas and the settings
 // file. See Editor.h for the layout.
 #include <algorithm>
+#include <cstdio>
 #include <cmath>
 #include <format>
 #include <fstream>
@@ -10,6 +11,7 @@
 #include "core/System.h"
 #include "core/Text.h"
 #include "editor/Editor.h"
+#include "editor/EditorLogicDetail.h"
 #include "editor/ui/EditorLayout.h"
 #include "platform/Keys.h"
 
@@ -161,6 +163,11 @@ void Editor::loadSettings() {
         else if (key == "play-mode") {
             for (int i = 0; i < (int)PlayMode::Count; ++i)
                 if (value == playModeKey((PlayMode)i)) playMode_ = (PlayMode)i;
+        } else if (key == "rune-view") { // "rune-view PROJECT<tab>RUNE<tab>X Y ZOOM": where a rune was left
+            const size_t a = value.find('\t'), b = a == std::string::npos ? a : value.find('\t', a + 1);
+            RuneView view;
+            if (b != std::string::npos && std::sscanf(value.c_str() + b + 1, "%f %f %d", &view.x, &view.y, &view.zoom) == 3)
+                runeViews_[value.substr(0, b)] = {view.x, view.y, std::clamp(view.zoom, 0, (int)std::size(logic_ui::kZooms) - 1)};
         } else if (key == "used") { // "used KEY<tab>VALUE": recently used in drop-down lists, the last first
             const size_t tab = value.find('\t');
             if (tab != std::string::npos) dropUsed_[value.substr(0, tab)].push_back(value.substr(tab + 1));
@@ -195,6 +202,9 @@ void Editor::saveSettings() const {
     for (int i = 0; i < kGfxCount; ++i)
         if (gfx_[i] >= 0) out << std::format("{} {}\n", gfxName((Gfx)i), gfx_[i]);
     for (const std::string& name : recent_) out << "recent " << name << "\n";
+    std::map<std::string, RuneView> views = runeViews_;
+    keepOpenRuneViews(views);
+    for (const auto& [where, view] : views) out << std::format("rune-view {}\t{:.0f} {:.0f} {}\n", where, view.x, view.y, view.zoom);
     for (const auto& [listKey, values] : dropUsed_)
         for (const std::string& value : values) out << "used " << listKey << '\t' << value << "\n";
 }

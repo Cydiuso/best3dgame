@@ -927,7 +927,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                Visual Studio – "Project" always first and only as its icon (its name under the mouse; the button of
                the title bar only says "Project", the window title names it), "Scene" always, every rune and template
                opened with a cross to close (or the middle mouse button on the tab); all but the project can be dragged to another place (tabDrag_, moveTab); the kind of the active tab is the workspace (workspace_: Scene, Project, Logic = its rune
-               runeOpen_, Templates = its template); a rune tab keeps the section of its canvas.
+               runeOpen_, Templates = its template); a rune tab keeps the section of its canvas, and a rune opened again
+               shows the spot it was left at (Editor::runeViews_, per project and rune, saved in panels.txt as "rune-view").
                Tabs in their own window (EditorWindows.cpp, Editor::TabWindow): a rune tab leaves the main window by
                "Open in its own window" (right click on the tab) or by dragging it down out of the bar, and comes back
                by "Into the main window"; closing its window closes the tab. It is the same process – one project, one

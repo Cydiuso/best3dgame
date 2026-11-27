@@ -36,6 +36,7 @@ std::string utf8Of(const std::filesystem::path& p) {
 // Load, save, play the project
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::loadProject(const std::string& name) {
+    keepOpenRuneViews(runeViews_); // (the runes open now belong to the project before)
     std::string note;
     project_ = Project::forName(name, note);
     logInfo("Editor: {}", note);
