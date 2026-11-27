@@ -640,7 +640,12 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                music of a project, switching the HUD per player; items are named in the logic by their displayed name.
 src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, jump and run or drive (a vehicle:
                DriveRules, driveStep in PlayerMovement.cpp – gas, brake, steering by speed, grip and drift, bouncing
-               off walls with a body radius; MoveObstacles::drive), figure (also kFigureCar), factors on
+               off walls with a body radius; MoveObstacles::drive; other vehicles are MoveObstacles::vehicles –
+               VehicleBody with radius, mass and motion: bumpVehicles exchanges motion along the line between them
+               (rules "mass", "bump"), the own share at once, the other's share as a VehicleHit the server applies to
+               the shoved one (Server::applyVehicleHits; its client glides there with the correction); the client
+               collides with the others where they are on the server now – shown spot + motion x (100 ms + ping)),
+               figure (also kFigureCar), factors on
                speed and jump, SideRules, own actions (CharacterAction: a name and its standard keys – key,
                alternative key, gamepad button –, "action NAME KEY [KEY2 [PAD]]"; whether they are held travels as
                PlayerCommand::actions; the logic only ever asks for the action, the player chooses the keys in the
