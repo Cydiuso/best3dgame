@@ -378,7 +378,7 @@ bool Editor::runProjectScript(const std::string& step) {
                 if (std::string_view(pin.key) == "volume") volumeListPin_ = (int)i;
                 ++i;
             }
-    } else if (w[0] == "view" && w.size() >= 4) { // view X Y LEVEL (top left corner, scale 0..5)
+    } else if (w[0] == "view" && w.size() >= 4) { // view X Y LEVEL (top left corner, scale 0..12, 10 = 100 %)
         logicX_ = (float)number(1);
         logicY_ = (float)number(2);
         logicZoom_ = std::clamp((int)number(3), 0, (int)std::size(kZooms) - 1);
@@ -530,9 +530,14 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         if (const NodeLayout* l = layoutFor(hotPin.node); l && nodeInputsFixed(l->def->kind)) hotPin = {};
 
     // --- Mouse ---
-    if (over && in.wheel() != 0 && logicDrag_ == LogicDrag::None) { // scale around the mouse
+    // Scale around the mouse: one level per whole notch – a smooth wheel or a touchpad reports fractions of a notch
+    // in many events, each of which used to jump a whole level
+    if (!over || logicDrag_ != LogicDrag::None) logicWheel_ = 0;
+    else logicWheel_ += in.wheel();
+    if (const int steps = std::clamp((int)logicWheel_, -1, 1); steps != 0) { // (at most one level per frame)
+        logicWheel_ = 0;
         const float gx = logicX_ + (mx - x0) / z, gy = logicY_ + (my - y0) / z;
-        logicZoom_ = std::clamp(logicZoom_ + (in.wheel() > 0 ? 1 : -1), 0, (int)std::size(kZooms) - 1);
+        logicZoom_ = std::clamp(logicZoom_ + steps, 0, (int)std::size(kZooms) - 1);
         const float nz = kZooms[logicZoom_] * S;
         logicX_ = gx - (mx - x0) / nz;
         logicY_ = gy - (my - y0) / nz;

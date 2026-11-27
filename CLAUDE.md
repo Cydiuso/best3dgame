@@ -240,7 +240,7 @@ character with its standard keys: key, alternative key, gamepad button – names
 its graph instead of its values; nodes go into it like into any rune), `hud-rune PATH`, `style PATH builtin 0|1`,
 `project-hud PATH|-`; objects of the scene for the logic: `live ID 0|1`, `usable ID 0|1`, `object-rune ID PATH|-`;
 `property TEMPLATE behavior PATH|-` (behavior rune of its enemies); `goto-rune N` (inspector of a selected volume or
-live object, list "Used in runes": like a click on entry N – opens the rune at that node, Editor::drawRuneUses); `view X Y LEVEL`, `template NAME` (create or select; in a template tab: open its tab),
+live object, list "Used in runes": like a click on entry N – opens the rune at that node, Editor::drawRuneUses); `view X Y LEVEL` (scale level 0..12, 10 = 100 %), `template NAME` (create or select; in a template tab: open its tab),
 `property TEMPLATE KEY VALUE` (keys of the base type: health, damage, nexus_damage, speed, swing_pause, reach,
 attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`), `map SCENE` (map of the project, `-` = valley from

@@ -375,7 +375,7 @@ private:
         Workspace   kind = Workspace::Scene;
         std::string name;                 // rune: its path; template: its name
         float       viewX = 0, viewY = 0; // rune: section of the canvas, kept while another tab is shown
-        int         zoom = 3;
+        int         zoom = 8; // level of kZooms (EditorLogicDetail.h)
     };
     void openTab(Workspace kind, const std::string& name = {}); // the tab of it (new if not open yet) becomes active
     void activateTab(size_t index);
@@ -414,7 +414,7 @@ private:
         uint32_t                selected = 0;
         int                     variableSelected = -1;
         float                   x = 0, y = 0, view[4] = {};
-        int                     zoom = 3;
+        int                     zoom = 8;
         LogicDrag               drag = LogicDrag::None;
         LogicPin                linkFrom;
         float                   mouseX = 0, mouseY = 0;
@@ -777,7 +777,8 @@ private:
     int                     variableSelected_ = -1, templateSelected_ = 0;
     float                   logicX_ = 0, logicY_ = 0; // top left corner of the section (canvas units)
     float                   logicView_[4] = {};       // the canvas in the window: x0, y0, x1, y1 (pixels)
-    int                     logicZoom_ = 3;        // level of the scale
+    int                     logicZoom_ = 8;        // level of the scale (kZooms)
+    float                   logicWheel_ = 0;       // turns of the wheel not yet a whole level (smooth wheels, touchpads)
     LogicDrag               logicDrag_ = LogicDrag::None;
     LogicPin                linkFrom_;             // link currently being dragged
     float                   logicMouseX_ = 0, logicMouseY_ = 0;
