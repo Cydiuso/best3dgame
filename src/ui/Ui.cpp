@@ -327,58 +327,181 @@ bool Ui::card(float x, float y, float w, float h, bool selected) {
     return report(index, hot, clicked || (focus_ == index && enter_)); // Enter even without visible focus
 }
 
+// Text field with a caret and a selection, as everywhere: arrow keys, Home and End move the caret (Ctrl: by words),
+// Shift selects on the way; a click sets the caret, dragging selects, a double click or Ctrl+A selects all; Ctrl+C/X/V
+// copy, cut and paste; Backspace and Del delete the selection or one character (Ctrl+Backspace: everything). Typing
+// replaces the selection. Text too long for the field scrolls so that the caret stays visible.
 bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, float x, float y, float w, float h,
                    float labelWidth) {
     const int index = count_++;
-    takeFocusAndClick(index, x, y, w, h);
+    const bool clickedHere = takeFocusAndClick(index, x, y, w, h);
     const bool focused = focus_ == index;
-    record(label, value, x, y, w, h);
-
-    if (focused) {
-        typingNow_ = true;
-        window_->requestTextInput();
-        const Input& in = *input_;
-        bool ctrl = in.isKeyHeld(VK_CONTROL);
-        if (in.wasKeyPressed(VK_BACK)) {
-            if (ctrl) value.clear();
-            else popLastCodepoint(value);
-        }
-        std::string typed = in.typedText();
-        if (ctrl && in.wasKeyPressed('V')) typed = window_->clipboardText();
-        if (!ctrl) {
-            for (size_t pos = 0; pos < typed.size();) {
-                size_t start = pos;
-                char32_t cp = nextCodepoint(typed, pos);
-                if (cp < 0x20 || cp == 0x7F) continue;
-                if (value.size() + (pos - start) > maxBytes) break;
-                value.append(typed, start, pos - start);
-            }
-        } else {
-            for (char c : typed)
-                if ((unsigned char)c >= 0x20 && value.size() < maxBytes) value += c; // paste (mostly ASCII)
-        }
-    }
 
     // Label on the left, field on the right
     const float s = scale_;
     const float labelW = labelWidth > 0 ? labelWidth : Overlay::textWidth(label, s) + 12 * s;
     const float textY = y + (h - Overlay::lineHeight(s)) * 0.5f;
+    const float fx = x + labelW, fw = w - labelW, textX = fx + 6 * s, room = std::max(fw - 14 * s, 1.0f);
+
+    // Width of the text up to a byte position, and the position whose left edge lies nearest to a width
+    auto widthTo = [&](size_t bytes) { return Overlay::textWidth(std::string_view(value).substr(0, bytes), s); };
+    auto before = [&](size_t pos) { // start of the character in front of pos
+        if (pos == 0) return pos;
+        --pos;
+        while (pos > 0 && ((unsigned char)value[pos] & 0xC0) == 0x80) --pos;
+        return pos;
+    };
+    auto after = [&](size_t pos) { // start of the character behind the one at pos
+        if (pos >= value.size()) return value.size();
+        ++pos;
+        while (pos < value.size() && ((unsigned char)value[pos] & 0xC0) == 0x80) ++pos;
+        return pos;
+    };
+    auto positionAt = [&](float width) {
+        size_t best = 0;
+        float bestDistance = std::abs(width);
+        for (size_t pos = 0; pos < value.size();) {
+            pos = after(pos);
+            const float distance = std::abs(widthTo(pos) - width);
+            if (distance < bestDistance) bestDistance = distance, best = pos;
+        }
+        return best;
+    };
+
+    if (focused) {
+        typingNow_ = true;
+        window_->requestTextInput();
+        const Input& in = *input_;
+        const bool ctrl = in.isKeyHeld(VK_CONTROL), shift = in.isKeyHeld(VK_SHIFT);
+        if (textOwner_ != index) { // the keyboard is new in this field: caret at the end (as shown: its end is visible)
+            textOwner_ = index;
+            caret_ = anchor_ = value.size();
+            if (selectAllNext_) anchor_ = 0;
+            textScroll_ = std::max(0.0f, widthTo(value.size()) - room);
+            textDrag_ = false;
+        }
+        selectAllNext_ = false;
+        caret_ = std::min(caret_, value.size()); // (the value may have been changed from outside)
+        anchor_ = std::min(anchor_, value.size());
+        auto moveTo = [&](size_t pos) {
+            caret_ = pos;
+            if (!shift) anchor_ = pos;
+        };
+        auto eraseSelection = [&] {
+            const size_t lo = std::min(caret_, anchor_), hi = std::max(caret_, anchor_);
+            value.erase(lo, hi - lo);
+            caret_ = anchor_ = lo;
+        };
+        auto wordStep = [&](size_t pos, bool forward) { // over the spaces, then to the edge of the word
+            if (forward) {
+                while (pos < value.size() && value[pos] == ' ') ++pos;
+                while (pos < value.size() && value[pos] != ' ') ++pos;
+            } else {
+                while (pos > 0 && value[pos - 1] == ' ') --pos;
+                while (pos > 0 && value[pos - 1] != ' ') --pos;
+            }
+            return pos;
+        };
+        const bool selected = caret_ != anchor_;
+        if (in.wasKeyPressed(VK_LEFT))
+            moveTo(selected && !shift ? std::min(caret_, anchor_) : ctrl ? wordStep(caret_, false) : before(caret_));
+        if (in.wasKeyPressed(VK_RIGHT))
+            moveTo(selected && !shift ? std::max(caret_, anchor_) : ctrl ? wordStep(caret_, true) : after(caret_));
+        if (in.wasKeyPressed(VK_HOME)) moveTo(0);
+        if (in.wasKeyPressed(VK_END)) moveTo(value.size());
+        if (ctrl && in.wasKeyPressed('A')) anchor_ = 0, caret_ = value.size();
+        if (ctrl && (in.wasKeyPressed('C') || in.wasKeyPressed('X')) && caret_ != anchor_) {
+            window_->setClipboardText(value.substr(std::min(caret_, anchor_), std::max(caret_, anchor_) - std::min(caret_, anchor_)));
+            if (in.wasKeyPressed('X')) eraseSelection();
+        }
+        if (in.wasKeyPressed(VK_BACK)) {
+            if (ctrl) {
+                value.clear();
+                caret_ = anchor_ = 0;
+            } else if (caret_ != anchor_) {
+                eraseSelection();
+            } else {
+                const size_t from = before(caret_);
+                value.erase(from, caret_ - from);
+                caret_ = anchor_ = from;
+            }
+        }
+        if (in.wasKeyPressed(VK_DELETE)) {
+            if (caret_ != anchor_) eraseSelection();
+            else value.erase(caret_, after(caret_) - caret_);
+        }
+        // Typed or pasted text replaces the selection and goes in at the caret (without control characters)
+        std::string typed = ctrl ? std::string() : in.typedText();
+        if (ctrl && in.wasKeyPressed('V')) typed = window_->clipboardText();
+        std::string insert;
+        for (size_t pos = 0; pos < typed.size();) {
+            const size_t start = pos;
+            const char32_t cp = nextCodepoint(typed, pos);
+            if (cp >= 0x20 && cp != 0x7F) insert.append(typed, start, pos - start);
+        }
+        if (!insert.empty()) {
+            if (caret_ != anchor_) eraseSelection();
+            size_t fits = 0; // whole characters up to maxBytes
+            for (size_t pos = 0; pos < insert.size();) {
+                nextCodepoint(insert, pos);
+                if (value.size() + pos > maxBytes) break;
+                fits = pos;
+            }
+            value.insert(caret_, insert, 0, fits);
+            caret_ = anchor_ = caret_ + fits;
+        }
+        // Mouse: a click sets the caret (Shift: selects up to it), a second click right after selects all, dragging
+        // with the button held selects
+        if (clickedHere) {
+            const bool twice = lastTextClick_ == index && time_ - lastTextClickAt_ < 0.4f;
+            lastTextClick_ = index;
+            lastTextClickAt_ = time_;
+            if (twice) {
+                anchor_ = 0;
+                caret_ = value.size();
+            } else {
+                moveTo(positionAt(in.mouseX() - textX + textScroll_));
+                textDrag_ = true;
+            }
+        } else if (textDrag_ && in.isMouseDown()) {
+            caret_ = positionAt(in.mouseX() - textX + textScroll_);
+        }
+        if (!in.isMouseDown()) textDrag_ = false;
+    } else if (textOwner_ == index) {
+        textOwner_ = -1; // the keyboard has left this field
+    }
+    record(label, value, x, y, w, h);
+
     overlay_->text(x, textY, label, theme_.textDim, s);
-    const float fx = x + labelW, fw = w - labelW;
     overlay_->rect(fx, y, fw, h, theme_.field);
     overlay_->outline(fx, y, fw, h, std::max(1.0f, s), focused ? theme_.fieldBorderFocus : theme_.fieldBorder);
 
-    // Clip the text right-aligned if it is too long
-    std::string_view shown = value;
-    const float maxTextW = fw - 16 * s;
-    while (!shown.empty() && Overlay::textWidth(shown, s) > maxTextW) {
-        size_t pos = 0;
-        nextCodepoint(shown, pos);
-        shown.remove_prefix(pos);
+    // Too long for the field: with the keyboard in it the text scrolls so that the caret stays visible, otherwise
+    // its end is shown. Only whole characters inside the field are drawn
+    const float total = widthTo(value.size());
+    float scroll = std::max(0.0f, total - room);
+    if (focused && textOwner_ == index) {
+        const float caretX = widthTo(caret_);
+        textScroll_ = std::clamp(textScroll_, std::max(0.0f, caretX - room), caretX);
+        textScroll_ = scroll = std::min(textScroll_, scroll);
     }
-    float tw = overlay_->text(fx + 6 * s, textY, shown, theme_.text, s);
+    size_t first = 0, last = value.size();
+    if (total > room) {
+        while (first < value.size() && widthTo(first) < scroll - 0.5f) first = after(first);
+        last = first;
+        while (last < value.size() && widthTo(after(last)) - scroll <= room + 0.5f) last = after(last);
+    }
+    const float shownX = textX + widthTo(first) - scroll;
+    if (focused && caret_ != anchor_) { // the selection behind the text
+        const size_t lo = std::clamp(std::min(caret_, anchor_), first, last), hi = std::clamp(std::max(caret_, anchor_), first, last);
+        if (hi > lo)
+            overlay_->rect(textX + widthTo(lo) - scroll, textY - s, widthTo(hi) - widthTo(lo), Overlay::lineHeight(s) + 2 * s,
+                           (theme_.accent & 0xFFFFFF00u) | 0x70);
+    }
+    overlay_->text(shownX, textY, std::string_view(value).substr(first, last - first), theme_.text, s);
     if (focused && std::fmod(time_, 1.0f) < 0.55f)
-        overlay_->rect(fx + 6 * s + tw + 1, textY + s, std::max(1.0f, s * 2), Overlay::lineHeight(s) - 2 * s, theme_.text);
+        overlay_->rect(textX + widthTo(caret_) - scroll, textY + s, std::max(1.0f, s * 1.5f), Overlay::lineHeight(s) - 2 * s,
+                       theme_.text);
 
     return focused && enter_;
 }

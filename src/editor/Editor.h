@@ -553,6 +553,7 @@ private:
     // The field; true once when the name is taken over (Enter, a click elsewhere) – name then holds it. Esc cancels
     bool renameField(std::string_view key, float x, float y, float w, float h, std::string& name);
     std::string renameKey_, renameText_;
+    bool        renameFresh_ = false; // just begun: the whole name gets selected
 
     // --- Undo and redo (EditorHistory.cpp): Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z. Nothing has to report its changes: whenever
     // input has come to rest the editor compares scene and project with the state before (their text) and remembers

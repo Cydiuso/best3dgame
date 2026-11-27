@@ -2871,6 +2871,9 @@ void Game::runUiScript(int frame) {
             else logInfo("UI script: \"{}\" has no arrows", arg);
         }
     } else if (verb == "type") {
+        // (the click that chose the field set its caret where it hit the text: typing in a script appends at the end)
+        if (!uiTypeAtCaret_) tap(VK_END);
+        uiTypeAtCaret_ = false;
         for (size_t pos = 0; pos < arg.size();) input.onChar(nextCodepoint(arg, pos));
     } else if (verb == "clear") { // Ctrl+Backspace empties the text field with focus
         input.onKey(VK_CONTROL, true);
@@ -2879,10 +2882,14 @@ void Game::runUiScript(int frame) {
     } else if (verb == "key") {
         static constexpr std::pair<const char*, int> kKeys[] = {{"left", VK_LEFT},   {"right", VK_RIGHT}, {"up", VK_UP},
                                                                 {"down", VK_DOWN},   {"enter", VK_RETURN},
-                                                                {"esc", VK_ESCAPE},  {"tab", VK_TAB}};
+                                                                {"esc", VK_ESCAPE},  {"tab", VK_TAB},
+                                                                {"home", VK_HOME},   {"end", VK_END},
+                                                                {"delete", VK_DELETE}, {"backspace", VK_BACK}};
         bool known = false;
         for (const auto& [name, key] : kKeys)
             if (arg == name) tap(key), known = true;
+        // A key that moves the caret of a text field: the next "type" goes in there instead of at the end
+        if (arg == "left" || arg == "right" || arg == "home" || arg == "delete" || arg == "backspace") uiTypeAtCaret_ = true;
         if (!known) logInfo("UI script: unknown key \"{}\"", arg);
     } else if (verb == "wait") {
         uiNextStepFrame_ = frame + std::max(1, std::atoi(arg.c_str()));

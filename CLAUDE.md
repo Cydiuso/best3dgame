@@ -393,8 +393,9 @@ XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   #
   pixel.
 - End the server with SIGINT/SIGTERM, not with `pkill -f` (it hits the own shell otherwise).
 - Operating menus by script (`--ui`): steps separated by `;`, one every 6 frames – `click`, `next`, `prev`
-  (arrows of a choice row) with the label as displayed (test runs are English, see below), `type TEXT`, `clear`, `key left|right|up|down|enter|
-  esc|tab`, `wait N`. At the end all widgets with their value stand in the log (`UI: label = value`), settings are not
+  (arrows of a choice row) with the label as displayed (test runs are English, see below), `type TEXT` (appends at the end of the field; after a
+  caret key – left, right, home, delete, backspace – at the caret), `clear`, `key left|right|up|down|enter|esc|tab|home|
+  end|delete|backspace`, `wait N`. At the end all widgets with their value stand in the log (`UI: label = value`), settings are not
   saved in test runs:
   `$B/best3dgame --frames 80 --menu --page options --ui "prev Clouds; click Display; click Max. FPS; type 90"`
 - Language: test runs of game and editor are English unless `--lang CODE` is given (`--lang de`), so labels in `--ui`
@@ -682,7 +683,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                HudGraph (the graph of the HUD rune per frame in Game::drawHud: texts, bars, boxes into the overlay,
                positions in units of the interface from an anchor 1..9 as on the number pad; values of the rules by
                name from HudMsg; HudStyle::builtin off hides the built-in HUD – vitals, action bar, minimap)
-src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected, typing()), CharacterScreen, ItemIcons
+src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected, typing(); textField with caret and
+               selection: arrow keys, Home/End, Ctrl = by words, Shift selects, click/drag/double click, Ctrl+A/C/X/V,
+               long text scrolls with the caret – state of the one field with the keyboard in Ui: textOwner_, caret_,
+               anchor_; focusNextText for renaming in place), CharacterScreen, ItemIcons
 src/scene/     LiveObjects (what the logic of a match moves, turns, hides: SceneEntity::live/usable/rune, scene lines
                "live ID", "usable ID", "logic ID PATH"; an object takes everything below it in the tree along. Shared:
                the server decides the state – offset from the place in the scene, turn, hidden – and sends it

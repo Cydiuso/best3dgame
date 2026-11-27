@@ -1,6 +1,7 @@
 // Context menus and renaming in place – see Editor.h.
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "core/Text.h"
 #include "editor/Editor.h"
@@ -146,6 +147,7 @@ void Editor::drawPopup() {
 void Editor::beginRename(std::string key, std::string text) {
     renameKey_ = std::move(key);
     renameText_ = std::move(text);
+    renameFresh_ = true;
 }
 
 bool Editor::renameField(std::string_view key, float x, float y, float w, float h, std::string& name) {
@@ -161,7 +163,8 @@ bool Editor::renameField(std::string_view key, float x, float y, float w, float 
     // A click elsewhere takes the name over, like leaving the field in a file manager
     const bool inside = in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + h;
     if ((in.wasMouseClicked() || in.wasRightClicked()) && !inside) return done(true);
-    ui_.focus(ui_.nextIndex()); // the keyboard stays in it, whatever the widgets around it do
+    // The keyboard stays in it, whatever the widgets around it do; at first the whole name is selected
+    ui_.focusNextText(std::exchange(renameFresh_, false));
     if (ui_.textField("", renameText_, 60, x, y, w, h, 0.001f)) return done(true);
     return false;
 }

@@ -602,6 +602,7 @@ private:
     std::vector<std::string> uiSteps_;         // --ui, steps still to be executed
     int                 uiNextStepFrame_ = 10; // only once world and menu stand
     bool                uiReleaseCtrl_ = false;
+    bool                uiTypeAtCaret_ = false; // --ui: a caret key came before "type" (otherwise it appends at the end)
     int                 backgroundFps_ = 30;  // without focus (in the background); 0 = as in the foreground
     float               limiterWait_ = 0;     // s, waited by limitFrameRate in the last frame (not CPU work)
     // Race for new characters: locally always this one, online only in worlds in which the player is new (otherwise the

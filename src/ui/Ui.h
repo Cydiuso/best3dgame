@@ -92,14 +92,23 @@ public:
     // step > 0: the value snaps to these steps, arrow keys (with focus) move by one step
     bool slider(std::string_view label, float& value, float min, float max, std::string_view valueText, float x,
                 float y, float w, float h, float step = 0);
-    // Returns true if Enter was pressed in the field. labelWidth > 0: fixed width of the label (pixels), so fields
-    // below each other start flush
+    // Text field with caret and selection (arrow keys, Home/End, Shift selects, Ctrl+A/C/X/V, click, drag, double
+    // click). Returns true if Enter was pressed in the field. labelWidth > 0: fixed width of the label (pixels), so
+    // fields below each other start flush
     bool textField(std::string_view label, std::string& value, size_t maxBytes, float x, float y, float w, float h,
                    float labelWidth = 0);
 
     void focus(int index) { focus_ = index; } // -1: nothing selected (keys go to nobody)
-    // Index the next widget of this frame gets: focus(nextIndex()) right before a text field puts the keyboard into it
+    // Index the next widget of this frame gets
     int  nextIndex() const { return count_; }
+    // Puts the keyboard into the text field that comes next (renaming in place). Call it every frame before the
+    // field: caret and selection stay with it even if widgets before it come and go. selectAll: the first time, the
+    // whole text is selected – typing replaces it
+    void focusNextText(bool selectAll) {
+        focus_ = count_;
+        if (selectAll) textOwner_ = -1, selectAllNext_ = true;
+        else if (textOwner_ >= 0) textOwner_ = count_;
+    }
     // A text field had focus in the last frame (do not trigger shortcuts then)
     bool typing() const { return typing_; }
 
@@ -132,6 +141,15 @@ private:
         widgets_.push_back({std::string(label), std::string(value), x, y, w, h, backX, nextX});
     }
     bool          typing_ = false, typingNow_ = false;
+    // The text field with the keyboard: which one (index, -1 = none), caret and the other end of the selection (bytes
+    // into its value; equal = nothing selected), how far its text is scrolled (pixels), the mouse held since a click
+    // into it (dragging selects), the last click for the double click
+    int           textOwner_ = -1;
+    size_t        caret_ = 0, anchor_ = 0;
+    float         textScroll_ = 0;
+    bool          textDrag_ = false, selectAllNext_ = false;
+    int           lastTextClick_ = -1;
+    float         lastTextClickAt_ = -10;
     bool          keyboardMode_ = false; // last used Tab/arrows (instead of the mouse)
     int           dragging_ = -1;        // slider currently being dragged
     int           hot_ = -1, lastHot_ = -1; // highlighted element in this or the last frame
