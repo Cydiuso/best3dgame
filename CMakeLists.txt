@@ -287,7 +287,7 @@ endforeach()
 
 # Icons of the editor (assets/icons/NAME.svg, src/editor/EditorIcons.cpp) the same way
 set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
-    options quit rune scene template character camera hud chevron-right eye eye-off lock search prefab model)
+    options quit rune scene template character camera hud chevron-right eye eye-off lock search prefab model crosshair check)
 set(EDITOR_ICON_INCS)
 foreach(name ${EDITOR_ICONS})
   set(src ${CMAKE_SOURCE_DIR}/assets/icons/${name}.svg)
@@ -555,7 +555,7 @@ add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp
                src/editor/EditorChrome.cpp src/editor/EditorLayout.h src/editor/EditorTheme.cpp src/editor/EditorTheme.h
                src/editor/EditorMenu.cpp src/editor/EditorProjects.cpp src/editor/EditorScenePanels.cpp src/editor/EditorThumbnails.cpp
                src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp
-               src/editor/EditorLogicSuggest.cpp src/editor/EditorAssets.cpp src/editor/EditorClipboard.cpp src/editor/EditorHistory.cpp src/editor/EditorPopup.cpp src/editor/EditorPlay.cpp
+               src/editor/EditorLogicSuggest.cpp src/editor/EditorAssets.cpp src/editor/EditorClipboard.cpp src/editor/EditorHistory.cpp src/editor/EditorPopup.cpp src/editor/EditorPlay.cpp src/editor/EditorDropList.cpp src/editor/EditorVolumePick.cpp
                src/editor/EditorSceneTree.cpp src/editor/EditorWindows.cpp src/editor/EditorRunes.cpp src/editor/EditorTabs.cpp src/editor/EditorStyleRunes.cpp
                src/editor/EditorProjectPage.cpp src/editor/EditorLogicDetail.h src/editor/EditorSelection.cpp src/editor/EditorIcons.cpp src/editor/EditorIcons.h src/editor/SvgIcon.cpp src/editor/SvgIcon.h
                ${EDITOR_ICON_INCS})

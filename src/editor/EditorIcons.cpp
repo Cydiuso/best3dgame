@@ -87,6 +87,12 @@ const char kPrefab[] = {
 const char kModel[] = {
 #include "icon-model.svg.inc"
 };
+const char kCrosshair[] = {
+#include "icon-crosshair.svg.inc"
+};
+const char kCheck[] = {
+#include "icon-check.svg.inc"
+};
 
 struct Source {
     const char* name; // for the log
@@ -119,6 +125,8 @@ constexpr std::array<Source, (size_t)Icon::Count> kSources = {{
     {"search", kSearch},
     {"prefab", kPrefab},
     {"model", kModel},
+    {"crosshair", kCrosshair},
+    {"check", kCheck},
 }};
 
 // Place in the image atlas: the strip below the thumbnails (from kIconStripTop), one cell per icon – first all small,

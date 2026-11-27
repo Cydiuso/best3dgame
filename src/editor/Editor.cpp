@@ -505,7 +505,7 @@ bool Editor::terrainUnderCursor(Vec3& out, float& distance) const {
     return false;
 }
 
-uint32_t Editor::pickEntity() const {
+uint32_t Editor::pickEntity(bool volumesOnly) const {
     Vec3 o, d;
     if (!scene_ || !cursorRay(o, d)) return 0;
     uint32_t best = 0;
@@ -524,6 +524,7 @@ uint32_t Editor::pickEntity() const {
             bestVolume = v.entity;
         }
     }
+    if (volumesOnly) return bestVolume;
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
         if ((def && def->kind == AssetKind::Volume) || skipped(e.id)) continue; // volumes: above
@@ -729,6 +730,10 @@ void Editor::updateViewport(float dt) {
     Input& in = window_->input();
     if (!scene_ || looking_) return;
     const bool over = overViewport();
+    if (!volumePick_.rune.empty()) { // a pin of the logic waits for a volume: clicks pick it (EditorVolumePick.cpp)
+        updateVolumePick();
+        return;
+    }
     // Shortcuts (not while typing)
     if (!ui_->typing() && gizmoDrag_ == Handle::None) {
         const bool ctrl = in.isKeyHeld(VK_CONTROL);
@@ -864,8 +869,8 @@ void Editor::buildSceneMeshes() {
 
     // Only the editor shows volumes: the edges of the box (the game never draws them); selected ones brighter
     for (const SceneVolume& v : shown.volumes(terrain)) {
-        const bool chosen = selectionCovers(v.entity);
-        const Vec3 color = glow(chosen ? 0xF0A0FF : 0xA050D0);
+        const bool chosen = selectionCovers(v.entity), picked = v.entity == volumePick_.hover && volumePick_.hover;
+        const Vec3 color = glow(picked ? 0xFFD070 : chosen ? 0xF0A0FF : 0xA050D0); // (under the mouse while picking one)
         const float c = std::cos(v.yaw), s = std::sin(v.yaw);
         Vec3 corner[8];
         for (int i = 0; i < 8; ++i) {
@@ -874,7 +879,7 @@ void Editor::buildSceneMeshes() {
         }
         for (int i = 0; i < 8; ++i)
             for (int bit : {1, 2, 4})
-                if (!(i & bit)) line(meshes_, corner[i], corner[i | bit], color, chosen ? 0.05f : 0.03f);
+                if (!(i & bit)) line(meshes_, corner[i], corner[i | bit], color, picked ? 0.09f : chosen ? 0.05f : 0.03f);
     }
 
     buildOutline();
@@ -1389,6 +1394,7 @@ int Editor::run(const EditorOptions& options) {
         noteInput();   // (before the menus hide it)
         updateMenu();  // an open menu takes the input of this frame before anything else sees it
         updatePopup(); // likewise a context menu
+        updateDropList(); // ... and an open drop-down list
         updateKeyWait(); // ... and a button waiting for the key it shall show
         ui_->begin(*overlay_, window_->input(), *window_, s(), (float)time_);
         beginDividers();
@@ -1433,6 +1439,7 @@ int Editor::run(const EditorOptions& options) {
         drawTip();      // explanation of the thing under the mouse: above the pages
         drawMenu();     // last: above everything
         drawPopup();
+        drawDropList();
         ui_->end();
         // Mouse cursor: the double arrow over an edge that can be dragged, the four arrows while something is moved
         window_->setCursor(dividerBusy() && !optionsOpen_ && page_ == Page::Editor

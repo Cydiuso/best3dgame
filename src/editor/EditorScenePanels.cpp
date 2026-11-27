@@ -77,6 +77,7 @@ void Editor::drawSceneWorkspace(float dt) {
     if (game_)
         hint_ = window_->input().isMouseCaptured() ? tr("Playing  ·  Esc: the mouse is free for the editor  ·  Shift+F5: stop")
                                            : tr("Playing  ·  click into the game: play on  ·  Esc again: its menu  ·  Shift+F5: stop");
+    if (!volumePick_.rune.empty()) hint_ = tr("Pick a volume: click it in the scene  ·  Esc: cancel");
     figures_ = sceneIsMap() ? tr("Map of the project") : tr("Not the map of the project - plays alone");
     figuresColor_ = sceneIsMap() ? th().ok : th().textDim;
 }

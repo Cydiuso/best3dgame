@@ -32,6 +32,8 @@ enum class Icon {
     Search, // a field that filters a list
     Prefab, // a prefab: objects saved as an asset of the project
     Model, // a model file of the project (glTF)
+    Crosshair, // pick a thing by clicking it in the scene
+    Check, // the value that applies, in a list to choose from
     Count
 };
 

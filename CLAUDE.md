@@ -229,7 +229,9 @@ NAME`, `node KIND X Y [VARIABLE]` (into the rune of the active tab; new nodes co
 rune GameMode of the example from 82),
 `value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in a .rune file; pins by their key,
 e.g. `template`, `b`, `out`), `suggest NO PIN X Y` (drop a link from this pin on the canvas: opens the list of fitting
-nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `volume-list NO` (opens the list of the volumes of the map at the pin "Volume"), runes: `rune PATH`
+nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `volume-list NO` (opens the list of the volumes of the map at the pin "Volume"), `volume-pick NO` (its entry "Pick in
+the scene": the map opens, a click on a volume sets the pin) and `volume-pick-name NAME` (as that click on this volume),
+for any open drop-down list `drop-search TEXT`, `drop-pick TEXT` (label or value of an entry), `drop-close`, runes: `rune PATH`
 (create if new and open it in its tab; nodes, values and links then go into it), `project-rune PATH 0|1` (runs in
 every match of the project or not), `rune-folder PATH`, `scene-rune PATH|-` (rune of the open scene), `delete-rune PATH`, `rune-browse [FOLDER]`
 (asset browser: this folder), `rune-choose PATH` (folder with '/' at the end), `rune-new folder|rune`, `rune-rename PATH
@@ -873,6 +875,13 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                loadProjectModels/loadSceneModels, Server::buildContent sends them to the clients); without collision).
                The scenes of the project are cards too (EntryKind::Scene: open, use as the map, move to a folder –
                Project::sceneFolders; "+ New" -> "Scene ..." leads to the page with the form).
+               Drop-down lists (EditorDropList.cpp, Editor::dropField + DropItem): the building block for choosing one
+               of many values, as the <select> of a web page – the field shows the value, the list opens below it over
+               everything (updateDropList first in the frame, drawDropList last, also in tab windows), check mark at the
+               value that applies, search field from 8 values on, keys, wheel; entries marked as an action (with an
+               icon) stand above the values. Use it for new choices instead of rows of buttons. The pin "Volume" of the
+               logic uses it (EditorVolumePick.cpp) with the action "Pick in the scene" (opens the map, the volume under
+               the mouse glows, a click sets the pin and the rune tab comes back).
                Context menus and renaming in place (EditorPopup.cpp): openPopup(items) at the mouse (PopupItem: label,
                shortcut, action; a heading; a row of colors), updatePopup first in the frame / drawPopup last (it takes
                the input like the menu of the title bar); beginRename(key, text) + renameField(key, ...) where the name

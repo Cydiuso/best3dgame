@@ -207,88 +207,6 @@ void Editor::playProject() {
     logInfo("Editor: {}", status_);
 }
 
-// Volumes the logic can name: those of the map of the project (the open scene if it is the map or the project has
-// none, otherwise the map read from its file – anew every few seconds). The one selected in the open scene comes first
-std::vector<std::string> Editor::volumeNames(std::string& selectedName) {
-    selectedName.clear();
-    const bool openIsSource = scene_ && (sceneIsMap() || project_.map.empty());
-    std::vector<std::string> names;
-    if (openIsSource) {
-        for (const SceneEntity& e : scene_->entities)
-            if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Volume) names.push_back(e.name);
-        if (const SceneEntity* sel = scene_->find(selected_); sel && findAsset(sel->asset) &&
-                                                              findAsset(sel->asset)->kind == AssetKind::Volume)
-            selectedName = sel->name;
-    } else if (!project_.map.empty()) {
-        if (mapVolumesOf_ != project_.map || time_ - mapVolumesAt_ > 3.0) {
-            mapVolumes_.clear();
-            std::string error;
-            if (std::optional<Scene> map = loadSceneNamed(project_.map, error, project_.name))
-                for (const SceneEntity& e : map->entities)
-                    if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Volume)
-                        mapVolumes_.push_back(e.name);
-            mapVolumesOf_ = project_.map;
-            mapVolumesAt_ = time_;
-        }
-        names = mapVolumes_;
-    }
-    std::sort(names.begin(), names.end());
-    names.erase(std::unique(names.begin(), names.end()), names.end());
-    if (!selectedName.empty()) { // first
-        std::erase(names, selectedName);
-        names.insert(names.begin(), selectedName);
-    }
-    return names;
-}
-
-// Pin "Volume" of a node: a row with the name; a click opens the list of the volumes of the map below it (a filter of
-// an event also offers "any volume"). Returns true when a name was chosen; y moves below the row (and the open list)
-bool Editor::volumePicker(uint32_t node, int pin, std::string_view label, std::string& value, bool anyAllowed, float x,
-                          float& y, float w, float rowH, float labelW) {
-    const float S = s(), gap = 6 * S;
-    std::string selectedName;
-    const std::vector<std::string> names = volumeNames(selectedName);
-    const bool open = volumeListNode_ == node && volumeListPin_ == pin;
-    const bool known = value.empty() || std::find(names.begin(), names.end(), value) != names.end();
-    const std::string shown = value.empty() ? (anyAllowed ? tr("(any volume)") : tr("(choose)")) : known ? value : value + " ?";
-    overlay_->text(x, y + (rowH - Overlay::lineHeight(S)) * 0.5f, fitText(label, labelW - 4 * S, S), th().text, S);
-    if (ui_->button(fitText(shown + (open ? "  -" : "  +"), w - labelW - 12 * S, S, FontStyle::Bold), x + labelW, y,
-                   w - labelW, rowH)) {
-        volumeListNode_ = open ? 0 : node;
-        volumeListPin_ = open ? -1 : pin;
-    }
-    y += rowH + gap;
-    if (!known) {
-        overlay_->text(x, y, fitText(tr("Not a volume of the map"), w, S * 0.9f), th().error, S * 0.9f);
-        y += 18 * S;
-    }
-    if (!open) return false;
-    // The list: (any), the selected one first, then all others alphabetically
-    std::vector<std::pair<std::string, std::string>> rows; // value, label
-    if (anyAllowed) rows.push_back({std::string(), tr("(any volume)")});
-    for (const std::string& n : names)
-        rows.push_back({n, n == selectedName ? trf("{} (selected)", n) : n});
-    bool chosen = false;
-    const float rowStep = rowH * 0.9f + 2 * S, listX = x + labelW;
-    for (const auto& [name, text] : rows) {
-        if (ui_->button(fitText(text, w - labelW - 12 * S, S), listX, y, w - labelW, rowH * 0.9f, name == value)) {
-            value = name;
-            chosen = true;
-            volumeListNode_ = 0;
-            volumeListPin_ = -1;
-        }
-        y += rowStep;
-    }
-    if (names.empty()) {
-        y += wrappedText(*overlay_, listX, y, w - labelW,
-                         project_.map.empty() && !scene_ ? tr("No map: open the scene of the project.")
-                                                         : tr("The map has no volume yet: place one (Scene, General)."),
-                         th().textDim, S * 0.9f);
-    }
-    y += gap;
-    return chosen;
-}
-
 void Editor::renameReferences(PinType type, const std::string& before, const std::string& after) {
     // In the game mode and in every rune (they share phases, templates and items)
     std::vector<LogicGraph*> graphs;
@@ -403,13 +321,21 @@ bool Editor::runProjectScript(const std::string& step) {
     } else if (w[0] == "volume-list" && w.size() >= 2) { // volume-list NODE: open the list of volumes at its pin
         logicSelected_ = (uint32_t)number(1);
         variableSelected_ = -1;
-        volumeListNode_ = logicSelected_;
-        volumeListPin_ = 0;
         if (const LogicNode* n = graph.find(logicSelected_))
             for (size_t i = 0; const PinDef& pin : graph.inputs(*n)) {
-                if (std::string_view(pin.key) == "volume") volumeListPin_ = (int)i;
+                if (std::string_view(pin.key) == "volume") openDropList(volumeListId(logicSelected_, (int)i));
                 ++i;
             }
+    } else if (w[0] == "volume-pick" && w.size() >= 2) { // volume-pick NODE: "Pick in the scene" for its pin
+        if (const LogicNode* n = graph.find((uint32_t)number(1)))
+            for (size_t i = 0; const PinDef& pin : graph.inputs(*n)) {
+                if (std::string_view(pin.key) == "volume") beginVolumePick(n->id, (int)i);
+                ++i;
+            }
+    } else if (w[0] == "volume-pick-name" && w.size() >= 2) { // as a click on this volume while picking
+        endVolumePick(w[1], true);
+    } else if (runDropScript(w)) {
+        // drop-search, drop-pick, drop-close (EditorDropList.cpp)
     } else if (w[0] == "view" && w.size() >= 4) { // view X Y LEVEL (top left corner, scale 0..12, 10 = 100 %)
         logicX_ = (float)number(1);
         logicY_ = (float)number(2);

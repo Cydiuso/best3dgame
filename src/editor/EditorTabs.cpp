@@ -54,8 +54,8 @@ void Editor::enterTab(size_t index) {
     editLabel_.clear();
     logicSelected_ = 0;
     variableSelected_ = -1;
-    volumeListNode_ = 0;
     suggestOpen_ = false;
+    if (tab.kind != Workspace::Scene) volumePick_ = {}; // (picking a volume ends where the scene is left)
     logicDrag_ = LogicDrag::None;
     runeOpen_ = tab.kind == Workspace::Logic ? tab.name : std::string();
     if (tab.kind == Workspace::Logic) {

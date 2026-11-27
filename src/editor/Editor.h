@@ -237,7 +237,7 @@ private:
     Vec3     surfaceBelow(const Vec3& from, bool skipSelection, Vec3* normal = nullptr) const;
     bool     sceneHit(const Vec3& o, const Vec3& d, float maxT, bool skipSelection, float& t, Vec3& normal) const;
     bool     terrainUnderCursor(Vec3& out, float& distance) const;
-    uint32_t pickEntity() const;
+    uint32_t pickEntity(bool volumesOnly = false) const; // volumesOnly: only a volume counts
     // templateName: template of an enemy (asset "enemy")
     void     placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName = {});
     // Enemy kinds of the project for drawing in the scene (with the indices of their loaded models)
@@ -429,8 +429,6 @@ private:
         float                   suggestX = 0, suggestY = 0, suggestScroll = 0, suggestMouseX = 0, suggestMouseY = 0;
         std::string             suggestSearch;
         int                     suggestIndex = 0;
-        uint32_t                volumeListNode = 0;
-        int                     volumeListPin = -1;
         std::string             editLabel, editText, scrubKey;
         int                     dividerHot = -1, dividerDrag = -1;
         float                   dividerGrab = 0, dividerRect[4] = {};
@@ -540,12 +538,24 @@ private:
         uint8_t        pin = 0; // the pin of the new node the link ends at
         std::string    label;
     };
-    // Pin "Volume" (events and value about volumes): list of the volumes of the map, the selected one first
+    // --- Pin "Volume" (EditorVolumePick.cpp): events and values about volumes name one of the map. The pin is a
+    // drop-down list of the volumes (dropField), on top of it "Pick in the scene": the Scene tab opens and a click on a
+    // volume there sets the pin, then the rune comes back ---
     std::vector<std::string> volumeNames(std::string& selectedName);
+    bool volumesOfOpenScene() const; // the open scene is where the volumes come from (the map, or there is none)
     bool volumePicker(uint32_t node, int pin, std::string_view label, std::string& value, bool anyAllowed, float x,
                       float& y, float w, float rowH, float labelW);
-    uint32_t                 volumeListNode_ = 0;   // open list: node and pin (0 = none open)
-    int                      volumeListPin_ = -1;
+    std::string volumeListId(uint32_t node, int pin) const; // the id of its drop-down list
+    void beginVolumePick(uint32_t node, int pin);
+    void endVolumePick(const std::string& name, bool take); // take: name goes into the pin
+    void updateVolumePick();                                 // in the scene, before the clicks select objects
+    struct VolumePick {
+        std::string rune;           // empty = not picking
+        uint32_t    node = 0;
+        int         pin = -1;
+        bool        inWindow = false; // the rune is in a tab window: the main window only lends its scene
+        uint32_t    hover = 0;        // the volume under the mouse (it glows)
+    } volumePick_;
     std::vector<std::string> mapVolumes_;           // volumes of the map file (when it is not the open scene)
     std::string              mapVolumesOf_;
     double                   mapVolumesAt_ = -100;
@@ -688,6 +698,40 @@ private:
     bool  popupOpen_ = false;
     float popupX_ = 0, popupY_ = 0;
     int   popupHot_ = -1, popupHotSwatch_ = -1;
+    // --- Drop-down list (EditorDropList.cpp), a building block as the <select> of a web page: dropField draws a field
+    // with the value and an arrow; a click opens the list below it (above it where there is no room), over everything
+    // else. A search field on top as soon as there are many entries (typing filters), the arrow keys and Enter choose,
+    // the wheel scrolls, Esc or a click beside it closes it. Entries marked as an action (e.g. "Pick in the scene")
+    // stand above the values, set off by a line. One list is open at a time; while it is open it takes mouse and
+    // keys of its window (updateDropList first in the frame, drawDropList last) ---
+    struct DropItem {
+        std::string value;            // what choosing it gives
+        std::string label;            // shown (empty: the value)
+        std::string detail;           // dim at the right ("selected in the scene")
+        Icon        icon = Icon::Count; // Count = none
+        bool        action = false, enabled = true;
+    };
+    // true once when an entry was chosen: chosen = its value. id names the field (unique among those shown); shown is
+    // the text in the field, current the value whose entry gets the check mark; empty: shown when no entry fits at all
+    bool dropField(const std::string& id, std::string_view shown, const std::string& current, std::vector<DropItem> items,
+                   float x, float y, float w, float h, std::string& chosen, bool problem = false, std::string_view empty = {});
+    bool dropOpen(std::string_view id) const { return !dropId_.empty() && dropId_ == id; }
+    void openDropList(const std::string& id) { dropRequest_ = id; } // opens with the next frame the field is drawn
+    void updateDropList(); // first in the frame of its window
+    void drawDropList();   // last
+    std::vector<size_t> dropVisible() const; // indices into dropItems_ that pass the search
+    void dropLayout(float& x, float& y, float& w, float& h, float& listTop, size_t count) const;
+    bool runDropScript(const std::vector<std::string>& words); // drop-search TEXT, drop-pick TEXT, drop-close
+    std::string           dropId_, dropRequest_, dropCurrent_, dropEmpty_;
+    std::vector<DropItem> dropItems_;
+    const Window*         dropWindow_ = nullptr;
+    float                 dropRect_[4] = {};   // the field it belongs to
+    std::string           dropSearch_;
+    int                   dropIndex_ = -1;    // entry of dropVisible() the keys point at
+    float                 dropScroll_ = 0, dropMouseX_ = 0, dropMouseY_ = 0;
+    std::string           dropChosenId_, dropChosen_; // chosen in updateDropList, handed out by dropField
+    uint64_t              dropSeen_ = 0;      // frame its field was drawn last (gone: the list closes)
+
     // Renaming in place (a row of the list of the objects, a card of the asset browser): a text field instead of the
     // name. key says what is renamed ("object 12", "card Folder/Name")
     void beginRename(std::string key, std::string text);

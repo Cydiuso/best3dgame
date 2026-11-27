@@ -52,8 +52,6 @@ void Editor::swapLogicView(LogicView& v) {
     swap(v.suggestMouseY, suggestMouseY_);
     swap(v.suggestSearch, suggestSearch_);
     swap(v.suggestIndex, suggestIndex_);
-    swap(v.volumeListNode, volumeListNode_);
-    swap(v.volumeListPin, volumeListPin_);
     swap(v.editLabel, editLabel_);
     swap(v.editText, editText_);
     swap(v.scrubKey, scrubKey_);
@@ -189,6 +187,7 @@ void Editor::drawTabWindows() {
         ui_->newFrame();
         overlay_->clear();
         noteInput();
+        updateDropList();
         updateKeyWait();
         ui_->begin(*overlay_, window_->input(), *window_, s(), (float)time_);
         beginDividers();
@@ -218,6 +217,7 @@ void Editor::drawTabWindows() {
         drawTabWindowBar(tab);
         drawStatusBar();
         drawDividers();
+        drawDropList();
         ui_->end();
         window_->setCursor(dividerBusy() ? (dividerVertical_ ? CursorShape::ResizeHorizontal : CursorShape::ResizeVertical)
                            : scrubCursor_ ? CursorShape::ResizeHorizontal
