@@ -630,6 +630,18 @@ private:
     static const char* assetFilterName(AssetFilter filter); // displayed (English, translated when shown)
     bool entryPasses(const AssetEntry& entry, AssetFilter filter) const;
     std::vector<AssetEntry> searchEntries() const;          // all that fit assetSearch_ and assetFilter_
+    void entryTip(const AssetEntry& entry);                 // explanation of the card under the mouse
+    // What the explanation of a scene card tells, read from its file without loading the scene
+    struct SceneFacts {
+        bool   found = false, custom = false;
+        float  halfSize = 0; // custom map: m from the center to the edge
+        size_t objects = 0;
+    };
+    SceneFacts sceneFacts(const std::string& name);
+    std::string sceneFactsOf_; // the scene whose facts are kept (one at a time: the card under the mouse)
+    SceneFacts  sceneFacts_;
+    double      sceneFactsAt_ = -10;
+    std::string scriptTip_;    // card whose explanation a script step shows (key as cardChosen_)
     std::string assetSearch_;
     AssetFilter assetFilter_ = AssetFilter::All;
     std::string assetFolder_;                // folder the asset browser shows (empty = top level)
@@ -667,6 +679,24 @@ private:
     bool renameField(std::string_view key, float x, float y, float w, float h, std::string& name);
     std::string renameKey_, renameText_;
     bool        renameFresh_ = false; // just begun: the whole name gets selected
+
+    // Explanation at the mouse (EditorPopup.cpp): whoever draws the thing under the mouse calls tip() in every frame
+    // the mouse is over it – with a key for the thing, its whole name and lines about it. It appears once the mouse
+    // has rested there for a moment (right away when the mouse comes from a thing whose explanation was shown) and
+    // is drawn last, above everything. Not while the mouse button is held or a menu is open
+    struct TipLine {
+        std::string text;
+        uint32_t    color = 0; // 0 = the dim text color of the theme
+    };
+    void tip(std::string_view key, std::string title, std::vector<TipLine> lines = {});
+    void drawTip();
+    std::string          tipKey_, tipTitle_; // the thing under the mouse in this frame (empty = none)
+    std::vector<TipLine> tipLines_;
+    std::string          tipOver_;           // ... in the frames before
+    double               tipSince_ = 0;      // since when the mouse rests on it (s)
+    double               tipShownAt_ = -10;  // when an explanation was drawn last
+    float                tipMouseX_ = 0, tipMouseY_ = 0;
+    bool                 tipPinned_ = false; // set by a script step: shown at once, at the top left
 
     // --- Undo and redo (EditorHistory.cpp): Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z. Nothing has to report its changes: whenever
     // input has come to rest the editor compares scene and project with the state before (their text) and remembers

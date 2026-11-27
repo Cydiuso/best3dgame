@@ -1406,6 +1406,7 @@ int Editor::run(const EditorOptions& options) {
             updateHistory(); // what this frame has changed becomes a step to undo
         }
         drawTitleBar(); // above the pages
+        drawTip();      // explanation of the thing under the mouse: above the pages
         drawMenu();     // last: above everything
         drawPopup();
         ui_->end();

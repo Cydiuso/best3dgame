@@ -12,6 +12,9 @@ namespace {
 constexpr float kPopupItemH = 22, kPopupMinW = 150; // units
 constexpr float kPopupTextX = 10;
 constexpr float kSwatch = 16, kSwatchGap = 4;        // a color to pick: edge and distance to the next
+constexpr double kTipDelay = 0.45; // s the mouse rests on a thing before its explanation appears
+constexpr double kTipWarm = 0.35;  // s after an explanation in which the next thing shows its own at once
+constexpr float  kTipMaxW = 340;   // widest text of an explanation (units)
 } // namespace
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -139,6 +142,66 @@ void Editor::drawPopup() {
         if (!item.key.empty()) overlay_->text(x + w - kPopupTextX * S - keyW, textY + S, item.key, th().textDim, S * 0.9f, false);
         y += ih;
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Explanation at the mouse
+// ---------------------------------------------------------------------------------------------------------------------
+void Editor::tip(std::string_view key, std::string title, std::vector<TipLine> lines) {
+    tipKey_ = key;
+    tipTitle_ = std::move(title);
+    tipLines_ = std::move(lines);
+}
+
+void Editor::drawTip() {
+    const Input& in = window_->input();
+    const std::string key = std::exchange(tipKey_, {});
+    const bool pinned = std::exchange(tipPinned_, false);
+    const bool held = in.isMouseDown() || popupOpen_ || menuOpen_;
+    if (key.empty() || (held && !pinned)) {
+        tipOver_.clear();
+        return;
+    }
+    // The wait begins anew with another thing and while the mouse still moves – unless an explanation was just on
+    // the screen: then the mouse wanders along a row of things and the next one follows without a wait
+    const bool moved = in.mouseX() != tipMouseX_ || in.mouseY() != tipMouseY_;
+    tipMouseX_ = in.mouseX();
+    tipMouseY_ = in.mouseY();
+    const bool warm = time_ - tipShownAt_ < kTipWarm;
+    if (key != tipOver_) {
+        tipOver_ = key;
+        tipSince_ = warm ? time_ - kTipDelay : time_;
+    } else if (moved && time_ - tipSince_ < kTipDelay) {
+        tipSince_ = time_;
+    }
+    if (!pinned && time_ - tipSince_ < kTipDelay) return;
+    tipShownAt_ = time_;
+
+    // A small panel: the name in bold, below it the lines; as wide as its longest line (long ones are shortened)
+    const float S = s(), W = (float)window_->clientWidth(), H = (float)window_->clientHeight();
+    const float line = std::max(1.0f, std::round(S)), padX = 8 * S, padY = 6 * S;
+    const float small = S * 0.9f, titleH = Overlay::lineHeight(S) + 3 * S, rowH = Overlay::lineHeight(small) + 2 * S;
+    const float maxText = std::min(kTipMaxW * S, W - 2 * padX - 8 * S);
+    const std::string title = fitText(tipTitle_, maxText, S, FontStyle::Bold);
+    float textW = Overlay::textWidth(title, S, FontStyle::Bold);
+    std::vector<std::string> rows;
+    for (const TipLine& row : tipLines_) {
+        rows.push_back(fitText(row.text, maxText, small));
+        textW = std::max(textW, Overlay::textWidth(rows.back(), small));
+    }
+    const float w = std::ceil(textW) + 2 * padX, h = 2 * padY + titleH + (float)rows.size() * rowH - (rows.empty() ? 3 * S : 0);
+    // Below the mouse to its right; where it would leave the window, to the left of / above the mouse
+    float x = pinned ? 8 * S : in.mouseX() + 14 * S, y = pinned ? titleBottom() + 8 * S : in.mouseY() + 20 * S;
+    if (x + w > W - 4 * S) x = std::max(4 * S, W - 4 * S - w);
+    if (y + h > H - 4 * S) y = std::max(4 * S, in.mouseY() - 8 * S - h);
+    x = std::round(x);
+    y = std::round(y);
+    overlay_->rect(x, y, w, h, th().tooltip);
+    overlay_->outline(x, y, w, h, line, th().ui.fieldBorder);
+    overlay_->text(x + padX, y + padY, title, th().text, S, false, FontStyle::Bold);
+    float ry = y + padY + titleH;
+    for (size_t i = 0; i < rows.size(); ++i, ry += rowH)
+        overlay_->text(x + padX, ry, rows[i], tipLines_[i].color ? tipLines_[i].color : th().textDim, small, false);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

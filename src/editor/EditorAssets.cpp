@@ -13,6 +13,8 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <fstream>
+#include <sstream>
 
 #include "core/Log.h"
 #include "core/Text.h"
@@ -27,6 +29,29 @@ constexpr float  kStripH = 24;        // units: strip with the path above the ca
 constexpr int    kF2 = VK_F1 + 1;
 
 std::string renameKeyOf(std::string_view path) { return "card " + std::string(path); }
+
+// What an asset of the engine is for, in one line (explanation of its card)
+const char* assetKindHelp(AssetKind kind) {
+    switch (kind) {
+    case AssetKind::Group: return trKey("Empty object that holds others together");
+    case AssetKind::Tree: return trKey("Tree of the forest - players can fell it");
+    case AssetKind::Model:
+    case AssetKind::Banner: return trKey("Model of the engine");
+    case AssetKind::Light: return trKey("Point light with a flame");
+    case AssetKind::Spawn: return trKey("Where players enter the match");
+    case AssetKind::Resource: return trKey("Gathering spot - players collect resources there");
+    case AssetKind::Piece: return trKey("Building piece on the 2 m grid, can be destroyed");
+    case AssetKind::Nexus: return trKey("What the enemies attack; the goal in jump and run");
+    case AssetKind::Village: return trKey("Enemy village - the enemies of a wave come from here");
+    case AssetKind::Enemy: return trKey("Enemy of a template of the project, guards its spot");
+    case AssetKind::Block: return trKey("Block of 2 m on the grid, with collision");
+    case AssetKind::Pickup: return trKey("Players pick it up by touching it");
+    case AssetKind::Volume: return trKey("Invisible box - the rules ask who stands in it");
+    case AssetKind::Shape: return trKey("Body of any size for blocking out a level");
+    case AssetKind::ModelFile: break;
+    }
+    return "";
+}
 } // namespace
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -484,6 +509,130 @@ int Editor::importModelFolder() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Explanation of a card (Editor::tip): its whole name – a card shortens it – and what it is
+// ---------------------------------------------------------------------------------------------------------------------
+// Kind of map and number of objects of a scene, read from its scene.txt without loading it (the open scene is asked
+// directly). Kept for the one scene asked last, for a few seconds – the mouse rests on one card at a time
+Editor::SceneFacts Editor::sceneFacts(const std::string& name) {
+    if (scene_ && scene_->name == name)
+        return {.found = true, .custom = scene_->grid != nullptr, .halfSize = scene_->grid ? scene_->grid->halfSize : 0,
+                .objects = scene_->entities.size()};
+    if (sceneFactsOf_ == name && time_ - sceneFactsAt_ < 3) return sceneFacts_;
+    sceneFactsOf_ = name;
+    sceneFactsAt_ = time_;
+    sceneFacts_ = {};
+    std::error_code ec;
+    std::filesystem::path file = sceneDirFor(name, project_.name) / "scene.txt";
+    if (!std::filesystem::exists(file, ec)) file = sceneDirFor(name) / "scene.txt"; // the older shared folder
+    std::ifstream in(file);
+    if (!in) return sceneFacts_; // (a built-in example has no file)
+    sceneFacts_.found = true;
+    for (std::string row; std::getline(in, row);) {
+        if (row.starts_with("object ")) {
+            ++sceneFacts_.objects;
+        } else if (row.starts_with("terrain custom ")) {
+            sceneFacts_.custom = true;
+            sceneFacts_.halfSize = std::strtof(row.c_str() + 15, nullptr);
+        }
+    }
+    return sceneFacts_;
+}
+
+void Editor::entryTip(const AssetEntry& entry) {
+    const std::string name = pathName(entry.path), folder = pathFolder(entry.path);
+    std::vector<TipLine> lines;
+    auto add = [&](std::string text, uint32_t color = 0) { lines.push_back({std::move(text), color}); };
+    switch (entry.kind) {
+    case EntryKind::Folder: {
+        add(tr("Folder"));
+        // What lies in it (not in the folders below it), one line per kind
+        size_t count[5] = {};
+        for (const AssetEntry& inside : folderEntries(entry.path)) ++count[(int)inside.kind];
+        if (const size_t n = count[(int)EntryKind::Folder]) add(trn("{} folder", "{} folders", (long long)n));
+        if (const size_t n = count[(int)EntryKind::Scene]) add(trn("{} scene", "{} scenes", (long long)n));
+        if (const size_t n = count[(int)EntryKind::Rune]) add(trn("{} rune", "{} runes", (long long)n));
+        if (const size_t n = count[(int)EntryKind::Template]) add(trn("{} template", "{} templates", (long long)n));
+        if (const size_t n = count[(int)EntryKind::Asset]) add(trn("{} asset", "{} assets", (long long)n));
+        if (lines.size() == 1) add(tr("Empty##folder"));
+        break;
+    }
+    case EntryKind::Rune: {
+        const Rune& rune = project_.runes[entry.index];
+        add(tr(runeKindName(rune.kind)));
+        if (rune.kind == RuneKind::Character)
+            add(trf("Movement: {}", rune.character.movement == Movement::Side ? tr("Jump and run") : tr("Free (3D)")));
+        if (rune.kind == RuneKind::Camera) add(trf("View: {}", tr(cameraViewName(rune.camera.view))));
+        if (rune.kind == RuneKind::Logic || !rune.graph.nodes.empty())
+            add(trn("{} node", "{} nodes", (long long)rune.graph.nodes.size()));
+        if (!rune.graph.variables.empty()) add(trn("{} variable", "{} variables", (long long)rune.graph.variables.size()));
+        // Who uses it: the project, the open scene
+        const size_t before = lines.size();
+        if (project_.runsInProject(rune.path)) add(tr("Runs in every match of the project"), th().accent);
+        if (project_.characterRune == rune.path) add(tr("Character of the project"), th().accent);
+        if (project_.cameraRune == rune.path) add(tr("Camera of the project"), th().accent);
+        if (project_.hudRune == rune.path) add(tr("HUD of the project"), th().accent);
+        if (scene_ && (scene_->rune == rune.path || scene_->character == rune.path || scene_->camera == rune.path))
+            add(trf("In the scene {}", scene_->name), th().accent);
+        if (lines.size() == before && rune.kind == RuneKind::Logic) add(tr("Runs in no match yet"));
+        for (const auto& [path, errors] : matchRuneErrors_)
+            if (path == rune.path && errors > 0) add(trn("{} error", "{} errors", (long long)errors), th().error);
+        break;
+    }
+    case EntryKind::Template: {
+        const AssetTemplate& tmpl = project_.templates[entry.index];
+        const BaseTypeDef* base = findBaseType(tmpl.base);
+        add(tr("Enemy template"));
+        // The values a level designer compares enemies by
+        for (const char* key : {"health", "damage", "speed"})
+            for (const PropertyDef& def : base ? std::span<const PropertyDef>(base->properties) : std::span<const PropertyDef>())
+                if (std::string_view(def.key) == key)
+                    add(trf("{}: {}", tr(def.name), numberText(tmpl.value(def.key, def.value))));
+        if (const std::string model = tmpl.text("model"); !model.empty()) add(trf("Model file: {}", model));
+        if (const std::string rune = tmpl.text("behavior"); !rune.empty()) add(trf("Behavior: {}", rune));
+        break;
+    }
+    case EntryKind::Asset: {
+        const ProjectAsset& asset = project_.assets[entry.index];
+        if (asset.key == kPrefabKey) {
+            size_t objects = 0; // (their lines in its text)
+            for (size_t at = asset.data.find("\nobject "); at != std::string::npos; at = asset.data.find("\nobject ", at + 1)) ++objects;
+            add(tr("Prefab"));
+            add(trn("{} object", "{} objects", (long long)objects));
+        } else if (asset.key == kModelFileKey) {
+            add(trf("Model file: {}", asset.data));
+            std::error_code ec;
+            const std::u8string file(asset.data.begin(), asset.data.end());
+            const auto bytes = std::filesystem::file_size(projectDirFor(project_.name) / "models" / file, ec);
+            if (ec) add(tr("The file is missing in the folder \"models\" of the project"), th().error);
+            else add(trf("{} KB", (bytes + 1023) / 1024));
+        } else if (const AssetDef* def = findAsset(asset.key)) {
+            if (name != tr(def->name)) add(tr(def->name)); // (renamed in the project: what it is)
+            if (const char* help = assetKindHelp(def->kind); help[0]) add(tr(help));
+            add(trf("Asset of the engine: {}", asset.key));
+        } else {
+            add(trf("Asset of the engine: {}", asset.key));
+            add(tr("This version of the engine does not know it"), th().error);
+        }
+        break;
+    }
+    case EntryKind::Scene: {
+        add(tr("Scene"));
+        if (const SceneFacts facts = sceneFacts(name); facts.found) {
+            const long long edge = std::llround(2 * facts.halfSize);
+            add(facts.custom ? trf("Custom map, {} x {} m", edge, edge) : tr("Valley from seed"));
+            add(trn("{} object", "{} objects", (long long)facts.objects));
+        }
+        if (project_.map == name) add(tr("Map of the project"), th().accent);
+        if (scene_ && scene_->name == name) add(tr("Open##state"), th().accent);
+        break;
+    }
+    }
+    // Where it lies – when the cards are not those of its folder (results of a search)
+    if (folder != assetFolder_) add(trf("Folder: {}", folder.empty() ? tr("(top level)") : folder));
+    tip("card " + entry.path, name, std::move(lines));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Menus
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::entryMenu(const AssetEntry& entry) {
@@ -785,9 +934,15 @@ void Editor::drawAssets() {
             }
             overlay_->textCentered(cx + cardW * 0.5f, labelY, fitText(name, cardW - 8 * S, S, FontStyle::Bold), th().text, S,
                                   true, FontStyle::Bold);
+            if (hot && !cardDragging_) entryTip(entry); // its whole name and what it is, once the mouse rests on it
             if (armed) overlay_->outline(cx, cy, cardW, cardH, std::max(2.0f, 2 * S), th().accent);
             if (entry.kind == EntryKind::Folder) dropTarget(entry.path, cx, cy, cardW, cardH);
         }
+    }
+    if (AssetEntry shown; !scriptTip_.empty() && // (a test run looks at the explanation of a card)
+                          findEntry(scriptTip_.ends_with('/') ? scriptTip_.substr(0, scriptTip_.size() - 1) : scriptTip_, shown)) {
+        entryTip(shown);
+        tipPinned_ = true;
     }
     if (overGrid && !overCard && in.wasRightClicked()) newEntryMenu();
     if (overGrid && !overCard && in.wasMouseClicked()) cardChosen_.clear(); // a click on empty space: no card chosen
@@ -932,7 +1087,8 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
 // level), asset-restore, asset-menu [PATH], asset-rename-field PATH (to look at the menus and the field),
 // asset-prefab (the selection becomes a prefab), asset-models (the .glb files of the project folder become assets),
 // asset-import FILE.glb, asset-place PATH X Z (place an asset, template or prefab of the browser),
-// asset-search [TEXT], asset-filter all|scenes|runes|templates|engine|prefabs|models
+// asset-search [TEXT], asset-filter all|scenes|runes|templates|engine|prefabs|models, asset-tip [PATH] (the explanation
+// of a card as under the resting mouse, at the top left)
 bool Editor::runAssetScript(const std::vector<std::string>& w) {
     auto entryAt = [&](const std::string& path, AssetEntry& entry) {
         if (findEntry(path.ends_with('/') ? path.substr(0, path.size() - 1) : path, entry)) return true;
@@ -989,6 +1145,9 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
     } else if (w[0] == "asset-menu") { // asset-menu [PATH]: the right click menu of a card, or of empty space
         if (w.size() < 2) newEntryMenu();
         else if (entryAt(w[1], entry)) entryMenu(entry);
+    } else if (w[0] == "asset-tip") { // asset-tip [PATH]: the explanation of a card as under the resting mouse
+        scriptTip_.clear();
+        for (size_t i = 1; i < w.size(); ++i) scriptTip_ += (i > 1 ? " " : "") + w[i]; // names with spaces
     } else if (w[0] == "asset-rename-field" && w.size() > 1) { // the field of "Rename" (F2), without typing into it
         if (entryAt(w[1], entry)) beginRename(renameKeyOf(entry.path), pathName(entry.path));
     } else {
