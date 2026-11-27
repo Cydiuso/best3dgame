@@ -799,6 +799,9 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                shortcut, action; a heading; a row of colors), updatePopup first in the frame / drawPopup last (it takes
                the input like the menu of the title bar); beginRename(key, text) + renameField(key, ...) where the name
                stands. Names in the inspector: Editor::nameField (keeps what is typed until Enter or leaving the field).
+               Numbers: Editor::numberField – dragging left/right on its label changes the value (faster for large
+               values, Shift x10, Ctrl x0.1; the mouse cursor shows it); vectorRow puts three of them into one row
+               (position X/Y/Z – Y is the height –, width/height/depth of a volume or shape).
                List of the objects (EditorSceneTree.cpp): rows can be dragged – onto the edge of a row = in front of or
                behind it, onto its middle = into it (Scene::moveInTree; several selected rows move together) –,
                renamed in place (F2) and colored (right click; SceneEntity::color, kRowColors in EditorTheme.h). Rows

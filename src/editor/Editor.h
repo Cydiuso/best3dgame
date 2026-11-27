@@ -205,6 +205,11 @@ private:
     bool                      newSceneAsMap_ = true;
     // labelWidth: width of the label in UI units
     bool numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth = 70);
+    // Dragging on the label of a number field changes its value (numberField); vectorRow: three of them in one row
+    int  vectorRow(const char* const labels[3], float* const values[3], float x, float y, float w, float h);
+    std::string scrubKey_;           // field whose label is held (as editLabel_; empty = none)
+    float       scrubX_ = 0, scrubStart_ = 0;
+    bool        scrubMoved_ = false, scrubCursor_ = false; // dragged far enough; this frame: the mouse is on such a label
     // Name as a text field that keeps what is typed until Enter or until the field is left (so it can be emptied and
     // typed anew); true then, with the new text in typed, if it differs from current. labelWidth: pixels
     bool nameField(std::string_view label, const std::string& current, std::string& typed, float x, float y, float w,

@@ -150,6 +150,35 @@ bool Editor::numberField(std::string_view label, float& value, float x, float y,
         editText_ = text;
         editSeen_ = frameNo_;
     }
+    // Dragging left or right on the label changes the value, as in other editors: the farther, the more – faster for
+    // large values, Shift ten times as fast, Ctrl ten times as fine
+    const Input& in = window_.input();
+    const bool overLabel = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + labelWidth * s() && in.mouseY() >= y &&
+                           in.mouseY() < y + h;
+    if (overLabel && in.wasMouseClicked() && scrubKey_.empty()) {
+        scrubKey_ = key;
+        scrubX_ = in.mouseX();
+        scrubStart_ = value;
+        scrubMoved_ = false;
+        editLabel_.clear();
+        ui_.focus(-1); // (the click must not put the keyboard into the field)
+    }
+    if (overLabel || scrubKey_ == key) scrubCursor_ = true;
+    if (scrubKey_ == key) {
+        if (!in.isMouseDown()) {
+            scrubKey_.clear();
+        } else if (const float dx = (in.mouseX() - scrubX_) / s(); scrubMoved_ || std::abs(dx) > 3) {
+            scrubMoved_ = true;
+            const float perUnit = 0.05f * std::max(1.0f, std::sqrt(std::abs(scrubStart_))) *
+                                  (in.isKeyHeld(VK_SHIFT) ? 10.0f : in.isKeyHeld(VK_CONTROL) ? 0.1f : 1.0f);
+            const float dragged = std::round((scrubStart_ + dx * perUnit) * 100.0f) / 100.0f;
+            if (dragged != value) {
+                value = dragged;
+                return true;
+            }
+        }
+        return false;
+    }
     if (editLabel_ == key && (enter || (!ui_.typing() && editing))) {
         float parsed = value;
         std::string normalized = editText_; // comma like a dot
@@ -163,6 +192,16 @@ bool Editor::numberField(std::string_view label, float& value, float x, float y,
         }
     }
     return false;
+}
+
+// Three numbers in one row, each with a letter in front of its field (dragging on the letter changes the value).
+// Returns the index of the field that changed, -1 if none
+int Editor::vectorRow(const char* const labels[3], float* const values[3], float x, float y, float w, float h) {
+    const float gap = 6 * s(), fieldW = (w - 2 * gap) / 3;
+    int changed = -1;
+    for (int i = 0; i < 3; ++i)
+        if (numberField(labels[i], *values[i], x + (float)i * (fieldW + gap), y, fieldW, h, 17)) changed = i;
+    return changed;
 }
 
 bool Editor::nameField(std::string_view label, const std::string& current, std::string& typed, float x, float y, float w,
@@ -356,12 +395,13 @@ void Editor::drawInspector() {
 
     const bool tree = def && def->kind == AssetKind::Tree;
     bool moved = false;
-    moved |= numberField("X", e->position.x, x, y, w, rowH);
-    y += rowH + gap;
-    moved |= numberField("Z", e->position.z, x, y, w, rowH);
-    y += rowH + gap;
-    moved |= numberField(tr("Height"), e->position.y, x, y, w, rowH);
-    y += rowH + gap;
+    {
+        // Position in one row: x and z relative to the parent, y = the height (above the ground or fixed, see below)
+        static const char* const kAxes[3] = {"X", "Y", "Z"};
+        float* const values[3] = {&e->position.x, &e->position.y, &e->position.z};
+        moved |= vectorRow(kAxes, values, x, y, w, rowH) >= 0;
+        y += rowH + gap;
+    }
     // On the ground: height above the terrain, follows when shaping; off: fixed height, free in the air. Applies to
     // everything below the object in the tree as well (a group passes it on, like position, rotation and size)
     if (ui_.checkbox(tr("On the ground"), e->grounded, x, y, w, rowH, e->grounded ? tr("follows the terrain") : tr("fixed height"))) {
@@ -399,16 +439,23 @@ void Editor::drawInspector() {
     if (e->hasSize()) {
         // Box of the volume or shape: width (x), height, depth (z) in m – it stands on its foot point, "Size" scales all
         // three. A sphere has one diameter
-        static const char* kAxes[3] = {trKey("Width"), trKey("Height##box"), trKey("Depth")};
-        float* values[3] = {&e->size.x, &e->size.y, &e->size.z};
-        for (int i = 0; i < (shapeKind == ShapeKind::Sphere ? 1 : 3); ++i) {
-            if (numberField(shapeKind == ShapeKind::Sphere ? tr("Diameter") : tr(kAxes[i]), *values[i], x, y, w, rowH)) {
-                *values[i] = std::clamp(*values[i], 0.1f, 4000.0f);
-                if (shapeKind == ShapeKind::Sphere) e->size = {e->size.x, e->size.x, e->size.x};
+        if (shapeKind == ShapeKind::Sphere) {
+            if (numberField(tr("Diameter"), e->size.x, x, y, w, rowH)) {
+                e->size.x = std::clamp(e->size.x, 0.1f, 4000.0f);
+                e->size = {e->size.x, e->size.x, e->size.x};
                 moved = true;
             }
-            y += rowH + gap;
+        } else {
+            // (the letters as displayed: W, H, D – B, H, T in German)
+            const std::string width = tr("W##width"), height = tr("H##height"), depth = tr("D##depth");
+            const char* const axes[3] = {width.c_str(), height.c_str(), depth.c_str()};
+            float* const values[3] = {&e->size.x, &e->size.y, &e->size.z};
+            if (const int axis = vectorRow(axes, values, x, y, w, rowH); axis >= 0) {
+                *values[axis] = std::clamp(*values[axis], 0.1f, 4000.0f);
+                moved = true;
+            }
         }
+        y += rowH + gap;
         if (!shape) {
             y += wrappedText(overlay_, x, y, w,
                              tr("Invisible in the game. The logic asks about it by the name above: events \"Player "

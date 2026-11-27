@@ -1343,8 +1343,10 @@ int Editor::run(const EditorOptions& options) {
         // Mouse cursor: the double arrow over an edge that can be dragged, the four arrows while something is moved
         window_.setCursor(dividerBusy() && !optionsOpen_ && page_ == Page::Editor
                               ? (dividerVertical_ ? CursorShape::ResizeHorizontal : CursorShape::ResizeVertical)
+                              : scrubCursor_ ? CursorShape::ResizeHorizontal // on the label of a number: drag to change it
                               : treeDragging_ || cardDragging_ || tabDragging_ ? CursorShape::Move
                                                                                : CursorShape::Arrow);
+        scrubCursor_ = false;
 
         if (!options.screenshotPath.empty() && !busy && frames + 1 == options.maxFrames)
             renderer_.requestScreenshot(options.screenshotPath);
