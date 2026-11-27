@@ -16,7 +16,7 @@
 #include "core/Log.h"
 #include "core/Text.h"
 #include "editor/Editor.h"
-#include "editor/EditorLayout.h"
+#include "editor/ui/EditorLayout.h"
 #include "platform/Keys.h"
 
 // The set of a window against the members of the editor (called twice around drawing a tab window)

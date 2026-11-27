@@ -1,5 +1,5 @@
 // Icons of the editor – see EditorIcons.h.
-#include "editor/EditorIcons.h"
+#include "editor/ui/EditorIcons.h"
 
 #include <algorithm>
 #include <array>

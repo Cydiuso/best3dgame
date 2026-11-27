@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "core/Text.h"
-#include "editor/EditorTheme.h"
+#include "editor/ui/EditorTheme.h"
 #include "logic/LogicGraph.h"
 #include "logic/LogicNodes.h"
 #include "renderer/overlay/Overlay.h"

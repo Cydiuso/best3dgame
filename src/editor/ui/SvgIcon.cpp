@@ -1,4 +1,4 @@
-#include "editor/SvgIcon.h"
+#include "editor/ui/SvgIcon.h"
 
 #include <algorithm>
 #include <cctype>

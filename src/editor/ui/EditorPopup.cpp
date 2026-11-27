@@ -1,11 +1,12 @@
-// Context menus and renaming in place – see Editor.h.
+// Things that hover above everything – context menus, a key to choose, explanations at the mouse – and renaming in
+// place. See Editor.h (the drop-down list: EditorDropList.cpp).
 #include <algorithm>
 #include <cmath>
 #include <utility>
 
 #include "core/Text.h"
 #include "editor/Editor.h"
-#include "editor/EditorLayout.h"
+#include "editor/ui/EditorLayout.h"
 #include "platform/Keys.h"
 
 namespace {

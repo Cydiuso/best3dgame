@@ -1,5 +1,5 @@
 #include "editor/Editor.h"
-#include "editor/EditorLayout.h"
+#include "editor/ui/EditorLayout.h"
 
 #include <algorithm>
 #include <chrono>
@@ -730,7 +730,7 @@ void Editor::updateViewport(float dt) {
     Input& in = window_->input();
     if (!scene_ || looking_) return;
     const bool over = overViewport();
-    if (!volumePick_.rune.empty()) { // a pin of the logic waits for a volume: clicks pick it (EditorVolumePick.cpp)
+    if (!volumePick_.rune.empty()) { // a pin of the logic waits for a volume: clicks pick it (EditorRunes.cpp)
         updateVolumePick();
         return;
     }

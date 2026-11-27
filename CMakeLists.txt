@@ -285,7 +285,7 @@ foreach(entry ${EMBED_FILES})
   list(APPEND EMBED_INCS ${out})
 endforeach()
 
-# Icons of the editor (assets/icons/NAME.svg, src/editor/EditorIcons.cpp) the same way
+# Icons of the editor (assets/icons/NAME.svg, src/editor/ui/EditorIcons.cpp) the same way
 set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
     options quit rune scene template character camera hud chevron-right eye eye-off lock search prefab model crosshair check)
 set(EDITOR_ICON_INCS)
@@ -553,12 +553,12 @@ target_link_libraries(best3dgame PRIVATE b3d_client)
 
 # --- Szenen-Editor (Karten bauen wie in Unreal/Unity, src/editor) ---
 add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h
-               src/editor/EditorChrome.cpp src/editor/EditorLayout.h src/editor/EditorTheme.cpp src/editor/EditorTheme.h
+               src/editor/EditorChrome.cpp src/editor/ui/EditorLayout.h src/editor/ui/EditorTheme.cpp src/editor/ui/EditorTheme.h
                src/editor/EditorMenu.cpp src/editor/EditorProjects.cpp src/editor/EditorScenePanels.cpp src/editor/EditorThumbnails.cpp
                src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp
-               src/editor/EditorLogicSuggest.cpp src/editor/EditorAssets.cpp src/editor/EditorClipboard.cpp src/editor/EditorHistory.cpp src/editor/EditorPopup.cpp src/editor/EditorPlay.cpp src/editor/EditorDropList.cpp src/editor/EditorVolumePick.cpp
+               src/editor/EditorLogicSuggest.cpp src/editor/EditorAssets.cpp src/editor/EditorClipboard.cpp src/editor/EditorHistory.cpp src/editor/ui/EditorPopup.cpp src/editor/ui/EditorDropList.cpp src/editor/EditorPlay.cpp
                src/editor/EditorSceneTree.cpp src/editor/EditorWindows.cpp src/editor/EditorRunes.cpp src/editor/EditorTabs.cpp src/editor/EditorStyleRunes.cpp
-               src/editor/EditorProjectPage.cpp src/editor/EditorLogicDetail.h src/editor/EditorSelection.cpp src/editor/EditorIcons.cpp src/editor/EditorIcons.h src/editor/SvgIcon.cpp src/editor/SvgIcon.h
+               src/editor/EditorProjectPage.cpp src/editor/EditorLogicDetail.h src/editor/EditorSelection.cpp src/editor/ui/EditorIcons.cpp src/editor/ui/EditorIcons.h src/editor/ui/SvgIcon.cpp src/editor/ui/SvgIcon.h
                ${EDITOR_ICON_INCS})
 target_include_directories(best3dgame_editor PRIVATE ${EMBED_OUT})
 apply_project_options(best3dgame_editor)

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "editor/SvgIcon.h"
+#include "editor/ui/SvgIcon.h"
 
 // Icons of the editor. Their drawings are SVG files (assets/icons, embedded into the program); the editor rasterizes
 // them in the pixel size of the interface into the image atlas and tints them with a color of the theme

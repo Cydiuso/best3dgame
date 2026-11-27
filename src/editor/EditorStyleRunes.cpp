@@ -14,7 +14,7 @@
 #include "core/Log.h"
 #include "core/Text.h"
 #include "editor/Editor.h"
-#include "editor/EditorLayout.h"
+#include "editor/ui/EditorLayout.h"
 
 namespace {
 // Figures to choose from, in this order

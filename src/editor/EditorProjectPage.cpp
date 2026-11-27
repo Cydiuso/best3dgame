@@ -10,7 +10,7 @@
 
 #include "core/Text.h"
 #include "editor/Editor.h"
-#include "editor/EditorLayout.h"
+#include "editor/ui/EditorLayout.h"
 #include "editor/EditorLogicDetail.h"
 
 using namespace logic_ui;

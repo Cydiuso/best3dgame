@@ -10,7 +10,7 @@
 #include "core/System.h"
 #include "core/Text.h"
 #include "editor/Editor.h"
-#include "editor/EditorLayout.h"
+#include "editor/ui/EditorLayout.h"
 #include "platform/Keys.h"
 
 // Wrap text onto several lines (at spaces); returns the height

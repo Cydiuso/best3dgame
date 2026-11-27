@@ -14,7 +14,7 @@
 #include "core/System.h"
 #include "core/Text.h"
 #include "editor/Editor.h"
-#include "editor/EditorLayout.h"
+#include "editor/ui/EditorLayout.h"
 #include "models/ImportedModels.h"
 #include "platform/Keys.h"
 

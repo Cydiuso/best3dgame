@@ -51,6 +51,14 @@ multilingual: the English text stands in the source and is the key, every furthe
    texts for the players on as English packed text (`packText`, shown with `trText`, logged with `plainText`). Never
    build a sentence from translated fragments by `+` – one pattern with placeholders, so a language can reorder it.
    Only Latin-1 characters (the font has no others).
+10. **Simple, logical folder structure – not more files than needed.** Code lives in the folder of its layer
+   (src/core, ui, editor, game, ...); a subfolder only for a group of files that belong together and will grow (e.g.
+   src/editor/ui: the building blocks of the editor's interface – theme, icons, dimensions, menus, drop-down list),
+   not deeper than that. New code goes into the existing file of its topic first (e.g. a new kind of context menu
+   entry in EditorPopup.cpp). A new file only for a topic of its own that is large enough to stand alone (several
+   hundred lines), a building block several places use (ui/TextEdit, editor/ui/EditorDropList), or when a file grows
+   past ~1000–1500 lines – then split it by topic. No files for a single small function, no header for one struct.
+   Every file says at its top what it holds.
 
 ## Building and testing
 
@@ -210,7 +218,7 @@ occlusion). Check new editor pages also with `ui-scale 150; font-size 125`. The 
 size (one unit = one pixel at 100 %, times the scale of the display; test runs: 1) – a test window of 1600 x 900 or
 larger shows the areas small, crop the screenshot instead of shrinking it.
 Colors: `--theme graphite|slate|light|bronze` (test runs use graphite) – check new editor pages in a dark and in the
-light theme, never use fixed colors there (EditorTheme.h, `th()`). Frames and script steps of a test run count from the
+light theme, never use fixed colors there (editor/ui/EditorTheme.h, `th()`). Frames and script steps of a test run count from the
 moment the thumbnails are done (a new data folder renders them first).
 ```sh
 XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --new custom --frames 90 --novsync --cam 0 22 45 0 -20 \
@@ -812,7 +820,10 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                (EditorProjects.cpp: projects as rows – the one opened last first, built-in examples marked –, new
                project as a copy of an example (a map it brings is copied as a scene of the project's name), delete,
                button to the options); everything else needs an open project.
-               Frame of the window (EditorChrome.cpp, dimensions EditorLayout.h): own title bar (drawTitleBar: on the
+               Building blocks of its interface lie in src/editor/ui (theme, icons and their SVG reader, dimensions
+               and text helpers, context menus/explanations/key wait, drop-down list); the workspaces and pages that use
+               them stay in src/editor.
+               Frame of the window (EditorChrome.cpp, dimensions ui/EditorLayout.h): own title bar (drawTitleBar: on the
                left the button "Project: NAME", "*" = unsaved – it opens the project menu, EditorMenu.cpp: save, undo,
                redo, play, project selection, projects opened last, folder of the project, options, quit; while the menu is open
                Input::swallowFrame hides mouse and keys from everything below, so updateMenu runs first in the frame
@@ -830,15 +841,15 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                font size (Overlay::setTextScale – rows keep their height, so texts must be fitted: fitText/wrappedText), graphics
                of the scene in the editor (Editor::Gfx: shadows, antialiasing, render resolution, reflection, clouds,
                light shafts, bloom, occlusion; -1 = as the renderer starts), "open the last project at the start". Steps that would discard unsaved work need a second click
-               (confirmed()). Colors: EditorTheme.h – themes graphite (default), slate, light, bronze (= the look of
+               (confirmed()). Colors: ui/EditorTheme.h – themes graphite (default), slate, light, bronze (= the look of
                the game); all editor code takes colors from th(), the widgets from UiTheme (Ui::setTheme); the editor
                draws text without shadows except in bronze (Overlay::setShadows).
-               Icons (EditorIcons.h, enum Icon; Editor::icon/iconCentered with a color of the theme): drawings are SVG
+               Icons (ui/EditorIcons.h, enum Icon; Editor::icon/iconCentered with a color of the theme): drawings are SVG
                files in assets/icons (24 x 24 grid, outlines of width 2 – as Lucide/Feather, README there), embedded by
-               CMake (EDITOR_ICONS) and read by an own small reader (SvgIcon.h: path, line, circle, rect ...; no
+               CMake (EDITOR_ICONS) and read by an own small reader (ui/SvgIcon.h: path, line, circle, rect ...; no
                library). They are rasterized in the pixel size of the interface (kIconSize units; anew when it
                changes) into the strip of the image atlas below the thumbnails – do not build symbols from rectangles.
-               Bars are compact (EditorLayout.h: title 24, bars 26, rows 22 units; buttons in a bar leave kBarGap,
+               Bars are compact (ui/EditorLayout.h: title 24, bars 26, rows 22 units; buttons in a bar leave kBarGap,
                their label kButtonPad; Editor::dropButton = a button that opens a list). The mouse cursor shows what
                dragging does (Window::setCursor, CursorShape: double arrow over a divider, four arrows while a row, card
                or tab is moved).
@@ -862,7 +873,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                nodes and use of a rune, values of a template, key and purpose of an engine asset, objects of a prefab,
                size of a model file, kind of map and objects of a scene). Explanations at the mouse in general:
                Editor::tip(key, title, lines) in every frame the mouse is over the thing, drawn last by drawTip
-               (EditorPopup.cpp; after kTipDelay, at once when coming from another explanation).
+               (ui/EditorPopup.cpp; after kTipDelay, at once when coming from another explanation).
                The folders shown before are a history as in a file manager (assetBack_/assetForward_; drawAssets
                notices a change of assetFolder_ itself): the side buttons "back"/"forward" of the mouse over the area
                or Alt + left/right go through it (Editor::assetGo); "back" leaves a search. The side buttons arrive
@@ -877,15 +888,15 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                loadProjectModels/loadSceneModels, Server::buildContent sends them to the clients); without collision).
                The scenes of the project are cards too (EntryKind::Scene: open, use as the map, move to a folder –
                Project::sceneFolders; "+ New" -> "Scene ..." leads to the page with the form).
-               Drop-down lists (EditorDropList.cpp, Editor::dropField + DropItem): the building block for choosing one
+               Drop-down lists (ui/EditorDropList.cpp, Editor::dropField + DropItem): the building block for choosing one
                of many values, as the <select> of a web page – the field shows the value, the list opens below it over
                everything (updateDropList first in the frame, drawDropList last, also in tab windows), check mark at the
                value that applies, a search field on top, keys, wheel; entries marked as an action (with an icon)
                stand above the values, then "Recently used" (the last 3 values chosen in lists of the same usedKey –
                the volumes: per project –, saved in panels.txt as "used KEY<tab>VALUE"). Use it for new choices instead of rows of buttons. The pin "Volume" of the
-               logic uses it (EditorVolumePick.cpp) with the action "Pick in the scene" (opens the map, the volume under
+               logic uses it (EditorRunes.cpp) with the action "Pick in the scene" (opens the map, the volume under
                the mouse glows, a click sets the pin and the rune tab comes back).
-               Context menus and renaming in place (EditorPopup.cpp): openPopup(items) at the mouse (PopupItem: label,
+               Context menus and renaming in place (ui/EditorPopup.cpp): openPopup(items) at the mouse (PopupItem: label,
                shortcut, action; a heading; a row of colors), updatePopup first in the frame / drawPopup last (it takes
                the input like the menu of the title bar); beginRename(key, text) + renameField(key, ...) where the name
                stands. Names in the inspector: Editor::nameField (keeps what is typed until Enter or leaving the field).
@@ -894,7 +905,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                (position X/Y/Z – Y is the height –, width/height/depth of a volume or shape).
                List of the objects (EditorSceneTree.cpp): rows can be dragged – onto the edge of a row = in front of or
                behind it, onto its middle = into it (Scene::moveInTree; several selected rows move together) –,
-               renamed in place (F2) and colored (right click; SceneEntity::color, kRowColors in EditorTheme.h). Rows
+               renamed in place (F2) and colored (right click; SceneEntity::color, kRowColors in ui/EditorTheme.h). Rows
                with children fold (treeFolded_), a field above the list filters by name, and every row has an eye and
                a lock: hidden objects are left out of the picture (Editor::shownScene = a copy without them, also for
                the trees), locked ones are not selected by a click into the scene – both with everything below them

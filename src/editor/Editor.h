@@ -10,8 +10,8 @@
 #include <vector>
 
 #include "core/System.h"
-#include "editor/EditorIcons.h"
-#include "editor/EditorTheme.h"
+#include "editor/ui/EditorIcons.h"
+#include "editor/ui/EditorTheme.h"
 #include "game/Game.h"
 #include "game/GrassField.h"
 #include "game/SceneObjects.h"
@@ -539,7 +539,7 @@ private:
         uint8_t        pin = 0; // the pin of the new node the link ends at
         std::string    label;
     };
-    // --- Pin "Volume" (EditorVolumePick.cpp): events and values about volumes name one of the map. The pin is a
+    // --- Pin "Volume" (EditorRunes.cpp): events and values about volumes name one of the map. The pin is a
     // drop-down list of the volumes (dropField), on top of it "Pick in the scene": the Scene tab opens and a click on a
     // volume there sets the pin, then the rune comes back ---
     std::vector<std::string> volumeNames(std::string& selectedName);
@@ -680,7 +680,7 @@ private:
     float       cardDragX_ = 0, cardDragY_ = 0;
     bool        cardDragging_ = false;       // ... and moved far enough: it is being dragged
 
-    // --- Context menus (EditorPopup.cpp): a list at the mouse, above everything. While it is open it takes mouse and
+    // --- Context menus (ui/EditorPopup.cpp): a list at the mouse, above everything. While it is open it takes mouse and
     // keys (as the menu of the title bar); a row of colors can stand in for a label ---
     struct PopupItem {
         std::string           label;
@@ -699,7 +699,7 @@ private:
     bool  popupOpen_ = false;
     float popupX_ = 0, popupY_ = 0;
     int   popupHot_ = -1, popupHotSwatch_ = -1;
-    // --- Drop-down list (EditorDropList.cpp), a building block as the <select> of a web page: dropField draws a field
+    // --- Drop-down list (ui/EditorDropList.cpp), a building block as the <select> of a web page: dropField draws a field
     // with the value and an arrow; a click opens the list below it (above it where there is no room), over everything
     // else. On top a search field (typing filters), then entries marked as an action (e.g. "Pick in the scene"), then
     // "Recently used" – the values last chosen in lists of the same usedKey, kept with the settings –, then all
@@ -762,7 +762,7 @@ private:
     std::string renameKey_, renameText_;
     bool        renameFresh_ = false; // just begun: the whole name gets selected
 
-    // A key to choose (EditorPopup.cpp; the standard keys of an action of a character): keyButton shows the key of a
+    // A key to choose (ui/EditorPopup.cpp; the standard keys of an action of a character): keyButton shows the key of a
     // place, a click makes it wait – the next key, mouse button or (pad: only) gamepad button pressed becomes it,
     // Backspace means none, Esc leaves it. id names the place. Returns true when code changed.
     // updateKeyWait runs first in the frame of the window the button is in and takes that input before anything else

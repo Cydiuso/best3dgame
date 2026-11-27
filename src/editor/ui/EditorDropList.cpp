@@ -2,10 +2,10 @@
 //
 // Behaves like the <select> of a web page or the combo box of other editors: the field shows the value and an arrow,
 // a click opens the list right below it, over the panels (nothing is pushed aside). On top a search field that has the
-// keyboard at once – a real text field (ui/TextEdit: caret, selection, Ctrl+A/C/X/V, mouse), typing narrows the list –, below it the actions (commands such as "Pick in the scene"), then
-// "Recently used" (the values last chosen in lists of the same kind, kept with the settings) and then all values; the
-// value that applies has a check mark and is under the keys at first. Up/down, Page up/down and Enter
-// choose with the keys, the wheel scrolls the values, Esc, Tab, a right click or a click beside the list closes it
+// keyboard at once – a real text field (ui/TextEdit: caret, selection, Ctrl+A/C/X/V, mouse), typing narrows the list –,
+// below it the actions (commands such as "Pick in the scene"), then "Recently used" (the values last chosen in lists of
+// the same kind, kept with the settings) and then all values; the value that applies has a check mark and is under
+// the keys at first. Up/down, Page up/down and Enter choose with the keys, the wheel scrolls the values, Esc, Tab, a right click or a click beside the list closes it
 // without a change. While searching only the actions and the values that fit are shown.
 #include <algorithm>
 #include <cmath>
@@ -13,8 +13,8 @@
 #include "core/Log.h"
 #include "core/Text.h"
 #include "editor/Editor.h"
-#include "editor/EditorLayout.h"
 #include "editor/EditorLogicDetail.h"
+#include "editor/ui/EditorLayout.h"
 #include "platform/Keys.h"
 
 namespace {

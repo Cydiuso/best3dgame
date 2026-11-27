@@ -11,7 +11,7 @@
 
 #include "core/Text.h"
 #include "editor/Editor.h"
-#include "editor/EditorLayout.h"
+#include "editor/ui/EditorLayout.h"
 #include "platform/Keys.h"
 
 void Editor::openTab(Workspace kind, const std::string& name) {

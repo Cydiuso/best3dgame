@@ -8,7 +8,7 @@
 // it, Ctrl+S saves, F5 plays. After every change the graph is compiled anew; errors are shown at the bottom and at the
 // node (red).
 #include "editor/Editor.h"
-#include "editor/EditorLayout.h"
+#include "editor/ui/EditorLayout.h"
 #include "editor/EditorLogicDetail.h"
 
 #include <algorithm>
@@ -335,7 +335,7 @@ bool Editor::runProjectScript(const std::string& step) {
     } else if (w[0] == "volume-pick-name" && w.size() >= 2) { // as a click on this volume while picking
         endVolumePick(w[1], true);
     } else if (runDropScript(w)) {
-        // drop-search, drop-pick, drop-close (EditorDropList.cpp)
+        // drop-search, drop-pick, drop-close (EditorPopup.cpp)
     } else if (w[0] == "view" && w.size() >= 4) { // view X Y LEVEL (top left corner, scale 0..12, 10 = 100 %)
         logicX_ = (float)number(1);
         logicY_ = (float)number(2);

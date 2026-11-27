@@ -19,7 +19,7 @@
 #include "core/Log.h"
 #include "core/Text.h"
 #include "editor/Editor.h"
-#include "editor/EditorLayout.h"
+#include "editor/ui/EditorLayout.h"
 #include "platform/Keys.h"
 #include "renderer/passes/HudRenderer.h"
 
