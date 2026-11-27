@@ -238,6 +238,11 @@ void Editor::setGfxLevel(Gfx g, int level) {
     case GfxShadows:
         renderer_.setLowShadowDetail(level == 1);
         renderer_.setShadowMode(level == 0 ? ShadowMode::Off : level == 3 ? ShadowMode::Ray : ShadowMode::Map);
+        // Painted while ray tracing was off: its mesh of the terrain catches up now
+        if (terrainShadowStale_ && world_ && renderer_.shadowMode() == ShadowMode::Ray) {
+            renderer_.uploadTerrainShadowMesh(world_->buildTerrainShadowMesh());
+            terrainShadowStale_ = false;
+        }
         break;
     case GfxMsaa: renderer_.setMsaaSamples(1 << level); break;
     case GfxScale: renderer_.setRenderScale(kRenderScales[level]); break;

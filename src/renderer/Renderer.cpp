@@ -426,6 +426,15 @@ void Renderer::uploadWorld(const TerrainData& terrain, const MeshData& terrainSh
     if (ctx_.rayQuerySupported()) shadow_.setTerrain(ctx_, terrainShadowMesh);
 }
 
+void Renderer::updateTerrain(const TerrainData& terrain, const TerrainRows& rows) {
+    terrain_.update(ctx_, terrain, rows);
+    terrainShadow_.invalidate(terrain_.maxHeight());
+}
+
+void Renderer::uploadTerrainShadowMesh(const MeshData& terrainShadowMesh) {
+    if (ctx_.rayQuerySupported()) shadow_.setTerrain(ctx_, terrainShadowMesh);
+}
+
 void Renderer::uploadTrees(const TreeData& trees) {
     trees_.upload(ctx_, trees);
     if (ctx_.rayQuerySupported()) shadow_.setTrees(ctx_, trees);

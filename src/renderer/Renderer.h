@@ -162,6 +162,10 @@ public:
     // terrainShadowMesh: coarse mesh for ray tracing (hills cast shadows), drawing is done from terrain
     void uploadWorld(const TerrainData& terrain, const MeshData& terrainShadowMesh, const MeshData& water,
                      std::span<const WaterSurface> waterSurfaces);
+    // Heights of a part have changed (editor: the brush; World::updateTerrainData): load only its rows anew. The mesh
+    // for ray-traced shadows is not touched – uploadTerrainShadowMesh when the change is done
+    void updateTerrain(const TerrainData& terrain, const TerrainRows& rows);
+    void uploadTerrainShadowMesh(const MeshData& terrainShadowMesh);
     void uploadTrees(const TreeData& trees);
     // Only the placements of the trees anew (models as at the last uploadTrees; editor: tree moved) – without mesh and
     // ray-tracing models, hence much faster

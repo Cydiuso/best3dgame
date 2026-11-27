@@ -168,6 +168,10 @@ void Editor::restoreHistory(const HistoryStep& step, bool forward) {
                 historyHeights_[(size_t)(patch.z0 + iz) * (size_t)g.stride + (size_t)(patch.x0 + ix)] = value;
             }
         changed_ = true;
+        const float spacing = HeightGrid::kSpacing;
+        noteTerrainChange(-g.halfSize + (float)patch.x0 * spacing, -g.halfSize + (float)patch.z0 * spacing,
+                          -g.halfSize + (float)(patch.x0 + patch.w - 1) * spacing,
+                          -g.halfSize + (float)(patch.z0 + patch.h - 1) * spacing);
         if (world_) uploadTerrain(); // (sets the trees up anew as well)
     } else if (sceneDiffers && world_) {
         uploadTrees();

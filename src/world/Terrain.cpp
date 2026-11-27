@@ -102,26 +102,27 @@ void forRowsParallel(int rows, const RowFn& row) {
 }
 
 // Normal per grid point from the neighboring heights (derivative over two spacings), packed as in TerrainData
-std::vector<uint32_t> gridNormals(const std::vector<float>& heights, int side, float spacing) {
-    std::vector<uint32_t> normals(heights.size());
+// Packed normal of a grid point from its four neighbors (TerrainData)
+uint32_t gridNormalAt(const std::vector<float>& heights, int side, float spacing, int ix, int iz) {
     auto at = [&](int x, int z) {
         return heights[(size_t)std::clamp(z, 0, side - 1) * side + std::clamp(x, 0, side - 1)];
     };
     auto snorm = [](float v) { return (uint32_t)(uint16_t)(int16_t)std::lround(std::clamp(v, -1.0f, 1.0f) * 32767.0f); };
+    const Vec3 n = normalize(Vec3{at(ix - 1, iz) - at(ix + 1, iz), 2.0f * spacing, at(ix, iz - 1) - at(ix, iz + 1)});
+    return snorm(n.x) | (snorm(n.z) << 16);
+}
+
+std::vector<uint32_t> gridNormals(const std::vector<float>& heights, int side, float spacing) {
+    std::vector<uint32_t> normals(heights.size());
     forRowsParallel(side, [&](int iz) {
-        for (int ix = 0; ix < side; ++ix) {
-            const Vec3 n = normalize(Vec3{at(ix - 1, iz) - at(ix + 1, iz), 2.0f * spacing, at(ix, iz - 1) - at(ix, iz + 1)});
-            normals[(size_t)iz * side + ix] = snorm(n.x) | (snorm(n.z) << 16);
-        }
+        for (int ix = 0; ix < side; ++ix) normals[(size_t)iz * side + ix] = gridNormalAt(heights, side, spacing, ix, iz);
     });
     return normals;
 }
 
-// Hollow or ridge per grid point: how much higher the surroundings (rings at 2 and 6 points distance) lie on average.
-// In the shader hollows collect scree, grass and snow and lie darker, ridges are rocky and bright – this structures the
-// slopes even where fine patterns have long become too small. Packed like TerrainData::coarseCavity.
-std::vector<uint32_t> gridCavity(const std::vector<float>& heights, int side) {
-    std::vector<uint32_t> packed((heights.size() + 3) / 4, 0);
+// Hollow or ridge at a grid point: how far its surroundings (rings of 2 and kCavityReach points) lie above it
+constexpr int kCavityReach = 6;
+uint8_t gridCavityAt(const std::vector<float>& heights, int side, int ix, int iz) {
     auto at = [&](int x, int z) {
         return heights[(size_t)std::clamp(z, 0, side - 1) * side + std::clamp(x, 0, side - 1)];
     };
@@ -129,19 +130,47 @@ std::vector<uint32_t> gridCavity(const std::vector<float>& heights, int side) {
         return (at(x - r, z) + at(x + r, z) + at(x, z - r) + at(x, z + r) + at(x - r, z - r) + at(x + r, z + r) +
                 at(x - r, z + r) + at(x + r, z - r)) * 0.125f;
     };
+    const float h = at(ix, iz);
+    const float cavity = (ring(ix, iz, 2) - h) * 1.0f + (ring(ix, iz, kCavityReach) - h) * 0.4f; // m
+    return (uint8_t)std::clamp(128.0f + cavity * 4.0f, 0.0f, 255.0f);
+}
+
+std::vector<uint32_t> gridCavity(const std::vector<float>& heights, int side) {
+    std::vector<uint32_t> packed((heights.size() + 3) / 4, 0);
     std::vector<uint8_t> bytes(heights.size());
     forRowsParallel(side, [&](int iz) {
-        for (int ix = 0; ix < side; ++ix) {
-            const float h = at(ix, iz);
-            const float cavity = (ring(ix, iz, 2) - h) * 1.0f + (ring(ix, iz, 6) - h) * 0.4f; // m
-            bytes[(size_t)iz * side + ix] = (uint8_t)std::clamp(128.0f + cavity * 4.0f, 0.0f, 255.0f);
-        }
+        for (int ix = 0; ix < side; ++ix) bytes[(size_t)iz * side + ix] = gridCavityAt(heights, side, ix, iz);
     });
     for (size_t i = 0; i < bytes.size(); ++i) packed[i / 4] |= (uint32_t)bytes[i] << (8 * (i % 4));
     return packed;
 }
 
 } // namespace
+
+// Height and info (shade under trees, shore mud, grass mask) of one point of the fine grid
+void Terrain::detailPoint(TerrainData& data, const OcclusionMap& occlusion, int ix, int iz) const {
+    const int stride = data.detailStride;
+    const float x = -kDetailHalfSize + (float)ix * kDetailSpacing, z = -kDetailHalfSize + (float)iz * kDetailSpacing;
+    const float h = heightAt(x, z);
+    // Shore mud: narrow strip just above and below the water level (the leveled surroundings lie
+    // kWaterBelowGround higher and stay grass)
+    float shore = 0.0f;
+    // Only near the shore line: if the pond lies on a knoll, the surroundings fall below the water level
+    // outside – that is a dry slope, not a shore
+    if (pond_.distanceTo(x, z) < pond_.maxRadius() + 8.0f)
+        shore = smoothstep(pond_.waterLevel + 0.28f, pond_.waterLevel + 0.02f, h) *
+                (1.0f - smoothstep(1.5f, 3.5f, shoreDistance(x, z)));
+    else if (!water_.empty()) // lakes and rivers likewise
+        if (const float level = water_.levelAt(x, z); level != WaterSystem::kNoWater)
+            shore = smoothstep(level + 0.28f, level + 0.02f, h);
+    const size_t i = (size_t)iz * stride + ix;
+    data.detailHeights[i] = h;
+    const float shade = occlusion.at(ix, iz);
+    const GrassMask grass = grassMask(x, z, shade, seed_); // the same mask as for the grass (world/Grass.h)
+    data.detailInfo[i] = (uint32_t)(shade * 255.0f + 0.5f) | ((uint32_t)(shore * 255.0f + 0.5f) << 8) |
+                         ((uint32_t)(grass.open * 255.0f + 0.5f) << 16) |
+                         ((uint32_t)(grass.light * 255.0f + 0.5f) << 24);
+}
 
 TerrainData Terrain::buildRenderData(const OcclusionMap& occlusion) const {
     TerrainData data;
@@ -151,28 +180,7 @@ TerrainData Terrain::buildRenderData(const OcclusionMap& occlusion) const {
     data.detailHeights.resize((size_t)stride * stride);
     data.detailInfo.resize((size_t)stride * stride);
     forRowsParallel(stride, [&](int iz) {
-        for (int ix = 0; ix < stride; ++ix) {
-            const float x = -kDetailHalfSize + (float)ix * kDetailSpacing, z = -kDetailHalfSize + (float)iz * kDetailSpacing;
-            const float h = heightAt(x, z);
-            // Shore mud: narrow strip just above and below the water level (the leveled surroundings lie
-            // kWaterBelowGround higher and stay grass)
-            float shore = 0.0f;
-            // Only near the shore line: if the pond lies on a knoll, the surroundings fall below the water level
-            // outside – that is a dry slope, not a shore
-            if (pond_.distanceTo(x, z) < pond_.maxRadius() + 8.0f)
-                shore = smoothstep(pond_.waterLevel + 0.28f, pond_.waterLevel + 0.02f, h) *
-                        (1.0f - smoothstep(1.5f, 3.5f, shoreDistance(x, z)));
-            else if (!water_.empty()) // lakes and rivers likewise
-                if (const float level = water_.levelAt(x, z); level != WaterSystem::kNoWater)
-                    shore = smoothstep(level + 0.28f, level + 0.02f, h);
-            const size_t i = (size_t)iz * stride + ix;
-            data.detailHeights[i] = h;
-            const float shade = occlusion.at(ix, iz);
-            const GrassMask grass = grassMask(x, z, shade, seed_); // the same mask as for the grass (world/Grass.h)
-            data.detailInfo[i] = (uint32_t)(shade * 255.0f + 0.5f) | ((uint32_t)(shore * 255.0f + 0.5f) << 8) |
-                                 ((uint32_t)(grass.open * 255.0f + 0.5f) << 16) |
-                                 ((uint32_t)(grass.light * 255.0f + 0.5f) << 24);
-        }
+        for (int ix = 0; ix < stride; ++ix) detailPoint(data, occlusion, ix, iz);
     });
     data.detailNormals = gridNormals(data.detailHeights, stride, kDetailSpacing);
 
@@ -189,6 +197,52 @@ TerrainData Terrain::buildRenderData(const OcclusionMap& occlusion) const {
     data.coarseNormals = gridNormals(data.coarseHeights, cells, Heightmap::kSpacing);
     data.coarseCavity = gridCavity(data.coarseHeights, cells);
     return data;
+}
+
+TerrainRows Terrain::updateRenderData(TerrainData& data, const OcclusionMap& occlusion, float x0, float z0, float x1,
+                                      float z1) const {
+    TerrainRows rows;
+    // Fine grid: the points in the rectangle; their neighbors get new normals
+    const int stride = data.detailStride;
+    auto detailIndex = [&](float v, bool up) {
+        const float g = (v + kDetailHalfSize) / kDetailSpacing;
+        return std::clamp((int)(up ? std::ceil(g) : std::floor(g)), 0, stride - 1);
+    };
+    if (stride > 0 && x1 >= -kDetailHalfSize && x0 <= kDetailHalfSize && z1 >= -kDetailHalfSize && z0 <= kDetailHalfSize) {
+        const int ix0 = detailIndex(x0, false), ix1 = detailIndex(x1, true), iz0 = detailIndex(z0, false), iz1 = detailIndex(z1, true);
+        for (int iz = iz0; iz <= iz1; ++iz)
+            for (int ix = ix0; ix <= ix1; ++ix) detailPoint(data, occlusion, ix, iz);
+        rows.detailFirst = std::max(iz0 - 1, 0);
+        rows.detailLast = std::min(iz1 + 1, stride - 1);
+        for (int iz = rows.detailFirst; iz <= rows.detailLast; ++iz)
+            for (int ix = std::max(ix0 - 1, 0); ix <= std::min(ix1 + 1, stride - 1); ++ix)
+                data.detailNormals[(size_t)iz * stride + ix] = gridNormalAt(data.detailHeights, stride, kDetailSpacing, ix, iz);
+    }
+    // Coarse grid: its points in the rectangle, normals one point around them, hollows as far as their rings reach
+    const int cells = data.coarseCells;
+    auto coarseIndex = [&](float v, bool up) {
+        const float g = (v + kHalfSize) / Heightmap::kSpacing;
+        return std::clamp((int)(up ? std::ceil(g) : std::floor(g)), 0, cells - 1);
+    };
+    if (cells > 0) {
+        const int ix0 = coarseIndex(x0, false), ix1 = coarseIndex(x1, true), iz0 = coarseIndex(z0, false), iz1 = coarseIndex(z1, true);
+        for (int iz = iz0; iz <= iz1; ++iz)
+            for (int ix = ix0; ix <= ix1; ++ix)
+                data.coarseHeights[(size_t)iz * cells + ix] =
+                    heightAt(-kHalfSize + (float)ix * Heightmap::kSpacing, -kHalfSize + (float)iz * Heightmap::kSpacing);
+        rows.coarseFirst = std::max(iz0 - kCavityReach, 0);
+        rows.coarseLast = std::min(iz1 + kCavityReach, cells - 1);
+        for (int iz = std::max(iz0 - 1, 0); iz <= std::min(iz1 + 1, cells - 1); ++iz)
+            for (int ix = std::max(ix0 - 1, 0); ix <= std::min(ix1 + 1, cells - 1); ++ix)
+                data.coarseNormals[(size_t)iz * cells + ix] = gridNormalAt(data.coarseHeights, cells, Heightmap::kSpacing, ix, iz);
+        for (int iz = rows.coarseFirst; iz <= rows.coarseLast; ++iz)
+            for (int ix = std::max(ix0 - kCavityReach, 0); ix <= std::min(ix1 + kCavityReach, cells - 1); ++ix) {
+                const size_t i = (size_t)iz * cells + ix;
+                uint32_t& packed = data.coarseCavity[i / 4]; // four points per uint
+                packed = (packed & ~(0xFFu << (8 * (i % 4)))) | ((uint32_t)gridCavityAt(data.coarseHeights, cells, ix, iz) << (8 * (i % 4)));
+            }
+    }
+    return rows;
 }
 
 MeshData Terrain::buildShadowMesh() const {

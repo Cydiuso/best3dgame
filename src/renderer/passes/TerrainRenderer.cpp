@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstring>
 #include <span>
 
 #include "renderer/Frustum.h"
@@ -91,6 +92,7 @@ void TerrainRenderer::destroy(VkDevice device) {
     destroyPipelines(device);
     textures_.destroy(device);
     for (DynamicBuffer& b : instances_) b.destroy(device);
+    dropUpdates(device);
     for (GpuBuffer& b : data_) destroyBuffer(device, b);
     for (GpuBuffer* b : {&patchVertices_, &patchIndices_}) destroyBuffer(device, *b);
     vkDestroyDescriptorPool(device, pool_, nullptr);
@@ -136,6 +138,7 @@ void TerrainRenderer::destroyPipelines(VkDevice device) {
 void TerrainRenderer::upload(const VulkanContext& ctx, const TerrainData& data) {
     VkDevice device = ctx.device();
     vkDeviceWaitIdle(device);
+    dropUpdates(device); // (rows waiting for the old buffers)
     for (GpuBuffer& b : data_) destroyBuffer(device, b);
     for (GpuBuffer* b : {&patchVertices_, &patchIndices_}) destroyBuffer(device, *b);
 
@@ -171,10 +174,18 @@ void TerrainRenderer::upload(const VulkanContext& ctx, const TerrainData& data) 
     patchIndices_ = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, std::as_bytes(std::span(indices)));
     patchIndexCount_ = (uint32_t)indices.size();
 
-    // Height min/max per smallest node from both grids (bilinear never lies outside the grid points), then combine
-    // upwards. 1 m margin for the fine deviations.
+    computeMinMax(data, 0, nodesPerSide(0) - 1);
+}
+
+// Height min/max per smallest node from both grids (bilinear never lies outside the grid points) for the rows of
+// nodes firstRow..lastRow, then combined upwards. 1 m margin for the fine deviations
+void TerrainRenderer::computeMinMax(const TerrainData& data, int firstRow, int lastRow) {
     const int leaves = nodesPerSide(0);
-    minMax_[0].assign((size_t)leaves * leaves, {1e9f, -1e9f});
+    if (minMax_[0].size() != (size_t)leaves * leaves) {
+        minMax_[0].assign((size_t)leaves * leaves, {1e9f, -1e9f});
+        firstRow = 0;
+        lastRow = leaves - 1;
+    }
     auto widen = [](Range& r, float h) {
         r.lo = std::min(r.lo, h);
         r.hi = std::max(r.hi, h);
@@ -182,9 +193,10 @@ void TerrainRenderer::upload(const VulkanContext& ctx, const TerrainData& data) 
     const int coarse = data.coarseCells;
     const int perLeaf = (int)(kLeafSize / Heightmap::kSpacing);
     const int stride = data.detailStride;
-    for (int iz = 0; iz < leaves; ++iz)
+    for (int iz = std::max(firstRow, 0); iz <= std::min(lastRow, leaves - 1); ++iz)
         for (int ix = 0; ix < leaves; ++ix) {
             Range& r = minMax_[0][(size_t)iz * leaves + ix];
+            r = {1e9f, -1e9f};
             for (int z = iz * perLeaf; z <= (iz + 1) * perLeaf; ++z)
                 for (int x = ix * perLeaf; x <= (ix + 1) * perLeaf; ++x)
                     widen(r, data.coarseHeights[(size_t)std::min(z, coarse - 1) * coarse + std::min(x, coarse - 1)]);
@@ -211,6 +223,96 @@ void TerrainRenderer::upload(const VulkanContext& ctx, const TerrainData& data) 
                     r.hi = std::max(r.hi, child.hi);
                 }
     }
+}
+
+// Only the rows that changed (editor: the brush): they are written into the buffers that exist, the height limits
+// of the nodes they lie in are computed anew
+void TerrainRenderer::recordUpdates(VkDevice device, VkCommandBuffer cmd) {
+    // Staging buffers of updates recorded a few frames ago: no frame in flight reads them any more
+    for (Retired& r : retired_)
+        if (--r.frames <= 0) destroyBuffer(device, r.staging);
+    std::erase_if(retired_, [](const Retired& r) { return r.frames <= 0; });
+    if (pending_.empty()) return;
+    // Whoever read the buffers before (frames already submitted) is done before the copy, this frame sees the new rows
+    auto barrier = [&](VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess, VkPipelineStageFlags2 dstStage,
+                       VkAccessFlags2 dstAccess) {
+        const VkMemoryBarrier2 memory{.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = srcStage,
+                                      .srcAccessMask = srcAccess, .dstStageMask = dstStage, .dstAccessMask = dstAccess};
+        const VkDependencyInfo dep{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &memory};
+        vkCmdPipelineBarrier2(cmd, &dep);
+    };
+    barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
+            VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    for (PendingUpdate& pending : pending_) {
+        for (const auto& [binding, region] : pending.copies)
+            vkCmdCopyBuffer(cmd, pending.staging.buffer, data_[binding].buffer, 1, &region);
+        retired_.push_back({pending.staging, 3}); // (two frames in flight, one to spare)
+    }
+    pending_.clear();
+    barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            VK_ACCESS_2_MEMORY_READ_BIT);
+}
+
+void TerrainRenderer::dropUpdates(VkDevice device) {
+    for (PendingUpdate& pending : pending_) destroyBuffer(device, pending.staging);
+    for (Retired& r : retired_) destroyBuffer(device, r.staging);
+    pending_.clear();
+    retired_.clear();
+}
+
+void TerrainRenderer::update(const VulkanContext& ctx, const TerrainData& data, const TerrainRows& rows) {
+    if (!data_[0].buffer) return;
+    std::vector<BufferUpdate> updates;
+    auto rowsOf = [&](uint32_t binding, const auto& values, int side, int first, int last) {
+        if (last < first || side <= 0) return;
+        const auto bytes = std::as_bytes(std::span(values));
+        const size_t per = (size_t)side * sizeof(values[0]);
+        updates.push_back({&data_[binding], (VkDeviceSize)first * per, bytes.subspan((size_t)first * per, (size_t)(last - first + 1) * per)});
+    };
+    // (bindings as in upload)
+    rowsOf(0, data.detailHeights, data.detailStride, rows.detailFirst, rows.detailLast);
+    rowsOf(1, data.detailInfo, data.detailStride, rows.detailFirst, rows.detailLast);
+    rowsOf(3, data.detailNormals, data.detailStride, rows.detailFirst, rows.detailLast);
+    rowsOf(2, data.coarseHeights, data.coarseCells, rows.coarseFirst, rows.coarseLast);
+    rowsOf(4, data.coarseNormals, data.coarseCells, rows.coarseFirst, rows.coarseLast);
+    if (rows.coarseLast >= rows.coarseFirst) { // hollows: four points per uint
+        const size_t first = (size_t)rows.coarseFirst * data.coarseCells / 4;
+        const size_t last = std::min(((size_t)rows.coarseLast * data.coarseCells + data.coarseCells - 1) / 4, data.coarseCavity.size() - 1);
+        const auto bytes = std::as_bytes(std::span(data.coarseCavity));
+        updates.push_back({&data_[5], first * 4, bytes.subspan(first * 4, (last - first + 1) * 4)});
+    }
+    // The rows go into a staging buffer now and into the buffers at the start of the next frame (recordUpdates):
+    // waiting for the GPU here would cost as long as the frames in flight take
+    VkDeviceSize total = 0;
+    for (const BufferUpdate& u : updates) total += u.data.size_bytes();
+    if (total > 0) {
+        PendingUpdate pending;
+        pending.staging = createBuffer(ctx, total, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                                       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        void* mapped = nullptr;
+        VK_CHECK(vkMapMemory(ctx.device(), pending.staging.memory, 0, total, 0, &mapped));
+        VkDeviceSize at = 0;
+        for (const BufferUpdate& u : updates) {
+            memcpy((char*)mapped + at, u.data.data(), u.data.size_bytes());
+            pending.copies.push_back({(uint32_t)(u.target - data_), {.srcOffset = at, .dstOffset = u.offset, .size = u.data.size_bytes()}});
+            at += u.data.size_bytes();
+        }
+        vkUnmapMemory(ctx.device(), pending.staging.memory);
+        pending_.push_back(std::move(pending));
+    }
+
+    // Nodes whose height limits may have changed: those the rows lie in (and their neighbors: points on the edge)
+    float z0 = 1e9f, z1 = -1e9f;
+    if (rows.detailLast >= rows.detailFirst) {
+        z0 = std::min(z0, -Terrain::kDetailHalfSize + (float)rows.detailFirst * Terrain::kDetailSpacing);
+        z1 = std::max(z1, -Terrain::kDetailHalfSize + (float)rows.detailLast * Terrain::kDetailSpacing);
+    }
+    if (rows.coarseLast >= rows.coarseFirst) {
+        z0 = std::min(z0, -kWorldHalf + (float)rows.coarseFirst * Heightmap::kSpacing);
+        z1 = std::max(z1, -kWorldHalf + (float)rows.coarseLast * Heightmap::kSpacing);
+    }
+    if (z1 >= z0)
+        computeMinMax(data, (int)std::floor((z0 + kWorldHalf) / kLeafSize) - 1, (int)std::floor((z1 + kWorldHalf) / kLeafSize) + 1);
 }
 
 TerrainRenderer::Range TerrainRenderer::minMax(int level, int ix, int iz) const {

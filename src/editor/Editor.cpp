@@ -254,7 +254,11 @@ void Editor::loadSceneWorld() {
     wind_.reset(scene_->seed);
     std::vector<WaterSurface> surfaces;
     const MeshData water = world_->buildWaterMesh(surfaces);
-    renderer_.uploadWorld(world_->buildTerrainData(), world_->buildTerrainShadowMesh(), water, surfaces);
+    // (a custom map keeps its terrain data: the brush then only computes the part it changed anew)
+    terrainData_ = world_->buildTerrainData();
+    renderer_.uploadWorld(terrainData_, world_->buildTerrainShadowMesh(), water, surfaces);
+    if (scene_->terrainMode != Scene::TerrainMode::Custom) terrainData_ = {};
+    terrainRectValid_ = false;
     renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
     renderer_.uploadProps(scene_->terrainMode == Scene::TerrainMode::Seed ? buildProps(*world_, scene_->seed)
                                                                            : MeshData{});
@@ -271,16 +275,55 @@ void Editor::loadSceneWorld() {
     logInfo("Editor: world built in {:.0f} ms", clock.tick() * 1000.0f);
 }
 
-void Editor::uploadTerrain() {
+// After the heights of a custom map have changed (brush, undo). Only the rectangle that changed (terrainRect_) is
+// computed and loaded anew, without waiting for the GPU – the whole terrain took 60 to 80 ms, the part of a brush
+// stroke takes well below 1 ms. finished: the change is done (mouse released) – then grass, trees and the mesh for
+// ray-traced shadows follow
+void Editor::uploadTerrain(bool finished) {
     Clock clock;
-    std::vector<WaterSurface> surfaces;
-    const MeshData water = world_->buildWaterMesh(surfaces);
-    renderer_.uploadWorld(world_->buildTerrainData(), world_->buildTerrainShadowMesh(), water, surfaces);
-    grass_.reset(*world_, scene_->seed); // tufts stand at the new height
-    uploadTrees();                       // trees likewise
+    const bool part = terrainRectValid_ && !terrainWhole_ && terrainData_.detailStride > 0;
+    if (part) {
+        const TerrainRows rows = world_->updateTerrainData(terrainData_, terrainRect_[0], terrainRect_[1], terrainRect_[2], terrainRect_[3]);
+        renderer_.updateTerrain(terrainData_, rows);
+    } else {
+        std::vector<WaterSurface> surfaces;
+        const MeshData water = world_->buildWaterMesh(surfaces);
+        terrainData_ = world_->buildTerrainData();
+        renderer_.uploadWorld(terrainData_, world_->buildTerrainShadowMesh(), water, surfaces);
+    }
+    // (built as a whole and waits for the GPU: only when ray-traced shadows are on – setGfxLevel catches up otherwise)
+    if (part && finished && renderer_.shadowMode() == ShadowMode::Ray)
+        renderer_.uploadTerrainShadowMesh(world_->buildTerrainShadowMesh());
+    else if (part && finished) terrainShadowStale_ = true;
+    // Grass and trees follow the new heights when the change is done: setting the forest up waits for the GPU (one
+    // frame), and grass set up anew several times per second would never be there while painting
+    if (finished || !part) {
+        grass_.reset(*world_, scene_->seed);
+        if (std::ranges::any_of(scene_->entities, [](const SceneEntity& e) { return e.asset.starts_with("tree."); }) || !part)
+            uploadTrees();
+    }
+    if (!part) terrainShadowStale_ = false; // (the whole terrain went up with its shadow mesh)
     terrainDirty_ = false;
+    terrainRectValid_ = terrainWhole_ = false;
     lastTerrainUpload_ = time_;
-    logInfo("Editor: terrain uploaded anew in {:.0f} ms", clock.tick() * 1000.0f);
+    if (finished || !part) logInfo("Editor: terrain uploaded anew in {:.1f} ms{}", clock.tick() * 1000.0f, part ? " (the changed part)" : "");
+}
+
+// The heights in this rectangle (m) have changed: uploadTerrain loads it anew
+void Editor::noteTerrainChange(float x0, float z0, float x1, float z1) {
+    // One grid point more on every side (their normals); a change at the edge of the map changes the flat land beyond
+    // it as far as the world reaches – then the whole terrain is loaded
+    const float margin = HeightGrid::kSpacing, edge = scene_->grid ? scene_->grid->halfSize - margin : 0.0f;
+    x0 -= margin, z0 -= margin, x1 += margin, z1 += margin;
+    if (x0 <= -edge || z0 <= -edge || x1 >= edge || z1 >= edge) terrainWhole_ = true;
+    if (!terrainRectValid_) {
+        terrainRect_[0] = x0, terrainRect_[1] = z0, terrainRect_[2] = x1, terrainRect_[3] = z1;
+    } else {
+        terrainRect_[0] = std::min(terrainRect_[0], x0), terrainRect_[1] = std::min(terrainRect_[1], z0);
+        terrainRect_[2] = std::max(terrainRect_[2], x1), terrainRect_[3] = std::max(terrainRect_[3], z1);
+    }
+    terrainRectValid_ = true;
+    terrainDirty_ = true;
 }
 
 void Editor::uploadTrees() {
@@ -645,7 +688,7 @@ void Editor::sculpt(const Vec3& at, float dt) {
             }
             }
         }
-    terrainDirty_ = true;
+    noteTerrainChange(at.x - brushRadius_, at.z - brushRadius_, at.x + brushRadius_, at.z + brushRadius_);
     terrainTouched_ = true; // (undo keeps the patch that changed)
     changed_ = true;
 }
@@ -688,8 +731,9 @@ void Editor::updateViewport(float dt) {
             }
             sculpt(ground, dt);
         }
-        // Upload anew throttled (whole terrain), immediately on release
-        if (terrainDirty_ && (!in.isMouseDown() || time_ - lastTerrainUpload_ > 0.3)) uploadTerrain();
+        // Load the changed part anew: while painting a few times per second is enough for the eye, on release at once
+        // (then with the mesh for ray-traced shadows)
+        if (terrainDirty_ && (!in.isMouseDown() || time_ - lastTerrainUpload_ > 0.05)) uploadTerrain(!in.isMouseDown());
         return;
     }
 
@@ -1402,7 +1446,7 @@ int Editor::run(const EditorOptions& options) {
     if (testRun) {
         if (!options.screenshotPath.empty()) writeThumbnailSheet(options.screenshotPath + ".thumbnails.bmp");
         logUntranslatedTexts();
-        logInfo("{} frames, {:.2f} ms per frame (second half)", frames,
+        logInfo("{} frames, {} validation errors, {:.2f} ms per frame (second half)", frames, renderer_.validationErrorCount(),
                 measuredFrames ? measured / measuredFrames * 1000.0 : 0.0);
         if (page_ == Page::Editor) logProjectSummary();
         else logInfo("Project selection: {} projects", projectList_.size());

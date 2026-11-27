@@ -8,6 +8,13 @@
 // the vertices lie far apart. Normal packed: x and z as 2 x 16 bits (snorm, unpackSnorm2x16), y = sqrt(1 - x² - z²)
 // (always points up).
 // Pure CPU data without Vulkan (the world generation lives in b3d_common).
+// Rows of the two grids that an update of a part has changed (Terrain::updateRenderData; first..last inclusive, last <
+// first = none) – the renderer only loads these anew
+struct TerrainRows {
+    int detailFirst = 0, detailLast = -1;
+    int coarseFirst = 0, coarseLast = -1;
+};
+
 struct TerrainData {
     // Fine grid around the valley: Terrain::kDetailHalfSize, spacing Terrain::kDetailSpacing
     int                   detailStride = 0;  // points per edge

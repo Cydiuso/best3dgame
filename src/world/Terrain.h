@@ -10,6 +10,7 @@
 #include "world/WorldSettings.h"
 #include "math/Math.h"
 #include "renderer/MeshData.h"
+#include "renderer/TerrainData.h"
 
 // Pond: hollow in the terrain, shore slightly irregular
 struct Pond {
@@ -57,6 +58,10 @@ public:
     // Heights and ground info for the terrain renderer; occlusion must lie on the fine grid
     // (kDetailHalfSize/kDetailSpacing)
     TerrainData buildRenderData(const OcclusionMap& occlusion) const;
+    // After the heights have changed in the rectangle x0..x1, z0..z1 (m; editor: the brush on a custom map): compute
+    // only what depends on them anew in data. Returns the rows of the grids that changed
+    TerrainRows updateRenderData(TerrainData& data, const OcclusionMap& occlusion, float x0, float z0, float x1,
+                                 float z1) const;
     // Coarse mesh of the valley for the ray-tracing shadow scene (hills cast shadows)
     MeshData buildShadowMesh() const;
     // Water of all bodies of water in one mesh (pond, lakes, rivers); surfaces gets sphere and water level per body of
@@ -68,6 +73,7 @@ public:
     MeshData buildWaterfallMesh() const;
 
 private:
+    void detailPoint(TerrainData& data, const OcclusionMap& occlusion, int ix, int iz) const; // one point of the fine grid
     float baseHeight(float x, float z) const; // hills without pond and mountains
 
     uint32_t  seed_;

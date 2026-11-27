@@ -55,6 +55,11 @@ public:
     void destroyPipelines(VkDevice device);
 
     void upload(const VulkanContext& ctx, const TerrainData& data);
+    // After Terrain::updateRenderData: load only the rows that changed (the buffers of upload stay). Without waiting
+    // for the GPU: the rows are copied at the start of the next frame (recordUpdates)
+    void update(const VulkanContext& ctx, const TerrainData& data, const TerrainRows& rows);
+    // Start of a frame, outside of render passes: copy the rows of update into the buffers
+    void recordUpdates(VkDevice device, VkCommandBuffer cmd);
 
     // Select the nodes for a camera and draw them. frustum = nullptr: all directions (probe); maxDistance limits how
     // far is drawn. Expects SceneConstants and sets 0/1 to be set.
@@ -103,6 +108,20 @@ private:
 
     // Height min/max per node, level 0 (64 m) to kLevels-1; level l has (256 >> l)² nodes
     std::array<std::vector<Range>, kLevels> minMax_;
+    void computeMinMax(const TerrainData& data, int firstRow, int lastRow); // rows of smallest nodes
+    // Rows of update: in a staging buffer until the next frame copies them; the staging buffer lives until no frame in
+    // flight reads it any more
+    struct PendingUpdate {
+        GpuBuffer                                      staging;
+        std::vector<std::pair<uint32_t, VkBufferCopy>> copies; // binding (index into data_), region
+    };
+    struct Retired {
+        GpuBuffer staging;
+        int       frames = 0; // frames until it is destroyed
+    };
+    std::vector<PendingUpdate> pending_;
+    std::vector<Retired>       retired_;
+    void dropUpdates(VkDevice device);
     std::vector<Node> nodes_;       // nodes with mountains (or all together when drawing: valley first)
     std::vector<Node> valleyNodes_; // nodes completely below kValleyTop
     int               lastNodes_ = 0;

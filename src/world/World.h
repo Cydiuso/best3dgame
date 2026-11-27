@@ -57,6 +57,11 @@ public:
     float stumpGround(const Vec3& feet, std::span<const uint8_t> felled, float stepUp) const;
 
     TerrainData buildTerrainData() const;      // heights for the terrain renderer
+    // Only what the heights in the rectangle x0..x1, z0..z1 (m) determine, after they have changed (Terrain::
+    // updateRenderData; the trunk feet stay). Returns the rows that changed
+    TerrainRows updateTerrainData(TerrainData& data, float x0, float z0, float x1, float z1) const {
+        return terrain_.updateRenderData(data, occlusion_, x0, z0, x1, z1);
+    }
     MeshData  buildTerrainShadowMesh() const;  // coarse mesh of the valley (ray-traced shadows)
     MeshData  buildWaterMesh(std::vector<WaterSurface>& surfaces) const; // see Terrain::buildWaterMesh
     MeshData  buildWaterfallMesh() const { return terrain_.buildWaterfallMesh(); }

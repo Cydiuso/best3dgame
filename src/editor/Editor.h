@@ -19,6 +19,7 @@
 #include "renderer/Camera.h"
 #include "renderer/MeshData.h"
 #include "renderer/Renderer.h"
+#include "renderer/TerrainData.h"
 #include "renderer/TreeData.h"
 #include "renderer/overlay/Overlay.h"
 #include "scene/Scene.h"
@@ -72,8 +73,8 @@ struct EditorOptions {
 // templates. A rune tab = a graph of nodes you connect; a template tab = an asset with properties (e.g. an enemy with
 // this much health) – see EditorLogic.cpp. Tabs: EditorTabs.cpp.
 //
-// Performance: after painting the terrain is uploaded completely anew (~1 million grid points, throttled to at most
-// every 0.3 s) – later only the painted section. Trees: only the placements change, the models stay.
+// Performance: painting the terrain computes and loads only the part that changed (uploadTerrain; grass, trees and
+// the mesh for ray-traced shadows follow on release). Trees: only the placements change, the models stay.
 class Editor {
 public:
     int run(const EditorOptions& options);
@@ -94,7 +95,12 @@ private:
     void closeScene();              // back to the list of the scenes
     bool sceneIsMap() const { return scene_ && !project_.map.empty() && project_.map == scene_->name; }
     void loadSceneWorld();          // build and upload world, terrain, trees, grass for scene_
-    void uploadTerrain();           // upload the terrain anew (after painting)
+    void uploadTerrain(bool finished = true); // load the terrain anew after painting: only the part that changed
+    void noteTerrainChange(float x0, float z0, float x1, float z1); // heights in this rectangle (m) changed
+    TerrainData terrainData_;       // custom map: what the renderer has (uploadTerrain updates the changed part)
+    float       terrainRect_[4] = {}; // x0, z0, x1, z1 (m): what has changed since the last upload
+    bool        terrainRectValid_ = false, terrainWhole_ = false; // ... or all of it (a change at the edge of the map)
+    bool        terrainShadowStale_ = false; // the mesh for ray-traced shadows still has the heights before painting
     void uploadTrees();             // trees of the world + placed trees
     void markChanged(bool trees);   // scene changed (trees: set up anew)
 

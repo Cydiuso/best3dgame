@@ -870,8 +870,12 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                to all of them around that pivot – Editor::grabs_ –, delete/duplicate/"On the ground" to all, "Put into a
                new group" makes them one object), outline around the selection and everything below it in the tree
                (Editor::buildOutline -> FrameData::outline; SceneParts tells which object produced which triangles),
-               selecting/dragging, placing by click, terrain brush (raise, lower, smooth, flatten; uploads the terrain
-               completely anew, throttled, ~65 ms). Thumbnails in the asset browser (EditorThumbnails.cpp): every
+               selecting/dragging, placing by click, terrain brush (raise, lower, smooth, flatten; only the
+               rectangle it changed is computed and loaded anew – Editor::noteTerrainChange/uploadTerrain ->
+               World::updateTerrainData -> Renderer::updateTerrain: the rows go into a staging buffer and are copied at
+               the start of the next frame (TerrainRenderer::recordUpdates), nothing waits for the GPU: < 1 ms instead
+               of 60–80 ms for the whole terrain; grass, placed trees and the mesh for ray-traced shadows follow when
+               the mouse is released; a change at the edge of the map still loads everything). Thumbnails in the asset browser (EditorThumbnails.cpp): every
                asset on its own on a small map pictured with the real renderer (Renderer::requestCapture/takeCapture:
                grabbed before the HUD), saved in userDataDir()/editor/thumbnails.bin one by one with a key per asset
                (thumbKey: AssetDef + kThumbVersion) – they survive restarts and builds, only a new or changed asset is
