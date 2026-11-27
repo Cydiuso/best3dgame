@@ -36,10 +36,16 @@ void Editor::startPlayInEditor(bool project) {
     // A test run of the editor plays as a test run of the game (new player key, nothing saved)
     if (options_.maxFrames > 0) options.maxFrames = 1 << 30;
     for (int g = 0; g < kGfxCount; ++g) gfxBeforeGame_[g] = gfxLevel((Gfx)g);
+    // Project and open scene as they are in the editor, unsaved changes included: the game and its server (both in
+    // this process) take them instead of the files
+    Project::setInMemory(project_);
+    setSceneInMemory(scene_ ? std::optional<Scene>(*scene_) : std::nullopt);
     Clock clock;
     game_ = std::make_unique<Game>(*window_, renderer_);
     if (!game_->begin(options)) {
         game_.reset();
+        Project::setInMemory(std::nullopt);
+        setSceneInMemory(std::nullopt);
         say(tr("The game cannot be started in the editor"));
         return;
     }
@@ -56,6 +62,8 @@ void Editor::stopPlayInEditor() {
     window_->input().setOrigin(0, 0);
     game_->end();
     game_.reset();
+    Project::setInMemory(std::nullopt);
+    setSceneInMemory(std::nullopt);
     gameFrameReady_ = false;
     window_->setMouseCaptured(false);
     // The renderer holds the world of the game now: the editor's scene, models and graphics levels again

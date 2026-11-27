@@ -273,6 +273,10 @@ std::vector<std::string> listScenes(std::string_view project = {});
 // Scene with this name: of the project if it has one, otherwise the shared one, the built-in example, or – so that a
 // name alone finds it (best3dgame --scene NAME) – the one of any other project
 std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, std::string_view project = {});
+// Playing in the editor: the scene as the editor has it right now, unsaved – loadSceneNamed hands out a copy of it
+// under its name for the time it is set (its own height grid: the editor may shape its own again afterwards).
+// nullopt clears it. Thread-safe (the server thread reads it)
+void setSceneInMemory(std::optional<Scene> scene);
 // Folder for a scene with this name (characters that disturb in file names are replaced): in the project if one is
 // named, otherwise the shared folder
 std::filesystem::path sceneDirFor(std::string_view name, std::string_view project = {});

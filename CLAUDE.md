@@ -927,6 +927,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                into the section (Overlay::append) and gives the game the mouse from that corner (Input::setOrigin).
                Meanwhile the editor draws only its bars; Shift+F5 or "Stop" ends it (also the game's "Quit" / leaving
                the session), then the editor loads its scene, models and graphics levels into the renderer again.
+               It plays what the editor has, unsaved changes included: Project::setInMemory / setSceneInMemory hand
+               copies to Project::forName and loadSceneNamed in this process (server thread and game) while it runs.
                New code in Game: never window_.clientWidth() (viewWidth), never window_.requestClose() (quitGame).
                Page Project
                (EditorProjectPage.cpp, three columns, scrolls as a whole): name, map, character and camera

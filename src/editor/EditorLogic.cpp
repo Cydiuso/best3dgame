@@ -132,18 +132,21 @@ void Editor::playProject() {
     // logic runs there). The test world persists; "neustart" or a new world starts the match over.
     // Save what changed. An unchanged built-in example is not saved: a copy in the user's folder would hide every later
     // version of the example (the game loads the built-in one by its name)
-    if (projectDirty_) {
+    // In the editor the game takes project and scene as they are, without saving (Project::setInMemory)
+    const bool inEditor = playMode_ == PlayMode::Editor;
+    if (projectDirty_ && !inEditor) {
         saveProject();
         if (projectDirty_) return;
     }
     // The map of the project is the scene currently being edited: take its state along
-    if (scene_ && changed_ && !project_.map.empty() && scene_->name == project_.map) {
+    const bool mapOpen = scene_ && !project_.map.empty() && scene_->name == project_.map;
+    if (mapOpen && changed_ && !inEditor) {
         saveScene();
         if (changed_) return;
     }
     // in the user's folder or as a built-in example (listScenes names both)
     if (const std::vector<std::string> scenes = listScenes(project_.name);
-        !project_.map.empty() && std::find(scenes.begin(), scenes.end(), project_.map) == scenes.end()) {
+        !project_.map.empty() && !(inEditor && mapOpen) && std::find(scenes.begin(), scenes.end(), project_.map) == scenes.end()) {
         status_ = trf("The map \"{}\" does not exist - save it in the tab Scene or choose another one on the page Project",
                               project_.map);
         statusUntil_ = time_ + 6;

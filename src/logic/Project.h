@@ -214,6 +214,10 @@ struct Project {
     // Project of this name: from the user's folder, otherwise the embedded example of this name or "Verteidigung"
     // (message in note)
     static Project forName(std::string_view name, std::string& note);
+    // Playing in the editor: the project as the editor has it right now, unsaved – forName hands out a copy of it
+    // under its name for the time it is set (the game's server runs in the editor's process). nullopt clears it.
+    // Thread-safe (the server thread reads it)
+    static void setInMemory(std::optional<Project> project);
     static std::optional<Project> load(const std::filesystem::path& dir, std::string& error);
     bool save(const std::filesystem::path& dir, std::string& error) const;
     // Everything that gets saved as one text (project.txt, templates, folders, every rune). The editor compares it to

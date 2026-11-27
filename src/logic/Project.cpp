@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <mutex>
 #include <format>
 #include <fstream>
 #include <sstream>
@@ -446,7 +447,24 @@ Project Project::builtinRunes() {
     return p;
 }
 
+namespace {
+std::mutex             inMemoryMutex;
+std::optional<Project> inMemory; // Project::setInMemory
+} // namespace
+
+void Project::setInMemory(std::optional<Project> project) {
+    const std::lock_guard lock(inMemoryMutex);
+    inMemory = std::move(project);
+}
+
 Project Project::forName(std::string_view name, std::string& note) {
+    {
+        const std::lock_guard lock(inMemoryMutex);
+        if (inMemory && inMemory->name == name) {
+            note = std::format("Project \"{}\" as the editor has it (unsaved changes included)", name);
+            return *inMemory;
+        }
+    }
     const fs::path dir = projectDirFor(name);
     std::error_code ec;
     if (fs::exists(dir / "project.txt", ec)) {

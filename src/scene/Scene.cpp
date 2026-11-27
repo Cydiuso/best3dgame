@@ -5,6 +5,7 @@
 #include <cstring>
 #include <format>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <unordered_map>
 
@@ -831,7 +832,22 @@ std::vector<std::string> listScenes(std::string_view project) {
     return names;
 }
 
+namespace {
+std::mutex           sceneInMemoryMutex;
+std::optional<Scene> sceneInMemory; // setSceneInMemory
+} // namespace
+
+void setSceneInMemory(std::optional<Scene> scene) {
+    if (scene && scene->grid) scene->grid = std::make_shared<HeightGrid>(*scene->grid); // (a copy of the heights)
+    const std::lock_guard lock(sceneInMemoryMutex);
+    sceneInMemory = std::move(scene);
+}
+
 std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, std::string_view project) {
+    {
+        const std::lock_guard lock(sceneInMemoryMutex);
+        if (sceneInMemory && sceneInMemory->name == name) return sceneInMemory;
+    }
     std::error_code ec;
     const std::string safe = safeSceneName(name);
     // The project's own, then the shared one

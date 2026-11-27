@@ -223,13 +223,13 @@ void Editor::playScene() {
         playProject();
         return;
     }
-    saveScene();
-    if (changed_) return; // saving did not work (the message is shown at the top)
     stopPlaying();
-    if (playMode_ == PlayMode::Editor) {
+    if (playMode_ == PlayMode::Editor) { // (plays the scene as it is, saved or not)
         startPlayInEditor(false);
         return;
     }
+    saveScene();
+    if (changed_) return; // saving did not work (the message is shown at the top)
 #ifdef _WIN32
     const std::filesystem::path program = executableDir() / "best3dgame.exe";
 #else
