@@ -489,6 +489,18 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     s.velForward = velX * facing;
 }
 
+// On a road of the map (or the map has none)
+static bool onRoad(const Vec3& feet, std::span<const RoadSegment> roads) {
+    if (roads.empty()) return true;
+    for (const RoadSegment& r : roads) {
+        const float dx = r.bx - r.ax, dz = r.bz - r.az, lenSq = dx * dx + dz * dz;
+        const float t = lenSq > 1e-6f ? std::clamp(((feet.x - r.ax) * dx + (feet.z - r.az) * dz) / lenSq, 0.0f, 1.0f) : 0.0f;
+        const float px = r.ax + dx * t - feet.x, pz = r.az + dz * t - feet.z;
+        if (px * px + pz * pz <= r.halfWidth * r.halfWidth) return true;
+    }
+    return false;
+}
+
 // Movement "Drive" (rules/PlayStyle.h DriveRules): a vehicle. The heading is part of the state (s.yaw) and turns by
 // the steering keys – the view direction of the command does not steer. velForward/velRight are the motion along and
 // across the body: turning the body keeps the motion as it was (rotated into the new frame), the grip then takes the
@@ -517,8 +529,12 @@ static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& wor
         else if (throttle < 0) v -= (v > 0.1f ? r.braking : r.acceleration) * dt;
         else slowBy(r.coasting * dt);
         if (handbrake) slowBy(r.coasting * dt); // (the handbrake also slows a little)
-        const float top = r.topSpeed * obstacles.speedFactor * std::clamp(tune.speed, 0.0f, 10.0f);
-        v = std::clamp(v, -r.reverseSpeed, top);
+        // Top speed – lower off the road: what is above it is braked away, not cut off (driving onto the grass)
+        const float ground = onRoad(s.feet, obstacles.roads) ? 1.0f : std::clamp(r.offroad, 0.0f, 1.0f);
+        const float top = r.topSpeed * ground * obstacles.speedFactor * std::clamp(tune.speed, 0.0f, 10.0f);
+        const float back = r.reverseSpeed * ground;
+        if (v > top) v = std::max(top, v - r.braking * 0.5f * dt);
+        if (v < -back) v = std::min(-back, v + r.braking * 0.5f * dt);
         s.velRight *= std::exp(-(handbrake ? r.driftGrip : r.grip) * dt);
     }
 

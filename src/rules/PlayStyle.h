@@ -50,6 +50,7 @@ struct DriveRules {
     float driftGrip = 1.2f;     // 1/s with the handbrake
     float wallBounce = 0.3f;    // share of the speed into a wall that comes back
     float bodyRadius = 1.2f;    // m: the vehicle as a circle for collisions
+    float offroad = 0.55f;      // factor on the top speed off every road of the map (no roads: all is road)
 };
 // Figure of the character (PlayerState::figure): fixed 0..kSideFigures-1, or one of these
 constexpr uint8_t kFigureChoice = 254; // the player chooses at the start (figure choice of the side view)

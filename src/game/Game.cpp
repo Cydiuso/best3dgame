@@ -752,6 +752,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     sceneStatic_ = {};
     sceneBlocks_.clear();
     sceneShapes_.clear();
+    sceneRoads_.clear();
     scenePickups_.clear();
     pieceBoxes_.clear();
     live_.clear();
@@ -780,6 +781,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     liveTargets_.assign(live_.objects().size(), ObjectsMsg::Object{});
     sceneBlocks_ = scene_->blocks(world_->terrain(), true);
     sceneShapes_ = scene_->shapes(world_->terrain());
+    sceneRoads_ = scene_->roadSegments(world_->terrain());
     allShapes_ = sceneShapes_;
     allShapes_.insert(allShapes_.end(), live_.shapes.begin(), live_.shapes.end());
     if (!live_.empty()) logInfo("Map: {} live objects", live_.objects().size());
@@ -1701,7 +1703,7 @@ void Game::updatePlaying(float dt, double now) {
         std::vector<BoxCollider> boxes = pieceBoxes_;
         boxes.insert(boxes.end(), live_.boxes.begin(), live_.boxes.end());
         player_.setObstacles(std::move(others), std::move(logs), std::move(boxes), std::move(beds), forest_.felledFlags(),
-                             allShapes_);
+                             allShapes_, sceneRoads_);
         player_.setStyle(ownCharacter());
         bindings_.setActions(ownCharacter().actions); // its keys: rows of the options "Controls"
         if (const bool side = sideView(); side != wasSideView_) { // the logic switched: the side camera starts anew

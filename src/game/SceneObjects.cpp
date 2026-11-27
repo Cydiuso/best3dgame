@@ -115,6 +115,48 @@ void appendShapePart(MeshData& mesh, const ShapeCollider& s, int look, float sha
 }
 } // namespace
 
+// A road (scene/Scene.h SceneRoad) as one ribbon over the samples, following the terrain: across it curb, asphalt,
+// white edge line, asphalt, a dashed center line, and the same mirrored – every strip its own quads, so the colors
+// stay sharp (a texture would need its own material; this way it is part of the fixed scene mesh)
+void appendRoad(MeshData& mesh, const SceneRoad& road, const Terrain& terrain) {
+    const size_t count = road.center.size();
+    if (count < 2) return;
+    const float hw = road.halfWidth, line = std::min(0.25f, hw * 0.08f), inset = std::min(0.3f, hw * 0.08f);
+    // Edges of the strips from the left outside to the right outside (m from the middle)
+    const float across[] = {-(hw + kRoadCurb), -hw, -hw + inset, -hw + inset + line, -0.12f, 0.12f,
+                            hw - inset - line, hw - inset, hw, hw + kRoadCurb};
+    enum Strip { Curb, Asphalt, Edge, Center };
+    const Strip strips[] = {Curb, Asphalt, Edge, Asphalt, Center, Asphalt, Edge, Asphalt, Curb};
+    const Vec3 asphalt = paint(0x3B3E44, kStone), white = paint(0xE6E3DA, kStone), red = paint(0xB83A2E, kStone);
+    auto sideOf = [&](size_t i) { // across the road at sample i (horizontal, to the right of the direction)
+        const size_t a = i == 0 ? (road.closed ? count - 1 : 0) : i - 1, b = i + 1 == count ? (road.closed ? 0 : i) : i + 1;
+        const float tx = road.center[b].x - road.center[a].x, tz = road.center[b].z - road.center[a].z;
+        const float len = std::max(std::hypot(tx, tz), 1e-4f);
+        return Vec3{-tz / len, 0, tx / len};
+    };
+    auto corner = [&](size_t i, float offset) {
+        const Vec3 side = sideOf(i), c = road.center[i];
+        const float x = c.x + side.x * offset, z = c.z + side.z * offset;
+        const bool curb = std::abs(offset) > hw + 0.01f;
+        return Vec3{x, terrain.heightAt(x, z) + road.lift[i] + (curb ? 0.03f : 0.0f), z};
+    };
+    const size_t pieces = road.closed ? count : count - 1;
+    for (size_t i = 0; i < pieces; ++i) {
+        const size_t j = (i + 1) % count;
+        const float middle = road.distance[i] + 0.5f * kRoadStep; // m along the road (patterns)
+        for (size_t k = 0; k < std::size(strips); ++k) {
+            Vec3 color = asphalt;
+            if (strips[k] == Edge) color = white;
+            if (strips[k] == Curb) color = ((int)std::floor(middle / 2.0f) % 2) ? red : white;
+            if (strips[k] == Center && std::fmod(middle, 6.0f) < 3.0f) color = white;
+            const uint32_t base = (uint32_t)mesh.vertices.size();
+            for (const Vec3& p : {corner(i, across[k]), corner(i, across[k + 1]), corner(j, across[k + 1]), corner(j, across[k])})
+                mesh.vertices.push_back({p, {0, 1, 0}, color});
+            mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+        }
+    }
+}
+
 void appendShape(MeshData& mesh, const SceneEntity& entity, ShapeKind kind, const WorldPlacement& placement) {
     std::vector<ShapeCollider> parts;
     sceneShape(entity, kind, placement, parts);
@@ -166,6 +208,7 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
     };
     std::vector<PlacedPiece> pieces;
     const std::vector<BoxCollider> blocks = scene.blocks(terrain); // for "is there a block above?"
+    const std::vector<SceneRoad> roads = scene.roads(terrain);
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || e.moves) continue; // (live objects of a match: appendSceneLive, every frame)
@@ -182,6 +225,10 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
             break;
         }
         case AssetKind::Shape: appendShape(mesh, e, (ShapeKind)def->sub, p); break;
+        case AssetKind::Road:
+            for (const SceneRoad& road : roads)
+                if (road.entity == e.id) appendRoad(mesh, road, terrain);
+            break;
         case AssetKind::Model:
             if (!renderer.hasModel(def->model)) appendBed(mesh, p.position, p.yaw, 0x8E2E22); // fallback model
             break;

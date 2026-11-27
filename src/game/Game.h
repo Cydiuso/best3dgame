@@ -537,6 +537,7 @@ private:
     bool                   wasSideView_ = false; // the own character played jump and run in the last frame
     std::vector<BoxCollider> sceneBlocks_;  // blocks of the scene (collision; are part of pieceBoxes_)
     std::vector<ShapeCollider> sceneShapes_; // shapes of the scene with collision (as on the server)
+    std::vector<RoadSegment>   sceneRoads_;  // roads of the scene (driving off them is slower; as on the server)
     std::vector<ScenePickup> scenePickups_; // pickups of the scene (number = bit in DefenseState::pickupsTaken)
     std::optional<Scene>   scene_; // played scene (--scene) or map of the world from the server, otherwise empty
     bool                   sceneMatch_ = false; // the scene is the map of a match on the server: nexus,

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Writes the map of the example project "Rennen" (assets/scenes/rennen/scene.txt): a figure-eight track on a flat map.
 
-The course is a lemniscate x = A sin t, z = B sin 2t (it crosses itself in the middle, flat). The road is made of
-flat stone slabs without collision (shape.box, "ghost": the car drives on the ground below, no bumps at the seams),
-grouped under "Strecke". Checkpoints are volumes across the road ("CP1" .. "CP4", then "Ziel" at the start line); the
-rune GameMode of the project counts a lap only when they are passed in order. Rebuild the program afterwards (the
+The course is a lemniscate x = A sin t, z = B sin 2t (it crosses itself in the middle, flat). The road is one object
+"road" (scene/Scene.h SceneRoad) with its control points below it: a closed loop, 12 m wide, curbs and markings drawn
+by the program; driving beside it is slower (the character's value "offroad"). Checkpoints are volumes across the road
+("CP1" .. "CP4", then "Ziel" at the start line); the rune GameMode of the project counts a lap only when they are
+passed in order. Rebuild the program afterwards (the
 scene is embedded).
 
     python tools/race_track.py
@@ -14,7 +15,7 @@ import os
 
 A, B = 75.0, 38.0       # m: half the length of the eight, and how far each loop reaches across
 ROAD = 12.0             # m wide
-SEGMENTS = 96           # slabs along the whole course
+POINTS = 24             # control points of the road along the whole course
 START_T = 0.5 * math.pi # the start line: the tip of the right loop
 CHECKPOINTS = [0.8, 1.25, 1.75, 2.2]  # t / pi of CP1..CP4 (none at the crossing at t = pi, 2 pi)
 GRID = 4                # start places
@@ -27,7 +28,7 @@ def heading(t):
     dx, dz = A * math.cos(t), 2 * B * math.cos(2 * t)
     return math.degrees(math.atan2(dx, -dz))
 
-objects, boxes, shapes, extra = [], [], [], []
+objects, boxes, extra = [], [], []
 next_id = [1]
 
 def add(asset, x, z, yaw, name, parent=0, y=0.0):
@@ -47,17 +48,13 @@ for k in range(GRID):
 # The nexus of the game mode stands far off the course (the defense needs one; here it is only decoration)
 add("model.nexus", 0, -100, 0, "Zielturm")
 
-# Road: one slab per piece of the course, a little longer than the piece so the outer side of a bend has no gap
-road = add("group", 0, 0, 0, "Strecke")
-for k in range(SEGMENTS):
-    t0 = 2 * math.pi * k / SEGMENTS
-    t1 = 2 * math.pi * (k + 1) / SEGMENTS
-    (x0, z0), (x1, z1) = point(t0), point(t1)
-    length = math.hypot(x1 - x0, z1 - z0) + 1.6
-    i = add("shape.box", (x0 + x1) / 2, (z0 + z1) / 2, heading((t0 + t1) / 2), f"Straße {k + 1}", parent=road)
-    boxes.append(f"box {i} {ROAD:.1f} 0.06 {length:.2f}")
-    shapes.append(f"shape {i} 0 8 1 1 1 1")
-    extra.append(f"ghost {i}")
+# Road: one object "road" with its points below it (relative to the road at the origin), a closed loop – the program
+# lays a smooth surface through them (Catmull-Rom); the later pass over the crossing lies on top
+road = add("road", 0, 0, 0, "Strecke")
+extra.append(f"road {road} {ROAD:.1f} 1")
+for k in range(POINTS):
+    x, z = point(START_T + 2 * math.pi * k / POINTS)
+    add("road.point", x, z, 0, f"Strecke {k + 1}", parent=road)
 
 # Checkpoints and the finish: volumes across the road (a little wider than it, high enough for any jump)
 for n, tp in enumerate(CHECKPOINTS + [START_T / math.pi + 2.0]):
@@ -75,7 +72,7 @@ for side in (-1, 1):
     add("light.torch", x + side * d * math.cos(yaw), z + side * d * math.sin(yaw), 0, "Fackel Ziel")
 
 lines = ["scene 1", "name Rennen", "terrain custom 120 flat 0", "seed 2024", "time 15"]
-lines += objects + boxes + shapes + extra
+lines += objects + boxes + extra
 out = os.path.join(os.path.dirname(__file__), "..", "assets", "scenes", "rennen", "scene.txt")
 os.makedirs(os.path.dirname(out), exist_ok=True)
 with open(out, "w", encoding="utf-8") as f:

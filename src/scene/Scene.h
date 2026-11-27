@@ -60,7 +60,9 @@ struct MapPlaces;
 // ModelFile: a model file of the project (SceneEntity::model names it, folder "models" of the project, glTF binary) –
 // only to look at, without collision
 enum class AssetKind : uint8_t {
-    Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village, Enemy, Block, Pickup, Volume, Shape, ModelFile
+    Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village, Enemy, Block, Pickup, Volume, Shape, ModelFile,
+    Road,      // a road along a spline through its points (SceneRoad)
+    RoadPoint, // a point of the road it lies under in the tree (not in the asset browser: "Add point" at the road)
 };
 
 // Kinds of shapes (AssetDef::sub). A wedge is a box whose two front corners lie at the bottom (SceneEntity::corners):
@@ -113,6 +115,9 @@ struct SceneEntity {
     uint8_t     look = 0;
     int         steps = 8;
     float       corners[4] = {1, 1, 1, 1};
+    // Road: width of the driving surface in m (curbs come on top) and whether its last point leads back to the first
+    float       roadWidth = 10.0f;
+    bool        roadClosed = false;
     // Live object: the logic of the match can move, turn, hide and show it (with everything below it in the tree) –
     // a door, a lift, a platform, a trap (scene/LiveObjects.h). usable: players can press "use" (E) at it. rune: path
     // of a logic rune of the project that belongs to this object alone (its own program and variables; "this object" in
@@ -151,6 +156,23 @@ struct SceneVolume {
     Vec3        half;      // half width, height, depth along its own axes
     float       yaw = 0;   // radians
     bool contains(const Vec3& point) const;
+};
+
+// A road of the map in the world: a smooth line (Catmull-Rom spline) through the points below the road object in the
+// tree, in their order (fewer than two: a straight piece along the road object itself). Sampled every kRoadStep;
+// the centers lie on the terrain plus a small lift – a little more where the road passes over itself again (the later
+// pass lies on top, so the crossing of a figure eight does not flicker). Shared: the server and the prediction know
+// where the road is (driving off it is slower, rules/PlayStyle.h DriveRules::offroad), the client draws it
+// (game/SceneObjects), the grass leaves it out
+constexpr float kRoadStep = 1.5f;     // m between two samples
+constexpr float kRoadCurb = 0.9f;     // m of curb outside the driving surface on each side
+struct SceneRoad {
+    uint32_t           entity = 0;
+    float              halfWidth = 5;  // m, half the driving surface
+    bool               closed = false;
+    std::vector<Vec3>  center;         // samples (closed: the first is not repeated at the end)
+    std::vector<float> distance;       // m along the road at each sample
+    std::vector<float> lift;           // m above the terrain at each sample
 };
 
 // An enemy placed on the map (guard), position in the world
@@ -240,6 +262,8 @@ public:
     // (blocks and shapes of live objects are left out while a match runs: scene/LiveObjects.h has them)
     std::vector<BoxCollider>  blocks(const class Terrain& terrain, bool solidOnly = false) const;
     std::vector<ShapeCollider> shapes(const class Terrain& terrain) const;   // shapes with collision
+    std::vector<SceneRoad>   roads(const class Terrain& terrain) const;
+    std::vector<RoadSegment> roadSegments(const class Terrain& terrain) const; // the roads as pieces (driving)
     // Ground covered by shapes and blocks that stand on it (also those without collision: a road slab): no grass
     // grows there (world/Grass.h). Not what the logic moves
     std::vector<GrassBare> grassBare(const class Terrain& terrain) const;

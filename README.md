@@ -340,7 +340,9 @@ more it turns –, Space is the handbrake and lets the car drift. Top speed, acc
 values of the character ("Regeln des Fahrens"), the figure "Auto" is a small car in the player's color. The included
 project **Rennen** is an arcade race on a figure-eight track (still without computer opponents): checkpoints are
 volumes on the track, its rune GameMode counts the laps, the HUD shows lap, checkpoint and the time of the last lap;
-after three laps a message names the time and the next race begins (`--defense --project Rennen`).
+after three laps a message names the time and the next race begins (`--defense --project Rennen`). The track is a
+**road** (asset folder *Straßen*): a smooth band with curbs and markings through its points – select the road,
+"Punkt hinzufügen" adds one, and you move the points like any object; beside the road the car is slower.
 
 **Speichern** (save) puts the project under `projects/NAME` in the user folder, **Spielen (F5)** starts a test world
 with it. When creating a world in the mode Verteidigung you choose the **project** (or `--project NAME`); the included

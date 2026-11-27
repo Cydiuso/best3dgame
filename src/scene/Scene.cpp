@@ -75,6 +75,9 @@ constexpr AssetDef kAssets[] = {
     {"shape.wedge", trKey("Wedge"), trKey("Shapes"), AssetKind::Shape, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
     {"shape.stairs", trKey("Stairs"), trKey("Shapes"), AssetKind::Shape, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
     {"shape.sphere", trKey("Sphere"), trKey("Shapes"), AssetKind::Shape, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
+    // Roads (SceneRoad): a smooth road through its points; the points are made at the road ("Add point")
+    {"road", trKey("Road"), trKey("Roads"), AssetKind::Road},
+    {"road.point", trKey("Road point"), trKey("Roads"), AssetKind::RoadPoint},
 };
 
 fs::path pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -526,6 +529,98 @@ std::vector<ShapeCollider> Scene::shapes(const Terrain& terrain) const {
     return out;
 }
 
+std::vector<SceneRoad> Scene::roads(const Terrain& terrain) const {
+    constexpr float kLift = 0.04f;      // m above the terrain (against flicker with the ground)
+    constexpr float kOverLift = 0.05f;  // m more where the road passes over itself again
+    std::vector<SceneRoad> out;
+    for (const SceneEntity& road : entities) {
+        const AssetDef* def = findAsset(road.asset);
+        if (!def || def->kind != AssetKind::Road) continue;
+        const WorldPlacement rp = placement(road, terrain);
+        // Control points: the points below the road in the order of the list; fewer than two: a straight piece
+        std::vector<Vec3> points;
+        for (const SceneEntity& e : entities)
+            if (e.parent == road.id && findAsset(e.asset) && findAsset(e.asset)->kind == AssetKind::RoadPoint)
+                points.push_back(placement(e, terrain).position);
+        if (points.size() < 2) {
+            points.clear();
+            for (float along : {-6.0f, 6.0f}) {
+                float x = 0, z = along * rp.scale;
+                rotateYaw(rp.yaw, x, z);
+                points.push_back({rp.position.x + x, 0, rp.position.z + z});
+            }
+        }
+        SceneRoad r;
+        r.entity = road.id;
+        r.halfWidth = road.roadWidth * 0.5f;
+        r.closed = road.roadClosed && points.size() >= 3;
+        // Catmull-Rom through the points (horizontal; the height comes from the terrain): segment i from p1 to p2
+        const size_t n = points.size(), segments = r.closed ? n : n - 1;
+        auto at = [&](long i) {
+            if (r.closed) return points[(size_t)(((i % (long)n) + (long)n) % (long)n)];
+            return points[(size_t)std::clamp(i, 0L, (long)n - 1)];
+        };
+        for (size_t i = 0; i < segments; ++i) {
+            const Vec3 p0 = at((long)i - 1), p1 = at((long)i), p2 = at((long)i + 1), p3 = at((long)i + 2);
+            const float length = std::hypot(p2.x - p1.x, p2.z - p1.z);
+            const int steps = std::max(1, (int)std::ceil(length / kRoadStep));
+            const bool last = !r.closed && i + 1 == segments;
+            for (int k = 0; k < steps + (last ? 1 : 0); ++k) {
+                const float t = (float)k / (float)steps, t2 = t * t, t3 = t2 * t;
+                auto spline = [&](float a, float b, float c, float d) {
+                    return 0.5f * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+                };
+                const float x = spline(p0.x, p1.x, p2.x, p3.x), z = spline(p0.z, p1.z, p2.z, p3.z);
+                if (!r.center.empty()) {
+                    const Vec3& prev = r.center.back();
+                    r.distance.push_back(r.distance.back() + std::hypot(x - prev.x, z - prev.z));
+                } else {
+                    r.distance.push_back(0);
+                }
+                r.center.push_back({x, terrain.heightAt(x, z), z});
+            }
+        }
+        // Where the road comes over a spot it passed before (not its own neighborhood), the later pass lies on top;
+        // ramped in and out over one width, so the surface does not step
+        const size_t count = r.center.size();
+        const float total = r.distance.empty() ? 0 : r.distance.back();
+        std::vector<float> over(count, 0.0f);
+        const float reach = 2.0f * (r.halfWidth + kRoadCurb);
+        for (size_t i = 0; i < count; ++i)
+            for (size_t j = 0; j < i; ++j) {
+                float apart = r.distance[i] - r.distance[j];
+                if (r.closed) apart = std::min(apart, total - apart);
+                if (apart < 3.0f * reach) continue; // (its own neighborhood)
+                const float dx = r.center[i].x - r.center[j].x, dz = r.center[i].z - r.center[j].z;
+                if (dx * dx + dz * dz < reach * reach) {
+                    over[i] = 1;
+                    break;
+                }
+            }
+        r.lift.assign(count, kLift);
+        for (size_t i = 0; i < count; ++i) // ramp: the highest share of "over" within one width around it
+            for (size_t j = 0; j < count; ++j)
+                if (over[j] > 0) {
+                    const float d = std::abs(r.distance[i] - r.distance[j]);
+                    r.lift[i] = std::max(r.lift[i], kLift + kOverLift * std::clamp(1.0f - d / reach, 0.0f, 1.0f));
+                }
+        out.push_back(std::move(r));
+    }
+    return out;
+}
+
+std::vector<RoadSegment> Scene::roadSegments(const Terrain& terrain) const {
+    std::vector<RoadSegment> out;
+    for (const SceneRoad& r : roads(terrain)) {
+        const size_t count = r.center.size();
+        for (size_t i = 0; i + 1 < count + (r.closed ? 1 : 0); ++i) {
+            const Vec3 &a = r.center[i], &b = r.center[(i + 1) % count];
+            out.push_back({a.x, a.z, b.x, b.z, r.halfWidth + kRoadCurb}); // (the curbs count as road)
+        }
+    }
+    return out;
+}
+
 std::vector<GrassBare> Scene::grassBare(const Terrain& terrain) const {
     constexpr float kOnGround = 0.5f; // m: the bottom at most this far above the terrain counts as lying on it
     std::vector<GrassBare> out;
@@ -537,6 +632,11 @@ std::vector<GrassBare> Scene::grassBare(const Terrain& terrain) const {
         const float half = def->kind == AssetKind::Block ? 1.0f : 0.0f; // a block: 2 m in the grid
         out.push_back({p.position.x, p.position.z, (half > 0 ? half : e.size.x * 0.5f) * p.scale,
                        (half > 0 ? half : e.size.z * 0.5f) * p.scale, p.yaw});
+    }
+    for (const RoadSegment& s : roadSegments(terrain)) { // roads: a rectangle along every piece
+        const float dx = s.bx - s.ax, dz = s.bz - s.az, length = std::hypot(dx, dz);
+        out.push_back({(s.ax + s.bx) * 0.5f, (s.az + s.bz) * 0.5f, s.halfWidth, length * 0.5f + 0.3f,
+                       std::atan2(dx, -dz)});
     }
     return out;
 }
@@ -599,6 +699,8 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   box ID WIDTH HEIGHT DEPTH         (volume and shape: its size in m, SceneEntity::size)
 //   shape ID LOOK STEPS C0 C1 C2 C3   (shape: look, steps of stairs, heights of the top face at the corners 0..1)
 //   ghost ID                          (shape or block without collision, SceneEntity::solid)
+//   road ID WIDTH CLOSED              (road: width of its surface in m, 1 = its last point leads back to the first;
+//                                     its points are the objects "road.point" below it in the tree, in their order)
 //   live ID, usable ID, logic ID PATH (live object: the logic moves it; players can use it; its own rune)
 //   color ID N                        (editor: color of its row in the list of the objects, SceneEntity::color)
 //   model ID FILE...                  (a model file of the project, SceneEntity::model)
@@ -629,6 +731,9 @@ std::string Scene::text() const {
         if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Shape)
             out << std::format("shape {} {} {} {} {} {} {}\n", e.id, (int)e.look, e.steps, e.corners[0], e.corners[1],
                                e.corners[2], e.corners[3]);
+    for (const SceneEntity& e : entities)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Road)
+            out << std::format("road {} {} {}\n", e.id, e.roadWidth, e.roadClosed ? 1 : 0);
     for (const SceneEntity& e : entities)
         if (!e.solid) out << std::format("ghost {}\n", e.id);
     for (const SceneEntity& e : entities) {
@@ -782,6 +887,15 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             int color = 0;
             ls >> id >> color;
             if (SceneEntity* e = s.find(id)) e->color = (uint8_t)std::clamp(color, 0, kEntityColors);
+        } else if (key == "road") {
+            uint32_t id = 0;
+            float width = 10;
+            int closed = 0;
+            ls >> id >> width >> closed;
+            if (SceneEntity* e = s.find(id); e && !ls.fail()) {
+                e->roadWidth = std::isfinite(width) ? std::clamp(width, 1.0f, 60.0f) : 10.0f;
+                e->roadClosed = closed != 0;
+            }
         } else if (key == "ghost") {
             uint32_t id = 0;
             ls >> id;

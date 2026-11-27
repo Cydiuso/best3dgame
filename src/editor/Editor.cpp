@@ -884,6 +884,17 @@ void Editor::buildSceneMeshes() {
             for (int bit : {1, 2, 4})
                 if (!(i & bit)) line(meshes_, corner[i], corner[i | bit], color, picked ? 0.09f : chosen ? 0.05f : 0.03f);
     }
+    // Points of roads (only the editor shows them): a post with a cross on top, to grab and move like any object
+    for (const SceneEntity& e : shown.entities) {
+        const AssetDef* def = findAsset(e.asset);
+        if (!def || def->kind != AssetKind::RoadPoint) continue;
+        const bool chosen = selectionCovers(e.id);
+        const Vec3 color = glow(chosen ? 0xFFE08A : 0xE0A030), base = shown.placement(e, terrain).position;
+        const Vec3 top = base + Vec3{0, 2.4f, 0};
+        line(meshes_, base, top, color, chosen ? 0.14f : 0.1f);
+        line(meshes_, top - Vec3{0.8f, 0, 0}, top + Vec3{0.8f, 0, 0}, color, 0.1f);
+        line(meshes_, top - Vec3{0, 0, 0.8f}, top + Vec3{0, 0, 0.8f}, color, 0.1f);
+    }
 
     buildOutline();
     // Chosen side or corner of the selection: its edges (side) or a small cross (corner) glow light blue (the outline
@@ -1174,6 +1185,20 @@ void Editor::runScript(int frame) {
             e->live |= !e->rune.empty();
             markChanged(false);
         }
+    } else if (cmd == "road") { // road ID WIDTH CLOSED (width of the surface in m, 1 = a closed loop)
+        uint32_t id = 0;
+        float width = 10;
+        int closed = 0;
+        in >> id >> width >> closed;
+        if (SceneEntity* e = scene_->find(id); e && !in.fail()) {
+            e->roadWidth = std::clamp(width, 1.0f, 60.0f);
+            e->roadClosed = closed != 0;
+            markChanged(false);
+        }
+    } else if (cmd == "road-point") { // road-point ID: "Add point" at this road
+        uint32_t id = 0;
+        in >> id;
+        addRoadPoint(id);
     } else if (cmd == "goto-rune") { // goto-rune N: like a click on the N-th entry of "Used in runes" (0 = first)
         int index = 0;
         in >> index;

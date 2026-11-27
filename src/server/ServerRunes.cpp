@@ -48,6 +48,8 @@ void Server::fireObjectLogic(LogicEvent event, int object, std::initializer_list
 // ---------------------------------------------------------------------------------------------------------------------
 void Server::loadObjects() {
     fixedShapes_ = scene_ ? scene_->shapes(world_.terrain()) : std::vector<ShapeCollider>{};
+    roads_ = scene_ ? scene_->roadSegments(world_.terrain()) : std::vector<RoadSegment>{};
+    if (!roads_.empty()) serverLog("Map: {} pieces of road (driving beside them is slower)", roads_.size());
     motions_.assign(live_.objects().size(), ObjectMotion());
     shapes_ = fixedShapes_;
     shapes_.insert(shapes_.end(), live_.shapes.begin(), live_.shapes.end());

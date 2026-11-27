@@ -64,6 +64,8 @@ std::span<const StyleField<DriveRules>> driveFields() {
         {"wall_bounce", trKey("Bouncing off walls"), &DriveRules::wallBounce, 0.0f, 1.0f, "",
          trKey("Share of the speed into a wall that comes back.")},
         {"body_radius", trKey("Body radius"), &DriveRules::bodyRadius, 0.3f, 4.0f, "m", trKey("The vehicle as a circle for collisions.")},
+        {"offroad", trKey("Speed off the road"), &DriveRules::offroad, 0.05f, 1.0f, "x",
+         trKey("Factor on the top speed beside the roads of the map (grass, sand). A map without roads is all road.")},
     };
     return fields;
 }

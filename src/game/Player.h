@@ -53,8 +53,9 @@ public:
     // furniture: beds; felled: Forest::felledFlags (applies until the next call – set anew every frame)
     void setObstacles(std::vector<Vec3> players, std::vector<LogCollider> logs, std::vector<BoxCollider> boxes = {},
                       std::vector<TurnedBox> furniture = {}, std::span<const uint8_t> felled = {},
-                      std::span<const ShapeCollider> shapes = {}) {
+                      std::span<const ShapeCollider> shapes = {}, std::span<const RoadSegment> roads = {}) {
         obstacleShapes_ = shapes;                  // shapes of the scene (fixed while it is loaded)
+        obstacleRoads_ = roads;                    // roads of the scene (driving off them is slower)
         obstacleFelled_ = felled;
         obstaclePlayers_ = std::move(players);
         obstacleLogs_ = std::move(logs);
@@ -110,6 +111,7 @@ private:
     std::span<const uint8_t>  obstacleFelled_;
     std::vector<TurnedBox>    obstacleFurniture_;
     std::span<const ShapeCollider> obstacleShapes_;
+    std::span<const RoadSegment>   obstacleRoads_;
     const SideRules*          side_ = nullptr;
     const DriveRules*         drive_ = nullptr; // movement Drive: a vehicle
     float                     speedFactor_ = 1.0f, jumpFactor_ = 1.0f, staminaFactor_ = 1.0f;
@@ -122,7 +124,7 @@ public:
     MoveObstacles             obstacles() const { // collision for the prediction (also debug view)
         return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_, .felled = obstacleFelled_,
                 .furniture = obstacleFurniture_, .shapes = obstacleShapes_, .speedFactor = speedFactor_,
-                .jumpFactor = jumpFactor_, .staminaFactor = staminaFactor_, .side = side_, .drive = drive_,
+                .jumpFactor = jumpFactor_, .staminaFactor = staminaFactor_, .side = side_, .drive = drive_, .roads = obstacleRoads_,
                 .script = script_};
     }
 private:

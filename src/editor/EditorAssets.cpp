@@ -212,7 +212,8 @@ int Editor::restoreEngineAssets() {
     int added = 0;
     for (const AssetDef& def : assetCatalog()) {
         // (enemies are the templates of the project, model files its own files: "+ New" lists them)
-        if (def.kind == AssetKind::Enemy || def.kind == AssetKind::ModelFile) continue;
+        // (road points belong to a road: "Add point" there makes them)
+        if (def.kind == AssetKind::Enemy || def.kind == AssetKind::ModelFile || def.kind == AssetKind::RoadPoint) continue;
         if (std::ranges::any_of(project_.assets, [&](const ProjectAsset& a) { return a.key == def.key; })) continue;
         const std::string folder = tr(def.category);
         project_.assets.push_back({runePath(folder, freeEntryName(folder, tr(def.name))), def.key});

@@ -191,7 +191,8 @@ box ID WIDTH HEIGHT DEPTH (size of a volume or shape); solid ID 0|1 (collision o
 steps ID N; corners ID A B C D (top face of a box, 0..1); resize ID SIDE M [both] (SIDE +x -x +y -y +z -z) and
 corner ID K DX DY DZ [both] (like dragging the side/corner handles); part ID side|corner N [ARROW M] (choose a side
 0..5 = +x -x +y -y +z -z or corner of a volume/shape as with a second click on it, optionally drag arrow ARROW of its
-gizmo M m outwards); gizmo move|rotate|scale; `place` lands on the top object at that spot (like a click from above);
+gizmo M m outwards); `road ID WIDTH CLOSED` and `road-point ID` (width and loop of a road, "Add point" at it);
+gizmo move|rotate|scale; `place` lands on the top object at that spot (like a click from above);
 panel left|right|bottom SIZE; save; play" edits it (play = F5: starts the game as a separate window, output in
 editor/play.log – end it afterwards; if the scene is the map of the loaded project, as a match with its character and camera,
 otherwise as a scene alone; when opening a scene by --scene or `open` the editor loads the project whose map it is;
@@ -380,8 +381,8 @@ brake, A/D steer, Space handbrake; the heading is part of the state, the mouse d
 (kFigureCar, models/PlayerModel appendCarModel; no footsteps), the camera "Verfolger" follows behind, the rune GameMode
 counts laps with the volumes CP1..CP4 and "Ziel" and values per player (Runde, Checkpoint, Rundenzeit; after three
 laps a chat line with the time, then the race starts anew), the HUD rune shows them instead of the built-in HUD. The
-track is written by `python tools/race_track.py` (road slabs without collision – no grass grows under objects lying
-on the ground, Scene::grassBare –, volumes, start places; rebuild afterwards, the scene is embedded). `--hold w,a`
+track is written by `python tools/race_track.py` (a road with 24 points as a closed loop, volumes, start places;
+rebuild afterwards, the scene is embedded). `--hold w,a`
 drives in a circle; laps by the server API (teleport into the volumes in order, `value 0` shows the values).
 ```sh
 $B/best3dgame --world /tmp/rr --defense --project Rennen --frames 240 --novsync --hold w --screenshot /tmp/race.bmp
@@ -806,6 +807,14 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                event.volume_entered / event.volume_left, node player.in_volume asks; e.g. with player.defeat a zone in
                which players die. Only the editor draws their edges; server API `volumes`; in the logic inspector the pin
                "Volume" is a list of the volumes of the map, the one selected in the scene first: Editor::volumePicker),
+               roads (AssetKind::Road, folder "Roads"; Scene::roads -> SceneRoad: a Catmull-Rom spline through the
+               objects "road.point" below the road in the tree, in their order – fewer than two: a straight piece –,
+               sampled every kRoadStep, on the terrain plus a lift, a little more where it passes over itself again
+               (crossing of a figure eight: no flicker); file line "road ID WIDTH CLOSED". game/SceneObjects appendRoad
+               draws one ribbon with curbs, edge lines and a dashed center line; Scene::roadSegments -> MoveObstacles::
+               roads on server and client: driving beside every road is slower (DriveRules::offroad, "rule offroad");
+               no grass under roads, shapes and blocks on the ground: Scene::grassBare. Editor: "Add point" in the
+               inspector of the road (Editor::addRoadPoint), the points as posts in the picture, moved like objects),
                shapes (AssetKind::Shape, folder "Shapes" of the asset browser: shape.box/wedge/stairs/sphere, ShapeKind = sub; blockout bodies of
                any size: SceneEntity::size, look (ShapeLook), steps, corners = height of the top face at its four corners
                as a share 0..1 – a wedge is a box with the front corners at 0 –, solid; file lines "box", "shape ID LOOK

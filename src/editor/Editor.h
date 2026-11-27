@@ -239,6 +239,7 @@ private:
     bool     sceneHit(const Vec3& o, const Vec3& d, float maxT, bool skipSelection, float& t, Vec3& normal) const;
     bool     terrainUnderCursor(Vec3& out, float& distance) const;
     uint32_t pickEntity(bool volumesOnly = false) const; // volumesOnly: only a volume counts
+    void     addRoadPoint(uint32_t road);                 // "Add point" at a road (scene/Scene.h SceneRoad)
     // templateName: template of an enemy (asset "enemy")
     void     placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName = {});
     // Enemy kinds of the project for drawing in the scene (with the indices of their loaded models)

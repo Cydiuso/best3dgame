@@ -236,6 +236,7 @@ private:
     LiveObjects               live_;
     std::vector<ObjectMotion> motions_;            // per live object
     std::vector<ShapeCollider> fixedShapes_;       // shapes of the map that never move (shapes_ = these + live ones)
+    std::vector<RoadSegment>   roads_;              // roads of the map (driving off them is slower)
     bool                      objectsDirty_ = false;
     bool                      objectsMoving_ = false;
     // Projectiles ("Shoot projectile", "Enemy shoots"): fly straight, hurt the first they meet

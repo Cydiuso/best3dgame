@@ -483,6 +483,33 @@ void Editor::drawInspector() {
             if (workspace_ != Workspace::Scene) return;
         }
     }
+    if (def && def->kind == AssetKind::Road) {
+        // A road: width of the driving surface, closed loop; its points are the objects below it in the list
+        if (numberField(tr("Width"), e->roadWidth, x, y, w, rowH)) {
+            e->roadWidth = std::clamp(e->roadWidth, 1.0f, 60.0f);
+            moved = true;
+        }
+        y += rowH + gap;
+        if (ui_->checkbox(tr("Closed loop"), e->roadClosed, x, y, w, rowH, e->roadClosed ? tr("back to the start") : tr("open ends"))) {
+            e->roadClosed = !e->roadClosed;
+            moved = true;
+        }
+        y += rowH + gap;
+        int points = 0;
+        for (const SceneEntity& other : scene_->entities)
+            points += other.parent == e->id && other.asset == "road.point";
+        if (ui_->button(tr("Add point"), x, y, w, rowH)) {
+            addRoadPoint(e->id);
+            return; // (the new point is selected now)
+        }
+        y += rowH + gap;
+        y += wrappedText(*overlay_, x, y, w,
+                         points < 2 ? tr("A straight piece until it has two points. \"Add point\" puts them below the road in "
+                                         "the list; move them like objects.")
+                                    : trf("{} points below it in the list, in their order: move, duplicate, delete or drag "
+                                          "them in the list like objects. Driving beside the road is slower.", points),
+                         th().textDim, S * 0.9f) + gap;
+    }
     if (shape || (def && def->kind == AssetKind::Block)) {
         // Collision: players stand on it and cannot walk through it – off, it is only to look at
         if (ui_->checkbox(tr("Collision"), e->solid, x, y, w, rowH, e->solid ? tr("solid") : tr("walk through"))) {
@@ -645,3 +672,34 @@ void Editor::drawTemplateIcon(float x, float y, float size, const MonsterStyle& 
     }
 }
 
+// A point at the end of the road (a road without points first gets the two ends of its straight piece): 8 m further
+// in the direction of its last piece, selected, so it can be dragged right away
+void Editor::addRoadPoint(uint32_t roadId) {
+    const SceneEntity* road = scene_ ? scene_->find(roadId) : nullptr;
+    if (!road || road->asset != "road") return;
+    const std::string roadName = road->name; // (adding moves the objects in memory: no pointer into them afterwards)
+    std::vector<Vec3> points; // positions relative to the road (as the points store them)
+    for (const SceneEntity& e : scene_->entities)
+        if (e.parent == roadId && e.asset == "road.point") points.push_back(e.position);
+    auto add = [&](const Vec3& at) {
+        const uint32_t id = scene_->add("road.point", roadId, at, 0);
+        if (SceneEntity* p = scene_->find(id)) p->name = std::format("{} {}", roadName, points.size() + 1);
+        points.push_back(at);
+        return id;
+    };
+    uint32_t id = 0;
+    if (points.size() < 2) {
+        points.clear();
+        for (const SceneEntity& e : std::vector<SceneEntity>(scene_->entities)) // (the straight piece becomes two points)
+            if (e.parent == roadId && e.asset == "road.point") scene_->remove(e.id);
+        add({0, 0, -6});
+        id = add({0, 0, 6});
+    } else {
+        const Vec3 last = points.back(), before = points[points.size() - 2];
+        Vec3 dir{last.x - before.x, 0, last.z - before.z};
+        dir = length(dir) > 1e-3f ? normalize(dir) : Vec3{0, 0, 1};
+        id = add({last.x + dir.x * 8.0f, 0, last.z + dir.z * 8.0f});
+    }
+    select(id);
+    markChanged(false);
+}

@@ -107,6 +107,13 @@ struct ShapeCollider {
 // Height of the top face at the local point (lx, lz) – the same two triangles as ShapeCollider::top
 float shapeTopAt(const ShapeCollider& shape, float lx, float lz);
 
+// A piece of road (scene/Scene.h SceneRoad): from a to b with half the width of its surface. Driving off every road is
+// slower (DriveRules::offroad); a map without roads is all road
+struct RoadSegment {
+    float ax = 0, az = 0, bx = 0, bz = 0; // m
+    float halfWidth = 0;                  // m
+};
+
 struct MoveObstacles {
     std::span<const Vec3>        players; // feet of other figures (figures do not push through each other)
     std::span<const Vec3>        crowd;   // feet of further figures with their own distance (enemies among themselves, wider)
@@ -125,8 +132,9 @@ struct MoveObstacles {
     // Play style side view (rules/SideScroller.h): set = jump-and-run movement in the plane z = laneZ, the boxes are
     // then blocks you stand on; other figures do not push (you jump on enemies)
     const SideRules* side = nullptr;
-    // Movement "Drive" (rules/PlayStyle.h): set = the figure is a vehicle
+    // Movement "Drive" (rules/PlayStyle.h): set = the figure is a vehicle; roads of the map (empty: all is road)
     const DriveRules* drive = nullptr;
+    std::span<const RoadSegment> roads;
     // Graph of the player's character (nullptr = none; enemies and the NPC have none)
     MoveScript* script = nullptr;
 };
