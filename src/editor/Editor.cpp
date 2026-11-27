@@ -658,6 +658,9 @@ void Editor::updateViewport(float dt) {
     if (!ui_.typing() && gizmoDrag_ == Handle::None) {
         const bool ctrl = in.isKeyHeld(VK_CONTROL);
         if (ctrl && in.wasKeyPressed('D') && selected_) duplicateSelection();
+        if (ctrl && in.wasKeyPressed('C') && selected_) copySelection();
+        if (ctrl && in.wasKeyPressed('X') && selected_) cutSelection();
+        if (ctrl && in.wasKeyPressed('V')) pasteClipboard();
         if (in.wasKeyPressed(VK_DELETE) && selected_) deleteSelection();
         if (!ctrl && in.wasKeyPressed('F')) focusSelected();
         // Gizmo as in Unity/Unreal: W move, E rotate, R scale
@@ -738,8 +741,13 @@ void Editor::updateViewport(float dt) {
             } else {
                 select(hit);
             }
+            // Held and dragged from here: a frame that selects what lies in it
+            marquee_ = 1;
+            marqueeX_ = in.mouseX();
+            marqueeY_ = in.mouseY();
         }
     }
+    updateMarquee();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -887,6 +895,7 @@ std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
 //   scenes), save-all (button "Save"), menu (open the menu of the title bar), options (open the options),
 //   ui-scale PERCENT, font-size PERCENT, graphics NAME LEVEL (options)
 //   undo, redo; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last),
+//   copy, cut, paste (the selection; pasted 2 m next to where it was copied),
 //   fold ID / hide ID / lock ID (toggle the arrow, the eye, the lock of a row), tree-search [TEXT],
 //   color ID N (color of its row, 0 = none), tree-menu ID / rename-object ID (show the menu of a row / the field to
 //   rename it); asset browser: see runAssetScript (EditorAssets.cpp)
@@ -963,6 +972,12 @@ void Editor::runScript(int frame) {
     }
     if (cmd == "save-all") {
         saveAll();
+        return;
+    }
+    if (cmd == "copy" || cmd == "cut" || cmd == "paste") { // as Ctrl+C, Ctrl+X, Ctrl+V (pasted next to the original)
+        if (cmd == "copy") copySelection();
+        else if (cmd == "cut") cutSelection();
+        else pasteClipboard();
         return;
     }
     if (cmd == "undo" || cmd == "redo") { // as Ctrl+Z, Ctrl+Y

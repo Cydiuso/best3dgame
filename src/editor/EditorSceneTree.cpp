@@ -30,6 +30,9 @@ void Editor::treeMenu(uint32_t id) {
                          if (const SceneEntity* entity = scene_->find(id)) beginRename(renameKeyOf(id), entity->name);
                      }});
     items.push_back({.label = tr("Duplicate"), .key = "Ctrl+D", .run = [this] { duplicateSelection(); }});
+    items.push_back({.label = tr("Copy"), .key = "Ctrl+C", .run = [this] { copySelection(); }});
+    items.push_back({.label = tr("Cut"), .key = "Ctrl+X", .run = [this] { cutSelection(); }});
+    items.push_back({.label = tr("Paste"), .key = "Ctrl+V", .run = [this] { pasteClipboard(); }});
     items.push_back({.label = tr("Delete"), .key = "Del", .run = [this] { deleteSelection(); }});
     items.push_back({.separator = true});
     items.push_back({.label = tr("Put into a new group"), .run = [this] { groupSelection(); }});

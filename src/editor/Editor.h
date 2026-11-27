@@ -736,6 +736,20 @@ private:
     void deleteSelection();
     void duplicateSelection();
     void groupSelection();
+    // Copy, cut, paste (EditorClipboard.cpp; Ctrl+C/X/V): copied objects are a small scene of their own, as text in
+    // the clipboard of the system – so they can be pasted into another scene, project or editor window
+    Scene clipOf(const std::vector<uint32_t>& roots) const;  // these objects with everything below them
+    static Vec3 clipCenter(const Scene& clip);               // middle of its top objects (x, z)
+    // Puts the objects of such a scene into the open one, shifted (x, z); returns the new top objects
+    std::vector<uint32_t> insertClip(const Scene& clip, const Vec3& shift);
+    void copySelection();
+    void cutSelection();
+    void pasteClipboard();          // at the mouse if it points into the scene
+    std::string clipText_;          // the objects copied last (the system's clipboard may hold something else by now)
+    // Frame dragged in the scene: selects what lies in it. 0 = none, 1 = the button is held, 2 = dragged far enough
+    void updateMarquee();
+    int   marquee_ = 0;
+    float marqueeX_ = 0, marqueeY_ = 0;
     std::string   placing_;          // asset placed with the next click
     std::string   placingTemplate_;  // ... for an enemy (asset "enemy"): its template
     std::string   placingName_;      // ... its name in the project (the new object is called like it; empty: the engine's)
