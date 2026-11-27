@@ -128,15 +128,15 @@ std::string Editor::tabLabel(const DocTab& tab) const {
 // Too many for the room: all get narrower (the names shortened), down to a minimum – what does not fit then stays hidden
 // at the end. A tab held with the mouse moves along when it passes the middle of a neighbor
 void Editor::drawTabs(float x, float right) {
-    const float S = s(), top = titleBottom() + 3 * S, H = contentTop() - top - std::max(1.0f, std::round(S));
-    const float iconW = kIconSize * S, closeW = 18 * S, padL = 10 * S, gap = 2 * S;
+    const float S = s(), top = titleBottom() + 2 * S, H = contentTop() - top - std::max(1.0f, std::round(S));
+    const float iconW = kIconSize * S, closeW = 16 * S, padL = 7 * S, iconGap = 5 * S, gap = 1 * S;
     const Input& in = window_.input();
     auto iconOnly = [](const DocTab& tab) { return tab.kind == Workspace::Project; };
     std::vector<float> widths;
     float total = 0;
     for (const DocTab& tab : tabs_) {
         const float w = iconOnly(tab) ? 2 * padL + iconW
-                                      : padL + iconW + 6 * S + Overlay::textWidth(tabLabel(tab), S, FontStyle::Bold) +
+                                      : padL + iconW + iconGap + Overlay::textWidth(tabLabel(tab), S, FontStyle::Bold) +
                                             (tabClosable(tab) ? closeW + 4 * S : padL);
         widths.push_back(w);
         total += w + gap;
@@ -203,7 +203,7 @@ void Editor::drawTabs(float x, float right) {
         }
         iconCentered(kind, x + padL + iconW * 0.5f, top + H * 0.5f, selected ? th().accent : color);
         const bool  closable = tabClosable(tab);
-        const float textX = x + padL + iconW + 6 * S;
+        const float textX = x + padL + iconW + iconGap;
         // (+ 1 pixel: the width above is the text's own width, rounding must not shorten it to "...")
         const float textW = x + w - (closable ? closeW + 4 * S : padL) - textX + 1.0f;
         overlay_.text(textX, top + (H - Overlay::lineHeight(S)) * 0.5f, fitText(tabLabel(tab), textW, S, FontStyle::Bold),

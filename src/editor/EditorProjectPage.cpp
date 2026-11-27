@@ -124,27 +124,27 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                      th().textDim, S * 0.9f) + gap;
     const float half = (w - 2 * gap) / 3;
     if (ui_.button(tr("+ HUD"), x + 2 * (half + gap), y, half, rowH)) {
-        runeFolder_.clear();
+        assetFolder_.clear();
         newRuneEntry(false, RuneKind::Hud);
-        if (project_.findRune(runeChosen_)) {
-            project_.hudRune = runeChosen_;
-            openRune(runeChosen_);
+        if (project_.findRune(cardChosen_)) {
+            project_.hudRune = cardChosen_;
+            openRune(cardChosen_);
         }
     }
     if (ui_.button(tr("+ Character"), x, y, half, rowH)) {
-        runeFolder_.clear();
+        assetFolder_.clear();
         newRuneEntry(false, RuneKind::Character);
-        if (project_.findRune(runeChosen_)) {
-            project_.characterRune = runeChosen_;
-            openRune(runeChosen_);
+        if (project_.findRune(cardChosen_)) {
+            project_.characterRune = cardChosen_;
+            openRune(cardChosen_);
         }
     }
     if (ui_.button(tr("+ Camera"), x + half + gap, y, half, rowH)) {
-        runeFolder_.clear();
+        assetFolder_.clear();
         newRuneEntry(false, RuneKind::Camera);
-        if (project_.findRune(runeChosen_)) {
-            project_.cameraRune = runeChosen_;
-            openRune(runeChosen_);
+        if (project_.findRune(cardChosen_)) {
+            project_.cameraRune = cardChosen_;
+            openRune(cardChosen_);
         }
     }
     return y + rowH;
@@ -255,10 +255,10 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
         y += rowH + gap;
     }
     if (ui_.button(tr("+ New rune for the project"), x, y, w, rowH)) {
-        runeFolder_.clear();
+        assetFolder_.clear();
         newRuneEntry(false);
-        if (runeChosen_.size() && project_.findRune(runeChosen_)) {
-            const std::string path = runeChosen_;
+        if (cardChosen_.size() && project_.findRune(cardChosen_)) {
+            const std::string path = cardChosen_;
             setRunsInProject(path, true);
             openRune(path);
         }

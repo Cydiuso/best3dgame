@@ -242,15 +242,25 @@ play, project selection, the projects opened last, the folder of the project, op
 **tabs**, **Save** (everything that has changes, Ctrl+S) and **Play (F5)**. As in Unreal or Visual Studio every
 document opens in a tab: the scene and the project are always there, runes and templates join them when you open them
 (double click in the asset browser or a click on the page *Projekt*) and close with the cross. Every edge between two areas can be
-dragged with the mouse. The **options** set the colors (four themes), the language, the size of the interface and of
-the font, and how elaborately the scene is drawn in the editor (shadows, antialiasing, resolution ... – lower levels
-keep a large scene fluid while building; the game has its own options). The tabs:
+dragged with the mouse. The **options** set the colors (four themes), the language, the size of the interface (50 to
+200 %; a fixed size as in other tools – a larger window shows more) and of the font, and how elaborately the scene is
+drawn in the editor (shadows, antialiasing, resolution ... – lower levels keep a large scene fluid while building; the
+game has its own options). **Ctrl+Z** takes every change back, **Ctrl+Y** (or Ctrl+Shift+Z) brings it back – in the
+scene, in runes, templates and the asset browser alike.
+
+The **asset browser** below the scene holds everything the project consists of, in folders you make yourself: its
+runes, its templates and the assets of the engine it uses (trees, models, shapes ...; a new project starts with all of
+them, sorted into some folders). A click chooses a card – an asset or template is then placed with the next click into
+the scene, or drag the card there –, a double click opens it, a right click renames, moves or deletes it (on empty
+space: new folder, rune, template ...); dragging a card onto a folder moves it. In the **list of the objects** on the
+left you drag rows to another place or into another object, rename them (F2) and give them a color (right click).
+The tabs:
 
 - **Projekt** (project) – the project as a whole: name, **map**, **character and camera**, the **game mode** with its **phases**,
   the **runes** every match runs (in this order) and the **templates**.
 - **Runen** (runes) – all rules live in runes: graphs of **nodes** that you connect (like Blueprints in Unreal). A
-  project can have any number of them, in folders (asset browser of the scene, tab *Runen*: "+ Ordner", "+ Rune",
-  rename and delete in the inspector). The project names the runes every match runs – the examples have the rune
+  project can have any number of them, in the folders of the asset browser ("+ Neu" or a right click: new folder,
+  new rune; rename, move and delete by right click). The project names the runes every match runs – the examples have the rune
   *GameMode* with the rules of their game mode –, a scene can add one more of its own for when it is the map (like the
   level blueprint of Unreal). Every event reaches all of them. A rule begins at
   an *event* (red: "Phase beginnt", "Gegner wurde besiegt", "Zeitgeber läuft ab" ...), the white flow leads through

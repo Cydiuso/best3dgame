@@ -6,13 +6,17 @@
 
 #include "renderer/overlay/Font.h"
 
-// Dimensions shared by the files of the editor, in UI units (times Editor::s())
-inline constexpr float kTitleH = 26, kTitleButtonW = 44; // own title bar and one of its buttons
-inline constexpr float kBarH = 36;                       // main bar below it
-inline constexpr float kViewBarH = 32;                   // strip of tools above the scene
-inline constexpr float kStatusBarH = 22;                 // status bar at the bottom
-inline constexpr float kHeaderH = 22;                    // title strip of an area
-inline constexpr float kPad = 8, kRowH = 24;
+// Dimensions shared by the files of the editor, in UI units (times Editor::s(); at 100 % interface size one unit is one
+// pixel on a display without scaling). Compact like other tools: bars are a line of text plus a little air, buttons in
+// a bar leave kBarGap above and below
+inline constexpr float kTitleH = 24, kTitleButtonW = 40; // own title bar and one of its window buttons
+inline constexpr float kBarH = 26;                       // main bar below it (tabs, save, play)
+inline constexpr float kViewBarH = 26;                   // strip of tools above the scene
+inline constexpr float kStatusBarH = 20;                 // status bar at the bottom
+inline constexpr float kHeaderH = 20;                    // title strip of an area
+inline constexpr float kBarGap = 3;                      // above and below a button in a bar
+inline constexpr float kButtonPad = 8;                   // left and right of the label of a button in a bar
+inline constexpr float kPad = 8, kRowH = 22;             // edge of an area; row of a form (field, choice, button)
 inline constexpr float kGrip = 5;                        // pixels around an edge in which you grab it
 
 class Overlay;

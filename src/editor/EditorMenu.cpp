@@ -31,6 +31,9 @@ std::vector<Editor::MenuItem> Editor::menuItems() const {
         const bool unsaved = projectDirty_ || (scene_ && changed_);
         items.push_back({.label = tr("Save"), .key = "Ctrl+S", .icon = Icon::Save, .action = MenuAction::Save,
                          .enabled = unsaved});
+        items.push_back({.label = tr("Undo"), .key = "Ctrl+Z", .action = MenuAction::Undo, .enabled = !undo_.empty()});
+        items.push_back({.label = tr("Redo"), .key = "Ctrl+Y", .action = MenuAction::Redo, .enabled = !redo_.empty()});
+        items.push_back({.separator = true});
         items.push_back({.label = tr("Play"), .key = "F5", .icon = Icon::Play, .action = MenuAction::Play});
         items.push_back({.separator = true});
         items.push_back({.label = tr("Project selection ..."), .icon = Icon::Projects, .action = MenuAction::Projects});
@@ -134,6 +137,8 @@ void Editor::drawMenu() {
 void Editor::runMenu(const MenuItem& item) {
     switch (item.action) {
     case MenuAction::Save: saveAll(); break;
+    case MenuAction::Undo: undo(); break;
+    case MenuAction::Redo: redo(); break;
     case MenuAction::Play: play(); break;
     case MenuAction::Projects:
         optionsOpen_ = false;
@@ -348,17 +353,18 @@ void Editor::drawOptionsPage() {
             saveSettings();
             refreshProjects(); // the texts of its rows
         }
-        // Size of everything, and of the text alone (the rows keep their height: more than 125 % does not fit)
-        const int sizeAt = (uiScalePercent_ - 70) / 10;
-        if (const int next = choice(tr("Interface size"), std::format("{} %", uiScalePercent_), sizeAt, 9); next != sizeAt) {
-            uiScalePercent_ = 70 + next * 10;
+        // Size of everything (100 % = one unit per pixel, times the scale of the display), and of the text alone (the
+        // rows keep their height: more than 125 % does not fit)
+        const int sizeAt = (uiScalePercent_ - kMinUiScale) / 10, sizes = (kMaxUiScale - kMinUiScale) / 10 + 1;
+        if (const int next = choice(tr("Interface size"), std::format("{} %", uiScalePercent_), sizeAt, sizes); next != sizeAt) {
+            uiScalePercent_ = kMinUiScale + next * 10;
             saveSettings();
         }
-        static constexpr int kFonts[] = {90, 100, 110, 125};
-        int fontAt = 1;
-        for (int i = 0; i < 4; ++i)
+        static constexpr int kFonts[] = {80, 90, 100, 110, 125};
+        int fontAt = 2;
+        for (int i = 0; i < 5; ++i)
             if (kFonts[i] == fontPercent_) fontAt = i;
-        if (const int next = choice(tr("Font size"), std::format("{} %", fontPercent_), fontAt, 4); next != fontAt) {
+        if (const int next = choice(tr("Font size"), std::format("{} %", fontPercent_), fontAt, 5); next != fontAt) {
             fontPercent_ = kFonts[next];
             Overlay::setTextScale((float)fontPercent_ / 100.0f);
             saveSettings();

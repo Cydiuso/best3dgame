@@ -33,6 +33,11 @@ struct EditorTheme {
     bool        textShadows; // drop shadows under text (only the bronze look of the game uses them)
 };
 
+// Colors for the rows of the list of the objects (SceneEntity::color 1..kEntityColors -> index 0..7): mid tones that
+// stand out on dark and on light panels alike; the same in every theme, since they are saved with the scene
+inline constexpr uint32_t kRowColors[8] = {0xE0605AFF, 0xE8914AFF, 0xDDBB44FF, 0x7CC466FF,
+                                           0x4FBDB0FF, 0x5A9CE8FF, 0xA682E6FF, 0xDD7CB8FF};
+
 std::span<const EditorTheme> editorThemes(); // the first is the default
 // Theme of this key; unknown or empty: the default
 const EditorTheme& editorTheme(std::string_view key);

@@ -320,6 +320,23 @@ bool Window::titleBarArmedAt(float x, float y) const {
            std::abs(x - titleBarPressX_) <= kDoubleClickSlop && std::abs(y - titleBarPressY_) <= kDoubleClickSlop;
 }
 
+void Window::setCursor(CursorShape shape) {
+    if (shape == cursorShape_ || shape >= CursorShape::Count) return;
+    cursorShape_ = shape;
+    // Cursors of the system, created when first needed (they live as long as the program)
+    static constexpr SDL_SystemCursor kSystem[(int)CursorShape::Count] = {
+        SDL_SYSTEM_CURSOR_DEFAULT, SDL_SYSTEM_CURSOR_EW_RESIZE, SDL_SYSTEM_CURSOR_NS_RESIZE, SDL_SYSTEM_CURSOR_MOVE};
+    static SDL_Cursor* cursors[(int)CursorShape::Count] = {};
+    SDL_Cursor*& cursor = cursors[(int)shape];
+    if (!cursor) cursor = SDL_CreateSystemCursor(kSystem[(int)shape]);
+    if (cursor) SDL_SetCursor(cursor);
+}
+
+float Window::displayScale() const {
+    const float scale = window_ ? SDL_GetWindowDisplayScale(window_) : 0.0f;
+    return scale > 0.0f ? scale : 1.0f;
+}
+
 void Window::setMouseCaptured(bool captured) {
     if (!window_) return;
     if (captured && !hasFocus()) return;

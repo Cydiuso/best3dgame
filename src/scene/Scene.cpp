@@ -179,6 +179,20 @@ uint32_t Scene::duplicate(uint32_t id, std::string_view copySuffix) {
     return mapping.empty() ? 0 : mapping.front().second;
 }
 
+bool Scene::moveInTree(uint32_t id, uint32_t parent, uint32_t before, const Terrain& terrain) {
+    const SceneEntity* e = find(id);
+    if (!e || before == id || (parent != 0 && (!find(parent) || parent == id || isAncestor(id, parent)))) return false;
+    if (e->parent != parent && !reparent(id, parent, terrain)) return false;
+    // Siblings are listed in the order of the list: take the object out and put it in front of `before` (or behind the
+    // last object, where it is the last of its siblings)
+    const auto at = std::find_if(entities.begin(), entities.end(), [&](const SceneEntity& o) { return o.id == id; });
+    const SceneEntity moved = *at;
+    entities.erase(at);
+    const auto spot = std::find_if(entities.begin(), entities.end(), [&](const SceneEntity& o) { return o.id == before; });
+    entities.insert(before != 0 ? spot : entities.end(), moved);
+    return true;
+}
+
 bool Scene::isAncestor(uint32_t ancestor, uint32_t id) const {
     const SceneEntity* e = find(id);
     for (int guard = 0; e && e->parent != 0 && guard < 1000; ++guard) {
@@ -546,6 +560,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   shape ID LOOK STEPS C0 C1 C2 C3   (shape: look, steps of stairs, heights of the top face at the corners 0..1)
 //   ghost ID                          (shape or block without collision, SceneEntity::solid)
 //   live ID, usable ID, logic ID PATH (live object: the logic moves it; players can use it; its own rune)
+//   color ID N                        (editor: color of its row in the list of the objects, SceneEntity::color)
 std::string Scene::text() const {
     std::ostringstream out;
     out << "scene 1\n";
@@ -582,6 +597,8 @@ std::string Scene::text() const {
     }
     for (const SceneEntity& e : entities)
         if (!e.templateName.empty()) out << std::format("template {} {}\n", e.id, e.templateName);
+    for (const SceneEntity& e : entities)
+        if (e.color != 0) out << std::format("color {} {}\n", e.id, (int)e.color);
     return out.str();
 }
 
@@ -706,6 +723,11 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
                 e->steps = std::clamp(steps, kMinSteps, kMaxSteps);
                 for (int i = 0; i < 4; ++i) e->corners[i] = std::isfinite(c[i]) ? std::clamp(c[i], 0.0f, 1.0f) : 1.0f;
             }
+        } else if (key == "color") {
+            uint32_t id = 0;
+            int color = 0;
+            ls >> id >> color;
+            if (SceneEntity* e = s.find(id)) e->color = (uint8_t)std::clamp(color, 0, kEntityColors);
         } else if (key == "ghost") {
             uint32_t id = 0;
             ls >> id;

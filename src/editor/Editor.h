@@ -64,7 +64,7 @@ struct EditorOptions {
 // changes the speed); otherwise mouse wheel = forward/back. Left click selects an object, dragging moves it on the
 // ground. Click an asset in the browser, then click into the scene = place (Shift: several in a row). Tool "Terrain":
 // painting with the left button raises/lowers/smooths/levels (custom map). Del deletes, Ctrl+D duplicates, F brings the
-// camera to the object, Esc cancels.
+// camera to the object, Esc cancels. Ctrl+Z / Ctrl+Y undo and redo every change (EditorHistory.cpp).
 //
 // Tab "Project" (EditorProjectPage.cpp): map, play style, game mode with its phases, the runes every match runs and the
 // templates. A rune tab = a graph of nodes you connect; a template tab = an asset with properties (e.g. an enemy with
@@ -103,12 +103,15 @@ private:
     void buildSceneMeshes();        // objects without a dedicated renderer, markers, torches
     void drawSceneWorkspace(float dt);
     void drawViewBar();             // strip above the scene: which scene, tools
-    void drawSceneTree();
+    void drawSceneTree();           // list of the objects (EditorSceneTree.cpp)
     void drawInspector();
-    void drawAssets();
+    void drawAssets();              // asset browser (EditorAssets.cpp)
 
     // --- Frame of the window (EditorChrome.cpp) ---
     void drawTitleBar();            // own title bar with the window buttons (the window has no system frame)
+    // Button of a bar that opens something (a list, a menu): label on the left, an arrow on the right. Returns its
+    // width through w; true when clicked
+    bool dropButton(std::string_view label, float x, float y, float maxW, float h, float& w);
     void drawMainBar();             // tabs, save, play
     void drawStatusBar();
     void applyTheme(std::string_view key);
@@ -123,6 +126,7 @@ private:
     std::string themeKey_;          // as saved in panels.txt (empty = default)
     std::string language_;          // language of the interface as saved in panels.txt (code; empty = the game's)
     std::string hint_, figures_;    // status bar of this frame: what you can do here; figures of the workspace
+    std::string panelHint_;         // ... from the area under the mouse (list of the objects, asset browser): goes first
     uint32_t    figuresColor_ = 0;
     std::string confirmAction_;     // action waiting for its second click
     double      confirmUntil_ = 0;
@@ -131,7 +135,7 @@ private:
     // The button "Project: NAME" at the left of the title bar opens a menu: save, play, project selection, the projects
     // opened last, folder of the project, options, quit. While it is open nothing below it sees the mouse or keys
     // (Input::swallowFrame) – so updateMenu runs first in the frame and drawMenu last.
-    enum class MenuAction { None, Save, Play, Projects, Recent, Folder, Options, Quit };
+    enum class MenuAction { None, Save, Undo, Redo, Play, Projects, Recent, Folder, Options, Quit };
     struct MenuItem {
         std::string label, key; // key: shortcut shown at the right
         Icon        icon = Icon::Count; // in front of the label (Count = none)
@@ -155,8 +159,12 @@ private:
     void drawOptionsPage();
     bool  optionsOpen_ = false;
     float optionsScroll_ = 0, optionsWidth_ = 0; // width of the column of settings (pixels) while the scene is shown
-    int   uiScalePercent_ = 100;     // size of the interface (70..150)
-    int   fontPercent_ = 100;        // font size (90..125)
+    // Size of the interface in percent (kMinUiScale..kMaxUiScale): 100 = one unit is one pixel on a display without
+    // scaling – a fixed size as in other tools (times Window::displayScale), not a share of the window
+    static constexpr int kMinUiScale = 50, kMaxUiScale = 200;
+    int   uiScalePercent_ = 100;
+    int   fontPercent_ = 100;        // font size (80..125)
+    float displayScale_ = 1;         // scale of the display the window is on (test runs: 1)
     bool  openLastAtStart_ = false;  // skip the project selection: straight into the project opened last
     // Graphics of the scene in the editor (the "preview"): level per setting, -1 = as the renderer starts (by GPU)
     enum Gfx { GfxShadows, GfxMsaa, GfxScale, GfxReflections, GfxClouds, GfxShafts, GfxBloom, GfxOcclusion, kGfxCount };
@@ -195,6 +203,14 @@ private:
     bool                      newSceneAsMap_ = true;
     // labelWidth: width of the label in UI units
     bool numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth = 70);
+    // Name as a text field that keeps what is typed until Enter or until the field is left (so it can be emptied and
+    // typed anew); true then, with the new text in typed, if it differs from current. labelWidth: pixels
+    bool nameField(std::string_view label, const std::string& current, std::string& typed, float x, float y, float w,
+                   float h, float labelWidth);
+    // Key of the field being edited (editLabel_): its label and what it belongs to – a field of the same label that
+    // shows something else meanwhile (another object selected) must not take the typed text over
+    std::string editKey(std::string_view label, std::string_view owner) const;
+    uint64_t frameNo_ = 0, editSeen_ = 0; // frame counter; frame in which the field being edited was last shown
 
     // --- Viewport ---
     bool     overViewport() const;
@@ -467,16 +483,109 @@ private:
     bool runStyleScript(const std::vector<std::string>& words);
     float styleScroll_ = 0, styleHeight_ = 0;
     void assignRune(const std::string& path);           // rune of the open scene (empty = none)
-    void drawRuneBrowser(float x0, float y0, float w0, float y1); // tab "Runes" of the asset browser
-    void drawRuneInspector(float x, float& y, float w);          // the chosen card in the inspector
+    void drawRuneInspector(float x, float& y, float w);          // a chosen rune or folder in the inspector
     bool runRuneScript(const std::vector<std::string>& words);
     void setRunsInProject(const std::string& path, bool runs);
     std::string runeOpen_;                   // path of the rune of the active tab (empty = none)
     LogicGraph  noGraph_;                    // logicGraph() without a rune
-    std::string runeFolder_;                 // folder the tab "Runes" shows (empty = top level)
-    std::string runeChosen_;                 // card selected there: path of a rune, or a folder with a '/' at the end
-    double      runeClickAt_ = -10;          // last click on a card of the asset browser (double click opens: runes, folders, templates)
-    std::string runeClicked_;
+
+    // --- Asset browser (EditorAssets.cpp): everything the project consists of, in the folders of the project – runes,
+    // templates and the assets of the engine it uses (logic/Project.h ProjectAsset). The user makes folders, renames,
+    // moves and removes entries (right click, dragging a card onto a folder); names are unique within a folder ---
+    enum class EntryKind { Folder, Rune, Template, Asset };
+    struct AssetEntry {
+        EntryKind   kind = EntryKind::Folder;
+        std::string path;     // folder + name
+        size_t      index = 0; // into project_.runes, templates or assets
+    };
+    std::vector<AssetEntry> folderEntries(const std::string& folder) const; // folders first, then by name
+    bool findEntry(std::string_view path, AssetEntry& entry) const;         // path of a folder without the '/' at its end
+    bool entryNameFree(const std::string& folder, const std::string& name) const;
+    std::string freeEntryName(const std::string& folder, const std::string& base) const;
+    void fillProjectAssets();                    // a project without a list of assets: all of the engine, in folders
+    int  restoreEngineAssets();                  // add those the project no longer has; returns how many
+    bool renameEntry(const AssetEntry& entry, const std::string& name);       // false + message if not possible
+    bool moveEntry(const AssetEntry& entry, const std::string& folder);       // into this folder (empty = top level)
+    void deleteEntry(const AssetEntry& entry);
+    bool moveFolder(const std::string& folder, const std::string& renamed);   // with everything in it
+    bool moveRune(const std::string& path, const std::string& renamed);       // references follow
+    bool renameTemplate(const std::string& before, const std::string& name);
+    bool deleteTemplate(const std::string& name);                              // the last one stays
+    void newTemplate(const std::string& folder);
+    void openEntry(const AssetEntry& entry);     // double click: into the folder, the tab of a rune or template
+    void armEntry(const AssetEntry& entry);      // an asset or template: placed with the next click into the scene
+    void entryMenu(const AssetEntry& entry);     // right click on a card
+    void newEntryMenu();                         // right click on empty space, button "+ New"
+    bool drawAssetInspector(float x, float& y, float w); // the chosen card in the inspector (false: none chosen)
+    bool runAssetScript(const std::vector<std::string>& words);
+    std::string assetFolder_;                // folder the asset browser shows (empty = top level)
+    std::string cardChosen_;                 // card selected there: its path; a folder with a '/' at the end
+    double      cardClickAt_ = -10;          // last click on a card (a double click opens it)
+    std::string cardClicked_;
+    std::string cardDrag_;                   // card held with the mouse (as cardChosen_; empty = none)
+    float       cardDragX_ = 0, cardDragY_ = 0;
+    bool        cardDragging_ = false;       // ... and moved far enough: it is being dragged
+
+    // --- Context menus (EditorPopup.cpp): a list at the mouse, above everything. While it is open it takes mouse and
+    // keys (as the menu of the title bar); a row of colors can stand in for a label ---
+    struct PopupItem {
+        std::string           label;
+        std::string           key;       // shortcut shown at the right
+        std::function<void()> run;       // nothing to run and no colors: a heading
+        bool                  enabled = true, separator = false;
+        std::vector<uint32_t> swatches;  // colors to pick from (0 = "none")
+        std::function<void(int)> pick;   // ... the index picked
+        int                   marked = -1; // the one that applies right now
+    };
+    void openPopup(std::vector<PopupItem> items); // at the mouse
+    void updatePopup();                           // first in the frame
+    void drawPopup();                             // last
+    void popupLayout(float& w, float& h) const;
+    std::vector<PopupItem> popup_;
+    bool  popupOpen_ = false;
+    float popupX_ = 0, popupY_ = 0;
+    int   popupHot_ = -1, popupHotSwatch_ = -1;
+    // Renaming in place (a row of the list of the objects, a card of the asset browser): a text field instead of the
+    // name. key says what is renamed ("object 12", "card Folder/Name")
+    void beginRename(std::string key, std::string text);
+    bool renaming(std::string_view key) const { return !renameKey_.empty() && renameKey_ == key; }
+    // The field; true once when the name is taken over (Enter, a click elsewhere) – name then holds it. Esc cancels
+    bool renameField(std::string_view key, float x, float y, float w, float h, std::string& name);
+    std::string renameKey_, renameText_;
+
+    // --- Undo and redo (EditorHistory.cpp): Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z. Nothing has to report its changes: whenever
+    // input has come to rest the editor compares scene and project with the state before (their text) and remembers
+    // the one before as a step – so every tool is covered, also future ones. One drag, one typed name = one step.
+    // The heights of a custom map are not in the text: sculpting notes the patch it has changed ---
+    struct TerrainPatch {
+        int                x0 = 0, z0 = 0, w = 0, h = 0; // grid points
+        std::vector<float> before, after;                // heights of the patch, row by row
+    };
+    struct HistoryState {
+        std::shared_ptr<const Scene>   scene;   // (shares the height grid with the open scene)
+        std::shared_ptr<const Project> project;
+    };
+    struct HistoryStep {
+        HistoryState state;   // undo: the state before the change; redo: the one after it
+        TerrainPatch terrain; // heights the change touched
+        std::string  what;    // for the message: "scene", "project" ...
+    };
+    static constexpr size_t kMaxHistory = 200;
+    void noteInput();                  // start of the frame: has the user done anything?
+    void updateHistory(bool force = false); // end of the frame: remember a step if something has changed
+    void resetHistory();               // another scene or project: nothing to undo
+    void undo();
+    void redo();
+    void restoreHistory(const HistoryStep& step, bool forward);
+    void keepTabsAfterRestore();
+    std::vector<HistoryStep> undo_, redo_;
+    HistoryState       historyNow_;
+    std::string        historySceneText_, historyProjectText_; // what historyNow_ looks like as text
+    std::vector<float> historyHeights_;   // heights of the custom map at the last step
+    bool               historyPending_ = false; // input since the last comparison
+    bool               terrainTouched_ = false; // sculpted since the last step
+    int                documents_ = 0, historyDocuments_ = -1; // counts loaded scenes and projects
+    double             historyCheckAt_ = 0;
     void    openNodeSuggestions(const LogicPin& from, float canvasX, float canvasY);
     std::vector<NodeSuggestion> nodeSuggestions() const; // for suggestFrom_, narrowed by suggestSearch_
     void    suggestionRect(size_t count, float& x, float& y, float& w, float& h) const;
@@ -556,6 +665,7 @@ private:
     bool        startMaximized_ = false; // from panels.txt: the window opens like this
     std::string startMonitor_;
     int   dividerHot_ = -1, dividerDrag_ = -1;
+    bool  dividerVertical_ = true;  // the edge under the mouse runs from top to bottom (shape of the mouse cursor)
     float dividerGrab_ = 0;         // distance of the mouse to the edge when grabbing (pixels)
     float dividerRect_[4] = {};     // highlight of this frame (x, y, w, h)
 
@@ -597,16 +707,24 @@ private:
     std::vector<uint32_t> selection() const;       // all selected, selected_ first
     std::vector<uint32_t> selectionRoots() const;  // without those below another selected object
     void pruneSelection();
+    // List of the objects (EditorSceneTree.cpp): rows can be dragged to another place or into another object, renamed
+    // in place (F2) and colored (right click)
+    void treeMenu(uint32_t id);
+    void dropTreeDrag(uint32_t target, int zone); // zone: -1 in front of target, 0 into it, +1 behind it
+    uint32_t treeDrag_ = 0;            // row held with the mouse (0 = none)
+    float    treeDragY_ = 0;
+    bool     treeDragging_ = false;    // ... and moved far enough
+    bool     treeSelectOnRelease_ = false; // a click on one of several selected rows: only it stays, unless dragged
     void deleteSelection();
     void duplicateSelection();
     void groupSelection();
     std::string   placing_;          // asset placed with the next click
     std::string   placingTemplate_;  // ... for an enemy (asset "enemy"): its template
+    std::string   placingName_;      // ... its name in the project (the new object is called like it; empty: the engine's)
     bool          changed_ = false;  // unsaved
     std::string   status_;           // message in the status bar (say)
     ChildProcess  playProcess_;      // started game (play, F5)
     double        statusUntil_ = 0;
-    std::string   assetCategory_ = "Trees"; // English key of the catalog (scene/Scene.cpp)
     float         treeScroll_ = 0;
     float         assetScroll_ = 0; // asset browser: cards in rows, the mouse wheel scrolls
 

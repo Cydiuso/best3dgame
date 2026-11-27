@@ -30,6 +30,12 @@ public:
     // Key was pressed in this frame (including key repeat)
     bool wasKeyPressed(int virtualKey) const { return passes(virtualKey) && framePressed_[virtualKey & 0xFF]; }
     bool isKeyHeld(int virtualKey) const { return passes(virtualKey) && keys_[virtualKey & 0xFF]; } // also without capture
+    // Any key was pressed in this frame (editor: something may have changed)
+    bool anyKeyPressed() const {
+        for (bool pressed : framePressed_)
+            if (pressed) return true;
+        return false;
+    }
     bool wasMouseClicked() const { return !textMode_ && frameClicked_; }   // left button pressed
     bool wasMouseReleased() const { return frameReleased_; }               // left button released
     bool isMouseDown() const { return !textMode_ && !swallowed_ && mouseDown_; } // left button held

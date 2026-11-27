@@ -67,29 +67,27 @@ void Editor::drawSceneWorkspace(float dt) {
     else
         hint_ = tr("Right button + WASD/Q/E: fly  ·  click: select (Shift: several)  ·  W/E/R: move, rotate, scale "
                    "(Shift snaps)  ·  Del: delete  ·  Ctrl+D: duplicate  ·  F: look at it");
+    if (!panelHint_.empty() && placing_.empty()) hint_ = panelHint_; // the area under the mouse knows better
     figures_ = sceneIsMap() ? tr("Map of the project") : tr("Not the map of the project - plays alone");
     figuresColor_ = sceneIsMap() ? th().ok : th().textDim;
 }
 
 // Strip above the scene: which scene this is (a click leads to the list of the scenes), whether it is the map of the
-// project, and the tools. What does not fit into a narrow scene is left out from the right; the tools come before the
-// time of day, which the inspector shows as well.
+// project, and the tools. What does not fit into a narrow scene is left out from the right. (The time of day is a
+// setting of the scene: it stands in the inspector, not here.)
 void Editor::drawViewBar() {
     const float S = s(), x0 = viewLeft(), x1 = viewRight(), y0 = contentTop(), H = viewTop() - y0;
     const float line = std::max(1.0f, std::round(S));
     overlay_.rect(x0, y0, x1 - x0, H, th().header);
     overlay_.rect(x0, y0 + H - line, x1 - x0, line, th().border);
-    const float y = y0 + 4 * S, h = H - 8 * S - line, limit = x1 - kPad * S;
-    float x = x0 + kPad * S;
-    auto width = [&](std::string_view label) { return Overlay::textWidth(label, S, FontStyle::Bold) + 24 * S; };
+    const float y = y0 + kBarGap * S, h = H - 2 * kBarGap * S - line, limit = x1 - 4 * S;
+    float x = x0 + 4 * S;
+    auto width = [&](std::string_view label) { return Overlay::textWidth(label, S, FontStyle::Bold) + 2 * kButtonPad * S; };
 
-    // Scene: its name, an arrow shows that there is more behind it
-    const std::string sceneLabel = trf("Scene: {}", scene_->name + (changed_ ? " *" : ""));
-    // (the label is centered in the button: as much room left of it as the arrow takes on the right)
-    const float sceneW = std::min(width(sceneLabel) + 40 * S, limit - x);
-    if (ui_.button(fitText(sceneLabel, sceneW - 64 * S, S, FontStyle::Bold), x, y, sceneW, h)) closeScene();
-    iconCentered(Icon::ChevronDown, x + sceneW - 8 * S - iconSize() * 0.5f, y + h * 0.5f + S, th().textDim);
-    x += sceneW + 6 * S;
+    // Scene: its name, an arrow shows that there is more behind it (the list of the scenes)
+    float sceneW = 0;
+    if (dropButton(trf("Scene: {}", scene_->name + (changed_ ? " *" : "")), x, y, limit - x, h, sceneW)) closeScene();
+    x += sceneW + 4 * S;
     if (!sceneIsMap()) {
         const std::string label = tr("Use as map");
         if (x + width(label) <= limit && ui_.button(label, x, y, width(label), h)) {
@@ -97,11 +95,11 @@ void Editor::drawViewBar() {
             projectDirty_ = true;
             say(trf("{} is now the map of the project {} - save with Ctrl+S", scene_->name, project_.name));
         }
-        x += width(label) + 6 * S;
+        x += width(label) + 4 * S;
     }
-    x += 6 * S;
-    overlay_.rect(x, y0 + 7 * S, line, H - 14 * S, th().ui.fieldBorder);
-    x += 12 * S;
+    x += 3 * S;
+    overlay_.rect(x, y0 + 6 * S, line, H - 12 * S - line, th().ui.fieldBorder);
+    x += 7 * S;
 
     // Tools; with the key in the label if there is room
     struct ToolButton {
@@ -115,7 +113,7 @@ void Editor::drawViewBar() {
                                         {trKey("Scale (R)"), trKey("Scale"), GizmoMode::Scale, false},
                                         {trKey("Shape terrain"), trKey("Terrain"), GizmoMode::Move, true}};
     float fullW = 0;
-    for (const ToolButton& b : kTools) fullW += width(tr(b.full)) + 4 * S;
+    for (const ToolButton& b : kTools) fullW += width(tr(b.full)) + 3 * S;
     const bool brief = x + fullW > limit;
     for (const ToolButton& b : kTools) {
         if (b.sculpt && !scene_->grid) continue; // the valley from the seed cannot be shaped
@@ -129,35 +127,29 @@ void Editor::drawViewBar() {
             else gizmoMode_ = b.mode;
         }
         if (active) overlay_.rect(x, y + h - std::max(2.0f, 2 * S), bw, std::max(2.0f, 2 * S), th().accent);
-        x += bw + 4 * S;
+        x += bw + 3 * S;
     }
+}
 
-    // Right: time of day, if there is room left – the clock and a track without a label (the strip is too low for
-    // the two lines of a slider row)
-    const float sliderW = 108 * S, clockW = Overlay::textWidth("00:00", S, FontStyle::Bold) + 10 * S;
-    if (limit - x >= sliderW + clockW + 12 * S) {
-        float hours = scene_->hours;
-        const std::string clock = std::format("{:02d}:{:02d}", (int)hours, (int)(std::fmod(hours, 1.0f) * 60));
-        overlay_.text(limit - sliderW - clockW, y0 + (H - line - Overlay::lineHeight(S)) * 0.5f, clock, th().text, S, true,
-                      FontStyle::Bold);
-        if (ui_.slider("", hours, 0.0f, 24.0f, "", limit - sliderW, y0 + (H - line - 20 * S) * 0.5f, sliderW, 20 * S, 0.25f)) {
-            scene_->hours = hours;
-            changed_ = true;
-        }
-    }
+std::string Editor::editKey(std::string_view label, std::string_view owner) const {
+    return std::string(label) + "\x01" + std::string(owner);
 }
 
 bool Editor::numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth) {
     // Number as a text field: typing goes into editText_, taken over with Enter or when leaving the field
-    const bool editing = editLabel_ == label;
+    const std::string key = editKey(label, std::to_string(selected_));
+    bool editing = editLabel_ == key;
+    if (editing && editSeen_ + 1 < frameNo_) editLabel_.clear(), editing = false; // not shown meanwhile: typed text is gone
+    if (editing) editSeen_ = frameNo_;
     std::string text = editing ? editText_ : formatNumber(value);
     const std::string shown = text;
     const bool enter = ui_.textField(label, text, 16, x, y, w, h, labelWidth * s());
     if (text != shown) {
-        editLabel_ = label;
+        editLabel_ = key;
         editText_ = text;
+        editSeen_ = frameNo_;
     }
-    if (editLabel_ == label && (enter || (!ui_.typing() && editing))) {
+    if (editLabel_ == key && (enter || (!ui_.typing() && editing))) {
         float parsed = value;
         std::string normalized = editText_; // comma like a dot
         std::replace(normalized.begin(), normalized.end(), ',', '.');
@@ -172,59 +164,26 @@ bool Editor::numberField(std::string_view label, float& value, float x, float y,
     return false;
 }
 
-void Editor::drawSceneTree() {
-    const float S = s(), x = 0, y = contentTop(), w = viewLeft(), h = contentBottom() - y;
-    panelGround(x, y, w, h);
-    overlay_.rect(x + w - std::max(1.0f, S), y, std::max(1.0f, S), h, th().border);
-    const float headBottom = panelHeader(x, y, w - std::max(1.0f, S), trf("Objects ({})", scene_->entities.size()));
-    const float buttonsY = y + h - (kRowH + kPad) * S;
-    // Buttons at the bottom: new group, delete
-    if (ui_.button(tr("+ Group"), x + kPad * S, buttonsY, (w - 3 * kPad * S) * 0.5f, kRowH * S)) {
-        select(scene_->add("group", 0, {camera_.position.x, 0, camera_.position.z}, 0));
-        scene_->find(selected_)->name = tr("Group");
-        markChanged(false);
+bool Editor::nameField(std::string_view label, const std::string& current, std::string& typed, float x, float y, float w,
+                       float h, float labelWidth) {
+    const std::string key = editKey(label, current);
+    bool editing = editLabel_ == key;
+    if (editing && editSeen_ + 1 < frameNo_) editLabel_.clear(), editing = false;
+    if (editing) editSeen_ = frameNo_;
+    std::string text = editing ? editText_ : current;
+    const std::string shown = text;
+    const bool enter = ui_.textField(label, text, 60, x, y, w, h, labelWidth);
+    if (text != shown) {
+        editLabel_ = key;
+        editText_ = text;
+        editSeen_ = frameNo_;
     }
-    if (selected_ && ui_.button(tr("Delete"), x + w * 0.5f + kPad * 0.5f * S, buttonsY, (w - 3 * kPad * S) * 0.5f, kRowH * S)) {
-        deleteSelection();
+    if (editLabel_ == key && (enter || (!ui_.typing() && editing))) {
+        editLabel_.clear();
+        typed = editText_;
+        return typed != current;
     }
-
-    // Rows (parents before children, indented); the mouse wheel over the list scrolls
-    const float listTop = headBottom + 4 * S, listBottom = buttonsY - kPad * S, rowH = 20 * S;
-    const std::vector<uint32_t> order = scene_->treeOrder();
-    const Input& in = window_.input();
-    const bool overList = in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= listTop && in.mouseY() < listBottom;
-    if (overList && in.wheel() != 0) treeScroll_ -= in.wheel() * rowH * 3;
-    treeScroll_ = std::clamp(treeScroll_, 0.0f, std::max(0.0f, (float)order.size() * rowH - (listBottom - listTop)));
-    if (order.empty())
-        overlay_.text(x + kPad * S, listTop + 4 * S, fitText(tr("(empty - choose an asset below)"), w - 2 * kPad * S, S), th().textDim, S);
-    for (size_t i = 0; i < order.size(); ++i) {
-        const float ry = listTop + (float)i * rowH - treeScroll_;
-        if (ry < listTop - 1 || ry + rowH > listBottom + 1) continue;
-        const SceneEntity* e = scene_->find(order[i]);
-        const AssetDef* def = findAsset(e->asset);
-        const float indent = (float)scene_->depth(e->id) * 14 * S;
-        const bool sel = isSelected(e->id);
-        const bool hot = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w - 2 * S && in.mouseY() >= ry && in.mouseY() < ry + rowH;
-        if (sel) overlay_.rect(x + 2 * S, ry, w - 4 * S, rowH, th().selection);
-        else if (hot) overlay_.rect(x + 2 * S, ry, w - 4 * S, rowH, th().hover);
-        const char* mark = def && def->kind == AssetKind::Group ? "+ " : "  ";
-        overlay_.text(x + kPad * S + indent, ry + 2 * S, std::string(mark) + e->name, th().text, S);
-        if (hot && in.wasMouseClicked()) {
-            // As in file lists: Ctrl adds or removes this row, Shift selects all rows from the selected one to here
-            const auto from = std::find(order.begin(), order.end(), selected_);
-            if (in.isKeyHeld(VK_CONTROL)) {
-                toggleSelected(e->id);
-            } else if (in.isKeyHeld(VK_SHIFT) && from != order.end()) {
-                const size_t a = (size_t)(from - order.begin()), lo = std::min(a, i), hi = std::max(a, i);
-                for (size_t k = lo; k <= hi; ++k)
-                    if (order[k] != e->id && !isSelected(order[k])) alsoSelected_.push_back(order[k]);
-                if (!isSelected(e->id)) toggleSelected(e->id); // the clicked one becomes the one the inspector shows
-            } else {
-                select(e->id);
-            }
-            ui_.focus(-1);
-        }
-    }
+    return false;
 }
 
 void Editor::drawInspector() {
@@ -272,10 +231,7 @@ void Editor::drawInspector() {
     }
 
     SceneEntity* e = scene_->find(selected_);
-    if (!e && !runeChosen_.empty() && assetCategory_ == "Runes") { // a card of the tab "Runes" is chosen
-        drawRuneInspector(x, y, w);
-        return;
-    }
+    if (!e && !cardChosen_.empty() && drawAssetInspector(x, y, w)) return; // a card of the asset browser is chosen
     if (!e) {
         // Nothing selected: what belongs to the scene as a whole
         heading(tr("Scene"));
@@ -322,6 +278,7 @@ void Editor::drawInspector() {
                               trKey("R at a volume or shape: drag sides and corners"),
                               trKey("(Shift while dragging: snap)"), trKey("Choose an asset below, click into the scene"),
                               trKey("(Shift: place several)"), trKey("Del deletes, Ctrl+D duplicates"),
+                              trKey("Ctrl+Z: undo, Ctrl+Y: redo"),
                               trKey("F: look at it, Ctrl+S: save"), trKey("F5: play the scene")};
         for (const char* text : help) {
             y += wrappedText(overlay_, x, y, w, tr(text), th().textDim, S * 0.9f) + 2 * S;
@@ -575,126 +532,6 @@ void Editor::drawInspector() {
         for (const char* text : help) {
             y += wrappedText(overlay_, x, y, w, tr(text), th().textDim, S * 0.9f) + 2 * S;
         }
-    }
-}
-
-void Editor::drawAssets() {
-    const float S = s(), x0 = viewLeft(), y0 = viewBottom(), w0 = viewRight() - viewLeft(), h0 = contentBottom() - y0;
-    const float line = std::max(1.0f, std::round(S)), tabH = 26 * S;
-    panelGround(x0, y0, w0, h0);
-    // Title strip with the categories as tabs
-    overlay_.rect(x0, y0, w0, tabH + line, th().header);
-    overlay_.rect(x0, y0, w0, line, th().border);
-    overlay_.rect(x0, y0 + tabH, w0, line, th().border);
-    // Tabs per category (order as in the catalog)
-    std::vector<std::string> categories;
-    for (const AssetDef& a : assetCatalog())
-        if (std::find(categories.begin(), categories.end(), a.category) == categories.end())
-            categories.push_back(a.category);
-    categories.push_back("Runes"); // graphs of the project in folders (EditorRunes.cpp), not objects of the scene
-    float x = x0 + kPad * S;
-    float allTabs = 0;
-    for (const std::string& c : categories) allTabs += Overlay::textWidth(tr(c), S, FontStyle::Bold) + 24 * S;
-    if (x + allTabs > x0 + w0) {
-        // Not all tabs fit (narrow scene, large interface): one choice row with arrows instead, so every category stays
-        // reachable
-        const auto at = std::ranges::find(categories, assetCategory_);
-        const int index = at == categories.end() ? 0 : (int)(at - categories.begin());
-        const float rowW = std::min(w0 - 2 * kPad * S, 360 * S);
-        if (const int step = ui_.choice(tr("Category"), tr(categories[(size_t)index]), x, y0 + line + 1 * S, rowW,
-                                        tabH - line - 2 * S, index, (int)categories.size())) {
-            assetCategory_ = categories[(size_t)std::clamp(index + step, 0, (int)categories.size() - 1)];
-            assetScroll_ = 0;
-        }
-    } else {
-        for (const std::string& c : categories) { // c: English key of the catalog
-            const float tw = Overlay::textWidth(tr(c), S, FontStyle::Bold) + 20 * S;
-            if (ui_.tab(tr(c), x, y0 + line, tw, tabH - line, c == assetCategory_)) {
-                assetCategory_ = c;
-                assetScroll_ = 0;
-            }
-            x += tw + 4 * S;
-        }
-    }
-    if (assetCategory_ == "Runes") {
-        drawRuneBrowser(x0, y0 + tabH + line, w0, y0 + h0);
-        return;
-    }
-    // Cards of the assets in rows (a taller panel shows more of them); the mouse wheel over the cards scrolls
-    const float gridTop = y0 + tabH + 8 * S, gridBottom = y0 + h0 - 6 * S, gap = 6 * S;
-    const float cardH = std::min(gridBottom - gridTop, 128 * S), cardW = std::max(104 * S, cardH - 18 * S);
-    const int perRow = std::max(1, (int)((w0 - 2 * kPad * S + gap) / (cardW + gap)));
-    // Cards of the category: one per asset; for "Gegner" one per enemy template of the project
-    struct Card {
-        const AssetDef*      def;
-        const AssetTemplate* tmpl; // enemy: its template
-    };
-    std::vector<Card> cards;
-    for (const AssetDef& a : assetCatalog()) {
-        if (assetCategory_ != a.category) continue;
-        if (a.kind != AssetKind::Enemy) {
-            cards.push_back({&a, nullptr});
-            continue;
-        }
-        for (const AssetTemplate& t : project_.templates)
-            if (t.base == "enemy") cards.push_back({&a, &t});
-    }
-    const int count = (int)cards.size();
-    const int rows = (count + perRow - 1) / perRow;
-    const Input& in = window_.input();
-    const bool overGrid = !dividerBusy() && in.mouseX() >= x0 && in.mouseX() < x0 + w0 && in.mouseY() >= gridTop && in.mouseY() < gridBottom;
-    if (overGrid && in.wheel() != 0) assetScroll_ -= in.wheel() * (cardH + gap);
-    assetScroll_ = std::clamp(assetScroll_, 0.0f, std::max(0.0f, (float)rows * (cardH + gap) - gap - (gridBottom - gridTop)));
-    int slot = 0;
-    for (const Card& card : cards) {
-        const AssetDef& a = *card.def;
-        const int col = slot % perRow, row = slot / perRow;
-        ++slot;
-        x = x0 + kPad * S + (float)col * (cardW + gap);
-        const float cardY = gridTop + (float)row * (cardH + gap) - assetScroll_;
-        if (cardY < gridTop - 1 || cardY + cardH > gridBottom + 1) continue; // only whole cards
-        const bool armed = placing_ == a.key && (!card.tmpl || placingTemplate_ == card.tmpl->name);
-        if (ui_.card(x, cardY, cardW, cardH, armed)) {
-            // A template: a double click opens it in its tab (the first click armed it, the second takes that back)
-            const std::string key = card.tmpl ? "template:" + card.tmpl->name : std::string();
-            if (card.tmpl && runeClicked_ == key && time_ - runeClickAt_ < 0.45) {
-                placing_.clear();
-                runeClicked_.clear();
-                openTab(Workspace::Templates, card.tmpl->name);
-                return;
-            }
-            runeClicked_ = key;
-            runeClickAt_ = time_;
-            placing_ = armed ? std::string() : std::string(a.key);
-            placingTemplate_ = card.tmpl ? card.tmpl->name : std::string();
-            tool_ = Tool::Select;
-        }
-        const size_t index = (size_t)(&a - assetCatalog().data());
-        if (card.tmpl) {
-            // Enemy template: drawn icon in its colors (follows every change to the template right away), with a custom
-            // model its file stands above it
-            const MonsterDef look = Project::monsterDefsOf({card.tmpl, 1}).front();
-            const float pic = std::min(cardW - 8 * S, cardH - 26 * S);
-            drawTemplateIcon(x + (cardW - pic) * 0.5f, cardY + 4 * S, pic, look.style);
-            if (!look.style.model.empty())
-                overlay_.textCentered(x + cardW * 0.5f, cardY + 5 * S, look.style.model, th().textDim, S * 0.8f);
-            overlay_.textCentered(x + cardW * 0.5f, cardY + cardH - 20 * S, card.tmpl->name,
-                                  th().text, S, true, FontStyle::Bold);
-        } else if (index < hasThumb_.size() && hasThumb_[index]) {
-            // Thumbnail at the top, name below it
-            const float pic = std::min(cardW - 8 * S, cardH - 26 * S);
-            const int perRow = (int)HudRenderer::kImageAtlasSize / kThumbSize;
-            const float atlas = (float)HudRenderer::kImageAtlasSize, cell = (float)kThumbSize / atlas;
-            const float u = (float)((int)index % perRow) * cell, v = (float)((int)index / perRow) * cell;
-            overlay_.image(x + (cardW - pic) * 0.5f, cardY + 4 * S, pic, pic, u, v, u + cell, v + cell,
-                           armed ? 0xFFFFFFFF : 0xE6E6E6FF);
-            overlay_.textCentered(x + cardW * 0.5f, cardY + cardH - 20 * S, tr(a.name),
-                                  th().text, S, true, FontStyle::Bold);
-        } else {
-            overlay_.textCentered(x + cardW * 0.5f, cardY + cardH * 0.5f - Overlay::lineHeight(S) * 0.5f, tr(a.name),
-                                  th().text, S, true, FontStyle::Bold);
-        }
-        if (armed) overlay_.outline(x, cardY, cardW, cardH, std::max(2.0f, 2 * S), th().accent);
     }
 }
 

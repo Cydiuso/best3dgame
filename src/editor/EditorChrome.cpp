@@ -54,9 +54,14 @@ std::string fitText(std::string_view text, float maxWidth, float scale, FontStyl
     return shown + "...";
 }
 
+// Scale of the interface (pixels per unit). A fixed size as in other tools: the scale of the display times the option
+// "Interface size" – a larger window shows more, it does not make the widgets larger. Only a window too small for the
+// layout (kMinLayoutW x kMinLayoutH units) shrinks it
 float Editor::s() const {
+    constexpr float kMinLayoutW = 900, kMinLayoutH = 520;
     const float H = (float)window_.clientHeight(), W = (float)window_.clientWidth();
-    return std::max(0.5f, std::min(H / 760.0f, W / 1280.0f)) * (float)uiScalePercent_ / 100.0f; // option "Interface size"
+    const float wanted = displayScale_ * (float)uiScalePercent_ / 100.0f;
+    return std::max(0.4f, std::min({wanted, W / kMinLayoutW, H / kMinLayoutH}));
 }
 float Editor::titleBottom() const { return std::round(kTitleH * s()); }
 float Editor::contentTop() const { return titleBottom() + std::round(kBarH * s()); }
@@ -104,6 +109,7 @@ void Editor::divider(Size which, bool vertical, float edge, float from, float to
                                                std::abs(across - edge) <= kGrip && along >= from && along < to);
     if (!hot) return;
     dividerHot_ = which;
+    dividerVertical_ = vertical;
     const float t = std::max(2.0f, 3 * S);
     if (vertical) dividerRect_[0] = edge - t * 0.5f, dividerRect_[1] = from, dividerRect_[2] = t, dividerRect_[3] = to - from;
     else dividerRect_[0] = from, dividerRect_[1] = edge - t * 0.5f, dividerRect_[2] = to - from, dividerRect_[3] = t;
@@ -147,8 +153,9 @@ void Editor::loadSettings() {
         else if ((key == "recent" || key == "project") && // "project": the one opened last, before there was a list
                  std::find(recent_.begin(), recent_.end(), value) == recent_.end())
             recent_.push_back(value);
-        else if (key == "ui-scale") uiScalePercent_ = std::clamp((int)number, 70, 150);
-        else if (key == "font-size") fontPercent_ = std::clamp((int)number, 90, 125);
+        // ("ui-scale" of older versions was a share of the window height: not taken over)
+        else if (key == "interface-size") uiScalePercent_ = std::clamp((int)number, kMinUiScale, kMaxUiScale);
+        else if (key == "font-size") fontPercent_ = std::clamp((int)number, 80, 125);
         else if (key == "open-last") openLastAtStart_ = number != 0;
         for (int i = 0; i < kGfxCount; ++i)
             if (key == gfxName((Gfx)i)) gfx_[i] = (int)number;
@@ -171,7 +178,7 @@ void Editor::saveSettings() const {
     out << std::format("maximized {}\nmonitor {}\n", window_.isMaximized() ? 1 : 0, window_.monitorName());
     if (!language_.empty()) out << "language " << language_ << "\n";
     if (!themeKey_.empty()) out << "theme " << themeKey_ << "\n";
-    out << std::format("ui-scale {}\nfont-size {}\nopen-last {}\n", uiScalePercent_, fontPercent_, openLastAtStart_ ? 1 : 0);
+    out << std::format("interface-size {}\nfont-size {}\nopen-last {}\n", uiScalePercent_, fontPercent_, openLastAtStart_ ? 1 : 0);
     for (int i = 0; i < kGfxCount; ++i)
         if (gfx_[i] >= 0) out << std::format("{} {}\n", gfxName((Gfx)i), gfx_[i]);
     for (const std::string& name : recent_) out << "recent " << name << "\n";
@@ -212,9 +219,21 @@ float Editor::panelHeader(float x, float y, float w, std::string_view title) {
     const float S = s(), h = std::round(kHeaderH * S), line = std::max(1.0f, std::round(S));
     overlay_.rect(x, y, w, h, th().header);
     overlay_.rect(x, y + h - line, w, line, th().border);
-    overlay_.text(x + kPad * S, y + (h - Overlay::lineHeight(S * 0.9f)) * 0.5f, fitText(title, w - 2 * kPad * S, S * 0.9f, FontStyle::Bold),
+    overlay_.text(x + kPad * S, y + (h - line - Overlay::lineHeight(S * 0.9f)) * 0.5f, fitText(title, w - 2 * kPad * S, S * 0.9f, FontStyle::Bold),
                   th().textDim, S * 0.9f, true, FontStyle::Bold);
     return y + h;
+}
+
+bool Editor::dropButton(std::string_view label, float x, float y, float maxW, float h, float& w) {
+    const float  S = s(), arrow = iconSize(), inner = kButtonPad * S;
+    const Input& in = window_.input();
+    const std::string shown = fitText(label, maxW - 2 * inner - 3 * S - arrow, S, FontStyle::Bold);
+    w = inner + Overlay::textWidth(shown, S, FontStyle::Bold) + 3 * S + arrow + inner - 3 * S;
+    const bool hot = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + h;
+    overlay_.rect(x, y, w, h, hot ? th().ui.buttonHot : th().ui.button);
+    overlay_.text(x + inner, y + (h - Overlay::lineHeight(S)) * 0.5f, shown, th().text, S, true, FontStyle::Bold);
+    iconCentered(Icon::ChevronDown, x + w - inner + 3 * S - arrow * 0.5f, y + h * 0.5f + S, hot ? th().text : th().textDim);
+    return hot && in.wasMouseClicked();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -247,12 +266,12 @@ void Editor::drawTitleBar() {
 
     // Button of the menu: opens it on the press (the menu itself reacts in updateMenu, before everything else)
     const std::string shown = fitText(document, buttonsX * 0.5f - 40 * S, S, FontStyle::Bold);
-    const float menuW = std::round(10 * S + Overlay::textWidth(shown, S, FontStyle::Bold) + 4 * S + iconSize() + 6 * S);
+    const float menuW = std::round(8 * S + Overlay::textWidth(shown, S, FontStyle::Bold) + 3 * S + iconSize() + 5 * S);
     const bool  overMenu = in.mouseX() >= 0 && in.mouseX() < menuW && in.mouseY() >= 0 && in.mouseY() < H;
     if (menuOpen_ || overMenu) overlay_.rect(0, 0, menuW, H - line, th().ui.buttonHot);
-    overlay_.text(10 * S, textY, shown, th().text, S, false, FontStyle::Bold);
+    overlay_.text(8 * S, textY, shown, th().text, S, false, FontStyle::Bold);
     // "there is a menu behind it"
-    iconCentered(Icon::ChevronDown, menuW - 6 * S - iconSize() * 0.5f, (H - line) * 0.5f + S,
+    iconCentered(Icon::ChevronDown, menuW - 5 * S - iconSize() * 0.5f, (H - line) * 0.5f + S,
                  menuOpen_ || overMenu ? th().text : th().textDim);
     menuButtonW_ = menuW;
     if (overMenu && in.wasMouseClicked()) {
@@ -304,22 +323,22 @@ void Editor::drawMainBar() {
     const float line = std::max(1.0f, std::round(S));
     overlay_.rect(0, top, W, H, th().header);
     overlay_.rect(0, top + H - line, W, line, th().border);
-    const float y = top + 5 * S, h = H - 10 * S;
-    float x = kPad * S;
-    auto width = [&](std::string_view label) { return Overlay::textWidth(label, S, FontStyle::Bold) + 28 * S; };
+    const float y = top + kBarGap * S, h = H - 2 * kBarGap * S - line;
+    float x = 4 * S;
+    auto width = [&](std::string_view label) { return Overlay::textWidth(label, S, FontStyle::Bold) + 2 * (kButtonPad + 2) * S; };
 
     // (the name of the project and the way to the other projects: menu in the title bar)
 
     // Right: play, left of it save (a dot marks unsaved changes); the tabs take the room before them (EditorTabs.cpp)
     const std::string playLabel = tr("Play (F5)"), saveLabel = tr("Save");
-    float rx = W - kPad * S - width(playLabel);
-    drawTabs(x, rx - width(saveLabel) - 18 * S);
+    float rx = W - 4 * S - width(playLabel);
+    drawTabs(x, rx - width(saveLabel) - 12 * S);
     if (ui_.button(playLabel, rx, y, width(playLabel), h, true)) play();
-    rx -= width(saveLabel) + 6 * S;
+    rx -= width(saveLabel) + 4 * S;
     if (ui_.button(saveLabel, rx, y, width(saveLabel), h)) saveAll();
     if (projectDirty_ || (scene_ && changed_)) {
         const float dot = std::round(5 * S);
-        overlay_.rect(rx + width(saveLabel) - dot - 4 * S, y + 4 * S, dot, dot, th().accent);
+        overlay_.rect(rx + width(saveLabel) - dot - 3 * S, y + 3 * S, dot, dot, th().accent);
     }
 }
 

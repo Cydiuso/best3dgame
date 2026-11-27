@@ -168,8 +168,9 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 Editor (scenes into a test folder: XDG_DATA_HOME): without arguments it starts with the project selection
 (`--frames 30 --screenshot F` shows it); --new custom|seed creates a scene, --scene NAME opens one, --project NAME /
 --workspace W / --script go straight into a project (the example "Verteidigung" if none is named).
---script "place ASSET X Z; place enemy X Z TEMPLATE; category TAB; sculpt raise|lower|smooth|flatten X Z RADIUS S;
-parent ID PARENT; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID [ID ...]; group; duplicate; delete;
+--script "place ASSET X Z; place enemy X Z TEMPLATE; browse FOLDER; sculpt raise|lower|smooth|flatten X Z RADIUS S;
+parent ID PARENT; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last);
+color ID N (color of its row, 0..8); undo; redo; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID [ID ...]; group; duplicate; delete;
 box ID WIDTH HEIGHT DEPTH (size of a volume or shape); solid ID 0|1 (collision of a shape or block); look ID N;
 steps ID N; corners ID A B C D (top face of a box, 0..1); resize ID SIDE M [both] (SIDE +x -x +y -y +z -z) and
 corner ID K DX DY DZ [both] (like dragging the side/corner handles); part ID side|corner N [ARROW M] (choose a side
@@ -178,14 +179,21 @@ gizmo M m outwards); gizmo move|rotate|scale; `place` lands on the top object at
 panel left|right|bottom SIZE; save; play" edits it (play = F5: starts the game as a separate window, output in
 editor/play.log – end it afterwards; if the scene is the map of the loaded project, as a match with its character and camera,
 otherwise as a scene alone; when opening a scene by --scene or `open` the editor loads the project whose map it is)
-(3 frames per step); the output lists the scene tree at the end. `category` takes the tab name in English (e.g.
-"Templates", "Jump and run") or as displayed in the chosen language. Steps for the frame of the editor: `projects`
+(3 frames per step); the output lists the scene tree at the end. `browse FOLDER` shows a folder of the asset browser
+(`category` means the same; a project that does not list its assets yet gets those of the engine in the folders
+"General", "Trees", "Models", "Light", "Gather", "Building pieces", "Jump and run", "Shapes" and its templates in
+"Templates" – named in the chosen language). Asset browser: `asset-folder PATH`, `asset-choose PATH` (folder with '/' at
+the end), `asset-rename PATH NAME`, `asset-move PATH FOLDER|-`, `asset-delete PATH`, `asset-template FOLDER|-`,
+`asset-restore`, and to look at them `asset-menu [PATH]`, `asset-rename-field PATH`, `tree-menu ID`, `rename-object ID`
+(a menu opened by a script appears at the top left). Steps for the frame of the editor: `projects`
 (project selection), `new-project NAME [side]` and `open-project NAME` (as on that page), `scenes` (list of the scenes),
 `save-all` (button "Save": scene and project), `size NAME UNITS` (size of an area: scene-left, scene-right,
 scene-bottom, logic-left, logic-right, logic-problems, logic-variables, templates-list, templates-values), `theme KEY`,
-`menu` (open the menu of the title bar), `options` (open the options), `ui-scale PERCENT` (70..150), `font-size PERCENT`
-(90..125), `graphics NAME LEVEL` (shadows, antialiasing, render-scale, reflections, clouds, light-shafts, bloom,
-occlusion). Check new editor pages also with `ui-scale 150; font-size 125`.
+`menu` (open the menu of the title bar), `options` (open the options), `ui-scale PERCENT` (50..200), `font-size PERCENT`
+(80..125), `graphics NAME LEVEL` (shadows, antialiasing, render-scale, reflections, clouds, light-shafts, bloom,
+occlusion). Check new editor pages also with `ui-scale 150; font-size 125`. The interface of the editor has a fixed
+size (one unit = one pixel at 100 %, times the scale of the display; test runs: 1) – a test window of 1600 x 900 or
+larger shows the areas small, crop the screenshot instead of shrinking it.
 Colors: `--theme graphite|slate|light|bronze` (test runs use graphite) – check new editor pages in a dark and in the
 light theme, never use fixed colors there (EditorTheme.h, `th()`). Frames and script steps of a test run count from the
 moment the thumbnails are done (a new data folder renders them first).
@@ -206,7 +214,7 @@ e.g. `template`, `b`, `out`), `suggest NO PIN X Y` (drop a link from this pin on
 nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `volume-list NO` (opens the list of the volumes of the map at the pin "Volume"), runes: `rune PATH`
 (create if new and open it in its tab; nodes, values and links then go into it), `project-rune PATH 0|1` (runs in
 every match of the project or not), `rune-folder PATH`, `scene-rune PATH|-` (rune of the open scene), `delete-rune PATH`, `rune-browse [FOLDER]`
-(asset browser, tab Runes), `rune-choose PATH` (folder with '/' at the end), `rune-new folder|rune`, `rune-rename PATH
+(asset browser: this folder), `rune-choose PATH` (folder with '/' at the end), `rune-new folder|rune`, `rune-rename PATH
 NAME`; characters and cameras (rules/PlayStyle.h): `character-rune PATH` / `camera-rune PATH` (create if new, open its
 tab), `style PATH LINE` (a line as in the rune file: `style Lauf movement side`, `style Lauf figure sprout`, `style Lauf
 rule jump_height 4`, `style Cam view third|side|first`, `style Cam distance 6`), `project-character PATH|-`,
@@ -246,7 +254,7 @@ $B/best3dgame --world /tmp/w --defense --project Probe --debug-defense 1,6 --fra
 ```
 
 Guards (enemies of a template placed on the map): `place enemy X Z TEMPLATE` (load or create the project before with
-`project NAME`; `category Templates` shows the cards of the templates in the asset browser), scene as the map of the
+`project NAME`; `browse Templates` shows the cards of the templates in the asset browser), scene as the map of the
 project. The server names "Defense: N guards placed from the map (M defeated)", the output of the game at the end every
 guard with health and spot ("0 enemies left": they do not count towards the wave). Combat: stand next to the guard and
 `--attack`; defeated ones stand in defense.txt (`guardsDefeated=`). Server API: `guards` (list), `guards reset`,
@@ -254,7 +262,7 @@ guard with health and spot ("0 enemies left": they do not count towards the wave
 ```sh
 $B/best3dgame_editor --new custom --frames 400 --novsync --cam 0 18 34 0 -24 --script 'project Wacht; template Brocken; \
   property Brocken health 120; place model.nexus 0 0; place spawn 4 4; place village 90 0; place enemy 14 -6 Brocken; \
-  category Templates; select 4; save; workspace logic; map Testkarte; save-project; workspace scene' --screenshot /tmp/w.bmp
+  browse Templates; select 4; save; workspace logic; map Testkarte; save-project; workspace scene' --screenshot /tmp/w.bmp
 $B/best3dgame --world /tmp/w --defense --project Wacht --frames 5000 --novsync --pos 9 -5 --view 100 0 --attack \
   --screenshot /tmp/k.bmp   # "... defeated a Brocken"; without --attack and further away the guard stays put
 ```
@@ -270,7 +278,7 @@ Check falling off: `B3DAI 1 teleport 0 -53 0` (into the pit) puts the figure bac
 Figure choice (when entering, C changes it): test runs skip it and take `--figure human|elf|orc|mossling|sprout`
 (or --race); with `--ui` it stays open (`--ui "wait 4; key left"` shows the sprout chosen, `key up` confirms).
 The output names "Figure chosen: ...", the server "... now plays as ...".
-Own level in the editor: tab "Jump and run" (grass block, stone block, jump spring; `place block.grass X Z` stacks in the
+Own level in the editor: folder "Jump and run" of the asset browser (grass block, stone block, jump spring; `place block.grass X Z` stacks in the
 column, everything else lands on the top block), project with `play side` and `rule KEY VALUE` (or a character rune
 with `movement side` and a camera rune with `view side`).
 Switching during the match (e.g. first person in the valley, jump and run in a section): nodes "Set character" /
@@ -320,7 +328,7 @@ $B/best3dgame --connect 127.0.0.1:8185 --frames 1300 --realtime --act 0 &   # th
 ```sh
 $B/best3dgame --world /tmp/j --defense --project Sprunglauf --bot --realtime --frames 1700 --screenshot /tmp/j.bmp
 $B/best3dgame_editor --project Sprunglauf --scene Sprunglauf --frames 200 --novsync --cam -60 12 34 0 -8 \
-  --script 'category Jump and run' --screenshot /tmp/e.bmp
+  --script 'browse Jump and run' --screenshot /tmp/e.bmp
 $B/best3dgame_editor --new custom --frames 300 --novsync --script 'project MeinLauf; play side; place block.grass \
   -1 0; place block.grass 1 0; place block.grass 3 0; place spawn -1 0; place enemy 3 0 Waldwesen; place model.nexus \
   1 0; save; workspace logic; map Testkarte; save-project'
@@ -703,7 +711,7 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                event.volume_entered / event.volume_left, node player.in_volume asks; e.g. with player.defeat a zone in
                which players die. Only the editor draws their edges; server API `volumes`; in the logic inspector the pin
                "Volume" is a list of the volumes of the map, the one selected in the scene first: Editor::volumePicker),
-               shapes (AssetKind::Shape, tab "Shapes": shape.box/wedge/stairs/sphere, ShapeKind = sub; blockout bodies of
+               shapes (AssetKind::Shape, folder "Shapes" of the asset browser: shape.box/wedge/stairs/sphere, ShapeKind = sub; blockout bodies of
                any size: SceneEntity::size, look (ShapeLook), steps, corners = height of the top face at its four corners
                as a share 0..1 – a wedge is a box with the front corners at 0 –, solid; file lines "box", "shape ID LOOK
                STEPS C0..C3", "ghost ID" = without collision, also for blocks. sceneShape gives the parts (stairs one per
@@ -737,8 +745,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                project as a copy of an example (a map it brings is copied as a scene of the project's name), delete,
                button to the options); everything else needs an open project.
                Frame of the window (EditorChrome.cpp, dimensions EditorLayout.h): own title bar (drawTitleBar: on the
-               left the button "Project: NAME", "*" = unsaved – it opens the project menu, EditorMenu.cpp: save, play,
-               project selection, projects opened last, folder of the project, options, quit; while the menu is open
+               left the button "Project: NAME", "*" = unsaved – it opens the project menu, EditorMenu.cpp: save, undo,
+               redo, play, project selection, projects opened last, folder of the project, options, quit; while the menu is open
                Input::swallowFrame hides mouse and keys from everything below, so updateMenu runs first in the frame
                and drawMenu last), main bar (tabs – EditorTabs.cpp –, "Save" = scene and project
                (saveAll, Ctrl+S), "Play (F5)" = play()), the workspace between contentTop() and contentBottom(), status bar (say() = message,
@@ -746,8 +754,10 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                edge between two areas is a divider() the user drags – sizes per kind of tab in size_[] (Editor::Size),
                saved by name in userDataDir()/editor/panels.txt together with the options, the projects opened last,
                "maximized" and "monitor" (not in test runs). Options (EditorMenu.cpp drawOptionsPage, a page of its own
-               with the scene running next to it): theme, language, interface size (factor on s()), font size
-               (Overlay::setTextScale – rows keep their height, so texts must be fitted: fitText/wrappedText), graphics
+               with the scene running next to it): theme, language, interface size (50..200 %; Editor::s() is a fixed
+               size like in other tools: Window::displayScale times this option, one unit = one pixel at 100 % – a
+               larger window shows more, only a window too small for the layout shrinks it; key "interface-size"),
+               font size (Overlay::setTextScale – rows keep their height, so texts must be fitted: fitText/wrappedText), graphics
                of the scene in the editor (Editor::Gfx: shadows, antialiasing, render resolution, reflection, clouds,
                light shafts, bloom, occlusion; -1 = as the renderer starts), "open the last project at the start". Steps that would discard unsaved work need a second click
                (confirmed()). Colors: EditorTheme.h – themes graphite (default), slate, light, bronze (= the look of
@@ -758,13 +768,37 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                CMake (EDITOR_ICONS) and read by an own small reader (SvgIcon.h: path, line, circle, rect ...; no
                library). They are rasterized in the pixel size of the interface (kIconSize units; anew when it
                changes) into the strip of the image atlas below the thumbnails – do not build symbols from rectangles.
-               Runes (EditorRunes.cpp): the asset browser has the tab "Runes" (after the categories of the catalog;
-               when the tabs do not fit, a choice row "Category" replaces them): the folder shown with "Up", "+ Folder"
-               and "+ Rune" (free name, chosen right away), cards for folders and runes (large icons: Editor::icon
-               large, kIconLargeSize; runes of the project or of the open scene in the accent color, labeled); a click
-               chooses a card and the inspector shows it (rename, open, runs in every match of the project, use in this
-               scene, delete – drawRuneInspector), a double click opens it (a template card too: its tab). The inspector
-               of the scene (nothing selected) chooses its rune.
+               Bars are compact (EditorLayout.h: title 24, bars 26, rows 22 units; buttons in a bar leave kBarGap,
+               their label kButtonPad; Editor::dropButton = a button that opens a list). The mouse cursor shows what
+               dragging does (Window::setCursor, CursorShape: double arrow over a divider, four arrows while a row, card
+               or tab is moved).
+               Asset browser (EditorAssets.cpp): no fixed categories – everything the project consists of lies in the
+               folders of the project (Project::runeFolders): runes, templates (AssetTemplate::folder) and the assets
+               of the engine it uses (Project::assets = ProjectAsset: path in the project + AssetDef::key; project.txt
+               "assets 1", "asset PATH KEY", "template-folder NAME FOLDER"). A project without the list gets all of the
+               engine sorted into folders (Editor::fillProjectAssets, names in the language of the user; "+ New" ->
+               "Restore the assets of the engine" brings removed ones back). Strip with the path (every part a button)
+               and "+ New", below it the cards (AssetEntry: Folder/Rune/Template/Asset; names unique within a folder):
+               click = choose (the inspector shows it: drawAssetInspector/drawRuneInspector) and arm an asset or
+               template for placing, double click = open, right click = menu (rename, move to, delete; on empty space:
+               new folder, rune, character, camera, HUD, enemy template), dragging a card onto a folder card or a part
+               of the path moves it, into the scene places it; F2 renames in place, Del deletes. Editor::renameEntry/
+               moveEntry/deleteEntry do it for every kind (moveFolder, moveRune, renameTemplate: references follow).
+               Objects placed from an asset are named like it in the project (placingName_).
+               Context menus and renaming in place (EditorPopup.cpp): openPopup(items) at the mouse (PopupItem: label,
+               shortcut, action; a heading; a row of colors), updatePopup first in the frame / drawPopup last (it takes
+               the input like the menu of the title bar); beginRename(key, text) + renameField(key, ...) where the name
+               stands. Names in the inspector: Editor::nameField (keeps what is typed until Enter or leaving the field).
+               List of the objects (EditorSceneTree.cpp): rows can be dragged – onto the edge of a row = in front of or
+               behind it, onto its middle = into it (Scene::moveInTree; several selected rows move together) –,
+               renamed in place (F2) and colored (right click; SceneEntity::color, kRowColors in EditorTheme.h).
+               Undo and redo (EditorHistory.cpp; Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z, project menu): no tool reports its
+               changes – whenever input has come to rest (updateHistory: not during a drag or while typing) the editor
+               compares Scene::text() and Project::text() with the last step and keeps the state before (HistoryStep:
+               scene and project as shared copies; heights of a custom map as the patch sculpting changed,
+               terrainTouched_). So new tools are covered without doing anything; what is neither in the scene nor in
+               the project (camera, selection, options) is not undone. Another scene or project (documents_) starts
+               the history anew.
                Tabs (EditorTabs.cpp, Editor::DocTab, tabs_/activeTab_): documents in the main bar as in Unreal or
                Visual Studio – "Project" always first and only as its icon (its name under the mouse; the button of
                the title bar only says "Project", the window title names it), "Scene" always, every rune and template
@@ -787,7 +821,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                preview: the real renderer draws the model in the studio into a section (setSceneRect,
                previewMesh_/previewModels_), it walks and strikes; the explanation of a property appears under the
                mouse; saving into the project, "Play (F5)" starts a new test world with the project). Scene:
-               strip of tools, scene tree, inspector, asset browser (tab "Templates": per enemy template of the project a card
+               strip of tools, scene tree, inspector, asset browser (per enemy template of the project a card
                with an icon in its colors, drawTemplateIcon – an enemy of this template gets placed, in the picture with
                its look; selected it shows its attention in red and kGuardLeash outside, in the inspector you change
                the template; the scene is only computed in between: Renderer::setSceneRect – all scene targets in this size, created anew only after 8

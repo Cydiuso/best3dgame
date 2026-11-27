@@ -20,6 +20,10 @@ struct SDL_Window;
 // output anyway)
 enum class DisplayMode : uint8_t { Windowed, Borderless, Fullscreen };
 
+// Shape of the mouse cursor (editor): the arrow, or the double arrow over an edge that can be dragged left/right
+// (ResizeHorizontal) or up/down (ResizeVertical), or the four arrows while something is moved (Move)
+enum class CursorShape : uint8_t { Arrow, ResizeHorizontal, ResizeVertical, Move, Count };
+
 // Game window with unaccelerated mouse motion. The game captures the mouse itself (setMouseCaptured), losing focus
 // releases it. Windows: Win32 + raw input (Window.cpp). Linux: SDL3, X11 or Wayland (WindowSdl.cpp).
 // All texts are UTF-8. Sizes and mouse positions are in pixels of the drawing surface.
@@ -79,6 +83,12 @@ public:
         titleBarX1_ = x1;
     }
     bool hasOwnTitleBar() const { return ownTitleBar_; }
+
+    // Shape of the mouse cursor over the drawing surface (stays until the next call; cheap if nothing changes)
+    void setCursor(CursorShape shape);
+    // Scale the system wants for the display the window is on: 1 = 96 dpi, 1.5 or 2 on dense displays. Sizes of the
+    // drawing surface are pixels, so an interface with fixed sizes multiplies its units by this
+    float displayScale() const;
 
     void        setDisplayMode(DisplayMode mode);
     DisplayMode displayMode() const { return displayMode_; }
@@ -148,6 +158,7 @@ private:
     bool     swallowRelease_ = false;   // the release of the double click does not go to the program
 #endif
     mutable bool textInputRequested_ = false;
+    CursorShape  cursorShape_ = CursorShape::Arrow;
     bool      ownTitleBar_ = false;
     int       titleBarHeight_ = 0, titleBarX0_ = 0, titleBarX1_ = 0; // setTitleBarArea (pixels)
     bool      closeRequested_ = false;

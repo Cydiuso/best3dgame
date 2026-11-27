@@ -92,6 +92,9 @@ struct SceneEntity {
     float       yaw = 0;    // degrees about the vertical axis, relative to the parent
     float       scale = 1;
     float       variant = 0.5f; // 0..1: growth of a tree within its species, color of a light ...
+    // Editor: color of its row in the list of the objects (0 = none, 1..kEntityColors) – to tell things apart at a
+    // glance; means nothing in the game
+    uint8_t     color = 0;
     // AssetKind::Enemy: name of the template in the project (empty or unknown = the first one). The scene only names it
     // – values and look come from the project that uses the scene as its map
     std::string templateName;
@@ -118,6 +121,8 @@ struct SceneEntity {
     bool        hidden = false;
     bool        hasSize() const; // volume or shape: the editor offers handles at its sides and corners
 };
+
+constexpr int kEntityColors = 8; // SceneEntity::color
 
 // Blocks: cubes with kBlockSize edges in the grid (x in steps of kBlockSize, bottom edge in steps of 1 m), kBlockDepth
 // deep across the play plane – seen from the side this gives a closed wall
@@ -191,6 +196,11 @@ public:
     uint32_t duplicate(uint32_t id, std::string_view copySuffix = " (copy)");
     // Change the parent without changing the position in the world; false if it would be one of its own children
     bool     reparent(uint32_t id, uint32_t parent, const class Terrain& terrain);
+    // Move an object in the scene tree: below parent (0 = top level), in front of its sibling `before` (0 = as the
+    // last one). It stays where it is in the world. False if parent is the object itself or one below it.
+    // The order of the objects is the order of trees and gathering spots in a match (see above) – it is saved with the
+    // scene, so server and clients agree
+    bool     moveInTree(uint32_t id, uint32_t parent, uint32_t before, const class Terrain& terrain);
     bool     isAncestor(uint32_t ancestor, uint32_t id) const;
     int      depth(uint32_t id) const;
     // Order for the scene tree: parents before their children

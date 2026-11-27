@@ -19,8 +19,10 @@
 //
 // Folder per project (userDataDir()/best3dgame/projects/NAME):
 //   project.txt             name of the project, map ("map NAME": scene from the editor, scene/Scene.h), game mode
-//                           ("mode NAME", "phase NAME KIND"), the runes every match runs ("rune PATH", in order) and
-//                           the default character and camera ("character PATH", "camera PATH": runes of these kinds)
+//                           ("mode NAME", "phase NAME KIND"), the runes every match runs ("rune PATH", in order), the
+//                           default character and camera ("character PATH", "camera PATH": runes of these kinds) and
+//                           the assets of the project in their folders ("assets 1", "asset PATH KEY",
+//                           "template-folder NAME FOLDER" – ProjectAsset)
 //   templates.txt           templates: "template NAME BASETYPE", below it per property "property KEY VALUE"
 //   models/FILE.glb         custom models of the templates (property "model", from Blender as glTF binary)
 //   runes/FOLDER/NAME.rune  runes (Rune), the folders as directories (also empty ones)
@@ -68,6 +70,7 @@ struct AssetTemplate {
     std::string                   name;
     std::string                   base = "enemy"; // BaseTypeDef::key
     std::vector<TemplateProperty> properties;      // those of the base type (all) and custom ones
+    std::string                   folder;          // folder the asset browser shows it in (like Rune::folder; empty = top)
 
     // Key of a property: that of the base type if it is named by its displayed name, otherwise unchanged
     std::string_view        keyOf(std::string_view property) const;
@@ -133,6 +136,17 @@ struct Rune {
     std::string name() const;   // last part of the path
     std::string folder() const; // path without the name (empty = top level)
 };
+// An asset of the engine in the project (a tree, a model, a shape ...: scene/Scene.h assetCatalog). The assets belong to
+// the project: the asset browser of the editor shows them in the folders of the project, under the name they have there
+// – the user sorts, renames and removes them like the runes and templates. What gets placed is named by the key.
+struct ProjectAsset {
+    std::string path; // "folder/name" like Rune::path
+    std::string key;  // AssetDef::key, e.g. "tree.oak"
+};
+// Last part of such a path, and the path without it (empty = top level)
+std::string pathName(std::string_view path);
+std::string pathFolder(std::string_view path);
+
 // Valid name of a rune or folder: not empty, no '/', '\\', ':', '*', '?', '"', '<', '>', '|', not "." or ".."
 bool isRuneName(std::string_view name);
 // Folder and name to a path ("a/b" + "c" -> "a/b/c")
@@ -148,12 +162,18 @@ struct Project {
     std::vector<AssetTemplate> templates;
     GameMode                   mode;
     std::vector<Rune>          runes;        // sorted by path
-    std::vector<std::string>   runeFolders;  // all folders (also empty ones), paths as Rune::path, sorted
+    // All folders of the project (also empty ones), paths as Rune::path, sorted – runes, templates and assets lie in
+    // them (saved as directories below runes/)
+    std::vector<std::string>   runeFolders;
+    std::vector<ProjectAsset>  assets;       // the engine's assets the project uses, sorted by path
+    // project.txt lists the assets ("assets 1"). Without it (older projects, a new one) the editor fills in all assets
+    // of the engine, sorted into folders
+    bool                       assetsListed = false;
     std::vector<std::string>   projectRunes; // paths of the logic runes every match runs, in this order
 
     Rune*       findRune(std::string_view path);
     const Rune* findRune(std::string_view path) const;
-    void        sortRunes();
+    void        sortRunes(); // runes and assets by path; every folder something lies in is a folder
     bool        runsInProject(std::string_view path) const; // among projectRunes
     void        setRunsInProject(std::string_view path, bool runs);
     // The runes of a match in order: those of the project, then the rune of the map unless it is one of them (paths;
@@ -183,6 +203,9 @@ struct Project {
     static Project forName(std::string_view name, std::string& note);
     static std::optional<Project> load(const std::filesystem::path& dir, std::string& error);
     bool save(const std::filesystem::path& dir, std::string& error) const;
+    // Everything that gets saved as one text (project.txt, templates, folders, every rune). The editor compares it to
+    // notice that something has changed (undo)
+    std::string text() const;
     // The templates as text (content of templates.txt) – this is how the server sends them to the clients
     // (net/Content.h)
     std::string templatesText() const;

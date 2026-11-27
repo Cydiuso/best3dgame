@@ -43,8 +43,10 @@ void Editor::loadProject(const std::string& name) {
     logicSelected_ = 0;
     variableSelected_ = -1;
     templateSelected_ = 0;
-    runeFolder_.clear();
-    runeChosen_.clear();
+    assetFolder_.clear();
+    cardChosen_.clear();
+    fillProjectAssets(); // an older project: the assets of the engine, sorted into folders
+    ++documents_;        // another project: nothing to undo
     keepValidTabs(); // a rune or template of the same name in the new project stays open (compiles)
     reloadProjectModels(true);
     modelChoicesAt_ = -100; // another folder: reread the model files right away
@@ -327,7 +329,8 @@ void Editor::logProjectSummary() const {
 bool Editor::runProjectScript(const std::string& step) {
     const std::vector<std::string> w = splitLine(step);
     if (w.empty()) return false;
-    if (runRuneScript(w) || runTabScript(w)) return true; // runes (EditorRunes.cpp), tabs (EditorTabs.cpp)
+    // runes (EditorRunes.cpp), tabs (EditorTabs.cpp), asset browser (EditorAssets.cpp)
+    if (runRuneScript(w) || runTabScript(w) || runAssetScript(w)) return true;
     LogicGraph& graph = logicGraph();
     auto number = [&](size_t i) {
         double value = 0;
@@ -1113,12 +1116,10 @@ void Editor::drawTemplatesWorkspace() {
     y = y0 + 14 * S;
     overlay_.text(x, y, trf("Template ({})", type ? tr(type->name) : t.base), th().text, 1.2f * S, true, FontStyle::Bold);
     y += 32 * S;
-    const std::string before = t.name;
-    ui_.textField(tr("Name"), t.name, 32, x, y, fieldW, rowH, 150 * S);
-    if (t.name != before) { // nodes that name it follow along, and its tab
-        renameReferences(PinType::Template, before, t.name);
-        renameTabs(Workspace::Templates, before, t.name);
-        projectChanged();
+    // (taken over with Enter or when leaving the field; nodes that name it follow along, and its tab)
+    if (std::string name; nameField(tr("Name"), t.name, name, x, y, fieldW, rowH, 150 * S)) {
+        if (!renameTemplate(t.name, name)) say(trf("\"{}\" does not work as a name: not valid, or taken already", name));
+        return;
     }
     y += rowH + 2 * gap;
     overlay_.text(x, y, tr("Properties of the base type (used by the engine)"), th().text, S, true, FontStyle::Bold);

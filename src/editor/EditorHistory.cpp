@@ -1,0 +1,205 @@
+// Undo and redo – see Editor.h.
+//
+// As in other editors every change can be taken back (Ctrl+Z) and brought back (Ctrl+Y, Ctrl+Shift+Z). The tools do
+// not report their changes: the editor notices them itself. Whenever input has come to rest (mouse released, a key
+// pressed, a text field left) it writes scene and project as text – the same text that gets saved – and compares it
+// with the one of the last step. If it differs, the state before becomes a step. That costs well below a millisecond
+// and only happens after input, never per frame while nothing is done.
+//
+// A step holds the scene (its objects and settings) and the project (templates, runes, folders, assets) as they were;
+// what did not change is shared with the steps around it. The heights of a custom map are too many for that: sculpting
+// marks the terrain as touched, and the step keeps only the patch that differs (before and after).
+#include <algorithm>
+#include <cstring>
+
+#include "core/Log.h"
+#include "core/Text.h"
+#include "editor/Editor.h"
+#include "platform/Keys.h"
+
+void Editor::resetHistory() {
+    undo_.clear();
+    redo_.clear();
+    historyNow_ = {};
+    historySceneText_.clear();
+    historyProjectText_.clear();
+    historyHeights_.clear();
+    historyPending_ = false;
+    terrainTouched_ = false;
+    historyDocuments_ = documents_;
+    if (scene_) {
+        historyNow_.scene = std::make_shared<const Scene>(*scene_);
+        historySceneText_ = scene_->text();
+        if (scene_->grid) historyHeights_ = scene_->grid->heights;
+    }
+    historyNow_.project = std::make_shared<const Project>(project_);
+    historyProjectText_ = project_.text();
+}
+
+void Editor::noteInput() {
+    const Input& in = window_.input();
+    if (in.wasMouseClicked() || in.wasMouseReleased() || in.wasRightClicked() || in.isMouseDown() || in.anyKeyPressed() ||
+        in.wheel() != 0 || !in.typedText().empty())
+        historyPending_ = true;
+    // A click ends whatever was typed before it: that is a step of its own, not part of what the click begins
+    if (in.wasMouseClicked() && page_ == Page::Editor && historyDocuments_ == documents_) updateHistory(true);
+}
+
+void Editor::updateHistory(bool force) {
+    if (page_ != Page::Editor || thumbnailsPending()) return;
+    if (historyDocuments_ != documents_) { // another scene or project was loaded: start anew
+        resetHistory();
+        return;
+    }
+    const Input& in = window_.input();
+    // In the middle of something (a drag, typing a name): wait until it is done – Enter in a field counts as done
+    const bool busy = in.isMouseDown() || looking_ || gizmoDrag_ != Handle::None || logicDrag_ != LogicDrag::None || dividerDrag_ >= 0 ||
+                      (ui_.typing() && !in.wasKeyPressed(VK_RETURN));
+    if (!force && busy) return;
+    if (!force && !historyPending_ && time_ < historyCheckAt_) return; // (now and then anyway: nothing must slip through)
+    historyPending_ = false;
+    historyCheckAt_ = time_ + 1.0;
+
+    HistoryStep step{.state = historyNow_};
+    bool changed = false;
+    if (scene_) {
+        std::string text = scene_->text();
+        if (text != historySceneText_) {
+            historySceneText_ = std::move(text);
+            historyNow_.scene = std::make_shared<const Scene>(*scene_);
+            step.what = "scene";
+            changed = true;
+        }
+        // Heights: the patch between what they were at the last step and now
+        if (terrainTouched_ && scene_->grid && historyHeights_.size() == scene_->grid->heights.size()) {
+            const HeightGrid& g = *scene_->grid;
+            int x0 = g.stride, z0 = g.stride, x1 = -1, z1 = -1;
+            for (int iz = 0; iz < g.stride; ++iz) {
+                const float* now = &g.heights[(size_t)iz * (size_t)g.stride];
+                const float* was = &historyHeights_[(size_t)iz * (size_t)g.stride];
+                if (std::memcmp(now, was, (size_t)g.stride * sizeof(float)) == 0) continue; // most rows are untouched
+                for (int ix = 0; ix < g.stride; ++ix)
+                    if (now[ix] != was[ix]) x0 = std::min(x0, ix), x1 = std::max(x1, ix);
+                z0 = std::min(z0, iz);
+                z1 = iz;
+            }
+            if (x1 >= x0) {
+                TerrainPatch& patch = step.terrain;
+                patch = {.x0 = x0, .z0 = z0, .w = x1 - x0 + 1, .h = z1 - z0 + 1};
+                for (int iz = z0; iz <= z1; ++iz)
+                    for (int ix = x0; ix <= x1; ++ix) {
+                        float& was = historyHeights_[(size_t)iz * (size_t)g.stride + (size_t)ix];
+                        patch.before.push_back(was);
+                        patch.after.push_back(was = g.at(ix, iz));
+                    }
+                step.what = "terrain";
+                changed = true;
+            }
+        }
+        terrainTouched_ = false;
+    }
+    if (std::string text = project_.text(); text != historyProjectText_) {
+        historyProjectText_ = std::move(text);
+        historyNow_.project = std::make_shared<const Project>(project_);
+        if (step.what.empty()) step.what = "project";
+        changed = true;
+    }
+    if (!changed) return;
+    undo_.push_back(std::move(step));
+    if (undo_.size() > kMaxHistory) undo_.erase(undo_.begin());
+    redo_.clear(); // a new change: what was taken back before is gone
+}
+
+void Editor::undo() {
+    updateHistory(true); // what was just changed is a step too
+    if (undo_.empty()) {
+        say(tr("Nothing to undo"), 2);
+        return;
+    }
+    HistoryStep step = std::move(undo_.back());
+    undo_.pop_back();
+    redo_.push_back({.state = historyNow_, .terrain = step.terrain, .what = step.what});
+    restoreHistory(step, false);
+    say(trn("Undone ({} more step)", "Undone ({} more steps)", (long long)undo_.size()), 2);
+}
+
+void Editor::redo() {
+    updateHistory(true);
+    if (redo_.empty()) {
+        say(tr("Nothing to redo"), 2);
+        return;
+    }
+    HistoryStep step = std::move(redo_.back());
+    redo_.pop_back();
+    undo_.push_back({.state = historyNow_, .terrain = step.terrain, .what = step.what});
+    restoreHistory(step, true);
+    say(tr("Redone"), 2);
+}
+
+// Puts scene and project into the state of the step; forward: its heights after the change, otherwise before it
+void Editor::restoreHistory(const HistoryStep& step, bool forward) {
+    const bool sceneDiffers = scene_ && step.state.scene && step.state.scene != historyNow_.scene;
+    const bool projectDiffers = step.state.project && step.state.project != historyNow_.project;
+    renameKey_.clear();
+    ui_.focus(-1);
+    editLabel_.clear();
+    if (projectDiffers) {
+        project_ = *step.state.project;
+        projectDirty_ = true;
+        keepTabsAfterRestore();
+        reloadProjectModels();
+    }
+    if (sceneDiffers) {
+        const std::shared_ptr<HeightGrid> grid = scene_->grid; // the heights stay: they have their own patches
+        *scene_ = *step.state.scene;
+        scene_->grid = grid;
+        changed_ = true;
+        clearPart();
+        pruneSelection();
+    }
+    const TerrainPatch& patch = step.terrain;
+    if (scene_ && scene_->grid && patch.w > 0) {
+        HeightGrid& g = *scene_->grid;
+        const std::vector<float>& heights = forward ? patch.after : patch.before;
+        for (int iz = 0; iz < patch.h; ++iz)
+            for (int ix = 0; ix < patch.w; ++ix) {
+                const float value = heights[(size_t)iz * (size_t)patch.w + (size_t)ix];
+                g.at(patch.x0 + ix, patch.z0 + iz) = value;
+                historyHeights_[(size_t)(patch.z0 + iz) * (size_t)g.stride + (size_t)(patch.x0 + ix)] = value;
+            }
+        changed_ = true;
+        if (world_) uploadTerrain(); // (sets the trees up anew as well)
+    } else if (sceneDiffers && world_) {
+        uploadTrees();
+    }
+    historyNow_ = step.state;
+    historySceneText_ = scene_ ? scene_->text() : std::string();
+    historyProjectText_ = project_.text();
+    historyPending_ = false;
+    terrainTouched_ = false;
+    compileProject();
+}
+
+// After the project went back to another state: tabs of runes and templates it does not have are closed; the active
+// tab stays as it is if its document is still there (the section of its canvas too)
+void Editor::keepTabsAfterRestore() {
+    const DocTab active = activeTab_ < tabs_.size() ? tabs_[activeTab_] : DocTab{};
+    std::erase_if(tabs_, [&](const DocTab& tab) {
+        return (tab.kind == Workspace::Logic && !project_.findRune(tab.name)) ||
+               (tab.kind == Workspace::Templates && project_.templateIndex(tab.name) < 0);
+    });
+    tabDrag_ = -1;
+    tabDragging_ = false;
+    for (size_t i = 0; i < tabs_.size(); ++i)
+        if (tabs_[i].kind == active.kind && tabs_[i].name == active.name) {
+            activeTab_ = i;
+            if (active.kind == Workspace::Templates) templateSelected_ = project_.templateIndex(active.name);
+            if (!logicGraph().find(logicSelected_)) logicSelected_ = 0;
+            if (variableSelected_ >= (int)logicGraph().variables.size()) variableSelected_ = -1;
+            suggestOpen_ = false;
+            logicDrag_ = LogicDrag::None;
+            return;
+        }
+    for (size_t i = 0; i < tabs_.size(); ++i) // its document is gone: the scene
+        if (tabs_[i].kind == Workspace::Scene) enterTab(i);
+}

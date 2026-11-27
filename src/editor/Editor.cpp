@@ -240,6 +240,7 @@ void Editor::playScene() {
 
 void Editor::loadSceneWorld() {
     Clock clock;
+    ++documents_; // another scene: nothing to undo
     if (scene_->terrainMode == Scene::TerrainMode::Custom)
         world_ = std::make_unique<World>(scene_->seed, scene_->grid, std::span<const Tree>{});
     else
@@ -545,7 +546,8 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
     const uint32_t id = scene_->add(key, 0, at, 0);
     if (parent) scene_->reparent(id, parent, world_->terrain());
     SceneEntity* e = scene_->find(id);
-    if (placed) e->name = tr(placed->name); // named in the language of the user (the scene itself knows only English)
+    // Named like the asset in the project, otherwise in the language of the user (the scene itself knows only English)
+    if (placed) e->name = !placingName_.empty() && placing_ == key ? placingName_ : tr(placed->name);
     // Trees: growth different per spot (otherwise the same tree would stand everywhere)
     if (const AssetDef* def = findAsset(key); def && def->kind == AssetKind::Tree) {
         e->variant = std::fmod(std::abs(ground.x * 0.37f + ground.z * 0.61f), 1.0f);
@@ -636,6 +638,7 @@ void Editor::sculpt(const Vec3& at, float dt) {
             }
         }
     terrainDirty_ = true;
+    terrainTouched_ = true; // (undo keeps the patch that changed)
     changed_ = true;
 }
 
@@ -873,6 +876,9 @@ std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
 //   projects (project selection), new-project NAME [side] / open-project NAME (as on that page), scenes (list of the
 //   scenes), save-all (button "Save"), menu (open the menu of the title bar), options (open the options),
 //   ui-scale PERCENT, font-size PERCENT, graphics NAME LEVEL (options)
+//   undo, redo; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last),
+//   color ID N (color of its row, 0 = none), tree-menu ID / rename-object ID (show the menu of a row / the field to
+//   rename it); asset browser: see runAssetScript (EditorAssets.cpp)
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::runScript(int frame) {
     const int index = frame / 3;
@@ -904,8 +910,8 @@ void Editor::runScript(int frame) {
     if (cmd == "ui-scale" || cmd == "font-size") { // options: percent
         int percent = 100;
         in >> percent;
-        if (cmd == "ui-scale") uiScalePercent_ = std::clamp(percent, 70, 150);
-        else Overlay::setTextScale((float)(fontPercent_ = std::clamp(percent, 90, 125)) / 100.0f);
+        if (cmd == "ui-scale") uiScalePercent_ = std::clamp(percent, kMinUiScale, kMaxUiScale);
+        else Overlay::setTextScale((float)(fontPercent_ = std::clamp(percent, 80, 125)) / 100.0f);
         return;
     }
     if (cmd == "graphics") { // graphics NAME LEVEL (gfxName without "gfx-": shadows, antialiasing, render-scale ...)
@@ -948,14 +954,33 @@ void Editor::runScript(int frame) {
         saveAll();
         return;
     }
-    if (cmd == "category") { // category NAME: tab of the asset browser, in English or as displayed (e.g. Templates)
-        std::getline(in >> std::ws, assetCategory_);
-        for (const AssetDef& a : assetCatalog())
-            if (assetCategory_ == tr(a.category)) assetCategory_ = a.category;
-        assetScroll_ = 0;
+    if (cmd == "undo" || cmd == "redo") { // as Ctrl+Z, Ctrl+Y
+        updateHistory(true); // (the step before it is a change of its own)
+        if (cmd == "undo") undo();
+        else redo();
         return;
     }
     if (!scene_) return;
+    if (cmd == "tree-menu" || cmd == "rename-object") { // the right click menu of a row; the field of "Rename" (F2)
+        uint32_t id = 0;
+        in >> id;
+        if (const SceneEntity* e = scene_->find(id)) {
+            select(id);
+            if (cmd == "tree-menu") treeMenu(id);
+            else beginRename(std::format("object {}", id), e->name);
+        }
+        return;
+    }
+    if (cmd == "move" || cmd == "color") {
+        uint32_t id = 0, parent = 0, before = 0;
+        in >> id >> parent >> before;
+        if (cmd == "move" && world_ && scene_->moveInTree(id, parent, before, world_->terrain())) markChanged(true);
+        if (SceneEntity* e = cmd == "color" ? scene_->find(id) : nullptr) {
+            e->color = (uint8_t)std::clamp((int)parent, 0, kEntityColors);
+            changed_ = true;
+        }
+        return;
+    }
     if (cmd == "gizmo") { // gizmo move|rotate|scale
         std::string mode;
         in >> mode;
@@ -1207,6 +1232,12 @@ int Editor::run(const EditorOptions& options) {
             continue;
         }
         if (window_.consumeResized()) renderer_.onWindowResized();
+        if (!testRun) { // (the window may move to another display)
+            const float scale = window_.displayScale();
+            if (scale != displayScale_)
+                logInfo("Editor: display scale {:.2f}, interface size {} % -> {:.2f} pixels per unit, window {} x {}", scale,
+                        uiScalePercent_, (displayScale_ = scale, s()), window_.clientWidth(), window_.clientHeight());
+        }
         const float frameTime = clock.tick();
         const bool fixedStep = testRun && !options.screenshotPath.empty();
         const float dt = fixedStep ? 1.0f / 60.0f : std::min(frameTime, 0.1f);
@@ -1214,6 +1245,7 @@ int Editor::run(const EditorOptions& options) {
 
         ui_.newFrame();
         overlay_.clear();
+        ++frameNo_;
         updateThumbnails();
         if (rasterizeIcons()) renderer_.uploadUiImages(thumbAtlas_); // the interface has a new size
         const bool busy = thumbnailsPending(); // the small map of the thumbnails is the world right now
@@ -1221,11 +1253,17 @@ int Editor::run(const EditorOptions& options) {
             measured += frameTime;
             ++measuredFrames;
         }
-        if (!scriptSteps_.empty() && !busy) runScript(frames);
-        updateMenu(); // an open menu takes the input of this frame before anything else sees it
+        if (!scriptSteps_.empty() && !busy) {
+            runScript(frames);
+            historyPending_ = true;
+        }
+        noteInput();   // (before the menus hide it)
+        updateMenu();  // an open menu takes the input of this frame before anything else sees it
+        updatePopup(); // likewise a context menu
         ui_.begin(overlay_, window_.input(), window_, s(), (float)time_);
         beginDividers();
         hint_.clear();
+        panelHint_.clear();
         figures_.clear();
         figuresColor_ = 0;
         previewW_ = previewH_ = 0;
@@ -1238,8 +1276,15 @@ int Editor::run(const EditorOptions& options) {
         } else {
             Input& in = window_.input();
             if (!ui_.typing() && gizmoDrag_ == Handle::None) { // the same in every workspace
-                if (in.isKeyHeld(VK_CONTROL) && in.wasKeyPressed('S')) saveAll();
+                const bool ctrl = in.isKeyHeld(VK_CONTROL);
+                if (ctrl && in.wasKeyPressed('S')) saveAll();
                 if (in.wasKeyPressed(VK_F1 + 4)) play(); // F5
+                // Undo and redo, in every workspace (not in the middle of a drag)
+                if (!in.isMouseDown() && logicDrag_ == LogicDrag::None) {
+                    if (ctrl && in.wasKeyPressed('Z') && in.isKeyHeld(VK_SHIFT)) redo();
+                    else if (ctrl && in.wasKeyPressed('Z')) undo();
+                    else if (ctrl && in.wasKeyPressed('Y')) redo();
+                }
             }
             if (workspace_ == Workspace::Logic) drawLogicWorkspace();
             else if (workspace_ == Workspace::Templates) drawTemplatesWorkspace();
@@ -1248,10 +1293,17 @@ int Editor::run(const EditorOptions& options) {
             drawMainBar();
             drawStatusBar();
             drawDividers();
+            updateHistory(); // what this frame has changed becomes a step to undo
         }
         drawTitleBar(); // above the pages
         drawMenu();     // last: above everything
+        drawPopup();
         ui_.end();
+        // Mouse cursor: the double arrow over an edge that can be dragged, the four arrows while something is moved
+        window_.setCursor(dividerBusy() && !optionsOpen_ && page_ == Page::Editor
+                              ? (dividerVertical_ ? CursorShape::ResizeHorizontal : CursorShape::ResizeVertical)
+                              : treeDragging_ || cardDragging_ || tabDragging_ ? CursorShape::Move
+                                                                               : CursorShape::Arrow);
 
         if (!options.screenshotPath.empty() && !busy && frames + 1 == options.maxFrames)
             renderer_.requestScreenshot(options.screenshotPath);

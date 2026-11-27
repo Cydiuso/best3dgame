@@ -188,6 +188,7 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
 // legacyPlay: the play style of an older project.txt ("play side", "rule KEY VALUE") – the caller makes it runes
 bool parseProject(std::string_view projectText, std::string_view templatesText, std::string_view modeText, Project& p,
                   LogicGraph& legacyGraph, PlayRules& legacyPlay, std::string& error) {
+    std::vector<std::pair<std::string, std::string>> templateFolders; // name of a template, its folder
     if (!forEachLine(projectText, "project.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
             if (w[0] == "name" && w.size() > 1) p.name = w[1];
             else if (w[0] == "map" && w.size() > 1) p.map = w[1];
@@ -197,11 +198,17 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             else if (w[0] == "character" && w.size() > 1) p.characterRune = w[1];
             else if (w[0] == "camera" && w.size() > 1) p.cameraRune = w[1];
             else if (w[0] == "hud" && w.size() > 1) p.hudRune = w[1];
+            else if (w[0] == "assets") p.assetsListed = true;
+            else if (w[0] == "asset" && w.size() > 2) p.assets.push_back({w[1], w[2]});
+            else if (w[0] == "template-folder" && w.size() > 2) templateFolders.push_back({w[1], w[2]});
             else parsePlayRulesLine(w, legacyPlay);
             return true; // skip unknown things (newer version)
         }))
         return false;
     if (!parseTemplateLines(templatesText, p.templates, error)) return false;
+    for (const auto& [name, folder] : templateFolders)
+        for (AssetTemplate& t : p.templates)
+            if (t.name == name) t.folder = folder;
     return forEachLine(modeText, "mode.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
         if (w[0] == "name" && w.size() > 1) {
             p.mode.name = w[1];
@@ -603,6 +610,15 @@ bool isRuneName(std::string_view name) {
     return name.front() != ' ' && name.back() != ' ' && name.back() != '.';
 }
 
+std::string pathName(std::string_view path) {
+    const size_t slash = path.rfind('/');
+    return std::string(slash == std::string_view::npos ? path : path.substr(slash + 1));
+}
+std::string pathFolder(std::string_view path) {
+    const size_t slash = path.rfind('/');
+    return slash == std::string_view::npos ? std::string() : std::string(path.substr(0, slash));
+}
+
 std::string runePath(std::string_view folder, std::string_view name) {
     return folder.empty() ? std::string(name) : std::string(folder) + "/" + std::string(name);
 }
@@ -616,10 +632,15 @@ const Rune* Project::findRune(std::string_view path) const { return const_cast<P
 
 void Project::sortRunes() {
     std::sort(runes.begin(), runes.end(), [](const Rune& a, const Rune& b) { return a.path < b.path; });
-    // Every folder of a rune is a folder, and so is every folder above a folder
+    std::sort(assets.begin(), assets.end(), [](const ProjectAsset& a, const ProjectAsset& b) { return a.path < b.path; });
+    // Every folder something lies in is a folder, and so is every folder above a folder
     std::vector<std::string> all = runeFolders;
     for (const Rune& r : runes)
         if (!r.folder().empty()) all.push_back(r.folder());
+    for (const ProjectAsset& a : assets)
+        if (!pathFolder(a.path).empty()) all.push_back(pathFolder(a.path));
+    for (const AssetTemplate& t : templates)
+        if (!t.folder.empty()) all.push_back(t.folder);
     for (size_t i = 0; i < all.size(); ++i)
         for (size_t slash = all[i].find('/'); slash != std::string::npos; slash = all[i].find('/', slash + 1))
             all.push_back(all[i].substr(0, slash));
@@ -654,19 +675,49 @@ bool Project::parseTemplates(std::string_view text, std::vector<AssetTemplate>& 
     return parseTemplateLines(text, templates, error);
 }
 
+// Content of project.txt
+static std::string projectFileText(const Project& p) {
+    std::string projectText = std::format("# best3dgame project\nname {}\n", quoteText(p.name));
+    if (!p.map.empty()) // map: a scene from the editor (otherwise the valley from seed and world settings)
+        projectText += std::format("map {}\n", quoteText(p.map));
+    if (!p.characterRune.empty()) projectText += std::format("character {}\n", quoteText(p.characterRune));
+    if (!p.cameraRune.empty()) projectText += std::format("camera {}\n", quoteText(p.cameraRune));
+    if (!p.hudRune.empty()) projectText += std::format("hud {}\n", quoteText(p.hudRune));
+    projectText += "# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs\n";
+    projectText += std::format("mode {}\n", quoteText(p.mode.name));
+    for (const ModePhase& phase : p.mode.phases) projectText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
+    for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
+    // The assets of the project in their folders (the folders themselves: directories below runes/)
+    projectText += "# Assets of the engine the project uses: asset PATH KEY; folder of a template: template-folder NAME FOLDER\n";
+    if (p.assetsListed) projectText += "assets 1\n";
+    for (const ProjectAsset& asset : p.assets) projectText += std::format("asset {} {}\n", quoteText(asset.path), asset.key);
+    for (const AssetTemplate& t : p.templates)
+        if (!t.folder.empty()) projectText += std::format("template-folder {} {}\n", quoteText(t.name), quoteText(t.folder));
+    return projectText;
+}
+
+// Content of the file of a rune
+static std::string runeFileText(const Rune& rune) {
+    std::string text = std::format("# best3dgame rune ({}; edit it in the editor: asset browser)\nrune 1 {}\n",
+                                   runeKindKey(rune.kind), runeKindKey(rune.kind));
+    if (rune.kind == RuneKind::Character) appendCharacterText(rune.character, text);
+    else if (rune.kind == RuneKind::Camera) appendCameraText(rune.camera, text);
+    else if (rune.kind == RuneKind::Hud) appendHudText(rune.hud, text);
+    rune.graph.appendText(text); // (the graphs inside the styles are empty in a rune: this is it)
+    return text;
+}
+
+std::string Project::text() const {
+    std::string all = projectFileText(*this) + templatesText();
+    for (const std::string& folder : runeFolders) all += "folder " + folder + "\n";
+    for (const Rune& rune : runes) all += "file " + rune.path + "\n" + runeFileText(rune);
+    return all;
+}
+
 bool Project::save(const fs::path& dir, std::string& error) const {
     std::error_code ec;
     fs::create_directories(dir, ec);
-    std::string projectText = std::format("# best3dgame project\nname {}\n", quoteText(name));
-    if (!map.empty()) // map: a scene from the editor (otherwise the valley from seed and world settings)
-        projectText += std::format("map {}\n", quoteText(map));
-    if (!characterRune.empty()) projectText += std::format("character {}\n", quoteText(characterRune));
-    if (!cameraRune.empty()) projectText += std::format("camera {}\n", quoteText(cameraRune));
-    if (!hudRune.empty()) projectText += std::format("hud {}\n", quoteText(hudRune));
-    projectText += "# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs\n";
-    projectText += std::format("mode {}\n", quoteText(mode.name));
-    for (const ModePhase& phase : mode.phases) projectText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
-    for (const std::string& rune : projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
+    const std::string projectText = projectFileText(*this);
     if (!writeAtomic(dir / "project.txt", projectText, error) || !writeAtomic(dir / "templates.txt", templatesText(), error))
         return false;
     fs::remove(dir / "mode.txt", ec); // older projects: the graph is a rune now
@@ -675,12 +726,7 @@ bool Project::save(const fs::path& dir, std::string& error) const {
     for (const std::string& folder : runeFolders) fs::create_directories(runesDir / pathOf(folder), ec);
     std::vector<fs::path> written;
     for (const Rune& rune : runes) {
-        std::string text = std::format("# best3dgame rune ({}; edit it in the editor: asset browser, tab Runes)\nrune 1 {}\n",
-                                       runeKindKey(rune.kind), runeKindKey(rune.kind));
-        if (rune.kind == RuneKind::Character) appendCharacterText(rune.character, text);
-        else if (rune.kind == RuneKind::Camera) appendCameraText(rune.camera, text);
-        else if (rune.kind == RuneKind::Hud) appendHudText(rune.hud, text);
-        rune.graph.appendText(text); // (the graphs inside the styles are empty in a rune: this is it)
+        const std::string text = runeFileText(rune);
         const fs::path file = runesDir / pathOf(rune.path + ".rune");
         fs::create_directories(file.parent_path(), ec);
         if (!writeAtomic(file, text, error)) return false;

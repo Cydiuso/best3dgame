@@ -98,6 +98,8 @@ public:
                    float labelWidth = 0);
 
     void focus(int index) { focus_ = index; } // -1: nothing selected (keys go to nobody)
+    // Index the next widget of this frame gets: focus(nextIndex()) right before a text field puts the keyboard into it
+    int  nextIndex() const { return count_; }
     // A text field had focus in the last frame (do not trigger shortcuts then)
     bool typing() const { return typing_; }
 

@@ -10,6 +10,16 @@
 
 static const wchar_t* kClassName = L"best3dgame";
 
+// Cursor of the system for a shape (Window::setCursor)
+static HCURSOR systemCursor(CursorShape shape) {
+    switch (shape) {
+    case CursorShape::ResizeHorizontal: return LoadCursor(nullptr, IDC_SIZEWE);
+    case CursorShape::ResizeVertical: return LoadCursor(nullptr, IDC_SIZENS);
+    case CursorShape::Move: return LoadCursor(nullptr, IDC_SIZEALL);
+    default: return LoadCursor(nullptr, IDC_ARROW);
+    }
+}
+
 static std::wstring widen(const char* utf8) {
     int n = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, nullptr, 0);
     std::wstring w(n > 0 ? (size_t)n : 1, L'\0');
@@ -179,6 +189,19 @@ void Window::clipCursorToClient() {
     MapWindowPoints(hwnd_, nullptr, reinterpret_cast<POINT*>(&r), 2);
     ClipCursor(&r);
 }
+
+void Window::setCursor(CursorShape shape) {
+    if (shape == cursorShape_ || shape >= CursorShape::Count) return;
+    cursorShape_ = shape;
+    // Right away if the mouse is over the drawing surface; WM_SETCURSOR keeps it on every further move
+    POINT p;
+    RECT  r;
+    if (hwnd_ && !input_.isMouseCaptured() && GetCursorPos(&p) && ScreenToClient(hwnd_, &p) && GetClientRect(hwnd_, &r) &&
+        PtInRect(&r, p))
+        SetCursor(systemCursor(shape));
+}
+
+float Window::displayScale() const { return hwnd_ ? (float)GetDpiForWindow(hwnd_) / 96.0f : 1.0f; }
 
 void Window::setMouseCaptured(bool captured) {
     if (captured && !hasFocus()) return;
@@ -351,6 +374,11 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_SETCURSOR:
         if (input_.isMouseCaptured() && LOWORD(lp) == HTCLIENT) {
             SetCursor(nullptr);
+            return TRUE;
+        }
+        // Over the drawing surface the program chooses the shape (setCursor); at the frame the system keeps its own
+        if (cursorShape_ != CursorShape::Arrow && LOWORD(lp) == HTCLIENT) {
+            SetCursor(systemCursor(cursorShape_));
             return TRUE;
         }
         break;
