@@ -41,6 +41,14 @@ public:
     // window where it lies (setTitleBarArea); the edges still resize the window (editor)
     void create(const char* title, int clientWidth, int clientHeight, const std::string& monitor = {},
                 DisplayMode mode = DisplayMode::Windowed, bool maximized = false, bool ownTitleBar = false);
+    // Before create: name the window system knows the program by (Wayland app id, X11 class). Game and editor have
+    // their own, so window rules and scripts of the desktop can tell them apart (a remembered fullscreen of the game
+    // must not be applied to the editor). Windows has no such name
+    void setAppId(std::string id) { appId_ = std::move(id); }
+    // Before create: the window does not appear on the screen (--hidden, test runs: nothing pops up over what the
+    // user is doing; rendering and screenshots work as usual). SDL: the "offscreen" video driver; Windows: the window
+    // is created but never shown
+    void setHidden(bool hidden) { hidden_ = hidden; }
     void destroy();
     // Name of the monitor the window currently sits on (Linux: connector/model according to SDL, Windows: device name)
     std::string monitorName() const;
@@ -159,6 +167,8 @@ private:
 #endif
     mutable bool textInputRequested_ = false;
     CursorShape  cursorShape_ = CursorShape::Arrow;
+    std::string  appId_ = "best3dgame";
+    bool         hidden_ = false;
     bool      ownTitleBar_ = false;
     int       titleBarHeight_ = 0, titleBarX0_ = 0, titleBarX1_ = 0; // setTitleBarArea (pixels)
     bool      closeRequested_ = false;

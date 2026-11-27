@@ -88,6 +88,7 @@
 //   --cirrus M            cirrus 0..1 fixed (0 none), -1 = change by themselves
 //   --wind S              wind strength 0..1 fixed (0 calm, 0.3 breeze, 1 storm), -1 = changes with the weather
 //   --novsync             do not tie the frame rate to the monitor (measure performance)
+//   --hidden              test runs: no window on the screen (rendering and --screenshot work as usual)
 //   --sound               output sound in test mode too (test runs are otherwise silent)
 //   --testworld           locally: trees at fixed spots around the pond (placeTestTrees in Trees.cpp)
 //   --cam X Y Z YAW PITCH picture from this camera instead of from the figure (world coordinates in m, angles in
@@ -259,6 +260,8 @@ int runGame(const std::vector<std::string>& args) {
             options.audioOut = arg(++i);
         } else if (strcmp(a, "--novsync") == 0) {
             options.vsync = false;
+        } else if (strcmp(a, "--hidden") == 0) {
+            options.hidden = true;
         } else if (strcmp(a, "--realtime") == 0) {
             options.realTime = true;
         } else if (strcmp(a, "--shadows") == 0) {

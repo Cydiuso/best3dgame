@@ -92,6 +92,7 @@ struct GameOptions {
     int         postView = 0;      // --post-view 0|1|2: image normal / only ambient occlusion / only bloom
     std::string gradingExport;     // --grading-export FOLDER: save the color tables per mood as strips
     bool        vsync = true;      // --novsync: do not limit the frame rate (measure performance)
+    bool        hidden = false;    // --hidden: test run without a window on the screen
     bool        realTime = false;  // --realtime: real time per frame even with --screenshot instead of fixed 1/60 s (online
                                    // the server computes in real time: only check movement there this way)
     bool        autoChop = false;  // --chop: keep striking with the axe (tests)

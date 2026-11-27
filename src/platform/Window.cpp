@@ -86,6 +86,7 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, co
 
     // Maximized on the monitor it now sits on. Windows may replace the first ShowWindow with the caller's start mode
     // (shortcut "Normal") – then a second time
+    if (hidden_) return; // (test run without a window on the screen: it exists, but is never shown)
     ShowWindow(hwnd_, maximized ? SW_SHOWMAXIMIZED : SW_SHOW);
     if (maximized && !IsZoomed(hwnd_)) ShowWindow(hwnd_, SW_MAXIMIZE);
     setDisplayMode(mode); // on the monitor the window now sits on

@@ -41,6 +41,7 @@ struct EditorOptions {
     float       hours = -1;         // --time
     bool        rebuildThumbnails = false; // --new-thumbnails: render all thumbnails anew (otherwise from the cache)
     bool        vsync = true;
+    bool        hidden = false;     // --hidden: test run without a window on the screen
     std::string language;           // --lang CODE: language of the interface (test runs are English without it)
 };
 

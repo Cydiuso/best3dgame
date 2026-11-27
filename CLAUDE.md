@@ -60,7 +60,12 @@ multilingual: the English text stands in the source and is the key, every furthe
 build-android.bat          # build the Android APK, install it on the phone and start it (./build-android.sh; android/README.md)
 ```
 
-There are no automatic tests; checking is done with the test mode (runs headless without input):
+There are no automatic tests; checking is done with the test mode (runs headless without input). Add `--hidden` to
+every test run of game and editor (not written out in the examples below): then no window appears on the screen
+(Linux: SDL's "offscreen" video driver, Windows: the window is never shown) and nothing pops up over what the user is
+doing – rendering, `--screenshot` and the measurements work as usual, and the window has exactly the size of a test
+run (1280 x 720, editor 1600 x 900; a desktop with window rules may resize a visible one). Leave it out only when the
+window itself is the subject (`--fullscreen`, display mode, presentation):
 
 ```sh
 B=build/linux-Release

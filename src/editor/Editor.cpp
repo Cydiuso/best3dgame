@@ -1177,6 +1177,8 @@ int Editor::run(const EditorOptions& options) {
     newName_ = tr("New scene");
     // As last time: on the same monitor, maximized if it was closed like that (test runs always the same: 1600 x 900)
     // Without the system's frame: the editor draws its own title bar (drawTitleBar)
+    window_.setAppId("best3dgame-editor"); // (not the game's: desktop rules for its window must not hit the editor)
+    window_.setHidden(options.hidden && testRun);
     if (testRun) window_.create("best3dgame Editor", 1600, 900, {}, DisplayMode::Windowed, false, true);
     else window_.create("best3dgame Editor", 1600, 900, startMonitor_, DisplayMode::Windowed, startMaximized_, true);
     renderer_.init(window_, {.msaaSamples = 4, .shadows = ShadowMode::Ray, .vsync = options.vsync});

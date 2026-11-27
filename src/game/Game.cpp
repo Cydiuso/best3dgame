@@ -173,6 +173,7 @@ int Game::run(const GameOptions& options) {
     renderer_.setWaterView(waterView_);
     // Open on the monitor and in the display mode of last time (test runs in a window, as the system wants).
     // Under Wayland/KDE the fullscreen is taken back shortly after the start – Window checks and requests it again
+    window_.setHidden(options.hidden && options.maxFrames > 0);
     if (options.maxFrames == 0) window_.create("best3dgame", 1280, 720, monitor_, displayMode_);
     // Test run in fullscreen (--fullscreen): measure performance at the resolution of the screen
     else if (options.fullscreen) window_.create("best3dgame", 1280, 720, monitor_, DisplayMode::Borderless);

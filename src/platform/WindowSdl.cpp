@@ -76,7 +76,8 @@ void Window::create(const char* title, int clientWidth, int clientHeight, const 
     ownTitleBar_ = ownTitleBar;
     // Unaccelerated relative mouse motion (like raw input on Windows)
     SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "0");
-    SDL_SetHint(SDL_HINT_APP_ID, "best3dgame");
+    SDL_SetHint(SDL_HINT_APP_ID, appId_.c_str());
+    if (hidden_) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen"); // no window on the screen (Vulkan: headless surface)
     if (!SDL_Init(SDL_INIT_VIDEO)) fatal("SDL_Init failed: {}", SDL_GetError());
     setFatalDialog(&showFatalDialog);
 
