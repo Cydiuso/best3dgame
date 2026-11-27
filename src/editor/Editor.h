@@ -11,6 +11,7 @@
 #include "core/System.h"
 #include "editor/EditorIcons.h"
 #include "editor/EditorTheme.h"
+#include "game/Game.h"
 #include "game/GrassField.h"
 #include "game/SceneObjects.h"
 #include "logic/Project.h"
@@ -94,7 +95,9 @@ private:
     void play();                    // button "Play", F5
     void closeScene();              // back to the list of the scenes
     bool sceneIsMap() const { return scene_ && !project_.map.empty() && project_.map == scene_->name; }
-    void loadSceneWorld();          // build and upload world, terrain, trees, grass for scene_
+    // Build and upload world, terrain, trees, grass for scene_; fresh = another scene (its history and the aids of the
+    // list begin anew), otherwise only into the renderer again (after playing in the editor)
+    void loadSceneWorld(bool fresh = true);
     void uploadTerrain(bool finished = true); // load the terrain anew after painting: only the part that changed
     void noteTerrainChange(float x0, float z0, float x1, float z1); // heights in this rectangle (m) changed
     TerrainData terrainData_;       // custom map: what the renderer has (uploadTerrain updates the changed part)
@@ -936,14 +939,26 @@ private:
     // How "Play" starts the game (chosen at the arrow next to the button; the choice is what F5 does, saved with the
     // options as "play-mode"): a window, the screen in full, or a match of the project online with a local server
     // and two players (each a window). The editor rests while a game it started has the focus (Editor::run)
-    enum class PlayMode { Window, Fullscreen, TwoPlayers, Count };
+    enum class PlayMode { Editor, Window, Fullscreen, TwoPlayers, Count };
     static const char* playModeName(PlayMode mode); // displayed (English)
     static const char* playModeKey(PlayMode mode);  // in the settings, script step play-mode
     void playMenu();                                 // the list at the arrow
     std::vector<std::string> playArguments() const; // what the mode adds to the command line of the game
     void stopPlaying();                              // end everything a former "Play" started
     bool playing();                                  // a game started here still runs
-    PlayMode     playMode_ = PlayMode::Window;
+    PlayMode     playMode_ = PlayMode::Editor;
+    // --- Playing in the editor (EditorPlay.cpp, PlayMode::Editor): the game runs in this process, in the editor's
+    // window and renderer, in the area of the workspace (Game embedded: its own server thread for the rules as in single
+    // player). The editor draws only its bars meanwhile; Shift+F5 or "Stop" ends it, then the editor loads its scene
+    // into the renderer again and takes back its graphics levels ---
+    void startPlayInEditor(bool project);  // project: the match of the project, otherwise the open scene alone
+    void stopPlayInEditor();
+    void updatePlayInEditor();             // one frame of the game (instead of the workspace)
+    std::unique_ptr<Game> game_;
+    FrameData             gameFrame_;      // its picture of this frame (drawn by the editor's drawFrame)
+    bool                  gameFrameReady_ = false;
+    int                   gameView_[4] = {}; // the section of the window it is shown in: x, y, w, h (pixels)
+    int                   gfxBeforeGame_[kGfxCount] = {}; // graphics levels before the game (its options may change them)
     static constexpr int kPlayServerPort = 8191; // (the last of the ports 8172-8191 the game may use)
     ChildProcess playServer_, playSecond_;           // online test: the local server, the second player
     bool         resting_ = false;                   // the game has the focus: the editor draws only a few pictures

@@ -175,7 +175,8 @@ bool Game::frame(const View& view, FrameData& out) {
     bool draw = false;
     const bool more = frameUpdate(out, draw);
     if (!draw) out = FrameData{.camera = out.camera, .overlay = &overlay_};
-    return more && !quit_ && screen_ == Screen::Playing;
+    // (connecting to its own server comes first; back in the main menu = the session was left or could not start)
+    return more && !quit_ && screen_ != Screen::MainMenu && screen_ != Screen::Worlds && screen_ != Screen::NewWorld;
 }
 
 bool Game::begin(const GameOptions& options) {

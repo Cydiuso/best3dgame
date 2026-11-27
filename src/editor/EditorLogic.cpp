@@ -158,6 +158,10 @@ void Editor::playProject() {
         return;
     }
     stopPlaying();
+    if (playMode_ == PlayMode::Editor) {
+        startPlayInEditor(true);
+        return;
+    }
 #ifdef _WIN32
     const std::filesystem::path program = executableDir() / "best3dgame.exe";
     const std::filesystem::path server = executableDir() / "best3dgame_server.exe";

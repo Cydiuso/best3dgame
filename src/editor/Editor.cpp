@@ -226,6 +226,10 @@ void Editor::playScene() {
     saveScene();
     if (changed_) return; // saving did not work (the message is shown at the top)
     stopPlaying();
+    if (playMode_ == PlayMode::Editor) {
+        startPlayInEditor(false);
+        return;
+    }
 #ifdef _WIN32
     const std::filesystem::path program = executableDir() / "best3dgame.exe";
 #else
@@ -247,15 +251,17 @@ void Editor::playScene() {
     logInfo("Editor: {}", status_);
 }
 
-void Editor::loadSceneWorld() {
+void Editor::loadSceneWorld(bool fresh) {
     Clock clock;
-    ++documents_; // another scene: nothing to undo
-    treeFolded_.clear(); // ... and the aids of the list of the objects begin anew
-    hiddenIds_.clear();
-    lockedIds_.clear();
-    hiddenAll_.clear();
-    lockedAll_.clear();
-    treeSearch_.clear();
+    if (fresh) {
+        ++documents_; // another scene: nothing to undo
+        treeFolded_.clear(); // ... and the aids of the list of the objects begin anew
+        hiddenIds_.clear();
+        lockedIds_.clear();
+        hiddenAll_.clear();
+        lockedAll_.clear();
+        treeSearch_.clear();
+    }
     if (scene_->terrainMode == Scene::TerrainMode::Custom)
         world_ = std::make_unique<World>(scene_->seed, scene_->grid, std::span<const Tree>{});
     else
@@ -1255,7 +1261,9 @@ void Editor::runScript(int frame) {
         saveScene();
     } else if (cmd == "play") { // like the button "Play (F5)" in the area scene (starts the game as a separate program)
         playScene();
-    } else if (cmd == "play-mode") { // play-mode window|fullscreen|two-players: what Play / F5 starts
+    } else if (cmd == "play-stop") { // like Shift+F5: end the game in the editor
+        stopPlayInEditor();
+    } else if (cmd == "play-mode") { // play-mode editor|window|fullscreen|two-players: what Play / F5 starts
         std::string mode;
         in >> mode;
         for (int i = 0; i < (int)PlayMode::Count; ++i)
@@ -1395,6 +1403,10 @@ int Editor::run(const EditorOptions& options) {
             drawOptionsPage(); // instead of the page below it
         } else if (page_ == Page::Projects) {
             drawProjectsPage(); // covers the whole window (also the thumbnails being rendered behind it)
+        } else if (game_) { // playing in the editor: the game instead of the workspace (EditorPlay.cpp)
+            updatePlayInEditor();
+            drawMainBar();
+            drawStatusBar();
         } else {
             Input& in = window_->input();
             if (!ui_->typing() && gizmoDrag_ == Handle::None) { // the same in every workspace
@@ -1443,7 +1455,12 @@ int Editor::run(const EditorOptions& options) {
                                              : page_ == Page::Editor && workspace_ == Workspace::Scene && scene_ && world_ &&
                                                    !scenesOpen_;
         FrameData frame{.overlay = overlay_, .windowOverlays = windowOverlays_};
-        if (thumbnails() || sceneShown) {
+        if (game_ && gameFrameReady_ && !optionsOpen_) { // the picture of the game, in its section
+            frame = gameFrame_;
+            frame.overlay = overlay_;
+            frame.windowOverlays = windowOverlays_;
+            renderer_.setSceneRect(gameView_[0], gameView_[1], gameView_[2], gameView_[3]);
+        } else if (thumbnails() || sceneShown) {
             if (thumbnails()) renderer_.setSceneRect(0, 0, 0, 0);
             else if (optionsOpen_)
                 renderer_.setSceneRect((int)optionsWidth_, (int)titleBottom(), window_->clientWidth() - (int)optionsWidth_,
@@ -1514,6 +1531,10 @@ int Editor::run(const EditorOptions& options) {
                         p.position.x, p.position.y, p.position.z);
             }
         }
+    }
+    if (game_) { // (the editor closes while a game runs in it)
+        game_->end();
+        game_.reset();
     }
     saveSettings(); // with the window state (maximized, monitor) for the next start
     renderer_.destroy(); // (with the pictures of the tab windows)

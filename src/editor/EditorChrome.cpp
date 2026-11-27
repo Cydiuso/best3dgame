@@ -341,11 +341,14 @@ void Editor::drawMainBar() {
 
     // Right: play, left of it save (a dot marks unsaved changes); the tabs take the room before them (EditorTabs.cpp)
     // ... "Play" with an arrow beside it: how it starts the game (and so what F5 does)
-    const std::string playLabel = tr("Play (F5)"), saveLabel = tr("Save");
+    const std::string playLabel = game_ ? tr("Stop (Shift+F5)") : tr("Play (F5)"), saveLabel = tr("Save");
     const float arrowW = std::round(iconSize() + 8 * S), joint = std::max(1.0f, std::round(S));
     float rx = W - 4 * S - arrowW - joint - width(playLabel);
     drawTabs(x, rx - width(saveLabel) - 12 * S);
-    if (ui_->button(playLabel, rx, y, width(playLabel), h, true)) play();
+    if (ui_->button(playLabel, rx, y, width(playLabel), h, true)) {
+        if (game_) stopPlayInEditor();
+        else play();
+    }
     const float ax = rx + width(playLabel) + joint;
     if (ui_->button("", ax, y, arrowW, h, true)) playMenu();
     iconCentered(Icon::ChevronDown, ax + arrowW * 0.5f, y + h * 0.5f, th().ui.onAccent);
@@ -391,13 +394,13 @@ void Editor::saveAll() {
 }
 
 const char* Editor::playModeName(PlayMode mode) {
-    static const char* const kNames[(int)PlayMode::Count] = {trKey("In a window"), trKey("Full screen"),
-                                                             trKey("Online with two players")};
+    static const char* const kNames[(int)PlayMode::Count] = {trKey("In the editor"), trKey("In a window"),
+                                                             trKey("Full screen"), trKey("Online with two players")};
     return kNames[(int)mode];
 }
 
 const char* Editor::playModeKey(PlayMode mode) {
-    static const char* const kKeys[(int)PlayMode::Count] = {"window", "fullscreen", "two-players"};
+    static const char* const kKeys[(int)PlayMode::Count] = {"editor", "window", "fullscreen", "two-players"};
     return kKeys[(int)mode];
 }
 
@@ -429,12 +432,14 @@ std::vector<std::string> Editor::playArguments() const {
 }
 
 void Editor::stopPlaying() {
+    if (game_) stopPlayInEditor();
     stopProcess(playProcess_);
     stopProcess(playSecond_);
     stopProcess(playServer_);
 }
 
 bool Editor::playing() {
+    if (game_) return true;
     const bool first = processRunning(playProcess_), second = processRunning(playSecond_);
     // The online test is over when both players have left: its server goes too
     if (!first && !second && processRunning(playServer_)) stopProcess(playServer_);

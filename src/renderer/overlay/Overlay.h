@@ -51,6 +51,15 @@ public:
     static float textScale() { return textScale_; }
 
     const std::vector<OverlayQuad>& quads() const { return quads_; }
+    // Everything another overlay holds, moved by dx, dy pixels (the editor puts the HUD of the game it shows into its
+    // section; whole pixels keep the text sharp)
+    void append(const Overlay& other, float dx, float dy) {
+        for (OverlayQuad q : other.quads_) {
+            q.x += dx;
+            q.y += dy;
+            quads_.push_back(q);
+        }
+    }
 
     // Text shadows on/off for everything drawn from now on (the editor draws on flat panels and turns them off; the
     // game's HUD lies over the scene and needs them)

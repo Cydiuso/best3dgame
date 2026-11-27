@@ -187,7 +187,7 @@ gizmo M m outwards); gizmo move|rotate|scale; `place` lands on the top object at
 panel left|right|bottom SIZE; save; play" edits it (play = F5: starts the game as a separate window, output in
 editor/play.log – end it afterwards; if the scene is the map of the loaded project, as a match with its character and camera,
 otherwise as a scene alone; when opening a scene by --scene or `open` the editor loads the project whose map it is;
-`play-mode window|fullscreen|two-players` chooses how – two-players starts best3dgame_server on port 8191 with
+`play-mode editor|window|fullscreen|two-players` chooses how (`play-stop` ends playing in the editor) – two-players starts best3dgame_server on port 8191 with
 `--exit-when-empty` and two clients, output in editor/play-server.log, play.log, play-2.log; a hidden test run of the
 editor starts the games with --hidden --frames 900) (3 frames per step); the output lists the scene tree at the end. `browse FOLDER` shows a folder of the asset browser
 (`category` means the same; a project that does not list its assets yet gets those of the engine in the folders
@@ -813,8 +813,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                redo, play, project selection, projects opened last, folder of the project, options, quit; while the menu is open
                Input::swallowFrame hides mouse and keys from everything below, so updateMenu runs first in the frame
                and drawMenu last), main bar (tabs – EditorTabs.cpp –, "Save" = scene and project
-               (saveAll, Ctrl+S), "Play (F5)" = play(); the arrow beside it chooses how the game starts – Editor::PlayMode: a
-               window, full screen, or online with a local server and two players – and that choice is what F5 does
+               (saveAll, Ctrl+S), "Play (F5)" = play(); the arrow beside it chooses how the game starts – Editor::PlayMode: in
+               the editor, a window, full screen, or online with a local server and two players – and that choice is what F5 does
                (saved as "play-mode"); while a game it started has the focus the editor draws ~15 pictures per s), the workspace between contentTop() and contentBottom(), status bar (say() = message,
                hint_ = what mouse and keys do here, figures_ on the right). Areas have a title strip (panelHeader); every
                edge between two areas is a divider() the user drags – sizes per kind of tab in size_[] (Editor::Size),
@@ -919,6 +919,15 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                Code that changes what the main window shows (openTab, enterTab, undo) takes the main window's set back
                for its scope (MainViewScope). A new member that belongs to the canvas of a rune goes into LogicView
                and swapLogicView; every window compiles anew when the project changed elsewhere (projectRevision_).
+               Playing in the editor (EditorPlay.cpp, PlayMode::Editor, as Unreal's "Play in Editor"): no second
+               program – Game runs embedded (Game(Window&, Renderer&), begin / frame(view, FrameData&) / end; the
+               program best3dgame runs the same through Game::run) with the editor's window and renderer in the area
+               of the workspace; the rules run on its server thread as in single player. The game draws its HUD into
+               its own overlay from 0, 0 (viewWidth/viewHeight instead of the client size), the editor appends it moved
+               into the section (Overlay::append) and gives the game the mouse from that corner (Input::setOrigin).
+               Meanwhile the editor draws only its bars; Shift+F5 or "Stop" ends it (also the game's "Quit" / leaving
+               the session), then the editor loads its scene, models and graphics levels into the renderer again.
+               New code in Game: never window_.clientWidth() (viewWidth), never window_.requestClose() (quitGame).
                Page Project
                (EditorProjectPage.cpp, three columns, scrolls as a whole): name, map, character and camera
                (choice, open, new; EditorStyleRunes.cpp: the tab of a character is a form – movement, figure, values –

@@ -82,8 +82,14 @@ public:
     // Backspace (otherwise typing "W" would make you walk). Typed text arrives through typedText
     void setTextMode(bool on) { textMode_ = on; }
     bool textMode() const { return textMode_; }
-    float mouseX() const { return swallowed_ ? -100000.0f : mouseX_; } // pixels in the window
-    float mouseY() const { return swallowed_ ? -100000.0f : mouseY_; }
+    float mouseX() const { return swallowed_ ? -100000.0f : mouseX_ - originX_; } // pixels in the window
+    float mouseY() const { return swallowed_ ? -100000.0f : mouseY_ - originY_; }
+    // The mouse counts from this corner of the window (the editor shows the game in a section of its window: for the
+    // time the game reads the input, its mouse counts from the corner of that section). 0, 0 = the window
+    void setOrigin(float x, float y) {
+        originX_ = x;
+        originY_ = y;
+    }
     // An open menu lies above everything (editor): whoever asks after this call sees no mouse, no clicks, no wheel and
     // no pressed keys for the rest of the frame – so nothing below the menu reacts. The menu reads its input before.
     void swallowFrame() {
@@ -262,6 +268,7 @@ private:
     float       pendingDx_ = 0, pendingDy_ = 0;
     float       frameDx_ = 0, frameDy_ = 0;
     float       mouseX_ = -1, mouseY_ = -1;
+    float       originX_ = 0, originY_ = 0; // setOrigin
     bool        pendingClicked_ = false, frameClicked_ = false;
     bool        pendingReleased_ = false, frameReleased_ = false;
     bool        pendingRightClicked_ = false, frameRightClicked_ = false;
