@@ -1687,8 +1687,19 @@ void Game::updatePlaying(float dt, double now) {
     // Obstacles: living other figures (as you see them) and lying trunks
     {
         std::vector<Vec3> others;
-        for (const RemotePlayers::Shown& p : remotes_.shown())
-            if (p.health > 0) others.push_back(p.feet);
+        std::vector<VehicleBody> vehicles;
+        // Others are shown in the past (interpolation + the way from the server): a vehicle collides where it is on
+        // the server now, roughly – its shown spot moved on by its motion over that time
+        const float behind = std::min(0.1f + (mode_ == Mode::Online ? (float)net_.pingMs() / 1000.0f : 0.0f), 0.35f);
+        for (const RemotePlayers::Shown& p : remotes_.shown()) {
+            if (p.health <= 0) continue;
+            if (const DriveRules* drive = playStyles_.character(p.character).driveRules())
+                vehicles.push_back({.feet = p.feet + Vec3{p.velocity.x, 0, p.velocity.z} * behind,
+                                    .radius = drive->bodyRadius, .mass = drive->mass,
+                                    .vx = p.velocity.x, .vz = p.velocity.z, .id = p.id});
+            else others.push_back(p.feet);
+        }
+        player_.setVehicles(std::move(vehicles));
         for (const DefenseView::Shown& m : defense_.shown()) // forest creatures (as on the server, see obstaclesFor)
             if (m.alive()) others.push_back(m.feet);
         std::vector<LogCollider> logs;

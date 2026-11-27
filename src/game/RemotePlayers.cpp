@@ -152,6 +152,8 @@ void RemotePlayers::update(float frameTime) {
             .lying = r.current.lying,
             .yaw = r.current.yaw,
             .vehicle = r.current.figure == kFigureCar,
+            .character = r.current.character,
+            .velocity = worldVelocity(r.current),
         });
     }
 }

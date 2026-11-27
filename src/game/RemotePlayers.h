@@ -30,6 +30,8 @@ public:
         bool        lying = false;     // lies in bed (head towards yaw)
         float       yaw = 0;
         bool        vehicle = false;   // looks like a vehicle (figure car): no footsteps
+        uint8_t     character = 0;     // number of the character played (PlayStyles)
+        Vec3        velocity;          // motion in the world at the shown moment (m/s)
     };
 
     // Another player wound up for a blow (for the sound)

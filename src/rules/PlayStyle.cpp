@@ -66,6 +66,10 @@ std::span<const StyleField<DriveRules>> driveFields() {
         {"body_radius", trKey("Body radius"), &DriveRules::bodyRadius, 0.3f, 4.0f, "m", trKey("The vehicle as a circle for collisions.")},
         {"offroad", trKey("Speed off the road"), &DriveRules::offroad, 0.05f, 1.0f, "x",
          trKey("Factor on the top speed beside the roads of the map (grass, sand). A map without roads is all road.")},
+        {"mass", trKey("Weight"), &DriveRules::mass, 0.1f, 10.0f, "x",
+         trKey("Against other vehicles: the heavier one is shoved less and shoves the other further.")},
+        {"bump", trKey("Bouncing off vehicles"), &DriveRules::bump, 0.0f, 1.0f, "",
+         trKey("Share of the speed into another vehicle that comes back.")},
     };
     return fields;
 }

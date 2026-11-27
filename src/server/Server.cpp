@@ -125,6 +125,7 @@ int Server::run() {
         serverLog("Logic: {} events, {} instructions, {:.3f} ms in total{}", stats.events, stats.instructions,
                   stats.seconds * 1000.0, stats.aborted ? std::format(", {} aborted", stats.aborted) : std::string());
     }
+    if (vehicleBumps_) serverLog("Vehicles: {} shoves between vehicles", vehicleBumps_);
     saveForest(nowSeconds());
     saveClock();
     if (defenseMode()) saveDefense();
@@ -369,6 +370,7 @@ void Server::handleInput(Client& client, const InputMsg& msg, double now) {
                     fireLogic(LogicEvent::PlayerAction, {(double)(&client - clients_.data()), logicTextOf(character.actions[a].name)});
         }
         simulatePlayer(client.state, cmd, world_, client.race, obstacles);
+        applyVehicleHits(otherVehicles_); // a shoved vehicle: its motion changes (and in the list for the next command)
         client.lastSequence = cmd.sequence;
         client.credit -= 1.0f;
     }
@@ -620,15 +622,41 @@ void Server::updateNpc(double now) {
 
 MoveObstacles Server::obstaclesFor(const Client& self) {
     otherPlayers_.clear();
-    for (const Client& c : clients_)
-        if (c.active && &c != &self && c.life.alive()) otherPlayers_.push_back(c.state.feet); // the dead are not in the way
+    otherVehicles_.clear();
+    vehicleHits_.clear();
+    for (const Client& c : clients_) {
+        if (!c.active || &c == &self || !c.life.alive()) continue; // the dead are not in the way
+        if (const DriveRules* drive = c.npc ? nullptr : styles_.character(c.character).driveRules()) {
+            const Vec3 w = worldVelocity(c.state);
+            otherVehicles_.push_back({.feet = c.state.feet, .radius = drive->bodyRadius, .mass = drive->mass,
+                                      .vx = w.x, .vz = w.z, .id = (uint8_t)(&c - clients_.data())});
+        } else {
+            otherPlayers_.push_back(c.state.feet);
+        }
+    }
     for (const Monster& m : monsters_)
         if (m.life.alive()) otherPlayers_.push_back(m.state.feet);
     const CharacterStyle& character = styles_.character(self.character); // the player's own movement
-    return {.players = otherPlayers_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
+    return {.players = otherPlayers_, .vehicles = otherVehicles_, .hits = &vehicleHits_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
             .furniture = bedBoxes_, .shapes = shapes_, .speedFactor = character.speed, .jumpFactor = character.jump, .staminaFactor = character.stamina,
             .side = sideOf(self), .drive = self.npc ? nullptr : character.driveRules(), .roads = roads_,
             .script = self.npc ? nullptr : &characterGraphs_};
+}
+
+// The shoves of the last simulation step go to the shoved vehicles (rules/PlayerMovement.h VehicleHit): their client
+// gets the new motion with the next snapshot and glides there (Player::reconcile)
+void Server::applyVehicleHits(std::vector<VehicleBody>& bodies) {
+    for (const VehicleHit& hit : vehicleHits_) {
+        if (hit.id >= clients_.size() || !clients_[hit.id].active) continue;
+        addWorldVelocity(clients_[hit.id].state, hit.dvx, hit.dvz);
+        for (VehicleBody& body : bodies)
+            if (body.id == hit.id) {
+                body.vx += hit.dvx;
+                body.vz += hit.dvz;
+            }
+        ++vehicleBumps_;
+    }
+    vehicleHits_.clear();
 }
 
 Server::Client* Server::spawnNpc(Faction faction, double now) {

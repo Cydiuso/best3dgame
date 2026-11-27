@@ -117,6 +117,20 @@ void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles, float radius =
         feet.x += dx / dist * (minDist - dist);
         feet.z += dz / dist * (minDist - dist);
     }
+    // Vehicles: nobody passes through them (a vehicle itself has already been shoved out of them in driveStep)
+    for (const VehicleBody& other : obstacles.vehicles) {
+        if (std::abs(other.feet.y - feet.y) > kBodyHeight) continue;
+        const float dx = feet.x - other.feet.x, dz = feet.z - other.feet.z, minDist = radius + other.radius;
+        const float distSq = dx * dx + dz * dz;
+        if (distSq >= minDist * minDist) continue;
+        const float dist = std::sqrt(distSq);
+        if (dist < 1e-4f) {
+            feet.x += minDist;
+            continue;
+        }
+        feet.x += dx / dist * (minDist - dist);
+        feet.z += dz / dist * (minDist - dist);
+    }
     // Building pieces: out of the box (enlarged by the body radius) on the shortest way
     for (const BoxCollider& box : obstacles.boxes) {
         if ((box.door && obstacles.throughDoors) || feet.y + kBodyHeight <= box.bottom || feet.y >= box.top) continue;
@@ -501,6 +515,45 @@ static bool onRoad(const Vec3& feet, std::span<const RoadSegment> roads) {
     return false;
 }
 
+Vec3 worldVelocity(const PlayerState& s) {
+    const float sy = std::sin(s.yaw), cy = std::cos(s.yaw);
+    return {sy * s.velForward + cy * s.velRight, s.velY, -cy * s.velForward + sy * s.velRight};
+}
+
+void addWorldVelocity(PlayerState& s, float dvx, float dvz) {
+    const float sy = std::sin(s.yaw), cy = std::cos(s.yaw);
+    s.velForward += dvx * sy - dvz * cy;
+    s.velRight += dvx * cy + dvz * sy;
+}
+
+// A vehicle against the other vehicles: out of each one it overlaps, and if it drives into it, both exchange motion
+// along the line between them as two bodies would (the heavier one keeps more; DriveRules::bump = how much bounces
+// back). The vehicle changes its own share right away, the other one's share goes to the server (obstacles.hits)
+static void bumpVehicles(PlayerState& s, const DriveRules& r, const MoveObstacles& obstacles) {
+    for (const VehicleBody& other : obstacles.vehicles) {
+        if (std::abs(other.feet.y - s.feet.y) > kBodyHeight) continue;
+        float dx = s.feet.x - other.feet.x, dz = s.feet.z - other.feet.z;
+        const float minDist = r.bodyRadius + other.radius, distSq = dx * dx + dz * dz;
+        if (distSq >= minDist * minDist) continue;
+        float dist = std::sqrt(distSq);
+        if (dist < 1e-4f) { // exactly on top of each other: apart to the side
+            dx = 1.0f;
+            dz = 0.0f;
+            dist = 1.0f;
+        }
+        const float nx = dx / dist, nz = dz / dist; // from the other one to this one
+        s.feet.x = other.feet.x + nx * minDist;
+        s.feet.z = other.feet.z + nz * minDist;
+        const Vec3  w = worldVelocity(s);
+        const float closing = (w.x - other.vx) * nx + (w.z - other.vz) * nz; // < 0: towards each other
+        if (closing >= 0) continue;
+        const float mine = std::max(r.mass, 0.05f), theirs = std::max(other.mass, 0.05f);
+        const float impulse = -(1.0f + std::clamp(r.bump, 0.0f, 1.0f)) * closing / (1.0f / mine + 1.0f / theirs);
+        addWorldVelocity(s, nx * impulse / mine, nz * impulse / mine);
+        if (obstacles.hits) obstacles.hits->push_back({other.id, -nx * impulse / theirs, -nz * impulse / theirs});
+    }
+}
+
 // Movement "Drive" (rules/PlayStyle.h DriveRules): a vehicle. The heading is part of the state (s.yaw) and turns by
 // the steering keys – the view direction of the command does not steer. velForward/velRight are the motion along and
 // across the body: turning the body keeps the motion as it was (rotated into the new frame), the grip then takes the
@@ -541,18 +594,20 @@ static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& wor
     // Move, then push out of what is in the way (with the radius of the body)
     const float sy = std::sin(s.yaw), cy = std::cos(s.yaw);
     const float mx = (sy * v + cy * s.velRight) * dt, mz = (-cy * v + sy * s.velRight) * dt;
-    const Vec3  before = s.feet;
     float       stepX = mx, stepZ = mz;
     if (s.onGround) limitSlope(world.terrain(), s.feet, stepX, stepZ, dt);
     s.feet.x += stepX;
     s.feet.z += stepZ;
+    bumpVehicles(s, r, obstacles); // (changes the motion itself: what pushes back below are walls and the like)
+    const Vec3 placed = s.feet;
     world.resolveCollision(s.feet, r.bodyRadius, obstacles.felled, kStepUp);
     resolveObstacles(s.feet, obstacles, r.bodyRadius);
     s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);
     s.feet.z = std::clamp(s.feet.z, -World::kPlayerLimit, World::kPlayerLimit);
     if (world.settings().defense() && !obstacles.roamFree) clampToArea(world.settings(), s.feet.x, s.feet.z);
     // Something pushed back: the motion into it is gone, a share of it bounces back (the rest slides along)
-    const float pushX = (s.feet.x - before.x) - mx, pushZ = (s.feet.z - before.z) - mz;
+    // (also what the slope took away; the shove of other vehicles is not in it)
+    const float pushX = (s.feet.x - placed.x) + (stepX - mx), pushZ = (s.feet.z - placed.z) + (stepZ - mz);
     const float pushed = std::sqrt(pushX * pushX + pushZ * pushZ);
     if (pushed > 1e-4f) {
         const float nx = pushX / pushed, nz = pushZ / pushed;

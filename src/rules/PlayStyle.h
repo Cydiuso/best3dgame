@@ -51,6 +51,8 @@ struct DriveRules {
     float wallBounce = 0.3f;    // share of the speed into a wall that comes back
     float bodyRadius = 1.2f;    // m: the vehicle as a circle for collisions
     float offroad = 0.55f;      // factor on the top speed off every road of the map (no roads: all is road)
+    float mass = 1.0f;          // weight against other vehicles: the heavier one is shoved less
+    float bump = 0.4f;          // share of the speed into another vehicle that bounces back (0 = they stay together)
 };
 // Figure of the character (PlayerState::figure): fixed 0..kSideFigures-1, or one of these
 constexpr uint8_t kFigureChoice = 254; // the player chooses at the start (figure choice of the side view)

@@ -49,6 +49,8 @@ const char* assetKindHelp(AssetKind kind) {
     case AssetKind::Pickup: return trKey("Players pick it up by touching it");
     case AssetKind::Volume: return trKey("Invisible box - the rules ask who stands in it");
     case AssetKind::Shape: return trKey("Body of any size for blocking out a level");
+    case AssetKind::Road: return trKey("Road along its points - driving beside it is slower");
+    case AssetKind::RoadPoint: return trKey("Point of a road: the road runs through its points in order");
     case AssetKind::ModelFile: break;
     }
     return "";

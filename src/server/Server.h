@@ -344,6 +344,7 @@ private:
     Client* spawnNpc(Faction faction, double now);
     // Obstacles for the movement of self: the other living figures and the lying trunks
     MoveObstacles obstaclesFor(const Client& self);
+    void applyVehicleHits(std::vector<VehicleBody>& bodies);
     // Start point in the camp of the faction (randomly spread, so not everyone stands on top of each other)
     PlayerState campSpawn(Faction faction);
     void sendForest(double now);
@@ -450,6 +451,9 @@ private:
     std::vector<uint16_t> knocked_;          // only cleared: knocked-over trees go out as a fall in the ForestMsg
     std::vector<uint16_t> logScratch_;
     std::vector<Vec3>   otherPlayers_;       // buffer for obstaclesFor
+    std::vector<VehicleBody> otherVehicles_; // buffer for obstaclesFor: the other vehicles (movement Drive)
+    std::vector<VehicleHit>  vehicleHits_;   // shoves of one simulation step (applyVehicleHits)
+    uint64_t                 vehicleBumps_ = 0; // shoves so far (log at the end)
     // Defense
     DefenseState         defense_;
     bool                 nexusMoved_ = false;

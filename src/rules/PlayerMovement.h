@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <span>
+#include <vector>
 
 #include "rules/Race.h"
 #include "math/Math.h"
@@ -114,8 +115,30 @@ struct RoadSegment {
     float halfWidth = 0;                  // m
 };
 
+// Another vehicle (movement Drive) in the way: a circle that can be shoved. A vehicle that drives into it gives it a
+// share of its motion (by mass) and loses that share itself; figures on foot only cannot pass through it
+struct VehicleBody {
+    Vec3    feet;           // m
+    float   radius = 1.0f;  // m (DriveRules::bodyRadius)
+    float   mass = 1.0f;    // DriveRules::mass
+    float   vx = 0, vz = 0; // motion in the world, m/s
+    uint8_t id = 0;         // who it is (server: number of the client) – VehicleHit names it
+};
+// A shove a vehicle gave another in a step: the change of the other's motion in the world (m/s). Only the server
+// collects them (MoveObstacles::hits) and applies them to the other – the prediction of the shoving one already
+// computes its own share, the shoved one gets it with the next snapshot (and glides there)
+struct VehicleHit {
+    uint8_t id = 0;
+    float   dvx = 0, dvz = 0;
+};
+// The motion of a state in the world (m/s) and back: velForward/velRight are along and across the yaw
+Vec3 worldVelocity(const PlayerState& state);
+void addWorldVelocity(PlayerState& state, float dvx, float dvz);
+
 struct MoveObstacles {
     std::span<const Vec3>        players; // feet of other figures (figures do not push through each other)
+    std::span<const VehicleBody> vehicles; // other vehicles (larger, can be shoved: driveStep)
+    std::vector<VehicleHit>*     hits = nullptr; // server: collects the shoves of this step (nullptr = not needed)
     std::span<const Vec3>        crowd;   // feet of further figures with their own distance (enemies among themselves, wider)
     float crowdDistance = 0.0f;           // m between the centers to the crowd
     std::span<const LogCollider> logs;    // felled trunks: block, low ones can be stepped over,
