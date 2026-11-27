@@ -878,8 +878,9 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                Drop-down lists (EditorDropList.cpp, Editor::dropField + DropItem): the building block for choosing one
                of many values, as the <select> of a web page – the field shows the value, the list opens below it over
                everything (updateDropList first in the frame, drawDropList last, also in tab windows), check mark at the
-               value that applies, search field from 8 values on, keys, wheel; entries marked as an action (with an
-               icon) stand above the values. Use it for new choices instead of rows of buttons. The pin "Volume" of the
+               value that applies, a search field on top, keys, wheel; entries marked as an action (with an icon)
+               stand above the values, then "Recently used" (the last 3 values chosen in lists of the same usedKey –
+               the volumes: per project –, saved in panels.txt as "used KEY<tab>VALUE"). Use it for new choices instead of rows of buttons. The pin "Volume" of the
                logic uses it (EditorVolumePick.cpp) with the action "Pick in the scene" (opens the map, the volume under
                the mouse glows, a click sets the pin and the rune tab comes back).
                Context menus and renaming in place (EditorPopup.cpp): openPopup(items) at the mouse (PopupItem: label,

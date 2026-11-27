@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -700,29 +701,43 @@ private:
     int   popupHot_ = -1, popupHotSwatch_ = -1;
     // --- Drop-down list (EditorDropList.cpp), a building block as the <select> of a web page: dropField draws a field
     // with the value and an arrow; a click opens the list below it (above it where there is no room), over everything
-    // else. A search field on top as soon as there are many entries (typing filters), the arrow keys and Enter choose,
-    // the wheel scrolls, Esc or a click beside it closes it. Entries marked as an action (e.g. "Pick in the scene")
-    // stand above the values, set off by a line. One list is open at a time; while it is open it takes mouse and
-    // keys of its window (updateDropList first in the frame, drawDropList last) ---
+    // else. On top a search field (typing filters), then entries marked as an action (e.g. "Pick in the scene"), then
+    // "Recently used" – the values last chosen in lists of the same usedKey, kept with the settings –, then all
+    // values. The arrow keys and Enter choose, the wheel scrolls, Esc or a click beside it closes it. One list is open
+    // at a time; while it is open it takes mouse and keys of its window (updateDropList first in the frame,
+    // drawDropList last) ---
     struct DropItem {
         std::string value;            // what choosing it gives
         std::string label;            // shown (empty: the value)
         std::string detail;           // dim at the right ("selected in the scene")
         Icon        icon = Icon::Count; // Count = none
         bool        action = false, enabled = true;
+        bool        recent = false;   // (set by the list: a copy in "Recently used")
     };
     // true once when an entry was chosen: chosen = its value. id names the field (unique among those shown); shown is
-    // the text in the field, current the value whose entry gets the check mark; empty: shown when no entry fits at all
+    // the text in the field, current the value whose entry gets the check mark; empty: a note below the entries;
+    // usedKey: lists with the same key share "Recently used" (empty = none)
     bool dropField(const std::string& id, std::string_view shown, const std::string& current, std::vector<DropItem> items,
-                   float x, float y, float w, float h, std::string& chosen, bool problem = false, std::string_view empty = {});
+                   float x, float y, float w, float h, std::string& chosen, bool problem = false, std::string_view empty = {},
+                   std::string_view usedKey = {});
     bool dropOpen(std::string_view id) const { return !dropId_.empty() && dropId_ == id; }
     void openDropList(const std::string& id) { dropRequest_ = id; } // opens with the next frame the field is drawn
     void updateDropList(); // first in the frame of its window
     void drawDropList();   // last
-    std::vector<size_t> dropVisible() const; // indices into dropItems_ that pass the search
-    void dropLayout(float& x, float& y, float& w, float& h, float& listTop, size_t count) const;
+    std::vector<size_t> dropVisible() const; // indices into dropItems_ in the order shown
+    struct DropLayout {
+        float x = 0, y = 0, w = 0, h = 0;
+        float topY = 0;                     // first row below the search field
+        float listTop = 0, listBottom = 0;  // the values (they scroll)
+        int   actions = 0, recent = 0, top = 0, values = 0, valuesShown = 0;
+        float rowY(int k, float rowH, float headingH) const; // a row of the part above the values
+    };
+    DropLayout dropLayout(const std::vector<size_t>& shown) const;
+    void dropSearchChanged();
+    void chooseDropItem(const DropItem& item);
+    void noteDropUsed(const std::string& value);
     bool runDropScript(const std::vector<std::string>& words); // drop-search TEXT, drop-pick TEXT, drop-close
-    std::string           dropId_, dropRequest_, dropCurrent_, dropEmpty_;
+    std::string           dropId_, dropRequest_, dropCurrent_, dropEmpty_, dropUsedKey_;
     std::vector<DropItem> dropItems_;
     const Window*         dropWindow_ = nullptr;
     float                 dropRect_[4] = {};   // the field it belongs to
@@ -731,6 +746,7 @@ private:
     float                 dropScroll_ = 0, dropMouseX_ = 0, dropMouseY_ = 0;
     std::string           dropChosenId_, dropChosen_; // chosen in updateDropList, handed out by dropField
     uint64_t              dropSeen_ = 0;      // frame its field was drawn last (gone: the list closes)
+    std::map<std::string, std::vector<std::string>> dropUsed_; // usedKey -> values, the last chosen first (settings)
 
     // Renaming in place (a row of the list of the objects, a card of the asset browser): a text field instead of the
     // name. key says what is renamed ("object 12", "card Folder/Name")

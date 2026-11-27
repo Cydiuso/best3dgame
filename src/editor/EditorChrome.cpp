@@ -161,6 +161,9 @@ void Editor::loadSettings() {
         else if (key == "play-mode") {
             for (int i = 0; i < (int)PlayMode::Count; ++i)
                 if (value == playModeKey((PlayMode)i)) playMode_ = (PlayMode)i;
+        } else if (key == "used") { // "used KEY<tab>VALUE": recently used in drop-down lists, the last first
+            const size_t tab = value.find('\t');
+            if (tab != std::string::npos) dropUsed_[value.substr(0, tab)].push_back(value.substr(tab + 1));
         } else if (key == "asset-sort") {
             for (int i = 0; i < (int)AssetSort::Count; ++i)
                 if (value == assetSortKey((AssetSort)i)) assetSort_ = (AssetSort)i;
@@ -192,6 +195,8 @@ void Editor::saveSettings() const {
     for (int i = 0; i < kGfxCount; ++i)
         if (gfx_[i] >= 0) out << std::format("{} {}\n", gfxName((Gfx)i), gfx_[i]);
     for (const std::string& name : recent_) out << "recent " << name << "\n";
+    for (const auto& [listKey, values] : dropUsed_)
+        for (const std::string& value : values) out << "used " << listKey << '\t' << value << "\n";
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

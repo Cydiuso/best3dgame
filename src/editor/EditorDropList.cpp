@@ -1,11 +1,12 @@
 // Drop-down list – see Editor.h (dropField).
 //
 // Behaves like the <select> of a web page or the combo box of other editors: the field shows the value and an arrow,
-// a click opens the list right below it, over the panels (nothing is pushed aside). The value that applies has a
-// check mark and is under the keys at first. With many entries a search field sits on top and has the keyboard at
-// once: typing narrows the list. Up/down, Page up/down, Home/End and Enter choose with the keys, the wheel scrolls,
-// Esc, Tab, a right click or a click beside the list closes it without a change. Entries marked as an action (a
-// command such as "Pick in the scene") stand above the values and stay while searching.
+// a click opens the list right below it, over the panels (nothing is pushed aside). On top a search field that has the
+// keyboard at once – typing narrows the list –, below it the actions (commands such as "Pick in the scene"), then
+// "Recently used" (the values last chosen in lists of the same kind, kept with the settings) and then all values; the
+// value that applies has a check mark and is under the keys at first. Up/down, Page up/down, Home/End and Enter
+// choose with the keys, the wheel scrolls the values, Esc, Tab, a right click or a click beside the list closes it
+// without a change. While searching only the actions and the values that fit are shown.
 #include <algorithm>
 #include <cmath>
 
@@ -17,18 +18,23 @@
 #include "platform/Keys.h"
 
 namespace {
-constexpr float kDropRowH = 22, kDropHeadH = 28, kDropMinW = 220, kDropPad = 4, kDropGap = 7; // units
-constexpr int   kDropRows = 10;       // values visible at once, more scroll
-constexpr size_t kSearchFrom = 8; // values from which on the list has a search field
+constexpr float  kDropRowH = 22, kDropHeadH = 28, kDropMinW = 220, kDropPad = 4, kDropGap = 7; // units
+constexpr float  kDropHeadingH = 18; // the heading "Recently used"
+constexpr int    kDropRows = 10;     // values visible at once, more scroll
+constexpr size_t kDropUsedMax = 3;   // values kept as recently used, per kind of list
 } // namespace
 
+// The rows in their order: actions, recently used (not while searching), the values that fit
 std::vector<size_t> Editor::dropVisible() const {
     std::vector<size_t> shown;
-    for (size_t i = 0; i < dropItems_.size(); ++i) // actions first, whatever the order they came in
+    for (size_t i = 0; i < dropItems_.size(); ++i)
         if (dropItems_[i].action) shown.push_back(i);
+    if (dropSearch_.empty())
+        for (size_t i = 0; i < dropItems_.size(); ++i)
+            if (dropItems_[i].recent) shown.push_back(i);
     for (size_t i = 0; i < dropItems_.size(); ++i) {
         const DropItem& item = dropItems_[i];
-        if (item.action) continue;
+        if (item.action || item.recent) continue;
         using logic_ui::containsIgnoreCase;
         if (containsIgnoreCase(item.label.empty() ? item.value : item.label, dropSearch_) ||
             containsIgnoreCase(item.detail, dropSearch_))
@@ -37,36 +43,58 @@ std::vector<size_t> Editor::dropVisible() const {
     return shown;
 }
 
-// The list below its field (above where there is no room below), at least as wide as the field and its widest entry
-void Editor::dropLayout(float& x, float& y, float& w, float& h, float& listTop, size_t count) const {
-    const float S = s(), W = (float)window_->clientWidth(), H = (float)window_->clientHeight();
-    size_t actions = 0, values = 0;
+// Where everything stands: the list below its field (above where there is no room below), at least as wide as the
+// field and its widest entry. The rows before the values (actions, recently used) stand still, the values scroll
+Editor::DropLayout Editor::dropLayout(const std::vector<size_t>& shown) const {
+    const float S = s(), W = (float)window_->clientWidth(), H = (float)window_->clientHeight(), rowH = kDropRowH * S;
+    DropLayout l;
     float widest = 0;
     for (const DropItem& item : dropItems_) {
-        (item.action ? actions : values) += 1;
+        l.values += !item.action && !item.recent ? 1 : 0;
         const float detail = item.detail.empty() ? 0 : Overlay::textWidth(item.detail, S * 0.9f) + 16 * S;
         widest = std::max(widest, Overlay::textWidth(item.label.empty() ? item.value : item.label, S) + detail);
     }
-    const size_t shownValues = count - std::min(count, actions);
-    const bool search = values >= kSearchFrom;
-    w = std::min(std::max({dropRect_[2], kDropMinW * S, widest + 2 * (kDropRowH + 6) * S}), W - 8 * S);
+    for (size_t i : shown) {
+        l.actions += dropItems_[i].action ? 1 : 0;
+        l.recent += dropItems_[i].recent ? 1 : 0;
+    }
+    l.top = l.actions + l.recent;
+    l.valuesShown = (int)shown.size() - l.top;
+    l.w = std::min(std::max({dropRect_[2], kDropMinW * S, widest + 2 * (kDropRowH + 6) * S}), W - 8 * S);
     float noteH = 0;
     if (!dropEmpty_.empty()) {
-        const float lines = std::ceil(Overlay::textWidth(dropEmpty_, S * 0.9f) / std::max(1.0f, w - 24 * S)) + 0.4f;
+        const float lines = std::ceil(Overlay::textWidth(dropEmpty_, S * 0.9f) / std::max(1.0f, l.w - 24 * S)) + 0.4f;
         noteH = lines * Overlay::lineHeight(S * 0.9f) + 8 * S;
     }
-    const float actionsH = (float)actions * kDropRowH * S + (actions && values ? kDropGap * S : 0);
-    const float listH = (float)std::clamp((int)shownValues, values || search ? 1 : 0, kDropRows) * kDropRowH * S;
-    h = 2 * kDropPad * S + (search ? kDropHeadH * S : 0) + actionsH + listH + noteH;
-    x = std::clamp(dropRect_[0], 4 * S, std::max(4 * S, W - w - 4 * S));
-    y = dropRect_[1] + dropRect_[3] + 2 * S;
-    if (y + h > H - 4 * S && dropRect_[1] - h - 2 * S >= 0) y = dropRect_[1] - h - 2 * S;
-    listTop = y + kDropPad * S + (search ? kDropHeadH * S : 0) + actionsH;
+    const float searchH = l.values > 0 ? kDropHeadH * S : 0;
+    const float topH = (float)l.top * rowH + (l.recent ? kDropHeadingH * S : 0) + (l.top && l.values ? kDropGap * S : 0);
+    const float listH = (float)std::clamp(l.valuesShown, l.values ? 1 : 0, kDropRows) * rowH;
+    l.h = 2 * kDropPad * S + searchH + topH + listH + noteH;
+    l.x = std::clamp(dropRect_[0], 4 * S, std::max(4 * S, W - l.w - 4 * S));
+    l.y = dropRect_[1] + dropRect_[3] + 2 * S;
+    if (l.y + l.h > H - 4 * S && dropRect_[1] - l.h - 2 * S >= 0) l.y = dropRect_[1] - l.h - 2 * S;
+    l.topY = l.y + kDropPad * S + searchH;
+    l.listTop = l.topY + topH;
+    l.listBottom = l.listTop + (float)std::min(l.valuesShown, kDropRows) * rowH;
+    return l;
+}
+
+// Top edge of row k of the part that stands still (actions, then the heading and the recently used)
+float Editor::DropLayout::rowY(int k, float rowH, float headingH) const {
+    return topY + (float)k * rowH + (k >= actions ? headingH : 0);
+}
+
+void Editor::noteDropUsed(const std::string& value) {
+    if (dropUsedKey_.empty()) return;
+    std::vector<std::string>& used = dropUsed_[dropUsedKey_];
+    std::erase(used, value);
+    used.insert(used.begin(), value);
+    if (used.size() > kDropUsedMax) used.resize(kDropUsedMax);
 }
 
 bool Editor::dropField(const std::string& id, std::string_view shown, const std::string& current,
                        std::vector<DropItem> items, float x, float y, float w, float h, std::string& chosen, bool problem,
-                       std::string_view empty) {
+                       std::string_view empty, std::string_view usedKey) {
     const float S = s(), line = std::max(1.0f, std::round(S));
     const Input& in = window_->input();
     const bool hot = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + h;
@@ -86,24 +114,29 @@ bool Editor::dropField(const std::string& id, std::string_view shown, const std:
     if (open) { // the list works with what the field has now
         const bool fresh = dropIndex_ < 0;
         dropItems_ = std::move(items);
+        dropUsedKey_ = std::string(usedKey);
+        // Recently used: copies of those values that are still there, the last chosen first
+        if (const auto used = dropUsed_.find(dropUsedKey_); !dropUsedKey_.empty() && used != dropUsed_.end())
+            for (const std::string& value : used->second) {
+                const auto at = std::ranges::find_if(dropItems_, [&](const DropItem& i) {
+                    return !i.action && !i.recent && i.enabled && i.value == value;
+                });
+                if (at == dropItems_.end()) continue;
+                DropItem copy = *at;
+                copy.recent = true;
+                dropItems_.push_back(std::move(copy));
+            }
         dropCurrent_ = current;
         dropEmpty_ = std::string(empty);
         dropRect_[0] = x, dropRect_[1] = y, dropRect_[2] = w, dropRect_[3] = h;
         dropSeen_ = frameNo_;
-        if (fresh) { // at first the keys point at the value that applies (or the first value), and it is in view
-            const std::vector<size_t> shownRows = dropVisible();
-            dropIndex_ = 0;
-            int firstValue = -1;
-            for (size_t k = 0; k < shownRows.size(); ++k) {
-                const DropItem& item = dropItems_[shownRows[k]];
-                if (!item.action && firstValue < 0) firstValue = (int)k;
-                if (!item.action && item.value == current) dropIndex_ = (int)k;
-            }
-            if (dropIndex_ == 0 && firstValue >= 0 && dropItems_[shownRows[0]].action &&
-                dropItems_[shownRows[0]].value != current)
-                dropIndex_ = firstValue;
-            const int actions = (int)std::ranges::count_if(dropItems_, [](const DropItem& i) { return i.action; });
-            dropScroll_ = std::max(0.0f, (float)(dropIndex_ - actions - kDropRows + 1) * kDropRowH * S);
+        if (fresh) { // at first the keys point at the value that applies (else the first value), and it is in view
+            const std::vector<size_t> rows = dropVisible();
+            const DropLayout l = dropLayout(rows);
+            dropIndex_ = l.top < (int)rows.size() ? l.top : 0;
+            for (int k = l.top; k < (int)rows.size(); ++k)
+                if (dropItems_[rows[(size_t)k]].value == current) dropIndex_ = k;
+            dropScroll_ = std::max(0.0f, (float)(dropIndex_ - l.top - kDropRows + 1) * kDropRowH * S);
         }
     }
 
@@ -124,6 +157,22 @@ bool Editor::dropField(const std::string& id, std::string_view shown, const std:
     return false;
 }
 
+// The keys on the first value that fits the search (after typing)
+void Editor::dropSearchChanged() {
+    dropScroll_ = 0;
+    const std::vector<size_t> rows = dropVisible();
+    const DropLayout l = dropLayout(rows);
+    dropIndex_ = l.top < (int)rows.size() ? l.top : 0;
+}
+
+void Editor::chooseDropItem(const DropItem& item) {
+    dropChosenId_ = dropId_;
+    dropChosen_ = item.value;
+    if (!item.action) noteDropUsed(item.value);
+    dropId_.clear();
+    historyPending_ = true;
+}
+
 // First thing in the frame of its window: the open list reads mouse and keys, then hides them from everything below
 void Editor::updateDropList() {
     if (dropId_.empty() || window_ != dropWindow_) return;
@@ -133,31 +182,20 @@ void Editor::updateDropList() {
     }
     Input& in = window_->input();
     const float S = s(), rowH = kDropRowH * S;
-    const size_t values = (size_t)std::ranges::count_if(dropItems_, [](const DropItem& i) { return !i.action; });
-    if (values >= kSearchFrom) { // typing goes into the search field
+    if (std::ranges::any_of(dropItems_, [](const DropItem& i) { return !i.action; })) { // typing goes into the search
         window_->requestTextInput();
         if (!in.typedText().empty() || (in.wasKeyPressed(VK_BACK) && !dropSearch_.empty())) {
             if (in.typedText().empty()) popLastCodepoint(dropSearch_);
             else dropSearch_ += in.typedText();
-            dropScroll_ = 0;
-            dropIndex_ = 0;
-            const std::vector<size_t> shown = dropVisible(); // the keys on the first value that fits
-            for (size_t k = 0; k < shown.size(); ++k)
-                if (!dropItems_[shown[k]].action) {
-                    dropIndex_ = (int)k;
-                    break;
-                }
+            dropSearchChanged();
         }
     }
     const std::vector<size_t> shown = dropVisible();
     const int count = (int)shown.size();
-    int actions = 0;
-    for (size_t i : shown) actions += dropItems_[i].action ? 1 : 0;
-    float x, y, w, h, listTop;
-    dropLayout(x, y, w, h, listTop, shown.size());
+    const DropLayout l = dropLayout(shown);
     const float mx = in.mouseX(), my = in.mouseY();
-    const bool inside = mx >= x && mx < x + w && my >= y && my < y + h;
-    const float maxScroll = std::max(0.0f, (float)(count - actions - kDropRows) * rowH);
+    const bool inside = mx >= l.x && mx < l.x + l.w && my >= l.y && my < l.y + l.h;
+    const float maxScroll = std::max(0.0f, (float)(l.valuesShown - kDropRows) * rowH);
 
     // Keys: over the entries that can be chosen, the chosen one stays in view
     auto step = [&](int by) {
@@ -179,20 +217,21 @@ void Editor::updateDropList() {
     if (in.wasKeyPressed(VK_PRIOR)) step(-(kDropRows - 1));
     if (in.wasKeyPressed(VK_HOME) && dropSearch_.empty()) step(-count);
     if (in.wasKeyPressed(VK_END) && dropSearch_.empty()) step(count);
-    if (keyed && dropIndex_ >= actions) {
-        const float top = (float)(dropIndex_ - actions) * rowH;
+    if (keyed && dropIndex_ >= l.top) {
+        const float top = (float)(dropIndex_ - l.top) * rowH;
         dropScroll_ = std::clamp(dropScroll_, top - (float)(kDropRows - 1) * rowH, top);
     }
     if (inside && in.wheel() != 0) dropScroll_ -= in.wheel() * rowH * 3;
     dropScroll_ = std::clamp(dropScroll_, 0.0f, maxScroll);
 
-    // The entry under the mouse: an action in the fixed part on top, a value in the scrolling part
+    // The entry under the mouse: in the part that stands still, or a value in the scrolling part
     int hovered = -1;
     if (inside) {
-        const float actionsTop = listTop - (float)actions * rowH - (actions && values ? kDropGap * S : 0);
-        if (my >= actionsTop && my < actionsTop + (float)actions * rowH) hovered = (int)((my - actionsTop) / rowH);
-        else if (my >= listTop && my < listTop + (float)std::min(count - actions, kDropRows) * rowH)
-            hovered = actions + (int)((my - listTop + dropScroll_) / rowH);
+        for (int k = 0; k < l.top && hovered < 0; ++k) {
+            const float ry = l.rowY(k, rowH, kDropHeadingH * S);
+            if (my >= ry && my < ry + rowH) hovered = k;
+        }
+        if (hovered < 0 && my >= l.listTop && my < l.listBottom) hovered = l.top + (int)((my - l.listTop + dropScroll_) / rowH);
         if (hovered >= count || (hovered >= 0 && !dropItems_[shown[(size_t)hovered]].enabled)) hovered = -1;
     }
     if (hovered >= 0 && (mx != dropMouseX_ || my != dropMouseY_ || in.wheel() != 0)) dropIndex_ = hovered;
@@ -204,78 +243,74 @@ void Editor::updateDropList() {
     const bool enter = in.wasKeyPressed(VK_RETURN) && dropIndex_ >= 0 && dropIndex_ < count &&
                        dropItems_[shown[(size_t)dropIndex_]].enabled;
     in.swallowFrame();
-    if (close) {
-        dropId_.clear();
-    } else if ((clicked && hovered >= 0) || enter) {
-        dropChosenId_ = dropId_;
-        dropChosen_ = dropItems_[shown[(size_t)(clicked ? hovered : dropIndex_)]].value;
-        dropId_.clear();
-        historyPending_ = true;
-    }
+    if (close) dropId_.clear();
+    else if ((clicked && hovered >= 0) || enter) chooseDropItem(dropItems_[shown[(size_t)(clicked ? hovered : dropIndex_)]]);
 }
 
 // Last thing in the frame: above everything
 void Editor::drawDropList() {
     if (dropId_.empty() || window_ != dropWindow_) return;
     const std::vector<size_t> shown = dropVisible();
-    const float S = s(), rowH = kDropRowH * S, line = std::max(1.0f, std::round(S));
-    float x, y, w, h, listTop;
-    dropLayout(x, y, w, h, listTop, shown.size());
-    overlay_->rect(x + 3 * S, y + 3 * S, w, h, 0x00000050); // a hint of a shadow, like the menus
-    overlay_->rect(x, y, w, h, th().header);
-    overlay_->outline(x, y, w, h, line, th().ui.fieldBorder);
-    const size_t values = (size_t)std::ranges::count_if(dropItems_, [](const DropItem& i) { return !i.action; });
+    const DropLayout l = dropLayout(shown);
+    const float S = s(), rowH = kDropRowH * S, line = std::max(1.0f, std::round(S)), x = l.x, w = l.w;
+    overlay_->rect(x + 3 * S, l.y + 3 * S, w, l.h, 0x00000050); // a hint of a shadow, like the menus
+    overlay_->rect(x, l.y, w, l.h, th().header);
+    overlay_->outline(x, l.y, w, l.h, line, th().ui.fieldBorder);
     const float iconX = x + 6 * S + iconSize() * 0.5f, textX = x + 12 * S + iconSize();
 
     // Search field
-    float ry = y + kDropPad * S;
-    if (values >= kSearchFrom) {
-        const float fx = x + kDropPad * S, fw = w - 2 * kDropPad * S, fh = kDropHeadH * S - kDropPad * S;
-        overlay_->rect(fx, ry, fw, fh, th().ui.field);
-        overlay_->outline(fx, ry, fw, fh, line, th().ui.fieldBorderFocus);
-        iconCentered(Icon::Search, fx + 4 * S + iconSize() * 0.5f, ry + fh * 0.5f, th().textDim);
-        const float ty = ry + (fh - Overlay::lineHeight(S)) * 0.5f, tx = fx + 10 * S + iconSize();
+    if (l.values > 0) {
+        const float fx = x + kDropPad * S, fy = l.y + kDropPad * S, fw = w - 2 * kDropPad * S, fh = kDropHeadH * S - kDropPad * S;
+        overlay_->rect(fx, fy, fw, fh, th().ui.field);
+        overlay_->outline(fx, fy, fw, fh, line, th().ui.fieldBorderFocus);
+        iconCentered(Icon::Search, fx + 4 * S + iconSize() * 0.5f, fy + fh * 0.5f, th().textDim);
+        const float ty = fy + (fh - Overlay::lineHeight(S)) * 0.5f, tx = fx + 10 * S + iconSize();
         if (dropSearch_.empty()) overlay_->text(tx, ty, fitText(tr("Search"), fw - 20 * S - iconSize(), S), th().textDim, S, false);
         else overlay_->text(tx, ty, fitText(dropSearch_ + "_", fw - 20 * S - iconSize(), S), th().text, S, false);
-        ry += kDropHeadH * S;
     }
 
-    auto row = [&](size_t k, float top) {
-        const DropItem& item = dropItems_[shown[k]];
-        if ((int)k == dropIndex_ && item.enabled) overlay_->rect(x + line, top, w - 2 * line, rowH, th().selection);
+    auto row = [&](int k, float top) {
+        const DropItem& item = dropItems_[shown[(size_t)k]];
+        if (k == dropIndex_ && item.enabled) overlay_->rect(x + line, top, w - 2 * line, rowH, th().selection);
         const bool current = !item.action && item.value == dropCurrent_;
         const Icon icon = current ? Icon::Check : item.icon;
         if (icon != Icon::Count)
             iconCentered(icon, iconX, top + rowH * 0.5f, !item.enabled ? th().textDim : current || item.action ? th().accent : th().text);
         const float ty = top + (rowH - Overlay::lineHeight(S)) * 0.5f;
         const float detailW = item.detail.empty() ? 0 : std::min(Overlay::textWidth(item.detail, S * 0.9f), w * 0.45f);
-        overlay_->text(textX, ty, fitText(item.label.empty() ? item.value : item.label, x + w - textX - detailW - 14 * S, S,
-                                          current ? FontStyle::Bold : FontStyle::Regular),
-                       item.enabled ? th().text : th().textDim, S, false, current ? FontStyle::Bold : FontStyle::Regular);
+        const FontStyle style = current ? FontStyle::Bold : FontStyle::Regular;
+        overlay_->text(textX, ty, fitText(item.label.empty() ? item.value : item.label, x + w - textX - detailW - 14 * S, S, style),
+                       item.enabled ? th().text : th().textDim, S, false, style);
         if (detailW > 0)
             overlay_->text(x + w - 8 * S - detailW, ty + S, fitText(item.detail, detailW, S * 0.9f), th().textDim, S * 0.9f, false);
     };
-    size_t k = 0;
-    for (; k < shown.size() && dropItems_[shown[k]].action; ++k, ry += rowH) row(k, ry);
-    if (k > 0 && values > 0) overlay_->rect(x + 6 * S, ry + (kDropGap * S - line) * 0.5f, w - 12 * S, line, th().ui.fieldBorder);
+    // The part that stands still: actions, then the recently used under their heading
+    for (int k = 0; k < l.top; ++k) row(k, l.rowY(k, rowH, kDropHeadingH * S));
+    if (l.recent > 0) {
+        const float hy = l.topY + (float)l.actions * rowH;
+        if (l.actions > 0) overlay_->rect(x + 6 * S, hy, w - 12 * S, line, th().ui.fieldBorder);
+        overlay_->text(x + 10 * S, hy + (kDropHeadingH * S - Overlay::lineHeight(S * 0.85f)) * 0.5f + S,
+                       fitText(tr("Recently used"), w - 20 * S, S * 0.85f, FontStyle::Bold), th().textDim, S * 0.85f, false,
+                       FontStyle::Bold);
+    }
+    if (l.top > 0 && l.values > 0)
+        overlay_->rect(x + 6 * S, l.listTop - (kDropGap * S + line) * 0.5f, w - 12 * S, line, th().ui.fieldBorder);
 
     // The values, scrolled
-    const size_t actions = k, valuesShown = shown.size() - actions;
-    const float listBottom = listTop + (float)std::min<size_t>(valuesShown, kDropRows) * rowH;
-    for (; k < shown.size(); ++k) {
-        const float top = listTop + (float)(k - actions) * rowH - dropScroll_;
-        if (top < listTop - 1 || top + rowH > listBottom + 1) continue;
+    for (int k = l.top; k < (int)shown.size(); ++k) {
+        const float top = l.listTop + (float)(k - l.top) * rowH - dropScroll_;
+        if (top < l.listTop - 1 || top + rowH > l.listBottom + 1) continue;
         row(k, top);
     }
-    if (valuesShown == 0 && values > 0)
-        overlay_->text(textX, listTop + (rowH - Overlay::lineHeight(S)) * 0.5f, fitText(tr("Nothing fits"), x + w - textX - 8 * S, S),
+    if (l.valuesShown == 0 && l.values > 0)
+        overlay_->text(textX, l.listTop + (rowH - Overlay::lineHeight(S)) * 0.5f, fitText(tr("Nothing fits"), x + w - textX - 8 * S, S),
                        th().textDim, S, false);
-    if (valuesShown > (size_t)kDropRows) { // a thin bar at the right edge shows where the section stands
-        const float track = listBottom - listTop, total = (float)valuesShown * rowH;
-        overlay_->rect(x + w - 4 * S, listTop + track * dropScroll_ / total, 2 * S, track * track / total, th().textDim);
+    if (l.valuesShown > kDropRows) { // a thin bar at the right edge shows where the section stands
+        const float track = l.listBottom - l.listTop, total = (float)l.valuesShown * rowH;
+        overlay_->rect(x + w - 4 * S, l.listTop + track * dropScroll_ / total, 2 * S, track * track / total, th().textDim);
     }
     if (!dropEmpty_.empty())
-        wrappedText(*overlay_, x + 12 * S, std::max(listBottom, listTop) + 4 * S, w - 24 * S, dropEmpty_, th().textDim, S * 0.9f);
+        wrappedText(*overlay_, x + 12 * S, std::max(l.listBottom, l.listTop) + 4 * S, w - 24 * S, dropEmpty_, th().textDim, S * 0.9f);
 }
 
 // Script steps (test runs) for the open list: drop-search TEXT (as typed), drop-pick TEXT (the entry with this label
@@ -286,12 +321,9 @@ bool Editor::runDropScript(const std::vector<std::string>& w) {
     for (size_t i = 1; i < w.size(); ++i) text += (i > 1 ? " " : "") + w[i];
     if (dropId_.empty()) {
         logInfo("Editor script: {} - no list is open", w[0]);
-    } else if (w[0] == "drop-search") { // as typed: the keys on the first value that fits
+    } else if (w[0] == "drop-search") {
         dropSearch_ = text;
-        dropIndex_ = 0;
-        dropScroll_ = 0;
-        const std::vector<size_t> shown = dropVisible();
-        while (dropIndex_ + 1 < (int)shown.size() && dropItems_[shown[(size_t)dropIndex_]].action) ++dropIndex_;
+        dropSearchChanged();
     } else if (w[0] == "drop-close") {
         dropId_.clear();
     } else {
@@ -306,13 +338,8 @@ bool Editor::runDropScript(const std::vector<std::string>& w) {
             }
             if (found < 0 && logic_ui::containsIgnoreCase(label, text)) found = (int)i;
         }
-        if (found < 0) {
-            logInfo("Editor script: drop-pick - no entry \"{}\"", text);
-        } else {
-            dropChosenId_ = dropId_;
-            dropChosen_ = dropItems_[(size_t)found].value;
-            dropId_.clear();
-        }
+        if (found < 0) logInfo("Editor script: drop-pick - no entry \"{}\"", text);
+        else chooseDropItem(dropItems_[(size_t)found]);
     }
     return true;
 }

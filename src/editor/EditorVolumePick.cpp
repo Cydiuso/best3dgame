@@ -93,7 +93,7 @@ bool Editor::volumePicker(uint32_t node, int pin, std::string_view label, std::s
     bool changed = false;
     std::string chosen;
     if (dropField(volumeListId(node, pin), shown, value, std::move(items), x + labelW, y, w - labelW, rowH, chosen,
-                  !known && !picking, note)) {
+                  !known && !picking, note, "volume " + project_.name)) {
         if (chosen == kPickValue) {
             beginVolumePick(node, pin);
         } else if (chosen != value) {
