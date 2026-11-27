@@ -540,6 +540,14 @@ private:
     void newEntryMenu();                         // right click on empty space, button "+ New"
     bool drawAssetInspector(float x, float& y, float w); // the chosen card in the inspector (false: none chosen)
     bool runAssetScript(const std::vector<std::string>& words);
+    // Search and filter of the asset browser: with a text or a kind chosen it shows everything of the project that
+    // fits, from all folders, instead of the folder
+    enum class AssetFilter { All, Scenes, Runes, Templates, Engine, Prefabs, Models, Count };
+    static const char* assetFilterName(AssetFilter filter); // displayed (English, translated when shown)
+    bool entryPasses(const AssetEntry& entry, AssetFilter filter) const;
+    std::vector<AssetEntry> searchEntries() const;          // all that fit assetSearch_ and assetFilter_
+    std::string assetSearch_;
+    AssetFilter assetFilter_ = AssetFilter::All;
     std::string assetFolder_;                // folder the asset browser shows (empty = top level)
     std::string cardChosen_;                 // card selected there: its path; a folder with a '/' at the end
     double      cardClickAt_ = -10;          // last click on a card (a double click opens it)

@@ -192,7 +192,8 @@ otherwise as a scene alone; when opening a scene by --scene or `open` the editor
 the end), `asset-rename PATH NAME`, `asset-move PATH FOLDER|-`, `asset-delete PATH`, `asset-template FOLDER|-`,
 `asset-restore`, `asset-prefab` (the selection becomes a prefab in the folder shown), `asset-models` (every .glb in the
 folder "models" of the project becomes an asset), `asset-import FILE.glb`, `asset-place PATH X Z` (place an asset,
-template or prefab), and to look at them `asset-menu [PATH]`, `asset-rename-field PATH`, `tree-menu ID`, `rename-object ID`
+template or prefab), `asset-search [TEXT]`, `asset-filter all|scenes|runes|templates|engine|prefabs|models`, and to
+look at them `asset-menu [PATH]`, `asset-rename-field PATH`, `tree-menu ID`, `rename-object ID`
 (a menu opened by a script appears at the top left). Steps for the frame of the editor: `projects`
 (project selection), `new-project NAME [side]` and `open-project NAME` (as on that page), `scenes` (list of the scenes),
 `save-all` (button "Save": scene and project), `size NAME UNITS` (size of an area: scene-left, scene-right,
@@ -800,7 +801,9 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                new folder, rune, character, camera, HUD, enemy template), dragging a card onto a folder card or a part
                of the path moves it, into the scene places it; F2 renames in place, Del deletes. Editor::renameEntry/
                moveEntry/deleteEntry do it for every kind (moveFolder, moveRune, renameTemplate: references follow).
-               Objects placed from an asset are named like it in the project (placingName_).
+               Objects placed from an asset are named like it in the project (placingName_). Search and filter in the
+               strip: with a text in the field or a kind chosen (AssetFilter) the cards are everything of the project
+               that fits, from all folders (Editor::searchEntries; the folder of a result stands on its card).
                Assets of the project itself (ProjectAsset::key/data): a prefab (kPrefabKey; "Save as a prefab" in the menu
                of a row or "+ New": the selected objects with everything below them as the text of a small scene,
                file runes/PATH.prefab; placing puts copies into the scene – they are not linked) and a model file
