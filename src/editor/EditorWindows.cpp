@@ -4,8 +4,8 @@
 // the bar. It then has a window of the system (move it to a second screen, next to the scene) and is drawn there by
 // the same code as in the main window: for the time its window is drawn, window_, overlay_ and ui_ point to the
 // window's own and the state of its canvas (LogicView) is swapped into the members the logic workspace works on.
-// Project, history and messages are shared – it is one editor. Closing the window or "Into the main window" puts the
-// tab back into the bar.
+// Project, history and messages are shared – it is one editor. "Into the main window" puts the tab back into the bar;
+// closing the window closes the tab, as its cross in the bar would (the rune stays in the project).
 //
 // Only runes: the renderer shows nothing but the interface in such a window (Renderer::addOverlayWindow), the scene
 // and the preview of a template need the main window.
@@ -113,7 +113,7 @@ void Editor::detachTab(size_t index) {
     if (active) view.styleGraph = styleGraph_;
     closeTab(index); // (the main window shows its neighbor)
     tabWindows_.push_back(std::move(opened));
-    say(trf("{} has its own window now - closing it puts the tab back", pathName(tab.name)));
+    say(trf("{} has its own window now - \"Into the main window\" puts the tab back", pathName(tab.name)));
 }
 
 void Editor::closeTabWindow(size_t index) {
@@ -159,16 +159,17 @@ void Editor::drawTabWindowBar(TabWindow& tab) {
     iconCentered(rune ? runeIcon(rune->kind) : Icon::Rune, 8 * S + iconSize() * 0.5f, (H - line) * 0.5f, th().accent);
     overlay_->text(12 * S + iconSize(), (H - line - Overlay::lineHeight(S)) * 0.5f,
                    fitPath(tab.rune + (projectDirty_ ? " *" : ""), rx - 24 * S - iconSize(), S), th().text, S, true, FontStyle::Bold);
-    if (back) tab.window.requestClose(); // (handled at the start of the next frame, like closing the window)
+    if (back) tab.dock = true; // (handled at the start of the next frame, like closing the window)
 }
 
 void Editor::drawTabWindows() {
     windowOverlays_.clear();
     if (page_ != Page::Editor) closeTabWindows(); // (the project was closed)
-    // Windows that were closed (the tab comes back) or whose rune is gone (deleted, undone, another project)
+    // Windows that were closed (so is the tab), whose rune is gone (deleted, undone, another project) or whose tab
+    // goes back into the bar
     for (size_t i = tabWindows_.size(); i-- > 0;) {
-        if (!project_.findRune(tabWindows_[i]->rune)) closeTabWindow(i);
-        else if (tabWindows_[i]->window.closeRequested()) dockTabWindow(i, true);
+        if (!project_.findRune(tabWindows_[i]->rune) || tabWindows_[i]->window.closeRequested()) closeTabWindow(i);
+        else if (tabWindows_[i]->dock) dockTabWindow(i, true);
     }
     for (auto& held : tabWindows_) {
         TabWindow& tab = *held;

@@ -443,6 +443,7 @@ private:
         std::string rune;       // path of the rune it shows
         LogicView   view;
         int         shown = -1; // its number at the renderer
+        bool        dock = false; // "Into the main window" was clicked: the tab goes back into the bar
     };
     static constexpr int kTabWindowW = 1200, kTabWindowH = 760; // size a tab window opens with (pixels at scale 1)
     void detachTab(size_t index);                     // this rune tab into a window of its own

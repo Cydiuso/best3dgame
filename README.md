@@ -243,7 +243,8 @@ play, project selection, the projects opened last, the folder of the project, op
 document opens in a tab: the scene and the project are always there, runes and templates join them when you open them
 (double click in the asset browser or a click on the page *Projekt*) and close with the cross. A rune can have a
 **window of its own** – right click on its tab, or drag the tab down out of the bar –, e.g. on a second screen next
-to the scene; closing that window puts the tab back. Every edge between two areas can be
+to the scene; "Into the main window" puts the tab back, closing that window closes the tab. Every edge between two
+areas can be
 dragged with the mouse. The **options** set the colors (four themes), the language, the size of the interface (50 to
 200 %; a fixed size as in other tools – a larger window shows more) and of the font, and how elaborately the scene is
 drawn in the editor (shadows, antialiasing, resolution ... – lower levels keep a large scene fluid while building; the

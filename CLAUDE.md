@@ -866,7 +866,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                runeOpen_, Templates = its template); a rune tab keeps the section of its canvas.
                Tabs in their own window (EditorWindows.cpp, Editor::TabWindow): a rune tab leaves the main window by
                "Open in its own window" (right click on the tab) or by dragging it down out of the bar, and comes back
-               when its window is closed or by "Into the main window". It is the same process – one project, one
+               by "Into the main window"; closing its window closes the tab. It is the same process – one project, one
                history: platform/Window::createExtra makes a further window (the main window keeps pumping the messages
                and hands every window its events; Win32: each has its own window procedure), Renderer::
                addOverlayWindow gives it a swapchain of its own that shows only an overlay (FrameData::windowOverlays;
