@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "renderer/GrassData.h"
@@ -22,8 +23,18 @@ struct GrassMask {
 GrassMask grassMask(float x, float z, float occlusion, uint32_t seed);
 float     grassCover(float x, float z, float occlusion, uint32_t seed);
 
-// Grass tufts of a chunk (corner at cx * kGrassChunkSize, cz * kGrassChunkSize). Depends only on the coordinates and
-// the seed – so every chunk can be generated independently when the camera comes close (game/GrassField).
-// Sparser and denser spots; no grass in the water, on the shore mud, on steep slopes and high on the mountain.
+// Ground covered by an object of a map (a road slab, a floor, a block – Scene::grassBare): no grass grows on this
+// rectangle, turned about the vertical axis like the object (yaw radians, local -z = its front)
+struct GrassBare {
+    float x = 0, z = 0;                  // center (m)
+    float halfWidth = 0, halfLength = 0; // m
+    float yaw = 0;
+    bool operator==(const GrassBare&) const = default;
+};
+
+// Grass tufts of a chunk (corner at cx * kGrassChunkSize, cz * kGrassChunkSize). Depends only on the coordinates, the
+// seed and the covered ground – so every chunk can be generated independently when the camera comes close
+// (game/GrassField). Sparser and denser spots; no grass in the water, on the shore mud, on steep slopes, high on the
+// mountain and under objects of the map that lie on the ground (bare)
 void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, int cx, int cz, uint32_t seed,
-                        std::vector<GrassInstance>& out);
+                        std::vector<GrassInstance>& out, std::span<const GrassBare> bare = {});

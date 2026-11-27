@@ -75,7 +75,12 @@ bool      parsePlayRulesLine(const std::vector<std::string>& words, PlayRules& r
 // jump, none gets across a gap of four blocks without it
 constexpr int     kSideFigures = 5;
 constexpr uint8_t kFigureSprout = 4;
+// Figures a character can prescribe that are not in the figure choice of the side view: a car (models/CarModel – the
+// look for the movement Drive, rules/PlayStyle.h)
+constexpr uint8_t kFigureCar = 5;
 constexpr uint8_t kNoFigure = 255; // none chosen yet: like the race
+// A figure of its own (not the look of the race)
+constexpr bool isFixedFigure(uint8_t figure) { return figure < kSideFigures || figure == kFigureCar; }
 struct SideCharacter {
     const char* name;      // figure choice (Latin-1 only)
     const char* strength;  // in a few words

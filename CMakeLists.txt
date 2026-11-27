@@ -270,6 +270,13 @@ set(EMBED_FILES
   "projects/runen/runes/Objects/Trap.rune|runen-trap.rune"
   "projects/runen/runes/Objects/Sundial.rune|runen-sundial.rune"
   "scenes/runen/scene.txt|runen-scene.txt"
+  "projects/rennen/project.txt|rennen-project.txt"
+  "projects/rennen/templates.txt|rennen-templates.txt"
+  "projects/rennen/runes/GameMode.rune|rennen-gamemode.rune"
+  "projects/rennen/runes/Auto.rune|rennen-auto.rune"
+  "projects/rennen/runes/Verfolger.rune|rennen-verfolger.rune"
+  "projects/rennen/runes/Hud.rune|rennen-hud.rune"
+  "scenes/rennen/scene.txt|rennen-scene.txt"
   "lang/de.txt|lang-de.txt")
 foreach(entry ${EMBED_FILES})
   string(REPLACE "|" ";" parts "${entry}")

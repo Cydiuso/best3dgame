@@ -13,6 +13,7 @@
 #include "renderer/ModelData.h" // ModelId
 #include "rules/Building.h"
 #include "rules/Resources.h"
+#include "world/Grass.h"
 #include "world/HeightGrid.h"
 #include "world/Trees.h"
 #include "world/WorldSettings.h"
@@ -239,6 +240,9 @@ public:
     // (blocks and shapes of live objects are left out while a match runs: scene/LiveObjects.h has them)
     std::vector<BoxCollider>  blocks(const class Terrain& terrain, bool solidOnly = false) const;
     std::vector<ShapeCollider> shapes(const class Terrain& terrain) const;   // shapes with collision
+    // Ground covered by shapes and blocks that stand on it (also those without collision: a road slab): no grass
+    // grows there (world/Grass.h). Not what the logic moves
+    std::vector<GrassBare> grassBare(const class Terrain& terrain) const;
     std::vector<ScenePickup>  pickups(const class Terrain& terrain) const;   // pickups (at most kMaxPickups)
     std::vector<SceneVolume>  volumes(const class Terrain& terrain) const;   // volumes (at most kMaxVolumes)
     // Model files the objects name (each once, in the order of the objects) – whoever draws the scene loads them

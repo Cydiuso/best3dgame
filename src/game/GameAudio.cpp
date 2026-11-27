@@ -260,7 +260,7 @@ void GameAudio::trackOthers(const std::vector<RemotePlayers::Shown>& others, con
     }
     for (const RemotePlayers::Shown& s : others) {
         Walker& w = others_[s.id];
-        if (s.health <= 0) {
+        if (s.health <= 0 || s.vehicle) { // (a vehicle does not step)
             w.valid = false;
             continue;
         }

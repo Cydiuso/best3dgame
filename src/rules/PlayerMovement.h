@@ -53,6 +53,7 @@ struct StepTuning {
 };
 struct PlayerState;
 struct PlayerCommand;
+struct DriveRules;
 // The graph of the player's character: runs at the start of every step (server and prediction, the same code and state)
 class MoveScript {
 public:
@@ -124,6 +125,8 @@ struct MoveObstacles {
     // Play style side view (rules/SideScroller.h): set = jump-and-run movement in the plane z = laneZ, the boxes are
     // then blocks you stand on; other figures do not push (you jump on enemies)
     const SideRules* side = nullptr;
+    // Movement "Drive" (rules/PlayStyle.h): set = the figure is a vehicle
+    const DriveRules* drive = nullptr;
     // Graph of the player's character (nullptr = none; enemies and the NPC have none)
     MoveScript* script = nullptr;
 };

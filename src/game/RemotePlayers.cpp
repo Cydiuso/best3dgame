@@ -151,6 +151,7 @@ void RemotePlayers::update(float frameTime) {
             .maxHealth = maxHealth(info ? info->equipment : EquipmentIds{}),
             .lying = r.current.lying,
             .yaw = r.current.yaw,
+            .vehicle = r.current.figure == kFigureCar,
         });
     }
 }
@@ -166,6 +167,11 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
         const uint8_t figure = figureOf(r.current.figure, info ? info->race : Race::Human);
         if (toon && figure == kFigureSprout) { // the sprout (like the own figure)
             appendSproutFigure(*toon, r.current.feet, r.current.yaw, r.animation);
+            continue;
+        }
+        if (figure == kFigureCar) { // a vehicle (movement Drive)
+            appendCarModel(mesh, r.current.feet, r.current.yaw, s.color);
+            if (r.flash > 0) modelkit::flashVertices(mesh, first);
             continue;
         }
         appendPlayerModel(mesh, {

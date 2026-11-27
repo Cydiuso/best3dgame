@@ -1,0 +1,178 @@
+# best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
+# The rules of the example "Rennen": every player counts laps on their own. A lap counts when the volumes CP1..CP4
+# were passed in order and then "Ziel"; after three laps a message names the time of the race and it starts anew.
+# Values per player (the HUD shows them): Runde, Checkpoint, Rundenzeit; Rundenstart and Rennstart are times
+rune 1
+
+# --- New match: the race phase ---
+node 1 event.match_start 40 40
+node 2 match.set_phase 300 40
+value 2 "phase" "Rennen"
+flow 1 "out" 2
+
+# --- A player joins: lap 1, no checkpoint yet, the clocks start ---
+node 10 event.player_joined 40 200
+node 11 match.time 40 360
+node 12 player.set_value 300 200
+value 12 "name" "Runde"
+value 12 "value" 1
+node 13 player.set_value 560 200
+value 13 "name" "Checkpoint"
+value 13 "value" 0
+node 14 player.set_value 820 200
+value 14 "name" "Rundenstart"
+node 15 player.set_value 1080 200
+value 15 "name" "Rennstart"
+data 10 "player" 12 "player"
+data 10 "player" 13 "player"
+data 10 "player" 14 "player"
+data 10 "player" 15 "player"
+data 11 "seconds" 14 "value"
+data 11 "seconds" 15 "value"
+flow 10 "out" 12
+flow 12 "out" 13
+flow 13 "out" 14
+flow 14 "out" 15
+
+# --- CP1: counts only after CP0 (the first after the start or the finish) ---
+node 110 event.volume_entered 40 580
+value 110 "volume" "CP1"
+node 111 player.value 300 670
+value 111 "name" "Checkpoint"
+node 112 compare.equal 560 670
+value 112 "b" 0
+node 113 flow.branch 560 580
+node 114 player.set_value 820 580
+value 114 "name" "Checkpoint"
+value 114 "value" 1
+data 110 "player" 111 "player"
+data 110 "player" 114 "player"
+data 111 "value" 112 "a"
+data 112 "result" 113 "condition"
+flow 110 "out" 113
+flow 113 "true" 114
+
+# --- CP2: counts only after CP1 ---
+node 120 event.volume_entered 40 760
+value 120 "volume" "CP2"
+node 121 player.value 300 850
+value 121 "name" "Checkpoint"
+node 122 compare.equal 560 850
+value 122 "b" 1
+node 123 flow.branch 560 760
+node 124 player.set_value 820 760
+value 124 "name" "Checkpoint"
+value 124 "value" 2
+data 120 "player" 121 "player"
+data 120 "player" 124 "player"
+data 121 "value" 122 "a"
+data 122 "result" 123 "condition"
+flow 120 "out" 123
+flow 123 "true" 124
+
+# --- CP3: counts only after CP2 ---
+node 130 event.volume_entered 40 940
+value 130 "volume" "CP3"
+node 131 player.value 300 1030
+value 131 "name" "Checkpoint"
+node 132 compare.equal 560 1030
+value 132 "b" 2
+node 133 flow.branch 560 940
+node 134 player.set_value 820 940
+value 134 "name" "Checkpoint"
+value 134 "value" 3
+data 130 "player" 131 "player"
+data 130 "player" 134 "player"
+data 131 "value" 132 "a"
+data 132 "result" 133 "condition"
+flow 130 "out" 133
+flow 133 "true" 134
+
+# --- CP4: counts only after CP3 ---
+node 140 event.volume_entered 40 1120
+value 140 "volume" "CP4"
+node 141 player.value 300 1210
+value 141 "name" "Checkpoint"
+node 142 compare.equal 560 1210
+value 142 "b" 3
+node 143 flow.branch 560 1120
+node 144 player.set_value 820 1120
+value 144 "name" "Checkpoint"
+value 144 "value" 4
+data 140 "player" 141 "player"
+data 140 "player" 144 "player"
+data 141 "value" 142 "a"
+data 142 "result" 143 "condition"
+flow 140 "out" 143
+flow 143 "true" 144
+
+# --- Finish line after CP4: the lap counts – its time, the next lap; after the third the race is over ---
+node 200 event.volume_entered 40 1400
+value 200 "volume" "Ziel"
+node 201 player.value 300 1490
+value 201 "name" "Checkpoint"
+node 202 compare.equal 560 1490
+value 202 "b" 4
+node 203 flow.branch 560 1400
+data 200 "player" 201 "player"
+data 201 "value" 202 "a"
+data 202 "result" 203 "condition"
+flow 200 "out" 203
+node 204 match.time 40 1660
+node 205 player.value 300 1660
+value 205 "name" "Rundenstart"
+node 206 math.sub 560 1660
+node 207 math.round 820 1660
+data 204 "seconds" 206 "a"
+data 205 "value" 206 "b"
+data 206 "result" 207 "number"
+node 208 player.set_value 820 1400
+value 208 "name" "Rundenzeit"
+node 209 player.set_value 1080 1400
+value 209 "name" "Rundenstart"
+node 210 player.set_value 1340 1400
+value 210 "name" "Checkpoint"
+value 210 "value" 0
+node 211 player.change_value 1600 1400
+value 211 "name" "Runde"
+value 211 "amount" 1
+node 212 compare.greater 1860 1490
+value 212 "b" 3
+node 213 flow.branch 1860 1400
+data 207 "result" 208 "value"
+data 204 "seconds" 209 "value"
+data 211 "value" 212 "a"
+data 212 "result" 213 "condition"
+data 200 "player" 205 "player"
+data 200 "player" 208 "player"
+data 200 "player" 209 "player"
+data 200 "player" 210 "player"
+data 200 "player" 211 "player"
+flow 203 "true" 208
+flow 208 "out" 209
+flow 209 "out" 210
+flow 210 "out" 211
+flow 211 "out" 213
+# After the third lap: the time of the whole race to everyone, then the next race begins (lap 1)
+node 220 player.value 1860 1660
+value 220 "name" "Rennstart"
+node 221 math.sub 2120 1660
+node 222 math.round 2380 1660
+node 223 match.announce 2120 1400
+value 223 "text" "Im Ziel nach drei Runden: {} Sekunden!"
+node 224 player.set_value 2380 1400
+value 224 "name" "Runde"
+value 224 "value" 1
+node 225 player.set_value 2640 1400
+value 225 "name" "Rennstart"
+data 200 "player" 220 "player"
+data 204 "seconds" 221 "a"
+data 220 "value" 221 "b"
+data 221 "result" 222 "number"
+data 222 "result" 223 "number"
+data 200 "player" 224 "player"
+data 200 "player" 225 "player"
+data 204 "seconds" 225 "value"
+flow 213 "true" 223
+flow 223 "out" 224
+flow 224 "out" 225

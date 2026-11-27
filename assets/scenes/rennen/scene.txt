@@ -1,0 +1,407 @@
+scene 1
+name Rennen
+terrain custom 120 flat 0
+seed 2024
+time 15
+object 1 0 spawn 71.96 0.00 2.55 2.0 1 0.5 Start 1
+object 2 0 spawn 77.95 0.00 2.76 2.0 1 0.5 Start 2
+object 3 0 spawn 71.82 0.00 5.09 4.0 1 0.5 Start 3
+object 4 0 spawn 77.81 0.00 5.51 4.0 1 0.5 Start 4
+object 5 0 model.nexus 0.00 0.00 -100.00 0.0 1 0.5 Zielturm
+object 6 0 group 0.00 0.00 0.00 0.0 1 0.5 Strecke
+object 7 6 shape.box 2.45 0.00 2.48 135.3 1 0.5 Straße 1
+object 8 6 shape.box 7.35 0.00 7.40 135.0 1 0.5 Straße 2
+object 9 6 shape.box 12.21 0.00 12.19 134.2 1 0.5 Straße 3
+object 10 6 shape.box 17.02 0.00 16.77 133.0 1 0.5 Straße 4
+object 11 6 shape.box 21.76 0.00 21.07 131.4 1 0.5 Straße 5
+object 12 6 shape.box 26.40 0.00 25.00 129.1 1 0.5 Straße 6
+object 13 6 shape.box 30.94 0.00 28.51 126.3 1 0.5 Straße 7
+object 14 6 shape.box 35.34 0.00 31.53 122.6 1 0.5 Straße 8
+object 15 6 shape.box 39.58 0.00 34.01 117.8 1 0.5 Straße 9
+object 16 6 shape.box 43.66 0.00 35.91 111.8 1 0.5 Straße 10
+object 17 6 shape.box 47.55 0.00 37.19 104.3 1 0.5 Straße 11
+object 18 6 shape.box 51.24 0.00 37.84 95.2 1 0.5 Straße 12
+object 19 6 shape.box 54.71 0.00 37.84 84.5 1 0.5 Straße 13
+object 20 6 shape.box 57.94 0.00 37.19 72.7 1 0.5 Straße 14
+object 21 6 shape.box 60.93 0.00 35.91 60.8 1 0.5 Straße 15
+object 22 6 shape.box 63.66 0.00 34.01 49.7 1 0.5 Straße 16
+object 23 6 shape.box 66.11 0.00 31.53 39.9 1 0.5 Straße 17
+object 24 6 shape.box 68.28 0.00 28.51 31.7 1 0.5 Straße 18
+object 25 6 shape.box 70.16 0.00 25.00 24.8 1 0.5 Straße 19
+object 26 6 shape.box 71.73 0.00 21.07 19.0 1 0.5 Straße 20
+object 27 6 shape.box 73.00 0.00 16.77 14.0 1 0.5 Straße 21
+object 28 6 shape.box 73.96 0.00 12.19 9.6 1 0.5 Straße 22
+object 29 6 shape.box 74.60 0.00 7.40 5.6 1 0.5 Straße 23
+object 30 6 shape.box 74.92 0.00 2.48 1.9 1 0.5 Straße 24
+object 31 6 shape.box 74.92 0.00 -2.48 -1.9 1 0.5 Straße 25
+object 32 6 shape.box 74.60 0.00 -7.40 -5.6 1 0.5 Straße 26
+object 33 6 shape.box 73.96 0.00 -12.19 -9.6 1 0.5 Straße 27
+object 34 6 shape.box 73.00 0.00 -16.77 -14.0 1 0.5 Straße 28
+object 35 6 shape.box 71.73 0.00 -21.07 -19.0 1 0.5 Straße 29
+object 36 6 shape.box 70.16 0.00 -25.00 -24.8 1 0.5 Straße 30
+object 37 6 shape.box 68.28 0.00 -28.51 -31.7 1 0.5 Straße 31
+object 38 6 shape.box 66.11 0.00 -31.53 -39.9 1 0.5 Straße 32
+object 39 6 shape.box 63.66 0.00 -34.01 -49.7 1 0.5 Straße 33
+object 40 6 shape.box 60.93 0.00 -35.91 -60.8 1 0.5 Straße 34
+object 41 6 shape.box 57.94 0.00 -37.19 -72.7 1 0.5 Straße 35
+object 42 6 shape.box 54.71 0.00 -37.84 -84.5 1 0.5 Straße 36
+object 43 6 shape.box 51.24 0.00 -37.84 -95.2 1 0.5 Straße 37
+object 44 6 shape.box 47.55 0.00 -37.19 -104.3 1 0.5 Straße 38
+object 45 6 shape.box 43.66 0.00 -35.91 -111.8 1 0.5 Straße 39
+object 46 6 shape.box 39.58 0.00 -34.01 -117.8 1 0.5 Straße 40
+object 47 6 shape.box 35.34 0.00 -31.53 -122.6 1 0.5 Straße 41
+object 48 6 shape.box 30.94 0.00 -28.51 -126.3 1 0.5 Straße 42
+object 49 6 shape.box 26.40 0.00 -25.00 -129.1 1 0.5 Straße 43
+object 50 6 shape.box 21.76 0.00 -21.07 -131.4 1 0.5 Straße 44
+object 51 6 shape.box 17.02 0.00 -16.77 -133.0 1 0.5 Straße 45
+object 52 6 shape.box 12.21 0.00 -12.19 -134.2 1 0.5 Straße 46
+object 53 6 shape.box 7.35 0.00 -7.40 -135.0 1 0.5 Straße 47
+object 54 6 shape.box 2.45 0.00 -2.48 -135.3 1 0.5 Straße 48
+object 55 6 shape.box -2.45 0.00 2.48 -135.3 1 0.5 Straße 49
+object 56 6 shape.box -7.35 0.00 7.40 -135.0 1 0.5 Straße 50
+object 57 6 shape.box -12.21 0.00 12.19 -134.2 1 0.5 Straße 51
+object 58 6 shape.box -17.02 0.00 16.77 -133.0 1 0.5 Straße 52
+object 59 6 shape.box -21.76 0.00 21.07 -131.4 1 0.5 Straße 53
+object 60 6 shape.box -26.40 0.00 25.00 -129.1 1 0.5 Straße 54
+object 61 6 shape.box -30.94 0.00 28.51 -126.3 1 0.5 Straße 55
+object 62 6 shape.box -35.34 0.00 31.53 -122.6 1 0.5 Straße 56
+object 63 6 shape.box -39.58 0.00 34.01 -117.8 1 0.5 Straße 57
+object 64 6 shape.box -43.66 0.00 35.91 -111.8 1 0.5 Straße 58
+object 65 6 shape.box -47.55 0.00 37.19 -104.3 1 0.5 Straße 59
+object 66 6 shape.box -51.24 0.00 37.84 -95.2 1 0.5 Straße 60
+object 67 6 shape.box -54.71 0.00 37.84 -84.5 1 0.5 Straße 61
+object 68 6 shape.box -57.94 0.00 37.19 -72.7 1 0.5 Straße 62
+object 69 6 shape.box -60.93 0.00 35.91 -60.8 1 0.5 Straße 63
+object 70 6 shape.box -63.66 0.00 34.01 -49.7 1 0.5 Straße 64
+object 71 6 shape.box -66.11 0.00 31.53 -39.9 1 0.5 Straße 65
+object 72 6 shape.box -68.28 0.00 28.51 -31.7 1 0.5 Straße 66
+object 73 6 shape.box -70.16 0.00 25.00 -24.8 1 0.5 Straße 67
+object 74 6 shape.box -71.73 0.00 21.07 -19.0 1 0.5 Straße 68
+object 75 6 shape.box -73.00 0.00 16.77 -14.0 1 0.5 Straße 69
+object 76 6 shape.box -73.96 0.00 12.19 -9.6 1 0.5 Straße 70
+object 77 6 shape.box -74.60 0.00 7.40 -5.6 1 0.5 Straße 71
+object 78 6 shape.box -74.92 0.00 2.48 -1.9 1 0.5 Straße 72
+object 79 6 shape.box -74.92 0.00 -2.48 1.9 1 0.5 Straße 73
+object 80 6 shape.box -74.60 0.00 -7.40 5.6 1 0.5 Straße 74
+object 81 6 shape.box -73.96 0.00 -12.19 9.6 1 0.5 Straße 75
+object 82 6 shape.box -73.00 0.00 -16.77 14.0 1 0.5 Straße 76
+object 83 6 shape.box -71.73 0.00 -21.07 19.0 1 0.5 Straße 77
+object 84 6 shape.box -70.16 0.00 -25.00 24.8 1 0.5 Straße 78
+object 85 6 shape.box -68.28 0.00 -28.51 31.7 1 0.5 Straße 79
+object 86 6 shape.box -66.11 0.00 -31.53 39.9 1 0.5 Straße 80
+object 87 6 shape.box -63.66 0.00 -34.01 49.7 1 0.5 Straße 81
+object 88 6 shape.box -60.93 0.00 -35.91 60.8 1 0.5 Straße 82
+object 89 6 shape.box -57.94 0.00 -37.19 72.7 1 0.5 Straße 83
+object 90 6 shape.box -54.71 0.00 -37.84 84.5 1 0.5 Straße 84
+object 91 6 shape.box -51.24 0.00 -37.84 95.2 1 0.5 Straße 85
+object 92 6 shape.box -47.55 0.00 -37.19 104.3 1 0.5 Straße 86
+object 93 6 shape.box -43.66 0.00 -35.91 111.8 1 0.5 Straße 87
+object 94 6 shape.box -39.58 0.00 -34.01 117.8 1 0.5 Straße 88
+object 95 6 shape.box -35.34 0.00 -31.53 122.6 1 0.5 Straße 89
+object 96 6 shape.box -30.94 0.00 -28.51 126.3 1 0.5 Straße 90
+object 97 6 shape.box -26.40 0.00 -25.00 129.1 1 0.5 Straße 91
+object 98 6 shape.box -21.76 0.00 -21.07 131.4 1 0.5 Straße 92
+object 99 6 shape.box -17.02 0.00 -16.77 133.0 1 0.5 Straße 93
+object 100 6 shape.box -12.21 0.00 -12.19 134.2 1 0.5 Straße 94
+object 101 6 shape.box -7.35 0.00 -7.40 135.0 1 0.5 Straße 95
+object 102 6 shape.box -2.45 0.00 -2.48 135.3 1 0.5 Straße 96
+object 103 0 volume 44.08 0.00 -36.14 -111.2 1 0.5 CP1
+object 104 0 volume -53.03 0.00 38.00 -90.0 1 0.5 CP2
+object 105 0 volume -53.03 0.00 -38.00 90.0 1 0.5 CP3
+object 106 0 volume 44.08 0.00 36.14 111.2 1 0.5 CP4
+object 107 0 volume 75.00 0.00 0.00 0.0 1 0.5 Ziel
+object 108 0 light.torch 67.50 0.00 0.00 0.0 1 0.5 Fackel Ziel
+object 109 0 light.torch 82.50 0.00 0.00 0.0 1 0.5 Fackel Ziel
+box 7 12.0 0.06 8.58
+box 8 12.0 0.06 8.50
+box 9 12.0 0.06 8.35
+box 10 12.0 0.06 8.14
+box 11 12.0 0.06 7.86
+box 12 12.0 0.06 7.52
+box 13 12.0 0.06 7.14
+box 14 12.0 0.06 6.73
+box 15 12.0 0.06 6.31
+box 16 12.0 0.06 5.90
+box 17 12.0 0.06 5.52
+box 18 12.0 0.06 5.20
+box 19 12.0 0.06 4.97
+box 20 12.0 0.06 4.86
+box 21 12.0 0.06 4.87
+box 22 12.0 0.06 5.00
+box 23 12.0 0.06 5.20
+box 24 12.0 0.06 5.45
+box 25 12.0 0.06 5.72
+box 26 12.0 0.06 5.97
+box 27 12.0 0.06 6.20
+box 28 12.0 0.06 6.37
+box 29 12.0 0.06 6.50
+box 30 12.0 0.06 6.56
+box 31 12.0 0.06 6.56
+box 32 12.0 0.06 6.50
+box 33 12.0 0.06 6.37
+box 34 12.0 0.06 6.20
+box 35 12.0 0.06 5.97
+box 36 12.0 0.06 5.72
+box 37 12.0 0.06 5.45
+box 38 12.0 0.06 5.20
+box 39 12.0 0.06 5.00
+box 40 12.0 0.06 4.87
+box 41 12.0 0.06 4.86
+box 42 12.0 0.06 4.97
+box 43 12.0 0.06 5.20
+box 44 12.0 0.06 5.52
+box 45 12.0 0.06 5.90
+box 46 12.0 0.06 6.31
+box 47 12.0 0.06 6.73
+box 48 12.0 0.06 7.14
+box 49 12.0 0.06 7.52
+box 50 12.0 0.06 7.86
+box 51 12.0 0.06 8.14
+box 52 12.0 0.06 8.35
+box 53 12.0 0.06 8.50
+box 54 12.0 0.06 8.58
+box 55 12.0 0.06 8.58
+box 56 12.0 0.06 8.50
+box 57 12.0 0.06 8.35
+box 58 12.0 0.06 8.14
+box 59 12.0 0.06 7.86
+box 60 12.0 0.06 7.52
+box 61 12.0 0.06 7.14
+box 62 12.0 0.06 6.73
+box 63 12.0 0.06 6.31
+box 64 12.0 0.06 5.90
+box 65 12.0 0.06 5.52
+box 66 12.0 0.06 5.20
+box 67 12.0 0.06 4.97
+box 68 12.0 0.06 4.86
+box 69 12.0 0.06 4.87
+box 70 12.0 0.06 5.00
+box 71 12.0 0.06 5.20
+box 72 12.0 0.06 5.45
+box 73 12.0 0.06 5.72
+box 74 12.0 0.06 5.97
+box 75 12.0 0.06 6.20
+box 76 12.0 0.06 6.37
+box 77 12.0 0.06 6.50
+box 78 12.0 0.06 6.56
+box 79 12.0 0.06 6.56
+box 80 12.0 0.06 6.50
+box 81 12.0 0.06 6.37
+box 82 12.0 0.06 6.20
+box 83 12.0 0.06 5.97
+box 84 12.0 0.06 5.72
+box 85 12.0 0.06 5.45
+box 86 12.0 0.06 5.20
+box 87 12.0 0.06 5.00
+box 88 12.0 0.06 4.87
+box 89 12.0 0.06 4.86
+box 90 12.0 0.06 4.97
+box 91 12.0 0.06 5.20
+box 92 12.0 0.06 5.52
+box 93 12.0 0.06 5.90
+box 94 12.0 0.06 6.31
+box 95 12.0 0.06 6.73
+box 96 12.0 0.06 7.14
+box 97 12.0 0.06 7.52
+box 98 12.0 0.06 7.86
+box 99 12.0 0.06 8.14
+box 100 12.0 0.06 8.35
+box 101 12.0 0.06 8.50
+box 102 12.0 0.06 8.58
+box 103 16.0 6 4
+box 104 16.0 6 4
+box 105 16.0 6 4
+box 106 16.0 6 4
+box 107 16.0 6 4
+shape 7 0 8 1 1 1 1
+shape 8 0 8 1 1 1 1
+shape 9 0 8 1 1 1 1
+shape 10 0 8 1 1 1 1
+shape 11 0 8 1 1 1 1
+shape 12 0 8 1 1 1 1
+shape 13 0 8 1 1 1 1
+shape 14 0 8 1 1 1 1
+shape 15 0 8 1 1 1 1
+shape 16 0 8 1 1 1 1
+shape 17 0 8 1 1 1 1
+shape 18 0 8 1 1 1 1
+shape 19 0 8 1 1 1 1
+shape 20 0 8 1 1 1 1
+shape 21 0 8 1 1 1 1
+shape 22 0 8 1 1 1 1
+shape 23 0 8 1 1 1 1
+shape 24 0 8 1 1 1 1
+shape 25 0 8 1 1 1 1
+shape 26 0 8 1 1 1 1
+shape 27 0 8 1 1 1 1
+shape 28 0 8 1 1 1 1
+shape 29 0 8 1 1 1 1
+shape 30 0 8 1 1 1 1
+shape 31 0 8 1 1 1 1
+shape 32 0 8 1 1 1 1
+shape 33 0 8 1 1 1 1
+shape 34 0 8 1 1 1 1
+shape 35 0 8 1 1 1 1
+shape 36 0 8 1 1 1 1
+shape 37 0 8 1 1 1 1
+shape 38 0 8 1 1 1 1
+shape 39 0 8 1 1 1 1
+shape 40 0 8 1 1 1 1
+shape 41 0 8 1 1 1 1
+shape 42 0 8 1 1 1 1
+shape 43 0 8 1 1 1 1
+shape 44 0 8 1 1 1 1
+shape 45 0 8 1 1 1 1
+shape 46 0 8 1 1 1 1
+shape 47 0 8 1 1 1 1
+shape 48 0 8 1 1 1 1
+shape 49 0 8 1 1 1 1
+shape 50 0 8 1 1 1 1
+shape 51 0 8 1 1 1 1
+shape 52 0 8 1 1 1 1
+shape 53 0 8 1 1 1 1
+shape 54 0 8 1 1 1 1
+shape 55 0 8 1 1 1 1
+shape 56 0 8 1 1 1 1
+shape 57 0 8 1 1 1 1
+shape 58 0 8 1 1 1 1
+shape 59 0 8 1 1 1 1
+shape 60 0 8 1 1 1 1
+shape 61 0 8 1 1 1 1
+shape 62 0 8 1 1 1 1
+shape 63 0 8 1 1 1 1
+shape 64 0 8 1 1 1 1
+shape 65 0 8 1 1 1 1
+shape 66 0 8 1 1 1 1
+shape 67 0 8 1 1 1 1
+shape 68 0 8 1 1 1 1
+shape 69 0 8 1 1 1 1
+shape 70 0 8 1 1 1 1
+shape 71 0 8 1 1 1 1
+shape 72 0 8 1 1 1 1
+shape 73 0 8 1 1 1 1
+shape 74 0 8 1 1 1 1
+shape 75 0 8 1 1 1 1
+shape 76 0 8 1 1 1 1
+shape 77 0 8 1 1 1 1
+shape 78 0 8 1 1 1 1
+shape 79 0 8 1 1 1 1
+shape 80 0 8 1 1 1 1
+shape 81 0 8 1 1 1 1
+shape 82 0 8 1 1 1 1
+shape 83 0 8 1 1 1 1
+shape 84 0 8 1 1 1 1
+shape 85 0 8 1 1 1 1
+shape 86 0 8 1 1 1 1
+shape 87 0 8 1 1 1 1
+shape 88 0 8 1 1 1 1
+shape 89 0 8 1 1 1 1
+shape 90 0 8 1 1 1 1
+shape 91 0 8 1 1 1 1
+shape 92 0 8 1 1 1 1
+shape 93 0 8 1 1 1 1
+shape 94 0 8 1 1 1 1
+shape 95 0 8 1 1 1 1
+shape 96 0 8 1 1 1 1
+shape 97 0 8 1 1 1 1
+shape 98 0 8 1 1 1 1
+shape 99 0 8 1 1 1 1
+shape 100 0 8 1 1 1 1
+shape 101 0 8 1 1 1 1
+shape 102 0 8 1 1 1 1
+ghost 7
+ghost 8
+ghost 9
+ghost 10
+ghost 11
+ghost 12
+ghost 13
+ghost 14
+ghost 15
+ghost 16
+ghost 17
+ghost 18
+ghost 19
+ghost 20
+ghost 21
+ghost 22
+ghost 23
+ghost 24
+ghost 25
+ghost 26
+ghost 27
+ghost 28
+ghost 29
+ghost 30
+ghost 31
+ghost 32
+ghost 33
+ghost 34
+ghost 35
+ghost 36
+ghost 37
+ghost 38
+ghost 39
+ghost 40
+ghost 41
+ghost 42
+ghost 43
+ghost 44
+ghost 45
+ghost 46
+ghost 47
+ghost 48
+ghost 49
+ghost 50
+ghost 51
+ghost 52
+ghost 53
+ghost 54
+ghost 55
+ghost 56
+ghost 57
+ghost 58
+ghost 59
+ghost 60
+ghost 61
+ghost 62
+ghost 63
+ghost 64
+ghost 65
+ghost 66
+ghost 67
+ghost 68
+ghost 69
+ghost 70
+ghost 71
+ghost 72
+ghost 73
+ghost 74
+ghost 75
+ghost 76
+ghost 77
+ghost 78
+ghost 79
+ghost 80
+ghost 81
+ghost 82
+ghost 83
+ghost 84
+ghost 85
+ghost 86
+ghost 87
+ghost 88
+ghost 89
+ghost 90
+ghost 91
+ghost 92
+ghost 93
+ghost 94
+ghost 95
+ghost 96
+ghost 97
+ghost 98
+ghost 99
+ghost 100
+ghost 101
+ghost 102

@@ -286,6 +286,7 @@ void Editor::loadSceneWorld(bool fresh) {
     }
     uploadTrees();
     grass_.reset(*world_, scene_->seed);
+    grass_.setBare(shownScene().grassBare(world_->terrain())); // no grass under roads, floors and blocks
     terrainDirty_ = false;
     logInfo("Editor: world built in {:.0f} ms", clock.tick() * 1000.0f);
 }
@@ -314,6 +315,7 @@ void Editor::uploadTerrain(bool finished) {
     // frame), and grass set up anew several times per second would never be there while painting
     if (finished || !part) {
         grass_.reset(*world_, scene_->seed);
+        grass_.setBare(shownScene().grassBare(world_->terrain()));
         if (std::ranges::any_of(scene_->entities, [](const SceneEntity& e) { return e.asset.starts_with("tree."); }) || !part)
             uploadTrees();
     }
@@ -362,6 +364,7 @@ void Editor::uploadTrees() {
 void Editor::markChanged(bool trees) {
     changed_ = true;
     if (trees) uploadTrees();
+    if (world_) grass_.setBare(shownScene().grassBare(world_->terrain())); // (a slab moved: the grass follows)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1035,14 +1038,14 @@ void Editor::runScript(int frame) {
         closeProject();
         return;
     }
-    if (cmd == "new-project" || cmd == "open-project") { // new-project NAME [side]; open-project NAME (project selection)
+    if (cmd == "new-project" || cmd == "open-project") { // new-project NAME [side|runes|race]; open-project NAME
         std::string name, base;
         in >> name >> base;
         if (cmd == "open-project") {
             openProject(name);
         } else {
             newProjectName_ = name;
-            newProjectBase_ = base == "side" ? 1 : base == "runes" ? 2 : 0;
+            newProjectBase_ = base == "side" ? 1 : base == "runes" ? 2 : base == "race" ? 3 : 0;
             refreshProjects();
             createProject();
         }

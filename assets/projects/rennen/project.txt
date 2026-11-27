@@ -1,0 +1,14 @@
+# best3dgame project (example): an arcade race on a figure-eight track, still without opponents of the computer.
+# The character "Auto" drives (movement Drive: W/S gas and brake, A/D steer, Space handbrake), the camera "Verfolger"
+# follows behind it. The rune GameMode counts the laps: the volumes CP1..CP4 must be passed in order, then "Ziel";
+# after three laps the race is over (message to everyone) and starts anew. The HUD rune shows lap, checkpoint and the
+# time of the last lap. The map is the scene "Rennen" (assets/scenes/rennen, written by tools/race_track.py).
+name "Rennen"
+map "Rennen"
+character "Auto"
+camera "Verfolger"
+hud "Hud"
+# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
+mode "Rennen"
+phase "Rennen" attack
+rune "GameMode"

@@ -48,6 +48,26 @@ std::span<const StyleField<CharacterStyle>> characterFields() {
     return fields;
 }
 
+std::span<const StyleField<DriveRules>> driveFields() {
+    static const StyleField<DriveRules> fields[] = {
+        {"top_speed", trKey("Top speed"), &DriveRules::topSpeed, 2.0f, 120.0f, "m/s", trKey("Forward, with gas held.")},
+        {"reverse_speed", trKey("Reverse speed"), &DriveRules::reverseSpeed, 0.0f, 40.0f, "m/s", trKey("Backwards.")},
+        {"acceleration", trKey("Acceleration"), &DriveRules::acceleration, 1.0f, 100.0f, "m/s²", trKey("How fast it picks up speed.")},
+        {"braking", trKey("Braking"), &DriveRules::braking, 1.0f, 200.0f, "m/s²", trKey("With the key against the direction of travel.")},
+        {"coasting", trKey("Rolling out"), &DriveRules::coasting, 0.0f, 50.0f, "m/s²", trKey("Slowing down without a key.")},
+        {"steering", trKey("Steering"), &DriveRules::steering, 0.2f, 8.0f, "rad/s", trKey("How fast it turns at full steering.")},
+        {"steer_speed", trKey("Full steering from"), &DriveRules::steerSpeed, 0.5f, 40.0f, "m/s",
+         trKey("Below this speed it turns less; standing not at all.")},
+        {"grip", trKey("Grip"), &DriveRules::grip, 0.0f, 40.0f, "1/s", trKey("How fast sliding sideways dies out. Low = drifts a lot.")},
+        {"drift_grip", trKey("Grip with the handbrake"), &DriveRules::driftGrip, 0.0f, 40.0f, "1/s",
+         trKey("The same while the jump key is held (handbrake): low = it drifts.")},
+        {"wall_bounce", trKey("Bouncing off walls"), &DriveRules::wallBounce, 0.0f, 1.0f, "",
+         trKey("Share of the speed into a wall that comes back.")},
+        {"body_radius", trKey("Body radius"), &DriveRules::bodyRadius, 0.3f, 4.0f, "m", trKey("The vehicle as a circle for collisions.")},
+    };
+    return fields;
+}
+
 std::span<const StyleField<CameraStyle>> cameraFields(CameraView view) {
     static const StyleField<CameraStyle> third[] = {
         {"distance", trKey("Distance"), &CameraStyle::distance, 1.0f, 30.0f, "m", trKey("How far behind the figure the camera is.")},
@@ -73,11 +93,13 @@ std::span<const StyleField<CameraStyle>> cameraFields(CameraView view) {
 
 std::string_view figureKey(uint8_t figure) {
     if (figure == kFigureChoice) return "choice";
+    if (figure == kFigureCar) return "car";
     return figure < kSideFigures ? kFigureKeys[figure] : "race";
 }
 
 uint8_t figureFromKey(std::string_view key) {
     if (key == "choice") return kFigureChoice;
+    if (key == "car") return kFigureCar;
     for (uint8_t i = 0; i < kSideFigures; ++i)
         if (key == kFigureKeys[i]) return i;
     return kNoFigure;
@@ -85,11 +107,14 @@ uint8_t figureFromKey(std::string_view key) {
 
 const char* figureName(uint8_t figure) {
     if (figure == kFigureChoice) return trKey("Chosen by the player");
+    if (figure == kFigureCar) return trKey("Car");
     if (figure < kSideFigures) return sideCharacter(figure).name;
     return trKey("Look of the race");
 }
 
-std::string_view movementKey(Movement movement) { return movement == Movement::Side ? "side" : "free"; }
+std::string_view movementKey(Movement movement) {
+    return movement == Movement::Side ? "side" : movement == Movement::Drive ? "drive" : "free";
+}
 
 std::string_view cameraViewKey(CameraView view) {
     switch (view) {
@@ -114,6 +139,8 @@ void appendCharacterText(const CharacterStyle& style, std::string& out) {
     for (const auto& f : characterFields()) out += std::format("{} {}\n", f.key, numberText(style.*f.member));
     if (style.movement == Movement::Side)
         for (const SideField& f : sideFields()) out += std::format("rule {} {}\n", f.key, numberText(style.side.*f.member));
+    if (style.movement == Movement::Drive)
+        for (const auto& f : driveFields()) out += std::format("rule {} {}\n", f.key, numberText(style.drive.*f.member));
     for (const CharacterAction& a : style.actions)
         out += std::format("action {} {} {} {}\n", quoteText(a.name), inputCodeKey(a.keys[0]), inputCodeKey(a.keys[1]),
                            inputCodeKey(a.keys[2]));
@@ -144,14 +171,19 @@ void appendCameraText(const CameraStyle& style, std::string& out) {
 bool parseCharacterLine(const std::vector<std::string>& w, CharacterStyle& style) {
     if (w.size() < 2) return false;
     if (w[0] == "movement") {
-        style.movement = w[1] == "side" ? Movement::Side : Movement::Free;
+        style.movement = w[1] == "side" ? Movement::Side : w[1] == "drive" ? Movement::Drive : Movement::Free;
         return true;
     }
     if (w[0] == "figure") {
         style.figure = figureFromKey(w[1]);
         return true;
     }
-    if (w[0] == "rule" && w.size() >= 3) {
+    if (w[0] == "rule" && w.size() >= 3) { // (the rules of the movement named in the line "movement" before)
+        if (style.movement == Movement::Drive) {
+            for (const auto& f : driveFields())
+                if (w[1] == f.key) parseNumber(w[2], style.drive.*f.member, f.min, f.max);
+            return true;
+        }
         for (const SideField& f : sideFields())
             if (w[1] == f.key) parseNumber(w[2], style.side.*f.member, f.min, f.max);
         return true; // unknown rule of a newer version: skip

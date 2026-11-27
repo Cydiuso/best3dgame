@@ -1299,6 +1299,8 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
         if (!ownDead() && !lying) appendFirstPersonTool(dynamicObjects_, firstPerson, pose, torch ? &flame : nullptr);
     } else if (const uint8_t figure = figureOf(player_.state().figure, player_.race()); figure == kFigureSprout) {
         appendSproutFigure(toonObjects_, pose.feet, pose.yaw, ownAnimation_); // sprout: runs and jumps along
+    } else if (figure == kFigureCar) {
+        appendCarModel(dynamicObjects_, pose.feet, pose.yaw, kPlayerColors[color]); // a vehicle (movement Drive)
     } else {
         PlayerPose shown = pose;
         shown.race = (Race)figure; // the figure of the character (otherwise that of the race)

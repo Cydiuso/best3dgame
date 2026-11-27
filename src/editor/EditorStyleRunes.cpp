@@ -18,7 +18,7 @@
 
 namespace {
 // Figures to choose from, in this order
-constexpr uint8_t kFigureChoices[] = {kNoFigure, kFigureChoice, 0, 1, 2, 3, 4};
+constexpr uint8_t kFigureChoices[] = {kNoFigure, kFigureChoice, 0, 1, 2, 3, 4, kFigureCar};
 
 // Name of a key for display: letters and digits as they are, the others translated
 } // namespace
@@ -124,15 +124,21 @@ void Editor::drawStyleWorkspace() {
     if (rune->kind == RuneKind::Character) {
         CharacterStyle& c = rune->character;
         heading(x0, y, tr("Movement"));
-        const int side = c.movement == Movement::Side ? 1 : 0;
-        if (const int step = ui_->choice(tr("Movement"), side ? tr("Jump and run") : tr("Free (3D)"), x0, y, colW, rowH, side, 2)) {
-            c.movement = std::clamp(side + step, 0, 1) ? Movement::Side : Movement::Free;
+        static constexpr Movement kMovements[] = {Movement::Free, Movement::Side, Movement::Drive};
+        static constexpr const char* kMovementNames[] = {trKey("Free (3D)"), trKey("Jump and run"), trKey("Driving")};
+        const int movement = (int)(std::ranges::find(kMovements, c.movement) - std::begin(kMovements));
+        if (const int step = ui_->choice(tr("Movement"), tr(kMovementNames[movement]), x0, y, colW, rowH, movement, 3)) {
+            c.movement = kMovements[std::clamp(movement + step, 0, 2)];
+            if (c.movement == Movement::Drive && c.figure == kNoFigure) c.figure = kFigureCar; // (it looks like one)
             projectChanged();
         }
         y += rowH + rowGap;
         note(x0, y, c.movement == Movement::Side
                         ? tr("Running and jumping in one plane (z = play plane), keys left/right and jump, as in 2D games. "
                              "The camera of the player should then look from the side.")
+                    : c.movement == Movement::Drive
+                        ? tr("A vehicle: forward/back are gas and brake, left/right steer, jump is the handbrake (it drifts). "
+                             "The view follows the vehicle; a camera from behind fits.")
                         : tr("Walking, sprinting, jumping and swimming freely in 3D; the mouse turns the view."));
         heading(x0, y, tr("Figure"));
         const auto at = std::ranges::find(kFigureChoices, c.figure);
@@ -146,8 +152,12 @@ void Editor::drawStyleWorkspace() {
                     : c.figure == kNoFigure   ? tr("Every player looks like their race.")
                                               : tr("Every player with this character looks like this figure; in jump and run "
                                                    "it also plays like it (speed, jump height, falling)."));
-        heading(x0, y, c.movement == Movement::Side ? tr("Rules of the jump and run") : tr("Values"));
-        if (c.movement == Movement::Side) {
+        heading(x0, y, c.movement == Movement::Side    ? tr("Rules of the jump and run")
+                       : c.movement == Movement::Drive ? tr("Rules of driving")
+                                                       : tr("Values"));
+        if (c.movement == Movement::Drive) {
+            fields(driveFields(), c.drive);
+        } else if (c.movement == Movement::Side) {
             fields(sideFields(), c.side);
             note(x0, y, tr("Jump height and jump duration give gravity and take-off speed. Blocks are 2 m in size: "
                            "3.1 m jump height clears one step, not two."));

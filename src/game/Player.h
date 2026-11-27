@@ -70,6 +70,7 @@ public:
     // The style must stay valid while it is set (Game::playStyles_)
     void setStyle(const CharacterStyle& style) {
         side_ = style.sideRules();
+        drive_ = style.driveRules();
         speedFactor_ = style.speed;
         jumpFactor_ = style.jump;
         staminaFactor_ = style.stamina;
@@ -110,6 +111,7 @@ private:
     std::vector<TurnedBox>    obstacleFurniture_;
     std::span<const ShapeCollider> obstacleShapes_;
     const SideRules*          side_ = nullptr;
+    const DriveRules*         drive_ = nullptr; // movement Drive: a vehicle
     float                     speedFactor_ = 1.0f, jumpFactor_ = 1.0f, staminaFactor_ = 1.0f;
     size_t                    actionCount_ = 0;
     MoveScript*               script_ = nullptr;
@@ -120,7 +122,8 @@ public:
     MoveObstacles             obstacles() const { // collision for the prediction (also debug view)
         return {.players = obstaclePlayers_, .logs = obstacleLogs_, .boxes = obstacleBoxes_, .felled = obstacleFelled_,
                 .furniture = obstacleFurniture_, .shapes = obstacleShapes_, .speedFactor = speedFactor_,
-                .jumpFactor = jumpFactor_, .staminaFactor = staminaFactor_, .side = side_, .script = script_};
+                .jumpFactor = jumpFactor_, .staminaFactor = staminaFactor_, .side = side_, .drive = drive_,
+                .script = script_};
     }
 private:
     Race                      race_ = Race::Human;

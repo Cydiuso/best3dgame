@@ -627,7 +627,8 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
     const CharacterStyle& character = styles_.character(self.character); // the player's own movement
     return {.players = otherPlayers_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
             .furniture = bedBoxes_, .shapes = shapes_, .speedFactor = character.speed, .jumpFactor = character.jump, .staminaFactor = character.stamina,
-            .side = sideOf(self), .script = self.npc ? nullptr : &characterGraphs_};
+            .side = sideOf(self), .drive = self.npc ? nullptr : character.driveRules(),
+            .script = self.npc ? nullptr : &characterGraphs_};
 }
 
 Server::Client* Server::spawnNpc(Faction faction, double now) {

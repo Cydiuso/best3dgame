@@ -29,6 +29,27 @@
 enum class Movement : uint8_t {
     Free, // walking freely in 3D (stamina, sprinting, swimming – rules/PlayerMovement)
     Side, // jump and run in the plane z = laneZ (rules/SideScroller.h)
+    Drive, // a vehicle: gas, brake, steering, sliding sideways (DriveRules below)
+};
+
+// Movement "Drive": the figure is a vehicle as in arcade racing games – forward/back are gas and brake (and reverse),
+// left/right steer (the more, the faster it rolls; standing it does not turn), the jump key is the handbrake: the grip
+// sideways drops and it drifts. The body turns, the motion follows it by the grip – what is left slides. Hitting a
+// wall takes the speed into it away and throws back a share. The view direction is the vehicle's (the mouse does not
+// steer). All values come from the character rune ("rule KEY VALUE"), so a project makes a kart, a heavy truck or a
+// hovercraft (little grip) out of it
+struct DriveRules {
+    float topSpeed = 30.0f;     // m/s forward (108 km/h)
+    float reverseSpeed = 8.0f;  // m/s backwards
+    float acceleration = 14.0f; // m/s² with gas
+    float braking = 32.0f;      // m/s² with the key against the direction of travel
+    float coasting = 4.0f;      // m/s² rolling out without a key
+    float steering = 2.3f;      // rad/s turning at full steering
+    float steerSpeed = 8.0f;    // m/s from which the full steering applies (slower: less)
+    float grip = 9.0f;          // 1/s: how fast sliding sideways dies out
+    float driftGrip = 1.2f;     // 1/s with the handbrake
+    float wallBounce = 0.3f;    // share of the speed into a wall that comes back
+    float bodyRadius = 1.2f;    // m: the vehicle as a circle for collisions
 };
 // Figure of the character (PlayerState::figure): fixed 0..kSideFigures-1, or one of these
 constexpr uint8_t kFigureChoice = 254; // the player chooses at the start (figure choice of the side view)
@@ -57,11 +78,13 @@ struct CharacterStyle {
     float       jump = 1.0f;         // factor on the jump height (free movement)
     float       stamina = 1.0f;      // factor on what sprinting, jumping and "Use stamina" cost; 0 = endless
     SideRules   side;                // rules of the jump and run (movement Side)
+    DriveRules  drive;               // rules of the vehicle (movement Drive)
     std::vector<CharacterAction> actions; // own keys of this character (at most kMaxCharacterActions)
     // Graph of the character rune (nodes of NodeDomain::Character): runs for every simulation step of a player with
     // this character, on the server and in the prediction (rules/CharacterGraph.h); empty = the values above alone
     LogicGraph  graph;
-    const SideRules* sideRules() const { return movement == Movement::Side ? &side : nullptr; }
+    const SideRules*  sideRules() const { return movement == Movement::Side ? &side : nullptr; }
+    const DriveRules* driveRules() const { return movement == Movement::Drive ? &drive : nullptr; }
     int actionIndex(std::string_view name) const; // -1 = none of that name
 };
 
@@ -103,13 +126,14 @@ template <typename Style> struct StyleField {
     const char*  help;
 };
 std::span<const StyleField<CharacterStyle>> characterFields(); // free movement
+std::span<const StyleField<DriveRules>>     driveFields();     // the vehicle ("rule KEY VALUE")
 std::span<const StyleField<CameraStyle>>    cameraFields(CameraView view); // those this view uses
 
-// Keys of the figures in files: "choice", "race", "human", "elf", "orc", "mossling", "sprout"
+// Keys of the figures in files: "choice", "race", "human", "elf", "orc", "mossling", "sprout", "car"
 std::string_view figureKey(uint8_t figure);
 uint8_t          figureFromKey(std::string_view key);
 const char*      figureName(uint8_t figure);   // displayed (English, translate with tr)
-std::string_view movementKey(Movement movement); // "free", "side"
+std::string_view movementKey(Movement movement); // "free", "side", "drive"
 std::string_view cameraViewKey(CameraView view); // "first", "third", "side"
 const char*      cameraViewName(CameraView view); // displayed
 

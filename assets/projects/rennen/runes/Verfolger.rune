@@ -1,0 +1,8 @@
+# best3dgame rune (camera; edit it in the editor: asset browser, tab Runes)
+# Behind and above the car, looking along it
+rune 1 camera
+view third
+distance 8
+height 1.6
+lead 0
+fov 0

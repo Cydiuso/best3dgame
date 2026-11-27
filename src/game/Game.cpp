@@ -1097,6 +1097,7 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     const MeshData props = customMap ? MeshData{} : buildProps(*world_, seed);
     renderer_.uploadProps(props);
     grassField_.reset(*world_, seed);
+    grassField_.setBare(scene_ ? scene_->grassBare(world_->terrain()) : std::vector<GrassBare>{}); // (roads, floors)
     buildCamps();
     logInfo("{} (seed {}): {} trees ({} models, {} triangles), props {} triangles, terrain up to {:.0f} km, "
             "loaded in {:.0f} ms",
@@ -1727,6 +1728,7 @@ void Game::updatePlaying(float dt, double now) {
     // No footsteps while swimming (onGround stays true in the water: animation as when walking)
     PlayerState heard = player_.state();
     if (world_ && isSwimming(heard, *world_, player_.race())) heard.onGround = false;
+    if (heard.figure == kFigureCar) heard.onGround = false; // a vehicle does not step
     audio_.trackOwn(heard, !ownDead(), dt);
     audio_.trackOthers(remotes_.shown(), *world_, dt);
     for (const RemotePlayers::Swing& swing : remotes_.takeSwings())

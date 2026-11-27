@@ -44,7 +44,7 @@ const SideCharacter& sideCharacter(uint8_t figure) {
     return kCharacters[figure < kSideFigures ? figure : 0];
 }
 
-uint8_t figureOf(uint8_t figure, Race race) { return figure < kSideFigures ? figure : (uint8_t)raceFromIndex((int)race); }
+uint8_t figureOf(uint8_t figure, Race race) { return isFixedFigure(figure) ? figure : (uint8_t)raceFromIndex((int)race); }
 
 bool parsePlayRulesLine(const std::vector<std::string>& w, PlayRules& rules) {
     if (w.size() >= 2 && w[0] == "play") {

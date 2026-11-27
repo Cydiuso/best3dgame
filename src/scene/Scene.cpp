@@ -29,6 +29,11 @@ const unsigned char kBuiltinRunesMap[] = {
 #include "runen-scene.txt.inc"
 };
 constexpr std::string_view kBuiltinRunesMapName = "Runen";
+// The map of the example project "Rennen" (assets/scenes/rennen, tools/race_track.py): a figure-eight track
+const unsigned char kBuiltinRaceMap[] = {
+#include "rennen-scene.txt.inc"
+};
+constexpr std::string_view kBuiltinRaceMapName = "Rennen";
 
 // Species as in treeHeight/TreeModels: broadleaf below variant 0.3 birch, otherwise oak; conifer below 0.35 pine
 constexpr AssetDef kAssets[] = {
@@ -521,6 +526,21 @@ std::vector<ShapeCollider> Scene::shapes(const Terrain& terrain) const {
     return out;
 }
 
+std::vector<GrassBare> Scene::grassBare(const Terrain& terrain) const {
+    constexpr float kOnGround = 0.5f; // m: the bottom at most this far above the terrain counts as lying on it
+    std::vector<GrassBare> out;
+    for (const SceneEntity& e : entities) {
+        const AssetDef* def = findAsset(e.asset);
+        if (!def || e.moves || (def->kind != AssetKind::Shape && def->kind != AssetKind::Block)) continue;
+        const WorldPlacement p = placement(e, terrain);
+        if (p.position.y - terrain.heightAt(p.position.x, p.position.z) > kOnGround) continue;
+        const float half = def->kind == AssetKind::Block ? 1.0f : 0.0f; // a block: 2 m in the grid
+        out.push_back({p.position.x, p.position.z, (half > 0 ? half : e.size.x * 0.5f) * p.scale,
+                       (half > 0 ? half : e.size.z * 0.5f) * p.scale, p.yaw});
+    }
+    return out;
+}
+
 bool SceneVolume::contains(const Vec3& point) const {
     float x = point.x - center.x, z = point.z - center.z;
     rotateYaw(-yaw, x, z); // into the axes of the box
@@ -826,7 +846,7 @@ std::vector<std::string> listScenes(std::string_view project) {
     std::vector<std::string> names;
     if (!project.empty()) addScenesIn(scenesDirOf(project), names);
     addScenesIn(scenesDir(), names);
-    for (std::string_view builtin : {kBuiltinSideLevelName, kBuiltinRunesMapName}) // built-in examples
+    for (std::string_view builtin : {kBuiltinSideLevelName, kBuiltinRunesMapName, kBuiltinRaceMapName}) // built-in examples
         if (std::find(names.begin(), names.end(), builtin) == names.end()) names.emplace_back(builtin);
     std::sort(names.begin(), names.end());
     return names;
@@ -857,6 +877,7 @@ std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, s
     // The built-in examples (without the terminating null; a flat map needs no height data)
     if (name == kBuiltinSideLevelName) return Scene::parse({(const char*)kBuiltinSideLevel, sizeof(kBuiltinSideLevel) - 1}, {}, error);
     if (name == kBuiltinRunesMapName) return Scene::parse({(const char*)kBuiltinRunesMap, sizeof(kBuiltinRunesMap) - 1}, {}, error);
+    if (name == kBuiltinRaceMapName) return Scene::parse({(const char*)kBuiltinRaceMap, sizeof(kBuiltinRaceMap) - 1}, {}, error);
     // Named without its project: the first project folder that has a scene of this name (also one whose project
     // itself was never saved – the editor saves the scene of a built-in example there)
     std::vector<fs::path> folders;

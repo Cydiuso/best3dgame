@@ -45,7 +45,7 @@ float grassCover(float x, float z, float occlusion, uint32_t seed) {
 }
 
 void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, int cx, int cz, uint32_t seed,
-                        std::vector<GrassInstance>& out) {
+                        std::vector<GrassInstance>& out, std::span<const GrassBare> bare) {
     // Own random value per chunk (from the coordinates): independent of which chunks were generated before
     Random rng(((uint64_t)(uint32_t)cx << 32 | (uint32_t)cz) ^ ((uint64_t)seed << 17) ^ 0x6A55u);
     const Pond& pond = terrain.pond();
@@ -53,6 +53,24 @@ void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, i
     const bool nearPond = pond.distanceTo(minX + kGrassChunkSize * 0.5f, minZ + kGrassChunkSize * 0.5f) <
                           pond.maxRadius() + kGrassChunkSize;
     const int candidates = (int)(kGrassChunkSize * kGrassChunkSize * kDensity);
+    // Covered ground that reaches into this chunk (a circle around each rectangle as the quick test), a little larger
+    // than the object so no blade pokes through its edge
+    constexpr float kBareMargin = 0.25f; // m
+    std::vector<const GrassBare*> covers;
+    for (const GrassBare& b : bare) {
+        const float reach = std::sqrt(b.halfWidth * b.halfWidth + b.halfLength * b.halfLength) + kBareMargin;
+        if (b.x + reach >= minX && b.x - reach <= minX + kGrassChunkSize && b.z + reach >= minZ &&
+            b.z - reach <= minZ + kGrassChunkSize)
+            covers.push_back(&b);
+    }
+    auto covered = [&](float x, float z) {
+        for (const GrassBare* b : covers) {
+            const float c = std::cos(b->yaw), s = std::sin(b->yaw), dx = x - b->x, dz = z - b->z;
+            if (std::abs(c * dx + s * dz) <= b->halfWidth + kBareMargin && std::abs(-s * dx + c * dz) <= b->halfLength + kBareMargin)
+                return true;
+        }
+        return false;
+    };
     for (int i = 0; i < candidates; ++i) {
         const float x = minX + rng.uniform() * kGrassChunkSize;
         const float z = minZ + rng.uniform() * kGrassChunkSize;
@@ -64,6 +82,7 @@ void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, i
         const float shade = occlusion.sample(x, z);
         const float cover = grassCover(x, z, shade, seed);
         if (keep > cover * 0.9f + 0.06f) continue;
+        if (!covers.empty() && covered(x, z)) continue;
 
         const float h = terrain.heightAt(x, z);
         if (nearPond && h < pond.waterLevel + 0.3f) continue; // water and mud

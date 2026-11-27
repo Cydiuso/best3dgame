@@ -211,6 +211,9 @@ struct Project {
     // Third example "Runen" (assets/projects/runen + assets/scenes/runen): what runes do beyond the rules – objects
     // of the map with their own runes, behavior of enemies, a character with a graph and own keys, a HUD rune
     static Project builtinRunes();
+    // Fourth example "Rennen" (assets/projects/rennen + assets/scenes/rennen): an arcade race on a figure-eight track –
+    // a character with the movement Drive, laps counted by volumes in a rune, a HUD rune
+    static Project builtinRace();
     // Project of this name: from the user's folder, otherwise the embedded example of this name or "Verteidigung"
     // (message in note)
     static Project forName(std::string_view name, std::string& note);
@@ -242,8 +245,9 @@ struct Project {
 inline constexpr std::string_view kDefaultProject = "Verteidigung";
 inline constexpr std::string_view kSideProject = "Sprunglauf";
 inline constexpr std::string_view kRunesProject = "Runen";
+inline constexpr std::string_view kRaceProject = "Rennen";
 // Names of the built-in examples (they apply as long as no project of the same name lies in the user's folder)
-inline constexpr std::string_view kBuiltinProjects[] = {kDefaultProject, kSideProject, kRunesProject};
+inline constexpr std::string_view kBuiltinProjects[] = {kDefaultProject, kSideProject, kRunesProject, kRaceProject};
 constexpr bool isBuiltinProject(std::string_view name) {
     for (std::string_view builtin : kBuiltinProjects)
         if (name == builtin) return true;

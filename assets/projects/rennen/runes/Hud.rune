@@ -1,0 +1,47 @@
+# best3dgame rune (hud; edit it in the editor: asset browser, tab Runes)
+# Instead of the built-in HUD: a box at the top left with the lap, the next checkpoint and the time of the last lap
+rune 1 hud
+builtin 0
+node 1 hud.frame 40 40
+node 2 hud.box 300 40
+value 2 "x" 12
+value 2 "y" 12
+value 2 "width" 230
+value 2 "height" 84
+value 2 "anchor" 7
+value 2 "color" "#101418"
+value 2 "opacity" 0.65
+node 3 hud.value 300 300
+value 3 "name" "Runde"
+node 4 hud.text 560 40
+value 4 "text" "Runde {} / 3"
+value 4 "x" 24
+value 4 "y" 20
+value 4 "anchor" 7
+value 4 "size" 1.3
+value 4 "color" "#F2D8A0"
+node 5 hud.value 560 300
+value 5 "name" "Checkpoint"
+node 6 hud.text 820 40
+value 6 "text" "Checkpoint {} / 4"
+value 6 "x" 24
+value 6 "y" 50
+value 6 "anchor" 7
+value 6 "size" 1
+value 6 "color" "#D8E4F0"
+node 7 hud.value 820 300
+value 7 "name" "Rundenzeit"
+node 8 hud.text 1080 40
+value 8 "text" "Letzte Runde: {} s"
+value 8 "x" 24
+value 8 "y" 72
+value 8 "anchor" 7
+value 8 "size" 1
+value 8 "color" "#9FE8B0"
+flow 1 "out" 2
+flow 2 "out" 4
+flow 4 "out" 6
+flow 6 "out" 8
+data 3 "value" 4 "number"
+data 5 "value" 6 "number"
+data 7 "value" 8 "number"

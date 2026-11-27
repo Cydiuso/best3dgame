@@ -88,6 +88,25 @@ const unsigned char kRunesTrap[] = {
 const unsigned char kRunesSundial[] = {
 #include "runen-sundial.rune.inc"
 };
+// Fourth example (assets/projects/rennen): an arcade race – a character that drives (movement Drive), laps by volumes
+const unsigned char kRaceProject_[] = {
+#include "rennen-project.txt.inc"
+};
+const unsigned char kRaceTemplates[] = {
+#include "rennen-templates.txt.inc"
+};
+const unsigned char kRaceGameMode[] = {
+#include "rennen-gamemode.rune.inc"
+};
+const unsigned char kRaceCar[] = {
+#include "rennen-auto.rune.inc"
+};
+const unsigned char kRaceCamera[] = {
+#include "rennen-verfolger.rune.inc"
+};
+const unsigned char kRaceHud[] = {
+#include "rennen-hud.rune.inc"
+};
 constexpr std::string_view kExampleRune = "GameMode"; // path of the rules rune of the examples
 
 fs::path    pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -447,6 +466,16 @@ Project Project::builtinRunes() {
     return p;
 }
 
+Project Project::builtinRace() {
+    auto text = [](const unsigned char* data, size_t size) { return embedded(data, size); };
+    return parseExample(text(kRaceProject_, sizeof(kRaceProject_)), text(kRaceTemplates, sizeof(kRaceTemplates)),
+                        {{kExampleRune, text(kRaceGameMode, sizeof(kRaceGameMode))},
+                         {"Auto", text(kRaceCar, sizeof(kRaceCar))},
+                         {"Verfolger", text(kRaceCamera, sizeof(kRaceCamera))},
+                         {"Hud", text(kRaceHud, sizeof(kRaceHud))}},
+                        kRaceProject);
+}
+
 namespace {
 std::mutex             inMemoryMutex;
 std::optional<Project> inMemory; // Project::setInMemory
@@ -480,6 +509,9 @@ Project Project::forName(std::string_view name, std::string& note) {
     } else if (name == kRunesProject) {
         note = "Project \"Runen\" (built-in)";
         return builtinRunes();
+    } else if (name == kRaceProject) {
+        note = "Project \"Rennen\" (built-in)";
+        return builtinRace();
     } else {
         note = name == kDefaultProject ? std::string("Project \"Verteidigung\" (built-in)")
                                        : std::format("Project \"{}\" is missing - the built-in example applies", name);

@@ -886,3 +886,34 @@ void appendCampBanner(MeshData& mesh, const Vec3& base, float faceYaw, uint32_t 
         addHexa(mesh, t, diamond, gold);
     }
 }
+
+void appendCarModel(MeshData& mesh, const Vec3& feet, float yaw, uint32_t color) {
+    const Xform car{rotY(yaw), feet}; // local -z = front, +x = right
+    const Vec3 body = paint(color, kGlossy, 0.95f), dark = paint(0x24262A, kCloth), glass = paint(0x1A2630, kGlossy);
+    const Vec3 rubber = paint(0x1C1C1E, kLeather), rim = paint(0xB8BCC2, kMetal);
+    // Body: a lower box with a lip at the front and back, the cabin narrower on top with sloped front and rear windows
+    addBox(mesh, car, {-0.95f, 0.32f, -2.1f}, {0.95f, 0.82f, 2.1f}, body);
+    addBox(mesh, car, {-0.97f, 0.24f, -2.18f}, {0.97f, 0.42f, -1.9f}, dark); // front bumper
+    addBox(mesh, car, {-0.97f, 0.24f, 1.9f}, {0.97f, 0.42f, 2.18f}, dark);   // rear bumper
+    const Vec3 cabin[8] = {
+        {-0.86f, 0.82f, -0.7f}, {0.86f, 0.82f, -0.7f}, {-0.7f, 1.42f, -0.15f}, {0.7f, 1.42f, -0.15f},
+        {-0.86f, 0.82f, 1.35f}, {0.86f, 0.82f, 1.35f}, {-0.7f, 1.42f, 1.0f},   {0.7f, 1.42f, 1.0f},
+    };
+    addHexa(mesh, car, cabin, glass);
+    addBox(mesh, car, {-0.72f, 1.42f, -0.17f}, {0.72f, 1.47f, 1.02f}, body); // roof
+    addBox(mesh, car, {-0.9f, 0.82f, 1.85f}, {0.9f, 0.9f, 2.1f}, dark);      // spoiler lip
+    // Lights: warm white at the front, red at the back (glow material of character.frag: unlit)
+    for (float x : {-0.68f, 0.68f}) {
+        addBox(mesh, car, {x - 0.2f, 0.58f, -2.13f}, {x + 0.2f, 0.72f, -2.08f}, paint(0xFFF1C8, (Material)8, 0.9f));
+        addBox(mesh, car, {x - 0.2f, 0.6f, 2.08f}, {x + 0.2f, 0.72f, 2.13f}, paint(0xD8261E, (Material)8, 0.8f));
+    }
+    // Wheels: short cylinders across the car (the loft runs along y, turned onto x), a lighter rim on the outside
+    const Ring tire[] = {{-0.15f, 0.0f, 0.0f}, {-0.15f, 0.36f, 0.36f}, {0.15f, 0.38f, 0.38f}, {0.15f, 0.0f, 0.0f}};
+    const Ring hub[] = {{0.15f, 0.0f, 0.0f}, {0.15f, 0.22f, 0.22f}, {0.17f, 0.2f, 0.2f}, {0.17f, 0.0f, 0.0f}};
+    for (float x : {-0.9f, 0.9f})
+        for (float z : {-1.35f, 1.35f}) {
+            const Xform wheel = car.child({x, 0.38f, z}, rotZ(x < 0 ? kPi * 0.5f : -kPi * 0.5f)); // local +y: outwards
+            addLoft(mesh, wheel, tire, rubber, 14);
+            addLoft(mesh, wheel, hub, rim, 10);
+        }
+}

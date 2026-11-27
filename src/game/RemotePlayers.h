@@ -29,6 +29,7 @@ public:
         int         health, maxHealth; // health points (from the server), 0 = dead
         bool        lying = false;     // lies in bed (head towards yaw)
         float       yaw = 0;
+        bool        vehicle = false;   // looks like a vehicle (figure car): no footsteps
     };
 
     // Another player wound up for a blow (for the sound)

@@ -24,6 +24,13 @@ void GrassField::reset(const World& world, uint32_t seed) {
     data_ = {};
 }
 
+void GrassField::setBare(std::vector<GrassBare> bare) {
+    if (bare == bare_) return;
+    bare_ = std::move(bare);
+    cache_.clear(); // (the next update generates the chunks around the camera anew)
+    shown_.clear();
+}
+
 bool GrassField::update(const Vec3& camera) {
     if (!world_) return false;
     const float c = kGrassChunkSize;
@@ -48,7 +55,7 @@ bool GrassField::update(const Vec3& camera) {
     for (size_t i = 0; i < missing.size() && (i < (size_t)kChunksPerFrame || missing[i].first < kShowRadius - 15.0f); ++i) {
         const int64_t key = missing[i].second;
         std::vector<GrassInstance>& instances = cache_[key];
-        generateGrassChunk(world_->terrain(), world_->occlusion(), keyX(key), keyZ(key), seed_, instances);
+        generateGrassChunk(world_->terrain(), world_->occlusion(), keyX(key), keyZ(key), seed_, instances, bare_);
         if (missing[i].first <= kShowRadius) wanted.push_back(key);
     }
 

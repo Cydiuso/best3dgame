@@ -102,11 +102,12 @@ void Player::reset(const PlayerState& state, bool online) {
 int Player::update(const Input& input, const Bindings& keys, const World& world, float frameTime) {
     // Looking around (in the side view the running direction determines the view, see below)
     const bool side = side_ && !flying_;
+    const bool drive = drive_ && !flying_; // a vehicle: it turns by the steering keys, the mouse only tilts the view
     if (!side) {
         const bool active = input.isMouseCaptured();
         const float padX = active ? stickCurve(input.padAxis(input::kAxisRightX)) * kPadTurnSpeed * frameTime : 0.0f;
         const float padY = active ? stickCurve(input.padAxis(input::kAxisRightY)) * kPadPitchSpeed * frameTime : 0.0f;
-        yaw_ += input.mouseDeltaX() * kMouseSens + padX + (bot_ ? 0.6f * frameTime : 0.0f);
+        if (!drive) yaw_ += input.mouseDeltaX() * kMouseSens + padX + (bot_ ? 0.6f * frameTime : 0.0f);
         pitch_ = std::clamp(pitch_ - input.mouseDeltaY() * kMouseSens - padY, -kPlayerMaxPitch, kPlayerMaxPitch);
         yaw_ = std::remainder(yaw_, 2.0f * kPi);
     }
@@ -147,6 +148,10 @@ int Player::update(const Input& input, const Bindings& keys, const World& world,
     if (side) { // view like the figure (to the left or right)
         yaw_ = current_.yaw;
         pitch_ = 0;
+    }
+    if (drive) { // view along the vehicle, between the last two steps like its position (smooth at any frame rate)
+        const float t = accumulator_ / kTickDt;
+        yaw_ = std::remainder(previous_.yaw + std::remainder(current_.yaw - previous_.yaw, 2.0f * kPi) * t, 2.0f * kPi);
     }
     return steps;
 }

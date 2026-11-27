@@ -172,7 +172,7 @@ void Server::applyStyle(Client& c) {
     c.state.character = c.character;
     c.state.camera = c.camera;
     const uint8_t figure = styles_.character(c.character).figure;
-    if (figure < kSideFigures) c.state.figure = figure; // the character prescribes the figure
+    if (isFixedFigure(figure)) c.state.figure = figure; // the character prescribes the figure
     else if (figure == kNoFigure) c.state.figure = kNoFigure; // the look of the race
 }
 

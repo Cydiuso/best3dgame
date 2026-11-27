@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "rules/Defense.h"
+#include "rules/PlayStyle.h"
 #include "rules/SideScroller.h"
 #include "world/World.h"
 
@@ -87,8 +88,8 @@ void fromShape(const ShapeCollider& s, float lx, float lz, float& x, float& z) {
     x = s.x + c * lx - sn * lz;
     z = s.z + sn * lx + c * lz;
 }
-bool nearShape(const ShapeCollider& s, const Vec3& feet) {
-    const float reach = (s.radius > 0 ? s.radius : std::sqrt(s.halfWidth * s.halfWidth + s.halfLength * s.halfLength)) + kRadius;
+bool nearShape(const ShapeCollider& s, const Vec3& feet, float radius = kRadius) {
+    const float reach = (s.radius > 0 ? s.radius : std::sqrt(s.halfWidth * s.halfWidth + s.halfLength * s.halfLength)) + radius;
     return std::abs(feet.x - s.x) < reach && std::abs(feet.z - s.z) < reach;
 }
 // Surface of a sphere above the horizontal distance d from its axis (the equator beyond the radius)
@@ -98,14 +99,14 @@ float sphereTop(const ShapeCollider& s, float d) {
 }
 
 // Push out of other figures and trunks (horizontally only). Trunks whose top edge lies at most kStepUp above the feet
-// do not block: you step onto them (see groundHeight).
-void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles) {
+// do not block: you step onto them (see groundHeight). radius: of the body pushed out (a vehicle is wider than a figure)
+void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles, float radius = kRadius) {
     for (size_t i = 0; i < obstacles.players.size() + obstacles.crowd.size(); ++i) {
         const bool crowd = i >= obstacles.players.size();
         const Vec3& other = crowd ? obstacles.crowd[i - obstacles.players.size()] : obstacles.players[i];
         if (std::abs(other.y - feet.y) > kBodyHeight) continue; // above or below each other
         const float dx = feet.x - other.x, dz = feet.z - other.z;
-        const float minDist = crowd ? obstacles.crowdDistance : 2.0f * kRadius;
+        const float minDist = crowd ? obstacles.crowdDistance : radius + kRadius;
         const float distSq = dx * dx + dz * dz;
         if (distSq >= minDist * minDist) continue;
         const float dist = std::sqrt(distSq);
@@ -121,20 +122,20 @@ void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles) {
         if ((box.door && obstacles.throughDoors) || feet.y + kBodyHeight <= box.bottom || feet.y >= box.top) continue;
         const float cx = std::clamp(feet.x, box.minX, box.maxX), cz = std::clamp(feet.z, box.minZ, box.maxZ);
         const float dx = feet.x - cx, dz = feet.z - cz, distSq = dx * dx + dz * dz;
-        if (distSq >= kRadius * kRadius) continue;
+        if (distSq >= radius * radius) continue;
         if (distSq > 1e-8f) { // outside, but too close: push away from the nearest spot
             const float dist = std::sqrt(distSq);
-            feet.x = cx + dx / dist * kRadius;
-            feet.z = cz + dz / dist * kRadius;
+            feet.x = cx + dx / dist * radius;
+            feet.z = cz + dz / dist * radius;
             continue;
         }
         // Right in the middle: out to the nearest side
         const float left = feet.x - box.minX, right = box.maxX - feet.x, front = feet.z - box.minZ, back = box.maxZ - feet.z;
         const float least = std::min({left, right, front, back});
-        if (least == left) feet.x = box.minX - kRadius;
-        else if (least == right) feet.x = box.maxX + kRadius;
-        else if (least == front) feet.z = box.minZ - kRadius;
-        else feet.z = box.maxZ + kRadius;
+        if (least == left) feet.x = box.minX - radius;
+        else if (least == right) feet.x = box.maxX + radius;
+        else if (least == front) feet.z = box.minZ - radius;
+        else feet.z = box.maxZ + radius;
     }
     // Furniture: like the building pieces, only in the rotated frame of the box. Whoever stands on top is not pushed
     for (const TurnedBox& box : obstacles.furniture) {
@@ -143,25 +144,25 @@ void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles) {
         toBox(box, feet.x, feet.z, lx, lz);
         const float cx = std::clamp(lx, -box.halfWidth, box.halfWidth), cz = std::clamp(lz, -box.halfLength, box.halfLength);
         const float dx = lx - cx, dz = lz - cz, distSq = dx * dx + dz * dz;
-        if (distSq >= kRadius * kRadius) continue;
+        if (distSq >= radius * radius) continue;
         if (distSq > 1e-8f) {
             const float dist = std::sqrt(distSq);
-            lx = cx + dx / dist * kRadius;
-            lz = cz + dz / dist * kRadius;
+            lx = cx + dx / dist * radius;
+            lz = cz + dz / dist * radius;
         } else { // right in the middle: out to the nearest side
             const float side = box.halfWidth - std::abs(lx), end = box.halfLength - std::abs(lz);
-            if (side <= end) lx = (lx < 0 ? -1.0f : 1.0f) * (box.halfWidth + kRadius);
-            else lz = (lz < 0 ? -1.0f : 1.0f) * (box.halfLength + kRadius);
+            if (side <= end) lx = (lx < 0 ? -1.0f : 1.0f) * (box.halfWidth + radius);
+            else lz = (lz < 0 ? -1.0f : 1.0f) * (box.halfLength + radius);
         }
         fromBox(box, lx, lz, feet.x, feet.z);
     }
     // Shapes of the map: like the furniture, but whoever is at most kStepUp below the top face at the nearest spot
     // walks onto it (steps of stairs, ramps); spheres like an upright cylinder up to their surface
     for (const ShapeCollider& shape : obstacles.shapes) {
-        if (!nearShape(shape, feet) || feet.y + kBodyHeight <= shape.bottom) continue;
+        if (!nearShape(shape, feet, radius) || feet.y + kBodyHeight <= shape.bottom) continue;
         if (shape.radius > 0) {
             const float dx = feet.x - shape.x, dz = feet.z - shape.z, dist = std::sqrt(dx * dx + dz * dz);
-            const float minDist = shape.radius + kRadius;
+            const float minDist = shape.radius + radius;
             if (dist >= minDist || feet.y >= sphereTop(shape, dist) - kStepUp) continue;
             if (dist < 1e-4f) feet.x = shape.x + minDist;
             else {
@@ -175,22 +176,22 @@ void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles) {
         const float cx = std::clamp(lx, -shape.halfWidth, shape.halfWidth);
         const float cz = std::clamp(lz, -shape.halfLength, shape.halfLength);
         const float dx = lx - cx, dz = lz - cz, distSq = dx * dx + dz * dz;
-        if (distSq >= kRadius * kRadius || feet.y >= shapeTopAt(shape, cx, cz) - kStepUp) continue;
+        if (distSq >= radius * radius || feet.y >= shapeTopAt(shape, cx, cz) - kStepUp) continue;
         if (distSq > 1e-8f) {
             const float dist = std::sqrt(distSq);
-            lx = cx + dx / dist * kRadius;
-            lz = cz + dz / dist * kRadius;
+            lx = cx + dx / dist * radius;
+            lz = cz + dz / dist * radius;
         } else { // inside (e.g. a slope too steep to walk up): out to the nearest side
             const float side = shape.halfWidth - std::abs(lx), end = shape.halfLength - std::abs(lz);
-            if (side <= end) lx = (lx < 0 ? -1.0f : 1.0f) * (shape.halfWidth + kRadius);
-            else lz = (lz < 0 ? -1.0f : 1.0f) * (shape.halfLength + kRadius);
+            if (side <= end) lx = (lx < 0 ? -1.0f : 1.0f) * (shape.halfWidth + radius);
+            else lz = (lz < 0 ? -1.0f : 1.0f) * (shape.halfLength + radius);
         }
         fromShape(shape, lx, lz, feet.x, feet.z);
     }
     for (const LogCollider& log : obstacles.logs) {
         float dist = 0;
         const Vec3 p = closestOnLog(log, feet.x, feet.z, dist);
-        const float minDist = log.radius + kRadius;
+        const float minDist = log.radius + radius;
         if (dist >= minDist) continue;
         const float top = p.y + log.radius, bottom = p.y - log.radius;
         if ((log.walkable && feet.y >= top - kStepUp) || feet.y + kBodyHeight <= bottom) continue; // on top/below
@@ -488,6 +489,86 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     s.velForward = velX * facing;
 }
 
+// Movement "Drive" (rules/PlayStyle.h DriveRules): a vehicle. The heading is part of the state (s.yaw) and turns by
+// the steering keys – the view direction of the command does not steer. velForward/velRight are the motion along and
+// across the body: turning the body keeps the motion as it was (rotated into the new frame), the grip then takes the
+// sideways share away – slowly with the handbrake, so the vehicle drifts
+static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race,
+                      const MoveObstacles& obstacles, const StepTuning& tune, float dt) {
+    const DriveRules& r = *obstacles.drive;
+    s.pitch = 0;
+    s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + raceDef(race).staminaRegen); // costs nothing here
+    const float throttle = axis(cmd.buttons, kButtonForward, kButtonBack);
+    const float steer = axis(cmd.buttons, kButtonRight, kButtonLeft);
+    const bool  handbrake = (cmd.buttons & kButtonJump) != 0;
+    float&      v = s.velForward;
+    auto slowBy = [&](float amount) { v = v > 0 ? std::max(0.0f, v - amount) : std::min(0.0f, v + amount); };
+    if (s.onGround) {
+        // Steering: the more, the faster it rolls (standing it does not turn); backwards the other way round
+        const float rolling = std::clamp(std::abs(v) / std::max(r.steerSpeed, 0.1f), 0.0f, 1.0f);
+        const float turn = steer * r.steering * rolling * (v >= 0 ? 1.0f : -1.0f) * dt;
+        const float c = std::cos(turn), sn = std::sin(turn);
+        const float along = v * c + s.velRight * sn, across = -v * sn + s.velRight * c;
+        v = along;
+        s.velRight = across;
+        s.yaw = std::remainder(s.yaw + turn, 2.0f * kPi);
+        // Gas and brake: the key against the direction of travel brakes, standing it drives that way
+        if (throttle > 0) v += (v < -0.1f ? r.braking : r.acceleration) * dt;
+        else if (throttle < 0) v -= (v > 0.1f ? r.braking : r.acceleration) * dt;
+        else slowBy(r.coasting * dt);
+        if (handbrake) slowBy(r.coasting * dt); // (the handbrake also slows a little)
+        const float top = r.topSpeed * obstacles.speedFactor * std::clamp(tune.speed, 0.0f, 10.0f);
+        v = std::clamp(v, -r.reverseSpeed, top);
+        s.velRight *= std::exp(-(handbrake ? r.driftGrip : r.grip) * dt);
+    }
+
+    // Move, then push out of what is in the way (with the radius of the body)
+    const float sy = std::sin(s.yaw), cy = std::cos(s.yaw);
+    const float mx = (sy * v + cy * s.velRight) * dt, mz = (-cy * v + sy * s.velRight) * dt;
+    const Vec3  before = s.feet;
+    float       stepX = mx, stepZ = mz;
+    if (s.onGround) limitSlope(world.terrain(), s.feet, stepX, stepZ, dt);
+    s.feet.x += stepX;
+    s.feet.z += stepZ;
+    world.resolveCollision(s.feet, r.bodyRadius, obstacles.felled, kStepUp);
+    resolveObstacles(s.feet, obstacles, r.bodyRadius);
+    s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);
+    s.feet.z = std::clamp(s.feet.z, -World::kPlayerLimit, World::kPlayerLimit);
+    if (world.settings().defense() && !obstacles.roamFree) clampToArea(world.settings(), s.feet.x, s.feet.z);
+    // Something pushed back: the motion into it is gone, a share of it bounces back (the rest slides along)
+    const float pushX = (s.feet.x - before.x) - mx, pushZ = (s.feet.z - before.z) - mz;
+    const float pushed = std::sqrt(pushX * pushX + pushZ * pushZ);
+    if (pushed > 1e-4f) {
+        const float nx = pushX / pushed, nz = pushZ / pushed;
+        float wx = sy * v + cy * s.velRight, wz = -cy * v + sy * s.velRight; // motion in the world (m/s)
+        const float into = wx * nx + wz * nz;
+        if (into < 0) {
+            wx -= nx * into * (1.0f + r.wallBounce);
+            wz -= nz * into * (1.0f + r.wallBounce);
+            v = wx * sy - wz * cy;
+            s.velRight = wx * cy + wz * sy;
+        }
+    }
+
+    // Falling and the ground as in free movement (no jumping: the key is the handbrake; the graph may lift it off)
+    if (tune.jumpNow > 0) {
+        s.velY = kJumpSpeed * std::sqrt(tune.jumpNow);
+        s.onGround = false;
+    }
+    s.velY -= kGravity * std::clamp(tune.gravity, 0.0f, 10.0f) * dt;
+    s.feet.y += s.velY * dt;
+    const float ground = groundHeight(world, s.feet, obstacles);
+    if (s.feet.y <= ground || (s.onGround && s.velY <= 0 && s.feet.y - ground < kGroundSnap)) {
+        s.feet.y = ground;
+        s.velY = 0;
+        s.onGround = true;
+    } else {
+        s.onGround = false;
+    }
+    if (s.onGround) s.airTicks = 0;
+    else if (s.airTicks < 255) ++s.airTicks;
+}
+
 void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race,
                     const MoveObstacles& obstacles, float dt) {
     // The graph of the character first: it may push, jump and tune this step. Its "pressed" compares with the actions
@@ -498,6 +579,10 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world
     s.actionsHeld = cmd.actions;
     if (obstacles.side && !s.lying && !(cmd.buttons & kButtonFly)) {
         sideStep(s, cmd, world, race, obstacles, tune, dt);
+        return;
+    }
+    if (obstacles.drive && !s.lying && !(cmd.buttons & kButtonFly)) {
+        driveStep(s, cmd, world, race, obstacles, tune, dt);
         return;
     }
     const Terrain& terrain = world.terrain();

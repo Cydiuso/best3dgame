@@ -133,6 +133,7 @@ void Editor::createProject() {
         }
     Project p = newProjectBase_ == 1   ? Project::builtinSideScroller()
                 : newProjectBase_ == 2 ? Project::builtinRunes()
+                : newProjectBase_ == 3 ? Project::builtinRace()
                                        : Project::builtinDefense();
     p.name = name;
     std::string error;
@@ -222,9 +223,10 @@ void Editor::drawProjectsPage() {
         float cy = section(tr("New project"), headH + 3 * (rh + rg));
         ui_->textField(tr("Name"), newProjectName_, 40, sx + 12 * S, cy, inner, rh, 84 * S);
         cy += rh + rg;
-        static const char* kBases[] = {trKey("Defense"), trKey("Jump and run"), trKey("Runes")}; // the built-in examples
-        if (const int step = ui_->choice(tr("Start from"), tr(kBases[newProjectBase_]), sx + 12 * S, cy, inner, rh, newProjectBase_, 3))
-            newProjectBase_ = std::clamp(newProjectBase_ + step, 0, 2);
+        static const char* kBases[] = {trKey("Defense"), trKey("Jump and run"), trKey("Runes"), trKey("Race##game")}; // the built-in examples
+        constexpr int kBaseCount = (int)std::size(kBases);
+        if (const int step = ui_->choice(tr("Start from"), tr(kBases[newProjectBase_]), sx + 12 * S, cy, inner, rh, newProjectBase_, kBaseCount))
+            newProjectBase_ = std::clamp(newProjectBase_ + step, 0, kBaseCount - 1);
         cy += rh + rg;
         if (ui_->button(tr("Create project"), sx + 12 * S, cy, inner, rh, true)) createProject();
     }

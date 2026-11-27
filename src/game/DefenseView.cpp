@@ -197,6 +197,8 @@ void DefenseView::appendMeshes(MeshData& mesh, std::vector<ModelInstance>* model
         if (m.flash > 0) modelkit::flashVertices(mesh, first);
     }
     if (state_.phase != DefensePhase::Attack) return;
+    // (no village placed yet – a game mode without waves, e.g. a race: villageFor never places one at the origin)
+    if (state_.villageX == 0 && state_.villageZ == 0) return;
     if (state_.villageX != villageX_ || state_.villageZ != villageZ_) { // new village: build once
         village_ = {};
         villageX_ = state_.villageX;

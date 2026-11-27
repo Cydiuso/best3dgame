@@ -55,6 +55,11 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame 
 // Sleeve, glove and skin as on the figure. Only if the axe is in the hand.
 void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPose& pose, Vec3* torchFlame = nullptr);
 
+// Figure "car" (rules/SideScroller.h kFigureCar, the look for the movement Drive): a small arcade car of boxes – body
+// in the color of the player, cabin with dark windows, four wheels, head and tail lights. feet = middle of the ground
+// under it, yaw like the view direction (the front points there). About 4.2 x 1.9 x 1.45 m
+void appendCarModel(MeshData& mesh, const Vec3& feet, float yaw, uint32_t color);
+
 // Camp of a faction: banner pole with a cloth in the faction color, stone circle at the foot.
 // base = foot point on the terrain, faceYaw = direction the cloth points to
 void appendCampBanner(MeshData& mesh, const Vec3& base, float faceYaw, uint32_t color);

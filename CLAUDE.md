@@ -209,7 +209,7 @@ look at them `asset-menu [PATH]`, `asset-rename-field PATH`, `asset-tip [PATH]` 
 resting mouse, at the top left), `asset-back` / `asset-forward` (the folder shown before / after, as the side buttons of
 the mouse), `asset-sort name|name-down|kind` (order of the cards), `tree-menu ID`, `rename-object ID`
 (a menu opened by a script appears at the top left). Steps for the frame of the editor: `projects`
-(project selection), `new-project NAME [side]` and `open-project NAME` (as on that page), `scenes` (list of the scenes),
+(project selection), `new-project NAME [side|runes|race]` and `open-project NAME` (as on that page), `scenes` (list of the scenes),
 `save-all` (button "Save": scene and project), `size NAME UNITS` (size of an area: scene-left, scene-right,
 scene-bottom, logic-left, logic-right, logic-problems, logic-variables, templates-list, templates-values), `theme KEY`,
 `menu` (open the menu of the title bar), `options` (open the options), `ui-scale PERCENT` (50..200), `font-size PERCENT`
@@ -370,6 +370,24 @@ $B/best3dgame_editor --project Sprunglauf --scene Sprunglauf --frames 200 --novs
 $B/best3dgame_editor --new custom --frames 300 --novsync --script 'project MeinLauf; play side; place block.grass \
   -1 0; place block.grass 1 0; place block.grass 3 0; place spawn -1 0; place enemy 3 0 Waldwesen; place model.nexus \
   1 0; save; workspace logic; map Testkarte; save-project'
+```
+
+Racing (fourth built-in example "Rennen", assets/projects/rennen + assets/scenes/rennen; `new-project NAME race`): an
+arcade race on a figure-eight track, no computer opponents yet. Nothing of it is racing code in the engine: the
+character "Auto" has the movement Drive (rules/PlayStyle.h DriveRules, driveStep in rules/PlayerMovement.cpp – "rule
+KEY VALUE" lines with top_speed, acceleration, steering, grip, drift_grip, wall_bounce, body_radius ...; W/S gas and
+brake, A/D steer, Space handbrake; the heading is part of the state, the mouse does not steer) and the figure "car"
+(kFigureCar, models/PlayerModel appendCarModel; no footsteps), the camera "Verfolger" follows behind, the rune GameMode
+counts laps with the volumes CP1..CP4 and "Ziel" and values per player (Runde, Checkpoint, Rundenzeit; after three
+laps a chat line with the time, then the race starts anew), the HUD rune shows them instead of the built-in HUD. The
+track is written by `python tools/race_track.py` (road slabs without collision – no grass grows under objects lying
+on the ground, Scene::grassBare –, volumes, start places; rebuild afterwards, the scene is embedded). `--hold w,a`
+drives in a circle; laps by the server API (teleport into the volumes in order, `value 0` shows the values).
+```sh
+$B/best3dgame --world /tmp/rr --defense --project Rennen --frames 240 --novsync --hold w --screenshot /tmp/race.bmp
+$B/best3dgame_server --world /tmp/rs --port 8186 --mode 1 --project Rennen &
+$B/best3dgame --connect 127.0.0.1:8186 --frames 1500 --realtime --hold w &   # "Largest prediction correction: 0 m"
+# B3DAI 1 teleport 0 44.08 -36.14 (CP1), -53.03 38 (CP2), -53.03 -38 (CP3), 44.08 36.14 (CP4), 75 0 (Ziel); value 0
 ```
 
 Map in the project (scene as the world of the match): build and save a scene, set it as the map in the project, create
@@ -619,7 +637,9 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                spots/items (own items of a project: so far values per player stand in for them), skeleton animation
                for custom models (rigid so far), behavior in the side view (enemies only patrol there), sounds and
                music of a project, switching the HUD per player; items are named in the logic by their displayed name.
-src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free or jump and run, figure, factors on
+src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, jump and run or drive (a vehicle:
+               DriveRules, driveStep in PlayerMovement.cpp – gas, brake, steering by speed, grip and drift, bouncing
+               off walls with a body radius; MoveObstacles::drive), figure (also kFigureCar), factors on
                speed and jump, SideRules, own actions (CharacterAction: a name and its standard keys – key,
                alternative key, gamepad button –, "action NAME KEY [KEY2 [PAD]]"; whether they are held travels as
                PlayerCommand::actions; the logic only ever asks for the action, the player chooses the keys in the
@@ -729,7 +749,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                bindings (Bindings::force); fingers come via WindowSdl, android/README.md),
                SkyLight (clock -> Environment: sun/moon, light and sky colors, clouds, ground fog; haze and ground fog
                are computed by fogAmount in common.glsl, haze color warmer towards the sun: fogColorToward),
-               GrassField (grass in 8 m pieces reloaded around the camera – the valley is too large for everything at
+               GrassField (no grass under shapes and blocks lying on the ground: Scene::grassBare -> setBare;
+               grass in 8 m pieces reloaded around the camera – the valley is too large for everything at
                once; tuft kinds short/medium/tall bunches/flowers by noise masks in world/Grass.cpp, GrassKind; thins
                out tuft by tuft from 15 to 75 m (fixed rank, GrassData.h grassKeep), the ground becomes turf to the
                same degree (terrain.frag); density by grassMask – the terrain gets the same mask per grid point: forest

@@ -335,6 +335,13 @@ pick up and the nexus as the goal. What happens when falling off, picking up or 
 (jumps highest), orc (fastest, jumps flat), mossling (agile, sinks slowly) or the sprout (nimble and light-footed);
 **C** changes it later.
 
+**Racing:** a character can also **drive** (movement "Fahren"): W/S are gas and brake, A/D steer – the faster, the
+more it turns –, Space is the handbrake and lets the car drift. Top speed, acceleration, steering, grip and the rest are
+values of the character ("Regeln des Fahrens"), the figure "Auto" is a small car in the player's color. The included
+project **Rennen** is an arcade race on a figure-eight track (still without computer opponents): checkpoints are
+volumes on the track, its rune GameMode counts the laps, the HUD shows lap, checkpoint and the time of the last lap;
+after three laps a message names the time and the next race begins (`--defense --project Rennen`).
+
 **Speichern** (save) puts the project under `projects/NAME` in the user folder, **Spielen (F5)** starts a test world
 with it. When creating a world in the mode Verteidigung you choose the **project** (or `--project NAME`); the included
 mode *Verteidigung* is itself such a project and serves as an example – open it in the editor, change it, save it.
