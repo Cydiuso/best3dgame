@@ -3,7 +3,9 @@
 // Rows in tree order, children indented below their parent. As in the hierarchy of other editors a row can be dragged
 // to another place: dropped on the upper or lower edge of a row it lands in front of or behind it, dropped on its
 // middle it becomes a child of it. Several selected rows move together. A right click offers renaming (also F2),
-// duplicating, deleting, grouping and a color for the row – to tell things apart at a glance.
+// duplicating, deleting, grouping and a color for the row – to tell things apart at a glance. Rows with children fold,
+// a field above the list filters by name, and every row has an eye (hidden in the editor) and a lock (a click into the
+// scene does not select it).
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -90,9 +92,59 @@ void Editor::dropTreeDrag(uint32_t target, int zone) {
         2);
 }
 
+// Which objects are hidden or locked in the editor: those the user marked and everything below them. One pass in tree
+// order (everything below an object follows it with a larger depth)
+void Editor::updateTreeFlags() {
+    hiddenAll_.clear();
+    lockedAll_.clear();
+    if (!scene_ || (hiddenIds_.empty() && lockedIds_.empty())) return;
+    std::vector<int> depths;
+    const std::vector<uint32_t> order = scene_->treeOrder(&depths);
+    int hiddenBelow = -1, lockedBelow = -1; // depth of the marked object we are below (-1 = none)
+    for (size_t i = 0; i < order.size(); ++i) {
+        if (hiddenBelow >= 0 && depths[i] <= hiddenBelow) hiddenBelow = -1;
+        if (lockedBelow >= 0 && depths[i] <= lockedBelow) lockedBelow = -1;
+        if (hiddenBelow < 0 && hiddenIds_.contains(order[i])) hiddenBelow = depths[i];
+        if (lockedBelow < 0 && lockedIds_.contains(order[i])) lockedBelow = depths[i];
+        if (hiddenBelow >= 0) hiddenAll_.insert(order[i]);
+        if (lockedBelow >= 0) lockedAll_.insert(order[i]);
+    }
+    // The picture is built from a copy without the hidden objects (parents of what remains are never hidden)
+    if (!hiddenAll_.empty()) {
+        shownScene_ = *scene_;
+        std::erase_if(shownScene_.entities, [&](const SceneEntity& e) { return hiddenAll_.contains(e.id); });
+    }
+}
+
+const Scene& Editor::shownScene() const { return hiddenAll_.empty() ? *scene_ : shownScene_; }
+
+void Editor::revealInTree(uint32_t id) {
+    treeRevealed_ = id;
+    const SceneEntity* e = scene_ ? scene_->find(id) : nullptr;
+    if (!e) return;
+    for (int guard = 0; e && e->parent != 0 && guard < 64; ++guard) { // unfold everything above it
+        treeFolded_.erase(e->parent);
+        e = scene_->find(e->parent);
+    }
+    // Scroll so that its row is in view (rows as the list will show them: without what is folded)
+    std::vector<int> depths;
+    const std::vector<uint32_t> order = scene_->treeOrder(&depths);
+    int row = 0, foldedBelow = -1;
+    for (size_t i = 0; i < order.size(); ++i) {
+        if (foldedBelow >= 0 && depths[i] > foldedBelow) continue;
+        foldedBelow = treeFolded_.contains(order[i]) ? depths[i] : -1;
+        if (order[i] == id) break;
+        ++row;
+    }
+    const float rowH = kTreeRowH * s(), top = (float)row * rowH;
+    if (top < treeScroll_) treeScroll_ = top;
+    else if (treeListHeight_ > rowH && top + rowH > treeScroll_ + treeListHeight_) treeScroll_ = top + rowH - treeListHeight_;
+}
+
 void Editor::drawSceneTree() {
     const float S = s(), x = 0, y = contentTop(), w = viewLeft(), h = contentBottom() - y;
     const float line = std::max(1.0f, std::round(S));
+    const Input& in = window_.input();
     panelGround(x, y, w, h);
     overlay_.rect(x + w - line, y, line, h, th().border);
     const float headBottom = panelHeader(x, y, w - line, trf("Objects ({})", scene_->entities.size()));
@@ -105,11 +157,55 @@ void Editor::drawSceneTree() {
     }
     if (selected_ && ui_.button(tr("Delete"), x + w * 0.5f + 2 * S, buttonsY, (w - 16 * S) * 0.5f, buttonH)) deleteSelection();
 
-    // Rows (parents before children, indented); the mouse wheel over the list scrolls
-    const float listTop = headBottom + 2 * S, listBottom = buttonsY - 6 * S, rowH = kTreeRowH * S;
-    std::vector<int> depths;
-    const std::vector<uint32_t> order = scene_->treeOrder(&depths);
-    const Input& in = window_.input();
+    // Field above the list: only rows whose name contains the text
+    const float searchY = headBottom + 3 * S, searchH = 20 * S, iconW = iconSize();
+    ui_.textField("", treeSearch_, 40, x + 5 * S, searchY, w - 10 * S - line, searchH, iconW + 6 * S);
+    iconCentered(Icon::Search, x + 5 * S + iconW * 0.5f + 1 * S, searchY + searchH * 0.5f, th().textDim);
+    if (treeSearch_.empty())
+        overlay_.text(x + 5 * S + iconW + 13 * S, searchY + (searchH - Overlay::lineHeight(S)) * 0.5f, tr("Search"), th().textDim, S);
+    auto lower = [](std::string text) {
+        for (char& c : text)
+            if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        return text;
+    };
+    const std::string wanted = lower(treeSearch_);
+
+    // Rows: parents before their children, indented; what lies below a folded row is left out. While searching: the
+    // matching rows in a flat list
+    struct Row {
+        uint32_t id = 0;
+        int      depth = 0;
+        bool     children = false;
+    };
+    std::vector<Row> rows;
+    {
+        std::vector<int> depths;
+        const std::vector<uint32_t> order = scene_->treeOrder(&depths);
+        int foldedBelow = -1; // depth of the folded row we are below (-1 = none)
+        for (size_t i = 0; i < order.size(); ++i) {
+            const bool children = i + 1 < order.size() && depths[i + 1] > depths[i];
+            if (!wanted.empty()) {
+                if (lower(scene_->find(order[i])->name).find(wanted) != std::string::npos) rows.push_back({order[i], 0, false});
+                continue;
+            }
+            if (foldedBelow >= 0 && depths[i] > foldedBelow) continue;
+            foldedBelow = treeFolded_.contains(order[i]) ? depths[i] : -1;
+            rows.push_back({order[i], depths[i], children});
+        }
+    }
+    auto rowOf = [&](uint32_t id) {
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].id == id) return (int)i;
+        return -1;
+    };
+
+    const float listTop = searchY + searchH + 3 * S, listBottom = buttonsY - 6 * S, rowH = kTreeRowH * S;
+    treeListHeight_ = listBottom - listTop;
+    // An object selected elsewhere (a click into the scene): its row comes into view
+    if (selected_ != treeRevealed_) {
+        if (selected_ && wanted.empty()) revealInTree(selected_);
+        treeRevealed_ = selected_;
+    }
     const bool overList = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w - 2 * S && in.mouseY() >= listTop &&
                           in.mouseY() < listBottom;
     if (overList && in.wheel() != 0) treeScroll_ -= in.wheel() * rowH * 3;
@@ -117,23 +213,29 @@ void Editor::drawSceneTree() {
         if (in.mouseY() < listTop + rowH) treeScroll_ -= 6 * S;
         if (in.mouseY() > listBottom - rowH) treeScroll_ += 6 * S;
     }
-    treeScroll_ = std::clamp(treeScroll_, 0.0f, std::max(0.0f, (float)order.size() * rowH - (listBottom - listTop)));
-    if (order.empty())
-        overlay_.text(x + kPad * S, listTop + 4 * S, fitText(tr("(empty - choose an asset below)"), w - 2 * kPad * S, S), th().textDim, S);
+    treeScroll_ = std::clamp(treeScroll_, 0.0f, std::max(0.0f, (float)rows.size() * rowH - (listBottom - listTop)));
+    if (rows.empty())
+        overlay_.text(x + kPad * S, listTop + 4 * S,
+                      fitText(wanted.empty() ? tr("(empty - choose an asset below)") : tr("No object has this in its name"),
+                              w - 2 * kPad * S, S),
+                      th().textDim, S);
 
     // F2 renames the selected object in its row
-    if (!ui_.typing() && in.wasKeyPressed(kF2) && scene_->find(selected_))
+    if (!ui_.typing() && in.wasKeyPressed(kF2) && scene_->find(selected_)) {
+        if (wanted.empty()) revealInTree(selected_);
         beginRename(renameKeyOf(selected_), scene_->find(selected_)->name);
+    }
 
-    // Where a dragged row would land: the row under the mouse and which part of it
+    // Where a dragged row would land: the row under the mouse and which part of it (not while searching: the flat list
+    // says nothing about where a row lies in the tree)
     uint32_t dropTarget = 0;
     int      dropZone = 1;
     bool     dropValid = false;
-    if (treeDragging_ && overList) {
+    if (treeDragging_ && overList && wanted.empty()) {
         const float at = (in.mouseY() - listTop + treeScroll_) / rowH;
         dropValid = true; // below the last row: the end of the top level
-        if (at >= 0 && (size_t)at < order.size()) {
-            dropTarget = order[(size_t)at];
+        if (at >= 0 && (size_t)at < rows.size()) {
+            dropTarget = rows[(size_t)at].id;
             const float part = at - std::floor(at);
             dropZone = part < 0.28f ? -1 : part > 0.72f ? 1 : 0;
             // Not onto itself or into something that moves along
@@ -142,14 +244,16 @@ void Editor::drawSceneTree() {
         }
     }
 
-    for (size_t i = 0; i < order.size(); ++i) {
+    const float markW = iconW + 3 * S; // eye and lock at the right end of a row
+    for (size_t i = 0; i < rows.size(); ++i) {
         const float ry = listTop + (float)i * rowH - treeScroll_;
         if (ry < listTop - 1 || ry + rowH > listBottom + 1) continue;
-        SceneEntity* e = scene_->find(order[i]);
+        SceneEntity* e = scene_->find(rows[i].id);
         const AssetDef* def = findAsset(e->asset);
-        const float indent = (float)depths[i] * kIndent * S;
+        const float indent = (float)rows[i].depth * kIndent * S;
         const bool sel = isSelected(e->id);
         const bool hot = overList && !treeDragging_ && in.mouseY() >= ry && in.mouseY() < ry + rowH;
+        const bool hidden = hiddenInEditor(e->id), locked = lockedInEditor(e->id);
         // Its color: a bar at the left edge and a tint over the row (readable on every theme)
         if (e->color >= 1 && e->color <= kEntityColors) {
             const uint32_t color = kRowColors[e->color - 1];
@@ -158,8 +262,31 @@ void Editor::drawSceneTree() {
         }
         if (sel) overlay_.rect(x + 3 * S, ry, w - 5 * S - line, rowH - line, th().selection);
         else if (hot) overlay_.rect(x + 3 * S, ry, w - 5 * S - line, rowH - line, th().hover);
-        const float iconX = x + 8 * S + indent, textX = iconX + iconSize() + 4 * S, textW = x + w - 6 * S - textX;
-        if (def && def->kind == AssetKind::Group) iconCentered(Icon::Folder, iconX + iconSize() * 0.5f, ry + rowH * 0.5f, th().textDim);
+
+        // In front of the name: the arrow that folds a row with children, otherwise the icon of a group
+        const float gutterX = x + 6 * S + indent, textX = gutterX + iconW + 3 * S;
+        const bool overArrow = hot && rows[i].children && in.mouseX() >= gutterX - 2 * S && in.mouseX() < textX;
+        if (rows[i].children)
+            iconCentered(treeFolded_.contains(e->id) ? Icon::ChevronRight : Icon::ChevronDown, gutterX + iconW * 0.5f,
+                         ry + rowH * 0.5f, overArrow ? th().text : th().textDim);
+        else if (def && def->kind == AssetKind::Group)
+            iconCentered(Icon::Folder, gutterX + iconW * 0.5f, ry + rowH * 0.5f, th().textDim);
+
+        // At the right end: eye (hidden in the editor) and lock (not selected by a click into the scene). Shown where
+        // they are set and on the row under the mouse; set by a parent they are pale
+        const float lockX = x + w - line - 4 * S - markW, eyeX = lockX - markW;
+        const bool overEye = hot && in.mouseX() >= eyeX && in.mouseX() < lockX;
+        const bool overLock = hot && in.mouseX() >= lockX && in.mouseX() < lockX + markW;
+        const bool marks = hot || hidden || locked;
+        if (hot || hidden)
+            iconCentered(hidden ? Icon::EyeOff : Icon::Eye, eyeX + markW * 0.5f, ry + rowH * 0.5f,
+                         overEye ? th().text : hiddenIds_.contains(e->id) ? th().accent : th().textDim);
+        if (hot || locked)
+            iconCentered(Icon::Lock, lockX + markW * 0.5f, ry + rowH * 0.5f,
+                         overLock ? th().text : lockedIds_.contains(e->id) ? th().accent : locked ? th().textDim
+                                                                                                   : (th().textDim & 0xFFFFFF00u) | 0x70);
+        const float textW = (marks ? eyeX : x + w - 6 * S) - textX;
+
         const std::string key = renameKeyOf(e->id);
         if (renaming(key)) {
             std::string name;
@@ -170,22 +297,45 @@ void Editor::drawSceneTree() {
             }
             continue;
         }
-        overlay_.text(textX, ry + (rowH - line - Overlay::lineHeight(S)) * 0.5f, fitText(e->name, textW, S), th().text, S);
+        overlay_.text(textX, ry + (rowH - line - Overlay::lineHeight(S)) * 0.5f, fitText(e->name, textW, S),
+                      hidden ? th().textDim : th().text, S);
+        if (hot && in.wasMouseClicked() && overArrow) { // fold or unfold
+            if (!treeFolded_.erase(e->id)) treeFolded_.insert(e->id);
+            ui_.focus(-1);
+            continue;
+        }
+        if (hot && in.wasMouseClicked() && (overEye || overLock)) {
+            std::unordered_set<uint32_t>& marked = overEye ? hiddenIds_ : lockedIds_;
+            // Set by a parent: the click clears it there (the mark of this row alone would change nothing)
+            uint32_t target = e->id;
+            if ((overEye ? hidden : locked) && !marked.contains(target))
+                for (const SceneEntity* p = scene_->find(e->parent); p; p = scene_->find(p->parent))
+                    if (marked.contains(p->id)) {
+                        target = p->id;
+                        break;
+                    }
+            if (!marked.erase(target)) marked.insert(target);
+            updateTreeFlags();
+            if (overEye && world_) uploadTrees(); // hidden trees leave the forest
+            ui_.focus(-1);
+            continue;
+        }
         if (hot && in.wasMouseClicked()) {
             // As in file lists: Ctrl adds or removes this row, Shift selects all rows from the selected one to here
-            const auto from = std::find(order.begin(), order.end(), selected_);
+            const int from = rowOf(selected_);
             if (in.isKeyHeld(VK_CONTROL)) {
                 toggleSelected(e->id);
-            } else if (in.isKeyHeld(VK_SHIFT) && from != order.end()) {
-                const size_t a = (size_t)(from - order.begin()), lo = std::min(a, i), hi = std::max(a, i);
+            } else if (in.isKeyHeld(VK_SHIFT) && from >= 0) {
+                const size_t lo = std::min((size_t)from, i), hi = std::max((size_t)from, i);
                 for (size_t k = lo; k <= hi; ++k)
-                    if (order[k] != e->id && !isSelected(order[k])) alsoSelected_.push_back(order[k]);
+                    if (rows[k].id != e->id && !isSelected(rows[k].id)) alsoSelected_.push_back(rows[k].id);
                 if (!isSelected(e->id)) toggleSelected(e->id); // the clicked one becomes the one the inspector shows
             } else if (sel && !alsoSelected_.empty()) {
                 treeSelectOnRelease_ = true; // one of several: they may be dragged together; a plain click selects it alone
             } else {
                 select(e->id);
             }
+            treeRevealed_ = selected_; // (chosen here: the list stays where it is)
             if (isSelected(e->id)) { // held: dragging moves it
                 treeDrag_ = e->id;
                 treeDragY_ = in.mouseY();
@@ -195,6 +345,7 @@ void Editor::drawSceneTree() {
         }
         if (hot && in.wasRightClicked()) {
             if (!sel) select(e->id);
+            treeRevealed_ = selected_;
             treeMenu(e->id);
         }
     }
@@ -207,6 +358,7 @@ void Editor::drawSceneTree() {
         } else if (!in.isMouseDown()) {
             if (treeDragging_ && dropValid) dropTreeDrag(dropTarget, dropZone);
             else if (!treeDragging_ && treeSelectOnRelease_) select(treeDrag_);
+            treeRevealed_ = selected_;
             treeDrag_ = 0;
             treeDragging_ = treeSelectOnRelease_ = false;
         } else if (!treeDragging_ && std::abs(in.mouseY() - treeDragY_) > 5 * S) {
@@ -215,13 +367,13 @@ void Editor::drawSceneTree() {
     }
     if (treeDragging_ && dropValid) {
         const float mark = std::max(2.0f, 2 * S);
-        const auto at = std::find(order.begin(), order.end(), dropTarget);
-        if (at == order.end()) { // behind the last row
-            const float ry = std::min(listTop + (float)order.size() * rowH - treeScroll_, listBottom - mark);
+        const int at = rowOf(dropTarget);
+        if (at < 0) { // behind the last row
+            const float ry = std::min(listTop + (float)rows.size() * rowH - treeScroll_, listBottom - mark);
             overlay_.rect(x + 8 * S, ry, w - 16 * S, mark, th().accent);
         } else {
-            const float ry = listTop + (float)(at - order.begin()) * rowH - treeScroll_;
-            const float indent = (float)depths[(size_t)(at - order.begin())] * kIndent * S;
+            const float ry = listTop + (float)at * rowH - treeScroll_;
+            const float indent = (float)rows[(size_t)at].depth * kIndent * S;
             if (dropZone == 0) overlay_.outline(x + 3 * S, ry, w - 5 * S - line, rowH - line, mark, th().accent);
             else if (ry >= listTop - 1 && ry + rowH <= listBottom + 1)
                 overlay_.rect(x + 8 * S + indent, dropZone < 0 ? ry - mark * 0.5f : ry + rowH - line - mark * 0.5f,
@@ -230,8 +382,8 @@ void Editor::drawSceneTree() {
     }
     if (treeDragging_)
         panelHint_ = tr("Drop on the edge of a row: in front of or behind it  ·  on its middle: into it  ·  below the list: to "
-                   "the end");
+                        "the end");
     else if (overList)
         panelHint_ = tr("Click: select (Ctrl, Shift: several)  ·  drag: move in the list  ·  right click: rename, color ...  ·  "
-                   "F2: rename");
+                        "F2: rename  ·  eye: hide in the editor  ·  lock: no click into the scene selects it");
 }

@@ -241,6 +241,12 @@ void Editor::playScene() {
 void Editor::loadSceneWorld() {
     Clock clock;
     ++documents_; // another scene: nothing to undo
+    treeFolded_.clear(); // ... and the aids of the list of the objects begin anew
+    hiddenIds_.clear();
+    lockedIds_.clear();
+    hiddenAll_.clear();
+    lockedAll_.clear();
+    treeSearch_.clear();
     if (scene_->terrainMode == Scene::TerrainMode::Custom)
         world_ = std::make_unique<World>(scene_->seed, scene_->grid, std::span<const Tree>{});
     else
@@ -280,7 +286,7 @@ void Editor::uploadTerrain() {
 void Editor::uploadTrees() {
     const Terrain& terrain = world_->terrain();
     std::vector<Tree> trees(world_->trees().begin(), world_->trees().end());
-    for (const Tree& t : scene_->trees(terrain))
+    for (const Tree& t : shownScene().trees(terrain)) // (without what the list of the objects hides)
     {
         trees.push_back(makeTree(terrain, t.type, t.x, t.z, t.scale, t.rotation, t.variant));
         trees.back().y = t.y; // height from the scene (above the ground or free in the air)
@@ -450,17 +456,19 @@ uint32_t Editor::pickEntity() const {
     // swallow every click on the objects inside it
     uint32_t bestVolume = 0;
     float bestVolumeT = 1e9f;
+    // (hidden and locked objects are not selected by a click: the list of the objects still selects them)
+    auto skipped = [&](uint32_t id) { return hiddenInEditor(id) || lockedInEditor(id); };
     for (const SceneVolume& v : scene_->volumes(world_->terrain())) {
         float t = 0;
         int axis = 0;
-        if (rayTurnedBox(o, d, v.center, v.half, v.yaw, t, axis) && t < bestVolumeT) {
+        if (!skipped(v.entity) && rayTurnedBox(o, d, v.center, v.half, v.yaw, t, axis) && t < bestVolumeT) {
             bestVolumeT = t;
             bestVolume = v.entity;
         }
     }
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
-        if (def && def->kind == AssetKind::Volume) continue; // above
+        if ((def && def->kind == AssetKind::Volume) || skipped(e.id)) continue; // volumes: above
         const WorldPlacement p = scene_->placement(e, world_->terrain());
         if (def && def->kind == AssetKind::Shape) { // a body of any size: its box instead of a sphere around it
             Vec3 center, half;
@@ -747,19 +755,21 @@ void Editor::buildSceneMeshes() {
     // The same objects as in the game (game/SceneObjects); anew every frame here because they change while editing
     sceneParts_.triangles.clear();
     sceneParts_.models.clear();
-    appendSceneStatic(*scene_, terrain, renderer_, meshes_, false, &sceneParts_);
-    appendSceneDynamic(*scene_, terrain, renderer_, time_, {}, meshes_, models_, lights_, particles_, false, &sceneParts_);
+    // (without what the list of the objects hides: shownScene)
+    const Scene& shown = shownScene();
+    appendSceneStatic(shown, terrain, renderer_, meshes_, false, &sceneParts_);
+    appendSceneDynamic(shown, terrain, renderer_, time_, {}, meshes_, models_, lights_, particles_, false, &sceneParts_);
     // Placed enemies with the look of their template (in the game the server places them as guards)
     std::vector<MonsterDef> enemyDefs;
-    if (std::ranges::any_of(scene_->entities, [](const SceneEntity& e) { return e.asset == "enemy"; })) {
+    if (std::ranges::any_of(shown.entities, [](const SceneEntity& e) { return e.asset == "enemy"; })) {
         enemyDefs = sceneEnemyDefs();
-        appendSceneEnemies(*scene_, terrain, enemyDefs, (float)time_, camera_.position, meshes_, models_, &sceneParts_);
+        appendSceneEnemies(shown, terrain, enemyDefs, (float)time_, camera_.position, meshes_, models_, &sceneParts_);
     }
     // Only the editor shows spawn points: ring, pole, view direction
-    for (const SceneEntity& e : scene_->entities) {
+    for (const SceneEntity& e : shown.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || def->kind != AssetKind::Spawn) continue;
-        const WorldPlacement p = scene_->placement(e, terrain);
+        const WorldPlacement p = shown.placement(e, terrain);
         const Vec3 c = glow(0x5FB8E8);
         groundCircle(meshes_, terrain, p.position, 0.8f, c);
         line(meshes_, p.position, p.position + Vec3{0, 1.8f, 0}, c);
@@ -768,7 +778,7 @@ void Editor::buildSceneMeshes() {
     }
 
     // Only the editor shows volumes: the edges of the box (the game never draws them); selected ones brighter
-    for (const SceneVolume& v : scene_->volumes(terrain)) {
+    for (const SceneVolume& v : shown.volumes(terrain)) {
         const bool chosen = selectionCovers(v.entity);
         const Vec3 color = glow(chosen ? 0xF0A0FF : 0xA050D0);
         const float c = std::cos(v.yaw), s = std::sin(v.yaw);
@@ -877,6 +887,7 @@ std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
 //   scenes), save-all (button "Save"), menu (open the menu of the title bar), options (open the options),
 //   ui-scale PERCENT, font-size PERCENT, graphics NAME LEVEL (options)
 //   undo, redo; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last),
+//   fold ID / hide ID / lock ID (toggle the arrow, the eye, the lock of a row), tree-search [TEXT],
 //   color ID N (color of its row, 0 = none), tree-menu ID / rename-object ID (show the menu of a row / the field to
 //   rename it); asset browser: see runAssetScript (EditorAssets.cpp)
 // ---------------------------------------------------------------------------------------------------------------------
@@ -969,6 +980,19 @@ void Editor::runScript(int frame) {
             if (cmd == "tree-menu") treeMenu(id);
             else beginRename(std::format("object {}", id), e->name);
         }
+        return;
+    }
+    if (cmd == "fold" || cmd == "hide" || cmd == "lock") { // list of the objects: toggle the arrow, the eye, the lock
+        uint32_t id = 0;
+        in >> id;
+        std::unordered_set<uint32_t>& marked = cmd == "fold" ? treeFolded_ : cmd == "hide" ? hiddenIds_ : lockedIds_;
+        if (!marked.erase(id)) marked.insert(id);
+        updateTreeFlags();
+        if (cmd == "hide" && world_) uploadTrees();
+        return;
+    }
+    if (cmd == "tree-search") { // tree-search [TEXT]: the field above the list of the objects
+        std::getline(in >> std::ws, treeSearch_);
         return;
     }
     if (cmd == "move" || cmd == "color") {

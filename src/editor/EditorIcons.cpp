@@ -66,6 +66,27 @@ const char kCamera[] = {
 const char kHud[] = {
 #include "icon-hud.svg.inc"
 };
+const char kChevronRight[] = {
+#include "icon-chevron-right.svg.inc"
+};
+const char kEye[] = {
+#include "icon-eye.svg.inc"
+};
+const char kEyeOff[] = {
+#include "icon-eye-off.svg.inc"
+};
+const char kLock[] = {
+#include "icon-lock.svg.inc"
+};
+const char kSearch[] = {
+#include "icon-search.svg.inc"
+};
+const char kPrefab[] = {
+#include "icon-prefab.svg.inc"
+};
+const char kModel[] = {
+#include "icon-model.svg.inc"
+};
 
 struct Source {
     const char* name; // for the log
@@ -91,6 +112,13 @@ constexpr std::array<Source, (size_t)Icon::Count> kSources = {{
     {"character", kCharacter},
     {"camera", kCamera},
     {"hud", kHud},
+    {"chevron-right", kChevronRight},
+    {"eye", kEye},
+    {"eye-off", kEyeOff},
+    {"lock", kLock},
+    {"search", kSearch},
+    {"prefab", kPrefab},
+    {"model", kModel},
 }};
 
 // Place in the image atlas: the strip below the thumbnails (from kIconStripTop), one cell per icon – first all small,

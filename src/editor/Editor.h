@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "core/System.h"
@@ -712,6 +713,21 @@ private:
     // List of the objects (EditorSceneTree.cpp): rows can be dragged to another place or into another object, renamed
     // in place (F2) and colored (right click)
     void treeMenu(uint32_t id);
+    // Rows fold (the arrow in front of an object with children), a field above the list filters by name, and every
+    // row has an eye and a lock: hidden objects are not drawn in the editor, locked ones are not selected by a click
+    // into the scene – both with everything below them. These are aids of the session: not saved, not undone, and
+    // they mean nothing in the game
+    void updateTreeFlags();                 // per frame: which objects are hidden or locked (themselves or above them)
+    const Scene& shownScene() const;        // the scene the editor draws: without the hidden objects
+    bool hiddenInEditor(uint32_t id) const { return hiddenAll_.contains(id); }
+    bool lockedInEditor(uint32_t id) const { return lockedAll_.contains(id); }
+    void revealInTree(uint32_t id);         // unfold what lies above it, scroll to its row
+    std::unordered_set<uint32_t> treeFolded_, hiddenIds_, lockedIds_; // as set by the user
+    std::unordered_set<uint32_t> hiddenAll_, lockedAll_;              // ... with everything below them
+    Scene       shownScene_;                // copy without the hidden objects (only while something is hidden)
+    std::string treeSearch_;
+    uint32_t    treeRevealed_ = 0;          // selected object whose row was last brought into view
+    float       treeListHeight_ = 0;        // pixels: height of the list last frame
     void dropTreeDrag(uint32_t target, int zone); // zone: -1 in front of target, 0 into it, +1 behind it
     uint32_t treeDrag_ = 0;            // row held with the mouse (0 = none)
     float    treeDragY_ = 0;

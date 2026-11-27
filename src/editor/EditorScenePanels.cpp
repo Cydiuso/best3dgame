@@ -30,6 +30,7 @@ void Editor::drawSceneWorkspace(float dt) {
         drawScenesPage(0, contentTop(), W, contentBottom());
         return;
     }
+    updateTreeFlags(); // what the list of the objects hides or locks
     // The edges first: a click on one belongs to it, not to the scene or a row next to it
     const float unitsW = W / S, unitsH = (contentBottom() - contentTop()) / S;
     divider(SceneLeft, true, viewLeft(), contentTop(), contentBottom(), 1, kMinSideW, unitsW - kMinView - size_[SceneRight]);

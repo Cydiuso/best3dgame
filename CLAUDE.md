@@ -175,7 +175,8 @@ Editor (scenes into a test folder: XDG_DATA_HOME): without arguments it starts w
 --workspace W / --script go straight into a project (the example "Verteidigung" if none is named).
 --script "place ASSET X Z; place enemy X Z TEMPLATE; browse FOLDER; sculpt raise|lower|smooth|flatten X Z RADIUS S;
 parent ID PARENT; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last);
-color ID N (color of its row, 0..8); undo; redo; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID [ID ...]; group; duplicate; delete;
+color ID N (color of its row, 0..8); fold ID / hide ID / lock ID (toggle the arrow, the eye, the lock of a row);
+tree-search [TEXT]; undo; redo; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID [ID ...]; group; duplicate; delete;
 box ID WIDTH HEIGHT DEPTH (size of a volume or shape); solid ID 0|1 (collision of a shape or block); look ID N;
 steps ID N; corners ID A B C D (top face of a box, 0..1); resize ID SIDE M [both] (SIDE +x -x +y -y +z -z) and
 corner ID K DX DY DZ [both] (like dragging the side/corner handles); part ID side|corner N [ARROW M] (choose a side
@@ -800,7 +801,12 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                stands. Names in the inspector: Editor::nameField (keeps what is typed until Enter or leaving the field).
                List of the objects (EditorSceneTree.cpp): rows can be dragged – onto the edge of a row = in front of or
                behind it, onto its middle = into it (Scene::moveInTree; several selected rows move together) –,
-               renamed in place (F2) and colored (right click; SceneEntity::color, kRowColors in EditorTheme.h).
+               renamed in place (F2) and colored (right click; SceneEntity::color, kRowColors in EditorTheme.h). Rows
+               with children fold (treeFolded_), a field above the list filters by name, and every row has an eye and
+               a lock: hidden objects are left out of the picture (Editor::shownScene = a copy without them, also for
+               the trees), locked ones are not selected by a click into the scene – both with everything below them
+               (updateTreeFlags) and only for the session (not saved, not undone). An object selected in the scene
+               comes into view in the list (revealInTree).
                Undo and redo (EditorHistory.cpp; Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z, project menu): no tool reports its
                changes – whenever input has come to rest (updateHistory: not during a drag or while typing) the editor
                compares Scene::text() and Project::text() with the last step and keeps the state before (HistoryStep:

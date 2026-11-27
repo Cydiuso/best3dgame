@@ -25,6 +25,13 @@ enum class Icon {
     Character, // a rune of the kind Character (movement and figure)
     Camera,   // a rune of the kind Camera
     Hud,      // a rune of the kind HUD
+    ChevronRight, // a folded row: there is more below it
+    Eye, // list of the objects: shown in the editor
+    EyeOff, // ... hidden in the editor
+    Lock, // ... locked: a click into the scene does not select it
+    Search, // a field that filters a list
+    Prefab, // a prefab: objects saved as an asset of the project
+    Model, // a model file of the project (glTF)
     Count
 };
 
