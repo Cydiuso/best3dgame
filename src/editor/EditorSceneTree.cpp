@@ -107,7 +107,8 @@ void Editor::drawSceneTree() {
 
     // Rows (parents before children, indented); the mouse wheel over the list scrolls
     const float listTop = headBottom + 2 * S, listBottom = buttonsY - 6 * S, rowH = kTreeRowH * S;
-    const std::vector<uint32_t> order = scene_->treeOrder();
+    std::vector<int> depths;
+    const std::vector<uint32_t> order = scene_->treeOrder(&depths);
     const Input& in = window_.input();
     const bool overList = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w - 2 * S && in.mouseY() >= listTop &&
                           in.mouseY() < listBottom;
@@ -146,7 +147,7 @@ void Editor::drawSceneTree() {
         if (ry < listTop - 1 || ry + rowH > listBottom + 1) continue;
         SceneEntity* e = scene_->find(order[i]);
         const AssetDef* def = findAsset(e->asset);
-        const float indent = (float)scene_->depth(e->id) * kIndent * S;
+        const float indent = (float)depths[i] * kIndent * S;
         const bool sel = isSelected(e->id);
         const bool hot = overList && !treeDragging_ && in.mouseY() >= ry && in.mouseY() < ry + rowH;
         // Its color: a bar at the left edge and a tint over the row (readable on every theme)
@@ -220,7 +221,7 @@ void Editor::drawSceneTree() {
             overlay_.rect(x + 8 * S, ry, w - 16 * S, mark, th().accent);
         } else {
             const float ry = listTop + (float)(at - order.begin()) * rowH - treeScroll_;
-            const float indent = (float)scene_->depth(dropTarget) * kIndent * S;
+            const float indent = (float)depths[(size_t)(at - order.begin())] * kIndent * S;
             if (dropZone == 0) overlay_.outline(x + 3 * S, ry, w - 5 * S - line, rowH - line, mark, th().accent);
             else if (ry >= listTop - 1 && ry + rowH <= listBottom + 1)
                 overlay_.rect(x + 8 * S + indent, dropZone < 0 ? ry - mark * 0.5f : ry + rowH - line - mark * 0.5f,

@@ -6,6 +6,7 @@
 #include <format>
 #include <fstream>
 #include <sstream>
+#include <unordered_map>
 
 #include "core/System.h"
 #include "core/Text.h"
@@ -212,20 +213,35 @@ int Scene::depth(uint32_t id) const {
     return d;
 }
 
-std::vector<uint32_t> Scene::treeOrder() const {
+std::vector<uint32_t> Scene::treeOrder(std::vector<int>* depths) const {
+    // Children per object in list order (missing parents count as the top level), then depth first from the top level
+    // – without searching the list per object, which took time squared with the number of objects
+    const size_t count = entities.size();
+    std::unordered_map<uint32_t, size_t> indexOf;
+    indexOf.reserve(count);
+    for (size_t i = 0; i < count; ++i) indexOf.emplace(entities[i].id, i);
+    constexpr size_t kNone = ~size_t(0);
+    std::vector<size_t> firstChild(count + 1, kNone), lastChild(count + 1, kNone), next(count, kNone); // [count] = top level
+    for (size_t i = 0; i < count; ++i) {
+        const auto parent = entities[i].parent != 0 ? indexOf.find(entities[i].parent) : indexOf.end();
+        const size_t p = parent == indexOf.end() || parent->second == i ? count : parent->second;
+        if (firstChild[p] == kNone) firstChild[p] = i;
+        else next[lastChild[p]] = i;
+        lastChild[p] = i;
+    }
     std::vector<uint32_t> order;
-    order.reserve(entities.size());
-    // Depth-first search per level in list order (missing parents count as the top level)
-    auto visit = [&](auto&& self, uint32_t parent) -> void {
-        for (const SceneEntity& e : entities) {
-            const bool top = e.parent == 0 || !find(e.parent);
-            if ((parent == 0 && top) || (parent != 0 && e.parent == parent)) {
-                order.push_back(e.id);
-                self(self, e.id);
-            }
-        }
-    };
-    visit(visit, 0);
+    order.reserve(count);
+    if (depths) depths->clear(), depths->reserve(count);
+    std::vector<std::pair<size_t, int>> open; // objects still to visit (their siblings follow through next)
+    if (firstChild[count] != kNone) open.push_back({firstChild[count], 0});
+    while (!open.empty()) {
+        const auto [i, depth] = open.back();
+        open.pop_back();
+        order.push_back(entities[i].id);
+        if (depths) depths->push_back(depth);
+        if (next[i] != kNone) open.push_back({next[i], depth});                    // after everything below it ...
+        if (firstChild[i] != kNone) open.push_back({firstChild[i], depth + 1});   // ... its children first
+    }
     return order;
 }
 

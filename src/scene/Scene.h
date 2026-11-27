@@ -203,8 +203,10 @@ public:
     bool     moveInTree(uint32_t id, uint32_t parent, uint32_t before, const class Terrain& terrain);
     bool     isAncestor(uint32_t ancestor, uint32_t id) const;
     int      depth(uint32_t id) const;
-    // Order for the scene tree: parents before their children
-    std::vector<uint32_t> treeOrder() const;
+    // Order for the scene tree: parents before their children, siblings in the order of the list. depths: per entry
+    // how deep it lies (0 = top level) – everything below an object follows it directly with a larger depth.
+    // One pass over the objects (the editor asks every frame)
+    std::vector<uint32_t> treeOrder(std::vector<int>* depths = nullptr) const;
 
     WorldPlacement placement(const SceneEntity& e, const class Terrain& terrain) const;
     // Convert a world position x/z (and rotation) into values relative to the parent

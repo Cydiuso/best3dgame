@@ -329,9 +329,18 @@ void Editor::drawInspector() {
     }
 
     // Parent: all that are not itself or one of its children
+    // (in tree order everything below an object follows it directly with a larger depth)
     std::vector<uint32_t> parents{0};
-    for (uint32_t id : scene_->treeOrder())
-        if (id != e->id && !scene_->isAncestor(e->id, id)) parents.push_back(id);
+    std::vector<int> depths;
+    const std::vector<uint32_t> order = scene_->treeOrder(&depths);
+    for (size_t i = 0; i < order.size(); ++i) {
+        if (order[i] != e->id) {
+            parents.push_back(order[i]);
+            continue;
+        }
+        const int own = depths[i];
+        while (i + 1 < order.size() && depths[i + 1] > own) ++i;
+    }
     const auto at = std::find(parents.begin(), parents.end(), e->parent);
     const int index = at == parents.end() ? 0 : (int)(at - parents.begin());
     const SceneEntity* parent = scene_->find(e->parent);
