@@ -19,8 +19,9 @@
 namespace logic_ui {
 // Dimensions of a node in canvas units
 inline constexpr float kNodeMinW = 170, kHeadH = 22, kPinH = 18, kPinSize = 9, kGridStep = 10;
-// Fixed levels of the scale (one font size per level), about 10 % apart: one notch of the mouse wheel = one level
+// Fixed levels of the scale (one font size per level), about 10 % apart
 inline constexpr float kZooms[] = {0.35f, 0.4f, 0.45f, 0.5f, 0.55f, 0.62f, 0.7f, 0.78f, 0.85f, 0.92f, 1.0f, 1.1f, 1.25f};
+inline constexpr float kZoomLevelsPerNotch = 2; // levels one notch of the mouse wheel goes
 // Limits of the draggable areas (units)
 inline constexpr float kMinSideW = 170, kMinCanvas = 260;
 

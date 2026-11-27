@@ -474,11 +474,25 @@ void Editor::duplicateLogicNode() {
 }
 
 void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
-    const float S = s(), z = kZooms[logicZoom_] * S;
     LogicGraph& graph = logicGraph();
     Input& in = window_->input();
-    const float mx = in.mouseX(), my = in.mouseY();
+    const float S = s(), mx = in.mouseX(), my = in.mouseY();
     const bool over = !dividerBusy() && mx >= x0 && mx < x1 && my >= y0 && my < y1;
+    // Scale around the mouse – first, so the whole frame is drawn with one scale and one section (changed later in
+    // the frame, nodes stood at the new section with the old scale for a frame: flicker). Two levels (~20 %) per notch;
+    // a smooth wheel or a touchpad reports fractions of a notch, which add up
+    if (!over || logicDrag_ != LogicDrag::None) logicWheel_ = 0;
+    else logicWheel_ += in.wheel() * kZoomLevelsPerNotch;
+    if (const int steps = std::clamp((int)logicWheel_, -4, 4); steps != 0) {
+        logicWheel_ -= (float)steps;
+        const float before = kZooms[logicZoom_] * S;
+        const float gx = logicX_ + (mx - x0) / before, gy = logicY_ + (my - y0) / before;
+        logicZoom_ = std::clamp(logicZoom_ + steps, 0, (int)std::size(kZooms) - 1);
+        const float after = kZooms[logicZoom_] * S;
+        logicX_ = gx - (mx - x0) / after;
+        logicY_ = gy - (my - y0) / after;
+    }
+    const float z = kZooms[logicZoom_] * S;
 
     // Background with a grid (a line every 100 units)
     overlay_->rect(x0, y0, x1 - x0, y1 - y0, th().canvas);
@@ -530,18 +544,6 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         if (const NodeLayout* l = layoutFor(hotPin.node); l && nodeInputsFixed(l->def->kind)) hotPin = {};
 
     // --- Mouse ---
-    // Scale around the mouse: one level per whole notch – a smooth wheel or a touchpad reports fractions of a notch
-    // in many events, each of which used to jump a whole level
-    if (!over || logicDrag_ != LogicDrag::None) logicWheel_ = 0;
-    else logicWheel_ += in.wheel();
-    if (const int steps = std::clamp((int)logicWheel_, -1, 1); steps != 0) { // (at most one level per frame)
-        logicWheel_ = 0;
-        const float gx = logicX_ + (mx - x0) / z, gy = logicY_ + (my - y0) / z;
-        logicZoom_ = std::clamp(logicZoom_ + steps, 0, (int)std::size(kZooms) - 1);
-        const float nz = kZooms[logicZoom_] * S;
-        logicX_ = gx - (mx - x0) / nz;
-        logicY_ = gy - (my - y0) / nz;
-    }
     if (logicDrag_ == LogicDrag::None && over) {
         if (in.wasMouseClicked()) {
             ui_->focus(-1);
