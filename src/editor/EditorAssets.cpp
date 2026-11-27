@@ -100,6 +100,53 @@ bool Editor::entryPasses(const AssetEntry& entry, AssetFilter filter) const {
 
 // Everything of the project whose name contains the text of the search field (upper and lower case alike) and that is
 // of the kind chosen – from all folders, sorted by name. Folders themselves only count for a search without a kind
+const char* Editor::assetSortName(AssetSort sort) {
+    static const char* const kNames[(int)AssetSort::Count] = {trKey("Name A-Z"), trKey("Name Z-A"), trKey("Kind")};
+    return kNames[(int)sort];
+}
+
+const char* Editor::assetSortKey(AssetSort sort) {
+    static const char* const kKeys[(int)AssetSort::Count] = {"name", "name-down", "kind"};
+    return kKeys[(int)sort];
+}
+
+void Editor::sortEntries(std::vector<AssetEntry>& entries) const {
+    // Rank of a kind: what is opened (scenes, runes, templates) before what is placed (prefabs, model files, engine)
+    auto rank = [&](const AssetEntry& e) {
+        if (e.kind == EntryKind::Folder) return 0;
+        if (assetSort_ != AssetSort::Kind) return 1;
+        if (e.kind == EntryKind::Scene) return 1;
+        if (e.kind == EntryKind::Rune) return 2;
+        if (e.kind == EntryKind::Template) return 3;
+        const std::string& key = project_.assets[e.index].key;
+        return key == kPrefabKey ? 4 : key == kModelFileKey ? 5 : 6;
+    };
+    // Key to compare names by: lower case, and the accented letters of Latin-1 (all the font knows) next to their
+    // base letter – "Äste" with the A, not after the Z (UTF-8 bytes)
+    auto lower = [](const std::string& text) {
+        static constexpr const char* kFold = "aaaaaaaceeeeiiiidnooooo*ouuuuyts"; // U+00C0..U+00DF (and lower case +0x20)
+        std::string key;
+        for (size_t i = 0; i < text.size(); ++i) {
+            const unsigned char c = (unsigned char)text[i];
+            if (c == 0xC3 && i + 1 < text.size()) { // U+00C0..U+00FF
+                const unsigned code = 0xC0u + ((unsigned char)text[++i] & 0x3Fu);
+                if (code == 0xDF) key += "ss";
+                else key += kFold[(code - 0xC0u) & 0x1Fu];
+            } else {
+                key += c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : (char)c;
+            }
+        }
+        return key;
+    };
+    const bool down = assetSort_ == AssetSort::NameDown;
+    std::stable_sort(entries.begin(), entries.end(), [&](const AssetEntry& a, const AssetEntry& b) {
+        if (const int ra = rank(a), rb = rank(b); ra != rb) return ra < rb;
+        const std::string an = lower(pathName(a.path)), bn = lower(pathName(b.path));
+        if (an != bn) return down ? an > bn : an < bn; // (case does not count: "baum" next to "Baum")
+        return a.path < b.path;
+    });
+}
+
 std::vector<Editor::AssetEntry> Editor::searchEntries() const {
     auto lower = [](std::string text) {
         for (char& c : text)
@@ -117,10 +164,7 @@ std::vector<Editor::AssetEntry> Editor::searchEntries() const {
             if (!wanted.empty() && lower(pathName(entry.path)).find(wanted) == std::string::npos) continue;
             found.push_back(entry);
         }
-    std::sort(found.begin(), found.end(), [](const AssetEntry& a, const AssetEntry& b) {
-        const std::string an = pathName(a.path), bn = pathName(b.path);
-        return an != bn ? an < bn : a.path < b.path;
-    });
+    sortEntries(found);
     return found;
 }
 
@@ -821,6 +865,22 @@ void Editor::drawAssets() {
         }
         if (assetFilter_ != AssetFilter::All) // a filter is on: mark the button
             overlay_->rect(toolsLeft, buttonY + buttonH - std::max(2.0f, 2 * S), filterW, std::max(2.0f, 2 * S), th().accent);
+        // Order of the cards
+        const std::string sortLabel = tr(assetSortName(assetSort_));
+        const float sortNeed = Overlay::textWidth(sortLabel, S, FontStyle::Bold) + 2 * kButtonPad * S + iconW;
+        toolsLeft -= std::min(filterMax, sortNeed) + 4 * S;
+        float sortW = 0;
+        if (dropButton(sortLabel, toolsLeft, buttonY, filterMax, buttonH, sortW)) {
+            std::vector<PopupItem> orders;
+            orders.push_back({.label = tr("Sort by")});
+            for (int i = 0; i < (int)AssetSort::Count; ++i)
+                orders.push_back({.label = tr(assetSortName((AssetSort)i)), .run = [this, i] {
+                                      assetSort_ = (AssetSort)i;
+                                      assetScroll_ = 0;
+                                      saveSettings();
+                                  }});
+            openPopup(std::move(orders));
+        }
     }
     const bool searching = !assetSearch_.empty() || assetFilter_ != AssetFilter::All;
     struct Crumb {
@@ -868,7 +928,8 @@ void Editor::drawAssets() {
 
     // Cards of the folder in rows (a taller area shows more of them); the mouse wheel over the cards scrolls
     // (searching or filtering: everything of the project that fits, from all folders)
-    const std::vector<AssetEntry> entries = searching ? searchEntries() : folderEntries(assetFolder_);
+    std::vector<AssetEntry> entries = searching ? searchEntries() : folderEntries(assetFolder_);
+    if (!searching) sortEntries(entries);
     const float gridTop = y0 + stripH + pad, gridBottom = y0 + h0 - 4 * S, gap = 5 * S;
     const float cardH = std::min(gridBottom - gridTop, 104 * S), cardW = std::max(92 * S, cardH - 12 * S);
     const bool overGrid = !dividerBusy() && in.mouseX() >= x0 && in.mouseX() < x0 + w0 && in.mouseY() >= gridTop &&
@@ -1136,7 +1197,8 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
 // asset-prefab (the selection becomes a prefab), asset-models (the .glb files of the project folder become assets),
 // asset-import FILE.glb, asset-place PATH X Z (place an asset, template or prefab of the browser),
 // asset-search [TEXT], asset-filter all|scenes|runes|templates|engine|prefabs|models, asset-tip [PATH] (the explanation
-// of a card as under the resting mouse, at the top left), asset-back, asset-forward (the folder shown before / after)
+// of a card as under the resting mouse, at the top left), asset-back, asset-forward (the folder shown before / after),
+// asset-sort name|name-down|kind
 bool Editor::runAssetScript(const std::vector<std::string>& w) {
     auto entryAt = [&](const std::string& path, AssetEntry& entry) {
         if (findEntry(path.ends_with('/') ? path.substr(0, path.size() - 1) : path, entry)) return true;
@@ -1193,6 +1255,9 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
     } else if (w[0] == "asset-menu") { // asset-menu [PATH]: the right click menu of a card, or of empty space
         if (w.size() < 2) newEntryMenu();
         else if (entryAt(w[1], entry)) entryMenu(entry);
+    } else if (w[0] == "asset-sort" && w.size() > 1) { // asset-sort name|name-down|kind
+        for (int i = 0; i < (int)AssetSort::Count; ++i)
+            if (w[1] == assetSortKey((AssetSort)i)) assetSort_ = (AssetSort)i;
     } else if (w[0] == "asset-back" || w[0] == "asset-forward") { // as the side buttons of the mouse over the area
         assetGo(w[0] == "asset-back" ? -1 : 1);
     } else if (w[0] == "asset-tip") { // asset-tip [PATH]: the explanation of a card as under the resting mouse

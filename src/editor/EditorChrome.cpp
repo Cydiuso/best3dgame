@@ -158,6 +158,9 @@ void Editor::loadSettings() {
         else if (key == "interface-size") uiScalePercent_ = std::clamp((int)number, kMinUiScale, kMaxUiScale);
         else if (key == "font-size") fontPercent_ = std::clamp((int)number, 80, 125);
         else if (key == "open-last") openLastAtStart_ = number != 0;
+        else if (key == "asset-sort")
+            for (int i = 0; i < (int)AssetSort::Count; ++i)
+                if (value == assetSortKey((AssetSort)i)) assetSort_ = (AssetSort)i;
         for (int i = 0; i < kGfxCount; ++i)
             if (key == gfxName((Gfx)i)) gfx_[i] = (int)number;
     }
@@ -179,7 +182,8 @@ void Editor::saveSettings() const {
     out << std::format("maximized {}\nmonitor {}\n", window_->isMaximized() ? 1 : 0, window_->monitorName());
     if (!language_.empty()) out << "language " << language_ << "\n";
     if (!themeKey_.empty()) out << "theme " << themeKey_ << "\n";
-    out << std::format("interface-size {}\nfont-size {}\nopen-last {}\n", uiScalePercent_, fontPercent_, openLastAtStart_ ? 1 : 0);
+    out << std::format("interface-size {}\nfont-size {}\nopen-last {}\nasset-sort {}\n", uiScalePercent_, fontPercent_,
+                       openLastAtStart_ ? 1 : 0, assetSortKey(assetSort_));
     for (int i = 0; i < kGfxCount; ++i)
         if (gfx_[i] >= 0) out << std::format("{} {}\n", gfxName((Gfx)i), gfx_[i]);
     for (const std::string& name : recent_) out << "recent " << name << "\n";

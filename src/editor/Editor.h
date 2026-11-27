@@ -631,6 +631,12 @@ private:
     static const char* assetFilterName(AssetFilter filter); // displayed (English, translated when shown)
     bool entryPasses(const AssetEntry& entry, AssetFilter filter) const;
     std::vector<AssetEntry> searchEntries() const;          // all that fit assetSearch_ and assetFilter_
+    // Order of the cards (saved with the options, "asset-sort"): folders always first, as in a file manager
+    enum class AssetSort { NameUp, NameDown, Kind, Count };
+    static const char* assetSortName(AssetSort sort); // displayed (English)
+    static const char* assetSortKey(AssetSort sort);  // in the settings and the script step asset-sort
+    void sortEntries(std::vector<AssetEntry>& entries) const;
+    AssetSort assetSort_ = AssetSort::NameUp;
     void entryTip(const AssetEntry& entry);                 // explanation of the card under the mouse
     // What the explanation of a scene card tells, read from its file without loading the scene
     struct SceneFacts {

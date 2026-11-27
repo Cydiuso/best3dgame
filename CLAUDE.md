@@ -197,7 +197,7 @@ folder "models" of the project becomes an asset), `asset-import FILE.glb`, `asse
 template or prefab), `asset-search [TEXT]`, `asset-filter all|scenes|runes|templates|engine|prefabs|models`, and to
 look at them `asset-menu [PATH]`, `asset-rename-field PATH`, `asset-tip [PATH]` (the explanation of a card as under the
 resting mouse, at the top left), `asset-back` / `asset-forward` (the folder shown before / after, as the side buttons of
-the mouse), `tree-menu ID`, `rename-object ID`
+the mouse), `asset-sort name|name-down|kind` (order of the cards), `tree-menu ID`, `rename-object ID`
 (a menu opened by a script appears at the top left). Steps for the frame of the editor: `projects`
 (project selection), `new-project NAME [side]` and `open-project NAME` (as on that page), `scenes` (list of the scenes),
 `save-all` (button "Save": scene and project), `size NAME UNITS` (size of an area: scene-left, scene-right,
@@ -848,7 +848,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                moveEntry/deleteEntry do it for every kind (moveFolder, moveRune, renameTemplate: references follow).
                Objects placed from an asset are named like it in the project (placingName_). Search and filter in the
                strip: with a text in the field or a kind chosen (AssetFilter) the cards are everything of the project
-               that fits, from all folders (Editor::searchEntries; the folder of a result stands on its card).
+               that fits, from all folders (Editor::searchEntries; the folder of a result stands on its card). Order of the
+               cards: name A-Z, Z-A or kind (Editor::sortEntries, folders always first; saved as "asset-sort").
                The mouse resting on a card shows its whole name and what it is (Editor::entryTip: content of a folder,
                nodes and use of a rune, values of a template, key and purpose of an engine asset, objects of a prefab,
                size of a model file, kind of map and objects of a scene). Explanations at the mouse in general:
