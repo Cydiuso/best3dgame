@@ -56,8 +56,10 @@ struct MapPlaces;
 // Shape: simple solid body of any size (sub = ShapeKind; SceneEntity::size, look, corners, steps, solid) – for
 // building levels without models, like the blockout brushes of other editors; collision for players
 // (rules/PlayerMovement.h ShapeCollider, Scene::shapes)
+// ModelFile: a model file of the project (SceneEntity::model names it, folder "models" of the project, glTF binary) –
+// only to look at, without collision
 enum class AssetKind : uint8_t {
-    Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village, Enemy, Block, Pickup, Volume, Shape
+    Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village, Enemy, Block, Pickup, Volume, Shape, ModelFile
 };
 
 // Kinds of shapes (AssetDef::sub). A wedge is a box whose two front corners lie at the bottom (SceneEntity::corners):
@@ -98,6 +100,8 @@ struct SceneEntity {
     // AssetKind::Enemy: name of the template in the project (empty or unknown = the first one). The scene only names it
     // – values and look come from the project that uses the scene as its map
     std::string templateName;
+    // AssetKind::ModelFile: name of the model file in the folder "models" of the project (as the templates name theirs)
+    std::string model;
     // AssetKind::Volume and Shape: width (x), height and depth (z) of the box in m, times scale. It stands on its foot
     // point (sphere: diameter = width, all three the same)
     Vec3        size{4.0f, 3.0f, 4.0f};
@@ -237,6 +241,8 @@ public:
     std::vector<ShapeCollider> shapes(const class Terrain& terrain) const;   // shapes with collision
     std::vector<ScenePickup>  pickups(const class Terrain& terrain) const;   // pickups (at most kMaxPickups)
     std::vector<SceneVolume>  volumes(const class Terrain& terrain) const;   // volumes (at most kMaxVolumes)
+    // Model files the objects name (each once, in the order of the objects) – whoever draws the scene loads them
+    std::vector<std::string>  modelFiles() const;
 
     // Load/save in the scene folder; error text on failure
     bool save(const std::filesystem::path& dir, std::string& error) const;
@@ -257,11 +263,16 @@ void sceneShape(const SceneEntity& e, ShapeKind kind, const WorldPlacement& plac
 // Gathering spot at an object pose (size by type and scale)
 ResourceNode sceneResource(const AssetDef& def, const WorldPlacement& placement);
 
-// Folder of all scenes (userDataDir()/scenes) and the names in it (alphabetical) – plus the built-in examples
-// (assets/scenes, embedded into the program) as long as no scene of the same name lies in the folder
-std::filesystem::path scenesDir();
-std::vector<std::string> listScenes();
-// Scene with this name: from the user's folder, otherwise the built-in example
-std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error);
-// Folder for a scene with this name (characters that disturb in file names are replaced)
-std::filesystem::path sceneDirFor(std::string_view name);
+// Where scenes lie. A scene belongs to a project: projects/PROJECT/scenes/NAME (the editor saves there). Scenes from
+// before that lie in the shared folder userDataDir()/scenes and are still found; the built-in examples (assets/scenes,
+// embedded into the program) apply as long as no scene of their name lies in a folder.
+std::filesystem::path scenesDir();                                // the shared folder
+std::filesystem::path scenesDirOf(std::string_view project);      // the folder of a project's scenes
+// Names to choose from (alphabetical, each once): the scenes of the project, the shared ones, the built-in examples
+std::vector<std::string> listScenes(std::string_view project = {});
+// Scene with this name: of the project if it has one, otherwise the shared one, the built-in example, or – so that a
+// name alone finds it (best3dgame --scene NAME) – the one of any other project
+std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, std::string_view project = {});
+// Folder for a scene with this name (characters that disturb in file names are replaced): in the project if one is
+// named, otherwise the shared folder
+std::filesystem::path sceneDirFor(std::string_view name, std::string_view project = {});

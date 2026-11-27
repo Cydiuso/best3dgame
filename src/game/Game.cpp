@@ -483,7 +483,8 @@ int Game::run(const GameOptions& options) {
             if (scene_) // scene: nexus, models, torches (the static things lie fixed in GPU memory)
             {
                 appendSceneDynamic(*scene_, world_->terrain(), renderer_, serverTime, wind.direction * wind.strength,
-                                   dynamicObjects_, modelInstances_, lights_, particles_, sceneMatch_);
+                                   dynamicObjects_, modelInstances_, lights_, particles_, sceneMatch_, nullptr,
+                                   projectModelFiles_);
                 // Live objects: their parts where they are right now (a few boxes per object, built anew per frame)
                 for (const LiveObject& object : live_.objects())
                     appendSceneLive(*scene_, world_->terrain(), renderer_, object.members, dynamicObjects_);
@@ -729,13 +730,18 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     uploadBuildingMesh();
 }
 
-void Game::loadProjectModels(const ContentPack& pack) {
-    // Which files the templates name; their content comes from the server and is put into a separate folder for loading
-    // (the glTF reader reads files). Names are checked (isModelFileName): only file names, no path
+void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
+    // Which files the templates name, then those of the objects of the map (the same order as the server packs them);
+    // their content comes from the server and is put into a separate folder for loading (the glTF reader reads files).
+    // Names are checked (isModelFileName): only file names, no path
     std::vector<std::string> files;
     for (const MonsterDef& def : monsterDefs_)
         if (!def.style.model.empty() && std::find(files.begin(), files.end(), def.style.model) == files.end())
             files.push_back(def.style.model);
+    if (map)
+        for (const std::string& file : map->modelFiles())
+            if (isModelFileName(file) && std::find(files.begin(), files.end(), file) == files.end()) files.push_back(file);
+    projectModelFiles_ = files;
     if (files.empty() && projectModelCount_ == 0) return; // nothing to do (uploading waits for the GPU)
     const std::filesystem::path dir = userDataDir() / "best3dgame" / "cache" / "models";
     std::error_code ec;
@@ -754,6 +760,18 @@ void Game::loadProjectModels(const ContentPack& pack) {
         for (size_t i = 0; i < files.size(); ++i)
             if (def.style.model == files[i] && !models[i].empty() && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
                 def.style.modelIndex = (int)((size_t)ModelId::Count + i);
+}
+
+void Game::loadSceneModels() {
+    // A scene played alone has no server that sends its models: they lie in the folder of the project it belongs to
+    projectModelFiles_.clear();
+    if (!scene_ || options_.project.empty()) return;
+    for (const std::string& file : scene_->modelFiles())
+        if (isModelFileName(file)) projectModelFiles_.push_back(file);
+    if (projectModelFiles_.empty() && projectModelCount_ == 0) return;
+    const std::vector<ModelData> models = ::loadProjectModels(projectDirFor(options_.project) / "models", projectModelFiles_);
+    renderer_.uploadModels(models, (size_t)ModelId::Count);
+    projectModelCount_ = models.size();
 }
 
 // --- Figure choice of the side view ---
@@ -1060,7 +1078,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     std::optional<Scene> scene;
     if (!worldDir && !options_.sceneName.empty()) { // --scene: from the editor
         std::string error;
-        scene = loadSceneNamed(options_.sceneName, error);
+        scene = loadSceneNamed(options_.sceneName, error, options_.project); // (--project: its scenes first)
         if (!scene) {
             menuMessage_ = trf("The scene \"{}\" cannot be opened: {}", options_.sceneName, trText(error));
             menuMessageIsError_ = true;
@@ -1071,6 +1089,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         worldSettings = scene->terrainMode == Scene::TerrainMode::Seed ? scene->settings : WorldSettings{};
         const float hours = scene->hours;
         loadScene(std::move(*scene), WorldSettings{.weather = worldSettings.weather}); // alone: the weather of the scene
+        loadSceneModels();
         localClock_ = clockAtHours(hours, 0.5f); // time of day of the scene; --time etc. apply on top
         applyClockOptions(localClock_);
     } else {
@@ -1331,7 +1350,7 @@ void Game::updateNetwork(double now) {
             std::vector<AssetTemplate> templates;
             if (Project::parseTemplates(pack.templates, templates, problem) && !templates.empty())
                 monsterDefs_ = Project::monsterDefsOf(templates);
-            loadProjectModels(pack);
+            loadProjectModels(pack, map ? &*map : nullptr);
             playStyles_ = parsePlayStyles(pack.rules); // characters and cameras of the match (rules/PlayStyle.h)
             cameraGraphs_.load(playStyles_);
             std::vector<std::string> report;

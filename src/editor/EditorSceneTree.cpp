@@ -36,6 +36,7 @@ void Editor::treeMenu(uint32_t id) {
     items.push_back({.label = tr("Delete"), .key = "Del", .run = [this] { deleteSelection(); }});
     items.push_back({.separator = true});
     items.push_back({.label = tr("Put into a new group"), .run = [this] { groupSelection(); }});
+    items.push_back({.label = tr("Save as a prefab"), .run = [this] { makePrefab(); }});
     items.push_back({.label = tr("Look at it"), .key = "F", .run = [this] { focusSelected(); }});
     items.push_back({.separator = true});
     items.push_back({.label = tr("Color")});

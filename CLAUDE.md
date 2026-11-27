@@ -190,7 +190,9 @@ otherwise as a scene alone; when opening a scene by --scene or `open` the editor
 "General", "Trees", "Models", "Light", "Gather", "Building pieces", "Jump and run", "Shapes" and its templates in
 "Templates" – named in the chosen language). Asset browser: `asset-folder PATH`, `asset-choose PATH` (folder with '/' at
 the end), `asset-rename PATH NAME`, `asset-move PATH FOLDER|-`, `asset-delete PATH`, `asset-template FOLDER|-`,
-`asset-restore`, and to look at them `asset-menu [PATH]`, `asset-rename-field PATH`, `tree-menu ID`, `rename-object ID`
+`asset-restore`, `asset-prefab` (the selection becomes a prefab in the folder shown), `asset-models` (every .glb in the
+folder "models" of the project becomes an asset), `asset-import FILE.glb`, `asset-place PATH X Z` (place an asset,
+template or prefab), and to look at them `asset-menu [PATH]`, `asset-rename-field PATH`, `tree-menu ID`, `rename-object ID`
 (a menu opened by a script appears at the top left). Steps for the frame of the editor: `projects`
 (project selection), `new-project NAME [side]` and `open-project NAME` (as on that page), `scenes` (list of the scenes),
 `save-all` (button "Save": scene and project), `size NAME UNITS` (size of an area: scene-left, scene-right,
@@ -236,7 +238,10 @@ name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`), `map SCENE` (map 
 seed), `play side|standard` (the project's character "Character" plays jump and run, with the camera "SideCamera"),
 `rule KEY VALUE` (a rule of the project's character), `save-project`. The output names at the end the runes of every match, the
 tabs (`*` = active), the rune shown with nodes, bytecode, rules and errors, every rune, and all templates. A script needs 3 frames per step (choose --frames generously, otherwise the saving is missing).
-Projects lie in userDataDir()/best3dgame/projects – delete test projects afterwards.
+Projects lie in userDataDir()/best3dgame/projects – delete test projects afterwards. Scenes belong to their project
+(projects/NAME/scenes/SCENE; the editor saves there – in a test run without `project NAME` into the folder of the
+example "Verteidigung"); a scene named alone (`--scene NAME`) is found in the project given by `--project`, in the older
+shared folder userDataDir()/scenes, as a built-in example or in any project folder.
 ```sh
 $B/best3dgame_editor --workspace logic --frames 60 --novsync --script 'project Probe; template Brocken; property Brocken \
   health 200; value 18 template Brocken; value 36 template Brocken; value 26 b 5; save-project' --screenshot /tmp/l.bmp
@@ -571,8 +576,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                Game::monsterDefs_); the rules stay on the server. Open: base types for building pieces/gathering
                spots/items (own items of a project: so far values per player stand in for them), skeleton animation
                for custom models (rigid so far), behavior in the side view (enemies only patrol there), sounds and
-               music of a project, switching the HUD per player, scene in the project folder (so far only the name: the server needs projects/NAME and
-               scenes/MAP); items are named in the logic by their displayed name.
+               music of a project, switching the HUD per player; items are named in the logic by their displayed name.
 src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free or jump and run, figure, factors on
                speed and jump, SideRules, own keys (CharacterAction: name + key, "action NAME KEY"; they travel as
                PlayerCommand::actions) and a graph; CameraStyle = first person, third person, from the side with
@@ -732,7 +736,9 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                log "N shape parts with collision", server API `shapes`) and client (Game::sceneShapes_)). Built-in example scene "Sprunglauf"
                (assets/scenes, embedded; loadSceneNamed/listScenes know it as long as none of the same name lies in
                the folder); "terrain custom EDGE flat H" = flat map without heights.bin. File:
-               userDataDir()/scenes/NAME/scene.txt (+ heights.bin). Game: best3dgame --scene NAME (locally,
+               userDataDir()/best3dgame/projects/PROJECT/scenes/NAME/scene.txt (+ heights.bin; sceneDirFor(name, project),
+               loadSceneNamed(name, error, project): the project's own, then the older shared folder userDataDir()/scenes,
+               the built-in examples, any other project). Game: best3dgame --scene NAME (locally,
                Game::loadScene; trees in the World, the other objects from game/SceneObjects – shared with the editor:
                the unmoving uploaded once, nexus/torches/models per frame; start at the first spawn point). The editor's
                "Play (F5)" saves and starts the game like that (output in editor/play.log).
@@ -795,6 +801,16 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                of the path moves it, into the scene places it; F2 renames in place, Del deletes. Editor::renameEntry/
                moveEntry/deleteEntry do it for every kind (moveFolder, moveRune, renameTemplate: references follow).
                Objects placed from an asset are named like it in the project (placingName_).
+               Assets of the project itself (ProjectAsset::key/data): a prefab (kPrefabKey; "Save as a prefab" in the menu
+               of a row or "+ New": the selected objects with everything below them as the text of a small scene,
+               file runes/PATH.prefab; placing puts copies into the scene – they are not linked) and a model file
+               (kModelFileKey, data = its name in the folder "models": drag a .glb onto the window – Window::
+               takeDroppedFiles, Editor::importModelFile copies it there – or "+ New" -> "Model files of the project";
+               placed as an object of the kind ModelFile with SceneEntity::model; drawn by appendSceneDynamic with the
+               list of loaded model files (templates first, then the scene's: Editor::reloadProjectModels, Game::
+               loadProjectModels/loadSceneModels, Server::buildContent sends them to the clients); without collision).
+               The scenes of the project are cards too (EntryKind::Scene: open, use as the map, move to a folder –
+               Project::sceneFolders; "+ New" -> "Scene ..." leads to the page with the form).
                Context menus and renaming in place (EditorPopup.cpp): openPopup(items) at the mouse (PopupItem: label,
                shortcut, action; a heading; a row of colors), updatePopup first in the frame / drawPopup last (it takes
                the input like the menu of the title bar); beginRename(key, text) + renameField(key, ...) where the name

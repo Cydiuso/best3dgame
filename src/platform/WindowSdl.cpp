@@ -392,6 +392,9 @@ void Window::handleEvent(const void* e) {
                         event.type == SDL_EVENT_FINGER_DOWN, event.type == SDL_EVENT_FINGER_UP);
         break;
     }
+    case SDL_EVENT_DROP_FILE: // a file dragged onto the window (editor: import)
+        if (event.drop.data) droppedFiles_.emplace_back(event.drop.data);
+        break;
     case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
         closeRequested_ = true; // destroy the window only after the renderer cleanup

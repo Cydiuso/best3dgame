@@ -10,6 +10,7 @@
 
 #include "core/System.h"
 #include "core/Text.h"
+#include "logic/Project.h"
 #include "rules/Defense.h"
 #include "world/Terrain.h"
 #include "world/World.h"
@@ -62,6 +63,8 @@ constexpr AssetDef kAssets[] = {
     {"block.stone", trKey("Stone block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
     {"pickup.spring", trKey("Jump spring"), trKey("Jump and run"), AssetKind::Pickup, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
     // Shapes (ShapeKind): bodies of any size for building a level, with collision
+    // A model file of the project: the asset browser has one card per file (SceneEntity::model)
+    {"model.file", trKey("Model"), trKey("Models"), AssetKind::ModelFile},
     {"shape.box", trKey("Box"), trKey("Shapes"), AssetKind::Shape, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
     {"shape.wedge", trKey("Wedge"), trKey("Shapes"), AssetKind::Shape, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
     {"shape.stairs", trKey("Stairs"), trKey("Shapes"), AssetKind::Shape, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
@@ -577,6 +580,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   ghost ID                          (shape or block without collision, SceneEntity::solid)
 //   live ID, usable ID, logic ID PATH (live object: the logic moves it; players can use it; its own rune)
 //   color ID N                        (editor: color of its row in the list of the objects, SceneEntity::color)
+//   model ID FILE...                  (a model file of the project, SceneEntity::model)
 std::string Scene::text() const {
     std::ostringstream out;
     out << "scene 1\n";
@@ -615,7 +619,16 @@ std::string Scene::text() const {
         if (!e.templateName.empty()) out << std::format("template {} {}\n", e.id, e.templateName);
     for (const SceneEntity& e : entities)
         if (e.color != 0) out << std::format("color {} {}\n", e.id, (int)e.color);
+    for (const SceneEntity& e : entities)
+        if (!e.model.empty()) out << std::format("model {} {}\n", e.id, e.model);
     return out.str();
+}
+
+std::vector<std::string> Scene::modelFiles() const {
+    std::vector<std::string> files;
+    for (const SceneEntity& e : entities)
+        if (!e.model.empty() && std::find(files.begin(), files.end(), e.model) == files.end()) files.push_back(e.model);
+    return files;
 }
 
 std::span<const uint8_t> Scene::heightBytes() const {
@@ -739,6 +752,10 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
                 e->steps = std::clamp(steps, kMinSteps, kMaxSteps);
                 for (int i = 0; i < 4; ++i) e->corners[i] = std::isfinite(c[i]) ? std::clamp(c[i], 0.0f, 1.0f) : 1.0f;
             }
+        } else if (key == "model") {
+            uint32_t id = 0;
+            ls >> id;
+            if (SceneEntity* e = s.find(id)) std::getline(ls >> std::ws, e->model);
         } else if (key == "color") {
             uint32_t id = 0;
             int color = 0;
@@ -784,32 +801,57 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
 }
 
 fs::path scenesDir() { return userDataDir() / "scenes"; }
+fs::path scenesDirOf(std::string_view project) { return projectDirFor(project) / "scenes"; }
 
-std::vector<std::string> listScenes() {
-    std::vector<std::string> names;
+namespace {
+void addScenesIn(const fs::path& dir, std::vector<std::string>& names) {
     std::error_code ec;
-    for (const fs::directory_entry& d : fs::directory_iterator(scenesDir(), ec))
-        if (d.is_directory() && fs::exists(d.path() / "scene.txt")) names.push_back(utf8Of(d.path().filename()));
+    for (const fs::directory_entry& d : fs::directory_iterator(dir, ec)) {
+        const std::string name = utf8Of(d.path().filename());
+        if (d.is_directory() && fs::exists(d.path() / "scene.txt") && std::find(names.begin(), names.end(), name) == names.end())
+            names.push_back(name);
+    }
+}
+
+std::string safeSceneName(std::string_view name) {
+    std::string safe;
+    for (char c : name) safe += std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20 ? '_' : c;
+    if (safe.empty() || safe == "." || safe == "..") safe = "Scene";
+    return safe;
+}
+} // namespace
+
+std::vector<std::string> listScenes(std::string_view project) {
+    std::vector<std::string> names;
+    if (!project.empty()) addScenesIn(scenesDirOf(project), names);
+    addScenesIn(scenesDir(), names);
     for (std::string_view builtin : {kBuiltinSideLevelName, kBuiltinRunesMapName}) // built-in examples
         if (std::find(names.begin(), names.end(), builtin) == names.end()) names.emplace_back(builtin);
     std::sort(names.begin(), names.end());
     return names;
 }
 
-std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error) {
+std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, std::string_view project) {
     std::error_code ec;
-    if (name == kBuiltinSideLevelName && !fs::exists(sceneDirFor(name) / "scene.txt", ec)) {
-        // without the terminating null; a flat map needs no height data
-        return Scene::parse({(const char*)kBuiltinSideLevel, sizeof(kBuiltinSideLevel) - 1}, {}, error);
-    }
-    if (name == kBuiltinRunesMapName && !fs::exists(sceneDirFor(name) / "scene.txt", ec))
-        return Scene::parse({(const char*)kBuiltinRunesMap, sizeof(kBuiltinRunesMap) - 1}, {}, error);
-    return Scene::load(sceneDirFor(name), error);
+    const std::string safe = safeSceneName(name);
+    // The project's own, then the shared one
+    if (!project.empty() && fs::exists(scenesDirOf(project) / pathOf(safe) / "scene.txt", ec))
+        return Scene::load(scenesDirOf(project) / pathOf(safe), error);
+    if (fs::exists(scenesDir() / pathOf(safe) / "scene.txt", ec)) return Scene::load(scenesDir() / pathOf(safe), error);
+    // The built-in examples (without the terminating null; a flat map needs no height data)
+    if (name == kBuiltinSideLevelName) return Scene::parse({(const char*)kBuiltinSideLevel, sizeof(kBuiltinSideLevel) - 1}, {}, error);
+    if (name == kBuiltinRunesMapName) return Scene::parse({(const char*)kBuiltinRunesMap, sizeof(kBuiltinRunesMap) - 1}, {}, error);
+    // Named without its project: the first project folder that has a scene of this name (also one whose project
+    // itself was never saved – the editor saves the scene of a built-in example there)
+    std::vector<fs::path> folders;
+    for (const fs::directory_entry& d : fs::directory_iterator(projectsDir(), ec))
+        if (d.is_directory()) folders.push_back(d.path());
+    std::sort(folders.begin(), folders.end());
+    for (const fs::path& folder : folders)
+        if (fs::exists(folder / "scenes" / pathOf(safe) / "scene.txt", ec)) return Scene::load(folder / "scenes" / pathOf(safe), error);
+    return Scene::load(scenesDir() / pathOf(safe), error); // (says that it is missing)
 }
 
-fs::path sceneDirFor(std::string_view name) {
-    std::string safe;
-    for (char c : name) safe += std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20 ? '_' : c;
-    if (safe.empty() || safe == "." || safe == "..") safe = "Scene";
-    return scenesDir() / pathOf(safe);
+fs::path sceneDirFor(std::string_view name, std::string_view project) {
+    return (project.empty() ? scenesDir() : scenesDirOf(project)) / pathOf(safeSceneName(name));
 }

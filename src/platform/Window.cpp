@@ -2,6 +2,7 @@
 #include "platform/Window.h"
 
 #include <vulkan/vulkan_win32.h>
+#include <shellapi.h> // DragAcceptFiles, WM_DROPFILES
 
 #include <cstring>
 
@@ -74,6 +75,7 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, co
     CreateWindowExW(0, kClassName, title.c_str(), WS_OVERLAPPEDWINDOW, x, y, r.right - r.left, r.bottom - r.top, nullptr,
                     nullptr, hinstance_, this);
     if (!hwnd_) fatal("CreateWindow failed.");
+    DragAcceptFiles(hwnd_, TRUE); // files dragged onto the window arrive as WM_DROPFILES (editor: import)
     // Own title bar: have the frame computed anew once (WM_NCCALCSIZE with the final window)
     if (ownTitleBar_) SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
 
@@ -372,6 +374,20 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         setMouseCaptured(false);
         input_.releaseAllKeys(); // KEYUP does not arrive if released elsewhere
         return 0;
+    case WM_DROPFILES: {
+        const HDROP drop = (HDROP)wp;
+        const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+        for (UINT i = 0; i < count; ++i) {
+            std::wstring wide(DragQueryFileW(drop, i, nullptr, 0) + 1, L'\0');
+            DragQueryFileW(drop, i, wide.data(), (UINT)wide.size());
+            const int bytes = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1, nullptr, 0, nullptr, nullptr);
+            std::string path(bytes > 0 ? (size_t)bytes - 1 : 0, '\0');
+            if (bytes > 1) WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1, path.data(), bytes, nullptr, nullptr);
+            if (!path.empty()) droppedFiles_.push_back(std::move(path));
+        }
+        DragFinish(drop);
+        return 0;
+    }
     case WM_SETCURSOR:
         if (input_.isMouseCaptured() && LOWORD(lp) == HTCLIENT) {
             SetCursor(nullptr);

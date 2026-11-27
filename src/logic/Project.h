@@ -21,11 +21,13 @@
 //   project.txt             name of the project, map ("map NAME": scene from the editor, scene/Scene.h), game mode
 //                           ("mode NAME", "phase NAME KIND"), the runes every match runs ("rune PATH", in order), the
 //                           default character and camera ("character PATH", "camera PATH": runes of these kinds) and
-//                           the assets of the project in their folders ("assets 1", "asset PATH KEY",
-//                           "template-folder NAME FOLDER" – ProjectAsset)
+//                           the assets of the project in their folders ("assets 1", "asset PATH KEY [DATA]",
+//                           "template-folder NAME FOLDER", "scene-folder NAME FOLDER" – ProjectAsset)
+//   scenes/NAME/            the scenes of the project (scene/Scene.h; one of them is its map)
 //   templates.txt           templates: "template NAME BASETYPE", below it per property "property KEY VALUE"
 //   models/FILE.glb         custom models of the templates (property "model", from Blender as glTF binary)
 //   runes/FOLDER/NAME.rune  runes (Rune), the folders as directories (also empty ones)
+//   runes/FOLDER/NAME.prefab prefabs: objects saved as an asset (the text of a small scene, ProjectAsset::data)
 // Older projects had the graph of the game mode in mode.txt: loading makes it a rune of the project (saving removes
 // the file); their play style ("play side", "rule KEY VALUE") becomes the runes "Character" and "SideCamera".
 //
@@ -139,10 +141,17 @@ struct Rune {
 // An asset of the engine in the project (a tree, a model, a shape ...: scene/Scene.h assetCatalog). The assets belong to
 // the project: the asset browser of the editor shows them in the folders of the project, under the name they have there
 // – the user sorts, renames and removes them like the runes and templates. What gets placed is named by the key.
+// Two keys are assets of the project itself instead of the engine's:
+// - kPrefabKey: a prefab – objects of a scene saved as an asset (data = their text as a small scene, the format of
+//   scene.txt; file runes/PATH.prefab). Placing it puts copies of the objects into the scene (they are not linked)
+// - kModelFileKey: a model file of the project (data = its name in the folder "models", glTF binary) – placed as an
+//   object that shows this model (SceneEntity::model)
 struct ProjectAsset {
     std::string path; // "folder/name" like Rune::path
     std::string key;  // AssetDef::key, e.g. "tree.oak"
+    std::string data; // see above; empty for the assets of the engine
 };
+inline constexpr std::string_view kPrefabKey = "prefab", kModelFileKey = "model.file";
 // Last part of such a path, and the path without it (empty = top level)
 std::string pathName(std::string_view path);
 std::string pathFolder(std::string_view path);
@@ -169,6 +178,10 @@ struct Project {
     // project.txt lists the assets ("assets 1"). Without it (older projects, a new one) the editor fills in all assets
     // of the engine, sorted into folders
     bool                       assetsListed = false;
+    // Folder the asset browser shows a scene of the project in (name of the scene, folder; the others: top level)
+    std::vector<std::pair<std::string, std::string>> sceneFolders;
+    std::string sceneFolder(std::string_view scene) const;
+    void        setSceneFolder(std::string_view scene, std::string_view folder);
     std::vector<std::string>   projectRunes; // paths of the logic runes every match runs, in this order
 
     Rune*       findRune(std::string_view path);

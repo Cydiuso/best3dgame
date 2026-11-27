@@ -71,7 +71,11 @@ void Editor::adoptProjectFor(const std::string& sceneName) {
 }
 
 void Editor::reloadProjectModels(bool force) {
-    const std::vector<std::string> files = Project::modelFilesOf(project_.templates);
+    // Those the templates name, then those the objects of the open scene name (as a match loads them)
+    std::vector<std::string> files = Project::modelFilesOf(project_.templates);
+    if (scene_ && !thumbnails())
+        for (const std::string& file : scene_->modelFiles())
+            if (isModelFileName(file) && std::find(files.begin(), files.end(), file) == files.end()) files.push_back(file);
     if (!force && files == projectModelFiles_) return;
     if (files.empty() && projectModelFiles_.empty()) return; // nothing uploaded, nothing to load
     projectModelFiles_ = files;
@@ -136,7 +140,7 @@ void Editor::playProject() {
         if (changed_) return;
     }
     // in the user's folder or as a built-in example (listScenes names both)
-    if (const std::vector<std::string> scenes = listScenes();
+    if (const std::vector<std::string> scenes = listScenes(project_.name);
         !project_.map.empty() && std::find(scenes.begin(), scenes.end(), project_.map) == scenes.end()) {
         status_ = trf("The map \"{}\" does not exist - save it in the tab Scene or choose another one on the page Project",
                               project_.map);
@@ -185,7 +189,7 @@ std::vector<std::string> Editor::volumeNames(std::string& selectedName) {
         if (mapVolumesOf_ != project_.map || time_ - mapVolumesAt_ > 3.0) {
             mapVolumes_.clear();
             std::string error;
-            if (std::optional<Scene> map = loadSceneNamed(project_.map, error))
+            if (std::optional<Scene> map = loadSceneNamed(project_.map, error, project_.name))
                 for (const SceneEntity& e : map->entities)
                     if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Volume)
                         mapVolumes_.push_back(e.name);

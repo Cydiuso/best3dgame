@@ -43,6 +43,8 @@ std::vector<Editor::AssetEntry> Editor::folderEntries(const std::string& folder)
             rest.push_back({EntryKind::Template, runePath(folder, project_.templates[i].name), i});
     for (size_t i = 0; i < project_.assets.size(); ++i)
         if (pathFolder(project_.assets[i].path) == folder) rest.push_back({EntryKind::Asset, project_.assets[i].path, i});
+    for (size_t i = 0; i < sceneList_.size(); ++i)
+        if (project_.sceneFolder(sceneList_[i]) == folder) rest.push_back({EntryKind::Scene, runePath(folder, sceneList_[i]), i});
     std::sort(rest.begin(), rest.end(), [](const AssetEntry& a, const AssetEntry& b) { return a.path < b.path; });
     entries.insert(entries.end(), rest.begin(), rest.end());
     return entries;
@@ -59,6 +61,9 @@ bool Editor::findEntry(std::string_view path, AssetEntry& entry) const {
             return entry = {EntryKind::Template, std::string(path), i}, true;
     for (size_t i = 0; i < project_.assets.size(); ++i)
         if (project_.assets[i].path == path) return entry = {EntryKind::Asset, std::string(path), i}, true;
+    for (size_t i = 0; i < sceneList_.size(); ++i)
+        if (runePath(project_.sceneFolder(sceneList_[i]), sceneList_[i]) == path)
+            return entry = {EntryKind::Scene, std::string(path), i}, true;
     return false;
 }
 
@@ -88,7 +93,8 @@ void Editor::fillProjectAssets() {
 int Editor::restoreEngineAssets() {
     int added = 0;
     for (const AssetDef& def : assetCatalog()) {
-        if (def.kind == AssetKind::Enemy) continue; // enemies are the templates of the project
+        // (enemies are the templates of the project, model files its own files: "+ New" lists them)
+        if (def.kind == AssetKind::Enemy || def.kind == AssetKind::ModelFile) continue;
         if (std::ranges::any_of(project_.assets, [&](const ProjectAsset& a) { return a.key == def.key; })) continue;
         const std::string folder = tr(def.category);
         project_.assets.push_back({runePath(folder, freeEntryName(folder, tr(def.name))), def.key});
@@ -128,6 +134,8 @@ bool Editor::moveFolder(const std::string& folder, const std::string& renamed) {
         if (auto to = moved(a.path)) a.path = *to;
     for (AssetTemplate& t : project_.templates)
         if (auto to = moved(t.folder)) t.folder = *to;
+    for (auto& [scene, sceneFolder] : project_.sceneFolders)
+        if (auto to = moved(sceneFolder)) sceneFolder = *to;
     if (auto to = moved(assetFolder_)) assetFolder_ = *to;
     if (cardChosen_ == folder + "/") cardChosen_ = renamed + "/";
     else if (auto to = moved(cardChosen_)) cardChosen_ = *to;
@@ -203,6 +211,10 @@ void Editor::newTemplate(const std::string& folder) {
 bool Editor::renameEntry(const AssetEntry& entry, const std::string& name) {
     const std::string folder = pathFolder(entry.path), before = pathName(entry.path);
     if (name == before) return true;
+    if (entry.kind == EntryKind::Scene) {
+        say(tr("A scene keeps its name here - rename its folder in the file manager (project menu: show the folder)"), 6);
+        return false;
+    }
     if (!isRuneName(name)) {
         say(tr("Not a valid name (no / \\ : * ? \" < > |)"));
         return false;
@@ -223,6 +235,7 @@ bool Editor::renameEntry(const AssetEntry& entry, const std::string& name) {
         project_.sortRunes();
         projectChanged();
         return true;
+    case EntryKind::Scene: break; // (above)
     }
     return false;
 }
@@ -244,6 +257,7 @@ bool Editor::moveEntry(const AssetEntry& entry, const std::string& folder) {
     case EntryKind::Rune: moveRune(entry.path, renamed); break;
     case EntryKind::Template: project_.templates[entry.index].folder = folder; break;
     case EntryKind::Asset: project_.assets[entry.index].path = renamed; break;
+    case EntryKind::Scene: project_.setSceneFolder(name, folder); break;
     }
     if (cardChosen_ == entry.path) cardChosen_.clear(); // it is no longer in the folder shown
     project_.sortRunes();
@@ -267,6 +281,8 @@ void Editor::deleteEntry(const AssetEntry& entry) {
         for (const std::string& t : templates)
             if (!deleteTemplate(t)) project_.templates[(size_t)project_.templateIndex(t)].folder.clear();
         std::erase_if(project_.assets, [&](const ProjectAsset& a) { return a.path.starts_with(prefix); });
+        // (scenes are not deleted with a folder: they come back to the top level)
+        std::erase_if(project_.sceneFolders, [&](const auto& s) { return s.second == entry.path || s.second.starts_with(prefix); });
         std::erase_if(project_.runeFolders, [&](const std::string& f) { return f == entry.path || f.starts_with(prefix); });
         if (assetFolder_ == entry.path || assetFolder_.starts_with(prefix)) assetFolder_ = pathFolder(entry.path);
         break;
@@ -279,6 +295,9 @@ void Editor::deleteEntry(const AssetEntry& entry) {
         if (placing_ == project_.assets[entry.index].key) placing_.clear();
         project_.assets.erase(project_.assets.begin() + (std::ptrdiff_t)entry.index);
         break;
+    case EntryKind::Scene:
+        say(tr("A scene is not deleted here - remove its folder in the file manager (project menu: show the folder)"), 6);
+        return;
     }
     cardChosen_.clear();
     project_.sortRunes();
@@ -299,14 +318,25 @@ void Editor::openEntry(const AssetEntry& entry) {
         openTab(Workspace::Templates, project_.templates[entry.index].name);
         break;
     case EntryKind::Asset: armEntry(entry); break;
+    case EntryKind::Scene: openSceneEntry(sceneList_[entry.index]); break;
     }
+}
+
+void Editor::openSceneEntry(const std::string& name) {
+    if (scene_ && scene_->name == name && !scenesOpen_) return; // it is the open one
+    if (scene_ && changed_ &&
+        !confirmed("open-scene " + name, trf("{} has unsaved changes - save first (Ctrl+S), or open it again to discard them", scene_->name)))
+        return;
+    if (openScene(name, false)) scenesOpen_ = false;
 }
 
 void Editor::armEntry(const AssetEntry& entry) {
     if (entry.kind == EntryKind::Asset) {
-        placing_ = project_.assets[entry.index].key;
+        const ProjectAsset& asset = project_.assets[entry.index];
+        placing_ = asset.key;
         placingTemplate_.clear();
-        placingName_ = pathName(entry.path);
+        placingName_ = asset.key == kPrefabKey ? entry.path : pathName(entry.path); // (a prefab is found by its path)
+        placingData_ = asset.data;
     } else if (entry.kind == EntryKind::Template) {
         placing_ = "enemy";
         placingTemplate_ = project_.templates[entry.index].name;
@@ -315,6 +345,92 @@ void Editor::armEntry(const AssetEntry& entry) {
         return;
     }
     tool_ = Tool::Select;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Assets of the project itself: prefabs and model files
+// ---------------------------------------------------------------------------------------------------------------------
+// A prefab: the selected objects with everything below them as an asset (their text as a small scene, around their
+// middle). Placing it puts copies into the scene – they are not linked to the prefab
+void Editor::makePrefab() {
+    const std::vector<uint32_t> roots = selectionRoots();
+    if (roots.empty() || !scene_) {
+        say(tr("Select the objects that should become a prefab first"));
+        return;
+    }
+    Scene clip = clipOf(roots);
+    const Vec3 center = clipCenter(clip);
+    std::string name = tr("Prefab");
+    for (SceneEntity& e : clip.entities)
+        if (e.parent == 0) {
+            e.position.x -= center.x;
+            e.position.z -= center.z;
+            if (roots.size() == 1) name = e.name; // one object: the prefab is called like it
+        }
+    if (!isRuneName(name)) name = tr("Prefab");
+    name = freeEntryName(assetFolder_, name);
+    clip.name = name;
+    project_.assets.push_back({runePath(assetFolder_, name), std::string(kPrefabKey), clip.text()});
+    project_.sortRunes();
+    projectChanged();
+    const std::string path = runePath(assetFolder_, name);
+    select(0);
+    cardChosen_ = path;
+    say(trn("{} object is now the prefab {} - click its card, then into the scene",
+            "{} objects are now the prefab {} - click its card, then into the scene", (long long)clip.entities.size(), name), 5);
+}
+
+bool Editor::importModelFile(const std::filesystem::path& file) {
+    const std::u8string wide = file.filename().u8string();
+    const std::string name(wide.begin(), wide.end());
+    if (!isModelFileName(name)) {
+        say(trf("{} is not a model the editor reads - export it as glTF binary (.glb)", name), 6);
+        return false;
+    }
+    // Into the folder "models" of the project, unless it lies there already
+    const std::filesystem::path dir = projectDirFor(project_.name) / "models", target = dir / file.filename();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    if (!std::filesystem::equivalent(file, target, ec)) {
+        ec.clear();
+        std::filesystem::copy_file(file, target, std::filesystem::copy_options::overwrite_existing, ec);
+        if (ec) {
+            say(trf("Cannot copy {} into the project: {}", name, ec.message()), 6);
+            return false;
+        }
+    }
+    if (std::filesystem::file_size(target, ec) > kMaxModelFileBytes)
+        say(trf("{} is larger than {} MB: a server does not send it to the players", name, kMaxModelFileBytes >> 20), 8);
+    modelChoicesAt_ = -100; // the lists of model files read the folder anew
+    if (std::ranges::any_of(project_.assets, [&](const ProjectAsset& a) { return a.key == kModelFileKey && a.data == name; })) {
+        reloadProjectModels(true); // the file is new: load it again
+        return true;
+    }
+    const std::string stem = name.substr(0, name.size() - 4), entry = freeEntryName(assetFolder_, isRuneName(stem) ? stem : tr("Model"));
+    project_.assets.push_back({runePath(assetFolder_, entry), std::string(kModelFileKey), name});
+    project_.sortRunes();
+    projectChanged();
+    select(0);
+    cardChosen_ = runePath(assetFolder_, entry);
+    return true;
+}
+
+int Editor::importModelFolder() {
+    int added = 0;
+    std::error_code ec;
+    std::vector<std::filesystem::path> files;
+    for (const auto& item : std::filesystem::directory_iterator(projectDirFor(project_.name) / "models", ec))
+        if (item.is_regular_file(ec)) files.push_back(item.path());
+    std::sort(files.begin(), files.end());
+    for (const std::filesystem::path& file : files) {
+        const std::u8string wide = file.filename().u8string();
+        const std::string name(wide.begin(), wide.end());
+        if (!isModelFileName(name) ||
+            std::ranges::any_of(project_.assets, [&](const ProjectAsset& a) { return a.key == kModelFileKey && a.data == name; }))
+            continue;
+        if (importModelFile(file)) ++added;
+    }
+    return added;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -333,7 +449,16 @@ void Editor::entryMenu(const AssetEntry& entry) {
     if (entry.kind != EntryKind::Asset) items.push_back({.label = tr("Open"), .run = with(&Editor::openEntry)});
     if (entry.kind == EntryKind::Asset || entry.kind == EntryKind::Template)
         items.push_back({.label = tr("Place in the scene"), .run = with(&Editor::armEntry)});
-    items.push_back({.label = tr("Rename"), .key = "F2", .run = [this, path] { beginRename(renameKeyOf(path), pathName(path)); }});
+    if (entry.kind == EntryKind::Scene) {
+        const std::string scene = sceneList_[entry.index];
+        items.push_back({.label = tr("Use as the map of the project"), .run = [this, scene] {
+                             project_.map = scene;
+                             projectChanged();
+                             say(trf("{} is now the map of the project {} - save with Ctrl+S", scene, project_.name));
+                         }, .enabled = project_.map != scene});
+    } else {
+        items.push_back({.label = tr("Rename"), .key = "F2", .run = [this, path] { beginRename(renameKeyOf(path), pathName(path)); }});
+    }
     items.push_back({.label = tr("Move to ..."), .run = [this, path] {
                          // The folders to choose from: all but the one it lies in and, for a folder, itself and below
                          AssetEntry now;
@@ -353,8 +478,10 @@ void Editor::entryMenu(const AssetEntry& entry) {
                          if (folders.size() == 1) say(tr("There is no other folder - make one first (right click on empty space)"));
                          else openPopup(std::move(folders));
                      }});
-    items.push_back({.separator = true});
-    items.push_back({.label = tr("Delete"), .key = "Del", .run = with(&Editor::deleteEntry)});
+    if (entry.kind != EntryKind::Scene) {
+        items.push_back({.separator = true});
+        items.push_back({.label = tr("Delete"), .key = "Del", .run = with(&Editor::deleteEntry)});
+    }
     openPopup(std::move(items));
 }
 
@@ -367,7 +494,17 @@ void Editor::newEntryMenu() {
     items.push_back({.label = tr("Camera"), .run = [this] { newRuneEntry(false, RuneKind::Camera); }});
     items.push_back({.label = tr("HUD"), .run = [this] { newRuneEntry(false, RuneKind::Hud); }});
     items.push_back({.label = tr("Enemy template"), .run = [this] { newTemplate(assetFolder_); }});
+    items.push_back({.label = tr("Scene ..."), .run = [this] { closeScene(); }}); // the page with the form "New scene"
     items.push_back({.separator = true});
+    items.push_back({.label = tr("Prefab from the selected objects"), .run = [this] { makePrefab(); },
+                     .enabled = scene_ && selected_ != 0});
+    items.push_back({.label = tr("Model files of the project (.glb)"), .run = [this] {
+                         const int added = importModelFolder();
+                         say(added > 0 ? trn("{} model file added as an asset", "{} model files added as assets", added)
+                                       : tr("No new .glb file in the folder \"models\" of the project - put files there, or "
+                                            "drag them onto the window"),
+                             6);
+                     }});
     items.push_back({.label = tr("Restore the assets of the engine"), .run = [this] {
                          const int added = restoreEngineAssets();
                          if (added > 0) projectChanged();
@@ -391,6 +528,10 @@ void Editor::drawAssets() {
     if (!assetFolder_.empty() && std::ranges::find(project_.runeFolders, assetFolder_) == project_.runeFolders.end())
         assetFolder_.clear(); // the folder shown is gone (deleted, undone)
 
+    if (time_ - sceneListAt_ > 3) { // the scenes of the project are cards too (their folders may change outside)
+        sceneList_ = listScenes(project_.name);
+        sceneListAt_ = time_;
+    }
     // A card being dragged lands in the folder under the mouse: a part of the path or a folder card
     std::string dropFolder;
     bool        dropHere = false;
@@ -476,8 +617,12 @@ void Editor::drawAssets() {
             const std::string name = pathName(entry.path);
             const Rune* rune = entry.kind == EntryKind::Rune ? &project_.runes[entry.index] : nullptr;
             const AssetTemplate* tmpl = entry.kind == EntryKind::Template ? &project_.templates[entry.index] : nullptr;
-            const AssetDef* def = entry.kind == EntryKind::Asset ? findAsset(project_.assets[entry.index].key) : nullptr;
-            const bool armed = (def && placing_ == def->key && placingName_ == name) ||
+            const ProjectAsset* asset = entry.kind == EntryKind::Asset ? &project_.assets[entry.index] : nullptr;
+            const AssetDef* def = asset ? findAsset(asset->key) : nullptr;
+            const bool prefab = asset && asset->key == kPrefabKey, modelFile = asset && asset->key == kModelFileKey;
+            const bool sceneCard = entry.kind == EntryKind::Scene;
+            const bool armed = (prefab && placing_ == kPrefabKey && placingName_ == entry.path) ||
+                               (def && placing_ == def->key && placingName_ == name) ||
                                (tmpl && placing_ == "enemy" && placingTemplate_ == tmpl->name);
             const bool selected = cardChosen_ == key;
             const bool hot = overGrid && in.mouseX() >= cx && in.mouseX() < cx + cardW && in.mouseY() >= cy && in.mouseY() < cy + cardH;
@@ -515,7 +660,7 @@ void Editor::drawAssets() {
                     overlay_.textCentered(cx + cardW * 0.5f, cy + 4 * S, fitText(look.style.model, cardW - 8 * S, S * 0.8f),
                                           th().textDim, S * 0.8f);
             } else if (const size_t index = def ? (size_t)(def - assetCatalog().data()) : 0;
-                       def && index < hasThumb_.size() && hasThumb_[index]) {
+                       def && !modelFile && index < hasThumb_.size() && hasThumb_[index]) {
                 const int atlasRow = (int)HudRenderer::kImageAtlasSize / kThumbSize;
                 const float cell = (float)kThumbSize / (float)HudRenderer::kImageAtlasSize;
                 const float u = (float)((int)index % atlasRow) * cell, v = (float)((int)index / atlasRow) * cell;
@@ -527,9 +672,22 @@ void Editor::drawAssets() {
                                                        scene_->camera == rune->path)) ||
                                            project_.runsInProject(rune->path) || project_.characterRune == rune->path ||
                                            project_.cameraRune == rune->path || project_.hudRune == rune->path);
-                iconCentered(entry.kind == EntryKind::Folder ? Icon::Folder : rune ? runeIcon(rune->kind) : Icon::Template,
-                             cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f,
-                             entry.kind == EntryKind::Folder ? th().textDim : used ? th().accent : th().text, true);
+                // A scene: the map of the project in the accent color; the open one says so
+                const bool map = sceneCard && project_.map == name, open = sceneCard && scene_ && scene_->name == name;
+                const Icon picture = entry.kind == EntryKind::Folder               ? Icon::Folder
+                                     : rune                                        ? runeIcon(rune->kind)
+                                     : sceneCard                                   ? Icon::Scene
+                                     : prefab                                      ? Icon::Prefab
+                                     : modelFile                                   ? Icon::Model
+                                     : def && def->kind == AssetKind::Group        ? Icon::Folder
+                                                                                   : Icon::Project; // (a body without a picture)
+                iconCentered(picture, cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f,
+                             entry.kind == EntryKind::Folder ? th().textDim : used || map ? th().accent : th().text, true);
+                if ((map || open) && cardH >= 96 * S)
+                    overlay_.textCentered(cx + cardW * 0.5f, cy + 4 * S,
+                                          fitText(map && open ? tr("Map, open") : map ? tr("Map") : tr("Open##state"), cardW - 8 * S,
+                                                  S * 0.85f, FontStyle::Bold),
+                                          th().accent, S * 0.85f, true, FontStyle::Bold);
             }
             // Name – or the field to type a new one
             const float labelY = cy + cardH - 20 * S;
@@ -554,7 +712,7 @@ void Editor::drawAssets() {
     AssetEntry chosen;
     const std::string chosenPath = cardChosen_.ends_with('/') ? cardChosen_.substr(0, cardChosen_.size() - 1) : cardChosen_;
     if (!ui_.typing() && selected_ == 0 && findEntry(chosenPath, chosen)) {
-        if (in.wasKeyPressed(kF2)) beginRename(renameKeyOf(chosenPath), pathName(chosenPath));
+        if (in.wasKeyPressed(kF2) && chosen.kind != EntryKind::Scene) beginRename(renameKeyOf(chosenPath), pathName(chosenPath));
         else if (in.wasKeyPressed(VK_DELETE) && in.mouseY() >= y0) deleteEntry(chosen);
     }
 
@@ -610,8 +768,30 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
         y += 22 * S;
     };
     const std::string before = pathName(path), folder = pathFolder(path);
-    const AssetDef* def = entry.kind == EntryKind::Asset ? findAsset(project_.assets[entry.index].key) : nullptr;
-    heading(entry.kind == EntryKind::Template ? tr("Template") : def ? tr(def->name) : tr("Asset"));
+    if (entry.kind == EntryKind::Scene) { // a scene of the project: open it, make it the map
+        heading(tr("Scene"));
+        overlay_.text(x, y, fitText(before, w, S, FontStyle::Bold), th().text, S, true, FontStyle::Bold);
+        y += 22 * S;
+        overlay_.text(x, y, fitText(trf("Folder: {}", folder.empty() ? tr("(top level)") : folder), w, S), th().textDim, S);
+        y += 26 * S;
+        if (ui_.button(tr("Open (double click)"), x, y, w, rowH, true)) {
+            openEntry(entry);
+            return true;
+        }
+        y += rowH + gap;
+        if (project_.map == before) {
+            overlay_.text(x, y, fitText(tr("Map of the project"), w, S), th().ok, S);
+            y += 22 * S;
+        } else if (ui_.button(tr("Use as the map of the project"), x, y, w, rowH)) {
+            project_.map = before;
+            projectChanged();
+        }
+        return true;
+    }
+    const ProjectAsset* asset = entry.kind == EntryKind::Asset ? &project_.assets[entry.index] : nullptr;
+    const AssetDef* def = asset ? findAsset(asset->key) : nullptr;
+    const bool prefab = asset && asset->key == kPrefabKey, modelFile = asset && asset->key == kModelFileKey;
+    heading(entry.kind == EntryKind::Template ? tr("Template") : prefab ? tr("Prefab") : def ? tr(def->name) : tr("Asset"));
     if (std::string name; nameField(tr("Name"), before, name, x, y, w, rowH, labelW)) renameEntry(entry, name);
     y += rowH + gap;
     overlay_.text(x, y, fitText(trf("Folder: {}", folder.empty() ? tr("(top level)") : folder), w, S), th().textDim, S);
@@ -630,12 +810,27 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
         y += rowH + gap;
         return true;
     }
-    overlay_.text(x, y, fitText(trf("Asset of the engine: {}", project_.assets[entry.index].key), w, S), th().textDim, S);
-    y += 26 * S;
-    y += wrappedText(overlay_, x, y, w,
-                     tr("Click into the scene to place it (Shift: several in a row), or drag the card there. Objects "
-                        "placed from it get its name."),
-                     th().textDim, S * 0.9f) + gap;
+    asset = &project_.assets[entry.index];
+    if (prefab) {
+        // How many objects it holds (their lines in its text)
+        size_t objects = 0;
+        for (size_t at = asset->data.find("\nobject "); at != std::string::npos; at = asset->data.find("\nobject ", at + 1)) ++objects;
+        overlay_.text(x, y, fitText(trn("{} object", "{} objects", (long long)objects), w, S), th().textDim, S);
+        y += 26 * S;
+        y += wrappedText(overlay_, x, y, w,
+                         tr("Click into the scene to place copies of its objects (Shift: several in a row), or drag the card "
+                            "there. The copies are objects of their own: changing them does not change the prefab."),
+                         th().textDim, S * 0.9f) + gap;
+    } else {
+        overlay_.text(x, y,
+                      fitText(modelFile ? trf("Model file: {}", asset->data) : trf("Asset of the engine: {}", asset->key), w, S),
+                      th().textDim, S);
+        y += 26 * S;
+        y += wrappedText(overlay_, x, y, w,
+                         tr("Click into the scene to place it (Shift: several in a row), or drag the card there. Objects "
+                            "placed from it get its name."),
+                         th().textDim, S * 0.9f) + gap;
+    }
     if (ui_.button(tr("Remove from the project"), x, y, w, rowH)) {
         deleteEntry(entry);
         return true;
@@ -650,7 +845,9 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
 // Script steps for the asset browser (--script): browse [FOLDER] (show this folder; category FOLDER means the same),
 // asset-folder PATH (new folder), asset-choose PATH (select a card; a folder with '/' at the end), asset-rename PATH
 // NAME, asset-move PATH FOLDER (- = top level), asset-delete PATH, asset-template FOLDER (new enemy template, - = top
-// level), asset-restore, asset-menu [PATH], asset-rename-field PATH (to look at the menus and the field)
+// level), asset-restore, asset-menu [PATH], asset-rename-field PATH (to look at the menus and the field),
+// asset-prefab (the selection becomes a prefab), asset-models (the .glb files of the project folder become assets),
+// asset-import FILE.glb, asset-place PATH X Z (place an asset, template or prefab of the browser)
 bool Editor::runAssetScript(const std::vector<std::string>& w) {
     auto entryAt = [&](const std::string& path, AssetEntry& entry) {
         if (findEntry(path.ends_with('/') ? path.substr(0, path.size() - 1) : path, entry)) return true;
@@ -682,6 +879,19 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
         renameKey_.clear();
     } else if (w[0] == "asset-restore") {
         if (restoreEngineAssets() > 0) projectChanged();
+    } else if (w[0] == "asset-prefab") { // the selected objects become a prefab (in the folder shown)
+        makePrefab();
+    } else if (w[0] == "asset-models") { // every .glb of the project's folder "models" becomes an asset
+        importModelFolder();
+    } else if (w[0] == "asset-import" && w.size() > 1) { // asset-import FILE.glb (as dropping it onto the window)
+        importModelFile(std::filesystem::path(std::u8string(w[1].begin(), w[1].end())));
+    } else if (w[0] == "asset-place" && w.size() > 3) { // asset-place PATH X Z: as clicking the card, then into the scene
+        if (entryAt(w[1], entry) && world_) {
+            const float px = std::strtof(w[2].c_str(), nullptr), pz = std::strtof(w[3].c_str(), nullptr);
+            armEntry(entry);
+            placeAsset(placing_, {px, world_->terrain().heightAt(px, pz), pz}, placingTemplate_);
+            placing_.clear();
+        }
     } else if (w[0] == "asset-menu") { // asset-menu [PATH]: the right click menu of a card, or of empty space
         if (w.size() < 2) newEntryMenu();
         else if (entryAt(w[1], entry)) entryMenu(entry);

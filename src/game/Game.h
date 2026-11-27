@@ -189,8 +189,11 @@ private:
     void uploadBuildingMesh(); // static things of the scene and the building pieces of the defense as one fixed mesh
     // Load the custom models of the templates from the server's content (.glb) and assign them to the enemy kinds
     // (MonsterStyle::modelIndex)
-    void loadProjectModels(const struct ContentPack& pack);
+    // Model files of a match: those the templates name, then those the objects of the map name (map: may be null)
+    void loadProjectModels(const struct ContentPack& pack, const Scene* map);
+    void loadSceneModels();        // scene alone (--scene with --project): its model files from the project's folder
     size_t projectModelCount_ = 0; // this many project models are currently uploaded
+    std::vector<std::string> projectModelFiles_; // ... their files, in the order of their indices from ModelId::Count
     void finishWorldLoad(Clock& loadClock, const char* label); // shared rest: upload, grass, effects
     // Play locally: with worldDir in this saved world (creates it with seedIfNew/settings if new; loads and saves
     // forest, clock and the own figure), without it in a world without save state (test runs)

@@ -100,7 +100,7 @@ void Editor::openProject(const std::string& name) {
         if (recent_.size() > 8) recent_.resize(8);
         saveSettings();
         if (!project_.map.empty()) openScene(project_.map, false);
-        sceneList_ = listScenes();
+        sceneList_ = listScenes(project_.name);
         ui_.focus(-1);
     });
 }
@@ -138,12 +138,12 @@ void Editor::createProject() {
     std::string error;
     // The example brings its map: the new project gets a copy of its own, otherwise both would edit the same scene
     if (!p.map.empty()) {
-        const std::vector<std::string> scenes = listScenes();
+        const std::vector<std::string> scenes = listScenes(name);
         if (std::find(scenes.begin(), scenes.end(), name) != scenes.end()) {
             p.map = name; // a scene of this name is there already: it becomes the map
         } else if (std::optional<Scene> scene = loadSceneNamed(p.map, error)) {
             scene->name = name;
-            if (scene->save(sceneDirFor(name), error)) p.map = name;
+            if (scene->save(sceneDirFor(name, name), error)) p.map = name; // (in the folder of the new project)
         }
     }
     if (!p.save(projectDirFor(name), error)) {
@@ -283,7 +283,7 @@ void Editor::drawProjectsPage() {
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::closeScene() {
     scenesOpen_ = true;
-    sceneList_ = listScenes();
+    sceneList_ = listScenes(project_.name);
     sceneListScroll_ = 0;
     ui_.focus(-1);
 }
@@ -401,5 +401,5 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
             ui_.focus(-1);
         }
     }
-    hint_ = trf("Scenes lie in {}", utf8Of(scenesDir()));
+    hint_ = trf("Scenes lie in {}", utf8Of(scenesDirOf(project_.name)));
 }

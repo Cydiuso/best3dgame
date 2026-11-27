@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "platform/Input.h"
@@ -94,6 +95,8 @@ public:
 
     // Shape of the mouse cursor over the drawing surface (stays until the next call; cheap if nothing changes)
     void setCursor(CursorShape shape);
+    // Files dragged from the file manager of the system onto the window since the last call (UTF-8 paths)
+    std::vector<std::string> takeDroppedFiles() { return std::exchange(droppedFiles_, {}); }
     // Scale the system wants for the display the window is on: 1 = 96 dpi, 1.5 or 2 on dense displays. Sizes of the
     // drawing surface are pixels, so an interface with fixed sizes multiplies its units by this
     float displayScale() const;
@@ -167,6 +170,7 @@ private:
 #endif
     mutable bool textInputRequested_ = false;
     CursorShape  cursorShape_ = CursorShape::Arrow;
+    std::vector<std::string> droppedFiles_;
     std::string  appId_ = "best3dgame";
     bool         hidden_ = false;
     bool      ownTitleBar_ = false;

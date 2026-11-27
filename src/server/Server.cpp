@@ -31,7 +31,7 @@ std::optional<Scene> loadMap(const WorldStore& store) {
     const Project project = Project::forName(store.project(), note);
     if (project.map.empty()) return std::nullopt;
     std::string error;
-    std::optional<Scene> scene = loadSceneNamed(project.map, error);
+    std::optional<Scene> scene = loadSceneNamed(project.map, error, store.project()); // (its own scenes first)
     if (!scene)
         serverLog("ERROR: the map \"{}\" of the project \"{}\" cannot be loaded ({}) - the valley from the seed applies",
                   project.map, project.name, error);
@@ -310,7 +310,13 @@ void Server::buildContent() {
     // – the clients then draw the built-in model
     const std::filesystem::path modelDir = projectDirFor(store_.project()) / "models";
     size_t room = kMaxContentBytes - std::min<size_t>(kMaxContentBytes, pack.heights.size() + pack.scene.size() + (1u << 20));
-    for (const std::string& name : Project::modelFilesOf(project_.templates)) {
+    // ... and the model files the objects of the map name (the clients load them in this order: templates, then map)
+    std::vector<std::string> modelFiles = Project::modelFilesOf(project_.templates);
+    if (scene_)
+        for (const std::string& file : scene_->modelFiles())
+            if (isModelFileName(file) && std::find(modelFiles.begin(), modelFiles.end(), file) == modelFiles.end())
+                modelFiles.push_back(file);
+    for (const std::string& name : modelFiles) {
         std::ifstream in(modelDir / std::filesystem::path(std::u8string(name.begin(), name.end())), std::ios::binary);
         std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         if (!in || bytes.empty()) {

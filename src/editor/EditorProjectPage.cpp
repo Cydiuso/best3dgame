@@ -90,7 +90,7 @@ float Editor::drawProjectColumn(float x, float y, float w) {
     // Map: a scene from the tab Scene – the server builds the world of the match from it
     heading(tr("Map"));
     if (time_ - mapChoicesAt_ > 2.0) {
-        mapChoices_ = listScenes();
+        mapChoices_ = listScenes(project_.name);
         mapChoicesAt_ = time_;
     }
     if (pickName(tr("Scene"), project_.map, mapChoices_, tr("Valley from seed").c_str(), x, y, w)) projectDirty_ = true;

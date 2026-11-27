@@ -44,10 +44,13 @@ void appendSceneLive(const Scene& scene, const Terrain& terrain, const Renderer&
                      MeshData& mesh);
 
 // Moving things of this frame: time = game time (s, flicker and crystal), wind = direction * strength (flames)
+// modelFiles: the model files of the project as uploaded behind the fixed models (index = ModelId::Count + position;
+// models/ImportedModels.h loadProjectModels) – objects of the kind ModelFile show theirs; one that is not loaded is a
+// bare pole, so it can still be seen and selected
 void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, double time,
                         const Vec3& wind, MeshData& mesh, std::vector<ModelInstance>& models,
                         std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match = false,
-                        SceneParts* parts = nullptr);
+                        SceneParts* parts = nullptr, std::span<const std::string> modelFiles = {});
 
 // Shape (AssetKind::Shape): box with a slanting top, wedge, stairs or sphere in its look – the same parts as its
 // collision (sceneShape)

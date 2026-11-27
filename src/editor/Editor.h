@@ -505,11 +505,14 @@ private:
     // --- Asset browser (EditorAssets.cpp): everything the project consists of, in the folders of the project – runes,
     // templates and the assets of the engine it uses (logic/Project.h ProjectAsset). The user makes folders, renames,
     // moves and removes entries (right click, dragging a card onto a folder); names are unique within a folder ---
-    enum class EntryKind { Folder, Rune, Template, Asset };
+    // (Asset: one of the engine, a prefab or a model file of the project – ProjectAsset::key; Scene: a scene of the
+    // project, sceneList_ – it can be opened, moved to a folder and made the map, renaming and deleting it is up to the
+    // file manager for now)
+    enum class EntryKind { Folder, Rune, Template, Asset, Scene };
     struct AssetEntry {
         EntryKind   kind = EntryKind::Folder;
         std::string path;     // folder + name
-        size_t      index = 0; // into project_.runes, templates or assets
+        size_t      index = 0; // into project_.runes, templates, assets or sceneList_
     };
     std::vector<AssetEntry> folderEntries(const std::string& folder) const; // folders first, then by name
     bool findEntry(std::string_view path, AssetEntry& entry) const;         // path of a folder without the '/' at its end
@@ -525,6 +528,12 @@ private:
     bool renameTemplate(const std::string& before, const std::string& name);
     bool deleteTemplate(const std::string& name);                              // the last one stays
     void newTemplate(const std::string& folder);
+    void makePrefab();                           // the selected objects become an asset of the project (a prefab)
+    // A model file (.glb) becomes an asset: copied into the folder "models" of the project if it lies elsewhere
+    bool importModelFile(const std::filesystem::path& file);
+    int  importModelFolder();                    // every .glb of that folder that is not an asset yet; returns how many
+    void openSceneEntry(const std::string& name); // open this scene (asks before unsaved changes are lost)
+    double sceneListAt_ = -100;                  // when sceneList_ was last read (the asset browser shows the scenes)
     void openEntry(const AssetEntry& entry);     // double click: into the folder, the tab of a rune or template
     void armEntry(const AssetEntry& entry);      // an asset or template: placed with the next click into the scene
     void entryMenu(const AssetEntry& entry);     // right click on a card
@@ -763,7 +772,9 @@ private:
     float marqueeX_ = 0, marqueeY_ = 0;
     std::string   placing_;          // asset placed with the next click
     std::string   placingTemplate_;  // ... for an enemy (asset "enemy"): its template
-    std::string   placingName_;      // ... its name in the project (the new object is called like it; empty: the engine's)
+    std::string   placingName_;      // ... its name in the project (the new object is called like it; empty: the engine's);
+                                     // a prefab: its path in the project
+    std::string   placingData_;      // ... a model file of the project: the file (ProjectAsset::data)
     bool          changed_ = false;  // unsaved
     std::string   status_;           // message in the status bar (say)
     ChildProcess  playProcess_;      // started game (play, F5)

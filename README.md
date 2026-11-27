@@ -249,11 +249,18 @@ game has its own options). **Ctrl+Z** takes every change back, **Ctrl+Y** (or Ct
 scene, in runes, templates and the asset browser alike.
 
 The **asset browser** below the scene holds everything the project consists of, in folders you make yourself: its
-runes, its templates and the assets of the engine it uses (trees, models, shapes ...; a new project starts with all of
-them, sorted into some folders). A click chooses a card – an asset or template is then placed with the next click into
+scenes, runes, templates and the assets of the engine it uses (trees, models, shapes ...; a new project starts with all
+of them, sorted into some folders) – and your own: a **prefab** (select objects, right click in the list of the objects:
+"Save as a prefab" – from then on a card that places copies of them) and your own **models** (drag a `.glb` file from
+Blender onto the editor window, or put it into the folder `models` of the project and choose "+ New" -> "Model files of
+the project"; placed models are only to look at, players walk through them). A click chooses a card – an asset or template is then placed with the next click into
 the scene, or drag the card there –, a double click opens it, a right click renames, moves or deletes it (on empty
 space: new folder, rune, template ...); dragging a card onto a folder moves it. In the **list of the objects** on the
-left you drag rows to another place or into another object, rename them (F2) and give them a color (right click).
+left you drag rows to another place or into another object, rename them (F2) and give them a color (right click);
+rows with children fold, the field above the list searches by name, the eye hides an object in the editor and the lock
+keeps clicks into the scene from selecting it. Objects are copied with Ctrl+C/X/V (also into another scene or editor
+window), a frame dragged in the scene selects what lies in it, and dragging on the letter in front of a number changes
+it. Scenes are saved in the folder of their project (`projects/NAME/scenes`).
 The tabs:
 
 - **Projekt** (project) – the project as a whole: name, **map**, **character and camera**, the **game mode** with its **phases**,

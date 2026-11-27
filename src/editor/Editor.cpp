@@ -177,7 +177,7 @@ void Editor::newSeedScene(const std::string& name, uint32_t seed, const WorldSet
 
 bool Editor::openScene(const std::string& name, bool adoptProject) {
     std::string error;
-    std::optional<Scene> loaded = loadSceneNamed(name, error);
+    std::optional<Scene> loaded = loadSceneNamed(name, error, project_.name);
     if (!loaded) {
         status_ = tr("Cannot open the scene: ") + error;
         statusUntil_ = time_ + 6;
@@ -199,8 +199,10 @@ bool Editor::openScene(const std::string& name, bool adoptProject) {
 void Editor::saveScene() {
     if (!scene_) return;
     std::string error;
-    if (scene_->save(sceneDirFor(scene_->name), error)) {
+    // (into the project: its scenes belong to it – one opened from the shared folder becomes its own copy)
+    if (scene_->save(sceneDirFor(scene_->name, project_.name), error)) {
         changed_ = false;
+        sceneListAt_ = -100; // a new scene gets its card in the asset browser
         status_ = tr("Saved: ") + scene_->name;
     } else {
         status_ = tr("Saving failed: ") + error;
@@ -229,7 +231,7 @@ void Editor::playScene() {
 #endif
     std::string error;
     const std::filesystem::path log = userDataDir() / "editor" / "play.log"; // output of the game
-    if (startProcess(program, {"--scene", scene_->name}, log, playProcess_, error)) {
+    if (startProcess(program, {"--scene", scene_->name, "--project", project_.name}, log, playProcess_, error)) {
         status_ = tr("The game is starting: ") + scene_->name;
     } else {
         status_ = tr("The game cannot be started: ") + error;
@@ -577,6 +579,22 @@ bool Editor::pickPart(Handle& kind, int& index) const {
 }
 
 void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName) {
+    if (key == kPrefabKey) {
+        // A prefab: copies of its objects around this spot (they are objects of their own afterwards)
+        std::string error;
+        std::optional<Scene> clip;
+        for (const ProjectAsset& asset : project_.assets)
+            if (asset.key == kPrefabKey && asset.path == placingName_) clip = Scene::parse(asset.data, {}, error);
+        if (!clip || clip->entities.empty()) return;
+        const std::vector<uint32_t> tops = insertClip(*clip, ground - clipCenter(*clip));
+        if (tops.empty()) return;
+        selected_ = tops.back();
+        alsoSelected_.assign(tops.begin(), tops.end() - 1);
+        clearPart();
+        cardChosen_.clear();
+        markChanged(true);
+        return;
+    }
     // Put into the group of the selected one if a group is selected
     uint32_t parent = 0;
     if (const SceneEntity* sel = scene_->find(selected_))
@@ -604,6 +622,7 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
         e->variant = std::fmod(std::abs(ground.x * 0.37f + ground.z * 0.61f), 1.0f);
         e->yaw = std::fmod(std::abs(ground.x * 13.1f + ground.z * 7.7f), 360.0f);
     }
+    if (placed && placed->kind == AssetKind::ModelFile) e->model = placingData_; // its file in the project
     select(id);
     const AssetDef* def = findAsset(key);
     if (def && def->kind == AssetKind::Enemy) { // enemy: named like its template, looks towards the map center
@@ -810,7 +829,8 @@ void Editor::buildSceneMeshes() {
     // (without what the list of the objects hides: shownScene)
     const Scene& shown = shownScene();
     appendSceneStatic(shown, terrain, renderer_, meshes_, false, &sceneParts_);
-    appendSceneDynamic(shown, terrain, renderer_, time_, {}, meshes_, models_, lights_, particles_, false, &sceneParts_);
+    appendSceneDynamic(shown, terrain, renderer_, time_, {}, meshes_, models_, lights_, particles_, false, &sceneParts_,
+                       projectModelFiles_);
     // Placed enemies with the look of their template (in the game the server places them as guards)
     std::vector<MonsterDef> enemyDefs;
     if (std::ranges::any_of(shown.entities, [](const SceneEntity& e) { return e.asset == "enemy"; })) {
@@ -1277,7 +1297,7 @@ int Editor::run(const EditorOptions& options) {
         if (gfx_[i] >= 0) setGfxLevel((Gfx)i, gfx_[i]);
     renderer_.uploadModels(loadImportedModels());
     initThumbnails(options.rebuildThumbnails);
-    sceneList_ = listScenes();
+    sceneList_ = listScenes(project_.name);
     refreshProjects();
     ui_.focus(-1);
 
@@ -1342,6 +1362,10 @@ int Editor::run(const EditorOptions& options) {
             runScript(frames);
             historyPending_ = true;
         }
+        // Files dragged onto the window: a model becomes an asset of the open project
+        for (const std::string& file : window_.takeDroppedFiles())
+            if (page_ == Page::Editor && importModelFile(std::filesystem::path(std::u8string(file.begin(), file.end()))))
+                say(trf("{} is now an asset of the project - click its card, then into the scene", pathName(cardChosen_)), 5);
         noteInput();   // (before the menus hide it)
         updateMenu();  // an open menu takes the input of this frame before anything else sees it
         updatePopup(); // likewise a context menu

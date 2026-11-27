@@ -185,7 +185,9 @@ void Editor::queueAllThumbnails() {
     for (size_t i = 0; i < catalog.size(); ++i) {
         // Groups are invisible; the asset browser shows enemies per template as an icon (drawTemplateIcon)
         // (volumes are invisible too: the editor draws their box as lines)
-        if (catalog[i].kind == AssetKind::Group || catalog[i].kind == AssetKind::Enemy || catalog[i].kind == AssetKind::Volume)
+        // (a model file of the project has no picture of its own: the card shows an icon)
+        if (catalog[i].kind == AssetKind::Group || catalog[i].kind == AssetKind::Enemy || catalog[i].kind == AssetKind::Volume ||
+            catalog[i].kind == AssetKind::ModelFile)
             continue;
         if (!hasThumb_[i]) thumbQueue_.push_back((int)i);
     }

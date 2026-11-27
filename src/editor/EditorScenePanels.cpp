@@ -31,6 +31,7 @@ void Editor::drawSceneWorkspace(float dt) {
         return;
     }
     updateTreeFlags(); // what the list of the objects hides or locks
+    reloadProjectModels(); // (only if the objects name other model files than the ones loaded)
     // The edges first: a click on one belongs to it, not to the scene or a row next to it
     const float unitsW = W / S, unitsH = (contentBottom() - contentTop()) / S;
     divider(SceneLeft, true, viewLeft(), contentTop(), contentBottom(), 1, kMinSideW, unitsW - kMinView - size_[SceneRight]);
@@ -347,6 +348,15 @@ void Editor::drawInspector() {
         changed_ = true;
     }
     y += rowH + gap;
+    if (def && def->kind == AssetKind::ModelFile) { // which file of the project it shows
+        const bool loaded = projectModelIndex(e->model) >= 0;
+        overlay_.text(x, y, fitText(trf("Model file: {}", e->model), w, S), loaded ? th().textDim : th().error, S);
+        y += 20 * S;
+        if (!loaded) {
+            y += wrappedText(overlay_, x, y, w, tr("The file is missing in the folder \"models\" of the project, or cannot be read."),
+                             th().error, S * 0.9f) + gap;
+        }
+    }
     const bool enemy = def && def->kind == AssetKind::Enemy;
     if (enemy) { // template of the project: values and look come from there (area "Templates")
         std::vector<std::string> names;

@@ -199,7 +199,8 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             else if (w[0] == "camera" && w.size() > 1) p.cameraRune = w[1];
             else if (w[0] == "hud" && w.size() > 1) p.hudRune = w[1];
             else if (w[0] == "assets") p.assetsListed = true;
-            else if (w[0] == "asset" && w.size() > 2) p.assets.push_back({w[1], w[2]});
+            else if (w[0] == "asset" && w.size() > 2) p.assets.push_back({w[1], w[2], w.size() > 3 ? w[3] : std::string()});
+            else if (w[0] == "scene-folder" && w.size() > 2) p.sceneFolders.push_back({w[1], w[2]});
             else if (w[0] == "template-folder" && w.size() > 2) templateFolders.push_back({w[1], w[2]});
             else parsePlayRulesLine(w, legacyPlay);
             return true; // skip unknown things (newer version)
@@ -491,6 +492,12 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
             p.runeFolders.push_back(relative);
             continue;
         }
+        if (it->path().extension() == ".prefab") { // the objects of a prefab the project lists
+            const std::string path = relative.substr(0, relative.size() - 7);
+            for (ProjectAsset& asset : p.assets)
+                if (asset.key == kPrefabKey && asset.path == path) asset.data = readFile(it->path(), ok);
+            continue;
+        }
         if (it->path().extension() != ".rune") continue;
         Rune rune;
         rune.path = relative.substr(0, relative.size() - 5); // without ".rune"
@@ -506,6 +513,7 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
         p.projectRunes.insert(p.projectRunes.begin(), path);
     }
     migratePlayStyle(p, legacyPlay);
+    std::erase_if(p.assets, [](const ProjectAsset& a) { return a.key == kPrefabKey && a.data.empty(); }); // file missing
     p.sortRunes();
     return p;
 }
@@ -623,6 +631,17 @@ std::string runePath(std::string_view folder, std::string_view name) {
     return folder.empty() ? std::string(name) : std::string(folder) + "/" + std::string(name);
 }
 
+std::string Project::sceneFolder(std::string_view scene) const {
+    for (const auto& [name, folder] : sceneFolders)
+        if (name == scene) return folder;
+    return {};
+}
+
+void Project::setSceneFolder(std::string_view scene, std::string_view folder) {
+    std::erase_if(sceneFolders, [&](const auto& entry) { return entry.first == scene; });
+    if (!folder.empty()) sceneFolders.emplace_back(scene, folder);
+}
+
 Rune* Project::findRune(std::string_view path) {
     for (Rune& r : runes)
         if (r.path == path) return &r;
@@ -641,6 +660,8 @@ void Project::sortRunes() {
         if (!pathFolder(a.path).empty()) all.push_back(pathFolder(a.path));
     for (const AssetTemplate& t : templates)
         if (!t.folder.empty()) all.push_back(t.folder);
+    for (const auto& [scene, folder] : sceneFolders)
+        if (!folder.empty()) all.push_back(folder);
     for (size_t i = 0; i < all.size(); ++i)
         for (size_t slash = all[i].find('/'); slash != std::string::npos; slash = all[i].find('/', slash + 1))
             all.push_back(all[i].substr(0, slash));
@@ -690,7 +711,11 @@ static std::string projectFileText(const Project& p) {
     // The assets of the project in their folders (the folders themselves: directories below runes/)
     projectText += "# Assets of the engine the project uses: asset PATH KEY; folder of a template: template-folder NAME FOLDER\n";
     if (p.assetsListed) projectText += "assets 1\n";
-    for (const ProjectAsset& asset : p.assets) projectText += std::format("asset {} {}\n", quoteText(asset.path), asset.key);
+    for (const ProjectAsset& asset : p.assets) // (a prefab keeps its objects in a file of its own)
+        projectText += asset.key == kModelFileKey ? std::format("asset {} {} {}\n", quoteText(asset.path), asset.key, quoteText(asset.data))
+                                                 : std::format("asset {} {}\n", quoteText(asset.path), asset.key);
+    for (const auto& [scene, folder] : p.sceneFolders)
+        projectText += std::format("scene-folder {} {}\n", quoteText(scene), quoteText(folder));
     for (const AssetTemplate& t : p.templates)
         if (!t.folder.empty()) projectText += std::format("template-folder {} {}\n", quoteText(t.name), quoteText(t.folder));
     return projectText;
@@ -711,6 +736,8 @@ std::string Project::text() const {
     std::string all = projectFileText(*this) + templatesText();
     for (const std::string& folder : runeFolders) all += "folder " + folder + "\n";
     for (const Rune& rune : runes) all += "file " + rune.path + "\n" + runeFileText(rune);
+    for (const ProjectAsset& asset : assets)
+        if (asset.key == kPrefabKey) all += "prefab " + asset.path + "\n" + asset.data;
     return all;
 }
 
@@ -732,13 +759,20 @@ bool Project::save(const fs::path& dir, std::string& error) const {
         if (!writeAtomic(file, text, error)) return false;
         written.push_back(file.lexically_normal());
     }
+    for (const ProjectAsset& asset : assets) {
+        if (asset.key != kPrefabKey) continue;
+        const fs::path file = runesDir / pathOf(asset.path + ".prefab");
+        fs::create_directories(file.parent_path(), ec);
+        if (!writeAtomic(file, asset.data, error)) return false;
+        written.push_back(file.lexically_normal());
+    }
     std::vector<fs::path> stale;
     for (fs::recursive_directory_iterator it(runesDir, ec), end; !ec && it != end; it.increment(ec)) {
         std::string relative = utf8Of(it->path().lexically_relative(runesDir));
         std::replace(relative.begin(), relative.end(), '\\', '/');
         const bool folder = it->is_directory(ec);
         if (folder ? std::find(runeFolders.begin(), runeFolders.end(), relative) == runeFolders.end()
-                   : it->path().extension() == ".rune" &&
+                   : (it->path().extension() == ".rune" || it->path().extension() == ".prefab") &&
                          std::find(written.begin(), written.end(), it->path().lexically_normal()) == written.end())
             stale.push_back(it->path());
     }
