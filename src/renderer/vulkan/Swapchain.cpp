@@ -8,9 +8,11 @@
 #include "renderer/vulkan/VkCheck.h"
 #include "renderer/vulkan/VulkanContext.h"
 
-bool Swapchain::init(const VulkanContext& ctx, const Window& window, bool vsync) {
+bool Swapchain::init(const VulkanContext& ctx, const Window& window, bool vsync, VkSurfaceKHR surface, bool nonBlocking) {
     ctx_ = &ctx;
     window_ = &window;
+    surface_ = surface ? surface : ctx.surface();
+    nonBlocking_ = nonBlocking;
     choosePresentMode(vsync);
     chooseFormat();
     return create();
@@ -20,14 +22,17 @@ void Swapchain::choosePresentMode(bool vsync) {
     // VSync: FIFO (always present). Without: present immediately (IMMEDIATE, can tear), otherwise MAILBOX (without
     // tearing, the newest finished image wins)
     presentMode_ = VK_PRESENT_MODE_FIFO_KHR;
-    if (vsync) return;
+    if (vsync && !nonBlocking_) return;
     uint32_t n = 0;
-    vkGetPhysicalDeviceSurfacePresentModesKHR(ctx_->physicalDevice(), ctx_->surface(), &n, nullptr);
+    vkGetPhysicalDeviceSurfacePresentModesKHR(ctx_->physicalDevice(), surface_, &n, nullptr);
     std::vector<VkPresentModeKHR> modes(n);
-    vkGetPhysicalDeviceSurfacePresentModesKHR(ctx_->physicalDevice(), ctx_->surface(), &n, modes.data());
-    for (VkPresentModeKHR m : modes)
-        if (m == VK_PRESENT_MODE_IMMEDIATE_KHR || (m == VK_PRESENT_MODE_MAILBOX_KHR && presentMode_ == VK_PRESENT_MODE_FIFO_KHR))
+    vkGetPhysicalDeviceSurfacePresentModesKHR(ctx_->physicalDevice(), surface_, &n, modes.data());
+    for (VkPresentModeKHR m : modes) {
+        // Never waiting: the newest image wins (MAILBOX, no tearing) rather than presenting at once
+        if (nonBlocking_ ? m == VK_PRESENT_MODE_MAILBOX_KHR || (m == VK_PRESENT_MODE_IMMEDIATE_KHR && presentMode_ == VK_PRESENT_MODE_FIFO_KHR)
+                         : m == VK_PRESENT_MODE_IMMEDIATE_KHR || (m == VK_PRESENT_MODE_MAILBOX_KHR && presentMode_ == VK_PRESENT_MODE_FIFO_KHR))
             presentMode_ = m;
+    }
 }
 
 void Swapchain::destroy() {
@@ -44,10 +49,10 @@ bool Swapchain::recreate() {
 
 void Swapchain::chooseFormat() {
     uint32_t n = 0;
-    vkGetPhysicalDeviceSurfaceFormatsKHR(ctx_->physicalDevice(), ctx_->surface(), &n, nullptr);
+    vkGetPhysicalDeviceSurfaceFormatsKHR(ctx_->physicalDevice(), surface_, &n, nullptr);
     if (n == 0) fatal("Surface has no formats.");
     std::vector<VkSurfaceFormatKHR> formats(n);
-    vkGetPhysicalDeviceSurfaceFormatsKHR(ctx_->physicalDevice(), ctx_->surface(), &n, formats.data());
+    vkGetPhysicalDeviceSurfaceFormatsKHR(ctx_->physicalDevice(), surface_, &n, formats.data());
 
     auto srgb = std::ranges::find_if(formats, [](const VkSurfaceFormatKHR& f) {
         return (f.format == VK_FORMAT_B8G8R8A8_SRGB || f.format == VK_FORMAT_R8G8B8A8_SRGB) &&
@@ -69,7 +74,7 @@ bool Swapchain::create() {
     VkDevice device = ctx_->device();
 
     VkSurfaceCapabilitiesKHR caps;
-    VK_CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx_->physicalDevice(), ctx_->surface(), &caps));
+    VK_CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx_->physicalDevice(), surface_, &caps));
 
     VkExtent2D ext = caps.currentExtent;
     if (ext.width == UINT32_MAX) {
@@ -113,7 +118,7 @@ bool Swapchain::create() {
     VkSwapchainKHR old = swapchain_;
     const VkSwapchainCreateInfoKHR ci{
         .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
-        .surface = ctx_->surface(),
+        .surface = surface_,
         .minImageCount = imageCount,
         .imageFormat = format_.format,
         .imageColorSpace = format_.colorSpace,

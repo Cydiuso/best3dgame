@@ -355,7 +355,7 @@ void Editor::markChanged(bool trees) {
 // Viewport
 // ---------------------------------------------------------------------------------------------------------------------
 bool Editor::overViewport() const {
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     if (dividerBusy() || scenesOpen_) return false; // belongs to the edge
     return in.mouseX() >= viewLeft() && in.mouseX() < viewRight() && in.mouseY() >= viewTop() &&
            in.mouseY() < viewBottom();
@@ -365,7 +365,7 @@ bool Editor::cursorRay(Vec3& origin, Vec3& dir) const {
     // The scene only lies in the section between the panels (Renderer::setSceneRect)
     const float W = viewRight() - viewLeft(), H = viewBottom() - viewTop();
     if (W <= 0 || H <= 0) return false;
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     const float nx = 2.0f * (in.mouseX() - viewLeft()) / W - 1.0f, ny = 2.0f * (in.mouseY() - viewTop()) / H - 1.0f;
     const float t = std::tan(radians(camera_.fovYDegrees) * 0.5f);
     // Axes like fpsView: forward, right, up
@@ -549,7 +549,7 @@ bool Editor::pickPart(Handle& kind, int& index) const {
     SizeBox b;
     Vec3 o, d;
     if (!e || !sizeBoxOf(*e, b) || !cursorRay(o, d)) return false;
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     auto faceShown = [&](int f) { return dot(b.normal(f), camera_.position - b.face(f)) > 0; };
     float bestCorner = 12 * s();
     index = -1;
@@ -646,15 +646,15 @@ void Editor::focusSelected() {
 }
 
 void Editor::updateCamera(float dt) {
-    Input& in = window_.input();
+    Input& in = window_->input();
     const bool rmb = in.isRightMouseDown();
     if (rmb && !looking_ && overViewport()) {
         looking_ = true;
-        window_.setMouseCaptured(true);
-        ui_.focus(-1);
+        window_->setMouseCaptured(true);
+        ui_->focus(-1);
     } else if (!rmb && looking_) {
         looking_ = false;
-        window_.setMouseCaptured(false);
+        window_->setMouseCaptured(false);
     }
     if (looking_) {
         constexpr float kTurn = 0.0025f; // radians per pixel
@@ -664,7 +664,7 @@ void Editor::updateCamera(float dt) {
     } else if (in.wheel() != 0 && overViewport()) { // mouse wheel: forward/back
         camera_.position = camera_.position + forwardFromYawPitch(camera_.yaw, camera_.pitch) * (in.wheel() * flySpeed_ * 0.4f);
     }
-    if (ui_.typing() || in.isKeyHeld(VK_CONTROL)) return;
+    if (ui_->typing() || in.isKeyHeld(VK_CONTROL)) return;
     if (!looking_) return; // WASD only with the right button held (otherwise they are shortcuts)
     const Vec3 f = forwardFromYawPitch(camera_.yaw, camera_.pitch);
     const Vec3 r{std::cos(camera_.yaw), 0.0f, std::sin(camera_.yaw)};
@@ -713,11 +713,11 @@ void Editor::sculpt(const Vec3& at, float dt) {
 }
 
 void Editor::updateViewport(float dt) {
-    Input& in = window_.input();
+    Input& in = window_->input();
     if (!scene_ || looking_) return;
     const bool over = overViewport();
     // Shortcuts (not while typing)
-    if (!ui_.typing() && gizmoDrag_ == Handle::None) {
+    if (!ui_->typing() && gizmoDrag_ == Handle::None) {
         const bool ctrl = in.isKeyHeld(VK_CONTROL);
         if (ctrl && in.wasKeyPressed('D') && selected_) duplicateSelection();
         if (ctrl && in.wasKeyPressed('C') && selected_) copySelection();
@@ -746,7 +746,7 @@ void Editor::updateViewport(float dt) {
         if (in.isMouseDown() && (over || terrainDirty_) && groundUnderCursor(ground)) {
             if (in.wasMouseClicked()) {
                 flattenHeight_ = ground.y;
-                ui_.focus(-1);
+                ui_->focus(-1);
             }
             sculpt(ground, dt);
         }
@@ -778,7 +778,7 @@ void Editor::updateViewport(float dt) {
     }
     gizmoHot_ = over && placing_.empty() ? gizmoHandleAt(gizmoFrame(), &gizmoHotPart_) : Handle::None;
     if (over && in.wasMouseClicked()) {
-        ui_.focus(-1);
+        ui_->focus(-1);
         Vec3 ground;
         if (!placing_.empty()) {
             // Placing: afterwards the new object is selected (with gizmo) and the mouse selects again;
@@ -1280,11 +1280,11 @@ int Editor::run(const EditorOptions& options) {
     newName_ = tr("New scene");
     // As last time: on the same monitor, maximized if it was closed like that (test runs always the same: 1600 x 900)
     // Without the system's frame: the editor draws its own title bar (drawTitleBar)
-    window_.setAppId("best3dgame-editor"); // (not the game's: desktop rules for its window must not hit the editor)
-    window_.setHidden(options.hidden && testRun);
-    if (testRun) window_.create("best3dgame Editor", 1600, 900, {}, DisplayMode::Windowed, false, true);
-    else window_.create("best3dgame Editor", 1600, 900, startMonitor_, DisplayMode::Windowed, startMaximized_, true);
-    renderer_.init(window_, {.msaaSamples = 4, .shadows = ShadowMode::Ray, .vsync = options.vsync});
+    window_->setAppId("best3dgame-editor"); // (not the game's: desktop rules for its window must not hit the editor)
+    window_->setHidden(options.hidden && testRun);
+    if (testRun) window_->create("best3dgame Editor", 1600, 900, {}, DisplayMode::Windowed, false, true);
+    else window_->create("best3dgame Editor", 1600, 900, startMonitor_, DisplayMode::Windowed, startMaximized_, true);
+    renderer_.init(mainWindow_, {.msaaSamples = 4, .shadows = ShadowMode::Ray, .vsync = options.vsync});
     if (renderer_.integratedGpu()) {
         // Like the game at the first start (Game::chooseIntegratedGpuPreset): ray tracing costs many times as much
         // there
@@ -1299,7 +1299,7 @@ int Editor::run(const EditorOptions& options) {
     initThumbnails(options.rebuildThumbnails);
     sceneList_ = listScenes(project_.name);
     refreshProjects();
-    ui_.focus(-1);
+    ui_->focus(-1);
 
     // Named on the command line what to edit: straight into the project (the example if none is named). Otherwise the
     // project selection. Building a world waits for the thumbnails (whenReady)
@@ -1318,7 +1318,7 @@ int Editor::run(const EditorOptions& options) {
             else if (o.newScene == "seed") newSeedScene("Testtal", 1337, {});
             if (scene_ && o.hours >= 0) scene_->hours = o.hours;
             if (scene_ && o.camera) camera_ = *o.camera;
-            ui_.focus(-1);
+            ui_->focus(-1);
         });
     } else if (openLastAtStart_ && !recent_.empty()) {
         // Option "Open the last project at the start" – if it still exists
@@ -1330,26 +1330,26 @@ int Editor::run(const EditorOptions& options) {
     int frames = 0; // counted from the moment the thumbnails are done (test runs: script and --frames start there)
     double measured = 0;
     int measuredFrames = 0;
-    while (window_.processMessages()) {
-        if (window_.isMinimized()) {
-            window_.waitForMessages();
+    while (window_->processMessages()) {
+        if (window_->isMinimized()) {
+            window_->waitForMessages();
             clock.tick();
             continue;
         }
-        if (window_.consumeResized()) renderer_.onWindowResized();
+        if (window_->consumeResized()) renderer_.onWindowResized();
         if (!testRun) { // (the window may move to another display)
-            const float scale = window_.displayScale();
+            const float scale = window_->displayScale();
             if (scale != displayScale_)
                 logInfo("Editor: display scale {:.2f}, interface size {} % -> {:.2f} pixels per unit, window {} x {}", scale,
-                        uiScalePercent_, (displayScale_ = scale, s()), window_.clientWidth(), window_.clientHeight());
+                        uiScalePercent_, (displayScale_ = scale, s()), window_->clientWidth(), window_->clientHeight());
         }
         const float frameTime = clock.tick();
         const bool fixedStep = testRun && !options.screenshotPath.empty();
         const float dt = fixedStep ? 1.0f / 60.0f : std::min(frameTime, 0.1f);
         time_ += dt;
 
-        ui_.newFrame();
-        overlay_.clear();
+        ui_->newFrame();
+        overlay_->clear();
         ++frameNo_;
         updateThumbnails();
         if (rasterizeIcons()) renderer_.uploadUiImages(thumbAtlas_); // the interface has a new size
@@ -1363,13 +1363,13 @@ int Editor::run(const EditorOptions& options) {
             historyPending_ = true;
         }
         // Files dragged onto the window: a model becomes an asset of the open project
-        for (const std::string& file : window_.takeDroppedFiles())
+        for (const std::string& file : window_->takeDroppedFiles())
             if (page_ == Page::Editor && importModelFile(std::filesystem::path(std::u8string(file.begin(), file.end()))))
                 say(trf("{} is now an asset of the project - click its card, then into the scene", pathName(cardChosen_)), 5);
         noteInput();   // (before the menus hide it)
         updateMenu();  // an open menu takes the input of this frame before anything else sees it
         updatePopup(); // likewise a context menu
-        ui_.begin(overlay_, window_.input(), window_, s(), (float)time_);
+        ui_->begin(*overlay_, window_->input(), *window_, s(), (float)time_);
         beginDividers();
         hint_.clear();
         panelHint_.clear();
@@ -1383,8 +1383,8 @@ int Editor::run(const EditorOptions& options) {
         } else if (page_ == Page::Projects) {
             drawProjectsPage(); // covers the whole window (also the thumbnails being rendered behind it)
         } else {
-            Input& in = window_.input();
-            if (!ui_.typing() && gizmoDrag_ == Handle::None) { // the same in every workspace
+            Input& in = window_->input();
+            if (!ui_->typing() && gizmoDrag_ == Handle::None) { // the same in every workspace
                 const bool ctrl = in.isKeyHeld(VK_CONTROL);
                 if (ctrl && in.wasKeyPressed('S')) saveAll();
                 if (in.wasKeyPressed(VK_F1 + 4)) play(); // F5
@@ -1395,6 +1395,7 @@ int Editor::run(const EditorOptions& options) {
                     else if (ctrl && in.wasKeyPressed('Y')) redo();
                 }
             }
+            if (compiledRevision_ != projectRevision_) compileProject(); // (changed in another window)
             if (workspace_ == Workspace::Logic) drawLogicWorkspace();
             else if (workspace_ == Workspace::Templates) drawTemplatesWorkspace();
             else if (workspace_ == Workspace::Project) drawProjectWorkspace();
@@ -1407,28 +1408,32 @@ int Editor::run(const EditorOptions& options) {
         drawTitleBar(); // above the pages
         drawMenu();     // last: above everything
         drawPopup();
-        ui_.end();
+        ui_->end();
         // Mouse cursor: the double arrow over an edge that can be dragged, the four arrows while something is moved
-        window_.setCursor(dividerBusy() && !optionsOpen_ && page_ == Page::Editor
+        window_->setCursor(dividerBusy() && !optionsOpen_ && page_ == Page::Editor
                               ? (dividerVertical_ ? CursorShape::ResizeHorizontal : CursorShape::ResizeVertical)
                               : scrubCursor_ ? CursorShape::ResizeHorizontal // on the label of a number: drag to change it
                               : treeDragging_ || cardDragging_ || tabDragging_ ? CursorShape::Move
                                                                                : CursorShape::Arrow);
         scrubCursor_ = false;
+        drawTabWindows(); // tabs in their own windows
 
         if (!options.screenshotPath.empty() && !busy && frames + 1 == options.maxFrames)
             renderer_.requestScreenshot(options.screenshotPath);
+        // (test runs: the first tab window one frame earlier, as FILE.window.bmp)
+        else if (!options.screenshotPath.empty() && !busy && frames + 2 == options.maxFrames && !tabWindows_.empty())
+            renderer_.requestScreenshot(options.screenshotPath + ".window.bmp", tabWindows_.front()->shown);
         // The scene: the whole window for a thumbnail, between the areas in the workspace Scene, otherwise not at all
         // (the options show it next to their column: what the graphics levels do)
         const bool sceneShown = optionsOpen_ ? optionsWidth_ > 0
                                              : page_ == Page::Editor && workspace_ == Workspace::Scene && scene_ && world_ &&
                                                    !scenesOpen_;
-        FrameData frame{.overlay = &overlay_};
+        FrameData frame{.overlay = overlay_, .windowOverlays = windowOverlays_};
         if (thumbnails() || sceneShown) {
             if (thumbnails()) renderer_.setSceneRect(0, 0, 0, 0);
             else if (optionsOpen_)
-                renderer_.setSceneRect((int)optionsWidth_, (int)titleBottom(), window_.clientWidth() - (int)optionsWidth_,
-                                       window_.clientHeight() - (int)titleBottom());
+                renderer_.setSceneRect((int)optionsWidth_, (int)titleBottom(), window_->clientWidth() - (int)optionsWidth_,
+                                       window_->clientHeight() - (int)titleBottom());
             else
                 renderer_.setSceneRect((int)viewLeft(), (int)viewTop(), (int)(viewRight() - viewLeft()),
                                        (int)(viewBottom() - viewTop()));
@@ -1487,7 +1492,9 @@ int Editor::run(const EditorOptions& options) {
         }
     }
     saveSettings(); // with the window state (maximized, monitor) for the next start
-    renderer_.destroy();
-    window_.destroy();
+    renderer_.destroy(); // (with the pictures of the tab windows)
+    for (auto& tab : tabWindows_) tab->window.destroy();
+    tabWindows_.clear();
+    mainWindow_.destroy();
     return 0;
 }

@@ -148,25 +148,25 @@ void Editor::revealInTree(uint32_t id) {
 void Editor::drawSceneTree() {
     const float S = s(), x = 0, y = contentTop(), w = viewLeft(), h = contentBottom() - y;
     const float line = std::max(1.0f, std::round(S));
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     panelGround(x, y, w, h);
-    overlay_.rect(x + w - line, y, line, h, th().border);
+    overlay_->rect(x + w - line, y, line, h, th().border);
     const float headBottom = panelHeader(x, y, w - line, trf("Objects ({})", scene_->entities.size()));
     const float buttonH = kRowH * S, buttonsY = y + h - buttonH - 6 * S;
     // Buttons at the bottom: new group, delete
-    if (ui_.button(tr("+ Group"), x + 6 * S, buttonsY, (w - 16 * S) * 0.5f, buttonH)) {
+    if (ui_->button(tr("+ Group"), x + 6 * S, buttonsY, (w - 16 * S) * 0.5f, buttonH)) {
         select(scene_->add("group", 0, {camera_.position.x, 0, camera_.position.z}, 0));
         scene_->find(selected_)->name = tr("Group");
         markChanged(false);
     }
-    if (selected_ && ui_.button(tr("Delete"), x + w * 0.5f + 2 * S, buttonsY, (w - 16 * S) * 0.5f, buttonH)) deleteSelection();
+    if (selected_ && ui_->button(tr("Delete"), x + w * 0.5f + 2 * S, buttonsY, (w - 16 * S) * 0.5f, buttonH)) deleteSelection();
 
     // Field above the list: only rows whose name contains the text
     const float searchY = headBottom + 3 * S, searchH = 20 * S, iconW = iconSize();
-    ui_.textField("", treeSearch_, 40, x + 5 * S, searchY, w - 10 * S - line, searchH, iconW + 6 * S);
+    ui_->textField("", treeSearch_, 40, x + 5 * S, searchY, w - 10 * S - line, searchH, iconW + 6 * S);
     iconCentered(Icon::Search, x + 5 * S + iconW * 0.5f + 1 * S, searchY + searchH * 0.5f, th().textDim);
     if (treeSearch_.empty())
-        overlay_.text(x + 5 * S + iconW + 13 * S, searchY + (searchH - Overlay::lineHeight(S)) * 0.5f, tr("Search"), th().textDim, S);
+        overlay_->text(x + 5 * S + iconW + 13 * S, searchY + (searchH - Overlay::lineHeight(S)) * 0.5f, tr("Search"), th().textDim, S);
     auto lower = [](std::string text) {
         for (char& c : text)
             if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
@@ -219,13 +219,13 @@ void Editor::drawSceneTree() {
     }
     treeScroll_ = std::clamp(treeScroll_, 0.0f, std::max(0.0f, (float)rows.size() * rowH - (listBottom - listTop)));
     if (rows.empty())
-        overlay_.text(x + kPad * S, listTop + 4 * S,
+        overlay_->text(x + kPad * S, listTop + 4 * S,
                       fitText(wanted.empty() ? tr("(empty - choose an asset below)") : tr("No object has this in its name"),
                               w - 2 * kPad * S, S),
                       th().textDim, S);
 
     // F2 renames the selected object in its row
-    if (!ui_.typing() && in.wasKeyPressed(kF2) && scene_->find(selected_)) {
+    if (!ui_->typing() && in.wasKeyPressed(kF2) && scene_->find(selected_)) {
         if (wanted.empty()) revealInTree(selected_);
         beginRename(renameKeyOf(selected_), scene_->find(selected_)->name);
     }
@@ -261,11 +261,11 @@ void Editor::drawSceneTree() {
         // Its color: a bar at the left edge and a tint over the row (readable on every theme)
         if (e->color >= 1 && e->color <= kEntityColors) {
             const uint32_t color = kRowColors[e->color - 1];
-            overlay_.rect(x + 2 * S, ry, w - 4 * S - line, rowH - line, (color & 0xFFFFFF00u) | 0x34);
-            overlay_.rect(x, ry, 3 * S, rowH - line, color);
+            overlay_->rect(x + 2 * S, ry, w - 4 * S - line, rowH - line, (color & 0xFFFFFF00u) | 0x34);
+            overlay_->rect(x, ry, 3 * S, rowH - line, color);
         }
-        if (sel) overlay_.rect(x + 3 * S, ry, w - 5 * S - line, rowH - line, th().selection);
-        else if (hot) overlay_.rect(x + 3 * S, ry, w - 5 * S - line, rowH - line, th().hover);
+        if (sel) overlay_->rect(x + 3 * S, ry, w - 5 * S - line, rowH - line, th().selection);
+        else if (hot) overlay_->rect(x + 3 * S, ry, w - 5 * S - line, rowH - line, th().hover);
 
         // In front of the name: the arrow that folds a row with children, otherwise the icon of a group
         const float gutterX = x + 6 * S + indent, textX = gutterX + iconW + 3 * S;
@@ -301,11 +301,11 @@ void Editor::drawSceneTree() {
             }
             continue;
         }
-        overlay_.text(textX, ry + (rowH - line - Overlay::lineHeight(S)) * 0.5f, fitText(e->name, textW, S),
+        overlay_->text(textX, ry + (rowH - line - Overlay::lineHeight(S)) * 0.5f, fitText(e->name, textW, S),
                       hidden ? th().textDim : th().text, S);
         if (hot && in.wasMouseClicked() && overArrow) { // fold or unfold
             if (!treeFolded_.erase(e->id)) treeFolded_.insert(e->id);
-            ui_.focus(-1);
+            ui_->focus(-1);
             continue;
         }
         if (hot && in.wasMouseClicked() && (overEye || overLock)) {
@@ -321,7 +321,7 @@ void Editor::drawSceneTree() {
             if (!marked.erase(target)) marked.insert(target);
             updateTreeFlags();
             if (overEye && world_) uploadTrees(); // hidden trees leave the forest
-            ui_.focus(-1);
+            ui_->focus(-1);
             continue;
         }
         if (hot && in.wasMouseClicked()) {
@@ -345,7 +345,7 @@ void Editor::drawSceneTree() {
                 treeDragY_ = in.mouseY();
                 treeDragging_ = false;
             }
-            ui_.focus(-1);
+            ui_->focus(-1);
         }
         if (hot && in.wasRightClicked()) {
             if (!sel) select(e->id);
@@ -374,13 +374,13 @@ void Editor::drawSceneTree() {
         const int at = rowOf(dropTarget);
         if (at < 0) { // behind the last row
             const float ry = std::min(listTop + (float)rows.size() * rowH - treeScroll_, listBottom - mark);
-            overlay_.rect(x + 8 * S, ry, w - 16 * S, mark, th().accent);
+            overlay_->rect(x + 8 * S, ry, w - 16 * S, mark, th().accent);
         } else {
             const float ry = listTop + (float)at * rowH - treeScroll_;
             const float indent = (float)rows[(size_t)at].depth * kIndent * S;
-            if (dropZone == 0) overlay_.outline(x + 3 * S, ry, w - 5 * S - line, rowH - line, mark, th().accent);
+            if (dropZone == 0) overlay_->outline(x + 3 * S, ry, w - 5 * S - line, rowH - line, mark, th().accent);
             else if (ry >= listTop - 1 && ry + rowH <= listBottom + 1)
-                overlay_.rect(x + 8 * S + indent, dropZone < 0 ? ry - mark * 0.5f : ry + rowH - line - mark * 0.5f,
+                overlay_->rect(x + 8 * S + indent, dropZone < 0 ? ry - mark * 0.5f : ry + rowH - line - mark * 0.5f,
                               w - 16 * S - indent, mark, th().accent);
         }
     }

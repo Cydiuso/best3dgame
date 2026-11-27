@@ -147,7 +147,7 @@ void Editor::updatePartDrag(const Vec3& o, const Vec3& d, bool snap) {
     if (!e || gizmoDragPart_ < 0 || gizmoDragPart_ >= count) return;
     float v = 0;
     if (!closestOnAxis(partPoint(b), dirs[gizmoDragPart_], o, d, v)) return;
-    applyPartMove(gizmoDragPart_, v - grabValue_, window_.input().isKeyHeld(VK_MENU), snap);
+    applyPartMove(gizmoDragPart_, v - grabValue_, window_->input().isKeyHeld(VK_MENU), snap);
 }
 
 // Arrow `arrow` of the chosen side or corner moved by `moved` m outwards (from grabBox_ and grabs_)
@@ -208,7 +208,7 @@ Editor::GizmoFrame Editor::gizmoFrame() const {
 
 Editor::Handle Editor::gizmoHandleAt(const GizmoFrame& g, int* part) const {
     if (!g.valid) return Handle::None;
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     const float mx = in.mouseX(), my = in.mouseY(), grab = kGrabPixels * s();
     if (SizeBox b; partActive() && sizeBoxOf(*scene_->find(selected_), b)) {
         Vec3 dirs[3];
@@ -326,7 +326,7 @@ void Editor::beginGizmoDrag(Handle handle) {
         }
         // Corner: it follows the mouse in the plane of the screen through it; Ctrl at a top corner: only up and down
         const Vec3 at = grabBox_.corner(gizmoDragPart_);
-        if (window_.input().isKeyHeld(VK_CONTROL) && cornerSlants(gizmoDragPart_)) {
+        if (window_->input().isKeyHeld(VK_CONTROL) && cornerSlants(gizmoDragPart_)) {
             ok = closestOnAxis(at, {0, 1, 0}, o, d, grabValue_);
             break;
         }
@@ -348,7 +348,7 @@ void Editor::beginGizmoDrag(Handle handle) {
     case Handle::Ring: ok = ringAngle(grabPos_, o, d, grabValue_); break;
     case Handle::Scale: {
         const GizmoFrame g = gizmoFrame();
-        const Input& in = window_.input();
+        const Input& in = window_->input();
         grabValue_ = std::max(4.0f, std::hypot(in.mouseX() - g.cx, in.mouseY() - g.cy));
         break;
     }
@@ -376,7 +376,7 @@ void Editor::updateSizeDrag(const Vec3& o, const Vec3& d, bool snap) {
     SceneEntity* e = scene_->find(selected_);
     const SizeBox& b = grabBox_;
     if (!e || grabs_.empty()) return;
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     const bool both = in.isKeyHeld(VK_MENU); // Alt: from the middle (the opposite side moves the other way)
     float grow[3] = {0, 0, 0};                // m per axis the box gets larger
     float sign[3] = {1, 1, 1};                // which side of the axis moves
@@ -453,7 +453,7 @@ void Editor::updateGizmoDrag() {
         gizmoDrag_ = Handle::None;
         return;
     }
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     const bool snap = in.isKeyHeld(VK_SHIFT);
     const Terrain& terrain = world_->terrain();
     Vec3 o, d;
@@ -563,7 +563,7 @@ void Editor::drawGizmo() {
             const float a = 2.0f * kPi * (float)i / 64.0f;
             float x, y;
             const bool ok = project(g.pivot + Vec3{std::cos(a), 0, std::sin(a)} * g.length, x, y);
-            if (ok && prev) drawLine(overlay_, px, py, x, y, t, c);
+            if (ok && prev) drawLine(*overlay_, px, py, x, y, t, c);
             px = x;
             py = y;
             prev = ok;
@@ -573,9 +573,9 @@ void Editor::drawGizmo() {
             const float yaw = scene_->placement(*e, world_->terrain()).yaw;
             float x, y;
             if (project(g.pivot + Vec3{std::sin(yaw), 0, -std::cos(yaw)} * g.length, x, y))
-                drawLine(overlay_, g.cx, g.cy, x, y, t * 0.7f, c);
+                drawLine(*overlay_, g.cx, g.cy, x, y, t * 0.7f, c);
         }
-        overlay_.rect(g.cx - 3 * S, g.cy - 3 * S, 6 * S, 6 * S, c);
+        overlay_->rect(g.cx - 3 * S, g.cy - 3 * S, 6 * S, 6 * S, c);
         return;
     }
 
@@ -593,16 +593,16 @@ void Editor::drawGizmo() {
             const bool lit = gizmoDrag_ == Handle::Part ? gizmoDragPart_ == i
                                                          : gizmoDrag_ == Handle::None && gizmoHot_ == Handle::Part && gizmoHotPart_ == i;
             const uint32_t c = lit ? kColorHot : colors[which[i]];
-            drawLine(overlay_, g.cx, g.cy, x, y, t, c);
+            drawLine(*overlay_, g.cx, g.cy, x, y, t, c);
             const float dx = x - g.cx, dy = y - g.cy, len = std::hypot(dx, dy);
             if (len < 1) continue;
             const float ux = dx / len, uy = dy / len, head = 11 * S;
             for (float side : {-1.0f, 1.0f}) {
                 const float hx = -ux * 0.9f + -uy * 0.45f * side, hy = -uy * 0.9f + ux * 0.45f * side;
-                drawLine(overlay_, x, y, x + hx * head, y + hy * head, t, c);
+                drawLine(*overlay_, x, y, x + hx * head, y + hy * head, t, c);
             }
         }
-        overlay_.rect(g.cx - 4 * S, g.cy - 4 * S, 8 * S, 8 * S, kColorHot);
+        overlay_->rect(g.cx - 4 * S, g.cy - 4 * S, 8 * S, 8 * S, kColorHot);
         return;
     }
     SizeBox box;
@@ -619,8 +619,8 @@ void Editor::drawGizmo() {
         auto square = [&](const Vec3& at, float half, uint32_t fill) {
             float x, y;
             if (!project(at, x, y)) return;
-            overlay_.rect(x - half - S, y - half - S, 2 * (half + S), 2 * (half + S), 0x1A1712E6); // dark rim
-            overlay_.rect(x - half, y - half, 2 * half, 2 * half, fill);
+            overlay_->rect(x - half - S, y - half - S, 2 * (half + S), 2 * (half + S), 0x1A1712E6); // dark rim
+            overlay_->rect(x - half, y - half, 2 * half, 2 * half, fill);
         };
         for (int k = 0; k < 8 && !box.sphere; ++k)
             if (faceShown(k & 1 ? 0 : 1) || faceShown(k & 2 ? 2 : 3) || faceShown(k & 4 ? 4 : 5))
@@ -634,17 +634,17 @@ void Editor::drawGizmo() {
         float x, y;
         if (!project(g.pivot + axes[i] * g.length, x, y)) continue;
         const uint32_t c = color(gizmoMode_ == GizmoMode::Scale ? Handle::Scale : handles[i], colors[i]);
-        drawLine(overlay_, g.cx, g.cy, x, y, t, c);
+        drawLine(*overlay_, g.cx, g.cy, x, y, t, c);
         const float dx = x - g.cx, dy = y - g.cy, len = std::hypot(dx, dy);
         if (len < 1) continue;
         if (gizmoMode_ == GizmoMode::Scale) {
-            overlay_.rect(x - 5 * S, y - 5 * S, 10 * S, 10 * S, c); // cube at the end
+            overlay_->rect(x - 5 * S, y - 5 * S, 10 * S, 10 * S, c); // cube at the end
         } else {
             // Arrowhead: two short strokes slanting back
             const float ux = dx / len, uy = dy / len, head = 11 * S;
             for (float side : {-1.0f, 1.0f}) {
                 const float hx = -ux * 0.9f + -uy * 0.45f * side, hy = -uy * 0.9f + ux * 0.45f * side;
-                drawLine(overlay_, x, y, x + hx * head, y + hy * head, t, c);
+                drawLine(*overlay_, x, y, x + hx * head, y + hy * head, t, c);
             }
         }
     }
@@ -653,5 +653,5 @@ void Editor::drawGizmo() {
     const uint32_t c = color(centerHandle, 0xF2E6CCFF);
     float cx = g.cx, cy = g.cy;
     if (sized && !project(box.foot + Vec3{0, box.size.y * 0.5f, 0}, cx, cy)) return;
-    overlay_.outline(cx - 7 * S, cy - 7 * S, 14 * S, 14 * S, std::max(1.5f, 2 * S), c);
+    overlay_->outline(cx - 7 * S, cy - 7 * S, 14 * S, 14 * S, std::max(1.5f, 2 * S), c);
 }

@@ -1,5 +1,6 @@
 #include "renderer/passes/HudRenderer.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <span>
@@ -279,7 +280,7 @@ void HudRenderer::createPipelines(VkDevice device, const TargetFormat& target) {
 }
 
 void HudRenderer::destroy(VkDevice device) {
-    buffer_.destroy(device);
+    for (DynamicBuffer& b : buffers_) b.destroy(device);
     destroyPipelines(device);
     vkDestroyPipelineLayout(device, layout_, nullptr);
     vkDestroyDescriptorPool(device, pool_, nullptr);
@@ -309,7 +310,7 @@ void HudRenderer::destroyPipelines(VkDevice device) {
 }
 
 void HudRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, VkExtent2D screen,
-                         const Overlay& overlay) {
+                         const Overlay& overlay, int target) {
     instances_.clear();
     for (const OverlayQuad& q : overlay.quads()) {
         // 0xRRGGBBAA -> bytes R, G, B, A in memory
@@ -319,7 +320,7 @@ void HudRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fram
     }
     if (instances_.empty()) return;
 
-    VkBuffer buffer = buffer_.upload(ctx, frameSlot, std::as_bytes(std::span(instances_)));
+    VkBuffer buffer = buffers_[std::clamp(target, 0, kMaxTargets - 1)].upload(ctx, frameSlot, std::as_bytes(std::span(instances_)));
     const PushConstants pc{
         .screen = {(float)screen.width, (float)screen.height},
         .srgbTarget = srgbTarget_ ? 1.0f : 0.0f,

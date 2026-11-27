@@ -18,7 +18,10 @@ public:
 
     // Returns false if the window currently has no area; then call recreate() later.
     // vsync = false: present images immediately (for measuring the frame rate), if possible
-    bool init(const VulkanContext& ctx, const Window& window, bool vsync = true);
+    // surface: of this window if it is not the main one (VulkanContext::surface). nonBlocking: never wait when
+    // presenting (a further window that shows only the interface: a hidden one must not hold up the main window)
+    bool init(const VulkanContext& ctx, const Window& window, bool vsync = true, VkSurfaceKHR surface = VK_NULL_HANDLE,
+              bool nonBlocking = false);
     void destroy();
 
     // Waits for the GPU and recreates the swapchain (e.g. after a resize).
@@ -48,6 +51,8 @@ private:
 
     const VulkanContext*     ctx_ = nullptr;
     const Window*            window_ = nullptr;
+    VkSurfaceKHR             surface_ = VK_NULL_HANDLE; // the surface it presents to
+    bool                     nonBlocking_ = false;
     VkPresentModeKHR         presentMode_ = VK_PRESENT_MODE_FIFO_KHR;
     VkSurfaceFormatKHR       format_{};
     VkSwapchainKHR           swapchain_ = VK_NULL_HANDLE;

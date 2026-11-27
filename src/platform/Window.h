@@ -50,6 +50,13 @@ public:
     // user is doing; rendering and screenshots work as usual). SDL: the "offscreen" video driver; Windows: the window
     // is created but never shown
     void setHidden(bool hidden) { hidden_ = hidden; }
+    // A further window of the same program, with the frame of the system (editor: a tab in its own window). The main
+    // window must exist (create) and keeps pumping the messages: its processMessages also begins the input frame of the
+    // further windows and hands them their events. It ends with destroy() (before the main window); closeRequested()
+    // tells that the user closed it
+    void createExtra(const char* title, int clientWidth, int clientHeight);
+    bool closeRequested() const { return closeRequested_; }
+    void raise();                // bring it to the front
     void destroy();
     // Name of the monitor the window currently sits on (Linux: connector/model according to SDL, Windows: device name)
     std::string monitorName() const;
@@ -170,6 +177,7 @@ private:
 #endif
     mutable bool textInputRequested_ = false;
     CursorShape  cursorShape_ = CursorShape::Arrow;
+    bool         extra_ = false; // created by createExtra: does not pump messages, does not end the window system
     std::vector<std::string> droppedFiles_;
     std::string  appId_ = "best3dgame";
     bool         hidden_ = false;

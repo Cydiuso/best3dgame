@@ -37,7 +37,7 @@ void Editor::openNodeSuggestions(const LogicPin& from, float canvasX, float canv
     suggestSearch_.clear();
     suggestScroll_ = 0;
     suggestIndex_ = 0;
-    ui_.focus(-1);
+    ui_->focus(-1);
 }
 
 // Every node of the catalog that has a pin the dragged link can end at: an input of the same type for a link that
@@ -87,7 +87,7 @@ void Editor::suggestionRect(size_t count, float& x, float& y, float& w, float& h
     h = (kListHeadH + kListRowH * (float)std::clamp((int)count, 1, kListRows) + 6) * S;
     x = logicView_[0] + (suggestX_ - logicX_) * z;
     y = logicView_[1] + (suggestY_ - logicY_) * z;
-    x = std::clamp(x, 2 * S, std::max(2 * S, (float)window_.clientWidth() - w - 2 * S));
+    x = std::clamp(x, 2 * S, std::max(2 * S, (float)window_->clientWidth() - w - 2 * S));
     y = std::clamp(y, contentTop(), std::max(contentTop(), contentBottom() - h));
 }
 
@@ -98,8 +98,8 @@ void Editor::updateNodeSuggestions() {
         suggestOpen_ = false;
         return;
     }
-    Input& in = window_.input();
-    window_.requestTextInput(); // typing narrows the list
+    Input& in = window_->input();
+    window_->requestTextInput(); // typing narrows the list
     if (!in.typedText().empty()) {
         suggestSearch_ += in.typedText();
         suggestIndex_ = 0;
@@ -171,37 +171,37 @@ void Editor::drawNodeSuggestions() {
     const float S = s(), rowH = kListRowH * S, line = std::max(1.0f, std::round(S));
     float x, y, w, h;
     suggestionRect(list.size(), x, y, w, h);
-    overlay_.rect(x + 3 * S, y + 3 * S, w, h, 0x00000050); // a hint of a shadow, like the menu
-    overlay_.rect(x, y, w, h, th().header);
-    overlay_.outline(x, y, w, h, line, th().ui.fieldBorder);
+    overlay_->rect(x + 3 * S, y + 3 * S, w, h, 0x00000050); // a hint of a shadow, like the menu
+    overlay_->rect(x, y, w, h, th().header);
+    overlay_->outline(x, y, w, h, line, th().ui.fieldBorder);
 
     // Head: what is searched for – the kind of the dragged pin as a colored mark in front
     const PinType type = logicPinType(suggestFrom_);
-    overlay_.rect(x + 8 * S, y + 9 * S, 8 * S, 8 * S, pinColor(th(), type));
+    overlay_->rect(x + 8 * S, y + 9 * S, 8 * S, 8 * S, pinColor(th(), type));
     const float textY = y + (kListHeadH * S - Overlay::lineHeight(S)) * 0.5f;
     if (suggestSearch_.empty())
-        overlay_.text(x + 22 * S, textY, fitText(tr("Fitting nodes - type to search"), w - 30 * S, S), th().textDim, S, false);
+        overlay_->text(x + 22 * S, textY, fitText(tr("Fitting nodes - type to search"), w - 30 * S, S), th().textDim, S, false);
     else
-        overlay_.text(x + 22 * S, textY, fitText(suggestSearch_ + "_", w - 30 * S, S), th().text, S, false);
-    overlay_.rect(x + line, y + kListHeadH * S - line, w - 2 * line, line, th().ui.fieldBorder);
+        overlay_->text(x + 22 * S, textY, fitText(suggestSearch_ + "_", w - 30 * S, S), th().text, S, false);
+    overlay_->rect(x + line, y + kListHeadH * S - line, w - 2 * line, line, th().ui.fieldBorder);
 
     const float listTop = y + kListHeadH * S, listBottom = y + h - 4 * S;
     if (list.empty()) {
-        overlay_.text(x + 10 * S, listTop + 3 * S, fitText(tr("No node fits"), w - 20 * S, S), th().textDim, S, false);
+        overlay_->text(x + 10 * S, listTop + 3 * S, fitText(tr("No node fits"), w - 20 * S, S), th().textDim, S, false);
         return;
     }
     for (size_t i = 0; i < list.size(); ++i) {
         const float ry = listTop + (float)i * rowH - suggestScroll_;
         if (ry < listTop - 1 || ry + rowH > listBottom + 1) continue;
-        if ((int)i == suggestIndex_) overlay_.rect(x + line, ry, w - 2 * line, rowH, th().selection);
-        overlay_.rect(x + 8 * S, ry + 4 * S, 4 * S, rowH - 8 * S, categoryColor(list[i].def->category));
-        overlay_.text(x + 18 * S, ry + (rowH - Overlay::lineHeight(S)) * 0.5f, fitText(list[i].label, w - 28 * S, S),
+        if ((int)i == suggestIndex_) overlay_->rect(x + line, ry, w - 2 * line, rowH, th().selection);
+        overlay_->rect(x + 8 * S, ry + 4 * S, 4 * S, rowH - 8 * S, categoryColor(list[i].def->category));
+        overlay_->text(x + 18 * S, ry + (rowH - Overlay::lineHeight(S)) * 0.5f, fitText(list[i].label, w - 28 * S, S),
                       th().text, S, false);
     }
     // More below or above than fits: a thin bar at the right edge shows where the section stands
     if ((int)list.size() > kListRows) {
         const float track = listBottom - listTop, total = (float)list.size() * rowH;
-        overlay_.rect(x + w - 4 * S, listTop + track * suggestScroll_ / total, 2 * S, track * track / total, th().textDim);
+        overlay_->rect(x + w - 4 * S, listTop + track * suggestScroll_ / total, 2 * S, track * track / total, th().textDim);
     }
 }
 

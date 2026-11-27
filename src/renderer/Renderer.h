@@ -139,6 +139,12 @@ struct FrameData {
     std::span<const GrassBender> grassBenders;   // the grass gives way here (figures, effects/GrassTrail)
     const OutlineData* outline = nullptr;        // objects with an outline (editor: the selection), OutlineData.h
     const Overlay*   overlay = nullptr;          // 2D UI (menus, HUD)
+    // Interface of further windows (Renderer::addOverlayWindow; editor: a tab in its own window)
+    struct WindowOverlay {
+        int            window = -1;       // as addOverlayWindow returned it
+        const Overlay* overlay = nullptr;
+    };
+    std::span<const WindowOverlay> windowOverlays;
 };
 
 // Owns the Vulkan context, swapchain, depth buffer and all drawing passes; takes care of frames in flight.
@@ -191,8 +197,23 @@ public:
     }
     void drawFrame(const FrameData& frame);
 
-    // Saves the next drawn image as BMP (developer tool)
-    void requestScreenshot(std::string path) { screenshotPath_ = std::move(path); }
+    // Saves the next drawn image as BMP (developer tool). overlayWindow >= 0: the picture of that further window
+    void requestScreenshot(std::string path, int overlayWindow = -1) {
+        screenshotPath_ = std::move(path);
+        screenshotWindow_ = overlayWindow;
+    }
+
+    // --- Further windows of the program that show only the 2D interface (editor: a tab in its own window). Each has
+    // its own swapchain; its picture is drawn into the frame of the main window and presented with it, without ever
+    // waiting for that window (a hidden or covered one must not hold up the main window). ---
+    static constexpr int kMaxOverlayWindows = HudRenderer::kMaxTargets - 1;
+    // Returns its number for FrameData::windowOverlays, -1 if it cannot be shown (no room, the GPU cannot present to
+    // it, another color format than the main window)
+    int  addOverlayWindow(const Window& window);
+    void removeOverlayWindow(int index); // before the window is destroyed
+    void overlayWindowResized(int index) {
+        if (index >= 0 && index < kMaxOverlayWindows && overlayWindows_[(size_t)index]) overlayWindows_[(size_t)index]->dirty = true;
+    }
     // Fetch the next image into memory instead of a file (editor: thumbnails of the assets) – without the UI (grabbed
     // before the HUD; on the screen it still lies on top, e.g. a loading image).
     // takeCapture returns it as soon as it is there: RGBA bytes (sRGB-encoded as on the screen), rows from the top
@@ -332,6 +353,24 @@ private:
     bool checkProbeMotions(std::span<const TreeMotion> motions);
     // after: layout afterwards (PRESENT_SRC at the end of the frame, COLOR_ATTACHMENT if the UI still follows)
     void recordScreenshotCopy(VkCommandBuffer cmd, VkImage image, VkImageLayout after = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    struct OverlayWindow {
+        const Window* window = nullptr;
+        VkSurfaceKHR  surface = VK_NULL_HANDLE;
+        Swapchain     swapchain;
+        VkSemaphore   acquired[kFramesInFlight] = {}; // "image acquired" per frame in flight
+        bool          dirty = false;                  // resized: create the swapchain anew
+    };
+    struct OverlayShown { // a further window that gets a picture in this frame
+        OverlayWindow* window = nullptr;
+        const Overlay* overlay = nullptr;
+        uint32_t       image = 0;
+        int            index = 0;
+    };
+    void recordOverlayWindows(VkCommandBuffer cmd); // at the end of the frame's commands
+    std::array<std::unique_ptr<OverlayWindow>, kMaxOverlayWindows> overlayWindows_;
+    std::vector<OverlayShown> overlaysShown_;
+    VkExtent2D       screenshotExtent_{}; // size of the image being captured
+    int              screenshotWindow_ = -1; // requestScreenshot: of this further window (-1 = the main window)
     void saveScreenshot();
 
     // Format of the HDR intermediate image and of all images the scene draws into (copy, mirror, probe): half float

@@ -76,10 +76,10 @@ void Editor::renameRuneReferences(const std::string& before, const std::string& 
 void Editor::drawStyleWorkspace() {
     Rune* rune = project_.findRune(runeOpen_);
     if (!rune) return;
-    const float S = s(), W = (float)window_.clientWidth(), top = contentTop(), bottom = contentBottom();
+    const float S = s(), W = (float)window_->clientWidth(), top = contentTop(), bottom = contentBottom();
     panelGround(0, top, W, bottom - top);
     const float pageTop = top + std::round(kHeaderH * S);
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     if (in.mouseY() >= pageTop && in.mouseY() < bottom && in.wheel() != 0) styleScroll_ -= in.wheel() * 48 * S;
     styleScroll_ = std::clamp(styleScroll_, 0.0f, std::max(0.0f, styleHeight_ - (bottom - pageTop)));
 
@@ -90,11 +90,11 @@ void Editor::drawStyleWorkspace() {
     const float rowH = kRowH * S, rowGap = 6 * S, labelW = 60 * S;
     float y = y0;
     auto heading = [&](float hx, float& hy, std::string_view text) {
-        overlay_.text(hx, hy, text, th().accent, S, true, FontStyle::Bold);
+        overlay_->text(hx, hy, text, th().accent, S, true, FontStyle::Bold);
         hy += 22 * S;
     };
     auto note = [&](float nx, float& ny, std::string_view text) {
-        ny += wrappedText(overlay_, nx, ny, colW, text, th().textDim, S * 0.9f) + rowGap;
+        ny += wrappedText(*overlay_, nx, ny, colW, text, th().textDim, S * 0.9f) + rowGap;
     };
     // Number fields of a table (StyleField or SideField); the explanation of the row under the mouse in the status bar
     auto fields = [&](auto table, auto& style) {
@@ -114,19 +114,19 @@ void Editor::drawStyleWorkspace() {
     heading(x0, y, tr(runeKindName(rune->kind)));
     const std::string path = rune->path;
     std::string name = rune->name();
-    ui_.textField(tr("Name"), name, 40, x0, y, colW, rowH, labelW);
+    ui_->textField(tr("Name"), name, 40, x0, y, colW, rowH, labelW);
     if (name != rune->name()) renameRune(path, name); // only valid and free names take
     y += rowH + rowGap;
     rune = project_.findRune(runeOpen_); // (renaming changed the path)
     if (!rune) return;
-    overlay_.text(x0, y, fitText(trf("Folder: {}", rune->folder().empty() ? tr("(top level)") : rune->folder()), colW, S),
+    overlay_->text(x0, y, fitText(trf("Folder: {}", rune->folder().empty() ? tr("(top level)") : rune->folder()), colW, S),
                   th().textDim, S);
     y += 30 * S;
     if (rune->kind == RuneKind::Character) {
         CharacterStyle& c = rune->character;
         heading(x0, y, tr("Movement"));
         const int side = c.movement == Movement::Side ? 1 : 0;
-        if (const int step = ui_.choice(tr("Movement"), side ? tr("Jump and run") : tr("Free (3D)"), x0, y, colW, rowH, side, 2)) {
+        if (const int step = ui_->choice(tr("Movement"), side ? tr("Jump and run") : tr("Free (3D)"), x0, y, colW, rowH, side, 2)) {
             c.movement = std::clamp(side + step, 0, 1) ? Movement::Side : Movement::Free;
             projectChanged();
         }
@@ -138,7 +138,7 @@ void Editor::drawStyleWorkspace() {
         heading(x0, y, tr("Figure"));
         const auto at = std::ranges::find(kFigureChoices, c.figure);
         const int index = at == std::end(kFigureChoices) ? 0 : (int)(at - std::begin(kFigureChoices));
-        if (const int step = ui_.choice(tr("Model"), tr(figureName(c.figure)), x0, y, colW, rowH, index, (int)std::size(kFigureChoices))) {
+        if (const int step = ui_->choice(tr("Model"), tr(figureName(c.figure)), x0, y, colW, rowH, index, (int)std::size(kFigureChoices))) {
             c.figure = kFigureChoices[std::clamp(index + step, 0, (int)std::size(kFigureChoices) - 1)];
             projectChanged();
         }
@@ -163,25 +163,25 @@ void Editor::drawStyleWorkspace() {
             CharacterAction& action = c.actions[i];
             const float removeW = 26 * S, keyW = 150 * S, nameW = colW - keyW - removeW - 2 * rowGap;
             const std::string before = action.name;
-            ui_.textField("", action.name, 24, x0, y, nameW, rowH, 0);
+            ui_->textField("", action.name, 24, x0, y, nameW, rowH, 0);
             if (action.name != before) projectChanged();
             const std::span<const ActionKey> keys = actionKeys();
             int key = 0;
             for (size_t k = 0; k < keys.size(); ++k)
                 if (action.key == keys[k].key) key = (int)k;
-            if (const int step = ui_.choice("", keyLabel(keys[(size_t)key].name), x0 + nameW + rowGap, y, keyW, rowH, key,
+            if (const int step = ui_->choice("", keyLabel(keys[(size_t)key].name), x0 + nameW + rowGap, y, keyW, rowH, key,
                                             (int)keys.size())) {
                 action.key = keys[(size_t)std::clamp(key + step, 0, (int)keys.size() - 1)].key;
                 projectChanged();
             }
-            if (ui_.button("x", x0 + colW - removeW, y, removeW, rowH)) removeAction = (int)i;
+            if (ui_->button("x", x0 + colW - removeW, y, removeW, rowH)) removeAction = (int)i;
             y += rowH + 4 * S;
         }
         if (removeAction >= 0) {
             c.actions.erase(c.actions.begin() + removeAction);
             projectChanged();
         }
-        if (c.actions.size() < (size_t)kMaxCharacterActions && ui_.button(tr("+ Action"), x0, y, colW, rowH)) {
+        if (c.actions.size() < (size_t)kMaxCharacterActions && ui_->button(tr("+ Action"), x0, y, colW, rowH)) {
             std::string fresh = tr("Action");
             for (int n = 2; c.actionIndex(fresh) >= 0; ++n) fresh = std::format("{} {}", tr("Action"), n);
             c.actions.push_back({fresh, "q"});
@@ -192,7 +192,7 @@ void Editor::drawStyleWorkspace() {
                        "once (\"Action pressed\": a dash, a double jump), the rules of the match hear it as \"Player "
                        "triggers an action\" (heal, shoot). Keys the game uses itself (E, C, V, B, Tab) are better left free."));
         heading(x0, y, tr("Graph"));
-        if (ui_.button(rune->graph.nodes.empty() ? tr("Open the graph") : trn("Open the graph ({} node)", "Open the graph ({} nodes)",
+        if (ui_->button(rune->graph.nodes.empty() ? tr("Open the graph") : trn("Open the graph ({} node)", "Open the graph ({} nodes)",
                                                                               (int)rune->graph.nodes.size()),
                        x0, y, colW, rowH, true))
             styleGraph_ = true;
@@ -209,7 +209,7 @@ void Editor::drawStyleWorkspace() {
     heading(x1, y, tr("Used by"));
     std::string& projectRef = character ? project_.characterRune : project_.cameraRune;
     const bool ofProject = projectRef == rune->path;
-    if (ui_.checkbox(character ? tr("Character of the project") : tr("Camera of the project"), ofProject, x1, y, colW, rowH)) {
+    if (ui_->checkbox(character ? tr("Character of the project") : tr("Camera of the project"), ofProject, x1, y, colW, rowH)) {
         projectRef = ofProject ? std::string() : rune->path;
         projectChanged();
     }
@@ -217,7 +217,7 @@ void Editor::drawStyleWorkspace() {
     if (scene_) {
         std::string& sceneRef = character ? scene_->character : scene_->camera;
         const bool ofScene = sceneRef == rune->path;
-        if (ui_.checkbox(trf("In the scene {}", scene_->name), ofScene, x1, y, colW, rowH)) {
+        if (ui_->checkbox(trf("In the scene {}", scene_->name), ofScene, x1, y, colW, rowH)) {
             sceneRef = ofScene ? std::string() : rune->path;
             changed_ = true;
         }
@@ -225,14 +225,14 @@ void Editor::drawStyleWorkspace() {
     }
     y += rowGap;
     const float textW = colW;
-    y += wrappedText(overlay_, x1, y, textW,
+    y += wrappedText(*overlay_, x1, y, textW,
                      character ? tr("A match starts with the character of its map, otherwise with that of the project. "
                                     "The logic gives a player another one with the node \"Set character\" - e.g. jump "
                                     "and run in a section of the map (event \"Player enters a volume\").")
                                : tr("A match starts with the camera of its map, otherwise with that of the project. The "
                                     "logic gives a player another one with the node \"Set camera\"."),
                      th().textDim, S * 0.9f) + 2 * rowGap;
-    if (ui_.button(tr("Project settings"), x1, y, colW, rowH)) openTab(Workspace::Project);
+    if (ui_->button(tr("Project settings"), x1, y, colW, rowH)) openTab(Workspace::Project);
     y += rowH;
     lowest = std::max(lowest, y);
     styleHeight_ = lowest + styleScroll_ + 12 * S - pageTop;
@@ -247,15 +247,15 @@ void Editor::drawCameraInspector(float x, float& y, float w) {
     Rune* rune = project_.findRune(runeOpen_);
     if (!rune) return;
     const float S = s(), rowH = kRowH * S, gap = 6 * S, labelW = 96 * S;
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     auto heading = [&](std::string_view text) {
-        overlay_.text(x, y, text, th().accent, S, true, FontStyle::Bold);
+        overlay_->text(x, y, text, th().accent, S, true, FontStyle::Bold);
         y += 22 * S;
     };
     heading(tr("Camera"));
     const std::string path = rune->path;
     std::string name = rune->name();
-    ui_.textField(tr("Name"), name, 40, x, y, w, rowH, labelW);
+    ui_->textField(tr("Name"), name, 40, x, y, w, rowH, labelW);
     if (name != rune->name()) renameRune(path, name); // only valid and free names take
     y += rowH + gap;
     rune = project_.findRune(runeOpen_); // (renaming changed the path)
@@ -263,7 +263,7 @@ void Editor::drawCameraInspector(float x, float& y, float w) {
     CameraStyle& c = rune->camera;
     heading(tr("View"));
     const int view = (int)c.view;
-    if (const int step = ui_.choice(tr("View"), tr(cameraViewName(c.view)), x, y, w, rowH, view, 3)) {
+    if (const int step = ui_->choice(tr("View"), tr(cameraViewName(c.view)), x, y, w, rowH, view, 3)) {
         c.resetFor((CameraView)std::clamp(view + step, 0, 2)); // the values that fit the new view
         projectChanged();
     }
@@ -278,7 +278,7 @@ void Editor::drawCameraInspector(float x, float& y, float w) {
         if (in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH) hint_ = tr(field.help);
         y += rowH + 4 * S;
     }
-    y += wrappedText(overlay_, x, y, w,
+    y += wrappedText(*overlay_, x, y, w,
                      rune->graph.nodes.empty()
                          ? tr("Without nodes the picture is this view. For a camera of your own start with \"Every "
                               "frame\", take \"Camera of the view\" or the figure, and end with \"Set camera\": "
@@ -288,24 +288,24 @@ void Editor::drawCameraInspector(float x, float& y, float w) {
                      th().textDim, S * 0.9f) + 2 * gap;
     heading(tr("Used by"));
     const bool ofProject = project_.cameraRune == rune->path;
-    if (ui_.checkbox(tr("Camera of the project"), ofProject, x, y, w, rowH)) {
+    if (ui_->checkbox(tr("Camera of the project"), ofProject, x, y, w, rowH)) {
         project_.cameraRune = ofProject ? std::string() : rune->path;
         projectChanged();
     }
     y += rowH + gap;
     if (scene_) {
         const bool ofScene = scene_->camera == rune->path;
-        if (ui_.checkbox(fitText(trf("In the scene {}", scene_->name), w - 40 * S, S), ofScene, x, y, w, rowH)) {
+        if (ui_->checkbox(fitText(trf("In the scene {}", scene_->name), w - 40 * S, S), ofScene, x, y, w, rowH)) {
             scene_->camera = ofScene ? std::string() : rune->path;
             changed_ = true;
         }
         y += rowH + gap;
     }
-    y += wrappedText(overlay_, x, y, w,
+    y += wrappedText(*overlay_, x, y, w,
                      tr("A match starts with the camera of its map, otherwise with that of the project. The logic gives a "
                         "player another one with the node \"Set camera\"."),
                      th().textDim, S * 0.9f) + gap;
-    if (ui_.button(tr("Project settings"), x, y, w, rowH)) openTab(Workspace::Project);
+    if (ui_->button(tr("Project settings"), x, y, w, rowH)) openTab(Workspace::Project);
     y += rowH;
 }
 
@@ -314,24 +314,24 @@ void Editor::drawCharacterInspector(float x, float& y, float w) {
     Rune* rune = project_.findRune(runeOpen_);
     if (!rune) return;
     const float S = s(), rowH = kRowH * S, gap = 6 * S;
-    overlay_.text(x, y, tr("Character"), th().accent, S, true, FontStyle::Bold);
+    overlay_->text(x, y, tr("Character"), th().accent, S, true, FontStyle::Bold);
     y += 22 * S;
-    overlay_.text(x, y, fitText(rune->path, w, S), th().text, S);
+    overlay_->text(x, y, fitText(rune->path, w, S), th().text, S);
     y += 24 * S;
-    if (ui_.button(tr("Values of the character"), x, y, w, rowH, true)) styleGraph_ = false;
+    if (ui_->button(tr("Values of the character"), x, y, w, rowH, true)) styleGraph_ = false;
     y += rowH + 2 * gap;
-    y += wrappedText(overlay_, x, y, w,
+    y += wrappedText(*overlay_, x, y, w,
                      tr("The graph runs in every simulation step of a player with this character (60 per second), on "
                         "the server and in the prediction of the client. Start with \"Every step\" or \"Action "
                         "pressed\". Its variables belong to each player: at most four numbers."),
                      th().textDim, S * 0.9f) + 2 * gap;
-    overlay_.text(x, y, tr("Actions"), th().accent, S, true, FontStyle::Bold);
+    overlay_->text(x, y, tr("Actions"), th().accent, S, true, FontStyle::Bold);
     y += 22 * S;
     if (rune->character.actions.empty()) {
-        y += wrappedText(overlay_, x, y, w, tr("None yet: add them under the values of the character."), th().textDim, S * 0.9f) + gap;
+        y += wrappedText(*overlay_, x, y, w, tr("None yet: add them under the values of the character."), th().textDim, S * 0.9f) + gap;
     }
     for (const CharacterAction& action : rune->character.actions) {
-        overlay_.text(x, y, fitText(std::format("{}  ·  {}", action.name, keyLabel(actionKeyName(action.key))), w, S), th().text, S);
+        overlay_->text(x, y, fitText(std::format("{}  ·  {}", action.name, keyLabel(actionKeyName(action.key))), w, S), th().text, S);
         y += 20 * S;
     }
 }
@@ -341,37 +341,37 @@ void Editor::drawHudInspector(float x, float& y, float w) {
     Rune* rune = project_.findRune(runeOpen_);
     if (!rune) return;
     const float S = s(), rowH = kRowH * S, gap = 6 * S, labelW = 96 * S;
-    overlay_.text(x, y, tr("HUD"), th().accent, S, true, FontStyle::Bold);
+    overlay_->text(x, y, tr("HUD"), th().accent, S, true, FontStyle::Bold);
     y += 22 * S;
     const std::string path = rune->path;
     std::string name = rune->name();
-    ui_.textField(tr("Name"), name, 40, x, y, w, rowH, labelW);
+    ui_->textField(tr("Name"), name, 40, x, y, w, rowH, labelW);
     if (name != rune->name()) renameRune(path, name);
     y += rowH + gap;
     rune = project_.findRune(runeOpen_); // (renaming changed the path)
     if (!rune) return;
-    if (ui_.checkbox(tr("Built-in HUD too"), rune->hud.builtin, x, y, w, rowH)) {
+    if (ui_->checkbox(tr("Built-in HUD too"), rune->hud.builtin, x, y, w, rowH)) {
         rune->hud.builtin = !rune->hud.builtin;
         projectChanged();
     }
     y += rowH + gap;
     const bool ofProject = project_.hudRune == rune->path;
-    if (ui_.checkbox(tr("HUD of the project"), ofProject, x, y, w, rowH)) {
+    if (ui_->checkbox(tr("HUD of the project"), ofProject, x, y, w, rowH)) {
         project_.hudRune = ofProject ? std::string() : rune->path;
         projectChanged();
     }
     y += rowH + 2 * gap;
-    y += wrappedText(overlay_, x, y, w,
+    y += wrappedText(*overlay_, x, y, w,
                      tr("The graph runs for every picture at each player: start with \"Draw the HUD\" and draw texts, "
                         "bars and boxes. Positions count in units of the interface from an anchor (7 = top left, 5 = "
                         "center, 3 = bottom right), so it fits every window. Values come from the own figure and from the "
                         "rules (\"Value of the match\")."),
                      th().textDim, S * 0.9f) + gap;
-    y += wrappedText(overlay_, x, y, w,
+    y += wrappedText(*overlay_, x, y, w,
                      rune->hud.builtin ? tr("The health bar, the action bar and the map of the game stay.")
                                        : tr("Only what this graph draws is shown (plus messages and chat)."),
                      th().textDim, S * 0.9f) + 2 * gap;
-    if (ui_.button(tr("Project settings"), x, y, w, rowH)) openTab(Workspace::Project);
+    if (ui_->button(tr("Project settings"), x, y, w, rowH)) openTab(Workspace::Project);
     y += rowH;
 }
 

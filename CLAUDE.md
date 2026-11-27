@@ -63,9 +63,11 @@ build-android.bat          # build the Android APK, install it on the phone and 
 There are no automatic tests; checking is done with the test mode (runs headless without input). Add `--hidden` to
 every test run of game and editor (not written out in the examples below): then no window appears on the screen
 (Linux: SDL's "offscreen" video driver, Windows: the window is never shown) and nothing pops up over what the user is
-doing – rendering, `--screenshot` and the measurements work as usual, and the window has exactly the size of a test
-run (1280 x 720, editor 1600 x 900; a desktop with window rules may resize a visible one). Leave it out only when the
-window itself is the subject (`--fullscreen`, display mode, presentation):
+doing – rendering and `--screenshot` work as usual, and the window has exactly the size of a test run (1280 x 720,
+editor 1600 x 900; a desktop with window rules may resize a visible one). Leave it out when the window itself is the
+subject (`--fullscreen`, display mode, presentation, several windows) and **when measuring**: a hidden run draws to a
+surface without a screen, and not every GPU offers that – on the developer's machine it then runs on the integrated GPU
+instead of the NVIDIA card (the log line "GPU: ..." says which one), so its frame times say nothing about the real one:
 
 ```sh
 B=build/linux-Release
@@ -215,7 +217,10 @@ XDG_DATA_HOME=/tmp/ed $B/best3dgame --scene Testkarte --frames 60 --novsync --ca
 Project (visual logic and templates, src/logic): editor with `--workspace project|logic|templates` and `--project NAME`
 (loads it or begins a copy of the example under this name). Script steps: `workspace scene|project|logic|templates`
 (opens that tab: logic = the first rune of the project, templates = the template chosen last), `close-tab`, `move-tab
-POSITION` (the active tab to this place; 1 = right after the project), `project
+POSITION` (the active tab to this place; 1 = right after the project), `detach-tab` (the active rune tab into a window
+of its own; a test run with `--screenshot F` also writes its picture as `F.window.bmp`, the output names "Tab window:
+RUNE"), `dock-tab` (the first tab window back into the main window), `tab-menu` (the right click menu of the active
+tab), `project
 NAME`, `node KIND X Y [VARIABLE]` (into the rune of the active tab; new nodes count from the highest number + 1, in the
 rune GameMode of the example from 82),
 `value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in a .rune file; pins by their key,
@@ -424,6 +429,8 @@ src/core/      Log (logInfo/fatal with std::format), CommandLine (UTF-8 argument
                code; chooseStartLanguage: --lang, test runs English, saved, system. Only the client calls tr())
 src/math/      Math.h (Vec3, Mat4, ...), Noise.h, Random.h – deterministic, the same on client and server
 src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSdl.cpp = SDL3 (Linux)
+               Further windows of the same program (createExtra, editor: a tab in its own window): with the frame of
+               the system, pumped by the main window's processMessages, closeRequested() when the user closes one
                Own title bar (create ownTitleBar, editor): window without the system's frame, the program draws the
                bar and reports its strip (setTitleBarArea); Win32: WM_NCCALCSIZE/WM_NCHITTEST (the system keeps
                moving, snapping, double click), SDL: borderless + SDL_SetWindowHitTest (X11/Wayland; the double click
@@ -845,7 +852,22 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                Visual Studio – "Project" always first and only as its icon (its name under the mouse; the button of
                the title bar only says "Project", the window title names it), "Scene" always, every rune and template
                opened with a cross to close; all but the project can be dragged to another place (tabDrag_, moveTab); the kind of the active tab is the workspace (workspace_: Scene, Project, Logic = its rune
-               runeOpen_, Templates = its template); a rune tab keeps the section of its canvas. Page Project
+               runeOpen_, Templates = its template); a rune tab keeps the section of its canvas.
+               Tabs in their own window (EditorWindows.cpp, Editor::TabWindow): a rune tab leaves the main window by
+               "Open in its own window" (right click on the tab) or by dragging it down out of the bar, and comes back
+               when its window is closed or by "Into the main window". It is the same process – one project, one
+               history: platform/Window::createExtra makes a further window (the main window keeps pumping the messages
+               and hands every window its events; Win32: each has its own window procedure), Renderer::
+               addOverlayWindow gives it a swapchain of its own that shows only an overlay (FrameData::windowOverlays;
+               drawn into the frame of the main window, one submit and one present for all, MAILBOX so a hidden window
+               never blocks – hence only runes: scene and template preview need the 3D picture of the main window).
+               The editor code draws into "the current window": window_, overlay_ and ui_ are pointers that
+               drawTabWindows sets to the tab window's while it is drawn, and the state of the logic workspace
+               (LogicView: rune, section, selection, drags, errors ...) is swapped into the members for that time.
+               Code that changes what the main window shows (openTab, enterTab, undo) takes the main window's set back
+               for its scope (MainViewScope). A new member that belongs to the canvas of a rune goes into LogicView
+               and swapLogicView; every window compiles anew when the project changed elsewhere (projectRevision_).
+               Page Project
                (EditorProjectPage.cpp, three columns, scrolls as a whole): name, map, character and camera
                (choice, open, new; EditorStyleRunes.cpp: the tab of a character is a form – movement, figure, values –
                with "used by": project, open scene; the tab of a camera is the canvas with the nodes of the camera

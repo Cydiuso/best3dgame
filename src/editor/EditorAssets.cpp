@@ -570,11 +570,11 @@ void Editor::newEntryMenu() {
 void Editor::drawAssets() {
     const float S = s(), x0 = viewLeft(), y0 = viewBottom(), w0 = viewRight() - viewLeft(), h0 = contentBottom() - y0;
     const float line = std::max(1.0f, std::round(S)), stripH = std::round(kStripH * S), pad = 6 * S;
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     panelGround(x0, y0, w0, h0);
-    overlay_.rect(x0, y0, w0, stripH, th().header);
-    overlay_.rect(x0, y0, w0, line, th().border);
-    overlay_.rect(x0, y0 + stripH - line, w0, line, th().border);
+    overlay_->rect(x0, y0, w0, stripH, th().header);
+    overlay_->rect(x0, y0, w0, line, th().border);
+    overlay_->rect(x0, y0 + stripH - line, w0, line, th().border);
     if (!assetFolder_.empty() && std::ranges::find(project_.runeFolders, assetFolder_) == project_.runeFolders.end())
         assetFolder_.clear(); // the folder shown is gone (deleted, undone)
 
@@ -591,23 +591,23 @@ void Editor::drawAssets() {
         if (folder == dragPath || folder == pathFolder(dragPath) || folder.starts_with(dragPath + "/")) return;
         dropFolder = folder;
         dropHere = true;
-        overlay_.outline(x, y, w, h, std::max(2.0f, 2 * S), th().accent);
+        overlay_->outline(x, y, w, h, std::max(2.0f, 2 * S), th().accent);
     };
 
     // Strip: "+ New" on the right, before it the path – every part leads to that folder
     const float buttonY = y0 + line + 2 * S, buttonH = stripH - 2 * line - 4 * S;
     const std::string newLabel = tr("+ New");
     const float newW = Overlay::textWidth(newLabel, S, FontStyle::Bold) + 16 * S;
-    if (ui_.button(newLabel, x0 + w0 - pad - newW, buttonY, newW, buttonH)) newEntryMenu();
+    if (ui_->button(newLabel, x0 + w0 - pad - newW, buttonY, newW, buttonH)) newEntryMenu();
     // Left of it: the search field and the kind to show (both leave when the strip is too narrow for the path)
     float toolsLeft = x0 + w0 - pad - newW;
     if (w0 > 420 * S) {
         const float searchW = std::min(170 * S, w0 * 0.22f), iconW = iconSize();
         toolsLeft -= searchW + 4 * S;
-        ui_.textField("", assetSearch_, 40, toolsLeft, buttonY, searchW, buttonH, iconW + 5 * S);
+        ui_->textField("", assetSearch_, 40, toolsLeft, buttonY, searchW, buttonH, iconW + 5 * S);
         iconCentered(Icon::Search, toolsLeft + iconW * 0.5f, buttonY + buttonH * 0.5f, th().textDim);
         if (assetSearch_.empty())
-            overlay_.text(toolsLeft + iconW + 11 * S, buttonY + (buttonH - Overlay::lineHeight(S)) * 0.5f, tr("Search"), th().textDim, S);
+            overlay_->text(toolsLeft + iconW + 11 * S, buttonY + (buttonH - Overlay::lineHeight(S)) * 0.5f, tr("Search"), th().textDim, S);
         float filterW = 0;
         const std::string filterLabel = tr(assetFilterName(assetFilter_));
         const float filterMax = 130 * S, filterNeed = Overlay::textWidth(filterLabel, S, FontStyle::Bold) + 2 * kButtonPad * S + iconW;
@@ -623,7 +623,7 @@ void Editor::drawAssets() {
             openPopup(std::move(kinds));
         }
         if (assetFilter_ != AssetFilter::All) // a filter is on: mark the button
-            overlay_.rect(toolsLeft, buttonY + buttonH - std::max(2.0f, 2 * S), filterW, std::max(2.0f, 2 * S), th().accent);
+            overlay_->rect(toolsLeft, buttonY + buttonH - std::max(2.0f, 2 * S), filterW, std::max(2.0f, 2 * S), th().accent);
     }
     const bool searching = !assetSearch_.empty() || assetFilter_ != AssetFilter::All;
     struct Crumb {
@@ -649,15 +649,15 @@ void Editor::drawAssets() {
     const float textY = y0 + (stripH - Overlay::lineHeight(S)) * 0.5f;
     for (size_t i = first; i < crumbs.size(); ++i) {
         if (i > first) {
-            overlay_.text(x + 2 * S, textY, "/", th().textDim, S);
+            overlay_->text(x + 2 * S, textY, "/", th().textDim, S);
             x += sepW;
         }
         const float cw = std::min(crumbWidth(crumbs[i]), std::max(room, 40 * S));
         const bool last = i + 1 == crumbs.size();
         const bool hot = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + cw && in.mouseY() >= buttonY &&
                          in.mouseY() < buttonY + buttonH;
-        if (hot && !last) overlay_.rect(x, buttonY, cw, buttonH, th().hover);
-        overlay_.text(x + 5 * S, textY, fitText(crumbs[i].label, cw - 10 * S, S, FontStyle::Bold),
+        if (hot && !last) overlay_->rect(x, buttonY, cw, buttonH, th().hover);
+        overlay_->text(x + 5 * S, textY, fitText(crumbs[i].label, cw - 10 * S, S, FontStyle::Bold),
                       last ? th().text : hot ? th().text : th().textDim, S, true, FontStyle::Bold);
         dropTarget(crumbs[i].folder, x, buttonY, cw, buttonH);
         if (hot && !last && in.wasMouseClicked()) {
@@ -683,7 +683,7 @@ void Editor::drawAssets() {
         if (overGrid && in.wheel() != 0) assetScroll_ -= in.wheel() * (cardH + gap);
         assetScroll_ = std::clamp(assetScroll_, 0.0f, std::max(0.0f, (float)rows * (cardH + gap) - gap - (gridBottom - gridTop)));
         if (entries.empty())
-            overlay_.text(x0 + pad + 2 * S, gridTop + 2 * S,
+            overlay_->text(x0 + pad + 2 * S, gridTop + 2 * S,
                           fitText(searching ? tr("Nothing in the project fits the search.")
                                             : tr("This folder is empty. Right click: new folder, rune, template ..."),
                                   w0 - 2 * pad, S),
@@ -707,7 +707,7 @@ void Editor::drawAssets() {
             const bool selected = cardChosen_ == key;
             const bool hot = overGrid && in.mouseX() >= cx && in.mouseX() < cx + cardW && in.mouseY() >= cy && in.mouseY() < cy + cardH;
             overCard |= hot;
-            const bool clicked = ui_.card(cx, cy, cardW, cardH, selected || armed) && !renaming(renameKeyOf(entry.path));
+            const bool clicked = ui_->card(cx, cy, cardW, cardH, selected || armed) && !renaming(renameKeyOf(entry.path));
             if (clicked) {
                 const bool twice = cardClicked_ == key && time_ - cardClickAt_ < kDoubleClick;
                 select(0); // the inspector shows the card (like the details of an asset)
@@ -737,14 +737,14 @@ void Editor::drawAssets() {
                 const MonsterDef look = Project::monsterDefsOf({tmpl, 1}).front();
                 drawTemplateIcon(cx + (cardW - pic) * 0.5f, cy + 3 * S, pic, look.style);
                 if (!look.style.model.empty())
-                    overlay_.textCentered(cx + cardW * 0.5f, cy + 4 * S, fitText(look.style.model, cardW - 8 * S, S * 0.8f),
+                    overlay_->textCentered(cx + cardW * 0.5f, cy + 4 * S, fitText(look.style.model, cardW - 8 * S, S * 0.8f),
                                           th().textDim, S * 0.8f);
             } else if (const size_t index = def ? (size_t)(def - assetCatalog().data()) : 0;
                        def && !modelFile && index < hasThumb_.size() && hasThumb_[index]) {
                 const int atlasRow = (int)HudRenderer::kImageAtlasSize / kThumbSize;
                 const float cell = (float)kThumbSize / (float)HudRenderer::kImageAtlasSize;
                 const float u = (float)((int)index % atlasRow) * cell, v = (float)((int)index / atlasRow) * cell;
-                overlay_.image(cx + (cardW - pic) * 0.5f, cy + 3 * S, pic, pic, u, v, u + cell, v + cell,
+                overlay_->image(cx + (cardW - pic) * 0.5f, cy + 3 * S, pic, pic, u, v, u + cell, v + cell,
                                armed || selected ? 0xFFFFFFFF : 0xE6E6E6FF);
             } else {
                 // Where a rune is used: by the open scene (rune, character, camera), by the project (runs, default)
@@ -764,14 +764,14 @@ void Editor::drawAssets() {
                 iconCentered(picture, cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f,
                              entry.kind == EntryKind::Folder ? th().textDim : used || map ? th().accent : th().text, true);
                 if ((map || open) && cardH >= 96 * S)
-                    overlay_.textCentered(cx + cardW * 0.5f, cy + 4 * S,
+                    overlay_->textCentered(cx + cardW * 0.5f, cy + 4 * S,
                                           fitText(map && open ? tr("Map, open") : map ? tr("Map") : tr("Open##state"), cardW - 8 * S,
                                                   S * 0.85f, FontStyle::Bold),
                                           th().accent, S * 0.85f, true, FontStyle::Bold);
             }
             // A result of the search: the folder it lies in, small at the top of the card
             if (searching && !pathFolder(entry.path).empty() && cardH >= 96 * S && !tmpl)
-                overlay_.textCentered(cx + cardW * 0.5f, cy + 3 * S, fitPath(pathFolder(entry.path), cardW - 8 * S, S * 0.8f),
+                overlay_->textCentered(cx + cardW * 0.5f, cy + 3 * S, fitPath(pathFolder(entry.path), cardW - 8 * S, S * 0.8f),
                                       th().textDim, S * 0.8f, false);
             // Name – or the field to type a new one
             const float labelY = cy + cardH - 20 * S;
@@ -783,9 +783,9 @@ void Editor::drawAssets() {
                 }
                 continue;
             }
-            overlay_.textCentered(cx + cardW * 0.5f, labelY, fitText(name, cardW - 8 * S, S, FontStyle::Bold), th().text, S,
+            overlay_->textCentered(cx + cardW * 0.5f, labelY, fitText(name, cardW - 8 * S, S, FontStyle::Bold), th().text, S,
                                   true, FontStyle::Bold);
-            if (armed) overlay_.outline(cx, cy, cardW, cardH, std::max(2.0f, 2 * S), th().accent);
+            if (armed) overlay_->outline(cx, cy, cardW, cardH, std::max(2.0f, 2 * S), th().accent);
             if (entry.kind == EntryKind::Folder) dropTarget(entry.path, cx, cy, cardW, cardH);
         }
     }
@@ -795,7 +795,7 @@ void Editor::drawAssets() {
     // Keys for the chosen card (no object is selected then)
     AssetEntry chosen;
     const std::string chosenPath = cardChosen_.ends_with('/') ? cardChosen_.substr(0, cardChosen_.size() - 1) : cardChosen_;
-    if (!ui_.typing() && selected_ == 0 && findEntry(chosenPath, chosen)) {
+    if (!ui_->typing() && selected_ == 0 && findEntry(chosenPath, chosen)) {
         if (in.wasKeyPressed(kF2) && chosen.kind != EntryKind::Scene) beginRename(renameKeyOf(chosenPath), pathName(chosenPath));
         else if (in.wasKeyPressed(VK_DELETE) && in.mouseY() >= y0) deleteEntry(chosen);
     }
@@ -825,9 +825,9 @@ void Editor::drawAssets() {
         if (cardDragging_) { // its name travels with the mouse
             const std::string label = pathName(dragPath);
             const float lw = Overlay::textWidth(label, S, FontStyle::Bold) + 12 * S;
-            overlay_.rect(in.mouseX() + 12 * S, in.mouseY() + 8 * S, lw, 20 * S, th().header);
-            overlay_.outline(in.mouseX() + 12 * S, in.mouseY() + 8 * S, lw, 20 * S, line, th().accent);
-            overlay_.text(in.mouseX() + 18 * S, in.mouseY() + 8 * S + (20 * S - Overlay::lineHeight(S)) * 0.5f, label,
+            overlay_->rect(in.mouseX() + 12 * S, in.mouseY() + 8 * S, lw, 20 * S, th().header);
+            overlay_->outline(in.mouseX() + 12 * S, in.mouseY() + 8 * S, lw, 20 * S, line, th().accent);
+            overlay_->text(in.mouseX() + 18 * S, in.mouseY() + 8 * S + (20 * S - Overlay::lineHeight(S)) * 0.5f, label,
                           th().text, S, false, FontStyle::Bold);
             panelHint_ = tr("Drop on a folder: move it there  ·  drop into the scene: place it");
         }
@@ -848,25 +848,25 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
         return true;
     }
     auto heading = [&](std::string_view text) {
-        overlay_.text(x, y, text, th().accent, S, true, FontStyle::Bold);
+        overlay_->text(x, y, text, th().accent, S, true, FontStyle::Bold);
         y += 22 * S;
     };
     const std::string before = pathName(path), folder = pathFolder(path);
     if (entry.kind == EntryKind::Scene) { // a scene of the project: open it, make it the map
         heading(tr("Scene"));
-        overlay_.text(x, y, fitText(before, w, S, FontStyle::Bold), th().text, S, true, FontStyle::Bold);
+        overlay_->text(x, y, fitText(before, w, S, FontStyle::Bold), th().text, S, true, FontStyle::Bold);
         y += 22 * S;
-        overlay_.text(x, y, fitText(trf("Folder: {}", folder.empty() ? tr("(top level)") : folder), w, S), th().textDim, S);
+        overlay_->text(x, y, fitText(trf("Folder: {}", folder.empty() ? tr("(top level)") : folder), w, S), th().textDim, S);
         y += 26 * S;
-        if (ui_.button(tr("Open (double click)"), x, y, w, rowH, true)) {
+        if (ui_->button(tr("Open (double click)"), x, y, w, rowH, true)) {
             openEntry(entry);
             return true;
         }
         y += rowH + gap;
         if (project_.map == before) {
-            overlay_.text(x, y, fitText(tr("Map of the project"), w, S), th().ok, S);
+            overlay_->text(x, y, fitText(tr("Map of the project"), w, S), th().ok, S);
             y += 22 * S;
-        } else if (ui_.button(tr("Use as the map of the project"), x, y, w, rowH)) {
+        } else if (ui_->button(tr("Use as the map of the project"), x, y, w, rowH)) {
             project_.map = before;
             projectChanged();
         }
@@ -878,19 +878,19 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
     heading(entry.kind == EntryKind::Template ? tr("Template") : prefab ? tr("Prefab") : def ? tr(def->name) : tr("Asset"));
     if (std::string name; nameField(tr("Name"), before, name, x, y, w, rowH, labelW)) renameEntry(entry, name);
     y += rowH + gap;
-    overlay_.text(x, y, fitText(trf("Folder: {}", folder.empty() ? tr("(top level)") : folder), w, S), th().textDim, S);
+    overlay_->text(x, y, fitText(trf("Folder: {}", folder.empty() ? tr("(top level)") : folder), w, S), th().textDim, S);
     y += 20 * S;
     if (!findEntry(cardChosen_, entry)) return true; // renamed: the indices may have moved
     if (entry.kind == EntryKind::Template) {
         y += 6 * S;
-        if (ui_.button(tr("Open (double click)"), x, y, w, rowH, true)) {
+        if (ui_->button(tr("Open (double click)"), x, y, w, rowH, true)) {
             openEntry(entry);
             return true;
         }
         y += rowH + gap;
-        y += wrappedText(overlay_, x, y, w, tr("An enemy of this template: click into the scene to place it there."),
+        y += wrappedText(*overlay_, x, y, w, tr("An enemy of this template: click into the scene to place it there."),
                          th().textDim, S * 0.9f) + gap;
-        if (ui_.button(tr("Delete"), x, y, w, rowH)) deleteEntry(entry);
+        if (ui_->button(tr("Delete"), x, y, w, rowH)) deleteEntry(entry);
         y += rowH + gap;
         return true;
     }
@@ -899,28 +899,28 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
         // How many objects it holds (their lines in its text)
         size_t objects = 0;
         for (size_t at = asset->data.find("\nobject "); at != std::string::npos; at = asset->data.find("\nobject ", at + 1)) ++objects;
-        overlay_.text(x, y, fitText(trn("{} object", "{} objects", (long long)objects), w, S), th().textDim, S);
+        overlay_->text(x, y, fitText(trn("{} object", "{} objects", (long long)objects), w, S), th().textDim, S);
         y += 26 * S;
-        y += wrappedText(overlay_, x, y, w,
+        y += wrappedText(*overlay_, x, y, w,
                          tr("Click into the scene to place copies of its objects (Shift: several in a row), or drag the card "
                             "there. The copies are objects of their own: changing them does not change the prefab."),
                          th().textDim, S * 0.9f) + gap;
     } else {
-        overlay_.text(x, y,
+        overlay_->text(x, y,
                       fitText(modelFile ? trf("Model file: {}", asset->data) : trf("Asset of the engine: {}", asset->key), w, S),
                       th().textDim, S);
         y += 26 * S;
-        y += wrappedText(overlay_, x, y, w,
+        y += wrappedText(*overlay_, x, y, w,
                          tr("Click into the scene to place it (Shift: several in a row), or drag the card there. Objects "
                             "placed from it get its name."),
                          th().textDim, S * 0.9f) + gap;
     }
-    if (ui_.button(tr("Remove from the project"), x, y, w, rowH)) {
+    if (ui_->button(tr("Remove from the project"), x, y, w, rowH)) {
         deleteEntry(entry);
         return true;
     }
     y += rowH + gap;
-    y += wrappedText(overlay_, x, y, w,
+    y += wrappedText(*overlay_, x, y, w,
                      tr("Objects already placed stay. \"+ New\" brings removed assets of the engine back."),
                      th().textDim, S * 0.9f) + gap;
     return true;

@@ -25,7 +25,7 @@ std::string formatNumber(float v) {
 
 void Editor::drawSceneWorkspace(float dt) {
     pruneSelection();
-    const float S = s(), W = (float)window_.clientWidth();
+    const float S = s(), W = (float)window_->clientWidth();
     if (!scene_ || scenesOpen_ || thumbnails()) {
         drawScenesPage(0, contentTop(), W, contentBottom());
         return;
@@ -40,7 +40,7 @@ void Editor::drawSceneWorkspace(float dt) {
     updateCamera(dt);
     updateViewport(dt);
     buildSceneMeshes();
-    if (treesPending_ && !window_.input().isMouseDown()) {
+    if (treesPending_ && !window_->input().isMouseDown()) {
         treesPending_ = false;
         uploadTrees();
     }
@@ -80,8 +80,8 @@ void Editor::drawSceneWorkspace(float dt) {
 void Editor::drawViewBar() {
     const float S = s(), x0 = viewLeft(), x1 = viewRight(), y0 = contentTop(), H = viewTop() - y0;
     const float line = std::max(1.0f, std::round(S));
-    overlay_.rect(x0, y0, x1 - x0, H, th().header);
-    overlay_.rect(x0, y0 + H - line, x1 - x0, line, th().border);
+    overlay_->rect(x0, y0, x1 - x0, H, th().header);
+    overlay_->rect(x0, y0 + H - line, x1 - x0, line, th().border);
     const float y = y0 + kBarGap * S, h = H - 2 * kBarGap * S - line, limit = x1 - 4 * S;
     float x = x0 + 4 * S;
     auto width = [&](std::string_view label) { return Overlay::textWidth(label, S, FontStyle::Bold) + 2 * kButtonPad * S; };
@@ -92,7 +92,7 @@ void Editor::drawViewBar() {
     x += sceneW + 4 * S;
     if (!sceneIsMap()) {
         const std::string label = tr("Use as map");
-        if (x + width(label) <= limit && ui_.button(label, x, y, width(label), h)) {
+        if (x + width(label) <= limit && ui_->button(label, x, y, width(label), h)) {
             project_.map = scene_->name;
             projectDirty_ = true;
             say(trf("{} is now the map of the project {} - save with Ctrl+S", scene_->name, project_.name));
@@ -100,7 +100,7 @@ void Editor::drawViewBar() {
         x += width(label) + 4 * S;
     }
     x += 3 * S;
-    overlay_.rect(x, y0 + 6 * S, line, H - 12 * S - line, th().ui.fieldBorder);
+    overlay_->rect(x, y0 + 6 * S, line, H - 12 * S - line, th().ui.fieldBorder);
     x += 7 * S;
 
     // Tools; with the key in the label if there is room
@@ -123,12 +123,12 @@ void Editor::drawViewBar() {
         const float bw = width(label);
         if (x + bw > limit) break;
         const bool active = b.sculpt ? tool_ == Tool::Sculpt : tool_ == Tool::Select && gizmoMode_ == b.mode;
-        if (ui_.button(label, x, y, bw, h)) {
+        if (ui_->button(label, x, y, bw, h)) {
             tool_ = b.sculpt ? Tool::Sculpt : Tool::Select;
             if (b.sculpt) placing_.clear();
             else gizmoMode_ = b.mode;
         }
-        if (active) overlay_.rect(x, y + h - std::max(2.0f, 2 * S), bw, std::max(2.0f, 2 * S), th().accent);
+        if (active) overlay_->rect(x, y + h - std::max(2.0f, 2 * S), bw, std::max(2.0f, 2 * S), th().accent);
         x += bw + 3 * S;
     }
 }
@@ -145,7 +145,7 @@ bool Editor::numberField(std::string_view label, float& value, float x, float y,
     if (editing) editSeen_ = frameNo_;
     std::string text = editing ? editText_ : formatNumber(value);
     const std::string shown = text;
-    const bool enter = ui_.textField(label, text, 16, x, y, w, h, labelWidth * s());
+    const bool enter = ui_->textField(label, text, 16, x, y, w, h, labelWidth * s());
     if (text != shown) {
         editLabel_ = key;
         editText_ = text;
@@ -153,7 +153,7 @@ bool Editor::numberField(std::string_view label, float& value, float x, float y,
     }
     // Dragging left or right on the label changes the value, as in other editors: the farther, the more – faster for
     // large values, Shift ten times as fast, Ctrl ten times as fine
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     const bool overLabel = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + labelWidth * s() && in.mouseY() >= y &&
                            in.mouseY() < y + h;
     if (overLabel && in.wasMouseClicked() && scrubKey_.empty()) {
@@ -162,7 +162,7 @@ bool Editor::numberField(std::string_view label, float& value, float x, float y,
         scrubStart_ = value;
         scrubMoved_ = false;
         editLabel_.clear();
-        ui_.focus(-1); // (the click must not put the keyboard into the field)
+        ui_->focus(-1); // (the click must not put the keyboard into the field)
     }
     if (overLabel || scrubKey_ == key) scrubCursor_ = true;
     if (scrubKey_ == key) {
@@ -180,7 +180,7 @@ bool Editor::numberField(std::string_view label, float& value, float x, float y,
         }
         return false;
     }
-    if (editLabel_ == key && (enter || (!ui_.typing() && editing))) {
+    if (editLabel_ == key && (enter || (!ui_->typing() && editing))) {
         float parsed = value;
         std::string normalized = editText_; // comma like a dot
         std::replace(normalized.begin(), normalized.end(), ',', '.');
@@ -213,13 +213,13 @@ bool Editor::nameField(std::string_view label, const std::string& current, std::
     if (editing) editSeen_ = frameNo_;
     std::string text = editing ? editText_ : current;
     const std::string shown = text;
-    const bool enter = ui_.textField(label, text, 60, x, y, w, h, labelWidth);
+    const bool enter = ui_->textField(label, text, 60, x, y, w, h, labelWidth);
     if (text != shown) {
         editLabel_ = key;
         editText_ = text;
         editSeen_ = frameNo_;
     }
-    if (editLabel_ == key && (enter || (!ui_.typing() && editing))) {
+    if (editLabel_ == key && (enter || (!ui_->typing() && editing))) {
         editLabel_.clear();
         typed = editText_;
         return typed != current;
@@ -228,16 +228,16 @@ bool Editor::nameField(std::string_view label, const std::string& current, std::
 }
 
 void Editor::drawInspector() {
-    const float S = s(), x0 = viewRight(), y0 = contentTop(), w0 = (float)window_.clientWidth() - x0, h0 = contentBottom() - y0;
+    const float S = s(), x0 = viewRight(), y0 = contentTop(), w0 = (float)window_->clientWidth() - x0, h0 = contentBottom() - y0;
     const float line = std::max(1.0f, std::round(S));
     panelGround(x0, y0, w0, h0);
-    overlay_.rect(x0, y0, line, h0, th().border);
+    overlay_->rect(x0, y0, line, h0, th().border);
     const float x = x0 + line + kPad * S, w = w0 - line - 2 * kPad * S, rowH = kRowH * S, gap = 6 * S;
     float y = panelHeader(x0 + line, y0, w0 - line, tr("Inspector")) + 8 * S;
     // Longer than the area (e.g. a shape with all its values): the mouse wheel scrolls. The title strip is drawn once
     // more at the end, above what has scrolled under it; the status bar covers the bottom
     const float top = y;
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     if (!dividerBusy() && !looking_ && in.mouseX() >= x0 && in.mouseY() >= y0 && in.mouseY() < y0 + h0 && in.wheel() != 0)
         inspectorScroll_ -= in.wheel() * 48 * S;
     inspectorScroll_ = std::clamp(inspectorScroll_, 0.0f, std::max(0.0f, inspectorHeight_ - (contentBottom() - top - 8 * S)));
@@ -252,22 +252,22 @@ void Editor::drawInspector() {
         }
     } finish{*this, y, top, inspectorScroll_, x0, y0, w0, line};
     auto heading = [&](std::string_view text) {
-        overlay_.text(x, y, text, th().accent, S, true, FontStyle::Bold);
+        overlay_->text(x, y, text, th().accent, S, true, FontStyle::Bold);
         y += 22 * S;
     };
 
     if (tool_ == Tool::Sculpt) {
         heading(tr("Shape terrain"));
         static const char* kBrushNames[] = {trKey("Raise"), trKey("Lower"), trKey("Smooth"), trKey("Flatten")};
-        const int step = ui_.choice(tr("Brush"), tr(kBrushNames[(int)brush_]), x, y, w, rowH, (int)brush_, 4);
+        const int step = ui_->choice(tr("Brush"), tr(kBrushNames[(int)brush_]), x, y, w, rowH, (int)brush_, 4);
         if (step != 0) brush_ = (Brush)std::clamp((int)brush_ + step, 0, 3);
         y += rowH + gap;
-        ui_.slider(tr("Radius"), brushRadius_, 2.0f, 60.0f, std::format("{:.0f} m", brushRadius_), x, y, w, 40 * S, 1.0f);
+        ui_->slider(tr("Radius"), brushRadius_, 2.0f, 60.0f, std::format("{:.0f} m", brushRadius_), x, y, w, 40 * S, 1.0f);
         y += 40 * S + gap;
-        ui_.slider(tr("Strength"), brushStrength_, 0.5f, 20.0f, std::format("{:.1f}", brushStrength_), x, y, w, 40 * S, 0.5f);
+        ui_->slider(tr("Strength"), brushStrength_, 0.5f, 20.0f, std::format("{:.1f}", brushStrength_), x, y, w, 40 * S, 0.5f);
         y += 40 * S + gap;
-        overlay_.text(x, y, tr("Paint with the left button. Flatten:"), th().textDim, S);
-        overlay_.text(x, y + 18 * S, tr("to the height at the click. Esc: back."), th().textDim, S);
+        overlay_->text(x, y, tr("Paint with the left button. Flatten:"), th().textDim, S);
+        overlay_->text(x, y + 18 * S, tr("to the height at the click. Esc: back."), th().textDim, S);
         return;
     }
 
@@ -276,13 +276,13 @@ void Editor::drawInspector() {
     if (!e) {
         // Nothing selected: what belongs to the scene as a whole
         heading(tr("Scene"));
-        overlay_.text(x, y, fitText(scene_->name, w, S), th().text, S);
+        overlay_->text(x, y, fitText(scene_->name, w, S), th().text, S);
         y += 20 * S;
-        overlay_.text(x, y, fitText(scene_->terrainMode == Scene::TerrainMode::Custom ? tr("Custom map") : tr("Seed (valley)"), w, S),
+        overlay_->text(x, y, fitText(scene_->terrainMode == Scene::TerrainMode::Custom ? tr("Custom map") : tr("Seed (valley)"), w, S),
                       th().textDim, S);
         y += 24 * S;
         float hours = scene_->hours;
-        if (ui_.slider(tr("Time of day"), hours, 0.0f, 24.0f, std::format("{:02d}:{:02d}", (int)hours, (int)(std::fmod(hours, 1.0f) * 60)),
+        if (ui_->slider(tr("Time of day"), hours, 0.0f, 24.0f, std::format("{:02d}:{:02d}", (int)hours, (int)(std::fmod(hours, 1.0f) * 60)),
                        x, y, w, 40 * S, 0.25f)) {
             scene_->hours = hours;
             changed_ = true;
@@ -295,14 +295,14 @@ void Editor::drawInspector() {
             const auto at = std::ranges::find(runes, scene_->rune);
             const int index = at == runes.end() ? 0 : (int)(at - runes.begin());
             const std::string shown = scene_->rune.empty() ? tr("(none)") : at == runes.end() ? scene_->rune + " ?" : scene_->rune;
-            if (const int step = ui_.choice(tr("Rune"), shown, x, y, w, rowH, index, (int)runes.size()))
+            if (const int step = ui_->choice(tr("Rune"), shown, x, y, w, rowH, index, (int)runes.size()))
                 assignRune(runes[(size_t)std::clamp(index + step, 0, (int)runes.size() - 1)]);
             y += rowH + gap;
-            if (!scene_->rune.empty() && at != runes.end() && ui_.button(tr("Open the rune"), x, y, w, rowH))
+            if (!scene_->rune.empty() && at != runes.end() && ui_->button(tr("Open the rune"), x, y, w, rowH))
                 openRune(scene_->rune);
             if (!scene_->rune.empty() && at != runes.end()) y += rowH + gap;
             if (at == runes.end()) {
-                overlay_.text(x, y, fitText(tr("Not a rune of this project"), w, S * 0.9f), th().error, S * 0.9f);
+                overlay_->text(x, y, fitText(tr("Not a rune of this project"), w, S * 0.9f), th().error, S * 0.9f);
                 y += 20 * S;
             }
         }
@@ -323,7 +323,7 @@ void Editor::drawInspector() {
                               trKey("Drag a frame: select what lies in it"),
                               trKey("F: look at it, Ctrl+S: save"), trKey("F5: play the scene")};
         for (const char* text : help) {
-            y += wrappedText(overlay_, x, y, w, tr(text), th().textDim, S * 0.9f) + 2 * S;
+            y += wrappedText(*overlay_, x, y, w, tr(text), th().textDim, S * 0.9f) + 2 * S;
         }
         return;
     }
@@ -331,10 +331,10 @@ void Editor::drawInspector() {
     if (!alsoSelected_.empty()) {
         // Several selected: what applies to all of them, and one step that makes them one thing
         heading(trf("{} objects selected", alsoSelected_.size() + 1));
-        y += wrappedText(overlay_, x, y - 2 * S, w,
+        y += wrappedText(*overlay_, x, y - 2 * S, w,
                          tr("The gizmo, Del, Ctrl+D and \"On the ground\" apply to all of them; the values below belong to "
                             "the one selected last."), th().textDim, S * 0.9f) + 4 * S;
-        if (ui_.button(tr("Put into a new group"), x, y, w, rowH)) {
+        if (ui_->button(tr("Put into a new group"), x, y, w, rowH)) {
             groupSelection();
             return;
         }
@@ -342,7 +342,7 @@ void Editor::drawInspector() {
     }
     heading(def ? tr(def->name) : e->asset);
     std::string name = e->name;
-    ui_.textField(tr("Name"), name, 60, x, y, w, rowH, 70 * S);
+    ui_->textField(tr("Name"), name, 60, x, y, w, rowH, 70 * S);
     if (name != e->name) {
         e->name = name;
         changed_ = true;
@@ -350,10 +350,10 @@ void Editor::drawInspector() {
     y += rowH + gap;
     if (def && def->kind == AssetKind::ModelFile) { // which file of the project it shows
         const bool loaded = projectModelIndex(e->model) >= 0;
-        overlay_.text(x, y, fitText(trf("Model file: {}", e->model), w, S), loaded ? th().textDim : th().error, S);
+        overlay_->text(x, y, fitText(trf("Model file: {}", e->model), w, S), loaded ? th().textDim : th().error, S);
         y += 20 * S;
         if (!loaded) {
-            y += wrappedText(overlay_, x, y, w, tr("The file is missing in the folder \"models\" of the project, or cannot be read."),
+            y += wrappedText(*overlay_, x, y, w, tr("The file is missing in the folder \"models\" of the project, or cannot be read."),
                              th().error, S * 0.9f) + gap;
         }
     }
@@ -365,7 +365,7 @@ void Editor::drawInspector() {
         const auto it = std::find(names.begin(), names.end(), e->templateName);
         const int at = it == names.end() ? -1 : (int)(it - names.begin());
         const std::string shown = at >= 0 ? e->templateName : e->templateName.empty() ? tr("(first)") : e->templateName + " ?";
-        const int step = ui_.choice(tr("Template"), shown, x, y, w, rowH, std::max(at, 0), std::max(1, (int)names.size()));
+        const int step = ui_->choice(tr("Template"), shown, x, y, w, rowH, std::max(at, 0), std::max(1, (int)names.size()));
         if (step != 0 && !names.empty()) {
             const std::string before = e->templateName;
             e->templateName = names[(size_t)std::clamp(std::max(at, 0) + (at < 0 ? 0 : step), 0, (int)names.size() - 1)];
@@ -374,7 +374,7 @@ void Editor::drawInspector() {
         }
         y += rowH + gap;
         if (at < 0 && !e->templateName.empty()) {
-            overlay_.text(x, y, tr("Missing in the project: the first applies."), th().error, S * 0.9f);
+            overlay_->text(x, y, tr("Missing in the project: the first applies."), th().error, S * 0.9f);
             y += 20 * S;
         }
     }
@@ -395,7 +395,7 @@ void Editor::drawInspector() {
     const auto at = std::find(parents.begin(), parents.end(), e->parent);
     const int index = at == parents.end() ? 0 : (int)(at - parents.begin());
     const SceneEntity* parent = scene_->find(e->parent);
-    const int step = ui_.choice(tr("Parent"), parent ? parent->name : tr("(none)"), x, y, w, rowH, index, (int)parents.size());
+    const int step = ui_->choice(tr("Parent"), parent ? parent->name : tr("(none)"), x, y, w, rowH, index, (int)parents.size());
     if (step != 0) {
         const int next = std::clamp(index + step, 0, (int)parents.size() - 1);
         if (scene_->reparent(e->id, parents[(size_t)next], world_->terrain())) markChanged(true);
@@ -414,7 +414,7 @@ void Editor::drawInspector() {
     }
     // On the ground: height above the terrain, follows when shaping; off: fixed height, free in the air. Applies to
     // everything below the object in the tree as well (a group passes it on, like position, rotation and size)
-    if (ui_.checkbox(tr("On the ground"), e->grounded, x, y, w, rowH, e->grounded ? tr("follows the terrain") : tr("fixed height"))) {
+    if (ui_->checkbox(tr("On the ground"), e->grounded, x, y, w, rowH, e->grounded ? tr("follows the terrain") : tr("fixed height"))) {
         const bool grounded = !e->grounded;
         int count = scene_->setGrounded(*e, grounded, world_->terrain());
         for (uint32_t id : alsoSelected_) // the other selected objects take it over
@@ -428,7 +428,7 @@ void Editor::drawInspector() {
     }
     y += rowH + gap;
     float yaw = std::fmod(std::fmod(e->yaw, 360.0f) + 360.0f, 360.0f);
-    if (ui_.slider(tr("Rotation"), yaw, 0.0f, 360.0f, std::format("{:.0f}°", yaw), x, y, w, 40 * S, 5.0f)) {
+    if (ui_->slider(tr("Rotation"), yaw, 0.0f, 360.0f, std::format("{:.0f}°", yaw), x, y, w, 40 * S, 5.0f)) {
         e->yaw = yaw;
         moved = true;
     }
@@ -441,7 +441,7 @@ void Editor::drawInspector() {
             moved = true;
         }
         y += rowH + 2 * S;
-        if (ui_.slider("", e->scale, 0.1f, 3.0f, "", x, y, w, 20 * S, 0.05f)) moved = true;
+        if (ui_->slider("", e->scale, 0.1f, 3.0f, "", x, y, w, 20 * S, 0.05f)) moved = true;
         y += 20 * S + gap;
     }
     const bool shape = def && def->kind == AssetKind::Shape;
@@ -467,7 +467,7 @@ void Editor::drawInspector() {
         }
         y += rowH + gap;
         if (!shape) {
-            y += wrappedText(overlay_, x, y, w,
+            y += wrappedText(*overlay_, x, y, w,
                              tr("Invisible in the game. The logic asks about it by the name above: events \"Player "
                                 "enters a volume\" and \"Player leaves a volume\", value \"Player is in the volume\"."),
                              th().textDim, S * 0.9f) + gap;
@@ -477,7 +477,7 @@ void Editor::drawInspector() {
     }
     if (shape || (def && def->kind == AssetKind::Block)) {
         // Collision: players stand on it and cannot walk through it – off, it is only to look at
-        if (ui_.checkbox(tr("Collision"), e->solid, x, y, w, rowH, e->solid ? tr("solid") : tr("walk through"))) {
+        if (ui_->checkbox(tr("Collision"), e->solid, x, y, w, rowH, e->solid ? tr("solid") : tr("walk through"))) {
             e->solid = !e->solid;
             for (uint32_t id : alsoSelected_)
                 if (SceneEntity* other = scene_->find(id)) other->solid = e->solid;
@@ -490,17 +490,17 @@ void Editor::drawInspector() {
         // Live object: the logic of the match can move, turn and hide it (with everything below it in the tree); with
         // a rune of its own it does so by itself (a door, a lift, a trap)
         y += gap;
-        overlay_.text(x, y, tr("Logic"), th().accent, S, true, FontStyle::Bold);
+        overlay_->text(x, y, tr("Logic"), th().accent, S, true, FontStyle::Bold);
         y += 22 * S;
         const bool live = e->live || !e->rune.empty();
-        if (ui_.checkbox(tr("Live object"), live, x, y, w, rowH, live ? tr("the logic moves it") : tr("stands still"))) {
+        if (ui_->checkbox(tr("Live object"), live, x, y, w, rowH, live ? tr("the logic moves it") : tr("stands still"))) {
             e->live = !live;
             if (!e->live) e->rune.clear(), e->usable = false;
             moved = true;
         }
         y += rowH + gap;
         if (live) {
-            if (ui_.checkbox(tr("Can be used (E)"), e->usable, x, y, w, rowH)) {
+            if (ui_->checkbox(tr("Can be used (E)"), e->usable, x, y, w, rowH)) {
                 e->usable = !e->usable;
                 moved = true;
             }
@@ -508,7 +508,7 @@ void Editor::drawInspector() {
             const std::string before = e->rune;
             runeChoice(tr("Rune"), e->rune, RuneKind::Logic, tr("(none)").c_str(), x, y, w);
             if (e->rune != before) moved = true;
-            y += wrappedText(overlay_, x, y, w,
+            y += wrappedText(*overlay_, x, y, w,
                              tr("The logic names it by the name above (\"Move object\", \"Player uses an object\"). Its "
                                 "own rune runs once per object, with its own variables; an empty object pin there means "
                                 "this object."),
@@ -520,7 +520,7 @@ void Editor::drawInspector() {
     if (shape) {
         static const char* kLooks[(int)ShapeLook::Count] = {trKey("Stone"), trKey("Wood"), trKey("Grass"), trKey("Sand")};
         const int look = std::clamp((int)e->look, 0, (int)ShapeLook::Count - 1);
-        if (const int lookStep = ui_.choice(tr("Look"), tr(kLooks[look]), x, y, w, rowH, look, (int)ShapeLook::Count)) {
+        if (const int lookStep = ui_->choice(tr("Look"), tr(kLooks[look]), x, y, w, rowH, look, (int)ShapeLook::Count)) {
             e->look = (uint8_t)std::clamp(look + lookStep, 0, (int)ShapeLook::Count - 1);
             moved = true;
         }
@@ -528,7 +528,7 @@ void Editor::drawInspector() {
         if (shapeKind == ShapeKind::Stairs) {
             float steps = (float)e->steps;
             const float rise = e->size.y * e->scale / (float)std::max(e->steps, 1);
-            if (ui_.slider(tr("Steps"), steps, (float)kMinSteps, (float)kMaxSteps, trf("{} ({:.2f} m each)", e->steps, rise),
+            if (ui_->slider(tr("Steps"), steps, (float)kMinSteps, (float)kMaxSteps, trf("{} ({:.2f} m each)", e->steps, rise),
                            x, y, w, 40 * S, 1.0f)) {
                 e->steps = std::clamp((int)std::lround(steps), kMinSteps, kMaxSteps);
                 moved = true;
@@ -542,30 +542,30 @@ void Editor::drawInspector() {
                                               trKey("Back left")};
             for (int i = 0; i < 4; ++i) {
                 float percent = e->corners[i] * 100.0f;
-                if (ui_.slider(tr(kCorners[i]), percent, 0.0f, 100.0f, std::format("{:.0f} %", percent), x, y, w, 40 * S, 5.0f)) {
+                if (ui_->slider(tr(kCorners[i]), percent, 0.0f, 100.0f, std::format("{:.0f} %", percent), x, y, w, 40 * S, 5.0f)) {
                     e->corners[i] = std::clamp(percent / 100.0f, 0.0f, 1.0f);
                     moved = true;
                 }
                 y += 40 * S + gap;
             }
-            if (ui_.button(tr("Flat top"), x, y, w, rowH)) {
+            if (ui_->button(tr("Flat top"), x, y, w, rowH)) {
                 std::fill(std::begin(e->corners), std::end(e->corners), 1.0f);
                 moved = true;
             }
             y += rowH + gap;
         }
-        y += wrappedText(overlay_, x, y, w,
+        y += wrappedText(*overlay_, x, y, w,
                          tr("R (scale): drag the squares at its sides and corners. Ctrl at a golden corner raises or "
                             "lowers only that one. Front = the side the gizmo \"Rotate\" points to."),
                          th().textDim, S * 0.9f) + gap;
     }
     if (e->hasSize())
-        y += wrappedText(overlay_, x, y, w,
+        y += wrappedText(*overlay_, x, y, w,
                          tr("Click the selected object once more: that side or corner lights up and gets arrows to move "
                             "it. Esc: the whole object again."),
                          th().textDim, S * 0.9f) + gap;
     if (tree || (def && def->kind == AssetKind::Light)) {
-        if (ui_.slider(tree ? tr("Growth") : tr("Flicker"), e->variant, 0.0f, 1.0f, std::format("{:.2f}", e->variant), x, y, w,
+        if (ui_->slider(tree ? tr("Growth") : tr("Flicker"), e->variant, 0.0f, 1.0f, std::format("{:.2f}", e->variant), x, y, w,
                        40 * S, 0.01f))
             moved = true;
         y += 40 * S + gap;
@@ -574,7 +574,7 @@ void Editor::drawInspector() {
         // While a slider is dragged, the trees stand at the new spot via TreeMotion (buildDragMotions); uploading anew
         // happens on release
         const bool trees = tree || (def && def->kind == AssetKind::Group) || !alsoSelected_.empty();
-        if (trees && window_.input().isMouseDown()) {
+        if (trees && window_->input().isMouseDown()) {
             changed_ = true;
             treesPending_ = true;
         } else {
@@ -583,13 +583,13 @@ void Editor::drawInspector() {
     }
     // Position in the world (for orientation)
     const WorldPlacement p = scene_->placement(*e, world_->terrain());
-    overlay_.text(x, y, trf("World: {:.1f}, {:.1f}, {:.1f}", p.position.x, p.position.y, p.position.z),
+    overlay_->text(x, y, trf("World: {:.1f}, {:.1f}, {:.1f}", p.position.x, p.position.y, p.position.z),
                   th().textDim, S);
     y += 24 * S;
     const float half = (w - gap) * 0.5f;
-    if (ui_.button(tr("Duplicate"), x, y, half, rowH)) {
+    if (ui_->button(tr("Duplicate"), x, y, half, rowH)) {
         duplicateSelection();
-    } else if (ui_.button(tr("Look at it (F)"), x + half + gap, y, half, rowH)) {
+    } else if (ui_->button(tr("Look at it (F)"), x + half + gap, y, half, rowH)) {
         focusSelected();
     }
     if (enemy) {
@@ -598,7 +598,7 @@ void Editor::drawInspector() {
                               trKey("circle; chases up to the outer one."), trKey("In the game: scene as the map of a"),
                               trKey("project (area Logic, F5).")};
         for (const char* text : help) {
-            y += wrappedText(overlay_, x, y, w, tr(text), th().textDim, S * 0.9f) + 2 * S;
+            y += wrappedText(*overlay_, x, y, w, tr(text), th().textDim, S * 0.9f) + 2 * S;
         }
     }
 }
@@ -615,7 +615,7 @@ void Editor::drawTemplateIcon(float x, float y, float size, const MonsterStyle& 
     const float wide = file ? 1.2f : std::clamp(style.width, 0.6f, 1.8f);
     const float cx = x + size * 0.5f, foot = y + size * 0.97f;
     auto box = [&](float left, float top, float w, float h, uint32_t color) { // dimensions in shares of the figure height
-        overlay_.rect(cx + left * k, foot - top * k, w * k, h * k, color);
+        overlay_->rect(cx + left * k, foot - top * k, w * k, h * k, color);
     };
     const float torso = 0.34f * wide, head = 0.24f;
     box(-0.15f * wide, 0.16f, 0.11f * wide, 0.16f, body);          // legs

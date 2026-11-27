@@ -21,6 +21,13 @@ static HCURSOR systemCursor(CursorShape shape) {
     }
 }
 
+// Further windows (createExtra): the main window begins their input frames (their messages reach them through
+// their own window procedure)
+static std::vector<Window*>& extraWindows() {
+    static std::vector<Window*> windows;
+    return windows;
+}
+
 static std::wstring widen(const char* utf8) {
     int n = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, nullptr, 0);
     std::wstring w(n > 0 ? (size_t)n : 1, L'\0');
@@ -114,7 +121,33 @@ bool Window::ownFrameActive() const {
     return ownTitleBar_ && hwnd_ && (GetWindowLongPtrW(hwnd_, GWL_STYLE) & WS_THICKFRAME) != 0;
 }
 
+void Window::createExtra(const char* titleUtf8, int clientWidth, int clientHeight) {
+    extra_ = true;
+    hinstance_ = GetModuleHandleW(nullptr);
+    RECT r{0, 0, clientWidth, clientHeight};
+    AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+    // (the window class of the main window; no raw mouse input: that stays with the main window)
+    CreateWindowExW(0, kClassName, widen(titleUtf8).c_str(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+                    r.right - r.left, r.bottom - r.top, nullptr, nullptr, hinstance_, this);
+    if (!hwnd_) {
+        logInfo("Could not create a further window.");
+        return;
+    }
+    extraWindows().push_back(this);
+    if (!hidden_) ShowWindow(hwnd_, SW_SHOW);
+}
+
+void Window::raise() {
+    if (hwnd_) SetForegroundWindow(hwnd_);
+}
+
 void Window::destroy() {
+    if (extra_) { // a further window: only itself goes, the window class stays
+        std::erase(extraWindows(), this);
+        if (hwnd_) DestroyWindow(hwnd_);
+        hwnd_ = nullptr;
+        return;
+    }
     setMouseCaptured(false);
     if (hwnd_) DestroyWindow(hwnd_);
     hwnd_ = nullptr;
@@ -183,6 +216,7 @@ bool Window::processMessages() {
         DispatchMessageW(&msg);
     }
     input_.beginFrame();
+    for (Window* extra : extraWindows()) extra->input_.beginFrame();
     return !closeRequested_;
 }
 

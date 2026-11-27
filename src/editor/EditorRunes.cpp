@@ -67,10 +67,10 @@ void Editor::drawRuneUses(std::string_view pinKey, const std::string& name, cons
                 }
             }
     const float S = s(), rowH = kRowH * S, gap = 4 * S;
-    overlay_.text(x, y, tr("Used in runes"), th().accent, S, true, FontStyle::Bold);
+    overlay_->text(x, y, tr("Used in runes"), th().accent, S, true, FontStyle::Bold);
     y += 22 * S;
     if (uses.empty()) {
-        y += wrappedText(overlay_, x, y, w,
+        y += wrappedText(*overlay_, x, y, w,
                          tr("No rune names it yet. Choose its name in a node of a rune (e.g. at the pin \"Volume\" of "
                             "\"Player enters a volume\")."),
                          th().textDim, S * 0.9f) + gap;
@@ -79,7 +79,7 @@ void Editor::drawRuneUses(std::string_view pinKey, const std::string& name, cons
     const int scripted = std::exchange(gotoRuneUse_, -1);
     for (size_t i = 0; i < uses.size(); ++i) {
         const Use& use = uses[i];
-        if (ui_.button(fitText(use.label, w - 16 * S, S, FontStyle::Bold), x, y, w, rowH) || scripted == (int)i) {
+        if (ui_->button(fitText(use.label, w - 16 * S, S, FontStyle::Bold), x, y, w, rowH) || scripted == (int)i) {
             if (use.node) openRuneAt(use.path, use.node);
             else openRune(use.path);
             return; // another tab is shown now
@@ -186,7 +186,7 @@ void Editor::drawRuneInspector(float x, float& y, float w) {
     const bool folder = cardChosen_.ends_with(kFolderMark);
     const std::string chosen = folder ? cardChosen_.substr(0, cardChosen_.size() - 1) : cardChosen_;
     auto heading = [&](std::string_view text) {
-        overlay_.text(x, y, text, th().accent, S, true, FontStyle::Bold);
+        overlay_->text(x, y, text, th().accent, S, true, FontStyle::Bold);
         y += 22 * S;
     };
     if (folder) {
@@ -199,14 +199,14 @@ void Editor::drawRuneInspector(float x, float& y, float w) {
         }
         y += rowH + gap;
         const std::string parent = slash == std::string::npos ? std::string() : chosen.substr(0, slash);
-        overlay_.text(x, y, fitText(trf("Folder: {}", parent.empty() ? tr("(top level)") : parent), w, S), th().textDim, S);
+        overlay_->text(x, y, fitText(trf("Folder: {}", parent.empty() ? tr("(top level)") : parent), w, S), th().textDim, S);
         y += 26 * S;
-        if (ui_.button(tr("Open (double click)"), x, y, w, rowH)) {
+        if (ui_->button(tr("Open (double click)"), x, y, w, rowH)) {
             assetFolder_ = chosen;
             cardChosen_.clear();
         }
         y += rowH + gap;
-        if (ui_.button(tr("Delete"), x, y, w, rowH) &&
+        if (ui_->button(tr("Delete"), x, y, w, rowH) &&
             confirmed("delete-rune-folder " + chosen, trf("Delete the folder {} with all runes in it? Click again", chosen)))
             deleteRuneFolder(chosen);
         y += rowH + gap;
@@ -221,35 +221,35 @@ void Editor::drawRuneInspector(float x, float& y, float w) {
         return;
     }
     y += rowH + gap;
-    overlay_.text(x, y, fitText(trf("Folder: {}", rune->folder().empty() ? tr("(top level)") : rune->folder()), w, S),
+    overlay_->text(x, y, fitText(trf("Folder: {}", rune->folder().empty() ? tr("(top level)") : rune->folder()), w, S),
                   th().textDim, S);
     y += 20 * S;
     const std::string path = rune->path; // (renaming changes it)
     if (rune->kind == RuneKind::Hud) { // the HUD of the project
-        if (ui_.button(tr("Open (double click)"), x, y, w, rowH, true)) openRune(path);
+        if (ui_->button(tr("Open (double click)"), x, y, w, rowH, true)) openRune(path);
         y += rowH + gap;
         const bool ofProject = project_.hudRune == path;
-        if (ui_.checkbox(tr("HUD of the project"), ofProject, x, y, w, rowH)) {
+        if (ui_->checkbox(tr("HUD of the project"), ofProject, x, y, w, rowH)) {
             project_.hudRune = ofProject ? std::string() : path;
             projectChanged();
         }
         y += rowH + gap;
-        if (ui_.button(tr("Delete"), x, y, w, rowH) && confirmed("delete-rune " + path, trf("Delete the rune {}? Click again", path)))
+        if (ui_->button(tr("Delete"), x, y, w, rowH) && confirmed("delete-rune " + path, trf("Delete the rune {}? Click again", path)))
             deleteRune(path);
         y += rowH + gap;
         return;
     }
     if (rune->kind != RuneKind::Logic) { // character or camera: default of the project, of the scene
-        overlay_.text(x, y, fitText(rune->kind == RuneKind::Character
+        overlay_->text(x, y, fitText(rune->kind == RuneKind::Character
                                         ? (rune->character.movement == Movement::Side ? tr("Jump and run") : tr("Free (3D)"))
                                         : tr(cameraViewName(rune->camera.view)), w, S),
                       th().textDim, S);
         y += 26 * S;
-        if (ui_.button(tr("Open (double click)"), x, y, w, rowH, true)) openRune(path);
+        if (ui_->button(tr("Open (double click)"), x, y, w, rowH, true)) openRune(path);
         y += rowH + gap;
         std::string& projectRef = rune->kind == RuneKind::Character ? project_.characterRune : project_.cameraRune;
         const bool ofProject = projectRef == path;
-        if (ui_.checkbox(rune->kind == RuneKind::Character ? tr("Character of the project") : tr("Camera of the project"),
+        if (ui_->checkbox(rune->kind == RuneKind::Character ? tr("Character of the project") : tr("Camera of the project"),
                          ofProject, x, y, w, rowH)) {
             projectRef = ofProject ? std::string() : path;
             projectChanged();
@@ -258,34 +258,34 @@ void Editor::drawRuneInspector(float x, float& y, float w) {
         if (scene_) {
             std::string& sceneRef = rune->kind == RuneKind::Character ? scene_->character : scene_->camera;
             const bool ofScene = sceneRef == path;
-            if (ui_.checkbox(trf("In the scene {}", scene_->name), ofScene, x, y, w, rowH)) {
+            if (ui_->checkbox(trf("In the scene {}", scene_->name), ofScene, x, y, w, rowH)) {
                 sceneRef = ofScene ? std::string() : path;
                 changed_ = true;
             }
             y += rowH + gap;
         }
-        if (ui_.button(tr("Delete"), x, y, w, rowH) && confirmed("delete-rune " + path, trf("Delete the rune {}? Click again", path)))
+        if (ui_->button(tr("Delete"), x, y, w, rowH) && confirmed("delete-rune " + path, trf("Delete the rune {}? Click again", path)))
             deleteRune(path);
         y += rowH + gap;
         return;
     }
-    overlay_.text(x, y, fitText(trn("{} node", "{} nodes", (long long)rune->graph.nodes.size()), w, S), th().textDim, S);
+    overlay_->text(x, y, fitText(trn("{} node", "{} nodes", (long long)rune->graph.nodes.size()), w, S), th().textDim, S);
     y += 26 * S;
-    if (ui_.button(tr("Open (double click)"), x, y, w, rowH, true)) openRune(path);
+    if (ui_->button(tr("Open (double click)"), x, y, w, rowH, true)) openRune(path);
     y += rowH + gap;
     const bool inProject = project_.runsInProject(path);
-    if (ui_.checkbox(tr("Runs in every match of the project"), inProject, x, y, w, rowH)) setRunsInProject(path, !inProject);
+    if (ui_->checkbox(tr("Runs in every match of the project"), inProject, x, y, w, rowH)) setRunsInProject(path, !inProject);
     y += rowH + gap;
     if (scene_) {
         const bool used = scene_->rune == path;
-        if (ui_.button(used ? tr("Remove from the scene") : tr("Use in this scene"), x, y, w, rowH))
+        if (ui_->button(used ? tr("Remove from the scene") : tr("Use in this scene"), x, y, w, rowH))
             assignRune(used ? std::string() : path);
         y += rowH + gap;
     }
-    if (ui_.button(tr("Delete"), x, y, w, rowH) && confirmed("delete-rune " + path, trf("Delete the rune {}? Click again", path)))
+    if (ui_->button(tr("Delete"), x, y, w, rowH) && confirmed("delete-rune " + path, trf("Delete the rune {}? Click again", path)))
         deleteRune(path);
     y += rowH + gap;
-    y += wrappedText(overlay_, x, y, w,
+    y += wrappedText(*overlay_, x, y, w,
                      tr("A match runs the runes of the project and the rune of its map (the scene that uses it)."),
                      th().textDim, S * 0.9f) + gap;
 }

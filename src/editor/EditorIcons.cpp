@@ -182,7 +182,7 @@ void Editor::icon(Icon which, float x, float y, uint32_t color, bool large) {
     cellOf(which, large, cellX, cellY);
     const float atlas = (float)HudRenderer::kImageAtlasSize, size = (float)(large ? iconLargePx_ : iconPx_);
     const float u = (float)(cellX + 1) / atlas, v = (float)(cellY + 1) / atlas;
-    overlay_.image(std::round(x), std::round(y), size, size, u, v, u + size / atlas, v + size / atlas, color);
+    overlay_->image(std::round(x), std::round(y), size, size, u, v, u + size / atlas, v + size / atlas, color);
 }
 
 void Editor::iconCentered(Icon which, float centerX, float centerY, uint32_t color, bool large) {

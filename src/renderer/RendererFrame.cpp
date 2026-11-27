@@ -390,7 +390,8 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     recordPostAndHud(cmd, imageIndex, frame);
     gpuMark(cmd, "post+HUD");
 
-    if (!screenshotPath_.empty() && !screenshotBuffer_.buffer) {
+    if (!screenshotPath_.empty() && screenshotWindow_ < 0 && !screenshotBuffer_.buffer) {
+        screenshotExtent_ = swapchain_.extent();
         recordScreenshotCopy(cmd, image); // likewise ends in PRESENT_SRC
     } else {
         imageBarrier(cmd, image, {
@@ -402,6 +403,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
             .dstAccess = 0,
         });
     }
+    recordOverlayWindows(cmd); // the interface of further windows (their own images)
     VK_CHECK(vkEndCommandBuffer(cmd));
 }
 
@@ -486,6 +488,7 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
     if (captureRequested_) {
         // Grab the image without UI (editor: thumbnails), then keep drawing the UI on top
         vkCmdEndRendering(cmd);
+        screenshotExtent_ = swapchain_.extent();
         recordScreenshotCopy(cmd, image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         VkRenderingAttachmentInfo keep = color;
         keep.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;

@@ -90,6 +90,7 @@ int Editor::projectModelIndex(const std::string& file) const {
 }
 
 void Editor::compileProject() {
+    compiledRevision_ = projectRevision_;
     // The rune shown: its errors at the canvas
     logicProgram_ = {};
     logicErrors_.clear();
@@ -110,6 +111,7 @@ bool Editor::projectPlayable() const {
 
 void Editor::projectChanged() {
     projectDirty_ = true;
+    ++projectRevision_; // (the other windows that show a rune compile when they are drawn next)
     compileProject();
 }
 
@@ -217,15 +219,15 @@ bool Editor::volumePicker(uint32_t node, int pin, std::string_view label, std::s
     const bool open = volumeListNode_ == node && volumeListPin_ == pin;
     const bool known = value.empty() || std::find(names.begin(), names.end(), value) != names.end();
     const std::string shown = value.empty() ? (anyAllowed ? tr("(any volume)") : tr("(choose)")) : known ? value : value + " ?";
-    overlay_.text(x, y + (rowH - Overlay::lineHeight(S)) * 0.5f, fitText(label, labelW - 4 * S, S), th().text, S);
-    if (ui_.button(fitText(shown + (open ? "  -" : "  +"), w - labelW - 12 * S, S, FontStyle::Bold), x + labelW, y,
+    overlay_->text(x, y + (rowH - Overlay::lineHeight(S)) * 0.5f, fitText(label, labelW - 4 * S, S), th().text, S);
+    if (ui_->button(fitText(shown + (open ? "  -" : "  +"), w - labelW - 12 * S, S, FontStyle::Bold), x + labelW, y,
                    w - labelW, rowH)) {
         volumeListNode_ = open ? 0 : node;
         volumeListPin_ = open ? -1 : pin;
     }
     y += rowH + gap;
     if (!known) {
-        overlay_.text(x, y, fitText(tr("Not a volume of the map"), w, S * 0.9f), th().error, S * 0.9f);
+        overlay_->text(x, y, fitText(tr("Not a volume of the map"), w, S * 0.9f), th().error, S * 0.9f);
         y += 18 * S;
     }
     if (!open) return false;
@@ -237,7 +239,7 @@ bool Editor::volumePicker(uint32_t node, int pin, std::string_view label, std::s
     bool chosen = false;
     const float rowStep = rowH * 0.9f + 2 * S, listX = x + labelW;
     for (const auto& [name, text] : rows) {
-        if (ui_.button(fitText(text, w - labelW - 12 * S, S), listX, y, w - labelW, rowH * 0.9f, name == value)) {
+        if (ui_->button(fitText(text, w - labelW - 12 * S, S), listX, y, w - labelW, rowH * 0.9f, name == value)) {
             value = name;
             chosen = true;
             volumeListNode_ = 0;
@@ -246,7 +248,7 @@ bool Editor::volumePicker(uint32_t node, int pin, std::string_view label, std::s
         y += rowStep;
     }
     if (names.empty()) {
-        y += wrappedText(overlay_, listX, y, w - labelW,
+        y += wrappedText(*overlay_, listX, y, w - labelW,
                          project_.map.empty() && !scene_ ? tr("No map: open the scene of the project.")
                                                          : tr("The map has no volume yet: place one (Scene, General)."),
                          th().textDim, S * 0.9f);
@@ -300,6 +302,7 @@ void Editor::logProjectSummary() const {
     for (size_t i = 0; i < tabs_.size(); ++i)
         tabs += std::format("{}{}{}", tabs.empty() ? "" : ", ", i == activeTab_ ? "*" : "", tabLabel(tabs_[i]));
     logInfo("Editor tabs: {}", tabs);
+    for (const auto& window : tabWindows_) logInfo("Tab window: {}", window->rune);
     if (const Rune* shown = project_.findRune(runeOpen_)) {
         logInfo("Rune \"{}\" shown: {} variables, {} nodes, {} links -> {} words of bytecode, {} rules, {} errors",
                 shown->path, shown->graph.variables.size(), shown->graph.nodes.size(), shown->graph.links.size(),
@@ -411,7 +414,7 @@ void Editor::drawLogicWorkspace() {
         drawStyleWorkspace();
         return;
     }
-    const float S = s(), W = (float)window_.clientWidth();
+    const float S = s(), W = (float)window_->clientWidth();
     const float top = contentTop(), bottom = contentBottom(), unitsW = W / S, unitsH = (bottom - top) / S;
     const bool problems = !logicErrors_.empty(); // the list of the errors only takes room while there are any
     auto layout = [&](float& x0, float& x1, float& y1) {
@@ -428,9 +431,9 @@ void Editor::drawLogicWorkspace() {
     layout(x0, x1, y1);
     logicView_[0] = x0, logicView_[1] = top, logicView_[2] = x1, logicView_[3] = y1;
 
-    Input& in = window_.input();
+    Input& in = window_->input();
     updateNodeSuggestions(); // an open list of suggestions takes the input of this frame
-    if (!ui_.typing()) {
+    if (!ui_->typing()) {
         if (in.wasKeyPressed(VK_DELETE) && logicSelected_) {
             logicGraph().remove(logicSelected_);
             logicSelected_ = 0;
@@ -473,17 +476,17 @@ void Editor::duplicateLogicNode() {
 void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
     const float S = s(), z = kZooms[logicZoom_] * S;
     LogicGraph& graph = logicGraph();
-    Input& in = window_.input();
+    Input& in = window_->input();
     const float mx = in.mouseX(), my = in.mouseY();
     const bool over = !dividerBusy() && mx >= x0 && mx < x1 && my >= y0 && my < y1;
 
     // Background with a grid (a line every 100 units)
-    overlay_.rect(x0, y0, x1 - x0, y1 - y0, th().canvas);
+    overlay_->rect(x0, y0, x1 - x0, y1 - y0, th().canvas);
     const float cell = 100 * z;
     for (float gx = x0 - std::fmod(logicX_ * z, cell); gx < x1; gx += cell)
-        if (gx >= x0) overlay_.rect(gx, y0, 1, y1 - y0, th().gridLine);
+        if (gx >= x0) overlay_->rect(gx, y0, 1, y1 - y0, th().gridLine);
     for (float gy = y0 - std::fmod(logicY_ * z, cell); gy < y1; gy += cell)
-        if (gy >= y0) overlay_.rect(x0, gy, x1 - x0, 1, th().gridLine);
+        if (gy >= y0) overlay_->rect(x0, gy, x1 - x0, 1, th().gridLine);
 
     auto toScreenX = [&](float x) { return x0 + (x - logicX_) * z; };
     auto toScreenY = [&](float y) { return y0 + (y - logicY_) * z; };
@@ -536,7 +539,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
     }
     if (logicDrag_ == LogicDrag::None && over) {
         if (in.wasMouseClicked()) {
-            ui_.focus(-1);
+            ui_->focus(-1);
             editLabel_.clear();
             if (hotPin.valid()) {
                 // At a connected input you grab the existing link (re-plug or detach)
@@ -611,7 +614,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         pinScreen(*b, {link.to, link.toPin, link.exec, false}, bx, by);
         if (std::max(ax, bx) < x0 - 60 || std::min(ax, bx) > x1 + 60 || std::max(ay, by) < y0 || std::min(ay, by) > y1) continue;
         const PinType type = link.exec || link.fromPin >= a->out.size() ? PinType::Exec : a->out[link.fromPin].type;
-        drawCurve(overlay_, ax, ay, bx, by, link.exec ? lineW * 1.3f : lineW, pinColor(th(), type), x0, y0, x1, y1);
+        drawCurve(*overlay_, ax, ay, bx, by, link.exec ? lineW * 1.3f : lineW, pinColor(th(), type), x0, y0, x1, y1);
     }
     // The link being dragged; while the suggestions are open it stays hanging at the spot it was dropped
     if (logicDrag_ == LogicDrag::Link || suggestOpen_) {
@@ -621,8 +624,8 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
             float px, py;
             pinScreen(*l, start, px, py);
             const PinType type = start.exec ? PinType::Exec : start.output ? l->out[start.pin].type : l->in[start.pin].type;
-            if (start.output) drawCurve(overlay_, px, py, ex, ey, lineW, pinColor(th(), type), x0, y0, x1, y1);
-            else drawCurve(overlay_, ex, ey, px, py, lineW, pinColor(th(), type), x0, y0, x1, y1);
+            if (start.output) drawCurve(*overlay_, px, py, ex, ey, lineW, pinColor(th(), type), x0, y0, x1, y1);
+            else drawCurve(*overlay_, ex, ey, px, py, lineW, pinColor(th(), type), x0, y0, x1, y1);
         }
     }
 
@@ -633,11 +636,11 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         if (nx > x1 || nx + nw < x0 || ny > y1 || ny + nh < y0) continue;
         const bool selected = l.node->id == logicSelected_;
         const bool broken = std::ranges::any_of(logicErrors_, [&](const LogicError& e) { return e.node == l.node->id; });
-        overlay_.rect(nx, ny, nw, nh, th().nodeBody);
-        overlay_.rect(nx, ny, nw, kHeadH * z, l.def ? categoryColor(l.def->category) : th().error);
-        overlay_.outline(nx, ny, nw, nh, std::max(1.0f, (selected || broken ? 2.0f : 1.0f) * S),
+        overlay_->rect(nx, ny, nw, nh, th().nodeBody);
+        overlay_->rect(nx, ny, nw, kHeadH * z, l.def ? categoryColor(l.def->category) : th().error);
+        overlay_->outline(nx, ny, nw, nh, std::max(1.0f, (selected || broken ? 2.0f : 1.0f) * S),
                          broken ? th().error : selected ? th().accent : th().nodeBorder);
-        overlay_.text(nx + 8 * z, ny + (kHeadH * z - Overlay::lineHeight(text)) * 0.5f, l.def ? l.title : l.node->type,
+        overlay_->text(nx + 8 * z, ny + (kHeadH * z - Overlay::lineHeight(text)) * 0.5f, l.def ? l.title : l.node->type,
                       th().nodeTitle, text, true, FontStyle::Bold);
         if (!l.def) continue;
         auto pinMark = [&](const LogicPin& pin, PinType type, std::string_view label) {
@@ -646,13 +649,13 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
             const bool hot = hotPin.valid() && hotPin.node == pin.node && hotPin.pin == pin.pin && hotPin.exec == pin.exec &&
                              hotPin.output == pin.output;
             const float half = hot ? pinHalf * 1.4f : pinHalf;
-            overlay_.rect(px - half, py - half, 2 * half, 2 * half, pinColor(th(), type));
+            overlay_->rect(px - half, py - half, 2 * half, 2 * half, pinColor(th(), type));
             if (type == PinType::Exec) // flow: light arrowhead instead of a dot
-                overlay_.rect(px + half, py - half * 0.5f, half * 0.8f, half, pinColor(th(), type));
+                overlay_->rect(px + half, py - half * 0.5f, half * 0.8f, half, pinColor(th(), type));
             if (label.empty()) return;
             const float ty = py - Overlay::lineHeight(text) * 0.5f;
-            if (pin.output) overlay_.text(px - 10 * z - Overlay::textWidth(label, text), ty, label, th().text, text);
-            else overlay_.text(px + 10 * z, ty, label, th().text, text);
+            if (pin.output) overlay_->text(px - 10 * z - Overlay::textWidth(label, text), ty, label, th().text, text);
+            else overlay_->text(px + 10 * z, ty, label, th().text, text);
         };
         if (l.execIn) pinMark({l.node->id, 0, true, false}, PinType::Exec, {});
         for (size_t i = 0; i < l.in.size(); ++i) pinMark({l.node->id, (uint8_t)i, false, false}, l.in[i].type, l.inLabel[i]);
@@ -661,7 +664,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         for (size_t i = 0; i < l.out.size(); ++i) pinMark({l.node->id, (uint8_t)i, false, true}, l.out[i].type, tr(l.out[i].name));
     }
     if (graph.nodes.empty())
-        overlay_.textCentered((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, tr("Choose a node on the left, e.g. an event"), th().textDim, S);
+        overlay_->textCentered((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, tr("Choose a node on the left, e.g. an event"), th().textDim, S);
 }
 
 void Editor::addLogicNode(const NodeDef& def) {
@@ -690,13 +693,13 @@ void Editor::addLogicNode(const NodeDef& def) {
 void Editor::drawLogicPalette(float x, float y, float w, float h) {
     const float S = s(), rowH = 19 * S;
     LogicGraph& graph = logicGraph();
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     const float line = std::max(1.0f, std::round(S));
     panelGround(x, y, w, h);
-    overlay_.rect(x + w - line, y, line, h, th().border);
+    overlay_->rect(x + w - line, y, line, h, th().border);
     const float headBottom = panelHeader(x, y, w - line, tr("Nodes"));
     const float searchW = Overlay::textWidth(tr("Search"), S) + 12 * S;
-    ui_.textField(tr("Search"), nodeSearch_, 24, x + kPad * S, headBottom + 6 * S, w - 2 * kPad * S, kRowH * S, searchW);
+    ui_->textField(tr("Search"), nodeSearch_, 24, x + kPad * S, headBottom + 6 * S, w - 2 * kPad * S, kRowH * S, searchW);
 
     const float variablesH = std::round(size_[LogicVariables] * S);
     const float listTop = headBottom + (kRowH + 12) * S, listBottom = y + h - variablesH - 4 * S;
@@ -730,25 +733,25 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
         const float ry = listTop + (float)i * rowH - paletteScroll_;
         if (ry < listTop - 1 || ry + rowH > listBottom + 1) continue;
         if (rows[i].heading) {
-            overlay_.rect(x + kPad * S, ry + rowH - 3 * S, 4 * S, 2 * S, categoryColor(rows[i].heading));
-            overlay_.text(x + kPad * S + 8 * S, ry + 1 * S, tr(rows[i].heading), th().textDim, S * 0.9f, true, FontStyle::Bold);
+            overlay_->rect(x + kPad * S, ry + rowH - 3 * S, 4 * S, 2 * S, categoryColor(rows[i].heading));
+            overlay_->text(x + kPad * S + 8 * S, ry + 1 * S, tr(rows[i].heading), th().textDim, S * 0.9f, true, FontStyle::Bold);
             continue;
         }
         const bool hot = overList && in.mouseY() >= ry && in.mouseY() < ry + rowH;
-        if (hot) overlay_.rect(x + 2 * S, ry, w - 4 * S, rowH, th().hover);
-        overlay_.text(x + kPad * S + 14 * S, ry + 1 * S, fitText(tr(rows[i].def->name), w - 2 * kPad * S - 14 * S, S), th().text, S);
+        if (hot) overlay_->rect(x + 2 * S, ry, w - 4 * S, rowH, th().hover);
+        overlay_->text(x + kPad * S + 14 * S, ry + 1 * S, fitText(tr(rows[i].def->name), w - 2 * kPad * S - 14 * S, S), th().text, S);
         if (hot && in.wasMouseClicked()) {
-            ui_.focus(-1);
+            ui_->focus(-1);
             addLogicNode(*rows[i].def);
         }
     }
 
     // Variables
     float vy = y + h - variablesH;
-    overlay_.rect(x, vy - line, w - line, line, th().border);
+    overlay_->rect(x, vy - line, w - line, line, th().border);
     vy = panelHeader(x, vy, w - line, tr("Variables")) + 6 * S;
     const float addW = std::min(w - 2 * kPad * S, Overlay::textWidth(tr("+ Variable"), S, FontStyle::Bold) + 24 * S);
-    if (ui_.button(tr("+ Variable"), x + kPad * S, vy, addW, 20 * S)) {
+    if (ui_->button(tr("+ Variable"), x + kPad * S, vy, addW, 20 * S)) {
         std::string name;
         for (int n = (int)graph.variables.size() + 1; name.empty() || graph.variable(name); ++n) name = trf("Variable {}", n);
         graph.variables.push_back({.name = name});
@@ -761,14 +764,14 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
         const LogicVariable& v = graph.variables[i];
         const bool selected = (int)i == variableSelected_;
         const bool hot = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w - 2 * S && in.mouseY() >= vy && in.mouseY() < vy + rowH;
-        if (selected) overlay_.rect(x + 2 * S, vy, w - 4 * S, rowH, th().selection);
-        else if (hot) overlay_.rect(x + 2 * S, vy, w - 4 * S, rowH, th().hover);
-        overlay_.rect(x + kPad * S, vy + 6 * S, 7 * S, 7 * S, pinColor(th(), v.type));
-        overlay_.text(x + kPad * S + 14 * S, vy + 1 * S, std::format("{} = {}", v.name, numberText(v.value)), th().text, S);
+        if (selected) overlay_->rect(x + 2 * S, vy, w - 4 * S, rowH, th().selection);
+        else if (hot) overlay_->rect(x + 2 * S, vy, w - 4 * S, rowH, th().hover);
+        overlay_->rect(x + kPad * S, vy + 6 * S, 7 * S, 7 * S, pinColor(th(), v.type));
+        overlay_->text(x + kPad * S + 14 * S, vy + 1 * S, std::format("{} = {}", v.name, numberText(v.value)), th().text, S);
         if (hot && in.wasMouseClicked()) {
             variableSelected_ = (int)i;
             logicSelected_ = 0;
-            ui_.focus(-1);
+            ui_->focus(-1);
             editLabel_.clear();
         }
     }
@@ -780,11 +783,11 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
     LogicGraph& graph = logicGraph();
     const float line = std::max(1.0f, std::round(S));
     panelGround(x0, y0, w0, h0);
-    overlay_.rect(x0, y0, line, h0, th().border);
+    overlay_->rect(x0, y0, line, h0, th().border);
     const float x = x0 + line + kPad * S, w = w0 - line - 2 * kPad * S, rowH = kRowH * S, gap = 6 * S, labelW = 96 * S;
     float y = panelHeader(x0 + line, y0, w0 - line, tr("Inspector")) + 8 * S;
     auto heading = [&](std::string_view text) {
-        overlay_.text(x, y, text, th().accent, S, true, FontStyle::Bold);
+        overlay_->text(x, y, text, th().accent, S, true, FontStyle::Bold);
         y += 22 * S;
     };
     // Choice from a list of names (arrows); empty: first level "empty" with this text
@@ -799,7 +802,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         const int at = it == options.end() ? -1 : (int)(it - options.begin());
         const std::string name = translate ? tr(value) : value;
         const std::string shown = at < 0 ? (value.empty() ? "?" : name + " ?") : value.empty() ? empty : name;
-        const int step = ui_.choice(label, shown, x, y, w, rowH, std::max(at, 0), (int)options.size());
+        const int step = ui_->choice(label, shown, x, y, w, rowH, std::max(at, 0), (int)options.size());
         y += rowH + gap;
         if (step == 0) return false;
         value = options[(size_t)std::clamp(at + step, 0, (int)options.size() - 1)];
@@ -810,9 +813,9 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         const NodeDef* def = findNodeDef(node->type);
         if (!def) return;
         heading(tr(def->name));
-        overlay_.text(x, y, trf("{}  ·  node {}", tr(def->category), node->id), th().textDim, S * 0.9f);
+        overlay_->text(x, y, trf("{}  ·  node {}", tr(def->category), node->id), th().textDim, S * 0.9f);
         y += 20 * S;
-        if (def->help[0]) y += wrappedText(overlay_, x, y, w, tr(def->help), th().textDim, S * 0.9f) + gap;
+        if (def->help[0]) y += wrappedText(*overlay_, x, y, w, tr(def->help), th().textDim, S * 0.9f) + gap;
         const bool usesVariable = def->kind == NodeKind::GetVariable || def->kind == NodeKind::SetVariable ||
                                   def->kind == NodeKind::ChangeVariable;
         if (usesVariable) {
@@ -831,10 +834,10 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             const PinDef& pin = pins[i];
             PinValue& value = node->values[i];
             if (graph.inputLink(node->id, (uint8_t)i)) {
-                overlay_.text(x, y + 4 * S, trf("{}: connected", tr(pin.name)), th().textDim, S);
+                overlay_->text(x, y + 4 * S, trf("{}: connected", tr(pin.name)), th().textDim, S);
                 y += rowH + gap;
             } else if (pinNeedsLink(pin.type)) {
-                overlay_.text(x, y + 4 * S, trf("{}: connect ({})", tr(pin.name), tr(pinTypeName(pin.type))), th().error, S);
+                overlay_->text(x, y + 4 * S, trf("{}: connect ({})", tr(pin.name), tr(pinTypeName(pin.type))), th().error, S);
                 y += rowH + gap;
             } else if (pin.type == PinType::Number) {
                 float number = (float)value.number;
@@ -844,7 +847,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                 }
                 y += rowH + gap;
             } else if (pin.type == PinType::Bool) {
-                if (ui_.checkbox(tr(pin.name), value.number != 0, x, y, w, rowH)) {
+                if (ui_->checkbox(tr(pin.name), value.number != 0, x, y, w, rowH)) {
                     value.number = value.number != 0 ? 0 : 1;
                     projectChanged();
                 }
@@ -870,7 +873,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                 if (volumePicker(node->id, (int)i, tr(pin.name), value.text, filter, x, y, w, rowH, labelW)) projectChanged();
             } else if (pin.type == PinType::Text) {
                 const std::string before = value.text;
-                ui_.textField(tr(pin.name), value.text, 90, x, y, w, rowH, labelW);
+                ui_->textField(tr(pin.name), value.text, 90, x, y, w, rowH, labelW);
                 if (value.text != before) projectChanged();
                 y += rowH + gap;
             } else {
@@ -885,9 +888,9 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             }
         }
         y += gap;
-        if (ui_.button(tr("Duplicate (Ctrl+D)"), x, y, w, rowH)) duplicateLogicNode();
+        if (ui_->button(tr("Duplicate (Ctrl+D)"), x, y, w, rowH)) duplicateLogicNode();
         y += rowH + gap;
-        if (ui_.button(tr("Delete (Del)"), x, y, w, rowH)) {
+        if (ui_->button(tr("Delete (Del)"), x, y, w, rowH)) {
             graph.remove(logicSelected_);
             logicSelected_ = 0;
             projectChanged();
@@ -899,7 +902,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         LogicVariable& v = graph.variables[(size_t)variableSelected_];
         heading(tr("Variable"));
         const std::string before = v.name;
-        ui_.textField(tr("Name"), v.name, 32, x, y, w, rowH, labelW);
+        ui_->textField(tr("Name"), v.name, 32, x, y, w, rowH, labelW);
         if (v.name != before) { // nodes that use it follow along
             for (LogicNode& n : graph.nodes)
                 if (n.param == before && findNodeDef(n.type) && findNodeDef(n.type)->category == std::string_view("Variables"))
@@ -907,13 +910,13 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             projectChanged();
         }
         y += rowH + gap;
-        if (ui_.choice(tr("Kind"), tr(pinTypeName(v.type)), x, y, w, rowH, v.type == PinType::Bool, 2) != 0) {
+        if (ui_->choice(tr("Kind"), tr(pinTypeName(v.type)), x, y, w, rowH, v.type == PinType::Bool, 2) != 0) {
             v.type = v.type == PinType::Bool ? PinType::Number : PinType::Bool;
             projectChanged();
         }
         y += rowH + gap;
         if (v.type == PinType::Bool) {
-            if (ui_.checkbox(tr("Start value"), v.value != 0, x, y, w, rowH)) {
+            if (ui_->checkbox(tr("Start value"), v.value != 0, x, y, w, rowH)) {
                 v.value = v.value != 0 ? 0 : 1;
                 projectChanged();
             }
@@ -925,14 +928,14 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             }
         }
         y += rowH + gap;
-        if (ui_.checkbox(tr("Save with the match"), v.saved, x, y, w, rowH)) {
+        if (ui_->checkbox(tr("Save with the match"), v.saved, x, y, w, rowH)) {
             v.saved = !v.saved;
             projectChanged();
         }
         y += rowH + gap;
         static const char* kShow[] = {trKey("not shown"), trKey("as the round"), trKey("as the number of rounds"),
                                       trKey("for a HUD rune")};
-        if (const int step = ui_.choice(tr("In the HUD"), tr(kShow[(int)v.show]), x, y, w, rowH, (int)v.show, 4)) {
+        if (const int step = ui_->choice(tr("In the HUD"), tr(kShow[(int)v.show]), x, y, w, rowH, (int)v.show, 4)) {
             v.show = (LogicVariable::Show)std::clamp((int)v.show + step, 0, 3);
             projectChanged();
         }
@@ -941,7 +944,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         const char* kNodes[] = {"variable.get", "variable.set", "variable.change"};
         const char* kLabels[] = {trKey("Get"), trKey("Set"), trKey("Change")};
         for (int i = 0; i < 3; ++i)
-            if (ui_.button(tr(kLabels[i]), x + (float)i * (third + gap), y, third, rowH))
+            if (ui_->button(tr(kLabels[i]), x + (float)i * (third + gap), y, third, rowH))
                 if (const NodeDef* def = findNodeDef(kNodes[i])) {
                     const int keep = variableSelected_;
                     addLogicNode(*def);
@@ -949,7 +952,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                     logicSelected_ = 0;
                 }
         y += rowH + gap;
-        if (ui_.button(tr("Delete variable"), x, y, w, rowH)) {
+        if (ui_->button(tr("Delete variable"), x, y, w, rowH)) {
             graph.variables.erase(graph.variables.begin() + variableSelected_);
             variableSelected_ = -1;
             projectChanged();
@@ -972,57 +975,57 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         return;
     }
     if (!rune) {
-        y += wrappedText(overlay_, x, y, w, tr("No rune open: double click one in the asset browser (tab Runes)."),
+        y += wrappedText(*overlay_, x, y, w, tr("No rune open: double click one in the asset browser (tab Runes)."),
                          th().textDim, S * 0.9f);
         return;
     }
     heading(tr("Rune"));
     std::string name = rune->name();
     const std::string path = rune->path;
-    ui_.textField(tr("Name"), name, 40, x, y, w, rowH, labelW);
+    ui_->textField(tr("Name"), name, 40, x, y, w, rowH, labelW);
     if (name != rune->name()) renameRune(path, name); // only valid and free names take
     y += rowH + gap;
-    overlay_.text(x, y, fitText(trf("Folder: {}", rune->folder().empty() ? tr("(top level)") : rune->folder()), w, S),
+    overlay_->text(x, y, fitText(trf("Folder: {}", rune->folder().empty() ? tr("(top level)") : rune->folder()), w, S),
                   th().textDim, S);
     y += 22 * S;
-    y += wrappedText(overlay_, x, y, w,
+    y += wrappedText(*overlay_, x, y, w,
                      tr("A rune is a graph of visual logic: nodes, links and its own variables. The project runs its "
                         "runes in every match, a scene can add one of its own for when it is the map; every event "
                         "reaches all of them."),
                      th().textDim, S * 0.9f) + gap;
     const std::string current = project_.findRune(runeOpen_) ? runeOpen_ : path; // (renaming changes it)
     const bool inProject = project_.runsInProject(current);
-    if (ui_.checkbox(tr("Runs in every match of the project"), inProject, x, y, w, rowH))
+    if (ui_->checkbox(tr("Runs in every match of the project"), inProject, x, y, w, rowH))
         setRunsInProject(current, !inProject);
     y += rowH + gap;
     if (scene_) {
         const bool used = scene_->rune == current;
-        overlay_.text(x, y, fitText(used ? trf("Used by the scene {}", scene_->name) : trf("Not used by the scene {}", scene_->name), w, S),
+        overlay_->text(x, y, fitText(used ? trf("Used by the scene {}", scene_->name) : trf("Not used by the scene {}", scene_->name), w, S),
                       used ? th().ok : th().textDim, S);
         y += 22 * S;
-        if (ui_.button(used ? tr("Remove from the scene") : tr("Use in the open scene"), x, y, w, rowH))
+        if (ui_->button(used ? tr("Remove from the scene") : tr("Use in the open scene"), x, y, w, rowH))
             assignRune(used ? std::string() : current);
         y += rowH + gap;
     }
-    if (ui_.button(tr("Project settings"), x, y, w, rowH)) openTab(Workspace::Project);
+    if (ui_->button(tr("Project settings"), x, y, w, rowH)) openTab(Workspace::Project);
 }
 
 // Bottom, only while the logic has errors: their list; clicking one jumps to its node
 void Editor::drawLogicStatus(float x, float y, float w, float h) {
     const float S = s(), line = std::max(1.0f, std::round(S));
     panelGround(x, y, w, h);
-    overlay_.rect(x, y, w, line, th().border);
+    overlay_->rect(x, y, w, line, th().border);
     const float top = panelHeader(x, y + line, w, trn("{} problem", "{} problems", (long long)logicErrors_.size())) + 3 * S;
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     const float rowH = 19 * S;
     for (size_t i = 0; i < logicErrors_.size(); ++i) {
         const LogicError& e = logicErrors_[i];
         const float ry = top + (float)i * rowH;
         if (ry + rowH > y + h) break;
         const bool hot = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= ry && in.mouseY() < ry + rowH;
-        if (hot) overlay_.rect(x + 2 * S, ry, w - 4 * S, rowH, th().hover);
-        overlay_.rect(x + kPad * S, ry + 6 * S, 6 * S, 6 * S, th().error);
-        overlay_.text(x + kPad * S + 14 * S, ry + 1 * S,
+        if (hot) overlay_->rect(x + 2 * S, ry, w - 4 * S, rowH, th().hover);
+        overlay_->rect(x + kPad * S, ry + 6 * S, 6 * S, 6 * S, th().error);
+        overlay_->text(x + kPad * S + 14 * S, ry + 1 * S,
                       fitText(e.node ? trf("Node {}: {}", e.node, trText(e.text)) : trText(e.text), w - 2 * kPad * S - 14 * S, S), th().text, S);
         if (hot && in.wasMouseClicked() && e.node) {
             if (const LogicNode* node = logicGraph().find(e.node)) {
@@ -1038,10 +1041,10 @@ void Editor::drawLogicStatus(float x, float y, float w, float h) {
 // Templates
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::drawTemplatesWorkspace() {
-    const float S = s(), W = (float)window_.clientWidth();
+    const float S = s(), W = (float)window_->clientWidth();
     const float top = contentTop(), H = contentBottom(), rowH = kRowH * S, gap = 6 * S;
     const float line = std::max(1.0f, std::round(S)), unitsW = W / S;
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     // The template of the active tab (its name may have changed in another way, e.g. by a script)
     if (activeTab_ < tabs_.size() && tabs_[activeTab_].kind == Workspace::Templates)
         templateSelected_ = project_.templateIndex(tabs_[activeTab_].name);
@@ -1068,42 +1071,42 @@ void Editor::drawTemplatesWorkspace() {
         previewH_ = std::round(std::clamp(H - previewY_ - (float)(lookRows + 1) * (rowH + gap) - 70 * S, 120 * S, lookW * 1.15f));
     }
     if (previewW_ > 0) { // ground around the preview
-        overlay_.rect(0, y0, previewX_, H - y0, th().panel);
-        overlay_.rect(previewX_ + previewW_, y0, W - previewX_ - previewW_, H - y0, th().panel);
-        overlay_.rect(previewX_, y0, previewW_, previewY_ - y0, th().panel);
-        overlay_.rect(previewX_, previewY_ + previewH_, previewW_, H - previewY_ - previewH_, th().panel);
+        overlay_->rect(0, y0, previewX_, H - y0, th().panel);
+        overlay_->rect(previewX_ + previewW_, y0, W - previewX_ - previewW_, H - y0, th().panel);
+        overlay_->rect(previewX_, y0, previewW_, previewY_ - y0, th().panel);
+        overlay_->rect(previewX_, previewY_ + previewH_, previewW_, H - previewY_ - previewH_, th().panel);
         const float b = std::max(1.0f, S); // frame
-        overlay_.rect(previewX_ - b, previewY_ - b, previewW_ + 2 * b, b, th().border);
-        overlay_.rect(previewX_ - b, previewY_ + previewH_, previewW_ + 2 * b, b, th().border);
-        overlay_.rect(previewX_ - b, previewY_, b, previewH_, th().border);
-        overlay_.rect(previewX_ + previewW_, previewY_, b, previewH_, th().border);
+        overlay_->rect(previewX_ - b, previewY_ - b, previewW_ + 2 * b, b, th().border);
+        overlay_->rect(previewX_ - b, previewY_ + previewH_, previewW_ + 2 * b, b, th().border);
+        overlay_->rect(previewX_ - b, previewY_, b, previewH_, th().border);
+        overlay_->rect(previewX_ + previewW_, previewY_, b, previewH_, th().border);
     } else {
-        overlay_.rect(0, y0, W, H - y0, th().panel);
+        overlay_->rect(0, y0, W, H - y0, th().panel);
     }
     panelHeader(0, top, listW - line, tr("Templates"));
     panelHeader(listW, top, valuesEnd - listW - line, tr("Properties"));
     panelHeader(valuesEnd, top, W - valuesEnd, tr("Look"));
-    overlay_.rect(listW - line, top, line, H - top, th().border);
-    overlay_.rect(valuesEnd - line, top, line, H - top, th().border);
+    overlay_->rect(listW - line, top, line, H - top, th().border);
+    overlay_->rect(valuesEnd - line, top, line, H - top, th().border);
 
     // Left: list of the templates (a click opens one in its tab)
     float y = y0 + 8 * S;
     for (size_t i = 0; i < project_.templates.size(); ++i, y += 22 * S) {
         const bool selected = (int)i == templateSelected_;
         const bool hot = !dividerBusy() && in.mouseX() >= 0 && in.mouseX() < listW - 2 * S && in.mouseY() >= y && in.mouseY() < y + 22 * S;
-        if (selected) overlay_.rect(2 * S, y, listW - 4 * S, 22 * S, th().selection);
-        else if (hot) overlay_.rect(2 * S, y, listW - 4 * S, 22 * S, th().hover);
+        if (selected) overlay_->rect(2 * S, y, listW - 4 * S, 22 * S, th().selection);
+        else if (hot) overlay_->rect(2 * S, y, listW - 4 * S, 22 * S, th().hover);
         const BaseTypeDef* itemType = findBaseType(project_.templates[i].base);
-        overlay_.text(kPad * S, y + 3 * S, project_.templates[i].name, th().text, S);
+        overlay_->text(kPad * S, y + 3 * S, project_.templates[i].name, th().text, S);
         const std::string kind = itemType ? tr(itemType->name) : "?";
-        overlay_.text(listW - kPad * S - Overlay::textWidth(kind, S * 0.9f), y + 4 * S, kind, th().textDim, S * 0.9f);
+        overlay_->text(listW - kPad * S - Overlay::textWidth(kind, S * 0.9f), y + 4 * S, kind, th().textDim, S * 0.9f);
         if (hot && in.wasMouseClicked()) {
             openTab(Workspace::Templates, project_.templates[i].name);
             return;
         }
     }
     y += gap;
-    if (ui_.button(tr("+ Enemy"), kPad * S, y, listW - 2 * kPad * S, rowH)) {
+    if (ui_->button(tr("+ Enemy"), kPad * S, y, listW - 2 * kPad * S, rowH)) {
         std::string name;
         for (int n = (int)project_.templates.size() + 1; name.empty() || project_.templateIndex(name) >= 0; ++n)
             name = trf("Enemy {}", n);
@@ -1118,7 +1121,7 @@ void Editor::drawTemplatesWorkspace() {
     if (!chosen) return;
     AssetTemplate& t = project_.templates[(size_t)templateSelected_];
     y = y0 + 14 * S;
-    overlay_.text(x, y, trf("Template ({})", type ? tr(type->name) : t.base), th().text, 1.2f * S, true, FontStyle::Bold);
+    overlay_->text(x, y, trf("Template ({})", type ? tr(type->name) : t.base), th().text, 1.2f * S, true, FontStyle::Bold);
     y += 32 * S;
     // (taken over with Enter or when leaving the field; nodes that name it follow along, and its tab)
     if (std::string name; nameField(tr("Name"), t.name, name, x, y, fieldW, rowH, 150 * S)) {
@@ -1126,7 +1129,7 @@ void Editor::drawTemplatesWorkspace() {
         return;
     }
     y += rowH + 2 * gap;
-    overlay_.text(x, y, tr("Properties of the base type (used by the engine)"), th().text, S, true, FontStyle::Bold);
+    overlay_->text(x, y, tr("Properties of the base type (used by the engine)"), th().text, S, true, FontStyle::Bold);
     y += 24 * S;
     auto defOf = [&](const TemplateProperty& p) -> const PropertyDef* {
         if (type)
@@ -1144,7 +1147,7 @@ void Editor::drawTemplatesWorkspace() {
             p.value = def ? std::clamp((double)number, def->min, def->max) : (double)number;
             projectChanged();
         }
-        if (def && def->unit[0]) overlay_.text(rx + rw + 8 * S, ry + 4 * S, def->unit, th().textDim, S * 0.9f);
+        if (def && def->unit[0]) overlay_->text(rx + rw + 8 * S, ry + 4 * S, def->unit, th().textDim, S * 0.9f);
         if (def && in.mouseX() >= rx && in.mouseX() < rx + rw && in.mouseY() >= ry && in.mouseY() < ry + rowH) {
             hint = def;
             hintX = rx;
@@ -1160,7 +1163,7 @@ void Editor::drawTemplatesWorkspace() {
         if (!def && !own) { // the custom ones from here
             own = true;
             y += gap;
-            overlay_.text(x, y, tr("Custom properties (read by the logic)"), th().text, S, true,
+            overlay_->text(x, y, tr("Custom properties (read by the logic)"), th().text, S, true,
                           FontStyle::Bold);
             y += 24 * S;
         }
@@ -1178,7 +1181,7 @@ void Editor::drawTemplatesWorkspace() {
             continue;
         }
         numberRow(p, def, x, y, fieldW, 150);
-        if (!def && ui_.button("x", x + fieldW + 8 * S, y, 24 * S, rowH)) removeProperty = (int)i;
+        if (!def && ui_->button("x", x + fieldW + 8 * S, y, 24 * S, rowH)) removeProperty = (int)i;
         y += rowH + gap;
     }
     if (removeProperty >= 0) {
@@ -1187,18 +1190,18 @@ void Editor::drawTemplatesWorkspace() {
     }
     if (!own) {
         y += gap;
-        overlay_.text(x, y, tr("Custom properties (read by the logic)"), th().text, S, true,
+        overlay_->text(x, y, tr("Custom properties (read by the logic)"), th().text, S, true,
                       FontStyle::Bold);
         y += 24 * S;
     }
-    ui_.textField(tr("New"), newProperty_, 24, x, y, fieldW - 118 * S, rowH, 150 * S);
-    if (ui_.button(tr("Add"), x + fieldW - 110 * S, y, 110 * S, rowH) && !newProperty_.empty() && !t.find(newProperty_)) {
+    ui_->textField(tr("New"), newProperty_, 24, x, y, fieldW - 118 * S, rowH, 150 * S);
+    if (ui_->button(tr("Add"), x + fieldW - 110 * S, y, 110 * S, rowH) && !newProperty_.empty() && !t.find(newProperty_)) {
         t.set(newProperty_, 0);
         newProperty_.clear();
         projectChanged();
     }
     y += rowH + 3 * gap;
-    if (project_.templates.size() > 1 && ui_.button(tr("Delete template"), x, y, 160 * S, rowH)) {
+    if (project_.templates.size() > 1 && ui_->button(tr("Delete template"), x, y, 160 * S, rowH)) {
         project_.templates.erase(project_.templates.begin() + templateSelected_);
         templateSelected_ = std::max(0, templateSelected_ - 1);
         projectChanged(); // nodes that name it now show an error
@@ -1232,7 +1235,7 @@ void Editor::drawTemplatesWorkspace() {
                 const auto it = std::find(options.begin(), options.end(), p.text);
                 const int at = it == options.end() ? -1 : (int)(it - options.begin());
                 const std::string shown = p.text.empty() ? tr("Forest creature") : at < 0 ? p.text + " ?" : p.text;
-                if (const int step = ui_.choice(tr("Model"), shown, lookX, ly, std::min(lookW, 330 * S), rowH, std::max(at, 0),
+                if (const int step = ui_->choice(tr("Model"), shown, lookX, ly, std::min(lookW, 330 * S), rowH, std::max(at, 0),
                                                 (int)options.size())) {
                     p.text = options[(size_t)std::clamp(at + step, 0, (int)options.size() - 1)];
                     projectChanged();
@@ -1242,15 +1245,15 @@ void Editor::drawTemplatesWorkspace() {
                 if (modelChoices_.empty() || (!p.text.empty() && projectModelIndex(p.text) < 0)) {
                     // Where the files belong (the path on its own line: it cannot be wrapped)
                     const bool missing = !p.text.empty();
-                    ly += wrappedText(overlay_, lookX, ly, lookW,
+                    ly += wrappedText(*overlay_, lookX, ly, lookW,
                                       missing ? trf("{} cannot be loaded. Is the file in this folder?", p.text)
                                               : tr("Custom models: put .glb files from Blender (glTF Binary, 1 = 1 m, foot "
                                                    "point at the origin, front = -Y in Blender) into this folder:"),
                                       missing ? th().error : th().textDim, S * 0.9f);
-                    overlay_.text(lookX, ly, fitPath(utf8Of(dir), lookW, S * 0.8f), th().text, S * 0.8f);
+                    overlay_->text(lookX, ly, fitPath(utf8Of(dir), lookW, S * 0.8f), th().text, S * 0.8f);
                     ly += 18 * S + gap;
                 } else if (!p.text.empty())
-                    ly += wrappedText(overlay_, lookX, ly, lookW,
+                    ly += wrappedText(*overlay_, lookX, ly, lookW,
                                       tr("The model moves as a whole (without a skeleton); width, antlers and colors only "
                                          "apply to the forest creature."), th().textDim, S * 0.9f) + gap;
                 continue;
@@ -1267,12 +1270,12 @@ void Editor::drawTemplatesWorkspace() {
             const bool editing = editLabel_ == label;
             std::string text = editing ? editText_ : colorText(rgb);
             const std::string shown = text;
-            const bool enter = ui_.textField(label, text, 7, lookX, ly, hexW, rowH, labelW);
+            const bool enter = ui_->textField(label, text, 7, lookX, ly, hexW, rowH, labelW);
             if (text != shown) {
                 editLabel_ = label;
                 editText_ = text;
             }
-            if (editLabel_ == label && (enter || (!ui_.typing() && editing))) {
+            if (editLabel_ == label && (enter || (!ui_->typing() && editing))) {
                 double parsed = 0;
                 const std::string typed = editText_.starts_with('#') ? editText_ : "#" + editText_;
                 editLabel_.clear();
@@ -1282,16 +1285,16 @@ void Editor::drawTemplatesWorkspace() {
                 }
             }
             float sx = lookX + hexW + 6 * S;
-            overlay_.rect(sx, ly, rowH, rowH, th().border);
-            overlay_.rect(sx + S, ly + S, rowH - 2 * S, rowH - 2 * S, (rgb << 8) | 0xFF);
+            overlay_->rect(sx, ly, rowH, rowH, th().border);
+            overlay_->rect(sx + S, ly + S, rowH - 2 * S, rowH - 2 * S, (rgb << 8) | 0xFF);
             sx += rowH + 10 * S;
             const float cell = 16 * S;
             for (uint32_t swatch : kSwatches) {
                 if (sx + cell > lookX + lookW) break;
                 const float cy = ly + (rowH - cell) * 0.5f;
                 const bool hot = in.mouseX() >= sx && in.mouseX() < sx + cell && in.mouseY() >= cy && in.mouseY() < cy + cell;
-                if (hot) overlay_.rect(sx - S, cy - S, cell + 2 * S, cell + 2 * S, th().accent);
-                overlay_.rect(sx, cy, cell, cell, (swatch << 8) | 0xFF);
+                if (hot) overlay_->rect(sx - S, cy - S, cell + 2 * S, cell + 2 * S, th().accent);
+                overlay_->rect(sx, cy, cell, cell, (swatch << 8) | 0xFF);
                 if (hot && in.wasMouseClicked() && swatch != rgb) {
                     p.value = swatch;
                     editLabel_.clear();
@@ -1342,8 +1345,8 @@ void Editor::drawTemplatesWorkspace() {
         const std::string_view shownHelp = hint->kind == PropertyKind::Color ? std::string_view(tr(hint->help)) : std::string_view(help);
         const float tw = Overlay::textWidth(shownHelp, S * 0.9f) + 12 * S;
         hintX = std::min(hintX, W - tw - 4 * S);
-        overlay_.rect(hintX, hintY, tw, 20 * S, th().tooltip);
-        overlay_.outline(hintX, hintY, tw, 20 * S, line, th().ui.fieldBorder);
-        overlay_.text(hintX + 6 * S, hintY + 3 * S, shownHelp, th().text, S * 0.9f);
+        overlay_->rect(hintX, hintY, tw, 20 * S, th().tooltip);
+        overlay_->outline(hintX, hintY, tw, 20 * S, line, th().ui.fieldBorder);
+        overlay_->text(hintX + 6 * S, hintY + 3 * S, shownHelp, th().text, S * 0.9f);
     }
 }

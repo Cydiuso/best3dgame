@@ -59,15 +59,16 @@ std::string fitText(std::string_view text, float maxWidth, float scale, FontStyl
 // layout (kMinLayoutW x kMinLayoutH units) shrinks it
 float Editor::s() const {
     constexpr float kMinLayoutW = 900, kMinLayoutH = 520;
-    const float H = (float)window_.clientHeight(), W = (float)window_.clientWidth();
+    const float H = (float)window_->clientHeight(), W = (float)window_->clientWidth();
     const float wanted = displayScale_ * (float)uiScalePercent_ / 100.0f;
     return std::max(0.4f, std::min({wanted, W / kMinLayoutW, H / kMinLayoutH}));
 }
-float Editor::titleBottom() const { return std::round(kTitleH * s()); }
+// (a tab window has the title bar of the system: its content begins at the top with its own strip)
+float Editor::titleBottom() const { return drawingWindow_ ? 0.0f : std::round(kTitleH * s()); }
 float Editor::contentTop() const { return titleBottom() + std::round(kBarH * s()); }
-float Editor::contentBottom() const { return (float)window_.clientHeight() - std::round(kStatusBarH * s()); }
+float Editor::contentBottom() const { return (float)window_->clientHeight() - std::round(kStatusBarH * s()); }
 float Editor::viewLeft() const { return std::round(size_[SceneLeft] * s()); }
-float Editor::viewRight() const { return (float)window_.clientWidth() - std::round(size_[SceneRight] * s()); }
+float Editor::viewRight() const { return (float)window_->clientWidth() - std::round(size_[SceneRight] * s()); }
 float Editor::viewTop() const { return contentTop() + std::round(kViewBarH * s()); }
 float Editor::viewBottom() const { return contentBottom() - std::round(size_[SceneBottom] * s()); }
 
@@ -89,7 +90,7 @@ void Editor::resetSizes() {
 void Editor::beginDividers() { dividerHot_ = -1; }
 
 void Editor::divider(Size which, bool vertical, float edge, float from, float to, float grows, float lo, float hi) {
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     const float  S = s(), across = vertical ? in.mouseX() : in.mouseY(), along = vertical ? in.mouseY() : in.mouseX();
     float&       size = size_[which];
     hi = std::max(lo, hi);
@@ -116,13 +117,13 @@ void Editor::divider(Size which, bool vertical, float edge, float from, float to
     if (dividerDrag_ < 0 && in.wasMouseClicked()) {
         dividerDrag_ = which;
         dividerGrab_ = across - edge;
-        ui_.focus(-1);
+        ui_->focus(-1);
     }
 }
 
 void Editor::drawDividers() {
     if (dividerHot_ < 0) return;
-    overlay_.rect(dividerRect_[0], dividerRect_[1], dividerRect_[2], dividerRect_[3],
+    overlay_->rect(dividerRect_[0], dividerRect_[1], dividerRect_[2], dividerRect_[3],
                   dividerDrag_ >= 0 ? th().accent : th().splitter);
 }
 
@@ -175,7 +176,7 @@ void Editor::saveSettings() const {
     std::filesystem::create_directories(settingsFile().parent_path(), ec);
     std::ofstream out(settingsFile());
     for (int i = 0; i < kSizeCount; ++i) out << std::format("{} {:.0f}\n", sizeName((Size)i), size_[i]);
-    out << std::format("maximized {}\nmonitor {}\n", window_.isMaximized() ? 1 : 0, window_.monitorName());
+    out << std::format("maximized {}\nmonitor {}\n", window_->isMaximized() ? 1 : 0, window_->monitorName());
     if (!language_.empty()) out << "language " << language_ << "\n";
     if (!themeKey_.empty()) out << "theme " << themeKey_ << "\n";
     out << std::format("interface-size {}\nfont-size {}\nopen-last {}\n", uiScalePercent_, fontPercent_, openLastAtStart_ ? 1 : 0);
@@ -189,8 +190,8 @@ void Editor::saveSettings() const {
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::applyTheme(std::string_view key) {
     theme_ = &editorTheme(key);
-    ui_.setTheme(theme_->ui);
-    overlay_.setShadows(theme_->textShadows);
+    ui_->setTheme(theme_->ui);
+    overlay_->setShadows(theme_->textShadows);
 }
 
 void Editor::say(std::string text, double seconds) {
@@ -213,25 +214,25 @@ bool Editor::confirmed(std::string_view action, std::string_view question) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Areas
 // ---------------------------------------------------------------------------------------------------------------------
-void Editor::panelGround(float x, float y, float w, float h) { overlay_.rect(x, y, w, h, th().panel); }
+void Editor::panelGround(float x, float y, float w, float h) { overlay_->rect(x, y, w, h, th().panel); }
 
 float Editor::panelHeader(float x, float y, float w, std::string_view title) {
     const float S = s(), h = std::round(kHeaderH * S), line = std::max(1.0f, std::round(S));
-    overlay_.rect(x, y, w, h, th().header);
-    overlay_.rect(x, y + h - line, w, line, th().border);
-    overlay_.text(x + kPad * S, y + (h - line - Overlay::lineHeight(S * 0.9f)) * 0.5f, fitText(title, w - 2 * kPad * S, S * 0.9f, FontStyle::Bold),
+    overlay_->rect(x, y, w, h, th().header);
+    overlay_->rect(x, y + h - line, w, line, th().border);
+    overlay_->text(x + kPad * S, y + (h - line - Overlay::lineHeight(S * 0.9f)) * 0.5f, fitText(title, w - 2 * kPad * S, S * 0.9f, FontStyle::Bold),
                   th().textDim, S * 0.9f, true, FontStyle::Bold);
     return y + h;
 }
 
 bool Editor::dropButton(std::string_view label, float x, float y, float maxW, float h, float& w) {
     const float  S = s(), arrow = iconSize(), inner = kButtonPad * S;
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     const std::string shown = fitText(label, maxW - 2 * inner - 3 * S - arrow, S, FontStyle::Bold);
     w = inner + Overlay::textWidth(shown, S, FontStyle::Bold) + 3 * S + arrow + inner - 3 * S;
     const bool hot = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + h;
-    overlay_.rect(x, y, w, h, hot ? th().ui.buttonHot : th().ui.button);
-    overlay_.text(x + inner, y + (h - Overlay::lineHeight(S)) * 0.5f, shown, th().text, S, true, FontStyle::Bold);
+    overlay_->rect(x, y, w, h, hot ? th().ui.buttonHot : th().ui.button);
+    overlay_->text(x + inner, y + (h - Overlay::lineHeight(S)) * 0.5f, shown, th().text, S, true, FontStyle::Bold);
     iconCentered(Icon::ChevronDown, x + w - inner + 3 * S - arrow * 0.5f, y + h * 0.5f + S, hot ? th().text : th().textDim);
     return hot && in.wasMouseClicked();
 }
@@ -244,11 +245,11 @@ bool Editor::dropButton(std::string_view label, float x, float y, float maxW, fl
 // program, on the right minimize, maximize/restore, close. Dragging the bar between them moves the window, a double
 // click maximizes it – the window does that itself (setTitleBarArea).
 void Editor::drawTitleBar() {
-    const float S = s(), W = (float)window_.clientWidth(), H = titleBottom();
+    const float S = s(), W = (float)window_->clientWidth(), H = titleBottom();
     const float line = std::max(1.0f, std::round(S));
-    const Input& in = window_.input();
-    overlay_.rect(0, 0, W, H, th().titleBar);
-    overlay_.rect(0, H - line, W, line, th().border); // sets the bar off from the main bar
+    const Input& in = window_->input();
+    overlay_->rect(0, 0, W, H, th().titleBar);
+    overlay_->rect(0, H - line, W, line, th().border); // sets the bar off from the main bar
     const float textY = (H - Overlay::lineHeight(S)) * 0.5f;
 
     // The menu of the project: only "Project" ("*" = something of it is unsaved, scene or project) – names can be long
@@ -259,7 +260,7 @@ void Editor::drawTitleBar() {
     if (const std::string title = page_ == Page::Editor ? trf("Project: {}", project_.name) + (unsaved ? " *" : "") : std::string();
         title != windowDocument_) {
         windowDocument_ = title;
-        window_.setTitle(page_ == Page::Editor ? (title + " - best3dgame Editor").c_str() : "best3dgame Editor");
+        window_->setTitle(page_ == Page::Editor ? (title + " - best3dgame Editor").c_str() : "best3dgame Editor");
     }
     constexpr int kButtons = 3;
     const float buttonW = std::round(kTitleButtonW * S), buttonsX = W - kButtons * buttonW;
@@ -268,8 +269,8 @@ void Editor::drawTitleBar() {
     const std::string shown = fitText(document, buttonsX * 0.5f - 40 * S, S, FontStyle::Bold);
     const float menuW = std::round(8 * S + Overlay::textWidth(shown, S, FontStyle::Bold) + 3 * S + iconSize() + 5 * S);
     const bool  overMenu = in.mouseX() >= 0 && in.mouseX() < menuW && in.mouseY() >= 0 && in.mouseY() < H;
-    if (menuOpen_ || overMenu) overlay_.rect(0, 0, menuW, H - line, th().ui.buttonHot);
-    overlay_.text(8 * S, textY, shown, th().text, S, false, FontStyle::Bold);
+    if (menuOpen_ || overMenu) overlay_->rect(0, 0, menuW, H - line, th().ui.buttonHot);
+    overlay_->text(8 * S, textY, shown, th().text, S, false, FontStyle::Bold);
     // "there is a menu behind it"
     iconCentered(Icon::ChevronDown, menuW - 5 * S - iconSize() * 0.5f, (H - line) * 0.5f + S,
                  menuOpen_ || overMenu ? th().text : th().textDim);
@@ -277,17 +278,17 @@ void Editor::drawTitleBar() {
     if (overMenu && in.wasMouseClicked()) {
         menuOpen_ = true;
         menuHot_ = -1;
-        ui_.focus(-1);
+        ui_->focus(-1);
     }
 
     // Name of the program in the middle of the window; if that does not fit, between menu and buttons
     const float nameW = Overlay::textWidth("best3dgame Editor", S, FontStyle::Bold);
     const float nameX = std::clamp((W - nameW) * 0.5f, menuW + 16 * S, std::max(menuW + 16 * S, buttonsX - nameW - 8 * S));
-    if (nameX + nameW < buttonsX) overlay_.text(nameX, textY, "best3dgame Editor", th().textDim, S, false, FontStyle::Bold);
+    if (nameX + nameW < buttonsX) overlay_->text(nameX, textY, "best3dgame Editor", th().textDim, S, false, FontStyle::Bold);
 
     // Buttons: act on release over the button that was pressed (a window minimized on the press would never see the
     // release – the mouse would count as held when it comes back)
-    const bool maximized = window_.isMaximized();
+    const bool maximized = window_->isMaximized();
     int        hot = -1;
     if (in.mouseY() >= 0 && in.mouseY() < H && in.mouseX() >= buttonsX && in.mouseX() < W)
         hot = std::min(kButtons - 1, (int)((in.mouseX() - buttonsX) / buttonW));
@@ -301,28 +302,28 @@ void Editor::drawTitleBar() {
     for (int i = 0; i < kButtons; ++i) {
         const float bx = buttonsX + (float)i * buttonW;
         const bool  lit = hot == i && (titlePressed_ == -1 || titlePressed_ == i) && !in.isRightMouseDown();
-        if (lit) overlay_.rect(bx, 0, buttonW, H, i == kButtons - 1 ? th().closeHot : th().ui.buttonHot);
+        if (lit) overlay_->rect(bx, 0, buttonW, H, i == kButtons - 1 ? th().closeHot : th().ui.buttonHot);
         const uint32_t color = lit ? (i == kButtons - 1 ? 0xFFFFFFFF : th().text) : th().textDim;
         iconCentered(kIcons[i], bx + buttonW * 0.5f, (H - line) * 0.5f, color);
     }
-    if (released == 0) window_.minimize();
-    else if (released == 1) window_.toggleMaximized();
-    else if (released == 2) window_.requestClose();
+    if (released == 0) window_->minimize();
+    else if (released == 1) window_->toggleMaximized();
+    else if (released == 2) window_->requestClose();
 
     // The window has no frame of the system: a thin line around it sets it off from what lies behind (not maximized)
-    if (!maximized) overlay_.outline(0, 0, W, (float)window_.clientHeight(), line, th().border);
+    if (!maximized) overlay_->outline(0, 0, W, (float)window_->clientHeight(), line, th().border);
     // The strip that moves the window lies between the menu and the window buttons
-    window_.setTitleBarArea((int)H, (int)menuW, (int)buttonsX);
+    window_->setTitleBarArea((int)H, (int)menuW, (int)buttonsX);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Main bar: what applies to the whole project. Left its workspaces; right the two actions that always mean the same: save everything, try it in the game.
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::drawMainBar() {
-    const float S = s(), W = (float)window_.clientWidth(), top = titleBottom(), H = contentTop() - top;
+    const float S = s(), W = (float)window_->clientWidth(), top = titleBottom(), H = contentTop() - top;
     const float line = std::max(1.0f, std::round(S));
-    overlay_.rect(0, top, W, H, th().header);
-    overlay_.rect(0, top + H - line, W, line, th().border);
+    overlay_->rect(0, top, W, H, th().header);
+    overlay_->rect(0, top + H - line, W, line, th().border);
     const float y = top + kBarGap * S, h = H - 2 * kBarGap * S - line;
     float x = 4 * S;
     auto width = [&](std::string_view label) { return Overlay::textWidth(label, S, FontStyle::Bold) + 2 * (kButtonPad + 2) * S; };
@@ -333,29 +334,29 @@ void Editor::drawMainBar() {
     const std::string playLabel = tr("Play (F5)"), saveLabel = tr("Save");
     float rx = W - 4 * S - width(playLabel);
     drawTabs(x, rx - width(saveLabel) - 12 * S);
-    if (ui_.button(playLabel, rx, y, width(playLabel), h, true)) play();
+    if (ui_->button(playLabel, rx, y, width(playLabel), h, true)) play();
     rx -= width(saveLabel) + 4 * S;
-    if (ui_.button(saveLabel, rx, y, width(saveLabel), h)) saveAll();
+    if (ui_->button(saveLabel, rx, y, width(saveLabel), h)) saveAll();
     if (projectDirty_ || (scene_ && changed_)) {
         const float dot = std::round(5 * S);
-        overlay_.rect(rx + width(saveLabel) - dot - 3 * S, y + 3 * S, dot, dot, th().accent);
+        overlay_->rect(rx + width(saveLabel) - dot - 3 * S, y + 3 * S, dot, dot, th().accent);
     }
 }
 
 void Editor::drawStatusBar() {
-    const float S = s(), W = (float)window_.clientWidth(), y = contentBottom(), H = (float)window_.clientHeight() - y;
+    const float S = s(), W = (float)window_->clientWidth(), y = contentBottom(), H = (float)window_->clientHeight() - y;
     const float line = std::max(1.0f, std::round(S)), scale = S * 0.9f;
-    overlay_.rect(0, y, W, H, th().header);
-    overlay_.rect(0, y, W, line, th().border);
+    overlay_->rect(0, y, W, H, th().header);
+    overlay_->rect(0, y, W, line, th().border);
     const float textY = y + (H - Overlay::lineHeight(scale)) * 0.5f;
     float room = W - 2 * kPad * S;
     if (!figures_.empty()) {
         const float fw = Overlay::textWidth(figures_, scale);
-        overlay_.text(W - kPad * S - fw, textY, figures_, figuresColor_ ? figuresColor_ : th().textDim, scale);
+        overlay_->text(W - kPad * S - fw, textY, figures_, figuresColor_ ? figuresColor_ : th().textDim, scale);
         room -= fw + 24 * S;
     }
     const bool message = time_ < statusUntil_ && !status_.empty();
-    overlay_.text(kPad * S, textY, fitText(message ? status_ : hint_, room, scale, message ? FontStyle::Bold : FontStyle::Regular),
+    overlay_->text(kPad * S, textY, fitText(message ? status_ : hint_, room, scale, message ? FontStyle::Bold : FontStyle::Regular),
                   message ? th().accent : th().textDim, scale, true, message ? FontStyle::Bold : FontStyle::Regular);
 }
 

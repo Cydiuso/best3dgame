@@ -163,7 +163,37 @@ void Window::create(const char* title, int clientWidth, int clientHeight, const 
     SDL_StopTextInput(window_);
 }
 
+namespace {
+// Further windows (createExtra): the main window hands them their events and begins their input frames
+std::vector<Window*>& extraWindows() {
+    static std::vector<Window*> windows;
+    return windows;
+}
+} // namespace
+
+void Window::createExtra(const char* title, int clientWidth, int clientHeight) {
+    extra_ = true;
+    window_ = SDL_CreateWindow(title, clientWidth, clientHeight,
+                               SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    if (!window_) {
+        logInfo("Could not create a further window: {}", SDL_GetError());
+        return;
+    }
+    SDL_StopTextInput(window_); // only when needed, like the main window
+    extraWindows().push_back(this);
+}
+
+void Window::raise() {
+    if (window_) SDL_RaiseWindow(window_);
+}
+
 void Window::destroy() {
+    if (extra_) { // a further window: only itself goes, the window system stays
+        std::erase(extraWindows(), this);
+        if (window_) SDL_DestroyWindow(window_);
+        window_ = nullptr;
+        return;
+    }
     setMouseCaptured(false);
     setFatalDialog(nullptr);
     if (window_) {
@@ -176,19 +206,30 @@ void Window::destroy() {
 }
 
 bool Window::processMessages() {
-    // Did a text field request text input in the last frame?
-    const bool wantText = textInputRequested_;
-    textInputRequested_ = false;
-    if (wantText != textInputActive_) {
-        if (wantText) SDL_StartTextInput(window_);
-        else SDL_StopTextInput(window_);
-        textInputActive_ = wantText;
-    }
+    // Did a text field request text input in the last frame? (per window: the further ones too)
+    auto updateTextInput = [](Window& w) {
+        const bool wantText = w.textInputRequested_;
+        w.textInputRequested_ = false;
+        if (wantText == w.textInputActive_ || !w.window_) return;
+        if (wantText) SDL_StartTextInput(w.window_);
+        else SDL_StopTextInput(w.window_);
+        w.textInputActive_ = wantText;
+    };
+    updateTextInput(*this);
+    for (Window* extra : extraWindows()) updateTextInput(*extra);
 
+    // Every event goes to the window it belongs to; those without a window (quit) to this one
     SDL_Event event;
-    while (SDL_PollEvent(&event)) handleEvent(&event);
+    while (SDL_PollEvent(&event)) {
+        Window* target = this;
+        if (SDL_Window* of = SDL_GetWindowFromEvent(&event))
+            for (Window* extra : extraWindows())
+                if (extra->window_ == of) target = extra;
+        target->handleEvent(&event);
+    }
     checkFullscreen();
     input_.beginFrame();
+    for (Window* extra : extraWindows()) extra->input_.beginFrame();
     return !closeRequested_;
 }
 

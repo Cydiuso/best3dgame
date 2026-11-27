@@ -101,7 +101,7 @@ void Editor::openProject(const std::string& name) {
         saveSettings();
         if (!project_.map.empty()) openScene(project_.map, false);
         sceneList_ = listScenes(project_.name);
-        ui_.focus(-1);
+        ui_->focus(-1);
     });
 }
 
@@ -117,7 +117,7 @@ void Editor::closeProject() {
     page_ = Page::Projects;
     projectSelected_ = -1; // select the one just closed
     refreshProjects();
-    ui_.focus(-1);
+    ui_->focus(-1);
 }
 
 void Editor::createProject() {
@@ -155,19 +155,19 @@ void Editor::createProject() {
 }
 
 void Editor::drawProjectsPage() {
-    const float S = s(), W = (float)window_.clientWidth(), H = (float)window_.clientHeight();
-    const Input& in = window_.input();
-    overlay_.rect(0, 0, W, H, th().window);
+    const float S = s(), W = (float)window_->clientWidth(), H = (float)window_->clientHeight();
+    const Input& in = window_->input();
+    overlay_->rect(0, 0, W, H, th().window);
     const float w = std::min(W - 48 * S, 1120 * S), x0 = std::round((W - w) * 0.5f), y0 = titleBottom() + 26 * S;
-    overlay_.text(x0, y0, tr("Projects"), th().text, 1.7f * S, true, FontStyle::Title);
-    overlay_.text(x0, y0 + 36 * S, tr("Choose what you work on. Scenes, logic and templates belong to the project."), th().textDim, S);
+    overlay_->text(x0, y0, tr("Projects"), th().text, 1.7f * S, true, FontStyle::Title);
+    overlay_->text(x0, y0 + 36 * S, tr("Choose what you work on. Scenes, logic and templates belong to the project."), th().textDim, S);
     const float top = y0 + 68 * S, bottom = H - 44 * S, gap = 16 * S;
     const float sideW = std::clamp(w * 0.36f, 300 * S, 400 * S), listW = w - sideW - gap;
     const float line = std::max(1.0f, std::round(S));
 
     // --- Left: the projects ---
     panelGround(x0, top, listW, bottom - top);
-    overlay_.outline(x0, top, listW, bottom - top, line, th().border);
+    overlay_->outline(x0, top, listW, bottom - top, line, th().border);
     const float rowH = 56 * S, listTop = top + line, listBottom = bottom - line;
     const bool overList = in.mouseX() >= x0 && in.mouseX() < x0 + listW && in.mouseY() >= listTop && in.mouseY() < listBottom;
     if (overList && in.wheel() != 0) projectScroll_ -= in.wheel() * rowH;
@@ -179,21 +179,21 @@ void Editor::drawProjectsPage() {
         if (ry < listTop - 1 || ry + rowH > listBottom + 1) continue; // only whole rows
         const bool selected = (int)i == projectSelected_;
         const bool hot = overList && in.mouseY() >= ry && in.mouseY() < ry + rowH;
-        if (selected) overlay_.rect(x0 + line, ry, listW - 2 * line, rowH, th().selection);
-        else if (hot) overlay_.rect(x0 + line, ry, listW - 2 * line, rowH, th().hover);
-        overlay_.rect(x0 + line, ry + rowH - line, listW - 2 * line, line, th().border);
+        if (selected) overlay_->rect(x0 + line, ry, listW - 2 * line, rowH, th().selection);
+        else if (hot) overlay_->rect(x0 + line, ry, listW - 2 * line, rowH, th().hover);
+        overlay_->rect(x0 + line, ry + rowH - line, listW - 2 * line, line, th().border);
         // Button first: a click on it must not count as a click on the row behind it
         const std::string openLabel = tr("Open");
         const float bw = Overlay::textWidth(openLabel, S, FontStyle::Bold) + 34 * S, bh = 28 * S;
         const float bx = x0 + listW - bw - 12 * S, by = ry + (rowH - bh) * 0.5f;
         const bool overButton = in.mouseX() >= bx && in.mouseX() < bx + bw && in.mouseY() >= by && in.mouseY() < by + bh;
-        if (ui_.button(openLabel, bx, by, bw, bh, selected)) open = e.name;
+        if (ui_->button(openLabel, bx, by, bw, bh, selected)) open = e.name;
         if (hot && !overButton && in.wasMouseClicked()) {
             projectSelected_ = (int)i;
-            ui_.focus(-1);
+            ui_->focus(-1);
         }
         const float textW = bx - x0 - 30 * S;
-        overlay_.text(x0 + 14 * S, ry + 9 * S, fitText(e.name, textW, 1.15f * S, FontStyle::Bold), th().text, 1.15f * S, true,
+        overlay_->text(x0 + 14 * S, ry + 9 * S, fitText(e.name, textW, 1.15f * S, FontStyle::Bold), th().text, 1.15f * S, true,
                       FontStyle::Bold);
         const std::string details =
             std::format("{}  ·  {}  ·  {}  ·  {}", e.sideView ? tr("Side view") : tr("Free (3D)"),
@@ -201,10 +201,10 @@ void Editor::drawProjectsPage() {
                         trn("{} node", "{} nodes", e.nodes));
         const std::string& state = e.example ? tr("Example") : e.changed;
         const float stateW = Overlay::textWidth(state, S * 0.9f);
-        overlay_.text(x0 + 14 * S, ry + 32 * S, fitText(details, textW - stateW - 16 * S, S * 0.9f), th().textDim, S * 0.9f);
-        overlay_.text(bx - 16 * S - stateW, ry + 32 * S, state, e.example ? th().accent : th().textDim, S * 0.9f);
+        overlay_->text(x0 + 14 * S, ry + 32 * S, fitText(details, textW - stateW - 16 * S, S * 0.9f), th().textDim, S * 0.9f);
+        overlay_->text(bx - 16 * S - stateW, ry + 32 * S, state, e.example ? th().accent : th().textDim, S * 0.9f);
     }
-    if (!ui_.typing() && in.wasKeyPressed(VK_RETURN) && projectSelected_ >= 0 && (size_t)projectSelected_ < projectList_.size())
+    if (!ui_->typing() && in.wasKeyPressed(VK_RETURN) && projectSelected_ >= 0 && (size_t)projectSelected_ < projectList_.size())
         open = projectList_[(size_t)projectSelected_].name;
 
     // --- Right: new project, the selected one, settings ---
@@ -212,7 +212,7 @@ void Editor::drawProjectsPage() {
     float y = top;
     auto section = [&](std::string_view title, float height) { // framed block, returns the y of its content
         panelGround(sx, y, sideW, height);
-        overlay_.outline(sx, y, sideW, height, line, th().border);
+        overlay_->outline(sx, y, sideW, height, line, th().border);
         const float content = panelHeader(sx + line, y + line, sideW - 2 * line, title) + 10 * S;
         y += height + gap;
         return content;
@@ -220,26 +220,26 @@ void Editor::drawProjectsPage() {
     const float headH = std::round(kHeaderH * S) + 20 * S;
     {
         float cy = section(tr("New project"), headH + 3 * (rh + rg));
-        ui_.textField(tr("Name"), newProjectName_, 40, sx + 12 * S, cy, inner, rh, 84 * S);
+        ui_->textField(tr("Name"), newProjectName_, 40, sx + 12 * S, cy, inner, rh, 84 * S);
         cy += rh + rg;
         static const char* kBases[] = {trKey("Defense"), trKey("Jump and run"), trKey("Runes")}; // the built-in examples
-        if (const int step = ui_.choice(tr("Start from"), tr(kBases[newProjectBase_]), sx + 12 * S, cy, inner, rh, newProjectBase_, 3))
+        if (const int step = ui_->choice(tr("Start from"), tr(kBases[newProjectBase_]), sx + 12 * S, cy, inner, rh, newProjectBase_, 3))
             newProjectBase_ = std::clamp(newProjectBase_ + step, 0, 2);
         cy += rh + rg;
-        if (ui_.button(tr("Create project"), sx + 12 * S, cy, inner, rh, true)) createProject();
+        if (ui_->button(tr("Create project"), sx + 12 * S, cy, inner, rh, true)) createProject();
     }
     if (projectSelected_ >= 0 && (size_t)projectSelected_ < projectList_.size()) {
         const ProjectEntry e = projectList_[(size_t)projectSelected_];
         float cy = section(e.name, headH + (e.example ? 44 * S : 2 * (rh + rg) - 4 * S));
         if (e.example)
-            wrappedText(overlay_, sx + 12 * S, cy, inner, tr("Built-in example. Your changes are saved as your own copy."),
+            wrappedText(*overlay_, sx + 12 * S, cy, inner, tr("Built-in example. Your changes are saved as your own copy."),
                         th().textDim, S * 0.9f);
-        else overlay_.text(sx + 12 * S, cy + 4 * S, fitPath(utf8Of(projectDirFor(e.name)), inner, S * 0.9f), th().textDim, S * 0.9f);
+        else overlay_->text(sx + 12 * S, cy + 4 * S, fitPath(utf8Of(projectDirFor(e.name)), inner, S * 0.9f), th().textDim, S * 0.9f);
         cy += rh;
         if (!e.example) {
             // A changed example goes back to the built-in one, another project is gone
             const bool builtIn = isBuiltinProject(e.name);
-            if (ui_.button(builtIn ? tr("Reset to the example") : tr("Delete project"), sx + 12 * S, cy, inner, rh) &&
+            if (ui_->button(builtIn ? tr("Reset to the example") : tr("Delete project"), sx + 12 * S, cy, inner, rh) &&
                 confirmed("delete-project " + e.name, trf("Click again to delete the files of the project {} for good", e.name))) {
                 // Only a folder directly below the projects folder that holds a project
                 const std::filesystem::path dir = projectDirFor(e.name);
@@ -253,10 +253,10 @@ void Editor::drawProjectsPage() {
         }
     }
     // Theme, language, sizes, graphics of the preview: the options (also in the menu of the title bar)
-    if (ui_.button(tr("Options ..."), sx, y, sideW, rh)) {
+    if (ui_->button(tr("Options ..."), sx, y, sideW, rh)) {
         optionsOpen_ = true;
         optionsScroll_ = 0;
-        ui_.focus(-1);
+        ui_->focus(-1);
     }
 
     // --- Bottom: where the files lie; while the thumbnails are rendered, how far they are ---
@@ -265,14 +265,14 @@ void Editor::drawProjectsPage() {
         const int done = thumbTotal_ - (int)thumbQueue_.size();
         const std::string text = waiting_.empty() ? trf("Rendering the previews of the assets: {} of {}", done, thumbTotal_)
                                                   : trf("Opening as soon as the previews are rendered: {} of {}", done, thumbTotal_);
-        const float tw = overlay_.text(x0, footY, text, th().accent, S * 0.9f);
+        const float tw = overlay_->text(x0, footY, text, th().accent, S * 0.9f);
         const float barX = x0 + tw + 14 * S, barW = 160 * S, barH = std::max(2.0f, 4 * S);
-        overlay_.rect(barX, footY + 7 * S, barW, barH, th().ui.fieldBorder);
-        overlay_.rect(barX, footY + 7 * S, barW * (float)done / (float)thumbTotal_, barH, th().accent);
+        overlay_->rect(barX, footY + 7 * S, barW, barH, th().ui.fieldBorder);
+        overlay_->rect(barX, footY + 7 * S, barW * (float)done / (float)thumbTotal_, barH, th().accent);
     } else if (time_ < statusUntil_ && !status_.empty()) {
-        overlay_.text(x0, footY, fitText(status_, w, S, FontStyle::Bold), th().accent, S, true, FontStyle::Bold);
+        overlay_->text(x0, footY, fitText(status_, w, S, FontStyle::Bold), th().accent, S, true, FontStyle::Bold);
     } else {
-        overlay_.text(x0, footY, fitText(trf("Projects lie in {}", utf8Of(projectsDir())), w, S * 0.9f), th().textDim, S * 0.9f);
+        overlay_->text(x0, footY, fitText(trf("Projects lie in {}", utf8Of(projectsDir())), w, S * 0.9f), th().textDim, S * 0.9f);
     }
     if (!open.empty()) openProject(open);
 }
@@ -285,20 +285,20 @@ void Editor::closeScene() {
     scenesOpen_ = true;
     sceneList_ = listScenes(project_.name);
     sceneListScroll_ = 0;
-    ui_.focus(-1);
+    ui_->focus(-1);
 }
 
 void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
     const float S = s();
-    const Input& in = window_.input();
-    overlay_.rect(px0, py0, px1 - px0, py1 - py0, th().window);
+    const Input& in = window_->input();
+    overlay_->rect(px0, py0, px1 - px0, py1 - py0, th().window);
     const float w = std::min(px1 - px0 - 48 * S, 1000 * S), x0 = std::round(px0 + (px1 - px0 - w) * 0.5f), y0 = py0 + 22 * S;
     const float line = std::max(1.0f, std::round(S)), gap = 16 * S;
-    overlay_.text(x0, y0, tr("Scenes"), th().text, 1.5f * S, true, FontStyle::Title);
+    overlay_->text(x0, y0, tr("Scenes"), th().text, 1.5f * S, true, FontStyle::Title);
     const std::string mapText = project_.map.empty()
                                     ? trf("The project {} has no map: its matches play in the valley from the seed.", project_.name)
                                     : trf("The project {} plays on the scene {} - its map.", project_.name, project_.map);
-    overlay_.text(x0, y0 + 32 * S, fitText(mapText, w, S), th().textDim, S);
+    overlay_->text(x0, y0 + 32 * S, fitText(mapText, w, S), th().textDim, S);
     const float top = y0 + 62 * S, bottom = py1 - 20 * S;
     const float sideW = std::clamp(w * 0.42f, 300 * S, 430 * S), listW = w - sideW - gap;
     const float rh = kRowH * 1.15f * S, rg = 8 * S;
@@ -308,17 +308,17 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
     if (scene_ && !thumbnails()) { // back to the open one
         const std::string back = "\xC2\xAB " + trf("Back to {}", scene_->name);
         const float bw = std::min(listW, Overlay::textWidth(back, S, FontStyle::Bold) + 28 * S);
-        if (ui_.button(back, x0, listTop, bw, rh)) scenesOpen_ = false;
+        if (ui_->button(back, x0, listTop, bw, rh)) scenesOpen_ = false;
         listTop += rh + rg;
     }
     panelGround(x0, listTop, listW, bottom - listTop);
-    overlay_.outline(x0, listTop, listW, bottom - listTop, line, th().border);
+    overlay_->outline(x0, listTop, listW, bottom - listTop, line, th().border);
     const float rowsTop = panelHeader(x0 + line, listTop + line, listW - 2 * line, tr("Open a scene")), rowsBottom = bottom - line;
     const float rowH = 34 * S;
     const bool overList = in.mouseX() >= x0 && in.mouseX() < x0 + listW && in.mouseY() >= rowsTop && in.mouseY() < rowsBottom;
     if (overList && in.wheel() != 0) sceneListScroll_ -= in.wheel() * rowH * 2;
     sceneListScroll_ = std::clamp(sceneListScroll_, 0.0f, std::max(0.0f, (float)sceneList_.size() * rowH - (rowsBottom - rowsTop)));
-    if (sceneList_.empty()) overlay_.text(x0 + 14 * S, rowsTop + 10 * S, tr("(none saved yet)"), th().textDim, S);
+    if (sceneList_.empty()) overlay_->text(x0 + 14 * S, rowsTop + 10 * S, tr("(none saved yet)"), th().textDim, S);
     std::string open;
     for (size_t i = 0; i < sceneList_.size(); ++i) {
         const std::string& name = sceneList_[i];
@@ -326,18 +326,18 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
         if (ry < rowsTop - 1 || ry + rowH > rowsBottom + 1) continue;
         const bool current = scene_ && !thumbnails() && scene_->name == name;
         const bool hot = overList && in.mouseY() >= ry && in.mouseY() < ry + rowH;
-        if (current) overlay_.rect(x0 + line, ry, listW - 2 * line, rowH, th().selection);
-        else if (hot) overlay_.rect(x0 + line, ry, listW - 2 * line, rowH, th().hover);
-        overlay_.rect(x0 + line, ry + rowH - line, listW - 2 * line, line, th().border);
+        if (current) overlay_->rect(x0 + line, ry, listW - 2 * line, rowH, th().selection);
+        else if (hot) overlay_->rect(x0 + line, ry, listW - 2 * line, rowH, th().hover);
+        overlay_->rect(x0 + line, ry + rowH - line, listW - 2 * line, line, th().border);
         const float textY = ry + (rowH - Overlay::lineHeight(S)) * 0.5f;
         float right = x0 + listW - 14 * S;
         if (name == project_.map) {
             const std::string& badge = tr("Map of the project");
             right -= Overlay::textWidth(badge, S * 0.9f);
-            overlay_.text(right, textY + S, badge, th().ok, S * 0.9f);
+            overlay_->text(right, textY + S, badge, th().ok, S * 0.9f);
             right -= 14 * S;
         }
-        overlay_.text(x0 + 14 * S, textY, fitText(name, right - x0 - 14 * S, S, FontStyle::Bold), th().text, S, true, FontStyle::Bold);
+        overlay_->text(x0 + 14 * S, textY, fitText(name, right - x0 - 14 * S, S, FontStyle::Bold), th().text, S, true, FontStyle::Bold);
         if (hot && in.wasMouseClicked()) open = name;
     }
     if (!open.empty()) {
@@ -347,7 +347,7 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
                    confirmed("open-scene " + open, trf("{} has unsaved changes - save first (Ctrl+S), or click again to discard them", scene_->name))) {
             if (openScene(open, false)) scenesOpen_ = false;
         }
-        ui_.focus(-1);
+        ui_->focus(-1);
     }
 
     // --- Right: new scene ---
@@ -355,23 +355,23 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
     const int rows = newMode_ == 0 ? 5 : 9;
     const float formH = std::min(bottom - top, std::round(kHeaderH * S) + 20 * S + (float)rows * (rh + rg));
     panelGround(sx, top, sideW, formH);
-    overlay_.outline(sx, top, sideW, formH, line, th().border);
+    overlay_->outline(sx, top, sideW, formH, line, th().border);
     float y = panelHeader(sx + line, top + line, sideW - 2 * line, tr("New scene")) + 10 * S;
-    ui_.textField(tr("Name"), newName_, 48, fx, y, inner, rh, 84 * S);
+    ui_->textField(tr("Name"), newName_, 48, fx, y, inner, rh, 84 * S);
     y += rh + rg;
     static const char* kModes[] = {trKey("Custom map"), trKey("Seed (valley)")};
-    if (const int st = ui_.choice(tr("Terrain"), tr(kModes[newMode_]), fx, y, inner, rh, newMode_, 2))
+    if (const int st = ui_->choice(tr("Terrain"), tr(kModes[newMode_]), fx, y, inner, rh, newMode_, 2))
         newMode_ = std::clamp(newMode_ + st, 0, 1);
     y += rh + rg;
     if (newMode_ == 0) {
-        if (const int st = ui_.choice(tr("Size"), kMapSizeNames[newSize_], fx, y, inner, rh, newSize_, 4))
+        if (const int st = ui_->choice(tr("Size"), kMapSizeNames[newSize_], fx, y, inner, rh, newSize_, 4))
             newSize_ = std::clamp(newSize_ + st, 0, 3);
         y += rh + rg;
     } else {
-        ui_.textField(tr("Seed"), newSeed_, 10, fx, y, inner, rh, 84 * S);
+        ui_->textField(tr("Seed"), newSeed_, 10, fx, y, inner, rh, 84 * S);
         y += rh + rg;
         auto level = [&](std::string_view label, uint8_t& v, const char* (*name)(int)) {
-            if (const int st = ui_.choice(label, tr(name(v)), fx, y, inner, rh, v, WorldSettings::kLevels))
+            if (const int st = ui_->choice(label, tr(name(v)), fx, y, inner, rh, v, WorldSettings::kLevels))
                 v = (uint8_t)std::clamp((int)v + st, 0, WorldSettings::kLevels - 1);
             y += rh + rg;
         };
@@ -381,9 +381,9 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
         level(tr("Rivers"), newSettings_.rivers, riversName);
         level(tr("Forest"), newSettings_.trees, treesName);
     }
-    if (ui_.checkbox(tr("Use as the map of the project"), newSceneAsMap_, fx, y, inner, rh)) newSceneAsMap_ = !newSceneAsMap_;
+    if (ui_->checkbox(tr("Use as the map of the project"), newSceneAsMap_, fx, y, inner, rh)) newSceneAsMap_ = !newSceneAsMap_;
     y += rh + rg;
-    if (ui_.button(tr("Create scene"), fx, y, inner, rh, true)) {
+    if (ui_->button(tr("Create scene"), fx, y, inner, rh, true)) {
         const std::string name = trimmed(newName_).empty() ? tr("New scene") : trimmed(newName_);
         if (std::find(sceneList_.begin(), sceneList_.end(), name) != sceneList_.end()) {
             say(trf("A scene named {} exists already", name));
@@ -398,7 +398,7 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
             scenesOpen_ = false;
             say(newSceneAsMap_ ? trf("Scene {} created as the map of the project - save with Ctrl+S", name)
                                : trf("Scene {} created - save with Ctrl+S", name));
-            ui_.focus(-1);
+            ui_->focus(-1);
         }
     }
     hint_ = trf("Scenes lie in {}", utf8Of(scenesDirOf(project_.name)));

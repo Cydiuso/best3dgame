@@ -378,6 +378,7 @@ void Renderer::destroy() {
     VkDevice device = ctx_.device();
     if (device) {
         vkDeviceWaitIdle(device);
+        for (int i = 0; i < kMaxOverlayWindows; ++i) removeOverlayWindow(i);
         destroyFrameResources();
         hud_.destroy(device);
         grass_.destroy(device);
@@ -600,11 +601,106 @@ void Renderer::resetGpuSections() {
     gpuSectionFrames_ = 0;
 }
 
+int Renderer::addOverlayWindow(const Window& window) {
+    int index = -1;
+    for (int i = 0; i < kMaxOverlayWindows && index < 0; ++i)
+        if (!overlayWindows_[(size_t)i]) index = i;
+    if (index < 0) return -1;
+    VkDevice device = ctx_.device();
+    auto added = std::make_unique<OverlayWindow>();
+    added->window = &window;
+    added->surface = window.createVulkanSurface(ctx_.instance());
+    VkBool32 presentable = VK_FALSE;
+    vkGetPhysicalDeviceSurfaceSupportKHR(ctx_.physicalDevice(), ctx_.queueFamily(), added->surface, &presentable);
+    // (the pipeline of the interface is built for the color format of the main window)
+    const bool created = presentable && added->swapchain.init(ctx_, window, true, added->surface, true);
+    if (!presentable || (created && added->swapchain.format() != swapchain_.format())) {
+        logInfo("A further window cannot be shown: {}", presentable ? "its color format differs from the main window's"
+                                                                    : "the GPU cannot present to it");
+        added->swapchain.destroy();
+        vkDestroySurfaceKHR(ctx_.instance(), added->surface, nullptr);
+        return -1;
+    }
+    added->dirty = !created; // (no area yet: created with the first picture)
+    const VkSemaphoreCreateInfo semaphoreInfo{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    for (VkSemaphore& semaphore : added->acquired) VK_CHECK(vkCreateSemaphore(device, &semaphoreInfo, nullptr, &semaphore));
+    overlayWindows_[(size_t)index] = std::move(added);
+    return index;
+}
+
+void Renderer::removeOverlayWindow(int index) {
+    if (index < 0 || index >= kMaxOverlayWindows || !overlayWindows_[(size_t)index]) return;
+    VkDevice device = ctx_.device();
+    vkDeviceWaitIdle(device);
+    OverlayWindow& gone = *overlayWindows_[(size_t)index];
+    for (VkSemaphore semaphore : gone.acquired) vkDestroySemaphore(device, semaphore, nullptr);
+    gone.swapchain.destroy();
+    vkDestroySurfaceKHR(ctx_.instance(), gone.surface, nullptr);
+    overlayWindows_[(size_t)index].reset();
+    if (screenshotWindow_ == index) screenshotWindow_ = -1;
+}
+
+// The picture of every further window that gets one in this frame: cleared, its interface, ready to present
+void Renderer::recordOverlayWindows(VkCommandBuffer cmd) {
+    for (const OverlayShown& shown : overlaysShown_) {
+        const VkExtent2D extent = shown.window->swapchain.extent();
+        VkImage image = shown.window->swapchain.image(shown.image);
+        imageBarrier(cmd, image, {
+            .from = VK_IMAGE_LAYOUT_UNDEFINED,
+            .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .srcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .srcAccess = 0,
+            .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+        });
+        const VkRenderingAttachmentInfo color{
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+            .imageView = shown.window->swapchain.view(shown.image),
+            .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+            .clearValue = {.color = {{0.0035f, 0.0028f, 0.0021f, 1.0f}}}, // dark like the main window around the scene
+        };
+        const VkRenderingInfo info{
+            .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+            .renderArea = {.extent = extent},
+            .layerCount = 1,
+            .colorAttachmentCount = 1,
+            .pColorAttachments = &color,
+        };
+        vkCmdBeginRendering(cmd, &info);
+        const VkViewport viewport{0, 0, (float)extent.width, (float)extent.height, 0, 1};
+        const VkRect2D scissor{{0, 0}, extent};
+        vkCmdSetViewport(cmd, 0, 1, &viewport);
+        vkCmdSetScissor(cmd, 0, 1, &scissor);
+        hud_.record(ctx_, cmd, frameIndex_, extent, *shown.overlay, shown.index + 1);
+        vkCmdEndRendering(cmd);
+        if (!screenshotPath_.empty() && screenshotWindow_ == shown.index && !screenshotBuffer_.buffer) {
+            screenshotExtent_ = extent;
+            recordScreenshotCopy(cmd, image); // ends in PRESENT_SRC
+        } else {
+            imageBarrier(cmd, image, {
+                .from = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                .to = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                .srcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                .srcAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                .dstStage = VK_PIPELINE_STAGE_2_NONE,
+                .dstAccess = 0,
+            });
+        }
+    }
+}
+
 void Renderer::drawFrame(const FrameData& frame) {
     if (swapchainDirty_) {
         if (!recreateSwapchain()) return;
         swapchainDirty_ = false;
     }
+    // Further windows that were resized (or had no area yet): their swapchain anew, before anything is acquired
+    for (const FrameData::WindowOverlay& shown : frame.windowOverlays)
+        if (shown.window >= 0 && shown.window < kMaxOverlayWindows && overlayWindows_[(size_t)shown.window])
+            if (OverlayWindow& extra = *overlayWindows_[(size_t)shown.window]; extra.dirty && !extra.window->isMinimized())
+                extra.dirty = !extra.swapchain.recreate();
     // The scene rectangle has a new size: create the targets anew as soon as it stays the same for a while
     if (const VkExtent2D wanted = sceneTargetSize();
         wanted.width != sceneExtent_.width || wanted.height != sceneExtent_.height) {
@@ -641,54 +737,77 @@ void Renderer::drawFrame(const FrameData& frame) {
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) VK_CHECK(r);
     VK_CHECK(vkResetFences(device, 1, &f.inFlight)); // only after a successful acquire
 
+    // Further windows: an image for each that has one free right now (never waiting: one that is hidden, covered or
+    // being resized simply gets no picture in this frame)
+    overlaysShown_.clear();
+    for (const FrameData::WindowOverlay& shown : frame.windowOverlays) {
+        if (shown.window < 0 || shown.window >= kMaxOverlayWindows || !overlayWindows_[(size_t)shown.window] || !shown.overlay) continue;
+        OverlayWindow& extra = *overlayWindows_[(size_t)shown.window];
+        if (extra.dirty || !extra.swapchain.handle() || extra.window->isMinimized()) continue;
+        uint32_t extraImage = 0;
+        const VkResult got = vkAcquireNextImageKHR(device, extra.swapchain.handle(), 0, extra.acquired[frameIndex_], VK_NULL_HANDLE,
+                                                   &extraImage);
+        if (got == VK_SUCCESS || got == VK_SUBOPTIMAL_KHR) overlaysShown_.push_back({&extra, shown.overlay, extraImage, shown.window});
+        else if (got != VK_TIMEOUT && got != VK_NOT_READY) extra.dirty = true; // out of date: anew next frame
+    }
+
     VK_CHECK(vkResetCommandBuffer(f.cmd, 0));
     recordCommands(f.cmd, imageIndex, frame);
 
-    VkSemaphore renderDone = swapchain_.renderDone(imageIndex);
-
-    const VkSemaphoreSubmitInfo wait{
-        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-        .semaphore = f.imageAcquired,
-        .stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-    };
-    const VkSemaphoreSubmitInfo signal{
-        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-        .semaphore = renderDone,
-        .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-    };
+    // One submit and one present for the main window and the further ones
+    std::vector<VkSemaphoreSubmitInfo> waits, signals;
+    std::vector<VkSemaphore> renderDone{swapchain_.renderDone(imageIndex)};
+    std::vector<VkSwapchainKHR> swapchains{swapchain_.handle()};
+    std::vector<uint32_t> imageIndices{imageIndex};
+    waits.push_back({.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = f.imageAcquired,
+                     .stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT});
+    for (const OverlayShown& shown : overlaysShown_) {
+        waits.push_back({.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = shown.window->acquired[frameIndex_],
+                         .stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT});
+        renderDone.push_back(shown.window->swapchain.renderDone(shown.image));
+        swapchains.push_back(shown.window->swapchain.handle());
+        imageIndices.push_back(shown.image);
+    }
+    for (VkSemaphore done : renderDone)
+        signals.push_back({.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = done,
+                           .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT});
     const VkCommandBufferSubmitInfo cmdInfo{
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
         .commandBuffer = f.cmd,
     };
     const VkSubmitInfo2 submit{
         .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-        .waitSemaphoreInfoCount = 1,
-        .pWaitSemaphoreInfos = &wait,
+        .waitSemaphoreInfoCount = (uint32_t)waits.size(),
+        .pWaitSemaphoreInfos = waits.data(),
         .commandBufferInfoCount = 1,
         .pCommandBufferInfos = &cmdInfo,
-        .signalSemaphoreInfoCount = 1,
-        .pSignalSemaphoreInfos = &signal,
+        .signalSemaphoreInfoCount = (uint32_t)signals.size(),
+        .pSignalSemaphoreInfos = signals.data(),
     };
     VK_CHECK(vkQueueSubmit2(ctx_.queue(), 1, &submit, f.inFlight));
 
-    VkSwapchainKHR swapchain = swapchain_.handle();
+    std::vector<VkResult> results(swapchains.size(), VK_SUCCESS);
     const VkPresentInfoKHR present{
         .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
-        .waitSemaphoreCount = 1,
-        .pWaitSemaphores = &renderDone,
-        .swapchainCount = 1,
-        .pSwapchains = &swapchain,
-        .pImageIndices = &imageIndex,
+        .waitSemaphoreCount = (uint32_t)renderDone.size(),
+        .pWaitSemaphores = renderDone.data(),
+        .swapchainCount = (uint32_t)swapchains.size(),
+        .pSwapchains = swapchains.data(),
+        .pImageIndices = imageIndices.data(),
+        .pResults = results.data(),
     };
     const WaitClock::time_point presentStart = WaitClock::now();
-    r = vkQueuePresentKHR(ctx_.queue(), &present); // can block with VSync
+    vkQueuePresentKHR(ctx_.queue(), &present); // can block with VSync (the main window; the others never wait)
     waited += WaitClock::now() - presentStart;
     waitSeconds_ = std::chrono::duration<float>(waited).count();
+    r = results[0];
     // SUBOPTIMAL otherwise means: recreate. If the system rotates the image anyway (Swapchain::rotatedByCompositor), it
     // comes with every image – recreating would change nothing
     const bool suboptimal = r == VK_SUBOPTIMAL_KHR && !swapchain_.rotatedByCompositor();
     if (r == VK_ERROR_OUT_OF_DATE_KHR || suboptimal) swapchainDirty_ = true;
     else if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) VK_CHECK(r);
+    for (size_t i = 0; i < overlaysShown_.size(); ++i) // (a further window that cannot be presented to: anew, or not shown)
+        if (results[i + 1] != VK_SUCCESS) overlaysShown_[i].window->dirty = true;
 
     if (screenshotBuffer_.buffer) saveScreenshot();
 

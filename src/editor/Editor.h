@@ -389,6 +389,97 @@ private:
     void keepValidTabs();                  // after loading another project: tabs of what it does not have go
     std::string tabLabel(const DocTab& tab) const;
     void drawTabs(float x, float right);   // in the main bar
+    void tabMenu(size_t index);            // right click on a tab
+
+    // (kinds of dragging on the logic canvas and a pin of a node: EditorLogic.cpp)
+    enum class LogicDrag { None, Pan, Node, Link };
+    struct LogicPin { // one pin of a node
+        uint32_t node = 0;
+        uint8_t  pin = 0;
+        bool     exec = false, output = false;
+        bool     valid() const { return node != 0; }
+    };
+    // --- Tabs in their own window (EditorWindows.cpp): a rune tab can leave the main window (right click on the tab,
+    // or dragging it down out of the bar) and gets a window of the system – e.g. on a second screen, next to the
+    // scene. It is the same editor: one project, one history. The window shows only the interface (Renderer::
+    // addOverlayWindow), so the scene and templates (with their preview) stay in the main window. ---
+    // What a window that shows a rune remembers. The code of the logic workspace works on members of the editor;
+    // while a tab window is drawn its set is swapped into them (swapLogicView) and the main window's waits here
+    struct LogicView {
+        Workspace               workspace = Workspace::Logic;
+        std::string             runeOpen;
+        LogicProgram            program;
+        std::vector<LogicError> errors;
+        uint64_t                compiledRevision = 0;
+        uint32_t                selected = 0;
+        int                     variableSelected = -1;
+        float                   x = 0, y = 0, view[4] = {};
+        int                     zoom = 3;
+        LogicDrag               drag = LogicDrag::None;
+        LogicPin                linkFrom;
+        float                   mouseX = 0, mouseY = 0;
+        std::string             nodeSearch;
+        bool                    sideRulesOpen = false, styleGraph = false;
+        float                   paletteScroll = 0, styleScroll = 0, styleHeight = 0;
+        bool                    suggestOpen = false;
+        LogicPin                suggestFrom;
+        float                   suggestX = 0, suggestY = 0, suggestScroll = 0, suggestMouseX = 0, suggestMouseY = 0;
+        std::string             suggestSearch;
+        int                     suggestIndex = 0;
+        uint32_t                volumeListNode = 0;
+        int                     volumeListPin = -1;
+        std::string             editLabel, editText, scrubKey;
+        int                     dividerHot = -1, dividerDrag = -1;
+        float                   dividerGrab = 0, dividerRect[4] = {};
+        bool                    dividerVertical = true;
+        std::string             hint, figures, panelHint;
+        uint32_t                figuresColor = 0;
+    };
+    void swapLogicView(LogicView& view);
+    struct TabWindow {
+        Window      window;
+        Overlay     overlay;
+        Ui          ui;
+        std::string rune;       // path of the rune it shows
+        LogicView   view;
+        int         shown = -1; // its number at the renderer
+    };
+    static constexpr int kTabWindowW = 1200, kTabWindowH = 760; // size a tab window opens with (pixels at scale 1)
+    void detachTab(size_t index);                     // this rune tab into a window of its own
+    void dockTabWindow(size_t index, bool activate);  // back into the bar of the main window
+    void closeTabWindow(size_t index);                // without a tab coming back
+    void closeTabWindows();
+    void drawTabWindows();                            // per frame, after the main window
+    void drawTabWindowBar(TabWindow& tab);            // its strip at the top: which rune, back into the main window
+    int  tabWindowOf(std::string_view rune) const;    // -1 = none shows it
+    bool tabWindowsBusy() const;                      // a drag or typing in one of them
+    std::vector<std::unique_ptr<TabWindow>> tabWindows_;
+    std::vector<FrameData::WindowOverlay>   windowOverlays_; // of this frame, for the renderer
+    TabWindow* drawingWindow_ = nullptr;   // the tab window being drawn (nullptr: the main window)
+    // While a tab window is drawn the set of the main window waits in its LogicView. Code that changes what the main
+    // window shows (its tabs) can be reached from there too – a button "Open the rune", undo: for its scope it takes
+    // the main window's set back into the members
+    struct MainViewScope {
+        explicit MainViewScope(Editor& editor) : editor_(editor), swapped_(editor.drawingWindow_ && !editor.mainViewIn_) {
+            if (!swapped_) return;
+            editor_.swapLogicView(editor_.drawingWindow_->view);
+            editor_.mainViewIn_ = true;
+        }
+        ~MainViewScope() {
+            if (!swapped_) return;
+            editor_.swapLogicView(editor_.drawingWindow_->view);
+            editor_.mainViewIn_ = false;
+        }
+        MainViewScope(const MainViewScope&) = delete;
+        MainViewScope& operator=(const MainViewScope&) = delete;
+
+    private:
+        Editor& editor_;
+        bool    swapped_;
+    };
+    bool mainViewIn_ = false;
+    // Counts the changes of the project: every window that shows a rune compiles anew when its count is behind
+    uint64_t   projectRevision_ = 1, compiledRevision_ = 0;
     bool runTabScript(const std::vector<std::string>& words);
     std::vector<DocTab> tabs_{{.kind = Workspace::Project}, {.kind = Workspace::Scene}};
     size_t              activeTab_ = 1;
@@ -409,13 +500,6 @@ private:
                   float x, float& y, float w);
 
     // --- Project: visual logic and templates (EditorLogic.cpp) ---
-    enum class LogicDrag { None, Pan, Node, Link };
-    struct LogicPin { // one pin of a node
-        uint32_t node = 0;
-        uint8_t  pin = 0;
-        bool     exec = false, output = false;
-        bool     valid() const { return node != 0; }
-    };
     void loadProject(const std::string& name);
     // All projects to choose from: the built-in examples and those in the user's folder
     std::vector<std::string> projectNames() const;
@@ -701,10 +785,15 @@ private:
     float dividerRect_[4] = {};     // highlight of this frame (x, y, w, h)
 
     EditorOptions options_;
-    Window        window_;
+    // The main window with its interface – and what the code draws into right now: window_, overlay_ and ui_ point to
+    // the main window's, or to those of a tab window while that one is drawn (EditorWindows.cpp)
+    Window        mainWindow_;
+    Overlay       mainOverlay_;
+    Ui            mainUi_;
+    Window*       window_ = &mainWindow_;
+    Overlay*      overlay_ = &mainOverlay_;
+    Ui*           ui_ = &mainUi_;
     Renderer      renderer_;
-    Overlay       overlay_;
-    Ui            ui_;
     WindModel     wind_;
     GrassField    grass_;
     std::unique_ptr<World> world_;

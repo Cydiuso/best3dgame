@@ -65,13 +65,13 @@ void Editor::menuLayout(const std::vector<MenuItem>& items, float& w, float& h) 
         w = std::max(w, Overlay::textWidth(item.label, S, item.heading ? FontStyle::Bold : FontStyle::Regular) +
                             (kItemTextX + 18) * S + keyW);
     }
-    w = std::min(w, (float)window_.clientWidth() - 4 * S);
+    w = std::min(w, (float)window_->clientWidth() - 4 * S);
 }
 
 // First thing in the frame: the open menu reads the mouse and the keys, then hides them from everything below it
 void Editor::updateMenu() {
     if (!menuOpen_) return;
-    Input& in = window_.input();
+    Input& in = window_->input();
     const float S = s(), mx = in.mouseX(), my = in.mouseY(), top = titleBottom();
     const std::vector<MenuItem> items = menuItems();
     float w, h;
@@ -103,33 +103,33 @@ void Editor::drawMenu() {
     const std::vector<MenuItem> items = menuItems();
     float w, h;
     menuLayout(items, w, h);
-    overlay_.rect(3 * S, top + 3 * S, w, h, 0x00000050); // a hint of a shadow sets it off from the areas below
-    overlay_.rect(0, top - line, w, h + line, th().header);
-    overlay_.outline(0, top - line, w, h + line, line, th().ui.fieldBorder);
+    overlay_->rect(3 * S, top + 3 * S, w, h, 0x00000050); // a hint of a shadow sets it off from the areas below
+    overlay_->rect(0, top - line, w, h + line, th().header);
+    overlay_->outline(0, top - line, w, h + line, line, th().ui.fieldBorder);
     float y = top + 4 * S;
     for (size_t i = 0; i < items.size(); ++i) {
         const MenuItem& item = items[i];
         if (item.separator) {
-            overlay_.rect(10 * S, y + 4 * S, w - 20 * S, line, th().ui.fieldBorder);
+            overlay_->rect(10 * S, y + 4 * S, w - 20 * S, line, th().ui.fieldBorder);
             y += 9 * S;
             continue;
         }
         if (item.heading) {
-            overlay_.text(12 * S, y + 4 * S, item.label, th().textDim, S * 0.9f, false, FontStyle::Bold);
+            overlay_->text(12 * S, y + 4 * S, item.label, th().textDim, S * 0.9f, false, FontStyle::Bold);
             y += 22 * S;
             continue;
         }
         const float ih = kItemH * S, textY = y + (ih - Overlay::lineHeight(S)) * 0.5f;
         const bool  hot = (int)i == menuHot_;
-        if (hot) overlay_.rect(line, y, w - 2 * line, ih, th().selection);
+        if (hot) overlay_->rect(line, y, w - 2 * line, ih, th().selection);
         const float keyW = item.key.empty() ? 0 : Overlay::textWidth(item.key, S * 0.9f);
         // Disabled: icon and label pale (the dim color once more at half strength for the icon)
         const uint32_t color = item.enabled ? th().text : th().textDim;
         if (item.icon != Icon::Count)
             iconCentered(item.icon, (kItemIconX + kIconSize * 0.5f) * S, y + ih * 0.5f,
                          item.enabled ? (hot ? th().text : th().textDim) : ((th().textDim & 0xFFFFFF00u) | 0x80));
-        overlay_.text(kItemTextX * S, textY, fitText(item.label, w - (kItemTextX + 18) * S - keyW, S), color, S, false);
-        if (!item.key.empty()) overlay_.text(w - 14 * S - keyW, textY + S, item.key, th().textDim, S * 0.9f, false);
+        overlay_->text(kItemTextX * S, textY, fitText(item.label, w - (kItemTextX + 18) * S - keyW, S), color, S, false);
+        if (!item.key.empty()) overlay_->text(w - 14 * S - keyW, textY + S, item.key, th().textDim, S * 0.9f, false);
         y += ih;
     }
 }
@@ -158,9 +158,9 @@ void Editor::runMenu(const MenuItem& item) {
     case MenuAction::Options:
         optionsOpen_ = true;
         optionsScroll_ = 0;
-        ui_.focus(-1);
+        ui_->focus(-1);
         break;
-    case MenuAction::Quit: window_.requestClose(); break;
+    case MenuAction::Quit: window_->requestClose(); break;
     case MenuAction::None: break;
     }
 }
@@ -276,10 +276,10 @@ std::string Editor::gfxText(Gfx g) const {
 // Options
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::drawOptionsPage() {
-    const float S = s(), W = (float)window_.clientWidth(), H = (float)window_.clientHeight(), top = titleBottom();
+    const float S = s(), W = (float)window_->clientWidth(), H = (float)window_->clientHeight(), top = titleBottom();
     const float line = std::max(1.0f, std::round(S));
-    const Input& in = window_.input();
-    if (!ui_.typing() && in.wasKeyPressed(VK_ESCAPE)) optionsOpen_ = false;
+    const Input& in = window_->input();
+    if (!ui_->typing() && in.wasKeyPressed(VK_ESCAPE)) optionsOpen_ = false;
 
     // With a scene open: the settings as a column on the left, the scene keeps running next to it. Otherwise the
     // column in the middle of the window
@@ -289,52 +289,52 @@ void Editor::drawOptionsPage() {
     optionsWidth_ = live ? colW : 0;
     if (live) {
         buildSceneMeshes();
-        overlay_.rect(0, top, colW, H - top, th().panel);
-        overlay_.rect(colW - line, top, line, H - top, th().border);
+        overlay_->rect(0, top, colW, H - top, th().panel);
+        overlay_->rect(colW - line, top, line, H - top, th().border);
         const std::string note = tr("The scene as the settings on the left draw it");
         const float nw = Overlay::textWidth(note, S * 0.9f) + 20 * S;
-        overlay_.rect(colW + 12 * S, top + 12 * S, nw, 22 * S, (th().header & 0xFFFFFF00u) | 0xD8);
-        overlay_.text(colW + 22 * S, top + 15 * S, note, th().text, S * 0.9f, false);
+        overlay_->rect(colW + 12 * S, top + 12 * S, nw, 22 * S, (th().header & 0xFFFFFF00u) | 0xD8);
+        overlay_->text(colW + 22 * S, top + 15 * S, note, th().text, S * 0.9f, false);
     } else {
-        overlay_.rect(0, top, W, H - top, th().window);
-        overlay_.rect(colX, top, colW, H - top, th().panel);
-        overlay_.rect(colX, top, line, H - top, th().border);
-        overlay_.rect(colX + colW - line, top, line, H - top, th().border);
+        overlay_->rect(0, top, W, H - top, th().window);
+        overlay_->rect(colX, top, colW, H - top, th().panel);
+        overlay_->rect(colX, top, line, H - top, th().border);
+        overlay_->rect(colX + colW - line, top, line, H - top, th().border);
     }
 
     // Fixed head: title and the way back
     const float x = colX + 18 * S, w = colW - 36 * S - line;
-    overlay_.text(x, top + 16 * S, tr("Options"), th().text, 1.5f * S, true, FontStyle::Title);
+    overlay_->text(x, top + 16 * S, tr("Options"), th().text, 1.5f * S, true, FontStyle::Title);
     const std::string back = "\xC2\xAB " + tr("Back"); // «
     const float backW = Overlay::textWidth(back, S, FontStyle::Bold) + 28 * S;
-    if (ui_.button(back, x + w - backW, top + 16 * S, backW, 26 * S)) optionsOpen_ = false;
+    if (ui_->button(back, x + w - backW, top + 16 * S, backW, 26 * S)) optionsOpen_ = false;
     const float listTop = top + 58 * S, listBottom = H - 34 * S;
-    overlay_.rect(colX + line, listTop - line, colW - 2 * line, line, th().border);
+    overlay_->rect(colX + line, listTop - line, colW - 2 * line, line, th().border);
 
     // Rows below it: what does not fit is reached with the mouse wheel (a large interface on a small window)
     const float rh = kRowH * 1.15f * S, rg = 7 * S;
     float y = listTop + 12 * S - optionsScroll_;
     auto visible = [&](float height) { return y >= listTop && y + height <= listBottom; };
     auto heading = [&](std::string_view text) {
-        if (visible(20 * S)) overlay_.text(x, y, text, th().accent, S, true, FontStyle::Bold);
+        if (visible(20 * S)) overlay_->text(x, y, text, th().accent, S, true, FontStyle::Bold);
         y += 24 * S;
     };
     auto choice = [&](std::string_view label, std::string_view value, int at, int count) {
-        const int step = visible(rh) ? ui_.choice(label, value, x, y, w, rh, at, count) : 0;
+        const int step = visible(rh) ? ui_->choice(label, value, x, y, w, rh, at, count) : 0;
         y += rh + rg;
         return step == 0 ? at : std::clamp(at + step, 0, count - 1);
     };
     auto check = [&](std::string_view label, bool value, float cx, float cw) {
-        return visible(rh) && ui_.checkbox(label, value, cx, y, cw, rh) ? !value : value;
+        return visible(rh) && ui_->checkbox(label, value, cx, y, cw, rh) ? !value : value;
     };
     auto button = [&](std::string_view label) {
-        const bool clicked = visible(rh) && ui_.button(label, x, y, w, rh);
+        const bool clicked = visible(rh) && ui_->button(label, x, y, w, rh);
         y += rh + rg;
         return clicked;
     };
     auto note = [&](std::string_view text) {
         const float height = 2 * Overlay::lineHeight(S * 0.9f) + 6 * S; // room for two lines
-        if (visible(height)) wrappedText(overlay_, x, y, w, text, th().textDim, S * 0.9f);
+        if (visible(height)) wrappedText(*overlay_, x, y, w, text, th().textDim, S * 0.9f);
         y += height;
     };
 
@@ -440,16 +440,16 @@ void Editor::drawOptionsPage() {
     optionsScroll_ = std::clamp(optionsScroll_, 0.0f, std::max(0.0f, contentH - room));
     if (contentH > room) { // mark at the right edge: where you are
         const float barH = room * room / contentH, barY = listTop + (room - barH) * optionsScroll_ / (contentH - room);
-        overlay_.rect(colX + colW - line - 4 * S, barY, 3 * S, barH, th().ui.fieldBorder);
+        overlay_->rect(colX + colW - line - 4 * S, barY, 3 * S, barH, th().ui.fieldBorder);
     }
 
     // Foot: message, otherwise where the settings lie
-    overlay_.rect(colX + line, listBottom, colW - 2 * line, line, th().border);
+    overlay_->rect(colX + line, listBottom, colW - 2 * line, line, th().border);
     const bool message = time_ < statusUntil_ && !status_.empty();
     // (the path shortened at the front so that the sentence around it stays whole)
     const float pathRoom = w - Overlay::textWidth(tr("Saved in {}"), S * 0.9f);
     const std::string foot = message ? fitText(status_, w, S * 0.9f)
                                      : trf("Saved in {}", fitPath(utf8Of(userDataDir() / "editor" / "panels.txt"), pathRoom, S * 0.9f));
-    overlay_.text(x, listBottom + (H - listBottom - Overlay::lineHeight(S * 0.9f)) * 0.5f, foot,
+    overlay_->text(x, listBottom + (H - listBottom - Overlay::lineHeight(S * 0.9f)) * 0.5f, foot,
                   message ? th().accent : th().textDim, S * 0.9f);
 }

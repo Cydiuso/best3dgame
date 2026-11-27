@@ -81,7 +81,7 @@ void Editor::copySelection() {
     if (roots.empty()) return;
     const Scene clip = clipOf(roots);
     clipText_ = std::string(kClipMark) + clip.text();
-    window_.setClipboardText(clipText_);
+    window_->setClipboardText(clipText_);
     say(trn("{} object copied - Ctrl+V pastes it at the mouse", "{} objects copied - Ctrl+V pastes them at the mouse",
             (long long)clip.entities.size()),
         3);
@@ -96,7 +96,7 @@ void Editor::cutSelection() {
 void Editor::pasteClipboard() {
     if (!scene_ || !world_) return;
     // From the clipboard of the system if it holds objects (copied in another window), otherwise the ones copied here
-    std::string text = window_.clipboardText();
+    std::string text = window_->clipboardText();
     if (!text.starts_with(kClipMark)) text = clipText_;
     std::string error;
     const std::optional<Scene> clip = text.starts_with(kClipMark) ? Scene::parse(text, {}, error) : std::nullopt;
@@ -120,7 +120,7 @@ void Editor::pasteClipboard() {
 // Frame dragged in the scene with the left button: on release everything whose middle lies in it is selected (Shift or
 // Ctrl: in addition). Hidden and locked objects and groups (they have no body) stay out
 void Editor::updateMarquee() {
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     if (marquee_ == 0) return;
     const float S = s();
     if (marquee_ == 1 && in.isMouseDown() && std::hypot(in.mouseX() - marqueeX_, in.mouseY() - marqueeY_) > 6 * S) marquee_ = 2;
@@ -131,8 +131,8 @@ void Editor::updateMarquee() {
         const float left = std::max(x0, viewLeft()), top = std::max(y0, viewTop());
         const float right = std::min(x1, viewRight()), bottom = std::min(y1, viewBottom());
         if (right > left && bottom > top) {
-            overlay_.rect(left, top, right - left, bottom - top, (th().accent & 0xFFFFFF00u) | 0x28);
-            overlay_.outline(left, top, right - left, bottom - top, std::max(1.0f, std::round(S)), th().accent);
+            overlay_->rect(left, top, right - left, bottom - top, (th().accent & 0xFFFFFF00u) | 0x28);
+            overlay_->outline(left, top, right - left, bottom - top, std::max(1.0f, std::round(S)), th().accent);
         }
         panelHint_ = tr("Release: select everything in the frame  ·  Shift: in addition");
         return;

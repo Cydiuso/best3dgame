@@ -32,10 +32,10 @@ bool Editor::pickName(std::string_view label, std::string& value, const std::vec
     float longest = Overlay::textWidth(shown, S, FontStyle::Bold);
     for (const std::string& option : options)
         longest = std::max(longest, Overlay::textWidth(option.empty() && empty ? std::string_view(empty) : option, S, FontStyle::Bold));
-    const float room = w - 26 * S - Overlay::textWidth(label, S) - 2 * ui_.choiceArrowWidth();
+    const float room = w - 26 * S - Overlay::textWidth(label, S) - 2 * ui_->choiceArrowWidth();
     const float usual = std::clamp(w * 0.4f - 18 * S, 80 * S, 190 * S);
     const float valueWidth = longest + 10 * S > usual ? std::max(std::min(longest + 10 * S, room), 50 * S) : 0;
-    const int step = ui_.choice(label, shown, x, y, w, rowH, std::max(at, 0), (int)options.size(), valueWidth);
+    const int step = ui_->choice(label, shown, x, y, w, rowH, std::max(at, 0), (int)options.size(), valueWidth);
     y += rowH + gap;
     if (step == 0) return false;
     value = options[(size_t)std::clamp(at + step, 0, (int)options.size() - 1)];
@@ -43,10 +43,10 @@ bool Editor::pickName(std::string_view label, std::string& value, const std::vec
 }
 
 void Editor::drawProjectWorkspace() {
-    const float S = s(), W = (float)window_.clientWidth(), top = contentTop(), bottom = contentBottom();
+    const float S = s(), W = (float)window_->clientWidth(), top = contentTop(), bottom = contentBottom();
     panelGround(0, top, W, bottom - top);
     const float pageTop = top + std::round(kHeaderH * S);
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     if (in.mouseY() >= pageTop && in.mouseY() < bottom && in.wheel() != 0) projectPageScroll_ -= in.wheel() * 48 * S;
     projectPageScroll_ = std::clamp(projectPageScroll_, 0.0f, std::max(0.0f, projectPageHeight_ - (bottom - pageTop)));
 
@@ -78,12 +78,12 @@ void Editor::drawProjectWorkspace() {
 float Editor::drawProjectColumn(float x, float y, float w) {
     const float S = s(), rowH = kRowH * S, gap = 6 * S, labelW = 60 * S;
     auto heading = [&](std::string_view text) {
-        overlay_.text(x, y, text, th().accent, S, true, FontStyle::Bold);
+        overlay_->text(x, y, text, th().accent, S, true, FontStyle::Bold);
         y += 22 * S;
     };
     heading(tr("Project"));
     const std::string nameBefore = project_.name;
-    ui_.textField(tr("Name"), project_.name, 32, x, y, w, rowH, labelW);
+    ui_->textField(tr("Name"), project_.name, 32, x, y, w, rowH, labelW);
     if (project_.name != nameBefore) projectDirty_ = true;
     y += rowH + 3 * gap;
 
@@ -96,13 +96,13 @@ float Editor::drawProjectColumn(float x, float y, float w) {
     if (pickName(tr("Scene"), project_.map, mapChoices_, tr("Valley from seed").c_str(), x, y, w)) projectDirty_ = true;
     if (scene_ && !changed_ && project_.map != scene_->name &&
         std::find(mapChoices_.begin(), mapChoices_.end(), scene_->name) != mapChoices_.end()) {
-        if (ui_.button(trf("Take the open scene ({})", scene_->name), x, y, w, rowH)) {
+        if (ui_->button(trf("Take the open scene ({})", scene_->name), x, y, w, rowH)) {
             project_.map = scene_->name;
             projectChanged();
         }
         y += rowH + gap;
     }
-    y += wrappedText(overlay_, x, y, w,
+    y += wrappedText(*overlay_, x, y, w,
                      project_.map.empty()
                          ? tr("Without a map the match plays in the valley of the world (seed and settings under \"New world\").")
                          : tr("The match plays on this scene: terrain, trees, gathering spots and building pieces as "
@@ -117,7 +117,7 @@ float Editor::drawProjectColumn(float x, float y, float w) {
         const bool exists = project_.findRune(value) != nullptr;
         float rowY = y;
         if (runeChoice(label, value, kind, standard, x, rowY, exists ? w - openW - gap : w)) projectChanged();
-        if (exists && ui_.button(tr("Open"), x + w - openW, y, openW, rowH)) openRune(value);
+        if (exists && ui_->button(tr("Open"), x + w - openW, y, openW, rowH)) openRune(value);
         y = rowY;
     };
     styleRow(tr("Character"), project_.characterRune, RuneKind::Character, tr("Standard: free").c_str());
@@ -125,14 +125,14 @@ float Editor::drawProjectColumn(float x, float y, float w) {
     styleRow(tr("HUD"), project_.hudRune, RuneKind::Hud, tr("Standard: built in").c_str());
     const PlayStyles styles = project_.playStyles({}, {});
     const CharacterStyle& character = styles.character(0);
-    y += wrappedText(overlay_, x, y, w,
+    y += wrappedText(*overlay_, x, y, w,
                      trf("{}, {}. A scene can bring its own (inspector of the scene), the logic switches them per player "
                          "(\"Set character\", \"Set camera\").",
                          character.movement == Movement::Side ? tr("Jump and run") : tr("Free (3D)"),
                          tr(cameraViewName(styles.camera(0).view))),
                      th().textDim, S * 0.9f) + gap;
     const float half = (w - 2 * gap) / 3;
-    if (ui_.button(tr("+ HUD"), x + 2 * (half + gap), y, half, rowH)) {
+    if (ui_->button(tr("+ HUD"), x + 2 * (half + gap), y, half, rowH)) {
         assetFolder_.clear();
         newRuneEntry(false, RuneKind::Hud);
         if (project_.findRune(cardChosen_)) {
@@ -140,7 +140,7 @@ float Editor::drawProjectColumn(float x, float y, float w) {
             openRune(cardChosen_);
         }
     }
-    if (ui_.button(tr("+ Character"), x, y, half, rowH)) {
+    if (ui_->button(tr("+ Character"), x, y, half, rowH)) {
         assetFolder_.clear();
         newRuneEntry(false, RuneKind::Character);
         if (project_.findRune(cardChosen_)) {
@@ -148,7 +148,7 @@ float Editor::drawProjectColumn(float x, float y, float w) {
             openRune(cardChosen_);
         }
     }
-    if (ui_.button(tr("+ Camera"), x + half + gap, y, half, rowH)) {
+    if (ui_->button(tr("+ Camera"), x + half + gap, y, half, rowH)) {
         assetFolder_.clear();
         newRuneEntry(false, RuneKind::Camera);
         if (project_.findRune(cardChosen_)) {
@@ -161,21 +161,21 @@ float Editor::drawProjectColumn(float x, float y, float w) {
 
 float Editor::drawGameModeColumn(float x, float y, float w) {
     const float S = s(), rowH = kRowH * S, gap = 6 * S, labelW = 60 * S;
-    overlay_.text(x, y, tr("Game mode"), th().accent, S, true, FontStyle::Bold);
+    overlay_->text(x, y, tr("Game mode"), th().accent, S, true, FontStyle::Bold);
     y += 22 * S;
     const std::string modeBefore = project_.mode.name;
-    ui_.textField(tr("Name"), project_.mode.name, 32, x, y, w, rowH, labelW);
+    ui_->textField(tr("Name"), project_.mode.name, 32, x, y, w, rowH, labelW);
     if (project_.mode.name != modeBefore) projectDirty_ = true;
     y += rowH + 3 * gap;
 
-    overlay_.text(x, y, tr("Phases"), th().accent, S, true, FontStyle::Bold);
+    overlay_->text(x, y, tr("Phases"), th().accent, S, true, FontStyle::Bold);
     y += 22 * S;
-    y += wrappedText(overlay_, x, y, w,
+    y += wrappedText(*overlay_, x, y, w,
                      tr("The kind decides what is allowed in the phase and how the HUD shows it. The runes change the "
                         "phase (node \"Change phase\")."),
                      th().textDim, S * 0.9f) + gap;
     if (project_.mode.phases.empty()) {
-        overlay_.text(x, y, fitText(tr("The game mode needs at least one phase"), w, S), th().error, S);
+        overlay_->text(x, y, fitText(tr("The game mode needs at least one phase"), w, S), th().error, S);
         y += 22 * S;
     }
     static constexpr DefensePhase kKinds[] = {DefensePhase::Setup, DefensePhase::Prepare, DefensePhase::Attack,
@@ -184,14 +184,14 @@ float Editor::drawGameModeColumn(float x, float y, float w) {
     for (size_t i = 0; i < project_.mode.phases.size(); ++i) {
         ModePhase& phase = project_.mode.phases[i];
         const std::string before = phase.name;
-        ui_.textField(trf("Phase {}", i + 1), phase.name, 24, x, y, w - 28 * S, rowH, labelW);
+        ui_->textField(trf("Phase {}", i + 1), phase.name, 24, x, y, w - 28 * S, rowH, labelW);
         if (phase.name != before) {
             renameReferences(PinType::Phase, before, phase.name);
             projectChanged();
         }
-        if (ui_.button("x", x + w - 24 * S, y, 24 * S, rowH)) removePhase = (int)i;
+        if (ui_->button("x", x + w - 24 * S, y, 24 * S, rowH)) removePhase = (int)i;
         y += rowH + 2 * S;
-        if (const int step = ui_.choice(tr("Kind"), tr(phaseKindName(phase.kind)), x, y, w - 28 * S, rowH, (int)phase.kind, 5)) {
+        if (const int step = ui_->choice(tr("Kind"), tr(phaseKindName(phase.kind)), x, y, w - 28 * S, rowH, (int)phase.kind, 5)) {
             phase.kind = kKinds[std::clamp((int)phase.kind + step, 0, 4)];
             projectChanged();
         }
@@ -201,7 +201,7 @@ float Editor::drawGameModeColumn(float x, float y, float w) {
         project_.mode.phases.erase(project_.mode.phases.begin() + removePhase);
         projectChanged();
     }
-    if (project_.mode.phases.size() < 12 && ui_.button(tr("+ Phase"), x, y, w, rowH)) {
+    if (project_.mode.phases.size() < 12 && ui_->button(tr("+ Phase"), x, y, w, rowH)) {
         project_.mode.phases.push_back({trf("Phase {}", project_.mode.phases.size() + 1), DefensePhase::Prepare});
         projectChanged();
     }
@@ -210,10 +210,10 @@ float Editor::drawGameModeColumn(float x, float y, float w) {
 
 float Editor::drawProjectRunesColumn(float x, float y, float w) {
     const float S = s(), rowH = kRowH * S, gap = 6 * S;
-    const Input& in = window_.input();
-    overlay_.text(x, y, tr("Runes of the project"), th().accent, S, true, FontStyle::Bold);
+    const Input& in = window_->input();
+    overlay_->text(x, y, tr("Runes of the project"), th().accent, S, true, FontStyle::Bold);
     y += 22 * S;
-    y += wrappedText(overlay_, x, y, w,
+    y += wrappedText(*overlay_, x, y, w,
                      tr("Every match of the project runs these runes, in this order, and reports every event to all of "
                         "them. A scene can add one of its own for when it is the map."),
                      th().textDim, S * 0.9f) + gap;
@@ -226,26 +226,26 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
     auto runeRow = [&](const std::string& path, bool removable) {
         const float rowW = removable ? w - 28 * S : w;
         const bool hot = in.mouseX() >= x && in.mouseX() < x + rowW && in.mouseY() >= y && in.mouseY() < y + rowH;
-        if (hot) overlay_.rect(x, y, rowW, rowH, th().hover);
+        if (hot) overlay_->rect(x, y, rowW, rowH, th().hover);
         const int errors = errorsOf(path);
         iconCentered(Icon::Rune, x + 4 * S + kIconSize * S * 0.5f, y + rowH * 0.5f, errors ? th().error : th().accent);
         const std::string state = errors < 0 ? tr("missing") : errors ? trn("{} error", "{} errors", (long long)errors) : tr("in order");
         const float stateW = Overlay::textWidth(state, S * 0.9f);
         const float textY = y + (rowH - Overlay::lineHeight(S)) * 0.5f, nameX = x + 10 * S + kIconSize * S;
-        overlay_.text(nameX, textY, fitText(path, rowW - (nameX - x) - stateW - 12 * S, S), th().text, S);
-        overlay_.text(x + rowW - 4 * S - stateW, textY + 1 * S, state, errors ? th().error : th().textDim, S * 0.9f);
+        overlay_->text(nameX, textY, fitText(path, rowW - (nameX - x) - stateW - 12 * S, S), th().text, S);
+        overlay_->text(x + rowW - 4 * S - stateW, textY + 1 * S, state, errors ? th().error : th().textDim, S * 0.9f);
         if (hot && in.wasMouseClicked() && errors >= 0) openRune(path);
-        if (removable && ui_.button("x", x + w - 24 * S, y, 24 * S, rowH)) setRunsInProject(path, false);
+        if (removable && ui_->button("x", x + w - 24 * S, y, 24 * S, rowH)) setRunsInProject(path, false);
         y += rowH + 2 * S;
     };
     if (project_.projectRunes.empty()) {
-        y += wrappedText(overlay_, x, y, w, tr("None yet: without a rune nothing happens in a match."), th().error, S * 0.9f) + gap;
+        y += wrappedText(*overlay_, x, y, w, tr("None yet: without a rune nothing happens in a match."), th().error, S * 0.9f) + gap;
     }
     for (const std::string& path : std::vector<std::string>(project_.projectRunes)) runeRow(path, true); // (copy: x removes)
     // The rune the open scene adds when it is the map
     if (sceneIsMap() && !scene_->rune.empty() && !project_.runsInProject(scene_->rune)) {
         y += gap;
-        overlay_.text(x, y, fitText(trf("Added by the map {}:", scene_->name), w, S * 0.9f), th().textDim, S * 0.9f);
+        overlay_->text(x, y, fitText(trf("Added by the map {}:", scene_->name), w, S * 0.9f), th().textDim, S * 0.9f);
         y += 18 * S;
         runeRow(scene_->rune, false);
     }
@@ -260,10 +260,10 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
         const float addW = Overlay::textWidth(tr("Add"), S, FontStyle::Bold) + 24 * S;
         float pickY = y;
         pickName(tr("Rune"), runeToAdd_, candidates, nullptr, x, pickY, w - addW - gap);
-        if (ui_.button(tr("Add"), x + w - addW, y, addW, rowH)) setRunsInProject(runeToAdd_, true);
+        if (ui_->button(tr("Add"), x + w - addW, y, addW, rowH)) setRunsInProject(runeToAdd_, true);
         y += rowH + gap;
     }
-    if (ui_.button(tr("+ New rune for the project"), x, y, w, rowH)) {
+    if (ui_->button(tr("+ New rune for the project"), x, y, w, rowH)) {
         assetFolder_.clear();
         newRuneEntry(false);
         if (cardChosen_.size() && project_.findRune(cardChosen_)) {
@@ -275,18 +275,18 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
     y += rowH + 4 * gap;
 
     // Templates: a click opens one in its tab
-    overlay_.text(x, y, tr("Templates"), th().accent, S, true, FontStyle::Bold);
+    overlay_->text(x, y, tr("Templates"), th().accent, S, true, FontStyle::Bold);
     y += 22 * S;
     for (const AssetTemplate& t : project_.templates) {
         const bool hot = in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH;
-        if (hot) overlay_.rect(x, y, w, rowH, th().hover);
+        if (hot) overlay_->rect(x, y, w, rowH, th().hover);
         iconCentered(Icon::Template, x + 4 * S + kIconSize * S * 0.5f, y + rowH * 0.5f, th().textDim);
         const BaseTypeDef* type = findBaseType(t.base);
         const std::string kind = type ? tr(type->name) : "?";
         const float kindW = Overlay::textWidth(kind, S * 0.9f), textY = y + (rowH - Overlay::lineHeight(S)) * 0.5f;
         const float nameX = x + 10 * S + kIconSize * S;
-        overlay_.text(nameX, textY, fitText(t.name, w - (nameX - x) - kindW - 12 * S, S), th().text, S);
-        overlay_.text(x + w - 4 * S - kindW, textY + 1 * S, kind, th().textDim, S * 0.9f);
+        overlay_->text(nameX, textY, fitText(t.name, w - (nameX - x) - kindW - 12 * S, S), th().text, S);
+        overlay_->text(x + w - 4 * S - kindW, textY + 1 * S, kind, th().textDim, S * 0.9f);
         if (hot && in.wasMouseClicked()) {
             openTab(Workspace::Templates, t.name);
             return y;
@@ -294,7 +294,7 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
         y += rowH + 2 * S;
     }
     y += gap;
-    if (ui_.button(tr("+ Enemy"), x, y, w, rowH)) {
+    if (ui_->button(tr("+ Enemy"), x, y, w, rowH)) {
         std::string name;
         for (int n = (int)project_.templates.size() + 1; name.empty() || project_.templateIndex(name) >= 0; ++n)
             name = trf("Enemy {}", n);

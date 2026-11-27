@@ -1683,3 +1683,11 @@ language "Deutsch"
 "Model files" = "Modelldateien"
 "Show" = "Anzeigen"
 "Nothing in the project fits the search." = "Nichts im Projekt passt zur Suche."
+
+# Editor: tabs in their own window
+"Open in its own window" = "In eigenem Fenster öffnen"
+"Only a rune can have a window of its own - the scene and templates need the main window" = "Nur eine Rune kann ein eigenes Fenster haben - Szene und Vorlagen brauchen das Hauptfenster"
+"At most {} tabs can have their own window" = "Höchstens {} Tabs können ein eigenes Fenster haben"
+"The window cannot be opened - the tab stays in the main window" = "Das Fenster lässt sich nicht öffnen - der Tab bleibt im Hauptfenster"
+"{} has its own window now - closing it puts the tab back" = "{} hat jetzt ein eigenes Fenster - beim Schließen kommt der Tab zurück"
+"Into the main window" = "Ins Hauptfenster"

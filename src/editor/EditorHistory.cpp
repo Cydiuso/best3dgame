@@ -37,7 +37,7 @@ void Editor::resetHistory() {
 }
 
 void Editor::noteInput() {
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     if (in.wasMouseClicked() || in.wasMouseReleased() || in.wasRightClicked() || in.isMouseDown() || in.anyKeyPressed() ||
         in.wheel() != 0 || !in.typedText().empty())
         historyPending_ = true;
@@ -51,10 +51,10 @@ void Editor::updateHistory(bool force) {
         resetHistory();
         return;
     }
-    const Input& in = window_.input();
+    const Input& in = window_->input();
     // In the middle of something (a drag, typing a name): wait until it is done – Enter in a field counts as done
     const bool busy = in.isMouseDown() || looking_ || gizmoDrag_ != Handle::None || logicDrag_ != LogicDrag::None || dividerDrag_ >= 0 ||
-                      (ui_.typing() && !in.wasKeyPressed(VK_RETURN));
+                      (ui_->typing() && !in.wasKeyPressed(VK_RETURN)) || (!drawingWindow_ && tabWindowsBusy());
     if (!force && busy) return;
     if (!force && !historyPending_ && time_ < historyCheckAt_) return; // (now and then anyway: nothing must slip through)
     historyPending_ = false;
@@ -141,7 +141,7 @@ void Editor::restoreHistory(const HistoryStep& step, bool forward) {
     const bool sceneDiffers = scene_ && step.state.scene && step.state.scene != historyNow_.scene;
     const bool projectDiffers = step.state.project && step.state.project != historyNow_.project;
     renameKey_.clear();
-    ui_.focus(-1);
+    ui_->focus(-1);
     editLabel_.clear();
     if (projectDiffers) {
         project_ = *step.state.project;
@@ -181,12 +181,14 @@ void Editor::restoreHistory(const HistoryStep& step, bool forward) {
     historyProjectText_ = project_.text();
     historyPending_ = false;
     terrainTouched_ = false;
+    ++projectRevision_; // (every window that shows a rune compiles anew)
     compileProject();
 }
 
 // After the project went back to another state: tabs of runes and templates it does not have are closed; the active
 // tab stays as it is if its document is still there (the section of its canvas too)
 void Editor::keepTabsAfterRestore() {
+    const MainViewScope main(*this); // (undo from a tab window: this is about the tabs of the main window)
     const DocTab active = activeTab_ < tabs_.size() ? tabs_[activeTab_] : DocTab{};
     std::erase_if(tabs_, [&](const DocTab& tab) {
         return (tab.kind == Workspace::Logic && !project_.findRune(tab.name)) ||

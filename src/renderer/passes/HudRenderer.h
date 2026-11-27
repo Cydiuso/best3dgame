@@ -33,8 +33,10 @@ public:
     static constexpr uint32_t kImageAtlasSize = 1024;
     void uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba);
 
+    // target: 0 = the main window, 1.. = a further window drawn in the same frame (each needs its own buffer)
+    static constexpr int kMaxTargets = 5;
     void record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, VkExtent2D screen,
-                const Overlay& overlay);
+                const Overlay& overlay, int target = 0);
 
     // must match the inputs of hud.vert
     struct Instance {
@@ -60,5 +62,7 @@ private:
     bool                  atlasInitialized_ = false; // layout already transitioned from UNDEFINED once
     bool                  srgbTarget_ = false;
     std::vector<Instance> instances_; // reused
-    DynamicBuffer         buffer_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
+    DynamicBuffer         buffers_[kMaxTargets] = {DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
+                                                   DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
+                                                   DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}};
 };

@@ -12,7 +12,7 @@
 using namespace renderer_detail;
 
 void Renderer::recordScreenshotCopy(VkCommandBuffer cmd, VkImage image, VkImageLayout after) {
-    const VkExtent2D extent = swapchain_.extent();
+    const VkExtent2D extent = screenshotExtent_; // (of the image: the main window's or a further one's)
     screenshotBuffer_ = createBuffer(ctx_, (VkDeviceSize)extent.width * extent.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     imageBarrier(cmd, image, {
@@ -44,7 +44,7 @@ void Renderer::saveScreenshot() {
     VkDevice device = ctx_.device();
     VK_CHECK(vkQueueWaitIdle(ctx_.queue()));
 
-    const VkExtent2D extent = swapchain_.extent();
+    const VkExtent2D extent = screenshotExtent_;
     const uint32_t w = extent.width, h = extent.height;
     const VkFormat format = swapchain_.format();
     const bool bgra = format == VK_FORMAT_B8G8R8A8_SRGB || format == VK_FORMAT_B8G8R8A8_UNORM;
@@ -100,6 +100,7 @@ void Renderer::saveScreenshot() {
         logInfo("Could not save the screenshot: {}", screenshotPath_);
     }
     screenshotPath_.clear();
+    screenshotWindow_ = -1;
 }
 
 bool Renderer::takeCapture(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height) {
