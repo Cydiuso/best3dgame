@@ -12,6 +12,7 @@
 #include "core/Text.h"
 #include "editor/Editor.h"
 #include "editor/EditorLayout.h"
+#include "platform/Keys.h"
 
 void Editor::openTab(Workspace kind, const std::string& name) {
     if (const int window = kind == Workspace::Logic ? tabWindowOf(name) : -1; window >= 0) {
@@ -252,6 +253,10 @@ void Editor::drawTabs(float x, float right) {
         }
         if (hot && in.wasRightClicked() && closable) {
             tabMenu(i);
+            return;
+        }
+        if (hot && closable && in.wasKeyPressed(VK_MBUTTON)) { // the middle button closes it, as in a browser
+            closeTab(i);
             return;
         }
         if (hot && in.wasMouseClicked()) {

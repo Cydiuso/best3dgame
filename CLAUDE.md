@@ -862,7 +862,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                Tabs (EditorTabs.cpp, Editor::DocTab, tabs_/activeTab_): documents in the main bar as in Unreal or
                Visual Studio – "Project" always first and only as its icon (its name under the mouse; the button of
                the title bar only says "Project", the window title names it), "Scene" always, every rune and template
-               opened with a cross to close; all but the project can be dragged to another place (tabDrag_, moveTab); the kind of the active tab is the workspace (workspace_: Scene, Project, Logic = its rune
+               opened with a cross to close (or the middle mouse button on the tab); all but the project can be dragged to another place (tabDrag_, moveTab); the kind of the active tab is the workspace (workspace_: Scene, Project, Logic = its rune
                runeOpen_, Templates = its template); a rune tab keeps the section of its canvas.
                Tabs in their own window (EditorWindows.cpp, Editor::TabWindow): a rune tab leaves the main window by
                "Open in its own window" (right click on the tab) or by dragging it down out of the bar, and comes back

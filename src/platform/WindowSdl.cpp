@@ -468,6 +468,7 @@ void Window::handleEvent(const void* e) {
         if (event.button.button == SDL_BUTTON_LEFT) input_.onClick(event.button.x * scale, event.button.y * scale);
         else if (event.button.button == SDL_BUTTON_RIGHT)
             input_.onRightClick(event.button.x * scale, event.button.y * scale);
+        else if (event.button.button == SDL_BUTTON_MIDDLE) input_.onKey(VK_MBUTTON, true);
         else if (event.button.button == SDL_BUTTON_X1) input_.onKey(VK_XBUTTON1, true); // side buttons: back,
         else if (event.button.button == SDL_BUTTON_X2) input_.onKey(VK_XBUTTON2, true); // forward
         break;
@@ -478,6 +479,7 @@ void Window::handleEvent(const void* e) {
         }
         if (event.button.button == SDL_BUTTON_LEFT) input_.onRelease(event.button.x * scale, event.button.y * scale);
         else if (event.button.button == SDL_BUTTON_RIGHT) input_.onRightRelease();
+        else if (event.button.button == SDL_BUTTON_MIDDLE) input_.onKey(VK_MBUTTON, false);
         else if (event.button.button == SDL_BUTTON_X1) input_.onKey(VK_XBUTTON1, false);
         else if (event.button.button == SDL_BUTTON_X2) input_.onKey(VK_XBUTTON2, false);
         break;

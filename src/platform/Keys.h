@@ -6,6 +6,7 @@
 #include <windows.h>
 #else
 enum : int {
+    VK_MBUTTON = 0x04,  // middle button of the mouse (arrives as a key, like the side buttons)
     VK_XBUTTON1 = 0x05, // side buttons of the mouse: back
     VK_XBUTTON2 = 0x06, // ... and forward (they arrive as keys: wasKeyPressed)
     VK_BACK = 0x08,
