@@ -56,6 +56,10 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
 // collision (sceneShape)
 void appendShape(MeshData& mesh, const SceneEntity& entity, ShapeKind kind, const WorldPlacement& placement);
 
+// Loose object (AssetKind::Loose, world/PropPhysics.h): traffic cone or crate standing on position, turned by rotation
+// (in the match the game draws it where the physics has it)
+void appendLooseProp(MeshData& mesh, LooseKind kind, const Vec3& position, const Quat& rotation);
+
 // Pickups (AssetKind::Pickup, kind = AssetDef::sub; 0 = jump spring): float, rotate and glow. In the match the game
 // only draws what currently lies there (DefenseState::pickupsTaken)
 void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time);

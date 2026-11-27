@@ -24,6 +24,7 @@ static_assert(5 + 4 + 2 * 3 + 2 + kForestFelledPerMsg * 2 + 1 + kForestDamagedPe
 static_assert(5 + 4 + 2 + kContentChunk <= kMaxPacketSize); // ContentMsg
 static_assert(5 + 1 + kMaxObjectsPerMsg * (7 * 4 + 1) <= kMaxPacketSize * 2);  // ObjectsMsg (64 objects: two packets' worth)
 static_assert(5 + 1 + kMaxProjectiles * (2 + 6 * 4) <= kMaxPacketSize);        // ProjectilesMsg
+static_assert(5 + 1 + kPropsPerMsg * (2 + 12 + 8 + 6 + 6) <= kMaxPacketSize); // PropsMsg
 static_assert(5 + 1 + kMaxHudValues * (1 + kMaxHudNameBytes + 4) <= kMaxPacketSize); // HudMsg
 static_assert(5 + 1 + kSignalsPerMsg * (2 + 1 + kMaxSignalNameBytes + 4 + 1 + 12) <= kMaxPacketSize); // SignalMsg
 
@@ -587,6 +588,22 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     for (const Vec3& v : {p.position, p.velocity}) w.f32(v.x), w.f32(v.y), w.f32(v.z);
                 }
                 return w.take();
+            } else if constexpr (std::is_same_v<T, PropsMsg>) {
+                Writer w(MessageType::Props);
+                const size_t count = std::min<size_t>(m.props.size(), kPropsPerMsg);
+                w.u8((uint8_t)count);
+                auto packed = [&](float v, float scale) {
+                    w.u16((uint16_t)(int16_t)std::clamp(std::lround(v * scale), -32767L, 32767L));
+                };
+                for (size_t i = 0; i < count; ++i) {
+                    const PropsMsg::Prop& p = m.props[i];
+                    w.u16(p.index);
+                    w.f32(p.position.x), w.f32(p.position.y), w.f32(p.position.z);
+                    const Quat q = normalize(p.rotation);
+                    for (float c : {q.x, q.y, q.z, q.w}) packed(c, 32767.0f);
+                    for (const Vec3& v : {p.velocity, p.spin}) packed(v.x, 100.0f), packed(v.y, 100.0f), packed(v.z, 100.0f);
+                }
+                return w.take();
             } else if constexpr (std::is_same_v<T, HudMsg>) {
                 Writer w(MessageType::Hud);
                 const size_t count = std::min<size_t>(m.values.size(), kMaxHudValues);
@@ -880,6 +897,22 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         for (ProjectilesMsg::Projectile& p : m.projectiles) {
             p.id = r.u16();
             for (Vec3* v : {&p.position, &p.velocity}) v->x = r.f32(), v->y = r.f32(), v->z = r.f32();
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Props: {
+        PropsMsg m;
+        const int count = r.u8();
+        if (count > kPropsPerMsg) return std::nullopt;
+        m.props.resize((size_t)count);
+        auto packed = [&](float scale) { return (float)(int16_t)r.u16() / scale; };
+        for (PropsMsg::Prop& p : m.props) {
+            p.index = r.u16();
+            p.position.x = r.f32(), p.position.y = r.f32(), p.position.z = r.f32();
+            p.rotation.x = packed(32767.0f), p.rotation.y = packed(32767.0f), p.rotation.z = packed(32767.0f),
+            p.rotation.w = packed(32767.0f);
+            p.rotation = normalize(p.rotation);
+            for (Vec3* v : {&p.velocity, &p.spin}) v->x = packed(100.0f), v->y = packed(100.0f), v->z = packed(100.0f);
         }
         return finish<ServerMessage>(r, std::move(m));
     }

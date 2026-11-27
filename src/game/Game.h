@@ -516,6 +516,8 @@ private:
     std::vector<ObjectsMsg::Object> liveTargets_; // per object: where the server has it (moved on with its velocity)
     std::vector<ShapeCollider> allShapes_;        // sceneShapes_ + those of the live objects
     void                   onObjects(const ObjectsMsg& msg);
+    void                   onProps(const PropsMsg& msg);
+    void                   updateProps(float dt);
     void                   updateLiveObjects(float dt);
     int                    usableObject() const;  // live object within reach that can be used (E), -1 = none
     // Projectiles of the logic (ProjectilesMsg): fly on with their velocity between two messages
@@ -538,6 +540,14 @@ private:
     std::vector<BoxCollider> sceneBlocks_;  // blocks of the scene (collision; are part of pieceBoxes_)
     std::vector<ShapeCollider> sceneShapes_; // shapes of the scene with collision (as on the server)
     std::vector<RoadSegment>   sceneRoads_;  // roads of the scene (driving off them is slower; as on the server)
+    // Loose objects of the map (world/PropPhysics.h): the same physics as on the server with the own figure where the
+    // prediction has it – a shove shows at once; the server's poses are taken over (onProps), the jump of that glides
+    // away in propShift_/propTurn_ (added to the pose when drawing)
+    PropPhysics                props_;
+    std::vector<PropMover>     propMovers_;
+    std::vector<Vec3>          propShift_;
+    std::vector<Quat>          propTurn_;
+    float                      propTime_ = 0; // s not yet simulated
     std::vector<ScenePickup> scenePickups_; // pickups of the scene (number = bit in DefenseState::pickupsTaken)
     std::optional<Scene>   scene_; // played scene (--scene) or map of the world from the server, otherwise empty
     bool                   sceneMatch_ = false; // the scene is the map of a match on the server: nexus,

@@ -759,6 +759,7 @@ void Server::tick(double now) {
 
     if (defenseMode()) updateDefense(now); // defense: forest creatures instead of the NPC
     else updateNpc(now);
+    if (props_.size() > 0) updateProps(); // loose objects of the map: after the figures moved
     for (Client& c : clients_) {
         if (!c.active) continue;
         if (c.npc) { // no connection: only blows and health
@@ -795,6 +796,38 @@ void Server::tick(double now) {
         if (tick_ % 30 == 7) sendLogs(true, now);
         else if (tick_ % 3 == 0) sendLogs(false, now);
     }
+}
+
+// Loose objects (world/PropPhysics.h): one step with every living figure as a mover (vehicles with their body radius),
+// then the poses – moving ones 20/s (and once more when they come to rest), all of them every second
+void Server::updateProps() {
+    propMovers_.clear();
+    for (const Client& c : clients_) {
+        if (!c.active || !c.life.alive()) continue;
+        const DriveRules* drive = c.npc ? nullptr : styles_.character(c.character).driveRules();
+        propMovers_.push_back({.id = (uint32_t)(&c - clients_.data()), .feet = c.state.feet,
+                               .radius = drive ? drive->bodyRadius : kPlayerRadius, .height = drive ? 1.4f : 1.8f});
+    }
+    for (const Monster& m : monsters_)
+        if (m.life.alive()) propMovers_.push_back({.id = 0x10000u + m.id, .feet = m.state.feet, .radius = kPlayerRadius});
+    props_.step(propMovers_, kTickDt, true);
+
+    const bool all = tick_ % kTickRate == 23;
+    if (!all && tick_ % 3 != 0) return;
+    propsMoving_.resize(props_.size(), 0);
+    PropsMsg msg;
+    for (size_t i = 0; i < props_.size(); ++i) {
+        const bool moving = props_.moving(i);
+        if (!all && !moving && !propsMoving_[i]) continue;
+        propsMoving_[i] = moving ? 1 : 0;
+        const PropPose pose = props_.pose(i);
+        msg.props.push_back({(uint16_t)i, pose.position, pose.rotation, pose.velocity, pose.spin});
+        if (msg.props.size() == kPropsPerMsg) {
+            sendToAll(msg);
+            msg.props.clear();
+        }
+    }
+    if (!msg.props.empty()) sendToAll(msg);
 }
 
 void Server::sendLogs(bool all, double now) {

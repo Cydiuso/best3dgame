@@ -542,6 +542,12 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
             appendSceneDynamic(*scene_, world_->terrain(), renderer_, serverTime, wind.direction * wind.strength,
                                dynamicObjects_, modelInstances_, lights_, particles_, sceneMatch_, nullptr,
                                projectModelFiles_);
+            // Loose objects where the physics has them (built anew per frame: a few dozen small meshes)
+            for (size_t i = 0; i < props_.size(); ++i) {
+                const PropPose pose = props_.pose(i);
+                appendLooseProp(dynamicObjects_, props_.kind(i), pose.position + propShift_[i],
+                                normalize(propTurn_[i] * pose.rotation));
+            }
             // Live objects: their parts where they are right now (a few boxes per object, built anew per frame)
             for (const LiveObject& object : live_.objects())
                 appendSceneLive(*scene_, world_->terrain(), renderer_, object.members, dynamicObjects_);
@@ -753,6 +759,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     sceneBlocks_.clear();
     sceneShapes_.clear();
     sceneRoads_.clear();
+    props_.clear();
     scenePickups_.clear();
     pieceBoxes_.clear();
     live_.clear();
@@ -787,6 +794,12 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     if (!live_.empty()) logInfo("Map: {} live objects", live_.objects().size());
     scenePickups_ = scene_->pickups(world_->terrain());
     pieceBoxes_ = sceneBlocks_;
+    props_.clear(); // loose objects: in a match the physics moves them, otherwise they stand in the fixed mesh
+    if (sceneMatch_)
+        props_.build(world_->terrain(), scene_->looseProps(world_->terrain()), sceneRoads_, sceneShapes_, sceneBlocks_);
+    propShift_.assign(props_.size(), Vec3{});
+    propTurn_.assign(props_.size(), Quat{});
+    propTime_ = 0;
     finishWorldLoad(loadClock, sceneMatch_ ? "Map" : "Scene");
     // Static objects of the scene once as a fixed mesh (like the building pieces of the defense)
     sceneStatic_ = {};
@@ -1023,6 +1036,63 @@ void Game::updateLiveObjects(float dt) {
     live_.rebuild(*scene_, world_->terrain());
     allShapes_ = sceneShapes_;
     allShapes_.insert(allShapes_.end(), live_.shapes.begin(), live_.shapes.end());
+}
+
+// Poses of the loose objects from the server. They describe the server half a ping ago: moved on by that. What the own
+// figure touched a moment ago is left alone – the prediction is ahead of the server there (the server's pose would
+// still show the object before the shove); afterwards the server's pose applies again
+void Game::onProps(const PropsMsg& msg) {
+    const float half = (mode_ == Mode::Online ? (float)net_.pingMs() / 1000.0f : 0.0f) * 0.5f;
+    const float lead = 0.25f + 2.0f * half; // s the own shove leads
+    for (const PropsMsg::Prop& p : msg.props) {
+        if (p.index >= props_.size() || props_.touchedAgo(p.index, ownId()) < lead) continue;
+        const PropPose now = props_.pose(p.index);
+        const PropPose target{p.position + p.velocity * half, p.rotation, p.velocity, p.spin};
+        const float turned = std::abs(now.rotation.x * target.rotation.x + now.rotation.y * target.rotation.y +
+                                      now.rotation.z * target.rotation.z + now.rotation.w * target.rotation.w);
+        if (length(now.position - target.position) < 0.03f && turned > 0.9995f && length(now.velocity - target.velocity) < 0.2f)
+            continue; // (the same: leave it running)
+        // Draw it where it was a moment ago and let that glide away (the shift and the turn fade in drawProps)
+        propShift_[p.index] = propShift_[p.index] + now.position - target.position;
+        propTurn_[p.index] = normalize(propTurn_[p.index] * now.rotation * Quat{-target.rotation.x, -target.rotation.y,
+                                                                               -target.rotation.z, target.rotation.w});
+        if (length(propShift_[p.index]) > 4.0f) { // far off: jump
+            propShift_[p.index] = {};
+            propTurn_[p.index] = {};
+        }
+        props_.setPose(p.index, target);
+    }
+}
+
+// Every frame: the own figure and the others (where they are on the server now, as for the vehicles) shove the loose
+// objects; steps of 1/60 s like the server
+void Game::updateProps(float dt) {
+    if (props_.size() == 0) return;
+    propMovers_.clear();
+    auto radiusOf = [&](uint8_t character) {
+        const DriveRules* drive = playStyles_.character(character).driveRules();
+        return drive ? drive->bodyRadius : kPlayerRadius;
+    };
+    const PlayerState& own = player_.state();
+    const bool ownVehicle = playStyles_.character(own.character).driveRules() != nullptr;
+    propMovers_.push_back({.id = ownId(), .feet = own.feet, .radius = radiusOf(own.character), .height = ownVehicle ? 1.4f : 1.8f});
+    const float behind = std::min(0.1f + (mode_ == Mode::Online ? (float)net_.pingMs() / 1000.0f : 0.0f), 0.35f);
+    for (const RemotePlayers::Shown& p : remotes_.shown())
+        if (p.health > 0)
+            propMovers_.push_back({.id = p.id, .feet = p.feet + Vec3{p.velocity.x, 0, p.velocity.z} * behind,
+                                   .radius = radiusOf(p.character), .height = p.vehicle ? 1.4f : 1.8f});
+    for (const DefenseView::Shown& m : defense_.shown())
+        if (m.alive()) propMovers_.push_back({.id = 0x10000u + m.id, .feet = m.feet, .radius = kPlayerRadius});
+    propTime_ = std::min(propTime_ + dt, 4.0f * kTickDt);
+    while (propTime_ >= kTickDt) {
+        propTime_ -= kTickDt;
+        props_.step(propMovers_, kTickDt, false);
+    }
+    const float fade = std::exp(-8.0f * dt);
+    for (size_t i = 0; i < props_.size(); ++i) {
+        propShift_[i] = propShift_[i] * fade;
+        propTurn_[i] = nlerp(Quat{}, propTurn_[i], fade);
+    }
 }
 
 int Game::usableObject() const {
@@ -1554,6 +1624,8 @@ void Game::updateNetwork(double now) {
             if (screen_ == Screen::Playing) onSignals(*signals);
         } else if (auto* objects = std::get_if<ObjectsMsg>(&message)) {
             if (screen_ == Screen::Playing) onObjects(*objects);
+        } else if (auto* props = std::get_if<PropsMsg>(&message)) {
+            if (screen_ == Screen::Playing) onProps(*props);
         } else if (auto* shots = std::get_if<ProjectilesMsg>(&message)) {
             if (screen_ == Screen::Playing) projectiles_ = shots->projectiles;
         } else if (auto* hud = std::get_if<HudMsg>(&message)) {
@@ -1710,6 +1782,7 @@ void Game::updatePlaying(float dt, double now) {
         for (const BedView& bed : defense_.beds()) appendBedColliders(*world_, bed, beds);
         // What the logic moves (lifts, doors, platforms): where it is now, with its colliders
         updateLiveObjects(dt);
+        updateProps(dt);
         for (ProjectilesMsg::Projectile& p : projectiles_) p.position = p.position + p.velocity * dt;
         std::vector<BoxCollider> boxes = pieceBoxes_;
         boxes.insert(boxes.end(), live_.boxes.begin(), live_.boxes.end());

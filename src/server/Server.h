@@ -237,6 +237,10 @@ private:
     std::vector<ObjectMotion> motions_;            // per live object
     std::vector<ShapeCollider> fixedShapes_;       // shapes of the map that never move (shapes_ = these + live ones)
     std::vector<RoadSegment>   roads_;              // roads of the map (driving off them is slower)
+    PropPhysics                props_;              // loose objects of the map (cones, crates) with Jolt
+    std::vector<PropMover>     propMovers_;         // buffer: who shoves them in this tick
+    std::vector<uint8_t>       propsMoving_;        // per object: moved when last sent (one more message at rest)
+    void                       updateProps();
     bool                      objectsDirty_ = false;
     bool                      objectsMoving_ = false;
     // Projectiles ("Shoot projectile", "Enemy shoots"): fly straight, hurt the first they meet

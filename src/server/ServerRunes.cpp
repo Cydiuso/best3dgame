@@ -50,6 +50,12 @@ void Server::loadObjects() {
     fixedShapes_ = scene_ ? scene_->shapes(world_.terrain()) : std::vector<ShapeCollider>{};
     roads_ = scene_ ? scene_->roadSegments(world_.terrain()) : std::vector<RoadSegment>{};
     if (!roads_.empty()) serverLog("Map: {} pieces of road (driving beside them is slower)", roads_.size());
+    if (scene_) {
+        const std::vector<LooseSpot> loose = scene_->looseProps(world_.terrain());
+        props_.build(world_.terrain(), loose, roads_, fixedShapes_, scene_->blocks(world_.terrain(), true));
+        propsMoving_.assign(props_.size(), 0);
+        if (!loose.empty()) serverLog("Map: {} loose objects (physics)", loose.size());
+    }
     motions_.assign(live_.objects().size(), ObjectMotion());
     shapes_ = fixedShapes_;
     shapes_.insert(shapes_.end(), live_.shapes.begin(), live_.shapes.end());

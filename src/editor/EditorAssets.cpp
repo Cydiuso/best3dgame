@@ -51,6 +51,7 @@ const char* assetKindHelp(AssetKind kind) {
     case AssetKind::Shape: return trKey("Body of any size for blocking out a level");
     case AssetKind::Road: return trKey("Road along its points - driving beside it is slower");
     case AssetKind::RoadPoint: return trKey("Point of a road: the road runs through its points in order");
+    case AssetKind::Loose: return trKey("Loose object - vehicles and figures shove it away");
     case AssetKind::ModelFile: break;
     }
     return "";

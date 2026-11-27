@@ -78,6 +78,10 @@ constexpr AssetDef kAssets[] = {
     // Roads (SceneRoad): a smooth road through its points; the points are made at the road ("Add point")
     {"road", trKey("Road"), trKey("Roads"), AssetKind::Road},
     {"road.point", trKey("Road point"), trKey("Roads"), AssetKind::RoadPoint},
+    {"loose.cone", trKey("Traffic cone"), trKey("Physics objects"), AssetKind::Loose, TreeType::Broadleaf, 0, 1, ModelId::Bed,
+     (uint8_t)LooseKind::Cone},
+    {"loose.crate", trKey("Crate"), trKey("Physics objects"), AssetKind::Loose, TreeType::Broadleaf, 0, 1, ModelId::Bed,
+     (uint8_t)LooseKind::Crate},
 };
 
 fs::path pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -694,6 +698,17 @@ std::vector<ScenePickup> Scene::pickups(const Terrain& terrain) const {
     for (const SceneEntity& e : entities)
         if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Pickup && out.size() < (size_t)kMaxPickups)
             out.push_back({e.id, def->sub, placement(e, terrain).position});
+    return out;
+}
+
+std::vector<LooseSpot> Scene::looseProps(const Terrain& terrain) const {
+    std::vector<LooseSpot> out;
+    for (const SceneEntity& e : entities)
+        if (const AssetDef* def = findAsset(e.asset);
+            def && def->kind == AssetKind::Loose && out.size() < (size_t)PropPhysics::kMaxProps && !e.moves) {
+            const WorldPlacement p = placement(e, terrain);
+            out.push_back({e.id, (LooseKind)def->sub, p.position, p.yaw});
+        }
     return out;
 }
 

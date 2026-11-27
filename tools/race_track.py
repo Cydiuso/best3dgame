@@ -68,6 +68,20 @@ for n, tp in enumerate(CHECKPOINTS + [START_T / math.pi + 2.0]):
     i = add("volume", x, z, heading(t), name)
     boxes.append(f"box {i} {ROAD + 4:.1f} 6 4")
 
+# Loose objects (shoved away by the cars, they come back after a while): a slalom of cones after the start, left and
+# right of the middle in turn, and a pyramid of crates outside the tip of the left loop
+for n in range(6):
+    t = START_T + 0.12 + 0.06 * n
+    x, z = point(t)
+    yaw = math.radians(heading(t))
+    side = (2.6 if n % 2 == 0 else -2.6)
+    add("loose.cone", x + side * math.cos(yaw), z + side * math.sin(yaw), 0, f"Pylone {n + 1}")
+x, z = point(1.5 * math.pi)
+for level, count in enumerate((3, 2, 1)):
+    for k in range(count):
+        along = (k - (count - 1) / 2) * 0.85
+        add("loose.crate", x - ROAD / 2 - 6.0, z + along, 0, f"Kiste {level + 1}.{k + 1}", y=level * 0.8)
+
 # Torches along the start line, so it can be found at dusk too
 x, z = point(START_T)
 yaw = math.radians(heading(START_T))

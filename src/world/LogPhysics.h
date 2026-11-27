@@ -11,6 +11,9 @@
 class World;
 class Forest;
 
+// Registers the types of Jolt once per process (every user of Jolt calls it before creating a physics system)
+void initJolt();
+
 // Physics of felled trunks with Jolt Physics (github.com/jrouwe/JoltPhysics, MIT license).
 //
 // A felled tree first tips along the fixed fall curve (Forest, fallTilt) – crown and trunk together, computed the same

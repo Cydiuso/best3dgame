@@ -693,6 +693,21 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              }
              return ok(std::format("\"volumes\":[{}]", list));
          }},
+        {"props", "",
+         "Loose objects of the map (traffic cones, crates – vehicles and figures shove them): number, kind, position, "
+         "whether it moves, and whether it still stands upright",
+         [](Server& s, std::string&, double) {
+             std::string list;
+             for (size_t i = 0; i < s.props_.size(); ++i) {
+                 const PropPose p = s.props_.pose(i);
+                 const bool upright = rotate(p.rotation, {0, 1, 0}).y > 0.95f;
+                 list += std::format("{}{{\"index\":{},\"kind\":\"{}\",\"x\":{:.2f},\"y\":{:.2f},\"z\":{:.2f},"
+                                     "\"moving\":{},\"upright\":{}}}",
+                                     list.empty() ? "" : ",", i, s.props_.kind(i) == LooseKind::Crate ? "crate" : "cone",
+                                     p.position.x, p.position.y, p.position.z, s.props_.moving(i), upright);
+             }
+             return ok(std::format("\"props\":[{}]", list));
+         }},
         {"shapes", "",
          "Shapes of the map with collision (box, wedge, stairs = one part per step, sphere): center, footprint, "
          "rotation, bottom and the top face at its four corners (m)",

@@ -28,8 +28,6 @@
 #include "world/Forest.h"
 #include "world/World.h"
 
-namespace {
-
 // --- Register Jolt once per process (game and hosted server share only this immutable type table) ---
 void initJolt() {
     static std::once_flag once;
@@ -39,6 +37,8 @@ void initJolt() {
         JPH::RegisterTypes();
     });
 }
+
+namespace {
 
 // Layers: fixed surroundings (terrain, trees, building pieces) and moving parts (trunks, billets). Fixed ones never
 // collide with each other

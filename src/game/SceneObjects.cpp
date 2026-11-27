@@ -225,6 +225,30 @@ void appendShape(MeshData& mesh, const SceneEntity& entity, ShapeKind kind, cons
     for (const ShapeCollider& part : parts) appendShapePart(mesh, part, entity.look, shade);
 }
 
+void appendLooseProp(MeshData& mesh, LooseKind kind, const Vec3& position, const Quat& rotation) {
+    using namespace modelkit;
+    const Xform t{{rotate(rotation, {1, 0, 0}), rotate(rotation, {0, 1, 0}), rotate(rotation, {0, 0, 1})}, position};
+    if (kind == LooseKind::Crate) { // planks: a light body, darker edges along the twelve edges
+        const Vec3 wood = paint(0xC08E55, kStone), edge = paint(0x84592F, kStone);
+        addBox(mesh, t, {-0.38f, 0.02f, -0.38f}, {0.38f, 0.78f, 0.38f}, wood);
+        constexpr float e = 0.4f, w = 0.07f;
+        for (float a : {-1.0f, 1.0f})
+            for (float b : {-1.0f, 1.0f}) {
+                addBox(mesh, t, {a * e - w, 0, b * e - w}, {a * e + w, 0.8f, b * e + w}, edge);         // upright
+                addBox(mesh, t, {-e, 0.4f + a * 0.4f - w, b * e - w}, {e, 0.4f + a * 0.4f + w, b * e + w}, edge); // along x
+                addBox(mesh, t, {b * e - w, 0.4f + a * 0.4f - w, -e}, {b * e + w, 0.4f + a * 0.4f + w, e}, edge); // along z
+            }
+        return;
+    }
+    // Traffic cone: dark rubber foot, orange cone with a white band (the same size as its body in PropPhysics)
+    const Vec3 orange = paint(0xD8622B, kStone), white = paint(0xE8E4DA, kStone), foot = paint(0x2C2B2E, kStone);
+    addBox(mesh, t, {-0.2f, 0, -0.2f}, {0.2f, 0.04f, 0.2f}, foot);
+    const Ring rings[] = {{0.04f, 0.16f, 0.16f}, {0.32f, 0.108f, 0.108f}, {0.321f, 0.108f, 0.108f}, {0.46f, 0.082f, 0.082f},
+                          {0.461f, 0.082f, 0.082f}, {0.70f, 0.036f, 0.036f}, {0.71f, 0.0f, 0.0f}};
+    const Vec3 colors[] = {orange, orange, white, white, orange, orange, orange};
+    addLoft(mesh, t, rings, colors, 12);
+}
+
 void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time) {
     using namespace modelkit;
     (void)kind; // only the jump spring so far: a coil spring of four discs with a glowing cap
@@ -304,6 +328,9 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
             break;
         case AssetKind::Light:
             appendPole(mesh, p.position, kTorchHeight * p.scale, 0.05f * p.scale, linearColorFromHex(0x4A3220));
+            break;
+        case AssetKind::Loose: // in the match the physics moves it: the game draws it (Game::drawProps)
+            if (!match) appendLooseProp(mesh, (LooseKind)def->sub, p.position, quatFromAxisAngle({0, 1, 0}, -p.yaw));
             break;
         default: break; // trees: World; nexus and models: moving; groups and spawn points: invisible
         }

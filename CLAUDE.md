@@ -200,7 +200,8 @@ otherwise as a scene alone; when opening a scene by --scene or `open` the editor
 `--exit-when-empty` and two clients, output in editor/play-server.log, play.log, play-2.log; a hidden test run of the
 editor starts the games with --hidden --frames 900) (3 frames per step); the output lists the scene tree at the end. `browse FOLDER` shows a folder of the asset browser
 (`category` means the same; a project that does not list its assets yet gets those of the engine in the folders
-"General", "Trees", "Models", "Light", "Gather", "Building pieces", "Jump and run", "Shapes" and its templates in
+"General", "Trees", "Models", "Light", "Gather", "Building pieces", "Jump and run", "Shapes", "Roads", "Physics
+objects" and its templates in
 "Templates" – named in the chosen language). Asset browser: `asset-folder PATH`, `asset-choose PATH` (folder with '/' at
 the end), `asset-rename PATH NAME`, `asset-move PATH FOLDER|-`, `asset-delete PATH`, `asset-template FOLDER|-`,
 `asset-restore`, `asset-prefab` (the selection becomes a prefab in the folder shown), `asset-models` (every .glb in the
@@ -382,7 +383,7 @@ brake, A/D steer, Space handbrake; the heading is part of the state, the mouse d
 counts laps with the volumes CP1..CP4 and "Ziel" and values per player (Runde, Checkpoint, Rundenzeit; after three
 laps a chat line with the time, then the race starts anew), the HUD rune shows them instead of the built-in HUD. The
 track is written by `python tools/race_track.py` (a road with 24 points as a closed loop, a bridge over the crossing,
-volumes, start places;
+volumes, start places, a slalom of traffic cones and a pyramid of crates;
 rebuild afterwards, the scene is embedded). `--hold w,a`
 drives in a circle; laps by the server API (teleport into the volumes in order, `value 0` shows the values).
 ```sh
@@ -390,6 +391,8 @@ $B/best3dgame --world /tmp/rr --defense --project Rennen --frames 240 --novsync 
 $B/best3dgame_server --world /tmp/rs --port 8186 --mode 1 --project Rennen &
 $B/best3dgame --connect 127.0.0.1:8186 --frames 1500 --realtime --hold w &   # "Largest prediction correction: 0 m"
 # B3DAI 1 teleport 0 44.08 -36.14 (CP1), -53.03 38 (CP2), -53.03 -38 (CP3), 44.08 36.14 (CP4), 75 0 (Ziel); value 0
+# Cones and crates (loose objects): --hold w from the start drives through the slalom of cones; `props` names where
+# each one is and whether it still stands upright.
 # Bridge (the first pass goes over the second at the crossing): teleport 0 19.41 -19.0 4.6 -132.3 drives over it at
 # y 6, teleport 1 -19.41 -19.0 0 132.3 beneath it; shoving: a second client, teleport one into the other's way –
 # the server ends with "Vehicles: N shoves between vehicles"
@@ -557,6 +560,16 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                along, across, speed – center fast, banks slow –, white water); water.frag lays out patterns stretched
                lengthwise with two phases in it (riverGradient), reflection only from the coarse layer;
                normal.y 1..2 = unrest (bends, slope); rapids by slope as white water),
+               PropPhysics (loose objects of a map – scene assets "loose.cone", "loose.crate", AssetKind::Loose,
+               Scene::looseProps – as Jolt bodies: vehicles and figures are kinematic cylinders (PropMover) that shove
+               them and never get pushed back, so the movement stays the deterministic simulatePlayer; a fast hit
+               knocks the object up and aside at most as fast as the mover and lets it fly over that mover for 1 s.
+               Fixed surroundings: height field around the objects, raised roads, shapes, blocks. The server computes
+               them (Server::props_, updateProps; back at their place after kReturnSeconds at rest elsewhere) and
+               sends PropsMsg – moving ones 20/s, all every second; the client runs the same physics with its own
+               figure where the prediction has it (Game::updateProps) and takes the server's poses over (onProps,
+               moved on by half the ping; the jump glides away in propShift_/propTurn_) except for objects its own
+               figure touched within 0.25 s + ping – there it is ahead. Server API `props`),
                WorldSettings (world settings when creating: mountains, mountains in the valley (heightmap massifs),
                lakes, rivers, forest, weather kind per level 0..3, day/night length in minutes 5..720; default = the
                previous world; in world.txt, in the Welcome to the clients; the clock carries weather kind and lengths

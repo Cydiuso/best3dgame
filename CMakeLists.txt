@@ -157,7 +157,9 @@ set(COMMON_SOURCES
   src/world/GroundSurface.cpp
   src/world/GroundSurface.h
   src/world/LogPhysics.cpp
+  src/world/PropPhysics.cpp
   src/world/LogPhysics.h
+  src/world/PropPhysics.h
   src/models/TreeModels.cpp # tree models; the server needs the trunks from them (collision)
   src/models/TreeModels.h
   src/core/CommandLine.cpp

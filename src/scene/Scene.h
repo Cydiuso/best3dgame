@@ -15,6 +15,7 @@
 #include "rules/Resources.h"
 #include "world/Grass.h"
 #include "world/HeightGrid.h"
+#include "world/PropPhysics.h" // LooseSpot
 #include "world/Trees.h"
 #include "world/WorldSettings.h"
 
@@ -63,6 +64,7 @@ enum class AssetKind : uint8_t {
     Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village, Enemy, Block, Pickup, Volume, Shape, ModelFile,
     Road,      // a road along a spline through its points (SceneRoad)
     RoadPoint, // a point of the road it lies under in the tree (not in the asset browser: "Add point" at the road)
+    Loose,     // a loose object vehicles and figures shove away (sub = LooseKind; world/PropPhysics.h)
 };
 
 // Kinds of shapes (AssetDef::sub). A wedge is a box whose two front corners lie at the bottom (SceneEntity::corners):
@@ -272,6 +274,7 @@ public:
     // grows there (world/Grass.h). Not what the logic moves
     std::vector<GrassBare> grassBare(const class Terrain& terrain) const;
     std::vector<ScenePickup>  pickups(const class Terrain& terrain) const;   // pickups (at most kMaxPickups)
+    std::vector<LooseSpot>    looseProps(const class Terrain& terrain) const; // loose objects (at most PropPhysics::kMaxProps)
     std::vector<SceneVolume>  volumes(const class Terrain& terrain) const;   // volumes (at most kMaxVolumes)
     // Model files the objects name (each once, in the order of the objects) – whoever draws the scene loads them
     std::vector<std::string>  modelFiles() const;
