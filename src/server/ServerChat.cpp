@@ -371,7 +371,9 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  list += std::format("{}{{\"id\":{},\"name\":{}}}", list.empty() ? "" : ",", id, jsonString(def->name));
              return ok(std::format("\"items\":[{}]", list));
          }},
-        {"teleport", "PLAYER_ID X Z [Y]", "Move a player to a spot (m; onto the ground, or to the height Y: onto a platform)",
+        {"teleport", "PLAYER_ID X Z [Y [YAW]]",
+         "Move a player to a spot (m; onto the ground, or to the height Y: onto a platform; YAW = facing in degrees, "
+         "for vehicles the heading)",
          [](Server& s, std::string& args, double) {
              int player = -1;
              float x = 0, z = 0;
@@ -384,6 +386,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (float y = 0; number(args, y)) { // in the air above something: falls onto it
                  c->state.feet.y = std::max(c->state.feet.y, y);
                  c->state.onGround = false;
+                 if (float yaw = 0; number(args, yaw)) c->state.yaw = std::remainder(yaw * kPi / 180.0f, 2.0f * kPi);
              }
              ++c->life.lives; // the client jumps instead of gliding
              if (c->npc) c->brain.lastFeet = c->state.feet;

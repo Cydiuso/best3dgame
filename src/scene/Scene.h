@@ -160,10 +160,12 @@ struct SceneVolume {
 
 // A road of the map in the world: a smooth line (Catmull-Rom spline) through the points below the road object in the
 // tree, in their order (fewer than two: a straight piece along the road object itself). Sampled every kRoadStep;
-// the centers lie on the terrain plus a small lift – a little more where the road passes over itself again (the later
-// pass lies on top, so the crossing of a figure eight does not flicker). Shared: the server and the prediction know
-// where the road is (driving off it is slower, rules/PlayStyle.h DriveRules::offroad), the client draws it
-// (game/SceneObjects), the grass leaves it out
+// the centers lie on the terrain plus a small lift – a little more where the road passes over itself again at the same
+// height (the later pass lies on top, so a level crossing does not flicker). A point higher above the ground lifts the
+// road (eased from point to point: ramps, a level deck at the top): a raised road is a dam with rails and carries what
+// is on it, and where a lower road runs beneath it is a bridge with an opening (rules/PlayerMovement.h RoadSegment).
+// Shared: the server and the prediction know where the road is (driving off it is slower, rules/PlayStyle.h
+// DriveRules::offroad), the client draws it (game/SceneObjects), the grass leaves it out
 constexpr float kRoadStep = 1.5f;     // m between two samples
 constexpr float kRoadCurb = 0.9f;     // m of curb outside the driving surface on each side
 struct SceneRoad {
@@ -172,7 +174,9 @@ struct SceneRoad {
     bool               closed = false;
     std::vector<Vec3>  center;         // samples (closed: the first is not repeated at the end)
     std::vector<float> distance;       // m along the road at each sample
-    std::vector<float> lift;           // m above the terrain at each sample
+    std::vector<float> lift;           // m above the terrain at each sample (raised included)
+    std::vector<float> raised;         // m the road is lifted by the heights of its points (ramp, bridge) at each sample
+    std::vector<uint8_t> underpass;    // 1 = a lower road runs beneath this sample (the opening of a bridge)
 };
 
 // An enemy placed on the map (guard), position in the world

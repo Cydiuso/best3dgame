@@ -538,10 +538,13 @@ std::vector<SceneRoad> Scene::roads(const Terrain& terrain) const {
         if (!def || def->kind != AssetKind::Road) continue;
         const WorldPlacement rp = placement(road, terrain);
         // Control points: the points below the road in the order of the list; fewer than two: a straight piece
-        std::vector<Vec3> points;
+        std::vector<Vec3> points; // (y = height above the ground)
         for (const SceneEntity& e : entities)
-            if (e.parent == road.id && findAsset(e.asset) && findAsset(e.asset)->kind == AssetKind::RoadPoint)
-                points.push_back(placement(e, terrain).position);
+            if (e.parent == road.id && findAsset(e.asset) && findAsset(e.asset)->kind == AssetKind::RoadPoint) {
+                Vec3 p = placement(e, terrain).position;
+                p.y = std::max(0.0f, p.y - terrain.heightAt(p.x, p.z));
+                points.push_back(p);
+            }
         if (points.size() < 2) {
             points.clear();
             for (float along : {-6.0f, 6.0f}) {
@@ -578,6 +581,8 @@ std::vector<SceneRoad> Scene::roads(const Terrain& terrain) const {
                     r.distance.push_back(0);
                 }
                 r.center.push_back({x, terrain.heightAt(x, z), z});
+                const float ease = t2 * (3.0f - 2.0f * t); // height: level at every point, smooth in between
+                r.raised.push_back(p1.y + (p2.y - p1.y) * ease);
             }
         }
         // Where the road comes over a spot it passed before (not its own neighborhood), the later pass lies on top;
@@ -591,6 +596,7 @@ std::vector<SceneRoad> Scene::roads(const Terrain& terrain) const {
                 float apart = r.distance[i] - r.distance[j];
                 if (r.closed) apart = std::min(apart, total - apart);
                 if (apart < 3.0f * reach) continue; // (its own neighborhood)
+                if (std::abs(r.raised[i] - r.raised[j]) > 1.0f) continue; // one above the other: a bridge
                 const float dx = r.center[i].x - r.center[j].x, dz = r.center[i].z - r.center[j].z;
                 if (dx * dx + dz * dz < reach * reach) {
                     over[i] = 1;
@@ -598,13 +604,31 @@ std::vector<SceneRoad> Scene::roads(const Terrain& terrain) const {
                 }
             }
         r.lift.assign(count, kLift);
+        for (size_t i = 0; i < count; ++i) r.lift[i] += r.raised[i];
         for (size_t i = 0; i < count; ++i) // ramp: the highest share of "over" within one width around it
             for (size_t j = 0; j < count; ++j)
                 if (over[j] > 0) {
                     const float d = std::abs(r.distance[i] - r.distance[j]);
-                    r.lift[i] = std::max(r.lift[i], kLift + kOverLift * std::clamp(1.0f - d / reach, 0.0f, 1.0f));
+                    r.lift[i] = std::max(r.lift[i], r.raised[i] + kLift + kOverLift * std::clamp(1.0f - d / reach, 0.0f, 1.0f));
                 }
         out.push_back(std::move(r));
+    }
+    // Openings of bridges: a raised sample above a sample of a road lying lower (the same rule as the collision,
+    // PlayerMovement.cpp resolveRaisedRoads: within that road's width + curb + kRoadUnderpassMargin)
+    for (SceneRoad& r : out) {
+        r.underpass.assign(r.center.size(), 0);
+        for (size_t i = 0; i < r.center.size(); ++i) {
+            if (r.raised[i] < kRoadUnderpassDepth) continue;
+            const float top = r.center[i].y + r.lift[i];
+            for (const SceneRoad& low : out) {
+                const float reach = low.halfWidth + kRoadCurb + kRoadUnderpassMargin;
+                for (size_t j = 0; j < low.center.size() && !r.underpass[i]; ++j) {
+                    if (low.center[j].y + low.lift[j] > top - kRoadUnderpassDepth) continue;
+                    const float dx = r.center[i].x - low.center[j].x, dz = r.center[i].z - low.center[j].z;
+                    if (dx * dx + dz * dz <= reach * reach) r.underpass[i] = 1;
+                }
+            }
+        }
     }
     return out;
 }
@@ -615,7 +639,9 @@ std::vector<RoadSegment> Scene::roadSegments(const Terrain& terrain) const {
         const size_t count = r.center.size();
         for (size_t i = 0; i + 1 < count + (r.closed ? 1 : 0); ++i) {
             const Vec3 &a = r.center[i], &b = r.center[(i + 1) % count];
-            out.push_back({a.x, a.z, b.x, b.z, r.halfWidth + kRoadCurb}); // (the curbs count as road)
+            const size_t j = (i + 1) % count;
+            out.push_back({.ax = a.x, .az = a.z, .bx = b.x, .bz = b.z, .halfWidth = r.halfWidth + kRoadCurb, // (curbs too)
+                           .ay = a.y + r.lift[i], .by = b.y + r.lift[j], .raisedA = r.raised[i], .raisedB = r.raised[j]});
         }
     }
     return out;

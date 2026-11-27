@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Writes the map of the example project "Rennen" (assets/scenes/rennen/scene.txt): a figure-eight track on a flat map.
 
-The course is a lemniscate x = A sin t, z = B sin 2t (it crosses itself in the middle, flat). The road is one object
+The course is a lemniscate x = A sin t, z = B sin 2t; where it crosses itself in the middle, the first pass goes over the
+second on a bridge (heights of the road points: BRIDGE). The road is one object
 "road" (scene/Scene.h SceneRoad) with its control points below it: a closed loop, 12 m wide, curbs and markings drawn
 by the program; driving beside it is slower (the character's value "offroad"). Checkpoints are volumes across the road
 ("CP1" .. "CP4", then "Ziel" at the start line); the rune GameMode of the project counts a lap only when they are
@@ -19,6 +20,9 @@ POINTS = 24             # control points of the road along the whole course
 START_T = 0.5 * math.pi # the start line: the tip of the right loop
 CHECKPOINTS = [0.8, 1.25, 1.75, 2.2]  # t / pi of CP1..CP4 (none at the crossing at t = pi, 2 pi)
 GRID = 4                # start places
+# Bridge: height above the ground (m) of the road points around the crossing at t = pi (point 6; the second pass at
+# t = 2 pi stays on the ground and runs beneath it). The program eases the road from point to point
+BRIDGE = {3: 0.0, 4: 1.5, 5: 4.5, 6: 6.0, 7: 4.5, 8: 1.5, 9: 0.0}
 
 def point(t):
     return A * math.sin(t), B * math.sin(2 * t)
@@ -54,7 +58,7 @@ road = add("road", 0, 0, 0, "Strecke")
 extra.append(f"road {road} {ROAD:.1f} 1")
 for k in range(POINTS):
     x, z = point(START_T + 2 * math.pi * k / POINTS)
-    add("road.point", x, z, 0, f"Strecke {k + 1}", parent=road)
+    add("road.point", x, z, 0, f"Strecke {k + 1}", parent=road, y=BRIDGE.get(k, 0.0))
 
 # Checkpoints and the finish: volumes across the road (a little wider than it, high enough for any jump)
 for n, tp in enumerate(CHECKPOINTS + [START_T / math.pi + 2.0]):

@@ -356,7 +356,7 @@ Server API for it: `objects` (live objects with number and state), `object NUMBE
 [SECONDS] | show 0|1 | use PLAYER_ID`, `action PLAYER_ID NAME` (as if the key was pressed: event "Player triggers an
 action"), `value PLAYER_ID [NAME [NUMBER]]`, `order ENEMY_ID usual|hold|nexus|goto X Z|flee X Z [D]|pursue PLAYER_ID`
 (`monsters` names the order), `shoot PLAYER_ID [SPEED DAMAGE RANGE]` (without arguments: the projectiles flying),
-`sound PLAYER_ID NAME`, `teleport PLAYER_ID X Z [Y]` (Y: onto a platform; `state` names y too).
+`sound PLAYER_ID NAME`, `teleport PLAYER_ID X Z [Y [YAW]]` (Y: onto a platform, YAW: facing/heading in degrees; `state` names y too).
 ```sh
 $B/best3dgame --world /tmp/r --defense --project Runen --frames 700 --novsync --time 14 --screenshot /tmp/r.bmp
 $B/best3dgame_server --world /tmp/rs --port 8185 --mode 1 --project Runen &
@@ -381,7 +381,8 @@ brake, A/D steer, Space handbrake; the heading is part of the state, the mouse d
 (kFigureCar, models/PlayerModel appendCarModel; no footsteps), the camera "Verfolger" follows behind, the rune GameMode
 counts laps with the volumes CP1..CP4 and "Ziel" and values per player (Runde, Checkpoint, Rundenzeit; after three
 laps a chat line with the time, then the race starts anew), the HUD rune shows them instead of the built-in HUD. The
-track is written by `python tools/race_track.py` (a road with 24 points as a closed loop, volumes, start places;
+track is written by `python tools/race_track.py` (a road with 24 points as a closed loop, a bridge over the crossing,
+volumes, start places;
 rebuild afterwards, the scene is embedded). `--hold w,a`
 drives in a circle; laps by the server API (teleport into the volumes in order, `value 0` shows the values).
 ```sh
@@ -389,6 +390,9 @@ $B/best3dgame --world /tmp/rr --defense --project Rennen --frames 240 --novsync 
 $B/best3dgame_server --world /tmp/rs --port 8186 --mode 1 --project Rennen &
 $B/best3dgame --connect 127.0.0.1:8186 --frames 1500 --realtime --hold w &   # "Largest prediction correction: 0 m"
 # B3DAI 1 teleport 0 44.08 -36.14 (CP1), -53.03 38 (CP2), -53.03 -38 (CP3), 44.08 36.14 (CP4), 75 0 (Ziel); value 0
+# Bridge (the first pass goes over the second at the crossing): teleport 0 19.41 -19.0 4.6 -132.3 drives over it at
+# y 6, teleport 1 -19.41 -19.0 0 132.3 beneath it; shoving: a second client, teleport one into the other's way –
+# the server ends with "Vehicles: N shoves between vehicles"
 ```
 
 Map in the project (scene as the world of the match): build and save a scene, set it as the map in the project, create
@@ -814,8 +818,12 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                "Volume" is a list of the volumes of the map, the one selected in the scene first: Editor::volumePicker),
                roads (AssetKind::Road, folder "Roads"; Scene::roads -> SceneRoad: a Catmull-Rom spline through the
                objects "road.point" below the road in the tree, in their order – fewer than two: a straight piece –,
-               sampled every kRoadStep, on the terrain plus a lift, a little more where it passes over itself again
-               (crossing of a figure eight: no flicker); file line "road ID WIDTH CLOSED". game/SceneObjects appendRoad
+               sampled every kRoadStep, on the terrain plus a lift, a little more where it passes over itself again at the
+               same height (a level crossing: no flicker); file line "road ID WIDTH CLOSED". The height of its points
+               above the ground lifts it (eased from point to point: ramps, a level deck – SceneRoad::raised): a raised
+               road carries players and vehicles (groundHeight), has rails from kRoadRailFrom and below it a dam nobody
+               passes – except where a lower road runs beneath (SceneRoad::underpass; PlayerMovement resolveRaisedRoads,
+               the same rule): a bridge; appendRoadDam draws dam, deck, rails and the faces at the opening. game/SceneObjects appendRoad
                draws one ribbon with curbs, edge lines and a dashed center line; Scene::roadSegments -> MoveObstacles::
                roads on server and client: driving beside every road is slower (DriveRules::offroad, "rule offroad");
                no grass under roads, shapes and blocks on the ground: Scene::grassBare. Editor: "Add point" in the

@@ -118,6 +118,62 @@ void appendShapePart(MeshData& mesh, const ShapeCollider& s, int look, float sha
 // A road (scene/Scene.h SceneRoad) as one ribbon over the samples, following the terrain: across it curb, asphalt,
 // white edge line, asphalt, a dashed center line, and the same mirrored – every strip its own quads, so the colors
 // stay sharp (a texture would need its own material; this way it is part of the fixed scene mesh)
+namespace {
+// Four corners as one face with its normal (the order goes around it; the normal is given, not computed)
+void addQuad(MeshData& mesh, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& normal, const Vec3& color) {
+    const uint32_t base = (uint32_t)mesh.vertices.size();
+    for (const Vec3& p : {a, b, c, d}) mesh.vertices.push_back({p, normal, color});
+    mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+    mesh.indices.insert(mesh.indices.end(), {base, base + 2, base + 1, base, base + 3, base + 2}); // seen from both sides
+}
+
+// What a raised road stands on (scene/Scene.h SceneRoad::raised): the sides of its dam down to the ground, over the
+// opening of a bridge only a deck of kDeck with its underside and the faces of the dam towards the opening, and rails
+// on the curbs from kRoadRailFrom above the ground
+template <class Corner, class Side>
+void appendRoadDam(MeshData& mesh, const SceneRoad& road, const Terrain& terrain, const Corner& corner, const Side& sideOf) {
+    constexpr float kDeck = 0.8f;                     // m thickness of a bridge deck
+    constexpr float kRailHeight = 0.7f, kRail = 0.25f; // m
+    const size_t count = road.center.size();
+    const float edge = road.halfWidth + kRoadCurb;
+    const Vec3 stone = paint(0x8C8478, kStone), dark = paint(0x6E675E, kStone), white = paint(0xE6E3DA, kStone),
+               red = paint(0xB83A2E, kStone);
+    auto ground = [&](const Vec3& p) { return Vec3{p.x, terrain.heightAt(p.x, p.z), p.z}; };
+    auto down = [](Vec3 p, float by) { p.y -= by; return p; };
+    const size_t pieces = road.closed ? count : count - 1;
+    for (size_t i = 0; i < pieces; ++i) {
+        const size_t j = (i + 1) % count;
+        if (std::max(road.raised[i], road.raised[j]) < 0.05f) continue;
+        const bool open = road.underpass[i] && road.underpass[j];
+        for (float sideSign : {-1.0f, 1.0f}) { // the two sides of the dam or deck
+            const Vec3 a = corner(i, sideSign * edge), b = corner(j, sideSign * edge);
+            const Vec3 out = sideOf(i) * sideSign;
+            addQuad(mesh, a, b, open ? down(b, kDeck) : ground(b), open ? down(a, kDeck) : ground(a), out, stone);
+            if (std::min(road.raised[i], road.raised[j]) < kRoadRailFrom) continue;
+            // Rail: a low wall on the outer edge of the curb, striped like the curbs
+            const Vec3 in = out * -kRail, up{0, kRailHeight, 0};
+            const Vec3 color = ((int)std::floor(road.distance[i] / 3.0f) % 2) ? red : white;
+            addQuad(mesh, a + up, b + up, b, a, out, color);
+            addQuad(mesh, a + in, b + in, b + in + up, a + in + up, out * -1.0f, color);
+            addQuad(mesh, a + up, a + in + up, b + in + up, b + up, {0, 1, 0}, color);
+        }
+        if (open) { // underside of the deck
+            const Vec3 l0 = down(corner(i, -edge), kDeck), r0 = down(corner(i, edge), kDeck);
+            const Vec3 l1 = down(corner(j, -edge), kDeck), r1 = down(corner(j, edge), kDeck);
+            addQuad(mesh, l0, r0, r1, l1, {0, -1, 0}, dark);
+        }
+        // Where the opening begins or ends: the face of the dam towards it, from the ground to the deck
+        if (road.underpass[i] != road.underpass[j]) {
+            const size_t at = road.underpass[i] ? j : i; // the sample of the dam
+            const Vec3 l = corner(at, -edge), r = corner(at, edge);
+            const Vec3 along = road.center[j] - road.center[i];
+            const Vec3 facing = normalize(Vec3{along.x, 0, along.z}) * (road.underpass[i] ? -1.0f : 1.0f);
+            addQuad(mesh, down(l, kDeck), down(r, kDeck), ground(r), ground(l), facing, stone);
+        }
+    }
+}
+} // namespace
+
 void appendRoad(MeshData& mesh, const SceneRoad& road, const Terrain& terrain) {
     const size_t count = road.center.size();
     if (count < 2) return;
@@ -138,7 +194,10 @@ void appendRoad(MeshData& mesh, const SceneRoad& road, const Terrain& terrain) {
         const Vec3 side = sideOf(i), c = road.center[i];
         const float x = c.x + side.x * offset, z = c.z + side.z * offset;
         const bool curb = std::abs(offset) > hw + 0.01f;
-        return Vec3{x, terrain.heightAt(x, z) + road.lift[i] + (curb ? 0.03f : 0.0f), z};
+        // On the ground the surface follows the terrain across; raised it is level across (a deck)
+        const float level = std::clamp(road.raised[i] / 0.5f, 0.0f, 1.0f);
+        const float base = terrain.heightAt(x, z) + (c.y - terrain.heightAt(x, z)) * level;
+        return Vec3{x, base + road.lift[i] + (curb ? 0.03f : 0.0f), z};
     };
     const size_t pieces = road.closed ? count : count - 1;
     for (size_t i = 0; i < pieces; ++i) {
@@ -155,6 +214,7 @@ void appendRoad(MeshData& mesh, const SceneRoad& road, const Terrain& terrain) {
             mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
         }
     }
+    appendRoadDam(mesh, road, terrain, corner, sideOf);
 }
 
 void appendShape(MeshData& mesh, const SceneEntity& entity, ShapeKind kind, const WorldPlacement& placement) {

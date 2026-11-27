@@ -110,9 +110,17 @@ float shapeTopAt(const ShapeCollider& shape, float lx, float lz);
 
 // A piece of road (scene/Scene.h SceneRoad): from a to b with half the width of its surface. Driving off every road is
 // slower (DriveRules::offroad); a map without roads is all road
+// A raised road (a point of it above the ground: ramp, bridge) carries what is on it – you drive and walk on its
+// surface – and has rails at its edges from kRoadRailFrom; below it is a dam you cannot pass, except where a lower road
+// runs beneath it (there it is a bridge: the opening is that road's width + kRoadUnderpassMargin)
+constexpr float kRoadRailFrom = 0.8f;        // m above the ground: from here the deck has rails
+constexpr float kRoadUnderpassMargin = 1.0f; // m beside a lower road that stay free under a bridge
+constexpr float kRoadUnderpassDepth = 2.5f;  // m: a road counts as running beneath when it lies at least this much lower
 struct RoadSegment {
     float ax = 0, az = 0, bx = 0, bz = 0; // m
     float halfWidth = 0;                  // m
+    float ay = 0, by = 0;                 // m: height of the surface at a and b
+    float raisedA = 0, raisedB = 0;       // m above the ground at a and b (0 = lies on the ground)
 };
 
 // Another vehicle (movement Drive) in the way: a circle that can be shoved. A vehicle that drives into it gives it a

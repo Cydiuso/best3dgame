@@ -100,7 +100,79 @@ float sphereTop(const ShapeCollider& s, float d) {
 
 // Push out of other figures and trunks (horizontally only). Trunks whose top edge lies at most kStepUp above the feet
 // do not block: you step onto them (see groundHeight). radius: of the body pushed out (a vehicle is wider than a figure)
+// Where a spot lies relative to a piece of road: the nearest point on its center line (share t from a to b), the
+// horizontal offset from there to the spot and the height of the surface and above the ground at that point
+struct RoadSpot {
+    float t = 0, ex = 0, ez = 0, dist = 0, surface = 0, raised = 0;
+};
+static RoadSpot roadSpot(const RoadSegment& r, const Vec3& feet) {
+    const float dx = r.bx - r.ax, dz = r.bz - r.az, lenSq = dx * dx + dz * dz;
+    RoadSpot s;
+    s.t = lenSq > 1e-6f ? std::clamp(((feet.x - r.ax) * dx + (feet.z - r.az) * dz) / lenSq, 0.0f, 1.0f) : 0.0f;
+    s.ex = feet.x - (r.ax + dx * s.t);
+    s.ez = feet.z - (r.az + dz * s.t);
+    s.dist = std::sqrt(s.ex * s.ex + s.ez * s.ez);
+    s.surface = r.ay + (r.by - r.ay) * s.t;
+    s.raised = r.raisedA + (r.raisedB - r.raisedA) * s.t;
+    return s;
+}
+static bool raisedRoad(const RoadSegment& r) { return std::max(r.raisedA, r.raisedB) > 0.05f; }
+
+// Out of raised roads: rails keep whoever is on the deck on it, the dam below keeps others out – except in the opening
+// above a lower road (the bridge), into which it pushes back if that is the shorter way
+static void resolveRaisedRoads(Vec3& feet, const MoveObstacles& obstacles, float radius) {
+    const RoadSegment* deck = nullptr; // the nearest raised piece whose surface carries the figure
+    RoadSpot onDeck;
+    for (const RoadSegment& r : obstacles.roads) {
+        if (!raisedRoad(r)) continue;
+        const RoadSpot s = roadSpot(r, feet);
+        if (feet.y >= s.surface - kStepUp - 0.01f && feet.y < s.surface + 3.0f) {
+            if (!deck || s.dist < onDeck.dist) {
+                deck = &r;
+                onDeck = s;
+            }
+        }
+    }
+    if (deck && onDeck.raised >= kRoadRailFrom && onDeck.dist > deck->halfWidth - radius &&
+        onDeck.dist < deck->halfWidth + radius && onDeck.dist > 1e-4f) { // at the rail: back onto the deck
+        const float back = onDeck.dist - (deck->halfWidth - radius);
+        feet.x -= onDeck.ex / onDeck.dist * back;
+        feet.z -= onDeck.ez / onDeck.dist * back;
+    }
+    for (const RoadSegment& r : obstacles.roads) {
+        if (!raisedRoad(r)) continue;
+        const RoadSpot s = roadSpot(r, feet);
+        if (feet.y >= s.surface - kStepUp - 0.01f || s.dist >= r.halfWidth + radius || s.dist < 1e-4f) continue;
+        // Below the deck: is a lower road here (the opening of a bridge)?
+        float intoOpening = 1e9f, ox = 0, oz = 0; // the way back into the opening
+        for (const RoadSegment& low : obstacles.roads) {
+            const RoadSpot l = roadSpot(low, feet);
+            if (l.surface > s.surface - kRoadUnderpassDepth) continue;
+            const float reach = low.halfWidth + kRoadUnderpassMargin;
+            if (l.dist <= reach) {
+                intoOpening = 0;
+                break;
+            }
+            if (l.dist - reach < intoOpening) {
+                intoOpening = l.dist - reach;
+                ox = -l.ex / l.dist;
+                oz = -l.ez / l.dist;
+            }
+        }
+        if (intoOpening == 0) continue;
+        const float out = r.halfWidth + radius - s.dist; // sideways out of the dam
+        if (intoOpening < out) {
+            feet.x += ox * intoOpening;
+            feet.z += oz * intoOpening;
+        } else {
+            feet.x += s.ex / s.dist * out;
+            feet.z += s.ez / s.dist * out;
+        }
+    }
+}
+
 void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles, float radius = kRadius) {
+    if (!obstacles.roads.empty()) resolveRaisedRoads(feet, obstacles, radius);
     for (size_t i = 0; i < obstacles.players.size() + obstacles.crowd.size(); ++i) {
         const bool crowd = i >= obstacles.players.size();
         const Vec3& other = crowd ? obstacles.crowd[i - obstacles.players.size()] : obstacles.players[i];
@@ -228,6 +300,12 @@ float groundHeight(const World& world, const Vec3& feet, const MoveObstacles& ob
         // Surface of the round trunk at this spot
         const float top = p.y + std::sqrt(std::max(0.0f, log.radius * log.radius - dist * dist));
         if (feet.y >= top - kStepUp) ground = std::max(ground, top);
+    }
+    // Standing on raised roads (ramps, bridges): their surface carries whoever is no more than a step below it
+    for (const RoadSegment& r : obstacles.roads) {
+        if (!raisedRoad(r)) continue;
+        const RoadSpot s = roadSpot(r, feet);
+        if (s.dist <= r.halfWidth && feet.y >= s.surface - kStepUp) ground = std::max(ground, s.surface);
     }
     // Standing on furniture (jumped up); from the side resolveObstacles pushes out
     for (const TurnedBox& box : obstacles.furniture)
