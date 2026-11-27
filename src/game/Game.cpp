@@ -172,6 +172,16 @@ int Game::run(const GameOptions& options) {
 // Inside the editor: the section of the editor's window is the game's screen; leaving the session ends the game
 bool Game::frame(const View& view, FrameData& out) {
     view_ = {view.x, view.y, std::max(view.w, 1), std::max(view.h, 1)};
+    // Quickly in and out: a click into the game takes the mouse again (its menu, the bag, the chat keep it free); the
+    // click itself is no blow
+    Input& input = window_.input();
+    if (input.isMouseCaptured()) pauseMenu_ = false;
+    else if (screen_ == Screen::Playing && !pauseMenu_ && !character_.isOpen() && !chatOpen_ && !debugPanel_ &&
+             input.wasMouseClicked() && input.mouseX() >= 0 && input.mouseY() >= 0 && input.mouseX() < (float)view_.w &&
+             input.mouseY() < (float)view_.h) {
+        window_.setMouseCaptured(true);
+        input.swallowFrame();
+    }
     bool draw = false;
     const bool more = frameUpdate(out, draw);
     if (!draw) out = FrameData{.camera = out.camera, .overlay = &overlay_};
@@ -548,7 +558,8 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         if (character_.isOpen()) drawCharacterScreen();
         // Test runs without --menu show the game (headless the mouse cannot be captured)
         else if (debugPanel_) drawDebugPanel();
-        else if (!window_.input().isMouseCaptured() && (options_.maxFrames == 0 || options_.showMenu))
+        // (inside the editor the free mouse belongs to the editor: the menu only on a second Esc)
+        else if (!window_.input().isMouseCaptured() && (embedded_ ? pauseMenu_ : options_.maxFrames == 0 || options_.showMenu))
             drawPauseMenu(); // can end the session
         break;
     }
@@ -1581,6 +1592,10 @@ void Game::updatePlaying(float dt, double now) {
     } else if (!chatTookEsc && input.wasKeyPressed(VK_ESCAPE)) {
         if (!captured && debugPanel_) toggleDebugPanel(); // debug panel closed, keep playing
         else if (!captured && pauseOptions_) pauseOptions_ = false; // back to the pause menu
+        // Inside the editor Esc only frees the mouse (the game runs on, the editor around it can be used); a second
+        // Esc opens the pause menu, a click into the game takes the mouse again (Game::frame)
+        else if (embedded_ && captured) window_.setMouseCaptured(false);
+        else if (embedded_) pauseMenu_ = !pauseMenu_;
         else window_.setMouseCaptured(!captured);
     }
     // Quick bar: keys 1..6 (also with the character view open, not in the pause menu)

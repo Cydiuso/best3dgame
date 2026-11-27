@@ -241,7 +241,8 @@ example. With a project open, the button **Project: NAME** at the left of the ti
 play, project selection, the projects opened last, the folder of the project, options, quit); the bar below holds the
 **tabs**, **Save** (everything that has changes, Ctrl+S) and **Play (F5)**. The arrow beside Play chooses how the game
 starts – **in the editor** (the game runs in the editor's window, starts within a moment and plays your changes
-without saving them; Esc frees the mouse, Shift+F5 stops), in a window, in full screen, or online with two players (a server on this machine and two game windows, to
+without saving them – right in the area of the scene, the panels stay around it; Esc frees the mouse for the editor,
+a click into the game plays on, Shift+F5 stops), in a window, in full screen, or online with two players (a server on this machine and two game windows, to
 try what other players see); the choice is also what F5 does from then on. While you play, the editor rests in the
 background. As in Unreal or Visual Studio every
 document opens in a tab: the scene and the project are always there, runes and templates join them when you open them

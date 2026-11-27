@@ -51,9 +51,10 @@ void Editor::startPlayInEditor(bool project) {
     }
     gameFrameReady_ = false;
     ui_->focus(-1);
+    if (scene_ && workspace_ != Workspace::Scene) openTab(Workspace::Scene); // it plays where the scene is shown
     logInfo("Editor: playing in the editor ({}), started in {:.0f} ms", project ? "match of the project" : "scene alone",
             clock.tick() * 1000.0f);
-    say(tr("Playing in the editor - Esc: the mouse is free  ·  Shift+F5: stop"), 6);
+
 }
 
 void Editor::stopPlayInEditor() {
@@ -77,14 +78,21 @@ void Editor::stopPlayInEditor() {
     say(tr("Back in the editor"));
 }
 
-// One frame of the game in the workspace (between the main bar and the status bar)
+// One frame of the game – in the area of the scene where it is shown in the editor (another tab: the whole workspace).
+// First in the frame: while the game has the mouse, the editor around it sees no input
 void Editor::updatePlayInEditor() {
     Input& in = window_->input();
     if (in.wasKeyPressed(VK_F1 + 4) && in.isKeyHeld(VK_SHIFT)) { // Shift+F5: stop, as in a debugger
         stopPlayInEditor();
         return;
     }
-    const int x = 0, y = (int)contentTop(), w = window_->clientWidth(), h = std::max(1, (int)contentBottom() - y);
+    int x = 0, y = (int)contentTop(), w = window_->clientWidth(), h = std::max(1, (int)contentBottom() - y);
+    if (workspace_ == Workspace::Scene && scene_ && !scenesOpen_) {
+        x = (int)viewLeft();
+        y = (int)viewTop();
+        w = std::max(1, (int)(viewRight() - viewLeft()));
+        h = std::max(1, (int)(viewBottom() - viewTop()));
+    }
     gameView_[0] = x, gameView_[1] = y, gameView_[2] = w, gameView_[3] = h;
     // The game reads the mouse from the corner of its section, draws its text in its own size and with shadows
     const float textScale = Overlay::textScale();
@@ -95,6 +103,9 @@ void Editor::updatePlayInEditor() {
     Overlay::setTextScale(textScale);
     gameFrameReady_ = true;
     if (gameFrame_.overlay) overlay_->append(*gameFrame_.overlay, (float)x, (float)y);
-    hint_ = tr("Playing in the editor  ·  Esc: pause, the mouse is free  ·  Shift+F5: stop");
-    if (!running) stopPlayInEditor(); // left the match or "Quit" in its menu
+    if (!running) { // left the match or "Quit" in its menu
+        stopPlayInEditor();
+        return;
+    }
+    if (window_->input().isMouseCaptured()) in.swallowFrame(); // the keys and the mouse belong to the game
 }

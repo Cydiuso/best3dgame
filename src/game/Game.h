@@ -175,6 +175,7 @@ private:
     const bool                embedded_ = false; // inside the editor
     View                      view_;             // embedded: the section of the window
     bool                      quit_ = false;     // embedded: "Quit" / leaving the session ends the game
+    bool                      pauseMenu_ = false; // embedded: the pause menu is open (a free mouse alone does not open it)
     int  viewWidth() const { return embedded_ ? view_.w : window_.clientWidth(); }
     int  viewHeight() const { return embedded_ ? view_.h : window_.clientHeight(); }
     void quitGame(); // the program closes its window, the editor ends the game

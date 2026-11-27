@@ -922,7 +922,11 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                Playing in the editor (EditorPlay.cpp, PlayMode::Editor, as Unreal's "Play in Editor"): no second
                program – Game runs embedded (Game(Window&, Renderer&), begin / frame(view, FrameData&) / end; the
                program best3dgame runs the same through Game::run) with the editor's window and renderer in the area
-               of the workspace; the rules run on its server thread as in single player. The game draws its HUD into
+               of the scene, exactly as large as it is shown there (another tab: the whole workspace) – the panels
+               around it stay usable; the rules run on its server thread as in single player. In and out quickly: the
+               game starts with the mouse; Esc frees it for the editor (the game runs on, Game::pauseMenu_ only on a
+               second Esc), a click into the game takes it back (Game::frame); while the game has the mouse the editor
+               sees no input (swallowFrame after the game's frame). The game draws its HUD into
                its own overlay from 0, 0 (viewWidth/viewHeight instead of the client size), the editor appends it moved
                into the section (Overlay::append) and gives the game the mouse from that corner (Input::setOrigin).
                Meanwhile the editor draws only its bars; Shift+F5 or "Stop" ends it (also the game's "Quit" / leaving

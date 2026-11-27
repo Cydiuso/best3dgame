@@ -37,15 +37,19 @@ void Editor::drawSceneWorkspace(float dt) {
     divider(SceneLeft, true, viewLeft(), contentTop(), contentBottom(), 1, kMinSideW, unitsW - kMinView - size_[SceneRight]);
     divider(SceneRight, true, viewRight(), contentTop(), contentBottom(), -1, kMinSideW, unitsW - kMinView - size_[SceneLeft]);
     divider(SceneBottom, false, viewBottom(), viewLeft(), viewRight(), -1, kMinBottomH, unitsH - kViewBarH - kMinView * 0.5f);
-    updateCamera(dt);
-    updateViewport(dt);
-    buildSceneMeshes();
-    if (treesPending_ && !window_->input().isMouseDown()) {
-        treesPending_ = false;
-        uploadTrees();
+    // While the game plays in the area of the scene (EditorPlay.cpp) the panels around it stay, the scene does not
+    // react: the renderer holds the world of the game
+    if (!game_) {
+        updateCamera(dt);
+        updateViewport(dt);
+        buildSceneMeshes();
+        if (treesPending_ && !window_->input().isMouseDown()) {
+            treesPending_ = false;
+            uploadTrees();
+        }
+        buildDragMotions();
+        drawGizmo(); // before the areas: they cover what sticks out of the scene
     }
-    buildDragMotions();
-    drawGizmo(); // before the areas: they cover what sticks out of the scene
     drawViewBar();
     drawSceneTree();
     drawInspector();
@@ -70,6 +74,9 @@ void Editor::drawSceneWorkspace(float dt) {
         hint_ = tr("Right button + WASD/Q/E: fly  ·  click: select (Shift: several)  ·  W/E/R: move, rotate, scale "
                    "(Shift snaps)  ·  Del: delete  ·  Ctrl+D: duplicate  ·  F: look at it");
     if (!panelHint_.empty() && placing_.empty()) hint_ = panelHint_; // the area under the mouse knows better
+    if (game_)
+        hint_ = window_->input().isMouseCaptured() ? tr("Playing  ·  Esc: the mouse is free for the editor  ·  Shift+F5: stop")
+                                           : tr("Playing  ·  click into the game: play on  ·  Esc again: its menu  ·  Shift+F5: stop");
     figures_ = sceneIsMap() ? tr("Map of the project") : tr("Not the map of the project - plays alone");
     figuresColor_ = sceneIsMap() ? th().ok : th().textDim;
 }

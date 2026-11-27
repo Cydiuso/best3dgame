@@ -1403,16 +1403,13 @@ int Editor::run(const EditorOptions& options) {
             drawOptionsPage(); // instead of the page below it
         } else if (page_ == Page::Projects) {
             drawProjectsPage(); // covers the whole window (also the thumbnails being rendered behind it)
-        } else if (game_) { // playing in the editor: the game instead of the workspace (EditorPlay.cpp)
-            updatePlayInEditor();
-            drawMainBar();
-            drawStatusBar();
         } else {
+            if (game_) updatePlayInEditor(); // playing in the editor: in the area of the scene (EditorPlay.cpp)
             Input& in = window_->input();
             if (!ui_->typing() && gizmoDrag_ == Handle::None) { // the same in every workspace
                 const bool ctrl = in.isKeyHeld(VK_CONTROL);
                 if (ctrl && in.wasKeyPressed('S')) saveAll();
-                if (in.wasKeyPressed(VK_F1 + 4)) play(); // F5
+                if (in.wasKeyPressed(VK_F1 + 4) && !game_) play(); // F5
                 // Undo and redo, in every workspace (not in the middle of a drag)
                 if (!in.isMouseDown() && logicDrag_ == LogicDrag::None) {
                     if (ctrl && in.wasKeyPressed('Z') && in.isKeyHeld(VK_SHIFT)) redo();
@@ -1421,7 +1418,9 @@ int Editor::run(const EditorOptions& options) {
                 }
             }
             if (compiledRevision_ != projectRevision_) compileProject(); // (changed in another window)
-            if (workspace_ == Workspace::Logic) drawLogicWorkspace();
+            const bool gameFills = game_ && !(workspace_ == Workspace::Scene && scene_ && !scenesOpen_);
+            if (gameFills) {} // (the game covers the workspace of this tab)
+            else if (workspace_ == Workspace::Logic) drawLogicWorkspace();
             else if (workspace_ == Workspace::Templates) drawTemplatesWorkspace();
             else if (workspace_ == Workspace::Project) drawProjectWorkspace();
             else drawSceneWorkspace(dt);
