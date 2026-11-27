@@ -365,19 +365,29 @@ your friends enter under "Server":
 - When the host ends, it saves and all others land in the main menu with a message.
 - For games without a host machine that runs permanently there is the own server (below).
 
-| Key              | Action                                       |
-|------------------|----------------------------------------------|
-| W A S D          | walk                                         |
-| Mouse            | look around                                  |
-| Shift            | sprint (costs stamina)                       |
-| Space            | jump (costs stamina)                         |
-| Left click       | attack or fell a tree (held: again and again) |
-| 1 – 6            | hotbar: equip the item                       |
-| F2               | debug panel (time of day, moon, clouds, NPC) |
-| F3 / F4 / F9     | debug: coordinates / floating / stop the NPC |
-| C                | character: equipment and bag                 |
-| Tab              | player list (online)                         |
-| Esc              | pause menu                                   |
+| Key (standard)   | Gamepad            | Action                                       |
+|------------------|--------------------|----------------------------------------------|
+| W A S D / arrows | left stick         | walk                                         |
+| Mouse            | right stick        | look around                                  |
+| Shift            | left stick pressed | sprint (costs stamina)                       |
+| Space            | A                  | jump (costs stamina)                         |
+| Left click       | RT                 | attack or fell a tree (held: again and again) |
+| E                | X                  | pick up, use, lie down                       |
+| 1 – 6            |                    | hotbar: equip the item                       |
+| C                | Y                  | character: equipment and bag                 |
+| Tab              | Back               | player list (online)                         |
+| Esc              | Start              | pause menu                                   |
+| F2               |                    | debug panel (time of day, moon, clouds, NPC) |
+| F3 / F4 / F9     |                    | debug: coordinates / floating / stop the NPC |
+
+All keys except Esc, Enter (chat) and the F keys can be changed: **Optionen → Steuerung** lists every command with
+three places – key, alternative key (keyboard or mouse, also the middle and side buttons) and gamepad button. Click a
+place and press the new key; Backspace clears it, "Standardtasten" restores everything. A red line marks a key that
+triggers two commands at once. The actions a project gives its character (e.g. dash, fireball in the example
+"Runen") appear there too while you play it; the project only sets their standard keys.
+A **gamepad** works without setup (Linux/Android via SDL, Windows via XInput): in menus the directional pad or left
+stick moves, A confirms, B goes back. Walking with the stick knows eight directions and no walking speed in between;
+the character and bag window still needs the mouse.
 
 Under **Optionen** the pause menu opens the same page as the main menu: anti-aliasing (MSAA), shadows (ray tracing
 with a suitable GPU, otherwise shadow maps, or off), water reflection (high: with figures; simple: only surroundings,

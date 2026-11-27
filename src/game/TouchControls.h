@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "game/Bindings.h"
 #include "platform/Input.h"
 
 class Overlay;
@@ -14,13 +15,14 @@ class Overlay;
 //  - right half: swiping rotates the camera like the mouse
 //  - buttons at the bottom right: attack (hold like the left mouse button; swiping on meanwhile rotates the camera
 //  along), jump, use (E); at the top in the middle: menu (Esc) and bag (character view, C)
-// It only appears once a finger has touched the screen, and injects everything as keys and mouse into Input: game,
-// prediction and multiplayer stay unchanged. In menus you tap as with the mouse (SDL turns it into clicks).
+// It only appears once a finger has touched the screen, and holds the commands of the game as if their keys were
+// down (Bindings::force – whatever keys the player chose): game, prediction and multiplayer stay unchanged. In menus
+// you tap as with the mouse (SDL turns it into clicks).
 class TouchControls {
 public:
     // Call every frame. playing: game view (mouse captured, no character view, no chat) – otherwise everything pressed
     // is released. scale: HUD scale (Game::hudScale), all dimensions are multiples of it
-    void update(Input& input, float width, float height, float scale, bool playing);
+    void update(Input& input, Bindings& keys, float width, float height, float scale, bool playing);
     void draw(Overlay& o) const; // stick and buttons, only when active
     bool active() const { return active_; }
 
@@ -30,22 +32,22 @@ private:
         Control     control;
         float       x, y, r; // center and radius (pixels)
         const char* label;
-        int         key; // injected key (virtual key), 0 = left mouse button
     };
     struct Finger {
         uint64_t id;
         Control  control;
         float    lastX, lastY; // position in the last frame (swiping: difference = rotation)
     };
-    // Keys the controls inject (index into sentKeys_)
-    static constexpr std::array<int, 9> kKeys = {'W', 'A', 'S', 'D', 0x10 /*Shift*/, 0x20 /*Space*/, 'E',
-                                                 0x1B /*Esc*/, 'C'};
+    // Commands the controls hold (index into sent_)
+    static constexpr std::array<Command, 9> kCommands = {Command::Forward, Command::Left,  Command::Back,
+                                                         Command::Right,   Command::Sprint, Command::Jump,
+                                                         Command::Use,     Command::Character, Command::Attack};
 
     void          layout(float width, float height, float scale);
     Control       controlAt(float x, float y) const;
     const Button* button(Control control) const;
     bool          held(Control control) const; // a finger lies on it
-    void          releaseAll(Input& input);
+    void          releaseAll(Input& input, Bindings& keys);
 
     std::array<Button, 5> buttons_{};
     std::vector<Finger>   fingers_;
@@ -57,6 +59,6 @@ private:
     float                 knobX_ = 0, knobY_ = 0;    // offset of the knob from the center (pixels, at most radius)
     bool                  sprinting_ = false;
     bool                  active_ = false;
-    std::array<bool, kKeys.size()> sentKeys_{}; // last injected – only pass on changes (the real keyboard
-    bool                           sentMouse_ = false; // otherwise stays untouched)
+    std::array<bool, kCommands.size()> sent_{}; // what is held right now
+    bool                               sentMenu_ = false; // the menu button (Esc)
 };

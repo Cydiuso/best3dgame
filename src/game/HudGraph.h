@@ -36,6 +36,9 @@ public:
         float  scale = 1;                  // pixels per unit of the interface
         float  seconds = 0;                // since the last frame
         double time = 0;                   // s since the start
+        // The actions of the own character and which of them are held (bit = index), as in PlayerCommand::actions
+        std::span<const CharacterAction> actions;
+        uint8_t actionsHeld = 0;
     };
 
     // Compiles the graph; errors go into the log and leave the HUD without a graph (the built-in one then applies)

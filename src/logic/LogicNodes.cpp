@@ -659,6 +659,10 @@ std::vector<NodeDef> buildCatalog() {
               "Velocity in m/s (speed: on the ground plane)."),
         value("camera.figure_health", "Health of the figure", "Camera", LogicFn::FigureHealth, {},
               {{"health", "Health", T::Number}, {"share", "Share", T::Number}}, "Share: 1 = full, 0 = defeated."),
+        value("camera.action_held", "Action is held", "Camera", LogicFn::OwnActionHeld, {{"name", "Name", T::Text}},
+              {{"result", "Result", T::Bool}},
+              "Whether the player holds the key of this action of their character right now (zoom while aiming, look "
+              "back). The player chooses the key in the options of the game."),
         action("camera.set", "Set camera", "Camera", LogicFn::SetCameraPose,
                {{"position", "Position", T::Vector}, {"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number},
                 {"roll", "Roll", T::Number}, {"fov", "View angle", T::Number}}, {},
@@ -719,6 +723,10 @@ std::vector<NodeDef> buildCatalog() {
               "Time left of the phase (-1 = no limit), enemies left, health of the nexus, round."),
         value("hud.item_count", "Own items", "HUD", LogicFn::HudItemCount, {{"item", "Item", T::Item, 0, "Gold"}},
               {{"count", "Count", T::Number}}, "How many of this item the own player carries."),
+        value("hud.action_held", "Action is held", "HUD", LogicFn::OwnActionHeld, {{"name", "Name", T::Text}},
+              {{"result", "Result", T::Bool}},
+              "Whether the player holds the key of this action of their character right now (a map or a list that "
+              "shows while the key is down). The player chooses the key in the options of the game."),
         value("hud.screen", "Size of the screen", "HUD", LogicFn::HudScreen, {},
               {{"width", "Width", T::Number}, {"height", "Height", T::Number}},
               "In the units of the interface (the height is 720 at the size 100 %)."),

@@ -21,7 +21,6 @@ namespace {
 constexpr uint8_t kFigureChoices[] = {kNoFigure, kFigureChoice, 0, 1, 2, 3, 4};
 
 // Name of a key for display: letters and digits as they are, the others translated
-std::string keyLabel(const char* name) { return name[0] && !name[1] ? std::string(name) : tr(name); }
 } // namespace
 
 Icon Editor::runeIcon(RuneKind kind) {
@@ -159,19 +158,28 @@ void Editor::drawStyleWorkspace() {
         y += rowGap;
         heading(x0, y, tr("Actions"));
         int removeAction = -1;
+        // A row per action: its name, then its standard keys – key, alternative key, button of the gamepad
+        const float removeW = 26 * S, keyGap = 4 * S, keyW = std::floor(86 * S);
+        const float nameW = colW - 3 * (keyW + keyGap) - removeW - keyGap;
+        if (!c.actions.empty()) {
+            static constexpr const char* kColumns[kActionKeys] = {trKey("Key"), trKey("Alternative"), trKey("Gamepad")};
+            for (int k = 0; k < kActionKeys; ++k)
+                overlay_->text(x0 + nameW + keyGap + (float)k * (keyW + keyGap) + 2 * S, y,
+                               fitText(tr(kColumns[k]), keyW - 2 * S, S * 0.85f), th().textDim, S * 0.85f);
+            y += 16 * S;
+        }
         for (size_t i = 0; i < c.actions.size(); ++i) {
             CharacterAction& action = c.actions[i];
-            const float removeW = 26 * S, keyW = 150 * S, nameW = colW - keyW - removeW - 2 * rowGap;
             const std::string before = action.name;
             ui_->textField("", action.name, 24, x0, y, nameW, rowH, 0);
             if (action.name != before) projectChanged();
-            const std::span<const ActionKey> keys = actionKeys();
-            int key = 0;
-            for (size_t k = 0; k < keys.size(); ++k)
-                if (action.key == keys[k].key) key = (int)k;
-            if (const int step = ui_->choice("", keyLabel(keys[(size_t)key].name), x0 + nameW + rowGap, y, keyW, rowH, key,
-                                            (int)keys.size())) {
-                action.key = keys[(size_t)std::clamp(key + step, 0, (int)keys.size() - 1)].key;
+            for (int k = 0; k < kActionKeys; ++k) {
+                if (!keyButton(std::format("action {} {} {}", rune->path, i, k), action.keys[(size_t)k], k == 2,
+                               x0 + nameW + keyGap + (float)k * (keyW + keyGap), y, keyW, rowH))
+                    continue;
+                for (int other = 0; other < kActionKeys; ++other) // (the same key twice: the other place gives it up)
+                    if (other != k && action.keys[(size_t)k] && action.keys[(size_t)other] == action.keys[(size_t)k])
+                        action.keys[(size_t)other] = 0;
                 projectChanged();
             }
             if (ui_->button("x", x0 + colW - removeW, y, removeW, rowH)) removeAction = (int)i;
@@ -184,13 +192,14 @@ void Editor::drawStyleWorkspace() {
         if (c.actions.size() < (size_t)kMaxCharacterActions && ui_->button(tr("+ Action"), x0, y, colW, rowH)) {
             std::string fresh = tr("Action");
             for (int n = 2; c.actionIndex(fresh) >= 0; ++n) fresh = std::format("{} {}", tr("Action"), n);
-            c.actions.push_back({fresh, "q"});
+            c.actions.push_back({.name = fresh});
             projectChanged();
         }
         y += rowH + rowGap;
-        note(x0, y, tr("An action is a key of this character with a name. The graph of the character reacts to it at "
-                       "once (\"Action pressed\": a dash, a double jump), the rules of the match hear it as \"Player "
-                       "triggers an action\" (heal, shoot). Keys the game uses itself (E, C, V, B, Tab) are better left free."));
+        note(x0, y, tr("An action is a command of this character with a name. Click a key to choose another: these are "
+                       "the standard keys, every player can change them in the options of the game. The graph of the "
+                       "character reacts to an action at once (\"Action pressed\": a dash, a double jump), the rules of "
+                       "the match hear it as \"Player triggers an action\" (heal, shoot)."));
         heading(x0, y, tr("Graph"));
         if (ui_->button(rune->graph.nodes.empty() ? tr("Open the graph") : trn("Open the graph ({} node)", "Open the graph ({} nodes)",
                                                                               (int)rune->graph.nodes.size()),
@@ -331,7 +340,10 @@ void Editor::drawCharacterInspector(float x, float& y, float w) {
         y += wrappedText(*overlay_, x, y, w, tr("None yet: add them under the values of the character."), th().textDim, S * 0.9f) + gap;
     }
     for (const CharacterAction& action : rune->character.actions) {
-        overlay_->text(x, y, fitText(std::format("{}  ·  {}", action.name, keyLabel(actionKeyName(action.key))), w, S), th().text, S);
+        std::string keys; // its standard keys, e.g. "Q, Pad X"
+        for (const InputCode code : action.keys)
+            if (code) keys += (keys.empty() ? "" : ", ") + inputCodeLabel(code);
+        overlay_->text(x, y, fitText(std::format("{}  ·  {}", action.name, keys.empty() ? std::string("-") : keys), w, S), th().text, S);
         y += 20 * S;
     }
 }

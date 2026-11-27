@@ -1,11 +1,13 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "core/InputCode.h"
 #include "logic/LogicGraph.h"
 #include "rules/SideScroller.h"
 
@@ -32,21 +34,20 @@ enum class Movement : uint8_t {
 constexpr uint8_t kFigureChoice = 254; // the player chooses at the start (figure choice of the side view)
 // kNoFigure (255): the look of the player's race
 
-// An action of a character: a name the logic knows and the key that triggers it. The key goes to the server with
-// every command (PlayerCommand::actions, bit = index here), so the graph of the character (per step, predicted) and the
-// rules of the match (event "Player triggers an action") both see it
+// An action of a character: a name the logic knows and the keys that trigger it. Whether it is held goes to the
+// server with every command (PlayerCommand::actions, bit = index here), so the graph of the character (per step,
+// predicted) and the rules of the match (event "Player triggers an action") both see it.
+// The keys here are the standard the project sets: a key, an alternative key and a button of the gamepad
+// (core/InputCode.h, 0 = none; file "action NAME KEY [KEY2 [PAD]]" with the keys of inputCodes(), "-" = none). Every
+// player can change them in the options of the game (game/Bindings.h) – so the logic never asks for a key, only for
+// the action.
 constexpr int kMaxCharacterActions = 8;
+constexpr int kActionKeys = 3; // key, alternative key, gamepad
 struct CharacterAction {
-    std::string name;
-    std::string key = "q"; // actionKeys()
+    std::string                        name;
+    std::array<InputCode, kActionKeys> keys{(InputCode)'Q', 0, 0};
+    bool operator==(const CharacterAction&) const = default;
 };
-// Keys an action can have: key in the file ("q", "shift", "mouse-right") and the displayed name
-struct ActionKey {
-    const char* key;
-    const char* name;
-};
-std::span<const ActionKey> actionKeys();
-const char*                actionKeyName(std::string_view key); // displayed ("" = unknown)
 
 struct CharacterStyle {
     std::string name;                // path of the rune (the logic names it so)

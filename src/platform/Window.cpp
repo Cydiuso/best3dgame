@@ -3,6 +3,7 @@
 
 #include <vulkan/vulkan_win32.h>
 #include <shellapi.h> // DragAcceptFiles, WM_DROPFILES
+#include <xinput.h>   // gamepads
 
 #include <cstring>
 
@@ -215,9 +216,67 @@ bool Window::processMessages() {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
+    pollGamepad();
     input_.beginFrame();
     for (Window* extra : extraWindows()) extra->input_.beginFrame();
     return !closeRequested_;
+}
+
+// Gamepad (XInput: the controllers of the Xbox family and everything the system maps onto them): its state is asked
+// once per frame and handed to Input like the events of the keyboard. Only the first one found counts; while none is
+// plugged in, the search runs only every two seconds (asking for a missing controller is slow)
+void Window::pollGamepad() {
+    if (!hwnd_ || GetForegroundWindow() != hwnd_) { // another program has the keyboard: nothing is held here
+        if (padIndex_ >= 0) input_.onPadGone();
+        padIndex_ = -1;
+        padNextSearch_ = 0;
+        return;
+    }
+    const ULONGLONG now = GetTickCount64(); // ms
+    if (padIndex_ < 0 && now < padNextSearch_) return;
+    XINPUT_STATE state{};
+    int found = -1;
+    if (padIndex_ >= 0 && XInputGetState((DWORD)padIndex_, &state) == ERROR_SUCCESS) found = padIndex_;
+    for (DWORD i = 0; found < 0 && i < XUSER_MAX_COUNT; ++i)
+        if (XInputGetState(i, &state) == ERROR_SUCCESS) found = (int)i;
+    if (found < 0) {
+        if (padIndex_ >= 0) input_.onPadGone();
+        padIndex_ = -1;
+        padNextSearch_ = now + 2000;
+        return;
+    }
+    if (padIndex_ != found) logInfo("Gamepad: controller {}", found + 1);
+    padIndex_ = found;
+    static constexpr struct {
+        WORD      mask;
+        InputCode code;
+    } kButtons[] = {
+        {XINPUT_GAMEPAD_A, input::kPadA},
+        {XINPUT_GAMEPAD_B, input::kPadB},
+        {XINPUT_GAMEPAD_X, input::kPadX},
+        {XINPUT_GAMEPAD_Y, input::kPadY},
+        {XINPUT_GAMEPAD_LEFT_SHOULDER, input::kPadLB},
+        {XINPUT_GAMEPAD_RIGHT_SHOULDER, input::kPadRB},
+        {XINPUT_GAMEPAD_BACK, input::kPadBack},
+        {XINPUT_GAMEPAD_START, input::kPadStart},
+        {XINPUT_GAMEPAD_LEFT_THUMB, input::kPadLeftStick},
+        {XINPUT_GAMEPAD_RIGHT_THUMB, input::kPadRightStick},
+        {XINPUT_GAMEPAD_DPAD_UP, input::kPadUp},
+        {XINPUT_GAMEPAD_DPAD_DOWN, input::kPadDown},
+        {XINPUT_GAMEPAD_DPAD_LEFT, input::kPadLeft},
+        {XINPUT_GAMEPAD_DPAD_RIGHT, input::kPadRight},
+    };
+    const XINPUT_GAMEPAD& pad = state.Gamepad;
+    for (const auto& button : kButtons) input_.onPadButton(button.code, (pad.wButtons & button.mask) != 0);
+    constexpr BYTE kTriggerOn = 84; // of 255: a trigger pulled a third counts as a held button
+    input_.onPadButton(input::kPadLT, pad.bLeftTrigger > kTriggerOn);
+    input_.onPadButton(input::kPadRT, pad.bRightTrigger > kTriggerOn);
+    // Sticks: -32768..32767; XInput counts up as positive, Input down (as the other platforms report it)
+    auto axis = [](SHORT value) { return value < -32767 ? -1.0f : (float)value / 32767.0f; };
+    input_.onPadAxis(input::kAxisLeftX, axis(pad.sThumbLX));
+    input_.onPadAxis(input::kAxisLeftY, -axis(pad.sThumbLY));
+    input_.onPadAxis(input::kAxisRightX, axis(pad.sThumbRX));
+    input_.onPadAxis(input::kAxisRightY, -axis(pad.sThumbRY));
 }
 
 void Window::clipCursorToClient() {
@@ -407,6 +466,14 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYUP:
         input_.onKey((int)wp, false);
         return 0;
+    case WM_SYSKEYDOWN: // Alt, and keys pressed while it is held – the system still gets them (Alt+F4, Alt+Tab)
+    case WM_SYSKEYUP:
+        input_.onKey((int)wp, msg == WM_SYSKEYDOWN);
+        break;
+    case WM_SYSCOMMAND:
+        // Alt alone would open the menu of the window (there is none): the input would hang until the next key
+        if ((wp & 0xFFF0) == SC_KEYMENU && lp == 0) return 0;
+        break;
     case WM_ACTIVATEAPP:
         // Fullscreen behaves like an exclusive mode: minimize when switching to another program (otherwise it always
         // stays on top of everything), restore when coming back

@@ -39,7 +39,7 @@ Vec3 DefenseView::nexus(const World& world) const {
     return {state_.nexusX, nexusY_ ? *nexusY_ : world.terrain().heightAt(state_.nexusX, state_.nexusZ), state_.nexusZ};
 }
 
-void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& notices) {
+void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& notices, const Bindings& keys) {
     const DefenseState& s = msg.state;
     const bool changed = hasState_ && s.changes != state_.changes;
     const bool nexusHit = hasState_ && s.nexusHealth < state_.nexusHealth && s.phase == DefensePhase::Attack;
@@ -47,14 +47,14 @@ void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& not
         switch (s.phase) {
         case DefensePhase::Setup:
             if (changed && state_.phase == DefensePhase::Setup) break; // only the nexus was moved
-            notices.push_back(trf("Preparation: set up your bed (B), gather and build, then vote (V). "
-                                  "{} rounds.", s.rounds));
-            if (s.nexusMovable) notices.push_back(tr("Before the first round you can move the nexus once (N)."));
+            notices.push_back(trf("Preparation: set up your bed ({}), gather and build, then vote ({}). "
+                                  "{} rounds.", keys.label(Command::Bed), keys.label(Command::Ready), s.rounds));
+            if (s.nexusMovable) notices.push_back(trf("Before the first round you can move the nexus once ({}).", keys.label(Command::Nexus)));
             break;
         case DefensePhase::Prepare:
             notices.push_back(changed ? trf("Round {} survived! Everyone is healed. Next round in {:.0f} minutes "
-                                            "(V: ready).", s.round - 1, std::ceil(s.secondsLeft / 60.0f))
-                                      : trf("Preparation for round {} (V: ready).", s.round));
+                                            "({}: ready).", s.round - 1, std::ceil(s.secondsLeft / 60.0f), keys.label(Command::Ready))
+                                      : trf("Preparation for round {} ({}: ready).", s.round, keys.label(Command::Ready)));
             break;
         case DefensePhase::Attack:
             notices.push_back(trf("Round {} of {}: the attack begins! ({} enemies)", s.round, s.rounds,

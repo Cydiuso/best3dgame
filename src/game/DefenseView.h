@@ -9,6 +9,7 @@
 #include <span>
 #include <vector>
 
+#include "game/Bindings.h"
 #include "models/MonsterModel.h"
 #include "net/Protocol.h"
 #include "renderer/MeshData.h"
@@ -41,7 +42,8 @@ public:
     bool active() const { return hasState_; } // a defense match is running (DefenseMsg received)
 
     // Returns messages (phase changes) for the UI
-    void onDefense(const DefenseMsg& msg, std::vector<std::string>& notices);
+    // keys: for the hints that name what to press
+    void onDefense(const DefenseMsg& msg, std::vector<std::string>& notices, const Bindings& keys);
     void onMonsters(const MonstersMsg& msg);
     // renderTick: server tick currently shown (estimated server time minus delay)
     void update(float dt, std::optional<double> serverSeconds);

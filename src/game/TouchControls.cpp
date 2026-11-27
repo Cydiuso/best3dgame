@@ -60,11 +60,11 @@ void TouchControls::layout(float width, float height, float s) {
     stickHomeY_ = height - 190 * s;
     // Right hand: the large attack button under the thumb, the others in an arc around it
     buttons_ = {{
-        {Control::Attack, width - 140 * s, height - 170 * s, 66 * s, trKey("Attack"), 0},
-        {Control::Jump, width - 285 * s, height - 105 * s, 46 * s, trKey("Jump"), 0x20},
-        {Control::Use, width - 270 * s, height - 270 * s, 42 * s, trKey("Use"), 'E'},
-        {Control::Menu, width * 0.5f - 52 * s, 42 * s, 30 * s, trKey("Menu"), 0x1B},
-        {Control::Bag, width * 0.5f + 52 * s, 42 * s, 30 * s, trKey("Bag"), 'C'},
+        {Control::Attack, width - 140 * s, height - 170 * s, 66 * s, trKey("Attack")},
+        {Control::Jump, width - 285 * s, height - 105 * s, 46 * s, trKey("Jump")},
+        {Control::Use, width - 270 * s, height - 270 * s, 42 * s, trKey("Use")},
+        {Control::Menu, width * 0.5f - 52 * s, 42 * s, 30 * s, trKey("Menu")},
+        {Control::Bag, width * 0.5f + 52 * s, 42 * s, 30 * s, trKey("Bag")},
     }};
 }
 
@@ -88,27 +88,26 @@ TouchControls::Control TouchControls::controlAt(float x, float y) const {
     return Control::Look;
 }
 
-void TouchControls::releaseAll(Input& input) {
-    for (size_t i = 0; i < kKeys.size(); ++i)
-        if (sentKeys_[i]) input.injectKey(kKeys[i], false);
-    if (sentMouse_) input.injectMouseButton(false);
-    sentKeys_.fill(false);
-    sentMouse_ = false;
+void TouchControls::releaseAll(Input& input, Bindings& keys) {
+    keys.releaseForced();
+    if (sentMenu_) input.injectKey(0x1B, false);
+    sent_.fill(false);
+    sentMenu_ = false;
     fingers_.clear();
     knobX_ = knobY_ = 0;
     sprinting_ = false;
 }
 
-void TouchControls::update(Input& input, float width, float height, float scale, bool playing) {
+void TouchControls::update(Input& input, Bindings& keys, float width, float height, float scale, bool playing) {
     const bool wasActive = active_;
     active_ = playing && input.touchUsed();
     if (!active_) {
-        if (wasActive) releaseAll(input);
+        if (wasActive) releaseAll(input, keys);
         return;
     }
     layout(width, height, scale);
     // Just switched into the game: a tap in the menu may have left the mouse button pressed (the release already came
-    // in the game and was not passed on) – otherwise the first attack would give no click
+    // in the game and was not passed on) – it would attack without end
     if (!wasActive) input.injectMouseButton(false);
 
     // Assign fingers: when touching down, the spot decides what it controls until lifted. Fingers that were already
@@ -144,26 +143,25 @@ void TouchControls::update(Input& input, float width, float height, float scale,
     // Requested keys: stick direction in eight directions, buttons while a finger lies on them – also a finger that has
     // already lifted again in this frame (short tap at few frames per second): the button then counts as pressed for
     // exactly one frame
-    std::array<bool, kKeys.size()> want{};
+    std::array<bool, kCommands.size()> want{}; // (in the order of kCommands)
     const float length = std::sqrt(knobX_ * knobX_ + knobY_ * knobY_);
     if (length > stickRadius_ * kStickDeadZone) {
         const float nx = knobX_ / length, ny = knobY_ / length;
-        want[0] = ny < -kStickDiagonal; // W: up
-        want[1] = nx < -kStickDiagonal; // A
-        want[2] = ny > kStickDiagonal;  // S
-        want[3] = nx > kStickDiagonal;  // D
-        want[4] = sprinting_;           // Shift
+        want[0] = ny < -kStickDiagonal; // forward: up
+        want[1] = nx < -kStickDiagonal; // left
+        want[2] = ny > kStickDiagonal;  // back
+        want[3] = nx > kStickDiagonal;  // right
+        want[4] = sprinting_;
     }
     want[5] = held(Control::Jump);
     want[6] = held(Control::Use);
-    want[7] = held(Control::Menu);
-    want[8] = held(Control::Bag);
-    for (size_t i = 0; i < kKeys.size(); ++i)
-        if (want[i] != sentKeys_[i]) input.injectKey(kKeys[i], want[i]);
-    sentKeys_ = want;
-    const bool attack = held(Control::Attack);
-    if (attack != sentMouse_) input.injectMouseButton(attack);
-    sentMouse_ = attack;
+    want[7] = held(Control::Bag);
+    want[8] = held(Control::Attack);
+    for (size_t i = 0; i < kCommands.size(); ++i) keys.force(kCommands[i], want[i]);
+    sent_ = want;
+    const bool menu = held(Control::Menu); // (the menu has no command: it is Esc)
+    if (menu != sentMenu_) input.injectKey(0x1B, menu);
+    sentMenu_ = menu;
 
     // Remove lifted and vanished fingers (e.g. system gesture) for the next frame
     std::erase_if(fingers_, [&](const Finger& f) {

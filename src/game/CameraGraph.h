@@ -30,6 +30,9 @@ public:
         int    health = 0, maxHealth = 1;
         float  seconds = 0; // since the last frame
         double time = 0;    // s since the start
+        // The actions of the own character and which of them are held (bit = index), as in PlayerCommand::actions
+        std::span<const CharacterAction> actions;
+        uint8_t actionsHeld = 0;
     };
 
     // Compiles the graphs of all cameras of the match (index = PlayerState::camera); errors go into the log and leave

@@ -61,7 +61,7 @@ LogicVm::Stats CameraGraphs::stats() const {
     return all;
 }
 
-void CameraGraphs::logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string>) {
+void CameraGraphs::logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) {
     if (!frame_) return;
     const Frame& f = *frame_;
     auto vector = [&](int at, const Vec3& v) { out[at] = v.x, out[at + 1] = v.y, out[at + 2] = v.z; };
@@ -90,6 +90,13 @@ void CameraGraphs::logicCall(LogicFn fn, const double* in, double* out, std::spa
         out[3] = f.speed;
         out[4] = f.onGround ? 1 : 0;
         break;
+    case LogicFn::OwnActionHeld: {
+        out[0] = 0;
+        const std::string_view name = in[0] >= 0 && (size_t)in[0] < texts.size() ? std::string_view(texts[(size_t)in[0]]) : "";
+        for (size_t a = 0; a < f.actions.size(); ++a)
+            if (f.actions[a].name == name) out[0] = (f.actionsHeld >> a) & 1;
+        break;
+    }
     case LogicFn::FigureHealth:
         out[0] = f.health;
         out[1] = std::clamp((double)f.health / (double)std::max(f.maxHealth, 1), 0.0, 1.0);

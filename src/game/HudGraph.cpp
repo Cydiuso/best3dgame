@@ -102,6 +102,13 @@ void HudGraph::logicCall(LogicFn fn, const double* in, double* out, std::span<co
         out[2] = std::clamp((double)f.health / (double)std::max(f.maxHealth, 1), 0.0, 1.0);
         break;
     case LogicFn::HudStamina: out[0] = f.stamina; break;
+    case LogicFn::OwnActionHeld: {
+        out[0] = 0;
+        const std::string_view name = in[0] >= 0 && (size_t)in[0] < texts.size() ? std::string_view(texts[(size_t)in[0]]) : "";
+        for (size_t a = 0; a < f.actions.size(); ++a)
+            if (f.actions[a].name == name) out[0] = (f.actionsHeld >> a) & 1;
+        break;
+    }
     case LogicFn::HudMatch:
         out[0] = f.secondsLeft;
         out[1] = f.enemies;

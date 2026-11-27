@@ -145,6 +145,59 @@ void Editor::drawPopup() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// A key to choose
+// ---------------------------------------------------------------------------------------------------------------------
+void Editor::updateKeyWait() {
+    keyWaitDone_ = false;
+    if (keyWait_.empty() || window_ != keyWaitWindow_) return;
+    if (frameNo_ > keyWaitSeen_ + 1) { // its button is no longer shown (another tab)
+        keyWait_.clear();
+        return;
+    }
+    Input& in = window_->input();
+    // (gamepads report to the main window, whichever window the button is in)
+    const InputCode pressed = keyWaitPad_ ? mainWindow_.input().pressedCode() : in.pressedCode();
+    if (in.wasKeyPressed(VK_ESCAPE)) {
+        keyWait_.clear();
+    } else if (in.wasKeyPressed(VK_BACK)) {
+        keyWaitDone_ = true;
+        keyWaitGot_ = input::kNone;
+    } else if (pressed && findInputCode(pressed) && input::isPad(pressed) == keyWaitPad_) {
+        keyWaitDone_ = true;
+        keyWaitGot_ = pressed;
+    } else if (keyWaitPad_ && in.wasMouseClicked()) { // a click elsewhere: leave it (and let the click through)
+        keyWait_.clear();
+        return;
+    } else {
+        return; // (nothing pressed, or something that cannot be bound: keep waiting)
+    }
+    in.swallowFrame(); // the key meant this button alone
+}
+
+bool Editor::keyButton(const std::string& id, InputCode& code, bool pad, float x, float y, float w, float h) {
+    const bool waiting = keyWait_ == id;
+    if (waiting) keyWaitSeen_ = frameNo_;
+    if (waiting && keyWaitDone_) {
+        keyWait_.clear();
+        keyWaitDone_ = false;
+        if (code == keyWaitGot_) return false;
+        code = keyWaitGot_;
+        return true;
+    }
+    const std::string label = waiting ? std::string("...") : code ? inputCodeLabel(code) : std::string("-");
+    if (ui_->button(fitText(label, w - 8 * s(), s(), FontStyle::Bold), x, y, w, h, waiting)) {
+        keyWait_ = id;
+        keyWaitWindow_ = window_;
+        keyWaitPad_ = pad;
+        keyWaitSeen_ = frameNo_;
+        ui_->focus(-1);
+    }
+    if (waiting) hint_ = pad ? tr("Press a button of the gamepad  ·  Backspace: none  ·  Esc: leave it")
+                             : tr("Press a key or a mouse button  ·  Backspace: none  ·  Esc: leave it");
+    return false;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Explanation at the mouse
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::tip(std::string_view key, std::string title, std::vector<TipLine> lines) {

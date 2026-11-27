@@ -688,6 +688,19 @@ private:
     std::string renameKey_, renameText_;
     bool        renameFresh_ = false; // just begun: the whole name gets selected
 
+    // A key to choose (EditorPopup.cpp; the standard keys of an action of a character): keyButton shows the key of a
+    // place, a click makes it wait – the next key, mouse button or (pad: only) gamepad button pressed becomes it,
+    // Backspace means none, Esc leaves it. id names the place. Returns true when code changed.
+    // updateKeyWait runs first in the frame of the window the button is in and takes that input before anything else
+    bool keyButton(const std::string& id, InputCode& code, bool pad, float x, float y, float w, float h);
+    void updateKeyWait();
+    std::string   keyWait_;             // the place waiting (empty = none)
+    const Window* keyWaitWindow_ = nullptr;
+    bool          keyWaitPad_ = false;
+    uint64_t      keyWaitSeen_ = 0;     // frame its button was drawn last (gone: nothing waits any more)
+    bool          keyWaitDone_ = false; // a key was taken in this frame: keyWaitGot_ (0 = none)
+    InputCode     keyWaitGot_ = 0;
+
     // Explanation at the mouse (EditorPopup.cpp): whoever draws the thing under the mouse calls tip() in every frame
     // the mouse is over it – with a key for the thing, its whole name and lines about it. It appears once the mouse
     // has rested there for a moment (right away when the mouse comes from a thing whose explanation was shown) and

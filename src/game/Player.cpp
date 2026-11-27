@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "world/World.h"
+#include "game/Bindings.h"
 #include "platform/Input.h"
 #include "rules/SideScroller.h"
 
@@ -20,37 +21,32 @@ constexpr float  kSnapDistance = 3.0f;     // larger corrections jump immediatel
 // a comes after b (with wraparound)
 bool sequenceAfter(uint32_t a, uint32_t b) { return a != b && a - b < 0x80000000u; }
 
-uint8_t buttonsFrom(const Input& input, bool flying) {
+// The keys come from the bindings of the player (game/Bindings.h), never from fixed keys
+uint8_t buttonsFrom(const Input& input, const Bindings& keys, bool flying) {
     uint8_t b = flying ? kButtonFly : 0;
-    if (flying && input.isKeyDown('Q')) b |= kButtonDown;
-    if (input.isKeyDown('W')) b |= kButtonForward;
-    if (input.isKeyDown('S')) b |= kButtonBack;
-    if (input.isKeyDown('A')) b |= kButtonLeft;
-    if (input.isKeyDown('D')) b |= kButtonRight;
-    if (input.isKeyDown(VK_SHIFT)) b |= kButtonSprint;
-    if (input.isKeyDown(VK_SPACE)) b |= kButtonJump;
+    if (flying && input.isKeyDown('Q')) b |= kButtonDown; // (floating is a debug tool: its key is fixed)
+    if (keys.held(Command::Forward)) b |= kButtonForward;
+    if (keys.held(Command::Back)) b |= kButtonBack;
+    if (keys.held(Command::Left)) b |= kButtonLeft;
+    if (keys.held(Command::Right)) b |= kButtonRight;
+    if (keys.held(Command::Sprint)) b |= kButtonSprint;
+    if (keys.held(Command::Jump)) b |= kButtonJump;
     return b;
 }
 
-// Side view: left/right and jump – a jump-and-run needs no more keys
-uint8_t sideButtonsFrom(const Input& input) {
+// Side view: left/right and jump – a jump-and-run needs no more keys ("forward" jumps too: W, arrow up)
+uint8_t sideButtonsFrom(const Bindings& keys) {
     uint8_t b = 0;
-    if (input.isKeyDown('A') || input.isKeyDown(VK_LEFT)) b |= kButtonLeft;
-    if (input.isKeyDown('D') || input.isKeyDown(VK_RIGHT)) b |= kButtonRight;
-    if (input.isKeyDown(VK_SPACE) || input.isKeyDown('W') || input.isKeyDown(VK_UP)) b |= kButtonJump;
+    if (keys.held(Command::Left)) b |= kButtonLeft;
+    if (keys.held(Command::Right)) b |= kButtonRight;
+    if (keys.held(Command::Jump) || keys.held(Command::Forward)) b |= kButtonJump;
     return b;
 }
 
-// The key of an action of the character (rules/PlayStyle.h actionKeys) is down
-bool actionKeyDown(const Input& input, std::string_view key) {
-    if (key.size() == 1) return input.isKeyDown(std::toupper((unsigned char)key[0]));
-    if (key == "shift") return input.isKeyDown(VK_SHIFT);
-    if (key == "ctrl") return input.isKeyDown(VK_CONTROL);
-    if (key == "alt") return input.isKeyDown(VK_MENU);
-    if (key == "mouse-left") return input.isMouseCaptured() && input.isMouseDown();
-    if (key == "mouse-right") return input.isMouseCaptured() && input.isRightMouseDown();
-    return false;
-}
+// Looking around with the right stick of a gamepad: radians per second at full deflection; the square of the
+// deflection, so small movements aim finely
+constexpr float kPadTurnSpeed = 3.4f, kPadPitchSpeed = 2.2f;
+float stickCurve(float v) { return v * std::abs(v); }
 
 Vec3 lerp(const Vec3& a, const Vec3& b, float t) { return a + (b - a) * t; }
 } // namespace
@@ -103,12 +99,15 @@ void Player::reset(const PlayerState& state, bool online) {
     maxCorrection_ = 0;
 }
 
-int Player::update(const Input& input, const World& world, float frameTime) {
+int Player::update(const Input& input, const Bindings& keys, const World& world, float frameTime) {
     // Looking around (in the side view the running direction determines the view, see below)
     const bool side = side_ && !flying_;
     if (!side) {
-        yaw_ += input.mouseDeltaX() * kMouseSens + (bot_ ? 0.6f * frameTime : 0.0f);
-        pitch_ = std::clamp(pitch_ - input.mouseDeltaY() * kMouseSens, -kPlayerMaxPitch, kPlayerMaxPitch);
+        const bool active = input.isMouseCaptured();
+        const float padX = active ? stickCurve(input.padAxis(input::kAxisRightX)) * kPadTurnSpeed * frameTime : 0.0f;
+        const float padY = active ? stickCurve(input.padAxis(input::kAxisRightY)) * kPadPitchSpeed * frameTime : 0.0f;
+        yaw_ += input.mouseDeltaX() * kMouseSens + padX + (bot_ ? 0.6f * frameTime : 0.0f);
+        pitch_ = std::clamp(pitch_ - input.mouseDeltaY() * kMouseSens - padY, -kPlayerMaxPitch, kPlayerMaxPitch);
         yaw_ = std::remainder(yaw_, 2.0f * kPi);
     }
 
@@ -122,7 +121,7 @@ int Player::update(const Input& input, const World& world, float frameTime) {
             .sequence = nextSequence_++,
             .yaw = yaw_,
             .pitch = pitch_,
-            .buttons = side ? sideButtonsFrom(input) : buttonsFrom(input, flying_),
+            .buttons = side ? sideButtonsFrom(keys) : buttonsFrom(input, keys, flying_),
         };
         if (side) {
             if (bot_) cmd.buttons = sideBotButtons();
@@ -133,8 +132,8 @@ int Player::update(const Input& input, const World& world, float frameTime) {
         }
         if (walk_ && !side) cmd.buttons = kButtonForward;
         if (flying_) cmd.buttons |= kButtonFly; // also with --walk/--bot (tests)
-        for (size_t a = 0; actions_ && a < actions_->size() && a < 8; ++a) // the own keys of the character
-            if (actionKeyDown(input, (*actions_)[a].key)) cmd.actions |= (uint8_t)(1u << a);
+        for (size_t a = 0; a < actionCount_ && a < 8; ++a) // the own keys of the character
+            if (keys.actionHeld(a)) cmd.actions |= (uint8_t)(1u << a);
         if (testAction_ >= 0 && testAction_ < 8 && nextSequence_ % kTickRate < 3) cmd.actions |= (uint8_t)(1u << testAction_);
         if (frozen_) cmd.buttons = cmd.actions = 0;
         previous_ = current_;

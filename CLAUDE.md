@@ -234,8 +234,9 @@ every match of the project or not), `rune-folder PATH`, `scene-rune PATH|-` (run
 NAME`; characters and cameras (rules/PlayStyle.h): `character-rune PATH` / `camera-rune PATH` (create if new, open its
 tab), `style PATH LINE` (a line as in the rune file: `style Lauf movement side`, `style Lauf figure sprout`, `style Lauf
 rule jump_height 4`, `style Cam view third|side|first`, `style Cam distance 6`), `project-character PATH|-`,
-`project-camera PATH|-`, `scene-character PATH|-`, `scene-camera PATH|-`; `style PATH action NAME KEY` (an own key of a
-character: q f r t g x z 1..4 shift ctrl alt mouse-left mouse-right), `style-graph 0|1` (the tab of a character shows
+`project-camera PATH|-`, `scene-character PATH|-`, `scene-camera PATH|-`; `style PATH action NAME KEY [KEY2 [PAD]]` (an action of a
+character with its standard keys: key, alternative key, gamepad button – names as in core/InputCode.cpp, e.g. `q`,
+`space`, `mouse-right`, `pad-rb`, `-` = none), `style-graph 0|1` (the tab of a character shows
 its graph instead of its values; nodes go into it like into any rune), `hud-rune PATH`, `style PATH builtin 0|1`,
 `project-hud PATH|-`; objects of the scene for the logic: `live ID 0|1`, `usable ID 0|1`, `object-rune ID PATH|-`;
 `property TEMPLATE behavior PATH|-` (behavior rune of its enemies); `goto-rune N` (inspector of a selected volume or
@@ -332,6 +333,12 @@ the camera of every player. The server names every rune when loading ("Rune ... 
 "Character ...: graph with N nodes", "HUD ...", "Map: N live objects"), the game at the end "Character graph: N runs,
 x instructions and y microseconds per run", "HUD graph: ...", and per live object "Object "Tor": offset (...)".
 `--act N` presses action N of the own character once per second (tests the graph of the character and the rules).
+`--hold KEYS` holds keys and gamepad buttons while playing as if the player kept them down (names as in
+core/InputCode.cpp, separated by commas: `--hold w,shift`, `--hold pad-ls-up,pad-a`, `--hold pad-rb`) – it goes
+through the bindings, so it tests them: the output names the position at the end ("Lying trunks: ..., position").
+Changed keys are read from settings.txt (`bind=KEY1 KEY2 PAD COMMAND`, e.g. `bind=x - pad-ls-up forward`); the
+settings lie in the config folder, not the data folder: give a test folder with `XDG_CONFIG_HOME=FOLDER`
+(FOLDER/best3dgame/settings.txt), otherwise a test run reads the user's own.
 Server API for it: `objects` (live objects with number and state), `object NUMBER move X Y Z [SECONDS] | turn DEG
 [SECONDS] | show 0|1 | use PLAYER_ID`, `action PLAYER_ID NAME` (as if the key was pressed: event "Player triggers an
 action"), `value PLAYER_ID [NAME [NUMBER]]`, `order ENEMY_ID usual|hold|nexus|goto X Z|flee X Z [D]|pursue PLAYER_ID`
@@ -409,7 +416,8 @@ XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   #
 - Operating menus by script (`--ui`): steps separated by `;`, one every 6 frames – `click`, `next`, `prev`
   (arrows of a choice row) with the label as displayed (test runs are English, see below), `type TEXT` (appends at the end of the field; after a
   caret key – left, right, home, delete, backspace – at the caret), `clear`, `key left|right|up|down|enter|esc|tab|home|
-  end|delete|backspace`, `wait N`. At the end all widgets with their value stand in the log (`UI: label = value`), settings are not
+  end|delete|backspace` or anything that can be bound (`key x`, `key mouse-right`, `key pad-a` – a gamepad button:
+  in menus the directional pad and the left stick are the arrow keys, `pad-a` is Enter, `pad-b` Esc), `wait N`. At the end all widgets with their value stand in the log (`UI: label = value`), settings are not
   saved in test runs:
   `$B/best3dgame --frames 80 --menu --page options --ui "prev Clouds; click Display; click Max. FPS; type 90"`
 - Language: test runs of game and editor are English unless `--lang CODE` is given (`--lang de`), so labels in `--ui`
@@ -428,7 +436,12 @@ src/core/      Log (logInfo/fatal with std::format), CommandLine (UTF-8 argument
                language of the system), Text (languages: tr/trf/trn look up the English text in the table of the
                chosen language – assets/lang/CODE.txt, German embedded, further files in lang/ next to the program;
                trKey marks texts in tables; packText/trText/plainText for texts that cross the server or shared
-               code; chooseStartLanguage: --lang, test runs English, saved, system. Only the client calls tr())
+               code; chooseStartLanguage: --lang, test runs English, saved, system. Only the client calls tr()),
+               InputCode (everything a command can be bound to as one number: keys = Windows virtual key codes
+               1..255 including the mouse buttons, the gamepad from 0x100 – buttons, directional pad, triggers and
+               the four directions of each stick; table inputCodes() with the key for files ("w", "space",
+               "mouse-right", "pad-a") and the displayed name. Esc, Enter, Backspace, the F keys and the gamepad's
+               Start are not in it: they are fixed)
 src/math/      Math.h (Vec3, Mat4, ...), Noise.h, Random.h – deterministic, the same on client and server
 src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSdl.cpp = SDL3 (Linux)
                Further windows of the same program (createExtra, editor: a tab in its own window): with the frame of
@@ -437,7 +450,14 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                bar and reports its strip (setTitleBarArea); Win32: WM_NCCALCSIZE/WM_NCHITTEST (the system keeps
                moving, snapping, double click), SDL: borderless + SDL_SetWindowHitTest (X11/Wayland; the double click
                is recognized by the window itself, noteTitleBarPress)
-               Input.h: key state with Windows VK codes; Keys.h provides VK_* under Linux too
+               Input.h: key state with Windows VK codes; Keys.h provides VK_* under Linux too. The middle and
+               the side buttons of the mouse arrive as keys (VK_MBUTTON, VK_XBUTTON1/2). For everything that can be
+               bound Input answers by InputCode (isCodeDown, wasCodePressed, pressedCode = the first one pressed in
+               this frame, for "press a key").
+               Gamepad: SDL (SDL_INIT_GAMEPAD, events; Linux and Android) or XInput (Win32, asked once per frame:
+               Window::pollGamepad) -> Input::onPadButton / onPadAxis; a stick pushed more than halfway counts as a
+               held button of its own (kPadLeftStickUp ...), the sticks are also there as numbers (padAxis, with dead
+               zone). All gamepads feed the one Input. padActive(): the gamepad was used last (hints name its buttons)
                AudioDevice.h: sound output 48 kHz stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
 src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread), SoundBank + SoundSynth
                (all sounds procedural, sounds/*.wav next to the program replaces them), WavFile
@@ -588,8 +608,10 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                for custom models (rigid so far), behavior in the side view (enemies only patrol there), sounds and
                music of a project, switching the HUD per player; items are named in the logic by their displayed name.
 src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free or jump and run, figure, factors on
-               speed and jump, SideRules, own keys (CharacterAction: name + key, "action NAME KEY"; they travel as
-               PlayerCommand::actions) and a graph; CameraStyle = first person, third person, from the side with
+               speed and jump, SideRules, own actions (CharacterAction: a name and its standard keys – key,
+               alternative key, gamepad button –, "action NAME KEY [KEY2 [PAD]]"; whether they are held travels as
+               PlayerCommand::actions; the logic only ever asks for the action, the player chooses the keys in the
+               options of the game: game/Bindings) and a graph; CameraStyle = first person, third person, from the side with
                distance, height, lead, view angle and a graph; HudStyle = the HUD rune of the project (graph, built-in
                HUD on/off); PlayStyles = the table of a match, text for the content.
                CharacterGraph (CharacterGraphs, a MoveScript: simulatePlayer calls MoveObstacles::script at the start
@@ -677,8 +699,22 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free or 
                NpcAi (enemy AI; server: the NPC takes a player slot, locally: Game::tickLocalWorld)
 --- game only ---
 src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), Player, PlayerInventory (prediction),
-               TouchControls (phone: stick on the left, swiping on the right, buttons -> fed into Input as keys/mouse;
-               fingers come via WindowSdl, android/README.md),
+               Bindings (keys the player can change: the game never asks Input for a fixed key but bindings_ for a
+               command – held(Command::Jump), pressed(Command::Use), actionHeld(i) for the actions of the character
+               played, label(command) for hints, which names the gamepad's button while the gamepad is in use. Every
+               command and every action has three places: key, alternative key (keyboard or mouse) and gamepad; the
+               standard comes from the table kCommands or from the character rune, what the player changed is
+               saved in settings.txt ("bind=KEY1 KEY2 PAD COMMAND", actions as "action NAME"). Options "Controls"
+               (Game::drawControlsOptions: section by section, a click on a place waits for the next key –
+               updateBindCapture takes it first in the frame; a red line = the key triggers another command of the
+               same context too). New keys of the game: a Command with its standard, never Input::wasKeyPressed
+               with a letter; fixed are only Esc/Start (menu), Enter (chat) and the F keys of the debug tools.
+               Gamepad: left stick = the walk commands (digital, eight directions – the protocol only knows keys),
+               right stick looks (Player::update), in menus the directional pad and stick are the arrow keys, A =
+               Enter, B = Esc (Game::padMenuKeys). Nodes "Action is held" for camera and HUD runes
+               (camera.action_held, hud.action_held: LogicFn::OwnActionHeld) read the own actions on the client),
+               TouchControls (phone: stick on the left, swiping on the right, buttons -> hold commands of the
+               bindings (Bindings::force); fingers come via WindowSdl, android/README.md),
                SkyLight (clock -> Environment: sun/moon, light and sky colors, clouds, ground fog; haze and ground fog
                are computed by fogAmount in common.glsl, haze color warmer towards the sun: fogColorToward),
                GrassField (grass in 8 m pieces reloaded around the camera – the valley is too large for everything at

@@ -152,6 +152,9 @@ private:
     static LRESULT CALLBACK staticWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     LRESULT handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     void    clipCursorToClient();
+    void    pollGamepad();          // XInput, once per frame
+    int     padIndex_ = -1;         // the controller in use (0..3), -1 = none found
+    unsigned long long padNextSearch_ = 0; // ms (GetTickCount64): search again from then on
 
     HWND      hwnd_ = nullptr;
     HINSTANCE hinstance_ = nullptr;

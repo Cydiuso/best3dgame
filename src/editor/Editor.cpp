@@ -1369,6 +1369,7 @@ int Editor::run(const EditorOptions& options) {
         noteInput();   // (before the menus hide it)
         updateMenu();  // an open menu takes the input of this frame before anything else sees it
         updatePopup(); // likewise a context menu
+        updateKeyWait(); // ... and a button waiting for the key it shall show
         ui_->begin(*overlay_, window_->input(), *window_, s(), (float)time_);
         beginDividers();
         hint_.clear();

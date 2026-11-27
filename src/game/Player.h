@@ -9,6 +9,7 @@
 #include "rules/PlayerMovement.h"
 #include "renderer/Camera.h"
 
+class Bindings;
 class Input;
 class World;
 struct SideRules;
@@ -24,7 +25,7 @@ public:
 
     // Evaluate the mouse (every frame, immediately noticeable) and run the due simulation steps.
     // Returns the number of new commands.
-    int update(const Input& input, const World& world, float frameTime);
+    int update(const Input& input, const Bindings& keys, const World& world, float frameTime);
 
     // Reconcile with the server state after command ackSequence. teleported: the server has moved the figure (revival
     // in the camp) – then jump instead of gliding, and it does not count as a prediction error.
@@ -72,7 +73,7 @@ public:
         speedFactor_ = style.speed;
         jumpFactor_ = style.jump;
         staminaFactor_ = style.stamina;
-        actions_ = &style.actions; // its own keys (PlayerCommand::actions)
+        actionCount_ = style.actions.size(); // its own keys (PlayerCommand::actions; Bindings::actionHeld)
     }
     // Graph of the own character (rules/CharacterGraph.h): runs in every predicted step, as on the server
     void setScript(MoveScript* script) { script_ = script; }
@@ -110,7 +111,7 @@ private:
     std::span<const ShapeCollider> obstacleShapes_;
     const SideRules*          side_ = nullptr;
     float                     speedFactor_ = 1.0f, jumpFactor_ = 1.0f, staminaFactor_ = 1.0f;
-    const std::vector<CharacterAction>* actions_ = nullptr;
+    size_t                    actionCount_ = 0;
     MoveScript*               script_ = nullptr;
     int                       testAction_ = -1;
     uint8_t                   pendingFigure_ = 255; // chosen, not yet confirmed by the server

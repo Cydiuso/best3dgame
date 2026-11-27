@@ -7,9 +7,9 @@ figure race
 speed 1
 jump 1
 stamina 0
-action "Dash" q
-action "Feuerball" f
-action "Heilen" r
+action "Dash" q - pad-b
+action "Feuerball" f - pad-rb
+action "Heilen" r - pad-lb
 variable "Used" number 0
 variable "WasJump" bool 0
 

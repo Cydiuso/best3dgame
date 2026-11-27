@@ -622,38 +622,103 @@ void Game::drawOptionsPage(const MenuArea& a) {
                         optionSteps(Option::Volume)))
             cycleVolume(d);
     } else {
-        // Controls: there are no more hints in the game, everything is here
-        static constexpr std::pair<const char*, const char*> kControls[] = {
-            {trKey("W A S D"), trKey("Walk")},
-            {trKey("Shift"), trKey("Sprint (costs stamina)")},
-            {trKey("Space"), trKey("Jump (costs stamina)")},
-            {trKey("Left click"), trKey("Attack or fell a tree")},
-            {trKey("1 - 6"), trKey("Quick bar: equip an item")},
-            {trKey("C"), trKey("Character and bag")},
-            {trKey("Tab"), trKey("Player list (online)")},
-            {trKey("Enter"), trKey("Chat (online) - \"/ki TEXT\" to the AI of the host")},
-            {trKey("Esc"), trKey("Menu")},
-            {trKey("Defense"), ""},
-            {trKey("E"), trKey("Pick up firewood, branches, stones; at your own bed: lie down")},
-            {trKey("C"), trKey("Craft (on the left of the character window)")},
-            {trKey("G"), trKey("Build mode: Tab chooses the piece, R turns, right click tears down")},
-            {trKey("B / N"), trKey("Set up the bed / move the nexus (before round 1)")},
-            {trKey("V"), trKey("Ready for the next round")},
-        };
-        const float lh = Overlay::lineHeight(s), keyW = 120 * s;
-        for (const auto& [key, action] : kControls) {
-            if (cy + lh > a.y + a.h - m) break; // small window: better cut off than overflow
-            if (!*action) { // section
-                cy += 6 * s;
-                o.text(x, cy, tr(key), UiColor::kAccent, s, true, FontStyle::Bold);
-                cy += lh + 4 * s;
-                continue;
-            }
-            o.text(x, cy, tr(key), UiColor::kText, s, true, FontStyle::Bold);
-            o.text(x + keyW, cy, tr(action), UiColor::kTextDim, s);
-            cy += lh + 4 * s;
-        }
+        drawControlsOptions(x, cy, w, a.y + a.h - m);
     }
+}
+
+// Options "Controls": every command of the game with its three places – key, alternative key, button of the gamepad
+// (game/Bindings.h). A click on a place makes it wait for the next key (Game::updateBindCapture). The commands are
+// shown section by section, so the page needs no scrolling and works with the keyboard and the gamepad too
+void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
+    const float s = uiScale(), bh = kRowHeight * s, gap = 4 * s, lh = Overlay::lineHeight(s);
+    float rh = 28 * s; // height of a row of keys
+    Overlay& o = overlay_;
+    bindShown_ = true;
+    const std::span<const Bindings::Row> rows = bindings_.rows();
+    // The sections that have rows (the character's only while one with actions of its own is played)
+    std::vector<int> sections;
+    for (int i = 0; i < (int)BindSection::Count; ++i)
+        if (std::ranges::any_of(rows, [&](const Bindings::Row& r) { return (int)r.section == i; })) sections.push_back(i);
+    bindSection_ = std::clamp(bindSection_, 0, (int)sections.size() - 1);
+    // One row: the section on the left, "back to the standard" on the right (sized by its label)
+    const std::string resetLabel = tr("Standard keys");
+    const float resetW = std::min(w * 0.36f, Overlay::textWidth(resetLabel, s, FontStyle::Bold) + 28 * s);
+    if (const int d = ui_.choice(tr("Keys for"), tr(bindSectionName((BindSection)sections[(size_t)bindSection_])), x, cy,
+                                 w - resetW - gap, bh, bindSection_, (int)sections.size())) {
+        bindSection_ = std::clamp(bindSection_ + d, 0, (int)sections.size() - 1);
+        bindRow_ = -1;
+    }
+    if (ui_.button(resetLabel, x + w - resetW, cy, resetW, bh) && !bindings_.allStandard()) {
+        bindings_.resetAll(); // (all sections, also actions of characters not played right now)
+        bindRow_ = -1;
+        saveSettings();
+    }
+    cy += bh + 10 * s;
+
+    const float labelW = std::floor(w * 0.37f), keyW = std::floor((w - labelW - 2 * gap) / 3);
+    static constexpr const char* kColumns[kBindSlots] = {trKey("Key"), trKey("Alternative"), trKey("Gamepad")};
+    for (int slot = 0; slot < kBindSlots; ++slot)
+        o.textCentered(x + labelW + (float)slot * (keyW + gap) + keyW * 0.5f, cy, fitText(tr(kColumns[slot]), keyW, s * 0.9f),
+                       UiColor::kTextDim, s * 0.9f);
+    cy += Overlay::lineHeight(s * 0.9f) + 4 * s;
+    // The rows share the room down to the hint: lower ones where a section has many (a large interface)
+    const int count = (int)std::ranges::count_if(rows, [&](const Bindings::Row& r) { return (int)r.section == sections[(size_t)bindSection_]; });
+    rh = std::clamp(std::floor((bottom - cy - lh - 8 * s) / (float)std::max(count, 1) - gap), 20 * s, rh);
+    bool clash = false;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const Bindings::Row& row = rows[i];
+        if ((int)row.section != sections[(size_t)bindSection_]) continue;
+        if (cy + rh > bottom) break; // small window: better cut off than overflow
+        // (the name of an action is content of the project and not translated)
+        o.text(x, cy + (rh - lh) * 0.5f, fitText(row.action ? row.name : std::string(tr(row.name)), labelW - 8 * s, s),
+               UiColor::kText, s);
+        for (int slot = 0; slot < kBindSlots; ++slot) {
+            const float bx = x + labelW + (float)slot * (keyW + gap);
+            const bool waiting = bindRow_ == (int)i && bindSlot_ == slot;
+            const InputCode code = row.code[(size_t)slot];
+            const std::string label = waiting ? std::string("...") : code ? fitText(inputCodeLabel(code), keyW - 8 * s, s) : std::string("-");
+            if (ui_.button(label, bx, cy, keyW, rh, waiting)) {
+                bindRow_ = (int)i;
+                bindSlot_ = slot;
+            }
+            if (!waiting && bindings_.clashes(i, slot)) { // the key triggers something else too: a red line below it
+                o.rect(bx + 4 * s, cy + rh - 4 * s, keyW - 8 * s, 2 * s, UiColor::kError);
+                clash = true;
+            }
+        }
+        cy += rh + gap;
+    }
+    cy += 4 * s;
+    const std::string hint = bindRow_ >= 0 ? (bindSlot_ == kPadSlot ? tr("Press a button of the gamepad · Backspace: none · Esc: leave it")
+                                                                    : tr("Press a key or a mouse button · Backspace: none · Esc: leave it"))
+                             : clash       ? tr("Red line: this key triggers another command too.")
+                                           : tr("Click a key to choose another. Fixed: Esc / Start = menu, Enter = chat.");
+    if (cy + lh <= bottom) o.text(x, cy, fitText(hint, w, s), bindRow_ >= 0 ? UiColor::kAccent : clash ? UiColor::kError : UiColor::kTextDim, s);
+}
+
+// The place of the options waiting for a key takes the input of the frame before anything else sees it (first in the
+// frame): the next key, mouse button or – in the gamepad's place – button becomes it
+void Game::updateBindCapture() {
+    if (bindRow_ < 0) return;
+    if (!std::exchange(bindShown_, false)) { // the page was left
+        bindRow_ = -1;
+        return;
+    }
+    Input& input = window_.input();
+    const InputCode pressed = input.pressedCode();
+    if (input.wasKeyPressed(VK_ESCAPE) || input.wasCodePressed(input::kPadStart)) {
+        bindRow_ = -1;
+    } else if (input.wasKeyPressed(VK_BACK)) {
+        bindings_.set((size_t)bindRow_, bindSlot_, input::kNone);
+        bindRow_ = -1;
+        saveSettings();
+    } else if (pressed && bindings_.set((size_t)bindRow_, bindSlot_, pressed)) {
+        bindRow_ = -1;
+        saveSettings();
+    } else {
+        return; // nothing pressed, or something that does not fit this place: keep waiting
+    }
+    input.swallowFrame();
 }
 
 // ---------------------------------------------------------------------------
@@ -968,7 +1033,7 @@ void Game::drawPauseMenu() {
     const float x = px + 20 * s, w = pw - 40 * s, bh = 30 * s, gap = 10 * s;
     bool resume = ui_.button(tr("Continue"), x, cy, w, bh);
     cy += bh + gap;
-    bool character = ui_.button(tr("Character (C)"), x, cy, w, bh);
+    bool character = ui_.button(trf("Character ({})", bindings_.label(Command::Character)), x, cy, w, bh);
     cy += bh + gap;
     bool options = ui_.button(tr("Options"), x, cy, w, bh);
     cy += bh + gap;
@@ -1288,7 +1353,8 @@ void Game::drawCharacterChoice(float s, const Camera& camera) {
         bar(1, tr("Speed"), who.speed);
         bar(0, tr("Jump##stat"), who.height);
     }
-    const std::string keys = tr("A/D or arrows: choose   ·   Space: go   ·   C: change later");
+    const std::string keys = trf("{} / {}: choose   ·   {}: go   ·   {}: change later", bindings_.label(Command::Left), bindings_.label(Command::Right),
+                                 bindings_.label(Command::Jump), bindings_.label(Command::Character));
     const float kw = Overlay::textWidth(keys, 0.85f * s) + 24 * s, kh = Overlay::lineHeight(0.85f * s) + 10 * s;
     o.rect((W - kw) * 0.5f, H - 18 * s - kh, kw, kh, 0x14100CD8);
     o.textCentered(W * 0.5f, H - 18 * s - kh + 5 * s, keys, UiColor::kText, 0.85f * s);
@@ -1369,7 +1435,9 @@ void Game::drawHud(const Camera& camera) {
                         .height = H,
                         .scale = s,
                         .seconds = frameSeconds_,
-                        .time = time_},
+                        .time = time_,
+                        .actions = ownCharacter().actions,
+                        .actionsHeld = ownActionsHeld()},
                        o);
     }
     // bottom right: resource pouch, left of it (defense) the action bar
@@ -1391,7 +1459,7 @@ void Game::drawHud(const Camera& camera) {
     if (character_.blend() < 0.5f) // above the messages
         drawChat(s, noticesBottom - (Overlay::lineHeight(s) + 6 * s) * (float)notices_.size() - 8 * s);
     if (buildMode_ && inGameView()) drawBuildHud(s);
-    if (mode_ == Mode::Online && window_.input().isKeyDown(VK_TAB) && !buildMode_) drawPlayerList();
+    if (mode_ == Mode::Online && bindings_.held(Command::Players) && !buildMode_) drawPlayerList();
 }
 
 // Crosshair; if it aims at an opponent within reach: red with the name, at a tree (with the lumberjack axe): species
@@ -1421,14 +1489,14 @@ void Game::drawChopTarget(float s) {
         const int billet = forest_.findBillet(*world_, player_.state().feet, player_.camera().yaw, index);
         if (billet >= 0 && now_ - forest_.billetsSince(billet) >= kBilletFlight) {
             o.textCentered(cx, cy + 22 * s, tr("Firewood"), UiColor::kText, s, true, FontStyle::Bold);
-            o.textCentered(cx, cy + 22 * s + lh + 2 * s, trf("E: pick up (+{} wood)", kWoodPerBillet),
+            o.textCentered(cx, cy + 22 * s + lh + 2 * s, trf("{}: pick up (+{} wood)", bindings_.label(Command::Use), kWoodPerBillet),
                            UiColor::kTextDim, s);
             return;
         }
         if (target < 0 && forest_.findLog(*world_, player_.state().feet, player_.camera().yaw, now_) >= 0) {
             o.textCentered(cx, cy + 22 * s, tr("Fallen trunk"), UiColor::kText, s, true, FontStyle::Bold);
             o.textCentered(cx, cy + 22 * s + lh + 2 * s,
-                           axe ? trf("Left click: chop into firewood ({} blows)", kLogChops)
+                           axe ? trf("{}: chop into firewood ({} blows)", bindings_.label(Command::Attack), kLogChops)
                                : std::string(tr("Axe needed")),
                            axe ? UiColor::kTextDim : UiColor::kError, s);
             return;
@@ -1445,8 +1513,8 @@ void Game::drawChopTarget(float s) {
             const bool mining = rock >= 0 && (pick || hand < 0);
             const ResourceNode& n = resources_[(size_t)(mining ? rock : hand)];
             const std::string hint =
-                !mining ? std::string(tr("E: pick up"))
-                : pick  ? trf("Left click: mine ({} of {})", resourceField_.hits(rock), resourceHits(n.kind))
+                !mining ? trf("{}: pick up", bindings_.label(Command::Use))
+                : pick  ? trf("{}: mine ({} of {})", bindings_.label(Command::Attack), resourceField_.hits(rock), resourceHits(n.kind))
                         : std::string(tr("Pickaxe needed"));
             o.textCentered(cx, cy + 22 * s, tr(resourceName(n.kind)), UiColor::kText, s, true, FontStyle::Bold);
             o.textCentered(cx, cy + 22 * s + lh + 2 * s, hint, mining && !pick ? UiColor::kError : UiColor::kTextDim, s);
@@ -1458,7 +1526,7 @@ void Game::drawChopTarget(float s) {
             if (p.id != enemy) continue;
             o.textCentered(cx, cy + 22 * s, p.name, 0xFFB4A8FF, s, true, FontStyle::Bold);
             o.textCentered(cx, cy + 22 * s + lh + 2 * s,
-                           trf("{} · left click: attack", tr(factionDef(p.faction).name)), UiColor::kTextDim, s);
+                           trf("{} · {}: attack", tr(factionDef(p.faction).name), bindings_.label(Command::Attack)), UiColor::kTextDim, s);
         }
         return;
     }
@@ -1475,7 +1543,7 @@ void Game::drawChopTarget(float s) {
     o.textCentered(cx, y, tr(treeSpeciesName(t)), UiColor::kText, s);
     o.rect(cx - w * 0.5f - 1 * s, y + lh + 4 * s - 1 * s, w + 2 * s, h + 2 * s, 0x000000A0);
     o.rect(cx - w * 0.5f, y + lh + 4 * s, w * (float)damage / (float)toughness, h, 0xD9B47EFF);
-    const std::string hint = damage == 0 ? trf("Left click: fell ({} blows)", left)
+    const std::string hint = damage == 0 ? trf("{}: fell ({} blows)", bindings_.label(Command::Attack), left)
                              : left == 1 ? std::string(tr("1 more blow"))
                                          : trf("{} more blows", left);
     o.textCentered(cx, y + lh + h + 8 * s, hint, UiColor::kTextDim, s);
@@ -1521,7 +1589,8 @@ float Game::drawVitalsAndHotbar(float s) {
     for (int i = 0; i < kHotbarSlots; ++i) {
         const float x = x0 + slot + handGap + (float)i * (slot + gap);
         drawSlot(x, kFirstBagSlot + i, UiColor::kPanelBorder);
-        o.text(x + 4 * s, y + 2 * s, std::format("{}", i + 1), UiColor::kTextDim, 0.8f * s);
+        o.text(x + 4 * s, y + 2 * s, fitText(bindings_.label((Command)((int)Command::Hotbar1 + i)), slot - 8 * s, 0.8f * s),
+               UiColor::kTextDim, 0.8f * s);
     }
 
     // Above it health (red, with numbers) and stamina (golden) over the whole width
@@ -1612,7 +1681,7 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
             o.textCentered(W * 0.5f, H * 0.5f + 36 * s, tr("In bed: you recover faster · move: get up"),
                            UiColor::kAccent, s, true);
         else if (nearOwnBed())
-            o.textCentered(W * 0.5f, H * 0.5f + 36 * s, tr("E: lie down in the bed (recover)"), UiColor::kAccent, s, true);
+            o.textCentered(W * 0.5f, H * 0.5f + 36 * s, trf("{}: lie down in the bed (recover)", bindings_.label(Command::Use)), UiColor::kAccent, s, true);
     }
 
     // Health bars above the forest creatures (only in the game picture, not over menus)
@@ -1661,7 +1730,7 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
     case DefensePhase::Prepare:
         title = trf("Round {} of {} · preparation", d.round, d.rounds);
         info = (d.secondsLeft >= 0 ? clockText(defense_.secondsLeft()) + " · " : std::string()) +
-               trf("Ready {} of {} · V: {}", d.ready, std::max<int>(d.voters, 1),
+               trf("Ready {} of {} · {}: {}", d.ready, std::max<int>(d.voters, 1), bindings_.label(Command::Ready),
                            ready_ ? tr("not ready") : tr("ready"));
         infoColor = ready_ ? UiColor::kOk : UiColor::kText;
         break;
@@ -1702,15 +1771,16 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
     // What is still missing or possible before the round (below the box)
     if (d.phase == DefensePhase::Setup || d.phase == DefensePhase::Prepare) {
         std::string hint;
-        if (!defense_.bedOf(ownId())) hint = tr("B: set up your bed (needed to be ready)");
-        if (d.nexusMovable) hint += (hint.empty() ? "" : " · ") + std::string(tr("N: move the nexus once"));
+        if (!defense_.bedOf(ownId())) hint = trf("{}: set up your bed (needed to be ready)", bindings_.label(Command::Bed));
+        if (d.nexusMovable) hint += (hint.empty() ? "" : " · ") + trf("{}: move the nexus once", bindings_.label(Command::Nexus));
         if (!hint.empty())
             o.textCentered(W * 0.5f, py + ph + 4 * s, hint, UiColor::kAccent, s, true);
         // First steps while no tool is there yet: what to start with and where to craft
         const Inventory& inv = inventory_.view();
         if (countItem(inv, kItemStoneAxe) + countItem(inv, kItemStonePickaxe) + countItem(inv, kItemIronPickaxe) == 0)
             o.textCentered(W * 0.5f, py + ph + 4 * s + (hint.empty() ? 0 : lh + 2 * s),
-                           tr("E: pick up branches and stones · C: craft (stone axe, pickaxe) · G: build"),
+                           trf("{}: pick up branches and stones · {}: craft (stone axe, pickaxe) · {}: build", bindings_.label(Command::Use),
+                               bindings_.label(Command::Character), bindings_.label(Command::Build)),
                            UiColor::kText, s, true);
     }
 
@@ -1915,22 +1985,23 @@ void Game::drawActionBar(float s, float rightEdge) {
     enum class Look { Normal, Hint, On, Off };
     struct Button {
         ActionIcon  icon;
-        const char* key;
+        std::string key; // what to press for it (as the player chose: bindings_)
         std::string_view label;
         Look        look;
         uint32_t    color, accent;
     };
+    auto key = [&](Command command) { return bindings_.label(command); };
     std::vector<Button> buttons = {
-        {ActionIcon::Gather, "E", tr("Gather"), over ? Look::Off : Look::Normal, 0xC9A27A, 0x8A6440},
-        {ActionIcon::Craft, "C", tr("Craft"), over ? Look::Off : craftable ? Look::Hint : Look::Normal, 0x6E7680, 0x9A6A3A},
-        {ActionIcon::Build, "G", tr("Build"), over ? Look::Off : buildMode_ ? Look::On : Look::Normal, 0x8C877E, 0x8A6440},
-        {ActionIcon::Bed, "B", hasBed ? tr("Move bed") : tr("Bed"), over ? Look::Off : hasBed ? Look::Normal : Look::Hint,
+        {ActionIcon::Gather, key(Command::Use), tr("Gather"), over ? Look::Off : Look::Normal, 0xC9A27A, 0x8A6440},
+        {ActionIcon::Craft, key(Command::Character), tr("Craft"), over ? Look::Off : craftable ? Look::Hint : Look::Normal, 0x6E7680, 0x9A6A3A},
+        {ActionIcon::Build, key(Command::Build), tr("Build"), over ? Look::Off : buildMode_ ? Look::On : Look::Normal, 0x8C877E, 0x8A6440},
+        {ActionIcon::Bed, key(Command::Bed), hasBed ? tr("Move bed") : tr("Bed"), over ? Look::Off : hasBed ? Look::Normal : Look::Hint,
          0x7A5636, 0xC0392B},
     };
     if (d.nexusMovable)
-        buttons.push_back({ActionIcon::Nexus, "N", tr("Move nexus"), Look::Normal, 0x5A5650, 0x6FD3FF});
+        buttons.push_back({ActionIcon::Nexus, key(Command::Nexus), tr("Move nexus"), Look::Normal, 0x5A5650, 0x6FD3FF});
     if (voting)
-        buttons.push_back({ActionIcon::Ready, "V", ready_ ? tr("Ready") : tr("Ready?"),
+        buttons.push_back({ActionIcon::Ready, key(Command::Ready), ready_ ? tr("Ready") : tr("Ready?"),
                            ready_ ? Look::On : hasBed ? Look::Hint : Look::Off, 0x5A3E26, 0xE8BE6A});
 
     const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px;
@@ -1957,9 +2028,10 @@ void Game::drawActionBar(float s, float rightEdge) {
         const float alpha = b.look == Look::Off ? 0.35f : 1.0f;
         drawActionIcon(o, b.icon, bx + std::round((box - icon) * 0.5f), y + std::round((box - icon) * 0.5f), px, b.color,
                        b.accent, alpha);
-        // Key at the top left in the box, name below it
-        o.rect(bx + t, y + t, Overlay::textWidth(b.key, small, FontStyle::Bold) + 6 * s, labelH, 0x000000A0);
-        o.text(bx + t + 3 * s, y + t, b.key, b.look == Look::Off ? UiColor::kTextDim : UiColor::kAccent, small, false,
+        // Key at the top left in the box (a long name is shortened to the box), name below it
+        const std::string shown = fitText(b.key, box - 2 * t - 6 * s, small);
+        o.rect(bx + t, y + t, Overlay::textWidth(shown, small, FontStyle::Bold) + 6 * s, labelH, 0x000000A0);
+        o.text(bx + t + 3 * s, y + t, shown, b.look == Look::Off ? UiColor::kTextDim : UiColor::kAccent, small, false,
                FontStyle::Bold);
         o.textCentered(x + widths[i] * 0.5f, y + box + 2 * s, b.label,
                        b.look == Look::Off ? UiColor::kTextDim : UiColor::kText, small);
@@ -1978,8 +2050,11 @@ void Game::drawBuildHud(float s) {
         if (in.item != 0) cost += std::format("{}{} {}", cost.empty() ? "" : ", ", in.count, tr(findItem(in.item)->name));
     const std::string problem = buildProblem(piece);
     const std::string line1 = trf("Build: {} ({})", tr(def.name), cost);
-    const std::string line2 = problem.empty() ? tr("Left click: build · R: turn · Tab: next piece · right click: tear down · G: done")
-                                              : tr("Not possible: ") + problem;
+    auto key = [&](Command command) { return bindings_.label(command); };
+    const std::string line2 =
+        problem.empty() ? trf("{}: build · {}: turn · {}: next piece · {}: tear down · {}: done", key(Command::Attack),
+                              key(Command::BuildTurn), key(Command::BuildNext), key(Command::BuildRemove), key(Command::Build))
+                        : tr("Not possible: ") + problem;
     const float lh = Overlay::lineHeight(s);
     const float w = std::max(Overlay::textWidth(line1, s, FontStyle::Bold), Overlay::textWidth(line2, s)) + 20 * s;
     const float y = H - 110 * s - 2 * lh;

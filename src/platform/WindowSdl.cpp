@@ -25,6 +25,7 @@ int toVirtualKey(SDL_Keycode key) {
     if (key >= SDLK_A && key <= SDLK_Z) return 'A' + (int)(key - SDLK_A);
     if (key >= SDLK_0 && key <= SDLK_9) return '0' + (int)(key - SDLK_0);
     if (key >= SDLK_F1 && key <= SDLK_F12) return VK_F1 + (int)(key - SDLK_F1);
+    if (key >= SDLK_KP_1 && key <= SDLK_KP_9) return VK_NUMPAD0 + 1 + (int)(key - SDLK_KP_1);
     switch (key) {
     case SDLK_BACKSPACE: return VK_BACK;
     case SDLK_TAB: return VK_TAB;
@@ -49,9 +50,32 @@ int toVirtualKey(SDL_Keycode key) {
     case SDLK_DOWN: return VK_DOWN;
     case SDLK_INSERT: return VK_INSERT;
     case SDLK_DELETE: return VK_DELETE;
+    case SDLK_KP_0: return VK_NUMPAD0; // (SDL orders the number pad 1..9, 0)
     default: return 0;
     }
 }
+
+// Button of a gamepad -> code of Input (core/InputCode.h), 0 = ignore
+InputCode toPadCode(Uint8 button) {
+    switch (button) {
+    case SDL_GAMEPAD_BUTTON_SOUTH: return input::kPadA;
+    case SDL_GAMEPAD_BUTTON_EAST: return input::kPadB;
+    case SDL_GAMEPAD_BUTTON_WEST: return input::kPadX;
+    case SDL_GAMEPAD_BUTTON_NORTH: return input::kPadY;
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return input::kPadLB;
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return input::kPadRB;
+    case SDL_GAMEPAD_BUTTON_BACK: return input::kPadBack;
+    case SDL_GAMEPAD_BUTTON_START: return input::kPadStart;
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return input::kPadLeftStick;
+    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return input::kPadRightStick;
+    case SDL_GAMEPAD_BUTTON_DPAD_UP: return input::kPadUp;
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return input::kPadDown;
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return input::kPadLeft;
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return input::kPadRight;
+    default: return input::kNone;
+    }
+}
+constexpr float kTriggerOn = 0.33f; // a trigger pulled further than this counts as a held button
 
 // Read the next character from UTF-8 (invalid bytes are skipped)
 char32_t nextCodepoint(const char*& p) {
@@ -79,6 +103,8 @@ void Window::create(const char* title, int clientWidth, int clientHeight, const 
     SDL_SetHint(SDL_HINT_APP_ID, appId_.c_str());
     if (hidden_) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen"); // no window on the screen (Vulkan: headless surface)
     if (!SDL_Init(SDL_INIT_VIDEO)) fatal("SDL_Init failed: {}", SDL_GetError());
+    // Gamepads: SDL reports every one plugged in (now or later) as an event; the game runs without them too
+    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) logInfo("Gamepads are not available: {}", SDL_GetError());
     setFatalDialog(&showFatalDialog);
 
     // Requested monitor: create the window centered on it (SDL also uses this position for fullscreen)
@@ -431,6 +457,32 @@ void Window::handleEvent(const void* e) {
         SDL_GetWindowSizeInPixels(window_, &w, &h);
         input_.onFinger((uint64_t)event.tfinger.fingerID, event.tfinger.x * (float)w, event.tfinger.y * (float)h,
                         event.type == SDL_EVENT_FINGER_DOWN, event.type == SDL_EVENT_FINGER_UP);
+        break;
+    }
+    // Gamepads: all that are plugged in feed the same Input (one player per program)
+    case SDL_EVENT_GAMEPAD_ADDED:
+        if (SDL_Gamepad* pad = SDL_OpenGamepad(event.gdevice.which))
+            logInfo("Gamepad: {}", SDL_GetGamepadName(pad) ? SDL_GetGamepadName(pad) : "unknown");
+        break;
+    case SDL_EVENT_GAMEPAD_REMOVED:
+        if (SDL_Gamepad* pad = SDL_GetGamepadFromID(event.gdevice.which)) SDL_CloseGamepad(pad);
+        input_.onPadGone();
+        break;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        input_.onPadButton(toPadCode(event.gbutton.button), event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
+        break;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+        const float value = std::clamp((float)event.gaxis.value / 32767.0f, -1.0f, 1.0f);
+        switch (event.gaxis.axis) {
+        case SDL_GAMEPAD_AXIS_LEFTX: input_.onPadAxis(input::kAxisLeftX, value); break;
+        case SDL_GAMEPAD_AXIS_LEFTY: input_.onPadAxis(input::kAxisLeftY, value); break;
+        case SDL_GAMEPAD_AXIS_RIGHTX: input_.onPadAxis(input::kAxisRightX, value); break;
+        case SDL_GAMEPAD_AXIS_RIGHTY: input_.onPadAxis(input::kAxisRightY, value); break;
+        case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: input_.onPadButton(input::kPadLT, value > kTriggerOn); break;
+        case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: input_.onPadButton(input::kPadRT, value > kTriggerOn); break;
+        default: break;
+        }
         break;
     }
     case SDL_EVENT_DROP_FILE: // a file dragged onto the window (editor: import)

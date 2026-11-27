@@ -1,0 +1,86 @@
+#pragma once
+
+#include <array>
+#include <map>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "core/InputCode.h"
+#include "rules/PlayStyle.h"
+
+class Input;
+
+// Keys of the game that the player can change (options "Controls").
+//
+// The game never asks for a key but for a command: "is Jump held", "was Use pressed". Every command has three places
+// for what triggers it – a key, an alternative key (both keyboard or mouse) and a button of the gamepad –, a standard
+// for each, and what the player chose instead (saved with the settings, only where it differs from the standard).
+// The actions of the character a project brings (rules/PlayStyle.h CharacterAction: the rune names their standard
+// keys) are rows of the same list while that character is played; the player changes them the same way.
+// Not here on purpose: Esc / Start (menu), Enter (chat) and the F keys of the debug tools – they are fixed.
+//
+// Client only: the server gets what the commands mean (PlayerCommand::buttons, ::actions), never the keys.
+enum class Command : uint8_t {
+    Forward, Back, Left, Right, Jump, Sprint,
+    Attack, Use, Character, Players, Hotbar1, Hotbar2, Hotbar3, Hotbar4, Hotbar5, Hotbar6,
+    Build, BuildNext, BuildTurn, BuildRemove, Bed, Nexus, Ready,
+    Count
+};
+enum class BindSection : uint8_t { Movement, Actions, QuickBar, Defense, Character, Count };
+constexpr int kBindSlots = kActionKeys; // key, alternative key, gamepad
+constexpr int kPadSlot = 2;
+const char* bindSectionName(BindSection section); // displayed (English)
+
+class Bindings {
+public:
+    struct Row {
+        std::string key;  // in the settings: "jump", or "action NAME" for an action of a character
+        std::string name; // displayed: English for a command (translate it), as the project wrote it for an action
+        BindSection section = BindSection::Movement;
+        std::array<InputCode, kBindSlots> standard{}, code{};
+        bool action = false;
+    };
+
+    explicit Bindings(const Input& input);
+
+    // --- Asking (the game) ---
+    bool held(Command command) const;    // while the game is active (mouse captured), like Input::isKeyDown
+    bool pressed(Command command) const; // in this frame, also without capture
+    bool actionHeld(size_t index) const; // action of the character played (index in CharacterStyle::actions)
+    // What to press for it, to name in a hint: the key – or the button, while the gamepad is what the player uses
+    std::string label(Command command) const;
+    // Call once per frame before asking (edges of what the touch controls hold)
+    void newFrame();
+    // Touch controls (phone): hold a command as if its key was down
+    void force(Command command, bool down) { forced_[(size_t)command] = down; }
+    void releaseForced() { forced_.fill(false); }
+
+    // --- The actions of the character played (rows of the section Character); cheap when nothing changed ---
+    void setActions(std::span<const CharacterAction> actions);
+
+    // --- Changing (options) ---
+    std::span<const Row> rows() const { return rows_; }
+    // Another key for this place of a row (0 = none); false if the code does not fit the place (a gamepad button
+    // only into the gamepad's, a key not into it) or cannot be bound at all
+    bool set(size_t row, int slot, InputCode code);
+    void resetAll();              // everything back to the standard, also for actions not shown now
+    bool allStandard() const { return saved_.empty(); }
+    // The same code triggers another command that applies at the same time (shown as a warning)
+    bool clashes(size_t row, int slot) const;
+
+    // --- Settings: lines "bind=KEY1 KEY2 PAD ROWKEY" (keys as inputCodes(), "-" = none) ---
+    void        loadLine(std::string_view value); // what follows "bind="
+    std::string settingsText() const;             // all lines, each with "\n"
+
+private:
+    void rebuild(); // rows_ from the commands, the actions and what is saved
+    bool down(const Row& row) const;
+
+    const Input*                         input_;
+    std::vector<Row>                     rows_;
+    std::vector<CharacterAction>         actions_;
+    std::map<std::string, std::array<InputCode, kBindSlots>> saved_; // by Row::key: what differs from the standard
+    std::array<bool, (size_t)Command::Count> forced_{}, forcedBefore_{}, forcedPressed_{};
+};

@@ -30,6 +30,7 @@
 #include "rules/NpcAi.h"
 #include "effects/GrassTrail.h"
 #include "game/Player.h"
+#include "game/Bindings.h"
 #include "game/TouchControls.h"
 #include "game/PlayerInventory.h"
 #include "game/RemotePlayers.h"
@@ -118,6 +119,7 @@ struct GameOptions {
     int         craft = -1;         // --craft N: craft recipe N as soon as possible (tests)
     int         build = -1;         // --build N: place building piece N in front of the figure once (tests)
     std::optional<Race> race;      // --race: race for new characters instead of the saved one
+    std::vector<InputCode> hold;  // --hold KEYS: these keys and gamepad buttons are held for the whole run (tests of the bindings)
     int         act = -1;          // --act N: press action N of the own character once per second (tests of runes)
     int         figure = -1;       // --figure: side view, start right away with this figure (0..4, rules/SideScroller.h)
     std::optional<Faction> faction; // --faction: faction instead of the saved one
@@ -503,7 +505,19 @@ private:
     Player                 player_;
     PlayerInventory        inventory_;
     CharacterScreen        character_;
-    TouchControls          touch_; // phone: stick left, camera right, buttons (becomes keys and mouse)
+    TouchControls          touch_; // phone: stick left, camera right, buttons (hold commands of bindings_)
+    // Which key means what (options "Controls", saved with the settings): the game asks it for commands, never
+    // Input for a fixed key
+    Bindings               bindings_{window_.input()};
+    uint8_t ownActionsHeld() const; // actions of the own character held right now (bit = index)
+    void padMenuKeys();           // gamepad in menus: directional pad and stick as arrow keys, A = Enter, B = Esc
+    // Options "Controls": the section shown, the place waiting for a key (row of bindings_ and slot; -1 = none) and
+    // the frame it began in (the click that began it does not count as the key)
+    int                    bindSection_ = 0;
+    int                    bindRow_ = -1, bindSlot_ = 0;
+    bool                   bindShown_ = false; // the page was drawn in the frame before
+    void drawControlsOptions(float x, float& cy, float w, float bottom);
+    void updateBindCapture();     // first in the frame: the waiting place takes the key
     ModelViewer            viewer_;
     bool                   viewerGrass_ = true; // grass in the model viewer (off: feet and shoes freely visible)
     RemotePlayers          remotes_;

@@ -161,6 +161,7 @@ set(COMMON_SOURCES
   src/models/TreeModels.cpp # tree models; the server needs the trunks from them (collision)
   src/models/TreeModels.h
   src/core/CommandLine.cpp
+  src/core/InputCode.cpp
   src/core/CommandLine.h
   src/core/Log.cpp
   src/core/Log.h
@@ -466,6 +467,7 @@ set(SOURCES
   src/game/SkyLight.h
   src/ui/ItemIcons.cpp
   src/ui/ItemIcons.h
+  src/game/Bindings.cpp
   src/game/Player.cpp
   src/game/Player.h
   src/game/TouchControls.cpp
@@ -526,7 +528,7 @@ target_include_directories(b3d_client SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_pa
 target_link_libraries(b3d_client PUBLIC b3d_server Vulkan::Vulkan)
 if(WIN32)
   target_compile_definitions(b3d_client PUBLIC VK_USE_PLATFORM_WIN32_KHR)
-  target_link_libraries(b3d_client PUBLIC ole32) # COM for WASAPI (sound)
+  target_link_libraries(b3d_client PUBLIC ole32 xinput) # COM for WASAPI (sound); XInput = gamepads
 elseif(ANDROID)
   target_link_libraries(b3d_client PUBLIC SDL3::SDL3 freetype android log)
 else()

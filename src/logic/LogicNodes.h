@@ -189,6 +189,8 @@ enum class LogicFn : uint16_t {
     // Graph of a HUD rune (game/HudGraph.cpp):
     HudHealth, HudStamina, HudValue, HudMatch, HudItemCount, HudScreen,
     HudText, HudBar, HudBox,
+    // Graphs on the client (camera, HUD): an action of the own character is held
+    OwnActionHeld,
     Count,
 };
 

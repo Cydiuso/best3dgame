@@ -27,6 +27,7 @@ enum : int {
     VK_DOWN = 0x28,
     VK_INSERT = 0x2D,
     VK_DELETE = 0x2E,
+    VK_NUMPAD0 = 0x60, // number pad 0..9 = 0x60..0x69
     // '0'..'9' and 'A'..'Z' as in ASCII
     VK_F1 = 0x70, // F1..F12 = 0x70..0x7B
 };

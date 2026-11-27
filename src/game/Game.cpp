@@ -358,8 +358,18 @@ int Game::run(const GameOptions& options) {
         // Phone: stick and buttons become keys and mouse before the game reads the input
         const bool touchPlaying = screen_ == Screen::Playing && window_.input().isMouseCaptured() &&
                                   !character_.isOpen() && !chatOpen_ && !debugPanel_;
-        touch_.update(window_.input(), (float)window_.clientWidth(), (float)window_.clientHeight(), hudScale(),
+        touch_.update(window_.input(), bindings_, (float)window_.clientWidth(), (float)window_.clientHeight(), hudScale(),
                       touchPlaying);
+        for (const InputCode code : options_.hold) { // --hold (tests): as if the player kept them down while playing
+            Input& input = window_.input();
+            if (screen_ != Screen::Playing || !input.isMouseCaptured() || input.isCodeHeld(code)) continue;
+            if (input::isPad(code)) input.onPadButton(code, true);
+            else if (code == input::kMouseLeft) input.injectMouseButton(true);
+            else if (code != input::kMouseRight) input.onKey(code, true);
+        }
+        bindings_.newFrame();
+        padMenuKeys();
+        updateBindCapture();
         switch (screen_) {
         case Screen::MainMenu:
             drawMainMenu();
@@ -425,6 +435,8 @@ int Game::run(const GameOptions& options) {
                     .maxHealth = maxHealth(inventory_.view().equipment()),
                     .seconds = dt,
                     .time = time_,
+                    .actions = ownCharacter().actions,
+                    .actionsHeld = ownActionsHeld(),
                 };
                 cameraGraphs_.run(own, frame, camera);
             }
@@ -803,8 +815,8 @@ void Game::updateCharacterChoice() {
     if (choosing_) {
         const Input& input = window_.input();
         int step = 0;
-        if (input.wasKeyPressed('A') || input.wasKeyPressed(VK_LEFT)) step = -1;
-        if (input.wasKeyPressed('D') || input.wasKeyPressed(VK_RIGHT)) step = 1;
+        if (bindings_.pressed(Command::Left)) step = -1;
+        if (bindings_.pressed(Command::Right)) step = 1;
         for (int i = 0; i < kSideFigures; ++i)
             if (input.wasKeyPressed('1' + i)) step = i - choice_;
         if (step != 0) {
@@ -812,7 +824,7 @@ void Game::updateCharacterChoice() {
             choiceSince_ = time_;
         }
         // Enter opens the chat: jumping starts it (Space, W, arrow up)
-        if (input.wasKeyPressed(VK_SPACE) || input.wasKeyPressed('W') || input.wasKeyPressed(VK_UP)) {
+        if (bindings_.pressed(Command::Jump) || bindings_.pressed(Command::Forward)) {
             choosing_ = false;
             choicePending_ = true;
         }
@@ -1477,7 +1489,7 @@ void Game::updateNetwork(double now) {
             if (screen_ != Screen::Playing) continue;
             const uint8_t changes = defense_.state().changes;
             std::vector<std::string> events;
-            defense_.onDefense(*defense, events);
+            defense_.onDefense(*defense, events, bindings_);
             if (sideView()) events.clear(); // the hints concern the defense (bed, voting, nexus)
             if (defense->state.changes != changes) ready_ = false; // new phase: the server has cleared the votes
             for (std::string& e : events) notify(std::move(e), UiColor::kAccent);
@@ -1518,14 +1530,14 @@ void Game::updatePlaying(float dt, double now) {
         if (input.wasKeyPressed(VK_ESCAPE)) {
             if (character_.isHolding()) character_.cancelHold();
             else closeCharacter();
-        } else if (input.wasKeyPressed('C')) {
+        } else if (bindings_.pressed(Command::Character)) {
             closeCharacter();
         }
-    } else if (input.wasKeyPressed('C') && sideView()) { // side view: C changes the figure (there is no bag)
+    } else if (bindings_.pressed(Command::Character) && sideView()) { // side view: C changes the figure (there is no bag)
         choosing_ = !choosing_ && !ownDead();
         choice_ = figureOf(player_.state().figure, player_.race());
         choiceSince_ = time_;
-    } else if (input.wasKeyPressed('C')) {
+    } else if (bindings_.pressed(Command::Character) && !chatOpen_) {
         openCharacter();
     } else if (!chatTookEsc && input.wasKeyPressed(VK_ESCAPE)) {
         if (!captured && debugPanel_) toggleDebugPanel(); // debug panel closed, keep playing
@@ -1535,7 +1547,7 @@ void Game::updatePlaying(float dt, double now) {
     // Quick bar: keys 1..6 (also with the character view open, not in the pause menu)
     if (captured || character_.isOpen())
         for (int i = 0; i < kHotbarSlots; ++i)
-            if (input.wasKeyPressed('1' + i)) useHotbar(i);
+            if (bindings_.pressed((Command)((int)Command::Hotbar1 + i))) useHotbar(i);
     if (input.wasKeyPressed(VK_F1 + 8)) toggleNpcs(); // F9: debug, like the button in the pause menu
     if (input.wasKeyPressed(VK_F1 + 1) && !character_.isOpen()) toggleDebugPanel(); // F2
     if (input.wasKeyPressed(VK_F1 + 2)) toggleCameraInfo(); // F3
@@ -1636,6 +1648,7 @@ void Game::updatePlaying(float dt, double now) {
         player_.setObstacles(std::move(others), std::move(logs), std::move(boxes), std::move(beds), forest_.felledFlags(),
                              allShapes_);
         player_.setStyle(ownCharacter());
+        bindings_.setActions(ownCharacter().actions); // its keys: rows of the options "Controls"
         if (const bool side = sideView(); side != wasSideView_) { // the logic switched: the side camera starts anew
             wasSideView_ = side;
             sideCamValid_ = false;
@@ -1650,7 +1663,7 @@ void Game::updatePlaying(float dt, double now) {
     }
 
     // Keep simulating while paused too (without input): online the world keeps running after all
-    int steps = player_.update(input, *world_, dt);
+    int steps = player_.update(input, bindings_, *world_, dt);
     if (mode_ == Mode::Online && steps > 0) net_.sendInput(player_.pendingCommands(), inventory_.pendingActions(), now);
     if (mode_ == Mode::Local) updateLocalWorld(dt); // NPC and combat (online the server does that)
     remotes_.update(dt);
@@ -1686,8 +1699,9 @@ void Game::updateChopping(float dt) {
     const Input& input = window_.input();
     // flying: only watch; side view: you jump on enemies, there is no blow
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !flying() && !sideView();
-    if (input.wasMouseClicked() && inGame && !buildMode_) chopHeld_ = true; // the click that captures the mouse first does not count
-    if (!input.isMouseDown() || !inGame) chopHeld_ = false;
+    // (the click that captures the mouse first does not count)
+    if (bindings_.pressed(Command::Attack) && inGame && !buildMode_) chopHeld_ = true;
+    if (!bindings_.held(Command::Attack) || !inGame) chopHeld_ = false;
 
     if (hitStop_ > 0) {
         hitStop_ -= dt; // hitstop: the blow stands still briefly (the end shifts along)
@@ -1778,23 +1792,26 @@ void Game::updateBuilding() {
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView();
     const DefensePhase phase = defense_.state().phase;
     if (phase == DefensePhase::Won || phase == DefensePhase::Lost) buildMode_ = false;
-    if (inGame && input.wasKeyPressed('G')) {
+    if (inGame && bindings_.pressed(Command::Build)) {
         buildMode_ = !buildMode_;
-        if (buildMode_) notify(tr("Build mode: Tab chooses the piece, R turns, left click builds, right click tears down, G ends it."));
+        if (buildMode_)
+            notify(trf("Build mode: {} chooses the piece, {} turns, {} builds, {} tears down, {} ends it.",
+                       bindings_.label(Command::BuildNext), bindings_.label(Command::BuildTurn),
+                       bindings_.label(Command::Attack), bindings_.label(Command::BuildRemove), bindings_.label(Command::Build)));
     }
     if (!buildMode_ || !inGame) return;
-    if (input.wasKeyPressed(VK_TAB)) {
+    if (bindings_.pressed(Command::BuildNext)) {
         buildKind_ = (buildKind_ + 1) % kPieceKinds;
         buildRotation_ = 0;
     }
-    if (input.wasKeyPressed('R')) buildRotation_ = (buildRotation_ + 1) % 4;
-    if (input.wasMouseClicked()) {
+    if (bindings_.pressed(Command::BuildTurn)) buildRotation_ = (buildRotation_ + 1) % 4;
+    if (bindings_.pressed(Command::Attack)) {
         const Piece piece = buildCandidate();
         const std::string problem = buildProblem(piece);
         if (!problem.empty()) notify(trf("Not possible here: {}.", problem), UiColor::kError);
         else inventory_.build((uint8_t)piece.kind, piece.i, piece.j, piece.dir);
     }
-    if (input.wasRightClicked()) {
+    if (bindings_.pressed(Command::BuildRemove)) {
         const int index = findPiece(pieces_, world_->terrain(), player_.state().feet, player_.camera().yaw);
         if (index < 0) return;
         if (phase == DefensePhase::Attack) notify(tr("Nothing is torn down during the attack."), UiColor::kError);
@@ -1864,15 +1881,16 @@ void Game::updateDefense(float dt) {
         options_.craft = -1;
     // E: billet (updateBillets), otherwise pick up a branch or stone in front of you – otherwise, at the own bed, lie
     // down in it (the server checks the same way)
-    if (inGame && !over && !billetTaken_ && input.wasKeyPressed('E')) {
+    if (inGame && !over && !billetTaken_ && bindings_.pressed(Command::Use)) {
         const int node = findResource(resources_, resourceField_, player_.state().feet, player_.camera().yaw, true, now_);
         if (node >= 0) inventory_.gather((uint16_t)node, false);
         else if (const int object = usableObject(); object >= 0) inventory_.useObject((uint16_t)object); // a lever, a door
         else if (nearOwnBed()) inventory_.lieDown();
     }
     if (options_.rest && nearOwnBed() && inventory_.lieDown()) options_.rest = false; // --rest (tests)
-    if (voting && inGame && input.wasKeyPressed('V')) {
-        if (!ready_ && !hasBed) notify(tr("First set up your bed (B) – you start every round there."), UiColor::kError);
+    if (voting && inGame && bindings_.pressed(Command::Ready)) {
+        if (!ready_ && !hasBed)
+            notify(trf("First set up your bed ({}) – you start every round there.", bindings_.label(Command::Bed)), UiColor::kError);
         else if (inventory_.vote(!ready_)) {
             ready_ = !ready_;
             notify(ready_ ? tr("You are ready for the next round.") : tr("You are no longer ready."), UiColor::kTextDim);
@@ -1881,7 +1899,7 @@ void Game::updateDefense(float dt) {
     // B: set up the bed 2 m in front of the figure or move it there (the server checks the spot the same way)
     const PlayerState& self = player_.state();
     const float yaw = player_.camera().yaw;
-    if (inGame && !over && input.wasKeyPressed('B')) {
+    if (inGame && !over && bindings_.pressed(Command::Bed)) {
         const float x = self.feet.x + std::sin(yaw) * kBedDistance, z = self.feet.z - std::cos(yaw) * kBedDistance;
         const DefenseState& d = defense_.state();
         const std::string problem = trText(bedSpotProblem(*world_, x, z, d.nexusX, d.nexusZ, defense_.beds(), ownId()));
@@ -1889,14 +1907,14 @@ void Game::updateDefense(float dt) {
         else if (inventory_.placeBed(x, z, yaw)) notify(hasBed ? tr("Bed moved.") : tr("Bed set up."), UiColor::kOk);
     }
     // N (twice): move the nexus 3 m in front of the figure – only before the first round and only once
-    if (inGame && defense_.state().nexusMovable && input.wasKeyPressed('N')) {
+    if (inGame && defense_.state().nexusMovable && bindings_.pressed(Command::Nexus)) {
         const float x = self.feet.x + std::sin(yaw) * 3.0f, z = self.feet.z - std::cos(yaw) * 3.0f;
         const std::string problem = trText(nexusSpotProblem(*world_, x, z, defense_.beds()));
         if (!problem.empty()) {
             notify(trf("The nexus cannot stand here: {}.", problem), UiColor::kError);
         } else if (time_ - nexusConfirmAt_ > 3.0f) {
             nexusConfirmAt_ = time_;
-            notify(tr("Move the nexus here? This works only once – press N again to confirm."),
+            notify(trf("Move the nexus here? This works only once – press {} again to confirm.", bindings_.label(Command::Nexus)),
                    UiColor::kAccent);
         } else if (inventory_.moveNexus(x, z)) {
             nexusConfirmAt_ = -100;
@@ -2405,7 +2423,7 @@ void Game::onChopImpact() {
         combatFx_.impact(at, Vec3{std::sin(yaw), 0, -std::cos(yaw)}, CombatEffects::Material::Wood, 5);
         audio_.chopWood(at);
         if (mode_ == Mode::Online || !forest_.chopLog(*world_, tree, now_)) return; // online: the server
-        notify(tr("Trunk chopped up – E: pick up the firewood"), UiColor::kOk);
+        notify(trf("Trunk chopped up – {}: pick up the firewood", bindings_.label(Command::Use)), UiColor::kOk);
         return;
     }
     if (swingTarget_ < 0) return; // into empty air
@@ -2435,7 +2453,7 @@ void Game::onChopImpact() {
 void Game::updateBillets() {
     billetTaken_ = false;
     const Input& input = window_.input();
-    const bool key = input.isMouseCaptured() && !character_.isOpen() && !chatOpen_ && input.wasKeyPressed('E');
+    const bool key = input.isMouseCaptured() && !character_.isOpen() && !chatOpen_ && bindings_.pressed(Command::Use);
     const bool test = options_.gather && time_ - lastAutoGather_ > 0.3f;
     if (!key && !test) return;
     int index = 0;
@@ -2595,6 +2613,7 @@ void Game::loadSettings() {
         else if (line.starts_with("uiscale="))
             uiScalePercent_ = std::clamp(atoi(line.c_str() + 8), kMinUiScale, kMaxUiScale);
         else if (line.starts_with("language=")) language_ = line.substr(9);
+        else if (line.starts_with("bind=")) bindings_.loadLine(std::string_view(line).substr(5));
     }
     chooseStartLanguage(options_.language, language_, options_.maxFrames > 0);
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
@@ -2624,6 +2643,32 @@ void Game::saveSettings() const {
         << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\nuiscale=" << uiScalePercent_
         << "\nmonitor=" << monitor_ << "\n";
     if (!language_.empty()) out << "language=" << language_ << "\n";
+    out << bindings_.settingsText(); // keys the player changed (game/Bindings.h)
+}
+
+// The actions of the own character held right now (bit = index), for the graphs of camera and HUD
+uint8_t Game::ownActionsHeld() const {
+    uint8_t held = 0;
+    for (size_t a = 0; a < ownCharacter().actions.size() && a < 8; ++a)
+        if (bindings_.actionHeld(a)) held |= (uint8_t)(1u << a);
+    return held;
+}
+
+// A gamepad in the menus: the widgets are operated with the keyboard already (arrows, Enter, Esc – ui/Ui), so its
+// buttons become those keys while no game is being played. Start is the menu everywhere, like Esc
+void Game::padMenuKeys() {
+    Input& input = window_.input();
+    if (bindRow_ >= 0) return; // the options wait for a button to bind
+    if (input.wasCodePressed(input::kPadStart)) input.injectPress(VK_ESCAPE);
+    if (input.isMouseCaptured()) return;
+    static constexpr std::pair<InputCode, int> kKeys[] = {
+        {input::kPadUp, VK_UP},       {input::kPadLeftStickUp, VK_UP},       {input::kPadDown, VK_DOWN},
+        {input::kPadLeftStickDown, VK_DOWN}, {input::kPadLeft, VK_LEFT},     {input::kPadLeftStickLeft, VK_LEFT},
+        {input::kPadRight, VK_RIGHT}, {input::kPadLeftStickRight, VK_RIGHT}, {input::kPadA, VK_RETURN},
+        {input::kPadB, VK_ESCAPE},
+    };
+    for (const auto& [button, key] : kKeys)
+        if (input.wasCodePressed(button)) input.injectPress(key);
 }
 
 std::vector<int> Game::msaaSteps() const {
@@ -2909,6 +2954,13 @@ void Game::runUiScript(int frame) {
             if (arg == name) tap(key), known = true;
         // A key that moves the caret of a text field: the next "type" goes in there instead of at the end
         if (arg == "left" || arg == "right" || arg == "home" || arg == "delete" || arg == "backspace") uiTypeAtCaret_ = true;
+        // ... or anything that can be bound (core/InputCode.h): "key x", "key mouse-right", "key pad-a"
+        if (const InputCode code = known ? input::kNone : inputCodeFromKey(arg); code) {
+            known = true;
+            if (input::isPad(code)) input.onPadButton(code, true), input.onPadButton(code, false);
+            else if (code == input::kMouseRight) input.onRightClick(input.mouseX(), input.mouseY()), input.onRightRelease();
+            else tap(code);
+        }
         if (!known) logInfo("UI script: unknown key \"{}\"", arg);
     } else if (verb == "wait") {
         uiNextStepFrame_ = frame + std::max(1, std::atoi(arg.c_str()));

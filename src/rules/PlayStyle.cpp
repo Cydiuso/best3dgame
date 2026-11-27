@@ -20,21 +20,6 @@ bool parseNumber(const std::string& word, float& value, float min, float max) {
 }
 } // namespace
 
-std::span<const ActionKey> actionKeys() {
-    static const ActionKey keys[] = {
-        {"q", "Q"}, {"f", "F"}, {"r", "R"}, {"t", "T"}, {"g", "G"}, {"x", "X"}, {"z", "Z"}, {"1", "1"}, {"2", "2"},
-        {"3", "3"}, {"4", "4"}, {"shift", trKey("Shift")}, {"ctrl", trKey("Ctrl")}, {"alt", trKey("Alt")},
-        {"mouse-left", trKey("Left mouse button")}, {"mouse-right", trKey("Right mouse button")},
-    };
-    return keys;
-}
-
-const char* actionKeyName(std::string_view key) {
-    for (const ActionKey& k : actionKeys())
-        if (key == k.key) return k.name;
-    return "";
-}
-
 int CharacterStyle::actionIndex(std::string_view wanted) const {
     for (size_t i = 0; i < actions.size(); ++i)
         if (actions[i].name == wanted) return (int)i;
@@ -129,7 +114,9 @@ void appendCharacterText(const CharacterStyle& style, std::string& out) {
     for (const auto& f : characterFields()) out += std::format("{} {}\n", f.key, numberText(style.*f.member));
     if (style.movement == Movement::Side)
         for (const SideField& f : sideFields()) out += std::format("rule {} {}\n", f.key, numberText(style.side.*f.member));
-    for (const CharacterAction& a : style.actions) out += std::format("action {} {}\n", quoteText(a.name), a.key);
+    for (const CharacterAction& a : style.actions)
+        out += std::format("action {} {} {} {}\n", quoteText(a.name), inputCodeKey(a.keys[0]), inputCodeKey(a.keys[1]),
+                           inputCodeKey(a.keys[2]));
     style.graph.appendText(out);
 }
 
@@ -170,8 +157,16 @@ bool parseCharacterLine(const std::vector<std::string>& w, CharacterStyle& style
         return true; // unknown rule of a newer version: skip
     }
     if (w[0] == "action" && w.size() >= 3) {
-        if (style.actions.size() < (size_t)kMaxCharacterActions && style.actionIndex(w[1]) < 0 && !w[1].empty())
-            style.actions.push_back({w[1], actionKeyName(w[2])[0] ? w[2] : std::string("q")});
+        if (style.actions.size() < (size_t)kMaxCharacterActions && style.actionIndex(w[1]) < 0 && !w[1].empty()) {
+            CharacterAction action{.name = w[1], .keys = {}};
+            // Key, alternative key, gamepad – each in its place: a gamepad button named as a key would never be
+            // offered for change in the options (their third column is the gamepad's)
+            for (size_t i = 0; i < (size_t)kActionKeys && i + 2 < w.size(); ++i) {
+                const InputCode code = inputCodeFromKey(w[i + 2]);
+                if (code && input::isPad(code) == (i == 2)) action.keys[i] = code;
+            }
+            style.actions.push_back(std::move(action));
+        }
         return true;
     }
     for (const auto& f : characterFields())

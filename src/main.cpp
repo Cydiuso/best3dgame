@@ -241,6 +241,15 @@ int runGame(const std::vector<std::string>& args) {
         } else if (strcmp(a, "--race") == 0) {
             options.race = raceFromKey(arg(++i));
             if (!options.race) logInfo("Unknown race \"{}\" - allowed: human, elf, orc, mossling", arg(i));
+        } else if (strcmp(a, "--hold") == 0 && i + 1 < argc) { // hold keys or gamepad buttons for the whole run (tests)
+            // Names as in core/InputCode.h, separated by commas: --hold w,shift  --hold pad-ls-up,pad-a
+            const std::string_view list = arg(++i);
+            for (size_t pos = 0; pos <= list.size();) {
+                const size_t end = std::min(list.find(',', pos), list.size());
+                if (const InputCode code = inputCodeFromKey(list.substr(pos, end - pos))) options.hold.push_back(code);
+                else logInfo("Unknown key \"{}\" for --hold", list.substr(pos, end - pos));
+                pos = end + 1;
+            }
         } else if (strcmp(a, "--act") == 0 && i + 1 < argc) { // press action N of the character once per second (tests)
             options.act = atoi(arg(++i));
         } else if (strcmp(a, "--figure") == 0) { // side view: choose the figure right away (tests)
