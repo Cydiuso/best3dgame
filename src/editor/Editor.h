@@ -645,6 +645,13 @@ private:
     std::string assetSearch_;
     AssetFilter assetFilter_ = AssetFilter::All;
     std::string assetFolder_;                // folder the asset browser shows (empty = top level)
+    // The folders shown before, as in a file manager: the side buttons "back" and "forward" of the mouse over the
+    // asset browser (or Alt + left/right) go through them. No place that shows another folder reports it – drawAssets
+    // notices that the folder is another one than in the frame before
+    std::vector<std::string> assetBack_, assetForward_;
+    std::string assetFolderSeen_;            // the folder of the frame before
+    std::string assetHistoryOf_;             // ... and the project (another one: the history starts anew)
+    void assetGo(int direction);             // -1 = back, +1 = forward
     std::string cardChosen_;                 // card selected there: its path; a folder with a '/' at the end
     double      cardClickAt_ = -10;          // last click on a card (a double click opens it)
     std::string cardClicked_;

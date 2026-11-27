@@ -468,6 +468,8 @@ void Window::handleEvent(const void* e) {
         if (event.button.button == SDL_BUTTON_LEFT) input_.onClick(event.button.x * scale, event.button.y * scale);
         else if (event.button.button == SDL_BUTTON_RIGHT)
             input_.onRightClick(event.button.x * scale, event.button.y * scale);
+        else if (event.button.button == SDL_BUTTON_X1) input_.onKey(VK_XBUTTON1, true); // side buttons: back,
+        else if (event.button.button == SDL_BUTTON_X2) input_.onKey(VK_XBUTTON2, true); // forward
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (event.button.button == SDL_BUTTON_LEFT && swallowRelease_) {
@@ -476,6 +478,8 @@ void Window::handleEvent(const void* e) {
         }
         if (event.button.button == SDL_BUTTON_LEFT) input_.onRelease(event.button.x * scale, event.button.y * scale);
         else if (event.button.button == SDL_BUTTON_RIGHT) input_.onRightRelease();
+        else if (event.button.button == SDL_BUTTON_X1) input_.onKey(VK_XBUTTON1, false);
+        else if (event.button.button == SDL_BUTTON_X2) input_.onKey(VK_XBUTTON2, false);
         break;
     case SDL_EVENT_WINDOW_HIT_TEST:
         // X11: a press on the title bar or an edge was handed to the window manager. If the spot was still armed

@@ -40,6 +40,7 @@ public:
     bool wasMouseReleased() const { return frameReleased_; }               // left button released
     bool isMouseDown() const { return !textMode_ && !swallowed_ && mouseDown_; } // left button held
     bool wasRightClicked() const { return !textMode_ && frameRightClicked_; }
+    // (the side buttons "back" and "forward" of a mouse are keys: wasKeyPressed(VK_XBUTTON1 / VK_XBUTTON2))
     bool isRightMouseDown() const { return !textMode_ && !swallowed_ && rightDown_; } // right button held (editor camera)
     // Mouse wheel in the current frame: notches (positive = rotated away from the user)
     float wheel() const { return frameWheel_; }

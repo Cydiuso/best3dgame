@@ -27,6 +27,7 @@ namespace {
 constexpr double kDoubleClick = 0.45; // s between two clicks on the same card that open it
 constexpr float  kStripH = 24;        // units: strip with the path above the cards
 constexpr int    kF2 = VK_F1 + 1;
+constexpr size_t kFolderHistory = 50; // folders to go back through
 
 std::string renameKeyOf(std::string_view path) { return "card " + std::string(path); }
 
@@ -716,6 +717,23 @@ void Editor::newEntryMenu() {
 // ---------------------------------------------------------------------------------------------------------------------
 // The area
 // ---------------------------------------------------------------------------------------------------------------------
+// One step through the folders shown before (-1) or back again (+1). Folders that are gone meanwhile are left out
+void Editor::assetGo(int direction) {
+    std::vector<std::string>& from = direction < 0 ? assetBack_ : assetForward_;
+    std::vector<std::string>& to = direction < 0 ? assetForward_ : assetBack_;
+    auto shown = [&](const std::string& folder) {
+        return folder != assetFolder_ &&
+               (folder.empty() || std::ranges::find(project_.runeFolders, folder) != project_.runeFolders.end());
+    };
+    while (!from.empty() && !shown(from.back())) from.pop_back();
+    if (from.empty()) return;
+    to.push_back(assetFolder_);
+    assetFolder_ = assetFolderSeen_ = from.back();
+    from.pop_back();
+    assetScroll_ = 0;
+    cardChosen_.clear();
+}
+
 void Editor::drawAssets() {
     const float S = s(), x0 = viewLeft(), y0 = viewBottom(), w0 = viewRight() - viewLeft(), h0 = contentBottom() - y0;
     const float line = std::max(1.0f, std::round(S)), stripH = std::round(kStripH * S), pad = 6 * S;
@@ -726,6 +744,36 @@ void Editor::drawAssets() {
     overlay_->rect(x0, y0 + stripH - line, w0, line, th().border);
     if (!assetFolder_.empty() && std::ranges::find(project_.runeFolders, assetFolder_) == project_.runeFolders.end())
         assetFolder_.clear(); // the folder shown is gone (deleted, undone)
+
+    // History of the folders: whatever showed another folder since the frame before (a double click, the path, a
+    // script, renaming) made a step one can go back
+    if (assetHistoryOf_ != project_.name) {
+        assetHistoryOf_ = project_.name;
+        assetBack_.clear();
+        assetForward_.clear();
+        assetFolderSeen_ = assetFolder_;
+    }
+    if (assetFolder_ != assetFolderSeen_) {
+        assetBack_.push_back(assetFolderSeen_);
+        if (assetBack_.size() > kFolderHistory) assetBack_.erase(assetBack_.begin());
+        assetForward_.clear();
+        assetFolderSeen_ = assetFolder_;
+    }
+    // The side buttons of the mouse over the area, or Alt + left/right: back and forward. While the cards are the
+    // results of a search, "back" leaves the search (the folder it was started in shows again)
+    if (!dividerBusy() && in.mouseX() >= x0 && in.mouseX() < x0 + w0 && in.mouseY() >= y0 && in.mouseY() < y0 + h0) {
+        const bool alt = in.isKeyHeld(VK_MENU) && !ui_->typing();
+        const bool back = in.wasKeyPressed(VK_XBUTTON1) || (alt && in.wasKeyPressed(VK_LEFT));
+        const bool forward = in.wasKeyPressed(VK_XBUTTON2) || (alt && in.wasKeyPressed(VK_RIGHT));
+        if (back && (!assetSearch_.empty() || assetFilter_ != AssetFilter::All)) {
+            assetSearch_.clear();
+            assetFilter_ = AssetFilter::All;
+            assetScroll_ = 0;
+            ui_->focus(-1);
+        } else if (back || forward) {
+            assetGo(back ? -1 : 1);
+        }
+    }
 
     if (time_ - sceneListAt_ > 3) { // the scenes of the project are cards too (their folders may change outside)
         sceneList_ = listScenes(project_.name);
@@ -1088,7 +1136,7 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
 // asset-prefab (the selection becomes a prefab), asset-models (the .glb files of the project folder become assets),
 // asset-import FILE.glb, asset-place PATH X Z (place an asset, template or prefab of the browser),
 // asset-search [TEXT], asset-filter all|scenes|runes|templates|engine|prefabs|models, asset-tip [PATH] (the explanation
-// of a card as under the resting mouse, at the top left)
+// of a card as under the resting mouse, at the top left), asset-back, asset-forward (the folder shown before / after)
 bool Editor::runAssetScript(const std::vector<std::string>& w) {
     auto entryAt = [&](const std::string& path, AssetEntry& entry) {
         if (findEntry(path.ends_with('/') ? path.substr(0, path.size() - 1) : path, entry)) return true;
@@ -1145,6 +1193,8 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
     } else if (w[0] == "asset-menu") { // asset-menu [PATH]: the right click menu of a card, or of empty space
         if (w.size() < 2) newEntryMenu();
         else if (entryAt(w[1], entry)) entryMenu(entry);
+    } else if (w[0] == "asset-back" || w[0] == "asset-forward") { // as the side buttons of the mouse over the area
+        assetGo(w[0] == "asset-back" ? -1 : 1);
     } else if (w[0] == "asset-tip") { // asset-tip [PATH]: the explanation of a card as under the resting mouse
         scriptTip_.clear();
         for (size_t i = 1; i < w.size(); ++i) scriptTip_ += (i > 1 ? " " : "") + w[i]; // names with spaces

@@ -334,6 +334,10 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_RBUTTONUP:
         input_.onRightRelease();
         return 0;
+    case WM_XBUTTONDOWN: // side buttons of the mouse (back, forward): they arrive as the keys VK_XBUTTON1/2
+    case WM_XBUTTONUP:
+        input_.onKey(GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2, msg == WM_XBUTTONDOWN);
+        return TRUE; // (as the documentation of these messages asks)
     case WM_MOUSEWHEEL:
         input_.onWheel((float)GET_WHEEL_DELTA_WPARAM(wp) / (float)WHEEL_DELTA);
         return 0;
