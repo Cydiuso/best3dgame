@@ -26,7 +26,16 @@ bool Editor::pickName(std::string_view label, std::string& value, const std::vec
     const auto it = std::find(options.begin(), options.end(), value);
     const int at = it == options.end() ? -1 : (int)(it - options.begin());
     const std::string shown = at < 0 ? (value.empty() ? "?" : value + " ?") : value.empty() ? empty : value;
-    const int step = ui_.choice(label, shown, x, y, w, rowH, std::max(at, 0), (int)options.size());
+    // Room for the longest name between the arrows, as far as the label leaves it (the usual share of the row cuts
+    // names off in a narrow inspector); the same for every level, so the arrows do not jump while switching
+    const float S = s();
+    float longest = Overlay::textWidth(shown, S, FontStyle::Bold);
+    for (const std::string& option : options)
+        longest = std::max(longest, Overlay::textWidth(option.empty() && empty ? std::string_view(empty) : option, S, FontStyle::Bold));
+    const float room = w - 26 * S - Overlay::textWidth(label, S) - 2 * ui_.choiceArrowWidth();
+    const float usual = std::clamp(w * 0.4f - 18 * S, 80 * S, 190 * S);
+    const float valueWidth = longest + 10 * S > usual ? std::max(std::min(longest + 10 * S, room), 50 * S) : 0;
+    const int step = ui_.choice(label, shown, x, y, w, rowH, std::max(at, 0), (int)options.size(), valueWidth);
     y += rowH + gap;
     if (step == 0) return false;
     value = options[(size_t)std::clamp(at + step, 0, (int)options.size() - 1)];

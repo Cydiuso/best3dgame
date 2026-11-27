@@ -1163,8 +1163,9 @@ void Editor::drawTemplatesWorkspace() {
         if (def && def->kind == PropertyKind::Rune) {
             // The behavior of these enemies: a logic rune of the project (empty = as usual)
             float rowY = y;
-            if (runeChoice(tr(def->name), p.text, RuneKind::Logic, tr("(as usual)").c_str(), x, rowY, fieldW + 60 * S)) projectChanged();
-            if (in.mouseX() >= x && in.mouseX() < x + fieldW + 60 * S && in.mouseY() >= y && in.mouseY() < rowY) {
+            // (as wide as the fields above it: the column ends behind their units)
+            if (runeChoice(tr(def->name), p.text, RuneKind::Logic, tr("(as usual)").c_str(), x, rowY, fieldW)) projectChanged();
+            if (in.mouseX() >= x && in.mouseX() < x + fieldW && in.mouseY() >= y && in.mouseY() < rowY) {
                 hint = def;
                 hintX = x;
                 hintY = rowY;
