@@ -203,6 +203,7 @@ void Editor::drawRuneInspector(float x, float& y, float w) {
         overlay_->text(x, y, fitText(trf("Folder: {}", parent.empty() ? tr("(top level)") : parent), w, S), th().textDim, S);
         y += 26 * S;
         if (ui_->button(tr("Open (double click)"), x, y, w, rowH)) {
+            assetTab_ = AssetTab::Project;
             assetFolder_ = chosen;
             cardChosen_.clear();
         }
@@ -314,6 +315,7 @@ bool Editor::runRuneScript(const std::vector<std::string>& w) {
         deleteRune(w[1]);
     } else if (w[0] == "rune-browse") {
         openTab(Workspace::Scene);
+        assetTab_ = AssetTab::Project;
         assetFolder_ = w.size() > 1 ? w[1] : std::string();
         assetScroll_ = 0;
     } else if (w[0] == "rune-choose" && w.size() > 1) {

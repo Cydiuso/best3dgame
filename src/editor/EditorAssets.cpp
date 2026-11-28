@@ -1,9 +1,12 @@
 // Asset browser of the editor – see Editor.h and logic/Project.h (ProjectAsset).
 //
-// Everything a project consists of lies in the folders of the project, as in the content browser of other engines:
-// its runes, its templates and the assets of the engine it uses (trees, models, shapes ...). There are no fixed
-// categories – the user makes the folders, and a new project starts with the assets of the engine sorted into some.
-// A strip at the top shows the folder (each part of the path is a button) and "+ New"; below it the cards of the folder.
+// Three tabs in the strip at the top: "Geometry" (what the world is built of – trees, models, light, building pieces,
+// blocks, shapes, roads ...) and "Gameplay" (what the match is played with – spawn points, volumes, enemy villages, the
+// nexus, enemies of the templates, pickups) are the assets of the engine, the same in every project and sorted into
+// fixed categories (AssetDef::category). "Project" is what the project itself consists of, in its folders as in the
+// content browser of other engines: runes, templates, scenes, prefabs and model files – the user makes the folders.
+// On the left the folders (categories) of the tab as a tree, right of it the cards of the one chosen; the strip shows
+// its path (each part is a button), the search and in the project "+ New".
 //   click          select the card (the inspector shows it); an asset or template is placed with the next click into
 //                  the scene
 //   double click   open: into the folder, the tab of a rune or template
@@ -28,6 +31,7 @@ constexpr double kDoubleClick = 0.45; // s between two clicks on the same card t
 constexpr float  kStripH = 24;        // units: strip with the path above the cards
 constexpr int    kF2 = VK_F1 + 1;
 constexpr size_t kFolderHistory = 50; // folders to go back through
+constexpr float  kTreeRowH = 20, kTreeIndent = 14; // units: rows of the tree of the folders
 
 std::string renameKeyOf(std::string_view path) { return "card " + std::string(path); }
 
@@ -61,6 +65,73 @@ const char* assetKindHelp(AssetKind kind) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Entries
 // ---------------------------------------------------------------------------------------------------------------------
+const char* Editor::assetTabName(AssetTab tab) {
+    static const char* const kNames[(int)AssetTab::Count] = {trKey("Geometry"), trKey("Gameplay"), trKey("Project")};
+    return kNames[(int)tab];
+}
+
+const char* Editor::assetTabKey(AssetTab tab) {
+    static const char* const kKeys[(int)AssetTab::Count] = {"geometry", "gameplay", "project"};
+    return kKeys[(int)tab];
+}
+
+// What the match is played with goes to "Gameplay", what the world is built of to "Geometry"
+Editor::AssetTab Editor::engineTabOf(const AssetDef& def) {
+    switch (def.kind) {
+    case AssetKind::Group:
+    case AssetKind::Spawn:
+    case AssetKind::Village:
+    case AssetKind::Volume:
+    case AssetKind::Nexus:
+    case AssetKind::Enemy:
+    case AssetKind::Pickup: return AssetTab::Gameplay;
+    default: return AssetTab::Geometry;
+    }
+}
+
+// (model files are the project's own; road points are made at their road with "Add point". The enemy stands for the
+// templates of the project: its category shows one card per template)
+bool Editor::inEngineTabs(const AssetDef& def) { return def.kind != AssetKind::ModelFile && def.kind != AssetKind::RoadPoint; }
+
+std::vector<std::string> Editor::engineCategories(AssetTab tab) const {
+    std::vector<std::string> categories;
+    for (const AssetDef& def : assetCatalog())
+        if (inEngineTabs(def) && engineTabOf(def) == tab && std::ranges::find(categories, def.category) == categories.end())
+            categories.push_back(def.category);
+    return categories;
+}
+
+// In the order of the catalog (it groups what belongs together: the trees by size, the shapes from simple to round)
+std::vector<Editor::AssetEntry> Editor::engineEntries() const {
+    auto lower = [](std::string text) {
+        for (char& c : text)
+            if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        return text;
+    };
+    const std::string wanted = lower(assetSearch_);
+    auto fits = [&](const std::string& name) { return wanted.empty() || lower(name).find(wanted) != std::string::npos; };
+    const std::string& category = engineCategory_[assetTab_ == AssetTab::Gameplay];
+    const std::span<const AssetDef> catalog = assetCatalog();
+    std::vector<AssetEntry> entries;
+    for (size_t i = 0; i < catalog.size(); ++i) {
+        const AssetDef& def = catalog[i];
+        if (!inEngineTabs(def) || engineTabOf(def) != assetTab_) continue;
+        if (wanted.empty() && !category.empty() && category != def.category) continue; // (a search looks at all)
+        if (def.kind == AssetKind::Enemy) {
+            for (size_t t = 0; t < project_.templates.size(); ++t)
+                if (fits(project_.templates[t].name))
+                    entries.push_back({EntryKind::Template, runePath(project_.templates[t].folder, project_.templates[t].name), t});
+        } else if (fits(tr(def.name))) {
+            entries.push_back({EntryKind::Engine, std::string(kEnginePrefix) + def.key, i});
+        }
+    }
+    return entries;
+}
+
+std::string Editor::entryName(const AssetEntry& entry) const {
+    return entry.kind == EntryKind::Engine ? tr(assetCatalog()[entry.index].name) : pathName(entry.path);
+}
+
 std::vector<Editor::AssetEntry> Editor::folderEntries(const std::string& folder) const {
     std::vector<AssetEntry> entries, rest;
     for (const std::string& f : project_.runeFolders)
@@ -80,9 +151,8 @@ std::vector<Editor::AssetEntry> Editor::folderEntries(const std::string& folder)
 }
 
 const char* Editor::assetFilterName(AssetFilter filter) {
-    static const char* const kNames[(int)AssetFilter::Count] = {trKey("All"),       trKey("Scenes"),         trKey("Runes"),
-                                                                trKey("Templates"), trKey("Engine assets"), trKey("Prefabs"),
-                                                                trKey("Model files")};
+    static const char* const kNames[(int)AssetFilter::Count] = {trKey("All"),       trKey("Scenes"),  trKey("Runes"),
+                                                                trKey("Templates"), trKey("Prefabs"), trKey("Model files")};
     return kNames[(int)filter];
 }
 
@@ -93,7 +163,6 @@ bool Editor::entryPasses(const AssetEntry& entry, AssetFilter filter) const {
     case AssetFilter::Scenes: return entry.kind == EntryKind::Scene;
     case AssetFilter::Runes: return entry.kind == EntryKind::Rune;
     case AssetFilter::Templates: return entry.kind == EntryKind::Template;
-    case AssetFilter::Engine: return entry.kind == EntryKind::Asset && key != kPrefabKey && key != kModelFileKey;
     case AssetFilter::Prefabs: return key == kPrefabKey;
     case AssetFilter::Models: return key == kModelFileKey;
     case AssetFilter::Count: break;
@@ -121,6 +190,7 @@ void Editor::sortEntries(std::vector<AssetEntry>& entries) const {
         if (e.kind == EntryKind::Scene) return 1;
         if (e.kind == EntryKind::Rune) return 2;
         if (e.kind == EntryKind::Template) return 3;
+        if (e.kind == EntryKind::Engine) return 6;
         const std::string& key = project_.assets[e.index].key;
         return key == kPrefabKey ? 4 : key == kModelFileKey ? 5 : 6;
     };
@@ -173,6 +243,11 @@ std::vector<Editor::AssetEntry> Editor::searchEntries() const {
 
 bool Editor::findEntry(std::string_view path, AssetEntry& entry) const {
     if (path.empty()) return false;
+    if (path.starts_with(kEnginePrefix)) { // an asset of the engine
+        const AssetDef* def = findAsset(path.substr(kEnginePrefix.size()));
+        if (!def || !inEngineTabs(*def) || def->kind == AssetKind::Enemy) return false;
+        return entry = {EntryKind::Engine, std::string(path), (size_t)(def - assetCatalog().data())}, true;
+    }
     for (const std::string& f : project_.runeFolders)
         if (f == path) return entry = {EntryKind::Folder, f, 0}, true;
     for (size_t i = 0; i < project_.runes.size(); ++i)
@@ -199,31 +274,36 @@ std::string Editor::freeEntryName(const std::string& folder, const std::string& 
     return name;
 }
 
-// A project that does not list its assets yet (an older one, the built-in examples): it gets all assets of the engine,
-// sorted into folders by what they are, and its templates a folder of their own. Named in the language of the user –
-// from then on they are content of the project like its runes
-void Editor::fillProjectAssets() {
-    if (project_.assetsListed) return;
-    project_.assetsListed = true;
-    restoreEngineAssets();
-    for (AssetTemplate& t : project_.templates)
-        if (t.folder.empty() && entryNameFree(tr("Templates"), t.name)) t.folder = tr("Templates");
-    project_.sortRunes();
-}
-
-int Editor::restoreEngineAssets() {
-    int added = 0;
-    for (const AssetDef& def : assetCatalog()) {
-        // (enemies are the templates of the project, model files its own files: "+ New" lists them)
-        // (road points belong to a road: "Add point" there makes them)
-        if (def.kind == AssetKind::Enemy || def.kind == AssetKind::ModelFile || def.kind == AssetKind::RoadPoint) continue;
-        if (std::ranges::any_of(project_.assets, [&](const ProjectAsset& a) { return a.key == def.key; })) continue;
-        const std::string folder = tr(def.category);
-        project_.assets.push_back({runePath(folder, freeEntryName(folder, tr(def.name))), def.key});
-        ++added;
+// The assets of the engine are not the project's any more (the tabs "Geometry" and "Gameplay" show them in every
+// project): an older project.txt listed them in folders of the project. They leave, and with them the folders nothing
+// else lies in. Not marked as a change – the next save writes the project without them
+void Editor::dropEngineAssets() {
+    std::vector<std::string> held; // folders they lay in, and the folders around those
+    std::erase_if(project_.assets, [&](const ProjectAsset& a) {
+        if (a.key == kPrefabKey || a.key == kModelFileKey) return false;
+        for (std::string f = pathFolder(a.path); !f.empty(); f = pathFolder(f)) held.push_back(f);
+        return true;
+    });
+    std::sort(held.begin(), held.end(), [](const std::string& a, const std::string& b) {
+        return a.size() != b.size() ? a.size() > b.size() : a < b; // the deepest first
+    });
+    held.erase(std::unique(held.begin(), held.end()), held.end());
+    auto holds = [&](const std::string& folder) { // something lies right in it (the deeper ones are done already)
+        return std::ranges::any_of(project_.runes, [&](const Rune& r) { return pathFolder(r.path) == folder; }) ||
+               std::ranges::any_of(project_.templates, [&](const AssetTemplate& t) { return t.folder == folder; }) ||
+               std::ranges::any_of(project_.assets, [&](const ProjectAsset& a) { return pathFolder(a.path) == folder; }) ||
+               std::ranges::any_of(project_.sceneFolders, [&](const auto& sf) { return sf.second == folder; }) ||
+               std::ranges::any_of(project_.runeFolders, [&](const std::string& f) { return pathFolder(f) == folder; });
+    };
+    for (const std::string& folder : held)
+        if (!holds(folder)) std::erase(project_.runeFolders, folder);
+    // A project that never listed its assets (an older one, the built-in examples): its templates get a folder
+    if (!project_.assetsListed) {
+        project_.assetsListed = true;
+        for (AssetTemplate& t : project_.templates)
+            if (t.folder.empty() && entryNameFree(tr("Templates"), t.name)) t.folder = tr("Templates");
     }
     project_.sortRunes();
-    return added;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -358,11 +438,13 @@ bool Editor::renameEntry(const AssetEntry& entry, const std::string& name) {
         projectChanged();
         return true;
     case EntryKind::Scene: break; // (above)
+    case EntryKind::Engine: break; // (the same in every project: it keeps its name)
     }
     return false;
 }
 
 bool Editor::moveEntry(const AssetEntry& entry, const std::string& folder) {
+    if (entry.kind == EntryKind::Engine) return false; // (it lies in its category)
     const std::string name = pathName(entry.path);
     if (pathFolder(entry.path) == folder) return true;
     if (entry.kind == EntryKind::Folder && (folder == entry.path || folder.starts_with(entry.path + "/"))) {
@@ -380,6 +462,7 @@ bool Editor::moveEntry(const AssetEntry& entry, const std::string& folder) {
     case EntryKind::Template: project_.templates[entry.index].folder = folder; break;
     case EntryKind::Asset: project_.assets[entry.index].path = renamed; break;
     case EntryKind::Scene: project_.setSceneFolder(name, folder); break;
+    case EntryKind::Engine: break;
     }
     if (cardChosen_ == entry.path) cardChosen_.clear(); // it is no longer in the folder shown
     project_.sortRunes();
@@ -389,6 +472,7 @@ bool Editor::moveEntry(const AssetEntry& entry, const std::string& folder) {
 }
 
 void Editor::deleteEntry(const AssetEntry& entry) {
+    if (entry.kind == EntryKind::Engine) return; // (it belongs to the engine, not to the project)
     const std::string name = pathName(entry.path);
     switch (entry.kind) {
     case EntryKind::Folder: {
@@ -420,6 +504,7 @@ void Editor::deleteEntry(const AssetEntry& entry) {
     case EntryKind::Scene:
         say(tr("A scene is not deleted here - remove its folder in the file manager (project menu: show the folder)"), 6);
         return;
+    case EntryKind::Engine: return;
     }
     cardChosen_.clear();
     project_.sortRunes();
@@ -430,6 +515,7 @@ void Editor::deleteEntry(const AssetEntry& entry) {
 void Editor::openEntry(const AssetEntry& entry) {
     switch (entry.kind) {
     case EntryKind::Folder:
+        assetTab_ = AssetTab::Project;
         assetFolder_ = entry.path;
         assetScroll_ = 0;
         cardChosen_.clear();
@@ -441,7 +527,8 @@ void Editor::openEntry(const AssetEntry& entry) {
         placing_.clear();
         openTab(Workspace::Templates, project_.templates[entry.index].name);
         break;
-    case EntryKind::Asset: armEntry(entry); break;
+    case EntryKind::Asset:
+    case EntryKind::Engine: armEntry(entry); break;
     case EntryKind::Scene: openSceneEntry(sceneList_[entry.index]); break;
     }
 }
@@ -461,6 +548,12 @@ void Editor::armEntry(const AssetEntry& entry) {
         placingTemplate_.clear();
         placingName_ = asset.key == kPrefabKey ? entry.path : pathName(entry.path); // (a prefab is found by its path)
         placingData_ = asset.data;
+    } else if (entry.kind == EntryKind::Engine) {
+        const AssetDef& def = assetCatalog()[entry.index];
+        placing_ = def.key;
+        placingTemplate_.clear();
+        placingName_ = tr(def.name); // (objects placed from it are called like it)
+        placingData_.clear();
     } else if (entry.kind == EntryKind::Template) {
         placing_ = "enemy";
         placingTemplate_ = project_.templates[entry.index].name;
@@ -500,6 +593,7 @@ void Editor::makePrefab() {
     const std::string path = runePath(assetFolder_, name);
     select(0);
     cardChosen_ = path;
+    assetTab_ = AssetTab::Project; // (where it lies now)
     say(trn("{} object is now the prefab {} - click its card, then into the scene",
             "{} objects are now the prefab {} - click its card, then into the scene", (long long)clip.entities.size(), name), 5);
 }
@@ -536,6 +630,7 @@ bool Editor::importModelFile(const std::filesystem::path& file) {
     projectChanged();
     select(0);
     cardChosen_ = runePath(assetFolder_, entry);
+    assetTab_ = AssetTab::Project;
     return true;
 }
 
@@ -588,14 +683,14 @@ Editor::SceneFacts Editor::sceneFacts(const std::string& name) {
 }
 
 void Editor::entryTip(const AssetEntry& entry) {
-    const std::string name = pathName(entry.path), folder = pathFolder(entry.path);
+    const std::string name = entryName(entry), folder = entry.kind == EntryKind::Engine ? std::string() : pathFolder(entry.path);
     std::vector<TipLine> lines;
     auto add = [&](std::string text, uint32_t color = 0) { lines.push_back({std::move(text), color}); };
     switch (entry.kind) {
     case EntryKind::Folder: {
         add(tr("Folder"));
         // What lies in it (not in the folders below it), one line per kind
-        size_t count[5] = {};
+        size_t count[(int)EntryKind::Engine + 1] = {};
         for (const AssetEntry& inside : folderEntries(entry.path)) ++count[(int)inside.kind];
         if (const size_t n = count[(int)EntryKind::Folder]) add(trn("{} folder", "{} folders", (long long)n));
         if (const size_t n = count[(int)EntryKind::Scene]) add(trn("{} scene", "{} scenes", (long long)n));
@@ -654,14 +749,14 @@ void Editor::entryTip(const AssetEntry& entry) {
             const auto bytes = std::filesystem::file_size(projectDirFor(project_.name) / "models" / file, ec);
             if (ec) add(tr("The file is missing in the folder \"models\" of the project"), th().error);
             else add(trf("{} KB", (bytes + 1023) / 1024));
-        } else if (const AssetDef* def = findAsset(asset.key)) {
-            if (name != tr(def->name)) add(tr(def->name)); // (renamed in the project: what it is)
-            if (const char* help = assetKindHelp(def->kind); help[0]) add(tr(help));
-            add(trf("Asset of the engine: {}", asset.key));
-        } else {
-            add(trf("Asset of the engine: {}", asset.key));
-            add(tr("This version of the engine does not know it"), th().error);
         }
+        break;
+    }
+    case EntryKind::Engine: {
+        const AssetDef& def = assetCatalog()[entry.index];
+        if (const char* help = assetKindHelp(def.kind); help[0]) add(tr(help));
+        add(trf("Asset of the engine: {}", def.key));
+        if (!assetSearch_.empty()) add(trf("Category: {}", tr(def.category))); // (a result of the search)
         break;
     }
     case EntryKind::Scene: {
@@ -677,7 +772,8 @@ void Editor::entryTip(const AssetEntry& entry) {
     }
     }
     // Where it lies – when the cards are not those of its folder (results of a search)
-    if (folder != assetFolder_) add(trf("Folder: {}", folder.empty() ? tr("(top level)") : folder));
+    if (assetTab_ == AssetTab::Project && entry.kind != EntryKind::Engine && folder != assetFolder_)
+        add(trf("Folder: {}", folder.empty() ? tr("(top level)") : folder));
     tip("card " + entry.path, name, std::move(lines));
 }
 
@@ -694,9 +790,14 @@ void Editor::entryMenu(const AssetEntry& entry) {
         };
     };
     std::vector<PopupItem> items;
-    if (entry.kind != EntryKind::Asset) items.push_back({.label = tr("Open"), .run = with(&Editor::openEntry)});
-    if (entry.kind == EntryKind::Asset || entry.kind == EntryKind::Template)
+    if (entry.kind != EntryKind::Asset && entry.kind != EntryKind::Engine)
+        items.push_back({.label = tr("Open"), .run = with(&Editor::openEntry)});
+    if (entry.kind == EntryKind::Asset || entry.kind == EntryKind::Template || entry.kind == EntryKind::Engine)
         items.push_back({.label = tr("Place in the scene"), .run = with(&Editor::armEntry)});
+    if (entry.kind == EntryKind::Engine) { // (the same in every project: nothing to rename, move or delete)
+        openPopup(std::move(items));
+        return;
+    }
     if (entry.kind == EntryKind::Scene) {
         const std::string scene = sceneList_[entry.index];
         items.push_back({.label = tr("Use as the map of the project"), .run = [this, scene] {
@@ -753,12 +854,6 @@ void Editor::newEntryMenu() {
                                             "drag them onto the window"),
                              6);
                      }});
-    items.push_back({.label = tr("Restore the assets of the engine"), .run = [this] {
-                         const int added = restoreEngineAssets();
-                         if (added > 0) projectChanged();
-                         say(added > 0 ? trn("{} asset of the engine added again", "{} assets of the engine added again", added)
-                                       : tr("The project has all assets of the engine"));
-                     }});
     openPopup(std::move(items));
 }
 
@@ -786,12 +881,20 @@ void Editor::drawAssets() {
     const float S = s(), x0 = viewLeft(), y0 = viewBottom(), w0 = viewRight() - viewLeft(), h0 = contentBottom() - y0;
     const float line = std::max(1.0f, std::round(S)), stripH = std::round(kStripH * S), pad = 6 * S;
     const Input& in = window_->input();
+    const bool inProject = assetTab_ == AssetTab::Project;
+    // The folders as a tree on the left (a narrow area leaves it out); its edge to the cards can be dragged
+    const bool withTree = w0 > 360 * S;
+    if (withTree)
+        divider(AssetsTree, true, x0 + std::round(size_[AssetsTree] * S), y0 + stripH, y0 + h0, 1, 110,
+                std::max(110.0f, w0 / S - 220));
+    const float treeW = withTree ? std::round(size_[AssetsTree] * S) : 0;
     panelGround(x0, y0, w0, h0);
     overlay_->rect(x0, y0, w0, stripH, th().header);
     overlay_->rect(x0, y0, w0, line, th().border);
     overlay_->rect(x0, y0 + stripH - line, w0, line, th().border);
     if (!assetFolder_.empty() && std::ranges::find(project_.runeFolders, assetFolder_) == project_.runeFolders.end())
         assetFolder_.clear(); // the folder shown is gone (deleted, undone)
+    std::string& category = engineCategory_[assetTab_ == AssetTab::Gameplay]; // (of the engine tab shown)
 
     // History of the folders: whatever showed another folder since the frame before (a double click, the path, a
     // script, renaming) made a step one can go back
@@ -807,8 +910,9 @@ void Editor::drawAssets() {
         assetForward_.clear();
         assetFolderSeen_ = assetFolder_;
     }
-    // The side buttons of the mouse over the area, or Alt + left/right: back and forward. While the cards are the
-    // results of a search, "back" leaves the search (the folder it was started in shows again)
+    // The side buttons of the mouse over the area, or Alt + left/right: back and forward (through the folders of the
+    // project). While the cards are the results of a search, "back" leaves the search (the folder it was started in
+    // shows again)
     if (!dividerBusy() && in.mouseX() >= x0 && in.mouseX() < x0 + w0 && in.mouseY() >= y0 && in.mouseY() < y0 + h0) {
         const bool alt = in.isKeyHeld(VK_MENU) && !ui_->typing();
         const bool back = in.wasKeyPressed(VK_XBUTTON1) || (alt && in.wasKeyPressed(VK_LEFT));
@@ -818,7 +922,7 @@ void Editor::drawAssets() {
             assetFilter_ = AssetFilter::All;
             assetScroll_ = 0;
             ui_->focus(-1);
-        } else if (back || forward) {
+        } else if ((back || forward) && inProject) {
             assetGo(back ? -1 : 1);
         }
     }
@@ -827,32 +931,72 @@ void Editor::drawAssets() {
         sceneList_ = listScenes(project_.name);
         sceneListAt_ = time_;
     }
-    // A card being dragged lands in the folder under the mouse: a part of the path or a folder card
+    // A card being dragged lands in the folder under the mouse: a part of the path, a folder card or a row of the tree
+    // (only in the project: the engine's assets lie in their categories)
     std::string dropFolder;
     bool        dropHere = false;
     const std::string dragPath = cardDrag_.ends_with('/') ? cardDrag_.substr(0, cardDrag_.size() - 1) : cardDrag_;
     auto dropTarget = [&](const std::string& folder, float x, float y, float w, float h) {
-        if (!cardDragging_ || in.mouseX() < x || in.mouseX() >= x + w || in.mouseY() < y || in.mouseY() >= y + h) return;
+        if (!inProject || !cardDragging_ || in.mouseX() < x || in.mouseX() >= x + w || in.mouseY() < y || in.mouseY() >= y + h)
+            return;
+        if (dragPath.starts_with(kEnginePrefix)) return;
         if (folder == dragPath || folder == pathFolder(dragPath) || folder.starts_with(dragPath + "/")) return;
         dropFolder = folder;
         dropHere = true;
         overlay_->outline(x, y, w, h, std::max(2.0f, 2 * S), th().accent);
     };
 
-    // Strip: "+ New" on the right, before it the path – every part leads to that folder
+    // Strip: the tabs on the left, then the path – every part leads to that folder; on the right the search and in the
+    // project the kind to show, the order and "+ New"
     const float buttonY = y0 + line + 2 * S, buttonH = stripH - 2 * line - 4 * S;
-    const std::string newLabel = tr("+ New");
-    const float newW = Overlay::textWidth(newLabel, S, FontStyle::Bold) + 16 * S;
-    if (ui_->button(newLabel, x0 + w0 - pad - newW, buttonY, newW, buttonH)) newEntryMenu();
-    // Left of it: the search field and the kind to show (both leave when the strip is too narrow for the path)
-    float toolsLeft = x0 + w0 - pad - newW;
-    if (w0 > 420 * S) {
+    const float textY = y0 + (stripH - Overlay::lineHeight(S)) * 0.5f;
+    float x = x0 + pad;
+    for (int t = 0; t < (int)AssetTab::Count; ++t) {
+        const std::string label = tr(assetTabName((AssetTab)t));
+        const float tw = Overlay::textWidth(label, S, FontStyle::Bold) + 2 * kButtonPad * S;
+        const bool on = (int)assetTab_ == t;
+        const bool hot = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + tw && in.mouseY() >= y0 && in.mouseY() < y0 + stripH;
+        if (on) {
+            overlay_->rect(x, y0 + line, tw, stripH - 2 * line, th().panel);
+            overlay_->rect(x, y0 + stripH - line - std::max(2.0f, 2 * S), tw, std::max(2.0f, 2 * S), th().accent);
+        } else if (hot) {
+            overlay_->rect(x, y0 + line, tw, stripH - 2 * line, th().hover);
+        }
+        overlay_->text(x + kButtonPad * S, textY, label, on || hot ? th().text : th().textDim, S, true, FontStyle::Bold);
+        if (hot && !on && in.wasMouseClicked()) {
+            assetTab_ = (AssetTab)t;
+            assetSearch_.clear();
+            assetFilter_ = AssetFilter::All;
+            assetScroll_ = assetTreeScroll_ = 0;
+            cardChosen_.clear();
+            ui_->focus(-1);
+            saveSettings();
+            return;
+        }
+        x += tw;
+    }
+    overlay_->rect(x + 5 * S, buttonY + 2 * S, line, buttonH - 4 * S, th().border);
+    x += 11 * S;
+
+    float toolsLeft = x0 + w0 - pad;
+    if (inProject) {
+        const std::string newLabel = tr("+ New");
+        const float newW = Overlay::textWidth(newLabel, S, FontStyle::Bold) + 16 * S;
+        toolsLeft -= newW;
+        if (ui_->button(newLabel, toolsLeft, buttonY, newW, buttonH)) newEntryMenu();
+    }
+    // Left of it: the search field and (in the project) the kind to show and the order – they leave when the strip is
+    // too narrow for the path
+    if (w0 > 520 * S) {
         const float searchW = std::min(170 * S, w0 * 0.22f), iconW = iconSize();
         toolsLeft -= searchW + 4 * S;
         ui_->textField("", assetSearch_, 40, toolsLeft, buttonY, searchW, buttonH, iconW + 5 * S);
         iconCentered(Icon::Search, toolsLeft + iconW * 0.5f, buttonY + buttonH * 0.5f, th().textDim);
         if (assetSearch_.empty())
             overlay_->text(toolsLeft + iconW + 11 * S, buttonY + (buttonH - Overlay::lineHeight(S)) * 0.5f, tr("Search"), th().textDim, S);
+    }
+    if (inProject && w0 > 620 * S) {
+        const float iconW = iconSize();
         float filterW = 0;
         const std::string filterLabel = tr(assetFilterName(assetFilter_));
         const float filterMax = 130 * S, filterNeed = Overlay::textWidth(filterLabel, S, FontStyle::Bold) + 2 * kButtonPad * S + iconW;
@@ -886,19 +1030,25 @@ void Editor::drawAssets() {
             openPopup(std::move(orders));
         }
     }
-    const bool searching = !assetSearch_.empty() || assetFilter_ != AssetFilter::All;
+    const bool searching = !assetSearch_.empty() || (inProject && assetFilter_ != AssetFilter::All);
     struct Crumb {
         std::string label, folder;
     };
-    std::vector<Crumb> crumbs{{tr("Assets"), {}}};
-    for (size_t start = 0; start < assetFolder_.size();) {
-        const size_t slash = assetFolder_.find('/', start);
-        const size_t end = slash == std::string::npos ? assetFolder_.size() : slash;
-        crumbs.push_back({assetFolder_.substr(start, end - start), assetFolder_.substr(0, end)});
-        start = end + 1;
+    std::vector<Crumb> crumbs;
+    if (inProject) {
+        crumbs.push_back({project_.name, {}});
+        for (size_t start = 0; start < assetFolder_.size();) {
+            const size_t slash = assetFolder_.find('/', start);
+            const size_t end = slash == std::string::npos ? assetFolder_.size() : slash;
+            crumbs.push_back({assetFolder_.substr(start, end - start), assetFolder_.substr(0, end)});
+            start = end + 1;
+        }
+    } else {
+        crumbs.push_back({tr("All"), {}});
+        if (!category.empty()) crumbs.push_back({tr(category), category});
     }
     auto crumbWidth = [&](const Crumb& c) { return Overlay::textWidth(c.label, S, FontStyle::Bold) + 10 * S; };
-    const float sepW = Overlay::textWidth("/", S) + 4 * S, room = toolsLeft - x0 - 2 * pad;
+    const float sepW = Overlay::textWidth("/", S) + 4 * S, room = toolsLeft - x - pad;
     size_t first = 0; // too long for the strip: the parts at the front are left out
     auto total = [&] {
         float sum = 0;
@@ -906,9 +1056,7 @@ void Editor::drawAssets() {
         return sum;
     };
     while (first + 1 < crumbs.size() && total() > room) ++first;
-    float x = x0 + pad;
-    const float textY = y0 + (stripH - Overlay::lineHeight(S)) * 0.5f;
-    for (size_t i = first; i < crumbs.size(); ++i) {
+    for (size_t i = first; i < crumbs.size() && room > 20 * S; ++i) {
         if (i > first) {
             overlay_->text(x + 2 * S, textY, "/", th().textDim, S);
             x += sepW;
@@ -922,7 +1070,7 @@ void Editor::drawAssets() {
                       last ? th().text : hot ? th().text : th().textDim, S, true, FontStyle::Bold);
         dropTarget(crumbs[i].folder, x, buttonY, cw, buttonH);
         if (hot && !last && in.wasMouseClicked()) {
-            assetFolder_ = crumbs[i].folder;
+            (inProject ? assetFolder_ : category) = crumbs[i].folder;
             assetScroll_ = 0;
             cardChosen_.clear();
             return;
@@ -930,37 +1078,45 @@ void Editor::drawAssets() {
         x += cw;
     }
 
-    // Cards of the folder in rows (a taller area shows more of them); the mouse wheel over the cards scrolls
-    // (searching or filtering: everything of the project that fits, from all folders)
-    std::vector<AssetEntry> entries = searching ? searchEntries() : folderEntries(assetFolder_);
-    if (!searching) sortEntries(entries);
-    const float gridTop = y0 + stripH + pad, gridBottom = y0 + h0 - 4 * S, gap = 5 * S;
+    // The tree of the folders; a click there shows another folder (the cards of this frame would be those of the old)
+    const float bodyTop = y0 + stripH;
+    if (withTree && !drawAssetTree(x0, bodyTop, treeW, y0 + h0 - bodyTop, dropTarget)) return;
+
+    // Cards of the folder in rows right of the tree (a taller area shows more of them); the mouse wheel over the cards
+    // scrolls (searching or filtering: everything of the tab that fits – in the project from all folders)
+    std::vector<AssetEntry> entries = !inProject ? engineEntries() : searching ? searchEntries() : folderEntries(assetFolder_);
+    if (inProject && !searching) sortEntries(entries);
+    const float gx = x0 + treeW, gw = w0 - treeW;
+    const float gridTop = bodyTop + pad, gridBottom = y0 + h0 - 4 * S, gap = 5 * S;
     const float cardH = std::min(gridBottom - gridTop, 104 * S), cardW = std::max(92 * S, cardH - 12 * S);
-    const bool overGrid = !dividerBusy() && in.mouseX() >= x0 && in.mouseX() < x0 + w0 && in.mouseY() >= gridTop &&
+    const bool overGrid = !dividerBusy() && in.mouseX() >= gx && in.mouseX() < gx + gw && in.mouseY() >= gridTop &&
                           in.mouseY() < y0 + h0;
     bool overCard = false;
     if (cardH >= 40 * S) { // (a lower area has no room for cards)
-        const int perRow = std::max(1, (int)((w0 - 2 * pad + gap) / (cardW + gap)));
+        const int perRow = std::max(1, (int)((gw - 2 * pad + gap) / (cardW + gap)));
         const int rows = ((int)entries.size() + perRow - 1) / perRow;
         if (overGrid && in.wheel() != 0) assetScroll_ -= in.wheel() * (cardH + gap);
         assetScroll_ = std::clamp(assetScroll_, 0.0f, std::max(0.0f, (float)rows * (cardH + gap) - gap - (gridBottom - gridTop)));
         if (entries.empty())
-            overlay_->text(x0 + pad + 2 * S, gridTop + 2 * S,
-                          fitText(searching ? tr("Nothing in the project fits the search.")
-                                            : tr("This folder is empty. Right click: new folder, rune, template ..."),
-                                  w0 - 2 * pad, S),
+            overlay_->text(gx + pad + 2 * S, gridTop + 2 * S,
+                          fitText(searching   ? (inProject ? tr("Nothing in the project fits the search.") : tr("Nothing fits the search."))
+                                  : inProject ? tr("This folder is empty. Right click: new folder, rune, template ...")
+                                              : tr("The project has no enemy template yet - make one in the tab Project (+ New)"),
+                                  gw - 2 * pad, S),
                           th().textDim, S);
         for (size_t i = 0; i < entries.size(); ++i) {
             const AssetEntry& entry = entries[i];
             const int col = (int)i % perRow, row = (int)i / perRow;
-            const float cx = x0 + pad + (float)col * (cardW + gap), cy = gridTop + (float)row * (cardH + gap) - assetScroll_;
+            const float cx = gx + pad + (float)col * (cardW + gap), cy = gridTop + (float)row * (cardH + gap) - assetScroll_;
             if (cy < gridTop - 1 || cy + cardH > gridBottom + 1) continue; // only whole cards
             const std::string key = entry.kind == EntryKind::Folder ? entry.path + "/" : entry.path;
-            const std::string name = pathName(entry.path);
+            const std::string name = entryName(entry);
             const Rune* rune = entry.kind == EntryKind::Rune ? &project_.runes[entry.index] : nullptr;
             const AssetTemplate* tmpl = entry.kind == EntryKind::Template ? &project_.templates[entry.index] : nullptr;
             const ProjectAsset* asset = entry.kind == EntryKind::Asset ? &project_.assets[entry.index] : nullptr;
-            const AssetDef* def = asset ? findAsset(asset->key) : nullptr;
+            const AssetDef* def = asset                               ? findAsset(asset->key)
+                                  : entry.kind == EntryKind::Engine ? &assetCatalog()[entry.index]
+                                                                    : nullptr;
             const bool prefab = asset && asset->key == kPrefabKey, modelFile = asset && asset->key == kModelFileKey;
             const bool sceneCard = entry.kind == EntryKind::Scene;
             const bool armed = (prefab && placing_ == kPrefabKey && placingName_ == entry.path) ||
@@ -1031,10 +1187,11 @@ void Editor::drawAssets() {
                                                   S * 0.85f, FontStyle::Bold),
                                           th().accent, S * 0.85f, true, FontStyle::Bold);
             }
-            // A result of the search: the folder it lies in, small at the top of the card
-            if (searching && !pathFolder(entry.path).empty() && cardH >= 96 * S && !tmpl)
-                overlay_->textCentered(cx + cardW * 0.5f, cy + 3 * S, fitPath(pathFolder(entry.path), cardW - 8 * S, S * 0.8f),
-                                      th().textDim, S * 0.8f, false);
+            // A result of the search: the folder (category) it lies in, small at the top of the card
+            const std::string where = entry.kind == EntryKind::Engine ? (def ? tr(def->category) : std::string()) : pathFolder(entry.path);
+            if (searching && !where.empty() && cardH >= 96 * S && !tmpl)
+                overlay_->textCentered(cx + cardW * 0.5f, cy + 3 * S, fitPath(where, cardW - 8 * S, S * 0.8f), th().textDim,
+                                      S * 0.8f, false);
             // Name – or the field to type a new one
             const float labelY = cy + cardH - 20 * S;
             if (renaming(renameKeyOf(entry.path))) {
@@ -1057,13 +1214,13 @@ void Editor::drawAssets() {
         entryTip(shown);
         tipPinned_ = true;
     }
-    if (overGrid && !overCard && in.wasRightClicked()) newEntryMenu();
+    if (overGrid && !overCard && in.wasRightClicked() && inProject) newEntryMenu();
     if (overGrid && !overCard && in.wasMouseClicked()) cardChosen_.clear(); // a click on empty space: no card chosen
 
-    // Keys for the chosen card (no object is selected then)
+    // Keys for the chosen card (no object is selected then; the engine's assets are not renamed or deleted)
     AssetEntry chosen;
     const std::string chosenPath = cardChosen_.ends_with('/') ? cardChosen_.substr(0, cardChosen_.size() - 1) : cardChosen_;
-    if (!ui_->typing() && selected_ == 0 && findEntry(chosenPath, chosen)) {
+    if (!ui_->typing() && selected_ == 0 && findEntry(chosenPath, chosen) && chosen.kind != EntryKind::Engine) {
         if (in.wasKeyPressed(kF2) && chosen.kind != EntryKind::Scene) beginRename(renameKeyOf(chosenPath), pathName(chosenPath));
         else if (in.wasKeyPressed(VK_DELETE) && in.mouseY() >= y0) deleteEntry(chosen);
     }
@@ -1079,7 +1236,8 @@ void Editor::drawAssets() {
             if (cardDragging_ && dropHere) {
                 moveEntry(dragged, dropFolder);
             } else if (cardDragging_ && overViewport() && groundUnderCursor(ground) &&
-                       (dragged.kind == EntryKind::Asset || dragged.kind == EntryKind::Template)) {
+                       (dragged.kind == EntryKind::Asset || dragged.kind == EntryKind::Template ||
+                        dragged.kind == EntryKind::Engine)) {
                 armEntry(dragged);
                 placeAsset(placing_, ground, placingTemplate_);
                 placing_.clear();
@@ -1091,18 +1249,125 @@ void Editor::drawAssets() {
             placing_.clear(); // dragged instead of clicked: it is not placed by the next click
         }
         if (cardDragging_) { // its name travels with the mouse
-            const std::string label = pathName(dragPath);
+            const std::string label = entryName(dragged);
             const float lw = Overlay::textWidth(label, S, FontStyle::Bold) + 12 * S;
             overlay_->rect(in.mouseX() + 12 * S, in.mouseY() + 8 * S, lw, 20 * S, th().header);
             overlay_->outline(in.mouseX() + 12 * S, in.mouseY() + 8 * S, lw, 20 * S, line, th().accent);
             overlay_->text(in.mouseX() + 18 * S, in.mouseY() + 8 * S + (20 * S - Overlay::lineHeight(S)) * 0.5f, label,
                           th().text, S, false, FontStyle::Bold);
-            panelHint_ = tr("Drop on a folder: move it there  ·  drop into the scene: place it");
+            panelHint_ = inProject ? tr("Drop on a folder: move it there  ·  drop into the scene: place it")
+                                   : tr("Drop into the scene: place it");
         }
     }
     if (panelHint_.empty() && overGrid)
-        panelHint_ = tr("Click: select, place with the next click into the scene  ·  double click: open  ·  right click: "
-                        "rename, move, delete, new  ·  drag onto a folder: move");
+        panelHint_ = inProject ? tr("Click: select, place with the next click into the scene  ·  double click: open  ·  right "
+                                    "click: rename, move, delete, new  ·  drag onto a folder: move")
+                               : tr("Click: select, place with the next click into the scene  ·  drag into the scene: place it");
+}
+
+// The folders of the tab as a tree: in the project its folders (the arrow folds one with folders in it), in an engine
+// tab "All" and the categories. A click shows the folder; in the project a card dropped on a row moves there and a
+// right click opens the menu of the folder
+bool Editor::drawAssetTree(float x, float y, float w, float h,
+                           const std::function<void(const std::string&, float, float, float, float)>& dropTarget) {
+    const float S = s(), line = std::max(1.0f, std::round(S)), rowH = std::round(kTreeRowH * S), iconW = iconSize();
+    const Input& in = window_->input();
+    const bool inProject = assetTab_ == AssetTab::Project;
+    overlay_->rect(x + w - line, y, line, h, th().border); // edge to the cards
+    struct Row {
+        std::string folder, label;
+        int         depth = 0;
+        bool        children = false;
+    };
+    std::vector<Row> rows;
+    std::string& category = engineCategory_[assetTab_ == AssetTab::Gameplay];
+    const std::string& shown = inProject ? assetFolder_ : category;
+    if (inProject) {
+        // A folder shown from elsewhere (a double click on its card, the path, a script): the folders around it unfold
+        if (assetTreeRevealed_ != assetFolder_) {
+            for (std::string f = pathFolder(assetFolder_); !f.empty(); f = pathFolder(f)) assetTreeFolded_.erase(f);
+            assetTreeRevealed_ = assetFolder_;
+        }
+        // (runeFolders is sorted by path: the folders in one folder come in the order of their names)
+        auto childrenOf = [&](const std::string& folder) {
+            std::vector<std::string> list;
+            for (const std::string& f : project_.runeFolders)
+                if (pathFolder(f) == folder) list.push_back(f);
+            return list;
+        };
+        std::function<void(const std::string&, int)> add = [&](const std::string& folder, int depth) {
+            for (const std::string& child : childrenOf(folder)) {
+                const bool inside = !childrenOf(child).empty();
+                rows.push_back({child, pathName(child), depth, inside});
+                if (inside && !assetTreeFolded_.contains(child)) add(child, depth + 1);
+            }
+        };
+        rows.push_back({std::string(), project_.name, 0, false});
+        add(std::string(), 1);
+    } else {
+        rows.push_back({std::string(), tr("All"), 0, false});
+        for (const std::string& c : engineCategories(assetTab_)) rows.push_back({c, tr(c), 1, false});
+    }
+
+    const float top = y + 4 * S, bottom = y + h - 4 * S;
+    const bool over = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w - line && in.mouseY() >= top && in.mouseY() < bottom;
+    if (over && in.wheel() != 0) assetTreeScroll_ -= in.wheel() * rowH * 3;
+    assetTreeScroll_ = std::clamp(assetTreeScroll_, 0.0f, std::max(0.0f, (float)rows.size() * rowH - (bottom - top)));
+    const bool searching = !assetSearch_.empty() || (inProject && assetFilter_ != AssetFilter::All);
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const Row& r = rows[i];
+        const float ry = top + (float)i * rowH - assetTreeScroll_;
+        if (ry < top - 1 || ry + rowH > bottom + 1) continue;
+        const bool hot = over && in.mouseY() >= ry && in.mouseY() < ry + rowH;
+        const bool sel = !searching && r.folder == shown; // (a search shows the results, not the folder)
+        if (sel) overlay_->rect(x + 3 * S, ry, w - 6 * S - line, rowH - line, th().selection);
+        else if (hot) overlay_->rect(x + 3 * S, ry, w - 6 * S - line, rowH - line, th().hover);
+        // The arrow (folds the folders in it), the icon, the name
+        const float gutterX = x + 6 * S + (float)std::max(0, r.depth - 1) * kTreeIndent * S;
+        const float iconX = r.depth == 0 ? gutterX : gutterX + iconW + 2 * S, textX = iconX + iconW + 5 * S;
+        const bool overArrow = hot && r.children && in.mouseX() < iconX;
+        if (r.children)
+            iconCentered(assetTreeFolded_.contains(r.folder) ? Icon::ChevronRight : Icon::ChevronDown, gutterX + iconW * 0.5f,
+                         ry + rowH * 0.5f, overArrow ? th().text : th().textDim);
+        iconCentered(r.depth == 0 && inProject ? Icon::Project : Icon::Folder, iconX + iconW * 0.5f, ry + rowH * 0.5f,
+                     sel ? th().accent : th().textDim);
+        const FontStyle style = r.depth == 0 ? FontStyle::Bold : FontStyle::Regular;
+        overlay_->text(textX, ry + (rowH - line - Overlay::lineHeight(S)) * 0.5f, fitText(r.label, x + w - 6 * S - textX, S, style),
+                      sel || hot ? th().text : th().textDim, S, true, style);
+        if (inProject) dropTarget(r.folder, x + 2 * S, ry, w - 4 * S - line, rowH);
+        if (!hot) continue;
+        if (in.wasMouseClicked() && overArrow) { // fold or unfold
+            if (!assetTreeFolded_.erase(r.folder)) assetTreeFolded_.insert(r.folder);
+            ui_->focus(-1);
+            continue;
+        }
+        if (in.wasMouseClicked()) {
+            (inProject ? assetFolder_ : category) = r.folder;
+            assetSearch_.clear();
+            assetFilter_ = AssetFilter::All;
+            assetScroll_ = 0;
+            cardChosen_.clear();
+            ui_->focus(-1);
+            return false;
+        }
+        if (in.wasRightClicked() && inProject) {
+            if (r.folder.empty()) { // the top level: new things there
+                assetFolder_.clear();
+                newEntryMenu();
+                return false;
+            }
+            if (AssetEntry entry; findEntry(r.folder, entry)) {
+                select(0);
+                cardChosen_ = r.folder + "/";
+                entryMenu(entry);
+            }
+        }
+    }
+    if (over && panelHint_.empty())
+        panelHint_ = inProject ? tr("Click: show the folder  ·  arrow: fold  ·  right click: rename, move, delete  ·  drop a "
+                                    "card on a folder: move it there")
+                               : tr("Click: show the category");
+    return true;
 }
 
 // The chosen card in the inspector: a rune or folder (EditorRunes.cpp), a template, an asset of the engine
@@ -1119,6 +1384,22 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
         overlay_->text(x, y, text, th().accent, S, true, FontStyle::Bold);
         y += 22 * S;
     };
+    if (entry.kind == EntryKind::Engine) { // the same in every project: what it is, and how it gets into the scene
+        const AssetDef& def = assetCatalog()[entry.index];
+        heading(tr(def.name));
+        overlay_->text(x, y, fitText(trf("Category: {}", tr(def.category)), w, S), th().textDim, S);
+        y += 20 * S;
+        overlay_->text(x, y, fitText(trf("Asset of the engine: {}", def.key), w, S), th().textDim, S);
+        y += 26 * S;
+        if (const char* help = assetKindHelp(def.kind); help[0]) y += wrappedText(*overlay_, x, y, w, tr(help), th().text, S) + gap;
+        y += wrappedText(*overlay_, x, y, w,
+                         tr("Click into the scene to place it (Shift: several in a row), or drag the card there. Objects "
+                            "placed from it get its name."),
+                         th().textDim, S * 0.9f) + gap;
+        if (ui_->button(tr("Place in the scene"), x, y, w, rowH, true)) armEntry(entry);
+        y += rowH + gap;
+        return true;
+    }
     const std::string before = pathName(path), folder = pathFolder(path);
     if (entry.kind == EntryKind::Scene) { // a scene of the project: open it, make it the map
         heading(tr("Scene"));
@@ -1189,23 +1470,30 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
     }
     y += rowH + gap;
     y += wrappedText(*overlay_, x, y, w,
-                     tr("Objects already placed stay. \"+ New\" brings removed assets of the engine back."),
+                     tr("Objects already placed from it stay."),
                      th().textDim, S * 0.9f) + gap;
     return true;
 }
 
-// Script steps for the asset browser (--script): browse [FOLDER] (show this folder; category FOLDER means the same),
+// Script steps for the asset browser (--script): browse [FOLDER] (show this folder of the project or this category of
+// the engine – as named or as displayed; a tab name shows the tab; category FOLDER means the same), asset-tab
+// geometry|gameplay|project,
 // asset-folder PATH (new folder), asset-choose PATH (select a card; a folder with '/' at the end), asset-rename PATH
 // NAME, asset-move PATH FOLDER (- = top level), asset-delete PATH, asset-template FOLDER (new enemy template, - = top
-// level), asset-restore, asset-menu [PATH], asset-rename-field PATH (to look at the menus and the field),
+// level), asset-menu [PATH], asset-rename-field PATH (to look at the menus and the field),
 // asset-prefab (the selection becomes a prefab), asset-models (the .glb files of the project folder become assets),
 // asset-import FILE.glb, asset-place PATH X Z (place an asset, template or prefab of the browser),
-// asset-search [TEXT], asset-filter all|scenes|runes|templates|engine|prefabs|models, asset-tip [PATH] (the explanation
+// asset-search [TEXT], asset-filter all|scenes|runes|templates|prefabs|models, asset-tip [PATH] (the explanation
 // of a card as under the resting mouse, at the top left), asset-back, asset-forward (the folder shown before / after),
 // asset-sort name|name-down|kind
 bool Editor::runAssetScript(const std::vector<std::string>& w) {
+    // (an asset of the engine also by its key alone: tree.oak)
+    auto engineKey = [&](const std::string& path) {
+        AssetEntry found;
+        return findEntry(path, found) || !findAsset(path) ? path : std::string(kEnginePrefix) + path;
+    };
     auto entryAt = [&](const std::string& path, AssetEntry& entry) {
-        if (findEntry(path.ends_with('/') ? path.substr(0, path.size() - 1) : path, entry)) return true;
+        if (findEntry(path.ends_with('/') ? path.substr(0, path.size() - 1) : engineKey(path), entry)) return true;
         say(trf("\"{}\" does not exist", path));
         return false;
     };
@@ -1214,15 +1502,41 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
         std::string folder;
         for (size_t i = 1; i < w.size(); ++i) folder += (i > 1 ? " " : "") + w[i]; // names with spaces
         openTab(Workspace::Scene);
-        // (as named, or as the folder of the engine's assets is called in the language of the user)
+        // (as named, or as it is called in the language of the user): a folder of the project, a category of the
+        // engine, a tab
         const auto known = [&](const std::string& f) { return std::ranges::find(project_.runeFolders, f) != project_.runeFolders.end(); };
-        assetFolder_ = known(folder) ? folder : known(tr(folder)) ? tr(folder) : std::string();
+        const auto categoryIn = [&](AssetTab tab) {
+            for (const std::string& c : engineCategories(tab))
+                if (folder == c || folder == tr(c)) {
+                    assetTab_ = tab;
+                    engineCategory_[tab == AssetTab::Gameplay] = c;
+                    return true;
+                }
+            return false;
+        };
+        if (known(folder) || known(tr(folder))) {
+            assetTab_ = AssetTab::Project;
+            assetFolder_ = known(folder) ? folder : tr(folder);
+        } else if (!categoryIn(AssetTab::Geometry) && !categoryIn(AssetTab::Gameplay)) {
+            assetTab_ = AssetTab::Project;
+            assetFolder_.clear();
+            for (int t = 0; t < (int)AssetTab::Count; ++t)
+                if (folder == assetTabKey((AssetTab)t) || folder == assetTabName((AssetTab)t) || folder == tr(assetTabName((AssetTab)t))) {
+                    assetTab_ = (AssetTab)t;
+                    engineCategory_[assetTab_ == AssetTab::Gameplay].clear();
+                }
+        }
+        assetScroll_ = 0;
+    } else if (w[0] == "asset-tab" && w.size() > 1) { // asset-tab geometry|gameplay|project
+        openTab(Workspace::Scene);
+        for (int t = 0; t < (int)AssetTab::Count; ++t)
+            if (w[1] == assetTabKey((AssetTab)t)) assetTab_ = (AssetTab)t;
         assetScroll_ = 0;
     } else if (w[0] == "asset-folder" && w.size() > 1) {
         createRuneFolder(pathFolder(w[1]), pathName(w[1]));
     } else if (w[0] == "asset-choose" && w.size() > 1) {
         select(0);
-        cardChosen_ = w[1];
+        cardChosen_ = w[1].ends_with('/') ? w[1] : engineKey(w[1]);
     } else if (w[0] == "asset-rename" && w.size() > 2) {
         if (entryAt(w[1], entry)) renameEntry(entry, w[2]);
     } else if (w[0] == "asset-move" && w.size() > 2) {
@@ -1236,13 +1550,11 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
         assetSearch_.clear();
         for (size_t i = 1; i < w.size(); ++i) assetSearch_ += (i > 1 ? " " : "") + w[i];
         assetScroll_ = 0;
-    } else if (w[0] == "asset-filter" && w.size() > 1) { // asset-filter all|scenes|runes|templates|engine|prefabs|models
-        static const char* const kKeys[(int)AssetFilter::Count] = {"all", "scenes", "runes", "templates", "engine", "prefabs", "models"};
+    } else if (w[0] == "asset-filter" && w.size() > 1) { // asset-filter all|scenes|runes|templates|prefabs|models
+        static const char* const kKeys[(int)AssetFilter::Count] = {"all", "scenes", "runes", "templates", "prefabs", "models"};
         for (int i = 0; i < (int)AssetFilter::Count; ++i)
             if (w[1] == kKeys[i]) assetFilter_ = (AssetFilter)i;
         assetScroll_ = 0;
-    } else if (w[0] == "asset-restore") {
-        if (restoreEngineAssets() > 0) projectChanged();
     } else if (w[0] == "asset-prefab") { // the selected objects become a prefab (in the folder shown)
         makePrefab();
     } else if (w[0] == "asset-models") { // every .glb of the project's folder "models" becomes an asset

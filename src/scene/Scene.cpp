@@ -50,7 +50,7 @@ constexpr AssetDef kAssets[] = {
     {"tree.spruce", trKey("Spruce"), trKey("Trees"), AssetKind::Tree, TreeType::Conifer, 0.35f, 1.0f},
     {"model.bed", trKey("Bed"), trKey("Models"), AssetKind::Model, TreeType::Broadleaf, 0, 1, ModelId::Bed},
     {"model.banner", trKey("Camp banner"), trKey("Models"), AssetKind::Banner},
-    {"model.nexus", trKey("Nexus"), trKey("Models"), AssetKind::Nexus},
+    {"model.nexus", trKey("Nexus"), trKey("General"), AssetKind::Nexus}, // (asset browser: tab Gameplay)
     {"light.torch", trKey("Torch"), trKey("Light"), AssetKind::Light},
     // Gathering spots (rules/Resources.h ResourceKind: branch, stone, rock, ore vein)
     {"gather.branch", trKey("Branches"), trKey("Gather"), AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},

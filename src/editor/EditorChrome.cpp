@@ -80,12 +80,13 @@ float Editor::viewBottom() const { return contentBottom() - std::round(size_[Sce
 const char* Editor::sizeName(Size size) {
     static constexpr const char* kNames[kSizeCount] = {"scene-left",     "scene-right",    "scene-bottom",
                                                        "logic-left",     "logic-right",    "logic-problems",
-                                                       "logic-variables", "templates-list", "templates-values"};
+                                                       "logic-variables", "templates-list", "templates-values",
+                                                       "assets-tree"};
     return kNames[size];
 }
 
 void Editor::resetSizes() {
-    static constexpr float kDefaults[kSizeCount] = {230, 270, 150, 230, 290, 96, 210, 230, 440}; // order of Size
+    static constexpr float kDefaults[kSizeCount] = {230, 270, 150, 230, 290, 96, 210, 230, 440, 170}; // order of Size
     std::copy(std::begin(kDefaults), std::end(kDefaults), std::begin(size_));
 }
 
@@ -174,6 +175,9 @@ void Editor::loadSettings() {
         } else if (key == "asset-sort") {
             for (int i = 0; i < (int)AssetSort::Count; ++i)
                 if (value == assetSortKey((AssetSort)i)) assetSort_ = (AssetSort)i;
+        } else if (key == "asset-tab") {
+            for (int i = 0; i < (int)AssetTab::Count; ++i)
+                if (value == assetTabKey((AssetTab)i)) assetTab_ = (AssetTab)i;
         }
         for (int i = 0; i < kGfxCount; ++i)
             if (key == gfxName((Gfx)i)) gfx_[i] = (int)number;
@@ -196,8 +200,8 @@ void Editor::saveSettings() const {
     out << std::format("maximized {}\nmonitor {}\n", window_->isMaximized() ? 1 : 0, window_->monitorName());
     if (!language_.empty()) out << "language " << language_ << "\n";
     if (!themeKey_.empty()) out << "theme " << themeKey_ << "\n";
-    out << std::format("interface-size {}\nfont-size {}\nopen-last {}\nasset-sort {}\n", uiScalePercent_, fontPercent_,
-                       openLastAtStart_ ? 1 : 0, assetSortKey(assetSort_));
+    out << std::format("interface-size {}\nfont-size {}\nopen-last {}\nasset-sort {}\nasset-tab {}\n", uiScalePercent_,
+                       fontPercent_, openLastAtStart_ ? 1 : 0, assetSortKey(assetSort_), assetTabKey(assetTab_));
     out << "play-mode " << playModeKey(playMode_) << "\n";
     for (int i = 0; i < kGfxCount; ++i)
         if (gfx_[i] >= 0) out << std::format("{} {}\n", gfxName((Gfx)i), gfx_[i]);

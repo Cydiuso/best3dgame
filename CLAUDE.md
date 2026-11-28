@@ -199,21 +199,24 @@ otherwise as a scene alone; when opening a scene by --scene or `open` the editor
 `play-mode editor|window|fullscreen|two-players` chooses how (`play-stop` ends playing in the editor) – two-players starts best3dgame_server on port 8191 with
 `--exit-when-empty` and two clients, output in editor/play-server.log, play.log, play-2.log; a hidden test run of the
 editor starts the games with --hidden --frames 900) (3 frames per step); the output lists the scene tree at the end. `browse FOLDER` shows a folder of the asset browser
-(`category` means the same; a project that does not list its assets yet gets those of the engine in the folders
-"General", "Trees", "Models", "Light", "Gather", "Building pieces", "Jump and run", "Shapes", "Roads", "Physics
-objects" and its templates in
-"Templates" – named in the chosen language). Asset browser: `asset-folder PATH`, `asset-choose PATH` (folder with '/' at
-the end), `asset-rename PATH NAME`, `asset-move PATH FOLDER|-`, `asset-delete PATH`, `asset-template FOLDER|-`,
-`asset-restore`, `asset-prefab` (the selection becomes a prefab in the folder shown), `asset-models` (every .glb in the
+(`category` means the same): a folder of the project, else a category of the engine (Geometry: "Trees", "Models",
+"Light", "Gather", "Building pieces", "Jump and run", "Shapes", "Roads", "Physics objects"; Gameplay: "General",
+"Templates", "Jump and run"), else a tab by name; as named or in the chosen language (a project that does not list its
+assets yet puts its templates into the folder "Templates"). `asset-tab geometry|gameplay|project` chooses the tab.
+Asset browser: `asset-folder PATH`, `asset-choose PATH` (folder with '/' at
+the end; an asset of the engine by its key), `asset-rename PATH NAME`, `asset-move PATH FOLDER|-`, `asset-delete PATH`,
+`asset-template FOLDER|-`, `asset-prefab` (the selection becomes a prefab in the folder shown), `asset-models` (every .glb in the
 folder "models" of the project becomes an asset), `asset-import FILE.glb`, `asset-place PATH X Z` (place an asset,
-template or prefab), `asset-search [TEXT]`, `asset-filter all|scenes|runes|templates|engine|prefabs|models`, and to
+template or prefab; an asset of the engine by its key, e.g. tree.oak), `asset-search [TEXT]`, `asset-filter
+all|scenes|runes|templates|prefabs|models`, and to
 look at them `asset-menu [PATH]`, `asset-rename-field PATH`, `asset-tip [PATH]` (the explanation of a card as under the
 resting mouse, at the top left), `asset-back` / `asset-forward` (the folder shown before / after, as the side buttons of
 the mouse), `asset-sort name|name-down|kind` (order of the cards), `tree-menu ID`, `rename-object ID`
 (a menu opened by a script appears at the top left). Steps for the frame of the editor: `projects`
 (project selection), `new-project NAME [side|runes|race]` and `open-project NAME` (as on that page), `scenes` (list of the scenes),
 `save-all` (button "Save": scene and project), `size NAME UNITS` (size of an area: scene-left, scene-right,
-scene-bottom, logic-left, logic-right, logic-problems, logic-variables, templates-list, templates-values), `theme KEY`,
+scene-bottom, logic-left, logic-right, logic-problems, logic-variables, templates-list, templates-values, assets-tree),
+`theme KEY`,
 `menu` (open the menu of the title bar), `options` (open the options), `ui-scale PERCENT` (50..200), `font-size PERCENT`
 (80..125), `graphics NAME LEVEL` (shadows, antialiasing, render-scale, reflections, clouds, light-shafts, bloom,
 occlusion). Check new editor pages also with `ui-scale 150; font-size 125`. The interface of the editor has a fixed
@@ -909,22 +912,31 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                their label kButtonPad; Editor::dropButton = a button that opens a list). The mouse cursor shows what
                dragging does (Window::setCursor, CursorShape: double arrow over a divider, four arrows while a row, card
                or tab is moved).
-               Asset browser (EditorAssets.cpp): no fixed categories – everything the project consists of lies in the
-               folders of the project (Project::runeFolders): runes, templates (AssetTemplate::folder) and the assets
-               of the engine it uses (Project::assets = ProjectAsset: path in the project + AssetDef::key; project.txt
-               "assets 1", "asset PATH KEY", "template-folder NAME FOLDER"). A project without the list gets all of the
-               engine sorted into folders (Editor::fillProjectAssets, names in the language of the user; "+ New" ->
-               "Restore the assets of the engine" brings removed ones back). Strip with the path (every part a button)
-               and "+ New", below it the cards (AssetEntry: Folder/Rune/Template/Asset; names unique within a folder):
+               Asset browser (EditorAssets.cpp): three tabs at the left of its strip (Editor::AssetTab, saved as
+               "asset-tab"). "Geometry" and "Gameplay" are the assets of the engine – the same in every project, not
+               stored in it – in the fixed categories of the catalog (AssetDef::category; Editor::engineTabOf: spawn,
+               volume, village, nexus, group, pickups and the enemies go to Gameplay, the rest to Geometry; the category
+               "Templates" there shows the enemy templates of the project; cards AssetEntry Engine, path "engine:KEY",
+               Editor::engineEntries, in the order of the catalog). "Project" is what the project itself consists of,
+               in its folders (Project::runeFolders): runes, templates (AssetTemplate::folder), scenes, prefabs and model
+               files (Project::assets = ProjectAsset: path in the project + key; project.txt "assets 1", "asset PATH
+               KEY", "template-folder NAME FOLDER"). Older projects listed the engine's assets there too: loading drops
+               them and the folders that only held them (Editor::dropEngineAssets; saved so with the next save). Left of
+               the cards the folders as a tree (Editor::drawAssetTree; in the project with arrows to fold, a card dropped
+               on a row moves there, right click = menu of the folder; in an engine tab "All" and the categories; its
+               width is the size "assets-tree"). Strip: tabs, the path (every part a button), search, in the project
+               filter, order and "+ New"; below it the cards (AssetEntry: Folder/Rune/Template/Asset/Scene/Engine; names
+               unique within a folder):
                click = choose (the inspector shows it: drawAssetInspector/drawRuneInspector) and arm an asset or
                template for placing, double click = open, right click = menu (rename, move to, delete; on empty space:
                new folder, rune, character, camera, HUD, enemy template), dragging a card onto a folder card or a part
                of the path moves it, into the scene places it; F2 renames in place, Del deletes. Editor::renameEntry/
-               moveEntry/deleteEntry do it for every kind (moveFolder, moveRune, renameTemplate: references follow).
-               Objects placed from an asset are named like it in the project (placingName_). Search and filter in the
-               strip: with a text in the field or a kind chosen (AssetFilter) the cards are everything of the project
-               that fits, from all folders (Editor::searchEntries; the folder of a result stands on its card). Order of the
-               cards: name A-Z, Z-A or kind (Editor::sortEntries, folders always first; saved as "asset-sort").
+               moveEntry/deleteEntry do it for every kind of the project (moveFolder, moveRune, renameTemplate:
+               references follow); an asset of the engine is only placed. Objects placed from an asset are named like
+               it (placingName_). Search and filter in the strip: with a text in the field or a kind chosen (AssetFilter)
+               the cards are everything of the tab that fits – in the project from all folders (Editor::searchEntries;
+               the folder or category of a result stands on its card). Order of the cards in the project: name A-Z, Z-A
+               or kind (Editor::sortEntries, folders always first; saved as "asset-sort").
                The mouse resting on a card shows its whole name and what it is (Editor::entryTip: content of a folder,
                nodes and use of a rune, values of a template, key and purpose of an engine asset, objects of a prefab,
                size of a model file, kind of map and objects of a scene). Explanations at the mouse in general:

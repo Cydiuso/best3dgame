@@ -46,7 +46,7 @@ void Editor::loadProject(const std::string& name) {
     templateSelected_ = 0;
     assetFolder_.clear();
     cardChosen_.clear();
-    fillProjectAssets(); // an older project: the assets of the engine, sorted into folders
+    dropEngineAssets(); // an older project listed the assets of the engine among its own
     ++documents_;        // another project: nothing to undo
     keepValidTabs(); // a rune or template of the same name in the new project stays open (compiles)
     reloadProjectModels(true);

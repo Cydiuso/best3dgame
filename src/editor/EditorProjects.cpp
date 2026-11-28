@@ -160,7 +160,7 @@ void Editor::drawProjectsPage() {
     const Input& in = window_->input();
     overlay_->rect(0, 0, W, H, th().window);
     const float w = std::min(W - 48 * S, 1120 * S), x0 = std::round((W - w) * 0.5f), y0 = titleBottom() + 26 * S;
-    overlay_->text(x0, y0, tr("Projects"), th().text, 1.7f * S, true, FontStyle::Title);
+    overlay_->text(x0, y0, tr("Projects"), th().text, 1.7f * S, true, FontStyle::Bold);
     overlay_->text(x0, y0 + 36 * S, tr("Choose what you work on. Scenes, logic and templates belong to the project."), th().textDim, S);
     const float top = y0 + 68 * S, bottom = H - 44 * S, gap = 16 * S;
     const float sideW = std::clamp(w * 0.36f, 300 * S, 400 * S), listW = w - sideW - gap;
@@ -296,7 +296,7 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
     overlay_->rect(px0, py0, px1 - px0, py1 - py0, th().window);
     const float w = std::min(px1 - px0 - 48 * S, 1000 * S), x0 = std::round(px0 + (px1 - px0 - w) * 0.5f), y0 = py0 + 22 * S;
     const float line = std::max(1.0f, std::round(S)), gap = 16 * S;
-    overlay_->text(x0, y0, tr("Scenes"), th().text, 1.5f * S, true, FontStyle::Title);
+    overlay_->text(x0, y0, tr("Scenes"), th().text, 1.5f * S, true, FontStyle::Bold);
     const std::string mapText = project_.map.empty()
                                     ? trf("The project {} has no map: its matches play in the valley from the seed.", project_.name)
                                     : trf("The project {} plays on the scene {} - its map.", project_.name, project_.map);

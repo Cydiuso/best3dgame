@@ -304,7 +304,7 @@ void Editor::drawOptionsPage() {
 
     // Fixed head: title and the way back
     const float x = colX + 18 * S, w = colW - 36 * S - line;
-    overlay_->text(x, top + 16 * S, tr("Options"), th().text, 1.5f * S, true, FontStyle::Title);
+    overlay_->text(x, top + 16 * S, tr("Options"), th().text, 1.5f * S, true, FontStyle::Bold);
     const std::string back = "\xC2\xAB " + tr("Back"); // «
     const float backW = Overlay::textWidth(back, S, FontStyle::Bold) + 28 * S;
     if (ui_->button(back, x + w - backW, top + 16 * S, backW, 26 * S)) optionsOpen_ = false;

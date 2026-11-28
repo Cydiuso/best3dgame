@@ -612,24 +612,45 @@ private:
     std::string runeOpen_;                   // path of the rune of the active tab (empty = none)
     LogicGraph  noGraph_;                    // logicGraph() without a rune
 
-    // --- Asset browser (EditorAssets.cpp): everything the project consists of, in the folders of the project – runes,
-    // templates and the assets of the engine it uses (logic/Project.h ProjectAsset). The user makes folders, renames,
-    // moves and removes entries (right click, dragging a card onto a folder); names are unique within a folder ---
-    // (Asset: one of the engine, a prefab or a model file of the project – ProjectAsset::key; Scene: a scene of the
-    // project, sceneList_ – it can be opened, moved to a folder and made the map, renaming and deleting it is up to the
-    // file manager for now)
-    enum class EntryKind { Folder, Rune, Template, Asset, Scene };
+    // --- Asset browser (EditorAssets.cpp) in three tabs: "Geometry" and "Gameplay" = the assets of the engine (the
+    // same in every project, in the fixed categories of assetCatalog), "Project" = what the project itself consists of,
+    // in its folders – runes, templates, scenes, prefabs and model files (logic/Project.h ProjectAsset). In the project
+    // the user makes folders, renames, moves and removes entries (right click, dragging a card onto a folder); names are
+    // unique within a folder. On the left the folders as a tree ---
+    // (Asset: a prefab or a model file of the project – ProjectAsset::key; Scene: a scene of the project, sceneList_ – it
+    // can be opened, moved to a folder and made the map, renaming and deleting it is up to the file manager for now;
+    // Engine: an asset of the engine, index into assetCatalog, path kEnginePrefix + AssetDef::key)
+    enum class EntryKind { Folder, Rune, Template, Asset, Scene, Engine };
     struct AssetEntry {
         EntryKind   kind = EntryKind::Folder;
         std::string path;     // folder + name
-        size_t      index = 0; // into project_.runes, templates, assets or sceneList_
+        size_t      index = 0; // into project_.runes, templates, assets, sceneList_ or assetCatalog
     };
+    static constexpr std::string_view kEnginePrefix = "engine:"; // (':' is not allowed in the names of the project)
+    enum class AssetTab { Geometry, Gameplay, Project, Count };
+    static const char* assetTabName(AssetTab tab);  // displayed (English)
+    static const char* assetTabKey(AssetTab tab);   // in the settings and the script step asset-tab
+    static AssetTab    engineTabOf(const AssetDef& def); // Geometry or Gameplay
+    static bool        inEngineTabs(const AssetDef& def); // not the project's own (enemy, model file, road point)
+    std::vector<std::string> engineCategories(AssetTab tab) const; // in the order of the catalog (English keys)
+    std::vector<AssetEntry>  engineEntries() const; // the cards of the engine tab shown (category, search)
+    AssetTab    assetTab_ = AssetTab::Geometry;
+    std::string engineCategory_[2];          // [0] Geometry, [1] Gameplay: the category shown (English key, empty = all)
+    std::string entryName(const AssetEntry& entry) const; // displayed (an asset of the engine: its translated name)
     std::vector<AssetEntry> folderEntries(const std::string& folder) const; // folders first, then by name
     bool findEntry(std::string_view path, AssetEntry& entry) const;         // path of a folder without the '/' at its end
     bool entryNameFree(const std::string& folder, const std::string& name) const;
     std::string freeEntryName(const std::string& folder, const std::string& base) const;
-    void fillProjectAssets();                    // a project without a list of assets: all of the engine, in folders
-    int  restoreEngineAssets();                  // add those the project no longer has; returns how many
+    // Projects saved before the tabs listed the assets of the engine among their own: they leave (and the folders that
+    // only held them), the engine tabs show them now. Templates of an older project get a folder of their own
+    void dropEngineAssets();
+    // Folders of the tab shown as a tree, left of the cards (x, y, w, h in pixels); dropTarget marks a folder row a
+    // dragged card can be dropped on. false: it showed another folder (the cards of this frame are stale)
+    bool drawAssetTree(float x, float y, float w, float h,
+                       const std::function<void(const std::string&, float, float, float, float)>& dropTarget);
+    std::unordered_set<std::string> assetTreeFolded_; // folders of the project folded in the tree
+    float                           assetTreeScroll_ = 0;
+    std::string                     assetTreeRevealed_; // the folder whose folders around it were unfolded last
     bool renameEntry(const AssetEntry& entry, const std::string& name);       // false + message if not possible
     bool moveEntry(const AssetEntry& entry, const std::string& folder);       // into this folder (empty = top level)
     void deleteEntry(const AssetEntry& entry);
@@ -652,7 +673,7 @@ private:
     bool runAssetScript(const std::vector<std::string>& words);
     // Search and filter of the asset browser: with a text or a kind chosen it shows everything of the project that
     // fits, from all folders, instead of the folder
-    enum class AssetFilter { All, Scenes, Runes, Templates, Engine, Prefabs, Models, Count };
+    enum class AssetFilter { All, Scenes, Runes, Templates, Prefabs, Models, Count };
     static const char* assetFilterName(AssetFilter filter); // displayed (English, translated when shown)
     bool entryPasses(const AssetEntry& entry, AssetFilter filter) const;
     std::vector<AssetEntry> searchEntries() const;          // all that fit assetSearch_ and assetFilter_
@@ -900,6 +921,7 @@ private:
         SceneLeft, SceneRight, SceneBottom,                       // scene tree, inspector, asset browser
         LogicLeft, LogicRight, LogicProblems, LogicVariables,     // node list, inspector, error list, variables in the list
         TemplatesList, TemplatesValues,                           // list of the templates, column of the values
+        AssetsTree,                                               // folders left of the cards of the asset browser
         kSizeCount
     };
     static const char* sizeName(Size size);
