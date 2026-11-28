@@ -913,6 +913,11 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                CMake (EDITOR_ICONS) and read by an own small reader (ui/SvgIcon.h: path, line, circle, rect ...; no
                library). They are rasterized in the pixel size of the interface (kIconSize units; anew when it
                changes) into the strip of the image atlas below the thumbnails – do not build symbols from rectangles.
+               The strip has 64 cells: every icon small, and large only those the cards of the asset browser show
+               (kLargeIcons in ui/EditorIcons.cpp; an icon without a large picture is drawn small there). What an
+               object is shows an icon of its kind (Editor::kindIcon(AssetKind): tree, light, spawn point, volume,
+               group, gathering spot, building piece, road, pickup, nexus, village, loose object ...) – in front of
+               every row of the list of the objects and on the cards of assets without a thumbnail (group, volume).
                Bars are compact (ui/EditorLayout.h: title 24, bars 26, rows 22 units; buttons in a bar leave kBarGap,
                their label kButtonPad; Editor::dropButton = a button that opens a list). The mouse cursor shows what
                dragging does (Window::setCursor, CursorShape: double arrow over a divider, four arrows while a row, card

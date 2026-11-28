@@ -93,6 +93,42 @@ const char kCrosshair[] = {
 const char kCheck[] = {
 #include "icon-check.svg.inc"
 };
+const char kGroup[] = {
+#include "icon-group.svg.inc"
+};
+const char kVolume[] = {
+#include "icon-volume.svg.inc"
+};
+const char kTree[] = {
+#include "icon-tree.svg.inc"
+};
+const char kLight[] = {
+#include "icon-light.svg.inc"
+};
+const char kSpawn[] = {
+#include "icon-spawn.svg.inc"
+};
+const char kRock[] = {
+#include "icon-rock.svg.inc"
+};
+const char kWall[] = {
+#include "icon-wall.svg.inc"
+};
+const char kRoad[] = {
+#include "icon-road.svg.inc"
+};
+const char kStar[] = {
+#include "icon-star.svg.inc"
+};
+const char kCrystal[] = {
+#include "icon-crystal.svg.inc"
+};
+const char kHouse[] = {
+#include "icon-house.svg.inc"
+};
+const char kCone[] = {
+#include "icon-cone.svg.inc"
+};
 
 struct Source {
     const char* name; // for the log
@@ -127,17 +163,40 @@ constexpr std::array<Source, (size_t)Icon::Count> kSources = {{
     {"model", kModel},
     {"crosshair", kCrosshair},
     {"check", kCheck},
+    {"group", kGroup},
+    {"volume", kVolume},
+    {"tree", kTree},
+    {"light", kLight},
+    {"spawn", kSpawn},
+    {"rock", kRock},
+    {"wall", kWall},
+    {"road", kRoad},
+    {"star", kStar},
+    {"crystal", kCrystal},
+    {"house", kHouse},
+    {"cone", kCone},
 }};
 
 // Place in the image atlas: the strip below the thumbnails (from kIconStripTop), one cell per icon – first all small,
-// then all large. An icon is at most kIconCell - 2 pixels large, so a transparent border stays around it
-constexpr int kIconCell = 64;
-constexpr int kIconsPerRow = (int)HudRenderer::kImageAtlasSize / kIconCell;
-static_assert(2 * (int)Icon::Count <= kIconsPerRow * (((int)HudRenderer::kImageAtlasSize - kIconStripTop) / kIconCell),
-              "the strip of the atlas holds every icon twice (small and large)");
+// then the large ones. An icon is at most kIconCell - 2 pixels large, so a transparent border stays around it.
+// Large only those that are shown large (cards of the asset browser): the strip has no room for all of them twice
+constexpr int  kIconCell = 64;
+constexpr int  kIconsPerRow = (int)HudRenderer::kImageAtlasSize / kIconCell;
+constexpr Icon kLargeIcons[] = {Icon::Folder,  Icon::Project, Icon::Rune,   Icon::Scene, Icon::Template, Icon::Character,
+                                Icon::Camera,  Icon::Hud,     Icon::Prefab, Icon::Model, Icon::Group,    Icon::Volume};
+static_assert((int)Icon::Count + (int)std::size(kLargeIcons) <=
+                  kIconsPerRow * (((int)HudRenderer::kImageAtlasSize - kIconStripTop) / kIconCell),
+              "the strip of the atlas holds every icon small and the large ones");
+
+// Number of the large picture of an icon, -1 = it has none
+int largeIndex(Icon which) {
+    for (size_t i = 0; i < std::size(kLargeIcons); ++i)
+        if (kLargeIcons[i] == which) return (int)i;
+    return -1;
+}
 
 void cellOf(Icon which, bool large, int& x, int& y) {
-    const int index = (int)which + (large ? (int)Icon::Count : 0);
+    const int index = large ? (int)Icon::Count + largeIndex(which) : (int)which;
     x = (index % kIconsPerRow) * kIconCell;
     y = kIconStripTop + (index / kIconsPerRow) * kIconCell;
 }
@@ -156,6 +215,31 @@ const SvgIcon& editorIcon(Icon which) {
     return icons[(size_t)which];
 }
 
+Icon Editor::kindIcon(AssetKind kind) {
+    switch (kind) {
+    case AssetKind::Group: return Icon::Group;
+    case AssetKind::Tree: return Icon::Tree;
+    case AssetKind::Model:
+    case AssetKind::Banner:
+    case AssetKind::ModelFile: return Icon::Model;
+    case AssetKind::Light: return Icon::Light;
+    case AssetKind::Spawn: return Icon::Spawn;
+    case AssetKind::Resource: return Icon::Rock;
+    case AssetKind::Piece: return Icon::Wall;
+    case AssetKind::Nexus: return Icon::Crystal;
+    case AssetKind::Village: return Icon::House;
+    case AssetKind::Enemy: return Icon::Template;
+    case AssetKind::Block:
+    case AssetKind::Shape: return Icon::Project; // (a plain body: the cube)
+    case AssetKind::Pickup: return Icon::Star;
+    case AssetKind::Volume: return Icon::Volume;
+    case AssetKind::Road:
+    case AssetKind::RoadPoint: return Icon::Road;
+    case AssetKind::Loose: return Icon::Cone;
+    }
+    return Icon::Project;
+}
+
 // The icons in the pixel size the interface has right now, into their strip of the atlas: white, the coverage as
 // alpha (the overlay multiplies the tint onto it). Only does something when the size has changed – the window was
 // resized or the option "Interface size" set; true = the atlas must be uploaded
@@ -165,9 +249,9 @@ bool Editor::rasterizeIcons() {
     iconPx_ = smallPx;
     iconLargePx_ = std::clamp((int)std::lround(kIconLargeSize * s()), 8, kIconCell - 2);
     const size_t stride = HudRenderer::kImageAtlasSize;
-    for (int k = 0; k < 2 * (int)Icon::Count; ++k) {
-        const int i = k % (int)Icon::Count;
+    for (int k = 0; k < (int)Icon::Count + (int)std::size(kLargeIcons); ++k) {
         const bool large = k >= (int)Icon::Count;
+        const int i = large ? (int)kLargeIcons[k - (int)Icon::Count] : k;
         const int size = large ? iconLargePx_ : iconPx_;
         int cellX, cellY;
         cellOf((Icon)i, large, cellX, cellY);
@@ -186,6 +270,11 @@ bool Editor::rasterizeIcons() {
 // Drawn pixel for pixel as rasterized (at whole pixels), therefore sharp
 void Editor::icon(Icon which, float x, float y, uint32_t color, bool large) {
     if (iconPx_ <= 0) return;
+    if (large && largeIndex(which) < 0) { // no large picture of it: the small one, in the middle of that place
+        const float inset = (float)(iconLargePx_ - iconPx_) * 0.5f;
+        x += inset, y += inset;
+        large = false;
+    }
     int cellX, cellY;
     cellOf(which, large, cellX, cellY);
     const float atlas = (float)HudRenderer::kImageAtlasSize, size = (float)(large ? iconLargePx_ : iconPx_);

@@ -1172,7 +1172,7 @@ void Editor::drawAssets() {
                                      : sceneCard                                   ? Icon::Scene
                                      : prefab                                      ? Icon::Prefab
                                      : modelFile                                   ? Icon::Model
-                                     : def && def->kind == AssetKind::Group        ? Icon::Folder
+                                     : def                                         ? kindIcon(def->kind)
                                                                                    : Icon::Project; // (a body without a picture)
                 iconCentered(picture, cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f,
                              entry.kind == EntryKind::Folder ? th().textDim : used || map ? th().accent : th().text, true);

@@ -34,13 +34,27 @@ enum class Icon {
     Model, // a model file of the project (glTF)
     Crosshair, // pick a thing by clicking it in the scene
     Check, // the value that applies, in a list to choose from
+    // Kinds of objects (list of the objects, cards without a picture): Editor::kindIcon
+    Group, // a group: an empty object that holds others together
+    Volume, // a volume: an invisible box the rules ask about
+    Tree, // a tree
+    Light, // a light (torch)
+    Spawn, // a spawn point
+    Rock, // a gathering spot
+    Wall, // a building piece
+    Road, // a road or one of its points
+    Star, // a pickup
+    Crystal, // the nexus
+    House, // an enemy village
+    Cone, // a loose object of the physics
     Count
 };
 
 inline constexpr float kIconSize = 16;      // edge of an icon in UI units (the drawings fill a 24 x 24 grid)
 inline constexpr float kIconLargeSize = 40; // the same drawings large, e.g. on the cards of the asset browser
 // Pixel row of the image atlas (HudRenderer::kImageAtlasSize) from which the icons lie; above it the thumbnails
-// (from 768: six rows of thumbnails = 48 assets above it, four rows of icon cells = 32 icons twice)
+// (from 768: six rows of thumbnails = 48 assets above it, four rows of icon cells = 64 cells: every icon small, and
+// large those the cards of the asset browser show – kLargeIcons in EditorIcons.cpp)
 inline constexpr int kIconStripTop = 768;
 
 // The drawing of an icon (read once)

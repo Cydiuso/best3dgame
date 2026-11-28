@@ -296,6 +296,7 @@ private:
     // x, y = top left; large: the size kIconLargeSize (cards)
     void  icon(Icon which, float x, float y, uint32_t color, bool large = false);
     void  iconCentered(Icon which, float centerX, float centerY, uint32_t color, bool large = false);
+    static Icon kindIcon(AssetKind kind);     // what an object of this kind is, at a glance (list of the objects, cards)
     int   iconPx_ = 0, iconLargePx_ = 0;      // sizes the atlas holds them in (0 = not yet)
 
     // --- Gizmo at the selected object (EditorGizmo.cpp), drawn in screen space over the scene (always visible, the

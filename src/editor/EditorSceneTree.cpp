@@ -267,14 +267,15 @@ void Editor::drawSceneTree() {
         if (sel) overlay_->rect(x + 3 * S, ry, w - 5 * S - line, rowH - line, th().selection);
         else if (hot) overlay_->rect(x + 3 * S, ry, w - 5 * S - line, rowH - line, th().hover);
 
-        // In front of the name: the arrow that folds a row with children, otherwise the icon of a group
-        const float gutterX = x + 6 * S + indent, textX = gutterX + iconW + 3 * S;
-        const bool overArrow = hot && rows[i].children && in.mouseX() >= gutterX - 2 * S && in.mouseX() < textX;
+        // In front of the name: the arrow that folds a row with children, then the icon of what the object is (tree,
+        // light, volume ...: Editor::kindIcon)
+        const float gutterX = x + 6 * S + indent, kindX = gutterX + iconW + 1 * S, textX = kindX + iconW + 4 * S;
+        const bool overArrow = hot && rows[i].children && in.mouseX() >= gutterX - 2 * S && in.mouseX() < kindX;
         if (rows[i].children)
             iconCentered(treeFolded_.contains(e->id) ? Icon::ChevronRight : Icon::ChevronDown, gutterX + iconW * 0.5f,
                          ry + rowH * 0.5f, overArrow ? th().text : th().textDim);
-        else if (def && def->kind == AssetKind::Group)
-            iconCentered(Icon::Folder, gutterX + iconW * 0.5f, ry + rowH * 0.5f, th().textDim);
+        iconCentered(def ? kindIcon(def->kind) : Icon::Project, kindX + iconW * 0.5f, ry + rowH * 0.5f,
+                     hidden ? (th().textDim & 0xFFFFFF00u) | 0x70 : sel ? th().text : th().textDim);
 
         // At the right end: eye (hidden in the editor) and lock (not selected by a click into the scene). Shown where
         // they are set and on the row under the mouse; set by a parent they are pale
