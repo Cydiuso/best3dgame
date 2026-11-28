@@ -202,7 +202,9 @@ editor starts the games with --hidden --frames 900) (3 frames per step); the out
 (`category` means the same): a folder of the project, else a category of the engine (Geometry: "Trees", "Models",
 "Light", "Gather", "Building pieces", "Jump and run", "Shapes", "Roads", "Physics objects"; Gameplay: "General",
 "Templates", "Jump and run"), else a tab by name; as named or in the chosen language (a project that does not list its
-assets yet puts its templates into the folder "Templates"). `asset-tab geometry|gameplay|project` chooses the tab.
+assets yet puts its templates into the folder "Templates"). `asset-tab geometry|gameplay|project|favorites` chooses the
+tab, `asset-favorite PATH` adds a card to the favorites or removes it, `asset-favorites [recent]` shows them (or what was
+used last).
 Asset browser: `asset-folder PATH`, `asset-choose PATH` (folder with '/' at
 the end; an asset of the engine by its key), `asset-rename PATH NAME`, `asset-move PATH FOLDER|-`, `asset-delete PATH`, `asset-duplicate PATH` (a scene; names
 with spaces in quotes),
@@ -946,7 +948,12 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                renaming, duplicating and deleting it (EditorSceneFiles.cpp: Editor::renameScene/duplicateScene/
                deleteScene) work on that folder right away and are not undone with Ctrl+Z – deleting asks with a second
                click and refuses the map of the project and built-in examples; the map of the project, the folder of
-               the card and the open scene follow a new name. Objects placed from an asset are named like
+               the card and the open scene follow a new name. A fourth tab "Favorites" shows the cards the user
+               marked with the star in a corner of a card (or the menu of the card) and, as its second list, what was
+               used last (placed or opened, the newest first, Editor::noteAssetUsed) – cards of any tab, per project,
+               kept with the settings of the editor (dropUsed_ "asset-favorites:PROJECT" / "asset-recent:PROJECT",
+               keys as cardChosen_; renaming and moving keep them: Editor::assetPathChanged). F2 and Del only act in
+               the tab of the project. Objects placed from an asset are named like
                it (placingName_). Search and filter in the strip: with a text in the field or a kind chosen (AssetFilter)
                the cards are everything of the tab that fits – in the project from all folders (Editor::searchEntries;
                the folder or category of a result stands on its card). Order of the cards in the project: name A-Z, Z-A

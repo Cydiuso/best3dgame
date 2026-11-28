@@ -684,7 +684,7 @@ private:
         size_t      index = 0; // into project_.runes, templates, assets, sceneList_ or assetCatalog
     };
     static constexpr std::string_view kEnginePrefix = "engine:"; // (':' is not allowed in the names of the project)
-    enum class AssetTab { Geometry, Gameplay, Project, Count };
+    enum class AssetTab { Geometry, Gameplay, Project, Favorites, Count };
     static const char* assetTabName(AssetTab tab);  // displayed (English)
     static const char* assetTabKey(AssetTab tab);   // in the settings and the script step asset-tab
     static AssetTab    engineTabOf(const AssetDef& def); // Geometry or Gameplay
@@ -694,6 +694,19 @@ private:
     AssetTab    assetTab_ = AssetTab::Geometry;
     std::string engineCategory_[2];          // [0] Geometry, [1] Gameplay: the category shown (English key, empty = all)
     std::string entryName(const AssetEntry& entry) const; // displayed (an asset of the engine: its translated name)
+    // Favorites and what was used last (tab "Favorites"): cards of any tab, per project, kept with the settings of the
+    // editor (dropUsed_, "asset-favorites:PROJECT" / "asset-recent:PROJECT"; keys as cardChosen_). A card gets a star
+    // (click it, or the menu of the card); placing an asset or opening a rune, template or scene notes it as used
+    static std::string entryKey(const AssetEntry& entry);         // its path; a folder with a '/' at the end
+    std::vector<std::string>& assetList(bool recent);
+    bool isFavorite(const std::string& key) const;
+    void toggleFavorite(const std::string& key);
+    void noteAssetUsed(const std::string& key);                   // to the front of the recently used
+    void assetPathChanged(const std::string& before, const std::string& after); // renamed or moved: the lists follow
+    std::vector<AssetEntry> favoriteEntries() const;              // of the list shown (favoritesFolder_, search)
+    std::string favoritesFolder_;                                 // "" = the favorites, "recent" = used last
+    bool renameEntryNow(const AssetEntry& entry, const std::string& name);
+    bool moveEntryNow(const AssetEntry& entry, const std::string& folder);
     std::vector<AssetEntry> folderEntries(const std::string& folder) const; // folders first, then by name
     bool findEntry(std::string_view path, AssetEntry& entry) const;         // path of a folder without the '/' at its end
     bool entryNameFree(const std::string& folder, const std::string& name) const;

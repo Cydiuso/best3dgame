@@ -32,6 +32,8 @@ constexpr float  kStripH = 24;        // units: strip with the path above the ca
 constexpr int    kF2 = VK_F1 + 1;
 constexpr size_t kFolderHistory = 50; // folders to go back through
 constexpr float  kTreeRowH = 20, kTreeIndent = 14; // units: rows of the tree of the folders
+constexpr size_t kRecentAssets = 24;  // cards the list "Recently used" keeps
+constexpr uint32_t kStarColor = 0xE8BE6AFF; // star of a favorite (reads on dark and light cards)
 
 std::string renameKeyOf(std::string_view path) { return "card " + std::string(path); }
 
@@ -66,12 +68,13 @@ const char* assetKindHelp(AssetKind kind) {
 // Entries
 // ---------------------------------------------------------------------------------------------------------------------
 const char* Editor::assetTabName(AssetTab tab) {
-    static const char* const kNames[(int)AssetTab::Count] = {trKey("Geometry"), trKey("Gameplay"), trKey("Project")};
+    static const char* const kNames[(int)AssetTab::Count] = {trKey("Geometry"), trKey("Gameplay"), trKey("Project"),
+                                                             trKey("Favorites")};
     return kNames[(int)tab];
 }
 
 const char* Editor::assetTabKey(AssetTab tab) {
-    static const char* const kKeys[(int)AssetTab::Count] = {"geometry", "gameplay", "project"};
+    static const char* const kKeys[(int)AssetTab::Count] = {"geometry", "gameplay", "project", "favorites"};
     return kKeys[(int)tab];
 }
 
@@ -124,6 +127,66 @@ std::vector<Editor::AssetEntry> Editor::engineEntries() const {
         } else if (fits(tr(def.name))) {
             entries.push_back({EntryKind::Engine, std::string(kEnginePrefix) + def.key, i});
         }
+    }
+    return entries;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Favorites and recently used
+// ---------------------------------------------------------------------------------------------------------------------
+std::string Editor::entryKey(const AssetEntry& entry) { return entry.kind == EntryKind::Folder ? entry.path + "/" : entry.path; }
+
+std::vector<std::string>& Editor::assetList(bool recent) {
+    return dropUsed_[(recent ? "asset-recent:" : "asset-favorites:") + project_.name];
+}
+
+bool Editor::isFavorite(const std::string& key) const {
+    const auto list = dropUsed_.find("asset-favorites:" + project_.name);
+    return list != dropUsed_.end() && std::ranges::find(list->second, key) != list->second.end();
+}
+
+void Editor::toggleFavorite(const std::string& key) {
+    std::vector<std::string>& list = assetList(false);
+    if (std::erase(list, key) == 0) list.push_back(key);
+    saveSettings();
+}
+
+void Editor::noteAssetUsed(const std::string& key) {
+    std::vector<std::string>& list = assetList(true);
+    if (!list.empty() && list.front() == key) return;
+    std::erase(list, key);
+    list.insert(list.begin(), key);
+    if (list.size() > kRecentAssets) list.resize(kRecentAssets);
+}
+
+// A card was renamed or moved (a folder: everything in it too): favorites and recently used follow
+void Editor::assetPathChanged(const std::string& before, const std::string& after) {
+    if (before == after) return;
+    for (const bool recent : {false, true})
+        for (std::string& key : assetList(recent)) {
+            if (key == before) key = after;
+            else if (before.ends_with('/') && key.starts_with(before)) key = after + key.substr(before.size());
+        }
+}
+
+// The cards of the list shown; what no longer exists (deleted, another version of the project) is left out
+std::vector<Editor::AssetEntry> Editor::favoriteEntries() const {
+    auto lower = [](std::string text) {
+        for (char& c : text)
+            if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        return text;
+    };
+    const std::string wanted = lower(assetSearch_);
+    std::vector<AssetEntry> entries;
+    const auto list = dropUsed_.find((favoritesFolder_ == "recent" ? "asset-recent:" : "asset-favorites:") + project_.name);
+    if (list == dropUsed_.end()) return entries;
+    for (const std::string& key : list->second) {
+        AssetEntry entry;
+        const bool folder = key.ends_with('/');
+        if (!findEntry(folder ? std::string_view(key).substr(0, key.size() - 1) : std::string_view(key), entry)) continue;
+        if ((entry.kind == EntryKind::Folder) != folder) continue;
+        if (!wanted.empty() && lower(entryName(entry)).find(wanted) == std::string::npos) continue;
+        entries.push_back(entry);
     }
     return entries;
 }
@@ -411,6 +474,14 @@ void Editor::newTemplate(const std::string& folder) {
 }
 
 bool Editor::renameEntry(const AssetEntry& entry, const std::string& name) {
+    const AssetEntry before = entry; // (the lists change while renaming)
+    if (!renameEntryNow(before, name)) return false;
+    const std::string slash = before.kind == EntryKind::Folder ? "/" : "";
+    assetPathChanged(entryKey(before), runePath(pathFolder(before.path), name) + slash);
+    return true;
+}
+
+bool Editor::renameEntryNow(const AssetEntry& entry, const std::string& name) {
     const std::string folder = pathFolder(entry.path), before = pathName(entry.path);
     if (name == before) return true;
     if (entry.kind == EntryKind::Scene) return renameScene(before, name); // (its folder on disk: EditorSceneFiles.cpp)
@@ -441,6 +512,14 @@ bool Editor::renameEntry(const AssetEntry& entry, const std::string& name) {
 }
 
 bool Editor::moveEntry(const AssetEntry& entry, const std::string& folder) {
+    const AssetEntry before = entry;
+    if (!moveEntryNow(before, folder)) return false;
+    const std::string slash = before.kind == EntryKind::Folder ? "/" : "";
+    assetPathChanged(entryKey(before), runePath(folder, pathName(before.path)) + slash);
+    return true;
+}
+
+bool Editor::moveEntryNow(const AssetEntry& entry, const std::string& folder) {
     if (entry.kind == EntryKind::Engine) return false; // (it lies in its category)
     const std::string name = pathName(entry.path);
     if (pathFolder(entry.path) == folder) return true;
@@ -519,14 +598,21 @@ void Editor::openEntry(const AssetEntry& entry) {
         assetSearch_.clear(); // (found by the search: now its content is shown)
         assetFilter_ = AssetFilter::All;
         break;
-    case EntryKind::Rune: openRune(entry.path); break;
+    case EntryKind::Rune:
+        noteAssetUsed(entry.path);
+        openRune(entry.path);
+        break;
     case EntryKind::Template:
+        noteAssetUsed(entry.path);
         placing_.clear();
         openTab(Workspace::Templates, project_.templates[entry.index].name);
         break;
     case EntryKind::Asset:
     case EntryKind::Engine: armEntry(entry); break;
-    case EntryKind::Scene: openSceneEntry(sceneList_[entry.index]); break;
+    case EntryKind::Scene:
+        noteAssetUsed(entry.path);
+        openSceneEntry(sceneList_[entry.index]);
+        break;
     }
 }
 
@@ -558,6 +644,7 @@ void Editor::armEntry(const AssetEntry& entry) {
     } else {
         return;
     }
+    noteAssetUsed(entry.path);
     tool_ = Tool::Select;
 }
 
@@ -791,6 +878,9 @@ void Editor::entryMenu(const AssetEntry& entry) {
         items.push_back({.label = tr("Open"), .run = with(&Editor::openEntry)});
     if (entry.kind == EntryKind::Asset || entry.kind == EntryKind::Template || entry.kind == EntryKind::Engine)
         items.push_back({.label = tr("Place in the scene"), .run = with(&Editor::armEntry)});
+    const std::string key = entryKey(entry);
+    items.push_back({.label = isFavorite(key) ? tr("Remove from the favorites") : tr("Add to the favorites"),
+                     .run = [this, key] { toggleFavorite(key); }});
     if (entry.kind == EntryKind::Engine) { // (the same in every project: nothing to rename, move or delete)
         openPopup(std::move(items));
         return;
@@ -889,7 +979,9 @@ void Editor::drawAssets() {
     overlay_->rect(x0, y0 + stripH - line, w0, line, th().border);
     if (!assetFolder_.empty() && std::ranges::find(project_.runeFolders, assetFolder_) == project_.runeFolders.end())
         assetFolder_.clear(); // the folder shown is gone (deleted, undone)
-    std::string& category = engineCategory_[assetTab_ == AssetTab::Gameplay]; // (of the engine tab shown)
+    const bool inFavorites = assetTab_ == AssetTab::Favorites;
+    // (the category of the engine tab shown; in the tab of the favorites which of its two lists)
+    std::string& category = inFavorites ? favoritesFolder_ : engineCategory_[assetTab_ == AssetTab::Gameplay];
 
     // History of the folders: whatever showed another folder since the frame before (a double click, the path, a
     // script, renaming) made a step one can go back
@@ -1039,8 +1131,8 @@ void Editor::drawAssets() {
             start = end + 1;
         }
     } else {
-        crumbs.push_back({tr("All"), {}});
-        if (!category.empty()) crumbs.push_back({tr(category), category});
+        crumbs.push_back({inFavorites ? tr("Favorites") : tr("All"), {}});
+        if (!category.empty()) crumbs.push_back({inFavorites ? tr("Recently used") : tr(category), category});
     }
     auto crumbWidth = [&](const Crumb& c) { return Overlay::textWidth(c.label, S, FontStyle::Bold) + 10 * S; };
     const float sepW = Overlay::textWidth("/", S) + 4 * S, room = toolsLeft - x - pad;
@@ -1079,7 +1171,10 @@ void Editor::drawAssets() {
 
     // Cards of the folder in rows right of the tree (a taller area shows more of them); the mouse wheel over the cards
     // scrolls (searching or filtering: everything of the tab that fits – in the project from all folders)
-    std::vector<AssetEntry> entries = !inProject ? engineEntries() : searching ? searchEntries() : folderEntries(assetFolder_);
+    std::vector<AssetEntry> entries = inFavorites  ? favoriteEntries()
+                                      : !inProject ? engineEntries()
+                                      : searching  ? searchEntries()
+                                                   : folderEntries(assetFolder_);
     if (inProject && !searching) sortEntries(entries);
     const float gx = x0 + treeW, gw = w0 - treeW;
     const float gridTop = bodyTop + pad, gridBottom = y0 + h0 - 4 * S, gap = 5 * S;
@@ -1096,6 +1191,9 @@ void Editor::drawAssets() {
             overlay_->text(gx + pad + 2 * S, gridTop + 2 * S,
                           fitText(searching   ? (inProject ? tr("Nothing in the project fits the search.") : tr("Nothing fits the search."))
                                   : inProject ? tr("This folder is empty. Right click: new folder, rune, template ...")
+                                  : inFavorites && category.empty()
+                                      ? tr("No favorites yet - click the star on a card in one of the other tabs")
+                                  : inFavorites ? tr("Nothing used yet - what you place or open is listed here")
                                               : tr("The project has no enemy template yet - make one in the tab Project (+ New)"),
                                   gw - 2 * pad, S),
                           th().textDim, S);
@@ -1120,7 +1218,15 @@ void Editor::drawAssets() {
             const bool selected = cardChosen_ == key;
             const bool hot = overGrid && in.mouseX() >= cx && in.mouseX() < cx + cardW && in.mouseY() >= cy && in.mouseY() < cy + cardH;
             overCard |= hot;
-            const bool clicked = ui_->card(cx, cy, cardW, cardH, selected || armed) && !renaming(renameKeyOf(entry.path));
+            // The star in its corner: a favorite, or the card under the mouse – a click there adds or removes it
+            const float starX = cx + cardW - iconSize() - 4 * S, starY = cy + 3 * S, starW = iconSize() + 2 * S;
+            const bool  favorite = isFavorite(key);
+            const bool  overStar = hot && !cardDragging_ && in.mouseX() >= starX - 2 * S && in.mouseY() < starY + starW;
+            const bool clicked = ui_->card(cx, cy, cardW, cardH, selected || armed) && !renaming(renameKeyOf(entry.path)) && !overStar;
+            if (overStar && in.wasMouseClicked()) {
+                toggleFavorite(key);
+                if (inFavorites) return; // (the list shown has changed)
+            }
             if (clicked) {
                 const bool twice = cardClicked_ == key && time_ - cardClickAt_ < kDoubleClick;
                 select(0); // the inspector shows the card (like the details of an asset)
@@ -1199,7 +1305,12 @@ void Editor::drawAssets() {
             }
             overlay_->textCentered(cx + cardW * 0.5f, labelY, fitText(name, cardW - 8 * S, S, FontStyle::Bold), th().text, S,
                                   true, FontStyle::Bold);
-            if (hot && !cardDragging_) entryTip(entry); // its whole name and what it is, once the mouse rests on it
+            if (favorite || hot) { // (drawn above the picture, on a small ground so it reads on every thumbnail)
+                overlay_->rect(starX - 1 * S, starY - 1 * S, starW, starW, (th().panel & 0xFFFFFF00u) | 0xB0);
+                icon(Icon::Star, starX, starY, favorite ? kStarColor : overStar ? th().text : th().textDim);
+            }
+            if (hot && !cardDragging_ && !overStar) entryTip(entry); // its whole name and what it is, once the mouse rests on it
+            if (overStar) panelHint_ = favorite ? tr("Click: remove it from the favorites") : tr("Click: add it to the favorites");
             if (armed) overlay_->outline(cx, cy, cardW, cardH, std::max(2.0f, 2 * S), th().accent);
             if (entry.kind == EntryKind::Folder) dropTarget(entry.path, cx, cy, cardW, cardH);
         }
@@ -1215,7 +1326,8 @@ void Editor::drawAssets() {
     // Keys for the chosen card (no object is selected then; the engine's assets are not renamed or deleted)
     AssetEntry chosen;
     const std::string chosenPath = cardChosen_.ends_with('/') ? cardChosen_.substr(0, cardChosen_.size() - 1) : cardChosen_;
-    if (!ui_->typing() && selected_ == 0 && findEntry(chosenPath, chosen) && chosen.kind != EntryKind::Engine) {
+    // (only in the tab of the project: Del in the favorites or among the engine's cards must not delete a template)
+    if (!ui_->typing() && inProject && selected_ == 0 && findEntry(chosenPath, chosen) && chosen.kind != EntryKind::Engine) {
         if (in.wasKeyPressed(kF2)) beginRename(renameKeyOf(chosenPath), pathName(chosenPath));
         else if (in.wasKeyPressed(VK_DELETE) && in.mouseY() >= y0) deleteEntry(chosen);
     }
@@ -1275,7 +1387,8 @@ bool Editor::drawAssetTree(float x, float y, float w, float h,
         bool        children = false;
     };
     std::vector<Row> rows;
-    std::string& category = engineCategory_[assetTab_ == AssetTab::Gameplay];
+    const bool inFavorites = assetTab_ == AssetTab::Favorites;
+    std::string& category = inFavorites ? favoritesFolder_ : engineCategory_[assetTab_ == AssetTab::Gameplay];
     const std::string& shown = inProject ? assetFolder_ : category;
     if (inProject) {
         // A folder shown from elsewhere (a double click on its card, the path, a script): the folders around it unfold
@@ -1299,6 +1412,9 @@ bool Editor::drawAssetTree(float x, float y, float w, float h,
         };
         rows.push_back({std::string(), project_.name, 0, false});
         add(std::string(), 1);
+    } else if (inFavorites) {
+        rows.push_back({std::string(), tr("Favorites"), 0, false});
+        rows.push_back({"recent", tr("Recently used"), 0, false});
     } else {
         rows.push_back({std::string(), tr("All"), 0, false});
         for (const std::string& c : engineCategories(assetTab_)) rows.push_back({c, tr(c), 1, false});
@@ -1324,7 +1440,8 @@ bool Editor::drawAssetTree(float x, float y, float w, float h,
         if (r.children)
             iconCentered(assetTreeFolded_.contains(r.folder) ? Icon::ChevronRight : Icon::ChevronDown, gutterX + iconW * 0.5f,
                          ry + rowH * 0.5f, overArrow ? th().text : th().textDim);
-        iconCentered(r.depth == 0 && inProject ? Icon::Project : Icon::Folder, iconX + iconW * 0.5f, ry + rowH * 0.5f,
+        iconCentered(r.depth == 0 && inProject ? Icon::Project : inFavorites && r.folder.empty() ? Icon::Star : Icon::Folder,
+                     iconX + iconW * 0.5f, ry + rowH * 0.5f,
                      sel ? th().accent : th().textDim);
         const FontStyle style = r.depth == 0 ? FontStyle::Bold : FontStyle::Regular;
         overlay_->text(textX, ry + (rowH - line - Overlay::lineHeight(S)) * 0.5f, fitText(r.label, x + w - 6 * S - textX, S, style),
@@ -1485,7 +1602,7 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
 
 // Script steps for the asset browser (--script): browse [FOLDER] (show this folder of the project or this category of
 // the engine – as named or as displayed; a tab name shows the tab; category FOLDER means the same), asset-tab
-// geometry|gameplay|project,
+// geometry|gameplay|project|favorites, asset-favorite PATH (toggle), asset-favorites [recent],
 // asset-folder PATH (new folder), asset-choose PATH (select a card; a folder with '/' at the end), asset-rename PATH
 // NAME, asset-move PATH FOLDER (- = top level), asset-delete PATH, asset-duplicate PATH (a scene), asset-template
 // FOLDER (new enemy template, - = top
@@ -1536,7 +1653,14 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
                 }
         }
         assetScroll_ = 0;
-    } else if (w[0] == "asset-tab" && w.size() > 1) { // asset-tab geometry|gameplay|project
+    } else if (w[0] == "asset-favorite" && w.size() > 1) { // asset-favorite PATH: add it to the favorites, or remove it
+        if (entryAt(w[1], entry)) toggleFavorite(entryKey(entry));
+    } else if (w[0] == "asset-favorites") { // asset-favorites [recent]: the tab of the favorites, or its list "used last"
+        openTab(Workspace::Scene);
+        assetTab_ = AssetTab::Favorites;
+        favoritesFolder_ = w.size() > 1 && w[1] == "recent" ? "recent" : "";
+        assetScroll_ = 0;
+    } else if (w[0] == "asset-tab" && w.size() > 1) { // asset-tab geometry|gameplay|project|favorites
         openTab(Workspace::Scene);
         for (int t = 0; t < (int)AssetTab::Count; ++t)
             if (w[1] == assetTabKey((AssetTab)t)) assetTab_ = (AssetTab)t;
