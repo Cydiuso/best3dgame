@@ -7,6 +7,8 @@
 // they name – whose text (the format of a .rune file) goes to the clipboard of the system: Ctrl+V pastes them at the
 // mouse, also into another rune, another project or another editor window. Nodes that do not belong on the side of
 // the rune (a camera node in the rules of a match) stay out; variables the rune does not have yet come along.
+// A selected comment (EditorLogicComments.cpp) stands for itself and everything that lies in it: copying, cutting and
+// duplicating take the comment with its nodes.
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
@@ -25,6 +27,13 @@ constexpr std::string_view kNodeClipMark = "# best3dgame nodes\n"; // first line
 constexpr float            kDuplicateShift = 30;                    // units a duplicate lies beside its source
 
 float toGrid(float value) { return std::round(value / kGridStep) * kGridStep; }
+
+// Top left corner of everything in a clip
+void clipCorner(const LogicGraph& clip, float& left, float& top) {
+    left = top = FLT_MAX;
+    for (const LogicNode& node : clip.nodes) left = std::min(left, node.x), top = std::min(top, node.y);
+    for (const LogicComment& comment : clip.comments) left = std::min(left, comment.x), top = std::min(top, comment.y);
+}
 } // namespace
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -54,6 +63,7 @@ void Editor::selectNodes(const std::vector<uint32_t>& ids) {
         logicSelected_ = logicAlso_.back();
         logicAlso_.pop_back();
         variableSelected_ = -1;
+        commentSelected_ = 0;
     }
     logicAlsoFor_ = logicSelected_;
 }
@@ -97,25 +107,40 @@ LogicGraph Editor::nodeClipOf(const std::vector<uint32_t>& ids) const {
     return clip;
 }
 
-std::vector<uint32_t> Editor::insertNodeClip(const LogicGraph& clip, float x, float y, int& leftOut) {
+// What copying, cutting and duplicating take: the selected nodes – or, with a comment selected, the comment, the
+// comments in it and all their nodes
+LogicGraph Editor::selectionClip() const {
+    const LogicGraph& graph = logicGraph();
+    if (const std::vector<uint32_t> ids = selectedNodes(); !ids.empty()) return nodeClipOf(ids);
+    const LogicComment* comment = graph.findComment(commentSelected_);
+    if (!comment) return {};
+    LogicGraph clip = nodeClipOf(nodesInComment(*comment));
+    clip.comments.push_back(*comment);
+    for (const LogicComment& other : graph.comments)
+        if (other.id != comment->id && other.x >= comment->x && other.y >= comment->y && other.x + other.w <= comment->x + comment->w &&
+            other.y + other.h <= comment->y + comment->h)
+            clip.comments.push_back(other);
+    return clip;
+}
+
+Editor::NodeInsert Editor::insertNodeClip(const LogicGraph& clip, float x, float y) {
     LogicGraph& graph = logicGraph();
     const Rune* rune = project_.findRune(runeOpen_);
     const NodeDomain side = rune ? rune->side() : NodeDomain::Match;
-    float left = FLT_MAX, top = FLT_MAX;
-    for (const LogicNode& node : clip.nodes) left = std::min(left, node.x), top = std::min(top, node.y);
+    float left, top;
+    clipCorner(clip, left, top);
     std::vector<std::pair<uint32_t, uint32_t>> numbers; // number in the clip -> number in the rune
-    std::vector<uint32_t> made;
-    leftOut = 0;
+    NodeInsert made;
     for (const LogicNode& node : clip.nodes) {
         const NodeDef* def = findNodeDef(node.type);
         if (!def || !nodeFits(*def, side)) { // (the compiler would refuse it: nodeDomainError)
-            ++leftOut;
+            ++made.leftOut;
             continue;
         }
         if (!node.param.empty() && !graph.variable(node.param)) { // its variable comes along
             const LogicVariable* variable = clip.variable(node.param);
             if (!variable) {
-                ++leftOut;
+                ++made.leftOut;
                 continue;
             }
             graph.variables.push_back(*variable);
@@ -124,7 +149,7 @@ std::vector<uint32_t> Editor::insertNodeClip(const LogicGraph& clip, float x, fl
         if (!id) continue;
         if (LogicNode* copy = graph.find(id); copy->values.size() == node.values.size()) copy->values = node.values;
         numbers.push_back({node.id, id});
-        made.push_back(id);
+        made.nodes.push_back(id);
     }
     auto numberOf = [&](uint32_t id) {
         for (const auto& [from, to] : numbers)
@@ -134,37 +159,61 @@ std::vector<uint32_t> Editor::insertNodeClip(const LogicGraph& clip, float x, fl
     for (const LogicLink& link : clip.links)
         if (const uint32_t from = numberOf(link.from), to = numberOf(link.to); from && to)
             graph.connect({.from = from, .to = to, .fromPin = link.fromPin, .toPin = link.toPin, .exec = link.exec});
+    for (const LogicComment& comment : clip.comments) {
+        const uint32_t id = graph.addComment(toGrid(x + comment.x - left), toGrid(y + comment.y - top), comment.w, comment.h, comment.text);
+        graph.findComment(id)->color = comment.color;
+        made.comments.push_back(id);
+    }
     return made;
 }
 
+// After pasting: a comment that came along is selected (dragging its title moves all of it), otherwise the nodes
+void Editor::selectInserted(const NodeInsert& made) {
+    selectNodes(made.comments.empty() ? made.nodes : std::vector<uint32_t>());
+    if (!made.comments.empty()) {
+        const LogicGraph& graph = logicGraph();
+        commentSelected_ = made.comments.front(); // the largest: the one around the others
+        for (uint32_t id : made.comments)
+            if (const LogicComment *c = graph.findComment(id), *best = graph.findComment(commentSelected_); c->w * c->h > best->w * best->h)
+                commentSelected_ = id;
+        variableSelected_ = -1;
+    }
+    projectChanged();
+}
+
 void Editor::copyNodes() {
-    const std::vector<uint32_t> ids = selectedNodes();
-    if (ids.empty()) return;
+    const LogicGraph clip = selectionClip();
+    if (clip.nodes.empty() && clip.comments.empty()) return;
     nodeClipText_ = std::string(kNodeClipMark);
-    nodeClipOf(ids).appendText(nodeClipText_);
+    clip.appendText(nodeClipText_);
     window_->setClipboardText(nodeClipText_);
-    say(trn("{} node copied - Ctrl+V pastes it at the mouse, also into another rune",
-            "{} nodes copied - Ctrl+V pastes them at the mouse, also into another rune", (long long)ids.size()),
-        3);
+    if (clip.nodes.empty()) say(tr("Comment copied - Ctrl+V pastes it at the mouse"), 3);
+    else
+        say(trn("{} node copied - Ctrl+V pastes it at the mouse, also into another rune",
+                "{} nodes copied - Ctrl+V pastes them at the mouse, also into another rune", (long long)clip.nodes.size()),
+            3);
 }
 
 void Editor::cutNodes() {
-    if (selectedNodes().empty()) return;
+    const LogicGraph clip = selectionClip();
+    if (clip.nodes.empty() && clip.comments.empty()) return;
     copyNodes();
-    deleteSelectedNodes();
+    LogicGraph& graph = logicGraph();
+    for (const LogicNode& node : clip.nodes) graph.remove(node.id);
+    for (const LogicComment& comment : clip.comments)
+        std::erase_if(graph.comments, [&](const LogicComment& c) { return c.id == comment.id; });
+    selectNodes({});
+    commentSelected_ = 0;
+    projectChanged();
 }
 
 void Editor::duplicateNodes() {
-    const std::vector<uint32_t> ids = selectedNodes();
-    if (ids.empty()) return;
-    const LogicGraph clip = nodeClipOf(ids);
-    float left = FLT_MAX, top = FLT_MAX;
-    for (const LogicNode& node : clip.nodes) left = std::min(left, node.x), top = std::min(top, node.y);
-    int leftOut = 0;
-    const std::vector<uint32_t> made = insertNodeClip(clip, left + kDuplicateShift, top + kDuplicateShift, leftOut);
-    if (made.empty()) return;
-    selectNodes(made);
-    projectChanged();
+    const LogicGraph clip = selectionClip();
+    if (clip.nodes.empty() && clip.comments.empty()) return;
+    float left, top;
+    clipCorner(clip, left, top);
+    const NodeInsert made = insertNodeClip(clip, left + kDuplicateShift, top + kDuplicateShift);
+    if (!made.nodes.empty() || !made.comments.empty()) selectInserted(made);
 }
 
 // The nodes of the clipboard as a graph (empty: it holds none). From the clipboard of the system if nodes were copied
@@ -187,21 +236,20 @@ LogicGraph Editor::nodeClip() const {
 
 void Editor::pasteNodesAt(float x, float y) {
     const LogicGraph clip = nodeClip();
-    if (clip.nodes.empty()) {
+    if (clip.nodes.empty() && clip.comments.empty()) {
         say(tr("Nothing to paste - copy nodes first (Ctrl+C)"), 3);
         return;
     }
-    int leftOut = 0;
-    const std::vector<uint32_t> made = insertNodeClip(clip, x, y, leftOut);
-    if (made.empty()) {
+    const NodeInsert made = insertNodeClip(clip, x, y);
+    if (made.nodes.empty() && made.comments.empty()) {
         say(tr("These nodes do not belong in this kind of rune"), 4);
         return;
     }
-    selectNodes(made);
-    projectChanged();
-    if (leftOut > 0)
-        say(trf("{} pasted, {} left out - they do not belong in this kind of rune", made.size(), leftOut), 5);
-    else say(trn("{} node pasted", "{} nodes pasted", (long long)made.size()), 3);
+    selectInserted(made);
+    if (made.leftOut > 0)
+        say(trf("{} pasted, {} left out - they do not belong in this kind of rune", made.nodes.size(), made.leftOut), 5);
+    else if (made.nodes.empty()) say(tr("Comment pasted"), 3);
+    else say(trn("{} node pasted", "{} nodes pasted", (long long)made.nodes.size()), 3);
 }
 
 void Editor::pasteNodes() {

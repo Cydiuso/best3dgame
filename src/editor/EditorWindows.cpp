@@ -30,6 +30,7 @@ void Editor::swapLogicView(LogicView& v) {
     swap(v.selected, logicSelected_);
     swap(v.also, logicAlso_);
     swap(v.alsoFor, logicAlsoFor_);
+    swap(v.commentSelected, commentSelected_);
     swap(v.frameX, logicFrameX_);
     swap(v.frameY, logicFrameY_);
     swap(v.variableSelected, variableSelected_);

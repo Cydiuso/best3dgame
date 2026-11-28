@@ -243,7 +243,9 @@ rune GameMode of the example from 82),
 `value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in a .rune file; pins by their key,
 e.g. `template`, `b`, `out`), `suggest NO PIN X Y` (drop a link from this pin on the canvas: opens the list of fitting
 nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `select-nodes NO [NO ...]`, `copy-nodes`, `cut-nodes`, `duplicate-nodes`,
-`delete-nodes` (the selected ones), `paste-nodes X Y` (also into the rune of another tab), `volume-list NO` (opens the list of the volumes of the map at the pin "Volume"), `volume-pick NO` (its entry "Pick in
+`delete-nodes` (the selected ones), `paste-nodes X Y` (also into the rune of another tab), comments: `comment X Y W H
+[TEXT]`, `comment-around [TEXT]` (around the selected nodes), `select-comment NO`, `comment-color NO 0..8`,
+`delete-comment NO`, `volume-list NO` (opens the list of the volumes of the map at the pin "Volume"), `volume-pick NO` (its entry "Pick in
 the scene": the map opens, a click on a volume sets the pin) and `volume-pick-name NAME` (as that click on this volume),
 for any open drop-down list `drop-search TEXT`, `drop-pick TEXT` (label or value of an entry), `drop-close`, runes: `rune PATH`
 (create if new and open it in its tab; nodes, values and links then go into it), `project-rune PATH 0|1` (runs in
@@ -1045,7 +1047,13 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                deletes, Ctrl+D duplicates with the links among them; Ctrl+C/X/V: the nodes, their links and the
                variables they name as text of a .rune file in the clipboard of the system (Editor::nodeClipOf/
                insertNodeClip) – pasted at the mouse, also into another rune or project; nodes of another side are left
-               out, missing variables come along); the right mouse button moves the section;
+               out, missing variables come along); the right mouse button moves the section; comments
+               (EditorLogicComments.cpp, LogicGraph::comments = LogicComment: frame with a title and a color around
+               nodes, rune file line "comment NO X Y W H COLOR TEXT"; only for the reader – the compiler does not know
+               them and the styles packed for the clients leave them out, appendText(out, false)): C puts one around
+               the selected nodes, a click on its title selects it (commentSelected_, instead of nodes), dragging the
+               title moves it with the nodes and comments that lie in it, the corner at the bottom right resizes, a
+               second click on the title renames, Del deletes it alone, Ctrl+C/X/D take it with its nodes;
                fixed values in the inspector on the right (nothing selected: name and use of
                the rune), variables of the rune on the left, compile errors red at the node and as a list below the canvas while there are any; templates with properties – the values on
                the left, next to them "Look" (color fields with suggestions, model from the folder models) and the

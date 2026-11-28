@@ -83,6 +83,7 @@ void Editor::enterTab(size_t index) {
     ui_->focus(-1);
     editLabel_.clear();
     logicSelected_ = 0;
+    commentSelected_ = 0;
     variableSelected_ = -1;
     suggestOpen_ = false;
     if (tab.kind != Workspace::Scene) volumePick_ = {}; // (picking a volume ends where the scene is left)

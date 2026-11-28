@@ -150,12 +150,12 @@ void appendCharacterText(const CharacterStyle& style, std::string& out) {
     for (const CharacterAction& a : style.actions)
         out += std::format("action {} {} {} {}\n", quoteText(a.name), inputCodeKey(a.keys[0]), inputCodeKey(a.keys[1]),
                            inputCodeKey(a.keys[2]));
-    style.graph.appendText(out);
+    style.graph.appendText(out, false); // (comments stay in the editor)
 }
 
 void appendHudText(const HudStyle& style, std::string& out) {
     out += std::format("builtin {}\n", style.builtin ? 1 : 0);
-    style.graph.appendText(out);
+    style.graph.appendText(out, false); // (comments stay in the editor)
 }
 
 bool parseHudLine(const std::vector<std::string>& w, HudStyle& style) {
@@ -171,7 +171,7 @@ void appendCameraText(const CameraStyle& style, std::string& out) {
     out += std::format("view {}\n", cameraViewKey(style.view));
     for (const auto& f : cameraFields(CameraView::Side)) // all values (the side view uses every one of them)
         out += std::format("{} {}\n", f.key, numberText(style.*f.member));
-    style.graph.appendText(out);
+    style.graph.appendText(out, false); // (comments stay in the editor)
 }
 
 bool parseCharacterLine(const std::vector<std::string>& w, CharacterStyle& style) {

@@ -7,7 +7,8 @@
 // space = a frame that selects the nodes it touches, Shift or Ctrl + click = one more or less (EditorLogicSelect.cpp);
 // drag with the right mouse button = move the section, mouse wheel = scale. Del deletes the selected nodes, Ctrl+D
 // duplicates them, Ctrl+C/X/V copy, cut and paste them (also into another rune), Ctrl+A selects all, Ctrl+S saves, F5
-// plays. After every change the graph is compiled anew; errors are shown at the bottom and at the node (red).
+// plays. C puts a comment around the selected nodes (EditorLogicComments.cpp). After every change the graph is
+// compiled anew; errors are shown at the bottom and at the node (red).
 #include "editor/Editor.h"
 #include "editor/ui/EditorLayout.h"
 #include "editor/EditorLogicDetail.h"
@@ -256,6 +257,7 @@ void Editor::logProjectSummary() const {
     logInfo("Editor tabs: {}", tabs);
     for (const auto& window : tabWindows_) logInfo("Tab window: {}", window->rune);
     if (const Rune* shown = project_.findRune(runeOpen_)) {
+        if (!logicGraph().comments.empty()) logInfo("Rune \"{}\" shown: {} comments", runeOpen_, logicGraph().comments.size());
         logInfo("Rune \"{}\" shown: {} variables, {} nodes, {} links -> {} words of bytecode, {} rules, {} errors",
                 shown->path, shown->graph.variables.size(), shown->graph.nodes.size(), shown->graph.links.size(),
                 logicProgram_.code.size(), logicProgram_.entries.size(), logicErrors_.size());
@@ -316,6 +318,8 @@ bool Editor::runProjectScript(const std::string& step) {
         // suggest NODE PIN X Y / suggest-pick TEXT (EditorLogicSuggest.cpp)
     } else if (runNodeSelectScript(w)) {
         // select-nodes, copy-nodes, paste-nodes ... (EditorLogicSelect.cpp)
+    } else if (runCommentScript(w)) {
+        // comment, comment-around, select-comment ... (EditorLogicComments.cpp)
     } else if (w[0] == "delete-node") {
         graph.remove((uint32_t)number(1));
         projectChanged();
@@ -399,13 +403,17 @@ void Editor::drawLogicWorkspace() {
         logicAlso_.clear();
         logicAlsoFor_ = logicSelected_;
     }
+    // (a comment is selected instead of nodes, never with them; one that is gone – undone, deleted – is not selected)
+    if (commentSelected_ && (logicSelected_ || !logicGraph().findComment(commentSelected_))) commentSelected_ = 0;
     if (!ui_->typing() && logicDrag_ == LogicDrag::None) {
-        const bool ctrl = in.isKeyHeld(VK_CONTROL);
+        const bool ctrl = in.isKeyHeld(VK_CONTROL), any = logicSelected_ || commentSelected_;
         if (in.wasKeyPressed(VK_DELETE) && logicSelected_) deleteSelectedNodes();
-        if (ctrl && in.wasKeyPressed('D') && logicSelected_) duplicateNodes();
-        if (ctrl && in.wasKeyPressed('C') && logicSelected_) copyNodes();
-        if (ctrl && in.wasKeyPressed('X') && logicSelected_) cutNodes();
+        else if (in.wasKeyPressed(VK_DELETE) && commentSelected_) deleteComment(commentSelected_);
+        if (ctrl && in.wasKeyPressed('D') && any) duplicateNodes();
+        if (ctrl && in.wasKeyPressed('C') && any) copyNodes();
+        if (ctrl && in.wasKeyPressed('X') && any) cutNodes();
         if (ctrl && in.wasKeyPressed('V')) pasteNodes();
+        if (!ctrl && in.wasKeyPressed('C') && !runeOpen_.empty()) addComment();
         if (ctrl && in.wasKeyPressed('A')) {
             std::vector<uint32_t> all;
             for (const LogicNode& node : logicGraph().nodes) all.push_back(node.id);
@@ -423,7 +431,7 @@ void Editor::drawLogicWorkspace() {
                 ? tr("Release: select the nodes the frame touches  ·  Shift: in addition")
                 : tr("Drag: pin to pin connects, onto empty space suggests fitting nodes  ·  right click on a pin "
                      "disconnects  ·  drag on empty space: select with a frame  ·  right button: move the section  ·  "
-                     "Ctrl+C/V: copy, paste  ·  mouse wheel: scale");
+                     "Ctrl+C/V: copy, paste  ·  C: comment  ·  mouse wheel: scale");
     if (problems) {
         figures_ = trn("{} error in the logic - the project does not run like this", "{} errors in the logic - the project does not run like this",
                        (long long)logicErrors_.size());
@@ -505,6 +513,11 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
     if (hotPin.valid() && !hotPin.output && !hotPin.exec)
         if (const NodeLayout* l = layoutFor(hotPin.node); l && nodeInputsFixed(l->def->kind)) hotPin = {};
 
+    // A comment: its title or its corner, where no node lies
+    const CanvasFrame canvas{x0, y0, x1, y1, z};
+    bool              hotCorner = false;
+    const uint32_t    hotComment = over && !hotNode && !hotPin.valid() ? commentAt(canvas, mx, my, hotCorner) : 0;
+
     // --- Mouse ---
     if (logicDrag_ == LogicDrag::None && over) {
         if (in.wasMouseClicked()) {
@@ -526,8 +539,27 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
                 else if (nodeSelected(hotNode)) showNode(hotNode);
                 else selectNodes({hotNode});
                 variableSelected_ = -1;
+                commentSelected_ = 0;
                 if (nodeSelected(hotNode)) logicDrag_ = LogicDrag::Node;
+            } else if (hotComment) {
+                // Its title: select it, drag it with what lies in it; a second click soon after renames it. Its
+                // corner: resize
+                selectNodes({});
+                variableSelected_ = -1;
+                commentSelected_ = hotComment;
+                if (hotCorner) {
+                    logicDrag_ = LogicDrag::CommentSize;
+                } else if (commentClicked_ == hotComment && time_ - commentClickAt_ < 0.45) {
+                    commentClicked_ = 0;
+                    beginRename("comment " + std::to_string(hotComment), graph.findComment(hotComment)->text);
+                } else {
+                    commentClicked_ = hotComment;
+                    commentClickAt_ = time_;
+                    grabComment(hotComment);
+                    logicDrag_ = LogicDrag::Comment;
+                }
             } else {
+                commentSelected_ = 0;
                 // Empty canvas: a frame that selects what it touches (Shift or Ctrl: in addition)
                 if (!in.isKeyHeld(VK_SHIFT) && !in.isKeyHeld(VK_CONTROL)) selectNodes({});
                 logicFrameX_ = logicX_ + (mx - x0) / z;
@@ -564,6 +596,10 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
                 }
             }
         if (!held) logicDrag_ = LogicDrag::None;
+    } else if (logicDrag_ == LogicDrag::Comment || logicDrag_ == LogicDrag::CommentSize) {
+        if (logicDrag_ == LogicDrag::Comment) moveComment(dx / z, dy / z, !held);
+        else resizeComment(dx / z, dy / z, !held);
+        if (!held) logicDrag_ = LogicDrag::None;
     } else if (logicDrag_ == LogicDrag::Frame && !held) {
         // Released: every node the frame touches (canvas units)
         logicDrag_ = LogicDrag::None;
@@ -594,7 +630,8 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         }
     }
 
-    // --- Drawing: links below the nodes ---
+    // --- Drawing: comments at the bottom, links below the nodes ---
+    drawLogicComments(canvas);
     const float lineW = std::max(2.0f, 2.2f * z);
     for (const LogicLink& link : graph.links) {
         const NodeLayout *a = layoutFor(link.from), *b = layoutFor(link.to);
@@ -809,6 +846,10 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         return true;
     };
 
+    if (!graph.find(logicSelected_) && graph.findComment(commentSelected_)) {
+        drawCommentInspector(x, y, w);
+        return;
+    }
     if (LogicNode* node = graph.find(logicSelected_)) {
         const NodeDef* def = findNodeDef(node->type);
         if (!def) return;
@@ -896,6 +937,11 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         if (ui_->button(tr("Duplicate (Ctrl+D)"), x, y, w, rowH)) {
             duplicateNodes();
             return; // (the nodes have moved in memory)
+        }
+        y += rowH + gap;
+        if (ui_->button(tr("Comment around the selection (C)"), x, y, w, rowH)) {
+            addComment();
+            return;
         }
         y += rowH + gap;
         if (ui_->button(tr("Delete (Del)"), x, y, w, rowH)) deleteSelectedNodes();

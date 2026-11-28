@@ -44,14 +44,28 @@ struct LogicVariable {
     Show        show = Show::None;
 };
 
+// Comment on the canvas: a frame with a title around nodes that belong together. Only for the reader of the graph –
+// the compiler does not know it and a match never gets it (the styles packed for the clients leave them out)
+struct LogicComment {
+    uint32_t    id = 0;     // fixed, > 0 (numbers of their own, apart from those of the nodes)
+    float       x = 0, y = 0, w = 300, h = 200; // on the canvas (UI units); the title strip lies inside at the top
+    std::string text;
+    uint8_t     color = 0;  // 0 = neutral, 1..8 = the colors of the rows in the list of the objects (editor)
+};
+inline constexpr float kCommentHeadH = 26, kCommentMinW = 120, kCommentMinH = 60; // units
+
 struct LogicGraph {
     std::vector<LogicNode>     nodes;
     std::vector<LogicLink>     links;
     std::vector<LogicVariable> variables;
+    std::vector<LogicComment>  comments;
 
     LogicNode*           find(uint32_t id);
     const LogicNode*     find(uint32_t id) const;
     const LogicVariable* variable(std::string_view name) const;
+    LogicComment*        findComment(uint32_t id);
+    const LogicComment*  findComment(uint32_t id) const;
+    uint32_t             addComment(float x, float y, float w, float h, std::string_view text); // returns its number
 
     // Data pins of a node (variable nodes: by the type of their variable)
     std::vector<PinDef> inputs(const LogicNode& node) const;
@@ -67,8 +81,9 @@ struct LogicGraph {
     void        disconnectOutput(uint32_t node, uint8_t pin, bool exec); // everything that leaves there
     const LogicLink* inputLink(uint32_t node, uint8_t pin) const;        // data link at this input
 
-    // Text of the project file: lines "variable ...", "node ...", "value ...", "flow ...", "data ..."
-    void appendText(std::string& out) const;
+    // Text of the project file: lines "variable ...", "node ...", "value ...", "flow ...", "data ...", "comment ..."
+    // (comments: only for the file of a rune and the clipboard, not for what a match is sent)
+    void appendText(std::string& out, bool comments = true) const;
     // Take over one line (already split into words, see splitLine); false + error on an error
     bool parseLine(const std::vector<std::string>& words, std::string& error);
 };

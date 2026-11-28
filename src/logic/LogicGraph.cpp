@@ -20,6 +20,22 @@ const LogicVariable* LogicGraph::variable(std::string_view name) const {
     return nullptr;
 }
 
+LogicComment* LogicGraph::findComment(uint32_t id) {
+    for (LogicComment& c : comments)
+        if (c.id == id) return &c;
+    return nullptr;
+}
+
+const LogicComment* LogicGraph::findComment(uint32_t id) const { return const_cast<LogicGraph*>(this)->findComment(id); }
+
+uint32_t LogicGraph::addComment(float x, float y, float w, float h, std::string_view text) {
+    LogicComment comment{.x = x, .y = y, .w = std::max(w, kCommentMinW), .h = std::max(h, kCommentMinH), .text = std::string(text)};
+    for (const LogicComment& c : comments) comment.id = std::max(comment.id, c.id);
+    ++comment.id;
+    comments.push_back(std::move(comment));
+    return comments.back().id;
+}
+
 std::vector<PinDef> LogicGraph::inputs(const LogicNode& node) const {
     const NodeDef* def = findNodeDef(node.type);
     if (!def) return {};
@@ -181,7 +197,7 @@ int pinIndex(const std::vector<PinDef>& pins, std::string_view key) {
 }
 } // namespace
 
-void LogicGraph::appendText(std::string& out) const {
+void LogicGraph::appendText(std::string& out, bool withComments) const {
     for (const LogicVariable& v : variables) {
         out += std::format("variable {} {} {}", quoteText(v.name), v.type == PinType::Bool ? "bool" : "number",
                            numberText(v.value));
@@ -218,6 +234,10 @@ void LogicGraph::appendText(std::string& out) const {
                                   quoteText(ins[l.toPin].key));
         }
     }
+    if (withComments)
+        for (const LogicComment& c : comments)
+            out += std::format("comment {} {} {} {} {} {} {}\n", c.id, numberText(std::round(c.x)), numberText(std::round(c.y)),
+                               numberText(std::round(c.w)), numberText(std::round(c.h)), (int)c.color, quoteText(c.text));
 }
 
 bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error) {
@@ -237,6 +257,17 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
         return true;
     }
     double a = 0, b = 0;
+    if (w[0] == "comment") { // comment NO X Y W H COLOR "TEXT"
+        double x = 0, y = 0, width = 0, height = 0, color = 0;
+        if (w.size() < 7 || !number(1, a) || !number(2, x) || !number(3, y) || !number(4, width) || !number(5, height) ||
+            !number(6, color))
+            return error = "comment NO X Y W H COLOR TEXT", false;
+        if (findComment((uint32_t)a)) return error = std::format("comment {} exists twice", a), false;
+        addComment((float)x, (float)y, (float)width, (float)height, w.size() > 7 ? w[7] : std::string());
+        comments.back().id = (uint32_t)a;
+        comments.back().color = (uint8_t)std::clamp(color, 0.0, 8.0);
+        return true;
+    }
     if (w[0] == "node") {
         double x = 0, y = 0;
         if (w.size() < 5 || !number(1, a) || !number(3, x) || !number(4, y)) return error = "node NO KIND X Y", false;

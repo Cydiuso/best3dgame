@@ -407,7 +407,7 @@ private:
     void tabMenu(size_t index);            // right click on a tab
 
     // (kinds of dragging on the logic canvas and a pin of a node: EditorLogic.cpp)
-    enum class LogicDrag { None, Pan, Node, Link, Frame };
+    enum class LogicDrag { None, Pan, Node, Link, Frame, Comment, CommentSize };
     struct LogicPin { // one pin of a node
         uint32_t node = 0;
         uint8_t  pin = 0;
@@ -429,6 +429,7 @@ private:
         uint32_t                selected = 0;
         std::vector<uint32_t>   also;
         uint32_t                alsoFor = 0;
+        uint32_t                commentSelected = 0;
         float                   frameX = 0, frameY = 0;
         int                     variableSelected = -1;
         float                   x = 0, y = 0, view[4] = {};
@@ -559,9 +560,35 @@ private:
     // the clipboard of the system, so nodes can be pasted into another rune, project or window
     LogicGraph nodeClipOf(const std::vector<uint32_t>& ids) const;
     LogicGraph nodeClip() const;                          // what the clipboard holds (no nodes: empty)
+    LogicGraph selectionClip() const;                     // the selected nodes, or the selected comment with its nodes
     // Its top left corner at x, y (canvas units). Returns the new numbers; leftOut counts nodes that do not belong on
     // the side of the rune shown
-    std::vector<uint32_t> insertNodeClip(const LogicGraph& clip, float x, float y, int& leftOut);
+    struct NodeInsert {
+        std::vector<uint32_t> nodes, comments;
+        int                   leftOut = 0;
+    };
+    NodeInsert insertNodeClip(const LogicGraph& clip, float x, float y);
+    void selectInserted(const NodeInsert& made);
+    // Comments on the canvas (EditorLogicComments.cpp, logic/LogicGraph.h LogicComment): a frame with a title around
+    // nodes. A click on its title selects it (commentSelected_; nodes and a comment are not selected together),
+    // dragging there moves it with the nodes and comments that lie in it, the corner at the bottom right resizes it
+    struct CanvasFrame { // the canvas in the window (pixels) and pixels per canvas unit
+        float x0 = 0, y0 = 0, x1 = 0, y1 = 0, z = 1;
+    };
+    uint32_t              commentSelected_ = 0;
+    std::vector<uint32_t> commentCarry_, commentCarryComments_; // nodes and comments that move along while dragging
+    uint32_t              commentClicked_ = 0;                   // (a second click on the title soon after renames it)
+    double                commentClickAt_ = -10;
+    void drawLogicComments(const CanvasFrame& c);
+    uint32_t commentAt(const CanvasFrame& c, float mx, float my, bool& corner) const; // title or corner under the mouse
+    std::vector<uint32_t> nodesInComment(const LogicComment& comment) const;          // those that lie in it entirely
+    void grabComment(uint32_t id);                    // remember what moves along
+    void moveComment(float dx, float dy, bool done);  // canvas units; done: into the grid
+    void resizeComment(float dx, float dy, bool done);
+    void addComment();                                // around the selected nodes, or at the mouse
+    void deleteComment(uint32_t id);                  // its nodes stay
+    void drawCommentInspector(float x, float& y, float w);
+    bool runCommentScript(const std::vector<std::string>& words);
     void copyNodes();
     void cutNodes();
     void pasteNodes();                                    // at the mouse
