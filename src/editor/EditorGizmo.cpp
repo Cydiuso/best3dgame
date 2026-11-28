@@ -163,7 +163,7 @@ void Editor::applyPartMove(int arrow, float moved, bool both, bool snap) {
         // Height arrow of a top corner of a box or wedge: only this corner, between the bottom and the top
         const int i = topCornerOf(partIndex_);
         float height = b.top[i] - b.foot.y + moved;
-        if (snap) height = snapTo(height, 0.25f);
+        if (snap) height = snapTo(height, snapMove_ * 0.25f);
         e->corners[i] = std::clamp(height / b.size.y, 0.0f, 1.0f);
         changed_ = true;
         return;
@@ -392,7 +392,7 @@ void Editor::updateSizeDrag(const Vec3& o, const Vec3& d, bool snap) {
         if (!closestOnAxis(b.corner(gizmoDragPart_), {0, 1, 0}, o, d, v) || b.size.y < 1e-3f) return;
         const int i = topCornerOf(gizmoDragPart_);
         float height = b.top[i] - b.foot.y + (v - grabValue_);
-        if (snap) height = snapTo(height, 0.25f);
+        if (snap) height = snapTo(height, snapMove_ * 0.25f);
         e->corners[i] = std::clamp(height / b.size.y, 0.0f, 1.0f);
         changed_ = true;
         return;
@@ -422,7 +422,7 @@ void Editor::applySizeGrowth(const float grow[3], const float sign[3], bool both
         const float before = component(b.size, axis);
         if (grow[axis] == 0) continue;
         float after = std::max(before + grow[axis], kMinSize);
-        if (snap) after = std::max(snapTo(after, 0.5f), kMinSize);
+        if (snap) after = std::max(snapTo(after, snapMove_ * 0.5f), kMinSize);
         const float change = after - before;
         setComponent(size, axis, after);
         if (std::abs(grow[axis]) > std::abs(grow[dragged])) dragged = axis;
@@ -454,7 +454,7 @@ void Editor::updateGizmoDrag() {
         return;
     }
     const Input& in = window_->input();
-    const bool snap = in.isKeyHeld(VK_SHIFT);
+    const bool snap = in.isKeyHeld(VK_SHIFT) != snapOn_; // (the setting of the strip; Shift: the other way for this drag)
     const Terrain& terrain = world_->terrain();
     Vec3 o, d;
     if (!cursorRay(o, d)) return;
@@ -474,7 +474,7 @@ void Editor::updateGizmoDrag() {
         const Vec3 axis = gizmoDrag_ == Handle::X ? Vec3{1, 0, 0} : Vec3{0, 0, 1};
         if (!closestOnAxis(grabPos_, axis, o, d, v)) return;
         Vec3 to = grabPos_ + axis * (v - grabValue_);
-        if (snap) to = {snapTo(to.x, 1.0f), to.y, snapTo(to.z, 1.0f)};
+        if (snap) to = {snapTo(to.x, snapMove_), to.y, snapTo(to.z, snapMove_)};
         if (gizmoDrag_ == Handle::X) shiftX = to.x - grabPos_.x;
         else shiftZ = to.z - grabPos_.z;
         break;
@@ -482,13 +482,13 @@ void Editor::updateGizmoDrag() {
     case Handle::Y: // height (above the ground or the parent)
         if (!closestOnAxis(grabPos_, {0, 1, 0}, o, d, v)) return;
         lift = v - grabValue_;
-        if (snap) lift = snapTo(grabHeight_ + lift, 0.5f) - grabHeight_;
+        if (snap) lift = snapTo(grabHeight_ + lift, snapMove_ * 0.5f) - grabHeight_;
         break;
     case Handle::Ground: {
         Vec3 ground;
         if (!groundUnderCursor(ground, nullptr, true)) return;
         Vec3 to = ground + grabOffset_;
-        if (snap) to = {snapTo(to.x, 1.0f), to.y, snapTo(to.z, 1.0f)};
+        if (snap) to = {snapTo(to.x, snapMove_), to.y, snapTo(to.z, snapMove_)};
         shiftX = to.x - grabPos_.x;
         shiftZ = to.z - grabPos_.z;
         break;
@@ -497,7 +497,7 @@ void Editor::updateGizmoDrag() {
         if (!ringAngle(grabPos_, o, d, v)) return;
         // The angle atan2(z, x) and the rotation of the object grow in the same direction (front = (sin, -cos))
         float yaw = grabYaw_ + std::remainder(v - grabValue_, 2.0f * kPi) * 180.0f / kPi;
-        if (snap) yaw = snapTo(yaw, 15.0f);
+        if (snap) yaw = snapTo(yaw, snapTurn_);
         turn = yaw - grabYaw_;
         break;
     }

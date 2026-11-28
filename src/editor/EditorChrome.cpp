@@ -175,6 +175,12 @@ void Editor::loadSettings() {
         } else if (key == "asset-sort") {
             for (int i = 0; i < (int)AssetSort::Count; ++i)
                 if (value == assetSortKey((AssetSort)i)) assetSort_ = (AssetSort)i;
+        } else if (key == "snap") {
+            snapOn_ = number != 0;
+        } else if (key == "snap-move" && number > 0) {
+            snapMove_ = std::clamp(number, 0.05f, 100.0f);
+        } else if (key == "snap-turn" && number > 0) {
+            snapTurn_ = std::clamp(number, 1.0f, 180.0f);
         } else if (key == "asset-tab") {
             for (int i = 0; i < (int)AssetTab::Count; ++i)
                 if (value == assetTabKey((AssetTab)i)) assetTab_ = (AssetTab)i;
@@ -203,6 +209,7 @@ void Editor::saveSettings() const {
     out << std::format("interface-size {}\nfont-size {}\nopen-last {}\nasset-sort {}\nasset-tab {}\n", uiScalePercent_,
                        fontPercent_, openLastAtStart_ ? 1 : 0, assetSortKey(assetSort_), assetTabKey(assetTab_));
     out << "play-mode " << playModeKey(playMode_) << "\n";
+    out << std::format("snap {}\nsnap-move {}\nsnap-turn {}\n", snapOn_ ? 1 : 0, snapMove_, snapTurn_);
     for (int i = 0; i < kGfxCount; ++i)
         if (gfx_[i] >= 0) out << std::format("{} {}\n", gfxName((Gfx)i), gfx_[i]);
     for (const std::string& name : recent_) out << "recent " << name << "\n";

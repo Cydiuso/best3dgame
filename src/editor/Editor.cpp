@@ -630,6 +630,11 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
         for (const BoxCollider& box : scene_->blocks(terrain))
             if (box.minX == self.minX && box.minZ == self.minZ) at.y = std::max(at.y, box.top - terrain.heightAt(at.x, at.z));
     }
+    // Snapping on: the new object stands on the grid (blocks and building pieces have their own)
+    if (snapOn_ && placed && placed->kind != AssetKind::Block && placed->kind != AssetKind::Piece) {
+        at.x = std::round(at.x / snapMove_) * snapMove_;
+        at.z = std::round(at.z / snapMove_) * snapMove_;
+    }
     const uint32_t id = scene_->add(key, 0, at, 0);
     if (parent) scene_->reparent(id, parent, world_->terrain());
     SceneEntity* e = scene_->find(id);
@@ -1117,6 +1122,15 @@ void Editor::runScript(int frame) {
             e->color = (uint8_t)std::clamp((int)parent, 0, kEntityColors);
             changed_ = true;
         }
+        return;
+    }
+    if (cmd == "snap") { // snap 0|1 [METRES [DEGREES]]: the setting of the strip above the scene
+        int   on = 0;
+        float move = snapMove_, turn = snapTurn_;
+        in >> on >> move >> turn;
+        snapOn_ = on != 0;
+        snapMove_ = std::clamp(move, 0.05f, 100.0f);
+        snapTurn_ = std::clamp(turn, 1.0f, 180.0f);
         return;
     }
     if (cmd == "gizmo") { // gizmo move|rotate|scale

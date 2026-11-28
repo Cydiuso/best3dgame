@@ -139,6 +139,48 @@ void Editor::drawViewBar() {
         if (active) overlay_->rect(x, y + h - std::max(2.0f, 2 * S), bw, std::max(2.0f, 2 * S), th().accent);
         x += bw + 3 * S;
     }
+
+    // At the right end: snapping – on or off, and its steps (metres along the ground, degrees of a rotation). Left
+    // out where the strip is too narrow
+    static constexpr float kMoveSteps[] = {0.25f, 0.5f, 1, 2, 5, 10}, kTurnSteps[] = {5, 15, 30, 45, 90};
+    const std::string snapLabel = tr("Snap"), moveLabel = formatNumber(snapMove_) + " m", turnLabel = formatNumber(snapTurn_) + "\u00b0";
+    const float dropW = width(moveLabel) + width(turnLabel) + 2 * iconSize(); // (two buttons with an arrow each)
+    float rx = limit - (width(snapLabel) + dropW + 8 * S);
+    const float dropMax = 160 * S; // (their room is reserved above: the labels are not shortened)
+    if (rx < x + 8 * S) return;
+    const Input& in = window_->input();
+    const bool   overSnap = !dividerBusy() && in.mouseX() >= rx && in.mouseX() < limit && in.mouseY() >= y && in.mouseY() < y + h;
+    if (ui_->button(snapLabel, rx, y, width(snapLabel), h)) {
+        snapOn_ = !snapOn_;
+        saveSettings();
+    }
+    if (snapOn_) overlay_->rect(rx, y + h - std::max(2.0f, 2 * S), width(snapLabel), std::max(2.0f, 2 * S), th().accent);
+    rx += width(snapLabel) + 3 * S;
+    float used = 0;
+    if (dropButton(moveLabel, rx, y, dropMax, h, used)) {
+        std::vector<PopupItem> steps;
+        steps.push_back({.label = tr("Step along the ground")});
+        for (const float step : kMoveSteps)
+            steps.push_back({.label = formatNumber(step) + " m", .run = [this, step] {
+                                 snapMove_ = step;
+                                 saveSettings();
+                             }});
+        openPopup(std::move(steps));
+    }
+    rx += used + 3 * S;
+    if (dropButton(turnLabel, rx, y, dropMax, h, used)) {
+        std::vector<PopupItem> steps;
+        steps.push_back({.label = tr("Step of a rotation")});
+        for (const float step : kTurnSteps)
+            steps.push_back({.label = formatNumber(step) + "\u00b0", .run = [this, step] {
+                                 snapTurn_ = step;
+                                 saveSettings();
+                             }});
+        openPopup(std::move(steps));
+    }
+    if (overSnap)
+        panelHint_ = snapOn_ ? tr("Snapping is on: dragging and placing snap to these steps  ·  Shift while dragging: freely")
+                             : tr("Snapping is off: Shift while dragging snaps to these steps  ·  click Snap to turn it on");
 }
 
 std::string Editor::editKey(std::string_view label, std::string_view owner) const {

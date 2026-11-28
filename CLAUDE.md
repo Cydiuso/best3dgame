@@ -192,7 +192,7 @@ steps ID N; corners ID A B C D (top face of a box, 0..1); resize ID SIDE M [both
 corner ID K DX DY DZ [both] (like dragging the side/corner handles); part ID side|corner N [ARROW M] (choose a side
 0..5 = +x -x +y -y +z -z or corner of a volume/shape as with a second click on it, optionally drag arrow ARROW of its
 gizmo M m outwards); `road ID WIDTH CLOSED` and `road-point ID` (width and loop of a road, "Add point" at it);
-gizmo move|rotate|scale; `place` lands on the top object at that spot (like a click from above);
+gizmo move|rotate|scale; snap 0|1 [METRES [DEGREES]] (the setting of the strip above the scene); `place` lands on the top object at that spot (like a click from above);
 panel left|right|bottom SIZE; save; play" edits it (play = F5: starts the game as a separate window, output in
 editor/play.log – end it afterwards; if the scene is the map of the loaded project, as a match with its character and camera,
 otherwise as a scene alone; when opening a scene by --scene or `open` the editor loads the project whose map it is;
@@ -1103,7 +1103,11 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                its look; selected it shows its attention in red and kGuardLeash outside, in the inspector you change
                the template; the scene is only computed in between: Renderer::setSceneRect – all scene targets in this size, created anew only after 8
                frames of the same size, stretched until then), gizmo at the selected object (EditorGizmo.cpp: drawn in
-               screen space via the overlay, W/E/R move/rotate/scale, Shift snaps, Esc while dragging aborts; at a volume
+               screen space via the overlay, W/E/R move/rotate/scale, Shift snaps, Esc while dragging aborts; snapping is also
+               a setting at the right end of the strip above the scene (Editor::snapOn_, snapMove_ in m, snapTurn_ in
+               degrees; saved as "snap", "snap-move", "snap-turn"): on = the gizmo and placing by click snap to these
+               steps and Shift drags freely, off = Shift snaps to them; heights and sizes use half the step, corners of
+               a shape a quarter; blocks and building pieces keep their own grid; at a volume
                or shape alone "Scale" shows squares at its sides and corners instead of the axes (as Unity's
                BoxBoundsHandle / the corner mode of Unreal's CubeGrid; Editor::sizeBox, updateSizeDrag ->
                applySizeGrowth): a side moves alone, the opposite one stays, Alt = both; a corner follows the mouse in

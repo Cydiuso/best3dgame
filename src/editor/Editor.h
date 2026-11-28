@@ -355,6 +355,11 @@ private:
     void       updateGizmoDrag();                                  // while the mouse is pressed
     void       drawGizmo();
     GizmoMode  gizmoMode_ = GizmoMode::Move;
+    // Snapping (strip above the scene, saved with the settings): on = dragging with the gizmo and placing by click
+    // snap to the grid, Shift then drags freely; off = Shift snaps. Steps: metres along the ground (half of it for
+    // heights and sizes, a quarter for the corners of a shape) and degrees of a rotation
+    bool       snapOn_ = false;
+    float      snapMove_ = 1.0f, snapTurn_ = 15.0f;
     Handle     gizmoHot_ = Handle::None, gizmoDrag_ = Handle::None;
     // State when grabbing: world position, height above the ground, rotation (degrees), size; handle value (axis
     // parameter in m, angle in radians or mouse distance in pixels) and offset ground -> foot point when moving freely
