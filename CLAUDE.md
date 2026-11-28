@@ -924,6 +924,11 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                their label kButtonPad; Editor::dropButton = a button that opens a list). The mouse cursor shows what
                dragging does (Window::setCursor, CursorShape: double arrow over a divider, four arrows while a row, card
                or tab is moved).
+               Keys and mouse (EditorHelp.cpp): F1 shows one page above everything with what mouse and keys do in
+               the scene, the asset browser, on the canvas of a rune and everywhere (updateHelp first in the frame,
+               drawHelp last; F1, Esc or a click close it; script step `help`). It lists the hints of the status bar
+               part by part – a hint that belongs there is a constant in ui/EditorHints.h (trKey, parts separated by
+               "  ·  ") used by both. The inspector of the scene only has a button for it.
                Autosave and recovery (EditorRecovery.cpp): while there is unsaved work a copy of the project and
                the open scene is written every two minutes into userDataDir()/editor/recovery/PROJECT (only when a
                step of the history was added since the last copy – Editor::editCount_ – and nothing is being dragged

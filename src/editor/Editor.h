@@ -1136,6 +1136,11 @@ private:
     void stopPlayInEditor();
     void updatePlayInEditor();             // one frame of the game (instead of the workspace)
     std::unique_ptr<Game> game_;
+    // --- Overview of keys and mouse (EditorHelp.cpp): F1 shows one page above everything, F1, Esc or a click close it ---
+    bool helpOpen_ = false;
+    void updateHelp(); // first in the frame: while it is open it takes the input
+    void drawHelp();   // last, above the pages
+
     // --- Autosave and recovery (EditorRecovery.cpp): while there is unsaved work, a copy of project and scene is written
     // into userDataDir()/editor/recovery/PROJECT now and then; saving or leaving in the normal way removes it. A project
     // opened with such a copy (the editor crashed) offers to restore it ---

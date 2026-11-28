@@ -1124,6 +1124,10 @@ void Editor::runScript(int frame) {
         }
         return;
     }
+    if (cmd == "help") { // as F1: the overview of keys and mouse
+        helpOpen_ = !helpOpen_;
+        return;
+    }
     if (cmd == "snap") { // snap 0|1 [METRES [DEGREES]]: the setting of the strip above the scene
         int   on = 0;
         float move = snapMove_, turn = snapTurn_;
@@ -1441,6 +1445,7 @@ int Editor::run(const EditorOptions& options) {
                 say(trf("{} is now an asset of the project - click its card, then into the scene", pathName(cardChosen_)), 5);
         noteInput();   // (before the menus hide it)
         updateMenu();  // an open menu takes the input of this frame before anything else sees it
+        updateHelp();  // ... and so does the overview of keys and mouse (F1)
         updatePopup(); // likewise a context menu
         updateDropList(); // ... and an open drop-down list
         updateKeyWait(); // ... and a button waiting for the key it shall show
@@ -1489,6 +1494,7 @@ int Editor::run(const EditorOptions& options) {
         }
         drawTitleBar(); // above the pages
         drawTip();      // explanation of the thing under the mouse: above the pages
+        drawHelp();     // the overview of keys and mouse (F1)
         drawMenu();     // last: above everything
         drawPopup();
         drawDropList();

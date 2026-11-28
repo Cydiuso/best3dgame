@@ -362,19 +362,9 @@ void Editor::drawInspector() {
         if (runeChoice(tr("Camera"), scene_->camera, RuneKind::Camera, tr("of the project").c_str(), x, y, w))
             changed_ = true;
         y += 2 * gap;
-        heading(tr("Controls"));
-        const char* help[] = {trKey("Right mouse button + WASD/Q/E: fly"), trKey("Mouse wheel: forward/back, with RMB speed"),
-                              trKey("Left: select, drag at the gizmo"), trKey("Shift + click: select several"),
-                              trKey("W/E/R: move/rotate/scale"),
-                              trKey("R at a volume or shape: drag sides and corners"),
-                              trKey("(Shift while dragging: snap)"), trKey("Choose an asset below, click into the scene"),
-                              trKey("(Shift: place several)"), trKey("Del deletes, Ctrl+D duplicates"),
-                              trKey("Ctrl+Z: undo, Ctrl+Y: redo"), trKey("Ctrl+C/X/V: copy, cut, paste"),
-                              trKey("Drag a frame: select what lies in it"),
-                              trKey("F: look at it, Ctrl+S: save"), trKey("F5: play the scene")};
-        for (const char* text : help) {
-            y += wrappedText(*overlay_, x, y, w, tr(text), th().textDim, S * 0.9f) + 2 * S;
-        }
+        // What mouse and keys do stands on one page for the whole editor (EditorHelp.cpp)
+        if (ui_->button(tr("Keys and mouse (F1)"), x, y, w, rowH)) helpOpen_ = true;
+        y += rowH + gap;
         return;
     }
     const AssetDef* def = findAsset(e->asset);

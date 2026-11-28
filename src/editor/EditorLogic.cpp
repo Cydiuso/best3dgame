@@ -10,6 +10,7 @@
 // plays. C puts a comment around the selected nodes (EditorLogicComments.cpp). After every change the graph is
 // compiled anew; errors are shown at the bottom and at the node (red).
 #include "editor/Editor.h"
+#include "editor/ui/EditorHints.h"
 #include "editor/ui/EditorLayout.h"
 #include "editor/EditorLogicDetail.h"
 
@@ -432,9 +433,7 @@ void Editor::drawLogicWorkspace() {
     hint_ = suggestOpen_ ? tr("Type to search  ·  arrow keys and Enter or a click choose  ·  Esc: no node")
             : logicDrag_ == LogicDrag::Frame
                 ? tr("Release: select the nodes the frame touches  ·  Shift: in addition")
-                : tr("Drag: pin to pin connects, onto empty space suggests fitting nodes  ·  right click on a pin "
-                     "disconnects  ·  drag on empty space: select with a frame  ·  right button: move the section  ·  "
-                     "Ctrl+C/V: copy, paste  ·  C: comment  ·  mouse wheel: scale");
+                : tr(kHintLogicCanvas);
     if (game_ && !drawingWindow_ && !suggestOpen_) // (in the main window the game is hidden behind this tab)
         hint_ = tr("The match runs on behind this tab: nodes light up when they run, the number counts how often  ·  tab "
                    "Scene: back into the game");

@@ -22,6 +22,7 @@
 #include "core/Log.h"
 #include "core/Text.h"
 #include "editor/Editor.h"
+#include "editor/ui/EditorHints.h"
 #include "editor/ui/EditorLayout.h"
 #include "platform/Keys.h"
 #include "renderer/passes/HudRenderer.h"
@@ -1367,8 +1368,7 @@ void Editor::drawAssets() {
         }
     }
     if (panelHint_.empty() && overGrid)
-        panelHint_ = inProject ? tr("Click: select, place with the next click into the scene  ·  double click: open  ·  right "
-                                    "click: rename, move, delete, new  ·  drag onto a folder: move")
+        panelHint_ = inProject ? tr(kHintAssetCards)
                                : tr("Click: select, place with the next click into the scene  ·  drag into the scene: place it");
 }
 
@@ -1476,8 +1476,7 @@ bool Editor::drawAssetTree(float x, float y, float w, float h,
         }
     }
     if (over && panelHint_.empty())
-        panelHint_ = inProject ? tr("Click: show the folder  ·  arrow: fold  ·  right click: rename, move, delete  ·  drop a "
-                                    "card on a folder: move it there")
+        panelHint_ = inProject ? tr(kHintAssetTree)
                                : tr("Click: show the category");
     return true;
 }
