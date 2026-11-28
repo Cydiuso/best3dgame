@@ -1,3 +1,4 @@
+#include "scene/Prefabs.h"
 #include "server/Server.h"
 
 #include <algorithm>
@@ -32,9 +33,18 @@ std::optional<Scene> loadMap(const WorldStore& store) {
     if (project.map.empty()) return std::nullopt;
     std::string error;
     std::optional<Scene> scene = loadSceneNamed(project.map, error, store.project()); // (its own scenes first)
-    if (!scene)
+    if (!scene) {
         serverLog("ERROR: the map \"{}\" of the project \"{}\" cannot be loaded ({}) - the valley from the seed applies",
                   project.map, project.name, error);
+        return scene;
+    }
+    // Instances of prefabs that changed since the scene was saved get the objects of the prefab as it is now
+    // (scene/Prefabs.h) – the clients load the map like this
+    std::vector<PrefabSource> prefabs;
+    for (const ProjectAsset& asset : project.assets)
+        if (asset.key == kPrefabKey) prefabs.push_back({asset.path, asset.data});
+    if (const int filled = syncPrefabs(*scene, prefabs); filled > 0)
+        serverLog("Map: {} prefab instances filled anew from the prefabs of the project", filled);
     return scene;
 }
 

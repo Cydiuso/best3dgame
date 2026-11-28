@@ -107,6 +107,10 @@ struct SceneEntity {
     std::string templateName;
     // AssetKind::ModelFile: name of the model file in the folder "models" of the project (as the templates name theirs)
     std::string model;
+    // Instance of a prefab (scene/Prefabs.h): the path of the prefab in the project – what lies below this object are
+    // its objects – and the stamp of the state of the prefab they are (another one: syncPrefabs fills them anew)
+    std::string prefab;
+    uint32_t    prefabStamp = 0;
     // AssetKind::Volume and Shape: width (x), height and depth (z) of the box in m, times scale. It stands on its foot
     // point (sphere: diameter = width, all three the same)
     Vec3        size{4.0f, 3.0f, 4.0f};

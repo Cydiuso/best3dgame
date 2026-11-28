@@ -163,6 +163,7 @@ void Editor::noteAssetUsed(const std::string& key) {
 // A card was renamed or moved (a folder: everything in it too): favorites and recently used follow
 void Editor::assetPathChanged(const std::string& before, const std::string& after) {
     if (before == after) return;
+    prefabPathChanged(before, after); // (the instances of the open scene name a prefab by its path)
     for (const bool recent : {false, true})
         for (std::string& key : assetList(recent)) {
             if (key == before) key = after;
@@ -652,37 +653,7 @@ void Editor::armEntry(const AssetEntry& entry) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Assets of the project itself: prefabs and model files
 // ---------------------------------------------------------------------------------------------------------------------
-// A prefab: the selected objects with everything below them as an asset (their text as a small scene, around their
-// middle). Placing it puts copies into the scene – they are not linked to the prefab
-void Editor::makePrefab() {
-    const std::vector<uint32_t> roots = selectionRoots();
-    if (roots.empty() || !scene_) {
-        say(tr("Select the objects that should become a prefab first"));
-        return;
-    }
-    Scene clip = clipOf(roots);
-    const Vec3 center = clipCenter(clip);
-    std::string name = tr("Prefab");
-    for (SceneEntity& e : clip.entities)
-        if (e.parent == 0) {
-            e.position.x -= center.x;
-            e.position.z -= center.z;
-            if (roots.size() == 1) name = e.name; // one object: the prefab is called like it
-        }
-    if (!isRuneName(name)) name = tr("Prefab");
-    name = freeEntryName(assetFolder_, name);
-    clip.name = name;
-    project_.assets.push_back({runePath(assetFolder_, name), std::string(kPrefabKey), clip.text()});
-    project_.sortRunes();
-    projectChanged();
-    const std::string path = runePath(assetFolder_, name);
-    select(0);
-    cardChosen_ = path;
-    assetTab_ = AssetTab::Project; // (where it lies now)
-    say(trn("{} object is now the prefab {} - click its card, then into the scene",
-            "{} objects are now the prefab {} - click its card, then into the scene", (long long)clip.entities.size(), name), 5);
-}
-
+// (prefabs: EditorPrefabs.cpp)
 bool Editor::importModelFile(const std::filesystem::path& file) {
     const std::u8string wide = file.filename().u8string();
     const std::string name(wide.begin(), wide.end());
@@ -1575,8 +1546,9 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
         overlay_->text(x, y, fitText(trn("{} object", "{} objects", (long long)objects), w, S), th().textDim, S);
         y += 26 * S;
         y += wrappedText(*overlay_, x, y, w,
-                         tr("Click into the scene to place copies of its objects (Shift: several in a row), or drag the card "
-                            "there. The copies are objects of their own: changing them does not change the prefab."),
+                         tr("Click into the scene to place an instance of it (Shift: several in a row), or drag the card "
+                            "there. Every instance follows the prefab: select one, change it and choose \"Update the prefab "
+                            "from this\" in its inspector."),
                          th().textDim, S * 0.9f) + gap;
     } else {
         overlay_->text(x, y,

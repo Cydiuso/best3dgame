@@ -274,8 +274,10 @@ void Editor::drawSceneTree() {
         if (rows[i].children)
             iconCentered(treeFolded_.contains(e->id) ? Icon::ChevronRight : Icon::ChevronDown, gutterX + iconW * 0.5f,
                          ry + rowH * 0.5f, overArrow ? th().text : th().textDim);
-        iconCentered(def ? kindIcon(def->kind) : Icon::Project, kindX + iconW * 0.5f, ry + rowH * 0.5f,
-                     hidden ? (th().textDim & 0xFFFFFF00u) | 0x70 : sel ? th().text : th().textDim);
+        // (an instance of a prefab: the icon of a prefab, in the accent color – it follows its prefab)
+        iconCentered(!e->prefab.empty() ? Icon::Prefab : def ? kindIcon(def->kind) : Icon::Project, kindX + iconW * 0.5f,
+                     ry + rowH * 0.5f,
+                     hidden ? (th().textDim & 0xFFFFFF00u) | 0x70 : !e->prefab.empty() ? th().accent : sel ? th().text : th().textDim);
 
         // At the right end: eye (hidden in the editor) and lock (not selected by a click into the scene). Shown where
         // they are set and on the row under the mouse; set by a parent they are pale

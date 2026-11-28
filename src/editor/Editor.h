@@ -25,6 +25,7 @@
 #include "renderer/TerrainData.h"
 #include "renderer/TreeData.h"
 #include "renderer/overlay/Overlay.h"
+#include "scene/Prefabs.h"
 #include "scene/Scene.h"
 #include "ui/Ui.h"
 #include "world/Wind.h"
@@ -734,7 +735,20 @@ private:
     bool renameTemplate(const std::string& before, const std::string& name);
     bool deleteTemplate(const std::string& name);                              // the last one stays
     void newTemplate(const std::string& folder);
-    void makePrefab();                           // the selected objects become an asset of the project (a prefab)
+    // Linked prefabs (EditorPrefabs.cpp, scene/Prefabs.h): a prefab is placed as an instance – a group that names it,
+    // its objects below. Instances follow the prefab when it changes
+    void makePrefab();                           // the selected objects become a prefab and its first instance
+    std::vector<PrefabSource> prefabSources() const;
+    ProjectAsset* findPrefab(std::string_view path);
+    std::string prefabTextOf(uint32_t root, const std::string& name) const; // what lies below an instance, as a prefab
+    int  syncScenePrefabs(bool force);           // fill the instances of the open scene whose prefab changed
+    void placePrefab(const std::string& path, const Vec3& ground);
+    void updatePrefabFrom(uint32_t id);          // the instance becomes the prefab, all others follow
+    void resetPrefabInstance(uint32_t id);       // discard what was changed in it
+    void unlinkPrefab(uint32_t id);              // a plain group from now on
+    void prefabPathChanged(const std::string& before, const std::string& after);
+    void drawPrefabInspector(SceneEntity& e, float x, float& y, float w);
+    bool runPrefabScript(const std::vector<std::string>& words);
     // A model file (.glb) becomes an asset: copied into the folder "models" of the project if it lies elsewhere
     bool importModelFile(const std::filesystem::path& file);
     int  importModelFolder();                    // every .glb of that folder that is not an asset yet; returns how many

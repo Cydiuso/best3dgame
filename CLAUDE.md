@@ -924,6 +924,21 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                their label kButtonPad; Editor::dropButton = a button that opens a list). The mouse cursor shows what
                dragging does (Window::setCursor, CursorShape: double arrow over a divider, four arrows while a row, card
                or tab is moved).
+               Linked prefabs (scene/Prefabs.h, shared; editor: EditorPrefabs.cpp): a prefab of the project
+               (ProjectAsset "prefab", file runes/PATH.prefab = its objects as a small scene) is placed as an instance
+               – a group that names it (SceneEntity::prefab = path, prefabStamp = FNV-1a of the state of the prefab
+               its objects are; scene line "prefab ID STAMP PATH") with the objects below it. The scene file holds the
+               objects too, so a scene alone is complete. syncPrefabs fills every instance whose stamp is not that of
+               the prefab anew (new numbers for its objects; instances inside a prefab too): the editor for the open
+               scene (opening it, after "Update the prefab from this"), the server for the map of a match when it
+               loads it (Server.cpp loadMap, log "Map: N prefab instances filled anew") – the clients get the map like
+               that. Making a prefab ("+ New" in the asset browser, script `asset-prefab`) turns the selection into
+               its first instance; its card places more. Changes inside an instance stay local until the prefab
+               changes; the inspector of an instance: "Update the prefab from this" (the instance becomes the prefab,
+               Editor::prefabTextOf), "Reset", "Unlink". Script steps: `prefab-update ID`, `prefab-reset ID`,
+               `prefab-unlink ID`. Renaming or moving the card keeps the instances of the open scene
+               (Editor::prefabPathChanged); instances in other scenes then name a prefab that is gone and keep their
+               objects.
                Keys and mouse (EditorHelp.cpp): F1 shows one page above everything with what mouse and keys do in
                the scene, the asset browser, on the canvas of a rune and everywhere (updateHelp first in the frame,
                drawHelp last; F1, Esc or a click close it; script step `help`). It lists the hints of the status bar

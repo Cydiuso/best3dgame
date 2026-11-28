@@ -195,6 +195,11 @@ bool Editor::openScene(const std::string& name, bool adoptProject) {
     logInfo("Editor: scene \"{}\" opened ({} objects, {})", scene_->name, scene_->entities.size(),
             scene_->terrainMode == Scene::TerrainMode::Custom ? "custom map" : "seed mode");
     if (adoptProject) adoptProjectFor(scene_->name);
+    // Instances of prefabs that changed since the scene was saved follow them now (scene/Prefabs.h)
+    if (const int filled = syncScenePrefabs(false); filled > 0)
+        say(trn("{} prefab instance follows its changed prefab - save the scene to keep it",
+                "{} prefab instances follow their changed prefab - save the scene to keep it", filled),
+            6);
     return true;
 }
 
@@ -597,20 +602,8 @@ bool Editor::pickPart(Handle& kind, int& index) const {
 }
 
 void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName) {
-    if (key == kPrefabKey) {
-        // A prefab: copies of its objects around this spot (they are objects of their own afterwards)
-        std::string error;
-        std::optional<Scene> clip;
-        for (const ProjectAsset& asset : project_.assets)
-            if (asset.key == kPrefabKey && asset.path == placingName_) clip = Scene::parse(asset.data, {}, error);
-        if (!clip || clip->entities.empty()) return;
-        const std::vector<uint32_t> tops = insertClip(*clip, ground - clipCenter(*clip));
-        if (tops.empty()) return;
-        selected_ = tops.back();
-        alsoSelected_.assign(tops.begin(), tops.end() - 1);
-        clearPart();
-        cardChosen_.clear();
-        markChanged(true);
+    if (key == kPrefabKey) { // a prefab: an instance of it at this spot (EditorPrefabs.cpp)
+        placePrefab(placingName_, ground);
         return;
     }
     // Put into the group of the selected one if a group is selected

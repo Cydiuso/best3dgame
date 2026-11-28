@@ -552,6 +552,13 @@ void Editor::drawInspector() {
         }
         y += rowH + gap;
     }
+    if (!e->prefab.empty()) { // an instance of a prefab: update the prefab from it, reset, unlink (EditorPrefabs.cpp)
+        const uint32_t before = e->id;
+        const size_t   count = scene_->entities.size();
+        drawPrefabInspector(*e, x, y, w);
+        e = scene_->find(before); // (its objects may have been replaced: the list has moved in memory)
+        if (!e || count != scene_->entities.size()) return;
+    }
     if (def && (shape || def->kind == AssetKind::Volume || def->kind == AssetKind::Block || def->kind == AssetKind::Group || def->kind == AssetKind::Model ||
                 def->kind == AssetKind::Light || def->kind == AssetKind::Banner)) {
         // Live object: the logic of the match can move, turn and hide it (with everything below it in the tree); with

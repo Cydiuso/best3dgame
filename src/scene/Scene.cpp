@@ -788,6 +788,8 @@ std::string Scene::text() const {
         if (e.color != 0) out << std::format("color {} {}\n", e.id, (int)e.color);
     for (const SceneEntity& e : entities)
         if (!e.model.empty()) out << std::format("model {} {}\n", e.id, e.model);
+    for (const SceneEntity& e : entities)
+        if (!e.prefab.empty()) out << std::format("prefab {} {} {}\n", e.id, e.prefabStamp, e.prefab);
     return out.str();
 }
 
@@ -923,6 +925,13 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             uint32_t id = 0;
             ls >> id;
             if (SceneEntity* e = s.find(id)) std::getline(ls >> std::ws, e->model);
+        } else if (key == "prefab") { // prefab ID STAMP PATH: the object is an instance of this prefab of the project
+            uint32_t id = 0, stamp = 0;
+            ls >> id >> stamp;
+            if (SceneEntity* e = s.find(id); e && !ls.fail()) {
+                std::getline(ls >> std::ws, e->prefab);
+                e->prefabStamp = stamp;
+            }
         } else if (key == "color") {
             uint32_t id = 0;
             int color = 0;
