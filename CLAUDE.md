@@ -204,7 +204,8 @@ editor starts the games with --hidden --frames 900) (3 frames per step); the out
 "Templates", "Jump and run"), else a tab by name; as named or in the chosen language (a project that does not list its
 assets yet puts its templates into the folder "Templates"). `asset-tab geometry|gameplay|project` chooses the tab.
 Asset browser: `asset-folder PATH`, `asset-choose PATH` (folder with '/' at
-the end; an asset of the engine by its key), `asset-rename PATH NAME`, `asset-move PATH FOLDER|-`, `asset-delete PATH`,
+the end; an asset of the engine by its key), `asset-rename PATH NAME`, `asset-move PATH FOLDER|-`, `asset-delete PATH`, `asset-duplicate PATH` (a scene; names
+with spaces in quotes),
 `asset-template FOLDER|-`, `asset-prefab` (the selection becomes a prefab in the folder shown), `asset-models` (every .glb in the
 folder "models" of the project becomes an asset), `asset-import FILE.glb`, `asset-place PATH X Z` (place an asset,
 template or prefab; an asset of the engine by its key, e.g. tree.oak), `asset-search [TEXT]`, `asset-filter
@@ -936,7 +937,11 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                new folder, rune, character, camera, HUD, enemy template), dragging a card onto a folder card or a part
                of the path moves it, into the scene places it; F2 renames in place, Del deletes. Editor::renameEntry/
                moveEntry/deleteEntry do it for every kind of the project (moveFolder, moveRune, renameTemplate:
-               references follow); an asset of the engine is only placed. Objects placed from an asset are named like
+               references follow); an asset of the engine is only placed. A scene is a folder on disk:
+               renaming, duplicating and deleting it (EditorSceneFiles.cpp: Editor::renameScene/duplicateScene/
+               deleteScene) work on that folder right away and are not undone with Ctrl+Z – deleting asks with a second
+               click and refuses the map of the project and built-in examples; the map of the project, the folder of
+               the card and the open scene follow a new name. Objects placed from an asset are named like
                it (placingName_). Search and filter in the strip: with a text in the field or a kind chosen (AssetFilter)
                the cards are everything of the tab that fits – in the project from all folders (Editor::searchEntries;
                the folder or category of a result stands on its card). Order of the cards in the project: name A-Z, Z-A

@@ -413,10 +413,7 @@ void Editor::newTemplate(const std::string& folder) {
 bool Editor::renameEntry(const AssetEntry& entry, const std::string& name) {
     const std::string folder = pathFolder(entry.path), before = pathName(entry.path);
     if (name == before) return true;
-    if (entry.kind == EntryKind::Scene) {
-        say(tr("A scene keeps its name here - rename its folder in the file manager (project menu: show the folder)"), 6);
-        return false;
-    }
+    if (entry.kind == EntryKind::Scene) return renameScene(before, name); // (its folder on disk: EditorSceneFiles.cpp)
     if (!isRuneName(name)) {
         say(tr("Not a valid name (no / \\ : * ? \" < > |)"));
         return false;
@@ -502,7 +499,7 @@ void Editor::deleteEntry(const AssetEntry& entry) {
         project_.assets.erase(project_.assets.begin() + (std::ptrdiff_t)entry.index);
         break;
     case EntryKind::Scene:
-        say(tr("A scene is not deleted here - remove its folder in the file manager (project menu: show the folder)"), 6);
+        deleteScene(name); // (its files, after a second click – not undone with Ctrl+Z)
         return;
     case EntryKind::Engine: return;
     }
@@ -805,9 +802,9 @@ void Editor::entryMenu(const AssetEntry& entry) {
                              projectChanged();
                              say(trf("{} is now the map of the project {} - save with Ctrl+S", scene, project_.name));
                          }, .enabled = project_.map != scene});
-    } else {
-        items.push_back({.label = tr("Rename"), .key = "F2", .run = [this, path] { beginRename(renameKeyOf(path), pathName(path)); }});
+        items.push_back({.label = tr("Duplicate"), .run = [this, scene] { duplicateScene(scene); }});
     }
+    items.push_back({.label = tr("Rename"), .key = "F2", .run = [this, path] { beginRename(renameKeyOf(path), pathName(path)); }});
     items.push_back({.label = tr("Move to ..."), .run = [this, path] {
                          // The folders to choose from: all but the one it lies in and, for a folder, itself and below
                          AssetEntry now;
@@ -827,10 +824,8 @@ void Editor::entryMenu(const AssetEntry& entry) {
                          if (folders.size() == 1) say(tr("There is no other folder - make one first (right click on empty space)"));
                          else openPopup(std::move(folders));
                      }});
-    if (entry.kind != EntryKind::Scene) {
-        items.push_back({.separator = true});
-        items.push_back({.label = tr("Delete"), .key = "Del", .run = with(&Editor::deleteEntry)});
-    }
+    items.push_back({.separator = true});
+    items.push_back({.label = tr("Delete"), .key = "Del", .run = with(&Editor::deleteEntry)});
     openPopup(std::move(items));
 }
 
@@ -1221,7 +1216,7 @@ void Editor::drawAssets() {
     AssetEntry chosen;
     const std::string chosenPath = cardChosen_.ends_with('/') ? cardChosen_.substr(0, cardChosen_.size() - 1) : cardChosen_;
     if (!ui_->typing() && selected_ == 0 && findEntry(chosenPath, chosen) && chosen.kind != EntryKind::Engine) {
-        if (in.wasKeyPressed(kF2) && chosen.kind != EntryKind::Scene) beginRename(renameKeyOf(chosenPath), pathName(chosenPath));
+        if (in.wasKeyPressed(kF2)) beginRename(renameKeyOf(chosenPath), pathName(chosenPath));
         else if (in.wasKeyPressed(VK_DELETE) && in.mouseY() >= y0) deleteEntry(chosen);
     }
 
@@ -1403,8 +1398,11 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
     const std::string before = pathName(path), folder = pathFolder(path);
     if (entry.kind == EntryKind::Scene) { // a scene of the project: open it, make it the map
         heading(tr("Scene"));
-        overlay_->text(x, y, fitText(before, w, S, FontStyle::Bold), th().text, S, true, FontStyle::Bold);
-        y += 22 * S;
+        if (std::string name; nameField(tr("Name"), before, name, x, y, w, rowH, labelW)) {
+            renameEntry(entry, name);
+            return true; // (the cards have other names now)
+        }
+        y += rowH + gap;
         overlay_->text(x, y, fitText(trf("Folder: {}", folder.empty() ? tr("(top level)") : folder), w, S), th().textDim, S);
         y += 26 * S;
         if (ui_->button(tr("Open (double click)"), x, y, w, rowH, true)) {
@@ -1415,10 +1413,20 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
         if (project_.map == before) {
             overlay_->text(x, y, fitText(tr("Map of the project"), w, S), th().ok, S);
             y += 22 * S;
-        } else if (ui_->button(tr("Use as the map of the project"), x, y, w, rowH)) {
-            project_.map = before;
-            projectChanged();
+        } else {
+            if (ui_->button(tr("Use as the map of the project"), x, y, w, rowH)) {
+                project_.map = before;
+                projectChanged();
+            }
+            y += rowH + gap;
         }
+        if (ui_->button(tr("Duplicate"), x, y, w, rowH)) {
+            duplicateScene(before);
+            return true;
+        }
+        y += rowH + gap;
+        if (ui_->button(tr("Delete"), x, y, w, rowH)) deleteScene(before);
+        y += rowH + gap;
         return true;
     }
     const ProjectAsset* asset = entry.kind == EntryKind::Asset ? &project_.assets[entry.index] : nullptr;
@@ -1479,7 +1487,8 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
 // the engine – as named or as displayed; a tab name shows the tab; category FOLDER means the same), asset-tab
 // geometry|gameplay|project,
 // asset-folder PATH (new folder), asset-choose PATH (select a card; a folder with '/' at the end), asset-rename PATH
-// NAME, asset-move PATH FOLDER (- = top level), asset-delete PATH, asset-template FOLDER (new enemy template, - = top
+// NAME, asset-move PATH FOLDER (- = top level), asset-delete PATH, asset-duplicate PATH (a scene), asset-template
+// FOLDER (new enemy template, - = top
 // level), asset-menu [PATH], asset-rename-field PATH (to look at the menus and the field),
 // asset-prefab (the selection becomes a prefab), asset-models (the .glb files of the project folder become assets),
 // asset-import FILE.glb, asset-place PATH X Z (place an asset, template or prefab of the browser),
@@ -1541,8 +1550,10 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
         if (entryAt(w[1], entry)) renameEntry(entry, w[2]);
     } else if (w[0] == "asset-move" && w.size() > 2) {
         if (entryAt(w[1], entry)) moveEntry(entry, w[2] == "-" ? std::string() : w[2]);
-    } else if (w[0] == "asset-delete" && w.size() > 1) {
-        if (entryAt(w[1], entry)) deleteEntry(entry);
+    } else if (w[0] == "asset-delete" && w.size() > 1) { // (a scene: its files, without asking twice)
+        if (entryAt(w[1], entry)) entry.kind == EntryKind::Scene ? (void)deleteScene(pathName(entry.path), true) : deleteEntry(entry);
+    } else if (w[0] == "asset-duplicate" && w.size() > 1) { // asset-duplicate PATH: a copy of this scene
+        if (entryAt(w[1], entry) && entry.kind == EntryKind::Scene) duplicateScene(pathName(entry.path));
     } else if (w[0] == "asset-template" && w.size() > 1) {
         newTemplate(w[1] == "-" ? std::string() : w[1]);
         renameKey_.clear();

@@ -674,7 +674,7 @@ private:
     // the user makes folders, renames, moves and removes entries (right click, dragging a card onto a folder); names are
     // unique within a folder. On the left the folders as a tree ---
     // (Asset: a prefab or a model file of the project – ProjectAsset::key; Scene: a scene of the project, sceneList_ – it
-    // can be opened, moved to a folder and made the map, renaming and deleting it is up to the file manager for now;
+    // can be opened, moved to a folder, made the map, renamed, duplicated and deleted: EditorSceneFiles.cpp;
     // Engine: an asset of the engine, index into assetCatalog, path kEnginePrefix + AssetDef::key)
     enum class EntryKind { Folder, Rune, Template, Asset, Scene, Engine };
     struct AssetEntry {
@@ -720,6 +720,14 @@ private:
     bool importModelFile(const std::filesystem::path& file);
     int  importModelFolder();                    // every .glb of that folder that is not an asset yet; returns how many
     void openSceneEntry(const std::string& name); // open this scene (asks before unsaved changes are lost)
+    // Scenes as files (EditorSceneFiles.cpp): they work on the folder of the scene right away and are not undone with
+    // Ctrl+Z. The map of the project, the folder of the card and the open scene follow a new name
+    std::filesystem::path sceneFolderOnDisk(const std::string& name) const; // empty: only the built-in example
+    bool sceneNameFree(const std::string& name, const std::string& except = {}) const;
+    bool renameScene(const std::string& before, const std::string& name);
+    bool duplicateScene(const std::string& name);                 // the open one as it is in the editor
+    bool deleteScene(const std::string& name, bool asked = false); // asks with a second click unless asked
+    void refreshSceneCards();
     double sceneListAt_ = -100;                  // when sceneList_ was last read (the asset browser shows the scenes)
     void openEntry(const AssetEntry& entry);     // double click: into the folder, the tab of a rune or template
     void armEntry(const AssetEntry& entry);      // an asset or template: placed with the next click into the scene
