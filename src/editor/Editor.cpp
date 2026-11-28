@@ -204,6 +204,7 @@ void Editor::saveScene() {
     // (into the project: its scenes belong to it – one opened from the shared folder becomes its own copy)
     if (scene_->save(sceneDirFor(scene_->name, project_.name), error)) {
         changed_ = false;
+        recoveryAfterSave();
         sceneListAt_ = -100; // a new scene gets its card in the asset browser
         status_ = tr("Saved: ") + scene_->name;
     } else {
@@ -1443,6 +1444,8 @@ int Editor::run(const EditorOptions& options) {
         } else if (page_ == Page::Projects) {
             drawProjectsPage(); // covers the whole window (also the thumbnails being rendered behind it)
         } else {
+            if (recoveryFound_) updateRecoveryBanner(); // (its buttons before everything below it)
+            updateAutosave();
             if (game_) updatePlayInEditor(); // playing in the editor: in the area of the scene (EditorPlay.cpp)
             Input& in = window_->input();
             if (!ui_->typing() && gizmoDrag_ == Handle::None) { // the same in every workspace
@@ -1467,6 +1470,7 @@ int Editor::run(const EditorOptions& options) {
             drawMainBar();
             drawStatusBar();
             drawDividers();
+            drawRecoveryBanner();
             updateHistory(); // what this frame has changed becomes a step to undo
         }
         drawTitleBar(); // above the pages
@@ -1576,6 +1580,9 @@ int Editor::run(const EditorOptions& options) {
         game_->end();
         game_.reset();
     }
+    // Left in the normal way: the copy of unsaved work is not needed (a test run ends like a crash – what its script
+    // step "autosave" wrote stays for the next run; a copy the user has not answered yet stays too)
+    if (options_.maxFrames <= 0 && !recoveryFound_) clearRecovery();
     saveSettings(); // with the window state (maximized, monitor) for the next start
     renderer_.destroy(); // (with the pictures of the tab windows)
     for (auto& tab : tabWindows_) tab->window.destroy();

@@ -1131,6 +1131,26 @@ private:
     void stopPlayInEditor();
     void updatePlayInEditor();             // one frame of the game (instead of the workspace)
     std::unique_ptr<Game> game_;
+    // --- Autosave and recovery (EditorRecovery.cpp): while there is unsaved work, a copy of project and scene is written
+    // into userDataDir()/editor/recovery/PROJECT now and then; saving or leaving in the normal way removes it. A project
+    // opened with such a copy (the editor crashed) offers to restore it ---
+    std::filesystem::path recoveryDir() const;
+    void updateAutosave();        // every frame: write the copy when it is due
+    void writeRecovery();
+    void clearRecovery();
+    void recoveryAfterSave();     // nothing unsaved left: the copy goes
+    void checkRecovery();         // after opening a project: is there a copy?
+    void restoreRecovery();
+    void recoveryBannerRect(float& x, float& y, float& w, float& h) const;
+    void updateRecoveryBanner();  // its buttons, first in the frame
+    void drawRecoveryBanner();
+    bool runRecoveryScript(const std::vector<std::string>& words);
+    uint64_t    editCount_ = 0, autosavedCount_ = 0; // steps of the history so far, and at the last copy
+    double      autosaveAt_ = 0;                     // not before this time
+    bool        recoveryFound_ = false;              // a copy waits for the answer of the user
+    std::string recoveryTime_, recoveryScene_;       // when it was written, the scene in it
+    int         recoveryHot_ = 0;                    // button of the strip under the mouse (1 restore, 2 discard)
+
     // Watching the match played in the editor (logic/LogicWatch.h): on the canvas of a rune the nodes that just ran
     // light up, a number at each counts the events it ran in, the variables show their values. A rune tab therefore
     // shows its canvas while the game runs (the game plays on behind it without input and picture); a rune in its own

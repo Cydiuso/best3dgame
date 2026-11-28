@@ -924,6 +924,15 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                their label kButtonPad; Editor::dropButton = a button that opens a list). The mouse cursor shows what
                dragging does (Window::setCursor, CursorShape: double arrow over a divider, four arrows while a row, card
                or tab is moved).
+               Autosave and recovery (EditorRecovery.cpp): while there is unsaved work a copy of the project and
+               the open scene is written every two minutes into userDataDir()/editor/recovery/PROJECT (only when a
+               step of the history was added since the last copy – Editor::editCount_ – and nothing is being dragged
+               or typed; ~35 ms for the example "Runen"); the files of the project stay untouched. Saving, closing the
+               project or leaving the editor removes the copy, so it only remains after a crash: a project opened with
+               one shows a strip at the top of the workspace (updateRecoveryBanner first in the frame, drawn last) –
+               "Restore" takes the copy as the unsaved state, "Discard" deletes it; until then nothing overwrites it.
+               Test runs write no copy on their own and end like a crash: script steps `autosave`, `recover`,
+               `recover-discard`.
                Asset browser (EditorAssets.cpp): three tabs at the left of its strip (Editor::AssetTab, saved as
                "asset-tab"). "Geometry" and "Gameplay" are the assets of the engine – the same in every project, not
                stored in it – in the fixed categories of the catalog (AssetDef::category; Editor::engineTabOf: spawn,

@@ -105,6 +105,7 @@ void Editor::updateHistory(bool force) {
         changed = true;
     }
     if (!changed) return;
+    ++editCount_; // (the autosave writes a new copy: EditorRecovery.cpp)
     undo_.push_back(std::move(step));
     if (undo_.size() > kMaxHistory) undo_.erase(undo_.begin());
     redo_.clear(); // a new change: what was taken back before is gone
@@ -138,6 +139,7 @@ void Editor::redo() {
 
 // Puts scene and project into the state of the step; forward: its heights after the change, otherwise before it
 void Editor::restoreHistory(const HistoryStep& step, bool forward) {
+    ++editCount_;
     const bool sceneDiffers = scene_ && step.state.scene && step.state.scene != historyNow_.scene;
     const bool projectDiffers = step.state.project && step.state.project != historyNow_.project;
     renameKey_.clear();

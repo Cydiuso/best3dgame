@@ -53,6 +53,7 @@ void Editor::loadProject(const std::string& name) {
     keepValidTabs(); // a rune or template of the same name in the new project stays open (compiles)
     reloadProjectModels(true);
     modelChoicesAt_ = -100; // another folder: reread the model files right away
+    checkRecovery();        // unsaved work of a session that did not end properly?
 }
 
 std::vector<std::string> Editor::projectNames() const {
@@ -122,6 +123,7 @@ void Editor::saveProject() {
     std::string error;
     if (project_.save(projectDirFor(project_.name), error)) {
         projectDirty_ = false;
+        recoveryAfterSave();
         status_ = trf("Project saved: {}", utf8Of(projectDirFor(project_.name)));
     } else {
         status_ = tr("Saving failed: ") + error;
@@ -291,7 +293,7 @@ bool Editor::runProjectScript(const std::string& step) {
     const std::vector<std::string> w = splitLine(step);
     if (w.empty()) return false;
     // runes (EditorRunes.cpp), tabs (EditorTabs.cpp), asset browser (EditorAssets.cpp)
-    if (runRuneScript(w) || runTabScript(w) || runAssetScript(w)) return true;
+    if (runRuneScript(w) || runTabScript(w) || runAssetScript(w) || runRecoveryScript(w)) return true;
     LogicGraph& graph = logicGraph();
     auto number = [&](size_t i) {
         double value = 0;

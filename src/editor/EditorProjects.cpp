@@ -83,8 +83,11 @@ void Editor::refreshProjects() {
 
 void Editor::openProject(const std::string& name) {
     whenReady([this, name] {
+        // (another project straight from the open one: the copy of its unsaved work is not needed, EditorRecovery.cpp)
+        if (page_ == Page::Editor && options_.maxFrames <= 0 && !recoveryFound_) clearRecovery();
         loadProject(name);
         project_.name = name; // a name without files: a copy of the example under this name
+        checkRecovery();      // (by this name)
         page_ = Page::Editor;
         resetTabs(); // the tabs of the project before go
         scenesOpen_ = false;
@@ -109,6 +112,8 @@ void Editor::closeProject() {
     if ((projectDirty_ || (scene_ && changed_)) &&
         !confirmed("close-project", tr("Unsaved changes - save first (Ctrl+S), or click again to discard them")))
         return;
+    if (!recoveryFound_) clearRecovery(); // (left in the normal way: the copy of the unsaved work is not needed)
+    recoveryFound_ = false;
     scene_.reset();
     world_.reset();
     changed_ = projectDirty_ = false;
