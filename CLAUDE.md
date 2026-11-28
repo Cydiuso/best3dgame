@@ -242,7 +242,8 @@ NAME`, `node KIND X Y [VARIABLE]` (into the rune of the active tab; new nodes co
 rune GameMode of the example from 82),
 `value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in a .rune file; pins by their key,
 e.g. `template`, `b`, `out`), `suggest NO PIN X Y` (drop a link from this pin on the canvas: opens the list of fitting
-nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `volume-list NO` (opens the list of the volumes of the map at the pin "Volume"), `volume-pick NO` (its entry "Pick in
+nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `select-nodes NO [NO ...]`, `copy-nodes`, `cut-nodes`, `duplicate-nodes`,
+`delete-nodes` (the selected ones), `paste-nodes X Y` (also into the rune of another tab), `volume-list NO` (opens the list of the volumes of the map at the pin "Volume"), `volume-pick NO` (its entry "Pick in
 the scene": the map opens, a click on a volume sets the pin) and `volume-pick-name NAME` (as that click on this volume),
 for any open drop-down list `drop-search TEXT`, `drop-pick TEXT` (label or value of an entry), `drop-close`, runes: `rune PATH`
 (create if new and open it in its tab; nodes, values and links then go into it), `project-rune PATH 0|1` (runs in
@@ -1038,7 +1039,14 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                a click opens the list of the scenes: open, new, "use as the map of the project"; without a scene the
                list is shown), rune and template tabs (EditorLogic.cpp, shared helpers EditorLogicDetail.h: canvas with nodes from the catalog, connect pins by dragging – color =
                kind, right click disconnects; a link dropped on empty canvas opens a list of the nodes with a fitting
-               pin, the chosen one is inserted there and connected: EditorLogicSuggest.cpp –, fixed values in the inspector on the right (nothing selected: name and use of
+               pin, the chosen one is inserted there and connected: EditorLogicSuggest.cpp –; several nodes at once
+               (EditorLogicSelect.cpp: logicSelected_ = the one the inspector shows, logicAlso_ the others – Shift or
+               Ctrl + click, a frame dragged on empty canvas (LogicDrag::Frame), Ctrl+A; dragging moves them all, Del
+               deletes, Ctrl+D duplicates with the links among them; Ctrl+C/X/V: the nodes, their links and the
+               variables they name as text of a .rune file in the clipboard of the system (Editor::nodeClipOf/
+               insertNodeClip) – pasted at the mouse, also into another rune or project; nodes of another side are left
+               out, missing variables come along); the right mouse button moves the section;
+               fixed values in the inspector on the right (nothing selected: name and use of
                the rune), variables of the rune on the left, compile errors red at the node and as a list below the canvas while there are any; templates with properties – the values on
                the left, next to them "Look" (color fields with suggestions, model from the folder models) and the
                preview: the real renderer draws the model in the studio into a section (setSceneRect,

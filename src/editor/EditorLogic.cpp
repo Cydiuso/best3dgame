@@ -2,11 +2,12 @@
 // with properties, one per tab). Part of the class Editor (Editor.h); data model in logic/Project.h. The page of the
 // project (map, play style, phases, which runes run) is EditorProjectPage.cpp.
 //
-// Canvas controls: click a node in the list on the left = insert. Drag at the header = move. Drag from one pin to
-// another = connect (only the same color = the same type), right-click on a pin disconnects. Drag on empty space or
-// with the right mouse button = move the section, mouse wheel = scale. Del deletes the selected node, Ctrl+D duplicates
-// it, Ctrl+S saves, F5 plays. After every change the graph is compiled anew; errors are shown at the bottom and at the
-// node (red).
+// Canvas controls: click a node in the list on the left = insert. Drag at a node = move (all selected ones). Drag from
+// one pin to another = connect (only the same color = the same type), right-click on a pin disconnects. Drag on empty
+// space = a frame that selects the nodes it touches, Shift or Ctrl + click = one more or less (EditorLogicSelect.cpp);
+// drag with the right mouse button = move the section, mouse wheel = scale. Del deletes the selected nodes, Ctrl+D
+// duplicates them, Ctrl+C/X/V copy, cut and paste them (also into another rune), Ctrl+A selects all, Ctrl+S saves, F5
+// plays. After every change the graph is compiled anew; errors are shown at the bottom and at the node (red).
 #include "editor/Editor.h"
 #include "editor/ui/EditorLayout.h"
 #include "editor/EditorLogicDetail.h"
@@ -313,6 +314,8 @@ bool Editor::runProjectScript(const std::string& step) {
         projectChanged();
     } else if (runSuggestScript(w)) {
         // suggest NODE PIN X Y / suggest-pick TEXT (EditorLogicSuggest.cpp)
+    } else if (runNodeSelectScript(w)) {
+        // select-nodes, copy-nodes, paste-nodes ... (EditorLogicSelect.cpp)
     } else if (w[0] == "delete-node") {
         graph.remove((uint32_t)number(1));
         projectChanged();
@@ -392,13 +395,22 @@ void Editor::drawLogicWorkspace() {
 
     Input& in = window_->input();
     updateNodeSuggestions(); // an open list of suggestions takes the input of this frame
-    if (!ui_->typing()) {
-        if (in.wasKeyPressed(VK_DELETE) && logicSelected_) {
-            logicGraph().remove(logicSelected_);
-            logicSelected_ = 0;
-            projectChanged();
+    if (logicAlsoFor_ != logicSelected_) { // a single node was selected elsewhere: the others are no longer selected
+        logicAlso_.clear();
+        logicAlsoFor_ = logicSelected_;
+    }
+    if (!ui_->typing() && logicDrag_ == LogicDrag::None) {
+        const bool ctrl = in.isKeyHeld(VK_CONTROL);
+        if (in.wasKeyPressed(VK_DELETE) && logicSelected_) deleteSelectedNodes();
+        if (ctrl && in.wasKeyPressed('D') && logicSelected_) duplicateNodes();
+        if (ctrl && in.wasKeyPressed('C') && logicSelected_) copyNodes();
+        if (ctrl && in.wasKeyPressed('X') && logicSelected_) cutNodes();
+        if (ctrl && in.wasKeyPressed('V')) pasteNodes();
+        if (ctrl && in.wasKeyPressed('A')) {
+            std::vector<uint32_t> all;
+            for (const LogicNode& node : logicGraph().nodes) all.push_back(node.id);
+            selectNodes(all);
         }
-        if (in.isKeyHeld(VK_CONTROL) && in.wasKeyPressed('D') && logicSelected_) duplicateLogicNode();
     }
     drawLogicCanvas(x0, top, x1, y1);
     drawLogicPalette(0, top, x0, bottom - top);
@@ -407,8 +419,11 @@ void Editor::drawLogicWorkspace() {
     drawNodeSuggestions();
 
     hint_ = suggestOpen_ ? tr("Type to search  ·  arrow keys and Enter or a click choose  ·  Esc: no node")
-                         : tr("Drag: pin to pin connects, onto empty space suggests fitting nodes  ·  right click on a pin "
-                              "disconnects  ·  mouse wheel: scale  ·  F5: play");
+            : logicDrag_ == LogicDrag::Frame
+                ? tr("Release: select the nodes the frame touches  ·  Shift: in addition")
+                : tr("Drag: pin to pin connects, onto empty space suggests fitting nodes  ·  right click on a pin "
+                     "disconnects  ·  drag on empty space: select with a frame  ·  right button: move the section  ·  "
+                     "Ctrl+C/V: copy, paste  ·  mouse wheel: scale");
     if (problems) {
         figures_ = trn("{} error in the logic - the project does not run like this", "{} errors in the logic - the project does not run like this",
                        (long long)logicErrors_.size());
@@ -418,18 +433,6 @@ void Editor::drawLogicWorkspace() {
                        logicProgram_.code.size(), logicProgram_.entries.size());
         figuresColor_ = th().ok;
     }
-}
-
-void Editor::duplicateLogicNode() {
-    LogicGraph& graph = logicGraph();
-    const LogicNode* source = graph.find(logicSelected_);
-    if (!source) return;
-    const LogicNode copy = *source; // add() can invalidate the pointer
-    const uint32_t id = graph.add(copy.type, copy.x + 30, copy.y + 30, copy.param);
-    if (!id) return;
-    graph.find(id)->values = copy.values;
-    logicSelected_ = id;
-    projectChanged();
 }
 
 void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
@@ -518,12 +521,18 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
                     }
                 logicDrag_ = LogicDrag::Link;
             } else if (hotNode) {
-                logicSelected_ = hotNode;
+                // Shift or Ctrl: one more or one less. One of several selected: they stay (dragging moves them all)
+                if (in.isKeyHeld(VK_SHIFT) || in.isKeyHeld(VK_CONTROL)) toggleNode(hotNode);
+                else if (nodeSelected(hotNode)) showNode(hotNode);
+                else selectNodes({hotNode});
                 variableSelected_ = -1;
-                logicDrag_ = LogicDrag::Node;
+                if (nodeSelected(hotNode)) logicDrag_ = LogicDrag::Node;
             } else {
-                logicSelected_ = 0;
-                logicDrag_ = LogicDrag::Pan;
+                // Empty canvas: a frame that selects what it touches (Shift or Ctrl: in addition)
+                if (!in.isKeyHeld(VK_SHIFT) && !in.isKeyHeld(VK_CONTROL)) selectNodes({});
+                logicFrameX_ = logicX_ + (mx - x0) / z;
+                logicFrameY_ = logicY_ + (my - y0) / z;
+                logicDrag_ = LogicDrag::Frame;
             }
         } else if (in.wasRightClicked()) {
             if (hotPin.valid()) {
@@ -544,16 +553,31 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         logicY_ -= dy / z;
         if (!held) logicDrag_ = LogicDrag::None;
     } else if (logicDrag_ == LogicDrag::Node) {
-        if (LogicNode* node = graph.find(logicSelected_)) {
-            node->x += dx / z;
-            node->y += dy / z;
-            if (!held) { // into the grid on release
-                node->x = std::round(node->x / kGridStep) * kGridStep;
-                node->y = std::round(node->y / kGridStep) * kGridStep;
-                projectDirty_ = true;
+        for (uint32_t id : selectedNodes())
+            if (LogicNode* node = graph.find(id)) {
+                node->x += dx / z;
+                node->y += dy / z;
+                if (!held) { // into the grid on release
+                    node->x = std::round(node->x / kGridStep) * kGridStep;
+                    node->y = std::round(node->y / kGridStep) * kGridStep;
+                    projectDirty_ = true;
+                }
             }
-        }
         if (!held) logicDrag_ = LogicDrag::None;
+    } else if (logicDrag_ == LogicDrag::Frame && !held) {
+        // Released: every node the frame touches (canvas units)
+        logicDrag_ = LogicDrag::None;
+        const float fx = logicX_ + (mx - x0) / z, fy = logicY_ + (my - y0) / z;
+        const float left = std::min(fx, logicFrameX_), right = std::max(fx, logicFrameX_);
+        const float up = std::min(fy, logicFrameY_), down = std::max(fy, logicFrameY_);
+        if (right - left > 4 / z * S || down - up > 4 / z * S) { // (a click alone selects nothing)
+            std::vector<uint32_t> ids = selectedNodes();
+            for (const NodeLayout& l : layouts)
+                if (l.node->x < right && l.node->x + l.w > left && l.node->y < down && l.node->y + std::max(l.h, kHeadH) > up &&
+                    std::ranges::find(ids, l.node->id) == ids.end())
+                    ids.push_back(l.node->id);
+            selectNodes(ids);
+        }
     } else if (logicDrag_ == LogicDrag::Link && !held) {
         logicDrag_ = LogicDrag::None;
         if (hotPin.valid() && hotPin.output != linkFrom_.output && hotPin.exec == linkFrom_.exec) {
@@ -600,7 +624,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
     for (const NodeLayout& l : layouts) {
         const float nx = toScreenX(l.node->x), ny = toScreenY(l.node->y), nw = l.w * z, nh = std::max(l.h, kHeadH) * z;
         if (nx > x1 || nx + nw < x0 || ny > y1 || ny + nh < y0) continue;
-        const bool selected = l.node->id == logicSelected_;
+        const bool selected = nodeSelected(l.node->id);
         const bool broken = std::ranges::any_of(logicErrors_, [&](const LogicError& e) { return e.node == l.node->id; });
         overlay_->rect(nx, ny, nw, nh, th().nodeBody);
         overlay_->rect(nx, ny, nw, kHeadH * z, l.def ? categoryColor(l.def->category) : th().error);
@@ -628,6 +652,16 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         for (size_t i = 0; i < l.execOut.size(); ++i)
             pinMark({l.node->id, (uint8_t)i, true, true}, PinType::Exec, l.execOut.size() > 1 ? tr(l.execOut[i]) : std::string());
         for (size_t i = 0; i < l.out.size(); ++i) pinMark({l.node->id, (uint8_t)i, false, true}, l.out[i].type, tr(l.out[i].name));
+    }
+    // The frame being dragged, above the nodes
+    if (logicDrag_ == LogicDrag::Frame) {
+        const float fx = toScreenX(logicFrameX_), fy = toScreenY(logicFrameY_);
+        const float left = std::max(std::min(fx, mx), x0), right = std::min(std::max(fx, mx), x1);
+        const float up = std::max(std::min(fy, my), y0), down = std::min(std::max(fy, my), y1);
+        if (right > left && down > up) {
+            overlay_->rect(left, up, right - left, down - up, (th().accent & 0xFFFFFF00u) | 0x28);
+            overlay_->outline(left, up, right - left, down - up, std::max(1.0f, std::round(S)), th().accent);
+        }
     }
     if (graph.nodes.empty())
         overlay_->textCentered((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, tr("Choose a node on the left, e.g. an event"), th().textDim, S);
@@ -781,6 +815,11 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         heading(tr(def->name));
         overlay_->text(x, y, trf("{}  ·  node {}", tr(def->category), node->id), th().textDim, S * 0.9f);
         y += 20 * S;
+        if (const size_t count = selectedNodes().size(); count > 1) { // the others move, copy and go with it
+            y += wrappedText(*overlay_, x, y, w,
+                             trf("{} nodes selected - dragging moves them, Ctrl+C copies, Del deletes them all", count),
+                             th().accent, S * 0.9f) + gap;
+        }
         if (def->help[0]) y += wrappedText(*overlay_, x, y, w, tr(def->help), th().textDim, S * 0.9f) + gap;
         const bool usesVariable = def->kind == NodeKind::GetVariable || def->kind == NodeKind::SetVariable ||
                                   def->kind == NodeKind::ChangeVariable;
@@ -854,13 +893,12 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             }
         }
         y += gap;
-        if (ui_->button(tr("Duplicate (Ctrl+D)"), x, y, w, rowH)) duplicateLogicNode();
-        y += rowH + gap;
-        if (ui_->button(tr("Delete (Del)"), x, y, w, rowH)) {
-            graph.remove(logicSelected_);
-            logicSelected_ = 0;
-            projectChanged();
+        if (ui_->button(tr("Duplicate (Ctrl+D)"), x, y, w, rowH)) {
+            duplicateNodes();
+            return; // (the nodes have moved in memory)
         }
+        y += rowH + gap;
+        if (ui_->button(tr("Delete (Del)"), x, y, w, rowH)) deleteSelectedNodes();
         return;
     }
 

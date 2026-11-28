@@ -407,7 +407,7 @@ private:
     void tabMenu(size_t index);            // right click on a tab
 
     // (kinds of dragging on the logic canvas and a pin of a node: EditorLogic.cpp)
-    enum class LogicDrag { None, Pan, Node, Link };
+    enum class LogicDrag { None, Pan, Node, Link, Frame };
     struct LogicPin { // one pin of a node
         uint32_t node = 0;
         uint8_t  pin = 0;
@@ -427,6 +427,9 @@ private:
         std::vector<LogicError> errors;
         uint64_t                compiledRevision = 0;
         uint32_t                selected = 0;
+        std::vector<uint32_t>   also;
+        uint32_t                alsoFor = 0;
+        float                   frameX = 0, frameY = 0;
         int                     variableSelected = -1;
         float                   x = 0, y = 0, view[4] = {};
         int                     zoom = 8;
@@ -540,7 +543,32 @@ private:
     void drawLogicStatus(float x, float y, float w, float h);
     void drawTemplatesWorkspace();
     void addLogicNode(const NodeDef& def);
-    void duplicateLogicNode();
+    // Several nodes at once (EditorLogicSelect.cpp): logicSelected_ is the node the inspector shows, logicAlso_ the
+    // others selected with it. They only count while logicSelected_ is still the node they were selected with
+    // (logicAlsoFor_) – code that selects a single node sets logicSelected_ alone
+    std::vector<uint32_t> logicAlso_;
+    uint32_t              logicAlsoFor_ = 0;
+    float                 logicFrameX_ = 0, logicFrameY_ = 0; // where the frame was begun (canvas units)
+    bool nodeSelected(uint32_t id) const;
+    std::vector<uint32_t> selectedNodes() const;          // those that still exist; the one shown last
+    void selectNodes(const std::vector<uint32_t>& ids);   // the last becomes the one shown
+    void toggleNode(uint32_t id);                         // Shift or Ctrl + click
+    void showNode(uint32_t id);                           // one of the selected becomes the one shown
+    void deleteSelectedNodes();
+    // Copies: the nodes, the links among them and the variables they name as a graph of their own; its text goes to
+    // the clipboard of the system, so nodes can be pasted into another rune, project or window
+    LogicGraph nodeClipOf(const std::vector<uint32_t>& ids) const;
+    LogicGraph nodeClip() const;                          // what the clipboard holds (no nodes: empty)
+    // Its top left corner at x, y (canvas units). Returns the new numbers; leftOut counts nodes that do not belong on
+    // the side of the rune shown
+    std::vector<uint32_t> insertNodeClip(const LogicGraph& clip, float x, float y, int& leftOut);
+    void copyNodes();
+    void cutNodes();
+    void pasteNodes();                                    // at the mouse
+    void pasteNodesAt(float x, float y);
+    void duplicateNodes();
+    bool runNodeSelectScript(const std::vector<std::string>& words);
+    std::string nodeClipText_;                            // nodes copied last (if the clipboard holds something else)
     // Suggestions (EditorLogicSuggest.cpp): a link dropped on empty canvas opens a list of the nodes with a fitting
     // pin; choosing one inserts it at that spot, connected. While it is open it takes mouse and keys
     // (Input::swallowFrame), so updateNodeSuggestions runs first in the workspace and drawNodeSuggestions last
