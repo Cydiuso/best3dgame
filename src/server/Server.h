@@ -22,6 +22,7 @@
 #include "rules/Resources.h"
 #include "rules/Equipment.h"
 #include "rules/Faction.h"
+#include "rules/DriveAi.h"
 #include "rules/NpcAi.h"
 #include "rules/PlayerMovement.h"
 #include "world/LogPhysics.h"
@@ -73,6 +74,12 @@ private:
         bool        active = false;
         bool        npc = false;        // computer-controlled: no connection, no save state
         NpcBrain    brain;              // NPC only
+        // Computer player of a match (setBots): no connection and no save state either, but a player like the humans
+        // for the rules – it has values, is in volumes, picks things up, triggers the actions of its character
+        bool        bot = false;
+        DriveBrain  driver;             // bot at the wheel (rules/DriveAi.h)
+        double      botActionAt = 0;    // bot: from then on it presses an action of its character again
+        bool connected() const { return active && !npc && !bot; } // a human: packets go there, a save state exists
         NetAddress  address;
         NetAddress  localAddress;       // own address the client writes to (sender of the answers)
         uint32_t    nonce = 0;
@@ -123,7 +130,7 @@ private:
         std::vector<std::pair<std::string, double>> values;
         bool        hudDirty = true;
         double      hudSentAt = -100;
-        double      powersUntil = 0;    // > 0: then the powers expire (PlayerState::powers)
+        double      powerUntil[kPowerCount] = {}; // per power: > 0 = then it expires (PlayerState::powers)
     };
 
     // Defense: an enemy (no connection, no player slot). Moves with simulatePlayer, decides with thinkNpc (target:
@@ -251,6 +258,7 @@ private:
         int      damage = 0;
         int      player = -1;    // who shot (hurts enemies); -1: an enemy shot (hurts players)
         int      name = -2;      // number of its name among the texts (event "Projectile lands")
+        bool     grounded = false; // shot by a vehicle: it follows the ground and the roads at this height above them
     };
     void        shoot(const Vec3& from, const Vec3& direction, float speed, int damage, float range, int player, int name);
     void        updateProjectiles(double now);
@@ -271,6 +279,7 @@ private:
     int                       logicRunning_ = -1;  // program that runs right now (nodes "this object", timers)
     void noteWatched(size_t program);              // for an editor that watches the match (logic/LogicWatch.h)
     bool                      wantsThink_ = false, wantsTouch_ = false; // a rule asks for these frequent events
+    bool                      wantsProjectileHit_ = false; // a rule asks whom the projectiles of players hit
     void        runLogic(double now);          // execute queued events (never inside the loop over enemies)
     void        logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override;
     void        enterPhase(int phase, float seconds, bool announce); // announce: event "Phase beginnt", save
@@ -347,6 +356,14 @@ private:
     void updateLife(Client& client, double now); // healing and revival
     void updateNpc(double now);                   // create/remove the NPC and steer it for one tick
     Client* spawnNpc(Faction faction, double now);
+    // Computer players of a match (Client::bot; node "Set computer players", server API `bots`)
+    static constexpr int kMaxBots = 12;
+    // Add or remove until there are this many. strength: how fast they drive (1 = nearly all their vehicle has)
+    void setBots(int count, std::string_view character, double now, float strength = 1.0f);
+    int  botCount() const;
+    void updateBots(double now);                  // one tick: each decides its keys and moves like a player
+    // One command of a player or computer player: the rules hear of the actions whose key went down, then the step
+    void stepClient(Client& client, PlayerCommand command, const MoveObstacles& obstacles);
     // Obstacles for the movement of self: the other living figures and the lying trunks
     MoveObstacles obstaclesFor(const Client& self);
     void applyVehicleHits(std::vector<VehicleBody>& bodies);
@@ -391,7 +408,11 @@ private:
     bool        setCharacter(Client& c, std::string_view name);
     bool        setCamera(Client& c, std::string_view name);
     void        sendSignal(Client& c, std::string_view name, float number); // to the camera graph of this client
-    void        updateSideGame(double now);      // fall, goal, pickups, touching enemies
+    void        updateSideGame(double now);      // fall, goal, touching enemies
+    void        updatePickups(double now);       // pickups of the map: who touches one, when they come back
+    void        updatePowers(double now);        // powers with a time limit expire
+    void        givePower(Client& c, int power, double seconds, double now); // power 1..kPowerCount; 0 s = until taken
+    void        takePower(Client& c, int power); // 0 = all
     void        updateVolumes();                 // volumes of the map: who walked in or out (events of the logic)
     bool        inVolume(const Client& c, const SceneVolume& v) const;
     void        updateSideMonster(Monster& m, double now); // patrol

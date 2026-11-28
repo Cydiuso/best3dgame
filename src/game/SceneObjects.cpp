@@ -199,6 +199,15 @@ void appendRoad(MeshData& mesh, const SceneRoad& road, const Terrain& terrain) {
         const float base = terrain.heightAt(x, z) + (c.y - terrain.heightAt(x, z)) * level;
         return Vec3{x, base + road.lift[i] + (curb ? 0.03f : 0.0f), z};
     };
+    // The surface faces up along the road: on a ramp it leans with the slope (the light shows the rise)
+    std::vector<Vec3> normals(count);
+    for (size_t i = 0; i < count; ++i) {
+        const size_t a = i == 0 ? (road.closed ? count - 1 : 0) : i - 1, b = i + 1 == count ? (road.closed ? 0 : i) : i + 1;
+        const Vec3 along = corner(b, 0.0f) - corner(a, 0.0f);
+        const Vec3 up = cross(sideOf(i), along); // (side = to the right of the direction: this points up)
+        normals[i] = length(up) > 1e-4f ? normalize(up) : Vec3{0, 1, 0};
+        if (normals[i].y < 0) normals[i] = normals[i] * -1.0f;
+    }
     const size_t pieces = road.closed ? count : count - 1;
     for (size_t i = 0; i < pieces; ++i) {
         const size_t j = (i + 1) % count;
@@ -209,8 +218,10 @@ void appendRoad(MeshData& mesh, const SceneRoad& road, const Terrain& terrain) {
             if (strips[k] == Curb) color = ((int)std::floor(middle / 2.0f) % 2) ? red : white;
             if (strips[k] == Center && std::fmod(middle, 6.0f) < 3.0f) color = white;
             const uint32_t base = (uint32_t)mesh.vertices.size();
-            for (const Vec3& p : {corner(i, across[k]), corner(i, across[k + 1]), corner(j, across[k + 1]), corner(j, across[k])})
-                mesh.vertices.push_back({p, {0, 1, 0}, color});
+            mesh.vertices.push_back({corner(i, across[k]), normals[i], color});
+            mesh.vertices.push_back({corner(i, across[k + 1]), normals[i], color});
+            mesh.vertices.push_back({corner(j, across[k + 1]), normals[j], color});
+            mesh.vertices.push_back({corner(j, across[k]), normals[j], color});
             mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
         }
     }
@@ -251,7 +262,19 @@ void appendLooseProp(MeshData& mesh, LooseKind kind, const Vec3& position, const
 
 void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time) {
     using namespace modelkit;
-    (void)kind; // only the jump spring so far: a coil spring of four discs with a glowing cap
+    if (kind == 1) { // item box: a cube that turns on its corner, golden with glowing bands around it
+        const float bob = 0.15f * std::sin(time * 2.0f + position.x + position.z);
+        const Xform t{rotY(time * 1.3f) * rotX(0.62f) * rotZ(0.79f), position + Vec3{0, 1.15f + bob, 0}};
+        constexpr float h = 0.5f, b = 0.09f;
+        addBox(mesh, t, {-h, -h, -h}, {h, h, h}, paint(0xE2A63A, kMetal));
+        Vec3 glow = linearColorFromHex(0xFFE9A8);
+        glow.x += 2.0f * (float)kGlow;
+        addBox(mesh, t, {-h - 0.02f, -b, -h - 0.02f}, {h + 0.02f, b, h + 0.02f}, glow);
+        addBox(mesh, t, {-b, -h - 0.02f, -h - 0.02f}, {b, h + 0.02f, h + 0.02f}, glow);
+        addBox(mesh, t, {-h - 0.02f, -h - 0.02f, -b}, {h + 0.02f, h + 0.02f, b}, glow);
+        return;
+    }
+    // The jump spring: a coil spring of four discs with a glowing cap
     const float bob = 0.12f * std::sin(time * 2.4f + position.x);
     const Xform t{rotY(time * 1.6f), position + Vec3{0, 0.55f + bob, 0}};
     for (int k = 0; k < 4; ++k) {

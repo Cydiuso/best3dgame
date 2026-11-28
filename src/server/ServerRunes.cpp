@@ -61,6 +61,7 @@ void Server::loadObjects() {
     shapes_.insert(shapes_.end(), live_.shapes.begin(), live_.shapes.end());
     wantsTouch_ = logicWants(LogicEvent::ObjectTouched);
     wantsThink_ = logicWants(LogicEvent::EnemyThinks);
+    wantsProjectileHit_ = logicWants(LogicEvent::ProjectileHit);
     wasNight_ = clock_.isNight();
     if (live_.empty()) return;
     int withRune = 0, usable = 0;
@@ -198,6 +199,7 @@ void Server::handleUseObject(Client& client, int object) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Projectiles
 // ---------------------------------------------------------------------------------------------------------------------
+constexpr float kVehicleShotHeight = 0.8f; // m above the ground: a projectile shot by a vehicle
 void Server::shoot(const Vec3& from, const Vec3& direction, float speed, int damage, float range, int player, int name) {
     const float len = length(direction);
     if (len < 1e-4f || projectiles_.size() >= (size_t)kMaxProjectiles) return;
@@ -221,6 +223,11 @@ void Server::updateProjectiles(double now) {
         bool ended = false;
         for (int k = 0; k < steps && !ended; ++k) {
             p.position = p.position + step;
+            if (p.grounded) { // shot by a vehicle: along the ground and the roads (up a ramp, over a bridge)
+                MoveObstacles ground;
+                ground.roads = roads_;
+                p.position.y = standingHeight(world_, p.position + Vec3{0, 0.4f, 0}, ground) + kVehicleShotHeight;
+            }
             const Vec3& at = p.position;
             if (at.y < world_.terrain().heightAt(at.x, at.z)) ended = true;
             for (const BoxCollider& box : boxes_)
@@ -244,6 +251,17 @@ void Server::updateProjectiles(double now) {
                     damageMonster(m, p.damage, p.player, now);
                     ended = true;
                     break;
+                }
+                // ... or the first other player, if a rule wants to know (it decides what the hit does)
+                for (size_t id = 0; id < clients_.size() && wantsProjectileHit_ && !ended; ++id) {
+                    const Client& c = clients_[id];
+                    if (!c.active || c.npc || (int)id == p.player || !c.life.alive()) continue;
+                    const DriveRules* drive = styles_.character(c.character).driveRules();
+                    if (std::hypot(at.x - c.state.feet.x, at.z - c.state.feet.z) > (drive ? drive->bodyRadius : kPlayerRadius) + kProjectileRadius ||
+                        at.y < c.state.feet.y || at.y > c.state.feet.y + 1.9f)
+                        continue;
+                    fireLogic(LogicEvent::ProjectileHit, {(double)p.player, (double)p.name, (double)id});
+                    ended = true;
                 }
             } else { // an enemy shot: the first player in the way
                 for (size_t id = 0; id < clients_.size(); ++id) {
@@ -328,7 +346,7 @@ void Server::sendHud(Client& c, double now) {
 }
 
 void Server::sendSound(Client& c, std::string_view name, float loudness, const Vec3* at) {
-    if (c.npc || c.signals.size() >= 32) return;
+    if (c.npc || c.bot || c.signals.size() >= 32) return;
     SignalMsg::Signal signal{.id = c.nextSignal++, .name = std::string(name.substr(0, kMaxSignalNameBytes)),
                              .number = std::clamp(loudness, 0.0f, 2.0f),
                              .kind = at ? SignalMsg::Kind::SoundAt : SignalMsg::Kind::Sound};
@@ -455,10 +473,66 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
         if (const Client* c = player(in[0]); c && c->life.alive()) {
             const float sy = std::sin(c->state.yaw), cy = std::cos(c->state.yaw), sp = std::sin(c->state.pitch), cp = std::cos(c->state.pitch);
             const Vec3 direction{sy * cp, sp, -cy * cp};
+            if (const DriveRules* drive = styles_.character(c->character).driveRules()) {
+                // From a vehicle: out of its front, along the ground (it has no eyes and does not look up or down)
+                const Vec3 ahead{sy, 0, -cy};
+                shoot(c->state.feet + Vec3{0, kVehicleShotHeight, 0} + ahead * (drive->bodyRadius + 1.2f), ahead,
+                      finite(in[2], 1.0, 80.0), (int)finite(in[3], 0.0, 100000.0), finite(in[4], 1.0, 300.0), (int)in[0], (int)in[1]);
+                if (!projectiles_.empty()) projectiles_.back().grounded = true;
+                break;
+            }
             const Vec3 eyes = c->state.feet + Vec3{0, raceDef(c->race).eyeHeight - 0.15f, 0};
             shoot(eyes + direction * 0.6f, direction, finite(in[2], 1.0, 80.0), (int)finite(in[3], 0.0, 100000.0),
                   finite(in[4], 1.0, 300.0), (int)in[0], (int)in[1]);
         }
+        break;
+    case LogicFn::TakePower:
+        if (Client* c = player(in[0]); c && in[1] >= 1) takePower(*c, (int)in[1]);
+        break;
+    case LogicFn::HasPower:
+        out[0] = 0;
+        if (const Client* c = player(in[0]); c && in[1] >= 1 && in[1] <= kPowerCount)
+            out[0] = (c->state.powers >> ((int)in[1] - 1)) & 1;
+        break;
+    case LogicFn::SetBots: setBots((int)finite(in[0], 0.0, (double)kMaxBots), text(in[1]), now, finite(in[2], 0.3, 1.5)); break;
+    case LogicFn::BotCount: out[0] = botCount(); break;
+    case LogicFn::IsBot:
+        out[0] = 0;
+        if (const Client* c = player(in[0])) out[0] = c->bot ? 1 : 0;
+        break;
+    case LogicFn::PlayerRank: { // 1 + how many players have a higher value (the same value: the lower number first)
+        out[0] = 0, out[1] = 0;
+        Client* self = player(in[0]);
+        const std::string& name = text(in[1]);
+        const double* own = self ? playerValue(*self, name, false) : nullptr;
+        const double  mine = own ? *own : 0.0;
+        int ahead = 0, all = 0;
+        for (Client& c : clients_) {
+            if (!c.active || c.npc) continue;
+            ++all;
+            if (!self || &c == self) continue;
+            const double* value = playerValue(c, name, false);
+            const double  theirs = value ? *value : 0.0;
+            if (theirs > mine || (theirs == mine && &c < self)) ++ahead;
+        }
+        out[0] = self ? ahead + 1 : 0;
+        out[1] = all;
+        break;
+    }
+    case LogicFn::RoadProgress:
+        out[0] = out[1] = out[2] = 0;
+        if (const Client* c = player(in[0])) {
+            RoadSpot spot;
+            if (roadUnder(roads_, c->state.feet, spot)) {
+                out[1] = spot.along();
+                out[0] = spot.piece->roadLength > 0 ? std::clamp(spot.along() / spot.piece->roadLength, 0.0f, 1.0f) : 0.0f;
+                out[2] = spot.dist;
+            }
+        }
+        break;
+    case LogicFn::PlayerSpeed:
+        out[0] = out[1] = 0;
+        if (const Client* c = player(in[0])) out[0] = c->state.velForward, out[1] = c->state.velRight;
         break;
     case LogicFn::NearestPlayer: {
         out[0] = -1, out[1] = 0;

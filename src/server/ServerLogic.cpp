@@ -207,7 +207,7 @@ bool Server::setCamera(Client& c, std::string_view name) {
 }
 
 void Server::sendSignal(Client& c, std::string_view name, float number) {
-    if (c.npc || c.signals.size() >= 32) return; // (a rule that sends without end: the newest are dropped)
+    if (c.npc || c.bot || c.signals.size() >= 32) return; // (a rule that sends without end: the newest are dropped)
     c.signals.push_back({{.id = c.nextSignal++, .name = std::string(name.substr(0, kMaxSignalNameBytes)), .number = number}, 5});
 }
 
@@ -375,6 +375,15 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::CurrentPhase: out[0] = phaseIndex_; break;
     case LogicFn::PhaseSecondsLeft: out[0] = defense_.secondsLeft; break;
     case LogicFn::Announce: addChatLine(ChatLine::Kind::System, "", withNumber(text(in[0]), in[1]), now); break;
+    case LogicFn::AnnouncePlayer: {
+        std::string line = withNumber(text(in[0]), in[2]);
+        if (const size_t at = line.find("{name}"); at != std::string::npos) {
+            const Client* c = player(in[1]);
+            line = line.substr(0, at) + (c ? c->name : std::string("?")) + line.substr(at + 6);
+        }
+        addChatLine(ChatLine::Kind::System, "", line, now);
+        break;
+    }
     case LogicFn::LogLine: serverLog("{}", withNumber(text(in[0]), in[1])); break;
     case LogicFn::SettingRounds: out[0] = roundCount(world_.settings()); break;
     case LogicFn::SettingDifficulty: out[0] = difficultyFactor(world_.settings()); break;
@@ -502,16 +511,10 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
             serverLog("Logic: there is no camera \"{}\" (rune of the kind Camera)", text(in[1]));
         break;
     case LogicFn::GivePower:
-        if (Client* c = player(in[0])) {
-            c->state.powers |= (uint8_t)(1u << (std::clamp((int)in[1], 1, 8) - 1));
-            c->powersUntil = in[2] > 0 ? now + in[2] : 0.0;
-        }
+        if (Client* c = player(in[0])) givePower(*c, (int)in[1], in[2], now);
         break;
     case LogicFn::TakePowers:
-        if (Client* c = player(in[0])) {
-            c->state.powers = 0;
-            c->powersUntil = 0;
-        }
+        if (Client* c = player(in[0])) takePower(*c, 0);
         break;
     case LogicFn::HurtPlayer:
         if (Client* c = player(in[0]); c && c->life.alive() && in[1] > 0) {

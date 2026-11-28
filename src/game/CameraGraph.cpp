@@ -97,6 +97,7 @@ void CameraGraphs::logicCall(LogicFn fn, const double* in, double* out, std::spa
             if (f.actions[a].name == name) out[0] = (f.actionsHeld >> a) & 1;
         break;
     }
+    case LogicFn::OwnPower: out[0] = in[0] >= 1 && in[0] <= 8 ? (f.powers >> ((int)in[0] - 1)) & 1 : 0; break;
     case LogicFn::FigureHealth:
         out[0] = f.health;
         out[1] = std::clamp((double)f.health / (double)std::max(f.maxHealth, 1), 0.0, 1.0);

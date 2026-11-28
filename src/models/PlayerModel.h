@@ -55,10 +55,37 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame 
 // Sleeve, glove and skin as on the figure. Only if the axe is in the hand.
 void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPose& pose, Vec3* torchFlame = nullptr);
 
+// How a vehicle stands on the ground and what its wheels do – for the picture only. Every client computes it for
+// every vehicle it shows from the states it has anyway (place, heading, motion, powers) and from the ground under
+// the four wheels, so nothing of it travels over the network and all players see the same
+struct CarLook {
+    float pitch = 0;  // radians, nose up: the slope along the car, a little more with gas and less when braking
+    float roll = 0;   // radians, right side down: the slope across, and leaning out of a bend
+    float lift = 0;   // m the middle of the car lies above its feet (the ground under its wheels)
+    float steer = 0;  // radians the front wheels point to the right (into the bend, against a slide)
+    float spin = 0;   // radians the wheels have rolled
+    float boost = 0;  // 0..1: flames at the exhaust (power kPowerBoost)
+    float shield = 0; // 0..1: a ring of light around it (power kPowerShield)
+    float whirl = 0;  // radians it is turned beyond its heading: spinning out (power kPowerSpin) – the heading itself
+                      // stays, so the camera behind it and the way it drives on afterwards do not jump
+    float time = 0;   // s it has been shown (flicker of the flames)
+
+    // One picture later. ground: height of what carries the car under its wheels front left, front right, rear left,
+    // rear right (carWheelSpot says where they are)
+    void update(const PlayerState& state, const float ground[4], float dt);
+
+private:
+    float lastYaw_ = 0, lastSpeed_ = 0, turning_ = 0, pushing_ = 0;
+    bool  known_ = false;
+};
+// Where wheel i (0..3: front left, front right, rear left, rear right) of a car with this state touches the ground
+// (x and z; y = a little above its feet, to ask what carries it there)
+Vec3 carWheelSpot(const PlayerState& state, int wheel);
+
 // Figure "car" (rules/SideScroller.h kFigureCar, the look for the movement Drive): a small arcade car of boxes – body
 // in the color of the player, cabin with dark windows, four wheels, head and tail lights. feet = middle of the ground
 // under it, yaw like the view direction (the front points there). About 4.2 x 1.9 x 1.45 m
-void appendCarModel(MeshData& mesh, const Vec3& feet, float yaw, uint32_t color);
+void appendCarModel(MeshData& mesh, const Vec3& feet, float yaw, uint32_t color, const CarLook& look = {});
 
 // Camp of a faction: banner pole with a cloth in the faction color, stone circle at the foot.
 // base = foot point on the terrain, faceYaw = direction the cloth points to

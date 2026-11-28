@@ -98,57 +98,37 @@ float sphereTop(const ShapeCollider& s, float d) {
     return d < s.radius ? center + std::sqrt(s.radius * s.radius - d * d) : center;
 }
 
-// Push out of other figures and trunks (horizontally only). Trunks whose top edge lies at most kStepUp above the feet
-// do not block: you step onto them (see groundHeight). radius: of the body pushed out (a vehicle is wider than a figure)
-// Where a spot lies relative to a piece of road: the nearest point on its center line (share t from a to b), the
-// horizontal offset from there to the spot and the height of the surface and above the ground at that point
-struct RoadSpot {
-    float t = 0, ex = 0, ez = 0, dist = 0, surface = 0, raised = 0;
-};
-static RoadSpot roadSpot(const RoadSegment& r, const Vec3& feet) {
-    const float dx = r.bx - r.ax, dz = r.bz - r.az, lenSq = dx * dx + dz * dz;
-    RoadSpot s;
-    s.t = lenSq > 1e-6f ? std::clamp(((feet.x - r.ax) * dx + (feet.z - r.az) * dz) / lenSq, 0.0f, 1.0f) : 0.0f;
-    s.ex = feet.x - (r.ax + dx * s.t);
-    s.ez = feet.z - (r.az + dz * s.t);
-    s.dist = std::sqrt(s.ex * s.ex + s.ez * s.ez);
-    s.surface = r.ay + (r.by - r.ay) * s.t;
-    s.raised = r.raisedA + (r.raisedB - r.raisedA) * s.t;
-    return s;
-}
-static bool raisedRoad(const RoadSegment& r) { return std::max(r.raisedA, r.raisedB) > 0.05f; }
+static bool raisedSpot(const RoadSpot& s) { return std::max(s.piece->raisedA, s.piece->raisedB) > 0.05f; }
 
 // Out of raised roads: rails keep whoever is on the deck on it, the dam below keeps others out – except in the opening
 // above a lower road (the bridge), into which it pushes back if that is the shorter way
 static void resolveRaisedRoads(Vec3& feet, const MoveObstacles& obstacles, float radius) {
-    const RoadSegment* deck = nullptr; // the nearest raised piece whose surface carries the figure
-    RoadSpot onDeck;
-    for (const RoadSegment& r : obstacles.roads) {
-        if (!raisedRoad(r)) continue;
-        const RoadSpot s = roadSpot(r, feet);
-        if (feet.y >= s.surface - kStepUp - 0.01f && feet.y < s.surface + 3.0f) {
-            if (!deck || s.dist < onDeck.dist) {
-                deck = &r;
-                onDeck = s;
-            }
-        }
+    constexpr float kAround = 10.0f; // m beyond a road's width: so the way back into an opening is known
+    RoadSpot spots[kMaxRoadSpots];
+    int      count = roadSpots(obstacles.roads, feet, radius + kAround, spots);
+    const RoadSpot* deck = nullptr; // the nearest raised pass whose surface carries the figure
+    for (int i = 0; i < count; ++i) {
+        const RoadSpot& s = spots[i];
+        if (!raisedSpot(s) || feet.y < s.surface - kStepUp - 0.01f || feet.y >= s.surface + 3.0f) continue;
+        if (!deck || s.dist < deck->dist) deck = &s;
     }
-    if (deck && onDeck.raised >= kRoadRailFrom && onDeck.dist > deck->halfWidth - radius &&
-        onDeck.dist < deck->halfWidth + radius && onDeck.dist > 1e-4f) { // at the rail: back onto the deck
-        const float back = onDeck.dist - (deck->halfWidth - radius);
-        feet.x -= onDeck.ex / onDeck.dist * back;
-        feet.z -= onDeck.ez / onDeck.dist * back;
+    if (deck && deck->raised >= kRoadRailFrom && deck->dist > deck->piece->halfWidth - radius &&
+        deck->dist < deck->piece->halfWidth + radius && deck->dist > 1e-4f) { // at the rail: back onto the deck
+        const float back = deck->dist - (deck->piece->halfWidth - radius);
+        feet.x -= deck->ex / deck->dist * back;
+        feet.z -= deck->ez / deck->dist * back;
+        count = roadSpots(obstacles.roads, feet, radius + kAround, spots);
     }
-    for (const RoadSegment& r : obstacles.roads) {
-        if (!raisedRoad(r)) continue;
-        const RoadSpot s = roadSpot(r, feet);
-        if (feet.y >= s.surface - kStepUp - 0.01f || s.dist >= r.halfWidth + radius || s.dist < 1e-4f) continue;
+    for (int i = 0; i < count; ++i) {
+        const RoadSpot& s = spots[i];
+        const float half = s.piece->halfWidth;
+        if (!raisedSpot(s) || feet.y >= s.surface - kStepUp - 0.01f || s.dist >= half + radius || s.dist < 1e-4f) continue;
         // Below the deck: is a lower road here (the opening of a bridge)?
         float intoOpening = 1e9f, ox = 0, oz = 0; // the way back into the opening
-        for (const RoadSegment& low : obstacles.roads) {
-            const RoadSpot l = roadSpot(low, feet);
+        for (int j = 0; j < count; ++j) {
+            const RoadSpot& l = spots[j];
             if (l.surface > s.surface - kRoadUnderpassDepth) continue;
-            const float reach = low.halfWidth + kRoadUnderpassMargin;
+            const float reach = l.piece->halfWidth + kRoadUnderpassMargin;
             if (l.dist <= reach) {
                 intoOpening = 0;
                 break;
@@ -160,7 +140,7 @@ static void resolveRaisedRoads(Vec3& feet, const MoveObstacles& obstacles, float
             }
         }
         if (intoOpening == 0) continue;
-        const float out = r.halfWidth + radius - s.dist; // sideways out of the dam
+        const float out = half + radius - s.dist; // sideways out of the dam
         if (intoOpening < out) {
             feet.x += ox * intoOpening;
             feet.z += oz * intoOpening;
@@ -168,9 +148,12 @@ static void resolveRaisedRoads(Vec3& feet, const MoveObstacles& obstacles, float
             feet.x += s.ex / s.dist * out;
             feet.z += s.ez / s.dist * out;
         }
+        break; // (one push per step: the spots are from before it)
     }
 }
 
+// Push out of other figures and trunks (horizontally only). Trunks whose top edge lies at most kStepUp above the feet
+// do not block: you step onto them (see groundHeight). radius: of the body pushed out (a vehicle is wider than a figure)
 void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles, float radius = kRadius) {
     if (!obstacles.roads.empty()) resolveRaisedRoads(feet, obstacles, radius);
     for (size_t i = 0; i < obstacles.players.size() + obstacles.crowd.size(); ++i) {
@@ -302,10 +285,11 @@ float groundHeight(const World& world, const Vec3& feet, const MoveObstacles& ob
         if (feet.y >= top - kStepUp) ground = std::max(ground, top);
     }
     // Standing on raised roads (ramps, bridges): their surface carries whoever is no more than a step below it
-    for (const RoadSegment& r : obstacles.roads) {
-        if (!raisedRoad(r)) continue;
-        const RoadSpot s = roadSpot(r, feet);
-        if (s.dist <= r.halfWidth && feet.y >= s.surface - kStepUp) ground = std::max(ground, s.surface);
+    if (!obstacles.roads.empty()) {
+        RoadSpot    spots[kMaxRoadSpots];
+        const int   count = roadSpots(obstacles.roads, feet, 0.0f, spots);
+        for (int i = 0; i < count; ++i)
+            if (raisedSpot(spots[i]) && feet.y >= spots[i].surface - kStepUp) ground = std::max(ground, spots[i].surface);
     }
     // Standing on furniture (jumped up); from the side resolveObstacles pushes out
     for (const TurnedBox& box : obstacles.furniture)
@@ -581,16 +565,44 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     s.velForward = velX * facing;
 }
 
-// On a road of the map (or the map has none)
-static bool onRoad(const Vec3& feet, std::span<const RoadSegment> roads) {
-    if (roads.empty()) return true;
+int roadSpots(std::span<const RoadSegment> roads, const Vec3& feet, float extra, RoadSpot* out, int max) {
+    int             count = 0;
+    const RoadSegment* before = nullptr; // the piece before this one, if it was within reach (the same pass goes on)
     for (const RoadSegment& r : roads) {
         const float dx = r.bx - r.ax, dz = r.bz - r.az, lenSq = dx * dx + dz * dz;
         const float t = lenSq > 1e-6f ? std::clamp(((feet.x - r.ax) * dx + (feet.z - r.az) * dz) / lenSq, 0.0f, 1.0f) : 0.0f;
-        const float px = r.ax + dx * t - feet.x, pz = r.az + dz * t - feet.z;
-        if (px * px + pz * pz <= r.halfWidth * r.halfWidth) return true;
+        const float ex = feet.x - (r.ax + dx * t), ez = feet.z - (r.az + dz * t), reach = r.halfWidth + extra;
+        const float distSq = ex * ex + ez * ez;
+        if (distSq > reach * reach) {
+            before = nullptr;
+            continue;
+        }
+        const bool sameRun = before && before->road == r.road;
+        before = &r;
+        const float dist = std::sqrt(distSq);
+        if (sameRun) {
+            if (dist >= out[count - 1].dist) continue;
+        } else if (count == max) {
+            before = nullptr; // (more passes than fit: the later ones are left out)
+            continue;
+        } else {
+            ++count;
+        }
+        out[count - 1] = {.piece = &r, .t = t, .ex = ex, .ez = ez, .dist = dist, .surface = r.ay + (r.by - r.ay) * t,
+                          .raised = r.raisedA + (r.raisedB - r.raisedA) * t};
     }
-    return false;
+    return count;
+}
+
+float standingHeight(const World& world, const Vec3& feet, const MoveObstacles& obstacles) {
+    return groundHeight(world, feet, obstacles);
+}
+
+// On a road of the map (or the map has none)
+static bool onRoad(const Vec3& feet, std::span<const RoadSegment> roads) {
+    if (roads.empty()) return true;
+    RoadSpot spot;
+    return roadSpots(roads, feet, 0.0f, &spot, 1) > 0;
 }
 
 Vec3 worldVelocity(const PlayerState& s) {
@@ -641,11 +653,25 @@ static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& wor
     const DriveRules& r = *obstacles.drive;
     s.pitch = 0;
     s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + raceDef(race).staminaRegen); // costs nothing here
-    const float throttle = axis(cmd.buttons, kButtonForward, kButtonBack);
-    const float steer = axis(cmd.buttons, kButtonRight, kButtonLeft);
-    const bool  handbrake = (cmd.buttons & kButtonJump) != 0;
+    // Powers the rules gave it (rules/SideScroller.h): spinning out or held at the start it does not obey its keys
+    const bool  spinning = (s.powers & kPowerSpin) != 0, held = (s.powers & kPowerHold) != 0;
+    const bool  boosted = (s.powers & kPowerBoost) != 0 && !spinning && !held;
+    const bool  obeys = !spinning && !held;
+    const float throttle = obeys ? axis(cmd.buttons, kButtonForward, kButtonBack) : 0.0f;
+    const float steer = obeys ? axis(cmd.buttons, kButtonRight, kButtonLeft) : 0.0f;
+    const bool  handbrake = (cmd.buttons & kButtonJump) != 0 || !obeys;
     float&      v = s.velForward;
     auto slowBy = [&](float amount) { v = v > 0 ? std::max(0.0f, v - amount) : std::min(0.0f, v + amount); };
+    // Drifting charges a kick forward (the counter is PlayerState::jumpBuffer, which a vehicle does not use otherwise:
+    // part of the state, so the prediction earns it in the same step as the server)
+    uint8_t& drift = s.jumpBuffer;
+    if (drift == 255) drift = 0; // (a new state starts with "no jump buffered")
+    if (obeys && handbrake && steer != 0 && s.onGround && std::abs(v) > r.steerSpeed) {
+        if (drift < 250) ++drift;
+    } else {
+        if (obeys && !handbrake && drift >= kDriftChargeTicks && v > 0) v += r.driftBoost;
+        if (!handbrake || !s.onGround || !obeys) drift = 0;
+    }
     if (s.onGround) {
         // Steering: the more, the faster it rolls (standing it does not turn); backwards the other way round
         const float rolling = std::clamp(std::abs(v) / std::max(r.steerSpeed, 0.1f), 0.0f, 1.0f);
@@ -660,9 +686,13 @@ static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& wor
         else if (throttle < 0) v -= (v > 0.1f ? r.braking : r.acceleration) * dt;
         else slowBy(r.coasting * dt);
         if (handbrake) slowBy(r.coasting * dt); // (the handbrake also slows a little)
+        if (held) slowBy(r.braking * dt);       // held at the start: it stands
+        if (spinning) slowBy(r.braking * 0.35f * dt);
         // Top speed – lower off the road: what is above it is braked away, not cut off (driving onto the grass)
-        const float ground = onRoad(s.feet, obstacles.roads) ? 1.0f : std::clamp(r.offroad, 0.0f, 1.0f);
-        const float top = r.topSpeed * ground * obstacles.speedFactor * std::clamp(tune.speed, 0.0f, 10.0f);
+        const float ground = boosted || onRoad(s.feet, obstacles.roads) ? 1.0f : std::clamp(r.offroad, 0.0f, 1.0f);
+        const float top = r.topSpeed * ground * obstacles.speedFactor * std::clamp(tune.speed, 0.0f, 10.0f) *
+                          (boosted ? std::max(r.boostSpeed, 1.0f) : 1.0f);
+        if (boosted && v < top) v = std::min(top, v + r.boostPush * dt); // (the push never carries beyond the top speed)
         const float back = r.reverseSpeed * ground;
         if (v > top) v = std::max(top, v - r.braking * 0.5f * dt);
         if (v < -back) v = std::min(-back, v + r.braking * 0.5f * dt);
@@ -718,8 +748,12 @@ static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& wor
     else if (s.airTicks < 255) ++s.airTicks;
 }
 
-void simulatePlayer(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race,
+void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& world, Race race,
                     const MoveObstacles& obstacles, float dt) {
+    // Held by the rules (kPowerHold, e.g. the countdown before a start): the keys that move do nothing; looking
+    // around and the actions of the character stay
+    PlayerCommand cmd = command;
+    if (s.powers & kPowerHold) cmd.buttons &= kButtonFly;
     // The graph of the character first: it may push, jump and tune this step. Its "pressed" compares with the actions
     // held in the step before, so those are part of the state
     StepTuning tune;

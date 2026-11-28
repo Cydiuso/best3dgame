@@ -42,6 +42,16 @@ public:
     void trackOwn(const PlayerState& state, bool alive, float dt);
     void trackOthers(const std::vector<RemotePlayers::Shown>& others, const World& world, float dt);
     void resetTracking(); // new session: do not derive jumps from old positions
+    // Vehicles (movement Drive): each hums by its speed and its tires howl when it slides – the own one centered, the
+    // others from where they are. Every frame with all vehicles to hear; one that is missing falls silent
+    struct Vehicle {
+        uint32_t id = 0;
+        Vec3     position;
+        float    rev = 0;   // speed as a share of its top speed (0 = standing, above 1 = boosted)
+        float    slide = 0; // 0..1: how much it slides sideways
+        bool     own = false;
+    };
+    void trackVehicles(const std::vector<Vehicle>& vehicles, float dt);
 
     // Events. at = place in the world (m); own = from the own player (centered, a bit louder)
     void swing(const Vec3& at, bool own, float swingSeconds, float delay = 0);
@@ -79,6 +89,13 @@ private:
     void walk(Walker& w, const Vec3& feet, bool onGround, float verticalSpeed, float dt, bool own);
     void updateAmbience(float dt, const World* world, float hours);
     void updateWind(float dt, const World* world, const Wind& wind);
+
+    struct VehicleVoices {
+        Mixer::VoiceId engine = 0, skid = 0;
+        float          rev = 0, slide = 0; // smoothed
+        bool           heard = false;      // in the list of this frame
+    };
+    std::map<uint32_t, VehicleVoices> vehicles_;
 
     SoundBank            bank_;
     Mixer                mixer_;

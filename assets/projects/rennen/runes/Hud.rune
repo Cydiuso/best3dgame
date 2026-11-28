@@ -1,47 +1,222 @@
 # best3dgame rune (hud; edit it in the editor: asset browser, tab Runes)
-# Instead of the built-in HUD: a box at the top left with the lap, the next checkpoint and the time of the last lap
+# Instead of the built-in HUD (written by tools/race_rules.py): place, lap and the time of the last lap at the top left,
+# the item at the bottom left, the speed at the bottom right, the countdown and the place at the finish in the middle
 rune 1 hud
 builtin 0
-node 1 hud.frame 40 40
-node 2 hud.box 300 40
-value 2 "x" 12
-value 2 "y" 12
-value 2 "width" 230
-value 2 "height" 84
-value 2 "anchor" 7
-value 2 "color" "#101418"
-value 2 "opacity" 0.65
-node 3 hud.value 300 300
-value 3 "name" "Runde"
-node 4 hud.text 560 40
-value 4 "text" "Runde {} / 3"
-value 4 "x" 24
-value 4 "y" 20
-value 4 "anchor" 7
-value 4 "size" 1.3
-value 4 "color" "#F2D8A0"
-node 5 hud.value 560 300
-value 5 "name" "Checkpoint"
-node 6 hud.text 820 40
-value 6 "text" "Checkpoint {} / 4"
-value 6 "x" 24
-value 6 "y" 50
-value 6 "anchor" 7
-value 6 "size" 1
-value 6 "color" "#D8E4F0"
-node 7 hud.value 820 300
-value 7 "name" "Rundenzeit"
-node 8 hud.text 1080 40
-value 8 "text" "Letzte Runde: {} s"
-value 8 "x" 24
-value 8 "y" 72
-value 8 "anchor" 7
-value 8 "size" 1
-value 8 "color" "#9FE8B0"
+comment 1 20 20 2160 290 4 "Oben links: Platz, Runde, letzte Runde"
+comment 2 20 360 2160 300 3 "Unten rechts: Tempo"
+comment 3 20 720 1620 540 8 "Unten links: Item"
+comment 4 20 1320 1620 420 1 "Mitte: Countdown und Zieleinlauf"
+
+# --- Top left: place, lap, time of the last lap ---
+node 1 hud.frame 40 60
+node 2 flow.sequence 310 60
 flow 1 "out" 2
-flow 2 "out" 4
-flow 4 "out" 6
-flow 6 "out" 8
-data 3 "value" 4 "number"
-data 5 "value" 6 "number"
-data 7 "value" 8 "number"
+node 3 hud.box 580 60
+value 3 "x" 4
+value 3 "y" 86
+value 3 "width" 236
+value 3 "height" 104
+value 3 "anchor" 7
+value 3 "color" "#101418"
+value 3 "opacity" 0.65
+flow 2 "then1" 3
+node 4 hud.value 850 230
+value 4 "name" "Platz"
+node 5 hud.text 850 60
+value 5 "text" "Platz {}"
+value 5 "x" 16
+value 5 "y" 90
+value 5 "anchor" 7
+value 5 "size" 2.0
+value 5 "color" "#F2D8A0"
+data 4 "value" 5 "number"
+node 6 hud.value 1120 230
+value 6 "name" "Fahrer"
+node 7 hud.text 1120 60
+value 7 "text" "von {}"
+value 7 "x" 160
+value 7 "y" 108
+value 7 "anchor" 7
+value 7 "size" 1.0
+value 7 "color" "#B8C4D0"
+data 6 "value" 7 "number"
+node 8 hud.value 1390 230
+value 8 "name" "Runde"
+node 9 hud.text 1390 60
+value 9 "text" "Runde {} / 3"
+value 9 "x" 16
+value 9 "y" 138
+value 9 "anchor" 7
+value 9 "size" 1.1
+value 9 "color" "#D8E4F0"
+data 8 "value" 9 "number"
+node 10 hud.value 1660 230
+value 10 "name" "Rundenzeit"
+node 11 hud.text 1660 60
+value 11 "text" "Letzte Runde: {} s"
+value 11 "x" 16
+value 11 "y" 162
+value 11 "anchor" 7
+value 11 "size" 1.0
+value 11 "color" "#9FE8B0"
+data 10 "value" 11 "number"
+flow 3 "out" 5
+flow 5 "out" 7
+flow 7 "out" 9
+flow 9 "out" 11
+
+# --- Bottom right: the speed in km/h; a word while the boost lasts ---
+node 12 flow.sequence 310 400
+flow 2 "then2" 12
+node 13 hud.box 580 400
+value 13 "x" 12
+value 13 "y" 12
+value 13 "width" 176
+value 13 "height" 58
+value 13 "anchor" 3
+value 13 "color" "#101418"
+value 13 "opacity" 0.65
+flow 12 "then1" 13
+node 14 hud.motion 580 570
+node 15 math.mul 850 570
+value 15 "b" 3.6
+data 14 "speed" 15 "a"
+node 16 math.round 1120 570
+data 15 "result" 16 "number"
+node 17 hud.text 1120 400
+value 17 "text" "{} km/h"
+value 17 "x" 26
+value 17 "y" 22
+value 17 "anchor" 3
+value 17 "size" 1.8
+value 17 "color" "#F2F2F2"
+data 16 "result" 17 "number"
+flow 13 "out" 17
+node 18 hud.power 1390 570
+value 18 "power" 2
+node 19 flow.branch 1390 400
+data 18 "result" 19 "condition"
+flow 12 "then2" 19
+node 20 hud.text 1660 400
+value 20 "text" "TURBO"
+value 20 "x" 0
+value 20 "y" 96
+value 20 "anchor" 2
+value 20 "size" 1.8
+value 20 "color" "#FFB040"
+flow 19 "true" 20
+
+# --- Bottom left: the item the player holds (the key is the standard of the action "Einsatz" of the character) ---
+node 21 flow.sequence 310 760
+flow 12 "then3" 21
+node 22 hud.value 310 930
+value 22 "name" "Item"
+node 23 compare.equal 580 860
+value 23 "b" 1
+data 22 "value" 23 "a"
+node 24 flow.branch 850 760
+data 23 "result" 24 "condition"
+flow 21 "then1" 24
+node 25 hud.box 1120 760
+value 25 "x" 12
+value 25 "y" 12
+value 25 "width" 190
+value 25 "height" 50
+value 25 "anchor" 1
+value 25 "color" "#101418"
+value 25 "opacity" 0.65
+flow 24 "true" 25
+node 26 hud.text 1390 760
+value 26 "text" "[F] Turbo"
+value 26 "x" 26
+value 26 "y" 22
+value 26 "anchor" 1
+value 26 "size" 1.5
+value 26 "color" "#FFB040"
+flow 25 "out" 26
+node 27 compare.equal 580 1020
+value 27 "b" 2
+data 22 "value" 27 "a"
+node 28 flow.branch 850 920
+data 27 "result" 28 "condition"
+flow 21 "then2" 28
+node 29 hud.box 1120 920
+value 29 "x" 12
+value 29 "y" 12
+value 29 "width" 190
+value 29 "height" 50
+value 29 "anchor" 1
+value 29 "color" "#101418"
+value 29 "opacity" 0.65
+flow 28 "true" 29
+node 30 hud.text 1390 920
+value 30 "text" "[F] Rakete"
+value 30 "x" 26
+value 30 "y" 22
+value 30 "anchor" 1
+value 30 "size" 1.5
+value 30 "color" "#FF7060"
+flow 29 "out" 30
+node 31 compare.equal 580 1180
+value 31 "b" 3
+data 22 "value" 31 "a"
+node 32 flow.branch 850 1080
+data 31 "result" 32 "condition"
+flow 21 "then3" 32
+node 33 hud.box 1120 1080
+value 33 "x" 12
+value 33 "y" 12
+value 33 "width" 190
+value 33 "height" 50
+value 33 "anchor" 1
+value 33 "color" "#101418"
+value 33 "opacity" 0.65
+flow 32 "true" 33
+node 34 hud.text 1390 1080
+value 34 "text" "[F] Schild"
+value 34 "x" 26
+value 34 "y" 22
+value 34 "anchor" 1
+value 34 "size" 1.5
+value 34 "color" "#7FD8FF"
+flow 33 "out" 34
+
+# --- In the middle: the countdown before the start, and the place once the car has finished ---
+node 35 flow.sequence 310 1360
+flow 2 "then3" 35
+node 36 hud.match 310 1530
+node 37 compare.greater 580 1530
+value 37 "b" 0
+data 36 "seconds" 37 "a"
+node 38 math.ceil 850 1530
+data 36 "seconds" 38 "number"
+node 39 flow.branch 580 1360
+data 37 "result" 39 "condition"
+flow 35 "then1" 39
+node 40 hud.text 850 1360
+value 40 "text" "{}"
+value 40 "x" 0
+value 40 "y" -90
+value 40 "anchor" 5
+value 40 "size" 7.0
+value 40 "color" "#F2D8A0"
+data 38 "result" 40 "number"
+flow 39 "true" 40
+node 41 hud.value 580 1650
+value 41 "name" "Ziel"
+node 42 compare.greater 850 1650
+value 42 "b" 0
+data 41 "value" 42 "a"
+node 43 flow.branch 1120 1560
+data 42 "result" 43 "condition"
+flow 35 "then2" 43
+node 44 hud.text 1390 1560
+value 44 "text" "Im Ziel: Platz {}"
+value 44 "x" 0
+value 44 "y" -90
+value 44 "anchor" 5
+value 44 "size" 3.0
+value 44 "color" "#9FE8B0"
+data 41 "value" 44 "number"
+flow 43 "true" 44

@@ -116,8 +116,9 @@ struct DefenseState {
 // above its center), the enemy is defeated and the player bounces; otherwise the enemy hits them (damage of the
 // template, knockback, briefly invulnerable afterwards). Pickups disappear on touch and come back after kPickupSeconds.
 // The nexus is the goal of the level
-constexpr float kPickupSeconds = 20.0f;   // s until a pickup is back
-constexpr float kPickupReach = 0.9f;      // m horizontally to the center
+constexpr float kPickupSeconds = 20.0f;   // s until a pickup is back (kind 0, the jump spring)
+constexpr float kPickupBoxSeconds = 5.0f; // s until an item box is back (kind 1: many players want one in a row)
+constexpr float kPickupReach = 0.9f;      // m horizontally to the center (plus the body of a vehicle)
 constexpr float kStompBounce = 0.8f;      // share of the jump speed after jumping on an enemy
 constexpr float kTouchProtectSeconds = 1.2f; // s invulnerable after a hit by touch
 constexpr float kGoalReach = 2.0f;        // m horizontally to the nexus: goal reached

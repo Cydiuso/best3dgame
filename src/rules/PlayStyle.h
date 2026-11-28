@@ -53,7 +53,14 @@ struct DriveRules {
     float offroad = 0.55f;      // factor on the top speed off every road of the map (no roads: all is road)
     float mass = 1.0f;          // weight against other vehicles: the heavier one is shoved less
     float bump = 0.4f;          // share of the speed into another vehicle that bounces back (0 = they stay together)
+    // With the power "boost" (kPowerBoost, granted by the rules: a pickup, a strip on the road): the top speed times
+    // boostSpeed – off the road too – and this much push forward on top of the gas
+    float boostSpeed = 1.35f;   // factor on the top speed
+    float boostPush = 24.0f;    // m/s²
+    // Drifting (handbrake and steering at speed) for kDriftChargeTicks and then letting go gives this kick forward
+    float driftBoost = 5.0f;    // m/s (0 = none)
 };
+constexpr int kDriftChargeTicks = 40; // simulation steps of drifting until the kick is earned
 // Figure of the character (PlayerState::figure): fixed 0..kSideFigures-1, or one of these
 constexpr uint8_t kFigureChoice = 254; // the player chooses at the start (figure choice of the side view)
 // kNoFigure (255): the look of the player's race

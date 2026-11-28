@@ -191,6 +191,7 @@ set(COMMON_SOURCES
   src/rules/Equipment.h
   src/rules/Faction.cpp
   src/rules/Faction.h
+  src/rules/DriveAi.cpp # a computer player at the wheel: follows the roads of the map
   src/rules/NpcAi.cpp
   src/rules/Defense.cpp
   src/rules/SideScroller.cpp
@@ -203,6 +204,7 @@ set(COMMON_SOURCES
   src/rules/Crafting.cpp
   src/rules/Building.cpp
   src/rules/Pathing.cpp
+  src/rules/DriveAi.h
   src/rules/NpcAi.h
   src/world/Forest.cpp
   src/world/Forest.h
@@ -509,10 +511,12 @@ set(SOURCES
   src/game/RemotePlayers.h
   src/effects/TreeEffects.cpp
   src/effects/Ambience.cpp
+  src/effects/VehicleEffects.cpp # tire smoke, dust and boost sparks of vehicles
   src/effects/TorchFire.cpp
   src/effects/GrassTrail.cpp
   src/effects/GrassTrail.h
   src/effects/TorchFire.h
+  src/effects/VehicleEffects.h
   src/game/GrassField.cpp
   src/game/SceneObjects.cpp
   src/game/CollisionDebug.cpp

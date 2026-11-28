@@ -275,6 +275,53 @@ void GameAudio::resetTracking() {
     own_ = {};
     others_.clear();
     delayed_.clear();
+    for (auto& [id, v] : vehicles_) {
+        mixer_.stop(v.engine);
+        mixer_.stop(v.skid);
+    }
+    vehicles_.clear();
+}
+
+void GameAudio::trackVehicles(const std::vector<Vehicle>& vehicles, float dt) {
+    if (!ready_) return;
+    constexpr float kEngineOwn = 0.11f, kEngineOther = 0.5f; // volume standing; it grows with the speed
+    constexpr float kHearUpTo = 110.0f;                      // m: further away an engine is silent
+    for (auto& [id, v] : vehicles_) v.heard = false;
+    const float blend = 1.0f - std::exp(-8.0f * dt);
+    for (const Vehicle& car : vehicles) {
+        if (!car.own && length(car.position - listener_) > kHearUpTo) continue;
+        VehicleVoices& v = vehicles_[car.id];
+        v.heard = true;
+        if (!v.engine) { // new: its two loops, silent at first
+            Mixer::Play loop{.gain = 0, .loop = true};
+            if (!car.own) loop = {.gain = 0, .loop = true, .positional = true, .position = car.position, .minDistance = 6.0f,
+                                  .maxDistance = kHearUpTo};
+            // (every engine starts at another spot of its loop and a touch higher or lower: six cars are no choir)
+            loop.pitch = 0.6f;
+            v.engine = mixer_.play(bank_.get(Sound::Engine), loop);
+            v.skid = mixer_.play(bank_.get(Sound::Skid), loop);
+        }
+        v.rev += (std::clamp(car.rev, 0.0f, 1.6f) - v.rev) * blend;
+        v.slide += (std::clamp(car.slide, 0.0f, 1.0f) - v.slide) * blend;
+        const float voice = 1.0f + 0.05f * (float)((car.id * 7u) % 5u) - 0.1f; // 0.9 .. 1.1 per vehicle
+        mixer_.setPitch(v.engine, (0.55f + 1.2f * v.rev) * voice);
+        mixer_.setGain(v.engine, (car.own ? kEngineOwn : kEngineOther) * (0.55f + 0.75f * std::min(v.rev, 1.3f)));
+        mixer_.setPitch(v.skid, 0.85f + 0.3f * v.rev);
+        mixer_.setGain(v.skid, (car.own ? 0.2f : 0.55f) * v.slide);
+        if (!car.own) {
+            mixer_.setPosition(v.engine, car.position);
+            mixer_.setPosition(v.skid, car.position);
+        }
+    }
+    for (auto it = vehicles_.begin(); it != vehicles_.end();) { // gone or out of earshot: its loops end
+        if (it->second.heard) {
+            ++it;
+            continue;
+        }
+        mixer_.stop(it->second.engine);
+        mixer_.stop(it->second.skid);
+        it = vehicles_.erase(it);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -315,7 +362,9 @@ bool GameAudio::named(std::string_view file, float gain, const Vec3* position) {
     for (int i = 0; i < (int)Sound::Count; ++i) {
         const Sound sound = (Sound)i;
         if (file != soundDef(sound).file) continue;
-        if (sound == Sound::Wind || sound == Sound::Storm || sound == Sound::Rustle || sound == Sound::Crickets) return false; // loops
+        if (sound == Sound::Wind || sound == Sound::Storm || sound == Sound::Rustle || sound == Sound::Crickets ||
+            sound == Sound::Engine || sound == Sound::Skid)
+            return false; // loops
         play(sound, position ? at(*position, gain, 3.0f, 45.0f) : Mixer::Play{.gain = gain});
         return true;
     }

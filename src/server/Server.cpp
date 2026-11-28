@@ -61,10 +61,11 @@ Server::Server(const ServerConfig& config, WorldStore& store)
       store_(store),
       scene_(loadMap(store)),
       world_(makeWorld(store, scene_)),
-      clients_((size_t)std::clamp(config.maxPlayers, 1, kMaxPlayers)),
+      // (slots beyond the humans allowed are for the computer players of a match, so a game alone has opponents too)
+      clients_((size_t)std::min(std::clamp(config.maxPlayers, 1, kMaxPlayers) + kMaxBots, kMaxPlayers)),
       rng_((uint64_t)std::chrono::steady_clock::now().time_since_epoch().count()) {
     aiAuto_ = config.ai;
-    config_.maxPlayers = (int)clients_.size();
+    config_.maxPlayers = std::clamp(config.maxPlayers, 1, kMaxPlayers); // humans; the slots beyond are for bots
     forest_.reset(world_.trees().size());
 }
 
@@ -142,7 +143,7 @@ int Server::run() {
     int saved = 0;
     for (Client& c : clients_) {
         if (!c.active) continue;
-        saved += c.npc ? 0 : 1;
+        saved += c.connected() ? 1 : 0;
         dropClient(c, config_.shutdownMessage, true); // saves
     }
     serverLog("{} save states saved in {}", saved, pathToUtf8(store_.dir()));
@@ -210,10 +211,13 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
         if (other.active && other.key == msg.playerKey)
             dropClient(other, trKey("Someone signed in with this player elsewhere."), true);
 
-    auto slot = std::ranges::find_if(clients_, [](const Client& c) { return !c.active; });
-    if (slot == clients_.end()) { // a human goes first: the NPC makes room
-        slot = std::ranges::find_if(clients_, [](const Client& c) { return c.npc; });
-        if (slot != clients_.end()) dropClient(*slot, "room for a player", false);
+    auto slot = clients_.end();
+    if (activeCount() < config_.maxPlayers) {
+        slot = std::ranges::find_if(clients_, [](const Client& c) { return !c.active; });
+        if (slot == clients_.end()) { // a human goes first: the NPC or a computer player makes room
+            slot = std::ranges::find_if(clients_, [](const Client& c) { return c.npc || c.bot; });
+            if (slot != clients_.end()) dropClient(*slot, "room for a player", false);
+        }
     }
     if (slot == clients_.end()) {
         send(from, local, RejectMsg{packText("The server is full ({}/{} players).", config_.maxPlayers, config_.maxPlayers)});
@@ -266,6 +270,10 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     c.earlierPlaySeconds = record ? record->playSeconds : 0.0;
     c.firstSeen = record && !record->firstSeen.empty() ? record->firstSeen : localTimestamp();
     c.lastHeard = c.joinedAt = now;
+    // A vehicle starts at the start place of its own (nexusSpawn) – unless it comes back to where it was
+    if (defenseMode() && !msg.wantsSpawn && !(record && record->hasPosition && sameFaction) &&
+        styles_.character(c.character).driveRules())
+        c.state = nexusSpawn(&c);
     if (!record) savePlayer(c, now); // new player: create right away
     playerListDirty_ = true;
     forestDirty_ = true; // so the newcomer sees the forest correctly right away
@@ -367,25 +375,29 @@ void Server::handleInput(Client& client, const InputMsg& msg, double now) {
     // What exceeds the budget waits: the client sends unacknowledged commands again anyway.
     applyStyle(client); // (a spawn may have replaced the state since the tick)
     const MoveObstacles obstacles = obstaclesFor(client); // the others stand still during these commands
-    for (PlayerCommand cmd : msg.commands) {
+    for (const PlayerCommand& cmd : msg.commands) {
         if (cmd.sequence == 0 || cmd.sequence - client.lastSequence - 1 >= 0x80000000u) continue; // old
         if (client.credit < 1.0f) break;
-        if (client.life.health <= 0) cmd.buttons = cmd.actions = 0; // the dead do not move (the client predicts that the same way)
-        // Actions of the character whose key went down in this step: the rules of the match hear of them (the graph
-        // of the character itself runs inside simulatePlayer)
-        if (const uint8_t pressed = (uint8_t)(cmd.actions & ~client.state.actionsHeld)) {
-            const CharacterStyle& character = styles_.character(client.character);
-            for (size_t a = 0; a < character.actions.size(); ++a)
-                if (pressed & (1u << a))
-                    fireLogic(LogicEvent::PlayerAction, {(double)(&client - clients_.data()), logicTextOf(character.actions[a].name)});
-        }
-        simulatePlayer(client.state, cmd, world_, client.race, obstacles);
-        applyVehicleHits(otherVehicles_); // a shoved vehicle: its motion changes (and in the list for the next command)
+        stepClient(client, cmd, obstacles);
         client.lastSequence = cmd.sequence;
         client.credit -= 1.0f;
     }
 
     handleInventoryActions(client, msg.actions, now);
+}
+
+void Server::stepClient(Client& client, PlayerCommand cmd, const MoveObstacles& obstacles) {
+    if (client.life.health <= 0) cmd.buttons = cmd.actions = 0; // the dead do not move (the client predicts that the same way)
+    // Actions of the character whose key went down in this step: the rules of the match hear of them (the graph
+    // of the character itself runs inside simulatePlayer)
+    if (const uint8_t pressed = (uint8_t)(cmd.actions & ~client.state.actionsHeld)) {
+        const CharacterStyle& character = styles_.character(client.character);
+        for (size_t a = 0; a < character.actions.size(); ++a)
+            if (pressed & (1u << a))
+                fireLogic(LogicEvent::PlayerAction, {(double)(&client - clients_.data()), logicTextOf(character.actions[a].name)});
+    }
+    simulatePlayer(client.state, cmd, world_, client.race, obstacles);
+    applyVehicleHits(otherVehicles_); // a shoved vehicle: its motion changes (and in the list for the next command)
 }
 
 void Server::handleInventoryActions(Client& client, const std::vector<InventoryAction>& actions, double now) {
@@ -691,6 +703,93 @@ Server::Client* Server::spawnNpc(Faction faction, double now) {
     return &c;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Computer players of a match: they take player slots like the NPC, but count as players for the rules (values,
+// volumes, pickups, actions). The rules of the project ask for them (node "Set computer players") – e.g. opponents in
+// a race. So far they can drive (rules/DriveAi.h: along the roads of the map); with any other character they stand
+// ---------------------------------------------------------------------------------------------------------------------
+int Server::botCount() const {
+    return (int)std::ranges::count_if(clients_, [](const Client& c) { return c.active && c.bot; });
+}
+
+void Server::setBots(int count, std::string_view character, double now, float strength) {
+    // Names and what tells the drivers apart: where between the edges of the road each likes to drive, and how much
+    // of the speed a bend allows it dares
+    static constexpr const char* kNames[] = {"Rusty", "Piper", "Axel", "Nova", "Dash", "Juno", "Flint", "Moss",
+                                             "Vesper", "Bram", "Tilda", "Onyx"};
+    static constexpr float kLines[] = {-0.55f, 0.5f, 0.0f, -0.25f, 0.7f, 0.25f, -0.75f, 0.4f, -0.1f, 0.6f, -0.4f, 0.15f};
+    static constexpr float kSkills[] = {0.97f, 0.9f, 1.0f, 0.86f, 0.94f, 0.88f, 0.99f, 0.84f, 0.92f, 0.96f, 0.87f, 0.91f};
+    count = activeCount() > 0 ? std::clamp(count, 0, kMaxBots) : 0; // (nobody they could play with: none)
+    int index = character.empty() ? 0 : styles_.characterIndex(character);
+    if (index < 0) {
+        serverLog("Logic: there is no character \"{}\" for the computer players (rune of the kind Character)", character);
+        index = 0;
+    }
+    int have = botCount();
+    for (size_t i = clients_.size(); i-- > 0 && have > count;) // too many: the last ones leave
+        if (clients_[i].active && clients_[i].bot) {
+            dropClient(clients_[i], "fewer computer players", false);
+            --have;
+        }
+    while (have < count) {
+        const auto slot = std::ranges::find_if(clients_, [](const Client& c) { return !c.active; });
+        if (slot == clients_.end()) break; // server full: humans keep their places
+        const int number = have;
+        Client& c = *slot; // still inactive before freeColor/uniqueName
+        c = Client{};
+        c.color = freeColor();
+        c.name = uniqueName(kNames[number % (int)std::size(kNames)]);
+        c.active = true;
+        c.bot = true;
+        c.character = (uint8_t)index;
+        c.life.health = maxHealth(c.inventory.equipment());
+        c.state = nexusSpawn(&c);
+        applyStyle(c);
+        c.driver.line = kLines[number % (int)std::size(kLines)];
+        c.driver.skill = kSkills[number % (int)std::size(kSkills)];
+        c.lastHeard = c.joinedAt = now;
+        c.botActionAt = now + rng_.range(3.0f, 8.0f);
+        playerListDirty_ = true;
+        ++have;
+        fireLogic(LogicEvent::PlayerJoined, {(double)(slot - clients_.begin())});
+        serverLog("Computer player {} joins [ID {}] as {}", c.name, slot - clients_.begin(), styles_.character(c.character).name);
+    }
+    // Their pace on a free road: the better drivers use nearly all the vehicle has, the others a little less – a
+    // human who drives cleanly (and drifts, and uses the items) can beat them
+    for (Client& c : clients_)
+        if (c.active && c.bot) c.driver.pace = std::clamp(strength, 0.3f, 1.5f) * (0.80f + 0.18f * c.driver.skill);
+}
+
+void Server::updateBots(double now) {
+    for (Client& c : clients_) {
+        if (!c.active || !c.bot) continue;
+        applyStyle(c);
+        const CharacterStyle& style = styles_.character(c.character);
+        const MoveObstacles   obstacles = obstaclesFor(c);
+        PlayerCommand cmd{.sequence = ++c.lastSequence, .yaw = c.state.yaw, .pitch = c.state.pitch};
+        if (const DriveRules* drive = style.driveRules(); drive && c.life.alive()) {
+            const DriveAiAction action = driveAlongRoad(c.driver, c.state, *drive, roads_, otherVehicles_);
+            cmd.buttons = action.command.buttons;
+            if (action.lost) { // it does not find back by itself: onto the road, standing (a jump for the clients)
+                c.state.feet = action.backAt;
+                c.state.yaw = action.backYaw;
+                c.state.velForward = c.state.velRight = c.state.velY = 0;
+                c.state.onGround = true;
+                ++c.life.lives;
+                serverLog("Computer player {} is put back on the road at ({:.0f}, {:.0f})", c.name, action.backAt.x, action.backAt.z);
+            }
+            // The actions of its character (what they do is up to the rules: use an item, a horn ...): one of them now
+            // and then, sooner when a vehicle is right in front of it
+            if (!style.actions.empty() && now >= c.botActionAt - (action.wantsAction ? 3.0 : 0.0)) {
+                const size_t which = std::min((size_t)(rng_.uniform() * (float)style.actions.size()), style.actions.size() - 1);
+                cmd.actions = (uint8_t)(1u << which);
+                c.botActionAt = now + rng_.range(4.0f, 8.0f);
+            }
+        }
+        stepClient(c, cmd, obstacles);
+    }
+}
+
 void Server::loadForest(double now) {
     const auto felled = store_.loadForest(world_.trees().size());
     for (const Forest::FelledTree& f : felled) forest_.restoreFelled(f.tree, f.regrowIn, now);
@@ -767,12 +866,13 @@ void Server::tick(double now) {
     forest_.logs(world_, now, logs_);
     logs_.insert(logs_.end(), rocks_.begin(), rocks_.end());
 
+    if (activeCount() == 0 && botCount() > 0) setBots(0, {}, now); // nobody they could play with: they leave
     if (defenseMode()) updateDefense(now); // defense: forest creatures instead of the NPC
     else updateNpc(now);
     if (props_.size() > 0) updateProps(); // loose objects of the map: after the figures moved
     for (Client& c : clients_) {
         if (!c.active) continue;
-        if (c.npc) { // no connection: only blows and health
+        if (c.npc || c.bot) { // no connection: only blows and health
             c.swingCredit = std::min(c.swingCredit + kTickDt / (swingSeconds(c.inventory.equipment()) * 0.85f), 2.0f);
             updateLife(c, now);
             continue;
@@ -787,7 +887,7 @@ void Server::tick(double now) {
 
     // Inventory: immediately after changes, otherwise every second to be safe (packets can get lost)
     for (Client& c : clients_)
-        if (c.active && !c.npc && (c.inventoryDirty || tick_ % kPlayerListInterval == kPlayerListInterval / 2))
+        if (c.connected() && (c.inventoryDirty || tick_ % kPlayerListInterval == kPlayerListInterval / 2))
             sendInventory(c);
 
     if (tick_ % kSnapshotInterval == 0) sendSnapshots(now);
@@ -923,7 +1023,7 @@ void Server::sendSnapshots(double now) {
     if (snapshot.players.empty()) return;
 
     for (const Client& c : clients_) {
-        if (!c.active || c.npc) continue;
+        if (!c.connected()) continue;
         snapshot.ackSequence = c.lastSequence;
         // Subtract the hold time on the server, so the client measures the pure round trip
         snapshot.echoClientTimeMs =
@@ -939,7 +1039,7 @@ void Server::sendPlayerList() {
         const Client& c = clients_[i];
         if (c.active)
             list.players.push_back({.id = (uint8_t)i, .color = c.color, .race = c.race, .faction = c.faction,
-                                    .npc = c.npc, .name = c.name, .equipment = c.inventory.equipment()});
+                                    .npc = c.npc || c.bot, .name = c.name, .equipment = c.inventory.equipment()});
     }
     sendToAll(list);
 }
@@ -956,10 +1056,10 @@ void Server::sendInventory(Client& client) {
 
 void Server::dropClient(Client& client, const std::string& reason, bool notify) {
     if (!client.active) return;
-    if (client.npc) { // nothing to save, nobody to notify
+    if (client.npc || client.bot) { // nothing to save, nobody to notify
         client.active = false;
         playerListDirty_ = true;
-        serverLog("NPC {} disappears ({})", client.name, plainText(reason));
+        serverLog("{} {} disappears ({})", client.bot ? "Computer player" : "NPC", client.name, plainText(reason));
         return;
     }
     savePlayer(client, nowSeconds());
@@ -1000,7 +1100,7 @@ bool Server::savePlayer(const Client& client, double now) {
 int Server::saveAll(double now) {
     int saved = 0;
     for (const Client& c : clients_)
-        if (c.active && !c.npc && savePlayer(c, now)) ++saved;
+        if (c.connected() && savePlayer(c, now)) ++saved;
     return saved;
 }
 
@@ -1068,12 +1168,12 @@ void Server::executeConsoleCommands() {
 
 Server::Client* Server::findClient(const NetAddress& address) {
     for (Client& c : clients_)
-        if (c.active && !c.npc && c.address == address) return &c;
+        if (c.connected() && c.address == address) return &c;
     return nullptr;
 }
 
 int Server::activeCount() const {
-    return (int)std::ranges::count_if(clients_, [](const Client& c) { return c.active && !c.npc; }); // humans only
+    return (int)std::ranges::count_if(clients_, [](const Client& c) { return c.connected(); }); // humans only
 }
 
 std::string Server::uniqueName(std::string wanted) const {
@@ -1100,11 +1200,12 @@ void Server::send(const NetAddress& to, const NetAddress& local, const ServerMes
 }
 
 void Server::send(const Client& client, const ServerMessage& message) const {
+    if (client.npc || client.bot) return; // (no connection)
     send(client.address, client.localAddress, message);
 }
 
 void Server::sendToAll(const ServerMessage& message) const {
     const std::vector<uint8_t> packet = encode(message);
     for (const Client& c : clients_)
-        if (c.active && !c.npc) socket_.send(c.address, packet, &c.localAddress);
+        if (c.connected()) socket_.send(c.address, packet, &c.localAddress);
 }

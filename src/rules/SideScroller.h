@@ -93,10 +93,17 @@ const SideCharacter& sideCharacter(uint8_t figure);
 // Figure someone plays with: the chosen one, otherwise that of their race
 uint8_t figureOf(uint8_t figure, Race race);
 
-// Powers of a figure in the side view (PlayerState::powers, granted by the logic – e.g. when picking something up)
+// Powers of a figure (PlayerState::powers, granted by the logic – e.g. when picking something up – for a time or
+// until it takes them). They are part of the state, so the prediction moves by them like the server and every client
+// sees them at every figure. In the nodes "Give power" and "Player has the power" they are numbered from 1
 enum SidePower : uint8_t {
-    kPowerDoubleJump = 1 << 0, // a second jump in the air
+    kPowerDoubleJump = 1 << 0, // 1: side view – a second jump in the air
+    kPowerBoost      = 1 << 1, // 2: a vehicle is faster and pushes harder (DriveRules::boostSpeed, boostPush)
+    kPowerSpin       = 1 << 2, // 3: a vehicle spins out – it turns on the spot, does not steer and loses its speed
+    kPowerHold       = 1 << 3, // 4: the figure does not move by its keys (the countdown before a start)
+    kPowerShield     = 1 << 4, // 5: no effect on the movement – a sign the rules ask for (and others see: a ring of light)
 };
+constexpr int kPowerCount = 5;
 
 // Height a figure stands on at x: top edge of the highest box under (x, z) that is not higher than maxY, otherwise the
 // terrain. For start points, enemies and goal of a map made of blocks

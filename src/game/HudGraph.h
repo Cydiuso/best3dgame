@@ -39,6 +39,10 @@ public:
         // The actions of the own character and which of them are held (bit = index), as in PlayerCommand::actions
         std::span<const CharacterAction> actions;
         uint8_t actionsHeld = 0;
+        // The own figure: how fast it moves (m/s: on the ground plane, and along its heading) and its powers
+        float   speed = 0, forward = 0;
+        bool    onGround = true;
+        uint8_t powers = 0;
     };
 
     // Compiles the graph; errors go into the log and leave the HUD without a graph (the built-in one then applies)

@@ -41,6 +41,7 @@ public:
     // sound must live as long as the mixer (the sounds live in the SoundBank)
     VoiceId play(const SoundBuffer* sound, const Play& params);
     void    setGain(VoiceId voice, float gain);
+    void    setPitch(VoiceId voice, float pitch); // of a running voice (an engine by its speed)
     void    setPosition(VoiceId voice, const Vec3& position);
     void    stop(VoiceId voice); // fades out briefly
     // Listener = camera; yaw as Camera::yaw (radians, 0 = looking along -Z)
@@ -51,7 +52,7 @@ public:
     void render(float* out, int frames);
 
 private:
-    enum class CommandType : uint8_t { Play, Gain, Position, Stop, Listener, Master };
+    enum class CommandType : uint8_t { Play, Gain, Pitch, Position, Stop, Listener, Master };
     struct Command {
         CommandType        type;
         VoiceId            voice = 0;

@@ -33,6 +33,7 @@ public:
         // The actions of the own character and which of them are held (bit = index), as in PlayerCommand::actions
         std::span<const CharacterAction> actions;
         uint8_t actionsHeld = 0;
+        uint8_t powers = 0; // of the own figure (PlayerState::powers)
     };
 
     // Compiles the graphs of all cameras of the match (index = PlayerState::camera); errors go into the log and leave

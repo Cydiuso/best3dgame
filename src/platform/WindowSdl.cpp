@@ -407,6 +407,10 @@ float Window::displayScale() const {
 
 void Window::setMouseCaptured(bool captured) {
     if (!window_) return;
+    if (hidden_) { // a test run without a window on the screen never has the focus: it plays as if it had the mouse
+        input_.setCaptured(captured);
+        return;
+    }
     if (captured && !hasFocus()) return;
     if (captured == input_.isMouseCaptured()) return;
     input_.setCaptured(captured);

@@ -35,6 +35,12 @@ void Mixer::setGain(VoiceId voice, float gain) {
     pending_.push_back({.type = CommandType::Gain, .voice = voice, .value = gain});
 }
 
+void Mixer::setPitch(VoiceId voice, float pitch) {
+    if (!voice) return;
+    std::lock_guard lock(mutex_);
+    pending_.push_back({.type = CommandType::Pitch, .voice = voice, .value = pitch});
+}
+
 void Mixer::setPosition(VoiceId voice, const Vec3& position) {
     if (!voice) return;
     std::lock_guard lock(mutex_);
@@ -89,6 +95,9 @@ void Mixer::apply(const Command& c) {
     }
     case CommandType::Gain:
         if (Voice* v = find(c.voice)) v->params.gain = c.value;
+        break;
+    case CommandType::Pitch:
+        if (Voice* v = find(c.voice)) v->params.pitch = std::clamp(c.value, 0.1f, 4.0f);
         break;
     case CommandType::Position:
         if (Voice* v = find(c.voice)) v->params.position = c.params.position;

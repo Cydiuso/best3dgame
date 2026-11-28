@@ -336,13 +336,20 @@ pick up and the nexus as the goal. What happens when falling off, picking up or 
 **C** changes it later.
 
 **Racing:** a character can also **drive** (movement "Fahren"): W/S are gas and brake, A/D steer – the faster, the
-more it turns –, Space is the handbrake and lets the car drift. Top speed, acceleration, steering, grip and the rest are
-values of the character ("Regeln des Fahrens"), the figure "Auto" is a small car in the player's color. The included
-project **Rennen** is an arcade race on a figure-eight track (still without computer opponents): checkpoints are
-volumes on the track, its rune GameMode counts the laps, the HUD shows lap, checkpoint and the time of the last lap;
-after three laps a message names the time and the next race begins (`--defense --project Rennen`). The track is a
-**road** (asset folder *Straßen*): a smooth band with curbs and markings through its points – select the road,
-"Punkt hinzufügen" adds one, and you move the points like any object; beside the road the car is slower.
+more it turns –, Space is the handbrake and lets the car drift; let it go after a good half second of drifting and the
+car gets a kick forward. Top speed, acceleration, steering, grip and the rest are values of the character ("Regeln des
+Fahrens"), the figure "Auto" is a small car in the player's color: it leans with the road, its front wheels steer and
+all four roll. The included project **Rennen** is an arcade race over three laps on a figure-eight track with a bridge
+against **five computer players** (`--defense --project Rennen`, or "Neue Welt" with this project): a countdown, then
+everyone starts; the HUD shows your place, the lap, the time of the last lap, your speed and your item. Drive through
+an **item box** to get one of three items and use it with **F**: *Turbo* (faster for a moment, also on the grass),
+*Rakete* (flies ahead along the road and spins out the car it hits) or *Schild* (takes one rocket). Light strips on the
+road give a short boost. Whoever finishes is named in the chat; 20 seconds after the first car the next race begins.
+All of this is the rune GameMode of the project (open it in the editor: every rule lies in a frame with its name) –
+computer players, items and places are nodes any project can use. The track is a **road** (asset folder *Straßen*): a
+smooth band with curbs and markings through its points – select the road, "Punkt hinzufügen" adds one, and you move the
+points like any object (lift a point and the road climbs to it as a ramp; over another road it becomes a bridge);
+beside the road the car is slower.
 
 **Speichern** (save) puts the project under `projects/NAME` in the user folder, **Spielen (F5)** starts a test world
 with it. When creating a world in the mode Verteidigung you choose the **project** (or `--project NAME`); the included

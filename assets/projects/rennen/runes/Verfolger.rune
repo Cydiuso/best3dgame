@@ -1,8 +1,150 @@
 # best3dgame rune (camera; edit it in the editor: asset browser, tab Runes)
-# Behind and above the car, looking along it
+# Behind and above the car (written by tools/race_rules.py): its heading turns after that of the car softly instead of
+# being nailed to it, the view angle widens with the speed (more so with a boost) and the picture shakes when the
+# rules send the signal "treffer" (a rocket hit the car)
 rune 1 camera
 view third
-distance 8
+distance 8.5
 height 1.6
 lead 0
 fov 0
+variable "Blick" number 0
+variable "Wackeln" number 0
+variable "Weit" number 0
+comment 1 20 20 1080 260 1 "Treffer: die Kamera wackelt"
+comment 2 20 360 2430 330 4 "Jedes Bild: der Blick dreht dem Auto weich nach"
+comment 3 20 760 2430 330 3 "Wackeln klingt ab, Blickwinkel wächst mit dem Tempo"
+comment 4 20 1160 2430 720 6 "Die Kamera: hinter dem Auto, etwas von oben"
+
+# --- A signal "treffer" of the rules (a rocket hit the car): remember how strong ---
+node 1 camera.signal 40 60
+value 1 "name" "treffer"
+node 2 variable.get 40 200 "Wackeln"
+node 3 math.max 310 200
+data 2 "value" 3 "a"
+data 1 "number" 3 "b"
+node 4 variable.set 580 60 "Wackeln"
+data 3 "result" 4 "value"
+flow 1 "out" 4
+
+# --- Every frame: the heading the camera looks along follows that of the car softly (the shorter way around) ---
+node 5 camera.frame 40 400
+node 6 camera.figure_view 40 530
+node 7 variable.get 40 630 "Blick"
+node 8 math.sub 310 530
+data 6 "yaw" 8 "a"
+data 7 "value" 8 "b"
+node 9 math.add 580 530
+value 9 "b" 180
+data 8 "result" 9 "a"
+node 10 math.mod 850 530
+value 10 "b" 360
+data 9 "result" 10 "a"
+node 11 math.sub 1120 530
+value 11 "b" 180
+data 10 "result" 11 "a"
+node 12 math.approach 1120 630
+value 12 "current" 0
+value 12 "target" 1
+value 12 "rate" 7
+data 5 "seconds" 12 "seconds"
+node 13 math.mul 1390 530
+data 11 "result" 13 "a"
+data 12 "result" 13 "b"
+node 14 math.add 1660 530
+data 7 "value" 14 "a"
+data 13 "result" 14 "b"
+node 15 variable.set 1930 400 "Blick"
+data 14 "result" 15 "value"
+flow 5 "out" 15
+
+# --- ... the shaking fades, the view widens with the speed ---
+node 16 variable.get 40 930 "Wackeln"
+node 17 math.approach 310 930
+value 17 "target" 0
+value 17 "rate" 3
+data 16 "value" 17 "current"
+data 5 "seconds" 17 "seconds"
+node 18 variable.set 580 800 "Wackeln"
+data 17 "result" 18 "value"
+flow 15 "out" 18
+node 19 camera.figure_motion 850 1030
+node 20 math.div 1120 1030
+value 20 "b" 32
+data 19 "speed" 20 "a"
+node 21 math.clamp 1390 1030
+value 21 "from" 0
+value 21 "to" 1.5
+data 20 "result" 21 "number"
+node 22 variable.get 1390 930 "Weit"
+node 23 math.approach 1660 930
+value 23 "rate" 3
+data 22 "value" 23 "current"
+data 21 "result" 23 "target"
+data 5 "seconds" 23 "seconds"
+node 24 variable.set 1930 800 "Weit"
+data 23 "result" 24 "value"
+flow 18 "out" 24
+
+# --- ... and the camera: behind and above the car along that heading, moved by the shaking, looking a little down ---
+node 25 camera.view 40 1330
+node 26 camera.figure_position 40 1460
+node 27 math.mul 40 1590
+value 27 "b" 24
+data 5 "time" 27 "a"
+node 28 math.noise 310 1590
+value 28 "seed" 1
+data 27 "result" 28 "x"
+node 29 math.mul 580 1590
+value 29 "b" 0.5
+data 16 "value" 29 "a"
+node 30 math.mul 850 1590
+data 28 "result" 30 "a"
+data 29 "result" 30 "b"
+node 31 math.noise 310 1680
+value 31 "seed" 2
+data 27 "result" 31 "x"
+node 32 math.mul 580 1680
+value 32 "b" 0.35
+data 16 "value" 32 "a"
+node 33 math.mul 850 1680
+data 31 "result" 33 "a"
+data 32 "result" 33 "b"
+node 34 math.noise 310 1770
+value 34 "seed" 3
+data 27 "result" 34 "x"
+node 35 math.mul 580 1770
+value 35 "b" 5.0
+data 16 "value" 35 "a"
+node 36 math.mul 850 1770
+data 34 "result" 36 "a"
+data 35 "result" 36 "b"
+node 37 math.add 1120 1680
+value 37 "b" 3.3
+data 33 "result" 37 "a"
+node 38 math.mul 1120 1460
+value 38 "b" -1.2
+data 22 "value" 38 "a"
+node 39 math.add 1390 1460
+value 39 "b" -8.5
+data 38 "result" 39 "a"
+node 40 vector.offset 1660 1460
+value 40 "pitch" 0
+data 26 "feet" 40 "point"
+data 14 "result" 40 "yaw"
+data 39 "result" 40 "forward"
+data 30 "result" 40 "right"
+data 37 "result" 40 "up"
+node 41 math.mul 1390 1330
+value 41 "b" 11
+data 22 "value" 41 "a"
+node 42 math.add 1660 1330
+data 25 "fov" 42 "a"
+data 41 "result" 42 "b"
+node 43 camera.set 1930 1200
+value 43 "pitch" -9
+data 40 "point" 43 "position"
+data 14 "result" 43 "yaw"
+data 36 "result" 43 "roll"
+data 42 "result" 43 "fov"
+flow 24 "out" 43

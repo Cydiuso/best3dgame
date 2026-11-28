@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -52,11 +53,17 @@ public:
     void startHurt(uint8_t id);
     // Displayed (interpolated) position of a player; nullptr if they cannot be seen right now
     const Shown* find(uint8_t id) const;
+    // The whole interpolated state of a shown player (motion, powers); nullptr if unknown
+    const PlayerState* stateOf(uint8_t id) const {
+        const auto it = remotes_.find(id);
+        return it != remotes_.end() && !it->second.samples.empty() ? &it->second.current : nullptr;
+    }
     // Returns joins/leaves as message texts
     void onPlayerList(const PlayerListMsg& list, std::vector<std::string>& events);
 
-    // Advance time, interpolate states, animation
-    void update(float frameTime);
+    // Advance time, interpolate states, animation. ground: height of what carries a figure at a spot (vehicles lean
+    // by the ground under their wheels); empty = they stand level
+    void update(float frameTime, const std::function<float(const Vec3&)>& ground = {});
 
     // Figures of the living players (the dead disappear until revival)
     // Figures into mesh; whoever carries a torch ends up in torches with the position of the flame (if given)
@@ -78,6 +85,7 @@ private:
         std::deque<Sample> samples;
         PlayerState        current;
         PlayerAnimation    animation;
+        CarLook            car;       // a vehicle: how it leans, steers and rolls
         bool               valid = false;
         uint8_t            chops = 0; // last seen blow counter (new value -> play the blow)
         uint8_t            lives = 0; // revivals: new value -> jump to the camp instead of gliding

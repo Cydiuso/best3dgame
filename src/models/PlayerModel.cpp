@@ -1,6 +1,7 @@
 #include "models/PlayerModel.h"
 
 #include "models/ModelKit.h"
+#include "rules/SideScroller.h" // powers a vehicle shows
 #include "world/Forest.h" // timing of the axe blow
 
 #include <algorithm>
@@ -887,8 +888,72 @@ void appendCampBanner(MeshData& mesh, const Vec3& base, float faceYaw, uint32_t 
     }
 }
 
-void appendCarModel(MeshData& mesh, const Vec3& feet, float yaw, uint32_t color) {
-    const Xform car{rotY(yaw), feet}; // local -z = front, +x = right
+namespace {
+constexpr float kCarWheelX = 0.9f, kCarWheelZ = 1.35f; // m: the wheels beside and before/behind the middle
+constexpr float kCarWheelRadius = 0.38f;               // m
+} // namespace
+
+Vec3 carWheelSpot(const PlayerState& state, int wheel) {
+    const float x = (wheel & 1) ? kCarWheelX : -kCarWheelX, z = wheel < 2 ? -kCarWheelZ : kCarWheelZ;
+    const float sn = std::sin(state.yaw), cs = std::cos(state.yaw); // local -z = front, +x = right
+    return {state.feet.x + cs * x - sn * z, state.feet.y + 1.0f, state.feet.z + sn * x + cs * z};
+}
+
+void CarLook::update(const PlayerState& state, const float ground[4], float dt) {
+    constexpr float kFollow = 12.0f; // 1/s: how fast the body follows what it should show
+    const float front = (ground[0] + ground[1]) * 0.5f, rear = (ground[2] + ground[3]) * 0.5f;
+    const float left = (ground[0] + ground[2]) * 0.5f, right = (ground[1] + ground[3]) * 0.5f;
+    // How the heading and the speed change (per second): the bend it drives and how hard it pushes or brakes
+    float turning = 0, pushing = 0;
+    if (known_ && dt > 1e-4f) {
+        turning = std::clamp(std::remainder(state.yaw - lastYaw_, 2.0f * kPi) / dt, -4.0f, 4.0f);
+        pushing = std::clamp((state.velForward - lastSpeed_) / dt, -40.0f, 40.0f);
+    }
+    lastYaw_ = state.yaw;
+    lastSpeed_ = state.velForward;
+    const float blend = known_ ? 1.0f - std::exp(-kFollow * dt) : 1.0f;
+    known_ = true;
+    turning_ += (turning - turning_) * blend; // (the states of others arrive in steps: smoothed first)
+    pushing_ += (pushing - pushing_) * blend;
+
+    float wantPitch = pitch, wantRoll = roll, wantLift = 0;
+    if (state.onGround) { // on its wheels: the ground under them, plus what the driving does to the springs
+        wantPitch = std::atan2(front - rear, 2.0f * kCarWheelZ) + std::clamp(pushing_ * 0.0035f, -0.07f, 0.05f);
+        wantRoll = std::atan2(left - right, 2.0f * kCarWheelX) -
+                   std::clamp(turning_ * state.velForward * 0.0022f, -0.09f, 0.09f); // out of the bend
+        wantLift = std::max(0.0f, (front + rear) * 0.5f - state.feet.y);
+    } else { // in the air: it keeps its attitude and the nose sinks a little
+        wantPitch = std::max(pitch - 0.4f * dt, -0.35f);
+    }
+    pitch += (wantPitch - pitch) * blend;
+    roll += (wantRoll - roll) * blend;
+    lift += (wantLift - lift) * blend;
+
+    // Front wheels: the angle that drives this bend at this speed (v / wheelbase * tan(angle) = turning), a little
+    // more so it reads, and towards where the car slides when it drifts
+    const float speed = state.velForward;
+    float wantSteer = 0;
+    if (std::abs(speed) > 0.5f) wantSteer = 1.3f * std::atan(turning_ * 2.0f * kCarWheelZ / speed);
+    if (std::abs(speed) > 3.0f) wantSteer += 0.6f * std::atan2(state.velRight, std::abs(speed));
+    steer += (std::clamp(wantSteer, -0.6f, 0.6f) - steer) * blend;
+    spin = std::remainder(spin + speed * dt / kCarWheelRadius, 2.0f * kPi);
+
+    // Spinning out: around and around while the power lasts, then on to the end of the turn it is in
+    constexpr float kWhirl = 11.0f; // rad/s
+    if (state.powers & kPowerSpin) {
+        whirl += kWhirl * dt;
+    } else if (whirl > 0) {
+        const float full = std::ceil(whirl / (2.0f * kPi)) * 2.0f * kPi;
+        whirl = whirl + kWhirl * dt >= full ? 0.0f : whirl + kWhirl * dt;
+    }
+    boost += (((state.powers & kPowerBoost) ? 1.0f : 0.0f) - boost) * blend;
+    shield += (((state.powers & kPowerShield) ? 1.0f : 0.0f) - shield) * (1.0f - std::exp(-6.0f * dt));
+    time += dt;
+}
+
+void appendCarModel(MeshData& mesh, const Vec3& feet, float yaw, uint32_t color, const CarLook& look) {
+    // local -z = front, +x = right; the body leans about the middle of the ground under it
+    const Xform car{rotY(yaw + look.whirl) * rotX(look.pitch) * rotZ(-look.roll), feet + Vec3{0, look.lift, 0}};
     const Vec3 body = paint(color, kGlossy, 0.95f), dark = paint(0x24262A, kCloth), glass = paint(0x1A2630, kGlossy);
     const Vec3 rubber = paint(0x1C1C1E, kLeather), rim = paint(0xB8BCC2, kMetal);
     // Body: a lower box with a lip at the front and back, the cabin narrower on top with sloped front and rear windows
@@ -902,18 +967,49 @@ void appendCarModel(MeshData& mesh, const Vec3& feet, float yaw, uint32_t color)
     addHexa(mesh, car, cabin, glass);
     addBox(mesh, car, {-0.72f, 1.42f, -0.17f}, {0.72f, 1.47f, 1.02f}, body); // roof
     addBox(mesh, car, {-0.9f, 0.82f, 1.85f}, {0.9f, 0.9f, 2.1f}, dark);      // spoiler lip
+    addBox(mesh, car, {-0.12f, 0.82f, -2.05f}, {0.12f, 0.835f, 1.8f}, paint(0xF2EFE6, kGlossy)); // racing stripe
     // Lights: warm white at the front, red at the back (glow material of character.frag: unlit)
     for (float x : {-0.68f, 0.68f}) {
         addBox(mesh, car, {x - 0.2f, 0.58f, -2.13f}, {x + 0.2f, 0.72f, -2.08f}, paint(0xFFF1C8, (Material)8, 0.9f));
         addBox(mesh, car, {x - 0.2f, 0.6f, 2.08f}, {x + 0.2f, 0.72f, 2.13f}, paint(0xD8261E, (Material)8, 0.8f));
     }
-    // Wheels: short cylinders across the car (the loft runs along y, turned onto x), a lighter rim on the outside
+    // Wheels: short cylinders across the car (the loft runs along y, turned onto x), a lighter rim on the outside with
+    // two dark bars across it, so one sees them roll. The front ones turn with the steering
     const Ring tire[] = {{-0.15f, 0.0f, 0.0f}, {-0.15f, 0.36f, 0.36f}, {0.15f, 0.38f, 0.38f}, {0.15f, 0.0f, 0.0f}};
     const Ring hub[] = {{0.15f, 0.0f, 0.0f}, {0.15f, 0.22f, 0.22f}, {0.17f, 0.2f, 0.2f}, {0.17f, 0.0f, 0.0f}};
-    for (float x : {-0.9f, 0.9f})
-        for (float z : {-1.35f, 1.35f}) {
-            const Xform wheel = car.child({x, 0.38f, z}, rotZ(x < 0 ? kPi * 0.5f : -kPi * 0.5f)); // local +y: outwards
+    for (float x : {-kCarWheelX, kCarWheelX})
+        for (float z : {-kCarWheelZ, kCarWheelZ}) {
+            const float out = x < 0 ? 1.0f : -1.0f; // local +y points outwards: the left wheel is turned the other way
+            const Xform wheel = car.child({x, kCarWheelRadius, z}, rotY(z < 0 ? look.steer : 0.0f) * rotZ(out * kPi * 0.5f) *
+                                                                       rotY(-out * look.spin));
             addLoft(mesh, wheel, tire, rubber, 14);
             addLoft(mesh, wheel, hub, rim, 10);
+            addBox(mesh, wheel, {-0.2f, 0.165f, -0.035f}, {0.2f, 0.18f, 0.035f}, dark);
+            addBox(mesh, wheel, {-0.035f, 0.165f, -0.2f}, {0.035f, 0.18f, 0.2f}, dark);
         }
+    // Power "boost": two flames out of the back that flicker (glow material: unlit, they bloom)
+    if (look.boost > 0.02f) {
+        for (float x : {-0.45f, 0.45f}) {
+            const float flicker = 0.75f + 0.25f * std::sin(look.time * 43.0f + x * 9.0f);
+            const float reach = (0.5f + 0.9f * flicker) * look.boost, wide = 0.11f * (0.6f + 0.4f * look.boost);
+            const Vec3 flame[8] = {
+                {x - wide, 0.36f - wide, 2.16f}, {x + wide, 0.36f - wide, 2.16f}, {x - wide, 0.36f + wide, 2.16f},
+                {x + wide, 0.36f + wide, 2.16f}, {x - 0.02f, 0.34f, 2.16f + reach}, {x + 0.02f, 0.34f, 2.16f + reach},
+                {x - 0.02f, 0.38f, 2.16f + reach}, {x + 0.02f, 0.38f, 2.16f + reach},
+            };
+            addHexa(mesh, car, flame, paint(0xFFB040, (Material)8, 1.6f));
+            addBox(mesh, car, {x - wide * 0.5f, 0.36f - wide * 0.5f, 2.14f}, {x + wide * 0.5f, 0.36f + wide * 0.5f, 2.2f + reach * 0.4f},
+                   paint(0xFFF2C0, (Material)8, 2.2f));
+        }
+    }
+    // Power "shield": a ring of small lights that circles the car at the height of its windows
+    if (look.shield > 0.02f) {
+        const Xform level{rotY(yaw), feet + Vec3{0, look.lift, 0}};
+        for (int i = 0; i < 12; ++i) {
+            const float angle = look.time * 2.4f + (float)i * (2.0f * kPi / 12.0f), radius = 2.5f;
+            const Vec3  at{std::sin(angle) * radius, 0.95f + 0.12f * std::sin(angle * 3.0f + look.time * 5.0f), std::cos(angle) * radius};
+            const float size = 0.09f * look.shield;
+            addBox(mesh, level, at - Vec3{size, size, size}, at + Vec3{size, size, size}, paint(0x7FD8FF, (Material)8, 1.8f));
+        }
+    }
 }

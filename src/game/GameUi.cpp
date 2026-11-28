@@ -1300,7 +1300,7 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
     } else if (const uint8_t figure = figureOf(player_.state().figure, player_.race()); figure == kFigureSprout) {
         appendSproutFigure(toonObjects_, pose.feet, pose.yaw, ownAnimation_); // sprout: runs and jumps along
     } else if (figure == kFigureCar) {
-        appendCarModel(dynamicObjects_, pose.feet, pose.yaw, kPlayerColors[color]); // a vehicle (movement Drive)
+        appendCarModel(dynamicObjects_, pose.feet, pose.yaw, kPlayerColors[color], ownCar_); // a vehicle (movement Drive)
     } else {
         PlayerPose shown = pose;
         shown.race = (Race)figure; // the figure of the character (otherwise that of the race)
@@ -1439,7 +1439,11 @@ void Game::drawHud(const Camera& camera) {
                         .seconds = frameSeconds_,
                         .time = time_,
                         .actions = ownCharacter().actions,
-                        .actionsHeld = ownActionsHeld()},
+                        .actionsHeld = ownActionsHeld(),
+                        .speed = player_.state().horizontalSpeed(),
+                        .forward = player_.state().velForward,
+                        .onGround = player_.state().onGround,
+                        .powers = player_.state().powers},
                        o);
     }
     // bottom right: resource pouch, left of it (defense) the action bar

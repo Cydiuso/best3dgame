@@ -385,27 +385,38 @@ $B/best3dgame_editor --new custom --frames 300 --novsync --script 'project MeinL
 ```
 
 Racing (fourth built-in example "Rennen", assets/projects/rennen + assets/scenes/rennen; `new-project NAME race`): an
-arcade race on a figure-eight track, no computer opponents yet. Nothing of it is racing code in the engine: the
-character "Auto" has the movement Drive (rules/PlayStyle.h DriveRules, driveStep in rules/PlayerMovement.cpp – "rule
-KEY VALUE" lines with top_speed, acceleration, steering, grip, drift_grip, wall_bounce, body_radius ...; W/S gas and
-brake, A/D steer, Space handbrake; the heading is part of the state, the mouse does not steer) and the figure "car"
-(kFigureCar, models/PlayerModel appendCarModel; no footsteps), the camera "Verfolger" follows behind, the rune GameMode
-counts laps with the volumes CP1..CP4 and "Ziel" and values per player (Runde, Checkpoint, Rundenzeit; after three
-laps a chat line with the time, then the race starts anew), the HUD rune shows them instead of the built-in HUD. The
-track is written by `python tools/race_track.py` (a road with 24 points as a closed loop, a bridge over the crossing,
-volumes, start places, a slalom of traffic cones and a pyramid of crates;
-rebuild afterwards, the scene is embedded). `--hold w,a`
-drives in a circle; laps by the server API (teleport into the volumes in order, `value 0` shows the values).
+arcade race over three laps on a figure-eight track against five computer players, with items. Nothing of it is
+racing code in the engine – only building blocks any project can use: the character "Auto" has the movement Drive
+(rules/PlayStyle.h DriveRules, driveStep in rules/PlayerMovement.cpp – "rule KEY VALUE" lines with top_speed,
+acceleration, steering, grip, drift_grip, wall_bounce, body_radius, boost_speed, boost_push, drift_boost ...; W/S gas
+and brake, A/D steer, Space handbrake – drifting for kDriftChargeTicks and letting go gives a kick forward –; the
+heading is part of the state, the mouse does not steer), the action "Einsatz" (F) and the figure "car" (kFigureCar,
+models/PlayerModel appendCarModel + CarLook; no footsteps). The camera "Verfolger" is a graph: its heading turns after
+the car softly, the view angle widens with the speed, it shakes on the signal "treffer". The rune GameMode: a countdown
+(phase "Start", the cars held by the power "hold"), then the phase "Rennen"; laps over the volumes CP1..CP4 and "Ziel"
+in order; four times per second every player's way driven (lap + "Way along the road") becomes the value
+"Fortschritt" and the rank by it the value "Platz"; an item box gives one of three items (value "Item": 1 boost,
+2 rocket = a projectile that spins out the car it hits, 3 shield against one rocket), boost strips on the road
+(volumes "Turbo N"); who finishes is named, 20 s after the first one the next race begins. Five computer players join
+with the first human (node "Set computer players"). The HUD rune shows place, lap, lap time, item, speed and the
+countdown instead of the built-in HUD. The track is written by `python tools/race_track.py` (a road with 28 points as
+a closed loop, a bridge over the crossing, volumes, eight start places = the grid in the order of the players, item
+boxes, boost strips, a slalom of cones, a pyramid of crates, trees, a gantry at the start), the runes GameMode, Hud and
+Verfolger by `python tools/race_rules.py` (rebuild afterwards, scene and project are embedded). The game alone starts
+the same race (the server inside the game keeps slots for computer players beyond its one human).
+Test: `--hold w` drives straight ahead; the computer players show whether a lap works – `bots` names where each one
+is, `state` speed and powers of everyone, `value ID` the values of a player. Items by the server API: `value 0 Item 2`
+then `action 0 Einsatz` (a rocket; at the start the player in the place behind – ID 2 – hits ID 0 with it: `state`
+then shows the powers 12 = hold + spin), `power ID NUMBER [SECONDS]` gives a power directly, `pickups` lists the boxes.
 ```sh
-$B/best3dgame --world /tmp/rr --defense --project Rennen --frames 240 --novsync --hold w --screenshot /tmp/race.bmp
+$B/best3dgame --world /tmp/rr --defense --project Rennen --frames 300 --realtime --hold w --screenshot /tmp/race.bmp
 $B/best3dgame_server --world /tmp/rs --port 8186 --mode 1 --project Rennen &
-$B/best3dgame --connect 127.0.0.1:8186 --frames 1500 --realtime --hold w &   # "Largest prediction correction: 0 m"
-# B3DAI 1 teleport 0 44.08 -36.14 (CP1), -53.03 38 (CP2), -53.03 -38 (CP3), 44.08 36.14 (CP4), 75 0 (Ziel); value 0
-# Cones and crates (loose objects): --hold w from the start drives through the slalom of cones; `props` names where
-# each one is and whether it still stands upright.
-# Bridge (the first pass goes over the second at the crossing): teleport 0 19.41 -19.0 4.6 -132.3 drives over it at
-# y 6, teleport 1 -19.41 -19.0 0 132.3 beneath it; shoving: a second client, teleport one into the other's way –
-# the server ends with "Vehicles: N shoves between vehicles"
+$B/best3dgame --connect 127.0.0.1:8186 --frames 5000 --realtime --hold w &   # the server names who finishes
+# B3DAI 1 bots (where the computer players are; `bots 3 Auto` = three of them), state, value 1, power 0 2 3
+# B3DAI 1 teleport 0 58.78 -47.55 (CP1), -70.71 50 (CP2), -70.71 -50 (CP3), 58.78 47.55 (CP4), 100 0 (Ziel); value 0
+# Cones and crates (loose objects): `props` names where each one is and whether it still stands upright.
+# Bridge (the first pass goes over the second at the crossing): the computer players cross it at y up to 6.5 (`bots`);
+# shoving: the server ends with "Vehicles: N shoves between vehicles"
 ```
 
 Map in the project (scene as the world of the match): build and save a scene, set it as the map in the project, create
@@ -475,7 +486,8 @@ XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   #
   language, `add fr` appends new texts to it. In the game: options "Display" -> "Language"; in the editor the
   options (menu of the title bar).
 - A real keyboard, the mouse in the game (controls) and window behavior cannot be checked in test mode – ask the user
-  after changes to them.
+  after changes to them. (A hidden test run never has the focus: its window counts as having the mouse, so `--hold`,
+  `--walk`, `--bot` and the like work there – Window::setMouseCaptured.)
 
 ## Architecture
 
@@ -507,7 +519,8 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                held button of its own (kPadLeftStickUp ...), the sticks are also there as numbers (padAxis, with dead
                zone). All gamepads feed the one Input. padActive(): the gamepad was used last (hints name its buttons)
                AudioDevice.h: sound output 48 kHz stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
-src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread), SoundBank + SoundSynth
+src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread; a running voice can change its
+               volume and pitch: setGain, setPitch), SoundBank + SoundSynth
                (all sounds procedural, sounds/*.wav next to the program replaces them), WavFile
 src/net/       Socket (UDP, non-blocking), Protocol (messages + serialization), NetClient, Content (content that
                does not come from the seed: templates of the project, their model files and the map as one block –
@@ -649,7 +662,20 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                remember/remembered (four numbers per enemy). Abilities: event "Player triggers an action" (a key of
                the character), values per player by name (Client::values -> HudMsg), push, teleport, item count/take,
                projectiles (Server::Projectile: straight, hurt the first enemy or player, event "Projectile lands";
-               ProjectilesMsg, the client draws them as flames), hurt enemies (around a place). World: time of day,
+               one a player shot also ends at the first other player if a rule asks for "Projectile hits a player" –
+               wantsProjectileHit_, it does not hurt by itself; from a vehicle it starts at the front and follows the
+               ground and the roads, Projectile::grounded; ProjectilesMsg, the client draws them as flames), hurt
+               enemies (around a place).
+               Computer players (Server::setBots/updateBots, Client::bot; node "Set computer players" with count,
+               character and strength, server API `bots`): they take slots like the NPC – Server::clients_ has
+               kMaxBots slots beyond the humans allowed, so a game alone has them too –, have no connection and no
+               save state (Client::connected() = a human), but are players for the rules: "Player joined", values,
+               volumes, pickups, powers, the actions of their character (pressed now and then, sooner with a vehicle
+               right in front). So far they drive (rules/DriveAi.h) and stand with any other character; they leave
+               with the last human. More nodes for such matches: "Rank of the player" (by a value among all players),
+               "Way along the road" (share of the road of the map: a lap), "Speed of the player", "Player has the
+               power" / "Take power", "Player is a computer player", "Message about a player" ({name}); for HUD and
+               camera runes "Own movement" (a speedometer) and "Own power" / "Figure has the power". World: time of day,
                clock, clouds, wind, events day/night begins, "Play sound" (SignalMsg::Kind::Sound, GameAudio::named:
                the built-in sounds by file name; no music and no sounds of a project yet).
                Characters and cameras: runes of the kinds Character/Camera (RuneKind; file "rune 1 character" with
@@ -761,7 +787,20 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                server decides), Equipment (items), Faction (factions, camps; keys grove/iron/ember),
                Race (human/elf/orc/mossling: values and eye height in RaceDef, look in PlayerModel.cpp, stored in the
                save state by key; at most 4, 2 bits in the network),
-               NpcAi (enemy AI; server: the NPC takes a player slot, locally: Game::tickLocalWorld)
+               NpcAi (enemy AI; server: the NPC takes a player slot, locally: Game::tickLocalWorld),
+               DriveAi (a computer player at the wheel, movement Drive: which keys it presses in a step –
+               driveAlongRoad follows the pieces of the roads from the one it is on (so a road that crosses itself
+               stays the right pass), steers at a point ahead beside the middle by its own line, passes vehicles in
+               front beside them, brakes before a bend its speed does not allow (steering rad/s limits speed x bend),
+               backs up when stuck and reports "lost" – the server then puts it back on the road. roadUnder: the pass
+               of a road a figure is on, by distance and height),
+               powers (rules/SideScroller.h SidePower, PlayerState::powers – part of the state, so the prediction moves
+               by them and every client sees them at every figure; numbered from 1 in the nodes): 1 double jump (side
+               view), 2 boost (a vehicle: top speed x DriveRules::boostSpeed also off the road, boostPush on top of the
+               gas), 3 spin (a vehicle does not obey and brakes; the model whirls – CarLook::whirl – while the heading
+               stays), 4 hold (no figure moves by its keys: simulatePlayer drops the buttons), 5 shield (no effect on
+               the movement: the rules ask for it, the others see a ring of light). The server gives and takes them
+               (Server::givePower/takePower, each with its own time: Client::powerUntil)
 --- game only ---
 src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), Player, PlayerInventory (prediction),
                Bindings (keys the player can change: the game never asks Input for a fixed key but bindings_ for a
@@ -795,7 +834,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                drawMinimap: north up, option "Minimap turns with you"; players, forest creatures, nexus, bed, village,
                area border from overlay rectangles), GameAudio (events -> sounds; only from data every client knows;
                footsteps by ground: world/GroundSurface surfaceAt – grass, leaves, dirt, scree, rock, snow, mud, water,
-               wood; atmosphere by time of day: birds by day, at night a cricket loop, owl, frogs at the water),
+               wood; atmosphere by time of day: birds by day, at night a cricket loop, owl, frogs at the water;
+               vehicles: per car an engine loop whose pitch and volume follow its speed and a loop of sliding tires,
+               the own one centered, the others from where they are up to 110 m – trackVehicles, fed by
+               Game::updateVehicles together with effects/VehicleEffects),
                ModelViewer (main menu "Models", --viewer: figures/trees/banner one by one with the real renderer),
                HudGraph (the graph of the HUD rune per frame in Game::drawHud: texts, bars, boxes into the overlay,
                positions in units of the interface from an anchor 1..9 as on the number pad; values of the rules by
@@ -832,21 +874,32 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                guard of the server), group, gathering spots (gather.*, rules/Resources), building pieces (piece.*,
                rules/Building, snap into the 2 m grid), blocks (AssetKind::Block, block.grass/block.stone: cubes of
                2 m in the grid, sceneBlock/Scene::blocks -> BoxCollider at server and client; level of the side view),
-               pickups (AssetKind::Pickup, pickup.spring, Scene::pickups), volumes (AssetKind::Volume, key "volume":
+               pickups (AssetKind::Pickup, pickup.spring and pickup.box = an item box, Scene::pickups; whoever
+               touches one – any movement, a vehicle with its body radius – takes it, Server::updatePickups: event
+               "Player picks something up" with its kind, back after kPickupSeconds / kPickupBoxSeconds; what it gives
+               is up to the rules), volumes (AssetKind::Volume, key "volume":
                invisible box, SceneEntity::size = width/height/depth, file line "box ID W H D"; Scene::volumes ->
                SceneVolume with contains(); the logic names a volume by the name of its object: the server
                (ServerDefense.cpp updateVolumes, one bit per player and volume, at most kMaxVolumes) reports
                event.volume_entered / event.volume_left, node player.in_volume asks; e.g. with player.defeat a zone in
                which players die. Only the editor draws their edges; server API `volumes`; in the logic inspector the pin
                "Volume" is a list of the volumes of the map, the one selected in the scene first: Editor::volumePicker),
-               roads (AssetKind::Road, folder "Roads"; Scene::roads -> SceneRoad: a Catmull-Rom spline through the
+               roads (AssetKind::Road, folder "Roads"; Scene::roads -> SceneRoad: a centripetal Catmull-Rom spline
+               (roadSplinePoint: no overshoot where points stand unevenly far apart; an open road runs straight beyond
+               its ends) through the
                objects "road.point" below the road in the tree, in their order – fewer than two: a straight piece –,
                sampled every kRoadStep, on the terrain plus a lift, a little more where it passes over itself again at the
                same height (a level crossing: no flicker); file line "road ID WIDTH CLOSED". The height of its points
-               above the ground lifts it (eased from point to point: ramps, a level deck – SceneRoad::raised): a raised
+               above the ground lifts it: a monotone cubic curve along the road through those heights (roadSlopes,
+               Fritsch-Carlson – the slope never jumps and the curve never overshoots: ramps begin and end gently, the
+               top of a bridge is a crest; SceneRoad::raised). A raised
                road carries players and vehicles (groundHeight), has rails from kRoadRailFrom and below it a dam nobody
                passes – except where a lower road runs beneath (SceneRoad::underpass; PlayerMovement resolveRaisedRoads,
-               the same rule): a bridge; appendRoadDam draws dam, deck, rails and the faces at the opening. game/SceneObjects appendRoad
+               the same rule): a bridge; appendRoadDam draws dam, deck, rails and the faces at the opening. Where a spot
+               lies relative to the roads is asked per pass (rules/PlayerMovement.h roadSpots -> RoadSpot: the nearest
+               point of the center line of every run of pieces within reach; RoadSegment::road/along tell the pieces of
+               one road and the way along it) – never against single pieces: the piece ahead on a ramp lies higher and
+               would count as a wall or lift the figure in steps. game/SceneObjects appendRoad
                draws one ribbon with curbs, edge lines and a dashed center line; Scene::roadSegments -> MoveObstacles::
                roads on server and client: driving beside every road is slower (DriveRules::offroad, "rule offroad");
                no grass under roads, shapes and blocks on the ground: Scene::grassBare. Editor: "Add point" in the
@@ -1162,7 +1215,11 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                button in the options. 128² into the image atlas of the interface (HudRenderer binding 1, Renderer::uploadUiImages,
                Overlay::image: u from 2 = image atlas); a test run with --screenshot writes it as FILE.thumbnails.bmp.
                Game and editor share everything except main (CMake library b3d_client)
-src/models/    PlayerModel/TreeModels (procedural meshes), MonsterModel (forest creature with animation, nexus, enemy
+src/models/    PlayerModel/TreeModels (procedural meshes; the car: appendCarModel with a CarLook per vehicle – it
+               leans by the ground under its four wheels (Game::standingAt at carWheelSpot: up a ramp, across a
+               slope), out of a bend and with gas and brake, the front wheels turn into the bend and against a slide,
+               all wheels roll, flames at the back with a boost, a ring of lights with a shield; computed per frame on
+               every client from the states it shows, nothing of it in the network), MonsterModel (forest creature with animation, nexus, enemy
                village; eyes and crystal in the material "glow" 8 of character.frag; recolored and reshaped per enemy
                kind via MonsterPose::style = MonsterStyle of the template – bark/moss in shades of the two base colors,
                the eye color wanders in hue per individual; enemies with a custom model: monsterModelInstance, the rigid
@@ -1184,7 +1241,8 @@ src/models/    PlayerModel/TreeModels (procedural meshes), MonsterModel (forest 
                reduced to at most 1024² when loading. If the dimensions of a model change, adjust the collision too
                (bed: kBed* in rules/Defense.h)
 src/effects/   TorchFire (flame, sparks and point light of a torch from position + server time; who carries a torch
-               stands in the equipment), CombatEffects, TreeEffects, GrassTrail (grass gives way to all figures: trail,
+               stands in the equipment), CombatEffects, TreeEffects, VehicleEffects (smoke from the rear tires of a
+               vehicle that slides, dust off the road, sparks of a boost – from the states of all vehicles), GrassTrail (grass gives way to all figures: trail,
                straightens up in ~3.5 s; FrameLight.grassBenders -> grass.vert), Ambience (fog, leaves, birds, insects,
                fireflies: particles from world cells + server time, therefore the same for everyone without network) –
                purely visual, client-side

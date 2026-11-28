@@ -239,9 +239,10 @@ std::vector<NodeDef> buildCatalog() {
               "Side view: a player fell below the height \"Abyss\" of the play style."),
         event("event.goal_reached", "Player reaches the nexus", LogicEvent::GoalReached, {},
               {{"player", "Player", T::Player}}, "Side view: a player arrived at the nexus (goal of the level)."),
-        event("event.picked_up", "Player picks something up", LogicEvent::PickedUp, {},
+        event("event.picked_up", "Player picks something up", LogicEvent::PickedUp, {{"kind", "Kind", T::Number, -1}},
               {{"player", "Player", T::Player}, {"kind", "Kind", T::Number}},
-              "A player touched a pickup of the map (kind 0 = jump spring). It comes back after 20 s."),
+              "A player touched a pickup of the map (kind 0 = jump spring, 1 = item box; -1 = any). It is gone for a "
+              "while: the spring 20 s, the box 5 s. What the player gets is up to the rules."),
         event("event.volume_entered", "Player enters a volume", LogicEvent::VolumeEntered, {{"volume", "Volume##box", T::Text}},
               {{"player", "Player", T::Player}, {"volume", "Volume##box", T::Text}},
               "A player walked into a volume of the map (object \"Volume\" in the scene). Volume = the name of that "
@@ -287,6 +288,18 @@ std::vector<NodeDef> buildCatalog() {
               "Seconds until the end of the phase, -1 = without a time limit."),
         action("match.announce", "Message to everyone", "Match", LogicFn::Announce, {{"text", "Text", T::Text}, {"number", "Number", T::Number}},
                {}, "Line in the chat of all players. {} in the text is replaced by the number."),
+        action("match.announce_player", "Message about a player", "Match", LogicFn::AnnouncePlayer,
+               {{"text", "Text", T::Text}, {"player", "Player", T::Player}, {"number", "Number", T::Number}}, {},
+               "Line in the chat of all players. {name} in the text is replaced by the name of the player, {} by the number."),
+        action("match.set_bots", "Set computer players", "Match", LogicFn::SetBots,
+               {{"count", "Count", T::Number, 3}, {"character", "Character", T::Text}, {"strength", "Strength", T::Number, 1}}, {},
+               "Makes sure this many computer players are in the match (they join or leave; 0 = none). They are players "
+               "like the humans for the rules: they have values, enter volumes, pick things up and press the actions "
+               "of their character now and then. Character = the rune they play (empty = the one of the project). So "
+               "far they can drive - a vehicle follows the roads of the map; with any other character they stand. "
+               "Strength = how fast they drive (1 = nearly all their vehicle has, 0.8 = leisurely). They leave when "
+               "the last human does."),
+        value("match.bots", "Number of computer players", "Match", LogicFn::BotCount, {}, {{"count", "Count", T::Number}}, ""),
         action("match.log", "Into the server log", "Match", LogicFn::LogLine,
                {{"text", "Text", T::Text}, {"number", "Number", T::Number}}, {}, "Line in the output of the server. {} = the number."),
         value("match.setting_rounds", "Setting: rounds", "Match", LogicFn::SettingRounds, {},
@@ -353,10 +366,33 @@ std::vector<NodeDef> buildCatalog() {
                "Puts the player with full health at the start point of the map (without a bed) - also a defeated one."),
         action("player.give_power", "Give power", "Players", LogicFn::GivePower,
                {{"player", "Player", T::Player}, {"power", "Power", T::Number, 1}, {"seconds", "Seconds", T::Number}}, {},
-               "Side view: power 1 = double jump (a second jump in the air). Seconds 0 = until it "
-               "is taken."),
+               "Power 1 = double jump (side view: a second jump in the air), 2 = boost (a vehicle is faster and pushes "
+               "harder, also off the road), 3 = spin (a vehicle spins out: it does not obey and loses its speed), "
+               "4 = hold (the figure does not move by its keys: a countdown), 5 = shield (changes nothing by itself - "
+               "the rules ask for it, the others see a ring of light). Seconds 0 = until it is taken; every power "
+               "runs out on its own."),
         action("player.take_powers", "Take powers", "Players", LogicFn::TakePowers,
                {{"player", "Player", T::Player}}, {}, "The player loses all powers."),
+        action("player.take_power", "Take power", "Players", LogicFn::TakePower,
+               {{"player", "Player", T::Player}, {"power", "Power", T::Number, 1}}, {},
+               "The player loses this one power (numbers as in \"Give power\")."),
+        value("player.has_power", "Player has the power", "Players", LogicFn::HasPower,
+              {{"player", "Player", T::Player}, {"power", "Power", T::Number, 1}}, {{"result", "Result", T::Bool}},
+              "Whether the player has this power right now (numbers as in \"Give power\")."),
+        value("player.is_bot", "Player is a computer player", "Players", LogicFn::IsBot, {{"player", "Player", T::Player}},
+              {{"result", "Result", T::Bool}}, "True for the computer players of \"Set computer players\"."),
+        value("player.rank", "Rank of the player", "Players", LogicFn::PlayerRank,
+              {{"player", "Player", T::Player}, {"name", "Name", T::Text}}, {{"rank", "Rank", T::Number}, {"of", "Of", T::Number}},
+              "Where the player stands among all players (computer players too) by the value of this name: 1 = the "
+              "highest value. Of = how many players there are. E.g. the place in a race by the way driven."),
+        value("player.road_progress", "Way along the road", "Players", LogicFn::RoadProgress, {{"player", "Player", T::Player}},
+              {{"share", "Share", T::Number}, {"meters", "Meters", T::Number}, {"beside", "Beside", T::Number}},
+              "Where along the road of the map the player is: share 0..1 of its length from its first point (a closed "
+              "road: one lap), the same in m, and how far beside its middle (m). On a bridge the deck counts, below "
+              "it the road beneath. Without a road nearby: 0."),
+        value("player.speed", "Speed of the player", "Players", LogicFn::PlayerSpeed, {{"player", "Player", T::Player}},
+              {{"speed", "Speed", T::Number}, {"sideways", "Sideways", T::Number}},
+              "How fast the player moves forward (negative: backwards) and sideways, in m/s."),
         action("player.hurt", "Hurt player", "Players", LogicFn::HurtPlayer,
                {{"player", "Player", T::Player}, {"damage", "Damage", T::Number, 10}}, {},
                "Takes health from the player (armor does not count); at 0 they are defeated."),
@@ -388,6 +424,11 @@ std::vector<NodeDef> buildCatalog() {
               {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"place", "Place", T::Place}},
               "A projectile (\"Shoot projectile\") hit something or reached the end of its range. Player = who shot it "
               "(none for an enemy)."),
+        event("event.projectile_hit", "Projectile hits a player", LogicEvent::ProjectileHit, {{"name", "Name", T::Text}},
+              {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"hit", "Hit", T::Player}},
+              "A projectile a player shot met another player (or computer player) and ends there. It does not hurt them "
+              "by itself: what happens is up to this rule (spin a vehicle out, push, hurt). Without such a rule the "
+              "projectiles of players fly through other players."),
 
         // ------------------------------------------------------------------------------------ Events: behavior of enemies
         event("event.enemy_spawned", "Enemy appears", LogicEvent::EnemySpawned, {{"template", "Template", T::Template}},
@@ -478,7 +519,8 @@ std::vector<NodeDef> buildCatalog() {
                 {"damage", "Damage", T::Number, 20}, {"range", "Range", T::Number, 40}},
                {},
                "A glowing projectile flies from the eyes of the player along their view (speed in m/s, range in m). It "
-               "hurts the first enemy it meets; where it ends, \"Projectile lands\" runs with this name."),
+               "hurts the first enemy it meets; where it ends, \"Projectile lands\" runs with this name. From a "
+               "vehicle it starts at its front and follows the ground and the roads."),
         value("player.nearest", "Nearest player", "Players", LogicFn::NearestPlayer,
               {{"place", "Place", T::Place}, {"radius", "Radius", T::Number, 20}},
               {{"player", "Player", T::Player}, {"found", "Found", T::Bool}}, "The living player nearest to the place within the radius (m)."),
@@ -659,6 +701,10 @@ std::vector<NodeDef> buildCatalog() {
               "Velocity in m/s (speed: on the ground plane)."),
         value("camera.figure_health", "Health of the figure", "Camera", LogicFn::FigureHealth, {},
               {{"health", "Health", T::Number}, {"share", "Share", T::Number}}, "Share: 1 = full, 0 = defeated."),
+        value("camera.figure_power", "Figure has the power", "Camera", LogicFn::OwnPower, {{"power", "Power", T::Number, 2}},
+              {{"result", "Result", T::Bool}},
+              "Whether the own figure has this power right now (numbers as in \"Give power\": 2 = boost - e.g. a wider "
+              "view angle while it lasts)."),
         value("camera.action_held", "Action is held", "Camera", LogicFn::OwnActionHeld, {{"name", "Name", T::Text}},
               {{"result", "Result", T::Bool}},
               "Whether the player holds the key of this action of their character right now (zoom while aiming, look "
@@ -721,6 +767,12 @@ std::vector<NodeDef> buildCatalog() {
         value("hud.match", "State of the match", "HUD", LogicFn::HudMatch, {},
               {{"seconds", "Seconds left", T::Number}, {"enemies", "Enemies", T::Number}, {"nexus", "Nexus", T::Number}, {"round", "Round", T::Number}},
               "Time left of the phase (-1 = no limit), enemies left, health of the nexus, round."),
+        value("hud.motion", "Own movement", "HUD", LogicFn::OwnMotion, {},
+              {{"speed", "Speed", T::Number}, {"forward", "Forward", T::Number}, {"on_ground", "On the ground", T::Bool}},
+              "How fast the own figure moves in m/s (forward: negative when it rolls backwards) - e.g. a speedometer."),
+        value("hud.power", "Own power", "HUD", LogicFn::OwnPower, {{"power", "Power", T::Number, 2}},
+              {{"result", "Result", T::Bool}},
+              "Whether the own figure has this power right now (numbers as in \"Give power\")."),
         value("hud.item_count", "Own items", "HUD", LogicFn::HudItemCount, {{"item", "Item", T::Item, 0, "Gold"}},
               {{"count", "Count", T::Number}}, "How many of this item the own player carries."),
         value("hud.action_held", "Action is held", "HUD", LogicFn::OwnActionHeld, {{"name", "Name", T::Text}},

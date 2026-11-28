@@ -171,11 +171,11 @@ std::string Server::adminStateJson() const {
         const Client& c = clients_[i];
         if (!c.active) continue;
         players += std::format(
-            "{}{{\"id\":{},\"name\":{},\"npc\":{},\"faction\":{},\"health\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},"
-            "\"yaw_deg\":{:.0f}}}",
-            players.empty() ? "" : ",", i, jsonString(c.name), c.npc ? "true" : "false",
+            "{}{{\"id\":{},\"name\":{},\"npc\":{},\"bot\":{},\"faction\":{},\"health\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},"
+            "\"yaw_deg\":{:.0f},\"speed\":{:.1f},\"powers\":{}}}",
+            players.empty() ? "" : ",", i, jsonString(c.name), c.npc ? "true" : "false", c.bot ? "true" : "false",
             jsonString(factionDef(c.faction).key), c.life.health, c.state.feet.x, c.state.feet.y, c.state.feet.z,
-            c.state.yaw * 180.0f / kPi);
+            c.state.yaw * 180.0f / kPi, c.state.velForward, c.state.powers);
     }
     std::string fields = std::format("\"mode\":{},\"clock\":{},\"players\":[{}]",
                                      jsonString(defenseMode() ? "defense" : "free"),
@@ -673,6 +673,54 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (name.empty()) return fail("Specify PLAYER_ID NAME [LOUDNESS].");
              s.sendSound(*c, name, loudness, nullptr);
              return ok();
+         }},
+        {"bots", "[COUNT [CHARACTER]]",
+         "Computer players of the match (they drive along the roads of the map; with a character that is no vehicle "
+         "they stand): without arguments the list, with COUNT that many join or leave (0 = none), playing CHARACTER "
+         "(rune of the kind Character; none = the one of the project)",
+         [](Server& s, std::string& args, double now) {
+             int count = 0;
+             if (number(args, count)) {
+                 if (!s.defenseMode()) return fail("Only a match with a project has computer players.");
+                 while (!args.empty() && args.front() == ' ') args.erase(0, 1);
+                 if (!args.empty() && s.styles_.characterIndex(args) < 0) return fail("There is no character of that name (command character).");
+                 s.setBots(count, args, now);
+             }
+             std::string list;
+             for (size_t i = 0; i < s.clients_.size(); ++i) {
+                 const Client& c = s.clients_[i];
+                 if (!c.active || !c.bot) continue;
+                 list += std::format("{}{{\"id\":{},\"name\":{},\"character\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},"
+                                     "\"speed\":{:.1f},\"powers\":{}}}",
+                                     list.empty() ? "" : ",", i, jsonString(c.name), jsonString(s.styles_.character(c.character).name),
+                                     c.state.feet.x, c.state.feet.y, c.state.feet.z, c.state.velForward, c.state.powers);
+             }
+             return ok(std::format("\"bots\":[{}]", list));
+         }},
+        {"power", "PLAYER_ID NUMBER [SECONDS]",
+         "Gives a player a power (1 double jump, 2 boost, 3 spin, 4 hold, 5 shield; SECONDS 0 or none = until taken); "
+         "NUMBER 0 takes all powers",
+         [](Server& s, std::string& args, double now) {
+             int player = -1, power = 0;
+             float seconds = 0;
+             if (!number(args, player) || !number(args, power)) return fail("Specify PLAYER_ID and NUMBER.");
+             if (!args.empty() && !number(args, seconds)) return fail("SECONDS is not a number.");
+             Client* c = s.clientById(player);
+             if (!c || c->npc) return fail("This player does not exist.");
+             if (power < 0 || power > kPowerCount) return fail("There is no power of that number.");
+             if (power == 0) s.takePower(*c, 0);
+             else s.givePower(*c, power, seconds, now);
+             return ok(std::format("\"powers\":{}", c->state.powers));
+         }},
+        {"pickups", "",
+         "Pickups of the map (jump springs, item boxes): number, kind, position and whether it lies there right now",
+         [](Server& s, std::string&, double) {
+             std::string list;
+             for (size_t i = 0; i < s.pickups_.size(); ++i)
+                 list += std::format("{}{{\"number\":{},\"kind\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},\"there\":{}}}",
+                                     list.empty() ? "" : ",", i, s.pickups_[i].kind, s.pickups_[i].position.x,
+                                     s.pickups_[i].position.y, s.pickups_[i].position.z, s.pickupBackAt_[i] == 0 ? "true" : "false");
+             return ok(std::format("\"pickups\":[{}]", list));
          }},
         {"volumes", "",
          "Volumes of the map (invisible boxes the logic of the project asks about): object number, name, center, "

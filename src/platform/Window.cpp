@@ -300,6 +300,10 @@ void Window::setCursor(CursorShape shape) {
 float Window::displayScale() const { return hwnd_ ? (float)GetDpiForWindow(hwnd_) / 96.0f : 1.0f; }
 
 void Window::setMouseCaptured(bool captured) {
+    if (hidden_) { // a test run without a window on the screen never has the focus: it plays as if it had the mouse
+        input_.setCaptured(captured); // (so --hold, --walk and the like work), the real cursor stays untouched
+        return;
+    }
     if (captured && !hasFocus()) return;
     if (captured == input_.isMouseCaptured()) return;
     input_.setCaptured(captured);

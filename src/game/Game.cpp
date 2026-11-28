@@ -482,6 +482,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
                 .time = time_,
                 .actions = ownCharacter().actions,
                 .actionsHeld = ownActionsHeld(),
+                .powers = s.powers,
             };
             cameraGraphs_.run(own, frame, camera);
         }
@@ -528,6 +529,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
             ambience_.build(camera.position, clock_, serverTime, wind_, treeFx_.motions(), particles_);
         else particles_.clear();
         combatFx_.appendParticles(particles_); // impact: flash and sparks
+        vehicleFx_.appendParticles(particles_); // vehicles: tire smoke, dust, sparks of a boost
         if (choosing_) appendChoiceModels(); // figure choice: all five instead of the own one
         else appendOwnModel(firstPerson, dt); // last: the axe in front of the camera casts no shadow
         // Torches: flames (particles) and light, from the server time – the same for everyone
@@ -866,6 +868,37 @@ Camera Game::choiceCamera() const {
     c.pitch = radians(-6.0f);
     c.fovYDegrees = 40.0f;
     return c;
+}
+
+// What vehicles add to the picture and the sound beyond their model – from the states every client has, so everyone
+// hears and sees the same: the engine by the speed, tires that howl and smoke when the car slides, dust off the road,
+// sparks out of the back while a boost lasts
+void Game::updateVehicles(float dt) {
+    vehicleSounds_.clear();
+    auto add = [&](uint32_t id, const PlayerState& state, const CharacterStyle& style, bool own) {
+        const DriveRules& rules = style.drive;
+        const float rev = std::abs(state.velForward) / std::max(rules.topSpeed, 1.0f);
+        const float slide = state.onGround ? std::clamp((std::abs(state.velRight) - 2.5f) / 7.0f, 0.0f, 1.0f) : 0.0f;
+        vehicleSounds_.push_back({.id = id, .position = state.feet + Vec3{0, 0.6f, 0}, .rev = rev, .slide = slide, .own = own});
+        RoadSpot spot;
+        const bool onRoad = sceneRoads_.empty() || roadSpots(sceneRoads_, state.feet, 0.0f, &spot, 1) > 0;
+        vehicleFx_.track(id, state, slide, onRoad, dt);
+    };
+    if (player_.state().figure == kFigureCar && !ownDead() && world_) add(0xFFFFu, player_.state(), ownCharacter(), true);
+    for (const RemotePlayers::Shown& s : remotes_.shown()) {
+        if (!s.vehicle || s.health <= 0) continue;
+        if (const PlayerState* state = remotes_.stateOf(s.id)) add(s.id, *state, playStyles_.character(s.character), false);
+    }
+    audio_.trackVehicles(vehicleSounds_, dt);
+    vehicleFx_.update(dt);
+}
+
+float Game::standingAt(const Vec3& at) const {
+    if (!world_) return at.y;
+    MoveObstacles obstacles;
+    obstacles.shapes = allShapes_;
+    obstacles.roads = sceneRoads_;
+    return standingHeight(*world_, at, obstacles);
 }
 
 void Game::updateCharacterChoice() {
@@ -1272,6 +1305,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     swing_ = -1;
     mode_ = Mode::Local;
     combatFx_.clear();
+    vehicleFx_.clear();
     audio_.resetTracking();
     player_.setFlying(options_.fly);
     shake_ = 0;
@@ -1518,6 +1552,7 @@ void Game::updateNetwork(double now) {
             onlineFaction_ = welcome->faction;
             ownHealth_ = kBaseHealth; // the exact value comes with the first snapshot
             combatFx_.clear();
+            vehicleFx_.clear();
             shake_ = 0;
             hasCombatState_ = false;
             hurtAt_ = hitAt_ = -100;
@@ -1613,7 +1648,9 @@ void Game::updateNetwork(double now) {
             const uint8_t changes = defense_.state().changes;
             std::vector<std::string> events;
             defense_.onDefense(*defense, events, bindings_);
-            if (sideView()) events.clear(); // the hints concern the defense (bed, voting, nexus)
+            // The hints concern the defense (bed, voting, nexus): not in a jump and run, and not where the project
+            // draws its own HUD instead of the built-in one – its HUD rune says in its own words what a phase means
+            if (sideView() || !hudGraph_.builtin()) events.clear();
             if (defense->state.changes != changes) ready_ = false; // new phase: the server has cleared the votes
             for (std::string& e : events) notify(std::move(e), UiColor::kAccent);
         } else if (auto* monsters = std::get_if<MonstersMsg>(&message)) {
@@ -1807,7 +1844,13 @@ void Game::updatePlaying(float dt, double now) {
     int steps = player_.update(input, bindings_, *world_, dt);
     if (mode_ == Mode::Online && steps > 0) net_.sendInput(player_.pendingCommands(), inventory_.pendingActions(), now);
     if (mode_ == Mode::Local) updateLocalWorld(dt); // NPC and combat (online the server does that)
-    remotes_.update(dt);
+    remotes_.update(dt, [this](const Vec3& at) { return standingAt(at); });
+    if (player_.state().figure == kFigureCar) { // the own vehicle: lean, steering, wheels
+        float ground[4];
+        for (int wheel = 0; wheel < 4; ++wheel) ground[wheel] = standingAt(carWheelSpot(player_.state(), wheel));
+        ownCar_.update(player_.state(), ground, dt);
+    }
+    updateVehicles(dt);
     if (defense_.active()) updateDefense(dt);
 
     // Sound: footsteps (own and others), blows of the others

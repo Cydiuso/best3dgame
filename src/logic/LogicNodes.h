@@ -141,6 +141,8 @@ enum class LogicEvent : uint8_t {
     CharacterAction, // name (an action of the character was pressed in this step)
     // Graph of a HUD rune (client):
     HudFrame,       // seconds since the last frame, time (s)
+    // Rules of a match, continued:
+    ProjectileHit,  // player (who shot), name, hit (the player it met; only computed if a rule asks)
     Count,
 };
 
@@ -191,6 +193,16 @@ enum class LogicFn : uint16_t {
     HudText, HudBar, HudBox,
     // Graphs on the client (camera, HUD): an action of the own character is held
     OwnActionHeld,
+    // Rules of a match, continued (server/ServerRunes.cpp):
+    TakePower, HasPower,      // player, power (numbered from 1, rules/SideScroller.h SidePower)
+    SetBots, BotCount, IsBot, // computer players: count + character; -> count; player -> truth
+    PlayerRank,               // player, name of a value -> rank among all players by that value (1 = the highest), of
+    RoadProgress,             // player -> share of the road driven (0..1), m along it, m beside its middle
+    PlayerSpeed,              // player -> m/s (forward, sideways)
+    AnnouncePlayer,           // text, player, number: line in the chat with the name of the player
+    // Graphs on the client (camera, HUD): motion and powers of the own figure
+    OwnMotion,                // -> speed (m/s), forward (m/s), on the ground
+    OwnPower,                 // power -> truth
     Count,
 };
 

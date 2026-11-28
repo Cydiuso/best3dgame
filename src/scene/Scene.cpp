@@ -68,6 +68,8 @@ constexpr AssetDef kAssets[] = {
     {"block.grass", trKey("Grass block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
     {"block.stone", trKey("Stone block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
     {"pickup.spring", trKey("Jump spring"), trKey("Jump and run"), AssetKind::Pickup, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
+    // An item box: whoever touches it takes it (any movement – on foot, a vehicle); the rules decide what it gives
+    {"pickup.box", trKey("Item box"), trKey("General"), AssetKind::Pickup, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
     // Shapes (ShapeKind): bodies of any size for building a level, with collision
     // A model file of the project: the asset browser has one card per file (SceneEntity::model)
     {"model.file", trKey("Model"), trKey("Models"), AssetKind::ModelFile},
@@ -533,6 +535,49 @@ std::vector<ShapeCollider> Scene::shapes(const Terrain& terrain) const {
     return out;
 }
 
+namespace {
+// A point of the smooth line through the control points of a road, between p1 and p2 (u = 0..1); p0 and p3 are the
+// neighbors that bend it. Centripetal Catmull-Rom (Barry and Goldman): the knots lie the square root of the distances
+// apart, so the line never overshoots or loops where points stand unevenly far apart – the uniform kind does. Only x
+// and z (the height has its own curve, roadHeights)
+Vec3 roadSplinePoint(const Vec3& p0, const Vec3& p1, const Vec3& p2, const Vec3& p3, float u) {
+    auto knot = [](const Vec3& a, const Vec3& b) { return std::max(std::sqrt(std::hypot(b.x - a.x, b.z - a.z)), 1e-3f); };
+    const float t0 = 0, t1 = t0 + knot(p0, p1), t2 = t1 + knot(p1, p2), t3 = t2 + knot(p2, p3);
+    const float t = t1 + (t2 - t1) * u;
+    auto mix = [](const Vec3& a, const Vec3& b, float ta, float tb, float at) {
+        const float w = (at - ta) / (tb - ta);
+        return Vec3{a.x + (b.x - a.x) * w, 0, a.z + (b.z - a.z) * w};
+    };
+    const Vec3 a1 = mix(p0, p1, t0, t1, t), a2 = mix(p1, p2, t1, t2, t), a3 = mix(p2, p3, t2, t3, t);
+    const Vec3 b1 = mix(a1, a2, t0, t2, t), b2 = mix(a2, a3, t1, t3, t);
+    return mix(b1, b2, t1, t2, t);
+}
+
+// Slopes at the control points for the height of a road (m per m along it): a cubic curve through the heights whose
+// slope never jumps and which never rises above or sinks below the heights it connects (monotone cubic, Fritsch and
+// Carlson) – a ramp begins and ends gently, the highest point of a bridge is a crest, and a road on the ground stays
+// on it. at = m along the road at each point, height = m above the ground there (closed: both with the first point
+// repeated at the end)
+std::vector<float> roadSlopes(const std::vector<float>& at, const std::vector<float>& height, bool closed) {
+    const size_t n = at.size();
+    std::vector<float> rise(n > 0 ? n - 1 : 0), slope(n, 0.0f);
+    for (size_t i = 0; i + 1 < n; ++i) rise[i] = (height[i + 1] - height[i]) / std::max(at[i + 1] - at[i], 1e-3f);
+    auto between = [&](size_t before, size_t after) { // the slope where the pieces `before` and `after` meet
+        const float a = rise[before], b = rise[after];
+        if (a * b <= 0) return 0.0f; // a crest, a hollow or level on one side: flat
+        const float la = at[before + 1] - at[before], lb = at[after + 1] - at[after];
+        const float wa = 2 * lb + la, wb = lb + 2 * la; // (weighted harmonic mean: the gentler side counts more)
+        return (wa + wb) / (wa / a + wb / b);
+    };
+    for (size_t i = 1; i + 1 < n; ++i) slope[i] = between(i - 1, i);
+    if (n >= 2) {
+        if (closed) slope[0] = slope[n - 1] = between(n - 2, 0);
+        else slope[0] = rise[0], slope[n - 1] = rise[n - 2]; // an open road may end on its ramp
+    }
+    return slope;
+}
+} // namespace
+
 std::vector<SceneRoad> Scene::roads(const Terrain& terrain) const {
     constexpr float kLift = 0.04f;      // m above the terrain (against flicker with the ground)
     constexpr float kOverLift = 0.05f;  // m more where the road passes over itself again
@@ -561,38 +606,66 @@ std::vector<SceneRoad> Scene::roads(const Terrain& terrain) const {
         r.entity = road.id;
         r.halfWidth = road.roadWidth * 0.5f;
         r.closed = road.roadClosed && points.size() >= 3;
-        // Catmull-Rom through the points (horizontal; the height comes from the terrain): segment i from p1 to p2
+        // The line through the points (horizontal): piece i from point i to point i + 1. An open road continues
+        // straight beyond its ends (a mirrored neighbor), so its first and last piece do not bend
         const size_t n = points.size(), segments = r.closed ? n : n - 1;
         auto at = [&](long i) {
             if (r.closed) return points[(size_t)(((i % (long)n) + (long)n) % (long)n)];
-            return points[(size_t)std::clamp(i, 0L, (long)n - 1)];
+            if (i < 0) return points[0] * 2.0f - points[1];
+            if (i >= (long)n) return points[n - 1] * 2.0f - points[n - 2];
+            return points[(size_t)i];
         };
+        std::vector<size_t> pieceStart; // per piece: its first sample
         for (size_t i = 0; i < segments; ++i) {
             const Vec3 p0 = at((long)i - 1), p1 = at((long)i), p2 = at((long)i + 1), p3 = at((long)i + 2);
-            const float length = std::hypot(p2.x - p1.x, p2.z - p1.z);
+            // Samples every kRoadStep along the curve (its length from a finer walk: a bend is longer than its chord)
+            float length = 0;
+            Vec3  walked = p1;
+            for (int k = 1; k <= 16; ++k) {
+                const Vec3 next = roadSplinePoint(p0, p1, p2, p3, (float)k / 16.0f);
+                length += std::hypot(next.x - walked.x, next.z - walked.z);
+                walked = next;
+            }
             const int steps = std::max(1, (int)std::ceil(length / kRoadStep));
             const bool last = !r.closed && i + 1 == segments;
+            pieceStart.push_back(r.center.size());
             for (int k = 0; k < steps + (last ? 1 : 0); ++k) {
-                const float t = (float)k / (float)steps, t2 = t * t, t3 = t2 * t;
-                auto spline = [&](float a, float b, float c, float d) {
-                    return 0.5f * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
-                };
-                const float x = spline(p0.x, p1.x, p2.x, p3.x), z = spline(p0.z, p1.z, p2.z, p3.z);
+                const Vec3 c = roadSplinePoint(p0, p1, p2, p3, (float)k / (float)steps);
                 if (!r.center.empty()) {
                     const Vec3& prev = r.center.back();
-                    r.distance.push_back(r.distance.back() + std::hypot(x - prev.x, z - prev.z));
+                    r.distance.push_back(r.distance.back() + std::hypot(c.x - prev.x, c.z - prev.z));
                 } else {
                     r.distance.push_back(0);
                 }
-                r.center.push_back({x, terrain.heightAt(x, z), z});
-                const float ease = t2 * (3.0f - 2.0f * t); // height: level at every point, smooth in between
-                r.raised.push_back(p1.y + (p2.y - p1.y) * ease);
+                r.center.push_back({c.x, terrain.heightAt(c.x, c.z), c.z});
             }
+        }
+        const size_t count = r.center.size();
+        r.length = r.distance.back();
+        if (r.closed) r.length += std::hypot(r.center[0].x - r.center[count - 1].x, r.center[0].z - r.center[count - 1].z);
+        // Heights: a curve along the road through the heights of the points (roadSlopes)
+        std::vector<float> knotAt, knotHeight;
+        for (size_t i = 0; i < n; ++i) {
+            knotAt.push_back(i < segments ? r.distance[pieceStart[i]] : r.distance.back());
+            knotHeight.push_back(points[i].y);
+        }
+        if (r.closed) {
+            knotAt.push_back(r.length);
+            knotHeight.push_back(points[0].y);
+        }
+        const std::vector<float> slopes = roadSlopes(knotAt, knotHeight, r.closed);
+        r.raised.resize(count);
+        for (size_t piece = 0, k = 0; k < count; ++k) {
+            while (piece + 2 < knotAt.size() && r.distance[k] >= knotAt[piece + 1]) ++piece;
+            const float span = std::max(knotAt[piece + 1] - knotAt[piece], 1e-3f);
+            const float t = std::clamp((r.distance[k] - knotAt[piece]) / span, 0.0f, 1.0f), t2 = t * t, t3 = t2 * t;
+            const float h = (2 * t3 - 3 * t2 + 1) * knotHeight[piece] + (t3 - 2 * t2 + t) * span * slopes[piece] +
+                            (-2 * t3 + 3 * t2) * knotHeight[piece + 1] + (t3 - t2) * span * slopes[piece + 1];
+            r.raised[k] = std::max(0.0f, h);
         }
         // Where the road comes over a spot it passed before (not its own neighborhood), the later pass lies on top;
         // ramped in and out over one width, so the surface does not step
-        const size_t count = r.center.size();
-        const float total = r.distance.empty() ? 0 : r.distance.back();
+        const float total = r.length;
         std::vector<float> over(count, 0.0f);
         const float reach = 2.0f * (r.halfWidth + kRoadCurb);
         for (size_t i = 0; i < count; ++i)
@@ -639,14 +712,17 @@ std::vector<SceneRoad> Scene::roads(const Terrain& terrain) const {
 
 std::vector<RoadSegment> Scene::roadSegments(const Terrain& terrain) const {
     std::vector<RoadSegment> out;
+    uint16_t number = 0;
     for (const SceneRoad& r : roads(terrain)) {
         const size_t count = r.center.size();
         for (size_t i = 0; i + 1 < count + (r.closed ? 1 : 0); ++i) {
             const Vec3 &a = r.center[i], &b = r.center[(i + 1) % count];
             const size_t j = (i + 1) % count;
             out.push_back({.ax = a.x, .az = a.z, .bx = b.x, .bz = b.z, .halfWidth = r.halfWidth + kRoadCurb, // (curbs too)
-                           .ay = a.y + r.lift[i], .by = b.y + r.lift[j], .raisedA = r.raised[i], .raisedB = r.raised[j]});
+                           .ay = a.y + r.lift[i], .by = b.y + r.lift[j], .raisedA = r.raised[i], .raisedB = r.raised[j],
+                           .along = r.distance[i], .roadLength = r.length, .road = number, .closed = r.closed});
         }
+        ++number;
     }
     return out;
 }

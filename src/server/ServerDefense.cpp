@@ -18,6 +18,14 @@ constexpr float kHitTolerance = 1.5f;   // m more reach than at the client (as w
 PlayerState Server::nexusSpawn(const Client* who) {
     // Map with spawn points: at one of them (random, somewhat spread), view as placed
     if (const std::vector<MapPlaces::Spawn>& spawns = world_.places().spawns; !spawns.empty()) {
+        // A vehicle: every one at a spawn point of its own, exactly as placed – the spawn points are the start grid,
+        // in the order of the players
+        if (who && styles_.character(who->character).driveRules()) {
+            size_t place = 0;
+            for (const Client* c = clients_.data(); c < who; ++c) place += c->active ? 1 : 0;
+            const MapPlaces::Spawn& s = spawns[place % spawns.size()];
+            return spawnPlayerState(world_, s.x, s.z, s.yaw);
+        }
         const MapPlaces::Spawn& s = spawns[std::min((size_t)(rng_.uniform() * (float)spawns.size()), spawns.size() - 1)];
         if (const SideRules* side = who ? sideOf(*who) : sideRules()) { // side view: there, on the block below, view right
             PlayerState state = spawnPlayerState(world_, s.x, side->laneZ, kPi * 0.5f);
@@ -54,7 +62,7 @@ std::vector<BedView> Server::bedViews() const {
     for (const auto& [key, bed] : beds_) {
         BedView v{.owner = 255, .x = bed.x, .z = bed.z, .yaw = bed.yaw};
         for (size_t i = 0; i < clients_.size(); ++i)
-            if (clients_[i].active && !clients_[i].npc && clients_[i].key == key) v.owner = (uint8_t)i;
+            if (clients_[i].connected() && clients_[i].key == key) v.owner = (uint8_t)i;
         views.push_back(v);
     }
     return views;
@@ -437,7 +445,7 @@ void Server::resetDefense(double now) {
 }
 
 int Server::readyCount() const {
-    return (int)std::ranges::count_if(clients_, [](const Client& c) { return c.active && !c.npc && c.ready; });
+    return (int)std::ranges::count_if(clients_, [](const Client& c) { return c.connected() && c.ready; });
 }
 
 void Server::handleVote(Client& client, bool ready) {
@@ -662,9 +670,9 @@ void Server::updateVolumes() {
     }
 }
 
-// Runs while any character of the match plays jump and run; each player by their own character
-void Server::updateSideGame(double now) {
-    const float goalY = sideStandHeight(defense_.nexusX, world_.places().nexus ? world_.places().nexus->y + 1.0f : 1e9f);
+// Pickups of the map (scene/Scene.h ScenePickup), for every kind of movement: whoever touches one takes it – it is
+// gone for a while – and the rules hear "Player picks something up" with its kind. What it gives is up to them
+void Server::updatePickups(double now) {
     for (size_t i = 0; i < pickups_.size(); ++i) // pickup comes back
         if (pickupBackAt_[i] != 0 && now >= pickupBackAt_[i]) {
             pickupBackAt_[i] = 0;
@@ -672,12 +680,56 @@ void Server::updateSideGame(double now) {
             defenseDirty_ = true;
         }
     for (size_t id = 0; id < clients_.size(); ++id) {
+        const Client& c = clients_[id];
+        if (!c.active || c.npc || !c.life.alive()) continue;
+        const CharacterStyle& style = styles_.character(c.character);
+        const DriveRules* drive = style.driveRules();
+        const bool  side = style.movement == Movement::Side; // (in its plane: only along it counts)
+        const float reach = kPickupReach + (drive ? drive->bodyRadius : 0.0f);
+        const Vec3& feet = c.state.feet;
+        for (size_t p = 0; p < pickups_.size(); ++p) {
+            const Vec3& at = pickups_[p].position;
+            if (pickupBackAt_[p] != 0 || feet.y > at.y + 2.0f || feet.y + 1.8f < at.y) continue;
+            const float dx = feet.x - at.x, dz = side ? 0.0f : feet.z - at.z;
+            if (dx * dx + dz * dz > reach * reach) continue;
+            pickupBackAt_[p] = now + (pickups_[p].kind == 1 ? kPickupBoxSeconds : kPickupSeconds);
+            defense_.pickupsTaken |= 1u << p;
+            defenseDirty_ = true;
+            fireLogic(LogicEvent::PickedUp, {(double)id, (double)pickups_[p].kind});
+        }
+    }
+}
+
+// Powers (PlayerState::powers, rules/SideScroller.h): each one runs out on its own
+void Server::givePower(Client& c, int power, double seconds, double now) {
+    if (power < 1 || power > kPowerCount) return;
+    c.state.powers |= (uint8_t)(1u << (power - 1));
+    c.powerUntil[power - 1] = seconds > 0 ? now + seconds : 0.0;
+}
+
+void Server::takePower(Client& c, int power) {
+    for (int i = 0; i < kPowerCount; ++i) {
+        if (power != 0 && power != i + 1) continue;
+        c.state.powers &= (uint8_t)~(1u << i);
+        c.powerUntil[i] = 0;
+    }
+    if (power == 0) c.state.powers = 0;
+}
+
+void Server::updatePowers(double now) {
+    for (Client& c : clients_) {
+        if (!c.active || c.state.powers == 0) continue;
+        for (int i = 0; i < kPowerCount; ++i)
+            if (c.powerUntil[i] > 0 && now >= c.powerUntil[i]) takePower(c, i + 1);
+    }
+}
+
+// Runs while any character of the match plays jump and run; each player by their own character
+void Server::updateSideGame(double now) {
+    const float goalY = sideStandHeight(defense_.nexusX, world_.places().nexus ? world_.places().nexus->y + 1.0f : 1e9f);
+    for (size_t id = 0; id < clients_.size(); ++id) {
         Client& c = clients_[id];
         if (!c.active || c.npc) continue;
-        if (c.powersUntil > 0 && now >= c.powersUntil) { // power with a time limit has expired
-            c.state.powers = 0;
-            c.powersUntil = 0;
-        }
         const SideRules* own = sideOf(c);
         if (!c.life.alive() || !own) continue;
         const SideRules& side = *own;
@@ -689,15 +741,6 @@ void Server::updateSideGame(double now) {
         const bool atGoal = std::abs(feet.x - defense_.nexusX) < kGoalReach && std::abs(feet.y - goalY) < 3.0f;
         if (atGoal && !c.atGoal) fireLogic(LogicEvent::GoalReached, {(double)id});
         c.atGoal = atGoal;
-        for (size_t p = 0; p < pickups_.size(); ++p) {
-            const Vec3& at = pickups_[p].position;
-            if (pickupBackAt_[p] != 0 || std::abs(feet.x - at.x) > kPickupReach || feet.y > at.y + 2.0f || feet.y + 1.8f < at.y)
-                continue;
-            pickupBackAt_[p] = now + kPickupSeconds;
-            defense_.pickupsTaken |= 1u << p;
-            defenseDirty_ = true;
-            fireLogic(LogicEvent::PickedUp, {(double)id, (double)pickups_[p].kind});
-        }
         // Touching enemies: from above you defeat them and bounce off, otherwise they hit
         const float facing = c.state.yaw >= 0 ? 1.0f : -1.0f;
         for (Monster& m : monsters_) {
@@ -1063,6 +1106,9 @@ void Server::updateDefense(double now) {
     if (!projectiles_.empty()) updateProjectiles(now);
     // Enemies of a wave and ones summoned by the AI (chat "/ki") run in every phase
     if (!monsters_.empty() || monstersToSpawn_ > 0) updateMonsters(now);
+    if (botCount() > 0) updateBots(now); // computer players: their step of this tick
+    updatePowers(now);
+    if (!pickups_.empty()) updatePickups(now);
     if (defenseMode() && styles_.anySide()) updateSideGame(now);
     if (!volumes_.empty()) updateVolumes();
     if (waveActive_ && monstersToSpawn_ == 0 && defense_.enemiesLeft == 0) {
@@ -1078,7 +1124,7 @@ void Server::updateDefense(double now) {
     if (!live_.empty() && ((objectsDirty_ && (!objectsMoving_ || tick_ % 3 == 0)) || tick_ % kTickRate == 11)) sendObjects();
     if (tick_ % kSnapshotInterval == 0 && (!projectiles_.empty() || projectilesShown_)) sendProjectiles();
     for (Client& c : clients_) // values for the HUD rune: after a change (at most 10/s) and every 2 s
-        if (c.active && !c.npc && ((c.hudDirty && now - c.hudSentAt >= 0.1) || now - c.hudSentAt >= 2.0)) sendHud(c, now);
+        if (c.connected() && ((c.hudDirty && now - c.hudSentAt >= 0.1) || now - c.hudSentAt >= 2.0)) sendHud(c, now);
     // Enemies 20 times per s; if only resting guards stand around, twice per s (30 guards would otherwise be ~8 KB/s
     // per player)
     const int monsterInterval = monstersQuiet_ && !monsters_.empty() ? kTickRate / 2 : kMonsterInterval;

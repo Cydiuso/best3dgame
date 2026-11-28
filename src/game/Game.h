@@ -37,6 +37,7 @@
 #include "effects/TreeEffects.h"
 #include "effects/Ambience.h"
 #include "effects/TorchFire.h"
+#include "effects/VehicleEffects.h"
 #include "world/Wind.h"
 #include "game/GrassField.h"
 #include "platform/Clock.h"
@@ -612,6 +613,12 @@ private:
     bool                openPauseOptions_ = false; // --page pause-optionen: open it right away at the first pause menu
     bool                openDebugPanel_ = false;   // --page debug
     PlayerAnimation     ownAnimation_; // own figure (only visible in the character view)
+    CarLook             ownCar_;       // own vehicle: how it leans, steers and rolls (models/PlayerModel.h)
+    VehicleEffects      vehicleFx_;    // dust and smoke of all vehicles (effects/VehicleEffects.h)
+    std::vector<GameAudio::Vehicle> vehicleSounds_; // buffer: the vehicles to hear in this frame
+    void updateVehicles(float dt);     // sound and dust of the own vehicle and the others
+    // Height of what carries a figure at this spot (terrain, raised roads, shapes) – for the picture of vehicles
+    float standingAt(const Vec3& at) const;
     size_t              shadowIndices_ = SIZE_MAX; // this many indices of dynamicObjects_ cast shadows
     // Felling trees
     Forest              forest_;      // the authority locally, a copy from the server online

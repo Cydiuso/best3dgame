@@ -560,6 +560,55 @@ std::vector<float> crickets(Rng& rng) {
     return finish(seamlessLoop(raw, loop, overlap), 0.35f);
 }
 
+// Bring the peak level to peak without fading the end out (a short loop that must close without a gap)
+std::vector<float> leveled(std::vector<float> out, float peak) {
+    float mean = 0, max = 1e-6f;
+    for (float v : out) mean += v;
+    mean /= (float)std::max<size_t>(out.size(), 1);
+    for (float& v : out) {
+        v -= mean;
+        max = std::max(max, std::abs(v));
+    }
+    for (float& v : out) v *= peak / max;
+    return out;
+}
+
+// Engine of a vehicle: one pulse per firing – a sharp rise, a soft decay –, the cylinders a little uneven, plus the
+// tone of the firing rate and half of it and some rasp. Half a second with a whole number of firings, so it repeats
+// without a seam at any pitch; the game shifts the pitch with the speed (GameAudio::trackVehicles)
+std::vector<float> engine(Rng& rng) {
+    const float loop = 0.5f, fire = 56.0f; // firings per second at pitch 1: 28 in the loop
+    const size_t count = (size_t)(loop * kRate);
+    std::vector<float> out(count);
+    Biquad body = Biquad::make(Kind::Lowpass, 620, 0.8f), growl = Biquad::make(Kind::Bandpass, 230, 2.0f);
+    for (int pass = 0; pass < 2; ++pass) // (the second time around the filters have settled: the loop closes)
+        for (size_t i = 0; i < count; ++i) {
+            const float t = timeOf(i), x = fire * t, phase = x - std::floor(x);
+            const int   cylinder = (int)std::floor(x) % 4;
+            const float strength = cylinder == 1 ? 0.72f : cylinder == 3 ? 0.86f : 1.0f;
+            const float pulse = (1.0f - std::exp(-phase * 40.0f)) * std::exp(-phase * 4.5f) * strength;
+            const float tone = 0.35f * std::sin(2.0f * kPi * fire * t) + 0.22f * std::sin(kPi * fire * t);
+            const float v = pulse + tone + 0.2f * rng.noise() * pulse;
+            out[i] = body(v) + 0.6f * growl(v);
+        }
+    return leveled(std::move(out), 0.6f);
+}
+
+// Tires sliding sideways: a hissing band of noise with a howl in it that flutters a little. Seamless; the game sets
+// the volume by how fast the vehicle slides
+std::vector<float> skid(Rng& rng) {
+    const float loop = 1.2f, overlap = 0.3f;
+    auto raw = silence(loop + overlap);
+    Biquad hiss = Biquad::make(Kind::Bandpass, 1500, 2.5f), howl = Biquad::make(Kind::Bandpass, 880, 9.0f);
+    Biquad low = Biquad::make(Kind::Highpass, 400, 0.7f);
+    for (size_t i = 0; i < raw.size(); ++i) {
+        const float t = timeOf(i), n = rng.noise();
+        const float flutter = 1.0f + 0.22f * std::sin(2.0f * kPi * 11.0f * t) + 0.12f * std::sin(2.0f * kPi * 3.4f * t);
+        raw[i] = low(hiss(n) + 1.6f * howl(n)) * flutter;
+    }
+    return leveled(seamlessLoop(raw, loop, overlap), 0.5f);
+}
+
 std::vector<float> storm(Rng& rng) {
     const float loop = 10.0f, overlap = 1.5f;
     auto raw = silence(loop + overlap);
@@ -642,6 +691,8 @@ std::vector<float> synthesizeSound(Sound sound, int variant) {
     case Sound::StepMud: return stepMud(rng);
     case Sound::StepWater: return stepWater(rng);
     case Sound::StepWood: return stepWood(rng);
+    case Sound::Engine: return engine(rng);
+    case Sound::Skid: return skid(rng);
     case Sound::Count: break;
     }
     return {};

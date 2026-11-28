@@ -164,12 +164,14 @@ struct SceneVolume {
     bool contains(const Vec3& point) const;
 };
 
-// A road of the map in the world: a smooth line (Catmull-Rom spline) through the points below the road object in the
-// tree, in their order (fewer than two: a straight piece along the road object itself). Sampled every kRoadStep;
-// the centers lie on the terrain plus a small lift – a little more where the road passes over itself again at the same
-// height (the later pass lies on top, so a level crossing does not flicker). A point higher above the ground lifts the
-// road (eased from point to point: ramps, a level deck at the top): a raised road is a dam with rails and carries what
-// is on it, and where a lower road runs beneath it is a bridge with an opening (rules/PlayerMovement.h RoadSegment).
+// A road of the map in the world: a smooth line through the points below the road object in the tree, in their order
+// (centripetal Catmull-Rom spline: no overshoot where points stand unevenly far apart; fewer than two points: a
+// straight piece along the road object itself). Sampled every kRoadStep; the centers lie on the terrain plus a small
+// lift – a little more where the road passes over itself again at the same height (the later pass lies on top, so a
+// level crossing does not flicker). A point higher above the ground lifts the road: its height follows a curve along
+// the road through the heights of the points whose slope never jumps and which never overshoots them (ramps that
+// begin and end gently, a crest at the top). A raised road is a dam with rails and carries what is on it, and where a
+// lower road runs beneath it is a bridge with an opening (rules/PlayerMovement.h RoadSegment).
 // Shared: the server and the prediction know where the road is (driving off it is slower, rules/PlayStyle.h
 // DriveRules::offroad), the client draws it (game/SceneObjects), the grass leaves it out
 constexpr float kRoadStep = 1.5f;     // m between two samples
@@ -178,6 +180,7 @@ struct SceneRoad {
     uint32_t           entity = 0;
     float              halfWidth = 5;  // m, half the driving surface
     bool               closed = false;
+    float              length = 0;     // m along the whole road (closed: back to the first sample)
     std::vector<Vec3>  center;         // samples (closed: the first is not repeated at the end)
     std::vector<float> distance;       // m along the road at each sample
     std::vector<float> lift;           // m above the terrain at each sample (raised included)

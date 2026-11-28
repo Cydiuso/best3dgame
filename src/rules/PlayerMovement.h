@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -121,7 +122,26 @@ struct RoadSegment {
     float halfWidth = 0;                  // m
     float ay = 0, by = 0;                 // m: height of the surface at a and b
     float raisedA = 0, raisedB = 0;       // m above the ground at a and b (0 = lies on the ground)
+    // The pieces of one road follow each other in the list, in its direction
+    float    along = 0;                   // m along its road at a
+    float    roadLength = 0;              // m: the whole road
+    uint16_t road = 0;                    // which road of the map
+    bool     closed = false;              // its last piece leads back to its first
 };
+// Where a spot lies relative to one pass of a road: the nearest point of its center line. A road can pass a spot
+// several times (a crossing, a bridge over itself, two roads): each pass is asked on its own, so the height of the
+// surface and the distance across come from the right one. Measured along the whole pass – never against the piece
+// ahead or behind, whose surface lies higher or lower on a ramp
+struct RoadSpot {
+    const RoadSegment* piece = nullptr; // the piece with the nearest point
+    float t = 0;                        // share from its a to its b
+    float ex = 0, ez = 0, dist = 0;     // from that point to the spot, horizontally (m)
+    float surface = 0, raised = 0;      // height of the surface there, and how far above the ground it is (m)
+    float along() const { return piece->along + t * std::hypot(piece->bx - piece->ax, piece->bz - piece->az); }
+};
+// The passes of roads within their half width + extra of the spot (at most max; returns how many)
+constexpr int kMaxRoadSpots = 6;
+int roadSpots(std::span<const RoadSegment> roads, const Vec3& feet, float extra, RoadSpot* out, int max = kMaxRoadSpots);
 
 // Another vehicle (movement Drive) in the way: a circle that can be shoved. A vehicle that drives into it gives it a
 // share of its motion (by mass) and loses that share itself; figures on foot only cannot pass through it
@@ -210,6 +230,11 @@ enum SideFlag : uint8_t {
     kSideRising    = 1 << 1, // rising from a jump: releasing the key cuts the rise
     kSideAirJumped = 1 << 2, // the second jump in the air is used up (kPowerDoubleJump)
 };
+
+// Height a figure with its feet here stands on: the terrain, or what carries it there – a raised road, a shape, a
+// trunk – if it is no more than a step below it (the same the movement uses; for the picture: a vehicle leans by the
+// heights below its wheels)
+float standingHeight(const World& world, const Vec3& feet, const MoveObstacles& obstacles);
 
 // Stands on the terrain at (x, z)
 PlayerState spawnPlayerState(const World& world, float x, float z, float yaw, float pitch = 0);

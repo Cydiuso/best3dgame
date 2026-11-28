@@ -109,6 +109,12 @@ void HudGraph::logicCall(LogicFn fn, const double* in, double* out, std::span<co
             if (f.actions[a].name == name) out[0] = (f.actionsHeld >> a) & 1;
         break;
     }
+    case LogicFn::OwnMotion:
+        out[0] = f.speed;
+        out[1] = f.forward;
+        out[2] = f.onGround ? 1 : 0;
+        break;
+    case LogicFn::OwnPower: out[0] = in[0] >= 1 && in[0] <= 8 ? (f.powers >> ((int)in[0] - 1)) & 1 : 0; break;
     case LogicFn::HudMatch:
         out[0] = f.secondsLeft;
         out[1] = f.enemies;

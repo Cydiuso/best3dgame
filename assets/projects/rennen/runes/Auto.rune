@@ -1,11 +1,13 @@
 # best3dgame rune (character; edit it in the editor: asset browser, tab Runes)
-# A small arcade car: W/S gas and brake (and reverse), A/D steer, Space handbrake (it drifts)
+# A small arcade car: W/S gas and brake (and reverse), A/D steer, Space handbrake (it drifts; letting go after a good
+# half second of drifting gives a kick forward). The action "Einsatz" uses the item the rules gave it (GameMode)
 rune 1 character
 movement drive
 figure car
 speed 1
 jump 1
 stamina 0
+action "Einsatz" f q pad-b
 rule top_speed 32
 rule reverse_speed 9
 rule acceleration 15
@@ -17,3 +19,7 @@ rule grip 9
 rule drift_grip 1.2
 rule wall_bounce 0.3
 rule body_radius 1.2
+rule offroad 0.55
+rule boost_speed 1.35
+rule boost_push 24
+rule drift_boost 5

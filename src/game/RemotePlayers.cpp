@@ -113,7 +113,7 @@ void RemotePlayers::onPlayerList(const PlayerListMsg& list, std::vector<std::str
     hasRoster_ = true;
 }
 
-void RemotePlayers::update(float frameTime) {
+void RemotePlayers::update(float frameTime, const std::function<float(const Vec3&)>& ground) {
     if (timeSynced_) serverTime_ += frameTime * kTickRate;
     const double renderTick = serverTime_ - kInterpolationDelay;
 
@@ -138,6 +138,12 @@ void RemotePlayers::update(float frameTime) {
         r.current = interpolate(a->state, b->state, t);
 
         r.animation.update(r.current, frameTime);
+        if (r.current.figure == kFigureCar) {
+            float below[4];
+            for (int wheel = 0; wheel < 4; ++wheel)
+                below[wheel] = ground ? ground(carWheelSpot(r.current, wheel)) : r.current.feet.y;
+            r.car.update(r.current, below, frameTime);
+        }
 
         const PlayerInfo* info = findInfo(roster_, id);
         shown_.push_back({
@@ -172,7 +178,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
             continue;
         }
         if (figure == kFigureCar) { // a vehicle (movement Drive)
-            appendCarModel(mesh, r.current.feet, r.current.yaw, s.color);
+            appendCarModel(mesh, r.current.feet, r.current.yaw, s.color, r.car);
             if (r.flash > 0) modelkit::flashVertices(mesh, first);
             continue;
         }

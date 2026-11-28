@@ -30,6 +30,8 @@ enum class Sound : uint8_t {
     Frog,      // frog croaking at the water (at night)
     // Footsteps per ground type (world/GroundSurface.h; Step = grass)
     StepLeaves, StepDirt, StepGravel, StepRock, StepSnow, StepMud, StepWater, StepWood,
+    Engine,    // loop: engine of a vehicle, the game sets pitch and volume by its speed
+    Skid,      // loop: tires sliding sideways
     Count
 };
 

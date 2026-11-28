@@ -70,6 +70,12 @@ std::span<const StyleField<DriveRules>> driveFields() {
          trKey("Against other vehicles: the heavier one is shoved less and shoves the other further.")},
         {"bump", trKey("Bouncing off vehicles"), &DriveRules::bump, 0.0f, 1.0f, "",
          trKey("Share of the speed into another vehicle that comes back.")},
+        {"boost_speed", trKey("Boost: top speed"), &DriveRules::boostSpeed, 1.0f, 3.0f, "x",
+         trKey("Factor on the top speed while the vehicle has the power \"boost\" (node \"Give power\", 2) - off the road too.")},
+        {"boost_push", trKey("Boost: push"), &DriveRules::boostPush, 0.0f, 100.0f, "m/s²",
+         trKey("How hard the power \"boost\" pushes forward, on top of the gas.")},
+        {"drift_boost", trKey("Kick after a drift"), &DriveRules::driftBoost, 0.0f, 20.0f, "m/s",
+         trKey("Speed gained when the handbrake is let go after drifting for a good half second (0 = none).")},
     };
     return fields;
 }
