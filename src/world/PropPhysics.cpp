@@ -320,23 +320,29 @@ void PropPhysics::step(std::span<const PropMover> movers, float dt, bool returnH
     ++m.steps;
     m.listener.step = m.steps;
     JPH::BodyInterface& bodies = m.bodies();
-    // Movers: an upright cylinder each, moved kinematically to where the movement put it (it gets the velocity of
-    // that move, so it shoves with its speed); far jumps (teleport, revival) are a jump without shoving
+    // Movers: an upright cylinder or the box of a vehicle each, moved kinematically to where the movement put it (it
+    // gets the velocity of that move, so it shoves with its speed); far jumps (teleport, revival) are a jump without
+    // shoving
     for (const PropMover& mover : movers) {
-        const float half = std::max(mover.height * 0.5f, mover.radius + 0.01f);
+        const bool  box = mover.halfLength > mover.radius + 0.01f;
+        const float half = box ? mover.height * 0.5f : std::max(mover.height * 0.5f, mover.radius + 0.01f);
         const JPH::RVec3 center(mover.feet.x, mover.feet.y + half, mover.feet.z);
+        // The front of the box is local -z; yaw turns it to (sin yaw, 0, -cos yaw): around y by -yaw
+        const JPH::Quat turn = box ? JPH::Quat::sRotation(JPH::Vec3::sAxisY(), -mover.yaw) : JPH::Quat::sIdentity();
         auto found = m.movers.find(mover.id);
         if (found == m.movers.end()) {
-            JPH::BodyCreationSettings settings(new JPH::CylinderShape(half, mover.radius, 0.05f), center,
-                                               JPH::Quat::sIdentity(), JPH::EMotionType::Kinematic, Layers::kMover);
+            JPH::ShapeRefC shape;
+            if (box) shape = new JPH::BoxShape(JPH::Vec3(mover.radius, half, mover.halfLength), 0.05f);
+            else shape = new JPH::CylinderShape(half, mover.radius, 0.05f);
+            JPH::BodyCreationSettings settings(shape, center, turn, JPH::EMotionType::Kinematic, Layers::kMover);
             settings.mUserData = kTagMover | mover.id;
             settings.mFriction = 0.5f;
             settings.mRestitution = 0.2f;
             found = m.movers.emplace(mover.id, bodies.CreateAndAddBody(settings, JPH::EActivation::Activate)).first;
         } else if ((JPH::Vec3(bodies.GetPosition(found->second) - center)).Length() > 5.0f) {
-            bodies.SetPosition(found->second, center, JPH::EActivation::Activate);
+            bodies.SetPositionAndRotation(found->second, center, turn, JPH::EActivation::Activate);
         } else {
-            bodies.MoveKinematic(found->second, center, JPH::Quat::sIdentity(), dt);
+            bodies.MoveKinematic(found->second, center, turn, dt);
         }
         m.moverSeen[mover.id] = m.steps;
     }

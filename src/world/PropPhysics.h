@@ -13,7 +13,8 @@ class Terrain;
 // Loose objects of a map (scene assets "loose.*": traffic cones, crates) as rigid bodies with Jolt Physics: they stand
 // where the map puts them, and vehicles and figures shove them away – they fall over, roll, fly and come to rest.
 //
-// Vehicles and figures are kinematic bodies here (PropMover: an upright cylinder moved to where the movement put it):
+// Vehicles and figures are kinematic bodies here (PropMover: an upright cylinder, a vehicle the box of its body, moved
+// to where the movement put it):
 // they push the objects, the objects never push back. That keeps the movement of the players free of physics – it
 // stays the shared deterministic simulatePlayer, the prediction stays exact.
 //
@@ -41,11 +42,13 @@ struct PropPose {
     Vec3 spin;     // rad/s
 };
 
-// What shoves: a vehicle or a figure, as an upright cylinder from the feet up
+// What shoves: a figure as an upright cylinder from the feet up, a vehicle as a box along its heading
 struct PropMover {
     uint32_t id = 0;       // who it is (stays the same from step to step: the body follows it)
     Vec3     feet;         // m
-    float    radius = 0.35f, height = 1.8f; // m
+    float    radius = 0.35f, height = 1.8f; // m (a box: half its width)
+    float    yaw = 0;        // radians: the heading of a box
+    float    halfLength = 0; // m: larger than the radius = a box this long to the front and to the back
 };
 
 class PropPhysics {

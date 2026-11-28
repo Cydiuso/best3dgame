@@ -650,7 +650,8 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
         if (!c.active || &c == &self || !c.life.alive()) continue; // the dead are not in the way
         if (const DriveRules* drive = c.npc ? nullptr : styles_.character(c.character).driveRules()) {
             const Vec3 w = worldVelocity(c.state);
-            otherVehicles_.push_back({.feet = c.state.feet, .radius = drive->bodyRadius, .mass = drive->mass,
+            otherVehicles_.push_back({.feet = c.state.feet, .yaw = c.state.yaw, .radius = drive->bodyRadius,
+                                      .length = drive->bodyLength, .mass = drive->mass,
                                       .vx = w.x, .vz = w.z, .id = (uint8_t)(&c - clients_.data())});
         } else {
             otherPlayers_.push_back(c.state.feet);
@@ -908,7 +909,7 @@ void Server::tick(double now) {
     }
 }
 
-// Loose objects (world/PropPhysics.h): one step with every living figure as a mover (vehicles with their body radius),
+// Loose objects (world/PropPhysics.h): one step with every living figure as a mover (vehicles as a box of their body),
 // then the poses – moving ones 20/s (and once more when they come to rest), all of them every second
 void Server::updateProps() {
     propMovers_.clear();
@@ -916,7 +917,8 @@ void Server::updateProps() {
         if (!c.active || !c.life.alive()) continue;
         const DriveRules* drive = c.npc ? nullptr : styles_.character(c.character).driveRules();
         propMovers_.push_back({.id = (uint32_t)(&c - clients_.data()), .feet = c.state.feet,
-                               .radius = drive ? drive->bodyRadius : kPlayerRadius, .height = drive ? 1.4f : 1.8f});
+                               .radius = drive ? drive->bodyRadius : kPlayerRadius, .height = drive ? 1.4f : 1.8f,
+                               .yaw = c.state.yaw, .halfLength = drive ? drive->bodyLength * 0.5f : 0.0f});
     }
     for (const Monster& m : monsters_)
         if (m.life.alive()) propMovers_.push_back({.id = 0x10000u + m.id, .feet = m.state.feet, .radius = kPlayerRadius});

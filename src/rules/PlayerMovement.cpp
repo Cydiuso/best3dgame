@@ -175,16 +175,11 @@ void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles, float radius =
     // Vehicles: nobody passes through them (a vehicle itself has already been shoved out of them in driveStep)
     for (const VehicleBody& other : obstacles.vehicles) {
         if (std::abs(other.feet.y - feet.y) > kBodyHeight) continue;
-        const float dx = feet.x - other.feet.x, dz = feet.z - other.feet.z, minDist = radius + other.radius;
-        const float distSq = dx * dx + dz * dz;
-        if (distSq >= minDist * minDist) continue;
-        const float dist = std::sqrt(distSq);
-        if (dist < 1e-4f) {
-            feet.x += minDist;
-            continue;
-        }
-        feet.x += dx / dist * (minDist - dist);
-        feet.z += dz / dist * (minDist - dist);
+        float       nx = 0, nz = 0;
+        const float free = outlineDistance(other.outline(), feet.x, feet.z, &nx, &nz);
+        if (free >= radius) continue;
+        feet.x += nx * (radius - free);
+        feet.z += nz * (radius - free);
     }
     // Building pieces: out of the box (enlarged by the body radius) on the shortest way
     for (const BoxCollider& box : obstacles.boxes) {
@@ -605,6 +600,91 @@ static bool onRoad(const Vec3& feet, std::span<const RoadSegment> roads) {
     return roadSpots(roads, feet, 0.0f, &spot, 1) > 0;
 }
 
+VehicleOutline vehicleOutline(const Vec3& feet, float yaw, float radius, float length) {
+    const float corner = std::min(radius, kVehicleCorner);
+    return {.x = feet.x, .z = feet.z, .fx = std::sin(yaw), .fz = -std::cos(yaw), .halfWidth = radius - corner,
+            .halfLength = std::max(length * 0.5f, radius) - corner, .corner = corner};
+}
+
+// The spot (x, z) against the inner box of an outline: how far outside it is (0: in the box – `inside` then says how
+// far from its nearest side) and the direction from the box to the spot (in the box: out through that side)
+static float innerDistance(const VehicleOutline& o, float x, float z, float& nx, float& nz, float& inside) {
+    const float rx = -o.fz, rz = o.fx; // to the right of the heading
+    const float dx = x - o.x, dz = z - o.z;
+    const float lx = dx * rx + dz * rz, lz = dx * o.fx + dz * o.fz; // across and along the body
+    const float ox = lx - std::clamp(lx, -o.halfWidth, o.halfWidth), oz = lz - std::clamp(lz, -o.halfLength, o.halfLength);
+    const float dist = std::sqrt(ox * ox + oz * oz);
+    inside = 0;
+    if (dist > 1e-5f) {
+        nx = (ox * rx + oz * o.fx) / dist;
+        nz = (ox * rz + oz * o.fz) / dist;
+        return dist;
+    }
+    const float side = o.halfWidth - std::abs(lx), end = o.halfLength - std::abs(lz);
+    if (side <= end) {
+        const float sign = lx < 0 ? -1.0f : 1.0f;
+        nx = rx * sign;
+        nz = rz * sign;
+        inside = side;
+    } else {
+        const float sign = lz < 0 ? -1.0f : 1.0f;
+        nx = o.fx * sign;
+        nz = o.fz * sign;
+        inside = end;
+    }
+    return 0;
+}
+
+float outlineDistance(const VehicleOutline& outline, float x, float z, float* nx, float* nz) {
+    float       ax = 0, az = 0, inside = 0;
+    const float dist = innerDistance(outline, x, z, ax, az, inside);
+    if (nx) *nx = ax;
+    if (nz) *nz = az;
+    return dist - inside - outline.corner;
+}
+
+bool outlinesOverlap(const VehicleOutline& a, const VehicleOutline& b, float& nx, float& nz, float& depth) {
+    const float dx = a.x - b.x, dz = a.z - b.z, sum = a.corner + b.corner;
+    const float far = std::hypot(a.halfWidth, a.halfLength) + std::hypot(b.halfWidth, b.halfLength) + sum;
+    if (dx * dx + dz * dz >= far * far) return false;
+    // The inner boxes: is there an axis of one of them along which they lie apart (separating axis)?
+    const float axes[4][2] = {{a.fx, a.fz}, {-a.fz, a.fx}, {b.fx, b.fz}, {-b.fz, b.fx}};
+    float       gap = -1e9f, gx = 1, gz = 0; // the largest distance along an axis (negative: overlap) and that axis
+    for (const auto& axis : axes) {
+        const float ux = axis[0], uz = axis[1], between = dx * ux + dz * uz;
+        const float reachA = std::abs(a.fx * ux + a.fz * uz) * a.halfLength + std::abs(-a.fz * ux + a.fx * uz) * a.halfWidth;
+        const float reachB = std::abs(b.fx * ux + b.fz * uz) * b.halfLength + std::abs(-b.fz * ux + b.fx * uz) * b.halfWidth;
+        const float apart = std::abs(between) - reachA - reachB;
+        if (apart > gap) {
+            gap = apart;
+            gx = between < 0 ? -ux : ux;
+            gz = between < 0 ? -uz : uz;
+        }
+    }
+    if (gap <= 0) { // the boxes themselves overlap: out along the axis with the least overlap
+        nx = gx;
+        nz = gz;
+        depth = sum - gap;
+        return true;
+    }
+    // Apart: the nearest pair of points is a corner of one box and the side (or a corner) of the other
+    float best = 1e9f;
+    for (int k = 0; k < 8; ++k) {
+        const VehicleOutline& from = k < 4 ? a : b, &to = k < 4 ? b : a;
+        const float across = (k & 1) ? from.halfWidth : -from.halfWidth, along = (k & 2) ? from.halfLength : -from.halfLength;
+        const float px = from.x - from.fz * across + from.fx * along, pz = from.z + from.fx * across + from.fz * along;
+        float       cx = 0, cz = 0, inside = 0;
+        const float dist = innerDistance(to, px, pz, cx, cz, inside);
+        if (dist >= best) continue;
+        best = dist;
+        nx = k < 4 ? cx : -cx; // (always from b to a)
+        nz = k < 4 ? cz : -cz;
+    }
+    if (best >= sum) return false;
+    depth = sum - best;
+    return true;
+}
+
 Vec3 worldVelocity(const PlayerState& s) {
     const float sy = std::sin(s.yaw), cy = std::cos(s.yaw);
     return {sy * s.velForward + cy * s.velRight, s.velY, -cy * s.velForward + sy * s.velRight};
@@ -616,24 +696,17 @@ void addWorldVelocity(PlayerState& s, float dvx, float dvz) {
     s.velRight += dvx * cy + dvz * sy;
 }
 
-// A vehicle against the other vehicles: out of each one it overlaps, and if it drives into it, both exchange motion
-// along the line between them as two bodies would (the heavier one keeps more; DriveRules::bump = how much bounces
-// back). The vehicle changes its own share right away, the other one's share goes to the server (obstacles.hits)
+// A vehicle against the other vehicles: out of each one its outline overlaps (the shortest way: sideways when they
+// drive side by side, back when it runs into the rear of one), and if it drives into it, both exchange motion along
+// that way as two bodies would (the heavier one keeps more; DriveRules::bump = how much bounces back). The vehicle
+// changes its own share right away, the other one's share goes to the server (obstacles.hits)
 static void bumpVehicles(PlayerState& s, const DriveRules& r, const MoveObstacles& obstacles) {
     for (const VehicleBody& other : obstacles.vehicles) {
         if (std::abs(other.feet.y - s.feet.y) > kBodyHeight) continue;
-        float dx = s.feet.x - other.feet.x, dz = s.feet.z - other.feet.z;
-        const float minDist = r.bodyRadius + other.radius, distSq = dx * dx + dz * dz;
-        if (distSq >= minDist * minDist) continue;
-        float dist = std::sqrt(distSq);
-        if (dist < 1e-4f) { // exactly on top of each other: apart to the side
-            dx = 1.0f;
-            dz = 0.0f;
-            dist = 1.0f;
-        }
-        const float nx = dx / dist, nz = dz / dist; // from the other one to this one
-        s.feet.x = other.feet.x + nx * minDist;
-        s.feet.z = other.feet.z + nz * minDist;
+        float nx = 0, nz = 0, depth = 0; // from the other one to this one
+        if (!outlinesOverlap(vehicleOutline(s.feet, s.yaw, r.bodyRadius, r.bodyLength), other.outline(), nx, nz, depth)) continue;
+        s.feet.x += nx * depth;
+        s.feet.z += nz * depth;
         const Vec3  w = worldVelocity(s);
         const float closing = (w.x - other.vx) * nx + (w.z - other.vz) * nz; // < 0: towards each other
         if (closing >= 0) continue;
@@ -641,6 +714,44 @@ static void bumpVehicles(PlayerState& s, const DriveRules& r, const MoveObstacle
         const float impulse = -(1.0f + std::clamp(r.bump, 0.0f, 1.0f)) * closing / (1.0f / mine + 1.0f / theirs);
         addWorldVelocity(s, nx * impulse / mine, nz * impulse / mine);
         if (obstacles.hits) obstacles.hits->push_back({other.id, -nx * impulse / theirs, -nz * impulse / theirs});
+    }
+}
+
+// A vehicle out of everything fixed – trees, walls, shapes, rails and dams of raised roads: tested at circles of its
+// half width along its body (front, middle, rear; a round body: the middle alone), each of which pushes the whole
+// vehicle. So its sides are as wide as it looks and its nose stops where it ends, at the cost of three tests per step
+static void resolveVehicle(PlayerState& s, const DriveRules& r, const World& world, const MoveObstacles& obstacles) {
+    const float reach = std::max(r.bodyLength * 0.5f - r.bodyRadius, 0.0f); // m from the middle to the outer circles
+    // (so many that a post cannot slip in between them: at most 1.5 radii apart)
+    const int   circles = reach < 0.05f ? 1 : std::clamp((int)std::ceil(2.0f * reach / (1.5f * r.bodyRadius)) + 1, 2, 7);
+    const float fx = std::sin(s.yaw), fz = -std::cos(s.yaw);
+    // On a ramp the body is tilted: its nose is as high as the deck there, not as its middle – otherwise the deck
+    // ahead would count as a dam it is below. The pass that carries the middle tells the height at the other circles
+    RoadSpot        spots[kMaxRoadSpots];
+    const RoadSpot* deck = nullptr;
+    const int       count = obstacles.roads.empty() ? 0 : roadSpots(obstacles.roads, s.feet, 0.0f, spots);
+    for (int i = 0; i < count; ++i)
+        if (raisedSpot(spots[i]) && s.feet.y >= spots[i].surface - kStepUp && (!deck || spots[i].surface > deck->surface))
+            deck = &spots[i];
+    for (int i = 0; i < circles; ++i) {
+        const float offset = circles == 1 ? 0.0f : reach - 2.0f * reach * (float)i / (float)(circles - 1);
+        Vec3 at{s.feet.x + fx * offset, s.feet.y, s.feet.z + fz * offset};
+        if (deck && offset != 0) {
+            RoadSpot  there[kMaxRoadSpots];
+            const int found = roadSpots(obstacles.roads, at, 0.0f, there);
+            for (int j = 0; j < found; ++j) {
+                const RoadSegment& piece = *there[j].piece;
+                if (piece.road != deck->piece->road) continue;
+                float apart = std::abs(there[j].along() - deck->along());
+                if (piece.closed) apart = std::min(apart, piece.roadLength - apart);
+                if (apart < std::abs(offset) + 2.0f) at.y = std::max(at.y, there[j].surface); // the same pass
+            }
+        }
+        const Vec3 before = at;
+        world.resolveCollision(at, r.bodyRadius, obstacles.felled, kStepUp);
+        resolveObstacles(at, obstacles, r.bodyRadius);
+        s.feet.x += at.x - before.x;
+        s.feet.z += at.z - before.z;
     }
 }
 
@@ -708,8 +819,7 @@ static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& wor
     s.feet.z += stepZ;
     bumpVehicles(s, r, obstacles); // (changes the motion itself: what pushes back below are walls and the like)
     const Vec3 placed = s.feet;
-    world.resolveCollision(s.feet, r.bodyRadius, obstacles.felled, kStepUp);
-    resolveObstacles(s.feet, obstacles, r.bodyRadius);
+    resolveVehicle(s, r, world, obstacles);
     s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);
     s.feet.z = std::clamp(s.feet.z, -World::kPlayerLimit, World::kPlayerLimit);
     if (world.settings().defense() && !obstacles.roamFree) clampToArea(world.settings(), s.feet.x, s.feet.z);

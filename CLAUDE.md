@@ -388,7 +388,8 @@ Racing (fourth built-in example "Rennen", assets/projects/rennen + assets/scenes
 arcade race over three laps on a figure-eight track against five computer players, with items. Nothing of it is
 racing code in the engine – only building blocks any project can use: the character "Auto" has the movement Drive
 (rules/PlayStyle.h DriveRules, driveStep in rules/PlayerMovement.cpp – "rule KEY VALUE" lines with top_speed,
-acceleration, steering, grip, drift_grip, wall_bounce, body_radius, boost_speed, boost_push, drift_boost ...; W/S gas
+acceleration, steering, grip, drift_grip, wall_bounce, body_radius, body_length, boost_speed, boost_push, drift_boost
+...; W/S gas
 and brake, A/D steer, Space handbrake – drifting for kDriftChargeTicks and letting go gives a kick forward –; the
 heading is part of the state, the mouse does not steer), the action "Einsatz" (F) and the figure "car" (kFigureCar,
 models/PlayerModel appendCarModel + CarLook; no footsteps). The camera "Verfolger" is a graph: its heading turns after
@@ -416,7 +417,8 @@ $B/best3dgame --connect 127.0.0.1:8186 --frames 5000 --realtime --hold w &   # t
 # B3DAI 1 teleport 0 58.78 -47.55 (CP1), -70.71 50 (CP2), -70.71 -50 (CP3), 58.78 47.55 (CP4), 100 0 (Ziel); value 0
 # Cones and crates (loose objects): `props` names where each one is and whether it still stands upright.
 # Bridge (the first pass goes over the second at the crossing): the computer players cross it at y up to 6.5 (`bots`);
-# shoving: the server ends with "Vehicles: N shoves between vehicles"
+# shoving: the server ends with "Vehicles: N shoves between vehicles"; `--collision` draws the outline every vehicle
+# collides with, as a box around its body (it must sit on the model – also at speed, see RemotePlayers)
 ```
 
 Map in the project (scene as the world of the match): build and save a scene, set it as the map in the project, create
@@ -459,7 +461,8 @@ XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   #
   table `placeTestTrees` in src/world/Trees.cpp, extend it if needed) and look there deliberately with
   `--cam X Y Z YAW PITCH`. Compare before/after with the same commands.
   Looking at collision: `--collision` (debug panel "Show collision") draws trunks (cylinders at the main trunk of
-  the model, treeTrunkShapes), lying trunks, building pieces and figures glowing into the scene.
+  the model, treeTrunkShapes), lying trunks, building pieces, figures and the outlines of vehicles glowing into the
+  scene.
   In the game: **F2** debug panel on the right (time of day, moon, clouds, NPC, camera, floating – put new debug tools
   there), **F4** floating/noclip (WASD, Space/Q up/down, Shift fast; the figure itself flies, also online – kButtonFly
   in simulatePlayer; test: `--fly`, with `--walk` in the view direction), **F3** shows the camera as a
@@ -584,7 +587,7 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                lengthwise with two phases in it (riverGradient), reflection only from the coarse layer;
                normal.y 1..2 = unrest (bends, slope); rapids by slope as white water),
                PropPhysics (loose objects of a map – scene assets "loose.cone", "loose.crate", AssetKind::Loose,
-               Scene::looseProps – as Jolt bodies: vehicles and figures are kinematic cylinders (PropMover) that shove
+               Scene::looseProps – as Jolt bodies: figures are kinematic cylinders, vehicles the box of their body (PropMover) that shove
                them and never get pushed back, so the movement stays the deterministic simulatePlayer; a fast hit
                knocks the object up and aside at most as fast as the mover and lets it fly over that mover for 1 s.
                Fixed surroundings: height field around the objects, raised roads, shapes, blocks. The server computes
@@ -693,11 +696,18 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                music of a project, switching the HUD per player; items are named in the logic by their displayed name.
 src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, jump and run or drive (a vehicle:
                DriveRules, driveStep in PlayerMovement.cpp – gas, brake, steering by speed, grip and drift, bouncing
-               off walls with a body radius; MoveObstacles::drive; other vehicles are MoveObstacles::vehicles –
-               VehicleBody with radius, mass and motion: bumpVehicles exchanges motion along the line between them
+               off walls; MoveObstacles::drive. A vehicle collides with the outline of its body, not a circle
+               (PlayerMovement.h VehicleOutline: a box along its heading with rounded corners, from the rules
+               body_radius = half its width and body_length): against other vehicles exactly (outlinesOverlap – out
+               the shortest way, sideways or back), against everything fixed at circles of its half width along the
+               body (resolveVehicle: front, middle, rear; on a ramp each at the height of the deck there), pickups
+               and projectiles by outlineDistance. Other vehicles are MoveObstacles::vehicles –
+               VehicleBody with heading, size, mass and motion: bumpVehicles exchanges motion along the way out
                (rules "mass", "bump"), the own share at once, the other's share as a VehicleHit the server applies to
                the shoved one (Server::applyVehicleHits; its client glides there with the correction); the client
-               collides with the others where they are on the server now – shown spot + motion x (100 ms + ping)),
+               collides with the others where they are on the server now – and shows them there: RemotePlayers
+               moves a vehicle on from its interpolated state by its motion and turning over 100 ms + ping
+               (Game::remoteLead), so the model is what one collides with (at 108 km/h the past is 3 m behind)),
                figure (also kFigureCar), factors on
                speed and jump, SideRules, own actions (CharacterAction: a name and its standard keys – key,
                alternative key, gamepad button –, "action NAME KEY [KEY2 [PAD]]"; whether they are held travels as
@@ -827,7 +837,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                out tuft by tuft from 15 to 75 m (fixed rank, GrassData.h grassKeep), the ground becomes turf to the
                same degree (terrain.frag); density by grassMask – the terrain gets the same mask per grid point: forest
                floor/dirt exactly where grass is missing),
-               RemotePlayers (interpolation), DefenseView (defense: match and forest creatures from the server,
+               RemotePlayers (interpolation; vehicles moved on to the present), DefenseView (defense: match and forest creatures from the server,
                interpolated, animation; HUD drawDefenseHud, V votes ready), resource pouch (Inventory::materials without
                a limit, not in the bag – addItem/countItem/removeItems route wood, stone, ore, gold there; bottom right
                drawMaterials), action bar of the defense (drawActionBar, icons drawActionIcon), minimap (GameUi
@@ -875,7 +885,7 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                rules/Building, snap into the 2 m grid), blocks (AssetKind::Block, block.grass/block.stone: cubes of
                2 m in the grid, sceneBlock/Scene::blocks -> BoxCollider at server and client; level of the side view),
                pickups (AssetKind::Pickup, pickup.spring and pickup.box = an item box, Scene::pickups; whoever
-               touches one – any movement, a vehicle with its body radius – takes it, Server::updatePickups: event
+               touches one – any movement, a vehicle with any part of its body – takes it, Server::updatePickups: event
                "Player picks something up" with its kind, back after kPickupSeconds / kPickupBoxSeconds; what it gives
                is up to the rules), volumes (AssetKind::Volume, key "volume":
                invisible box, SceneEntity::size = width/height/depth, file line "box ID W H D"; Scene::volumes ->

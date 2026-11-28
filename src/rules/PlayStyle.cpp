@@ -63,7 +63,11 @@ std::span<const StyleField<DriveRules>> driveFields() {
          trKey("The same while the jump key is held (handbrake): low = it drifts.")},
         {"wall_bounce", trKey("Bouncing off walls"), &DriveRules::wallBounce, 0.0f, 1.0f, "",
          trKey("Share of the speed into a wall that comes back.")},
-        {"body_radius", trKey("Body radius"), &DriveRules::bodyRadius, 0.3f, 4.0f, "m", trKey("The vehicle as a circle for collisions.")},
+        {"body_radius", trKey("Half width of the body"), &DriveRules::bodyRadius, 0.3f, 4.0f, "m",
+         trKey("Half the width of the vehicle for collisions.")},
+        {"body_length", trKey("Length of the body"), &DriveRules::bodyLength, 0.0f, 16.0f, "m",
+         trKey("Length of the vehicle for collisions: a box along its heading with rounded corners. Not longer than "
+               "wide: a circle.")},
         {"offroad", trKey("Speed off the road"), &DriveRules::offroad, 0.05f, 1.0f, "x",
          trKey("Factor on the top speed beside the roads of the map (grass, sand). A map without roads is all road.")},
         {"mass", trKey("Weight"), &DriveRules::mass, 0.1f, 10.0f, "x",

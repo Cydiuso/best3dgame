@@ -120,4 +120,32 @@ void appendCollisionDebug(MeshData& mesh, const World& world, const Vec3& around
             box(mesh, b, b.door ? doorColor : boxColor);
     for (const CollisionFigure& f : figures)
         if (near(f.feet, around)) cylinder(mesh, f.feet + Vec3{0, 0.02f, 0}, f.radius, 1.8f, figureColor);
+    for (const VehicleBody& v : obstacles.vehicles)
+        if (near(v.feet, around)) appendOutlineDebug(mesh, v.outline(), v.feet.y);
+}
+
+void appendOutlineDebug(MeshData& mesh, const VehicleOutline& o, float y) {
+    const Vec3 color{1.0f, 0.55f, 0.15f};
+    // Around the inner box: a quarter circle at each corner, straight between them
+    constexpr int kPerCorner = 5;
+    const Vec3 right{-o.fz, 0, o.fx}, forward{o.fx, 0, o.fz};
+    constexpr float kLow = 0.05f, kHigh = 0.85f; // m above the feet: the ground and the top edge of the body
+    for (float height : {kLow, kHigh}) {
+        Vec3 first{}, last{};
+        for (int corner = 0; corner < 4; ++corner) {
+            // Corners in turn: front right, rear right, rear left, front left
+            const float sx = corner < 2 ? 1.0f : -1.0f, sz = (corner == 0 || corner == 3) ? 1.0f : -1.0f;
+            const Vec3  center = Vec3{o.x, y + height, o.z} + right * (sx * o.halfWidth) + forward * (sz * o.halfLength);
+            const float from = corner * kPi * 0.5f; // 0 = forward, turning to the right
+            for (int k = 0; k <= kPerCorner; ++k) {
+                const float a = from + kPi * 0.5f * (float)k / kPerCorner;
+                const Vec3  p = center + (forward * std::cos(a) + right * std::sin(a)) * o.corner;
+                if (corner == 0 && k == 0) first = p;
+                else line(mesh, last, p, color);
+                if (height == kHigh && k == 0) line(mesh, p - Vec3{0, kHigh - kLow, 0}, p, color); // an edge of the box
+                last = p;
+            }
+        }
+        line(mesh, last, first, color);
+    }
 }

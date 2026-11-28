@@ -18,13 +18,16 @@
 // The other players on the server as this client sees them.
 // Snapshots arrive at ~30 Hz and irregularly. Drawing therefore happens slightly in the past (kInterpolationDelay),
 // interpolated between two known states – this looks smooth even if single packets are missing.
+// Vehicles are the exception: the own vehicle collides with the others where they are on the server by now, and at
+// speed that is meters ahead of where they were. So a vehicle is moved on from the interpolated state by its motion
+// and its turning over that time (update: lead) and shown there – the model is what one collides with.
 class RemotePlayers {
 public:
     struct Shown {
         uint8_t     id;
         std::string name;
         uint32_t    color; // sRGB 0xRRGGBB
-        Vec3        feet;  // interpolated position
+        Vec3        feet;  // interpolated position (a vehicle: moved on to where it is by now)
         Faction     faction;
         Race        race;
         int         health, maxHealth; // health points (from the server), 0 = dead
@@ -62,8 +65,10 @@ public:
     void onPlayerList(const PlayerListMsg& list, std::vector<std::string>& events);
 
     // Advance time, interpolate states, animation. ground: height of what carries a figure at a spot (vehicles lean
-    // by the ground under their wheels); empty = they stand level
-    void update(float frameTime, const std::function<float(const Vec3&)>& ground = {});
+    // by the ground under their wheels); empty = they stand level. lead: how many seconds a figure in this state is
+    // moved on from the interpolated past (0 = shown as interpolated; empty = nobody is moved on)
+    void update(float frameTime, const std::function<float(const Vec3&)>& ground = {},
+                const std::function<float(const PlayerState&)>& lead = {});
 
     // Figures of the living players (the dead disappear until revival)
     // Figures into mesh; whoever carries a torch ends up in torches with the position of the flame (if given)
@@ -86,6 +91,7 @@ private:
         PlayerState        current;
         PlayerAnimation    animation;
         CarLook            car;       // a vehicle: how it leans, steers and rolls
+        float              turnRate = 0; // rad/s: how its heading turns (smoothed; for moving it on)
         bool               valid = false;
         uint8_t            chops = 0; // last seen blow counter (new value -> play the blow)
         uint8_t            lives = 0; // revivals: new value -> jump to the camp instead of gliding

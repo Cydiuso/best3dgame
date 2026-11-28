@@ -614,6 +614,10 @@ private:
     bool                openDebugPanel_ = false;   // --page debug
     PlayerAnimation     ownAnimation_; // own figure (only visible in the character view)
     CarLook             ownCar_;       // own vehicle: how it leans, steers and rolls (models/PlayerModel.h)
+    // How far the interpolated picture of the others lies behind what the server computes when the own commands
+    // arrive (s): the interpolation delay and the way there and back. Vehicles are shown and collided with moved on
+    // by this (RemotePlayers::update), figures on foot shove loose objects from there
+    float remoteLead() const;
     VehicleEffects      vehicleFx_;    // dust and smoke of all vehicles (effects/VehicleEffects.h)
     std::vector<GameAudio::Vehicle> vehicleSounds_; // buffer: the vehicles to hear in this frame
     void updateVehicles(float dt);     // sound and dust of the own vehicle and the others

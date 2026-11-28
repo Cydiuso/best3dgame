@@ -10,6 +10,7 @@
 
 #include "core/Text.h"
 #include "game/Game.h"
+#include "game/CollisionDebug.h"
 #include "models/SproutModel.h"
 
 #include "rules/Crafting.h"
@@ -1301,6 +1302,9 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
         appendSproutFigure(toonObjects_, pose.feet, pose.yaw, ownAnimation_); // sprout: runs and jumps along
     } else if (figure == kFigureCar) {
         appendCarModel(dynamicObjects_, pose.feet, pose.yaw, kPlayerColors[color], ownCar_); // a vehicle (movement Drive)
+        // Debug view of the collision: the own outline too (its camera looks at it from outside), where it is drawn
+        if (const DriveRules* drive = playStyles_.character(player_.state().character).driveRules(); drive && showCollision_)
+            appendOutlineDebug(dynamicObjects_, vehicleOutline(pose.feet, pose.yaw, drive->bodyRadius, drive->bodyLength), pose.feet.y);
     } else {
         PlayerPose shown = pose;
         shown.race = (Race)figure; // the figure of the character (otherwise that of the race)

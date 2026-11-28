@@ -18,7 +18,8 @@ rule steer_speed 8
 rule grip 9
 rule drift_grip 1.2
 rule wall_bounce 0.3
-rule body_radius 1.2
+rule body_radius 0.95
+rule body_length 4.3
 rule offroad 0.55
 rule boost_speed 1.35
 rule boost_push 24

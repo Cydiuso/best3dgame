@@ -49,7 +49,10 @@ struct DriveRules {
     float grip = 9.0f;          // 1/s: how fast sliding sideways dies out
     float driftGrip = 1.2f;     // 1/s with the handbrake
     float wallBounce = 0.3f;    // share of the speed into a wall that comes back
-    float bodyRadius = 1.2f;    // m: the vehicle as a circle for collisions
+    // Its outline for collisions: a box along its heading with rounded corners (rules/PlayerMovement.h VehicleOutline;
+    // the standard fits the figure "car")
+    float bodyRadius = 0.95f;   // m: half its width
+    float bodyLength = 4.3f;    // m: its length (not longer than wide: a circle of the radius above)
     float offroad = 0.55f;      // factor on the top speed off every road of the map (no roads: all is road)
     float mass = 1.0f;          // weight against other vehicles: the heavier one is shoved less
     float bump = 0.4f;          // share of the speed into another vehicle that bounces back (0 = they stay together)

@@ -519,7 +519,8 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         combatFx_.appendBlood(dynamicObjects_);
         if (showCollision_) {
             std::vector<CollisionFigure> figures; // not the own one: the camera sits inside it
-            for (const RemotePlayers::Shown& p : remotes_.shown()) figures.push_back({p.feet, kPlayerRadius});
+            for (const RemotePlayers::Shown& p : remotes_.shown()) // (vehicles: their outline, from the obstacles)
+                if (!playStyles_.character(p.character).driveRules()) figures.push_back({p.feet, kPlayerRadius});
             for (const DefenseView::Shown& m : defense_.shown())
                 if (m.alive()) figures.push_back({m.feet, monsterDefOf(m.kind).radius});
             appendCollisionDebug(dynamicObjects_, *world_, camera.position, player_.obstacles(), figures);
@@ -1097,23 +1098,29 @@ void Game::onProps(const PropsMsg& msg) {
     }
 }
 
+float Game::remoteLead() const {
+    return std::min(0.1f + (mode_ == Mode::Online ? (float)net_.pingMs() / 1000.0f : 0.0f), 0.35f);
+}
+
 // Every frame: the own figure and the others (where they are on the server now, as for the vehicles) shove the loose
 // objects; steps of 1/60 s like the server
 void Game::updateProps(float dt) {
     if (props_.size() == 0) return;
     propMovers_.clear();
-    auto radiusOf = [&](uint8_t character) {
+    // (a vehicle shoves with the box of its body, a figure as a cylinder)
+    auto mover = [&](uint32_t id, const Vec3& feet, float yaw, uint8_t character) {
         const DriveRules* drive = playStyles_.character(character).driveRules();
-        return drive ? drive->bodyRadius : kPlayerRadius;
+        return PropMover{.id = id, .feet = feet, .radius = drive ? drive->bodyRadius : kPlayerRadius,
+                         .height = drive ? 1.4f : 1.8f, .yaw = yaw, .halfLength = drive ? drive->bodyLength * 0.5f : 0.0f};
     };
     const PlayerState& own = player_.state();
-    const bool ownVehicle = playStyles_.character(own.character).driveRules() != nullptr;
-    propMovers_.push_back({.id = ownId(), .feet = own.feet, .radius = radiusOf(own.character), .height = ownVehicle ? 1.4f : 1.8f});
-    const float behind = std::min(0.1f + (mode_ == Mode::Online ? (float)net_.pingMs() / 1000.0f : 0.0f), 0.35f);
-    for (const RemotePlayers::Shown& p : remotes_.shown())
-        if (p.health > 0)
-            propMovers_.push_back({.id = p.id, .feet = p.feet + Vec3{p.velocity.x, 0, p.velocity.z} * behind,
-                                   .radius = radiusOf(p.character), .height = p.vehicle ? 1.4f : 1.8f});
+    propMovers_.push_back(mover(ownId(), own.feet, own.yaw, own.character));
+    const float behind = remoteLead();
+    for (const RemotePlayers::Shown& p : remotes_.shown()) {
+        if (p.health <= 0) continue;
+        const bool moved = playStyles_.character(p.character).driveRules() != nullptr; // (a vehicle already is)
+        propMovers_.push_back(mover(p.id, moved ? p.feet : p.feet + Vec3{p.velocity.x, 0, p.velocity.z} * behind, p.yaw, p.character));
+    }
     for (const DefenseView::Shown& m : defense_.shown())
         if (m.alive()) propMovers_.push_back({.id = 0x10000u + m.id, .feet = m.feet, .radius = kPlayerRadius});
     propTime_ = std::min(propTime_ + dt, 4.0f * kTickDt);
@@ -1797,14 +1804,13 @@ void Game::updatePlaying(float dt, double now) {
     {
         std::vector<Vec3> others;
         std::vector<VehicleBody> vehicles;
-        // Others are shown in the past (interpolation + the way from the server): a vehicle collides where it is on
-        // the server now, roughly – its shown spot moved on by its motion over that time
-        const float behind = std::min(0.1f + (mode_ == Mode::Online ? (float)net_.pingMs() / 1000.0f : 0.0f), 0.35f);
+        // (a vehicle is shown where it is on the server by now – RemotePlayers::update –, so it collides where it
+        // is seen)
         for (const RemotePlayers::Shown& p : remotes_.shown()) {
             if (p.health <= 0) continue;
             if (const DriveRules* drive = playStyles_.character(p.character).driveRules())
-                vehicles.push_back({.feet = p.feet + Vec3{p.velocity.x, 0, p.velocity.z} * behind,
-                                    .radius = drive->bodyRadius, .mass = drive->mass,
+                vehicles.push_back({.feet = p.feet, .yaw = p.yaw,
+                                    .radius = drive->bodyRadius, .length = drive->bodyLength, .mass = drive->mass,
                                     .vx = p.velocity.x, .vz = p.velocity.z, .id = p.id});
             else others.push_back(p.feet);
         }
@@ -1844,7 +1850,9 @@ void Game::updatePlaying(float dt, double now) {
     int steps = player_.update(input, bindings_, *world_, dt);
     if (mode_ == Mode::Online && steps > 0) net_.sendInput(player_.pendingCommands(), inventory_.pendingActions(), now);
     if (mode_ == Mode::Local) updateLocalWorld(dt); // NPC and combat (online the server does that)
-    remotes_.update(dt, [this](const Vec3& at) { return standingAt(at); });
+    remotes_.update(dt, [this](const Vec3& at) { return standingAt(at); }, [this](const PlayerState& state) {
+        return playStyles_.character(state.character).driveRules() ? remoteLead() : 0.0f;
+    });
     if (player_.state().figure == kFigureCar) { // the own vehicle: lean, steering, wheels
         float ground[4];
         for (int wheel = 0; wheel < 4; ++wheel) ground[wheel] = standingAt(carWheelSpot(player_.state(), wheel));

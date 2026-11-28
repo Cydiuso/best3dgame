@@ -143,11 +143,30 @@ struct RoadSpot {
 constexpr int kMaxRoadSpots = 6;
 int roadSpots(std::span<const RoadSegment> roads, const Vec3& feet, float extra, RoadSpot* out, int max = kMaxRoadSpots);
 
-// Another vehicle (movement Drive) in the way: a circle that can be shoved. A vehicle that drives into it gives it a
-// share of its motion (by mass) and loses that share itself; figures on foot only cannot pass through it
+// The outline of a vehicle for collisions, seen from above: a box along its heading with rounded corners. Its rules
+// name half its width (DriveRules::bodyRadius) and its length (bodyLength; not longer than wide: a circle)
+constexpr float kVehicleCorner = 0.45f; // m: rounding of the corners (at most half the width)
+struct VehicleOutline {
+    float x = 0, z = 0;                  // m: the middle
+    float fx = 0, fz = -1;               // forward (unit vector; right of it is (-fz, fx))
+    float halfWidth = 0, halfLength = 0; // m: of the inner box – the outline lies `corner` around it
+    float corner = 1.0f;                 // m
+};
+VehicleOutline vehicleOutline(const Vec3& feet, float yaw, float radius, float length);
+// How far the spot (x, z) is outside the outline (m; negative: this deep inside) and, if asked for, the direction
+// from the outline to the spot (inside: out through the nearest side)
+float outlineDistance(const VehicleOutline& outline, float x, float z, float* nx = nullptr, float* nz = nullptr);
+// Whether two outlines overlap: then (nx, nz) points from b to a, and a is free after moving depth m along it
+bool outlinesOverlap(const VehicleOutline& a, const VehicleOutline& b, float& nx, float& nz, float& depth);
+
+// Another vehicle (movement Drive) in the way: its outline, which can be shoved. A vehicle that drives into it gives
+// it a share of its motion (by mass) and loses that share itself; figures on foot only cannot pass through it
 struct VehicleBody {
     Vec3    feet;           // m
-    float   radius = 1.0f;  // m (DriveRules::bodyRadius)
+    float   yaw = 0;        // radians: its heading
+    float   radius = 1.0f;  // m: half its width (DriveRules::bodyRadius)
+    float   length = 0;     // m (DriveRules::bodyLength)
+    VehicleOutline outline() const { return vehicleOutline(feet, yaw, radius, length); }
     float   mass = 1.0f;    // DriveRules::mass
     float   vx = 0, vz = 0; // motion in the world, m/s
     uint8_t id = 0;         // who it is (server: number of the client) – VehicleHit names it

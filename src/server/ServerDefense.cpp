@@ -685,13 +685,14 @@ void Server::updatePickups(double now) {
         const CharacterStyle& style = styles_.character(c.character);
         const DriveRules* drive = style.driveRules();
         const bool  side = style.movement == Movement::Side; // (in its plane: only along it counts)
-        const float reach = kPickupReach + (drive ? drive->bodyRadius : 0.0f);
         const Vec3& feet = c.state.feet;
+        const VehicleOutline body = drive ? vehicleOutline(feet, c.state.yaw, drive->bodyRadius, drive->bodyLength) : VehicleOutline{};
         for (size_t p = 0; p < pickups_.size(); ++p) {
             const Vec3& at = pickups_[p].position;
             if (pickupBackAt_[p] != 0 || feet.y > at.y + 2.0f || feet.y + 1.8f < at.y) continue;
             const float dx = feet.x - at.x, dz = side ? 0.0f : feet.z - at.z;
-            if (dx * dx + dz * dz > reach * reach) continue;
+            // (a vehicle takes it with any part of its body)
+            if (drive ? outlineDistance(body, at.x, at.z) > kPickupReach : dx * dx + dz * dz > kPickupReach * kPickupReach) continue;
             pickupBackAt_[p] = now + (pickups_[p].kind == 1 ? kPickupBoxSeconds : kPickupSeconds);
             defense_.pickupsTaken |= 1u << p;
             defenseDirty_ = true;

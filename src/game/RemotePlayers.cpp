@@ -113,7 +113,8 @@ void RemotePlayers::onPlayerList(const PlayerListMsg& list, std::vector<std::str
     hasRoster_ = true;
 }
 
-void RemotePlayers::update(float frameTime, const std::function<float(const Vec3&)>& ground) {
+void RemotePlayers::update(float frameTime, const std::function<float(const Vec3&)>& ground,
+                           const std::function<float(const PlayerState&)>& lead) {
     if (timeSynced_) serverTime_ += frameTime * kTickRate;
     const double renderTick = serverTime_ - kInterpolationDelay;
 
@@ -136,6 +137,25 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
         float t = 0;
         if (b->tick != a->tick) t = (float)std::clamp((renderTick - a->tick) / (double)(b->tick - a->tick), 0.0, 1.0);
         r.current = interpolate(a->state, b->state, t);
+
+        // Moved on to the present (vehicles): along the arc it drives – its motion turned by half of what its heading
+        // turns in that time. The turning is smoothed: steering changes at once, the picture must not jump with it
+        const float turning = b->tick != a->tick ? std::remainder(b->state.yaw - a->state.yaw, 2.0f * kPi) /
+                                                       ((float)(b->tick - a->tick) / (float)kTickRate)
+                                                 : 0.0f;
+        r.turnRate += (turning - r.turnRate) * (1.0f - std::exp(-12.0f * frameTime));
+        if (const float ahead = lead ? std::clamp(lead(r.current), 0.0f, 0.35f) : 0.0f; ahead > 0) {
+            PlayerState halfway = r.current;
+            halfway.yaw += r.turnRate * ahead * 0.5f;
+            const Vec3 motion = worldVelocity(halfway);
+            r.current.feet.x += motion.x * ahead;
+            r.current.feet.z += motion.z * ahead;
+            r.current.yaw += r.turnRate * ahead;
+            // Its height: what carries it there (up a ramp), in the air its fall
+            const float carried = ground && r.current.onGround ? ground(r.current.feet + Vec3{0, 1.0f, 0}) : 1e9f;
+            if (std::abs(carried - r.current.feet.y) < 1.5f) r.current.feet.y = carried;
+            else r.current.feet.y += r.current.velY * ahead;
+        }
 
         r.animation.update(r.current, frameTime);
         if (r.current.figure == kFigureCar) {

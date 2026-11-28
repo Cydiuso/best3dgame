@@ -257,9 +257,10 @@ void Server::updateProjectiles(double now) {
                     const Client& c = clients_[id];
                     if (!c.active || c.npc || (int)id == p.player || !c.life.alive()) continue;
                     const DriveRules* drive = styles_.character(c.character).driveRules();
-                    if (std::hypot(at.x - c.state.feet.x, at.z - c.state.feet.z) > (drive ? drive->bodyRadius : kPlayerRadius) + kProjectileRadius ||
-                        at.y < c.state.feet.y || at.y > c.state.feet.y + 1.9f)
-                        continue;
+                    const float away = // m from the figure, or from the body of a vehicle
+                        drive ? outlineDistance(vehicleOutline(c.state.feet, c.state.yaw, drive->bodyRadius, drive->bodyLength), at.x, at.z)
+                              : std::hypot(at.x - c.state.feet.x, at.z - c.state.feet.z) - kPlayerRadius;
+                    if (away > kProjectileRadius || at.y < c.state.feet.y || at.y > c.state.feet.y + 1.9f) continue;
                     fireLogic(LogicEvent::ProjectileHit, {(double)p.player, (double)p.name, (double)id});
                     ended = true;
                 }
@@ -476,7 +477,8 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
             if (const DriveRules* drive = styles_.character(c->character).driveRules()) {
                 // From a vehicle: out of its front, along the ground (it has no eyes and does not look up or down)
                 const Vec3 ahead{sy, 0, -cy};
-                shoot(c->state.feet + Vec3{0, kVehicleShotHeight, 0} + ahead * (drive->bodyRadius + 1.2f), ahead,
+                const float nose = std::max(drive->bodyLength * 0.5f, drive->bodyRadius); // m from its middle
+                shoot(c->state.feet + Vec3{0, kVehicleShotHeight, 0} + ahead * (nose + 0.6f), ahead,
                       finite(in[2], 1.0, 80.0), (int)finite(in[3], 0.0, 100000.0), finite(in[4], 1.0, 300.0), (int)in[0], (int)in[1]);
                 if (!projectiles_.empty()) projectiles_.back().grounded = true;
                 break;
