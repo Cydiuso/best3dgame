@@ -399,6 +399,7 @@ void Editor::drawLogicWorkspace() {
 
     Input& in = window_->input();
     updateNodeSuggestions(); // an open list of suggestions takes the input of this frame
+    updateLogicWatch(); // what a match played in the editor did in this rune
     if (logicAlsoFor_ != logicSelected_) { // a single node was selected elsewhere: the others are no longer selected
         logicAlso_.clear();
         logicAlsoFor_ = logicSelected_;
@@ -432,10 +433,18 @@ void Editor::drawLogicWorkspace() {
                 : tr("Drag: pin to pin connects, onto empty space suggests fitting nodes  ·  right click on a pin "
                      "disconnects  ·  drag on empty space: select with a frame  ·  right button: move the section  ·  "
                      "Ctrl+C/V: copy, paste  ·  C: comment  ·  mouse wheel: scale");
+    if (game_ && !drawingWindow_ && !suggestOpen_) // (in the main window the game is hidden behind this tab)
+        hint_ = tr("The match runs on behind this tab: nodes light up when they run, the number counts how often  ·  tab "
+                   "Scene: back into the game");
     if (problems) {
         figures_ = trn("{} error in the logic - the project does not run like this", "{} errors in the logic - the project does not run like this",
                        (long long)logicErrors_.size());
         figuresColor_ = th().error;
+    } else if (watchLive() && watchRevision_ == projectRevision_) {
+        figures_ = watchShown_ ? trn("Watching the match: this rune ran for {} event", "Watching the match: this rune ran for {} events",
+                                     (long long)watch_.events)
+                               : tr("Watching the match: this rune has not run yet");
+        figuresColor_ = th().ok;
     } else {
         figures_ = trf("Logic in order: {} nodes, {} words of bytecode, {} rules", logicGraph().nodes.size(),
                        logicProgram_.code.size(), logicProgram_.entries.size());
@@ -630,6 +639,16 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         }
     }
 
+    // Watching a match (updateLogicWatch): how strongly a node glows – 1 right after it ran, 0 after kGlowSeconds
+    constexpr float kGlowSeconds = 1.6f;
+    const bool      live = watchShown_ && watchLive();
+    const double    watchNow = live ? LogicWatch::now() : 0;
+    auto glowOf = [&](uint32_t id) {
+        if (!live) return 0.0f;
+        const auto ran = watch_.nodes.find(id);
+        return ran == watch_.nodes.end() ? 0.0f : std::clamp(1.0f - (float)(watchNow - ran->second.lastRun) / kGlowSeconds, 0.0f, 1.0f);
+    };
+
     // --- Drawing: comments at the bottom, links below the nodes ---
     drawLogicComments(canvas);
     const float lineW = std::max(2.0f, 2.2f * z);
@@ -641,7 +660,10 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         pinScreen(*b, {link.to, link.toPin, link.exec, false}, bx, by);
         if (std::max(ax, bx) < x0 - 60 || std::min(ax, bx) > x1 + 60 || std::max(ay, by) < y0 || std::min(ay, by) > y1) continue;
         const PinType type = link.exec || link.fromPin >= a->out.size() ? PinType::Exec : a->out[link.fromPin].type;
-        drawCurve(*overlay_, ax, ay, bx, by, link.exec ? lineW * 1.3f : lineW, pinColor(th(), type), x0, y0, x1, y1);
+        // (the flow that just ran: both ends glow)
+        const bool flowing = link.exec && glowOf(link.from) > 0 && glowOf(link.to) > 0;
+        drawCurve(*overlay_, ax, ay, bx, by, flowing ? lineW * 1.9f : link.exec ? lineW * 1.3f : lineW,
+                  flowing ? th().ok : pinColor(th(), type), x0, y0, x1, y1);
     }
     // The link being dragged; while the suggestions are open it stays hanging at the spot it was dropped
     if (logicDrag_ == LogicDrag::Link || suggestOpen_) {
@@ -669,6 +691,18 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
                          broken ? th().error : selected ? th().accent : th().nodeBorder);
         overlay_->text(nx + 8 * z, ny + (kHeadH * z - Overlay::lineHeight(text)) * 0.5f, l.def ? l.title : l.node->type,
                       th().nodeTitle, text, true, FontStyle::Bold);
+        // Watching a match: a glow while it just ran, and above it the number of events it ran in
+        if (const auto ran = watchShown_ ? watch_.nodes.find(l.node->id) : watch_.nodes.end(); ran != watch_.nodes.end()) {
+            if (const float glow = glowOf(l.node->id); glow > 0) {
+                const float t = std::max(2.0f, (1.5f + 2.5f * glow) * S);
+                overlay_->outline(nx - t, ny - t, nw + 2 * t, nh + 2 * t, t, (th().ok & 0xFFFFFF00u) | (uint32_t)(70.0f + 185.0f * glow));
+            }
+            const std::string count = std::format("\u00d7{}", ran->second.runs);
+            const float       small = text * 0.9f, countY = ny - Overlay::lineHeight(small) - 2 * z;
+            if (countY >= y0)
+                overlay_->text(nx + nw - Overlay::textWidth(count, small, FontStyle::Bold), countY, count,
+                              live ? th().ok : th().textDim, small, true, FontStyle::Bold);
+        }
         if (!l.def) continue;
         auto pinMark = [&](const LogicPin& pin, PinType type, std::string_view label) {
             float px, py;
@@ -804,7 +838,14 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
         if (selected) overlay_->rect(x + 2 * S, vy, w - 4 * S, rowH, th().selection);
         else if (hot) overlay_->rect(x + 2 * S, vy, w - 4 * S, rowH, th().hover);
         overlay_->rect(x + kPad * S, vy + 6 * S, 7 * S, 7 * S, pinColor(th(), v.type));
-        overlay_->text(x + kPad * S + 14 * S, vy + 1 * S, std::format("{} = {}", v.name, numberText(v.value)), th().text, S);
+        // (while a match played in the editor is watched: what the variable holds there right now)
+        double value = v.value;
+        bool   watched = false;
+        if (watchShown_ && watchLive())
+            for (const auto& [name, now] : watch_.variables)
+                if (name == v.name) value = now, watched = true;
+        overlay_->text(x + kPad * S + 14 * S, vy + 1 * S, std::format("{} = {}", v.name, numberText(value)),
+                      watched ? th().ok : th().text, S);
         if (hot && in.wasMouseClicked()) {
             variableSelected_ = (int)i;
             logicSelected_ = 0;

@@ -269,6 +269,7 @@ private:
     CharacterGraphs           characterGraphs_;    // graphs of the character runes (rules/CharacterGraph.h)
     std::vector<LogicScope>   logicScopes_;        // per program
     int                       logicRunning_ = -1;  // program that runs right now (nodes "this object", timers)
+    void noteWatched(size_t program);              // for an editor that watches the match (logic/LogicWatch.h)
     bool                      wantsThink_ = false, wantsTouch_ = false; // a rule asks for these frequent events
     void        runLogic(double now);          // execute queued events (never inside the loop over enemies)
     void        logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override;

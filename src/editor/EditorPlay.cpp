@@ -40,10 +40,13 @@ void Editor::startPlayInEditor(bool project) {
     // this process) take them instead of the files
     Project::setInMemory(project_);
     setSceneInMemory(scene_ ? std::optional<Scene>(*scene_) : std::nullopt);
+    LogicWatch::begin(); // the server of the match notes which nodes run: the canvas of a rune shows it
+    watchRevision_ = projectRevision_;
     Clock clock;
     game_ = std::make_unique<Game>(*window_, renderer_);
     if (!game_->begin(options)) {
         game_.reset();
+        LogicWatch::end();
         Project::setInMemory(std::nullopt);
         setSceneInMemory(std::nullopt);
         say(tr("The game cannot be started in the editor"));
@@ -63,6 +66,7 @@ void Editor::stopPlayInEditor() {
     window_->input().setOrigin(0, 0);
     game_->end();
     game_.reset();
+    LogicWatch::end(); // (what was noted stays on the canvases until the graph is edited or the next match)
     Project::setInMemory(std::nullopt);
     setSceneInMemory(std::nullopt);
     gameFrameReady_ = false;
@@ -93,6 +97,22 @@ void Editor::updatePlayInEditor() {
         w = std::max(1, (int)(viewRight() - viewLeft()));
         h = std::max(1, (int)(viewBottom() - viewTop()));
     }
+    // A rune tab shows its canvas with what the match does in it (updateLogicWatch): the game plays on behind it in the
+    // section it had, without picture and without input – keys and mouse belong to the canvas
+    if (workspace_ == Workspace::Logic) {
+        if (gameView_[2] > 0) x = gameView_[0], y = gameView_[1], w = gameView_[2], h = gameView_[3];
+        if (in.isMouseCaptured()) window_->setMouseCaptured(false);
+        const float textScale = Overlay::textScale();
+        Overlay::setTextScale(1.0f);
+        const Input kept = in; // (swallowFrame cannot be taken back: the editor gets its input of this frame again)
+        in.swallowFrame();
+        const bool running = game_->frame({x, y, w, h}, gameFrame_);
+        in = kept;
+        Overlay::setTextScale(textScale);
+        gameFrameReady_ = false;
+        if (!running) stopPlayInEditor();
+        return;
+    }
     gameView_[0] = x, gameView_[1] = y, gameView_[2] = w, gameView_[3] = h;
     // The game reads the mouse from the corner of its section, draws its text in its own size and with shadows
     const float textScale = Overlay::textScale();
@@ -109,3 +129,11 @@ void Editor::updatePlayInEditor() {
     }
     if (window_->input().isMouseCaptured()) in.swallowFrame(); // the keys and the mouse belong to the game
 }
+
+// What the match played in the editor did in the rune shown (logic/LogicWatch.h). Only while the graph is the one the
+// match was started with: after an edit the numbers of the nodes may mean other nodes
+void Editor::updateLogicWatch() {
+    watchShown_ = watchRevision_ == projectRevision_ && !runeOpen_.empty() && LogicWatch::read(runeOpen_, watch_);
+}
+
+bool Editor::watchLive() const { return game_ != nullptr && LogicWatch::active(); }

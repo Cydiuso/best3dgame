@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "logic/LogicWatch.h"
 #include "server/ServerLog.h"
 
 namespace {
@@ -149,6 +150,8 @@ void Server::loadProject() {
                   styles_.hud.builtin ? "" : ", without the built-in HUD");
     logics_.assign(programs.size(), LogicVm());
     for (size_t i = 0; i < programs.size(); ++i) logics_[i].load(std::move(programs[i]));
+    // Played in the editor: it watches which nodes run (logic/LogicWatch.h); otherwise nothing is noted
+    for (LogicVm& vm : logics_) vm.setWatched(LogicWatch::active());
     logicScopes_ = std::move(scopes);
     for (Client& c : clients_) c.hudDirty = true;
     monsterDefs_ = project_.monsterDefs();
@@ -231,6 +234,7 @@ void Server::runLogic(double now) {
             if (e.templateKind >= 0 && scope.templates != 0 && !((scope.templates >> e.templateKind) & 1)) continue;
             logicRunning_ = (int)v;
             logics_[v].run(e.event, std::span<const double>(e.args, e.count), *this);
+            if (logics_[v].watched() && !logics_[v].ranNodes().empty()) noteWatched(v);
         }
         logicRunning_ = -1;
     }
@@ -245,6 +249,16 @@ void Server::runLogic(double now) {
         defenseSave_ = false;
         saveDefense();
     }
+}
+
+// What the editor watching this match sees of the program that just ran: its nodes and the values of its variables
+// (an object rune is noted by the path of the rune – all objects with it together)
+void Server::noteWatched(size_t program) {
+    const LogicVm& vm = logics_[program];
+    const std::string& name = logicRunes_[program];
+    std::vector<std::pair<std::string, double>> variables;
+    for (const LogicProgram::Variable& v : vm.program().variables) variables.emplace_back(v.name, vm.value(v));
+    LogicWatch::note(std::string_view(name).substr(0, name.find(" @ ")), vm.ranNodes(), std::move(variables));
 }
 
 void Server::syncShownVariables() {

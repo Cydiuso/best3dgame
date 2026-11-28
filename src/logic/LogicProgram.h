@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -43,6 +44,9 @@ struct LogicProgram {
         uint8_t  argCount = 0; // registers of the event's details
         uint16_t argBase = 0;
         uint32_t pc = 0;
+        // For watching (logic/LogicWatch.h): the event node, and where its rule continues once the filters of the event
+        // have let it pass – only then the event counts as run
+        uint32_t node = 0, bodyPc = 0;
     };
     struct Variable {
         std::string         name;
@@ -57,6 +61,9 @@ struct LogicProgram {
     std::vector<Variable>    variables;
     std::vector<std::string> texts;     // texts of the nodes (index = value of a text pin)
     int                      nodeCount = 0;
+    // For watching a match from the editor (logic/LogicWatch.h), as long as the code: the node whose instruction begins
+    // at this word (0 = none), and a second node that counts as run with it (the custom event a "Trigger" calls)
+    std::vector<uint32_t>    origin, originAlso;
 
     const Variable* variable(std::string_view name) const;
 };
@@ -95,13 +102,23 @@ public:
     // A variable was set since the last call (for display and saving)
     bool takeVariablesChanged() { return std::exchange(variablesChanged_, false); }
     const Stats& stats() const { return stats_; }
+    // Watching (logic/LogicWatch.h): while on, run() notes the nodes whose instructions ran, each once – ranNodes()
+    // names those of the last run(). Off (always but for "play in the editor") it costs one branch per instruction
+    void setWatched(bool on) { watched_ = on; }
+    bool watched() const { return watched_; }
+    std::span<const uint32_t> ranNodes() const { return ran_; }
 
 private:
-    bool execute(uint32_t pc, LogicHost& host);
+    bool execute(const LogicProgram::Entry& entry, LogicHost& host);
+    void noteRan(uint32_t node) {
+        if (node != 0 && std::find(ran_.begin(), ran_.end(), node) == ran_.end()) ran_.push_back(node);
+    }
 
     LogicProgram        program_;
     std::vector<double> registers_;
     uint16_t            firstVariable_ = 0, endVariable_ = 0;
     bool                variablesChanged_ = false;
     Stats               stats_;
+    bool                watched_ = false;
+    std::vector<uint32_t> ran_; // nodes of the last run() (only while watched)
 };

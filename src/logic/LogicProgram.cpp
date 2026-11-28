@@ -228,6 +228,10 @@ private:
     void emit(LogicOp op, uint16_t dst, const std::vector<uint32_t>& ops) {
         p_.code.push_back((uint32_t)op | (uint32_t)ops.size() << 8 | (uint32_t)dst << 16);
         p_.code.insert(p_.code.end(), ops.begin(), ops.end());
+        // Which node this instruction belongs to (for watching a match: LogicProgram::origin)
+        p_.origin.resize(p_.code.size(), 0);
+        p_.originAlso.resize(p_.code.size(), 0);
+        p_.origin[p_.code.size() - 1 - ops.size()] = current_;
     }
     // Instruction whose last operand is the address of a node (filled in at the end); -1 = address 0 (Return)
     void emitTo(LogicOp op, std::vector<uint32_t> ops, int target) {
@@ -262,7 +266,9 @@ private:
             const Info& source = infos_[(size_t)from];
             if (source.def->kind != NodeKind::Pure || source.fold == Fold::Constant || !done.insert(from).second) continue;
             emitPureInputs(source, done);
+            const uint32_t user = std::exchange(current_, source.node->id);
             emitOperation(source);
+            current_ = user;
         }
     }
     void emitPureInputs(const Info& info) {
@@ -281,6 +287,7 @@ private:
         Info& info = infos_[(size_t)index];
         if (info.label != kNoLabel) return;
         info.label = (uint32_t)p_.code.size();
+        current_ = info.node->id;
         const std::vector<int> next = info.execOut; // copy: infos_ stays, but this way it is independent of info
         switch (info.def->kind) {
         case NodeKind::CustomEvent: proceed(next[0]); break;
@@ -345,6 +352,7 @@ private:
                     continue;
                 found = true;
                 emitTo(LogicOp::Call, {}, (int)i);
+                p_.originAlso[p_.code.size() - 2] = other.node->id; // (the call: header and its target)
             }
             if (!found) error(info, packText("There is no custom event \"{}\"", name));
             proceed(next[0]);
@@ -361,7 +369,8 @@ private:
             if (info.def->kind == NodeKind::CustomEvent && (info.node->values.empty() || info.node->values[0].text.empty()))
                 error(info, trKey("The custom event has no name"));
             if (info.def->kind != NodeKind::Event) continue;
-            LogicProgram::Entry entry{.event = (uint8_t)info.def->code, .pc = (uint32_t)p_.code.size()};
+            LogicProgram::Entry entry{.event = (uint8_t)info.def->code, .pc = (uint32_t)p_.code.size(), .node = info.node->id};
+            current_ = 0; // (the filters belong to no node: the event counts as run once they are passed, bodyPc)
             for (const PinDef& pin : info.out) entry.argCount = (uint8_t)(entry.argCount + pinSlots(pin.type));
             entry.argBase = info.outReg.empty() ? (uint16_t)0 : info.outReg[0];
             // Filter: only continue if the detail of the event equals the fixed value (-1 = any)
@@ -373,6 +382,7 @@ private:
                     emit(LogicOp::JumpIfNot, 0, {info.scratch, 0});
                 }
             }
+            entry.bodyPc = (uint32_t)p_.code.size();
             proceed(info.execOut[0]);
             p_.entries.push_back(entry);
         }
@@ -396,6 +406,7 @@ private:
     std::map<double, uint16_t> constants_;
     std::vector<std::pair<size_t, int>> fixups_;
     std::vector<int>        pending_;
+    uint32_t                current_ = 0; // node whose instructions are being emitted (LogicProgram::origin)
 };
 } // namespace
 
@@ -423,11 +434,12 @@ void LogicVm::resetVariables() {
 void LogicVm::run(LogicEvent event, std::span<const double> args, LogicHost& host) {
     const auto first = std::lower_bound(program_.entries.begin(), program_.entries.end(), (uint8_t)event,
                                         [](const LogicProgram::Entry& e, uint8_t ev) { return e.event < ev; });
+    if (watched_) ran_.clear();
     if (first == program_.entries.end() || first->event != (uint8_t)event) return; // no rule for it: costs nothing
     const auto start = std::chrono::steady_clock::now();
     for (auto entry = first; entry != program_.entries.end() && entry->event == (uint8_t)event; ++entry) {
         for (size_t i = 0; i < entry->argCount; ++i) registers_[entry->argBase + i] = i < args.size() ? args[i] : -1;
-        if (!execute(entry->pc, host)) {
+        if (!execute(*entry, host)) {
             if (stats_.aborted++ < 5)
                 logInfo("Logic: a rule was aborted after {} instructions (endless loop?)", kLogicBudget);
         }
@@ -436,7 +448,8 @@ void LogicVm::run(LogicEvent event, std::span<const double> args, LogicHost& hos
     stats_.seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
-bool LogicVm::execute(uint32_t pc, LogicHost& host) {
+bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host) {
+    uint32_t        pc = entry.pc;
     const uint32_t* code = program_.code.data();
     double*         r = registers_.data();
     uint32_t        stack[32];
@@ -445,6 +458,11 @@ bool LogicVm::execute(uint32_t pc, LogicHost& host) {
         if (--budget < 0) {
             stats_.instructions += kLogicBudget;
             return false;
+        }
+        if (watched_) { // (play in the editor: which nodes ran)
+            if (pc == entry.bodyPc) noteRan(entry.node);
+            noteRan(program_.origin[pc]);
+            noteRan(program_.originAlso[pc]);
         }
         const uint32_t  head = code[pc];
         const LogicOp   op = (LogicOp)(head & 0xFF);

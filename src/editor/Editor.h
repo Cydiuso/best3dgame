@@ -15,6 +15,7 @@
 #include "game/Game.h"
 #include "game/GrassField.h"
 #include "game/SceneObjects.h"
+#include "logic/LogicWatch.h"
 #include "logic/Project.h"
 #include "platform/Clock.h"
 #include "platform/Window.h"
@@ -1108,6 +1109,15 @@ private:
     void stopPlayInEditor();
     void updatePlayInEditor();             // one frame of the game (instead of the workspace)
     std::unique_ptr<Game> game_;
+    // Watching the match played in the editor (logic/LogicWatch.h): on the canvas of a rune the nodes that just ran
+    // light up, a number at each counts the events it ran in, the variables show their values. A rune tab therefore
+    // shows its canvas while the game runs (the game plays on behind it without input and picture); a rune in its own
+    // window shows it next to the game. After the match the numbers stay until the graph is edited or the next match
+    LogicWatchRune watch_;              // what was noted for the rune shown (read anew when it is drawn)
+    bool           watchShown_ = false; // ... there is something, and the graph is still the one of that match
+    uint64_t       watchRevision_ = 0;  // projectRevision_ when the match began
+    void updateLogicWatch();
+    bool watchLive() const;             // a match is running and watched right now
     FrameData             gameFrame_;      // its picture of this frame (drawn by the editor's drawFrame)
     bool                  gameFrameReady_ = false;
     int                   gameView_[4] = {}; // the section of the window it is shown in: x, y, w, h (pixels)

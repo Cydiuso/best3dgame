@@ -990,6 +990,7 @@ std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
 //   projects (project selection), new-project NAME [side] / open-project NAME (as on that page), scenes (list of the
 //   scenes), save-all (button "Save"), menu (open the menu of the title bar), options (open the options),
 //   ui-scale PERCENT, font-size PERCENT, graphics NAME LEVEL (options)
+//   wait N (N steps in which nothing happens, e.g. until a game started with "play" runs),
 //   undo, redo; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last),
 //   copy, cut, paste (the selection; pasted 2 m next to where it was copied),
 //   fold ID / hide ID / lock ID (toggle the arrow, the eye, the lock of a row), tree-search [TEXT],
@@ -1002,6 +1003,7 @@ void Editor::runScript(int frame) {
     std::istringstream in(scriptSteps_[(size_t)index]);
     std::string cmd;
     in >> cmd;
+    if (cmd == "wait") return; // (one of the steps of "wait N")
     logInfo("Editor script: {}", scriptSteps_[(size_t)index]);
     if (runProjectScript(scriptSteps_[(size_t)index])) return; // logic and templates (EditorLogic.cpp)
     if (cmd == "open") {
@@ -1315,7 +1317,10 @@ int Editor::run(const EditorOptions& options) {
         std::string step = options.script.substr(pos, end - pos);
         step.erase(0, step.find_first_not_of(' '));
         step.erase(step.find_last_not_of(' ') + 1);
-        if (!step.empty()) scriptSteps_.push_back(step);
+        // "wait N": N steps in which nothing happens (3 frames each) – e.g. until a game started with "play" runs
+        if (step.starts_with("wait "))
+            scriptSteps_.insert(scriptSteps_.end(), (size_t)std::clamp(std::atoi(step.c_str() + 5), 1, 100000), "wait");
+        else if (!step.empty()) scriptSteps_.push_back(step);
         pos = end + 1;
     }
     const bool testRun = options.maxFrames > 0;
@@ -1452,7 +1457,8 @@ int Editor::run(const EditorOptions& options) {
                 }
             }
             if (compiledRevision_ != projectRevision_) compileProject(); // (changed in another window)
-            const bool gameFills = game_ && !(workspace_ == Workspace::Scene && scene_ && !scenesOpen_);
+            // (a rune tab shows its canvas while the game runs: what the match does in it, EditorPlay.cpp)
+            const bool gameFills = game_ && workspace_ != Workspace::Logic && !(workspace_ == Workspace::Scene && scene_ && !scenesOpen_);
             if (gameFills) {} // (the game covers the workspace of this tab)
             else if (workspace_ == Workspace::Logic) drawLogicWorkspace();
             else if (workspace_ == Workspace::Templates) drawTemplatesWorkspace();

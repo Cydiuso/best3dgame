@@ -235,6 +235,7 @@ set(COMMON_SOURCES
   src/logic/LogicGraph.cpp
   src/logic/LogicGraph.h
   src/logic/LogicProgram.cpp
+  src/logic/LogicWatch.cpp
   src/logic/LogicProgram.h
   src/logic/Project.cpp
   src/logic/Project.h

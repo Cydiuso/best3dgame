@@ -214,7 +214,8 @@ resting mouse, at the top left), `asset-back` / `asset-forward` (the folder show
 the mouse), `asset-sort name|name-down|kind` (order of the cards), `tree-menu ID`, `rename-object ID`
 (a menu opened by a script appears at the top left). Steps for the frame of the editor: `projects`
 (project selection), `new-project NAME [side|runes|race]` and `open-project NAME` (as on that page), `scenes` (list of the scenes),
-`save-all` (button "Save": scene and project), `size NAME UNITS` (size of an area: scene-left, scene-right,
+`save-all` (button "Save": scene and project), `wait N` (N steps in which nothing happens, 3 frames each – e.g. after
+`play-mode editor; play` until the match runs: `wait 100; rune GameMode` then shows what ran), `size NAME UNITS` (size of an area: scene-left, scene-right,
 scene-bottom, logic-left, logic-right, logic-problems, logic-variables, templates-list, templates-values, assets-tree),
 `theme KEY`,
 `menu` (open the menu of the title bar), `options` (open the options), `ui-scale PERCENT` (50..200), `font-size PERCENT`
@@ -1054,6 +1055,17 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                the selected nodes, a click on its title selects it (commentSelected_, instead of nodes), dragging the
                title moves it with the nodes and comments that lie in it, the corner at the bottom right resizes, a
                second click on the title renames, Del deletes it alone, Ctrl+C/X/D take it with its nodes;
+               watching a match played in the editor (logic/LogicWatch.h: a handoff inside the process like
+               Project::setInMemory – Editor::startPlayInEditor turns it on, the server notes per rune which nodes ran
+               in an event and the values of its variables, Server::noteWatched; LogicProgram::origin/originAlso name
+               the node of every instruction, Entry::node/bodyPc the event once its filters are passed;
+               LogicVm::setWatched – off everywhere else, one branch per instruction): on the canvas the nodes that
+               just ran glow with the flow between them, a number above each counts the events it ran in, the variables
+               show their values (Editor::updateLogicWatch, watch_). A rune tab of the main window therefore shows its
+               canvas while the game plays (the game runs on behind it without input and picture,
+               Editor::updatePlayInEditor); a rune in its own window shows it next to the game. The numbers stay
+               after the match until the graph is edited. Only the rules on the server so far (runes of the match, of
+               the map, of objects, behavior) – not the graphs of cameras, characters and HUDs;
                fixed values in the inspector on the right (nothing selected: name and use of
                the rune), variables of the rune on the left, compile errors red at the node and as a list below the canvas while there are any; templates with properties – the values on
                the left, next to them "Look" (color fields with suggestions, model from the folder models) and the
