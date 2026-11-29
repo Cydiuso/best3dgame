@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "rules/Equipment.h"
-#include "rules/Defense.h"
+#include "rules/Match.h"
 #include "rules/Faction.h"
 #include "rules/Resources.h"
 #include "world/DayCycle.h"
@@ -30,11 +30,11 @@ struct PlayerRecord {
     std::string firstSeen, lastSeen; // local time "YYYY-MM-DD hh:mm:ss"
 };
 
-// State of a defense match (defense.txt). A running attack is not saved: after loading, the preparation of the same
+// State of a match (match.txt). A running attack is not saved: after loading, the preparation of the same
 // round starts over
-struct DefenseRecord {
-    bool         exists = false;              // defense.txt existed (otherwise: new match)
-    DefensePhase phase = DefensePhase::Setup; // kind of the phase: Setup, Prepare, Won or Lost
+struct MatchRecord {
+    bool         exists = false;              // match.txt existed (otherwise: new match)
+    PhaseKind phase = PhaseKind::Setup; // kind of the phase: Setup, Prepare, Won or Lost
     // Phase of the project with its name and its whole duration (< 0 without time limit); empty or kSecondsUnknown for
     // save states from earlier (then phase counts)
     static constexpr float kSecondsUnknown = -2.0f;
@@ -90,9 +90,9 @@ constexpr size_t kMaxWorldNameBytes = 24;
 //   <world folder>/world.txt               seed, world settings (also those of its project) and creation date
 //   <world folder>/forest.txt              felled trees and when they grow back
 //   <world folder>/sky.txt                 time of day and moon phase
-//   <world folder>/defense.txt             match: phase, variables of the rules, start place, structures
-//   <world folder>/resources.txt           defense: taken gathering spots and when they grow back
-//   <world folder>/buildings.txt           (older save states: building pieces – they are structures in defense.txt
+//   <world folder>/match.txt             match: phase, variables of the rules, start place, structures
+//   <world folder>/resources.txt           a match: taken gathering spots and when they grow back
+//   <world folder>/buildings.txt           (older save states: building pieces – they are structures in match.txt
 //                                          now; the file is read once and put aside, loadOldBuildings)
 //   <world folder>/players/<key>.txt       one player (name, race, faction, position, equipment, bag,
 //                                          play time)
@@ -133,7 +133,7 @@ public:
     std::vector<Forest::FelledTree> loadForest(size_t treeCount) const;
     bool saveForest(const std::vector<Forest::FelledTree>& felled, size_t treeCount, std::string& error) const;
 
-    // Defense: taken gathering spots with the remaining time (nodeCount as a check like for the forest)
+    // A match: taken gathering spots with the remaining time (nodeCount as a check like for the forest)
     std::vector<ResourceField::Taken> loadResources(size_t nodeCount) const;
     bool saveResources(const std::vector<ResourceField::Taken>& taken, size_t nodeCount, std::string& error) const;
 
@@ -145,9 +145,9 @@ public:
     };
     std::vector<OldPiece> loadOldBuildings() const;
 
-    // Defense: state of the match (new world: preparation of the first round)
-    DefenseRecord loadDefense() const;
-    bool          saveDefense(const DefenseRecord& record, std::string& error) const;
+    // A match: state of the match (new world: preparation of the first round)
+    MatchRecord loadMatch() const;
+    bool          saveMatch(const MatchRecord& record, std::string& error) const;
 
     // Time of day and moon phase (new world: morning, full moon)
     WorldClock loadClock() const;

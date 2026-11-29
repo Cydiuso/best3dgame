@@ -45,7 +45,7 @@ Faction     npcFactionAgainst(Faction player);
 Race        npcRace(Faction faction);
 std::string npcName(Faction faction); // e.g. "Ember Clan warrior" (fits into kMaxNameBytes)
 
-// Defense: simply walk towards target (the way comes from the flow field, rules/Pathing.h) – with the same turn speed
+// A match: simply walk towards target (the way comes from the flow field, rules/Pathing.h) – with the same turn speed
 // and the same evasion as thinkNpc. stuckFor: this long (s) it has already made no progress
 NpcAction steerNpc(NpcBrain& brain, const PlayerState& self, const Vec3& target, float& stuckFor);
 

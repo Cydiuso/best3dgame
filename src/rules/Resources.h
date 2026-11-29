@@ -43,6 +43,11 @@ struct GatherDef {
     float        regrow = 300.0f;      // s until it is back
     GatherSpread spread = GatherSpread::None;
     float        density = 1.0f;       // factor on how many the valley has
+    // Custom model instead of the built-in one: .glb in the project's "models" folder (drawn in the size of the spot,
+    // smaller the more has been mined; what blocks stays what the look says). modelIndex is set by the client once
+    // it has loaded the file (renderer/ModelData.h; -1 = built-in)
+    std::string  model;
+    int          modelIndex = -1;
 };
 
 struct ResourceNode {

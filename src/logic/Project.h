@@ -10,7 +10,7 @@
 #include "logic/LogicGraph.h"
 #include "logic/LogicProgram.h"
 #include "rules/Crafting.h"
-#include "rules/Defense.h"
+#include "rules/Match.h"
 #include "rules/Resources.h"
 #include "rules/PlayStyle.h"
 #include "rules/SideScroller.h"
@@ -99,14 +99,14 @@ struct AssetTemplate {
 };
 
 // --- Game mode ---
-// Phase of a match. The kind determines what the engine allows in it (DefensePhase: setup and prepare; attack = no
+// Phase of a match. The kind determines what the engine allows in it (PhaseKind: setup and prepare; attack = no
 // tearing down; won/lost = match over)
 struct ModePhase {
     std::string  name;
-    DefensePhase kind = DefensePhase::Setup;
+    PhaseKind kind = PhaseKind::Setup;
 };
-const char* phaseKindKey(DefensePhase kind);  // in the file: setup, prepare, attack, won, lost
-const char* phaseKindName(DefensePhase kind); // displayed
+const char* phaseKindKey(PhaseKind kind);  // in the file: setup, prepare, attack, won, lost
+const char* phaseKindName(PhaseKind kind); // displayed
 
 // The game mode: its name and phases. Its rules are runes (Project::projectRunes)
 struct GameMode {
@@ -215,6 +215,18 @@ struct Project {
     std::vector<AssetTemplate> templates;
     GameMode                   mode;
     std::vector<ProjectSetting> settings;    // what the creator of a world chooses for its matches
+    // The player area of a match: a circle around the middle of the world nobody leaves (enemy villages of the
+    // valley lie behind it, its gathering spots inside). Its radius in m (0 = no border) – or, if areaSetting names
+    // one of the settings, the number chosen for that one. A map is never larger than it is. project.txt "area N" /
+    // "area SETTING"
+    int                        areaMeters = 250;
+    std::string                areaSetting;
+    // ... for a world with these choices (WorldSettings::match): 0 or WorldSettings::kMinArea..kMaxArea
+    int                        areaOf(const std::vector<MatchSetting>& chosen) const;
+    // The number a world has for a setting: what was chosen for it, otherwise its standard (a world from when the
+    // engine itself had rounds, difficulty, preparation time and area: the value its level meant, if the setting has
+    // exactly the four values of then – whatever its name)
+    static double              chosenValue(const ProjectSetting& setting, const std::vector<MatchSetting>& chosen);
     const ProjectSetting*      findSetting(std::string_view settingName) const;
     std::vector<Rune>          runes;        // sorted by path
     // All folders of the project (also empty ones), paths as Rune::path, sorted – runes, templates and assets lie in

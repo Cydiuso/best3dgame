@@ -1,7 +1,7 @@
 // Structures on the server (rules/Structure.h): things that stand in a match – what the rules of the project place
 // ("Place structure"), what its map brings (scene asset "structure") and what players build from the templates that
 // allow it (build mode of the game, node "Player places a structure"). Enemies with the order to attack one march to
-// it and strike it, and strike what stands in their way (updateMonsters, ServerDefense.cpp); here: placing, moving,
+// it and strike it, and strike what stands in their way (updateMonsters, ServerMatch.cpp); here: placing, moving,
 // tearing down, owners, lying in one, health, the events for the rules, the collision, the paths to them and what
 // goes to the clients. Part of the class Server (Server.h).
 #include "server/Server.h"
@@ -97,7 +97,7 @@ Server::Structure* Server::buildStructure(Client& client, const StructureView& s
         return nullptr;
     }
     const StructureDef& def = structureDefs_[spot.kind];
-    if (client.life.health <= 0 || defense_.phase == DefensePhase::Won || defense_.phase == DefensePhase::Lost) {
+    if (client.life.health <= 0 || match_.phase == PhaseKind::Won || match_.phase == PhaseKind::Lost) {
         problem = "not now";
         return nullptr;
     }
@@ -165,7 +165,7 @@ void Server::handlePlaceStructure(Client& client, int kind, int posX, int posZ, 
 }
 
 void Server::handleRemoveStructure(Client& client, int id) {
-    if (client.life.health <= 0 || defense_.phase == DefensePhase::Attack) return; // no tearing down during the attack
+    if (client.life.health <= 0 || match_.phase == PhaseKind::Attack) return; // no tearing down during the attack
     Structure* s = structureById((uint16_t)id);
     if (!s || !defOf(*s).placeable) return;
     if (!s->ownerKey.empty() && s->ownerKey != client.key) return; // (it belongs to someone else)
@@ -318,7 +318,7 @@ void Server::placeMapStructures() {
 
 void Server::structuresChanged() {
     structuresDirty_ = true;
-    defenseSave_ = true;
+    matchSave_ = true;
     ++structuresRevision_;
     flows_.clear(); // (the paths to them: anew when an enemy next asks)
     mergeBoxes();   // their collision

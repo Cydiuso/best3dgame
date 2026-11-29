@@ -21,23 +21,23 @@ class World;
 // (That is the example "Verteidigung". Its nexus is a structure of the project, rules/Structure.h – the engine only
 // knows structures, and enemies that can be ordered to attack one.)
 //
-// The server decides everything (ServerDefense.cpp); it sends the state as DefenseMsg and the enemies as MonstersMsg to
+// The server decides everything (ServerMatch.cpp); it sends the state as MatchMsg and the enemies as MonstersMsg to
 // everyone. The single-player game runs in this mode through a server inside the game (like "host game").
 //
 // The flow itself (phases, rounds, waves, reward, victory and defeat) is no longer here in C++ but a graph in the
 // project (logic/Project.h, assets/projects/verteidigung) – what stays here are the building blocks the graph uses:
-// enemy village, player area. DefensePhase is the kind of a phase of the project (ModePhase::kind).
+// enemy village, player area. PhaseKind is the kind of a phase of the project (ModePhase::kind).
 
-enum class DefensePhase : uint8_t { Setup = 0, Prepare = 1, Attack = 2, Won = 3, Lost = 4 };
+enum class PhaseKind : uint8_t { Setup = 0, Prepare = 1, Attack = 2, Won = 3, Lost = 4 };
 
 constexpr float kAttackSeconds = 600.0f;        // an attack lasts at most this long
 constexpr float kCorpseSeconds = 2.5f;           // a defeated enemy still lies there this long (death animation)
-constexpr float kDefenseRespawnSeconds = 10.0f; // players come back after this many seconds
+constexpr float kMatchRespawnSeconds = 10.0f; // players come back after this many seconds
 constexpr float kVillageBeyond = 45.0f;         // m: the enemy village lies this far behind the border
 constexpr int   kMaxMonsters = 60;              // at most this many enemies at once (network, performance)
 
-float areaRadius(const WorldSettings& s);       // radius of the player area around the world center (m)
-const char* defensePhaseName(DefensePhase phase);
+float areaRadius(const WorldSettings& s);       // radius of the player area around the world center (m), 0 = none
+const char* matchPhaseName(PhaseKind phase);
 
 // Where a match starts as long as its rules do not say otherwise ("Set start place"): at the first spawn point of the
 // map, on a custom map without one in its middle, in the valley where the camp of the Hainbund stands in free play.
@@ -53,9 +53,9 @@ void clampToArea(const WorldSettings& s, float& x, float& z);
 // Solid, dry, not too steep ground without a tree inside the player area? Empty = yes, otherwise the reason
 std::string groundProblem(const World& world, float x, float z);
 
-// State of the match as the server sends it to everyone (DefenseMsg)
-struct DefenseState {
-    DefensePhase phase = DefensePhase::Setup;
+// State of the match as the server sends it to everyone (MatchMsg)
+struct MatchState {
+    PhaseKind phase = PhaseKind::Setup;
     float        secondsLeft = -1;  // until the end of the phase, < 0 = no time limit
     float        villageX = 0, villageZ = 0; // village of the current round (only during the attack)
     uint8_t      enemiesLeft = 0;   // living and still coming enemies
@@ -116,7 +116,7 @@ constexpr float kMonsterStrikeAt = 0.95f; // s from the start of the wind-up to 
 // that has no order – but these go back to it and recover there). If a player comes closer than the template's attention, they attack and chase that player while the player
 // stays within kGuardLeash around their spot; afterwards they go back and recover there. Whoever hits them is chased
 // twice as far (no risk-free back and forth at the border). They do not count towards the wave
-// (DefenseState::enemiesLeft) and stay over the rounds; the save state remembers the defeated ones (defense.txt), a
+// (MatchState::enemiesLeft) and stay over the rounds; the save state remembers the defeated ones (match.txt), a
 // new match puts all of them back
 constexpr int   kMaxGuards = 30;              // at most this many per map (room for the wave: kMaxMonsters)
 constexpr float kGuardLeash = 30.0f;          // m around their spot

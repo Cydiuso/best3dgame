@@ -1,6 +1,6 @@
 # Testing the game
 
-Test runs of the game: graphics, world, network, combat, trees, defense flags, chat, NPC, test world, model
+Test runs of the game: graphics, world, network, combat, trees, match flags, chat, NPC, test world, model
 viewer, water, sound, worlds, measuring. Overview and the rules for every test run: CLAUDE.md "Building and testing";
 editor: [editor.md](editor.md), projects: [projects.md](projects.md), the built-in examples: [examples.md](examples.md).
 
@@ -57,11 +57,11 @@ $B/best3dgame --pos 83.66 -1095.6 --view 60 0 --chop --stop-npcs --frames 700 --
 # Collision: fell tree 501, a second player walks towards the trunk (gets stuck at the crown at z ≈ -6.3)
 $B/best3dgame --connect 127.0.0.1:27999 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --frames 1500 &
 sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk --frames 700
-# Defense (docs/CONCEPT.md): --defense creates new worlds in this mode, --ready taps the first action of the character
+# A match of a project (the example "Verteidigung": docs/CONCEPT.md): --match creates new worlds as one (older name: --defense, --debug-defense), --ready taps the first action of the character
 # once (in the example "Verteidigung" that is "Bereit", the vote: alone the attack begins),
 # --setting NAME=NUMBER gives a new world this number for a setting of its project (the example: Runden 5|10|15|20,
 # Schwierigkeit 0.75|1|1.3|1.6, Vorbereitung 120..300 s – the server names "Settings of the world: Runden = 10 ..."),
-# --debug-defense 1|2|3 (as if the time of the phase were up, defeat all enemies, restart the match); the output at
+# --debug-match 1|2|3 (as if the time of the phase were up, defeat all enemies, restart the match); the output at
 # the end names phase, gold/wood/stone/ore, every structure with its health ("Structure 1 (Nexus): 100 of 100 health
 # at ...", of those in the grid the first twelve and how many there are, "Own start: Bett at ..., lying in it") and
 # every forest creature (round and vote: `logic`, its variables). --act 1 presses the second action of the
@@ -70,19 +70,19 @@ sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk 
 # everything within reach, --craft N crafts recipe N (collect over several runs with --key), --place NAME places a
 # structure of the template NAME (one players place) in front of the figure as soon as the bag pays for it ("Placing
 # Holzwand at ..." or "Placing not possible: ..."), --tear-down tears down the one the figure looks at,
-# --debug-defense 4 gives 50 of every resource of the project (also debug panel F2). Build and walk against it:
-# --debug-defense 4 --place Holzwand --pos 10 -55 --view 0 -5 --walk
-# Several commands: --debug-defense 5,1,6 walls in the first structure (the nexus; 5 – with the first wall template of
+# --debug-match 4 gives 50 of every resource of the project (also debug panel F2). Build and walk against it:
+# --debug-match 4 --place Holzwand --pos 10 -55 --view 0 -5 --walk
+# Several commands: --debug-match 5,1,6 walls in the first structure (the nexus; 5 – with the first wall template of
 # the project), starts the attack (1) and brings the enemies to 40 m (6) – the server names "A structure (Holzwand) was
 # destroyed", `structures` the health of the nexus (check pathfinding, ~90 s real time, --realtime);
-# --debug-defense 1,8 summons ten enemies 40 m in front of it (check
+# --debug-match 1,8 summons ten enemies 40 m in front of it (check
 # spreading and collision of the group; after ~25 s --realtime the nexus has lost health);
 # 7 halves the own health (check healing). Lying in a bed: --rest lies down as soon as a structure one can rest in is
-# within reach; e.g. --world H --defense --place Bett --rest --debug-defense 7 --frames 480 (full again in bed, ~50
+# within reach; e.g. --world H --match --place Bett --rest --debug-match 7 --frames 480 (full again in bed, ~50
 # without --rest; the server API `player 0` names "start", "lying")
 # Fight against the first wave (the village lies around (-292, -39) at seed 1337):
-XDG_DATA_HOME=/tmp/b3d $B/best3dgame --world V --defense --ready --pos -245 -36 --view -90 0 --attack --frames 2500 --novsync
-$B/best3dgame_server --world /tmp/vworld --port 27999 --mode 1 &   # dedicated server in defense mode
+XDG_DATA_HOME=/tmp/b3d $B/best3dgame --world V --match --ready --pos -245 -36 --view -90 0 --attack --frames 2500 --novsync
+$B/best3dgame_server --world /tmp/vworld --port 27999 --mode 1 &   # dedicated server with a match (the example)
 # Chat and AI (tools/mcp): --chat TEXT sends a chat line after connecting, received ones stand as "Chat: ..." in the
 # output. Admin commands directly: printf 'B3DAI 1 state' | nc -u -w1 127.0.0.1 27999 (also spawn/killall/say ...)
 $B/best3dgame --connect 127.0.0.1:27999 --chat "/ki spawn zwei Gegner vor mir" --frames 900

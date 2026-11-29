@@ -1,4 +1,4 @@
-#include "rules/Defense.h"
+#include "rules/Match.h"
 
 #include <algorithm>
 #include <cmath>
@@ -9,18 +9,18 @@
 #include "world/World.h"
 
 namespace {
-constexpr float kAreaRadius[WorldSettings::kLevels] = {150, 250, 400, 600}; // m
+constexpr float kOpenArea = 250.0f; // m: where villages and gathering spots lie in a world without a border
 } // namespace
 
-float areaRadius(const WorldSettings& s) { return kAreaRadius[s.area % WorldSettings::kLevels]; }
+float areaRadius(const WorldSettings& s) { return s.areaMeters; }
 
-const char* defensePhaseName(DefensePhase phase) {
+const char* matchPhaseName(PhaseKind phase) {
     switch (phase) {
-    case DefensePhase::Setup: return trKey("Preparation");
-    case DefensePhase::Prepare: return trKey("Preparation");
-    case DefensePhase::Attack: return trKey("Attack");
-    case DefensePhase::Won: return trKey("Won");
-    case DefensePhase::Lost: return trKey("Lost");
+    case PhaseKind::Setup: return trKey("Preparation");
+    case PhaseKind::Prepare: return trKey("Preparation");
+    case PhaseKind::Attack: return trKey("Attack");
+    case PhaseKind::Won: return trKey("Won");
+    case PhaseKind::Lost: return trKey("Lost");
     }
     return "";
 }
@@ -40,7 +40,8 @@ Vec3 villageFor(const World& world, uint32_t seed, int round) {
     if (const std::vector<Vec3>& villages = world.places().villages; !villages.empty())
         return villages[(size_t)(std::max(round, 1) - 1) % villages.size()];
     const float angle = hashToUnit(round, 7, seed + 4242) * 2.0f * kPi;
-    const float start = areaRadius(world.settings()) + kVillageBeyond;
+    const float area = areaRadius(world.settings());
+    const float start = (area > 0 ? area : kOpenArea) + kVillageBeyond;
     const Terrain& terrain = world.terrain();
     // Outwards until the spot is dry and not too steep (past a lake); when in doubt the first
     float x = std::sin(angle) * start, z = -std::cos(angle) * start;
@@ -56,12 +57,12 @@ Vec3 villageFor(const World& world, uint32_t seed, int round) {
 
 bool insideArea(const WorldSettings& s, float x, float z) {
     const float r = areaRadius(s);
-    return x * x + z * z <= r * r;
+    return r <= 0 || x * x + z * z <= r * r;
 }
 
 void clampToArea(const WorldSettings& s, float& x, float& z) {
     const float r = areaRadius(s), d = std::sqrt(x * x + z * z);
-    if (d <= r) return;
+    if (r <= 0 || d <= r) return;
     x *= r / d;
     z *= r / d;
 }

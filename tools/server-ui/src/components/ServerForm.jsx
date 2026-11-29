@@ -18,27 +18,24 @@ const kWorldSettings = [
     { key: 'weather', label: 'Wetter', levels: ['Wechselhaft', 'Meist sonnig', 'Meist trüb', 'Stürmisch'], standard: 0 },
     { key: 'day', label: 'Tag (min)', minutes: true, standard: 15 },
     { key: 'night', label: 'Nacht (min)', minutes: true, standard: 5 },
-    // Game mode (switch at the top of the form): free play or a match of a project. Only a match has an area; what
-    // else there is to choose – rounds, difficulty ... – the project defines (form.matchSettings, --setting)
+    // Game mode (switch at the top of the form): free play or a match of a project. What there is to choose for a
+    // match – rounds, difficulty, the size of the area ... – the project defines (form.matchSettings, --setting)
     { key: 'mode', label: 'Spielmodus', levels: ['Freies Spiel', 'Partie eines Projekts'], standard: 0, mode: true },
-    { key: 'area', label: 'Gebiet', levels: ['Klein (150 m)', 'Mittel (250 m)', 'Groß (400 m)', 'Riesig (600 m)'], standard: 1, defense: true },
 ];
 // "Runden=15, Schwierigkeit=1.3" -> [["Runden", "15"], ...] (only for the preview, the backend checks)
 const matchSettingsOf = (form) =>
     String(form.matchSettings ?? '').split(',').map((p) => p.trim()).filter((p) => p.lastIndexOf('=') > 0)
         .map((p) => `${p.slice(0, p.lastIndexOf('=')).trim()}=${p.slice(p.lastIndexOf('=') + 1).trim()}`);
 const kModeSetting = kWorldSettings.find((s) => s.mode);
-const kTerrainSettings = kWorldSettings.filter((s) => !s.mode && !s.defense);
-const kDefenseSettings = kWorldSettings.filter((s) => s.defense);
-const isDefense = (settings) => (settings?.mode ?? 0) === 1;
+const kTerrainSettings = kWorldSettings.filter((s) => !s.mode && !s.match);
+const kMatchSettings = kWorldSettings.filter((s) => s.match); // (none at present: the project defines them)
+const isMatch = (settings) => (settings?.mode ?? 0) === 1;
 const settingOf = (form, s) => form.settings?.[s.key] ?? s.standard;
 const valueName = (s, v) => (s.minutes ? `${v} min` : s.levels[v]);
-// "Gebirge · Teich · Wald Normal · ..." for the description of an existing world (defense: plus its values)
+// "Gebirge · Teich · Wald Normal · ..." for the description of an existing world (a match: plus what was chosen for its project)
 const describeSettings = (settings) =>
     kTerrainSettings.map((s) => (s.key === 'trees' ? 'Wald ' : s.key === 'day' ? 'Tag ' : s.key === 'night' ? 'Nacht ' : '') +
         valueName(s, settings?.[s.key] ?? s.standard)).join(' · ');
-const describeDefense = (settings) =>
-    kDefenseSettings.map((s) => `${s.label} ${valueName(s, settings?.[s.key] ?? s.standard)}`).join(' · ');
 export const modeName = (settings) => kModeSetting.levels[settings?.mode ?? 0];
 
 // This is how the server would be called – for orientation, the start uses the checked values of the backend
@@ -47,10 +44,10 @@ function previewCommand(form) {
     if (form.newWorld) {
         args.push('--seed', form.seed.trim() || '<zufällig>');
         for (const s of kWorldSettings)
-            if (!s.defense || isDefense(form.settings)) args.push(`--${s.key}`, settingOf(form, s));
-        if (isDefense(form.settings)) for (const setting of matchSettingsOf(form)) args.push('--setting', setting);
+            if (!s.match || isMatch(form.settings)) args.push(`--${s.key}`, settingOf(form, s));
+        if (isMatch(form.settings)) for (const setting of matchSettingsOf(form)) args.push('--setting', setting);
     }
-    if (form.newWorld && isDefense(form.settings) && (form.project ?? '').trim()) args.push('--project', form.project.trim());
+    if (form.newWorld && isMatch(form.settings) && (form.project ?? '').trim()) args.push('--project', form.project.trim());
     if (form.name.trim()) args.push('--name', form.name.trim());
     if (form.ai) args.push('--ai');
     return args.map((a) => (/[\s"]/.test(String(a)) ? `"${a}"` : a)).join(' ');
@@ -162,7 +159,7 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                                     onChange={(e) => update({ seed: e.target.value })}
                                 />
                             </label>
-                            {isDefense(form.settings) && (
+                            {isMatch(form.settings) && (
                                 <label className="field">
                                     <span>Projekt (Regeln aus dem Editor)</span>
                                     <input
@@ -189,17 +186,17 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                                 ))}
                             </div>
                         </div>
-                        {isDefense(form.settings) && (
+                        {isMatch(form.settings) && (
                             <>
                                 <h3 className="group">Partie</h3>
                                 <div className="row wrap">
-                                    {kDefenseSettings.map(settingField)}
+                                    {kMatchSettings.map(settingField)}
                                     <label className="field grow">
                                         <span>Einstellungen des Projekts (NAME=ZAHL, …)</span>
                                         <input
                                             value={form.matchSettings ?? ''}
                                             maxLength={240}
-                                            placeholder="leer = Standard des Projekts, z. B. Runden=15, Schwierigkeit=1.3"
+                                            placeholder="leer = Standard des Projekts, z. B. Runden=15, Schwierigkeit=1.3, Gebiet=400"
                                             onChange={(e) => update({ matchSettings: e.target.value })}
                                         />
                                     </label>
@@ -215,9 +212,9 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                                 Seed {selected.seed} · {selected.players} Spielstände · angelegt {selected.created || '?'}
                                 <br />
                                 <strong>{modeName(selected.settings)}</strong>
-                                {isDefense(selected.settings) && (
+                                {isMatch(selected.settings) && (
                                     <>
-                                        {selected.project ? ` ${selected.project}` : ''} · {describeDefense(selected.settings)}
+                                        {selected.project ? ` ${selected.project}` : ''}
                                         {(selected.match ?? []).map((m) => ` · ${m}`)}
                                     </>
                                 )}

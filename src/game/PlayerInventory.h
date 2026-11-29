@@ -33,9 +33,9 @@ public:
     bool debugCirrus(uint8_t cirrus);  // cirrus in 1/254, 255 = change by themselves
     bool debugWind(uint8_t wind);      // wind strength in 1/254, 255 = changes with the weather
     bool debugClockStop(bool stopped);
-    // Defense: ready for the next round, blow against an enemy, debug (1 next phase, 2 defeat all, 3 restart)
+    // A match: ready for the next round, blow against an enemy, debug (1 next phase, 2 defeat all, 3 restart)
     bool hitMonster(uint16_t id);
-    bool debugDefense(uint8_t what);
+    bool debugMatch(uint8_t what);
     bool lieDown(uint16_t structure);           // lie down in this structure (getting up: just start walking)
     bool chooseFigure(uint8_t figure);          // side view: play with this figure
     bool useObject(uint16_t object);            // "use" at a live object of the map (scene/LiveObjects.h)

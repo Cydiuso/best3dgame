@@ -78,9 +78,8 @@ void printUsage() {
     logInfo("  --weather      weather: (changeable), mostly sunny, mostly overcast, stormy");
     logInfo("  --day MIN      day length in minutes, 5..720 in steps of 5 (15)");
     logInfo("  --night MIN    night length in minutes, likewise (5)");
-    logInfo("  --mode         game mode: (0 free play), 1 defense (docs/CONCEPT.md); plus levels 0..3:");
+    logInfo("  --mode         game mode: (0 free play), 1 a match of a project; plus:");
     logInfo("  --project      project with the rules of the match (editor, area logic); default: the example Verteidigung");
-    logInfo("  --area         area of a match in the valley: small, (medium), large, huge");
     logInfo("  --setting NAME=NUMBER  a setting of the project for this world, e.g. --setting Runden=15 (several: one");
     logInfo("                 option each; without: the standard of the project; later: server API command setting)");
     logInfo("  --port         UDP port (default {})", kDefaultPort);
@@ -109,7 +108,7 @@ void listWorlds() {
                 pathToUtf8(w.dir.filename()), w.seed, w.players, w.created, w.lastPlayed.empty() ? "never" : w.lastPlayed,
                 mountainsName(w.settings.mountains), std::string("lakes ") + lakesName(w.settings.lakes),
                 treesName(w.settings.trees),
-                w.settings.defense() ? std::format("{}, project {}{}", weatherName(w.settings.weather), w.project, chosen(w))
+                w.settings.isMatch() ? std::format("{}, project {}{}", weatherName(w.settings.weather), w.project, chosen(w))
                                      : std::string(weatherName(w.settings.weather)));
 }
 
@@ -131,7 +130,7 @@ int main() {
         {"--mountains", &settings.mountains}, {"--valley-mountains", &settings.valleyMountains},
         {"--lakes", &settings.lakes},         {"--rivers", &settings.rivers},
         {"--trees", &settings.trees},         {"--weather", &settings.weather},
-        {"--mode", &settings.mode},           {"--area", &settings.area}};
+        {"--mode", &settings.mode}};
     const std::vector<std::string> args = utf8Arguments();
     const int argc = (int)args.size();
     auto arg = [&](int i) { return i < argc ? args[i].c_str() : ""; };
@@ -184,9 +183,11 @@ int main() {
             std::erase_if(settings.match, [&](const MatchSetting& m) { return m.name == text.substr(0, equals); });
             settings.match.push_back({text.substr(0, equals), value});
             settingsGiven = true;
-        } else if (strcmp(a, "--rounds") == 0 || strcmp(a, "--difficulty") == 0 || strcmp(a, "--prepare") == 0) {
-            logInfo("{} is gone: rounds, difficulty and preparation time are settings of a project now - "
-                    "--setting NAME=NUMBER (e.g. --setting Runden=15 --setting Schwierigkeit=1.3 --setting Vorbereitung=240).", a);
+        } else if (strcmp(a, "--rounds") == 0 || strcmp(a, "--difficulty") == 0 || strcmp(a, "--prepare") == 0 ||
+                   strcmp(a, "--area") == 0) {
+            logInfo("{} is gone: rounds, difficulty, preparation time and the size of the area are settings of a project "
+                    "now - --setting NAME=NUMBER (e.g. --setting Runden=15 --setting Schwierigkeit=1.3 --setting "
+                    "Vorbereitung=240 --setting Gebiet=400).", a);
             return 1;
         } else if (strcmp(a, "--max-players") == 0) {
             config.maxPlayers = atoi(arg(++i));

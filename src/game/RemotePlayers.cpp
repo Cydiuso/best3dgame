@@ -212,7 +212,7 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
 }
 
 void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches, MeshData* toon,
-                                 const std::function<bool(const Shown&)>& hide) const {
+                                 const std::function<bool(const Shown&)>& hide, std::vector<ModelInstance>* held) const {
     for (const Shown& s : shown_) {
         if (s.health <= 0 || (hide && hide(s))) continue;
         const Remote& r = remotes_.at(s.id);
@@ -244,7 +244,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
             .equipment = info ? info->equipment : EquipmentIds{},
             .race = (Race)figure, // the figure of the character (otherwise that of the race)
             .lying = r.current.lying, // in bed (the direction of the bed is then in yaw)
-        }, torch ? &flame : nullptr);
+        }, torch ? &flame : nullptr, held);
         if (r.flash > 0) modelkit::flashVertices(mesh, first);
         if (torch && torches) torches->push_back({flame, torchSeed(s.id)});
     }

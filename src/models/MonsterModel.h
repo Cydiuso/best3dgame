@@ -5,7 +5,7 @@
 #include "math/Math.h"
 #include "renderer/MeshData.h"
 #include "renderer/ModelData.h"
-#include "rules/Defense.h"
+#include "rules/Match.h"
 
 class Terrain;
 
@@ -26,7 +26,7 @@ struct MonsterPose {
     uint16_t    look = 0;    // picks small differences (size, moss, eye color)
     MonsterStyle style;      // look of the enemy kind (template in the project): size, width, antlers, colors
 };
-constexpr float kMonsterAttackSeconds = 1.45f; // duration of the blow animation (hit at kMonsterStrikeAt, rules/Defense.h)
+constexpr float kMonsterAttackSeconds = 1.45f; // duration of the blow animation (hit at kMonsterStrikeAt, rules/Match.h)
 
 // Forest creature: gnarled, stooped torso of bark, moss on shoulders and head, glowing eyes, long branch arms with root
 // claws, legs of root bundles. About 2.1 m tall. pose.style recolors and reshapes it per enemy kind

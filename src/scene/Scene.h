@@ -48,10 +48,10 @@ struct MapPlaces;
 // What an object is (determines how it is drawn and used in the game)
 // Resource: gathering spot of a template of the project (rules/Resources.h; templateName – older scenes had four
 // kinds as assets of the engine, "gather.*": they load with the template "look:KEY" = the first of the project with
-// that look); Village: enemy village of the defense (the
+// that look); Village: enemy village of a match (the
 // enemies of a round set out from there – in the game the village only stands during the attack); Enemy: enemy from a
 // template of the project (logic/Project.h, SceneEntity::templateName) – in the match the server places it as a guard
-// at this spot (rules/Defense.h); Structure: a thing with health from a template of the project of the base type
+// at this spot (rules/Match.h); Structure: a thing with health from a template of the project of the base type
 // "structure" (rules/Structure.h; templateName, and the rules know it by the name of the object) – in the match the
 // server places it; one whose template stands in the grid snaps into it (older scenes had building pieces as assets
 // of the engine, "piece.*": they load as structures with the template "look:KEY" = the first of the project with that
@@ -151,7 +151,7 @@ constexpr int kEntityColors = 8; // SceneEntity::color
 // deep across the play plane – seen from the side this gives a closed wall
 constexpr float kBlockSize = 2.0f;  // m
 constexpr float kBlockDepth = 4.0f; // m
-constexpr int   kMaxPickups = 32;   // pickups per map (bitmask in the network, DefenseState::pickupsTaken)
+constexpr int   kMaxPickups = 32;   // pickups per map (bitmask in the network, MatchState::pickupsTaken)
 
 // Pickup on the map
 struct ScenePickup {

@@ -31,11 +31,11 @@
 #include "ui/ItemIcons.h"
 
 namespace {
-// Settings of new worlds from the command line (--world/--host): like "Neue Welt", with --defense in the defense
+// Settings of new worlds from the command line (--world/--host): like "Neue Welt", with --match as matches of a project
 // game mode
 WorldSettings cliWorldSettings(const GameOptions& options) {
     WorldSettings s;
-    if (options.defense) {
+    if (options.match) {
         s.mode = 1;
         s.lakes = 1;
         s.rivers = 1;
@@ -498,10 +498,10 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         walkers_.clear();
         walkers_.push_back({0xFFFFFFFFu, firstPerson.position - Vec3{0, eyeHeight, 0}});
         for (const RemotePlayers::Shown& p : remotes_.shown()) walkers_.push_back({p.id, p.feet});
-        for (const DefenseView::Shown& m : defense_.shown()) walkers_.push_back({0x10000u + m.id, m.feet});
+        for (const MatchView::Shown& m : match_.shown()) walkers_.push_back({0x10000u + m.id, m.feet});
         grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
-        if (!worldSettings_.defense()) appendMesh(dynamicObjects_, camps_); // (a match has no camps)
-        defense_.appendMeshes(dynamicObjects_, bedModel, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
+        if (!worldSettings_.isMatch()) appendMesh(dynamicObjects_, camps_); // (a match has no camps)
+        match_.appendMeshes(dynamicObjects_, bedModel, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
                               modelInstances_, camera.position, structureDefs_);
         if (buildMode_ && !buildKinds().empty()) { // preview of the structure (green: works, red: does not)
             const StructureView spot = buildCandidate();
@@ -514,13 +514,20 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
             const float range = n.look >= GatherLook::Rock ? 140.0f : 60.0f;
             const Vec3 d = n.pos - camera.position;
             if (d.x * d.x + d.z * d.z > range * range || !resourceField_.available((int)i, now_)) continue;
+            if (n.kind < gatherDefs_.size() && gatherDefs_[n.kind].modelIndex >= 0) {
+                // Its own model file, in the size of the spot – smaller the more has been mined, like the built-in rock
+                const float left = 1.0f - 0.45f * (float)resourceField_.hits((int)i) / (float)std::max<int>(n.hits, 1);
+                modelInstances_.push_back({.model = (ModelId)gatherDefs_[n.kind].modelIndex, .position = n.pos, .yaw = n.yaw,
+                                           .scale = n.size * left});
+                continue;
+            }
             appendResourceNode(dynamicObjects_, n, (int)i, resourceField_.hits((int)i));
         }
         // The choice of a vehicle stands on the grid among the others: they leave the stage while it is open
         const Vec3 stage = choosing_ && choosingVehicle() ? choiceStage() : Vec3{};
         remotes_.appendMeshes(dynamicObjects_, &torchFlames_, &toonObjects_, [&](const RemotePlayers::Shown& p) {
             return choosing_ && choosingVehicle() && std::hypot(p.feet.x - stage.x, p.feet.z - stage.z) < kChoiceStage;
-        });
+        }, &modelInstances_);
         treeFx_.appendChips(dynamicObjects_);
         treeFx_.appendBillets(dynamicObjects_, forest_, now_, camera.position,
                               [&](int tree, int index) { return inventory_.pendingBillet(tree, index); });
@@ -529,7 +536,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
             std::vector<CollisionFigure> figures; // not the own one: the camera sits inside it
             for (const RemotePlayers::Shown& p : remotes_.shown()) // (vehicles: their outline, from the obstacles)
                 if (!playStyles_.character(p.character).driveRules()) figures.push_back({p.feet, kPlayerRadius});
-            for (const DefenseView::Shown& m : defense_.shown())
+            for (const MatchView::Shown& m : match_.shown())
                 if (m.alive()) figures.push_back({m.feet, monsterDefOf(m.kind).radius});
             appendCollisionDebug(dynamicObjects_, *world_, camera.position, player_.obstacles(), figures);
         }
@@ -569,7 +576,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
                 appendSceneStructures(*scene_, world_->terrain(), {}, time_, bedModel, dynamicObjects_, modelInstances_);
             } else // pickups: what currently lies there (the server keeps track)
                 for (size_t i = 0; i < scenePickups_.size(); ++i)
-                    if (!(defense_.state().pickupsTaken >> i & 1u))
+                    if (!(match_.state().pickupsTaken >> i & 1u))
                         appendPickup(dynamicObjects_, scenePickups_[i].position, scenePickups_[i].kind, time_);
         }
         drawHud(camera);
@@ -659,31 +666,31 @@ int Game::end() {
         if (sideView())
             logInfo("Side view: figure at x {:.1f}, height {:.1f}, {}, powers {}, picked up (bits) {}",
                     player_.state().feet.x, player_.state().feet.y, player_.state().onGround ? "standing" : "in the air",
-                    player_.state().powers, defense_.state().pickupsTaken);
-        if (defense_.active()) { // Defense: state of the match and where the enemies are
-            const DefenseState& d = defense_.state();
+                    player_.state().powers, match_.state().pickupsTaken);
+        if (match_.active()) { // A match: state of the match and where the enemies are
+            const MatchState& d = match_.state();
             std::string pouch; // the resources of the project the player has
             for (ItemId id : items().pouch)
                 if (const ItemDef* item = findItem(id))
                     pouch += std::format("{}{} {}", pouch.empty() ? "" : ", ", item->name, countItem(inventory_.view(), id));
             logInfo("Match: phase kind {}, {} enemies left; resources: {}; {} items, {} recipes, {} gathering spots",
-                    defensePhaseName(d.phase), d.enemiesLeft, pouch.empty() ? "none" : pouch, items().items.size(),
+                    matchPhaseName(d.phase), d.enemiesLeft, pouch.empty() ? "none" : pouch, items().items.size(),
                     recipes_.size(), resources_.size());
             // Every structure (of those in the grid – walls, floors – only the first ones and how many there are)
             int inGrid = 0;
-            for (const StructureView& s : defense_.structures()) {
+            for (const StructureView& s : match_.structures()) {
                 if (s.grid && ++inGrid > 12) continue;
                 logInfo("Structure {} ({}): {} of {} health at ({:.1f}, {:.1f}, {:.1f}){}", s.id,
                         structureDef(structureDefs_, s.kind).name, s.health, s.maxHealth, s.position.x, s.position.y,
                         s.position.z, s.owner == ownId() ? ", own" : "");
             }
             if (inGrid > 0) logInfo("Structures in the grid: {}", inGrid);
-            if (const StructureView* own = defense_.spawnOf(ownId(), structureDefs_))
+            if (const StructureView* own = match_.spawnOf(ownId(), structureDefs_))
                 logInfo("Own start: {} at ({:.1f}, {:.1f}), {:.1f} m away, {}", structureDef(structureDefs_, own->kind).name,
                         own->position.x, own->position.z,
                         std::hypot(own->position.x - player_.state().feet.x, own->position.z - player_.state().feet.z),
                         player_.state().lying ? "lying in it" : "not lying in it");
-            for (const DefenseView::Shown& m : defense_.shown())
+            for (const MatchView::Shown& m : match_.shown())
                 logInfo("  {} {}: health {} of {} at ({:.1f}, {:.1f}), {:.1f} m away", monsterDefOf(m.kind).name, m.id,
                         m.health, m.maxHealth, m.feet.x, m.feet.z, length(m.feet - player_.state().feet));
         }
@@ -805,7 +812,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     worldSeed_ = scene.seed;
     worldSettings_ = world_->settings();
     worldIsTest_ = false;
-    sceneMatch_ = match.defense();
+    sceneMatch_ = match.isMatch();
     scene_ = std::move(scene);
     // Live objects of a match (what the logic moves): found first, the fixed parts below then leave them out
     live_.clear();
@@ -837,13 +844,8 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
     // Which files the templates name, then those of the objects of the map (the same order as the server packs them);
     // their content comes from the server and is put into a separate folder for loading (the glTF reader reads files).
     // Names are checked (isModelFileName): only file names, no path
-    std::vector<std::string> files;
     // (in the order of the templates, whatever their base type – as Project::modelFilesOf on the server)
-    for (size_t t = 0; t < monsterDefs_.size(); ++t) {
-        const std::string& file = t < structureDefs_.size() && structureDefs_[t].structure ? structureDefs_[t].model
-                                                                                           : monsterDefs_[t].style.model;
-        if (!file.empty() && std::find(files.begin(), files.end(), file) == files.end()) files.push_back(file);
-    }
+    std::vector<std::string> files = templateModelFiles_;
     if (map)
         for (const std::string& file : map->modelFiles())
             if (isModelFileName(file) && std::find(files.begin(), files.end(), file) == files.end()) files.push_back(file);
@@ -871,6 +873,20 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
             if (def.structure && def.model == files[i] && !models[i].empty() &&
                 renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
                 def.modelIndex = (int)((size_t)ModelId::Count + i);
+    // Gathering spots and items with a model file of their own (an item: in the hand of a figure)
+    auto loaded = [&](const std::string& file) {
+        for (size_t i = 0; i < files.size(); ++i)
+            if (!file.empty() && file == files[i] && !models[i].empty() && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
+                return (int)((size_t)ModelId::Count + i);
+        return -1;
+    };
+    for (GatherDef& def : gatherDefs_) def.modelIndex = loaded(def.model);
+    if (items_ && std::ranges::any_of(items_->items, [](const ItemDef& item) { return !item.model.empty(); })) {
+        auto own = std::make_shared<ItemCatalog>(*items_); // (the catalog is shared and fixed: a copy with the numbers)
+        for (ItemDef& item : own->items) item.modelIndex = loaded(item.model);
+        items_ = std::move(own);
+        useItems(items_);
+    }
 }
 
 void Game::loadSceneModels() {
@@ -1052,7 +1068,7 @@ void Game::appendChoiceModels() {
                 .look = ownColorIndex(),
                 .race = (Race)figure,
             };
-            appendPlayerModel(dynamicObjects_, pose);
+            appendPlayerModel(dynamicObjects_, pose, nullptr, &modelInstances_);
         }
         // Glowing disc under the chosen figure (material "glow" of character.frag; under a vehicle wider)
         if (chosen) {
@@ -1215,7 +1231,7 @@ void Game::updateProps(float dt) {
         propMovers_.push_back(mover(p.id, moved ? p.feet : p.feet + Vec3{p.velocity.x, 0, p.velocity.z} * behind, p.yaw,
                                     p.character, p.figure));
     }
-    for (const DefenseView::Shown& m : defense_.shown())
+    for (const MatchView::Shown& m : match_.shown())
         if (m.alive()) propMovers_.push_back({.id = 0x10000u + m.id, .feet = m.feet, .radius = kPlayerRadius});
     propTime_ = std::min(propTime_ + dt, 4.0f * kTickDt);
     while (propTime_ >= kTickDt) {
@@ -1256,8 +1272,8 @@ Camera Game::thirdPersonCamera(const Camera& firstPerson, const CameraStyle& sty
 
 void Game::uploadBuildingMesh() {
     MeshData mesh = scene_ ? sceneStatic_ : MeshData{};
-    std::vector<ModelInstance> none; // (those with a model of their own are drawn per frame: DefenseView)
-    for (const StructureView& s : defense_.structures())
+    std::vector<ModelInstance> none; // (those with a model of their own are drawn per frame: MatchView)
+    for (const StructureView& s : match_.structures())
         if (const StructureDef& def = structureDef(structureDefs_, s.kind); structureIsStatic(def))
             appendStructure(mesh, none, def, s, &world_->terrain(), {});
     renderer_.uploadBuildings(mesh);
@@ -1275,7 +1291,7 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     treeFx_.reset(*world_, std::move(heights));
     combatFx_.reset(*world_);
     // Gathering spots: what the templates of the project say (none without such templates) – on a map in addition,
-    // or only those placed there, as at the server (Server::loadDefense)
+    // or only those placed there, as at the server (Server::loadMatch)
     resources_ = generateResources(*world_, gatherDefs_, scene_ ? scene_->resources(world_->terrain()) : std::vector<PlacedGather>{});
     resourceField_.reset(resources_.size());
     if (!resources_.empty()) {
@@ -1342,7 +1358,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         }
         seed = store->seed();
         worldSettings = store->settings();
-        if (worldSettings.defense()) { // defense only exists on the server: start one inside the game
+        if (worldSettings.isMatch()) { // a match only exists on the server: start one inside the game
             store.reset();             // releases the world for it
             startHosting(*worldDir, seed, worldSettings, true);
             return;
@@ -1505,7 +1521,7 @@ void Game::openNewWorld() {
     newWorldSettings_ = {};
     newWorldSettings_.lakes = 1;  // new worlds: a few lakes and brooks (the default of WorldSettings is the old
     newWorldSettings_.rivers = 1; // world without, for worlds created before these settings)
-    // Projects to choose from (defense): the built-in example and those from the editor
+    // Projects to choose from (a match): the built-in example and those from the editor
     projectChoices_.assign(std::begin(kBuiltinProjects), std::end(kBuiltinProjects)); // the built-in examples
     for (const std::string& name : listProjects())
         if (!isBuiltinProject(name)) projectChoices_.push_back(name);
@@ -1542,7 +1558,7 @@ void Game::createWorld() {
         // What was chosen for the settings of the project (the page keeps newWorldOptions_ for the chosen one)
         newWorldSettings_.match.clear();
         const auto project = std::ranges::find(projectChoices_, newWorldProject_.empty() ? std::string(kDefaultProject) : newWorldProject_);
-        if (newWorldSettings_.defense() && project != projectChoices_.end() && newWorldOptionsOf_ == *project) {
+        if (newWorldSettings_.isMatch() && project != projectChoices_.end() && newWorldOptionsOf_ == *project) {
             const std::vector<ProjectSetting>& settings = projectSettings_[(size_t)(project - projectChoices_.begin())];
             for (size_t i = 0; i < settings.size() && i < newWorldOptions_.size(); ++i)
                 newWorldSettings_.match.push_back({settings[i].name, settings[i].options[(size_t)newWorldOptions_[i]].value});
@@ -1601,7 +1617,7 @@ void Game::leaveSession(std::string message, bool isError) {
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
     host_.stop(); // after signing off: saves and sends the remaining players away with a message
     hostSolo_ = false;
-    defense_.clear();
+    match_.clear();
     resetChat();
     remotes_.clear();
     notices_.clear();
@@ -1651,10 +1667,11 @@ void Game::updateNetwork(double now) {
             }
             // Items, recipes and gathering spots of the project (a match has only what its templates say; free play
             // on a server: the standard items)
-            items_ = welcome->world.defense() ? Project::itemCatalogOf(templates) : nullptr;
+            items_ = welcome->world.isMatch() ? Project::itemCatalogOf(templates) : nullptr;
             useItems(items_);
             recipes_ = Project::recipesOf(templates);
             gatherDefs_ = Project::gatherDefsOf(templates);
+            templateModelFiles_ = Project::modelFilesOf(templates);
             loadProjectModels(pack, map ? &*map : nullptr);
             playStyles_ = parsePlayStyles(pack.rules); // characters and cameras of the match (rules/PlayStyle.h)
             cameraGraphs_.load(playStyles_);
@@ -1714,8 +1731,8 @@ void Game::updateNetwork(double now) {
             playingSince_ = time_;
             if (!options_.showMenu) window_.setMouseCaptured(true);
             if (options_.character) openCharacter();
-            defense_.clear();
-            defenseOptionsSent_ = false;
+            match_.clear();
+            matchOptionsSent_ = false;
             gridBoxes_ = sceneBlocks_;
             furniture_.clear();
             staticLooks_.clear();
@@ -1736,7 +1753,7 @@ void Game::updateNetwork(double now) {
                 notify(trf("Connected to {}", serverName_), UiColor::kOk);
             }
             const RaceDef& race = raceDef(welcome->race);
-            if (welcome->world.defense()) { // defense: the messages about the match come with the first DefenseMsg
+            if (welcome->world.isMatch()) { // a match: the messages about the match come with the first MatchMsg
             } else if (!welcome->returning)
                 notify(trf("New in this world as {} ({}) – the server saves your state.", tr(race.name),
                            tr(race.advantage)));
@@ -1746,7 +1763,7 @@ void Game::updateNetwork(double now) {
                        UiColor::kAccent);
             else
                 notify(tr("Welcome back! Your save state was loaded."));
-            if (!welcome->world.defense()) notify(trf("You fight for {}.", tr(factionDef(welcome->faction).name)));
+            if (!welcome->world.isMatch()) notify(trf("You fight for {}.", tr(factionDef(welcome->faction).name)));
             logInfo("Connected to \"{}\" ({}), player ID {}, {} at ({:.2f}, {:.2f})", serverName_,
                     net_.addressText(), welcome->playerId, welcome->returning ? "save state loaded" : "new",
                     welcome->spawn.feet.x, welcome->spawn.feet.z);
@@ -1783,12 +1800,12 @@ void Game::updateNetwork(double now) {
             if (screen_ == Screen::Playing) onForest(*forest);
         } else if (auto* logs = std::get_if<LogsMsg>(&message)) {
             if (screen_ == Screen::Playing) onLogs(*logs);
-        } else if (auto* defense = std::get_if<DefenseMsg>(&message)) {
-            if (screen_ == Screen::Playing) defense_.onDefense(*defense);
+        } else if (auto* state = std::get_if<MatchMsg>(&message)) {
+            if (screen_ == Screen::Playing) match_.onMatch(*state);
         } else if (auto* structures = std::get_if<StructuresMsg>(&message)) {
             if (screen_ == Screen::Playing) onStructures(*structures);
         } else if (auto* monsters = std::get_if<MonstersMsg>(&message)) {
-            if (screen_ == Screen::Playing) defense_.onMonsters(*monsters);
+            if (screen_ == Screen::Playing) match_.onMonsters(*monsters);
         } else if (auto* chat = std::get_if<ChatMsg>(&message)) {
             if (screen_ == Screen::Playing) onChat(*chat);
         } else if (auto* signals = std::get_if<SignalMsg>(&message)) {
@@ -1918,7 +1935,7 @@ void Game::updatePlaying(float dt, double now) {
             best = length(d);
             player_.setYaw(std::atan2(d.x, -d.z));
         }
-        for (const DefenseView::Shown& m : defense_.shown()) {
+        for (const MatchView::Shown& m : match_.shown()) {
             const Vec3 d = m.feet - player_.state().feet;
             if (!m.alive() || length(d) >= best) continue;
             best = length(d);
@@ -1944,7 +1961,7 @@ void Game::updatePlaying(float dt, double now) {
             }
         }
         player_.setVehicles(std::move(vehicles));
-        for (const DefenseView::Shown& m : defense_.shown()) // forest creatures (as on the server, see obstaclesFor)
+        for (const MatchView::Shown& m : match_.shown()) // forest creatures (as on the server, see obstaclesFor)
             if (m.alive()) others.push_back(m.feet);
         std::vector<LogCollider> logs;
         forest_.logs(*world_, now_, logs);
@@ -1981,7 +1998,7 @@ void Game::updatePlaying(float dt, double now) {
         ownCar_.update(player_.state(), ground, dt);
     }
     updateVehicles(dt);
-    if (defense_.active()) updateDefense(dt);
+    if (match_.active()) updateMatch(dt);
 
     // Sound: footsteps (own and others), blows of the others
     // No footsteps while swimming (onGround stays true in the water: animation as when walking)
@@ -2050,16 +2067,16 @@ int Game::findEnemy() const {
 }
 
 void Game::onStructures(const StructuresMsg& msg) {
-    if (!defense_.onStructures(msg, structureDefs_, world_->terrain())) return; // (not complete yet, or known)
+    if (!match_.onStructures(msg, structureDefs_, world_->terrain())) return; // (not complete yet, or known)
     // Their collision, as on the server (Server::mergeBoxes)
     gridBoxes_.clear();
     furniture_.clear();
-    appendStructureColliders(defense_.structures(), structureDefs_, *world_, gridBoxes_, furniture_);
+    appendStructureColliders(match_.structures(), structureDefs_, *world_, gridBoxes_, furniture_);
     gridBoxes_.insert(gridBoxes_.end(), sceneBlocks_.begin(), sceneBlocks_.end());
     // The fixed mesh: only upload anew (waits for the GPU) if those in it or their visible wear (four levels) changed –
     // during a fight every blow changes the health
     std::vector<uint64_t> looks;
-    for (const StructureView& s : defense_.structures()) {
+    for (const StructureView& s : match_.structures()) {
         if (!structureIsStatic(structureDef(structureDefs_, s.kind))) continue;
         const uint64_t wear = s.maxHealth > 0 ? (uint64_t)s.health * 4 / ((uint64_t)s.maxHealth + 1) : 0;
         looks.push_back((uint64_t)s.id << 48 | (uint64_t)s.kind << 40 | (uint64_t)(uint16_t)s.i << 24 |
@@ -2093,14 +2110,14 @@ std::string Game::buildProblem(const StructureView& spot) const {
     if (!player_.state().lying) people.push_back(player_.state().feet);
     for (const RemotePlayers::Shown& p : remotes_.shown())
         if (p.health > 0) people.push_back(p.feet);
-    for (const DefenseView::Shown& m : defense_.shown())
+    for (const MatchView::Shown& m : match_.shown())
         if (m.alive()) people.push_back(m.feet);
     // One more than a player may have replaces their oldest (it does not count then)
-    const int replaced = replacedStructure(defense_.structures(), def, spot.kind, ownId());
+    const int replaced = replacedStructure(match_.structures(), def, spot.kind, ownId());
     // The rules name the problem in English (shared with the server): translate it here
     std::string problem =
-        trText(structureSpotProblem(*world_, defense_.structures(), structureDefs_, spot, people,
-                                    replaced >= 0 ? defense_.structures()[(size_t)replaced].id : (uint16_t)0));
+        trText(structureSpotProblem(*world_, match_.structures(), structureDefs_, spot, people,
+                                    replaced >= 0 ? match_.structures()[(size_t)replaced].id : (uint16_t)0));
     if (problem.empty())
         for (const Ingredient& in : def.cost)
             if (in.item != 0 && countItem(inventory_.view(), in.item) < in.count)
@@ -2113,9 +2130,9 @@ std::string Game::buildProblem(const StructureView& spot) const {
 void Game::updateBuilding() {
     const Input& input = window_.input();
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView();
-    const DefensePhase phase = defense_.state().phase;
+    const PhaseKind phase = match_.state().phase;
     const std::vector<int> kinds = buildKinds();
-    if (phase == DefensePhase::Won || phase == DefensePhase::Lost || kinds.empty()) buildMode_ = false;
+    if (phase == PhaseKind::Won || phase == PhaseKind::Lost || kinds.empty()) buildMode_ = false;
     if (kinds.empty()) return; // the project has nothing to build: the key does nothing
     if (inGame && bindings_.pressed(Command::Build)) {
         buildMode_ = !buildMode_;
@@ -2137,10 +2154,10 @@ void Game::updateBuilding() {
         else inventory_.placeStructure(spot);
     }
     if (bindings_.pressed(Command::BuildRemove)) {
-        const int index = findStructure(defense_.structures(), structureDefs_, player_.state().feet, player_.camera().yaw);
+        const int index = findStructure(match_.structures(), structureDefs_, player_.state().feet, player_.camera().yaw);
         if (index < 0) return;
-        const StructureView& s = defense_.structures()[(size_t)index];
-        if (phase == DefensePhase::Attack) notify(tr("Nothing is torn down during the attack."), UiColor::kError);
+        const StructureView& s = match_.structures()[(size_t)index];
+        if (phase == PhaseKind::Attack) notify(tr("Nothing is torn down during the attack."), UiColor::kError);
         else if (structureDef(structureDefs_, s.kind).perPlayer > 0 && s.owner != ownId())
             notify(tr("That belongs to someone else."), UiColor::kError);
         else inventory_.removeStructure(s.id);
@@ -2150,7 +2167,7 @@ void Game::updateBuilding() {
 int Game::findMonster() const {
     std::vector<Vec3> positions;
     std::vector<uint16_t> ids;
-    for (const DefenseView::Shown& m : defense_.shown()) {
+    for (const MatchView::Shown& m : match_.shown()) {
         if (!m.alive() || attackBlocked(gridBoxes_, player_.state().feet, m.feet)) continue; // not through walls
         positions.push_back(m.feet);
         ids.push_back(m.id);
@@ -2160,22 +2177,22 @@ int Game::findMonster() const {
 }
 
 // A match on the client: building, lying down and gathering by their keys; enemy events become sound and effects
-void Game::updateDefense(float dt) {
-    defense_.update(dt, remotes_.serverSeconds());
-    const DefensePhase phase = defense_.state().phase;
-    const bool voting = phase == DefensePhase::Setup || phase == DefensePhase::Prepare;
-    if (!defenseOptionsSent_ && inventory_.hasServerState()) { // --ready, --debug-defense (tests)
-        defenseOptionsSent_ = true;
+void Game::updateMatch(float dt) {
+    match_.update(dt, remotes_.serverSeconds());
+    const PhaseKind phase = match_.state().phase;
+    const bool voting = phase == PhaseKind::Setup || phase == PhaseKind::Prepare;
+    if (!matchOptionsSent_ && inventory_.hasServerState()) { // --ready, --debug-match (tests)
+        matchOptionsSent_ = true;
         // --ready: a tap on the first action of the character – in the example "Verteidigung" that is "Bereit", the
         // vote for the next round
         if (options_.ready && voting) player_.tapTestAction(0);
-        for (int command : options_.debugDefense) inventory_.debugDefense((uint8_t)command);
+        for (int command : options_.debugMatch) inventory_.debugMatch((uint8_t)command);
     }
     const Input& input = window_.input();
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView();
-    const bool over = phase == DefensePhase::Won || phase == DefensePhase::Lost;
+    const bool over = phase == PhaseKind::Won || phase == PhaseKind::Lost;
     updateBuilding();
-    if (!options_.place.empty() && inventory_.hasServerState() && defense_.hasStructures()) {
+    if (!options_.place.empty() && inventory_.hasServerState() && match_.hasStructures()) {
         // --place NAME (tests): a structure of this template in front of the figure, as soon as the bag pays for it
         const auto def = std::ranges::find_if(structureDefs_, [&](const StructureDef& d) {
             return d.structure && d.placeable && d.name == options_.place;
@@ -2212,13 +2229,13 @@ void Game::updateDefense(float dt) {
         logInfo("Crafting {}", recipes_[(size_t)options_.craft].name);
         options_.craft = -1;
     }
-    if (options_.tearDown && inventory_.hasServerState() && defense_.hasStructures() && time_ > 2.0f) {
+    if (options_.tearDown && inventory_.hasServerState() && match_.hasStructures() && time_ > 2.0f) {
         // --tear-down (tests): the structure the figure looks at, as the key of the build mode
-        const int index = findStructure(defense_.structures(), structureDefs_, player_.state().feet, player_.camera().yaw);
+        const int index = findStructure(match_.structures(), structureDefs_, player_.state().feet, player_.camera().yaw);
         if (index < 0) logInfo("Tearing down: nothing in front of the figure");
-        else if (inventory_.removeStructure(defense_.structures()[(size_t)index].id))
-            logInfo("Tearing down structure {} ({})", defense_.structures()[(size_t)index].id,
-                    structureDef(structureDefs_, defense_.structures()[(size_t)index].kind).name);
+        else if (inventory_.removeStructure(match_.structures()[(size_t)index].id))
+            logInfo("Tearing down structure {} ({})", match_.structures()[(size_t)index].id,
+                    structureDef(structureDefs_, match_.structures()[(size_t)index].kind).name);
         options_.tearDown = false;
     }
     // E: billet (updateBillets), otherwise pick up a branch or stone in front of you – otherwise, next to a structure
@@ -2231,14 +2248,14 @@ void Game::updateDefense(float dt) {
     }
     if (options_.rest) // --rest (tests)
         if (const int rest = restStructure(); rest >= 0 && inventory_.lieDown((uint16_t)rest)) options_.rest = false;
-    for (const DefenseView::Event& e : defense_.takeEvents()) {
+    for (const MatchView::Event& e : match_.takeEvents()) {
         const Vec3 at = e.at + Vec3{0, 1.2f, 0};
         switch (e.kind) {
-        case DefenseView::Event::Kind::Hurt:
-        case DefenseView::Event::Kind::Died: {
+        case MatchView::Event::Kind::Hurt:
+        case MatchView::Event::Kind::Died: {
             // Own hit if the blow was just going at this creature (otherwise a teammate)
             const bool mine = swingVictim_ == 1000 + (int)e.id;
-            const bool died = e.kind == DefenseView::Event::Kind::Died;
+            const bool died = e.kind == MatchView::Event::Kind::Died;
             if (predictedVictim_ == 1000 + (int)e.id && time_ - predictedAt_ < 1.0f) {
                 combatFx_.number(e.at, e.damage, died); // blood, sound and flash already came at the impact
                 predictedVictim_ = -1;
@@ -2248,10 +2265,10 @@ void Game::updateDefense(float dt) {
                               CombatEffects::Material::Wood);
                 audio_.hit(at, false);
             }
-            if (e.kind == DefenseView::Event::Kind::Died) audio_.death(e.at, false);
+            if (e.kind == MatchView::Event::Kind::Died) audio_.death(e.at, false);
             break;
         }
-        case DefenseView::Event::Kind::Swing:
+        case MatchView::Event::Kind::Swing:
             audio_.swing(at, false, 0.6f, kMonsterStrikeAt - 0.22f); // whistles when striking, not when winding up
             break;
         }
@@ -2296,7 +2313,7 @@ int Game::restStructure() const {
     const Vec3& feet = player_.state().feet;
     int   best = -1;
     float nearest = kRestReach;
-    for (const StructureView& s : defense_.structures()) {
+    for (const StructureView& s : match_.structures()) {
         const StructureDef& def = structureDef(structureDefs_, s.kind);
         if (def.rest <= 0 || (def.perPlayer > 0 && s.owner != ownId())) continue; // (the bed of someone else)
         const float distance = std::hypot(s.position.x - feet.x, s.position.z - feet.z);
@@ -2373,8 +2390,8 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
         }
         // Revived (dead before; the rules of a match also put living players where they start – without a message)
         if (hasCombatState_ && p.lives != ownLives_ && ownHealth_ <= 0)
-            notify(worldSettings_.defense()
-                       ? std::string(defense_.spawnOf(ownId(), structureDefs_) ? tr("You came to at your own place.")
+            notify(worldSettings_.isMatch()
+                       ? std::string(match_.spawnOf(ownId(), structureDefs_) ? tr("You came to at your own place.")
                                                                                : tr("You came to at the start."))
                        : trf("You came to in the camp of {}.", tr(factionDef(ownFaction()).name)));
         ownHealth_ = p.health;
@@ -2641,7 +2658,7 @@ void Game::chooseSwingTarget() {
         if (mode_ == Mode::Local || inventory_.attack((uint8_t)enemy)) swingVictim_ = enemy;
         return;
     }
-    if (const int monster = findMonster(); monster >= 0) { // defense: forest creatures
+    if (const int monster = findMonster(); monster >= 0) { // a match: forest creatures
         if (inventory_.hitMonster((uint16_t)monster)) swingVictim_ = 1000 + monster;
         return;
     }
@@ -2695,10 +2712,10 @@ void Game::onChopImpact() {
         Vec3 at;
         bool known = false;
         if (swingVictim_ >= 1000) {
-            if (const DefenseView::Shown* m = defense_.find((uint16_t)(swingVictim_ - 1000))) {
+            if (const MatchView::Shown* m = match_.find((uint16_t)(swingVictim_ - 1000))) {
                 at = m->feet;
                 known = true;
-                defense_.predictHit(m->id);
+                match_.predictHit(m->id);
             }
         } else if (const RemotePlayers::Shown* p = remotes_.find((uint8_t)swingVictim_)) {
             at = p->feet;

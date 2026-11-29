@@ -542,15 +542,15 @@ MeshData buildProps(const World& world, uint32_t seed) {
         return false;
     };
 
-    // Defense: small stones and branches can be picked up there (rules/Resources, appendResourceNode). Decoration of
+    // A match: small stones and branches can be picked up there (rules/Resources, appendResourceNode). Decoration of
     // the same size could not be told apart from them – hence only clearly larger stones and no branches
-    const bool defense = world.settings().defense();
-    constexpr float kMinDefenseStone = 0.45f; // m; collectible stones are at most ~0.32 m
+    const bool match = world.settings().isMatch();
+    constexpr float kMinMatchStone = 0.45f; // m; collectible stones are at most ~0.32 m
     auto decoStone = [&](const Vec3& ground, float size, float squash) {
-        if (!defense || size >= kMinDefenseStone) addStone(mesh, ground, size, squash, rng);
+        if (!match || size >= kMinMatchStone) addStone(mesh, ground, size, squash, rng);
     };
     auto decoBranch = [&](float x, float z) {
-        if (!defense) addBranch(mesh, terrain, x, z, rng);
+        if (!match) addBranch(mesh, terrain, x, z, rng);
     };
 
     // Forest floor and meadow: at most one piece per 3 m cell, depending on the place

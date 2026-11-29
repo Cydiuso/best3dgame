@@ -67,6 +67,12 @@ struct ItemDef {
     std::string  name;         // of the standard items English (core/Text.h translates), of a project as it names them
     ItemKind     kind = ItemKind::Material;
     Rarity       rarity = Rarity::Common;
+    // Custom model for the item held in the hand instead of the built-in one: .glb in the project's "models" folder
+    // (its +y along the handle, -z where the edge of an axe points; modelScale = factor on it). modelIndex is set by
+    // the client once it has loaded the file (renderer/ModelData.h; -1 = built-in)
+    std::string  model;
+    int          modelIndex = -1;
+    float        modelScale = 1.0f;
     uint32_t     color = 0x8C8880;  // sRGB 0xRRGGBB, main color (model and icon)
     uint32_t     accent = 0xB4B0A8; // sRGB, second color (gem, fittings, hat band)
     uint8_t      style = 0;    // shape variant, see ItemStyle

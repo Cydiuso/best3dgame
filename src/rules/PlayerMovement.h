@@ -195,7 +195,7 @@ struct MoveObstacles {
     std::span<const TurnedBox>   furniture; // structures that stand free (only for players; enemies walk through, their pathfinder does not know them)
     std::span<const ShapeCollider> shapes;  // shapes of the map with collision (only for players, like the beds)
     bool throughDoors = true;             // doors let through (players yes, enemies no)
-    bool roamFree = false;                // may leave the player area (enemies in defense mode)
+    bool roamFree = false;                // may leave the player area (enemies in a match)
     float speedFactor = 1.0f;             // factor on the speed (enemies: leisurely in the first rounds)
     float jumpFactor = 1.0f;              // factor on the jump height (free movement: character of the player)
     float staminaFactor = 1.0f;           // factor on what sprinting and jumping cost (character; 0 = endless stamina)

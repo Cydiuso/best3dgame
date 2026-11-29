@@ -76,8 +76,9 @@ public:
     // Figures into mesh; whoever carries a torch ends up in torches with the position of the flame (if given)
     // toon: side view – there everyone shows the chosen figure (PlayerState::figure); the sprout goes into this mesh
     // (cel shading). nullptr = race as saved. hide: who is left out of the picture (e.g. off the stage of the choice)
+    // held: tools with a model file of their own go there (models/PlayerModel.h appendPlayerModel)
     void appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches = nullptr, MeshData* toon = nullptr,
-                      const std::function<bool(const Shown&)>& hide = {}) const;
+                      const std::function<bool(const Shown&)>& hide = {}, std::vector<ModelInstance>* held = nullptr) const;
 
     const std::vector<Shown>&      shown() const { return shown_; }
     // Blows begun since the last call (clears the list)

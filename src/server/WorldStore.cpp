@@ -94,7 +94,7 @@ WorldSettings readSettings(KeyValues& v) {
     const std::pair<const char*, uint8_t*> keys[] = {
         {"mountains", &s.mountains}, {"valleyMountains", &s.valleyMountains}, {"lakes", &s.lakes},
         {"rivers", &s.rivers},       {"trees", &s.trees},                     {"weather", &s.weather},
-        {"mode", &s.mode},           {"area", &s.area}};
+        {"mode", &s.mode}};
     for (auto [key, value] : keys) {
         unsigned level = 0;
         if (parseNumber(v[key], level)) *value = (uint8_t)std::min(level, 255u);
@@ -108,7 +108,7 @@ WorldSettings readSettings(KeyValues& v) {
     // A world from when the engine itself had rounds, difficulty and preparation time (levels 0..3): the server makes
     // them the settings of the project that have the values of then (WorldSettings.h MatchSetting)
     const bool noneChosen = s.match.empty();
-    for (const char* key : {"rounds", "difficulty", "prepare"}) {
+    for (const char* key : {"rounds", "difficulty", "prepare", "area"}) {
         unsigned level = 0;
         if (noneChosen && s.mode == 1 && parseNumber(v[key], level))
             s.match.push_back({std::string("old:") + key, (double)std::min(level, 3u)});
@@ -243,12 +243,12 @@ static std::string worldFileText(const WorldInfo& info) {
         "# best3dgame world. Settings per level 0..3: mountains (hill country .. high mountains), mountains in the valley (none, "
         "hills, single, many), lakes (none .. many), rivers (none, brooks, brooks and rivers, with stream), forest "
         "(sparse .. primeval), weather (changeable, mostly sunny, mostly overcast, stormy); day and night in minutes "
-        "(5..720); game mode (0 free play, 1 a match of the project) with the size of its area 0..3 and what was chosen "
-        "for the settings of the project (setting:NAME=NUMBER)\n"
+        "(5..720); game mode (0 free play, 1 a match of the project) with what was chosen for the settings of the "
+        "project (setting:NAME=NUMBER)\n"
         "version={}\nseed={}\nmountains={}\nvalleyMountains={}\nlakes={}\nrivers={}\ntrees={}\n"
-        "weather={}\ndayMinutes={}\nnightMinutes={}\nmode={}\narea={}\n",
+        "weather={}\ndayMinutes={}\nnightMinutes={}\nmode={}\n",
         kWorldFileVersion, info.seed, s.mountains, s.valleyMountains, s.lakes, s.rivers, s.trees, s.weather,
-        s.dayMinutes, s.nightMinutes, s.mode, s.area);
+        s.dayMinutes, s.nightMinutes, s.mode);
     for (const MatchSetting& m : s.match)
         if (!m.name.starts_with("old:")) content += std::format("setting:{}={}\n", m.name, m.value);
     content += std::format("project={}\ncreated={}\n", info.project, info.created);
@@ -581,10 +581,11 @@ bool WorldStore::saveForest(const std::vector<Forest::FelledTree>& felled, size_
                            error);
 }
 
-DefenseRecord WorldStore::loadDefense() const {
-    DefenseRecord d;
+MatchRecord WorldStore::loadMatch() const {
+    MatchRecord d;
     KeyValues v;
-    if (!readKeyValues(info_.dir / "defense.txt", v)) return d;
+    // (the file was called defense.txt when the defense was the only kind of match: read once, saving puts it aside)
+    if (!readKeyValues(info_.dir / "match.txt", v) && !readKeyValues(info_.dir / "defense.txt", v)) return d;
     d.exists = true;
     d.phaseName = v["phaseName"];
     float seconds = 0;
@@ -594,8 +595,8 @@ DefenseRecord WorldStore::loadDefense() const {
         if (key.starts_with("var.") && parseNumber(value, number)) d.variables.emplace_back(key.substr(4), number);
     }
     unsigned phase = 0, health = 100;
-    if (parseNumber(v["phase"], phase) && phase <= (unsigned)DefensePhase::Lost) d.phase = (DefensePhase)phase;
-    if (d.phase == DefensePhase::Attack) d.phase = DefensePhase::Prepare; // the attack starts anew (see DefenseRecord)
+    if (parseNumber(v["phase"], phase) && phase <= (unsigned)PhaseKind::Lost) d.phase = (PhaseKind)phase;
+    if (d.phase == PhaseKind::Attack) d.phase = PhaseKind::Prepare; // the attack starts anew (see MatchRecord)
     float x = 0, z = 0;
     if (parseNumber(v["startX"], x) && parseNumber(v["startZ"], z) && std::abs(x) < 2000 && std::abs(z) < 2000) {
         d.hasStart = true;
@@ -613,7 +614,7 @@ DefenseRecord WorldStore::loadDefense() const {
     for (int i = 0; i < kMaxStructures; ++i) {
         const std::string line = v[std::format("structure{}", i)];
         if (line.empty()) break;
-        DefenseRecord::Structure s;
+        MatchRecord::Structure s;
         std::vector<std::string> parts;
         for (size_t at = 0; at <= line.size();) {
             const size_t bar = std::min(line.find('|', at), line.size());
@@ -633,7 +634,7 @@ DefenseRecord WorldStore::loadDefense() const {
     for (int i = 0; i < 64; ++i) {
         const std::string line = v[std::format("bed{}", i)];
         if (line.empty()) break;
-        DefenseRecord::Bed bed;
+        MatchRecord::Bed bed;
         char key[40] = {};
         if (std::sscanf(line.c_str(), "%32[0-9a-f],%f,%f,%f", key, &bed.x, &bed.z, &bed.yaw) != 4) continue;
         bed.key = key;
@@ -648,7 +649,7 @@ DefenseRecord WorldStore::loadDefense() const {
     return d;
 }
 
-bool WorldStore::saveDefense(const DefenseRecord& d, std::string& error) const {
+bool WorldStore::saveMatch(const MatchRecord& d, std::string& error) const {
     std::string variables;
     for (const auto& [name, value] : d.variables) variables += std::format("var.{}={}\n", name, value);
     std::string guards; // defeated guards of the map (line missing while all stand)
@@ -663,15 +664,17 @@ bool WorldStore::saveDefense(const DefenseRecord& d, std::string& error) const {
     };
     std::string structures;
     for (size_t i = 0; i < d.structures.size() && i < (size_t)kMaxStructures; ++i) {
-        const DefenseRecord::Structure& s = d.structures[i];
+        const MatchRecord::Structure& s = d.structures[i];
         structures += std::format("structure{}={:.2f},{:.2f},{:.2f},{:.3f},{},{}|{}|{}|{}|{}\n", i, s.x, s.y, s.z, s.yaw,
                                   s.health, s.entity, plain(s.templateName), plain(s.name), s.owner, s.built ? 1 : 0);
     }
-    // (an older save state: its building pieces are structures in defense.txt from now on)
+    // (an older save state: its building pieces are structures in match.txt from now on)
     std::error_code ec;
     if (fs::exists(info_.dir / "buildings.txt", ec))
         fs::rename(info_.dir / "buildings.txt", info_.dir / "buildings-before-structures.txt", ec);
-    return writeFileAtomic(info_.dir / "defense.txt",
+    if (fs::exists(info_.dir / "defense.txt", ec)) // (its older name; what it held is in match.txt from now on)
+        fs::rename(info_.dir / "defense.txt", info_.dir / "defense-before-match.txt", ec);
+    return writeFileAtomic(info_.dir / "match.txt",
                            std::format("# best3dgame match: kind of the phase (0 setup, 1 prepare, 3 won, 4 lost) "
                                        "and its name in the project with duration (-1 without time limit), the "
                                        "start place, variables of the logic (var.NAME), the structures "

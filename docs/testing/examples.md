@@ -1,7 +1,7 @@
 # Testing the built-in examples
 
 The example projects "Sprunglauf" (jump and run), "Runen" (runes beyond the rules – use it for tests of runes and the
-editor) and "Rennen" (racing). The example "Verteidigung" is tested with the defense flags in [game.md](game.md) and the
+editor) and "Rennen" (racing). The example "Verteidigung" is tested with the match flags in [game.md](game.md) and the
 recipes in [projects.md](projects.md).
 
 ```sh
@@ -41,7 +41,7 @@ Behind view third; project-camera Behind; save-project` (start free, third perso
 Character` and `B3DAI 1 camera 0 SideCamera`.
 
 ```sh
-$B/best3dgame --world /tmp/j --defense --project Sprunglauf --bot --realtime --frames 1700 --screenshot /tmp/j.bmp
+$B/best3dgame --world /tmp/j --match --project Sprunglauf --bot --realtime --frames 1700 --screenshot /tmp/j.bmp
 $B/best3dgame_editor --project Sprunglauf --scene Sprunglauf --frames 200 --novsync --cam -60 12 34 0 -8 \
   --script 'browse Jump and run' --screenshot /tmp/e.bmp
 $B/best3dgame_editor --new custom --frames 300 --novsync --script 'project MeinLauf; play side; place block.grass \
@@ -77,7 +77,7 @@ action"), `value PLAYER_ID [NAME [NUMBER]]`, `order ENEMY_ID usual|hold|attack S
 (`monsters` names the order), `shoot PLAYER_ID [SPEED DAMAGE RANGE]` (without arguments: the projectiles flying),
 `sound PLAYER_ID NAME`, `teleport PLAYER_ID X Z [Y [YAW]]` (Y: onto a platform, YAW: facing/heading in degrees; `state` names y too).
 ```sh
-$B/best3dgame --world /tmp/r --defense --project Runen --frames 700 --novsync --time 14 --screenshot /tmp/r.bmp
+$B/best3dgame --world /tmp/r --match --project Runen --frames 700 --novsync --time 14 --screenshot /tmp/r.bmp
 $B/best3dgame_server --world /tmp/rs --port 8185 --mode 1 --project Runen &
 $B/best3dgame --connect 127.0.0.1:8185 --frames 1300 --realtime --act 0 &   # then e.g.:
 # B3DAI 1 object 0 use 0 (door opens, "Sound of the rules: tree_creak"), action 0 Feuerball, teleport 0 12 18 1
@@ -124,7 +124,7 @@ is and what it drives (figure), `state` speed, powers and figure of everyone, `v
 then `action 0 Einsatz` (a rocket; at the start the player in the place behind – ID 2 – hits ID 0 with it: `state`
 then shows the powers 12 = hold + spin), `power ID NUMBER [SECONDS]` gives a power directly, `pickups` lists the boxes.
 ```sh
-$B/best3dgame --world /tmp/rr --defense --project Rennen --frames 300 --realtime --hold w --screenshot /tmp/race.bmp
+$B/best3dgame --world /tmp/rr --match --project Rennen --frames 300 --realtime --hold w --screenshot /tmp/race.bmp
 $B/best3dgame_server --world /tmp/rs --port 8186 --mode 1 --project Rennen &
 $B/best3dgame --connect 127.0.0.1:8186 --frames 5000 --realtime --hold w &   # the server names who finishes
 # B3DAI 1 bots (where the computer players are; `bots 3 Auto` = three of them), state, value 1, power 0 2 3

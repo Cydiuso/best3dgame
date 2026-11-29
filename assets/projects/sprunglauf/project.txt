@@ -9,6 +9,8 @@ mode "Sprunglauf"
 # (older versions of the engine brought systems a project named here: none). The goal is the volume "Ziel"
 # of the map (the rules: "Player enters a volume")
 features
+# Player area of a match: radius in m (the map is smaller: its size applies)
+area 250
 phase "Lauf" attack
 phase "Geschafft" won
 rune "GameMode"

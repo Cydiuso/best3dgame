@@ -24,6 +24,26 @@ struct Mat3 {
     Mat3 operator*(const Mat3& o) const { return {*this * o.x, *this * o.y, *this * o.z}; }
 };
 
+// The rotation of an orthonormal matrix as a quaternion (for a model instance that follows a bone: ModelInstance::turn)
+inline Quat quatOf(const Mat3& m) {
+    const float trace = m.x.x + m.y.y + m.z.z;
+    Quat q;
+    if (trace > 0) {
+        const float s = std::sqrt(trace + 1.0f) * 2.0f;
+        q = {(m.y.z - m.z.y) / s, (m.z.x - m.x.z) / s, (m.x.y - m.y.x) / s, 0.25f * s};
+    } else if (m.x.x > m.y.y && m.x.x > m.z.z) {
+        const float s = std::sqrt(1.0f + m.x.x - m.y.y - m.z.z) * 2.0f;
+        q = {0.25f * s, (m.y.x + m.x.y) / s, (m.z.x + m.x.z) / s, (m.y.z - m.z.y) / s};
+    } else if (m.y.y > m.z.z) {
+        const float s = std::sqrt(1.0f + m.y.y - m.x.x - m.z.z) * 2.0f;
+        q = {(m.y.x + m.x.y) / s, 0.25f * s, (m.z.y + m.y.z) / s, (m.z.x - m.x.z) / s};
+    } else {
+        const float s = std::sqrt(1.0f + m.z.z - m.x.x - m.y.y) * 2.0f;
+        q = {(m.z.x + m.x.z) / s, (m.z.y + m.y.z) / s, 0.25f * s, (m.x.y - m.y.x) / s};
+    }
+    return normalize(q);
+}
+
 // Rotation about x: a positive angle swings the lower end of a hanging bone forwards (-z)
 inline Mat3 rotX(float a) {
     float c = std::cos(a), s = std::sin(a);

@@ -22,6 +22,9 @@ phase "Verloren" lost
 setting "Runden" 10 "5 Runden = 5, 10 Runden = 10, 15 Runden = 15, 20 Runden = 20"
 setting "Schwierigkeit" 1 "Leicht = 0.75, Normal = 1, Schwer = 1.3, Sehr schwer = 1.6"
 setting "Vorbereitung" 180 "2 min = 120, 3 min = 180, 4 min = 240, 5 min = 300"
+setting "Gebiet" 250 "Klein = 150, Mittel = 250, Groß = 400, Riesig = 600"
+# Player area of a match: radius in m around the middle of the world (0 = no border), or the setting that says it
+area "Gebiet"
 rune "GameMode"
 # The camera: first person that shakes when the nexus is hit (its graph; the rules send the signal "shake")
 camera "ShakeCamera"

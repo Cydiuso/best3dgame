@@ -123,7 +123,7 @@ const tools = [
     {
         name: 'spawn_enemies',
         description:
-            'Defense game mode only: let forest creatures appear in front of a player (in the view direction, side by ' +
+            'A match only: let enemies appear in front of a player (in the view direction, side by ' +
             'side). They attack right away, also during the preparation.',
         inputSchema: {
             type: 'object',
@@ -138,7 +138,7 @@ const tools = [
     },
     {
         name: 'kill_all_enemies',
-        description: 'Defeats all enemies: forest creatures (defense) or the computer-controlled enemy (free play).',
+        description: 'Defeats all enemies: the enemies of a match or the computer-controlled enemy (free play).',
         inputSchema: { type: 'object', properties: {} },
         run: () => command('killall'),
     },
@@ -172,7 +172,7 @@ const tools = [
         name: 'server_commands',
         description:
             'All commands of the server API with arguments and description: queries (player, players, monsters, ' +
-            'defense, world, time – health, resources, time of day, enemies, ...) and actions (teleport, give items, ' +
+            'match, world, time – health, resources, time of day, enemies, ...) and actions (teleport, give items, ' +
             'weather, wind, moon, save, ...). For everything that has no own tool above.',
         inputSchema: { type: 'object', properties: {} },
         run: () => command('help'),

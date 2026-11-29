@@ -217,7 +217,7 @@ void Editor::playProject() {
             status_ = tr("The game cannot be started: ") + error;
         }
     } else {
-        std::vector<std::string> args{"--world", utf8Of(world), "--defense", "--project", project_.name};
+        std::vector<std::string> args{"--world", utf8Of(world), "--match", "--project", project_.name};
         for (std::string& a : playArguments()) args.push_back(std::move(a));
         if (startProcess(program, args, logs / "play.log", playProcess_, error))
             status_ = tr("The game is starting with the project ") + project_.name;
@@ -270,6 +270,8 @@ void Editor::logProjectSummary() const {
             projectRunes.empty() ? std::string("none") : projectRunes, projectPlayable() ? "" : " - NOT playable");
     for (const ProjectSetting& setting : project_.settings)
         logInfo("  Setting \"{}\": {} (standard {})", setting.name, setting.optionsText(), numberText(setting.standardValue()));
+    logInfo("  Player area: {}", project_.findSetting(project_.areaSetting) ? std::format("the setting \"{}\"", project_.areaSetting)
+                                 : project_.areaMeters > 0 ? std::format("{} m", project_.areaMeters) : std::string("no border"));
     std::string tabs;
     for (size_t i = 0; i < tabs_.size(); ++i)
         tabs += std::format("{}{}{}", tabs.empty() ? "" : ", ", i == activeTab_ ? "*" : "", tabLabel(tabs_[i]));
@@ -351,7 +353,16 @@ bool Editor::runProjectScript(const std::string& step) {
         const auto it = std::ranges::find_if(project_.settings, [&](const ProjectSetting& s) { return s.name == w[1]; });
         if (it != project_.settings.end() && isSettingName(w[2]) && !project_.findSetting(w[2])) {
             renameReferences(PinType::Setting, it->name, w[2]);
+            if (project_.areaSetting == it->name) project_.areaSetting = w[2];
             it->name = w[2];
+        }
+        projectChanged();
+    } else if (w[0] == "area" && w.size() > 1) { // area METRES | SETTING: the player area of the project
+        if (project_.findSetting(w[1])) {
+            project_.areaSetting = w[1];
+        } else {
+            project_.areaSetting.clear();
+            project_.areaMeters = number(1) < 1 ? 0 : std::clamp((int)number(1), WorldSettings::kMinArea, WorldSettings::kMaxArea);
         }
         projectChanged();
     } else if (w[0] == "project-scroll" && w.size() > 1) { // project-scroll UNITS: the page Project, this far down

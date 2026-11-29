@@ -34,20 +34,20 @@ constexpr CommandDef kCommands[(size_t)Command::Count] = {
     {"hotbar4", trKey("Slot 4"), BindSection::QuickBar, {'4', 0, 0}},
     {"hotbar5", trKey("Slot 5"), BindSection::QuickBar, {'5', 0, 0}},
     {"hotbar6", trKey("Slot 6"), BindSection::QuickBar, {'6', 0, 0}},
-    {"build", trKey("Build mode on / off"), BindSection::Defense, {'G', 0, kPadUp}},
-    {"build-next", trKey("Build mode: next structure"), BindSection::Defense, {kTab, 0, kPadRB}},
-    {"build-turn", trKey("Build mode: turn"), BindSection::Defense, {'R', 0, kPadLB}},
-    {"build-remove", trKey("Build mode: tear down"), BindSection::Defense, {kMouseRight, 0, kPadB}},
+    {"build", trKey("Build mode on / off"), BindSection::Build, {'G', 0, kPadUp}},
+    {"build-next", trKey("Build mode: next structure"), BindSection::Build, {kTab, 0, kPadRB}},
+    {"build-turn", trKey("Build mode: turn"), BindSection::Build, {'R', 0, kPadLB}},
+    {"build-remove", trKey("Build mode: tear down"), BindSection::Build, {kMouseRight, 0, kPadB}},
 };
 
-// Commands of the defense only apply in its build mode or between the rounds: a key may serve one of them and one of
+// Commands of the build mode only apply in its build mode or between the rounds: a key may serve one of them and one of
 // the others (Tab: player list and next piece). Everything else is asked at the same time
-bool sameContext(BindSection a, BindSection b) { return (a == BindSection::Defense) == (b == BindSection::Defense); }
+bool sameContext(BindSection a, BindSection b) { return (a == BindSection::Build) == (b == BindSection::Build); }
 } // namespace
 
 const char* bindSectionName(BindSection section) {
     static constexpr const char* kNames[(size_t)BindSection::Count] = {trKey("Movement"), trKey("Actions"), trKey("Quick bar"),
-                                                                       trKey("Defense"), trKey("Character##keys")};
+                                                                       trKey("Building##keys"), trKey("Character##keys")};
     return kNames[(size_t)section];
 }
 

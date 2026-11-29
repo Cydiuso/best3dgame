@@ -17,7 +17,7 @@
 #include "rules/CharacterGraph.h"
 #include "rules/Crafting.h"
 #include "rules/Pathing.h"
-#include "rules/Defense.h"
+#include "rules/Match.h"
 #include "rules/Resources.h"
 #include "rules/Equipment.h"
 #include "rules/Faction.h"
@@ -111,7 +111,7 @@ private:
         bool        returning = false;  // save state was loaded
         double      earlierPlaySeconds = 0;
         std::string firstSeen;
-        // Side view (ServerDefense.cpp updateSideGame): report events only once; expiry of the powers
+        // Side view (ServerMatch.cpp updateSideGame): report events only once; expiry of the powers
         bool        fell = false;
         // Character and camera (numbers among styles_; the logic switches them). Copied into state every tick, so
         // spawning anew (state = ...) keeps them (applyStyle)
@@ -156,7 +156,7 @@ private:
         uint16_t    strikeBlocker = 0;   // Structure::id of one in its way, 0 = none
         uint16_t    strikeStructure = 0; // Structure::id, 0 = none
         bool        missed = false; // last blow missed (clients: arm swings through)
-        // Guard (rules/Defense.h): put at a spot by the map (it does not count towards the wave)
+        // Guard (rules/Match.h): put at a spot by the map (it does not count towards the wave)
         bool        guard = false;
         uint32_t    entity = 0;     // its object in the scene (save state: defeated guards)
         Vec3        home;           // its spot: where it appeared – what every enemy without an order guards
@@ -308,7 +308,7 @@ private:
     float                     resumeSeconds_ = -1;
     bool                      timeUpFired_ = false; // "time up" already reported
     bool                      waveActive_ = false;  // a wave is running ("all enemies defeated" is still pending)
-    bool                      defenseSave_ = false; // save after the rules
+    bool                      matchSave_ = false; // save after the rules
 
     // Chat and AI (ServerChat.cpp): lines of the players to everyone; "/ki TEXT" additionally goes into aiQueue_, which
     // the host's MCP server (tools/mcp) fetches via admin packets. Admin packets start with "B3DAI " and are only
@@ -381,12 +381,12 @@ private:
     int  saveAll(double now); // returns the number of saved players
     void executeConsoleCommands();
 
-    // --- Defense (ServerDefense.cpp) ---
-    bool        defenseMode() const { return world_.settings().defense(); }
-    void        loadDefense();
-    void        saveDefense();
-    void        resetDefense(double now);        // new match: everything as at the start
-    void        updateDefense(double now);       // one tick: voting, phases, enemies
+    // --- A match (ServerMatch.cpp) ---
+    bool        matchMode() const { return world_.settings().isMatch(); }
+    void        loadMatch();
+    void        saveMatch();
+    void        resetMatch(double now);        // new match: everything as at the start
+    void        updateMatch(double now);       // one tick: voting, phases, enemies
     void        updateMonsters(double now);
     void        spawnMonster(double now);
     void        placeGuards();                   // place the guards of the map (all except the defeated ones)
@@ -466,9 +466,9 @@ private:
     bool                setSetting(std::string_view name, double value); // false: the project has none of that name
     // Side view of the match (jump and run of the default character, rules/SideScroller.h, otherwise nullptr): spawn
     // points, patrolling enemies. Every player moves by their own character (sideOf)
-    const SideRules* sideRules() const { return defenseMode() ? styles_.character(0).sideRules() : nullptr; }
+    const SideRules* sideRules() const { return matchMode() ? styles_.character(0).sideRules() : nullptr; }
     const SideRules* sideOf(const Client& c) const {
-        return defenseMode() ? styles_.character(c.character).sideRules() : nullptr;
+        return matchMode() ? styles_.character(c.character).sideRules() : nullptr;
     }
     void        applyStyle(Client& c);           // character and camera into the state; a fixed figure too
     bool        hasChosen(const Client& c) const; // nothing left to choose (node "Player has chosen a figure")
@@ -487,8 +487,8 @@ private:
     // Top edge of the blocks at x in the play plane z (default: that of the match) – for start, enemies, goal
     float       sideStandHeight(float x, float maxY, const SideRules* side = nullptr) const;
     void        handleHitMonster(Client& client, int id, double now);
-    void        handleDebugDefense(Client& client, int what, double now);
-    void        sendDefense();
+    void        handleDebugMatch(Client& client, int what, double now);
+    void        sendMatch();
     void        sendMonsters();
     // Start and revival without a structure of one's own to start at: at a spawn point of the map, otherwise around
     // the start place; who: the player's own character decides (jump and run: in its plane on the blocks), without
@@ -511,7 +511,7 @@ private:
 
     ServerConfig        config_;
     WorldStore&         store_;
-    // Map of the world: the scene the project of the world names (Project::map, defense only); empty = the valley from
+    // Map of the world: the scene the project of the world names (Project::map, a match only); empty = the valley from
     // seed and settings. Comes before world_, which is built from it
     std::optional<Scene> scene_;
     World               world_;
@@ -533,9 +533,9 @@ private:
     std::vector<VehicleBody> otherVehicles_; // buffer for obstaclesFor: the other vehicles (movement Drive)
     std::vector<VehicleHit>  vehicleHits_;   // shoves of one simulation step (applyVehicleHits)
     uint64_t                 vehicleBumps_ = 0; // shoves so far (log at the end)
-    // Defense
-    DefenseState         defense_;
-    bool                 defenseDirty_ = true;
+    // A match
+    MatchState         match_;
+    bool                 matchDirty_ = true;
     std::vector<Monster> monsters_;
     uint16_t             nextMonsterId_ = 1;
     int                  monstersToSpawn_ = 0;
@@ -544,7 +544,7 @@ private:
     bool                 monstersShown_ = false; // last sent MonstersMsg was not empty
     bool                 monstersQuiet_ = false; // all enemies are resting guards: MonstersMsg only twice per s
     std::vector<PlacedEnemy> mapGuards_;         // enemies the map places (at most kMaxGuards)
-    std::set<uint32_t>   guardsDefeated_;        // of them defeated (object numbers), saved in defense.txt
+    std::set<uint32_t>   guardsDefeated_;        // of them defeated (object numbers), saved in match.txt
     std::vector<BoxCollider> blockBoxes_;        // blocks of the map (fixed; are part of boxes_)
     std::vector<ShapeCollider> shapes_;          // shapes of the map with collision (fixed; only for players)
     std::vector<ScenePickup> pickups_;           // pickups of the map

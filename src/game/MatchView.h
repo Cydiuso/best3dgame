@@ -17,10 +17,10 @@
 
 class World;
 
-// A match on the client: what the server sends about it (DefenseMsg), its structures (StructuresMsg, rules/
+// A match on the client: what the server sends about it (MatchMsg), its structures (StructuresMsg, rules/
 // Structure.h) and the enemies (MonstersMsg), prepared for the picture. Enemies are shown slightly in the past like the other players and interpolated between two
 // known states; the client recognizes blow, hit and death from counters and health.
-class DefenseView {
+class MatchView {
 public:
     struct Shown {
         uint16_t    id;
@@ -39,10 +39,10 @@ public:
     };
 
     void clear();
-    bool active() const { return hasState_; } // a defense match is running (DefenseMsg received)
+    bool active() const { return hasState_; } // a match is running (MatchMsg received)
 
     // (What a phase means, the project says in its own words: its runes "Message to everyone", its HUD rune)
-    void onDefense(const DefenseMsg& msg);
+    void onMatch(const MatchMsg& msg);
     // A part of the structures of the match (they arrive in parts with a revision). true: a new state is complete and
     // taken over – positions of those in the grid and the full health come from the templates and the terrain
     bool onStructures(const StructuresMsg& msg, std::span<const StructureDef> defs, const class Terrain& terrain);
@@ -50,7 +50,7 @@ public:
     // renderTick: server tick currently shown (estimated server time minus delay)
     void update(float dt, std::optional<double> serverSeconds);
 
-    const DefenseState&       state() const { return state_; }
+    const MatchState&       state() const { return state_; }
     const std::vector<StructureView>& structures() const { return structures_; }
     bool                      hasStructures() const { return structuresRevision_ != 0; } // a state arrived
     // The structure this player starts at (StructureDef::spawn, e.g. their bed); nullptr without
@@ -93,7 +93,7 @@ private:
         Vec3               lastFeet;
     };
 
-    DefenseState                state_;
+    MatchState                state_;
     std::vector<StructureView>  structures_;
     std::vector<StructureView>  structuresIncoming_;  // parts of a new revision until all are here
     uint32_t                    structuresRevision_ = 0, incomingRevision_ = 0, incomingParts_ = 0;

@@ -64,4 +64,10 @@ struct ModelInstance {
     float   yaw = 0;  // rotation about the vertical axis like the view direction (radians; model front -z points there)
     Vec3    tint{1, 1, 1}; // color (linear) for vertices with tinted = 1
     float   scale = 1;     // size (factor around the foot point)
+    Quat    turn;          // turned freely before the yaw (a thing held in a hand); most stand upright: none
 };
+// The whole rotation of an instance: first its turn, then the yaw – about y like rotY in models/ModelKit.h
+// (x' = c x - s z, z' = s x + c z). model.vert and the ray-tracing scene turn by it
+inline Quat modelRotation(const ModelInstance& inst) {
+    return quatFromAxisAngle({0, 1, 0}, -inst.yaw) * inst.turn;
+}

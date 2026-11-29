@@ -67,7 +67,7 @@ public:
     void uploadProps(const VulkanContext& ctx, const MeshData& mesh);
     int  propTriangles() const { return propTriangles_; } // last drawn in the main image
     void recordProps(VkCommandBuffer cmd, const Frustum* frustum, bool shadow = false); // small details and building pieces
-    // Building pieces of the defense (models/BuildingModels.h): like the small details, but rebuilt on every change
+    // Building pieces among the structures (models/StructureModels.h): like the small details, but rebuilt on every change
     // (waits for the GPU – building is rare enough)
     void uploadBuildings(const VulkanContext& ctx, const MeshData& mesh);
 

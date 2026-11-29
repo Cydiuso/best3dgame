@@ -1,6 +1,6 @@
 // Logic of the game mode on the server (logic/Project.h): loads the project, compiles the graph, reports the events of
 // the match to it and executes the nodes that do or query something in the game world (LogicFn).
-// Part of the class Server (Server.h); the building blocks themselves are in ServerDefense.cpp (enemies) and
+// Part of the class Server (Server.h); the building blocks themselves are in ServerMatch.cpp (enemies) and
 // ServerStructures.cpp (structures).
 //
 // Events are only queued (fireLogic) and executed at fixed points of the tick (runLogic) – never in the middle of the
@@ -29,7 +29,7 @@ void Server::loadProject() {
     projectProblems_.clear();
     if (!project_.problem.empty()) projectProblems_.push_back(project_.problem);
     // A match always is in one of its phases
-    if (project_.mode.phases.empty()) project_.mode.phases.push_back({"Match", DefensePhase::Attack});
+    if (project_.mode.phases.empty()) project_.mode.phases.push_back({"Match", PhaseKind::Attack});
     // The runes of the match, each compiled with the texts of those before it, so all know a timer or volume name by
     // the same number. A rune with errors (or one that is named and missing) does not run – the rest of the project
     // does. Nothing else takes its place: the players are told (projectProblems_)
@@ -186,35 +186,11 @@ void Server::loadProject() {
 }
 
 void Server::resolveSettings() {
-    // A world from when the engine had these three settings itself keeps what was chosen then: its level 0..3 goes to
-    // the setting of the project with exactly the four values of then (whatever its name – the example calls them
-    // "Runden", "Schwierigkeit", "Vorbereitung", an older project gets "Rounds" ...: Project.cpp addOldSettings)
-    struct Old {
-        const char* key;
-        double      values[4];
-    };
-    static constexpr Old kOld[] = {{"old:rounds", {5, 10, 15, 20}},
-                                   {"old:difficulty", {0.75, 1.0, 1.3, 1.6}},
-                                   {"old:prepare", {120, 180, 240, 300}}};
     const std::vector<MatchSetting>& chosen = store_.settings().match;
-    auto named = [&](std::string_view name) {
-        const auto it = std::ranges::find_if(chosen, [&](const MatchSetting& m) { return m.name == name; });
-        return it == chosen.end() ? nullptr : &*it;
-    };
     settingValues_.clear();
     std::string line;
     for (const ProjectSetting& setting : project_.settings) {
-        double value = setting.standardValue();
-        if (const MatchSetting* own = named(setting.name)) {
-            value = own->value;
-        } else {
-            for (const Old& old : kOld) {
-                const MatchSetting* level = named(old.key);
-                bool same = level && setting.options.size() == 4;
-                for (size_t i = 0; same && i < 4; ++i) same = std::abs(setting.options[i].value - old.values[i]) < 1e-6;
-                if (same) value = old.values[(size_t)std::clamp((int)level->value, 0, 3)];
-            }
-        }
+        const double value = Project::chosenValue(setting, chosen);
         settingValues_.push_back(value);
         const int option = setting.optionOf(value);
         line += std::format("{}{} = {}", line.empty() ? "" : ", ", setting.name, value);
@@ -336,9 +312,9 @@ void Server::runLogic(double now) {
     for (LogicVm& vm : logics_) changed |= vm.takeVariablesChanged();
     if (changed)
         for (Client& c : clients_) c.hudDirty = true; // variables shown "for a HUD rune" go to the clients
-    if (defenseSave_) {
-        defenseSave_ = false;
-        saveDefense();
+    if (matchSave_) {
+        matchSave_ = false;
+        saveMatch();
     }
 }
 
@@ -356,28 +332,28 @@ void Server::enterPhase(int phase, float seconds, bool announce) {
     phase = std::clamp(phase, 0, (int)project_.mode.phases.size() - 1);
     const ModePhase& p = project_.mode.phases[(size_t)phase];
     phaseIndex_ = phase;
-    if (p.kind != DefensePhase::Attack) { // a fight is not saved: after loading the phase before applies
+    if (p.kind != PhaseKind::Attack) { // a fight is not saved: after loading the phase before applies
         resumePhase_ = phase;
         resumeSeconds_ = seconds;
     }
-    defense_.phase = p.kind;
-    defense_.secondsLeft = seconds < 0 ? -1.0f : seconds;
+    match_.phase = p.kind;
+    match_.secondsLeft = seconds < 0 ? -1.0f : seconds;
     timeUpFired_ = false;
-    ++defense_.changes; // message to everyone
-    defenseDirty_ = true;
+    ++match_.changes; // message to everyone
+    matchDirty_ = true;
     if (!announce) return;
     serverLog("Phase: {}{}", p.name, seconds < 0 ? std::string() : std::format(" ({:.0f} s)", seconds));
     fireLogic(LogicEvent::PhaseBegin, {(double)phase});
-    defenseSave_ = true;
+    matchSave_ = true;
 }
 
 std::string Server::skipPhase(double now) {
-    const DefensePhase kind = defense_.phase;
-    if (kind == DefensePhase::Won || kind == DefensePhase::Lost) return {};
+    const PhaseKind kind = match_.phase;
+    if (kind == PhaseKind::Won || kind == PhaseKind::Lost) return {};
     // As the clock would do it: the time of the phase is up (a phase without a limit: its rule for it, if it has one)
     fireLogic(LogicEvent::PhaseTimeUp, {(double)phaseIndex_});
     runLogic(now);
-    if (defense_.phase == DefensePhase::Attack && kind != DefensePhase::Attack) nextSpawnAt_ = now; // tests: the first one right away
+    if (match_.phase == PhaseKind::Attack && kind != PhaseKind::Attack) nextSpawnAt_ = now; // tests: the first one right away
     return project_.mode.phases[(size_t)phaseIndex_].name;
 }
 
@@ -450,7 +426,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     }
     case LogicFn::SetPhase: enterPhase((int)in[0], (float)in[1], true); break;
     case LogicFn::CurrentPhase: out[0] = phaseIndex_; break;
-    case LogicFn::PhaseSecondsLeft: out[0] = defense_.secondsLeft; break;
+    case LogicFn::PhaseSecondsLeft: out[0] = match_.secondsLeft; break;
     case LogicFn::Announce: addChatLine(ChatLine::Kind::System, "", withNumber(text(in[0]), in[1]), now); break;
     case LogicFn::AnnouncePlayer: {
         std::string line = withNumber(text(in[0]), in[2]);
@@ -509,17 +485,17 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         monstersToSpawn_ = (int)std::clamp(in[1], 0.0, 250.0);
         nextSpawnAt_ = now + 1.0;
         waveActive_ = monstersToSpawn_ > 0;
-        defense_.enemiesLeft = (uint8_t)std::min(monstersToSpawn_ + waveMonsters(), 255);
-        defenseDirty_ = true;
+        match_.enemiesLeft = (uint8_t)std::min(monstersToSpawn_ + waveMonsters(), 255);
+        matchDirty_ = true;
         serverLog("Wave: {} {} appear at the village at ({:.0f}, {:.0f}) (health {}, damage {})", monstersToSpawn_,
-                  monsterDefs_[wave_.kind].name, defense_.villageX, defense_.villageZ, wave_.health, wave_.damage);
+                  monsterDefs_[wave_.kind].name, match_.villageX, match_.villageZ, wave_.health, wave_.damage);
         break;
     }
     case LogicFn::PlaceVillage: {
         const Vec3 village = villageFor(world_, world_.seed(), (int)in[0]);
-        out[0] = defense_.villageX = village.x;
-        out[1] = defense_.villageZ = village.z;
-        defenseDirty_ = true;
+        out[0] = match_.villageX = village.x;
+        out[1] = match_.villageZ = village.z;
+        matchDirty_ = true;
         break;
     }
     case LogicFn::SpawnEnemy: {
@@ -531,23 +507,23 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         wave_ = keep;
         out[0] = monsters_.back().id;
         monsters_.back().orderPlace = monsters_.back().state.feet;
-        defenseDirty_ = true;
+        matchDirty_ = true;
         break;
     }
     case LogicFn::RemoveAllEnemies: // the guards of the map stay
         std::erase_if(monsters_, [](const Monster& m) { return !m.guard; });
         monstersToSpawn_ = 0;
         waveActive_ = false;
-        defense_.enemiesLeft = 0;
-        defenseDirty_ = true;
+        match_.enemiesLeft = 0;
+        matchDirty_ = true;
         break;
     case LogicFn::EnemyCount: out[0] = waveMonsters() + monstersToSpawn_; break;
     case LogicFn::GuardCount: out[0] = guardCount(); break;
     case LogicFn::ResetGuards:
         guardsDefeated_.clear();
         placeGuards();
-        defenseDirty_ = true;
-        defenseSave_ = true;
+        matchDirty_ = true;
+        matchSave_ = true;
         break;
     case LogicFn::EnemyPlace:
         for (const Monster& m : monsters_)
@@ -595,7 +571,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::HurtPlayer:
         if (Client* c = player(in[0]); c && c->life.alive() && in[1] > 0) {
             if (applyHit(c->life, (int)std::min(in[1], 100000.0), kNoAttacker, now)) {
-                c->life.respawnAt = now + kDefenseRespawnSeconds;
+                c->life.respawnAt = now + kMatchRespawnSeconds;
                 fireLogic(LogicEvent::PlayerDefeated, {in[0]});
             }
         }
@@ -648,7 +624,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::SetStartPlace:
         if (std::isfinite(in[0]) && std::isfinite(in[1])) {
             start_ = {(float)std::clamp(in[0], -2000.0, 2000.0), 0, (float)std::clamp(in[1], -2000.0, 2000.0)};
-            defenseSave_ = true;
+            matchSave_ = true;
         }
         break;
     case LogicFn::Random: out[0] = in[0] + (in[1] - in[0]) * rng_.uniform(); break;
@@ -661,7 +637,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::DefeatPlayer:
         if (Client* c = player(in[0]); c && c->life.alive()) {
             if (applyHit(c->life, 100000, kNoAttacker, now)) {
-                c->life.respawnAt = now + kDefenseRespawnSeconds;
+                c->life.respawnAt = now + kMatchRespawnSeconds;
                 fireLogic(LogicEvent::PlayerDefeated, {in[0]});
             }
         }

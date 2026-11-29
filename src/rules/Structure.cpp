@@ -6,7 +6,7 @@
 #include <cmath>
 
 #include "core/Text.h"
-#include "rules/Defense.h"
+#include "rules/Match.h"
 #include "world/World.h"
 
 namespace {

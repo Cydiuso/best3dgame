@@ -1,4 +1,4 @@
-// Building blocks of a match on the server (rules in rules/Defense.h): enemies from the enemy village with AI and
+// Building blocks of a match on the server (rules in rules/Match.h): enemies from the enemy village with AI and
 // combat against players and the structures they are sent to attack or find in their way (rules/Structure.h,
 // ServerStructures.cpp), gathering spots and recipes of the templates of the project. Part of the class Server
 // (Server.h).
@@ -12,7 +12,7 @@
 #include "server/ServerLog.h"
 
 namespace {
-constexpr int   kDefenseInterval = 30;  // ticks between two DefenseMsg without a change (2/s)
+constexpr int   kMatchInterval = 30;  // ticks between two MatchMsg without a change (2/s)
 constexpr float kHitTolerance = 1.5f;   // m more reach than at the client (as with attacks on players)
 } // namespace
 
@@ -115,7 +115,7 @@ void Server::sendResources(double now) {
     }
 }
 
-void Server::loadDefense() {
+void Server::loadMatch() {
     loadProject();
     // Blocks and pickups of the map (fixed; the clients read the same from the scene)
     blockBoxes_ = scene_ ? scene_->blocks(world_.terrain(), true) : std::vector<BoxCollider>{};
@@ -134,14 +134,14 @@ void Server::loadDefense() {
     const double now = nowSeconds();
     for (const ResourceField::Taken& t : store_.loadResources(resources_.size())) resourceField_.restore(t.node, t.regrowIn, now);
     if (!resources_.empty()) serverLog("Match: {} gathering spots", resources_.size());
-    const DefenseRecord record = store_.loadDefense();
-    defense_ = DefenseState{};
+    const MatchRecord record = store_.loadMatch();
+    match_ = MatchState{};
     start_ = record.hasStart ? Vec3{record.startX, 0, record.startZ} : defaultStart(world_);
     // Structures: what the save state has (the templates by their names); a new world: those of the map, the rules
     // place the others ("New match begins")
     structures_.clear();
     flows_.clear();
-    for (const DefenseRecord::Structure& saved : record.structures) {
+    for (const MatchRecord::Structure& saved : record.structures) {
         const int kind = project_.templateIndex(saved.templateName);
         if (kind < 0 || !structureDefs_[(size_t)kind].structure) {
             serverLog("Match: the saved structure \"{}\" is left out - the project has no structure template \"{}\"",
@@ -180,7 +180,7 @@ void Server::loadDefense() {
         s.built = true;
         ++migrated;
     }
-    for (const DefenseRecord::Bed& bed : record.beds) {
+    for (const MatchRecord::Bed& bed : record.beds) {
         const int kind = lookTemplate("bed");
         if (kind < 0 || structures_.size() >= (size_t)kMaxStructures) continue;
         StructureView spot;
@@ -193,7 +193,7 @@ void Server::loadDefense() {
     }
     if (migrated > 0) {
         serverLog("Match: {} beds and building pieces of the older save state are structures now", migrated);
-        defenseSave_ = true;
+        matchSave_ = true;
     }
     if (record.oldNexus) { // a save state from before structures: the nexus stood at the start place
         const int kind = project_.templateIndex("Nexus");
@@ -212,7 +212,7 @@ void Server::loadDefense() {
     // Guards: enemies the map puts at fixed spots – all except the ones already defeated
     mapGuards_ = scene_ ? scene_->enemies(world_.terrain()) : std::vector<PlacedEnemy>{};
     if (mapGuards_.size() > (size_t)kMaxGuards) {
-        serverLog("Defense: the map places {} enemies - the first {} apply", mapGuards_.size(), kMaxGuards);
+        serverLog("Match: the map places {} enemies - the first {} apply", mapGuards_.size(), kMaxGuards);
         mapGuards_.resize((size_t)kMaxGuards);
     }
     for (const PlacedEnemy& e : mapGuards_) // report once (placing happens with every new match)
@@ -248,13 +248,13 @@ void Server::loadDefense() {
         auto named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.name == record.phaseName; });
         if (named == phases.end()) named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.kind == record.phase; });
         const int phase = named == phases.end() ? 0 : (int)(named - phases.begin());
-        const float seconds = record.phaseSeconds != DefenseRecord::kSecondsUnknown ? record.phaseSeconds
-                              : record.phase == DefensePhase::Prepare             ? 180.0f // (an older save state
+        const float seconds = record.phaseSeconds != MatchRecord::kSecondsUnknown ? record.phaseSeconds
+                              : record.phase == PhaseKind::Prepare             ? 180.0f // (an older save state
                                                                                    // does not say: three minutes)
                                                                                    : -1.0f;
         enterPhase(phase, seconds, false);
     }
-    defenseDirty_ = true;
+    matchDirty_ = true;
     serverLog("Match: {}, start at ({:.0f}, {:.0f}), {} structures", project_.mode.phases[(size_t)phaseIndex_].name,
               start_.x, start_.z, structures_.size());
     size_t built = 0;
@@ -269,9 +269,9 @@ void Server::loadDefense() {
     if (built > 0) serverLog("Match: {} structures built by players", built);
 }
 
-void Server::saveDefense() {
+void Server::saveMatch() {
     const ModePhase& resume = project_.mode.phases[(size_t)resumePhase_];
-    DefenseRecord record{
+    MatchRecord record{
         .phase = resume.kind,
         .phaseName = resume.name,
         .phaseSeconds = resumeSeconds_,
@@ -290,21 +290,21 @@ void Server::saveDefense() {
     }
     record.guardsDefeated.assign(guardsDefeated_.begin(), guardsDefeated_.end());
     std::string error;
-    if (!store_.saveDefense(record, error)) serverLog("ERROR saving the defense: {}", error);
+    if (!store_.saveMatch(record, error)) serverLog("ERROR saving the match: {}", error);
     if (!store_.saveResources(resourceField_.takenNodes(nowSeconds()), resources_.size(), error))
         serverLog("ERROR saving the gathering spots: {}", error);
 }
 
-void Server::resetDefense(double now) {
+void Server::resetMatch(double now) {
     // Everything back to the start; the project's rule "Neue Partie beginnt" sets start values and the first phase
     monsters_.clear();
     guardsDefeated_.clear(); // all guards of the map stand again
     placeGuards();
     pickupBackAt_.assign(pickups_.size(), 0.0); // all pickups lie there again
-    defense_.pickupsTaken = 0;
+    match_.pickupsTaken = 0;
     monstersToSpawn_ = 0;
     waveActive_ = false;
-    defense_.enemiesLeft = 0;
+    match_.enemiesLeft = 0;
     timers_.clear();
     logicQueue_.clear();
     projectiles_.clear();
@@ -325,25 +325,25 @@ void Server::resetDefense(double now) {
     enterPhase(0, -1.0f, false); // the first phase, unless the rule below chooses another
     fireLogic(LogicEvent::MatchStart);
     runLogic(now);
-    defenseDirty_ = true;
-    saveDefense();
+    matchDirty_ = true;
+    saveMatch();
     serverLog("Match: new match");
 }
 
-void Server::handleDebugDefense(Client& client, int what, double now) {
+void Server::handleDebugMatch(Client& client, int what, double now) {
     // (5, 6, 8 happen around the first structure – the nexus of the example –, without one around the start place)
     const Vec3 center = structures_.empty() ? start_ : structures_.front().position;
     if (what == 1) { // next phase immediately
         serverLog("{} ends the phase ({})", client.name, project_.mode.phases[(size_t)phaseIndex_].name);
         skipPhase(now);
-    } else if (what == 2 && defense_.phase == DefensePhase::Attack) { // defeat all enemies
+    } else if (what == 2 && match_.phase == PhaseKind::Attack) { // defeat all enemies
         serverLog("{} defeats all enemies (debug)", client.name);
         for (Monster& m : monsters_) // those of the wave; guards of the map stay
             if (m.life.alive() && !m.guard) defeatMonster(m, now);
         monstersToSpawn_ = 0;
     } else if (what == 3) {
         serverLog("{} restarts the match (debug)", client.name);
-        resetDefense(now);
+        resetMatch(now);
     } else if (what == 5) { // wall in the first structure with the first wall of the project (test pathfinding)
         const auto wallDef = std::ranges::find_if(structureDefs_, [](const StructureDef& d) {
             return d.structure && d.grid == StructureGrid::Edge && d.hasBox() && !d.door;
@@ -373,21 +373,21 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
         }
         structuresChanged();
         serverLog("{} walls in the first structure (debug, {} structures)", client.name, structures_.size());
-    } else if (what == 6 && defense_.phase == DefensePhase::Attack) { // bring enemies close (tests)
+    } else if (what == 6 && match_.phase == PhaseKind::Attack) { // bring enemies close (tests)
         const float a = rng_.range(0.0f, 2.0f * kPi);
-        defense_.villageX = center.x + std::sin(a) * 40.0f;
-        defense_.villageZ = center.z - std::cos(a) * 40.0f;
+        match_.villageX = center.x + std::sin(a) * 40.0f;
+        match_.villageZ = center.z - std::cos(a) * 40.0f;
         for (Monster& m : monsters_)
-            if (!m.guard) m.state = spawnPlayerState(world_, defense_.villageX, defense_.villageZ, m.state.yaw);
-        defenseDirty_ = true;
+            if (!m.guard) m.state = spawnPlayerState(world_, match_.villageX, match_.villageZ, m.state.yaw);
+        matchDirty_ = true;
         serverLog("{} brings the enemies closer (debug)", client.name);
-    } else if (what == 8 && defense_.phase == DefensePhase::Attack) { // ten enemies immediately, 40 m in front of it (tests)
+    } else if (what == 8 && match_.phase == PhaseKind::Attack) { // ten enemies immediately, 40 m in front of it (tests)
         const float a = rng_.range(0.0f, 2.0f * kPi);
-        defense_.villageX = center.x + std::sin(a) * 40.0f;
-        defense_.villageZ = center.z - std::cos(a) * 40.0f;
+        match_.villageX = center.x + std::sin(a) * 40.0f;
+        match_.villageZ = center.z - std::cos(a) * 40.0f;
         for (int i = 0; i < 10 && (int)monsters_.size() < kMaxMonsters; ++i) spawnMonster(now);
-        defense_.enemiesLeft = (uint8_t)std::min(255, (int)defense_.enemiesLeft + 10);
-        defenseDirty_ = true;
+        match_.enemiesLeft = (uint8_t)std::min(255, (int)match_.enemiesLeft + 10);
+        matchDirty_ = true;
         serverLog("{} summons ten enemies (debug)", client.name);
     } else if (what == 4) { // resources for trying things out
         for (ItemId item : items().pouch) addItem(client.inventory, item, 50); // (of every resource of the project)
@@ -404,7 +404,7 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
 
 void Server::spawnMonster(double now) {
     const float angle = rng_.range(0.0f, 2.0f * kPi), radius = rng_.range(0.0f, 7.0f);
-    spawnMonsterAt(defense_.villageX + std::sin(angle) * radius, defense_.villageZ - std::cos(angle) * radius, now);
+    spawnMonsterAt(match_.villageX + std::sin(angle) * radius, match_.villageZ - std::cos(angle) * radius, now);
 }
 
 void Server::spawnMonsterAt(float x, float z, double now) {
@@ -435,7 +435,7 @@ void Server::placeGuards() {
     int placed = 0;
     for (const PlacedEnemy& e : mapGuards_) {
         if (guardsDefeated_.contains(e.entity)) continue;
-        // Template with its name; without a name or unknown (loadDefense reports it): the first
+        // Template with its name; without a name or unknown (loadMatch reports it): the first
         const WaveValues values = templateWave(std::max(0, project_.templateIndex(e.templateName)));
         Vec3 p{e.position.x, 0, e.position.z};
         world_.resolveCollision(p, 0.6f);
@@ -466,7 +466,7 @@ void Server::placeGuards() {
         ++placed;
     }
     if (!mapGuards_.empty())
-        serverLog("Defense: {} guards placed from the map ({} defeated)", placed, mapGuards_.size() - (size_t)placed);
+        serverLog("Match: {} guards placed from the map ({} defeated)", placed, mapGuards_.size() - (size_t)placed);
 }
 
 // Guard at its spot and nobody nearby: nothing to simulate (no movement, no collision) – it turns to its view direction
@@ -567,8 +567,8 @@ void Server::updatePickups(double now) {
     for (size_t i = 0; i < pickups_.size(); ++i) // pickup comes back
         if (pickupBackAt_[i] != 0 && now >= pickupBackAt_[i]) {
             pickupBackAt_[i] = 0;
-            defense_.pickupsTaken &= ~(1u << i);
-            defenseDirty_ = true;
+            match_.pickupsTaken &= ~(1u << i);
+            matchDirty_ = true;
         }
     for (size_t id = 0; id < clients_.size(); ++id) {
         const Client& c = clients_[id];
@@ -587,8 +587,8 @@ void Server::updatePickups(double now) {
             // (a vehicle takes it with any part of its body)
             if (drive ? outlineDistance(body, at.x, at.z) > kPickupReach : dx * dx + dz * dz > kPickupReach * kPickupReach) continue;
             pickupBackAt_[p] = now + (pickups_[p].kind == 1 ? kPickupBoxSeconds : kPickupSeconds);
-            defense_.pickupsTaken |= 1u << p;
-            defenseDirty_ = true;
+            match_.pickupsTaken |= 1u << p;
+            matchDirty_ = true;
             fireLogic(LogicEvent::PickedUp, {(double)id, (double)pickups_[p].kind});
         }
     }
@@ -653,7 +653,7 @@ void Server::updateSideGame(double now) {
                 c.state.onGround = false;
                 c.state.sideFlags &= (uint8_t)~kSideRising;
                 if (applyHit(c.life, m.damage, kMonsterAttacker, now)) {
-                    c.life.respawnAt = now + kDefenseRespawnSeconds;
+                    c.life.respawnAt = now + kMatchRespawnSeconds;
                     serverLog("{} was defeated by a {}", c.name, def.name);
                     fireLogic(LogicEvent::PlayerDefeated, {(double)id});
                 } else {
@@ -670,7 +670,7 @@ void Server::defeatMonster(Monster& m, double now) {
     m.removeAt = now + kCorpseSeconds;
     if (!m.guard) return;
     guardsDefeated_.insert(m.entity); // stays defeated until a new match starts (or the logic places them again)
-    defenseSave_ = true;
+    matchSave_ = true;
 }
 
 int Server::waveMonsters() const {
@@ -682,7 +682,7 @@ int Server::guardCount() const {
 }
 
 void Server::handleHitMonster(Client& client, int id, double now) {
-    if (client.life.health <= 0 || defense_.phase == DefensePhase::Won || defense_.phase == DefensePhase::Lost) return;
+    if (client.life.health <= 0 || match_.phase == PhaseKind::Won || match_.phase == PhaseKind::Lost) return;
     auto it = std::ranges::find_if(monsters_, [&](const Monster& m) { return m.id == id; });
     if (it == monsters_.end() || !it->life.alive()) return;
     Monster& m = *it;
@@ -939,9 +939,9 @@ void Server::updateMonsters(double now) {
     // If all rest (only guards at their spot, nobody lies defeated), a rare state update is enough for the clients
     monstersQuiet_ = busy == 0 && std::ranges::all_of(monsters_, [](const Monster& m) { return m.life.alive(); });
     const int left = waveMonsters() + monstersToSpawn_; // guards do not count towards the wave
-    if (left != defense_.enemiesLeft) {
-        defense_.enemiesLeft = (uint8_t)std::min(left, 255);
-        defenseDirty_ = true;
+    if (left != match_.enemiesLeft) {
+        match_.enemiesLeft = (uint8_t)std::min(left, 255);
+        matchDirty_ = true;
     }
 }
 
@@ -963,7 +963,7 @@ void Server::finishStrike(Monster& m, double now) {
             const int armor = equipmentStats(target.inventory.equipment()).armor;
             wakeUp(target); // a hit wakes up
             if (applyHit(target.life, damageAfterArmor(m.damage, armor), kMonsterAttacker, now)) {
-                target.life.respawnAt = now + kDefenseRespawnSeconds;
+                target.life.respawnAt = now + kMatchRespawnSeconds;
                 serverLog("{} was defeated by a {}", target.name, def.name);
                 fireLogic(LogicEvent::PlayerDefeated, {(double)m.strikePlayer});
             }
@@ -977,12 +977,12 @@ void Server::finishStrike(Monster& m, double now) {
     }
 }
 
-void Server::updateDefense(double now) {
+void Server::updateMatch(double now) {
     if (activeCount() == 0) return; // nobody there: the match rests (enemies do not attack while nobody plays)
     // Nothing decides by itself here: the building blocks report what happened, the project's rules follow from it
     // (ServerLogic.cpp). Per tick this costs a few comparisons, logic only runs on an event.
-    if (defense_.secondsLeft > 0) defense_.secondsLeft = std::max(0.0f, defense_.secondsLeft - kTickDt);
-    if (defense_.secondsLeft == 0 && !timeUpFired_) {
+    if (match_.secondsLeft > 0) match_.secondsLeft = std::max(0.0f, match_.secondsLeft - kTickDt);
+    if (match_.secondsLeft == 0 && !timeUpFired_) {
         timeUpFired_ = true;
         fireLogic(LogicEvent::PhaseTimeUp, {(double)phaseIndex_});
     }
@@ -999,16 +999,16 @@ void Server::updateDefense(double now) {
     if (botCount() > 0) updateBots(now); // computer players: their step of this tick
     updatePowers(now);
     if (!pickups_.empty()) updatePickups(now);
-    if (defenseMode() && styles_.anySide()) updateSideGame(now);
+    if (matchMode() && styles_.anySide()) updateSideGame(now);
     if (!volumes_.empty()) updateVolumes();
-    if (waveActive_ && monstersToSpawn_ == 0 && defense_.enemiesLeft == 0) {
+    if (waveActive_ && monstersToSpawn_ == 0 && match_.enemiesLeft == 0) {
         waveActive_ = false;
         fireLogic(LogicEvent::WaveDefeated);
     }
     runLogic(now);
     if (tick_ % kTickRate == 0 && resourceField_.update(now)) resourcesDirty_ = true; // regrowth
     if (resourcesDirty_ || tick_ % kTickRate == kTickRate / 3) sendResources(now);
-    if (defenseDirty_ || tick_ % kDefenseInterval == 0) sendDefense();
+    if (matchDirty_ || tick_ % kMatchInterval == 0) sendMatch();
     if (structuresDirty_ || tick_ % (2 * kTickRate) == kTickRate / 4) sendStructures();
     // Live objects: 20/s while one moves, at once after a change that is none (hidden), otherwise every second
     if (!live_.empty() && ((objectsDirty_ && (!objectsMoving_ || tick_ % 3 == 0)) || tick_ % kTickRate == 11)) sendObjects();
@@ -1021,9 +1021,9 @@ void Server::updateDefense(double now) {
     if (tick_ % monsterInterval == 0 && (!monsters_.empty() || monstersShown_)) sendMonsters();
 }
 
-void Server::sendDefense() {
-    defenseDirty_ = false;
-    sendToAll(DefenseMsg{defense_});
+void Server::sendMatch() {
+    matchDirty_ = false;
+    sendToAll(MatchMsg{match_});
 }
 
 void Server::sendMonsters() {

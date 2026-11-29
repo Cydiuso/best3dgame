@@ -84,15 +84,15 @@ friends, your save state in it stays the same.
 When creating a world, **Spielmodus** (game mode) chooses between free play and a **Partie** (match) of a
 **Projekt** – the included project **Verteidigung** (defense, concept: [docs/CONCEPT.md](docs/CONCEPT.md)) is the
 default: all players defend a **nexus** (100 health) together against waves of **forest creatures** (Waldwesen).
-On top of that come the size of the area and the settings the chosen project defines for its worlds – other
-projects have others, or none (in the editor: page *Projekt*, "Einstellungen einer Welt"):
+On top of that come the settings the chosen project defines for its worlds – other projects have others, or none
+(in the editor: page *Projekt*, "Einstellungen einer Welt"):
 
-| Setting                     | Levels                                         |
+| Setting of *Verteidigung*   | Options                                        |
 |-----------------------------|------------------------------------------------|
-| Area (Gebiet)               | small (150 m), **medium** (250 m), large (400 m), huge (600 m) radius around the center – an invisible border (only in the valley; a map of a project has its own size) |
-| Runden (project)            | 5, **10**, 15, 20                              |
-| Schwierigkeit (project)     | Leicht, **Normal**, Schwer, Sehr schwer        |
-| Vorbereitung (project)      | 2, **3**, 4, 5 min between the rounds          |
+| Runden                      | 5, **10**, 15, 20                              |
+| Schwierigkeit               | Leicht, **Normal**, Schwer, Sehr schwer        |
+| Vorbereitung                | 2, **3**, 4, 5 min between the rounds          |
+| Gebiet                      | Klein (150 m), **Mittel** (250 m), Groß (400 m), Riesig (600 m): radius of the player area around the center – an invisible border. A project says how large its area is: a fixed radius or, as here, one of its settings |
 
 You start without equipment. With **E** you pick up branches (wood) and loose stones; from them the first tools are
 made in the character window (**C**, "Herstellen" on the left): **stone axe** (3 wood, 2 stone – fells trees) and
@@ -125,7 +125,7 @@ theirs nor the players'. A round ends when all are defeated or after 10 minutes 
 afterwards everyone is healed. Every round brings more enemies with more health and damage, and they get faster
 (leisurely at first). Defeated forest creatures drop gold. Whoever falls gets up again at their bed after 10 s. If the
 nexus survives all rounds, the match is won; if it falls, it is lost. At the top center stand round, phase, time,
-enemies or the vote and the health of the nexus. In single player a defense world runs via a server inside the game
+enemies or the vote and the health of the nexus. In single player a world with a match runs via a server inside the game
 (like "Spiel hosten", only for you).
 
 ### Sound
@@ -292,7 +292,9 @@ The tabs:
   too: an item says where it is worn, how it looks, its values and what it can do in the hand (fell trees, mine, give
   light), whether it is a resource in the pouch and whether trees give it; a recipe names its result, what it needs
   ("Holz 3, Stein 2") and the station it needs (a structure nearby, e.g. the *Werkbank*); a gathering spot says which
-  item it gives, whether it is picked up or mined, and where the valley has them. A match has exactly the items,
+  item it gives, whether it is picked up or mined, and where the valley has them. A gathering spot and an item can
+  name a model file of the project (*Modell*: a .glb in its folder "models") – the spot then looks like it, the item
+  is held like it in the hand. A match has exactly the items,
   recipes and spots of its project – an empty project has none; nothing of the defense is code of the engine any
   more.
 - **Runen** (runes) – all rules live in runes: graphs of **nodes** that you connect (like Blueprints in Unreal). A
@@ -354,7 +356,7 @@ from the templates (they patrol; jumping on them from above defeats them, otherw
 pick up and a **Volumen** (volume) as the goal. What happens when falling off, picking up or at the goal is decided by the logic
 (events "Spieler ist abgestürzt", "Spieler sammelt etwas auf", "Spieler betritt ein Volumen"). The included project
 **Sprunglauf** shows everything in a finished level: under *Neue Welt* in the mode Verteidigung choose the project
-"Sprunglauf" (or `--defense --project Sprunglauf`). At the beginning you choose your **figure** – human (balanced), elf
+"Sprunglauf" (or `--match --project Sprunglauf`). At the beginning you choose your **figure** – human (balanced), elf
 (jumps highest), orc (fastest, jumps flat), mossling (agile, sinks slowly) or the sprout (nimble and light-footed);
 **C** changes it later.
 
@@ -367,7 +369,7 @@ smaller and nimbler, the car a little faster on the straight and heavier when th
 color, lean with the road, steer with their front wheels and roll; the driver of a kart sits in it and turns the
 wheel. The race waits until every player has chosen (at most 20 seconds; the others see who they wait for). The
 included project **Rennen** is an arcade race over three laps on a figure-eight track with a bridge
-against **five computer players** (`--defense --project Rennen`, or "Neue Welt" with this project): a countdown, then
+against **five computer players** (`--match --project Rennen`, or "Neue Welt" with this project): a countdown, then
 everyone starts; the HUD shows your place, the lap, the time of the last lap, your speed and your item. Drive through
 an **item box** to get one of three items and use it with **F**: *Turbo* (faster for a moment, also on the grass),
 *Rakete* (flies ahead along the road and spins out the car it hits) or *Schild* (takes one rocket). Light strips on the
@@ -465,12 +467,12 @@ on a request, the chat shows "KI überlegt ..." (AI is thinking).
 - A new world can be set up with `--mountains`, `--valley-mountains`, `--lakes`, `--rivers`, `--trees`, `--weather`
   (each level 0–3 as in the table under [Worlds](#worlds)) and `--day`, `--night` (minutes, 5–720 in steps of 5), e.g.
   `--mountains 3 --lakes 2 --rivers 3 --day 60` for high mountains with lakes, a stream and a day of one hour.
-  A match of a project: `--mode 1 [--project NAME] [--area 0..3]` and one `--setting NAME=NUMBER` per setting the
+  A match of a project: `--mode 1 [--project NAME]` and one `--setting NAME=NUMBER` per setting the
   project defines for its worlds (without: its standard), e.g. `--mode 1 --setting Runden=15 --setting
-  Schwierigkeit=1.3` for the example *Verteidigung*; later the server API command `setting NAME NUMBER` changes one.
+  Schwierigkeit=1.3 --setting Gebiet=400` for the example *Verteidigung*; later the server API command `setting NAME NUMBER` changes one.
 - Worlds lie under `worlds/NAME` next to the server program (or a path with `--world`).
   A world contains the seed, felled trees and the save states (position, equipment, bag) as text files.
-- Console commands: `status`, `save`, `kick <id|name>`, `quit`, `ai on|off`, in defense worlds `restart`. Ctrl+C saves
+- Console commands: `status`, `save`, `kick <id|name>`, `quit`, `ai on|off`, in worlds with a match `restart`. Ctrl+C saves
   and ends as well.
 - Open port **8172/UDP** in the firewall. In the game enter e.g. `192.168.0.10:8172`.
 - `--list-worlds` shows the existing worlds.
@@ -511,15 +513,15 @@ npm start            # -> http://127.0.0.1:8190/
 --viewer [MODEL]        model viewer (human, elf, orc, mossling, sprout, oak, birch, spruce, pine, banner,
                         creature, nexus, bed)
 --anim NAME             animation there: idle, walk, run, jump, strike, hit, die
---defense               new worlds (--world, --host) in the game mode defense
+--match                 new worlds (--world, --host) are matches of a project (older name: --defense)
 --project NAME          new worlds get this project (game mode as a graph, templates) instead of "Verteidigung"
 --setting NAME=NUMBER   new worlds get this number for a setting of their project (e.g. --setting Runden=5)
 --ready                 tap the first action of the character once ("Verteidigung": the vote "ready")
---debug-defense N       1 next phase, 2 defeat all, 3 restart
---gather                defense: pick up everything within reach   --craft N   craft recipe N as soon as possible
+--debug-match N       1 next phase, 2 defeat all, 3 restart
+--gather                a match: pick up everything within reach   --craft N   craft recipe N as soon as possible
 --place NAME            place a structure of the template NAME (one players place, e.g. Holzwand, Bett) in front of
                         the figure; --tear-down tears down the one in front of it; --rest lies down in a bed within
-                        reach; --debug-defense 4 gives 50 each of wood, stone, ore, gold
+                        reach; --debug-match 4 gives 50 each of wood, stone, ore, gold
 --figure NAME           side view: figure human/elf/orc/mossling/sprout   --realtime   real time per frame (online tests)
 --studio                there only the model in front of white (without world and panels); --zoom F closer/further
 --frames N              render N frames, exit (test mode, errors on stderr, exit code 2 on validation errors)
@@ -559,7 +561,7 @@ src/platform/   window, input and sound output: Window.cpp/AudioDevice.cpp (Win3
 src/audio/      mixer (spatial sound), procedural sounds, WAV files
 src/net/        UDP sockets, protocol, client connection, content transfer (maps, templates)
 src/world/      world from the seed (terrain, mountains, trees, grass, water), felling trees, time of day } shared with
-src/rules/      game rules: movement, combat, equipment, factions, races, NPC AI, defense, side view    } the server
+src/rules/      game rules: movement, combat, equipment, factions, races, NPC AI, matches, side view    } the server
 src/logic/      visual logic and projects (templates, game mode as a graph)                              }
 src/scene/      scenes/maps of the editor                                                                }
 src/game/       game: main loop, menus, player, prediction, sound events

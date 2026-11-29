@@ -7,7 +7,7 @@
 #include "renderer/MeshData.h"
 #include "renderer/ModelData.h"
 #include "renderer/ParticleData.h"
-#include "rules/Defense.h"
+#include "rules/Match.h"
 #include "scene/Scene.h"
 
 class Renderer;
@@ -63,7 +63,7 @@ void appendShape(MeshData& mesh, const SceneEntity& entity, ShapeKind kind, cons
 void appendLooseProp(MeshData& mesh, LooseKind kind, const Vec3& position, const Quat& rotation);
 
 // Pickups (AssetKind::Pickup, kind = AssetDef::sub; 0 = jump spring): float, rotate and glow. In the match the game
-// only draws what currently lies there (DefenseState::pickupsTaken)
+// only draws what currently lies there (MatchState::pickupsTaken)
 void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time);
 
 // Placed enemies (AssetKind::Enemy) as standing figures – only for viewing (editor, scene alone): in a match the server

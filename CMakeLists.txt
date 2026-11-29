@@ -193,7 +193,7 @@ set(COMMON_SOURCES
   src/rules/Faction.h
   src/rules/DriveAi.cpp # a computer player at the wheel: follows the roads of the map
   src/rules/NpcAi.cpp
-  src/rules/Defense.cpp
+  src/rules/Match.cpp
   src/rules/Structure.cpp
   src/rules/SideScroller.cpp
   src/rules/SideScroller.h
@@ -344,7 +344,7 @@ set(SERVER_SOURCES
   src/server/HostedServer.cpp
   src/server/HostedServer.h
   src/server/Server.cpp
-  src/server/ServerDefense.cpp
+  src/server/ServerMatch.cpp
   src/server/ServerLogic.cpp
   src/server/ServerRunes.cpp
   src/server/ServerStructures.cpp
@@ -510,7 +510,7 @@ set(SOURCES
   src/game/HudGraph.cpp
   src/game/HudGraph.h
   src/game/RemotePlayers.cpp
-  src/game/DefenseView.cpp
+  src/game/MatchView.cpp
   src/game/RemotePlayers.h
   src/effects/TreeEffects.cpp
   src/effects/Ambience.cpp

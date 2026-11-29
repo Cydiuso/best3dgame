@@ -356,7 +356,7 @@ void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon, std::vector<Model
     case Subject::Nexus:
         appendNexus(mesh, stage_, 1.0f - (float)(look % 4) / 4.0f, anim_.time); // color variant = damage
         break;
-    case Subject::Bed: { // blanket in the player color, muted as in the game (DefenseView)
+    case Subject::Bed: { // blanket in the player color, muted as in the game (MatchView)
         const uint32_t blanket = kPlayerColors[look % kPlayerColorCount];
         if (models) models->push_back({.model = ModelId::Bed, .position = stage_, .yaw = 0,
                                        .tint = linearColorFromHex(blanket) * 0.85f});

@@ -123,9 +123,9 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                baseTypes(), plus custom properties only the logic reads; look as properties with PropertyDef::look:
                size (also body radius and height), width, antlers, colors (PropertyKind::Color, file "#RRGGBB") and
                model (PropertyKind::Model: text, .glb in the folder models of the project) -> MonsterStyle in
-               MonsterDef, rules/Defense.h; properties of the base type are stored by their key, PropertyDef::key,
+               MonsterDef, rules/Match.h; properties of the base type are stored by their key, PropertyDef::key,
                and displayed with their translated name), a game mode (GameMode: name and phases with kind =
-               DefensePhase), runes (graphs with variables and rules, see below) and the map (Project::map = name of a scene, scene/Scene.h; empty = valley
+               PhaseKind), runes (graphs with variables and rules, see below) and the map (Project::map = name of a scene, scene/Scene.h; empty = valley
                from the seed and settings of the world). LogicNodes: catalog of the nodes (events, flow, variables,
                match, players, enemies, structures, math, comparison, places) – large finished building blocks as in
                Overwatch Workshop/Halo Forge, not "code as boxes"; nodes and pins have a key for the file (NodeDef::key,
@@ -259,15 +259,15 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                is hit" (name, health, enemy) and "Structure is destroyed" (name, place) – after the rules ran, what
                has no health left is removed (Server::sweepStructures in runLogic). At most kMaxStructures (640); all
                go to the clients as StructuresMsg on a change and every 2 s, in parts with a revision (one in the
-               grid 10 B: its cell, one that stands free 19 B), saved in defense.txt (structureN=..., with owner and
+               grid 10 B: its cell, one that stands free 19 B), saved in match.txt (structureN=..., with owner and
                "built"). The clients draw them from the templates of the content (game/SceneObjects appendStructure):
                the building pieces in the fixed mesh of the game (structureIsStatic, Game::uploadBuildingMesh –
-               uploaded anew only when one is added, removed or visibly worn), the others per frame (DefenseView),
+               uploaded anew only when one is added, removed or visibly worn), the others per frame (MatchView),
                with a health bar while damaged and a mark on the minimap for those that stand free. Lying in one:
                action LieDown (the key "Use" next to it), PlayerState::lying – simulatePlayer keeps still,
                walking/jumping = standUpFromBed, a hit wakes up (server wakeUp), healing by StructureDef::rest right
                away (Client::restRegen). The start place (Server::start_, nodes "Start place" / "Set start place",
-               defaultStart in rules/Defense): where players start who have no spawn point of the map and no
+               defaultStart in rules/Match): where players start who have no spawn point of the map and no
                structure of their own to start at (Server::ownSpawn).
                The nexus of "Verteidigung" is the structure "Nexus" of its template "Nexus": its rules place it at
                the start place ("Nexus aufstellen", unless the map brought one of that name), give every enemy that
@@ -299,8 +299,10 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                World -> project: world.txt "project" (WorldStore::project, --project, "New world" – if the project
                brings a map, the page shows only weather and time instead of the landscape). Clients do not need the
                files: everyone loads templates and map from the server when connecting (net/Content,
-               Game::monsterDefs_); the rules stay on the server. Open: looks of items and gathering spots
-               from model files of a project (so far the built-in ones), skeleton animation
+               Game::monsterDefs_); the rules stay on the server. Model files of a project also serve gathering
+               spots (GatherDef::model) and items held in the hand (ItemDef::model: models/PlayerModel addTool puts
+               an instance at the hand, ModelInstance::turn); icons of items and what figures wear are the built-in
+               looks. Open: skeleton animation
                for custom models (rigid so far), behavior in the side view (enemies only patrol there), sounds and
                music of a project, switching the HUD per player; items are named in the logic by the name of their template.
 src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, jump and run or drive (a vehicle:
@@ -356,9 +358,9 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                time, jump buffer, corner correction and lifting up at edges; boxes (BoxCollider = blocks of the map)
                carry you from above, other figures do not push. Counters and flags for it are in PlayerState
                (airTicks, jumpBuffer, sideFlags, powers – they go with the snapshot, otherwise the prediction would
-               deviate). Server (ServerDefense.cpp updateSideGame/updateSideMonster): enemies patrol (turn around at
+               deviate). Server (ServerMatch.cpp updateSideGame/updateSideMonster): enemies patrol (turn around at
                edges and walls), from above you defeat them and bounce off, otherwise they hit on contact; pickups
-               (Scene::pickups, DefenseState::pickupsTaken, come back after kPickupSeconds); the goal of a level is a
+               (Scene::pickups, MatchState::pickupsTaken, come back after kPickupSeconds); the goal of a level is a
                volume of its map (the example: "Ziel", around a crystal that is only a model).
                What follows from it is up to the graph: events "Player fell off" (event.player_fell, below
                SideRules::abyss), "Player enters a volume" (event.volume_entered), "Player picks something up"
@@ -376,15 +378,15 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                (goes with the snapshot; Player::setFigure predicts it until confirmed); the race stays untouched),
                Structure (structures: StructureDef, StructureView, the grid, their collision, structureSpotProblem,
                structureInFront, restingState – see src/logic),
-               Defense (building blocks of the game mode defense, docs/CONCEPT.md – the flow itself (phases, rounds,
+               Match (building blocks of a match, rules/Match.h; the example: docs/CONCEPT.md – the flow itself (phases, rounds,
                waves, reward, victory/defeat) stands as a graph in the project, src/logic; kinds of the phases
                Setup/Prepare/Attack/Won/Lost, enemy village behind the border, player area – clampToArea in
                simulatePlayer, enemies with MoveObstacles::roamFree/speedFactor, blow with wind-up: the hit only after
-               kMonsterStrikeAt in the direction fixed at the wind-up (dodge); state DefenseState -> DefenseMsg,
+               kMonsterStrikeAt in the direction fixed at the wind-up (dodge); state MatchState -> MatchMsg,
                enemies MonsterView -> MonstersMsg; guards = enemies the map puts at a spot
                (Server::placeGuards from Scene::enemies, Monster::guard): they guard it (attention of the template, pursuit up to kGuardLeash around the spot, whoever hits them twice as
                far; back at the spot they rest – restGuard: nothing to simulate, recovery), do not count towards the
-               wave (waveMonsters), at most kMaxGuards; defeated ones in defense.txt (guardsDefeated), a new match or
+               wave (waveMonsters), at most kMaxGuards; defeated ones in match.txt (guardsDefeated), a new match or
                the node "Reset guards" (enemy.reset_guards) puts all back; if all rest, the MonstersMsg goes
                out only 2 times per s; groundProblem: solid, dry, not too steep ground inside the player area),
                Resources (gathering spots of the templates of the project, from seed + terrain or placed by the map:
@@ -442,8 +444,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                out tuft by tuft from 15 to 75 m (fixed rank, GrassData.h grassKeep), the ground becomes turf to the
                same degree (terrain.frag); density by grassMask – the terrain gets the same mask per grid point: forest
                floor/dirt exactly where grass is missing),
-               RemotePlayers (interpolation; vehicles moved on to the present), DefenseView (defense: match and forest creatures from the server,
-               interpolated, animation; drawDefenseHud: what a structure to rest in offers, health bars of enemies and damaged
+               RemotePlayers (interpolation; vehicles moved on to the present), MatchView (a match: its state and forest creatures from the server,
+               interpolated, animation; drawMatchHud: what a structure to rest in offers, health bars of enemies and damaged
                structures – round, phase and the health of its nexus are drawn by the HUD rune of the project), resource pouch (Inventory::materials without
                a limit, not in the bag – addItem/countItem/removeItems route the resources of the match there; bottom right
                drawMaterials), action bar (drawActionBar, icons drawActionIcon: gathering, crafting, building while the
@@ -500,7 +502,7 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                is up to the rules), volumes (AssetKind::Volume, key "volume":
                invisible box, SceneEntity::size = width/height/depth, file line "box ID W H D"; Scene::volumes ->
                SceneVolume with contains(); the logic names a volume by the name of its object: the server
-               (ServerDefense.cpp updateVolumes, one bit per player and volume, at most kMaxVolumes) reports
+               (ServerMatch.cpp updateVolumes, one bit per player and volume, at most kMaxVolumes) reports
                event.volume_entered / event.volume_left, node player.in_volume asks; e.g. with player.defeat a zone in
                which players die. Only the editor draws their edges; server API `volumes`; in the logic inspector the pin
                "Volume" is a list of the volumes of the map, the one selected in the scene first: Editor::volumePicker),
@@ -541,11 +543,11 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                Game::loadScene; trees in the World, the other objects from game/SceneObjects – shared with the editor:
                the unmoving uploaded once, torches/models per frame; start at the first spawn point). The editor's
                "Play (F5)" saves and starts the game like that (output in editor/play.log).
-               Map of a match (defense): if the project of the world names a scene (Project::map), the server builds
+               Map of a match: if the project of the world names a scene (Project::map), the server builds
                the world from it (Server::scene_, Scene::makeWorld: own map or valley from the seed of the scene + placed
                trees; settings of the match from world.txt, area at most as large as the map) and reads what it
                prescribes for the match: spawn points, enemy villages (World::places = MapPlaces –
-               defaultStart/villageFor in rules/Defense, round 1 the first village, then in turn; startSpawn), structures
+               defaultStart/villageFor in rules/Match, round 1 the first village, then in turn; startSpawn), structures
                (Scene::structures -> Server::placeMapStructures), guards
                (Scene::enemies -> Server::placeGuards) and gathering spots (Scene::resources -> generateResources(world,
                placed); own map: only these). New world: time of day of the scene. The clients load the scene from the
@@ -879,7 +881,7 @@ src/models/    PlayerModel/TreeModels (procedural meshes; vehicles: appendVehicl
                in English too: Blanket, Frame, Pillow, Mattress, Straw); one part per material (ModelPart, one draw per
                part) with textures base color, normal map and ORM (Blender bake; factors of the material included),
                reduced to at most 1024² when loading. If the dimensions of a model change, adjust the collision too
-               (bed: kBed* in rules/Defense.h)
+               (bed: kBed* in rules/Match.h)
 src/effects/   TorchFire (flame, sparks and point light of a torch from position + server time; who carries a torch
                stands in the equipment), CombatEffects, TreeEffects, VehicleEffects (smoke from the rear tires of a
                vehicle that slides, dust off the road, sparks of a boost – from the states of all vehicles), GrassTrail (grass gives way to all figures: trail,
@@ -988,15 +990,15 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
                important one). SSR from SceneCopy + ReflectionProbe (cube texture with depth at the pond, the ray is
                traced through it) stay as fallback or level "simple"; levels Reflections::High/Simple/Off (options)
   overlay/     Overlay (2D text/rectangles), Font (system font rasterized into an atlas: FreeType/fontconfig or GDI)
-src/server/    Server (60 Hz tick, snapshots 30 Hz; ServerDefense.cpp: building blocks of a match – enemy AI
+src/server/    Server (60 Hz tick, snapshots 30 Hz; ServerMatch.cpp: building blocks of a match – enemy AI
                with thinkNpc and simulatePlayer, combat against players and structures, gathering spots and recipes;
                ServerStructures.cpp: the structures – placing by rules, map and players, owners, lying in one,
                collision, paths; ServerLogic.cpp: loads the project
                of the world (its map already the constructor: Server::scene_ before world_; buildContent packs
                templates and map for the clients), reports the events to the logic (fireLogic queues, runLogic runs at
                fixed spots of the tick – never in the loop over the enemies) and implements the nodes (logicCall);
-               phase, variables, start place and structures saved in defense.txt, a fight not (after loading the phase before applies).
-               The defense only exists on the server: the single-player game starts a server inside the game for it,
+               phase, variables, start place and structures saved in match.txt, a fight not (after loading the phase before applies).
+               A match only exists on the server: the single-player game starts a server inside the game for it,
                Game::startHosting with solo), WorldStore (text files, atomic saving, lock; also the save state in
                single player: Game::startLocal/saveLocal, the same worlds as when hosting),
                HostedServer ("Host a game": server in its own thread in the game, the host connects via 127.0.0.1),

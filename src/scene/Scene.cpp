@@ -12,7 +12,7 @@
 #include "core/System.h"
 #include "core/Text.h"
 #include "logic/Project.h"
-#include "rules/Defense.h"
+#include "rules/Match.h"
 #include "world/Terrain.h"
 #include "world/World.h"
 
@@ -379,7 +379,7 @@ WorldSettings Scene::worldSettings(const WorldSettings& match) const {
         w.rivers = settings.rivers;
         w.trees = settings.trees;
     } else if (grid) { // player area not larger than the map (outside it would just continue flat)
-        while (w.area > 0 && areaRadius(w) > grid->halfSize) --w.area;
+        if (w.areaMeters == 0 || (float)w.areaMeters > grid->halfSize) w.areaMeters = (uint16_t)grid->halfSize;
     }
     return w;
 }

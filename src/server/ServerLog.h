@@ -7,7 +7,7 @@
 #include "core/Log.h"
 #include "core/System.h"
 
-// Shared helpers of the server files (Server.cpp, ServerDefense.cpp)
+// Shared helpers of the server files (Server.cpp, ServerMatch.cpp)
 // Seconds since a fixed point in time (monotonic)
 inline double nowSeconds() {
     using namespace std::chrono;

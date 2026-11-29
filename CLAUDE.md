@@ -82,7 +82,11 @@ multilingual: the English text stands in the source and is the key, every furthe
    bring one back. The settings of a world that only the example read went the same way afterwards: rounds,
    difficulty and preparation time are settings its project defines (logic/Project.h ProjectSetting: a name and
    options with numbers; the menu "New world" shows those of the chosen project, the node "Setting of the world"
-   reads what was chosen) – the engine has no setting of a world that only one kind of game needs.
+   reads what was chosen) – the engine has no setting of a world that only one kind of game needs. The size of the
+   player area is said by the project too (Project::areaMeters, or one of its settings: areaSetting). What used to be
+   named after the defense and means any match is named so: --match, --debug-match, MatchState, MatchView,
+   rules/Match.h, ServerMatch.cpp, match.txt (the older names of the options, of the API command and of the save file
+   still work). "Defense" now only names the example.
 
 ## Building and testing
 
@@ -136,8 +140,8 @@ Rules for every test run:
 Where the details are (read the file of the topic before testing it):
 
 - [docs/testing/game.md](docs/testing/game.md) – all flags of the game: time of day and weather, graphics levels,
-  post-processing, color tables, trees and trunk physics, combat, the defense flags (`--defense`, `--ready`,
-  `--debug-defense`, `--gather`, `--craft`, `--place`, `--act`, `--rest`), chat and AI, NPC, test world, model viewer,
+  post-processing, color tables, trees and trunk physics, combat, the match flags (`--match`, `--ready`,
+  `--debug-match`, `--gather`, `--craft`, `--place`, `--act`, `--rest`), chat and AI, NPC, test world, model viewer,
   water, ground, ambience, torches and lights, sound, worlds and world codes, hosting; measuring (GPU per section,
   `--skip`, phone, `--cam-turn`, flicker), `--ui` scripts, language checks.
 - [docs/testing/editor.md](docs/testing/editor.md) – the editor's test mode and its `--script` steps (scene, objects,
@@ -165,11 +169,11 @@ src/world/     World from the seed: Terrain, Heightmap, Water (lakes, rivers), T
 src/logic/     Visual logic and projects: templates, runes (graphs compiled to bytecode, LogicVm), node catalog
                (LogicNodes), Project files; four sides: match (server), character, camera, HUD
 src/rules/     Rules shared by server and prediction: PlayerMovement, PlayStyle (characters, cameras, driving),
-               CharacterGraph, SideScroller, Structure, Defense, Resources, Crafting, Equipment, Pathing, Combat,
+               CharacterGraph, SideScroller, Structure, Match, Resources, Crafting, Equipment, Pathing, Combat,
                Race, Faction, NpcAi, DriveAi
 src/scene/     Scene (maps: terrain, assets, volumes, roads, shapes, blocks, pickups), LiveObjects, Prefabs
 --- game only ---
-src/game/      Game (main loop, screens, HUD; GameUi), Player + prediction, RemotePlayers, Bindings, DefenseView,
+src/game/      Game (main loop, screens, HUD; GameUi), Player + prediction, RemotePlayers, Bindings, MatchView,
                GameAudio, SkyLight, GrassField, CameraGraph, HudGraph, ModelViewer, TouchControls
 src/ui/        Ui (immediate mode widgets, UiColor), TextEdit, CharacterScreen, ItemIcons
 src/editor/    best3dgame_editor: one class in files by topic (projects, tabs, scene, assets, logic, history,
@@ -178,7 +182,7 @@ src/models/    Procedural models (figures, trees, vehicles, enemies, structures,
 src/effects/   Purely visual client effects: torch fire, combat, trees, vehicles, grass trail, ambience
 src/renderer/  Vulkan renderer: vulkan/ (context, pipelines, buffers), passes/ (one per object kind, post-processing),
                lighting/ (shadows, point lights, terrain shadow, scene copy), overlay/ (2D text, font)
-src/server/    Server (60 Hz tick; ServerDefense, ServerStructures, ServerLogic, ServerRunes, ServerChat = server API),
+src/server/    Server (60 Hz tick; ServerMatch, ServerStructures, ServerLogic, ServerRunes, ServerChat = server API),
                WorldStore (saving), HostedServer (server thread in the game), AiRunner
 shaders/       GLSL (common.glsl, shadow.glsl), compiled by CMake into embedded .inc files
 tools/         mcp (AI in the game chat), server-ui (web interface), Python generators (lang.py, race_track.py,

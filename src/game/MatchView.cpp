@@ -1,4 +1,4 @@
-#include "game/DefenseView.h"
+#include "game/MatchView.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,17 +19,17 @@ void appendMeshCopy(MeshData& to, const MeshData& from) {
 }
 } // namespace
 
-void DefenseView::clear() {
-    *this = DefenseView{};
+void MatchView::clear() {
+    *this = MatchView{};
 }
 
-const StructureView* DefenseView::spawnOf(uint8_t owner, std::span<const StructureDef> defs) const {
+const StructureView* MatchView::spawnOf(uint8_t owner, std::span<const StructureDef> defs) const {
     for (const StructureView& s : structures_)
         if (s.owner == owner && owner != 255 && structureDef(defs, s.kind).spawn) return &s;
     return nullptr;
 }
 
-bool DefenseView::onStructures(const StructuresMsg& msg, std::span<const StructureDef> defs, const Terrain& terrain) {
+bool MatchView::onStructures(const StructuresMsg& msg, std::span<const StructureDef> defs, const Terrain& terrain) {
     if (msg.revision == structuresRevision_) return false; // already taken over (the server repeats every 2 s)
     if (msg.revision != incomingRevision_) {              // new state: collect parts
         incomingRevision_ = msg.revision;
@@ -55,20 +55,20 @@ bool DefenseView::onStructures(const StructuresMsg& msg, std::span<const Structu
     return true;
 }
 
-const DefenseView::Shown* DefenseView::find(uint16_t id) const {
+const MatchView::Shown* MatchView::find(uint16_t id) const {
     for (const Shown& s : shown_)
         if (s.id == id) return &s;
     return nullptr;
 }
 
-void DefenseView::onDefense(const DefenseMsg& msg) {
-    const DefenseState& s = msg.state;
+void MatchView::onMatch(const MatchMsg& msg) {
+    const MatchState& s = msg.state;
     state_ = s;
     secondsLeft_ = s.secondsLeft;
     hasState_ = true;
 }
 
-void DefenseView::onMonsters(const MonstersMsg& msg) {
+void MatchView::onMonsters(const MonstersMsg& msg) {
     if (msg.serverTick < latestTick_ && latestTick_ - msg.serverTick < 0x80000000u) return; // outdated
     latestTick_ = msg.serverTick;
     for (auto& [id, m] : monsters_) m.seen = false;
@@ -106,7 +106,7 @@ void DefenseView::onMonsters(const MonstersMsg& msg) {
     std::erase_if(monsters_, [](const auto& entry) { return !entry.second.seen; }); // defeated and gone
 }
 
-void DefenseView::predictHit(uint16_t id) {
+void MatchView::predictHit(uint16_t id) {
     auto it = monsters_.find(id);
     if (it == monsters_.end()) return;
     it->second.flash = modelkit::kHitFlashSeconds;
@@ -114,7 +114,7 @@ void DefenseView::predictHit(uint16_t id) {
     it->second.predicted = 0.8f; // longer than ping plus interpolation
 }
 
-void DefenseView::update(float dt, std::optional<double> serverSeconds) {
+void MatchView::update(float dt, std::optional<double> serverSeconds) {
     time_ += dt;
     if (secondsLeft_ > 0) secondsLeft_ = std::max(0.0f, secondsLeft_ - dt);
     renderTick_ = serverSeconds ? *serverSeconds * kTickRate - kDelayTicks : (double)latestTick_ - kDelayTicks;
@@ -160,7 +160,7 @@ void DefenseView::update(float dt, std::optional<double> serverSeconds) {
     }
 }
 
-void DefenseView::appendMeshes(MeshData& mesh, bool bedModel, const World& world, uint32_t seed,
+void MatchView::appendMeshes(MeshData& mesh, bool bedModel, const World& world, uint32_t seed,
                                float time, const std::vector<PlayerInfo>& roster, std::span<const MonsterDef> defs,
                                std::vector<ModelInstance>& figures, const Vec3& eye,
                                std::span<const StructureDef> structureDefs) {
@@ -186,7 +186,7 @@ void DefenseView::appendMeshes(MeshData& mesh, bool bedModel, const World& world
         appendMonsterModel(mesh, m.pose);
         if (m.flash > 0) modelkit::flashVertices(mesh, first);
     }
-    if (state_.phase != DefensePhase::Attack) return;
+    if (state_.phase != PhaseKind::Attack) return;
     // (no village placed yet – a game mode without waves, e.g. a race: villageFor never places one at the origin)
     if (state_.villageX == 0 && state_.villageZ == 0) return;
     if (state_.villageX != villageX_ || state_.villageZ != villageZ_) { // new village: build once

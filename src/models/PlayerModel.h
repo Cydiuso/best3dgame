@@ -8,6 +8,7 @@
 #include "renderer/Camera.h"
 #include "math/Math.h"
 #include "renderer/MeshData.h"
+#include "renderer/ModelData.h"
 
 constexpr float kHurtSeconds = 0.3f; // duration of the flinch after a hit
 
@@ -53,11 +54,15 @@ struct PlayerPose {
 // and equipment. For character.frag the material is encoded in the color.
 // If it holds a torch, torchFlame contains the position of the flame afterwards (world coordinates), otherwise it stays
 // unchanged.
-void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame = nullptr);
+// held: a tool whose item has a model file of its own (ItemDef::modelIndex) goes there as an instance at the hand
+// instead of into the mesh; without the list the built-in tool of its look is drawn
+void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame = nullptr,
+                       std::vector<ModelInstance>* held = nullptr);
 
 // First person: right forearm with the axe in front of the camera (blow by pose.animation.chop, bobbing when walking).
 // Sleeve, glove and skin as on the figure. Only if the axe is in the hand.
-void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPose& pose, Vec3* torchFlame = nullptr);
+void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPose& pose, Vec3* torchFlame = nullptr,
+                           std::vector<ModelInstance>* held = nullptr);
 
 // How a vehicle stands on the ground and what its wheels do – for the picture only. Every client computes it for
 // every vehicle it shows from the states it has anyway (place, heading, motion, powers) and from the ground under

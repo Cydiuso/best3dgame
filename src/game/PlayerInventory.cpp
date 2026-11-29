@@ -43,9 +43,9 @@ bool PlayerInventory::hitMonster(uint16_t id) {
     return true;
 }
 
-bool PlayerInventory::debugDefense(uint8_t what) {
+bool PlayerInventory::debugMatch(uint8_t what) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
-    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::DebugDefense, .to = what});
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::DebugMatch, .to = what});
     return true;
 }
 

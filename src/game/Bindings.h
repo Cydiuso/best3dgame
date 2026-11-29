@@ -28,7 +28,7 @@ enum class Command : uint8_t {
     Build, BuildNext, BuildTurn, BuildRemove,
     Count
 };
-enum class BindSection : uint8_t { Movement, Actions, QuickBar, Defense, Character, Count };
+enum class BindSection : uint8_t { Movement, Actions, QuickBar, Build, Character, Count };
 constexpr int kBindSlots = kActionKeys; // key, alternative key, gamepad
 constexpr int kPadSlot = 2;
 const char* bindSectionName(BindSection section); // displayed (English)

@@ -13,5 +13,7 @@ hud "Hud"
 mode "Runen"
 # (older versions of the engine brought systems a project named here: none)
 features
+# Player area of a match: radius in m (the map is smaller: its size applies)
+area 250
 phase "Erkunden" attack
 rune "GameMode"

@@ -21,7 +21,7 @@
 #include "game/HudGraph.h"
 #include "rules/CharacterGraph.h"
 #include "scene/LiveObjects.h"
-#include "game/DefenseView.h"
+#include "game/MatchView.h"
 #include "rules/Resources.h"
 #include "rules/SideScroller.h"
 #include "game/FpsCounter.h"
@@ -107,12 +107,12 @@ struct GameOptions {
     bool        grass = true;       // --no-grass: no grass (check ground textures)
     bool        walk = false;       // --walk: walk stubbornly straight ahead (collision tests)
     bool        fly = false;        // --fly: start flying (F4)
-    bool        defense = false;    // --defense: new worlds in the defense game mode
+    bool        match = false;      // --match: new worlds are matches of a project (not free play)
     std::string project;            // --project NAME: new worlds with this project (logic/Project.h) instead of the example
     std::vector<MatchSetting> settings; // --setting NAME=NUMBER: what new worlds have for a setting of their project
-    bool        ready = false;      // --ready: vote "ready" right away in the defense
+    bool        ready = false;      // --ready: tap the first action of the character once (a vote "ready")
     bool        rest = false;       // --rest: lie down as soon as a structure one can rest in is within reach (tests)
-    std::vector<int> debugDefense;  // --debug-defense N[,N...]: these debug commands one after the other to the server
+    std::vector<int> debugMatch;  // --debug-match N[,N...]: these debug commands one after the other to the server
     bool        gather = false;     // --gather: pick up all gathering spots within reach (tests)
     std::string chat;               // --chat TEXT: send this chat line after connecting (tests, e.g. "/ki ...")
     std::string language;           // --lang CODE: language of the interface (en, de, ...) instead of the saved one;
@@ -254,7 +254,7 @@ private:
     void createWorld();                     // create a world from the inputs of "Neue Welt" and play/host it
     // Start a server inside the game with this world (creates it with seedIfNew and settings if new) and join it
     // yourself
-    // solo: single player in defense mode (the mode only runs on the server; without hints about hosting)
+    // solo: single player in a match (the mode only runs on the server; without hints about hosting)
     void startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNew, const WorldSettings& settings = {},
                       bool solo = false);
     void leaveSession(std::string message, bool isError);
@@ -270,9 +270,9 @@ private:
     void startSwing();
     void onChopImpact();
     int  findEnemy() const; // player ID of the opponent in front of you within reach, -1 if none
-    int  findMonster() const; // defense: ID of the forest creature in front of you within reach, -1 if none
-    void updateDefense(float dt); // defense: voting (V), enemies, effects
-    void drawDefenseHud(float s, const Camera& camera);
+    int  findMonster() const; // a match: ID of the forest creature in front of you within reach, -1 if none
+    void updateMatch(float dt); // a match: voting (V), enemies, effects
+    void drawMatchHud(float s, const Camera& camera);
     int  restStructure() const; // a structure within reach one could lie down in (StructureDef::rest): its id, -1 = none
     void drawMinimap(float s);
     // Chat (GameChat.cpp)
@@ -296,8 +296,8 @@ private:
     float                                       chatSentAt_ = -100;
     bool                                        aiThinking_ = false;
     float drawMaterials(float s);                   // resource pouch at the bottom right; returns its left edge
-    void drawActionBar(float s, float rightEdge);   // defense: actions with icon and key
-    void drawCrafting(float s); // defense: recipes left of the character view
+    void drawActionBar(float s, float rightEdge);   // a match: actions with icon and key
+    void drawCrafting(float s); // a match: recipes left of the character view
     void onStructures(const StructuresMsg& msg); // a new state of the structures: their collision, the fixed mesh
     void updateBuilding();       // build mode: choose a template, rotate, place, tear down
     std::vector<int> buildKinds() const;       // the templates players place (their numbers), in their order
@@ -457,8 +457,8 @@ private:
 
     NetSystem              netSystem_; // Winsock, before all sockets
     HostedServer           host_;      // only runs while this player hosts
-    bool                   hostSolo_ = false; // host_ is the single-player game of a defense world
-    DefenseView            defense_;   // defense: match and enemies from the server
+    bool                   hostSolo_ = false; // host_ is the single-player game of a world with a match
+    MatchView            match_;   // a match: match and enemies from the server
     // Enemy kinds from the templates of the project (logic/Project.h; index = MonsterKind). For now the client reads
     // the project itself from disk – when hosting and in single player the same as the server
     std::vector<MonsterDef> monsterDefs_{MonsterDef{}};
@@ -468,7 +468,7 @@ private:
     std::vector<ResourceNode> resources_; // gathering spots of the match (from the world and the templates, as at the server)
     ResourceField          resourceField_; // ... and which are currently taken (from the server)
     int                    swingResource_ = -1; // gathering spot the current blow goes against
-    // Structures of the match (rules/Structure.h; their state: defense_): the collision of those in the grid with
+    // Structures of the match (rules/Structure.h; their state: match_): the collision of those in the grid with
     // the blocks of the scene, of those that stand free, what the fixed mesh shows of them, and the build mode (G)
     std::vector<BoxCollider> gridBoxes_;
     std::vector<TurnedBox>   furniture_;
@@ -476,7 +476,7 @@ private:
     bool                     buildMode_ = false;
     int                      buildKind_ = 0;      // index among buildKinds()
     int                      buildRotation_ = 0;
-    bool                   defenseOptionsSent_ = false; // --ready / --debug-defense already sent
+    bool                   matchOptionsSent_ = false; // --ready / --debug-match already sent
     float                  lastAutoGather_ = -100;      // --gather: at most every 0.3 s
     LocalAddresses         hostAddresses_; // addresses friends connect with (when hosting)
     std::unique_ptr<World> world_;
@@ -567,7 +567,7 @@ private:
     std::vector<Vec3>          propShift_;
     std::vector<Quat>          propTurn_;
     float                      propTime_ = 0; // s not yet simulated
-    std::vector<ScenePickup> scenePickups_; // pickups of the scene (number = bit in DefenseState::pickupsTaken)
+    std::vector<ScenePickup> scenePickups_; // pickups of the scene (number = bit in MatchState::pickupsTaken)
     std::optional<Scene>   scene_; // played scene (--scene) or map of the world from the server, otherwise empty
     bool                   sceneMatch_ = false; // the scene is the map of a match on the server: structures,
                                                 // gathering spots and the structures come from there
@@ -749,6 +749,7 @@ private:
     // Project for new worlds (logic/Project.h; --project or the choice under "Neue Welt"), empty = the example
     std::string              newWorldProject_;
     std::vector<std::string> projectChoices_;
+    std::vector<std::string> templateModelFiles_; // model files the templates of the match name (Project::modelFilesOf)
     std::vector<std::string> projectMaps_; // per project its map (scene), empty = valley from seed and settings
     // ... and the settings of its worlds (logic/Project.h ProjectSetting); for the project chosen on the page the
     // option chosen per setting (another project: its standards)

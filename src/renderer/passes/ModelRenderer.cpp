@@ -29,9 +29,16 @@ constexpr uint32_t kMaxParts = 64;  // parts of all models together = descriptor
 
 // Instance for model.vert (binding 1, per instance)
 struct GpuModelInstance {
-    float placement[4]; // xyz foot point (m), w rotation (radians)
+    float placement[4]; // xyz foot point (m), w unused
     float tint[4];      // rgb color (linear), a size
+    float turn[4];      // rotation as a quaternion (modelRotation)
 };
+GpuModelInstance gpuInstance(const ModelInstance& inst) {
+    const Quat q = modelRotation(inst);
+    return {{inst.position.x, inst.position.y, inst.position.z, 0.0f},
+            {inst.tint.x, inst.tint.y, inst.tint.z, inst.scale},
+            {q.x, q.y, q.z, q.w}};
+}
 
 VertexInputDesc modelVertexInput() {
     static const VkVertexInputBindingDescription bindings[] = {
@@ -46,6 +53,7 @@ VertexInputDesc modelVertexInput() {
         {.location = 4, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(GpuModelInstance, placement)},
         {.location = 5, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(GpuModelInstance, tint)},
         {.location = 6, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(ModelVertex, tangent)},
+        {.location = 7, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(GpuModelInstance, turn)},
     };
     return {bindings, attributes};
 }
@@ -345,12 +353,9 @@ void ModelRenderer::prepare(const VulkanContext& ctx, int frameSlot, std::span<c
         for (const ModelInstance& inst : instances) {
             if ((size_t)inst.model != id) continue;
             // Sphere around the rotated model: rotate the center along (as in model.vert)
-            const float c = std::cos(inst.yaw), s = std::sin(inst.yaw);
-            const Vec3 center = inst.position + Vec3{c * m.center.x - s * m.center.z, m.center.y,
-                                                     s * m.center.x + c * m.center.z} * inst.scale;
+            const Vec3 center = inst.position + rotate(modelRotation(inst), m.center) * inst.scale;
             if (length(center - camera) > kMaxDistance + m.radius * inst.scale) continue;
-            const GpuModelInstance g{{inst.position.x, inst.position.y, inst.position.z, inst.yaw},
-                                     {inst.tint.x, inst.tint.y, inst.tint.z, inst.scale}};
+            const GpuModelInstance g = gpuInstance(inst);
             if (frustum.sphereVisible(center, m.radius * inst.scale)) {
                 gpu.push_back(g);
                 ++m.visibleCount;
@@ -405,8 +410,7 @@ void ModelRenderer::prepareOutline(const VulkanContext& ctx, int frameSlot, std:
         if (models_[id].indexCount == 0) continue;
         for (const ModelInstance& inst : instances)
             if ((size_t)inst.model == id)
-                gpu.push_back({{inst.position.x, inst.position.y, inst.position.z, inst.yaw},
-                               {inst.tint.x, inst.tint.y, inst.tint.z, inst.scale}});
+                gpu.push_back(gpuInstance(inst));
         outlineRanges_[id].count = (uint32_t)gpu.size() - outlineRanges_[id].first;
     }
     if (!gpu.empty()) outlineBuffer_ = outlineInstances_.upload(ctx, frameSlot, std::as_bytes(std::span(gpu)));

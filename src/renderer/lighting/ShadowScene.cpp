@@ -451,9 +451,10 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
         if (id >= models_.size() || !models_[id].blas.handle) continue;
         const float dx = inst.position.x - camera.x, dz = inst.position.z - camera.z;
         if (dx * dx + dz * dz > kTreeRange * kTreeRange) continue;
-        // like model.vert: rotate about the vertical axis (x' = c x - s z, z' = s x + c z), then translate
-        const float k = inst.scale, c = std::cos(inst.yaw) * k, sn = std::sin(inst.yaw) * k;
-        add(VkTransformMatrixKHR{{{c, 0, -sn, inst.position.x}, {0, k, 0, inst.position.y}, {sn, 0, c, inst.position.z}}},
+        // like model.vert: scale, rotate (modelRotation), then translate – the columns are the turned axes
+        const Quat  q = modelRotation(inst);
+        const Vec3  x = rotate(q, {inst.scale, 0, 0}), y = rotate(q, {0, inst.scale, 0}), z = rotate(q, {0, 0, inst.scale});
+        add(VkTransformMatrixKHR{{{x.x, y.x, z.x, inst.position.x}, {x.y, y.y, z.y, inst.position.y}, {x.z, y.z, z.z, inst.position.z}}},
             0, models_[id].blas.address);
     }
 

@@ -23,7 +23,7 @@ class World;
 // - Trees: the camera jumps to a real tree of the chosen species in the world (the TreeRenderer draws trees with wind
 // and detail levels, so you see them exactly as in the game)
 // - Camp banner
-// - Defense: forest creature (animations like the figures, plus "Sterben"), nexus and bed (model from Blender, blanket
+// - A match: forest creature (animations like the figures, plus "Sterben"), nexus and bed (model from Blender, blanket
 // in the player color)
 // The camera circles around the model: dragging the mouse rotates, A/D rotate, W/S zoom; on request it rotates by
 // itself.

@@ -122,8 +122,8 @@ std::string utf8Of(const fs::path& p) {
     return std::string(s.begin(), s.end());
 }
 
-constexpr DefensePhase kPhaseKinds[] = {DefensePhase::Setup, DefensePhase::Prepare, DefensePhase::Attack,
-                                        DefensePhase::Won, DefensePhase::Lost};
+constexpr PhaseKind kPhaseKinds[] = {PhaseKind::Setup, PhaseKind::Prepare, PhaseKind::Attack,
+                                        PhaseKind::Won, PhaseKind::Lost};
 
 // Calls fn(words) for each line with content; aborts with the line number in the error if fn returns false
 template <typename Fn>
@@ -187,7 +187,7 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
 
 // "phase NAME KIND" (project.txt, formerly mode.txt)
 bool parsePhaseLine(const std::vector<std::string>& w, Project& p, std::string& problem) {
-    for (DefensePhase kind : kPhaseKinds)
+    for (PhaseKind kind : kPhaseKinds)
         if (w[2] == phaseKindKey(kind)) {
             p.mode.phases.push_back({w[1], kind});
             return true;
@@ -324,6 +324,7 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                   LogicGraph& legacyGraph, PlayRules& legacyPlay, std::string& error) {
     std::vector<std::pair<std::string, std::string>> templateFolders; // name of a template, its folder
     bool featuresNamed = false, oldBeds = false, oldBuilding = false, oldGathering = false, oldCrafting = false;
+    bool areaNamed = false;
     if (!forEachLine(projectText, "project.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
             if (w[0] == "name" && w.size() > 1) p.name = w[1];
             else if (w[0] == "map" && w.size() > 1) p.map = w[1];
@@ -337,6 +338,12 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                 if (!setting.setOptions(w[3], problem)) return false;
                 if (parseNumberText(w[2], standard)) setting.standard = std::max(0, setting.optionOf(standard));
                 p.settings.push_back(std::move(setting));
+            }
+            else if (w[0] == "area" && w.size() > 1) { // area METRES | SETTING
+                double meters = 0;
+                areaNamed = true;
+                if (parseNumberText(w[1], meters)) p.areaMeters = (int)meters;
+                else p.areaSetting = w[1];
             }
             else if (w[0] == "rune" && w.size() > 1) p.projectRunes.push_back(w[1]);
             else if (w[0] == "character" && w.size() > 1) p.characterRune = w[1];
@@ -362,6 +369,16 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
         }))
         return false;
     if (!parseTemplateLines(templatesText, p.templates, error)) return false;
+    // An older project: the size of the area was a setting of the engine for every world. One that plays in the
+    // valley gets it as a setting of its own (a map says how large it is)
+    if (!areaNamed && p.map.empty() && !p.findSetting("Area") && p.settings.size() < kMaxProjectSettings) {
+        ProjectSetting setting{.name = "Area"};
+        std::string problem;
+        setting.setOptions("Small = 150, Medium = 250, Large = 400, Huge = 600", problem);
+        setting.standard = 1;
+        p.settings.push_back(std::move(setting));
+        p.areaSetting = "Area";
+    }
     // An older project whose matches had the beds, the building, the gathering and the crafting of the engine: all
     // of that is templates now – it gets the templates the engine used to bring (with their English names)
     if (!featuresNamed) oldBeds = oldBuilding = oldGathering = oldCrafting = true;
@@ -535,6 +552,11 @@ std::span<const BaseTypeDef> baseTypes() {
               trKey("Felling a tree and picking up its billets gives this item (the first such item of the project)"),
               PropertyKind::Flag},
              {"description", trKey("Description"), 0, 0, 0, "", trKey("A line below its name in the bag"), PropertyKind::Text},
+             // (in the hand of the figure; the icon and what is worn stay the built-in look)
+             {"model", trKey("Model"), 0, 0, 0, "",
+              trKey("custom model instead of the built-in one: .glb from Blender in the folder \"models\" of the project"),
+              PropertyKind::Model, true},
+             {"size", trKey("Size"), 1.0, 0.2, 10.0, "", trKey("Factor on the model"), PropertyKind::Number, true},
          }},
         // A recipe (rules/Crafting.h): what players make of what
         {"recipe", trKey("Recipe"),
@@ -570,6 +592,9 @@ std::span<const BaseTypeDef> baseTypes() {
                {"rocky", trKey("Rocky patches")},
                {"veins", trKey("Veins in rocky patches")}}},
              {"density", trKey("Density"), 1, 0, 5, "", trKey("Factor on how many the valley has")},
+             {"model", trKey("Model"), 0, 0, 0, "",
+              trKey("custom model instead of the built-in one: .glb from Blender in the folder \"models\" of the project"),
+              PropertyKind::Model, true},
          }},
         // A thing with health that stands in the match (rules/Structure.h): the rules place it, enemies can be sent
         // to attack it
@@ -692,24 +717,24 @@ void AssetTemplate::fillDefaults() {
 // ---------------------------------------------------------------------------------------------------------------------
 // Game mode and project
 // ---------------------------------------------------------------------------------------------------------------------
-const char* phaseKindKey(DefensePhase kind) {
+const char* phaseKindKey(PhaseKind kind) {
     switch (kind) {
-    case DefensePhase::Setup: return "setup";
-    case DefensePhase::Prepare: return "prepare";
-    case DefensePhase::Attack: return "attack";
-    case DefensePhase::Won: return "won";
-    case DefensePhase::Lost: return "lost";
+    case PhaseKind::Setup: return "setup";
+    case PhaseKind::Prepare: return "prepare";
+    case PhaseKind::Attack: return "attack";
+    case PhaseKind::Won: return "won";
+    case PhaseKind::Lost: return "lost";
     }
     return "setup";
 }
 
-const char* phaseKindName(DefensePhase kind) {
+const char* phaseKindName(PhaseKind kind) {
     switch (kind) {
-    case DefensePhase::Setup: return trKey("Setup");
-    case DefensePhase::Prepare: return trKey("Preparation");
-    case DefensePhase::Attack: return trKey("Combat");
-    case DefensePhase::Won: return trKey("Won");
-    case DefensePhase::Lost: return trKey("Lost");
+    case PhaseKind::Setup: return trKey("Setup");
+    case PhaseKind::Prepare: return trKey("Preparation");
+    case PhaseKind::Attack: return trKey("Combat");
+    case PhaseKind::Won: return trKey("Won");
+    case PhaseKind::Lost: return trKey("Lost");
     }
     return "";
 }
@@ -822,7 +847,7 @@ Project Project::empty(std::string_view name) {
     Project p;
     p.name = std::string(name);
     p.mode.name = p.name;
-    p.mode.phases.push_back({"Match", DefensePhase::Attack}); // (one phase: the match simply runs)
+    p.mode.phases.push_back({"Match", PhaseKind::Attack}); // (one phase: the match simply runs)
     p.assetsListed = true; // (nothing of the engine's assets is listed in a project anymore)
     p.runes.push_back(Rune{.path = std::string(kExampleRune)});
     p.projectRunes.push_back(std::string(kExampleRune));
@@ -1086,6 +1111,9 @@ static std::string projectFileText(const Project& p) {
     for (const ProjectSetting& setting : p.settings)
         projectText += std::format("setting {} {} {}\n", quoteText(setting.name), numberText(setting.standardValue()),
                                    quoteText(setting.optionsText()));
+    projectText += "# Player area of a match: radius in m around the middle of the world (0 = no border), or the setting that says it\n";
+    projectText += p.findSetting(p.areaSetting) ? std::format("area {}\n", quoteText(p.areaSetting))
+                                                : std::format("area {}\n", p.areaMeters);
     for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
     // The assets of the project in their folders (the folders themselves: directories below runes/)
     projectText += "# Assets of the engine the project uses: asset PATH KEY; folder of a template: template-folder NAME FOLDER\n";
@@ -1196,6 +1224,8 @@ ItemDef Project::itemDefOf(const AssetTemplate& t) {
         def.light = t.value("light") != 0;
         def.resource = t.value("resource") != 0;
         def.fromTrees = t.value("from_trees") != 0;
+        if (isModelFileName(t.text("model"))) def.model = t.text("model");
+        def.modelScale = std::clamp((float)t.value("size", 1), 0.2f, 10.0f);
         return def;
     }
 }
@@ -1247,6 +1277,7 @@ std::vector<GatherDef> Project::gatherDefsOf(std::span<const AssetTemplate> temp
         if (t.base == "gather") {
             def.gather = true;
             def.look = (GatherLook)std::clamp((int)t.value("look"), 0, kGatherLooks - 1);
+            if (isModelFileName(t.text("model"))) def.model = t.text("model");
             const std::string item = t.text("item");
             for (const auto& [name, id] : items)
                 if (name == item) def.item = (ItemId)id;
@@ -1261,6 +1292,36 @@ std::vector<GatherDef> Project::gatherDefsOf(std::span<const AssetTemplate> temp
         defs.push_back(std::move(def)); // (keeps the index of the template)
     }
     return defs;
+}
+
+double Project::chosenValue(const ProjectSetting& setting, const std::vector<MatchSetting>& chosen) {
+    struct Old {
+        const char* key;
+        double      values[4];
+    };
+    static constexpr Old kOld[] = {{"old:rounds", {5, 10, 15, 20}},
+                                   {"old:difficulty", {0.75, 1.0, 1.3, 1.6}},
+                                   {"old:prepare", {120, 180, 240, 300}},
+                                   {"old:area", {150, 250, 400, 600}}};
+    auto named = [&](std::string_view name) {
+        const auto it = std::ranges::find_if(chosen, [&](const MatchSetting& m) { return m.name == name; });
+        return it == chosen.end() ? nullptr : &*it;
+    };
+    if (const MatchSetting* own = named(setting.name)) return own->value;
+    for (const Old& old : kOld) {
+        const MatchSetting* level = named(old.key);
+        bool same = level && setting.options.size() == 4;
+        for (size_t i = 0; same && i < 4; ++i) same = std::abs(setting.options[i].value - old.values[i]) < 1e-6;
+        if (same) return old.values[(size_t)std::clamp((int)level->value, 0, 3)];
+    }
+    return setting.standardValue();
+}
+
+int Project::areaOf(const std::vector<MatchSetting>& chosen) const {
+    const ProjectSetting* setting = findSetting(areaSetting);
+    const double meters = setting ? chosenValue(*setting, chosen) : (double)areaMeters;
+    if (!(meters >= 1)) return 0; // no border
+    return (int)std::clamp(meters, (double)WorldSettings::kMinArea, (double)WorldSettings::kMaxArea);
 }
 
 double ProjectSetting::standardValue() const {

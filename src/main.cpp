@@ -53,14 +53,14 @@
 //                         the example "Verteidigung"
 //   --setting NAME=NUMBER new worlds have this number for the setting NAME of their project (e.g. --setting
 //                         Runden=5; without: the standard of the project)
-//   --defense             create new worlds (--world, --host) in the defense game mode; --ready taps the first action
+//   --match             create new worlds (--world, --host) as matches of a project; --ready taps the first action
 //                         of the character once (the example "Verteidigung": the vote "Bereit" – alone the attack
-//                         begins immediately), --debug-defense N sends the debug command N once (1 as if the time of
+//                         begins immediately), --debug-match N sends the debug command N once (1 as if the time of
 //                         the phase were up, 2 defeat all enemies, 3 restart the match); --gather picks up all
 //                         gathering spots within reach, --craft N crafts recipe N as soon as possible; --place NAME
 //                         places a structure of the template NAME (one players place: a wall, a bed) in front of the
 //                         figure as soon as the bag pays for it, --tear-down tears down the one the figure looks at;
-//                         --debug-defense 4 gives resources; --rest lies down as soon as a structure one can rest in
+//                         --debug-match 4 gives resources; --rest lies down as soon as a structure one can rest in
 //                         (a bed) is within reach
 //   --chat TEXT           send this chat line after connecting (e.g. "/ki spawn einen Gegner vor mir")
 //   --fly                 start flying (like F4; with --walk fly in the view direction, --view sets the pitch)
@@ -222,8 +222,8 @@ int runGame(const std::vector<std::string>& args) {
             const size_t equals = text.rfind('=');
             if (equals != std::string::npos && equals > 0)
                 options.settings.push_back({text.substr(0, equals), atof(text.c_str() + equals + 1)});
-        } else if (strcmp(a, "--defense") == 0) {
-            options.defense = true;
+        } else if (strcmp(a, "--match") == 0 || strcmp(a, "--defense") == 0) { // (--defense: its older name)
+            options.match = true;
         } else if (strcmp(a, "--ready") == 0) {
             options.ready = true;
         } else if (strcmp(a, "--chat") == 0 && i + 1 < argc) {
@@ -238,10 +238,10 @@ int runGame(const std::vector<std::string>& args) {
             options.tearDown = true;
         } else if (strcmp(a, "--craft") == 0 && i + 1 < argc) {
             options.craft = atoi(arg(++i));
-        } else if (strcmp(a, "--debug-defense") == 0 && i + 1 < argc) {
+        } else if ((strcmp(a, "--debug-match") == 0 || strcmp(a, "--debug-defense") == 0) && i + 1 < argc) {
             for (std::string_view list = arg(++i); !list.empty();) { // "5,1,6"
                 const size_t comma = list.find(',');
-                options.debugDefense.push_back(atoi(std::string(list.substr(0, comma)).c_str()));
+                options.debugMatch.push_back(atoi(std::string(list.substr(0, comma)).c_str()));
                 list = comma == std::string_view::npos ? std::string_view() : list.substr(comma + 1);
             }
         } else if (strcmp(a, "--fly") == 0) {

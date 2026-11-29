@@ -28,7 +28,7 @@ constexpr float kRegenDelay = 8.0f;      // s without a hit until health heals
 constexpr float kRegenPerSecond = 3.0f;  // health points per second
 constexpr float kSpawnProtection = 5.0f; // s invulnerable after revival (against attacks in the camp)
 constexpr uint8_t kNoAttacker = 255;     // "hit by nobody" (instead of a player ID)
-constexpr uint8_t kMonsterAttacker = 254; // defense: hit by an enemy (forest creature)
+constexpr uint8_t kMonsterAttacker = 254; // a match: hit by an enemy (forest creature)
 
 // Life state of a figure at the authority (server or local game); the clients only see health, revivals and the last
 // attacker of it (snapshot)

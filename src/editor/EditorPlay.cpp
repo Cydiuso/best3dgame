@@ -29,7 +29,7 @@ void Editor::startPlayInEditor(bool project) {
         std::error_code ec;
         std::filesystem::remove_all(world, ec);
         options.hostWorld = pathToUtf8(world);
-        options.defense = true;
+        options.match = true;
     } else {
         options.sceneName = scene_->name;
     }

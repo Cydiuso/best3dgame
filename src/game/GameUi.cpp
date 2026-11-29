@@ -865,16 +865,16 @@ void Game::drawNewWorldMenu() {
         const int at = it == projectChoices_.end() ? 0 : (int)(it - projectChoices_.begin());
         static const std::vector<ProjectSetting> kNone;
         const std::vector<ProjectSetting>& own =
-            n.defense() && (size_t)at < projectSettings_.size() ? projectSettings_[(size_t)at] : kNone;
-        if (n.defense() && (size_t)at < projectMaps_.size()) map = projectMaps_[(size_t)at];
-        if (n.defense() && newWorldOptionsOf_ != projectChoices_[(size_t)at]) { // another project: its standards
+            n.isMatch() && (size_t)at < projectSettings_.size() ? projectSettings_[(size_t)at] : kNone;
+        if (n.isMatch() && (size_t)at < projectMaps_.size()) map = projectMaps_[(size_t)at];
+        if (n.isMatch() && newWorldOptionsOf_ != projectChoices_[(size_t)at]) { // another project: its standards
             newWorldOptionsOf_ = projectChoices_[(size_t)at];
             newWorldMatchPage_ = false;
             newWorldOptions_.clear();
             for (const ProjectSetting& setting : own) newWorldOptions_.push_back(setting.standard);
         }
         float labelW = 0;
-        for (const std::string& label : {tr("Game mode"), tr("Project"), tr("Area")}) labelW = std::max(labelW, Overlay::textWidth(label, s));
+        for (const std::string& label : {tr("Game mode"), tr("Project")}) labelW = std::max(labelW, Overlay::textWidth(label, s));
         for (const ProjectSetting& setting : own) labelW = std::max(labelW, Overlay::textWidth(setting.name, s));
         labelW = std::min(labelW, colW * 0.45f);
         const float valueW = colW - 12 * s - labelW - 16 * s - 2 * ui_.choiceArrowWidth() - 4 * s;
@@ -887,11 +887,9 @@ void Game::drawNewWorldMenu() {
             return std::clamp(position + d, 0, count - 1);
         };
         n.mode = (uint8_t)row(tr("Game mode"), tr(gameModeName(n.mode)), n.mode, 2);
-        if (n.defense()) {
+        if (n.isMatch()) {
             const int project = row(tr("Project"), projectChoices_[(size_t)at], at, (int)projectChoices_.size());
             if (project != at) newWorldProject_ = projectChoices_[(size_t)project];
-            // (a map says how large it is: the area only counts in the valley from the seed)
-            if (map.empty()) n.area = (uint8_t)row(tr("Area"), tr(areaName(n.area)), n.area, WorldSettings::kLevels);
             for (int& option : newWorldOptions_) option = std::max(option, 0);
             if (slot + own.size() <= 6) {
                 for (size_t i = 0; i < own.size() && i < newWorldOptions_.size(); ++i) {
@@ -1121,8 +1119,8 @@ void Game::drawDebugPanel() {
 
     const float pw = 270 * s, m = 10 * s, rowH = 24 * s, sliderH = 40 * s, gap = 5 * s;
     const float px = W - pw - 12 * s, py = 56 * s, x = px + m, w = pw - 2 * m;
-    const int defenseRows = defense_.active() ? 4 : 0; // defense: next phase, defeat all, restart, resources
-    const float ph = m + Overlay::lineHeight(s) + 8 * s + 5 * (sliderH + gap) + (float)(8 + defenseRows) * (rowH + gap) +
+    const int matchRows = match_.active() ? 4 : 0; // a match: next phase, defeat all, restart, resources
+    const float ph = m + Overlay::lineHeight(s) + 8 * s + 5 * (sliderH + gap) + (float)(8 + matchRows) * (rowH + gap) +
                      Overlay::lineHeight(s) + m;
     panel(o, px, py, pw, ph, s);
     float cy = py + m;
@@ -1166,15 +1164,15 @@ void Game::drawDebugPanel() {
     cy += rowH + gap;
     const bool npcs = ui_.checkbox(tr("NPCs stopped (F9)"), npcsPaused_, x, cy, w, rowH);
     cy += rowH + gap;
-    int defenseCommand = 0; // DebugDefense: 1 next phase, 2 defeat all enemies, 3 restart the match
-    if (defenseRows > 0) {
-        if (ui_.button(tr("Next phase"), x, cy, w, rowH)) defenseCommand = 1;
+    int matchCommand = 0; // DebugMatch: 1 next phase, 2 defeat all enemies, 3 restart the match
+    if (matchRows > 0) {
+        if (ui_.button(tr("Next phase"), x, cy, w, rowH)) matchCommand = 1;
         cy += rowH + gap;
-        if (ui_.button(tr("Defeat all enemies"), x, cy, w, rowH)) defenseCommand = 2;
+        if (ui_.button(tr("Defeat all enemies"), x, cy, w, rowH)) matchCommand = 2;
         cy += rowH + gap;
-        if (ui_.button(tr("Restart the match"), x, cy, w, rowH)) defenseCommand = 3;
+        if (ui_.button(tr("Restart the match"), x, cy, w, rowH)) matchCommand = 3;
         cy += rowH + gap;
-        if (ui_.button(tr("Give resources (50 each)"), x, cy, w, rowH)) defenseCommand = 4;
+        if (ui_.button(tr("Give resources (50 each)"), x, cy, w, rowH)) matchCommand = 4;
         cy += rowH + gap;
     }
     const bool camera = ui_.checkbox(tr("Coordinates (F3)"), showCamera_, x, cy, w, rowH);
@@ -1212,7 +1210,7 @@ void Game::drawDebugPanel() {
         setWind(weatherRuns ? windStrength(clock_, serverTime, worldSeed_) : -1.0f);
     }
     if (npcs) toggleNpcs();
-    if (defenseCommand > 0) inventory_.debugDefense((uint8_t)defenseCommand);
+    if (matchCommand > 0) inventory_.debugMatch((uint8_t)matchCommand);
     if (camera) toggleCameraInfo();
     if (fly) toggleFlying();
     if (ambience) showAmbience_ = !showAmbience_;
@@ -1247,10 +1245,10 @@ void Game::drawCharacterScreen() {
     if (character_.draw(overlay_, window_.input(), inventory_, info, s, (float)viewWidth(),
                         (float)viewHeight(), time_))
         closeCharacter();
-    if (worldSettings_.defense() && !recipes_.empty() && character_.blend() > 0.9f) drawCrafting(s);
+    if (worldSettings_.isMatch() && !recipes_.empty() && character_.blend() > 0.9f) drawCrafting(s);
 }
 
-// Defense: recipes left of the equipment slots. Per recipe icon, name, ingredients (missing ones red) and a button;
+// A match: recipes left of the equipment slots. Per recipe icon, name, ingredients (missing ones red) and a button;
 // workbench recipes only near a structure that serves as a workbench (rules/Structure.h StructureDef::station)
 void Game::drawCrafting(float s) {
     Overlay& o = overlay_;
@@ -1276,7 +1274,7 @@ void Game::drawCrafting(float s) {
         if (!result) continue;
         // Near its station (as the server checks)? A recipe without one is made by hand
         const bool atBench = r.station.empty() ||
-                             nearStation(defense_.structures(), structureDefs_, player_.state().feet, r.station);
+                             nearStation(match_.structures(), structureDefs_, player_.state().feet, r.station);
         const bool ok = atBench && canCraft(inv, r);
         drawItemIcon(o, *result, x + m, cy + (rowH - icon) * 0.5f, px, ok ? 1.0f : 0.5f);
         const float tx = x + m + icon + 8 * s, tw = w - (tx - x) - buttonW - 2 * m;
@@ -1334,7 +1332,7 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
         // First person: only the axe in the hand, without shadow (you do not see the own figure either); lying nothing
         // (the hands lie next to the body)
         shadowIndices_ = dynamicObjects_.indices.size();
-        if (!ownDead() && !lying) appendFirstPersonTool(dynamicObjects_, firstPerson, pose, torch ? &flame : nullptr);
+        if (!ownDead() && !lying) appendFirstPersonTool(dynamicObjects_, firstPerson, pose, torch ? &flame : nullptr, &modelInstances_);
     } else if (const uint8_t figure = figureOf(player_.state().figure, player_.race()); figure == kFigureSprout) {
         appendSproutFigure(toonObjects_, pose.feet, pose.yaw, ownAnimation_); // sprout: runs and jumps along
     } else if (isVehicleFigure(figure)) { // a vehicle (movement Drive): the car, or a kart with the own figure in it
@@ -1349,7 +1347,7 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
     } else {
         PlayerPose shown = pose;
         shown.race = (Race)figure; // the figure of the character (otherwise that of the race)
-        appendPlayerModel(dynamicObjects_, shown, torch ? &flame : nullptr);
+        appendPlayerModel(dynamicObjects_, shown, torch ? &flame : nullptr, &modelInstances_);
     }
     if (torch) torchFlames_.push_back({flame, torchSeed(ownId())});
 }
@@ -1443,7 +1441,7 @@ void Game::drawSideHud(float s) {
         o.outline((W - w) * 0.5f, 10 * s, w, 26 * s, std::max(1.0f, s), 0x6FD8E8FF);
         o.textCentered(W * 0.5f, 10 * s + (26 * s - Overlay::lineHeight(s)) * 0.5f, text, 0x9FE8F4FF, s, true, FontStyle::Bold);
     }
-    if (defense_.active() && defense_.state().phase == DefensePhase::Won)
+    if (match_.active() && match_.state().phase == PhaseKind::Won)
         o.textCentered(W * 0.5f, 90 * s, tr("Goal reached!"), UiColor::kAccent, 2.2f * s, true, FontStyle::Title);
 }
 
@@ -1494,13 +1492,13 @@ void Game::drawHud(const Camera& camera) {
     // built-in HUD below
     const bool builtin = hudGraph_.builtin();
     if (hudGraph_.active() && inGameView() && character_.blend() < 0.5f && !choosing_) {
-        const DefenseState& match = defense_.state();
+        const MatchState& match = match_.state();
         std::vector<std::string> actionKeys; // what the player presses for each action ("{key NAME}" in a text)
         for (size_t a = 0; a < ownCharacter().actions.size(); ++a) actionKeys.push_back(bindings_.actionLabel(a));
         hudGraph_.draw({.health = ownHealth_,
                         .maxHealth = maxHealth(inventory_.view().equipment()),
                         .stamina = (float)player_.state().stamina / (float)kMaxStamina,
-                        .secondsLeft = defense_.active() ? match.secondsLeft : -1.0f,
+                        .secondsLeft = match_.active() ? match.secondsLeft : -1.0f,
                         .enemies = match.enemiesLeft,
                         .inventory = &inventory_.view(),
                         .width = (float)viewWidth(),
@@ -1517,17 +1515,17 @@ void Game::drawHud(const Camera& camera) {
                         .powers = player_.state().powers},
                        o);
     }
-    // bottom right: resource pouch, left of it (defense) the action bar
+    // bottom right: resource pouch, left of it (a match) the action bar
     float noticesBottom = H - 70 * s;
     if (builtin && character_.blend() < 0.5f && !sideView()) { // side view: neither resources nor building
         const float left = drawMaterials(s);
-        if (defense_.active() && !ownDead()) drawActionBar(s, left);
+        if (match_.active() && !ownDead()) drawActionBar(s, left);
     }
     if (builtin && character_.blend() < 0.5f && !choosing_) noticesBottom = drawVitalsAndHotbar(s);
     if (choosing_) drawCharacterChoice(uiScale(), camera); // like a menu: scale of the menus
     else if (!builtin) {} // (the HUD rune draws what the project wants to show)
     else if (sideView()) drawSideHud(s);
-    else if (defense_.active() && character_.blend() < 0.5f) drawDefenseHud(s, camera);
+    else if (match_.active() && character_.blend() < 0.5f) drawMatchHud(s, camera);
     if (builtin && character_.blend() < 0.5f && !ownDead() && !sideView()) drawMinimap(s);
     if (ownDead()) drawDeathScreen(uiScale()); // large hint, like a menu
 
@@ -1579,7 +1577,7 @@ void Game::drawChopTarget(float s) {
             return;
         }
     }
-    // Defense: gathering spot in front of you (hand or pickaxe)
+    // A match: gathering spot in front of you (hand or pickaxe)
     if (enemy < 0 && !resources_.empty()) {
         const Vec3 feet = player_.state().feet;
         const float yaw = player_.camera().yaw;
@@ -1691,8 +1689,8 @@ void Game::drawDeathScreen(float s) {
     Overlay& o = overlay_;
     const float W = (float)viewWidth(), H = (float)viewHeight();
     o.rect(0, 0, W, H, 0x24060490);
-    const bool defense = worldSettings_.defense();
-    const float left = std::max(0.0f, (defense ? kDefenseRespawnSeconds : kRespawnSeconds) - (time_ - deadSince_));
+    const bool inMatch = worldSettings_.isMatch();
+    const float left = std::max(0.0f, (inMatch ? kMatchRespawnSeconds : kRespawnSeconds) - (time_ - deadSince_));
     float y = H * 0.36f;
     o.textCentered(W * 0.5f, y, tr("You have fallen"), 0xF0D8D0FF, 3 * s, true, FontStyle::Title);
     y += Overlay::lineHeight(3 * s) + 10 * s;
@@ -1701,8 +1699,8 @@ void Game::drawDeathScreen(float s) {
         y += Overlay::lineHeight(s) + 6 * s;
     }
     o.textCentered(W * 0.5f, y,
-                   left > 0.05f ? (defense ? trf("Revival {} in {} s",
-                                                         defense_.spawnOf(ownId(), structureDefs_) ? tr("at your own place")
+                   left > 0.05f ? (inMatch ? trf("Revival {} in {} s",
+                                                         match_.spawnOf(ownId(), structureDefs_) ? tr("at your own place")
                                                                                                    : tr("at the start"),
                                                          (int)std::ceil(left))
                                            : trf("Revival in the camp of {} in {} s",
@@ -1749,7 +1747,7 @@ void Game::drawDamageNumbers(const Camera& camera) {
 // What the engine draws of a match by itself: what a structure to rest in offers, health bars above the enemies nearby
 // and above damaged structures. Round, phase, clock and the health of the nexus are drawn by the HUD rune of the
 // project (the example "Verteidigung": its rune "Hud")
-void Game::drawDefenseHud(float s, const Camera& camera) {
+void Game::drawMatchHud(float s, const Camera& camera) {
     Overlay& o = overlay_;
     const float W = (float)viewWidth(), H = (float)viewHeight();
 
@@ -1765,7 +1763,7 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
     // Health bars above the forest creatures (only in the game picture, not over menus)
     if (inGameView()) {
         const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
-        for (const DefenseView::Shown& m : defense_.shown()) {
+        for (const MatchView::Shown& m : match_.shown()) {
             if (!m.alive()) continue;
             const Vec3 top = m.feet + Vec3{0, monsterDefOf(m.kind).height + 0.25f, 0};
             const float dist = length(top - camera.position);
@@ -1784,7 +1782,7 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
     // only from close by
     if (inGameView()) {
         const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
-        for (const StructureView& st : defense_.structures()) {
+        for (const StructureView& st : match_.structures()) {
             if (st.maxHealth == 0 || st.health >= st.maxHealth) continue;
             const Vec3 top = st.position + Vec3{0, structureDef(structureDefs_, st.kind).height + (st.grid ? 0.0f : 0.3f), 0};
             const float dist = length(top - camera.position);
@@ -1874,9 +1872,9 @@ void Game::drawMinimap(float s) {
         o.textCentered(sx, sy - lh * 0.5f, "N", UiColor::kAccent, s, false, FontStyle::Bold);
     }
 
-    const bool defense = defense_.active();
-    if (defense) {
-        const DefenseState& d = defense_.state();
+    const bool inMatch = match_.active();
+    if (inMatch) {
+        const MatchState& d = match_.state();
         // Border of the player area (circle around the world center): dots as far as on the map
         const float area = areaRadius(worldSettings_);
         const int steps = std::clamp((int)(area * 2.0f * kPi / 4.0f), 64, 1024); // every ~4 m
@@ -1888,16 +1886,16 @@ void Game::drawMinimap(float s) {
         }
         // Village (during the attack), the own structure one starts at, the other structures that stand free
         float sx, sy;
-        if (d.phase == DefensePhase::Attack && (d.villageX != 0 || d.villageZ != 0)) { // (0, 0: none placed)
+        if (d.phase == PhaseKind::Attack && (d.villageX != 0 || d.villageZ != 0)) { // (0, 0: none placed)
             toMap(d.villageX, d.villageZ, sx, sy);
             clampToRim(sx, sy, 6 * s);
             dot(sx, sy, 9 * s, 0x7A5A3AFF, 0xE0705EFF);
         }
-        if (const StructureView* own = defense_.spawnOf(ownId(), structureDefs_)) {
+        if (const StructureView* own = match_.spawnOf(ownId(), structureDefs_)) {
             toMap(own->position.x, own->position.z, sx, sy);
             if (!clampToRim(sx, sy, 4 * s)) dot(sx, sy, 6 * s, UiColor::kAccent);
         }
-        for (const StructureView& st : defense_.structures()) { // (red: badly damaged)
+        for (const StructureView& st : match_.structures()) { // (red: badly damaged)
             // (not the walls and floors of the grid, and not what belongs to a player: only what the rules know)
             if (st.grid || structureDef(structureDefs_, st.kind).perPlayer > 0) continue;
             toMap(st.position.x, st.position.z, sx, sy);
@@ -1905,7 +1903,7 @@ void Game::drawMinimap(float s) {
             diamond(sx, sy, 12 * s, st.maxHealth == 0 || st.health * 100 > st.maxHealth * 35 ? 0x6FD3FFFFu : 0xFF7A4AFFu);
         }
         // Forest creatures (at the edge: smaller)
-        for (const DefenseView::Shown& m : defense_.shown()) {
+        for (const MatchView::Shown& m : match_.shown()) {
             if (!m.alive()) continue;
             toMap(m.feet.x, m.feet.z, sx, sy);
             const bool atRim = clampToRim(sx, sy, 3 * s);
@@ -1959,7 +1957,7 @@ float Game::drawMaterials(float s) {
     const float W = (float)viewWidth(), H = (float)viewHeight();
     const Inventory& inv = inventory_.view();
     std::vector<int> shown;
-    const bool always = defense_.active() && (!resources_.empty() || !recipes_.empty() || !buildKinds().empty());
+    const bool always = match_.active() && (!resources_.empty() || !recipes_.empty() || !buildKinds().empty());
     const std::array<ItemId, kPouchSlots>& pouch = items().pouch; // the resources of the match, in their order
     for (int m = 0; m < kPouchSlots; ++m)
         if (pouch[(size_t)m] != 0 && (always || inv.materials[(size_t)m] > 0)) shown.push_back(m);
@@ -1991,8 +1989,8 @@ float Game::drawMaterials(float s) {
 void Game::drawActionBar(float s, float rightEdge) {
     Overlay& o = overlay_;
     const float H = (float)viewHeight();
-    const DefenseState& d = defense_.state();
-    const bool over = d.phase == DefensePhase::Won || d.phase == DefensePhase::Lost;
+    const MatchState& d = match_.state();
+    const bool over = d.phase == PhaseKind::Won || d.phase == PhaseKind::Lost;
     bool craftable = false;
     for (const Recipe& r : recipes_) craftable |= r.station.empty() && canCraft(inventory_.view(), r);
 

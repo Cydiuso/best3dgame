@@ -43,7 +43,7 @@ const kMaxSeed = 0xffffffff;
 // Settings of a new world: server option --<key> with level 0..3 or (day, night) minutes 5..720 in steps of 5
 // (WorldSettings in src/world/WorldSettings.h); the same list in src/components/ServerForm.jsx (there with names)
 const kWorldSettings = ['mountains', 'valley-mountains', 'lakes', 'rivers', 'trees', 'weather', 'day', 'night',
-    'mode', 'area'];
+    'mode'];
 // The settings a project defines for its worlds (rounds, difficulty ... – whatever it has): the form takes them as
 // one line "NAME=NUMBER, NAME=NUMBER" -> one server option --setting NAME=NUMBER each. Throws for the interface
 function parseMatchSettings(text) {

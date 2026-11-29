@@ -236,7 +236,7 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                                a.kind == InventoryAction::Kind::DebugClouds ||
                                a.kind == InventoryAction::Kind::DebugCirrus ||
                                a.kind == InventoryAction::Kind::DebugWind ||
-                               a.kind == InventoryAction::Kind::DebugDefense) {
+                               a.kind == InventoryAction::Kind::DebugMatch) {
                         w.u8(a.to);
                     } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster ||
                                a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine ||
@@ -326,7 +326,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
             } else if (a.kind == InventoryAction::Kind::DebugNpcs || a.kind == InventoryAction::Kind::DebugMoon ||
                        a.kind == InventoryAction::Kind::DebugClockStop || a.kind == InventoryAction::Kind::DebugClouds ||
                        a.kind == InventoryAction::Kind::DebugCirrus || a.kind == InventoryAction::Kind::DebugWind ||
-                       a.kind == InventoryAction::Kind::DebugDefense) {
+                       a.kind == InventoryAction::Kind::DebugMatch) {
                 a.to = r.u8();
             } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster ||
                        a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine ||
@@ -383,7 +383,8 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8(v);
                 w.u16(m.world.dayMinutes);
                 w.u16(m.world.nightMinutes);
-                for (uint8_t v : {m.world.mode, m.world.area}) w.u8(v);
+                w.u8(m.world.mode);
+                w.u16(m.world.areaMeters);
                 w.u32(m.serverTick);
                 w.u8(m.maxPlayers);
                 w.str(m.serverName, 64);
@@ -511,9 +512,9 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8(b.moving ? 1 : 0);
                 }
                 return w.take();
-            } else if constexpr (std::is_same_v<T, DefenseMsg>) {
-                Writer w(MessageType::Defense);
-                const DefenseState& s = m.state;
+            } else if constexpr (std::is_same_v<T, MatchMsg>) {
+                Writer w(MessageType::Match);
+                const MatchState& s = m.state;
                 w.u8((uint8_t)s.phase);
                 w.f32(s.secondsLeft);
                 w.f32(s.villageX);
@@ -680,7 +681,8 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             *v = r.u8();
         m.world.dayMinutes = r.u16();
         m.world.nightMinutes = r.u16();
-        for (uint8_t* v : {&m.world.mode, &m.world.area}) *v = r.u8();
+        m.world.mode = r.u8();
+        m.world.areaMeters = r.u16();
         m.world.clamp();
         m.serverTick = r.u32();
         m.maxPlayers = r.u8();
@@ -826,12 +828,12 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
     }
     case MessageType::ServerDisconnect:
         return finish<ServerMessage>(r, ServerDisconnectMsg{r.str()});
-    case MessageType::Defense: {
-        DefenseMsg m;
-        DefenseState& s = m.state;
+    case MessageType::Match: {
+        MatchMsg m;
+        MatchState& s = m.state;
         const uint8_t phase = r.u8();
-        if (phase > (uint8_t)DefensePhase::Lost) return std::nullopt;
-        s.phase = (DefensePhase)phase;
+        if (phase > (uint8_t)PhaseKind::Lost) return std::nullopt;
+        s.phase = (PhaseKind)phase;
         s.secondsLeft = r.f32();
         s.villageX = r.f32();
         s.villageZ = r.f32();

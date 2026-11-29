@@ -274,7 +274,7 @@ void Server::updateProjectiles(double now) {
                     wakeUp(c);
                     const int armor = equipmentStats(c.inventory.equipment()).armor;
                     if (applyHit(c.life, damageAfterArmor(p.damage, armor), kMonsterAttacker, now)) {
-                        c.life.respawnAt = now + kDefenseRespawnSeconds;
+                        c.life.respawnAt = now + kMatchRespawnSeconds;
                         fireLogic(LogicEvent::PlayerDefeated, {(double)id});
                     }
                     ended = true;
@@ -311,7 +311,7 @@ bool Server::damageMonster(Monster& m, int damage, int player, double now) {
     if (!m.life.alive() || damage <= 0) return false;
     m.life.health = std::max(0, m.life.health - damage);
     if (player >= 0) m.life.lastAttacker = (uint8_t)player;
-    m.life.lastHurtAt = now; // guards notice and keep chasing their attacker afterwards (rules/Defense.h)
+    m.life.lastHurtAt = now; // guards notice and keep chasing their attacker afterwards (rules/Match.h)
     if (m.life.alive()) {
         fireEnemyLogic(LogicEvent::EnemyHit, m, {(double)m.id, (double)player, (double)m.kind, (double)m.life.health});
         return false;
@@ -596,7 +596,7 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
         if (Monster* m = monsterById(in[0])) {
             m->life.health = 0;
             m->removeAt = now; // gone with the next tick of the enemies (no reward, no event)
-            defenseDirty_ = true;
+            matchDirty_ = true;
         }
         break;
     case LogicFn::EnemyGoTo:

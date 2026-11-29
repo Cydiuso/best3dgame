@@ -102,7 +102,26 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                          : tr("The match plays on this scene: terrain, trees, gathering spots and structures as "
                               "placed; spawn points, structures and enemy villages (round 1 the first, then in turn) "
                               "set the places."),
-                     th().textDim, S * 0.9f) + 3 * gap;
+                     th().textDim, S * 0.9f) + gap;
+    // Player area: a fixed radius, or the setting of the worlds that says it
+    {
+        std::vector<std::string> names;
+        for (const ProjectSetting& setting : project_.settings) names.push_back(setting.name);
+        if (!project_.findSetting(project_.areaSetting)) project_.areaSetting.clear();
+        if (pickName(tr("Area"), project_.areaSetting, names, tr("Fixed size").c_str(), x, y, w)) projectChanged();
+        if (project_.areaSetting.empty()) {
+            float meters = (float)project_.areaMeters;
+            if (numberField(tr("Radius (m)"), meters, x, y, w, rowH, labelW + 30 * S)) {
+                project_.areaMeters = meters < 1 ? 0 : std::clamp((int)std::lround(meters), WorldSettings::kMinArea, WorldSettings::kMaxArea);
+                projectChanged();
+            }
+            y += rowH + gap;
+        }
+        y += wrappedText(*overlay_, x, y, w,
+                         tr("Nobody leaves this circle around the middle of the world (0 = no border; a map is never "
+                            "larger than it is). With a setting, whoever creates a world chooses its radius in m."),
+                         th().textDim, S * 0.9f) + 3 * gap;
+    }
 
     // Character and camera of every match (runes of these kinds; a map can name its own, the logic switches them)
     heading(tr("Character and camera"));
@@ -172,8 +191,8 @@ float Editor::drawGameModeColumn(float x, float y, float w) {
         overlay_->text(x, y, fitText(tr("The game mode needs at least one phase"), w, S), th().error, S);
         y += 22 * S;
     }
-    static constexpr DefensePhase kKinds[] = {DefensePhase::Setup, DefensePhase::Prepare, DefensePhase::Attack,
-                                              DefensePhase::Won, DefensePhase::Lost};
+    static constexpr PhaseKind kKinds[] = {PhaseKind::Setup, PhaseKind::Prepare, PhaseKind::Attack,
+                                              PhaseKind::Won, PhaseKind::Lost};
     int removePhase = -1;
     for (size_t i = 0; i < project_.mode.phases.size(); ++i) {
         ModePhase& phase = project_.mode.phases[i];
@@ -196,7 +215,7 @@ float Editor::drawGameModeColumn(float x, float y, float w) {
         projectChanged();
     }
     if (project_.mode.phases.size() < 12 && ui_->button(tr("+ Phase"), x, y, w, rowH)) {
-        project_.mode.phases.push_back({trf("Phase {}", project_.mode.phases.size() + 1), DefensePhase::Prepare});
+        project_.mode.phases.push_back({trf("Phase {}", project_.mode.phases.size() + 1), PhaseKind::Prepare});
         projectChanged();
     }
     y += rowH + 3 * gap;
@@ -217,6 +236,7 @@ float Editor::drawGameModeColumn(float x, float y, float w) {
         if (nameField(trf("Setting {}", i + 1), setting.name, typed, x, y, w - 28 * S, rowH, wideLabel, kMaxSettingNameBytes)) {
             if (isSettingName(typed) && !project_.findSetting(typed)) {
                 renameReferences(PinType::Setting, setting.name, typed); // the nodes that ask for it follow along
+                if (project_.areaSetting == setting.name) project_.areaSetting = typed;
                 setting.name = typed;
                 projectChanged();
             } else {

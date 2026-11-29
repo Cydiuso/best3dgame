@@ -193,7 +193,12 @@ void addPickaxe(MeshData& mesh, const Xform& t, const ItemDef& pick) {
 }
 
 // Tool in the hand: axe, pickaxe or torch (then flame returns the position of the flame)
-void addTool(MeshData& mesh, const Xform& t, const ItemDef& tool, Vec3* flame) {
+void addTool(MeshData& mesh, const Xform& t, const ItemDef& tool, Vec3* flame, std::vector<ModelInstance>* held) {
+    if (tool.modelIndex >= 0 && held) { // its own model file: an instance that follows the hand
+        held->push_back({.model = (ModelId)tool.modelIndex, .position = t.o, .scale = tool.modelScale, .turn = quatOf(t.r)});
+        if (flame && tool.light) *flame = t.point({0, 0.45f * tool.modelScale, 0});
+        return;
+    }
     if (tool.style == ItemStyle::kPickaxe) {
         addPickaxe(mesh, t, tool);
         return;
@@ -570,7 +575,7 @@ void PlayerAnimation::update(const PlayerState& state, float frameTime) {
 // ---------------------------------------------------------------------------
 // Figure
 // ---------------------------------------------------------------------------
-void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame) {
+void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame, std::vector<ModelInstance>* held) {
     const RaceLook& look = lookOf(pose.race);
     BodyPose b = solvePose(pose);
     b.lean -= look.hunch;               // upper body forwards (negative = forwards) ...
@@ -752,7 +757,7 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame)
         if (const ItemDef* tool = worn(pose, kSlotTool); tool && side == 1) {
             const bool torch = tool->style == ItemStyle::kTorch;
             const Mat3 hold = torch ? rotX(b.torchTilt) : rotX(b.axeTilt) * rotY(b.axeTurn) * rotZ(kPi);
-            addTool(mesh, hand.child({-0.004f, -0.085f, -0.004f}, hold), *tool, torchFlame);
+            addTool(mesh, hand.child({-0.004f, -0.085f, -0.004f}, hold), *tool, torchFlame, held);
         }
     }
 
@@ -825,7 +830,8 @@ constexpr ViewAxe kViewStruck{{-0.02f, -0.2f, -0.5f}, {0.08f, 0.35f, -0.93f}, {-
 constexpr ViewAxe kViewTorch{{0.3f, -0.42f, -0.5f}, {-0.08f, 0.93f, -0.36f}, {-0.2f, 0.0f, -1.0f}};
 } // namespace
 
-void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPose& pose, Vec3* torchFlame) {
+void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPose& pose, Vec3* torchFlame,
+                           std::vector<ModelInstance>* held) {
     const ItemDef* tool = worn(pose, kSlotTool);
     if (!tool) return;
     const PlayerAnimation& a = pose.animation;
@@ -850,7 +856,7 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
     const Vec3 bladeDir = normalize(v.blade - handle * dot(v.blade, handle));
     const Vec3 axeX = cross(handle, -bladeDir);
     const Xform axe{cam.r * Mat3{axeX, handle, -bladeDir}, cam.point(v.grip)};
-    addTool(mesh, axe, *tool, torchFlame);
+    addTool(mesh, axe, *tool, torchFlame, held);
 
     // Hand around the grip, forearm out of the picture towards the bottom right
     const ItemDef* hands = worn(pose, kSlotHands);

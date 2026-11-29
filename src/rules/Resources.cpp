@@ -6,7 +6,7 @@
 
 #include "core/Text.h"
 #include "math/Noise.h"
-#include "rules/Defense.h"
+#include "rules/Match.h"
 #include "world/World.h"
 
 namespace {
@@ -52,7 +52,7 @@ std::vector<ResourceNode> seedResources(const World& world, std::span<const Gath
     const WorldSettings& settings = world.settings();
     const Terrain& terrain = world.terrain();
     const uint32_t seed = world.seed() ^ 0x5EED;
-    const float radius = areaRadius(settings);
+    const float radius = areaRadius(settings) > 0 ? areaRadius(settings) : 250.0f; // (no border: as far as usual)
     const Vec3 start = defaultStart(world); // (room where the match begins)
     const int cells = (int)std::ceil(radius / kCell);
     auto one = [&](const std::vector<int>& of, int cx, int cz) { // which of several templates: from the cell
@@ -111,7 +111,7 @@ std::vector<ResourceNode> seedResources(const World& world, std::span<const Gath
 std::vector<ResourceNode> generateResources(const World& world, std::span<const GatherDef> defs,
                                             std::span<const PlacedGather> placed) {
     std::vector<ResourceNode> nodes;
-    if (!world.settings().defense()) return nodes;
+    if (!world.settings().isMatch()) return nodes;
     if (!world.terrain().custom()) nodes = seedResources(world, defs); // custom map: only what is placed
     for (const PlacedGather& p : placed) {
         if (nodes.size() >= std::numeric_limits<uint16_t>::max()) break;
